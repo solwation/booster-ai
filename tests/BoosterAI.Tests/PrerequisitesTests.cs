@@ -201,8 +201,10 @@ public class PrerequisitesTests
         home.Stub("claude", "exit 0");
         home.Stub("codex", "exit 0");
         home.Stub("interpreter", "exit 0");
-        // Like Ubuntu's default ~/.profile: a login shell reads .bashrc through it.
-        File.WriteAllText(Path.Combine(home.Home, ".profile"), "[ -f ~/.bashrc ] && . ~/.bashrc\n");
+        // Like Ubuntu's default ~/.profile: a login shell reads .bashrc through it, and ~/bin goes first in PATH after
+        // /etc/profile, whose profile.d scripts may put a real claude or codex ahead of the stubs (#296).
+        File.WriteAllText(Path.Combine(home.Home, ".profile"),
+            "[ -f ~/.bashrc ] && . ~/.bashrc\n[ -d \"$HOME/bin\" ] && PATH=\"$HOME/bin:$PATH\"\n");
         File.WriteAllText(Path.Combine(home.Home, ".bashrc"),
             "echo noise from bashrc\nalias claude='claude --permission-mode auto'\nagy() { echo hi\n}\n" + Prerequisites.AddAliases(null, ["codex"]).Replace("alias codex=", "#alias codex="));
         var psi = home.Bash("-lic", Prerequisites.DetectScript);
