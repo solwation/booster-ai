@@ -144,7 +144,7 @@ See [Microsoft's WSL configuration reference](https://learn.microsoft.com/window
 
 ### Font size
 
-*Font size* in the settings window zooms the CLI text in all tabs (50–200 %; saved as `"ZoomPercent"` in `config.json`, `0` = the terminal's default font size). The choice is saved as soon as it is made, not only when the window closes. In Windows Terminal it applies to new and already-open BoosterAI tabs; in the Linux terminals on the next Start. Several BoosterAI instances may run at once (e.g. one in the tray and one started from the shortcut): each save takes over settings another instance changed in `config.json` instead of writing back its own older value; the tab list is not merged.
+*Font size* in the settings window zooms the CLI text in all tabs (50–200 %; saved as `"ZoomPercent"` in `config.json`, `0` = the terminal's default font size). The choice is saved as soon as it is made, not only when the window closes. In Windows Terminal it applies to new and already-open BoosterAI tabs; in the Linux terminals on the next Start. Several BoosterAI instances may run at once (e.g. one in the tray and one started from the shortcut): each save takes over settings another instance changed in `config.json` instead of writing back its own older value; the tab list is not merged. BoosterAI's own main window has a separate [window zoom](#window-zoom).
 
 On Windows, BoosterAI writes `%LOCALAPPDATA%\Microsoft\Windows Terminal\Fragments\BoosterAI\boosterai.json` (a hidden "BoosterAI" profile with [`closeOnExit: "always"`](https://learn.microsoft.com/windows/terminal/customize-settings/profile-advanced#profile-termination-behavior), plus `font.size` as a percentage of Windows Terminal's 12 pt default when an explicit zoom is selected; it inherits your other defaults) and opens the tabs with `-p BoosterAI`; at the default size the profile remains but omits `font`, inheriting your font settings. Only BoosterAI tabs select this profile, so your other profiles are unchanged. Windows Terminal reads fragments only when it loads its settings, so when the fragment changes while Windows Terminal is running, BoosterAI adds or removes one trailing newline in Windows Terminal's `settings.json` to make it reload, and waits two seconds before opening the tabs. That newline is the only change to your `settings.json`; your settings themselves are never touched. When a zoom is chosen in Settings, BoosterAI writes the fragment and nudges a running Windows Terminal right away, so it reloads the profile, which open BoosterAI tabs may also pick up.
 
@@ -159,6 +159,14 @@ On Linux the zoom is passed to gnome-terminal (`--zoom`), kitty (`-o font_size`,
 ## Appearance
 
 *Appearance* in the settings window sets the app's light or dark look: **Auto** (follows the system, the default), **Light** or **Dark**. It is saved as `"AppTheme": "auto" | "light" | "dark"` in `config.json` and applies at once to all open windows. The command-line flag `--theme light|dark` wins over the config (used for screenshots). It does not affect the tab colour themes.
+
+## Window zoom
+
+BoosterAI's own main window can be zoomed: **Ctrl +** (also **Ctrl =** and numeric keypad **+**) enlarges the whole window content (text, icons and layout) one step, **Ctrl −** (also keypad **−**) makes it smaller and **Ctrl 0** (also keypad **0**) returns to 100 %. The steps are 50, 67, 75, 80, 90, 100, 110, 125, 150, 175 and 200 %. The small zoom control at the bottom left of the main window does the same: **−**, the current percentage (a click resets to 100 %) and **+**; each has a tooltip and an accessible name, and Tab reaches them. At the limits the − or + button is inactive.
+
+The level is saved at once as `"MainZoomPercent"` in `config.json` (default `100`; a value between the steps reads as the nearest step) and restored on the next start; like the other settings, a second BoosterAI instance takes it over instead of writing back an older value. It is separate from [*Font size*](#font-size) (`"ZoomPercent"`), which sizes the CLI text in the tabs; the window zoom never changes the tabs.
+
+The content is laid out at the window's size divided by the zoom, but never below the 100 % minimum window size (900 × 380): when a high zoom makes it larger than the window, the window scrolls horizontally and vertically instead of clipping it, and a control reached with Tab is scrolled into view. A zoomed-in window uses the project list's compact columns as a narrow window does. Popups (the status popup, lists, menus and tooltips) and the other windows keep their normal size.
 
 ## Language
 

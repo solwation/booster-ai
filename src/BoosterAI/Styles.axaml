@@ -778,7 +778,9 @@
     <Setter Property="TextDecorations" Value="Underline" />
   </Style>
   <!-- #226: the version link keeps the muted footer look and only underlines on hover. -->
-  <Style Selector="Button.link.version TextBlock, Button.link.version:pointerover TextBlock">
+  <!-- #298: the window zoom's percentage looks the same: a muted caption that resets the zoom on click. -->
+  <Style Selector="Button.link.version TextBlock, Button.link.version:pointerover TextBlock,
+                   Button.link.zoom-level TextBlock, Button.link.zoom-level:pointerover TextBlock">
     <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
   </Style>
   <Style Selector="Button.link:pointerover /template/ ContentPresenter, Button.link:pressed /template/ ContentPresenter">

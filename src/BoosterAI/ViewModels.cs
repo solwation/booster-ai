@@ -1392,6 +1392,49 @@ public sealed partial class MainViewModel : Observable
         }
     }
 
+    /// <summary>The main window's own zoom (#298), one of <see cref="MainZoom.Steps"/>; a stray saved value reads as its nearest step.</summary>
+    public int MainZoomPercent
+    {
+        get => MainZoom.Normalize(_cfg.MainZoomPercent);
+        set
+        {
+            var percent = MainZoom.Normalize(value);
+            if (percent == _cfg.MainZoomPercent) return;
+            _cfg.MainZoomPercent = percent;
+            RaiseMainZoom();
+            // Saved at once, as the CLI zoom is (#61): a killed app or a second instance must not lose it.
+            Save();
+        }
+    }
+
+    public double MainZoomScale => MainZoomPercent / 100.0;
+    public string MainZoomText => Loc.Format("zoom.percent", MainZoomPercent);
+    public string MainZoomResetName => Loc.Format("windowZoom.reset.name", MainZoomText);
+    public bool CanZoomIn => MainZoomPercent < MainZoom.Max;
+    public bool CanZoomOut => MainZoomPercent > MainZoom.Min;
+
+    public void ZoomIn() => MainZoomPercent = MainZoom.In(MainZoomPercent);
+    public void ZoomOut() => MainZoomPercent = MainZoom.Out(MainZoomPercent);
+    public void ResetZoom() => MainZoomPercent = MainZoom.Default;
+
+    /// <summary>Applies a Ctrl+Plus/Minus/0 key; true when the key was a zoom key (even at a limit, where nothing changes).</summary>
+    public bool Zoom(ZoomKey key)
+    {
+        switch (key)
+        {
+            case ZoomKey.In: ZoomIn(); return true;
+            case ZoomKey.Out: ZoomOut(); return true;
+            case ZoomKey.Reset: ResetZoom(); return true;
+            default: return false;
+        }
+    }
+
+    private void RaiseMainZoom()
+    {
+        foreach (var name in new[] { nameof(MainZoomPercent), nameof(MainZoomScale), nameof(MainZoomText), nameof(MainZoomResetName), nameof(CanZoomIn), nameof(CanZoomOut) })
+            Raise(name);
+    }
+
     /// <summary>
     /// The start command column (and its header) shows only while a visible row can use or install the orchestra (#152)
     /// or has a command to choose (#255);
@@ -1712,6 +1755,7 @@ public sealed partial class MainViewModel : Observable
         foreach (var t in Tabs) t.RaiseColor();
         foreach (var p in Projects) p.RaiseAdvisorVisible();
         RaiseChannels();
+        RaiseMainZoom();
         if (Money.Currency != Currencies.Normalize(_cfg.Currency)) { ApplyCurrency(); MoneyChanged(); }
         (Avalonia.Application.Current as App)?.ApplyTheme();
     }

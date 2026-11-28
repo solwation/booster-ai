@@ -14,7 +14,16 @@
     one responsive column layout (with enough room for longer agent names such as interpreter)
     inside the same padding, so labels sit exactly over their fields.
   -->
-  <Grid RowDefinitions="Auto,Auto,Auto,*,Auto" Margin="28,22,28,20">
+  <!--
+    The window zoom (#298): everything, the zoom control included, is laid out at the size the window has divided by the
+    zoom (never below the 100 % minimum window size) and then scaled, so text, icons and layout grow together. When the
+    scaled content is larger than the window (a high zoom in a small window), the outer ScrollViewer scrolls it instead of
+    clipping it. MainWindow.ApplyZoom sets the scale and ZoomRoot's size; the list keeps its own ScrollViewer inside.
+  -->
+  <ScrollViewer x:Name="ZoomScroll" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
+  <LayoutTransformControl x:Name="ZoomHost" HorizontalAlignment="Left" VerticalAlignment="Top">
+  <Border x:Name="ZoomRoot" Padding="28,22,28,20">
+  <Grid RowDefinitions="Auto,Auto,Auto,*,Auto">
 
     <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto,Auto" Margin="0,0,0,20">
       <Image Grid.Column="0" Source="avares://BoosterAI/Assets/boosterai.png" Width="40" Height="40"
@@ -496,11 +505,30 @@
            The status line is for neutral acknowledgements only; errors use the banner at the top (#153). -->
       <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,20,0" Spacing="4">
         <TextBlock Classes="muted" Text="{Binding Status}" TextWrapping="Wrap" IsVisible="{Binding Status, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-        <!-- #226: the version opens the same view as the update banner's "Show more" (#252: What's new in BoosterAI, since the previous version or up to the offered one). -->
-        <Button Classes="link version" HorizontalAlignment="Left" Padding="0" Click="OnUpdateMore"
-                ToolTip.Tip="{local:T version.tip}" AutomationProperties.Name="{Binding VersionName}">
-          <TextBlock Classes="muted caption" Text="{Binding VersionText}" />
-        </Button>
+        <StackPanel Orientation="Horizontal" Spacing="14">
+          <!-- #298: the window zoom, bottom left: − / the percentage (a click resets to 100 %) / +, also Ctrl −, Ctrl 0 and Ctrl +.
+               The icon buttons' own padding is pulled out on the left, so the − lines up with the content above. -->
+          <StackPanel x:Name="ZoomControl" Orientation="Horizontal" VerticalAlignment="Center" Margin="-7,0,0,0"
+                      AutomationProperties.Name="{local:T windowZoom.name}">
+            <Button Classes="icon" Width="28" Height="28" Click="OnZoomOut" IsEnabled="{Binding CanZoomOut}"
+                    ToolTip.Tip="{local:T windowZoom.out.tip}" ToolTip.ShowOnDisabled="True" AutomationProperties.Name="{local:T windowZoom.out}">
+              <Path Data="{StaticResource MinusIcon}" />
+            </Button>
+            <Button Classes="link zoom-level" MinWidth="40" Padding="2,4" HorizontalContentAlignment="Center" Click="OnZoomReset"
+                    ToolTip.Tip="{local:T windowZoom.reset.tip}" AutomationProperties.Name="{Binding MainZoomResetName}">
+              <TextBlock Classes="muted caption" Text="{Binding MainZoomText}" />
+            </Button>
+            <Button Classes="icon" Width="28" Height="28" Click="OnZoomIn" IsEnabled="{Binding CanZoomIn}"
+                    ToolTip.Tip="{local:T windowZoom.in.tip}" ToolTip.ShowOnDisabled="True" AutomationProperties.Name="{local:T windowZoom.in}">
+              <Path Data="{StaticResource PlusIcon}" />
+            </Button>
+          </StackPanel>
+          <!-- #226: the version opens the same view as the update banner's "Show more" (#252: What's new in BoosterAI, since the previous version or up to the offered one). -->
+          <Button Classes="link version" HorizontalAlignment="Left" VerticalAlignment="Center" Padding="0" Click="OnUpdateMore"
+                  ToolTip.Tip="{local:T version.tip}" AutomationProperties.Name="{Binding VersionName}">
+            <TextBlock Classes="muted caption" Text="{Binding VersionText}" />
+          </Button>
+        </StackPanel>
       </StackPanel>
       <Button Grid.Column="1" Classes="main-action secondary" Height="{Binding #LaunchButton.Bounds.Height}" Content="{Binding RestartAllLabel}" Click="OnRestartAll"
               IsVisible="{Binding CanRestartAll}" ToolTip.Tip="{local:T restartAll.tip}" AutomationProperties.Name="{local:T restartAll.name}" Margin="0,0,12,0" Padding="16,8" />
@@ -516,4 +544,7 @@
       </Button>
     </Grid>
   </Grid>
+  </Border>
+  </LayoutTransformControl>
+  </ScrollViewer>
 </Window>

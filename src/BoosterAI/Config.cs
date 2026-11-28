@@ -115,6 +115,11 @@ public sealed class AppConfig
     public bool ShowAdvisor { get; set; }
     /// <summary>Global CLI zoom in percent of the terminal's default font size; 0 = terminal default (nothing is changed).</summary>
     public int ZoomPercent { get; set; }
+    /// <summary>
+    /// The main window's own zoom in percent (#298): the whole window content scales, one of <see cref="MainZoom.Steps"/> (50–200).
+    /// Not <see cref="ZoomPercent"/>, which is the CLI text in the tabs. Saved at once, like that one.
+    /// </summary>
+    public int MainZoomPercent { get; set; } = MainZoom.Default;
     /// <summary>Folder "Find projects" searches; empty means <see cref="ProjectScanner.DefaultRoot"/> (Documents, else home).</summary>
     public string ProjectSearchRoot { get; set; } = "";
     /// <summary>Ask GitHub at start and then at most once a day whether a newer release exists.</summary>
@@ -311,6 +316,7 @@ public static class ConfigMerge
         S(c => c.Currency, (c, v) => c.Currency = v),
         S(c => c.ShowAdvisor, (c, v) => c.ShowAdvisor = v),
         S(c => c.ZoomPercent, (c, v) => c.ZoomPercent = v),
+        S(c => c.MainZoomPercent, (c, v) => c.MainZoomPercent = v),
         S(c => c.ProjectSearchRoot, (c, v) => c.ProjectSearchRoot = v),
         S(c => c.AutoUpdateClis, (c, v) => c.AutoUpdateClis = v),
         S(c => c.ShowTabLogo, (c, v) => c.ShowTabLogo = v),

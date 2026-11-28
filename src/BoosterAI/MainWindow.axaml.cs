@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Interactivity;
+using Avalonia.Media;
 using Avalonia.Input;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
@@ -17,7 +18,8 @@ public partial class MainWindow : Window
 
     private void ApplyProjectColumns(Grid grid)
     {
-        var columns = ProjectColumns(Bounds.Width, _vm.ShowOrchestraColumn);
+        // The width the content is laid out at (#298): the window's own width at 100 %, more when zoomed out, less when zoomed in.
+        var columns = ProjectColumns(double.IsNaN(ZoomRoot.Width) ? Bounds.Width : ZoomRoot.Width, _vm.ShowOrchestraColumn);
         if (grid.Tag as string == columns) return;
         grid.Tag = columns;
         grid.ColumnDefinitions = new ColumnDefinitions(columns);
@@ -44,6 +46,36 @@ public partial class MainWindow : Window
         foreach (var grid in this.GetVisualDescendants().OfType<Grid>().Where(g => g.Classes.Contains("project-columns")))
             ApplyProjectColumns(grid);
     }
+
+    /// <summary>
+    /// The window zoom (#298): scales the content and lays it out at the visible size divided by the zoom, at least the 100 %
+    /// minimum window size; anything larger than the window then scrolls in <c>ZoomScroll</c>. The project columns follow the
+    /// zoomed width, so a zoomed-in window gets the compact columns as a narrow one does.
+    /// </summary>
+    private void ApplyZoom(Size viewport)
+    {
+        var scale = _vm.MainZoomScale;
+        if (ZoomHost.LayoutTransform is not ScaleTransform { ScaleX: var x, ScaleY: var y } || x != scale || y != scale)
+            ZoomHost.LayoutTransform = new ScaleTransform(scale, scale);
+        if (viewport.Width > 0 && viewport.Height > 0)
+        {
+            var size = MainZoom.LayoutSize(viewport, scale, new Size(MinWidth, MinHeight));
+            ZoomRoot.Width = size.Width;
+            ZoomRoot.Height = size.Height;
+        }
+        ApplyAllProjectColumns();
+    }
+
+    private void OnZoomKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (!e.Handled && _vm.Zoom(MainZoom.Command(e.Key, e.KeyModifiers))) e.Handled = true;
+    }
+
+    private void OnZoomIn(object? sender, RoutedEventArgs e) => _vm.ZoomIn();
+
+    private void OnZoomOut(object? sender, RoutedEventArgs e) => _vm.ZoomOut();
+
+    private void OnZoomReset(object? sender, RoutedEventArgs e) => _vm.ResetZoom();
 
     private static readonly DataFormat<string> TabDragFormat = DataFormat.CreateStringApplicationFormat("boosterai-tab-index");
     private readonly MainViewModel _vm;
@@ -104,10 +136,13 @@ public partial class MainWindow : Window
         Closed += (_, _) => vm.TabCloseNeedsAttention -= ShowTabClose;
         ActualThemeVariantChanged += (_, _) => _vm.RaiseThemeBrushes();
         PropertyChanged += OnStatusWindowVisibilityChanged;
-        Resized += (_, _) => ApplyAllProjectColumns();
+        ApplyZoom(new Size(Width, Height));
+        ZoomScroll.SizeChanged += (_, e) => ApplyZoom(e.NewSize);
+        AddHandler(KeyDownEvent, OnZoomKeyDown);
         vm.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(MainViewModel.ShowOrchestraColumn)) ApplyAllProjectColumns();
+            else if (e.PropertyName == nameof(MainViewModel.MainZoomScale)) ApplyZoom(ZoomScroll.Bounds.Size);
         };
         if (background)
         {
