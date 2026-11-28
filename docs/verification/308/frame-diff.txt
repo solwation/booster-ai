@@ -1,0 +1,36 @@
+== en-light: changed pixels vs the 0 ms frame, per row: Low Medium High Busy(no reading) Idle Watching Starting
+en-light-still.png        9   20   48   20    0    0    0
+en-light-t100.png        30   44   65   44    0    0    0
+en-light-t200.png        35   49   78   49    0    0    0
+en-light-t400.png        48   69   78   69    0    0    0
+en-light-t700.png        66  118   56  118    0    0    0
+en-light-t1000.png       75   95   74   95    0    0    0
+en-light-t1400.png       73   36   64   36    0    0    0
+en-light-t2100.png       63   88   67   88    0    0    0
+== en-dark: changed pixels vs the 0 ms frame, per row: Low Medium High Busy(no reading) Idle Watching Starting
+en-dark-still.png         7   18   49   18    0    0    0
+en-dark-t100.png         30   45   71   45    0    0    0
+en-dark-t200.png         35   48   84   48    0    0    0
+en-dark-t400.png         47   67   76   67    0    0    0
+en-dark-t700.png         65  116   49  116    0    0    0
+en-dark-t1000.png        74   95   67   95    0    0    0
+en-dark-t1400.png        73   45   77   45    0    0    0
+en-dark-t2100.png        62   88   72   88    0    0    0
+== sv-light: changed pixels vs the 0 ms frame, per row: Low Medium High Busy(no reading) Idle Watching Starting
+sv-light-still.png        9   21   52   21    0    0    0
+sv-light-t100.png        30   41   53   41    0    0    0
+sv-light-t200.png        34   44   70   44    0    0    0
+sv-light-t400.png        49   74   71   74    0    0    0
+sv-light-t700.png        66  120   48  120    0    0    0
+sv-light-t1000.png       74  100   71  100    0    0    0
+sv-light-t1400.png       74   38   68   38    0    0    0
+sv-light-t2100.png       63   90   64   90    0    0    0
+== sv-dark: changed pixels vs the 0 ms frame, per row: Low Medium High Busy(no reading) Idle Watching Starting
+sv-dark-still.png         9   20   48   20    0    0    0
+sv-dark-t100.png         30   44   64   44    0    0    0
+sv-dark-t200.png         34   47   79   47    0    0    0
+sv-dark-t400.png         48   66   69   66    0    0    0
+sv-dark-t700.png         69  122   64  122    0    0    0
+sv-dark-t1000.png        73  103   86  103    0    0    0
+sv-dark-t1400.png        74   41   75   41    0    0    0
+sv-dark-t2100.png        63   90   69   90    0    0    0
