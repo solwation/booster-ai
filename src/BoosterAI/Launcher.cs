@@ -45,12 +45,19 @@ public static class Launcher
     private const string Next = "(type bs_next >/dev/null 2>&1) && bs_next || true";
 
     /// <summary>
-    /// The CLI under tab-lib.sh's bs_run; an interactive claude with auto-clear or orchestra on runs under bs_pty ("input"), which
-    /// lets BoosterAI type /clear or reload the orchestra without restarting it. One-shot runs (bs_stream) and other CLIs never do.
+    /// The CLI under tab-lib.sh's bs_run. Every interactive agent runs under bs_pty, which logs focus changes and typing for the
+    /// active tab and "You're typing…" (#302, #307). Only an interactive claude with auto-clear or orchestra on also accepts input
+    /// requests ("input"), which lets BoosterAI type /clear or reload the orchestra without restarting it; any other interactive
+    /// agent gets "focus", where bs_pty never reads or types a request. One-shot runs (bs_stream, codex exec, aider -m, ...) get neither.
     /// </summary>
-    private static string TrackedCommand(string command, TabConfig tab, TabTrack track) =>
-        command.StartsWith("bs_stream ", StringComparison.Ordinal) ? command
-            : "bs_run " + Quote(command) + ((track.AutoClear && AutoClear.Supports(tab.Llm) || tab.Orkester && !tab.NonInteractive && OrchestraReload.Supports(tab.Llm)) ? " input" : "");
+    private static string TrackedCommand(string command, TabConfig tab, TabTrack track, bool once) =>
+        command.StartsWith("bs_stream ", StringComparison.Ordinal) ? command : "bs_run " + Quote(command) + PtyMode(tab, track, once);
+
+    /// <summary>bs_run's second argument (#307): " input" (requests and focus), " focus" (focus and typing only) or "" (Run once).</summary>
+    internal static string PtyMode(TabConfig tab, TabTrack track, bool once) =>
+        once ? ""
+            : track.AutoClear && AutoClear.Supports(tab.Llm) || tab.Orkester && !tab.NonInteractive && OrchestraReload.Supports(tab.Llm) ? " input"
+            : " focus";
 
     /// <summary>
     /// What tab-lib.sh's bs_next runs in a tab whose CLI BoosterAI stopped for an in-place restart: the CLI
@@ -182,7 +189,7 @@ public static class Launcher
         string Build(bool compact)
         {
             var cli = CliCommand(tab, prompt, track, resume, compact);
-            return ClaudeEnvironment(tab) + (track is null ? cli : TrackedCommand(cli, tab, track));
+            return ClaudeEnvironment(tab) + (track is null ? cli : TrackedCommand(cli, tab, track, IsOneShot(tab, prompt, resume)));
         }
         var selected = Build(true);
         return tab.Llm == "claude" && tab.CompactTokens is { } n && AutoCompact.ValidValue("claude", n)

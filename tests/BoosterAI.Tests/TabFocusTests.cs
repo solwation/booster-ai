@@ -286,6 +286,141 @@ public sealed class TabFocusTests : IDisposable
         }
     }
 
+    /// <summary>
+    /// Which tabs run under bs_pty (#307): every interactive agent, with input requests ("input") only for an interactive claude with
+    /// auto-clear or the orchestra on, and focus-only ("focus") for all others; Run once and shell tabs never.
+    /// </summary>
+    [Fact]
+    public void EveryInteractiveAgentRunsUnderBsPtyAndOnlyClaudeTakesRequests()
+    {
+        var on = new TabTrack("/s/tab-lib.sh", "/s", "tab1", AutoClear: true);
+        var off = on with { AutoClear = false };
+        var claude = new TabConfig { Llm = "claude" };
+        Assert.Contains("' input && ", Launcher.TabScript(claude, track: on));
+        Assert.Contains("' input && ", Launcher.TabScript(new TabConfig { Llm = "claude", Orkester = true }, track: off));
+        Assert.Contains("' focus && ", Launcher.TabScript(claude, track: off));
+        Assert.Contains("' focus || {", Launcher.RestartScript(claude, off, resume: true));
+        Assert.Contains("' focus && ", Launcher.TabScript(claude, InstallPrompt, off));
+        foreach (var llm in new[] { "codex", "agy", "aider", "interpreter", "openhands" })
+            foreach (var track in new[] { on, off })
+                foreach (var orkester in new[] { false, true })
+                {
+                    var tab = new TabConfig { Llm = llm, Orkester = orkester };
+                    foreach (var script in new[] { Launcher.TabScript(tab, track: track), Launcher.RestartScript(tab, track, resume: false),
+                        Launcher.RestartScript(tab, track, resume: true), Launcher.TabScript(tab, InstallPrompt, track) })
+                    {
+                        Assert.Contains("' focus", script);
+                        Assert.DoesNotContain("' input", script);
+                        Assert.DoesNotContain(';', script);
+                    }
+                }
+        // Run once (claude/agy -p under bs_stream, codex exec, aider -m, openhands --headless) and a shell: no bs_pty at all.
+        foreach (var llm in new[] { "claude", "codex", "agy", "aider", "openhands" })
+        {
+            var once = Launcher.TabScript(new TabConfig { Llm = llm }.WithOnce(), track: on);
+            Assert.DoesNotContain("' focus", once);
+            Assert.DoesNotContain("' input", once);
+        }
+        var shell = Launcher.TabScript(new TabConfig { Llm = Catalog.ShellOnly }, track: on);
+        Assert.Contains("bs_run 'bash'", shell);
+        Assert.DoesNotContain("' focus", shell);
+        // A resumed Run once tab is interactive (#255) and is watched too.
+        Assert.Contains("' focus", Launcher.RestartScript(new TabConfig { Llm = "codex" }.WithOnce(), on, resume: true));
+    }
+
+    private const string InstallPrompt = "install the orchestra";
+
+    /// <summary>
+    /// bs_pty in focus-only mode (#307) on a real pseudo-terminal, for agents that never ran under it before: a stub TUI turns focus
+    /// reporting on, reads the keys raw and records window size changes. Focus changes and typing are logged, every byte reaches the
+    /// CLI unchanged and its output reaches the tab, a resize is passed on, its exit code comes through, and an input request is
+    /// neither read nor typed. Without python3 the tab runs as before, directly under script, and logs neither.
+    /// </summary>
+    [Theory]
+    [InlineData("codex", true, false, true)]
+    [InlineData("agy", true, true, true)]
+    [InlineData("aider", false, false, true)]
+    [InlineData("claude", false, false, true)]
+    [InlineData("codex", true, false, false)]
+    public void FocusOnlyTabsLogFocusAndTypingButTakeNoRequests(string llm, bool autoClear, bool orkester, bool python)
+    {
+        if (!OperatingSystem.IsLinux() || !File.Exists("/usr/bin/script") || !OnPath("python3")) return;
+        var root = Directory.CreateTempSubdirectory("booster-focus-only").FullName;
+        var session = new TabSession(root, DateTime.UtcNow);
+        var track = session.NewTrack(autoClear: autoClear)!;
+        var tab = new TabConfig { Llm = llm, Directory = session.Directory, Orkester = orkester };
+        string In(string name) => Path.Combine(session.Directory, name);
+        string[] writes = [E + "[I", E + "[I", "hello", E + "[O", E + "[I"];
+        const string last = "!";
+        var sent = string.Concat(writes) + last;
+        var script = Launcher.TabScript(tab, track: track);
+        Assert.Contains("' focus && ", script);
+        // The stub TUI: focus reports on (?1004h), raw keys, the size of its terminal on each SIGWINCH, its own output and exit code 7.
+        var stub = llm + "() { trap " + Launcher.Quote("stty size >> " + Launcher.Quote(In("sizes"))) + " WINCH\nstty raw -echo\nprintf '\\033[?1004h'\n"
+            + ": > " + Launcher.Quote(In("ready")) + "\nhead -c " + sent.Length + " > " + Launcher.Quote(In("got")) + "\nsleep 1\n"
+            + "printf 'stub-out:%s\\n' \"$(od -An -tx1 " + Launcher.Quote(In("got")) + " | tr -d ' \\n')\"\nreturn 7\n}\nexport -f " + llm + "\n";
+        // Without python3: command -v python3 fails in tab-lib.sh (a function, so the real python3 on PATH stays where it is).
+        var noPython = python ? "" : "command() { if [ \"$1\" = -v ] && [ \"$2\" = python3 ]\nthen return 1\nfi\nbuiltin command \"$@\"\n}\n";
+        var body = noPython + stub + "tty > " + Launcher.Quote(In("tabtty")) + "\n" + script;
+        var psi = new System.Diagnostics.ProcessStartInfo("script") { RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true };
+        psi.ArgumentList.Add("-qefc");
+        psi.ArgumentList.Add("stty rows 30 cols 101 && bash --noprofile --norc -ic '" + body.Replace("'", "'\\''") + "'");
+        psi.ArgumentList.Add("/dev/null");
+        TestShell.Configure(psi, root);
+        using var process = System.Diagnostics.Process.Start(psi)!;
+        var output = process.StandardOutput.ReadToEndAsync();
+        var log = In(track.Id + ".log");
+        string[] Focus() => File.ReadAllLines(log).Select(l => l.Split(' ')).Where(p => p.Length == 2 && p[1].StartsWith("focus-", StringComparison.Ordinal))
+            .Select(p => p[1]).ToArray();
+        void Send(string s) { process.StandardInput.Write(s); process.StandardInput.Flush(); }
+        try
+        {
+            Assert.True(SpinWait.SpinUntil(() => File.Exists(In("ready")) && File.Exists(In("tabtty")) && session.ReadLog(track.Id) is { CliStarted: true }, 30000));
+            // An input request as auto-clear writes it: bs_pty in focus mode never reads, deletes or types it (it polls once a second
+            // in input mode, so three seconds would have been plenty).
+            session.RequestInput(track.Id, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() - 1000, AutoClear.Command);
+            var request = File.ReadAllText(In(track.Id + ".input"));
+            foreach (var w in writes) { Send(w); Thread.Sleep(150); }
+            // A window size change of the tab reaches the CLI's own terminal (bs_pty's SIGWINCH, or script's without python3).
+            var stty = System.Diagnostics.Process.Start("stty", ["-F", File.ReadAllText(In("tabtty")).Trim(), "rows", "40", "cols", "120"])!;
+            Assert.True(stty.WaitForExit(10000));
+            Assert.Equal(0, stty.ExitCode);
+            Thread.Sleep(3000);
+            Send(last);
+            Assert.True(SpinWait.SpinUntil(() => session.ReadLog(track.Id) is { CliExit: not null }, 30000));
+            Assert.Equal(7, session.ReadLog(track.Id)!.CliExit);
+            Assert.Equal(sent, File.ReadAllText(In("got")));
+            Assert.Contains("40 120", File.ReadAllText(In("sizes")));
+            var text = File.ReadAllText(log);
+            Assert.DoesNotContain(" input-ready", text);
+            Assert.DoesNotContain(" input-sent", text);
+            Assert.DoesNotContain(" input-skipped", text);
+            Assert.Equal(request, File.ReadAllText(In(track.Id + ".input")));
+            if (python)
+            {
+                Assert.Equal(["focus-in", "focus-out", "focus-in"], Focus());
+                Assert.Contains(" input-typed", text);
+            }
+            else
+            {
+                Assert.Empty(Focus());
+                Assert.DoesNotContain(" input-typed", text);
+            }
+            Send("exit\n");
+            Assert.True(process.WaitForExit(30000));
+            Assert.Contains("stub-out:" + Convert.ToHexStringLower(System.Text.Encoding.UTF8.GetBytes(sent)), output.Result);
+            // The tab's exit removes a pending request.
+            Assert.True(SpinWait.SpinUntil(() => !File.Exists(In(track.Id + ".input")), 5000));
+        }
+        finally
+        {
+            if (!process.HasExited) process.Kill(entireProcessTree: true);
+            process.WaitForExit(5000);
+            TestShell.StopLeftovers(root);
+            Directory.Delete(root, true);
+        }
+    }
+
     private static bool OnPath(string exe) =>
         (Environment.GetEnvironmentVariable("PATH") ?? "").Split(':').Any(d => File.Exists(Path.Combine(d, exe)));
 }

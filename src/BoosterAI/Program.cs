@@ -107,8 +107,14 @@ internal static class Program
             if (cfg.AutoUpdateClis)
                 foreach (var (llm, how) in Launcher.CliUpdateCommands) Console.WriteLine($"  {llm}: {how}");
             Console.WriteLine(cfg.AutoClearIdle
-                ? $"auto-clear: after {AutoClear.Minutes(cfg.AutoClearMinutes)} min idle, claude tabs run under bs_pty (bs_run ... input) and get /clear once per idle period"
+                ? $"auto-clear: after {AutoClear.Minutes(cfg.AutoClearMinutes)} min idle, claude tabs run under bs_pty with input requests (bs_run ... input) and get /clear once per idle period"
                 : "auto-clear: off (AutoClearIdle false)");
+            // The active tab and typing (#302, #307): every interactive agent runs under bs_pty, requests only where named above.
+            Console.WriteLine("active tab and typing (#302, #307): every interactive agent tab runs under bs_pty (python3, a terminal); bs_run ... input also takes input requests "
+                + "(claude with auto-clear or the orchestra), bs_run ... focus only logs focus-in/focus-out and input-typed; Run once and shell tabs neither, without python3 plain script");
+            for (var i = 0; i < tabs.Count; i++)
+                if (tracks[i] is { } ft && tabs[i].Llm != Catalog.ShellOnly && tabs[i].Script is null)
+                    Console.WriteLine($"  {tabs[i].Name}: " + (Launcher.PtyMode(tabs[i], ft, Launcher.IsOneShot(tabs[i], null, false)) is { Length: > 0 } mode ? "bs_run ..." + mode : "no bs_pty (Run once)"));
             Console.WriteLine(cfg.ShowTabLogo
                 ? "tab logo (bs_logo, #242): after bs_reset of each interactive start, continuation and in-place restart, not for Run once (bs_stream, codex exec, aider -m); "
                     + $"full >= {TabLogo.FullColumns}x{TabLogo.FullLines}, wordmark >= {TabLogo.WordColumns}x{TabLogo.WordLines}, one line >= {TabLogo.LineColumns} columns, "

@@ -388,15 +388,21 @@ bs_run() {
     cmd=$'shopt -s expand_aliases\n'"$aliases"$'\n'"$cmd"
   fi
   if ! command -v script >/dev/null 2>&1; then rm -f "$bs_timing"; bs_fg eval "$cmd"; return $?; fi
-  if [ "$2" = input ] && [ -t 0 ] && command -v python3 >/dev/null 2>&1; then
-    BS_COMMAND="$cmd" bs_fg bs_pty script --quiet --flush --return --log-timing "$bs_timing" --log-out /dev/null --command 'eval "$BS_COMMAND"'
+  # input: bs_pty with input requests (auto-clear, orchestra reload); focus (#307): bs_pty only logs focus and typing. Without a
+  # terminal or python3 both run as before, directly under script.
+  if { [ "$2" = input ] || [ "$2" = focus ]; } && [ -t 0 ] && command -v python3 >/dev/null 2>&1; then
+    local requests=0
+    [ "$2" = input ] && requests=1
+    BS_COMMAND="$cmd" BS_REQUESTS=$requests bs_fg bs_pty script --quiet --flush --return --log-timing "$bs_timing" --log-out /dev/null --command 'eval "$BS_COMMAND"'
     return $?
   fi
   BS_COMMAND="$cmd" bs_fg script --quiet --flush --return --log-timing "$bs_timing" --log-out /dev/null --command 'eval "$BS_COMMAND"'
 }
 # bs_pty <command>: run it on a pseudo-terminal of its own and pass the tab's keyboard and screen through unchanged
 # (raw bytes, so raw mode, bracketed paste and mouse/focus reports reach the CLI as before; window size changes are
-# copied). It polls for the tab's input request: legacy "<since-ms> <base64 text>" or protocol-2 JSON with the
+# copied). With BS_REQUESTS=0 (bs_run ... focus, #307) it only logs focus and typing (below): it never reads, deletes or types
+# a request, logs no input-ready and sleeps in select until a byte arrives or a held tail or input-typed is due.
+# Otherwise it polls for the tab's input request: legacy "<since-ms> <base64 text>" or protocol-2 JSON with the
 # expected idle/busy/input generation. It deletes the request and types the text, a final CR separately 0.3 s later so the CLI
 # sees a typed command, not a paste. State is rechecked before text and Enter. A request is skipped when a key was pressed after <since>,
 # so a draft in the prompt is never sent along. Terminal replies (DA, DECRPM, CPR, kitty keyboard, DCS/OSC/APC strings, theme
@@ -417,6 +423,8 @@ bs_pty() {
   BS_INPUT="$bs_input" BS_LOG="$bs_log" python3 -c 'import os, sys, pty, tty, termios, fcntl, signal, select, time, base64, json, re
 cmd = sys.argv[1:]
 req = os.environ["BS_INPUT"]
+# Whether input requests are read and typed (#307); not passed on to the CLI.
+requests = os.environ.pop("BS_REQUESTS", "1") != "0"
 # Each log line starts with wall-clock epoch-ms: BoosterAI and the hooks (date +%s%3N) write and compare the same log.
 def ev(s, at=None):
     try:
@@ -435,7 +443,8 @@ if not os.isatty(0):
     os.execvp(cmd[0], cmd)
 attrs = termios.tcgetattr(0)
 ws = size(0)
-drop()
+if requests:
+    drop()
 pid, master = pty.fork()
 if pid == 0:
     termios.tcsetattr(0, termios.TCSANOW, attrs)
@@ -526,11 +535,12 @@ due = []
 # The request file was deleted (drop) or looked for at checked, so a request found later is at most now - checked old.
 checked = time.monotonic()
 fds = [0, master]
-ev("input-ready protocol=2")
+if requests:
+    ev("input-ready protocol=2")
 try:
     tty.setraw(0)
     while True:
-        r = select.select(fds, [], [], 0.25)[0]
+        r = select.select(fds, [], [], 0.25 if requests or held or unlogged else None)[0]
         if master in r:
             try:
                 b = os.read(master, 65536)
@@ -579,7 +589,7 @@ try:
             else:
                 put(data)
                 ev("input-sent" + label)
-        if now - checked >= 1:
+        if requests and now - checked >= 1:
             age, checked = now - checked, now
             try:
                 with open(req) as f:
@@ -627,7 +637,8 @@ finally:
         termios.tcsetattr(0, termios.TCSAFLUSH, attrs)
     except termios.error:
         pass
-    drop()
+    if requests:
+        drop()
 while True:
     try:
         rc = os.waitstatus_to_exitcode(os.waitpid(pid, 0)[1])
