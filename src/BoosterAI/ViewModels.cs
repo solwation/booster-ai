@@ -892,6 +892,8 @@ public sealed partial class TabViewModel : Observable
         _state is null ? StatusDotKind.Plain
         : _closeProgress is not null || (_state is TabState.Running && PendingRestart) ? StatusDotKind.Plain
         : IsStatusError || _state is TabState.Closed || StatusIndicatorWarn ? StatusDotKind.Warn
+        // A permission prompt waits for the user (#295): a ring, as a tab that waits for input, in its own colour.
+        : AwaitingApproval ? StatusDotKind.Idle
         : _state is TabState.Running && Activity is Activity.Busy or Activity.Working ? StatusDotKind.Working
         : (_state is TabState.Running && Activity == Activity.Idle) || (_state is TabState.CliExited && _rc == 0) ? StatusDotKind.Idle
         : StatusDotKind.Plain;
@@ -941,6 +943,7 @@ public sealed partial class TabViewModel : Observable
     public string StatusText => _closeProgress ?? (_state switch
     {
         null => "",
+        TabState.Running when AwaitingApproval => Loc.Get("tabstate.approval"),
         TabState.Running when PendingRestart => PendingSwitchText ?? Loc.Get("tabstate.waitingIdle"),
         TabState.Running when IsChanged => Loc.Get("tabstate.changed"),
         TabState.Running when Activity == Activity.Busy => Loc.Get("tabstate.busy"),
@@ -956,7 +959,9 @@ public sealed partial class TabViewModel : Observable
     });
     /// <summary>The status tooltip: what Watching means and when the last turn ended; otherwise the status itself. A save notice (#275) adds its line.</summary>
     public string StatusTip => SaveNoticeLine is { Length: > 0 } notice ? BaseStatusTip + "\n" + notice : BaseStatusTip;
-    private string BaseStatusTip => _state is TabState.Running && Activity == Activity.Watching && _watchingSince is { } since
+    private string BaseStatusTip => AwaitingApproval
+        ? ApprovalDetail + "\n" + Loc.Get(CanShowTerminal ? "approval.badge.go" : "approval.badge.peek")
+        : _state is TabState.Running && Activity == Activity.Watching && _watchingSince is { } since
         ? Loc.Format("tabstate.watching.tip", DayTime(since))
         : _state is TabState.Running && Activity == Activity.Idle && _clearedAt is { } cleared && _closeProgress is null
         ? Loc.Format("tabstate.idleCleared.tip", DayTime(cleared))
@@ -974,6 +979,7 @@ public sealed partial class TabViewModel : Observable
     /// <summary>The theme token (App.axaml) of the status dot's colour.</summary>
     public string StatusBrushKey => _state switch
     {
+        TabState.Running when AwaitingApproval => "ApprovalDotBrush",
         TabState.Running when Activity == Activity.Watching => "InfoDotBrush",
         TabState.Running => "SuccessDotBrush",
         TabState.Starting => "NeutralStatusBrush",
@@ -1014,6 +1020,7 @@ public sealed partial class TabViewModel : Observable
         (Parent ?? this).GroupChanged();
         // A closed tab's questions turn stale and its agent status is hidden (#249).
         if (stateChanged) RaiseChannel();
+        if (stateChanged) RaiseApproval();
         if (stateChanged) _owner.RecoveredTabChanged(this);
         return stateChanged;
     }
@@ -1251,6 +1258,8 @@ public sealed partial class MainViewModel : Observable
     }
     public bool MinimizeToTray { get => _cfg.MinimizeToTray; set { _cfg.MinimizeToTray = value; Raise(); } }
     public bool Notifications { get => _cfg.Notifications; set { _cfg.Notifications = value; Raise(); } }
+    /// <summary>Notify when an agent's permission prompt waits for approval (#295); only with <see cref="Notifications"/> on.</summary>
+    public bool ApprovalNotifications { get => _cfg.ApprovalNotifications; set { _cfg.ApprovalNotifications = value; Raise(); } }
     public bool SoundEffects { get => _cfg.SoundEffects; set { _cfg.SoundEffects = value; Raise(); } }
 
     /// <summary>Plays the sound effects (#240); silent by default so tests never make a sound, the app sets the real one at startup.</summary>
@@ -1698,7 +1707,7 @@ public sealed partial class MainViewModel : Observable
         foreach (var editor in _compactEditors.Values) editor.UpdateSettings(_cfg.AutoCompactSettings);
         RefreshCompactMode();
         foreach (var name in new[] { nameof(WslDistro), nameof(LinuxTerminal), nameof(ProjectSearchRoot), nameof(CanResetProjectSearchRoot), nameof(Theme), nameof(SelectedTheme), nameof(SelectedLanguage),
-            nameof(SelectedAppearance), nameof(SelectedAfterLaunch), nameof(MinimizeToTray), nameof(Notifications), nameof(SoundEffects), nameof(QuotaWarn), nameof(QuotaWarnPercent), nameof(QuotaSaveNotice), nameof(QuotaSaveNoticePercent), nameof(AutoModelSwitch), nameof(SelectedCurrency), nameof(CurrencyRateText), nameof(HasCurrencyRateText), nameof(CurrencyNoRate), nameof(ShowAdvisor), nameof(SelectedZoom), nameof(AutoUpdateClis), nameof(ShowTabLogo), nameof(TabStatusChannel), nameof(AutoClearIdle), nameof(AutoClearMinutes), nameof(CheckForUpdates) })
+            nameof(SelectedAppearance), nameof(SelectedAfterLaunch), nameof(MinimizeToTray), nameof(Notifications), nameof(ApprovalNotifications), nameof(SoundEffects), nameof(QuotaWarn), nameof(QuotaWarnPercent), nameof(QuotaSaveNotice), nameof(QuotaSaveNoticePercent), nameof(AutoModelSwitch), nameof(SelectedCurrency), nameof(CurrencyRateText), nameof(HasCurrencyRateText), nameof(CurrencyNoRate), nameof(ShowAdvisor), nameof(SelectedZoom), nameof(AutoUpdateClis), nameof(ShowTabLogo), nameof(TabStatusChannel), nameof(AutoClearIdle), nameof(AutoClearMinutes), nameof(CheckForUpdates) })
             Raise(name);
         foreach (var t in Tabs) t.RaiseColor();
         foreach (var p in Projects) p.RaiseAdvisorVisible();
@@ -1879,7 +1888,8 @@ public sealed partial class MainViewModel : Observable
     /// </summary>
     internal void RestartWhenIdle(TabViewModel row, TabState state, Activity activity)
     {
-        if (!row.PendingRestart || state != TabState.Running) return;
+        // A permission prompt waits for the user (#295): never idle, whatever the agent's status says.
+        if (!row.PendingRestart || state != TabState.Running || row.ApprovalAt is not null) return;
         if (activity == Activity.Idle || row.PendingSwitch is not null && ModelSwitch.ActivityOf(activity, row.Channel.Status) == SwitchActivity.Idle)
             RestartChanged(row);
     }
@@ -2279,6 +2289,7 @@ public sealed partial class MainViewModel : Observable
                 row.SetCpuLevel(row.Cpu.Level, row.Cpu.Smoothed);
                 var previousActivity = row.Activity;
                 row.ShellPid = pid;
+                UpdateApproval(row, id, state, log);
                 RestartWhenIdle(row, state, activity);
                 var changed = row.SetState(state, rc, denied, activity, activity == Activity.Watching ? watchingSince : null, AutoClear.ClearedAt(log));
                 if (changed || row.Activity != previousActivity) anyActivityChanged = true;

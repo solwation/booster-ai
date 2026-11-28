@@ -331,6 +331,17 @@
     <Setter Property="Background" Value="{DynamicResource SurfaceStrongBrush}" />
     <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
   </Style>
+  <!-- The approval badge (#295): the question badge's circle and size in its own colour, so "!" never reads as the "?" nor as
+       the red error "!" of the status column. -->
+  <Style Selector="Button.question-badge.approval-badge">
+    <Setter Property="Background" Value="{DynamicResource ApprovalFillBrush}" />
+  </Style>
+  <Style Selector="Button.question-badge.approval-badge:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource ApprovalFillHoverBrush}" />
+  </Style>
+  <Style Selector="Button.question-badge.approval-badge:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource ApprovalFillPressedBrush}" />
+  </Style>
   <Style Selector="Border.question-mark">
     <Setter Property="Background" Value="{DynamicResource PrimaryFillBrush}" />
     <Setter Property="CornerRadius" Value="11" />

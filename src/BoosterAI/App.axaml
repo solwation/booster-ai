@@ -61,6 +61,11 @@
         <SolidColorBrush x:Key="PrimaryFillBrush" Color="#5B5FF2" />
         <SolidColorBrush x:Key="PrimaryFillHoverBrush" Color="#4C4FDB" />
         <SolidColorBrush x:Key="PrimaryFillPressedBrush" Color="#3E40C0" />
+        <!-- Waiting for approval (#295): fuchsia, apart from the accent (questions), warning amber and danger red; white text >= 4.5:1. -->
+        <SolidColorBrush x:Key="ApprovalFillBrush" Color="#A21CAF" />
+        <SolidColorBrush x:Key="ApprovalFillHoverBrush" Color="#86198F" />
+        <SolidColorBrush x:Key="ApprovalFillPressedBrush" Color="#701A75" />
+        <SolidColorBrush x:Key="ApprovalDotBrush" Color="#D946EF" />
         <!-- Inactive buttons of every variant: no fill, FieldBorderBrush at 50 % opacity, FaintBrush text. -->
         <SolidColorBrush x:Key="DisabledBorderBrush" Color="#8070758A" />
 
@@ -130,6 +135,11 @@
         <SolidColorBrush x:Key="PrimaryFillBrush" Color="#5B5FF2" />
         <SolidColorBrush x:Key="PrimaryFillHoverBrush" Color="#4C4FDB" />
         <SolidColorBrush x:Key="PrimaryFillPressedBrush" Color="#3E40C0" />
+        <!-- Waiting for approval (#295): fuchsia, apart from the accent (questions), warning amber and danger red; white text >= 4.5:1. -->
+        <SolidColorBrush x:Key="ApprovalFillBrush" Color="#A21CAF" />
+        <SolidColorBrush x:Key="ApprovalFillHoverBrush" Color="#86198F" />
+        <SolidColorBrush x:Key="ApprovalFillPressedBrush" Color="#701A75" />
+        <SolidColorBrush x:Key="ApprovalDotBrush" Color="#C026D3" />
         <!-- Inactive buttons of every variant: no fill, FieldBorderBrush at 50 % opacity, FaintBrush text. -->
         <SolidColorBrush x:Key="DisabledBorderBrush" Color="#8080859A" />
 

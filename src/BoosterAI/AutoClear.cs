@@ -44,7 +44,8 @@ public static class AutoClear
         if (!enabled || closing || pendingRestart || launchedAs is null || !Supports(launchedAs.Llm)) return null;
         if (StartCommands.RunsOnce(launchedAs)) return null;
         if (state != TabState.Running || activity != Activity.Idle) return null;
-        if (log is not { InputReady: true, CliExit: null, Exited: false, Activity: Activity.Idle, IdleAt: { } idleAt }) return null;
+        // A permission prompt that waits (#295) is never idle; the log's idle already ends one, this only makes it explicit.
+        if (log is not { InputReady: true, CliExit: null, Exited: false, Activity: Activity.Idle, IdleAt: { } idleAt, ApprovalAt: null }) return null;
         if (requestedFor == idleAt || log.InputAt >= idleAt) return null;
         // Fail-safe: without a record of the terminal's output nothing shows that the tab is really quiet.
         if (lastOutputUtc is not { } output) return null;

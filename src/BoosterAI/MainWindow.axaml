@@ -249,11 +249,20 @@
                              AutomationProperties.HelpText="{Binding RenameHelp}" />
                     <!-- The question badge (#249): the agent asks something; on a project also its subtabs' questions. A click,
                          Enter or Space opens the questions; muted when every question behind it is stale. -->
-                    <Button Grid.Column="1" Classes="question-badge" Classes.stale="{Binding QuestionBadgeStale}" Click="OnQuestionBadge"
+                    <!-- The approval badge (#295): claude's permission prompt waits in the terminal; same place and size as "?", its own
+                         colour. A click, Enter or Space goes to the tab (or opens its status where that cannot be done). -->
+                    <StackPanel Grid.Column="1" Orientation="Horizontal">
+                    <Button Classes="question-badge approval-badge" Click="OnApprovalBadge"
+                            IsVisible="{Binding HasApprovalBadge}" Margin="6,0,0,0" Cursor="Hand"
+                            ToolTip.Tip="{Binding ApprovalBadgeTip}" AutomationProperties.Name="{Binding ApprovalBadgeName}">
+                      <TextBlock Text="{Binding ApprovalBadgeText}" />
+                    </Button>
+                    <Button Classes="question-badge" Classes.stale="{Binding QuestionBadgeStale}" Click="OnQuestionBadge"
                             IsVisible="{Binding HasQuestionBadge}" Margin="6,0,0,0" Cursor="Hand"
                             ToolTip.Tip="{Binding QuestionBadgeTip}" AutomationProperties.Name="{Binding QuestionBadgeName}">
                       <TextBlock Text="{Binding QuestionBadgeText}" />
                     </Button>
+                    </StackPanel>
                     <Button Grid.Column="2" Classes="icon" Click="OnOpenFolder" Margin="4,-6,0,-6" IsVisible="{Binding IsProject}"
                             ToolTip.Tip="{x:Static local:TabViewModel.OpenFolderName}" AutomationProperties.Name="{x:Static local:TabViewModel.OpenFolderName}">
                       <Path Data="{StaticResource FolderIcon}" />

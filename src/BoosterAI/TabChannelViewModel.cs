@@ -351,12 +351,13 @@ public sealed partial class MainViewModel
         {
             if (q.At < ChannelNotifyAfter || !_channelNotified.Add($"{key}/q/{q.Id}/{q.At}")) continue;
             _latestQuestionTab = row;
+            QuestionNotified();
             if (_cfg.Notifications) ShowNotification(Loc.Format("notify.question", row.Name.Trim()), q.Text, true);
         }
         if (state.Status is { State: AgentState.Done or AgentState.Blocked } s && s.At >= ChannelNotifyAfter && _channelNotified.Add($"{key}/s/{s.At}"))
         {
             var hasQuestion = row.OwnQuestions.Any(q => !q.IsStale);
-            if (hasQuestion) _latestQuestionTab = row;
+            if (hasQuestion) { _latestQuestionTab = row; QuestionNotified(); }
             if (_cfg.Notifications)
                 ShowNotification(Loc.Format(s.State == AgentState.Done ? "notify.agent.done" : "notify.agent.blocked", row.Name.Trim()),
                     s.Text.Trim().Length > 0 ? s.Text.Trim() : Loc.Get("agent.state." + s.State.ToString().ToLowerInvariant()), hasQuestion);

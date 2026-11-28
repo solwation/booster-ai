@@ -530,7 +530,10 @@ json.dump(out, open(os.environ["BS_RESULT"], "w"))
     public void ClaudeGetsTheReminderHookOnlyWithTheChannelOn()
     {
         static JsonElement Hooks(string json) => JsonDocument.Parse(json).RootElement.GetProperty("hooks");
-        Assert.False(Hooks(TabSession.HooksJson("/s/tab1.log")).TryGetProperty("PostToolUse", out _));
+        // Without the channel PostToolUse only ends a permission prompt (#295): no reminder.
+        static bool Reminds(JsonElement hooks) => hooks.GetProperty("PostToolUse").EnumerateArray()
+            .SelectMany(g => g.GetProperty("hooks").EnumerateArray()).Any(h => h.GetProperty("command").GetString() == TabChannelAgent.ReminderHookCommand);
+        Assert.False(Reminds(Hooks(TabSession.HooksJson("/s/tab1.log"))));
         var post = Hooks(TabSession.HooksJson("/s/tab1.log", "status-line", statusReminder: true)).GetProperty("PostToolUse");
         // No matcher: every tool call; the command is the script on the tab's PATH, silent and successful when it is missing.
         Assert.False(post[0].TryGetProperty("matcher", out _));
@@ -545,8 +548,8 @@ json.dump(out, open(os.environ["BS_RESULT"], "w"))
             var off = session.NewTrack(statusChannel: false)!;
             foreach (var file in new[] { ".claude.json", ".claude-plain.json" })
             {
-                Assert.True(Hooks(File.ReadAllText(Path.Combine(session.Directory, on.Id + file))).TryGetProperty("PostToolUse", out _));
-                Assert.False(Hooks(File.ReadAllText(Path.Combine(session.Directory, off.Id + file))).TryGetProperty("PostToolUse", out _));
+                Assert.True(Reminds(Hooks(File.ReadAllText(Path.Combine(session.Directory, on.Id + file)))));
+                Assert.False(Reminds(Hooks(File.ReadAllText(Path.Combine(session.Directory, off.Id + file)))));
             }
         }
         finally { Directory.Delete(root, recursive: true); }

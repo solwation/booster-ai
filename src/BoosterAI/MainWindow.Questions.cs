@@ -25,6 +25,8 @@ public partial class MainWindow
     /// <summary>A notification's click: the questions of the tab that asked last (MainViewModel.QuestionTarget), if any is open.</summary>
     public void OpenLatestQuestion()
     {
+        // A permission prompt notified after the latest question (#295): its click goes to that tab instead.
+        if (_vm.ApprovalClickTarget() is { } waiting) { Dispatcher.UIThread.Post(() => GoToApproval(waiting), DispatcherPriority.Loaded); return; }
         if (_vm.QuestionTarget() is not { } tab) return;
         Dispatcher.UIThread.Post(() =>
         {
@@ -34,8 +36,21 @@ public partial class MainWindow
         }, DispatcherPriority.Loaded);
     }
 
+    /// <summary>The "!" badge (#295): goes to the tab whose permission prompt waits (on a project, the first waiting one).</summary>
+    private void OnApprovalBadge(object? sender, RoutedEventArgs e)
+    {
+        if (sender is Button { DataContext: TabViewModel { ApprovalTarget: { } tab } }) GoToApproval(tab);
+    }
+
+    /// <summary>Shows the tab's terminal tab (#253); where that cannot be done, its status popup with the explanation.</summary>
+    internal void GoToApproval(TabViewModel tab)
+    {
+        if (tab.CanShowTerminal) ShowTerminal(tab);
+        else OpenStatusPeek(tab);
+    }
+
     internal Button? QuestionBadge(TabViewModel tab) =>
-        this.GetVisualDescendants().OfType<Button>().FirstOrDefault(b => b.Classes.Contains("question-badge") && b.DataContext == tab && b.IsEffectivelyVisible);
+        this.GetVisualDescendants().OfType<Button>().FirstOrDefault(b => b.Classes.Contains("question-badge") && !b.Classes.Contains("approval-badge") && b.DataContext == tab && b.IsEffectivelyVisible);
 
     internal void ShowQuestions(Control target, TabViewModel tab)
     {

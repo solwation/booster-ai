@@ -29,7 +29,8 @@ public enum StatusDotKind { Plain, Working, Idle, Warn }
 /// What a tab's log says. One line per event, written by tab-lib.sh:
 /// "&lt;epoch-ms&gt; start pid=N starttime=N", "… cli-start events=N" (tabN.events' size then, #288), "… cli-exit rc=N", "… exit", and
 /// "… denied cli=agy cmd=&lt;base64&gt;" when agy refused a command it could not ask about, and "… busy" /
-/// "… idle" / "… waiting" (turn done, background work still running) from claude's hooks, "… input-ready" / "… input-sent" / "… input-skipped reason=…" from bs_pty, "… turn-done" / "… turn-start" from bs_stream's formatter (a turn ended / output
+/// "… idle" / "… waiting" (turn done, background work still running) from claude's hooks, "… approval msg=&lt;base64 hook input&gt;" /
+/// "… resumed" (a permission prompt shown / the turn went on, #295), "… input-ready" / "… input-sent" / "… input-skipped reason=…" from bs_pty, "… turn-done" / "… turn-start" from bs_stream's formatter (a turn ended / output
 /// resumed). <paramref name="WatchingSince"/> is the epoch-ms of a turn-done not yet followed by output (null: none).
 /// <paramref name="Denied"/> holds those command lines (null: none). An in-place
 /// restart logs a new cli-start, which starts the CLI's part of the log over.
@@ -50,6 +51,14 @@ public sealed record TabLog(int? Pid, long? StartTime, bool CliStarted, int? Cli
     public long? InputTypedAt { get; init; }
     public string? InputKind { get; init; }
     public long? OrchestraIdleAt { get; init; }
+    /// <summary>
+    /// Epoch-ms of claude's permission prompt that still waits for the user (#295): an "approval" from the Notification hook
+    /// (notification_type permission_prompt) not yet followed by "resumed" (PostToolUse, PostToolUseFailure or PermissionDenied),
+    /// a key typed in the tab, the next prompt (busy), the end of the turn (idle, waiting) or a CLI start or exit. Null: none.
+    /// </summary>
+    public long? ApprovalAt { get; init; }
+    /// <summary>What claude says about that prompt ("Claude needs your permission to use Bash"); null when unknown.</summary>
+    public string? ApprovalMessage { get; init; }
 
     public static TabLog Parse(string text)
     {
@@ -59,7 +68,8 @@ public sealed record TabLog(int? Pid, long? StartTime, bool CliStarted, int? Cli
         List<string>? denied = null;
         var activity = Activity.Unknown;
         string? closeToken = null, inputKind = null;
-        long? inputReadyAt = null, orchestraIdleAt = null, inputTypedAt = null;
+        long? inputReadyAt = null, orchestraIdleAt = null, inputTypedAt = null, approvalAt = null;
+        string? approvalMessage = null;
         int inputProtocol = 0;
         foreach (var line in text.Split('\n'))
         {
@@ -77,9 +87,14 @@ public sealed record TabLog(int? Pid, long? StartTime, bool CliStarted, int? Cli
                 case "cli-start":
                     closeToken = null; cliStarted = true; rc = null; denied = null; activity = Activity.Unknown; watching = null;
                     busyAt = idleAt = inputAt = inputReadyAt = orchestraIdleAt = inputTypedAt = null; inputProtocol = 0; inputReady = inputSent = false; inputKind = null;
+                    approvalAt = null; approvalMessage = null;
                     break;
                 case "input-ready": inputReady = true; inputReadyAt = at; inputProtocol = Int(values, "protocol") ?? 0; break;
-                case "input-typed": inputTypedAt = at; break;
+                // A key typed (bs_pty logs the key's own time) once the prompt was reported: the user is at the tab (#295).
+                case "input-typed":
+                    inputTypedAt = at;
+                    if (at >= approvalAt) approvalAt = null;
+                    break;
                 case "input-sent":
                     inputAt = at; inputSent = true; inputKind = values.GetValueOrDefault("kind") ?? "clear";
                     if (inputKind == "orkester" && long.TryParse(values.GetValueOrDefault("idle"), out var reloadIdle)) orchestraIdleAt = reloadIdle;
@@ -90,11 +105,16 @@ public sealed record TabLog(int? Pid, long? StartTime, bool CliStarted, int? Cli
                 case "close-save": closeToken = values.GetValueOrDefault("token"); break;
                 case "turn-done": watching = at; break;
                 case "turn-start": watching = null; break;
-                case "busy": activity = Activity.Busy; busyAt = at; break;
-                case "idle": activity = Activity.Idle; idleAt = at; break;
+                case "busy": activity = Activity.Busy; busyAt = at; approvalAt = null; break;
+                case "idle": activity = Activity.Idle; idleAt = at; approvalAt = null; break;
                 // The turn ended but background work runs on and will start the next one (#71): still working.
-                case "waiting": activity = Activity.Busy; break;
-                case "cli-exit": rc = Int(values, "rc") ?? -1; inputReady = false; break;
+                case "waiting": activity = Activity.Busy; approvalAt = null; break;
+                // A permission prompt waits in the middle of a turn (#295): the tab is not idle, whatever came before.
+                case "approval":
+                    activity = Activity.Busy; approvalAt = at; approvalMessage = ApprovalText(values.GetValueOrDefault("msg"));
+                    break;
+                case "resumed": approvalAt = null; break;
+                case "cli-exit": rc = Int(values, "rc") ?? -1; inputReady = false; approvalAt = null; break;
                 case "exit": exited = true; break;
                 case "denied": (denied ??= []).Add(Decode(values.GetValueOrDefault("cmd"))); break;
             }
@@ -104,7 +124,23 @@ public sealed record TabLog(int? Pid, long? StartTime, bool CliStarted, int? Cli
             BusyAt = busyAt, IdleAt = idleAt, InputReady = inputReady, InputAt = inputAt, InputSent = inputSent,
             InputReadyAt = inputReadyAt, InputKind = inputKind, OrchestraIdleAt = orchestraIdleAt,
             InputProtocol = inputProtocol, InputTypedAt = inputTypedAt,
+            ApprovalAt = approvalAt, ApprovalMessage = approvalAt is null ? null : approvalMessage,
         };
+    }
+
+    /// <summary>The "message" of the Notification hook's input (base64 JSON, #295), on one line and at most 200 characters; null when unreadable.</summary>
+    internal static string? ApprovalText(string? base64)
+    {
+        if (string.IsNullOrEmpty(base64)) return null;
+        try
+        {
+            using var doc = JsonDocument.Parse(Convert.FromBase64String(base64));
+            if (doc.RootElement.ValueKind != JsonValueKind.Object || !doc.RootElement.TryGetProperty("message", out var m)
+                || m.ValueKind != JsonValueKind.String) return null;
+            var line = string.Join(' ', m.GetString()!.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+            return line.Length == 0 ? null : line.Length > 200 ? line[..199] + "…" : line;
+        }
+        catch (Exception e) when (e is FormatException or JsonException) { return null; }
     }
 
     /// <summary>
@@ -1098,31 +1134,41 @@ for line in sys.stdin:
     /// The claude settings of a tab: the activity hooks, and with <paramref name="statusLine"/> BoosterAI's status line command
     /// (<see cref="ClaudeStatusLine"/>), which saves the plan limits and then runs the user's own status line. With
     /// <paramref name="statusReminder"/> (the tab status channel on, #288) a PostToolUse hook reminds a silent agent to report.
+    /// A permission prompt logs "approval" and its answer "resumed" (#295, TabLog.ApprovalAt).
     /// </summary>
     public static string HooksJson(string log, string? statusLine = null, bool statusReminder = false)
     {
         var to = "'" + log.Replace("'", "'\\''") + "'";
+        // The open permission prompt's flag file (#295): set by the Notification hook, so the hooks after every tool call only
+        // log "resumed" when a prompt was reported, instead of one log line per tool call.
+        var flag = "'" + (log.EndsWith(".log", StringComparison.Ordinal) ? log[..^4] : log).Replace("'", "'\\''") + ".approval'";
         object Hook(string command) => new[] { new { hooks = new[] { new { type = "command", command } } } };
         // #233: logging is only a hint. A log that cannot be written (e.g. /mnt/c failing with an I/O error) must not print or
         // fail: Claude feeds a Stop hook's error back to the agent, which then starts turn after turn.
         // The hooks date their lines with the wall clock (date +%s%3N), like every tab log line: BoosterAI and bs_pty compare
         // these times across processes, which no monotonic clock spans (#280).
-        var settings = new Dictionary<string, object>
+        var resumed = $"if [ -e {flag} ]; then {{ rm -f {flag}; printf '%s resumed\\n' \"$(date +%s%3N)\" >> {to}; }} 2>/dev/null; fi; exit 0";
+        var hooks = new Dictionary<string, object>
         {
-            ["hooks"] = new Dictionary<string, object>
-            {
-                // Not Notification: it also fires for a permission prompt in the middle of a turn. UserPromptSubmit also
-                // fires for the turns that task notifications and wakeups start, without anyone typing.
-                ["UserPromptSubmit"] = Hook($"{{ printf '%s busy\\n' \"$(date +%s%3N)\" >> {to}; }} 2>/dev/null; exit 0"),
-                // Stop comes when the main turn ends, also while background agents, background commands, Monitor or a
-                // scheduled wakeup/loop still run and will start the next turn (#71). Claude then lists them in the hook
-                // input's background_tasks and session_crons (compact JSON): any entry logs "waiting" instead of "idle".
-                ["Stop"] = Hook("if grep -Eq '\"(background_tasks|session_crons)\" *: *\\[ *[^] ]'; then e=waiting; else e=idle; fi; "
-                    + $"{{ printf '%s %s\\n' \"$(date +%s%3N)\" \"$e\" >> {to}; }} 2>/dev/null; exit 0"),
-            },
+            // UserPromptSubmit also fires for the turns that task notifications and wakeups start, without anyone typing.
+            ["UserPromptSubmit"] = Hook($"{{ rm -f {flag}; printf '%s busy\\n' \"$(date +%s%3N)\" >> {to}; }} 2>/dev/null; exit 0"),
+            // Stop comes when the main turn ends, also while background agents, background commands, Monitor or a
+            // scheduled wakeup/loop still run and will start the next turn (#71). Claude then lists them in the hook
+            // input's background_tasks and session_crons (compact JSON): any entry logs "waiting" instead of "idle".
+            ["Stop"] = Hook("rm -f " + flag + " 2>/dev/null; if grep -Eq '\"(background_tasks|session_crons)\" *: *\\[ *[^] ]'; then e=waiting; else e=idle; fi; "
+                + $"{{ printf '%s %s\\n' \"$(date +%s%3N)\" \"$e\" >> {to}; }} 2>/dev/null; exit 0"),
+            // A permission prompt waits for the user (#295); only that notification type, not idle_prompt and the others. Claude
+            // Code reports it a few seconds after the prompt shows. The hook input (JSON with the prompt's message) goes along as base64.
+            ["Notification"] = new[] { new { matcher = "permission_prompt", hooks = new[] { new { type = "command", command =
+                $"{{ : > {flag}; printf '%s approval msg=%s\\n' \"$(date +%s%3N)\" \"$(head -c 16384 | base64 -w0)\" >> {to}; }} 2>/dev/null; exit 0" } } } },
+            // The prompt was answered: the tool ran (or failed), or the user (or auto mode) denied it.
+            ["PostToolUseFailure"] = Hook(resumed),
+            ["PermissionDenied"] = Hook(resumed),
         };
         // After every tool call: the reminder script prints additionalContext at most once per threshold (TabChannelAgent.ReminderScript).
-        if (statusReminder) ((Dictionary<string, object>)settings["hooks"])["PostToolUse"] = Hook(TabChannelAgent.ReminderHookCommand);
+        hooks["PostToolUse"] = new[] { new { hooks = (statusReminder ? new[] { TabChannelAgent.ReminderHookCommand, resumed } : [resumed])
+            .Select(command => new { type = "command", command }).ToArray() } };
+        var settings = new Dictionary<string, object> { ["hooks"] = hooks };
         if (statusLine is not null) settings["statusLine"] = new { type = "command", command = statusLine };
         return JsonSerializer.Serialize(settings);
     }
