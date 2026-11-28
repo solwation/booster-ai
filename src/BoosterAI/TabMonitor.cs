@@ -30,7 +30,7 @@ public enum StatusDotKind { Plain, Working, Idle, Warn }
 /// "&lt;epoch-ms&gt; start pid=N starttime=N", "… cli-start events=N" (tabN.events' size then, #288), "… cli-exit rc=N", "… exit", and
 /// "… denied cli=agy cmd=&lt;base64&gt;" when agy refused a command it could not ask about, and "… busy" /
 /// "… idle" / "… waiting" (turn done, background work still running) from claude's hooks, "… approval msg=&lt;base64 hook input&gt;" /
-/// "… resumed" (a permission prompt shown / the turn went on, #295), "… input-ready" / "… input-sent" / "… input-skipped reason=…" from bs_pty, "… turn-done" / "… turn-start" from bs_stream's formatter (a turn ended / output
+/// "… resumed" (a permission prompt shown / the turn went on, #295), "… input-ready" / "… input-sent" / "… input-skipped reason=…" / "… input-typed" / "… focus-in" / "… focus-out" from bs_pty, "… turn-done" / "… turn-start" from bs_stream's formatter (a turn ended / output
 /// resumed). <paramref name="WatchingSince"/> is the epoch-ms of a turn-done not yet followed by output (null: none).
 /// <paramref name="Denied"/> holds those command lines (null: none). An in-place
 /// restart logs a new cli-start, which starts the CLI's part of the log over.
@@ -59,6 +59,14 @@ public sealed record TabLog(int? Pid, long? StartTime, bool CliStarted, int? Cli
     public long? ApprovalAt { get; init; }
     /// <summary>What claude says about that prompt ("Claude needs your permission to use Bash"); null when unknown.</summary>
     public string? ApprovalMessage { get; init; }
+    /// <summary>
+    /// Epoch-ms of bs_pty's latest "focus-in" not followed by "focus-out" (#302): the tab has the terminal's keyboard focus.
+    /// Null: it lost the focus, or no focus report came since the CLI started (a CLI that never turns on focus reporting,
+    /// ESC [?1004h, or one that does not run under bs_pty); a CLI exit or the tab's exit clears it too.
+    /// </summary>
+    public long? FocusInAt { get; init; }
+    /// <summary>Epoch-ms of bs_pty's latest "focus-out" since the CLI started (#302): the terminal left this tab then. Null: none.</summary>
+    public long? FocusOutAt { get; init; }
 
     public static TabLog Parse(string text)
     {
@@ -70,6 +78,7 @@ public sealed record TabLog(int? Pid, long? StartTime, bool CliStarted, int? Cli
         string? closeToken = null, inputKind = null;
         long? inputReadyAt = null, orchestraIdleAt = null, inputTypedAt = null, approvalAt = null;
         string? approvalMessage = null;
+        long? focusInAt = null, focusOutAt = null;
         int inputProtocol = 0;
         foreach (var line in text.Split('\n'))
         {
@@ -87,7 +96,7 @@ public sealed record TabLog(int? Pid, long? StartTime, bool CliStarted, int? Cli
                 case "cli-start":
                     closeToken = null; cliStarted = true; rc = null; denied = null; activity = Activity.Unknown; watching = null;
                     busyAt = idleAt = inputAt = inputReadyAt = orchestraIdleAt = inputTypedAt = null; inputProtocol = 0; inputReady = inputSent = false; inputKind = null;
-                    approvalAt = null; approvalMessage = null;
+                    approvalAt = null; approvalMessage = null; focusInAt = focusOutAt = null;
                     break;
                 case "input-ready": inputReady = true; inputReadyAt = at; inputProtocol = Int(values, "protocol") ?? 0; break;
                 // A key typed (bs_pty logs the key's own time) once the prompt was reported: the user is at the tab (#295).
@@ -114,8 +123,11 @@ public sealed record TabLog(int? Pid, long? StartTime, bool CliStarted, int? Cli
                     activity = Activity.Busy; approvalAt = at; approvalMessage = ApprovalText(values.GetValueOrDefault("msg"));
                     break;
                 case "resumed": approvalAt = null; break;
-                case "cli-exit": rc = Int(values, "rc") ?? -1; inputReady = false; approvalAt = null; break;
-                case "exit": exited = true; break;
+                // The terminal's focus reports (#302), logged by bs_pty only when the focus changed.
+                case "focus-in": focusInAt = at; break;
+                case "focus-out": focusInAt = null; focusOutAt = at; break;
+                case "cli-exit": rc = Int(values, "rc") ?? -1; inputReady = false; approvalAt = null; focusInAt = null; break;
+                case "exit": exited = true; focusInAt = null; break;
                 case "denied": (denied ??= []).Add(Decode(values.GetValueOrDefault("cmd"))); break;
             }
         }
@@ -125,6 +137,7 @@ public sealed record TabLog(int? Pid, long? StartTime, bool CliStarted, int? Cli
             InputReadyAt = inputReadyAt, InputKind = inputKind, OrchestraIdleAt = orchestraIdleAt,
             InputProtocol = inputProtocol, InputTypedAt = inputTypedAt,
             ApprovalAt = approvalAt, ApprovalMessage = approvalAt is null ? null : approvalMessage,
+            FocusInAt = focusInAt, FocusOutAt = focusOutAt,
         };
     }
 
@@ -390,6 +403,8 @@ bs_run() {
 # and size reports), focus reports and mouse motion/wheel are not keys; anything else, a click, a paste or an unrecognized or
 # unfinished sequence (a lone ESC is the Escape key) is. Only the classification keeps an unfinished sequence's tail (bounded,
 # at most 0.5 s): bytes are forwarded at once. input-typed is logged at most once a second, with the last key's time.
+# A focus report (ESC [I / ESC [O, sent while the CLI has turned on focus reporting with ESC [?1004h, #302) logs focus-in /
+# focus-out when the focus changed; the report itself is forwarded like any other byte.
 # Clocks (#280): every interval and age here (the 0.5 s tail, the once-a-second log and poll, the 0.3 s Enter, how long the
 # output has been quiet and how old a request can be) is measured on time.monotonic(), which a step of the wall clock (WSL
 # steps it by about 13 s every few seconds on some machines, #278) does not move. The wall clock (time.time()) is only
@@ -480,26 +495,31 @@ def fresh(expected, before_text=False):
 # Replies and reports the terminal sends on its own; group 1: SGR mouse button, group 2: CPR row (row 1 is also a modified F1-F4).
 rep = re.compile(rb"\x1b(?:\[(?:[IO]|<(\d+);\d+;\d+[Mm]|[?>][\d;]*c|\?[\d;]*[unR]|\??[\d;]*\$y|[\d;]*[nt]|(\d+);\d+R)|[P\]_^][ -~]*(?:\x07|\x1b\\))")
 part = re.compile(rb"\x1b(?:\[[<?>]?[\d;$]*|[P\]_^][ -~]*\x1b?)?")
-# keys(s): (whether s holds anything but terminal reports and mouse motion/wheel, the unfinished sequence it ends with).
+# keys(s): (whether s holds anything but terminal reports and mouse motion/wheel, the unfinished sequence it ends with,
+# the last focus report in s: True for ESC [I, False for ESC [O, None for none).
 def keys(s):
-    i, typed = 0, False
+    i, typed, focus = 0, False, None
     while i < len(s):
         m = rep.match(s, i)
         if m:
             b = int(m.group(1) or 32)
             typed = typed or not (b & 32 or b & 192 == 64) or m.group(2) == b"1"
+            if m.end() - i == 3 and s[i + 2] in b"IO":
+                focus = s[i + 2] == 73
             i = m.end()
         elif part.fullmatch(s, i) and len(s) - i < 256:
-            return typed, s[i:]
+            return typed, s[i:], focus
         else:
             typed, i = True, i + 1
-    return typed, b""
+    return typed, b"", focus
 # key(at): a key at wall-clock time at (seconds), compared with the since of a request (a tab log time) and logged as input-typed.
 def key(at):
     global typed, unlogged
     typed, unlogged = max(typed, at), max(unlogged, at)
 # typed, unlogged, held_wall: wall clock (see key); held_at, logged, checked, out_at and the times in due: monotonic.
+# focused: the last focus report logged (None: none yet).
 typed = unlogged = held_wall = 0.0
+focused = None
 held_at = logged = out_at = -1e9
 held = b""
 due = []
@@ -537,9 +557,12 @@ try:
                 put(b)
                 if not held:
                     held_at, held_wall = time.monotonic(), time.time()
-                t, held = keys(held + b)
+                t, held, f = keys(held + b)
                 if t:
                     key(time.time())
+                if f is not None and f != focused:
+                    focused = f
+                    ev("focus-in" if f else "focus-out")
         now = time.monotonic()
         if held and now - held_at >= 0.5:
             key(held_wall)

@@ -131,6 +131,8 @@ public sealed partial class TabViewModel : Observable
             if (e.PropertyName is nameof(Name) or nameof(Llm) or nameof(StatusText) or nameof(Account)) Raise(nameof(PeekHeader));
             if (e.PropertyName is nameof(StatusText)) { Raise(nameof(StatusDisplay)); RaiseStatusIndicator(); }
             if (e.PropertyName is nameof(StatusText) or nameof(StatusTip)) { Raise(nameof(PeekDetail)); Raise(nameof(HasPeekDetail)); }
+            // The active tab and typing only show while the CLI runs (#302); StatusText follows the state and closing.
+            if (e.PropertyName is nameof(StatusText) or nameof(Directory)) RaiseFocus();
         };
     }
 
@@ -2321,6 +2323,7 @@ public sealed partial class MainViewModel : Observable
     {
         var watched = Tabs.Where(t => t.TrackId is not null && t.Session is not null)
             .Select(t => (Row: t, Id: t.TrackId!, t.LaunchedAt, Session: t.Session!, Name: t.Name)).ToList();
+        if (watched.Count == 0) foreach (var tab in Tabs) tab.SetFocused(false);
         if (_polling || watched.Count == 0) return;
         _polling = true;
         // A renamed tab's shell sets the new name from now on (#281); written once per name, not every poll.
@@ -2367,6 +2370,7 @@ public sealed partial class MainViewModel : Observable
             var (results, settings, procs, cpu, channels) = t.Result;
             _procs = procs;
             var anyActivityChanged = false;
+            var focus = new List<(TabViewModel, TabState, TabLog?)>();
             foreach (var ((row, id, polled, windowClosed, rc, denied, pid, hookActivity, watchingSince, log, lastOutput), sample) in results.Zip(cpu))
             {
                 // Ignore a result for a tab that has been restarted meanwhile.
@@ -2384,6 +2388,7 @@ public sealed partial class MainViewModel : Observable
                 if (changed || row.Activity != previousActivity) anyActivityChanged = true;
                 row.RefreshInputState(log, lastOutput);
                 RequestAutoClear(row, id, state, log, lastOutput);
+                focus.Add((row, state, log));
                 if (!changed) continue;
                 if (TabStatus.IsUnexpected(state, rc))
                 {
@@ -2393,6 +2398,8 @@ public sealed partial class MainViewModel : Observable
             }
             foreach (var ((row, id, _, _, _, _, _, _, _, _, _), channel) in results.Zip(channels))
                 if (row.TrackId == id) UpdateChannel(row, channel);
+            // The active tab and the typing indicator (#302, TabFocus).
+            UpdateFocus(focus);
             if (anyActivityChanged) _ = RefreshAccountLimitsAsync();
             // A tab that closed can be started again: the Start button counts it.
             TabsChanged();

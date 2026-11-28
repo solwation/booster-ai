@@ -203,7 +203,7 @@
               <!-- Keyboard (#156): Alt+Up/Down moves the focused row (KeyDown), and the row menu offers the row's actions,
                    also from the row's ⋯ button (#196). A click on a free part of a live row, or Enter on it, shows its
                    terminal tab (#253); the row's controls keep their own clicks. -->
-              <Border Classes="row" Classes.show-terminal="{Binding CanShowTerminal}" DragDrop.AllowDrop="True" DragDrop.DragOver="OnTabDragOver"
+              <Border Classes="row" Classes.show-terminal="{Binding CanShowTerminal}" Classes.active-tab="{Binding IsActiveTab}" DragDrop.AllowDrop="True" DragDrop.DragOver="OnTabDragOver"
                       DragDrop.DragLeave="OnTabDragLeave" DragDrop.Drop="OnTabDrop" KeyDown="OnRowKeyDown"
                       PointerPressed="OnRowPointerPressed" PointerReleased="OnRowPointerReleased">
                 <Border.ContextMenu>
@@ -247,9 +247,9 @@
                        icon buttons keep full opacity (#156). -->
                   <Grid Grid.Column="3" ColumnDefinitions="*,Auto,Auto" VerticalAlignment="Center" Margin="0,0,10,0">
                     <TextBlock Grid.Column="0" Classes="name" Text="{Binding Name}" IsVisible="{Binding ShowProjectName}" Opacity="{Binding RowOpacity}"
-                               VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Directory}" />
+                               VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding NameTip}" />
                     <TextBox Grid.Column="0" Classes="inline name" Text="{Binding Name}" IsVisible="{Binding ShowSubTabName}" Opacity="{Binding RowOpacity}"
-                             Watermark="{local:T col.tabname}" ToolTip.Tip="{Binding Directory}" MinWidth="30"
+                             Watermark="{local:T col.tabname}" ToolTip.Tip="{Binding NameTip}" MinWidth="30"
                              AutomationProperties.HelpText="{Binding SubTabOfName}" />
                     <!-- Rename from the row menu or F2 (#258): replaces the name until Enter or focus loss saves, Esc cancels. -->
                     <TextBox Grid.Column="0" Classes="inline name rename" Classes.invalid="{Binding HasRenameError}" Text="{Binding RenameText}"
@@ -260,7 +260,11 @@
                          Enter or Space opens the questions; muted when every question behind it is stale. -->
                     <!-- The approval badge (#295): claude's permission prompt waits in the terminal; same place and size as "?", its own
                          colour. A click, Enter or Space goes to the tab (or opens its status where that cannot be done). -->
+                    <!-- "You're typing…" (#302): a key was typed in the tab in the last few seconds (TypingWatch); beside the
+                         status, never in its place, so errors, approval and idle keep their own look. -->
                     <StackPanel Grid.Column="1" Orientation="Horizontal">
+                    <TextBlock Classes="caption typing" Text="{Binding TypingText}" IsVisible="{Binding IsTyping}" Margin="8,0,0,0"
+                               ToolTip.Tip="{Binding TypingTip}" />
                     <Button Classes="question-badge approval-badge" Click="OnApprovalBadge"
                             IsVisible="{Binding HasApprovalBadge}" Margin="6,0,0,0" Cursor="Hand"
                             ToolTip.Tip="{Binding ApprovalBadgeTip}" AutomationProperties.Name="{Binding ApprovalBadgeName}">

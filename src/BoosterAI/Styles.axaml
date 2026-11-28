@@ -448,6 +448,21 @@
   <Style Selector="Border.row:pointerover">
     <Setter Property="Background" Value="{DynamicResource RowHoverBrush}" />
   </Style>
+  <!-- The active tab (#302): the row whose terminal tab has the keyboard focus gets a faint accent tint and a thin inset
+       accent outline, like a selected list item; hover deepens the tint. Defined before the drop markers, which win while dragging. -->
+  <Style Selector="Border.row.active-tab">
+    <Setter Property="Background" Value="{DynamicResource ActiveRowBrush}" />
+    <Setter Property="BoxShadow" Value="{DynamicResource ActiveRowOutline}" />
+  </Style>
+  <Style Selector="Border.row.active-tab:pointerover">
+    <Setter Property="Background" Value="{DynamicResource ActiveRowHoverBrush}" />
+  </Style>
+  <!-- "You're typing…" after the name (#302): a calm caption in the muted colour, no animation. -->
+  <Style Selector="TextBlock.typing">
+    <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
+    <Setter Property="FontStyle" Value="Italic" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
   <!-- A live row shows its terminal tab on a click (#253): the hand says so; the status line keeps the arrow (no click). -->
   <Style Selector="Border.row.show-terminal">
     <Setter Property="Cursor" Value="Hand" />

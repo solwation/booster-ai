@@ -34,6 +34,10 @@
         <SolidColorBrush x:Key="MutedBrush" Color="#A9ADBC" />
         <SolidColorBrush x:Key="FaintBrush" Color="#8A8EA0" />
         <SolidColorBrush x:Key="RowHoverBrush" Color="#14FFFFFF" />
+        <!-- The active tab's row (#302): a faint accent tint with a 1 px inset accent outline (no layout shift). -->
+        <SolidColorBrush x:Key="ActiveRowBrush" Color="#1F7477F5" />
+        <SolidColorBrush x:Key="ActiveRowHoverBrush" Color="#2E7477F5" />
+        <BoxShadows x:Key="ActiveRowOutline">inset 0 0 0 1 #8C7477F5</BoxShadows>
         <SolidColorBrush x:Key="LinkBrush" Color="#9A9DFF" />
         <SolidColorBrush x:Key="LinkHoverBrush" Color="#BDBFFF" />
         <SolidColorBrush x:Key="RecommendedBrush" Color="#5BC26E" />
@@ -108,6 +112,9 @@
         <SolidColorBrush x:Key="MutedBrush" Color="#5A5E6E" />
         <SolidColorBrush x:Key="FaintBrush" Color="#6B6F80" />
         <SolidColorBrush x:Key="RowHoverBrush" Color="#0C000000" />
+        <SolidColorBrush x:Key="ActiveRowBrush" Color="#125B5FF2" />
+        <SolidColorBrush x:Key="ActiveRowHoverBrush" Color="#1F5B5FF2" />
+        <BoxShadows x:Key="ActiveRowOutline">inset 0 0 0 1 #995B5FF2</BoxShadows>
         <SolidColorBrush x:Key="LinkBrush" Color="#3B3FCF" />
         <SolidColorBrush x:Key="LinkHoverBrush" Color="#2A2DA8" />
         <SolidColorBrush x:Key="RecommendedBrush" Color="#27773A" />

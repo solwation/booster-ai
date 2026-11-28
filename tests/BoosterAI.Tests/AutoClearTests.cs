@@ -490,7 +490,7 @@ public class AutoClearPtyTests
             "for line in sys.stdin.read().splitlines():",
             "    typed, held = False, b\"\"",
             "    for read in line.split(\" \"):",
-            "        t, held = keys(held + bytes.fromhex(read))",
+            "        t, held, _ = keys(held + bytes.fromhex(read))",
             "        typed = typed or t",
             "    print(int(typed), held.hex())");
         var psi = new System.Diagnostics.ProcessStartInfo("python3") { RedirectStandardInput = true, RedirectStandardOutput = true };
