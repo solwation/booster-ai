@@ -80,6 +80,15 @@ public sealed class AccountRow : Observable
     public string SpendLabel => Loc.Get("account.limit.spend");
     public double SpendPercent => Math.Clamp(Limits.Spend?.UsedPercent ?? 0, 0, 100);
     public string SpendText => Limits.Spend is { } spend ? LimitText.Spend(spend, _owner.Now) : "";
+    /// <summary>
+    /// Codex's monthly credit limit (#297), when the app-server reports one: a bar for its used share and "1 200 av 5 000 använda ·
+    /// återställs …", in credits, never money. Hidden once its reset time has passed, until the next read.
+    /// </summary>
+    public MonthlyCredits? Monthly => _owner.MonthlyOf(Key) is { } m && !(m.ResetsAt <= _owner.Now) ? m : null;
+    public bool HasMonthly => Monthly is not null;
+    public string MonthlyLabel => Loc.Get("account.limit.monthly");
+    public double MonthlyPercent => Math.Clamp(Monthly?.UsedPercent ?? 0, 0, 100);
+    public string MonthlyText => Monthly is { } m ? LimitText.MonthlyCredits(m, _owner.Now) : "";
     /// <summary>"avläst för 8 min sedan": when the agent reported the values; "Ingen avläsning än" before any.</summary>
     public string LimitsAge => Limits.At is { } at ? LimitText.Age(at, _owner.Now) : Loc.Get("account.limit.never");
     public string LimitsTip => Loc.Get("account.limit.tip." + _owner.Cli);
@@ -103,6 +112,7 @@ public sealed class AccountRow : Observable
     {
         foreach (var name in new[] { nameof(Limits), nameof(SessionLabel), nameof(HasSession), nameof(HasWeek), nameof(ShowSession), nameof(ShowWeek), nameof(SessionPercent), nameof(WeekPercent),
             nameof(SessionText), nameof(WeekText), nameof(CreditsText), nameof(HasCredits), nameof(HasSpend), nameof(SpendPercent), nameof(SpendText), nameof(LimitsAge),
+            nameof(Monthly), nameof(HasMonthly), nameof(MonthlyPercent), nameof(MonthlyText),
             nameof(Resets), nameof(ResetsText), nameof(HasResets), nameof(QuotaExhausted), nameof(CanUseReset),
             nameof(ResetMessage), nameof(HasResetMessage), nameof(ResetFailed) }) Raise(name);
     }
@@ -196,11 +206,14 @@ public sealed class AgentAccountsViewModel : Observable
     }
 
     private readonly Dictionary<string, ResetCredits?> _resets = [];
+    private readonly Dictionary<string, MonthlyCredits?> _monthly = [];
     private readonly Dictionary<string, DateTimeOffset> _resetsReadAt = [];
     private readonly HashSet<string> _resetsBusy = [];
     private readonly HashSet<string> _redeeming = [];
     private readonly Dictionary<string, ResetMessage> _resetMessages = [];
     internal ResetCredits? ResetsOf(string key) { lock (_statusLock) return _resets.GetValueOrDefault(key); }
+    /// <summary>The account's monthly credit limit (#297) from the same app-server read; null while unknown or when the plan has none.</summary>
+    internal MonthlyCredits? MonthlyOf(string key) { lock (_statusLock) return _monthly.GetValueOrDefault(key); }
     internal bool IsRedeeming(string key) { lock (_statusLock) return _redeeming.Contains(key); }
     internal ResetMessage? ResetMessageOf(string key) { lock (_statusLock) return _resetMessages.GetValueOrDefault(key); }
 
@@ -229,14 +242,14 @@ public sealed class AgentAccountsViewModel : Observable
 
     private async Task ReadResetsAsync(AgentAccount? account, string key)
     {
-        ResetCredits? result;
-        try { result = await _owner.ReadCodexResetsAsync(account?.Directory); }
-        catch (Exception e) when (e is not OutOfMemoryException) { result = null; }
+        CodexAppRead result;
+        try { result = await _owner.ReadCodexResetsAsync(account?.Directory) ?? CodexAppRead.None; }
+        catch (Exception e) when (e is not OutOfMemoryException) { result = CodexAppRead.None; }
         var keep = key == "" || Rows.Any(r => r.Key == key);
         lock (_statusLock)
         {
             _resetsBusy.Remove(key);
-            if (keep) _resets[key] = result;
+            if (keep) { _resets[key] = result.Resets; _monthly[key] = result.Monthly; }
         }
         foreach (var row in Rows) row.RefreshLimits();
         _owner.ResetsChanged(Cli);
@@ -355,6 +368,15 @@ public sealed class AgentAccountsViewModel : Observable
     {
         if (Rows.Count == 0) return;
         lock (_statusLock) _resets[Rows[0].Key] = resets;
+        foreach (var row in Rows) row.RefreshLimits();
+        _owner.ResetsChanged(Cli);
+    }
+
+    /// <summary>Screenshots (--fake-balance, #297): an invented monthly credit limit for the first account.</summary>
+    internal void SetSampleMonthly(MonthlyCredits? monthly)
+    {
+        if (Rows.Count == 0) return;
+        lock (_statusLock) _monthly[Rows[0].Key] = monthly;
         foreach (var row in Rows) row.RefreshLimits();
         _owner.ResetsChanged(Cli);
     }
@@ -514,16 +536,19 @@ public sealed partial class MainViewModel
     /// <summary>Off until the real app starts its background checks (#274): each read starts a Codex app-server, which tests never do.</summary>
     internal bool CodexResetsEnabled { get; set; }
 
-    /// <summary>Reads a Codex account's resets through its app-server (#274); tests replace it, and it only runs with <see cref="CodexResetsEnabled"/>.</summary>
-    internal Func<string, string?, Task<ResetCredits?>> ReadCodexResets { get; set; } =
+    /// <summary>
+    /// Reads a Codex account's resets (#274) and monthly credit limit (#297) through its app-server; tests replace it, and it only
+    /// runs with <see cref="CodexResetsEnabled"/>.
+    /// </summary>
+    internal Func<string, string?, Task<CodexAppRead>> ReadCodexResets { get; set; } =
         (distro, directory) => Task.Run(() => CodexResets.Read(distro, directory));
 
     /// <summary>Redeems one Codex reset with an idempotency key (#274); tests replace it so no reset is ever used.</summary>
     internal Func<string, string?, Guid, Task<ResetOutcome>> ConsumeCodexReset { get; set; } =
         (distro, directory, key) => Task.Run(() => CodexResets.Consume(distro, directory, key));
 
-    internal Task<ResetCredits?> ReadCodexResetsAsync(string? directory) =>
-        directory is not null && !Accounts.IsValidDirectory(directory) ? Task.FromResult<ResetCredits?>(null) : ReadCodexResets(_cfg.WslDistro, directory);
+    internal Task<CodexAppRead> ReadCodexResetsAsync(string? directory) =>
+        directory is not null && !Accounts.IsValidDirectory(directory) ? Task.FromResult(CodexAppRead.None) : ReadCodexResets(_cfg.WslDistro, directory);
 
     internal Task<ResetOutcome> ConsumeCodexResetAsync(string? directory, Guid key) =>
         directory is not null && !Accounts.IsValidDirectory(directory) ? Task.FromResult(ResetOutcome.Failed) : ConsumeCodexReset(_cfg.WslDistro, directory, key);
@@ -644,6 +669,9 @@ public sealed partial class MainViewModel
 
     /// <summary>Codex's reset count of an account (#285) from the Accounts page's reading; null for other agents and while unknown.</summary>
     internal ResetCredits? ResetsOf(string cli, string key) => cli == "codex" ? AccountsEditor(cli)?.ResetsOf(key) : null;
+    /// <summary>A Codex account's monthly credit limit (#297), past its reset time dropped; null otherwise.</summary>
+    internal MonthlyCredits? MonthlyCreditsOf(string cli, string key) =>
+        cli == "codex" && AccountsEditor(cli)?.MonthlyOf(key) is { } m && !(m.ResetsAt <= LimitsClock()) ? m : null;
 
     /// <summary>A reset reading or redemption changed the counts: the tabs' status popups follow.</summary>
     internal void ResetsChanged(string cli)

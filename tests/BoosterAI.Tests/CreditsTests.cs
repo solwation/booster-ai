@@ -235,7 +235,7 @@ public sealed class CreditsTests : IDisposable
         };
         vm.ShowNotification = (_, _, _) => { };
         vm.ReadAccountLimits = (_, cli, _) => Task.FromResult(cli == "codex" ? limits : AccountLimits.Unknown);
-        vm.ReadCodexResets = (_, _) => Task.FromResult(fakes.Count);
+        vm.ReadCodexResets = (_, _) => Task.FromResult(new CodexAppRead(fakes.Count));
         vm.ConsumeCodexReset = (_, dir, _) => { lock (fakes) fakes.Consumed.Add(dir); return Task.FromResult(ResetOutcome.Reset); };
         foreach (var t in vm.Tabs) t.SetState(TabState.Running, null, activity: Activity.Busy);
         return (vm, fakes);

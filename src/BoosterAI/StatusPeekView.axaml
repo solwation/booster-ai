@@ -52,6 +52,8 @@
           </ItemsControl>
           <!-- #294: Claude's spend limit in money, in the chosen currency too; its share and meter are the row above. -->
           <TextBlock Classes="muted caption" Text="{Binding PeekSpendText}" IsVisible="{Binding HasPeekSpend}" TextWrapping="Wrap" />
+          <!-- #297: Codex's monthly credit limit in credits (never money); its meter is the row above. -->
+          <TextBlock Classes="caption" Text="{Binding PeekMonthlyText}" IsVisible="{Binding HasPeekMonthly}" TextWrapping="Wrap" />
           <!-- #293: a used-up window on an account with credits: the agent works on credits, in the calmer credits colour. -->
           <StackPanel Orientation="Horizontal" Spacing="6" IsVisible="{Binding HasPeekCredits}">
             <Ellipse Classes="credits-mark" Width="7" Height="7" VerticalAlignment="Center" />

@@ -169,7 +169,7 @@ time.sleep(600)
         var fakes = new Fakes();
         vm.LimitsClock = () => now;
         vm.ReadAccountLimits = (_, _, _) => Task.FromResult(AccountLimits.Unknown);
-        vm.ReadCodexResets = (_, dir) => { lock (fakes) fakes.Reads.Add(dir); return Task.FromResult(fakes.Count); };
+        vm.ReadCodexResets = (_, dir) => { lock (fakes) fakes.Reads.Add(dir); return Task.FromResult(new CodexAppRead(fakes.Count)); };
         vm.ConsumeCodexReset = (_, dir, key) => { lock (fakes) fakes.Consumes.Add((dir, key)); return Task.FromResult(fakes.Outcome); };
         return (vm, vm.AccountsEditor("codex")!, fakes);
     }
@@ -242,7 +242,7 @@ time.sleep(600)
             vm.LimitsClock = () => now;
             vm.AccountLimitsEnabled = vm.CodexResetsEnabled = true;
             vm.ReadAccountLimits = (_, _, _) => Task.FromResult(new AccountLimits(new LimitWindow(100, now.AddHours(2), 300), null, null, now));
-            vm.ReadCodexResets = (_, dir) => Task.FromResult(counts[dir ?? ""]);
+            vm.ReadCodexResets = (_, dir) => Task.FromResult(new CodexAppRead(counts[dir ?? ""]));
             var (atlas, harbor, cirrus) = (vm.Tabs[0], vm.Tabs[1], vm.Tabs[2]);
             var changed = new List<string?>();
             atlas.PropertyChanged += (_, e) => changed.Add(e.PropertyName);

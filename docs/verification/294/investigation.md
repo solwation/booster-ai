@@ -24,7 +24,7 @@ All values below are anonymised or invented; no personal data was sent anywhere.
 | Agent | Field | Unit | Cap / meter | Readable by BoosterAI | Shown after #294 |
 | --- | --- | --- | --- | --- | --- |
 | codex | `rate_limits.credits.balance` (string or `null`) | Codex credits, not money | no (only `unlimited`) | yes, rollout `token_count` events (already read) | *Krediter: 1 250* when a positive number; *okänt antal* otherwise |
-| codex | `individualLimit` / `individual_limit` (`limit`, `used`, `remainingPercent`, `resetsAt`) | Codex credits | yes, a monthly credit limit | only through `codex app-server` (`account/rateLimits/read`), not in rollouts | not yet (follow-up) |
+| codex | `individualLimit` / `individual_limit` (`limit`, `used`, `remainingPercent`, `resetsAt`) | Codex credits | yes, a monthly credit limit | only through `codex app-server` (`account/rateLimits/read`), not in rollouts | since #297: its own meter, *Krediter per månad: 1 200 av 5 000 använda · återställs …*, in credits |
 | claude | `rate_limits.spend_limit` (`used_percentage`, `resets_at`, `used_usd`, `limit_usd`, `period`) | USD | yes | yes, status line input (gateway sign-in only) | bar, amount and converted amount |
 | claude | extra usage / prepaid credits (`extra_usage.*`, `prepaid/credits.amount`) | USD cents | monthly limit | no: only via Anthropic's API with the login token | no |
 | claude | `cost.total_cost_usd` | USD | no | yes, status line input | no: a session cost estimate, not a balance |
@@ -66,8 +66,8 @@ guessed. Exception: workspaces with spend control get `individual_limit` (*Month
 ```
 
 (invented values). The header path that feeds the rollouts always sets `individual_limit: null`. BoosterAI already starts the
-app-server every 5 minutes for the reset count (#274), so reading `individualLimit` there is possible; it is left as a follow-up
-because it is unknown whether the user's plan has it, and its own meter needs a design.
+app-server every 5 minutes for the reset count (#274), so reading `individualLimit` there is possible; it was left as a follow-up
+because it is unknown whether the user's plan has it, and its own meter needed a design. #297 reads it there and shows it as its own meter.
 
 **Other fields.** `rate_limit_reached_type` can say `workspace_owner_credits_depleted` / `workspace_member_credits_depleted`;
 `plan_type` names the plan. Neither gives an amount.

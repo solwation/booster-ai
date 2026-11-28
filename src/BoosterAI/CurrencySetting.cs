@@ -65,7 +65,7 @@ public sealed partial class MainViewModel
 
     /// <summary>
     /// Screenshots (--fake-balance, #294): invented amounts and rates, no network. Codex's default account has used up its week and
-    /// works on credits with a known balance of 1 250 credits; Claude's default account has a spend limit of $50 with $12.40 used.
+    /// works on credits with a known balance of 1 250 credits and a monthly credit limit (#297) with 1 200 of 5 000 used; Claude's default account has a spend limit of $50 with $12.40 used.
     /// The rates are fixed (1 EUR = 1.05 USD = 11.10 SEK = 11.70 NOK = 7.46 DKK = 0.83 GBP, dated the day before).
     /// </summary>
     internal void ShowSampleBalance()
@@ -80,6 +80,8 @@ public sealed partial class MainViewModel
         AccountsEditor("claude")?.SetSampleLimits("claude", new AccountLimits(new LimitWindow(37, hour.AddHours(3).AddMinutes(20), 300),
             new LimitWindow(62, hour.AddDays(3).AddHours(2), 10080), null, hour.AddMinutes(-6))
             { Spend = new LimitSpend(24.8, new DateTimeOffset(now.Year, now.Month, 1, 0, 0, 0, now.Offset).AddMonths(1), 12.40m, 50m, "monthly") });
+        // #297: the codex account's workspace also has a monthly credit limit (invented: 1,200 of 5,000 credits used).
+        AccountsEditor("codex")?.SetSampleMonthly(new MonthlyCredits(5000m, 1200m, 24, new DateTimeOffset(now.Year, now.Month, 1, 0, 0, 0, now.Offset).AddMonths(1)));
         MoneyChanged();
         Avalonia.Threading.Dispatcher.UIThread.RunJobs();
     }

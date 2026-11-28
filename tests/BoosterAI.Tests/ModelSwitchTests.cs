@@ -195,11 +195,11 @@ public sealed class ModelSwitchTests : IDisposable
         var (codexVm, _, _) = Setup();
         codexVm.CodexResetsEnabled = codexVm.AccountLimitsEnabled = true;
         codexVm.ReadAccountLimits = (_, _, _) => Task.FromResult(AccountLimits.Unknown);
-        codexVm.ReadCodexResets = (_, _) => Task.FromResult<ResetCredits?>(new ResetCredits(1, true));
+        codexVm.ReadCodexResets = (_, _) => Task.FromResult(new CodexAppRead(new ResetCredits(1, true)));
         codexVm.AccountsEditor("codex")!.RefreshResetsAsync(force: true).GetAwaiter().GetResult();
         Read(codexVm, "codex", "", Used(100, 100));
         Assert.Empty(codexVm.SwitchOffers);
-        codexVm.ReadCodexResets = (_, _) => Task.FromResult<ResetCredits?>(new ResetCredits(0, true));
+        codexVm.ReadCodexResets = (_, _) => Task.FromResult(new CodexAppRead(new ResetCredits(0, true)));
         codexVm.AccountsEditor("codex")!.RefreshResetsAsync(force: true).GetAwaiter().GetResult();
         Read(codexVm, "codex", "", Used(100, 100));
         Assert.Equal("Beta", Assert.Single(codexVm.SwitchOffers).Tab.Name);

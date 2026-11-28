@@ -19,6 +19,24 @@ public sealed partial class TabViewModel
     public string PeekSpendText => PeekLimit?.SpendText ?? "";
     public bool HasPeekSpend => PeekSpendText.Length > 0;
 
+    /// <summary>
+    /// #297: the Codex account's monthly credit limit from the Accounts page's app-server read, as its own row in the limit table
+    /// ("Månad", a meter of the remaining share, no reset there) and its own line below it, "Krediter per månad: 1 200 av 5 000
+    /// använda · återställs …"; nothing without the field.
+    /// </summary>
+    private MonthlyCredits? PeekMonthly => _llm == "codex" ? _owner.MonthlyCreditsOf(_llm, QuotaAccountKey ?? "\0") : null;
+    internal LimitRow? PeekMonthlyRow
+    {
+        get
+        {
+            if (PeekMonthly is not { } m) return null;
+            var row = LimitRow.For(Loc.Get("account.limit.monthly.short"), new LimitWindow(m.UsedPercent, null), _owner.LimitsClock());
+            return row with { Name = row.Name + ", " + LimitText.MonthlyCreditsLine(m, _owner.LimitsClock()) };
+        }
+    }
+    public string PeekMonthlyText => PeekMonthly is { } m ? LimitText.MonthlyCreditsLine(m, _owner.LimitsClock()) : "";
+    public bool HasPeekMonthly => PeekMonthlyText.Length > 0;
+
     /// <summary>The compact status column shows "Krediter" in the calmer credits colour instead of the warning one.</summary>
     public bool StatusIndicatorCredits => !IsStatusError && StatusIndicatorText.Length > 0 && StatusIndicatorText != "…" && PeekUsingCredits;
 
@@ -38,7 +56,8 @@ public sealed partial class TabViewModel
     private void RaiseCreditsPeek()
     {
         foreach (var n in new[] { nameof(PeekUsingCredits), nameof(PeekCreditsText), nameof(HasPeekCredits), nameof(StatusIndicatorCredits),
-            nameof(CanPeekUseReset), nameof(PeekUseResetName), nameof(PeekSpendText), nameof(HasPeekSpend) }) Raise(n);
+            nameof(CanPeekUseReset), nameof(PeekUseResetName), nameof(PeekSpendText), nameof(HasPeekSpend),
+            nameof(PeekMonthlyText), nameof(HasPeekMonthly), nameof(PeekLimitRows), nameof(HasPeekBlock) }) Raise(n);
     }
 }
 

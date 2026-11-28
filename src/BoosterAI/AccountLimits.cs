@@ -317,6 +317,24 @@ public static class LimitText
         return spend.ResetsAt is { } at ? Loc.Format("account.limit.spend.line", used, Resets(at, now)) : used;
     }
 
+    /// <summary>
+    /// Codex's monthly credit limit (#297): "1 200 av 5 000 använda · återställs 1 dec 00:00" (en "1,200 of 5,000 used · resets …"),
+    /// without the reset part when the server gave no time. Credits, never converted to a currency.
+    /// </summary>
+    public static string MonthlyCredits(MonthlyCredits monthly, DateTimeOffset now)
+    {
+        var used = Loc.Format("account.limit.monthly.used", CreditNumber(monthly.Used), CreditNumber(monthly.Limit));
+        return monthly.ResetsAt is { } at ? Loc.Format("account.limit.spend.line", used, Resets(at, now)) : used;
+    }
+
+    /// <summary>The popup's own line (#297): "Krediter per månad: 1 200 av 5 000 använda · återställs …".</summary>
+    public static string MonthlyCreditsLine(MonthlyCredits monthly, DateTimeOffset now) =>
+        Loc.Get("account.limit.monthly") + ": " + MonthlyCredits(monthly, now);
+
+    /// <summary>A number of credits, grouped in the UI language ("1 200", "1,200", "12,5"); zero is "0".</summary>
+    internal static string CreditNumber(decimal value) =>
+        Money.Number(value, value == Math.Round(value) ? 0 : value * 10 == Math.Round(value * 10) ? 1 : 2);
+
     /// <summary>"12,40 $ av 50,00 $ (≈ 131 kr av 529 kr, kurs 27 nov)" when Claude gave the amounts; null for only the share.</summary>
     public static string? SpendAmounts(LimitSpend spend) =>
         spend is { UsedUsd: { } used, LimitUsd: { } cap } ? Money.Of(used, cap, Currencies.Usd) : null;

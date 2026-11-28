@@ -237,7 +237,8 @@ internal static class Screenshot
         // unknown amount; with reset it also has one free reset left, which the status popup offers.
         if (o.FakeCredits is { } credits) { if (!o.FakeLimits) vm.ShowSampleLimitsForAll(); vm.ShowSampleCredits(credits == "reset"); }
         // --fake-balance (#294, implies --fake-limits): codex's default account on credits with a known balance, claude's default account
-        // with a spend limit in dollars, and fixed exchange rates for the config's currency; no network.
+        // with a spend limit in dollars, and fixed exchange rates for the config's currency; no network. #297: codex's account also has a
+        // monthly credit limit (1,200 of 5,000 credits used).
         if (o.FakeBalance) { if (!o.FakeLimits && o.FakeCredits is null) vm.ShowSampleLimitsForAll(); vm.ShowSampleBalance(); }
         // --fake-update 0.3.0 shows the update prompt as an installed copy would see it, manual:0.3.0 as a copy
         // that cannot update itself (no network, screenshots only).

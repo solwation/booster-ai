@@ -9,6 +9,20 @@ namespace BoosterAI;
 /// </summary>
 public sealed record ResetCredits(int Available, bool Exhausted);
 
+/// <summary>
+/// A workspace's monthly credit limit for the account (#297): Codex's app-server returns it as <c>rateLimits.individualLimit</c>
+/// (<c>limit</c> and <c>used</c> as strings of Codex credits, <c>remainingPercent</c>, <c>resetsAt</c> in Unix seconds) when the
+/// workspace has spend control. In Codex credits, never money. <see cref="UsedPercent"/> is 100 minus the server's remaining share
+/// when it gave one, else <see cref="Used"/> of <see cref="Limit"/>.
+/// </summary>
+public sealed record MonthlyCredits(decimal Limit, decimal Used, double UsedPercent, DateTimeOffset? ResetsAt);
+
+/// <summary>One <c>account/rateLimits/read</c> of a Codex account: its resets (#274) and its monthly credit limit (#297), each null while unknown.</summary>
+public sealed record CodexAppRead(ResetCredits? Resets, MonthlyCredits? Monthly = null)
+{
+    public static readonly CodexAppRead None = new(null, null);
+}
+
 /// <summary>The answer to one redemption (#274); <see cref="Failed"/> covers no answer, an error and an unknown outcome.</summary>
 public enum ResetOutcome { Reset, AlreadyRedeemed, NothingToReset, NoCredit, Failed }
 
@@ -104,11 +118,52 @@ print('BOOSTER_RESETS=' + json.dumps(out))
             ? Prerequisites.Hidden("wsl.exe", ["-d", distro, "--exec", "bash", "-lic", script])
             : Prerequisites.Hidden("bash", ["-lic", script]);
 
-    /// <summary>Reads the account's resets (blocking, bounded by <see cref="Limit"/>); null when unknown. Call it off the UI thread.</summary>
-    public static ResetCredits? Read(string distro, string? directory)
+    /// <summary>
+    /// Reads the account's resets and monthly credit limit (blocking, bounded by <see cref="Limit"/>); each null when unknown. Call it
+    /// off the UI thread.
+    /// </summary>
+    public static CodexAppRead Read(string distro, string? directory)
     {
         var (started, code, output) = Prerequisites.Run(Command(distro, Script("read", directory)), Limit);
-        return started && code == 0 ? ParseRead(output) : null;
+        return started && code == 0 ? ParseApp(output) : CodexAppRead.None;
+    }
+
+    /// <summary>Both parts of one read's output (#297): the resets and the monthly credit limit.</summary>
+    public static CodexAppRead ParseApp(string? output) => new(ParseRead(output), ParseMonthly(output));
+
+    /// <summary>
+    /// The monthly credit limit (#297) from <c>rateLimits.individualLimit</c>; null when the field is missing or null (most plans)
+    /// or broken. <c>limit</c> must be a positive number of credits and <c>used</c> a non-negative one (strings, as the server sends
+    /// them, or plain numbers); a broken <c>remainingPercent</c> falls back to used of limit, and a broken <c>resetsAt</c> to no reset time.
+    /// </summary>
+    public static MonthlyCredits? ParseMonthly(string? output)
+    {
+        using var doc = Document(output);
+        if (Result(doc) is not { } result || !result.TryGetProperty("rateLimits", out var limits) || limits.ValueKind != JsonValueKind.Object
+            || !limits.TryGetProperty("individualLimit", out var monthly) || monthly.ValueKind != JsonValueKind.Object) return null;
+        if (Credits(monthly, "limit") is not { } cap || cap <= 0 || Credits(monthly, "used") is not { } used || used < 0) return null;
+        double percent;
+        if (monthly.TryGetProperty("remainingPercent", out var left) && left.ValueKind == JsonValueKind.Number
+            && left.TryGetDouble(out var remaining) && remaining is >= 0 and <= 100)
+            percent = 100 - remaining;
+        else percent = (double)(used / cap * 100);
+        DateTimeOffset? resets = monthly.TryGetProperty("resetsAt", out var at) && at.ValueKind == JsonValueKind.Number
+            && at.TryGetInt64(out var seconds) && seconds is > 0 and < 253402300800 ? DateTimeOffset.FromUnixTimeSeconds(seconds) : null;
+        return new MonthlyCredits(cap, used, percent, resets);
+    }
+
+    /// <summary>A number of credits given as a string ("5000", "1200.5") or a number; null for anything else or an absurd size.</summary>
+    private static decimal? Credits(JsonElement parent, string name)
+    {
+        if (!parent.TryGetProperty(name, out var e)) return null;
+        decimal value;
+        if (e.ValueKind == JsonValueKind.String)
+        {
+            if (!decimal.TryParse(e.GetString()?.Trim(), System.Globalization.NumberStyles.AllowDecimalPoint | System.Globalization.NumberStyles.AllowLeadingSign,
+                System.Globalization.CultureInfo.InvariantCulture, out value)) return null;
+        }
+        else if (e.ValueKind != JsonValueKind.Number || !e.TryGetDecimal(out value)) return null;
+        return value is >= -1e12m and <= 1e12m ? value : null;
     }
 
     /// <summary>Redeems one reset with <paramref name="key"/> (blocking); retrying with the same key never uses a second one.</summary>

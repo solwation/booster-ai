@@ -790,7 +790,7 @@ public sealed partial class TabViewModel : Observable
     public bool HasPeekLimit => PeekLimit is not null;
     public bool PeekLimitWarn => PeekLimit?.Warn == true;
     /// <summary>The popup's limit table (#210): one row per window with remaining/used share and reset time.</summary>
-    public IReadOnlyList<LimitRow> PeekLimitRows => PeekLimit?.Visible.ToList() ?? [];
+    public IReadOnlyList<LimitRow> PeekLimitRows => [.. PeekLimit?.Visible ?? [], .. PeekMonthlyRow is { } m ? new[] { m } : []];
     public string PeekLimitAge => PeekLimit?.Age ?? "";
     public bool HasPeekLimitAge => PeekLimitAge.Length > 0;
     /// <summary>The Codex account's earned resets (#285) from the Accounts page's reading: "2 resets kvar"; empty while unknown and for other agents.</summary>
@@ -803,8 +803,8 @@ public sealed partial class TabViewModel : Observable
     public string PeekResetHint => HasPeekResets && _owner.ResetsOf(_llm, QuotaAccountKey ?? "\0") is { Available: > 0 } r
         && (r.Exhausted || PeekLimit?.Rows.Any(x => x.Known && x.Remaining <= 0) == true) ? Loc.Get(PeekUsingCredits ? "peek.reset.credits" : "peek.reset.hint") : "";
     public bool HasPeekResetHint => PeekResetHint.Length > 0;
-    /// <summary>The popup's limit block shows with limits, resets or both.</summary>
-    public bool HasPeekBlock => HasPeekLimit || HasPeekResets;
+    /// <summary>The popup's limit block shows with limits, resets, a monthly credit limit (#297) or any of them together.</summary>
+    public bool HasPeekBlock => HasPeekLimit || HasPeekResets || HasPeekMonthly;
     public string PeekLimitName => PeekLimit?.Name is { Length: > 0 } name ? (HasPeekResets ? name + ", " + PeekResetsText : name) : PeekResetsText;
     /// <summary>
     /// Why the popup shows no plan limits for a live agy tab (#212), "" otherwise: a tab started without BoosterAI's agy settings
