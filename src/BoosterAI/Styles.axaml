@@ -351,19 +351,9 @@
     <Setter Property="Padding" Value="12,5" />
     <Setter Property="MaxWidth" Value="420" />
   </Style>
-  <Style Selector="Border.agent-status-tint">
-    <Setter Property="IsHitTestVisible" Value="False" />
-    <Setter Property="CornerRadius" Value="{StaticResource RadiusSmall}" />
-    <Setter Property="Opacity" Value="{DynamicResource AgentStatusTintOpacity}" />
-  </Style>
-  <Style Selector="Border.agent-status-edge">
-    <Setter Property="IsHitTestVisible" Value="False" />
-    <Setter Property="Width" Value="3" />
-    <Setter Property="HorizontalAlignment" Value="Left" />
-    <Setter Property="CornerRadius" Value="4,0,0,4" />
-  </Style>
+  <!-- The status block lies on the row's group card (#292), so it has no background of its own; its icon lines up with the name. -->
   <Style Selector="Grid.agent-status">
-    <Setter Property="Margin" Value="12,6,10,6" />
+    <Setter Property="Margin" Value="0,4,10,4" />
   </Style>
   <Style Selector="Grid.agent-status:focus-visible">
     <Setter Property="Background" Value="{DynamicResource RowHoverBrush}" />
@@ -699,6 +689,21 @@
   <Style Selector="Border.segment.bottom > Panel > Border.segment-stripe">
     <Setter Property="Margin" Value="5,0,0,12" />
     <Setter Property="CornerRadius" Value="0,0,4,4" />
+  </Style>
+  <!-- A card of one segment, top and bottom at once (#292: a tab outside a group with its agent's status): all four
+       corners and edges, and the stripe inset at both ends. -->
+  <Style Selector="Border.segment.grouped.top.bottom">
+    <Setter Property="Margin" Value="0,4,0,6" />
+  </Style>
+  <Style Selector="Border.segment.top.bottom > Panel > Border.segment-tint, Border.segment.top.bottom > Panel > Border.segment-outline">
+    <Setter Property="CornerRadius" Value="8" />
+  </Style>
+  <Style Selector="Border.segment.top.bottom > Panel > Border.segment-outline">
+    <Setter Property="BorderThickness" Value="1" />
+  </Style>
+  <Style Selector="Border.segment.top.bottom > Panel > Border.segment-stripe">
+    <Setter Property="Margin" Value="5,12,0,12" />
+    <Setter Property="CornerRadius" Value="4" />
   </Style>
   <!-- A dragged project lands before or after a whole group: the line marks the card's edge, not a row inside it. -->
   <Style Selector="Border.segment.drop-before">

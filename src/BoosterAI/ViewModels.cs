@@ -65,6 +65,34 @@ public sealed partial class TabViewModel : Observable
     /// <summary>The group's colour: the project's, also on its subtab rows.</summary>
     public IBrush GroupColorBrush => (Parent ?? this).ColorBrush;
 
+    /// <summary>
+    /// The agent's status block under the row is shown or still folding away (#292); set by the view's ExpandPanel. A tab
+    /// outside a group then gets the group card on its own, so row and status share one background; a tab in a group keeps its
+    /// group's card, with the status inside it.
+    /// </summary>
+    public bool AgentStatusOpen
+    {
+        get => _agentStatusOpen;
+        set
+        {
+            if (_agentStatusOpen == value) return;
+            _agentStatusOpen = value;
+            Raise(nameof(AgentStatusOpen));
+            RaiseCard();
+        }
+    }
+    private bool _agentStatusOpen;
+    /// <summary>The row is drawn on a group card (#196): its subtab group's, or its own while its agent status shows (#292).</summary>
+    public bool OnCard => InGroup || _agentStatusOpen;
+    public bool CardTop => GroupTop || !InGroup && _agentStatusOpen;
+    public bool CardBottom => GroupBottom || !InGroup && _agentStatusOpen;
+    private void RaiseCard()
+    {
+        Raise(nameof(OnCard));
+        Raise(nameof(CardTop));
+        Raise(nameof(CardBottom));
+    }
+
     private void RaiseRemoveSubTab()
     {
         Raise(nameof(CanRemoveSubTab));
@@ -716,6 +744,7 @@ public sealed partial class TabViewModel : Observable
         Raise(nameof(InGroup));
         Raise(nameof(GroupTop));
         Raise(nameof(GroupBottom));
+        RaiseCard();
     }
     /// <summary>The accessible name of the row's grip, which moves the row with Alt+Up/Down (#156).</summary>
     public string ReorderName => Loc.Format("tab.reorder.name", Name);

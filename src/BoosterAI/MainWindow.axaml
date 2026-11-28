@@ -185,11 +185,12 @@
             <DataTemplate x:DataType="local:TabViewModel">
               <!-- The group card (#196): a project with subtabs and its subtabs share one tinted, outlined card with one
                    continuous colour stripe, drawn as one segment per row (top, middle, bottom) so the list stays flat. A
-                   project without subtabs is no group and keeps only its short stripe. -->
-              <Border Classes="segment" Classes.grouped="{Binding InGroup}" Classes.top="{Binding GroupTop}" Classes.bottom="{Binding GroupBottom}">
+                   project without subtabs is no group and keeps only its short stripe. While a tab outside a group shows its
+                   agent's status (#292), it gets the same card on its own (top and bottom), so row and status share one background. -->
+              <Border Classes="segment" Classes.grouped="{Binding OnCard}" Classes.top="{Binding CardTop}" Classes.bottom="{Binding CardBottom}">
               <Panel>
-              <Border Classes="segment-tint" Background="{Binding GroupColorBrush}" IsVisible="{Binding InGroup}" />
-              <Border Classes="segment-outline" BorderBrush="{Binding GroupColorBrush}" IsVisible="{Binding InGroup}" />
+              <Border Classes="segment-tint" Background="{Binding GroupColorBrush}" IsVisible="{Binding OnCard}" />
+              <Border Classes="segment-outline" BorderBrush="{Binding GroupColorBrush}" IsVisible="{Binding OnCard}" />
               <!-- Keyboard (#156): Alt+Up/Down moves the focused row (KeyDown), and the row menu offers the row's actions,
                    also from the row's ⋯ button (#196). A click on a free part of a live row, or Enter on it, shows its
                    terminal tab (#253); the row's controls keep their own clicks. -->
@@ -222,7 +223,7 @@
                 <StackPanel>
                 <Grid Classes="project-columns" Loaded="OnProjectGridLoaded" ColumnDefinitions="4,20,46,*,160,200,195,168,32">
                   <!-- A project's colour stripe; in a group the segment draws it instead, joined across the rows (#196). -->
-                  <Border Grid.Column="0" Background="{Binding ColorBrush}" CornerRadius="{StaticResource RadiusSmall}" IsVisible="{Binding !InGroup}" />
+                  <Border Grid.Column="0" Background="{Binding ColorBrush}" CornerRadius="{StaticResource RadiusSmall}" IsVisible="{Binding !OnCard}" />
                   <Border Grid.Column="1" Classes="grip" PointerPressed="OnTabDragStart"
                           ToolTip.Tip="{local:T tab.reorder.tip}" AutomationProperties.Name="{Binding ReorderName}"
                           AutomationProperties.HelpText="{Binding ShowTerminalHelp}">
@@ -423,14 +424,12 @@
                     <Path Data="{StaticResource MoreIcon}" StrokeThickness="2.5" />
                   </Button>
                 </Grid>
-                <!-- The agent's latest status from the tab status channel (#249): its own tinted block under the row, up to two lines, cut with "…"; the
-                     tooltip has the whole text and when it was reported. Only while the CLI runs and the setting is on. -->
-                <Grid Classes="project-columns" Loaded="OnProjectGridLoaded" ColumnDefinitions="4,20,46,*,160,200,195,168,32"
-                      IsVisible="{Binding ShowAgentStatus}" Margin="0,0,0,2">
-                  <Panel Grid.Column="3" Grid.ColumnSpan="5" Margin="0,4,12,0">
-                    <!-- The tab's own colour as a muted background and a left edge (#268), so the block visibly belongs to the tab. -->
-                    <Border Classes="agent-status-tint" Background="{Binding ColorBrush}" />
-                    <Border Classes="agent-status-edge" Background="{Binding ColorBrush}" />
+                <!-- The agent's latest status from the tab status channel (#249): a block under the row, up to two lines, cut with "…"; the
+                     tooltip has the whole text and when it was reported. Only while the CLI runs and the setting is on. It unfolds and
+                     folds away (#292, ExpandPanel) and lies on the row's group card: its subtab group's, or a card of its own. -->
+                <local:ExpandPanel Classes="agent-status-expand" IsExpanded="{Binding ShowAgentStatus}" IsOpen="{Binding AgentStatusOpen, Mode=OneWayToSource}">
+                <Grid Classes="project-columns" Loaded="OnProjectGridLoaded" ColumnDefinitions="4,20,46,*,160,200,195,168,32" Margin="0,0,0,2">
+                  <Panel Grid.Column="3" Grid.ColumnSpan="5" Margin="0,2,12,0">
                     <!-- A stale status (#288) is dimmed and shows its age at the right, outside the text that "…" may cut. -->
                     <Grid ColumnDefinitions="Auto,*,Auto" Classes="agent-status" Classes.stale="{Binding AgentStatusStale}" Background="Transparent"
                           Focusable="True" ToolTip.Tip="{Binding AgentStatusTip}" AutomationProperties.Name="{Binding AgentStatusName}">
@@ -447,6 +446,7 @@
                     </Grid>
                   </Panel>
                 </Grid>
+                </local:ExpandPanel>
                 <!-- Advisor belongs to the project choices (#173). -->
                 <Panel IsVisible="{Binding IsProject}">
                   <Grid Classes="project-columns" Loaded="OnProjectGridLoaded" ColumnDefinitions="4,20,46,*,160,200,195,168,32"
@@ -463,7 +463,7 @@
                 </StackPanel>
               </Border>
               <!-- The group's stripe, continuous across its segments; drawn over the row so its hover cannot hide it. -->
-              <Border Classes="segment-stripe" Background="{Binding GroupColorBrush}" IsVisible="{Binding InGroup}" />
+              <Border Classes="segment-stripe" Background="{Binding GroupColorBrush}" IsVisible="{Binding OnCard}" />
               </Panel>
               </Border>
             </DataTemplate>
