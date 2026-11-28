@@ -1,0 +1,11 @@
+BoosterAI: Default (~/.claude)
+stub-claude
+Login complete.
+This tab closes in 5 s, press any key to keep it open. 4 
+To run a command as administrator (user "root"), use "sudo <command>".
+See "man sudo_root" for details.
+
+[?2004holof@solwation-w11:~$ echo KEPT
+[?2004lKEPT
+[?2004holof@solwation-w11:~$ exit
+[?2004lexit
