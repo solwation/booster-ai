@@ -1,6 +1,147 @@
 {
   "releases": [
     {
+      "version": "0.60.0",
+      "date": "2026-11-28",
+      "previous": "0.59.0",
+      "summary": {
+        "sv": "Arbetande flikar visar en roterande båge, du ser vilken flik du skriver i, och zoomen gäller alla fönster.",
+        "en": "Working tabs show a turning arc, you see which tab you are typing in, and the zoom applies to every window."
+      },
+      "features": [
+        {
+          "issue": 308,
+          "title": {
+            "sv": "Se med en blick hur hårt flikarna arbetar",
+            "en": "See at a glance how hard tabs work"
+          },
+          "howto": {
+            "sv": "En arbetande flik får en båge som roterar runt statuspunkten: kort och lugn vid lite arbete, längre och snabbare när fliken arbetar hårt. Vilande flikar står still.",
+            "en": "A working tab gets an arc turning around its status dot: short and calm for light work, longer and faster when the tab works hard. Idle tabs stay still."
+          },
+          "docs": "DETAILS.md#cpu-activity",
+          "topic": "cpu-activity",
+          "image": {
+            "sv": "verification/308/motion-sv-dark.png",
+            "en": "verification/308/motion-en-light.png"
+          }
+        },
+        {
+          "issue": 302,
+          "title": {
+            "sv": "Aktiv flik och Du skriver…",
+            "en": "Active tab and You're typing…"
+          },
+          "howto": {
+            "sv": "Raden för fliken som har fokus i terminalen markeras, och Du skriver… visas en stund efter att du skrivit i den. Gäller alla interaktiva agentflikar.",
+            "en": "The row of the tab that has the terminal's focus is highlighted, and You're typing… shows for a moment after you type in it. Works in every interactive agent tab."
+          },
+          "docs": "DETAILS.md#active-tab-and-typing",
+          "image": {
+            "sv": "verification/302/focus-sv-light.png",
+            "en": "verification/302/focus-en-dark.png"
+          }
+        },
+        {
+          "issue": 304,
+          "title": {
+            "sv": "Zoomen gäller alla fönster",
+            "en": "The zoom applies to every window"
+          },
+          "howto": {
+            "sv": "Inställningar och alla dialoger följer huvudfönstrets zoom, och Ctrl +, Ctrl − och Ctrl 0 fungerar i vilket BoosterAI-fönster som helst.",
+            "en": "Settings and every dialog follow the main window's zoom, and Ctrl +, Ctrl − and Ctrl 0 work in any BoosterAI window."
+          },
+          "docs": "DETAILS.md#window-zoom",
+          "topic": "window-zoom",
+          "image": {
+            "sv": "verification/304/settings-sv-dark-150.png",
+            "en": "verification/304/settings-en-light-150.png"
+          }
+        },
+        {
+          "issue": 309,
+          "title": {
+            "sv": "Kvotstaplarna i statuskolumnen",
+            "en": "Quota meters in the status column"
+          },
+          "howto": {
+            "sv": "Staplarna för 5 h och vecka sitter nu under procentsatsen i statuskolumnen, och agentrutan visar bara agent och konto.",
+            "en": "The 5 h and week meters now sit under the percentage in the status column, and the Agent box shows only agent and account."
+          },
+          "docs": "DETAILS.md#accounts-per-agent",
+          "image": {
+            "sv": "verification/309/main-sv-dark.png",
+            "en": "verification/309/compact900-en-light.png"
+          }
+        },
+        {
+          "issue": 303,
+          "title": {
+            "sv": "Rådgivaren under Claude-inställningarna",
+            "en": "The advisor under Claude's settings"
+          },
+          "howto": {
+            "sv": "Slå på rådgivaren och välj Opus eller Fable under Inställningar, AI-agenter, Claude. Den gäller alla Claude-flikar oavsett konto.",
+            "en": "Turn the advisor on and pick Opus or Fable under Settings, AI agents, Claude. It applies to every Claude tab, whatever the account."
+          },
+          "docs": "DETAILS.md",
+          "image": {
+            "sv": "verification/303/settings-claude-sv.png",
+            "en": "verification/303/settings-claude-en.png"
+          }
+        },
+        {
+          "issue": 310,
+          "title": {
+            "sv": "Startar om… under en omstart",
+            "en": "Restarting… during a restart"
+          },
+          "howto": {
+            "sv": "Efter ↻ eller Fortsätt visar raden Startar om… tills den nya agenten är igång, och knapparna döljs under tiden.",
+            "en": "After ↻ or Continue the row shows Restarting… until the new agent is up, and the buttons are hidden meanwhile."
+          },
+          "docs": "DETAILS.md",
+          "image": {
+            "sv": "verification/310/restarting-sv-dark.png",
+            "en": "verification/310/restarting-en-light.png"
+          }
+        },
+        {
+          "issue": 306,
+          "title": {
+            "sv": "Inloggningsfliken stänger sig själv",
+            "en": "The login tab closes itself"
+          },
+          "howto": {
+            "sv": "Efter en lyckad inloggning på ett konto stänger fliken sig efter 5 sekunder (en tangent behåller den), och BoosterAI visar vem du är inloggad som.",
+            "en": "After a successful login to an account the tab closes after 5 seconds (a key keeps it), and BoosterAI shows who you are logged in as."
+          },
+          "docs": "DETAILS.md#accounts-per-agent"
+        }
+      ],
+      "changes": [
+        "Measure the copy retry test's delay on a monotonic clock (#311)",
+        "Verification screenshots for #309",
+        "Move the quota meters from the closed Agent box to the status column (#309)",
+        "Verification screenshots for #310",
+        "Show Restarting… from a restart request until the new CLI's cli-start (#310)",
+        "Verification frames for #308",
+        "Make a working tab's status dot visibly turn, faster and longer by CPU level (#308)",
+        "Verification output for #307",
+        "Show the active tab and typing in every interactive agent tab (#307)",
+        "Verification output for #306",
+        "Close the login tab after a successful login and re-check the account at once (#306)",
+        "Verification screenshots for #304",
+        "Zoom the settings window and every dialog with the main window (#304)",
+        "Verification screenshots and dry-run summary for #303",
+        "Move the Claude advisor to one global setting under Settings, AI agents, Claude (#303)",
+        "Add the user's screenshot for #309",
+        "Verification screenshots for #302",
+        "Show the active tab and when the user is typing in it (#302)"
+      ]
+    },
+    {
       "version": "0.59.0",
       "date": "2026-11-28",
       "previous": "0.58.0",
