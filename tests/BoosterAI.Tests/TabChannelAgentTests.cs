@@ -421,18 +421,27 @@ public class TabChannelAgentTests
             File.WriteAllText(Path.Combine(bin, "claude"), """
 #!/usr/bin/python3
 import json, os, subprocess, sys
+def trace(step):
+    with open(os.environ["BS_RESULT"] + ".trace", "a") as f:
+        f.write(step + "\n")
+trace("started")
 args = sys.argv[1:]
 config = json.load(open(args[args.index("--mcp-config") + 1]))["mcpServers"]["boosterai"]
 out = {"args": args, "which": subprocess.run(["sh", "-c", "command -v boosterai-tab"], capture_output=True, text=True).stdout.strip(),
        "env": {k: os.environ.get(k) for k in ("BOOSTERAI_TAB_EVENTS", "BOOSTERAI_TAB_ANSWERS", "BOOSTERAI_TAB_PROTOCOL")}}
+trace("which done")
 out["command"] = subprocess.run(["boosterai-tab", "status", "working", "Started"], capture_output=True, text=True).returncode
+trace("command done")
 server = subprocess.Popen([config["command"]] + config["args"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
 def call(i, method, params):
     server.stdin.write(json.dumps({"jsonrpc": "2.0", "id": i, "method": method, "params": params}) + "\n")
     server.stdin.flush()
     return json.loads(server.stdout.readline())
+trace("server started")
 out["init"] = call(1, "initialize", {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "stub", "version": "1"}})["result"]["serverInfo"]["name"]
+trace("initialized")
 out["status"] = call(2, "tools/call", {"name": "boosterai_status", "arguments": {"state": "done", "text": "Finished the task"}})["result"]["content"][0]["text"]
+trace("status done")
 out["ask"] = call(3, "tools/call", {"name": "boosterai_ask", "arguments": {"question": "Ship it?", "options": ["Yes", "Not yet"], "allow_free_text": True}})["result"]["content"][0]["text"]
 server.stdin.close()
 server.wait()
@@ -454,9 +463,17 @@ json.dump(out, open(os.environ["BS_RESULT"], "w"))
                 TabQuestion? question = null;
                 if (!SpinWait.SpinUntil(() => (question = session.ReadChannel(track.Id).Open.FirstOrDefault()) is not null, 30000))
                 {
+                    // Which step the stand-in reached, and what its processes wait on, before they are stopped.
+                    var ps = new ProcessStartInfo("ps", "-e -o pid,ppid,stat,wchan:20,etimes,args") { RedirectStandardOutput = true };
+                    string tree;
+                    using (var p = Process.Start(ps)!) { tree = p.StandardOutput.ReadToEnd(); p.WaitForExit(); }
                     process.Kill(entireProcessTree: true);
+                    var trace = result + ".trace";
                     Assert.Fail("no question: " + process.StandardOutput.ReadToEnd() + process.StandardError.ReadToEnd() + "\nlog: "
-                        + File.ReadAllText(Path.Combine(session.Directory, track.Id + ".log")));
+                        + File.ReadAllText(Path.Combine(session.Directory, track.Id + ".log"))
+                        + "\nstand-in: " + (File.Exists(trace) ? File.ReadAllText(trace) : "never started")
+                        + "\nevents: " + (File.Exists(Path.Combine(session.Directory, TabChannel.EventsFile(track.Id))) ? File.ReadAllText(Path.Combine(session.Directory, TabChannel.EventsFile(track.Id))) : "none")
+                        + "\nprocesses:\n" + string.Join('\n', tree.Split('\n').Where(l => l.Contains(root, StringComparison.Ordinal) || l.Contains("boosterai", StringComparison.Ordinal))));
                 }
                 Assert.Equal("Ship it?", question!.Text);
                 Assert.True(question.Free);
@@ -533,24 +550,28 @@ json.dump(out, open(os.environ["BS_RESULT"], "w"))
         finally { Directory.Delete(root, recursive: true); }
     }
 
-    /// <summary>Runs bin/boosterai-remind as Claude Code's hook does (sh -c with the hook command, the tab's PATH and variables).</summary>
+    /// <summary>
+    /// Runs bin/boosterai-remind as Claude Code's hook does: sh -c with the hook command, the tab's PATH and variables, and the
+    /// hook input on stdin. The input goes through a shell pipe, since the script does not read it and may exit first (EPIPE).
+    /// </summary>
     private static string RunReminder(TabSession session, TabTrack? track, string root)
     {
-        var psi = new ProcessStartInfo("sh") { RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true, WorkingDirectory = root };
+        var psi = new ProcessStartInfo("sh") { RedirectStandardOutput = true, RedirectStandardError = true, WorkingDirectory = root };
         TestShell.Configure(psi, root);
         psi.Environment["PATH"] = Path.Combine(session.Directory, TabChannelAgent.BinDirectory) + ":" + psi.Environment["PATH"];
         if (track is not null) foreach (var (k, v) in TabChannel.Environment(track)) psi.Environment[k] = v;
         psi.ArgumentList.Add("-c");
+        psi.ArgumentList.Add("printf '%s' \"$1\" 2>/dev/null | sh -c \"$0\"");
         psi.ArgumentList.Add(TabChannelAgent.ReminderHookCommand);
+        psi.ArgumentList.Add("{\"hook_event_name\":\"PostToolUse\",\"tool_name\":\"Bash\"}");
         using var p = Process.Start(psi)!;
         try
         {
-            p.StandardInput.Write("{\"hook_event_name\":\"PostToolUse\",\"tool_name\":\"Bash\"}");
-            p.StandardInput.Close();
+            var error = p.StandardError.ReadToEndAsync();
             var output = p.StandardOutput.ReadToEnd();
             Assert.True(p.WaitForExit(10_000));
             Assert.Equal(0, p.ExitCode);
-            Assert.Equal("", p.StandardError.ReadToEnd());
+            Assert.Equal("", error.Result);
             return output;
         }
         finally { if (!p.HasExited) p.Kill(entireProcessTree: true); }
