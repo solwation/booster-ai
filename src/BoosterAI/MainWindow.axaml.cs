@@ -71,6 +71,30 @@ public partial class MainWindow : Window
         ApplyAllProjectColumns();
     }
 
+    /// <summary>
+    /// The automatic window zoom (#301): recomputes the screen's factor when the window opens, moves (onto another screen),
+    /// changes scaling, and when screens are connected, removed or rescaled. The view model applies it only while the
+    /// setting is on and raises a change only when the factor itself changes, so moving within one screen costs nothing.
+    /// </summary>
+    private void TrackScreenZoom()
+    {
+        void Update()
+        {
+            if (WindowState == WindowState.Minimized) return;
+            double factor;
+            try { factor = ScreenDensity.Factor(Screens.ScreenFromWindow(this), Screens.All); }
+            catch (Exception) { factor = 1; }
+            _vm.ScreenZoomFactor = factor;
+        }
+        void OnScreensChanged(object? sender, EventArgs e) => Dispatcher.UIThread.Post(Update);
+        Opened += (_, _) => Update();
+        PositionChanged += (_, _) => Update();
+        ScalingChanged += (_, _) => Update();
+        PropertyChanged += (_, e) => { if (e.Property == WindowStateProperty) Update(); };
+        Screens.Changed += OnScreensChanged;
+        Closed += (_, _) => Screens.Changed -= OnScreensChanged;
+    }
+
     private void OnZoomKeyDown(object? sender, KeyEventArgs e)
     {
         if (!e.Handled && _vm.Zoom(MainZoom.Command(e.Key, e.KeyModifiers))) e.Handled = true;
@@ -144,6 +168,8 @@ public partial class MainWindow : Window
         ApplyZoom(new Size(Width, Height));
         ZoomScroll.SizeChanged += (_, e) => ApplyZoom(e.NewSize);
         AddHandler(KeyDownEvent, OnZoomKeyDown);
+        // Screenshots render headless at factor 1, whatever screens the machine has (#301).
+        if (!Screenshot.Active) TrackScreenZoom();
         vm.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(MainViewModel.ShowOrchestraColumn)) ApplyAllProjectColumns();

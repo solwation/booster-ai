@@ -510,6 +510,7 @@
         <TextBlock Classes="muted" Text="{Binding Status}" TextWrapping="Wrap" IsVisible="{Binding Status, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
         <StackPanel Orientation="Horizontal" Spacing="14">
           <!-- #298: the window zoom, bottom left: − / the percentage (a click resets to 100 %) / +, also Ctrl −, Ctrl 0 and Ctrl +.
+               #301: the percentage is the level shown, the user's own times the screen's automatic factor; its tip says when that applies.
                The icon buttons' own padding is pulled out on the left, so the − lines up with the content above. -->
           <StackPanel x:Name="ZoomControl" Orientation="Horizontal" VerticalAlignment="Center" Margin="-7,0,0,0"
                       AutomationProperties.Name="{local:T windowZoom.name}">
@@ -518,7 +519,7 @@
               <Path Data="{StaticResource MinusIcon}" />
             </Button>
             <Button Classes="link zoom-level" MinWidth="40" Padding="2,4" HorizontalContentAlignment="Center" Click="OnZoomReset"
-                    ToolTip.Tip="{local:T windowZoom.reset.tip}" AutomationProperties.Name="{Binding MainZoomResetName}">
+                    ToolTip.Tip="{Binding MainZoomResetTip}" AutomationProperties.Name="{Binding MainZoomResetName}">
               <TextBlock Classes="muted caption" Text="{Binding MainZoomText}" />
             </Button>
             <Button Classes="icon" Width="28" Height="28" Click="OnZoomIn" IsEnabled="{Binding CanZoomIn}"

@@ -1407,14 +1407,58 @@ public sealed partial class MainViewModel : Observable
         }
     }
 
-    public double MainZoomScale => MainZoomPercent / 100.0;
-    public string MainZoomText => Loc.Format("zoom.percent", MainZoomPercent);
-    public string MainZoomResetName => Loc.Format("windowZoom.reset.name", MainZoomText);
+    /// <summary>
+    /// The automatic factor for the screen the main window is on (#301), set by the window from <see cref="ScreenDensity"/>:
+    /// below 1 on a screen sparser than the densest connected one, otherwise 1. Not saved; the window recomputes it.
+    /// </summary>
+    public double ScreenZoomFactor
+    {
+        get => _screenZoomFactor;
+        set
+        {
+            var factor = value is > 0 and < 1 ? value : 1;
+            if (factor == _screenZoomFactor) return;
+            _screenZoomFactor = factor;
+            RaiseMainZoom();
+        }
+    }
+    private double _screenZoomFactor = 1;
+
+    /// <summary>The Appearance setting (#301): adjust the window zoom to the screen. Saved at once, as the window zoom is.</summary>
+    public bool MainZoomAuto
+    {
+        get => _cfg.MainZoomAuto;
+        set
+        {
+            if (value == _cfg.MainZoomAuto) return;
+            _cfg.MainZoomAuto = value;
+            Raise();
+            RaiseMainZoom();
+            Save();
+        }
+    }
+
+    /// <summary>The automatic factor in effect: the screen's, or 1 with the setting off (then everything is as in #298).</summary>
+    public double MainZoomAutoFactor => _cfg.MainZoomAuto ? _screenZoomFactor : 1;
+    public bool IsMainZoomAdjusted => MainZoomAutoFactor < 1;
+
+    /// <summary>The level the window shows: <see cref="MainZoomPercent"/> (the user's own, the saved one) times the automatic factor.</summary>
+    public int MainZoomEffectivePercent => MainZoom.Effective(MainZoomPercent, MainZoomAutoFactor);
+    public double MainZoomScale => MainZoomEffectivePercent / 100.0;
+    public string MainZoomText => Loc.Format("zoom.percent", MainZoomEffectivePercent);
+    public string MainZoomResetName => IsMainZoomAdjusted
+        ? Loc.Format("windowZoom.reset.autoName", MainZoomText)
+        : Loc.Format("windowZoom.reset.name", MainZoomText);
+    public string MainZoomResetTip => IsMainZoomAdjusted
+        ? Loc.Format("windowZoom.reset.autoTip", Loc.Format("zoom.percent", (int)Math.Round(MainZoomAutoFactor * 100, MidpointRounding.AwayFromZero)),
+            Loc.Format("zoom.percent", MainZoomPercent))
+        : Loc.Get("windowZoom.reset.tip");
     public bool CanZoomIn => MainZoomPercent < MainZoom.Max;
-    public bool CanZoomOut => MainZoomPercent > MainZoom.Min;
+    /// <summary>Only while a smaller step would show smaller: with the automatic factor the lowest steps all land on the 50 % limit.</summary>
+    public bool CanZoomOut => MainZoomPercent > MainZoom.Min && MainZoom.Effective(MainZoom.Out(MainZoomPercent), MainZoomAutoFactor) < MainZoomEffectivePercent;
 
     public void ZoomIn() => MainZoomPercent = MainZoom.In(MainZoomPercent);
-    public void ZoomOut() => MainZoomPercent = MainZoom.Out(MainZoomPercent);
+    public void ZoomOut() { if (CanZoomOut) MainZoomPercent = MainZoom.Out(MainZoomPercent); }
     public void ResetZoom() => MainZoomPercent = MainZoom.Default;
 
     /// <summary>Applies a Ctrl+Plus/Minus/0 key; true when the key was a zoom key (even at a limit, where nothing changes).</summary>
@@ -1431,7 +1475,8 @@ public sealed partial class MainViewModel : Observable
 
     private void RaiseMainZoom()
     {
-        foreach (var name in new[] { nameof(MainZoomPercent), nameof(MainZoomScale), nameof(MainZoomText), nameof(MainZoomResetName), nameof(CanZoomIn), nameof(CanZoomOut) })
+        foreach (var name in new[] { nameof(MainZoomPercent), nameof(MainZoomAutoFactor), nameof(IsMainZoomAdjusted), nameof(MainZoomEffectivePercent),
+            nameof(MainZoomScale), nameof(MainZoomText), nameof(MainZoomResetName), nameof(MainZoomResetTip), nameof(CanZoomIn), nameof(CanZoomOut) })
             Raise(name);
     }
 
@@ -1750,7 +1795,7 @@ public sealed partial class MainViewModel : Observable
         foreach (var editor in _compactEditors.Values) editor.UpdateSettings(_cfg.AutoCompactSettings);
         RefreshCompactMode();
         foreach (var name in new[] { nameof(WslDistro), nameof(LinuxTerminal), nameof(ProjectSearchRoot), nameof(CanResetProjectSearchRoot), nameof(Theme), nameof(SelectedTheme), nameof(SelectedLanguage),
-            nameof(SelectedAppearance), nameof(SelectedAfterLaunch), nameof(MinimizeToTray), nameof(Notifications), nameof(ApprovalNotifications), nameof(SoundEffects), nameof(QuotaWarn), nameof(QuotaWarnPercent), nameof(QuotaSaveNotice), nameof(QuotaSaveNoticePercent), nameof(AutoModelSwitch), nameof(SelectedCurrency), nameof(CurrencyRateText), nameof(HasCurrencyRateText), nameof(CurrencyNoRate), nameof(ShowAdvisor), nameof(SelectedZoom), nameof(AutoUpdateClis), nameof(ShowTabLogo), nameof(TabStatusChannel), nameof(AutoClearIdle), nameof(AutoClearMinutes), nameof(CheckForUpdates) })
+            nameof(SelectedAppearance), nameof(SelectedAfterLaunch), nameof(MinimizeToTray), nameof(Notifications), nameof(ApprovalNotifications), nameof(SoundEffects), nameof(QuotaWarn), nameof(QuotaWarnPercent), nameof(QuotaSaveNotice), nameof(QuotaSaveNoticePercent), nameof(AutoModelSwitch), nameof(SelectedCurrency), nameof(CurrencyRateText), nameof(HasCurrencyRateText), nameof(CurrencyNoRate), nameof(ShowAdvisor), nameof(SelectedZoom), nameof(AutoUpdateClis), nameof(ShowTabLogo), nameof(MainZoomAuto), nameof(TabStatusChannel), nameof(AutoClearIdle), nameof(AutoClearMinutes), nameof(CheckForUpdates) })
             Raise(name);
         foreach (var t in Tabs) t.RaiseColor();
         foreach (var p in Projects) p.RaiseAdvisorVisible();

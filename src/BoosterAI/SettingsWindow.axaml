@@ -550,6 +550,9 @@
               </Grid>
               <CheckBox IsChecked="{Binding ShowTabLogo}" Content="{local:T settings.tabLogo}"
                         ToolTip.Tip="{local:T settings.tabLogo.tip}" />
+              <!-- #301: the main window's automatic zoom on a sparser screen, on top of its own zoom (Ctrl +/−/0). -->
+              <CheckBox IsChecked="{Binding MainZoomAuto}" Content="{local:T settings.mainZoomAuto}"
+                        ToolTip.Tip="{local:T settings.mainZoomAuto.tip}" />
             </StackPanel>
 
             <!-- Flikfärger -->

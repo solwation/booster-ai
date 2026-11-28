@@ -120,6 +120,11 @@ public sealed class AppConfig
     /// Not <see cref="ZoomPercent"/>, which is the CLI text in the tabs. Saved at once, like that one.
     /// </summary>
     public int MainZoomPercent { get; set; } = MainZoom.Default;
+    /// <summary>
+    /// Zoom the main window out automatically on a screen with a lower physical density than the densest connected one
+    /// (#301), on top of <see cref="MainZoomPercent"/>, which stays the user's own level. On by default.
+    /// </summary>
+    public bool MainZoomAuto { get; set; } = true;
     /// <summary>Folder "Find projects" searches; empty means <see cref="ProjectScanner.DefaultRoot"/> (Documents, else home).</summary>
     public string ProjectSearchRoot { get; set; } = "";
     /// <summary>Ask GitHub at start and then at most once a day whether a newer release exists.</summary>
@@ -317,6 +322,7 @@ public static class ConfigMerge
         S(c => c.ShowAdvisor, (c, v) => c.ShowAdvisor = v),
         S(c => c.ZoomPercent, (c, v) => c.ZoomPercent = v),
         S(c => c.MainZoomPercent, (c, v) => c.MainZoomPercent = v),
+        S(c => c.MainZoomAuto, (c, v) => c.MainZoomAuto = v),
         S(c => c.ProjectSearchRoot, (c, v) => c.ProjectSearchRoot = v),
         S(c => c.AutoUpdateClis, (c, v) => c.AutoUpdateClis = v),
         S(c => c.ShowTabLogo, (c, v) => c.ShowTabLogo = v),

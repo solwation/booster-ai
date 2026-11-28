@@ -69,4 +69,49 @@ public static class MainZoom
         new(Math.Max(minimum.Width, Fit(viewport.Width, scale)), Math.Max(minimum.Height, Fit(viewport.Height, scale)));
 
     private static double Fit(double length, double scale) => Math.Floor(length / scale + 1e-9);
+
+    /// <summary>The automatic factor never zooms out further than this (#301): the text must stay readable.</summary>
+    public const double AutoFloor = 0.67;
+
+    /// <summary>
+    /// A factor this close to 1 counts as 1 (#301): screens a few percent apart in density read alike, and a 97 % zoom would
+    /// only blur the text slightly for no visible gain.
+    /// </summary>
+    public const double AutoDeadBand = 0.95;
+
+    /// <summary>Raw DPI outside this range is a placeholder some projectors and virtual displays report, not a measurement.</summary>
+    public const double MinPlausibleDpi = 50, MaxPlausibleDpi = 600;
+
+    /// <summary>
+    /// A screen's physical density in logical pixels per inch (#301): its raw DPI (physical pixels per inch) divided by its
+    /// scaling (1.5 at 150 %). Null, meaning unknown, when either value is missing or implausible.
+    /// </summary>
+    public static double? Density(double? rawDpi, double scaling) =>
+        rawDpi is { } dpi && dpi >= MinPlausibleDpi && dpi <= MaxPlausibleDpi && scaling > 0 && double.IsFinite(scaling)
+            ? dpi / scaling : null;
+
+    /// <summary>
+    /// The automatic zoom factor for the screen the window is on (#301): its density over the densest connected screen's, so
+    /// text keeps about the same physical size as there. It only zooms out (at most 1), never below <paramref name="floor"/>,
+    /// and is 1 when the current screen's density is unknown or no other screen with a known density is denser.
+    /// </summary>
+    /// <param name="current">The current screen's density (logical pixels per inch), null when unknown.</param>
+    /// <param name="densities">Every connected screen's density, the current one included; unknown ones are null.</param>
+    public static double AutoFactor(double? current, IEnumerable<double?> densities, double floor = AutoFloor)
+    {
+        if (current is not { } here || here <= 0) return 1;
+        var densest = densities.Where(d => d is > 0).Select(d => d!.Value).DefaultIfEmpty(here).Max();
+        var factor = here / Math.Max(densest, here);
+        return factor >= AutoDeadBand ? 1 : Math.Clamp(factor, floor, 1);
+    }
+
+    /// <summary>
+    /// The level the window shows (#301): the user's own step times the automatic factor, in whole percent so the shown
+    /// percentage is the real scale, kept within <see cref="Min"/>–<see cref="Max"/>. With a factor of 1 it is the step itself.
+    /// </summary>
+    public static int Effective(int manualPercent, double autoFactor)
+    {
+        var factor = autoFactor is > 0 and < 1 ? autoFactor : 1;
+        return Math.Clamp((int)Math.Round(Normalize(manualPercent) * factor, MidpointRounding.AwayFromZero), Min, Max);
+    }
 }
