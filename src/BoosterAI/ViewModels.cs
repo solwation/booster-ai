@@ -829,15 +829,15 @@ public sealed partial class TabViewModel : Observable
     private void RaiseStatusIndicator()
     {
         foreach (var n in new[] { nameof(StatusIndicatorText), nameof(HasStatusIndicatorText), nameof(IsStatusError), nameof(StatusIndicatorWarn), nameof(StatusActionName),
-            nameof(StatusDiffText), nameof(StatusDiffOpacity), nameof(HasStatusDiff), nameof(SessionMeterValue), nameof(WeekMeterValue), nameof(StatusDot), nameof(StatusDotFilled), nameof(StatusDotRing), nameof(StatusDotDiamond), nameof(StatusPulse), nameof(StatusHalo),
-            nameof(StatusLevel), nameof(StatusLevelLow), nameof(StatusLevelMedium), nameof(StatusLevelHigh), nameof(StatusDotPulse), nameof(PeekLevel), nameof(HasPeekLevel) }) Raise(n);
+            nameof(StatusDiffText), nameof(StatusDiffOpacity), nameof(HasStatusDiff), nameof(SessionMeterValue), nameof(WeekMeterValue), nameof(StatusDot), nameof(StatusDotFilled), nameof(StatusDotRing), nameof(StatusDotDiamond), nameof(StatusSpinner), nameof(StatusSpins), nameof(StatusDotSize), nameof(StatusDiamondSize),
+            nameof(StatusLevel), nameof(StatusLevelLow), nameof(StatusLevelMedium), nameof(StatusLevelHigh), nameof(StatusDotSpin), nameof(StatusArc), nameof(PeekLevel), nameof(HasPeekLevel) }) Raise(n);
         Raise(nameof(StatusIndicatorCredits));
     }
 
     /// <summary>
     /// The status dot's shape (#222), so the compact column tells the states apart without colour alone: an error, a closed tab
     /// or a plan limit in the warning range is a diamond; a live tab that works (a turn or CPU activity, #215) is a filled dot
-    /// with a pulsing halo; a tab that waits for input is a ring; anything else (starting, watching, unknown) a plain dot.
+    /// inside a turning arc (#308); a tab that waits for input is a ring; anything else (starting, watching, unknown) a plain dot.
     /// </summary>
     public StatusDotKind StatusDot =>
         _state is null ? StatusDotKind.Plain
@@ -851,19 +851,29 @@ public sealed partial class TabViewModel : Observable
     public bool StatusDotFilled => StatusDot is StatusDotKind.Plain or StatusDotKind.Working;
     public bool StatusDotRing => StatusDot == StatusDotKind.Idle;
     public bool StatusDotDiamond => StatusDot == StatusDotKind.Warn;
-    /// <summary>The working halo pulses, or stays still when the system turned animations off (<see cref="Motion"/>).</summary>
-    public bool StatusPulse => StatusDot == StatusDotKind.Working && PulseAnimates;
-    public bool StatusHalo => StatusDot == StatusDotKind.Working && !PulseAnimates;
+    /// <summary>
+    /// A working tab's dot sits inside an arc (#308) whose length shows how hard it works (<see cref="StatusDotSpin"/>). A tab that
+    /// works close to its plan limit keeps the warning diamond and gets the arc too, so the warning never hides that it works.
+    /// </summary>
+    public bool StatusSpinner => StatusDot == StatusDotKind.Working
+        || (StatusDot == StatusDotKind.Warn && StatusIndicatorWarn && _state is TabState.Running && !AwaitingApproval && Activity is Activity.Busy or Activity.Working);
+    /// <summary>The arc turns, or stands still when the system turned animations off (<see cref="Motion"/>); nothing else moves.</summary>
+    public bool StatusSpins => StatusSpinner && SpinAnimates;
+    /// <summary>The filled dot: smaller inside a working tab's arc, so a gap separates them; the plain 9 px dot otherwise.</summary>
+    public double StatusDotSize => StatusSpinner ? DotSpin.DotSize : 9;
+    /// <summary>The diamond: smaller inside the arc of a tab that works close to its limit, 10 px otherwise.</summary>
+    public double StatusDiamondSize => StatusSpinner ? DotSpin.DotSize + 1 : 10;
     private CpuLevel? _cpuLevel;
-    /// <summary>How hard a working tab works (#286): its CPU level, Medium (#222's pulse) while no CPU reading is there.</summary>
+    /// <summary>How hard a working tab works (#286): its CPU level, Medium while no CPU reading is there.</summary>
     public CpuLevel StatusLevel => _cpuLevel ?? CpuLevel.Medium;
     public bool StatusLevelLow => StatusLevel == CpuLevel.Low;
     public bool StatusLevelMedium => StatusLevel == CpuLevel.Medium;
     public bool StatusLevelHigh => StatusLevel == CpuLevel.High;
-    /// <summary>The working halo's pace and strength at <see cref="StatusLevel"/>.</summary>
-    public DotPulse StatusDotPulse => DotPulse.For(StatusLevel);
+    /// <summary>The working arc's length and pace at <see cref="StatusLevel"/>.</summary>
+    public DotSpin StatusDotSpin => DotSpin.For(StatusLevel);
+    public Geometry StatusArc => StatusDotSpin.Arc;
     /// <summary>The status popup's line on how hard a working tab works (#286): "Belastning: hög (180 % av en kärna)"; empty otherwise.</summary>
-    public string PeekLevel => StatusDot == StatusDotKind.Working && _cpuLevel is { } level
+    public string PeekLevel => StatusSpinner && _cpuLevel is { } level
         ? Loc.Format("tabstate.level", Loc.Get("tabstate.level." + level.ToString().ToLowerInvariant()), Math.Round((_cpuShare ?? 0) * 100))
         : "";
     public bool HasPeekLevel => PeekLevel.Length > 0;
@@ -880,8 +890,17 @@ public sealed partial class TabViewModel : Observable
         else if (shareChanged) { Raise(nameof(PeekLevel)); Raise(nameof(HasPeekLevel)); }
     }
 
-    /// <summary>A still screenshot shows the halo it would otherwise catch at an arbitrary point of the pulse.</summary>
-    private static bool PulseAnimates => Motion.Animate && !Screenshot.Active;
+    /// <summary>
+    /// A still screenshot shows the arc at rest rather than at an arbitrary point of its turn; <c>--anim-time</c> renders one moment
+    /// of the turning arc instead (#308).
+    /// </summary>
+    internal static bool SpinAnimates => SpinAnimatesOverride ?? (Motion.Animate && (!Screenshot.Active || Screenshot.AnimRunning));
+
+    /// <summary>Tests that watch the arc turn set this, since a screenshot test in the same process leaves Screenshot.Active on.</summary>
+    internal static bool? SpinAnimatesOverride { get; set; }
+
+    /// <summary>For --anim-time: the screenshot starts the arcs turning at a known moment.</summary>
+    internal void RaiseStatusSpins() => Raise(nameof(StatusSpins));
 
     private bool ShowStatusRemaining => _closeProgress is null && _state switch
     {

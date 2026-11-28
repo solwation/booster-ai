@@ -232,33 +232,38 @@
     <Setter Property="FontSize" Value="13" />
   </Style>
 
-  <!-- #222, #286: a working tab's halo grows and fades; how hard the tab works sets the pace and strength, calm and faint for
-       little CPU, fast and strong for a build. Keep the values equal to DotPulse.Low/Medium/High; off when the system has
-       animations off (the still halo then shows the level). -->
-  <Style Selector="Ellipse.status-pulse">
+  <!-- #222, #286, #308: a working tab's dot sits inside an arc that turns; how hard the tab works sets its length (StatusArc) and
+       pace, a slow quarter for little CPU, a fast three quarters for a build. Keep the periods equal to DotSpin.Low/Medium/High.
+       The spin class is off when the system has animations off: the arc then stands still and its length shows the level. -->
+  <Style Selector="Path.status-spin">
     <Setter Property="IsHitTestVisible" Value="False" />
+    <Setter Property="Width" Value="16" />
+    <Setter Property="Height" Value="16" />
+    <Setter Property="Stretch" Value="None" />
+    <Setter Property="StrokeThickness" Value="2" />
+    <Setter Property="StrokeLineCap" Value="Round" />
   </Style>
-  <Style Selector="Ellipse.status-pulse.low">
+  <Style Selector="Path.status-spin.spin.low">
     <Style.Animations>
-      <Animation Duration="0:0:2.6" IterationCount="INFINITE" Easing="CubicEaseOut">
-        <KeyFrame Cue="0%"><Setter Property="ScaleTransform.ScaleX" Value="1" /><Setter Property="ScaleTransform.ScaleY" Value="1" /><Setter Property="Opacity" Value="0.35" /></KeyFrame>
-        <KeyFrame Cue="100%"><Setter Property="ScaleTransform.ScaleX" Value="1.3" /><Setter Property="ScaleTransform.ScaleY" Value="1.3" /><Setter Property="Opacity" Value="0" /></KeyFrame>
+      <Animation Duration="0:0:2.8" IterationCount="INFINITE">
+        <KeyFrame Cue="0%"><Setter Property="RotateTransform.Angle" Value="0" /></KeyFrame>
+        <KeyFrame Cue="100%"><Setter Property="RotateTransform.Angle" Value="360" /></KeyFrame>
       </Animation>
     </Style.Animations>
   </Style>
-  <Style Selector="Ellipse.status-pulse.medium">
+  <Style Selector="Path.status-spin.spin.medium">
     <Style.Animations>
-      <Animation Duration="0:0:1.6" IterationCount="INFINITE" Easing="CubicEaseOut">
-        <KeyFrame Cue="0%"><Setter Property="ScaleTransform.ScaleX" Value="1" /><Setter Property="ScaleTransform.ScaleY" Value="1" /><Setter Property="Opacity" Value="0.55" /></KeyFrame>
-        <KeyFrame Cue="100%"><Setter Property="ScaleTransform.ScaleX" Value="1.5" /><Setter Property="ScaleTransform.ScaleY" Value="1.5" /><Setter Property="Opacity" Value="0" /></KeyFrame>
+      <Animation Duration="0:0:1.6" IterationCount="INFINITE">
+        <KeyFrame Cue="0%"><Setter Property="RotateTransform.Angle" Value="0" /></KeyFrame>
+        <KeyFrame Cue="100%"><Setter Property="RotateTransform.Angle" Value="360" /></KeyFrame>
       </Animation>
     </Style.Animations>
   </Style>
-  <Style Selector="Ellipse.status-pulse.high">
+  <Style Selector="Path.status-spin.spin.high">
     <Style.Animations>
-      <Animation Duration="0:0:0.8" IterationCount="INFINITE" Easing="CubicEaseOut">
-        <KeyFrame Cue="0%"><Setter Property="ScaleTransform.ScaleX" Value="1" /><Setter Property="ScaleTransform.ScaleY" Value="1" /><Setter Property="Opacity" Value="0.85" /></KeyFrame>
-        <KeyFrame Cue="100%"><Setter Property="ScaleTransform.ScaleX" Value="1.75" /><Setter Property="ScaleTransform.ScaleY" Value="1.75" /><Setter Property="Opacity" Value="0" /></KeyFrame>
+      <Animation Duration="0:0:0.8" IterationCount="INFINITE">
+        <KeyFrame Cue="0%"><Setter Property="RotateTransform.Angle" Value="0" /></KeyFrame>
+        <KeyFrame Cue="100%"><Setter Property="RotateTransform.Angle" Value="360" /></KeyFrame>
       </Animation>
     </Style.Animations>
   </Style>

@@ -8,7 +8,7 @@ using Avalonia.Threading;
 namespace BoosterAI;
 
 /// <summary>
-/// <c>--screenshot file.png [--window main|local-model|local-models|close|settings|install|import|restart|remove-project|close-tab|alias|wsl-shutdown|limit-reset|switch|switch-unknown|auto-switch|memory-reclaim|agent-yolo|wsl|unsaved|setup|releases|uninstall] [--theme light|dark] [--config file.json] [--fake-update [manual:]0.3.0] [--fake-status [error:]text] [--fake-denied] [--fake-changed] [--fake-restartable N] [--fake-peek [N]] [--fake-peek-pinned] [--fake-setup [cli|wsl|alias]] [--fake-long-status] [--check-clipping] [--fake-agent-list [N]] [--fake-command-list [N]] [--fake-new-subtab] [--fake-row-menu [N]] [--fake-rename [N]] [--fake-memory-reclaim gradual|dropcache|disabled|other|old|unknown] [--fake-limits] [--fake-limit-change [seconds]] [--fake-quota] [--fake-dots] [--fake-channel status|question|answered|stale|stale-status] [--fake-save-notice] [--fake-credits [reset]] [--fake-balance] [--fake-approval] [--fake-focus]</c>:
+/// <c>--screenshot file.png [--window main|local-model|local-models|close|settings|install|import|restart|remove-project|close-tab|alias|wsl-shutdown|limit-reset|switch|switch-unknown|auto-switch|memory-reclaim|agent-yolo|wsl|unsaved|setup|releases|uninstall] [--theme light|dark] [--config file.json] [--fake-update [manual:]0.3.0] [--fake-status [error:]text] [--fake-denied] [--fake-changed] [--fake-restartable N] [--fake-peek [N]] [--fake-peek-pinned] [--fake-setup [cli|wsl|alias]] [--fake-long-status] [--check-clipping] [--fake-agent-list [N]] [--fake-command-list [N]] [--fake-new-subtab] [--fake-row-menu [N]] [--fake-rename [N]] [--fake-memory-reclaim gradual|dropcache|disabled|other|old|unknown] [--fake-limits] [--fake-limit-change [seconds]] [--fake-quota] [--fake-dots] [--fake-channel status|question|answered|stale|stale-status] [--fake-save-notice] [--fake-credits [reset]] [--fake-balance] [--fake-approval] [--fake-focus] [--anim-time ms]</c>:
 /// renders a window with Avalonia's headless Skia platform. Nothing is shown on the desktop and no
 /// focus changes. The window frame (title bar) is not drawn; only the client area.
 /// </summary>
@@ -23,12 +23,22 @@ internal static class Screenshot
 {
     public static bool Active { get; private set; }
 
+    /// <summary>
+    /// --anim-time ms (#308): the moment of the working dot's turning arc to render, in milliseconds after it started, so a series of
+    /// screenshots shows it move. Without it a screenshot is still: no animation runs.
+    /// </summary>
+    public static double? AnimTime { get; private set; }
+
+    /// <summary>With --anim-time, the animations run only from this point, so the screenshot knows when they started.</summary>
+    public static bool AnimRunning { get; private set; }
+
     public static ScreenshotOptions? Parse(string[] args)
     {
         var file = Value(args, "--screenshot");
         if (file is null) return null;
         if (Value(args, "--config") is { } cfg) ConfigStore.UseFile(cfg);
         Active = true;
+        AnimTime = double.TryParse(Value(args, "--anim-time"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var ms) && ms >= 0 ? ms : null;
         return new ScreenshotOptions(file, Value(args, "--window") ?? "main", Value(args, "--fake-update"), Value(args, "--fake-status"), args.Contains("--fake-denied"),
             args.Contains("--fake-changed") || Value(args, "--window") == "restart", FakePeekIndex(args), args.Contains("--fake-peek-pinned"),
             int.TryParse(Value(args, "--fake-restartable"), out var r) ? r : 0,
@@ -363,6 +373,7 @@ internal static class Screenshot
             window.UpdateLayout();
             AvaloniaHeadlessPlatform.ForceRenderTimerTick();
         }
+        if (AnimTime is { } animTime) RunAnimationsUntil(vm, window, animTime);
         var frame = window.CaptureRenderedFrame() ?? throw new InvalidOperationException("No frame was rendered");
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(o.File))!);
         // --fake-peek [N]: a tab's status popup open over the window.
@@ -407,6 +418,40 @@ internal static class Screenshot
         {
             if (channelRoot is not null) try { Directory.Delete(channelRoot, true); } catch (IOException) { }
         }
+    }
+
+    /// <summary>
+    /// --anim-time: starts the working dots' animations now and lets them run for <paramref name="ms"/> milliseconds. The headless
+    /// animation clock follows real time: an animation's time 0 is the first render pass after it starts, so the wait is measured
+    /// from that pass, and the capture's own pass follows within a few milliseconds. Each arc's angle is printed to stderr beside
+    /// the angle its period predicts, so a series of screenshots can be checked against the levels' paces.
+    /// </summary>
+    private static void RunAnimationsUntil(MainViewModel vm, Window window, double ms)
+    {
+        AnimRunning = true;
+        foreach (var tab in vm.Tabs) tab.RaiseStatusSpins();
+        // Headless, a render pass that changes nothing else waits for the compositor forever and the animation clock stalls;
+        // invalidating the window each frame keeps the passes coming, as a real render loop's steady frames do.
+        void Frame()
+        {
+            window.InvalidateVisual();
+            Dispatcher.UIThread.RunJobs();
+            AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+            Dispatcher.UIThread.RunJobs();
+        }
+        Frame();
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        while (clock.Elapsed.TotalMilliseconds < ms)
+        {
+            Thread.Sleep(Math.Clamp((int)(ms - clock.Elapsed.TotalMilliseconds) - 1, 0, 16));
+            Frame();
+        }
+        var ran = clock.Elapsed.TotalMilliseconds;
+        var arcs = window.GetVisualDescendants().OfType<Avalonia.Controls.Shapes.Path>()
+            .Where(p => p.Classes.Contains("status-spin") && p.IsEffectivelyVisible && p.DataContext is TabViewModel)
+            .Select(p => (Tab: (TabViewModel)p.DataContext!, Angle: (p.RenderTransform as Avalonia.Media.RotateTransform)?.Angle ?? 0))
+            .Select(a => $"{a.Tab.Name} {a.Tab.StatusLevel.ToString().ToLowerInvariant()} {a.Angle:0}° (expected {360 * ran / 1000 / a.Tab.StatusDotSpin.Seconds % 360:0}°)");
+        Console.Error.WriteLine($"anim-time {ms:0} ms: animations ran {ran:0} ms; " + string.Join(", ", arcs));
     }
 
     /// <summary>Opens the question panel of <paramref name="tab"/>'s badge (#249) and draws it onto the window frame below the badge.</summary>
