@@ -338,11 +338,12 @@ public class InstallerTests : IDisposable
         var src = Path.Combine(_root, "src.exe");
         File.WriteAllText(src, "new");
         var dst = Path.Combine(_root, "missing-folder", "dst.exe");
-        var started = DateTime.UtcNow;
+        // Monotonic: WSL's wall clock can step by seconds mid-test (#278, #311).
+        var watch = System.Diagnostics.Stopwatch.StartNew();
         var e = Assert.Throws<IOException>(() => Installer.CopyWithRetry(src, dst, attempts: 3, delay: TimeSpan.FromMilliseconds(20)));
         Assert.Contains("after 3 attempts", e.Message);
         Assert.Contains(dst, e.Message);
-        Assert.True(DateTime.UtcNow - started >= TimeSpan.FromMilliseconds(35));
+        Assert.True(watch.Elapsed >= TimeSpan.FromMilliseconds(35));
     }
 
     // ---- Release assets and the updater ----
