@@ -1,6 +1,141 @@
 {
   "releases": [
     {
+      "version": "0.58.0",
+      "date": "2026-11-28",
+      "previous": "0.57.0",
+      "summary": {
+        "sv": "Ett ! visar när en agent väntar på godkännande, statusen glider fram under fliken och krediter visas med valfri valuta.",
+        "en": "A ! shows when an agent waits for approval, its status unfolds under the tab, and credits show in a currency you choose."
+      },
+      "features": [
+        {
+          "issue": 295,
+          "title": {
+            "sv": "Se när en agent väntar på godkännande",
+            "en": "See when an agent waits for approval"
+          },
+          "howto": {
+            "sv": "När Claude frågar om lov att köra ett kommando får fliken ett lila ! och statusen Väntar på godkännande, och en notis skickas. Klicka på ! för att gå till fliken. Notisen stängs av under Inställningar, Allmänt.",
+            "en": "When Claude asks permission to run a command, the tab gets a purple ! and the status Waiting for approval, and a notification is sent. Click the ! to go to the tab. Turn the notification off under Settings, General."
+          },
+          "docs": "DETAILS.md#waiting-for-approval",
+          "image": {
+            "sv": "verification/295/approval-sv-light.png",
+            "en": "verification/295/approval-peek-en-dark.png"
+          }
+        },
+        {
+          "issue": 292,
+          "title": {
+            "sv": "Agentens status glider fram under fliken",
+            "en": "The agent's status unfolds under the tab"
+          },
+          "howto": {
+            "sv": "När agenten rapporterar sin status glider meddelandet fram under raden, och raden och meddelandet delar samma ruta som en grupp med underflikar.",
+            "en": "When the agent reports its status, the message unfolds under the row, and row and message share one card like a group with subtabs."
+          },
+          "docs": "DETAILS.md#tab-status-channel",
+          "topic": "status-channel",
+          "image": {
+            "sv": "verification/292/after-sub-sv-light.png",
+            "en": "verification/292/after-flat-en-dark.png"
+          }
+        },
+        {
+          "issue": 288,
+          "title": {
+            "sv": "Påminnelse om status och inaktuell status",
+            "en": "Status reminders and stale status"
+          },
+          "howto": {
+            "sv": "En Claude-agent som varit tyst i 3 minuter påminns om att rapportera. En gammal status, eller en som inte stämmer med fliken, tonas ned och visar sin ålder.",
+            "en": "A Claude agent that has been silent for 3 minutes is reminded to report. An old status, or one that no longer matches the tab, is dimmed and shows its age."
+          },
+          "docs": "DETAILS.md#tab-status-channel",
+          "topic": "status-channel",
+          "image": {
+            "sv": "verification/288/stale-status-sv-light.png",
+            "en": "verification/288/stale-status-en-dark.png"
+          }
+        },
+        {
+          "issue": 294,
+          "title": {
+            "sv": "Krediter och belopp i din valuta",
+            "en": "Credits and amounts in your currency"
+          },
+          "howto": {
+            "sv": "Välj valuta under Inställningar, AI-agenter, Konton. En Codex-flik som kör på krediter visar Krediter i statusen och saldot när det är känt, med Codex månadsgräns och Claudes utgiftsgräns där kontot har dem.",
+            "en": "Pick a currency under Settings, AI agents, Accounts. A Codex tab on credits shows Credits in its status and the balance when known, with Codex's monthly limit and Claude's spend limit where the account has them."
+          },
+          "docs": "DETAILS.md#credits-and-money",
+          "topic": "credits",
+          "image": {
+            "sv": "verification/294/accounts-claude-sv-light.png",
+            "en": "verification/297/peek-codex-en-dark.png"
+          },
+          "topicTitle": {
+            "sv": "Krediter och saldo",
+            "en": "Credits and balance"
+          }
+        },
+        {
+          "issue": 293,
+          "title": {
+            "sv": "Använder krediter",
+            "en": "Using credits"
+          },
+          "howto": {
+            "sv": "När en Codex-kvot är slut och kontot fortsätter på krediter står det Krediter i statusen, och popupen erbjuder en gratis reset när kontot har en.",
+            "en": "When a Codex quota is used up and the account continues on credits, the status says Credits, and the popup offers a free reset when the account has one."
+          },
+          "docs": "DETAILS.md#credits-and-money",
+          "topic": "credits",
+          "image": {
+            "sv": "verification/293/peek-reset-sv-light.png",
+            "en": "verification/293/peek-reset-en-dark.png"
+          }
+        },
+        {
+          "issue": 286,
+          "title": {
+            "sv": "Statuspunkten visar hur hårt fliken jobbar",
+            "en": "The status dot shows how hard a tab works"
+          },
+          "howto": {
+            "sv": "Statuspunkten för en arbetande flik pulserar lugnt, tydligare eller snabbt efter hur mycket CPU fliken använder. Popupen visar belastningen.",
+            "en": "A working tab's status dot pulses calmly, more clearly or fast depending on how much CPU the tab uses. The popup shows the load."
+          },
+          "docs": "DETAILS.md#cpu-activity",
+          "image": {
+            "sv": "verification/286/main-sv-light.png",
+            "en": "verification/286/main-en-dark.png"
+          }
+        }
+      ],
+      "changes": [
+        "Show Codex's monthly credit limit (individualLimit) from the app-server (#297)",
+        "Verification screenshots and real Claude Code run for #295",
+        "Mark and notify a tab whose agent waits for approval (#295)",
+        "Put the stub bin first in the login-shell DetectScript test, after /etc/profile (#296)",
+        "Show credit balances and Claude's spend limit, with amounts in a chosen currency (#294)",
+        "Verification screenshots for #292",
+        "Unfold the agent's status under the row and put row and status on one group card (#292)",
+        "Read a CLI's channel events from the events file's size at cli-start, not by the clock (#288)",
+        "Make the reminder hook test immune to EPIPE and let the channel pty test name the step it hangs on (#288)",
+        "Add #288 verification notes and the real Claude Code run",
+        "Document the status reminder and stale status, add stale-status screenshots (#288)",
+        "Remind a silent agent to report its status and show an outdated status as stale (#288)",
+        "Remove the focus frame around the pinned status popup's content (#290)",
+        "Show a used-up Codex window on credits as \"using credits\" and offer a free reset there (#293)",
+        "Keep the launch flags of a tab that BoosterAI finds running again (#291)",
+        "Give the status dot room for the strongest halo and document the load levels (#286)",
+        "Show how hard a working tab works in its status dot pulse (#286)",
+        "Omit an absent 5 h or weekly window from the status popup, tooltips and Accounts page (#287)"
+      ]
+    },
+    {
       "version": "0.57.0",
       "date": "2026-11-28",
       "previous": "0.56.3",
