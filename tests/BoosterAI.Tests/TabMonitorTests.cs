@@ -162,6 +162,35 @@ public class TabStatusTests
         }
         finally { TestShell.StopLeftovers(root); if (Directory.Exists(root)) Directory.Delete(root, recursive: true); }
     }
+
+    [Fact]
+    public void TrackedInteractiveCommandLeavesNoTypescriptFileInTheWorkingDirectory()
+    {
+        if (!OperatingSystem.IsLinux() || !File.Exists("/usr/bin/script")) return;
+        var root = Path.Combine(Path.GetTempPath(), "bs-pty-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var session = new TabSession(root, DateTime.UtcNow);
+            File.WriteAllText(Path.Combine(session.Directory, "tab-lib.sh"), TabSession.Lib);
+            var work = Path.Combine(root, "project");
+            Directory.CreateDirectory(work);
+            var psi = new System.Diagnostics.ProcessStartInfo("bash") { RedirectStandardOutput = true, WorkingDirectory = work };
+            TestShell.Configure(psi, root);
+            psi.ArgumentList.Add("-c");
+            psi.ArgumentList.Add(". \"$1/tab-lib.sh\" \"$1\" tab1 && bs_cli && bs_run 'printf sample-output'");
+            psi.ArgumentList.Add("bash");
+            psi.ArgumentList.Add(session.Directory);
+            using var process = System.Diagnostics.Process.Start(psi)!;
+            var output = process.StandardOutput.ReadToEnd();
+            process.WaitForExit();
+
+            Assert.Equal(0, process.ExitCode);
+            Assert.Contains("sample-output", output);
+            Assert.True(File.Exists(Path.Combine(session.Directory, "tab1.timing")));
+            Assert.Empty(Directory.GetFileSystemEntries(work));
+        }
+        finally { TestShell.StopLeftovers(root); if (Directory.Exists(root)) Directory.Delete(root, recursive: true); }
+    }
 }
 
 public class TrackedScriptTests

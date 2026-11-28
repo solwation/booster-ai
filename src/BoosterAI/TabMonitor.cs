@@ -354,7 +354,8 @@ bs_reset() {
   printf '\033[?1049l\033[?1000l\033[?1002l\033[?1003l\033[?1006l\033[?2004l\033[?25h\033[!p\033[0m\033[H\033[2J\033[3J'
 }
 # Run interactive commands under a nested PTY so util-linux script can record output timing (tabN.timing, the
-# activity fallback and auto-clear's output check read it; the output itself is not kept). Keep aliases and shell functions from the user's login shell.
+# activity fallback and auto-clear's output check read it). The output itself is not kept: without --log-out, script would
+# write a `typescript` file in the current directory (the project folder, #299), so it goes to /dev/null. Keep aliases and shell functions from the user's login shell.
 bs_run() {
   local cmd="$1"
   case "$cmd" in
@@ -375,10 +376,10 @@ bs_run() {
   fi
   if ! command -v script >/dev/null 2>&1; then rm -f "$bs_timing"; bs_fg eval "$cmd"; return $?; fi
   if [ "$2" = input ] && [ -t 0 ] && command -v python3 >/dev/null 2>&1; then
-    BS_COMMAND="$cmd" bs_fg bs_pty script --quiet --flush --return --log-timing "$bs_timing" --command 'eval "$BS_COMMAND"'
+    BS_COMMAND="$cmd" bs_fg bs_pty script --quiet --flush --return --log-timing "$bs_timing" --log-out /dev/null --command 'eval "$BS_COMMAND"'
     return $?
   fi
-  BS_COMMAND="$cmd" bs_fg script --quiet --flush --return --log-timing "$bs_timing" --command 'eval "$BS_COMMAND"'
+  BS_COMMAND="$cmd" bs_fg script --quiet --flush --return --log-timing "$bs_timing" --log-out /dev/null --command 'eval "$BS_COMMAND"'
 }
 # bs_pty <command>: run it on a pseudo-terminal of its own and pass the tab's keyboard and screen through unchanged
 # (raw bytes, so raw mode, bracketed paste and mouse/focus reports reach the CLI as before; window size changes are
