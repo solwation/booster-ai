@@ -170,6 +170,27 @@
               </StackPanel>
             </StackPanel>
 
+            <!-- Valuta -->
+            <StackPanel Spacing="8">
+              <TextBlock Classes="sectionhead" Text="{local:T settings.section.currency}" />
+              <!-- #294/#305: the currency amounts are also shown in (AppConfig.Currency); one global setting, used on every agent's Accounts page. -->
+              <StackPanel Spacing="4">
+                <WrapPanel>
+                  <TextBlock Text="{local:T account.currency}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,12,0" />
+                  <ComboBox ItemsSource="{Binding CurrencyChoices}"
+                            SelectedItem="{Binding SelectedCurrency}" MinWidth="220"
+                            AutomationProperties.Name="{local:T account.currency}">
+                    <ComboBox.ItemTemplate><DataTemplate x:DataType="local:CurrencyChoice"><TextBlock Text="{Binding Label}" /></DataTemplate></ComboBox.ItemTemplate>
+                  </ComboBox>
+                </WrapPanel>
+                <TextBlock Text="{Binding CurrencyRateText}" Classes="muted caption" TextWrapping="Wrap"
+                           IsVisible="{Binding HasCurrencyRateText}" />
+                <TextBlock Text="{local:T account.currency.norate}" Classes="muted caption" TextWrapping="Wrap"
+                           IsVisible="{Binding CurrencyNoRate}" />
+                <TextBlock Text="{local:T account.currency.tip}" Classes="muted caption" TextWrapping="Wrap" />
+              </StackPanel>
+            </StackPanel>
+
             <!-- Miljö och terminal (Linux) -->
             <StackPanel Spacing="8" IsVisible="{Binding IsLinux}">
               <TextBlock Classes="sectionhead" Text="{local:T settings.section.environment}" />
@@ -797,22 +818,8 @@
                                 </DataTemplate>
                               </ItemsControl.ItemTemplate>
                             </ItemsControl>
-                            <!-- #294: the currency amounts are also shown in (AppConfig.Currency); one setting for every agent's Accounts page. -->
-                            <StackPanel Spacing="4">
-                              <WrapPanel>
-                                <TextBlock Text="{local:T account.currency}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,12,0" />
-                                <ComboBox ItemsSource="{Binding $parent[Window].((local:MainViewModel)DataContext).CurrencyChoices}"
-                                          SelectedItem="{Binding $parent[Window].((local:MainViewModel)DataContext).SelectedCurrency}" MinWidth="220"
-                                          AutomationProperties.Name="{local:T account.currency}">
-                                  <ComboBox.ItemTemplate><DataTemplate x:DataType="local:CurrencyChoice"><TextBlock Text="{Binding Label}" /></DataTemplate></ComboBox.ItemTemplate>
-                                </ComboBox>
-                              </WrapPanel>
-                              <TextBlock Text="{Binding $parent[Window].((local:MainViewModel)DataContext).CurrencyRateText}" Classes="muted caption" TextWrapping="Wrap"
-                                         IsVisible="{Binding $parent[Window].((local:MainViewModel)DataContext).HasCurrencyRateText}" />
-                              <TextBlock Text="{local:T account.currency.norate}" Classes="muted caption" TextWrapping="Wrap"
-                                         IsVisible="{Binding $parent[Window].((local:MainViewModel)DataContext).CurrencyNoRate}" />
-                              <TextBlock Text="{local:T account.currency.tip}" Classes="muted caption" TextWrapping="Wrap" />
-                            </StackPanel>
+                            <!-- #305: the currency is one global setting (General), only pointed to from here. -->
+                            <TextBlock Text="{local:T account.currency.pointer}" Classes="muted caption" TextWrapping="Wrap" />
                             <StackPanel Spacing="6">
                               <TextBlock Text="{local:T account.add.label}" FontWeight="SemiBold" />
                               <StackPanel Orientation="Horizontal" Spacing="8">

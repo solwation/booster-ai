@@ -1,3 +1,7 @@
+using Avalonia.Automation;
+using Avalonia.Controls;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
 using BoosterAI;
 using Xunit;
 
@@ -217,5 +221,63 @@ public sealed class MoneyTests : IDisposable
         vm.ApplyCurrency();
         Assert.True(vm.CurrencyNoRate);
         Assert.Equal("12,40 $", Money.Format(12.40m, "USD"));
+    }
+
+    /// <summary>#305: the picker lives once on General, not on the agents' Accounts pages, and changing it there converts the amounts shown on an Accounts page.</summary>
+    [Fact]
+    public void ThePickerIsOnGeneralOnlyAndChangesTheAmountsOnTheAccountsPage()
+    {
+        var previous = Loc.Language;
+        try
+        {
+            var (general, claudeAccounts, codexAccounts, before, after) = BoosterAI.Tests.UiSession.Run(() =>
+            {
+                Loc.Use("sv");
+                var vm = new MainViewModel(new AppConfig());
+                vm.ShowSampleAgents(localClisMissing: false, codexConfigMismatch: false);
+                var w = new SettingsWindow(vm) { Width = 920, Height = 800 };
+                w.Show();
+                Dispatcher.UIThread.RunJobs();
+                try
+                {
+                    int Pickers() => w.GetVisualDescendants().OfType<ComboBox>()
+                        .Count(c => c.IsEffectivelyVisible && AutomationProperties.GetName(c) == Loc.Get("account.currency"));
+                    void Settle() { Dispatcher.UIThread.RunJobs(); w.UpdateLayout(); Dispatcher.UIThread.RunJobs(); }
+                    string? Spend() => w.GetVisualDescendants().OfType<TextBlock>()
+                        .FirstOrDefault(t => t.IsEffectivelyVisible && t.Text is { } x && x.Contains("12,40"))?.Text;
+
+                    w.SelectedTabIndex = 1; Settle();
+                    var onGeneral = Pickers();
+
+                    w.SelectedTabIndex = 4;
+                    vm.ShowSampleBalance();
+                    var counts = new List<int>();
+                    foreach (var cli in new[] { "claude", "codex" })
+                    {
+                        w.SelectedAgentCli = cli;
+                        vm.Setup.SelectedAgent!.Section = 3;
+                        vm.Setup.SelectedAgent.Accounts?.ShowSampleLimits(cli);
+                        Settle();
+                        counts.Add(Pickers());
+                    }
+                    w.SelectedAgentCli = "claude";
+                    vm.Setup.SelectedAgent!.Section = 3;
+                    vm.ShowSampleBalance();
+                    Settle();
+                    var usd = Spend();
+                    vm.SelectedCurrency = vm.CurrencyChoices.Single(c => c.Code == "SEK");
+                    Settle();
+                    return (onGeneral, counts[0], counts[1], usd, Spend());
+                }
+                finally { w.Close(); }
+            });
+            Assert.Equal(1, general);
+            Assert.Equal(0, claudeAccounts);
+            Assert.Equal(0, codexAccounts);
+            Assert.NotNull(before);
+            Assert.DoesNotContain("kr", before);
+            Assert.Contains("kr", after);
+        }
+        finally { Loc.Use(previous); Money.Currency = "USD"; }
     }
 }
