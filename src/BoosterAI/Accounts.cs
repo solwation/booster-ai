@@ -123,25 +123,46 @@ public static class Accounts
     /// </summary>
     public const string ResetCommand = "unset ${bs_acct:-bs_acct} bs_acct";
 
-    /// <summary>The one-off tab of Settings → Login: the agent's login with the account's variable, then a shell that keeps it.</summary>
-    public static string LoginScript(AgentAccount account)
+    /// <summary>Seconds the login tab waits before it closes after a successful login (#306); any key keeps it.</summary>
+    public const int CloseCountdown = 5;
+
+    /// <summary>The one-off tab of Settings → Login: the agent's login with the account's variable, then <see cref="LoginTail"/>.</summary>
+    public static string LoginScript(AgentAccount account, string? marker = null)
     {
         var name = EnvVar(account.Agent) ?? throw new ArgumentException("The agent has no separate accounts.", nameof(account));
         var path = ShellPath(account.Directory);
         // Windows Terminal splits its command line on every ';', also inside quotes (see Launcher.TabScript).
         var note = $"BoosterAI: {account.Name} ({name}={account.Directory})".Replace(';', ',');
-        return $"export {name}={path} && mkdir -p {path} && cd ~ && printf '%s\\n' {Launcher.Quote(note)} && {LoginCommand(account.Agent)} || true && exec bash";
+        return $"export {name}={path} && mkdir -p {path} && cd ~ && printf '%s\\n' {Launcher.Quote(note)} && {LoginTail(account.Agent, marker)}";
     }
 
     /// <summary>
     /// The one-off login tab for the default account (#193): the agent's own directory, so an inherited variable is taken
-    /// away first; otherwise as <see cref="LoginScript(AgentAccount)"/>.
+    /// away first; otherwise as <see cref="LoginScript(AgentAccount, string?)"/>.
     /// </summary>
-    public static string DefaultLoginScript(string agent, string name)
+    public static string DefaultLoginScript(string agent, string name, string? marker = null)
     {
         var variable = EnvVar(agent) ?? throw new ArgumentException("The agent has no separate accounts.", nameof(agent));
         var note = $"BoosterAI: {name} ({DefaultDirectory(agent)})".Replace(';', ',');
-        return $"unset {variable} && cd ~ && printf '%s\\n' {Launcher.Quote(note)} && {LoginCommand(agent)} || true && exec bash";
+        return $"unset {variable} && cd ~ && printf '%s\\n' {Launcher.Quote(note)} && {LoginTail(agent, marker)}";
+    }
+
+    /// <summary>
+    /// The login and what follows it (#306), as one &amp;&amp; / || chain (no ';', no '"', see <see cref="Launcher.TabScript"/>).
+    /// bs_rc is the login's exit code. It goes to <paramref name="marker"/> (a path in WSL; BoosterAI watches it to re-check the
+    /// account at once). On success the tab confirms and counts down <see cref="CloseCountdown"/> seconds, one read per second,
+    /// then exits, which closes the tab (closeOnExit always); a key ends the countdown and keeps the shell. On failure the
+    /// shell stays, with what to do. Every step before the last always succeeds, so each branch falls through to the next.
+    /// </summary>
+    internal static string LoginTail(string agent, string? marker)
+    {
+        static string Say(string text) => "printf '%s\\n' " + Launcher.Quote(text.Replace(';', ','));
+        var wait = Enumerable.Range(0, CloseCountdown).Select(i =>
+            "read -t 1 -n 1 -s -r -p " + Launcher.Quote(i == 0 ? Loc.Format("account.login.closing", CloseCountdown) + " " : (CloseCountdown - i) + " "));
+        var write = marker is null ? "" : $"printf '%s\\n' $bs_rc > {Launcher.Quote(marker)} 2>/dev/null || true && ";
+        return $"bs_rc=0 && {LoginCommand(agent)} || bs_rc=$? && {write}[ $bs_rc = 0 ] && {Say(Loc.Get("account.login.done"))}"
+            + $" || {Say(Loc.Format("account.login.failed", LoginCommand(agent)))}"
+            + $" && [ $bs_rc != 0 ] || {string.Join(" || ", wait)} || exit 0 && printf '\\n' && exec bash";
     }
 
     /// <summary>

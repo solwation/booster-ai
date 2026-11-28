@@ -390,7 +390,15 @@ public sealed class AgentAccountsViewModel : Observable
         foreach (var row in Rows) row.RefreshStatus();
     }
 
-    private async Task CheckAsync(AgentAccount? account, string key)
+    /// <summary>A check that starts at once, also while another is running (#306: a login just finished); returns the answer.</summary>
+    internal Task<AccountLoginStatus> RecheckAsync(AgentAccount? account)
+    {
+        var key = account?.Directory ?? "";
+        lock (_statusLock) _checking.Add(key);
+        return CheckAsync(account, key);
+    }
+
+    private async Task<AccountLoginStatus> CheckAsync(AgentAccount? account, string key)
     {
         AccountLoginStatus result;
         try { result = await _owner.CheckAccountLoginAsync(Cli, account?.Directory); }
@@ -404,6 +412,7 @@ public sealed class AgentAccountsViewModel : Observable
         }
         foreach (var row in Rows) row.RefreshStatus();
         _owner.AccountStatusChanged(Cli);
+        return result;
     }
     public string Explanation => Loc.Format("account.explanation", Loc.Display("llm", Cli), EnvVar, Accounts.DefaultDirectory(Cli));
     /// <summary>The overview card's line: how many accounts the agent has, the default one included.</summary>
@@ -843,22 +852,69 @@ public sealed partial class MainViewModel
 
     /// <summary>Opens a visible tab that runs the agent's login with the account's variable (#186), like the CLI installs.</summary>
     public void LoginAccount(AgentAccount account) =>
-        OpenLoginTab(account.Agent, account.Name, Accounts.LoginScript(account),
+        OpenLoginTab(account.Agent, account.Name, account, marker => Accounts.LoginScript(account, marker),
             Accounts.IsValidDirectory(account.Directory) ? null : Loc.Format("err.accountDirectory", account.Name, account.Directory),
             () => LoginAccount(account));
 
     /// <summary>The same for the default account (#193): the agent's own directory, no variable.</summary>
     public void LoginDefaultAccount(string agent, string name) =>
-        OpenLoginTab(agent, name, Accounts.DefaultLoginScript(agent, name), null, () => LoginDefaultAccount(agent, name));
+        OpenLoginTab(agent, name, null, marker => Accounts.DefaultLoginScript(agent, name, marker), null, () => LoginDefaultAccount(agent, name));
 
-    private void OpenLoginTab(string agent, string name, string script, string? invalid, Action retry)
+    private void OpenLoginTab(string agent, string name, AgentAccount? account, Func<string?, string> script, string? invalid, Action retry)
     {
+        // The tab writes its exit code to a marker file under the session root (#306); the watcher below sees it. No marker
+        // when the path cannot go into a script: the tab then still closes itself, BoosterAI just does not re-check.
+        string? winMarker = null, wslMarker = null;
+        if (invalid is null && AccountStatusEnabled)
+        {
+            try
+            {
+                var dir = Path.Combine(TabSession.DefaultRoot, "login");
+                Directory.CreateDirectory(dir);
+                winMarker = Path.Combine(dir, Guid.NewGuid().ToString("N") + ".done");
+                wslMarker = OperatingSystem.IsWindows() ? PathMapping.ToWslPath(winMarker) : winMarker;
+                if (wslMarker.IndexOfAny(['\n', '\r']) >= 0) winMarker = wslMarker = null;
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { winMarker = wslMarker = null; }
+        }
         var cfg = new AppConfig
         {
             WslDistro = _cfg.WslDistro, LinuxTerminal = _cfg.LinuxTerminal, ZoomPercent = _cfg.ZoomPercent,
-            Tabs = [new TabConfig { Name = Loc.Format("account.login.tab", name).Replace(';', ','), Directory = "~", Llm = Catalog.ShellOnly, Script = script }],
+            Tabs = [new TabConfig { Name = Loc.Format("account.login.tab", name).Replace(';', ','), Directory = "~", Llm = Catalog.ShellOnly, Script = script(wslMarker) }],
         };
         var error = invalid ?? Launcher.Launch(cfg);
         ShowLaunchOutcome(error, cfg.Tabs, retry, Loc.Format("account.login.started", name, Accounts.LoginCommand(agent)));
+        if (error == "" && winMarker is not null) _ = WatchLoginAsync(agent, name, account, winMarker);
+    }
+
+    internal TimeSpan LoginPoll { get; set; } = TimeSpan.FromSeconds(1);
+    internal TimeSpan LoginWatchLimit { get; set; } = TimeSpan.FromMinutes(30);
+
+    /// <summary>
+    /// Waits for the login tab's marker file (its exit code), then re-checks the account's login at once and tells the result in
+    /// the status line (#306): calm and non-modal, no window is raised. Gives up quietly after <see cref="LoginWatchLimit"/>.
+    /// </summary>
+    internal async Task WatchLoginAsync(string agent, string name, AgentAccount? account, string marker)
+    {
+        try
+        {
+            var deadline = DateTime.UtcNow + LoginWatchLimit;
+            string? text = null;
+            while (DateTime.UtcNow < deadline)
+            {
+                try { text = File.Exists(marker) ? File.ReadAllText(marker).Trim() : null; }
+                catch (IOException) { text = null; }
+                if (!string.IsNullOrEmpty(text)) break;
+                await Task.Delay(LoginPoll);
+            }
+            if (string.IsNullOrEmpty(text)) return;
+            try { File.Delete(marker); } catch (IOException) { }
+            var code = int.TryParse(text, out var rc) ? rc : 1;
+            var status = await AccountsEditor(agent)!.RecheckAsync(account);
+            var display = Loc.Display("llm", agent);
+            ShowStatus(code == 0 ? Loc.Format("account.login.result", name, display, status.Text)
+                : Loc.Format("account.login.result.failed", name, display, code));
+        }
+        catch (Exception e) when (e is not OutOfMemoryException) { /* a missed notice is harmless: the page re-checks when shown */ }
     }
 }

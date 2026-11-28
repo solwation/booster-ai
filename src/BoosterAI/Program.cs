@@ -55,7 +55,9 @@ internal static class Program
                     : tab.AccountDirectory is { } accountDir ? $"{Accounts.DisplayName(cfg, tab.Llm, tab.Account)}, {Accounts.EnvVar(tab.Llm)}={accountDir}"
                     : $"default ({Accounts.DefaultDirectory(tab.Llm)}, no variable)"));
             foreach (var account in cfg.Accounts.Where(a => Accounts.Supports(a.Agent)))
-                Console.WriteLine($"account login {account.Agent} {account.Name} (Settings, visible tab): bash -lic {Accounts.LoginScript(account)}");
+                Console.WriteLine($"account login {account.Agent} {account.Name} (Settings, visible tab): bash -lic {Accounts.LoginScript(account, "<session>/login/<id>.done")}");
+            foreach (var agent in Catalog.Llms.Where(Accounts.Supports))
+                Console.WriteLine($"account login {agent} {Accounts.DefaultName(cfg, agent)} (default account, Settings, visible tab): bash -lic {Accounts.DefaultLoginScript(agent, Accounts.DefaultName(cfg, agent), "<session>/login/<id>.done")}");
             // Each Start gets a session directory with a status log per tab; shown here with a placeholder.
             var root = OperatingSystem.IsWindows() ? PathMapping.ToWslPath(TabSession.DefaultRoot) : TabSession.DefaultRoot;
             var dir = root.Replace('\\', '/') + "/<session>";

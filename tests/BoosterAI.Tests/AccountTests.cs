@@ -155,10 +155,11 @@ public sealed class AccountTests : IDisposable
     [Fact]
     public void DefaultAccountLoginUsesTheAgentsOwnDirectory()
     {
-        Assert.Equal("unset CLAUDE_CONFIG_DIR && cd ~ && printf '%s\\n' 'BoosterAI: Privat (~/.claude)' && claude auth login || true && exec bash",
+        Assert.StartsWith("unset CLAUDE_CONFIG_DIR && cd ~ && printf '%s\\n' 'BoosterAI: Privat (~/.claude)' && bs_rc=0 && claude auth login || bs_rc=$? && ",
             Accounts.DefaultLoginScript("claude", "Privat"));
         Assert.StartsWith("unset CODEX_HOME && ", Accounts.DefaultLoginScript("codex", "Standard"));
-        Assert.Contains(" && codex login || true && exec bash", Accounts.DefaultLoginScript("codex", "Standard"));
+        Assert.Contains(" && bs_rc=0 && codex login || bs_rc=$? && ", Accounts.DefaultLoginScript("codex", "Standard"));
+        Assert.EndsWith(" || exit 0 && printf '\\n' && exec bash", Accounts.DefaultLoginScript("codex", "Standard"));
         Assert.DoesNotContain(';', Accounts.DefaultLoginScript("claude", "a;b \"c\""));
         Assert.DoesNotContain('"', Accounts.DefaultLoginScript("claude", "a;b \"c\""));
         Assert.Throws<ArgumentException>(() => Accounts.DefaultLoginScript("aider", "x"));
@@ -167,12 +168,162 @@ public sealed class AccountTests : IDisposable
     [Fact]
     public void LoginRunsTheAgentsLoginWithTheAccountsVariable()
     {
-        Assert.Equal("export CLAUDE_CONFIG_DIR=~/'.claude-work' && mkdir -p ~/'.claude-work' && cd ~ && printf '%s\\n' 'BoosterAI: Work (CLAUDE_CONFIG_DIR=~/.claude-work)' && claude auth login || true && exec bash",
+        Assert.StartsWith("export CLAUDE_CONFIG_DIR=~/'.claude-work' && mkdir -p ~/'.claude-work' && cd ~ && printf '%s\\n' 'BoosterAI: Work (CLAUDE_CONFIG_DIR=~/.claude-work)' && bs_rc=0 && claude auth login || bs_rc=$? && ",
             Accounts.LoginScript(Work));
         Assert.Contains("export CODEX_HOME=~/'.codex-work' && ", Accounts.LoginScript(CodexWork));
-        Assert.Contains(" && codex login || true && exec bash", Accounts.LoginScript(CodexWork));
+        Assert.Contains(" && bs_rc=0 && codex login || bs_rc=$? && ", Accounts.LoginScript(CodexWork));
         Assert.DoesNotContain(';', Accounts.LoginScript(new AgentAccount { Agent = "claude", Name = "a;b \"c\"", Directory = "~/.x" }));
         Assert.DoesNotContain('"', Accounts.LoginScript(new AgentAccount { Agent = "claude", Name = "a;b \"c\"", Directory = "~/.x" }));
+    }
+
+    [Fact]
+    public void LoginScriptsWriteTheMarkerAndHaveNoSemicolonOrQuote()
+    {
+        var tricky = new AgentAccount { Agent = "codex", Name = "a;b \"c\"", Directory = "~/.x" };
+        foreach (var script in new[] { Accounts.LoginScript(tricky, "/tmp/s;x/login/a.done"), Accounts.DefaultLoginScript("claude", "a;b", "/tmp/s/login/a.done"),
+            Accounts.LoginScript(Work), Accounts.DefaultLoginScript("codex", "Standard") })
+        {
+            Assert.DoesNotContain(';', script);
+            Assert.DoesNotContain('"', script);
+            Assert.DoesNotContain('\n', script);
+        }
+        Assert.Contains("printf '%s\\n' $bs_rc > '/tmp/s'$'\\x3b''x/login/a.done' 2>/dev/null || true && ", Accounts.LoginScript(tricky, "/tmp/s;x/login/a.done"));
+        Assert.DoesNotContain("$bs_rc >", Accounts.LoginScript(Work));
+    }
+
+    private sealed record LoginRun(string Output, int Code, double Seconds, string? Marker);
+
+    /// <summary>
+    /// Runs a generated login script in bash with a stub agent that exits <paramref name="agentCode"/>. Stdin is a pipe that
+    /// stays open (a countdown that runs out) unless <paramref name="stdin"/> feeds keys and shell commands.
+    /// </summary>
+    private async Task<LoginRun> RunLogin(Func<string, string> script, string agent, int agentCode, string? stdin)
+    {
+        var root = Path.Combine(_root, "run-" + Guid.NewGuid().ToString("N"));
+        var bin = Path.Combine(root, "bin");
+        Directory.CreateDirectory(bin);
+        var stub = Path.Combine(bin, agent);
+        File.WriteAllText(stub, $"#!/bin/sh\nprintf 'stub {agent} %s\\n' \"$*\"\nexit {agentCode}\n");
+        File.SetUnixFileMode(stub, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        var marker = Path.Combine(root, "login", "m.done");
+        Directory.CreateDirectory(Path.GetDirectoryName(marker)!);
+        var start = new ProcessStartInfo("bash") { RedirectStandardOutput = true, RedirectStandardError = true, RedirectStandardInput = true, UseShellExecute = false };
+        TestShell.Configure(start, root, bin, blockAgents: false);
+        start.ArgumentList.Add("-c");
+        start.ArgumentList.Add(script(marker));
+        using var p = new Process { StartInfo = start };
+        var watch = Stopwatch.StartNew();
+        try
+        {
+            p.Start();
+            var output = p.StandardOutput.ReadToEndAsync();
+            if (stdin is not null) { await p.StandardInput.WriteAsync(stdin); p.StandardInput.Close(); }
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+            await p.WaitForExitAsync(timeout.Token);
+            return new LoginRun(await output, p.ExitCode, watch.Elapsed.TotalSeconds, File.Exists(marker) ? File.ReadAllText(marker).Trim() : null);
+        }
+        finally
+        {
+            if (!p.HasExited) p.Kill(entireProcessTree: true);
+            p.WaitForExit();
+            TestShell.StopLeftovers(root);
+        }
+    }
+
+    public static TheoryData<string, bool> LoginKinds => new() { { "claude", false }, { "codex", false }, { "claude", true }, { "codex", true } };
+
+    private static Func<string, string> Script(string agent, bool isDefault) => marker => isDefault
+        ? Accounts.DefaultLoginScript(agent, "Privat", marker)
+        : Accounts.LoginScript(new AgentAccount { Agent = agent, Name = "Jobb", Directory = "~/.acct-" + agent }, marker);
+
+    [Theory]
+    [MemberData(nameof(LoginKinds))]
+    public async Task SuccessfulLoginConfirmsCountsDownAndClosesTheTab(string agent, bool isDefault)
+    {
+        // Stdin stays open and silent: the countdown runs out and the shell exits by itself (the tab closes).
+        var run = await RunLogin(Script(agent, isDefault), agent, 0, stdin: null);
+        Assert.Equal(0, run.Code);
+        Assert.Contains($"stub {agent} ", run.Output);
+        Assert.Contains(Loc.Get("account.login.done"), run.Output);
+        Assert.InRange(run.Seconds, 4.5, 20);
+        Assert.Equal("0", run.Marker);
+    }
+
+    [Theory]
+    [MemberData(nameof(LoginKinds))]
+    public async Task AKeyDuringTheCountdownKeepsTheShell(string agent, bool isDefault)
+    {
+        var run = await RunLogin(Script(agent, isDefault), agent, 0, stdin: "x" + "echo SHELL_KEPT_$((40+2))\nexit 7\n");
+        Assert.Contains("SHELL_KEPT_42", run.Output);
+        Assert.Equal(7, run.Code);
+        Assert.Equal("0", run.Marker);
+    }
+
+    [Theory]
+    [MemberData(nameof(LoginKinds))]
+    public async Task FailedLoginKeepsTheShellAndExplainsWhatToDo(string agent, bool isDefault)
+    {
+        var run = await RunLogin(Script(agent, isDefault), agent, 1, stdin: "echo SHELL_KEPT\nexit 7\n");
+        Assert.Contains("SHELL_KEPT", run.Output);
+        Assert.Equal(7, run.Code);
+        Assert.Contains(Loc.Format("account.login.failed", Accounts.LoginCommand(agent)), run.Output);
+        Assert.DoesNotContain(Loc.Get("account.login.done"), run.Output);
+        Assert.True(run.Seconds < 4, "a failed login does not count down");
+        Assert.Equal("1", run.Marker);
+    }
+
+    [Fact]
+    public async Task LoginExitCodeIsReportedAsIs()
+    {
+        var run = await RunLogin(Script("claude", false), "claude", 42, stdin: "exit 0\n");
+        Assert.Equal("42", run.Marker);
+    }
+
+    [Fact]
+    public async Task FinishedLoginRechecksTheAccountAndSaysSoInTheStatusLine()
+    {
+        var vm = new MainViewModel(new AppConfig { Accounts = [Work] }) { LoginPoll = TimeSpan.FromMilliseconds(20) };
+        var checks = new List<(string Llm, string? Directory)>();
+        vm.CheckAccountLogin = (_, llm, dir) => { checks.Add((llm, dir)); return Task.FromResult(new AccountLoginStatus(LoginState.LoggedIn, "namn@example.com")); };
+        var marker = Path.Combine(_root, "m1.done");
+        var watch = vm.WatchLoginAsync("claude", "Jobb", Work, marker);
+        await Task.Delay(100);
+        Assert.False(watch.IsCompleted);
+        Assert.Empty(checks);
+        File.WriteAllText(marker, "0\n");
+        await watch.WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.Equal([("claude", "~/.claude-work")], checks);
+        Assert.False(File.Exists(marker));
+        Assert.Equal(Loc.Format("account.login.result", "Jobb", Loc.Display("llm", "claude"), Loc.Format("account.status.as", "namn@example.com")), vm.Status);
+        Assert.Equal(LoginState.LoggedIn, vm.Setup.Agents.Single(a => a.Cli == "claude").Accounts!.Rows[1].Status.State);
+
+        // The default account (directory null) and a failed login: re-checked too, the line says it did not finish.
+        var marker2 = Path.Combine(_root, "m2.done");
+        File.WriteAllText(marker2, "1\n");
+        await vm.WatchLoginAsync("codex", "Standard", null, marker2);
+        Assert.Equal(("codex", null), checks[^1]);
+        Assert.Equal(Loc.Format("account.login.result.failed", "Standard", Loc.Display("llm", "codex"), 1), vm.Status);
+    }
+
+    [Fact]
+    public void LoginTabGetsAMarkerPathOnlyWhenBoosterAiWatches()
+    {
+        var vm = new MainViewModel(new AppConfig { Accounts = [Work] }) { AccountStatusEnabled = true, LoginWatchLimit = TimeSpan.Zero };
+        var name = Loc.Format("account.login.tab", "Jobb-marker");
+        vm.LoginDefaultAccount("claude", "Jobb-marker");
+        var script = Assert.Single(TestTerminal.For(name)).Tabs.Single().Script!;
+        Assert.Contains(" > '" + Path.Combine(TabSession.DefaultRoot, "login") + "/", script);
+        Assert.Contains(".done' 2>/dev/null", script);
+        Assert.DoesNotContain(';', script);
+    }
+
+    [Fact]
+    public async Task LoginWatchGivesUpQuietlyWhenTheTabNeverFinishes()
+    {
+        var vm = new MainViewModel(new AppConfig { Accounts = [Work] }) { LoginPoll = TimeSpan.FromMilliseconds(10), LoginWatchLimit = TimeSpan.FromMilliseconds(80) };
+        var before = vm.Status;
+        await vm.WatchLoginAsync("claude", "Jobb", Work, Path.Combine(_root, "never.done")).WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.Equal(before, vm.Status);
     }
 
     [Fact]
