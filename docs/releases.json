@@ -1,6 +1,64 @@
 {
   "releases": [
     {
+      "version": "0.59.0",
+      "date": "2026-11-28",
+      "previous": "0.58.0",
+      "summary": {
+        "sv": "Zooma BoosterAIs fönster med Ctrl +/−/0, automatiskt anpassat efter skärmen, och flikarna lämnar inga typescript-filer.",
+        "en": "Zoom BoosterAI's window with Ctrl +/−/0, adjusted to each screen automatically, and tabs no longer leave typescript files."
+      },
+      "features": [
+        {
+          "issue": 298,
+          "title": {
+            "sv": "Zooma huvudfönstret",
+            "en": "Zoom the main window"
+          },
+          "howto": {
+            "sv": "Tryck Ctrl + eller Ctrl − för att förstora eller förminska BoosterAIs fönster, och Ctrl 0 för att återställa. Zoomkontrollen nere till vänster gör samma sak, och ett klick på procentsatsen återställer till 100 %.",
+            "en": "Press Ctrl + or Ctrl − to make BoosterAI's window larger or smaller, and Ctrl 0 to reset. The zoom control at the bottom left does the same, and a click on the percentage resets to 100 %."
+          },
+          "docs": "DETAILS.md#window-zoom",
+          "topic": "window-zoom",
+          "image": {
+            "sv": "verification/298/main-sv-dark-150.png",
+            "en": "verification/298/main-en-light-150.png"
+          },
+          "topicTitle": {
+            "sv": "Zoom i fönstret",
+            "en": "Window zoom"
+          }
+        },
+        {
+          "issue": 301,
+          "title": {
+            "sv": "Zoomen anpassas efter skärmen",
+            "en": "Zoom adjusted to the screen"
+          },
+          "howto": {
+            "sv": "På en skärm med glesare pixlar än din skarpaste zoomar fönstret automatiskt ut, så att texten får ungefär samma storlek. Stäng av det under Inställningar, Utseende.",
+            "en": "On a screen with sparser pixels than your sharpest one, the window zooms out automatically so text keeps about the same size. Turn it off under Settings, Appearance."
+          },
+          "docs": "DETAILS.md#adjusted-to-the-screen",
+          "topic": "window-zoom",
+          "image": {
+            "sv": "verification/301/settings-appearance-sv.png",
+            "en": "verification/301/settings-appearance-en.png"
+          }
+        }
+      ],
+      "changes": [
+        "Note that the compact Agent box leaves the account name out (#300)",
+        "Verification screenshots for #301",
+        "Zoom the main window out automatically on a sparser screen (#301)",
+        "Verification screenshots for #300",
+        "Hide the account label in the compact Agent box instead of an empty pill (#300)",
+        "Zoom the main window with Ctrl +/−/0 and a zoom control bottom left (#298)",
+        "Stop script from leaving a typescript file in the project folder (#299)"
+      ]
+    },
+    {
       "version": "0.58.0",
       "date": "2026-11-28",
       "previous": "0.57.0",

@@ -1,63 +1,25 @@
-version: 0.58.0
-sv: Ett ! visar när en agent väntar på godkännande, statusen glider fram under fliken och krediter visas med valfri valuta.
-en: A ! shows when an agent waits for approval, its status unfolds under the tab, and credits show in a currency you choose.
+version: 0.59.0
+sv: Zooma BoosterAIs fönster med Ctrl +/−/0, automatiskt anpassat efter skärmen, och flikarna lämnar inga typescript-filer.
+en: Zoom BoosterAI's window with Ctrl +/−/0, adjusted to each screen automatically, and tabs no longer leave typescript files.
 
-feature: 295
-title.sv: Se när en agent väntar på godkännande
-title.en: See when an agent waits for approval
-howto.sv: När Claude frågar om lov att köra ett kommando får fliken ett lila ! och statusen Väntar på godkännande, och en notis skickas. Klicka på ! för att gå till fliken. Notisen stängs av under Inställningar, Allmänt.
-howto.en: When Claude asks permission to run a command, the tab gets a purple ! and the status Waiting for approval, and a notification is sent. Click the ! to go to the tab. Turn the notification off under Settings, General.
-image.sv: verification/295/approval-sv-light.png
-image.en: verification/295/approval-peek-en-dark.png
-docs: DETAILS.md#waiting-for-approval
+feature: 298
+title.sv: Zooma huvudfönstret
+title.en: Zoom the main window
+howto.sv: Tryck Ctrl + eller Ctrl − för att förstora eller förminska BoosterAIs fönster, och Ctrl 0 för att återställa. Zoomkontrollen nere till vänster gör samma sak, och ett klick på procentsatsen återställer till 100 %.
+howto.en: Press Ctrl + or Ctrl − to make BoosterAI's window larger or smaller, and Ctrl 0 to reset. The zoom control at the bottom left does the same, and a click on the percentage resets to 100 %.
+image.sv: verification/298/main-sv-dark-150.png
+image.en: verification/298/main-en-light-150.png
+docs: DETAILS.md#window-zoom
+topic: window-zoom
+topictitle.sv: Zoom i fönstret
+topictitle.en: Window zoom
 
-feature: 292
-title.sv: Agentens status glider fram under fliken
-title.en: The agent's status unfolds under the tab
-howto.sv: När agenten rapporterar sin status glider meddelandet fram under raden, och raden och meddelandet delar samma ruta som en grupp med underflikar.
-howto.en: When the agent reports its status, the message unfolds under the row, and row and message share one card like a group with subtabs.
-image.sv: verification/292/after-sub-sv-light.png
-image.en: verification/292/after-flat-en-dark.png
-docs: DETAILS.md#tab-status-channel
-topic: status-channel
-
-feature: 288
-title.sv: Påminnelse om status och inaktuell status
-title.en: Status reminders and stale status
-howto.sv: En Claude-agent som varit tyst i 3 minuter påminns om att rapportera. En gammal status, eller en som inte stämmer med fliken, tonas ned och visar sin ålder.
-howto.en: A Claude agent that has been silent for 3 minutes is reminded to report. An old status, or one that no longer matches the tab, is dimmed and shows its age.
-image.sv: verification/288/stale-status-sv-light.png
-image.en: verification/288/stale-status-en-dark.png
-docs: DETAILS.md#tab-status-channel
-topic: status-channel
-
-feature: 294
-title.sv: Krediter och belopp i din valuta
-title.en: Credits and amounts in your currency
-howto.sv: Välj valuta under Inställningar, AI-agenter, Konton. En Codex-flik som kör på krediter visar Krediter i statusen och saldot när det är känt, med Codex månadsgräns och Claudes utgiftsgräns där kontot har dem.
-howto.en: Pick a currency under Settings, AI agents, Accounts. A Codex tab on credits shows Credits in its status and the balance when known, with Codex's monthly limit and Claude's spend limit where the account has them.
-image.sv: verification/294/accounts-claude-sv-light.png
-image.en: verification/297/peek-codex-en-dark.png
-docs: DETAILS.md#credits-and-money
-topic: credits
-topictitle.sv: Krediter och saldo
-topictitle.en: Credits and balance
-
-feature: 293
-title.sv: Använder krediter
-title.en: Using credits
-howto.sv: När en Codex-kvot är slut och kontot fortsätter på krediter står det Krediter i statusen, och popupen erbjuder en gratis reset när kontot har en.
-howto.en: When a Codex quota is used up and the account continues on credits, the status says Credits, and the popup offers a free reset when the account has one.
-image.sv: verification/293/peek-reset-sv-light.png
-image.en: verification/293/peek-reset-en-dark.png
-docs: DETAILS.md#credits-and-money
-topic: credits
-
-feature: 286
-title.sv: Statuspunkten visar hur hårt fliken jobbar
-title.en: The status dot shows how hard a tab works
-howto.sv: Statuspunkten för en arbetande flik pulserar lugnt, tydligare eller snabbt efter hur mycket CPU fliken använder. Popupen visar belastningen.
-howto.en: A working tab's status dot pulses calmly, more clearly or fast depending on how much CPU the tab uses. The popup shows the load.
-image.sv: verification/286/main-sv-light.png
-image.en: verification/286/main-en-dark.png
-docs: DETAILS.md#cpu-activity
+feature: 301
+title.sv: Zoomen anpassas efter skärmen
+title.en: Zoom adjusted to the screen
+howto.sv: På en skärm med glesare pixlar än din skarpaste zoomar fönstret automatiskt ut, så att texten får ungefär samma storlek. Stäng av det under Inställningar, Utseende.
+howto.en: On a screen with sparser pixels than your sharpest one, the window zooms out automatically so text keeps about the same size. Turn it off under Settings, Appearance.
+image.sv: verification/301/settings-appearance-sv.png
+image.en: verification/301/settings-appearance-en.png
+docs: DETAILS.md#adjusted-to-the-screen
+topic: window-zoom
