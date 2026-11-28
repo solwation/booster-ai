@@ -19,9 +19,12 @@ public partial class MainWindow : Window
     private void ApplyProjectColumns(Grid grid)
     {
         // The width the content is laid out at (#298): the window's own width at 100 %, more when zoomed out, less when zoomed in.
-        var columns = ProjectColumns(double.IsNaN(ZoomRoot.Width) ? Bounds.Width : ZoomRoot.Width, _vm.ShowOrchestraColumn);
+        var width = double.IsNaN(ZoomRoot.Width) ? Bounds.Width : ZoomRoot.Width;
+        var columns = ProjectColumns(width, _vm.ShowOrchestraColumn);
         if (grid.Tag as string == columns) return;
         grid.Tag = columns;
+        // #300: the compact Agent box has no room for the account label (see Styles.axaml), so the row is marked.
+        grid.Classes.Set("compact", IsCompact(width));
         grid.ColumnDefinitions = new ColumnDefinitions(columns);
     }
 
@@ -32,10 +35,12 @@ public partial class MainWindow : Window
     /// </summary>
     internal static string ProjectColumns(double width, bool orchestra)
     {
-        var compact = width is > 0 and < 1050;
+        var compact = IsCompact(width);
         var fixedColumns = compact ? "150,140" : "200,195";
         return $"4,20,46,*,{StatusColumnWidth},{fixedColumns},{(orchestra ? 168 : 0)},{MoreColumnWidth}";
     }
+
+    internal static bool IsCompact(double width) => width is > 0 and < 1050;
 
     internal const int StatusColumnWidth = 160;
 

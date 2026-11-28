@@ -369,4 +369,39 @@ public sealed class MainZoomWindowTests : IDisposable
         Assert.Equal(MainWindow.ProjectColumns(1100, orchestra), normal);
         Assert.Equal(MainWindow.ProjectColumns(900, orchestra), zoomed);
     }
+    [Theory]
+    [InlineData(100, true)]
+    [InlineData(150, false)]
+    public void TheAccountLabelInTheClosedAgentBoxIsReadableOrAbsentNeverAnEmptyPill(int zoom, bool shown)
+    {
+        // #300: in the compact columns the star column squeezed the label to an empty pill beside the limit warning.
+        var (pills, warnings) = UiSession.Run(() =>
+        {
+            Loc.Use("sv");
+            var vm = new MainViewModel(new AppConfig
+            {
+                MainZoomPercent = zoom,
+                DefaultAccountNames = new() { ["claude"] = "Privat" },
+                Accounts = [new AgentAccount { Id = "claude-work", Agent = "claude", Name = "Work", Directory = "~/.claude-work" }],
+                Tabs = [new TabConfig { Name = "Atlas", Directory = "/srv/atlas", Enabled = true, Llm = "claude" }],
+            });
+            vm.ShowSampleLimitsForAll();
+            var window = new MainWindow(vm) { Width = 1100, Height = 560 };
+            window.Show();
+            Settle(window);
+            try
+            {
+                var box = window.GetVisualDescendants().OfType<ComboBox>().First(b => b.Classes.Contains("agent-choice") && b.IsEffectivelyVisible);
+                var pills = box.GetVisualDescendants().OfType<Border>().Where(b => b.Classes.Contains("account-pill") && b.IsEffectivelyVisible)
+                    .Select(b => (b.Bounds.Width, Needed: b.Child!.DesiredSize.Width)).ToList();
+                var warnings = box.GetVisualDescendants().OfType<Avalonia.Controls.Shapes.Path>()
+                    .Where(p => p.Classes.Contains("missing") && p.IsEffectivelyVisible).Select(p => p.Bounds.Width).ToList();
+                return (pills, warnings);
+            }
+            finally { window.Close(); }
+        });
+        Assert.Equal(shown, pills.Count > 0);
+        Assert.All(pills, p => Assert.True(p.Width >= p.Needed + 10 - 0.5, $"pill {p.Width} px for text {p.Needed} px"));
+        Assert.All(warnings, w => Assert.True(w >= 10, $"warning icon {w} px"));
+    }
 }

@@ -347,9 +347,12 @@
                                     AutomationProperties.Name="{Binding Llm, Converter={x:Static local:Converters.LlmMissingName}}">
                               <Path Classes="missing" Data="{StaticResource WarningIcon}" />
                             </Border>
-                            <Border Grid.Column="3" Classes="account-pill" Margin="4,0,0,0" IsVisible="{Binding ShowAccount}" ToolTip.Tip="{Binding Tip}">
-                              <TextBlock Classes="caption" Text="{Binding AccountName}" />
-                            </Border>
+                            <!-- #300: the slot carries the compact-layout hiding (a style cannot override the pill's own IsVisible binding). -->
+                            <Panel Grid.Column="3" Classes="account-slot">
+                              <Border Classes="account-pill" Margin="4,0,0,0" IsVisible="{Binding ShowAccount}" ToolTip.Tip="{Binding Tip}">
+                                <TextBlock Classes="caption" Text="{Binding AccountName}" />
+                              </Border>
+                            </Panel>
                             <!-- Plan limit (#200): the dropdown entries show the higher of the 5 h and weekly use ("62 %", with a warning icon from
                                  80 %); the closed box only a small warning marker from 80 %, so the row stays calm. Unknown shows nothing. -->
                             <StackPanel Grid.Column="4" Classes="limit-entry" Orientation="Horizontal" Spacing="2" Margin="4,0,0,0" VerticalAlignment="Center">
