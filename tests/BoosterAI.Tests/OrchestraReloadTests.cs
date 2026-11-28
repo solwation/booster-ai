@@ -241,7 +241,7 @@ public class OrchestraReloadPtyTests
             else Assert.Equal("", Lines());
             Assert.Equal(cliPid, File.ReadAllText(Path.Combine(session.Directory, "cli-pid")));
             Assert.Equal(shellPid, session.ReadLog(track.Id)!.Pid);
-            Assert.Equal(1, File.ReadAllText(logPath).Split('\n').Count(l => l.EndsWith(" cli-start", StringComparison.Ordinal)));
+            Assert.Equal(1, File.ReadAllText(logPath).Split('\n').Count(l => l.Contains(" cli-start events=", StringComparison.Ordinal)));
             Assert.False(File.Exists(Path.Combine(session.Directory, track.Id + ".next")));
             Assert.Empty(TestTerminal.For(tab.Name));
             File.WriteAllText(Path.Combine(session.Directory, "stop-output"), "");

@@ -86,6 +86,10 @@ public class TabChannelTests
             Assert.Equal(new AgentStatus(AgentState.Done, "last", 2), TabChannel.Parse(tail, null).Status);
             Assert.Equal("ab\n", TabChannel.ReadTail(WriteBytes(dir, "small", "ab\n")));
             Assert.Equal("cd\n", TabChannel.ReadTail(WriteBytes(dir, "cut", "abcdef\ncd\n"), maxBytes: 5));
+            // From an offset (the size at cli-start, #288): nothing before it, and still at most the last maxBytes.
+            Assert.Equal("cd\n", TabChannel.ReadTail(WriteBytes(dir, "from", "ab\ncd\n"), from: 3));
+            Assert.Equal("", TabChannel.ReadTail(WriteBytes(dir, "end", "ab\n"), from: 3));
+            Assert.Equal("gh\n", TabChannel.ReadTail(WriteBytes(dir, "both", "ab\ncdef\ngh\n"), maxBytes: 5, from: 3));
         }
         finally { Directory.Delete(dir, recursive: true); }
     }
@@ -199,6 +203,90 @@ public class TabChannelTests
             Assert.Equal("dev", Assert.Single(session.ReadChannel("tab1").Answered).Answer.Text);
         }
         finally { Directory.Delete(root, recursive: true); }
+    }
+
+    /// <summary>
+    /// A step of the wall clock (#278: WSL steps it back and forth on some machines) can stamp the new CLI's first events
+    /// before its cli-start (#288). The events file's size that tab-lib.sh logs with cli-start decides instead.
+    /// </summary>
+    [Fact]
+    public void TheEventsOffsetAtCliStartDecidesAndNotTheClock()
+    {
+        Assert.Equal(64, TabLog.LastCliStartEvents("1 start pid=1 starttime=2\n2 cli-start events=0\n3 cli-exit rc=0\n4 cli-start events=64\n"));
+        // An older tab-lib.sh's cli-start, or a broken size: the clock decides.
+        Assert.Null(TabLog.LastCliStartEvents("2 cli-start events=64\n4 cli-start\n"));
+        Assert.Null(TabLog.LastCliStartEvents("2 cli-start events=-1\n"));
+        Assert.Null(TabLog.LastCliStartEvents("1 start pid=1 starttime=2\n"));
+        Assert.Equal(4, TabLog.LastCliStart("2 cli-start events=64\n4 cli-start events=70\n"));
+
+        var root = Directory.CreateTempSubdirectory("bs-channel").FullName;
+        try
+        {
+            var session = TabSession.Open(Path.Combine(root, "s"));
+            var log = Path.Combine(session.Directory, "tab1.log");
+            var events = Path.Combine(session.Directory, "tab1.events");
+            // The replaced CLI's status, stamped after the new cli-start by a clock that stepped forward.
+            var old = """{"v":1,"at":9000,"kind":"status","state":"done","text":"old CLI"}""" + "\n";
+            File.WriteAllText(events, old);
+            File.WriteAllText(log, $"100 start pid=1 starttime=2\n500 cli-start events={Encoding.UTF8.GetByteCount(old)}\n");
+            Assert.Equal(TabChannelState.Empty, session.ReadChannel("tab1"));
+            // The new CLI's status and question, stamped before its cli-start by a clock that stepped back.
+            File.AppendAllText(events, Status + "\n" + Question + "\n");
+            var state = session.ReadChannel("tab1");
+            Assert.Equal(new AgentStatus(AgentState.Working, "Running the tests", 200), state.Status);
+            Assert.Equal("q1", Assert.Single(state.Open).Id);
+            Assert.Equal(AnswerResult.Answered, session.Answer("tab1", "q1", "main"));
+            // A file shorter than the logged size was replaced: the times decide again, so the status at 200 no longer counts
+            // and the one stamped 9000 does.
+            File.WriteAllText(log, "100 start pid=1 starttime=2\n250 cli-start events=99999\n");
+            Assert.Equal("q1", Assert.Single(session.ReadChannel("tab1").Answered).Question.Id);
+            Assert.Equal("old CLI", session.ReadChannel("tab1").Status!.Text);
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    /// <summary>tab-lib.sh's bs_cli logs the events file's size: 0 without one, then its byte count.</summary>
+    [Fact]
+    public void TheTabLibLogsTheEventsSizeAtCliStart()
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        var root = Directory.CreateTempSubdirectory("bs-channel-lib").FullName;
+        try
+        {
+            var session = TabSession.Open(Path.Combine(root, "s"));
+            var track = session.NewTrack(statusChannel: true)!;
+            var events = Path.Combine(session.Directory, TabChannel.EventsFile(track.Id));
+            var log = Path.Combine(session.Directory, track.Id + ".log");
+            void CliStart()
+            {
+                var psi = new System.Diagnostics.ProcessStartInfo("bash") { RedirectStandardOutput = true, RedirectStandardError = true };
+                TestShell.Configure(psi, root);
+                psi.ArgumentList.Add("--noprofile");
+                psi.ArgumentList.Add("--norc");
+                psi.ArgumentList.Add("-c");
+                psi.ArgumentList.Add(". \"$0\" \"$1\" \"$2\" Example && bs_cli");
+                psi.ArgumentList.Add(track.Lib);
+                psi.ArgumentList.Add(track.Dir);
+                psi.ArgumentList.Add(track.Id);
+                using var p = System.Diagnostics.Process.Start(psi)!;
+                try
+                {
+                    var error = p.StandardError.ReadToEndAsync();
+                    p.StandardOutput.ReadToEnd();
+                    Assert.True(p.WaitForExit(20000));
+                    Assert.Equal(0, p.ExitCode);
+                    Assert.Equal("", error.Result);
+                }
+                finally { if (!p.HasExited) p.Kill(entireProcessTree: true); }
+            }
+            CliStart();
+            Assert.Equal(0, TabLog.LastCliStartEvents(File.ReadAllText(log)));
+            File.WriteAllText(events, Status + "\n");
+            CliStart();
+            Assert.Equal(Encoding.UTF8.GetByteCount(Status + "\n"), TabLog.LastCliStartEvents(File.ReadAllText(log)));
+            Assert.Equal(TabChannelState.Empty, session.ReadChannel(track.Id));
+        }
+        finally { TestShell.StopLeftovers(root); Directory.Delete(root, recursive: true); }
     }
 
     [Fact]

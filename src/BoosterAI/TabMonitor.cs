@@ -27,7 +27,7 @@ public enum StatusDotKind { Plain, Working, Idle, Warn }
 
 /// <summary>
 /// What a tab's log says. One line per event, written by tab-lib.sh:
-/// "&lt;epoch-ms&gt; start pid=N starttime=N", "… cli-start", "… cli-exit rc=N", "… exit", and
+/// "&lt;epoch-ms&gt; start pid=N starttime=N", "… cli-start events=N" (tabN.events' size then, #288), "… cli-exit rc=N", "… exit", and
 /// "… denied cli=agy cmd=&lt;base64&gt;" when agy refused a command it could not ask about, and "… busy" /
 /// "… idle" / "… waiting" (turn done, background work still running) from claude's hooks, "… input-ready" / "… input-sent" / "… input-skipped reason=…" from bs_pty, "… turn-done" / "… turn-start" from bs_stream's formatter (a turn ended / output
 /// resumed). <paramref name="WatchingSince"/> is the epoch-ms of a turn-done not yet followed by output (null: none).
@@ -122,6 +122,24 @@ public sealed record TabLog(int? Pid, long? StartTime, bool CliStarted, int? Cli
         return last;
     }
 
+    /// <summary>
+    /// The size in bytes of tabN.events when the latest cli-start was logged ("cli-start events=N", #288), or null: no
+    /// cli-start, or one from a tab-lib.sh before #288. Events after that offset are the current CLI's, whatever their
+    /// wall-clock times say.
+    /// </summary>
+    public static long? LastCliStartEvents(string text)
+    {
+        long? last = null;
+        foreach (var line in text.Split('\n'))
+        {
+            var parts = line.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            if (parts.Length < 2 || parts[1] != "cli-start" || !long.TryParse(parts[0], CultureInfo.InvariantCulture, out _)) continue;
+            last = parts.Skip(2).Select(p => p.Split('=', 2)).FirstOrDefault(kv => kv.Length == 2 && kv[0] == "events") is { } kv
+                && long.TryParse(kv[1], NumberStyles.None, CultureInfo.InvariantCulture, out var n) ? n : null;
+        }
+        return last;
+    }
+
     private static string Decode(string? base64)
     {
         try { return System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(base64 ?? "")); }
@@ -203,6 +221,7 @@ bs_timing="$1/$2.timing"
 # processes (and on Windows across the WSL boundary), which no monotonic clock spans. Intervals use bs_uptime (#280).
 bs_ev() { printf '%s %s\n' "$(date +%s%3N)" "$*" >> "$bs_log" 2>/dev/null; }
 bs_input="$1/$2.input"
+bs_events="$1/$2.events"
 bs_ev start pid=$$ starttime=$(cut -d' ' -f22 /proc/$$/stat)
 # BoosterAI's claude status line (#199) runs python3; without it claude gets the settings without it, keeping the user's own.
 command -v python3 >/dev/null 2>&1 || { [ -f "$1/$2.claude-plain.json" ] && cp -f "$1/$2.claude-plain.json" "$1/$2.claude.json"; } 2>/dev/null || true
@@ -247,7 +266,17 @@ bs_title() {
   n=$(cat "$bs_titlef" 2>/dev/null) || n=
   n=${n//[$'\001'-$'\037'$'\177']/}
   printf '\033]0;%s\007' "${n:-$bs_name}"; }
-bs_cli() { : > "$bs_timing" 2>/dev/null || true; bs_rm_out; bs_ev cli-start; bs_title; }
+# cli-start names the size of the status channel's events file (tabN.events, #247) at that moment: BoosterAI reads this CLI's
+# events from that offset on, as a step of the wall clock (#278, #288) can stamp them before the cli-start. Without a size
+# (stat failed) BoosterAI compares the times instead.
+bs_cli() {
+  local n=0
+  : > "$bs_timing" 2>/dev/null || true
+  bs_rm_out
+  if [ -e "$bs_events" ]; then n=$(stat -c %s -- "$bs_events" 2>/dev/null) || n=; fi
+  bs_ev cli-start ${n:+"events=$n"}
+  bs_title
+}
 bs_done() { bs_ev cli-exit rc=$1; bs_title; }
 # bs_fg <command>: run it with a bash as the leader of the terminal's foreground process group. Ptyxis appends the
 # foreground program's command line to the tab name ("name — script --quiet ..."), except for a shell (#66). The
@@ -1173,10 +1202,15 @@ for line in sys.stdin:
             var path = Path.Combine(Directory, TabChannel.EventsFile(id));
             if (!File.Exists(path)) return TabChannelState.Empty;
             var log = Path.Combine(Directory, id + ".log");
-            var since = File.Exists(log) ? TabLog.LastCliStart(File.ReadAllText(log)) : null;
+            var text = File.Exists(log) ? File.ReadAllText(log) : null;
             var answers = Path.Combine(Directory, TabChannel.AnswersDirectory(id));
-            return TabChannel.Parse(TabChannel.ReadTail(path), since,
-                q => TabChannel.ReadAnswer(Path.Combine(answers, q)));
+            TabAnswer? Answer(string q) => TabChannel.ReadAnswer(Path.Combine(answers, q));
+            // The current CLI's events are those after the file's size at its cli-start (#288): clock-free, since a step of the
+            // wall clock can stamp them before the cli-start. A log from an older tab-lib.sh, or a file that is shorter now
+            // than then (replaced), falls back to comparing the times.
+            if (text is not null && TabLog.LastCliStartEvents(text) is { } offset && new FileInfo(path).Length >= offset)
+                return TabChannel.Parse(TabChannel.ReadTail(path, from: offset), null, Answer);
+            return TabChannel.Parse(TabChannel.ReadTail(path), text is null ? null : TabLog.LastCliStart(text), Answer);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return TabChannelState.Empty; }
     }

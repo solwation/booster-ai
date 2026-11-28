@@ -140,14 +140,18 @@ public static class TabChannel
         return new TabChannelState(status, open, answered, noticeRead, noticeReadAt);
     }
 
-    /// <summary>Reads at most the last <see cref="MaxReadBytes"/> of a file being appended to, from the first whole line.</summary>
-    public static string ReadTail(string path, int maxBytes = MaxReadBytes)
+    /// <summary>
+    /// Reads at most the last <see cref="MaxReadBytes"/> of a file being appended to, from the first whole line, and nothing
+    /// before byte <paramref name="from"/> (a line boundary: the file's size at the latest cli-start, #288).
+    /// </summary>
+    public static string ReadTail(string path, int maxBytes = MaxReadBytes, long from = 0)
     {
         using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
         var length = stream.Length;
-        var skipPartial = length > maxBytes;
-        if (skipPartial) stream.Seek(length - maxBytes, SeekOrigin.Begin);
-        var buffer = new byte[Math.Min(length, maxBytes)];
+        from = Math.Clamp(from, 0, length);
+        var skipPartial = length - from > maxBytes;
+        stream.Seek(skipPartial ? length - maxBytes : from, SeekOrigin.Begin);
+        var buffer = new byte[Math.Min(length - from, maxBytes)];
         var read = 0;
         while (read < buffer.Length && stream.Read(buffer, read, buffer.Length - read) is var n and > 0) read += n;
         var start = 0;

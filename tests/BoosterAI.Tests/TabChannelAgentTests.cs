@@ -484,6 +484,8 @@ json.dump(out, open(os.environ["BS_RESULT"], "w"))
                 // Typed only once the idle shell waits, so script(1) of the finished CLI does not take it.
                 var log = Path.Combine(session.Directory, track.Id + ".log");
                 Assert.True(SpinWait.SpinUntil(() => File.ReadAllText(log).Contains(" cli-exit rc=0"), 30000), "no cli-exit");
+                // The first CLI of the tab: its events start at the file's beginning, whatever the wall clock stamped (#288).
+                Assert.Equal(0, TabLog.LastCliStartEvents(File.ReadAllText(log)));
                 Thread.Sleep(1000);
                 process.StandardInput.WriteLine("exit 0");
                 process.StandardInput.Flush();
