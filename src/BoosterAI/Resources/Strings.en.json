@@ -165,6 +165,8 @@
   "prompt.install": "Install the Conductor and the orchestra in this project. Follow INSTALL.md in https://github.com/solwation/dirigenten-och-orkestern: the latest release as a git subtree under .orchestra/shared, a project policy in .orchestra/project.md based on PROJECT.example.md, the /orkester command for Claude (.claude/commands/orkester.md) and the Codex skill (.agents/skills/orkester/SKILL.md), linked from AGENTS.md and CLAUDE.md. Read the project first and ask me about language, publishing, capacity and timers before you write the policy. Commit once I have approved. Answer in English.",
   "col.status": "Status",
   "tabstate.Starting": "Starting…",
+  "tabstate.restarting": "Restarting…",
+  "tabstate.restarting.tip": "Restarting… waiting for the new CLI to start.",
   "tabstate.Running": "Running",
   "tabstate.unknownActivity": "Activity unknown",
   "tabstate.CliExited": "Exited · error {0}",

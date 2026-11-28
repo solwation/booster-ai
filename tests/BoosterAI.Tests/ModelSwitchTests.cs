@@ -371,6 +371,7 @@ public sealed class ModelSwitchTests : IDisposable
         var atlas = Row(vm, "Atlas");
         Assert.Equal("codex", atlas.LaunchedAs!.Llm);
         File.Delete(Path.Combine(session.Directory, atlas.TrackId! + ".next"));
+        atlas.EndRestart(); // The new CLI has logged its cli-start (#310): until then a second restart is not queued.
 
         // Codex runs out too. The default claude account now shows quota left (a stale or optimistic reading), but the tab left it
         // in this window, so it goes to Work instead.
@@ -380,6 +381,7 @@ public sealed class ModelSwitchTests : IDisposable
         Read(vm, "codex", "", Used(100, 100));
         Assert.Equal(("claude", "claude-work", "claude-opus-5-5"), (atlas.LaunchedAs.Llm, atlas.Account, atlas.LaunchedAs.Model));
         File.Delete(Path.Combine(session.Directory, atlas.TrackId! + ".next"));
+        atlas.EndRestart(); // The new CLI has logged its cli-start (#310): until then a second restart is not queued.
 
         // Work runs out as well: the only accounts with quota are ones it left, so nothing happens, and a repeat reading changes nothing.
         candidates.ClaudeWork = Used(100, 100);

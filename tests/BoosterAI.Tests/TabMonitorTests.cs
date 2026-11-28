@@ -9,14 +9,14 @@ public class TabLogTests
     {
         var log = TabLog.Parse("1793007089922 start pid=7926 starttime=41427\n1793007089928 cli-start\n" +
                                "1793007090936 cli-exit rc=3\n1793007161230 exit\n");
-        Assert.Equal(new TabLog(7926, 41427, true, 3, true), log);
+        Assert.Equal(new TabLog(7926, 41427, true, 3, true) { CliStartAt = 1793007089928 }, log);
     }
 
     [Fact]
     public void IgnoresBlankBrokenAndHalfWrittenLines()
     {
         var log = TabLog.Parse("\r\ngarbage line\n1793007089922 start pid=12 starttime=99\r\n1793007089928 cli-start\n17930070");
-        Assert.Equal(new TabLog(12, 99, true, null, false), log);
+        Assert.Equal(new TabLog(12, 99, true, null, false) { CliStartAt = 1793007089928 }, log);
     }
 
     [Fact]
@@ -1352,6 +1352,7 @@ public class ExitedRestartTests
                 if (slowRcRestartAtOnce) Assert.False(File.Exists(idleFile), "the slow idle shell was already ready");
                 else Assert.True(SpinWait.SpinUntil(() => File.Exists(idleFile), 60000), "idle shell never became ready");
                 vm.Restart(row, resume);
+                Assert.True(row.Restarting);
                 Assert.Same(track, row.Track);
                 Assert.Same(session, row.Session);
                 Assert.Same(tab, row.LaunchedAs);
@@ -1361,6 +1362,9 @@ public class ExitedRestartTests
                 Assert.Equal(original.Pid, log.Pid);
                 Assert.Equal(original.StartTime, log.StartTime);
                 Assert.False(log.Exited);
+                // The poll sees the new cli-start (#310): the row leaves Restarting and can be restarted again.
+                Assert.Equal(RestartProgress.Started, vm.AdvanceRestart(row, TabState.CliExited, log, DateTime.UtcNow));
+                Assert.False(row.Restarting);
             }
             // The queue is empty and the tab idle again: each restart started exactly one CLI.
             Assert.True(SpinWait.SpinUntil(() => File.Exists(idleFile), 60000), "idle shell never became ready");

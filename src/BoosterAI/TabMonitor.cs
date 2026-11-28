@@ -22,6 +22,9 @@ public enum TabState { Starting, Running, CliExited, CliMissing, NotStarted, Clo
 /// </summary>
 public enum Activity { Unknown, Busy, Idle, Watching, Working }
 
+/// <summary>Where a restart under way stands after a poll (#310).</summary>
+public enum RestartProgress { None, Started, Failed, TimedOut }
+
 /// <summary>The status dot's shape in the compact status column (#222).</summary>
 public enum StatusDotKind { Plain, Working, Idle, Warn }
 
@@ -41,6 +44,8 @@ public sealed record TabLog(int? Pid, long? StartTime, bool CliStarted, int? Cli
     /// <summary>Epoch-ms of the last "busy" / "idle" from claude's hooks since the CLI started (null: none).</summary>
     public long? BusyAt { get; init; }
     public long? IdleAt { get; init; }
+    /// <summary>Epoch-ms of the latest "cli-start" (#310): a restart is over when this differs from what it started from. Null: none.</summary>
+    public long? CliStartAt { get; init; }
     /// <summary>The CLI runs under tab-lib.sh's bs_pty, which types what BoosterAI writes to tabN.input ("input-ready").</summary>
     public bool InputReady { get; init; }
     /// <summary>Epoch-ms of the last request bs_pty handled ("input-sent" / "input-skipped"); <see cref="InputSent"/>: it was typed.</summary>
@@ -78,7 +83,7 @@ public sealed record TabLog(int? Pid, long? StartTime, bool CliStarted, int? Cli
         string? closeToken = null, inputKind = null;
         long? inputReadyAt = null, orchestraIdleAt = null, inputTypedAt = null, approvalAt = null;
         string? approvalMessage = null;
-        long? focusInAt = null, focusOutAt = null;
+        long? focusInAt = null, focusOutAt = null, cliStartAt = null;
         int inputProtocol = 0;
         foreach (var line in text.Split('\n'))
         {
@@ -94,7 +99,7 @@ public sealed record TabLog(int? Pid, long? StartTime, bool CliStarted, int? Cli
                     start = values.TryGetValue("starttime", out var s) && long.TryParse(s, CultureInfo.InvariantCulture, out var st) ? st : null;
                     break;
                 case "cli-start":
-                    closeToken = null; cliStarted = true; rc = null; denied = null; activity = Activity.Unknown; watching = null;
+                    cliStartAt = at; closeToken = null; cliStarted = true; rc = null; denied = null; activity = Activity.Unknown; watching = null;
                     busyAt = idleAt = inputAt = inputReadyAt = orchestraIdleAt = inputTypedAt = null; inputProtocol = 0; inputReady = inputSent = false; inputKind = null;
                     approvalAt = null; approvalMessage = null; focusInAt = focusOutAt = null;
                     break;
@@ -137,7 +142,7 @@ public sealed record TabLog(int? Pid, long? StartTime, bool CliStarted, int? Cli
             InputReadyAt = inputReadyAt, InputKind = inputKind, OrchestraIdleAt = orchestraIdleAt,
             InputProtocol = inputProtocol, InputTypedAt = inputTypedAt,
             ApprovalAt = approvalAt, ApprovalMessage = approvalAt is null ? null : approvalMessage,
-            FocusInAt = focusInAt, FocusOutAt = focusOutAt,
+            FocusInAt = focusInAt, FocusOutAt = focusOutAt, CliStartAt = cliStartAt,
         };
     }
 

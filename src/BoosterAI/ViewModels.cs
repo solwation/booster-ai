@@ -624,6 +624,63 @@ public sealed partial class TabViewModel : Observable
         || AdvisorPolicy.Effective(l.Llm, l.Model, l.Advisor)
             != AdvisorPolicy.Effective(Llm, string.IsNullOrWhiteSpace(Model) ? Catalog.StandardModel : Model, _owner.ClaudeAdvisor);
 
+    /// <summary>How long a restart may wait for the new CLI's cli-start (#310): an in-place one, as Launcher.WakeIdleSeconds plus a margin.</summary>
+    internal static readonly TimeSpan RestartInPlaceLimit = TimeSpan.FromSeconds(Launcher.WakeIdleSeconds + 5);
+    /// <summary>
+    /// A reopened tab opens a terminal window or tab, wakes WSL and may update the CLI before it starts: longer than the 45 s
+    /// <see cref="TabStatus.StartTimeout"/> that a tab without a shell gets, so that verdict comes first.
+    /// </summary>
+    internal static readonly TimeSpan RestartReopenLimit = TimeSpan.FromSeconds(60);
+
+    private DateTime? _restartingSince;
+    private TimeSpan _restartLimit;
+    private long? _restartBaseline;
+    private TabState? _restartFromState;
+    /// <summary>
+    /// A restart was requested (#310) and the new CLI has not logged its cli-start yet: the row says "Restarting…" instead of
+    /// offering ↻ and Continue again. It ends at the new cli-start, on a failure or at the limit (<see cref="MainViewModel.AdvanceRestart"/>).
+    /// </summary>
+    public bool Restarting => _restartingSince is not null;
+    /// <summary>The latest cli-start the poll saw (null: none); what an in-place restart waits to change.</summary>
+    internal long? CliStartAt => _inputLog?.CliStartAt;
+
+    /// <summary>A restart is requested: waits for a cli-start other than <paramref name="baseline"/> for at most <paramref name="limit"/>.</summary>
+    internal void BeginRestart(TimeSpan limit, long? baseline, DateTime nowUtc)
+    {
+        _restartingSince = nowUtc;
+        _restartLimit = limit;
+        _restartBaseline = baseline;
+        _restartFromState = _state;
+        RaiseRestarting();
+    }
+
+    internal void EndRestart()
+    {
+        if (_restartingSince is null) return;
+        _restartingSince = null;
+        RaiseRestarting();
+    }
+
+    /// <summary>What a poll of the tab's log says about the restart under way.</summary>
+    internal RestartProgress CheckRestart(TabState state, TabLog? log, DateTime nowUtc)
+    {
+        if (_restartingSince is not { } since) return RestartProgress.None;
+        if (log?.CliStartAt is { } started && started != _restartBaseline) return RestartProgress.Started;
+        // The tab is gone or never came up: its own state says so; a state it was already in when the restart began says nothing.
+        if (state != _restartFromState && state is TabState.Closed or TabState.Lost or TabState.NotStarted or TabState.CliMissing or TabState.Denied)
+            return RestartProgress.Failed;
+        return nowUtc - since >= _restartLimit ? RestartProgress.TimedOut : RestartProgress.None;
+    }
+
+    private void RaiseRestarting()
+    {
+        Raise(nameof(Restarting));
+        Raise(nameof(StatusText));
+        Raise(nameof(StatusTip));
+        Raise(nameof(StatusBrush));
+        RaiseRestart();
+    }
+
     /// <summary>"Starta om när den är ledig" is waiting for the CLI's next idle.</summary>
     public bool PendingRestart
     {
@@ -646,13 +703,13 @@ public sealed partial class TabViewModel : Observable
 
     private string ModelLabel => string.IsNullOrWhiteSpace(Model) || Model == Catalog.StandardModel ? Loc.Get("restart.standardModel") : Model;
 
-    public bool CanRestart => IsChanged || _state is TabState.Closed or TabState.CliExited or TabState.CliMissing
-        or TabState.NotStarted or TabState.Lost or TabState.Denied;
+    public bool CanRestart => !Restarting && (IsChanged || _state is TabState.Closed or TabState.CliExited or TabState.CliMissing
+        or TabState.NotStarted or TabState.Lost or TabState.Denied);
 
     private TabLog? _inputLog;
     private DateTime? _lastInputOutput;
     internal long? OrchestraRequestedFor { get; set; }
-    public bool CanReloadOrchestra => !IsChanged && Orkester && !_owner.IsClosingAll && !IsClosing
+    public bool CanReloadOrchestra => !Restarting && !IsChanged && Orkester && !_owner.IsClosingAll && !IsClosing
         && OrchestraReload.Due(LaunchedAs, _state ?? TabState.NotStarted, Activity, PendingRestart, false,
             _inputLog, _lastInputOutput, OrchestraRequestedFor, DateTime.UtcNow) is not null;
     public bool ShowReload => CanRestart || CanReloadOrchestra;
@@ -822,7 +879,7 @@ public sealed partial class TabViewModel : Observable
     }
     public bool HasStatusIndicatorText => StatusIndicatorText.Length > 0;
     /// <summary>A failed row: the CLI exited with an error, is missing, did not start, was denied or the tab was lost (#209).</summary>
-    public bool IsStatusError => _closeProgress is null && (IsExitError || _state is TabState.CliMissing or TabState.NotStarted or TabState.Lost or TabState.Denied);
+    public bool IsStatusError => _closeProgress is null && !Restarting && (IsExitError || _state is TabState.CliMissing or TabState.NotStarted or TabState.Lost or TabState.Denied);
     /// <summary>The remaining share is shown in the warning colour from <see cref="LimitIndicator.WarnAt"/> percent used.</summary>
     public bool StatusIndicatorWarn => !IsStatusError && StatusIndicatorText.Length > 0 && StatusIndicatorText != "…" && PeekLimit?.Warn == true;
 
@@ -841,7 +898,7 @@ public sealed partial class TabViewModel : Observable
     /// </summary>
     public StatusDotKind StatusDot =>
         _state is null ? StatusDotKind.Plain
-        : _closeProgress is not null || (_state is TabState.Running && PendingRestart) ? StatusDotKind.Plain
+        : _closeProgress is not null || Restarting || (_state is TabState.Running && PendingRestart) ? StatusDotKind.Plain
         : IsStatusError || _state is TabState.Closed || StatusIndicatorWarn ? StatusDotKind.Warn
         // A permission prompt waits for the user (#295): a ring, as a tab that waits for input, in its own colour.
         : AwaitingApproval ? StatusDotKind.Idle
@@ -902,15 +959,15 @@ public sealed partial class TabViewModel : Observable
     /// <summary>For --anim-time: the screenshot starts the arcs turning at a known moment.</summary>
     internal void RaiseStatusSpins() => Raise(nameof(StatusSpins));
 
-    private bool ShowStatusRemaining => _closeProgress is null && _state switch
+    private bool ShowStatusRemaining => _closeProgress is null && (Restarting || _state switch
     {
         TabState.Starting => true,
         TabState.Running => !PendingRestart && !IsChanged && !(_activity == Activity.Idle && _clearedAt is not null),
         TabState.CliExited => _rc == 0,
         _ => false,
-    };
+    });
 
-    public string StatusText => _closeProgress ?? (_state switch
+    public string StatusText => _closeProgress ?? (Restarting ? Loc.Get("tabstate.restarting") : _state switch
     {
         null => "",
         TabState.Running when AwaitingApproval => Loc.Get("tabstate.approval"),
@@ -929,7 +986,7 @@ public sealed partial class TabViewModel : Observable
     });
     /// <summary>The status tooltip: what Watching means and when the last turn ended; otherwise the status itself. A save notice (#275) adds its line.</summary>
     public string StatusTip => SaveNoticeLine is { Length: > 0 } notice ? BaseStatusTip + "\n" + notice : BaseStatusTip;
-    private string BaseStatusTip => AwaitingApproval
+    private string BaseStatusTip => Restarting ? Loc.Get("tabstate.restarting.tip") : AwaitingApproval
         ? ApprovalDetail + "\n" + Loc.Get(CanShowTerminal ? "approval.badge.go" : "approval.badge.peek")
         : _state is TabState.Running && Activity == Activity.Watching && _watchingSince is { } since
         ? Loc.Format("tabstate.watching.tip", DayTime(since))
@@ -944,11 +1001,12 @@ public sealed partial class TabViewModel : Observable
     /// <summary>A tooltip's time with its day (#208): "i dag 14:20", "i går 23:40", "fredag 10:00".</summary>
     private static string DayTime(long epochMs) => HumanTime.Day(DateTimeOffset.FromUnixTimeMilliseconds(epochMs), DateTimeOffset.UtcNow);
     /// <summary>The CLI ended with a non-zero exit code: the popup offers ↻ as its primary action.</summary>
-    public bool IsExitError => _state is TabState.CliExited && _rc is not 0;
+    public bool IsExitError => !Restarting && _state is TabState.CliExited && _rc is not 0;
 
     /// <summary>The theme token (App.axaml) of the status dot's colour.</summary>
     public string StatusBrushKey => _state switch
     {
+        _ when Restarting => "NeutralStatusBrush",
         TabState.Running when AwaitingApproval => "ApprovalDotBrush",
         TabState.Running when Activity == Activity.Watching => "InfoDotBrush",
         TabState.Running => "SuccessDotBrush",
@@ -1941,7 +1999,7 @@ public sealed partial class MainViewModel : Observable
     {
         DismissRecoveredStatus();
         tab.PendingRestart = false;
-        if (IsClosingAll || !tab.IsChanged || tab.LaunchedAs is not { } launched) return;
+        if (IsClosingAll || tab.Restarting || !tab.IsChanged || tab.LaunchedAs is not { } launched) return;
         var next = tab.ToConfig(forLaunch: true);
         var error = Launcher.Validate([next]);
         if (error != "") { ShowError(ErrorKind.InvalidTab, error); return; }
@@ -1959,6 +2017,7 @@ public sealed partial class MainViewModel : Observable
             tab.Session!.QueueNext(restarted.Id, Launcher.RestartScript(next, restarted, resume, prompt));
             tab.Session.SaveFlags(restarted);
             tab.Restarted(restarted);
+            tab.BeginRestart(TabViewModel.RestartInPlaceLimit, tab.CliStartAt, DateTime.UtcNow);
             var pid = tab.ShellPid!.Value;
             var distro = _cfg.WslDistro;
             var stop = StopTabForeground;
@@ -1973,8 +2032,30 @@ public sealed partial class MainViewModel : Observable
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
         {
+            tab.EndRestart();
             ShowError(ErrorKind.Restart, Loc.Format("err.launch", e.Message), () => RestartChanged(tab), tab);
         }
+    }
+
+    /// <summary>A restart that did not get through (#310): the row leaves Restarting, the error offers the buttons' retry.</summary>
+    private void RestartFailed(TabViewModel tab, string error)
+    {
+        tab.EndRestart();
+        ShowError(ErrorKind.Restart, error, () => Restart(tab), tab);
+    }
+
+    /// <summary>
+    /// The poll's step of a restart under way (#310): the new cli-start ends it (Running), a failed or vanished tab or the
+    /// limit ends it with today's "did not get through" error, with ↻ and Continue back. Returns what happened.
+    /// </summary>
+    internal RestartProgress AdvanceRestart(TabViewModel row, TabState state, TabLog? log, DateTime nowUtc)
+    {
+        var progress = row.CheckRestart(state, log, nowUtc);
+        if (progress == RestartProgress.None) return progress;
+        row.EndRestart();
+        if (progress != RestartProgress.Started)
+            ShowError(ErrorKind.Restart, Loc.Format("err.restartUndelivered", row.Name.Trim()), () => Restart(row), row);
+        return progress;
     }
 
     /// <summary>Tabs the per-tab restart button is offered on.</summary>
@@ -2025,10 +2106,21 @@ public sealed partial class MainViewModel : Observable
         }
     }
 
+    /// <summary>For --screenshot --fake-restarting (#310): the first AI tab asked for a restart that is not through yet, the second has ended.</summary>
+    public void ShowSampleRestarting()
+    {
+        foreach (var (tab, restarting) in Tabs.Where(t => t.Enabled && t.IsAi).Take(2).Select((t, i) => (t, i == 0)))
+        {
+            tab.LaunchedAs ??= tab.ToConfig(forLaunch: true);
+            tab.SetState(restarting ? TabState.Running : TabState.CliExited, restarting ? null : 0, activity: restarting ? Activity.Idle : Activity.Unknown);
+            if (restarting) tab.BeginRestart(TabViewModel.RestartInPlaceLimit, null, DateTime.UtcNow);
+        }
+    }
+
     /// <summary>Reuses an exited CLI's verified shell, otherwise opens the original choices again.</summary>
     public void Restart(TabViewModel tab, bool resume = false)
     {
-        if (IsClosingAll || tab.LaunchedAs is not { } launched || (resume && !tab.CanContinueClosed)) return;
+        if (IsClosingAll || tab.Restarting || tab.LaunchedAs is not { } launched || (resume && !tab.CanContinueClosed)) return;
         if (RestartExited(tab, launched, resume)) return;
         RestartClosed([(tab, launched)], resume);
     }
@@ -2082,6 +2174,7 @@ public sealed partial class MainViewModel : Observable
                 tab.Restarted(restarted);
                 tab.LaunchedAs = launched;
                 session.SaveTab(track.Id, launched);
+                tab.BeginRestart(TabViewModel.RestartInPlaceLimit, log!.CliStartAt, DateTime.UtcNow);
                 tab.RaiseRestartTip();
                 var distro = _cfg.WslDistro;
                 var name = tab.Name.Trim();
@@ -2093,11 +2186,11 @@ public sealed partial class MainViewModel : Observable
                     try
                     {
                         if (!Launcher.WakeIdleShell(track, distro))
-                            Dispatcher.UIThread.Post(() => ShowError(ErrorKind.Restart, Loc.Format("err.restartUndelivered", name), () => Restart(tab), tab));
+                            Dispatcher.UIThread.Post(() => RestartFailed(tab, Loc.Format("err.restartUndelivered", name)));
                     }
                     catch (Exception e) when (e is IOException or System.ComponentModel.Win32Exception)
                     {
-                        Dispatcher.UIThread.Post(() => ShowError(ErrorKind.Restart, Loc.Format("err.launch", e.Message), () => Restart(tab), tab));
+                        Dispatcher.UIThread.Post(() => RestartFailed(tab, Loc.Format("err.launch", e.Message)));
                     }
                 });
                 tab.PendingRestart = false;
@@ -2105,6 +2198,7 @@ public sealed partial class MainViewModel : Observable
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
         {
+            tab.EndRestart();
             error = Loc.Format("err.launch", e.Message);
         }
         if (invalid) ShowError(ErrorKind.InvalidTab, error);
@@ -2130,6 +2224,8 @@ public sealed partial class MainViewModel : Observable
         rows = rows.Select(r => (r.Row, WithCurrentCompact(r.Tab))).ToList();
         var cfg = new AppConfig { WslDistro = _cfg.WslDistro, LinuxTerminal = _cfg.LinuxTerminal, ZoomPercent = _cfg.ZoomPercent, Tabs = rows.Select(r => r.Tab).ToList() };
         var error = Start(cfg, rows, _session?.WindowName, resume);
+        if (error == "")
+            foreach (var (row, _) in rows) row.BeginRestart(TabViewModel.RestartReopenLimit, null, DateTime.UtcNow);
         var first = rows[0];
         ShowLaunchOutcome(error, cfg.Tabs, () => RestartClosed(rows, resume), resume
             ? Loc.Format("status.restartedResume", first.Row.Name.Trim(), first.Tab.Llm,
@@ -2190,6 +2286,7 @@ public sealed partial class MainViewModel : Observable
             row.Track = track;
             row.ShellPid = null;
             row.PendingRestart = false;
+            row.EndRestart();
             row.LaunchedAt = DateTime.UtcNow;
             row.RaiseRestartTip();
             row.SetState(TabState.Starting, null);
@@ -2336,6 +2433,7 @@ public sealed partial class MainViewModel : Observable
                 row.ShellPid = pid;
                 UpdateApproval(row, id, state, log);
                 RestartWhenIdle(row, state, activity);
+                AdvanceRestart(row, state, log, DateTime.UtcNow);
                 var changed = row.SetState(state, rc, denied, activity, activity == Activity.Watching ? watchingSince : null, AutoClear.ClearedAt(log));
                 if (changed || row.Activity != previousActivity) anyActivityChanged = true;
                 row.RefreshInputState(log, lastOutput);
