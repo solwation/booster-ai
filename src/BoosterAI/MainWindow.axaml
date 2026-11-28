@@ -431,7 +431,8 @@
                     <!-- The tab's own colour as a muted background and a left edge (#268), so the block visibly belongs to the tab. -->
                     <Border Classes="agent-status-tint" Background="{Binding ColorBrush}" />
                     <Border Classes="agent-status-edge" Background="{Binding ColorBrush}" />
-                    <Grid ColumnDefinitions="Auto,*" Classes="agent-status" Background="Transparent"
+                    <!-- A stale status (#288) is dimmed and shows its age at the right, outside the text that "…" may cut. -->
+                    <Grid ColumnDefinitions="Auto,*,Auto" Classes="agent-status" Classes.stale="{Binding AgentStatusStale}" Background="Transparent"
                           Focusable="True" ToolTip.Tip="{Binding AgentStatusTip}" AutomationProperties.Name="{Binding AgentStatusName}">
                       <Panel Grid.Column="0" Width="12" Height="12" VerticalAlignment="Top" Margin="0,2,8,0">
                         <Path Classes="agent-done" Data="{StaticResource CheckIcon}" IsVisible="{Binding AgentDone}" />
@@ -441,6 +442,8 @@
                       </Panel>
                       <TextBlock Grid.Column="1" Classes="caption agent-status-text" Classes.blocked="{Binding AgentBlocked}"
                                  Text="{Binding AgentStatusText}" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                      <TextBlock Grid.Column="2" Classes="caption agent-status-age" Text="{Binding AgentStatusAge}" IsVisible="{Binding AgentStatusStale}"
+                                 VerticalAlignment="Top" Margin="12,0,0,0" />
                     </Grid>
                   </Panel>
                 </Grid>

@@ -444,4 +444,95 @@ public sealed class TabChannelUiTests : IDisposable
         Poll(vm, session, sub);
         Assert.True(sub.ShowAgentStatus);
     }
+
+    [Theory]
+    // #288: the reminder threshold makes any status old; a disagreement with the tab counts after the grace period.
+    [InlineData(AgentState.Working, Activity.Working, 179, StatusStaleness.Current)]
+    [InlineData(AgentState.Working, Activity.Working, 180, StatusStaleness.Old)]
+    [InlineData(AgentState.Done, Activity.Idle, 600, StatusStaleness.Old)]
+    [InlineData(AgentState.Working, Activity.Idle, 10, StatusStaleness.Current)]
+    [InlineData(AgentState.Working, Activity.Idle, 30, StatusStaleness.NotWorking)]
+    [InlineData(AgentState.Working, Activity.Watching, 30, StatusStaleness.NotWorking)]
+    [InlineData(AgentState.Working, Activity.Busy, 30, StatusStaleness.Current)]
+    [InlineData(AgentState.Working, Activity.Unknown, 30, StatusStaleness.Current)]
+    [InlineData(AgentState.Done, Activity.Busy, 30, StatusStaleness.WorkingAgain)]
+    [InlineData(AgentState.Idle, Activity.Busy, 30, StatusStaleness.WorkingAgain)]
+    [InlineData(AgentState.Done, Activity.Working, 30, StatusStaleness.Current)]
+    [InlineData(AgentState.Done, Activity.Busy, 10, StatusStaleness.Current)]
+    [InlineData(AgentState.Blocked, Activity.Busy, 3600, StatusStaleness.Current)]
+    public void StalenessFollowsTheThresholdAndTheTabsActivity(AgentState state, Activity activity, int ageSeconds, StatusStaleness expected)
+    {
+        var now = DateTimeOffset.UtcNow;
+        var status = new AgentStatus(state, "x", now.AddSeconds(-ageSeconds).ToUnixTimeMilliseconds());
+        Assert.Equal(expected, TabViewModel.Staleness(status, activity, openQuestion: false, now));
+        Assert.Equal(StatusStaleness.Current, TabViewModel.Staleness(status, activity, openQuestion: true, now));
+        Assert.Equal(TimeSpan.FromMinutes(3), TabChannelAgent.StatusReminderAfter);
+    }
+
+    [Fact]
+    public void AStaleStatusIsDimmedWithItsAgeAndACurrentOneIsNot()
+    {
+        var (vm, _, sub, session) = Setup();
+        var clock = DateTimeOffset.UtcNow;
+        vm.Clock = () => clock;
+        var at = clock.AddSeconds(-5).ToUnixTimeMilliseconds();
+        sub.SetState(TabState.Running, null, activity: Activity.Busy);
+        Write(session, sub, Status(at, "working", "Running the tests"));
+        Poll(vm, session, sub);
+        Assert.False(sub.AgentStatusStale);
+        Assert.Equal("", sub.AgentStatusAge);
+        Assert.Equal("Atlas-api: the agent reports Working: Running the tests", sub.AgentStatusName);
+        Assert.DoesNotContain("Stale", sub.AgentStatusTip);
+
+        // Still working, but silent for 12 minutes: old, with its age beside the unchanged line.
+        var raised = new List<string?>();
+        sub.PropertyChanged += (_, e) => raised.Add(e.PropertyName);
+        clock = clock.AddMinutes(12);
+        Poll(vm, session, sub);
+        Assert.True(sub.AgentStatusStale);
+        Assert.Equal("Working: Running the tests", sub.AgentStatusText);
+        Assert.Equal("12m ago", sub.AgentStatusAge);
+        Assert.Contains(nameof(TabViewModel.AgentStatusAge), raised);
+        Assert.Contains("Stale: no new status from the agent for more than 3 min.", sub.AgentStatusTip);
+        Assert.Equal("Atlas-api: stale status from the agent, Working: Running the tests, 12m ago", sub.AgentStatusName);
+        // The same reading a poll later raises nothing new; a minute later the age moves on.
+        raised.Clear();
+        Poll(vm, session, sub);
+        Assert.DoesNotContain(nameof(TabViewModel.AgentStatusAge), raised);
+        clock = clock.AddMinutes(1);
+        Poll(vm, session, sub);
+        Assert.Equal("13m ago", sub.AgentStatusAge);
+
+        // A new status is current again.
+        Write(session, sub, Status(clock.AddSeconds(-1).ToUnixTimeMilliseconds(), "working", "Building"));
+        Poll(vm, session, sub);
+        Assert.False(sub.AgentStatusStale);
+        Assert.Equal("", sub.AgentStatusAge);
+
+        // Working while the tab has gone idle is stale after the grace period, even though it is recent.
+        sub.SetState(TabState.Running, null, activity: Activity.Idle);
+        clock = clock.AddSeconds(30);
+        Poll(vm, session, sub);
+        Assert.True(sub.AgentStatusStale);
+        Assert.Contains("Stale: the tab is no longer working.", sub.AgentStatusTip);
+        Assert.Equal("just now", sub.AgentStatusAge);
+    }
+
+    [Fact]
+    public void BlockedAndOpenQuestionsNeverTurnStale()
+    {
+        var (vm, _, sub, session) = Setup();
+        var clock = DateTimeOffset.UtcNow;
+        vm.Clock = () => clock;
+        Write(session, sub, Status(clock.AddMinutes(-30).ToUnixTimeMilliseconds(), "blocked", "Need the branch"));
+        Poll(vm, session, sub);
+        Assert.True(sub.AgentBlocked);
+        Assert.False(sub.AgentStatusStale);
+        Write(session, sub, Status(clock.AddMinutes(-20).ToUnixTimeMilliseconds(), "working", "Waiting")
+            + Question(clock.AddMinutes(-20).ToUnixTimeMilliseconds(), "q1", "Which branch?", ["main"], false));
+        Poll(vm, session, sub);
+        Assert.True(sub.AgentWorking);
+        Assert.False(sub.AgentStatusStale);
+        Assert.True(sub.ShowAgentStatus);
+    }
 }

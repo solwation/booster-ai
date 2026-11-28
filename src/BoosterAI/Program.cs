@@ -59,7 +59,12 @@ internal static class Program
             for (var i = 0; i < tabs.Count; i++)
                 if (tabs[i].Llm == "claude" && tracks[i] is { } t)
                     Console.WriteLine($"claude settings {tabs[i].Name} ({Launcher.HooksFile(t)}; {t.Id}.claude-plain.json without statusLine is used when python3 is missing): "
-                        + TabSession.HooksJson($"{t.Dir}/{t.Id}.log", ClaudeStatusLine.Command(t.Dir)));
+                        + TabSession.HooksJson($"{t.Dir}/{t.Id}.log", ClaudeStatusLine.Command(t.Dir), t.StatusChannel));
+            // The status reminder (#288): Claude's PostToolUse hook above runs it while the tab status channel is on.
+            if (cfg.TabStatusChannel)
+                Console.WriteLine($"claude status reminder ({TabChannelAgent.ReminderPath(dir)}, on PATH with the channel on): after a tool call, when "
+                    + $"tabN.events and tabN.remind are older than {TabChannelAgent.StatusReminderMinutes} min, adds once per threshold as additionalContext: {TabChannelAgent.Reminder}"
+                    + " (codex: none, its hooks run only after the user trusts them)");
             Console.WriteLine($"claude status line ({dir}/{ClaudeStatusLine.ScriptFile}): saves rate_limits five_hour/seven_day (used_percentage, resets_at) and captured_at to "
                 + $"${{CLAUDE_CONFIG_DIR:-~/.claude}}/{ClaudeStatusLine.SnapshotFile}, then runs the user's own statusLine (project .claude/settings.local.json, .claude/settings.json, "
                 + "then the account's settings.json) with the same input and prints its output");

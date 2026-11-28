@@ -16,7 +16,12 @@ public static class TabChannelAgent
     /// <summary>The MCP server's name; Claude Code calls its tools mcp__boosterai__boosterai_status / _ask.</summary>
     public const string ServerName = "boosterai";
     public const string CommandName = "boosterai-tab";
-    /// <summary>The session's folder that a tab with the channel on puts first on PATH; it holds only <see cref="CommandName"/>.</summary>
+    /// <summary>
+    /// The status reminder (#288): a POSIX sh script that Claude Code runs as a PostToolUse hook. Only a tab with the channel on
+    /// has <see cref="BinDirectory"/> on PATH, so the hook names it without a path (no quoting in any settings file).
+    /// </summary>
+    public const string ReminderName = "boosterai-remind";
+    /// <summary>The session's folder that a tab with the channel on puts first on PATH; it holds <see cref="CommandName"/> and <see cref="ReminderName"/>.</summary>
     public const string BinDirectory = "bin";
     /// <summary>The session's Claude Code MCP configuration (<c>--mcp-config</c>); the paths of each tab come from its variables.</summary>
     public const string McpConfigFile = "boosterai-mcp.json";
@@ -36,7 +41,29 @@ public static class TabChannelAgent
         + "call it with state working and one short line in the language of the user, not after every tool call. "
         + "Finish with state done, or blocked with the reason. Use boosterai_ask only for questions the user alone can answer.";
 
+    /// <summary>
+    /// How old the agent's latest channel event may get while its tab works before the agent is reminded to report (#288),
+    /// and before the main window shows the status as stale. Whole minutes: the reminder script compares with find -mmin.
+    /// </summary>
+    public const int StatusReminderMinutes = 3;
+    public static readonly TimeSpan StatusReminderAfter = TimeSpan.FromMinutes(StatusReminderMinutes);
+
+    /// <summary>
+    /// The reminder the hook adds to the agent's context (#288): short, since it costs tokens, and like the instruction without
+    /// ';' or quotes. It says who sends it, so the agent does not take it for the user.
+    /// </summary>
+    public static readonly string Reminder =
+        $"Note from BoosterAI, which runs this tab, not from the user: no status for {StatusReminderMinutes} min. "
+        + "Call boosterai_status with state working and one short line on what you are doing now, then go on.";
+
     public static string CommandPath(string dir) => $"{dir}/{BinDirectory}/{CommandName}";
+    public static string ReminderPath(string dir) => $"{dir}/{BinDirectory}/{ReminderName}";
+
+    /// <summary>
+    /// The Claude Code hook command (#288): runs the reminder from PATH. Missing (a session from before #288) or failing, it
+    /// stays silent and succeeds, since Claude shows a hook's error to the agent.
+    /// </summary>
+    public const string ReminderHookCommand = ReminderName + " 2>/dev/null || exit 0";
     public static string McpConfigPath(string dir) => $"{dir}/{McpConfigFile}";
 
     /// <summary>The CLIs that get the MCP server and the instruction; every other one has only the command on PATH.</summary>
@@ -109,13 +136,38 @@ public static class TabChannelAgent
     {
         var bin = Path.Combine(sessionDirectory, BinDirectory);
         Directory.CreateDirectory(bin);
-        var command = Path.Combine(bin, CommandName);
-        File.WriteAllText(command, Script.Replace("\r\n", "\n") + "\n");
-        if (!OperatingSystem.IsWindows())
-            File.SetUnixFileMode(command, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute
-                | UnixFileMode.GroupRead | UnixFileMode.GroupExecute | UnixFileMode.OtherRead | UnixFileMode.OtherExecute);
+        foreach (var (name, content) in new[] { (CommandName, Script), (ReminderName, ReminderScript) })
+        {
+            var command = Path.Combine(bin, name);
+            File.WriteAllText(command, content.Replace("\r\n", "\n") + "\n");
+            if (!OperatingSystem.IsWindows())
+                File.SetUnixFileMode(command, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute
+                    | UnixFileMode.GroupRead | UnixFileMode.GroupExecute | UnixFileMode.OtherRead | UnixFileMode.OtherExecute);
+        }
         File.WriteAllText(Path.Combine(sessionDirectory, McpConfigFile), McpConfigJson(dir));
     }
+
+    /// <summary>
+    /// bin/boosterai-remind (#288), Claude Code's PostToolUse hook in a tab with the channel on. A tool call means the agent is
+    /// in a turn, i.e. working. When neither tabN.events (the agent's latest status, question or notice) nor tabN.remind (the
+    /// last reminder, or the first tool call this CLI made) changed within <see cref="StatusReminderMinutes"/> min, it prints
+    /// the hook's JSON with <see cref="Reminder"/> as additionalContext and touches tabN.remind: at most one reminder per
+    /// threshold, and nothing is typed into the terminal. Otherwise it prints nothing. One find per tool call, the rest is
+    /// sh builtins; the hook input on stdin is not read.
+    /// </summary>
+    public static string ReminderScript => $$$"""
+#!/bin/sh
+# BoosterAI tab status reminder (#288). Written by BoosterAI into the session folder; Claude Code runs it after each tool call.
+e=$BOOSTERAI_TAB_EVENTS
+case $e in *.events) ;; *) exit 0 ;; esac
+m=${e%.events}.remind
+# The first call of a CLI that never reported starts the clock instead of reminding at once.
+if [ ! -e "$m" ] && [ ! -e "$e" ]; then : > "$m" 2>/dev/null; exit 0; fi
+[ -n "$(find "$e" "$m" -maxdepth 0 -mmin -{{{StatusReminderMinutes}}} 2>/dev/null)" ] && exit 0
+: > "$m" 2>/dev/null || exit 0
+printf '%s
+' '{"hookSpecificOutput":{"hookEventName":"PostToolUse","additionalContext":"{{{Reminder}}}"}}'
+""";
 
     /// <summary>bin/boosterai-tab. The format is TabChannel's (docs/DETAILS.md, "Tab status channel").</summary>
     public static readonly string Script = """"

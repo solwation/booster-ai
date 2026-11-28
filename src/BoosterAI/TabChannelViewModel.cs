@@ -37,6 +37,44 @@ public sealed partial class TabViewModel
         if (noticeChanged && SaveNotice is not null) RaiseStatusTexts();
         if (changed) RaiseQuestions();
         UpdateStatusSeen();
+        RaiseStatusStale();
+    }
+
+    /// <summary>
+    /// Why a shown status no longer describes the tab (#288), or <see cref="StatusStaleness.Current"/>. Blocked and a tab with
+    /// an open question stay current: they wait for the user. Otherwise a status older than the reminder threshold is old, and
+    /// after <see cref="StatusMismatchGrace"/> one that disagrees with the tab's activity is stale: working while the tab is
+    /// idle (or a one-shot run watches), done or idle while a turn runs. CPU-only work (Activity.Working) and Unknown disagree with nothing.
+    /// </summary>
+    internal static StatusStaleness Staleness(AgentStatus status, Activity activity, bool openQuestion, DateTimeOffset now)
+    {
+        if (status.State == AgentState.Blocked || openQuestion) return StatusStaleness.Current;
+        var age = now - DateTimeOffset.FromUnixTimeMilliseconds(status.At);
+        if (age >= TabChannelAgent.StatusReminderAfter) return StatusStaleness.Old;
+        if (age < StatusMismatchGrace) return StatusStaleness.Current;
+        if (status.State == AgentState.Working && activity is Activity.Idle or Activity.Watching) return StatusStaleness.NotWorking;
+        if (status.State is AgentState.Done or AgentState.Idle && activity == Activity.Busy) return StatusStaleness.WorkingAgain;
+        return StatusStaleness.Current;
+    }
+
+    /// <summary>
+    /// A status is not called stale for disagreeing with the tab's activity this soon: the agent reports done just before its
+    /// turn ends, and working just before its first tool call.
+    /// </summary>
+    internal static readonly TimeSpan StatusMismatchGrace = TimeSpan.FromSeconds(20);
+
+    private StatusStaleness CurrentStaleness => ShownAgentStatus is { } s ? Staleness(s, Activity, _questions.Count > 0, _owner.Clock()) : StatusStaleness.Current;
+    /// <summary>The status line is dimmed and says its age (#288).</summary>
+    public bool AgentStatusStale => CurrentStaleness != StatusStaleness.Current;
+    private (bool Stale, string Age) _staleShown = (false, "");
+
+    /// <summary>At every poll: the age in a stale line moves on, and activity or time can make a status stale.</summary>
+    private void RaiseStatusStale()
+    {
+        var shown = (AgentStatusStale, AgentStatusAge);
+        if (shown == _staleShown) return;
+        _staleShown = shown;
+        foreach (var n in new[] { nameof(AgentStatusStale), nameof(AgentStatusAge), nameof(AgentStatusTip), nameof(AgentStatusName) }) Raise(n);
     }
 
     /// <summary>How long a seen status stays before the block hides (#271).</summary>
@@ -68,6 +106,7 @@ public sealed partial class TabViewModel
     {
         UpdateStatusSeen();
         RaiseAgentStatus();
+        RaiseStatusStale();
         foreach (var q in _questions) q.RaiseStale();
         RaiseQuestions();
     }
@@ -89,10 +128,23 @@ public sealed partial class TabViewModel
     public string AgentStatusText => ShownAgentStatus is { } s
         ? s.Text.Trim().Length == 0 ? AgentStateLabel : Loc.Format("agent.status.line", AgentStateLabel, OneLine(s.Text))
         : "";
+    /// <summary>A stale status's age beside the line (#288), "för 12 min sedan", never cut with it; "" while it is current.</summary>
+    public string AgentStatusAge => ShownAgentStatus is { } s && AgentStatusStale
+        ? HumanTime.Since(DateTimeOffset.FromUnixTimeMilliseconds(s.At), _owner.Clock()) : "";
     public string AgentStatusTip => ShownAgentStatus is { } s
-        ? Loc.Format("agent.status.tip", AgentStateLabel, DayTime(s.At)) + (s.Text.Trim().Length > 0 ? "\n" + s.Text.Trim() : "")
+        ? Loc.Format("agent.status.tip", AgentStateLabel, DayTime(s.At))
+            + (CurrentStaleness switch
+            {
+                StatusStaleness.Old => "\n" + Loc.Format("agent.status.stale.old", TabChannelAgent.StatusReminderMinutes),
+                StatusStaleness.NotWorking => "\n" + Loc.Get("agent.status.stale.idle"),
+                StatusStaleness.WorkingAgain => "\n" + Loc.Get("agent.status.stale.busy"),
+                _ => "",
+            })
+            + (s.Text.Trim().Length > 0 ? "\n" + s.Text.Trim() : "")
         : "";
-    public string AgentStatusName => ShownAgentStatus is null ? "" : Loc.Format("agent.status.name", Name, AgentStatusText);
+    public string AgentStatusName => ShownAgentStatus is null ? ""
+        : AgentStatusStale ? Loc.Format("agent.status.name.stale", Name, AgentStatusText, AgentStatusAge)
+        : Loc.Format("agent.status.name", Name, AgentStatusText);
     public bool AgentDone => ShownAgentStatus?.State == AgentState.Done;
     public bool AgentBlocked => ShownAgentStatus?.State == AgentState.Blocked;
     public bool AgentWorking => ShownAgentStatus?.State == AgentState.Working;
@@ -101,7 +153,7 @@ public sealed partial class TabViewModel
     private void RaiseAgentStatus()
     {
         foreach (var n in new[] { nameof(HasAgentStatus), nameof(ShowAgentStatus), nameof(AgentStatusText), nameof(AgentStatusTip), nameof(AgentStatusName),
-            nameof(AgentDone), nameof(AgentBlocked), nameof(AgentWorking), nameof(AgentIdle) }) Raise(n);
+            nameof(AgentDone), nameof(AgentBlocked), nameof(AgentWorking), nameof(AgentIdle), nameof(AgentStatusStale), nameof(AgentStatusAge) }) Raise(n);
     }
 
     /// <summary>
@@ -143,6 +195,9 @@ public sealed partial class TabViewModel
     /// <summary>Why the tab's questions can no longer be answered; null while its CLI runs (or is starting).</summary>
     internal bool CanAnswerQuestions => _state is TabState.Running or TabState.Starting && Session is not null && Track is not null;
 }
+
+/// <summary>Whether the agent's shown status still describes its tab (#288); see TabViewModel.Staleness.</summary>
+public enum StatusStaleness { Current, Old, NotWorking, WorkingAgain }
 
 /// <summary>One open question of a tab (#249): the options as buttons, free text when allowed, and why it is stale.</summary>
 public sealed class QuestionViewModel : Observable
@@ -334,7 +389,7 @@ public sealed partial class MainViewModel
     }
 
     /// <summary>
-    /// For --screenshot --fake-channel status|question|answered|stale (#249): a real session in a temporary folder with invented
+    /// For --screenshot --fake-channel status|question|answered|stale|stale-status (#249, #288): a real session in a temporary folder with invented
     /// events in the v1 format, read and answered through the real channel code; returns the folder (the caller removes it)
     /// and the row whose question panel to show. Nothing starts; no notification is shown.
     /// </summary>
@@ -359,6 +414,16 @@ public sealed partial class MainViewModel
                 : "Running the integration tests (step 3 of 5), then the end-to-end suite against the test database and finally the release checklist, which takes a while")),
             (TabState.Closed, Activity.Unknown, stage == "status" ? "" : Question(Ago(40), "q1", sv ? "Ska den gamla byggcachen tas bort?" : "Delete the old build cache?", [sv ? "Ja" : "Yes", sv ? "Nej" : "No"], false)),
         ];
+        // stale-status (#288): an old done, a blocked status that never turns stale, a working status older than the reminder
+        // threshold on a working tab, and a recent working status on a tab that is idle.
+        if (stage == "stale-status")
+            samples =
+            [
+                (TabState.Running, Activity.Idle, Status(Ago(14), "done", sv ? "Klar med versionsanteckningarna, inget kvar att göra" : "Finished the release notes, nothing left to do")),
+                (TabState.Running, Activity.Idle, Status(Ago(9), "blocked", sv ? "Behöver veta vilken gren rättelsen ska till" : "Need to know which branch the fix goes into")),
+                (TabState.Running, Activity.Working, Status(Ago(12), "working", sv ? "Kör integrationstesterna (steg 3 av 5)" : "Running the integration tests (step 3 of 5)")),
+                (TabState.Running, Activity.Idle, Status(Ago(2), "working", sv ? "Bygger dokumentationen" : "Building the documentation")),
+            ];
         TabViewModel? questionRow = null, staleRow = null;
         foreach (var (tab, sample) in Tabs.Where(t => t.Enabled && t.IsAi).Zip(samples))
         {

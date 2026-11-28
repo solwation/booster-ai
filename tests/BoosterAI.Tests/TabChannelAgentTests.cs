@@ -168,8 +168,11 @@ public class TabChannelAgentTests
             // The configuration names the folder as the tab sees it: on Windows the tab runs in WSL (#259).
             var seen = OperatingSystem.IsWindows() ? PathMapping.ToWslPath(session.Directory) : session.Directory;
             Assert.Equal(TabChannelAgent.McpConfigJson(seen), File.ReadAllText(Path.Combine(session.Directory, TabChannelAgent.McpConfigFile)));
-            Assert.Single(Directory.GetFileSystemEntries(Path.Combine(session.Directory, "bin")));
-            if (OperatingSystem.IsLinux()) Assert.True(File.GetUnixFileMode(command).HasFlag(UnixFileMode.UserExecute));
+            var reminder = Path.Combine(session.Directory, "bin", TabChannelAgent.ReminderName);
+            Assert.Equal(TabChannelAgent.ReminderScript + "\n", File.ReadAllText(reminder));
+            Assert.Equal(2, Directory.GetFileSystemEntries(Path.Combine(session.Directory, "bin")).Length);
+            if (OperatingSystem.IsLinux())
+                foreach (var file in new[] { command, reminder }) Assert.True(File.GetUnixFileMode(file).HasFlag(UnixFileMode.UserExecute));
             // Nothing of a tab's channel exists before its agent writes.
             Assert.Empty(Directory.GetFileSystemEntries(session.Directory, "*.events"));
             Assert.Empty(Directory.GetFileSystemEntries(session.Directory, "*.answers"));
@@ -486,6 +489,115 @@ json.dump(out, open(os.environ["BS_RESULT"], "w"))
             Assert.Equal(3, lines.Length);
             Assert.All(lines, l => Assert.Equal(1, JsonDocument.Parse(l).RootElement.GetProperty("v").GetInt32()));
             Assert.Empty(session.ReadChannel(track.Id).Open);
+        }
+        finally { TestShell.StopLeftovers(root); Directory.Delete(root, recursive: true); }
+    }
+
+    [Fact]
+    public void TheReminderIsShortAndSafeInsideTheHookJson()
+    {
+        var r = TabChannelAgent.Reminder;
+        Assert.InRange(r.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length, 10, 40);
+        foreach (var c in new[] { ';', '"', '\'', '\\', '\n' }) Assert.DoesNotContain(c, r);
+        Assert.Contains("boosterai_status", r);
+        Assert.Contains("not from the user", r);
+        Assert.DoesNotContain('\r', TabChannelAgent.ReminderScript);
+        Assert.Contains($"-mmin -{TabChannelAgent.StatusReminderMinutes} ", TabChannelAgent.ReminderScript);
+    }
+
+    [Fact]
+    public void ClaudeGetsTheReminderHookOnlyWithTheChannelOn()
+    {
+        static JsonElement Hooks(string json) => JsonDocument.Parse(json).RootElement.GetProperty("hooks");
+        Assert.False(Hooks(TabSession.HooksJson("/s/tab1.log")).TryGetProperty("PostToolUse", out _));
+        var post = Hooks(TabSession.HooksJson("/s/tab1.log", "status-line", statusReminder: true)).GetProperty("PostToolUse");
+        // No matcher: every tool call; the command is the script on the tab's PATH, silent and successful when it is missing.
+        Assert.False(post[0].TryGetProperty("matcher", out _));
+        Assert.Equal(TabChannelAgent.ReminderHookCommand, post[0].GetProperty("hooks")[0].GetProperty("command").GetString());
+        Assert.Equal("boosterai-remind 2>/dev/null || exit 0", TabChannelAgent.ReminderHookCommand);
+
+        var root = Directory.CreateTempSubdirectory("bs-remind-settings").FullName;
+        try
+        {
+            var session = TabSession.Open(Path.Combine(root, "s"));
+            var on = session.NewTrack(statusChannel: true)!;
+            var off = session.NewTrack(statusChannel: false)!;
+            foreach (var file in new[] { ".claude.json", ".claude-plain.json" })
+            {
+                Assert.True(Hooks(File.ReadAllText(Path.Combine(session.Directory, on.Id + file))).TryGetProperty("PostToolUse", out _));
+                Assert.False(Hooks(File.ReadAllText(Path.Combine(session.Directory, off.Id + file))).TryGetProperty("PostToolUse", out _));
+            }
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    /// <summary>Runs bin/boosterai-remind as Claude Code's hook does (sh -c with the hook command, the tab's PATH and variables).</summary>
+    private static string RunReminder(TabSession session, TabTrack? track, string root)
+    {
+        var psi = new ProcessStartInfo("sh") { RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true, WorkingDirectory = root };
+        TestShell.Configure(psi, root);
+        psi.Environment["PATH"] = Path.Combine(session.Directory, TabChannelAgent.BinDirectory) + ":" + psi.Environment["PATH"];
+        if (track is not null) foreach (var (k, v) in TabChannel.Environment(track)) psi.Environment[k] = v;
+        psi.ArgumentList.Add("-c");
+        psi.ArgumentList.Add(TabChannelAgent.ReminderHookCommand);
+        using var p = Process.Start(psi)!;
+        try
+        {
+            p.StandardInput.Write("{\"hook_event_name\":\"PostToolUse\",\"tool_name\":\"Bash\"}");
+            p.StandardInput.Close();
+            var output = p.StandardOutput.ReadToEnd();
+            Assert.True(p.WaitForExit(10_000));
+            Assert.Equal(0, p.ExitCode);
+            Assert.Equal("", p.StandardError.ReadToEnd());
+            return output;
+        }
+        finally { if (!p.HasExited) p.Kill(entireProcessTree: true); }
+    }
+
+    [Fact]
+    public void TheReminderHookRemindsOncePerThresholdAndOtherwiseStaysSilent()
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        var root = Directory.CreateTempSubdirectory("bs-remind").FullName;
+        try
+        {
+            var session = TabSession.Open(Path.Combine(root, "s"));
+            var track = session.NewTrack(statusChannel: true)!;
+            var events = Path.Combine(session.Directory, TabChannel.EventsFile(track.Id));
+            var marker = Path.Combine(session.Directory, track.Id + ".remind");
+            var old = DateTime.UtcNow - TabChannelAgent.StatusReminderAfter - TimeSpan.FromSeconds(30);
+
+            // Without the channel's variables (channel off) nothing happens.
+            Assert.Equal("", RunReminder(session, null, root));
+            Assert.False(File.Exists(marker));
+            // The first tool call of a CLI that never reported starts the clock.
+            Assert.Equal("", RunReminder(session, track, root));
+            Assert.True(File.Exists(marker));
+            Assert.Equal("", RunReminder(session, track, root));
+            // Silent past the threshold: remind once, with the hook's JSON.
+            File.SetLastWriteTimeUtc(marker, old);
+            var output = RunReminder(session, track, root);
+            using (var doc = JsonDocument.Parse(output))
+            {
+                var specific = doc.RootElement.GetProperty("hookSpecificOutput");
+                Assert.Equal("PostToolUse", specific.GetProperty("hookEventName").GetString());
+                Assert.Equal(TabChannelAgent.Reminder, specific.GetProperty("additionalContext").GetString());
+            }
+            Assert.True(File.GetLastWriteTimeUtc(marker) > old.AddMinutes(1));
+            // At most once per threshold: the next calls are silent.
+            Assert.Equal("", RunReminder(session, track, root));
+            Assert.Equal("", RunReminder(session, track, root));
+
+            // A fresh status keeps it silent even when the last reminder is old.
+            File.WriteAllText(events, "{\"v\":1,\"at\":1,\"kind\":\"status\",\"state\":\"working\",\"text\":\"x\"}\n");
+            File.SetLastWriteTimeUtc(marker, old);
+            Assert.Equal("", RunReminder(session, track, root));
+            // An old status and an old reminder remind again; a missing marker with an old status too.
+            File.SetLastWriteTimeUtc(events, old);
+            Assert.Contains("additionalContext", RunReminder(session, track, root));
+            File.Delete(marker);
+            Assert.Contains("additionalContext", RunReminder(session, track, root));
+            Assert.Equal("", RunReminder(session, track, root));
         }
         finally { TestShell.StopLeftovers(root); Directory.Delete(root, recursive: true); }
     }

@@ -1015,7 +1015,7 @@ for line in sys.stdin:
         var dir = OperatingSystem.IsWindows() ? PathMapping.ToWslPath(Directory) : Directory;
         if (dir.IndexOfAny([';', '\n', '\r']) >= 0) return null;
         var track = new TabTrack(dir + "/tab-lib.sh", dir, "tab" + Interlocked.Increment(ref _next), updateClis, autoClear, logo, statusChannel);
-        WriteSettings(track.Id, dir, onlyMissing: false);
+        WriteSettings(track.Id, dir, onlyMissing: false, statusChannel);
         SaveFlags(track);
         return track;
     }
@@ -1025,7 +1025,9 @@ for line in sys.stdin:
     /// files that do not exist yet: a tab adopted from a session that an older BoosterAI started (before #206) has no
     /// tabN.agy.json, and agy refuses to start when its --settings file is missing (#212).
     /// </summary>
-    private void WriteSettings(string id, string dir, bool onlyMissing)
+    /// <remarks><paramref name="statusChannel"/> adds the status reminder hook (#288); a missing file written for an in-place restart
+    /// goes without it, as that tab's track does not say whether its channel is on.</remarks>
+    private void WriteSettings(string id, string dir, bool onlyMissing, bool statusChannel = false)
     {
         void Write(string name, string content)
         {
@@ -1036,8 +1038,8 @@ for line in sys.stdin:
         // so a status line the user configured is never replaced by one that cannot run.
         try
         {
-            Write(".claude.json", HooksJson($"{dir}/{id}.log", ClaudeStatusLine.Command(dir)));
-            Write(".claude-plain.json", HooksJson($"{dir}/{id}.log"));
+            Write(".claude.json", HooksJson($"{dir}/{id}.log", ClaudeStatusLine.Command(dir), statusChannel));
+            Write(".claude-plain.json", HooksJson($"{dir}/{id}.log", statusReminder: statusChannel));
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { /* no hooks: the tab's activity stays unknown */ }
         // AGY status line (#206): stack_with_default keeps AGY's built-in status line when the user has none of their own;
@@ -1065,9 +1067,10 @@ for line in sys.stdin:
 
     /// <summary>
     /// The claude settings of a tab: the activity hooks, and with <paramref name="statusLine"/> BoosterAI's status line command
-    /// (<see cref="ClaudeStatusLine"/>), which saves the plan limits and then runs the user's own status line.
+    /// (<see cref="ClaudeStatusLine"/>), which saves the plan limits and then runs the user's own status line. With
+    /// <paramref name="statusReminder"/> (the tab status channel on, #288) a PostToolUse hook reminds a silent agent to report.
     /// </summary>
-    public static string HooksJson(string log, string? statusLine = null)
+    public static string HooksJson(string log, string? statusLine = null, bool statusReminder = false)
     {
         var to = "'" + log.Replace("'", "'\\''") + "'";
         object Hook(string command) => new[] { new { hooks = new[] { new { type = "command", command } } } };
@@ -1089,6 +1092,8 @@ for line in sys.stdin:
                     + $"{{ printf '%s %s\\n' \"$(date +%s%3N)\" \"$e\" >> {to}; }} 2>/dev/null; exit 0"),
             },
         };
+        // After every tool call: the reminder script prints additionalContext at most once per threshold (TabChannelAgent.ReminderScript).
+        if (statusReminder) ((Dictionary<string, object>)settings["hooks"])["PostToolUse"] = Hook(TabChannelAgent.ReminderHookCommand);
         if (statusLine is not null) settings["statusLine"] = new { type = "command", command = statusLine };
         return JsonSerializer.Serialize(settings);
     }
