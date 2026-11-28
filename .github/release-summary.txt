@@ -1,66 +1,12 @@
-version: 0.60.0
-sv: Arbetande flikar visar en roterande båge, du ser vilken flik du skriver i, och zoomen gäller alla fönster.
-en: Working tabs show a turning arc, you see which tab you are typing in, and the zoom applies to every window.
+version: 0.61.0
+sv: Valutan för kreditbelopp ställs nu in på ett ställe, under Inställningar, Allmänt, och gäller alla agenter.
+en: The currency for credit amounts is now set in one place, under Settings, General, and applies to every agent.
 
-feature: 308
-title.sv: Se med en blick hur hårt flikarna arbetar
-title.en: See at a glance how hard tabs work
-howto.sv: En arbetande flik får en båge som roterar runt statuspunkten: kort och lugn vid lite arbete, längre och snabbare när fliken arbetar hårt. Vilande flikar står still.
-howto.en: A working tab gets an arc turning around its status dot: short and calm for light work, longer and faster when the tab works hard. Idle tabs stay still.
-image.sv: verification/308/motion-sv-dark.png
-image.en: verification/308/motion-en-light.png
-docs: DETAILS.md#cpu-activity
-topic: cpu-activity
-
-feature: 302
-title.sv: Aktiv flik och Du skriver…
-title.en: Active tab and You're typing…
-howto.sv: Raden för fliken som har fokus i terminalen markeras, och Du skriver… visas en stund efter att du skrivit i den. Gäller alla interaktiva agentflikar.
-howto.en: The row of the tab that has the terminal's focus is highlighted, and You're typing… shows for a moment after you type in it. Works in every interactive agent tab.
-image.sv: verification/302/focus-sv-light.png
-image.en: verification/302/focus-en-dark.png
-docs: DETAILS.md#active-tab-and-typing
-
-feature: 304
-title.sv: Zoomen gäller alla fönster
-title.en: The zoom applies to every window
-howto.sv: Inställningar och alla dialoger följer huvudfönstrets zoom, och Ctrl +, Ctrl − och Ctrl 0 fungerar i vilket BoosterAI-fönster som helst.
-howto.en: Settings and every dialog follow the main window's zoom, and Ctrl +, Ctrl − and Ctrl 0 work in any BoosterAI window.
-image.sv: verification/304/settings-sv-dark-150.png
-image.en: verification/304/settings-en-light-150.png
-docs: DETAILS.md#window-zoom
-topic: window-zoom
-
-feature: 309
-title.sv: Kvotstaplarna i statuskolumnen
-title.en: Quota meters in the status column
-howto.sv: Staplarna för 5 h och vecka sitter nu under procentsatsen i statuskolumnen, och agentrutan visar bara agent och konto.
-howto.en: The 5 h and week meters now sit under the percentage in the status column, and the Agent box shows only agent and account.
-image.sv: verification/309/main-sv-dark.png
-image.en: verification/309/compact900-en-light.png
-docs: DETAILS.md#accounts-per-agent
-
-feature: 303
-title.sv: Rådgivaren under Claude-inställningarna
-title.en: The advisor under Claude's settings
-howto.sv: Slå på rådgivaren och välj Opus eller Fable under Inställningar, AI-agenter, Claude. Den gäller alla Claude-flikar oavsett konto.
-howto.en: Turn the advisor on and pick Opus or Fable under Settings, AI agents, Claude. It applies to every Claude tab, whatever the account.
-image.sv: verification/303/settings-claude-sv.png
-image.en: verification/303/settings-claude-en.png
-docs: DETAILS.md
-
-feature: 310
-title.sv: Startar om… under en omstart
-title.en: Restarting… during a restart
-howto.sv: Efter ↻ eller Fortsätt visar raden Startar om… tills den nya agenten är igång, och knapparna döljs under tiden.
-howto.en: After ↻ or Continue the row shows Restarting… until the new agent is up, and the buttons are hidden meanwhile.
-image.sv: verification/310/restarting-sv-dark.png
-image.en: verification/310/restarting-en-light.png
-docs: DETAILS.md
-
-feature: 306
-title.sv: Inloggningsfliken stänger sig själv
-title.en: The login tab closes itself
-howto.sv: Efter en lyckad inloggning på ett konto stänger fliken sig efter 5 sekunder (en tangent behåller den), och BoosterAI visar vem du är inloggad som.
-howto.en: After a successful login to an account the tab closes after 5 seconds (a key keeps it), and BoosterAI shows who you are logged in as.
-docs: DETAILS.md#accounts-per-agent
+feature: 305
+title.sv: Valutan under Allmänt
+title.en: Currency under General
+howto.sv: Välj valuta för belopp under Inställningar, Allmänt, Valuta. Agenternas Konton-sidor visar beloppen i den valda valutan.
+howto.en: Pick the currency for amounts under Settings, General, Currency. The agents' Accounts pages show amounts in it.
+image.sv: verification/305/general-sv-dark.png
+image.en: verification/305/general-en-light.png
+docs: DETAILS.md#credits-and-money

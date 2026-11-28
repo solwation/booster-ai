@@ -1,6 +1,37 @@
 {
   "releases": [
     {
+      "version": "0.61.0",
+      "date": "2026-11-28",
+      "previous": "0.60.0",
+      "summary": {
+        "sv": "Valutan för kreditbelopp ställs nu in på ett ställe, under Inställningar, Allmänt, och gäller alla agenter.",
+        "en": "The currency for credit amounts is now set in one place, under Settings, General, and applies to every agent."
+      },
+      "features": [
+        {
+          "issue": 305,
+          "title": {
+            "sv": "Valutan under Allmänt",
+            "en": "Currency under General"
+          },
+          "howto": {
+            "sv": "Välj valuta för belopp under Inställningar, Allmänt, Valuta. Agenternas Konton-sidor visar beloppen i den valda valutan.",
+            "en": "Pick the currency for amounts under Settings, General, Currency. The agents' Accounts pages show amounts in it."
+          },
+          "docs": "DETAILS.md#credits-and-money",
+          "image": {
+            "sv": "verification/305/general-sv-dark.png",
+            "en": "verification/305/general-en-light.png"
+          }
+        }
+      ],
+      "changes": [
+        "Verification screenshots for #305",
+        "Move the currency picker from the agents' Accounts pages to Settings > General (#305)"
+      ]
+    },
+    {
       "version": "0.60.0",
       "date": "2026-11-28",
       "previous": "0.59.0",
