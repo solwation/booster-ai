@@ -1,0 +1,7 @@
+Start scripts in dry-run.txt (config dryrun-config.json, AutoClearIdle false): bs_run calls and their bs_pty mode
+  Claude example: bs_run x1, ' focus x1, ' input x0
+  Codex example: bs_run x1, ' focus x1, ' input x0
+  Agy example: bs_run x1, ' focus x1, ' input x0
+  Claude orchestra: bs_run x1, ' focus x0, ' input x1
+  Codex run once: bs_run x1, ' focus x0, ' input x0
+  Shell: bs_run x1, ' focus x0, ' input x0

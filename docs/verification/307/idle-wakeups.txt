@@ -1,0 +1,16 @@
+mode=focus python pid 2609254: voluntary ctxt switches in 3 s idle: 0; log:
+1795901346175 start pid=2609239 starttime=683553
+1795901346178 close-ready
+1795901346183 cli-start events=0
+1795901361554 cli-exit rc=5
+1795901361561 exit
+BS_REQUESTS in CLI env: 0
+mode=input python pid 2611549: voluntary ctxt switches in 3 s idle: 12; log:
+1795901351281 start pid=2611524 starttime=684164
+1795901351284 close-ready
+1795901351289 cli-start events=0
+1795901351354 input-ready protocol=2
+1795901356891 cli-exit rc=5
+1795901356900 exit
+BS_REQUESTS in CLI env: 0
+monotonic elapsed (sleep 6 stub): focus 6.10 s, input 6.10 s (log times above are wall clock, which WSL steps)
