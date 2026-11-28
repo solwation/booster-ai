@@ -502,6 +502,8 @@ json.dump(out, open(os.environ["BS_RESULT"], "w"))
         Assert.Contains("boosterai_status", r);
         Assert.Contains("not from the user", r);
         Assert.DoesNotContain('\r', TabChannelAgent.ReminderScript);
+        // One line of JSON: the hook output ends in the line break printf writes.
+        Assert.Single(TabChannelAgent.ReminderScript.Split('\n'), l => l.StartsWith("printf '%s\\n' '{\"hookSpecificOutput\"", StringComparison.Ordinal) && l.EndsWith("}}'", StringComparison.Ordinal));
         Assert.Contains($"-mmin -{TabChannelAgent.StatusReminderMinutes} ", TabChannelAgent.ReminderScript);
     }
 

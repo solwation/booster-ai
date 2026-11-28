@@ -165,8 +165,7 @@ m=${e%.events}.remind
 if [ ! -e "$m" ] && [ ! -e "$e" ]; then : > "$m" 2>/dev/null; exit 0; fi
 [ -n "$(find "$e" "$m" -maxdepth 0 -mmin -{{{StatusReminderMinutes}}} 2>/dev/null)" ] && exit 0
 : > "$m" 2>/dev/null || exit 0
-printf '%s
-' '{"hookSpecificOutput":{"hookEventName":"PostToolUse","additionalContext":"{{{Reminder}}}"}}'
+printf '%s\n' '{"hookSpecificOutput":{"hookEventName":"PostToolUse","additionalContext":"{{{Reminder}}}"}}'
 """;
 
     /// <summary>bin/boosterai-tab. The format is TabChannel's (docs/DETAILS.md, "Tab status channel").</summary>
