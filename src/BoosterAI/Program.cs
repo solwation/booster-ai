@@ -65,7 +65,7 @@ internal static class Program
                 Console.WriteLine($"claude status reminder ({TabChannelAgent.ReminderPath(dir)}, on PATH with the channel on): after a tool call, when "
                     + $"tabN.events and tabN.remind are older than {TabChannelAgent.StatusReminderMinutes} min, adds once per threshold as additionalContext: {TabChannelAgent.Reminder}"
                     + " (codex: none, its hooks run only after the user trusts them)");
-            Console.WriteLine($"claude status line ({dir}/{ClaudeStatusLine.ScriptFile}): saves rate_limits five_hour/seven_day (used_percentage, resets_at) and captured_at to "
+            Console.WriteLine($"claude status line ({dir}/{ClaudeStatusLine.ScriptFile}): saves rate_limits five_hour/seven_day (used_percentage, resets_at), spend_limit when present and captured_at to "
                 + $"${{CLAUDE_CONFIG_DIR:-~/.claude}}/{ClaudeStatusLine.SnapshotFile}, then runs the user's own statusLine (project .claude/settings.local.json, .claude/settings.json, "
                 + "then the account's settings.json) with the same input and prints its output");
             // Interactive agy tabs get --settings with BoosterAI's status line (#206).

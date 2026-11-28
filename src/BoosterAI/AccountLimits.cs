@@ -14,6 +14,13 @@ public sealed record LimitCredits(bool HasCredits, bool Unlimited, string? Balan
 }
 
 /// <summary>
+/// A spend limit in money (#294): Claude Code's status line passes <c>rate_limits.spend_limit</c> (used share, reset time and, in USD,
+/// the amount used and the cap) when it is signed in through an enterprise gateway with a spend cap. <see cref="UsedUsd"/> and
+/// <see cref="LimitUsd"/> are null when Claude gave only the share; <see cref="Period"/> is its period ("monthly", ...) when given.
+/// </summary>
+public sealed record LimitSpend(double UsedPercent, DateTimeOffset? ResetsAt, decimal? UsedUsd = null, decimal? LimitUsd = null, string? Period = null);
+
+/// <summary>
 /// What BoosterAI last read about an account's plan limits (#199). A window that is null is unknown: never read, missing, invalid or
 /// already reset. <see cref="At"/> is when the agent reported the values (not when BoosterAI read them); null when nothing was read.
 /// </summary>
@@ -41,6 +48,9 @@ public sealed record AccountLimits(LimitWindow? Session, LimitWindow? Week, Limi
 
     public LimitWindow? Fable { get; init; }
 
+    /// <summary>Claude's spend limit (#294); null when the account has none or it was not reported.</summary>
+    public LimitSpend? Spend { get; init; }
+
     /// <summary>
     /// Drops the windows whose reset time has passed: their old percentage says nothing about the new window. A dropped window is
     /// remembered as reset (<see cref="SessionReset"/>, <see cref="WeekReset"/>). A window still running keeps its last known level,
@@ -51,6 +61,7 @@ public sealed record AccountLimits(LimitWindow? Session, LimitWindow? Week, Limi
         Session = Session is { } s && s.ResetsAt > now ? s : null,
         Week = Week is { } w && w.ResetsAt > now ? w : null,
         Fable = Fable?.ResetsAt <= now ? null : Fable,
+        Spend = Spend?.ResetsAt <= now ? null : Spend,
         SessionReset = SessionReset || Session is { } rs && rs.ResetsAt <= now,
         WeekReset = WeekReset || Week is { } rw && rw.ResetsAt <= now,
     };
@@ -109,7 +120,7 @@ public sealed record LimitIndicator(string Caption, bool Warn, string Tip, strin
     /// <summary>Value equality including <see cref="Rows"/>: agent choices compare their indicator to keep the selected entry (#202, #210).</summary>
     public bool Equals(LimitIndicator? other) => other is not null && Caption == other.Caption && Warn == other.Warn && Tip == other.Tip
         && Name == other.Name && Age == other.Age && Stale == other.Stale && Percent.Equals(other.Percent) && Rows.SequenceEqual(other.Rows)
-        && UsingCredits == other.UsingCredits && CreditsText == other.CreditsText;
+        && UsingCredits == other.UsingCredits && CreditsText == other.CreditsText && SpendText == other.SpendText;
 
     public override int GetHashCode() => HashCode.Combine(Caption, Warn, Tip, Name, Age, Percent, Rows.Count);
 
@@ -136,6 +147,12 @@ public sealed record LimitIndicator(string Caption, bool Warn, string Tip, strin
     /// <summary>On credits (#293): "Använder krediter · Krediter: okänt antal" (the balance only when the agent reported one); else empty.</summary>
     public string CreditsText { get; init; } = "";
 
+    /// <summary>
+    /// Claude's spend limit in money (#294), for the popup's own line: "Utgiftsgräns: 12,40 $ av 50,00 $ (≈ 131 kr av 529 kr, kurs 27 nov)";
+    /// empty without a spend limit or when Claude gave only its share.
+    /// </summary>
+    public string SpendText { get; init; } = "";
+
     /// <summary>The rows worth showing: a window the agent does not have (#287) is omitted.</summary>
     public IEnumerable<LimitRow> Visible => Rows.Where(r => !r.Absent);
 
@@ -143,9 +160,10 @@ public sealed record LimitIndicator(string Caption, bool Warn, string Tip, strin
     {
         limits = limits.AsOf(now);
         var fable = includeFable ? limits.Fable : null;
-        var known = new[] { limits.Session, limits.Week, fable }.OfType<LimitWindow>().ToList();
+        var known = new[] { limits.Session, limits.Week, fable }.OfType<LimitWindow>().Select(w => w.UsedPercent).ToList();
+        if (limits.Spend is { } spent) known.Add(spent.UsedPercent); // #294: a spend cap stops the agent like a window
         if (known.Count == 0) return null;
-        var percent = LimitPercent.Used(known.Max(w => w.UsedPercent));
+        var percent = LimitPercent.Used(known.Max());
         // #293: a used-up window on an account with credits is not a stop; Codex keeps working on credits.
         var credits = limits.UsingCredits;
         var creditsText = credits ? Loc.Format("account.limit.credits.using.line", LimitText.Credits(limits.Credits)) : "";
@@ -157,6 +175,7 @@ public sealed record LimitIndicator(string Caption, bool Warn, string Tip, strin
         if (!limits.SessionAbsent) lines.Add(session + ": " + LimitText.Used(limits.Session, now, limits.SessionReset));
         if (!limits.WeekAbsent) lines.Add(Loc.Get("account.limit.week") + ": " + LimitText.Used(limits.Week, now, limits.WeekReset));
         if (includeFable) lines.Add(Loc.Get("account.limit.fable") + ": " + LimitText.Used(fable, now));
+        if (limits.Spend is { } spend) lines.Add(Loc.Get("account.limit.spend") + ": " + LimitText.Spend(spend, now));
         if (credits) lines.Add(creditsText);
         if (limits.At is { } at) lines.Add(LimitText.Age(at, now));
         var name = Loc.Format("account.limit.chip.name", number)
@@ -168,12 +187,15 @@ public sealed record LimitIndicator(string Caption, bool Warn, string Tip, strin
             LimitRow.For(Loc.Get("account.limit.week"), limits.Week, now, limits.WeekReset, limits.WeekAbsent, covered),
         };
         if (includeFable) rows.Insert(1, LimitRow.For(Loc.Get("account.limit.fable"), fable, now));
+        // #294: the spend limit is its own row after the windows, so the two meters under the agent keep their places.
+        if (limits.Spend is { } cap) rows.Add(LimitRow.For(cap, now));
         var age = limits.At is { } when ? LimitText.Age(when, now) : "";
         var stale = limits.At is { } old && now - old >= StaleAfter ? HumanTime.Since(old, now) : "";
         if (stale.Length > 0) name += ", " + age;
         var caption = Loc.Format(credits ? "account.limit.chip.credits" : "account.limit.chip", number);
+        var spendText = limits.Spend is { } s && LimitText.SpendAmounts(s) is { } money ? Loc.Get("account.limit.spend") + ": " + money : "";
         return new LimitIndicator(caption, warn, string.Join("\n", lines), name, rows, age, Math.Clamp(percent, 0, 100))
-            { Stale = stale, UsingCredits = credits, CreditsText = creditsText };
+            { Stale = stale, UsingCredits = credits, CreditsText = creditsText, SpendText = spendText };
     }
 
     /// <summary>A reading at least this old shows its time beside the level in the Agent list (#214): "62 % · i går 18:10".</summary>
@@ -246,6 +268,16 @@ public sealed record LimitRow(string Label, bool Known, double Remaining, string
         if (onCredits) name += ", " + Loc.Get("account.limit.credits.using");
         return new(label, true, remaining, remainingText, usedText, resetText, warn, name, Math.Clamp(used, 0, 100), false, onCredits);
     }
+
+    /// <summary>
+    /// The spend limit's row (#294): its meter, share and reset like a window. The amounts are too long for the row; the popup shows
+    /// them on their own line (<see cref="LimitIndicator.SpendText"/>) and the row's accessible name carries them.
+    /// </summary>
+    public static LimitRow For(LimitSpend spend, DateTimeOffset now)
+    {
+        var row = For(Loc.Get("account.limit.spend"), new LimitWindow(spend.UsedPercent, spend.ResetsAt), now);
+        return LimitText.SpendAmounts(spend) is { } amounts ? row with { Name = row.Name + ", " + amounts } : row;
+    }
 }
 
 /// <summary>The texts of the Accounts page's limit lines (#199): "37 % använt · återställs om 4 h 20 min (14:20)", "Okänd", credits and times.</summary>
@@ -255,16 +287,39 @@ public static class LimitText
         : window.ResetsAt is { } at ? Loc.Format("account.limit.used", LimitPercent.UsedText(window.UsedPercent), Resets(at, now))
         : Loc.Format("account.limit.usedShort", LimitPercent.UsedText(window.UsedPercent));
 
-    /// <summary>Codex's credits: unlimited, a balance, or none; empty when the agent reported nothing (Claude never does).</summary>
+    /// <summary>
+    /// Codex's credits: unlimited, a balance, or none; empty when the agent reported nothing (Claude never does). The balance is in
+    /// Codex's own credits, not money (#294: Codex's status shows it as "N credits"), so it is never converted to a currency. Like
+    /// Codex, a balance that is not a positive number says nothing about the amount: "okänt antal".
+    /// </summary>
     public static string Credits(LimitCredits? credits) => credits switch
     {
         null => "",
         { Unlimited: true } => Loc.Format("account.limit.credits", Loc.Get("account.limit.credits.unlimited")),
-        { HasCredits: true, Balance: { } balance } => Loc.Format("account.limit.credits", balance),
+        { HasCredits: true, Balance: { } balance } when CreditAmount(balance) is { } amount => Loc.Format("account.limit.credits", amount),
         // #293: an unknown balance is said as such, never guessed.
         { HasCredits: true } => Loc.Format("account.limit.credits", Loc.Get("account.limit.credits.unknown")),
         _ => Loc.Format("account.limit.credits", Loc.Get("account.limit.credits.none")),
     };
+
+    /// <summary>A positive balance as a grouped number ("1 250", "12,5"); null for anything else.</summary>
+    internal static string? CreditAmount(string balance) =>
+        decimal.TryParse(balance.Trim(), NumberStyles.Number, CultureInfo.InvariantCulture, out var value) && value > 0
+            ? Money.Number(value, value == Math.Round(value) ? 0 : value * 10 == Math.Round(value * 10) ? 1 : 2) : null;
+
+    /// <summary>
+    /// The spend limit (#294): "12,40 $ av 50,00 $ (≈ 131 kr av 527 kr, kurs 27 nov) · återställs …" with amounts, else
+    /// "25 % använt · återställs …".
+    /// </summary>
+    public static string Spend(LimitSpend spend, DateTimeOffset now)
+    {
+        var used = SpendAmounts(spend) ?? Loc.Format("account.limit.usedShort", LimitPercent.UsedText(spend.UsedPercent));
+        return spend.ResetsAt is { } at ? Loc.Format("account.limit.spend.line", used, Resets(at, now)) : used;
+    }
+
+    /// <summary>"12,40 $ av 50,00 $ (≈ 131 kr av 529 kr, kurs 27 nov)" when Claude gave the amounts; null for only the share.</summary>
+    public static string? SpendAmounts(LimitSpend spend) =>
+        spend is { UsedUsd: { } used, LimitUsd: { } cap } ? Money.Of(used, cap, Currencies.Usd) : null;
 
     /// <summary>A reset time (#208): "om 1 h 10 min (15:30)" within 24 hours, else "i morgon 09:00", "fredag 10:00", "5 dec 10:00".</summary>
     public static string Resets(DateTimeOffset time, DateTimeOffset now) => HumanTime.Until(time, now);
@@ -349,8 +404,14 @@ def snapshot(home):
     if len(raw) > 65536: return {}
     data = json.loads(raw)
     if not isinstance(data, dict): return {}
-    return {'at': num(data.get('captured_at')), 'five_hour': window(data.get('five_hour'), 'used_percentage', None),
-            'seven_day': window(data.get('seven_day'), 'used_percentage', None)}
+    out = {'at': num(data.get('captured_at')), 'five_hour': window(data.get('five_hour'), 'used_percentage', None),
+           'seven_day': window(data.get('seven_day'), 'used_percentage', None)}
+    spend = data.get('spend_limit')
+    if isinstance(spend, dict) and num(spend.get('used_percentage')) is not None:
+        out['spend_limit'] = {'used': spend['used_percentage'], 'resets_at': num(spend.get('resets_at')),
+                              'used_usd': num(spend.get('used_usd')), 'limit_usd': num(spend.get('limit_usd')),
+                              'period': spend['period'][:20] if isinstance(spend.get('period'), str) else None}
+    return out
 try:
     agent = sys.argv[1]
     home = sys.argv[2] if len(sys.argv) > 2 and sys.argv[2] else None
@@ -402,7 +463,23 @@ print('BOOSTER_LIMITS=' + json.dumps(out))
     private static AccountLimits ParseClaude(JsonElement root)
     {
         var at = Number(root, "at") is { } s && s > 0 ? FromSeconds(s) : null;
-        return new AccountLimits(Window(root, "five_hour"), Window(root, "seven_day"), null, at);
+        return new AccountLimits(Window(root, "five_hour"), Window(root, "seven_day"), null, at) { Spend = Spend(root) };
+    }
+
+    /// <summary>
+    /// Claude's spend limit (#294) from the snapshot: the used share is required; the amounts only count as a pair of non-negative
+    /// USD numbers (Claude sends them only for a USD cap), so a lone or broken amount leaves just the share.
+    /// </summary>
+    private static LimitSpend? Spend(JsonElement root)
+    {
+        if (!root.TryGetProperty("spend_limit", out var s) || s.ValueKind != JsonValueKind.Object) return null;
+        if (Number(s, "used") is not { } used || used < 0 || used > 1000) return null;
+        var resets = Number(s, "resets_at") is { } r ? FromSeconds(r) : null;
+        decimal? usd = Number(s, "used_usd") is { } u && u is >= 0 and < 1e9 ? (decimal)u : null;
+        decimal? cap = Number(s, "limit_usd") is { } l && l is > 0 and < 1e9 ? (decimal)l : null;
+        if (usd is null || cap is null) usd = cap = null;
+        var period = s.TryGetProperty("period", out var p) && p.ValueKind == JsonValueKind.String ? Clean(p.GetString()) : null;
+        return new LimitSpend(used, resets, usd, cap, period);
     }
 
     /// <summary>Codex names its windows primary and secondary; their length decides which is the short one and which the week.</summary>
@@ -457,7 +534,8 @@ print('BOOSTER_LIMITS=' + json.dumps(out))
 
 /// <summary>
 /// The status line BoosterAI gives its interactive Claude tabs (#199) through their <c>--settings</c> file. Claude passes the status
-/// line JSON on stdin; the script saves only <c>rate_limits.five_hour</c>/<c>seven_day</c> (used percentage, reset time) and the
+/// line JSON on stdin; the script saves only <c>rate_limits.five_hour</c>/<c>seven_day</c> (used percentage, reset time),
+/// <c>rate_limits.spend_limit</c> when present (#294: used percentage, reset time, <c>used_usd</c>, <c>limit_usd</c>, period) and the
 /// time to <c>boosterai-limits.json</c> in the account's directory (<c>$CLAUDE_CONFIG_DIR</c>, else <c>~/.claude</c>), then runs
 /// the status line the user configured (project <c>.claude/settings.local.json</c>, <c>.claude/settings.json</c>, then the account's
 /// <c>settings.json</c>) with the same stdin and prints its output, so the user's status line stays as it was. Without one it
@@ -492,6 +570,11 @@ def save():
         w = limits.get(key)
         if isinstance(w, dict) and num(w.get('used_percentage')) is not None and num(w.get('resets_at')) is not None:
             snap[key] = {'used_percentage': w['used_percentage'], 'resets_at': w['resets_at']}
+    # #294: a spend cap (Claude sends it on a gateway sign-in): its share and, for a USD cap, the amounts; nothing else.
+    w = limits.get('spend_limit')
+    if isinstance(w, dict) and num(w.get('used_percentage')) is not None:
+        snap['spend_limit'] = {k: w[k] for k in ('used_percentage', 'resets_at', 'used_usd', 'limit_usd') if num(w.get(k)) is not None}
+        if isinstance(w.get('period'), str): snap['spend_limit']['period'] = w['period'][:20]
     if not snap: return
     path = os.path.join(home, 'boosterai-limits.json')
     # Wall clock on purpose (#280): captured_at and resets_at are read by BoosterAI and later status line runs.

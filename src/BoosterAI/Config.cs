@@ -104,6 +104,11 @@ public sealed class AppConfig
     /// model with quota left without asking, with a notification each time. Off by default; turning it on asks first.
     /// </summary>
     public bool AutoModelSwitch { get; set; }
+    /// <summary>
+    /// The currency money amounts are also shown in (#294), as an approximation at the ECB reference rate: "USD" (the default) converts
+    /// nothing and fetches no rate; otherwise one of <see cref="Currencies.All"/>.
+    /// </summary>
+    public string Currency { get; set; } = Currencies.Usd;
     /// <summary>Main window: show the Advisor row under Claude projects (#180). Only display; launches never read it.</summary>
     public bool ShowAdvisor { get; set; }
     /// <summary>Global CLI zoom in percent of the terminal's default font size; 0 = terminal default (nothing is changed).</summary>
@@ -300,6 +305,7 @@ public static class ConfigMerge
         S(c => c.QuotaSaveNotice, (c, v) => c.QuotaSaveNotice = v),
         S(c => c.QuotaSaveNoticePercent, (c, v) => c.QuotaSaveNoticePercent = v),
         S(c => c.AutoModelSwitch, (c, v) => c.AutoModelSwitch = v),
+        S(c => c.Currency, (c, v) => c.Currency = v),
         S(c => c.ShowAdvisor, (c, v) => c.ShowAdvisor = v),
         S(c => c.ZoomPercent, (c, v) => c.ZoomPercent = v),
         S(c => c.ProjectSearchRoot, (c, v) => c.ProjectSearchRoot = v),

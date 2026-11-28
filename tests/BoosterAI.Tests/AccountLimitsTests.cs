@@ -381,6 +381,39 @@ public class AccountLimitsTests
         finally { Directory.Delete(root, true); }
     }
 
+    /// <summary>#294: Claude's spend limit (gateway sign-in) is saved with only its share, reset, USD amounts and period, and read back.</summary>
+    [Fact]
+    public async Task TheStatusLineSavesTheSpendLimitAndTheReaderReadsIt()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        var root = Temp("spend");
+        try
+        {
+            File.WriteAllText(Path.Combine(root, ClaudeStatusLine.ScriptFile), ClaudeStatusLine.Script + "\n");
+            var account = Path.Combine(root, ".claude-work");
+            Directory.CreateDirectory(account);
+            var env = new Dictionary<string, string> { ["CLAUDE_CONFIG_DIR"] = account };
+            var input = JsonSerializer.Serialize(new Dictionary<string, object?>
+            {
+                ["session_id"] = "SECRET_SESSION",
+                ["cost"] = new { total_cost_usd = 3.21 },
+                ["rate_limits"] = new { spend_limit = new { used_percentage = 24.8, resets_at = Now + 86400, used_usd = 12.4, limit_usd = 50, period = "monthly", note = "SECRET" } },
+            });
+            var (_, errors, code) = await Bash(root, ClaudeStatusLine.Command(root), input, env, root);
+            Assert.Equal((0, ""), (code, errors));
+            var saved = File.ReadAllText(Path.Combine(account, ClaudeStatusLine.SnapshotFile));
+            Assert.DoesNotContain("SECRET", saved);
+            Assert.DoesNotContain("total_cost", saved);
+            using (var doc = JsonDocument.Parse(saved))
+                Assert.Equal(["used_percentage", "resets_at", "used_usd", "limit_usd", "period"],
+                    doc.RootElement.GetProperty("spend_limit").EnumerateObject().Select(p => p.Name));
+            var read = AccountLimitsProbe.Parse("claude", (await Bash(root, AccountLimitsProbe.Script("claude", account))).Out);
+            Assert.Null(read.Session);
+            Assert.Equal(new LimitSpend(24.8, DateTimeOffset.FromUnixTimeSeconds(Now + 86400), 12.4m, 50m, "monthly"), read.Spend);
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
     [Fact]
     public void ClaudeSettingsCarryTheStatusLineAndAPlainCopy()
     {
@@ -455,7 +488,7 @@ public class AccountLimitsTests
             Assert.Equal("38 % använt · återställs om 4 h 20 min (" + HumanTime.Clock(now.AddHours(4).AddMinutes(20)) + ")", LimitText.Used(new LimitWindow(37.6, now.AddHours(4).AddMinutes(20)), now));
             Assert.Equal("", LimitText.Credits(null));
             Assert.Equal("Krediter: obegränsade", LimitText.Credits(new LimitCredits(true, true, null)));
-            Assert.Equal("Krediter: 17.50", LimitText.Credits(new LimitCredits(true, false, "17.50")));
+            Assert.Equal("Krediter: 17,5", LimitText.Credits(new LimitCredits(true, false, "17.50"))); // #294: a number in the UI language
             Assert.Equal("Krediter: inga", LimitText.Credits(new LimitCredits(false, false, null)));
             Loc.Use("en");
             Assert.Equal("38% used · resets " + HumanTime.Day(now.AddDays(2), now), LimitText.Used(new LimitWindow(37.6, now.AddDays(2)), now));

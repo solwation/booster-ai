@@ -736,7 +736,7 @@
                                       <TextBlock Grid.Row="2" Grid.ColumnSpan="3" Margin="0,4,0,0" Text="{Binding StatusText}" Classes="caption" TextWrapping="Wrap"
                                                  Classes.success="{Binding IsLoggedIn}" />
                                       <!-- Plan limits (#199): a bar only for a known window; Okänd otherwise, never a guessed 0 %. -->
-                                      <Grid Grid.Row="3" Grid.ColumnSpan="3" Margin="0,8,0,0" ColumnDefinitions="Auto,120,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto"
+                                      <Grid Grid.Row="3" Grid.ColumnSpan="3" Margin="0,8,0,0" ColumnDefinitions="Auto,120,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto"
                                             Background="Transparent" ToolTip.Tip="{Binding LimitsTip}">
                                         <TextBlock Text="{Binding SessionLabel}" Classes="muted caption" Margin="0,0,10,0" VerticalAlignment="Center" IsVisible="{Binding ShowSession}" />
                                         <ProgressBar Grid.Column="1" Value="{Binding SessionPercent}" Minimum="0" Maximum="100" Height="4" MinHeight="4" MinWidth="0"
@@ -746,17 +746,22 @@
                                         <ProgressBar Grid.Row="1" Grid.Column="1" Value="{Binding WeekPercent}" Minimum="0" Maximum="100" Height="4" MinHeight="4" MinWidth="0"
                                                      Margin="0,4,0,0" VerticalAlignment="Center" IsVisible="{Binding HasWeek}" AutomationProperties.Name="{Binding WeekLabel}" />
                                         <TextBlock Grid.Row="1" Grid.Column="2" Text="{Binding WeekText}" IsVisible="{Binding ShowWeek}" Classes="caption" Margin="10,4,0,0" TextWrapping="Wrap" VerticalAlignment="Center" />
-                                        <WrapPanel Grid.Row="2" Grid.ColumnSpan="3" Margin="0,4,0,0">
+                                        <!-- Claude's spend limit (#294), when Claude reports one: share as a bar, amounts in the chosen currency. -->
+                                        <TextBlock Grid.Row="2" Text="{Binding SpendLabel}" IsVisible="{Binding HasSpend}" Classes="muted caption" Margin="0,4,10,0" VerticalAlignment="Center" />
+                                        <ProgressBar Grid.Row="2" Grid.Column="1" Value="{Binding SpendPercent}" Minimum="0" Maximum="100" Height="4" MinHeight="4" MinWidth="0"
+                                                     Margin="0,4,0,0" VerticalAlignment="Center" IsVisible="{Binding HasSpend}" AutomationProperties.Name="{Binding SpendLabel}" />
+                                        <TextBlock Grid.Row="2" Grid.Column="2" Text="{Binding SpendText}" IsVisible="{Binding HasSpend}" Classes="caption" Margin="10,4,0,0" TextWrapping="Wrap" VerticalAlignment="Center" />
+                                        <WrapPanel Grid.Row="3" Grid.ColumnSpan="3" Margin="0,4,0,0">
                                           <TextBlock Text="{Binding CreditsText}" Classes="caption" Margin="0,0,12,0" IsVisible="{Binding HasCredits}" />
                                           <!-- Codex's earned resets (#274): the count when known, and "Använd reset" while the quota is used up. -->
                                           <TextBlock Text="{Binding ResetsText}" Classes="caption" Margin="0,0,12,0" IsVisible="{Binding HasResets}" />
                                           <TextBlock Text="{Binding LimitsAge}" Classes="muted caption" />
                                         </WrapPanel>
-                                        <StackPanel Grid.Row="3" Grid.ColumnSpan="3" Margin="0,8,0,0" Spacing="6" IsVisible="{Binding CanUseReset}">
+                                        <StackPanel Grid.Row="4" Grid.ColumnSpan="3" Margin="0,8,0,0" Spacing="6" IsVisible="{Binding CanUseReset}">
                                           <Button Classes="secondary" HorizontalAlignment="Left" Content="{local:T account.reset.use}" Click="OnAccountUseReset"
                                                   ToolTip.Tip="{local:T account.reset.use.tip}" AutomationProperties.Name="{Binding UseResetName}" />
                                         </StackPanel>
-                                        <TextBlock Grid.Row="4" Grid.ColumnSpan="3" Margin="0,6,0,0" Text="{Binding ResetMessage}" Classes="caption" TextWrapping="Wrap"
+                                        <TextBlock Grid.Row="5" Grid.ColumnSpan="3" Margin="0,6,0,0" Text="{Binding ResetMessage}" Classes="caption" TextWrapping="Wrap"
                                                    IsVisible="{Binding HasResetMessage}" Classes.error="{Binding ResetFailed}" Classes.success="{Binding !ResetFailed}" />
                                       </Grid>
                                     </Grid>
@@ -764,6 +769,22 @@
                                 </DataTemplate>
                               </ItemsControl.ItemTemplate>
                             </ItemsControl>
+                            <!-- #294: the currency amounts are also shown in (AppConfig.Currency); one setting for every agent's Accounts page. -->
+                            <StackPanel Spacing="4">
+                              <WrapPanel>
+                                <TextBlock Text="{local:T account.currency}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,12,0" />
+                                <ComboBox ItemsSource="{Binding $parent[Window].((local:MainViewModel)DataContext).CurrencyChoices}"
+                                          SelectedItem="{Binding $parent[Window].((local:MainViewModel)DataContext).SelectedCurrency}" MinWidth="220"
+                                          AutomationProperties.Name="{local:T account.currency}">
+                                  <ComboBox.ItemTemplate><DataTemplate x:DataType="local:CurrencyChoice"><TextBlock Text="{Binding Label}" /></DataTemplate></ComboBox.ItemTemplate>
+                                </ComboBox>
+                              </WrapPanel>
+                              <TextBlock Text="{Binding $parent[Window].((local:MainViewModel)DataContext).CurrencyRateText}" Classes="muted caption" TextWrapping="Wrap"
+                                         IsVisible="{Binding $parent[Window].((local:MainViewModel)DataContext).HasCurrencyRateText}" />
+                              <TextBlock Text="{local:T account.currency.norate}" Classes="muted caption" TextWrapping="Wrap"
+                                         IsVisible="{Binding $parent[Window].((local:MainViewModel)DataContext).CurrencyNoRate}" />
+                              <TextBlock Text="{local:T account.currency.tip}" Classes="muted caption" TextWrapping="Wrap" />
+                            </StackPanel>
                             <StackPanel Spacing="6">
                               <TextBlock Text="{local:T account.add.label}" FontWeight="SemiBold" />
                               <StackPanel Orientation="Horizontal" Spacing="8">

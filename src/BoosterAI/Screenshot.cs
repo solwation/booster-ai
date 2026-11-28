@@ -8,7 +8,7 @@ using Avalonia.Threading;
 namespace BoosterAI;
 
 /// <summary>
-/// <c>--screenshot file.png [--window main|local-model|local-models|close|settings|install|import|restart|remove-project|close-tab|alias|wsl-shutdown|limit-reset|switch|switch-unknown|auto-switch|memory-reclaim|agent-yolo|wsl|unsaved|setup|releases|uninstall] [--theme light|dark] [--config file.json] [--fake-update [manual:]0.3.0] [--fake-status [error:]text] [--fake-denied] [--fake-changed] [--fake-restartable N] [--fake-peek [N]] [--fake-peek-pinned] [--fake-setup [cli|wsl|alias]] [--fake-long-status] [--check-clipping] [--fake-agent-list [N]] [--fake-command-list [N]] [--fake-new-subtab] [--fake-row-menu [N]] [--fake-rename [N]] [--fake-memory-reclaim gradual|dropcache|disabled|other|old|unknown] [--fake-limits] [--fake-limit-change [seconds]] [--fake-quota] [--fake-dots] [--fake-channel status|question|answered|stale|stale-status] [--fake-save-notice] [--fake-credits [reset]]</c>:
+/// <c>--screenshot file.png [--window main|local-model|local-models|close|settings|install|import|restart|remove-project|close-tab|alias|wsl-shutdown|limit-reset|switch|switch-unknown|auto-switch|memory-reclaim|agent-yolo|wsl|unsaved|setup|releases|uninstall] [--theme light|dark] [--config file.json] [--fake-update [manual:]0.3.0] [--fake-status [error:]text] [--fake-denied] [--fake-changed] [--fake-restartable N] [--fake-peek [N]] [--fake-peek-pinned] [--fake-setup [cli|wsl|alias]] [--fake-long-status] [--check-clipping] [--fake-agent-list [N]] [--fake-command-list [N]] [--fake-new-subtab] [--fake-row-menu [N]] [--fake-rename [N]] [--fake-memory-reclaim gradual|dropcache|disabled|other|old|unknown] [--fake-limits] [--fake-limit-change [seconds]] [--fake-quota] [--fake-dots] [--fake-channel status|question|answered|stale|stale-status] [--fake-save-notice] [--fake-credits [reset]] [--fake-balance]</c>:
 /// renders a window with Avalonia's headless Skia platform. Nothing is shown on the desktop and no
 /// focus changes. The window frame (title bar) is not drawn; only the client area.
 /// </summary>
@@ -17,7 +17,7 @@ internal sealed record ScreenshotOptions(string File, string Window, string? Fak
     string? Section = null, string? FakeMemoryState = null, int? Width = null, int? Height = null, bool FakeOrchestraIdle = false, int? FakeMemorySaved = null,
     bool FakeLongStatus = false, bool CheckClipping = false, string? FakeMemoryReclaim = null, int? FakeAgentList = null, int? FakeCommandList = null,
     bool FakeNewSubTab = false, int? FakeRowMenu = null, bool FakeLimits = false, bool FakeQuota = false, bool FakeDots = false, bool FakeLimitChange = false,
-    string? FakeChannel = null, int? FakeRename = null, bool FakeSaveNotice = false, string? FakeCredits = null);
+    string? FakeChannel = null, int? FakeRename = null, bool FakeSaveNotice = false, string? FakeCredits = null, bool FakeBalance = false);
 
 internal static class Screenshot
 {
@@ -49,7 +49,8 @@ internal static class Screenshot
                 : Value(args, "--fake-channel") is "question" or "answered" or "stale" or "stale-status" ? Value(args, "--fake-channel") : "status",
             !args.Contains("--fake-rename") ? null : int.TryParse(Value(args, "--fake-rename"), out var rename) ? rename : 0,
             args.Contains("--fake-save-notice"),
-            !args.Contains("--fake-credits") ? null : Value(args, "--fake-credits") == "reset" ? "reset" : "");
+            !args.Contains("--fake-credits") ? null : Value(args, "--fake-credits") == "reset" ? "reset" : "",
+            args.Contains("--fake-balance"));
     }
 
     /// <summary>--fake-peek [N]: the status popup of the Nth running or failed sample tab (0: the first).</summary>
@@ -234,6 +235,9 @@ internal static class Screenshot
         // --fake-credits [reset] (#293, implies --fake-limits): codex's default account has used up its week and works on credits of
         // unknown amount; with reset it also has one free reset left, which the status popup offers.
         if (o.FakeCredits is { } credits) { if (!o.FakeLimits) vm.ShowSampleLimitsForAll(); vm.ShowSampleCredits(credits == "reset"); }
+        // --fake-balance (#294, implies --fake-limits): codex's default account on credits with a known balance, claude's default account
+        // with a spend limit in dollars, and fixed exchange rates for the config's currency; no network.
+        if (o.FakeBalance) { if (!o.FakeLimits && o.FakeCredits is null) vm.ShowSampleLimitsForAll(); vm.ShowSampleBalance(); }
         // --fake-update 0.3.0 shows the update prompt as an installed copy would see it, manual:0.3.0 as a copy
         // that cannot update itself (no network, screenshots only).
         if (o.FakeUpdate is { } fake) vm.Update.ShowFake(fake);
@@ -297,7 +301,8 @@ internal static class Screenshot
                         agent.Section = agentSection.EndsWith("-accounts") ? 3 : agentSection.EndsWith("-compact") ? 2 : agentSection.EndsWith("-permissions") || agentSection.EndsWith("-config") ? 1 : 0;
                         if (agentSection.EndsWith("-accounts")) agent.Accounts?.ShowSampleStatus(agent.Cli);
                         // --fake-limits: invented plan limits on the Accounts page (#199); no account file is read.
-                        if (agentSection.EndsWith("-accounts") && o.FakeLimits) agent.Accounts?.ShowSampleLimits(agent.Cli);
+                        if (agentSection.EndsWith("-accounts") && (o.FakeLimits || o.FakeBalance)) agent.Accounts?.ShowSampleLimits(agent.Cli);
+                        if (agentSection.EndsWith("-accounts") && o.FakeBalance) vm.ShowSampleBalance();
                         var profile = agentSection.EndsWith("-cpu") ? "cpu7b" : agentSection.EndsWith("-gpu") ? "gpu35b" : "none";
                         agent.Advice.Profile = agent.Advice.Profiles.FirstOrDefault(p => p.Id == profile) ?? agent.Advice.Profiles[0];
                     }

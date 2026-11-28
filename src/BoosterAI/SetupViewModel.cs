@@ -354,6 +354,10 @@ public sealed partial class MainViewModel
         AccountStatusEnabled = true;
         AccountLimitsEnabled = true;
         CodexResetsEnabled = true;
+        // #294: the cached exchange rates, fetched again at most daily and only while a currency other than USD is chosen.
+        Rates = ExchangeRateService.ForApp();
+        ApplyCurrency();
+        _ = RefreshRatesAsync();
         // #234: the last shown levels are kept next to the config, so the first reading of this run is compared with them.
         LimitAnim = new(ConfigStore.FileNextToConfig("limit-levels.json"));
         ArmLimitAnimations();

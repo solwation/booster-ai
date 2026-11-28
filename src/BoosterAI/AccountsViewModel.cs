@@ -75,6 +75,11 @@ public sealed class AccountRow : Observable
     public string WeekText => LimitText.Used(Limits.Week, _owner.Now, Limits.WeekReset);
     public string CreditsText => LimitText.Credits(Limits.Credits);
     public bool HasCredits => CreditsText.Length > 0;
+    /// <summary>Claude's spend limit (#294): a bar for its used share and "12,40 $ av 50,00 $ (≈ 131 kr av 527 kr, kurs 27 nov) · återställs …".</summary>
+    public bool HasSpend => Limits.Spend is not null;
+    public string SpendLabel => Loc.Get("account.limit.spend");
+    public double SpendPercent => Math.Clamp(Limits.Spend?.UsedPercent ?? 0, 0, 100);
+    public string SpendText => Limits.Spend is { } spend ? LimitText.Spend(spend, _owner.Now) : "";
     /// <summary>"avläst för 8 min sedan": when the agent reported the values; "Ingen avläsning än" before any.</summary>
     public string LimitsAge => Limits.At is { } at ? LimitText.Age(at, _owner.Now) : Loc.Get("account.limit.never");
     public string LimitsTip => Loc.Get("account.limit.tip." + _owner.Cli);
@@ -97,7 +102,7 @@ public sealed class AccountRow : Observable
     internal void RefreshLimits()
     {
         foreach (var name in new[] { nameof(Limits), nameof(SessionLabel), nameof(HasSession), nameof(HasWeek), nameof(ShowSession), nameof(ShowWeek), nameof(SessionPercent), nameof(WeekPercent),
-            nameof(SessionText), nameof(WeekText), nameof(CreditsText), nameof(HasCredits), nameof(LimitsAge),
+            nameof(SessionText), nameof(WeekText), nameof(CreditsText), nameof(HasCredits), nameof(HasSpend), nameof(SpendPercent), nameof(SpendText), nameof(LimitsAge),
             nameof(Resets), nameof(ResetsText), nameof(HasResets), nameof(QuotaExhausted), nameof(CanUseReset),
             nameof(ResetMessage), nameof(HasResetMessage), nameof(ResetFailed) }) Raise(name);
     }
@@ -751,6 +756,7 @@ public sealed partial class MainViewModel
         var now = LimitsClock();
         if (!force && now - _limitsRefreshed < TimeSpan.FromSeconds(5)) return Task.CompletedTask;
         _limitsRefreshed = now;
+        _ = RefreshRatesAsync(); // #294: a daily rate for the chosen currency; nothing to do with USD or a fresh cache
         var used = Tabs.Select(t => t.Llm).Distinct().Where(AccountLimitsProbe.Supports).ToList();
         var status = Setup.Status;
         var idle = Catalog.Llms.Where(c => AccountLimitsProbe.Supports(c) && !used.Contains(c) && (!status.Checked || status.Cli(c)?.Installed == true)).ToList();

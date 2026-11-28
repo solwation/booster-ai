@@ -15,6 +15,10 @@ public sealed partial class TabViewModel
     public string PeekCreditsText => PeekLimit?.CreditsText ?? "";
     public bool HasPeekCredits => PeekCreditsText.Length > 0;
 
+    /// <summary>#294: Claude's spend limit in money, "Utgiftsgräns: 12,40 $ av 50,00 $ (≈ 131 kr av 529 kr, kurs 27 nov)"; empty otherwise.</summary>
+    public string PeekSpendText => PeekLimit?.SpendText ?? "";
+    public bool HasPeekSpend => PeekSpendText.Length > 0;
+
     /// <summary>The compact status column shows "Krediter" in the calmer credits colour instead of the warning one.</summary>
     public bool StatusIndicatorCredits => !IsStatusError && StatusIndicatorText.Length > 0 && StatusIndicatorText != "…" && PeekUsingCredits;
 
@@ -34,7 +38,7 @@ public sealed partial class TabViewModel
     private void RaiseCreditsPeek()
     {
         foreach (var n in new[] { nameof(PeekUsingCredits), nameof(PeekCreditsText), nameof(HasPeekCredits), nameof(StatusIndicatorCredits),
-            nameof(CanPeekUseReset), nameof(PeekUseResetName) }) Raise(n);
+            nameof(CanPeekUseReset), nameof(PeekUseResetName), nameof(PeekSpendText), nameof(HasPeekSpend) }) Raise(n);
     }
 }
 
