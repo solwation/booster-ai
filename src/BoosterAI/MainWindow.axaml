@@ -171,7 +171,7 @@
 
     <!-- Column widths are set in MainWindow.axaml.cs (ProjectColumns): compact or wide, orchestra shown or 0 (#152), and
          the rows' ⋯ (#196). The header is inset like the rows inside their segment (#196), so labels sit over their fields. -->
-    <Grid Grid.Row="2" Classes="project-columns" Loaded="OnProjectGridLoaded" ColumnDefinitions="4,20,46,*,160,200,195,168,32" Margin="5,0,5,6" IsVisible="{Binding HasTabs}">
+    <Grid Grid.Row="2" Classes="project-columns" Loaded="OnProjectGridLoaded" ColumnDefinitions="4,20,46,*,168,200,195,168,32" Margin="5,0,5,6" IsVisible="{Binding HasTabs}">
       <TextBlock Grid.Column="2" Classes="colhead" Text="{local:T col.with}" />
       <TextBlock Grid.Column="3" Classes="colhead" Text="{local:T col.project}" />
       <TextBlock Grid.Column="4" Classes="colhead" Text="{local:T col.status}" />
@@ -223,7 +223,7 @@
                   </ContextMenu>
                 </Border.ContextMenu>
                 <StackPanel>
-                <Grid Classes="project-columns" Loaded="OnProjectGridLoaded" ColumnDefinitions="4,20,46,*,160,200,195,168,32">
+                <Grid Classes="project-columns" Loaded="OnProjectGridLoaded" ColumnDefinitions="4,20,46,*,168,200,195,168,32">
                   <!-- A project's colour stripe; in a group the segment draws it instead, joined across the rows (#196). -->
                   <Border Grid.Column="0" Background="{Binding ColorBrush}" CornerRadius="{StaticResource RadiusSmall}" IsVisible="{Binding !OnCard}" />
                   <Border Grid.Column="1" Classes="grip" PointerPressed="OnTabDragStart"
@@ -294,6 +294,8 @@
                       <ToolTip.Tip>
                         <ToolTip Classes="output"><local:StatusPeekView /></ToolTip>
                       </ToolTip.Tip>
+                      <!-- #309: the usage meters under the remaining share, indented past the dot so the two never meet. -->
+                      <Grid RowDefinitions="Auto,Auto" HorizontalAlignment="Left" VerticalAlignment="Center">
                       <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Center">
                         <local:StatusDotView />
                         <TextBlock Classes="caption status-indicator" Classes.warn="{Binding StatusIndicatorWarn}" Classes.credits="{Binding StatusIndicatorCredits}" Classes.danger="{Binding IsStatusError}"
@@ -302,7 +304,17 @@
                         <TextBlock Classes="caption muted" Text="{Binding StatusDiffText}" Opacity="{Binding StatusDiffOpacity}" IsVisible="{Binding HasStatusDiff}"
                                    VerticalAlignment="Center" Margin="2,0,0,0" IsHitTestVisible="False" />
                       </StackPanel>
+                      <local:QuotaMetersView Grid.Row="1" Margin="20,2,0,0" />
+                      </Grid>
                     </local:StatusPeekButton>
+                    <!-- #309: a tab without a status (never started) still shows its agent's meters, with the same popup on hover. -->
+                    <Panel Grid.Column="0" IsVisible="{Binding !HasStatus}" Opacity="{Binding RowOpacity}" Margin="25,0,0,0" HorizontalAlignment="Left"
+                           VerticalAlignment="Center" ToolTip.ToolTipOpening="OnStatusTipOpening">
+                      <ToolTip.Tip>
+                        <ToolTip Classes="output"><local:StatusPeekView /></ToolTip>
+                      </ToolTip.Tip>
+                      <local:QuotaMetersView Background="Transparent" AutomationProperties.Name="{Binding SelectedAgentChoice.MeterName, FallbackValue=''}" />
+                    </Panel>
                     <!-- Restart is ↻; Continue is a word, shown only when the conversation can be continued (#156). A tab never
                          opened has the Start icon in their place (#198): it starts only that tab, in the open terminal window if any. -->
                     <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
@@ -324,13 +336,14 @@
 
                   <!-- Agent and account in one choice (#194): an agent with accounts besides its default one lists one entry per
                        account, each with the account as a small label after the agent; the others show only the agent. -->
-                  <!-- #221: hovering anywhere over the closed box (meters included) previews the same status popup as the status column. -->
+                  <!-- #221: hovering anywhere over the closed box previews the same status popup as the status column. Its usage meters moved to
+                       the status column (#309), so the closed box holds only the agent, its account and the limit marker, centred. -->
                   <Panel Grid.Column="5" Margin="0,0,12,0" VerticalAlignment="Center" Opacity="{Binding RowOpacity}"
                          ToolTip.ToolTipOpening="OnStatusTipOpening">
                     <ToolTip.Tip>
                       <ToolTip Classes="output"><local:StatusPeekView /></ToolTip>
                     </ToolTip.Tip>
-                    <ComboBox Classes="field agent-choice" Classes.meters="{Binding SelectedAgentChoice.HasMeters, FallbackValue=False}" ItemsSource="{Binding AgentChoices}" SelectedItem="{Binding SelectedAgentChoice}"
+                    <ComboBox Classes="field agent-choice" ItemsSource="{Binding AgentChoices}" SelectedItem="{Binding SelectedAgentChoice}"
                               AutomationProperties.Name="{Binding SelectedAgentChoice.Name}">
                       <ComboBox.ItemTemplate>
                         <DataTemplate x:DataType="local:AgentChoice">
@@ -368,7 +381,7 @@
                                 <Path Classes="missing" Width="11" Height="11" Data="{StaticResource WarningIcon}" />
                               </Border>
                             </Panel>
-                            <!-- #219: the same two meters under the agent name, only in the dropdown entries (the closed box draws its own). -->
+                            <!-- #219: the two meters under the agent name, only in the dropdown entries (the tab's own are in the status column, #309). -->
                             <Panel Grid.Row="1" Grid.ColumnSpan="3" Classes="limit-entry"><StackPanel Spacing="1" Width="64" HorizontalAlignment="Left" Margin="22,2,0,1"
                                         IsVisible="{Binding HasMeters}" Background="Transparent"
                                         ToolTip.Tip="{Binding MeterTip}" AutomationProperties.Name="{Binding MeterName}">
@@ -381,24 +394,6 @@
                         </DataTemplate>
                       </ComboBox.ItemTemplate>
                     </ComboBox>
-                    <!-- Usage meters (#202, #219): two thin bars inside the closed box's bottom edge, the 5 h window on top and the week below,
-                         each filled to its own use; from 80 % in the warning colour, beside the warning icon. A window without a known level
-                         (Unknown or reset) is an empty, muted track. They lie over the box's padding at a fixed place, so neither the box nor
-                         the row grows and every row's tracks have the same length. The tooltip lists both windows; a press opens the box. -->
-                    <Panel Classes="limit-meter" VerticalAlignment="Bottom" Height="7" Margin="11,0,11,1" Background="Transparent"
-                           IsVisible="{Binding SelectedAgentChoice.HasMeters, FallbackValue=False}"
-                           AutomationProperties.Name="{Binding SelectedAgentChoice.MeterName}" PointerPressed="OnLimitMeterPressed">
-                      <StackPanel Spacing="1" VerticalAlignment="Center" IsHitTestVisible="False">
-                        <ProgressBar Classes="limit-meter" Classes.warn="{Binding SelectedAgentChoice.SessionMeterWarn, FallbackValue=False}" Classes.credits="{Binding SelectedAgentChoice.SessionMeterCredits, FallbackValue=False}"
-                                     Classes.unknown="{Binding SelectedAgentChoice.SessionMeterUnknown, FallbackValue=False}" Classes.absent="{Binding SelectedAgentChoice.SessionMeterAbsent, FallbackValue=False}"
-                                     Value="{Binding SessionMeterValue}" Minimum="0" Maximum="100"
-                                     Height="3" MinHeight="3" MinWidth="0" />
-                        <ProgressBar Classes="limit-meter" Classes.warn="{Binding SelectedAgentChoice.WeekMeterWarn, FallbackValue=False}" Classes.credits="{Binding SelectedAgentChoice.WeekMeterCredits, FallbackValue=False}"
-                                     Classes.unknown="{Binding SelectedAgentChoice.WeekMeterUnknown, FallbackValue=False}" Classes.absent="{Binding SelectedAgentChoice.WeekMeterAbsent, FallbackValue=False}"
-                                     Value="{Binding WeekMeterValue}" Minimum="0" Maximum="100"
-                                     Height="3" MinHeight="3" MinWidth="0" />
-                      </StackPanel>
-                    </Panel>
                   </Panel>
                   <ComboBox Grid.Column="6" Classes="field" IsEditable="True" ItemsSource="{Binding Models}"
                             Text="{Binding Model}" IsEnabled="{Binding IsAi}" Opacity="{Binding RowOpacity}"
@@ -446,7 +441,7 @@
                      tooltip has the whole text and when it was reported. Only while the CLI runs and the setting is on. It unfolds and
                      folds away (#292, ExpandPanel) and lies on the row's group card: its subtab group's, or a card of its own. -->
                 <local:ExpandPanel Classes="agent-status-expand" IsExpanded="{Binding ShowAgentStatus}" IsOpen="{Binding AgentStatusOpen, Mode=OneWayToSource}">
-                <Grid Classes="project-columns" Loaded="OnProjectGridLoaded" ColumnDefinitions="4,20,46,*,160,200,195,168,32" Margin="0,0,0,2">
+                <Grid Classes="project-columns" Loaded="OnProjectGridLoaded" ColumnDefinitions="4,20,46,*,168,200,195,168,32" Margin="0,0,0,2">
                   <Panel Grid.Column="3" Grid.ColumnSpan="5" Margin="0,2,12,0">
                     <!-- A stale status (#288) is dimmed and shows its age at the right, outside the text that "…" may cut. -->
                     <Grid ColumnDefinitions="Auto,*,Auto" Classes="agent-status" Classes.stale="{Binding AgentStatusStale}" Background="Transparent"

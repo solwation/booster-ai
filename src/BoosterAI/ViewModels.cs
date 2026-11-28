@@ -862,7 +862,7 @@ public sealed partial class TabViewModel : Observable
     public double StatusDiffOpacity => ShowStatusRemaining && PeekLimit is { } limit ? _owner.LimitAnim.Diff(LimitAnimKey("t"), limit.RemainingPercent, _owner.LimitsClock()).Opacity : 0;
     public bool HasStatusDiff => StatusDiffText.Length > 0;
 
-    /// <summary>The closed Agent box's two meters (#202, #219), counting from the old to the new level after a changed reading (#234).</summary>
+    /// <summary>The tab's two meters in the status column (#202, #219, #309), counting from the old to the new level after a changed reading (#234).</summary>
     public double SessionMeterValue => MeterValue(0, "s");
     public double WeekMeterValue => MeterValue(1, "w");
 
@@ -2985,7 +2985,7 @@ public sealed record AgentChoice(string Llm, string AccountId, string AccountNam
     public string? LimitTip => Limit?.Tip;
     public string LimitName => Limit?.Name ?? "";
     /// <summary>
-    /// The two meters under the agent name (#219): the 5 h window on top, the week below, in the closed box and in each list entry.
+    /// The two meters under the agent name (#219): the 5 h window on top, the week below, in the status column (#309) and in each list entry.
     /// Shown for a limit-capable entry; a window without a known level (unknown or reset, #214) is an empty, muted track.
     /// </summary>
     public bool HasMeters => Limit is not null || Note is not null;

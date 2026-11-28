@@ -1,0 +1,19 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="using:BoosterAI"
+             x:Class="BoosterAI.QuotaMetersView" x:DataType="local:TabViewModel"
+             Classes="quota-meters" HorizontalAlignment="Left" VerticalAlignment="Center"
+             IsVisible="{Binding SelectedAgentChoice.HasMeters, FallbackValue=False}">
+  <!-- The tab's usage meters in the status column (#202, #219, #309): two thin bars, the 5 h window on top and the week below,
+       each filled to its own use and counting to a new level (#234); from 80 % in the warning colour, used up on credits in the
+       calmer credits colour (#293). A window without a known level (Unknown or reset) is an empty, muted track; one the agent
+       does not have keeps its place but is not drawn (#231). Every row's tracks have the same length (Width). -->
+  <StackPanel Spacing="1" Width="{x:Static local:QuotaMetersView.MeterWidth}">
+    <ProgressBar Classes="limit-meter" Classes.warn="{Binding SelectedAgentChoice.SessionMeterWarn, FallbackValue=False}" Classes.credits="{Binding SelectedAgentChoice.SessionMeterCredits, FallbackValue=False}"
+                 Classes.unknown="{Binding SelectedAgentChoice.SessionMeterUnknown, FallbackValue=False}" Classes.absent="{Binding SelectedAgentChoice.SessionMeterAbsent, FallbackValue=False}"
+                 Value="{Binding SessionMeterValue}" Minimum="0" Maximum="100" Height="3" MinHeight="3" MinWidth="0" />
+    <ProgressBar Classes="limit-meter" Classes.warn="{Binding SelectedAgentChoice.WeekMeterWarn, FallbackValue=False}" Classes.credits="{Binding SelectedAgentChoice.WeekMeterCredits, FallbackValue=False}"
+                 Classes.unknown="{Binding SelectedAgentChoice.WeekMeterUnknown, FallbackValue=False}" Classes.absent="{Binding SelectedAgentChoice.WeekMeterAbsent, FallbackValue=False}"
+                 Value="{Binding WeekMeterValue}" Minimum="0" Maximum="100" Height="3" MinHeight="3" MinWidth="0" />
+  </StackPanel>
+</UserControl>

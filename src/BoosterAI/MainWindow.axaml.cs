@@ -42,7 +42,9 @@ public partial class MainWindow : ZoomableWindow
 
     internal static bool IsCompact(double width) => width is > 0 and < 1050;
 
-    internal const int StatusColumnWidth = 160;
+    /// <summary>160 px until #309 moved the usage meters under the remaining share: a closed tab's dot, its meters, ↻ and
+    /// *Continue* now fit side by side (Screenshot's --check-clipping measures it).</summary>
+    internal const int StatusColumnWidth = 168;
 
     internal const int MoreColumnWidth = 32;
 
@@ -402,7 +404,7 @@ public partial class MainWindow : ZoomableWindow
         if (source is null || !(ReferenceEquals(source, row) || row.IsVisualAncestorOf(source))) return false;
         for (var v = source; v is not null && !ReferenceEquals(v, row); v = v.GetVisualParent())
             if (v is Button or ToggleButton or ComboBox or TextBox or MenuItem
-                || v is StyledElement el && (el.Classes.Contains("grip") || el.Classes.Contains("limit-meter") || el.Classes.Contains("agent-status")))
+                || v is StyledElement el && (el.Classes.Contains("grip") || el.Classes.Contains("limit-meter") || el.Classes.Contains("quota-meters") || el.Classes.Contains("agent-status")))
                 return false;
         return true;
     }
@@ -603,18 +605,6 @@ public partial class MainWindow : ZoomableWindow
     private void OnStartTab(object? sender, RoutedEventArgs e)
     {
         if (!_vm.IsClosingAll && (sender as Control)?.DataContext is TabViewModel tab) _vm.StartTab(tab);
-    }
-
-    /// <summary>The usage meter lies over the Agent box's bottom edge (#202); a press on it opens the box, as one beside it would.</summary>
-    private void OnLimitMeterPressed(object? sender, PointerPressedEventArgs e)
-    {
-        if ((sender as Control)?.Parent is Panel panel && panel.Children.OfType<ComboBox>().FirstOrDefault() is { IsEnabled: true } box
-            && e.GetCurrentPoint(box).Properties.IsLeftButtonPressed)
-        {
-            box.Focus();
-            box.IsDropDownOpen = true;
-            e.Handled = true;
-        }
     }
 
     private void OnContinue(object? sender, RoutedEventArgs e)

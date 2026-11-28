@@ -272,7 +272,9 @@
     <Setter Property="BorderBrush" Value="Transparent" />
     <Setter Property="BorderThickness" Value="2" />
     <Setter Property="CornerRadius" Value="{StaticResource RadiusSmall}" />
-    <Setter Property="Padding" Value="3,4" />
+    <!-- #309: 1 px above and below, so the dot, the remaining share and the meters under it fit the 34 px field height (the
+         row does not grow); MinHeight keeps the button's size on rows without meters. -->
+    <Setter Property="Padding" Value="3,1" />
     <Setter Property="MinHeight" Value="28" />
     <Setter Property="HorizontalContentAlignment" Value="Stretch" />
     <Setter Property="VerticalContentAlignment" Value="Center" />
@@ -572,13 +574,13 @@
   <Style Selector="Panel.limit-entry"><Setter Property="IsVisible" Value="False" /></Style>
   <Style Selector="ComboBoxItem Panel.limit-entry"><Setter Property="IsVisible" Value="True" /></Style>
   <Style Selector="ComboBoxItem Panel.limit-closed"><Setter Property="IsVisible" Value="False" /></Style>
+  <!-- #309: the closed box holds only the agent, its account label and the limit marker (the meters are in the status column), so
+       its content is centred: an even padding instead of Fluent's 12,5,0,7, which favours a line of text over an icon and a pill. -->
+  <Style Selector="ComboBox.agent-choice"><Setter Property="Padding" Value="12,6,0,6" /></Style>
   <!-- #221: the closed agent box's content takes no pointer, so its small tips (account, warning) do not compete with the row's
        status popup on the surrounding panel; a press still lands on the box and opens it. -->
-  <!-- #224: with the two meters along the closed box's bottom edge, its content sits 3 px higher (Fluent's padding is 12,5,0,7),
-       so the account label keeps a visible gap above the meters; the box and the row keep their height. -->
-  <Style Selector="ComboBox.agent-choice.meters"><Setter Property="Padding" Value="12,2,0,10" /></Style>
   <Style Selector="ComboBox.agent-choice /template/ ContentControl#ContentPresenter"><Setter Property="IsHitTestVisible" Value="False" /></Style>
-  <!-- The closed Agent box's usage meter (#202): a decorative track, the accent fill, the warning colour from 80 %. -->
+  <!-- The usage meters (#202, #309: in the status column and the Agent list's entries): a track, the accent fill, the warning colour from 80 %. -->
   <Style Selector="ProgressBar.limit-meter">
     <Setter Property="Background" Value="{DynamicResource BorderBrush}" />
   </Style>
