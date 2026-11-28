@@ -37,6 +37,12 @@ internal static class Program
             var compactModels = cfg.AutoCompactMode == AutoCompactPolicy.Auto && tabs.Any(t => t.Llm == "codex")
                 ? AutoCompactModels.ReadCodexAsync(cfg.WslDistro).GetAwaiter().GetResult() : null;
             Accounts.Resolve(cfg, tabs);
+            // The global Claude advisor (#303) goes to every Claude tab, whatever the account, as a launch copies it.
+            foreach (var tab in tabs) tab.Advisor = tab.Llm == "claude" ? cfg.ClaudeAdvisor : null;
+            Console.WriteLine($"claude advisor (Settings > AI agents > Claude, every Claude tab and subtab): {cfg.ClaudeAdvisor}");
+            foreach (var tab in tabs.Where(t => t.Llm == "claude"))
+                Console.WriteLine($"advisor {tab.Name} (model {tab.Model}): " + (AdvisorPolicy.Evaluate(tab.Llm, tab.Model, tab.Advisor) == AdvisorPolicy.Verdict.Ok
+                    ? $"--advisor {tab.Advisor}" : $"not sent ({AdvisorPolicy.Evaluate(tab.Llm, tab.Model, tab.Advisor)}), CLAUDE_CODE_DISABLE_ADVISOR_TOOL=1"));
             foreach (var tab in tabs)
             {
                 var models = compactModels is not null && tab.Llm == "codex" && tab.AccountDirectory is { } home

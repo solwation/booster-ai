@@ -22,8 +22,13 @@ public sealed class TabConfig
     public bool Enabled { get; set; } = true;
     public string Llm { get; set; } = Catalog.DefaultLlm;
     public string Model { get; set; } = Catalog.StandardModel;
-    /// <summary>Claude advisor for this project; Off (the default) also suppresses Claude's saved advisor for the process.</summary>
-    public string Advisor { get; set; } = AdvisorPolicy.Disabled;
+    /// <summary>
+    /// The Claude advisor a launch passes, resolved per launch from <see cref="AppConfig.ClaudeAdvisor"/> (#303) like
+    /// <see cref="CompactTokens"/>; null (Off) in config.json, where an old per-project value (#170) is only read by the one-time
+    /// migration and never written again. Written into a launched tab's session metadata, so a recovered tab compares with it.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Advisor { get; set; }
     /// <summary>Start with <c>/orkester</c> (#152); the start command list's orchestra entry (#255). Wins over <see cref="Command"/>.</summary>
     public bool Orkester { get; set; }
     /// <summary>
@@ -111,8 +116,12 @@ public sealed class AppConfig
     /// nothing and fetches no rate; otherwise one of <see cref="Currencies.All"/>.
     /// </summary>
     public string Currency { get; set; } = Currencies.Usd;
-    /// <summary>Main window: show the Advisor row under Claude projects (#180). Only display; launches never read it.</summary>
-    public bool ShowAdvisor { get; set; }
+    /// <summary>
+    /// Claude's advisor for every Claude tab and subtab, whatever the account (#303): "off" (the default), "opus" or "fable". Passed as
+    /// <c>--advisor</c> only beside an explicit Sonnet or Haiku model (<see cref="AdvisorPolicy"/>). Replaces #180's main-window
+    /// <c>ShowAdvisor</c> switch and per-project <c>Advisor</c>; a config without it is migrated once in <see cref="ConfigStore.Parse"/>.
+    /// </summary>
+    public string ClaudeAdvisor { get; set; } = AdvisorPolicy.Disabled;
     /// <summary>Global CLI zoom in percent of the terminal's default font size; 0 = terminal default (nothing is changed).</summary>
     public int ZoomPercent { get; set; }
     /// <summary>
@@ -229,7 +238,8 @@ public static class ConfigStore
     /// Deserializes a config file and migrates old settings: no "AfterLaunch" but <c>"CloseAfterLaunch": true</c> means close.
     /// The orchestra's Off/On/Run once (#152) keeps its meaning in the start command list (#255): On is the /orkester entry
     /// and Run once stays with it; a Run once stored while the orchestra was off (ignored then) is cleared, so choosing a
-    /// command later does not silently run it once.
+    /// command later does not silently run it once. A config without <see cref="AppConfig.ClaudeAdvisor"/> gets it from the old
+    /// per-project advisors once (#303, <see cref="AdvisorPolicy.Migrate"/>); per-project values are never kept after reading.
     /// </summary>
     public static AppConfig? Parse(string json)
     {
@@ -245,8 +255,12 @@ public static class ConfigStore
             cfg.AutoCompactMode = cfg.AutoCompactSettings.Any(s => AutoCompact.Resolve(s) is not null)
                 ? AutoCompactPolicy.Manual : AutoCompactPolicy.Off;
         cfg.AutoCompactMode = AutoCompactPolicy.Normalize(cfg.AutoCompactMode);
+        if (root.ValueKind == JsonValueKind.Object && !root.TryGetProperty(nameof(AppConfig.ClaudeAdvisor), out _))
+            cfg.ClaudeAdvisor = AdvisorPolicy.Migrate(cfg.Tabs);
+        cfg.ClaudeAdvisor = AdvisorPolicy.NormalizeSetting(cfg.ClaudeAdvisor);
         foreach (var tab in TabGroups.All(cfg.Tabs))
         {
+            tab.Advisor = null;
             tab.Command = StartCommands.OneLine(tab.Command);
             tab.CommandArgs = StartCommands.OneLine(tab.CommandArgs);
             if (!StartCommands.Has(tab)) tab.NonInteractive = false;
@@ -319,7 +333,7 @@ public static class ConfigMerge
         S(c => c.QuotaSaveNoticePercent, (c, v) => c.QuotaSaveNoticePercent = v),
         S(c => c.AutoModelSwitch, (c, v) => c.AutoModelSwitch = v),
         S(c => c.Currency, (c, v) => c.Currency = v),
-        S(c => c.ShowAdvisor, (c, v) => c.ShowAdvisor = v),
+        S(c => c.ClaudeAdvisor, (c, v) => c.ClaudeAdvisor = v),
         S(c => c.ZoomPercent, (c, v) => c.ZoomPercent = v),
         S(c => c.MainZoomPercent, (c, v) => c.MainZoomPercent = v),
         S(c => c.MainZoomAuto, (c, v) => c.MainZoomAuto = v),

@@ -102,7 +102,6 @@ public sealed partial class TabViewModel : Observable
 
     private string _name, _directory, _llm, _model;
     private int _colorIndex;
-    private string _advisor = AdvisorPolicy.Disabled;
     private string _account = "";
     private bool _enabled, _orkester, _nonInteractive;
     private string _command = "", _commandArgs = "";
@@ -118,8 +117,6 @@ public sealed partial class TabViewModel : Observable
         _colorIndex = c.ColorIndex >= 0 ? c.ColorIndex : LegacyIndex(c.Color, index);
         _llm = Catalog.Llms.Contains(c.Llm) ? c.Llm : Catalog.DefaultLlm;
         _model = string.IsNullOrWhiteSpace(c.Model) ? Catalog.StandardModel : c.Model;
-        _advisor = AdvisorPolicy.Normalize(c.Advisor);
-        _advisorPinned = _advisor != AdvisorPolicy.Disabled;
         _orkester = c.Orkester;
         _command = StartCommands.OneLine(c.Command);
         _commandArgs = StartCommands.OneLine(c.CommandArgs);
@@ -218,57 +215,8 @@ public sealed partial class TabViewModel : Observable
     /// <summary>Run the start command once (#255: any command); kept while no command is chosen, shown only with one.</summary>
     public bool NonInteractive { get => _nonInteractive; set { if (Set(ref _nonInteractive, value)) StartCommandChanged(); } }
 
-    /// <summary>Per-project <c>--advisor</c> for claude (#170); a subtab uses its project's.</summary>
-    public string Advisor
-    {
-        get => Parent?.Advisor ?? _advisor;
-        set
-        {
-            if (IsSubTab) return;
-            var v = AdvisorPolicy.Normalize(value);
-            if (Set(ref _advisor, v)) { Raise(nameof(AdvisorChoice)); RaiseAdvisorWarning(); foreach (var t in _owner.Tabs.Where(t => t.Parent == this)) t.RaiseAdvisor(); ChoiceChanged(); }
-        }
-    }
-    /// <summary>The localized editor text is separate from the persisted advisor ID.</summary>
-    public string AdvisorChoice
-    {
-        get => Advisor == AdvisorPolicy.Disabled ? Loc.Get("advisor.off") : Advisor;
-        set => Advisor = value == Loc.Get("advisor.off") ? AdvisorPolicy.Disabled : value;
-    }
-    internal void RaiseAdvisor() { Raise(nameof(Advisor)); Raise(nameof(AdvisorChoice)); ChoiceChanged(); }
-    private void AdvisorInputsChanged() => (Parent ?? this).RaiseAdvisorWarning();
-    /// <summary>The Advisor choice is shown for a claude project only.</summary>
-    public bool CanAdvisor => _llm == "claude";
-    // A chosen advisor keeps its row while the main window's Advisor switch is off, so an active choice is never hidden (#180).
-    // Fixed at load and whenever the switch turns off, so clearing the field while editing does not hide the row mid-edit.
-    private bool _advisorPinned;
-    internal void RaiseAdvisorVisible() => Raise(nameof(AdvisorVisible));
-    internal void PinAdvisor() { _advisorPinned = IsProject && Advisor != AdvisorPolicy.Disabled; Raise(nameof(AdvisorVisible)); }
-    /// <summary>The Advisor row under a claude project: when the main window's switch is on, or this project has an advisor chosen.</summary>
-    public bool AdvisorVisible => IsProject && CanAdvisor && (_owner.ShowAdvisor || _advisorPinned);
-    public IReadOnlyList<string> Advisors => AdvisorPolicy.Choices.Select(a => a == AdvisorPolicy.Disabled ? Loc.Get("advisor.off") : a).ToArray();
-    /// <summary>Why the chosen advisor is not passed (#172), for this project or any of its subtabs; null when it is fine.</summary>
-    public string? AdvisorWarning
-    {
-        get
-        {
-            if (IsSubTab) return null;
-            foreach (var t in new[] { this }.Concat(_owner.Tabs.Where(t => t.Parent == this)))
-            {
-                var key = AdvisorPolicy.Evaluate(t.Llm, t.Model, Advisor) switch
-                {
-                    AdvisorPolicy.Verdict.NotAdvisorModel => "advisor.warn.model",
-                    AdvisorPolicy.Verdict.ExpensiveWorker => "advisor.warn.expensive",
-                    AdvisorPolicy.Verdict.UnknownWorker => "advisor.warn.unknown",
-                    _ => null,
-                };
-                if (key is not null) return Loc.Get(key);
-            }
-            return null;
-        }
-    }
-    public bool HasAdvisorWarning => AdvisorWarning is not null;
-    internal void RaiseAdvisorWarning() { Raise(nameof(AdvisorWarning)); Raise(nameof(HasAdvisorWarning)); }
+    /// <summary>The global Claude advisor changed (#303): a running Claude tab whose launch would now differ shows as changed.</summary>
+    internal void AdvisorChanged() { if (_llm == "claude") ChoiceChanged(); }
     // The model last used per agent and account on this tab (#257); see TabConfig.ModelMemory.
     private readonly Dictionary<string, string> _modelMemory;
     private bool _applyingMemory;
@@ -300,7 +248,6 @@ public sealed partial class TabViewModel : Observable
             var usedFableQuota = UsesFableQuota;
             if (!Set(ref _model, value?.Trim() ?? "")) return;
             if (!_applyingMemory) RememberModel();
-            AdvisorInputsChanged();
             if (usedFableQuota != UsesFableQuota) AccountQuotaChoiceChanged();
             ChoiceChanged();
         }
@@ -554,10 +501,6 @@ public sealed partial class TabViewModel : Observable
             Dispatcher.UIThread.Post(RaiseLlms);
             Raise(nameof(Models));
             Raise(nameof(IsAi));
-            Raise(nameof(CanAdvisor));
-            Raise(nameof(AdvisorVisible));
-            _owner.AdvisorSwitchChanged();
-            AdvisorInputsChanged();
             Raise(nameof(CanOrkester));
             Raise(nameof(CanInstallOrkester));
             _owner.CheckCommands(this);
@@ -667,13 +610,19 @@ public sealed partial class TabViewModel : Observable
     /// <summary>The LLM or model differs from what the running tab was started with.</summary>
     public bool IsChanged => IsRunning && LaunchedAs is { } l && l.Llm != Catalog.ShellOnly
         && (l.Llm != Llm || l.Model != (string.IsNullOrWhiteSpace(Model) ? Catalog.StandardModel : Model)
-            // A pre-upgrade Standard launch may still inherit an advisor until it is restarted.
-            || (Llm == "claude" && l.Advisor != Advisor)
+            || (Llm == "claude" && AdvisorDiffers(l))
             || l.AccountDirectory != AccountDirectory
             || l.CompactTokens != _owner.CompactTokens(Llm, Model, Orkester && CanOrkester, AccountDirectory));
     /// <summary>The chosen account's directory as a launch passes it; null for the default account.</summary>
     private string? AccountDirectory => _owner.AccountDirectory(_llm, _account);
-    private static string NormalAdvisor(string? a) => AdvisorPolicy.Normalize(a);
+    /// <summary>
+    /// The advisor a restart would pass differs from the running one (#303: compared as passed, so an Opus tab, which never gets one,
+    /// is not marked by a change of the global setting). A pre-upgrade Standard launch may still inherit an advisor until it is restarted.
+    /// </summary>
+    private bool AdvisorDiffers(TabConfig l) =>
+        l.Advisor?.Trim().Equals(Catalog.StandardModel, StringComparison.OrdinalIgnoreCase) == true
+        || AdvisorPolicy.Effective(l.Llm, l.Model, l.Advisor)
+            != AdvisorPolicy.Effective(Llm, string.IsNullOrWhiteSpace(Model) ? Catalog.StandardModel : Model, _owner.ClaudeAdvisor);
 
     /// <summary>"Starta om när den är ledig" is waiting for the CLI's next idle.</summary>
     public bool PendingRestart
@@ -1030,7 +979,9 @@ public sealed partial class TabViewModel : Observable
     public TabConfig ToConfig(bool forLaunch) => new()
     {
         Id = Id, Expanded = Expanded, Name = Name.Trim(), Color = Color, ColorIndex = _colorIndex, Directory = Directory.Trim(), Enabled = Enabled,
-        Llm = Llm, Model = string.IsNullOrWhiteSpace(Model) ? Catalog.StandardModel : Model, Advisor = NormalAdvisor(Advisor),
+        Llm = Llm, Model = string.IsNullOrWhiteSpace(Model) ? Catalog.StandardModel : Model,
+        // The global advisor (#303) for every Claude launch, whatever the account; never saved per tab.
+        Advisor = forLaunch && Llm == "claude" ? _owner.ClaudeAdvisor : null,
         Orkester = forLaunch ? Orkester && CanOrkester : Orkester,
         Command = Orkester ? "" : _command,
         CommandArgs = StartCommands.OneLine(_commandArgs),
@@ -1086,9 +1037,6 @@ public sealed partial class MainViewModel : Observable
         }
         _projects = Tabs.Where(t => t.IsProject).ToArray();
         _visibleTabs = Tabs.ToArray();
-        // An existing chosen advisor starts with the switch on, so the switch and the visible rows agree (#180).
-        if (_projects.Any(p => p.CanAdvisor && p.Advisor != AdvisorPolicy.Disabled)) cfg.ShowAdvisor = true;
-        AdvisorSwitchChanged();
         OrchestraColumnChanged();
         Tabs.CollectionChanged += (_, _) => TabsChanged();
         ApplyCurrency(); // #294: amounts follow the saved currency choice
@@ -1295,28 +1243,6 @@ public sealed partial class MainViewModel : Observable
         get => QuotaWarnings.Normalize(_cfg.QuotaSaveNoticePercent);
         set { if (value is { } v) _cfg.QuotaSaveNoticePercent = QuotaWarnings.Normalize((int)Math.Round(v)); Raise(); }
     }
-    /// <summary>The main window's Advisor switch (#180): shows the Advisor row under every Claude project.</summary>
-    public bool ShowAdvisor
-    {
-        get => _cfg.ShowAdvisor;
-        set
-        {
-            if (_cfg.ShowAdvisor == value) return;
-            _cfg.ShowAdvisor = value;
-            Raise();
-            foreach (var p in Projects) p.PinAdvisor();
-        }
-    }
-    /// <summary>The Advisor switch shows only while some project runs claude; it has nothing to show otherwise.</summary>
-    public bool CanShowAdvisor => _canShowAdvisor;
-    private bool _canShowAdvisor;
-    internal void AdvisorSwitchChanged()
-    {
-        var can = _projects.Any(p => p.CanAdvisor);
-        if (can == _canShowAdvisor) return;
-        _canShowAdvisor = can;
-        Raise(nameof(CanShowAdvisor));
-    }
     public bool AutoUpdateClis { get => _cfg.AutoUpdateClis; set { _cfg.AutoUpdateClis = value; Raise(); } }
     public bool ShowTabLogo { get => _cfg.ShowTabLogo; set { _cfg.ShowTabLogo = value; Raise(); } }
     public bool TabStatusChannel { get => _cfg.TabStatusChannel; set { _cfg.TabStatusChannel = value; Raise(); RaiseChannels(); } }
@@ -1505,7 +1431,6 @@ public sealed partial class MainViewModel : Observable
         if (!_projects.SequenceEqual(projects))
         {
             _projects = projects;
-            AdvisorSwitchChanged();
             Raise(nameof(Projects));
         }
         var visible = Tabs.ToArray();
@@ -1797,10 +1722,10 @@ public sealed partial class MainViewModel : Observable
         foreach (var editor in _compactEditors.Values) editor.UpdateSettings(_cfg.AutoCompactSettings);
         RefreshCompactMode();
         foreach (var name in new[] { nameof(WslDistro), nameof(LinuxTerminal), nameof(ProjectSearchRoot), nameof(CanResetProjectSearchRoot), nameof(Theme), nameof(SelectedTheme), nameof(SelectedLanguage),
-            nameof(SelectedAppearance), nameof(SelectedAfterLaunch), nameof(MinimizeToTray), nameof(Notifications), nameof(ApprovalNotifications), nameof(SoundEffects), nameof(QuotaWarn), nameof(QuotaWarnPercent), nameof(QuotaSaveNotice), nameof(QuotaSaveNoticePercent), nameof(AutoModelSwitch), nameof(SelectedCurrency), nameof(CurrencyRateText), nameof(HasCurrencyRateText), nameof(CurrencyNoRate), nameof(ShowAdvisor), nameof(SelectedZoom), nameof(AutoUpdateClis), nameof(ShowTabLogo), nameof(MainZoomAuto), nameof(TabStatusChannel), nameof(AutoClearIdle), nameof(AutoClearMinutes), nameof(CheckForUpdates) })
+            nameof(SelectedAppearance), nameof(SelectedAfterLaunch), nameof(MinimizeToTray), nameof(Notifications), nameof(ApprovalNotifications), nameof(SoundEffects), nameof(QuotaWarn), nameof(QuotaWarnPercent), nameof(QuotaSaveNotice), nameof(QuotaSaveNoticePercent), nameof(AutoModelSwitch), nameof(SelectedCurrency), nameof(CurrencyRateText), nameof(HasCurrencyRateText), nameof(CurrencyNoRate), nameof(SelectedZoom), nameof(AutoUpdateClis), nameof(ShowTabLogo), nameof(MainZoomAuto), nameof(TabStatusChannel), nameof(AutoClearIdle), nameof(AutoClearMinutes), nameof(CheckForUpdates) })
             Raise(name);
         foreach (var t in Tabs) t.RaiseColor();
-        foreach (var p in Projects) p.RaiseAdvisorVisible();
+        ClaudeAdvisorChanged();
         RaiseChannels();
         RaiseMainZoom();
         if (Money.Currency != Currencies.Normalize(_cfg.Currency)) { ApplyCurrency(); MoneyChanged(); }
@@ -2531,6 +2456,7 @@ public sealed partial class MainViewModel : Observable
         };
         cfg.Tabs[0].Enabled = true;
         cfg.Tabs[0].Name = tab.Name.Trim() + " (" + Loc.Get("tab.installSuffix") + ")";
+        if (cfg.Tabs[0].Llm == "claude") cfg.Tabs[0].Advisor = ClaudeAdvisor; // #303: every Claude tab
         // Tracked like a started tab (not monitored), so its agent gets the same --settings, e.g. agy's quota status line (#212).
         TabTrack? track = null;
         try

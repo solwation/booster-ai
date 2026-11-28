@@ -217,7 +217,7 @@ public static class Launcher
         if (resume && tab.Llm == "aider") args.Add("--restore-chat-history");
         if (tab.Model != Catalog.StandardModel) args.Add("--model " + Quote(tab.Model));
         if (AdvisorPolicy.Evaluate(tab.Llm, tab.Model, tab.Advisor) == AdvisorPolicy.Verdict.Ok)
-            args.Add("--advisor " + Quote(tab.Advisor));
+            args.Add("--advisor " + Quote(tab.Advisor!));
         // One-shot mode applies to the start command only; a given prompt (the install) stays interactive.
         var once = IsOneShot(tab, prompt, resume);
         // A resumed conversation gets no first prompt: it already ran its start command or the install.

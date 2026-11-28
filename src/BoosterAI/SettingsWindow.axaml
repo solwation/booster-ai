@@ -675,6 +675,23 @@
                         <StackPanel Spacing="16" IsVisible="{Binding IsInstalled}">
                           <StackPanel Spacing="14" IsVisible="{Binding IsOverview}">
                             <TextBlock Text="{Binding Description}" Classes="muted" TextWrapping="Wrap" />
+                            <!-- Claude's advisor (#303): one global choice for every Claude tab and subtab, whatever the account. -->
+                            <Border Classes="agent-group" IsVisible="{Binding IsClaude}">
+                              <StackPanel Spacing="8">
+                                <TextBlock Text="{local:T advisor.label}" FontWeight="SemiBold" />
+                                <CheckBox Content="{local:T advisor.setting.on}" IsChecked="{Binding $parent[Window].((local:MainViewModel)DataContext).ClaudeAdvisorOn}" />
+                                <WrapPanel>
+                                  <TextBlock Text="{local:T advisor.setting.model}" VerticalAlignment="Center" Margin="0,0,12,0" />
+                                  <ComboBox ItemsSource="{Binding $parent[Window].((local:MainViewModel)DataContext).ClaudeAdvisorModels}"
+                                            SelectedItem="{Binding $parent[Window].((local:MainViewModel)DataContext).SelectedClaudeAdvisorModel}"
+                                            IsEnabled="{Binding $parent[Window].((local:MainViewModel)DataContext).ClaudeAdvisorOn}" MinWidth="160"
+                                            AutomationProperties.Name="{local:T advisor.setting.model}">
+                                    <ComboBox.ItemTemplate><DataTemplate x:DataType="local:ClaudeAdvisorChoice"><TextBlock Text="{Binding Label}" /></DataTemplate></ComboBox.ItemTemplate>
+                                  </ComboBox>
+                                </WrapPanel>
+                                <TextBlock Text="{local:T advisor.setting.rule}" Classes="muted caption" TextWrapping="Wrap" />
+                              </StackPanel>
+                            </Border>
                             <Button Classes="agent-card" Click="OnAgentSection" Tag="1" HorizontalAlignment="Stretch">
                               <Grid ColumnDefinitions="*,Auto"><StackPanel Spacing="5"><TextBlock Text="{local:T agents.section.permissions}" FontWeight="SemiBold" /><TextBlock Text="{Binding CurrentModeText}" Classes="muted" /></StackPanel><TextBlock Grid.Column="1" Text="›" FontSize="20" VerticalAlignment="Center" /></Grid>
                             </Button>

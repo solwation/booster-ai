@@ -20,6 +20,8 @@ public sealed class AgentInfo : Observable
     public CliStatus Detected { get; private set; }
     private bool _statusKnown = true;
     public string Cli => Detected.Cli;
+    /// <summary>Claude's page has the global advisor setting (#303).</summary>
+    public bool IsClaude => Cli == "claude";
     public string Name => Loc.Display("llm", Cli);
     public string DisplayName => Cli switch { "claude" => "Claude Code", "codex" => "Codex", "agy" => "Antigravity", "aider" => "Aider", "interpreter" => "Open Interpreter", "openhands" => "OpenHands", _ => Name };
     private int _section;

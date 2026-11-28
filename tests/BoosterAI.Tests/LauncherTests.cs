@@ -114,8 +114,8 @@ public class LauncherTests
         Assert.Equal(sent, Launcher.TabScript(new TabConfig { Directory = "~/p", Llm = "claude", Model = worker, Advisor = advisor }).Contains("--advisor"));
 
     [Fact]
-    public void AdvisorChoicesAreOffOpusAndFableOnly() =>
-        Assert.All(AdvisorPolicy.Choices.Where(c => c != AdvisorPolicy.Disabled), c => Assert.True(AdvisorPolicy.IsAdvisorModel(c)));
+    public void AdvisorChoicesAreOpusAndFableOnly() =>
+        Assert.Equal(["opus", "fable"], AdvisorPolicy.Models.Where(AdvisorPolicy.IsAdvisorModel));
 
     [Fact]
     public void ClaudeAdvisorFollowsARestartThatContinues()
