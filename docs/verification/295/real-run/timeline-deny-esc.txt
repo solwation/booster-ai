@@ -1,0 +1,6 @@
+1795889231858 permission prompt visible
+1795889237910 approval logged (6.1 s after the prompt showed)
+1795889238910 answer b'\x1b'
+1795889259089 nothing after 20 s; log tail: 1795889237856 approval msg=eyJzZXNzaW9uX2lkIjoiMGZhMzgwODctY
+1795889259089 typing a key in the tab (no bs_pty here, so it is not logged)
+1795889259089 end state=stuck

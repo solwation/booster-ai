@@ -1,0 +1,7 @@
+1795889207935 onboarding screen (trustthisfolder) -> b'\x1b[B'
+1795889210345 permission prompt visible
+1795889216460 approval logged (6.1 s after the prompt showed)
+1795889217460 answer 1 (Yes)
+1795889217613 resumed logged (0.2 s after the answer)
+1795889218844 stop logged: 1795889218837 idle
+1795889218844 end state=done
