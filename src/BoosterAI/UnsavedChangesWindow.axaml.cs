@@ -7,7 +7,7 @@ namespace BoosterAI;
 /// Asks what to do with edits that Done or close would otherwise lose (#188): Save, Discard or Cancel (the default).
 /// A draft that cannot be saved (invalid) is listed, Save then only writes the others.
 /// </summary>
-public partial class UnsavedChangesWindow : Window
+public partial class UnsavedChangesWindow : ZoomableWindow
 {
     // Required by the XAML previewer.
     public UnsavedChangesWindow() : this([]) { }

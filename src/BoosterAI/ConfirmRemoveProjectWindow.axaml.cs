@@ -4,7 +4,7 @@ using Avalonia.Interactivity;
 namespace BoosterAI;
 
 /// <summary>Confirms removing configuration for an inactive project group; cancellation is the default.</summary>
-public partial class ConfirmRemoveProjectWindow : Window
+public partial class ConfirmRemoveProjectWindow : ZoomableWindow
 {
     public ConfirmRemoveProjectWindow() : this(new ProjectRemovalConfirmation("", 0)) { }
 

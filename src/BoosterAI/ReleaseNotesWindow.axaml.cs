@@ -11,7 +11,7 @@ namespace BoosterAI;
 /// What's new in BoosterAI (#252): opened by "Show more" in the update bar and the version link, with the same
 /// from/to as the release page. Links (issues, docs, screenshots, "Open in browser") open in the browser.
 /// </summary>
-public partial class ReleaseNotesWindow : Window
+public partial class ReleaseNotesWindow : ZoomableWindow
 {
     private readonly ReleaseNotesViewModel _vm;
     private readonly CancellationTokenSource _closing = new();

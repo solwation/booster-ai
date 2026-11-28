@@ -3,7 +3,7 @@ using Avalonia.Interactivity;
 
 namespace BoosterAI;
 
-public partial class CloseAllWindow : Window
+public partial class CloseAllWindow : ZoomableWindow
 {
     private readonly CloseAllOperation _operation;
     public CloseAllWindow() : this(new MainViewModel(new AppConfig()).PrepareCloseAll()) { }

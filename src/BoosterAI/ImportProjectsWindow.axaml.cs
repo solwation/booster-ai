@@ -5,7 +5,7 @@ using Avalonia.Platform.Storage;
 namespace BoosterAI;
 
 /// <summary>"Hitta projekt": lists git/AI project folders under Documents; closes with the ones to import.</summary>
-public partial class ImportProjectsWindow : Window
+public partial class ImportProjectsWindow : ZoomableWindow
 {
     private readonly ImportViewModel _vm;
 

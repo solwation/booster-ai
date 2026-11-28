@@ -5,7 +5,7 @@ using Avalonia.Platform.Storage;
 namespace BoosterAI;
 
 /// <summary>Edits which projects open as tabs; changes apply live and are saved on close.</summary>
-public partial class SettingsWindow : Window
+public partial class SettingsWindow : ZoomableWindow
 {
     private readonly MainViewModel _vm;
 
@@ -16,6 +16,7 @@ public partial class SettingsWindow : Window
     {
         _vm = vm;
         DataContext = vm;
+        ZoomState = vm.WindowZoom;
         InitializeComponent();
         TabsControl.SelectionChanged += (_, e) =>
         {

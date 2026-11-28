@@ -3,7 +3,7 @@ using Avalonia.Interactivity;
 
 namespace BoosterAI;
 
-public partial class LocalModelWindow : Window
+public partial class LocalModelWindow : ZoomableWindow
 {
     private readonly CancellationTokenSource _lifetime = new();
     private readonly LocalModelViewModel _vm;

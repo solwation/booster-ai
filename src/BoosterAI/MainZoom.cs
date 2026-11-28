@@ -3,11 +3,11 @@ using Avalonia.Input;
 
 namespace BoosterAI;
 
-/// <summary>What a key press asks of the main window zoom (#298).</summary>
+/// <summary>What a key press asks of the window zoom (#298, #304).</summary>
 public enum ZoomKey { None, In, Out, Reset }
 
 /// <summary>
-/// The main window's own zoom (#298): the whole window content scales in fixed steps, saved as
+/// The window zoom (#298), shared by every BoosterAI window (#304): the whole window content scales in fixed steps, saved as
 /// <see cref="AppConfig.MainZoomPercent"/>. Separate from <see cref="AppConfig.ZoomPercent"/>, the CLI font size in the tabs.
 /// </summary>
 public static class MainZoom
@@ -66,9 +66,10 @@ public static class MainZoom
     /// which would scroll by that pixel and show a scroll bar.
     /// </summary>
     public static Size LayoutSize(Size viewport, double scale, Size minimum) =>
-        new(Math.Max(minimum.Width, Fit(viewport.Width, scale)), Math.Max(minimum.Height, Fit(viewport.Height, scale)));
+        new(LayoutLength(viewport.Width, scale, minimum.Width), LayoutLength(viewport.Height, scale, minimum.Height));
 
-    private static double Fit(double length, double scale) => Math.Floor(length / scale + 1e-9);
+    /// <summary>One direction of <see cref="LayoutSize"/>.</summary>
+    public static double LayoutLength(double viewport, double scale, double minimum) => Math.Max(minimum, Math.Floor(viewport / scale + 1e-9));
 
     /// <summary>The automatic factor never zooms out further than this (#301): the text must stay readable.</summary>
     public const double AutoFloor = 0.67;

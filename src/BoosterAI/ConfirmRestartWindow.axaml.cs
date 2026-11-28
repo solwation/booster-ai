@@ -9,7 +9,7 @@ public enum RestartChoice { Cancel, Now, WhenIdle }
 /// Asks before a changed tab is restarted while its CLI works on a turn (or when that cannot be told):
 /// now (the turn is interrupted), when it is idle (only when idle can be detected), or not at all.
 /// </summary>
-public partial class ConfirmRestartWindow : Window
+public partial class ConfirmRestartWindow : ZoomableWindow
 {
     // Required by the XAML previewer.
     public ConfirmRestartWindow() : this(new TabViewModel(new TabConfig(), new MainViewModel(new AppConfig()), 0)) { }

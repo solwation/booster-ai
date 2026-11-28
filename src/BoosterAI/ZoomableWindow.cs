@@ -1,0 +1,310 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.ApplicationLifetimes;
+using Avalonia.Input;
+using Avalonia.Interactivity;
+using Avalonia.Layout;
+using Avalonia.Media;
+using Avalonia.Threading;
+
+namespace BoosterAI;
+
+/// <summary>
+/// The app-wide window zoom (#304): the user's own level (the saved <see cref="AppConfig.MainZoomPercent"/>) and the automatic
+/// setting (<see cref="AppConfig.MainZoomAuto"/>), which every <see cref="ZoomableWindow"/> follows live. The main view model owns
+/// it: it pushes each change here and applies the zoom keys pressed in any window, so there is one saved level for all windows.
+/// Each window multiplies the level by its own screen's factor (#301).
+/// </summary>
+public sealed class WindowZoomState
+{
+    /// <summary>
+    /// The running app's state, which the dialogs follow unless given another; the app and <c>--screenshot</c> set it to the main
+    /// view model's. Until then the level is 100 % and the zoom keys do nothing.
+    /// </summary>
+    public static WindowZoomState App { get; set; } = new(null);
+
+    private readonly Func<ZoomKey, bool>? _apply;
+
+    /// <param name="apply">Applies a zoom key to the saved level (the owner's job, which then calls <see cref="Update"/>); null ignores keys.</param>
+    public WindowZoomState(Func<ZoomKey, bool>? apply, int percent = MainZoom.Default, bool auto = true)
+    {
+        _apply = apply;
+        Percent = MainZoom.Normalize(percent);
+        Auto = auto;
+    }
+
+    /// <summary>The user's own level, one of <see cref="MainZoom.Steps"/>.</summary>
+    public int Percent { get; private set; }
+
+    /// <summary>Whether each window adjusts the level to its screen (#301).</summary>
+    public bool Auto { get; private set; }
+
+    /// <summary>Raised when <see cref="Percent"/> or <see cref="Auto"/> changes.</summary>
+    public event EventHandler? Changed;
+
+    public void Update(int percent, bool auto)
+    {
+        percent = MainZoom.Normalize(percent);
+        if (percent == Percent && auto == Auto) return;
+        Percent = percent;
+        Auto = auto;
+        Changed?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>Applies Ctrl+Plus/Minus/0 from any window; true when it was a zoom key the owner took (even at a limit).</summary>
+    public bool Apply(ZoomKey key) => key != ZoomKey.None && _apply?.Invoke(key) == true;
+
+    /// <summary>The level a window on a screen with <paramref name="screenFactor"/> shows (<see cref="MainZoom.Effective"/>).</summary>
+    public int EffectivePercent(double screenFactor) => MainZoom.Effective(Percent, Auto ? screenFactor : 1);
+}
+
+/// <summary>
+/// A window whose whole content follows the window zoom (#298, #304): the content set in XAML or code is wrapped in a
+/// ScrollViewer, a LayoutTransformControl that scales it, and a root laid out at the visible size divided by the zoom (never
+/// below the window's 100 % minimum size), so text, icons and layout grow together and anything that does not fit scrolls
+/// instead of being clipped. A size-to-content direction stays automatic. Ctrl+Plus/Minus/0 in the window change the one saved
+/// level (<see cref="WindowZoomState"/>), and every open window follows. The automatic factor (#301) is this window's own,
+/// from the screen it is on. A dialog's start and minimum size are its XAML sizes times the zoom, within the screen's working
+/// area, so it does not open clipped; the main window keeps its remembered size instead (<see cref="ScalesWindowSize"/>).
+/// Popups (menus, dropdowns, tooltips, the status popup) are separate top levels and keep their normal size.
+/// </summary>
+public class ZoomableWindow : Window
+{
+    private readonly ScrollViewer _scroll;
+    private readonly LayoutTransformControl _host;
+    private readonly Border _root;
+    private bool _wrapping;
+    private bool _opening;
+    private WindowZoomState? _following;
+    private Size _baseSize = new(double.NaN, double.NaN);
+    private Size _baseMin;
+    private bool _baseCaptured;
+
+    public ZoomableWindow()
+    {
+        _root = new Border { Name = "ZoomRoot" };
+        _host = new LayoutTransformControl
+        {
+            Name = "ZoomHost", HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, Child = _root,
+        };
+        _scroll = new ScrollViewer
+        {
+            Name = "ZoomScroll", HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto,
+            VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto, Content = _host,
+        };
+        _scroll.SizeChanged += (_, e) => ApplyZoomLayout(e.NewSize);
+        AddHandler(KeyDownEvent, OnZoomKeyDown);
+        AddHandler(WindowOpenedEvent, (_, _) => OnOpening());
+        Closed += (_, _) => Follow(null);
+        TrackScreenFactor();
+    }
+
+    /// <summary>The zoom this window follows; null means <see cref="WindowZoomState.App"/>. Set it before the window opens.</summary>
+    public WindowZoomState? ZoomState { get; set; }
+
+    protected WindowZoomState Zoom => ZoomState ?? WindowZoomState.App;
+
+    /// <summary>The automatic factor of the screen this window is on (#301): below 1 on a screen sparser than the densest one.</summary>
+    public double ScreenZoomFactor { get; private set; } = 1;
+
+    /// <summary>The scale the content is drawn at now.</summary>
+    public double ZoomScale { get; private set; } = 1;
+
+    /// <summary>The content as set in XAML or code, inside the zoom wrapper.</summary>
+    public Control? ZoomContent => _root.Child;
+
+    /// <summary>Tests: the screen factor this window reads instead of its real screen's.</summary>
+    internal Func<double>? ScreenFactorSource { get; set; }
+
+    /// <summary>Screenshots render headless at factor 1, whatever screens the machine has (#301).</summary>
+    private bool ReadsScreenFactor => ScreenFactorSource is not null || !Screenshot.Active;
+
+    /// <summary>Whether the start and minimum size follow the zoom; the main window keeps its own size (#298).</summary>
+    protected virtual bool ScalesWindowSize => true;
+
+    /// <summary>The width the content is laid out at: the window's own width at 100 %, more when zoomed out, less when zoomed in.</summary>
+    protected double ZoomLayoutWidth => double.IsNaN(_root.Width) ? Bounds.Width : _root.Width;
+
+    /// <summary>The scale to draw at; the main window takes its view model's, which its zoom control shows.</summary>
+    protected virtual double ComputeZoomScale() => Zoom.EffectivePercent(ScreenZoomFactor) / 100.0;
+
+    /// <summary>Called when this window's screen factor changes.</summary>
+    protected virtual void OnScreenZoomFactorChanged() { }
+
+    /// <summary>Called after the content's layout size was set.</summary>
+    protected virtual void OnZoomLayout() { }
+
+    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
+    {
+        base.OnPropertyChanged(change);
+        if (change.Property != ContentProperty || _wrapping || ReferenceEquals(change.NewValue, _scroll)) return;
+        _wrapping = true;
+        try
+        {
+            // The new content leaves the window before it enters the wrapper: a control has one logical parent.
+            Content = _scroll;
+            _root.Child = change.NewValue as Control ?? (change.NewValue is null ? null : new ContentControl { Content = change.NewValue });
+        }
+        finally { _wrapping = false; }
+    }
+
+    /// <summary>
+    /// Raised at the start of Show/ShowDialog, before the window is measured, sized and placed: the zoom and the start size are
+    /// set here so the first layout already has them. The screen is the active window's (the owner, for a dialog) until the window
+    /// has opened and knows its own.
+    /// </summary>
+    private void OnOpening()
+    {
+        _opening = true;
+        try
+        {
+            Follow(Zoom);
+            if (!_baseCaptured)
+            {
+                _baseCaptured = true;
+                _baseSize = new Size(Width, Height);
+                _baseMin = new Size(MinWidth, MinHeight);
+            }
+            if (ReadsScreenFactor) SetScreenFactor(ReadScreenFactor(OpeningScreenWindow()), apply: false);
+            ApplyZoom(start: true);
+        }
+        finally { _opening = false; }
+    }
+
+    private void Follow(WindowZoomState? state)
+    {
+        if (ReferenceEquals(state, _following)) return;
+        if (_following is not null) _following.Changed -= OnZoomStateChanged;
+        _following = state;
+        if (state is not null) state.Changed += OnZoomStateChanged;
+    }
+
+    private void OnZoomStateChanged(object? sender, EventArgs e) => ApplyZoom();
+
+    /// <summary>Applies the current zoom: the scale, a dialog's minimum size (and its size where it is fixed), and the layout size.</summary>
+    protected void ApplyZoom() => ApplyZoom(start: false);
+
+    private void ApplyZoom(bool start)
+    {
+        var scale = ComputeZoomScale();
+        ZoomScale = scale;
+        if (_host.LayoutTransform is not ScaleTransform { ScaleX: var x, ScaleY: var y } || x != scale || y != scale)
+            _host.LayoutTransform = new ScaleTransform(scale, scale);
+        if (ScalesWindowSize && _baseCaptured) ScaleWindowSize(scale, start);
+        var viewport = _scroll.Bounds.Size;
+        ApplyZoomLayout(start || viewport.Width <= 0 ? new Size(Width, Height) : viewport);
+    }
+
+    /// <summary>
+    /// A dialog's minimum size is its 100 % minimum times the zoom; its start size, and later the size of a fixed-size dialog,
+    /// its 100 % size times the zoom. Both stay within the screen's working area; a size-to-content direction is left to the
+    /// window, which the platform already keeps within the working area. A resizable dialog keeps the size it has when the
+    /// zoom changes while it is open, as the main window does, growing only to a larger minimum.
+    /// </summary>
+    private void ScaleWindowSize(double scale, bool start)
+    {
+        var work = WorkingArea(start ? OpeningScreenWindow() : this);
+        var size = WindowSizes.Scaled(_baseSize, _baseMin, scale, work);
+        MinWidth = size.MinWidth;
+        MinHeight = size.MinHeight;
+        var resize = start || !CanResize;
+        if (!SizeToContent.HasFlag(SizeToContent.Width) && !double.IsNaN(size.Width) && (resize || Width < size.MinWidth))
+            Width = resize ? size.Width : size.MinWidth;
+        if (!SizeToContent.HasFlag(SizeToContent.Height) && !double.IsNaN(size.Height) && (resize || Height < size.MinHeight))
+            Height = resize ? size.Height : size.MinHeight;
+    }
+
+    /// <summary>
+    /// The content is laid out at the visible size divided by the zoom, at least the 100 % minimum size; a size-to-content
+    /// direction stays automatic, so the window takes the scaled content's size there.
+    /// </summary>
+    private void ApplyZoomLayout(Size viewport)
+    {
+        var minimum = ScalesWindowSize && _baseCaptured ? _baseMin : new Size(MinWidth, MinHeight);
+        _root.Width = SizeToContent.HasFlag(SizeToContent.Width) ? double.NaN
+            : viewport.Width > 0 ? MainZoom.LayoutLength(viewport.Width, ZoomScale, minimum.Width) : _root.Width;
+        _root.Height = SizeToContent.HasFlag(SizeToContent.Height) ? double.NaN
+            : viewport.Height > 0 ? MainZoom.LayoutLength(viewport.Height, ZoomScale, minimum.Height) : _root.Height;
+        OnZoomLayout();
+    }
+
+    private void OnZoomKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (!e.Handled && Zoom.Apply(MainZoom.Command(e.Key, e.KeyModifiers))) e.Handled = true;
+    }
+
+    /// <summary>
+    /// The automatic window zoom (#301), per window (#304): recomputes this window's screen factor when it opens, moves (onto
+    /// another screen), changes scaling, and when screens are connected, removed or rescaled. Nothing changes unless the factor does.
+    /// </summary>
+    private void TrackScreenFactor()
+    {
+        void Update()
+        {
+            if (WindowState == WindowState.Minimized || !ReadsScreenFactor) return;
+            SetScreenFactor(ReadScreenFactor(this), apply: true);
+        }
+        void OnScreensChanged(object? sender, EventArgs e) => Dispatcher.UIThread.Post(Update);
+        Opened += (_, _) => Update();
+        PositionChanged += (_, _) => Update();
+        ScalingChanged += (_, _) => Update();
+        PropertyChanged += (_, e) => { if (e.Property == WindowStateProperty) Update(); };
+        Screens.Changed += OnScreensChanged;
+        Closed += (_, _) => Screens.Changed -= OnScreensChanged;
+    }
+
+    private void SetScreenFactor(double factor, bool apply)
+    {
+        factor = factor is > 0 and < 1 ? factor : 1;
+        if (factor == ScreenZoomFactor) return;
+        ScreenZoomFactor = factor;
+        OnScreenZoomFactorChanged();
+        if (apply && !_opening) ApplyZoom();
+    }
+
+    private double ReadScreenFactor(Window window)
+    {
+        if (ScreenFactorSource is { } source) return source();
+        try { return ScreenDensity.Factor(window.Screens.ScreenFromWindow(window), window.Screens.All); }
+        catch (Exception) { return 1; }
+    }
+
+    /// <summary>The window whose screen a dialog opens on: the active one (its owner) or else the app's main window, else itself.</summary>
+    private Window OpeningScreenWindow()
+    {
+        if (Avalonia.Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
+            return desktop.Windows.FirstOrDefault(w => w != this && w.IsActive) ?? desktop.MainWindow ?? this;
+        return this;
+    }
+
+    /// <summary>The working area of <paramref name="window"/>'s screen in logical pixels, null when unknown.</summary>
+    private static Size? WorkingArea(Window window)
+    {
+        try
+        {
+            if ((window.Screens.ScreenFromWindow(window) ?? window.Screens.Primary) is not { } screen) return null;
+            var scaling = screen.Scaling > 0 ? screen.Scaling : 1;
+            return screen.WorkingArea.Width > 0 && screen.WorkingArea.Height > 0
+                ? new Size(screen.WorkingArea.Width / scaling, screen.WorkingArea.Height / scaling) : null;
+        }
+        catch (Exception) { return null; }
+    }
+}
+
+/// <summary>A dialog's size at a zoom (#304): its 100 % size and minimum times the zoom, within the working area.</summary>
+public readonly record struct WindowSizes(double Width, double Height, double MinWidth, double MinHeight)
+{
+    /// <summary>
+    /// The minimum is the 100 % minimum times <paramref name="scale"/>, the size the 100 % size times it (NaN stays NaN, an automatic
+    /// size); neither larger than <paramref name="workingArea"/> when known, and the size never below the minimum.
+    /// </summary>
+    public static WindowSizes Scaled(Size size, Size minimum, double scale, Size? workingArea)
+    {
+        static double Cap(double length, double? limit) => limit is > 0 ? Math.Min(length, limit.Value) : length;
+        var minWidth = Cap(minimum.Width * scale, workingArea?.Width);
+        var minHeight = Cap(minimum.Height * scale, workingArea?.Height);
+        var width = double.IsNaN(size.Width) ? double.NaN : Math.Max(minWidth, Cap(size.Width * scale, workingArea?.Width));
+        var height = double.IsNaN(size.Height) ? double.NaN : Math.Max(minHeight, Cap(size.Height * scale, workingArea?.Height));
+        return new(width, height, minWidth, minHeight);
+    }
+}

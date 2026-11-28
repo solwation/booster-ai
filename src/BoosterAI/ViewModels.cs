@@ -1401,8 +1401,16 @@ public sealed partial class MainViewModel : Observable
         }
     }
 
+    /// <summary>
+    /// The app-wide window zoom (#304) that every window follows: this view model's saved level and automatic setting, kept in
+    /// step by <see cref="RaiseMainZoom"/>; a zoom key in any window comes back to <see cref="Zoom"/>, so the level is saved here.
+    /// </summary>
+    public WindowZoomState WindowZoom => _windowZoom ??= new WindowZoomState(Zoom, MainZoomPercent, MainZoomAuto);
+    private WindowZoomState? _windowZoom;
+
     private void RaiseMainZoom()
     {
+        _windowZoom?.Update(MainZoomPercent, MainZoomAuto);
         foreach (var name in new[] { nameof(MainZoomPercent), nameof(MainZoomAutoFactor), nameof(IsMainZoomAdjusted), nameof(MainZoomEffectivePercent),
             nameof(MainZoomScale), nameof(MainZoomText), nameof(MainZoomResetName), nameof(MainZoomResetTip), nameof(CanZoomIn), nameof(CanZoomOut) })
             Raise(name);

@@ -9,7 +9,7 @@ using Avalonia.VisualTree;
 
 namespace BoosterAI;
 
-public partial class MainWindow : Window
+public partial class MainWindow : ZoomableWindow
 {
     private void OnProjectGridLoaded(object? sender, RoutedEventArgs e)
     {
@@ -19,7 +19,7 @@ public partial class MainWindow : Window
     private void ApplyProjectColumns(Grid grid)
     {
         // The width the content is laid out at (#298): the window's own width at 100 %, more when zoomed out, less when zoomed in.
-        var width = double.IsNaN(ZoomRoot.Width) ? Bounds.Width : ZoomRoot.Width;
+        var width = ZoomLayoutWidth;
         var columns = ProjectColumns(width, _vm.ShowOrchestraColumn);
         if (grid.Tag as string == columns) return;
         grid.Tag = columns;
@@ -53,52 +53,18 @@ public partial class MainWindow : Window
     }
 
     /// <summary>
-    /// The window zoom (#298): scales the content and lays it out at the visible size divided by the zoom, at least the 100 %
-    /// minimum window size; anything larger than the window then scrolls in <c>ZoomScroll</c>. The project columns follow the
-    /// zoomed width, so a zoomed-in window gets the compact columns as a narrow one does.
+    /// The window zoom (#298) through <see cref="ZoomableWindow"/>, which every BoosterAI window shares (#304). The main window
+    /// keeps its own (remembered) size, draws at its view model's level, which the zoom control shows, and hands its screen
+    /// factor (#301) to the view model. The project columns follow the zoomed width, so a zoomed-in window gets the compact
+    /// columns as a narrow one does.
     /// </summary>
-    private void ApplyZoom(Size viewport)
-    {
-        var scale = _vm.MainZoomScale;
-        if (ZoomHost.LayoutTransform is not ScaleTransform { ScaleX: var x, ScaleY: var y } || x != scale || y != scale)
-            ZoomHost.LayoutTransform = new ScaleTransform(scale, scale);
-        if (viewport.Width > 0 && viewport.Height > 0)
-        {
-            var size = MainZoom.LayoutSize(viewport, scale, new Size(MinWidth, MinHeight));
-            ZoomRoot.Width = size.Width;
-            ZoomRoot.Height = size.Height;
-        }
-        ApplyAllProjectColumns();
-    }
+    protected override bool ScalesWindowSize => false;
 
-    /// <summary>
-    /// The automatic window zoom (#301): recomputes the screen's factor when the window opens, moves (onto another screen),
-    /// changes scaling, and when screens are connected, removed or rescaled. The view model applies it only while the
-    /// setting is on and raises a change only when the factor itself changes, so moving within one screen costs nothing.
-    /// </summary>
-    private void TrackScreenZoom()
-    {
-        void Update()
-        {
-            if (WindowState == WindowState.Minimized) return;
-            double factor;
-            try { factor = ScreenDensity.Factor(Screens.ScreenFromWindow(this), Screens.All); }
-            catch (Exception) { factor = 1; }
-            _vm.ScreenZoomFactor = factor;
-        }
-        void OnScreensChanged(object? sender, EventArgs e) => Dispatcher.UIThread.Post(Update);
-        Opened += (_, _) => Update();
-        PositionChanged += (_, _) => Update();
-        ScalingChanged += (_, _) => Update();
-        PropertyChanged += (_, e) => { if (e.Property == WindowStateProperty) Update(); };
-        Screens.Changed += OnScreensChanged;
-        Closed += (_, _) => Screens.Changed -= OnScreensChanged;
-    }
+    protected override double ComputeZoomScale() => _vm.MainZoomScale;
 
-    private void OnZoomKeyDown(object? sender, KeyEventArgs e)
-    {
-        if (!e.Handled && _vm.Zoom(MainZoom.Command(e.Key, e.KeyModifiers))) e.Handled = true;
-    }
+    protected override void OnScreenZoomFactorChanged() => _vm.ScreenZoomFactor = ScreenZoomFactor;
+
+    protected override void OnZoomLayout() => ApplyAllProjectColumns();
 
     private void OnZoomIn(object? sender, RoutedEventArgs e) => _vm.ZoomIn();
 
@@ -165,15 +131,11 @@ public partial class MainWindow : Window
         Closed += (_, _) => vm.TabCloseNeedsAttention -= ShowTabClose;
         ActualThemeVariantChanged += (_, _) => _vm.RaiseThemeBrushes();
         PropertyChanged += OnStatusWindowVisibilityChanged;
-        ApplyZoom(new Size(Width, Height));
-        ZoomScroll.SizeChanged += (_, e) => ApplyZoom(e.NewSize);
-        AddHandler(KeyDownEvent, OnZoomKeyDown);
-        // Screenshots render headless at factor 1, whatever screens the machine has (#301).
-        if (!Screenshot.Active) TrackScreenZoom();
+        ZoomState = vm.WindowZoom;
         vm.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(MainViewModel.ShowOrchestraColumn)) ApplyAllProjectColumns();
-            else if (e.PropertyName == nameof(MainViewModel.MainZoomScale)) ApplyZoom(ZoomScroll.Bounds.Size);
+            else if (e.PropertyName == nameof(MainViewModel.MainZoomScale)) ApplyZoom();
         };
         if (background)
         {

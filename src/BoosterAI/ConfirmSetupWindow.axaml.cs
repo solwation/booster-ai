@@ -7,7 +7,7 @@ namespace BoosterAI;
 /// Confirms system changes and permission alias replacements, including their scope.
 /// Cancel is the default button.
 /// </summary>
-public partial class ConfirmSetupWindow : Window
+public partial class ConfirmSetupWindow : ZoomableWindow
 {
     // Required by the XAML previewer.
     public ConfirmSetupWindow() : this("", "", "", "", "", "", "") { }

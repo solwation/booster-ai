@@ -4,7 +4,7 @@ using Avalonia.Interactivity;
 namespace BoosterAI;
 
 /// <summary>Explains the orchestra and asks before an AI installs it in a tab's directory.</summary>
-public partial class ConfirmInstallWindow : Window
+public partial class ConfirmInstallWindow : ZoomableWindow
 {
     public const string OrchestraUrl = "https://github.com/solwation/dirigenten-och-orkestern";
 

@@ -227,6 +227,8 @@ internal static class Screenshot
         // Sample tab statuses, as before (the real window shows the real ones).
         TerminalFocus.Supported = true; // the headless run is on Linux, the real window on Windows shows the action (#213)
         var vm = new MainViewModel(app.Config);
+        // Every window follows the config's window zoom (#304).
+        WindowZoomState.App = vm.WindowZoom;
         vm.ShowSampleStatus();
         // --fake-limits: invented plan limits (#199, #200) in the main window's Agent boxes and on the Accounts page; no file is read.
         if (o.FakeLimits) vm.ShowSampleLimitsForAll();

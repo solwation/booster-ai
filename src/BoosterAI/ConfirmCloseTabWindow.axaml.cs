@@ -6,7 +6,7 @@ namespace BoosterAI;
 public enum CloseTabChoice { Cancel, Save, Force }
 
 /// <summary>Asks before an unticked running tab that is not resting closes (#272); cancelling keeps it ticked and running.</summary>
-public partial class ConfirmCloseTabWindow : Window
+public partial class ConfirmCloseTabWindow : ZoomableWindow
 {
     // Required by the XAML previewer.
     public ConfirmCloseTabWindow() : this(new CloseTabQuestion("", "", "", true)) { }
