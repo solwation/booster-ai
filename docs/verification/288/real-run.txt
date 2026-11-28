@@ -1,0 +1,81 @@
+# #288 real run: Claude Code 2.1.332 (sonnet, claude -p, stream-json with --include-hook-events), session files generated
+# by the built BoosterAI (TabSession.NewTrack(statusChannel: true), TabChannelAgent.Arguments), variables and PATH as a tab exports them.
+# Times are seconds since the run started. Same task in both runs; the control's settings lack only the PostToolUse hook.
+
+## With the reminder hook
+== tool calls / hooks (stream-json, arrival order)
+  tool_use ToolSearch {"query": "select:mcp__boosterai__boosterai_status"}
+  hook hook_started PostToolUse:ToolSearch 
+  hook hook_response PostToolUse:ToolSearch 
+  tool_use mcp__boosterai__boosterai_status {"state": "working", "text": "Creating notes.txt and running build"}
+  hook hook_started PostToolUse:mcp__boosterai__boosterai_status 
+  hook hook_response PostToolUse:mcp__boosterai__boosterai_status 
+  tool_use Bash {"command": "echo alpha > notes.txt", "description": "Create notes.txt with line alpha"}
+  hook hook_started PostToolUse:Bash 
+  hook hook_response PostToolUse:Bash 
+  tool_use Bash {"command": "./build.sh", "description": "Run the build script", "timeout": 150000}
+  hook hook_started PostToolUse:Bash 
+  hook hook_response PostToolUse:Bash 
+  tool_use Bash {"command": "./build.sh", "description": "Run the build script again", "timeout": 150000}
+  hook hook_started PostToolUse:Bash 
+  hook hook_response PostToolUse:Bash -> {"hookSpecificOutput":{"hookEventName":"PostToolUse","additionalContext":"Note from Booste
+  tool_use mcp__boosterai__boosterai_status {"state": "working", "text": "Builds done, running date, ls and cat"}
+  hook hook_started PostToolUse:mcp__boosterai__boosterai_status 
+  hook hook_response PostToolUse:mcp__boosterai__boosterai_status 
+  tool_use Bash {"command": "date", "description": "Show current date"}
+  hook hook_started PostToolUse:Bash 
+  hook hook_response PostToolUse:Bash 
+  tool_use Bash {"command": "ls", "description": "List files in current directory"}
+  hook hook_started PostToolUse:Bash 
+  hook hook_response PostToolUse:Bash 
+  tool_use Bash {"command": "cat notes.txt", "description": "Show notes.txt contents"}
+  hook hook_started PostToolUse:Bash 
+  hook hook_response PostToolUse:Bash 
+  tool_use mcp__boosterai__boosterai_status {"state": "done", "text": "Finished: notes.txt created, built twice, ran date, ls and cat"}
+  hook hook_started PostToolUse:mcp__boosterai__boosterai_status 
+  hook hook_response PostToolUse:mcp__boosterai__boosterai_status 
+  result: Everything ran as asked, and both builds succeeded.  - **notes.txt:** I created it with the line `al | cost $0.078
+== tabN.events (time since start)
+      4.6s status working Creating notes.txt and running build
+    193.4s status working Builds done, running date, ls and cat
+    199.3s status done Finished: notes.txt created, built twice, ran date, ls and cat
+== tab1.remind last touched  191.4s
+== run took  202.5s
+
+## Control (no hook)
+== tool calls / hooks (stream-json, arrival order)
+  tool_use ToolSearch {"query": "select:mcp__boosterai__boosterai_status"}
+  tool_use mcp__boosterai__boosterai_status {"state": "working", "text": "Creating notes.txt and running first build"}
+  tool_use Bash {"command": "echo alpha > notes.txt", "description": "Create notes.txt with alpha"}
+  tool_use Bash {"command": "./build.sh", "description": "Run build script", "timeout": 150000}
+  tool_use mcp__boosterai__boosterai_status {"state": "working", "text": "Running second build"}
+  tool_use Bash {"command": "./build.sh", "description": "Run build script again", "timeout": 150000}
+  tool_use Bash {"command": "date", "description": "Show current date"}
+  tool_use Bash {"command": "ls", "description": "List files"}
+  tool_use Bash {"command": "cat notes.txt", "description": "Show notes.txt contents"}
+  tool_use mcp__boosterai__boosterai_status {"state": "done", "text": "Both builds succeeded; notes.txt contains alpha"}
+  result: Everything ran in the order you asked: - I created `notes.txt` with the line `alpha`. - `./build.sh` | cost $0.077
+== tabN.events (time since start)
+      4.7s status working Creating notes.txt and running first build
+    100.3s status working Running second build
+    198.4s status done Both builds succeeded; notes.txt contains alpha
+== run took  201.8s
+
+## Hook invocation demo (sh -c with the hook command and Claude Code's PostToolUse input JSON)
+hook command (tab1.claude.json PostToolUse): boosterai-remind 2>/dev/null || exit 0
+1) first call, no status ever:
+[exit 0]
+tab1.remind
+2) fresh status event:
+[exit 0]
+3) status and marker 4 min old:
+{"hookSpecificOutput":{"hookEventName":"PostToolUse","additionalContext":"Note from BoosterAI, which runs this tab, not from the user: no status for 3 min. Call boosterai_status with state working and one short line on what you are doing now, then go on."}}
+[exit 0]
+took 12 ms
+tab1.remind mtime now 2026-11-28 16:14:32.744427173 +0100
+4) next call right after (once per threshold):
+[exit 0]
+5) channel off (no variable):
+[exit 0]
+6) session without the script (older BoosterAI):
+[exit 0]
