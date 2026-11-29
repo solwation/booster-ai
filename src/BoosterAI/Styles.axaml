@@ -279,6 +279,8 @@
     <Setter Property="HorizontalContentAlignment" Value="Stretch" />
     <Setter Property="VerticalContentAlignment" Value="Center" />
   </Style>
+  <!-- #330: the usage column's button keeps only its focus border at the sides, so the bars get the column's width. -->
+  <Style Selector="Button.status-peek.usage-cell"><Setter Property="Padding" Value="0,1" /></Style>
   <Style Selector="Button.status-peek:focus-visible /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="BorderBrush" Value="{DynamicResource LinkBrush}" />
     <Setter Property="BorderThickness" Value="2" />
@@ -625,13 +627,13 @@
     <Setter Property="VerticalAlignment" Value="Center" />
   </Style>
   <Style Selector="Border.roster-best TextBlock"><Setter Property="Foreground" Value="{DynamicResource SuccessBrush}" /></Style>
-  <!-- #309: the closed box holds only the agent, its account label and the limit marker (the meters are in the status column), so
+  <!-- #309: the closed box holds only the agent, its account label and the limit marker (the meters are in the usage column, #330), so
        its content is centred: an even padding instead of Fluent's 12,5,0,7, which favours a line of text over an icon and a pill. -->
   <Style Selector="ComboBox.agent-choice"><Setter Property="Padding" Value="12,6,0,6" /></Style>
   <!-- #221: the closed agent box's content takes no pointer, so its small tips (account, warning) do not compete with the row's
        status popup on the surrounding panel; a press still lands on the box and opens it. -->
   <Style Selector="ComboBox.agent-choice /template/ ContentControl#ContentPresenter"><Setter Property="IsHitTestVisible" Value="False" /></Style>
-  <!-- The usage meters (#202, #309: in the status column and the Agent list's entries): a track, the accent fill, the warning colour from 80 %. -->
+  <!-- The usage meters (#202, #309, #330: in the usage column and the Agent list's entries): a track, the accent fill, the warning colour from 80 %. -->
   <Style Selector="ProgressBar.limit-meter">
     <Setter Property="Background" Value="{DynamicResource BorderBrush}" />
   </Style>
@@ -642,7 +644,7 @@
   <Style Selector="ProgressBar.limit-meter.unknown"><Setter Property="Opacity" Value="0.45" /></Style>
   <!-- #231: a window the agent does not have is not drawn; it keeps its place so the other meter stays where it is. -->
   <Style Selector="ProgressBar.limit-meter.absent"><Setter Property="Opacity" Value="0" /></Style>
-  <!-- #313: a meter line's window icon and percentage; the percentage has room for "100 %" and ends on the cell's right edge. -->
+  <!-- #313: a meter line's window icon and percentage; the percentage has room for "100 %" and ends on the usage cell's right edge. -->
   <Style Selector="Grid.meter-line"><Setter Property="Background" Value="Transparent" /></Style>
   <Style Selector="Grid.meter-line.absent"><Setter Property="IsVisible" Value="False" /></Style>
   <Style Selector="Path.meter-icon">
@@ -670,8 +672,6 @@
   <Style Selector="TextBlock.meter-pct.warn"><Setter Property="Foreground" Value="{DynamicResource WarningBrush}" /></Style>
   <Style Selector="TextBlock.meter-pct.credits"><Setter Property="Foreground" Value="{DynamicResource InfoBrush}" /></Style>
   <Style Selector="TextBlock.meter-pct.unknown"><Setter Property="Opacity" Value="0.45" /></Style>
-  <!-- A row with ↻ (#319) has it over the percentage column: the percentages are hidden but keep their width, so the bars are as long as on any row. -->
-  <Style Selector=".quota-meters.tight TextBlock.meter-pct"><Setter Property="Opacity" Value="0" /></Style>
   <!-- The status popup's limit table (#210): a taller meter of the remaining share, the remaining percentage emphasized. -->
   <Style Selector="ProgressBar.limit-meter.peek">
     <Setter Property="Height" Value="6" />
@@ -707,6 +707,8 @@
     <Setter Property="HorizontalContentAlignment" Value="Center" />
     <Setter Property="VerticalContentAlignment" Value="Center" />
   </Style>
+  <!-- #330: ↻ / Continue and Start in the narrow status column: 28 px wide, so the dot with "!" or "…" fits beside them. -->
+  <Style Selector="Button.icon.row-action"><Setter Property="Width" Value="28" /><Setter Property="Padding" Value="6,6" /></Style>
   <Style Selector="Button.icon Path">
     <Setter Property="Width" Value="16" />
     <Setter Property="Height" Value="16" />

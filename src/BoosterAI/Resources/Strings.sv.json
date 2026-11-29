@@ -165,6 +165,7 @@
   "err.noTerminal": "hittade ingen terminal (gnome-terminal, konsole, kitty …).",
   "prompt.install": "Installera Dirigenten och orkestern i det här projektet. Följ INSTALL.md i https://github.com/solwation/dirigenten-och-orkestern: senaste release som git subtree under .orchestra/shared, en projektpolicy i .orchestra/project.md utifrån PROJECT.example.md, kommandot /orkester för Claude (.claude/commands/orkester.md) och Codex-skillen (.agents/skills/orkester/SKILL.md), länkade från AGENTS.md och CLAUDE.md. Läs projektet först och fråga mig om språk, publicering, kapacitet och timers innan du skriver policyn. Committa när jag har godkänt. Svara på svenska.",
   "col.status": "Status",
+  "col.usage": "Användning",
   "tabstate.Starting": "Startar…",
   "tabstate.restarting": "Startar om…",
   "tabstate.restarting.tip": "Startar om… väntar på att den nya CLI:n ska starta.",

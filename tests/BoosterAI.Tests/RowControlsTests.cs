@@ -206,7 +206,7 @@ public sealed class RowControlsTests : IDisposable
         Assert.Equal("Fortsätt konversationen i Cirrus", plain.ReloadName);
         Assert.Equal("Fortsätt konversationen i Ceres och kör /review main", command.ReloadName);
         Assert.Equal("Fortsätt konversationen och kör /review main. Finns ingen konversation att fortsätta startar fliken om med kommandot.", command.RestartTip);
-        Assert.True(plain.MetersTight);
+        Assert.True(plain.ShowReload);
         var raised = new List<string?>();
         command.PropertyChanged += (_, e) => raised.Add(e.PropertyName);
         command.Name = "Ceres 2";

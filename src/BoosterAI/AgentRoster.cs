@@ -83,7 +83,7 @@ public sealed partial record AgentChoice
     }
 }
 
-/// <summary>One quota window in a roster entry: its label, meter, remaining share and reset time, coloured like the status column's meters.</summary>
+/// <summary>One quota window in a roster entry: its label, meter, remaining share and reset time, coloured like the usage column's meters.</summary>
 public sealed record RosterRow(LimitRow Row)
 {
     public string Label => Row.Label;

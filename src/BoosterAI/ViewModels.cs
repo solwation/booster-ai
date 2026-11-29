@@ -398,6 +398,7 @@ public sealed partial class TabViewModel : Observable
         {
             if (!Set(ref _enabled, value)) return;
             Raise(nameof(RowOpacity));
+            Raise(nameof(UsageOpacity));
             Raise(nameof(WillStart));
             _owner.TabsChanged();
         }
@@ -601,7 +602,7 @@ public sealed partial class TabViewModel : Observable
     {
         LaunchedAs = null;
         _state = null;
-        foreach (var n in new[] { nameof(HasStatus), nameof(IsRunning), nameof(IsAlive), nameof(OpenTip), nameof(WillStart), nameof(StatusText), nameof(StatusBrush) }) Raise(n);
+        foreach (var n in new[] { nameof(HasStatus), nameof(UsageOpacity), nameof(IsRunning), nameof(IsAlive), nameof(OpenTip), nameof(WillStart), nameof(StatusText), nameof(StatusBrush) }) Raise(n);
         RaiseRestart();
     }
 
@@ -799,7 +800,7 @@ public sealed partial class TabViewModel : Observable
 
     private void RaiseRestart()
     {
-        foreach (var n in new[] { nameof(IsChanged), nameof(CanRestart), nameof(RestartTip), nameof(PendingRestart), nameof(StatusActionName), nameof(CanContinueClosed), nameof(ContinuesOnRestart), nameof(CanReloadOrchestra), nameof(ShowReload), nameof(MetersTight), nameof(ReloadName), nameof(CanStart), nameof(ShowStatusColumn) }) Raise(n);
+        foreach (var n in new[] { nameof(IsChanged), nameof(CanRestart), nameof(RestartTip), nameof(PendingRestart), nameof(StatusActionName), nameof(CanContinueClosed), nameof(ContinuesOnRestart), nameof(CanReloadOrchestra), nameof(ShowReload), nameof(ReloadName), nameof(CanStart), nameof(ShowStatusColumn) }) Raise(n);
         RaiseStatusIndicator();
         _owner.RestartableChanged();
     }
@@ -881,8 +882,8 @@ public sealed partial class TabViewModel : Observable
         : ShowStatusRemaining && PeekLimit is { } limit ? AnimatedRemainingShort(limit)
         : "";
 
-    /// <summary>↻ sits in the meters' percentage column (#319): on such a row it replaces the percentages, the bars keep their length.</summary>
-    public bool MetersTight => ShowReload;
+    /// <summary>The usage column's opacity (#330): dimmed like the row's fields on an unticked row without a status, full while the tab has one.</summary>
+    public double UsageOpacity => HasStatus ? 1 : RowOpacity;
 
     /// <summary>
     /// The tab's meters carry the percentages (#313): a row with usage meters shows each window's own share after its bar, so the
@@ -906,7 +907,7 @@ public sealed partial class TabViewModel : Observable
     public double StatusDiffOpacity => ShowStatusRemaining && PeekLimit is { } limit ? _owner.LimitAnim.Diff(LimitAnimKey("t"), limit.RemainingPercent, _owner.LimitsClock()).Opacity : 0;
     public bool HasStatusDiff => StatusDiffText.Length > 0;
 
-    /// <summary>The tab's two meters in the status column (#202, #219, #309), counting from the old to the new level after a changed reading (#234).</summary>
+    /// <summary>The tab's two meters in the usage column (#202, #219, #309, #330), counting from the old to the new level after a changed reading (#234).</summary>
     public double SessionMeterValue => MeterValue(0, "s");
     public double WeekMeterValue => MeterValue(1, "w");
 
@@ -1137,7 +1138,7 @@ public sealed partial class TabViewModel : Observable
         _watchingSince = watchingSince;
         _clearedAt = clearedAt;
         if (state != TabState.Running) PendingRestart = false;
-        foreach (var n in new[] { nameof(HasStatus), nameof(IsRunning), nameof(CanShowTerminal), nameof(ShowTerminalHelp), nameof(IsAlive), nameof(OpenTip), nameof(WillStart), nameof(Activity), nameof(StatusText), nameof(StatusTip), nameof(StatusBrush),
+        foreach (var n in new[] { nameof(HasStatus), nameof(UsageOpacity), nameof(IsRunning), nameof(CanShowTerminal), nameof(ShowTerminalHelp), nameof(IsAlive), nameof(OpenTip), nameof(WillStart), nameof(Activity), nameof(StatusText), nameof(StatusTip), nameof(StatusBrush),
             nameof(IsExitError), nameof(PeekLimitMissing), nameof(HasPeekLimitMissing) }) Raise(n);
         RaiseRemoveSubTab();
         RaiseRestart();
@@ -3341,7 +3342,7 @@ public sealed partial record AgentChoice(string Llm, string AccountId, string Ac
     public string? LimitTip => Limit?.Tip;
     public string LimitName => Limit?.Name ?? "";
     /// <summary>
-    /// The two meters under the agent name (#219): the 5 h window on top, the week below, in the status column (#309) and in each list entry.
+    /// The two meters under the agent name (#219): the 5 h window on top, the week below, in the usage column (#309, #330) and in each list entry.
     /// Shown for a limit-capable entry; a window without a known level (unknown or reset, #214) is an empty, muted track.
     /// </summary>
     public bool HasMeters => Limit is not null || Note is not null;

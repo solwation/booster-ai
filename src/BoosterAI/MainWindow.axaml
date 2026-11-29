@@ -188,13 +188,14 @@
 
     <!-- Column widths are set in MainWindow.axaml.cs (ProjectColumns): compact or wide, orchestra shown or 0 (#152), and
          the rows' ⋯ (#196). The header is inset like the rows inside their segment (#196), so labels sit over their fields. -->
-    <Grid Grid.Row="2" Classes="project-columns" Loaded="OnProjectGridLoaded" ColumnDefinitions="4,20,46,*,168,200,195,168,32" Margin="5,0,5,6" IsVisible="{Binding HasTabs}">
+    <Grid Grid.Row="2" Classes="project-columns" Loaded="OnProjectGridLoaded" ColumnDefinitions="4,20,46,*,68,108,200,187,168,32" Margin="5,0,5,6" IsVisible="{Binding HasTabs}">
       <TextBlock Grid.Column="2" Classes="colhead" Text="{local:T col.with}" />
       <TextBlock Grid.Column="3" Classes="colhead" Text="{local:T col.project}" />
       <TextBlock Grid.Column="4" Classes="colhead" Text="{local:T col.status}" />
-      <TextBlock Grid.Column="5" Classes="colhead" Text="{local:T col.llm}" />
-      <TextBlock Grid.Column="6" Classes="colhead" Text="{local:T col.model}" />
-      <TextBlock Grid.Column="7" Classes="colhead" Text="{local:T col.orkester}" IsVisible="{Binding ShowOrchestraColumn}" />
+      <TextBlock Grid.Column="5" Classes="colhead" Text="{local:T col.usage}" />
+      <TextBlock Grid.Column="6" Classes="colhead" Text="{local:T col.llm}" />
+      <TextBlock Grid.Column="7" Classes="colhead" Text="{local:T col.model}" />
+      <TextBlock Grid.Column="8" Classes="colhead" Text="{local:T col.orkester}" IsVisible="{Binding ShowOrchestraColumn}" />
     </Grid>
 
     <ScrollViewer Grid.Row="3" HorizontalScrollBarVisibility="Disabled">
@@ -239,7 +240,7 @@
                   </ContextMenu>
                 </Border.ContextMenu>
                 <StackPanel>
-                <Grid Classes="project-columns" Loaded="OnProjectGridLoaded" ColumnDefinitions="4,20,46,*,168,200,195,168,32">
+                <Grid Classes="project-columns" Loaded="OnProjectGridLoaded" ColumnDefinitions="4,20,46,*,68,108,200,187,168,32">
                   <!-- A project's colour stripe; in a group the segment draws it instead, joined across the rows (#196). -->
                   <Border Grid.Column="0" Background="{Binding ColorBrush}" CornerRadius="{StaticResource RadiusSmall}" IsVisible="{Binding !OnCard}" />
                   <Border Grid.Column="1" Classes="grip" PointerPressed="OnTabDragStart"
@@ -297,12 +298,12 @@
                     </Button>
                   </Grid>
 
-                  <!-- The compact status column (#209): the status dot with the remaining share ("38 %"), "!" on an error row or "…"
-                       while closing or waiting to restart; the full status, its explanation and the plan limits are in the popup. -->
+                  <!-- The compact status column (#209, #330): the status dot with "!" on an error row, "…" while closing or waiting to restart, or
+                       the remaining share ("38 %") on a row without usage meters; ↻ / Continue and Start at its right edge. The full status, its
+                       explanation and the plan limits are in the popup. -->
                   <Grid Grid.Column="4" Classes="status-cell" ColumnDefinitions="*,Auto" VerticalAlignment="Center"
-                        Margin="0,0,12,0" IsVisible="{Binding ShowStatusColumn}" ClipToBounds="True">
-                    <!-- Hover previews; keyboard or click opens the same details until dismissed. It fills its column (#156), so the
-                         whole free part of the cell opens the popup and the row actions line up at the column's right edge. -->
+                        Margin="0,0,2,0" IsVisible="{Binding ShowStatusColumn}" ClipToBounds="True">
+                    <!-- Hover previews; keyboard or click opens the same details until dismissed. It fills the free part of the cell (#156). -->
                     <local:StatusPeekButton Grid.Column="0" Classes="status-peek" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" IsVisible="{Binding HasStatus}"
                           Click="OnStatusPeek" KeyDown="OnStatusPeekKeyDown"
                           AutomationProperties.Name="{Binding StatusActionName}"
@@ -310,9 +311,6 @@
                       <ToolTip.Tip>
                         <ToolTip Classes="output"><local:StatusPeekView /></ToolTip>
                       </ToolTip.Tip>
-                      <!-- #313, #316: the dot (in a fixed 30 px column, so every row's meters start at the same x; with "!" or "…", or the remaining share on a row without meters) and, beside it, the usage meters
-                           filling the rest of the cell's width, each with its window icon and its own percentage. -->
-                      <Grid ColumnDefinitions="30,*" HorizontalAlignment="Stretch" VerticalAlignment="Center">
                       <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Center">
                         <local:StatusDotView />
                         <TextBlock Classes="caption status-indicator" Classes.warn="{Binding StatusIndicatorWarn}" Classes.credits="{Binding StatusIndicatorCredits}" Classes.danger="{Binding IsStatusError}"
@@ -321,37 +319,42 @@
                         <TextBlock Classes="caption muted" Text="{Binding StatusDiffText}" Opacity="{Binding StatusDiffOpacity}" IsVisible="{Binding HasStatusDiff}"
                                    VerticalAlignment="Center" Margin="2,0,0,0" IsHitTestVisible="False" />
                       </StackPanel>
-                      <local:QuotaMetersView Grid.Column="1" />
-                      </Grid>
                     </local:StatusPeekButton>
-                    <!-- #319: ↻ stands in the meters' percentage column, over the right end of the status button, and replaces the percentages there: the bars keep
-                         their length. On an ended AI tab it continues the conversation and sends the start command into it (the tooltip says which). -->
-                    <Button Grid.Column="0" Classes="icon reload-overlay" Click="OnRestart" IsVisible="{Binding ShowReload}" HorizontalAlignment="Right" Margin="0,-6,0,-6"
-                            ToolTip.Tip="{Binding RestartTip}" AutomationProperties.Name="{Binding ReloadName}">
-                      <Path Data="{StaticResource RestartIcon}" />
-                    </Button>
-                    <!-- #309: a tab without a status (never started) still shows its agent's meters, with the same popup on hover. -->
-                    <Panel Grid.Column="0" IsVisible="{Binding !HasStatus}" Opacity="{Binding RowOpacity}" Margin="37,0,4,0" HorizontalAlignment="Stretch"
-                           VerticalAlignment="Center" ToolTip.ToolTipOpening="OnStatusTipOpening">
-                      <ToolTip.Tip>
-                        <ToolTip Classes="output"><local:StatusPeekView /></ToolTip>
-                      </ToolTip.Tip>
-                      <local:QuotaMetersView Background="Transparent" AutomationProperties.Name="{Binding SelectedAgentChoice.MeterName, FallbackValue=''}" />
-                    </Panel>
-                    <!-- A tab never opened has the Start icon here (#198): it starts only that tab, in the open terminal window if any. ↻ is in the status column (#319). -->
+                    <!-- #319: ↻ restarts; on an ended AI tab it continues the conversation and sends the start command into it (the tooltip says which).
+                         A tab never opened has the Start icon here instead (#198): it starts only that tab, in the open terminal window if any.
+                         Since #330 they have their own room in the status column and no longer cover the usage meters' percentages. -->
                     <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                      <Button Classes="icon" Click="OnStartTab" IsVisible="{Binding CanStart}" Margin="0,-6,0,-6"
+                      <Button Classes="icon row-action reload" Click="OnRestart" IsVisible="{Binding ShowReload}" Margin="0,-6,0,-6"
+                              ToolTip.Tip="{Binding RestartTip}" AutomationProperties.Name="{Binding ReloadName}">
+                        <Path Data="{StaticResource RestartIcon}" />
+                      </Button>
+                      <Button Classes="icon row-action" Click="OnStartTab" IsVisible="{Binding CanStart}" Margin="0,-6,0,-6"
                               ToolTip.Tip="{local:T tab.start.tip}" AutomationProperties.Name="{Binding StartName}">
                         <Path Data="{StaticResource StartIcon}" />
                       </Button>
                     </StackPanel>
                   </Grid>
 
+                  <!-- The usage column (#330, before it part of the status cell: #202, #309, #313, #316): the tab's two usage meters in a fixed
+                       width, so on every row the icons, the bars and the percentages are in the same columns, with or without ↻. A click opens
+                       the status popup like a click on the dot, hovering previews it; it is a tab stop only on a row without a status button
+                       (never started), whose popup it is then the keyboard's way to. An agent without limits leaves the cell empty. -->
+                  <local:StatusPeekButton Grid.Column="5" Classes="status-peek usage-cell" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                        VerticalAlignment="Center" Margin="0,0,8,0" IsVisible="{Binding HasMeterRows}" IsTabStop="{Binding !HasStatus}"
+                        Opacity="{Binding UsageOpacity}" Click="OnStatusPeek" KeyDown="OnStatusPeekKeyDown"
+                        AutomationProperties.Name="{Binding SelectedAgentChoice.MeterName, FallbackValue=''}"
+                        ToolTip.ToolTipOpening="OnStatusTipOpening">
+                    <ToolTip.Tip>
+                      <ToolTip Classes="output"><local:StatusPeekView /></ToolTip>
+                    </ToolTip.Tip>
+                    <local:QuotaMetersView />
+                  </local:StatusPeekButton>
+
                   <!-- Agent and account in one choice (#194): an agent with accounts besides its default one lists one entry per
                        account, each with the account as a small label after the agent; the others show only the agent. -->
                   <!-- #221: hovering anywhere over the closed box previews the same status popup as the status column. Its usage meters moved to
-                       the status column (#309), so the closed box holds only the agent, its account and the limit marker, centred. -->
-                  <Panel Grid.Column="5" Margin="0,0,12,0" VerticalAlignment="Center" Opacity="{Binding RowOpacity}"
+                       the status column (#309), now the usage column (#330), so the closed box holds only the agent, its account and the limit marker, centred. -->
+                  <Panel Grid.Column="6" Margin="0,0,12,0" VerticalAlignment="Center" Opacity="{Binding RowOpacity}"
                          ToolTip.ToolTipOpening="OnStatusTipOpening">
                     <ToolTip.Tip>
                       <ToolTip Classes="output"><local:StatusPeekView /></ToolTip>
@@ -455,13 +458,13 @@
                       </ComboBox.ItemTemplate>
                     </ComboBox>
                   </Panel>
-                  <ComboBox Grid.Column="6" Classes="field quiet" IsEditable="True" ItemsSource="{Binding Models}"
+                  <ComboBox Grid.Column="7" Classes="field quiet" IsEditable="True" ItemsSource="{Binding Models}"
                             Text="{Binding Model}" IsEnabled="{Binding IsAi}" Opacity="{Binding RowOpacity}"
                             Margin="0,0,12,0" ToolTip.Tip="{local:T model.tip}" />
 
                   <!-- The start command (#255): no command, /orkester at the top, then the commands found for the agent and folder,
                        grouped by source. Without the orchestra the list offers its install and Read more (#267). -->
-                  <Grid Grid.Column="7" VerticalAlignment="Center" Opacity="{Binding RowOpacity}" ColumnDefinitions="*,Auto">
+                  <Grid Grid.Column="8" VerticalAlignment="Center" Opacity="{Binding RowOpacity}" ColumnDefinitions="*,Auto">
                     <ComboBox Classes="field quiet words start-command" ItemsSource="{Binding StartChoices}" SelectedItem="{Binding SelectedStartChoice}"
                               IsVisible="{Binding ShowStartCommands}" Margin="0,0,12,0"
                               ToolTip.Tip="{Binding StartCommandTip}" AutomationProperties.Name="{local:T col.orkester}">
@@ -492,7 +495,7 @@
                   </Grid>
 
                   <!-- More options (#196): the row menu (Create subtab first) for mouse, keyboard and screen readers. -->
-                  <Button Grid.Column="8" Classes="icon" Click="OnRowMore" HorizontalAlignment="Right" VerticalAlignment="Center"
+                  <Button Grid.Column="9" Classes="icon" Click="OnRowMore" HorizontalAlignment="Right" VerticalAlignment="Center"
                           ToolTip.Tip="{local:T row.more.tip}" AutomationProperties.Name="{Binding MoreName}">
                     <Path Data="{StaticResource MoreIcon}" StrokeThickness="2.5" />
                   </Button>
@@ -501,8 +504,8 @@
                      tooltip has the whole text and when it was reported. Only while the CLI runs and the setting is on. It unfolds and
                      folds away (#292, ExpandPanel) and lies on the row's group card: its subtab group's, or a card of its own. -->
                 <local:ExpandPanel Classes="agent-status-expand" IsExpanded="{Binding ShowAgentStatus}" IsOpen="{Binding AgentStatusOpen, Mode=OneWayToSource}">
-                <Grid Classes="project-columns" Loaded="OnProjectGridLoaded" ColumnDefinitions="4,20,46,*,168,200,195,168,32" Margin="0,0,0,2">
-                  <Panel Grid.Column="3" Grid.ColumnSpan="5" Margin="0,2,12,0">
+                <Grid Classes="project-columns" Loaded="OnProjectGridLoaded" ColumnDefinitions="4,20,46,*,68,108,200,187,168,32" Margin="0,0,0,2">
+                  <Panel Grid.Column="3" Grid.ColumnSpan="6" Margin="0,2,12,0">
                     <!-- A stale status (#288) is dimmed and shows its age at the right, outside the text that "…" may cut. -->
                     <Grid ColumnDefinitions="Auto,*,Auto" Classes="agent-status" Classes.stale="{Binding AgentStatusStale}" Background="Transparent"
                           Focusable="True" ToolTip.Tip="{Binding AgentStatusTip}" AutomationProperties.Name="{Binding AgentStatusName}">

@@ -148,7 +148,7 @@ public sealed class RowClickTests : IDisposable
                 ["status"] = NoneFree(project, c => c is StatusPeekButton),
                 ["statusDot"] = NoneFree(project, c => c is StatusDotView),
                 ["agentStatus"] = NoneFree(project, c => c.Classes.Contains("agent-status")),
-                ["meter"] = NoneFree(project, c => c is QuotaMetersView || c is ProgressBar && c.Classes.Contains("limit-meter")),
+                ["meter"] = NoneFree(project, c => c.Classes.Contains("usage-cell") || c is QuotaMetersView || c is ProgressBar && c.Classes.Contains("limit-meter")), // #330: the usage cell is a button
                 ["combo"] = NoneFree(project, c => c is ComboBox),
                 ["check"] = NoneFree(project, c => c is CheckBox),
                 ["buttons"] = NoneFree(project, c => c is Button),

@@ -417,15 +417,13 @@ internal static class Screenshot
                 .Where(t => t.IsEffectivelyVisible && t.TextTrimming != Avalonia.Media.TextTrimming.None
                     && t.TextLayout.TextLines.Any(l => l.HasCollapsed))
                 .Select(t => t.Text).ToList();
-            // The compact status column (#209) clips its cell: the indicator and the row actions (↻ where there are no meters) must fit in it side by side.
+            // The compact status column (#209) clips its cell: the indicator and the row actions (↻ / Continue or Start, #330) must fit in it side by side.
             // Each part is measured unconstrained, as the cell's star column would otherwise squeeze the indicator to nothing.
             foreach (var cell in window.GetVisualDescendants().OfType<Grid>().Where(g => g.Classes.Contains("status-cell") && g.IsEffectivelyVisible).ToList())
             {
                 var needed = 0.0;
                 foreach (var part in cell.Children.Where(c => c.IsVisible))
                 {
-                    // ↻ (#319) stands over the meters' percentage column: it takes no room of its own on a row with meters.
-                    if (part.Classes.Contains("reload-overlay") && (cell.DataContext as TabViewModel)?.HasMeterRows == true) continue;
                     part.Measure(Size.Infinity);
                     needed += part.DesiredSize.Width;
                 }

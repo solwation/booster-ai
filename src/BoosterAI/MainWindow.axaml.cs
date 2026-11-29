@@ -29,22 +29,34 @@ public partial class MainWindow : ZoomableWindow
     }
 
     /// <summary>
-    /// Stripe, handle, Start, project, status, agent, model, orchestra, ⋯. The project takes all the free room; the status is a
-    /// narrow fixed column with a compact indicator and the row actions, its details in the popup (#209); agent, model and
-    /// orchestra are fixed, and the orchestra column is 0 while no visible row can use it (#152). The row's ⋯ stays last (#196).
+    /// Stripe, handle, Start, project, status, usage, agent, model, orchestra, ⋯. The project takes all the free room; the status is a
+    /// narrow fixed column with a compact indicator and the row actions, its details in the popup (#209); the usage meters have
+    /// their own fixed column (#330); agent, model and orchestra are fixed, and the orchestra column is 0 while no visible row can
+    /// use it (#152). The row's ⋯ stays last (#196).
     /// </summary>
     internal static string ProjectColumns(double width, bool orchestra)
     {
         var compact = IsCompact(width);
-        var fixedColumns = compact ? "150,140" : "200,195";
+        var fixedColumns = compact ? $"{UsageColumnCompact},150,140" : $"{UsageColumnWide},200,187";
         return $"4,20,46,*,{StatusColumnWidth},{fixedColumns},{(orchestra ? 168 : 0)},{MoreColumnWidth}";
     }
 
     internal static bool IsCompact(double width) => width is > 0 and < 1050;
 
-    /// <summary>160 px until #309 moved the usage meters under the remaining share: a closed tab's dot and its meters, with ↻ over their
-    /// percentage column (#319), fit side by side (Screenshot's --check-clipping measures it).</summary>
-    internal const int StatusColumnWidth = 168;
+    /// <summary>
+    /// The status column (#330): the dot with "!", "…" or a meterless row's remaining share, and ↻ / Continue or Start beside it
+    /// (Screenshot's --check-clipping measures it). Together with the usage column it takes the 168 px the status column had alone
+    /// from #309 to #330, plus 8 px of the wide Model column (195 → 187), so neither layout needs more room than before (the
+    /// Agent column keeps its width: its account label clips in less).
+    /// </summary>
+    internal const int StatusColumnWidth = 68;
+
+    /// <summary>
+    /// The usage column (#330): the two meters, each an icon, a bar and a percentage wide enough for "100 %", and the gap to the
+    /// Agent box; the bars are 44 px long in the wide layout and 36 px in the compact one, the same on every row.
+    /// </summary>
+    internal const int UsageColumnWide = 108;
+    internal const int UsageColumnCompact = 100;
 
     internal const int MoreColumnWidth = 32;
 

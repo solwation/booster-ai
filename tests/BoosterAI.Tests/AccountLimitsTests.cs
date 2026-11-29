@@ -892,9 +892,8 @@ public class AccountLimitsTests
                 {
                     (bool Visible, double Value, bool WarnClass, bool ClosedWarnVisible) ReadMeter()
                     {
-                        // #309: the never-started tab's meters stand on their own in the status column.
-                        var panel = Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(main)
-                            .OfType<QuotaMetersView>().Single(v => ((Avalonia.Visual)Avalonia.VisualTree.VisualExtensions.GetVisualParent(v)!).IsEffectivelyVisible);
+                        // #309, #330: the never-started tab's meters in the usage column, one view per row.
+                        var panel = Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(main).OfType<QuotaMetersView>().Single();
                         var bar = Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(panel)
                             .OfType<Avalonia.Controls.ProgressBar>().ToList();
                         Assert.Equal(2, bar.Count); // 5 h on top, the week below (#219); this reading has only the week

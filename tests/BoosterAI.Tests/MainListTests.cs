@@ -183,11 +183,35 @@ public sealed class MainListTests : IDisposable
     [Fact]
     public void ProjectColumnsHideTheOrchestraAndKeepTheFixedWidths()
     {
-        // The project takes all the free room and the status is a narrow fixed column (#209); the row's ⋯ (#196) stays
-        // last, at the far right, whether or not the orchestra column shows.
-        Assert.Equal("4,20,46,*,168,200,195,168,32", MainWindow.ProjectColumns(1100, orchestra: true));
-        Assert.Equal("4,20,46,*,168,200,195,0,32", MainWindow.ProjectColumns(1100, orchestra: false));
-        Assert.Equal("4,20,46,*,168,150,140,168,32", MainWindow.ProjectColumns(900, orchestra: true));
+        // The project takes all the free room and the status is a narrow fixed column (#209), the usage meters a fixed column of
+        // their own (#330); the row's ⋯ (#196) stays last, at the far right, whether or not the orchestra column shows.
+        Assert.Equal("4,20,46,*,68,108,200,187,168,32", MainWindow.ProjectColumns(1100, orchestra: true));
+        Assert.Equal("4,20,46,*,68,108,200,187,0,32", MainWindow.ProjectColumns(1100, orchestra: false));
+        Assert.Equal("4,20,46,*,68,100,150,140,168,32", MainWindow.ProjectColumns(900, orchestra: true));
+    }
+
+    /// <summary>
+    /// #330: status and usage share the room the status column had alone (168 px) plus nothing more, so the window needs no more room
+    /// than before in either layout; every project-columns grid in the XAML starts with the wide widths, and the header names both.
+    /// </summary>
+    [Fact]
+    public void StatusAndUsageColumnsTakeNoMoreRoomThanTheOldStatusColumn()
+    {
+        static double Fixed(string columns) => columns.Split(',').Where(c => c != "*").Sum(double.Parse);
+        Assert.Equal(Fixed("4,20,46,*,168,200,195,168,32"), Fixed(MainWindow.ProjectColumns(1100, orchestra: true)));
+        Assert.Equal(Fixed("4,20,46,*,168,150,140,168,32"), Fixed(MainWindow.ProjectColumns(900, orchestra: true)));
+        var root = new DirectoryInfo(AppContext.BaseDirectory);
+        while (!File.Exists(Path.Combine(root.FullName, "BoosterAI.slnx"))) root = root.Parent!;
+        var xaml = File.ReadAllText(Path.Combine(root.FullName, "src", "BoosterAI", "MainWindow.axaml"));
+        var grids = System.Text.RegularExpressions.Regex.Matches(xaml, "Classes=\"project-columns\"[^>]*ColumnDefinitions=\"([^\"]+)\"");
+        Assert.Equal(3, grids.Count); // header, row, agent status line
+        Assert.All(grids, m => Assert.Equal(MainWindow.ProjectColumns(1100, orchestra: true), m.Groups[1].Value));
+        Assert.Contains("Text=\"{local:T col.usage}\"", xaml);
+        Loc.Use("sv");
+        Assert.Equal("Användning", Loc.Get("col.usage"));
+        Loc.Use("en");
+        Assert.Equal("Usage", Loc.Get("col.usage"));
+        Loc.Use("sv");
     }
 
     [Fact]

@@ -1,4 +1,5 @@
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Threading;
@@ -75,8 +76,9 @@ public sealed class AgentBoxPeekTests : IDisposable
     }
 
     /// <summary>
-    /// #309: the closed Agent box holds no meters and its content is centred; the tab's meters are in the status column, under the
-    /// remaining share and past the dot, with clear room to the row's edges, in the wide and compact columns and at zoom 50–200 %.
+    /// #309, #330: the closed Agent box holds no meters and its content is centred; the tab's meters are in the usage column, beside
+    /// the status column with the dot and ↻ / Start, with clear room to the row's edges, in the wide and compact columns and at zoom
+    /// 50–200 %. The meters have the same width, and show their percentages, on every row, with or without ↻ / Continue.
     /// </summary>
     [Theory]
     [InlineData(100, 1100)]
@@ -85,7 +87,7 @@ public sealed class AgentBoxPeekTests : IDisposable
     [InlineData(67, 1100)]
     [InlineData(150, 1650)]
     [InlineData(200, 1800)]
-    public void TheMetersSitInTheStatusColumnWithRoomAndTheClosedBoxIsCentred(int zoom, int width)
+    public void TheMetersSitInTheUsageColumnWithRoomAndTheClosedBoxIsCentred(int zoom, int width)
     {
         const double room = 8; // the least space between a meter or the share's text and the row's top or bottom edge
         var rows = UiSession.Run(() =>
@@ -126,17 +128,23 @@ public sealed class AgentBoxPeekTests : IDisposable
                     var gapBelow = box.Bounds.Height - contentTop - content.Bounds.Height;
 
                     Rect? Of(Visual? v) => v is null ? null : new Rect(v.TranslatePoint(new Point(0, 0), row)!.Value, v.Bounds.Size);
-                    var metersBox = Of(row.GetVisualDescendants().OfType<QuotaMetersView>().Single(m => m.IsEffectivelyVisible))!.Value;
+                    var meters = row.GetVisualDescendants().OfType<QuotaMetersView>().Single(m => m.IsEffectivelyVisible);
+                    var metersBox = Of(meters)!.Value;
+                    var usage = row.GetVisualDescendants().OfType<StatusPeekButton>().Single(b => b.Classes.Contains("usage-cell"));
+                    var usageBox = Of(usage)!.Value;
                     var cell = row.GetVisualDescendants().OfType<Grid>().Single(g => g.Classes.Contains("status-cell"));
-                    var cellLeft = cell.TranslatePoint(new Point(0, 0), row)!.Value.X;
+                    var cellBox = Of(cell)!.Value;
                     var dot = Of(row.GetVisualDescendants().OfType<StatusDotView>().SingleOrDefault(d => d.IsEffectivelyVisible));
                     var text = Of(row.GetVisualDescendants().OfType<TextBlock>().SingleOrDefault(t => t.Classes.Contains("status-indicator") && t.IsEffectivelyVisible));
-                    // The row actions (Start) to the right of the meters; ↻ (#319) stands over their percentage column instead.
-                    var actions = row.GetVisualDescendants().OfType<Button>().Where(b => b.IsEffectivelyVisible && b.GetVisualAncestors().Contains(cell)
-                        && b is not StatusPeekButton && !b.Classes.Contains("reload-overlay")).Select(b => Of(b)!.Value.X).DefaultIfEmpty(double.MaxValue).Min();
-                    var reload = Of(row.GetVisualDescendants().OfType<Button>().SingleOrDefault(b => b.IsEffectivelyVisible && b.Classes.Contains("reload-overlay")));
+                    // The row actions in the status column: ↻ / Continue (#319) or Start (#198).
+                    var actions = row.GetVisualDescendants().OfType<Button>().Where(b => b.IsEffectivelyVisible && b.GetVisualAncestors().Contains(cell) && b is not StatusPeekButton)
+                        .Select(b => Of(b)!.Value).ToList();
+                    var bars = meters.GetVisualDescendants().OfType<ProgressBar>().Where(p => p.IsEffectivelyVisible).Select(p => Of(p)!.Value).ToList();
+                    var pcts = meters.GetVisualDescendants().OfType<TextBlock>().Where(t => t.Classes.Contains("meter-pct") && t.IsEffectivelyVisible)
+                        .Select(t => (Box: Of(t)!.Value, t.Text, t.Opacity)).ToList();
                     return (tab.Name, BoxBars: boxBars, GapAbove: gapAbove, GapBelow: gapBelow, BoxHeight: box.Bounds.Height, RowHeight: row.Bounds.Height,
-                        Meters: metersBox, CellLeft: cellLeft, CellRight: cellLeft + cell.Bounds.Width, Dot: dot, Text: text, Actions: actions, Reload: reload);
+                        Meters: metersBox, Usage: usageBox, Cell: cellBox, Dot: dot, Text: text, Actions: actions, Reload: tab.ShowReload, Bars: bars, Pcts: pcts,
+                        UsageTabStop: usage.IsTabStop, HasStatus: tab.HasStatus, UsageName: AutomationProperties.GetName(usage));
                 }).ToList();
             }
             finally { window.Close(); }
@@ -150,24 +158,33 @@ public sealed class AgentBoxPeekTests : IDisposable
             Assert.Equal(34, r.BoxHeight);
             Assert.True(r.RowHeight <= 56, $"{at}: the row grew to {r.RowHeight} px"); // 34 px fields, 10 px padding, an outline on a card
             Assert.True(r.Meters.Width >= QuotaMetersView.MeterWidth - 0.5, $"{at}: meters squeezed to {r.Meters.Width} px");
+            Assert.All(r.Bars, b => Assert.True(b.Width >= QuotaMetersView.MeterWidth - 0.5, $"{at}: a bar squeezed to {b.Width} px"));
             Assert.True(r.Meters.Top >= room && r.RowHeight - r.Meters.Bottom >= room, $"{at}: meters {r.Meters} in a {r.RowHeight} px row");
-            Assert.True(r.Meters.Left >= r.CellLeft && r.Meters.Right <= r.CellRight, $"{at}: meters {r.Meters} outside the status column");
-            Assert.True(r.Meters.Right + 4 <= r.Actions, $"{at}: meters {r.Meters} run into the row actions at {r.Actions}");
-            if (r.Dot is { } dot) Assert.True(r.Meters.Left >= dot.Right, $"{at}: meters {r.Meters} meet the dot {dot}");
-            // #313: the meters sit beside the dot and its "!" or "…", filling the cell's free width.
-            if (r.Text is { } text) Assert.True(r.Meters.Left >= text.Right, $"{at}: meters {r.Meters} meet the indicator {text}");
+            Assert.True(r.Meters.Left >= r.Usage.Left - 0.5 && r.Meters.Right <= r.Usage.Right + 0.5, $"{at}: meters {r.Meters} outside the usage column {r.Usage}");
+            Assert.True(r.Usage.Left >= r.Cell.Right - 0.5, $"{at}: the usage column {r.Usage} overlaps the status column {r.Cell}");
+            // #330: the status column's dot, indicator and ↻ / Start stay inside it, left of the meters.
+            if (r.Dot is { } dot) Assert.True(dot.Left >= r.Cell.Left && dot.Right <= r.Cell.Right, $"{at}: dot {dot} outside the status column {r.Cell}");
+            if (r.Text is { } text) Assert.True(text.Right <= r.Cell.Right + 0.5, $"{at}: indicator {text} outside the status column {r.Cell}");
+            Assert.All(r.Actions, a => Assert.True(a.Left >= r.Cell.Left - 0.5 && a.Right <= r.Cell.Right + 0.5 && a.Right <= r.Meters.Left, $"{at}: row action {a} outside the status column {r.Cell}"));
+            if (r.Text is { } t2 && r.Actions.Count > 0) Assert.True(t2.Right <= r.Actions.Min(a => a.Left) + 0.5, $"{at}: indicator {t2} under the row action");
+            // Every row shows its percentages, also with ↻ / Continue (#330); an unknown window its muted dash, never a guessed 0 %.
+            Assert.All(r.Pcts, p => Assert.True(p.Opacity >= 0.45 && !string.IsNullOrEmpty(p.Text), $"{at}: percentage hidden ({p.Text}, {p.Opacity})")); // muted 0.45 while unknown (#219)
+            Assert.NotEmpty(r.UsageName ?? "");
+            // The usage column is a tab stop only where no status button gives the keyboard the popup.
+            Assert.Equal(!r.HasStatus, r.UsageTabStop);
         });
-        // #319: ↻ stands in the percentage column and the bars are as long on its rows as on the others.
-        var withReload = rows.Where(r => r.Reload is not null).ToList();
-        Assert.NotEmpty(withReload);
-        Assert.All(withReload, r => Assert.True(r.Reload!.Value.Right <= r.CellRight + 0.5 && r.Reload.Value.Left >= r.Meters.Right - 40 && r.Reload.Value.Left < r.Meters.Right,
-            $"{r.Name}: ↻ {r.Reload} not over the percentage column of the meters {r.Meters}"));
-        var statusRows = rows.Where(r => r.Dot is not null).Select(r => r.Meters.Width).Distinct().ToList();
-        Assert.True(statusRows.Count == 1, "the meters are as wide on rows with and without ↻: " + string.Join(", ", statusRows));
+        Assert.Contains(rows, r => r.Reload);
+        Assert.Contains(rows, r => !r.Reload);
+        // The bars and percentages are in the same columns on every row, with or without ↻ / Continue (#330).
+        var bar = rows.SelectMany(r => r.Bars).ToList();
+        Assert.True(bar.Select(b => Math.Round(b.Left, 1)).Distinct().Count() == 1 && bar.Select(b => Math.Round(b.Width, 1)).Distinct().Count() == 1,
+            "the bars differ between rows: " + string.Join(", ", bar));
+        var pctEnds = rows.SelectMany(r => r.Pcts).Select(p => Math.Round(p.Box.Right, 1)).Distinct().ToList();
+        Assert.True(pctEnds.Count == 1, "the percentages end at different x: " + string.Join(", ", pctEnds));
         // Granit never started: no dot, but its agent's meters at the same place as the others'.
         var granit = Assert.Single(rows, r => r.Name == "Granit");
         Assert.Null(granit.Dot);
-        Assert.True(granit.Meters.Left - granit.CellLeft <= rows[0].Meters.Left - rows[0].CellLeft + 8, "the never-started row's meters start about where the others' do");
+        Assert.Equal(rows[0].Meters.Left, granit.Meters.Left, 0.5);
     }
 
     /// <summary>
