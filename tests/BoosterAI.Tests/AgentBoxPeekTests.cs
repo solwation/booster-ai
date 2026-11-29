@@ -161,4 +161,63 @@ public sealed class AgentBoxPeekTests : IDisposable
         Assert.Null(granit.Dot);
         Assert.True(granit.Meters.Left - granit.CellLeft <= rows[0].Meters.Left - rows[0].CellLeft + 8, "the never-started row's meters start about where the others' do");
     }
+
+    /// <summary>
+    /// #316: no tooltip of its own inside the meters (hovering shows the status popup), a window the agent lacks collapses so the single
+    /// bar is centred, and the icon, bar and percentage columns are the same on every row.
+    /// </summary>
+    [Fact]
+    public void TheMetersHaveNoTooltipsCollapseAnAbsentWindowAndShareColumns()
+    {
+        var rows = UiSession.Run(() =>
+        {
+            Loc.Use("sv");
+            var vm = new MainViewModel(new AppConfig
+            {
+                Accounts = [new AgentAccount { Id = "codex-b", Agent = "codex", Name = "Extra", Directory = "~/.codex-b" }, new AgentAccount { Id = "codex-c", Agent = "codex", Name = "Lite", Directory = "~/.codex-c" }],
+                Tabs = [
+                    new TabConfig { Name = "Atlas", Directory = "/srv/atlas", Enabled = true, Llm = "claude" },
+                    new TabConfig { Name = "Boreal", Directory = "/srv/boreal", Enabled = true, Llm = "codex" },
+                    new TabConfig { Name = "Cirrus", Directory = "/srv/cirrus", Enabled = true, Llm = "codex", Account = "codex-c" }],
+            });
+            vm.ShowSampleStatus();
+            vm.ShowSampleLimitsForAll();
+            var window = new MainWindow(vm) { Width = 1100, Height = 700 };
+            window.Show();
+            for (var i = 0; i < 3; i++) { Dispatcher.UIThread.RunJobs(); window.UpdateLayout(); }
+            try
+            {
+                return window.GetVisualDescendants().OfType<Border>().Where(b => b.Classes.Contains("row") && b.IsEffectivelyVisible).Select(row =>
+                {
+                    var view = row.GetVisualDescendants().OfType<QuotaMetersView>().Single(m => m.IsEffectivelyVisible);
+                    var tips = view.GetVisualDescendants().OfType<Control>().Count(c => ToolTip.GetTip(c) is not null);
+                    var lines = view.GetVisualDescendants().OfType<Grid>().Where(g => g.Classes.Contains("meter-line") && g.IsVisible).ToList();
+                    double X(Visual v) => v.TranslatePoint(new Point(0, 0), row)!.Value.X;
+                    var line = lines[0];
+                    var icon = line.GetVisualDescendants().OfType<Avalonia.Controls.Shapes.Path>().First();
+                    var bar = line.GetVisualDescendants().OfType<ProgressBar>().First();
+                    var pct = line.GetVisualDescendants().OfType<TextBlock>().First();
+                    return (((TabViewModel)row.DataContext!).Name, Tips: tips, Lines: lines.Count, Icon: X(icon), Bar: X(bar), BarEnd: X(bar) + bar.Bounds.Width,
+                        PctEnd: X(pct) + pct.Bounds.Width, Above: lines[0].TranslatePoint(new Point(0, 0), view)!.Value.Y,
+                        Below: view.Bounds.Height - lines[^1].TranslatePoint(new Point(0, 0), view)!.Value.Y - lines[^1].Bounds.Height);
+                }).ToList();
+            }
+            finally { window.Close(); }
+        });
+        Assert.Equal(3, rows.Count);
+        Assert.All(rows, r => Assert.Equal(0, r.Tips));
+        var lite = Assert.Single(rows, r => r.Name == "Cirrus");
+        Assert.Equal(1, lite.Lines); // the week only: the absent 5 h line is gone, not hidden in place
+        Assert.True(Math.Abs(lite.Above - lite.Below) <= 1, $"single meter not centred: {lite.Above} above, {lite.Below} below");
+        var two = rows.Where(r => r.Lines == 2).ToList();
+        Assert.True(two.Count >= 2);
+        Assert.All(two, r =>
+        {
+            Assert.Equal(two[0].Icon, r.Icon, 0.5);
+            Assert.Equal(two[0].Bar, r.Bar, 0.5);
+            Assert.Equal(two[0].BarEnd, r.BarEnd, 0.5);
+            Assert.Equal(two[0].PctEnd, r.PctEnd, 0.5);
+        });
+        Assert.Equal(two[0].Icon, lite.Icon, 0.5);
+    }
 }

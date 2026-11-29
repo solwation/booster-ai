@@ -593,7 +593,7 @@
   <Style Selector="ProgressBar.limit-meter.absent"><Setter Property="Opacity" Value="0" /></Style>
   <!-- #313: a meter line's window icon and percentage; the percentage has room for "100 %" and ends on the cell's right edge. -->
   <Style Selector="Grid.meter-line"><Setter Property="Background" Value="Transparent" /></Style>
-  <Style Selector="Grid.meter-line.absent"><Setter Property="Opacity" Value="0" /></Style>
+  <Style Selector="Grid.meter-line.absent"><Setter Property="IsVisible" Value="False" /></Style>
   <Style Selector="Path.meter-icon">
     <Setter Property="Width" Value="11" />
     <Setter Property="Height" Value="11" />
