@@ -262,7 +262,7 @@
                             ToolTip.Tip="{Binding ApprovalBadgeTip}" AutomationProperties.Name="{Binding ApprovalBadgeName}">
                       <TextBlock Text="{Binding ApprovalBadgeText}" />
                     </Button>
-                    <Button Classes="question-badge" Classes.stale="{Binding QuestionBadgeStale}" Click="OnQuestionBadge"
+                    <Button Classes="question-badge" Click="OnQuestionBadge"
                             IsVisible="{Binding HasQuestionBadge}" Margin="6,0,0,0" Cursor="Hand"
                             ToolTip.Tip="{Binding QuestionBadgeTip}" AutomationProperties.Name="{Binding QuestionBadgeName}">
                       <TextBlock Text="{Binding QuestionBadgeText}" />

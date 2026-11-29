@@ -2,8 +2,8 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:local="using:BoosterAI"
              x:Class="BoosterAI.QuestionPanelView" x:DataType="local:TabViewModel">
-  <!-- The agents' open questions behind a tab's question badge (#249): the options as buttons, free text when the question
-       allows it, and stale questions (closed tab, or the agent stopped waiting) without answer controls. -->
+  <!-- The agents' open questions behind a tab's question badge (#249): the options as buttons and free text when the question
+       allows it. Stale questions (closed tab, or the agent stopped waiting) are removed by the tab itself (#328). -->
   <Border Classes="peek-surface">
   <ScrollViewer x:Name="QuestionScroll" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
     <ItemsControl ItemsSource="{Binding GroupQuestions}" Width="430">
@@ -14,14 +14,13 @@
         <DataTemplate x:DataType="local:QuestionViewModel">
           <StackPanel Spacing="8" AutomationProperties.Name="{Binding PanelName}">
             <Grid ColumnDefinitions="Auto,*">
-              <Border Classes="question-mark" Classes.stale="{Binding IsStale}" VerticalAlignment="Center">
+              <Border Classes="question-mark" VerticalAlignment="Center">
                 <TextBlock Text="?" />
               </Border>
               <TextBlock Grid.Column="1" Classes="peek-header" Text="{Binding Header}" TextTrimming="CharacterEllipsis"
                          VerticalAlignment="Center" Margin="7,0,0,0" />
             </Grid>
-            <SelectableTextBlock Text="{Binding Text}" TextWrapping="Wrap" Classes.muted="{Binding IsStale}" />
-            <TextBlock Classes="caption question-stale" Text="{Binding StaleText}" IsVisible="{Binding IsStale}" TextWrapping="Wrap" />
+            <SelectableTextBlock Text="{Binding Text}" TextWrapping="Wrap" />
             <ItemsControl ItemsSource="{Binding Options}" IsVisible="{Binding HasOptions}">
               <ItemsControl.ItemsPanel>
                 <ItemsPanelTemplate><WrapPanel ItemSpacing="6" LineSpacing="6" /></ItemsPanelTemplate>
@@ -40,10 +39,6 @@
                       Margin="8,0,0,0" Padding="12,6" VerticalAlignment="Center" AutomationProperties.Name="{Binding SendName}" />
             </Grid>
             <TextBlock Classes="caption error" Text="{Binding Message}" IsVisible="{Binding HasMessage}" TextWrapping="Wrap" />
-            <Button Classes="link" Click="OnDismiss" IsVisible="{Binding IsStale}" HorizontalAlignment="Left" Padding="0,2"
-                    AutomationProperties.Name="{Binding DismissName}">
-              <TextBlock Classes="caption" Text="{local:T question.dismiss}" />
-            </Button>
           </StackPanel>
         </DataTemplate>
       </ItemsControl.ItemTemplate>

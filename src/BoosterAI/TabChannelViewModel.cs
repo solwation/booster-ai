@@ -11,7 +11,7 @@ public sealed partial class TabViewModel
 {
     private TabChannelState _channel = TabChannelState.Empty;
     private List<QuestionViewModel> _questions = [];
-    /// <summary>Stale questions the user put away (question id and event time); they stay away until the tab restarts.</summary>
+    /// <summary>Questions removed because they went stale (question id and event time, #328); they stay away until the tab restarts.</summary>
     private readonly HashSet<(string Id, long At)> _dismissed = [];
 
     internal TabChannelState Channel => _channel;
@@ -28,7 +28,10 @@ public sealed partial class TabViewModel
         {
             if (_dismissed.Contains((q.Id, q.At))) continue;
             // Each reading parses new records (and option lists): match by id and event time, the question's identity.
-            open.Add(_questions.FirstOrDefault(v => v.Question.Id == q.Id && v.Question.At == q.At) ?? new QuestionViewModel(this, q));
+            var view = _questions.FirstOrDefault(v => v.Question.Id == q.Id && v.Question.At == q.At) ?? new QuestionViewModel(this, q);
+            // A question that can no longer be answered is removed at once (#328): nobody has to put it away.
+            if (view.IsStale) { _dismissed.Add((q.Id, q.At)); continue; }
+            open.Add(view);
         }
         if (state.Open.Count == 0 && state.Status is null) _dismissed.Clear();
         var changed = !open.SequenceEqual(_questions);
@@ -107,16 +110,21 @@ public sealed partial class TabViewModel
         UpdateStatusSeen();
         RaiseAgentStatus();
         RaiseStatusStale();
+        RemoveStaleQuestions();
         foreach (var q in _questions) q.RaiseStale();
         RaiseQuestions();
     }
 
-    internal void DismissQuestion(QuestionViewModel question)
+    /// <summary>
+    /// Removes the questions that went stale since the last reading (#328): the tab closed or its CLI ended, or the asker
+    /// stopped waiting. They are remembered as removed, so the next reading of the same track does not bring them back.
+    /// </summary>
+    private void RemoveStaleQuestions()
     {
-        if (!_questions.Contains(question)) return;
-        _dismissed.Add((question.Question.Id, question.Question.At));
-        _questions = _questions.Where(q => q != question).ToList();
-        RaiseQuestions();
+        var stale = _questions.Where(q => q.IsStale).ToList();
+        if (stale.Count == 0) return;
+        foreach (var q in stale) _dismissed.Add((q.Question.Id, q.Question.At));
+        _questions = _questions.Except(stale).ToList();
     }
 
     /// <summary>The agent's latest status while its CLI runs and the setting is on; null otherwise.</summary>
@@ -165,14 +173,12 @@ public sealed partial class TabViewModel
         : _questions.ToList();
     internal IReadOnlyList<QuestionViewModel> OwnQuestions => _owner.TabStatusChannel ? _questions : [];
     public bool HasQuestionBadge => GroupQuestions.Count > 0;
-    /// <summary>Every question behind the badge is stale (closed tab or expired): the badge is muted instead of accented.</summary>
-    public bool QuestionBadgeStale => GroupQuestions is { Count: > 0 } q && q.All(x => x.IsStale);
     public string QuestionBadgeText => GroupQuestions.Count is var n && n > 1 ? "?" + n.ToString(CultureInfo.InvariantCulture) : "?";
     public string QuestionBadgeTip => GroupQuestions switch
     {
         [] => "",
-        [var only] => (only.Tab != this ? only.Tab.Name.Trim() + ": " : "") + (only.IsStale ? Loc.Format("question.badge.stale", Short(only.Text)) : Short(only.Text)),
-        var all => Loc.FormatCount("question.badge.tip", all.Count(q => !q.IsStale)),
+        [var only] => (only.Tab != this ? only.Tab.Name.Trim() + ": " : "") + Short(only.Text),
+        var all => Loc.FormatCount("question.badge.tip", all.Count),
     };
     public string QuestionBadgeName
     {
@@ -187,7 +193,7 @@ public sealed partial class TabViewModel
 
     private void RaiseQuestions()
     {
-        foreach (var n in new[] { nameof(GroupQuestions), nameof(HasQuestionBadge), nameof(QuestionBadgeStale), nameof(QuestionBadgeText),
+        foreach (var n in new[] { nameof(GroupQuestions), nameof(HasQuestionBadge), nameof(QuestionBadgeText),
             nameof(QuestionBadgeTip), nameof(QuestionBadgeName) }) Raise(n);
         Parent?.RaiseQuestions();
     }
@@ -199,7 +205,7 @@ public sealed partial class TabViewModel
 /// <summary>Whether the agent's shown status still describes its tab (#288); see TabViewModel.Staleness.</summary>
 public enum StatusStaleness { Current, Old, NotWorking, WorkingAgain }
 
-/// <summary>One open question of a tab (#249): the options as buttons, free text when allowed, and why it is stale.</summary>
+/// <summary>One open question of a tab (#249): the options as buttons and free text when allowed.</summary>
 public sealed class QuestionViewModel : Observable
 {
     private string _freeText = "";
@@ -222,13 +228,12 @@ public sealed class QuestionViewModel : Observable
     /// <summary>"Atlas · claude · i dag 14:20": who asks, and when.</summary>
     public string Header => $"{Tab.Name.Trim()} · {Loc.Display("llm", Tab.Llm)} · {HumanTime.Day(DateTimeOffset.FromUnixTimeMilliseconds(Question.At), DateTimeOffset.UtcNow)}";
 
-    /// <summary>Why the question cannot be answered any more, or null: its tab closed (or its CLI ended), or the asker stopped waiting.</summary>
-    internal string? StaleReason(DateTimeOffset now) =>
-        !Tab.CanAnswerQuestions ? Loc.Get("question.stale.closed")
-        : Question.ExpiresAt is { } expires && now.ToUnixTimeMilliseconds() >= expires ? Loc.Get("question.stale.expired")
-        : null;
-    public bool IsStale => StaleReason(DateTimeOffset.UtcNow) is not null;
-    public string StaleText => StaleReason(DateTimeOffset.UtcNow) ?? "";
+    /// <summary>
+    /// The question cannot be answered any more: its tab closed (or its CLI ended), or the asker stopped waiting. The tab
+    /// removes it at its next reading or state change (#328); until then its answer controls are disabled.
+    /// </summary>
+    internal bool IsStale => !Tab.CanAnswerQuestions
+        || Question.ExpiresAt is { } expires && DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() >= expires;
 
     public bool CanAnswer => !IsStale && !_sending && !_answered;
     public string FreeText
@@ -242,12 +247,11 @@ public sealed class QuestionViewModel : Observable
 
     public string FreeTextName => Loc.Format("question.free.name", Tab.Name.Trim());
     public string SendName => Loc.Format("question.send.name", Tab.Name.Trim());
-    public string DismissName => Loc.Format("question.dismiss.name", Tab.Name.Trim());
     public string PanelName => Loc.Format("question.name", Tab.Name.Trim(), Text);
 
     internal void RaiseStale()
     {
-        foreach (var n in new[] { nameof(IsStale), nameof(StaleText), nameof(CanAnswer), nameof(CanSend), nameof(Header) }) Raise(n);
+        foreach (var n in new[] { nameof(CanAnswer), nameof(CanSend), nameof(Header) }) Raise(n);
         foreach (var o in Options) o.RaiseCanAnswer();
     }
 
@@ -276,8 +280,6 @@ public sealed class QuestionViewModel : Observable
     }
 
     public AnswerResult? SendFreeText() => CanSend ? Answer(FreeText) : null;
-
-    public void Dismiss() => Tab.DismissQuestion(this);
 }
 
 /// <summary>An option button of a question; its accessible name says it answers.</summary>
@@ -410,7 +412,7 @@ public sealed partial class MainViewModel
     }
 
     /// <summary>
-    /// For --screenshot --fake-channel status|question|answered|stale|stale-status (#249, #288): a real session in a temporary folder with invented
+    /// For --screenshot --fake-channel status|question|answered|stale-status (#249, #288): a real session in a temporary folder with invented
     /// events in the v1 format, read and answered through the real channel code; returns the folder (the caller removes it)
     /// and the row whose question panel to show. Nothing starts; no notification is shown.
     /// </summary>
@@ -445,7 +447,7 @@ public sealed partial class MainViewModel
                 (TabState.Running, Activity.Working, Status(Ago(12), "working", sv ? "Kör integrationstesterna (steg 3 av 5)" : "Running the integration tests (step 3 of 5)")),
                 (TabState.Running, Activity.Idle, Status(Ago(2), "working", sv ? "Bygger dokumentationen" : "Building the documentation")),
             ];
-        TabViewModel? questionRow = null, staleRow = null;
+        TabViewModel? questionRow = null;
         foreach (var (tab, sample) in Tabs.Where(t => t.Enabled && t.IsAi).Zip(samples))
         {
             tab.LaunchedAs = tab.ToConfig(forLaunch: true);
@@ -455,13 +457,12 @@ public sealed partial class MainViewModel
             File.WriteAllText(Path.Combine(session.Directory, TabChannel.EventsFile(tab.TrackId!)), sample.Events);
             UpdateChannel(tab, session.ReadChannel(tab.TrackId!));
             if (questionRow is null && tab.OwnQuestions.Any(q => !q.IsStale)) questionRow = tab;
-            if (staleRow is null && tab.OwnQuestions.Any(q => q.IsStale)) staleRow = tab;
         }
         if (stage == "answered" && questionRow?.OwnQuestions.FirstOrDefault() is { } question)
         {
             question.Options[^1].Choose();
             questionRow = null;
         }
-        return (root, stage switch { "question" => questionRow, "stale" => staleRow, _ => null });
+        return (root, stage == "question" ? questionRow : null);
     }
 }

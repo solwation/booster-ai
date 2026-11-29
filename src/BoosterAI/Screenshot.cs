@@ -8,7 +8,7 @@ using Avalonia.Threading;
 namespace BoosterAI;
 
 /// <summary>
-/// <c>--screenshot file.png [--window main|local-model|local-models|close|settings|install|import|restart|remove-project|close-tab|alias|wsl-shutdown|limit-reset|switch|switch-unknown|auto-switch|memory-reclaim|agent-yolo|wsl|unsaved|setup|releases|uninstall] [--theme light|dark] [--config file.json] [--fake-update [manual:]0.3.0] [--fake-status [error:]text] [--fake-denied] [--fake-changed] [--fake-restartable N] [--fake-peek [N]] [--fake-peek-pinned] [--fake-setup [cli|wsl|alias]] [--fake-long-status] [--check-clipping] [--fake-agent-list [N]] [--fake-command-list [N]] [--fake-new-subtab] [--fake-row-menu [N]] [--fake-rename [N]] [--fake-memory-reclaim gradual|dropcache|disabled|other|old|unknown] [--fake-limits] [--fake-limit-change [seconds]] [--fake-quota] [--fake-dots] [--fake-resources] [--fake-channel status|question|answered|stale|stale-status] [--fake-save-notice] [--fake-credits [reset]] [--fake-balance] [--fake-approval] [--fake-focus] [--fake-restarting] [--anim-time ms]</c>:
+/// <c>--screenshot file.png [--window main|local-model|local-models|close|settings|install|import|restart|remove-project|close-tab|alias|wsl-shutdown|limit-reset|switch|switch-unknown|auto-switch|memory-reclaim|agent-yolo|wsl|unsaved|setup|releases|uninstall] [--theme light|dark] [--config file.json] [--fake-update [manual:]0.3.0] [--fake-status [error:]text] [--fake-denied] [--fake-changed] [--fake-restartable N] [--fake-peek [N]] [--fake-peek-pinned] [--fake-setup [cli|wsl|alias]] [--fake-long-status] [--check-clipping] [--fake-agent-list [N]] [--fake-command-list [N]] [--fake-new-subtab] [--fake-row-menu [N]] [--fake-rename [N]] [--fake-memory-reclaim gradual|dropcache|disabled|other|old|unknown] [--fake-limits] [--fake-limit-change [seconds]] [--fake-quota] [--fake-dots] [--fake-resources] [--fake-channel status|question|answered|stale-status] [--fake-save-notice] [--fake-credits [reset]] [--fake-balance] [--fake-approval] [--fake-focus] [--fake-restarting] [--anim-time ms]</c>:
 /// renders a window with Avalonia's headless Skia platform. Nothing is shown on the desktop and no
 /// focus changes. The window frame (title bar) is not drawn; only the client area.
 /// </summary>
@@ -56,7 +56,7 @@ internal static class Screenshot
             !args.Contains("--fake-row-menu") ? null : int.TryParse(Value(args, "--fake-row-menu"), out var menu) ? menu : -1,
             args.Contains("--fake-limits"), args.Contains("--fake-quota"), args.Contains("--fake-dots"), args.Contains("--fake-limit-change"),
             !args.Contains("--fake-channel") ? args.Contains("--fake-save-notice") ? "status" : null
-                : Value(args, "--fake-channel") is "question" or "answered" or "stale" or "stale-status" ? Value(args, "--fake-channel") : "status",
+                : Value(args, "--fake-channel") is "question" or "answered" or "stale-status" ? Value(args, "--fake-channel") : "status",
             !args.Contains("--fake-rename") ? null : int.TryParse(Value(args, "--fake-rename"), out var rename) ? rename : 0,
             args.Contains("--fake-save-notice"),
             !args.Contains("--fake-credits") ? null : Value(args, "--fake-credits") == "reset" ? "reset" : "",
@@ -364,9 +364,9 @@ internal static class Screenshot
         // --fake-rename [N]: the Nth visible row in rename mode (#258), its name selected, as after Rename… or F2. Nothing is saved.
         if (o.FakeRename is { } renameRow && window is MainWindow renameWindow && vm.VisibleTabs.ElementAtOrDefault(renameRow) is { } renaming)
             renameWindow.BeginRename(renaming);
-        // --fake-channel status|question|answered|stale|stale-status (#249): invented agent statuses and questions in a temporary
-        // session, the question panel open (question), after the answer was written (answered), a closed tab's stale question
-        // (stale), or statuses that no longer describe their tabs (stale-status, #288).
+        // --fake-channel status|question|answered|stale-status (#249): invented agent statuses and questions in a temporary
+        // session, the question panel open (question), after the answer was written (answered), or statuses that no longer
+        // describe their tabs (stale-status, #288). A closed tab's question is removed as stale (#328), so it shows no badge.
         string? channelRoot = null;
         TabViewModel? questionRow = null;
         if (o.FakeChannel is { } channel) (channelRoot, questionRow) = vm.ShowSampleChannel(channel);

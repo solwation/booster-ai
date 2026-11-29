@@ -1,3 +1,4 @@
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
@@ -10,7 +11,33 @@ public partial class QuestionPanelView : UserControl
 {
     public QuestionPanelView() => InitializeComponent();
 
-    /// <summary>The last question was answered or removed: the panel has nothing left to show.</summary>
+    private TabViewModel? _tab;
+
+    /// <summary>
+    /// Questions also leave without a click here: a stale one is removed at the tab's next reading (#328), or another
+    /// window answered it. When the last one goes, the panel closes instead of staying open empty.
+    /// </summary>
+    protected override void OnDataContextChanged(EventArgs e)
+    {
+        base.OnDataContextChanged(e);
+        if (_tab is not null) _tab.PropertyChanged -= OnTabChanged;
+        _tab = DataContext as TabViewModel;
+        if (_tab is not null) _tab.PropertyChanged += OnTabChanged;
+    }
+
+    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnDetachedFromVisualTree(e);
+        if (_tab is not null) _tab.PropertyChanged -= OnTabChanged;
+        _tab = null;
+    }
+
+    private void OnTabChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(TabViewModel.HasQuestionBadge)) Avalonia.Threading.Dispatcher.UIThread.Post(CheckEmpty);
+    }
+
+    /// <summary>The last question was answered or went stale and was removed (#328): the panel has nothing left to show.</summary>
     internal event Action? Emptied;
 
     private void OnOption(object? sender, RoutedEventArgs e)
@@ -33,18 +60,12 @@ public partial class QuestionPanelView : UserControl
         CheckEmpty();
     }
 
-    private void OnDismiss(object? sender, RoutedEventArgs e)
-    {
-        if (sender is Button { DataContext: QuestionViewModel question }) question.Dismiss();
-        CheckEmpty();
-    }
-
     private void CheckEmpty()
     {
         if (DataContext is TabViewModel { HasQuestionBadge: false }) Emptied?.Invoke();
     }
 
-    /// <summary>Keyboard focus goes to the first answer control (an option, the free text or Remove), else the panel.</summary>
+    /// <summary>Keyboard focus goes to the first answer control (an option or the free text), else the panel.</summary>
     internal void FocusContent()
     {
         var first = this.GetVisualDescendants().OfType<Control>()

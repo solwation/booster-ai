@@ -69,7 +69,6 @@ public sealed class TabChannelUiTests : IDisposable
 
         Assert.True(sub.HasQuestionBadge);
         Assert.True(project.HasQuestionBadge);
-        Assert.False(project.QuestionBadgeStale);
         Assert.Equal("?", project.QuestionBadgeText);
         Assert.Equal("Atlas-api: Which branch?", project.QuestionBadgeTip);
         Assert.Equal("Atlas: 1 question from the agent. Open the question", project.QuestionBadgeName);
@@ -153,41 +152,70 @@ public sealed class TabChannelUiTests : IDisposable
     }
 
     [Fact]
-    public void QuestionsOfAClosedTabOrPastTheirExpiryAreStaleAndCannotBeAnswered()
+    public void AnExpiredQuestionIsRemovedAtTheNextReadingAndStaysAway()
     {
         var (vm, project, sub, session) = Setup();
         Write(session, sub, Question(Now - 60_000, "old", "Still there?", ["yes"], false, expiresAt: Now - 1000)
             + Question(Now - 1000, "q2", "Delete the cache?", ["yes", "no"], false, expiresAt: Now + 600_000));
         Poll(vm, session, sub);
-        var expired = sub.GroupQuestions.Single(q => q.Question.Id == "old");
-        var open = sub.GroupQuestions.Single(q => q.Question.Id == "q2");
-        Assert.True(expired.IsStale);
-        Assert.Equal("Stale: the agent is no longer waiting for an answer.", expired.StaleText);
-        Assert.False(expired.CanAnswer);
-        Assert.Null(expired.Options[0].Choose());
+
+        // #328: the expired question never reaches the panel or the badge; the current one is untouched.
+        var open = Assert.Single(project.GroupQuestions);
+        Assert.Equal("q2", open.Question.Id);
+        Assert.True(open.CanAnswer);
+        Assert.Equal("?", project.QuestionBadgeText);
+        Assert.Equal("Atlas-api: Delete the cache?", project.QuestionBadgeTip);
+        Poll(vm, session, sub);
+        Assert.Same(open, Assert.Single(sub.GroupQuestions));
         Assert.False(File.Exists(AnswerFile(session, sub, "old")));
-        Assert.False(open.IsStale);
-        Assert.False(project.QuestionBadgeStale);
-        Assert.Equal("?2", project.QuestionBadgeText);
-        Assert.Equal("1 question waiting for an answer", project.QuestionBadgeTip);
+    }
 
-        sub.SetState(TabState.Closed, null);
-        Assert.True(open.IsStale);
-        Assert.StartsWith("Stale: the tab is closed", open.StaleText);
-        Assert.False(open.CanAnswer);
-        Assert.Null(open.Options[0].Choose());
-        Assert.False(File.Exists(AnswerFile(session, sub, "q2")));
-        Assert.True(sub.QuestionBadgeStale);
-        Assert.True(project.QuestionBadgeStale);
-        Assert.False(sub.HasAgentStatus);
-        Assert.Null(vm.QuestionTarget());
+    [Fact]
+    public void AQuestionThatExpiresWhileShownIsRemovedAtTheNextPoll()
+    {
+        var (vm, project, sub, session) = Setup();
+        var expires = Now + 1500;
+        Write(session, sub, Question(Now - 1000, "q1", "Go on?", ["yes"], false, expiresAt: expires));
+        Poll(vm, session, sub);
+        var q = Assert.Single(sub.GroupQuestions);
+        Assert.True(q.CanAnswer);
 
-        // Removed stale questions stay away at the next polls.
-        expired.Dismiss();
-        open.Dismiss();
+        while (Now < expires) Thread.Sleep(50);
+        // Before the next reading it can no longer be answered, and nothing is written.
+        Assert.False(q.CanAnswer);
+        Assert.Null(q.Options[0].Choose());
+        Assert.False(File.Exists(AnswerFile(session, sub, "q1")));
+
         Poll(vm, session, sub);
         Assert.False(sub.HasQuestionBadge);
         Assert.False(project.HasQuestionBadge);
+        Assert.Null(vm.QuestionTarget());
+    }
+
+    [Fact]
+    public void QuestionsOfAClosedTabAreRemovedAtOnceAndStayAway()
+    {
+        var (vm, project, sub, session) = Setup();
+        Write(session, sub, Question(Now - 2000, "q1", "Which branch?", ["main"], false)
+            + Question(Now - 1000, "q2", "Delete the cache?", ["yes", "no"], false, expiresAt: Now + 600_000));
+        Poll(vm, session, sub);
+        Assert.Equal("?2", project.QuestionBadgeText);
+        Assert.Equal("2 questions waiting for an answer", project.QuestionBadgeTip);
+        var open = sub.GroupQuestions.Single(q => q.Question.Id == "q2");
+
+        // #328: the state change removes them; no Remove click is needed.
+        sub.SetState(TabState.Closed, null);
+        Assert.False(sub.HasQuestionBadge);
+        Assert.False(project.HasQuestionBadge);
+        Assert.Empty(project.GroupQuestions);
+        Assert.False(open.CanAnswer);
+        Assert.Null(open.Options[0].Choose());
+        Assert.False(File.Exists(AnswerFile(session, sub, "q2")));
+        Assert.Null(vm.QuestionTarget());
+
+        // A later reading of the same track does not bring them back.
+        Poll(vm, session, sub);
+        Assert.False(sub.HasQuestionBadge);
     }
 
     [Fact]
