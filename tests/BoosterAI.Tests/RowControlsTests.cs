@@ -191,20 +191,34 @@ public sealed class RowControlsTests : IDisposable
     }
 
     [Fact]
-    public void ContinueIsAWordWithItsTargetInTheAccessibleName()
+    public void RestartIsTheOnlyButtonAndSaysWhatItDoesForTheRow()
     {
+        // #319: no "Fortsätt" link or menu item; ↻ continues an ended AI tab and says so, with the start command when it has one.
         var main = File.ReadAllText(Path.Combine(Src, "MainWindow.axaml"));
-        var link = Regex.Match(main, "<Button[^>]*Classes=\"link\"[^>]*Click=\"OnContinue\"[^>]*IsVisible=\"\\{Binding CanContinueClosed\\}\"[^>]*>\\s*<TextBlock Classes=\"caption\" Text=\"\\{local:T restart.continue.link\\}\"");
-        Assert.True(link.Success, "Fortsätt is a 12 px link shown only when the conversation can be continued");
-        Assert.Contains("AutomationProperties.Name=\"{Binding ContinueName}\"", main);
-        var tab = Build("Cirrus").Tabs[0];
-        Assert.Equal("Fortsätt", Loc.Get("restart.continue.link"));
-        Assert.Equal("Fortsätt senaste samtalet i Cirrus", tab.ContinueName);
+        Assert.DoesNotContain("OnContinue", main);
+        Assert.DoesNotContain("restart.continue.link", main);
+        Assert.Contains("AutomationProperties.Name=\"{Binding ReloadName}\"", main);
+        var vm = new MainViewModel(new AppConfig { Tabs = [new TabConfig { Name = "Cirrus", Llm = "claude", Directory = "/srv/cirrus", Enabled = true },
+            new TabConfig { Name = "Ceres", Llm = "claude", Directory = "/srv/ceres", Enabled = true, Command = "/review", CommandArgs = "main" }] });
+        foreach (var tab in vm.Tabs) { tab.LaunchedAs = tab.ToConfig(forLaunch: true); tab.SetState(TabState.CliExited, 0); }
+        var (plain, command) = (vm.Tabs[0], vm.Tabs[1]);
+        Assert.True(plain.ContinuesOnRestart);
+        Assert.Equal("Fortsätt konversationen i Cirrus", plain.ReloadName);
+        Assert.Equal("Fortsätt konversationen i Ceres och kör /review main", command.ReloadName);
+        Assert.Equal("Fortsätt konversationen och kör /review main. Finns ingen konversation att fortsätta startar fliken om med kommandot.", command.RestartTip);
+        Assert.True(plain.MetersTight);
         var raised = new List<string?>();
-        tab.PropertyChanged += (_, e) => raised.Add(e.PropertyName);
-        tab.Name = "Ceres";
-        Assert.Contains(nameof(TabViewModel.ContinueName), raised);
-        Assert.Equal("Fortsätt senaste samtalet i Ceres", tab.ContinueName);
+        command.PropertyChanged += (_, e) => raised.Add(e.PropertyName);
+        command.Name = "Ceres 2";
+        Assert.Contains(nameof(TabViewModel.ReloadName), raised);
+        Assert.Contains(nameof(TabViewModel.RestartTip), raised);
+        Assert.Contains("Ceres 2", command.ReloadName);
+        // A shell never continues: it restarts.
+        var shell = new MainViewModel(new AppConfig { Tabs = [new TabConfig { Name = "Sh", Llm = Catalog.ShellOnly, Directory = "/srv/sh", Enabled = true }] }).Tabs[0];
+        shell.LaunchedAs = shell.ToConfig(forLaunch: true);
+        shell.SetState(TabState.CliExited, 0);
+        Assert.False(shell.ContinuesOnRestart);
+        Assert.Equal("Starta om fliken", shell.ReloadName);
     }
 
     [Fact]
@@ -258,7 +272,7 @@ public sealed class RowControlsTests : IDisposable
     }
 
     [Fact]
-    public void RowMenuOffersMovesRestartContinueAndOpenFolder()
+    public void RowMenuOffersMovesRestartAndOpenFolder()
     {
         var (headers, enabled, gripName, gripFocusable) = UiSession.Run(() =>
         {
@@ -283,10 +297,10 @@ public sealed class RowControlsTests : IDisposable
         });
         // Show in terminal (#253) is offered only where the terminal can switch tabs (Windows), inactive without a terminal tab.
         string[] show = TerminalFocus.Supported ? ["Visa i terminalen"] : [];
-        Assert.Equal(["Skapa underflik", "Byt namn …", "Flytta upp", "Flytta ned", .. show, "Starta", "Starta om", "Fortsätt samtal", TabViewModel.OpenFolderName], headers);
-        // The first row cannot move up; a never-started tab can start alone (#198) but has nothing to restart or continue.
+        Assert.Equal(["Skapa underflik", "Byt namn …", "Flytta upp", "Flytta ned", .. show, "Starta", "Starta om", TabViewModel.OpenFolderName], headers);
+        // The first row cannot move up; a never-started tab can start alone (#198) but has nothing to restart.
         bool[] showOn = TerminalFocus.Supported ? [false] : [];
-        Assert.Equal([true, true, false, true, .. showOn, true, false, false, true], enabled);
+        Assert.Equal([true, true, false, true, .. showOn, true, false, true], enabled);
         Assert.Equal("Flytta Atlas", gripName);
         Assert.True(gripFocusable);
     }

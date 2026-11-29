@@ -81,10 +81,14 @@ internal static class Program
                 if (tabs[i].Llm == "agy" && tracks[i] is { } t)
                     Console.WriteLine($"agy settings {tabs[i].Name} ({Launcher.AgySettingsFile(t)}; {t.Id}.agy-replace.json when user has a replacing statusLine, {t.Id}.agy-plain.json when python3 is missing): "
                         + TabSession.AgySettingsJson(AgyStatusLine.Command(t.Dir), stackWithDefault: true));
-            // Restart with conversation (Restart all, bs_next, model change): a continuation that does not get going falls back once (#235).
+            // ↻ and Restart all on an ended tab (#319): continue the conversation and send the start command into it, if the tab has one; a continuation that does not get going falls back once to a fresh start with it (#235).
             for (var i = 0; i < tabs.Count; i++)
                 if (Launcher.CanContinue(tabs[i]) && tracks[i] is { } rt)
-                    Console.WriteLine($"{tabs[i].Name} restart with conversation (falls back once to a fresh start when the continuation exits with an error within {Launcher.ResumeGraceSeconds} s): {Launcher.RestartScript(tabs[i], rt, resume: true)}");
+                    Console.WriteLine($"{tabs[i].Name} ↻ on an ended tab, continue + start command (falls back once to a fresh start with it when the continuation exits with an error within {Launcher.ResumeGraceSeconds} s): {Launcher.RestartScript(tabs[i], rt, resume: true, resumeCommand: true)}");
+            // A model change keeps the conversation without sending the command again (#319 leaves it so: the command already ran in it).
+            for (var i = 0; i < tabs.Count; i++)
+                if (Launcher.CanResume(tabs[i], tabs[i]) && tracks[i] is { } mt)
+                    Console.WriteLine($"{tabs[i].Name} restart after a model change (conversation kept, no command): {Launcher.RestartScript(tabs[i], mt, resume: true)}");
             // A model switch (#279): the in-place restart with the new choices and the continuation prompt, never --continue.
             for (var i = 0; i < tabs.Count; i++)
                 if (tabs[i].Llm is "claude" or "codex" or "agy" && tracks[i] is { } st)

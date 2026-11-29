@@ -98,7 +98,8 @@ public class TabChannelAgentTests
             + " -c 'mcp_servers.boosterai.default_tools_approval_mode=approve'"
             + " -c " + Launcher.Quote("developer_instructions=" + TabChannelAgent.Instruction), args);
         foreach (var script in Scripts(Tab("codex"), On)) Assert.Contains(args.Replace("'", "'\\''"), script);
-        Assert.Contains("codex resume --last -c tui.auto_recap=false -c '\\''mcp_servers.boosterai.command=python3", Launcher.TabScript(Tab("codex"), null, On, resume: true));
+        // The resumed conversation's first prompt (#319) comes before the channel arguments, which are last so that no option takes it.
+        Assert.Contains("codex resume --last -c tui.auto_recap=false $(test -d .agents/skills/orkester && echo '\\''$orkester'\\'' || echo /orkester) -c '\\''mcp_servers.boosterai.command=python3", Launcher.TabScript(Tab("codex"), null, On, resume: true));
         // A session path that is no TOML literal string gets no server (the command still works).
         Assert.Equal("", TabChannelAgent.Arguments("codex", new TabTrack("/it's/tab-lib.sh", "/it's", "tab1", StatusChannel: true)));
     }

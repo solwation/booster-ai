@@ -26,9 +26,9 @@ public static class Launcher
         if (track is null)
         {
             if (tab.Llm == Catalog.ShellOnly) return $"{cd} || true && exec bash";
-            return $"{account}{cd} && {LaunchCommand(tab, prompt, null, resume && CanContinue(tab))} || true && exec bash";
+            return $"{account}{cd} && {LaunchCommand(tab, prompt, null, resume && CanContinue(tab), true)} || true && exec bash";
         }
-        var cli = LaunchCommand(tab, prompt, track, resume && CanContinue(tab));
+        var cli = LaunchCommand(tab, prompt, track, resume && CanContinue(tab), true);
         // The status channel's variables and boosterai-tab on PATH (#248), "" when the setting is off.
         var channel = TabChannelAgent.ExportCommand(track);
         var tracked = tab.Llm == Catalog.ShellOnly
@@ -66,9 +66,10 @@ public static class Launcher
     /// variable an earlier run exported there and then exports the new choice (#186).
     /// </summary>
     /// <paramref name="prompt"/>: the new CLI's first prompt, as at a start (#279: the continuation prompt after a switch); never with resume.
-    public static string RestartScript(TabConfig tab, TabTrack track, bool resume, string? prompt = null) =>
+    /// <paramref name="resumeCommand"/>: a resumed conversation gets the tab's start command as its first prompt (#319, ↻ on an ended tab); a model switch keeps it false.
+    public static string RestartScript(TabConfig tab, TabTrack track, bool resume, string? prompt = null, bool resumeCommand = false) =>
         tab.Llm == Catalog.ShellOnly ? $"{TabChannelAgent.ExportCommand(track)}{Cd(InWsl(tab))} || true && {Hook("bs_reset")} && {RestartLogoHook(tab, resume: false, track)}{Accounts.ResetCommand}"
-            : $"{TabChannelAgent.ExportCommand(track)}{Cd(InWsl(tab))} && {Hook("bs_reset")} && {RestartLogoHook(tab, resume, track)}{UpdateHook(tab, track)}{Accounts.ResetCommand} && {Accounts.ExportCommand(InWsl(tab))}{Hook("bs_cli")} && {LaunchCommand(tab, resume ? null : prompt, track, resume)} && {Hook("bs_done 0")} || {Hook("bs_done $?")}";
+            : $"{TabChannelAgent.ExportCommand(track)}{Cd(InWsl(tab))} && {Hook("bs_reset")} && {RestartLogoHook(tab, resume, track)}{UpdateHook(tab, track)}{Accounts.ResetCommand} && {Accounts.ExportCommand(InWsl(tab))}{Hook("bs_cli")} && {LaunchCommand(tab, resume ? null : prompt, track, resume, resumeCommand)} && {Hook("bs_done 0")} || {Hook("bs_done $?")}";
 
     /// <summary>
     /// The step that shows BoosterAI's logo after the terminal reset of a start, restart or continuation (tab-lib.sh's bs_logo, #242),
@@ -136,7 +137,7 @@ public static class Launcher
         yield return ("initial prompt (orchestra install, -i)", TabScript(interactive, InstallOrkesterPrompt, track));
         yield return ("continue (--continue)", TabScript(interactive, null, track, resume: true));
         yield return ("restart in place (bs_next)", RestartScript(interactive, track, resume: false));
-        yield return ("restart in place with conversation (bs_next, --continue)", RestartScript(interactive, track, resume: true));
+        yield return ("restart in place with conversation (bs_next, --continue)", RestartScript(interactive, track, resume: true, resumeCommand: true));
     }
 
     private static string Cd(TabConfig tab) => tab.Directory.Trim() switch
@@ -173,22 +174,22 @@ public static class Launcher
     /// the CLI with TERM) never counts, so a session that ran is not relaunched. The fresh start is not guarded again, so it
     /// cannot loop. Plain shell (no ';', see TabScript), runs in the tab's own shell, so it needs nothing from tab-lib.sh.
     /// </summary>
-    private static string LaunchCommand(TabConfig tab, string? prompt, TabTrack? track, bool resume)
+    private static string LaunchCommand(TabConfig tab, string? prompt, TabTrack? track, bool resume, bool resumeCommand = false)
     {
         if (!resume || tab.Llm is not ("claude" or "codex" or "agy" or "aider")) return LaunchOnce(tab, prompt, track, resume);
         var again = track is null ? "" : Hook("bs_reset") + " && " + Hook("bs_cli") + " && ";
         // Timed on /proc/uptime, not bash's SECONDS: that follows the wall clock, which WSL steps by about 13 s every few
         // seconds on some machines (#278, #280), so a quick failure could look slow or a session that ran look quick.
-        return "{ bs_t=$(cut -d. -f1 /proc/uptime)\n" + LaunchOnce(tab, prompt, track, true) + " || {\nbs_rc=$?\n"
+        return "{ bs_t=$(cut -d. -f1 /proc/uptime)\n" + LaunchOnce(tab, prompt, track, true, resumeCommand) + " || {\nbs_rc=$?\n"
             + "if [ $bs_rc -lt 128 ] && [ $(($(cut -d. -f1 /proc/uptime) - bs_t)) -lt " + ResumeGraceSeconds + " ]\nthen "
             + again + LaunchOnce(tab, prompt, track, false) + "\nelse (exit $bs_rc)\nfi\n}\n}";
     }
 
-    private static string LaunchOnce(TabConfig tab, string? prompt, TabTrack? track, bool resume)
+    private static string LaunchOnce(TabConfig tab, string? prompt, TabTrack? track, bool resume, bool resumeCommand = false)
     {
         string Build(bool compact)
         {
-            var cli = CliCommand(tab, prompt, track, resume, compact);
+            var cli = CliCommand(tab, prompt, track, resume, compact, resumeCommand);
             return ClaudeEnvironment(tab) + (track is null ? cli : TrackedCommand(cli, tab, track, IsOneShot(tab, prompt, resume)));
         }
         var selected = Build(true);
@@ -212,7 +213,7 @@ public static class Launcher
         : RecapOptOut + " " + (AdvisorPolicy.Evaluate(tab.Llm, tab.Model, tab.Advisor) != AdvisorPolicy.Verdict.Ok
             ? "CLAUDE_CODE_DISABLE_ADVISOR_TOOL=1 " : "");
 
-    private static string CliCommand(TabConfig tab, string? prompt, TabTrack? track, bool resume, bool compact = true)
+    private static string CliCommand(TabConfig tab, string? prompt, TabTrack? track, bool resume, bool compact = true, bool resumeCommand = false)
     {
         // OpenHands has no --model and its --last conversation is global, not scoped to cwd.
         if (tab.Llm == "openhands") return OpenHandsCommand(tab, prompt);
@@ -227,9 +228,10 @@ public static class Launcher
             args.Add("--advisor " + Quote(tab.Advisor!));
         // One-shot mode applies to the start command only; a given prompt (the install) stays interactive.
         var once = IsOneShot(tab, prompt, resume);
-        // A resumed conversation gets no first prompt: it already ran its start command or the install.
-        if (resume) { }
-        else if (prompt is not null)
+        // A resumed conversation gets no first prompt unless the caller asks for the start command (#319: ↻ continues the
+        // conversation and sends the command into it, claude --continue '/orkester', codex resume --last, agy --continue -i); a given prompt is for a fresh start only.
+        if (resume && !resumeCommand) { }
+        else if (prompt is not null && !resume)
         {
             if (tab.Llm == "agy") args.Add("-i " + Quote(prompt));
             else if (tab.Llm == "aider") args.Add("-m " + Quote(prompt));

@@ -349,7 +349,7 @@ internal static class Screenshot
         if (o.FakeDots) vm.ShowSampleDots();
         // --fake-approval (#295): the second AI row's claude waits for approval (the "!" badge); combine with --fake-peek 1 for its popup.
         if (o.FakeApproval) vm.ShowSampleApproval();
-        // --fake-restarting (#310): the first AI row waits for its restarted CLI ("Restarting…", no ↻ or Continue); the second has ended and offers both.
+        // --fake-restarting (#310): the first AI row waits for its restarted CLI ("Restarting…", no ↻); the second has ended and offers ↻ (#319).
         if (o.FakeRestarting) vm.ShowSampleRestarting();
         // --fake-focus (#302): the last claude row is the active tab (accent tint and outline) and shows "You're typing…".
         if (o.FakeFocus) vm.ShowSampleFocus();
@@ -408,13 +408,15 @@ internal static class Screenshot
                 .Where(t => t.IsEffectivelyVisible && t.TextTrimming != Avalonia.Media.TextTrimming.None
                     && t.TextLayout.TextLines.Any(l => l.HasCollapsed))
                 .Select(t => t.Text).ToList();
-            // The compact status column (#209) clips its cell: the indicator and the row actions must fit in it side by side.
+            // The compact status column (#209) clips its cell: the indicator and the row actions (↻ where there are no meters) must fit in it side by side.
             // Each part is measured unconstrained, as the cell's star column would otherwise squeeze the indicator to nothing.
             foreach (var cell in window.GetVisualDescendants().OfType<Grid>().Where(g => g.Classes.Contains("status-cell") && g.IsEffectivelyVisible).ToList())
             {
                 var needed = 0.0;
                 foreach (var part in cell.Children.Where(c => c.IsVisible))
                 {
+                    // ↻ (#319) stands over the meters' percentage column: it takes no room of its own on a row with meters.
+                    if (part.Classes.Contains("reload-overlay") && (cell.DataContext as TabViewModel)?.HasMeterRows == true) continue;
                     part.Measure(Size.Infinity);
                     needed += part.DesiredSize.Width;
                 }

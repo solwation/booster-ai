@@ -131,11 +131,12 @@ public sealed class AgentBoxPeekTests : IDisposable
                     var cellLeft = cell.TranslatePoint(new Point(0, 0), row)!.Value.X;
                     var dot = Of(row.GetVisualDescendants().OfType<StatusDotView>().SingleOrDefault(d => d.IsEffectivelyVisible));
                     var text = Of(row.GetVisualDescendants().OfType<TextBlock>().SingleOrDefault(t => t.Classes.Contains("status-indicator") && t.IsEffectivelyVisible));
-                    // The row actions (Start, ↻, Continue) to the right of the meters.
+                    // The row actions (Start) to the right of the meters; ↻ (#319) stands over their percentage column instead.
                     var actions = row.GetVisualDescendants().OfType<Button>().Where(b => b.IsEffectivelyVisible && b.GetVisualAncestors().Contains(cell)
-                        && b is not StatusPeekButton).Select(b => Of(b)!.Value.X).DefaultIfEmpty(double.MaxValue).Min();
+                        && b is not StatusPeekButton && !b.Classes.Contains("reload-overlay")).Select(b => Of(b)!.Value.X).DefaultIfEmpty(double.MaxValue).Min();
+                    var reload = Of(row.GetVisualDescendants().OfType<Button>().SingleOrDefault(b => b.IsEffectivelyVisible && b.Classes.Contains("reload-overlay")));
                     return (tab.Name, BoxBars: boxBars, GapAbove: gapAbove, GapBelow: gapBelow, BoxHeight: box.Bounds.Height, RowHeight: row.Bounds.Height,
-                        Meters: metersBox, CellLeft: cellLeft, CellRight: cellLeft + cell.Bounds.Width, Dot: dot, Text: text, Actions: actions);
+                        Meters: metersBox, CellLeft: cellLeft, CellRight: cellLeft + cell.Bounds.Width, Dot: dot, Text: text, Actions: actions, Reload: reload);
                 }).ToList();
             }
             finally { window.Close(); }
@@ -156,6 +157,13 @@ public sealed class AgentBoxPeekTests : IDisposable
             // #313: the meters sit beside the dot and its "!" or "…", filling the cell's free width.
             if (r.Text is { } text) Assert.True(r.Meters.Left >= text.Right, $"{at}: meters {r.Meters} meet the indicator {text}");
         });
+        // #319: ↻ stands in the percentage column and the bars are as long on its rows as on the others.
+        var withReload = rows.Where(r => r.Reload is not null).ToList();
+        Assert.NotEmpty(withReload);
+        Assert.All(withReload, r => Assert.True(r.Reload!.Value.Right <= r.CellRight + 0.5 && r.Reload.Value.Left >= r.Meters.Right - 40 && r.Reload.Value.Left < r.Meters.Right,
+            $"{r.Name}: ↻ {r.Reload} not over the percentage column of the meters {r.Meters}"));
+        var statusRows = rows.Where(r => r.Dot is not null).Select(r => r.Meters.Width).Distinct().ToList();
+        Assert.True(statusRows.Count == 1, "the meters are as wide on rows with and without ↻: " + string.Join(", ", statusRows));
         // Granit never started: no dot, but its agent's meters at the same place as the others'.
         var granit = Assert.Single(rows, r => r.Name == "Granit");
         Assert.Null(granit.Dot);

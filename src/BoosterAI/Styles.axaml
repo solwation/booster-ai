@@ -640,11 +640,11 @@
     <Setter Property="VerticalAlignment" Value="Center" />
     <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
   </Style>
-  <!-- A row with ↻ and Continue leaves its bars about 35 px: the percentages are left out there (the tooltip has them). -->
-  <Style Selector=".quota-meters.tight TextBlock.meter-pct"><Setter Property="IsVisible" Value="False" /></Style>
   <Style Selector="TextBlock.meter-pct.warn"><Setter Property="Foreground" Value="{DynamicResource WarningBrush}" /></Style>
   <Style Selector="TextBlock.meter-pct.credits"><Setter Property="Foreground" Value="{DynamicResource InfoBrush}" /></Style>
   <Style Selector="TextBlock.meter-pct.unknown"><Setter Property="Opacity" Value="0.45" /></Style>
+  <!-- A row with ↻ (#319) has it over the percentage column: the percentages are hidden but keep their width, so the bars are as long as on any row. -->
+  <Style Selector=".quota-meters.tight TextBlock.meter-pct"><Setter Property="Opacity" Value="0" /></Style>
   <!-- The status popup's limit table (#210): a taller meter of the remaining share, the remaining percentage emphasized. -->
   <Style Selector="ProgressBar.limit-meter.peek">
     <Setter Property="Height" Value="6" />

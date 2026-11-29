@@ -256,14 +256,17 @@ public class LauncherTests
     [InlineData("claude", "claude --continue --model")]
     [InlineData("codex", "codex resume --last -c tui.auto_recap=false --model")]
     [InlineData("agy", "agy --continue --model")]
-    public void ReopeningCanExplicitlyContinueWithoutAnInitialPrompt(string llm, string command)
+    public void ReopeningContinuesWithTheStartCommandAsItsFirstPrompt(string llm, string command)
     {
         var tab = new TabConfig { Directory = "~/project's folder", Llm = llm, Model = "x", Orkester = true };
         var resumed = Launcher.TabScript(tab, prompt: "do not send me", resume: true);
         Assert.Contains(command, resumed);
-        // The resumed command itself carries no prompt; only the fresh fallback after it starts the orchestra (#235).
-        Assert.DoesNotContain("orkester", resumed[..resumed.IndexOf("bs_rc=$?", StringComparison.Ordinal)]);
-        Assert.DoesNotContain("do not send me", resumed[..resumed.IndexOf("bs_rc=$?", StringComparison.Ordinal)]);
+        // The resumed command takes the start command as its first prompt (#319), never a given prompt; the fresh fallback after it
+        // starts with the command or the given prompt like any new start (#235).
+        var resumedPart = resumed[..resumed.IndexOf("bs_rc=$?", StringComparison.Ordinal)];
+        Assert.Contains("orkester", resumedPart);
+        if (llm == "agy") Assert.Contains("--continue --model 'x' -i ", resumedPart);
+        Assert.DoesNotContain("do not send me", resumedPart);
         Assert.Contains("do not send me", resumed[resumed.IndexOf("bs_rc=$?", StringComparison.Ordinal)..]); // a fresh start gets the given prompt
         Assert.DoesNotContain(';', resumed);
         var fresh = Launcher.TabScript(tab);
@@ -277,10 +280,12 @@ public class LauncherTests
     }
 
     [Theory]
-    [InlineData("claude", "--continue")]
-    [InlineData("codex", "resume\n--last\n-c\ntui.auto_recap=false")]
-    [InlineData("agy", "--continue")]
-    public void ContinuationArgumentsSurviveBashQuoting(string llm, string expected)
+    [InlineData("claude", "--continue", "", "/orkester")]
+    [InlineData("claude", "--continue", "all of it", "/orkester\nall of it")]
+    [InlineData("codex", "resume\n--last\n-c\ntui.auto_recap=false", "", "/orkester")]
+    [InlineData("codex", "resume\n--last\n-c\ntui.auto_recap=false", "a 'b'", "/orkester a 'b'")]
+    [InlineData("agy", "--continue", "", null)]
+    public void ContinuationArgumentsSurviveBashQuoting(string llm, string expected, string args, string? prompt)
     {
         if (OperatingSystem.IsWindows()) return; // The actual scripts run in Linux/WSL.
         var psi = new ProcessStartInfo("bash")
@@ -294,14 +299,16 @@ public class LauncherTests
         try
         {
             psi.ArgumentList.Add("-c");
-            var tab = new TabConfig { Directory = root, Llm = llm, Model = "model's name", Orkester = true };
+            var tab = new TabConfig { Directory = root, Llm = llm, Model = "model's name", Orkester = true, CommandArgs = args };
             psi.ArgumentList.Add(llm + "() { printf '%s\\n' \"$@\"; }\n" + Launcher.TabScript(tab, resume: true));
             using var process = Process.Start(psi)!;
             process.StandardInput.Close();
             var output = process.StandardOutput.ReadToEnd();
             Assert.True(process.WaitForExit(30000));
             Assert.Equal(0, process.ExitCode);
-            Assert.Equal(expected + "\n--model\nmodel's name\n", output);
+            // The start command is the resumed conversation's first prompt (#319), one argument, after the model.
+            var first = prompt is null ? "-i\n" + StartCommands.Text(tab) : prompt.Replace("\n", " ");
+            Assert.Equal(expected + "\n--model\nmodel's name\n" + first + "\n", output);
         }
         finally { TestShell.StopLeftovers(root); Directory.Delete(root, true); }
     }

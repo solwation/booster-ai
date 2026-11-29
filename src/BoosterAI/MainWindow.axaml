@@ -215,7 +215,6 @@
                     <MenuItem Header="{local:T row.menu.show}" Click="OnShowTerminal" IsEnabled="{Binding CanShowTerminal}" IsVisible="{x:Static local:TabViewModel.ShowTerminalOffered}" />
                     <MenuItem Header="{local:T row.menu.start}" Click="OnStartTab" IsEnabled="{Binding CanStart}" />
                     <MenuItem Header="{local:T row.menu.restart}" Click="OnRestart" IsEnabled="{Binding CanRestart}" />
-                    <MenuItem Header="{local:T row.menu.continue}" Click="OnContinue" IsEnabled="{Binding CanContinueClosed}" />
                     <Separator />
                     <MenuItem Header="{x:Static local:TabViewModel.OpenFolderName}" Click="OnOpenFolder" />
                     <MenuItem Header="{Binding RemoveSubTabMenu}" Click="OnRemoveSubTab" IsEnabled="{Binding CanRemoveSubTab}" IsVisible="{Binding IsSubTab}"
@@ -308,6 +307,12 @@
                       <local:QuotaMetersView Grid.Column="1" />
                       </Grid>
                     </local:StatusPeekButton>
+                    <!-- #319: ↻ stands in the meters' percentage column, over the right end of the status button, and replaces the percentages there: the bars keep
+                         their length. On an ended AI tab it continues the conversation and sends the start command into it (the tooltip says which). -->
+                    <Button Grid.Column="0" Classes="icon reload-overlay" Click="OnRestart" IsVisible="{Binding ShowReload}" HorizontalAlignment="Right" Margin="0,-6,0,-6"
+                            ToolTip.Tip="{Binding RestartTip}" AutomationProperties.Name="{Binding ReloadName}">
+                      <Path Data="{StaticResource RestartIcon}" />
+                    </Button>
                     <!-- #309: a tab without a status (never started) still shows its agent's meters, with the same popup on hover. -->
                     <Panel Grid.Column="0" IsVisible="{Binding !HasStatus}" Opacity="{Binding RowOpacity}" Margin="37,0,4,0" HorizontalAlignment="Stretch"
                            VerticalAlignment="Center" ToolTip.ToolTipOpening="OnStatusTipOpening">
@@ -316,21 +321,11 @@
                       </ToolTip.Tip>
                       <local:QuotaMetersView Background="Transparent" AutomationProperties.Name="{Binding SelectedAgentChoice.MeterName, FallbackValue=''}" />
                     </Panel>
-                    <!-- Restart is ↻; Continue is a word, shown only when the conversation can be continued (#156). A tab never
-                         opened has the Start icon in their place (#198): it starts only that tab, in the open terminal window if any. -->
+                    <!-- A tab never opened has the Start icon here (#198): it starts only that tab, in the open terminal window if any. ↻ is in the status column (#319). -->
                     <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                       <Button Classes="icon" Click="OnStartTab" IsVisible="{Binding CanStart}" Margin="0,-6,0,-6"
                               ToolTip.Tip="{local:T tab.start.tip}" AutomationProperties.Name="{Binding StartName}">
                         <Path Data="{StaticResource StartIcon}" />
-                      </Button>
-                      <Button Classes="icon" Click="OnRestart" IsVisible="{Binding ShowReload}" Margin="4,-6,0,-6"
-                              ToolTip.Tip="{Binding RestartTip}" AutomationProperties.Name="{Binding ReloadName}">
-                        <Path Data="{StaticResource RestartIcon}" />
-                      </Button>
-                      <Button Classes="link" Click="OnContinue" IsVisible="{Binding CanContinueClosed}" Margin="4,0,0,0"
-                              Padding="0,4" VerticalAlignment="Center"
-                              ToolTip.Tip="{Binding ContinueTip}" AutomationProperties.Name="{Binding ContinueName}">
-                        <TextBlock Classes="caption" Text="{local:T restart.continue.link}" />
                       </Button>
                     </StackPanel>
                   </Grid>

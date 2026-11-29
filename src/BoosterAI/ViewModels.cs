@@ -141,7 +141,8 @@ public sealed partial class TabViewModel : Observable
             if (!Set(ref _name, value)) return;
             Raise(nameof(StatusActionName));
             Raise(nameof(OpenTip));
-            Raise(nameof(ContinueName));
+            Raise(nameof(ReloadName));
+            Raise(nameof(RestartTip));
             Raise(nameof(StartName));
             Raise(nameof(ShowTerminalHelp));
             Raise(nameof(ReorderName));
@@ -698,6 +699,7 @@ public sealed partial class TabViewModel : Observable
         : IsChanged ? Loc.Format(RestartResumes ? "restart.changed.resume.tip"
             : _owner.SharesConversationDirectory(this, Llm) ? "subtab.restart.fresh.tip" : "restart.changed.tip", Llm, ModelLabel)
         : CanReloadOrchestra ? Loc.Get("restart.orkester.tip")
+        : ContinuesOnRestart ? ContinueText("restart.continue.cmd.tip", "restart.continue.tip")
         : Loc.Get(StartCommands.RunsOnce(LaunchedAs) ? "restart.once.tip"
             : LaunchedAs is { Llm: Catalog.ShellOnly } ? "restart.shell.tip" : "restart.tip");
 
@@ -713,7 +715,21 @@ public sealed partial class TabViewModel : Observable
         && OrchestraReload.Due(LaunchedAs, _state ?? TabState.NotStarted, Activity, PendingRestart, false,
             _inputLog, _lastInputOutput, OrchestraRequestedFor, DateTime.UtcNow) is not null;
     public bool ShowReload => CanRestart || CanReloadOrchestra;
-    public string ReloadName => Loc.Get(CanReloadOrchestra ? "restart.orkester.name" : "restart.name");
+    public string ReloadName => CanReloadOrchestra ? Loc.Get("restart.orkester.name")
+        : ContinuesOnRestart ? ContinueText("restart.continue.cmd.name", "restart.continue.name") : Loc.Get("restart.name");
+
+    /// <summary>
+    /// ↻ on an ended, unchanged interactive AI tab continues the conversation (#319) when it can, and sends the tab's start command
+    /// into it; <see cref="CanContinueClosed"/> says whether there is one to continue. Anything else restarts as before.
+    /// </summary>
+    public bool ContinuesOnRestart => !IsChanged && CanContinueClosed;
+
+    /// <summary>The start command with its arguments as the tooltip shows it (the prompt itself is built by the launcher), or null.</summary>
+    private string? ContinueCommandLabel => LaunchedAs is { } l && StartCommands.Name(l) is { } name
+        ? StartCommands.Arguments(l) is { Length: > 0 } args ? name + " " + args : name : null;
+
+    private string ContinueText(string withCommand, string without) =>
+        ContinueCommandLabel is { } command ? Loc.Format(withCommand, Name, command) : Loc.Format(without, Name);
 
     internal void RefreshInputState(TabLog? log, DateTime? lastOutput)
     {
@@ -725,7 +741,6 @@ public sealed partial class TabViewModel : Observable
     /// <summary>A separate action: reopen an ended interactive session with the latest conversation in its directory.</summary>
     public bool CanContinueClosed => CanRestart && !IsAlive && LaunchedAs is { } launched && Launcher.CanContinue(launched)
         && !_owner.SharesConversationDirectory(this, launched.Llm);
-    public string ContinueTip => Loc.Get("restart.continue.tip");
     /// <summary>
     /// The row's Start icon (#198): a tab this run has never opened, such as a subtab created while the others run, starts on its own,
     /// ticked or not. Once opened it has ↻ and Continue instead, so the two never show together.
@@ -740,8 +755,6 @@ public sealed partial class TabViewModel : Observable
     /// it always opens the folder, in Explorer on Windows and the file manager elsewhere.
     /// </summary>
     public static string OpenFolderName => Loc.Get(OperatingSystem.IsWindows() ? "folder.open.name" : "folder.open.name.files");
-    /// <summary>The accessible name of the row's "Fortsätt" link (#156): which conversation it continues.</summary>
-    public string ContinueName => Loc.Format("restart.continue.name", Name);
     /// <summary>The row menu's Move up / Move down (#156): only where there is a neighbour to swap with.</summary>
     public bool CanMoveUp => _owner.CanMoveStep(this, -1);
     public bool CanMoveDown => _owner.CanMoveStep(this, 1);
@@ -767,7 +780,7 @@ public sealed partial class TabViewModel : Observable
 
     private void RaiseRestart()
     {
-        foreach (var n in new[] { nameof(IsChanged), nameof(CanRestart), nameof(RestartTip), nameof(PendingRestart), nameof(StatusActionName), nameof(CanContinueClosed), nameof(CanReloadOrchestra), nameof(ShowReload), nameof(MetersTight), nameof(ReloadName), nameof(CanStart), nameof(ShowStatusColumn) }) Raise(n);
+        foreach (var n in new[] { nameof(IsChanged), nameof(CanRestart), nameof(RestartTip), nameof(PendingRestart), nameof(StatusActionName), nameof(CanContinueClosed), nameof(ContinuesOnRestart), nameof(CanReloadOrchestra), nameof(ShowReload), nameof(MetersTight), nameof(ReloadName), nameof(CanStart), nameof(ShowStatusColumn) }) Raise(n);
         RaiseStatusIndicator();
         _owner.RestartableChanged();
     }
@@ -849,8 +862,8 @@ public sealed partial class TabViewModel : Observable
         : ShowStatusRemaining && PeekLimit is { } limit ? AnimatedRemainingShort(limit)
         : "";
 
-    /// <summary>↻ and *Continue* share the status cell with the meters (#313): their bars are short, so the percentages are left out.</summary>
-    public bool MetersTight => ShowReload || CanContinueClosed;
+    /// <summary>↻ sits in the meters' percentage column (#319): on such a row it replaces the percentages, the bars keep their length.</summary>
+    public bool MetersTight => ShowReload;
 
     /// <summary>
     /// The tab's meters carry the percentages (#313): a row with usage meters shows each window's own share after its bar, so the
@@ -2113,14 +2126,20 @@ public sealed partial class MainViewModel : Observable, IDisposable
     internal void RestartAll((List<TabViewModel> Now, List<TabViewModel> Busy) plan, RestartChoice busy)
     {
         if (IsClosingAll || busy == RestartChoice.Cancel && plan.Busy.Count > 0) return;
-        var closed = new List<(TabViewModel Row, TabConfig Tab)>();
+        // Like each row's ↻ (#319): an ended tab with a conversation continues it and sends its start command into it.
+        List<(TabViewModel Row, TabConfig Tab)> closed = [], continued = [];
         foreach (var t in plan.Now)
         {
             if (t.IsChanged) RestartChanged(t);
-            else if (t.LaunchedAs is { } launched && !RestartExited(t, launched, resume: false)) closed.Add((t, launched));
+            else if (t.LaunchedAs is { } launched)
+            {
+                var resume = t.ContinuesOnRestart;
+                if (!RestartExited(t, launched, resume)) (resume ? continued : closed).Add((t, launched));
+            }
         }
-        // Closed tabs open again together, in one new window, instead of one window per tab.
+        // Closed tabs open again together, in one new window, instead of one window per tab; continued ones in their own call.
         RestartClosed(closed);
+        RestartClosed(continued, resume: true);
         foreach (var t in plan.Busy)
             if (busy == RestartChoice.WhenIdle) t.PendingRestart = true; else RestartChanged(t);
     }
@@ -2198,7 +2217,7 @@ public sealed partial class MainViewModel : Observable, IDisposable
             if (error == "")
             {
                 var restarted = RestartTrack(track);
-                session.QueueNext(track.Id, Launcher.RestartScript(launched, restarted, resume));
+                session.QueueNext(track.Id, Launcher.RestartScript(launched, restarted, resume, resumeCommand: resume));
                 session.SaveFlags(restarted);
                 tab.Restarted(restarted);
                 tab.LaunchedAs = launched;

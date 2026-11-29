@@ -42,8 +42,8 @@ public partial class MainWindow : ZoomableWindow
 
     internal static bool IsCompact(double width) => width is > 0 and < 1050;
 
-    /// <summary>160 px until #309 moved the usage meters under the remaining share: a closed tab's dot, its meters, ↻ and
-    /// *Continue* now fit side by side (Screenshot's --check-clipping measures it).</summary>
+    /// <summary>160 px until #309 moved the usage meters under the remaining share: a closed tab's dot and its meters, with ↻ over their
+    /// percentage column (#319), fit side by side (Screenshot's --check-clipping measures it).</summary>
     internal const int StatusColumnWidth = 168;
 
     internal const int MoreColumnWidth = 32;
@@ -621,11 +621,6 @@ public partial class MainWindow : ZoomableWindow
         if (!_vm.IsClosingAll && (sender as Control)?.DataContext is TabViewModel tab) _vm.StartTab(tab);
     }
 
-    private void OnContinue(object? sender, RoutedEventArgs e)
-    {
-        if (!_vm.IsClosingAll && (sender as Control)?.DataContext is TabViewModel tab) _vm.Restart(tab, resume: true);
-    }
-
     /// <summary>
     /// The row's checkbox (#272), bound one way so that only this decides: ticking includes the tab at Start; unticking a running
     /// tab closes it, after a question when it is not resting. Cancel restores the tick without touching the config.
@@ -663,7 +658,7 @@ public partial class MainWindow : ZoomableWindow
     {
         if (_vm.IsClosingAll || (sender as Control)?.DataContext is not TabViewModel tab) return;
         if (tab.IsAlive && !tab.IsChanged) { _vm.ReloadOrchestra(tab); return; }
-        if (!tab.IsChanged) { _vm.Restart(tab); return; }
+        if (!tab.IsChanged) { _vm.Restart(tab, resume: tab.ContinuesOnRestart); return; }
         // A changed running tab: a second click cancels the wait; an idle CLI restarts at once; otherwise ask.
         // A waiting model switch (#279) is cancelled with its choices restored; any other wait just ends.
         if (tab.PendingRestart) { if (tab.PendingSwitch is not null) _vm.CancelSwitch(tab); else tab.PendingRestart = false; return; }

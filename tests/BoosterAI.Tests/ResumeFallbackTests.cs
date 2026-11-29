@@ -23,11 +23,13 @@ public class ResumeFallbackTests
     [InlineData("aider", true, "aider --restore-chat-history", "bs_run 'aider --model")]
     public void ResumedStartIsFollowedByOneFreshStart(string llm, bool orkester, string resumed, string fresh)
     {
-        foreach (var script in new[] { Launcher.RestartScript(Tab(llm, orkester), Track, resume: true), Launcher.TabScript(Tab(llm, orkester), null, Track, resume: true) })
+        // A model change (RestartScript without resumeCommand) keeps the conversation without a prompt; ↻ and the reopened tab (#319) send the command into it.
+        foreach (var (script, command) in new[] { (Launcher.RestartScript(Tab(llm, orkester), Track, resume: true), false),
+            (Launcher.RestartScript(Tab(llm, orkester), Track, resume: true, resumeCommand: true), true), (Launcher.TabScript(Tab(llm, orkester), null, Track, resume: true), true) })
         {
             Assert.DoesNotContain(';', script);
             Assert.Contains(resumed, Split(script, false));
-            Assert.DoesNotContain("orkester", Split(script, false));
+            Assert.Equal(command && orkester, Split(script, false).Contains("orkester"));
             Assert.Contains("[ $bs_rc -lt 128 ]", script);
             Assert.InRange(script.Split("[ $bs_rc -lt 128 ]").Length - 1, 1, 2); // a tab script also holds the plain branch for a missing lib
             Assert.Contains(fresh, Split(script, true));
@@ -94,7 +96,10 @@ public class ResumeFallbackTests
         Assert.Equal(2, runs.Length);
         Assert.Matches("--continue|resume --last", runs[0]);
         Assert.DoesNotMatch("--continue|resume --last", runs[1]);
-        Assert.Contains("/orkester", runs[1]);
+        // #319: the resumed attempt already carried the command as its first prompt; the fresh fallback sends it again.
+        Assert.Contains("orkester", runs[0]);
+        Assert.Contains(llm == "agy" ? "-i Start the orchestra" : "/orkester", runs[0]);
+        Assert.Contains(llm == "agy" ? "-i Start the orchestra" : "/orkester", runs[1]);
     }
 
     [Fact]
@@ -103,18 +108,21 @@ public class ResumeFallbackTests
         if (!Available) return;
         var runs = Run("claude", conversation: false, resumedExit: 1, orkester: false);
         Assert.Equal(2, runs.Length);
+        Assert.DoesNotContain("orkester", runs[0]); // continued without a command: no prompt at all
         Assert.DoesNotContain("orkester", runs[1]);
     }
 
     [Theory]
     [InlineData("claude")]
     [InlineData("codex")]
-    public void AWorkingContinuationRunsOnceWithoutAnotherPrompt(string llm)
+    [InlineData("agy")]
+    public void AWorkingContinuationRunsOnceWithTheCommandAsItsPrompt(string llm)
     {
         if (!Available) return;
         var runs = Run(llm, conversation: true, resumedExit: 0);
         Assert.Single(runs);
-        Assert.DoesNotContain("orkester", runs[0]);
+        Assert.Matches("--continue|resume --last", runs[0]);
+        Assert.Contains(llm == "agy" ? "-i Start the orchestra" : "/orkester", runs[0]);
     }
 
     [Fact]
