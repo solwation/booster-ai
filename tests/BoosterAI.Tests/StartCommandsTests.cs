@@ -193,7 +193,28 @@ public class StartCommandsTests
         var codex = Launcher.TabScript(new TabConfig { Llm = "codex", Orkester = true, CommandArgs = "#12", Command = "/ignored" });
         Assert.Contains("$(test -d .agents/skills/orkester && echo '$orkester' || echo /orkester)' #12'", codex);
         var once = Launcher.TabScript(new TabConfig { Llm = "agy", Orkester = true, NonInteractive = true });
-        Assert.Contains("-p '/orkester " + Launcher.ForegroundWatchNote + "'", once);
+        Assert.Contains("-p " + Launcher.Quote(StartCommands.OrkesterInstruction("") + " " + Launcher.ForegroundWatchNote), once);
+    }
+
+    // #312: agy knows only its own workflows, so a bare /orkester was an unknown command; claude keeps the command.
+    [Theory]
+    [InlineData("agy")]
+    [InlineData("aider")]
+    [InlineData("openhands")]
+    [InlineData("interpreter")]
+    public void AgentsWithoutTheCommandGetTheOrchestraInstruction(string llm)
+    {
+        var tab = new TabConfig { Llm = llm, Orkester = true, CommandArgs = "#12; \"x\"" };
+        var text = StartCommands.Text(tab)!;
+        Assert.False(text.StartsWith('/'));
+        Assert.Contains("scope: #12; \"x\".", text);
+        Assert.Contains(".claude/commands/orkester.md", text);
+        Assert.Contains(".agents/workflows/orkester.md", text);
+        var script = Launcher.TabScript(tab);
+        Assert.DoesNotContain(";", script.Replace("'$'\\x3b''", ""));
+        Assert.DoesNotContain("'/orkester", script);
+        Assert.Equal("/orkester #12; \"x\"", StartCommands.Text(new TabConfig { Llm = "claude", Orkester = true, CommandArgs = tab.CommandArgs }));
+        Assert.Contains("scope: empty.", StartCommands.OrkesterInstruction(""));
     }
 
     [Fact]

@@ -73,8 +73,9 @@ public class InterpreterTests
         }
         Assert.Equal(0, result.Code);
         var args = File.ReadAllLines(fake.Args);
-        Assert.Equal(once ? "exec" : "/orkester", args[0]);
-        Assert.Equal(once ? "/orkester " + Launcher.ForegroundWatchNote : "/orkester", args[^1]);
+        var start = StartCommands.OrkesterInstruction(""); // #312: interpreter has no /orkester command
+        Assert.Equal(once ? "exec" : start, args[0]);
+        Assert.Equal(once ? start + " " + Launcher.ForegroundWatchNote : start, args[^1]);
         Assert.DoesNotContain("-p", args);
     }
 

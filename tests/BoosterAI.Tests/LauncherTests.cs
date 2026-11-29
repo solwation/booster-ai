@@ -134,7 +134,7 @@ public class LauncherTests
 
     [Fact]
     public void OneShotAgyUsesPrintInsteadOfInteractive() => Assert.Equal(
-        "cd ~/'proj' && agy --model 'x' -p '/orkester " + Launcher.ForegroundWatchNote + "' || true && exec bash",
+        "cd ~/'proj' && agy --model 'x' -p " + Launcher.Quote(StartCommands.OrkesterInstruction("") + " " + Launcher.ForegroundWatchNote) + " || true && exec bash",
         Launcher.TabScript(Once("agy")));
 
     [Fact]
@@ -145,7 +145,7 @@ public class LauncherTests
 
     [Fact]
     public void OneShotAiderUsesMessage() => Assert.Equal(
-        "cd ~/'proj' && aider --model 'x' -m '/orkester " + Launcher.ForegroundWatchNote + "' || true && exec bash",
+        "cd ~/'proj' && aider --model 'x' -m " + Launcher.Quote(StartCommands.OrkesterInstruction("") + " " + Launcher.ForegroundWatchNote) + " || true && exec bash",
         Launcher.TabScript(Once("aider")));
 
     [Fact]

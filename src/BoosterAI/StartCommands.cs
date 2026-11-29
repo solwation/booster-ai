@@ -52,9 +52,26 @@ public static class StartCommands
     /// <summary>The arguments as typed after the command: one line, trimmed; "" when there are none.</summary>
     public static string Arguments(TabConfig tab) => OneLine(tab.CommandArgs);
 
-    /// <summary>The first prompt the tab's command sends: the command and its arguments, or null without a command.</summary>
+    /// <summary>
+    /// The first prompt the tab's command sends: the command and its arguments, or null without a command. Only claude and
+    /// codex know the orchestra as a command (codex's skill is chosen in the launcher); agy reads workflows only from its own
+    /// folders, and aider, interpreter and openhands have none, so a bare "/orkester" was an unknown command there (#312).
+    /// They get <see cref="OrkesterInstruction"/> instead.
+    /// </summary>
     public static string? Text(TabConfig tab) => Name(tab) is not { } name ? null
+        : tab.Orkester && tab.Llm is not ("claude" or "codex") ? OrkesterInstruction(Arguments(tab))
         : Arguments(tab) is { Length: > 0 } args ? name + " " + args : name;
+
+    /// <summary>
+    /// The orchestra's start for an agent without the /orkester command (#312): it names the files the command can live in, in
+    /// the order an agent with commands would find them, and the scope. It must not start with '/', which agy takes for a command.
+    /// ';' and '"' in the arguments are encoded by Launcher.Quote, since the text goes through Windows Terminal.
+    /// </summary>
+    public static string OrkesterInstruction(string arguments) =>
+        "Start the orchestra (the project's /orkester command, which this agent cannot call) for the scope: "
+        + (arguments.Length > 0 ? arguments : "empty") + ". "
+        + "Read and follow the first of these files that exists in this project, with that scope as its arguments: "
+        + ".agent/workflows/orkester.md, .agents/workflows/orkester.md, .agents/skills/orkester/SKILL.md, .claude/commands/orkester.md.";
 
     /// <summary>Newlines and tabs become spaces, so the prompt stays one line in the tab script.</summary>
     public static string OneLine(string? text) =>
