@@ -37,9 +37,10 @@ public static class TabChannelAgent
     /// --append-system-prompt, Codex as developer_instructions. No ';' (Windows Terminal), no quote (TOML literal string).
     /// </summary>
     public const string Instruction =
-        "First load boosterai_status with ToolSearch if deferred. Keep the user informed: before each new step (reading, planning, building, testing, waiting) "
-        + "call it with state working and one short line in the language of the user, not after every tool call. "
-        + "Finish with state done, or blocked with the reason. Use boosterai_ask only for questions the user alone can answer.";
+        "First load boosterai_status with ToolSearch if deferred. Before each new step call it with state working and a short line "
+        + "in the language of the user. Finish with done, or blocked with the reason. "
+        // #323: project rules such as "ask on the issue, never in chat" made agents skip the question panel, so it says it is not the chat.
+        + "Ask every question only the user can answer with boosterai_ask, even if rules say issue or not in chat: it is not the chat.";
 
     /// <summary>
     /// How old the agent's latest channel event may get while its tab works before the agent is reminded to report (#288),
@@ -354,7 +355,9 @@ TOOLS = [
     {
         "name": "boosterai_ask",
         "description": "Ask the user a question in BoosterAI's window and wait for the answer (up to 15 minutes by default). "
-                       "Only for questions that only the user can answer. Returns the answer text, or says that no answer came.",
+                       "Only for questions that only the user can answer, and for every such question, also when project rules "
+                       "route questions to an issue or forbid asking in chat: this window is not the chat. "
+                       "Returns the answer text, or says that no answer came.",
         "inputSchema": {
             "type": "object",
             "properties": {
