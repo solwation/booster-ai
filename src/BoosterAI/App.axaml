@@ -56,6 +56,9 @@
         <SolidColorBrush x:Key="WarningDotBrush" Color="#D08A1E" />
         <SolidColorBrush x:Key="InfoBrush" Color="#6FA4F0" />
         <SolidColorBrush x:Key="InfoDotBrush" Color="#3B7DD8" />
+        <!-- Working arc by resource (#322), Okabe-Ito colours that stay apart for the common colour blindness types and from the green working dot: CPU blue, memory orange. -->
+        <SolidColorBrush x:Key="ResourceCpuBrush" Color="#56B4E9" />
+        <SolidColorBrush x:Key="ResourceMemoryBrush" Color="#E69F00" />
         <SolidColorBrush x:Key="NeutralStatusBrush" Color="#8A8FA0" />
         <SolidColorBrush x:Key="DangerSurfaceBrush" Color="#2A1518" />
         <SolidColorBrush x:Key="WarningSurfaceBrush" Color="#2A2112" />
@@ -133,6 +136,8 @@
         <SolidColorBrush x:Key="WarningDotBrush" Color="#D08A1E" />
         <SolidColorBrush x:Key="InfoBrush" Color="#2F6FD0" />
         <SolidColorBrush x:Key="InfoDotBrush" Color="#3B7DD8" />
+        <SolidColorBrush x:Key="ResourceCpuBrush" Color="#0072B2" />
+        <SolidColorBrush x:Key="ResourceMemoryBrush" Color="#D55E00" />
         <SolidColorBrush x:Key="NeutralStatusBrush" Color="#8A8FA0" />
         <SolidColorBrush x:Key="DangerSurfaceBrush" Color="#FDF0F0" />
         <SolidColorBrush x:Key="WarningSurfaceBrush" Color="#FDF4E3" />

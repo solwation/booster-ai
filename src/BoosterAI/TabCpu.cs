@@ -6,7 +6,8 @@ namespace BoosterAI;
 /// <summary>One process from /proc/&lt;pid&gt;/stat: its parent, program name (comm, no arguments), own CPU time and start time.</summary>
 /// <param name="Ticks">utime + stime in clock ticks: the process's own CPU time, without its waited-for children.</param>
 /// <param name="StartTime">Clock ticks after boot when it started (field 22), which tells a reused PID apart.</param>
-public readonly record struct ProcEntry(int PPid, string Name, long Ticks, long StartTime);
+/// <param name="RssPages">Resident set size in pages (field 24, the same number as the second field of statm); 0 when the line has no such field.</param>
+public readonly record struct ProcEntry(int PPid, string Name, long Ticks, long StartTime, long RssPages = 0);
 
 /// <summary>
 /// All processes of the tabs' Linux at one moment (#215): one scan of /proc per status poll, shared by every tab, with
@@ -16,6 +17,8 @@ public sealed class ProcSnapshot
 {
     /// <summary>USER_HZ, the unit of /proc's CPU and start times; 100 on every Linux ABI WSL and desktops run.</summary>
     public const int TicksPerSecond = 100;
+    /// <summary>The unit of the rss field; 4 KiB on x86-64 and on the arm64 kernels WSL and desktops ship.</summary>
+    public const int PageSize = 4096;
 
     public IReadOnlyDictionary<int, ProcEntry> Processes { get; }
     /// <summary>When the scan began, in clock ticks after boot (/proc/uptime).</summary>
@@ -44,7 +47,9 @@ public sealed class ProcSnapshot
         static long? L(string s) => long.TryParse(s, CultureInfo.InvariantCulture, out var v) ? v : null;
         if (!int.TryParse(f[1], CultureInfo.InvariantCulture, out var ppid) || L(f[11]) is not { } utime || L(f[12]) is not { } stime
             || L(f[19]) is not { } start) return null;
-        return new ProcEntry(ppid, stat[(open + 1)..close], utime + stime, start);
+        // Field 24 (rss, pages) is f[21]: read from the same line, so memory costs no extra file read.
+        var rss = f.Length > 21 && L(f[21]) is { } pages and >= 0 ? pages : 0;
+        return new ProcEntry(ppid, stat[(open + 1)..close], utime + stime, start, rss);
     }
 
     /// <summary>The first number of /proc/uptime (seconds since boot) in clock ticks.</summary>
@@ -117,8 +122,15 @@ public sealed class ProcSnapshot
 /// </summary>
 public enum CpuLevel { Low, Medium, High }
 
-/// <summary>A tab's CPU use between two scans, as a share of one core (0.5 = half a core), and its busiest process.</summary>
-public sealed record CpuSample(double Share, string? Busiest, double BusiestShare);
+/// <summary>
+/// A tab's CPU use between two scans, as a share of one core (0.5 = half a core), its busiest process and (#322) the resident
+/// memory of the tab's whole process tree at the later scan, in bytes.
+/// </summary>
+public sealed record CpuSample(double Share, string? Busiest, double BusiestShare, long MemoryBytes = 0);
+
+/// <summary>The resources a working tab loads heavily (#322); the working arc takes a colour per resource, a segment each when both.</summary>
+[Flags]
+public enum TabResources { None = 0, Cpu = 1, Memory = 2 }
 
 /// <summary>
 /// CPU activity per tab (#215): a tab whose process tree uses the CPU counts as working even when its agent's hooks or
@@ -147,18 +159,19 @@ public static class TabCpu
     {
         if (previous is null || current.Uptime - previous.Uptime is var elapsed && elapsed <= 0) return null;
         if (!current.Processes.TryGetValue(rootPid, out var root) || rootStartTime is { } start && root.StartTime != start) return null;
-        long total = 0, best = -1;
+        long total = 0, best = -1, pages = 0;
         string? busiest = null;
         foreach (var pid in current.Subtree(rootPid))
         {
             var p = current.Processes[pid];
+            pages += p.RssPages;
             var delta = previous.Processes.TryGetValue(pid, out var before) && before.StartTime == p.StartTime ? p.Ticks - before.Ticks
                 : p.StartTime >= previous.Uptime ? p.Ticks : 0;
             if (delta <= 0) continue;
             total += delta;
             if (delta > best) (best, busiest) = (delta, p.Name);
         }
-        return new CpuSample(total / (double)elapsed, busiest, busiest is null ? 0 : best / (double)elapsed);
+        return new CpuSample(total / (double)elapsed, busiest, busiest is null ? 0 : best / (double)elapsed, pages * ProcSnapshot.PageSize);
     }
 
     /// <summary>Weight of a new reading in the smoothed share (#286): a spike moves it less than half way, two readings most of the way.</summary>
@@ -178,6 +191,24 @@ public static class TabCpu
         share >= HighUp || current == CpuLevel.High && share >= HighDown ? CpuLevel.High
         : share >= MediumUp || current >= CpuLevel.Medium && share >= MediumDown ? CpuLevel.Medium
         : CpuLevel.Low;
+
+    /// <summary>
+    /// The tab's process tree counts as memory-heavy from this resident size (#322) and is left again below the lower one. An idle
+    /// agent tab (the CLI, its MCP servers and helpers) measured well under 1.5 GiB; builds, test runs, browsers and local models
+    /// reach several GiB. Resident sizes of shared libraries are counted once per process, so the sum slightly overstates; the 3 GiB
+    /// entry keeps that out of the way, and the 2.5 GiB exit stops a tab hovering near the line from flickering.
+    /// </summary>
+    public const long MemoryUp = 3L << 30, MemoryDown = 5L << 29;
+
+    /// <summary>Whether a tab's resident size is heavy, given the current verdict (hysteresis like <see cref="LevelOf"/>).</summary>
+    public static bool MemoryHigh(long bytes, bool current) => bytes >= MemoryUp || current && bytes >= MemoryDown;
+
+    /// <summary>
+    /// The resources the working arc colours (#322): CPU from Medium up (Low is an agent's turn waiting on its model, which keeps
+    /// the plain working colour), memory when <paramref name="memoryHigh"/>.
+    /// </summary>
+    public static TabResources ResourcesOf(CpuLevel? level, bool memoryHigh) =>
+        (level >= CpuLevel.Medium ? TabResources.Cpu : 0) | (memoryHigh ? TabResources.Memory : 0);
 
     /// <summary>A tab its hooks or output call idle (or unknown) but whose processes work is Working; other states stay.</summary>
     public static Activity Combine(Activity activity, bool cpuActive) =>
@@ -199,6 +230,10 @@ public sealed class CpuActivity
     public double? Smoothed { get; private set; }
     /// <summary>How hard the tab's processes work (#286), from <see cref="Smoothed"/> with hysteresis; null without readings.</summary>
     public CpuLevel? Level { get; private set; }
+    /// <summary>The resident memory of the tab's process tree at the last reading (#322); null without readings.</summary>
+    public long? MemoryBytes { get; private set; }
+    /// <summary>Whether the tab's memory counts as heavy (#322, <see cref="TabCpu.MemoryHigh"/>), with hysteresis.</summary>
+    public bool MemoryHigh { get; private set; }
     /// <summary>The last poll at which the tab was active (UTC); auto-clear counts its idle time from it.</summary>
     public DateTime? ActiveAt { get; private set; }
 
@@ -211,6 +246,8 @@ public sealed class CpuActivity
             Active = false;
             Smoothed = null;
             Level = null;
+            MemoryBytes = null;
+            MemoryHigh = false;
         }
         else if (sample.Share > TabCpu.Threshold)
         {
@@ -225,6 +262,8 @@ public sealed class CpuActivity
         }
         if (sample is not null)
         {
+            MemoryBytes = sample.MemoryBytes;
+            MemoryHigh = TabCpu.MemoryHigh(sample.MemoryBytes, MemoryHigh);
             // The first reading starts from zero, so one spike right after the start does not jump to High either.
             var before = Smoothed ?? 0;
             Smoothed = before + TabCpu.Smoothing * (sample.Share - before);

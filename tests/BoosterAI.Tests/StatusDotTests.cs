@@ -258,7 +258,7 @@ public sealed class StatusDotTests : IDisposable
             var view = new StatusDotView { DataContext = tab };
             var window = new Avalonia.Controls.Window { Content = view, Width = 40, Height = 40 };
             window.Show();
-            var arc = view.GetVisualDescendants().OfType<Avalonia.Controls.Shapes.Path>().Single(p => p.Classes.Contains("status-spin"));
+            var arc = view.GetVisualDescendants().OfType<Avalonia.Controls.Shapes.Path>().First(p => p.Classes.Contains("status-spin"));
             double Angle() => ((Avalonia.Media.RotateTransform)arc.RenderTransform!).Angle;
             // Headless, a render pass that changes nothing else stalls the animation clock (no steady frames as on a real
             // screen); invalidating the window each frame keeps the passes coming, as the screenshot's --anim-time does.
@@ -386,5 +386,39 @@ public sealed class StatusDotTests : IDisposable
         var xaml = File.ReadAllText(Path.Combine(src, file));
         Assert.Contains("<local:StatusDotView", xaml);
         Assert.DoesNotContain("{Binding StatusBrush}", xaml);
+    }
+
+    /// <summary>#322: the working arc takes the heavy resource's colour; both heavy resources split it; the tooltip names them.</summary>
+    [Fact]
+    public void ArcColourAndTooltipNameTheHeavyResources()
+    {
+        const long gib = 1L << 30;
+        var tab = Tab();
+        tab.SetState(TabState.Running, null, activity: Activity.Working);
+        tab.SetCpuLevel(CpuLevel.Low, 0.15, gib);
+        Assert.Equal(TabResources.None, tab.StatusResources);
+        Assert.False(tab.StatusArcSplit);
+        Assert.DoesNotContain("GB", tab.StatusTip);
+
+        tab.SetCpuLevel(CpuLevel.Medium, 0.9, gib);
+        Assert.Equal(TabResources.Cpu, tab.StatusResources);
+        Assert.False(tab.StatusArcSplit);
+        Assert.Contains("CPU 90", tab.StatusTip);
+
+        tab.SetCpuLevel(CpuLevel.Low, 0.2, (long)(6.1 * gib), memoryHigh: true);
+        Assert.Equal(TabResources.Memory, tab.StatusResources);
+        Assert.Contains("6.1 GB", tab.StatusTip.Replace(',', '.'));
+        Assert.DoesNotContain("CPU", tab.StatusTip.Split('\n')[^1]);
+
+        tab.SetCpuLevel(CpuLevel.High, 2.8, (long)(6.1 * gib), memoryHigh: true);
+        Assert.Equal(TabResources.Cpu | TabResources.Memory, tab.StatusResources);
+        Assert.True(tab.StatusArcSplit);
+        // The two halves together span the level's arc, so length and pace stay those of the highest level.
+        Assert.NotSame(tab.StatusArc, tab.StatusArc2);
+        Assert.Equal(DotSpin.High, tab.StatusDotSpin);
+
+        // An idle tab shows no resource, whatever it holds in memory.
+        tab.SetState(TabState.Running, null, activity: Activity.Idle);
+        Assert.Equal(TabResources.None, tab.StatusResources);
     }
 }

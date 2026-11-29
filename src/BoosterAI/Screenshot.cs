@@ -8,7 +8,7 @@ using Avalonia.Threading;
 namespace BoosterAI;
 
 /// <summary>
-/// <c>--screenshot file.png [--window main|local-model|local-models|close|settings|install|import|restart|remove-project|close-tab|alias|wsl-shutdown|limit-reset|switch|switch-unknown|auto-switch|memory-reclaim|agent-yolo|wsl|unsaved|setup|releases|uninstall] [--theme light|dark] [--config file.json] [--fake-update [manual:]0.3.0] [--fake-status [error:]text] [--fake-denied] [--fake-changed] [--fake-restartable N] [--fake-peek [N]] [--fake-peek-pinned] [--fake-setup [cli|wsl|alias]] [--fake-long-status] [--check-clipping] [--fake-agent-list [N]] [--fake-command-list [N]] [--fake-new-subtab] [--fake-row-menu [N]] [--fake-rename [N]] [--fake-memory-reclaim gradual|dropcache|disabled|other|old|unknown] [--fake-limits] [--fake-limit-change [seconds]] [--fake-quota] [--fake-dots] [--fake-channel status|question|answered|stale|stale-status] [--fake-save-notice] [--fake-credits [reset]] [--fake-balance] [--fake-approval] [--fake-focus] [--fake-restarting] [--anim-time ms]</c>:
+/// <c>--screenshot file.png [--window main|local-model|local-models|close|settings|install|import|restart|remove-project|close-tab|alias|wsl-shutdown|limit-reset|switch|switch-unknown|auto-switch|memory-reclaim|agent-yolo|wsl|unsaved|setup|releases|uninstall] [--theme light|dark] [--config file.json] [--fake-update [manual:]0.3.0] [--fake-status [error:]text] [--fake-denied] [--fake-changed] [--fake-restartable N] [--fake-peek [N]] [--fake-peek-pinned] [--fake-setup [cli|wsl|alias]] [--fake-long-status] [--check-clipping] [--fake-agent-list [N]] [--fake-command-list [N]] [--fake-new-subtab] [--fake-row-menu [N]] [--fake-rename [N]] [--fake-memory-reclaim gradual|dropcache|disabled|other|old|unknown] [--fake-limits] [--fake-limit-change [seconds]] [--fake-quota] [--fake-dots] [--fake-resources] [--fake-channel status|question|answered|stale|stale-status] [--fake-save-notice] [--fake-credits [reset]] [--fake-balance] [--fake-approval] [--fake-focus] [--fake-restarting] [--anim-time ms]</c>:
 /// renders a window with Avalonia's headless Skia platform. Nothing is shown on the desktop and no
 /// focus changes. The window frame (title bar) is not drawn; only the client area.
 /// </summary>
@@ -17,7 +17,7 @@ internal sealed record ScreenshotOptions(string File, string Window, string? Fak
     string? Section = null, string? FakeMemoryState = null, int? Width = null, int? Height = null, bool FakeOrchestraIdle = false, int? FakeMemorySaved = null,
     bool FakeLongStatus = false, bool CheckClipping = false, string? FakeMemoryReclaim = null, int? FakeAgentList = null, int? FakeCommandList = null,
     bool FakeNewSubTab = false, int? FakeRowMenu = null, bool FakeLimits = false, bool FakeQuota = false, bool FakeDots = false, bool FakeLimitChange = false,
-    string? FakeChannel = null, int? FakeRename = null, bool FakeSaveNotice = false, string? FakeCredits = null, bool FakeBalance = false, bool FakeApproval = false, bool FakeFocus = false, bool FakeRestarting = false, int? FakeBoxHover = null, int? FakeBoxFocus = null);
+    string? FakeChannel = null, int? FakeRename = null, bool FakeSaveNotice = false, string? FakeCredits = null, bool FakeBalance = false, bool FakeApproval = false, bool FakeFocus = false, bool FakeRestarting = false, int? FakeBoxHover = null, int? FakeBoxFocus = null, bool FakeResources = false);
 
 internal static class Screenshot
 {
@@ -64,7 +64,8 @@ internal static class Screenshot
             args.Contains("--fake-approval"),
             args.Contains("--fake-focus"), args.Contains("--fake-restarting"),
             !args.Contains("--fake-box-hover") ? null : int.TryParse(Value(args, "--fake-box-hover"), out var boxHover) ? boxHover : 0,
-            !args.Contains("--fake-box-focus") ? null : int.TryParse(Value(args, "--fake-box-focus"), out var boxFocus) ? boxFocus : 0);
+            !args.Contains("--fake-box-focus") ? null : int.TryParse(Value(args, "--fake-box-focus"), out var boxFocus) ? boxFocus : 0,
+            args.Contains("--fake-resources"));
     }
 
     /// <summary>--fake-peek [N]: the status popup of the Nth running or failed sample tab (0: the first).</summary>
@@ -347,6 +348,8 @@ internal static class Screenshot
         if (o.FakeLongStatus) vm.ShowSampleLongStatus();
         // --fake-dots: one row per status dot shape (#222): working at low/medium/high CPU (#286), busy, waiting, watching, starting, failed, closed.
         if (o.FakeDots) vm.ShowSampleDots();
+        // --fake-resources (#322): working rows whose arc is coloured by the heavy resource: none, CPU, memory, both, both high, CPU high.
+        if (o.FakeResources) vm.ShowSampleResources();
         // --fake-approval (#295): the second AI row's claude waits for approval (the "!" badge); combine with --fake-peek 1 for its popup.
         if (o.FakeApproval) vm.ShowSampleApproval();
         // --fake-restarting (#310): the first AI row waits for its restarted CLI ("Restarting…", no ↻); the second has ended and offers ↻ (#319).

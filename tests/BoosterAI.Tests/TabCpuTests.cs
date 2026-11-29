@@ -18,12 +18,73 @@ public class TabCpuTests(Xunit.Abstractions.ITestOutputHelper output)
     public void ParsesStatWithSpacesAndParenthesesInTheName()
     {
         var e = ProcSnapshot.ParseStat(Stat(42, "my (odd) prog", 7, utime: 30, stime: 12, start: 5373, cutime: 999));
-        Assert.Equal(new ProcEntry(7, "my (odd) prog", 42, 5373), e);
+        Assert.Equal(new ProcEntry(7, "my (odd) prog", 42, 5373, 100), e);
         Assert.Null(ProcSnapshot.ParseStat("42 (cut"));
         Assert.Null(ProcSnapshot.ParseStat("42 (short) S 1 2 3"));
         Assert.Equal(1234567, ProcSnapshot.ParseUptime("12345.67 98765.43\n"));
         Assert.Null(ProcSnapshot.ParseUptime(""));
     }
+
+    [Fact]
+    public void ParsesTheResidentSizeFromTheSameStatLine()
+    {
+        // Field 24 (rss, in pages) follows vsize in the sample line; a line cut off before it has no memory, not an error.
+        Assert.Equal(100, ProcSnapshot.ParseStat(Stat(42, "a", 1, 1))!.Value.RssPages);
+        Assert.Equal(0, ProcSnapshot.ParseStat("42 (a) S 1 42 42 0 -1 4194560 0 0 0 0 1 2 0 0 20 0 1 0 100")!.Value.RssPages);
+        Assert.Equal(0, ProcSnapshot.ParseStat("42 (a) S 1 42 42 0 -1 4194560 0 0 0 0 1 2 0 0 20 0 1 0 100 1000 -1")!.Value.RssPages);
+    }
+
+    private static ProcSnapshot Rss(long uptime, params (int Pid, int PPid, long Pages)[] procs) =>
+        new(procs.ToDictionary(p => p.Pid, p => new ProcEntry(p.PPid, "p", 0, 100, p.Pages)), uptime);
+
+    [Fact]
+    public void SumsTheResidentMemoryOfTheTabsSubtreeOnly()
+    {
+        var before = Rss(1000, (1, 0, 10), (10, 1, 1), (20, 1, 5000));
+        var after = Rss(1200, (1, 0, 10), (10, 1, 1000), (11, 10, 250_000), (12, 11, 50_000), (20, 1, 5000));
+        var s = TabCpu.Measure(before, after, 10, 100)!;
+        Assert.Equal((1000 + 250_000 + 50_000) * ProcSnapshot.PageSize, s.MemoryBytes);
+        Assert.Equal(0, TabCpu.Measure(before, Rss(1200, (1, 0, 10), (10, 1, 0)), 10, 100)!.MemoryBytes);
+    }
+
+    [Fact]
+    public void MemoryHeavyHasHysteresis()
+    {
+        const long gib = 1L << 30;
+        Assert.False(TabCpu.MemoryHigh(3 * gib - 1, false));
+        Assert.True(TabCpu.MemoryHigh(3 * gib, false));
+        Assert.True(TabCpu.MemoryHigh(2 * gib + gib / 2, true));
+        Assert.False(TabCpu.MemoryHigh(2 * gib + gib / 2 - 1, true));
+        Assert.False(TabCpu.MemoryHigh(2 * gib + gib / 2, false));
+    }
+
+    [Fact]
+    public void ActivityKeepsTheMemoryVerdictAcrossReadingsNearTheLine()
+    {
+        const long gib = 1L << 30;
+        var a = new CpuActivity();
+        var now = DateTime.UtcNow;
+        bool High(double gb) { a.Update(new CpuSample(0.05, null, 0, (long)(gb * gib)), now); return a.MemoryHigh; }
+        Assert.False(High(2.9));
+        Assert.True(High(3.1));
+        Assert.True(High(2.8)); // between the thresholds: stays heavy
+        Assert.False(High(2.4));
+        Assert.False(High(2.8)); // and a tab that was not heavy needs the upper threshold again
+        a.Update(null, now);
+        Assert.Null(a.MemoryBytes);
+        Assert.False(a.MemoryHigh);
+    }
+
+    [Theory]
+    [InlineData(CpuLevel.Low, false, TabResources.None)]
+    [InlineData(CpuLevel.Medium, false, TabResources.Cpu)]
+    [InlineData(CpuLevel.High, false, TabResources.Cpu)]
+    [InlineData(CpuLevel.Low, true, TabResources.Memory)]
+    [InlineData(CpuLevel.Medium, true, TabResources.Cpu | TabResources.Memory)]
+    [InlineData(null, true, TabResources.Memory)]
+    [InlineData(null, false, TabResources.None)]
+    public void ResourcesFollowTheCpuLevelAndMemory(CpuLevel? level, bool memory, TabResources expected) =>
+        Assert.Equal(expected, TabCpu.ResourcesOf(level, memory));
 
     [Fact]
     public void ReadsAFakeProcDirectoryInOneScan()
@@ -42,7 +103,7 @@ public class TabCpuTests(Xunit.Abstractions.ITestOutputHelper output)
             var snap = ProcSnapshot.Read(root)!;
             Assert.Equal(5000, snap.Uptime);
             Assert.Equal([1, 300, 301], snap.Processes.Keys.Order());
-            Assert.Equal(new ProcEntry(300, "dotnet", 200, 4500), snap.Processes[301]);
+            Assert.Equal(new ProcEntry(300, "dotnet", 200, 4500, 100), snap.Processes[301]);
             Assert.Equal([300, 301], snap.Subtree(300).Order());
             Assert.Null(ProcSnapshot.Read(Path.Combine(root, "missing")));
         }

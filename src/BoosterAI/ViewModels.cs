@@ -835,7 +835,7 @@ public sealed partial class TabViewModel : Observable
         : Loc.Get(Session is { } session && Track is { } track && session.HasAgySettings(track.Id) ? "account.limit.missing.agy.pending" : "account.limit.missing.agy.restart");
     public bool HasPeekLimitMissing => PeekLimitMissing.Length > 0;
     /// <summary>The status indicator's accessible name: the full status (tip), with the remaining share when the indicator shows it (#209).</summary>
-    public string StatusActionName => Loc.Format("peek.action", Name, WithRemaining(StatusTip) + (HasPeekResets ? ", " + PeekResetsText : ""));
+    public string StatusActionName => Loc.Format("peek.action", Name, WithRemaining(StatusTipWithoutResources) + (HasPeekResets ? ", " + PeekResetsText : ""));
 
     /// <summary>
     /// The full status with the remaining quota (#207): on normal live/starting/idle tabs with a known limit
@@ -929,7 +929,8 @@ public sealed partial class TabViewModel : Observable
     {
         foreach (var n in new[] { nameof(StatusIndicatorText), nameof(HasStatusIndicatorText), nameof(IsStatusError), nameof(StatusIndicatorWarn), nameof(StatusActionName),
             nameof(StatusDiffText), nameof(StatusDiffOpacity), nameof(HasStatusDiff), nameof(SessionMeterValue), nameof(WeekMeterValue), nameof(SessionMeterText), nameof(WeekMeterText), nameof(HasMeterRows), nameof(StatusDot), nameof(StatusDotFilled), nameof(StatusDotRing), nameof(StatusDotDiamond), nameof(StatusSpinner), nameof(StatusSpins), nameof(StatusDotSize), nameof(StatusDiamondSize),
-            nameof(StatusLevel), nameof(StatusLevelLow), nameof(StatusLevelMedium), nameof(StatusLevelHigh), nameof(StatusDotSpin), nameof(StatusArc), nameof(PeekLevel), nameof(HasPeekLevel) }) Raise(n);
+            nameof(StatusLevel), nameof(StatusLevelLow), nameof(StatusLevelMedium), nameof(StatusLevelHigh), nameof(StatusDotSpin), nameof(StatusArc), nameof(StatusArc2), nameof(StatusArcSplit), nameof(StatusArcBrush), nameof(StatusArcBrush2),
+            nameof(PeekLevel), nameof(HasPeekLevel), nameof(PeekResources), nameof(HasPeekResources), nameof(StatusTip) }) Raise(n);
         Raise(nameof(StatusIndicatorCredits));
     }
 
@@ -970,23 +971,55 @@ public sealed partial class TabViewModel : Observable
     public bool StatusLevelHigh => StatusLevel == CpuLevel.High;
     /// <summary>The working arc's length and pace at <see cref="StatusLevel"/>.</summary>
     public DotSpin StatusDotSpin => DotSpin.For(StatusLevel);
-    public Geometry StatusArc => StatusDotSpin.Arc;
+    /// <summary>The resources the working arc colours (#322): CPU at Medium or High, memory when heavy.</summary>
+    public TabResources StatusResources => StatusSpinner ? TabCpu.ResourcesOf(_cpuLevel, _memoryHigh) : TabResources.None;
+    /// <summary>With both resources heavy the arc is two segments, CPU first and memory second; its length and pace stay those of the level.</summary>
+    public bool StatusArcSplit => StatusResources == (TabResources.Cpu | TabResources.Memory);
+    public Geometry StatusArc => StatusArcSplit ? StatusDotSpin.FirstHalf : StatusDotSpin.Arc;
+    public Geometry StatusArc2 => StatusDotSpin.SecondHalf;
+    /// <summary>The arc's colour (#322): the resource's own, the status colour when neither is heavy; the first segment's when split.</summary>
+    public IBrush StatusArcBrush => ThemeBrushes.Get(StatusResources.HasFlag(TabResources.Cpu) ? "ResourceCpuBrush"
+        : StatusResources.HasFlag(TabResources.Memory) ? "ResourceMemoryBrush" : StatusBrushKey);
+    public IBrush StatusArcBrush2 => ThemeBrushes.Get("ResourceMemoryBrush");
     /// <summary>The status popup's line on how hard a working tab works (#286): "Belastning: hög (180 % av en kärna)"; empty otherwise.</summary>
     public string PeekLevel => StatusSpinner && _cpuLevel is { } level
         ? Loc.Format("tabstate.level", Loc.Get("tabstate.level." + level.ToString().ToLowerInvariant()), Math.Round((_cpuShare ?? 0) * 100))
         : "";
     public bool HasPeekLevel => PeekLevel.Length > 0;
     private double? _cpuShare;
-
-    /// <summary>Takes the poll's smoothed CPU level and share (#286, CpuActivity); null while there is no reading.</summary>
-    internal void SetCpuLevel(CpuLevel? level, double? share)
+    private long? _memoryBytes;
+    private bool _memoryHigh;
+    /// <summary>The heavy resources by name (#322), so the arc's colour is never the only signal: "CPU 85 %, minne 6,1 GB"; empty when none is.</summary>
+    public string ResourceList
     {
-        var levelChanged = _cpuLevel != level;
+        get
+        {
+            var resources = StatusResources;
+            var parts = new List<string>();
+            if (resources.HasFlag(TabResources.Cpu)) parts.Add(Loc.Format("tabstate.resource.cpu", Math.Round((_cpuShare ?? 0) * 100)));
+            if (resources.HasFlag(TabResources.Memory)) parts.Add(Loc.Format("tabstate.resource.memory", Loc.Number((_memoryBytes ?? 0) / (double)(1L << 30), "0.0")));
+            return string.Join(", ", parts);
+        }
+    }
+    /// <summary>The status popup's line naming the heavy resources (#322); empty when none is.</summary>
+    public string PeekResources => ResourceList.Length > 0 ? Loc.Format("tabstate.resources", ResourceList) : "";
+    public bool HasPeekResources => PeekResources.Length > 0;
+
+    /// <summary>
+    /// Takes the poll's smoothed CPU level and share (#286, CpuActivity) and the tab tree's resident memory with its heavy verdict
+    /// (#322); null while there is no reading.
+    /// </summary>
+    internal void SetCpuLevel(CpuLevel? level, double? share, long? memoryBytes = null, bool memoryHigh = false)
+    {
+        var levelChanged = _cpuLevel != level || _memoryHigh != memoryHigh;
         var shareChanged = _cpuShare is { } a && share is { } b ? Math.Round(a * 100) != Math.Round(b * 100) : _cpuShare != share;
+        var memoryChanged = _memoryBytes is { } m && memoryBytes is { } n ? Math.Round(m / 1e8) != Math.Round(n / 1e8) : _memoryBytes != memoryBytes;
         _cpuLevel = level;
         _cpuShare = share;
+        _memoryBytes = memoryBytes;
+        _memoryHigh = memoryHigh;
         if (levelChanged) RaiseStatusIndicator();
-        else if (shareChanged) { Raise(nameof(PeekLevel)); Raise(nameof(HasPeekLevel)); }
+        else if (shareChanged || memoryChanged) { Raise(nameof(PeekLevel)); Raise(nameof(HasPeekLevel)); Raise(nameof(PeekResources)); Raise(nameof(HasPeekResources)); Raise(nameof(StatusTip)); }
     }
 
     /// <summary>
@@ -1027,7 +1060,9 @@ public sealed partial class TabViewModel : Observable
         var s => Loc.Get("tabstate." + s),
     });
     /// <summary>The status tooltip: what Watching means and when the last turn ended; otherwise the status itself. A save notice (#275) adds its line.</summary>
-    public string StatusTip => SaveNoticeLine is { Length: > 0 } notice ? BaseStatusTip + "\n" + notice : BaseStatusTip;
+    public string StatusTip => StatusTipWithoutResources
+        + (PeekResources is { Length: > 0 } resources && !Restarting && !AwaitingApproval ? "\n" + resources : "");
+    private string StatusTipWithoutResources => SaveNoticeLine is { Length: > 0 } notice ? BaseStatusTip + "\n" + notice : BaseStatusTip;
     private string BaseStatusTip => Restarting ? Loc.Get("tabstate.restarting.tip") : AwaitingApproval
         ? ApprovalDetail + "\n" + Loc.Get(CanShowTerminal ? "approval.badge.go" : "approval.badge.peek")
         : _state is TabState.Running && Activity == Activity.Watching && _watchingSince is { } since
@@ -1061,7 +1096,7 @@ public sealed partial class TabViewModel : Observable
     public IBrush StatusBrush => ThemeBrushes.Get(StatusBrushKey);
 
     /// <summary>The theme changed: the status dot looks its colour up again.</summary>
-    internal void RaiseThemeBrushes() => Raise(nameof(StatusBrush));
+    internal void RaiseThemeBrushes() { Raise(nameof(StatusBrush)); Raise(nameof(StatusArcBrush)); Raise(nameof(StatusArcBrush2)); }
 
     /// <summary>Updates the state; true when it changed.</summary>
     /// <param name="clearedAt">When auto-clear typed /clear in the current idle period (AutoClear.ClearedAt); shown in the status.</param>
@@ -1994,6 +2029,30 @@ public sealed partial class MainViewModel : Observable, IDisposable
         }
     }
 
+    /// <summary>
+    /// For --screenshot --fake-resources (#322): working rows by heavy resource, in a fixed order: none (an agent's turn), CPU,
+    /// memory, CPU and memory at the medium level, CPU and memory at the high level, and CPU at the high level. GPU is not measured per tab (see DETAILS), so no row shows it.
+    /// </summary>
+    public void ShowSampleResources()
+    {
+        const long gib = 1L << 30;
+        Action<TabViewModel>[] samples =
+        [
+            t => t.SetCpuLevel(CpuLevel.Low, 0.15, gib / 2),
+            t => t.SetCpuLevel(CpuLevel.Medium, 0.9, gib),
+            t => t.SetCpuLevel(CpuLevel.Low, 0.2, (long)(6.1 * gib), memoryHigh: true),
+            t => t.SetCpuLevel(CpuLevel.Medium, 0.85, (long)(4.2 * gib), memoryHigh: true),
+            t => t.SetCpuLevel(CpuLevel.High, 2.8, (long)(7.5 * gib), memoryHigh: true),
+            t => t.SetCpuLevel(CpuLevel.High, 3.1, gib),
+        ];
+        foreach (var (tab, sample) in Tabs.Where(t => t.Enabled && t.IsAi).Zip(samples))
+        {
+            tab.LaunchedAs = tab.ToConfig(forLaunch: true);
+            sample(tab);
+            tab.SetState(TabState.Running, null, activity: Activity.Working);
+        }
+    }
+
     /// <summary>For --screenshot --fake-changed: the first tab runs a turn with another model than the one now chosen.</summary>
     public void ShowSampleChange()
     {
@@ -2478,7 +2537,7 @@ public sealed partial class MainViewModel : Observable, IDisposable
                 var state = row.WindowClosed && polled is TabState.Starting or TabState.Running or TabState.CliExited or TabState.CliMissing
                     ? TabState.Closed : polled;
                 var activity = TabCpu.Combine(hookActivity, row.Cpu.Update(sample, DateTime.UtcNow));
-                row.SetCpuLevel(row.Cpu.Level, row.Cpu.Smoothed);
+                row.SetCpuLevel(row.Cpu.Level, row.Cpu.Smoothed, row.Cpu.MemoryBytes, row.Cpu.MemoryHigh);
                 var previousActivity = row.Activity;
                 row.ShellPid = pid;
                 UpdateApproval(row, id, state, log);

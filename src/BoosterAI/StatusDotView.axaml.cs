@@ -15,6 +15,7 @@ public partial class StatusDotView : UserControl
 /// once every <see cref="Seconds"/> (Styles.axaml, Path.status-spin.spin.low/medium/high, keeps these periods). The higher the
 /// level, the longer the arc and the faster it turns, so pace and amplitude both rise. With animations off the arc stands still,
 /// starting at twelve o'clock, and its length alone shows the level, like a gauge a quarter, half or three quarters full.
+/// The arc's colour shows which resource is heavy (#322): see TabViewModel.StatusResources; two heavy resources split it in two halves.
 /// </summary>
 public sealed record DotSpin(double Seconds, double Sweep)
 {
@@ -32,19 +33,28 @@ public sealed record DotSpin(double Seconds, double Sweep)
 
     public static DotSpin For(CpuLevel level) => level switch { CpuLevel.Low => Low, CpuLevel.High => High, _ => Medium };
 
-    private Geometry? _arc;
+    private Geometry? _arc, _first, _second;
 
     /// <summary>The arc in the 16 px box, clockwise from twelve o'clock; the turning animation rotates it around the box's centre.</summary>
     public Geometry Arc => _arc ??= MakeArc(Sweep);
 
-    private static Geometry MakeArc(double sweep)
+    /// <summary>The first half of <see cref="Arc"/> (#322), the CPU segment when two resources are heavy.</summary>
+    public Geometry FirstHalf => _first ??= MakeArc(0, Sweep / 2);
+    /// <summary>The second half of <see cref="Arc"/> (#322), the memory segment.</summary>
+    public Geometry SecondHalf => _second ??= MakeArc(Sweep / 2, Sweep);
+
+    private static Geometry MakeArc(double sweep) => MakeArc(0, sweep);
+
+    private static Geometry MakeArc(double from, double to)
     {
         const double c = 8;
-        var end = sweep * Math.PI / 180;
+        var sweep = to - from;
+        var start = from * Math.PI / 180;
+        var end = to * Math.PI / 180;
         var geometry = new StreamGeometry();
         using (var ctx = geometry.Open())
         {
-            ctx.BeginFigure(new Point(c, c - Radius), false);
+            ctx.BeginFigure(new Point(c + Radius * Math.Sin(start), c - Radius * Math.Cos(start)), false);
             ctx.ArcTo(new Point(c + Radius * Math.Sin(end), c - Radius * Math.Cos(end)), new Size(Radius, Radius), 0, sweep > 180, SweepDirection.Clockwise);
             ctx.EndFigure(false);
         }
