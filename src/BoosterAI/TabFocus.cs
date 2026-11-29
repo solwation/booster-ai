@@ -65,13 +65,19 @@ public static class ActiveTab
     /// </summary>
     public static T? Pick<T>(IEnumerable<(T Row, TabState State, TabLog? Log)> polled) where T : class
     {
-        var running = polled.Where(p => p.State == TabState.Running && p.Log is not null).Select(p => (p.Row, Log: p.Log!)).ToList();
+        return Pick(polled.Where(p => p.State == TabState.Running && p.Log is not null).Select(p => (p.Row, p.Log!.FocusInAt, p.Log.FocusOutAt)));
+    }
+
+    /// <summary>The same pick from the running tabs' latest focus-in and focus-out times (the poll's, or the watcher's fast path, #320).</summary>
+    public static T? Pick<T>(IEnumerable<(T Row, long? FocusIn, long? FocusOut)> running) where T : class
+    {
+        var list = running.ToList();
         T? candidate = null;
         long focusIn = 0;
-        foreach (var (row, log) in running)
-            if (log.FocusInAt is { } at && (candidate is null || at > focusIn)) (candidate, focusIn) = (row, at);
+        foreach (var (row, at, _) in list)
+            if (at is { } t && (candidate is null || t > focusIn)) (candidate, focusIn) = (row, t);
         if (candidate is null) return null;
-        var lastOut = running.Where(p => !ReferenceEquals(p.Row, candidate)).Max(p => p.Log.FocusOutAt);
+        var lastOut = list.Where(p => !ReferenceEquals(p.Row, candidate)).Max(p => p.FocusOut);
         return lastOut > focusIn + SwitchGraceMs ? null : candidate;
     }
 }
@@ -79,6 +85,12 @@ public static class ActiveTab
 public sealed partial class TabViewModel
 {
     private bool _focused;
+
+    /// <summary>The latest focus-in / focus-out times read for this row (poll or watcher, #320); the fast path updates them from a log tail.</summary>
+    internal long? FocusInAt { get; set; }
+    internal long? FocusOutAt { get; set; }
+
+    internal bool IsRunningState => _state is TabState.Running;
     private readonly TypingWatch _typing = new();
 
     /// <summary>The row's tab has the terminal's keyboard focus (#302); only while its CLI runs.</summary>
@@ -128,14 +140,76 @@ public sealed partial class MainViewModel
     /// A poll's focus and key readings (#302): marks the active tab, clears it on every other row, and starts the typing
     /// indicator where a new key was seen. Rows that were not polled (not running, or not watched) are never active.
     /// </summary>
-    internal void UpdateFocus(IReadOnlyList<(TabViewModel Row, TabState State, TabLog? Log)> polled)
+    internal void UpdateFocus(IReadOnlyList<(TabViewModel Row, TabState State, TabLog? Log)> polled, bool newerFastReading = false)
     {
-        var active = ActiveTab.Pick(polled);
-        foreach (var tab in Tabs) tab.SetFocused(tab == active);
+        foreach (var tab in Tabs) tab.FocusInAt = tab.FocusOutAt = null;
+        foreach (var (row, state, log) in polled)
+            if (state == TabState.Running && log is not null) (row.FocusInAt, row.FocusOutAt) = (log.FocusInAt, log.FocusOutAt);
+        // A change the log watcher applied while this poll ran is newer than the poll's reading: its mark stays until the next poll.
+        if (!newerFastReading) ApplyActiveTab();
         // The key time itself, whatever the state: IsTyping only shows on a running tab, and a reading skipped while the tab
         // was briefly not running would make its old key look new afterwards.
         foreach (var (row, _, log) in polled) row.ObserveTyping(log?.InputTypedAt);
         RefreshTyping();
+    }
+
+    /// <summary>Marks the row picked from the rows' focus times; every other row is cleared.</summary>
+    private void ApplyActiveTab()
+    {
+        var active = ActiveTab.Pick(Tabs.Where(t => t.IsRunningState).Select(t => (t, t.FocusInAt, t.FocusOutAt)));
+        foreach (var tab in Tabs) tab.SetFocused(tab == active);
+    }
+
+    private int _focusRevision;
+    internal int FocusRevision => Volatile.Read(ref _focusRevision);
+
+    /// <summary>
+    /// The fast path (#320): a tab's log changed, so its tail (the last 16 KB, nothing else is read) is applied to that row's
+    /// focus times and the active row is picked again, without waiting for the 2-second poll. Safe on any thread: the reading
+    /// is posted to the UI thread (run directly when there is none, as in tests).
+    /// </summary>
+    internal void OnTabLogChanged(TabSession session, string id)
+    {
+        string tail;
+        try { tail = TabChannel.ReadTail(Path.Combine(session.Directory, id + ".log"), 16 * 1024); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return; }
+        if (_uiContext is { } ui) ui.Post(_ => ApplyLogTail(session, id, tail), null);
+        else ApplyLogTail(session, id, tail);
+    }
+
+    internal void ApplyLogTail(TabSession session, string id, string tail)
+    {
+        var row = Tabs.FirstOrDefault(t => t.Session == session && t.TrackId == id);
+        if (row is null) return;
+        var log = TabLog.Parse(tail);
+        // A tail without any focus line or reset leaves what the poll read; a CLI start, exit or focus-out ends the old focus-in.
+        if (log.FocusInAt is { } focusIn) row.FocusInAt = focusIn;
+        else if (log.FocusOutAt is not null || log.CliStartAt is not null || log.CliExit is not null || log.Exited) row.FocusInAt = null;
+        row.FocusOutAt = log.FocusOutAt ?? (log.CliStartAt is not null ? null : row.FocusOutAt);
+        Interlocked.Increment(ref _focusRevision);
+        ApplyActiveTab();
+    }
+
+    private SynchronizationContext? _uiContext;
+    private readonly Dictionary<string, TabLogWatcher> _logWatchers = new(StringComparer.Ordinal);
+
+    /// <summary>Starts watching the logs of every session a row belongs to (once per session directory); called by the poll.</summary>
+    internal void EnsureLogWatchers(IEnumerable<TabSession> sessions)
+    {
+        _uiContext ??= SynchronizationContext.Current;
+        foreach (var session in sessions)
+        {
+            if (_logWatchers.ContainsKey(session.Directory)) continue;
+            var watcher = TabLogWatcher.TryStart(session.Directory, TabLogWatcher.Debounce, id => OnTabLogChanged(session, id));
+            if (watcher is not null) _logWatchers[session.Directory] = watcher;
+        }
+    }
+
+    /// <summary>Stops the log watchers (the window closed).</summary>
+    public void Dispose()
+    {
+        foreach (var watcher in _logWatchers.Values) watcher.Dispose();
+        _logWatchers.Clear();
     }
 
     /// <summary>

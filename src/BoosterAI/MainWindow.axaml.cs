@@ -142,6 +142,7 @@ public partial class MainWindow : ZoomableWindow
         Closed += (_, _) => StopStatusPeek();
         vm.InstallOrkesterRequested += ConfirmInstallOrkester;
         Closed += (_, _) => vm.InstallOrkesterRequested -= ConfirmInstallOrkester;
+        Closed += (_, _) => vm.Dispose();
         vm.TabCloseNeedsAttention += ShowTabClose;
         Closed += (_, _) => vm.TabCloseNeedsAttention -= ShowTabClose;
         ActualThemeVariantChanged += (_, _) => _vm.RaiseThemeBrushes();

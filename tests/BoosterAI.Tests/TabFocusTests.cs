@@ -188,6 +188,91 @@ public sealed class TabFocusTests : IDisposable
         Assert.All(rows, r => Assert.False(r.IsActiveTab));
     }
 
+    private static bool Wait(Func<bool> done, int ms = 5000)
+    {
+        for (var waited = 0; waited < ms && !done(); waited += 10) Thread.Sleep(10);
+        return done();
+    }
+
+    /// <summary>#320: an append to a tab's log reaches the callback once per debounce window, for that tab only; Dispose stops it.</summary>
+    [Fact]
+    public void TheLogWatcherReportsAnAppendedTabOnceAndStopsWhenDisposed()
+    {
+        var dir = Directory.CreateDirectory(Path.Combine(_root, "watch")).FullName;
+        var seen = new List<string>();
+        var watcher = TabLogWatcher.TryStart(dir, TimeSpan.FromMilliseconds(30), id => { lock (seen) seen.Add(id); });
+        Assert.NotNull(watcher);
+        File.WriteAllText(Path.Combine(dir, "tab1.log"), "1 start\n");
+        File.WriteAllText(Path.Combine(dir, "other.txt"), "x");
+        Assert.True(Wait(() => { lock (seen) return seen.Contains("tab1"); }));
+        // Many appends inside one window are one reaction.
+        lock (seen) seen.Clear();
+        for (var i = 0; i < 5; i++) File.AppendAllText(Path.Combine(dir, "tab1.log"), $"{i} busy\n");
+        Assert.True(Wait(() => { lock (seen) return seen.Count > 0; }));
+        Thread.Sleep(200);
+        lock (seen) Assert.All(seen, id => Assert.Equal("tab1", id));
+        watcher!.Dispose();
+        lock (seen) seen.Clear();
+        File.AppendAllText(Path.Combine(dir, "tab1.log"), "9 idle\n");
+        watcher.Notify("tab1.log"); // a notification that raced with Dispose schedules nothing
+        Thread.Sleep(300);
+        lock (seen) Assert.Empty(seen);
+        watcher.Dispose();
+    }
+
+    /// <summary>#320: the real watcher path: a focus-in appended to the log marks the row and a focus-out unmarks it, without a poll.</summary>
+    [Fact]
+    public void AnAppendedFocusReportMarksTheRowWithoutAPoll()
+    {
+        var (vm, rows) = Setup();
+        string Log(TabViewModel row) => Path.Combine(row.Session!.Directory, row.Track!.Id + ".log");
+        foreach (var row in rows) File.WriteAllText(Log(row), "1 start\n2 cli-start\n3 idle\n");
+        try
+        {
+            vm.EnsureLogWatchers(rows.Select(r => r.Session!).Distinct());
+            File.AppendAllText(Log(rows[0]), "100 focus-in\n");
+            Assert.True(Wait(() => rows[0].IsActiveTab));
+            File.AppendAllText(Log(rows[1]), "200 focus-in\n");
+            Assert.True(Wait(() => rows[1].IsActiveTab && !rows[0].IsActiveTab));
+            // The window leaves the terminal: the focused tab's focus-out more than a second after its focus-in.
+            File.AppendAllText(Log(rows[1]), "5000 focus-out\n");
+            Assert.True(Wait(() => !rows[1].IsActiveTab));
+            Assert.False(rows[0].IsActiveTab);
+        }
+        finally { vm.Dispose(); }
+        // Disposed with the session's owner: a later append changes nothing.
+        File.AppendAllText(Log(rows[0]), "9000 focus-in\n");
+        Thread.Sleep(400);
+        Assert.False(rows[0].IsActiveTab);
+    }
+
+    /// <summary>#320: the fast path reads a log tail and replays only the focus lines; a tail without any keeps the poll's reading.</summary>
+    [Fact]
+    public void ALogTailUpdatesTheFocusTimesAndAPollThatRacedItDoesNotUndoThem()
+    {
+        var (vm, rows) = Setup();
+        var session = rows[0].Session!;
+        var id = rows[0].TrackId!;
+        vm.ApplyLogTail(session, id, "50 busy\n60 input-typed\n");
+        Assert.False(rows[0].IsActiveTab);
+        vm.ApplyLogTail(session, id, "100 focus-in\n110 busy\n");
+        Assert.True(rows[0].IsActiveTab);
+        vm.ApplyLogTail(session, id, "120 idle\n");
+        Assert.True(rows[0].IsActiveTab);
+        vm.ApplyLogTail(session, id, "100 focus-in\n5000 focus-out\n");
+        Assert.False(rows[0].IsActiveTab);
+        vm.ApplyLogTail(session, id, "6000 focus-in\n");
+        Assert.True(rows[0].IsActiveTab);
+        vm.ApplyLogTail(session, id, "7000 cli-start\n");
+        Assert.False(rows[0].IsActiveTab);
+        // A poll that began before the change is not allowed to overwrite it.
+        vm.ApplyLogTail(session, id, "8000 focus-in\n");
+        vm.UpdateFocus([(rows[0], TabState.Running, TabLog.Parse("1 cli-start\n"))], newerFastReading: true);
+        Assert.True(rows[0].IsActiveTab);
+        vm.UpdateFocus([(rows[0], TabState.Running, TabLog.Parse("1 cli-start\n"))]);
+        Assert.False(rows[0].IsActiveTab);
+    }
+
     /// <summary>bs_pty's keys() (the text that ships in tab-lib.sh) reports the last focus report of a read, also one split over two reads.</summary>
     [Fact]
     public void KeysReportTheLastFocusReport()

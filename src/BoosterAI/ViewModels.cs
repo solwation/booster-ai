@@ -1100,7 +1100,7 @@ public sealed partial class TabViewModel : Observable
     };
 }
 
-public sealed partial class MainViewModel : Observable
+public sealed partial class MainViewModel : Observable, IDisposable
 {
     /// <summary>Codex reads its model capacities from the tab's account (#186): <paramref name="accountDirectory"/>, null for the default.</summary>
     internal int? CompactTokens(string cli, string model, bool orchestra = false, string? accountDirectory = null) =>
@@ -2404,6 +2404,8 @@ public sealed partial class MainViewModel : Observable
         if (watched.Count == 0) foreach (var tab in Tabs) tab.SetFocused(false);
         if (_polling || watched.Count == 0) return;
         _polling = true;
+        EnsureLogWatchers(watched.Select(w => w.Session).Distinct());
+        var focusRevision = FocusRevision;
         // A renamed tab's shell sets the new name from now on (#281); written once per name, not every poll.
         var renamed = watched.Where(w => w.Row.TitleWritten != w.Name).Select(w => (w.Session, w.Id, w.Name)).ToList();
         foreach (var w in watched) w.Row.TitleWritten = w.Name;
@@ -2478,7 +2480,7 @@ public sealed partial class MainViewModel : Observable
             foreach (var ((row, id, _, _, _, _, _, _, _, _, _), channel) in results.Zip(channels))
                 if (row.TrackId == id) UpdateChannel(row, channel);
             // The active tab and the typing indicator (#302, TabFocus).
-            UpdateFocus(focus);
+            UpdateFocus(focus, newerFastReading: focusRevision != FocusRevision);
             if (anyActivityChanged) _ = RefreshAccountLimitsAsync();
             // A tab that closed can be started again: the Start button counts it.
             TabsChanged();

@@ -455,8 +455,8 @@
   <Style Selector="Border.row:pointerover">
     <Setter Property="Background" Value="{DynamicResource RowHoverBrush}" />
   </Style>
-  <!-- The active tab (#302): the row whose terminal tab has the keyboard focus gets a faint accent tint and a thin inset
-       accent outline, like a selected list item; hover deepens the tint. Defined before the drop markers, which win while dragging. -->
+  <!-- The active tab (#302, #320): the row whose terminal tab has the keyboard focus gets an accent tint, a thin inset
+       outline and an accent bar on its left edge; hover deepens the tint. Defined before the drop markers, which win while dragging. -->
   <Style Selector="Border.row.active-tab">
     <Setter Property="Background" Value="{DynamicResource ActiveRowBrush}" />
     <Setter Property="BoxShadow" Value="{DynamicResource ActiveRowOutline}" />
