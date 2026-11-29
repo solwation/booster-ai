@@ -83,10 +83,14 @@ public partial class MainWindow : ZoomableWindow
     {
         file ??= MainWindowSize.StateFile;
         _rememberedSize = MainWindowSize.Read(file);
-        var work = Screens.Primary?.WorkingArea;
-        var scaling = Screens.Primary?.Scaling ?? 1;
-        Width = Math.Clamp(_rememberedSize.Width, MinWidth, Math.Max(MinWidth, work?.Width / scaling ?? 100000));
-        Height = Math.Clamp(_rememberedSize.Height, MinHeight, Math.Max(MinHeight, work?.Height / scaling ?? 100000));
+        var placement = WindowPlacement.Decide(_rememberedSize, ScreenAreas(), MinWidth, MinHeight);
+        Width = placement.Width;
+        Height = placement.Height;
+        if (placement is { X: { } x, Y: { } y })
+        {
+            WindowStartupLocation = WindowStartupLocation.Manual;
+            Position = new PixelPoint(x, y);
+        }
         if (WindowState != WindowState.Minimized && _rememberedSize.Maximized) WindowState = WindowState.Maximized;
         var opened = false;
         var save = new Avalonia.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
@@ -99,13 +103,16 @@ public partial class MainWindow : ZoomableWindow
         void Changed()
         {
             if (!opened || !IsVisible || WindowState == WindowState.Minimized) return;
-            _rememberedSize = _rememberedSize.Observe(ClientSize.Width, ClientSize.Height,
-                WindowState == WindowState.Normal, WindowState == WindowState.Maximized);
+            var normal = WindowState == WindowState.Normal;
+            _rememberedSize = _rememberedSize.Observe(ClientSize.Width, ClientSize.Height, normal, WindowState == WindowState.Maximized);
+            if (normal && Screens.ScreenFromWindow(this) is { } screen)
+                _rememberedSize = _rememberedSize.AtPosition(Position.X, Position.Y, ToArea(screen));
             save.Stop();
             save.Start();
         }
         Opened += (_, _) => opened = true;
         Resized += (_, _) => Changed();
+        PositionChanged += (_, _) => Changed();
         PropertyChanged += (_, e) =>
         {
             if (e.Property != WindowStateProperty) return;
@@ -115,6 +122,12 @@ public partial class MainWindow : ZoomableWindow
         Closing += (_, _) => Persist();
         Closed += (_, _) => save.Stop();
     }
+
+    private static ScreenArea ToArea(Avalonia.Platform.Screen s) =>
+        new(s.Bounds.X, s.Bounds.Y, s.Bounds.Width, s.Bounds.Height,
+            s.WorkingArea.X, s.WorkingArea.Y, s.WorkingArea.Width, s.WorkingArea.Height, s.Scaling, s.IsPrimary);
+
+    private List<ScreenArea> ScreenAreas() => Screens.All.Select(ToArea).ToList();
 
     internal void RestoreSizeState() => WindowState = _rememberedSize?.Maximized == true ? WindowState.Maximized : WindowState.Normal;
 

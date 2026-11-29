@@ -620,9 +620,19 @@ are saved after 250 ms and flushed when minimizing or closing, so an installer
 that stops the process does not depend on a graceful exit. Minimized and tray-hidden
 windows never replace the last normal size. Background startup stays minimized
 without activation; showing it restores the remembered normal/maximized state.
-Normal startup restores immediately. Sizes are constrained to the primary screen's
+Normal startup restores immediately. Sizes are constrained to the window's screen's
 working area and the existing minimum window size. Missing, damaged or invalid
-state falls back to 1100 × 560. Window position is not saved. Preview/screenshot
+state falls back to 1100 × 560. The normal window's top-left (physical pixels) is saved
+too, with the bounds, working area and scaling of its screen (#318), as extra fields:
+older files without them load and keep the OS-chosen position. Maximized windows reopen
+on the monitor of the saved normal rectangle and still restore to it; a Snap-ed rectangle
+comes back as the same rectangle. The placement is decided by the pure
+`WindowPlacement.Decide`: the screen is matched by its bounds; if it is gone the window is
+centred on the primary screen; the offset follows a changed scaling; a frame reaching
+more than 16 px outside the working area is pulled inside it, so the title bar is
+reachable. It uses Avalonia's `Position`/`Screens` on every platform (no Win32
+placement calls), since the normal rectangle is tracked while the window is normal.
+Minimizing never replaces the last placement. Preview/screenshot
 windows do not load or save this state; a custom config keeps its own adjacent file.
 
 Background startup hides the main window only on its first opening. Later tray
