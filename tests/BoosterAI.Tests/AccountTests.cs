@@ -240,6 +240,7 @@ public sealed class AccountTests : IDisposable
     [MemberData(nameof(LoginKinds))]
     public async Task SuccessfulLoginConfirmsCountsDownAndClosesTheTab(string agent, bool isDefault)
     {
+        if (!OperatingSystem.IsLinux()) return; // bash stubs with Unix file modes (#321)
         // Stdin stays open and silent: the countdown runs out and the shell exits by itself (the tab closes).
         var run = await RunLogin(Script(agent, isDefault), agent, 0, stdin: null);
         Assert.Equal(0, run.Code);
@@ -253,6 +254,7 @@ public sealed class AccountTests : IDisposable
     [MemberData(nameof(LoginKinds))]
     public async Task AKeyDuringTheCountdownKeepsTheShell(string agent, bool isDefault)
     {
+        if (!OperatingSystem.IsLinux()) return; // bash stubs with Unix file modes (#321)
         var run = await RunLogin(Script(agent, isDefault), agent, 0, stdin: "x" + "echo SHELL_KEPT_$((40+2))\nexit 7\n");
         Assert.Contains("SHELL_KEPT_42", run.Output);
         Assert.Equal(7, run.Code);
@@ -263,6 +265,7 @@ public sealed class AccountTests : IDisposable
     [MemberData(nameof(LoginKinds))]
     public async Task FailedLoginKeepsTheShellAndExplainsWhatToDo(string agent, bool isDefault)
     {
+        if (!OperatingSystem.IsLinux()) return; // bash stubs with Unix file modes (#321)
         var run = await RunLogin(Script(agent, isDefault), agent, 1, stdin: "echo SHELL_KEPT\nexit 7\n");
         Assert.Contains("SHELL_KEPT", run.Output);
         Assert.Equal(7, run.Code);
@@ -275,6 +278,7 @@ public sealed class AccountTests : IDisposable
     [Fact]
     public async Task LoginExitCodeIsReportedAsIs()
     {
+        if (!OperatingSystem.IsLinux()) return; // bash stubs with Unix file modes (#321)
         var run = await RunLogin(Script("claude", false), "claude", 42, stdin: "exit 0\n");
         Assert.Equal("42", run.Marker);
     }
@@ -312,7 +316,9 @@ public sealed class AccountTests : IDisposable
         var name = Loc.Format("account.login.tab", "Jobb-marker");
         vm.LoginDefaultAccount("claude", "Jobb-marker");
         var script = Assert.Single(TestTerminal.For(name)).Tabs.Single().Script!;
-        Assert.Contains(" > '" + Path.Combine(TabSession.DefaultRoot, "login") + "/", script);
+        // The marker lives in the session root; on Windows the script gets its WSL path (#321).
+        var dir = Path.Combine(TabSession.DefaultRoot, "login");
+        Assert.Contains(" > '" + (OperatingSystem.IsWindows() ? PathMapping.ToWslPath(dir) : dir) + "/", script);
         Assert.Contains(".done' 2>/dev/null", script);
         Assert.DoesNotContain(';', script);
     }
