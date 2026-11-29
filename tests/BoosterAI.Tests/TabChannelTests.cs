@@ -167,6 +167,43 @@ public class TabChannelTests
     }
 
     [Fact]
+    public void ALockBeingDeletedCountsAsBusyNotFailed()
+    {
+        // Windows: CreateNew throws UnauthorizedAccessException while the previous writer's lock is delete pending (#337).
+        var dir = Directory.CreateTempSubdirectory("bs-channel").FullName;
+        try
+        {
+            var q = new TabQuestion("q1", "?", [], true, 7);
+            Assert.Equal(AnswerResult.Answered, TabChannel.WriteAnswer(dir, q, "first", 1));
+            var calls = 0;
+            FileStream DeletePendingTwice(string path) => ++calls <= 2
+                ? throw new UnauthorizedAccessException("delete pending")
+                : new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+            Assert.Equal(AnswerResult.AlreadyAnswered, TabChannel.WriteAnswer(dir, q, "second", 1, DeletePendingTwice));
+            Assert.Equal(3, calls);
+            Assert.Equal("first", TabChannel.ReadAnswer(Path.Combine(dir, "q1"))?.Text);
+            Assert.Equal(["q1"], Directory.GetFiles(dir).Select(Path.GetFileName));
+        }
+        finally { Directory.Delete(dir, recursive: true); }
+    }
+
+    [Fact]
+    public void ALockThatStaysInaccessibleFails()
+    {
+        var dir = Directory.CreateTempSubdirectory("bs-channel").FullName;
+        try
+        {
+            var q = new TabQuestion("q1", "?", [], true, 7);
+            var calls = 0;
+            FileStream Denied(string path) { calls++; throw new UnauthorizedAccessException("denied"); }
+            Assert.Equal(AnswerResult.Failed, TabChannel.WriteAnswer(dir, q, "answer", 1, Denied));
+            Assert.Equal(TabChannel.LockDeleteRetries + 1, calls);
+            Assert.Empty(Directory.GetFiles(dir));
+        }
+        finally { Directory.Delete(dir, recursive: true); }
+    }
+
+    [Fact]
     public void ALockLeftByADeadWriterIsTakenOver()
     {
         var dir = Directory.CreateTempSubdirectory("bs-channel").FullName;

@@ -239,7 +239,12 @@ public static class TabChannel
     /// file that is renamed to the question's id, so the agent never reads half an answer. An answer left from an earlier
     /// question with the same id (another event time, e.g. before an in-place restart) is replaced.
     /// </summary>
-    public static AnswerResult WriteAnswer(string answersDir, TabQuestion question, string text, long nowMs)
+    public static AnswerResult WriteAnswer(string answersDir, TabQuestion question, string text, long nowMs) =>
+        WriteAnswer(answersDir, question, text, nowMs, OpenLock);
+
+    /// <summary><see cref="WriteAnswer(string, TabQuestion, string, long)"/> with the lock opener injectable for tests.</summary>
+    internal static AnswerResult WriteAnswer(string answersDir, TabQuestion question, string text, long nowMs,
+        Func<string, FileStream> openLock)
     {
         text = text.Trim();
         if (text.Length == 0 || text.Length > MaxAnswerLength || !IsValidId(question.Id)) return AnswerResult.Invalid;
@@ -251,14 +256,14 @@ public static class TabChannel
         try
         {
             System.IO.Directory.CreateDirectory(answersDir);
-            held = TryLock(lockPath);
+            held = TryLock(lockPath, openLock);
             if (held is null)
             {
                 // Another answer is being written, or a writer died holding the lock.
                 var info = new FileInfo(lockPath);
                 if (!info.Exists || DateTime.UtcNow - info.LastWriteTimeUtc < StaleLock) return AnswerResult.AlreadyAnswered;
                 File.Delete(lockPath);
-                if ((held = TryLock(lockPath)) is null) return AnswerResult.AlreadyAnswered;
+                if ((held = TryLock(lockPath, openLock)) is null) return AnswerResult.AlreadyAnswered;
             }
             if (ReadAnswer(path) is { } old && old.QuestionAt == question.At) return AnswerResult.AlreadyAnswered;
             File.WriteAllText(temporary, AnswerJson(new TabAnswer(question.Id, question.At, text, nowMs)));
@@ -277,11 +282,26 @@ public static class TabChannel
         }
     }
 
-    private static FileStream? TryLock(string path)
+    private static FileStream OpenLock(string path) => new(path, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+
+    /// <summary>How often, and how far apart, a lock that is being deleted is tried again before the error counts.</summary>
+    internal const int LockDeleteRetries = 20;
+    private const int LockDeleteRetryMs = 5;
+
+    /// <summary>
+    /// The lock, or null when another writer holds it. On Windows, CreateNew throws UnauthorizedAccessException (not
+    /// IOException) while the previous writer's lock file is still being deleted (delete pending); that clears as soon as
+    /// its handle closes, so it is tried again briefly. An error that persists is a real access problem and is thrown.
+    /// </summary>
+    private static FileStream? TryLock(string path, Func<string, FileStream> openLock)
     {
-        try { return new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None); }
-        // Held by another writer (or just released by one, which then wrote the answer).
-        catch (IOException) { return null; }
+        for (var attempt = 0; ; attempt++)
+        {
+            try { return openLock(path); }
+            // Held by another writer (or just released by one, which then wrote the answer).
+            catch (IOException) { return null; }
+            catch (UnauthorizedAccessException) when (attempt < LockDeleteRetries) { Thread.Sleep(LockDeleteRetryMs); }
+        }
     }
 
     /// <summary>The answer file at <paramref name="path"/>; null when missing, unreadable or invalid.</summary>
