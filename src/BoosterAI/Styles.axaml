@@ -591,6 +591,36 @@
   <Style Selector="ProgressBar.limit-meter.unknown"><Setter Property="Opacity" Value="0.45" /></Style>
   <!-- #231: a window the agent does not have is not drawn; it keeps its place so the other meter stays where it is. -->
   <Style Selector="ProgressBar.limit-meter.absent"><Setter Property="Opacity" Value="0" /></Style>
+  <!-- #313: a meter line's window icon and percentage; the percentage has room for "100 %" and ends on the cell's right edge. -->
+  <Style Selector="Grid.meter-line"><Setter Property="Background" Value="Transparent" /></Style>
+  <Style Selector="Grid.meter-line.absent"><Setter Property="Opacity" Value="0" /></Style>
+  <Style Selector="Path.meter-icon">
+    <Setter Property="Width" Value="11" />
+    <Setter Property="Height" Value="11" />
+    <Setter Property="Stretch" Value="Uniform" />
+    <Setter Property="Stroke" Value="{DynamicResource FaintBrush}" />
+    <Setter Property="StrokeThickness" Value="1.5" />
+    <Setter Property="StrokeLineCap" Value="Round" />
+    <Setter Property="StrokeJoin" Value="Round" />
+    <Setter Property="Margin" Value="0,0,3,0" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Path.meter-icon.warn"><Setter Property="Stroke" Value="{DynamicResource WarningBrush}" /></Style>
+  <Style Selector="Path.meter-icon.credits"><Setter Property="Stroke" Value="{DynamicResource InfoBrush}" /></Style>
+  <Style Selector="Path.meter-icon.unknown"><Setter Property="Opacity" Value="0.45" /></Style>
+  <Style Selector="TextBlock.meter-pct">
+    <Setter Property="Width" Value="34" />
+    <Setter Property="LineHeight" Value="13" />
+    <Setter Property="TextAlignment" Value="Right" />
+    <Setter Property="Margin" Value="4,0,0,0" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
+  </Style>
+  <!-- A row with ↻ and Continue leaves its bars about 35 px: the percentages are left out there (the tooltip has them). -->
+  <Style Selector=".quota-meters.tight TextBlock.meter-pct"><Setter Property="IsVisible" Value="False" /></Style>
+  <Style Selector="TextBlock.meter-pct.warn"><Setter Property="Foreground" Value="{DynamicResource WarningBrush}" /></Style>
+  <Style Selector="TextBlock.meter-pct.credits"><Setter Property="Foreground" Value="{DynamicResource InfoBrush}" /></Style>
+  <Style Selector="TextBlock.meter-pct.unknown"><Setter Property="Opacity" Value="0.45" /></Style>
   <!-- The status popup's limit table (#210): a taller meter of the remaining share, the remaining percentage emphasized. -->
   <Style Selector="ProgressBar.limit-meter.peek">
     <Setter Property="Height" Value="6" />

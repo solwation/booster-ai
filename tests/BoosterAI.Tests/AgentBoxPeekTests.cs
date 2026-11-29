@@ -152,16 +152,13 @@ public sealed class AgentBoxPeekTests : IDisposable
             Assert.True(r.Meters.Top >= room && r.RowHeight - r.Meters.Bottom >= room, $"{at}: meters {r.Meters} in a {r.RowHeight} px row");
             Assert.True(r.Meters.Left >= r.CellLeft && r.Meters.Right <= r.CellRight, $"{at}: meters {r.Meters} outside the status column");
             Assert.True(r.Meters.Right + 4 <= r.Actions, $"{at}: meters {r.Meters} run into the row actions at {r.Actions}");
-            if (r.Dot is { } dot) Assert.True(r.Meters.Left >= dot.Right && r.Meters.Top >= dot.Bottom, $"{at}: meters {r.Meters} meet the dot {dot}");
-            if (r.Text is { } text)
-            {
-                Assert.True(text.Top >= room, $"{at}: the share's text {text} {text.Top} px from the row's top");
-                Assert.True(r.Meters.Top >= text.Bottom - 4 && Math.Abs(r.Meters.Left - text.Left) <= 1, $"{at}: meters {r.Meters} not under the share {text}");
-            }
+            if (r.Dot is { } dot) Assert.True(r.Meters.Left >= dot.Right, $"{at}: meters {r.Meters} meet the dot {dot}");
+            // #313: the meters sit beside the dot and its "!" or "…", filling the cell's free width.
+            if (r.Text is { } text) Assert.True(r.Meters.Left >= text.Right, $"{at}: meters {r.Meters} meet the indicator {text}");
         });
         // Granit never started: no dot, but its agent's meters at the same place as the others'.
         var granit = Assert.Single(rows, r => r.Name == "Granit");
         Assert.Null(granit.Dot);
-        Assert.All(rows, r => Assert.Equal(rows[0].Meters.Left - rows[0].CellLeft, r.Meters.Left - r.CellLeft, 1));
+        Assert.True(granit.Meters.Left - granit.CellLeft <= rows[0].Meters.Left - rows[0].CellLeft + 8, "the never-started row's meters start about where the others' do");
     }
 }

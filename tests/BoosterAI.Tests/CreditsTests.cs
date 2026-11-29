@@ -251,7 +251,7 @@ public sealed class CreditsTests : IDisposable
 
         Assert.True(gamma.PeekUsingCredits);
         Assert.Equal("Använder krediter · Krediter: okänt antal", gamma.PeekCreditsText);
-        Assert.Equal("Krediter", gamma.StatusIndicatorText);
+        Assert.Equal("Krediter", gamma.StatusRemainingText);
         Assert.True(gamma.StatusIndicatorCredits);
         Assert.False(gamma.StatusIndicatorWarn);
         Assert.NotEqual(StatusDotKind.Warn, gamma.StatusDot);
@@ -288,7 +288,7 @@ public sealed class CreditsTests : IDisposable
         var gamma = vm.Tabs[0];
         Assert.False(gamma.PeekUsingCredits);
         Assert.False(gamma.HasPeekCredits);
-        Assert.Equal("0 %", gamma.StatusIndicatorText);
+        Assert.Equal("0 %", gamma.StatusRemainingText);
         Assert.True(gamma.StatusIndicatorWarn);
         Assert.False(gamma.StatusIndicatorCredits);
         Assert.Equal(Loc.Get("peek.reset.hint"), gamma.PeekResetHint);

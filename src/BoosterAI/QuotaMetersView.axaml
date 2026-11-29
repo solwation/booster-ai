@@ -2,18 +2,33 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:local="using:BoosterAI"
              x:Class="BoosterAI.QuotaMetersView" x:DataType="local:TabViewModel"
-             Classes="quota-meters" HorizontalAlignment="Left" VerticalAlignment="Center"
+             Classes="quota-meters" Classes.tight="{Binding MetersTight, FallbackValue=False}" HorizontalAlignment="Stretch" VerticalAlignment="Center"
              IsVisible="{Binding SelectedAgentChoice.HasMeters, FallbackValue=False}">
-  <!-- The tab's usage meters in the status column (#202, #219, #309): two thin bars, the 5 h window on top and the week below,
-       each filled to its own use and counting to a new level (#234); from 80 % in the warning colour, used up on credits in the
-       calmer credits colour (#293). A window without a known level (Unknown or reset) is an empty, muted track; one the agent
-       does not have keeps its place but is not drawn (#231). Every row's tracks have the same length (Width). -->
-  <StackPanel Spacing="1" Width="{x:Static local:QuotaMetersView.MeterWidth}">
-    <ProgressBar Classes="limit-meter" Classes.warn="{Binding SelectedAgentChoice.SessionMeterWarn, FallbackValue=False}" Classes.credits="{Binding SelectedAgentChoice.SessionMeterCredits, FallbackValue=False}"
-                 Classes.unknown="{Binding SelectedAgentChoice.SessionMeterUnknown, FallbackValue=False}" Classes.absent="{Binding SelectedAgentChoice.SessionMeterAbsent, FallbackValue=False}"
-                 Value="{Binding SessionMeterValue}" Minimum="0" Maximum="100" Height="3" MinHeight="3" MinWidth="0" />
-    <ProgressBar Classes="limit-meter" Classes.warn="{Binding SelectedAgentChoice.WeekMeterWarn, FallbackValue=False}" Classes.credits="{Binding SelectedAgentChoice.WeekMeterCredits, FallbackValue=False}"
-                 Classes.unknown="{Binding SelectedAgentChoice.WeekMeterUnknown, FallbackValue=False}" Classes.absent="{Binding SelectedAgentChoice.WeekMeterAbsent, FallbackValue=False}"
-                 Value="{Binding WeekMeterValue}" Minimum="0" Maximum="100" Height="3" MinHeight="3" MinWidth="0" />
+  <!-- The tab's usage meters in the status column (#202, #219, #309, #313): two lines, the 5 h window on top and the week below. Each
+       line is a small icon (a clock for 5 h, a calendar for the week), a bar filled to its own use and counting to a new level (#234),
+       and its own percentage; from 80 % in the warning colour, used up on credits in the calmer credits colour (#293). A window without
+       a known level (Unknown or reset) is an empty, muted track with a dash; one the agent does not have keeps its place but is not drawn
+       (#231). The bars fill the cell's free width, which is the same on every row. -->
+  <StackPanel Spacing="1">
+    <Grid ColumnDefinitions="Auto,*,Auto" Classes="meter-line" Classes.absent="{Binding SelectedAgentChoice.SessionMeterAbsent, FallbackValue=False}"
+          ToolTip.Tip="{Binding SelectedAgentChoice.SessionMeterName, FallbackValue=''}" AutomationProperties.Name="{Binding SelectedAgentChoice.SessionMeterName, FallbackValue=''}">
+      <Path Grid.Column="0" Classes="meter-icon" Classes.warn="{Binding SelectedAgentChoice.SessionMeterWarn, FallbackValue=False}" Classes.credits="{Binding SelectedAgentChoice.SessionMeterCredits, FallbackValue=False}"
+            Classes.unknown="{Binding SelectedAgentChoice.SessionMeterUnknown, FallbackValue=False}" Data="{StaticResource ClockIcon}" />
+      <ProgressBar Grid.Column="1" Classes="limit-meter" Classes.warn="{Binding SelectedAgentChoice.SessionMeterWarn, FallbackValue=False}" Classes.credits="{Binding SelectedAgentChoice.SessionMeterCredits, FallbackValue=False}"
+                   Classes.unknown="{Binding SelectedAgentChoice.SessionMeterUnknown, FallbackValue=False}" Classes.absent="{Binding SelectedAgentChoice.SessionMeterAbsent, FallbackValue=False}"
+                   Value="{Binding SessionMeterValue}" Minimum="0" Maximum="100" Height="3" MinHeight="3" MinWidth="0" VerticalAlignment="Center" />
+      <TextBlock Grid.Column="2" Classes="caption meter-pct" Classes.warn="{Binding SelectedAgentChoice.SessionMeterWarn, FallbackValue=False}" Classes.credits="{Binding SelectedAgentChoice.SessionMeterCredits, FallbackValue=False}"
+                 Classes.unknown="{Binding SelectedAgentChoice.SessionMeterUnknown, FallbackValue=False}" Text="{Binding SessionMeterText}" />
+    </Grid>
+    <Grid ColumnDefinitions="Auto,*,Auto" Classes="meter-line" Classes.absent="{Binding SelectedAgentChoice.WeekMeterAbsent, FallbackValue=False}"
+          ToolTip.Tip="{Binding SelectedAgentChoice.WeekMeterName, FallbackValue=''}" AutomationProperties.Name="{Binding SelectedAgentChoice.WeekMeterName, FallbackValue=''}">
+      <Path Grid.Column="0" Classes="meter-icon" Classes.warn="{Binding SelectedAgentChoice.WeekMeterWarn, FallbackValue=False}" Classes.credits="{Binding SelectedAgentChoice.WeekMeterCredits, FallbackValue=False}"
+            Classes.unknown="{Binding SelectedAgentChoice.WeekMeterUnknown, FallbackValue=False}" Data="{StaticResource CalendarIcon}" />
+      <ProgressBar Grid.Column="1" Classes="limit-meter" Classes.warn="{Binding SelectedAgentChoice.WeekMeterWarn, FallbackValue=False}" Classes.credits="{Binding SelectedAgentChoice.WeekMeterCredits, FallbackValue=False}"
+                   Classes.unknown="{Binding SelectedAgentChoice.WeekMeterUnknown, FallbackValue=False}" Classes.absent="{Binding SelectedAgentChoice.WeekMeterAbsent, FallbackValue=False}"
+                   Value="{Binding WeekMeterValue}" Minimum="0" Maximum="100" Height="3" MinHeight="3" MinWidth="0" VerticalAlignment="Center" />
+      <TextBlock Grid.Column="2" Classes="caption meter-pct" Classes.warn="{Binding SelectedAgentChoice.WeekMeterWarn, FallbackValue=False}" Classes.credits="{Binding SelectedAgentChoice.WeekMeterCredits, FallbackValue=False}"
+                 Classes.unknown="{Binding SelectedAgentChoice.WeekMeterUnknown, FallbackValue=False}" Text="{Binding WeekMeterText}" />
+    </Grid>
   </StackPanel>
 </UserControl>

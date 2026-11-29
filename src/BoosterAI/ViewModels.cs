@@ -348,7 +348,7 @@ public sealed partial class TabViewModel : Observable
     public bool HasAccount => AccountLabel != "";
     internal void AccountsChanged()
     {
-        foreach (var n in new[] { nameof(SelectedAgentChoice), nameof(AccountLabel), nameof(HasAccount), nameof(PeekHeader) }) Raise(n);
+        foreach (var n in new[] { nameof(SelectedAgentChoice), nameof(AccountLabel), nameof(HasAccount), nameof(PeekHeader), nameof(HasMeterRows), nameof(StatusIndicatorText), nameof(HasStatusIndicatorText), nameof(SessionMeterText), nameof(WeekMeterText) }) Raise(n);
         // Replacing the Agent box's items while it commits a selection re-enters it; refresh them afterwards (see Llm).
         AccountQuotaChoiceChanged();
         ChoiceChanged();
@@ -767,7 +767,7 @@ public sealed partial class TabViewModel : Observable
 
     private void RaiseRestart()
     {
-        foreach (var n in new[] { nameof(IsChanged), nameof(CanRestart), nameof(RestartTip), nameof(PendingRestart), nameof(StatusActionName), nameof(CanContinueClosed), nameof(CanReloadOrchestra), nameof(ShowReload), nameof(ReloadName), nameof(CanStart), nameof(ShowStatusColumn) }) Raise(n);
+        foreach (var n in new[] { nameof(IsChanged), nameof(CanRestart), nameof(RestartTip), nameof(PendingRestart), nameof(StatusActionName), nameof(CanContinueClosed), nameof(CanReloadOrchestra), nameof(ShowReload), nameof(MetersTight), nameof(ReloadName), nameof(CanStart), nameof(ShowStatusColumn) }) Raise(n);
         RaiseStatusIndicator();
         _owner.RestartableChanged();
     }
@@ -840,11 +840,22 @@ public sealed partial class TabViewModel : Observable
     /// live, idle, watching and starting tabs ("38 %" / "38%"), "!" on an error row so colour is not the only cue, "…" while
     /// the tab closes or waits for idle to restart, and nothing otherwise. The full status is in the popup and the accessible name.
     /// </summary>
-    public string StatusIndicatorText =>
+    public string StatusIndicatorText => HasMeterRows && StatusRemainingText is not ("…" or "!") ? "" : StatusRemainingText;
+
+    /// <summary>What <see cref="StatusIndicatorText"/> was before #313: the shared remaining share, "!" or "…"; it still drives the dot and the colours.</summary>
+    internal string StatusRemainingText =>
         _closeProgress is not null || (_state is TabState.Running && PendingRestart) ? "…"
         : IsStatusError ? "!"
         : ShowStatusRemaining && PeekLimit is { } limit ? AnimatedRemainingShort(limit)
         : "";
+
+    /// <summary>
+    /// The tab's meters carry the percentages (#313): a row with usage meters shows each window's own share after its bar, so the
+    /// shared text beside the dot stays only for "!" and "…" (and for a row without meters).
+    /// </summary>
+    /// <summary>↻ and *Continue* share the status cell with the meters (#313): their bars are short, so the percentages are left out.</summary>
+    public bool MetersTight => ShowReload || CanContinueClosed;
+    public bool HasMeterRows => SelectedAgentChoice?.HasMeters == true;
 
     private string LimitAnimKey(string part) => MainViewModel.LimitAnimKey(_llm, QuotaAccountKey ?? "\0", UsesFableQuota && _llm == "claude", part);
 
@@ -866,6 +877,23 @@ public sealed partial class TabViewModel : Observable
     public double SessionMeterValue => MeterValue(0, "s");
     public double WeekMeterValue => MeterValue(1, "w");
 
+    /// <summary>
+    /// Each meter's own used share after its bar (#313), "62 %" (sv) / "62%" (en), counting with the bar (#234); "–" for a window without
+    /// a known level (#219) and empty for one the agent does not have (#231). On a credits row (#293) a used-up window reads "100 %".
+    /// </summary>
+    public string SessionMeterText => MeterText(0, "s");
+    public string WeekMeterText => MeterText(1, "w");
+
+    private string MeterText(int row, string part)
+    {
+        var meter = row == 0 ? SelectedAgentChoice?.SessionMeter : SelectedAgentChoice?.WeekMeter;
+        var known = PeekLimit is { } l && l.Rows.Count > row ? l.Rows[row].Known : meter?.Known == true;
+        var absent = PeekLimit is { } a && a.Rows.Count > row ? a.Rows[row].Absent : meter?.Absent == true;
+        if (absent) return "";
+        if (!known) return "\u2013";
+        return Loc.Format("account.limit.chip", LimitPercent.Text(Math.Round(MeterValue(row, part))));
+    }
+
     private double MeterValue(int row, string part)
     {
         if (PeekLimit is not { } l || l.Rows.Count <= row || !l.Rows[row].Known) return part == "s" ? SelectedAgentChoice?.SessionMeterPercent ?? 0 : SelectedAgentChoice?.WeekMeterPercent ?? 0;
@@ -875,18 +903,18 @@ public sealed partial class TabViewModel : Observable
     /// <summary>One frame of a limit change animation (#234).</summary>
     internal void RaiseLimitAnimation()
     {
-        foreach (var n in new[] { nameof(StatusIndicatorText), nameof(StatusDiffText), nameof(StatusDiffOpacity), nameof(HasStatusDiff), nameof(SessionMeterValue), nameof(WeekMeterValue) }) Raise(n);
+        foreach (var n in new[] { nameof(StatusIndicatorText), nameof(StatusDiffText), nameof(StatusDiffOpacity), nameof(HasStatusDiff), nameof(SessionMeterValue), nameof(WeekMeterValue), nameof(SessionMeterText), nameof(WeekMeterText) }) Raise(n);
     }
     public bool HasStatusIndicatorText => StatusIndicatorText.Length > 0;
     /// <summary>A failed row: the CLI exited with an error, is missing, did not start, was denied or the tab was lost (#209).</summary>
     public bool IsStatusError => _closeProgress is null && !Restarting && (IsExitError || _state is TabState.CliMissing or TabState.NotStarted or TabState.Lost or TabState.Denied);
     /// <summary>The remaining share is shown in the warning colour from <see cref="LimitIndicator.WarnAt"/> percent used.</summary>
-    public bool StatusIndicatorWarn => !IsStatusError && StatusIndicatorText.Length > 0 && StatusIndicatorText != "…" && PeekLimit?.Warn == true;
+    public bool StatusIndicatorWarn => !IsStatusError && StatusRemainingText.Length > 0 && StatusRemainingText != "…" && PeekLimit?.Warn == true;
 
     private void RaiseStatusIndicator()
     {
         foreach (var n in new[] { nameof(StatusIndicatorText), nameof(HasStatusIndicatorText), nameof(IsStatusError), nameof(StatusIndicatorWarn), nameof(StatusActionName),
-            nameof(StatusDiffText), nameof(StatusDiffOpacity), nameof(HasStatusDiff), nameof(SessionMeterValue), nameof(WeekMeterValue), nameof(StatusDot), nameof(StatusDotFilled), nameof(StatusDotRing), nameof(StatusDotDiamond), nameof(StatusSpinner), nameof(StatusSpins), nameof(StatusDotSize), nameof(StatusDiamondSize),
+            nameof(StatusDiffText), nameof(StatusDiffOpacity), nameof(HasStatusDiff), nameof(SessionMeterValue), nameof(WeekMeterValue), nameof(SessionMeterText), nameof(WeekMeterText), nameof(HasMeterRows), nameof(StatusDot), nameof(StatusDotFilled), nameof(StatusDotRing), nameof(StatusDotDiamond), nameof(StatusSpinner), nameof(StatusSpins), nameof(StatusDotSize), nameof(StatusDiamondSize),
             nameof(StatusLevel), nameof(StatusLevelLow), nameof(StatusLevelMedium), nameof(StatusLevelHigh), nameof(StatusDotSpin), nameof(StatusArc), nameof(PeekLevel), nameof(HasPeekLevel) }) Raise(n);
         Raise(nameof(StatusIndicatorCredits));
     }
@@ -3006,6 +3034,11 @@ public sealed record AgentChoice(string Llm, string AccountId, string AccountNam
     /// <summary>The meters' tooltip: both windows with use and reset time, or why the level is unknown.</summary>
     public string? MeterTip => Limit?.Tip ?? Note?.Tip;
     /// <summary>What a screen reader reads for the meters: both windows by name with remaining, used and reset time.</summary>
+    public string SessionMeterLabel => SessionMeter.Label is { Length: > 0 } l ? l : Loc.Format("account.limit.hours", "5");
+    public string WeekMeterLabel => Limit is { Rows.Count: > 1 } l && l.Rows[1].Label.Length > 0 ? l.Rows[1].Label : Loc.Get("account.limit.week"); // #230: Fable's weekly quota takes the week's place
+    /// <summary>One meter's accessible name and tooltip (#313): its window ("5 h" / "Vecka") with remaining, used and reset time, or why it is unknown.</summary>
+    public string SessionMeterName => Limit is { Rows.Count: > 0 } l && l.Rows[0].Name.Length > 0 ? l.Rows[0].Name : SessionMeterLabel + ": " + (Note?.Caption ?? Loc.Get("account.limit.unknown"));
+    public string WeekMeterName => Limit is { Rows.Count: > 1 } l && l.Rows[1].Name.Length > 0 ? l.Rows[1].Name : WeekMeterLabel + ": " + (Note?.Caption ?? Loc.Get("account.limit.unknown"));
     public string MeterName => Limit is { } l ? string.Join("; ", l.Visible.Select(r => r.Name)) : Note?.Name ?? "";
     /// <summary>What a screen reader reads: "claude, konto Work", or only the agent.</summary>
     public string Name => ShowAccount ? Loc.Format("agent.account.name", Loc.Display("llm", Llm), AccountName) : Loc.Display("llm", Llm);

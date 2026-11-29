@@ -38,7 +38,7 @@ public sealed partial class TabViewModel
     public bool HasPeekMonthly => PeekMonthlyText.Length > 0;
 
     /// <summary>The compact status column shows "Krediter" in the calmer credits colour instead of the warning one.</summary>
-    public bool StatusIndicatorCredits => !IsStatusError && StatusIndicatorText.Length > 0 && StatusIndicatorText != "…" && PeekUsingCredits;
+    public bool StatusIndicatorCredits => !IsStatusError && StatusRemainingText.Length > 0 && StatusRemainingText != "…" && PeekUsingCredits;
 
     /// <summary>The tab's Codex account on the Accounts page, whose reset count and redemption the popup shares; null for other agents.</summary>
     internal AccountRow? PeekResetRow => _llm == "codex" && QuotaAccountKey is { } key

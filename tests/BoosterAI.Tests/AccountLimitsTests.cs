@@ -1235,44 +1235,44 @@ public class AccountLimitsTests
                 Assert.True(vm.RefreshAccountLimitsAsync(force: true).IsCompletedSuccessfully);
                 Avalonia.Threading.Dispatcher.UIThread.RunJobs();
 
-                var warn = (a.StatusIndicatorText, a.StatusIndicatorWarn, a.IsStatusError, a.StatusActionName);
-                var unknown = (b.StatusIndicatorText, b.HasStatusIndicatorText);
-                var aider = (c.StatusIndicatorText, c.HasStatusIndicatorText);
+                var warn = (a.StatusRemainingText, a.StatusIndicatorWarn, a.IsStatusError, a.StatusActionName);
+                var unknown = (b.StatusRemainingText, b.HasStatusIndicatorText);
+                var aider = (c.StatusRemainingText, c.HasStatusIndicatorText);
                 Loc.Use("en");
-                var warnEn = (a.StatusIndicatorText, a.StatusActionName);
+                var warnEn = (a.StatusRemainingText, a.StatusActionName);
                 Loc.Use("sv");
 
                 used = 0.0;
                 Assert.True(vm.RefreshAccountLimitsAsync(force: true).IsCompletedSuccessfully);
                 Avalonia.Threading.Dispatcher.UIThread.RunJobs();
-                var reset = (a.StatusIndicatorText, a.StatusIndicatorWarn);
+                var reset = (a.StatusRemainingText, a.StatusIndicatorWarn);
 
                 a.PendingRestart = true;
-                var pending = (a.StatusIndicatorText, a.StatusIndicatorWarn, a.IsStatusError);
+                var pending = (a.StatusRemainingText, a.StatusIndicatorWarn, a.IsStatusError);
                 a.PendingRestart = false;
                 a.SetCloseProgress("Sparar…");
-                var closing = (a.StatusIndicatorText, a.IsStatusError);
+                var closing = (a.StatusRemainingText, a.IsStatusError);
                 a.SetCloseProgress(null);
 
                 a.SetState(TabState.Closed, null);
-                var closed = (a.StatusIndicatorText, a.HasStatusIndicatorText, a.IsStatusError);
+                var closed = (a.StatusRemainingText, a.HasStatusIndicatorText, a.IsStatusError);
                 a.SetState(TabState.CliExited, 0);
-                var exitedOk = a.StatusIndicatorText;
+                var exitedOk = a.StatusRemainingText;
                 a.SetState(TabState.CliExited, 1);
-                var exitedErr = (a.StatusIndicatorText, a.IsStatusError, a.StatusIndicatorWarn);
+                var exitedErr = (a.StatusRemainingText, a.IsStatusError, a.StatusIndicatorWarn);
                 a.SetState(TabState.Denied, null, ["git"]);
-                var denied = (a.StatusIndicatorText, a.IsStatusError);
+                var denied = (a.StatusRemainingText, a.IsStatusError);
                 a.SetState(TabState.Lost, null);
-                var lost = (a.StatusIndicatorText, a.IsStatusError);
+                var lost = (a.StatusRemainingText, a.IsStatusError);
                 a.SetState(TabState.CliMissing, null);
-                var missing = (a.StatusIndicatorText, a.IsStatusError);
+                var missing = (a.StatusRemainingText, a.IsStatusError);
                 return (warn, warnEn, unknown, aider, reset, pending, closing, closed, exitedOk, exitedErr, denied, lost, missing);
             });
 
-            Assert.Equal(("5 %", true, false), (r.warn.StatusIndicatorText, r.warn.StatusIndicatorWarn, r.warn.IsStatusError));
+            Assert.Equal(("5 %", true, false), (r.warn.StatusRemainingText, r.warn.StatusIndicatorWarn, r.warn.IsStatusError));
             // The accessible name keeps the full status with the remaining share.
             Assert.Contains("Körs · 5 % kvar", r.warn.StatusActionName);
-            Assert.Equal("5%", r.warnEn.StatusIndicatorText);
+            Assert.Equal("5%", r.warnEn.StatusRemainingText);
             Assert.Contains("Running · 5% left", r.warnEn.StatusActionName);
             Assert.Equal(("", false), r.unknown);
             Assert.Equal(("", false), r.aider);
