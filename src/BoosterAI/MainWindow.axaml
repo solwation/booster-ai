@@ -340,7 +340,7 @@
                       <ToolTip Classes="output"><local:StatusPeekView /></ToolTip>
                     </ToolTip.Tip>
                     <!-- #326: the open list is a roster: one wider entry per agent and account, grouped per agent, with each quota window, credits,
-                         login, tabs and a line about the agent. Its panel is a plain StackPanel: the default VirtualizingStackPanel measured the
+                         login and tabs; #327: only installed agents, without a descriptive line, and a divider between agents. Its panel is a plain StackPanel: the default VirtualizingStackPanel measured the
                          first entry, estimated the rest from it and corrected the estimate in the following layout passes, and each pass resized
                          the open popup, so it visibly shrank to its final size. The closed box keeps its compact look (SelectionBoxItemTemplate). -->
                     <ComboBox Classes="field quiet agent-choice" ItemsSource="{Binding AgentChoices}" SelectedItem="{Binding SelectedAgentChoice}"
@@ -377,24 +377,22 @@
                       </ComboBox.SelectionBoxItemTemplate>
                       <ComboBox.ItemTemplate>
                         <DataTemplate x:DataType="local:AgentChoice">
-                          <StackPanel Classes="roster-entry" Classes.group="{Binding GroupStart}" Classes.dim="{Binding NotInstalled}"
+                          <StackPanel Classes="roster-entry" Classes.group="{Binding GroupStart}" Classes.divided="{Binding Divider}"
                                       AutomationProperties.Name="{Binding RosterName}">
-                            <!-- The agent's header on its first entry: icon, name, a line about the agent and the most-quota marker. -->
-                            <Grid ColumnDefinitions="Auto,Auto,Auto,*,Auto" IsVisible="{Binding GroupStart}">
-                              <local:AgentIcon Grid.Column="0" Cli="{Binding Llm}" Width="18" Height="18" VerticalAlignment="Center" />
-                              <TextBlock Grid.Column="1" Classes="roster-agent" Text="{Binding AgentName}" Margin="8,0,0,0" VerticalAlignment="Center" />
-                              <Border Grid.Column="2" Background="Transparent" VerticalAlignment="Center" Margin="6,0,0,0"
+                            <!-- #327: a line between agents, so a further account clearly belongs to the agent above it. -->
+                            <Border Classes="roster-divider" IsVisible="{Binding Divider}" />
+                            <!-- The agent's header on its first entry: icon and name (and the missing marker for the tab's own uninstalled agent). -->
+                            <StackPanel Orientation="Horizontal" IsVisible="{Binding GroupStart}">
+                              <local:AgentIcon Cli="{Binding Llm}" Width="18" Height="18" VerticalAlignment="Center" />
+                              <TextBlock Classes="roster-agent" Text="{Binding AgentName}" Margin="8,0,0,0" VerticalAlignment="Center" />
+                              <Border Background="Transparent" VerticalAlignment="Center" Margin="6,0,0,0"
                                       IsVisible="{Binding Llm, Converter={x:Static local:Converters.LlmMissing}}"
                                       ToolTip.Tip="{Binding Llm, Converter={x:Static local:Converters.LlmMissingName}}">
                                 <Path Classes="missing" Data="{StaticResource WarningIcon}" />
                               </Border>
-                              <TextBlock Grid.Column="3" Classes="caption muted" Text="{Binding About}" Margin="10,0,0,0" VerticalAlignment="Center"
-                                         TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding About}" />
-                            </Grid>
-                            <!-- Not installed: dimmed, with the way to Settings. -->
-                            <TextBlock Classes="caption roster-link" Text="{local:T roster.notInstalled}" IsVisible="{Binding NotInstalled}" Margin="26,2,0,0" />
+                            </StackPanel>
                             <!-- The account line: account, login status, tabs; the marker on the entry with the most quota left. -->
-                            <Grid ColumnDefinitions="Auto,Auto,*,Auto" Margin="26,4,0,0" IsVisible="{Binding Installed}">
+                            <Grid ColumnDefinitions="Auto,Auto,*,Auto" Margin="26,4,0,0">
                               <Border Grid.Column="0" Classes="account-pill" Margin="0,0,8,0" IsVisible="{Binding ShowAccount}" ToolTip.Tip="{Binding Tip}">
                                 <TextBlock Classes="caption" Text="{Binding AccountName}" />
                               </Border>

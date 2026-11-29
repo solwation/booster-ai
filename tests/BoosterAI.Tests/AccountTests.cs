@@ -440,7 +440,7 @@ public sealed class AccountTests : IDisposable
     {
         var vm = new MainViewModel(new AppConfig { Accounts = [Work, CodexWork], Tabs = [new() { Name = "Atlas", Llm = "agy" }] });
         var atlas = vm.Tabs.Single();
-        Assert.Equal(new AgentChoice("agy", "", "", false, null) { GroupStart = true, TabCount = 1 }, atlas.SelectedAgentChoice); // #326: the roster's header and tab count
+        Assert.Equal(new AgentChoice("agy", "", "", false, null) { GroupStart = true, Divider = true, TabCount = 1 }, atlas.SelectedAgentChoice); // #326: the roster's header and tab count; #327: a divider above it
 
         atlas.SelectedAgentChoice = atlas.AgentChoices.Single(c => c.AccountId == "claude-work");
         Assert.Equal(("claude", "claude-work"), (atlas.Llm, atlas.Account));

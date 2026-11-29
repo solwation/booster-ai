@@ -582,19 +582,21 @@
     <Setter Property="IsVisible" Value="False" />
   </Style>
   <!-- #326: the open Agent list's roster. A fixed width, so the popup's size does not depend on which entries are realized; the
-       popup may be wider than the box and the positioner keeps it on screen. Agents are separated by a little air above their header. -->
+       popup may be wider than the box and the positioner keeps it on screen. #327: agents are separated by a divider line with air
+       on both sides; an agent's further accounts follow closely under it, so they read as its own. -->
   <Style Selector="StackPanel.roster-entry">
     <Setter Property="Width" Value="540" />
-    <Setter Property="Margin" Value="0,2,0,4" />
+    <Setter Property="Margin" Value="0,0,0,2" />
   </Style>
-  <Style Selector="StackPanel.roster-entry.group"><Setter Property="Margin" Value="0,6,0,4" /></Style>
-  <Style Selector="StackPanel.roster-entry.dim"><Setter Property="Opacity" Value="0.6" /></Style>
+  <Style Selector="StackPanel.roster-entry.group"><Setter Property="Margin" Value="0,2,0,2" /></Style>
+  <Style Selector="Border.roster-divider">
+    <Setter Property="Height" Value="1" />
+    <Setter Property="Background" Value="{DynamicResource FieldBorderBrush}" />
+    <Setter Property="Opacity" Value="0.55" />
+    <Setter Property="Margin" Value="0,2,0,10" />
+  </Style>
   <Style Selector="TextBlock.roster-agent">
     <Setter Property="FontWeight" Value="SemiBold" />
-  </Style>
-  <Style Selector="TextBlock.roster-link">
-    <Setter Property="Foreground" Value="{DynamicResource LinkBrush}" />
-    <Setter Property="TextDecorations" Value="Underline" />
   </Style>
   <Style Selector="TextBlock.roster-pct">
     <Setter Property="MinWidth" Value="64" />

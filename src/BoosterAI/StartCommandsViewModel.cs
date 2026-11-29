@@ -220,9 +220,6 @@ public sealed partial class MainViewModel
 
     /// <summary>Asks the window to offer the orchestra install for <paramref name="tab"/> (the list's install entry, #255).</summary>
     public event Action<TabViewModel>? InstallOrkesterRequested;
-    /// <summary>#326: a not-installed agent was chosen in an Agent list; the window opens that agent's page in Settings.</summary>
-    public event Action<string>? AgentSettingsRequested;
-    internal void RequestAgentSettings(string cli) => AgentSettingsRequested?.Invoke(cli);
     internal void RequestInstallOrkester(TabViewModel tab) => InstallOrkesterRequested?.Invoke(tab);
 
     /// <summary>Where the start command list's Read more entry (#267) leads.</summary>

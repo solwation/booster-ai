@@ -1,0 +1,16 @@
+{
+ "Language": "sv",
+ "Theme": "light",
+ "ProjectSearchRoot": "/home/me/Projects",
+ "DefaultAccountNames": { "claude": "Privat" },
+ "Accounts": [
+  { "Id": "claude-work", "Agent": "claude", "Name": "Arbete", "Directory": "~/.claude-work" },
+  { "Id": "codex-work", "Agent": "codex", "Name": "Arbete", "Directory": "~/.codex-work" }
+ ],
+ "Tabs": [
+  { "Name": "Atlas", "Directory": "/srv/atlas", "Llm": "claude", "Model": "standard" },
+  { "Name": "Boreal", "Directory": "/srv/boreal", "Llm": "codex", "Account": "codex-work" },
+  { "Name": "Cirrus", "Directory": "/srv/cirrus", "Llm": "agy" },
+  { "Name": "Delta", "Directory": "/srv/delta", "Llm": "claude", "Account": "claude-work" }
+ ]
+}

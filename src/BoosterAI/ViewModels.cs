@@ -316,12 +316,12 @@ public sealed partial class TabViewModel : Observable
                     _owner.LimitIndicatorOf(llm, a.Directory, includeFable), _owner.LimitNoteOf(llm, a.Directory)), a.Id, a.Directory, false, withLogin)));
                 if (missing) list.Add(new(llm, _account, Loc.Format("account.missing", _account), true, Loc.Format("account.missing", _account)) { TabCount = _owner.TabsUsingAccount(llm, _account) });
             }
-            // #326: the agents not installed where the tabs run, dimmed at the end; choosing one opens its page in Settings.
-            if (_owner.Setup.Status is { Checked: true } status)
-                list.AddRange(status.Clis.Where(c => !c.Installed && c.Cli != _llm && Catalog.Llms.Contains(c.Cli))
-                    .Select(c => new AgentChoice(c.Cli, "", "", false, null) { GroupStart = true, Installed = false }));
+            // #327: only installed agents are listed (Llms leaves out the others after the first setup check); a divider line
+            // separates each agent's group from the one before.
+            for (var i = 1; i < list.Count; i++)
+                if (list[i].GroupStart) list[i] = list[i] with { Divider = true };
             // The marker on the entry with the most quota left, when there is a choice between known levels.
-            var known = list.Where(c => c.Installed && c.Limit is not null).ToList();
+            var known = list.Where(c => c.Limit is not null).ToList();
             if (known.Count >= 2 && known.MaxBy(c => c.Limit!.RemainingPercent) is { } best && best.Limit!.RemainingPercent > 0)
                 list[list.IndexOf(best)] = best with { Best = true };
             return list;
@@ -355,13 +355,6 @@ public sealed partial class TabViewModel : Observable
         set
         {
             if (value is null) return;
-            if (!value.Installed)
-            {
-                // #326: a dimmed agent that is not installed opens its page in Settings; the tab keeps its choice.
-                _owner.RequestAgentSettings(value.Llm);
-                Dispatcher.UIThread.Post(() => Raise(nameof(SelectedAgentChoice)));
-                return;
-            }
             // An agent change resets the account to the default one (see Llm); the entry then names the account to use.
             Llm = value.Llm;
             Account = value.AccountId;
