@@ -136,7 +136,14 @@ internal sealed class SingleInstance : IDisposable
                 // 1 activates, 2 also opens the agent's open question (#249).
                 if (request[0] is 1 or 2) RequestActivation(question: request[0] == 2);
                 // Acknowledge accepted requests; incomplete or unknown clients cannot keep the server occupied.
-                if (request[0] <= 2) await pipe.WriteAsync(new byte[] { 1 }, clientTimeout.Token);
+                if (request[0] <= 2)
+                {
+                    await pipe.WriteAsync(new byte[] { 1 }, clientTimeout.Token);
+                    // #332: wait until the client has read the ack and closed its end (EOF) before this pipe is disposed.
+                    // On Windows a server that closes at once may discard the unread ack; the client then sees a broken
+                    // pipe, retries and activates the window a second time. The client timeout still bounds the wait.
+                    await pipe.ReadAsync(new byte[1], clientTimeout.Token);
+                }
             }
             catch (OperationCanceledException) { }
             // A client that vanishes mid-exchange surfaces as IOException, but on Unix a failed pipe Send can arrive as a
