@@ -1,6 +1,74 @@
 {
   "releases": [
     {
+      "version": "0.66.0",
+      "date": "2026-11-29",
+      "previous": "0.65.0",
+      "summary": {
+        "sv": "Egen kolumn för användning, tydliga steg med förloppsstapel vid uppdatering och en enda belastningsrad i statuspopupen.",
+        "en": "A separate Usage column, clear update steps with a progress bar, and a single load line in the status popup."
+      },
+      "features": [
+        {
+          "issue": 330,
+          "title": {
+            "sv": "Status och Användning i var sin kolumn",
+            "en": "Status and Usage in separate columns"
+          },
+          "howto": {
+            "sv": "Staplarna för 5 h och vecka ligger i den nya kolumnen Användning och är lika långa på alla rader, med procent även när ↻ eller Fortsätt visas.",
+            "en": "The 5 h and week meters sit in the new Usage column, the same length on every row, with percentages even when ↻ or Continue shows."
+          },
+          "docs": "DETAILS.md#watching-the-tabs",
+          "image": {
+            "sv": "releases/0.66.0/columns-light.png",
+            "en": "releases/0.66.0/columns-dark.png"
+          }
+        },
+        {
+          "issue": 331,
+          "title": {
+            "sv": "Tydligare uppdatering",
+            "en": "A clearer update"
+          },
+          "howto": {
+            "sv": "Klicka Uppdatera. En stapel visar nedladdningen i MB, sedan Installerar och Startar om, och den nya versionen bekräftar Uppdaterad till version x. Vid fel finns Försök igen.",
+            "en": "Click Update. A bar shows the download in MB, then Installing and Restarting, and the new version confirms Updated successfully to x. On an error, Try again."
+          },
+          "docs": "DETAILS.md#updates",
+          "image": {
+            "sv": "releases/0.66.0/update-light.png",
+            "en": "releases/0.66.0/update-dark.png"
+          }
+        },
+        {
+          "issue": 333,
+          "title": {
+            "sv": "En belastningsrad i statuspopupen",
+            "en": "One load line in the status popup"
+          },
+          "howto": {
+            "sv": "Peka på en arbetande flik. Popupen visar en rad, till exempel Belastning: medel · CPU 118 % av en kärna, med minnet när det är högt.",
+            "en": "Point at a working tab. The popup shows one line, such as Load: medium · CPU 118% of one core, with memory when it is high."
+          },
+          "docs": "DETAILS.md#cpu-activity",
+          "image": {
+            "sv": "releases/0.66.0/load-light.png",
+            "en": "releases/0.66.0/load-dark.png"
+          }
+        }
+      ],
+      "changes": [
+        "README: the usage meters are in their own Usage column (#334)",
+        "Drop the CPU share from the working tooltip so the popup shows it once (#333)",
+        "One load line in the status popup instead of two contradictory ones (#333)",
+        "Count a lost single-instance ack after the request as delivered (#332)",
+        "Keep the single-instance pipe open until the client has read the ack (#332)",
+        "Split the Status column into Status and Usage columns (#330)",
+        "Update bar: download progress, install and restart phases, confirmation after restart (#331)"
+      ]
+    },
+    {
       "version": "0.65.0",
       "date": "2026-11-29",
       "previous": "0.64.0",

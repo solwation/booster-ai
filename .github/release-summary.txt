@@ -1,20 +1,30 @@
-version: 0.65.0
-sv: Agent-listan visar bara installerade agenter med en linje mellan dem, och inaktuella frågor försvinner själva.
-en: The Agent list shows only installed agents with a line between them, and stale questions disappear on their own.
+version: 0.66.0
+sv: Egen kolumn för användning, tydliga steg med förloppsstapel vid uppdatering och en enda belastningsrad i statuspopupen.
+en: A separate Usage column, clear update steps with a progress bar, and a single load line in the status popup.
 
-feature: 327
-title.sv: Stramare Agent-lista
-title.en: A leaner Agent list
-howto.sv: Öppna Agent-rutan. Bara installerade agenter visas, utan beskrivningsrad, och en linje skiljer agenterna åt så att varje konto hör tydligt till sin agent.
-howto.en: Open the Agent box. Only installed agents are listed, without a description line, and a line separates the agents so each account clearly belongs to its agent.
-image.sv: releases/0.65.0/roster-light.png
-image.en: releases/0.65.0/roster-dark.png
-docs: DETAILS.md#the-agent-list
+feature: 330
+title.sv: Status och Användning i var sin kolumn
+title.en: Status and Usage in separate columns
+howto.sv: Staplarna för 5 h och vecka ligger i den nya kolumnen Användning och är lika långa på alla rader, med procent även när ↻ eller Fortsätt visas.
+howto.en: The 5 h and week meters sit in the new Usage column, the same length on every row, with percentages even when ↻ or Continue shows.
+image.sv: releases/0.66.0/columns-light.png
+image.en: releases/0.66.0/columns-dark.png
+docs: DETAILS.md#watching-the-tabs
 
-feature: 328
-title.sv: Inaktuella frågor tas bort automatiskt
-title.en: Stale questions are removed automatically
-howto.sv: När en flik stängs eller agenten slutar vänta på svar försvinner dess fråga och frågebadgen av sig själva, utan att du behöver klicka Ta bort.
-howto.en: When a tab closes or the agent stops waiting for an answer, its question and the question badge disappear on their own, with no Remove click needed.
-docs: DETAILS.md#tab-status-channel
-topic: status-channel
+feature: 331
+title.sv: Tydligare uppdatering
+title.en: A clearer update
+howto.sv: Klicka Uppdatera. En stapel visar nedladdningen i MB, sedan Installerar och Startar om, och den nya versionen bekräftar Uppdaterad till version x. Vid fel finns Försök igen.
+howto.en: Click Update. A bar shows the download in MB, then Installing and Restarting, and the new version confirms Updated successfully to x. On an error, Try again.
+image.sv: releases/0.66.0/update-light.png
+image.en: releases/0.66.0/update-dark.png
+docs: DETAILS.md#updates
+
+feature: 333
+title.sv: En belastningsrad i statuspopupen
+title.en: One load line in the status popup
+howto.sv: Peka på en arbetande flik. Popupen visar en rad, till exempel Belastning: medel · CPU 118 % av en kärna, med minnet när det är högt.
+howto.en: Point at a working tab. The popup shows one line, such as Load: medium · CPU 118% of one core, with memory when it is high.
+image.sv: releases/0.66.0/load-light.png
+image.en: releases/0.66.0/load-dark.png
+docs: DETAILS.md#cpu-activity
