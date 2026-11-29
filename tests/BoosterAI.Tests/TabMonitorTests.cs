@@ -899,8 +899,9 @@ public class InPlaceRestartTests
             psi.ArgumentList.Add("-c");
             psi.ArgumentList.Add(command);
             using var p = System.Diagnostics.Process.Start(psi)!;
-            p.StandardInput.Write("{\"source\":\"startup\"}");
-            p.StandardInput.Close();
+            // The hook never reads its input and may already have exited: a write could fail with a broken pipe (flaky, #320).
+            try { p.StandardInput.Write("{\"source\":\"startup\"}"); p.StandardInput.Close(); }
+            catch (IOException) { }
             var output = p.StandardOutput.ReadToEnd();
             p.WaitForExit();
             Assert.Equal(0, p.ExitCode);
