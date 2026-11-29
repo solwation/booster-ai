@@ -245,6 +245,9 @@ internal static class Screenshot
         vm.ShowSampleStatus();
         // --fake-limits: invented plan limits (#199, #200) in the main window's Agent boxes and on the Accounts page; no file is read.
         if (o.FakeLimits) vm.ShowSampleLimitsForAll();
+        // --fake-agent-list: the roster's login lines (#326) show the Accounts page's invented statuses (logged in, logged out, unknown).
+        if (o.FakeAgentList is not null)
+            foreach (var cli in Catalog.Llms.Where(Accounts.Supports)) { vm.AccountsEditor(cli)?.ShowSampleStatus(cli); vm.AccountStatusChanged(cli); }
         // --fake-limit-change [seconds]: after --fake-limits, a changed reading caught `seconds` (default 1.2) into its animation (#234).
         if (o.FakeLimitChange) vm.ShowSampleLimitChange(double.TryParse(Value(Environment.GetCommandLineArgs(), "--fake-limit-change"), System.Globalization.CultureInfo.InvariantCulture, out var secs) ? secs : 1.2);
         // --fake-quota: two invented low-quota warnings (#211) through the real threshold check.
@@ -550,9 +553,12 @@ internal static class Screenshot
         var list = box.GetVisualDescendants().OfType<Avalonia.Controls.Primitives.Popup>().FirstOrDefault()?.Child
             ?? throw new InvalidOperationException($"The {what} did not open");
         list.UpdateLayout();
-        var size = list.Bounds.Size;
+        // The list inherits the window's zoom (#326: the popup's InheritsTransform), which the popup root applies around it; render it
+        // at that scale, as the real popup shows it, by rendering at a higher resolution and drawing it at the scaled size.
+        var scale = (window as ZoomableWindow)?.ZoomScale ?? 1;
+        var size = list.Bounds.Size * scale;
         if (size.Width <= 0) throw new InvalidOperationException($"The {what} did not open");
-        var listFrame = new RenderTargetBitmap(new PixelSize((int)Math.Ceiling(size.Width), (int)Math.Ceiling(size.Height)), frame.Dpi);
+        var listFrame = new RenderTargetBitmap(new PixelSize((int)Math.Ceiling(size.Width * frame.Dpi.X / 96), (int)Math.Ceiling(size.Height * frame.Dpi.Y / 96)), frame.Dpi * scale);
         listFrame.Render(list);
         var cell = box.TranslatePoint(new Point(0, box.Bounds.Height), window) ?? default;
         var x = Math.Max(8, Math.Min(cell.X, window.ClientSize.Width - size.Width - 8));
@@ -561,7 +567,8 @@ internal static class Screenshot
         using (var ctx = result.CreateDrawingContext())
         {
             ctx.DrawImage(frame, new Rect(frame.Size));
-            ctx.DrawImage(listFrame, new Rect(new Point(x, y), size));
+            // The source rectangle is in the bitmap's pixels, not its DIPs.
+            ctx.DrawImage(listFrame, new Rect(0, 0, listFrame.PixelSize.Width, listFrame.PixelSize.Height), new Rect(new Point(x, y), size));
         }
         return result;
     }

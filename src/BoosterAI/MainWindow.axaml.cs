@@ -142,6 +142,8 @@ public partial class MainWindow : ZoomableWindow
         Closed += (_, _) => StopStatusPeek();
         vm.InstallOrkesterRequested += ConfirmInstallOrkester;
         Closed += (_, _) => vm.InstallOrkesterRequested -= ConfirmInstallOrkester;
+        vm.AgentSettingsRequested += OpenAgentSettings;
+        Closed += (_, _) => vm.AgentSettingsRequested -= OpenAgentSettings;
         Closed += (_, _) => vm.Dispose();
         vm.TabCloseNeedsAttention += ShowTabClose;
         Closed += (_, _) => vm.TabCloseNeedsAttention -= ShowTabClose;
@@ -240,6 +242,12 @@ public partial class MainWindow : ZoomableWindow
     {
         await new SettingsWindow(_vm).ShowDialog(this);
     }
+
+    /// <summary>#326: a dimmed, not-installed agent in an Agent list opens its page under Settings → AI agents.</summary>
+    private void OpenAgentSettings(string cli) => Avalonia.Threading.Dispatcher.UIThread.Post(async () =>
+    {
+        await new SettingsWindow(_vm) { SelectedTabIndex = 4, SelectedAgentCli = cli }.ShowDialog(this);
+    });
 
     private async void OnAddProject(object? sender, RoutedEventArgs e)
     {

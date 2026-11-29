@@ -592,12 +592,48 @@
   <Style Selector="Grid.project-columns.compact ComboBox.agent-choice /template/ ContentControl#ContentPresenter Panel.account-slot">
     <Setter Property="IsVisible" Value="False" />
   </Style>
-  <!-- Plan limit in the Agent box (#200): the percentage only in the dropdown entries, a warning marker only in the closed box. -->
-  <Style Selector="StackPanel.limit-entry"><Setter Property="IsVisible" Value="False" /></Style>
-  <Style Selector="ComboBoxItem StackPanel.limit-entry"><Setter Property="IsVisible" Value="True" /></Style>
-  <Style Selector="Panel.limit-entry"><Setter Property="IsVisible" Value="False" /></Style>
-  <Style Selector="ComboBoxItem Panel.limit-entry"><Setter Property="IsVisible" Value="True" /></Style>
-  <Style Selector="ComboBoxItem Panel.limit-closed"><Setter Property="IsVisible" Value="False" /></Style>
+  <!-- #326: the open Agent list's roster. A fixed width, so the popup's size does not depend on which entries are realized; the
+       popup may be wider than the box and the positioner keeps it on screen. Agents are separated by a little air above their header. -->
+  <Style Selector="StackPanel.roster-entry">
+    <Setter Property="Width" Value="540" />
+    <Setter Property="Margin" Value="0,2,0,4" />
+  </Style>
+  <Style Selector="StackPanel.roster-entry.group"><Setter Property="Margin" Value="0,6,0,4" /></Style>
+  <Style Selector="StackPanel.roster-entry.dim"><Setter Property="Opacity" Value="0.6" /></Style>
+  <Style Selector="TextBlock.roster-agent">
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+  <Style Selector="TextBlock.roster-link">
+    <Setter Property="Foreground" Value="{DynamicResource LinkBrush}" />
+    <Setter Property="TextDecorations" Value="Underline" />
+  </Style>
+  <Style Selector="TextBlock.roster-pct">
+    <Setter Property="MinWidth" Value="64" />
+    <Setter Property="Margin" Value="8,0,0,0" />
+  </Style>
+  <Style Selector="TextBlock.roster-pct.warn"><Setter Property="Foreground" Value="{DynamicResource WarningBrush}" /></Style>
+  <Style Selector="ProgressBar.roster-meter">
+    <Setter Property="Height" Value="5" />
+    <Setter Property="MinHeight" Value="5" />
+    <Setter Property="MinWidth" Value="0" />
+  </Style>
+  <Style Selector="Ellipse.login-dot">
+    <Setter Property="Width" Value="7" />
+    <Setter Property="Height" Value="7" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="Fill" Value="{DynamicResource FaintBrush}" />
+  </Style>
+  <Style Selector="Ellipse.login-dot.in"><Setter Property="Fill" Value="{DynamicResource SuccessDotBrush}" /></Style>
+  <Style Selector="Ellipse.login-dot.out"><Setter Property="Fill" Value="{DynamicResource DangerDotBrush}" /></Style>
+  <Style Selector="Border.roster-best">
+    <Setter Property="Background" Value="{DynamicResource SurfaceStrongBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource SuccessBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{StaticResource RadiusSmall}" />
+    <Setter Property="Padding" Value="6,0" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Border.roster-best TextBlock"><Setter Property="Foreground" Value="{DynamicResource SuccessBrush}" /></Style>
   <!-- #309: the closed box holds only the agent, its account label and the limit marker (the meters are in the status column), so
        its content is centred: an even padding instead of Fluent's 12,5,0,7, which favours a line of text over an icon and a pill. -->
   <Style Selector="ComboBox.agent-choice"><Setter Property="Padding" Value="12,6,0,6" /></Style>

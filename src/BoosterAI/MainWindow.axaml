@@ -339,14 +339,21 @@
                     <ToolTip.Tip>
                       <ToolTip Classes="output"><local:StatusPeekView /></ToolTip>
                     </ToolTip.Tip>
+                    <!-- #326: the open list is a roster: one wider entry per agent and account, grouped per agent, with each quota window, credits,
+                         login, tabs and a line about the agent. Its panel is a plain StackPanel: the default VirtualizingStackPanel measured the
+                         first entry, estimated the rest from it and corrected the estimate in the following layout passes, and each pass resized
+                         the open popup, so it visibly shrank to its final size. The closed box keeps its compact look (SelectionBoxItemTemplate). -->
                     <ComboBox Classes="field quiet agent-choice" ItemsSource="{Binding AgentChoices}" SelectedItem="{Binding SelectedAgentChoice}"
-                              AutomationProperties.Name="{Binding SelectedAgentChoice.Name}">
-                      <ComboBox.ItemTemplate>
+                              MaxDropDownHeight="600" AutomationProperties.Name="{Binding SelectedAgentChoice.Name}">
+                      <ComboBox.ItemsPanel>
+                        <ItemsPanelTemplate><StackPanel /></ItemsPanelTemplate>
+                      </ComboBox.ItemsPanel>
+                      <ComboBox.SelectionBoxItemTemplate>
                         <DataTemplate x:DataType="local:AgentChoice">
                           <!-- A CLI missing where the tabs run gets a warning marker after its name, not a text suffix (#152). -->
-                          <Grid ColumnDefinitions="Auto,Auto,Auto,*,Auto" RowDefinitions="Auto,Auto" AutomationProperties.Name="{Binding Name}">
+                          <Grid ColumnDefinitions="Auto,Auto,Auto,*,Auto" AutomationProperties.Name="{Binding Name}">
                             <local:AgentIcon Grid.Column="0" Cli="{Binding Llm}" Width="16" Height="16" />
-                            <TextBlock Grid.Column="1" Text="{Binding Llm, Converter={x:Static local:Converters.LlmName}}" VerticalAlignment="Center" Margin="6,0,0,0" />
+                            <TextBlock Grid.Column="1" Text="{Binding AgentName}" VerticalAlignment="Center" Margin="6,0,0,0" />
                             <Border Grid.Column="2" Background="Transparent" VerticalAlignment="Center" Margin="6,0,0,0"
                                     IsVisible="{Binding Llm, Converter={x:Static local:Converters.LlmMissing}}"
                                     ToolTip.Tip="{Binding Llm, Converter={x:Static local:Converters.LlmMissingName}}"
@@ -359,34 +366,76 @@
                                 <TextBlock Classes="caption" Text="{Binding AccountName}" />
                               </Border>
                             </Panel>
-                            <!-- Plan limit (#200): the dropdown entries show the higher of the 5 h and weekly use ("62 %", with a warning icon from
-                                 80 %); the closed box only a small warning marker from 80 %, so the row stays calm. Unknown shows nothing. -->
-                            <StackPanel Grid.Column="4" Classes="limit-entry" Orientation="Horizontal" Spacing="2" Margin="4,0,0,0" VerticalAlignment="Center">
-                              <StackPanel Orientation="Horizontal" Spacing="2" IsVisible="{Binding HasLimit}" Background="Transparent"
-                                          ToolTip.Tip="{Binding LimitTip}" AutomationProperties.Name="{Binding LimitName}">
-                                <Path Classes="missing" Width="11" Height="11" Data="{StaticResource WarningIcon}" IsVisible="{Binding LimitWarn}" />
-                                <TextBlock Classes="caption" Text="{Binding LimitCaption}" VerticalAlignment="Center" />
-                                <TextBlock Classes="muted caption" Text="{Binding LimitStale, StringFormat='· {0}'}" IsVisible="{Binding HasLimitStale}" VerticalAlignment="Center" Margin="3,0,0,0" />
-                              </StackPanel>
-                              <!-- #214: a limit-capable entry without a known level says so ("Okänd", "Troligen återställd"); the tooltip says why. -->
-                              <TextBlock Classes="muted caption" Text="{Binding LimitNoteCaption}" IsVisible="{Binding HasLimitNote}" VerticalAlignment="Center"
-                                         Background="Transparent" ToolTip.Tip="{Binding LimitNoteTip}" AutomationProperties.Name="{Binding LimitNoteName}" />
-                            </StackPanel>
+                            <!-- Plan limit (#200): the closed box shows only a small warning marker from 80 %, so the row stays calm. -->
                             <Panel Grid.Column="4" Classes="limit-closed" Margin="4,0,0,0" VerticalAlignment="Center">
                               <Border Background="Transparent" IsVisible="{Binding LimitWarn}" ToolTip.Tip="{Binding LimitTip}" AutomationProperties.Name="{Binding LimitName}">
                                 <Path Classes="missing" Width="11" Height="11" Data="{StaticResource WarningIcon}" />
                               </Border>
                             </Panel>
-                            <!-- #219: the two meters under the agent name, only in the dropdown entries (the tab's own are in the status column, #309). -->
-                            <Panel Grid.Row="1" Grid.ColumnSpan="3" Classes="limit-entry"><StackPanel Spacing="1" Width="64" HorizontalAlignment="Left" Margin="22,2,0,1"
-                                        IsVisible="{Binding HasMeters}" Background="Transparent"
-                                        ToolTip.Tip="{Binding MeterTip}" AutomationProperties.Name="{Binding MeterName}">
-                              <ProgressBar Classes="limit-meter" Classes.warn="{Binding SessionMeterWarn}" Classes.credits="{Binding SessionMeterCredits}" Classes.unknown="{Binding SessionMeterUnknown}" Classes.absent="{Binding SessionMeterAbsent}"
-                                           Value="{Binding SessionMeterPercent}" Minimum="0" Maximum="100" Height="3" MinHeight="3" MinWidth="0" />
-                              <ProgressBar Classes="limit-meter" Classes.warn="{Binding WeekMeterWarn}" Classes.credits="{Binding WeekMeterCredits}" Classes.unknown="{Binding WeekMeterUnknown}" Classes.absent="{Binding WeekMeterAbsent}"
-                                           Value="{Binding WeekMeterPercent}" Minimum="0" Maximum="100" Height="3" MinHeight="3" MinWidth="0" />
-                            </StackPanel></Panel>
                           </Grid>
+                        </DataTemplate>
+                      </ComboBox.SelectionBoxItemTemplate>
+                      <ComboBox.ItemTemplate>
+                        <DataTemplate x:DataType="local:AgentChoice">
+                          <StackPanel Classes="roster-entry" Classes.group="{Binding GroupStart}" Classes.dim="{Binding NotInstalled}"
+                                      AutomationProperties.Name="{Binding RosterName}">
+                            <!-- The agent's header on its first entry: icon, name, a line about the agent and the most-quota marker. -->
+                            <Grid ColumnDefinitions="Auto,Auto,Auto,*,Auto" IsVisible="{Binding GroupStart}">
+                              <local:AgentIcon Grid.Column="0" Cli="{Binding Llm}" Width="18" Height="18" VerticalAlignment="Center" />
+                              <TextBlock Grid.Column="1" Classes="roster-agent" Text="{Binding AgentName}" Margin="8,0,0,0" VerticalAlignment="Center" />
+                              <Border Grid.Column="2" Background="Transparent" VerticalAlignment="Center" Margin="6,0,0,0"
+                                      IsVisible="{Binding Llm, Converter={x:Static local:Converters.LlmMissing}}"
+                                      ToolTip.Tip="{Binding Llm, Converter={x:Static local:Converters.LlmMissingName}}">
+                                <Path Classes="missing" Data="{StaticResource WarningIcon}" />
+                              </Border>
+                              <TextBlock Grid.Column="3" Classes="caption muted" Text="{Binding About}" Margin="10,0,0,0" VerticalAlignment="Center"
+                                         TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding About}" />
+                            </Grid>
+                            <!-- Not installed: dimmed, with the way to Settings. -->
+                            <TextBlock Classes="caption roster-link" Text="{local:T roster.notInstalled}" IsVisible="{Binding NotInstalled}" Margin="26,2,0,0" />
+                            <!-- The account line: account, login status, tabs; the marker on the entry with the most quota left. -->
+                            <Grid ColumnDefinitions="Auto,Auto,*,Auto" Margin="26,4,0,0" IsVisible="{Binding Installed}">
+                              <Border Grid.Column="0" Classes="account-pill" Margin="0,0,8,0" IsVisible="{Binding ShowAccount}" ToolTip.Tip="{Binding Tip}">
+                                <TextBlock Classes="caption" Text="{Binding AccountName}" />
+                              </Border>
+                              <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="5" VerticalAlignment="Center" IsVisible="{Binding HasLogin}"
+                                          Background="Transparent" ToolTip.Tip="{Binding LoginTip}" Margin="0,0,10,0">
+                                <Ellipse Classes="login-dot" Classes.in="{Binding LoggedIn}" Classes.out="{Binding LoggedOut}" />
+                                <TextBlock Classes="caption" Classes.muted="{Binding !LoggedIn}" Text="{Binding LoginText}" VerticalAlignment="Center" />
+                              </StackPanel>
+                              <TextBlock Grid.Column="2" Classes="caption muted" Text="{Binding TabsText}" VerticalAlignment="Center" />
+                              <Border Grid.Column="3" Classes="roster-best" IsVisible="{Binding Best}" Margin="8,0,0,0">
+                                <TextBlock Classes="caption" Text="{local:T roster.best}" />
+                              </Border>
+                            </Grid>
+                            <!-- Every quota window: label, meter, remaining share and reset time. -->
+                            <ItemsControl ItemsSource="{Binding RosterRows}" IsVisible="{Binding HasRosterRows}" Margin="26,4,0,0"
+                                          Background="Transparent" ToolTip.Tip="{Binding MeterTip}">
+                              <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="local:RosterRow">
+                                  <Grid ColumnDefinitions="92,96,Auto,*" Margin="0,1" AutomationProperties.Name="{Binding Name}">
+                                    <TextBlock Grid.Column="0" Classes="caption muted" Text="{Binding Label}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                    <ProgressBar Grid.Column="1" Classes="limit-meter roster-meter" Classes.warn="{Binding Warn}" Classes.credits="{Binding Credits}" Classes.unknown="{Binding Unknown}"
+                                                 Value="{Binding Percent}" Minimum="0" Maximum="100" VerticalAlignment="Center" />
+                                    <TextBlock Grid.Column="2" Classes="caption roster-pct" Classes.warn="{Binding Warn}" Classes.muted="{Binding Unknown}" Text="{Binding Text}" VerticalAlignment="Center" />
+                                    <TextBlock Grid.Column="3" Classes="caption muted" Text="{Binding Reset}" IsVisible="{Binding HasReset}" Margin="8,0,0,0"
+                                               VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                  </Grid>
+                                </DataTemplate>
+                              </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <!-- #214: a limit-capable entry without a known level says so; the tooltip says why. -->
+                            <TextBlock Classes="caption muted" Text="{Binding RosterNote}" IsVisible="{Binding HasRosterNote}" Margin="26,4,0,0"
+                                       Background="Transparent" ToolTip.Tip="{Binding LimitNoteTip}" />
+                            <!-- Credits, spend limit, monthly credits and an old reading's time, where known. -->
+                            <ItemsControl ItemsSource="{Binding RosterExtras}" IsVisible="{Binding HasRosterExtras}" Margin="26,2,0,0">
+                              <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="x:String">
+                                  <TextBlock Classes="caption muted" Text="{Binding}" TextWrapping="Wrap" />
+                                </DataTemplate>
+                              </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                          </StackPanel>
                         </DataTemplate>
                       </ComboBox.ItemTemplate>
                     </ComboBox>

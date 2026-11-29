@@ -304,19 +304,38 @@ public sealed partial class TabViewModel : Observable
                 var accounts = _owner.AccountsFor(llm);
                 var includeFable = llm == "claude" && UsesFableQuota;
                 var missing = llm == _llm && _account != "" && accounts.All(a => a.Id != _account);
+                var withLogin = Accounts.Supports(llm);
                 if (accounts.Count == 0 && !missing)
                 {
-                    list.Add(new(llm, "", "", false, null, _owner.LimitIndicatorOf(llm, "", includeFable), _owner.LimitNoteOf(llm, "")));
+                    list.Add(Roster(new(llm, "", "", false, null, _owner.LimitIndicatorOf(llm, "", includeFable), _owner.LimitNoteOf(llm, "")), "", "", true, withLogin));
                     continue;
                 }
-                list.Add(new(llm, "", _owner.DefaultAccountName(llm), true, AccountTip(llm, _owner.DefaultAccountName(llm), Accounts.DefaultDirectory(llm), ""), _owner.LimitIndicatorOf(llm, "", includeFable), _owner.LimitNoteOf(llm, "")));
-                list.AddRange(accounts.Select(a => new AgentChoice(llm, a.Id, a.Name, true, AccountTip(llm, a.Name, a.Directory, a.Directory),
-                    _owner.LimitIndicatorOf(llm, a.Directory, includeFable), _owner.LimitNoteOf(llm, a.Directory))));
-                if (missing) list.Add(new(llm, _account, Loc.Format("account.missing", _account), true, Loc.Format("account.missing", _account)));
+                list.Add(Roster(new(llm, "", _owner.DefaultAccountName(llm), true, AccountTip(llm, _owner.DefaultAccountName(llm), Accounts.DefaultDirectory(llm), ""), _owner.LimitIndicatorOf(llm, "", includeFable), _owner.LimitNoteOf(llm, "")),
+                    "", "", true, withLogin));
+                list.AddRange(accounts.Select(a => Roster(new AgentChoice(llm, a.Id, a.Name, true, AccountTip(llm, a.Name, a.Directory, a.Directory),
+                    _owner.LimitIndicatorOf(llm, a.Directory, includeFable), _owner.LimitNoteOf(llm, a.Directory)), a.Id, a.Directory, false, withLogin)));
+                if (missing) list.Add(new(llm, _account, Loc.Format("account.missing", _account), true, Loc.Format("account.missing", _account)) { TabCount = _owner.TabsUsingAccount(llm, _account) });
             }
+            // #326: the agents not installed where the tabs run, dimmed at the end; choosing one opens its page in Settings.
+            if (_owner.Setup.Status is { Checked: true } status)
+                list.AddRange(status.Clis.Where(c => !c.Installed && c.Cli != _llm && Catalog.Llms.Contains(c.Cli))
+                    .Select(c => new AgentChoice(c.Cli, "", "", false, null) { GroupStart = true, Installed = false }));
+            // The marker on the entry with the most quota left, when there is a choice between known levels.
+            var known = list.Where(c => c.Installed && c.Limit is not null).ToList();
+            if (known.Count >= 2 && known.MaxBy(c => c.Limit!.RemainingPercent) is { } best && best.Limit!.RemainingPercent > 0)
+                list[list.IndexOf(best)] = best with { Best = true };
             return list;
         }
     }
+
+    /// <summary>A roster entry (#326): the group header on an agent's first entry, login status, tabs using it and the monthly credit limit.</summary>
+    private AgentChoice Roster(AgentChoice choice, string accountId, string key, bool groupStart, bool withLogin) => choice with
+    {
+        GroupStart = groupStart,
+        Login = withLogin ? _owner.KnownLoginStatus(choice.Llm, key) ?? AccountLoginStatus.Unknown : null,
+        TabCount = _owner.TabsUsingAccount(choice.Llm, accountId),
+        Monthly = _owner.MonthlyCreditsOf(choice.Llm, key) is { } m ? LimitText.MonthlyCreditsLine(m, _owner.LimitsClock()) : "",
+    };
 
     /// <summary>The account's name, directory and, when a check in Settings has answered, its login status.</summary>
     private string AccountTip(string llm, string name, string directory, string statusKey)
@@ -336,6 +355,13 @@ public sealed partial class TabViewModel : Observable
         set
         {
             if (value is null) return;
+            if (!value.Installed)
+            {
+                // #326: a dimmed agent that is not installed opens its page in Settings; the tab keeps its choice.
+                _owner.RequestAgentSettings(value.Llm);
+                Dispatcher.UIThread.Post(() => Raise(nameof(SelectedAgentChoice)));
+                return;
+            }
             // An agent change resets the account to the default one (see Llm); the entry then names the account to use.
             Llm = value.Llm;
             Account = value.AccountId;
@@ -3077,7 +3103,7 @@ public sealed class ImportViewModel : Observable, IProjectList
 /// <paramref name="Limit"/> is the account's plan-limit indicator (#200), null when unknown; the closed box shows it as a meter (#202).
 /// <paramref name="Note"/> is the list's "Okänd"/"Troligen återställd" with its reason when a limit-capable entry has no known level (#214).
 /// </summary>
-public sealed record AgentChoice(string Llm, string AccountId, string AccountName, bool ShowAccount, string? Tip, LimitIndicator? Limit = null, LimitNote? Note = null)
+public sealed partial record AgentChoice(string Llm, string AccountId, string AccountName, bool ShowAccount, string? Tip, LimitIndicator? Limit = null, LimitNote? Note = null)
 {
     public bool HasLimit => Limit is not null;
     /// <summary>The reading's time beside an old level in the list (#214), "i går 18:10"; empty for a recent one.</summary>
