@@ -849,12 +849,13 @@ public sealed partial class TabViewModel : Observable
         : ShowStatusRemaining && PeekLimit is { } limit ? AnimatedRemainingShort(limit)
         : "";
 
+    /// <summary>↻ and *Continue* share the status cell with the meters (#313): their bars are short, so the percentages are left out.</summary>
+    public bool MetersTight => ShowReload || CanContinueClosed;
+
     /// <summary>
     /// The tab's meters carry the percentages (#313): a row with usage meters shows each window's own share after its bar, so the
     /// shared text beside the dot stays only for "!" and "…" (and for a row without meters).
     /// </summary>
-    /// <summary>↻ and *Continue* share the status cell with the meters (#313): their bars are short, so the percentages are left out.</summary>
-    public bool MetersTight => ShowReload || CanContinueClosed;
     public bool HasMeterRows => SelectedAgentChoice?.HasMeters == true;
 
     private string LimitAnimKey(string part) => MainViewModel.LimitAnimKey(_llm, QuotaAccountKey ?? "\0", UsesFableQuota && _llm == "claude", part);
