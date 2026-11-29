@@ -136,14 +136,7 @@ internal sealed class SingleInstance : IDisposable
                 // 1 activates, 2 also opens the agent's open question (#249).
                 if (request[0] is 1 or 2) RequestActivation(question: request[0] == 2);
                 // Acknowledge accepted requests; incomplete or unknown clients cannot keep the server occupied.
-                if (request[0] <= 2)
-                {
-                    await pipe.WriteAsync(new byte[] { 1 }, clientTimeout.Token);
-                    // #332: wait until the client has read the ack and closed its end (EOF) before this pipe is disposed.
-                    // On Windows a server that closes at once may discard the unread ack; the client then sees a broken
-                    // pipe, retries and activates the window a second time. The client timeout still bounds the wait.
-                    await pipe.ReadAsync(new byte[1], clientTimeout.Token);
-                }
+                if (request[0] <= 2) await pipe.WriteAsync(new byte[] { 1 }, clientTimeout.Token);
             }
             catch (OperationCanceledException) { }
             // A client that vanishes mid-exchange surfaces as IOException, but on Unix a failed pipe Send can arrive as a
@@ -162,6 +155,7 @@ internal sealed class SingleInstance : IDisposable
         while (true)
         {
             timeout.Token.ThrowIfCancellationRequested();
+            var sent = false;
             try
             {
                 using var pipe = new NamedPipeClientStream(".", name, PipeDirection.InOut,
@@ -176,11 +170,16 @@ internal sealed class SingleInstance : IDisposable
                 if (activate && OperatingSystem.IsWindows())
                     AllowSetForegroundWindow(BinaryPrimitives.ReadInt32LittleEndian(pid));
                 await pipe.WriteAsync(new byte[] { activate ? question ? (byte)2 : (byte)1 : (byte)0 }, timeout.Token);
+                sent = true;
                 var ack = new byte[1];
                 await pipe.ReadExactlyAsync(ack, timeout.Token);
                 if (ack[0] != 1) throw new IOException("Invalid BoosterAI activation response.");
                 return;
             }
+            // #332: the request byte reached the GUI, which acts on it before it acknowledges; only the ack was lost (on
+            // Windows a concurrent launch can see the pipe end or break right after writing). Retrying would deliver the
+            // request a second time and activate the window twice, so it counts as delivered.
+            catch (Exception e) when (sent && e is IOException or SocketException) { return; }
             catch (Exception e) when (e is IOException or SocketException)
             {
                 // Simultaneous clients may connect while the previous one is being disposed (Unix pipes).
