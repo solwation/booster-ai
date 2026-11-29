@@ -1,20 +1,54 @@
-version: 0.62.1
-sv: Statuskolumnen linjerar och visar alltid statusrutan vid hovring, och en orörd claude-flik visas som ledig.
-en: The status column lines up and always shows the status popup on hover, and an untouched claude tab shows as idle.
+version: 0.63.0
+sv: Lugnare huvudlista med dolda rutor, en enda ↻ som fortsätter, snabbare aktiv flik, färgad båge och sparad fönsterplats.
+en: A calmer main list with quiet boxes, one ↻ that continues, a faster active tab, a coloured arc and a remembered window position.
 
-feature: 316
-topic: usage-meters
-title.sv: Prydligare statuskolumn
-title.en: A tidier status column
-howto.sv: Håll musen var som helst över statuscellen för att se statusrutan. Punkt, ikon, stapel och procent står i samma kolumner på alla rader, och en agent med bara veckofönster visar en centrerad stapel.
-howto.en: Hover anywhere over the status cell to see the status popup. Dot, icon, bar and percentage line up on every row, and an agent with only a weekly window shows one centred bar.
-image.sv: verification/316/main-sv-dark.png
-image.en: verification/316/main-en-light.png
-docs: DETAILS.md#accounts-per-agent
+feature: 317
+title.sv: Rutorna syns först när du behöver dem
+title.en: Boxes show only when you need them
+howto.sv: Agent, Modell och Startkommando visar bara värdet. Håll musen över en ruta eller tabba dit för att se ramen och pilen och byta värde.
+howto.en: Agent, Model and Start command show only their value. Hover a box or tab to it to see its frame and arrow and change the value.
+image.sv: verification/317/hover-sv-dark.png
+image.en: verification/317/hover-sv-light.png
+docs: DETAILS.md#quiet-boxes-in-the-main-list
 
-feature: 315
-title.sv: Orörda claude-flikar visas som lediga
-title.en: Untouched claude tabs show as idle
-howto.sv: En claude-flik som inte har kört någon tur visar Ledig även när du klickar in i den. Redan öppna flikar får det vid nästa start eller omstart.
-howto.en: A claude tab that has not run a turn shows Idle even when you click into it. Tabs already open get it at their next start or restart.
+feature: 319
+title.sv: En ↻ som fortsätter där du slutade
+title.en: One ↻ that picks up where you left off
+howto.sv: Klicka ↻ på en avslutad flik. Den fortsätter konversationen och kör flikens startkommando i den, eller startar om när det inte går att fortsätta.
+howto.en: Click ↻ on an ended tab. It continues the conversation and runs the tab's start command in it, or starts afresh when it cannot continue.
+image.sv: verification/319/main-sv-dark-1100.png
+image.en: verification/319/main-en-light-1100.png
 docs: DETAILS.md#watching-the-tabs
+
+feature: 320
+title.sv: Aktiv flik syns direkt och tydligt
+title.en: The active tab shows at once and clearly
+howto.sv: Byt flik i terminalen. Raden markeras inom ungefär en tiondels sekund med en tydligare accentkant.
+howto.en: Switch tabs in the terminal. The row is marked within about a tenth of a second with a clearer accent edge.
+image.sv: verification/320/active-en-dark.png
+image.en: verification/320/active-en-light.png
+docs: DETAILS.md#active-tab-and-typing
+
+feature: 322
+topic: cpu-activity
+title.sv: Bågen visar vad fliken belastar
+title.en: The arc shows what a tab is heavy on
+howto.sv: En arbetande flik får blå båge vid hög CPU, orange vid mycket minne och båda färgerna när båda är höga. Hovra för siffrorna.
+howto.en: A working tab gets a blue arc for heavy CPU, orange for a lot of memory and both colours when both are high. Hover for the numbers.
+image.sv: verification/322/resources-sv-dark.png
+image.en: verification/322/resources-en-dark.png
+docs: DETAILS.md#cpu-activity
+
+feature: 318
+title.sv: Fönstret öppnas där du lämnade det
+title.en: The window opens where you left it
+howto.sv: Flytta och ändra storlek på BoosterAI som du vill. Efter en omstart eller uppdatering öppnas fönstret på samma skärm, plats och läge.
+howto.en: Move and resize BoosterAI as you like. After a restart or update the window opens on the same screen, position and state.
+docs: DETAILS.md#boosterai-window-size
+
+feature: 323
+title.sv: Agenternas frågor kommer till BoosterAI
+title.en: Agents' questions come to BoosterAI
+howto.sv: När en agent behöver ett beslut som bara du kan fatta visas frågan i BoosterAI, även i projekt vars regler annars säger att frågor ska ställas på ett issue.
+howto.en: When an agent needs a decision only you can make, the question shows in BoosterAI, even in projects whose rules otherwise route questions to an issue.
+docs: DETAILS.md#tab-status-channel
