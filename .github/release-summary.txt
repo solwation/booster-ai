@@ -1,22 +1,20 @@
-version: 0.62.0
-sv: Bredare kvotstaplar med ikon och procent per stapel, och orkestern startar nu även i agy-flikar.
-en: Wider quota meters with an icon and a percentage per bar, and the orchestra now starts in agy tabs too.
+version: 0.62.1
+sv: Statuskolumnen linjerar och visar alltid statusrutan vid hovring, och en orörd claude-flik visas som ledig.
+en: The status column lines up and always shows the status popup on hover, and an untouched claude tab shows as idle.
 
-feature: 313
+feature: 316
 topic: usage-meters
-topictitle.sv: Kvotstaplarna i statuskolumnen
-topictitle.en: Quota meters in the status column
-title.sv: Bredare kvotstaplar med procent per stapel
-title.en: Wider quota meters with a percentage per bar
-howto.sv: Staplarna i Status-kolumnen fyller nu cellen. Klockan visar 5 h-fönstret och kalendern veckan, var och en med sin använda andel efter stapeln.
-howto.en: The meters in the Status column now fill the cell. The clock marks the 5 h window and the calendar the week, each with its used share after the bar.
-image.sv: verification/313/main-sv-dark.png
-image.en: verification/313/main-en-light.png
+title.sv: Prydligare statuskolumn
+title.en: A tidier status column
+howto.sv: Håll musen var som helst över statuscellen för att se statusrutan. Punkt, ikon, stapel och procent står i samma kolumner på alla rader, och en agent med bara veckofönster visar en centrerad stapel.
+howto.en: Hover anywhere over the status cell to see the status popup. Dot, icon, bar and percentage line up on every row, and an agent with only a weekly window shows one centred bar.
+image.sv: verification/316/main-sv-dark.png
+image.en: verification/316/main-en-light.png
 docs: DETAILS.md#accounts-per-agent
 
-feature: 312
-title.sv: Orkestern startar i agy-flikar
-title.en: The orchestra starts in agy tabs
-howto.sv: Kryssa i orkestern på en agy-flik som vanligt. agy får nu en instruktion som pekar på projektets orkesterfil i stället för det okända kommandot /orkester.
-howto.en: Tick the orchestra on an agy tab as usual. agy now gets an instruction naming the project's orchestra file instead of the unknown /orkester command.
-docs: DETAILS.md#the-start-command
+feature: 315
+title.sv: Orörda claude-flikar visas som lediga
+title.en: Untouched claude tabs show as idle
+howto.sv: En claude-flik som inte har kört någon tur visar Ledig även när du klickar in i den. Redan öppna flikar får det vid nästa start eller omstart.
+howto.en: A claude tab that has not run a turn shows Idle even when you click into it. Tabs already open get it at their next start or restart.
+docs: DETAILS.md#watching-the-tabs

@@ -1,6 +1,51 @@
 {
   "releases": [
     {
+      "version": "0.62.1",
+      "date": "2026-11-29",
+      "previous": "0.62.0",
+      "summary": {
+        "sv": "Statuskolumnen linjerar och visar alltid statusrutan vid hovring, och en orörd claude-flik visas som ledig.",
+        "en": "The status column lines up and always shows the status popup on hover, and an untouched claude tab shows as idle."
+      },
+      "features": [
+        {
+          "issue": 316,
+          "topic": "usage-meters",
+          "title": {
+            "sv": "Prydligare statuskolumn",
+            "en": "A tidier status column"
+          },
+          "howto": {
+            "sv": "Håll musen var som helst över statuscellen för att se statusrutan. Punkt, ikon, stapel och procent står i samma kolumner på alla rader, och en agent med bara veckofönster visar en centrerad stapel.",
+            "en": "Hover anywhere over the status cell to see the status popup. Dot, icon, bar and percentage line up on every row, and an agent with only a weekly window shows one centred bar."
+          },
+          "docs": "DETAILS.md#accounts-per-agent",
+          "image": {
+            "sv": "verification/316/main-sv-dark.png",
+            "en": "verification/316/main-en-light.png"
+          }
+        },
+        {
+          "issue": 315,
+          "title": {
+            "sv": "Orörda claude-flikar visas som lediga",
+            "en": "Untouched claude tabs show as idle"
+          },
+          "howto": {
+            "sv": "En claude-flik som inte har kört någon tur visar Ledig även när du klickar in i den. Redan öppna flikar får det vid nästa start eller omstart.",
+            "en": "A claude tab that has not run a turn shows Idle even when you click into it. Tabs already open get it at their next start or restart."
+          },
+          "docs": "DETAILS.md#watching-the-tabs"
+        }
+      ],
+      "changes": [
+        "Say that the status popup, not a tooltip, holds the short bars' percentages (#316)",
+        "Show the status popup on hover over the whole status cell and align the meter columns (#316)",
+        "Show a claude tab without a turn as idle, not running after focus changes (#315)"
+      ]
+    },
+    {
       "version": "0.62.0",
       "date": "2026-11-29",
       "previous": "0.61.0",
