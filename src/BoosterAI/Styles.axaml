@@ -525,6 +525,30 @@
     <Setter Property="FontSize" Value="13" />
   </Style>
 
+  <!-- #317: the main list's Agent, Model and Start command boxes show only their value at rest; the frame, its background and the
+       chevron fade in on pointer-over of the box, on keyboard focus (with the accent colour as the focus indicator) and while the
+       list is open. Only opacity changes, so the content never moves. ".hot" and ".kbd" are the screenshot-only stand-ins
+       (the fake-box-hover and fake-box-focus screenshot options) for pointer-over and keyboard focus. -->
+  <Style Selector="ComboBox.quiet /template/ Border#Background">
+    <Setter Property="Opacity" Value="0" />
+    <Setter Property="Transitions"><Transitions><DoubleTransition Property="Opacity" Duration="0:0:0.12" /></Transitions></Setter>
+  </Style>
+  <Style Selector="ComboBox.quiet /template/ Border#HighlightBackground"><Setter Property="Opacity" Value="0" /></Style>
+  <Style Selector="ComboBox.quiet /template/ PathIcon#DropDownGlyph">
+    <Setter Property="Opacity" Value="0" />
+    <Setter Property="Transitions"><Transitions><DoubleTransition Property="Opacity" Duration="0:0:0.12" /></Transitions></Setter>
+  </Style>
+  <Style Selector="ComboBox.quiet:pointerover /template/ Border#Background, ComboBox.quiet.hot /template/ Border#Background,
+                   ComboBox.quiet:focus-within /template/ Border#Background, ComboBox.quiet.kbd /template/ Border#Background,
+                   ComboBox.quiet:dropdownopen /template/ Border#Background"><Setter Property="Opacity" Value="1" /></Style>
+  <Style Selector="ComboBox.quiet:pointerover /template/ PathIcon#DropDownGlyph, ComboBox.quiet.hot /template/ PathIcon#DropDownGlyph,
+                   ComboBox.quiet:focus-within /template/ PathIcon#DropDownGlyph, ComboBox.quiet.kbd /template/ PathIcon#DropDownGlyph,
+                   ComboBox.quiet:dropdownopen /template/ PathIcon#DropDownGlyph"><Setter Property="Opacity" Value="1" /></Style>
+  <Style Selector="ComboBox.quiet:focus-within /template/ Border#Background, ComboBox.quiet.kbd /template/ Border#Background">
+    <Setter Property="BorderBrush" Value="{DynamicResource SystemAccentColor}" />
+    <Setter Property="BorderThickness" Value="2" />
+  </Style>
+
   <!-- A field whose choices are words, not values (the orchestra mode, #152): mono only on values. -->
   <Style Selector="ComboBox.field.words">
     <Setter Property="FontFamily" Value="{StaticResource UiFont}" />

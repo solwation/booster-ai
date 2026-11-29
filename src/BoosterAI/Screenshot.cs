@@ -17,7 +17,7 @@ internal sealed record ScreenshotOptions(string File, string Window, string? Fak
     string? Section = null, string? FakeMemoryState = null, int? Width = null, int? Height = null, bool FakeOrchestraIdle = false, int? FakeMemorySaved = null,
     bool FakeLongStatus = false, bool CheckClipping = false, string? FakeMemoryReclaim = null, int? FakeAgentList = null, int? FakeCommandList = null,
     bool FakeNewSubTab = false, int? FakeRowMenu = null, bool FakeLimits = false, bool FakeQuota = false, bool FakeDots = false, bool FakeLimitChange = false,
-    string? FakeChannel = null, int? FakeRename = null, bool FakeSaveNotice = false, string? FakeCredits = null, bool FakeBalance = false, bool FakeApproval = false, bool FakeFocus = false, bool FakeRestarting = false);
+    string? FakeChannel = null, int? FakeRename = null, bool FakeSaveNotice = false, string? FakeCredits = null, bool FakeBalance = false, bool FakeApproval = false, bool FakeFocus = false, bool FakeRestarting = false, int? FakeBoxHover = null, int? FakeBoxFocus = null);
 
 internal static class Screenshot
 {
@@ -62,7 +62,9 @@ internal static class Screenshot
             !args.Contains("--fake-credits") ? null : Value(args, "--fake-credits") == "reset" ? "reset" : "",
             args.Contains("--fake-balance"),
             args.Contains("--fake-approval"),
-            args.Contains("--fake-focus"), args.Contains("--fake-restarting"));
+            args.Contains("--fake-focus"), args.Contains("--fake-restarting"),
+            !args.Contains("--fake-box-hover") ? null : int.TryParse(Value(args, "--fake-box-hover"), out var boxHover) ? boxHover : 0,
+            !args.Contains("--fake-box-focus") ? null : int.TryParse(Value(args, "--fake-box-focus"), out var boxFocus) ? boxFocus : 0);
     }
 
     /// <summary>--fake-peek [N]: the status popup of the Nth running or failed sample tab (0: the first).</summary>
@@ -368,6 +370,14 @@ internal static class Screenshot
         try
         {
         Dispatcher.UIThread.RunJobs();
+        // --fake-box-hover [N] / --fake-box-focus [N] (#317): the quiet boxes of the Nth visible row show their frame and chevron as
+        // under the pointer (all three boxes) or with keyboard focus (the Model box), since a headless render has neither.
+        foreach (var (boxRow, cls) in new[] { (o.FakeBoxHover, "hot"), (o.FakeBoxFocus, "kbd") })
+            if (boxRow is { } n0 && window.GetVisualDescendants().OfType<ComboBox>().Where(c => c.Classes.Contains("agent-choice") && c.IsEffectivelyVisible).ElementAtOrDefault(n0) is { } agentBox
+                && agentBox.GetVisualAncestors().OfType<Grid>().FirstOrDefault(g => g.Classes.Contains("project-columns")) is { } rowGrid)
+                foreach (var box in rowGrid.GetVisualDescendants().OfType<ComboBox>().Where(c => c.Classes.Contains("quiet")
+                    && (cls == "hot" || (!c.Classes.Contains("agent-choice") && !c.Classes.Contains("start-command")))))
+                    box.Classes.Add(cls);
         for (var i = 0; i < 3; i++)
         {
             Thread.Sleep(30);

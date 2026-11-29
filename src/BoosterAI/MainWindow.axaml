@@ -344,7 +344,7 @@
                     <ToolTip.Tip>
                       <ToolTip Classes="output"><local:StatusPeekView /></ToolTip>
                     </ToolTip.Tip>
-                    <ComboBox Classes="field agent-choice" ItemsSource="{Binding AgentChoices}" SelectedItem="{Binding SelectedAgentChoice}"
+                    <ComboBox Classes="field quiet agent-choice" ItemsSource="{Binding AgentChoices}" SelectedItem="{Binding SelectedAgentChoice}"
                               AutomationProperties.Name="{Binding SelectedAgentChoice.Name}">
                       <ComboBox.ItemTemplate>
                         <DataTemplate x:DataType="local:AgentChoice">
@@ -396,14 +396,14 @@
                       </ComboBox.ItemTemplate>
                     </ComboBox>
                   </Panel>
-                  <ComboBox Grid.Column="6" Classes="field" IsEditable="True" ItemsSource="{Binding Models}"
+                  <ComboBox Grid.Column="6" Classes="field quiet" IsEditable="True" ItemsSource="{Binding Models}"
                             Text="{Binding Model}" IsEnabled="{Binding IsAi}" Opacity="{Binding RowOpacity}"
                             Margin="0,0,12,0" ToolTip.Tip="{local:T model.tip}" />
 
                   <!-- The start command (#255): no command, /orkester at the top, then the commands found for the agent and folder,
                        grouped by source. Without the orchestra the list offers its install and Read more (#267). -->
                   <Grid Grid.Column="7" VerticalAlignment="Center" Opacity="{Binding RowOpacity}" ColumnDefinitions="*,Auto">
-                    <ComboBox Classes="field words start-command" ItemsSource="{Binding StartChoices}" SelectedItem="{Binding SelectedStartChoice}"
+                    <ComboBox Classes="field quiet words start-command" ItemsSource="{Binding StartChoices}" SelectedItem="{Binding SelectedStartChoice}"
                               IsVisible="{Binding ShowStartCommands}" Margin="0,0,12,0"
                               ToolTip.Tip="{Binding StartCommandTip}" AutomationProperties.Name="{local:T col.orkester}">
                       <!-- Group headers (Project, User, Plugin) are not choices. -->
