@@ -197,6 +197,7 @@
   "restart.continue.tip": "Continue the latest conversation in the directory. Tabs in the same directory share it.",
   "restart.shell.tip": "Open the shell tab again. A shell has no AI conversation to continue.",
   "tab.show.help": "Enter shows {0} in the terminal",
+  "tab.show.unknown": "Could not find {0} in the terminal window, so no tab was shown. The tab may have another title right now or share its name with another tab; try again in a moment.",
   "tab.start.name": "Start {0}",
   "tab.start.tip": "Start only this tab. It opens in the terminal window that is already open, if any, otherwise in a new one. No other tabs start.",
   "restart.name": "Restart the tab",

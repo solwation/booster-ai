@@ -140,10 +140,15 @@ internal static class Program
             else Console.WriteLine("tab status channel: off (TabStatusChannel false): no variables, no MCP server, no instruction");
             Console.WriteLine("wt.exe " + string.Join(' ', Launcher.WindowsTerminalArgs(tabs, cfg.WslDistro, null, tracks, "BoosterAI-<session>", cfg.ZoomPercent)
                 .Select(a => a.Contains(' ') ? $"\"{a}\"" : a)));
-            // "Show the tab in the terminal" (#213): the tab's index is its rank among the session's live tabs, here all of them.
+            // "Show the tab in the terminal" (#213): the index comes from the window's tab titles on each click (#336); here
+            // a window holding just these tabs in row order, as a fresh launch opens it.
+            var shownTitles = tabs.Select(t => TerminalOrder.Title(t.Name)).ToList();
+            var shownOwn = tabs.Select((t, i) => (tracks[i]!.Id, TerminalOrder.Title(t.Name))).ToList();
             for (var i = 0; i < tabs.Count; i++)
-                Console.WriteLine($"show tab {tabs[i].Name}: " + (TerminalFocus.Build("BoosterAI-<session>", TerminalFocus.Index(tracks[i]!.Id, tracks.Select(t => t!.Id)), windows: true) is { } show
-                    ? TerminalFocus.Describe(show) : "(unavailable)"));
+                Console.WriteLine($"show tab {tabs[i].Name}: " + (TerminalFocus.Build("BoosterAI-<session>", TerminalFocus.Locate(shownTitles, tracks[i]!.Id, shownOwn), windows: true) is { } show
+                    ? TerminalFocus.Describe(show) : "(unavailable: the title is not unique in the window)"));
+            Console.WriteLine("show tab: Windows only; the index is read on each click from the window's tab titles by UI Automation (hidden powershell.exe), "
+                + "else from <session>/window-order; a tab not found or sharing its title with a foreign tab is not focused");
             // Tabs follow the row order (#254): a tab opened later is moved into place, and so are reordered rows.
             if (tabs.Count >= 2)
             {

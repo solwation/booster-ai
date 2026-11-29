@@ -2373,23 +2373,15 @@ public sealed partial class MainViewModel : Observable, IDisposable
     private TabSession? _session;
 
     /// <summary>
-    /// The command that shows <paramref name="tab"/>'s terminal tab (#213): its position in the session window as BoosterAI
-    /// last arranged or saw it (#254), among the tabs that still have one; tabs it has no position for count by start order.
+    /// The command that shows <paramref name="tab"/>'s terminal tab (#213): its index in the session window from a fresh
+    /// snapshot, or the saved order without one (#336, see <see cref="TerminalFocus"/>); null when it is not certain.
+    /// Takes the snapshot synchronously; the row click uses <see cref="ShowTerminal"/>, which takes it off the UI thread.
     /// </summary>
-    internal TerminalFocus.Command? FocusCommand(TabViewModel tab)
-    {
-        if (tab.Session is not { } session || tab.TrackId is not { } id) return null;
-        var at = BelievedWindow(session).IndexOf(id);
-        return TerminalFocus.Build(session.WindowName, at >= 0 ? at : null, OperatingSystem.IsWindows());
-    }
+    internal TerminalFocus.Command? FocusCommand(TabViewModel tab) =>
+        FocusRequest(tab) is { } request ? TerminalFocus.Resolve(request, TerminalOrder.Read, TerminalFocus.Windows).Command : null;
 
-    /// <summary>Switches to the tab's terminal tab; false when no command could be built.</summary>
-    public bool ShowTerminal(TabViewModel tab)
-    {
-        if (tab.ShowTerminalCommand is not { } command) return false;
-        TerminalFocus.Run(command);
-        return true;
-    }
+    /// <summary>Switches to the tab's terminal tab (see <see cref="ShowTerminalTab"/>); false when there is nothing to show.</summary>
+    public bool ShowTerminal(TabViewModel tab) => ShowTerminalTab(tab);
     private DispatcherTimer? _poll;
     private bool _polling;
     /// <summary>Notices a closed session window (#283); tests replace its lookups.</summary>

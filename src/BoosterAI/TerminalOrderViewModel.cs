@@ -18,6 +18,54 @@ public sealed partial class MainViewModel
     internal List<string?> BelievedWindow(TabSession session) =>
         TerminalOrder.Believed(session.WindowOrder, LiveRows(session).Select(t => t.TrackId!));
 
+    /// <summary>The titles a row's terminal tab may show: a renamed tab shows its launch name until the status poll retitles it (#281), then its current name.</summary>
+    private static IReadOnlyList<string> TitlesOf(TabViewModel row) =>
+        new[] { row.Name, row.LaunchedAs?.Name ?? row.Name }.Select(TerminalOrder.Title).Distinct().ToList();
+
+    /// <summary>What locating <paramref name="tab"/>'s terminal tab needs (#336), or null when it has none to locate.</summary>
+    internal TerminalFocus.Request? FocusRequest(TabViewModel tab)
+    {
+        if (tab.Session is not { } session || tab.TrackId is not { } id) return null;
+        var rows = LiveRows(session);
+        var believed = BelievedWindow(session);
+        // Own tabs in BoosterAI's last known order, so equal titles are matched as they were last seen (#254).
+        var own = believed.OfType<string>().Concat(rows.Select(r => r.TrackId!)).Distinct()
+            .SelectMany(i => rows.FirstOrDefault(r => r.TrackId == i) is { } row ? TitlesOf(row).Select(t => (i, t)) : [])
+            .ToList();
+        return new(session.WindowName, id, own, session.WindowOrder, rows.Select(r => r.TrackId!).ToList());
+    }
+
+    /// <summary>
+    /// Shows <paramref name="tab"/>'s terminal tab (#253, #336): takes a fresh snapshot of the window off the UI thread
+    /// (after any arrange in progress, so it sees the tabs where that put them), focuses the tab at its real index, and keeps
+    /// what it saw as the saved order. When the position is not certain nothing is focused and the status line says why.
+    /// False when the tab has nothing to show on this platform.
+    /// </summary>
+    internal bool ShowTerminalTab(TabViewModel tab)
+    {
+        if (!TerminalFocus.Windows || tab.Session is not { } session || FocusRequest(tab) is not { } request) return false;
+        var name = tab.Name.Trim();
+        var previous = ArrangeTask;
+        var ui = Dispatcher.UIThread.CheckAccess() && SynchronizationContext.Current is not null
+            ? TaskScheduler.FromCurrentSynchronizationContext() : TaskScheduler.Default;
+        ArrangeTask = ShowTask = previous.ContinueWith(_ =>
+            {
+                var resolution = TerminalFocus.Resolve(request, TerminalOrder.Read, windows: true);
+                if (resolution.Command is { } command) TerminalFocus.Run(command);
+                return resolution;
+            }, TaskScheduler.Default)
+            .ContinueWith(t =>
+            {
+                if (!t.IsCompletedSuccessfully) return;
+                if (t.Result.Seen is { } seen) session.WindowOrder = seen;
+                if (t.Result.Command is null) ShowStatus(Loc.Format("tab.show.unknown", name));
+            }, ui);
+        return true;
+    }
+
+    /// <summary>The latest Show in terminal; tests wait for it.</summary>
+    internal Task ShowTask { get; private set; } = Task.CompletedTask;
+
     /// <summary>After a launch into <paramref name="session"/>'s window: the new tabs were appended at its end.</summary>
     private void TabsAppended(TabSession session, IReadOnlyList<string> before, IReadOnlyList<string> launched)
     {
@@ -63,9 +111,7 @@ public sealed partial class MainViewModel
             if (rows.Count < 2) continue;
             var believed = BelievedWindow(session);
             var desired = rows.Select(r => r.TrackId!).ToList();
-            // A renamed tab shows its launch name until the status poll retitles it (#281), then its current name.
-            var titles = rows.ToDictionary(r => r.TrackId!, r => (IReadOnlyList<string>)new[] { r.Name, r.LaunchedAs?.Name ?? r.Name }
-                .Select(TerminalOrder.Title).Distinct().ToList());
+            var titles = rows.ToDictionary(r => r.TrackId!, TitlesOf);
             var fresh = launched.Where(desired.Contains).ToList();
             var window = session.WindowName;
             work.Add((session, () => TerminalOrder.ArrangeWindow(window, believed, desired, titles, fresh, fresh.FirstOrDefault(), Thread.Sleep)));

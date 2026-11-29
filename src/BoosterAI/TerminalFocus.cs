@@ -5,10 +5,14 @@ namespace BoosterAI;
 
 /// <summary>
 /// "Show the tab in the terminal" (#213): switches Windows Terminal to the tab a BoosterAI row opened.
-/// Every tab of a session opens in the session's named window (<see cref="TabSession.WindowName"/>); the tab's position is
-/// where <see cref="TerminalOrder"/> last arranged or saw it (#254), start order for tabs it has no position for.
-/// Windows Terminal's CLI can only address a tab by index (<c>focus-tab -t</c>), never by title, so a tab the user dragged
-/// or opened by hand since then makes the index wrong; the focus then lands on a neighbour.
+/// Every tab of a session opens in the session's named window (<see cref="TabSession.WindowName"/>). Windows Terminal's
+/// CLI can only address a tab by index (<c>focus-tab -t</c>), never by title, and the index changes behind BoosterAI's
+/// back: a closed and reopened tab is appended and then moved (#254), the user drags tabs and opens their own. So the
+/// index is taken on every click from the window as it is (#336): the same read-only UI Automation snapshot of the tab
+/// titles and the same title matching that <see cref="TerminalOrder"/> uses. Only without a snapshot (no owned window,
+/// the read failed) is the saved order (<c>window-order</c>) used, and only for a tab it records. Where the position is
+/// not certain (the tab's title is not in the window, or a tab BoosterAI does not own shares it) nothing is focused:
+/// a wrong tab is worse than none, and the caller says so instead.
 /// Linux terminals have no way to select one tab from outside (windows are only addressable by their active tab's title), so
 /// the action is not offered there.
 /// </summary>
@@ -20,14 +24,57 @@ internal static class TerminalFocus
     /// <summary>Whether this platform can focus a single tab; the row hides the action otherwise. Screenshots may force it on.</summary>
     internal static bool Supported { get; set; } = OperatingSystem.IsWindows();
 
-    /// <summary>The tab's index in its window: its rank by start order (tab1, tab2, ...) among <paramref name="liveIds"/>, or null when it is not among them.</summary>
-    internal static int? Index(string trackId, IEnumerable<string> liveIds)
-    {
-        var ordered = liveIds.Distinct().OrderBy(Number).ThenBy(i => i, StringComparer.Ordinal).ToList();
-        var at = ordered.IndexOf(trackId);
-        return at < 0 ? null : at;
+    /// <summary>Whether focus commands are built (Windows Terminal); tests turn it on elsewhere to follow a click through.</summary>
+    internal static bool Windows { get; set; } = OperatingSystem.IsWindows();
 
-        static int Number(string id) => int.TryParse(id.Length > 3 ? id[3..] : "", NumberStyles.None, CultureInfo.InvariantCulture, out var n) ? n : int.MaxValue;
+    /// <summary>
+    /// What locating a tab needs, gathered on the UI thread: the session window, the tab's id, the session's own live tabs
+    /// with the titles each may show (launch name and current name, #281) in BoosterAI's last known order, the saved order
+    /// and the live ids.
+    /// </summary>
+    internal sealed record Request(string Window, string Id, IReadOnlyList<(string Id, string Title)> Own, IReadOnlyList<string?> Saved, IReadOnlyList<string> Live);
+
+    /// <summary>
+    /// The result of <see cref="Resolve"/>: the command (null: the position is not certain, nothing must be focused) and,
+    /// when a snapshot recognised every live own tab, the window's slots as seen, to keep as the saved order.
+    /// </summary>
+    internal sealed record Resolution(Command? Command, IReadOnlyList<string?>? Seen);
+
+    /// <summary>
+    /// The tab's index in a window whose tab titles are <paramref name="titles"/> (left to right), matched as
+    /// <see cref="TerminalOrder.Match"/> does (equal own titles in <paramref name="own"/>'s order). Every title counts,
+    /// also those of tabs BoosterAI does not own or does not recognise, so the index is the real one. Null when the tab
+    /// is not among them, or when more tabs show one of its titles than own tabs can claim it (a foreign tab with the same
+    /// title could be the one matched).
+    /// </summary>
+    internal static int? Locate(IReadOnlyList<string> titles, string id, IReadOnlyList<(string Id, string Title)> own)
+    {
+        var at = TerminalOrder.Match(titles, own).IndexOf(id);
+        if (at < 0) return null;
+        var names = own.Where(o => o.Id == id).Select(o => o.Title).ToHashSet(StringComparer.Ordinal);
+        var claimants = own.Where(o => names.Contains(o.Title)).Select(o => o.Id).Distinct().Count();
+        return titles.Count(names.Contains) > claimants ? null : at;
+    }
+
+    /// <summary>
+    /// Without a snapshot: the tab's index in the saved order (<see cref="TerminalOrder.Believed"/>, dead own tabs left out),
+    /// or null when the saved order has no position for it (a guess by start order could name a neighbour).
+    /// </summary>
+    internal static int? Saved(IReadOnlyList<string?> saved, IReadOnlyList<string> live, string id) =>
+        saved.Contains(id) && TerminalOrder.Believed(saved, live).IndexOf(id) is var at and >= 0 ? at : null;
+
+    /// <summary>
+    /// The focus command for <paramref name="request"/>: from a fresh snapshot (<paramref name="read"/>) when there is one,
+    /// otherwise from the saved order. Takes the snapshot (about half a second), so it runs off the UI thread.
+    /// </summary>
+    internal static Resolution Resolve(Request request, Func<string, TerminalOrder.Snapshot?> read, bool windows)
+    {
+        if (!windows || request.Window.Length == 0) return new(null, null);
+        if (read(request.Window) is not { } snapshot)
+            return new(Build(request.Window, Saved(request.Saved, request.Live, request.Id), windows), null);
+        var seen = TerminalOrder.Match(snapshot.Titles, request.Own);
+        return new(Build(request.Window, Locate(snapshot.Titles, request.Id, request.Own), windows),
+            request.Live.All(seen.Contains) ? seen : null);
     }
 
     /// <summary>

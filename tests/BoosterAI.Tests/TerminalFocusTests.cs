@@ -30,15 +30,81 @@ public sealed class TerminalFocusTests : IDisposable
         Assert.Null(TerminalFocus.Build("", 0, windows: true));
     }
 
+    private static List<(string Id, string Title)> Own(params (string Id, string Title)[] own) => own.ToList();
+
     [Fact]
-    public void IndexIsTheRankByStartOrderAmongLiveTabs()
+    public void ClosedAndReopenedTabIsFoundWhereTheWindowHasIt()
     {
-        // tab2 was closed: tab3 moved up to position 1; tab10 sorts after tab9, not after tab1.
-        string[] live = ["tab10", "tab1", "tab3", "tab9"];
-        Assert.Equal(0, TerminalFocus.Index("tab1", live));
-        Assert.Equal(1, TerminalFocus.Index("tab3", live));
-        Assert.Equal(3, TerminalFocus.Index("tab10", live));
-        Assert.Null(TerminalFocus.Index("tab2", live));
+        // #336: Atlas(tab1) Borealis(tab2) Cirrus(tab3); Borealis closed and reopened as tab4, appended by Windows Terminal.
+        var own = Own(("tab1", "Atlas"), ("tab4", "Borealis"), ("tab3", "Cirrus"));
+        Assert.Equal(2, TerminalFocus.Locate(["Atlas", "Cirrus", "Borealis"], "tab4", own));
+        Assert.Equal(1, TerminalFocus.Locate(["Atlas", "Cirrus", "Borealis"], "tab3", own));
+        // ... and after the arrange (#254) moved Cirrus behind it: the start order (tab4 last) no longer says anything.
+        Assert.Equal(1, TerminalFocus.Locate(["Atlas", "Borealis", "Cirrus"], "tab4", own));
+        Assert.Equal(2, TerminalFocus.Locate(["Atlas", "Borealis", "Cirrus"], "tab3", own));
+    }
+
+    [Fact]
+    public void HandDraggedAndForeignTabsCountAtTheirRealPlace()
+    {
+        var own = Own(("tab1", "Atlas"), ("tab2", "Borealis"), ("tab3", "Cirrus"));
+        // Cirrus dragged to the front by hand.
+        Assert.Equal(0, TerminalFocus.Locate(["Cirrus", "Atlas", "Borealis"], "tab3", own));
+        Assert.Equal(2, TerminalFocus.Locate(["Cirrus", "Atlas", "Borealis"], "tab2", own));
+        // The user's own PowerShell tab between them, and a tab whose CLI set its own title for a moment: both still count.
+        string[] window = ["Atlas", "Windows PowerShell", "✳ Claude Code", "Cirrus"];
+        Assert.Equal(3, TerminalFocus.Locate(window, "tab3", own));
+        Assert.Null(TerminalFocus.Locate(window, "tab2", own)); // Borealis's title is not in the window: not certain
+    }
+
+    [Fact]
+    public void EqualTitlesAreMatchedInTheLastKnownOrderAndAForeignTwinIsNotGuessed()
+    {
+        // Two subtabs of different projects both named "review", last known as tab5 then tab2.
+        var own = Own(("tab5", "review"), ("tab2", "review"), ("tab1", "Atlas"));
+        Assert.Equal(1, TerminalFocus.Locate(["Atlas", "review", "review"], "tab5", own));
+        Assert.Equal(2, TerminalFocus.Locate(["Atlas", "review", "review"], "tab2", own));
+        // A tab the user opened shares Atlas's title: either could be it, so nothing is focused.
+        Assert.Null(TerminalFocus.Locate(["Atlas", "Atlas", "review", "review"], "tab1", own));
+        Assert.Equal(2, TerminalFocus.Locate(["Atlas", "Atlas", "review", "review"], "tab5", own));
+    }
+
+    [Fact]
+    public void RenamedTabIsFoundByEitherName()
+    {
+        // #281: Atlas was started as Old and shows that name until the status poll retitles it.
+        var own = Own(("tab1", "Atlas"), ("tab1", "Old"), ("tab2", "Borealis"));
+        Assert.Equal(1, TerminalFocus.Locate(["Borealis", "Old"], "tab1", own));
+        Assert.Equal(1, TerminalFocus.Locate(["Borealis", "Atlas"], "tab1", own));
+    }
+
+    [Fact]
+    public void WithoutSnapshotOnlyASavedPositionIsUsed()
+    {
+        // Saved: Atlas, a foreign tab, Borealis(tab2, since closed), Cirrus.
+        string?[] saved = ["tab1", null, "tab2", "tab3"];
+        Assert.Equal(2, TerminalFocus.Saved(saved, ["tab1", "tab3", "tab4"], "tab3"));
+        Assert.Null(TerminalFocus.Saved(saved, ["tab1", "tab3", "tab4"], "tab4")); // no recorded position: no start-order guess
+        Assert.Null(TerminalFocus.Saved([], ["tab1"], "tab1"));
+    }
+
+    [Fact]
+    public void ResolvePrefersTheSnapshotAndKeepsWhatItSaw()
+    {
+        var request = new TerminalFocus.Request("BoosterAI-x", "tab4", Own(("tab1", "Atlas"), ("tab4", "Borealis"), ("tab3", "Cirrus")),
+            ["tab1", "tab4", "tab3"], ["tab1", "tab4", "tab3"]);
+        // The saved order says 1, the window (Borealis dragged last, a foreign tab first) says 3.
+        var seen = TerminalFocus.Resolve(request, _ => new(["pwsh", "Atlas", "Cirrus", "Borealis"], 0), windows: true);
+        Assert.Equal(["-w", "BoosterAI-x", "focus-tab", "-t", "3"], seen.Command!.Args);
+        Assert.Equal([null, "tab1", "tab3", "tab4"], seen.Seen);
+        // Not in the window: no command, and an incomplete view is not kept.
+        var missing = TerminalFocus.Resolve(request, _ => new(["Atlas", "Cirrus"], 0), windows: true);
+        Assert.Null(missing.Command);
+        Assert.Null(missing.Seen);
+        // No snapshot: the saved order.
+        Assert.Equal(["-w", "BoosterAI-x", "focus-tab", "-t", "1"], TerminalFocus.Resolve(request, _ => null, windows: true).Command!.Args);
+        // Off Windows nothing is read or built.
+        Assert.Null(TerminalFocus.Resolve(request, _ => throw new InvalidOperationException(), windows: false).Command);
     }
 
     [Fact]
@@ -50,6 +116,7 @@ public sealed class TerminalFocusTests : IDisposable
             var session = new TabSession(root, new DateTime(2026, 1, 1, 12, 0, 0));
             var vm = new MainViewModel(new AppConfig { Tabs = [new() { Name = "Atlas" }, new() { Name = "Borealis" }, new() { Name = "Cirrus" }] });
             for (var i = 0; i < 3; i++) { vm.Tabs[i].Session = session; vm.Tabs[i].Track = session.Track("tab" + (i + 1)); }
+            session.WindowOrder = ["tab1", "tab2", "tab3"]; // no snapshot in tests: the saved order
             vm.Tabs[0].SetState(TabState.Closed, null);
             vm.Tabs[1].SetState(TabState.Running, null);
             vm.Tabs[2].SetState(TabState.Running, null);
@@ -90,7 +157,7 @@ public sealed class TerminalFocusTests : IDisposable
     }
 
     [Fact]
-    public void ClickRunsTheCommandOnWindows()
+    public async Task ClickRunsTheCommandOnWindows()
     {
         var root = Path.Combine(Path.GetTempPath(), "bs-focus-" + Guid.NewGuid().ToString("N"));
         var ran = new List<TerminalFocus.Command>();
@@ -103,9 +170,65 @@ public sealed class TerminalFocusTests : IDisposable
             var tab = vm.Tabs[0];
             tab.Session = session; tab.Track = session.Track("tab1");
             tab.SetState(TabState.Running, null);
+            session.WindowOrder = ["tab1"];
             Assert.Equal(OperatingSystem.IsWindows(), vm.ShowTerminal(tab));
+            await vm.ShowTask;
             Assert.Equal(OperatingSystem.IsWindows() ? 1 : 0, ran.Count);
         }
         finally { TerminalFocus.Run = previous; Directory.Delete(root, recursive: true); }
+    }
+
+    [Fact]
+    public async Task ClickAfterCloseReopenAndHandDragFocusesTheRealTab()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "bs-focus-" + Guid.NewGuid().ToString("N"));
+        var ran = new List<TerminalFocus.Command>();
+        var (run, read, windows) = (TerminalFocus.Run, TerminalOrder.Read, TerminalFocus.Windows);
+        try
+        {
+            TerminalFocus.Run = ran.Add;
+            TerminalFocus.Windows = true;
+            var session = new TabSession(root, new DateTime(2026, 1, 1, 12, 0, 2));
+            var vm = new MainViewModel(new AppConfig { Tabs = [new() { Name = "Atlas" }, new() { Name = "Borealis" }, new() { Name = "Cirrus" }] });
+            // Borealis was closed and reopened as tab4; the saved order still has it appended last.
+            string[] ids = ["tab1", "tab4", "tab3"];
+            for (var i = 0; i < 3; i++)
+            {
+                vm.Tabs[i].Session = session;
+                vm.Tabs[i].Track = session.Track(ids[i]);
+                vm.Tabs[i].SetState(TabState.Running, null);
+            }
+            session.WindowOrder = ["tab1", "tab3", "tab4"];
+            // The window as it really is: arranged (#254), then Atlas dragged last by hand and a PowerShell tab opened first.
+            TerminalOrder.Read = _ => new(["Windows PowerShell", "Borealis", "Cirrus", "Atlas"], 1);
+            Assert.True(vm.ShowTerminal(vm.Tabs[1]));
+            await vm.ShowTask;
+            Assert.Equal(["-w", session.WindowName, "focus-tab", "-t", "1"], Assert.Single(ran).Args);
+            Assert.Equal([null, "tab4", "tab3", "tab1"], session.WindowOrder);
+            ran.Clear();
+            Assert.True(vm.ShowTerminal(vm.Tabs[0]));
+            await vm.ShowTask;
+            Assert.Equal(["-w", session.WindowName, "focus-tab", "-t", "3"], Assert.Single(ran).Args);
+
+            // Cirrus shows its CLI's title for a moment: it is not focused, the status line says so, the saved order stays.
+            ran.Clear();
+            TerminalOrder.Read = _ => new(["Windows PowerShell", "Borealis", "✳ Claude Code", "Atlas"], 1);
+            Assert.True(vm.ShowTerminal(vm.Tabs[2]));
+            await vm.ShowTask;
+            Assert.Empty(ran);
+            Assert.Equal("Hittade inte Cirrus i terminalfönstret, så ingen flik visades. Fliken kan ha en annan titel just nu eller dela namn med en annan flik; försök igen om en stund.", vm.Status);
+            Assert.Equal([null, "tab4", "tab3", "tab1"], session.WindowOrder);
+
+            // No snapshot (no owned window): the saved order, which now knows the dragged tabs.
+            TerminalOrder.Read = _ => null;
+            Assert.True(vm.ShowTerminal(vm.Tabs[2]));
+            await vm.ShowTask;
+            Assert.Equal(["-w", session.WindowName, "focus-tab", "-t", "2"], Assert.Single(ran).Args);
+        }
+        finally
+        {
+            (TerminalFocus.Run, TerminalOrder.Read, TerminalFocus.Windows) = (run, read, windows);
+            Directory.Delete(root, recursive: true);
+        }
     }
 }
