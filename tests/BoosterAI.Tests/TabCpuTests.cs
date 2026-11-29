@@ -222,13 +222,14 @@ public class TabCpuTests(Xunit.Abstractions.ITestOutputHelper output)
         row.Cpu.Update(Reading(0.854, "testhost"), t);
         try
         {
-            foreach (var (lang, text, tip) in new[] { ("sv", "Arbetar", "testhost (85 % av en kärna)"), ("en", "Working", "testhost (85% of one core)") })
+            foreach (var (lang, text, tip) in new[] { ("sv", "Arbetar", "processorn: testhost,"), ("en", "Working", "the CPU: testhost,") })
             {
                 Loc.Use(lang);
                 row.SetState(TabState.Running, null, activity: Activity.Idle);
                 row.SetState(TabState.Running, null, activity: TabCpu.Combine(Activity.Idle, row.Cpu.Active));
                 Assert.Equal(text, row.StatusText);
                 Assert.Contains(tip, row.StatusTip);
+                Assert.DoesNotContain("85", row.StatusTip.Split('\n')[0]);
                 Assert.True(row.HasPeekDetail);
             }
         }

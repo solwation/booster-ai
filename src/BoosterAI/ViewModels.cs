@@ -1098,7 +1098,7 @@ public sealed partial class TabViewModel : Observable
         : _state is TabState.Running && Activity == Activity.Idle && _clearedAt is { } cleared && _closeProgress is null
         ? Loc.Format("tabstate.idleCleared.tip", DayTime(cleared))
         : _state is TabState.Running && Activity == Activity.Working && !PendingRestart && !IsChanged && _closeProgress is null
-        ? Loc.Format("tabstate.working.tip", Cpu.Busy?.Busiest ?? "?", Math.Round((Cpu.Busy?.BusiestShare ?? 0) * 100))
+        ? (Cpu.Busy?.Busiest is { Length: > 0 } busiest ? Loc.Format("tabstate.working.tip", busiest) : Loc.Get("tabstate.working.tip.unnamed"))
         : StatusText;
 
     private static string LocalTime(long epochMs) =>
@@ -2077,6 +2077,8 @@ public sealed partial class MainViewModel : Observable, IDisposable
         {
             tab.LaunchedAs = tab.ToConfig(forLaunch: true);
             sample(tab);
+            // The tooltip names the busiest process (its CPU figure is the load line's, #333).
+            for (var i = 0; i < TabCpu.Readings; i++) tab.Cpu.Update(new CpuSample(0.9, "node", 0.9), DateTime.UtcNow);
             tab.SetState(TabState.Running, null, activity: Activity.Working);
         }
     }
