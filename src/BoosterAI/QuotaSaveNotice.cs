@@ -152,7 +152,7 @@ public sealed partial class MainViewModel
         if (skipped.Count > 0) status += " " + Loc.Format("quota.save.status.skipped", Names(skipped));
         ShowStatus(status);
         // Like a new status text (#270): a system notification only while the main window is unfocused; once per window anyway.
-        if (sent.Count > 0 && !MainWindowFocused && _cfg.Notifications) ShowNotification(Loc.Get("notify.quota.save"), status, false);
+        if (sent.Count > 0 && !MainWindowFocused && _cfg.Notifications && AllowInfoNotification()) ShowNotification(Loc.Get("notify.quota.save"), status, false);
         return sent;
     }
 

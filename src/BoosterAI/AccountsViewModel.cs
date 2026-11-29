@@ -646,10 +646,12 @@ public sealed partial class MainViewModel
         {
             // Same once-per-window rule as the in-app notice; a notification never takes focus (#239).
             // The Notifications setting gates the toasts, Sound effects the sounds; the in-app bar below is neither.
-            foreach (var w in changes.Warnings) { if (_cfg.Notifications) QuotaNotify("BoosterAI", w.Text(now)); }
-            foreach (var r in changes.Recoveries) { if (_cfg.Notifications) QuotaNotify("BoosterAI", r.Text()); }
-            if (changes.Warnings.Count > 0) PlaySound(SoundEffect.QuotaLow);
-            if (changes.Recoveries.Count > 0) PlaySound(SoundEffect.QuotaBack);
+            // A visible main window skips both (#325); the warnings stay recorded as given, so they are not sent later.
+            var allow = AllowInfoNotification();
+            foreach (var w in changes.Warnings) { if (_cfg.Notifications && allow) QuotaNotify("BoosterAI", w.Text(now)); }
+            foreach (var r in changes.Recoveries) { if (_cfg.Notifications && allow) QuotaNotify("BoosterAI", r.Text()); }
+            if (allow && changes.Warnings.Count > 0) PlaySound(SoundEffect.QuotaLow);
+            if (allow && changes.Recoveries.Count > 0) PlaySound(SoundEffect.QuotaBack);
         }
         if (changes.Warnings.Count == 0) return;
         var fresh = changes.Warnings;

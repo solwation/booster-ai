@@ -278,7 +278,7 @@ public sealed partial class MainViewModel
             if (_cfg.AutoModelSwitch && tab.SwitchActivity != SwitchActivity.Unknown) { StartSwitch(tab, plan, automatic: true); continue; }
             // An unknown activity is never switched automatically: the user is asked instead.
             _switchOffers.Add(new SwitchOffer(tab, plan, now));
-            if (!MainWindowFocused && _cfg.Notifications) ShowNotification(Loc.Get("notify.switch"), _switchOffers[^1].Question, false);
+            if (!MainWindowFocused && _cfg.Notifications && AllowInfoNotification()) ShowNotification(Loc.Get("notify.switch"), _switchOffers[^1].Question, false);
             SwitchOffered?.Invoke();
         }
         return handled;
@@ -350,7 +350,7 @@ public sealed partial class MainViewModel
         tab.AutoSwitch = null;
         tab.SwitchedFrom = null;
         if (auto is null) return;
-        ShowNotification(Loc.Get("notify.switch.done"), Loc.Format("switch.auto", tab.Name.Trim(), auto.TargetText, auto.FromText,
+        if (AllowInfoNotification(ignoreFocus: true)) ShowNotification(Loc.Get("notify.switch.done"), Loc.Format("switch.auto", tab.Name.Trim(), auto.TargetText, auto.FromText,
             HumanTime.Day(auto.ResetsAt, LimitsClock())), false);
     }
 

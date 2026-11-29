@@ -2380,8 +2380,8 @@ public sealed partial class MainViewModel : Observable, IDisposable
         var error = Launcher.Launch(cfg, track: t => tracks.GetValueOrDefault(t), window: target, resume: resume);
         if (error != "")
         {
-            if (_cfg.Notifications) Notifier.Show("BoosterAI", error);
-            PlaySound(SoundEffect.Error);
+            if (_cfg.Notifications && AllowInfoNotification()) Notifier.Show("BoosterAI", error);
+            if (AllowInfoNotification()) PlaySound(SoundEffect.Error);
             return error;
         }
         foreach (var (row, tab) in rows)
@@ -2551,8 +2551,11 @@ public sealed partial class MainViewModel : Observable, IDisposable
                 if (!changed) continue;
                 if (TabStatus.IsUnexpected(state, rc))
                 {
-                    if (_cfg.Notifications) Notifier.Show("BoosterAI", Loc.Format("notify.body", row.Name, row.StatusText));
-                    PlaySound(SoundEffect.Finished);
+                    if (AllowInfoNotification())
+                    {
+                        if (_cfg.Notifications) Notifier.Show("BoosterAI", Loc.Format("notify.body", row.Name, row.StatusText));
+                        PlaySound(SoundEffect.Finished);
+                    }
                 }
             }
             foreach (var ((row, id, _, _, _, _, _, _, _, _, _), channel) in results.Zip(channels))
@@ -2704,8 +2707,8 @@ public sealed partial class MainViewModel : Observable, IDisposable
         ShowLaunchOutcome(error, cfg.Tabs, () => InstallOrkester(tab), Loc.Format("status.installRunning", tab.Name.Trim()));
         if (error != "")
         {
-            if (_cfg.Notifications) Notifier.Show("BoosterAI", error);
-            PlaySound(SoundEffect.Error);
+            if (_cfg.Notifications && AllowInfoNotification()) Notifier.Show("BoosterAI", error);
+            if (AllowInfoNotification()) PlaySound(SoundEffect.Error);
         }
     }
 }

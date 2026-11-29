@@ -166,6 +166,7 @@ public partial class MainWindow : ZoomableWindow
             if (e.Property == WindowStateProperty && WindowState == WindowState.Minimized
                 && TrayPolicy.HideOnMinimize(_vm.MinimizeToTray, TrayAvailable())) Hide();
         };
+        _vm.WindowVisible = ProbeVisible;
         Activated += (_, _) => { _vm.SetMainWindowFocused(true); _vm.Update.WindowActive(true); _vm.SetupWindowActive(); _vm.RefreshOrkester(); _vm.RefreshCommands(); _vm.ArmLimitAnimations(); _ = _vm.RefreshAccountLimitsAsync(); };
         // Pick up an orchestra installed or removed outside the app (#189); idle while hidden or minimized.
         var orchestraTimer = new Avalonia.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(45) };
@@ -209,6 +210,15 @@ public partial class MainWindow : ZoomableWindow
         // Opened fires again when a tray-hidden window is shown. Only startup may hide it automatically.
         Opened -= OnBackgroundOpened;
         if (_vm.MinimizeToTray && TrayAvailable()) Hide();
+    }
+
+    /// <summary>Is this window visible to the user (#325, <see cref="WindowVisibility"/>); marshalled to the UI thread when needed.</summary>
+    private bool ProbeVisible()
+    {
+        if (!Avalonia.Threading.Dispatcher.UIThread.CheckAccess()) return Avalonia.Threading.Dispatcher.UIThread.Invoke(ProbeVisible);
+        var simple = WindowVisibility.IsVisibleSimple(IsVisible, WindowState == WindowState.Minimized);
+        if (!simple || !OperatingSystem.IsWindows()) return simple;
+        return WindowVisibility.IsVisibleWindows(TryGetPlatformHandle()?.Handle ?? IntPtr.Zero);
     }
 
     /// <summary>Windows only (Linux trays need a StatusNotifierItem host, missing on plain GNOME); shows the tray icon as a side effect.</summary>

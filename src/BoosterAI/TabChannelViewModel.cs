@@ -300,6 +300,23 @@ public sealed partial class MainViewModel
     private readonly HashSet<string> _channelNotified = [];
     /// <summary>True while the BoosterAI main window has focus: a changed status then is seen and never notifies (#270).</summary>
     internal bool MainWindowFocused { get; set; }
+    /// <summary>
+    /// Whether the main window is visible to the user (shown, not minimized, not fully covered; #325). The window sets the
+    /// real probe; the default says not visible, so notifications behave as before. Called on the UI thread or marshalled to it.
+    /// </summary>
+    internal Func<bool> WindowVisible { get; set; } = () => false;
+
+    private bool Visible()
+    {
+        try { return WindowVisible(); }
+        catch (Exception) { return false; }
+    }
+
+    /// <summary>False while the window is visible to the user: Info notifications and their sounds are skipped and not recorded as sent (#325, <see cref="NotificationPolicy"/>).</summary>
+    /// <param name="ignoreFocus">The automatic model switch notifies also when focused (#279): only the unfocused visible window is skipped.</param>
+    internal bool AllowInfoNotification(bool ignoreFocus = false) =>
+        ignoreFocus && MainWindowFocused || NotificationPolicy.Allow(NotifyKind.Info, MainWindowFocused, Visible());
+
     /// <summary>The clock of the status-text throttle; tests replace it.</summary>
     internal Func<DateTimeOffset> Clock { get; set; } = () => DateTimeOffset.UtcNow;
     internal static readonly TimeSpan StatusNotifyInterval = TimeSpan.FromMinutes(1);
@@ -329,6 +346,8 @@ public sealed partial class MainViewModel
         }
         if (st.Pending is not { } pending || MainWindowFocused || now - st.LastNotified < StatusNotifyInterval) return;
         st.Pending = null;
+        // Visible but unfocused (#325): dropped, and not counted as sent, so it neither queues nor delays the next text.
+        if (!AllowInfoNotification()) return;
         st.LastNotified = now;
         if (_cfg.Notifications) ShowNotification(Loc.Format("notify.agent.status", row.Name.Trim()), pending, false);
     }
@@ -358,7 +377,8 @@ public sealed partial class MainViewModel
         {
             var hasQuestion = row.OwnQuestions.Any(q => !q.IsStale);
             if (hasQuestion) { _latestQuestionTab = row; QuestionNotified(); }
-            if (_cfg.Notifications)
+            // Done/blocked with an open question opens it (a question: always); without one it is plain information (#325).
+            if (_cfg.Notifications && (hasQuestion || AllowInfoNotification()))
                 ShowNotification(Loc.Format(s.State == AgentState.Done ? "notify.agent.done" : "notify.agent.blocked", row.Name.Trim()),
                     s.Text.Trim().Length > 0 ? s.Text.Trim() : Loc.Get("agent.state." + s.State.ToString().ToLowerInvariant()), hasQuestion);
         }
