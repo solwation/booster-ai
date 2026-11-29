@@ -113,32 +113,49 @@ public sealed class AgentStatusExpandTests : IDisposable
         Assert.Equal((false, false, 0, 0, false, false, false), steps[2]);
     }
 
+    /// <summary>
+    /// How much the animated test stretches the animation (#329): 220/180 ms become 1.8/1.4 s, so even a sample gap of
+    /// several hundred milliseconds on a loaded machine still sees the block part-way, while the test stays a few seconds.
+    /// </summary>
+    private const double Slow = 8;
+
     [Fact]
     public void WithAnimationsTheBlockUnfoldsAndFoldsAway()
+    {
+        var before = ExpandPanel.DurationScale;
+        ExpandPanel.DurationScale = Slow;
+        try { CheckUnfoldAndFold(); }
+        finally { ExpandPanel.DurationScale = before; }
+    }
+
+    private void CheckUnfoldAndFold()
     {
         var (unfold, fold, full) = Run(animate: true, (window, vm) =>
         {
             var boreal = vm.Tabs.Single(t => t.Name == "Boreal");
             var block = Block(window, boreal);
-            List<(double Height, double Opacity, bool Open, bool Card)> Watch(TimeSpan duration)
+            List<(double Height, double Opacity, bool Open, bool Card)> Watch(Func<bool> done)
             {
-                // The headless animation clock follows real time: sample the block for a little longer than the animation.
+                // The headless animation clock follows real time: sample until the end state is reached (and a few samples
+                // more), not for a fixed time, so a slow machine only takes longer; 15 s is a safety net against a hang.
                 var samples = new List<(double, double, bool, bool)>();
                 var clock = System.Diagnostics.Stopwatch.StartNew();
-                while (clock.Elapsed < duration + TimeSpan.FromMilliseconds(250))
+                var after = 0;
+                while (after < 5 && clock.Elapsed < TimeSpan.FromSeconds(15))
                 {
                     Pump();
                     window.UpdateLayout();
                     samples.Add((block.IsVisible ? block.Bounds.Height : 0, block.Opacity, block.IsOpen, boreal.OnCard));
-                    Thread.Sleep(10);
+                    if (done()) after++;
+                    Thread.Sleep(20);
                 }
                 return samples;
             }
             ShowStatus(vm, boreal);
-            var unfold = Watch(ExpandPanel.ExpandDuration);
+            var unfold = Watch(() => block.Opacity >= 1);
             var full = block.Child!.DesiredSize.Height;
             HideStatus(vm, boreal);
-            var fold = Watch(ExpandPanel.CollapseDuration);
+            var fold = Watch(() => !block.IsOpen);
             return (unfold, fold, full);
         });
         Assert.True(full > 10, full.ToString());

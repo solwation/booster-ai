@@ -27,6 +27,12 @@ public sealed class ExpandPanel : Decorator
     internal static readonly TimeSpan ExpandDuration = TimeSpan.FromMilliseconds(220);
     internal static readonly TimeSpan CollapseDuration = TimeSpan.FromMilliseconds(180);
 
+    /// <summary>
+    /// Stretches both durations; only tests change it (#329). Avalonia's animation clock is internal and follows real time,
+    /// so a test slows the animation down until a sample taken on a loaded machine still lands inside it.
+    /// </summary>
+    internal static double DurationScale { get; set; } = 1;
+
     /// <summary>Whether changes animate; tests turn it on or off. A still screenshot shows the end state.</summary>
     internal static bool Animate { get; set; } = Motion.Animate && !Screenshot.Active;
 
@@ -94,7 +100,7 @@ public sealed class ExpandPanel : Decorator
             return;
         }
         // One transition instance: a fold that starts mid-unfold continues from where the block is.
-        _transition.Duration = IsExpanded ? ExpandDuration : CollapseDuration;
+        _transition.Duration = (IsExpanded ? ExpandDuration : CollapseDuration) * DurationScale;
         _transition.Easing = IsExpanded ? new CubicEaseOut() : new CubicEaseIn();
         Transitions ??= [_transition];
         Progress = target;
