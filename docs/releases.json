@@ -1,6 +1,38 @@
 {
   "releases": [
     {
+      "version": "0.67.0",
+      "date": "2026-11-29",
+      "previous": "0.66.0",
+      "summary": {
+        "sv": "GPU-tunga flikar syns i arbetsbågen och belastningsraden, Visa i terminalen hittar rätt flik och samtidiga svar ger rätt besked.",
+        "en": "GPU-heavy tabs show in the working arc and load line, Show in terminal finds the right tab, and concurrent answers report correctly."
+      },
+      "features": [
+        {
+          "issue": 335,
+          "title": {
+            "sv": "GPU i arbetsbågen och belastningsraden",
+            "en": "GPU in the working arc and the load line"
+          },
+          "howto": {
+            "sv": "Peka på en arbetande flik. Bågen får ett lila GPU-segment och popupen visar till exempel GPU 91 % (hela WSL) när fliken använder grafikkortet.",
+            "en": "Point at a working tab. The arc gets a purple GPU segment and the popup shows, for example, GPU 91% (all of WSL) when the tab uses the graphics card."
+          },
+          "docs": "DETAILS.md#cpu-activity",
+          "image": {
+            "sv": "releases/0.67.0/gpu-light.png",
+            "en": "releases/0.67.0/gpu-dark.png"
+          }
+        }
+      ],
+      "changes": [
+        "Count a lock being deleted as busy, not failed, on Windows (#337)",
+        "Colour the working arc and the load line for GPU-heavy tabs (#335)",
+        "Show in terminal finds the tab's real index in the window (#336)"
+      ]
+    },
+    {
       "version": "0.66.0",
       "date": "2026-11-29",
       "previous": "0.65.0",
