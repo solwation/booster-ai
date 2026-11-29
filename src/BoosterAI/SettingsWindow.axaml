@@ -145,8 +145,12 @@
                   <TextBlock Text="{local:T settings.quotaWarn.percent}" VerticalAlignment="Center" />
                 </WrapPanel>
                 <!-- Tab status channel: AppConfig.TabStatusChannel (#247). -->
-                <CheckBox IsChecked="{Binding TabStatusChannel}" Content="{local:T settings.tabStatusChannel}"
-                          ToolTip.Tip="{local:T settings.tabStatusChannel.tip}" />
+                <StackPanel Spacing="2">
+                  <CheckBox IsChecked="{Binding TabStatusChannel}" Content="{local:T settings.tabStatusChannel}"
+                            ToolTip.Tip="{local:T settings.tabStatusChannel.tip}" />
+                  <!-- #324: the instruction and tools ride along with every model call; say so where the choice is made. -->
+                  <TextBlock Text="{local:T settings.tabStatusChannel.cost}" Classes="muted caption" TextWrapping="Wrap" Margin="28,0,0,0" />
+                </StackPanel>
               </StackPanel>
             </StackPanel>
 
