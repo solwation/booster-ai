@@ -1,6 +1,56 @@
 {
   "releases": [
     {
+      "version": "0.62.0",
+      "date": "2026-11-29",
+      "previous": "0.61.0",
+      "summary": {
+        "sv": "Bredare kvotstaplar med ikon och procent per stapel, och orkestern startar nu även i agy-flikar.",
+        "en": "Wider quota meters with an icon and a percentage per bar, and the orchestra now starts in agy tabs too."
+      },
+      "features": [
+        {
+          "issue": 313,
+          "topic": "usage-meters",
+          "title": {
+            "sv": "Bredare kvotstaplar med procent per stapel",
+            "en": "Wider quota meters with a percentage per bar"
+          },
+          "howto": {
+            "sv": "Staplarna i Status-kolumnen fyller nu cellen. Klockan visar 5 h-fönstret och kalendern veckan, var och en med sin använda andel efter stapeln.",
+            "en": "The meters in the Status column now fill the cell. The clock marks the 5 h window and the calendar the week, each with its used share after the bar."
+          },
+          "docs": "DETAILS.md#accounts-per-agent",
+          "image": {
+            "sv": "verification/313/main-sv-dark.png",
+            "en": "verification/313/main-en-light.png"
+          },
+          "topicTitle": {
+            "sv": "Kvotstaplarna i statuskolumnen",
+            "en": "Quota meters in the status column"
+          }
+        },
+        {
+          "issue": 312,
+          "title": {
+            "sv": "Orkestern startar i agy-flikar",
+            "en": "The orchestra starts in agy tabs"
+          },
+          "howto": {
+            "sv": "Kryssa i orkestern på en agy-flik som vanligt. agy får nu en instruktion som pekar på projektets orkesterfil i stället för det okända kommandot /orkester.",
+            "en": "Tick the orchestra on an agy tab as usual. agy now gets an instruction naming the project's orchestra file instead of the unknown /orkester command."
+          },
+          "docs": "DETAILS.md#the-start-command"
+        }
+      ],
+      "changes": [
+        "Describe the per-window usage meters in README and DETAILS (#314)",
+        "Fill the status cell with usage meters, each with an icon and its own percentage (#313)",
+        "Start the orchestra in agy and other agents without an /orkester command (#312)",
+        "Pin the shared orchestra to v0.15.4"
+      ]
+    },
+    {
       "version": "0.61.0",
       "date": "2026-11-28",
       "previous": "0.60.0",
@@ -104,7 +154,8 @@
           "image": {
             "sv": "verification/309/main-sv-dark.png",
             "en": "verification/309/compact900-en-light.png"
-          }
+          },
+          "topic": "usage-meters"
         },
         {
           "issue": 303,

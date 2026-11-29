@@ -1,12 +1,22 @@
-version: 0.61.0
-sv: Valutan för kreditbelopp ställs nu in på ett ställe, under Inställningar, Allmänt, och gäller alla agenter.
-en: The currency for credit amounts is now set in one place, under Settings, General, and applies to every agent.
+version: 0.62.0
+sv: Bredare kvotstaplar med ikon och procent per stapel, och orkestern startar nu även i agy-flikar.
+en: Wider quota meters with an icon and a percentage per bar, and the orchestra now starts in agy tabs too.
 
-feature: 305
-title.sv: Valutan under Allmänt
-title.en: Currency under General
-howto.sv: Välj valuta för belopp under Inställningar, Allmänt, Valuta. Agenternas Konton-sidor visar beloppen i den valda valutan.
-howto.en: Pick the currency for amounts under Settings, General, Currency. The agents' Accounts pages show amounts in it.
-image.sv: verification/305/general-sv-dark.png
-image.en: verification/305/general-en-light.png
-docs: DETAILS.md#credits-and-money
+feature: 313
+topic: usage-meters
+topictitle.sv: Kvotstaplarna i statuskolumnen
+topictitle.en: Quota meters in the status column
+title.sv: Bredare kvotstaplar med procent per stapel
+title.en: Wider quota meters with a percentage per bar
+howto.sv: Staplarna i Status-kolumnen fyller nu cellen. Klockan visar 5 h-fönstret och kalendern veckan, var och en med sin använda andel efter stapeln.
+howto.en: The meters in the Status column now fill the cell. The clock marks the 5 h window and the calendar the week, each with its used share after the bar.
+image.sv: verification/313/main-sv-dark.png
+image.en: verification/313/main-en-light.png
+docs: DETAILS.md#accounts-per-agent
+
+feature: 312
+title.sv: Orkestern startar i agy-flikar
+title.en: The orchestra starts in agy tabs
+howto.sv: Kryssa i orkestern på en agy-flik som vanligt. agy får nu en instruktion som pekar på projektets orkesterfil i stället för det okända kommandot /orkester.
+howto.en: Tick the orchestra on an agy tab as usual. agy now gets an instruction naming the project's orchestra file instead of the unknown /orkester command.
+docs: DETAILS.md#the-start-command
