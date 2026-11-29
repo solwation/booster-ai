@@ -6,7 +6,7 @@
   <!-- The tab's status dot (#222, #227), shared by the status column and the status popup so both speak the same shapes:
        working is a filled dot inside a turning arc (a diamond inside it near the plan limit), waiting a ring, a warning or error a diamond, anything else a plain dot.
        How hard the tab works (#286, #308, CpuLevel) sets the arc: a quarter turning slowly, a half or three quarters turning
-       ever faster (DotSpin); its colour names the heavy resource (#322: CPU blue, memory orange, both as two segments). With animations off the arc stands still and its length alone shows the level. The 16 px square
+       ever faster (DotSpin); its colour names the heavy resource (#322: CPU blue, memory orange, #335: GPU purple; several as equal segments). With animations off the arc stands still and its length alone shows the level. The 16 px square
        holds the arc, so no parent clips it and the column is no wider than before. -->
   <Panel Classes="status-dot" Width="16" Height="16">
     <Path Classes="status-spin" Classes.spin="{Binding StatusSpins}" Classes.low="{Binding StatusLevelLow}"
@@ -14,10 +14,15 @@
           Data="{Binding StatusArc}" Stroke="{Binding StatusArcBrush}" IsVisible="{Binding StatusSpinner}">
       <Path.RenderTransform><RotateTransform /></Path.RenderTransform>
     </Path>
-    <!-- #322: with two heavy resources (CPU and memory) the arc is two segments that turn together; this is the memory one. -->
+    <!-- #322, #335: with two or three heavy resources the arc is as many segments that turn together, CPU, memory, GPU; this is the second. -->
     <Path Classes="status-spin" Classes.spin="{Binding StatusSpins}" Classes.low="{Binding StatusLevelLow}"
           Classes.medium="{Binding StatusLevelMedium}" Classes.high="{Binding StatusLevelHigh}"
           Data="{Binding StatusArc2}" Stroke="{Binding StatusArcBrush2}" IsVisible="{Binding StatusArcSplit}">
+      <Path.RenderTransform><RotateTransform /></Path.RenderTransform>
+    </Path>
+    <Path Classes="status-spin" Classes.spin="{Binding StatusSpins}" Classes.low="{Binding StatusLevelLow}"
+          Classes.medium="{Binding StatusLevelMedium}" Classes.high="{Binding StatusLevelHigh}"
+          Data="{Binding StatusArc3}" Stroke="{Binding StatusArcBrush3}" IsVisible="{Binding StatusArcThree}">
       <Path.RenderTransform><RotateTransform /></Path.RenderTransform>
     </Path>
     <Ellipse Width="{Binding StatusDotSize}" Height="{Binding StatusDotSize}" Fill="{Binding StatusBrush}" IsVisible="{Binding StatusDotFilled}" />

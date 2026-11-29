@@ -433,4 +433,44 @@ public sealed class StatusDotTests : IDisposable
         tab.SetState(TabState.Running, null, activity: Activity.Idle);
         Assert.Equal(TabResources.None, tab.StatusResources);
     }
+
+    /// <summary>#335: a GPU-heavy tab's arc takes the GPU colour as one more segment; the load line names the GPU and, on Windows, that the figure is all of WSL's.</summary>
+    [Fact]
+    public void GpuAddsASegmentAndALoadLinePart()
+    {
+        const long gib = 1L << 30;
+        var tab = Tab();
+        tab.SetState(TabState.Running, null, activity: Activity.Working);
+        tab.SetCpuLevel(CpuLevel.Low, 0.12, gib, gpuShare: 0.78, gpuHigh: true, gpuWholeWsl: true);
+        Assert.Equal(TabResources.Gpu, tab.StatusResources);
+        Assert.False(tab.StatusArcSplit);
+        Assert.Equal(["ResourceGpuBrush"], tab.ArcBrushKeys);
+        Assert.Contains(Loc.Format("tabstate.resource.gpuWsl", 78), tab.PeekLoad);
+        Assert.Contains(Loc.Get("tabstate.level.low"), tab.PeekLoad);
+        Assert.DoesNotContain("CPU", tab.PeekLoad);
+
+        tab.SetCpuLevel(CpuLevel.Medium, 0.9, gib, gpuShare: 0.6, gpuHigh: true);
+        Assert.Equal(TabResources.Cpu | TabResources.Gpu, tab.StatusResources);
+        Assert.True(tab.StatusArcSplit);
+        Assert.False(tab.StatusArcThree);
+        Assert.Equal(["ResourceCpuBrush", "ResourceGpuBrush"], tab.ArcBrushKeys);
+        Assert.Same(tab.StatusDotSpin.Segment(0, 2), tab.StatusArc);
+        Assert.EndsWith(Loc.Format("tabstate.resource.gpu", 60), tab.PeekLoad);
+
+        tab.SetCpuLevel(CpuLevel.High, 2.4, (long)(5.3 * gib), memoryHigh: true, gpuShare: 0.91, gpuHigh: true, gpuWholeWsl: true);
+        Assert.Equal(TabResources.Cpu | TabResources.Memory | TabResources.Gpu, tab.StatusResources);
+        Assert.True(tab.StatusArcThree);
+        Assert.Equal(["ResourceCpuBrush", "ResourceMemoryBrush", "ResourceGpuBrush"], tab.ArcBrushKeys);
+        Assert.Same(DotSpin.High.Segment(2, 3), tab.StatusArc3);
+        // The order is fixed: CPU, memory, GPU, so the GPU part ends the load line.
+        Assert.EndsWith(Loc.Format("tabstate.resource.gpuWsl", 91), tab.PeekLoad);
+        Assert.Contains("CPU 240", tab.PeekLoad);
+
+        // Not heavy any more: no GPU colour or part.
+        tab.SetCpuLevel(CpuLevel.Medium, 0.9, gib, gpuShare: 0.3, gpuHigh: false);
+        Assert.DoesNotContain("GPU", tab.PeekLoad);
+        Assert.False(tab.StatusArcSplit);
+        tab.SetState(TabState.Running, null, activity: Activity.Idle);
+        Assert.Equal(TabResources.None, tab.StatusResources);
+    }
 }

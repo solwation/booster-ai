@@ -1,0 +1,9 @@
+# #335 DRM-mode fd scan cost in WSL Linux (local /proc), three trees: two agent tabs and a CUDA process holding /dev/dxg (found via fd readlink); polls 0.5 s apart.
+drm scan: 31 procs, 266 descriptors, 59.50 ms; holds GPU: 1143049
+drm scan: 29 procs, 252 descriptors, 7.59 ms; holds GPU: 1143049
+drm scan: 29 procs, 252 descriptors, 12.58 ms; holds GPU: 1143049
+drm scan: 29 procs, 249 descriptors, 8.13 ms; holds GPU: 1143049
+drm scan: 29 procs, 252 descriptors, 9.35 ms; holds GPU: 1143049
+drm scan: 29 procs, 252 descriptors, 5.30 ms; holds GPU: 1143049
+drm scan: 28 procs, 237 descriptors, 16.36 ms; holds GPU: 
+drm scan: 28 procs, 237 descriptors, 6.08 ms; holds GPU: 

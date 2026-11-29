@@ -387,6 +387,8 @@
   "tabstate.level.high": "high",
   "tabstate.resource.cpu": "CPU {0}% of one core",
   "tabstate.resource.memory": "memory {0} GB",
+  "tabstate.resource.gpu": "GPU {0}%",
+  "tabstate.resource.gpuWsl": "GPU {0}% (all of WSL)",
   "tabstate.idle": "Idle",
   "tabstate.idleCleared": "Idle · cleared {0}",
   "tabstate.idleCleared.tip": "Auto-clear sent /clear {0} because the tab was idle: the next prompt starts with an empty context. The previous session is kept (/resume).",

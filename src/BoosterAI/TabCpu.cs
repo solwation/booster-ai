@@ -124,13 +124,13 @@ public enum CpuLevel { Low, Medium, High }
 
 /// <summary>
 /// A tab's CPU use between two scans, as a share of one core (0.5 = half a core), its busiest process and (#322) the resident
-/// memory of the tab's whole process tree at the later scan, in bytes.
+/// memory of the tab's whole process tree at the later scan, in bytes, and (#335) its GPU reading (null: not measurable here).
 /// </summary>
-public sealed record CpuSample(double Share, string? Busiest, double BusiestShare, long MemoryBytes = 0);
+public sealed record CpuSample(double Share, string? Busiest, double BusiestShare, long MemoryBytes = 0, GpuReading? Gpu = null);
 
-/// <summary>The resources a working tab loads heavily (#322); the working arc takes a colour per resource, a segment each when both.</summary>
+/// <summary>The resources a working tab loads heavily (#322, GPU #335); the working arc takes a colour per resource, a segment each when several.</summary>
 [Flags]
-public enum TabResources { None = 0, Cpu = 1, Memory = 2 }
+public enum TabResources { None = 0, Cpu = 1, Memory = 2, Gpu = 4 }
 
 /// <summary>
 /// CPU activity per tab (#215): a tab whose process tree uses the CPU counts as working even when its agent's hooks or
@@ -205,10 +205,10 @@ public static class TabCpu
 
     /// <summary>
     /// The resources the working arc colours (#322): CPU from Medium up (Low is an agent's turn waiting on its model, which keeps
-    /// the plain working colour), memory when <paramref name="memoryHigh"/>.
+    /// the plain working colour), memory when <paramref name="memoryHigh"/>, GPU when <paramref name="gpuHigh"/> (#335).
     /// </summary>
-    public static TabResources ResourcesOf(CpuLevel? level, bool memoryHigh) =>
-        (level >= CpuLevel.Medium ? TabResources.Cpu : 0) | (memoryHigh ? TabResources.Memory : 0);
+    public static TabResources ResourcesOf(CpuLevel? level, bool memoryHigh, bool gpuHigh = false) =>
+        (level >= CpuLevel.Medium ? TabResources.Cpu : 0) | (memoryHigh ? TabResources.Memory : 0) | (gpuHigh ? TabResources.Gpu : 0);
 
     /// <summary>A tab its hooks or output call idle (or unknown) but whose processes work is Working; other states stay.</summary>
     public static Activity Combine(Activity activity, bool cpuActive) =>
@@ -234,6 +234,12 @@ public sealed class CpuActivity
     public long? MemoryBytes { get; private set; }
     /// <summary>Whether the tab's memory counts as heavy (#322, <see cref="TabCpu.MemoryHigh"/>), with hysteresis.</summary>
     public bool MemoryHigh { get; private set; }
+    /// <summary>The smoothed GPU share (#335, of the busiest engine); null while the GPU is not measurable for the tab.</summary>
+    public double? GpuSmoothed { get; private set; }
+    /// <summary>Whether the tab counts as GPU-heavy (#335, <see cref="TabGpu.High"/>), with hysteresis.</summary>
+    public bool GpuHigh { get; private set; }
+    /// <summary>Whether <see cref="GpuSmoothed"/> is all of WSL's GPU use rather than the tab's own (#335, Windows).</summary>
+    public bool GpuWholeWsl { get; private set; }
     /// <summary>The last poll at which the tab was active (UTC); auto-clear counts its idle time from it.</summary>
     public DateTime? ActiveAt { get; private set; }
 
@@ -248,6 +254,7 @@ public sealed class CpuActivity
             Level = null;
             MemoryBytes = null;
             MemoryHigh = false;
+            UpdateGpu(null);
         }
         else if (sample.Share > TabCpu.Threshold)
         {
@@ -264,6 +271,7 @@ public sealed class CpuActivity
         {
             MemoryBytes = sample.MemoryBytes;
             MemoryHigh = TabCpu.MemoryHigh(sample.MemoryBytes, MemoryHigh);
+            UpdateGpu(sample.Gpu);
             // The first reading starts from zero, so one spike right after the start does not jump to High either.
             var before = Smoothed ?? 0;
             Smoothed = before + TabCpu.Smoothing * (sample.Share - before);
@@ -271,5 +279,23 @@ public sealed class CpuActivity
         }
         if (Active) ActiveAt = nowUtc;
         return Active;
+    }
+
+    /// <summary>
+    /// The GPU reading (#335) smoothed like the CPU share, from zero, so one busy moment does not mark the tab; heavy with
+    /// hysteresis. No reading (not measurable) clears it: unknown is never shown as GPU use.
+    /// </summary>
+    private void UpdateGpu(GpuReading? gpu)
+    {
+        if (gpu is null)
+        {
+            GpuSmoothed = null;
+            GpuHigh = false;
+            return;
+        }
+        var before = GpuSmoothed ?? 0;
+        GpuSmoothed = before + TabGpu.Smoothing * (gpu.Share - before);
+        GpuHigh = TabGpu.High(GpuSmoothed.Value, GpuHigh);
+        GpuWholeWsl = gpu.WholeWsl;
     }
 }

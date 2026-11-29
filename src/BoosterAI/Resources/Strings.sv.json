@@ -387,6 +387,8 @@
   "tabstate.level.high": "hög",
   "tabstate.resource.cpu": "CPU {0} % av en kärna",
   "tabstate.resource.memory": "minne {0} GB",
+  "tabstate.resource.gpu": "GPU {0} %",
+  "tabstate.resource.gpuWsl": "GPU {0} % (hela WSL)",
   "tabstate.idle": "Ledig",
   "tabstate.idleCleared": "Ledig · rensad {0}",
   "tabstate.idleCleared.tip": "Auto-clear skickade /clear {0} eftersom fliken var ledig: nästa prompt börjar med tom kontext. Den tidigare sessionen finns kvar (/resume).",

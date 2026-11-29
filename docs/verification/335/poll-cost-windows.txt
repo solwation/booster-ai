@@ -1,0 +1,17 @@
+# #335 poll cost on Windows 11 + WSL 2 (NVIDIA Quadro P620), BoosterAI's TabCpu.cs/TabGpu.cs in a console harness, 2 s polls.
+# Tabs (in order): A = shell whose child runs a CUDA load (repeated cuMemsetD32) from about poll 2 to 6; B = shell with a CPU busy loop, no GPU; C, D = two other agent tab trees (~30 processes together).
+# proc = existing /proc stat scan; counter = PDH GPU Engine read (first call opens the query); scan = maps read of tab processes (only while WSL's GPU share >= 25 %).
+poll  0: proc 142 in 529 ms | counter 905,9 ms wsl=unknown | scan 0/35 procs in 0,0 ms | | read=? smooth=? heavy=False | read=? smooth=? heavy=False | read=? smooth=? heavy=False | read=? smooth=? heavy=False
+poll  1: proc 149 in 1422 ms | counter 63,1 ms wsl=0% | scan 0/34 procs in 8,5 ms | | read=0 smooth=0 heavy=False | read=0 smooth=0 heavy=False | read=0 smooth=0 heavy=False | read=0 smooth=0 heavy=False
+poll  2: proc 135 in 322 ms | counter 16,4 ms wsl=67% | scan 29/34 procs in 128,9 ms | | read=67 smooth=27 heavy=False | read=0 smooth=0 heavy=False | read=0 smooth=0 heavy=False | read=0 smooth=0 heavy=False
+poll  3: proc 135 in 184 ms | counter 1,5 ms wsl=100% | scan 31/35 procs in 8,1 ms | | read=100 smooth=56 heavy=True | read=0 smooth=0 heavy=False | read=0 smooth=0 heavy=False | read=0 smooth=0 heavy=False
+poll  4: proc 136 in 167 ms | counter 1,5 ms wsl=100% | scan 31/35 procs in 6,5 ms | | read=100 smooth=74 heavy=True | read=0 smooth=0 heavy=False | read=0 smooth=0 heavy=False | read=0 smooth=0 heavy=False
+poll  5: proc 136 in 151 ms | counter 1,4 ms wsl=100% | scan 31/35 procs in 6,8 ms | | read=100 smooth=84 heavy=True | read=0 smooth=0 heavy=False | read=0 smooth=0 heavy=False | read=0 smooth=0 heavy=False
+poll  6: proc 135 in 140 ms | counter 1,3 ms wsl=100% | scan 31/35 procs in 6,4 ms | | read=100 smooth=90 heavy=True | read=0 smooth=0 heavy=False | read=0 smooth=0 heavy=False | read=0 smooth=0 heavy=False
+poll  7: proc 138 in 136 ms | counter 1,0 ms wsl=0% | scan 0/38 procs in 0,0 ms | | read=0 smooth=54 heavy=True | read=0 smooth=0 heavy=False | read=0 smooth=0 heavy=False | read=0 smooth=0 heavy=False
+poll  8: proc 136 in 149 ms | counter 1,5 ms wsl=0% | scan 0/35 procs in 0,0 ms | | read=0 smooth=33 heavy=True | read=0 smooth=0 heavy=False | read=0 smooth=0 heavy=False | read=0 smooth=0 heavy=False
+poll  9: proc 135 in 125 ms | counter 1,0 ms wsl=0% | scan 0/35 procs in 0,0 ms | | read=0 smooth=20 heavy=False | read=0 smooth=0 heavy=False | read=0 smooth=0 heavy=False | read=0 smooth=0 heavy=False
+poll 10: proc 139 in 187 ms | counter 1,8 ms wsl=0% | scan 0/34 procs in 0,0 ms | | read=0 smooth=12 heavy=False | read=0 smooth=0 heavy=False | read=0 smooth=0 heavy=False | read=0 smooth=0 heavy=False
+poll 11: proc 140 in 249 ms | counter 1,6 ms wsl=0% | scan 0/35 procs in 0,0 ms | | read=0 smooth=7 heavy=False | read=0 smooth=0 heavy=False | read=0 smooth=0 heavy=False | read=0 smooth=0 heavy=False
+poll 12: proc 138 in 133 ms | counter 1,4 ms wsl=0% | scan 0/35 procs in 0,0 ms | | read=0 smooth=4 heavy=False | read=0 smooth=0 heavy=False | read=0 smooth=0 heavy=False | read=0 smooth=0 heavy=False
+poll 13: proc 136 in 128 ms | counter 1,0 ms wsl=0% | scan 0/35 procs in 0,0 ms | | read=0 smooth=3 heavy=False | read=0 smooth=0 heavy=False | read=0 smooth=0 heavy=False | read=0 smooth=0 heavy=False

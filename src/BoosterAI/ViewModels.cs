@@ -949,7 +949,7 @@ public sealed partial class TabViewModel : Observable
     {
         foreach (var n in new[] { nameof(StatusIndicatorText), nameof(HasStatusIndicatorText), nameof(IsStatusError), nameof(StatusIndicatorWarn), nameof(StatusActionName),
             nameof(StatusDiffText), nameof(StatusDiffOpacity), nameof(HasStatusDiff), nameof(SessionMeterValue), nameof(WeekMeterValue), nameof(SessionMeterText), nameof(WeekMeterText), nameof(HasMeterRows), nameof(StatusDot), nameof(StatusDotFilled), nameof(StatusDotRing), nameof(StatusDotDiamond), nameof(StatusSpinner), nameof(StatusSpins), nameof(StatusDotSize), nameof(StatusDiamondSize),
-            nameof(StatusLevel), nameof(StatusLevelLow), nameof(StatusLevelMedium), nameof(StatusLevelHigh), nameof(StatusDotSpin), nameof(StatusArc), nameof(StatusArc2), nameof(StatusArcSplit), nameof(StatusArcBrush), nameof(StatusArcBrush2),
+            nameof(StatusLevel), nameof(StatusLevelLow), nameof(StatusLevelMedium), nameof(StatusLevelHigh), nameof(StatusDotSpin), nameof(StatusArc), nameof(StatusArc2), nameof(StatusArc3), nameof(StatusArcSplit), nameof(StatusArcThree), nameof(StatusArcBrush), nameof(StatusArcBrush2), nameof(StatusArcBrush3),
             nameof(PeekLoad), nameof(HasPeekLoad), nameof(StatusTip) }) Raise(n);
         Raise(nameof(StatusIndicatorCredits));
     }
@@ -991,19 +991,39 @@ public sealed partial class TabViewModel : Observable
     public bool StatusLevelHigh => StatusLevel == CpuLevel.High;
     /// <summary>The working arc's length and pace at <see cref="StatusLevel"/>.</summary>
     public DotSpin StatusDotSpin => DotSpin.For(StatusLevel);
-    /// <summary>The resources the working arc colours (#322): CPU at Medium or High, memory when heavy.</summary>
-    public TabResources StatusResources => StatusSpinner ? TabCpu.ResourcesOf(_cpuLevel, _memoryHigh) : TabResources.None;
-    /// <summary>With both resources heavy the arc is two segments, CPU first and memory second; its length and pace stay those of the level.</summary>
-    public bool StatusArcSplit => StatusResources == (TabResources.Cpu | TabResources.Memory);
-    public Geometry StatusArc => StatusArcSplit ? StatusDotSpin.FirstHalf : StatusDotSpin.Arc;
-    public Geometry StatusArc2 => StatusDotSpin.SecondHalf;
-    /// <summary>The arc's colour (#322): the resource's own, the status colour when neither is heavy; the first segment's when split.</summary>
-    public IBrush StatusArcBrush => ThemeBrushes.Get(StatusResources.HasFlag(TabResources.Cpu) ? "ResourceCpuBrush"
-        : StatusResources.HasFlag(TabResources.Memory) ? "ResourceMemoryBrush" : StatusBrushKey);
-    public IBrush StatusArcBrush2 => ThemeBrushes.Get("ResourceMemoryBrush");
+    /// <summary>The resources the working arc colours (#322): CPU at Medium or High, memory when heavy, GPU when heavy (#335).</summary>
+    public TabResources StatusResources => StatusSpinner ? TabCpu.ResourcesOf(_cpuLevel, _memoryHigh, _gpuHigh) : TabResources.None;
+    /// <summary>The heavy resources in the arc's fixed order, CPU, memory, GPU (#322, #335), with their brush keys.</summary>
+    internal IReadOnlyList<string> ArcBrushKeys
+    {
+        get
+        {
+            var r = StatusResources;
+            var keys = new List<string>(3);
+            if (r.HasFlag(TabResources.Cpu)) keys.Add("ResourceCpuBrush");
+            if (r.HasFlag(TabResources.Memory)) keys.Add("ResourceMemoryBrush");
+            if (r.HasFlag(TabResources.Gpu)) keys.Add("ResourceGpuBrush");
+            return keys;
+        }
+    }
+    /// <summary>
+    /// With two or three heavy resources the arc is as many equal segments, in the order CPU, memory, GPU (clockwise from the
+    /// start); its length and pace stay those of the level.
+    /// </summary>
+    public bool StatusArcSplit => ArcBrushKeys.Count >= 2;
+    public bool StatusArcThree => ArcBrushKeys.Count == 3;
+    public Geometry StatusArc => ArcBrushKeys.Count is var n && n >= 2 ? StatusDotSpin.Segment(0, n) : StatusDotSpin.Arc;
+    public Geometry StatusArc2 => StatusDotSpin.Segment(1, Math.Max(2, ArcBrushKeys.Count));
+    public Geometry StatusArc3 => StatusDotSpin.Segment(2, 3);
+    /// <summary>The arc's colour (#322): the resource's own, the status colour when none is heavy; the first segment's when split.</summary>
+    public IBrush StatusArcBrush => ThemeBrushes.Get(ArcBrushKeys.FirstOrDefault() ?? StatusBrushKey);
+    public IBrush StatusArcBrush2 => ThemeBrushes.Get(ArcBrushKeys.ElementAtOrDefault(1) ?? "ResourceMemoryBrush");
+    public IBrush StatusArcBrush3 => ThemeBrushes.Get(ArcBrushKeys.ElementAtOrDefault(2) ?? "ResourceGpuBrush");
     private double? _cpuShare;
     private long? _memoryBytes;
     private bool _memoryHigh;
+    private double? _gpuShare;
+    private bool _gpuHigh, _gpuWholeWsl;
     /// <summary>The heavy resources by name (#322), so the arc's colour is never the only signal: "CPU 85 % av en kärna, minne 6,1 GB"; empty when none is.</summary>
     public string ResourceList
     {
@@ -1013,6 +1033,9 @@ public sealed partial class TabViewModel : Observable
             var parts = new List<string>();
             if (resources.HasFlag(TabResources.Cpu)) parts.Add(Loc.Format("tabstate.resource.cpu", Math.Round((_cpuShare ?? 0) * 100)));
             if (resources.HasFlag(TabResources.Memory)) parts.Add(Loc.Format("tabstate.resource.memory", Loc.Number((_memoryBytes ?? 0) / (double)(1L << 30), "0.0")));
+            // #335: on Windows the figure is all of WSL's GPU use, and the text says so.
+            if (resources.HasFlag(TabResources.Gpu))
+                parts.Add(Loc.Format(_gpuWholeWsl ? "tabstate.resource.gpuWsl" : "tabstate.resource.gpu", Math.Round((_gpuShare ?? 0) * 100)));
             return string.Join(", ", parts);
         }
     }
@@ -1026,7 +1049,7 @@ public sealed partial class TabViewModel : Observable
     {
         get
         {
-            if (!StatusSpinner || (_cpuLevel is null && !_memoryHigh)) return "";
+            if (!StatusSpinner || (_cpuLevel is null && !_memoryHigh && !_gpuHigh)) return "";
             var level = Loc.Get("tabstate.level." + StatusLevel.ToString().ToLowerInvariant());
             return ResourceList.Length > 0 ? Loc.Format("tabstate.load.with", level, ResourceList) : Loc.Format("tabstate.load", level);
         }
@@ -1035,17 +1058,23 @@ public sealed partial class TabViewModel : Observable
 
     /// <summary>
     /// Takes the poll's smoothed CPU level and share (#286, CpuActivity) and the tab tree's resident memory with its heavy verdict
-    /// (#322); null while there is no reading.
+    /// (#322) and its smoothed GPU share with its heavy verdict and whether that share is all of WSL's (#335); null while there is
+    /// no reading.
     /// </summary>
-    internal void SetCpuLevel(CpuLevel? level, double? share, long? memoryBytes = null, bool memoryHigh = false)
+    internal void SetCpuLevel(CpuLevel? level, double? share, long? memoryBytes = null, bool memoryHigh = false,
+        double? gpuShare = null, bool gpuHigh = false, bool gpuWholeWsl = false)
     {
-        var levelChanged = _cpuLevel != level || _memoryHigh != memoryHigh;
-        var shareChanged = _cpuShare is { } a && share is { } b ? Math.Round(a * 100) != Math.Round(b * 100) : _cpuShare != share;
+        var levelChanged = _cpuLevel != level || _memoryHigh != memoryHigh || _gpuHigh != gpuHigh || _gpuWholeWsl != gpuWholeWsl;
+        static bool Percent(double? x, double? y) => x is { } a && y is { } b ? Math.Round(a * 100) != Math.Round(b * 100) : x != y;
+        var shareChanged = Percent(_cpuShare, share) || Percent(_gpuShare, gpuShare);
         var memoryChanged = _memoryBytes is { } m && memoryBytes is { } n ? Math.Round(m / 1e8) != Math.Round(n / 1e8) : _memoryBytes != memoryBytes;
         _cpuLevel = level;
         _cpuShare = share;
         _memoryBytes = memoryBytes;
         _memoryHigh = memoryHigh;
+        _gpuShare = gpuShare;
+        _gpuHigh = gpuHigh;
+        _gpuWholeWsl = gpuWholeWsl;
         if (levelChanged) RaiseStatusIndicator();
         else if (shareChanged || memoryChanged) { Raise(nameof(PeekLoad)); Raise(nameof(HasPeekLoad)); Raise(nameof(StatusTip)); }
     }
@@ -2059,7 +2088,8 @@ public sealed partial class MainViewModel : Observable, IDisposable
 
     /// <summary>
     /// For --screenshot --fake-resources (#322): working rows by heavy resource, in a fixed order: none (an agent's turn), CPU,
-    /// memory, CPU and memory at the medium level, CPU and memory at the high level, and CPU at the high level. GPU is not measured per tab (see DETAILS), so no row shows it.
+    /// memory, CPU and memory at the medium level, CPU and memory at the high level, CPU at the high level, then (#335) GPU alone
+    /// (WSL's whole share, as on Windows), CPU and GPU, all three at the high level, and GPU alone as a tab's own share (Linux DRM).
     /// </summary>
     public void ShowSampleResources()
     {
@@ -2072,6 +2102,10 @@ public sealed partial class MainViewModel : Observable, IDisposable
             t => t.SetCpuLevel(CpuLevel.Medium, 0.85, (long)(4.2 * gib), memoryHigh: true),
             t => t.SetCpuLevel(CpuLevel.High, 2.8, (long)(7.5 * gib), memoryHigh: true),
             t => t.SetCpuLevel(CpuLevel.High, 3.1, gib),
+            t => t.SetCpuLevel(CpuLevel.Low, 0.12, gib, gpuShare: 0.78, gpuHigh: true, gpuWholeWsl: true),
+            t => t.SetCpuLevel(CpuLevel.Medium, 0.95, gib, gpuShare: 0.64, gpuHigh: true, gpuWholeWsl: true),
+            t => t.SetCpuLevel(CpuLevel.High, 2.4, (long)(5.3 * gib), memoryHigh: true, gpuShare: 0.91, gpuHigh: true, gpuWholeWsl: true),
+            t => t.SetCpuLevel(CpuLevel.Low, 0.18, gib, gpuShare: 0.55, gpuHigh: true),
         ];
         foreach (var (tab, sample) in Tabs.Where(t => t.Enabled && t.IsAi).Zip(samples))
         {
@@ -2388,6 +2422,8 @@ public sealed partial class MainViewModel : Observable, IDisposable
     internal TerminalWindows TerminalWindows { get; } = new();
     /// <summary>The previous poll's /proc scan, the baseline for each tab's CPU share (#215); null: none yet.</summary>
     private ProcSnapshot? _procs;
+    /// <summary>The previous poll's GPU scan (#335), the baseline for DRM busy times and the WSL scan's reuse; null: none.</summary>
+    private GpuSnapshot? _gpu;
 
     /// <summary>Launches with a status log per tab (one session per window) and starts watching.</summary>
     private string Start(AppConfig cfg, IReadOnlyList<(TabViewModel Row, TabConfig Tab)> rows, string? window, bool resume = false)
@@ -2512,6 +2548,7 @@ public sealed partial class MainViewModel : Observable, IDisposable
         var distro = _cfg.WslDistro;
         var settingsPath = AgySettingsFile;
         var previousProcs = _procs;
+        var previousGpu = _gpu;
         var channelOn = _cfg.TabStatusChannel;
         PollTask = Task.Run(() =>
         {
@@ -2538,17 +2575,22 @@ public sealed partial class MainViewModel : Observable, IDisposable
             var settings = results.Any(r => r.State == TabState.Denied) ? ReadText(settingsPath) : null;
             // CPU activity (#215): one /proc scan for all running tabs, compared with the previous poll's.
             var procs = results.Any(r => r.State == TabState.Running) ? ProcSnapshot.Read(ProcSnapshot.Root(distro)) : null;
+            // GPU (#335): in the same poll, over the same running tabs' process trees; null where no GPU measure exists.
+            var gpu = procs is null ? null : TabGpu.ScanForPoll(ProcSnapshot.Root(distro), procs,
+                results.Where(r => r is { State: TabState.Running, Log.Pid: not null }).Select(r => r.Log!.Pid!.Value), previousGpu);
             var cpu = results.Select(r => procs is not null && r is { State: TabState.Running, Log.Pid: { } shell }
-                ? TabCpu.Measure(previousProcs, procs, shell, r.Log.StartTime) : null).ToList();
+                && TabCpu.Measure(previousProcs, procs, shell, r.Log.StartTime) is { } sample
+                ? sample with { Gpu = TabGpu.Measure(previousGpu, gpu, procs, shell) } : null).ToList();
             // The status channel (#249): what each tab's agent reported; nothing is read while the setting is off.
             var channels = watched.Select(w => channelOn ? w.Session.ReadChannel(w.Id) : TabChannelState.Empty).ToList();
-            return (results, settings, procs, cpu, channels);
+            return (results, settings, procs, gpu, cpu, channels);
         }).ContinueWith(t =>
         {
             _polling = false;
             if (!t.IsCompletedSuccessfully) return;
-            var (results, settings, procs, cpu, channels) = t.Result;
+            var (results, settings, procs, gpu, cpu, channels) = t.Result;
             _procs = procs;
+            _gpu = gpu;
             var anyActivityChanged = false;
             var focus = new List<(TabViewModel, TabState, TabLog?)>();
             foreach (var ((row, id, polled, windowClosed, rc, denied, pid, hookActivity, watchingSince, log, lastOutput), sample) in results.Zip(cpu))
@@ -2559,7 +2601,8 @@ public sealed partial class MainViewModel : Observable, IDisposable
                 var state = row.WindowClosed && polled is TabState.Starting or TabState.Running or TabState.CliExited or TabState.CliMissing
                     ? TabState.Closed : polled;
                 var activity = TabCpu.Combine(hookActivity, row.Cpu.Update(sample, DateTime.UtcNow));
-                row.SetCpuLevel(row.Cpu.Level, row.Cpu.Smoothed, row.Cpu.MemoryBytes, row.Cpu.MemoryHigh);
+                row.SetCpuLevel(row.Cpu.Level, row.Cpu.Smoothed, row.Cpu.MemoryBytes, row.Cpu.MemoryHigh,
+                    row.Cpu.GpuSmoothed, row.Cpu.GpuHigh, row.Cpu.GpuWholeWsl);
                 var previousActivity = row.Activity;
                 row.ShellPid = pid;
                 UpdateApproval(row, id, state, log);

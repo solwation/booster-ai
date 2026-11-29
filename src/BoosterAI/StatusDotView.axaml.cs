@@ -15,7 +15,7 @@ public partial class StatusDotView : UserControl
 /// once every <see cref="Seconds"/> (Styles.axaml, Path.status-spin.spin.low/medium/high, keeps these periods). The higher the
 /// level, the longer the arc and the faster it turns, so pace and amplitude both rise. With animations off the arc stands still,
 /// starting at twelve o'clock, and its length alone shows the level, like a gauge a quarter, half or three quarters full.
-/// The arc's colour shows which resource is heavy (#322): see TabViewModel.StatusResources; two heavy resources split it in two halves.
+/// The arc's colour shows which resource is heavy (#322, GPU #335): see TabViewModel.StatusResources; two or three heavy resources split it in equal segments.
 /// </summary>
 public sealed record DotSpin(double Seconds, double Sweep)
 {
@@ -33,15 +33,25 @@ public sealed record DotSpin(double Seconds, double Sweep)
 
     public static DotSpin For(CpuLevel level) => level switch { CpuLevel.Low => Low, CpuLevel.High => High, _ => Medium };
 
-    private Geometry? _arc, _first, _second;
+    private Geometry? _arc;
+    private readonly Dictionary<(int, int), Geometry> _segments = [];
 
     /// <summary>The arc in the 16 px box, clockwise from twelve o'clock; the turning animation rotates it around the box's centre.</summary>
     public Geometry Arc => _arc ??= MakeArc(Sweep);
 
-    /// <summary>The first half of <see cref="Arc"/> (#322), the CPU segment when two resources are heavy.</summary>
-    public Geometry FirstHalf => _first ??= MakeArc(0, Sweep / 2);
-    /// <summary>The second half of <see cref="Arc"/> (#322), the memory segment.</summary>
-    public Geometry SecondHalf => _second ??= MakeArc(Sweep / 2, Sweep);
+    /// <summary>
+    /// Segment <paramref name="index"/> of <paramref name="count"/> equal parts of <see cref="Arc"/> (#322 halves, #335 thirds), one
+    /// per heavy resource; together they span the whole arc.
+    /// </summary>
+    public Geometry Segment(int index, int count)
+    {
+        lock (_segments)
+        {
+            if (!_segments.TryGetValue((index, count), out var g))
+                _segments[(index, count)] = g = MakeArc(Sweep * index / count, Sweep * (index + 1) / count);
+            return g;
+        }
+    }
 
     private static Geometry MakeArc(double sweep) => MakeArc(0, sweep);
 
