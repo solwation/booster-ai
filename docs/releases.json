@@ -1,6 +1,51 @@
 {
   "releases": [
     {
+      "version": "0.65.0",
+      "date": "2026-11-29",
+      "previous": "0.64.0",
+      "summary": {
+        "sv": "Agent-listan visar bara installerade agenter med en linje mellan dem, och inaktuella frågor försvinner själva.",
+        "en": "The Agent list shows only installed agents with a line between them, and stale questions disappear on their own."
+      },
+      "features": [
+        {
+          "issue": 327,
+          "title": {
+            "sv": "Stramare Agent-lista",
+            "en": "A leaner Agent list"
+          },
+          "howto": {
+            "sv": "Öppna Agent-rutan. Bara installerade agenter visas, utan beskrivningsrad, och en linje skiljer agenterna åt så att varje konto hör tydligt till sin agent.",
+            "en": "Open the Agent box. Only installed agents are listed, without a description line, and a line separates the agents so each account clearly belongs to its agent."
+          },
+          "docs": "DETAILS.md#the-agent-list",
+          "image": {
+            "sv": "releases/0.65.0/roster-light.png",
+            "en": "releases/0.65.0/roster-dark.png"
+          }
+        },
+        {
+          "issue": 328,
+          "title": {
+            "sv": "Inaktuella frågor tas bort automatiskt",
+            "en": "Stale questions are removed automatically"
+          },
+          "howto": {
+            "sv": "När en flik stängs eller agenten slutar vänta på svar försvinner dess fråga och frågebadgen av sig själva, utan att du behöver klicka Ta bort.",
+            "en": "When a tab closes or the agent stops waiting for an answer, its question and the question badge disappear on their own, with no Remove click needed."
+          },
+          "docs": "DETAILS.md#tab-status-channel",
+          "topic": "status-channel"
+        }
+      ],
+      "changes": [
+        "Agent list: only installed agents, no descriptive line, a divider between agents (#327)",
+        "Make the status block animation test robust under load (#329)",
+        "Remove stale questions automatically (#328)"
+      ]
+    },
+    {
       "version": "0.64.0",
       "date": "2026-11-29",
       "previous": "0.63.0",

@@ -1,19 +1,20 @@
-version: 0.64.0
-sv: Agent-listan är nu en överskådlig roster som öppnas direkt i rätt storlek, och notiser tystnar när fönstret syns.
-en: The Agent list is now a clear roster that opens at its final size, and notifications stay quiet while the window shows.
+version: 0.65.0
+sv: Agent-listan visar bara installerade agenter med en linje mellan dem, och inaktuella frågor försvinner själva.
+en: The Agent list shows only installed agents with a line between them, and stale questions disappear on their own.
 
-feature: 326
-title.sv: Agent-listan som roster
-title.en: The Agent list as a roster
-howto.sv: Öppna Agent-rutan. Varje agent visar konton, inloggning, flikar, kvot med återställningstid och krediter, och Mest kvar markerar posten med mest kvot.
-howto.en: Open the Agent box. Each agent shows its accounts, login, tabs, quota with reset time and credits, and Most left marks the entry with the most quota.
-image.sv: releases/0.64.0/roster-dark.png
-image.en: releases/0.64.0/roster-light.png
+feature: 327
+title.sv: Stramare Agent-lista
+title.en: A leaner Agent list
+howto.sv: Öppna Agent-rutan. Bara installerade agenter visas, utan beskrivningsrad, och en linje skiljer agenterna åt så att varje konto hör tydligt till sin agent.
+howto.en: Open the Agent box. Only installed agents are listed, without a description line, and a line separates the agents so each account clearly belongs to its agent.
+image.sv: releases/0.65.0/roster-light.png
+image.en: releases/0.65.0/roster-dark.png
 docs: DETAILS.md#the-agent-list
 
-feature: 325
-title.sv: Inga notiser när fönstret syns
-title.en: No notifications while the window shows
-howto.sv: Låt BoosterAI ligga synligt på skärmen. Statusändringar och kvotvarningar ger ingen notis, men frågor och godkännanden gör det fortfarande.
-howto.en: Keep BoosterAI visible on screen. Status changes and quota warnings send no notification, while questions and approvals still do.
-docs: DETAILS.md#watching-the-tabs
+feature: 328
+title.sv: Inaktuella frågor tas bort automatiskt
+title.en: Stale questions are removed automatically
+howto.sv: När en flik stängs eller agenten slutar vänta på svar försvinner dess fråga och frågebadgen av sig själva, utan att du behöver klicka Ta bort.
+howto.en: When a tab closes or the agent stops waiting for an answer, its question and the question badge disappear on their own, with no Remove click needed.
+docs: DETAILS.md#tab-status-channel
+topic: status-channel
