@@ -348,7 +348,7 @@ public sealed class StatusDotTests : IDisposable
         Assert.Equal(CpuLevel.Medium, tab.StatusLevel);
         Assert.True(tab.StatusLevelMedium);
         Assert.Equal(DotSpin.Medium, tab.StatusDotSpin);
-        Assert.False(tab.HasPeekLevel);
+        Assert.False(tab.HasPeekLoad);
         var name = tab.StatusActionName;
         var raised = new List<string?>();
         tab.PropertyChanged += (_, e) => raised.Add(e.PropertyName);
@@ -362,15 +362,15 @@ public sealed class StatusDotTests : IDisposable
         Assert.Contains(nameof(TabViewModel.StatusArc), raised);
         Assert.Equal(StatusDotKind.Working, tab.StatusDot);
         Assert.Equal(name, tab.StatusActionName);
-        Assert.True(tab.HasPeekLevel);
-        Assert.Contains("234", tab.PeekLevel);
+        Assert.True(tab.HasPeekLoad);
+        Assert.Contains("234", tab.PeekLoad);
         tab.SetCpuLevel(CpuLevel.Low, 0.12);
         Assert.Equal(DotSpin.Low, tab.StatusDotSpin);
         // Waiting keeps its ring and has no load line, whatever the level.
         tab.SetState(TabState.Running, null, activity: Activity.Idle);
         Assert.Equal(StatusDotKind.Idle, tab.StatusDot);
         Assert.False(tab.StatusSpinner || tab.StatusSpins);
-        Assert.False(tab.HasPeekLevel);
+        Assert.False(tab.HasPeekLoad);
         // No reading (scan failed, tab stopped): back to the default.
         tab.SetCpuLevel(null, null);
         Assert.Equal(CpuLevel.Medium, tab.StatusLevel);
@@ -399,20 +399,32 @@ public sealed class StatusDotTests : IDisposable
         Assert.Equal(TabResources.None, tab.StatusResources);
         Assert.False(tab.StatusArcSplit);
         Assert.DoesNotContain("GB", tab.StatusTip);
+        Assert.DoesNotContain("CPU", tab.PeekLoad);
 
         tab.SetCpuLevel(CpuLevel.Medium, 0.9, gib);
         Assert.Equal(TabResources.Cpu, tab.StatusResources);
         Assert.False(tab.StatusArcSplit);
         Assert.Contains("CPU 90", tab.StatusTip);
+        // #333: one load line, the level and the resources; a medium level is never called heavy.
+        Assert.Equal(1, tab.PeekLoad.Split('\n').Length);
+        Assert.DoesNotContain("Hög belastning", tab.StatusTip);
+        Assert.DoesNotContain("Heavy", tab.StatusTip);
+        Assert.Contains("90", tab.PeekLoad);
+        Assert.Contains(Loc.Get("tabstate.level.medium"), tab.PeekLoad);
 
         tab.SetCpuLevel(CpuLevel.Low, 0.2, (long)(6.1 * gib), memoryHigh: true);
         Assert.Equal(TabResources.Memory, tab.StatusResources);
         Assert.Contains("6.1 GB", tab.StatusTip.Replace(',', '.'));
         Assert.DoesNotContain("CPU", tab.StatusTip.Split('\n')[^1]);
+        Assert.Contains(Loc.Get("tabstate.level.low"), tab.PeekLoad);
+        Assert.DoesNotContain("\n", tab.PeekLoad);
 
         tab.SetCpuLevel(CpuLevel.High, 2.8, (long)(6.1 * gib), memoryHigh: true);
         Assert.Equal(TabResources.Cpu | TabResources.Memory, tab.StatusResources);
         Assert.True(tab.StatusArcSplit);
+        Assert.Contains(Loc.Get("tabstate.level.high"), tab.PeekLoad);
+        Assert.Contains("280", tab.PeekLoad);
+        Assert.Contains("GB", tab.PeekLoad);
         // The two halves together span the level's arc, so length and pace stay those of the highest level.
         Assert.NotSame(tab.StatusArc, tab.StatusArc2);
         Assert.Equal(DotSpin.High, tab.StatusDotSpin);

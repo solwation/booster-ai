@@ -950,7 +950,7 @@ public sealed partial class TabViewModel : Observable
         foreach (var n in new[] { nameof(StatusIndicatorText), nameof(HasStatusIndicatorText), nameof(IsStatusError), nameof(StatusIndicatorWarn), nameof(StatusActionName),
             nameof(StatusDiffText), nameof(StatusDiffOpacity), nameof(HasStatusDiff), nameof(SessionMeterValue), nameof(WeekMeterValue), nameof(SessionMeterText), nameof(WeekMeterText), nameof(HasMeterRows), nameof(StatusDot), nameof(StatusDotFilled), nameof(StatusDotRing), nameof(StatusDotDiamond), nameof(StatusSpinner), nameof(StatusSpins), nameof(StatusDotSize), nameof(StatusDiamondSize),
             nameof(StatusLevel), nameof(StatusLevelLow), nameof(StatusLevelMedium), nameof(StatusLevelHigh), nameof(StatusDotSpin), nameof(StatusArc), nameof(StatusArc2), nameof(StatusArcSplit), nameof(StatusArcBrush), nameof(StatusArcBrush2),
-            nameof(PeekLevel), nameof(HasPeekLevel), nameof(PeekResources), nameof(HasPeekResources), nameof(StatusTip) }) Raise(n);
+            nameof(PeekLoad), nameof(HasPeekLoad), nameof(StatusTip) }) Raise(n);
         Raise(nameof(StatusIndicatorCredits));
     }
 
@@ -1001,15 +1001,10 @@ public sealed partial class TabViewModel : Observable
     public IBrush StatusArcBrush => ThemeBrushes.Get(StatusResources.HasFlag(TabResources.Cpu) ? "ResourceCpuBrush"
         : StatusResources.HasFlag(TabResources.Memory) ? "ResourceMemoryBrush" : StatusBrushKey);
     public IBrush StatusArcBrush2 => ThemeBrushes.Get("ResourceMemoryBrush");
-    /// <summary>The status popup's line on how hard a working tab works (#286): "Belastning: hög (180 % av en kärna)"; empty otherwise.</summary>
-    public string PeekLevel => StatusSpinner && _cpuLevel is { } level
-        ? Loc.Format("tabstate.level", Loc.Get("tabstate.level." + level.ToString().ToLowerInvariant()), Math.Round((_cpuShare ?? 0) * 100))
-        : "";
-    public bool HasPeekLevel => PeekLevel.Length > 0;
     private double? _cpuShare;
     private long? _memoryBytes;
     private bool _memoryHigh;
-    /// <summary>The heavy resources by name (#322), so the arc's colour is never the only signal: "CPU 85 %, minne 6,1 GB"; empty when none is.</summary>
+    /// <summary>The heavy resources by name (#322), so the arc's colour is never the only signal: "CPU 85 % av en kärna, minne 6,1 GB"; empty when none is.</summary>
     public string ResourceList
     {
         get
@@ -1021,9 +1016,22 @@ public sealed partial class TabViewModel : Observable
             return string.Join(", ", parts);
         }
     }
-    /// <summary>The status popup's line naming the heavy resources (#322); empty when none is.</summary>
-    public string PeekResources => ResourceList.Length > 0 ? Loc.Format("tabstate.resources", ResourceList) : "";
-    public bool HasPeekResources => PeekResources.Length > 0;
+    /// <summary>
+    /// The status popup's and tooltip's one load line (#333): the level and the resources behind it, the same that colour the arc
+    /// (#322): "Belastning: medel · CPU 118 % av en kärna", "Belastning: hög · CPU 180 % av en kärna, minne 6,1 GB". Memory is
+    /// listed when heavy whatever the CPU level; with no heavy resource only the level ("Belastning: låg"). Empty unless the tab
+    /// works and a CPU reading or heavy memory is there.
+    /// </summary>
+    public string PeekLoad
+    {
+        get
+        {
+            if (!StatusSpinner || (_cpuLevel is null && !_memoryHigh)) return "";
+            var level = Loc.Get("tabstate.level." + StatusLevel.ToString().ToLowerInvariant());
+            return ResourceList.Length > 0 ? Loc.Format("tabstate.load.with", level, ResourceList) : Loc.Format("tabstate.load", level);
+        }
+    }
+    public bool HasPeekLoad => PeekLoad.Length > 0;
 
     /// <summary>
     /// Takes the poll's smoothed CPU level and share (#286, CpuActivity) and the tab tree's resident memory with its heavy verdict
@@ -1039,7 +1047,7 @@ public sealed partial class TabViewModel : Observable
         _memoryBytes = memoryBytes;
         _memoryHigh = memoryHigh;
         if (levelChanged) RaiseStatusIndicator();
-        else if (shareChanged || memoryChanged) { Raise(nameof(PeekLevel)); Raise(nameof(HasPeekLevel)); Raise(nameof(PeekResources)); Raise(nameof(HasPeekResources)); Raise(nameof(StatusTip)); }
+        else if (shareChanged || memoryChanged) { Raise(nameof(PeekLoad)); Raise(nameof(HasPeekLoad)); Raise(nameof(StatusTip)); }
     }
 
     /// <summary>
@@ -1081,7 +1089,7 @@ public sealed partial class TabViewModel : Observable
     });
     /// <summary>The status tooltip: what Watching means and when the last turn ended; otherwise the status itself. A save notice (#275) adds its line.</summary>
     public string StatusTip => StatusTipWithoutResources
-        + (PeekResources is { Length: > 0 } resources && !Restarting && !AwaitingApproval ? "\n" + resources : "");
+        + (PeekLoad is { Length: > 0 } load && !Restarting && !AwaitingApproval ? "\n" + load : "");
     private string StatusTipWithoutResources => SaveNoticeLine is { Length: > 0 } notice ? BaseStatusTip + "\n" + notice : BaseStatusTip;
     private string BaseStatusTip => Restarting ? Loc.Get("tabstate.restarting.tip") : AwaitingApproval
         ? ApprovalDetail + "\n" + Loc.Get(CanShowTerminal ? "approval.badge.go" : "approval.badge.peek")
