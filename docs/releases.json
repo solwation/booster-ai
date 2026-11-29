@@ -1,6 +1,52 @@
 {
   "releases": [
     {
+      "version": "0.64.0",
+      "date": "2026-11-29",
+      "previous": "0.63.0",
+      "summary": {
+        "sv": "Agent-listan är nu en överskådlig roster som öppnas direkt i rätt storlek, och notiser tystnar när fönstret syns.",
+        "en": "The Agent list is now a clear roster that opens at its final size, and notifications stay quiet while the window shows."
+      },
+      "features": [
+        {
+          "issue": 326,
+          "title": {
+            "sv": "Agent-listan som roster",
+            "en": "The Agent list as a roster"
+          },
+          "howto": {
+            "sv": "Öppna Agent-rutan. Varje agent visar konton, inloggning, flikar, kvot med återställningstid och krediter, och Mest kvar markerar posten med mest kvot.",
+            "en": "Open the Agent box. Each agent shows its accounts, login, tabs, quota with reset time and credits, and Most left marks the entry with the most quota."
+          },
+          "docs": "DETAILS.md#the-agent-list",
+          "image": {
+            "sv": "releases/0.64.0/roster-dark.png",
+            "en": "releases/0.64.0/roster-light.png"
+          }
+        },
+        {
+          "issue": 325,
+          "title": {
+            "sv": "Inga notiser när fönstret syns",
+            "en": "No notifications while the window shows"
+          },
+          "howto": {
+            "sv": "Låt BoosterAI ligga synligt på skärmen. Statusändringar och kvotvarningar ger ingen notis, men frågor och godkännanden gör det fortfarande.",
+            "en": "Keep BoosterAI visible on screen. Status changes and quota warnings send no notification, while questions and approvals still do."
+          },
+          "docs": "DETAILS.md#watching-the-tabs"
+        }
+      ],
+      "changes": [
+        "DETAILS: the Agent roster leaves out a window the agent does not have (#326)",
+        "Verification screenshots for the Agent roster (#326)",
+        "Open the Agent list at its final size and turn it into a roster (#326)",
+        "Skip system notifications while the main window is visible (#325)",
+        "Say in Settings that the tab status channel costs a few tokens per model call (#324)"
+      ]
+    },
+    {
       "version": "0.63.0",
       "date": "2026-11-29",
       "previous": "0.62.1",

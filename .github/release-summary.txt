@@ -1,54 +1,19 @@
-version: 0.63.0
-sv: Lugnare huvudlista med dolda rutor, en enda ↻ som fortsätter, snabbare aktiv flik, färgad båge och sparad fönsterplats.
-en: A calmer main list with quiet boxes, one ↻ that continues, a faster active tab, a coloured arc and a remembered window position.
+version: 0.64.0
+sv: Agent-listan är nu en överskådlig roster som öppnas direkt i rätt storlek, och notiser tystnar när fönstret syns.
+en: The Agent list is now a clear roster that opens at its final size, and notifications stay quiet while the window shows.
 
-feature: 317
-title.sv: Rutorna syns först när du behöver dem
-title.en: Boxes show only when you need them
-howto.sv: Agent, Modell och Startkommando visar bara värdet. Håll musen över en ruta eller tabba dit för att se ramen och pilen och byta värde.
-howto.en: Agent, Model and Start command show only their value. Hover a box or tab to it to see its frame and arrow and change the value.
-image.sv: verification/317/hover-sv-dark.png
-image.en: verification/317/hover-sv-light.png
-docs: DETAILS.md#quiet-boxes-in-the-main-list
+feature: 326
+title.sv: Agent-listan som roster
+title.en: The Agent list as a roster
+howto.sv: Öppna Agent-rutan. Varje agent visar konton, inloggning, flikar, kvot med återställningstid och krediter, och Mest kvar markerar posten med mest kvot.
+howto.en: Open the Agent box. Each agent shows its accounts, login, tabs, quota with reset time and credits, and Most left marks the entry with the most quota.
+image.sv: releases/0.64.0/roster-dark.png
+image.en: releases/0.64.0/roster-light.png
+docs: DETAILS.md#the-agent-list
 
-feature: 319
-title.sv: En ↻ som fortsätter där du slutade
-title.en: One ↻ that picks up where you left off
-howto.sv: Klicka ↻ på en avslutad flik. Den fortsätter konversationen och kör flikens startkommando i den, eller startar om när det inte går att fortsätta.
-howto.en: Click ↻ on an ended tab. It continues the conversation and runs the tab's start command in it, or starts afresh when it cannot continue.
-image.sv: verification/319/main-sv-dark-1100.png
-image.en: verification/319/main-en-light-1100.png
+feature: 325
+title.sv: Inga notiser när fönstret syns
+title.en: No notifications while the window shows
+howto.sv: Låt BoosterAI ligga synligt på skärmen. Statusändringar och kvotvarningar ger ingen notis, men frågor och godkännanden gör det fortfarande.
+howto.en: Keep BoosterAI visible on screen. Status changes and quota warnings send no notification, while questions and approvals still do.
 docs: DETAILS.md#watching-the-tabs
-
-feature: 320
-title.sv: Aktiv flik syns direkt och tydligt
-title.en: The active tab shows at once and clearly
-howto.sv: Byt flik i terminalen. Raden markeras inom ungefär en tiondels sekund med en tydligare accentkant.
-howto.en: Switch tabs in the terminal. The row is marked within about a tenth of a second with a clearer accent edge.
-image.sv: verification/320/active-en-dark.png
-image.en: verification/320/active-en-light.png
-docs: DETAILS.md#active-tab-and-typing
-
-feature: 322
-topic: cpu-activity
-title.sv: Bågen visar vad fliken belastar
-title.en: The arc shows what a tab is heavy on
-howto.sv: En arbetande flik får blå båge vid hög CPU, orange vid mycket minne och båda färgerna när båda är höga. Hovra för siffrorna.
-howto.en: A working tab gets a blue arc for heavy CPU, orange for a lot of memory and both colours when both are high. Hover for the numbers.
-image.sv: verification/322/resources-sv-dark.png
-image.en: verification/322/resources-en-dark.png
-docs: DETAILS.md#cpu-activity
-
-feature: 318
-title.sv: Fönstret öppnas där du lämnade det
-title.en: The window opens where you left it
-howto.sv: Flytta och ändra storlek på BoosterAI som du vill. Efter en omstart eller uppdatering öppnas fönstret på samma skärm, plats och läge.
-howto.en: Move and resize BoosterAI as you like. After a restart or update the window opens on the same screen, position and state.
-docs: DETAILS.md#boosterai-window-size
-
-feature: 323
-title.sv: Agenternas frågor kommer till BoosterAI
-title.en: Agents' questions come to BoosterAI
-howto.sv: När en agent behöver ett beslut som bara du kan fatta visas frågan i BoosterAI, även i projekt vars regler annars säger att frågor ska ställas på ett issue.
-howto.en: When an agent needs a decision only you can make, the question shows in BoosterAI, even in projects whose rules otherwise route questions to an issue.
-docs: DETAILS.md#tab-status-channel
