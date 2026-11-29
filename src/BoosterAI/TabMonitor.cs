@@ -121,6 +121,10 @@ public sealed record TabLog(int? Pid, long? StartTime, bool CliStarted, int? Cli
                 case "turn-start": watching = null; break;
                 case "busy": activity = Activity.Busy; busyAt = at; approvalAt = null; break;
                 case "idle": activity = Activity.Idle; idleAt = at; approvalAt = null; break;
+                // A claude session that started, resumed or was cleared and has run no turn since (#315): idle, not "unknown", so
+                // its terminal output (claude redraws on every focus change) does not read as work. No IdleAt: auto-clear and the
+                // orchestra reload count from real turns. A busy line logged first (a start prompt) is never overridden.
+                case "ready": if (activity == Activity.Unknown) activity = Activity.Idle; break;
                 // The turn ended but background work runs on and will start the next one (#71): still working.
                 case "waiting": activity = Activity.Busy; approvalAt = null; break;
                 // A permission prompt waits in the middle of a turn (#295): the tab is not idle, whatever came before.
@@ -1197,6 +1201,10 @@ for line in sys.stdin:
             // input's background_tasks and session_crons (compact JSON): any entry logs "waiting" instead of "idle".
             ["Stop"] = Hook("rm -f " + flag + " 2>/dev/null; if grep -Eq '\"(background_tasks|session_crons)\" *: *\\[ *[^] ]'; then e=waiting; else e=idle; fi; "
                 + $"{{ printf '%s %s\\n' \"$(date +%s%3N)\" \"$e\" >> {to}; }} 2>/dev/null; exit 0"),
+            // A session that starts, resumes or is cleared has no turn yet (#315). Not compact: that can come in the middle of a turn.
+            // It prints nothing, since a SessionStart hook's output becomes context for the agent.
+            ["SessionStart"] = new[] { new { matcher = "startup|resume|clear", hooks = new[] { new { type = "command", command =
+                $"{{ printf '%s ready\\n' \"$(date +%s%3N)\" >> {to}; }} 2>/dev/null; exit 0" } } } },
             // A permission prompt waits for the user (#295); only that notification type, not idle_prompt and the others. Claude
             // Code reports it a few seconds after the prompt shows. The hook input (JSON with the prompt's message) goes along as base64.
             ["Notification"] = new[] { new { matcher = "permission_prompt", hooks = new[] { new { type = "command", command =

@@ -869,6 +869,47 @@ public class InPlaceRestartTests
         finally { TestShell.StopLeftovers(dir); Directory.Delete(dir, recursive: true); }
     }
 
+    /// <summary>
+    /// #315: a claude session without a turn is idle, not unknown, so the redraws claude writes on focus changes do not read as
+    /// work. The real SessionStart hook prints nothing (its output would become context) and logs "ready"; a start prompt's busy wins.
+    /// </summary>
+    [Fact]
+    public void SessionStartHookMakesAFreshClaudeSessionIdle()
+    {
+        var start = System.Text.Json.JsonDocument.Parse(TabSession.HooksJson("/s/tab1.log")).RootElement.GetProperty("hooks").GetProperty("SessionStart")[0];
+        Assert.Equal("startup|resume|clear", start.GetProperty("matcher").GetString());
+
+        const string Fresh = "1000 start pid=1 starttime=2\n1001 cli-start events=0\n1002 input-ready protocol=2\n";
+        Assert.Equal(Activity.Unknown, TabLog.Parse(Fresh).Activity);
+        var ready = TabLog.Parse(Fresh + "1003 ready\n1004 focus-in\n1005 focus-out\n");
+        Assert.Equal(Activity.Idle, ready.Activity);
+        Assert.Null(ready.IdleAt); // auto-clear and the orchestra reload count from real turns only
+        Assert.Equal(Activity.Busy, TabLog.Parse(Fresh + "1003 busy\n1004 ready\n").Activity);
+        Assert.Equal(Activity.Busy, TabLog.Parse(Fresh + "1003 ready\n1004 busy\n").Activity);
+        Assert.Equal(Activity.Unknown, TabLog.Parse(Fresh + "1003 ready\n1004 cli-start events=0\n").Activity); // a new CLI starts over
+
+        if (!OperatingSystem.IsLinux()) return;
+        var dir = Directory.CreateTempSubdirectory("bs-ready").FullName;
+        try
+        {
+            var log = Path.Combine(dir, "t.log");
+            var command = System.Text.Json.JsonDocument.Parse(TabSession.HooksJson(log)).RootElement.GetProperty("hooks")
+                .GetProperty("SessionStart")[0].GetProperty("hooks")[0].GetProperty("command").GetString()!;
+            var psi = new System.Diagnostics.ProcessStartInfo("sh") { RedirectStandardOutput = true, RedirectStandardInput = true };
+            psi.ArgumentList.Add("-c");
+            psi.ArgumentList.Add(command);
+            using var p = System.Diagnostics.Process.Start(psi)!;
+            p.StandardInput.Write("{\"source\":\"startup\"}");
+            p.StandardInput.Close();
+            var output = p.StandardOutput.ReadToEnd();
+            p.WaitForExit();
+            Assert.Equal(0, p.ExitCode);
+            Assert.Equal("", output);
+            Assert.Equal(Activity.Idle, TabLog.Parse(File.ReadAllText(log)).Activity);
+        }
+        finally { Directory.Delete(dir, recursive: true); }
+    }
+
     /// <summary>#233: a log that cannot be written leaves both hooks silent with exit 0; a writable one still gets its line.</summary>
     [Fact]
     public void HooksStaySilentAndSucceedWhenTheLogCannotBeWritten()
