@@ -8,7 +8,7 @@ using Avalonia.Threading;
 namespace BoosterAI;
 
 /// <summary>
-/// <c>--screenshot file.png [--window main|local-model|local-models|close|settings|install|import|restart|remove-project|close-tab|alias|wsl-shutdown|limit-reset|switch|switch-unknown|auto-switch|memory-reclaim|agent-yolo|wsl|unsaved|setup|releases|uninstall] [--theme light|dark] [--config file.json] [--fake-update [manual:]0.3.0] [--fake-status [error:]text] [--fake-denied] [--fake-changed] [--fake-restartable N] [--fake-peek [N]] [--fake-peek-pinned] [--fake-setup [cli|wsl|alias]] [--fake-long-status] [--check-clipping] [--fake-agent-list [N]] [--fake-command-list [N]] [--fake-new-subtab] [--fake-row-menu [N]] [--fake-rename [N]] [--fake-memory-reclaim gradual|dropcache|disabled|other|old|unknown] [--fake-limits] [--fake-limit-change [seconds]] [--fake-quota] [--fake-dots] [--fake-resources] [--fake-channel status|question|answered|stale-status] [--fake-save-notice] [--fake-credits [reset]] [--fake-balance] [--fake-approval] [--fake-focus] [--fake-restarting] [--anim-time ms]</c>:
+/// <c>--screenshot file.png [--window main|local-model|local-models|close|settings|install|import|restart|remove-project|close-tab|alias|wsl-shutdown|limit-reset|switch|switch-unknown|auto-switch|memory-reclaim|agent-yolo|wsl|unsaved|setup|releases|uninstall] [--theme light|dark] [--config file.json] [--fake-update [manual:]0.3.0] [--fake-update-phase downloading|unknown-size|stalled|installing|restarting|failed|network|done|not-applied] [--fake-status [error:]text] [--fake-denied] [--fake-changed] [--fake-restartable N] [--fake-peek [N]] [--fake-peek-pinned] [--fake-setup [cli|wsl|alias]] [--fake-long-status] [--check-clipping] [--fake-agent-list [N]] [--fake-command-list [N]] [--fake-new-subtab] [--fake-row-menu [N]] [--fake-rename [N]] [--fake-memory-reclaim gradual|dropcache|disabled|other|old|unknown] [--fake-limits] [--fake-limit-change [seconds]] [--fake-quota] [--fake-dots] [--fake-resources] [--fake-channel status|question|answered|stale-status] [--fake-save-notice] [--fake-credits [reset]] [--fake-balance] [--fake-approval] [--fake-focus] [--fake-restarting] [--anim-time ms]</c>:
 /// renders a window with Avalonia's headless Skia platform. Nothing is shown on the desktop and no
 /// focus changes. The window frame (title bar) is not drawn; only the client area.
 /// </summary>
@@ -262,6 +262,9 @@ internal static class Screenshot
         // --fake-update 0.3.0 shows the update prompt as an installed copy would see it, manual:0.3.0 as a copy
         // that cannot update itself (no network, screenshots only).
         if (o.FakeUpdate is { } fake) vm.Update.ShowFake(fake);
+        // --fake-update-phase downloading|unknown-size|stalled|installing|restarting|failed|network|done|not-applied (#331): the bar in
+        // that phase of an update (to the --fake-update version, 0.3.0 by default) with invented numbers; nothing is downloaded or started.
+        if (Value(Environment.GetCommandLineArgs(), "--fake-update-phase") is { } phase) vm.Update.ShowFakePhase(phase, o.FakeUpdate ?? "0.3.0");
         // --fake-denied shows the first tab with a denied agy command and the allow-rule offer.
         if (o.FakeDenied) vm.ShowSampleDenial();
         // --fake-changed: the first AI tab runs a turn with another model than the chosen one (--window restart implies it).

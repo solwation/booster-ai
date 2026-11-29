@@ -361,33 +361,100 @@ public sealed class UpdateClient(HttpClient http)
         catch (Exception) { return null; }
     }
 
-    private async Task DownloadAsync(string url, string file, CancellationToken ct)
+    /// <summary>No byte for this long: the bar says the download waits for the network (#331).</summary>
+    public TimeSpan StallAfter { get; init; } = TimeSpan.FromSeconds(30);
+    /// <summary>No byte (or no response headers) for this long: the download fails with a network error.</summary>
+    public TimeSpan GiveUpAfter { get; init; } = TimeSpan.FromMinutes(3);
+    /// <summary>How often a waiting read checks for a stall.</summary>
+    public TimeSpan StallPoll { get; init; } = TimeSpan.FromSeconds(1);
+
+    private async Task DownloadAsync(string url, string file, IProgress<UpdateProgress>? progress, CancellationToken ct)
     {
-        using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        cts.CancelAfter(TimeSpan.FromMinutes(10));
-        using var resp = await http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, cts.Token);
-        resp.EnsureSuccessStatusCode();
-        await using var src = await resp.Content.ReadAsStreamAsync(cts.Token);
-        await using var dst = File.Create(file);
-        await src.CopyToAsync(dst, cts.Token);
+        try
+        {
+            using var headers = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            headers.CancelAfter(GiveUpAfter);
+            using var resp = await http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, headers.Token);
+            if (!resp.IsSuccessStatusCode)
+                throw new UpdateException(Loc.Format("update.error.http", (int)resp.StatusCode, Path.GetFileName(new Uri(url).AbsolutePath)));
+            await using var src = await resp.Content.ReadAsStreamAsync(ct);
+            await using var dst = File.Create(file);
+            await CopyWithProgressAsync(src, dst, resp.Content.Headers.ContentLength, progress, ct);
+        }
+        catch (Exception e) when (e is HttpRequestException or HttpIOException || (e is OperationCanceledException && !ct.IsCancellationRequested))
+        {
+            throw new UpdateException(Loc.Format("update.error.network", e is OperationCanceledException ? Loc.Get("update.error.timeout") : e.Message));
+        }
     }
+
+    /// <summary>
+    /// Copies <paramref name="src"/> to <paramref name="dst"/> and reports the bytes received (of <paramref name="total"/>,
+    /// the Content-Length, when known) after each chunk. A read that waits <see cref="StallAfter"/> without a byte
+    /// reports Stalled; one that waits <see cref="GiveUpAfter"/> fails with a TimeoutException.
+    /// </summary>
+    public async Task CopyWithProgressAsync(Stream src, Stream dst, long? total, IProgress<UpdateProgress>? progress, CancellationToken ct = default)
+    {
+        if (total is <= 0) total = null;
+        var buffer = new byte[81920];
+        long received = 0;
+        progress?.Report(new UpdateProgress(UpdatePhase.Downloading, 0, total, false));
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        try
+        {
+            while (true)
+            {
+                var read = src.ReadAsync(buffer, stop.Token).AsTask();
+                var waited = Stopwatch.StartNew();
+                var stalled = false;
+                while (!read.IsCompleted)
+                {
+                    await Task.WhenAny(read, Task.Delay(StallPoll, ct));
+                    ct.ThrowIfCancellationRequested();
+                    if (read.IsCompleted) break;
+                    if (waited.Elapsed >= GiveUpAfter) { stop.Cancel(); throw new TimeoutException(); }
+                    if (!stalled && waited.Elapsed >= StallAfter)
+                    {
+                        stalled = true;
+                        progress?.Report(new UpdateProgress(UpdatePhase.Downloading, received, total, true));
+                    }
+                }
+                var n = await read;
+                if (n == 0) break;
+                await dst.WriteAsync(buffer.AsMemory(0, n), ct);
+                received += n;
+                progress?.Report(new UpdateProgress(UpdatePhase.Downloading, received, total, false));
+            }
+        }
+        catch (TimeoutException)
+        {
+            throw new UpdateException(Loc.Format("update.error.network", Loc.Get("update.error.timeout")));
+        }
+        if (total is { } t && received < t)
+            throw new UpdateException(Loc.Format("update.error.network", Loc.Format("update.error.short", Size(received), Size(t))));
+    }
+
+    /// <summary>Megabytes with one decimal in the UI language ("12,4" in Swedish).</summary>
+    public static string Size(long bytes) => Loc.Number(bytes / 1048576.0, "0.0");
 
     /// <summary>
     /// Downloads <paramref name="asset"/> and SHA256SUMS into <paramref name="workDir"/>, verifies the archive,
     /// and writes only the executable to <paramref name="staged"/> (next to the installed one, so the final
-    /// swap is a rename). Throws <see cref="UpdateException"/> with a user-facing message.
+    /// swap is a rename). Reports the archive's download, then the install phase (checksum and extraction).
+    /// Throws <see cref="UpdateException"/> with a user-facing message.
     /// </summary>
-    public async Task StageAsync(ReleaseInfo release, ReleaseAsset asset, bool windows, string workDir, string staged, CancellationToken ct = default)
+    public async Task StageAsync(ReleaseInfo release, ReleaseAsset asset, bool windows, string workDir, string staged,
+        IProgress<UpdateProgress>? progress = null, CancellationToken ct = default)
     {
         Directory.CreateDirectory(workDir);
         var sumsAsset = release.Assets.FirstOrDefault(a => a.Name == UpdateLogic.SumsName)
             ?? throw new UpdateException(Loc.Format("update.error.noSums", asset.Name));
         var sumsFile = Path.Combine(workDir, UpdateLogic.SumsName);
         var archive = Path.Combine(workDir, asset.Name);
-        await DownloadAsync(sumsAsset.Url, sumsFile, ct);
+        await DownloadAsync(sumsAsset.Url, sumsFile, null, ct);
         if (!UpdateLogic.ParseSums(await File.ReadAllTextAsync(sumsFile, ct)).TryGetValue(asset.Name, out var expected))
             throw new UpdateException(Loc.Format("update.error.noSums", asset.Name));
-        await DownloadAsync(asset.Url, archive, ct);
+        await DownloadAsync(asset.Url, archive, progress, ct);
+        progress?.Report(new UpdateProgress(UpdatePhase.Installing, 0, null, false));
         if (!UpdateLogic.Verify(archive, expected))
             throw new UpdateException(Loc.Format("update.error.checksum", asset.Name));
         ExtractExe(archive, windows, staged);
@@ -468,6 +535,71 @@ public sealed class UpdateClient(HttpClient http)
         }
         psi.WorkingDirectory = workDir;
         using var _ = Process.Start(psi) ?? throw new UpdateException(Loc.Format("update.error.helper", psi.FileName));
+    }
+}
+
+/// <summary>The measurable phases of staging an update (#331); restarting is the view model's own.</summary>
+public enum UpdatePhase { Downloading, Installing }
+
+/// <summary>
+/// One progress report while an update is staged: bytes received of <paramref name="Total"/> (the Content-Length, null
+/// when the server sent none), and whether the download has waited <see cref="UpdateClient.StallAfter"/> without a byte.
+/// </summary>
+public sealed record UpdateProgress(UpdatePhase Phase, long Received, long? Total, bool Stalled)
+{
+    /// <summary>Percent 0–100 when the size is known, otherwise null (an indeterminate bar).</summary>
+    public double? Percent => Total is long t && t > 0 ? Math.Clamp(Received * 100.0 / t, 0, 100) : null;
+}
+
+/// <summary>
+/// The marker written next to config.json just before the helper takes over (#331): the version updated from and to.
+/// The next start reads and removes it, and says whether the update went through.
+/// </summary>
+public sealed record UpdateMarker(string From, string To, DateTime AtUtc)
+{
+    public const string FileName = "update-pending.json";
+    /// <summary>An older marker is stale (the restart never happened); it is removed without a message.</summary>
+    public static readonly TimeSpan MaxAge = TimeSpan.FromDays(2);
+
+    public void Write(string file) => File.WriteAllText(file, JsonSerializer.Serialize(new Dictionary<string, string>
+    {
+        ["From"] = From, ["To"] = To, ["AtUtc"] = AtUtc.ToString("o", System.Globalization.CultureInfo.InvariantCulture),
+    }));
+
+    /// <summary>Reads and deletes the marker; null when there is none or it cannot be read (it is deleted either way).</summary>
+    public static UpdateMarker? Take(string file)
+    {
+        if (!File.Exists(file)) return null;
+        try
+        {
+            using var doc = JsonDocument.Parse(File.ReadAllText(file));
+            var r = doc.RootElement;
+            string? Str(string n) => r.ValueKind == JsonValueKind.Object && r.TryGetProperty(n, out var e) && e.ValueKind == JsonValueKind.String ? e.GetString() : null;
+            if (Str("From") is not { } from || Str("To") is not { } to
+                || !DateTime.TryParse(Str("AtUtc"), System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.RoundtripKind, out var at))
+                return null;
+            return new UpdateMarker(from, to, at.ToUniversalTime());
+        }
+        catch (Exception) { return null; }
+        finally { try { File.Delete(file); } catch (Exception) { /* the next start tries again */ } }
+    }
+}
+
+/// <summary>What the start after an update says (#331).</summary>
+public enum RestartOutcome { None, Updated, NotApplied }
+
+public static class RestartCheck
+{
+    /// <summary>
+    /// Updated when the running version is the marker's target (or newer), NotApplied when an older version runs;
+    /// None without a marker, for a stale one, or for an unknown running version (a local 0.0.0 build).
+    /// </summary>
+    public static RestartOutcome Outcome(UpdateMarker? marker, AppVersion current, DateTime nowUtc)
+    {
+        if (marker is null || AppVersion.Parse(marker.To) is not { } to) return RestartOutcome.None;
+        if (nowUtc - marker.AtUtc > UpdateMarker.MaxAge || marker.AtUtc > nowUtc + TimeSpan.FromMinutes(5)) return RestartOutcome.None;
+        if (current.CompareTo(new AppVersion(0, 0, 0, "")) <= 0) return RestartOutcome.None;
+        return current.CompareTo(to) >= 0 ? RestartOutcome.Updated : RestartOutcome.NotApplied;
     }
 }
 

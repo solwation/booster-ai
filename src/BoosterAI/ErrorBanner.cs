@@ -180,12 +180,14 @@ public sealed partial class MainViewModel
         {
             if (!Set(ref _primaryBanner, value)) return;
             Error.FirstIsPrimary = value == PrimaryBanner.Error;
-            foreach (var n in new[] { nameof(UpdatePrimary), nameof(DenialPrimary), nameof(WslPrimary), nameof(MissingPrimary), nameof(OptimizationPrimary) })
+            foreach (var n in new[] { nameof(UpdatePrimary), nameof(UpdatePagePrimary), nameof(DenialPrimary), nameof(WslPrimary), nameof(MissingPrimary), nameof(OptimizationPrimary) })
                 Raise(n);
         }
     }
 
     public bool UpdatePrimary => PrimaryBanner == PrimaryBanner.Update;
+    /// <summary>The releases-page button is primary unless Try again (#331) is shown beside it.</summary>
+    public bool UpdatePagePrimary => UpdatePrimary && !Update.ShowRetry;
     public bool DenialPrimary => PrimaryBanner == PrimaryBanner.Denial;
     public bool WslPrimary => PrimaryBanner == PrimaryBanner.Wsl;
     public bool MissingPrimary => PrimaryBanner == PrimaryBanner.Missing;
@@ -202,13 +204,13 @@ public sealed partial class MainViewModel
         : PrimaryBanner.None;
 
     private void RefreshPrimary() => PrimaryBanner = ChoosePrimary(!HasTabs, Error.IsVisible,
-        Update.IsVisible && (Update.ShowInstall || Update.ShowPage), Denial.IsVisible, Setup.WslVisible && Setup.CanInstallWsl,
+        Update.IsVisible && (Update.ShowInstall || Update.ShowRetry || Update.ShowPage), Denial.IsVisible, Setup.WslVisible && Setup.CanInstallWsl,
         Setup.MissingVisible ? Setup.Missing.Count : 0, Optimization.BannerVisible);
 
     private void WatchBanners()
     {
         Error.PropertyChanged += (_, _) => RefreshPrimary();
-        Update.PropertyChanged += (_, _) => RefreshPrimary();
+        Update.PropertyChanged += (_, e) => { RefreshPrimary(); if (e.PropertyName == nameof(UpdateViewModel.ShowRetry)) Raise(nameof(UpdatePagePrimary)); };
         Denial.PropertyChanged += (_, _) => RefreshPrimary();
         Setup.PropertyChanged += (_, _) => RefreshPrimary();
         Optimization.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(OptimizationViewModel.BannerVisible)) RefreshPrimary(); };

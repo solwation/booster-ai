@@ -2784,11 +2784,60 @@ public sealed record ZoomChoice(int Percent)
 /// activated and every Interval while it stays active, and the verified self-update (only for a copy in the
 /// tools/install-* location).
 /// </summary>
+/// <summary>The side effects of a self-update (#331), behind a seam so tests never download, write next to the real
+/// config or start a helper.</summary>
+public interface IUpdateSteps
+{
+    /// <summary>Whether this process is the installed copy that may replace itself.</summary>
+    bool IsInstalledCopy { get; }
+    /// <summary>Where the post-restart marker lives (next to config.json).</summary>
+    string MarkerFile { get; }
+    /// <summary>Downloads, verifies and extracts the new executable, reporting progress.</summary>
+    Task StageAsync(ReleaseInfo release, ReleaseAsset asset, IProgress<UpdateProgress> progress);
+    /// <summary>Starts the helper that swaps the executable once this process exits; throws when it cannot start.</summary>
+    void Launch(ReleaseInfo release);
+}
+
+/// <summary>The real steps: GitHub download into %TEMP%, staging next to the installed executable, the helper script.</summary>
+public sealed class AppUpdateSteps(bool windows) : IUpdateSteps
+{
+    private UpdateClient? _client;
+
+    public static string InstalledPath(bool windows) => UpdateLogic.InstallPath(windows,
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
+
+    public bool IsInstalledCopy => UpdateLogic.IsInstalledCopy(Environment.ProcessPath, windows,
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
+
+    public string MarkerFile => ConfigStore.FileNextToConfig(UpdateMarker.FileName);
+
+    private static string WorkDir(ReleaseInfo release) => Path.Combine(Path.GetTempPath(), "BoosterAI-update-" + release.Version);
+
+    public Task StageAsync(ReleaseInfo release, ReleaseAsset asset, IProgress<UpdateProgress> progress)
+    {
+        _client ??= new UpdateClient(UpdateClient.CreateHttp());
+        return _client.StageAsync(release, asset, windows, WorkDir(release), InstalledPath(windows) + ".new", progress);
+    }
+
+    public void Launch(ReleaseInfo release)
+    {
+        var target = InstalledPath(windows);
+        UpdateClient.LaunchHelper(windows, Environment.ProcessId, target, target + ".new", WorkDir(release),
+            ConfigStore.FileNextToConfig("update.log"));
+    }
+}
+
+/// <summary>What the update bar shows (#331): the offer, the three install phases, a failure, or the result of a restart.</summary>
+public enum UpdateBarPhase { Offer, Downloading, Installing, Restarting, Failed, Updated, NotApplied }
+
 public sealed class UpdateViewModel : Observable
 {
     private readonly AppConfig _cfg;
     private readonly Action _save;
     private readonly bool _windows = OperatingSystem.IsWindows();
+    private readonly IUpdateSteps _steps;
     private UpdateClient? _client;
     private DispatcherTimer? _timer;
     private ReleaseInfo? _release;
@@ -2796,28 +2845,46 @@ public sealed class UpdateViewModel : Observable
     private AppVersion? _laterVersion;
     private DateTime? _laterUtc;
     private bool _active;
-    private bool _visible, _busy, _checking, _canInstall, _failed;
-    private string _text = "";
+    private bool _visible, _checking, _canInstall, _stalled;
+    private UpdateBarPhase _phase = UpdateBarPhase.Offer;
+    private string _text = "", _progressText = "";
+    private double? _percent;
 
-    public UpdateViewModel(AppConfig cfg, Action save)
+    public UpdateViewModel(AppConfig cfg, Action save, IUpdateSteps? steps = null)
     {
         _cfg = cfg;
         _save = save;
+        _steps = steps ?? new AppUpdateSteps(_windows);
     }
+
+    /// <summary>How progress reports reach the view model; by default posted to the UI thread that clicked Update. Tests apply them inline.</summary>
+    internal Action<Action>? Marshal { get; set; }
+
+    /// <summary>How long "Updated to version x" stays after a successful update's restart.</summary>
+    internal TimeSpan ConfirmationTime { get; set; } = TimeSpan.FromSeconds(8);
 
     public bool IsVisible { get => _visible; private set => Set(ref _visible, value); }
     public string Text { get => _text; private set => Set(ref _text, value); }
-    public bool IsBusy { get => _busy; private set { if (Set(ref _busy, value)) RaiseButtons(); } }
+    public UpdateBarPhase Phase => _phase;
+    /// <summary>Downloading, installing or restarting: no buttons, a progress bar.</summary>
+    public bool IsBusy => _phase is UpdateBarPhase.Downloading or UpdateBarPhase.Installing or UpdateBarPhase.Restarting;
     /// <summary>Whether this copy can replace itself; otherwise the bar links to the releases page.</summary>
     public bool CanInstall { get => _canInstall; private set { if (Set(ref _canInstall, value)) RaiseButtons(); } }
-    public bool Failed { get => _failed; private set { if (Set(ref _failed, value)) RaiseButtons(); } }
-    public bool ShowInstall => CanInstall && !IsBusy && !Failed;
-    public bool ShowPage => (!CanInstall || Failed) && !IsBusy;
-    public bool ShowDismiss => !IsBusy;
+    /// <summary>An update failed here, or the restart did not bring the new version: the text is shown in the danger colour.</summary>
+    public bool Failed => _phase is UpdateBarPhase.Failed or UpdateBarPhase.NotApplied;
+    public bool IsUpdated => _phase == UpdateBarPhase.Updated;
+    public bool ShowOfferIcon => !IsUpdated;
+    public bool ShowInstall => CanInstall && _phase == UpdateBarPhase.Offer;
+    /// <summary>"Try again" after a failure, or after a restart that kept the old version once the release is known again.</summary>
+    public bool ShowRetry => CanInstall && Failed && _release is not null;
+    public bool ShowPage => (!CanInstall || Failed) && !IsBusy && !IsUpdated;
+    public bool ShowDismiss => !IsBusy && !IsUpdated && _release is not null;
+    /// <summary>A close button for the notices that have no release to dismiss.</summary>
+    public bool ShowClose => IsUpdated || (_phase == UpdateBarPhase.NotApplied && _release is null);
     public string PageUrl => _release?.PageUrl ?? UpdateLogic.ReleasesPage;
     /// <summary>The release's one-line summary in the app language; null (nothing shown) for releases without one.</summary>
     public string? Summary => _release?.SummaryFor(Loc.Language);
-    public bool HasSummary => Summary is not null && !IsBusy && !Failed;
+    public bool HasSummary => Summary is not null && _phase == UpdateBarPhase.Offer;
     /// <summary>"Show more" and the version link: the release page from the running version to the new release, or
     /// without one what is new in the running version since the version it was updated from.</summary>
     public string MoreUrl => UpdateLogic.MoreUrl(_release, UpdateLogic.Current, AppVersion.Parse(_cfg.UpdatedFromVersion), Loc.Language);
@@ -2827,27 +2894,42 @@ public sealed class UpdateViewModel : Observable
     public ReleaseInfo? OfferedRelease => _release;
     public string InstallTip => Loc.Format("update.install.tip", _release?.Version.ToString() ?? "");
 
+    /// <summary>The bar under the text: while downloading, installing and restarting.</summary>
+    public bool ShowProgress => IsBusy;
+    /// <summary>Indeterminate unless the download's size is known.</summary>
+    public bool ProgressIndeterminate => _phase != UpdateBarPhase.Downloading || _percent is null;
+    /// <summary>0–100 of a download of known size (the bar's value, also for screen readers).</summary>
+    public double ProgressValue => _percent ?? 0;
+    /// <summary>"26 % · 12,4 av 48,0 MB", or "12,4 MB nedladdat" without a Content-Length; empty outside the download.</summary>
+    public string ProgressText { get => _progressText; private set { if (Set(ref _progressText, value)) Raise(nameof(HasProgressText)); } }
+    public bool HasProgressText => ProgressText != "";
+    /// <summary>Whether the download has waited <see cref="UpdateClient.StallAfter"/> for a byte.</summary>
+    public bool IsStalled => _stalled;
+
     private void RaiseButtons()
     {
-        Raise(nameof(ShowInstall));
-        Raise(nameof(ShowPage));
-        Raise(nameof(ShowDismiss));
-        Raise(nameof(HasSummary));
+        foreach (var n in new[] { nameof(ShowInstall), nameof(ShowRetry), nameof(ShowPage), nameof(ShowDismiss), nameof(ShowClose),
+                     nameof(HasSummary), nameof(IsBusy), nameof(Failed), nameof(IsUpdated), nameof(ShowOfferIcon), nameof(Phase),
+                     nameof(ShowProgress), nameof(ProgressIndeterminate), nameof(ProgressValue) })
+            Raise(n);
     }
 
-    private string InstalledPath => UpdateLogic.InstallPath(_windows,
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-        Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
+    private void SetPhase(UpdateBarPhase phase)
+    {
+        if (_phase == phase) return;
+        _phase = phase;
+        if (phase != UpdateBarPhase.Downloading) { _percent = null; _stalled = false; ProgressText = ""; Raise(nameof(IsStalled)); }
+        RaiseButtons();
+    }
 
-    private bool IsInstalledCopy => UpdateLogic.IsInstalledCopy(Environment.ProcessPath, _windows,
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-        Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
+    private string InstalledPath => AppUpdateSteps.InstalledPath(_windows);
 
-    /// <summary>Called once the main window exists: tidies a previous update, checks now and then each minute while the window is active.</summary>
+    /// <summary>Called once the main window exists: says how a previous update went, tidies it, checks now and then each minute while the window is active.</summary>
     public void Start()
     {
         if (UpdateLogic.NoteRun(_cfg, UpdateLogic.Current)) { _save(); Raise(nameof(MoreUrl)); }
-        if (IsInstalledCopy)
+        try { ShowRestartResult(UpdateLogic.Current, DateTime.UtcNow); } catch (Exception) { /* the notice is a courtesy */ }
+        if (_steps.IsInstalledCopy)
             foreach (var leftover in new[] { InstalledPath + ".new", InstalledPath + ".new.part", InstalledPath + ".old" })
                 try { File.Delete(leftover); } catch (Exception) { /* still locked; the next start tries again */ }
         if (_cfg.CheckForUpdates) _ = CheckAsync();
@@ -2856,6 +2938,46 @@ public sealed class UpdateViewModel : Observable
             if (_active) CheckIfDue();
         });
         _timer.Start();
+    }
+
+    /// <summary>
+    /// Reads and removes the marker the update wrote before its restart (#331): when the running version is the
+    /// target, "Updated to version x" shows for <see cref="ConfirmationTime"/>; when an older version runs, the bar
+    /// says the update did not go through (and offers Try again once the check finds the release). A normal start,
+    /// without a marker, shows nothing.
+    /// </summary>
+    internal RestartOutcome ShowRestartResult(AppVersion current, DateTime nowUtc)
+    {
+        var marker = UpdateMarker.Take(_steps.MarkerFile);
+        var outcome = RestartCheck.Outcome(marker, current, nowUtc);
+        if (outcome == RestartOutcome.Updated)
+        {
+            Text = Loc.Format("update.done", current);
+            SetPhase(UpdateBarPhase.Updated);
+            IsVisible = true;
+            _ = HideConfirmationAsync();
+        }
+        else if (outcome == RestartOutcome.NotApplied)
+        {
+            Text = Loc.Format("update.notApplied", marker!.To, current);
+            SetPhase(UpdateBarPhase.NotApplied);
+            IsVisible = true;
+        }
+        return outcome;
+    }
+
+    private async Task HideConfirmationAsync()
+    {
+        await Task.Delay(ConfirmationTime);
+        if (_phase == UpdateBarPhase.Updated) Close();
+    }
+
+    /// <summary>The close button of a notice: hides the bar, so the next check may offer a release again.</summary>
+    public void Close()
+    {
+        if (IsBusy) return;
+        IsVisible = false;
+        SetPhase(UpdateBarPhase.Offer);
     }
 
     /// <summary>The main window gained (true) or lost focus: an inactive or minimized window never checks.</summary>
@@ -2873,13 +2995,14 @@ public sealed class UpdateViewModel : Observable
     /// <summary>The setting was toggled: turning it on checks if one is due; turning it off hides the bar.</summary>
     public void SettingChanged()
     {
-        if (!_cfg.CheckForUpdates) { if (!IsBusy) IsVisible = false; return; }
+        if (!_cfg.CheckForUpdates) { if (!IsBusy && !IsUpdated) IsVisible = false; return; }
         if (_timer is not null && UpdateLogic.IsDue(_cfg.LastUpdateCheck, DateTime.UtcNow)) _ = CheckAsync();
     }
 
     private async Task CheckAsync()
     {
-        if (_checking || IsBusy || IsVisible) return;
+        // A restart that kept the old version may still learn the release, so Try again can show.
+        if (_checking || IsBusy || (IsVisible && !(_phase == UpdateBarPhase.NotApplied && _release is null))) return;
         _checking = true;
         try
         {
@@ -2892,25 +3015,39 @@ public sealed class UpdateViewModel : Observable
             _save();
             if (_cfg.CheckForUpdates && UpdateLogic.ShouldOffer(latest, UpdateLogic.Current, _cfg.SkippedVersion)
                 && !UpdateLogic.IsSnoozed(latest.Version, _laterVersion, _laterUtc, DateTime.UtcNow))
-                Offer(latest, IsInstalledCopy);
+                Offer(latest, _steps.IsInstalledCopy);
         }
         catch (Exception) { /* silent: the check never interrupts */ }
         finally { _checking = false; }
     }
 
-    private void Offer(ReleaseInfo release, bool installedCopy)
+    /// <summary>Shows <paramref name="release"/>; after a restart that kept the old version the notice stays, now with Try again.</summary>
+    internal void Offer(ReleaseInfo release, bool installedCopy)
     {
         _release = release;
         _asset = UpdateLogic.SelectAsset(release.Assets, release.Version, UpdateLogic.RuntimeId(_windows, RuntimeInformation.OSArchitecture));
         CanInstall = installedCopy && _asset is not null;
-        Failed = false;
-        Text = Loc.Format(CanInstall ? "update.available" : "update.manual", release.Version);
+        if (_phase != UpdateBarPhase.NotApplied)
+        {
+            SetPhase(UpdateBarPhase.Offer);
+            Text = Loc.Format(CanInstall ? "update.available" : "update.manual", release.Version);
+        }
         Raise(nameof(PageUrl));
         Raise(nameof(InstallTip));
         Raise(nameof(Summary));
         Raise(nameof(MoreUrl));
         RaiseButtons();
         IsVisible = true;
+    }
+
+    private static ReleaseInfo FakeRelease(string version, bool plain)
+    {
+        var v = AppVersion.Parse(version) ?? new AppVersion(9, 9, 9, "");
+        var rid = UpdateLogic.RuntimeId(OperatingSystem.IsWindows(), RuntimeInformation.OSArchitecture) ?? "linux-x64";
+        var name = $"BoosterAI-{v}-{rid}{(rid.StartsWith("win-") ? ".zip" : ".tar.gz")}";
+        return new ReleaseInfo("v" + v, v, false, UpdateLogic.ReleasesPage, [new(name, ""), new(UpdateLogic.SumsName, "")],
+            plain ? null : "Nya flikar behåller sitt namn och en omstartad CLI ritas om rätt.",
+            plain ? null : "Tabs keep their names and a restarted CLI redraws correctly.");
     }
 
     /// <summary>For --screenshot --fake-update 0.3.0: shows the bar as an installed copy would, without any network;
@@ -2921,12 +3058,45 @@ public sealed class UpdateViewModel : Observable
         if (manual) version = version["manual:".Length..];
         var plain = version.StartsWith("plain:", StringComparison.Ordinal);
         if (plain) version = version["plain:".Length..];
-        var v = AppVersion.Parse(version) ?? new AppVersion(9, 9, 9, "");
-        var rid = UpdateLogic.RuntimeId(_windows, RuntimeInformation.OSArchitecture) ?? "linux-x64";
-        var name = $"BoosterAI-{v}-{rid}{(rid.StartsWith("win-") ? ".zip" : ".tar.gz")}";
-        Offer(new ReleaseInfo("v" + v, v, false, UpdateLogic.ReleasesPage, [new(name, ""), new(UpdateLogic.SumsName, "")],
-            plain ? null : "Nya flikar behåller sitt namn och en omstartad CLI ritas om rätt.",
-            plain ? null : "Tabs keep their names and a restarted CLI redraws correctly."), installedCopy: !manual);
+        Offer(FakeRelease(version, plain), installedCopy: !manual);
+    }
+
+    /// <summary>
+    /// For --screenshot --fake-update-phase (#331): the bar in one phase of an update to <paramref name="version"/> with
+    /// invented numbers, through the same state changes as a real update; nothing is downloaded, written or started.
+    /// downloading | unknown-size | stalled | installing | restarting | failed | network | done | not-applied.
+    /// </summary>
+    public void ShowFakePhase(string phase, string version)
+    {
+        var release = FakeRelease(version.Replace("manual:", "").Replace("plain:", ""), plain: false);
+        const long received = 13_002_342, total = 50_331_648; // 12.4 of 48.0 MB
+        if (phase is "done" or "not-applied")
+        {
+            _release = null;
+            Text = phase == "done" ? Loc.Format("update.done", release.Version)
+                : Loc.Format("update.notApplied", release.Version, UpdateLogic.Current);
+            SetPhase(phase == "done" ? UpdateBarPhase.Updated : UpdateBarPhase.NotApplied);
+            RaiseButtons();
+            IsVisible = true;
+            return;
+        }
+        Offer(release, installedCopy: true);
+        if (phase is "failed" or "network")
+        {
+            BeginInstall(release);
+            Fail(new UpdateException(phase == "failed" ? Loc.Format("update.error.checksum", release.Assets[0].Name)
+                : Loc.Format("update.error.network", Loc.Get("update.error.timeout"))));
+            return;
+        }
+        BeginInstall(release);
+        switch (phase)
+        {
+            case "unknown-size": Apply(new UpdateProgress(UpdatePhase.Downloading, received, null, false)); break;
+            case "stalled": Apply(new UpdateProgress(UpdatePhase.Downloading, received, total, true)); break;
+            case "installing": Apply(new UpdateProgress(UpdatePhase.Installing, 0, null, false)); break;
+            case "restarting": Restarting(release); break;
+            default: Apply(new UpdateProgress(UpdatePhase.Downloading, received, total, false)); break;
+        }
     }
 
     /// <summary>"Senare": this version stays hidden for UpdateLogic.Snooze (until the app restarts); a newer one shows at once.</summary>
@@ -2936,6 +3106,7 @@ public sealed class UpdateViewModel : Observable
         _laterVersion = _release?.Version;
         _laterUtc = DateTime.UtcNow;
         IsVisible = false;
+        SetPhase(UpdateBarPhase.Offer);
     }
 
     /// <summary>"Hoppa över den här versionen": saved, never offered again (a newer one still is).</summary>
@@ -2945,36 +3116,90 @@ public sealed class UpdateViewModel : Observable
         _cfg.SkippedVersion = _release.Version.ToString();
         _save();
         IsVisible = false;
+        SetPhase(UpdateBarPhase.Offer);
     }
 
-    /// <summary>Downloads, verifies and stages the new version, then starts the helper; true when the app should now exit.</summary>
+    private void BeginInstall(ReleaseInfo release)
+    {
+        Text = Loc.Format("update.downloading", release.Version);
+        SetPhase(UpdateBarPhase.Downloading);
+        _percent = null;
+        ProgressText = "";
+        RaiseButtons();
+    }
+
+    /// <summary>One progress report from staging; ignored once the phase has moved on (a late report after a failure).</summary>
+    internal void Apply(UpdateProgress p)
+    {
+        if (_release is not { } release || _phase is not (UpdateBarPhase.Downloading or UpdateBarPhase.Installing)) return;
+        if (p.Phase == UpdatePhase.Installing)
+        {
+            Text = Loc.Format("update.installing", release.Version);
+            SetPhase(UpdateBarPhase.Installing);
+            return;
+        }
+        if (_phase != UpdateBarPhase.Downloading) return;
+        _percent = p.Percent;
+        ProgressText = p.Total is { } t
+            ? Loc.Format("update.progress", Loc.Number(_percent ?? 0, "0"), UpdateClient.Size(p.Received), UpdateClient.Size(t))
+            : Loc.Format("update.progress.unknown", UpdateClient.Size(p.Received));
+        if (_stalled != p.Stalled)
+        {
+            _stalled = p.Stalled;
+            Raise(nameof(IsStalled));
+            Text = Loc.Format(p.Stalled ? "update.stalled" : "update.downloading", release.Version);
+        }
+        Raise(nameof(ProgressValue));
+        Raise(nameof(ProgressIndeterminate));
+    }
+
+    private void Restarting(ReleaseInfo release)
+    {
+        Text = Loc.Format("update.restarting", release.Version);
+        SetPhase(UpdateBarPhase.Restarting);
+    }
+
+    private void Fail(Exception e)
+    {
+        Text = Loc.Format("update.failed", e is UpdateException ? e.Message : e.GetType().Name + ": " + e.Message);
+        SetPhase(UpdateBarPhase.Failed);
+    }
+
+    /// <summary>
+    /// Update and Try again: downloads (with progress), verifies and stages the new version, writes the restart marker
+    /// and starts the helper; true when the app should now exit. "Restarting …" stays until it does.
+    /// </summary>
     public async Task<bool> InstallAsync()
     {
-        if (IsBusy || !CanInstall || _release is not { } release || _asset is not { } asset || !IsInstalledCopy) return false;
-        IsBusy = true;
-        Failed = false;
-        Text = Loc.Format("update.downloading", release.Version);
+        if (IsBusy || !CanInstall || _release is not { } release || _asset is not { } asset || !_steps.IsInstalledCopy) return false;
+        BeginInstall(release);
+        var ui = SynchronizationContext.Current;
+        var marshal = Marshal ?? (ui is null ? a => a() : a => ui.Post(_ => a(), null));
+        var progress = new CallbackProgress<UpdateProgress>(p => marshal(() => Apply(p)));
+        string? marker = null;
         try
         {
-            var target = InstalledPath;
-            var staged = target + ".new";
-            var work = Path.Combine(Path.GetTempPath(), "BoosterAI-update-" + release.Version);
-            var log = ConfigStore.FileNextToConfig("update.log");
-            _client ??= new UpdateClient(UpdateClient.CreateHttp());
-            var client = _client;
-            await Task.Run(() => client.StageAsync(release, asset, _windows, work, staged));
-            UpdateClient.LaunchHelper(_windows, Environment.ProcessId, target, staged, work, log);
-            Text = Loc.Format("update.restarting", release.Version);
+            var steps = _steps;
+            await Task.Run(() => steps.StageAsync(release, asset, progress));
+            marker = steps.MarkerFile;
+            new UpdateMarker(UpdateLogic.Current.ToString(), release.Version.ToString(), DateTime.UtcNow).Write(marker);
+            steps.Launch(release);
+            Restarting(release);
             return true;
         }
         catch (Exception e)
         {
-            Text = Loc.Format("update.failed", e is UpdateException ? e.Message : e.GetType().Name + ": " + e.Message);
-            Failed = true;
-            IsBusy = false;
+            if (marker is not null) try { File.Delete(marker); } catch (Exception) { }
+            Fail(e);
             return false;
         }
     }
+}
+
+/// <summary>An <see cref="IProgress{T}"/> that calls back on the reporting thread; the caller decides where to marshal.</summary>
+internal sealed class CallbackProgress<T>(Action<T> report) : IProgress<T>
+{
+    public void Report(T value) => report(value);
 }
 
 /// <summary>One folder in the "Hitta projekt" list; it starts unticked so nothing is imported unless chosen.</summary>

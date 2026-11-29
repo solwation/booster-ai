@@ -81,13 +81,24 @@
       </ItemsControl.ItemTemplate>
     </ItemsControl>
 
-    <!-- Update prompt: a quiet bar, only while a newer release is offered (see UpdateViewModel). -->
+    <!-- Update prompt: a quiet bar while a newer release is offered, its install phases with a progress bar, and the
+         result after the restart (#331; see UpdateViewModel). -->
     <Border Classes="update" IsVisible="{Binding Update.IsVisible}" Margin="0,0,0,14">
       <Grid ColumnDefinitions="Auto,*,Auto">
-        <Path Grid.Column="0" Data="{StaticResource DownloadIcon}" Width="14" Height="14" Stretch="Uniform" StrokeThickness="1.5"
+        <Path Grid.Column="0" Data="{StaticResource DownloadIcon}" Width="14" Height="14" Stretch="Uniform" StrokeThickness="1.5" IsVisible="{Binding Update.ShowOfferIcon}"
               StrokeLineCap="Round" StrokeJoin="Round" Stroke="{DynamicResource LinkBrush}" VerticalAlignment="Center" Margin="0,0,10,0" />
+        <Path Grid.Column="0" Data="{StaticResource CheckIcon}" Width="14" Height="14" Stretch="Uniform" StrokeThickness="1.75" IsVisible="{Binding Update.IsUpdated}"
+              StrokeLineCap="Round" StrokeJoin="Round" Stroke="{DynamicResource SuccessBrush}" VerticalAlignment="Center" Margin="0,0,10,0" />
         <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
-          <TextBlock Classes="body-small" Text="{Binding Update.Text}" TextWrapping="Wrap" Classes.failed="{Binding Update.Failed}" />
+          <TextBlock Classes="body-small" Text="{Binding Update.Text}" TextWrapping="Wrap" Classes.failed="{Binding Update.Failed}"
+                     AutomationProperties.LiveSetting="Polite" />
+          <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding Update.ShowProgress}" Margin="0,4,0,2">
+            <ProgressBar Grid.Column="0" Minimum="0" Maximum="100" Height="4" MinHeight="4" MinWidth="0" VerticalAlignment="Center"
+                         Value="{Binding Update.ProgressValue}" IsIndeterminate="{Binding Update.ProgressIndeterminate}"
+                         AutomationProperties.Name="{local:T update.progress.name}" AutomationProperties.HelpText="{Binding Update.ProgressText}" />
+            <TextBlock Grid.Column="1" Classes="caption" Text="{Binding Update.ProgressText}" IsVisible="{Binding Update.HasProgressText}"
+                       Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="10,0,0,0" />
+          </Grid>
           <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding Update.HasSummary}">
             <TextBlock Classes="caption" Text="{Binding Update.Summary}" TextTrimming="CharacterEllipsis" MaxLines="1"
                        Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" ToolTip.Tip="{Binding Update.Summary}" />
@@ -100,10 +111,16 @@
         <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" Margin="16,0,0,0" VerticalAlignment="Center">
           <Button Classes.primary="{Binding UpdatePrimary}" Content="{local:T update.install}" Click="OnUpdateInstall" IsVisible="{Binding Update.ShowInstall}"
                   ToolTip.Tip="{Binding Update.InstallTip}" Padding="14,6" />
-          <Button Classes.primary="{Binding UpdatePrimary}" Content="{local:T update.page}" Click="OnUpdatePage" IsVisible="{Binding Update.ShowPage}"
+          <Button Classes.primary="{Binding UpdatePrimary}" Content="{local:T update.retry}" Click="OnUpdateInstall" IsVisible="{Binding Update.ShowRetry}"
+                  ToolTip.Tip="{local:T update.retry.tip}" Padding="14,6" />
+          <Button Classes.primary="{Binding UpdatePagePrimary}" Content="{local:T update.page}" Click="OnUpdatePage" IsVisible="{Binding Update.ShowPage}"
                   ToolTip.Tip="{Binding Update.PageUrl}" Padding="14,6" />
           <Button Content="{local:T update.later}" Click="OnUpdateLater" IsVisible="{Binding Update.ShowDismiss}" Padding="14,6" />
           <Button Content="{local:T update.skip}" Click="OnUpdateSkip" IsVisible="{Binding Update.ShowDismiss}" Padding="14,6" />
+          <Button Classes="icon" Click="OnUpdateClose" IsVisible="{Binding Update.ShowClose}" Margin="0,0,-4,0"
+                  ToolTip.Tip="{local:T update.close}" AutomationProperties.Name="{local:T update.close}">
+            <Path Data="{StaticResource CloseIcon}" />
+          </Button>
         </StackPanel>
       </Grid>
     </Border>

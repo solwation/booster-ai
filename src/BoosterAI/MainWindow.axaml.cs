@@ -565,7 +565,8 @@ public partial class MainWindow : ZoomableWindow
 
     private async void OnUpdateInstall(object? sender, RoutedEventArgs e)
     {
-        // The prompt is the confirmation: open tabs keep running but are no longer watched.
+        // The prompt is the confirmation: open tabs keep running but are no longer watched. Also Try again (#331);
+        // "Restarting …" stays in the bar until the process exits.
         if (await _vm.Update.InstallAsync()
             && Application.Current?.ApplicationLifetime is Avalonia.Controls.ApplicationLifetimes.IClassicDesktopStyleApplicationLifetime life)
             life.Shutdown();
@@ -607,6 +608,8 @@ public partial class MainWindow : ZoomableWindow
     }
 
     private void OnUpdateLater(object? sender, RoutedEventArgs e) => _vm.Update.Later();
+
+    private void OnUpdateClose(object? sender, RoutedEventArgs e) => _vm.Update.Close();
 
     private void OnUpdateSkip(object? sender, RoutedEventArgs e) => _vm.Update.Skip();
 
