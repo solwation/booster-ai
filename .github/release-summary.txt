@@ -1,3 +1,11 @@
-version: 0.67.2
-sv: Visa i terminalen förklarar nu även oväntade fel, och ett gammalt besked dyker inte längre upp i en senare popup.
-en: Show in terminal now also explains unexpected failures, and a stale message no longer appears in a later popup.
+version: 0.68.0
+sv: Ny knapp Dölj ej ikryssade bredvid Inställningar döljer flikar du inte valt, och Stäng alla felar inte längre för nystartade flikar.
+en: A new Hide unchecked button beside Settings hides tabs you have not ticked, and Close all no longer fails for a tab just started.
+
+feature: 345
+title.sv: Dölj flikar som inte är ikryssade
+title.en: Hide tabs that are not ticked
+howto.sv: Klicka Dölj ej ikryssade till vänster om Inställningar. En flik som körs visas alltid, och valet sparas.
+howto.en: Click Hide unchecked left of Settings. A running tab always stays visible, and the choice is remembered.
+image.sv: releases/0.68.0/hide-unchecked-sv.png
+image.en: releases/0.68.0/hide-unchecked-en.png

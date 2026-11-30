@@ -1,6 +1,39 @@
 {
   "releases": [
     {
+      "version": "0.68.0",
+      "date": "2026-11-30",
+      "previous": "0.67.2",
+      "summary": {
+        "sv": "Ny knapp Dölj ej ikryssade bredvid Inställningar döljer flikar du inte valt, och Stäng alla felar inte längre för nystartade flikar.",
+        "en": "A new Hide unchecked button beside Settings hides tabs you have not ticked, and Close all no longer fails for a tab just started."
+      },
+      "features": [
+        {
+          "issue": 345,
+          "title": {
+            "sv": "Dölj flikar som inte är ikryssade",
+            "en": "Hide tabs that are not ticked"
+          },
+          "howto": {
+            "sv": "Klicka Dölj ej ikryssade till vänster om Inställningar. En flik som körs visas alltid, och valet sparas.",
+            "en": "Click Hide unchecked left of Settings. A running tab always stays visible, and the choice is remembered."
+          },
+          "image": {
+            "sv": "releases/0.68.0/hide-unchecked-sv.png",
+            "en": "releases/0.68.0/hide-unchecked-en.png"
+          }
+        }
+      ],
+      "changes": [
+        "README: mention the Hide unchecked toggle (#345)",
+        "Keep an unticked project row while one of its subtabs is shown, so its card keeps its top edge (#346)",
+        "Screenshots verifying the Hide unchecked toggle (#345)",
+        "Add a Hide unchecked toggle beside Settings that hides unticked rows, never a running tab (#345)",
+        "Wait for the CLI to take the foreground before stopping it, and never fail when nothing is left to stop (#344)"
+      ]
+    },
+    {
       "version": "0.67.2",
       "date": "2026-11-30",
       "previous": "0.67.1",
