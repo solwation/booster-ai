@@ -2,6 +2,8 @@
   "main.subtitle": "Välj agent och modell för dagens arbete och starta.",
   "settings.button": "Inställningar",
   "settings.tip": "Vilka projekt som öppnas, WSL och terminal",
+  "hideUnchecked.button": "Dölj ej ikryssade",
+  "hideUnchecked.tip": "Döljer flikar och underflikar som inte är ikryssade. En flik som körs visas alltid.",
   "version.tip": "Versionen som körs nu. Klicka för att se vad som är nytt.",
   "version.name": "Visa ändringar i BoosterAI {0}",
   "windowZoom.name": "Zoom i fönstret",

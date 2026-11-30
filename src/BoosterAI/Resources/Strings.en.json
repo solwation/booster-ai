@@ -2,6 +2,8 @@
   "main.subtitle": "Pick the agent and model for today's work and start.",
   "settings.button": "Settings",
   "settings.tip": "Which projects open, WSL and terminal",
+  "hideUnchecked.button": "Hide unchecked",
+  "hideUnchecked.tip": "Hides tabs and subtabs that are not ticked. A running tab is always shown.",
   "version.tip": "The version running now. Click to see what's new.",
   "version.name": "Show changes in BoosterAI {0}",
   "windowZoom.name": "Window zoom",

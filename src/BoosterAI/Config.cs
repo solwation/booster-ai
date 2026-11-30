@@ -134,6 +134,11 @@ public sealed class AppConfig
     /// (#301), on top of <see cref="MainZoomPercent"/>, which stays the user's own level. On by default.
     /// </summary>
     public bool MainZoomAuto { get; set; } = true;
+    /// <summary>
+    /// Hide the rows whose checkbox is unticked, subtabs too (#345); a running tab always stays visible. Off by default, so a
+    /// config without it shows every row as before.
+    /// </summary>
+    public bool HideUnchecked { get; set; }
     /// <summary>Folder "Find projects" searches; empty means <see cref="ProjectScanner.DefaultRoot"/> (Documents, else home).</summary>
     public string ProjectSearchRoot { get; set; } = "";
     /// <summary>Ask GitHub at start and then at most once a day whether a newer release exists.</summary>
@@ -343,6 +348,7 @@ public static class ConfigMerge
         S(c => c.ZoomPercent, (c, v) => c.ZoomPercent = v),
         S(c => c.MainZoomPercent, (c, v) => c.MainZoomPercent = v),
         S(c => c.MainZoomAuto, (c, v) => c.MainZoomAuto = v),
+        S(c => c.HideUnchecked, (c, v) => c.HideUnchecked = v),
         S(c => c.ProjectSearchRoot, (c, v) => c.ProjectSearchRoot = v),
         S(c => c.AutoUpdateClis, (c, v) => c.AutoUpdateClis = v),
         S(c => c.ShowTabLogo, (c, v) => c.ShowTabLogo = v),

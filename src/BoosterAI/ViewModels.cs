@@ -1217,6 +1217,7 @@ public sealed partial class TabViewModel : Observable
         RaiseRemoveSubTab();
         RaiseRestart();
         (Parent ?? this).GroupChanged();
+        if (_owner.HideUnchecked) _owner.TabsChanged(); // a tab that starts or stops running appears or goes (#345)
         // A closed tab's questions turn stale and its agent status is hidden (#249).
         if (stateChanged) RaiseChannel();
         if (stateChanged) RaiseApproval();
@@ -1285,7 +1286,7 @@ public sealed partial class MainViewModel : Observable, IDisposable
             Tabs.Add(new TabViewModel(tab, this, parent?.ColorIndex ?? NextProjectColor()) { Parent = parent });
         }
         _projects = Tabs.Where(t => t.IsProject).ToArray();
-        _visibleTabs = Tabs.ToArray();
+        _visibleTabs = ShownTabs();
         OrchestraColumnChanged();
         Tabs.CollectionChanged += (_, _) => TabsChanged();
         ApplyCurrency(); // #294: amounts follow the saved currency choice
@@ -1681,6 +1682,26 @@ public sealed partial class MainViewModel : Observable, IDisposable
         Raise(nameof(ShowOrchestraColumn));
     }
 
+    /// <summary>
+    /// The rows the list shows (#345). With <see cref="HideUnchecked"/> on, a row whose checkbox is unticked is hidden, a subtab
+    /// by its own box; a running (or starting) tab stays visible whatever its box says.
+    /// </summary>
+    private TabViewModel[] ShownTabs() => HideUnchecked ? Tabs.Where(t => t.Enabled || t.IsAlive).ToArray() : Tabs.ToArray();
+
+    /// <summary>The "Hide unchecked" toggle in the top bar (#345). Saved at once, like the window zoom.</summary>
+    public bool HideUnchecked
+    {
+        get => _cfg.HideUnchecked;
+        set
+        {
+            if (value == _cfg.HideUnchecked) return;
+            _cfg.HideUnchecked = value;
+            Raise();
+            TabsChanged();
+            Save();
+        }
+    }
+
     public void TabsChanged()
     {
         // Status polling must not replace ItemsSource and destroy an open row editor or popup.
@@ -1690,7 +1711,7 @@ public sealed partial class MainViewModel : Observable, IDisposable
             _projects = projects;
             Raise(nameof(Projects));
         }
-        var visible = Tabs.ToArray();
+        var visible = ShownTabs();
         if (!_visibleTabs.SequenceEqual(visible))
         {
             _visibleTabs = visible;
