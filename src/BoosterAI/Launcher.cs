@@ -323,13 +323,29 @@ public static class Launcher
         return $"{Cd(InWsl(tab))} && bs_cli && bs_ev close-save token={Quote(token)} && {ClaudeEnvironment(tab)}{command} && bs_done 0 || bs_done $?";
     }
 
-    internal static string StopTrackedForegroundScript(int pid, long startTime) => $$"""
-bs_stat=$(cat /proc/{{pid}}/stat 2>/dev/null) || exit 0
-bs_stat=${bs_stat##*) }
-read -ra bs_fields <<< "$bs_stat"
-[ "${bs_fields[19]}" = {{startTime}} ] || exit 0
-g=${bs_fields[5]}
-[ "$g" -gt 0 ] && [ "$g" != {{pid}} ] && kill -TERM -- -$g
+    /// <summary>
+    /// Sends TERM to the foreground process group of the recorded shell, when it is still that shell (same start time).
+    /// The tab log says the CLI started a moment before the CLI becomes the terminal's foreground group (#344), so the
+    /// script waits up to <paramref name="waitTenths"/> tenths of a second for a group other than the shell's own. It
+    /// exits 0 when there is nothing to stop: the shell is gone, its CLI already ended, or the wait ran out.
+    /// </summary>
+    internal static string StopTrackedForegroundScript(int pid, long startTime, int waitTenths = 20) => $$"""
+bs_stop_fg() {
+  local bs_stat bs_fields g
+  bs_stat=$(cat /proc/{{pid}}/stat 2>/dev/null) || return 0
+  bs_stat=${bs_stat##*) }
+  read -ra bs_fields <<< "$bs_stat"
+  [ "${bs_fields[19]}" = {{startTime}} ] || return 0
+  g=${bs_fields[5]}
+  [ "$g" -gt 0 ] && [ "$g" != {{pid}} ] || return 1
+  kill -TERM -- -$g 2>/dev/null || true
+}
+for ((bs_i=0; bs_i<{{waitTenths}}; bs_i++))
+do
+  bs_stop_fg && exit 0
+  sleep 0.1
+done
+bs_stop_fg || true
 """;
 
     /// <summary>How long <see cref="WakeIdleShellScript"/> waits for the idle child shell before it takes the restart back.</summary>
@@ -410,7 +426,7 @@ if [ "$(bs_start {{shellPid}})" = {{startTime}} ]
 then
   {{(exitCleanly ? $"kill -USR1 {shellPid} 2>/dev/null || true" : ":")}}
   (
-    {{StopTrackedForegroundScript(shellPid, startTime)}}
+    {{StopTrackedForegroundScript(shellPid, startTime, waitTenths: 0)}}
   ) || true
 fi
 bs_signal() {

@@ -291,4 +291,39 @@ public class CloseAllTests
         }
     }
 
+    [Fact]
+    public void StopWaitsForTheCliToTakeTheForegroundInsteadOfFailing()
+    {
+        if (!OperatingSystem.IsLinux() || !File.Exists("/usr/bin/script")) return;
+        var root = Directory.CreateTempSubdirectory("booster-stop-race").FullName;
+        var pidFile = Path.Combine(root, "shell-pid");
+        // The shell stays the foreground group for about 0.8 s (a builtin loop, as between bs_cli logging the start and the
+        // CLI taking the terminal), then runs a foreground child; "; :" keeps bash from exec'ing it in place (#344).
+        var body = $"echo $$ > {pidFile}; e=$((${{EPOCHREALTIME//[.,]/}}+800000)); while ((${{EPOCHREALTIME//[.,]/}} < e)); do :; done; sleep 60; :";
+        var psi = new ProcessStartInfo("script") { RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true };
+        psi.ArgumentList.Add("-qefc");
+        psi.ArgumentList.Add("bash --noprofile --norc -ic '" + body + "'");
+        psi.ArgumentList.Add("/dev/null");
+        TestShell.Configure(psi, root);
+        using var process = Process.Start(psi)!;
+        try
+        {
+            Assert.True(SpinWait.SpinUntil(() => File.Exists(pidFile) && File.ReadAllText(pidFile).Trim().Length > 0, 10000));
+            var pid = int.Parse(File.ReadAllText(pidFile).Trim());
+            var start = TabStatus.ParseProcStartTime(File.ReadAllText($"/proc/{pid}/stat"))!.Value;
+            // The CLI has not taken the foreground yet: the stop waits for it instead of failing, then stops it.
+            Launcher.RunTabControl(Launcher.StopTrackedForegroundScript(pid, start), "Ubuntu");
+            Assert.True(process.WaitForExit(10000), "the foreground child was not stopped");
+            // Nothing left to stop: the shell is gone, which is no failure either.
+            Launcher.RunTabControl(Launcher.StopTrackedForegroundScript(pid, start), "Ubuntu");
+        }
+        finally
+        {
+            if (!process.HasExited) process.Kill(entireProcessTree: true);
+            process.WaitForExit(5000);
+            TestShell.StopLeftovers(root);
+            Directory.Delete(root, true);
+        }
+    }
+
 }
