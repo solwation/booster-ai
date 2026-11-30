@@ -358,16 +358,19 @@ public sealed class MainZoomWindowTests : IDisposable
     [Fact]
     public void ZoomingInGivesTheProjectListTheCompactColumnsOfANarrowWindow()
     {
-        var (normal, zoomed, orchestra) = Run(100, (window, vm) =>
+        var (normal, zoomed) = Run(100, (window, vm) =>
         {
-            string Columns() => window.GetVisualDescendants().OfType<Grid>().First(g => g.Classes.Contains("project-columns")).Tag as string ?? "";
-            var normal = Columns();
+            // The orchestra column follows the tabs' orchestra detection, which finishes asynchronously and may flip it
+            // between the two readings (#342); each reading therefore pairs the columns with the flag they were laid out for.
+            (string Columns, bool Orchestra) Read() =>
+                (window.GetVisualDescendants().OfType<Grid>().First(g => g.Classes.Contains("project-columns")).Tag as string ?? "", vm.ShowOrchestraColumn);
+            var normal = Read();
             vm.MainZoomPercent = 150;
             Settle(window);
-            return (normal, Columns(), vm.ShowOrchestraColumn);
+            return (normal, Read());
         });
-        Assert.Equal(MainWindow.ProjectColumns(1100, orchestra), normal);
-        Assert.Equal(MainWindow.ProjectColumns(900, orchestra), zoomed);
+        Assert.Equal(MainWindow.ProjectColumns(1100, normal.Orchestra), normal.Columns);
+        Assert.Equal(MainWindow.ProjectColumns(900, zoomed.Orchestra), zoomed.Columns);
     }
     [Theory]
     [InlineData(100, true)]
