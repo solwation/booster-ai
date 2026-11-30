@@ -110,18 +110,31 @@ public sealed class SingleInstanceTests
     }
 
     [Fact]
-    public async Task ConcurrentLaunchesAllNotifyTheSameOwner()
+    public void ConcurrentLaunchesAllNotifyTheSameOwner()
     {
         using var owner = new Owner();
         var count = 0;
         owner.Instance.RegisterActivation(() => Interlocked.Increment(ref count));
-        var attempts = Enumerable.Range(0, 8).Select(_ => Task.Run(() =>
+        // Each launch is its own thread, as each is its own process in real use (#332). Enter blocks while it notifies the
+        // owner; eight of those on thread-pool threads (Task.Run) starved the pool that the owner's async listener and the
+        // other tests of a parallel run need, so on Windows under load the launches timed out or delayed unrelated tests.
+        var errors = new System.Collections.Concurrent.ConcurrentQueue<Exception>();
+        var launches = Enumerable.Range(0, 8).Select(_ => new Thread(() =>
         {
-            using var other = SingleInstance.Enter(true, owner.Key);
-            Assert.Null(other);
-        })).ToArray();
-        await Task.WhenAll(attempts).WaitAsync(TimeSpan.FromSeconds(20));
+            try
+            {
+                using var other = SingleInstance.Enter(true, owner.Key);
+                Assert.Null(other);
+            }
+            catch (Exception e) { errors.Enqueue(e); }
+        }) { IsBackground = true }).ToList();
+        launches.ForEach(t => t.Start());
+        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(20);
+        foreach (var t in launches) Assert.True(t.Join(Max(deadline - DateTime.UtcNow, TimeSpan.Zero)), "a launch did not finish within 20 s");
+        Assert.Empty(errors);
         Assert.Equal(8, count);
+
+        static TimeSpan Max(TimeSpan a, TimeSpan b) => a > b ? a : b;
     }
 
     [Fact]
