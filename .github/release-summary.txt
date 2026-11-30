@@ -1,21 +1,12 @@
-version: 0.67.0
-sv: Ikryssade flikar startar direkt när andra kör, återöppnade flikar hamnar rätt, Visa i terminalen hittar rätt flik och GPU syns i arbetsbågen.
-en: Ticked tabs start at once while others run, reopened tabs land in place, Show in terminal finds the right tab, and the arc shows GPU.
+version: 0.67.1
+sv: Ett klick på en rad växlar nu till fliken även medan agenten arbetar och visar sin egen titel, och annars säger popupen varför.
+en: A click on a row now switches to its tab even while the agent works and shows its own title; otherwise the popup says why.
 
-feature: 335
-title.sv: GPU i arbetsbågen och belastningsraden
-title.en: GPU in the working arc and the load line
-howto.sv: Peka på en arbetande flik. Bågen får ett lila GPU-segment och popupen visar till exempel GPU 91 % (hela WSL) när fliken använder grafikkortet.
-howto.en: Point at a working tab. The arc gets a purple GPU segment and the popup shows, for example, GPU 91% (all of WSL) when the tab uses the graphics card.
-image.sv: releases/0.67.0/gpu-light.png
-image.en: releases/0.67.0/gpu-dark.png
-docs: DETAILS.md#cpu-activity
-
-feature: 339
-title.sv: Kryssa i för att starta direkt
-title.en: Tick to start at once
-howto.sv: Kryssa i en flik medan andra kör. Den startar direkt i samma terminalfönster och statusraden säger Startar … Utan körande session väljer kryssrutan som förut bara vad Start omfattar.
-howto.en: Tick a tab while others run. It starts at once in the same terminal window and the status line says Starting … Without a running session the checkbox only picks what Start includes, as before.
-image.sv: releases/0.67.0/tick-light.png
-image.en: releases/0.67.0/tick-light.png
-docs: DETAILS.md#multiple-tabs-for-one-project
+feature: 341
+title.sv: Visa i terminalen även när agenten arbetar
+title.en: Show in terminal while the agent works
+howto.sv: Klicka på raden för en flik där agenten arbetar. Terminalen växlar dit även när fliken visar agentens titel, till exempel ⠙ /orkester | projekt. Hittas fliken inte öppnas statuspopupen med förklaringen.
+howto.en: Click the row of a tab whose agent is working. The terminal switches to it even when the tab shows the agent's title, such as ⠙ /orkester | project. If the tab cannot be found, the status popup opens with the reason.
+image.sv: releases/0.67.1/show-light.png
+image.en: releases/0.67.1/show-dark.png
+docs: DETAILS.md#terminal-tab-order

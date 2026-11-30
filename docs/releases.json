@@ -1,6 +1,37 @@
 {
   "releases": [
     {
+      "version": "0.67.1",
+      "date": "2026-11-30",
+      "previous": "0.67.0",
+      "summary": {
+        "sv": "Ett klick på en rad växlar nu till fliken även medan agenten arbetar och visar sin egen titel, och annars säger popupen varför.",
+        "en": "A click on a row now switches to its tab even while the agent works and shows its own title; otherwise the popup says why."
+      },
+      "features": [
+        {
+          "issue": 341,
+          "title": {
+            "sv": "Visa i terminalen även när agenten arbetar",
+            "en": "Show in terminal while the agent works"
+          },
+          "howto": {
+            "sv": "Klicka på raden för en flik där agenten arbetar. Terminalen växlar dit även när fliken visar agentens titel, till exempel ⠙ /orkester | projekt. Hittas fliken inte öppnas statuspopupen med förklaringen.",
+            "en": "Click the row of a tab whose agent is working. The terminal switches to it even when the tab shows the agent's title, such as ⠙ /orkester | project. If the tab cannot be found, the status popup opens with the reason."
+          },
+          "docs": "DETAILS.md#terminal-tab-order",
+          "image": {
+            "sv": "releases/0.67.1/show-light.png",
+            "en": "releases/0.67.1/show-dark.png"
+          }
+        }
+      ],
+      "changes": [
+        "Pair each zoom reading with the orchestra flag it was laid out for (#342)",
+        "Recognise an agent's tab title that ends with the tab's name and say why Show in terminal did nothing (#341)"
+      ]
+    },
+    {
       "version": "0.67.0",
       "date": "2026-11-30",
       "previous": "0.66.0",
