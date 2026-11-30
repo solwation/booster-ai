@@ -33,7 +33,7 @@ public partial class MainWindow
         ShowStatusPeek(target, tab);
     }
 
-    /// <summary>The error banner's "Visa detaljer": the tab's status popup, as a click on its status opens it.</summary>
+    /// <summary>The error banner's "Visa detaljer", or a Show in terminal that found no tab (#341): the tab's status popup, as a click on its status opens it.</summary>
     private void OpenStatusPeek(TabViewModel tab)
     {
         Avalonia.Threading.Dispatcher.UIThread.Post(() =>
@@ -52,6 +52,8 @@ public partial class MainWindow
         CloseStatusPeek(restoreFocus: false);
         ToolTip.SetIsOpen(target, false);
         var content = new StatusPeekView { DataContext = tab, MaxHeight = Math.Max(100, ClientSize.Height - 48), ShowsActions = true };
+        // The explanation of a Show in terminal that did nothing (#341) belongs to this opening only.
+        var problem = tab.ShowTerminalProblem;
         content.RestartRequested += () =>
         {
             CloseStatusPeek(restoreFocus: true);
@@ -87,6 +89,7 @@ public partial class MainWindow
         flyout.Opened += (_, _) => content.FocusContent();
         flyout.Closed += (_, _) =>
         {
+            if (problem is not null && tab.ShowTerminalProblem == problem) tab.ShowTerminalProblem = null;
             if (_statusPeek != flyout) return;
             _statusPeek = null;
             _statusPeekTarget = null;

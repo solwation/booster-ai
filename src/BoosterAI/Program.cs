@@ -148,7 +148,9 @@ internal static class Program
                 Console.WriteLine($"show tab {tabs[i].Name}: " + (TerminalFocus.Build("BoosterAI-<session>", TerminalFocus.Locate(shownTitles, tracks[i]!.Id, shownOwn), windows: true) is { } show
                     ? TerminalFocus.Describe(show) : "(unavailable: the title is not unique in the window)"));
             Console.WriteLine("show tab: Windows only; the index is read on each click from the window's tab titles by UI Automation (hidden powershell.exe), "
-                + "else from <session>/window-order; a tab not found or sharing its title with a foreign tab is not focused");
+                + "else from <session>/window-order; an agent's title ending with the tab's name after a delimiter (\"⠙ task | Atlas\") is that tab (#341), "
+                + "an unrecognised title is filled in from window-order when the window kept its shape (#338); a tab still not found or sharing its title "
+                + "with a foreign tab is not focused and its status popup opens with the reason");
             // Tabs follow the row order (#254): a tab opened later is moved into place, and so are reordered rows.
             if (tabs.Count >= 2)
             {

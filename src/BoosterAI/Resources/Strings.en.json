@@ -199,6 +199,7 @@
   "restart.shell.tip": "Open the shell tab again. A shell has no AI conversation to continue.",
   "tab.show.help": "Enter shows {0} in the terminal",
   "tab.show.unknown": "Could not find {0} in the terminal window, so no tab was shown. The tab may have another title right now or share its name with another tab; try again in a moment.",
+  "tab.show.unknown.peek": "Could not show {0} in the terminal: BoosterAI did not find the tab for certain among the terminal window's tabs. It may show a title its agent set, or share its name with another tab, and a wrong tab is worse than none. Try again in a moment, or select the tab in the terminal yourself.",
   "tab.start.name": "Start {0}",
   "tab.start.tip": "Start only this tab. It opens in the terminal window that is already open, if any, otherwise in a new one. No other tabs start.",
   "restart.name": "Restart the tab",

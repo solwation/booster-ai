@@ -38,7 +38,8 @@ public sealed partial class MainViewModel
     /// <summary>
     /// Shows <paramref name="tab"/>'s terminal tab (#253, #336): takes a fresh snapshot of the window off the UI thread
     /// (after any arrange in progress, so it sees the tabs where that put them), focuses the tab at its real index, and keeps
-    /// what it saw as the saved order. When the position is not certain nothing is focused and the status line says why.
+    /// what it saw as the saved order. When the position is not certain nothing is focused; the status line says why and the
+    /// row's status popup opens with the explanation (<see cref="TerminalNotFound"/>, #341).
     /// False when the tab has nothing to show on this platform.
     /// </summary>
     internal bool ShowTerminalTab(TabViewModel tab)
@@ -58,10 +59,17 @@ public sealed partial class MainViewModel
             {
                 if (!t.IsCompletedSuccessfully) return;
                 if (t.Result.Seen is { } seen) session.WindowOrder = seen;
-                if (t.Result.Command is null) ShowStatus(Loc.Format("tab.show.unknown", name));
+                if (t.Result.Command is not null) { tab.ShowTerminalProblem = null; return; }
+                ShowStatus(Loc.Format("tab.show.unknown", name));
+                // The status line alone is easily missed after a click that did nothing (#341): the row's popup says why.
+                tab.ShowTerminalProblem = Loc.Format("tab.show.unknown.peek", name);
+                TerminalNotFound?.Invoke(tab);
             }, ui);
         return true;
     }
+
+    /// <summary>Show in terminal could not locate the tab for certain (#341); the window opens the row's status popup.</summary>
+    internal event Action<TabViewModel>? TerminalNotFound;
 
     /// <summary>The latest Show in terminal; tests wait for it.</summary>
     internal Task ShowTask { get; private set; } = Task.CompletedTask;

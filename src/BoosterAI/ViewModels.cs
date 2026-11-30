@@ -636,6 +636,23 @@ public sealed partial class TabViewModel : Observable
     public static bool ShowTerminalOffered => TerminalFocus.Supported;
     /// <summary>The grip's help text while the row shows its terminal tab on a click or Enter (#253), for screen readers.</summary>
     public string? ShowTerminalHelp => CanShowTerminal ? Loc.Format("tab.show.help", Name) : null;
+    private string? _showTerminalProblem;
+    /// <summary>
+    /// Why the last Show in terminal did not show this tab (#341), shown in its status popup, which then opens; null otherwise.
+    /// The popup clears it when it closes, and a later successful show clears it too.
+    /// </summary>
+    public string? ShowTerminalProblem
+    {
+        get => _showTerminalProblem;
+        internal set
+        {
+            if (_showTerminalProblem == value) return;
+            _showTerminalProblem = value;
+            Raise();
+            Raise(nameof(HasShowTerminalProblem));
+        }
+    }
+    public bool HasShowTerminalProblem => ShowTerminalProblem is not null;
     /// <summary>The wt.exe command that switches to this tab's terminal tab, or null when it cannot be built.</summary>
     internal TerminalFocus.Command? ShowTerminalCommand => _owner.FocusCommand(this);
     /// <summary>Started or running: Start leaves it alone rather than opening a duplicate.</summary>

@@ -120,6 +120,76 @@ public sealed class TerminalOrderTests : IDisposable
         Assert.Equal(["tab2", null], TerminalOrder.Match(["Atlas", "Borealis"], own));
     }
 
+    /// <summary>The window of #341 (v0.67.0): Codex in lunden-3d-apartment titles its tab "spinner thread | project".</summary>
+    private static readonly string[] IssueTitles = ["mlqs-controlled-llm", "⠙ /orkester | lunden-3d-apartment", "booster-ai", "untappdbolaget", "kvarteret-lunden"];
+
+    private static readonly (string, string)[] IssueTabs =
+        [("tab21", "booster-ai"), ("tab22", "untappdbolaget"), ("tab23", "mlqs-controlled-llm"), ("tab24", "lunden-3d-apartment"), ("tab25", "kvarteret-lunden")];
+
+    [Theory]
+    [InlineData("⠙ /orkester | lunden-3d-apartment", "lunden-3d-apartment", true)] // Codex: spinner, thread title | project (#341)
+    [InlineData("/orkester | lunden-3d-apartment", "lunden-3d-apartment", true)] // Codex idle: no spinner
+    [InlineData("⠙ lunden-3d-apartment", "lunden-3d-apartment", true)] // a spinner alone
+    [InlineData("✳  booster-ai ", "booster-ai", true)]
+    [InlineData("codex · booster-ai", "booster-ai", true)]
+    [InlineData("Gemini - booster-ai", "booster-ai", true)]
+    [InlineData("task — booster-ai", "booster-ai", true)]
+    [InlineData("codex: booster-ai", "booster-ai", true)]
+    [InlineData("x | MLQS Controlled LLM", "MLQS Controlled LLM", true)] // names with spaces
+    [InlineData("booster-ai", "booster-ai", false)] // exact: matched first, not as an agent's title
+    [InlineData("⠙ t | booster-ai-docs", "booster-ai", false)] // delimited: never a longer name
+    [InlineData("⠙ t | booster-ai-docs", "docs", false)]
+    [InlineData("⠙ t | my booster-ai", "booster-ai", false)]
+    [InlineData("⠙ t |booster-ai", "booster-ai", false)]
+    [InlineData("⠙ t-booster-ai", "booster-ai", false)]
+    [InlineData("~/src booster-ai", "booster-ai", false)]
+    [InlineData("./booster-ai", "booster-ai", false)]
+    [InlineData("⠙ t | MLQS Controlled LLM", "Controlled LLM", false)]
+    [InlineData("⠙ t | booster-ai", "", false)]
+    public void AnAgentsTitleNamesATabOnlyAfterADelimiter(string title, string name, bool named) =>
+        Assert.Equal(named, TerminalOrder.NamedBy(title, name));
+
+    [Fact]
+    public void AnAgentsTitleEndingWithTheTabNameIsThatTab()
+    {
+        // #341: the real window; lunden-3d-apartment was foreign ("-") with exact matching.
+        Assert.Equal(["tab23", "tab24", "tab21", "tab22", "tab25"], TerminalOrder.Match(IssueTitles, IssueTabs));
+        // booster-ai never takes a tab titled for booster-ai-docs.
+        (string, string)[] own = [("tab1", "booster-ai"), ("tab2", "booster-ai-docs")];
+        Assert.Equal([null, "tab2"], TerminalOrder.Match(["pwsh", "⠙ t | booster-ai-docs"], own));
+        Assert.Equal(["tab2", "tab1"], TerminalOrder.Match(["⠙ t | booster-ai-docs", "⠙ u | booster-ai"], own));
+    }
+
+    [Fact]
+    public void ExactTitlesWinOverAgentTitlesAndAmbiguousAgentTitlesMatchNothing()
+    {
+        (string, string)[] own = [("tab1", "booster-ai"), ("tab2", "docs")];
+        // A Codex subtab "docs" in the same folder shows the project's name; the exact title is booster-ai's tab.
+        Assert.Equal([null, "tab1", "tab2"], TerminalOrder.Match(["⠙ t | booster-ai", "booster-ai", "docs"], own));
+        // Two agent titles end with booster-ai and one tab has that name: either could be it, so neither is matched.
+        Assert.Equal([null, null, "tab2"], TerminalOrder.Match(["⠙ t | booster-ai", "⠹ u | booster-ai", "docs"], own));
+        // Two own tabs with the same name (subtabs of different projects) take two such titles in believed order.
+        (string, string)[] twins = [("tab5", "review"), ("tab2", "review")];
+        Assert.Equal(["tab5", "tab2"], TerminalOrder.Match(["⠙ a | review", "b | review"], twins));
+        // A renamed tab (#281) is matched by an agent's title with either name, once.
+        (string, string)[] renamed = [("tab2", "Borealis"), ("tab2", "Atlas")];
+        Assert.Equal(["tab2", null], TerminalOrder.Match(["⠙ x | Atlas", "⠙ y | Borealis"], renamed));
+    }
+
+    [Fact]
+    public void IssueWindowArrangesWithTheAgentTitledTabInPlace()
+    {
+        // #341: the arrange of the report, as logged; lunden-3d-apartment is now seen and kept in the saved order.
+        TerminalOrder.Read = _ => new(IssueTitles, 0);
+        var log = new List<string>();
+        var outcome = TerminalOrder.ArrangeWindow("w", [null, "tab24", "tab21", "tab22", "tab23", "tab25"], ["tab23", "tab24", "tab25", "tab21", "tab22"],
+            Titles(IssueTabs), ["tab25"], "tab25", _ => { }, log.Add);
+        Assert.Equal(["tab23", "tab24", "tab25", "tab21", "tab22"], outcome.Slots);
+        Assert.Contains(log, l => l.Contains("seen=tab23,tab24,tab21,tab22,tab25"));
+        Assert.Equal(["-w", "w", "focus-tab", "-t", "2", ";", "move-pane", "-t", "9999", ";", "focus-tab", "-t", "2", ";", "move-pane", "-t", "9999",
+            ";", "focus-tab", "-t", "2"], Assert.Single(_ran).Args);
+    }
+
     [Fact]
     public void CommandFocusesAndMovesEachTabThenShowsTheChosenOne()
     {

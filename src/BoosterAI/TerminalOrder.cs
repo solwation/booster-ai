@@ -104,7 +104,10 @@ internal static class TerminalOrder
     /// The window's slots from its tab <paramref name="titles"/> (left to right): each title takes the first own tab with that
     /// title that is not taken yet, in <paramref name="own"/>'s (believed) order; other titles are foreign (null). An id may
     /// be listed with several titles (a renamed tab shows its launch name until the status poll retitles it, #281); it
-    /// takes one slot.
+    /// takes one slot. Exact titles are matched first; a title an agent set that ends with an own tab's name after a
+    /// delimiter (<see cref="NamedBy"/>, #341) then takes a tab that is still free, but only where it is unambiguous: when more
+    /// such titles end with one name than free own tabs have it, none of them is matched (the saved order may still fill
+    /// them in, <see cref="Infer"/>).
     /// </summary>
     internal static List<string?> Match(IReadOnlyList<string> titles, IReadOnlyList<(string Id, string Title)> own)
     {
@@ -118,8 +121,44 @@ internal static class TerminalOrder
             slots.Add(id);
             free.RemoveAll(o => o.Id == id);
         }
+        // The name each still unmatched title ends with: the longest free own title it ends with after a delimiter.
+        var names = titles.Select((title, i) => slots[i] is null
+            ? free.Select(o => o.Title).Where(name => NamedBy(title, name)).OrderByDescending(name => name.Length).FirstOrDefault()
+            : null).ToList();
+        var unambiguous = names.OfType<string>().Distinct()
+            .Where(name => names.Count(n => n == name) <= free.Where(o => o.Title == name).Select(o => o.Id).Distinct().Count())
+            .ToHashSet(StringComparer.Ordinal);
+        for (var i = 0; i < titles.Count; i++)
+        {
+            if (names[i] is not { } name || !unambiguous.Contains(name) || free.FindIndex(o => o.Title == name) is var at && at < 0) continue;
+            var id = free[at].Id;
+            slots[i] = id;
+            free.RemoveAll(o => o.Id == id);
+        }
         return slots;
     }
+
+    /// <summary>
+    /// Whether <paramref name="title"/> is the title an agent set for a tab named <paramref name="name"/> (#341): it ends with
+    /// the name, and what comes before is either a delimiter (a space, one of <c>| · • - – —</c> and a space, or <c>: </c>, as in Codex's
+    /// <c>⠙ /orkester | lunden-3d-apartment</c>: spinner, thread title and project) or only status symbols and spaces (a
+    /// spinner alone, <c>⠙ name</c>). So <c>booster-ai</c> never matches <c>booster-ai-docs</c> or <c>my booster-ai</c>.
+    /// An exact title is not "named by" (<see cref="Match"/> takes those first).
+    /// </summary>
+    internal static bool NamedBy(string title, string name)
+    {
+        var trimmed = title.TrimEnd();
+        if (name.Length == 0 || trimmed.Length <= name.Length || !trimmed.EndsWith(name, StringComparison.Ordinal)) return false;
+        var before = trimmed[..^name.Length];
+        if (!char.IsWhiteSpace(before[^1])) return false;
+        var head = before.TrimEnd();
+        if (head.Length == 0) return false;
+        if (head.Length >= 2 && Delimiters.Contains(head[^1]) && (char.IsWhiteSpace(head[^2]) || head[^1] == ':')) return true;
+        return head.All(c => !char.IsLetterOrDigit(c) && c is not ('/' or '\\' or '~' or '.'));
+    }
+
+    /// <summary>The characters that separate an agent's title items from the project name, between spaces.</summary>
+    private const string Delimiters = "|·•-–—:";
 
     /// <summary>The title Windows Terminal shows for a tab BoosterAI opened (see Launcher.WindowsTerminalArgs).</summary>
     internal static string Title(string name) => name.Replace('"', '”');

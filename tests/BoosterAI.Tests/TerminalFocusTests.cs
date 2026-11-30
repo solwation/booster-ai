@@ -78,6 +78,59 @@ public sealed class TerminalFocusTests : IDisposable
         Assert.Equal(1, TerminalFocus.Locate(["Borealis", "Atlas"], "tab1", own));
     }
 
+    /// <summary>The window of #341 after the arrange: Codex titles lunden-3d-apartment "spinner thread | project".</summary>
+    private static readonly List<(string Id, string Title)> IssueTabs =
+        Own(("tab23", "mlqs-controlled-llm"), ("tab24", "lunden-3d-apartment"), ("tab25", "kvarteret-lunden"), ("tab21", "booster-ai"), ("tab22", "untappdbolaget"));
+
+    private static TerminalFocus.Request IssueRequest(string id, params string?[] saved) =>
+        new("BoosterAI-20261127-170718", id, IssueTabs, saved, ["tab21", "tab22", "tab23", "tab24", "tab25"]);
+
+    [Fact]
+    public void AgentTitledTabOfTheReportIsShown()
+    {
+        // #341: the click on lunden-3d-apartment did nothing; its title ends with its name after " | ".
+        string[] titles = ["mlqs-controlled-llm", "⠙ /orkester | lunden-3d-apartment", "kvarteret-lunden", "booster-ai", "untappdbolaget"];
+        var resolution = TerminalFocus.Resolve(IssueRequest("tab24", "tab23", null, "tab25", "tab21", "tab22"), _ => new(titles, 0), windows: true);
+        Assert.Equal(["-w", "BoosterAI-20261127-170718", "focus-tab", "-t", "1"], resolution.Command!.Args);
+        Assert.Equal(["tab23", "tab24", "tab25", "tab21", "tab22"], resolution.Seen); // the "-" in the saved order is repaired
+        Assert.Equal(3, TerminalFocus.Locate(titles, "tab21", IssueTabs));
+        // booster-ai is never found by a booster-ai-docs title.
+        Assert.Null(TerminalFocus.Locate(["mlqs-controlled-llm", "⠙ t | booster-ai-docs"], "tab21", IssueTabs));
+    }
+
+    [Fact]
+    public void AgentTitlesAreCertainOnlyWhenNoOtherTabCouldBeIt()
+    {
+        var own = Own(("tab1", "booster-ai"), ("tab2", "docs"));
+        // The exact title wins: a Codex subtab in the same folder that shows the project's name does not make it uncertain.
+        Assert.Equal(1, TerminalFocus.Locate(["⠙ t | booster-ai", "booster-ai", "docs"], "tab1", own));
+        // Found by its agent's title alone.
+        Assert.Equal(0, TerminalFocus.Locate(["⠙ t | booster-ai", "docs"], "tab1", own));
+        Assert.Equal(2, TerminalFocus.Locate(["⠙ t | booster-ai", "docs", "booster-ai"], "tab1", own));
+        // Two titles end with booster-ai (a foreign tab or another agent in the folder): either could be it.
+        Assert.Null(TerminalFocus.Locate(["⠙ t | booster-ai", "⠹ u | booster-ai", "docs"], "tab1", own));
+    }
+
+    [Fact]
+    public void ShowFillsInAnUnrecognisedTabFromTheSavedOrderOnlyWhenCertain()
+    {
+        // #338/#341: lunden-3d-apartment's title has no name at all; the saved order has it at 1 and the window its shape.
+        string[] titles = ["mlqs-controlled-llm", "⠙ /orkester", "kvarteret-lunden", "booster-ai", "untappdbolaget"];
+        var filled = TerminalFocus.Resolve(IssueRequest("tab24", "tab23", "tab24", "tab25", "tab21", "tab22"), _ => new(titles, 0), windows: true);
+        Assert.Equal(["-w", "BoosterAI-20261127-170718", "focus-tab", "-t", "1"], filled.Command!.Args);
+        Assert.Equal(["tab23", "tab24", "tab25", "tab21", "tab22"], filled.Seen);
+        // The report's saved order (tab23,-,tab25,tab21,tab22) has no place for it: no guess.
+        var unknown = TerminalFocus.Resolve(IssueRequest("tab24", "tab23", null, "tab25", "tab21", "tab22"), _ => new(titles, 0), windows: true);
+        Assert.Null(unknown.Command);
+        Assert.Null(unknown.Seen);
+        // A recognised tab where the saved order does not have it (dragged by hand): no fill-in either.
+        string[] dragged = ["kvarteret-lunden", "⠙ /orkester", "mlqs-controlled-llm", "booster-ai", "untappdbolaget"];
+        Assert.Null(TerminalFocus.Resolve(IssueRequest("tab24", "tab23", "tab24", "tab25", "tab21", "tab22"), _ => new(dragged, 0), windows: true).Command);
+        // Another tab still shows its exact name at its real place.
+        Assert.Equal(["-w", "BoosterAI-20261127-170718", "focus-tab", "-t", "0"],
+            TerminalFocus.Resolve(IssueRequest("tab25", "tab23", "tab24", "tab25", "tab21", "tab22"), _ => new(dragged, 0), windows: true).Command!.Args);
+    }
+
     [Fact]
     public void WithoutSnapshotOnlyASavedPositionIsUsed()
     {
@@ -210,13 +263,28 @@ public sealed class TerminalFocusTests : IDisposable
             await vm.ShowTask;
             Assert.Equal(["-w", session.WindowName, "focus-tab", "-t", "3"], Assert.Single(ran).Args);
 
-            // Cirrus shows its CLI's title for a moment: it is not focused, the status line says so, the saved order stays.
+            // Cirrus shows its CLI's title for a moment, without its name: the window has the saved shape, so the saved
+            // order says which tab it is (#338, #341).
+            var notFound = new List<TabViewModel>();
+            vm.TerminalNotFound += notFound.Add;
             ran.Clear();
             TerminalOrder.Read = _ => new(["Windows PowerShell", "Borealis", "✳ Claude Code", "Atlas"], 1);
             Assert.True(vm.ShowTerminal(vm.Tabs[2]));
             await vm.ShowTask;
+            Assert.Equal(["-w", session.WindowName, "focus-tab", "-t", "2"], Assert.Single(ran).Args);
+            Assert.Empty(notFound);
+
+            // ... but with another tab the user opened, it is not certain: nothing is focused, the status line says so,
+            // the row's status popup opens with the explanation (#341) and the saved order stays.
+            ran.Clear();
+            TerminalOrder.Read = _ => new(["Windows PowerShell", "Borealis", "✳ Claude Code", "Atlas", "pwsh"], 1);
+            Assert.True(vm.ShowTerminal(vm.Tabs[2]));
+            await vm.ShowTask;
             Assert.Empty(ran);
             Assert.Equal("Hittade inte Cirrus i terminalfönstret, så ingen flik visades. Fliken kan ha en annan titel just nu eller dela namn med en annan flik; försök igen om en stund.", vm.Status);
+            Assert.Same(vm.Tabs[2], Assert.Single(notFound));
+            Assert.True(vm.Tabs[2].HasShowTerminalProblem);
+            Assert.StartsWith("Kunde inte visa Cirrus i terminalen", vm.Tabs[2].ShowTerminalProblem);
             Assert.Equal([null, "tab4", "tab3", "tab1"], session.WindowOrder);
 
             // No snapshot (no owned window): the saved order, which now knows the dragged tabs.
@@ -224,6 +292,8 @@ public sealed class TerminalFocusTests : IDisposable
             Assert.True(vm.ShowTerminal(vm.Tabs[2]));
             await vm.ShowTask;
             Assert.Equal(["-w", session.WindowName, "focus-tab", "-t", "2"], Assert.Single(ran).Args);
+            Assert.False(vm.Tabs[2].HasShowTerminalProblem); // a later show clears the explanation
+            Assert.Single(notFound);
         }
         finally
         {

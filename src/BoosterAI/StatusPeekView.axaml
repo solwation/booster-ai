@@ -11,6 +11,11 @@
         <TextBlock Classes="peek-header" Text="{Binding PeekHeader}" TextTrimming="CharacterEllipsis" />
       </StackPanel>
       <TextBlock Classes="muted caption" Text="{Binding PeekDetail}" IsVisible="{Binding HasPeekDetail}" TextWrapping="Wrap" />
+      <!-- #341: Show in terminal did nothing because the tab's place was not certain; the popup opens to say why. -->
+      <StackPanel Orientation="Horizontal" Spacing="6" IsVisible="{Binding HasShowTerminalProblem}">
+        <Path Classes="missing" Width="11" Height="11" Data="{StaticResource WarningIcon}" VerticalAlignment="Top" Margin="0,3,0,0" />
+        <TextBlock Classes="caption" Text="{Binding ShowTerminalProblem}" TextWrapping="Wrap" Width="413" />
+      </StackPanel>
       <!-- The detail above ends with the one load line (#333): the level the turning arc shows (#286, #308) and the resources that colour it (#322). -->
       <!-- Plan limits of the tab's account (#200, #210): a small table, one row per window, so remaining and used read unambiguously:
            label, a meter of the remaining share, "62 % kvar", muted "38 % använt" and the reset time. From 80 % used the row's meter

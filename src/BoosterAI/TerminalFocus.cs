@@ -9,7 +9,8 @@ namespace BoosterAI;
 /// CLI can only address a tab by index (<c>focus-tab -t</c>), never by title, and the index changes behind BoosterAI's
 /// back: a closed and reopened tab is appended and then moved (#254), the user drags tabs and opens their own. So the
 /// index is taken on every click from the window as it is (#336): the same read-only UI Automation snapshot of the tab
-/// titles and the same title matching that <see cref="TerminalOrder"/> uses. Only without a snapshot (no owned window,
+/// titles and the same title matching (also an agent's own title that ends with the tab's name, #341) and fill-in from the
+/// saved order (#338) that <see cref="TerminalOrder"/> uses. Only without a snapshot (no owned window,
 /// the read failed) is the saved order (<c>window-order</c>) used, and only for a tab it records. Where the position is
 /// not certain (the tab's title is not in the window, or a tab BoosterAI does not own shares it) nothing is focused:
 /// a wrong tab is worse than none, and the caller says so instead.
@@ -42,18 +43,25 @@ internal static class TerminalFocus
 
     /// <summary>
     /// The tab's index in a window whose tab titles are <paramref name="titles"/> (left to right), matched as
-    /// <see cref="TerminalOrder.Match"/> does (equal own titles in <paramref name="own"/>'s order). Every title counts,
-    /// also those of tabs BoosterAI does not own or does not recognise, so the index is the real one. Null when the tab
-    /// is not among them, or when more tabs show one of its titles than own tabs can claim it (a foreign tab with the same
-    /// title could be the one matched).
+    /// <see cref="TerminalOrder.Match"/> does (equal own titles in <paramref name="own"/>'s order; an agent's title ending
+    /// with the tab's name after a delimiter, #341). Every title counts, also those of tabs BoosterAI does not own or does not
+    /// recognise, so the index is the real one. Null when the tab is not among them, or when more tabs show one of its titles
+    /// than own tabs can claim it (a foreign tab with the same title could be the one matched); for a tab found by an
+    /// agent's title, every title that is or ends with one of its names counts.
     /// </summary>
-    internal static int? Locate(IReadOnlyList<string> titles, string id, IReadOnlyList<(string Id, string Title)> own)
+    internal static int? Locate(IReadOnlyList<string> titles, string id, IReadOnlyList<(string Id, string Title)> own) =>
+        Locate(titles, TerminalOrder.Match(titles, own), id, own);
+
+    /// <summary><see cref="Locate(IReadOnlyList{string}, string, IReadOnlyList{ValueTuple{string, string}})"/> on slots already matched (and possibly filled in).</summary>
+    private static int? Locate(IReadOnlyList<string> titles, IReadOnlyList<string?> slots, string id, IReadOnlyList<(string Id, string Title)> own)
     {
-        var at = TerminalOrder.Match(titles, own).IndexOf(id);
+        var at = slots.ToList().IndexOf(id);
         if (at < 0) return null;
         var names = own.Where(o => o.Id == id).Select(o => o.Title).ToHashSet(StringComparer.Ordinal);
         var claimants = own.Where(o => names.Contains(o.Title)).Select(o => o.Id).Distinct().Count();
-        return titles.Count(names.Contains) > claimants ? null : at;
+        if (names.Contains(titles[at])) return titles.Count(names.Contains) > claimants ? null : at;
+        if (!names.Any(n => TerminalOrder.NamedBy(titles[at], n))) return at; // filled in from the saved order (#338)
+        return titles.Count(t => names.Contains(t) || names.Any(n => TerminalOrder.NamedBy(t, n))) > claimants ? null : at;
     }
 
     /// <summary>
@@ -65,7 +73,9 @@ internal static class TerminalFocus
 
     /// <summary>
     /// The focus command for <paramref name="request"/>: from a fresh snapshot (<paramref name="read"/>) when there is one,
-    /// otherwise from the saved order. Takes the snapshot (about half a second), so it runs off the UI thread.
+    /// otherwise from the saved order. Tabs whose titles the snapshot does not recognise are taken from the saved order where
+    /// that is certain (<see cref="TerminalOrder.Infer"/>, as arranging does, #338/#341). Takes the snapshot (about half a
+    /// second), so it runs off the UI thread.
     /// </summary>
     internal static Resolution Resolve(Request request, Func<string, TerminalOrder.Snapshot?> read, bool windows)
     {
@@ -73,8 +83,9 @@ internal static class TerminalFocus
         if (read(request.Window) is not { } snapshot)
             return new(Build(request.Window, Saved(request.Saved, request.Live, request.Id), windows), null);
         var seen = TerminalOrder.Match(snapshot.Titles, request.Own);
-        return new(Build(request.Window, Locate(snapshot.Titles, request.Id, request.Own), windows),
-            request.Live.All(seen.Contains) ? seen : null);
+        var known = TerminalOrder.Infer(seen, TerminalOrder.Believed(request.Saved, request.Live));
+        return new(Build(request.Window, Locate(snapshot.Titles, known, request.Id, request.Own), windows),
+            request.Live.All(known.Contains) ? known : null);
     }
 
     /// <summary>
