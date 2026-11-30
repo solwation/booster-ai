@@ -1,6 +1,6 @@
 version: 0.67.0
-sv: GPU-tunga flikar syns i arbetsbågen och belastningsraden, Visa i terminalen hittar rätt flik och samtidiga svar ger rätt besked.
-en: GPU-heavy tabs show in the working arc and load line, Show in terminal finds the right tab, and concurrent answers report correctly.
+sv: Ikryssade flikar startar direkt när andra kör, återöppnade flikar hamnar rätt, Visa i terminalen hittar rätt flik och GPU syns i arbetsbågen.
+en: Ticked tabs start at once while others run, reopened tabs land in place, Show in terminal finds the right tab, and the arc shows GPU.
 
 feature: 335
 title.sv: GPU i arbetsbågen och belastningsraden
@@ -10,3 +10,12 @@ howto.en: Point at a working tab. The arc gets a purple GPU segment and the popu
 image.sv: releases/0.67.0/gpu-light.png
 image.en: releases/0.67.0/gpu-dark.png
 docs: DETAILS.md#cpu-activity
+
+feature: 339
+title.sv: Kryssa i för att starta direkt
+title.en: Tick to start at once
+howto.sv: Kryssa i en flik medan andra kör. Den startar direkt i samma terminalfönster och statusraden säger Startar … Utan körande session väljer kryssrutan som förut bara vad Start omfattar.
+howto.en: Tick a tab while others run. It starts at once in the same terminal window and the status line says Starting … Without a running session the checkbox only picks what Start includes, as before.
+image.sv: releases/0.67.0/tick-light.png
+image.en: releases/0.67.0/tick-light.png
+docs: DETAILS.md#multiple-tabs-for-one-project

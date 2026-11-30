@@ -2,11 +2,11 @@
   "releases": [
     {
       "version": "0.67.0",
-      "date": "2026-11-29",
+      "date": "2026-11-30",
       "previous": "0.66.0",
       "summary": {
-        "sv": "GPU-tunga flikar syns i arbetsbågen och belastningsraden, Visa i terminalen hittar rätt flik och samtidiga svar ger rätt besked.",
-        "en": "GPU-heavy tabs show in the working arc and load line, Show in terminal finds the right tab, and concurrent answers report correctly."
+        "sv": "Ikryssade flikar startar direkt när andra kör, återöppnade flikar hamnar rätt, Visa i terminalen hittar rätt flik och GPU syns i arbetsbågen.",
+        "en": "Ticked tabs start at once while others run, reopened tabs land in place, Show in terminal finds the right tab, and the arc shows GPU."
       },
       "features": [
         {
@@ -24,9 +24,29 @@
             "sv": "releases/0.67.0/gpu-light.png",
             "en": "releases/0.67.0/gpu-dark.png"
           }
+        },
+        {
+          "issue": 339,
+          "title": {
+            "sv": "Kryssa i för att starta direkt",
+            "en": "Tick to start at once"
+          },
+          "howto": {
+            "sv": "Kryssa i en flik medan andra kör. Den startar direkt i samma terminalfönster och statusraden säger Startar … Utan körande session väljer kryssrutan som förut bara vad Start omfattar.",
+            "en": "Tick a tab while others run. It starts at once in the same terminal window and the status line says Starting … Without a running session the checkbox only picks what Start includes, as before."
+          },
+          "docs": "DETAILS.md#multiple-tabs-for-one-project",
+          "image": {
+            "sv": "releases/0.67.0/tick-light.png",
+            "en": "releases/0.67.0/tick-light.png"
+          }
         }
       ],
       "changes": [
+        "Detect real-folder leaks in tests without comparing files another BoosterAI writes (#340)",
+        "Run the concurrent single-instance launches on their own threads (#332)",
+        "Place a reopened tab although other tabs show CLI titles (#338)",
+        "Ticking a tab while a session runs starts it at once (#339)",
         "Count a lock being deleted as busy, not failed, on Windows (#337)",
         "Colour the working arc and the load line for GPU-heavy tabs (#335)",
         "Show in terminal finds the tab's real index in the window (#336)"
