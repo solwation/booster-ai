@@ -57,9 +57,12 @@ public sealed partial class MainViewModel
             }, TaskScheduler.Default)
             .ContinueWith(t =>
             {
-                if (!t.IsCompletedSuccessfully) return;
-                if (t.Result.Seen is { } seen) session.WindowOrder = seen;
-                if (t.Result.Command is not null) { tab.ShowTerminalProblem = null; return; }
+                // A read or run that failed unexpectedly did nothing either, so it gets the same explanation (#343).
+                if (t.IsCompletedSuccessfully)
+                {
+                    if (t.Result.Seen is { } seen) session.WindowOrder = seen;
+                    if (t.Result.Command is not null) { tab.ShowTerminalProblem = null; return; }
+                }
                 ShowStatus(Loc.Format("tab.show.unknown", name));
                 // The status line alone is easily missed after a click that did nothing (#341): the row's popup says why.
                 tab.ShowTerminalProblem = Loc.Format("tab.show.unknown.peek", name);

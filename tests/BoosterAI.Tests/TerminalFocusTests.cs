@@ -301,4 +301,38 @@ public sealed class TerminalFocusTests : IDisposable
             Directory.Delete(root, recursive: true);
         }
     }
+    [Fact]
+    public async Task AFailedReadExplainsTheClickInsteadOfDoingNothing()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "bs-focus-" + Guid.NewGuid().ToString("N"));
+        var ran = new List<TerminalFocus.Command>();
+        var (run, read, windows) = (TerminalFocus.Run, TerminalOrder.Read, TerminalFocus.Windows);
+        try
+        {
+            TerminalFocus.Run = ran.Add;
+            TerminalFocus.Windows = true;
+            var session = new TabSession(root, new DateTime(2026, 1, 1, 12, 0, 3));
+            var vm = new MainViewModel(new AppConfig { Tabs = [new() { Name = "Atlas" }] });
+            var tab = vm.Tabs[0];
+            tab.Session = session; tab.Track = session.Track("tab1");
+            tab.SetState(TabState.Running, null);
+            session.WindowOrder = ["tab1"];
+            var notFound = new List<TabViewModel>();
+            vm.TerminalNotFound += notFound.Add;
+            // An unexpected failure while reading the window (#343): the click says why it did nothing.
+            TerminalOrder.Read = _ => throw new System.Runtime.InteropServices.COMException("automation fault");
+            Assert.True(vm.ShowTerminal(tab));
+            await vm.ShowTask.ContinueWith(_ => { });
+            Assert.Empty(ran);
+            Assert.StartsWith("Hittade inte Atlas i terminalfönstret", vm.Status);
+            Assert.Same(tab, Assert.Single(notFound));
+            Assert.StartsWith("Kunde inte visa Atlas i terminalen", tab.ShowTerminalProblem);
+            Assert.Equal(["tab1"], session.WindowOrder);
+        }
+        finally
+        {
+            (TerminalFocus.Run, TerminalOrder.Read, TerminalFocus.Windows) = (run, read, windows);
+            if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
+        }
+    }
 }

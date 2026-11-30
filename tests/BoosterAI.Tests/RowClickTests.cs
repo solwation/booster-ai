@@ -248,4 +248,18 @@ public sealed class RowClickTests : IDisposable
             if (File.Exists(Path.Combine(dir.FullName, "BoosterAI.slnx"))) return dir.FullName;
         throw new InvalidOperationException("Repository root not found.");
     }
+    [Fact]
+    public void AnExplanationWithoutAStatusButtonIsDroppedNotShownLater()
+    {
+        var problem = Run((window, vm, _) =>
+        {
+            // A tab whose row is not in the window (like a row in a collapsed group): no status button to open (#343).
+            var hidden = new TabViewModel(new TabConfig { Name = "Cirrus" }, vm, 99) { ShowTerminalProblem = "Kunde inte visa Cirrus i terminalen" };
+            typeof(MainWindow).GetMethod("OpenStatusPeek", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
+                .Invoke(window, [hidden]);
+            Dispatcher.UIThread.RunJobs();
+            return hidden.ShowTerminalProblem;
+        });
+        Assert.Null(problem);
+    }
 }

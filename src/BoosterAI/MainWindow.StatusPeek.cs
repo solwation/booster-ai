@@ -39,7 +39,9 @@ public partial class MainWindow
         Avalonia.Threading.Dispatcher.UIThread.Post(() =>
         {
             var target = this.GetVisualDescendants().OfType<StatusPeekButton>().FirstOrDefault(b => b.DataContext == tab);
-            if (target is null) return;
+            // No status button to open (the row is in a collapsed group): the explanation of this click must not wait for
+            // an unrelated later opening of the popup (#343).
+            if (target is null) { tab.ShowTerminalProblem = null; return; }
             target.BringIntoView();
             ShowStatusPeek(target, tab);
         }, Avalonia.Threading.DispatcherPriority.Loaded);
