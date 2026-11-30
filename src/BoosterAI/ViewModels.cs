@@ -201,8 +201,15 @@ public sealed partial class TabViewModel : Observable
         return true;
     }
 
-    /// <summary>Tooltip and accessible name of the row's Start checkbox: what ticking it means, or that unticking a running row closes it (#151, #272).</summary>
-    public string OpenTip => Loc.Format(IsAlive ? "tab.open.alive" : "tab.open.tip", Name);
+    /// <summary>
+    /// Tooltip and accessible name of the row's Start checkbox: what ticking it means, or that unticking a running row closes it
+    /// (#151, #272). While a session runs, ticking a tab that is not open starts it at once (#339), and the tip says so.
+    /// </summary>
+    public string OpenTip => Loc.Format(IsAlive ? "tab.open.alive" : StartsOnTick ? "tab.open.live" : "tab.open.tip", Name);
+    internal void RaiseOpenTip() => Raise(nameof(OpenTip));
+
+    /// <summary>Whether ticking this row now starts it (#339): a session runs and this tab has no open terminal tab.</summary>
+    internal bool StartsOnTick => !Enabled && !CanShowTerminalState && !IsClosing && !_owner.IsClosingAll && _owner.SessionRunning;
 
     /// <summary>A ticked row that is not running is the only kind Start opens; this is the one the accent fill marks.</summary>
     public bool WillStart => Enabled && !IsAlive;
@@ -400,8 +407,21 @@ public sealed partial class TabViewModel : Observable
             Raise(nameof(RowOpacity));
             Raise(nameof(UsageOpacity));
             Raise(nameof(WillStart));
+            Raise(nameof(OpenTip));
             _owner.TabsChanged();
         }
+    }
+
+    /// <summary>
+    /// The user ticked the row's checkbox. Without a running session it only joins the next Start, as before; while a session
+    /// runs (#339) a tab with no open terminal tab also starts at once through Start one tab (#198), joining the session window.
+    /// A row that is starting or running starts nothing more, so a quick second tick never opens a second tab.
+    /// </summary>
+    public void RequestTick()
+    {
+        var start = StartsOnTick;
+        Enabled = true;
+        if (start) _owner.StartTicked(this);
     }
 
     /// <summary>
@@ -1184,6 +1204,7 @@ public sealed partial class TabViewModel : Observable
         if (stateChanged) RaiseChannel();
         if (stateChanged) RaiseApproval();
         if (stateChanged) _owner.RecoveredTabChanged(this);
+        if (stateChanged) _owner.SessionTipsChanged();
         return stateChanged;
     }
 
@@ -2304,12 +2325,39 @@ public sealed partial class MainViewModel : Observable, IDisposable
     public void StartTab(TabViewModel tab)
     {
         if (IsClosingAll || !tab.CanStart) return;
+        StartOne(tab);
+    }
+
+    /// <summary>
+    /// A session runs: at least one tab is open in its terminal window (#339). Ticking a row that is not open then starts it
+    /// (see <see cref="TabViewModel.RequestTick"/>); without one, ticking only changes what the next Start includes.
+    /// </summary>
+    internal bool SessionRunning => _session is { } session && LiveRows(session).Count > 0;
+
+    /// <summary>The open tabs changed: each checkbox's tip says again whether ticking starts the tab (#339).</summary>
+    internal void SessionTipsChanged()
+    {
+        foreach (var tab in Tabs) tab.RaiseOpenTip();
+    }
+
+    /// <summary>
+    /// A row ticked while the session runs (#339): it starts at once, alone, through Start one tab's path (#198), also when an
+    /// earlier run of it has closed. A tab that is open (starting, running, or an exited CLI in its idle shell) is left alone.
+    /// </summary>
+    internal void StartTicked(TabViewModel tab)
+    {
+        if (IsClosingAll || tab.IsClosing || tab.CanShowTerminalState || !SessionRunning) return;
+        StartOne(tab, Loc.Format("status.startingTicked", tab.Name.Trim()));
+    }
+
+    private void StartOne(TabViewModel tab, string success = "")
+    {
         var config = tab.ToConfig(forLaunch: true);
         config.Enabled = true;
         var cfg = new AppConfig { WslDistro = _cfg.WslDistro, LinuxTerminal = _cfg.LinuxTerminal, ZoomPercent = _cfg.ZoomPercent, Tabs = [config] };
         var error = Start(cfg, [(tab, config)], _session?.WindowName);
         Save();
-        ShowLaunchOutcome(error, cfg.Tabs, () => StartTab(tab));
+        ShowLaunchOutcome(error, cfg.Tabs, () => { if (success == "") StartTab(tab); else StartTicked(tab); }, success);
     }
 
     /// <summary>An in-place restart starts the CLI with the current settings, like a new start (#291: recorded with SaveFlags).</summary>

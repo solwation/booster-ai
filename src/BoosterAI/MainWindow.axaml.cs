@@ -647,13 +647,13 @@ public partial class MainWindow : ZoomableWindow
     }
 
     /// <summary>
-    /// The row's checkbox (#272), bound one way so that only this decides: ticking includes the tab at Start; unticking a running
-    /// tab closes it, after a question when it is not resting. Cancel restores the tick without touching the config.
+    /// The row's checkbox (#272), bound one way so that only this decides: ticking includes the tab at Start, and starts it at once
+    /// while a session runs (#339); unticking a running tab closes it, after a question when it is not resting. Cancel restores the tick without touching the config.
     /// </summary>
     private async void OnEnabledClick(object? sender, RoutedEventArgs e)
     {
         if (sender is not CheckBox box || box.DataContext is not TabViewModel tab) return;
-        if (box.IsChecked == true) { tab.Enabled = true; return; }
+        if (box.IsChecked == true) { tab.RequestTick(); return; }
         if (tab.RequestUntick() != UntickOutcome.Confirm) return;
         switch (await new ConfirmCloseTabWindow(CloseTabQuestion.For(tab, _vm.Tabs)).ShowDialog<CloseTabChoice>(this))
         {
