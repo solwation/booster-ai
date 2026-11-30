@@ -1,6 +1,19 @@
 {
   "releases": [
     {
+      "version": "0.67.2",
+      "date": "2026-11-30",
+      "previous": "0.67.1",
+      "summary": {
+        "sv": "Visa i terminalen förklarar nu även oväntade fel, och ett gammalt besked dyker inte längre upp i en senare popup.",
+        "en": "Show in terminal now also explains unexpected failures, and a stale message no longer appears in a later popup."
+      },
+      "features": [],
+      "changes": [
+        "Show in terminal explains an unexpected failure and drops an explanation with no popup to open (#343)"
+      ]
+    },
+    {
       "version": "0.67.1",
       "date": "2026-11-30",
       "previous": "0.67.0",

@@ -1,12 +1,3 @@
-version: 0.67.1
-sv: Ett klick på en rad växlar nu till fliken även medan agenten arbetar och visar sin egen titel, och annars säger popupen varför.
-en: A click on a row now switches to its tab even while the agent works and shows its own title; otherwise the popup says why.
-
-feature: 341
-title.sv: Visa i terminalen även när agenten arbetar
-title.en: Show in terminal while the agent works
-howto.sv: Klicka på raden för en flik där agenten arbetar. Terminalen växlar dit även när fliken visar agentens titel, till exempel ⠙ /orkester | projekt. Hittas fliken inte öppnas statuspopupen med förklaringen.
-howto.en: Click the row of a tab whose agent is working. The terminal switches to it even when the tab shows the agent's title, such as ⠙ /orkester | project. If the tab cannot be found, the status popup opens with the reason.
-image.sv: releases/0.67.1/show-light.png
-image.en: releases/0.67.1/show-dark.png
-docs: DETAILS.md#terminal-tab-order
+version: 0.67.2
+sv: Visa i terminalen förklarar nu även oväntade fel, och ett gammalt besked dyker inte längre upp i en senare popup.
+en: Show in terminal now also explains unexpected failures, and a stale message no longer appears in a later popup.
