@@ -22,21 +22,30 @@ public sealed class ConfigIsolationTests
     [Fact]
     public void EveryWayIntoTheRealFolderThrows()
     {
-        Assert.Throws<InvalidOperationException>(() => ConfigStore.Guard(ConfigStore.RealPath));
-        Assert.Throws<InvalidOperationException>(() => ConfigStore.Guard(TestConfig.RealFolder));
-        Assert.Throws<InvalidOperationException>(() => ConfigStore.Guard(Path.Combine(TestConfig.RealFolder, "releases-cache", "releases.json")));
-        Assert.Throws<InvalidOperationException>(() => ConfigStore.UseFile(ConfigStore.RealPath));
-        Assert.Throws<InvalidOperationException>(() => Installer.WriteConfig(ConfigStore.RealPath, null, []));
+        Assert.Throws<InvalidOperationException>(() => TestConfig.Probe(() => ConfigStore.Guard(ConfigStore.RealPath)));
+        Assert.Throws<InvalidOperationException>(() => TestConfig.Probe(() => ConfigStore.Guard(TestConfig.RealFolder)));
+        Assert.Throws<InvalidOperationException>(() => TestConfig.Probe(() => ConfigStore.Guard(Path.Combine(TestConfig.RealFolder, "releases-cache", "releases.json"))));
+        Assert.Throws<InvalidOperationException>(() => TestConfig.Probe(() => { ConfigStore.UseFile(ConfigStore.RealPath); return 0; }));
+        Assert.Throws<InvalidOperationException>(() => TestConfig.Probe(() => { Installer.WriteConfig(ConfigStore.RealPath, null, []); return 0; }));
         // A sibling folder that only shares the prefix is not the real folder.
         var sibling = TestConfig.RealFolder + "-other";
         Assert.Equal(sibling, ConfigStore.Guard(sibling));
     }
 
     [Fact]
-    public void TheRealFolderIsUnchangedSinceTheRunStarted()
+    public void NoTestAccessedTheRealFolderUnexpectedly()
     {
-        var now = TestConfig.Snapshot(TestConfig.RealFolder);
-        if (TestConfig.RealFolderAtStart is null) Assert.Null(now);
-        else Assert.Equal(TestConfig.RealFolderAtStart, now);
+        // Not a snapshot of the real folder: the user's own BoosterAI writes there concurrently (#340).
+        Assert.Empty(TestConfig.Blocks.Unexpected);
+    }
+
+    [Fact]
+    public void ABlockedAccessOutsideAProbeIsReportedAsALeak()
+    {
+        var log = new TestConfig.BlockLog();
+        log.Record("probe", probing: true);
+        Assert.Empty(log.Unexpected);
+        log.Record(ConfigStore.RealPath, probing: false);
+        Assert.Equal([ConfigStore.RealPath], log.Unexpected);
     }
 }

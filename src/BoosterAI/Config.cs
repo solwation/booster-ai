@@ -198,6 +198,9 @@ public static class ConfigStore
     /// </summary>
     internal static string? ForbiddenFolder { get; set; }
 
+    /// <summary>Called with the path whenever <see cref="Guard"/> blocks an access; lets the test assembly notice blocked leaks even if the caller swallows the exception.</summary>
+    internal static Action<string>? OnBlocked { get; set; }
+
     /// <summary>Returns <paramref name="path"/>, or throws when it lies in <see cref="ForbiddenFolder"/>.</summary>
     internal static string Guard(string path)
     {
@@ -207,7 +210,10 @@ public static class ConfigStore
             var folder = System.IO.Path.TrimEndingDirectorySeparator(System.IO.Path.GetFullPath(forbidden));
             var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
             if (full.Equals(folder, comparison) || full.StartsWith(folder + System.IO.Path.DirectorySeparatorChar, comparison))
+            {
+                OnBlocked?.Invoke(full);
                 throw new InvalidOperationException("Access to the real BoosterAI config folder is blocked: " + full);
+            }
         }
         return path;
     }
