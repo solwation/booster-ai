@@ -162,7 +162,8 @@ internal static class Program
                     + TerminalFocus.Describe(TerminalOrder.Build("BoosterAI-<session>", swapped, null)!));
             }
             Console.WriteLine("terminal order: Windows only; reads the window's tab titles by UI Automation (hidden powershell.exe) when BoosterAI owns the window, "
-                + "else uses <session>/window-order; off when Windows Terminal's newTabPosition is afterCurrentTab; Linux terminals keep their own order");
+                + "else uses <session>/window-order; off when Windows Terminal's newTabPosition is afterCurrentTab; decisions in <session>/terminal-order.log; "
+                + "Linux terminals keep their own order");
             if (!OperatingSystem.IsWindows())
                 Console.WriteLine($"linux terminal: {cfg.LinuxTerminal} -> " + (cfg.LinuxTerminal != "auto" ? cfg.LinuxTerminal
                     : Launcher.LinuxTerminals.Skip(1).FirstOrDefault(Launcher.OnPath) ?? "(none found)"));

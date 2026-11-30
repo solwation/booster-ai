@@ -114,7 +114,9 @@ public sealed partial class MainViewModel
             var titles = rows.ToDictionary(r => r.TrackId!, TitlesOf);
             var fresh = launched.Where(desired.Contains).ToList();
             var window = session.WindowName;
-            work.Add((session, () => TerminalOrder.ArrangeWindow(window, believed, desired, titles, fresh, fresh.FirstOrDefault(), Thread.Sleep)));
+            var directory = session.Directory;
+            work.Add((session, () => TerminalOrder.ArrangeWindow(window, believed, desired, titles, fresh, fresh.FirstOrDefault(), Thread.Sleep,
+                line => TerminalOrder.Log(directory, line))));
         }
         if (work.Count == 0) return;
         var previous = ArrangeTask;

@@ -204,6 +204,111 @@ public sealed class TerminalOrderTests : IDisposable
     }
 
     [Fact]
+    public void UnrecognisedTitlesAreTakenFromTheBelievedWindowOnlyWhenItsShapeIsUnchanged()
+    {
+        // Same count, every recognised tab where it is believed: the unrecognised slots are the tabs believed there.
+        Assert.Equal(["tab1", "tab2", null, "tab4"], TerminalOrder.Infer(["tab1", null, null, null], ["tab1", "tab2", null, "tab4"]));
+        // A tab believed elsewhere is not taken twice.
+        Assert.Equal(["tab2", null], TerminalOrder.Infer(["tab2", null], ["tab2", "tab2"]));
+        // Another tab count (the user opened or closed one), a recognised tab elsewhere, or nothing recognised: no guess.
+        Assert.Equal(["tab1", null, null], TerminalOrder.Infer(["tab1", null, null], ["tab1", "tab2"]));
+        Assert.Equal([null, "tab1", null], TerminalOrder.Infer([null, "tab1", null], ["tab1", "tab2", "tab3"]));
+        Assert.Equal([null, null], TerminalOrder.Infer([null, null], ["tab1", "tab2"]));
+    }
+
+    [Fact]
+    public void ReopenedTabIsPlacedAlthoughTheTabsAfterItShowCliTitles()
+    {
+        // #338: Atlas, Borealis and Cirrus run; Borealis and Cirrus show titles their CLIs set. Delta's row is second; it was
+        // reopened and appended. Before, the two CLI-titled tabs counted as foreign and Delta seemed in place: nothing moved.
+        TerminalOrder.Read = _ => new(["Atlas", "⠋ codex", "✳ Working", "Delta"], 0);
+        var log = new List<string>();
+        var outcome = TerminalOrder.ArrangeWindow("w", ["tab1", "tab2", "tab3", "tab4"], ["tab1", "tab4", "tab2", "tab3"],
+            Titles(("tab1", "Atlas"), ("tab2", "Borealis"), ("tab3", "Cirrus"), ("tab4", "Delta")), ["tab4"], "tab4", _ => { }, log.Add);
+        Assert.Equal(["tab1", "tab4", "tab2", "tab3"], outcome.Slots);
+        Assert.Equal(["-w", "w", "focus-tab", "-t", "1", ";", "move-pane", "-t", "9999", ";", "focus-tab", "-t", "1", ";", "move-pane", "-t", "9999",
+            ";", "focus-tab", "-t", "1"], Assert.Single(_ran).Args);
+        Assert.Contains(log, l => l.Contains("seen=tab1,-,-,tab4") && l.Contains("known=tab1,tab2,tab3,tab4") && l.Contains("\"⠋ codex\""));
+        Assert.Contains(log, l => l.Contains("sent: wt.exe -w w focus-tab -t 1"));
+    }
+
+    [Fact]
+    public void ReopenedTabShowingItsCliTitleIsFoundWhereItWasAppended()
+    {
+        // The reopened tab's CLI already set its title, and a tab before it shows one too (the window of the report).
+        TerminalOrder.Read = _ => new(["⠋ codex", "kvarteret", "booster", "untappd", "• codex"], 0);
+        var outcome = TerminalOrder.ArrangeWindow("w", ["tab23", "tab20", "tab21", "tab22", "tab24"], ["tab23", "tab24", "tab20", "tab21", "tab22"],
+            Titles(("tab23", "mlqs"), ("tab24", "lunden"), ("tab20", "kvarteret"), ("tab21", "booster"), ("tab22", "untappd")), ["tab24"], "tab24", _ => { });
+        Assert.Equal(["tab23", "tab24", "tab20", "tab21", "tab22"], outcome.Slots);
+        Assert.Equal(Apply(["tab23", "tab20", "tab21", "tab22", "tab24"], [1, 1, 1]), outcome.Slots);
+        Assert.Equal(["-w", "w", "focus-tab", "-t", "1", ";", "move-pane", "-t", "9999", ";", "focus-tab", "-t", "1", ";", "move-pane", "-t", "9999",
+            ";", "focus-tab", "-t", "1", ";", "move-pane", "-t", "9999", ";", "focus-tab", "-t", "1"], Assert.Single(_ran).Args);
+    }
+
+    [Fact]
+    public void SeveralReopenedTabsAreAllPlaced()
+    {
+        // Restart all reopened Atlas and Cirrus (rows 1 and 3) after Borealis, which shows a CLI title, and the user's PowerShell tab.
+        TerminalOrder.Read = _ => new(["✳ Claude", "PowerShell", "Atlas", "Cirrus"], 1);
+        var outcome = TerminalOrder.ArrangeWindow("w", ["tab2", null, "tab4", "tab5"], ["tab4", "tab2", "tab5"],
+            Titles(("tab4", "Atlas"), ("tab2", "Borealis"), ("tab5", "Cirrus")), ["tab4", "tab5"], "tab4", _ => { });
+        // Borealis to the end, then Cirrus behind it; the PowerShell tab is never moved.
+        Assert.Equal([null, "tab4", "tab2", "tab5"], outcome.Slots);
+        Assert.Equal(["-w", "w", "focus-tab", "-t", "0", ";", "move-pane", "-t", "9999", ";", "focus-tab", "-t", "2", ";", "move-pane", "-t", "9999",
+            ";", "focus-tab", "-t", "1"], Assert.Single(_ran).Args);
+    }
+
+    [Fact]
+    public void UncertainWindowLeavesTheReopenedTabLastAndMovesNothing()
+    {
+        // The user opened a tab since BoosterAI last saw the window, so the CLI-titled tabs cannot be told apart from it.
+        var reads = 0;
+        TerminalOrder.Read = _ => { reads++; return new(["Atlas", "⠋ codex", "PowerShell", "✳ Working", "Delta"], 4); };
+        var log = new List<string>();
+        var outcome = TerminalOrder.ArrangeWindow("w", ["tab1", "tab2", "tab3", "tab4"], ["tab1", "tab4", "tab2", "tab3"],
+            Titles(("tab1", "Atlas"), ("tab2", "Borealis"), ("tab3", "Cirrus"), ("tab4", "Delta")), ["tab4"], "tab4", _ => { }, log.Add);
+        Assert.Null(outcome.Slots);
+        Assert.Empty(_ran);
+        Assert.Equal(4, reads);
+        Assert.Contains(log, l => l.Contains("unplaced=tab2,tab3"));
+        Assert.Contains(log, l => l.Contains("skipped: an unrecognised tab would be passed"));
+
+        // Once the status poll has restored the names, the next snapshot recognises them and the tab is placed.
+        reads = 0;
+        TerminalOrder.Read = _ => ++reads < 2 ? new(["Atlas", "⠋ codex", "PowerShell", "✳ Working", "Delta"], 4) : new(["Atlas", "Borealis", "PowerShell", "Cirrus", "Delta"], 4);
+        outcome = TerminalOrder.ArrangeWindow("w", ["tab1", "tab2", "tab3", "tab4"], ["tab1", "tab4", "tab2", "tab3"],
+            Titles(("tab1", "Atlas"), ("tab2", "Borealis"), ("tab3", "Cirrus"), ("tab4", "Delta")), ["tab4"], "tab4", _ => { });
+        Assert.Equal(["tab1", null, "tab4", "tab2", "tab3"], outcome.Slots);
+        Assert.Single(_ran);
+    }
+
+    [Fact]
+    public void UnrecognisedTabBeforeTheReopenedOneDoesNotStopIt()
+    {
+        // A CLI-titled tab whose row comes first stays first whatever it is; the window changed shape, so it is not inferred.
+        TerminalOrder.Read = _ => new(["⠋ codex", "PowerShell", "Borealis", "Cirrus"], 0);
+        var outcome = TerminalOrder.ArrangeWindow("w", ["tab1", "tab2", "tab3"], ["tab1", "tab3", "tab2"],
+            Titles(("tab1", "Atlas"), ("tab2", "Borealis"), ("tab3", "Cirrus")), ["tab3"], "tab3", _ => { });
+        Assert.Equal([null, null, "tab3", "tab2"], outcome.Slots);
+        Assert.Equal(["-w", "w", "focus-tab", "-t", "2", ";", "move-pane", "-t", "9999", ";", "focus-tab", "-t", "2"], Assert.Single(_ran).Args);
+    }
+
+    [Fact]
+    public void ArrangeDecisionsAreLoggedInTheSessionFolder()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "bs-orderlog-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            TerminalOrder.Appends = () => false;
+            TerminalOrder.ArrangeWindow("w", ["tab2", "tab1"], ["tab1", "tab2"], Titles(("tab1", "A"), ("tab2", "B")), [], null, _ => { }, l => TerminalOrder.Log(dir, l));
+            var line = Assert.Single(File.ReadAllLines(Path.Combine(dir, TerminalOrder.LogFile)));
+            Assert.Matches(@"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z arrange window=w desired=tab1,tab2 fresh= skipped: newTabPosition is afterCurrentTab$", line);
+        }
+        finally { Directory.Delete(dir, recursive: true); }
+    }
+
+    [Fact]
     public void WithoutSnapshotTheBelievedOrderIsUsed()
     {
         var outcome = TerminalOrder.ArrangeWindow("w", ["tab1", "tab2"], ["tab2", "tab1"], Titles(("tab1", "A"), ("tab2", "B")), ["tab2"], null, _ => { });

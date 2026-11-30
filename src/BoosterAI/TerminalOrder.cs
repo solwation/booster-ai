@@ -245,32 +245,103 @@ internal static class TerminalOrder
     internal sealed record Outcome(IReadOnlyList<string?>? Slots, bool Ran);
 
     /// <summary>
+    /// The snapshot's slots with the tabs it could not name filled in from <paramref name="believed"/> (#338): a CLI may
+    /// set its own tab title (Codex does, also in a tab just reopened), and such a tab looks foreign until the status poll
+    /// restores the name. When the window has as many tabs as BoosterAI believes and every tab the snapshot did recognise
+    /// sits where it is believed to be, the window has not changed shape, so an unrecognised slot is the tab believed
+    /// there (or the user's own tab when that is what is believed). Otherwise nothing is filled in.
+    /// </summary>
+    internal static List<string?> Infer(IReadOnlyList<string?> seen, IReadOnlyList<string?> believed)
+    {
+        var known = seen.ToList();
+        if (seen.Count != believed.Count || !seen.Any(s => s is not null)) return known;
+        for (var i = 0; i < seen.Count; i++)
+            if (seen[i] is { } id && believed[i] != id) return known;
+        for (var i = 0; i < known.Count; i++)
+            if (known[i] is null && believed[i] is { } b && !seen.Contains(b)) known[i] = b;
+        return known;
+    }
+
+    /// <summary>
+    /// The own tabs that make <paramref name="window"/>'s plan unsafe: a tab in <paramref name="desired"/> that is not in the
+    /// window as known (its title was not recognised) stays where it is, so every tab moved to the end, and every tab just
+    /// appended (<paramref name="fresh"/>), must belong after it. Otherwise the plan would put a tab before one it belongs
+    /// after, and nothing is moved.
+    /// </summary>
+    internal static List<string> Unplaced(IReadOnlyList<string?> window, IReadOnlyList<string> desired, IReadOnlyCollection<string> fresh)
+    {
+        var plan = Arrange(window, desired);
+        var after = plan.Moves.Count == 0 ? fresh.ToList()
+            : plan.Slots.Skip(plan.Slots.Count - plan.Moves.Count).OfType<string>().Concat(fresh).ToList();
+        var rank = desired.Distinct().Select((id, i) => (id, i)).ToDictionary(x => x.id, x => x.i);
+        int Rank(string id) => rank.GetValueOrDefault(id, -1);
+        return desired.Distinct().Where(id => !window.Contains(id) && after.Any(a => Rank(a) < Rank(id))).ToList();
+    }
+
+    /// <summary>
     /// Arranges one session window: reads it (<see cref="Read"/>) or, without a snapshot, takes <paramref name="believed"/>,
-    /// plans the moves for <paramref name="desired"/> and runs them. <paramref name="mustSee"/> are tabs just launched:
-    /// the snapshot is retried until they show, and nothing moves if they never do. Afterwards the tab
-    /// <paramref name="focusId"/> is shown, otherwise the tab that was selected before. Runs off the UI thread.
+    /// plans the moves for <paramref name="desired"/> and runs them. Tabs whose titles the snapshot does not recognise are
+    /// taken from <paramref name="believed"/> where that is certain (<see cref="Infer"/>). <paramref name="mustSee"/> are tabs
+    /// just launched: the snapshot is retried until they show, and nothing moves if they never do; the same holds while an
+    /// unrecognised own tab would end up on the wrong side of a moved one (<see cref="Unplaced"/>). Afterwards the tab
+    /// <paramref name="focusId"/> is shown, otherwise the tab that was selected before. <paramref name="log"/> gets one line
+    /// per snapshot and one for the decision. Runs off the UI thread.
     /// </summary>
     internal static Outcome ArrangeWindow(string window, IReadOnlyList<string?> believed, IReadOnlyList<string> desired,
-        IReadOnlyDictionary<string, IReadOnlyList<string>> titles, IReadOnlyCollection<string> mustSee, string? focusId, Action<TimeSpan> sleep)
+        IReadOnlyDictionary<string, IReadOnlyList<string>> titles, IReadOnlyCollection<string> mustSee, string? focusId, Action<TimeSpan> sleep,
+        Action<string>? log = null)
     {
-        if (!Appends()) return new(null, false);
+        log ??= _ => { };
+        var head = $"arrange window={window} desired={Ids(desired)} fresh={Ids(mustSee)}";
+        if (!Appends()) { log(head + " skipped: newTabPosition is afterCurrentTab"); return new(null, false); }
         IReadOnlyList<string?> slots = believed;
         int? selected = null;
         var own = believed.OfType<string>().Concat(desired).Distinct().Where(titles.ContainsKey)
             .SelectMany(id => titles[id].Select(title => (id, title))).ToList();
-        for (var attempt = 0; ; attempt++)
+        for (var attempt = 1; ; attempt++)
         {
-            if (Read(window) is not { } snapshot) break;
+            if (Read(window) is not { } snapshot) { log(head + $" no snapshot, believed={Ids(believed)}"); break; }
             var seen = Match(snapshot.Titles, own);
-            if (mustSee.All(seen.Contains)) { slots = seen; selected = snapshot.Selected; break; }
-            if (attempt == 3) return new(null, false);
+            var known = Infer(seen, believed);
+            var missing = mustSee.Where(id => !known.Contains(id)).ToList();
+            var unplaced = missing.Count == 0 ? Unplaced(known, desired, mustSee) : [];
+            log(head + $" snapshot={attempt} titles={JsonSerializer.Serialize(snapshot.Titles, LogJson)} seen={Ids(seen)} believed={Ids(believed)} known={Ids(known)}"
+                + (missing.Count > 0 ? $" missing={Ids(missing)}" : "") + (unplaced.Count > 0 ? $" unplaced={Ids(unplaced)}" : ""));
+            if (missing.Count == 0 && unplaced.Count == 0) { slots = known; selected = snapshot.Selected; break; }
+            if (attempt == 4)
+            {
+                log(head + " skipped: " + (missing.Count > 0 ? "a new tab was not found" : "an unrecognised tab would be passed") + ", nothing moved");
+                return new(null, false);
+            }
             sleep(TimeSpan.FromMilliseconds(1500));
         }
         var plan = Arrange(slots, desired);
         var focus = focusId is not null && plan.Slots.IndexOf(focusId) is var at and >= 0 ? at : plan.After(selected);
         var command = Build(window, plan, focus);
+        log(head + (command is null ? " in order, nothing moved" : " sent: " + TerminalFocus.Describe(command)) + $" result={Ids(plan.Slots)}");
         if (command is not null) Run(command);
         return new(plan.Slots, command is not null);
+    }
+
+    /// <summary>Ids for the log: comma-separated, <see cref="ForeignMark"/> for a tab BoosterAI does not own or recognise.</summary>
+    private static string Ids(IEnumerable<string?> ids) => string.Join(',', ids.Select(i => i ?? ForeignMark));
+
+    /// <summary>Titles in the log as written, not \u-escaped.</summary>
+    private static readonly JsonSerializerOptions LogJson = new() { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+
+    /// <summary>The session folder's record of arrange decisions (#338), one line each.</summary>
+    internal const string LogFile = "terminal-order.log";
+
+    /// <summary>Appends a timestamped line to <see cref="LogFile"/> in <paramref name="directory"/>; a long log starts over (the previous kept as .1).</summary>
+    internal static void Log(string directory, string line)
+    {
+        var path = Path.Combine(directory, LogFile);
+        try
+        {
+            if (new FileInfo(path) is { Exists: true, Length: > 256 * 1024 }) File.Move(path, path + ".1", overwrite: true);
+            File.AppendAllText(path, DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ", CultureInfo.InvariantCulture) + " " + line + "\n");
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { /* diagnostics only */ }
     }
 
     /// <summary>Runs the command and waits briefly for wt.exe to hand it over; tests replace it so no terminal is touched.</summary>
