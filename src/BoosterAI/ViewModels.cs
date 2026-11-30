@@ -1684,9 +1684,15 @@ public sealed partial class MainViewModel : Observable, IDisposable
 
     /// <summary>
     /// The rows the list shows (#345). With <see cref="HideUnchecked"/> on, a row whose checkbox is unticked is hidden, a subtab
-    /// by its own box; a running (or starting) tab stays visible whatever its box says.
+    /// by its own box; a running (or starting) tab stays visible whatever its box says. A project row stays while any of its
+    /// subtabs is shown, so the group card keeps its own top edge and the subtab its project (#346).
     /// </summary>
-    private TabViewModel[] ShownTabs() => HideUnchecked ? Tabs.Where(t => t.Enabled || t.IsAlive).ToArray() : Tabs.ToArray();
+    private TabViewModel[] ShownTabs()
+    {
+        if (!HideUnchecked) return Tabs.ToArray();
+        static bool Own(TabViewModel t) => t.Enabled || t.IsAlive;
+        return Tabs.Where(t => Own(t) || (t.IsProject && Tabs.Any(s => s.Parent == t && Own(s)))).ToArray();
+    }
 
     /// <summary>The "Hide unchecked" toggle in the top bar (#345). Saved at once, like the window zoom.</summary>
     public bool HideUnchecked

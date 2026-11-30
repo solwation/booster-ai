@@ -47,6 +47,20 @@ public sealed class HideUncheckedTests : IDisposable
     }
 
     [Fact]
+    public void AnUncheckedProjectStaysWhileOneOfItsSubtabsIsShown()
+    {
+        var cfg = Config(hide: true);
+        cfg.Tabs[0].Enabled = false;
+        var vm = new MainViewModel(cfg);
+        Assert.Equal(["Atlas", "Atlas api", "Ceres"], Shown(vm)); // #346: the card keeps its project row
+        vm.Tabs.Single(t => t.Name == "Atlas api").Enabled = false;
+        Assert.Equal(["Ceres"], Shown(vm));
+        var docs = vm.Tabs.Single(t => t.Name == "Atlas docs");
+        docs.SetState(TabState.Running, null);
+        Assert.Equal(["Atlas", "Atlas docs", "Ceres"], Shown(vm));
+    }
+
+    [Fact]
     public void ARunningTabStaysVisibleWhileUnchecked()
     {
         var vm = new MainViewModel(Config(hide: true));
