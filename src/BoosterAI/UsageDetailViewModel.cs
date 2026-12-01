@@ -34,6 +34,7 @@ public sealed partial class UsageDetailViewModel : Observable, IDisposable
         _span = Spans[0];
         Tab.PropertyChanged += OnTabChanged;
         StartMessages();
+        EnsureCommand();
     }
 
     public TabViewModel Tab { get; }
@@ -128,5 +129,6 @@ public sealed partial class UsageDetailViewModel : Observable, IDisposable
         Tab.PropertyChanged -= OnTabChanged;
         Tab.PropertyChanged -= OnResourcesChanged;
         StopMessages();
+        StopCommand();
     }
 }

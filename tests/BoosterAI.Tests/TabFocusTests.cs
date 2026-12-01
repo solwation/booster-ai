@@ -372,8 +372,8 @@ public sealed class TabFocusTests : IDisposable
     }
 
     /// <summary>
-    /// Which tabs run under bs_pty (#307): every interactive agent, with input requests ("input") only for an interactive claude with
-    /// auto-clear or the orchestra on, and focus-only ("focus") for all others; Run once and shell tabs never.
+    /// Which tabs run under bs_pty (#307): every interactive agent, with input requests ("input") for every interactive claude (#353:
+    /// before, only with auto-clear or the orchestra on), and focus-only ("focus") for all others; Run once and shell tabs never.
     /// </summary>
     [Fact]
     public void EveryInteractiveAgentRunsUnderBsPtyAndOnlyClaudeTakesRequests()
@@ -383,9 +383,9 @@ public sealed class TabFocusTests : IDisposable
         var claude = new TabConfig { Llm = "claude" };
         Assert.Contains("' input && ", Launcher.TabScript(claude, track: on));
         Assert.Contains("' input && ", Launcher.TabScript(new TabConfig { Llm = "claude", Orkester = true }, track: off));
-        Assert.Contains("' focus && ", Launcher.TabScript(claude, track: off));
-        Assert.Contains("' focus || {", Launcher.RestartScript(claude, off, resume: true));
-        Assert.Contains("' focus && ", Launcher.TabScript(claude, InstallPrompt, off));
+        Assert.Contains("' input && ", Launcher.TabScript(claude, track: off));
+        Assert.Contains("' input || {", Launcher.RestartScript(claude, off, resume: true));
+        Assert.Contains("' input && ", Launcher.TabScript(claude, InstallPrompt, off));
         foreach (var llm in new[] { "codex", "agy", "aider", "interpreter", "openhands" })
             foreach (var track in new[] { on, off })
                 foreach (var orkester in new[] { false, true })
@@ -425,7 +425,6 @@ public sealed class TabFocusTests : IDisposable
     [InlineData("codex", true, false, true)]
     [InlineData("agy", true, true, true)]
     [InlineData("aider", false, false, true)]
-    [InlineData("claude", false, false, true)]
     [InlineData("codex", true, false, false)]
     public void FocusOnlyTabsLogFocusAndTypingButTakeNoRequests(string llm, bool autoClear, bool orkester, bool python)
     {

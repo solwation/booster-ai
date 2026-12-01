@@ -942,6 +942,9 @@
   <Style Selector="TextBlock.detail-value.blocked"><Setter Property="Foreground" Value="{DynamicResource AgentBlockedTextBrush}" /></Style>
   <!-- #351: an answered question's answer, under its text. -->
   <Style Selector="TextBlock.answer-line"><Setter Property="Foreground" Value="{DynamicResource SuccessBrush}" /></Style>
+  <!-- #353: the command box's receipt and why its text waits: typed in green, skipped or waiting in the warning colour. -->
+  <Style Selector="TextBlock.command-ok"><Setter Property="Foreground" Value="{DynamicResource SuccessBrush}" /></Style>
+  <Style Selector="TextBlock.command-warn"><Setter Property="Foreground" Value="{DynamicResource WarningBrush}" /></Style>
 
   <!-- Button system (#148): boost (Starta only), primary (at most one per view: the view's task), secondary (the
        default look, also for plain buttons via the Fluent keys in App.axaml), danger (a dangerous path beside a safe

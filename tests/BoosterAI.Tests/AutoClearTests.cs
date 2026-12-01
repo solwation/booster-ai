@@ -282,7 +282,8 @@ public class AutoClearConfigTests
         Assert.Contains("' input || {", Launcher.RestartScript(claude, on, resume: true));
         Assert.Contains(" input", Launcher.TabScript(claude, track: off));
         Assert.Contains(" input", Launcher.RestartScript(claude, off, resume: false));
-        Assert.DoesNotContain(" input", Launcher.TabScript(new TabConfig { Llm = "claude" }, track: off));
+        // #353: every interactive claude takes requests now (the usage detail view's command box), with or without auto-clear.
+        Assert.Contains("' input && ", Launcher.TabScript(new TabConfig { Llm = "claude" }, track: off));
         // Run once streams (bs_stream); codex, agy and shells are never typed into.
         Assert.DoesNotContain(" input", Launcher.TabScript(claude.WithOnce(), track: on));
         foreach (var llm in new[] { "codex", "agy", Catalog.ShellOnly })

@@ -16,6 +16,8 @@ public partial class UsageDetailView : UserControl
     {
         InitializeComponent();
         AddHandler(KeyDownEvent, OnKey, RoutingStrategies.Bubble);
+        // Tunnel: the TextBox inserts a new line for Enter itself (AcceptsReturn) before a bubbling handler would see the key.
+        CommandBox.AddHandler(KeyDownEvent, OnCommandKeyDown, RoutingStrategies.Tunnel);
     }
 
     internal event Action? BackRequested;
@@ -68,6 +70,20 @@ public partial class UsageDetailView : UserControl
         e.Handled = true;
         item.SendFreeText();
     }
+
+    // #353: Enter sends (or queues), Shift+Enter is a new line; text typed later than the receipt stays in the box.
+    internal static bool SendsOn(Key key, KeyModifiers modifiers) => key == Key.Enter && modifiers == KeyModifiers.None;
+
+    private void OnCommandKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (!SendsOn(e.Key, e.KeyModifiers) || DataContext is not UsageDetailViewModel vm) return;
+        e.Handled = true;
+        vm.SendCommand();
+    }
+
+    private void OnCommandSend(object? sender, RoutedEventArgs e) => (DataContext as UsageDetailViewModel)?.SendCommand();
+
+    private void OnCommandCancel(object? sender, RoutedEventArgs e) => (DataContext as UsageDetailViewModel)?.CancelCommand();
 
     /// <summary>
     /// The view opens with the focus on Tillbaka, so the keyboard starts at the top; its focus frame shows only when the keyboard
