@@ -1247,5 +1247,16 @@
   "currency.EUR": "EUR – euro",
   "currency.NOK": "NOK – norska kronor",
   "currency.DKK": "DKK – danska kronor",
-  "currency.GBP": "GBP – brittiska pund"
+  "currency.GBP": "GBP – brittiska pund",
+  "usage.title": "Användning över tid",
+  "usage.span.hours": "Senaste {0} h",
+  "usage.span.day": "Senaste dygnet",
+  "usage.span.days": "Senaste {0} dygnen",
+  "usage.now": "nu",
+  "usage.legend.start": "Flik startad",
+  "usage.burn.recent": "{0} %/h senaste timmen",
+  "usage.burn.none": "ingen förbrukning senaste timmen",
+  "usage.burn.normal": "normalt {0} %/h",
+  "usage.burn.unusual": "{0}× det normala",
+  "usage.pending": "Användningsgrafen visas när fler avläsningar har sparats."
 }

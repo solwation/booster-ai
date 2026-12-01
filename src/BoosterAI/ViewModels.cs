@@ -521,7 +521,8 @@ public sealed partial class TabViewModel : Observable
         Raise(nameof(Llms));
         Raise(nameof(AgentChoices));
         Raise(nameof(SelectedAgentChoice));
-        foreach (var n in new[] { nameof(HasPeekLimit), nameof(PeekLimitWarn), nameof(PeekLimitRows), nameof(PeekLimitAge), nameof(HasPeekLimitAge), nameof(PeekLimitName), nameof(PeekResetsText), nameof(HasPeekResets), nameof(PeekResetHint), nameof(HasPeekResetHint), nameof(HasPeekBlock), nameof(StatusActionName), nameof(StatusDisplay), nameof(PeekLimitMissing), nameof(HasPeekLimitMissing) }) Raise(n);
+        foreach (var n in new[] { nameof(HasPeekLimit), nameof(PeekLimitWarn), nameof(PeekLimitRows), nameof(PeekLimitAge), nameof(HasPeekLimitAge), nameof(PeekLimitName), nameof(PeekResetsText), nameof(HasPeekResets), nameof(PeekResetHint), nameof(HasPeekResetHint), nameof(HasPeekBlock), nameof(StatusActionName), nameof(StatusDisplay), nameof(PeekLimitMissing), nameof(HasPeekLimitMissing),
+            nameof(PeekUsage), nameof(HasPeekUsage), nameof(PeekUsageSpan), nameof(PeekUsageBurn), nameof(HasPeekUsageBurn), nameof(PeekUsageUnusual), nameof(HasPeekUsagePending) }) Raise(n);
         RaiseCreditsPeek();
         RaiseStatusIndicator();
     }
@@ -866,6 +867,16 @@ public sealed partial class TabViewModel : Observable
     /// <summary>The tab's account's plan limits for the status popup (#200); null for other agents and while unknown.</summary>
     private LimitIndicator? PeekLimit => _owner.LimitIndicatorOf(_llm, QuotaAccountKey ?? "\0", includeFable: UsesFableQuota);
     public bool HasPeekLimit => PeekLimit is not null;
+    /// <summary>The usage chart of the tab's agent and account (#349): tabs sharing an account show the same; null without enough history.</summary>
+    public UsageChartData? PeekUsage => _owner.UsageChartOf(_llm, QuotaAccountKey ?? "\0", UsesFableQuota);
+    public bool HasPeekUsage => PeekUsage is not null;
+    public string PeekUsageSpan => PeekUsage?.SpanText ?? "";
+    /// <summary>The 5 h window's pace under the chart (#349): "5 h: 12 %/h senaste timmen · normalt 6 %/h", flagged when unusual.</summary>
+    public string PeekUsageBurn => PeekUsage?.BurnText ?? "";
+    public bool HasPeekUsageBurn => PeekUsageBurn.Length > 0;
+    public bool PeekUsageUnusual => PeekUsage?.Burn?.Unusual == true;
+    /// <summary>Limits are known but too few readings are saved for a chart yet (#349).</summary>
+    public bool HasPeekUsagePending => _owner.AccountLimitsEnabled && HasPeekLimit && !HasPeekUsage;
     public bool PeekLimitWarn => PeekLimit?.Warn == true;
     /// <summary>The popup's limit table (#210): one row per window with remaining/used share and reset time.</summary>
     public IReadOnlyList<LimitRow> PeekLimitRows => [.. PeekLimit?.Visible ?? [], .. PeekMonthlyRow is { } m ? new[] { m } : []];
@@ -2436,6 +2447,7 @@ public sealed partial class MainViewModel : Observable, IDisposable
                 session.SaveFlags(restarted);
                 tab.Restarted(restarted);
                 tab.LaunchedAs = launched;
+                MarkUsageStart(tab.Llm, tab.QuotaAccountKey);
                 session.SaveTab(track.Id, launched);
                 tab.BeginRestart(TabViewModel.RestartInPlaceLimit, log!.CliStartAt, DateTime.UtcNow);
                 tab.RaiseRestartTip();
@@ -2542,6 +2554,7 @@ public sealed partial class MainViewModel : Observable, IDisposable
             row.Session = _session;
             row.Track = track;
             row.ShellPid = null;
+            MarkUsageStart(row.Llm, row.QuotaAccountKey);
             row.PendingRestart = false;
             row.EndRestart();
             row.LaunchedAt = DateTime.UtcNow;

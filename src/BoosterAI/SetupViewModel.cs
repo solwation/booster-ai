@@ -363,6 +363,8 @@ public sealed partial class MainViewModel
         // #234: the last shown levels are kept next to the config, so the first reading of this run is compared with them.
         LimitAnim = new(ConfigStore.FileNextToConfig("limit-levels.json"));
         ArmLimitAnimations();
+        // #349: the usage history per agent and account, also next to the config (never in config.json).
+        UsageHistory = new(ConfigStore.FileNextToConfig(UsageHistory.FileName));
         _ = RefreshAccountLimitsAsync(force: true);
         SetupRowsChanged();
         CheckSetup();

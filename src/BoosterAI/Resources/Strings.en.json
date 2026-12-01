@@ -1247,5 +1247,16 @@
   "currency.EUR": "EUR – euro",
   "currency.NOK": "NOK – Norwegian krone",
   "currency.DKK": "DKK – Danish krone",
-  "currency.GBP": "GBP – British pound"
+  "currency.GBP": "GBP – British pound",
+  "usage.title": "Usage over time",
+  "usage.span.hours": "Last {0} h",
+  "usage.span.day": "Last 24 hours",
+  "usage.span.days": "Last {0} days",
+  "usage.now": "now",
+  "usage.legend.start": "Tab started",
+  "usage.burn.recent": "{0}%/h in the last hour",
+  "usage.burn.none": "no use in the last hour",
+  "usage.burn.normal": "normally {0}%/h",
+  "usage.burn.unusual": "{0}× the normal",
+  "usage.pending": "The usage chart appears once more readings are saved."
 }

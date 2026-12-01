@@ -498,6 +498,43 @@ public sealed partial class MainViewModel
     internal LimitAnimations LimitAnim { get; set; } = new();
     private DispatcherTimer? _limitAnimTimer;
 
+    /// <summary>
+    /// The usage history per agent and account (#349); memory only until the real app starts (see <see cref="StartSetupChecks"/>),
+    /// so tests and screenshots never write it.
+    /// </summary>
+    internal UsageHistory UsageHistory { get; set; } = new();
+
+    /// <summary>
+    /// Records each account's current reading in <see cref="UsageHistory"/> (#349), with Claude's Fable quota when known. Only the real
+    /// app's readings are recorded; the history skips a reading it already has (the same report time).
+    /// </summary>
+    private void RecordUsage(string cli, IEnumerable<string> keys)
+    {
+        if (!AccountLimitsEnabled) return;
+        var now = LimitsClock();
+        foreach (var key in keys)
+        {
+            var limits = Accounts.Supports(cli) && AccountsEditor(cli) is { } editor ? SelectedLimits(editor, cli, key, includeFable: cli == "claude") : AgentLimitsOf(cli);
+            UsageHistory.Record(cli, key, limits, now);
+        }
+    }
+
+    /// <summary>A tab with an agent that reports limits started or restarted (#349): a line in its account's usage chart.</summary>
+    internal void MarkUsageStart(string cli, string? key)
+    {
+        if (AccountLimitsProbe.Supports(cli) && key is not null) UsageHistory.MarkStart(cli, key, LimitsClock());
+    }
+
+    /// <summary>The status popup's usage chart of an agent and account (#349); null without enough history.</summary>
+    internal UsageChartData? UsageChartOf(string cli, string key, bool includeFable)
+    {
+        if (!AccountLimitsProbe.Supports(cli)) return null;
+        var now = LimitsClock();
+        var minutes = (Accounts.Supports(cli) && AccountsEditor(cli) is { } editor ? editor.LimitsOf(key) : AgentLimitsOf(cli)).Session?.Minutes ?? 300;
+        return UsageChartModel.Build(UsageHistory.Series(cli, key), now, includeFable && cli == "claude",
+            Loc.Format("account.limit.hours", Loc.Number(minutes / 60.0, "0.#")));
+    }
+
     internal static string LimitAnimKey(string cli, string key, bool fable, string part) => $"{cli}|{key}|{(fable ? 1 : 0)}|{part}";
 
     /// <summary>The window came back or the app started: a reading that changes a level now is animated (#234).</summary>
@@ -733,6 +770,56 @@ public sealed partial class MainViewModel
     }
 
     /// <summary>
+    /// Screenshots (--fake-usage-history, #349): invented usage history for every tab's agent and account with a known level, ending at
+    /// that level: three active stretches over the last 20 hours, each 5 h window rising from 0 after its reset, tab starts at each
+    /// stretch and a restart, and a last hour at about twice the normal pace (the burn-rate warning). Memory only; nothing is written.
+    /// </summary>
+    internal void ShowSampleUsageHistory()
+    {
+        var now = LimitsClock();
+        foreach (var tab in Tabs.Where(t => AccountLimitsProbe.Supports(t.Llm) && t.QuotaAccountKey is not null).ToList())
+        {
+            var key = tab.QuotaAccountKey!;
+            var limits = Accounts.Supports(tab.Llm) && AccountsEditor(tab.Llm) is { } editor ? SelectedLimits(editor, tab.Llm, key, tab.Llm == "claude") : AgentLimitsOf(tab.Llm);
+            if (UsageSample.From(limits) is not { } last || last.S is not { } level || last.Sr is not { } reset) continue;
+            UsageHistory.Set(tab.Llm, key, SampleUsage(last, level, reset, last.W ?? 40, now));
+        }
+        Dispatcher.UIThread.Post(() => { foreach (var tab in Tabs) tab.RaiseLlms(); });
+        Dispatcher.UIThread.RunJobs();
+    }
+
+    private static UsageSeries SampleUsage(UsageSample last, double level, long reset, double week, DateTimeOffset now)
+    {
+        const long Step = 600, Hour = 3600;
+        // The reading is taken just now, so the last hour shows the faster pace.
+        var t0 = now.ToUnixTimeSeconds() - 120;
+        last = last with { T = t0 };
+        var windowStart = Math.Min(reset - 5 * Hour, t0 - Hour - Step);
+        // Two earlier stretches with their own 5 h windows (peaks 30 % and 45 %), then the current window up to the reading.
+        var stretches = new (long From, long To, double Peak)[] { (t0 - 20 * Hour, t0 - 17 * Hour, 30), (t0 - 12 * Hour, t0 - 9 * Hour, 45) };
+        var points = new List<(long T, double S, long Sr)>();
+        foreach (var (from, to, peak) in stretches)
+            for (var t = from; t <= to; t += Step) points.Add((t, peak * (t - from) / (to - from), from + 5 * Hour));
+        // The current window: a calm pace, then the last hour at about twice it.
+        var calmUntil = t0 - Hour;
+        var calmLevel = Math.Max(0, level - 25);
+        for (var t = Math.Max(windowStart, t0 - 4 * Hour); t < t0; t += Step)
+            points.Add((t, t <= calmUntil ? calmLevel * (t - windowStart) / Math.Max(1, calmUntil - windowStart) : calmLevel + (level - calmLevel) * (t - calmUntil) / Hour, reset));
+        points.Add((t0, level, reset));
+        var steps = points.Zip(points.Skip(1), (a, b) => b.Sr == a.Sr ? Math.Max(0, b.S - a.S) : b.S).ToList();
+        var weekLevel = Math.Max(0, week - steps.Sum() * 0.3);
+        var series = new UsageSeries();
+        for (var i = 0; i < points.Count - 1; i++)
+        {
+            if (i > 0) weekLevel += steps[i - 1] * 0.3;
+            series.Samples.Add(new UsageSample(points[i].T, Math.Round(points[i].S, 1), points[i].Sr, Math.Round(weekLevel, 1), last.Wr));
+        }
+        series.Samples.Add(last);
+        series.Starts.AddRange([stretches[0].From, stretches[1].From, Math.Max(windowStart, t0 - 4 * Hour), t0 - 2 * Hour]);
+        return series;
+    }
+
+    /// <summary>
     /// Screenshots (--fake-limit-change): after <see cref="ShowSampleLimitsForAll"/>, a new reading arrives as if the window had just come
     /// back: the first claude/codex account is 5 % fuller (the status column "(-5%)"), agy 5 % emptier ("(+5%)"). The clock is then
     /// held <paramref name="seconds"/> after it, so the picture shows the animation midway.
@@ -763,6 +850,7 @@ public sealed partial class MainViewModel
         if (!AccountLimitsProbe.Supports(cli)) return;
         var keys = (Accounts.Supports(cli) ? new[] { "" }.Concat(AccountsFor(cli).Select(a => a.Directory)) : new[] { "" }).ToList();
         ObserveLimitLevels(cli, keys);
+        RecordUsage(cli, keys);
         var signature = string.Join("|", keys.Select(k => LimitIndicatorOf(cli, k, includeFable: true) is { } i ? i.Caption + i.Warn + i.Tip + i.Stale
             : LimitNoteOf(cli, k) is { } n ? n.Caption + n.Tip : "-"));
         lock (_limitSignatureLock)
