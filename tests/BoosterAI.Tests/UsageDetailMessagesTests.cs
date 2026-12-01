@@ -124,7 +124,8 @@ public sealed class UsageDetailMessagesTests : IDisposable
             var box = window.GetVisualDescendants().OfType<TextBox>().Single(t => t.Watermark?.ToString() == Loc.Get("question.free.watermark") && t.IsEffectivelyVisible);
             box.Text = "release/2.4";
             Dispatcher.UIThread.RunJobs();
-            var send = window.GetVisualDescendants().OfType<Button>().Single(b => b.Classes.Contains("primary") && Equals(b.Content, Loc.Get("question.send")) && b.IsEffectivelyVisible);
+            var send = window.GetVisualDescendants().OfType<Button>().Single(b => b.Classes.Contains("primary") && Equals(b.Content, Loc.Get("question.send")) && b.IsEffectivelyVisible
+                && b.DataContext is AgentMessageItem); // #353's Skicka (to the agent) is another primary button in the view.
             send.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
             Dispatcher.UIThread.RunJobs();
             var now = Assert.Single(detail.Messages);

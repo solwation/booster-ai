@@ -151,7 +151,7 @@ public sealed class UsageDetailTests : IDisposable
         var (open, typed, closedAfter) = Run((window, vm) =>
         {
             Click(window, Usage(window, vm.Tabs[0]));
-            // The view has no text field today; one added to its body must keep its Backspace.
+            // Any text field in its body keeps its Backspace (the command box, #353, is tested in AgentCommandTests).
             var box = new TextBox { Text = "ab" };
             View(window).GetVisualDescendants().OfType<StackPanel>().First(p => p.Name == "Body").Children.Add(box);
             Dispatcher.UIThread.RunJobs();

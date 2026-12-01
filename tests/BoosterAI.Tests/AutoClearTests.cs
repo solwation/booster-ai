@@ -373,8 +373,10 @@ public class AutoClearPtyTests
         var root = Directory.CreateTempSubdirectory("booster-autoclear-stop").FullName;
         var session = new TabSession(root, DateTime.UtcNow);
         var track = session.NewTrack(autoClear: autoClear)!;
-        var tab = new TabConfig { Llm = "claude", Directory = session.Directory };
-        var body = "claude() { sleep 600; }\nexport -f claude\n" + Launcher.TabScript(tab, track: track);
+        // With requests: claude (every interactive claude takes them since #353); without: a focus-only agent.
+        var llm = autoClear ? "claude" : "codex";
+        var tab = new TabConfig { Llm = llm, Directory = session.Directory };
+        var body = llm + "() { sleep 600; }\nexport -f " + llm + "\n" + Launcher.TabScript(tab, track: track);
         var psi = new System.Diagnostics.ProcessStartInfo("script") { RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true };
         psi.ArgumentList.Add("-qefc");
         psi.ArgumentList.Add("bash --noprofile --norc -ic '" + body.Replace("'", "'\\''") + "'");
@@ -417,8 +419,10 @@ public class AutoClearPtyTests
         var root = Directory.CreateTempSubdirectory("booster-hangup").FullName;
         var session = new TabSession(root, DateTime.UtcNow);
         var track = session.NewTrack(autoClear: autoClear)!;
-        var tab = new TabConfig { Llm = "claude", Directory = session.Directory };
-        var body = "claude() { sleep 600; }\nexport -f claude\n" + Launcher.TabScript(tab, track: track);
+        // With requests: claude (every interactive claude takes them since #353); without: a focus-only agent.
+        var llm = autoClear ? "claude" : "codex";
+        var tab = new TabConfig { Llm = llm, Directory = session.Directory };
+        var body = llm + "() { sleep 600; }\nexport -f " + llm + "\n" + Launcher.TabScript(tab, track: track);
         var psi = new System.Diagnostics.ProcessStartInfo("script") { RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true };
         psi.ArgumentList.Add("-qefc");
         psi.ArgumentList.Add("bash --noprofile --norc -ic '" + body.Replace("'", "'\\''") + "'");

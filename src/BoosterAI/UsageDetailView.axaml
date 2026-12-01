@@ -211,9 +211,9 @@
                        MinHeight="38" MaxHeight="160" MaxLength="4000" VerticalContentAlignment="Center"
                        AutomationProperties.Name="{local:T usage.detail.command.name}" ToolTip.Tip="{Binding CommandHint}" />
               <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" Margin="8,0,0,0" VerticalAlignment="Bottom">
-                <Button x:Name="CommandCancelButton" Content="{local:T usage.detail.command.cancel}" Padding="12,6" Click="OnCommandCancel"
+                <Button x:Name="CommandCancelButton" Content="{local:T usage.detail.command.cancel}" Padding="12,6" MinHeight="38" VerticalContentAlignment="Center" Click="OnCommandCancel"
                         IsVisible="{Binding CanCancelCommand}" ToolTip.Tip="{local:T usage.detail.command.cancel.tip}" />
-                <Button x:Name="CommandSendButton" Classes="primary" Content="{Binding CommandButtonText}" Padding="12,6" Click="OnCommandSend"
+                <Button x:Name="CommandSendButton" Classes="primary" Content="{Binding CommandButtonText}" Padding="12,6" MinHeight="38" VerticalContentAlignment="Center" Click="OnCommandSend"
                         IsEnabled="{Binding CanSendCommand}" ToolTip.Tip="{Binding CommandButtonTip}" AutomationProperties.Name="{Binding CommandButtonText}" />
               </StackPanel>
             </Grid>
