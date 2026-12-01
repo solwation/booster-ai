@@ -25,7 +25,7 @@ public sealed class UsageChart : Control
         AffectsRender<UsageChart>(DataProperty);
     }
 
-    private const double AxisWidth = 42, TimeHeight = 16, LegendHeight = 18, FontSize = 10.5;
+    private const double AxisWidth = 42, TimeHeight = 16, LegendHeight = 18, LabelSize = 12;
 
     /// <summary>The brush token of each window's line: colours that stay apart for colour-blind readers too.</summary>
     public static string BrushKey(UsageKind kind) => kind switch
@@ -118,7 +118,7 @@ public sealed class UsageChart : Control
     }
 
     private FormattedText Text(string text, IBrush brush) =>
-        new(text, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, new Typeface(FontFamily.Default), FontSize, brush);
+        new(text, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, new Typeface(GetValue(Avalonia.Controls.Documents.TextElement.FontFamilyProperty)), LabelSize, brush);
 
     /// <summary>The distance between time ticks for a range: about four to six ticks.</summary>
     public static TimeSpan TickStep(TimeSpan span) => span.TotalHours switch
