@@ -1,6 +1,95 @@
 {
   "releases": [
     {
+      "version": "0.70.0",
+      "date": "2026-12-01",
+      "previous": "0.69.0",
+      "summary": {
+        "sv": "Detaljvyn visar agentens meddelanden, en cirkel per resurs, värden när du pekar i grafen och en ruta för att skicka prompter.",
+        "en": "The detail view shows the agent's messages, a ring per resource, values where you point in the chart and a box to send prompts."
+      },
+      "features": [
+        {
+          "issue": 351,
+          "title": {
+            "sv": "Meddelanden och frågor från agenten i detaljvyn",
+            "en": "The agent's messages and questions in the detail view"
+          },
+          "howto": {
+            "sv": "Klicka på en fliks status. Kortet visar senaste status och frågor, och en fråga kan besvaras direkt där.",
+            "en": "Click a tab's status. The card shows the latest status and questions, and a question can be answered right there."
+          },
+          "docs": "DETAILS.md#usage-detail-view",
+          "topic": "usage-history",
+          "image": {
+            "sv": "releases/0.70.0/messages-sv.png",
+            "en": "releases/0.70.0/messages-en.png"
+          }
+        },
+        {
+          "issue": 352,
+          "title": {
+            "sv": "Prestanda med en cirkel per resurs",
+            "en": "Performance with a ring per resource"
+          },
+          "howto": {
+            "sv": "I detaljvyn visar Prestanda CPU, minne och GPU som cirklar med värde och en kurva medan vyn är öppen.",
+            "en": "In the detail view, Performance shows CPU, memory and GPU as rings with a value and a curve while the view is open."
+          },
+          "docs": "DETAILS.md#usage-detail-view",
+          "topic": "usage-history",
+          "image": {
+            "sv": "releases/0.70.0/performance-sv.png",
+            "en": "releases/0.70.0/performance-en.png"
+          }
+        },
+        {
+          "issue": 354,
+          "title": {
+            "sv": "Peka i grafen för värden vid en tidpunkt",
+            "en": "Point in the chart for the values at a time"
+          },
+          "howto": {
+            "sv": "Håll pekaren över grafen i detaljvyn, eller använd piltangenterna, för ett streck och varje kurvas värde.",
+            "en": "Point at the chart in the detail view, or use the arrow keys, for a line and each curve's value."
+          },
+          "docs": "DETAILS.md#usage-detail-view",
+          "topic": "usage-history",
+          "image": {
+            "sv": "releases/0.70.0/hover-sv.png",
+            "en": "releases/0.70.0/hover-en.png"
+          }
+        },
+        {
+          "issue": 353,
+          "title": {
+            "sv": "Skicka en prompt till agenten från detaljvyn",
+            "en": "Send a prompt to the agent from the detail view"
+          },
+          "howto": {
+            "sv": "Skriv i rutan längst ner och tryck Enter. Texten skrivs bara in när Claude är ledig, annars köas den.",
+            "en": "Type in the box at the bottom and press Enter. The text is typed only while Claude is idle; otherwise it is queued."
+          },
+          "docs": "DETAILS.md#usage-detail-view",
+          "topic": "usage-history",
+          "image": {
+            "sv": "releases/0.70.0/command-sv.png",
+            "en": "releases/0.70.0/command-en.png"
+          }
+        }
+      ],
+      "changes": [
+        "README: the usage detail view's messages, performance rings, chart hover and command box (#351-#355)",
+        "Command box screenshots after the rebase on #354/#355 (#353)",
+        "Command box: docs, screenshots and test updates for input mode in every claude tab (#353)",
+        "Command box in the usage detail view: text typed into the tab's claude through bs_pty, queued until idle, with the tab's receipt (#353)",
+        "Performance card: CPU number and ring show the same share of all cores; memory ring scaled on WSL's or the machine's memory (#355)",
+        "Hover in the usage detail view's chart: a line with each curve's value at that time, reset and tab start notes, arrow keys (#354)",
+        "Messages from the agent in the usage detail view: latest channel status and questions with answers, answerable in place (#351)",
+        "Performance section in the usage detail view: ring gauges for CPU, memory and GPU with live history (#352)"
+      ]
+    },
+    {
       "version": "0.69.0",
       "date": "2026-12-01",
       "previous": "0.68.0",
