@@ -168,6 +168,40 @@ public static class UsageChartModel
         return null;
     }
 
+    /// <summary>
+    /// The value a curve has in force at <paramref name="t"/> (#354): its last point at or before it, as a step, never a value
+    /// interpolated between two readings. A reset's drop to 0 is two points at one time, so from that moment the value is 0. Null before
+    /// the curve's first point; after its last point the last value stays.
+    /// </summary>
+    public static double? ValueAt(IReadOnlyList<UsagePoint> points, DateTimeOffset t)
+    {
+        int lo = 0, hi = points.Count; // first index with At > t
+        while (lo < hi)
+        {
+            var mid = (lo + hi) / 2;
+            if (points[mid].At <= t) lo = mid + 1; else hi = mid;
+        }
+        return lo == 0 ? null : points[lo - 1].Used;
+    }
+
+    /// <summary>The times a curve drops to 0 (#354): two points at one time where the second is lower.</summary>
+    public static List<DateTimeOffset> ResetTimes(IReadOnlyList<UsagePoint> points)
+    {
+        var result = new List<DateTimeOffset>();
+        for (var i = 1; i < points.Count; i++)
+            if (points[i].At == points[i - 1].At && points[i].Used < points[i - 1].Used) result.Add(points[i].At);
+        return result;
+    }
+
+    /// <summary>The time in <paramref name="times"/> closest to <paramref name="t"/> within <paramref name="tolerance"/>, or null.</summary>
+    public static DateTimeOffset? Nearest(IEnumerable<DateTimeOffset> times, DateTimeOffset t, TimeSpan tolerance)
+    {
+        DateTimeOffset? best = null;
+        foreach (var x in times)
+            if ((x - t).Duration() <= tolerance && (best is null || (x - t).Duration() < (best.Value - t).Duration())) best = x;
+        return best;
+    }
+
     /// <summary>The part of a curve inside the range: points outside are cut at the edges (interpolated), so lines enter and leave.</summary>
     public static List<UsagePoint> Clip(List<UsagePoint> points, DateTimeOffset from, DateTimeOffset to)
     {

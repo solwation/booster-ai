@@ -1254,6 +1254,8 @@
   "usage.span.days": "Last {0} days",
   "usage.now": "now",
   "usage.legend.start": "Tab started",
+  "usage.hover.reset": "{0} reset {1}",
+  "usage.hover.start": "Tab started {0}",
   "usage.burn.recent": "{0}%/h in the last hour",
   "usage.burn.none": "no use in the last hour",
   "usage.burn.normal": "normally {0}%/h",

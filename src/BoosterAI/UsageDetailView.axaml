@@ -162,7 +162,7 @@
               </ListBox>
             </Grid>
             <TextBlock Classes="muted caption" Text="{Binding SpanText}" IsVisible="{Binding HasChart}" />
-            <local:UsageChart x:Name="Chart" Height="300" Data="{Binding Chart}" IsVisible="{Binding HasChart}" AutomationProperties.Name="{local:T usage.title}" />
+            <local:UsageChart x:Name="Chart" Height="300" ShowHover="True" Data="{Binding Chart}" IsVisible="{Binding HasChart}" AutomationProperties.Name="{local:T usage.title}" />
             <StackPanel Orientation="Horizontal" Spacing="6" IsVisible="{Binding HasBurn}">
               <Path Classes="missing" Width="11" Height="11" Data="{StaticResource WarningIcon}" IsVisible="{Binding Unusual}" VerticalAlignment="Center" />
               <TextBlock Classes="muted caption" Text="{local:T usage.detail.burn}" VerticalAlignment="Center" />

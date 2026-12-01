@@ -32,6 +32,8 @@ public class ScreenshotTests
         Assert.Equal(0, shot.FakeUsageView);
         Assert.True(shot.FakeUsageHistory); // #350: the view's chart needs the invented history
         Assert.Equal(1, Screenshot.Parse(["--screenshot", "out.png", "--fake-usage-view", "1"])!.FakeUsageView);
+        Assert.Null(plain.FakeChartHover);
+        Assert.Equal(0.25, Screenshot.Parse(["--screenshot", "out.png", "--fake-usage-view", "--fake-chart-hover", "0.25"])!.FakeChartHover);
     }
 
     [Fact]

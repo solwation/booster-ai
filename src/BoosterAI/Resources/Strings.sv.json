@@ -1254,6 +1254,8 @@
   "usage.span.days": "Senaste {0} dygnen",
   "usage.now": "nu",
   "usage.legend.start": "Flik startad",
+  "usage.hover.reset": "{0} återställdes {1}",
+  "usage.hover.start": "Flik startad {0}",
   "usage.burn.recent": "{0} %/h senaste timmen",
   "usage.burn.none": "ingen förbrukning senaste timmen",
   "usage.burn.normal": "normalt {0} %/h",
