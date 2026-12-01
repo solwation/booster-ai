@@ -108,6 +108,34 @@
             <TextBlock Classes="muted caption" Text="{local:T usage.pending}" IsVisible="{Binding HasChartPending}" TextWrapping="Wrap" />
           </StackPanel>
         </Border>
+
+        <!-- Prestanda (#352): one ring per resource in the working arc's colours (CPU blue, memory orange, GPU purple), the plain value, a live history while the view is open and the processes that load it. -->
+        <Border Classes="callout detail-card">
+          <StackPanel Spacing="10">
+            <TextBlock Classes="sectionhead" Text="{local:T usage.detail.performance}" />
+            <ItemsControl ItemsSource="{Binding Gauges}" AutomationProperties.Name="{local:T usage.detail.performance}">
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate><UniformGrid Columns="3" /></ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="local:ResourceGauge">
+                  <StackPanel Spacing="6" Margin="0,0,14,0" AutomationProperties.Name="{Binding AccessibleName}">
+                    <TextBlock Classes="muted caption" Text="{Binding Name}" />
+                    <Grid HorizontalAlignment="Left" Width="88" Height="88">
+                      <local:ResourceRing Fraction="{Binding Fraction}" BrushKey="{Binding BrushKey}" />
+                      <TextBlock Classes="detail-value" Classes.muted="{Binding IsUnknown}" Text="{Binding Value}" FontSize="16"
+                                 HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Grid>
+                    <TextBlock Classes="muted caption" Text="{Binding Note}" TextWrapping="Wrap" />
+                    <local:Sparkline Values="{Binding History}" BrushKey="{Binding BrushKey}" Height="32" />
+                    <TextBlock Classes="caption" Text="{Binding Processes}" IsVisible="{Binding HasProcesses}" TextWrapping="Wrap" />
+                  </StackPanel>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <TextBlock Classes="muted caption" Text="{local:T usage.detail.performance.hint}" TextWrapping="Wrap" />
+          </StackPanel>
+        </Border>
       </StackPanel>
     </ScrollViewer>
   </Grid>

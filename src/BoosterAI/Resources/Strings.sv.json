@@ -1274,5 +1274,21 @@
   "usage.detail.span.days.other": "{0} dygn",
   "usage.detail.burn": "Förbrukningstakt",
   "usage.detail.open": "Användning och historik",
-  "usage.detail.open.tip": "Visa kontots användning och historik i huvudfönstret"
+  "usage.detail.open.tip": "Visa kontots användning och historik i huvudfönstret",
+  "usage.detail.performance": "Prestanda",
+  "usage.detail.performance.cpu": "CPU",
+  "usage.detail.performance.memory": "Minne",
+  "usage.detail.performance.gpu": "GPU",
+  "usage.detail.performance.percent": "{0} %",
+  "usage.detail.performance.gb": "{0} GB",
+  "usage.detail.performance.unknown": "Okänt",
+  "usage.detail.performance.unknown.note": "Ingen mätning just nu (fliken körs inte eller första mätningen saknas).",
+  "usage.detail.performance.cpu.note": "av en kärna; ringen visar andel av {0} kärnor",
+  "usage.detail.performance.memory.note": "flikens processer; ringen är full vid {0} GB",
+  "usage.detail.performance.gpu.wsl": "Hela WSL:s GPU, inte flikens egen",
+  "usage.detail.performance.gpu.own": "Flikens egen GPU-användning",
+  "usage.detail.performance.gpu.unknown": "GPU-användning kan inte mätas för den här fliken",
+  "usage.detail.performance.busiest": "Mest belastande process: {0}, {1} % av en kärna",
+  "usage.detail.performance.name": "{0}: {1}",
+  "usage.detail.performance.hint": "Kurvorna visar de senaste mätningarna medan vyn är öppen. Per process finns bara CPU:ns mest belastande process; minne och GPU gäller flikens alla processer."
 }

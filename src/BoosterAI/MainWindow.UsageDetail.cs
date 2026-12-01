@@ -20,6 +20,9 @@ public partial class MainWindow
     /// <summary>The tab the detail view shows; null while the main page shows.</summary>
     internal TabViewModel? UsageDetailTab => _usageDetail?.Tab;
 
+    /// <summary>The detail view's model; screenshots seed its history.</summary>
+    internal UsageDetailViewModel? UsageDetailModel => _usageDetail;
+
     /// <summary>Opens the detail view for <paramref name="tab"/>; <paramref name="from"/> gets the focus back when it closes.</summary>
     internal void OpenUsageDetail(TabViewModel tab, IInputElement? from = null, NavigationMethod method = NavigationMethod.Pointer)
     {

@@ -1126,6 +1126,7 @@ public sealed partial class TabViewModel : Observable
         _gpuWholeWsl = gpuWholeWsl;
         if (levelChanged) RaiseStatusIndicator();
         else if (shareChanged || memoryChanged) { Raise(nameof(PeekLoad)); Raise(nameof(HasPeekLoad)); Raise(nameof(StatusTip)); }
+        Raise(ResourceReading);
     }
 
     /// <summary>

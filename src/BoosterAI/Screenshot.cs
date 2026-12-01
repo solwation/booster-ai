@@ -382,7 +382,11 @@ internal static class Screenshot
         // --fake-usage-view [N] (#350, implies --fake-usage-history): the usage detail view of the Nth running or failed sample tab (as for
         // --fake-peek), shown in place of the main page as a click on its status opens it.
         if (o.FakeUsageView is { } usageRow && window is MainWindow usageWindow && vm.ShowSamplePeek(usageRow) is { } usageTab)
+        {
             usageWindow.OpenUsageDetail(usageTab);
+            // #352: with --fake-resources the Prestanda section gets an invented live history too.
+            if (o.FakeResources) usageWindow.UsageDetailModel?.ShowSampleHistory();
+        }
         try
         {
         Dispatcher.UIThread.RunJobs();

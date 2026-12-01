@@ -12,7 +12,7 @@ public sealed record UsageSpanChoice(TimeSpan? Span, string Label, string Name);
 /// and the burn rate against the account's normal. It follows the tab: a new reading or another agent, account or model updates it.
 /// The popup's actions (↻ after an error, "Använd reset" #293) come from the tab itself (<see cref="Tab"/>).
 /// </summary>
-public sealed class UsageDetailViewModel : Observable, IDisposable
+public sealed partial class UsageDetailViewModel : Observable, IDisposable
 {
     private readonly MainViewModel _owner;
     private UsageSpanChoice _span;
@@ -122,5 +122,9 @@ public sealed class UsageDetailViewModel : Observable, IDisposable
         foreach (var n in new[] { nameof(Chart), nameof(HasChart), nameof(SpanText), nameof(BurnText), nameof(HasBurn), nameof(Unusual), nameof(HasChartPending) }) Raise(n);
     }
 
-    public void Dispose() => Tab.PropertyChanged -= OnTabChanged;
+    public void Dispose()
+    {
+        Tab.PropertyChanged -= OnTabChanged;
+        Tab.PropertyChanged -= OnResourcesChanged;
+    }
 }

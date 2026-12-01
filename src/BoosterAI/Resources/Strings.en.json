@@ -1274,5 +1274,21 @@
   "usage.detail.span.days.other": "{0} days",
   "usage.detail.burn": "Burn rate",
   "usage.detail.open": "Usage and history",
-  "usage.detail.open.tip": "Show the account's usage and history in the main window"
+  "usage.detail.open.tip": "Show the account's usage and history in the main window",
+  "usage.detail.performance": "Performance",
+  "usage.detail.performance.cpu": "CPU",
+  "usage.detail.performance.memory": "Memory",
+  "usage.detail.performance.gpu": "GPU",
+  "usage.detail.performance.percent": "{0}%",
+  "usage.detail.performance.gb": "{0} GB",
+  "usage.detail.performance.unknown": "Unknown",
+  "usage.detail.performance.unknown.note": "No reading right now (the tab is not running or its first reading is missing).",
+  "usage.detail.performance.cpu.note": "of one core; the ring shows the share of {0} cores",
+  "usage.detail.performance.memory.note": "the tab's processes; the ring is full at {0} GB",
+  "usage.detail.performance.gpu.wsl": "All of WSL's GPU, not the tab's own",
+  "usage.detail.performance.gpu.own": "The tab's own GPU use",
+  "usage.detail.performance.gpu.unknown": "GPU use cannot be measured for this tab",
+  "usage.detail.performance.busiest": "Busiest process: {0}, {1}% of one core",
+  "usage.detail.performance.name": "{0}: {1}",
+  "usage.detail.performance.hint": "The lines show the latest readings while the view is open. Only the CPU's busiest process is known per process; memory and GPU cover all of the tab's processes."
 }

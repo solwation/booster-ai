@@ -1,0 +1,62 @@
+using System.ComponentModel;
+
+namespace BoosterAI;
+
+/// <summary>The "Prestanda" section of the usage detail view (#352): one ring gauge per resource, CPU, memory and GPU.</summary>
+public sealed partial class UsageDetailViewModel
+{
+    private ResourceGauge[]? _gauges;
+
+    /// <summary>The resources in the working arc's order, CPU, memory, GPU (#322, #335), each with its history while the view is open.</summary>
+    public IReadOnlyList<ResourceGauge> Gauges => _gauges ??= CreateGauges();
+
+    /// <summary>Cores the CPU ring is measured against; tests set it.</summary>
+    internal int Cores { get; set; } = Environment.ProcessorCount;
+
+    private ResourceGauge[] CreateGauges()
+    {
+        var gauges = new ResourceGauge[]
+        {
+            new("cpu", Loc.Get("usage.detail.performance.cpu"), "ResourceCpuBrush"),
+            new("memory", Loc.Get("usage.detail.performance.memory"), "ResourceMemoryBrush"),
+            new("gpu", Loc.Get("usage.detail.performance.gpu"), "ResourceGpuBrush"),
+        };
+        Tab.PropertyChanged += OnResourcesChanged;
+        TakeReading(gauges);
+        return gauges;
+    }
+
+    private void OnResourcesChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(TabViewModel.ResourceReading) && _gauges is { } gauges) TakeReading(gauges);
+    }
+
+    /// <summary>The tab's latest poll: the busiest process is the only per-process figure there is (CPU); memory and GPU are the tab's tree.</summary>
+    private void TakeReading(ResourceGauge[] gauges)
+    {
+        var busiest = Tab.ResourceBusiest is { Busiest: { } name } b
+            ? Loc.Format("usage.detail.performance.busiest", name, Math.Round(b.BusiestShare * 100)) : "";
+        gauges[0].Update(ResourceGauges.Cpu(Tab.ResourceCpuShare, Cores), busiest);
+        gauges[1].Update(ResourceGauges.Memory(Tab.ResourceMemoryBytes), "");
+        gauges[2].Update(ResourceGauges.Gpu(Tab.ResourceGpuShare, Tab.ResourceGpuWholeWsl), "");
+    }
+
+    /// <summary>
+    /// For --screenshot --fake-usage-view: an invented history of the last 60 readings around the current one (a slow wave; the
+    /// GPU unknown for the first ten), so the lines show; the current reading ends it.
+    /// </summary>
+    internal void ShowSampleHistory()
+    {
+        var gauges = (ResourceGauge[])Gauges;
+        var now = gauges.Select(g => g.Fraction).ToArray();
+        var cores = Math.Max(1, Cores);
+        for (var i = 0; i < 59; i++)
+        {
+            var wave = 0.55 + 0.45 * Math.Sin(i / 6.0 + 1);
+            gauges[0].Update(ResourceGauges.Cpu(now[0] is { } c ? c * cores * wave * 1.4 : null, cores), "");
+            gauges[1].Update(ResourceGauges.Memory(now[1] is { } m ? (long)(m * ResourceGauges.MemoryScale * (0.6 + 0.4 * i / 59.0)) : null), "");
+            gauges[2].Update(ResourceGauges.Gpu(now[2] is { } g && i >= 10 ? g * wave : null, false), "");
+        }
+        TakeReading(gauges);
+    }
+}
