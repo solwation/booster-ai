@@ -96,6 +96,7 @@ public class ZoomableWindow : Window
         AddHandler(KeyDownEvent, OnZoomKeyDown);
         AddHandler(WindowOpenedEvent, (_, _) => OnOpening());
         Closed += (_, _) => Follow(null);
+        ComboBoxWheel.Install(this);
         TrackScreenFactor();
     }
 

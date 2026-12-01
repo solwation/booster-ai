@@ -38,21 +38,7 @@ public partial class SettingsWindow : ZoomableWindow
         ShowOptimizationPage();
         ConfigureHardwareAdvice();
         Closing += OnClosing;
-        AddHandler(PointerWheelChangedEvent, OnWheelOverComboBox, RoutingStrategies.Tunnel);
-    }
-
-    /// <summary>
-    /// A closed, focused ComboBox picks the next or previous item on the mouse wheel. Scrolling a settings page back up
-    /// over the Context choice just picked turned Sammanfatta into Rensa vid inaktivitet (and then Av) without the user
-    /// noticing (#347). The wheel scrolls the page instead; an open drop-down still scrolls its own list.
-    /// </summary>
-    private void OnWheelOverComboBox(object? sender, PointerWheelEventArgs e)
-    {
-        if (e.Source is not Visual source || source.FindAncestorOfType<ComboBox>(includeSelf: true) is not { IsDropDownOpen: false } combo) return;
-        e.Handled = true;
-        if (combo.FindAncestorOfType<ScrollViewer>() is { } page)
-            page.Offset = page.Offset.WithY(Math.Clamp(page.Offset.Y - e.Delta.Y * 50, 0, Math.Max(0, page.Extent.Height - page.Viewport.Height)));
-    }
+            }
 
     /// <summary>The experimental automatic switch (#279): turning it on asks first; Avbryt leaves it off.</summary>
     private async void OnAutoModelSwitchClick(object? sender, RoutedEventArgs e)

@@ -46,6 +46,7 @@ public sealed class InstallWizardWindow : Window
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         using (var icon = Avalonia.Platform.AssetLoader.Open(new Uri("avares://BoosterAI/Assets/boosterai.ico")))
             Icon = new WindowIcon(icon);
+        ComboBoxWheel.Install(this);
         Rebuild();
         // The XAML texts are read once; a new language rebuilds the content (after the ComboBox commits).
         vm.LanguageChanged += () => Avalonia.Threading.Dispatcher.UIThread.Post(Rebuild);
