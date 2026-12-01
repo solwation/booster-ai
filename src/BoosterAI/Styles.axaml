@@ -913,6 +913,33 @@
     <Setter Property="Background" Value="{DynamicResource RowHoverBrush}" />
   </Style>
 
+  <!-- The usage detail view (#350): the range picker follows the theme picker's chips, smaller; the sections are callout cards,
+       outlined so they stand apart from the window background in both themes; values beside muted labels in Medium. -->
+  <Style Selector="ListBox.span-picker">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Padding" Value="0" />
+  </Style>
+  <Style Selector="ListBox.span-picker ListBoxItem">
+    <Setter Property="Padding" Value="9,3" />
+    <Setter Property="MinHeight" Value="0" />
+    <Setter Property="CornerRadius" Value="{StaticResource RadiusMedium}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+  </Style>
+  <Style Selector="ListBox.span-picker ListBoxItem:selected">
+    <Setter Property="BorderBrush" Value="{DynamicResource SystemAccentColor}" />
+  </Style>
+  <Style Selector="ListBox.span-picker ListBoxItem:selected /template/ ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource RowHoverBrush}" />
+  </Style>
+  <Style Selector="Border.detail-card">
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+    <Setter Property="Padding" Value="16,14" />
+  </Style>
+  <Style Selector="TextBlock.detail-value"><Setter Property="FontWeight" Value="Medium" /></Style>
+
   <!-- Button system (#148): boost (Starta only), primary (at most one per view: the view's task), secondary (the
        default look, also for plain buttons via the Fluent keys in App.axaml), danger (a dangerous path beside a safe
        one). Every variant is inactive the same way: no fill, a half-opaque border and FaintBrush text. -->

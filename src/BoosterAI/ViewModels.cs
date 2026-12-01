@@ -761,7 +761,8 @@ public sealed partial class TabViewModel : Observable
         : Loc.Get(StartCommands.RunsOnce(LaunchedAs) ? "restart.once.tip"
             : LaunchedAs is { Llm: Catalog.ShellOnly } ? "restart.shell.tip" : "restart.tip");
 
-    private string ModelLabel => string.IsNullOrWhiteSpace(Model) || Model == Catalog.StandardModel ? Loc.Get("restart.standardModel") : Model;
+    /// <summary>The chosen model, or "standardmodell" for the agent's default (the restart tip, the usage detail view #350).</summary>
+    internal string ModelLabel => string.IsNullOrWhiteSpace(Model) || Model == Catalog.StandardModel ? Loc.Get("restart.standardModel") : Model;
 
     public bool CanRestart => !Restarting && (IsChanged || _state is TabState.Closed or TabState.CliExited or TabState.CliMissing
         or TabState.NotStarted or TabState.Lost or TabState.Denied);

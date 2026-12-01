@@ -30,6 +30,8 @@ public partial class MainWindow
     {
         if (sender is not StatusPeekButton { DataContext: TabViewModel tab } target) return;
         if (_statusPeekTarget == target && _statusPeek?.IsOpen == true) { CloseStatusPeek(restoreFocus: true); return; }
+        // #350: a click opens the usage detail view; Enter/Space keep the popup, which links to the view.
+        if (!target.ActivatedByKeyboard) { OpenUsageDetail(tab, target); return; }
         ShowStatusPeek(target, tab);
     }
 
@@ -66,6 +68,11 @@ public partial class MainWindow
             CloseStatusPeek(restoreFocus: true);
             _ = UseResetFromPeekAsync(tab);
         };
+        content.DetailsRequested += () =>
+        {
+            CloseStatusPeek(restoreFocus: false);
+            OpenUsageDetail(tab, target, NavigationMethod.Tab);
+        };
         var flyout = new Flyout { Content = content, Placement = PlacementMode.Bottom };
         flyout.FlyoutPresenterClasses.Add("status-output");
         _statusPeek = flyout;
@@ -78,6 +85,7 @@ public partial class MainWindow
                 key.Handled = true;
                 if (key.Source is Button { Name: "RestartButton" }) content.RequestRestart();
                 else if (key.Source is Button { Name: "UseResetButton" }) content.RequestUseReset();
+                else if (key.Source is Button { Name: "DetailsButton" }) content.RequestDetails();
                 return;
             }
             if (key.Key != Key.Escape) return;

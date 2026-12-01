@@ -23,6 +23,18 @@ public class ScreenshotTests
     }
 
     [Fact]
+    public void ParseReadsFakeUsageViewAndImpliesTheHistory()
+    {
+        var plain = Screenshot.Parse(["--screenshot", "out.png"])!;
+        Assert.Null(plain.FakeUsageView);
+        Assert.False(plain.FakeUsageHistory);
+        var shot = Screenshot.Parse(["--screenshot", "out.png", "--fake-usage-view"])!;
+        Assert.Equal(0, shot.FakeUsageView);
+        Assert.True(shot.FakeUsageHistory); // #350: the view's chart needs the invented history
+        Assert.Equal(1, Screenshot.Parse(["--screenshot", "out.png", "--fake-usage-view", "1"])!.FakeUsageView);
+    }
+
+    [Fact]
     public void ParseReadsNewSubtabAndRowMenu()
     {
         var plain = Screenshot.Parse(["--screenshot", "out.png"])!;

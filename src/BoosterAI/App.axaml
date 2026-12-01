@@ -1,5 +1,6 @@
 <Application xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="using:BoosterAI"
              x:Class="BoosterAI.App"
              RequestedThemeVariant="Default">
   <Application.Resources>
@@ -221,8 +222,32 @@
     <StreamGeometry x:Key="WarningIcon">M8,1.8 L14.6,13.6 L1.4,13.6 Z M8,6.2 L8,9.6 M8,11.6 L8,11.7</StreamGeometry>
     <StreamGeometry x:Key="BoltIcon">M9.4,1 L3,9.2 L7.4,9.2 L6.4,15 L13,6.6 L8.6,6.6 Z</StreamGeometry>
     <!-- Stroked status marks (16 px box): result cards and the server check in Local models. -->
+    <StreamGeometry x:Key="BackIcon">M13,8 L3,8 M7.5,3.5 L3,8 L7.5,12.5</StreamGeometry>
     <StreamGeometry x:Key="CheckIcon">M3,8.5 L6.5,12 L13,4.5</StreamGeometry>
     <StreamGeometry x:Key="ErrorIcon">M8,1.5 A6.5,6.5 0 1 1 8,14.5 A6.5,6.5 0 1 1 8,1.5 Z M5.6,5.6 L10.4,10.4 M10.4,5.6 L5.6,10.4</StreamGeometry>
+    <!-- One plan-limit window (#210): label, a meter of the remaining share, "62 % kvar", muted "38 % använt" and the reset time.
+         Shared by the status popup and the usage detail view (#350); its container sets Grid.IsSharedSizeScope so the columns line up. -->
+    <DataTemplate x:Key="LimitRowTemplate" x:DataType="local:LimitRow">
+      <Grid AutomationProperties.Name="{Binding Name}">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="Auto" SharedSizeGroup="LimitLabel" />
+          <ColumnDefinition Width="72" />
+          <ColumnDefinition Width="Auto" SharedSizeGroup="LimitLeft" />
+          <ColumnDefinition Width="Auto" SharedSizeGroup="LimitUsed" />
+          <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+        <TextBlock Grid.Column="0" Classes="caption" Text="{Binding Label}" VerticalAlignment="Center" Margin="0,0,12,0" />
+        <ProgressBar Grid.Column="1" Classes="limit-meter peek" Classes.warn="{Binding Warn}" Classes.credits="{Binding Credits}" IsVisible="{Binding Known}"
+                     Value="{Binding Remaining}" Minimum="0" Maximum="100" VerticalAlignment="Center" IsHitTestVisible="False" />
+        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center" Margin="10,0,0,0">
+          <Path Classes="missing" Width="11" Height="11" Data="{StaticResource WarningIcon}" IsVisible="{Binding Warn}" VerticalAlignment="Center" />
+          <TextBlock Classes="caption limit-left" Classes.warn="{Binding Warn}" Classes.credits="{Binding Credits}" Classes.muted="{Binding !Known}" Text="{Binding RemainingText}" />
+        </StackPanel>
+        <TextBlock Grid.Column="3" Classes="muted caption" Text="{Binding UsedText}" VerticalAlignment="Center" Margin="12,0,0,0" />
+        <TextBlock Grid.Column="4" Classes="muted caption" Text="{Binding ResetText}" VerticalAlignment="Center" Margin="12,0,0,0"
+                   TextTrimming="CharacterEllipsis" />
+      </Grid>
+    </DataTemplate>
       </ResourceDictionary>
   </Application.Resources>
   <Application.Styles>

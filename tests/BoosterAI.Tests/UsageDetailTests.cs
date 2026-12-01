@@ -1,0 +1,242 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Input;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
+using BoosterAI;
+using Xunit;
+
+namespace BoosterAI.Tests;
+
+/// <summary>
+/// The usage detail view (#350): a click on a row's status dot or usage meters shows it in place of the main page for that tab;
+/// Tillbaka, Esc and Backspace return with the list's scroll position and focus; Backspace in a text field stays there; Enter/Space
+/// on the status dot keep the popup, which links to the view; the popup's actions (↻ after an error, Använd reset) are in the view.
+/// </summary>
+[Collection(ConfigFileCollection.Name)]
+public sealed class UsageDetailTests : IDisposable
+{
+    private readonly string _root = Path.Combine(Path.GetTempPath(), "bs-usagedetail-" + Guid.NewGuid().ToString("N"));
+    private readonly string _language = Loc.Language;
+
+    public UsageDetailTests()
+    {
+        Directory.CreateDirectory(_root);
+        ConfigStore.UseFile(Path.Combine(_root, "config.json"));
+        Loc.Use("sv");
+    }
+
+    public void Dispose()
+    {
+        Loc.Use(_language);
+        Directory.Delete(_root, recursive: true);
+    }
+
+    /// <summary>Atlas (claude) and Boreal (codex) run, then <paramref name="extra"/> idle claude rows to make the list scroll.</summary>
+    private static MainViewModel Build(int extra = 0)
+    {
+        var tabs = new List<TabConfig> { new() { Name = "Atlas", Directory = "/srv/atlas", Llm = "claude", Enabled = true },
+            new() { Name = "Boreal", Directory = "/srv/boreal", Llm = "codex", Enabled = true } };
+        for (var i = 0; i < extra; i++) tabs.Add(new() { Name = "Row" + i, Directory = "/srv/row" + i, Llm = "claude", Enabled = true });
+        var vm = new MainViewModel(new AppConfig { Tabs = tabs });
+        vm.ShowSampleLimitsForAll();
+        vm.Tabs[0].SetState(TabState.Running, null);
+        vm.Tabs[1].SetState(TabState.Running, null);
+        return vm;
+    }
+
+    private static T Run<T>(Func<MainWindow, MainViewModel, T> work, int extra = 0, Action<MainViewModel>? setup = null) => UiSession.Run(() =>
+    {
+        Loc.Use("sv");
+        var vm = Build(extra);
+        setup?.Invoke(vm);
+        var window = new MainWindow(vm) { Height = 560 };
+        window.Show();
+        Dispatcher.UIThread.RunJobs();
+        try { return work(window, vm); }
+        finally { window.Close(); }
+    });
+
+    private static Point Center(Visual v, Window window) => v.TranslatePoint(new Point(v.Bounds.Width / 2, v.Bounds.Height / 2), window)!.Value;
+
+    private static void Click(Window window, Visual v)
+    {
+        var at = Center(v, window);
+        window.MouseMove(at);
+        window.MouseDown(at, MouseButton.Left);
+        window.MouseUp(at, MouseButton.Left);
+        Dispatcher.UIThread.RunJobs();
+    }
+
+    private static void Press(Window window, Key key, PhysicalKey physical)
+    {
+        window.KeyPress(key, RawInputModifiers.None, physical, null);
+        window.KeyRelease(key, RawInputModifiers.None, physical, null);
+        Dispatcher.UIThread.RunJobs();
+    }
+
+    private static StatusPeekButton Status(Window w, TabViewModel tab) =>
+        w.GetVisualDescendants().OfType<StatusPeekButton>().First(b => b.DataContext == tab && !b.Classes.Contains("usage-cell"));
+
+    private static StatusPeekButton Usage(Window w, TabViewModel tab) =>
+        w.GetVisualDescendants().OfType<StatusPeekButton>().First(b => b.DataContext == tab && b.Classes.Contains("usage-cell"));
+
+    private static UsageDetailView View(Window w) => w.GetVisualDescendants().OfType<UsageDetailView>().Single();
+
+    private static bool PageShown(Window w) => w.GetVisualDescendants().OfType<Grid>().Single(g => g.Name == "MainPage").IsVisible;
+
+    private static Button Named(Visual root, string name) => root.GetVisualDescendants().OfType<Button>().Single(b => b.Name == name);
+
+    [Fact]
+    public void AClickOnStatusOrUsageOpensTheViewForThatTabAndBackEscAndBackspaceCloseIt()
+    {
+        var steps = Run((window, vm) =>
+        {
+            var log = new List<string>();
+            void Note(string step) => log.Add($"{step}:{window.UsageDetailTab?.Name ?? "-"}:{(PageShown(window) ? "page" : "view")}:{View(window).IsVisible}");
+            Click(window, Status(window, vm.Tabs[1]));
+            Note("status");
+            Press(window, Key.Escape, PhysicalKey.Escape);
+            Note("esc");
+            Click(window, Usage(window, vm.Tabs[0]));
+            Note("usage");
+            Click(window, Named(View(window), "BackButton"));
+            Note("back");
+            Click(window, Status(window, vm.Tabs[0]));
+            Note("status2");
+            Press(window, Key.Back, PhysicalKey.Backspace);
+            Note("backspace");
+            return log;
+        });
+        Assert.Equal(["status:Boreal:view:True", "esc:-:page:False", "usage:Atlas:view:True", "back:-:page:False",
+            "status2:Atlas:view:True", "backspace:-:page:False"], steps);
+    }
+
+    [Fact]
+    public void TheViewShowsTheTabsAgentAccountAndModelAndTheSameHistoryAsThePopup()
+    {
+        var (texts, popupLines, viewLines, span14, enter) = Run((window, vm) =>
+        {
+            Click(window, Status(window, vm.Tabs[0]));
+            var view = View(window);
+            var detail = (UsageDetailViewModel)view.DataContext!;
+            var texts = view.GetVisualDescendants().OfType<TextBlock>().Where(t => t.IsEffectivelyVisible).Select(t => t.Text).ToList();
+            var popup = vm.Tabs[0].PeekUsage!.Lines.Select(l => l.Kind).ToList();
+            var lines = detail.Chart!.Lines.Select(l => l.Kind).ToList();
+            detail.SelectedSpan = detail.Spans[^1];
+            Dispatcher.UIThread.RunJobs();
+            // Enter in the view never starts tabs through the main page's default button; on the focused Tillbaka it goes back.
+            var launch = window.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "LaunchButton");
+            var defaultWhileOpen = launch.IsDefault;
+            Press(window, Key.Enter, PhysicalKey.Enter);
+            return (texts, popup, lines, detail.Chart!.Span, !defaultWhileOpen && window.UsageDetailTab is null && launch.IsDefault);
+        }, setup: vm => vm.ShowSampleUsageHistory());
+        Assert.Contains("Atlas", texts);
+        Assert.Contains("claude", texts);
+        Assert.Contains("Standard", texts); // the default account
+        Assert.Contains("standardmodell", texts);
+        Assert.Contains("Nuvarande användning", texts);
+        Assert.Contains("Användning över tid", texts);
+        Assert.Contains(texts, t => t?.StartsWith("5 h: ") == true); // the burn rate
+        Assert.Equal(popupLines, viewLines.Where(popupLines.Contains));
+        Assert.Contains(UsageKind.Fable, viewLines); // the account's Fable quota, whatever model this tab runs
+        Assert.Equal(TimeSpan.FromDays(14), span14);
+        Assert.True(enter);
+    }
+
+    [Fact]
+    public void BackspaceInATextFieldDoesNotCloseTheView()
+    {
+        var (open, typed, closedAfter) = Run((window, vm) =>
+        {
+            Click(window, Usage(window, vm.Tabs[0]));
+            // The view has no text field today; one added to its body must keep its Backspace.
+            var box = new TextBox { Text = "ab" };
+            View(window).GetVisualDescendants().OfType<StackPanel>().First(p => p.Name == "Body").Children.Add(box);
+            Dispatcher.UIThread.RunJobs();
+            box.Focus();
+            box.CaretIndex = 2;
+            Press(window, Key.Back, PhysicalKey.Backspace);
+            var open = window.UsageDetailTab is not null;
+            var typed = box.Text;
+            Named(View(window), "BackButton").Focus();
+            Press(window, Key.Back, PhysicalKey.Backspace);
+            return (open, typed, window.UsageDetailTab is null);
+        });
+        Assert.True(open);
+        Assert.Equal("a", typed);
+        Assert.True(closedAfter);
+        Assert.False(UsageDetailView.ClosesOn(Key.Back, KeyModifiers.None, new TextBox()));
+        Assert.True(UsageDetailView.ClosesOn(Key.Back, KeyModifiers.None, new Button()));
+        Assert.True(UsageDetailView.ClosesOn(Key.Escape, KeyModifiers.None, new TextBox()));
+        Assert.False(UsageDetailView.ClosesOn(Key.Back, KeyModifiers.Alt, new Button()));
+    }
+
+    [Fact]
+    public void ClosingRestoresTheListsScrollAndFocus()
+    {
+        var (offset, restored, focused) = Run((window, vm) =>
+        {
+            var scroll = window.GetVisualDescendants().OfType<ScrollViewer>().Single(s => s.Name == "ListScroll");
+            var target = vm.Tabs[^1];
+            Status(window, target).BringIntoView();
+            Dispatcher.UIThread.RunJobs();
+            Click(window, Usage(window, target));
+            // As the view opened (the click's focus may have scrolled the row fully into view first).
+            var offset = scroll.Offset;
+            Assert.False(PageShown(window));
+            Press(window, Key.Escape, PhysicalKey.Escape);
+            window.UpdateLayout();
+            Dispatcher.UIThread.RunJobs();
+            return (offset, scroll.Offset, window.FocusManager!.GetFocusedElement() == Usage(window, target));
+        }, extra: 20, setup: vm => vm.Tabs[^1].SetState(TabState.Running, null));
+        Assert.True(offset.Y > 0, "the list should scroll for this test");
+        Assert.Equal(offset, restored);
+        Assert.True(focused);
+    }
+
+    [Fact]
+    public void EnterOnTheStatusKeepsThePopupWhichLinksToTheView()
+    {
+        var (popup, viewAfterEnter, linked) = Run((window, vm) =>
+        {
+            var status = Status(window, vm.Tabs[0]);
+            status.Focus(NavigationMethod.Tab);
+            Press(window, Key.Enter, PhysicalKey.Enter);
+            var peek = window.GetVisualDescendants().OfType<StatusPeekView>().FirstOrDefault()
+                ?? TopLevel.GetTopLevel(status)!.GetVisualDescendants().OfType<StatusPeekView>().FirstOrDefault()
+                ?? Avalonia.Controls.Primitives.OverlayLayer.GetOverlayLayer(status)?.GetVisualDescendants().OfType<StatusPeekView>().FirstOrDefault();
+            var popupOpen = peek is not null;
+            var viewAfterEnter = window.UsageDetailTab is not null;
+            peek?.RequestDetails();
+            Dispatcher.UIThread.RunJobs();
+            return (popupOpen, viewAfterEnter, window.UsageDetailTab == vm.Tabs[0]);
+        });
+        Assert.True(popup);
+        Assert.False(viewAfterEnter);
+        Assert.True(linked);
+    }
+
+    [Fact]
+    public void ThePopupsActionsAreInTheView()
+    {
+        var (restart, useReset, restartForRunning) = Run((window, vm) =>
+        {
+            Click(window, Status(window, vm.Tabs[0]));
+            var restart = Named(View(window), "RestartButton").IsEffectivelyVisible;
+            Press(window, Key.Escape, PhysicalKey.Escape);
+            Click(window, Status(window, vm.Tabs[1]));
+            var useReset = Named(View(window), "UseResetButton").IsEffectivelyVisible;
+            var restartForRunning = Named(View(window), "RestartButton").IsEffectivelyVisible;
+            return (restart, useReset, restartForRunning);
+        }, setup: vm =>
+        {
+            vm.Tabs[0].SetState(TabState.CliExited, 1);
+            vm.ShowSampleCredits(reset: true);
+        });
+        Assert.True(restart);
+        Assert.True(useReset);
+        Assert.False(restartForRunning);
+    }
+}

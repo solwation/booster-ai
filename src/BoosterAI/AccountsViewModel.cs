@@ -525,14 +525,17 @@ public sealed partial class MainViewModel
         if (AccountLimitsProbe.Supports(cli) && key is not null) UsageHistory.MarkStart(cli, key, LimitsClock());
     }
 
-    /// <summary>The status popup's usage chart of an agent and account (#349); null without enough history.</summary>
-    internal UsageChartData? UsageChartOf(string cli, string key, bool includeFable)
+    /// <summary>
+    /// The usage chart of an agent and account (#349); null without enough history. The popup fits the range to the data; the detail
+    /// view (#350) passes <paramref name="span"/> for a fixed range ending now.
+    /// </summary>
+    internal UsageChartData? UsageChartOf(string cli, string key, bool includeFable, TimeSpan? span = null)
     {
         if (!AccountLimitsProbe.Supports(cli)) return null;
         var now = LimitsClock();
         var minutes = (Accounts.Supports(cli) && AccountsEditor(cli) is { } editor ? editor.LimitsOf(key) : AgentLimitsOf(cli)).Session?.Minutes ?? 300;
         return UsageChartModel.Build(UsageHistory.Series(cli, key), now, includeFable && cli == "claude",
-            Loc.Format("account.limit.hours", Loc.Number(minutes / 60.0, "0.#")));
+            Loc.Format("account.limit.hours", Loc.Number(minutes / 60.0, "0.#")), span is { } fixedSpan ? now - fixedSpan : null);
     }
 
     internal static string LimitAnimKey(string cli, string key, bool fable, string part) => $"{cli}|{key}|{(fable ? 1 : 0)}|{part}";
@@ -812,7 +815,9 @@ public sealed partial class MainViewModel
         for (var i = 0; i < points.Count - 1; i++)
         {
             if (i > 0) weekLevel += steps[i - 1] * 0.3;
-            series.Samples.Add(new UsageSample(points[i].T, Math.Round(points[i].S, 1), points[i].Sr, Math.Round(weekLevel, 1), last.Wr));
+            // Claude's Fable quota (#350's detail view shows it for any claude account) follows the week at its own level.
+            double? fable = last.F is { } f ? Math.Round(Math.Min(100, f * weekLevel / Math.Max(1, week)), 1) : null;
+            series.Samples.Add(new UsageSample(points[i].T, Math.Round(points[i].S, 1), points[i].Sr, Math.Round(weekLevel, 1), last.Wr, fable, last.Fr));
         }
         series.Samples.Add(last);
         series.Starts.AddRange([stretches[0].From, stretches[1].From, Math.Max(windowStart, t0 - 4 * Hour), t0 - 2 * Hour]);

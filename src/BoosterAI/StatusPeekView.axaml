@@ -26,33 +26,10 @@
             <TextBlock Classes="caption limit-title" Text="{local:T account.limit.title}" />
             <TextBlock Grid.Column="1" Classes="muted caption" Text="{Binding PeekLimitAge}" IsVisible="{Binding HasPeekLimitAge}" />
           </Grid>
-          <ItemsControl ItemsSource="{Binding PeekLimitRows}">
+          <ItemsControl ItemsSource="{Binding PeekLimitRows}" ItemTemplate="{StaticResource LimitRowTemplate}">
             <ItemsControl.ItemsPanel>
               <ItemsPanelTemplate><StackPanel Spacing="5" /></ItemsPanelTemplate>
             </ItemsControl.ItemsPanel>
-            <ItemsControl.ItemTemplate>
-              <DataTemplate x:DataType="local:LimitRow">
-                <Grid AutomationProperties.Name="{Binding Name}">
-                  <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto" SharedSizeGroup="LimitLabel" />
-                    <ColumnDefinition Width="72" />
-                    <ColumnDefinition Width="Auto" SharedSizeGroup="LimitLeft" />
-                    <ColumnDefinition Width="Auto" SharedSizeGroup="LimitUsed" />
-                    <ColumnDefinition Width="*" />
-                  </Grid.ColumnDefinitions>
-                  <TextBlock Grid.Column="0" Classes="caption" Text="{Binding Label}" VerticalAlignment="Center" Margin="0,0,12,0" />
-                  <ProgressBar Grid.Column="1" Classes="limit-meter peek" Classes.warn="{Binding Warn}" Classes.credits="{Binding Credits}" IsVisible="{Binding Known}"
-                               Value="{Binding Remaining}" Minimum="0" Maximum="100" VerticalAlignment="Center" IsHitTestVisible="False" />
-                  <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center" Margin="10,0,0,0">
-                    <Path Classes="missing" Width="11" Height="11" Data="{StaticResource WarningIcon}" IsVisible="{Binding Warn}" VerticalAlignment="Center" />
-                    <TextBlock Classes="caption limit-left" Classes.warn="{Binding Warn}" Classes.credits="{Binding Credits}" Classes.muted="{Binding !Known}" Text="{Binding RemainingText}" />
-                  </StackPanel>
-                  <TextBlock Grid.Column="3" Classes="muted caption" Text="{Binding UsedText}" VerticalAlignment="Center" Margin="12,0,0,0" />
-                  <TextBlock Grid.Column="4" Classes="muted caption" Text="{Binding ResetText}" VerticalAlignment="Center" Margin="12,0,0,0"
-                             TextTrimming="CharacterEllipsis" />
-                </Grid>
-              </DataTemplate>
-            </ItemsControl.ItemTemplate>
           </ItemsControl>
           <!-- #294: Claude's spend limit in money, in the chosen currency too; its share and meter are the row above. -->
           <TextBlock Classes="muted caption" Text="{Binding PeekSpendText}" IsVisible="{Binding HasPeekSpend}" TextWrapping="Wrap" />
@@ -98,6 +75,11 @@
                 StrokeLineCap="Round" StrokeJoin="Round" Stroke="{Binding $parent[Button].Foreground}" VerticalAlignment="Center" />
           <TextBlock Text="{local:T peek.restart}" />
         </StackPanel>
+      </Button>
+      <!-- #350: the clickable popup links to the full usage detail view, so the keyboard reaches it too (a click on the row's status opens it directly). -->
+      <Button x:Name="DetailsButton" Classes="link" HorizontalAlignment="Left" Padding="0,2" IsVisible="False" Click="OnDetails"
+              ToolTip.Tip="{local:T usage.detail.open.tip}" AutomationProperties.Name="{local:T usage.detail.open}">
+        <TextBlock Classes="caption" Text="{local:T usage.detail.open}" />
       </Button>
     </StackPanel>
   </ScrollViewer>

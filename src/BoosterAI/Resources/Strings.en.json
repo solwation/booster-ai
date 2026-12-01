@@ -1258,5 +1258,21 @@
   "usage.burn.none": "no use in the last hour",
   "usage.burn.normal": "normally {0}%/h",
   "usage.burn.unusual": "{0}× the normal",
-  "usage.pending": "The usage chart appears once more readings are saved."
+  "usage.pending": "The usage chart appears once more readings are saved.",
+  "usage.detail.back": "Back",
+  "usage.detail.back.tip": "Back to the main page (Esc or Backspace)",
+  "usage.detail.account": "Account",
+  "usage.detail.current": "Current usage",
+  "usage.detail.unknown": "The account's limits are not known yet.",
+  "usage.detail.nolimits": "This agent reports no plan limits, so there is no usage to show.",
+  "usage.detail.span": "Range",
+  "usage.detail.span.tip": "How much time the chart shows. Fit chooses by how much history there is.",
+  "usage.detail.span.auto": "Fit",
+  "usage.detail.span.auto.name": "Fitted to the history",
+  "usage.detail.span.hours": "{0} h",
+  "usage.detail.span.days.one": "{0} day",
+  "usage.detail.span.days.other": "{0} days",
+  "usage.detail.burn": "Burn rate",
+  "usage.detail.open": "Usage and history",
+  "usage.detail.open.tip": "Show the account's usage and history in the main window"
 }

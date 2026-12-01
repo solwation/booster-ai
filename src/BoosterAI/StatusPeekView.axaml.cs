@@ -26,6 +26,9 @@ public partial class StatusPeekView : UserControl
     /// <summary>"Använd reset" (#293) in the clickable popup; the window asks and redeems through the tab's account row.</summary>
     internal event Action? UseResetRequested;
 
+    /// <summary>"Användning och historik" in the clickable popup: the usage detail view (#350), the keyboard's way to it.</summary>
+    internal event Action? DetailsRequested;
+
     private TabViewModel? _watched;
 
     private void Watch()
@@ -58,6 +61,7 @@ public partial class StatusPeekView : UserControl
     {
         RestartButton.IsVisible = _showsActions && _watched is { IsExitError: true, ShowReload: true };
         UseResetButton.IsVisible = _showsActions && _watched is { CanPeekUseReset: true };
+        DetailsButton.IsVisible = _showsActions && _watched is not null;
     }
 
     private void OnUseReset(object? sender, RoutedEventArgs e) => RequestUseReset();
@@ -65,6 +69,13 @@ public partial class StatusPeekView : UserControl
     internal void RequestUseReset()
     {
         if (UseResetButton.IsVisible) UseResetRequested?.Invoke();
+    }
+
+    private void OnDetails(object? sender, RoutedEventArgs e) => RequestDetails();
+
+    internal void RequestDetails()
+    {
+        if (DetailsButton.IsVisible) DetailsRequested?.Invoke();
     }
 
     private void OnRestart(object? sender, RoutedEventArgs e) => RequestRestart();

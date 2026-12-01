@@ -1,0 +1,114 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="using:BoosterAI"
+             x:Class="BoosterAI.UsageDetailView" x:DataType="local:UsageDetailViewModel">
+  <!-- The usage detail view (#350): replaces the main page's content in the main window for one tab's agent and account.
+       Tillbaka, Backspace (outside a text field) and Esc return to the main page (UsageDetailView.axaml.cs, MainWindow.UsageDetail.cs). -->
+  <Grid RowDefinitions="Auto,*">
+    <Grid Grid.Row="0" ColumnDefinitions="Auto,*" Margin="0,0,0,18">
+      <Button x:Name="BackButton" Grid.Column="0" Classes="main-action secondary" Padding="12,8" VerticalAlignment="Center" Margin="0,0,18,0"
+              Click="OnBack" ToolTip.Tip="{local:T usage.detail.back.tip}" AutomationProperties.Name="{local:T usage.detail.back}">
+        <StackPanel Orientation="Horizontal" Spacing="8">
+          <Path Data="{StaticResource BackIcon}" Width="16" Height="16" Stretch="None" StrokeThickness="1.5"
+                StrokeLineCap="Round" StrokeJoin="Round" Stroke="{DynamicResource TextBrush}" VerticalAlignment="Center" />
+          <TextBlock Text="{local:T usage.detail.back}" />
+        </StackPanel>
+      </Button>
+      <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="4">
+        <TextBlock Classes="title" Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
+        <!-- Agent, account and model as label/value pairs, so each reads on its own. -->
+        <WrapPanel Orientation="Horizontal">
+          <TextBlock Classes="muted body-small" Text="{local:T col.llm}" Margin="0,0,6,0" />
+          <TextBlock Classes="body-small detail-value" Text="{Binding AgentText}" Margin="0,0,20,0" />
+          <TextBlock Classes="muted body-small" Text="{local:T usage.detail.account}" Margin="0,0,6,0" />
+          <TextBlock Classes="body-small detail-value" Text="{Binding AccountText}" Margin="0,0,20,0" />
+          <TextBlock Classes="muted body-small" Text="{local:T col.model}" Margin="0,0,6,0" />
+          <TextBlock Classes="body-small detail-value" Text="{Binding ModelText}" />
+        </WrapPanel>
+      </StackPanel>
+    </Grid>
+
+    <ScrollViewer x:Name="Scroll" Grid.Row="1" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+      <StackPanel x:Name="Body" Spacing="16" Margin="0,0,0,4">
+        <!-- The tab's status and what it means, as in the status popup, with its actions (↻ after an error, Använd reset #293). -->
+        <StackPanel Spacing="6" DataContext="{Binding Tab}" x:DataType="local:TabViewModel">
+          <StackPanel Orientation="Horizontal" Spacing="7">
+            <local:StatusDotView />
+            <TextBlock Classes="body-small detail-value" Text="{Binding StatusText}" VerticalAlignment="Center" />
+          </StackPanel>
+          <TextBlock Classes="muted caption" Text="{Binding PeekDetail}" IsVisible="{Binding HasPeekDetail}" TextWrapping="Wrap" />
+        </StackPanel>
+        <StackPanel Orientation="Horizontal" Spacing="10" IsVisible="{Binding CanRestart}">
+          <Button x:Name="RestartButton" Classes="primary" Padding="12,6" Click="OnRestart"
+                  ToolTip.Tip="{Binding Tab.RestartTip}" AutomationProperties.Name="{Binding Tab.ReloadName}">
+            <StackPanel Orientation="Horizontal" Spacing="7">
+              <Path Data="{StaticResource RestartIcon}" Width="12" Height="12" Stretch="Uniform" StrokeThickness="1.5"
+                    StrokeLineCap="Round" StrokeJoin="Round" Stroke="{Binding $parent[Button].Foreground}" VerticalAlignment="Center" />
+              <TextBlock Text="{local:T peek.restart}" />
+            </StackPanel>
+          </Button>
+        </StackPanel>
+
+        <!-- Every current window of the account with its reset time (#210 table), and credits, spend limit and resets below it. -->
+        <Border Classes="callout detail-card">
+          <StackPanel Spacing="8" Grid.IsSharedSizeScope="True">
+            <Grid ColumnDefinitions="*,Auto">
+              <TextBlock Classes="sectionhead" Text="{local:T usage.detail.current}" />
+              <TextBlock Grid.Column="1" Classes="muted caption" Text="{Binding LimitAge}" IsVisible="{Binding HasLimitAge}" VerticalAlignment="Center" />
+            </Grid>
+            <ItemsControl ItemsSource="{Binding LimitRows}" ItemTemplate="{StaticResource LimitRowTemplate}" IsVisible="{Binding HasLimitRows}"
+                          AutomationProperties.Name="{local:T usage.detail.current}">
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate><StackPanel Spacing="7" /></ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
+            </ItemsControl>
+            <StackPanel Spacing="6" DataContext="{Binding Tab}" x:DataType="local:TabViewModel">
+              <TextBlock Classes="muted caption" Text="{Binding PeekSpendText}" IsVisible="{Binding HasPeekSpend}" TextWrapping="Wrap" />
+              <TextBlock Classes="caption" Text="{Binding PeekMonthlyText}" IsVisible="{Binding HasPeekMonthly}" TextWrapping="Wrap" />
+              <StackPanel Orientation="Horizontal" Spacing="6" IsVisible="{Binding HasPeekCredits}">
+                <Ellipse Classes="credits-mark" Width="7" Height="7" VerticalAlignment="Center" />
+                <TextBlock Classes="caption credits-note" Text="{Binding PeekCreditsText}" TextWrapping="Wrap" />
+              </StackPanel>
+              <TextBlock Classes="caption" Text="{Binding PeekResetsText}" IsVisible="{Binding HasPeekResets}" />
+              <TextBlock Classes="muted caption" Text="{Binding PeekResetHint}" IsVisible="{Binding HasPeekResetHint}" TextWrapping="Wrap" />
+              <TextBlock Classes="muted caption" Text="{Binding PeekLimitMissing}" IsVisible="{Binding HasPeekLimitMissing}" TextWrapping="Wrap" />
+            </StackPanel>
+            <Button x:Name="UseResetButton" Classes="primary" HorizontalAlignment="Left" Padding="12,6" IsVisible="{Binding CanUseReset}"
+                    Content="{local:T account.reset.use}" Click="OnUseReset" ToolTip.Tip="{local:T account.reset.use.tip}"
+                    AutomationProperties.Name="{Binding Tab.PeekUseResetName}" />
+            <TextBlock Classes="muted caption" Text="{local:T usage.detail.unknown}" IsVisible="{Binding HasLimitsUnknown}" TextWrapping="Wrap" />
+            <TextBlock Classes="muted caption" Text="{local:T usage.detail.nolimits}" IsVisible="{Binding HasNoLimitsNote}" TextWrapping="Wrap" />
+          </StackPanel>
+        </Border>
+
+        <!-- The account's usage over a chosen range (#349's chart, larger): one line per window, dashed tab start lines, and the pace. -->
+        <Border Classes="callout detail-card" IsVisible="{Binding ReportsLimits}">
+          <StackPanel Spacing="10">
+            <Grid ColumnDefinitions="*,Auto">
+              <TextBlock Classes="sectionhead" Text="{local:T usage.title}" VerticalAlignment="Center" />
+              <ListBox x:Name="SpanPicker" Grid.Column="1" Classes="span-picker" ItemsSource="{Binding Spans}" SelectedItem="{Binding SelectedSpan}"
+                       AutomationProperties.Name="{local:T usage.detail.span}" ToolTip.Tip="{local:T usage.detail.span.tip}">
+                <ListBox.ItemsPanel>
+                  <ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="4" /></ItemsPanelTemplate>
+                </ListBox.ItemsPanel>
+                <ListBox.ItemTemplate>
+                  <DataTemplate x:DataType="local:UsageSpanChoice">
+                    <TextBlock Classes="caption" Text="{Binding Label}" AutomationProperties.Name="{Binding Name}" />
+                  </DataTemplate>
+                </ListBox.ItemTemplate>
+              </ListBox>
+            </Grid>
+            <TextBlock Classes="muted caption" Text="{Binding SpanText}" IsVisible="{Binding HasChart}" />
+            <local:UsageChart x:Name="Chart" Height="300" Data="{Binding Chart}" IsVisible="{Binding HasChart}" AutomationProperties.Name="{local:T usage.title}" />
+            <StackPanel Orientation="Horizontal" Spacing="6" IsVisible="{Binding HasBurn}">
+              <Path Classes="missing" Width="11" Height="11" Data="{StaticResource WarningIcon}" IsVisible="{Binding Unusual}" VerticalAlignment="Center" />
+              <TextBlock Classes="muted caption" Text="{local:T usage.detail.burn}" VerticalAlignment="Center" />
+              <TextBlock Classes="body-small" Classes.muted="{Binding !Unusual}" Text="{Binding BurnText}" TextWrapping="Wrap" VerticalAlignment="Center" />
+            </StackPanel>
+            <TextBlock Classes="muted caption" Text="{local:T usage.pending}" IsVisible="{Binding HasChartPending}" TextWrapping="Wrap" />
+          </StackPanel>
+        </Border>
+      </StackPanel>
+    </ScrollViewer>
+  </Grid>
+</UserControl>

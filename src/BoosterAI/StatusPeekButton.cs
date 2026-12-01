@@ -3,18 +3,30 @@ using Avalonia.Input;
 
 namespace BoosterAI;
 
-/// <summary>Consumes activation keys before the window's default launch action can handle them.</summary>
+/// <summary>
+/// Consumes activation keys before the window's default launch action can handle them. <see cref="ActivatedByKeyboard"/> tells a
+/// click from Enter/Space during the Click event: a pointer click opens the usage detail view (#350), the keys keep the popup.
+/// </summary>
 public sealed class StatusPeekButton : Button
 {
     protected override Type StyleKeyOverride => typeof(Button);
     private Key? _pressed;
+
+    /// <summary>True only while the Click event raised by Enter or Space runs.</summary>
+    internal bool ActivatedByKeyboard { get; private set; }
 
     protected override void OnKeyDown(KeyEventArgs e)
     {
         if (e.Key is Key.Enter or Key.Space)
         {
             e.Handled = true;
-            if (_pressed is null) { _pressed = e.Key; OnClick(); }
+            if (_pressed is null)
+            {
+                _pressed = e.Key;
+                ActivatedByKeyboard = true;
+                try { OnClick(); }
+                finally { ActivatedByKeyboard = false; }
+            }
             return;
         }
         base.OnKeyDown(e);

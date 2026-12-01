@@ -128,7 +128,8 @@ public sealed class UsageChart : Control
         <= 6 => TimeSpan.FromHours(1),
         <= 12 => TimeSpan.FromHours(3),
         <= 24 => TimeSpan.FromHours(6),
-        _ => TimeSpan.FromDays(1),
+        <= 24 * 7 => TimeSpan.FromDays(1),
+        _ => TimeSpan.FromDays(2), // the detail view's 14 days (#350)
     };
 
     /// <summary>The first tick at or after <paramref name="t"/> on the local clock (midnight for day steps).</summary>
@@ -145,6 +146,8 @@ public sealed class UsageChart : Control
         var local = t.ToLocalTime();
         if (step < TimeSpan.FromDays(1)) return local.ToString("HH:mm", CultureInfo.InvariantCulture);
         var day = Loc.Get("time.day." + (int)local.DayOfWeek);
-        return day.Length > 3 ? day[..3] : day;
+        day = day.Length > 3 ? day[..3] : day;
+        // Beyond a week a day name repeats: add the day of the month ("mån 12").
+        return step > TimeSpan.FromDays(1) ? day + " " + local.Day.ToString(CultureInfo.InvariantCulture) : day;
     }
 }

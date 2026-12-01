@@ -1258,5 +1258,21 @@
   "usage.burn.none": "ingen förbrukning senaste timmen",
   "usage.burn.normal": "normalt {0} %/h",
   "usage.burn.unusual": "{0}× det normala",
-  "usage.pending": "Användningsgrafen visas när fler avläsningar har sparats."
+  "usage.pending": "Användningsgrafen visas när fler avläsningar har sparats.",
+  "usage.detail.back": "Tillbaka",
+  "usage.detail.back.tip": "Tillbaka till huvudsidan (Esc eller Backsteg)",
+  "usage.detail.account": "Konto",
+  "usage.detail.current": "Nuvarande användning",
+  "usage.detail.unknown": "Kontots gränser är inte kända ännu.",
+  "usage.detail.nolimits": "Agenten rapporterar inga plangränser, så det finns ingen användning att visa.",
+  "usage.detail.span": "Period",
+  "usage.detail.span.tip": "Hur lång tid grafen visar. Anpassad väljer efter hur mycket historik som finns.",
+  "usage.detail.span.auto": "Anpassad",
+  "usage.detail.span.auto.name": "Anpassad efter historiken",
+  "usage.detail.span.hours": "{0} h",
+  "usage.detail.span.days.one": "{0} dygn",
+  "usage.detail.span.days.other": "{0} dygn",
+  "usage.detail.burn": "Förbrukningstakt",
+  "usage.detail.open": "Användning och historik",
+  "usage.detail.open.tip": "Visa kontots användning och historik i huvudfönstret"
 }
