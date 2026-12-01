@@ -1,6 +1,65 @@
 {
   "releases": [
     {
+      "version": "0.69.0",
+      "date": "2026-12-01",
+      "previous": "0.68.0",
+      "summary": {
+        "sv": "Statuspopupen visar en graf över användningen per agent, ett klick på status öppnar en helskärmsvy, och kontextvalet sparas.",
+        "en": "The status popup shows a usage chart per agent, a click on status opens a full-window view, and the context choice now sticks."
+      },
+      "features": [
+        {
+          "issue": 349,
+          "title": {
+            "sv": "Graf över användningen per agent och konto",
+            "en": "Usage chart per agent and account"
+          },
+          "howto": {
+            "sv": "Håll pekaren över användningsmätarna. Grafen visar förbrukningen över tid med streck där flikar startades och varnar vid ovanligt hög takt.",
+            "en": "Point at the usage meters. The chart shows use over time, with lines where tabs started, and warns about an unusually high pace."
+          },
+          "docs": "DETAILS.md#usage-detail-view",
+          "topic": "usage-history",
+          "image": {
+            "sv": "releases/0.69.0/usage-chart-sv.png",
+            "en": "releases/0.69.0/usage-chart-en.png"
+          },
+          "topicTitle": {
+            "sv": "Användningshistorik",
+            "en": "Usage history"
+          }
+        },
+        {
+          "issue": 350,
+          "title": {
+            "sv": "Helskärmsvy med användning och historik",
+            "en": "Full-window usage and history view"
+          },
+          "howto": {
+            "sv": "Klicka på en fliks status eller användning. Tillbaka, Esc eller Backspace tar dig tillbaka.",
+            "en": "Click a tab's status or usage. Back, Esc or Backspace takes you back."
+          },
+          "docs": "DETAILS.md#usage-detail-view",
+          "topic": "usage-history",
+          "image": {
+            "sv": "releases/0.69.0/usage-view-sv.png",
+            "en": "releases/0.69.0/usage-view-en.png"
+          }
+        }
+      ],
+      "changes": [
+        "Usage detail view docs and screenshots (#350)",
+        "Usage detail view in the main window on a click on a row's status or usage (#350)",
+        "Usage chart block: one divider below the plan limits, not two (#349)",
+        "Usage history tests, docs and screenshots; chart labels on the type scale (#349)",
+        "Usage history per agent and account with a chart in the status popup (#349)",
+        "Keep the mouse wheel from changing any window's ComboBoxes (#348)",
+        "Keep the mouse wheel from changing settings ComboBoxes (#347)",
+        "Pin Orchestra v0.15.5 in the project policy"
+      ]
+    },
+    {
       "version": "0.68.0",
       "date": "2026-11-30",
       "previous": "0.67.2",

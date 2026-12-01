@@ -1,11 +1,25 @@
-version: 0.68.0
-sv: Ny knapp Dölj ej ikryssade bredvid Inställningar döljer flikar du inte valt, och Stäng alla felar inte längre för nystartade flikar.
-en: A new Hide unchecked button beside Settings hides tabs you have not ticked, and Close all no longer fails for a tab just started.
+version: 0.69.0
+sv: Statuspopupen visar en graf över användningen per agent, ett klick på status öppnar en helskärmsvy, och kontextvalet sparas.
+en: The status popup shows a usage chart per agent, a click on status opens a full-window view, and the context choice now sticks.
 
-feature: 345
-title.sv: Dölj flikar som inte är ikryssade
-title.en: Hide tabs that are not ticked
-howto.sv: Klicka Dölj ej ikryssade till vänster om Inställningar. En flik som körs visas alltid, och valet sparas.
-howto.en: Click Hide unchecked left of Settings. A running tab always stays visible, and the choice is remembered.
-image.sv: releases/0.68.0/hide-unchecked-sv.png
-image.en: releases/0.68.0/hide-unchecked-en.png
+feature: 349
+title.sv: Graf över användningen per agent och konto
+title.en: Usage chart per agent and account
+howto.sv: Håll pekaren över användningsmätarna. Grafen visar förbrukningen över tid med streck där flikar startades och varnar vid ovanligt hög takt.
+howto.en: Point at the usage meters. The chart shows use over time, with lines where tabs started, and warns about an unusually high pace.
+image.sv: releases/0.69.0/usage-chart-sv.png
+image.en: releases/0.69.0/usage-chart-en.png
+docs: DETAILS.md#usage-detail-view
+topic: usage-history
+topictitle.sv: Användningshistorik
+topictitle.en: Usage history
+
+feature: 350
+title.sv: Helskärmsvy med användning och historik
+title.en: Full-window usage and history view
+howto.sv: Klicka på en fliks status eller användning. Tillbaka, Esc eller Backspace tar dig tillbaka.
+howto.en: Click a tab's status or usage. Back, Esc or Backspace takes you back.
+image.sv: releases/0.69.0/usage-view-sv.png
+image.en: releases/0.69.0/usage-view-en.png
+docs: DETAILS.md#usage-detail-view
+topic: usage-history
