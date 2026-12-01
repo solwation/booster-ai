@@ -17,22 +17,45 @@ public sealed class ResourceGaugeTests : IDisposable
     public void Dispose() => Loc.Use(_language);
 
     [Fact]
-    public void Cpu_is_a_share_of_all_cores_with_the_value_as_percent_of_one_core()
+    public void Cpu_number_and_ring_are_the_same_share_of_all_cores()
     {
-        var r = ResourceGauges.Cpu(2.8, 16);
-        Assert.Equal(2.8 / 16, r.Fraction);
-        Assert.Equal("280%", r.Value);
-        Assert.Equal(1, ResourceGauges.Cpu(40, 4).Fraction);
+        var r = ResourceGauges.Cpu(0.9, 16);
+        Assert.Equal(0.9 / 16, r.Fraction!.Value, 6);
+        Assert.Equal("6%", r.Value);
+        Assert.Contains("90% of one core", r.Note);
+        Assert.Contains("16 cores", r.Note);
+        foreach (var (share, cores) in new[] { (2.8, 16), (0.05, 8), (40.0, 4), (1.0, 1) })
+        {
+            var x = ResourceGauges.Cpu(share, cores);
+            Assert.Equal(Math.Round(x.Fraction!.Value * 100) + "%", x.Value);
+        }
+        Assert.Equal("100%", ResourceGauges.Cpu(40, 4).Value);
         Assert.Equal(0, ResourceGauges.Cpu(0, 4).Fraction);
+        Assert.Equal("the machine's only core", ResourceGauges.Cpu(0.5, 1).Note);
     }
 
     [Fact]
-    public void Memory_is_gigabytes_on_a_fixed_scale()
+    public void Memory_is_gigabytes_on_the_known_scale()
+    {
+        var r = ResourceGauges.Memory((long)(6.1 * (1L << 30)), new(24L << 30, ResourceGauges.MemorySource.WslCap));
+        Assert.Equal("6.1 GB", r.Value);
+        Assert.Equal(6.1 / 24, r.Fraction!.Value, 3);
+        Assert.Contains("WSL's memory limit, 24 GB", r.Note);
+        Assert.Equal(1, ResourceGauges.Memory(40L << 30, new(24L << 30, ResourceGauges.MemorySource.Machine)).Fraction);
+        Assert.Contains("half the machine's memory, 32 GB", ResourceGauges.Memory(1L << 30, new(32L << 30, ResourceGauges.MemorySource.WslDefault)).Note);
+        Assert.Contains("the machine's memory, 64 GB", ResourceGauges.Memory(1L << 30, new(64L << 30, ResourceGauges.MemorySource.Machine)).Note);
+    }
+
+    [Fact]
+    public void Memory_falls_back_to_the_fixed_scale_and_says_so_when_the_machine_is_unknown()
     {
         var r = ResourceGauges.Memory((long)(6.1 * (1L << 30)));
         Assert.Equal("6.1 GB", r.Value);
         Assert.Equal(6.1 / 8, r.Fraction!.Value, 3);
+        Assert.Contains("full at 8 GB", r.Note);
+        Assert.Contains("could not be read", r.Note);
         Assert.Equal(1, ResourceGauges.Memory(20L << 30).Fraction);
+        Assert.Equal(r.Fraction, ResourceGauges.Memory((long)(6.1 * (1L << 30)), new(0, ResourceGauges.MemorySource.Machine)).Fraction);
     }
 
     [Fact]
@@ -67,7 +90,7 @@ public sealed class ResourceGaugeTests : IDisposable
         foreach (var lang in new[] { "sv", "en" })
         {
             Loc.Use(lang);
-            foreach (var key in new[] { "", ".cpu", ".memory", ".gpu", ".percent", ".gb", ".unknown", ".unknown.note", ".cpu.note", ".memory.note", ".gpu.wsl",
+            foreach (var key in new[] { "", ".cpu", ".memory", ".gpu", ".percent", ".gb", ".unknown", ".unknown.note", ".cpu.note", ".cpu.note.single", ".memory.note", ".memory.note.cap", ".memory.note.default", ".memory.note.machine", ".gpu.wsl",
                 ".gpu.own", ".gpu.unknown", ".busiest", ".name", ".hint" })
                 Assert.NotEqual("usage.detail.performance" + key, Loc.Get("usage.detail.performance" + key));
         }
@@ -79,15 +102,16 @@ public sealed class ResourceGaugeTests : IDisposable
     public void History_grows_with_each_reading_while_the_model_lives_and_keeps_unknown_gaps()
     {
         var tab = Tab();
-        var model = new UsageDetailViewModel(new MainViewModel(new AppConfig { Tabs = [] }), tab) { Cores = 4 };
+        var model = new UsageDetailViewModel(new MainViewModel(new AppConfig { Tabs = [] }), tab) { Cores = 4, MemoryScaleInfo = new(6L << 30, ResourceGauges.MemorySource.WslCap) };
         var gauges = model.Gauges;
         Assert.All(gauges, g => Assert.True(g.IsUnknown));
         tab.SetCpuLevel(CpuLevel.Medium, 1.0, 2L << 30);
         tab.SetCpuLevel(CpuLevel.Medium, 2.0, 3L << 30, gpuShare: 0.5, gpuWholeWsl: true);
         Assert.Equal(3, gauges[0].History.Count);
         Assert.Equal([null, 0.25, 0.5], gauges[0].History);
+        Assert.Equal([null, 2.0 / 6, 0.5], gauges[1].History);
         Assert.Equal([null, null, 0.5], gauges[2].History);
-        Assert.Equal("200%", gauges[0].Value);
+        Assert.Equal("50%", gauges[0].Value);
         Assert.Equal("3.0 GB", gauges[1].Value);
         model.Dispose();
         tab.SetCpuLevel(CpuLevel.Low, 0.1);
@@ -110,7 +134,7 @@ public sealed class ResourceGaugeTests : IDisposable
             Loc.Use("en");
             var tab = Tab();
             tab.SetCpuLevel(CpuLevel.High, 2.8, 5L << 30, memoryHigh: true, gpuShare: 0.7, gpuHigh: true, gpuWholeWsl: true);
-            var model = new UsageDetailViewModel(new MainViewModel(new AppConfig { Tabs = [] }), tab);
+            var model = new UsageDetailViewModel(new MainViewModel(new AppConfig { Tabs = [] }), tab) { MemoryScaleInfo = null };
             var view = new UsageDetailView { DataContext = model };
             var window = new Window { Width = 900, Height = 900, Content = view };
             window.Show();
