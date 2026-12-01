@@ -74,7 +74,7 @@
       </Border>
       <!-- #349: the account's usage over time, from the saved history (the same chart for every tab on the agent and account):
            one line per window, dashed lines where a tab with it started or restarted, and the 5 h window's pace against its normal. -->
-      <Border Classes="peek-limits" IsVisible="{Binding HasPeekUsage}">
+      <Border Classes="peek-limits" BorderThickness="0,0,0,1" IsVisible="{Binding HasPeekUsage}">
         <StackPanel Spacing="4">
           <Grid ColumnDefinitions="*,Auto">
             <TextBlock Classes="caption limit-title" Text="{local:T usage.title}" />
