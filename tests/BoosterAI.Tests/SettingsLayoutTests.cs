@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Automation;
+using Avalonia.Headless;
 using Avalonia.Controls;
 using Avalonia.Media;
 using Avalonia.Input;
@@ -202,6 +203,51 @@ public class SettingsLayoutTests : IDisposable
         Assert.False(off.AutoClearIdle);
         Assert.Equal(AutoCompactPolicy.Off, off.AutoCompactMode);
         Assert.Equal(savedBudget, Assert.Single(off.AutoCompactSettings));
+    }
+
+    [Fact]
+    public void TheMouseWheelOverAPickedContextChoiceScrollsThePageInsteadOfChangingTheChoice()
+    {
+        // #347: a closed, focused ComboBox took the wheel as next/previous item, so scrolling back up over the choice
+        // just picked turned Sammanfatta into Rensa vid inaktivitet and auto-clear went on clearing the tabs.
+        ConfigStore.Save(new AppConfig { AutoClearIdle = true, Tabs = [new TabConfig { Name = "Alpha", Directory = "/srv/alpha" }] });
+        var vm = new MainViewModel(ConfigStore.Load());
+        var scrolled = WithWindow(vm, w =>
+        {
+            w.SelectedTabIndex = 2;
+            w.SelectedOptimizationSectionIndex = 3;
+            Settle(w);
+            var mode = w.FindControl<ComboBox>("ContextMode")!;
+            mode.Focus();
+            mode.SelectedItem = vm.ContextModes.Single(c => c.Id == "summary");
+            Settle(w);
+            Assert.True(mode.IsFocused);
+            var page = mode.FindAncestorOfType<ScrollViewer>()!;
+            var at = mode.TranslatePoint(new Point(10, 10), w)!.Value;
+            w.MouseMove(at);
+            w.MouseWheel(at, new Vector(0, -1));
+            Settle(w);
+            var down = page.Offset.Y;
+            for (var i = 0; i < 3; i++) { w.MouseWheel(mode.TranslatePoint(new Point(10, 10), w)!.Value, new Vector(0, 1)); Settle(w); }
+            Assert.Equal("summary", ((CompactChoice)mode.SelectedItem!).Id);
+            Assert.False(vm.AutoClearIdle);
+            return (down, up: page.Offset.Y);
+        }, height: 500);
+        Assert.True(scrolled.down > 0, $"the page scrolled down ({scrolled.down})");
+        Assert.Equal(0, scrolled.up);
+        var saved = ConfigStore.Load();
+        Assert.False(saved.AutoClearIdle);
+        Assert.Equal(AutoCompactPolicy.Auto, saved.AutoCompactMode);
+        // Reopening the window and the page shows the choice, and a restart reads it back.
+        WithWindow(vm, w =>
+        {
+            w.SelectedTabIndex = 2;
+            w.SelectedOptimizationSectionIndex = 3;
+            Settle(w);
+            Assert.Equal("summary", ((CompactChoice)w.FindControl<ComboBox>("ContextMode")!.SelectedItem!).Id);
+            return 0;
+        });
+        Assert.Equal("summary", new MainViewModel(ConfigStore.Load()).SelectedContextMode!.Id);
     }
 
     [Fact]
