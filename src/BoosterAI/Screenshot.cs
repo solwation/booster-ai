@@ -380,7 +380,8 @@ internal static class Screenshot
         // the save notice through the real path, and the first one's agent has read it.
         if (o.FakeSaveNotice) vm.ShowSampleSaveNotice();
         // --fake-usage-view [N] (#350, implies --fake-usage-history): the usage detail view of the Nth running or failed sample tab (as for
-        // --fake-peek), shown in place of the main page as a click on its status opens it.
+        // --fake-peek), shown in place of the main page as a click on its status opens it. With --fake-channel the view's agent messages (#351) show
+        // that channel's sample (the question panel is not drawn: the view answers the question itself).
         if (o.FakeUsageView is { } usageRow && window is MainWindow usageWindow && vm.ShowSamplePeek(usageRow) is { } usageTab)
         {
             usageWindow.OpenUsageDetail(usageTab);
@@ -415,7 +416,7 @@ internal static class Screenshot
             if (o.FakeShowUnknown) tab.ShowTerminalProblem = Loc.Format("tab.show.unknown.peek", tab.Name.Trim());
             (o.FakePeekPinned && window is MainWindow pinnedOwner ? WithPinnedStatusPopup(pinnedOwner, frame, tab) : WithStatusPopup(window, frame, tab)).Save(o.File);
         }
-        else if (questionRow is not null && window is MainWindow main) WithQuestionPanel(main, frame, questionRow).Save(o.File);
+        else if (questionRow is not null && o.FakeUsageView is null && window is MainWindow main) WithQuestionPanel(main, frame, questionRow).Save(o.File);
         // --fake-agent-list [N]: the Nth row's Agent box open, with its agent and account entries (#194).
         else if (o.FakeAgentList is { } row) WithAgentList(window, frame, row).Save(o.File);
         // --fake-command-list [N]: the Nth row's start command list open (#255).

@@ -41,7 +41,11 @@ public sealed partial class TabViewModel
         if (changed) RaiseQuestions();
         UpdateStatusSeen();
         RaiseStatusStale();
+        ChannelRead?.Invoke();
     }
+
+    /// <summary>Raised after every reading of the channel and every state change of the tab: the usage detail view's messages (#351) follow it.</summary>
+    internal event Action? ChannelRead;
 
     /// <summary>
     /// Why a shown status no longer describes the tab (#288), or <see cref="StatusStaleness.Current"/>. Blocked and a tab with
@@ -66,7 +70,7 @@ public sealed partial class TabViewModel
     /// </summary>
     internal static readonly TimeSpan StatusMismatchGrace = TimeSpan.FromSeconds(20);
 
-    private StatusStaleness CurrentStaleness => ShownAgentStatus is { } s ? Staleness(s, Activity, _questions.Count > 0, _owner.Clock()) : StatusStaleness.Current;
+    internal StatusStaleness CurrentStaleness => ShownAgentStatus is { } s ? Staleness(s, Activity, _questions.Count > 0, _owner.Clock()) : StatusStaleness.Current;
     /// <summary>The status line is dimmed and says its age (#288).</summary>
     public bool AgentStatusStale => CurrentStaleness != StatusStaleness.Current;
     private (bool Stale, string Age) _staleShown = (false, "");
@@ -113,6 +117,7 @@ public sealed partial class TabViewModel
         RemoveStaleQuestions();
         foreach (var q in _questions) q.RaiseStale();
         RaiseQuestions();
+        ChannelRead?.Invoke();
     }
 
     /// <summary>

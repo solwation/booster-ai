@@ -51,6 +51,24 @@ public partial class UsageDetailView : UserControl
         if (DataContext is UsageDetailViewModel { CanUseReset: true }) UseResetRequested?.Invoke();
     }
 
+    // #351: an open question is answered through the tab's QuestionViewModel, as in the main window's question panel.
+    private void OnMessageOption(object? sender, RoutedEventArgs e)
+    {
+        if (sender is Button { DataContext: QuestionOption option }) option.Choose();
+    }
+
+    private void OnMessageSend(object? sender, RoutedEventArgs e)
+    {
+        if (sender is Button { DataContext: AgentMessageItem item }) item.SendFreeText();
+    }
+
+    private void OnMessageFreeTextKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Enter || sender is not TextBox { DataContext: AgentMessageItem item }) return;
+        e.Handled = true;
+        item.SendFreeText();
+    }
+
     /// <summary>
     /// The view opens with the focus on Tillbaka, so the keyboard starts at the top; its focus frame shows only when the keyboard
     /// opened the view (<paramref name="method"/> Tab), not after a click.
