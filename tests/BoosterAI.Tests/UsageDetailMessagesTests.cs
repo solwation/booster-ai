@@ -158,6 +158,33 @@ public sealed class UsageDetailMessagesTests : IDisposable
         Assert.Equal("No", TabChannel.ReadAnswer(Path.Combine(session.Directory, TabChannel.AnswersDirectory(tab.TrackId!), "q1"))!.Text);
     }
 
+    /// <summary>The number of PropertyChanged handlers on a view model.</summary>
+    private static int Handlers(Observable o) =>
+        (typeof(Observable).GetField(nameof(Observable.PropertyChanged), System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
+            .GetValue(o) as Delegate)?.GetInvocationList().Length ?? 0;
+
+    [Fact]
+    public void AnOpenQuestionIsFollowedOnceHoweverOftenTheChannelIsReadAndNotAfterTheViewCloses()
+    {
+        var (vm, tab, session) = Setup();
+        Write(session, tab, Question(Now - 5000, "q1", "Merge?", ["Yes", "No"], false));
+        Poll(vm, session, tab);
+        var question = Assert.Single(tab.GroupQuestions);
+        var before = Handlers(question);
+        var model = new UsageDetailViewModel(vm, tab);
+        var item = Assert.Single(model.Messages);
+        for (var i = 0; i < 5; i++) Poll(vm, session, tab);
+        Assert.Same(item, Assert.Single(model.Messages));
+        Assert.Equal(before + 1, Handlers(question));
+        // A newer question rebuilds the list; the kept one is still followed once.
+        Write(session, tab, Question(Now - 500, "q2", "Tag?", ["Yes", "No"], false));
+        Poll(vm, session, tab);
+        Assert.Equal(2, model.Messages.Count);
+        Assert.Equal(before + 1, Handlers(question));
+        model.Dispose();
+        Assert.Equal(before, Handlers(question));
+    }
+
     [Fact]
     public void ExplainsWhyThereIsNothingToShow()
     {

@@ -1,3 +1,5 @@
+using System.ComponentModel;
+
 namespace BoosterAI;
 
 /// <summary>
@@ -15,8 +17,25 @@ public sealed class AgentMessageItem : Observable
         Question = question;
         Open = open;
         Answer = answer;
-        // An answer that could not be sent says so under the question (the tab's own QuestionViewModel carries the message).
-        if (open is not null) open.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(QuestionViewModel.HasMessage)) Raise(nameof(HasMessage)); };
+    }
+
+    /// <summary>
+    /// Follows the open question while the item is shown: an answer that could not be sent says so under it (the tab's own
+    /// QuestionViewModel carries the message). Only for items in the list: every reading builds candidates that are dropped (#357).
+    /// </summary>
+    internal void Follow()
+    {
+        if (Open is not null) Open.PropertyChanged += OnOpenChanged;
+    }
+
+    internal void Unfollow()
+    {
+        if (Open is not null) Open.PropertyChanged -= OnOpenChanged;
+    }
+
+    private void OnOpenChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(QuestionViewModel.HasMessage)) Raise(nameof(HasMessage));
     }
 
     internal TabQuestion Question { get; }
@@ -59,9 +78,14 @@ public sealed partial class UsageDetailViewModel
     {
         Tab.ChannelRead += OnChannelRead;
         _messages = BuildMessages(out _messageKey);
+        foreach (var m in _messages) m.Follow();
     }
 
-    private void StopMessages() => Tab.ChannelRead -= OnChannelRead;
+    private void StopMessages()
+    {
+        Tab.ChannelRead -= OnChannelRead;
+        foreach (var m in _messages) m.Unfollow();
+    }
 
     /// <summary>The channel is on for this tab: the setting is on and its CLI runs with a channel.</summary>
     private bool ChannelOn => _owner.TabStatusChannel && Tab.Track is { StatusChannel: true } && Tab.CanAnswerQuestions;
@@ -125,6 +149,8 @@ public sealed partial class UsageDetailViewModel
         if (changed)
         {
             _messageKey = key;
+            foreach (var m in _messages.Except(items)) m.Unfollow();
+            foreach (var m in items.Except(_messages)) m.Follow();
             _messages = items;
         }
         foreach (var m in _messages) m.RefreshTime();
