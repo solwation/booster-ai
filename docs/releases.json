@@ -1,6 +1,19 @@
 {
   "releases": [
     {
+      "version": "0.70.2",
+      "date": "2026-12-02",
+      "previous": "0.70.1",
+      "summary": {
+        "sv": "I detaljvyn ligger Skicka till agenten nu direkt under agentens meddelanden, och användningen med grafen längst ner.",
+        "en": "In the detail view, Send to the agent is now directly under the messages from the agent, with usage and the chart last."
+      },
+      "features": [],
+      "changes": [
+        "The detail view's command box directly under the agent's messages, the usage and its chart last (#358)"
+      ]
+    },
+    {
       "version": "0.70.1",
       "date": "2026-12-02",
       "previous": "0.70.0",

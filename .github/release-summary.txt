@@ -1,3 +1,3 @@
-version: 0.70.1
-sv: En köad text i detaljvyn som inte kunde skickas finns kvar i rutan även om du lämnade vyn.
-en: A queued text in the detail view that could not be sent is still in its box even if you left the view.
+version: 0.70.2
+sv: I detaljvyn ligger Skicka till agenten nu direkt under agentens meddelanden, och användningen med grafen längst ner.
+en: In the detail view, Send to the agent is now directly under the messages from the agent, with usage and the chart last.
