@@ -1,6 +1,20 @@
 {
   "releases": [
     {
+      "version": "0.70.1",
+      "date": "2026-12-02",
+      "previous": "0.70.0",
+      "summary": {
+        "sv": "En köad text i detaljvyn som inte kunde skickas finns kvar i rutan även om du lämnade vyn.",
+        "en": "A queued text in the detail view that could not be sent is still in its box even if you left the view."
+      },
+      "features": [],
+      "changes": [
+        "The detail view follows an open question once, and not after it closes (#357)",
+        "A command not typed while the detail view was closed is back in its box when the view opens again (#356)"
+      ]
+    },
+    {
       "version": "0.70.0",
       "date": "2026-12-01",
       "previous": "0.69.0",
