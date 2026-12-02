@@ -3,7 +3,7 @@ using System.ComponentModel;
 namespace BoosterAI;
 
 /// <summary>
-/// "Skicka till agenten" (#353): a text box at the end of the usage detail view whose text BoosterAI types into the tab's agent
+/// "Skicka till agenten" (#353): a text box in the usage detail view, directly under the agent's messages (#358), whose text BoosterAI types into the tab's agent
 /// (<see cref="AgentCommand"/>), with what the agent's state allows now, a queue until the next idle, and the tab's receipt.
 /// </summary>
 public sealed partial class UsageDetailViewModel

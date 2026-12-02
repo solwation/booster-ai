@@ -186,6 +186,16 @@ public sealed class UsageDetailMessagesTests : IDisposable
     }
 
     [Fact]
+    public void TheCardsRunFromTheAgentsMessagesAndTheCommandBoxToTheUsageAndItsChart()
+    {
+        var (vm, tab, _) = Setup();
+        var heads = Run(vm, tab, (window, _) => window.GetVisualDescendants().OfType<UsageDetailView>().Single().GetVisualDescendants().OfType<TextBlock>()
+            .Where(t => t.Classes.Contains("sectionhead") && t.IsEffectivelyVisible)
+            .OrderBy(t => t.TranslatePoint(new Point(0, 0), window)!.Value.Y).Select(t => t.Text ?? "").ToList());
+        Assert.Equal(new[] { "usage.detail.messages.title", "usage.detail.command.title", "usage.detail.performance", "usage.detail.current", "usage.title" }.Select(Loc.Get), heads);
+    }
+
+    [Fact]
     public void ExplainsWhyThereIsNothingToShow()
     {
         var off = Setup(channel: false);
