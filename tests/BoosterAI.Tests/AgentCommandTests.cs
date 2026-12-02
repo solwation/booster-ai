@@ -210,6 +210,45 @@ public sealed class AgentCommandTests : IDisposable
     }
 
     [Fact]
+    public void ACommandThatWasNotTypedWhileTheViewWasClosedIsBackInTheBoxWhenItOpensAgain()
+    {
+        var (vm, row, path) = Row(IdleLog + $"{Idle + 10} busy\n");
+        var model = new UsageDetailViewModel(vm, row) { CommandText = "/compact" };
+        Assert.True(model.SendCommand());
+        model.Dispose();
+        // Still queued: the box waits empty for the outcome.
+        model = new UsageDetailViewModel(vm, row);
+        Assert.Equal("", model.CommandText);
+        Assert.True(model.CanCancelCommand);
+        model.Dispose();
+        // The CLI ends while the view is closed (#356).
+        File.AppendAllText(path + ".log", $"{Idle + 20} cli-exit rc=0\n");
+        Poll(vm, row);
+        Assert.Equal(CommandPhase.Cancelled, row.CommandToAgent.Phase);
+        model = new UsageDetailViewModel(vm, row);
+        Assert.Equal(Loc.Get("usage.detail.command.cancelled.gone"), model.CommandReceipt);
+        Assert.Equal("/compact", model.CommandText);
+        Assert.Null(row.CommandToAgent.Text);
+        model.Dispose();
+    }
+
+    [Fact]
+    public void ACommandTypedWhileTheViewWasClosedStaysOutOfTheBox()
+    {
+        var (vm, row, path) = Row(IdleLog);
+        var model = new UsageDetailViewModel(vm, row) { CommandText = "/compact" };
+        Assert.True(model.SendCommand());
+        model.Dispose();
+        File.Delete(path + ".input");
+        File.AppendAllText(path + ".log", $"{Idle + 3000} input-sent kind=command idle={Idle}\n");
+        Poll(vm, row);
+        Assert.Equal(CommandPhase.Sent, row.CommandToAgent.Phase);
+        model = new UsageDetailViewModel(vm, row);
+        Assert.Equal("", model.CommandText);
+        model.Dispose();
+    }
+
+    [Fact]
     public void AQueuedCommandCanBeCancelledAndIsDroppedWhenTheTabCanNoLongerTakeIt()
     {
         var (vm, row, path) = Row(IdleLog + $"{Idle + 10} busy\n");

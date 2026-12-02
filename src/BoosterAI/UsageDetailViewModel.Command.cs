@@ -19,6 +19,7 @@ public sealed partial class UsageDetailViewModel
         _commandStarted = true;
         Tab.PropertyChanged += OnCommandTabChanged;
         CommandState.PropertyChanged += OnCommandStateChanged;
+        TakeBackCommand();
     }
 
     private void StopCommand()
@@ -117,12 +118,19 @@ public sealed partial class UsageDetailViewModel
         {
             // Typed: the text has left the box for good.
             case CommandPhase.Sent: CommandText = ""; break;
-            // Not typed: the text comes back to the box (unless the user has started on a new one).
-            case CommandPhase.Skipped or CommandPhase.NoReceipt or CommandPhase.Cancelled:
-                if (CommandState.TakeText() is { } back && CommandText.Length == 0) CommandText = back.TrimEnd('\r');
-                break;
+            default: TakeBackCommand(); break;
         }
         RaiseCommand();
+    }
+
+    /// <summary>
+    /// A command that was not typed: its text comes back to the box (unless the user has started on a new one), also when the outcome
+    /// came while the view was closed (#356).
+    /// </summary>
+    private void TakeBackCommand()
+    {
+        if (CommandState.Phase is not (CommandPhase.Skipped or CommandPhase.NoReceipt or CommandPhase.Cancelled)) return;
+        if (CommandState.TakeText() is { } back && CommandText.Length == 0) CommandText = back.TrimEnd('\r');
     }
 
     private void RaiseCommand()
