@@ -1,6 +1,6 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
-using System.Runtime.InteropServices.ComTypes;
+using System.Runtime.InteropServices.Marshalling;
 using System.Runtime.Versioning;
 using System.Text;
 
@@ -42,7 +42,7 @@ public sealed record InstallPlan(
 public sealed record SetupSettings(string Language, string AppTheme, string Llm);
 
 /// <summary>The per-user self-install of the Windows executable: the C# port of tools/install-windows.ps1 plus an uninstall entry.</summary>
-public static class Installer
+public static partial class Installer
 {
     public const string SetupPrefix = "BoosterAI-Setup";
     public const string InstallFlag = "--install";
@@ -450,45 +450,85 @@ public static class Installer
         using var _ = Process.Start(psi) ?? throw new IOException("powershell.exe");
     }
 
+    private static readonly Guid ShellLinkClassId = new("00021401-0000-0000-C000-000000000046");
+    private static readonly StrategyBasedComWrappers ShortcutComWrappers = new();
+
     [SupportedOSPlatform("windows")]
-    private static void WriteShortcut(ShortcutPlan s)
+    internal static void WriteShortcut(ShortcutPlan s)
     {
-        var link = (IShellLinkW)new CShellLink();
+        const uint apartmentThreaded = 2;
+        const int changedApartmentMode = unchecked((int)0x80010106);
+        var initialization = CoInitializeEx(IntPtr.Zero, apartmentThreaded);
+        if (initialization != changedApartmentMode) Marshal.ThrowExceptionForHR(initialization);
         try
         {
-            link.SetPath(s.Target);
-            link.SetWorkingDirectory(s.WorkingDirectory);
-            link.SetDescription(s.Description);
-            link.SetIconLocation(s.Target, 0);
-            Directory.CreateDirectory(Path.GetDirectoryName(s.Path)!);
-            ((IPersistFile)link).Save(s.Path, true);
+            var wrapper = CreateShellLink();
+            try
+            {
+                var link = (IShellLinkW)wrapper;
+                link.SetPath(s.Target);
+                link.SetWorkingDirectory(s.WorkingDirectory);
+                link.SetDescription(s.Description);
+                link.SetIconLocation(s.Target, 0);
+                Directory.CreateDirectory(Path.GetDirectoryName(s.Path)!);
+                ((IShellLinkPersistFile)wrapper).Save(s.Path, remember: true);
+            }
+            finally { ((ComObject)wrapper).FinalRelease(); }
         }
-        finally { Marshal.FinalReleaseComObject(link); }
+        finally { if (initialization >= 0) CoUninitialize(); }
     }
 
-    [ComImport, Guid("00021401-0000-0000-C000-000000000046")]
-    private class CShellLink;
-
-    [ComImport, InterfaceType(ComInterfaceType.InterfaceIsIUnknown), Guid("000214F9-0000-0000-C000-000000000046")]
-    private interface IShellLinkW
+    [SupportedOSPlatform("windows")]
+    private static object CreateShellLink()
     {
-        void GetPath([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder pszFile, int cchMaxPath, IntPtr pfd, int fFlags);
-        void GetIDList(out IntPtr ppidl);
-        void SetIDList(IntPtr pidl);
-        void GetDescription([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder pszName, int cchMaxName);
-        void SetDescription([MarshalAs(UnmanagedType.LPWStr)] string pszName);
-        void GetWorkingDirectory([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder pszDir, int cchMaxPath);
-        void SetWorkingDirectory([MarshalAs(UnmanagedType.LPWStr)] string pszDir);
-        void GetArguments([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder pszArgs, int cchMaxPath);
-        void SetArguments([MarshalAs(UnmanagedType.LPWStr)] string pszArgs);
-        void GetHotkey(out short pwHotkey);
-        void SetHotkey(short wHotkey);
-        void GetShowCmd(out int piShowCmd);
-        void SetShowCmd(int iShowCmd);
-        void GetIconLocation([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder pszIconPath, int cchIconPath, out int piIcon);
-        void SetIconLocation([MarshalAs(UnmanagedType.LPWStr)] string pszIconPath, int iIcon);
-        void SetRelativePath([MarshalAs(UnmanagedType.LPWStr)] string pszPathRel, int dwReserved);
-        void Resolve(IntPtr hwnd, int fFlags);
-        void SetPath([MarshalAs(UnmanagedType.LPWStr)] string pszFile);
+        const uint inProcessServer = 1;
+        var interfaceId = typeof(IShellLinkW).GUID;
+        Marshal.ThrowExceptionForHR(CoCreateInstance(in ShellLinkClassId, IntPtr.Zero, inProcessServer, in interfaceId, out var pointer));
+        try { return ShortcutComWrappers.GetOrCreateObjectForComInstance(pointer, CreateObjectFlags.UniqueInstance); }
+        finally { Marshal.Release(pointer); }
+    }
+
+    [LibraryImport("ole32.dll")]
+    private static partial int CoInitializeEx(IntPtr reserved, uint apartment);
+
+    [LibraryImport("ole32.dll")]
+    private static partial void CoUninitialize();
+
+    [LibraryImport("ole32.dll")]
+    private static partial int CoCreateInstance(in Guid classId, IntPtr outer, uint context, in Guid interfaceId, out IntPtr instance);
+
+    // Keep the native vtable order, including the methods that shortcut creation never calls.
+    [GeneratedComInterface(Options = ComInterfaceOptions.ComObjectWrapper, StringMarshalling = StringMarshalling.Utf16)]
+    [Guid("000214F9-0000-0000-C000-000000000046")]
+    internal partial interface IShellLinkW
+    {
+        void GetPath(IntPtr file, int length, IntPtr findData, int flags);
+        void GetIDList(out IntPtr list);
+        void SetIDList(IntPtr list);
+        void GetDescription(IntPtr description, int length);
+        void SetDescription(string description);
+        void GetWorkingDirectory(IntPtr directory, int length);
+        void SetWorkingDirectory(string directory);
+        void GetArguments(IntPtr arguments, int length);
+        void SetArguments(string arguments);
+        void GetHotkey(out short hotkey);
+        void SetHotkey(short hotkey);
+        void GetShowCmd(out int showCommand);
+        void SetShowCmd(int showCommand);
+        void GetIconLocation(IntPtr file, int length, out int index);
+        void SetIconLocation(string file, int index);
+        void SetRelativePath(string path, int reserved);
+        void Resolve(IntPtr window, int flags);
+        void SetPath(string path);
+    }
+
+    [GeneratedComInterface(Options = ComInterfaceOptions.ComObjectWrapper, StringMarshalling = StringMarshalling.Utf16)]
+    [Guid("0000010b-0000-0000-C000-000000000046")]
+    internal partial interface IShellLinkPersistFile
+    {
+        void GetClassID(out Guid classId);
+        [PreserveSig] int IsDirty();
+        void Load(string file, uint mode);
+        void Save(string file, [MarshalAs(UnmanagedType.Bool)] bool remember);
     }
 }

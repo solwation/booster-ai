@@ -136,6 +136,22 @@ public class InstallerTests : IDisposable
     }
 
     [Fact]
+    public void CreatesShellLinkInTemporaryDirectory()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+
+        var target = Environment.ProcessPath!;
+        var plan = new ShortcutPlan(Path.Combine(_root, "BoosterAI.lnk"), target,
+            Path.GetDirectoryName(target)!, "Starta arbetsflikar");
+
+        Installer.WriteShortcut(plan);
+
+        using var link = new BinaryReader(File.OpenRead(plan.Path));
+        Assert.Equal(0x4c, link.ReadInt32());
+        Assert.Equal(new Guid("00021401-0000-0000-C000-000000000046"), new Guid(link.ReadBytes(16)));
+    }
+
+    [Fact]
     public void PlanRegistryEntryUninstallsTheInstalledCopy()
     {
         var p = SamplePlan();
