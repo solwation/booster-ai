@@ -322,16 +322,23 @@ public static class Launcher
             "aider" => "bs_run " + Quote("aider --restore-chat-history" + model + " -m " + Quote(SaveAndClosePrompt)),
             _ => throw new ArgumentException("A save turn requires an AI CLI."),
         };
-        return $"{Cd(InWsl(tab))} && bs_cli && bs_ev close-save token={Quote(token)} && {ClaudeEnvironment(tab)}{command} && bs_done 0 || bs_done $?";
+        return $"{Cd(InWsl(tab))} && bs_cli && {SaveTurnMarker(token)} && {ClaudeEnvironment(tab)}{command} && bs_done 0 || bs_done $?";
     }
+
+    private static string SaveTurnMarker(string token) => $"bs_ev close-save token={Quote(token)}";
 
     /// <summary>
     /// Sends TERM to the foreground process group of the recorded shell, when it is still that shell (same start time).
     /// The tab log says the CLI started a moment before the CLI becomes the terminal's foreground group (#344), so the
     /// script waits up to <paramref name="waitTenths"/> tenths of a second for a group other than the shell's own. It
     /// exits 0 when there is nothing to stop: the shell is gone, its CLI already ended, or the wait ran out.
+    /// With a queued save, retry within the same window because the foreground wrapper may catch TERM before it starts
+    /// the CLI (#363). Check the queue after reading the group: the save consumes it before taking the foreground.
     /// </summary>
-    internal static string StopTrackedForegroundScript(int pid, long startTime, int waitTenths = 20) => $$"""
+    internal static string StopTrackedForegroundScript(int pid, long startTime, int waitTenths = 20,
+        (TabTrack Track, string Token)? queuedSave = null) => $$"""
+bs_stop_next={{Quote(queuedSave is { } save ? $"{save.Track.Dir}/{save.Track.Id}.next" : "")}}
+bs_stop_marker={{Quote(queuedSave is { } turn ? SaveTurnMarker(turn.Token) : "")}}
 bs_stop_fg() {
   local bs_stat bs_fields g
   bs_stat=$(cat /proc/{{pid}}/stat 2>/dev/null) || return 0
@@ -339,8 +346,10 @@ bs_stop_fg() {
   read -ra bs_fields <<< "$bs_stat"
   [ "${bs_fields[19]}" = {{startTime}} ] || return 0
   g=${bs_fields[5]}
+  if [ -n "$bs_stop_next" ] && ! grep -Fq -- "$bs_stop_marker" "$bs_stop_next" 2>/dev/null; then return 0; fi
   [ "$g" -gt 0 ] && [ "$g" != {{pid}} ] || return 1
   kill -TERM -- -$g 2>/dev/null || true
+  [ -z "$bs_stop_next" ]
 }
 for ((bs_i=0; bs_i<{{waitTenths}}; bs_i++))
 do

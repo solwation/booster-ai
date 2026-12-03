@@ -190,12 +190,13 @@ public sealed class CloseAllOperation : Observable
     {
         if (!Active) return;
         var session = item.Tab.Session;
-        var id = item.Tab.TrackId;
-        if (session is null || id is null)
+        var track = item.Tab.Track;
+        if (session is null || track is null)
         {
             if (item.Phase != ClosePhase.Failed) item.Fail(Loc.Get("close.noTrack"));
             return;
         }
+        var id = track.Id;
         // Failed rows only observe recovery. Do not retry saving or signal a shell on an ordinary poll.
         if (item.Phase == ClosePhase.Failed && !_force)
         {
@@ -266,7 +267,7 @@ public sealed class CloseAllOperation : Observable
                 {
                     if (!Active) return;
                     session.QueueNext(id, Launcher.SaveAndCloseScript(tab, item.Token));
-                    control = Launcher.StartTabControl(Launcher.StopTrackedForegroundScript(pid, start), _distro);
+                    control = Launcher.StartTabControl(Launcher.StopTrackedForegroundScript(pid, start, queuedSave: (track, item.Token)), _distro);
                 }
                 using (control) Launcher.WaitTabControl(control);
             });

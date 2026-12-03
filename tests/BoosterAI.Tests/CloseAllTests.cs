@@ -250,14 +250,34 @@ public class CloseAllTests
             Directory.Delete(root, true);
         }
     }
-    [Fact]
-    public void RealPtyRunsQueuedSaveAfterStoppingTheOriginalCliThenClosesOnlyItsTab()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void RealPtyRunsQueuedSaveAfterStoppingTheOriginalCliThenClosesOnlyItsTab(bool stopBeforeChildStarts)
     {
         if (!OperatingSystem.IsLinux() || !File.Exists("/usr/bin/script")) return;
         var root = Directory.CreateTempSubdirectory("booster-close-pty").FullName;
         var session = new TabSession(root, DateTime.UtcNow);
         var track = session.NewTrack()!;
-        var body = "codex() { if [ \"$1\" = exec ]; then printf '%s\\n' \"$@\" > saved-args; else sleep 60; fi; }\nexport -f codex\n"
+        if (stopBeforeChildStarts)
+        {
+            // Hold the original foreground wrapper after it arms the TERM trap but before it starts a child.
+            // The first TERM releases the gate and otherwise acts like the original no-op trap.
+            const string gate = """
+  if [ ! -e stop-gate ]; then
+    trap ': > early-term' TERM
+    : > stop-gate
+    while [ ! -e early-term ]; do sleep 0.01; done
+    trap : TERM
+  fi
+""";
+            const string beforeChild = "  bs_me=$BASHPID\n  bs_hup_watch";
+            var lib = File.ReadAllText(track.Lib);
+            Assert.Contains(beforeChild, lib);
+            File.WriteAllText(track.Lib, lib.Replace(beforeChild, $"  bs_me=$BASHPID\n{gate}\n  bs_hup_watch"));
+        }
+        // Keep the save alive long enough to catch a stop retry that wrongly targets the new foreground group.
+        var body = "codex() { if [ \"$1\" = exec ]; then printf '%s\\n' \"$@\" > saved-args; sleep 0.5; else : > original-started; sleep 60; fi; }\nexport -f codex\n"
             + Launcher.TabScript(new TabConfig { Llm = "codex", Directory = session.Directory }, track: track);
         var psi = new ProcessStartInfo("script") { RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true };
         psi.ArgumentList.Add("-qefc");
@@ -265,16 +285,40 @@ public class CloseAllTests
         psi.ArgumentList.Add("/dev/null");
         TestShell.Configure(psi, root);
         using var process = Process.Start(psi)!;
+        var logPath = Path.Combine(session.Directory, track.Id + ".log");
+        var originalStarted = Path.Combine(session.Directory, "original-started");
+        var earlyTerm = Path.Combine(session.Directory, "early-term");
+        string State(int? pid = null)
+        {
+            var logText = File.Exists(logPath) ? File.ReadAllText(logPath) : "(missing)";
+            var nextExists = File.Exists(Path.ChangeExtension(logPath, ".next"));
+            var saveRan = File.Exists(Path.Combine(session.Directory, "saved-args"));
+            string shellStat;
+            try { shellStat = pid is { } id ? File.ReadAllText($"/proc/{id}/stat").Trim() : "(unknown)"; }
+            catch (IOException) { shellStat = "(exited)"; }
+            var pty = process.HasExited ? $"exited with {process.ExitCode}" : "running";
+            return $"PTY {pty}; original CLI entered={File.Exists(originalStarted)}; early TERM={File.Exists(earlyTerm)}; "
+                + $"queued save={nextExists}; saved arguments={saveRan}; shell stat={shellStat}\n{logText}";
+        }
         try
         {
             TabLog? log = null;
-            Assert.True(SpinWait.SpinUntil(() => (log = session.ReadLog(track.Id))?.CliStarted == true, 30000));
+            if (!SpinWait.SpinUntil(() => (log = session.ReadLog(track.Id))?.CliStarted == true || process.HasExited, 30000)
+                || log?.CliStarted != true)
+                Assert.Fail("The original CLI did not start. " + State());
             var pid = log!.Pid!.Value;
             var start = log.StartTime!.Value;
-            session.QueueNext(track.Id, Launcher.SaveAndCloseScript(new TabConfig { Llm = "codex", Directory = session.Directory }, "pty-save"));
-            Launcher.RunTabControl(Launcher.StopTrackedForegroundScript(pid, start), "Ubuntu");
-            Assert.True(SpinWait.SpinUntil(() => (log = session.ReadLog(track.Id)) is not null && CloseAllLogic.SaveTurnDone(log, "pty-save"), 30000));
+            var ready = stopBeforeChildStarts ? Path.Combine(session.Directory, "stop-gate") : originalStarted;
+            if (!SpinWait.SpinUntil(() => File.Exists(ready) || process.HasExited, 30000) || !File.Exists(ready))
+                Assert.Fail("The original CLI did not reach the expected startup stage. " + State(pid));
+            const string token = "pty-save";
+            session.QueueNext(track.Id, Launcher.SaveAndCloseScript(new TabConfig { Llm = "codex", Directory = session.Directory }, token));
+            Launcher.RunTabControl(Launcher.StopTrackedForegroundScript(pid, start, queuedSave: (track, token)), "Ubuntu");
+            bool SaveDone() => (log = session.ReadLog(track.Id)) is not null && CloseAllLogic.SaveTurnDone(log, token);
+            if (!SpinWait.SpinUntil(() => SaveDone() || process.HasExited, 30000) || !SaveDone())
+                Assert.Fail("The queued save did not finish. " + State(pid));
             Assert.Equal(0, log!.CliExit);
+            Assert.Equal(stopBeforeChildStarts, File.Exists(earlyTerm));
             Assert.Equal(["exec", "resume", "--last", Launcher.SaveAndClosePrompt], File.ReadAllLines(Path.Combine(session.Directory, "saved-args")));
             Assert.True(log.CanCloseCleanly);
             Launcher.RunTabControl(Launcher.CloseTabScript(pid, start, exitCleanly: log.CanCloseCleanly), "Ubuntu");
