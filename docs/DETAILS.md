@@ -682,6 +682,8 @@ windows do not load or save this state; a custom config keeps its own adjacent f
 
 Background startup hides the main window only on its first opening. Later tray
 or menu activation keeps it visible; minimizing it again still returns it to the tray.
+On Windows, a system restore command for the tray-hidden window uses the same
+activation path and restores its remembered normal or maximized state.
 
 ## Auto-compaction budgets
 
