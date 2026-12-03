@@ -1,3 +1,3 @@
-version: 0.70.3
-sv: BoosterAI tar runt hälften så mycket plats och återställer sitt dolda fönster från aktivitetsfältet.
-en: BoosterAI takes about half the disk space and restores its hidden window from the Windows taskbar.
+version: 0.70.4
+sv: Stäng alla försöker stoppa agenten igen om den är på väg att starta, så att sparomgången kan köras.
+en: Close All retries stopping an agent that is still starting so the queued save can run.
