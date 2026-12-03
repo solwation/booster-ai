@@ -1,6 +1,7 @@
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace BoosterAI;
 
@@ -8,6 +9,12 @@ internal sealed record ModelDownloadProgress(string Status, long Completed, long
 {
     public double Percent => Total > 0 ? Math.Clamp(100.0 * Completed / Total, 0, 100) : 0;
 }
+
+internal sealed record OllamaPullRequest(string Model, bool Stream);
+
+[JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
+[JsonSerializable(typeof(OllamaPullRequest))]
+internal partial class OllamaPullJson : JsonSerializerContext;
 
 /// <summary>Explicit model installation only; never used by a metadata or hardware probe.</summary>
 internal static class OllamaModelDownload
@@ -26,7 +33,7 @@ internal static class OllamaModelDownload
         // Callers cannot turn this UI into a registry URL, cloud-model or arbitrary-tag downloader.
         if (!DownloadableModels.All.Contains(model)) throw new ArgumentException("Only reviewed catalog entries can be installed.");
         using var request = new HttpRequestMessage(HttpMethod.Post, "api/pull")
-        { Content = JsonContent.Create(new { model = model.Id, stream = true }) };
+        { Content = JsonContent.Create(new OllamaPullRequest(model.Id, Stream: true), OllamaPullJson.Default.OllamaPullRequest) };
         using var headersDeadline = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
         headersDeadline.CancelAfter(TimeSpan.FromSeconds(10));
         using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, headersDeadline.Token);

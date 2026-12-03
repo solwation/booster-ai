@@ -2,8 +2,12 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace BoosterAI;
+
+[JsonSerializable(typeof(IReadOnlyList<string>))]
+internal partial class TerminalOrderJson : JsonSerializerContext;
 
 /// <summary>
 /// Keeps BoosterAI's tabs in its session's Windows Terminal window in the order of their rows (#254). Windows Terminal
@@ -344,7 +348,7 @@ internal static class TerminalOrder
             var known = Infer(seen, believed);
             var missing = mustSee.Where(id => !known.Contains(id)).ToList();
             var unplaced = missing.Count == 0 ? Unplaced(known, desired, mustSee) : [];
-            log(head + $" snapshot={attempt} titles={JsonSerializer.Serialize(snapshot.Titles, LogJson)} seen={Ids(seen)} believed={Ids(believed)} known={Ids(known)}"
+            log(head + $" snapshot={attempt} titles={JsonSerializer.Serialize(snapshot.Titles, LogJson.IReadOnlyListString)} seen={Ids(seen)} believed={Ids(believed)} known={Ids(known)}"
                 + (missing.Count > 0 ? $" missing={Ids(missing)}" : "") + (unplaced.Count > 0 ? $" unplaced={Ids(unplaced)}" : ""));
             if (missing.Count == 0 && unplaced.Count == 0) { slots = known; selected = snapshot.Selected; break; }
             if (attempt == 4)
@@ -366,7 +370,10 @@ internal static class TerminalOrder
     private static string Ids(IEnumerable<string?> ids) => string.Join(',', ids.Select(i => i ?? ForeignMark));
 
     /// <summary>Titles in the log as written, not \u-escaped.</summary>
-    private static readonly JsonSerializerOptions LogJson = new() { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+    private static readonly TerminalOrderJson LogJson = new(new JsonSerializerOptions
+    {
+        Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+    });
 
     /// <summary>The session folder's record of arrange decisions (#338), one line each.</summary>
     internal const string LogFile = "terminal-order.log";

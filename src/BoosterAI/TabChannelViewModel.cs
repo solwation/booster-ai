@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.Json.Nodes;
 
 namespace BoosterAI;
 
@@ -429,10 +430,16 @@ public sealed partial class MainViewModel
         var now = DateTimeOffset.UtcNow;
         long Ago(int minutes) => now.AddMinutes(-minutes).ToUnixTimeMilliseconds();
         var sv = Loc.Language == "sv";
-        string Status(long at, string state, string text) =>
-            $"{{\"v\":1,\"at\":{at},\"kind\":\"status\",\"state\":\"{state}\",\"text\":{System.Text.Json.JsonSerializer.Serialize(text)}}}\n";
-        string Question(long at, string id, string text, string[] options, bool free) =>
-            $"{{\"v\":1,\"at\":{at},\"kind\":\"question\",\"id\":\"{id}\",\"text\":{System.Text.Json.JsonSerializer.Serialize(text)},\"options\":{System.Text.Json.JsonSerializer.Serialize(options)},\"free\":{(free ? "true" : "false")}}}\n";
+        static string Status(long at, string state, string text) => new JsonObject
+        {
+            ["v"] = 1, ["at"] = at, ["kind"] = "status", ["state"] = state, ["text"] = text,
+        }.ToJsonString() + "\n";
+        static string Question(long at, string id, string text, string[] options, bool free) => new JsonObject
+        {
+            ["v"] = 1, ["at"] = at, ["kind"] = "question", ["id"] = id, ["text"] = text,
+            ["options"] = new JsonArray(options.Select(option => (JsonNode?)option).ToArray()),
+            ["free"] = free,
+        }.ToJsonString() + "\n";
         (TabState State, Activity Activity, string Events)[] samples =
         [
             (TabState.Running, Activity.Idle, Status(Ago(6), "done", sv ? "Klar med versionsanteckningarna, inget kvar att göra" : "Finished the release notes, nothing left to do")),

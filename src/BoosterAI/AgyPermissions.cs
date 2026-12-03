@@ -72,7 +72,7 @@ public static partial class AgyPermissions
         if (permissions["allow"] is not JsonArray allow) permissions["allow"] = allow = new JsonArray();
         var existing = allow.Select(n => n?.GetValueKind() == JsonValueKind.String ? n.GetValue<string>() : null).ToHashSet();
         foreach (var p in programs.Distinct())
-            if (ProgramName().IsMatch(p) && existing.Add(Rule(p))) allow.Add(Rule(p));
+            if (ProgramName().IsMatch(p) && existing.Add(Rule(p))) allow.Add((JsonNode?)Rule(p));
         return root.ToJsonString(new JsonSerializerOptions { WriteIndented = true }) + "\n";
     }
 

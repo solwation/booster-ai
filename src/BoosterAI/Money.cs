@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Xml.Linq;
 
 namespace BoosterAI;
@@ -57,12 +58,17 @@ public sealed record ExchangeRates(DateOnly Date, IReadOnlyDictionary<string, de
     }
 
     /// <summary>The cache file's JSON: <c>{"date":"2026-11-27","fetched":"…","rates":{"USD":1.05,…}}</c>.</summary>
-    internal string ToJson(DateTimeOffset fetched) => JsonSerializer.Serialize(new Dictionary<string, object>
+    internal string ToJson(DateTimeOffset fetched)
     {
-        ["date"] = Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
-        ["fetched"] = fetched.ToString("O", CultureInfo.InvariantCulture),
-        ["rates"] = PerEuro,
-    });
+        var rates = new JsonObject();
+        foreach (var (currency, rate) in PerEuro) rates[currency] = rate;
+        return new JsonObject
+        {
+            ["date"] = Date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+            ["fetched"] = fetched.ToString("O", CultureInfo.InvariantCulture),
+            ["rates"] = rates,
+        }.ToJsonString();
+    }
 
     /// <summary>Reads <see cref="ToJson"/>; null (and no fetch time) for a missing or broken cache.</summary>
     internal static (ExchangeRates? Rates, DateTimeOffset? Fetched) FromJson(string? json)

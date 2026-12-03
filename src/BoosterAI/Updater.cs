@@ -6,6 +6,7 @@ using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 
 namespace BoosterAI;
 
@@ -561,10 +562,10 @@ public sealed record UpdateMarker(string From, string To, DateTime AtUtc)
     /// <summary>An older marker is stale (the restart never happened); it is removed without a message.</summary>
     public static readonly TimeSpan MaxAge = TimeSpan.FromDays(2);
 
-    public void Write(string file) => File.WriteAllText(file, JsonSerializer.Serialize(new Dictionary<string, string>
+    public void Write(string file) => File.WriteAllText(file, new JsonObject
     {
         ["From"] = From, ["To"] = To, ["AtUtc"] = AtUtc.ToString("o", System.Globalization.CultureInfo.InvariantCulture),
-    }));
+    }.ToJsonString());
 
     /// <summary>Reads and deletes the marker; null when there is none or it cannot be read (it is deleted either way).</summary>
     public static UpdateMarker? Take(string file)

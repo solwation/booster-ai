@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 
 namespace BoosterAI;
 
@@ -1175,10 +1176,12 @@ for line in sys.stdin:
     public static string AgySettingsJson(string? statusLine = null, bool stackWithDefault = true)
     {
         if (statusLine is null) return "{}";
-        var line = new Dictionary<string, object> { ["type"] = "command", ["command"] = statusLine };
+        var line = CommandHook(statusLine);
         if (stackWithDefault) line["stack_with_default"] = true;
-        return JsonSerializer.Serialize(new Dictionary<string, object> { ["statusLine"] = line });
+        return new JsonObject { ["statusLine"] = line }.ToJsonString();
     }
+
+    private static JsonObject CommandHook(string command) => new() { ["type"] = "command", ["command"] = command };
 
     /// <summary>
     /// The claude settings of a tab: the activity hooks, and with <paramref name="statusLine"/> BoosterAI's status line command
@@ -1192,13 +1195,19 @@ for line in sys.stdin:
         // The open permission prompt's flag file (#295): set by the Notification hook, so the hooks after every tool call only
         // log "resumed" when a prompt was reported, instead of one log line per tool call.
         var flag = "'" + (log.EndsWith(".log", StringComparison.Ordinal) ? log[..^4] : log).Replace("'", "'\\''") + ".approval'";
-        object Hook(string command) => new[] { new { hooks = new[] { new { type = "command", command } } } };
+        static JsonArray Hook(string command, string? matcher = null)
+        {
+            var group = new JsonObject();
+            if (matcher is not null) group["matcher"] = matcher;
+            group["hooks"] = new JsonArray(CommandHook(command));
+            return new JsonArray(group);
+        }
         // #233: logging is only a hint. A log that cannot be written (e.g. /mnt/c failing with an I/O error) must not print or
         // fail: Claude feeds a Stop hook's error back to the agent, which then starts turn after turn.
         // The hooks date their lines with the wall clock (date +%s%3N), like every tab log line: BoosterAI and bs_pty compare
         // these times across processes, which no monotonic clock spans (#280).
         var resumed = $"if [ -e {flag} ]; then {{ rm -f {flag}; printf '%s resumed\\n' \"$(date +%s%3N)\" >> {to}; }} 2>/dev/null; fi; exit 0";
-        var hooks = new Dictionary<string, object>
+        var hooks = new JsonObject
         {
             // UserPromptSubmit also fires for the turns that task notifications and wakeups start, without anyone typing.
             ["UserPromptSubmit"] = Hook($"{{ rm -f {flag}; printf '%s busy\\n' \"$(date +%s%3N)\" >> {to}; }} 2>/dev/null; exit 0"),
@@ -1209,22 +1218,23 @@ for line in sys.stdin:
                 + $"{{ printf '%s %s\\n' \"$(date +%s%3N)\" \"$e\" >> {to}; }} 2>/dev/null; exit 0"),
             // A session that starts, resumes or is cleared has no turn yet (#315). Not compact: that can come in the middle of a turn.
             // It prints nothing, since a SessionStart hook's output becomes context for the agent.
-            ["SessionStart"] = new[] { new { matcher = "startup|resume|clear", hooks = new[] { new { type = "command", command =
-                $"{{ printf '%s ready\\n' \"$(date +%s%3N)\" >> {to}; }} 2>/dev/null; exit 0" } } } },
+            ["SessionStart"] = Hook($"{{ printf '%s ready\\n' \"$(date +%s%3N)\" >> {to}; }} 2>/dev/null; exit 0", "startup|resume|clear"),
             // A permission prompt waits for the user (#295); only that notification type, not idle_prompt and the others. Claude
             // Code reports it a few seconds after the prompt shows. The hook input (JSON with the prompt's message) goes along as base64.
-            ["Notification"] = new[] { new { matcher = "permission_prompt", hooks = new[] { new { type = "command", command =
-                $"{{ : > {flag}; printf '%s approval msg=%s\\n' \"$(date +%s%3N)\" \"$(head -c 16384 | base64 -w0)\" >> {to}; }} 2>/dev/null; exit 0" } } } },
+            ["Notification"] = Hook($"{{ : > {flag}; printf '%s approval msg=%s\\n' \"$(date +%s%3N)\" \"$(head -c 16384 | base64 -w0)\" >> {to}; }} 2>/dev/null; exit 0", "permission_prompt"),
             // The prompt was answered: the tool ran (or failed), or the user (or auto mode) denied it.
             ["PostToolUseFailure"] = Hook(resumed),
             ["PermissionDenied"] = Hook(resumed),
         };
         // After every tool call: the reminder script prints additionalContext at most once per threshold (TabChannelAgent.ReminderScript).
-        hooks["PostToolUse"] = new[] { new { hooks = (statusReminder ? new[] { TabChannelAgent.ReminderHookCommand, resumed } : [resumed])
-            .Select(command => new { type = "command", command }).ToArray() } };
-        var settings = new Dictionary<string, object> { ["hooks"] = hooks };
-        if (statusLine is not null) settings["statusLine"] = new { type = "command", command = statusLine };
-        return JsonSerializer.Serialize(settings);
+        var resumeHook = CommandHook(resumed);
+        var postToolUse = statusReminder
+            ? new JsonArray(CommandHook(TabChannelAgent.ReminderHookCommand), resumeHook)
+            : new JsonArray(resumeHook);
+        hooks["PostToolUse"] = new JsonArray(new JsonObject { ["hooks"] = postToolUse });
+        var settings = new JsonObject { ["hooks"] = hooks };
+        if (statusLine is not null) settings["statusLine"] = CommandHook(statusLine);
+        return settings.ToJsonString();
     }
 
     /// <summary>Queues <paramref name="script"/> for the tab's bs_next (an in-place restart).</summary>
@@ -1268,11 +1278,16 @@ for line in sys.stdin:
         {
             // created (our wall clock) is only read by the bs_pty of tabs started before #280; a current one times the
             // request's age itself, since our clock and the tab's can be seconds apart (#278, #280).
-            File.WriteAllText(temporary, JsonSerializer.Serialize(new
+            File.WriteAllText(temporary, new JsonObject
             {
-                since = sinceMs, text, idle = expected.IdleAt, busy = expected.BusyAt,
-                ready = expected.InputReadyAt, created = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), kind,
-            }));
+                ["since"] = sinceMs,
+                ["text"] = text,
+                ["idle"] = expected.IdleAt,
+                ["busy"] = expected.BusyAt,
+                ["ready"] = expected.InputReadyAt,
+                ["created"] = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
+                ["kind"] = kind,
+            }.ToJsonString());
             try { File.Move(temporary, path, overwrite: false); return true; }
             catch (IOException) when (File.Exists(path)) { return false; }
         }

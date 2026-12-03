@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 
 namespace BoosterAI;
 
@@ -71,18 +72,18 @@ public static class TabChannelAgent
     public static bool Registers(string llm) => llm is "claude" or "codex";
 
     /// <summary>The server for Claude Code: python3 -I (no PYTHON* variables, no user site) runs the session's script.</summary>
-    public static string McpConfigJson(string dir) => JsonSerializer.Serialize(new Dictionary<string, object>
+    public static string McpConfigJson(string dir) => new JsonObject
     {
-        ["mcpServers"] = new Dictionary<string, object>
+        ["mcpServers"] = new JsonObject
         {
-            [ServerName] = new Dictionary<string, object>
+            [ServerName] = new JsonObject
             {
                 ["type"] = "stdio",
                 ["command"] = "python3",
-                ["args"] = new[] { "-I", CommandPath(dir), "mcp" },
+                ["args"] = new JsonArray("-I", CommandPath(dir), "mcp"),
             },
         },
-    }, new JsonSerializerOptions { WriteIndented = true }) + "\n";
+    }.ToJsonString(new JsonSerializerOptions { WriteIndented = true }) + "\n";
 
     /// <summary>
     /// The step that exports the channel's variables and puts <see cref="BinDirectory"/> first on PATH (once, also after

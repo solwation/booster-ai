@@ -175,6 +175,8 @@ public sealed class AppConfig
 [JsonSerializable(typeof(AppConfig))]
 [JsonSerializable(typeof(TabConfig))]
 [JsonSerializable(typeof(List<AgentAccount>))]
+[JsonSerializable(typeof(List<AutoCompactSetting>))]
+[JsonSerializable(typeof(Dictionary<string, string>))]
 internal partial class ConfigJsonContext : JsonSerializerContext;
 
 public static class ConfigStore
@@ -323,11 +325,13 @@ public static class ConfigMerge
     private static readonly Setting[] Settings =
     [
         S(c => c.AutoCompactMode, (c, v) => c.AutoCompactMode = v),
-        S(c => JsonSerializer.Serialize(c.AutoCompactSettings), (c, v) => c.AutoCompactSettings = JsonSerializer.Deserialize<List<AutoCompactSetting>>(v) ?? []),
+        S(c => JsonSerializer.Serialize(c.AutoCompactSettings, ConfigJsonContext.Default.ListAutoCompactSetting),
+            (c, v) => c.AutoCompactSettings = JsonSerializer.Deserialize(v, ConfigJsonContext.Default.ListAutoCompactSetting) ?? []),
         S(c => JsonSerializer.Serialize(c.Accounts, ConfigJsonContext.Default.ListAgentAccount),
             (c, v) => c.Accounts = JsonSerializer.Deserialize(v, ConfigJsonContext.Default.ListAgentAccount) ?? []),
-        S(c => JsonSerializer.Serialize(c.DefaultAccountNames.OrderBy(p => p.Key, StringComparer.Ordinal).ToDictionary(p => p.Key, p => p.Value)),
-            (c, v) => c.DefaultAccountNames = JsonSerializer.Deserialize<Dictionary<string, string>>(v) ?? []),
+        S(c => JsonSerializer.Serialize(c.DefaultAccountNames.OrderBy(p => p.Key, StringComparer.Ordinal).ToDictionary(p => p.Key, p => p.Value),
+                ConfigJsonContext.Default.DictionaryStringString),
+            (c, v) => c.DefaultAccountNames = JsonSerializer.Deserialize(v, ConfigJsonContext.Default.DictionaryStringString) ?? []),
         S(c => c.WslDistro, (c, v) => c.WslDistro = v),
         S(c => c.LinuxTerminal, (c, v) => c.LinuxTerminal = v),
         S(c => c.ColorTheme, (c, v) => c.ColorTheme = v),
