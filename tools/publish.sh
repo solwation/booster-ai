@@ -9,6 +9,7 @@ for rid in "${@:-win-x64 linux-x64}"; do
   for r in $rid; do
     dotnet publish src/BoosterAI -c Release -r "$r" --self-contained \
       -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true \
+      -p:PublishTrimmed=true -p:TrimMode=full \
       -p:EnableCompressionInSingleFile=true -p:DebugType=none ${VERSION:+-p:Version=$VERSION} -o "dist/$r"
   done
 done
