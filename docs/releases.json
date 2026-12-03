@@ -1,6 +1,22 @@
 {
   "releases": [
     {
+      "version": "0.70.3",
+      "date": "2026-12-03",
+      "previous": "0.70.2",
+      "summary": {
+        "sv": "BoosterAI tar runt hälften så mycket plats och återställer sitt dolda fönster från aktivitetsfältet.",
+        "en": "BoosterAI takes about half the disk space and restores its hidden window from the Windows taskbar."
+      },
+      "features": [],
+      "changes": [
+        "Restore tray-hidden windows on Windows system restore (#362)",
+        "Create installer shortcuts with trim-compatible COM (#359)",
+        "Trim release binaries for Linux and Windows (#359)",
+        "Use trim-compatible JSON serialization (#359)"
+      ]
+    },
+    {
       "version": "0.70.2",
       "date": "2026-12-02",
       "previous": "0.70.1",

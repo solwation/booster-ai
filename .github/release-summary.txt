@@ -1,3 +1,3 @@
-version: 0.70.2
-sv: I detaljvyn ligger Skicka till agenten nu direkt under agentens meddelanden, och användningen med grafen längst ner.
-en: In the detail view, Send to the agent is now directly under the messages from the agent, with usage and the chart last.
+version: 0.70.3
+sv: BoosterAI tar runt hälften så mycket plats och återställer sitt dolda fönster från aktivitetsfältet.
+en: BoosterAI takes about half the disk space and restores its hidden window from the Windows taskbar.
