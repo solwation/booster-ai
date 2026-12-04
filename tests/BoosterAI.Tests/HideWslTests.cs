@@ -99,6 +99,23 @@ public sealed class HideWslTests : IDisposable
     }
 
     [Fact]
+    public void ShowAllOnExitAlsoShowsAnOwnedWindowThatWasAlreadyHiddenAtResume()
+    {
+        var f = new Fake();
+        var h = f.Attach(new TerminalHider());
+        f.Open("w1", 1); f.Visible[1] = false; // left hidden by an instance that was killed (#372)
+        f.Open("w2", 2);
+        f.Visible[9] = false; // an invisible window BoosterAI does not own: never shown
+        h.Resume();
+        h.Keep(["w1", "w2"]);
+        Assert.Equal(["hide 2"], f.Calls); // the hidden one is not hidden again
+        f.Calls.Clear();
+        h.ShowAll();
+        Assert.Equal(["show 1", "show 2"], f.Calls.Order());
+        Assert.False(h.On);
+    }
+
+    [Fact]
     public void OffAlsoShowsAnInvisibleOwnedWindowLeftBehindByACrashedInstance()
     {
         var f = new Fake();

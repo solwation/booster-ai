@@ -48,7 +48,10 @@ internal sealed class TerminalHider
         lock (_lock) _on = true;
     }
 
-    /// <summary>Hides windows that appeared since (a launch opens a new one, or brings a hidden one back); no-op while off.</summary>
+    /// <summary>
+    /// Hides windows that appeared since (a launch opens a new one, or brings a hidden one back); no-op while off. An owned
+    /// window that is already invisible is remembered too, so <see cref="ShowAll"/> brings it back on exit.
+    /// </summary>
     internal void Keep(IEnumerable<string> windows)
     {
         lock (_lock) if (_on) HideAll(windows);
@@ -65,9 +68,9 @@ internal sealed class TerminalHider
         foreach (var name in windows.Distinct(StringComparer.Ordinal))
         {
             var hwnd = Find(name);
-            if (hwnd == 0 || !IsVisible(hwnd)) continue;
-            Hide(hwnd);
-            _hidden.Add(hwnd);
+            if (hwnd == 0) continue;
+            if (IsVisible(hwnd)) Hide(hwnd);
+            _hidden.Add(hwnd); // also an owned window already invisible (left so by a killed instance, #372): shown on exit
         }
     }
 
