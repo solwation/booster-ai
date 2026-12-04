@@ -311,7 +311,8 @@ public sealed partial class MainViewModel
         tab.AutoSwitch = automatic ? plan : null;
         if (!_switchedAway.TryGetValue(tab, out var away)) _switchedAway[tab] = away = [];
         away[plan.FromCli + "\0" + plan.FromKey] = plan.ResetsAt;
-        if (force || tab.SwitchActivity == SwitchActivity.Idle)
+        // Before its CLI has started (logo, CLI update) the tab waits for it like a working one (#364): RestartChanged would defer anyway.
+        if ((force || tab.SwitchActivity == SwitchActivity.Idle) && !TabViewModel.BeforeCli(tab.InputLog))
         {
             RestartChanged(tab);
             return SwitchResult.Switched;

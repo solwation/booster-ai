@@ -340,6 +340,26 @@ public sealed class ModelSwitchTests : IDisposable
     }
 
     [Fact]
+    public void AutomaticSwitchWaitsWhileTheTabStillUpdatesItsCli()
+    {
+        // #364: a tab whose CLI has not started yet (its update runs) is not stopped: the switch waits for the CLI.
+        var (vm, session, _) = Setup(auto: true);
+        var atlas = Row(vm, "Atlas");
+        var updating = TabLog.Parse("1000 start pid=1 starttime=2\n1500 update-start cli=claude\n");
+        atlas.RefreshInputState(updating, null);
+        Read(vm, "claude", "", Used(30, 100));
+        Assert.True(atlas.PendingRestart);
+        Assert.Equal("Switching to codex · gpt-6.2-sol when the tab is idle", atlas.StatusText);
+        Assert.Null(Next(session, atlas));
+        vm.RestartWhenIdle(atlas, TabState.Running, Activity.Idle, updating);
+        Assert.Null(Next(session, atlas));
+        lock (_stopped) Assert.Empty(_stopped);
+        vm.RestartWhenIdle(atlas, TabState.Running, Activity.Idle, TabLog.Parse("1000 start pid=1 starttime=2\n1500 update-start cli=claude\n1600 update-end\n2000 cli-start\n2100 ready\n"));
+        Assert.Contains("Continue where the previous agent left off.", Next(session, atlas));
+        Assert.Equal("Model switched", Assert.Single(_notified).Title);
+    }
+
+    [Fact]
     public async Task TheSettingIsOffByDefaultAndTurningItOnAsksFirst()
     {
         Assert.False(new AppConfig().AutoModelSwitch);

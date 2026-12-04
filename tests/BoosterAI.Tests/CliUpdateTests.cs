@@ -245,6 +245,56 @@ public class CliUpdateTests
         Assert.True(File.Exists(Path.Combine(f.StateDir, cli + ".checked")));
     }
 
+    /// <summary>The events the lib logged in tab1.log, without their times.</summary>
+    private static string[] Events(Fakes f)
+    {
+        var log = Path.Combine(f.Root, "tab1.log");
+        return File.Exists(log) ? File.ReadAllLines(log).Select(l => l.Split(' ', 2)[1]).Where(e => !e.StartsWith("start ") && e != "close-ready" && e != "exit").ToArray() : [];
+    }
+
+    [Fact]
+    public void ADueCheckIsLoggedFromStartToEnd()
+    {
+        // #364: BoosterAI's restart verdict waits while the update (or the wait for another tab's) runs.
+        if (!CanRunBash) return;
+        using var f = new Fakes();
+        f.Set("claude-latest", "2.1.313");
+        f.Run("bs_update claude");
+        Assert.Equal(["update-start cli=claude", "update-end"], Events(f));
+        // Within the interval nothing is checked, and nothing logged.
+        File.Delete(Path.Combine(f.Root, "tab1.log"));
+        f.Run("bs_update claude");
+        Assert.Empty(Events(f));
+    }
+
+    [Fact]
+    public void AnUpdateStoppedByTermStillLogsItsEnd()
+    {
+        if (!CanRunBash) return;
+        using var f = new Fakes();
+        f.Set("claude-sleep", "");
+        // As StopForeground does it: TERM to the tab's foreground group, here the chain's hook around bs_update (job control
+        // gives it a group of its own). The hook ends with 143, which the chain then logs as the CLI's exit (the #364 incident).
+        var (output, _) = f.Run("set -m && { (bs_update claude 2>/dev/null || true) & p=$! ; } && sleep 1 && kill -TERM -- -$p ; wait $p ; echo rc=$? ; sleep 0.5");
+        Assert.Contains("claude update stopped", output);
+        Assert.Contains("rc=143", output);
+        Assert.Equal(["update-start cli=claude", "update-end"], Events(f));
+        // Stopped, it is not stamped: the next start checks again.
+        Assert.False(File.Exists(Path.Combine(f.StateDir, "claude.checked")));
+    }
+
+    [Fact]
+    public void TheShellLogsTakingAQueuedRestart()
+    {
+        if (!CanRunBash) return;
+        using var f = new Fakes();
+        File.WriteAllText(Path.Combine(f.Root, "tab1.next"), "echo ran");
+        var (output, _) = f.Run("bs_next");
+        Assert.Equal("ran\n", output);
+        Assert.Equal(["next-start"], Events(f));
+        Assert.False(File.Exists(Path.Combine(f.Root, "tab1.next")));
+    }
+
     [Fact]
     public void MissingToolsOrStateFolderOnlySkip()
     {

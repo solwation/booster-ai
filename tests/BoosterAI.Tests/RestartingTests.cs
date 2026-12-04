@@ -167,4 +167,182 @@ public sealed class RestartingTests : IDisposable
         Assert.False(vm.Tabs[1].Restarting);
         Assert.True(vm.Tabs[1].ShowReload);
     }
+
+    // #364: a restart is not judged while the tab updates its CLI, and a retry never opens a second tab while the row's shell lives.
+
+    private static TabLog Log(string events) => TabLog.Parse("1000 start pid=1 starttime=2\n" + events);
+
+    private static void WriteLog(TabSession session, TabViewModel row, string events) =>
+        File.WriteAllText(Path.Combine(session.Directory, row.TrackId! + ".log"), "1000 start pid=1 starttime=2\n" + events);
+
+    /// <summary>The row's shell (pid 1, start time 2) lives, or is gone.</summary>
+    private static void Shell(MainViewModel vm, bool alive) => vm.TabLiveness = _ => pid => alive && pid == 1 ? 2 : null;
+
+    [Fact]
+    public void TheLogTracksTheUpdateAndAQueuedRestartUntilTheCliStarts()
+    {
+        var log = Log("2000 cli-start\n3000 cli-exit rc=143\n3001 next-start\n3500 update-start cli=claude\n");
+        Assert.Equal((3500L, 3001L), (log.UpdatingSince, log.NextAt));
+        Assert.Null(Log("3500 update-start cli=claude\n3600 update-end\n").UpdatingSince);
+        // An update killed outright logs no end: the CLI's start or exit, or the shell's exit, ends it.
+        foreach (var end in new[] { "4000 cli-start\n", "4000 cli-exit rc=0\n", "4000 exit\n" })
+        {
+            var after = Log("3001 next-start\n3500 update-start cli=claude\n" + end);
+            Assert.Null(after.UpdatingSince);
+            Assert.Null(after.NextAt);
+        }
+        // tab-lib.sh's bs_update waits and updates for as long as the limits the verdict allows for.
+        Assert.Contains($"flock -w {TabStatus.UpdateLockSeconds} 8", TabSession.Lib);
+        Assert.Contains($"bs_up_limit={TabStatus.UpdateLimitSeconds}\n", TabSession.Lib.Replace("\r\n", "\n"));
+        Assert.True(TabViewModel.RestartUpdateLimit > TimeSpan.FromSeconds(TabStatus.UpdateLockSeconds + TabStatus.UpdateLimitSeconds));
+    }
+
+    [Fact]
+    public void TheCliUpdateBeforeTheNewCliExtendsTheWait()
+    {
+        var (vm, row, _) = Changed();
+        vm.RestartChanged(row);
+        var seen = DateTime.UtcNow.AddSeconds(10);
+        var updating = Log("2000 cli-start\n3000 cli-exit rc=143\n3001 next-start\n3500 update-start cli=claude\n");
+        Assert.Equal(RestartProgress.None, vm.AdvanceRestart(row, TabState.CliExited, updating, seen));
+        Assert.Equal(RestartProgress.None, vm.AdvanceRestart(row, TabState.CliExited, updating, seen + TabViewModel.RestartUpdateLimit - TimeSpan.FromSeconds(1)));
+        Assert.True(row.Restarting);
+        Assert.False(vm.Error.IsVisible);
+        // The update is over: the new CLI's start gets the in-place limit from the poll that saw it end.
+        var updated = Log("2000 cli-start\n3000 cli-exit rc=143\n3001 next-start\n3500 update-start cli=claude\n90000 update-end\n");
+        var ended = seen.AddSeconds(300);
+        Assert.Equal(RestartProgress.None, vm.AdvanceRestart(row, TabState.CliExited, updated, ended));
+        Assert.Equal(RestartProgress.None, vm.AdvanceRestart(row, TabState.CliExited, updated, ended + TabViewModel.RestartInPlaceLimit - TimeSpan.FromSeconds(1)));
+        Assert.Equal(RestartProgress.Started, vm.AdvanceRestart(row, TabState.Running, Log("2000 cli-start\n3000 cli-exit rc=143\n91000 cli-start\n"), ended.AddSeconds(31)));
+        Assert.False(vm.Error.IsVisible);
+    }
+
+    [Fact]
+    public void AnUpdateThatOutlastsItsOwnLimitsEndsTheRestart()
+    {
+        var (vm, row, _) = Changed();
+        vm.RestartChanged(row);
+        var seen = DateTime.UtcNow;
+        var updating = Log("2000 cli-start\n3000 cli-exit rc=143\n3500 update-start cli=claude\n");
+        Assert.Equal(RestartProgress.None, vm.AdvanceRestart(row, TabState.CliExited, updating, seen));
+        Assert.Equal(RestartProgress.TimedOut, vm.AdvanceRestart(row, TabState.CliExited, updating, seen + TabViewModel.RestartUpdateLimit));
+        Assert.Equal(Loc.Format("err.restartUndelivered", "Atlas"), vm.Error.Text);
+        // A closed tab ends it at once, update or not.
+        vm.Restart(row);
+        row.BeginRestart(TabViewModel.RestartInPlaceLimit, 2000, seen);
+        Assert.Equal(RestartProgress.Failed, vm.AdvanceRestart(row, TabState.Lost, updating, seen.AddSeconds(1)));
+    }
+
+    [Fact]
+    public void AnEarlierExitIsNoFailureOnceTheShellRunsTheQueuedRestart()
+    {
+        var (vm, row, _) = Changed();
+        vm.RestartChanged(row);
+        // A tab whose CLI never started (no cli-start) reads as not started after the exit, until next-start says the restart runs.
+        Assert.Equal(RestartProgress.None, vm.AdvanceRestart(row, TabState.NotStarted, Log("3000 cli-exit rc=143\n3001 next-start\n"), DateTime.UtcNow));
+        Assert.Equal(RestartProgress.Failed, vm.AdvanceRestart(row, TabState.NotStarted, Log("3000 cli-exit rc=143\n"), DateTime.UtcNow));
+    }
+
+    [Fact]
+    public void ARestartBeforeTheCliStartedWaitsForTheCli()
+    {
+        var (vm, row, session) = Changed();
+        var before = Log("1500 update-start cli=claude\n");
+        row.RefreshInputState(before, null);
+        vm.RestartChanged(row);
+        // Nothing is queued or stopped while the shell updates the CLI: the restart waits like one for idle.
+        Assert.False(row.Restarting);
+        Assert.True(row.PendingRestart);
+        Assert.Null(Next(session, row));
+        vm.RestartWhenIdle(row, TabState.Running, Activity.Idle, before);
+        Assert.Null(Next(session, row));
+        lock (_stopped) Assert.Empty(_stopped);
+        // Its CLI started and is idle: now it restarts in place.
+        vm.RestartWhenIdle(row, TabState.Running, Activity.Idle, Log("1500 update-start cli=claude\n1600 update-end\n2000 cli-start\n2100 ready\n"));
+        Assert.NotNull(Next(session, row));
+        Assert.True(row.Restarting);
+        Assert.True(SpinWait.SpinUntil(() => { lock (_stopped) return _stopped.Count > 0; }, TimeSpan.FromSeconds(10)));
+    }
+
+    [Fact]
+    public void RetryWhileTheShellStillRunsTheRestartWaitsInsteadOfOpeningASecondTab()
+    {
+        var (vm, row, session) = Changed();
+        Shell(vm, alive: true);
+        vm.RestartChanged(row);
+        var track = row.Track;
+        // The incident's shape, from a tab-lib.sh before #364: the stop ended the CLI and the shell took the queued restart
+        // (its .next is gone), whose CLI update logs nothing.
+        File.Delete(Path.Combine(session.Directory, track!.Id + ".next"));
+        WriteLog(session, row, "2000 cli-start\n3000 cli-exit rc=143\n");
+        Assert.Equal(RestartProgress.TimedOut, vm.AdvanceRestart(row, TabState.CliExited, Log("2000 cli-start\n3000 cli-exit rc=143\n"),
+            DateTime.UtcNow + TabViewModel.RestartInPlaceLimit + TimeSpan.FromSeconds(1)));
+        row.SetState(TabState.CliExited, 143);
+        Assert.Equal(ErrorKind.Restart, vm.Error.Kind);
+        vm.Error.Retry();
+        Assert.Same(track, row.Track);
+        Assert.True(row.Restarting);
+        Assert.False(vm.Error.IsVisible);
+        Assert.Equal(Loc.Format("status.restartWaiting", "Atlas"), vm.Status);
+        Assert.Equal(RestartProgress.Started, vm.AdvanceRestart(row, TabState.Running, Log("2000 cli-start\n3000 cli-exit rc=143\n9000 cli-start\n"), DateTime.UtcNow));
+    }
+
+    [Fact]
+    public void RetryWaitsForARestartTheShellReportsRunningEvenWithoutBoosterAIsOwnRecord()
+    {
+        var (vm, row, session) = Changed();
+        Shell(vm, alive: true);
+        row.SetState(TabState.CliExited, 143);
+        // A current tab-lib.sh says it took the restart (next-start) and updates the CLI; BoosterAI did not queue it this run.
+        WriteLog(session, row, "2000 cli-start\n3000 cli-exit rc=143\n3001 next-start\n3500 update-start cli=claude\n");
+        var track = row.Track;
+        vm.Restart(row);
+        Assert.Same(track, row.Track);
+        Assert.True(row.Restarting);
+    }
+
+    [Fact]
+    public void RetryOnARowWhoseShellIsGoneOpensItAgain()
+    {
+        var (vm, row, session) = Changed();
+        Shell(vm, alive: false);
+        row.SetState(TabState.Lost, null);
+        WriteLog(session, row, "2000 cli-start\n");
+        var track = row.Track;
+        vm.Restart(row);
+        Assert.NotSame(track, row.Track);
+        Assert.NotSame(session, row.Session);
+    }
+
+    [Fact]
+    public void RetryOnARowWhoseCliRunsAgainChangesNothing()
+    {
+        var (vm, row, session) = Changed();
+        Shell(vm, alive: true);
+        vm.RestartChanged(row);
+        File.Delete(Path.Combine(session.Directory, row.TrackId + ".next"));
+        WriteLog(session, row, "2000 cli-start\n3000 cli-exit rc=143\n9000 cli-start\n");
+        row.EndRestart();
+        var track = row.Track;
+        vm.Restart(row);
+        Assert.Same(track, row.Track);
+        Assert.False(row.Restarting);
+        Assert.Equal(Loc.Format("status.restartRunning", "Atlas"), vm.Status);
+    }
+
+    [Fact]
+    public void ALiveShellThatTakesNoRestartIsReportedNotOpenedTwice()
+    {
+        var (vm, row, session) = Changed();
+        Shell(vm, alive: true);
+        row.SetState(TabState.CliExited, 1);
+        // The CLI ended and nothing is queued or running, but the shell never said it can take a restart (no restart-ready).
+        WriteLog(session, row, "2000 cli-start\n3000 cli-exit rc=1\n");
+        var track = row.Track;
+        vm.Restart(row);
+        Assert.Same(track, row.Track);
+        Assert.False(row.Restarting);
+        Assert.Equal(ErrorKind.RestartUnavailable, vm.Error.Kind);
+        Assert.Equal(Loc.Format("err.restartBusy", "Atlas"), vm.Error.Text);
+    }
 }

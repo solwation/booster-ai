@@ -589,6 +589,7 @@ public sealed partial class TabViewModel : Observable
             if (!Set(ref _track, value)) return;
             TitleWritten = null;
             WindowClosed = false;
+            _restartQueued = false;
             // A new track is a new events file (#249): the old tab's status and questions are gone with it.
             SetChannel(TabChannelState.Empty);
             SaveNotice = null;
@@ -690,8 +691,14 @@ public sealed partial class TabViewModel : Observable
     /// <see cref="TabStatus.StartTimeout"/> that a tab without a shell gets, so that verdict comes first.
     /// </summary>
     internal static readonly TimeSpan RestartReopenLimit = TimeSpan.FromSeconds(60);
+    /// <summary>
+    /// How long a restart waits while the tab updates its CLI first (#364): bs_update's wait for another tab's update and the
+    /// update itself, plus a margin for its version checks. Counted from the poll that first sees the update, not the request.
+    /// </summary>
+    internal static readonly TimeSpan RestartUpdateLimit = TimeSpan.FromSeconds(TabStatus.UpdateLockSeconds + TabStatus.UpdateLimitSeconds + 60);
 
     private DateTime? _restartingSince;
+    private DateTime? _restartUpdateSeen;
     private TimeSpan _restartLimit;
     private long? _restartBaseline;
     private TabState? _restartFromState;
@@ -707,6 +714,7 @@ public sealed partial class TabViewModel : Observable
     internal void BeginRestart(TimeSpan limit, long? baseline, DateTime nowUtc)
     {
         _restartingSince = nowUtc;
+        _restartUpdateSeen = null;
         _restartLimit = limit;
         _restartBaseline = baseline;
         _restartFromState = _state;
@@ -725,11 +733,45 @@ public sealed partial class TabViewModel : Observable
     {
         if (_restartingSince is not { } since) return RestartProgress.None;
         if (log?.CliStartAt is { } started && started != _restartBaseline) return RestartProgress.Started;
-        // The tab is gone or never came up: its own state says so; a state it was already in when the restart began says nothing.
-        if (state != _restartFromState && state is TabState.Closed or TabState.Lost or TabState.NotStarted or TabState.CliMissing or TabState.Denied)
+        // The shell updates the CLI before it starts it (#364), or waits for another tab's update: that may take minutes, so the
+        // restart waits for it as long as the shell lives, up to the update's own limits. Its end gives the start the usual limit.
+        if (log?.UpdatingSince is not null && state is not (TabState.Closed or TabState.Lost))
+        {
+            _restartUpdateSeen ??= nowUtc;
+            return nowUtc - _restartUpdateSeen.Value >= RestartUpdateLimit ? RestartProgress.TimedOut : RestartProgress.None;
+        }
+        if (_restartUpdateSeen is not null)
+        {
+            _restartUpdateSeen = null;
+            _restartingSince = since = nowUtc;
+        }
+        // The tab is gone or never came up: its own state says so; a state it was already in when the restart began says nothing,
+        // and neither does an earlier CLI's exit while the shell already runs the queued restart (next-start, #364).
+        if (state != _restartFromState && (state is TabState.Closed or TabState.Lost
+            || log?.NextAt is null && state is TabState.NotStarted or TabState.CliMissing or TabState.Denied))
             return RestartProgress.Failed;
         return nowUtc - since >= _restartLimit ? RestartProgress.TimedOut : RestartProgress.None;
     }
+
+    /// <summary>
+    /// The tab's shell runs the steps before its CLI (#364): the logo or the CLI update, before the first cli-start. Nothing runs
+    /// that an in-place restart could replace yet, and stopping the update would only make the restart run it again.
+    /// </summary>
+    internal static bool BeforeCli(TabLog? log) => log is { Pid: not null, CliStarted: false, CliExit: null, Exited: false };
+
+    private bool _restartQueued;
+    private long? _restartQueuedBaseline;
+    /// <summary>
+    /// BoosterAI queued an in-place restart into this tab's shell (#364) whose CLI has not started yet (a cli-start other than the one
+    /// it replaces). While the shell lives, a retry waits for it instead of opening the row in a second tab. A new track clears it.
+    /// </summary>
+    internal bool RestartQueued => _restartQueued;
+    internal void QueuedRestart(long? baseline)
+    {
+        _restartQueued = true;
+        _restartQueuedBaseline = baseline;
+    }
+    internal void ClearQueuedRestart() => _restartQueued = false;
 
     private void RaiseRestarting()
     {
@@ -793,6 +835,7 @@ public sealed partial class TabViewModel : Observable
     internal void RefreshInputState(TabLog? log, DateTime? lastOutput)
     {
         _inputLog = log;
+        if (_restartQueued && log?.CliStartAt is { } started && started != _restartQueuedBaseline) _restartQueued = false;
         _lastInputOutput = lastOutput;
         RaiseRestart();
         Raise(nameof(InputLog));
@@ -2238,19 +2281,24 @@ public sealed partial class MainViewModel : Observable, IDisposable
     /// A poll's reading of a tab waiting to restart: restarts it once its CLI is idle. A waiting model switch (#279) also counts the
     /// agent's own idle, done or blocked status as idle; it never restarts while the agent works or its activity is unknown.
     /// </summary>
-    internal void RestartWhenIdle(TabViewModel row, TabState state, Activity activity)
+    internal void RestartWhenIdle(TabViewModel row, TabState state, Activity activity, TabLog? log = null)
     {
-        // A permission prompt waits for the user (#295): never idle, whatever the agent's status says.
-        if (!row.PendingRestart || state != TabState.Running || row.ApprovalAt is not null) return;
+        // A permission prompt waits for the user (#295): never idle, whatever the agent's status says. Before its CLI has started,
+        // the tab runs its logo or CLI update (#364), which the restart would interrupt: it waits for the CLI.
+        if (!row.PendingRestart || state != TabState.Running || row.ApprovalAt is not null || TabViewModel.BeforeCli(log ?? row.InputLog)) return;
         if (activity == Activity.Idle || row.PendingSwitch is not null && ModelSwitch.ActivityOf(activity, row.Channel.Status) == SwitchActivity.Idle)
-            RestartChanged(row);
+            RestartChanged(row, log);
     }
 
-    public void RestartChanged(TabViewModel tab)
+    /// <param name="log">The poll's fresh reading of the tab's log; the latest one the row saw when null.</param>
+    public void RestartChanged(TabViewModel tab, TabLog? log = null)
     {
         DismissRecoveredStatus();
         tab.PendingRestart = false;
         if (IsClosingAll || tab.Restarting || !tab.IsChanged || tab.LaunchedAs is not { } launched) return;
+        // Before its CLI has started, the tab's shell runs its logo or CLI update (#364). Stopping that would throw the update
+        // away (no stamp) and run it again in the restart, which then outlasts its limit: the restart waits for the CLI instead.
+        if (TabViewModel.BeforeCli(log ?? tab.InputLog)) { tab.PendingRestart = true; return; }
         var next = tab.ToConfig(forLaunch: true);
         var error = Launcher.Validate([next]);
         if (error != "") { ShowError(ErrorKind.InvalidTab, error); return; }
@@ -2266,6 +2314,7 @@ public sealed partial class MainViewModel : Observable, IDisposable
             var resume = prompt is null && tab.RestartResumes;
             var restarted = RestartTrack(tab.Track!);
             tab.Session!.QueueNext(restarted.Id, Launcher.RestartScript(next, restarted, resume, prompt));
+            tab.QueuedRestart(tab.CliStartAt);
             tab.Session.SaveFlags(restarted);
             tab.Restarted(restarted);
             tab.BeginRestart(TabViewModel.RestartInPlaceLimit, tab.CliStartAt, DateTime.UtcNow);
@@ -2289,9 +2338,10 @@ public sealed partial class MainViewModel : Observable, IDisposable
     }
 
     /// <summary>A restart that did not get through (#310): the row leaves Restarting, the error offers the buttons' retry.</summary>
-    private void RestartFailed(TabViewModel tab, string error)
+    private void RestartFailed(TabViewModel tab, string error, bool takenBack = false)
     {
         tab.EndRestart();
+        if (takenBack) tab.ClearQueuedRestart();
         ShowError(ErrorKind.Restart, error, () => Restart(tab), tab);
     }
 
@@ -2443,7 +2493,8 @@ public sealed partial class MainViewModel : Observable, IDisposable
             ShowError(ErrorKind.Restart, Loc.Format("err.launch", e.Message), () => Restart(tab, resume), tab);
             return true;
         }
-        if (!CanRestartExited(log, TabSession.Liveness(_cfg.WslDistro))) return false;
+        var live = TabLiveness(_cfg.WslDistro);
+        if (!CanRestartExited(log, live)) return RestartLiveShell(tab, session, track, log, live);
         DismissRecoveredStatus();
         launched = WithCurrentCompact(launched);
         var error = Launcher.Validate([launched]);
@@ -2454,6 +2505,7 @@ public sealed partial class MainViewModel : Observable, IDisposable
             {
                 var restarted = RestartTrack(track);
                 session.QueueNext(track.Id, Launcher.RestartScript(launched, restarted, resume, resumeCommand: resume));
+                tab.QueuedRestart(log!.CliStartAt);
                 session.SaveFlags(restarted);
                 tab.Restarted(restarted);
                 tab.LaunchedAs = launched;
@@ -2471,7 +2523,7 @@ public sealed partial class MainViewModel : Observable, IDisposable
                     try
                     {
                         if (!Launcher.WakeIdleShell(track, distro))
-                            Dispatcher.UIThread.Post(() => RestartFailed(tab, Loc.Format("err.restartUndelivered", name)));
+                            Dispatcher.UIThread.Post(() => RestartFailed(tab, Loc.Format("err.restartUndelivered", name), takenBack: true));
                     }
                     catch (Exception e) when (e is IOException or System.ComponentModel.Win32Exception)
                     {
@@ -2492,6 +2544,47 @@ public sealed partial class MainViewModel : Observable, IDisposable
             ? Loc.Format("status.restartedResume", tab.Name.Trim(), launched.Llm,
                 launched.Model == Catalog.StandardModel ? Loc.Get("restart.standardModel") : launched.Model)
             : "");
+        return true;
+    }
+
+    /// <summary>Reads which processes live in the tabs' Linux (TabSession.Liveness); tests replace it with a fake /proc.</summary>
+    internal Func<string, Func<int, long?>?> TabLiveness { get; set; } = TabSession.Liveness;
+
+    /// <summary>
+    /// ↻ or "Try again" on a row whose shell still lives but cannot take a restart in its idle shell (#364): the row never opens in
+    /// a second tab then. A restart the shell already runs (one BoosterAI queued, the steps before its CLI, its CLI update) is waited
+    /// for again, and a queued one whose CLI was never stopped gets the stop again. A running CLI is restarted in place when its
+    /// choices changed and is otherwise the restart that got through. Returns false when the shell is gone, its window was closed
+    /// or its liveness cannot be read: the row then opens again in a new tab.
+    /// </summary>
+    private bool RestartLiveShell(TabViewModel tab, TabSession session, TabTrack track, TabLog? log, Func<int, long?>? live)
+    {
+        if (log is null || live is null || tab.WindowClosed || !TabSession.IsAlive(log, live)) return false;
+        var name = tab.Name.Trim();
+        bool queued;
+        try { queued = session.HasNext(track.Id); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { queued = true; }
+        var cliRuns = log is { CliStarted: true, CliExit: null };
+        if (cliRuns && !queued)
+        {
+            if (tab.IsChanged) RestartChanged(tab);
+            else ShowStatus(Loc.Format("status.restartRunning", name));
+            return true;
+        }
+        if (cliRuns || log.CliExit is null || log.NextAt is not null || log.UpdatingSince is not null || tab.RestartQueued || queued)
+        {
+            DismissRecoveredStatus();
+            tab.BeginRestart(TabViewModel.RestartInPlaceLimit, log.CliStartAt, DateTime.UtcNow);
+            if (cliRuns && tab.ShellPid is { } pid)
+            {
+                var distro = _cfg.WslDistro;
+                var stop = StopTabForeground;
+                Task.Run(() => stop(pid, distro));
+            }
+            ShowStatus(Loc.Format("status.restartWaiting", name));
+            return true;
+        }
+        ShowError(ErrorKind.RestartUnavailable, Loc.Format("err.restartBusy", name), tab: tab);
         return true;
     }
 
@@ -2721,7 +2814,7 @@ public sealed partial class MainViewModel : Observable, IDisposable
                 var previousActivity = row.Activity;
                 row.ShellPid = pid;
                 UpdateApproval(row, id, state, log);
-                RestartWhenIdle(row, state, activity);
+                RestartWhenIdle(row, state, activity, log);
                 AdvanceRestart(row, state, log, DateTime.UtcNow);
                 var changed = row.SetState(state, rc, denied, activity, activity == Activity.Watching ? watchingSince : null, AutoClear.ClearedAt(log));
                 if (changed || row.Activity != previousActivity) anyActivityChanged = true;

@@ -34,7 +34,8 @@ public enum StatusDotKind { Plain, Working, Idle, Warn }
 /// "&lt;epoch-ms&gt; start pid=N starttime=N", "… cli-start events=N" (tabN.events' size then, #288), "… cli-exit rc=N", "… exit", and
 /// "… denied cli=agy cmd=&lt;base64&gt;" when agy refused a command it could not ask about, and "… busy" /
 /// "… idle" / "… waiting" (turn done, background work still running) from claude's hooks, "… approval msg=&lt;base64 hook input&gt;" /
-/// "… resumed" (a permission prompt shown / the turn went on, #295), "… input-ready" / "… input-sent" / "… input-skipped reason=…" / "… input-typed" / "… focus-in" / "… focus-out" from bs_pty, "… turn-done" / "… turn-start" from bs_stream's formatter (a turn ended / output
+/// "… resumed" (a permission prompt shown / the turn went on, #295), "… next-start" (bs_next took a queued restart, #364),
+/// "… update-start cli=X" / "… update-end" (bs_update checks or waits for another tab's update, #364), "… input-ready" / "… input-sent" / "… input-skipped reason=…" / "… input-typed" / "… focus-in" / "… focus-out" from bs_pty, "… turn-done" / "… turn-start" from bs_stream's formatter (a turn ended / output
 /// resumed). <paramref name="WatchingSince"/> is the epoch-ms of a turn-done not yet followed by output (null: none).
 /// <paramref name="Denied"/> holds those command lines (null: none). An in-place
 /// restart logs a new cli-start, which starts the CLI's part of the log over.
@@ -47,6 +48,16 @@ public sealed record TabLog(int? Pid, long? StartTime, bool CliStarted, int? Cli
     public long? IdleAt { get; init; }
     /// <summary>Epoch-ms of the latest "cli-start" (#310): a restart is over when this differs from what it started from. Null: none.</summary>
     public long? CliStartAt { get; init; }
+    /// <summary>
+    /// Epoch-ms of bs_update's "update-start" not yet followed by "update-end" (#364): the tab checks for, waits for or installs a
+    /// CLI update before its CLI starts. A cli-start, cli-exit or the shell's exit also ends it (an update killed outright). Null: none.
+    /// </summary>
+    public long? UpdatingSince { get; init; }
+    /// <summary>
+    /// Epoch-ms of bs_next's "next-start" not yet followed by the CLI's start or exit (#364): the shell took a queued restart and runs
+    /// its steps before the CLI (reset, logo, update). Null: none.
+    /// </summary>
+    public long? NextAt { get; init; }
     /// <summary>The CLI runs under tab-lib.sh's bs_pty, which types what BoosterAI writes to tabN.input ("input-ready").</summary>
     public bool InputReady { get; init; }
     /// <summary>Epoch-ms of the last request bs_pty handled ("input-sent" / "input-skipped"); <see cref="InputSent"/>: it was typed.</summary>
@@ -86,7 +97,7 @@ public sealed record TabLog(int? Pid, long? StartTime, bool CliStarted, int? Cli
         string? closeToken = null, inputKind = null, inputReason = null;
         long? inputReadyAt = null, orchestraIdleAt = null, inputTypedAt = null, approvalAt = null;
         string? approvalMessage = null;
-        long? focusInAt = null, focusOutAt = null, cliStartAt = null;
+        long? focusInAt = null, focusOutAt = null, cliStartAt = null, updatingSince = null, nextAt = null;
         int inputProtocol = 0;
         foreach (var line in text.Split('\n'))
         {
@@ -104,8 +115,11 @@ public sealed record TabLog(int? Pid, long? StartTime, bool CliStarted, int? Cli
                 case "cli-start":
                     cliStartAt = at; closeToken = null; cliStarted = true; rc = null; denied = null; activity = Activity.Unknown; watching = null;
                     busyAt = idleAt = inputAt = inputReadyAt = orchestraIdleAt = inputTypedAt = null; inputProtocol = 0; inputReady = inputSent = false; inputKind = inputReason = null;
-                    approvalAt = null; approvalMessage = null; focusInAt = focusOutAt = null;
+                    approvalAt = null; approvalMessage = null; focusInAt = focusOutAt = null; updatingSince = nextAt = null;
                     break;
+                case "update-start": updatingSince = at; break;
+                case "update-end": updatingSince = null; break;
+                case "next-start": nextAt = at; break;
                 case "input-ready": inputReady = true; inputReadyAt = at; inputProtocol = Int(values, "protocol") ?? 0; break;
                 // A key typed (bs_pty logs the key's own time) once the prompt was reported: the user is at the tab (#295).
                 case "input-typed":
@@ -138,8 +152,8 @@ public sealed record TabLog(int? Pid, long? StartTime, bool CliStarted, int? Cli
                 // The terminal's focus reports (#302), logged by bs_pty only when the focus changed.
                 case "focus-in": focusInAt = at; break;
                 case "focus-out": focusInAt = null; focusOutAt = at; break;
-                case "cli-exit": rc = Int(values, "rc") ?? -1; inputReady = false; approvalAt = null; focusInAt = null; break;
-                case "exit": exited = true; focusInAt = null; break;
+                case "cli-exit": rc = Int(values, "rc") ?? -1; inputReady = false; approvalAt = null; focusInAt = null; updatingSince = nextAt = null; break;
+                case "exit": exited = true; focusInAt = null; updatingSince = nextAt = null; break;
                 case "denied": (denied ??= []).Add(Decode(values.GetValueOrDefault("cmd"))); break;
             }
         }
@@ -149,7 +163,7 @@ public sealed record TabLog(int? Pid, long? StartTime, bool CliStarted, int? Cli
             InputReadyAt = inputReadyAt, InputKind = inputKind, InputReason = inputReason, OrchestraIdleAt = orchestraIdleAt,
             InputProtocol = inputProtocol, InputTypedAt = inputTypedAt,
             ApprovalAt = approvalAt, ApprovalMessage = approvalAt is null ? null : approvalMessage,
-            FocusInAt = focusInAt, FocusOutAt = focusOutAt, CliStartAt = cliStartAt,
+            FocusInAt = focusInAt, FocusOutAt = focusOutAt, CliStartAt = cliStartAt, UpdatingSince = updatingSince, NextAt = nextAt,
         };
     }
 
@@ -215,6 +229,9 @@ public static class TabStatus
 {
     /// <summary>How long a tab may take (WSL boot, login shell) before it counts as not started.</summary>
     public static readonly TimeSpan StartTimeout = TimeSpan.FromSeconds(45);
+
+    /// <summary>tab-lib.sh's bs_update: how long it waits for another tab's update (flock -w) and how long an update may run (bs_up_limit).</summary>
+    public const int UpdateLockSeconds = 45, UpdateLimitSeconds = 300;
 
     /// <summary>How long terminal output can be quiet before a live CLI is shown as idle.</summary>
     public static readonly TimeSpan OutputIdleTimeout = TimeSpan.FromSeconds(60);
@@ -665,11 +682,12 @@ while True:
 sys.exit(rc if rc >= 0 else 128 - rc)
 ' "$@"
 }
-# bs_next: run what BoosterAI queued for an in-place restart (it then stops the CLI), until nothing is queued.
+# bs_next: run what BoosterAI queued for an in-place restart (it then stops the CLI), until nothing is queued. next-start
+# tells BoosterAI that this shell took the restart and runs it (#364): a retry then waits for it instead of opening another tab.
 bs_next_f="$1/$2.next"
 bs_next() {
   local c
-  while [ -f "$bs_next_f" ]; do c=$(cat "$bs_next_f") && rm -f "$bs_next_f" && eval "$c"; done
+  while [ -f "$bs_next_f" ]; do c=$(cat "$bs_next_f") && rm -f "$bs_next_f" && { bs_ev next-start || true; } && eval "$c"; done
   return 0; }
 # Keep the parent chain available after the CLI exits. Restart wakes the idle child shell,
 # then this loop consumes its queued command in the original tracked shell. The child records
@@ -689,6 +707,8 @@ bs_shell() {
 # At most once per bs_up_every seconds per CLI (the stamp's time) and one tab at a time (flock: a tab that waited
 # finds the fresh stamp and starts). Every failure prints one line and the installed version starts. The state lives
 # in the Linux home next to the CLIs it describes (on Windows the session folder is on /mnt/c, where flock is unreliable).
+# update-start / update-end bracket a due check, its wait for the lock included (#364): BoosterAI's restart verdict waits
+# for it (TabStatus.UpdateLockSeconds, UpdateLimitSeconds), and a restart is never queued before the CLI has started.
 bs_up_dir="$HOME/.local/share/BoosterAI/cli-update"
 bs_up_every=21600
 # Seconds a registry query and an update may take.
@@ -724,11 +744,13 @@ bs_update() (
   pid= stamp=
   # Stamped when the check ends, also after a failure (offline, no rights): it is retried after the interval, not on
   # every start. Until then a tab started meanwhile waits for the lock instead of starting a CLI being replaced.
-  trap '[ -z "$stamp" ] || touch "$bs_up_dir/$cli.checked" 2>/dev/null' EXIT
+  trap '[ -z "$stamp" ] || touch "$bs_up_dir/$cli.checked" 2>/dev/null
+    bs_ev update-end' EXIT
   trap 'stamp=
     [ -z "$pid" ] || kill -TERM "$pid" 2>/dev/null
     printf "\nBoosterAI: %s update stopped, starting the installed version\n" "$cli"
     exit 0' INT TERM HUP
+  bs_ev update-start "cli=$cli"
   if ! flock -n 8; then
     say "waiting for another tab's $cli update..."
     flock -w 45 8 || { say "$cli update skipped: another tab is still updating it"; exit 0; }
@@ -1314,6 +1336,8 @@ for line in sys.stdin:
     }
 
     public void CancelNext(string id) => File.Delete(Path.Combine(Directory, id + ".next"));
+    /// <summary>A restart is queued for the tab's bs_next and not taken yet (#364).</summary>
+    public bool HasNext(string id) => File.Exists(Path.Combine(Directory, id + ".next"));
 
     public TabLog? ReadLog(string id)
     {
