@@ -272,7 +272,7 @@
   "settings.quotaWarn": "Warn when the quota passes",
   "settings.quotaWarn.percent": "% used",
   "settings.quotaWarn.name": "Warn when this percentage of the quota is used",
-  "settings.quotaWarn.tip": "Shows a quiet warning in the main window once per quota window (5 h or Week) and account when the used share rises above the limit. It returns only after the window has reset or the used share has dropped below the limit. Applies to Claude, Codex and AGY. It also sends a system notification, and another one when the quota is back after a warning or at 0 %.",
+  "settings.quotaWarn.tip": "Shows a quiet warning in the main window once per quota window (5 h or Week) and account when the used share rises above the limit. It returns only after the window has reset or the used share has dropped below the limit. Applies to Claude, Codex and AGY. It also sends a system notification, and another one when the quota is back after a warning (also after 100% used).",
   "settings.quotaSaveNotice": "Ask running agents to save their state when the quota has passed",
   "settings.quotaSaveNotice.name": "Ask the agents to save when this percentage of the quota is used",
   "settings.quotaSaveNotice.tip": "When a quota window (5 h or Week) of an account has this much used, every running claude and codex tab and subtab on the account gets a short message: that the agent may save its state, commit and push what is complete and write down the next steps. The agent decides what to do. The message comes with the reply to the agent's next status call, once per account and quota window, and needs the status channel to have been on when the tab started. Other agents are skipped.",
