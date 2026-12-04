@@ -212,7 +212,9 @@ public sealed class ResumeContextTests : IDisposable
         Assert.Equal(mode == Handoff.Ask, vm.AsksResume);
         Assert.Equal(mode == Handoff.Never ? 0 : 1, vm.ResumeCandidates().Count);
         Assert.True(vm.Launch(answer));
-        Assert.Equal(used, StartPrompt(prefix + "Atlas")?.Contains("Read " + file, StringComparison.Ordinal) == true);
+        // The prompt names the digest as the tab's shell sees it (on Windows its WSL path).
+        var shell = OperatingSystem.IsWindows() ? PathMapping.ToWslPath(file) : file;
+        Assert.Equal(used, StartPrompt(prefix + "Atlas")?.Contains("Read " + shell, StringComparison.Ordinal) == true);
         Assert.Null(StartPrompt(prefix + "Boreal"));
         Assert.Equal(used ? $"Started with the context from last time: {prefix}Atlas." : "", vm.Status);
         // Used or declined, it is gone: the next start never offers it again.
