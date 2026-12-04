@@ -162,7 +162,7 @@ public class AccountLimitsTests
             var indicator = LimitIndicator.For(limits, now)!;
             Assert.Equal("90 %", indicator.Caption);
             Assert.Equal("i går 18:10", indicator.Stale);
-            Assert.Equal(["Troligen återställd", "10 % kvar"], indicator.Rows.Select(r => r.RemainingText));
+            Assert.Equal(["Troligen återställd", "90 % använt"], indicator.Rows.Select(r => r.Text));
             Assert.Contains("5 h: Troligen återställd", indicator.Tip);
             Assert.Contains("avläst i går 18:10", indicator.Tip);
             Assert.Equal("", LimitIndicator.For(limits with { At = now.AddMinutes(-20) }, now)!.Stale); // a recent reading shows no time
@@ -178,7 +178,7 @@ public class AccountLimitsTests
 
             Loc.Use("en");
             Assert.Equal("Probably reset", LimitIndicator.Note(limits, now.AddHours(6), "").Caption);
-            Assert.Equal("Probably reset", LimitRow.For("5 h", null, now, reset: true).RemainingText);
+            Assert.Equal("Probably reset", LimitRow.For("5 h", null, now, reset: true).Text);
             Assert.Equal("Unknown", LimitIndicator.Note(AccountLimits.Unknown, now, "").Caption);
         }
         finally { Loc.Use(previous); }
@@ -594,7 +594,7 @@ public class AccountLimitsTests
     }
 
     [Fact]
-    public void PopupRowsSayRemainingAndUsedWithResetAndWarnFromEighty()
+    public void PopupRowsSayUsedWithResetAndWarnFromEighty()
     {
         var previous = Loc.Language;
         try
@@ -605,27 +605,25 @@ public class AccountLimitsTests
             Assert.Equal(2, rows.Count);
             var session = rows[0];
             Assert.True(session.Known);
-            Assert.Equal(62, session.Remaining);
-            Assert.Equal("62 % kvar", session.RemainingText);
-            Assert.Equal("38 % använt", session.UsedText);
+            Assert.Equal(38, session.Used);
+            Assert.Equal("38 % använt", session.Text);
             Assert.StartsWith("återställs om 2 h", session.ResetText);
             Assert.False(session.Warn);
-            Assert.StartsWith("5 h: 62 % kvar, 38 % använt, återställs ", session.Name);
+            Assert.StartsWith("5 h: 38 % använt, återställs ", session.Name);
             var week = rows[1];
             Assert.False(week.Known);
-            Assert.Equal("Okänd", week.RemainingText);
+            Assert.Equal("Okänd", week.Text);
             Assert.Equal("Vecka: Okänd", week.Name);
 
             var warn = LimitIndicator.For(new(null, Win(85, now), null, null), now)!.Rows[1];
             Assert.True(warn.Warn);
-            Assert.Equal("15 % kvar", warn.RemainingText);
+            Assert.Equal("85 % använt", warn.Text);
             Assert.EndsWith(", nära gränsen", warn.Name);
-            Assert.Equal(0, LimitIndicator.For(new(null, Win(140, now), null, null), now)!.Rows[1].Remaining);
+            Assert.Equal(100, LimitIndicator.For(new(null, Win(140, now), null, null), now)!.Rows[1].Used);
 
             Loc.Use("en");
             var en = LimitIndicator.For(new(Win(37.6, now, 300), null, null, now), now)!.Rows[0];
-            Assert.Equal("62% left", en.RemainingText);
-            Assert.Equal("38% used", en.UsedText);
+            Assert.Equal("38% used", en.Text);
             Assert.StartsWith("resets in 2h", en.ResetText);
         }
         finally { Loc.Use(previous); }
@@ -688,8 +686,8 @@ public class AccountLimitsTests
             Assert.Equal(("5 h", true, 91d, true), (both.SessionMeter.Label, both.SessionMeter.Known, both.SessionMeter.Percent, both.SessionMeter.Warn));
             Assert.Equal(("Vecka", true, 37d, false), (both.WeekMeter.Label, both.WeekMeter.Known, both.WeekMeter.Percent, both.WeekMeter.Warn));
             Assert.False(both.SessionMeterUnknown);
-            Assert.Contains("5 h: 9 % kvar", both.MeterName);
-            Assert.Contains("Vecka: 63 % kvar", both.MeterName);
+            Assert.Contains("5 h: 91 % använt", both.MeterName);
+            Assert.Contains("Vecka: 37 % använt", both.MeterName);
             Assert.Contains("återställs", both.MeterName);
             Assert.Contains("Vecka: 37 % använt", both.MeterTip);
 
@@ -718,7 +716,7 @@ public class AccountLimitsTests
 
             Loc.Use("en");
             var en = new AgentChoice("claude", "", "", false, null, LimitIndicator.For(new(Win(91, now, 300), null, null, now), now));
-            Assert.Contains("5 h: 9% left", en.MeterName);
+            Assert.Contains("5 h: 91% used", en.MeterName);
             Assert.Contains("Week: Unknown", en.MeterName);
             Assert.Contains("resets", en.MeterName);
         }
@@ -788,11 +786,11 @@ public class AccountLimitsTests
             Assert.True(vm.Tabs[0].HasPeekLimit);
             Assert.True(vm.Tabs[0].PeekLimitWarn);
             Assert.Equal(["5 h", "Vecka"], vm.Tabs[0].PeekLimitRows.Select(r => r.Label));
-            Assert.Equal(["15 % kvar", "90 % kvar"], vm.Tabs[0].PeekLimitRows.Select(r => r.RemainingText));
+            Assert.Equal(["85 % använt", "10 % använt"], vm.Tabs[0].PeekLimitRows.Select(r => r.Text));
             Assert.StartsWith("avläst ", vm.Tabs[0].PeekLimitAge);
             Assert.False(vm.Tabs[1].HasPeekLimit); // the work account is Unknown
             Assert.True(vm.Tabs[2].HasPeekLimit);
-            Assert.Equal(["72 % kvar", "56 % kvar"], vm.Tabs[2].PeekLimitRows.Select(r => r.RemainingText));
+            Assert.Equal(["28 % använt", "44 % använt"], vm.Tabs[2].PeekLimitRows.Select(r => r.Text));
             Assert.False(vm.Tabs[3].HasPeekLimit);
 
             // The window resets: the indicator goes away with it.
@@ -1135,7 +1133,7 @@ public class AccountLimitsTests
     }
 
     [Fact]
-    public void StatusColumnShowsRemainingPercentOnLiveTabsAndUpdatesAfterReset()
+    public void StatusColumnShowsUsedPercentOnLiveTabsAndUpdatesAfterReset()
     {
         var previous = Loc.Language;
         try
@@ -1174,13 +1172,13 @@ public class AccountLimitsTests
                 var busyEn = vm.Tabs[0].StatusDisplay;
                 Loc.Use("sv");
 
-                // Over 100 % used clamps to 0 % remaining.
+                // Over 100 % used clamps to 100 % used.
                 used = 140.0;
                 Assert.True(vm.RefreshAccountLimitsAsync(force: true).IsCompletedSuccessfully);
                 Avalonia.Threading.Dispatcher.UIThread.RunJobs();
                 var overSv = vm.Tabs[0].StatusDisplay;
 
-                // After reset (0 % used): 100 % remaining.
+                // After reset (0 % used): 0 % used.
                 used = 0.0;
                 Assert.True(vm.RefreshAccountLimitsAsync(force: true).IsCompletedSuccessfully);
                 Avalonia.Threading.Dispatcher.UIThread.RunJobs();
@@ -1193,10 +1191,10 @@ public class AccountLimitsTests
                 return (busySv, busyEn, overSv, resetSv, closedSv, unknownSv, aiderSv);
             });
 
-            Assert.Equal("Körs · 5 % kvar", svBusy);
-            Assert.Equal("Running · 5% left", enBusy);
-            Assert.Equal("Körs · 0 % kvar", svOver);
-            Assert.Equal("Körs · 100 % kvar", svAfterReset);
+            Assert.Equal("Körs · 95 % använt", svBusy);
+            Assert.Equal("Running · 95% used", enBusy);
+            Assert.Equal("Körs · 100 % använt", svOver);
+            Assert.Equal("Körs · 0 % använt", svAfterReset);
             Assert.Equal("Fliken stängd", svClosed);
             Assert.Equal("Körs", svUnknown);
             Assert.Equal("Körs", svAider);
@@ -1205,7 +1203,7 @@ public class AccountLimitsTests
     }
 
     [Fact]
-    public void CompactStatusIndicatorShowsRemainingPercentAnErrorCueOrNothing()
+    public void CompactStatusIndicatorShowsUsedPercentAnErrorCueOrNothing()
     {
         var previous = Loc.Language;
         try
@@ -1268,18 +1266,18 @@ public class AccountLimitsTests
                 return (warn, warnEn, unknown, aider, reset, pending, closing, closed, exitedOk, exitedErr, denied, lost, missing);
             });
 
-            Assert.Equal(("5 %", true, false), (r.warn.StatusRemainingText, r.warn.StatusIndicatorWarn, r.warn.IsStatusError));
-            // The accessible name keeps the full status with the remaining share.
-            Assert.Contains("Körs · 5 % kvar", r.warn.StatusActionName);
-            Assert.Equal("5%", r.warnEn.StatusRemainingText);
-            Assert.Contains("Running · 5% left", r.warnEn.StatusActionName);
+            Assert.Equal(("95 %", true, false), (r.warn.StatusRemainingText, r.warn.StatusIndicatorWarn, r.warn.IsStatusError));
+            // The accessible name keeps the full status with the used share.
+            Assert.Contains("Körs · 95 % använt", r.warn.StatusActionName);
+            Assert.Equal("95%", r.warnEn.StatusRemainingText);
+            Assert.Contains("Running · 95% used", r.warnEn.StatusActionName);
             Assert.Equal(("", false), r.unknown);
             Assert.Equal(("", false), r.aider);
-            Assert.Equal(("100 %", false), r.reset);
+            Assert.Equal(("0 %", false), r.reset);
             Assert.Equal(("…", false, false), r.pending);
             Assert.Equal(("…", false), r.closing);
             Assert.Equal(("", false, false), r.closed);
-            Assert.Equal("100 %", r.exitedOk);
+            Assert.Equal("0 %", r.exitedOk);
             Assert.Equal(("!", true, false), r.exitedErr);
             Assert.Equal(("!", true), r.denied);
             Assert.Equal(("!", true), r.lost);
@@ -1354,20 +1352,20 @@ public class AccountLimitsTests
         {
             var now = DateTimeOffset.Now;
             var limits = new AccountLimits(null, Win(40, now, 10080), null, now) { SessionAbsent = true };
-            foreach (var (lang, week, remaining, chip) in new[] { ("sv", "Vecka", "60 % kvar", "60 %"), ("en", "Week", "60% left", "60%") })
+            foreach (var (lang, week, remaining, chip) in new[] { ("sv", "Vecka", "40 % använt", "40 %"), ("en", "Week", "40% used", "40%") })
             {
                 Loc.Use(lang);
                 var indicator = LimitIndicator.For(limits, now)!;
                 // No row, no tooltip line and no accessible name for the missing 5 h window; the meter slot only stays absent.
                 var shown = Assert.Single(indicator.Visible);
                 Assert.Equal(week, shown.Label);
-                Assert.Equal(remaining, shown.RemainingText);
+                Assert.Equal(remaining, shown.Text);
                 Assert.True(indicator.Rows[0].Absent);
-                Assert.Equal("", indicator.Rows[0].RemainingText);
+                Assert.Equal("", indicator.Rows[0].Text);
                 Assert.DoesNotContain("5 h", indicator.Tip);
                 Assert.DoesNotContain(Loc.Get("account.limit.unknown"), indicator.Tip);
-                Assert.Equal(chip, indicator.RemainingShort);
-                Assert.Equal(remaining, indicator.RemainingCaption);
+                Assert.Equal(chip, indicator.UsedShort);
+                Assert.Equal(remaining, indicator.UsedCaption);
                 var choice = new AgentChoice("codex", "", "", false, null, indicator);
                 Assert.True(choice.SessionMeterAbsent);
                 Assert.False(choice.SessionMeterUnknown);
@@ -1381,7 +1379,7 @@ public class AccountLimitsTests
             Loc.Use("sv");
             var unread = LimitIndicator.For(new(null, Win(40, now, 10080), null, now), now)!;
             Assert.Equal(2, unread.Visible.Count());
-            Assert.Equal("Okänd", unread.Rows[0].RemainingText);
+            Assert.Equal("Okänd", unread.Rows[0].Text);
             Assert.Contains("5 h: Okänd", unread.Tip);
             // Only a 5 h window: the week row is omitted the same way.
             var session = LimitIndicator.For(new(Win(40, now, 300), null, null, now) { WeekAbsent = true }, now)!;

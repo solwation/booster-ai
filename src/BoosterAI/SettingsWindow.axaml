@@ -131,7 +131,7 @@
                           ToolTip.Tip="{local:T settings.soundEffects.tip}" />
                 <WrapPanel Orientation="Horizontal" ToolTip.Tip="{local:T settings.quotaWarn.tip}">
                   <CheckBox IsChecked="{Binding QuotaWarn}" Content="{local:T settings.quotaWarn}" Margin="0,0,8,0" />
-                  <NumericUpDown Value="{Binding QuotaWarnPercent}" Minimum="1" Maximum="50" Increment="1" FormatString="0"
+                  <NumericUpDown Value="{Binding QuotaWarnUsedPercent}" Minimum="50" Maximum="99" Increment="1" FormatString="0"
                                  Width="110" IsEnabled="{Binding QuotaWarn}" VerticalAlignment="Center"
                                  AutomationProperties.Name="{local:T settings.quotaWarn.name}" Margin="0,0,8,0" />
                   <TextBlock Text="{local:T settings.quotaWarn.percent}" VerticalAlignment="Center" />
@@ -139,7 +139,7 @@
                 <!-- Save notice to running agents: AppConfig.QuotaSaveNotice (#275). -->
                 <WrapPanel Orientation="Horizontal" ToolTip.Tip="{local:T settings.quotaSaveNotice.tip}">
                   <CheckBox IsChecked="{Binding QuotaSaveNotice}" Content="{local:T settings.quotaSaveNotice}" Margin="0,0,8,0" />
-                  <NumericUpDown Value="{Binding QuotaSaveNoticePercent}" Minimum="1" Maximum="50" Increment="1" FormatString="0"
+                  <NumericUpDown Value="{Binding QuotaSaveNoticeUsedPercent}" Minimum="50" Maximum="99" Increment="1" FormatString="0"
                                  Width="110" IsEnabled="{Binding QuotaSaveNotice}" VerticalAlignment="Center"
                                  AutomationProperties.Name="{local:T settings.quotaSaveNotice.name}" Margin="0,0,8,0" />
                   <TextBlock Text="{local:T settings.quotaWarn.percent}" VerticalAlignment="Center" />

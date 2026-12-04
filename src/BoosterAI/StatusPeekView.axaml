@@ -17,8 +17,8 @@
         <TextBlock Classes="caption" Text="{Binding ShowTerminalProblem}" TextWrapping="Wrap" Width="413" />
       </StackPanel>
       <!-- The detail above ends with the one load line (#333): the level the turning arc shows (#286, #308) and the resources that colour it (#322). -->
-      <!-- Plan limits of the tab's account (#200, #210): a small table, one row per window, so remaining and used read unambiguously:
-           label, a meter of the remaining share, "62 % kvar", muted "38 % använt" and the reset time. From 80 % used the row's meter
+      <!-- Plan limits of the tab's account (#200, #210): a small table, one row per window, so the used share reads unambiguously:
+           label, a meter of the used share, "62 % använt" and the reset time. From 80 % used the row's meter
            and percentage take the warning colour and a warning icon (not colour only). -->
       <Border Classes="peek-limits" IsVisible="{Binding HasPeekBlock}" AutomationProperties.Name="{Binding PeekLimitName}">
         <StackPanel Spacing="6" Grid.IsSharedSizeScope="True">

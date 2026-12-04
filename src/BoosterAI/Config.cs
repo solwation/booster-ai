@@ -95,17 +95,28 @@ public sealed class AppConfig
     public bool ApprovalNotifications { get; set; } = true;
     /// <summary>Short, quiet sound effects for finished/waiting and failed tabs and for low quota and quota back (#240). Independent of <see cref="Notifications"/>.</summary>
     public bool SoundEffects { get; set; } = true;
-    /// <summary>Warn in the main window when a plan window (5 h or week) of an agent drops below <see cref="QuotaWarnPercent"/> % left (#211). On by default, like Notifications: a quiet, non-modal bar.</summary>
+    /// <summary>Warn in the main window when a plan window (5 h or week) of an agent passes <see cref="QuotaWarnUsed"/> % used (#211, #369). On by default, like Notifications: a quiet, non-modal bar.</summary>
     public bool QuotaWarn { get; set; } = true;
-    /// <summary>The remaining share (percent) under which <see cref="QuotaWarn"/> warns; clamped to QuotaWarnings.MinPercent..MaxPercent.</summary>
+    /// <summary>Legacy (#369): the remaining share (percent) under which <see cref="QuotaWarn"/> warned; still read while <see cref="QuotaWarnUsedPercent"/> is unset. Clamped to QuotaWarnings.MinPercent..MaxPercent.</summary>
     public int QuotaWarnPercent { get; set; } = QuotaWarnings.DefaultPercent;
     /// <summary>
-    /// Ask the running agents of an account to save their state when a plan window (5 h or week) has <see cref="QuotaSaveNoticePercent"/> %
-    /// or less left (#275): a short note through the tab status channel, once per account and window. On by default.
+    /// The same threshold as a used share (#369), what the settings show. Null until chosen: <see cref="QuotaWarnUsed"/> then
+    /// derives it from the saved <see cref="QuotaWarnPercent"/> (100 − x), so an old config warns at the same point.
+    /// </summary>
+    public int? QuotaWarnUsedPercent { get; set; }
+    /// <summary>The warning threshold as a used share (#369), migrated from <see cref="QuotaWarnPercent"/> while unset.</summary>
+    public int QuotaWarnUsed() => QuotaWarnings.NormalizeUsed(QuotaWarnUsedPercent ?? 100 - QuotaWarnPercent);
+    /// <summary>
+    /// Ask the running agents of an account to save their state when a plan window (5 h or week) has <see cref="QuotaSaveNoticeUsed"/> %
+    /// or more used (#275, #369): a short note through the tab status channel, once per account and window. On by default.
     /// </summary>
     public bool QuotaSaveNotice { get; set; } = true;
-    /// <summary>The remaining share (percent) at or under which <see cref="QuotaSaveNotice"/> sends; clamped to QuotaWarnings.MinPercent..MaxPercent.</summary>
+    /// <summary>Legacy (#369): the remaining share (percent) at or under which <see cref="QuotaSaveNotice"/> sent; still read while <see cref="QuotaSaveNoticeUsedPercent"/> is unset. Clamped to QuotaWarnings.MinPercent..MaxPercent.</summary>
     public int QuotaSaveNoticePercent { get; set; } = QuotaSaveNotices.DefaultPercent;
+    /// <summary>The save-notice threshold as a used share (#369); null until chosen, then see <see cref="QuotaSaveNoticeUsed"/>.</summary>
+    public int? QuotaSaveNoticeUsedPercent { get; set; }
+    /// <summary>The save-notice threshold as a used share (#369), migrated from <see cref="QuotaSaveNoticePercent"/> while unset.</summary>
+    public int QuotaSaveNoticeUsed() => QuotaWarnings.NormalizeUsed(QuotaSaveNoticeUsedPercent ?? 100 - QuotaSaveNoticePercent);
     /// <summary>
     /// Experimental (#279): when an account's quota is used up with no resets and a long wait, switch its running tabs to an equivalent
     /// model with quota left without asking, with a notification each time. Off by default; turning it on asks first.
@@ -351,6 +362,8 @@ public static class ConfigMerge
         S(c => c.QuotaWarnPercent, (c, v) => c.QuotaWarnPercent = v),
         S(c => c.QuotaSaveNotice, (c, v) => c.QuotaSaveNotice = v),
         S(c => c.QuotaSaveNoticePercent, (c, v) => c.QuotaSaveNoticePercent = v),
+        S(c => c.QuotaWarnUsedPercent, (c, v) => c.QuotaWarnUsedPercent = v),
+        S(c => c.QuotaSaveNoticeUsedPercent, (c, v) => c.QuotaSaveNoticeUsedPercent = v),
         S(c => c.AutoModelSwitch, (c, v) => c.AutoModelSwitch = v),
         S(c => c.Currency, (c, v) => c.Currency = v),
         S(c => c.ClaudeAdvisor, (c, v) => c.ClaudeAdvisor = v),

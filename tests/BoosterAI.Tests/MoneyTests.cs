@@ -127,8 +127,7 @@ public sealed class MoneyTests : IDisposable
         Assert.Equal("Vecka", limit.Rows[1].Label);
         var spend = limit.Rows[2];
         Assert.Equal("Utgiftsgräns", spend.Label);
-        Assert.Equal("75 % kvar", spend.RemainingText);
-        Assert.Equal("25 % använt", spend.UsedText); // the amounts are too long for the popup's row: their own line
+        Assert.Equal("25 % använt", spend.Text); // the amounts are too long for the popup's row: their own line
         Assert.Equal("Utgiftsgräns: 12,40 $ av 50,00 $ (≈ 131 kr av 529 kr, kurs 27 nov)", limit.SpendText);
         Assert.Contains("12,40 $ av 50,00 $", spend.Name);
         Assert.Contains("Utgiftsgräns: 12,40 $ av 50,00 $ (≈ 131 kr av 529 kr, kurs 27 nov) · återställs", limit.Tip);
@@ -137,9 +136,9 @@ public sealed class MoneyTests : IDisposable
         // Only the share known: the share, no amount; a spend cap alone still gives an indicator.
         var share = new AccountLimits(null, null, null, Now) { Spend = new LimitSpend(91, Now.AddDays(1)) };
         var only = LimitIndicator.For(share, Now)!;
-        Assert.Equal("9 % kvar", only.RemainingCaption);
+        Assert.Equal("91 % använt", only.UsedCaption);
         Assert.True(only.Warn);
-        Assert.Equal("91 % använt", only.Rows.Single(r => r.Label == "Utgiftsgräns").UsedText);
+        Assert.Equal("91 % använt", only.Rows.Single(r => r.Label == "Utgiftsgräns").Text);
         Assert.Equal("", only.SpendText);
         // A spend limit past its reset is dropped like a window.
         Assert.Null(LimitIndicator.For(new AccountLimits(null, null, null, Now) { Spend = new LimitSpend(50, Now.AddMinutes(-1)) }, Now));

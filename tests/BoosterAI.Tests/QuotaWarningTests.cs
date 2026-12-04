@@ -130,8 +130,8 @@ public class QuotaWarningTests : IDisposable
     [Fact]
     public void RecoveryTextNamesAgentAccountWindowAndShare()
     {
-        Assert.Equal("Nu har din claude (Privat) fått fler tokens: 5 h, 80 % kvar", new QuotaRecovery("claude", "Privat", "5 h", 80).Text());
-        Assert.Equal("Nu har din codex fått fler tokens: Vecka, 100 % kvar", new QuotaRecovery("codex", null, "Vecka", 100).Text());
+        Assert.Equal("Nu har din claude (Privat) fått fler tokens: 5 h, 20 % använt", new QuotaRecovery("claude", "Privat", "5 h", 80).Text());
+        Assert.Equal("Nu har din codex fått fler tokens: Vecka, 0 % använt", new QuotaRecovery("codex", null, "Vecka", 100).Text());
     }
 
     private static (MainViewModel Vm, List<string> Sent) Watched(bool quotaWarn = true)
@@ -151,7 +151,7 @@ public class QuotaWarningTests : IDisposable
         var (vm, sent) = Watched();
         vm.CheckQuota("claude", "", null, Limits(97, null));
         vm.CheckQuota("claude", "", null, Limits(98, null));
-        Assert.StartsWith("claude, 5 h: 3 % kvar", Assert.Single(sent));
+        Assert.StartsWith("claude, 5 h: 97 % använt", Assert.Single(sent));
     }
 
     [Fact]
@@ -164,7 +164,7 @@ public class QuotaWarningTests : IDisposable
         vm.CheckQuota("claude", "", null, Limits(20, null));
         vm.CheckQuota("claude", "", null, Limits(20, null));
         Assert.Equal(2, sent.Count);
-        Assert.Equal("Nu har din claude fått fler tokens: 5 h, 80 % kvar", sent[1]);
+        Assert.Equal("Nu har din claude fått fler tokens: 5 h, 20 % använt", sent[1]);
     }
 
     [Fact]
@@ -181,8 +181,8 @@ public class QuotaWarningTests : IDisposable
     }
 
     [Theory]
-    [InlineData("sv", "claude (Privat), 5 h: 3 % kvar, återställs om 1 h 40 min (11:40)", "codex, Vecka: 3 % kvar, återställs ")]
-    [InlineData("en", "claude (Privat), 5 h: 3% left, resets in 1h 40m (11:40)", "codex, Week: 3% left, resets ")]
+    [InlineData("sv", "claude (Privat), 5 h: 97 % använt, återställs om 1 h 40 min (11:40)", "codex, Vecka: 97 % använt, återställs ")]
+    [InlineData("en", "claude (Privat), 5 h: 97% used, resets in 1h 40m (11:40)", "codex, Week: 97% used, resets ")]
     public void TextNamesAgentAccountWindowRemainingAndReset(string language, string expected, string noAccountStart)
     {
         var previous = Loc.Language;
@@ -204,7 +204,7 @@ public class QuotaWarningTests : IDisposable
         n.Show(new QuotaWarning("claude", null, "5 h", 3, Now.AddHours(1)), Now);
         n.Show(new QuotaWarning("claude", null, "5 h", 2, Now.AddHours(1)), Now);
         Assert.Single(n.Items);
-        Assert.Contains("2 % kvar", n.Items[0].Text);
+        Assert.Contains("98 % använt", n.Items[0].Text);
         for (var i = 0; i < 6; i++) n.Show(new QuotaWarning("agent" + i, null, "5 h", 1, Now.AddHours(1)), Now);
         Assert.Equal(QuotaNotices.Max, n.Items.Count);
         n.Close(n.Items[0]);
@@ -230,13 +230,42 @@ public class QuotaWarningTests : IDisposable
     {
         var cfg = new AppConfig();
         var vm = new MainViewModel(cfg);
-        vm.QuotaWarnPercent = 0;
-        Assert.Equal(QuotaWarnings.MinPercent, cfg.QuotaWarnPercent);
-        vm.QuotaWarnPercent = 20;
-        vm.QuotaWarnPercent = null;
-        Assert.Equal(20, cfg.QuotaWarnPercent);
-        vm.QuotaWarnPercent = 500;
-        Assert.Equal(QuotaWarnings.MaxPercent, cfg.QuotaWarnPercent);
+        vm.QuotaWarnUsedPercent = 0;
+        Assert.Equal(QuotaWarnings.MinUsedPercent, cfg.QuotaWarnUsedPercent);
+        vm.QuotaWarnUsedPercent = 80;
+        vm.QuotaWarnUsedPercent = null;
+        Assert.Equal(80, cfg.QuotaWarnUsedPercent);
+        vm.QuotaWarnUsedPercent = 500;
+        Assert.Equal(QuotaWarnings.MaxUsedPercent, cfg.QuotaWarnUsedPercent);
+    }
+
+    /// <summary>#369: the thresholds are used shares now; a saved "warn at 20 % left" reads as 80 % used and fires at the same point.</summary>
+    [Fact]
+    public void ASavedRemainingThresholdMigratesToTheSameUsedThreshold()
+    {
+        var old = JsonSerializer.Deserialize("{\"QuotaWarnPercent\": 20, \"QuotaSaveNoticePercent\": 1}", ConfigJsonContext.Default.AppConfig)!;
+        Assert.Null(old.QuotaWarnUsedPercent);
+        Assert.Equal(80, old.QuotaWarnUsed());
+        Assert.Equal(99, old.QuotaSaveNoticeUsed());
+        Assert.Equal(20, QuotaWarnings.RemainingThreshold(old.QuotaWarnUsed()));
+        Assert.Equal(80, new MainViewModel(old).QuotaWarnUsedPercent);
+        // A config without either value gets the old defaults, 5 % left = 95 % used and 1 % left = 99 % used.
+        var fresh = new AppConfig();
+        Assert.Equal((95, 99), (fresh.QuotaWarnUsed(), fresh.QuotaSaveNoticeUsed()));
+
+        // Same point as before: 21 % left (79 % used) is quiet, 19 % left (81 % used) warns, and the text says "använt".
+        var now = DateTimeOffset.UtcNow;
+        var warnings = new QuotaWarnings();
+        var week = (double used) => new AccountLimits(null, new LimitWindow(used, now.AddDays(1), 10080), null, now);
+        Assert.Empty(warnings.Update("claude", "k", null, week(79), now, QuotaWarnings.RemainingThreshold(old.QuotaWarnUsed())));
+        var warned = Assert.Single(warnings.Update("claude", "k", null, week(81), now, QuotaWarnings.RemainingThreshold(old.QuotaWarnUsed())));
+        Assert.Contains("81 % använt", warned.Text(now).Replace("\u00a0", " "));
+
+        // Choosing a value saves the new property and wins over the old one.
+        var vm = new MainViewModel(old) { QuotaWarnUsedPercent = 90 };
+        Assert.Equal(90, old.QuotaWarnUsed());
+        var back = JsonSerializer.Deserialize(JsonSerializer.Serialize(old, ConfigJsonContext.Default.AppConfig), ConfigJsonContext.Default.AppConfig)!;
+        Assert.Equal(90, back.QuotaWarnUsed());
     }
 
     [Fact]
@@ -269,7 +298,7 @@ public class QuotaWarningTests : IDisposable
         Dispatcher.UIThread.RunJobs();
         var notice = Assert.Single(vm.Quota.Items);
         Assert.Contains("(Standard)", notice.Text);
-        Assert.Contains("3 % kvar", notice.Text);
+        Assert.Contains("97 % använt", notice.Text);
         await accounts.RefreshLimitsAsync();
         Dispatcher.UIThread.RunJobs();
         Assert.Single(vm.Quota.Items); // same window: no second warning

@@ -52,8 +52,8 @@ public sealed class CreditsTests : IDisposable
         var limit = LimitIndicator.For(Week(100, UnknownBalance), Now)!;
         Assert.True(limit.UsingCredits);
         Assert.False(limit.Warn); // no warning cue, icon or diamond
-        Assert.Equal("0 % kvar · använder krediter", limit.RemainingCaption);
-        Assert.Equal("Krediter", limit.RemainingShort);
+        Assert.Equal("100 % använt · använder krediter", limit.UsedCaption);
+        Assert.Equal("Krediter", limit.UsedShort);
         Assert.Equal("100 % · krediter", limit.Caption);
         Assert.Equal("Använder krediter · Krediter: okänt antal", limit.CreditsText);
         Assert.Contains("Använder krediter · Krediter: okänt antal", limit.Tip);
@@ -62,7 +62,7 @@ public sealed class CreditsTests : IDisposable
         var row = limit.Rows[1];
         Assert.True(row.Credits);
         Assert.False(row.Warn);
-        Assert.Equal("0 % kvar", row.RemainingText);
+        Assert.Equal("100 % använt", row.Text);
         Assert.EndsWith(", använder krediter", row.Name);
         var meter = LimitMeter.From(row);
         Assert.True(meter.Credits);
@@ -75,8 +75,8 @@ public sealed class CreditsTests : IDisposable
         Assert.False(choice.LimitWarn);
 
         Loc.Use("en");
-        Assert.Equal("0% left · using credits", limit.RemainingCaption);
-        Assert.Equal("Credits", limit.RemainingShort);
+        Assert.Equal("100% used · using credits", limit.UsedCaption);
+        Assert.Equal("Credits", limit.UsedShort);
         var en = LimitIndicator.For(Week(100, UnknownBalance), Now)!;
         Assert.Equal("Using credits · Credits: unknown amount", en.CreditsText);
     }
@@ -100,8 +100,8 @@ public sealed class CreditsTests : IDisposable
             var limit = LimitIndicator.For(Week(100, credits), Now)!;
             Assert.False(limit.UsingCredits);
             Assert.True(limit.Warn);
-            Assert.Equal("0 % kvar", limit.RemainingCaption);
-            Assert.Equal("0 %", limit.RemainingShort);
+            Assert.Equal("100 % använt", limit.UsedCaption);
+            Assert.Equal("100 %", limit.UsedShort);
             Assert.Equal("100 %", limit.Caption);
             Assert.Equal("", limit.CreditsText);
             Assert.Contains("gränsen nådd", limit.Name);
@@ -112,7 +112,7 @@ public sealed class CreditsTests : IDisposable
         var near = LimitIndicator.For(Week(95, UnknownBalance), Now)!;
         Assert.False(near.UsingCredits);
         Assert.True(near.Warn);
-        Assert.Equal("5 %", near.RemainingShort);
+        Assert.Equal("5 %", near.UsedShort);
     }
 
     [Fact]
@@ -255,7 +255,7 @@ public sealed class CreditsTests : IDisposable
         Assert.True(gamma.StatusIndicatorCredits);
         Assert.False(gamma.StatusIndicatorWarn);
         Assert.NotEqual(StatusDotKind.Warn, gamma.StatusDot);
-        Assert.Contains("0 % kvar · använder krediter", gamma.StatusDisplay);
+        Assert.Contains("100 % använt · använder krediter", gamma.StatusDisplay);
         Assert.Equal("1 reset kvar", gamma.PeekResetsText);
         Assert.Equal(Loc.Get("peek.reset.credits"), gamma.PeekResetHint);
         Assert.True(gamma.CanPeekUseReset);
@@ -288,7 +288,7 @@ public sealed class CreditsTests : IDisposable
         var gamma = vm.Tabs[0];
         Assert.False(gamma.PeekUsingCredits);
         Assert.False(gamma.HasPeekCredits);
-        Assert.Equal("0 %", gamma.StatusRemainingText);
+        Assert.Equal("100 %", gamma.StatusRemainingText);
         Assert.True(gamma.StatusIndicatorWarn);
         Assert.False(gamma.StatusIndicatorCredits);
         Assert.Equal(Loc.Get("peek.reset.hint"), gamma.PeekResetHint);

@@ -129,12 +129,11 @@ public sealed class MonthlyCreditsTests : IDisposable
         Assert.True(gamma.HasPeekBlock);
         Assert.Equal("Krediter per månad: 1\u00a0200 av 5\u00a0000 använda · återställs " + LimitText.Resets(NextMonth, Now), gamma.PeekMonthlyText);
         var meter = Assert.Single(gamma.PeekLimitRows, r => r.Label == "Månad");
-        Assert.Equal("76 % kvar", meter.RemainingText);
-        Assert.Equal("24 % använt", meter.UsedText);
+        Assert.Equal("24 % använt", meter.Text);
         Assert.Equal("", meter.ResetText); // the reset is on the line below
         Assert.Contains("1\u00a0200 av 5\u00a0000 använda", meter.Name);
         // The monthly limit is shown, not counted: the compact status still follows the plan windows.
-        Assert.Equal("60 %", gamma.StatusRemainingText);
+        Assert.Equal("40 %", gamma.StatusRemainingText);
 
         // Past its reset time the old month says nothing until the next read.
         vm.LimitsClock = () => NextMonth.AddMinutes(1);

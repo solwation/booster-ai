@@ -43,11 +43,11 @@ public class ClaudeFableUsageTests
         var limits = AccountLimits.Unknown with { Fable = fable };
         Assert.Null(LimitIndicator.For(limits, now));
         var detail = Assert.IsType<LimitIndicator>(LimitIndicator.For(limits, now, includeFable: true));
-        Assert.Equal(17, detail.RemainingPercent);
+        Assert.Equal(83, detail.UsedPercent);
         var row = Assert.Single(detail.Rows, r => r.Known);
         Assert.Equal("Fable", row.Label);
         Assert.Empty(row.ResetText);
-        Assert.Equal(17, row.Remaining);
+        Assert.Equal(83, row.Used);
         limits = limits with { Fable = fable with { ResetsAt = now } };
         Assert.Null(LimitIndicator.For(limits, now, includeFable: true));
     }
@@ -116,7 +116,7 @@ public class ClaudeFableUsageTests
             var fable = owner.Tabs[0];
             var sonnet = owner.Tabs[1];
             Assert.Equal(83, fable.SelectedAgentChoice!.WeekMeterPercent);
-            Assert.Equal(17, fable.SelectedAgentChoice.Limit!.RemainingPercent);
+            Assert.Equal(83, fable.SelectedAgentChoice.Limit!.UsedPercent);
             Assert.Equal(new double[] { 40, 83, 62 }, fable.PeekLimitRows.Select(row => row.Used));
             Assert.Equal(62, sonnet.SelectedAgentChoice!.WeekMeterPercent);
             Assert.Equal(new double[] { 40, 62 }, sonnet.PeekLimitRows.Select(row => row.Used));

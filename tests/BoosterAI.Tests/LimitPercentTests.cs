@@ -29,7 +29,7 @@ public class LimitPercentTests
         {
             Loc.Use("sv");
             Assert.Equal(usedText, LimitPercent.UsedText(used));
-            Assert.Equal(leftText, LimitPercent.RemainingText(used));
+            Assert.Equal(leftText, LimitPercent.Text(LimitPercent.Remaining(used))); // internal: the threshold compares it
         }
         finally { Loc.Use(previous); }
     }
@@ -42,14 +42,13 @@ public class LimitPercentTests
         {
             Loc.Use("en");
             var row = LimitRow.For("5 h", new LimitWindow(99.29, Now.AddHours(1), 300), Now);
-            Assert.Equal("0.7% left", row.RemainingText);
-            Assert.Equal("99.3% used", row.UsedText);
-            Assert.Equal(0.7, row.Remaining, 6);
+            Assert.Equal("99.3% used", row.Text);
+            Assert.Equal(99.3, row.Used, 6);
             var chip = LimitIndicator.For(new AccountLimits(new LimitWindow(99.96, Now.AddHours(1), 300), null, null, Now), Now)!;
             Assert.Equal("99.9% used".Replace(" used", ""), chip.Caption.Split(' ')[0]); // caption starts with the level
-            Assert.Equal("0.1% left", chip.RemainingCaption);
-            Assert.Equal("0.1%", chip.RemainingShort); // compact status column (#209)
-            Assert.Equal("3% left", LimitIndicator.For(new AccountLimits(new LimitWindow(97, Now.AddHours(1), 300), null, null, Now), Now)!.RemainingCaption);
+            Assert.Equal("99.9% used", chip.UsedCaption);
+            Assert.Equal("99.9%", chip.UsedShort); // compact status column (#209)
+            Assert.Equal("97% used", LimitIndicator.For(new AccountLimits(new LimitWindow(97, Now.AddHours(1), 300), null, null, Now), Now)!.UsedCaption);
             Assert.Contains("99.3% used", LimitText.Used(new LimitWindow(99.3, Now.AddHours(1), 300), Now));
             Assert.Contains("100% used", LimitText.Used(new LimitWindow(100, Now.AddHours(1), 300), Now));
         }
@@ -67,7 +66,7 @@ public class LimitPercentTests
             var l = new AccountLimits(new LimitWindow(99.29, Now.AddHours(1), 300), null, null, Now);
             var w = Assert.Single(q.Update("claude", "a", null, l, Now, 1)); // 0,7 % left is below 1
             Assert.Equal(0.7, w.RemainingPercent, 6);
-            Assert.Contains("0,7 % kvar", w.Text(Now));
+            Assert.Contains("99,3 % använt", w.Text(Now));
             // 97.0 shows 3 % left: not below 3, but 97.4 shows 2,6 % left: below 3.
             Assert.Empty(new QuotaWarnings().Update("claude", "a", null, new AccountLimits(new LimitWindow(97, Now.AddHours(1), 300), null, null, Now), Now, 3));
             Assert.Single(new QuotaWarnings().Update("claude", "a", null, new AccountLimits(new LimitWindow(97.4, Now.AddHours(1), 300), null, null, Now), Now, 3));

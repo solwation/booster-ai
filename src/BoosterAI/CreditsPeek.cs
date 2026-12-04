@@ -21,7 +21,7 @@ public sealed partial class TabViewModel
 
     /// <summary>
     /// #297: the Codex account's monthly credit limit from the Accounts page's app-server read, as its own row in the limit table
-    /// ("Månad", a meter of the remaining share, no reset there) and its own line below it, "Krediter per månad: 1 200 av 5 000
+    /// ("Månad", a meter of the used share, no reset there) and its own line below it, "Krediter per månad: 1 200 av 5 000
     /// använda · återställs …"; nothing without the field.
     /// </summary>
     private MonthlyCredits? PeekMonthly => _llm == "codex" ? _owner.MonthlyCreditsOf(_llm, QuotaAccountKey ?? "\0") : null;

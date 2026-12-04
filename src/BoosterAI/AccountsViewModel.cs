@@ -544,7 +544,7 @@ public sealed partial class MainViewModel
     internal void ArmLimitAnimations() => LimitAnim.Arm(LimitsClock());
 
     /// <summary>
-    /// Feeds a reading's levels to <see cref="LimitAnim"/> (#234): the status column's remaining share ("t") and each window's meter
+    /// Feeds a reading's levels to <see cref="LimitAnim"/> (#234): the status column's used share ("u", #369) and each window's meter
     /// ("s", "w"), per account and with or without the Fable window. Runs before the Agent boxes refresh, so they already see the change.
     /// </summary>
     private void ObserveLimitLevels(string cli, IEnumerable<string> keys)
@@ -556,7 +556,7 @@ public sealed partial class MainViewModel
             {
                 var indicator = LimitIndicatorOf(cli, key, fable);
                 double? Meter(int i) => indicator is { } l && l.Rows.Count > i && l.Rows[i].Known ? LimitMeter.From(l.Rows[i]).Percent : null;
-                started |= LimitAnim.Observe(LimitAnimKey(cli, key, fable, "t"), indicator?.RemainingPercent, now);
+                started |= LimitAnim.Observe(LimitAnimKey(cli, key, fable, "u"), indicator?.UsedPercent, now);
                 started |= LimitAnim.Observe(LimitAnimKey(cli, key, fable, "s"), Meter(0), now);
                 started |= LimitAnim.Observe(LimitAnimKey(cli, key, fable, "w"), Meter(1), now);
             }
@@ -681,7 +681,7 @@ public sealed partial class MainViewModel
     {
         if (!_cfg.QuotaWarn) return;
         var now = LimitsClock();
-        var changes = _quotaWarnings.Evaluate(Loc.Display("llm", cli), cli + "\0" + key, accountName, limits, now, _cfg.QuotaWarnPercent);
+        var changes = _quotaWarnings.Evaluate(Loc.Display("llm", cli), cli + "\0" + key, accountName, limits, now, QuotaWarnings.RemainingThreshold(_cfg.QuotaWarnUsed()));
         if (notify)
         {
             // Same once-per-window rule as the in-app notice; a notification never takes focus (#239).

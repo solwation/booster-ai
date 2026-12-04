@@ -3,7 +3,7 @@ using Avalonia.Threading;
 using BoosterAI;
 using Xunit;
 
-/// <summary>#275: at about 1 % left, every running agent tab on the account gets a save notice through the status channel, once per window.</summary>
+/// <summary>#275: at about 99 % used, every running agent tab on the account gets a save notice through the status channel, once per window.</summary>
 [Collection(ConfigFileCollection.Name)]
 public sealed class QuotaSaveNoticeTests : IDisposable
 {
@@ -93,7 +93,7 @@ public sealed class QuotaSaveNoticeTests : IDisposable
         foreach (var name in new[] { "Atlas", "Atlas-api" })
         {
             var text = NoticeText(session, Row(vm, name));
-            Assert.Equal("The claude account of this tab has about 0.8% of its 5-hour quota left (it resets in 1 h 10 min). "
+            Assert.Equal("The claude account of this tab has used about 99.2% of its 5-hour quota (it resets in 1 h 10 min). "
                 + "Work stops when it runs out. You may want to save your state now: commit and push what is complete and write down "
                 + "the next steps. Whether and how is up to you.", text);
             Assert.StartsWith("Save notice sent to the agent ", Row(vm, name).StatusTip.Split('\n')[^1]);
@@ -110,7 +110,7 @@ public sealed class QuotaSaveNoticeTests : IDisposable
         Assert.Equal(3, log.Length);
         Assert.Equal(2, log.Count(l => l.Contains(" sent ")));
         Assert.Single(log, l => l.Contains(" skipped ") && l.Contains("tab=Delta"));
-        Assert.Equal("claude, 5 h: 0.8% left. Asked Atlas, Atlas-api to save their state. Skipped Delta.", vm.Status);
+        Assert.Equal("claude, 5 h: 99.2% used. Asked Atlas, Atlas-api to save their state. Skipped Delta.", vm.Status);
         Assert.Equal(("Quota nearly used up", vm.Status), Assert.Single(_notified));
     }
 
@@ -138,7 +138,7 @@ public sealed class QuotaSaveNoticeTests : IDisposable
     {
         var (vm, session) = Setup();
         Read(vm, "claude", "", Limits(30, weekUsed: 99));
-        Assert.Contains("about 1% of its weekly quota", NoticeText(session, Row(vm, "Atlas")));
+        Assert.Contains("used about 99% of its weekly quota", NoticeText(session, Row(vm, "Atlas")));
     }
 
     [Fact]
@@ -159,7 +159,7 @@ public sealed class QuotaSaveNoticeTests : IDisposable
         Assert.Null(NoticeText(session, eps));
         Assert.Contains("agy has no safe way to receive it", eps.StatusTip);
         Assert.Contains("reason=agy has no safe way", Assert.Single(File.ReadAllLines(Path.Combine(session.Directory, QuotaSaveNotices.LogFile))));
-        Assert.Equal("agy, 5 h: 0.5% left. No running tab could receive a save notice. Skipped Eps.", vm.Status);
+        Assert.Equal("agy, 5 h: 99.5% used. No running tab could receive a save notice. Skipped Eps.", vm.Status);
         Assert.Empty(_notified); // nothing was sent
     }
 
@@ -191,7 +191,7 @@ public sealed class QuotaSaveNoticeTests : IDisposable
         var (vm, _) = Setup();
         vm.MainWindowFocused = true;
         Read(vm, "claude", "", Limits(99.5));
-        Assert.StartsWith("claude, 5 h: 0.5% left. Asked Atlas", vm.Status);
+        Assert.StartsWith("claude, 5 h: 99.5% used. Asked Atlas", vm.Status);
         Assert.Empty(_notified);
     }
 

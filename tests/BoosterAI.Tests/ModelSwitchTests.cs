@@ -170,7 +170,7 @@ public sealed class ModelSwitchTests : IDisposable
         var offer = Assert.Single(vm.SwitchOffers);
         Assert.Same(Row(vm, "Atlas"), offer.Tab); // Run once and Fable are not offered; Beta is on another account
         Assert.Equal("The quota of claude (Privat) is used up until " + HumanTime.Day(WeekReset, Now)
-            + ". Switch Atlas to codex · gpt-6.2-sol, which has 80% left?", offer.Question);
+            + ". Switch Atlas to codex · gpt-6.2-sol, which has used 20%?", offer.Question);
         // The window is unfocused: a notification says the same.
         Assert.Equal(("Quota used up", offer.Question), Assert.Single(_notified));
         // Nothing changes before the answer.

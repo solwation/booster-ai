@@ -20,6 +20,9 @@ public sealed record SwitchAccount(string Cli, string AccountId, string Key, str
 public sealed record SwitchPlan(string FromCli, string FromKey, string? FromName, DateTimeOffset ResetsAt, bool Week,
     SwitchAccount Target, string Model, double RemainingPercent)
 {
+    /// <summary>The used share of the target (#369): what the question says; the pick itself compares the remaining share.</summary>
+    public double UsedPercent => Math.Round(100 - RemainingPercent, 1);
+
     /// <summary>"claude (Work)" when the agent has several accounts, else "claude".</summary>
     public static string Who(string cli, string? name) =>
         name is { Length: > 0 } ? Loc.Format("quota.warn.who", Loc.Display("llm", cli), name) : Loc.Display("llm", cli);
@@ -31,9 +34,9 @@ public sealed record SwitchPlan(string FromCli, string FromKey, string? FromName
 /// <summary>A switch offered to the user for one tab (#279); answered once.</summary>
 public sealed record SwitchOffer(TabViewModel Tab, SwitchPlan Plan, DateTimeOffset Now)
 {
-    /// <summary>"Kvoten för claude är slut till i morgon 09:00. Byta Atlas till codex · gpt-6.2-sol, som har 80 % kvar?"</summary>
+    /// <summary>"Kvoten för claude är slut till i morgon 09:00. Byta Atlas till codex · gpt-6.2-sol, som har använt 20 %?"</summary>
     public string Question => Loc.Format("switch.question", Plan.FromText, HumanTime.Day(Plan.ResetsAt, Now), Tab.Name.Trim(),
-        Plan.TargetText, LimitPercent.Text(Plan.RemainingPercent));
+        Plan.TargetText, LimitPercent.Text(Plan.UsedPercent));
 }
 
 /// <summary>What accepting a switch did: switched now, waits for idle, or needs a confirmation because the activity is unknown.</summary>

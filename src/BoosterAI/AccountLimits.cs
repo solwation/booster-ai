@@ -96,21 +96,20 @@ public static class LimitPercent
         return Math.Round(used, MidpointRounding.AwayFromZero);
     }
 
-    /// <summary>The displayed remaining share (100 minus <see cref="Used"/>), the value QuotaWarnings compares to its threshold.</summary>
+    /// <summary>The displayed remaining share (100 minus <see cref="Used"/>); internal: QuotaWarnings compares it to its threshold. The user sees the used share (#369).</summary>
     public static double Remaining(double used) => Math.Max(0, Math.Round(100 - Used(used), 1));
 
     /// <summary>The number text of an already displayed value: one decimal only when it has one.</summary>
     public static string Text(double shown) => Loc.Number(shown, Math.Abs(shown - Math.Round(shown)) > 1e-9 ? "0.0" : "0");
 
     public static string UsedText(double used) => Text(Used(used));
-    public static string RemainingText(double used) => Text(Remaining(used));
 }
 
 /// <summary>
 /// The small plan-limit indicator beside an agent in the main window's Agent box (#200): the higher of the 5-hour and weekly use
 /// as "62 %", a warning cue from <see cref="WarnAt"/> percent, and a tooltip with both windows. Null when no window is known.
 /// <paramref name="Percent"/> is that higher use, rounded and kept within 0–100, for the closed box's meter (#202);
-/// <see cref="RemainingPercent"/> and <see cref="RemainingCaption"/> give the remaining share for the status column (#207).
+/// <see cref="UsedPercent"/> and <see cref="UsedCaption"/> give the used share for the status column (#207, #369).
 /// <see cref="Rows"/> and <see cref="Age"/> are the status popup's limit table (#210).
 /// </summary>
 public sealed record LimitIndicator(string Caption, bool Warn, string Tip, string Name, IReadOnlyList<LimitRow> Rows, string Age = "", double Percent = 0)
@@ -124,19 +123,19 @@ public sealed record LimitIndicator(string Caption, bool Warn, string Tip, strin
 
     public override int GetHashCode() => HashCode.Combine(Caption, Warn, Tip, Name, Age, Percent, Rows.Count);
 
-    /// <summary>Remaining share of the tightest known window (0–100 %), for the status column (#207).</summary>
-    public double RemainingPercent => Math.Clamp(Math.Round(100 - Percent, 1), 0, 100);
+    /// <summary>Used share of the tightest known window (0–100 %), for the status column (#207, #369).</summary>
+    public double UsedPercent => Math.Clamp(Math.Round(Percent, 1), 0, 100);
 
     /// <summary>
-    /// Localized remaining text for the status column (#207): "38 % kvar" (sv) or "38% left" (en); on credits (#293)
-    /// "0 % kvar · använder krediter".
+    /// Localized used text for the status column (#207, #369): "62 % använt" (sv) or "62% used" (en); on credits (#293)
+    /// "100 % använt · använder krediter".
     /// </summary>
-    public string RemainingCaption => UsingCredits
-        ? Loc.Format("account.limit.remaining.credits", LimitPercent.Text(RemainingPercent))
-        : Loc.Format("account.limit.remaining", LimitPercent.Text(RemainingPercent));
+    public string UsedCaption => UsingCredits
+        ? Loc.Format("account.limit.usedShort.credits", LimitPercent.Text(UsedPercent))
+        : Loc.Format("account.limit.usedShort", LimitPercent.Text(UsedPercent));
 
-    /// <summary>The compact status column's remaining share (#209): "38 %" (sv) or "38%" (en); "Krediter" / "Credits" on credits (#293).</summary>
-    public string RemainingShort => UsingCredits ? Loc.Get("account.limit.credits.short") : Loc.Format("account.limit.chip", LimitPercent.Text(RemainingPercent));
+    /// <summary>The compact status column's used share (#209, #369): "62 %" (sv) or "62%" (en); "Krediter" / "Credits" on credits (#293).</summary>
+    public string UsedShort => UsingCredits ? Loc.Get("account.limit.credits.short") : Loc.Format("account.limit.chip", LimitPercent.Text(UsedPercent));
 
     /// <summary>
     /// A used-up window while the account has credits (#293): the agent works on credits. <see cref="Warn"/> is then off, so the
@@ -237,10 +236,11 @@ public sealed record LimitNote(string Caption, string Tip, bool Reset)
 }
 
 /// <summary>
-/// One window in the status popup's limit table (#210): "5 h", a meter of the remaining share, "62 % kvar", "38 % använt" and
-/// "återställs om 2 h (15:00)". An unknown window has only its label and "Okänd", or "Troligen återställd" once it has reset (#214). <see cref="Warn"/> from <see cref="LimitIndicator.WarnAt"/> % used.
+/// One window in the status popup's limit table (#210): "5 h", a meter of the used share, "62 % använt" and
+/// "återställs om 2 h (15:00)" (#369: nothing shows the remaining share). An unknown window has only its label and "Okänd", or "Troligen återställd" once it has reset (#214). <see cref="Warn"/> from <see cref="LimitIndicator.WarnAt"/> % used.
+/// <see cref="Text"/> is the used share, or the unknown text.
 /// </summary>
-public sealed record LimitRow(string Label, bool Known, double Remaining, string RemainingText, string UsedText, string ResetText, bool Warn, string Name, double Used = 0, bool Absent = false, bool Credits = false)
+public sealed record LimitRow(string Label, bool Known, double Used, string Text, string ResetText, bool Warn, string Name, bool Absent = false, bool Credits = false)
 {
     /// <summary>
     /// <paramref name="absent"/> marks a window the agent does not have (#231, #287): the row is then not "Okänd", has no text and is
@@ -249,24 +249,21 @@ public sealed record LimitRow(string Label, bool Known, double Remaining, string
     /// </summary>
     public static LimitRow For(string label, LimitWindow? window, DateTimeOffset now, bool reset = false, bool absent = false, bool credits = false)
     {
-        if (window is null && absent) return new(label, false, 0, "", "", "", false, "", 0, true);
+        if (window is null && absent) return new(label, false, 0, "", "", false, "", true);
         if (window is null)
         {
             var unknown = Loc.Get(reset ? "account.limit.reset" : "account.limit.unknown");
-            return new(label, false, 0, unknown, "", "", false, label + ": " + unknown);
+            return new(label, false, 0, unknown, "", false, label + ": " + unknown);
         }
         var used = LimitPercent.Used(window.UsedPercent);
-        var remaining = LimitPercent.Remaining(window.UsedPercent);
         var onCredits = credits && used >= 100;
         var warn = used >= LimitIndicator.WarnAt && !onCredits;
-        var remainingText = Loc.Format("account.limit.remaining", LimitPercent.Text(remaining));
         var usedText = Loc.Format("account.limit.usedShort", LimitPercent.Text(used));
         var resetText = window.ResetsAt is { } at ? Loc.Format("account.limit.resets", LimitText.Resets(at, now)) : "";
-        var name = resetText.Length > 0 ? Loc.Format("account.limit.row.name", label, remainingText, usedText, resetText)
-            : $"{label}: {remainingText}, {usedText}";
+        var name = resetText.Length > 0 ? Loc.Format("account.limit.row.name", label, usedText, resetText) : $"{label}: {usedText}";
         if (warn) name += ", " + Loc.Get("account.limit.near");
         if (onCredits) name += ", " + Loc.Get("account.limit.credits.using");
-        return new(label, true, remaining, remainingText, usedText, resetText, warn, name, Math.Clamp(used, 0, 100), false, onCredits);
+        return new(label, true, Math.Clamp(used, 0, 100), usedText, resetText, warn, name, false, onCredits);
     }
 
     /// <summary>

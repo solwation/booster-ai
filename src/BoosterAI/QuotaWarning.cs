@@ -11,11 +11,14 @@ public sealed record QuotaWarning(string Agent, string? Account, string Window, 
     /// <summary>Identity of the notice: a newer warning for the same agent, account and window replaces the older one.</summary>
     public string Key => Agent + "\0" + Account + "\0" + Window;
 
-    /// <summary>"claude (Privat), 5 h: 4 % kvar, återställs om 1 h 10 min (15:30)" (#208 times).</summary>
+    /// <summary>The used share, for the text (#369); the threshold logic works on the remaining one.</summary>
+    public double UsedPercent => Math.Round(100 - RemainingPercent, 1);
+
+    /// <summary>"claude (Privat), 5 h: 96 % använt, återställs om 1 h 10 min (15:30)" (#208 times).</summary>
     public string Text(DateTimeOffset now)
     {
         var who = Account is { Length: > 0 } ? Loc.Format("quota.warn.who", Agent, Account) : Agent;
-        var text = Loc.Format("quota.warn.text", who, Window, Loc.Format("account.limit.remaining", LimitPercent.Text(RemainingPercent)),
+        var text = Loc.Format("quota.warn.text", who, Window, Loc.Format("account.limit.usedShort", LimitPercent.Text(UsedPercent)),
             LimitText.Resets(ResetsAt, now));
         return Credits ? Loc.Format("quota.warn.credits", text) : text;
     }
@@ -24,11 +27,13 @@ public sealed record QuotaWarning(string Agent, string? Account, string Window, 
 /// <summary>A quota that is back (#239): a window that warned (or was used up) has reset or risen to the threshold or above.</summary>
 public sealed record QuotaRecovery(string Agent, string? Account, string Window, double RemainingPercent)
 {
-    /// <summary>"Nu har din claude (Privat) fått fler tokens: 5 h, 80 % kvar".</summary>
+    public double UsedPercent => Math.Round(100 - RemainingPercent, 1);
+
+    /// <summary>"Nu har din claude (Privat) fått fler tokens: 5 h, 20 % använt".</summary>
     public string Text()
     {
         var who = Account is { Length: > 0 } ? Loc.Format("quota.warn.who", Agent, Account) : Agent;
-        return Loc.Format("quota.back.text", who, Window, Loc.Format("account.limit.remaining", LimitPercent.Text(RemainingPercent)));
+        return Loc.Format("quota.back.text", who, Window, Loc.Format("account.limit.usedShort", LimitPercent.Text(UsedPercent)));
     }
 }
 
@@ -62,6 +67,15 @@ public sealed class QuotaWarnings(bool atThreshold = false)
     private readonly object _lock = new();
 
     public static int Normalize(int percent) => Math.Clamp(percent, MinPercent, MaxPercent);
+
+    /// <summary>The settings state the thresholds as the used share (#369); the checks below still work on the remaining one.</summary>
+    public const int MinUsedPercent = 100 - MaxPercent;
+    public const int MaxUsedPercent = 100 - MinPercent;
+
+    public static int NormalizeUsed(int percent) => Math.Clamp(percent, MinUsedPercent, MaxUsedPercent);
+
+    /// <summary>The remaining-share threshold of a used-share setting: "warn at 80 % used" is "warn below 20 % left".</summary>
+    public static int RemainingThreshold(int usedPercent) => 100 - NormalizeUsed(usedPercent);
 
     /// <summary>
     /// A reading for one agent/account: the warnings that are new now, 5 h window first. <paramref name="account"/> is the account's name when

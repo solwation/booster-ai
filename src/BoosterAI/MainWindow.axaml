@@ -320,7 +320,7 @@
                   </Grid>
 
                   <!-- The compact status column (#209, #330): the status dot with "!" on an error row, "…" while closing or waiting to restart, or
-                       the remaining share ("38 %") on a row without usage meters; ↻ / Continue and Start at its right edge. The full status, its
+                       the used share ("38 %") on a row without usage meters; ↻ / Continue and Start at its right edge. The full status, its
                        explanation and the plan limits are in the popup. -->
                   <Grid Grid.Column="4" Classes="status-cell" ColumnDefinitions="*,Auto" VerticalAlignment="Center"
                         Margin="0,0,2,0" IsVisible="{Binding ShowStatusColumn}" ClipToBounds="True">
@@ -432,7 +432,7 @@
                                 <Path Classes="missing" Data="{StaticResource WarningIcon}" />
                               </Border>
                             </StackPanel>
-                            <!-- The account line: account, login status, tabs; the marker on the entry with the most quota left. -->
+                            <!-- The account line: account, login status, tabs; the marker on the entry with the least quota used. -->
                             <Grid ColumnDefinitions="Auto,Auto,*,Auto" Margin="26,4,0,0">
                               <Border Grid.Column="0" Classes="account-pill" Margin="0,0,8,0" IsVisible="{Binding ShowAccount}" ToolTip.Tip="{Binding Tip}">
                                 <TextBlock Classes="caption" Text="{Binding AccountName}" />
@@ -447,7 +447,7 @@
                                 <TextBlock Classes="caption" Text="{local:T roster.best}" />
                               </Border>
                             </Grid>
-                            <!-- Every quota window: label, meter, remaining share and reset time. -->
+                            <!-- Every quota window: label, meter, used share and reset time. -->
                             <ItemsControl ItemsSource="{Binding RosterRows}" IsVisible="{Binding HasRosterRows}" Margin="26,4,0,0"
                                           Background="Transparent" ToolTip.Tip="{Binding MeterTip}">
                               <ItemsControl.ItemTemplate>

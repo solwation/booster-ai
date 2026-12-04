@@ -329,7 +329,7 @@ public sealed partial class TabViewModel : Observable
                 if (list[i].GroupStart) list[i] = list[i] with { Divider = true };
             // The marker on the entry with the most quota left, when there is a choice between known levels.
             var known = list.Where(c => c.Limit is not null).ToList();
-            if (known.Count >= 2 && known.MaxBy(c => c.Limit!.RemainingPercent) is { } best && best.Limit!.RemainingPercent > 0)
+            if (known.Count >= 2 && known.MinBy(c => c.Limit!.UsedPercent) is { } best && best.Limit!.UsedPercent < 100)
                 list[list.IndexOf(best)] = best with { Best = true };
             return list;
         }
@@ -930,7 +930,7 @@ public sealed partial class TabViewModel : Observable
     /// <summary>Limits are known but too few readings are saved for a chart yet (#349).</summary>
     public bool HasPeekUsagePending => _owner.AccountLimitsEnabled && HasPeekLimit && !HasPeekUsage;
     public bool PeekLimitWarn => PeekLimit?.Warn == true;
-    /// <summary>The popup's limit table (#210): one row per window with remaining/used share and reset time.</summary>
+    /// <summary>The popup's limit table (#210): one row per window with used share and reset time.</summary>
     public IReadOnlyList<LimitRow> PeekLimitRows => [.. PeekLimit?.Visible ?? [], .. PeekMonthlyRow is { } m ? new[] { m } : []];
     public string PeekLimitAge => PeekLimit?.Age ?? "";
     public bool HasPeekLimitAge => PeekLimitAge.Length > 0;
@@ -942,7 +942,7 @@ public sealed partial class TabViewModel : Observable
     /// (#293) it says the reset saves credits, beside the popup's own "Använd reset" (<see cref="CanPeekUseReset"/>).
     /// </summary>
     public string PeekResetHint => HasPeekResets && _owner.ResetsOf(_llm, QuotaAccountKey ?? "\0") is { Available: > 0 } r
-        && (r.Exhausted || PeekLimit?.Rows.Any(x => x.Known && x.Remaining <= 0) == true) ? Loc.Get(PeekUsingCredits ? "peek.reset.credits" : "peek.reset.hint") : "";
+        && (r.Exhausted || PeekLimit?.Rows.Any(x => x.Known && x.Used >= 100) == true) ? Loc.Get(PeekUsingCredits ? "peek.reset.credits" : "peek.reset.hint") : "";
     public bool HasPeekResetHint => PeekResetHint.Length > 0;
     /// <summary>The popup's limit block shows with limits, resets, a monthly credit limit (#297) or any of them together.</summary>
     public bool HasPeekBlock => HasPeekLimit || HasPeekResets || HasPeekMonthly;
@@ -954,28 +954,28 @@ public sealed partial class TabViewModel : Observable
     public string PeekLimitMissing => _llm != "agy" || !_owner.AccountLimitsEnabled || PeekLimit is not null || !ShowStatusRemaining ? ""
         : Loc.Get(Session is { } session && Track is { } track && session.HasAgySettings(track.Id) ? "account.limit.missing.agy.pending" : "account.limit.missing.agy.restart");
     public bool HasPeekLimitMissing => PeekLimitMissing.Length > 0;
-    /// <summary>The status indicator's accessible name: the full status (tip), with the remaining share when the indicator shows it (#209).</summary>
+    /// <summary>The status indicator's accessible name: the full status (tip), with the used share when the indicator shows it (#209).</summary>
     public string StatusActionName => Loc.Format("peek.action", Name, WithRemaining(StatusTipWithoutResources) + (HasPeekResets ? ", " + PeekResetsText : ""));
 
     /// <summary>
-    /// The full status with the remaining quota (#207): on normal live/starting/idle tabs with a known limit
-    /// "Körs · 38 % kvar" / "Running · 38% left"; other rows keep their plain status. The main list shows only the
+    /// The full status with the used share (#207): on normal live/starting/idle tabs with a known limit
+    /// "Körs · 62 % använt" / "Running · 62% used"; other rows keep their plain status. The main list shows only the
     /// compact <see cref="StatusIndicatorText"/> (#209); this text is what it stands for.
     /// </summary>
     public string StatusDisplay => WithRemaining(StatusText);
 
     private string WithRemaining(string status) => status is { Length: > 0 } && ShowStatusRemaining && PeekLimit is { } limit
-        ? Loc.Format("tabstate.withRemaining", status, limit.RemainingCaption)
+        ? Loc.Format("tabstate.withRemaining", status, limit.UsedCaption)
         : status;
 
     /// <summary>
-    /// The compact status column's text beside the status dot (#209): the remaining share of the tightest known window on
+    /// The compact status column's text beside the status dot (#209): the used share of the tightest known window on
     /// live, idle, watching and starting tabs ("38 %" / "38%"), "!" on an error row so colour is not the only cue, "…" while
     /// the tab closes or waits for idle to restart, and nothing otherwise. The full status is in the popup and the accessible name.
     /// </summary>
     public string StatusIndicatorText => HasMeterRows && StatusRemainingText is not ("…" or "!") ? "" : StatusRemainingText;
 
-    /// <summary>What <see cref="StatusIndicatorText"/> was before #313: the shared remaining share, "!" or "…"; it still drives the dot and the colours.</summary>
+    /// <summary>What <see cref="StatusIndicatorText"/> was before #313: the shared used share, "!" or "…"; it still drives the dot and the colours.</summary>
     internal string StatusRemainingText =>
         _closeProgress is not null || (_state is TabState.Running && PendingRestart) ? "…"
         : IsStatusError ? "!"
@@ -993,18 +993,18 @@ public sealed partial class TabViewModel : Observable
 
     private string LimitAnimKey(string part) => MainViewModel.LimitAnimKey(_llm, QuotaAccountKey ?? "\0", UsesFableQuota && _llm == "claude", part);
 
-    /// <summary>The compact remaining share; while a change counts (#234) the current whole number on its way to the new one.</summary>
+    /// <summary>The compact used share; while a change counts (#234) the current whole number on its way to the new one.</summary>
     private string AnimatedRemainingShort(LimitIndicator limit)
     {
-        var key = LimitAnimKey("t");
+        var key = LimitAnimKey("u");
         var now = _owner.LimitsClock();
-        if (limit.UsingCredits || !_owner.LimitAnim.IsCounting(key, now)) return limit.RemainingShort;
-        return Loc.Format("account.limit.chip", LimitPercent.Text(Math.Round(_owner.LimitAnim.Value(key, limit.RemainingPercent, now))));
+        if (limit.UsingCredits || !_owner.LimitAnim.IsCounting(key, now)) return limit.UsedShort;
+        return Loc.Format("account.limit.chip", LimitPercent.Text(Math.Round(_owner.LimitAnim.Value(key, limit.UsedPercent, now))));
     }
 
-    /// <summary>"(-5%)" beside the compact remaining share after a changed reading (#234); fades out, then is empty.</summary>
-    public string StatusDiffText => ShowStatusRemaining && PeekLimit is { } limit ? _owner.LimitAnim.Diff(LimitAnimKey("t"), limit.RemainingPercent, _owner.LimitsClock()).Text : "";
-    public double StatusDiffOpacity => ShowStatusRemaining && PeekLimit is { } limit ? _owner.LimitAnim.Diff(LimitAnimKey("t"), limit.RemainingPercent, _owner.LimitsClock()).Opacity : 0;
+    /// <summary>"(-5%)" beside the compact used share after a changed reading (#234); fades out, then is empty.</summary>
+    public string StatusDiffText => ShowStatusRemaining && PeekLimit is { } limit ? _owner.LimitAnim.Diff(LimitAnimKey("u"), limit.UsedPercent, _owner.LimitsClock()).Text : "";
+    public double StatusDiffOpacity => ShowStatusRemaining && PeekLimit is { } limit ? _owner.LimitAnim.Diff(LimitAnimKey("u"), limit.UsedPercent, _owner.LimitsClock()).Opacity : 0;
     public bool HasStatusDiff => StatusDiffText.Length > 0;
 
     /// <summary>The tab's two meters in the usage column (#202, #219, #309, #330), counting from the old to the new level after a changed reading (#234).</summary>
@@ -1042,7 +1042,7 @@ public sealed partial class TabViewModel : Observable
     public bool HasStatusIndicatorText => StatusIndicatorText.Length > 0;
     /// <summary>A failed row: the CLI exited with an error, is missing, did not start, was denied or the tab was lost (#209).</summary>
     public bool IsStatusError => _closeProgress is null && !Restarting && (IsExitError || _state is TabState.CliMissing or TabState.NotStarted or TabState.Lost or TabState.Denied);
-    /// <summary>The remaining share is shown in the warning colour from <see cref="LimitIndicator.WarnAt"/> percent used.</summary>
+    /// <summary>The used share is shown in the warning colour from <see cref="LimitIndicator.WarnAt"/> percent used.</summary>
     public bool StatusIndicatorWarn => !IsStatusError && StatusRemainingText.Length > 0 && StatusRemainingText != "…" && PeekLimit?.Warn == true;
 
     private void RaiseStatusIndicator()
@@ -1563,17 +1563,18 @@ public sealed partial class MainViewModel : Observable, IDisposable
     }
     /// <summary>Settings → General (#211): warn in the main window when a plan window has little quota left.</summary>
     public bool QuotaWarn { get => _cfg.QuotaWarn; set { _cfg.QuotaWarn = value; Raise(); } }
-    public decimal? QuotaWarnPercent
+    /// <summary>The warning threshold as a used share (#369); a config from before reads its old remaining threshold as 100 − x.</summary>
+    public decimal? QuotaWarnUsedPercent
     {
-        get => QuotaWarnings.Normalize(_cfg.QuotaWarnPercent);
-        set { if (value is { } v) _cfg.QuotaWarnPercent = QuotaWarnings.Normalize((int)Math.Round(v)); Raise(); }
+        get => _cfg.QuotaWarnUsed();
+        set { if (value is { } v) _cfg.QuotaWarnUsedPercent = QuotaWarnings.NormalizeUsed((int)Math.Round(v)); Raise(); }
     }
     /// <summary>Settings → General (#275): ask running agents to save their state when an account's quota is nearly used up.</summary>
     public bool QuotaSaveNotice { get => _cfg.QuotaSaveNotice; set { _cfg.QuotaSaveNotice = value; Raise(); } }
-    public decimal? QuotaSaveNoticePercent
+    public decimal? QuotaSaveNoticeUsedPercent
     {
-        get => QuotaWarnings.Normalize(_cfg.QuotaSaveNoticePercent);
-        set { if (value is { } v) _cfg.QuotaSaveNoticePercent = QuotaWarnings.Normalize((int)Math.Round(v)); Raise(); }
+        get => _cfg.QuotaSaveNoticeUsed();
+        set { if (value is { } v) _cfg.QuotaSaveNoticeUsedPercent = QuotaWarnings.NormalizeUsed((int)Math.Round(v)); Raise(); }
     }
     public bool AutoUpdateClis { get => _cfg.AutoUpdateClis; set { _cfg.AutoUpdateClis = value; Raise(); } }
     public bool ShowTabLogo { get => _cfg.ShowTabLogo; set { _cfg.ShowTabLogo = value; Raise(); } }
@@ -2134,7 +2135,7 @@ public sealed partial class MainViewModel : Observable, IDisposable
         foreach (var editor in _compactEditors.Values) editor.UpdateSettings(_cfg.AutoCompactSettings);
         RefreshCompactMode();
         foreach (var name in new[] { nameof(WslDistro), nameof(LinuxTerminal), nameof(ProjectSearchRoot), nameof(CanResetProjectSearchRoot), nameof(Theme), nameof(SelectedTheme), nameof(SelectedLanguage),
-            nameof(SelectedAppearance), nameof(SelectedAfterLaunch), nameof(MinimizeToTray), nameof(Notifications), nameof(ApprovalNotifications), nameof(SoundEffects), nameof(QuotaWarn), nameof(QuotaWarnPercent), nameof(QuotaSaveNotice), nameof(QuotaSaveNoticePercent), nameof(AutoModelSwitch), nameof(SelectedCurrency), nameof(CurrencyRateText), nameof(HasCurrencyRateText), nameof(CurrencyNoRate), nameof(SelectedZoom), nameof(AutoUpdateClis), nameof(ShowTabLogo), nameof(MainZoomAuto), nameof(TabStatusChannel), nameof(AutoClearIdle), nameof(AutoClearMinutes), nameof(CheckForUpdates) })
+            nameof(SelectedAppearance), nameof(SelectedAfterLaunch), nameof(MinimizeToTray), nameof(Notifications), nameof(ApprovalNotifications), nameof(SoundEffects), nameof(QuotaWarn), nameof(QuotaWarnUsedPercent), nameof(QuotaSaveNotice), nameof(QuotaSaveNoticeUsedPercent), nameof(AutoModelSwitch), nameof(SelectedCurrency), nameof(CurrencyRateText), nameof(HasCurrencyRateText), nameof(CurrencyNoRate), nameof(SelectedZoom), nameof(AutoUpdateClis), nameof(ShowTabLogo), nameof(MainZoomAuto), nameof(TabStatusChannel), nameof(AutoClearIdle), nameof(AutoClearMinutes), nameof(CheckForUpdates) })
             Raise(name);
         foreach (var t in Tabs) t.RaiseColor();
         ClaudeAdvisorChanged();
@@ -3682,10 +3683,10 @@ public sealed partial record AgentChoice(string Llm, string AccountId, string Ac
     public bool WeekMeterAbsent => WeekMeter.Absent;
     /// <summary>The meters' tooltip: both windows with use and reset time, or why the level is unknown.</summary>
     public string? MeterTip => Limit?.Tip ?? Note?.Tip;
-    /// <summary>What a screen reader reads for the meters: both windows by name with remaining, used and reset time.</summary>
+    /// <summary>What a screen reader reads for the meters: both windows by name with used share and reset time.</summary>
     public string SessionMeterLabel => SessionMeter.Label is { Length: > 0 } l ? l : Loc.Format("account.limit.hours", "5");
     public string WeekMeterLabel => Limit is { Rows.Count: > 1 } l && l.Rows[1].Label.Length > 0 ? l.Rows[1].Label : Loc.Get("account.limit.week"); // #230: Fable's weekly quota takes the week's place
-    /// <summary>One meter's accessible name and tooltip (#313): its window ("5 h" / "Vecka") with remaining, used and reset time, or why it is unknown.</summary>
+    /// <summary>One meter's accessible name and tooltip (#313): its window ("5 h" / "Vecka") with used share and reset time, or why it is unknown.</summary>
     public string SessionMeterName => Limit is { Rows.Count: > 0 } l && l.Rows[0].Name.Length > 0 ? l.Rows[0].Name : SessionMeterLabel + ": " + (Note?.Caption ?? Loc.Get("account.limit.unknown"));
     public string WeekMeterName => Limit is { Rows.Count: > 1 } l && l.Rows[1].Name.Length > 0 ? l.Rows[1].Name : WeekMeterLabel + ": " + (Note?.Caption ?? Loc.Get("account.limit.unknown"));
     public string MeterName => Limit is { } l ? string.Join("; ", l.Visible.Select(r => r.Name)) : Note?.Name ?? "";

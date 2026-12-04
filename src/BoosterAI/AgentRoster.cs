@@ -2,7 +2,7 @@ namespace BoosterAI;
 
 /// <summary>
 /// The open Agent list's roster (#326): each entry is wider and says what helps choose an agent, from what the app already knows
-/// (no new reads): every quota window with its meter, remaining share and reset time; credits, spend or monthly credit limit
+/// (no new reads): every quota window with its meter, used share and reset time; credits, spend or monthly credit limit
 /// where the agent reports them; the login status of an agent with accounts; how many tabs use the account; and a marker on the
 /// entry with the most quota left. Entries are grouped per agent: the first entry of an agent carries the agent's header
 /// (<see cref="GroupStart"/>), its accounts follow, and a divider line separates the groups (<see cref="Divider"/>, #327).
@@ -91,8 +91,8 @@ public sealed record RosterRow(LimitRow Row)
     public bool Warn => Row.Warn;
     public bool Credits => Row.Credits;
     public bool Unknown => !Row.Known;
-    /// <summary>"63 % kvar", or "Okänd" / "Troligen återställd".</summary>
-    public string Text => Row.RemainingText;
+    /// <summary>"63 % använt", or "Okänd" / "Troligen återställd".</summary>
+    public string Text => Row.Text;
     public string Reset => Row.ResetText;
     public bool HasReset => Row.ResetText.Length > 0;
     public string Name => Row.Name;

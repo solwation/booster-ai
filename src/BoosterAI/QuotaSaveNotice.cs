@@ -4,7 +4,7 @@ using Avalonia.Threading;
 namespace BoosterAI;
 
 /// <summary>
-/// The save notice of #275: when a plan window of an account has about 1 % left, every running agent tab on that account gets
+/// The save notice of #275: when a plan window of an account has about 99 % used, every running agent tab on that account gets
 /// a short, neutral note suggesting that it saves its state; the agent decides what to do and nothing is interrupted.
 /// <para>
 /// Delivery path: the tab status channel's MCP server (#248). BoosterAI leaves the note in tabN.notice, and the server adds it
@@ -37,11 +37,11 @@ public static class QuotaSaveNotices
     /// of stopping; the note says so rather than warning of a stop. A window already used up on credits gets no note at all
     /// (<see cref="QuotaWarnings"/> skips it).
     /// </summary>
-    public static string Message(string llm, bool week, double remainingPercent, DateTimeOffset resetsAt, DateTimeOffset now, bool credits = false)
+    public static string Message(string llm, bool week, double usedPercent, DateTimeOffset resetsAt, DateTimeOffset now, bool credits = false)
     {
-        var left = remainingPercent.ToString("0.#", CultureInfo.InvariantCulture);
+        var used = usedPercent.ToString("0.#", CultureInfo.InvariantCulture);
         var window = week ? "weekly" : "5-hour";
-        return $"The {llm} account of this tab has about {left}% of its {window} quota left (it resets in {Span(resetsAt - now)}). "
+        return $"The {llm} account of this tab has used about {used}% of its {window} quota (it resets in {Span(resetsAt - now)}). "
             + (credits ? "When it runs out, work continues on the account's credits. " : "Work stops when it runs out. ")
             + "You may want to save your state now: commit and push what is complete and write down "
             + "the next steps. Whether and how is up to you.";
@@ -111,7 +111,7 @@ public sealed partial class MainViewModel
     {
         if (!_cfg.QuotaSaveNotice) return;
         var now = LimitsClock();
-        var warnings = _saveNoticeWindows.Update(Loc.Display("llm", cli), cli + "\0" + key, accountName, limits, now, _cfg.QuotaSaveNoticePercent);
+        var warnings = _saveNoticeWindows.Update(Loc.Display("llm", cli), cli + "\0" + key, accountName, limits, now, QuotaWarnings.RemainingThreshold(_cfg.QuotaSaveNoticeUsed()));
         if (warnings.Count == 0) return;
         Dispatcher.UIThread.Post(() => { foreach (var w in warnings) SendSaveNotice(cli, key, w, now); });
     }
@@ -120,7 +120,7 @@ public sealed partial class MainViewModel
     internal IReadOnlyList<TabViewModel> SendSaveNotice(string cli, string key, QuotaWarning warning, DateTimeOffset now)
     {
         var week = warning.Window == Loc.Get("account.limit.week");
-        var text = QuotaSaveNotices.Message(cli, week, warning.RemainingPercent, warning.ResetsAt, now, warning.Credits);
+        var text = QuotaSaveNotices.Message(cli, week, warning.UsedPercent, warning.ResetsAt, now, warning.Credits);
         var at = SaveNoticeClock().ToUnixTimeMilliseconds();
         var noticeId = "quota-" + (week ? "week" : "session") + "-" + at.ToString(CultureInfo.InvariantCulture);
         var sent = new List<TabViewModel>();
@@ -146,7 +146,7 @@ public sealed partial class MainViewModel
         if (sent.Count == 0 && skipped.Count == 0) return sent;
         var who = warning.Account is { Length: > 0 } ? Loc.Format("quota.warn.who", warning.Agent, warning.Account) : warning.Agent;
         var head = who + ", " + warning.Window;
-        var left = Loc.Format("account.limit.remaining", LimitPercent.Text(warning.RemainingPercent));
+        var left = Loc.Format("account.limit.usedShort", LimitPercent.Text(warning.UsedPercent));
         static string Names(IEnumerable<TabViewModel> rows) => string.Join(", ", rows.Select(r => r.Name.Trim()));
         var status = sent.Count > 0 ? Loc.Format("quota.save.status", head, left, Names(sent)) : Loc.Format("quota.save.status.none", head, left);
         if (skipped.Count > 0) status += " " + Loc.Format("quota.save.status.skipped", Names(skipped));
@@ -157,7 +157,7 @@ public sealed partial class MainViewModel
     }
 
     /// <summary>
-    /// For --screenshot --fake-save-notice (after ShowSampleChannel): codex's 5 h window at 0.8 % left sends the note to the running
+    /// For --screenshot --fake-save-notice (after ShowSampleChannel): codex's 5 h window at 99.2 % used sends the note to the running
     /// codex rows through <see cref="SendSaveNotice"/>, and the first one's agent records it as read. No notification is shown.
     /// </summary>
     internal void ShowSampleSaveNotice()
@@ -177,7 +177,7 @@ public sealed partial class MainViewModel
     private static void LogSaveNotice(TabSession session, string id, string name, QuotaWarning warning, string? skipped)
     {
         var line = string.Create(CultureInfo.InvariantCulture,
-            $"{DateTimeOffset.UtcNow:yyyy-MM-ddTHH:mm:ssZ} {id} {(skipped is null ? "sent" : "skipped")} agent={warning.Agent} window={warning.Window} left={warning.RemainingPercent} tab={name.Trim()}{(skipped is null ? "" : " reason=" + skipped)}\n");
+            $"{DateTimeOffset.UtcNow:yyyy-MM-ddTHH:mm:ssZ} {id} {(skipped is null ? "sent" : "skipped")} agent={warning.Agent} window={warning.Window} used={warning.UsedPercent} tab={name.Trim()}{(skipped is null ? "" : " reason=" + skipped)}\n");
         try { File.AppendAllText(Path.Combine(session.Directory, QuotaSaveNotices.LogFile), line); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
