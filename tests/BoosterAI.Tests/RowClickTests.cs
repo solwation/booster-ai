@@ -14,6 +14,7 @@ namespace BoosterAI.Tests;
 /// A click on a live row shows its terminal tab (#253): a free part of the row (name, background) does what the removed
 /// terminal icon did; the row's controls keep their own clicks; a drag or a right-click is no click; Enter on the focused
 /// row and the row menu's Show in terminal reach the same path. A row without a terminal tab does nothing.
+/// (#367: the Project cell of a tab with a track opens the embedded terminal view instead; see TerminalViewTests.)
 /// </summary>
 [Collection(ConfigFileCollection.Name)]
 public sealed class RowClickTests : IDisposable

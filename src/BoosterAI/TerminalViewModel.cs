@@ -39,7 +39,7 @@ public sealed class TerminalViewModel : Observable, IDisposable
         Tab = tab;
         _open = open;
         _now = clock ?? (() => Stopwatch.GetTimestamp() * 1000 / Stopwatch.Frequency);
-        _lastLook = long.MinValue;
+        _lastLook = long.MinValue / 2;
     }
 
     /// <summary>The view of <paramref name="tab"/>'s mirror in its current session.</summary>
@@ -60,7 +60,7 @@ public sealed class TerminalViewModel : Observable, IDisposable
     /// For screenshots (#367): the invented <see cref="TerminalSample"/> screen shown as a live tab, or (<paramref name="noMirror"/>)
     /// the message of a tab without a mirror. Nothing is read or written.
     /// </summary>
-    internal static TerminalViewModel Sample(TabViewModel tab, bool noMirror)
+    internal static TerminalViewModel Sample(TabViewModel tab, bool noMirror, byte[]? recording = null)
     {
         var model = new TerminalViewModel(tab, () => null);
         if (noMirror)
@@ -70,7 +70,8 @@ public sealed class TerminalViewModel : Observable, IDisposable
         }
         model._sample = true;
         model.Emulator.Resize(TerminalSample.Cols, TerminalSample.Rows);
-        model.Emulator.Feed(TerminalSample.Screen());
+        if (recording is not null) model.Emulator.Feed(recording);
+        else model.Emulator.Feed(TerminalSample.Screen());
         model.IsLive = true;
         return model;
     }

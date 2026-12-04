@@ -22,7 +22,7 @@ public partial class TerminalView : UserControl
     public TerminalView()
     {
         InitializeComponent();
-        _timer.Tick += (_, _) => OnTick();
+        _timer.Tick += (_, _) => Tick();
         Canvas.CloseRequested += () => BackRequested?.Invoke();
         ActualThemeVariantChanged += (_, _) => Canvas.RefreshPalette();
     }
@@ -47,10 +47,11 @@ public partial class TerminalView : UserControl
         AutomationProperties.SetName(Canvas, Loc.Format("terminal.name", model.Title));
         Canvas.RefreshPalette();
         _timer.Start();
-        OnTick();
+        Tick();
     }
 
-    private void OnTick()
+    /// <summary>One step of the view's timer: the size while the view owns it, then the mirror (tests call it directly).</summary>
+    internal void Tick()
     {
         if (DataContext is not TerminalViewModel model) return;
         if (model.OwnsSize && Canvas.Bounds.Size is { Width: > 0, Height: > 0 } size && size != _sized)

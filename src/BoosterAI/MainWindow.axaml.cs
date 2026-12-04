@@ -409,16 +409,19 @@ public partial class MainWindow : ZoomableWindow
     }
 
     /// <summary>A left press on a free part of a live row (#253): the click completes on release, unless the pointer moved.</summary>
-    private (Border Row, Point At)? _rowPress;
+    private (Border Row, Point At, bool ProjectCell)? _rowPress;
     /// <summary>How far the pointer may move between press and release and still count as a click, not a drag.</summary>
     private const double RowClickSlop = 4;
 
     private void OnRowPointerPressed(object? sender, PointerPressedEventArgs e)
     {
         _rowPress = null;
-        if (sender is Border { DataContext: TabViewModel { CanShowTerminal: true } } row && e.GetCurrentPoint(row).Properties.IsLeftButtonPressed
-            && IsFreeRowArea(row, e.Source as Visual))
-            _rowPress = (row, e.GetPosition(row));
+        // The press decides where the click is: the Project cell of a tab with a terminal opens the embedded view (#367, on any
+        // platform), the rest of the row shows the tab where that is supported.
+        if (sender is Border { DataContext: TabViewModel tab } row && e.GetCurrentPoint(row).Properties.IsLeftButtonPressed
+            && IsFreeRowArea(row, e.Source as Visual) && IsProjectCell(row, e.Source as Visual) is var cell
+            && (tab.CanShowTerminal || cell && tab.HasOpenTerminal))
+            _rowPress = (row, e.GetPosition(row), cell);
     }
 
     private void OnRowPointerReleased(object? sender, PointerReleasedEventArgs e)
@@ -429,7 +432,7 @@ public partial class MainWindow : ZoomableWindow
         if (e.InitialPressMouseButton != MouseButton.Left || Math.Abs(moved.X) > RowClickSlop || Math.Abs(moved.Y) > RowClickSlop
             || !IsFreeRowArea(press.Row, e.Source as Visual) || press.Row.DataContext is not TabViewModel tab) return;
         // The Project cell of a running tab opens its terminal inside BoosterAI (#367); the rest of the row shows Windows Terminal.
-        if (IsProjectCell(press.Row, e.Source as Visual) && tab.HasOpenTerminal && !_vm.IsClosingAll)
+        if (press.ProjectCell && tab.HasOpenTerminal && !_vm.IsClosingAll)
         {
             e.Handled = true;
             OpenTerminalView(tab);

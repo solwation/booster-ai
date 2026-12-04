@@ -276,7 +276,7 @@
                        subtab has an editable name and × in the folder's place. Only the name dims on an unticked row; the
                        icon buttons keep full opacity (#156). -->
                   <!-- project-cell (#367): a click here on a running tab opens its terminal inside BoosterAI. -->
-                  <Grid Grid.Column="3" Classes="project-cell" ColumnDefinitions="*,Auto,Auto" VerticalAlignment="Center" Margin="0,0,10,0">
+                  <Grid Grid.Column="3" Classes="project-cell" Background="Transparent" ColumnDefinitions="*,Auto,Auto" VerticalAlignment="Center" Margin="0,0,10,0">
                     <TextBlock Grid.Column="0" Classes="name" Text="{Binding Name}" IsVisible="{Binding ShowProjectName}" Opacity="{Binding RowOpacity}"
                                VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding NameTip}" />
                     <TextBox Grid.Column="0" Classes="inline name" Text="{Binding Name}" IsVisible="{Binding ShowSubTabName}" Opacity="{Binding RowOpacity}"
