@@ -63,7 +63,7 @@ public sealed class RecapTests : IDisposable
         Assert.DoesNotContain("auto_recap", script);
     }
 
-    [Fact]
+    [LinuxFact]
     public async Task OptOutReachesTheCliThroughAShellAliasAndDoesNotLeakToTheShell()
     {
         if (OperatingSystem.IsWindows()) return; // The generated bash command runs in Linux/WSL.

@@ -102,7 +102,7 @@ public class StartCommandsTests
     }
 
     /// <summary>The real script in bash, against an invented home and project (Linux; on Windows it runs inside WSL).</summary>
-    [Fact]
+    [LinuxFact]
     public void ScriptFindsTheFilesOfEachAgent()
     {
         if (OperatingSystem.IsWindows()) return;

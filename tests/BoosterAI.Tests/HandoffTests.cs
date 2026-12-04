@@ -133,7 +133,7 @@ public sealed class HandoffTests : IDisposable
         return (r.Code, File.Exists(output) ? File.ReadAllText(output) : null);
     }
 
-    [Fact]
+    [LinuxFact]
     public void ClaudeDigestHoldsPromptsRepliesStatusAndGitWithoutSecrets()
     {
         if (OperatingSystem.IsWindows()) return; // the digest runs in the tab's Linux
@@ -171,7 +171,7 @@ public sealed class HandoffTests : IDisposable
         Assert.True(text.IndexOf("greeting page first", StringComparison.Ordinal) < text.IndexOf("Review finished", StringComparison.Ordinal));
     }
 
-    [Fact]
+    [LinuxFact]
     public void ClaudeDigestPrefersTheTranscriptItsHookRecorded()
     {
         if (OperatingSystem.IsWindows()) return;
@@ -189,7 +189,7 @@ public sealed class HandoffTests : IDisposable
         Assert.DoesNotContain("the other app", text);
     }
 
-    [Fact]
+    [LinuxFact]
     public void TheSessionStartHookRecordsTheTranscriptPath()
     {
         if (OperatingSystem.IsWindows()) return;
@@ -204,7 +204,7 @@ public sealed class HandoffTests : IDisposable
         Assert.EndsWith(" ready", File.ReadAllText(log).Trim());
     }
 
-    [Fact]
+    [LinuxFact]
     public void CodexDigestMatchesTheRolloutOfTheTabsDirectory()
     {
         if (OperatingSystem.IsWindows()) return;
@@ -224,7 +224,7 @@ public sealed class HandoffTests : IDisposable
             Assert.DoesNotContain(absent, text);
     }
 
-    [Fact]
+    [LinuxFact]
     public void TheDigestStaysUnderItsSizeLimitAndKeepsTheLatestTurns()
     {
         if (OperatingSystem.IsWindows()) return;
@@ -248,7 +248,7 @@ public sealed class HandoffTests : IDisposable
         Assert.Contains("## Repository state", text);
     }
 
-    [Fact]
+    [LinuxFact]
     public void NoTranscriptWritesNothingAndOtherAgentsGetStatusAndGit()
     {
         if (OperatingSystem.IsWindows()) return;
@@ -282,7 +282,7 @@ public sealed class HandoffTests : IDisposable
         return File.ReadAllText(launched);
     }
 
-    [Fact]
+    [LinuxFact]
     public void TheRestartSendsTheHandoverPromptOnlyWhenTheDigestCame()
     {
         if (OperatingSystem.IsWindows()) return;

@@ -36,7 +36,9 @@ Run the tests with:
 dotnet test tests/BoosterAI.Tests
 ```
 
-On Windows, run `dotnet test tests\BoosterAI.Tests` from the Windows mirror after it has synced the revision under test.
+The Windows tests run in CI: `.github/workflows/windows-tests.yml` runs `dotnet test tests/BoosterAI.Tests` on `windows-latest` on every push to `main` and by hand (*Run workflow*, `workflow_dispatch`), and `release.yml` calls it and publishes only after it passes. The link to that run is the evidence for Windows. When the local machine allows it (Smart App Control can block the freshly built test DLL), also run `dotnet test tests\BoosterAI.Tests` from the Windows mirror after it has synced the revision under test.
+
+Tests that need Linux use `[LinuxFact]`/`[LinuxTheory]` (`tests/BoosterAI.Tests/LinuxOnly.cs`) instead of `[Fact]`/`[Theory]`: real shell fixtures (bash, `script`, python3, `tab-lib.sh`), `/proc`, Unix file modes or symbolic links, and native Linux behaviour. On Windows they are reported as skipped with the reason; the Windows suite never starts them through WSL (a CI runner has no distro), so the Linux run covers them. Keep the body's own guard (`if (!OperatingSystem.IsLinux() ...) return;`) for extra tools such as `script` and for the platform analyzer.
 
 A test run never opens terminal windows: the test assembly records every launch instead (`tests/BoosterAI.Tests/TestTerminal.cs`) and keeps sessions in a temporary folder, away from the real `sessions` folder BoosterAI watches. It also records zoom requests instead of writing the real Windows Terminal profile or nudging real settings; zoom persistence tests must not resize the user's terminals. The one test that drives real Ptyxis windows (`PtyxisTabsAreVisibleInATSPITabBar`) only runs with `BOOSTERAI_REAL_TERMINAL_TESTS=1`.
 
@@ -60,7 +62,7 @@ dotnet run --project tools/IconRender
 
 ## Releases
 
-Pushing a tag `vX.Y.Z` runs `.github/workflows/release.yml`: `dotnet test` and `tools/publish.sh` on Linux, then (when [code signing](#code-signing) is enabled) Authenticode signing of the Windows files on a Windows runner, then `SKIP_PUBLISH=1 tools/package.sh` (win-x64 setup exe and zip, linux-x64 tar.gz, `SHA256SUMS` of the final, signed files), then a GitHub Release with generated notes (a tag with a `-suffix` becomes a pre-release). The tag sets the version; the `<Version>` in `BoosterAI.csproj` is only the default for local builds, so bump it afterwards. Try it locally with `tools/package.sh v0.0.0-test` (output in `dist/release/`).
+Pushing a tag `vX.Y.Z` runs `.github/workflows/release.yml`: the [Windows tests](#build-from-source) on `windows-latest`, `dotnet test` and `tools/publish.sh` on Linux, then (when [code signing](#code-signing) is enabled) Authenticode signing of the Windows files on a Windows runner, then `SKIP_PUBLISH=1 tools/package.sh` (win-x64 setup exe and zip, linux-x64 tar.gz, `SHA256SUMS` of the final, signed files), then a GitHub Release with generated notes (a tag with a `-suffix` becomes a pre-release). The tag sets the version; the `<Version>` in `BoosterAI.csproj` is only the default for local builds, so bump it afterwards. Try it locally with `tools/package.sh v0.0.0-test` (output in `dist/release/`).
 
 ### Release page
 

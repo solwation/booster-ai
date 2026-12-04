@@ -90,7 +90,7 @@ public sealed class RenameTests : IDisposable
     /// #281: renaming a running project or subtab reaches its open terminal tab. The next status poll sends the new name
     /// to the tab's PTY (not the launch name) and rewrites the tab's title file, which its shell reads from then on.
     /// </summary>
-    [Fact]
+    [LinuxFact(LinuxOnly.FileSystem)]
     public async Task TheStatusPollRetitlesARenamedRunningTabAndSubtab()
     {
         if (!OperatingSystem.IsLinux()) return;

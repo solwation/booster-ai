@@ -137,7 +137,7 @@ public class TabStatusTests
         finally { TestShell.StopLeftovers(root); if (Directory.Exists(root)) Directory.Delete(root, recursive: true); }
     }
 
-    [Fact]
+    [LinuxFact]
     public void TrackedInteractiveCommandShowsOutputAndWritesOnlyTiming()
     {
         if (!OperatingSystem.IsLinux() || !File.Exists("/usr/bin/script")) return;
@@ -163,7 +163,7 @@ public class TabStatusTests
         finally { TestShell.StopLeftovers(root); if (Directory.Exists(root)) Directory.Delete(root, recursive: true); }
     }
 
-    [Fact]
+    [LinuxFact]
     public void TrackedInteractiveCommandLeavesNoTypescriptFileInTheWorkingDirectory()
     {
         if (!OperatingSystem.IsLinux() || !File.Exists("/usr/bin/script")) return;
@@ -401,7 +401,7 @@ public class DeniedCommandTests
         Assert.Equal(TabState.CliExited, TabStatus.Evaluate(TabLog.Parse("1 start pid=5\n2 cli-start\n3 cli-exit rc=0\n"), TimeSpan.Zero, null));
 
     /// <summary>The real tab-lib.sh formatter on an agy stream-json run that stopped at a denied command (recorded 2026-10-26).</summary>
-    [Fact]
+    [LinuxFact]
     public void FormatterLogsTheDeniedAgyCommand()
     {
         if (!OperatingSystem.IsLinux() || !File.Exists("/usr/bin/python3")) return;
@@ -462,7 +462,7 @@ public class DeniedCommandTests
         .Select(l => l.Split(' ')[1]).Where(e => e.StartsWith("turn-", StringComparison.Ordinal)).ToArray();
 
     /// <summary>Each turn end is logged for BoosterAI (Watching), and the next output logs that the CLI works again.</summary>
-    [Fact]
+    [LinuxFact]
     public void FormatterLogsTurnEndsAndResumedOutput()
     {
         if (!OperatingSystem.IsLinux() || !File.Exists("/usr/bin/python3")) return;
@@ -472,7 +472,7 @@ public class DeniedCommandTests
         Assert.NotNull(parsed.WatchingSince);
     }
 
-    [Fact]
+    [LinuxFact]
     public void FormatterLogsAgyTurnEndsToo()
     {
         if (!OperatingSystem.IsLinux() || !File.Exists("/usr/bin/python3")) return;
@@ -485,7 +485,7 @@ public class DeniedCommandTests
     }
 
     /// <summary>Every result event ends a turn, not the run: only the CLI's exit prints the final line, with its own code.</summary>
-    [Fact]
+    [LinuxFact]
     public void FormatterSeparatesTurnEndsFromTheRunExit()
     {
         if (!OperatingSystem.IsLinux() || !File.Exists("/usr/bin/python3")) return;
@@ -495,7 +495,7 @@ public class DeniedCommandTests
         Assert.Equal("rc=3", lines[5]);
     }
 
-    [Fact]
+    [LinuxFact]
     public void FallbackFormatterFollowsTheSamePrinciple()
     {
         if (!OperatingSystem.IsLinux()) return;
@@ -515,7 +515,7 @@ public class DeniedCommandTests
     }
 
     /// <summary>bs_stream applies the user's alias for the CLI (agy='agy --dangerously-skip-permissions'), which bash itself skips for an argument.</summary>
-    [Fact]
+    [LinuxFact]
     public void StreamAppliesTheCliAlias()
     {
         if (!OperatingSystem.IsLinux()) return;
@@ -845,7 +845,7 @@ public class InPlaceRestartTests
     }
 
     /// <summary>The real tab-lib.sh: bs_next runs every queued restart and removes it; the hook command logs busy.</summary>
-    [Fact]
+    [LinuxFact]
     public void LibRunsQueuedRestartsAndHooksLogActivity()
     {
         if (!OperatingSystem.IsLinux()) return;
@@ -912,7 +912,7 @@ public class InPlaceRestartTests
     }
 
     /// <summary>#233: a log that cannot be written leaves both hooks silent with exit 0; a writable one still gets its line.</summary>
-    [Fact]
+    [LinuxFact]
     public void HooksStaySilentAndSucceedWhenTheLogCannotBeWritten()
     {
         if (!OperatingSystem.IsLinux()) return;
@@ -1123,7 +1123,7 @@ public class FindRunningTabsTests
         finally { Directory.Delete(root, recursive: true); }
     }
 
-    [Fact]
+    [LinuxFact(LinuxOnly.FileSystem)]
     public void UnreadableLogGivesNullAndDoesNotHideOtherTabs()
     {
         if (OperatingSystem.IsWindows() || Environment.IsPrivilegedProcess) return; // chmod has no effect there
@@ -1145,7 +1145,7 @@ public class FindRunningTabsTests
         }
     }
 
-    [Fact]
+    [LinuxFact(LinuxOnly.FileSystem)]
     public void CleanUpContinuesPastADirectoryItCannotHandle()
     {
         if (OperatingSystem.IsWindows() || Environment.IsPrivilegedProcess) return;
@@ -1255,7 +1255,7 @@ public class ExitedRestartTests
         Assert.False(MainViewModel.CanRestartExited(log with { CliExit = null }, _ => 123));
     }
 
-    [Fact]
+    [LinuxFact]
     public void WakeTakesBackARestartNoIdleShellCanReceive()
     {
         if (!OperatingSystem.IsLinux()) return;
@@ -1272,7 +1272,7 @@ public class ExitedRestartTests
         finally { TestShell.StopLeftovers(root); Directory.Delete(root, true); }
     }
 
-    [Fact]
+    [LinuxFact]
     public async Task WakeWaitsForASlowIdleShell()
     {
         if (!OperatingSystem.IsLinux() || !File.Exists("/usr/bin/perl")) return;
@@ -1311,7 +1311,7 @@ public class ExitedRestartTests
         }
     }
 
-    [Theory]
+    [LinuxTheory]
     [InlineData(false)]
     [InlineData(true)]
     public void MissingOrLegacyLibraryStillLeavesInteractiveShell(bool legacy)
@@ -1347,7 +1347,7 @@ public class ExitedRestartTests
         }
     }
 
-    [Theory]
+    [LinuxTheory]
     [InlineData(false, false)]
     [InlineData(true, false)]
     [InlineData(false, true)]

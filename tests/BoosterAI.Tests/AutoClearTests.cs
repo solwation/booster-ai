@@ -201,7 +201,7 @@ public class AutoClearDecisionTests
 /// <summary>The Stop hook's command (#71) on real hook input: "waiting" while claude lists background work, else "idle".</summary>
 public class AutoClearStopHookTests
 {
-    [Theory]
+    [LinuxTheory]
     // Captured from claude 2.1.316 (trimmed): a background shell and agent still running, then nothing left.
     [InlineData("""{"hook_event_name":"Stop","stop_hook_active":false,"last_assistant_message":"started","background_tasks":[{"id":"b85wgpx2k","type":"shell","status":"running","command":"sleep 20"},{"id":"af0f00c9582d29d52","type":"subagent","status":"running"}],"session_crons":[]}""", "waiting")]
     [InlineData("""{"hook_event_name":"Stop","stop_hook_active":false,"last_assistant_message":"noted","background_tasks":[],"session_crons":[]}""", "idle")]
@@ -305,7 +305,7 @@ internal static class TabConfigTestExtensions
 [Collection(ConfigFileCollection.Name)] // real PTY timing (#218): never next to the parallel CPU-heavy classes
 public class AutoClearPtyTests
 {
-    [Fact]
+    [LinuxFact]
     public void RequestIsTypedIntoTheCliAndKeyboardStillWorks()
     {
         if (!OperatingSystem.IsLinux() || !File.Exists("/usr/bin/script") || !OnPath("python3")) return;
@@ -364,7 +364,7 @@ public class AutoClearPtyTests
     }
 
     /// <summary>Stopping the foreground (an in-place restart, TERM to the tty's foreground group) also stops the CLI under bs_pty.</summary>
-    [Theory]
+    [LinuxTheory]
     [InlineData(true)]
     [InlineData(false)]
     public void StoppingTheForegroundStopsTheCliUnderBsPty(bool autoClear)
@@ -410,7 +410,7 @@ public class AutoClearPtyTests
     /// A hangup of the tab's terminal (the window or tab is closed, #70) ends script and the CLI under it, with and
     /// without bs_pty, and nothing of the tab is left: killing the outer script closes the pty master, like a terminal that exits.
     /// </summary>
-    [Theory]
+    [LinuxTheory]
     [InlineData(true)]
     [InlineData(false)]
     public void HangingUpTheTabLeavesNoProcesses(bool autoClear)
@@ -454,7 +454,7 @@ public class AutoClearPtyTests
     /// bs_pty's own keys() (the text that ships in tab-lib.sh, run by python3) tells keys from terminal replies and mouse
     /// motion (#163): each case is one or more reads; the unfinished tail of a read is classified with the next one.
     /// </summary>
-    [Fact]
+    [LinuxFact]
     public void KeysAreToldFromTerminalReports()
     {
         if (!OperatingSystem.IsLinux() || !OnPath("python3")) return;
@@ -522,7 +522,7 @@ public class AutoClearPtyTests
     /// unchanged and log nothing; a lone ESC counts as a key and skips a request; a burst of keys logs input-typed at
     /// most once a second, the last line with the last key's time.
     /// </summary>
-    [Fact]
+    [LinuxFact]
     public void TerminalReportsAreNotTypingAndKeysAreLoggedOnceASecond()
     {
         if (!OperatingSystem.IsLinux() || !File.Exists("/usr/bin/script") || !OnPath("python3")) return;

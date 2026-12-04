@@ -6,7 +6,7 @@ public class TestShellTests
 {
     public static IEnumerable<object[]> Agents() => Prerequisites.Clis.Select(cli => new object[] { cli });
 
-    [Theory]
+    [LinuxTheory]
     [MemberData(nameof(Agents))]
     public async Task HostileInheritedEnvironmentCannotReplaceTheFixture(string cli)
     {
@@ -37,7 +37,7 @@ public class TestShellTests
         finally { TestShell.StopLeftovers(root); Directory.Delete(root, true); }
     }
 
-    [Theory]
+    [LinuxTheory]
     [MemberData(nameof(Agents))]
     public async Task RemovedFunctionFallsBackToABarrierInsteadOfAnInstalledAgent(string cli)
     {

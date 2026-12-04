@@ -8,6 +8,10 @@ permissions:
   contents: read
 
 jobs:
+  # The whole test suite on Windows (#377); the release job publishes only after it passes.
+  windows-test:
+    uses: ./.github/workflows/windows-tests.yml
+
   build:
     runs-on: ubuntu-latest
     steps:
@@ -101,8 +105,8 @@ jobs:
           if-no-files-found: error
 
   release:
-    needs: [build, sign]
-    if: always() && needs.build.result == 'success' && (needs.sign.result == 'success' || needs.sign.result == 'skipped')
+    needs: [windows-test, build, sign]
+    if: always() && needs.windows-test.result == 'success' && needs.build.result == 'success' && (needs.sign.result == 'success' || needs.sign.result == 'skipped')
     runs-on: ubuntu-latest
     permissions:
       contents: write

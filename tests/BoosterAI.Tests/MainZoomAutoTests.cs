@@ -118,7 +118,7 @@ public class MainZoomAutoFactorTests
         finally { ScreenDensity.RawDpi = original; }
     }
 
-    [Fact]
+    [LinuxFact(LinuxOnly.Behaviour)]
     public void OffWindowsTheDensityIsUnknown()
     {
         if (OperatingSystem.IsWindows()) return;

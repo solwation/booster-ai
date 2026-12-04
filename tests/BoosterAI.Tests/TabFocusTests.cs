@@ -161,7 +161,7 @@ public sealed class TabFocusTests : IDisposable
     }
 
     /// <summary>A real poll (Linux: the test process stands in for the live shells) reads the focus reports from the tab logs.</summary>
-    [Fact]
+    [LinuxFact(LinuxOnly.FileSystem)]
     public async Task APollMarksTheTabWithTheLatestFocusIn()
     {
         if (!OperatingSystem.IsLinux()) return;
@@ -274,7 +274,7 @@ public sealed class TabFocusTests : IDisposable
     }
 
     /// <summary>bs_pty's keys() (the text that ships in tab-lib.sh) reports the last focus report of a read, also one split over two reads.</summary>
-    [Fact]
+    [LinuxFact]
     public void KeysReportTheLastFocusReport()
     {
         if (!OperatingSystem.IsLinux() || !OnPath("python3")) return;
@@ -327,7 +327,7 @@ public sealed class TabFocusTests : IDisposable
     /// On a real pseudo-terminal: focus reports, also one split over two writes, reach the CLI byte for byte; the log gets
     /// focus-in / focus-out only when the focus changed, and no input-typed for them.
     /// </summary>
-    [Fact]
+    [LinuxFact]
     public void TheTabLogsFocusChangesAndForwardsTheReportsUnchanged()
     {
         if (!OperatingSystem.IsLinux() || !File.Exists("/usr/bin/script") || !OnPath("python3")) return;
@@ -422,7 +422,7 @@ public sealed class TabFocusTests : IDisposable
     /// CLI unchanged and its output reaches the tab, a resize is passed on, its exit code comes through, and an input request is
     /// neither read nor typed. Without python3 the tab runs as before, directly under script, and logs neither.
     /// </summary>
-    [Theory]
+    [LinuxTheory]
     [InlineData("codex", true, false, true)]
     [InlineData("agy", true, true, true)]
     [InlineData("aider", false, false, true)]

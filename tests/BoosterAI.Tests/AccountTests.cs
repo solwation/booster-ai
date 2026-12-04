@@ -127,7 +127,7 @@ public sealed class AccountTests : IDisposable
         Assert.True(Launcher.CanResume(Tab("claude", "claude-work", "~/.claude-work"), Tab("claude", "claude-work", "~/.claude-work")));
     }
 
-    [Fact]
+    [LinuxFact]
     public void TheExportedVariableReachesTheAgentAndARestartTakesItBack()
     {
         if (!OperatingSystem.IsLinux()) return;
@@ -236,7 +236,7 @@ public sealed class AccountTests : IDisposable
         ? Accounts.DefaultLoginScript(agent, "Privat", marker)
         : Accounts.LoginScript(new AgentAccount { Agent = agent, Name = "Jobb", Directory = "~/.acct-" + agent }, marker);
 
-    [Theory]
+    [LinuxTheory]
     [MemberData(nameof(LoginKinds))]
     public async Task SuccessfulLoginConfirmsCountsDownAndClosesTheTab(string agent, bool isDefault)
     {
@@ -250,7 +250,7 @@ public sealed class AccountTests : IDisposable
         Assert.Equal("0", run.Marker);
     }
 
-    [Theory]
+    [LinuxTheory]
     [MemberData(nameof(LoginKinds))]
     public async Task AKeyDuringTheCountdownKeepsTheShell(string agent, bool isDefault)
     {
@@ -261,7 +261,7 @@ public sealed class AccountTests : IDisposable
         Assert.Equal("0", run.Marker);
     }
 
-    [Theory]
+    [LinuxTheory]
     [MemberData(nameof(LoginKinds))]
     public async Task FailedLoginKeepsTheShellAndExplainsWhatToDo(string agent, bool isDefault)
     {
@@ -275,7 +275,7 @@ public sealed class AccountTests : IDisposable
         Assert.Equal("1", run.Marker);
     }
 
-    [Fact]
+    [LinuxFact]
     public async Task LoginExitCodeIsReportedAsIs()
     {
         if (!OperatingSystem.IsLinux()) return; // bash stubs with Unix file modes (#321)

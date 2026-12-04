@@ -171,7 +171,7 @@ while True:
     /// byte for byte within the latency budget; a held size reaches the CLI and keeps the tab's own resize from it until released;
     /// a redraw bumps the width and the header says where the drawing starts; a hangup of the terminal leaves no process behind.
     /// </summary>
-    [Theory]
+    [LinuxTheory]
     [InlineData("claude")]
     [InlineData("codex")]
     public void ARealTabMirrorsItsOutputAndTakesKeysSizesAndRedraws(string llm)

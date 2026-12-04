@@ -133,7 +133,7 @@ public class AutoCompactTests
         Assert.Null(AutoCompactModels.ClaudeContext(Catalog.StandardModel));
     }
 
-    [Theory]
+    [LinuxTheory]
     [InlineData(true, false)]
     [InlineData(false, false)]
     [InlineData(true, true)]
@@ -262,7 +262,7 @@ public class AutoCompactTests
         Assert.Contains("Using legacy defaults", script);
     }
 
-    [Fact]
+    [LinuxFact]
     public async Task MetadataProbeProjectsOnlyContextFieldsAndIgnoresLoginBanners()
     {
         if (OperatingSystem.IsWindows()) return;

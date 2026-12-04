@@ -129,7 +129,7 @@ time.sleep(600)
         Assert.True(!File.Exists(cmdline) || File.ReadAllText(cmdline).Length == 0, "the fake app-server is still running");
     }
 
-    [Fact]
+    [LinuxFact]
     public async Task TheDriverReadsTheCountWithTheAccountsHomeAndStopsTheServer()
     {
         if (!OperatingSystem.IsLinux()) return;
@@ -142,7 +142,7 @@ time.sleep(600)
         AssertGone(pid);
     }
 
-    [Fact]
+    [LinuxFact]
     public async Task TheDriverRedeemsExactlyOnceWithTheGivenKey()
     {
         if (!OperatingSystem.IsLinux()) return;

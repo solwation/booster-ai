@@ -192,7 +192,7 @@ public class PrerequisitesTests
         public void Dispose() => Directory.Delete(Home, recursive: true);
     }
 
-    [Fact]
+    [LinuxFact]
     [System.Runtime.Versioning.UnsupportedOSPlatform("windows")]
     public void DetectScriptFindsProgramsAliasesAndFunctionsInALoginShell()
     {
@@ -221,7 +221,7 @@ public class PrerequisitesTests
         Assert.Equal(new CliStatus("interpreter", "file", Path.Combine(home.Bin, "interpreter")), clis.Single(c => c.Cli == "interpreter"));
     }
 
-    [Fact]
+    [LinuxFact]
     [System.Runtime.Versioning.UnsupportedOSPlatform("windows")]
     public void RunReturnsWithinTheLimitWhenABackgroundJobKeepsStdoutOpen()
     {
@@ -252,7 +252,7 @@ public class PrerequisitesTests
         }
     }
 
-    [Fact]
+    [LinuxFact]
     [System.Runtime.Versioning.UnsupportedOSPlatform("windows")]
     public void DetectScriptCapturesHelpWrittenToStderr()
     {
@@ -276,7 +276,7 @@ public class PrerequisitesTests
         Assert.Contains("--permission-mode", clis.Single(c => c.Cli == "claude").Help);
     }
 
-    [Fact]
+    [LinuxFact]
     [System.Runtime.Versioning.UnsupportedOSPlatform("windows")]
     public void InstallScriptReportsSuccessAndFailureAndKeepsAShell()
     {

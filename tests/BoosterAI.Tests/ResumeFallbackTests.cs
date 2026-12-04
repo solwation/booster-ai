@@ -85,7 +85,7 @@ public class ResumeFallbackTests
 
     private static bool Available => OperatingSystem.IsLinux() && File.Exists("/usr/bin/script");
 
-    [Theory]
+    [LinuxTheory]
     [InlineData("claude")]
     [InlineData("codex")]
     [InlineData("agy")]
@@ -102,7 +102,7 @@ public class ResumeFallbackTests
         Assert.Contains(llm == "agy" ? "-i Start the orchestra" : "/orkester", runs[1]);
     }
 
-    [Fact]
+    [LinuxFact]
     public void WithoutAConversationAndWithoutTheOrchestraTheFreshStartHasNoPrompt()
     {
         if (!Available) return;
@@ -112,7 +112,7 @@ public class ResumeFallbackTests
         Assert.DoesNotContain("orkester", runs[1]);
     }
 
-    [Theory]
+    [LinuxTheory]
     [InlineData("claude")]
     [InlineData("codex")]
     [InlineData("agy")]
@@ -125,7 +125,7 @@ public class ResumeFallbackTests
         Assert.Contains(llm == "agy" ? "-i Start the orchestra" : "/orkester", runs[0]);
     }
 
-    [Fact]
+    [LinuxFact]
     public void AnExitBySignalIsNotAFailedContinuation()
     {
         if (!Available) return;

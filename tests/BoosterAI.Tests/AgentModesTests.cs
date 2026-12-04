@@ -174,7 +174,7 @@ public class AgentModesTests
     public static IEnumerable<object[]> OverrideCases() => Prerequisites.Clis.Append("interpreter-legacy")
         .SelectMany(cli => new[] { new object[] { cli, "alias" }, new object[] { cli, "function" } });
 
-    [Theory]
+    [LinuxTheory]
     [MemberData(nameof(OverrideCases))]
     public void ConfirmedPresetsReplaceCustomStartupAndDetectionReportsTheActualResult(string program, string kind)
     {
@@ -207,7 +207,7 @@ public class AgentModesTests
         }
     }
 
-    [Fact]
+    [LinuxFact]
     public void ExplicitRestartUsesOnlyTheConfirmedTargetAndNeverEvaluatesOtherShellCode()
     {
         if (!OperatingSystem.IsLinux()) return;
@@ -248,7 +248,7 @@ public class AgentModesTests
         Assert.Throws<InvalidOperationException>(() => PermissionOverrides.Change(both, "codex", new(AgentMode.Yolo, "; touch injected", "anything")));
     }
 
-    [Fact]
+    [LinuxFact]
     public void DetectionReadsFunctionDefinitionWithoutExecutingIt()
     {
         if (!OperatingSystem.IsLinux()) return;
@@ -263,7 +263,7 @@ public class AgentModesTests
         Assert.False(File.Exists(Path.Combine(f.Root, "function-must-not-run")));
     }
 
-    [Fact]
+    [LinuxFact]
     public void RestartRefreshesOnlyOwnedAliasAndStandardRemovesIt()
     {
         if (!OperatingSystem.IsLinux()) return;
@@ -281,7 +281,7 @@ public class AgentModesTests
         Assert.Equal(["--dangerously-bypass-approvals-and-sandbox", ""], File.ReadAllLines(Path.Combine(f.Root, "args")));
     }
 
-    [Fact]
+    [LinuxFact]
     public void RestartPreservesCustomAliasAddedInTheRunningShellOrOutsideBlock()
     {
         if (!OperatingSystem.IsLinux()) return;
@@ -295,7 +295,7 @@ public class AgentModesTests
         Assert.Equal(initial, File.ReadAllText(Path.Combine(f.Root, ".bashrc")));
     }
 
-    [Fact]
+    [LinuxFact]
     public void RefreshNeverExecutesBashrcContentsAndPreservesOutsideOverrides()
     {
         if (!OperatingSystem.IsLinux()) return;
@@ -311,7 +311,7 @@ public class AgentModesTests
         Assert.False(File.Exists(Path.Combine(f.Root, "should-not-exist")));
     }
 
-    [Fact]
+    [LinuxFact]
     public void InterpreterCompoundCommandKeepsThePermissionAliasInItsNestedShell()
     {
         if (!OperatingSystem.IsLinux()) return;
@@ -326,7 +326,7 @@ public class AgentModesTests
         Assert.Equal(["--dangerously-bypass-approvals-and-sandbox --oss"], File.ReadAllLines(Path.Combine(f.Root, "args")));
     }
 
-    [Fact]
+    [LinuxFact]
     public void OpenHandsEnvironmentModelKeepsThePermissionAlias()
     {
         if (!OperatingSystem.IsLinux()) return;
@@ -340,7 +340,7 @@ public class AgentModesTests
         Assert.Equal(["local/model --always-approve --override-with-envs"], File.ReadAllLines(Path.Combine(f.Root, "args")));
     }
 
-    [Fact]
+    [LinuxFact]
     public void DetectionUsesExecutableVersionAndTimesOutBadHelpWithoutLosingInstalledStatus()
     {
         if (!OperatingSystem.IsLinux()) return;
@@ -355,7 +355,7 @@ public class AgentModesTests
         Assert.Equal(AgentMode.Custom, AgentModes.Current(cli));
     }
 
-    [Fact]
+    [LinuxFact]
     public void FailedVersionDoesNotTurnInstalledIntoMissingOrInventAVersion()
     {
         if (!OperatingSystem.IsLinux()) return;

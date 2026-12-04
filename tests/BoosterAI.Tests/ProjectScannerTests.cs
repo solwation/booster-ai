@@ -105,7 +105,7 @@ public sealed class ProjectScannerTests : IDisposable
         Assert.Throws<OperationCanceledException>(() => ProjectScanner.Scan(_root, cancel: cancel.Token));
     }
 
-    [Fact]
+    [LinuxFact(LinuxOnly.FileSystem)]
     public void CollectionSearchStillSkipsLinksToProjectsAndLoops()
     {
         if (!OperatingSystem.IsLinux()) return;

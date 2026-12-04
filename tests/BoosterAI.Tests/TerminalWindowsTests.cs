@@ -58,7 +58,7 @@ public sealed class TerminalWindowsTests : IDisposable
         Assert.Equal(["w1"], windows.Closed(["w1"]));
     }
 
-    [Fact]
+    [LinuxFact(LinuxOnly.FileSystem)]
     public async Task StartCountsEveryTabOfAClosedWindowWhileTheirShellsStillLookAlive()
     {
         if (!OperatingSystem.IsLinux()) return;

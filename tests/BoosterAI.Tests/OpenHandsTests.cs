@@ -71,7 +71,7 @@ public class OpenHandsTests
         Assert.Equal("alias openhands='openhands --always-approve'", Prerequisites.AliasLine("openhands"));
     }
 
-    [Fact]
+    [LinuxFact]
     public async Task RealPtyTracksRestartInPlaceAndClosesItsProcessTree()
     {
         if (!OperatingSystem.IsLinux() || !File.Exists("/usr/bin/script")) return;

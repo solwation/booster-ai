@@ -44,7 +44,7 @@ public class AccountLimitsTests
     private static string TokenCount(string at, string limits) =>
         $$$"""{"timestamp":"{{{at}}}","type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"input_tokens":5}},"rate_limits":{{{limits}}}}}""";
 
-    [Fact]
+    [LinuxFact]
     public async Task CodexReadsTheLastTokenCountOfTheNewestRolloutAndProjectsOnlyLimits()
     {
         if (OperatingSystem.IsWindows()) return;
@@ -266,7 +266,7 @@ public class AccountLimitsTests
         finally { Loc.Use(previous); }
     }
 
-    [Fact]
+    [LinuxFact]
     public async Task ClaudeReadsOnlyTheSnapshotFieldsFromTheAccountDirectory()
     {
         if (OperatingSystem.IsWindows()) return;
@@ -308,7 +308,7 @@ public class AccountLimitsTests
         ["rate_limits"] = limits ? new { five_hour = new { used_percentage = 23.5, resets_at = Now + 7200 }, seven_day = new { used_percentage = 41, resets_at = Now + 400000 } } : null,
     });
 
-    [Fact]
+    [LinuxFact]
     public async Task TheStatusLineSavesTheLimitsAndChainsToTheUsersOwnStatusLine()
     {
         if (OperatingSystem.IsWindows()) return;
@@ -382,7 +382,7 @@ public class AccountLimitsTests
     }
 
     /// <summary>#294: Claude's spend limit (gateway sign-in) is saved with only its share, reset, USD amounts and period, and read back.</summary>
-    [Fact]
+    [LinuxFact]
     public async Task TheStatusLineSavesTheSpendLimitAndTheReaderReadsIt()
     {
         if (OperatingSystem.IsWindows()) return;
@@ -445,7 +445,7 @@ public class AccountLimitsTests
         finally { Directory.Delete(root, true); }
     }
 
-    [Fact]
+    [LinuxFact]
     public async Task WithoutPython3TheTabUsesTheSettingsWithoutTheStatusLine()
     {
         if (OperatingSystem.IsWindows()) return;
@@ -925,7 +925,7 @@ public class AccountLimitsTests
         finally { Loc.Use(previous); }
     }
 
-    [Fact]
+    [LinuxFact]
     public async Task AgyStatusLineSavesQuotaBucketsAndChainsOwnStatusLine()
     {
         if (OperatingSystem.IsWindows()) return;
@@ -1320,7 +1320,7 @@ public class AccountLimitsTests
         Assert.False(AccountLimitsProbe.Parse("codex", Marker(Codex(3, 10080), Codex(3, 3000))).SessionAbsent);
     }
 
-    [Fact]
+    [LinuxFact]
     public async Task ReaderKeepsANullWindowNullAndAnUnreadableOneAnObject()
     {
         if (OperatingSystem.IsWindows()) return; // the reader runs in WSL bash; Windows temp paths do not reach it

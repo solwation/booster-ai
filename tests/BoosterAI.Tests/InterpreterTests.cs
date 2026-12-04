@@ -32,7 +32,7 @@ public class InterpreterTests
         Assert.DoesNotContain("alias interpreter", Prerequisites.AddAliases("", ["interpreter"]));
     }
 
-    [Theory]
+    [LinuxTheory]
     [InlineData(false, "standard", "")]
     [InlineData(true, "standard", "")]
     [InlineData(false, "custom-model", "--model|custom-model")]
@@ -53,7 +53,7 @@ public class InterpreterTests
         if (model is "standard" or "custom-model") Assert.False(File.Exists(fake.Probes));
     }
 
-    [Theory]
+    [LinuxTheory]
     [InlineData(false, false)]
     [InlineData(false, true)]
     [InlineData(true, false)]
@@ -79,7 +79,7 @@ public class InterpreterTests
         Assert.DoesNotContain("-p", args);
     }
 
-    [Fact]
+    [LinuxFact]
     public void FailedOrTimedOutProbeNeverRunsAnAdvancedCommand()
     {
         if (!OperatingSystem.IsLinux()) return;
@@ -92,7 +92,7 @@ public class InterpreterTests
         Assert.Contains("requires the current Open Interpreter CLI", result.Error);
     }
 
-    [Fact]
+    [LinuxFact]
     public void FailedCurrentRunDoesNotFallBackToLegacyOrRunTwice()
     {
         if (!OperatingSystem.IsLinux()) return;
@@ -103,7 +103,7 @@ public class InterpreterTests
         Assert.Single(File.ReadAllLines(fake.Cwd));
     }
 
-    [Fact]
+    [LinuxFact]
     public void InPlaceRestartLogsExitAndKeepsTheOwningShell()
     {
         if (!OperatingSystem.IsLinux()) return;
@@ -128,7 +128,7 @@ public class InterpreterTests
     /// itself but is not yet waiting at its prompt when the wake arrives, the window in which bash only notes a HUP.
     /// On CI runners a cold disk opened the same window.
     /// </summary>
-    [Theory]
+    [LinuxTheory]
     [InlineData(false)]
     [InlineData(true)]
     public async Task RealPtyRestartsInterpreterInPlaceAndClosesItsShell(bool slowPrompt)

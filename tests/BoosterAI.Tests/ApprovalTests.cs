@@ -95,7 +95,7 @@ public sealed class ApprovalTests : IDisposable
     }
 
     /// <summary>The hook commands as Claude runs them (sh -c, the hook input on stdin): approval with its message, resumed once.</summary>
-    [Fact]
+    [LinuxFact]
     public void HooksLogTheApprovalAndItsAnswerOnce()
     {
         if (!OperatingSystem.IsLinux()) return;

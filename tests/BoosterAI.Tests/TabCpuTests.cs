@@ -262,7 +262,7 @@ public class TabCpuTests(Xunit.Abstractions.ITestOutputHelper output)
     /// A real tab (tab-lib.sh under a PTY, as in the restart tests) whose CLI first waits quietly, then runs a busy child
     /// (yes), then a quiet one (sleep): only the busy phase counts as working, named after yes, and the tab returns to idle.
     /// </summary>
-    [Fact]
+    [LinuxFact]
     public void RealTabTreeIsWorkingOnlyWhileAChildBurnsCpu()
     {
         if (!OperatingSystem.IsLinux() || !File.Exists("/usr/bin/script") || !File.Exists("/usr/bin/mkfifo")) return;

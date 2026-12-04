@@ -62,7 +62,7 @@ public class LauncherTests
         Assert.DoesNotContain("eval", script);
     }
 
-    [Fact]
+    [LinuxFact]
     public void DoubleQuotesSurviveTabScriptQuoting()
     {
         if (OperatingSystem.IsWindows()) return; // The actual scripts run in Linux/WSL.
@@ -279,7 +279,7 @@ public class LauncherTests
             Assert.Contains(command, string.Join(" ", Launcher.LinuxCommands([tab], term, null, [null], 0, resume: true).Single().Args));
     }
 
-    [Theory]
+    [LinuxTheory]
     [InlineData("claude", "--continue", "", "/orkester")]
     [InlineData("claude", "--continue", "all of it", "/orkester\nall of it")]
     [InlineData("codex", "resume\n--last\n-c\ntui.auto_recap=false", "", "/orkester")]
@@ -500,7 +500,7 @@ public class PathMappingTests
         Assert.Equal(@"C:\x", PathMapping.StartFolder("/mnt/c/x", "Ubuntu"));
     }
 
-    [Fact]
+    [LinuxFact(LinuxOnly.Behaviour)]
     public void LinuxHomeBecomesTilde()
     {
         if (OperatingSystem.IsWindows()) return;
@@ -739,7 +739,7 @@ kill $PID 2>/dev/null || true
     [Fact]
     public void PtyxisIsTriedFirstByAuto() => Assert.Equal("ptyxis", Launcher.LinuxTerminals[1]);
 
-    [Fact]
+    [LinuxFact(LinuxOnly.Behaviour)]
     public void LaunchFailsGracefullyWhenTerminalCannotBeStarted()
     {
         if (OperatingSystem.IsWindows()) return;

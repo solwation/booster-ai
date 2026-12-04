@@ -15,7 +15,7 @@ public class TabTitlesTests
             Assert.Equal(["-d", "Example Distro", "--exec", "bash"], command.ArgumentList.Take(4));
     }
 
-    [Fact]
+    [LinuxFact]
     public async Task LivePtyIsCorrectedDuringRunAndStaleIdentityIsIgnored()
     {
         if (!OperatingSystem.IsLinux() || !File.Exists("/usr/bin/script")) return;

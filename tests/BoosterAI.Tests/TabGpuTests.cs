@@ -174,7 +174,7 @@ public sealed class TabGpuTests : IDisposable
         }
     }
 
-    [Fact]
+    [LinuxFact(LinuxOnly.FileSystem)]
     public void DrmScanReadsTheTabsDescriptorsOnly()
     {
         if (OperatingSystem.IsWindows()) return; // symbolic links to device paths need a Linux file system

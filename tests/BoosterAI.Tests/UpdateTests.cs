@@ -170,7 +170,7 @@ public class UpdateTests
         Assert.Equal(expected, UpdateLogic.IsInstalledCopy(path, windows, @"C:\Users\u\AppData\Local", @"C:\Users\u"));
     }
 
-    [Theory]
+    [LinuxTheory(LinuxOnly.Behaviour)]
     [InlineData("/home/u/.local/bin/BoosterAI", true)]
     [InlineData("/home/u/.local/bin/../bin/BoosterAI", true)]
     [InlineData("/home/u/.local/bin/boosterai", false)]
@@ -298,7 +298,7 @@ public class UpdateTests
     }
 
     /// <summary>Runs the real bash helper against a fake install: it waits for the process, then swaps the binary.</summary>
-    [Fact]
+    [LinuxFact]
     public void LinuxHelperSwapsAfterTheProcessExits()
     {
         if (OperatingSystem.IsWindows()) return;

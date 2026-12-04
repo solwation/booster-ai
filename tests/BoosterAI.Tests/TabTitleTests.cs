@@ -30,7 +30,7 @@ public class TabTitleTests
     /// foreground process group is a bash rather than script (Ptyxis would append "— script --quiet ..." to the name).
     /// A fake claude on PATH reports what it sees; job control is on, as in a tab's interactive shell.
     /// </summary>
-    [Fact]
+    [LinuxFact]
     public void CliStartSetsTheTitleUnderAShellLeader()
     {
         if (!OperatingSystem.IsLinux() || !File.Exists("/usr/bin/script")) return;
@@ -71,7 +71,7 @@ public class TabTitleTests
     /// #281: after BoosterAI rewrites the tab's title file for a rename, the tab's shell sets the new name at the next CLI
     /// start or exit and at its prompt, in a real pty, instead of the name it was started with.
     /// </summary>
-    [Fact]
+    [LinuxFact]
     public void ShellTakesTheRenamedTitleFromTheTitleFile()
     {
         if (!OperatingSystem.IsLinux() || !File.Exists("/usr/bin/script")) return;
@@ -108,7 +108,7 @@ public class TabTitleTests
     }
 
     /// <summary>The idle shell's prompt repeats the name literally: no expansion, no control characters.</summary>
-    [Fact]
+    [LinuxFact]
     public void PromptTitleIsLiteral()
     {
         if (!OperatingSystem.IsLinux()) return;

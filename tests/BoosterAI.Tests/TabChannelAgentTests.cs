@@ -234,7 +234,7 @@ public class TabChannelAgentTests
         return result.GetProperty("content")[0].GetProperty("text").GetString()!;
     }
 
-    [Fact]
+    [LinuxFact]
     public void McpHandshakeListsAndCallsTheTools()
     {
         if (!Available) return;
@@ -303,7 +303,7 @@ public class TabChannelAgentTests
     }
 
     /// <summary>#275: a notice BoosterAI leaves in tabN.notice comes with the next tool result once, and is recorded as read.</summary>
-    [Fact]
+    [LinuxFact]
     public void ANoticeComesWithTheNextToolResultOnce()
     {
         if (!Available) return;
@@ -338,7 +338,7 @@ public class TabChannelAgentTests
         finally { TestShell.StopLeftovers(root); Directory.Delete(root, recursive: true); }
     }
 
-    [Fact]
+    [LinuxFact]
     public void ACancelledAskStopsWaiting()
     {
         if (!Available) return;
@@ -377,7 +377,7 @@ public class TabChannelAgentTests
         finally { if (!p.HasExited) p.Kill(entireProcessTree: true); }
     }
 
-    [Fact]
+    [LinuxFact]
     public void TheCommandReportsAsksAndExplainsMissingSetup()
     {
         if (!Available) return;
@@ -406,7 +406,7 @@ public class TabChannelAgentTests
     /// PATH, starts the MCP server from its --mcp-config like Claude Code does, reports a status, asks, and records the
     /// answer that BoosterAI's side (TabSession.Answer) wrote.
     /// </summary>
-    [Fact]
+    [LinuxFact]
     public void ATabWithTheChannelOnReportsAndAsksOnAPseudoTerminal()
     {
         if (!Available || !File.Exists("/usr/bin/script")) return;
@@ -583,7 +583,7 @@ json.dump(out, open(os.environ["BS_RESULT"], "w"))
         finally { if (!p.HasExited) p.Kill(entireProcessTree: true); }
     }
 
-    [Fact]
+    [LinuxFact]
     public void TheReminderHookRemindsOncePerThresholdAndOtherwiseStaysSilent()
     {
         if (!OperatingSystem.IsLinux()) return;

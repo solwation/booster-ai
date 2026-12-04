@@ -180,7 +180,7 @@ public class CloseAllTests
         finally { operation?.Cancel(); Directory.Delete(root, true); }
     }
 
-    [Fact]
+    [LinuxFact]
     public void RealSaveScriptRunsTheContinuationAndLogsItsOwnExit()
     {
         if (!OperatingSystem.IsLinux()) return;
@@ -221,7 +221,7 @@ public class CloseAllTests
         Assert.DoesNotContain("wt.exe", script);
     }
 
-    [Fact]
+    [LinuxFact]
     public void RealCloseStopsTheRecordedShellButPreservesAnUnrelatedProcess()
     {
         if (!OperatingSystem.IsLinux()) return;
@@ -250,7 +250,7 @@ public class CloseAllTests
             Directory.Delete(root, true);
         }
     }
-    [Theory]
+    [LinuxTheory]
     [InlineData(false)]
     [InlineData(true)]
     public void RealPtyRunsQueuedSaveAfterStoppingTheOriginalCliThenClosesOnlyItsTab(bool stopBeforeChildStarts)
@@ -335,7 +335,7 @@ public class CloseAllTests
         }
     }
 
-    [Fact]
+    [LinuxFact]
     public void StopWaitsForTheCliToTakeTheForegroundInsteadOfFailing()
     {
         if (!OperatingSystem.IsLinux() || !File.Exists("/usr/bin/script")) return;

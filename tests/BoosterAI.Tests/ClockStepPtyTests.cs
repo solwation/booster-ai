@@ -28,7 +28,7 @@ if _clock:
     time.time = _stepped
 """;
 
-    [Fact]
+    [LinuxFact]
     public void ASplitReplyStaysAReplyAndALoneEscapeIsAKeyHoweverTheClockSteps()
     {
         if (!Available) return;
@@ -81,7 +81,7 @@ if _clock:
         tab.Close();
     }
 
-    [Theory]
+    [LinuxTheory]
     [InlineData(13)]
     [InlineData(-13)]
     [InlineData(100_000)]

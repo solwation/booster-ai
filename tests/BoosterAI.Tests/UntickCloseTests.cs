@@ -217,7 +217,7 @@ public class UntickCloseTests
             Assert.DoesNotContain("startas inte om", Loc.Table(language)["tab.open.alive"]);
     }
 
-    [Fact]
+    [LinuxFact]
     public async Task ASingleCloseRefusesAConversationAnotherOpenTabSharesAndAsksForAttention()
     {
         if (!OperatingSystem.IsLinux()) return;

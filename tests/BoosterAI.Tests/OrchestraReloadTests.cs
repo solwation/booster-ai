@@ -100,7 +100,7 @@ public class OrchestraReloadTests
         finally { TestShell.StopLeftovers(root); Directory.Delete(root, true); }
     }
 
-    [Fact]
+    [LinuxFact(LinuxOnly.FileSystem)]
     public void ClickQueuesOnlyTheCorrectTabAndRejectsDoubleClickAndStaleBusy()
     {
         if (!OperatingSystem.IsLinux()) return;
@@ -144,7 +144,7 @@ public class OrchestraReloadTests
 
 public class OrchestraReloadPtyTests
 {
-    [Theory]
+    [LinuxTheory]
     [InlineData("valid")]
     [InlineData("busy")]
     [InlineData("draft")]

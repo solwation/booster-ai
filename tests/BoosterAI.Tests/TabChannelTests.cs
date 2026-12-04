@@ -283,7 +283,7 @@ public class TabChannelTests
     }
 
     /// <summary>tab-lib.sh's bs_cli logs the events file's size: 0 without one, then its byte count.</summary>
-    [Fact]
+    [LinuxFact]
     public void TheTabLibLogsTheEventsSizeAtCliStart()
     {
         if (!OperatingSystem.IsLinux()) return;

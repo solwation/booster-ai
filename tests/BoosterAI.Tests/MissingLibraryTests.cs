@@ -6,7 +6,7 @@ public class MissingLibraryTests
 {
     private static string Quote(string value) => "'" + value.Replace("'", "'\\''") + "'";
 
-    [Theory]
+    [LinuxTheory]
     [InlineData("claude", "interactive")]
     [InlineData("codex", "interactive")]
     [InlineData("agy", "interactive")]

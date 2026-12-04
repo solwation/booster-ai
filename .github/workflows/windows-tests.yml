@@ -1,0 +1,33 @@
+name: Windows tests
+
+# The test suite on Windows (#377): local Windows runs can be blocked by Smart App Control, and the release
+# build tests on Linux only. Runs on every push to main, by hand, and from release.yml before anything is published.
+# The runner has no WSL distro: tests that need a Linux shell or file system are reported as skipped
+# (LinuxFact/LinuxTheory in tests/BoosterAI.Tests/LinuxOnly.cs) and run in the Linux test run instead.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Test
+        run: dotnet test tests/BoosterAI.Tests -c Release --logger "console;verbosity=normal" --logger "trx;LogFileName=windows.trx" --results-directory TestResults
+      - name: Test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-test-results
+          path: TestResults
+          if-no-files-found: ignore

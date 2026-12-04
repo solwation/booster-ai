@@ -320,7 +320,7 @@ public sealed class AdvisorTests : IDisposable
         finally { settings.Close(); }
     });
 
-    [Theory]
+    [LinuxTheory]
     [InlineData("off", "sonnet", "1")]
     [InlineData("opus", "opus", "1")]
     [InlineData("opus", "sonnet", "unset")]
