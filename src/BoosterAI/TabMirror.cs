@@ -186,6 +186,12 @@ public sealed class TabMirror(string directory, string id) : IDisposable
         return token;
     }
 
+    /// <summary>
+    /// An "alive" line, which bs_pty ignores but which keeps it looking for tabN.term every 0.05 s instead of every 0.5 s (it slows
+    /// down 30 s after it last found the file): a view that is open writes it every 20 s, so the first key after a pause is quick too.
+    /// </summary>
+    public void KeepAlive() => Queue("alive", size: false);
+
     /// <summary>Whether something waits to be written to tabN.term.</summary>
     public bool Pending { get { lock (_gate) return _pending.Count > 0; } }
 

@@ -1,0 +1,198 @@
+using System.Diagnostics;
+
+namespace BoosterAI;
+
+/// <summary>
+/// The embedded terminal view of one tab (#367): plays the tab's mirror (#366) into a <see cref="TerminalEmulator"/> and sends keys,
+/// pastes and, while BoosterAI hides the WSL windows (#368), the view's own size to the CLI. <see cref="Poll"/> (the view's timer, about
+/// 30 times a second) attaches and follows the mirror:
+/// <list type="bullet">
+/// <item>The mirror file still holds the CLI's output from its start (base 0, under 1 MiB): it is replayed, so the screen and the
+/// scrollback are exact, and the view goes on from its end.</item>
+/// <item>Older output was cut away: the emulator starts empty, the view asks the CLI to redraw (a one-column size bump) and plays from
+/// the offset bs_pty names for that redraw; after <see cref="RedrawWait"/> without an answer it plays what the file holds.</item>
+/// <item>A gap (the file was cut back past the view, or a new CLI started) starts over the same way.</item>
+/// </list>
+/// The emulator always has the CLI's size from the mirror's header. Not thread-safe: the UI thread drives it.
+/// </summary>
+public sealed class TerminalViewModel : Observable, IDisposable
+{
+    public static readonly TimeSpan RedrawWait = TimeSpan.FromSeconds(3);
+    /// <summary>How often the view writes an "alive" line, so bs_pty keeps looking for keys every 0.05 s (it slows down after 30 s).</summary>
+    public static readonly TimeSpan KeepAliveEvery = TimeSpan.FromSeconds(20);
+    /// <summary>At most this much output is played per poll, so a burst never stalls the window.</summary>
+    public const int MaxPerPoll = 512 * 1024;
+
+    private readonly Func<TabMirror?> _open;
+    private readonly Func<long> _now;
+    private TabMirror? _mirror;
+    private MirrorPosition? _at;
+    private string? _redraw;
+    private long _redrawSince, _lastAlive, _lastLook;
+    private (int Cols, int Rows)? _sentSize;
+    private bool _ownsSize, _disposed;
+
+    /// <param name="open">The tab's mirror, or null when it has none (<see cref="TabSession.Mirror"/>); asked again while there is none.</param>
+    /// <param name="clock">Milliseconds on a monotonic clock (tests replace it).</param>
+    public TerminalViewModel(TabViewModel? tab, Func<TabMirror?> open, Func<long>? clock = null)
+    {
+        Tab = tab;
+        _open = open;
+        _now = clock ?? (() => Stopwatch.GetTimestamp() * 1000 / Stopwatch.Frequency);
+        _lastLook = long.MinValue;
+    }
+
+    /// <summary>The view of <paramref name="tab"/>'s mirror in its current session.</summary>
+    public static TerminalViewModel For(TabViewModel tab) =>
+        new(tab, () => tab.Session is { } session && tab.TrackId is { } id ? session.Mirror(id) : null);
+
+    public TabViewModel? Tab { get; }
+    public TerminalEmulator Emulator { get; } = new();
+
+    public string Title => Tab?.Name.Trim() ?? "";
+    public string AgentText => Tab is null ? "" : Loc.Display("llm", Tab.Llm);
+
+    /// <summary>The tab has a mirror the view follows (false: an older tab-lib.sh, no bs_pty, or no CLI running).</summary>
+    public bool HasMirror => _mirror is not null;
+    public bool NoMirror => !HasMirror;
+
+    /// <summary>Attached and showing the CLI's screen (false while it waits for the first redraw).</summary>
+    public bool IsLive { get; private set; }
+
+    /// <summary>
+    /// The view sets the CLI's size (BoosterAI hides the WSL windows, so the view is the only surface): <see cref="ViewSize"/> sends it.
+    /// Turning it off gives the CLI the tab terminal's own size back.
+    /// </summary>
+    public bool OwnsSize
+    {
+        get => _ownsSize;
+        set
+        {
+            if (_ownsSize == value) return;
+            _ownsSize = value;
+            if (!value) Release();
+            Raise();
+        }
+    }
+
+    /// <summary>The cells that fit the view; sent to the CLI while <see cref="OwnsSize"/> (and only when they changed).</summary>
+    public void ViewSize(int cols, int rows)
+    {
+        if (!_ownsSize || _mirror is null || cols < 1 || rows < 1 || _sentSize == (cols, rows)) return;
+        _sentSize = (cols, rows);
+        _mirror.SetSize(Math.Min(cols, 4000), Math.Min(rows, 1000));
+    }
+
+    private void Release()
+    {
+        if (_sentSize is null) return;
+        _sentSize = null;
+        _mirror?.ReleaseSize();
+    }
+
+    /// <summary>Keys for the CLI (already encoded, <see cref="TerminalInput"/>).</summary>
+    public void Send(string keys)
+    {
+        if (_mirror is null || keys.Length == 0) return;
+        _mirror.SendText(keys);
+        _lastAlive = _now();
+    }
+
+    /// <summary>Pasted text, bracketed when the CLI turned bracketed paste on (mode 2004).</summary>
+    public void Paste(string text)
+    {
+        if (_mirror is null || text.Length == 0) return;
+        _mirror.Paste(text, Emulator.BracketedPaste);
+        _lastAlive = _now();
+    }
+
+    /// <summary>Follows the mirror; true when the screen changed.</summary>
+    public bool Poll()
+    {
+        if (_disposed) return false;
+        var now = _now();
+        if (_mirror is null)
+        {
+            // Look for a mirror once a second: a CLI that starts later (an in-place restart) gets one.
+            if (now - _lastLook < 1000) return false;
+            _lastLook = now;
+            if (_open() is not { } mirror) return false;
+            _mirror = mirror;
+            Raise(nameof(HasMirror));
+            Raise(nameof(NoMirror));
+            if (_ownsSize && _sentSize is { } size) { _sentSize = null; ViewSize(size.Cols, size.Rows); }
+        }
+        if (now - _lastAlive >= KeepAliveEvery.TotalMilliseconds)
+        {
+            _lastAlive = now;
+            _mirror.KeepAlive();
+        }
+        if (_at is null) Attach(now);
+        if (_at is null) return false;
+        var version = Emulator.Version;
+        var played = 0;
+        while (played < MaxPerPoll && _mirror.Read(_at, MaxPerPoll - played) is { } chunk)
+        {
+            if (chunk.Gap)
+            {
+                // Output the view never saw: start over from a redraw (or the new CLI's start).
+                _at = null;
+                Attach(now);
+                if (_at is null) break;
+                continue;
+            }
+            Emulator.Resize(chunk.Header.Cols, chunk.Header.Rows);
+            if (chunk.Data.Length == 0) break;
+            Emulator.Feed(chunk.Data);
+            played += chunk.Data.Length;
+            _at = chunk.Next;
+        }
+        return Emulator.Version != version;
+    }
+
+    private void Attach(long now)
+    {
+        if (_mirror?.ReadHeader() is not { } header) return;
+        if (_redraw is not null)
+        {
+            if (_mirror.RedrawStart(_redraw) is { } start && start.Stream == header.Stream)
+            {
+                Start(header, start);
+                return;
+            }
+            if (now - _redrawSince < RedrawWait.TotalMilliseconds) return;
+            // No answer: play what the file holds, which is better than nothing.
+            Start(header, new MirrorPosition(header.Stream, header.Base));
+            return;
+        }
+        if (header.Base == 0)
+        {
+            Start(header, new MirrorPosition(header.Stream, 0));
+            return;
+        }
+        Emulator.Reset();
+        Emulator.Resize(header.Cols, header.Rows);
+        _redraw = _mirror.RequestRedraw();
+        _redrawSince = now;
+        _lastAlive = now;
+        if (IsLive) { IsLive = false; Raise(nameof(IsLive)); }
+    }
+
+    private void Start(MirrorHeader header, MirrorPosition at)
+    {
+        _redraw = null;
+        Emulator.Reset();
+        Emulator.Resize(header.Cols, header.Rows);
+        _at = at;
+        if (!IsLive) { IsLive = true; Raise(nameof(IsLive)); }
+    }
+
+    public void Dispose()
+    {
+        if (_disposed) return;
+        Release();
+        // Not disposed: a "size release" that could not be written yet stays with the mirror's retry timer, which stops by itself.
+        _mirror?.Flush();
+        _disposed = true;
+    }
+}

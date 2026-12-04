@@ -1,0 +1,314 @@
+using Avalonia.Input;
+using Avalonia.Media;
+using BoosterAI;
+using Xunit;
+
+namespace BoosterAI.Tests;
+
+/// <summary>
+/// The embedded terminal view's emulator (#367): the VT/xterm sequences the agent CLIs use (cursor, erase, scroll regions, colours,
+/// alternate screen, wide characters, synchronized output, scrollback), a recording of Claude Code, the key encoding and the
+/// theme colours with their contrast rule.
+/// </summary>
+public sealed class TerminalEmulatorTests
+{
+    private const string E = "\u001b";
+
+    private static TerminalEmulator Term(string feed, int cols = 20, int rows = 5)
+    {
+        var t = new TerminalEmulator(cols, rows);
+        t.Feed(feed);
+        return t;
+    }
+
+    [Fact]
+    public void TextWrapsAndTheCursorMovesAsXtermDoes()
+    {
+        var t = Term("hello\r\nworld");
+        Assert.Equal("hello\nworld\n\n\n", t.ScreenText());
+        Assert.Equal((5, 1), (t.CursorX, t.CursorY));
+        // CUP is 1-based, CUU/CUD/CUF/CUB stop at the edges, CHA and VPA set one axis.
+        t.Feed(E + "[3;4HX" + E + "[10AY" + E + "[2BZ" + E + "[100C!" + E + "[1G<" + E + "[5d_");
+        Assert.Equal("hellY", t.Line(0).Text());
+        Assert.Equal("<  X Z", t.Line(2).Text(0, 6));
+        Assert.Equal("!", t.Line(2).Text(19));
+        Assert.Equal(" _", t.Line(4).Text());
+        // Autowrap: the 21st character goes to the next line, which is marked as a continuation.
+        var w = Term(new string('a', 20) + "b");
+        Assert.Equal(new string('a', 20), w.Line(0).Text());
+        Assert.True(w.Line(0).Wrapped);
+        Assert.Equal("b", w.Line(1).Text());
+        // Save and restore (ESC 7 / ESC 8 and CSI s / CSI u), backspace and tab stops.
+        var s = Term("ab" + E + "7" + E + "[4;1Hzz" + E + "8c\bd\tx");
+        Assert.Equal("abd     x", s.Line(0).Text());
+    }
+
+    [Fact]
+    public void EraseInsertAndDeleteWorkOnCharactersAndLines()
+    {
+        var t = Term("0123456789\r\nabcdefghij\r\nABCDEFGHIJ", cols: 10, rows: 4);
+        t.Feed(E + "[1;5H" + E + "[K"); // to the end of the line
+        Assert.Equal("0123", t.Line(0).Text());
+        t.Feed(E + "[2;5H" + E + "[1K"); // to the start, the cursor's cell included
+        Assert.Equal("     fghij", t.Line(1).Text());
+        t.Feed(E + "[3;3H" + E + "[2P" + E + "[1@" + E + "[2X"); // delete 2, insert 1 blank, erase 2
+        Assert.Equal("AB  FGHIJ", t.Line(2).Text());
+        t.Feed(E + "[2;1H" + E + "[L"); // insert a line: the last one falls off
+        Assert.Equal("0123\n\n     fghij\nAB  FGHIJ", t.ScreenText());
+        t.Feed(E + "[1;1H" + E + "[2M"); // delete two lines
+        Assert.Equal("     fghij\nAB  FGHIJ\n\n", t.ScreenText());
+        t.Feed(E + "[2;3H" + E + "[J"); // below, from the cursor
+        Assert.Equal("     fghij\nAB\n\n", t.ScreenText());
+        t.Feed(E + "[2J");
+        Assert.Equal("\n\n\n", t.ScreenText());
+        // An erase takes the current background (BCE).
+        t.Feed(E + "[44m" + E + "[2K");
+        Assert.Equal(TermColor.Index(4), t.Line(1).Cells[0].Bg);
+    }
+
+    [Fact]
+    public void AScrollRegionScrollsOnlyItsLinesAndTheTopOfTheScreenGoesToTheScrollback()
+    {
+        var t = Term("1\r\n2\r\n3\r\n4\r\n5", cols: 5, rows: 5);
+        t.Feed(E + "[2;4r" + E + "[4;1H\nX");
+        Assert.Equal("1\n3\n4\nX\n5", t.ScreenText());
+        Assert.Equal(0, t.ScrollbackCount);
+        t.Feed(E + "[2;1H" + E + "MY"); // reverse index at the region's top scrolls it down
+        Assert.Equal("1\nY\n3\n4\n5", t.ScreenText());
+        t.Feed(E + "[r" + E + "[5;1H\n\n");
+        Assert.Equal(2, t.ScrollbackCount);
+        Assert.Equal("1", t.Line(-2).Text());
+        Assert.Equal("Y", t.Line(-1).Text());
+        // ED 3 clears the scrollback (Claude Code clears with ESC [2J ESC [3J).
+        t.Feed(E + "[3J");
+        Assert.Equal(0, t.ScrollbackCount);
+    }
+
+    [Fact]
+    public void SgrSetsSixteen256AndTrueColoursAndTheAttributes()
+    {
+        var t = Term(E + "[1;3;4;31;42mA" + E + "[22;23;24;39;49;7mB" + E + "[0;38;5;208;48;5;17mC" + E + "[38;2;10;20;30;48:2::40:50:60mD"
+            + E + "[38:5:99m" + E + "[93;104mE" + E + "[2;9mF" + E + "[mG");
+        var c = t.Line(0).Cells;
+        Assert.Equal((TermColor.Index(1), TermColor.Index(2), CellFlags.Bold | CellFlags.Italic | CellFlags.Underline), (c[0].Fg, c[0].Bg, c[0].Flags));
+        Assert.Equal((TermColor.Default, TermColor.Default, CellFlags.Inverse), (c[1].Fg, c[1].Bg, c[1].Flags));
+        Assert.Equal((TermColor.Index(208), TermColor.Index(17)), (c[2].Fg, c[2].Bg));
+        Assert.Equal((TermColor.Rgb(10, 20, 30), TermColor.Rgb(40, 50, 60)), (c[3].Fg, c[3].Bg));
+        Assert.Equal((TermColor.Index(11), TermColor.Index(12)), (c[4].Fg, c[4].Bg));
+        Assert.Equal(CellFlags.Dim | CellFlags.Strike, c[5].Flags);
+        Assert.Equal((TermColor.Default, CellFlags.None), (c[6].Fg, c[6].Flags));
+        // CSI > 4;2 m (modifyOtherKeys) is no SGR.
+        var k = Term(E + "[31m" + E + "[>4;2mx");
+        Assert.Equal(TermColor.Index(1), k.Line(0).Cells[0].Fg);
+    }
+
+    [Fact]
+    public void TheAlternateScreenKeepsTheMainScreenAndItsCursor()
+    {
+        var t = Term("main\r\nline", cols: 10, rows: 3);
+        t.Feed(E + "[?1049h");
+        Assert.True(t.AltScreen);
+        Assert.Equal("\n\n", t.ScreenText());
+        t.Feed(E + "[2;2Hfull screen");
+        t.Feed(E + "[?1049l");
+        Assert.False(t.AltScreen);
+        Assert.Equal("main\nline\n", t.ScreenText());
+        Assert.Equal((4, 1), (t.CursorX, t.CursorY));
+        // Scrolling on the alternate screen never fills the scrollback.
+        t.Feed(E + "[?1049h\n\n\n\n\n" + E + "[?1049l");
+        Assert.Equal(0, t.ScrollbackCount);
+        // 47 switches without clearing; 1047 clears.
+        t.Feed(E + "[?47hX" + E + "[?47l" + E + "[?47h");
+        Assert.Contains("X", t.ScreenText());
+        t.Feed(E + "[?1047l" + E + "[?1047h");
+        Assert.DoesNotContain("X", t.ScreenText());
+    }
+
+    [Fact]
+    public void WideAndCombiningCharactersTakeTheirCells()
+    {
+        var t = Term("a漢b😀c", cols: 10, rows: 2);
+        var c = t.Line(0).Cells;
+        Assert.Equal(("a", 1), (c[0].Text, c[0].Width));
+        Assert.Equal(("漢", 2), (c[1].Text, c[1].Width));
+        Assert.Equal(0, c[2].Width);
+        Assert.Equal("b", c[3].Text);
+        Assert.Equal(("😀", 2), (c[4].Text, c[4].Width));
+        Assert.Equal("c", c[6].Text);
+        Assert.Equal(7, t.CursorX);
+        Assert.Equal("a漢b😀c", t.Line(0).Text());
+        // A combining accent joins the letter before it; Claude Code's ⏺ and box drawing are one cell.
+        var m = Term("éx⏺─", cols: 10, rows: 1);
+        Assert.Equal("é", m.Line(0).Cells[0].Text);
+        Assert.Equal("x", m.Line(0).Cells[1].Text);
+        Assert.Equal(4, m.CursorX);
+        // A wide character that does not fit at the end of the line goes to the next; overwriting half of one clears it.
+        var w = Term("123456789漢", cols: 10, rows: 2);
+        Assert.Equal("123456789", w.Line(0).Text());
+        Assert.Equal("漢", w.Line(1).Text());
+        w.Feed(E + "[2;2Hx");
+        Assert.Equal(" x", w.Line(1).Text());
+        // UTF-8 split across two feeds, and an invalid byte.
+        var u = new TerminalEmulator(10, 1);
+        u.Feed([0xE6, 0xBC]);
+        u.Feed([0xA2, 0xFF, (byte)'!']);
+        Assert.Equal("漢�!", u.Line(0).Text());
+    }
+
+    [Fact]
+    public void ModesTheViewNeedsAreTracked()
+    {
+        var t = Term(E + "[?1h" + E + "[?2004h" + E + "[?2026h" + E + "[?25l" + E + "[?1002h" + E + "[?1006h" + E + "=" + E + "]0;Atlas" + "\u0007");
+        Assert.True(t.AppCursorKeys && t.BracketedPaste && t.SyncOutput && t.AppKeypad && t.SgrMouse);
+        Assert.False(t.CursorVisible);
+        Assert.Equal(1002, t.MouseMode);
+        Assert.Equal("Atlas", t.Title);
+        t.Feed(E + "[?1l" + E + "[?2004l" + E + "[?2026l" + E + "[?25h" + E + "[?1002l" + E + ">" + E + "]2;Boreal" + E + "\\");
+        Assert.False(t.AppCursorKeys || t.BracketedPaste || t.SyncOutput || t.AppKeypad);
+        Assert.True(t.CursorVisible);
+        Assert.Equal(0, t.MouseMode);
+        Assert.Equal("Boreal", t.Title);
+        // DCS and APC strings, and the kitty keyboard push (CSI > 5 u), leave nothing on the screen.
+        var s = Term(E + "P1$r0m" + E + "\\" + E + "_Gignored" + E + "\\" + E + "[>5u" + E + "[<u" + "ok");
+        Assert.Equal("ok", s.Line(0).Text());
+        // DEC special graphics: ESC ( 0 draws lines, ESC ( B goes back.
+        var g = Term(E + "(0lqk" + E + "(Bq");
+        Assert.Equal("┌─┐q", g.Line(0).Text());
+    }
+
+    [Fact]
+    public void ASmallerScreenKeepsTheCursorLineAndMovesTheTopIntoTheScrollback()
+    {
+        var t = Term("1\r\n2\r\n3\r\n4\r\n5", cols: 10, rows: 5);
+        t.Resize(8, 3);
+        Assert.Equal("3\n4\n5", t.ScreenText());
+        Assert.Equal(2, t.ScrollbackCount);
+        Assert.Equal((1, 2), (t.CursorX, t.CursorY));
+        t.Resize(12, 4);
+        Assert.Equal("3\n4\n5\n", t.ScreenText());
+        Assert.Equal(12, t.Line(0).Cells.Length);
+    }
+
+    /// <summary>Claude Code 2.1.336's start screen (its folder trust dialog), recorded by a real bs_pty at 100 x 30.</summary>
+    [Fact]
+    public void ClaudeCodesRecordedStartScreenPlaysBack()
+    {
+        var t = new TerminalEmulator(100, 30);
+        t.Feed(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "Fixtures", "claude-trust.ansi")));
+        var screen = t.ScreenText();
+        Assert.Contains("Accessing workspace:", screen);
+        Assert.Contains("/srv/atlas", screen);
+        Assert.Contains("Quick safety check: Is this a project you created or one you trust?", screen);
+        Assert.Contains(" ❯ No, exit\n   Yes, I trust this folder", screen);
+        // The recording ends with two Ctrl+C: the dialog's last frame and the message claude printed after it.
+        Assert.Contains("Claude Code didn't start because this folder isn't trusted.", screen);
+        // It turned bracketed paste and synchronized output off again as it exited.
+        Assert.False(t.BracketedPaste);
+        Assert.False(t.SyncOutput);
+        // The rule line is drawn in colour 220 across the width.
+        var rule = Enumerable.Range(0, 30).Select(t.Line).First(r => r.Text().StartsWith('─'));
+        Assert.Equal(TermColor.Index(220), rule.Cells[0].Fg);
+    }
+
+    [Theory]
+    [InlineData(Key.Enter, KeyModifiers.None, false, "\r")]
+    [InlineData(Key.Enter, KeyModifiers.Shift, false, "\u001b\r")]
+    [InlineData(Key.Enter, KeyModifiers.Control, false, "\n")]
+    [InlineData(Key.Escape, KeyModifiers.None, false, "\u001b")]
+    [InlineData(Key.Tab, KeyModifiers.None, false, "\t")]
+    [InlineData(Key.Tab, KeyModifiers.Shift, false, "\u001b[Z")]
+    [InlineData(Key.Back, KeyModifiers.None, false, "\u007f")]
+    [InlineData(Key.Back, KeyModifiers.Control, false, "\b")]
+    [InlineData(Key.Up, KeyModifiers.None, false, "\u001b[A")]
+    [InlineData(Key.Up, KeyModifiers.None, true, "\u001bOA")]
+    [InlineData(Key.Left, KeyModifiers.Control, true, "\u001b[1;5D")]
+    [InlineData(Key.Right, KeyModifiers.Shift | KeyModifiers.Alt, false, "\u001b[1;4C")]
+    [InlineData(Key.Home, KeyModifiers.None, false, "\u001b[H")]
+    [InlineData(Key.End, KeyModifiers.None, true, "\u001bOF")]
+    [InlineData(Key.Delete, KeyModifiers.None, false, "\u001b[3~")]
+    [InlineData(Key.PageUp, KeyModifiers.Control, false, "\u001b[5;5~")]
+    [InlineData(Key.F1, KeyModifiers.None, false, "\u001bOP")]
+    [InlineData(Key.F5, KeyModifiers.None, false, "\u001b[15~")]
+    [InlineData(Key.F12, KeyModifiers.Shift, false, "\u001b[24;2~")]
+    [InlineData(Key.C, KeyModifiers.Control, false, "\u0003")]
+    [InlineData(Key.A, KeyModifiers.Control | KeyModifiers.Shift, false, "\u0001")]
+    [InlineData(Key.Space, KeyModifiers.Control, false, "\0")]
+    [InlineData(Key.OemCloseBrackets, KeyModifiers.Control, false, "\u001d")]
+    [InlineData(Key.B, KeyModifiers.Alt, false, "\u001bb")]
+    [InlineData(Key.B, KeyModifiers.Alt | KeyModifiers.Shift, false, "\u001bB")]
+    [InlineData(Key.D2, KeyModifiers.Control | KeyModifiers.Alt, false, null)] // AltGr+2 types @ on a Swedish keyboard
+    [InlineData(Key.A, KeyModifiers.None, false, null)]
+    [InlineData(Key.A, KeyModifiers.Shift, false, null)]
+    public void KeysAreEncodedAsXtermSendsThem(Key key, KeyModifiers modifiers, bool appCursor, string? expected) =>
+        Assert.Equal(expected, TerminalInput.Encode(key, modifiers, appCursor));
+
+    [Fact]
+    public void TextInputCarriesOnlyPrintableText()
+    {
+        Assert.Equal("å@{", TerminalInput.Text("å@{"));
+        Assert.Null(TerminalInput.Text("\u0003"));
+        Assert.Null(TerminalInput.Text(""));
+    }
+
+    private static TerminalPalette Palette(string bg, string fg) =>
+        new(Color.Parse(bg), Color.Parse(fg), Color.Parse("#5B5FF2"), Color.Parse("#333366"),
+            Enumerable.Range(0, 16).Select(i => Color.FromRgb((byte)(i * 15), (byte)(i * 10), (byte)(255 - i * 15))).ToArray());
+
+    [Fact]
+    public void ColoursResolveAndTextStaysReadableOnItsBackground()
+    {
+        var dark = Palette("#14151B", "#F2F3F7");
+        Assert.Equal(Color.Parse("#14151B"), dark.Resolve(TermColor.Default, foreground: false));
+        Assert.Equal(Color.Parse("#F2F3F7"), dark.Resolve(TermColor.Default, foreground: true));
+        Assert.Equal(dark.Ansi[3], dark.Resolve(TermColor.Index(3), true));
+        Assert.Equal(Color.FromRgb(255, 135, 0), dark.Resolve(TermColor.Index(208), true));
+        Assert.Equal(Color.FromRgb(8, 8, 8), dark.Resolve(TermColor.Index(232), true));
+        Assert.Equal(Color.FromRgb(1, 2, 3), dark.Resolve(TermColor.Rgb(1, 2, 3), true));
+
+        // Dark text on the dark theme (Claude Code's colours for a light terminal) is lightened just enough; a readable colour stays.
+        var (fg, bg) = dark.Colors(new TermCell { Fg = TermColor.Rgb(30, 30, 40), Bg = TermColor.Default });
+        Assert.Equal(Color.Parse("#14151B"), bg);
+        Assert.InRange(TerminalPalette.Contrast(fg, bg), TerminalPalette.MinContrast, TerminalPalette.MinContrast + 0.5);
+        Assert.Equal(Color.FromRgb(255, 175, 0), dark.Colors(new TermCell { Fg = TermColor.Index(214), Bg = TermColor.Default }).Fg);
+        // White text on the light theme is darkened; the CLI's own background counts, and inverse swaps first.
+        var light = Palette("#FFFFFF", "#1B1D26");
+        var white = light.Colors(new TermCell { Fg = TermColor.Rgb(255, 255, 255), Bg = TermColor.Default }).Fg;
+        Assert.True(TerminalPalette.Contrast(white, Colors.White) >= TerminalPalette.MinContrast);
+        var onDarkRed = light.Colors(new TermCell { Fg = TermColor.Default, Bg = TermColor.Rgb(80, 0, 0) });
+        Assert.True(TerminalPalette.Contrast(onDarkRed.Fg, onDarkRed.Bg) >= TerminalPalette.MinContrast);
+        var inverse = light.Colors(new TermCell { Fg = TermColor.Default, Bg = TermColor.Default, Flags = CellFlags.Inverse });
+        Assert.Equal((Color.Parse("#FFFFFF"), Color.Parse("#1B1D26")), inverse);
+        // Dim text needs 3:1 only.
+        var dim = dark.Colors(new TermCell { Fg = TermColor.Default, Bg = TermColor.Default, Flags = CellFlags.Dim });
+        Assert.True(TerminalPalette.Contrast(dim.Fg, dim.Bg) >= TerminalPalette.MinDimContrast);
+        Assert.True(TerminalPalette.Contrast(dim.Fg, dim.Bg) < TerminalPalette.Contrast(dark.Foreground, dark.Background));
+    }
+
+    /// <summary>The theme's palette in both themes: black is dark and white light, and every ANSI colour reads on the background.</summary>
+    [Fact]
+    public void ThePaletteComesFromTheThemeTokensInBothThemes() => UiSession.Run(() =>
+    {
+        var app = Avalonia.Application.Current!;
+        var before = app.RequestedThemeVariant;
+        try
+        {
+            foreach (var (variant, background) in new[] { (Avalonia.Styling.ThemeVariant.Dark, "#14151B"), (Avalonia.Styling.ThemeVariant.Light, "#FFFFFF") })
+            {
+                app.RequestedThemeVariant = variant;
+                var p = TerminalPalette.FromTheme();
+                Assert.Equal(Color.Parse(background), p.Background);
+                Assert.Equal(((ISolidColorBrush)ThemeBrushes.Get("TextBrush")).Color, p.Foreground);
+                Assert.Equal(((ISolidColorBrush)ThemeBrushes.Get("DangerBrush")).Color, p.Ansi[1]);
+                Assert.True(TerminalPalette.Luminance(p.Ansi[0]) < TerminalPalette.Luminance(p.Ansi[7]));
+                Assert.True(TerminalPalette.Luminance(p.Ansi[8]) < TerminalPalette.Luminance(p.Ansi[15]) || variant == Avalonia.Styling.ThemeVariant.Light);
+                for (var i = 1; i < 16; i++)
+                {
+                    var (fg, bg) = p.Colors(new TermCell { Fg = TermColor.Index(i), Bg = TermColor.Default });
+                    Assert.True(TerminalPalette.Contrast(fg, bg) >= TerminalPalette.MinContrast, $"{variant} ANSI {i}");
+                }
+            }
+        }
+        finally { app.RequestedThemeVariant = before; }
+        return 0;
+    });
+}
