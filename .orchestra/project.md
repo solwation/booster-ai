@@ -21,7 +21,7 @@ an explicit `/orkester` or `$orkester` starts the queue session configured below
 | Exclusions | Pull requests, #1 and the `orkester` coordination label |
 | Labels | Exactly one of `priority: high`, `priority: medium`, `priority: low` (missing counts as medium); `in-progress` during active implementation/integration or canonical parent summaries, `integration-ready` for a finished handoff; retain `orkester: <stable-session-id>` during active work or its documented integration wait |
 | Ordering | high → medium → low, then `created_at`, then issue number |
-| Capacity | Follows the computer's load (#370): before every new dispatch run `python3 .orchestra/capacity.py`, which measures Windows CPU and free memory (via `powershell.exe`) and WSL load and `MemAvailable`, and prints `slots=N` (1–4; a failed measurement gives 2). Start another agent only while fewer than N are active, counting helpers and a conductor implementing/integrating; never stop a running agent because N fell. At least 1 while startable work exists. Note the measured line in the #1 status comment when it holds back or widens a dispatch. Integration-ready waits and parent summary labels use no slot |
+| Capacity | `auto (ceiling 4)`: before every new dispatch run `python3 .orchestra/shared/scripts/capacity.py --ceiling 4` (core [dynamic capacity](shared/ORCHESTRA.md#choose-the-smallest-useful-team), #370) and start another agent only while fewer than its `slots` are active, counting helpers and a conductor implementing/integrating; default thresholds, fallback 2. Never stop a running agent because the number fell; at least 1 while startable work exists. Integration-ready waits and parent summary labels use no slot |
 | Integration queue | #1 status comment and private checkpoint record integration owner, checkout (branch if applicable), exact revision, evidence and next action. Reconcile before dispatch/drain and at every poll; waiting handoffs are not new-worker work |
 | Mode | `/orkester`, with or without scope, starts a queue session; a single bounded pass only when explicitly asked |
 | Queue poll | Every 300 seconds during active work and idle; also before every new selection |
@@ -120,7 +120,7 @@ the repository; personal tabs live only in the user's local `config.json`.
 
 ## Shared version
 
-Shared release: **v0.16.0**, commit **2cf39f16db703fdd3f653c869300ce39bd75f7f2**, imported as a
+Shared release: **v0.17.0**, commit **c89a738ae9ef843ad30df524b8ff9629fca902d0**, imported as a
 squashed subtree at `.orchestra/shared`. Improve the core in
 `solwation/dirigenten-och-orkestern`, never in this subtree. At conductor startup and
 resume, check that repository's stable releases/tags against this pin (reuse a
