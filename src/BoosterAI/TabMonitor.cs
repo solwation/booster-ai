@@ -465,7 +465,7 @@ bs_run() {
 # Mirror (#366, both modes): every byte the CLI writes also goes to tabN.screen, a 128-byte header line (stream id, base offset,
 # the CLI's size, whether BoosterAI holds it, the last redraw) and the raw output after it, cut back to the header once it would
 # pass 1 MiB (the base then moves on, so a reader sees the gap). Written in batches (at most every 0.03 s or 64 KiB), never in the
-# way of the terminal: a write error only turns the mirror off (mirror-off). Every 0.05 s it looks for tabN.term, which BoosterAI
+# way of the terminal: a write error only turns the mirror off (mirror-off). Every 0.5 s (every 0.05 s for 30 s after the last one) it looks for tabN.term, which BoosterAI
 # writes atomically when it is absent: lines "keys <base64>" (written to the CLI at once, and counted as typed), "size <cols>
 # <rows>" (held: the tab's own size changes then wait), "size release" (back to the tab's size) and "redraw <token>" (the CLI's
 # width is bumped by one column for 0.2 s, so it draws its whole screen again; the header names the token and the mirror offset
@@ -633,12 +633,13 @@ def resize(ws):
         pass
 # control: take tabN.term (BoosterAI writes it only while it is absent, so deleting it after the read loses nothing) and apply it.
 def control():
-    global target, hold, dirty, redraw, bump
+    global target, hold, dirty, redraw, bump, active
     try:
         with open(ctl, "rb") as f:
             data = f.read()
     except OSError:
         return
+    active = time.monotonic()
     try:
         os.unlink(ctl)
     except OSError:
@@ -680,7 +681,7 @@ mirror = mfd is not None
 # focused: the last focus report logged (None: none yet).
 typed = unlogged = held_wall = 0.0
 focused = None
-held_at = logged = out_at = polled = flushed = -1e9
+held_at = logged = out_at = polled = flushed = active = -1e9
 held = b""
 due = []
 # The request file was deleted (drop) or looked for at checked, so a request found later is at most now - checked old.
@@ -691,7 +692,9 @@ if requests:
 try:
     tty.setraw(0)
     while True:
-        r = select.select(fds, [], [], 0.05 if mirror else 0.25 if requests or held or unlogged else None)[0]
+        # The mirror polls tabN.term every 0.05 s for 30 s after BoosterAI last wrote it (a view is open), else every 0.5 s.
+        fast = mirror and time.monotonic() - active < 30
+        r = select.select(fds, [], [], 0.05 if fast or mirror and mbuf else 0.25 if requests or held or unlogged else 0.5 if mirror else None)[0]
         if master in r:
             try:
                 b = os.read(master, 65536)
@@ -728,7 +731,7 @@ try:
                     ev("focus-in" if f else "focus-out")
         now = time.monotonic()
         if mirror:
-            if now - polled >= 0.05:
+            if now - polled >= (0.05 if now - active < 30 else 0.5):
                 polled = now
                 control()
             if bump is not None and now >= bump:

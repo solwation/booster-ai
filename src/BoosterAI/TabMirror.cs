@@ -42,7 +42,7 @@ public sealed record MirrorChunk(byte[] Data, MirrorPosition Next, bool Gap, Mir
 
 /// <summary>
 /// A tab's mirror channel (#366), BoosterAI's side: tab-lib.sh's bs_pty copies everything the CLI writes to tabN.screen and applies
-/// what BoosterAI writes to tabN.term within about 0.05 s. Plain files in the session folder, no port: on Windows the folder is on the
+/// what BoosterAI writes to tabN.term within about 0.05 s while a view is in use (0.5 s after 30 s without a command). Plain files in the session folder, no port: on Windows the folder is on the
 /// Windows side (WSL writes it through /mnt/c), where a FIFO cannot connect the two. Get one from <see cref="TabSession.Mirror"/>, which
 /// returns null for a tab without a mirror. A view follows the screen with <see cref="Read"/> from the position the previous read
 /// returned; one that opens late calls <see cref="RequestRedraw"/> and starts at <see cref="RedrawStart"/>. Keys, sizes and redraws
