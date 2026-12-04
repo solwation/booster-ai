@@ -1,0 +1,301 @@
+using System.Diagnostics;
+using System.Text;
+using BoosterAI;
+using Xunit;
+
+namespace BoosterAI.Tests;
+
+/// <summary>
+/// The mirror channel (#366): bs_pty copies the CLI's output to tabN.screen and takes keys, a size and redraws from tabN.term. The
+/// log flag, the header, reading with a cut-back file and a restarted stream, the control file's queue, and a real bs_pty on a
+/// pseudo-terminal under script (output, a key round trip, a held and released size, a redraw, and a hangup without leftovers).
+/// </summary>
+public sealed class TabMirrorTests(Xunit.Abstractions.ITestOutputHelper output) : IDisposable
+{
+    private readonly string _root = Directory.CreateTempSubdirectory("bs-mirror").FullName;
+
+    public void Dispose()
+    {
+        TestShell.StopLeftovers(_root);
+        Directory.Delete(_root, recursive: true);
+    }
+
+    [Fact]
+    public void OnlyACliThatLoggedMirrorReadyProtocolOneHasAMirror()
+    {
+        Assert.Equal(0, TabLog.Parse("100 cli-start\n200 input-ready protocol=2\n").MirrorProtocol);
+        Assert.Equal(1, TabLog.Parse("100 cli-start\n200 mirror-ready protocol=1\n210 input-ready protocol=2\n").MirrorProtocol);
+        Assert.Equal(0, TabLog.Parse("100 cli-start\n200 mirror-ready\n").MirrorProtocol);
+        // A write error, the CLI's exit, the tab's exit and the next CLI's start each end it.
+        Assert.Equal(0, TabLog.Parse("100 cli-start\n200 mirror-ready protocol=1\n300 mirror-off reason=write\n").MirrorProtocol);
+        Assert.Equal(0, TabLog.Parse("100 cli-start\n200 mirror-ready protocol=1\n300 cli-exit rc=0\n").MirrorProtocol);
+        Assert.Equal(0, TabLog.Parse("100 cli-start\n200 mirror-ready protocol=1\n300 exit\n").MirrorProtocol);
+        Assert.Equal(0, TabLog.Parse("100 cli-start\n200 mirror-ready protocol=1\n300 cli-start\n").MirrorProtocol);
+
+        var session = TabSession.Open(Path.Combine(_root, "session"));
+        var log = Path.Combine(session.Directory, "tab1.log");
+        Assert.Null(session.Mirror("tab1"));
+        // An older tab-lib.sh (bs_pty without the mirror), a tab without bs_pty, and a protocol this BoosterAI does not speak.
+        foreach (var text in new[] { "1 start pid=1 starttime=1\n100 cli-start\n200 input-ready protocol=2\n", "1 start pid=1 starttime=1\n100 cli-start\n",
+            "1 start pid=1 starttime=1\n100 cli-start\n200 mirror-ready protocol=2\n", "1 start pid=1 starttime=1\n100 cli-start\n200 mirror-ready protocol=1\n300 cli-exit rc=0\n" })
+        {
+            File.WriteAllText(log, text);
+            Assert.Null(session.Mirror("tab1"));
+        }
+        File.WriteAllText(log, "1 start pid=1 starttime=1\n100 cli-start\n200 mirror-ready protocol=1\n");
+        Assert.Equal("tab1", session.Mirror("tab1")!.Id);
+        // No screen file yet: reads say nothing, without an error.
+        Assert.Null(session.Mirror("tab1")!.Read(null));
+        Assert.Null(session.Mirror("tab1")!.ReadHeader());
+    }
+
+    [Fact]
+    public void TheHeaderIsOneFixedLengthLine()
+    {
+        var header = new MirrorHeader("a1b2c3d4", 1048576, 120, 40, true, "0f0f0f0f", 1048700);
+        var line = header.Format();
+        Assert.Equal(MirrorHeader.Length, line.Length);
+        Assert.StartsWith("bs-screen 1 stream=a1b2c3d4 base=1048576 cols=120 rows=40 held=1 redraw=0f0f0f0f at=1048700 ", line);
+        Assert.Equal(header, MirrorHeader.Parse(Encoding.ASCII.GetBytes(line)));
+        var none = MirrorHeader.Parse(Encoding.ASCII.GetBytes(new MirrorHeader("ff", 0, 80, 24, false, null, 0).Format()))!;
+        Assert.Null(none.RedrawToken);
+        Assert.False(none.Held);
+        // Another version, a cut line or a missing field is no header.
+        Assert.Null(MirrorHeader.Parse(Encoding.ASCII.GetBytes(line.Replace("bs-screen 1", "bs-screen 2"))));
+        Assert.Null(MirrorHeader.Parse(Encoding.ASCII.GetBytes(line)[..100]));
+        Assert.Null(MirrorHeader.Parse(Encoding.ASCII.GetBytes(line.Replace("cols=120", "cols=abc"))));
+    }
+
+    private static void Screen(string path, MirrorHeader header, string data) =>
+        File.WriteAllBytes(path, Encoding.ASCII.GetBytes(header.Format() + data));
+
+    [Fact]
+    public void AReaderFollowsTheOutputAndSeesWhereItWasCutBack()
+    {
+        var mirror = new TabMirror(_root, "tab1");
+        var path = Path.Combine(_root, TabMirror.ScreenFile("tab1"));
+        var h = new MirrorHeader("s1", 0, 80, 24, false, null, 0);
+        Screen(path, h, "hello");
+        var first = mirror.Read(null)!;
+        Assert.Equal("hello", Encoding.ASCII.GetString(first.Data));
+        Assert.Equal(new MirrorPosition("s1", 5), first.Next);
+        Assert.False(first.Gap);
+        Assert.Equal(new MirrorPosition("s1", 5), mirror.End());
+        Screen(path, h, "hello world");
+        var second = mirror.Read(first.Next, max: 3)!;
+        Assert.Equal(" wo", Encoding.ASCII.GetString(second.Data));
+        Assert.Equal("rld", Encoding.ASCII.GetString(mirror.Read(second.Next)!.Data));
+        Assert.Empty(mirror.Read(new MirrorPosition("s1", 11))!.Data);
+        // Cut back at 11: a reader that had everything goes on without a gap, one that was behind gets a gap.
+        Screen(path, h with { Base = 11, Cols = 100 }, "abc");
+        var caught = mirror.Read(new MirrorPosition("s1", 11))!;
+        Assert.Equal("abc", Encoding.ASCII.GetString(caught.Data));
+        Assert.False(caught.Gap);
+        Assert.Equal(100, caught.Header.Cols);
+        var behind = mirror.Read(new MirrorPosition("s1", 8))!;
+        Assert.True(behind.Gap);
+        Assert.Equal("abc", Encoding.ASCII.GetString(behind.Data));
+        Assert.Equal(new MirrorPosition("s1", 14), behind.Next);
+        // A new stream (the CLI restarted in place): from its start, with a gap.
+        Screen(path, h with { Stream = "s2" }, "new");
+        var restarted = mirror.Read(new MirrorPosition("s1", 14))!;
+        Assert.True(restarted.Gap);
+        Assert.Equal(new MirrorPosition("s2", 3), restarted.Next);
+        // A redraw: its token and where its drawing starts, only for that token.
+        Screen(path, h with { Stream = "s2", RedrawToken = "abcd", RedrawAt = 2 }, "new");
+        Assert.Equal(new MirrorPosition("s2", 2), mirror.RedrawStart("abcd"));
+        Assert.Null(mirror.RedrawStart("ffff"));
+        // A file being cut back this moment (only part of the header) reads as nothing yet.
+        File.WriteAllText(path, "bs-screen 1 str");
+        Assert.Null(mirror.Read(new MirrorPosition("s2", 3)));
+    }
+
+    [Fact]
+    public void ControlLinesWaitUntilBsPtyTookTheFileAndKeepTheirOrder()
+    {
+        using var mirror = new TabMirror(_root, "tab1");
+        var control = Path.Combine(_root, TabMirror.ControlFile("tab1"));
+        Assert.True(mirror.Flush());
+        Assert.True(mirror.SendText("a"));
+        Assert.Equal("keys " + Convert.ToBase64String("a"u8.ToArray()) + "\n", File.ReadAllText(control));
+        Assert.False(mirror.Pending);
+        // bs_pty has not taken it: keys join, a newer size replaces one not written yet, a redraw keeps its place.
+        Assert.True(mirror.SendText("b" + TerminalKeys.Enter));
+        Assert.True(mirror.SendKeys([3]));
+        mirror.SetSize(90, 20);
+        mirror.SetSize(100, 30);
+        var token = mirror.RequestRedraw();
+        Assert.Matches("^[0-9a-f]{8}$", token);
+        mirror.ReleaseSize();
+        Assert.True(mirror.Paste("x\r\ny" + TerminalKeys.PasteEnd, bracketed: true));
+        Assert.True(mirror.Pending);
+        Assert.False(mirror.Flush());
+        File.Delete(control);
+        Assert.True(mirror.Flush());
+        Assert.False(mirror.Pending);
+        Assert.Equal("keys " + Convert.ToBase64String(Encoding.ASCII.GetBytes("b\r\u0003")) + "\nsize 100 30\nredraw " + token + "\nsize release\n"
+            + "keys " + Convert.ToBase64String(Encoding.ASCII.GetBytes("\u001b[200~x\ry\u001b[201~")) + "\n", File.ReadAllText(control));
+        Assert.Throws<ArgumentOutOfRangeException>(() => mirror.SetSize(0, 30));
+        Assert.Equal("\u001bOA", TerminalKeys.Arrow('A', application: true));
+        Assert.Equal("\u001b[D", TerminalKeys.Arrow('D'));
+        Assert.Equal("\u0003", TerminalKeys.Ctrl('c'));
+        // A tab that stopped taking it: what waits stays bounded.
+        Assert.False(mirror.SendKeys(new byte[TabMirror.MaxPending + 1]));
+    }
+
+    private const string Stub = """
+import os, signal, tty, time, fcntl, termios, struct
+def winch(*_):
+    r, c = struct.unpack("HHHH", fcntl.ioctl(0, termios.TIOCGWINSZ, b"\0" * 8))[:2]
+    os.write(1, b"size %d %d\r\n" % (c, r))
+signal.signal(signal.SIGWINCH, winch)
+tty.setraw(0)
+os.write(1, b"stub-ready\r\n")
+while True:
+    b = os.read(0, 1024)
+    if not b:
+        break
+    if b == b"!":
+        for i in range(12000):
+            os.write(1, b"%05d " % i + b"x" * 94 + b"\r\n")
+        os.write(1, b"big-done\r\n")
+        continue
+    with open(os.environ["STUB_GOT"], "a") as f:
+        f.write("%f %s\n" % (time.monotonic(), b.hex()))
+    os.write(1, b"got:" + b.hex().encode() + b"\r\n")
+""";
+
+    /// <summary>
+    /// A real bs_pty in both modes (claude: input requests, codex: focus only) under a terminal from script, with a stub CLI that
+    /// echoes its keys in hex and prints its size on every SIGWINCH. The mirror holds the CLI's output; keys sent through it arrive
+    /// byte for byte within the latency budget; a held size reaches the CLI and keeps the tab's own resize from it until released;
+    /// a redraw bumps the width and the header says where the drawing starts; a hangup of the terminal leaves no process behind.
+    /// </summary>
+    [Theory]
+    [InlineData("claude")]
+    [InlineData("codex")]
+    public void ARealTabMirrorsItsOutputAndTakesKeysSizesAndRedraws(string llm)
+    {
+        if (!OperatingSystem.IsLinux() || !File.Exists("/usr/bin/script") || !OnPath("python3")) return;
+        var session = new TabSession(Path.Combine(_root, "sessions"), DateTime.UtcNow);
+        var track = session.NewTrack()!;
+        var tab = new TabConfig { Llm = llm, Directory = session.Directory };
+        string In(string name) => Path.Combine(session.Directory, name);
+        File.WriteAllText(In("stub.py"), Stub);
+        var stub = llm + "() { STUB_GOT=" + Launcher.Quote(In("got")) + " python3 " + Launcher.Quote(In("stub.py")) + "\n}\nexport -f " + llm + "\n";
+        var body = stub + "tty > " + Launcher.Quote(In("tabtty")) + "\n" + Launcher.TabScript(tab, track: track);
+        var psi = new ProcessStartInfo("script") { RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true };
+        psi.ArgumentList.Add("-qefc");
+        psi.ArgumentList.Add("stty rows 30 cols 101 && bash --noprofile --norc -ic '" + body.Replace("'", "'\\''") + "'");
+        psi.ArgumentList.Add("/dev/null");
+        TestShell.Configure(psi, _root);
+        using var process = Process.Start(psi)!;
+        _ = process.StandardOutput.ReadToEndAsync();
+        _ = process.StandardError.ReadToEndAsync();
+        try
+        {
+            Assert.True(SpinWait.SpinUntil(() => session.Mirror(track.Id) is { } m && Text(m, null).Contains("stub-ready"), 30000));
+            using var mirror = session.Mirror(track.Id)!;
+            var header = mirror.ReadHeader()!;
+            Assert.Equal((101, 30, false), (header.Cols, header.Rows, header.Held));
+            var at = mirror.End()!.Value;
+
+            // Keys: Enter, Ctrl+C, an arrow and a bracketed paste, written to the CLI at once (no idle wait).
+            var keys = "ab" + TerminalKeys.Enter + TerminalKeys.Ctrl('C') + TerminalKeys.Arrow('A');
+            var started = Stopwatch.GetTimestamp();
+            Assert.True(mirror.SendText(keys));
+            Assert.True(mirror.Paste("x\ny", bracketed: true));
+            Assert.True(SpinWait.SpinUntil(() => File.Exists(In("got")), 5000));
+            var arrived = Stopwatch.GetElapsedTime(started);
+            var hex = Convert.ToHexStringLower(Encoding.ASCII.GetBytes(keys + "\u001b[200~x\ry\u001b[201~"));
+            Assert.True(SpinWait.SpinUntil(() => Got().Contains(hex), 5000), Got());
+            Assert.True(SpinWait.SpinUntil(() => Text(mirror, at).Replace("\r\n", "").Replace("got:", "").Contains(hex), 5000));
+            var echoed = Stopwatch.GetElapsedTime(started);
+            output.WriteLine($"{llm}: keys reached the CLI after {arrived.TotalMilliseconds:F0} ms, its echo was in the mirror after {echoed.TotalMilliseconds:F0} ms");
+            Assert.True(arrived < TimeSpan.FromMilliseconds(500), $"keys took {arrived.TotalMilliseconds} ms");
+            // Keys from BoosterAI's view count as typed in the tab (an auto-clear must not type over them).
+            Assert.True(SpinWait.SpinUntil(() => session.ReadLog(track.Id) is { InputTypedAt: not null }, 5000));
+
+            // A held size reaches the CLI; the tab's own resize waits until it is released.
+            at = mirror.End()!.Value;
+            mirror.SetSize(100, 28);
+            Assert.True(SpinWait.SpinUntil(() => Text(mirror, at).Contains("size 100 28"), 5000));
+            Assert.Equal((100, 28, true), Size(mirror));
+            var stty = Process.Start("stty", ["-F", File.ReadAllText(In("tabtty")).Trim(), "rows", "40", "cols", "120"])!;
+            Assert.True(stty.WaitForExit(10000));
+            Thread.Sleep(500);
+            Assert.DoesNotContain("size 120 40", Text(mirror, at));
+            Assert.Equal((100, 28, true), Size(mirror));
+            mirror.ReleaseSize();
+            Assert.True(SpinWait.SpinUntil(() => Text(mirror, at).Contains("size 120 40"), 5000));
+            Assert.Equal((120, 40, false), Size(mirror));
+
+            // 1.2 MB of output: the file is cut back to the header and stays under the limit; a reader that was behind sees the gap.
+            var before = mirror.End()!.Value;
+            Assert.True(mirror.SendText("!"));
+            Assert.True(SpinWait.SpinUntil(() => Text(mirror, before).Contains("big-done"), 15000));
+            var cut = mirror.Read(before)!;
+            Assert.True(cut.Gap);
+            Assert.True(cut.Header.Base > before.Offset);
+            Assert.InRange(new FileInfo(In(TabMirror.ScreenFile(track.Id))).Length, 1, MirrorHeader.Length + TabMirror.Limit);
+
+            // A redraw: one column narrower for a moment, then back; the header says where that drawing starts.
+            var token = mirror.RequestRedraw();
+            Assert.True(SpinWait.SpinUntil(() => mirror.RedrawStart(token) is not null, 5000));
+            var redraw = mirror.RedrawStart(token);
+            Assert.True(SpinWait.SpinUntil(() => Text(mirror, redraw).Contains("size 119 40\r\nsize 120 40"), 5000), Text(mirror, redraw));
+            Assert.Equal((120, 40, false), Size(mirror));
+
+            // The tab is closed: its shell gets HUP and the terminal goes away (script, which ignores HUP, stands in for it), so the
+            // pseudo-terminal hangs up. Everything under it ends: the shell, script, bs_pty and the CLI.
+            var shell = session.ReadLog(track.Id)!.Pid!.Value.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            Assert.True(Process.Start("kill", ["-HUP", shell])!.WaitForExit(5000));
+            process.Kill();
+            Assert.True(process.WaitForExit(15000));
+            Assert.True(SpinWait.SpinUntil(() => Leftovers(_root).Count == 0, 15000), string.Join(", ", Leftovers(_root)));
+            Assert.False(File.Exists(In(TabMirror.ControlFile(track.Id))));
+            // The tab's exit deletes its copy of the screen.
+            Assert.False(File.Exists(In(TabMirror.ScreenFile(track.Id))));
+        }
+        finally
+        {
+            if (!process.HasExited) process.Kill(entireProcessTree: true);
+            process.WaitForExit(5000);
+        }
+
+        string Got() => File.Exists(In("got")) ? string.Concat(File.ReadAllLines(In("got")).Select(l => l.Split(' ')[1])) : "";
+    }
+
+    private static string Text(TabMirror mirror, MirrorPosition? from)
+    {
+        var text = new StringBuilder();
+        while (mirror.Read(from) is { Data.Length: > 0 } chunk)
+        {
+            text.Append(Encoding.UTF8.GetString(chunk.Data));
+            from = chunk.Next;
+        }
+        return text.ToString();
+    }
+
+    private static (int, int, bool) Size(TabMirror mirror) => mirror.ReadHeader() is { } h ? (h.Cols, h.Rows, h.Held) : default;
+
+    /// <summary>Processes whose working directory is under <paramref name="root"/> (the tab's shell, script, bs_pty and the stub CLI).</summary>
+    private static List<string> Leftovers(string root)
+    {
+        var found = new List<string>();
+        foreach (var dir in Directory.GetDirectories("/proc"))
+        {
+            try
+            {
+                var cwd = new DirectoryInfo(Path.Combine(dir, "cwd")).LinkTarget;
+                if (cwd == root || cwd?.StartsWith(root + "/", StringComparison.Ordinal) == true)
+                    found.Add(Path.GetFileName(dir) + " " + File.ReadAllText(Path.Combine(dir, "cmdline")).Replace('\0', ' ').Trim());
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        }
+        return found;
+    }
+
+    private static bool OnPath(string exe) =>
+        (Environment.GetEnvironmentVariable("PATH") ?? "").Split(':').Any(d => File.Exists(Path.Combine(d, exe)));
+}

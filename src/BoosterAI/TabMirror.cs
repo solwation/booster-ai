@@ -1,0 +1,289 @@
+using System.Globalization;
+using System.Text;
+
+namespace BoosterAI;
+
+/// <summary>A point in a tab's mirror (#366): the stream (one per bs_pty run) and the byte offset in it, counted from the CLI's start.</summary>
+public readonly record struct MirrorPosition(string Stream, long Offset);
+
+/// <summary>
+/// The header line of tabN.screen (#366): which stream, the offset of the first byte the file still holds (<paramref name="Base"/>),
+/// the size the CLI's pseudo-terminal has, whether BoosterAI holds that size (<see cref="TabMirror.SetSize"/>), and the last redraw:
+/// its token and the offset at which the CLI's new drawing starts.
+/// </summary>
+public sealed record MirrorHeader(string Stream, long Base, int Cols, int Rows, bool Held, string? RedrawToken, long RedrawAt)
+{
+    /// <summary>The header's fixed length: ASCII "key=value" fields after "bs-screen 1", padded with spaces and ending in a line feed.</summary>
+    public const int Length = 128;
+
+    public static MirrorHeader? Parse(ReadOnlySpan<byte> line)
+    {
+        if (line.Length < Length || line[Length - 1] != (byte)'\n') return null;
+        var parts = Encoding.ASCII.GetString(line[..(Length - 1)]).Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length < 2 || parts[0] != "bs-screen" || parts[1] != TabMirror.Protocol.ToString(CultureInfo.InvariantCulture)) return null;
+        var v = parts.Skip(2).Select(p => p.Split('=', 2)).Where(kv => kv.Length == 2).GroupBy(kv => kv[0]).ToDictionary(g => g.Key, g => g.Last()[1]);
+        static long? Num(Dictionary<string, string> v, string k) =>
+            v.TryGetValue(k, out var s) && long.TryParse(s, NumberStyles.None, CultureInfo.InvariantCulture, out var n) ? n : null;
+        if (!v.TryGetValue("stream", out var stream) || stream.Length == 0 || Num(v, "base") is not { } b
+            || Num(v, "cols") is not { } cols || Num(v, "rows") is not { } rows || cols > int.MaxValue || rows > int.MaxValue) return null;
+        var token = v.GetValueOrDefault("redraw");
+        return new(stream, b, (int)cols, (int)rows, v.GetValueOrDefault("held") == "1", token is null or "-" ? null : token, Num(v, "at") ?? 0);
+    }
+
+    /// <summary>The line as bs_pty writes it (tests and documentation; BoosterAI never writes the screen file).</summary>
+    public string Format() =>
+        string.Create(CultureInfo.InvariantCulture, $"bs-screen {TabMirror.Protocol} stream={Stream} base={Base} cols={Cols} rows={Rows} held={(Held ? 1 : 0)} redraw={RedrawToken ?? "-"} at={RedrawAt}")
+            .PadRight(Length - 1) + "\n";
+}
+
+/// <summary>What one <see cref="TabMirror.Read"/> returned: the bytes from the requested point on, where the next read continues, and the header then.</summary>
+/// <param name="Gap">Output between the requested point and <see cref="Data"/> is lost: the file was cut back past it, or a new stream started (a CLI restart).</param>
+public sealed record MirrorChunk(byte[] Data, MirrorPosition Next, bool Gap, MirrorHeader Header);
+
+/// <summary>
+/// A tab's mirror channel (#366), BoosterAI's side: tab-lib.sh's bs_pty copies everything the CLI writes to tabN.screen and applies
+/// what BoosterAI writes to tabN.term within about 0.05 s. Plain files in the session folder, no port: on Windows the folder is on the
+/// Windows side (WSL writes it through /mnt/c), where a FIFO cannot connect the two. Get one from <see cref="TabSession.Mirror"/>, which
+/// returns null for a tab without a mirror. A view follows the screen with <see cref="Read"/> from the position the previous read
+/// returned; one that opens late calls <see cref="RequestRedraw"/> and starts at <see cref="RedrawStart"/>. Keys, sizes and redraws
+/// are queued in memory and written whenever tabN.term is free (bs_pty deletes it when it takes it): every send tries at once, and
+/// while something waits a timer retries every <see cref="RetryInterval"/>; what could not be written for <see cref="GiveUp"/> is
+/// dropped rather than typed late (a tab whose bs_pty stopped). Thread-safe; dispose it to stop the timer.
+/// </summary>
+public sealed class TabMirror(string directory, string id) : IDisposable
+{
+    /// <summary>The protocol this side speaks ("mirror-ready protocol=1" in the tab log, "bs-screen 1" in the header).</summary>
+    public const int Protocol = 1;
+
+    /// <summary>bs_pty cuts tabN.screen back to its header once the output after it would pass this size.</summary>
+    public const long Limit = 1 << 20;
+
+    /// <summary>At most this many key bytes may wait in memory for tabN.term; more are refused.</summary>
+    public const int MaxPending = 1 << 20;
+
+    public static readonly TimeSpan RetryInterval = TimeSpan.FromMilliseconds(20), GiveUp = TimeSpan.FromSeconds(5);
+
+    public static string ScreenFile(string id) => id + ".screen";
+    public static string ControlFile(string id) => id + ".term";
+
+    private readonly string _screen = Path.Combine(directory, ScreenFile(id));
+    private readonly string _control = Path.Combine(directory, ControlFile(id));
+    private readonly object _gate = new();
+    // Lines not yet written: a "keys" entry holds its bytes (keys typed one after another join the last one), any other its line.
+    private readonly List<(string? Line, List<byte>? Keys, bool Size)> _pending = [];
+    private long _waitingSince;
+    private Timer? _retry;
+    private bool _disposed;
+
+    public string Id { get; } = id;
+
+    /// <summary>The header as it is now; null when the file is missing or unreadable, or being cut back this moment.</summary>
+    public MirrorHeader? ReadHeader()
+    {
+        try
+        {
+            using var file = Open();
+            return Header(file);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
+    }
+
+    /// <summary>The end of the output so far: a view that only wants what comes next starts here.</summary>
+    public MirrorPosition? End()
+    {
+        try
+        {
+            using var file = Open();
+            return Header(file) is { } h ? new MirrorPosition(h.Stream, h.Base + Math.Max(0, file.Length - MirrorHeader.Length)) : null;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
+    }
+
+    /// <summary>
+    /// The output from <paramref name="from"/> on, at most <paramref name="max"/> bytes (call again while it returns that many). Null
+    /// <paramref name="from"/>: from the oldest byte the file still holds, which only rebuilds a screen if the CLI's output began
+    /// there; prefer <see cref="RedrawStart"/>. A point in another stream (the CLI restarted) or one the file was cut back past
+    /// continues at the oldest byte held, with <see cref="MirrorChunk.Gap"/> set. Null: no mirror file, or it changed during the read
+    /// (cut back, or started anew); try again on the next poll.
+    /// </summary>
+    public MirrorChunk? Read(MirrorPosition? from, int max = 1 << 20)
+    {
+        try
+        {
+            using var file = Open();
+            if (Header(file) is not { } first) return null;
+            var end = first.Base + Math.Max(0, file.Length - MirrorHeader.Length);
+            long start;
+            var gap = false;
+            if (from is not { } at) start = first.Base;
+            else if (at.Stream != first.Stream || at.Offset < first.Base) (start, gap) = (first.Base, true);
+            else start = Math.Min(at.Offset, end);
+            var data = new byte[(int)Math.Min(Math.Max(0, max), end - start)];
+            file.Position = MirrorHeader.Length + start - first.Base;
+            var n = 0;
+            while (n < data.Length && file.Read(data, n, data.Length - n) is var got && got > 0) n += got;
+            // The header again (a seqlock): bs_pty changes stream or base only when it starts the file anew or cuts it back, and then
+            // the bytes just read may belong to the new content.
+            if (Header(file) is not { } second || second.Stream != first.Stream || second.Base != first.Base) return null;
+            return new MirrorChunk(n == data.Length ? data : data[..n], new MirrorPosition(first.Stream, start + n), gap, second);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
+    }
+
+    /// <summary>Where the drawing for redraw <paramref name="token"/> starts, once bs_pty took it (null: not yet, or another one since).</summary>
+    public MirrorPosition? RedrawStart(string token) =>
+        ReadHeader() is { } h && h.RedrawToken == token ? new MirrorPosition(h.Stream, h.RedrawAt) : null;
+
+    /// <summary>Raw bytes for the CLI, as a terminal sends them (keys, control characters, escape sequences); counted as typed in the tab.</summary>
+    public bool SendKeys(ReadOnlySpan<byte> keys)
+    {
+        lock (_gate)
+        {
+            if (_pending.Sum(p => p.Keys?.Count ?? 0) + keys.Length > MaxPending) return false;
+            if (_pending.Count > 0 && _pending[^1].Keys is { } last) last.AddRange(keys.ToArray());
+            else _pending.Add((null, [.. keys], false));
+            FlushLocked();
+            return true;
+        }
+    }
+
+    public bool SendText(string text) => SendKeys(Encoding.UTF8.GetBytes(text));
+
+    /// <summary>
+    /// Pasted text: line breaks become CR, as a terminal sends them. <paramref name="bracketed"/>: the CLI turned bracketed paste on
+    /// (ESC [?2004h), so the text goes between ESC [200~ and ESC [201~, without an end marker of its own that would end it early.
+    /// </summary>
+    public bool Paste(string text, bool bracketed)
+    {
+        text = text.Replace("\r\n", "\r").Replace('\n', '\r');
+        return SendText(bracketed ? TerminalKeys.PasteStart + text.Replace(TerminalKeys.PasteEnd, "") + TerminalKeys.PasteEnd : text);
+    }
+
+    /// <summary>
+    /// Holds the CLI's terminal at <paramref name="cols"/> x <paramref name="rows"/> (1–4000 x 1–1000), for while BoosterAI's view is
+    /// the surface the user sees; the tab's own window size changes wait until <see cref="ReleaseSize"/>.
+    /// </summary>
+    public void SetSize(int cols, int rows)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(cols, 1);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(cols, 4000);
+        ArgumentOutOfRangeException.ThrowIfLessThan(rows, 1);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(rows, 1000);
+        Queue(string.Create(CultureInfo.InvariantCulture, $"size {cols} {rows}"), size: true);
+    }
+
+    /// <summary>Gives the CLI the tab terminal's own size again.</summary>
+    public void ReleaseSize() => Queue("size release", size: true);
+
+    /// <summary>
+    /// Asks the CLI to draw its whole screen again (its width is bumped by one column for 0.2 s); the token returned comes back in the
+    /// header once bs_pty took the request, with the offset the drawing starts at (<see cref="RedrawStart"/>).
+    /// </summary>
+    public string RequestRedraw()
+    {
+        var token = Convert.ToHexStringLower(System.Security.Cryptography.RandomNumberGenerator.GetBytes(4));
+        Queue("redraw " + token, size: false);
+        return token;
+    }
+
+    /// <summary>Whether something waits to be written to tabN.term.</summary>
+    public bool Pending { get { lock (_gate) return _pending.Count > 0; } }
+
+    /// <summary>Writes what is pending if tabN.term is free; true when nothing is left.</summary>
+    public bool Flush() { lock (_gate) return FlushLocked(); }
+
+    public void Dispose()
+    {
+        lock (_gate)
+        {
+            _disposed = true;
+            _retry?.Dispose();
+            _retry = null;
+        }
+    }
+
+    private void Queue(string line, bool size)
+    {
+        lock (_gate)
+        {
+            // A newer size replaces one not written yet, as long as nothing came in between.
+            if (size && _pending.Count > 0 && _pending[^1].Size) _pending.RemoveAt(_pending.Count - 1);
+            _pending.Add((line, null, size));
+            FlushLocked();
+        }
+    }
+
+    private bool FlushLocked()
+    {
+        if (_pending.Count == 0) return true;
+        if (TryWrite())
+        {
+            _pending.Clear();
+            return true;
+        }
+        var now = Environment.TickCount64;
+        if (_retry is null)
+        {
+            _waitingSince = now;
+            if (!_disposed) _retry = new Timer(_ => Retry(), null, RetryInterval, RetryInterval);
+        }
+        return false;
+    }
+
+    private void Retry()
+    {
+        lock (_gate)
+        {
+            if (_pending.Count > 0 && !TryWrite() && Environment.TickCount64 - _waitingSince < GiveUp.TotalMilliseconds) return;
+            _pending.Clear();
+            _retry?.Dispose();
+            _retry = null;
+        }
+    }
+
+    private bool TryWrite()
+    {
+        if (File.Exists(_control)) return false;
+        var temporary = _control + "." + Guid.NewGuid().ToString("N");
+        try
+        {
+            File.WriteAllText(temporary, string.Concat(_pending.Select(p => (p.Keys is { } k ? "keys " + Convert.ToBase64String(k.ToArray()) : p.Line) + "\n")));
+            // bs_pty reads the file and then deletes it, so it is only created while absent: nothing written is ever lost.
+            File.Move(temporary, _control, overwrite: false);
+            if (_retry is not null)
+            {
+                _retry.Dispose();
+                _retry = null;
+            }
+            return true;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
+        finally { try { File.Delete(temporary); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } }
+    }
+
+    private FileStream Open() => new(_screen, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1, FileOptions.None);
+
+    private static MirrorHeader? Header(FileStream file)
+    {
+        Span<byte> line = stackalloc byte[MirrorHeader.Length];
+        file.Position = 0;
+        var n = 0;
+        while (n < line.Length && file.Read(line[n..]) is var got && got > 0) n += got;
+        return n == line.Length ? MirrorHeader.Parse(line) : null;
+    }
+}
+
+/// <summary>The bytes common keys send in a terminal (xterm), for <see cref="TabMirror.SendText"/>.</summary>
+public static class TerminalKeys
+{
+    public const string Enter = "\r", Tab = "\t", Backspace = "\u007f", Escape = "\u001b";
+    public const string PasteStart = "\u001b[200~", PasteEnd = "\u001b[201~";
+
+    /// <summary>An arrow key ('A' up, 'B' down, 'C' right, 'D' left); <paramref name="application"/>: the CLI turned on application cursor keys (ESC [?1h).</summary>
+    public static string Arrow(char direction, bool application = false) =>
+        direction is 'A' or 'B' or 'C' or 'D' ? (application ? "\u001bO" : "\u001b[") + direction : throw new ArgumentOutOfRangeException(nameof(direction));
+
+    /// <summary>Ctrl plus a letter or one of @[\]^_ (Ctrl+C is "\u0003").</summary>
+    public static string Ctrl(char c) =>
+        char.ToUpperInvariant(c) is var u && u is >= '@' and <= '_' ? ((char)(u - '@')).ToString() : throw new ArgumentOutOfRangeException(nameof(c));
+}

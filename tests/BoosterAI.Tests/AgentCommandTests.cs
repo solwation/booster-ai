@@ -455,12 +455,15 @@ public class AgentCommandPtyTests
                 await Task.Delay(600);
                 Assert.Equal("", Lines());
             }
-            // Only the terminal shows the text: the tab's files (log, timing, settings ...) do not hold it.
-            foreach (var file in Directory.GetFiles(session.Directory).Where(f => Path.GetFileName(f) != "received"))
+            // Only the terminal shows the text: the tab's files (log, timing, settings ...) do not hold it. The mirror (#366) is the
+            // terminal's own copy and lives only as long as the tab.
+            var screen = Path.Combine(session.Directory, TabMirror.ScreenFile(track.Id));
+            foreach (var file in Directory.GetFiles(session.Directory).Where(f => Path.GetFileName(f) != "received" && f != screen))
                 Assert.DoesNotContain(secret, File.ReadAllText(file));
             var shell = session.ReadLog(track.Id)!;
             Launcher.RunTabControl(Launcher.CloseTabScript(shell.Pid!.Value, shell.StartTime!.Value), "Ubuntu");
             Assert.True(process.WaitForExit(30000));
+            Assert.False(File.Exists(screen));
         }
         finally
         {

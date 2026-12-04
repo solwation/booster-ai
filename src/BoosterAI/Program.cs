@@ -115,7 +115,8 @@ internal static class Program
                 : "auto-clear: off (AutoClearIdle false)");
             // The active tab and typing (#302, #307): every interactive agent runs under bs_pty, requests only where named above.
             Console.WriteLine("active tab and typing (#302, #307): every interactive agent tab runs under bs_pty (python3, a terminal); bs_run ... input also takes input requests "
-                + "(every interactive claude: auto-clear, orchestra reload, the usage detail view's command box #353), bs_run ... focus only logs focus-in/focus-out and input-typed; Run once and shell tabs neither, without python3 plain script");
+                + "(every interactive claude: auto-clear, orchestra reload, the usage detail view's command box #353), bs_run ... focus only logs focus-in/focus-out and input-typed; both mirror the CLI's output to tabN.screen and take keys, a size and redraws from tabN.term "
+                + "(mirror-ready protocol=" + TabMirror.Protocol + ", #366); Run once and shell tabs neither, without python3 plain script");
             for (var i = 0; i < tabs.Count; i++)
                 if (tracks[i] is { } ft && tabs[i].Llm != Catalog.ShellOnly && tabs[i].Script is null)
                     Console.WriteLine($"  {tabs[i].Name}: " + (Launcher.PtyMode(tabs[i], ft, Launcher.IsOneShot(tabs[i], null, false)) is { Length: > 0 } mode ? "bs_run ..." + mode : "no bs_pty (Run once)"));

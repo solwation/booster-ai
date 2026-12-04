@@ -35,7 +35,7 @@ public enum StatusDotKind { Plain, Working, Idle, Warn }
 /// "… denied cli=agy cmd=&lt;base64&gt;" when agy refused a command it could not ask about, and "… busy" /
 /// "… idle" / "… waiting" (turn done, background work still running) from claude's hooks, "… approval msg=&lt;base64 hook input&gt;" /
 /// "… resumed" (a permission prompt shown / the turn went on, #295), "… next-start" (bs_next took a queued restart, #364),
-/// "… update-start cli=X" / "… update-end" (bs_update checks or waits for another tab's update, #364), "… input-ready" / "… input-sent" / "… input-skipped reason=…" / "… input-typed" / "… focus-in" / "… focus-out" from bs_pty, "… turn-done" / "… turn-start" from bs_stream's formatter (a turn ended / output
+/// "… update-start cli=X" / "… update-end" (bs_update checks or waits for another tab's update, #364), "… input-ready" / "… input-sent" / "… input-skipped reason=…" / "… input-typed" / "… focus-in" / "… focus-out" / "… mirror-ready protocol=N" / "… mirror-off" from bs_pty, "… turn-done" / "… turn-start" from bs_stream's formatter (a turn ended / output
 /// resumed). <paramref name="WatchingSince"/> is the epoch-ms of a turn-done not yet followed by output (null: none).
 /// <paramref name="Denied"/> holds those command lines (null: none). An in-place
 /// restart logs a new cli-start, which starts the CLI's part of the log over.
@@ -86,6 +86,12 @@ public sealed record TabLog(int? Pid, long? StartTime, bool CliStarted, int? Cli
     public long? FocusInAt { get; init; }
     /// <summary>Epoch-ms of bs_pty's latest "focus-out" since the CLI started (#302): the terminal left this tab then. Null: none.</summary>
     public long? FocusOutAt { get; init; }
+    /// <summary>
+    /// The mirror protocol bs_pty logged ("mirror-ready protocol=N", #366) for the running CLI: it copies the CLI's output to tabN.screen
+    /// and takes keys, a size and redraws from tabN.term (<see cref="TabMirror"/>). 0: no mirror (no bs_pty, an older tab-lib.sh,
+    /// "mirror-off" after a write error, or the CLI or tab exited).
+    /// </summary>
+    public int MirrorProtocol { get; init; }
 
     public static TabLog Parse(string text)
     {
@@ -98,7 +104,7 @@ public sealed record TabLog(int? Pid, long? StartTime, bool CliStarted, int? Cli
         long? inputReadyAt = null, orchestraIdleAt = null, inputTypedAt = null, approvalAt = null;
         string? approvalMessage = null;
         long? focusInAt = null, focusOutAt = null, cliStartAt = null, updatingSince = null, nextAt = null;
-        int inputProtocol = 0;
+        int inputProtocol = 0, mirrorProtocol = 0;
         foreach (var line in text.Split('\n'))
         {
             var parts = line.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries);
@@ -116,6 +122,7 @@ public sealed record TabLog(int? Pid, long? StartTime, bool CliStarted, int? Cli
                     cliStartAt = at; closeToken = null; cliStarted = true; rc = null; denied = null; activity = Activity.Unknown; watching = null;
                     busyAt = idleAt = inputAt = inputReadyAt = orchestraIdleAt = inputTypedAt = null; inputProtocol = 0; inputReady = inputSent = false; inputKind = inputReason = null;
                     approvalAt = null; approvalMessage = null; focusInAt = focusOutAt = null; updatingSince = nextAt = null;
+                    mirrorProtocol = 0;
                     break;
                 case "update-start": updatingSince = at; break;
                 case "update-end": updatingSince = null; break;
@@ -152,8 +159,10 @@ public sealed record TabLog(int? Pid, long? StartTime, bool CliStarted, int? Cli
                 // The terminal's focus reports (#302), logged by bs_pty only when the focus changed.
                 case "focus-in": focusInAt = at; break;
                 case "focus-out": focusInAt = null; focusOutAt = at; break;
-                case "cli-exit": rc = Int(values, "rc") ?? -1; inputReady = false; approvalAt = null; focusInAt = null; updatingSince = nextAt = null; break;
-                case "exit": exited = true; focusInAt = null; updatingSince = nextAt = null; break;
+                case "mirror-ready": mirrorProtocol = Int(values, "protocol") ?? 0; break;
+                case "mirror-off": mirrorProtocol = 0; break;
+                case "cli-exit": rc = Int(values, "rc") ?? -1; inputReady = false; approvalAt = null; focusInAt = null; updatingSince = nextAt = null; mirrorProtocol = 0; break;
+                case "exit": exited = true; focusInAt = null; updatingSince = nextAt = null; mirrorProtocol = 0; break;
                 case "denied": (denied ??= []).Add(Decode(values.GetValueOrDefault("cmd"))); break;
             }
         }
@@ -164,6 +173,7 @@ public sealed record TabLog(int? Pid, long? StartTime, bool CliStarted, int? Cli
             InputProtocol = inputProtocol, InputTypedAt = inputTypedAt,
             ApprovalAt = approvalAt, ApprovalMessage = approvalAt is null ? null : approvalMessage,
             FocusInAt = focusInAt, FocusOutAt = focusOutAt, CliStartAt = cliStartAt, UpdatingSince = updatingSince, NextAt = nextAt,
+            MirrorProtocol = mirrorProtocol,
         };
     }
 
@@ -299,6 +309,9 @@ bs_timing="$1/$2.timing"
 # processes (and on Windows across the WSL boundary), which no monotonic clock spans. Intervals use bs_uptime (#280).
 bs_ev() { printf '%s %s\n' "$(date +%s%3N)" "$*" >> "$bs_log" 2>/dev/null; }
 bs_input="$1/$2.input"
+# The mirror channel (#366): bs_pty copies the CLI's output to tabN.screen and takes keys, a size and redraws from tabN.term.
+bs_screen="$1/$2.screen"
+bs_term="$1/$2.term"
 bs_events="$1/$2.events"
 bs_ev start pid=$$ starttime=$(cut -d' ' -f22 /proc/$$/stat)
 # BoosterAI's claude status line (#199) runs python3; without it claude gets the settings without it, keeping the user's own.
@@ -309,8 +322,9 @@ if ! command -v python3 >/dev/null 2>&1; then
 elif [ -f "$1/$2.agy-replace.json" ] && python3 -c "import json,os,sys; d=json.load(open(os.path.join(os.environ.get('BOOSTERAI_AGY_HOME') or os.path.expanduser('~/.gemini/antigravity-cli'),'settings.json'))); s=d.get('statusLine'); sys.exit(0 if isinstance(s,dict) and s.get('enabled',True) is not False and isinstance(s.get('command'),str) and s['command'].strip() and not s.get('stack_with_default') else 1)" 2>/dev/null; then
   cp -f "$1/$2.agy-replace.json" "$1/$2.agy.json" 2>/dev/null || true
 fi
-# A pending input request only lives as long as the tab (and is replaced when a new CLI starts).
-bs_rm_out() { rm -f "$bs_input" 2>/dev/null || true; }
+# A pending input request, the mirror's control file (keys) and its copy of the screen (#366) only live as long as the tab, and
+# are dropped when a new CLI starts (bs_pty writes a new screen for its CLI).
+bs_rm_out() { rm -f "$bs_input" "$bs_term" "$bs_screen" 2>/dev/null || true; }
 trap 'bs_rm_out && bs_ev exit' EXIT
 # A requested close returns success to the terminal, even when the foreground CLI had to be stopped.
 trap 'exit 0' HUP USR1
@@ -430,7 +444,7 @@ bs_run() {
 # bs_pty <command>: run it on a pseudo-terminal of its own and pass the tab's keyboard and screen through unchanged
 # (raw bytes, so raw mode, bracketed paste and mouse/focus reports reach the CLI as before; window size changes are
 # copied). With BS_REQUESTS=0 (bs_run ... focus, #307) it only logs focus and typing (below): it never reads, deletes or types
-# a request, logs no input-ready and sleeps in select until a byte arrives or a held tail or input-typed is due.
+# a request and logs no input-ready; without the mirror (below) it sleeps in select until a byte arrives or a held tail or input-typed is due.
 # Otherwise it polls for the tab's input request: legacy "<since-ms> <base64 text>" or protocol-2 JSON with the
 # expected idle/busy/input generation. It deletes the request and types the text, a final CR separately 0.3 s later so the CLI
 # sees a typed command, not a paste. State is rechecked before text and Enter. A request is skipped when a key was pressed after <since>,
@@ -448,12 +462,24 @@ bs_run() {
 # No TIOCSTI (disabled on current kernels), no window. TERM, INT and
 # QUIT are passed on; a hangup of the tab stops the command with HUP and TERM (script ignores a hangup it does not see
 # on its own terminal) instead of leaving it behind. Logs input-ready protocol=2 while it accepts requests.
+# Mirror (#366, both modes): every byte the CLI writes also goes to tabN.screen, a 128-byte header line (stream id, base offset,
+# the CLI's size, whether BoosterAI holds it, the last redraw) and the raw output after it, cut back to the header once it would
+# pass 1 MiB (the base then moves on, so a reader sees the gap). Written in batches (at most every 0.03 s or 64 KiB), never in the
+# way of the terminal: a write error only turns the mirror off (mirror-off). Every 0.05 s it looks for tabN.term, which BoosterAI
+# writes atomically when it is absent: lines "keys <base64>" (written to the CLI at once, and counted as typed), "size <cols>
+# <rows>" (held: the tab's own size changes then wait), "size release" (back to the tab's size) and "redraw <token>" (the CLI's
+# width is bumped by one column for 0.2 s, so it draws its whole screen again; the header names the token and the mirror offset
+# the new drawing starts at). It deletes the file, then applies the lines in order; unknown lines are ignored. Logs
+# mirror-ready protocol=1 once tabN.screen is written; a tab without that line has no mirror. The batch, poll and bump times
+# are monotonic too.
 bs_pty() {
-  BS_INPUT="$bs_input" BS_LOG="$bs_log" python3 -c 'import os, sys, pty, tty, termios, fcntl, signal, select, time, base64, json, re
+  BS_INPUT="$bs_input" BS_LOG="$bs_log" BS_SCREEN="$bs_screen" BS_TERM="$bs_term" python3 -c 'import os, sys, pty, tty, termios, fcntl, signal, select, time, base64, json, re, struct
 cmd = sys.argv[1:]
 req = os.environ["BS_INPUT"]
 # Whether input requests are read and typed (#307); not passed on to the CLI.
 requests = os.environ.pop("BS_REQUESTS", "1") != "0"
+# The mirror files (#366, absent from an older tab-lib.sh); not passed on to the CLI either.
+scr, ctl = os.environ.pop("BS_SCREEN", None), os.environ.pop("BS_TERM", None)
 # Each log line starts with wall-clock epoch-ms: BoosterAI and the hooks (date +%s%3N) write and compare the same log.
 def ev(s, at=None):
     try:
@@ -479,9 +505,15 @@ if pid == 0:
     termios.tcsetattr(0, termios.TCSANOW, attrs)
     fcntl.ioctl(0, termios.TIOCSWINSZ, ws)
     os.execvp(cmd[0], cmd)
+# target: the size the CLI gets (TIOCGWINSZ bytes), the tab terminal size unless BoosterAI holds one (hold, #366).
+target, hold = ws, False
 def winch(*_):
+    global target, dirty
     try:
-        fcntl.ioctl(master, termios.TIOCSWINSZ, size(0))
+        real = size(0)
+        if not hold:
+            target, dirty = real, True
+            fcntl.ioctl(master, termios.TIOCSWINSZ, real)
     except OSError:
         pass
 def forward(sig, _=None):
@@ -558,11 +590,97 @@ def keys(s):
 def key(at):
     global typed, unlogged
     typed, unlogged = max(typed, at), max(unlogged, at)
-# typed, unlogged, held_wall: wall clock (see key); held_at, logged, checked, out_at and the times in due: monotonic.
+# The mirror (#366, see above). pos: the stream offset after the last byte written; base: the offset of the first byte after the
+# header; mbuf: output not written yet; dirty: the header changed; redraw: the last redraw token and the offset its drawing starts at.
+HEAD, LIMIT = 128, 1 << 20
+stream = os.urandom(4).hex()
+mfd, pos, base, dirty, bump = None, 0, 0, False, None
+mbuf = bytearray()
+redraw = ("-", 0)
+def head():
+    r, c = struct.unpack("HHHH", target)[:2]
+    h = "bs-screen 1 stream=%s base=%d cols=%d rows=%d held=%d redraw=%s at=%d" % (stream, base, c, r, hold, redraw[0], redraw[1])
+    return h.encode().ljust(HEAD - 1) + b"\n"
+def moff(why):
+    global mfd
+    try:
+        os.close(mfd)
+    except (OSError, TypeError):
+        pass
+    mfd = None
+    ev("mirror-off reason=" + why)
+# mflush: cut back to the header when the batch would pass LIMIT, rewrite a changed header, then append the batch.
+def mflush():
+    global pos, base, dirty
+    if mfd is not None:
+        try:
+            if mbuf and pos + len(mbuf) - base > LIMIT:
+                os.ftruncate(mfd, 0)
+                base, dirty = pos, True
+            if dirty:
+                dirty = False
+                os.pwrite(mfd, head(), 0)
+            if mbuf:
+                os.pwrite(mfd, mbuf, HEAD + pos - base)
+                pos += len(mbuf)
+        except OSError:
+            moff("write")
+    del mbuf[:]
+def resize(ws):
+    try:
+        fcntl.ioctl(master, termios.TIOCSWINSZ, ws)
+    except OSError:
+        pass
+# control: take tabN.term (BoosterAI writes it only while it is absent, so deleting it after the read loses nothing) and apply it.
+def control():
+    global target, hold, dirty, redraw, bump
+    try:
+        with open(ctl, "rb") as f:
+            data = f.read()
+    except OSError:
+        return
+    try:
+        os.unlink(ctl)
+    except OSError:
+        pass
+    for line in data.split(b"\n"):
+        w = line.split()
+        try:
+            if len(w) == 2 and w[0] == b"keys":
+                b = base64.b64decode(w[1], validate=True)
+                if b:
+                    put(b)
+                    key(time.time())
+            elif len(w) == 2 and w == [b"size", b"release"]:
+                hold, target, dirty = False, size(0), True
+                resize(target)
+            elif len(w) == 3 and w[0] == b"size" and 0 < int(w[1]) <= 4000 and 0 < int(w[2]) <= 1000:
+                hold, target, dirty = True, struct.pack("HHHH", int(w[2]), int(w[1]), 0, 0), True
+                resize(target)
+            elif len(w) == 2 and w[0] == b"redraw" and re.fullmatch(rb"[0-9a-f]{1,16}", w[1]):
+                redraw, dirty = (w[1].decode(), pos + len(mbuf)), True
+                r, c = struct.unpack("HHHH", target)[:2]
+                resize(struct.pack("HHHH", r, c - 1 if c > 1 else c + 1, 0, 0))
+                bump = time.monotonic() + 0.2
+        except (ValueError, OSError):
+            pass
+if scr and ctl:
+    try:
+        mfd = os.open(scr, os.O_RDWR | os.O_CREAT | os.O_TRUNC, 0o600)
+        os.pwrite(mfd, head(), 0)
+        ev("mirror-ready protocol=1")
+    except OSError:
+        mfd = None
+    try:
+        os.unlink(ctl)
+    except OSError:
+        pass
+mirror = mfd is not None
+# typed, unlogged, held_wall: wall clock (see key); held_at, logged, checked, out_at, polled, flushed, bump and the times in due: monotonic.
 # focused: the last focus report logged (None: none yet).
 typed = unlogged = held_wall = 0.0
 focused = None
-held_at = logged = out_at = -1e9
+held_at = logged = out_at = polled = flushed = -1e9
 held = b""
 due = []
 # The request file was deleted (drop) or looked for at checked, so a request found later is at most now - checked old.
@@ -573,7 +691,7 @@ if requests:
 try:
     tty.setraw(0)
     while True:
-        r = select.select(fds, [], [], 0.25 if requests or held or unlogged else None)[0]
+        r = select.select(fds, [], [], 0.05 if mirror else 0.25 if requests or held or unlogged else None)[0]
         if master in r:
             try:
                 b = os.read(master, 65536)
@@ -582,6 +700,8 @@ try:
             if not b:
                 break
             out_at = time.monotonic()
+            if mirror:
+                mbuf += b
             o = memoryview(b)
             try:
                 while o:
@@ -607,6 +727,16 @@ try:
                     focused = f
                     ev("focus-in" if f else "focus-out")
         now = time.monotonic()
+        if mirror:
+            if now - polled >= 0.05:
+                polled = now
+                control()
+            if bump is not None and now >= bump:
+                bump = None
+                resize(target)
+            if dirty or mbuf and (len(mbuf) >= 65536 or now - flushed >= 0.03):
+                flushed = now
+                mflush()
         if held and now - held_at >= 0.5:
             key(held_wall)
             held = b""
@@ -672,6 +802,14 @@ finally:
         pass
     if requests:
         drop()
+    if mirror:
+        mflush()
+        if mfd is not None:
+            os.close(mfd)
+        try:
+            os.unlink(ctl)
+        except OSError:
+            pass
 while True:
     try:
         rc = os.waitstatus_to_exitcode(os.waitpid(pid, 0)[1])
@@ -1334,6 +1472,13 @@ for line in sys.stdin:
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException) { return false; }
     }
+
+    /// <summary>
+    /// The mirror channel of tab <paramref name="id"/> (#366), or null when the tab has none: its CLI does not run under bs_pty, the
+    /// tab-lib.sh that started it predates the mirror or speaks another protocol, the mirror was turned off, or the CLI exited.
+    /// </summary>
+    public TabMirror? Mirror(string id) =>
+        ReadLog(id) is { MirrorProtocol: TabMirror.Protocol, CliExit: null, Exited: false } ? new TabMirror(Directory, id) : null;
 
     public void CancelNext(string id) => File.Delete(Path.Combine(Directory, id + ".next"));
     /// <summary>A restart is queued for the tab's bs_next and not taken yet (#364).</summary>
