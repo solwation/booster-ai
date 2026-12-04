@@ -13,6 +13,8 @@ namespace BoosterAI;
 /// the offset bs_pty names for that redraw; after <see cref="RedrawWait"/> without an answer it plays what the file holds.</item>
 /// <item>A gap (the file was cut back past the view, or a new CLI started) starts over the same way.</item>
 /// </list>
+/// While attached it asks for the mirror again once a second and at every new stream (a CLI restart): when the CLI exited there is
+/// none, so the view lets go of it and shows <see cref="NoMirror"/> until a new CLI has one; a new stream gets the held size again.
 /// The emulator always has the CLI's size from the mirror's header. Not thread-safe: the UI thread drives it.
 /// </summary>
 public sealed class TerminalViewModel : Observable, IDisposable
@@ -29,10 +31,12 @@ public sealed class TerminalViewModel : Observable, IDisposable
     private MirrorPosition? _at;
     private string? _redraw;
     private long _redrawSince, _lastAlive, _lastLook;
-    private (int Cols, int Rows)? _sentSize;
+    private string? _stream;
+    // _wantSize: the cells that fit the view, kept even before a mirror is attached; _sentSize: what the current CLI was sent.
+    private (int Cols, int Rows)? _wantSize, _sentSize;
     private bool _ownsSize, _disposed;
 
-    /// <param name="open">The tab's mirror, or null when it has none (<see cref="TabSession.Mirror"/>); asked again while there is none.</param>
+    /// <param name="open">The tab's mirror, or null when it has none (<see cref="TabSession.Mirror"/>); asked again once a second and at a new stream.</param>
     /// <param name="clock">Milliseconds on a monotonic clock (tests replace it).</param>
     public TerminalViewModel(TabViewModel? tab, Func<TabMirror?> open, Func<long>? clock = null)
     {
@@ -106,16 +110,27 @@ public sealed class TerminalViewModel : Observable, IDisposable
             if (_ownsSize == value) return;
             _ownsSize = value;
             if (!value) Release();
+            else SendSize();
             Raise();
         }
     }
 
-    /// <summary>The cells that fit the view; sent to the CLI while <see cref="OwnsSize"/> (and only when they changed).</summary>
+    /// <summary>
+    /// The cells that fit the view; sent to the CLI while <see cref="OwnsSize"/> (and only when they changed). Kept when no mirror is
+    /// attached yet (the view measures itself before the first poll), and sent once one is, and again to a new CLI.
+    /// </summary>
     public void ViewSize(int cols, int rows)
     {
-        if (!_ownsSize || _mirror is null || cols < 1 || rows < 1 || _sentSize == (cols, rows)) return;
-        _sentSize = (cols, rows);
-        _mirror.SetSize(Math.Min(cols, 4000), Math.Min(rows, 1000));
+        if (cols < 1 || rows < 1) return;
+        _wantSize = (cols, rows);
+        SendSize();
+    }
+
+    private void SendSize()
+    {
+        if (!_ownsSize || _mirror is null || _wantSize is not { } size || _sentSize == size) return;
+        _sentSize = size;
+        _mirror.SetSize(Math.Min(size.Cols, 4000), Math.Min(size.Rows, 1000));
     }
 
     private void Release()
@@ -146,20 +161,13 @@ public sealed class TerminalViewModel : Observable, IDisposable
     {
         if (_disposed || _sample) return false;
         var now = _now();
-        if (_mirror is null)
+        // Look for a mirror once a second: a CLI that starts later (an in-place restart) gets one, and one that exited loses it.
+        if (now - _lastLook >= 1000)
         {
-            // Look for a mirror once a second: a CLI that starts later (an in-place restart) gets one.
-            if (now - _lastLook < 1000) return false;
             _lastLook = now;
-            var found = _open();
-            if (!_looked) { _looked = true; Raise(nameof(NoMirror)); }
-            if (found is not { } mirror) return false;
-            _mirror = mirror;
-            Raise(nameof(HasMirror));
-            Raise(nameof(NoMirror));
-            Raise(nameof(IsWaiting));
-            if (_ownsSize && _sentSize is { } size) { _sentSize = null; ViewSize(size.Cols, size.Rows); }
+            if (!Look()) return false;
         }
+        if (_mirror is null) return false;
         if (now - _lastAlive >= KeepAliveEvery.TotalMilliseconds)
         {
             _lastAlive = now;
@@ -188,9 +196,56 @@ public sealed class TerminalViewModel : Observable, IDisposable
         return Emulator.Version != version;
     }
 
+    /// <summary>Asks for the tab's mirror again (<see cref="TabSession.Mirror"/>); false when there is none and the view let go of it.</summary>
+    private bool Look()
+    {
+        var found = _open();
+        if (!_looked) { _looked = true; Raise(nameof(NoMirror)); }
+        if (found is null)
+        {
+            if (_mirror is not null) Drop();
+            return false;
+        }
+        if (_mirror is not null) return true; // the same channel: keep the one whose writes may still be pending
+        _mirror = found;
+        Raise(nameof(HasMirror));
+        Raise(nameof(NoMirror));
+        Raise(nameof(IsWaiting));
+        SendSize();
+        return true;
+    }
+
+    /// <summary>The CLI exited: no mirror until a new one starts, which gets the view's size again.</summary>
+    private void Drop()
+    {
+        // Not disposed, as in Dispose: anything still pending stays with its retry timer, which stops by itself.
+        _mirror = null;
+        _at = null;
+        _redraw = null;
+        _stream = null;
+        _sentSize = null;
+        IsLive = false;
+        Raise(nameof(HasMirror));
+        Raise(nameof(NoMirror));
+        Raise(nameof(IsWaiting));
+    }
+
     private void Attach(long now)
     {
         if (_mirror?.ReadHeader() is not { } header) return;
+        if (header.Stream != _stream)
+        {
+            if (_stream is not null)
+            {
+                // A new stream is a new CLI (an in-place restart): is it still the tab's mirror, and it starts with its own size.
+                _lastLook = now;
+                if (!Look()) return;
+                _redraw = null;
+                _sentSize = null;
+                SendSize();
+            }
+            _stream = header.Stream;
+        }
         if (_redraw is not null)
         {
             if (_mirror.RedrawStart(_redraw) is { } start && start.Stream == header.Stream)

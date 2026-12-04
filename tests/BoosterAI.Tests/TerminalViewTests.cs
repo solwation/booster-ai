@@ -218,6 +218,92 @@ public sealed class TerminalViewTests : IDisposable
         Assert.True(hint);
     }
 
+    /// <summary>
+    /// #371: switching tabs while the view shows (WSL hidden) measures the canvas before the new tab's mirror is attached; that size
+    /// is kept and sent once the mirror attaches, not lost until the window is resized.
+    /// </summary>
+    [Fact]
+    public void ASwitchSendsTheSizeMeasuredBeforeTheMirrorAttached()
+    {
+        var session = FakeMirror("hello from the agent");
+        var (sizes, grid) = Run((window, vm, _) =>
+        {
+            // Another tab with a mirror first, so the canvas already has the size the switch keeps.
+            var boreal = vm.Tabs[1];
+            boreal.Session = session;
+            boreal.Track = session.Track("tab2");
+            File.Copy(Path.Combine(session.Directory, "tab1.log"), Path.Combine(session.Directory, "tab2.log"));
+            File.Copy(Path.Combine(session.Directory, TabMirror.ScreenFile("tab1")), Path.Combine(session.Directory, TabMirror.ScreenFile("tab2")));
+            window.OpenTerminalView(boreal);
+            Settle(window);
+            window.OpenTerminalView(vm.Tabs[0]);
+            Settle(window);
+            var canvas = window.TerminalViewControl.TerminalCanvas;
+            var grid = canvas.GridSize(canvas.Bounds.Size);
+            return (Drain(session, 150).Where(l => l.StartsWith("size", StringComparison.Ordinal)).ToList(), grid);
+        }, hidden: true, session: session);
+        Assert.Equal([$"size {grid.Cols} {grid.Rows}"], sizes);
+    }
+
+    /// <summary>Reads and takes tabN.term as bs_pty does, at once.</summary>
+    private static List<string> Take(TabSession session)
+    {
+        var path = Path.Combine(session.Directory, TabMirror.ControlFile("tab1"));
+        if (!File.Exists(path)) return [];
+        var lines = File.ReadAllLines(path).ToList();
+        File.Delete(path);
+        return lines;
+    }
+
+    /// <summary>
+    /// #371: a CLI that exits leaves the view with no mirror (keys go nowhere and it says so) until a restarted CLI has one; the new CLI
+    /// gets the view's held size again, also when the view only sees its new stream (a restart between two looks).
+    /// </summary>
+    [Fact]
+    public void AfterTheCliExitsTheViewShowsNoMirrorAndARestartedCliGetsTheHeldSize()
+    {
+        var session = FakeMirror("first cli");
+        var log = Path.Combine(session.Directory, "tab1.log");
+        var screen = Path.Combine(session.Directory, TabMirror.ScreenFile("tab1"));
+        long now = 0;
+        using var view = new TerminalViewModel(null, () => session.Mirror("tab1"), () => now) { OwnsSize = true };
+        view.ViewSize(90, 20);
+        view.Poll();
+        Assert.True(view.IsLive);
+        Assert.StartsWith("first cli", view.Emulator.ScreenText());
+        Assert.Contains("size 90 20", Take(session));
+
+        File.AppendAllText(log, "300 cli-exit rc=0\n");
+        now += 1000;
+        view.Poll();
+        Assert.True(view.NoMirror);
+        Assert.False(view.HasMirror);
+        Assert.False(view.IsLive);
+        view.Send("x");
+        Assert.Empty(Take(session));
+
+        // An in-place restart: a new CLI under a new bs_pty, a new stream that does not hold the size.
+        File.AppendAllText(log, "400 cli-start\n500 mirror-ready protocol=1\n");
+        File.WriteAllText(screen, new MirrorHeader("s2", 0, 80, 24, false, null, 0).Format() + "second cli");
+        now += 1000;
+        view.Poll();
+        Assert.False(view.NoMirror);
+        Assert.True(view.IsLive);
+        Assert.StartsWith("second cli", view.Emulator.ScreenText());
+        Assert.Contains("size 90 20", Take(session));
+
+        // A restart the view never saw as an exit: the new stream alone sends the size again.
+        File.WriteAllText(screen, new MirrorHeader("s3", 0, 80, 24, false, null, 0).Format() + "third cli");
+        now += 30;
+        view.Poll();
+        Assert.True(view.IsLive);
+        Assert.StartsWith("third cli", view.Emulator.ScreenText());
+        Assert.Contains("size 90 20", Take(session));
+        // Closing gives the size back.
+        view.Dispose();
+        Assert.Equal(["size release"], Take(session));
+    }
+
     private const string Stub = """
 import os, signal, tty, fcntl, termios, struct
 keys = b""
@@ -249,10 +335,11 @@ while True:
     /// and shows the CLI's whole new frame; while it owns the size the CLI gets the view's size, and closing gives it back. A hangup
     /// of the terminal leaves no process behind.
     /// </summary>
-    [Fact]
-    public void ARealTabPlaysInTheViewWithLateAttachRedrawAndTyping()
+    private static bool CanRunRealTab => OperatingSystem.IsLinux() && File.Exists("/usr/bin/script") && OnPath("python3");
+
+    /// <summary>A real tab: bs_pty under script (101 x 30) running <see cref="Stub"/> as its CLI.</summary>
+    private (TabSession Session, TabTrack Track, Process Process) StartRealTab()
     {
-        if (!OperatingSystem.IsLinux() || !File.Exists("/usr/bin/script") || !OnPath("python3")) return;
         var session = new TabSession(Path.Combine(_root, "sessions"), DateTime.UtcNow);
         var track = session.NewTrack()!;
         var tab = new TabConfig { Llm = "codex", Directory = session.Directory };
@@ -264,15 +351,67 @@ while True:
         psi.ArgumentList.Add("stty rows 30 cols 101 && bash --noprofile --norc -ic '" + body.Replace("'", "'\\''") + "'");
         psi.ArgumentList.Add("/dev/null");
         TestShell.Configure(psi, _root);
-        using var process = Process.Start(psi)!;
+        var process = Process.Start(psi)!;
         _ = process.StandardOutput.ReadToEndAsync();
         _ = process.StandardError.ReadToEndAsync();
-        bool Until(TerminalViewModel view, Func<bool> done, int ms = 8000)
+        return (session, track, process);
+    }
+
+    /// <summary>Hangs the tab's terminal up and checks that no process is left behind.</summary>
+    private void StopRealTab(TabSession session, TabTrack track, Process process)
+    {
+        var shell = session.ReadLog(track.Id)!.Pid!.Value.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        Assert.True(Process.Start("kill", ["-HUP", shell])!.WaitForExit(5000));
+        process.Kill();
+        Assert.True(process.WaitForExit(15000));
+        Assert.True(SpinWait.SpinUntil(() => Leftovers(_root).Count == 0, 15000), string.Join(", ", Leftovers(_root)));
+    }
+
+    private static bool Until(TerminalViewModel view, Func<bool> done, int ms = 8000)
+    {
+        var end = Environment.TickCount64 + ms;
+        while (Environment.TickCount64 < end) { view.Poll(); if (done()) return true; Thread.Sleep(10); }
+        return false;
+    }
+
+    /// <summary>
+    /// #371 with a real bs_pty: a view that measured itself before the tab's mirror was attached (a tab switch while WSL is hidden)
+    /// sets the CLI's size once it attaches: the header holds it and the CLI draws at that size.
+    /// </summary>
+    [Fact]
+    public void AViewSizedBeforeItsMirrorAttachesSizesTheRealCli()
+    {
+        if (!CanRunRealTab) return;
+        var (session, track, process) = StartRealTab();
+        using var _ = process;
+        try
         {
-            var end = Environment.TickCount64 + ms;
-            while (Environment.TickCount64 < end) { view.Poll(); if (done()) return true; Thread.Sleep(10); }
-            return false;
+            var attach = false;
+            using var view = new TerminalViewModel(null, () => attach ? session.Mirror(track.Id) : null) { OwnsSize = true };
+            view.Poll();
+            view.ViewSize(90, 20);
+            Assert.True(view.NoMirror);
+            Assert.True(SpinWait.SpinUntil(() => session.Mirror(track.Id) is not null, 30000));
+            attach = true;
+            Assert.True(Until(view, () => session.Mirror(track.Id)?.ReadHeader() is { Held: true, Cols: 90, Rows: 20 }
+                && view.Emulator.ScreenText().StartsWith("frame 90x20", StringComparison.Ordinal) && view.Emulator.Cols == 90), view.Emulator.ScreenText());
+            view.Dispose();
+            Assert.True(SpinWait.SpinUntil(() => session.Mirror(track.Id)!.ReadHeader() is { Held: false, Cols: 101, Rows: 30 }, 8000));
+            StopRealTab(session, track, process);
         }
+        finally
+        {
+            if (!process.HasExited) process.Kill(entireProcessTree: true);
+            process.WaitForExit(5000);
+        }
+    }
+
+    [Fact]
+    public void ARealTabPlaysInTheViewWithLateAttachRedrawAndTyping()
+    {
+        if (!CanRunRealTab) return;
+        var (session, track, process) = StartRealTab();
+        using var _ = process;
         try
         {
             Assert.True(SpinWait.SpinUntil(() => session.Mirror(track.Id) is not null, 30000));
@@ -301,12 +440,7 @@ while True:
             late.Dispose();
             Assert.True(Until(first, () => first.Emulator.ScreenText().Contains("frame 101x30") && first.Emulator.Cols == 101));
             Assert.False(session.Mirror(track.Id)!.ReadHeader()!.Held);
-
-            var shell = session.ReadLog(track.Id)!.Pid!.Value.ToString(System.Globalization.CultureInfo.InvariantCulture);
-            Assert.True(Process.Start("kill", ["-HUP", shell])!.WaitForExit(5000));
-            process.Kill();
-            Assert.True(process.WaitForExit(15000));
-            Assert.True(SpinWait.SpinUntil(() => Leftovers(_root).Count == 0, 15000), string.Join(", ", Leftovers(_root)));
+            StopRealTab(session, track, process);
         }
         finally
         {
