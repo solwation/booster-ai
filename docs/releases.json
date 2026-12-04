@@ -1,6 +1,87 @@
 {
   "releases": [
     {
+      "version": "0.71.0",
+      "date": "2026-12-04",
+      "previous": "0.70.5",
+      "summary": {
+        "sv": "Läs och skriv i flikens agent i BoosterAI, dölj WSL-fönstren, och kvoten visar nu använd andel.",
+        "en": "Read and type in a tab's agent inside BoosterAI, hide the WSL windows; quotas now show the used share."
+      },
+      "features": [
+        {
+          "issue": 367,
+          "title": {
+            "sv": "Flikens terminal inne i BoosterAI",
+            "en": "The tab's terminal inside BoosterAI"
+          },
+          "howto": {
+            "sv": "Klicka på projektnamnet för en körande flik. Allt du skriver går till agenten, Esc också; Tillbaka eller Ctrl+Shift+W stänger vyn.",
+            "en": "Click a running tab's project name. Everything you type goes to the agent, Esc included; Back or Ctrl+Shift+W closes the view."
+          },
+          "docs": "DETAILS.md#terminal-view-in-boosterai",
+          "topic": "terminal-view",
+          "image": {
+            "sv": "releases/0.71.0/terminal-sv.png",
+            "en": "releases/0.71.0/terminal-en.png"
+          },
+          "topicTitle": {
+            "sv": "Terminalen i BoosterAI",
+            "en": "Terminal inside BoosterAI"
+          }
+        },
+        {
+          "issue": 368,
+          "title": {
+            "sv": "Dölj WSL",
+            "en": "Hide WSL"
+          },
+          "howto": {
+            "sv": "Klicka Dölj WSL överst. Windows Terminal-fönstren göms medan flikarna arbetar vidare, och ett klick på en rad öppnar fliken i BoosterAI.",
+            "en": "Click Hide WSL at the top. The Windows Terminal windows hide while the tabs keep working, and a click on a row opens the tab in BoosterAI."
+          },
+          "docs": "DETAILS.md#terminal-view-in-boosterai",
+          "topic": "terminal-view",
+          "image": {
+            "sv": "releases/0.71.0/hide-wsl-sv.png",
+            "en": "releases/0.71.0/hide-wsl-en.png"
+          }
+        },
+        {
+          "issue": 369,
+          "title": {
+            "sv": "Kvoten visar använd andel överallt",
+            "en": "Quotas show the used share everywhere"
+          },
+          "howto": {
+            "sv": "Procent och staplar i status, statuspanel, varningar och inställningar räknar uppåt som Användning-kolumnen. Sparade varningsgränser räknas om.",
+            "en": "Percentages and bars in the status, popup, warnings and settings count up like the Usage column. Saved warning thresholds are converted."
+          },
+          "docs": "DETAILS.md#accounts-per-agent",
+          "topic": "usage-meters",
+          "image": {
+            "sv": "releases/0.71.0/used-sv.png",
+            "en": "releases/0.71.0/used-en.png"
+          }
+        }
+      ],
+      "changes": [
+        "Fix the remaining quota tests for the used-share wording (#369)",
+        "Show the used quota share everywhere instead of the remaining one (#369)",
+        "Pin orchestra v0.17.0 and use its capacity script (#370)",
+        "Orchestra capacity follows the computer's load (#370)",
+        "Terminal view docs, screenshots and fixes from the full test run (#367)",
+        "Terminal view: project-cell click at press time, tests for clicks, keys, size and a real bs_pty (#367)",
+        "Embedded terminal view in the main window (#367)",
+        "Terminal emulator, palette, key encoding and view model for the embedded terminal view (#367)",
+        "Poll the mirror's control file fast only while a view uses it (#366)",
+        "bs_pty mirrors the tab's screen and takes keys, a size and redraws (#366)",
+        "Resume a saved Hide WSL at start-up (#368)",
+        "Add Hide WSL toggle that hides BoosterAI's Windows Terminal windows (#368)",
+        "Pin orchestra v0.16.0"
+      ]
+    },
+    {
       "version": "0.70.5",
       "date": "2026-12-04",
       "previous": "0.70.4",
