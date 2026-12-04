@@ -1,0 +1,28 @@
+{
+  "Language": "en",
+  "Tabs": [
+    {
+      "Name": "Atlas",
+      "Directory": "~/atlas",
+      "Llm": "claude",
+      "Model": "claude-opus-5-5"
+    },
+    {
+      "Name": "Boreal",
+      "Directory": "~/boreal",
+      "Llm": "codex",
+      "Model": "gpt-6.2-sol"
+    },
+    {
+      "Name": "Cirrus",
+      "Directory": "~/cirrus",
+      "Llm": "claude",
+      "Model": "claude-sonnet-5-5"
+    },
+    {
+      "Name": "Delta",
+      "Directory": "~/delta",
+      "Llm": "skal"
+    }
+  ]
+}

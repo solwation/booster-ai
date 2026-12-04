@@ -42,10 +42,14 @@ internal static class TestTerminal
         TerminalOrder.Appends = () => true;
         Launcher.RequestZoom = (percent, restore) => ZoomRequests.Enqueue((percent, restore));
         TabSession.DefaultRoot = SessionRoot;
+        ResumeContext.Root = SessionRoot + "-resume";
         AppDomain.CurrentDomain.ProcessExit += (_, _) =>
         {
-            try { Directory.Delete(SessionRoot, recursive: true); }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+            foreach (var dir in new[] { SessionRoot, ResumeContext.Root })
+            {
+                try { Directory.Delete(dir, recursive: true); }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+            }
         };
     }
 

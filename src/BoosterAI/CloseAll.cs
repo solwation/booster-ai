@@ -49,6 +49,15 @@ public sealed class ClosingTab : Observable
     internal TabViewModel Tab { get; }
     internal string Token { get; } = Guid.NewGuid().ToString("N");
     internal bool Requested { get; set; }
+    /// <summary>The digest the save turn writes for the next start (#378); null when none is saved for this tab.</summary>
+    internal ResumeContext.Plan? Resume { get; set; }
+    private bool _contextSaved;
+    /// <summary>The save turn left a digest: the row says "Closed · context saved".</summary>
+    public bool ContextSaved
+    {
+        get => _contextSaved;
+        internal set { if (Set(ref _contextSaved, value)) Raise(nameof(Text)); }
+    }
     public string Name { get; }
     private ClosePhase _phase;
     public ClosePhase Phase
@@ -66,7 +75,7 @@ public sealed class ClosingTab : Observable
         }
     }
     private string? _error;
-    public string Text => _error ?? Loc.Get("close.phase." + Phase);
+    public string Text => _error ?? Loc.Get("close.phase." + Phase + (Phase == ClosePhase.Closed && ContextSaved ? ".context" : ""));
     /// <summary>Saving or closing: an info spinner. Failed: a danger dot. Otherwise (waiting, closed): a neutral dot.</summary>
     public bool IsBusy => Phase is ClosePhase.Saving or ClosePhase.Closing;
     public bool IsFailed => Phase == ClosePhase.Failed;
@@ -81,6 +90,7 @@ public sealed class CloseAllOperation : Observable
     private readonly string? _wslHome;
     private readonly Func<Func<int, long?>?> _liveness;
     private readonly Func<TabViewModel, IEnumerable<TabConfig>>? _others;
+    private readonly Func<TabViewModel, TabConfig, ResumeContext.Plan?>? _resume;
     private bool _active, _started, _timedOut, _force, _busy, _sample, _attention;
     private DateTime _began;
     private readonly object _controlGate = new();
@@ -96,13 +106,16 @@ public sealed class CloseAllOperation : Observable
     internal bool Forced => _force;
     /// <summary>Raised once when a tab fails to close or the timeout passes, so a background single close can show its dialog.</summary>
     internal event Action? Attention;
-    public string Message => _timedOut ? Loc.Get("close.timeout") : Loc.Get(Active ? "close.waiting" : Started ? "close.finished" : "close.confirm");
+    public string Message => _timedOut ? Loc.Get("close.timeout") : Active ? Loc.Get("close.waiting") : Started ? Loc.Get("close.finished")
+        : Loc.Get("close.confirm") + (_resume is null || Single ? "" : "\n" + Loc.Get("close.confirm.context"));
 
     /// <param name="others">The launch configs of the other open tabs (not in this operation) that a save turn must not be confused with.</param>
     internal CloseAllOperation(IEnumerable<TabViewModel> tabs, string distro, Action changed, string? wslHome = null, Func<Func<int, long?>?>? liveness = null,
-        Func<TabViewModel, IEnumerable<TabConfig>>? others = null, bool single = false)
+        Func<TabViewModel, IEnumerable<TabConfig>>? others = null, bool single = false,
+        Func<TabViewModel, TabConfig, ResumeContext.Plan?>? resume = null)
     {
         _others = others;
+        _resume = resume;
         Single = single;
         Tabs = new(tabs.Select(t => new ClosingTab(t)));
         _distro = distro;
@@ -231,6 +244,7 @@ public sealed class CloseAllOperation : Observable
         var (log, state, alive) = snapshot;
         if (state is TabState.Closed or TabState.Lost || item.Phase == ClosePhase.Closing && !alive)
         {
+            item.ContextSaved = ResumeContext.Saved(item.Resume);
             item.Phase = ClosePhase.Closed;
             item.Tab.SetState(TabState.Closed, null);
             return;
@@ -260,13 +274,15 @@ public sealed class CloseAllOperation : Observable
             var validation = Launcher.Validate([tab]);
             if (validation != "") { item.Fail(validation); return; }
             item.Requested = true;
+            // The context for the next start (#378): its digest runs at the end of the save turn.
+            item.Resume = _resume?.Invoke(item.Tab, tab);
             await Task.Run(() =>
             {
                 System.Diagnostics.Process control;
                 lock (_controlGate)
                 {
                     if (!Active) return;
-                    session.QueueNext(id, Launcher.SaveAndCloseScript(tab, item.Token));
+                    session.QueueNext(id, Launcher.SaveAndCloseScript(tab, item.Token, item.Resume?.Step));
                     control = Launcher.StartTabControl(Launcher.StopTrackedForegroundScript(pid, start, queuedSave: (track, item.Token)), _distro);
                 }
                 using (control) Launcher.WaitTabControl(control);
@@ -315,7 +331,11 @@ public sealed class CloseAllOperation : Observable
         _timer.Stop();
         _began = DateTime.UtcNow;
         Started = Active = true;
-        foreach (var (tab, i) in Tabs.Select((t, i) => (t, i))) tab.Phase = i switch { 0 => ClosePhase.Saving, 2 => ClosePhase.Failed, _ => ClosePhase.Closed };
+        foreach (var (tab, i) in Tabs.Select((t, i) => (t, i)))
+        {
+            tab.ContextSaved = i == 1;
+            tab.Phase = i switch { 0 => ClosePhase.Saving, 2 => ClosePhase.Failed, _ => ClosePhase.Closed };
+        }
         Raise(nameof(Message));
     }
 }
@@ -330,11 +350,14 @@ public sealed partial class MainViewModel
     /// <param name="sample">Screenshots: the sample tabs, shown mid-closing unless <paramref name="confirm"/> keeps the confirmation step.</param>
     public CloseAllOperation PrepareCloseAll(bool sample = false, bool confirm = false)
     {
+        // The context for the next start (#378), unless the handover setting is Never.
+        Func<TabViewModel, TabConfig, ResumeContext.Plan?>? resume = Handoff.Normalize(_cfg.ContextHandoff) == Handoff.Never ? null
+            : (row, tab) => row is { Session: { } s, Track: { } t } ? ResumeContext.Prepare(s, t, tab, row.CliStartAt) : null;
         // A tab an untick is already closing (#272) stays with that operation; another save turn would repeat its work.
         var closing = _tabCloses.Where(o => o.Active || !o.Started).SelectMany(o => o.Tabs).Select(t => t.Tab).ToHashSet();
         ClosingAll = new CloseAllOperation(Tabs.Where(t => sample ? t.HasStatus : t.HasOpenTerminal && !closing.Contains(t)), _cfg.WslDistro,
             () => { Raise(nameof(IsClosingAll)); TabsChanged(); }, _wslHome,
-            others: _ => closing.Where(t => t.HasOpenTerminal).Select(t => t.LaunchedAs).OfType<TabConfig>());
+            others: _ => closing.Where(t => t.HasOpenTerminal).Select(t => t.LaunchedAs).OfType<TabConfig>(), resume: resume);
         if (sample && !confirm) ClosingAll.ShowSample();
         return ClosingAll;
     }

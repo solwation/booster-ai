@@ -403,6 +403,18 @@ public sealed record ChoiceQuestion(string Title, string Heading, string Body, s
         new(Loc.Get("handoff.title"), Loc.Get("handoff.question"), Loc.Format("handoff.body", tab.Name.Trim(), Handoff.Label(tab.ToConfig(forLaunch: true))),
             Loc.Get("handoff.send"), Loc.Get("cancel"), Loc.Get("handoff.without"), ConfirmIsDefault: true);
 
+    /// <summary>
+    /// Start all when tabs to start have context Close all saved (#378), with the setting on Ask: which tabs have it (agent and time)
+    /// and which start without it; Starta med kontext (default), Starta utan, Avbryt.
+    /// </summary>
+    public static ChoiceQuestion Resume(IReadOnlyList<ResumeCandidate> saved, IEnumerable<string> without)
+    {
+        var body = Loc.Get("resume.body") + "\n\n" + string.Join("\n", saved.Select(c => "• " + c.Line));
+        if (without.Select(n => n.Trim()).ToList() is { Count: > 0 } rest) body += "\n\n" + Loc.Format("resume.without.tabs", string.Join(", ", rest));
+        return new(Loc.Get("resume.title"), Loc.FormatCount("resume.question", saved.Count), body,
+            Loc.Get("resume.with"), Loc.Get("cancel"), Loc.Get("handoff.without"), ConfirmIsDefault: true);
+    }
+
     public static ChoiceQuestion SwitchUnknown(SwitchOffer offer) =>
         new(Loc.Get("switch.title"), Loc.Get("switch.unknown"), Loc.Format("switch.unknown.body", offer.Tab.Name.Trim()), Loc.Get("switch.confirm"), Loc.Get("cancel"));
 

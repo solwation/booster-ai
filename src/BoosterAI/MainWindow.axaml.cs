@@ -582,9 +582,25 @@ public partial class MainWindow : ZoomableWindow
         _dropMarked = null;
     }
 
-    private void OnLaunch(object? sender, RoutedEventArgs e)
+    private bool _askingResume;
+
+    private async void OnLaunch(object? sender, RoutedEventArgs e)
     {
-        if (!_vm.Launch()) return;
+        // Context that Close all saved (#378): with the setting on Ask, Start all first asks whether the tabs that have it use it.
+        bool? withContext = null;
+        if (_vm.AsksResume)
+        {
+            if (_askingResume) return;
+            _askingResume = true;
+            try
+            {
+                var answer = await new ConfirmChoiceWindow(_vm.ResumeQuestion()).ShowDialog<ChoiceAnswer>(this);
+                if (answer == ChoiceAnswer.Cancel) return;
+                withContext = answer == ChoiceAnswer.Confirm;
+            }
+            finally { _askingResume = false; }
+        }
+        if (!_vm.Launch(withContext)) return;
         var (close, showTray, minimize) = AfterLaunchPolicy.Decide(_vm.AfterLaunch, OperatingSystem.IsWindows());
         if (close) { Close(); return; }
         // Windows gets the tray icon whether the window stays open or is minimized. With the tray setting on (and a

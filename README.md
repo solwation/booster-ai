@@ -24,7 +24,7 @@ Start your whole working day with one click: BoosterAI opens every project you w
 - **Orchestra on demand:** Native integration with [Dirigenten och orkestern](https://github.com/solwation/dirigenten-och-orkestern) for unattended autonomous queue execution. Reload an idle Claude orchestra in its existing conversation without restarting its tab. Its status refreshes automatically.
 - **WSL memory guard:** Live RAM telemetry, 30-minute min/avg/max tracking, and memory cap tuning directly in Settings.
 - **Window zoom:** Make BoosterAI's own windows (the main window, settings and dialogs) larger or smaller (50–200 %) with Ctrl + / Ctrl − / Ctrl 0 in any of them or the − 100 % + control at the bottom left, separately from the tabs' font size. On a screen with sparser pixels than your densest one it zooms out automatically, so text keeps about the same size. [Details](docs/DETAILS.md#window-zoom)
-- **Graceful end-of-day close:** *Close all* requests saving, committing and pushing from Claude, Codex, AGY and Aider. Other CLIs and ambiguous shared-folder sessions need [manual handling](docs/DETAILS.md#watching-the-tabs).
+- **Graceful end-of-day close:** *Close all* requests saving, committing and pushing from Claude, Codex, AGY and Aider. Other CLIs and ambiguous shared-folder sessions need [manual handling](docs/DETAILS.md#watching-the-tabs). It also keeps a short digest of each agent's context, so the next *Start all*, after a restart of BoosterAI or the computer, can let the agents continue where they left off ([details](docs/DETAILS.md#watching-the-tabs)).
 
 *For an interactive walkthrough and detailed feature guides, visit the [BoosterAI website](https://solwation.github.io/booster-ai/).*
 

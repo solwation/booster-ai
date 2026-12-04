@@ -20,6 +20,7 @@ public static class Launcher
     public static string TabScript(TabConfig tab, string? prompt = null, TabTrack? track = null, bool resume = false)
     {
         if (tab.Script is { } script) return script;
+        prompt ??= tab.Prompt;
         var cd = Cd(tab);
         // A chosen account (#186) is exported before everything else, so the update, the CLI and the shell left after it use it.
         var account = Accounts.ExportCommand(tab);
@@ -320,7 +321,9 @@ public static class Launcher
     public const string SaveAndClosePrompt = "Stop now. Save your work, commit and push what is complete as quickly as possible, then end this turn. Start no new work. Respect repository policy and report anything you could not save or push.";
 
     /// <summary>A distinct turn after stopping the old CLI; the token prevents an old exit/idle from completing it.</summary>
-    public static string SaveAndCloseScript(TabConfig tab, string token)
+    /// <param name="handoffStep">The digest step Close all keeps for the next start (#378, <see cref="ResumeContext"/>): it runs after the
+    /// save turn and before its cli-exit is logged, so Close all, which closes the tab once it sees that exit, waits for it.</param>
+    public static string SaveAndCloseScript(TabConfig tab, string token, string? handoffStep = null)
     {
         var model = tab.Model == Catalog.StandardModel ? "" : " --model " + Quote(tab.Model);
         var command = tab.Llm switch
@@ -331,7 +334,10 @@ public static class Launcher
             "aider" => "bs_run " + Quote("aider --restore-chat-history" + model + " -m " + Quote(SaveAndClosePrompt)),
             _ => throw new ArgumentException("A save turn requires an AI CLI."),
         };
-        return $"{Cd(InWsl(tab))} && bs_cli && {SaveTurnMarker(token)} && {ClaudeEnvironment(tab)}{command} && bs_done 0 || bs_done $?";
+        var turn = $"{Cd(InWsl(tab))} && bs_cli && {SaveTurnMarker(token)} && {ClaudeEnvironment(tab)}{command}";
+        if (handoffStep is null) return $"{turn} && bs_done 0 || bs_done $?";
+        // Lines instead of ';' (see TabScript); bs_next evals the queued file. The exit code is the save turn's, never the step's.
+        return $"{turn} && bs_save_rc=0 || bs_save_rc=$?\n{handoffStep}\nbs_done $bs_save_rc";
     }
 
     private static string SaveTurnMarker(string token) => $"bs_ev close-save token={Quote(token)}";
@@ -733,7 +739,7 @@ fi
     internal static TabConfig InWsl(TabConfig t) => new()
     {
         Name = t.Name, Color = t.Color, ColorIndex = t.ColorIndex, Enabled = t.Enabled,
-        CompactTokens = t.CompactTokens, Account = t.Account, AccountDirectory = t.AccountDirectory, Id = t.Id, Llm = t.Llm, Model = t.Model, Advisor = t.Advisor, Orkester = t.Orkester, Command = t.Command, CommandArgs = t.CommandArgs, NonInteractive = t.NonInteractive, Directory = PathMapping.ToWslPath(t.Directory), Script = t.Script,
+        CompactTokens = t.CompactTokens, Account = t.Account, AccountDirectory = t.AccountDirectory, Id = t.Id, Llm = t.Llm, Model = t.Model, Advisor = t.Advisor, Orkester = t.Orkester, Command = t.Command, CommandArgs = t.CommandArgs, NonInteractive = t.NonInteractive, Directory = PathMapping.ToWslPath(t.Directory), Script = t.Script, Prompt = t.Prompt,
     };
 
     private static void LaunchWindowsTerminal(IReadOnlyList<TabConfig> tabs, string distro, string? prompt,

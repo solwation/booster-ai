@@ -68,16 +68,25 @@ public static class Handoff
     public static Plan For(TabTrack track, TabConfig from, TabConfig to, long? sinceMs)
     {
         var file = $"{track.Dir}/{FileName(track.Id)}";
+        return new Plan(Step(track, from, file, sinceMs, Label(to)), file, Prompt(Label(from), Label(to), file));
+    }
+
+    /// <summary>
+    /// The shell step that writes the digest of <paramref name="from"/>'s session to <paramref name="file"/> (a path as the tab's shell
+    /// sees it). <paramref name="to"/> is the new agent's label, or null for the digest Close all saves for the next start (#378).
+    /// </summary>
+    internal static string Step(TabTrack track, TabConfig from, string file, long? sinceMs, string? to)
+    {
         var account = from.AccountDirectory is { } dir ? Accounts.ShellPath(dir) : "''";
-        string[] args =
+        List<string> args =
         [
             Launcher.Quote(file), Launcher.Quote(from.Llm), account, Launcher.Quote(PathMapping.ToWslPath(from.Directory).Trim() is { Length: > 0 } d ? d : "~"),
             (sinceMs ?? 0).ToString(CultureInfo.InvariantCulture), Launcher.Quote($"{track.Dir}/{TabChannel.EventsFile(track.Id)}"),
-            Launcher.Quote($"{track.Dir}/{TranscriptHintFile(track.Id)}"), Launcher.Quote(Label(from)), Launcher.Quote(Label(to)),
+            Launcher.Quote($"{track.Dir}/{TranscriptHintFile(track.Id)}"), Launcher.Quote(Label(from)), Launcher.Quote(to ?? ""),
         ];
+        if (to is null) args.Add("close");
         // A subshell that always succeeds, so it fits the && chain; timeout bounds a slow disk or git on /mnt/c.
-        var step = $"(timeout -k 2 60 python3 {Launcher.Quote($"{track.Dir}/{ScriptFile}")} {string.Join(' ', args)} >/dev/null 2>&1 || true)";
-        return new Plan(step, file, Prompt(Label(from), Label(to), file));
+        return $"(timeout -k 2 60 python3 {Launcher.Quote($"{track.Dir}/{ScriptFile}")} {string.Join(' ', args)} >/dev/null 2>&1 || true)";
     }
 
     /// <summary>
@@ -87,11 +96,15 @@ public static class Handoff
     /// </summary>
     public static string Prepare(TabSession session, string id)
     {
-        File.WriteAllText(Path.Combine(session.Directory, ScriptFile), Script.Replace("\r\n", "\n"));
+        WriteScript(session);
         var local = Path.Combine(session.Directory, FileName(id));
         File.Delete(local);
         return local;
     }
+
+    /// <summary>Writes the digest script to the session directory (also for a session of an older BoosterAI).</summary>
+    internal static void WriteScript(TabSession session) =>
+        File.WriteAllText(Path.Combine(session.Directory, ScriptFile), Script.Replace("\r\n", "\n"));
 
     /// <summary>
     /// The digest (python3). Arguments: out file, previous agent, its account directory ("" = the agent's variable or usual
@@ -283,6 +296,7 @@ def fence(text):
 
 def main():
     out, agent, account, cwd, since, events, hint, old, new = sys.argv[1:10]
+    closing = sys.argv[10:11] == ['close']
     since = int(since or 0)
     cwd = os.path.expanduser(cwd)
     try: os.remove(out)
@@ -301,9 +315,10 @@ def main():
     if not turns and status is None and not questions and status_text is None: return 3
 
     now = datetime.datetime.now().strftime('%Y-%m-%d %H:%M')
+    what = (f'BoosterAI closed this tab with Close all ({now}) after its agent ({old}) saved its work, and saved this digest '
+            'for the next start' if closing else f'BoosterAI switched the agent of this tab from {old} to {new} ({now})')
     top = ['# BoosterAI handover', '',
-           f'BoosterAI switched the agent of this tab from {old} to {new} ({now}). This digest was built from the previous '
-           'session without any model call; replies are shortened and it may be incomplete.', '',
+           f'{what}. This digest was built from the previous session without any model call; replies are shortened and it may be incomplete.', '',
            f'- Directory: {cwd}',
            f'- Previous session: {os.path.basename(path)} ({agent})' if path else f'- Previous session: {agent}, no transcript read (status channel and git only)']
     end = []
@@ -369,6 +384,19 @@ public sealed partial class MainViewModel
 
 public sealed partial class MainViewModel
 {
+    /// <summary>
+    /// Screenshots (--window resume, #378): the Start all question as if Close all had saved the context of the first AI tabs
+    /// (two hours ago, with their own agent); nothing is read or written.
+    /// </summary>
+    internal ChoiceQuestion SampleResumeQuestion()
+    {
+        var ai = Tabs.Where(t => t.IsAi).ToList();
+        var saved = ai.Take(Math.Max(1, ai.Count - 1)).Take(3)
+            .Select(t => new ResumeCandidate(t.Id, t.Name, Handoff.Label(t.ToConfig(forLaunch: true)), DateTime.UtcNow.AddHours(-2), "")).ToList();
+        var ids = saved.Select(c => c.TabId).ToHashSet();
+        return ChoiceQuestion.Resume(saved, Tabs.Where(t => t.Enabled && !ids.Contains(t.Id)).Select(t => t.Name));
+    }
+
     /// <summary>Screenshots (--window handoff): the first AI tab ran claude and is now set to codex, so ↻ asks about the context.</summary>
     internal TabViewModel SampleHandoffTab()
     {

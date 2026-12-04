@@ -1,0 +1,94 @@
+claude: cd ~ && bs_cli && bs_ev close-save token='example-token' && CLAUDE_CODE_ENABLE_AWAY_SUMMARY=0 CLAUDE_CODE_DISABLE_ADVISOR_TOOL=1 bs_stream claude --continue -p 'Stop now. Save your work, commit and push what is complete as quickly as possible, then end this turn. Start no new work. Respect repository policy and report anything you could not save or push.' --output-format stream-json --verbose && bs_done 0 || bs_done $?
+codex: cd ~ && bs_cli && bs_ev close-save token='example-token' && bs_run 'codex exec resume --last '\''Stop now. Save your work, commit and push what is complete as quickly as possible, then end this turn. Start no new work. Respect repository policy and report anything you could not save or push.'\''' && bs_done 0 || bs_done $?
+agy: cd ~ && bs_cli && bs_ev close-save token='example-token' && bs_stream agy --continue -p 'Stop now. Save your work, commit and push what is complete as quickly as possible, then end this turn. Start no new work. Respect repository policy and report anything you could not save or push.' --output-format stream-json && bs_done 0 || bs_done $?
+aider: cd ~ && bs_cli && bs_ev close-save token='example-token' && bs_run 'aider --restore-chat-history -m '\''Stop now. Save your work, commit and push what is complete as quickly as possible, then end this turn. Start no new work. Respect repository policy and report anything you could not save or push.'\''' && bs_done 0 || bs_done $?
+claude with the context for the next start:
+cd ~/'project' && bs_cli && bs_ev close-save token='example-token' && CLAUDE_CODE_ENABLE_AWAY_SUMMARY=0 CLAUDE_CODE_DISABLE_ADVISOR_TOOL=1 bs_stream claude --continue -p 'Stop now. Save your work, commit and push what is complete as quickly as possible, then end this turn. Start no new work. Respect repository policy and report anything you could not save or push.' --output-format stream-json --verbose && bs_save_rc=0 || bs_save_rc=$?
+(timeout -k 2 60 python3 '/sessions/example/handoff.py' '/resume/0123456789abcdef.handoff.md' 'claude' '' '~/project' 1800000000000 '/sessions/example/tab1.events' '/sessions/example/tab1.transcript' 'claude' '' close >/dev/null 2>&1 || true)
+bs_done $bs_save_rc
+Start all first prompt with that context:
+BoosterAI closed this tab with Close all (claude, 2026-12-04 18:00) and now starts it again. Read /resume/0123456789abcdef.handoff.md for what the agent was doing (its recent prompts and replies, its last status and the repository state), check the repository state and continue where it left off.
+Close recorded tab (example PID/starttime):
+bs_close_ids=()
+bs_start() {
+  local stat
+  local -a fields
+  stat=$(cat /proc/$1/stat 2>/dev/null) || return 1
+  stat=${stat##*) }
+  read -ra fields <<< "$stat"
+  printf '%s' "${fields[19]}"
+}
+[ "$(bs_start 12345)" = 67890 ] || exit 0
+bs_collect() {
+  local c st
+  for c in $(cat /proc/$1/task/$1/children 2>/dev/null)
+  do
+    bs_collect "$c"
+  done
+  st=$(bs_start "$1")
+  [ -z "$st" ] || bs_close_ids+=("$1:$st")
+}
+for c in $(cat /proc/12345/task/12345/children 2>/dev/null)
+do
+  bs_collect "$c"
+done
+if [ "$(bs_start 12345)" = 67890 ]
+then
+  kill -USR1 12345 2>/dev/null || true
+  (
+    bs_stop_next=''
+bs_stop_marker=''
+bs_stop_fg() {
+  local bs_stat bs_fields g
+  bs_stat=$(cat /proc/12345/stat 2>/dev/null) || return 0
+  bs_stat=${bs_stat##*) }
+  read -ra bs_fields <<< "$bs_stat"
+  [ "${bs_fields[19]}" = 67890 ] || return 0
+  g=${bs_fields[5]}
+  if [ -n "$bs_stop_next" ] && ! grep -Fq -- "$bs_stop_marker" "$bs_stop_next" 2>/dev/null; then return 0; fi
+  [ "$g" -gt 0 ] && [ "$g" != 12345 ] || return 1
+  kill -TERM -- -$g 2>/dev/null || true
+  [ -z "$bs_stop_next" ]
+}
+for ((bs_i=0; bs_i<0; bs_i++))
+do
+  bs_stop_fg && exit 0
+  sleep 0.1
+done
+bs_stop_fg || true
+  ) || true
+fi
+bs_signal() {
+  local item p st
+  for item in "${bs_close_ids[@]}"
+  do
+    p=${item%:*}
+    st=${item#*:}
+    if [ "$(bs_start "$p")" = "$st" ]
+    then
+      kill -"$1" "$p" 2>/dev/null || true
+    fi
+  done
+}
+bs_signal TERM
+sleep 0.2
+bs_signal KILL
+# A completed CLI may create its idle shell after the first collection. Wake that
+# verified descendant too, so the parent's pending clean-close trap can run.
+if [ "$(bs_start 12345)" = 67890 ]
+then
+  for c in $(cat /proc/12345/task/12345/children 2>/dev/null)
+  do
+    bs_collect "$c"
+  done
+  bs_signal HUP
+fi
+if [ "$(bs_start 12345)" = 67890 ]
+then
+  kill -HUP 12345 2>/dev/null || true
+fi
+sleep 0.2
+if [ "$(bs_start 12345)" = 67890 ]
+then
+  kill -KILL 12345 2>/dev/null || true
+fi

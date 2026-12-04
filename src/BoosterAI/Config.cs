@@ -43,6 +43,9 @@ public sealed class TabConfig
     /// <summary>A one-off tab's own bash command instead of a CLI (the setup installs, #74); never saved.</summary>
     [JsonIgnore]
     public string? Script { get; set; }
+    /// <summary>The first prompt of this one start when the launch gives none (#378: the context Close all saved); never saved.</summary>
+    [JsonIgnore]
+    public string? Prompt { get; set; }
     /// <summary>The tab's account (<see cref="AgentAccount.Id"/>, #186); empty for the agent's default account.</summary>
     public string Account { get; set; } = "";
     /// <summary>

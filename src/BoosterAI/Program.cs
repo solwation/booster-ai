@@ -210,6 +210,14 @@ internal static class Program
         {
             foreach (var llm in new[] { "claude", "codex", "agy", "aider" })
                 Console.WriteLine(llm + ": " + Launcher.SaveAndCloseScript(new TabConfig { Llm = llm }, "example-token"));
+            // #378: the save turn with the digest that the next Start all offers (setting Ask or Always), for an example tab.
+            var example = new TabConfig { Id = "0123456789abcdef", Llm = "claude", Directory = "~/project" };
+            var exampleTrack = new TabTrack("/sessions/example/tab-lib.sh", "/sessions/example", "tab1");
+            var exampleFile = "/resume/" + ResumeContext.FileName(example.Id);
+            Console.WriteLine("claude with the context for the next start:\n"
+                + Launcher.SaveAndCloseScript(example, "example-token", Handoff.Step(exampleTrack, example, exampleFile, 1_800_000_000_000, to: null)));
+            Console.WriteLine("Start all first prompt with that context:\n"
+                + ResumeContext.Prompt(new ResumeCandidate(example.Id, "Project", Handoff.Label(example), new DateTime(2026, 12, 4, 17, 0, 0, DateTimeKind.Utc), exampleFile)));
             Console.WriteLine("Close recorded tab (example PID/starttime):\n" + Launcher.CloseTabScript(12345, 67890, exitCleanly: true));
             return;
         }

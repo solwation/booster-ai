@@ -2155,7 +2155,9 @@ public sealed partial class MainViewModel : Observable, IDisposable
     }
 
     /// <summary>Saves the choices and opens the chosen tabs that are not already running; true on success.</summary>
-    public bool Launch()
+    /// <param name="withContext">Whether tabs with context Close all saved (#378) start with it: the answer to the Start all question, or
+    /// null for the setting (Ask counts as Always when nobody was asked, Never as no).</param>
+    public bool Launch(bool? withContext = null)
     {
         if (IsClosingAll) return false;
         var all = Snapshot(forLaunch: true);
@@ -2164,12 +2166,45 @@ public sealed partial class MainViewModel : Observable, IDisposable
         {
             WslDistro = all.WslDistro, LinuxTerminal = all.LinuxTerminal, ZoomPercent = all.ZoomPercent, Tabs = rows.Select(r => r.Second).ToList(),
         };
+        var resumed = new List<string>();
+        if (withContext ?? Handoff.Default(_cfg.ContextHandoff))
+        {
+            var found = ResumeCandidates().ToDictionary(c => c.TabId);
+            foreach (var (row, tab) in rows)
+            {
+                if (!found.TryGetValue(tab.Id, out var c)) continue;
+                tab.Prompt = ResumeContext.Prompt(c);
+                resumed.Add(row.Name.Trim());
+            }
+        }
         // Running tabs joined from an earlier BoosterAI run keep their window: new tabs open next to them.
         var error = Start(cfg, rows, window: _session?.WindowName);
+        // A saved context is offered once: used or declined, it goes when its tab starts (#378).
+        if (error == "") foreach (var (_, tab) in rows) ResumeContext.Discard(tab.Id);
         Save();
-        ShowLaunchOutcome(error, cfg.Tabs, () => { if (LaunchFromWindow is { } launch) launch(); else Launch(); });
+        ShowLaunchOutcome(error, cfg.Tabs, () => { if (LaunchFromWindow is { } launch) launch(); else Launch(withContext); },
+            resumed.Count == 0 ? "" : Loc.Format("resume.started", string.Join(", ", resumed)));
         return error == "";
     }
+
+    /// <summary>The tabs Start all starts that have context Close all saved (#378), unless the handover setting is Never.</summary>
+    internal IReadOnlyList<ResumeCandidate> ResumeCandidates()
+    {
+        if (Handoff.Normalize(_cfg.ContextHandoff) == Handoff.Never) return [];
+        var now = DateTime.UtcNow;
+        return [.. Tabs.Where(t => t.WillStart).Select(t => ResumeContext.Find(t.ToConfig(forLaunch: true), t.Name, now)).OfType<ResumeCandidate>()];
+    }
+
+    /// <summary>The Start all question (#378): the tabs with saved context, and the other tabs that start without.</summary>
+    internal ChoiceQuestion ResumeQuestion()
+    {
+        var saved = ResumeCandidates();
+        var ids = saved.Select(c => c.TabId).ToHashSet();
+        return ChoiceQuestion.Resume(saved, Tabs.Where(t => t.WillStart && !ids.Contains(t.Id)).Select(t => t.Name));
+    }
+
+    /// <summary>Whether Start all asks about the saved context first (#378): the setting is Ask and a tab to start has some.</summary>
+    internal bool AsksResume => Handoff.Normalize(_cfg.ContextHandoff) == Handoff.Ask && ResumeCandidates().Count > 0;
 
     /// <summary>For --screenshot: one of each common state, without starting anything.</summary>
     public void ShowSampleStatus()
