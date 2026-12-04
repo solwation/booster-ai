@@ -1405,6 +1405,7 @@ public sealed partial class MainViewModel : Observable, IDisposable
     {
         StatusRevision++;
         _recoveredStatusRows = null;
+        _rowError = null;
         Status = text;
         Error.Hide();
     }
@@ -1419,6 +1420,22 @@ public sealed partial class MainViewModel : Observable, IDisposable
         _recoveredStatusRows = null;
         Status = "";
         Error.Show(kind, text, retry, tab);
+        _rowError = tab is not null && kind is ErrorKind.Restart or ErrorKind.RestartUnavailable or ErrorKind.Launch ? (tab, tab.CliStartAt) : null;
+    }
+
+    /// <summary>A start or restart error that belongs to a row (#365), with the row's cli-start when it was shown; null: none.</summary>
+    private (TabViewModel Row, long? CliStart)? _rowError;
+
+    /// <summary>
+    /// The poll's step for a row's start or restart error (#365): once that row logs a new cli-start and runs, in place, after a
+    /// retry or in a new tab, the error is over and the banner goes. Another row's error, and one shown after that cli-start, stay.
+    /// </summary>
+    internal void ClearRowError(TabViewModel row, TabState state, TabLog? log)
+    {
+        if (_rowError is not { } shown || shown.Row != row || !Error.IsVisible || Error.Tab != row) return;
+        if (state != TabState.Running || log?.CliStartAt is not { } started || started == shown.CliStart) return;
+        _rowError = null;
+        Error.Hide();
     }
 
     /// <summary>A launch's outcome: "" clears the status, otherwise an invalid tab or a terminal that did not open.</summary>
@@ -2816,6 +2833,7 @@ public sealed partial class MainViewModel : Observable, IDisposable
                 UpdateApproval(row, id, state, log);
                 RestartWhenIdle(row, state, activity, log);
                 AdvanceRestart(row, state, log, DateTime.UtcNow);
+                ClearRowError(row, state, log);
                 var changed = row.SetState(state, rc, denied, activity, activity == Activity.Watching ? watchingSince : null, AutoClear.ClearedAt(log));
                 if (changed || row.Activity != previousActivity) anyActivityChanged = true;
                 row.RefreshInputState(log, lastOutput);
