@@ -1,6 +1,38 @@
 {
   "releases": [
     {
+      "version": "0.73.0",
+      "date": "2026-12-04",
+      "previous": "0.72.0",
+      "summary": {
+        "sv": "Stäng alla sparar varje agents kontext, och Starta alla kan låta agenterna fortsätta där de slutade, även efter omstart.",
+        "en": "Close all saves each agent's context, and Start all can let the agents continue where they left off, even after a restart."
+      },
+      "features": [
+        {
+          "issue": 378,
+          "title": {
+            "sv": "Fortsätt där du slutade efter Stäng alla",
+            "en": "Continue where you left off after Close all"
+          },
+          "howto": {
+            "sv": "Stäng med Stäng alla och vänta tills alla flikar är stängda. Nästa gång du trycker Starta alla, även efter en omstart av datorn, väljer du Starta med kontext. Agenterna får då en sammanfattning av vad de höll på med.",
+            "en": "Close with Close all and wait until every tab has closed. The next time you press Start all, even after restarting the computer, choose Start with context. The agents then get a digest of what they were doing."
+          },
+          "docs": "DETAILS.md#watching-the-tabs",
+          "image": {
+            "sv": "releases/0.73.0/resume-sv.png",
+            "en": "releases/0.73.0/resume-en.png"
+          }
+        }
+      ],
+      "changes": [
+        "Compare the Start all prompt with the digest's WSL path on Windows (#378)",
+        "Save each tab's context at Close all and offer it at Start all (#378)",
+        "Refresh the General settings preview with the context handover setting (#375)"
+      ]
+    },
+    {
       "version": "0.72.0",
       "date": "2026-12-04",
       "previous": "0.71.0",

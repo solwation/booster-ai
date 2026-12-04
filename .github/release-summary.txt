@@ -1,12 +1,12 @@
-version: 0.72.0
-sv: Byter en flik agent får den nya agenten en sammanfattning av förra sessionen; terminalvyn håller rätt storlek.
-en: When a tab switches agent, the new one gets a digest of the previous session; the terminal view keeps its size.
+version: 0.73.0
+sv: Stäng alla sparar varje agents kontext, och Starta alla kan låta agenterna fortsätta där de slutade, även efter omstart.
+en: Close all saves each agent's context, and Start all can let the agents continue where they left off, even after a restart.
 
-feature: 375
-title.sv: Kontexten följer med vid byte av agent
-title.en: Context follows a switch of agent
-howto.sv: Byt agent, konto eller modell för en körande flik och tryck ↻. Välj Skicka med, så får den nya agenten förra sessionens promptar, svar, status och git-läge. Fråga, Alltid eller Aldrig ställs in under Allmänt.
-howto.en: Change a running tab's agent, account or model and press ↻. Choose Send along and the new agent gets the previous session's prompts, replies, status and git state. Ask, Always or Never is set under General.
-image.sv: releases/0.72.0/handoff-sv.png
-image.en: releases/0.72.0/handoff-en.png
-docs: DETAILS.md#credits-and-money
+feature: 378
+title.sv: Fortsätt där du slutade efter Stäng alla
+title.en: Continue where you left off after Close all
+howto.sv: Stäng med Stäng alla och vänta tills alla flikar är stängda. Nästa gång du trycker Starta alla, även efter en omstart av datorn, väljer du Starta med kontext. Agenterna får då en sammanfattning av vad de höll på med.
+howto.en: Close with Close all and wait until every tab has closed. The next time you press Start all, even after restarting the computer, choose Start with context. The agents then get a digest of what they were doing.
+image.sv: releases/0.73.0/resume-sv.png
+image.en: releases/0.73.0/resume-en.png
+docs: DETAILS.md#watching-the-tabs
