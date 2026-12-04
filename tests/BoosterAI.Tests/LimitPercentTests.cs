@@ -70,9 +70,9 @@ public class LimitPercentTests
             // 97.0 shows 3 % left: not below 3, but 97.4 shows 2,6 % left: below 3.
             Assert.Empty(new QuotaWarnings().Update("claude", "a", null, new AccountLimits(new LimitWindow(97, Now.AddHours(1), 300), null, null, Now), Now, 3));
             Assert.Single(new QuotaWarnings().Update("claude", "a", null, new AccountLimits(new LimitWindow(97.4, Now.AddHours(1), 300), null, null, Now), Now, 3));
-            // 99.96 never reads 100 % used / 0 % left.
+            // 99.96 never reads 100 % used / 0 % left (internal).
             var near = Assert.Single(new QuotaWarnings().Update("claude", "a", null, new AccountLimits(new LimitWindow(99.96, Now.AddHours(1), 300), null, null, Now), Now, 5));
-            Assert.Contains("0,1 % kvar", near.Text(Now));
+            Assert.Contains("99,9 % använt", near.Text(Now));
         }
         finally { Loc.Use(previous); }
     }

@@ -112,7 +112,7 @@ public sealed class CreditsTests : IDisposable
         var near = LimitIndicator.For(Week(95, UnknownBalance), Now)!;
         Assert.False(near.UsingCredits);
         Assert.True(near.Warn);
-        Assert.Equal("5 %", near.UsedShort);
+        Assert.Equal("95 %", near.UsedShort);
     }
 
     [Fact]
