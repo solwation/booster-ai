@@ -1,6 +1,44 @@
 {
   "releases": [
     {
+      "version": "0.72.0",
+      "date": "2026-12-04",
+      "previous": "0.71.0",
+      "summary": {
+        "sv": "Byter en flik agent får den nya agenten en sammanfattning av förra sessionen; terminalvyn håller rätt storlek.",
+        "en": "When a tab switches agent, the new one gets a digest of the previous session; the terminal view keeps its size."
+      },
+      "features": [
+        {
+          "issue": 375,
+          "title": {
+            "sv": "Kontexten följer med vid byte av agent",
+            "en": "Context follows a switch of agent"
+          },
+          "howto": {
+            "sv": "Byt agent, konto eller modell för en körande flik och tryck ↻. Välj Skicka med, så får den nya agenten förra sessionens promptar, svar, status och git-läge. Fråga, Alltid eller Aldrig ställs in under Allmänt.",
+            "en": "Change a running tab's agent, account or model and press ↻. Choose Send along and the new agent gets the previous session's prompts, replies, status and git state. Ask, Always or Never is set under General."
+          },
+          "docs": "DETAILS.md#credits-and-money",
+          "image": {
+            "sv": "releases/0.72.0/handoff-sv.png",
+            "en": "releases/0.72.0/handoff-en.png"
+          }
+        }
+      ],
+      "changes": [
+        "Keep LF on the Windows runner and compare the handover path as the tab sees it (#377)",
+        "Run the test suite on windows-latest and skip Linux-only tests there with a reason (#377)",
+        "Test and document the context handover and its Ask/Always/Never setting (#375)",
+        "Hand over the previous agent's context when a tab switches agent (#375)",
+        "Delete a stale tabN.term before bs_pty announces the mirror (#376)",
+        "Remove Messages from the agent and Send to the agent from the usage view (#374)",
+        "Send the terminal view's size once the mirror attaches and after a CLI restart (#371)",
+        "Word the quota threshold text as used share only (#373)",
+        "Remember owned windows already hidden at Keep so ShowAll shows them on exit (#372)"
+      ]
+    },
+    {
       "version": "0.71.0",
       "date": "2026-12-04",
       "previous": "0.70.5",

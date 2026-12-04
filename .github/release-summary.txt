@@ -1,35 +1,12 @@
-version: 0.71.0
-sv: Läs och skriv i flikens agent i BoosterAI, dölj WSL-fönstren, och kvoten visar nu använd andel.
-en: Read and type in a tab's agent inside BoosterAI, hide the WSL windows; quotas now show the used share.
+version: 0.72.0
+sv: Byter en flik agent får den nya agenten en sammanfattning av förra sessionen; terminalvyn håller rätt storlek.
+en: When a tab switches agent, the new one gets a digest of the previous session; the terminal view keeps its size.
 
-feature: 367
-title.sv: Flikens terminal inne i BoosterAI
-title.en: The tab's terminal inside BoosterAI
-howto.sv: Klicka på projektnamnet för en körande flik. Allt du skriver går till agenten, Esc också; Tillbaka eller Ctrl+Shift+W stänger vyn.
-howto.en: Click a running tab's project name. Everything you type goes to the agent, Esc included; Back or Ctrl+Shift+W closes the view.
-image.sv: releases/0.71.0/terminal-sv.png
-image.en: releases/0.71.0/terminal-en.png
-docs: DETAILS.md#terminal-view-in-boosterai
-topic: terminal-view
-topictitle.sv: Terminalen i BoosterAI
-topictitle.en: Terminal inside BoosterAI
-
-feature: 368
-title.sv: Dölj WSL
-title.en: Hide WSL
-howto.sv: Klicka Dölj WSL överst. Windows Terminal-fönstren göms medan flikarna arbetar vidare, och ett klick på en rad öppnar fliken i BoosterAI.
-howto.en: Click Hide WSL at the top. The Windows Terminal windows hide while the tabs keep working, and a click on a row opens the tab in BoosterAI.
-image.sv: releases/0.71.0/hide-wsl-sv.png
-image.en: releases/0.71.0/hide-wsl-en.png
-docs: DETAILS.md#terminal-view-in-boosterai
-topic: terminal-view
-
-feature: 369
-title.sv: Kvoten visar använd andel överallt
-title.en: Quotas show the used share everywhere
-howto.sv: Procent och staplar i status, statuspanel, varningar och inställningar räknar uppåt som Användning-kolumnen. Sparade varningsgränser räknas om.
-howto.en: Percentages and bars in the status, popup, warnings and settings count up like the Usage column. Saved warning thresholds are converted.
-image.sv: releases/0.71.0/used-sv.png
-image.en: releases/0.71.0/used-en.png
-docs: DETAILS.md#accounts-per-agent
-topic: usage-meters
+feature: 375
+title.sv: Kontexten följer med vid byte av agent
+title.en: Context follows a switch of agent
+howto.sv: Byt agent, konto eller modell för en körande flik och tryck ↻. Välj Skicka med, så får den nya agenten förra sessionens promptar, svar, status och git-läge. Fråga, Alltid eller Aldrig ställs in under Allmänt.
+howto.en: Change a running tab's agent, account or model and press ↻. Choose Send along and the new agent gets the previous session's prompts, replies, status and git state. Ask, Always or Never is set under General.
+image.sv: releases/0.72.0/handoff-sv.png
+image.en: releases/0.72.0/handoff-en.png
+docs: DETAILS.md#credits-and-money
