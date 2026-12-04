@@ -660,16 +660,17 @@ def control():
         except (ValueError, OSError):
             pass
 if scr and ctl:
+    # A stale tabN.term goes before the mirror is announced: a view that sees the new stream may write its size at once (#376).
+    try:
+        os.unlink(ctl)
+    except OSError:
+        pass
     try:
         mfd = os.open(scr, os.O_RDWR | os.O_CREAT | os.O_TRUNC, 0o600)
         os.pwrite(mfd, head(), 0)
         ev("mirror-ready protocol=1")
     except OSError:
         mfd = None
-    try:
-        os.unlink(ctl)
-    except OSError:
-        pass
 mirror = mfd is not None
 # typed, unlogged, held_wall: wall clock (see key); held_at, logged, checked, out_at, polled, flushed, bump and the times in due: monotonic.
 # focused: the last focus report logged (None: none yet).
