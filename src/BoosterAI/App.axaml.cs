@@ -89,7 +89,8 @@ public partial class App : Application
             vm.FindRunningTabs();
             vm.StartSetupChecks();
             vm.Optimization.StartMemoryMonitoring();
-            desktop.Exit += (_, _) => vm.Optimization.StopMemoryMonitoring();
+            desktop.Exit += (_, _) => { vm.Optimization.StopMemoryMonitoring(); vm.TerminalHider.ShowAll(); }; // no tab stays invisible (#368)
+            AppDomain.CurrentDomain.ProcessExit += (_, _) => vm.TerminalHider.ShowAll();
         }
         base.OnFrameworkInitializationCompleted();
     }

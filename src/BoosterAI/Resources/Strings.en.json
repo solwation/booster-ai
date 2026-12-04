@@ -4,6 +4,8 @@
   "settings.tip": "Which projects open, WSL and terminal",
   "hideUnchecked.button": "Hide unchecked",
   "hideUnchecked.tip": "Hides tabs and subtabs that are not ticked. A running tab is always shown.",
+  "hideWsl.button": "Hide WSL",
+  "hideWsl.tip": "Hides BoosterAI's Windows Terminal windows. The tabs and their processes keep running, and the windows come back when you switch this off or exit BoosterAI.",
   "version.tip": "The version running now. Click to see what's new.",
   "version.name": "Show changes in BoosterAI {0}",
   "windowZoom.name": "Window zoom",

@@ -241,6 +241,7 @@ internal static class Screenshot
             .SetupWithoutStarting();
         var app = (App)Application.Current!;
         // Sample tab statuses, as before (the real window shows the real ones).
+        TerminalHider.Supported = true; // the Hide WSL button is Windows-only (#368)
         TerminalFocus.Supported = true; // the headless run is on Linux, the real window on Windows shows the action (#213)
         var vm = new MainViewModel(app.Config);
         // Every window follows the config's window zoom (#304).

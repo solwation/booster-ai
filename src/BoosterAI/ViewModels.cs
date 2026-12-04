@@ -1789,6 +1789,52 @@ public sealed partial class MainViewModel : Observable, IDisposable
         }
     }
 
+    /// <summary>Hides and shows BoosterAI's Windows Terminal windows (#368); tests replace its window handling.</summary>
+    internal TerminalHider TerminalHider { get; } = new();
+
+    /// <summary>Whether the "Hide WSL" button is offered (Windows only).</summary>
+    public static bool HideWslSupported => TerminalHider.Supported;
+
+    /// <summary>
+    /// The "Hide WSL" toggle in the top bar (#368), saved at once like <see cref="HideUnchecked"/>. While on, the terminal
+    /// windows stay hidden and a row click goes to <see cref="OpenEmbeddedTerminal"/> instead of showing Windows Terminal.
+    /// </summary>
+    public bool TerminalsHidden
+    {
+        get => _cfg.HideWsl;
+        set
+        {
+            if (value == _cfg.HideWsl) return;
+            _cfg.HideWsl = value;
+            Raise();
+            ApplyTerminalHide();
+            Save();
+        }
+    }
+
+    private string[] TerminalWindowNames() =>
+        Tabs.Select(t => t.Session?.WindowName).OfType<string>().Distinct(StringComparer.Ordinal).ToArray();
+
+    /// <summary>Applies <see cref="TerminalsHidden"/> to the windows now, off the UI thread (a window can be slow to answer).</summary>
+    internal Task ApplyTerminalHide()
+    {
+        var on = _cfg.HideWsl;
+        var names = TerminalWindowNames();
+        return HideTask = HideTask.ContinueWith(_ => TerminalHider.Set(on, names), TaskScheduler.Default);
+    }
+
+    /// <summary>The latest <see cref="ApplyTerminalHide"/>; tests wait for it.</summary>
+    internal Task HideTask { get; private set; } = Task.CompletedTask;
+
+    /// <summary>
+    /// The seam for the embedded terminal view (#367): called for a row click while <see cref="TerminalsHidden"/> is on, where
+    /// Windows Terminal must stay hidden. Does nothing visible yet; the view subscribes here.
+    /// </summary>
+    public void OpenEmbeddedTerminal(TabViewModel tab) => EmbeddedTerminalRequested?.Invoke(tab);
+
+    /// <summary>Raised by <see cref="OpenEmbeddedTerminal"/> (#367 shows the tab's terminal view on it).</summary>
+    public event Action<TabViewModel>? EmbeddedTerminalRequested;
+
     public void TabsChanged()
     {
         // Status polling must not replace ItemsSource and destroy an open row editor or popup.
@@ -2780,6 +2826,7 @@ public sealed partial class MainViewModel : Observable, IDisposable
             foreach (var (session, id, name) in renamed) session.WriteTitle(id, name);
             var live = TabSession.Liveness(distro);
             // A session window closed as a whole (#283): its tabs count as closed, however alive their shells still look.
+            TerminalHider.Keep(watched.Select(w => w.Session.WindowName)); // a launch may have opened or shown a window (#368)
             var closedWindows = TerminalWindows.Closed(watched.Select(w => w.Session.WindowName)).ToHashSet(StringComparer.Ordinal);
             var results = watched.Select(w =>
             {

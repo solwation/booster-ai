@@ -170,6 +170,12 @@ internal static class TerminalPlacement
         && title.Contains(request.Token, StringComparison.Ordinal) && windowClass == "CASCADIA_HOSTING_WINDOW_CLASS"
         && processName.Equals("WindowsTerminal", StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>SW_HIDE (#368): off screen and out of the taskbar; the window, its tabs and processes stay alive.</summary>
+    internal static void HideWindow(nint hwnd) => ShowWindowAsync(hwnd, 0);
+
+    /// <summary>SW_SHOWNOACTIVATE (#368): shows the window at its current place without taking the focus.</summary>
+    internal static void ShowWindowNoActivate(nint hwnd) => ShowWindowAsync(hwnd, 4);
+
     internal static nint FindOwnedWindow(string window) => Windows().FirstOrDefault(h => GetProp(h, PropertyPrefix + window) != 0);
 
     /// <summary>Headless process; survives AfterLaunch=close and exits when its exact terminal window disappears.</summary>
@@ -378,6 +384,7 @@ internal static class TerminalPlacement
     [DllImport("user32.dll")] private static extern bool EnumDisplayMonitors(nint hdc, nint clip, MonitorEnumProc callback, nint data);
     [DllImport("user32.dll")] internal static extern bool SetWindowPos(nint hwnd, nint after, int x, int y, int width, int height, uint flags);
     [DllImport("user32.dll")] private static extern bool ShowWindowAsync(nint hwnd, int command);
+    [DllImport("user32.dll")] internal static extern bool IsWindowVisible(nint hwnd);
     [DllImport("user32.dll")] private static extern bool GetWindowPlacement(nint hwnd, ref WindowPlacement placement);
     [DllImport("user32.dll")] private static extern bool SetWindowPlacement(nint hwnd, ref WindowPlacement placement);
     [DllImport("dwmapi.dll")] private static extern int DwmGetWindowAttribute(nint hwnd, int attribute, out Rect rect, int size);

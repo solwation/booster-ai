@@ -962,8 +962,8 @@
     <Setter Property="BorderThickness" Value="1" />
     <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
   </Style>
-  <!-- "Hide unchecked" (#345): looks like the secondary main-window buttons; on, it is outlined in the accent like a chosen theme. -->
-  <Style Selector="ToggleButton.hide-unchecked">
+  <!-- "Hide unchecked" (#345) and "Hide WSL" (#368): look like the secondary main-window buttons; on, it is outlined in the accent like a chosen theme. -->
+  <Style Selector="ToggleButton.hide-toggle">
     <Setter Property="CornerRadius" Value="{StaticResource RadiusMedium}" />
     <Setter Property="VerticalContentAlignment" Value="Center" />
     <Setter Property="Background" Value="{DynamicResource SurfaceStrongBrush}" />
@@ -971,7 +971,7 @@
     <Setter Property="BorderThickness" Value="1" />
     <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
   </Style>
-  <Style Selector="ToggleButton.hide-unchecked:checked /template/ ContentPresenter#PART_ContentPresenter, ToggleButton.hide-unchecked:checked:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+  <Style Selector="ToggleButton.hide-toggle:checked /template/ ContentPresenter#PART_ContentPresenter, ToggleButton.hide-toggle:checked:pointerover /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Background" Value="{DynamicResource RowHoverBrush}" />
     <Setter Property="BorderBrush" Value="{DynamicResource SystemAccentColor}" />
     <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />

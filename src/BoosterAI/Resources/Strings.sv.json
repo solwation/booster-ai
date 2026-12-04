@@ -4,6 +4,8 @@
   "settings.tip": "Vilka projekt som öppnas, WSL och terminal",
   "hideUnchecked.button": "Dölj ej ikryssade",
   "hideUnchecked.tip": "Döljer flikar och underflikar som inte är ikryssade. En flik som körs visas alltid.",
+  "hideWsl.button": "Dölj WSL",
+  "hideWsl.tip": "Döljer BoosterAI:s Windows Terminal-fönster. Flikarna och deras processer fortsätter köra, och fönstren visas igen när du slår av knappen eller avslutar BoosterAI.",
   "version.tip": "Versionen som körs nu. Klicka för att se vad som är nytt.",
   "version.name": "Visa ändringar i BoosterAI {0}",
   "windowZoom.name": "Zoom i fönstret",

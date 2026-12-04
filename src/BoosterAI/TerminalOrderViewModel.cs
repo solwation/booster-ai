@@ -44,6 +44,8 @@ public sealed partial class MainViewModel
     /// </summary>
     internal bool ShowTerminalTab(TabViewModel tab)
     {
+        // Windows Terminal stays hidden (#368): never raise it; the embedded terminal view takes the click instead (#367).
+        if (TerminalsHidden && TerminalHider.Supported) { OpenEmbeddedTerminal(tab); return true; }
         if (!TerminalFocus.Windows || tab.Session is not { } session || FocusRequest(tab) is not { } request) return false;
         var name = tab.Name.Trim();
         var previous = ArrangeTask;
