@@ -1353,6 +1353,7 @@ for line in sys.stdin:
         // The open permission prompt's flag file (#295): set by the Notification hook, so the hooks after every tool call only
         // log "resumed" when a prompt was reported, instead of one log line per tool call.
         var flag = "'" + (log.EndsWith(".log", StringComparison.Ordinal) ? log[..^4] : log).Replace("'", "'\\''") + ".approval'";
+        var hint = "'" + (log.EndsWith(".log", StringComparison.Ordinal) ? log[..^4] : log).Replace("'", "'\\''") + ".transcript'";
         static JsonArray Hook(string command, string? matcher = null)
         {
             var group = new JsonObject();
@@ -1375,8 +1376,9 @@ for line in sys.stdin:
             ["Stop"] = Hook("rm -f " + flag + " 2>/dev/null; if grep -Eq '\"(background_tasks|session_crons)\" *: *\\[ *[^] ]'; then e=waiting; else e=idle; fi; "
                 + $"{{ printf '%s %s\\n' \"$(date +%s%3N)\" \"$e\" >> {to}; }} 2>/dev/null; exit 0"),
             // A session that starts, resumes or is cleared has no turn yet (#315). Not compact: that can come in the middle of a turn.
-            // It prints nothing, since a SessionStart hook's output becomes context for the agent.
-            ["SessionStart"] = Hook($"{{ printf '%s ready\\n' \"$(date +%s%3N)\" >> {to}; }} 2>/dev/null; exit 0", "startup|resume|clear"),
+            // It prints nothing, since a SessionStart hook's output becomes context for the agent. It also keeps the session's
+            // transcript path (tabN.transcript), so a context handover (#375) reads this tab's own session, also after a /clear.
+            ["SessionStart"] = Hook($"{{ printf '%s ready\\n' \"$(date +%s%3N)\" >> {to}; sed -n 's/.*\"transcript_path\" *: *\"\\([^\"]*\\)\".*/\\1/p' | head -n 1 > {hint}; }} 2>/dev/null; exit 0", "startup|resume|clear"),
             // A permission prompt waits for the user (#295); only that notification type, not idle_prompt and the others. Claude
             // Code reports it a few seconds after the prompt shows. The hook input (JSON with the prompt's message) goes along as base64.
             ["Notification"] = Hook($"{{ : > {flag}; printf '%s approval msg=%s\\n' \"$(date +%s%3N)\" \"$(head -c 16384 | base64 -w0)\" >> {to}; }} 2>/dev/null; exit 0", "permission_prompt"),

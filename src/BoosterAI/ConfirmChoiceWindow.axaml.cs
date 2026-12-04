@@ -3,7 +3,10 @@ using Avalonia.Interactivity;
 
 namespace BoosterAI;
 
-/// <summary>A two-button question (#279): the model switch, its unknown-activity check and turning on the automatic switch. Cancel is the default.</summary>
+/// <summary>
+/// A question window (#279): the model switch, its unknown-activity check and turning on the automatic switch, with Cancel as the
+/// default; and the context handover question (#375), with a third button and the action as the default. Returns a <see cref="ChoiceAnswer"/>.
+/// </summary>
 public partial class ConfirmChoiceWindow : ZoomableWindow
 {
     // Required by the XAML previewer.
@@ -13,9 +16,10 @@ public partial class ConfirmChoiceWindow : ZoomableWindow
     {
         DataContext = question;
         InitializeComponent();
-        Opened += (_, _) => CancelChoice.Focus();
+        Opened += (_, _) => (question.ConfirmIsDefault ? ConfirmChoice : CancelChoice).Focus();
     }
 
-    private void OnCancel(object? sender, RoutedEventArgs e) => Close(false);
-    private void OnConfirm(object? sender, RoutedEventArgs e) => Close(true);
+    private void OnCancel(object? sender, RoutedEventArgs e) => Close(ChoiceAnswer.Cancel);
+    private void OnAlternative(object? sender, RoutedEventArgs e) => Close(ChoiceAnswer.Alternative);
+    private void OnConfirm(object? sender, RoutedEventArgs e) => Close(ChoiceAnswer.Confirm);
 }

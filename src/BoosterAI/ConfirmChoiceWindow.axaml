@@ -10,10 +10,13 @@
   <StackPanel Margin="28,24,28,22" Spacing="14">
     <TextBlock Classes="title" Text="{Binding Heading}" TextWrapping="Wrap" />
     <TextBlock Classes="muted" Text="{Binding Body}" IsVisible="{Binding HasBody}" TextWrapping="Wrap" LineHeight="20" />
-    <!-- Cancelling is the default; the action is the primary button (#279). -->
+    <!-- The switch question's "Skicka med kontexten" (#375), checked by default. -->
+    <CheckBox x:Name="ChoiceCheck" Content="{Binding CheckText}" IsChecked="{Binding Checked}" IsVisible="{Binding HasCheck}" />
+    <!-- Cancelling is the default unless the question says otherwise (#279); the action is the primary button. -->
     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="10" Margin="0,6,0,0">
-      <Button x:Name="CancelChoice" Classes="secondary" Content="{Binding Cancel}" Click="OnCancel" IsCancel="True" IsDefault="True" Padding="18,8" />
-      <Button x:Name="ConfirmChoice" Classes="primary" Content="{Binding Confirm}" Click="OnConfirm" Padding="18,8" />
+      <Button x:Name="CancelChoice" Classes="secondary" Content="{Binding Cancel}" Click="OnCancel" IsCancel="True" IsDefault="{Binding CancelIsDefault}" Padding="18,8" />
+      <Button x:Name="AlternativeChoice" Classes="secondary" Content="{Binding Alternative}" Click="OnAlternative" IsVisible="{Binding HasAlternative}" Padding="18,8" />
+      <Button x:Name="ConfirmChoice" Classes="primary" Content="{Binding Confirm}" Click="OnConfirm" IsDefault="{Binding ConfirmIsDefault}" Padding="18,8" />
     </StackPanel>
   </StackPanel>
 </Window>

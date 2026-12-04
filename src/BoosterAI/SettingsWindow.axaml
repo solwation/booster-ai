@@ -119,6 +119,21 @@
                            TextWrapping="Wrap" Margin="14,0,0,0" />
               </Grid>
 
+              <!-- Context handover when a running tab changes agent: AppConfig.ContextHandoff (#375), Ask by default. -->
+              <Grid ColumnDefinitions="140,170,*" Margin="0,4,0,0" ToolTip.Tip="{local:T handoff.setting.tip}">
+                <TextBlock Grid.Column="0" Classes="label" Text="{local:T handoff.setting}" VerticalAlignment="Center" Margin="0,0,14,0" TextWrapping="Wrap" />
+                <ComboBox Grid.Column="1" ItemsSource="{Binding HandoffChoices}" SelectedItem="{Binding SelectedHandoff}" Width="170"
+                          AutomationProperties.Name="{local:T handoff.setting}">
+                  <ComboBox.ItemTemplate>
+                    <DataTemplate x:DataType="local:HandoffChoice">
+                      <TextBlock Text="{Binding Label}" />
+                    </DataTemplate>
+                  </ComboBox.ItemTemplate>
+                </ComboBox>
+                <TextBlock Grid.Column="2" Classes="hint" Text="{local:T handoff.setting.hint}" VerticalAlignment="Center"
+                           TextWrapping="Wrap" Margin="14,0,0,0" />
+              </Grid>
+
               <StackPanel Spacing="6" Margin="0,4,0,0">
                 <CheckBox IsChecked="{Binding MinimizeToTray}" Content="{local:T settings.minimizeToTray}"
                           ToolTip.Tip="{local:T settings.minimizeToTray.tip}" />

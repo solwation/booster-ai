@@ -77,7 +77,10 @@ public static class ModelSwitch
     /// <summary>The agents a switch can go to: those whose quota BoosterAI reads.</summary>
     public static readonly IReadOnlyList<string> Agents = ["claude", "codex", "agy"];
 
-    /// <summary>The new agent's first prompt, in English like the other prompts. No ';' (see Launcher.TabScript).</summary>
+    /// <summary>
+    /// The new agent's first prompt without a context handover (#375: turned off, or no digest could be built), in English like the
+    /// other prompts. No ';' (see Launcher.TabScript).
+    /// </summary>
     public const string ContinuationPrompt = "Continue where the previous agent left off. Read the repository state, recent commits and any notes "
         + "or issue comments it left before changing anything.";
 
@@ -293,13 +296,15 @@ public sealed partial class MainViewModel
     /// <summary>
     /// Byt on a switch question: an idle tab switches now, a working one waits for idle (its row says so, and ↻ cancels the wait), and
     /// one whose activity is unknown needs <paramref name="unknownConfirmed"/> ("Aktiviteten är okänd, byt ändå?").
+    /// <paramref name="sendContext"/>: the question's "Skicka med kontexten" checkbox (#375); null follows the setting.
     /// </summary>
-    internal SwitchResult AcceptSwitch(SwitchOffer offer, bool unknownConfirmed = false)
+    internal SwitchResult AcceptSwitch(SwitchOffer offer, bool unknownConfirmed = false, bool? sendContext = null)
     {
         var tab = offer.Tab;
         if (!Tabs.Contains(tab) || !tab.IsRunning || tab.IsClosing || IsClosingAll) { _switchOffers.Remove(offer); return SwitchResult.Gone; }
         if (tab.SwitchActivity == SwitchActivity.Unknown && !unknownConfirmed) return SwitchResult.ConfirmUnknown;
         _switchOffers.Remove(offer);
+        tab.SendContext = sendContext;
         return StartSwitch(tab, offer.Plan, automatic: false, force: unknownConfirmed);
     }
 
@@ -334,6 +339,7 @@ public sealed partial class MainViewModel
         tab.PendingSwitch = null;
         tab.SwitchPrompt = null;
         tab.AutoSwitch = null;
+        tab.SendContext = null;
         if (tab.SwitchedFrom is { } from)
         {
             tab.Llm = from.Llm;
@@ -369,13 +375,33 @@ public sealed partial class MainViewModel
     }
 }
 
-/// <summary>The texts of a two-button question window (#279): the switch question, its unknown-activity check and the setting's confirmation.</summary>
-public sealed record ChoiceQuestion(string Title, string Heading, string Body, string Confirm, string Cancel)
+/// <summary>The answer of a question window: its action, the alternative (a third button, #375) or Cancel.</summary>
+public enum ChoiceAnswer { Cancel, Confirm, Alternative }
+
+/// <summary>
+/// The texts of a question window (#279): the switch question, its unknown-activity check and the setting's confirmation, and the
+/// context handover question (#375). <paramref name="Alternative"/> adds a third button, <paramref name="CheckText"/> a checkbox
+/// (checked by default, <see cref="Checked"/>); <paramref name="ConfirmIsDefault"/> makes the action the default instead of Cancel.
+/// </summary>
+public sealed record ChoiceQuestion(string Title, string Heading, string Body, string Confirm, string Cancel, string? Alternative = null,
+    string? CheckText = null, bool ConfirmIsDefault = false)
 {
     public bool HasBody => Body != "";
+    public bool HasAlternative => Alternative is not null;
+    public bool HasCheck => CheckText is not null;
+    public bool CancelIsDefault => !ConfirmIsDefault;
+    /// <summary>The checkbox's state when the window closes.</summary>
+    public bool Checked { get; set; } = true;
 
-    public static ChoiceQuestion Switch(SwitchOffer offer) =>
-        new(Loc.Get("switch.title"), offer.Question, Loc.Get("switch.body"), Loc.Get("switch.confirm"), Loc.Get("cancel"));
+    /// <summary>The switch question; with <paramref name="askContext"/> (the handover setting on Ask, #375) its checkbox "Skicka med kontexten".</summary>
+    public static ChoiceQuestion Switch(SwitchOffer offer, bool askContext = false) =>
+        new(Loc.Get("switch.title"), offer.Question, Loc.Get("switch.body"), Loc.Get("switch.confirm"), Loc.Get("cancel"),
+            CheckText: askContext ? Loc.Get("handoff.check") : null);
+
+    /// <summary>↻ on a changed tab that starts its agent fresh, with the setting on Ask (#375): Skicka med (default), Starta utan, Avbryt.</summary>
+    public static ChoiceQuestion SendContext(TabViewModel tab) =>
+        new(Loc.Get("handoff.title"), Loc.Get("handoff.question"), Loc.Format("handoff.body", tab.Name.Trim(), Handoff.Label(tab.ToConfig(forLaunch: true))),
+            Loc.Get("handoff.send"), Loc.Get("cancel"), Loc.Get("handoff.without"), ConfirmIsDefault: true);
 
     public static ChoiceQuestion SwitchUnknown(SwitchOffer offer) =>
         new(Loc.Get("switch.title"), Loc.Get("switch.unknown"), Loc.Format("switch.unknown.body", offer.Tab.Name.Trim()), Loc.Get("switch.confirm"), Loc.Get("cancel"));

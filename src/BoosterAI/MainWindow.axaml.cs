@@ -211,9 +211,13 @@ public partial class MainWindow : ZoomableWindow
         {
             while (_vm.SwitchOffers.FirstOrDefault() is { } offer)
             {
-                if (!await new ConfirmChoiceWindow(ChoiceQuestion.Switch(offer)).ShowDialog<bool>(this)) { _vm.DeclineSwitch(offer); continue; }
-                if (_vm.AcceptSwitch(offer) != SwitchResult.ConfirmUnknown) continue;
-                if (await new ConfirmChoiceWindow(ChoiceQuestion.SwitchUnknown(offer)).ShowDialog<bool>(this)) _vm.AcceptSwitch(offer, unknownConfirmed: true);
+                // With the handover setting on Ask the question has "Skicka med kontexten" (#375); otherwise the setting decides.
+                var question = ChoiceQuestion.Switch(offer, _vm.AsksSwitchHandoff);
+                if (await new ConfirmChoiceWindow(question).ShowDialog<ChoiceAnswer>(this) != ChoiceAnswer.Confirm) { _vm.DeclineSwitch(offer); continue; }
+                bool? send = question.HasCheck ? question.Checked : null;
+                if (_vm.AcceptSwitch(offer, sendContext: send) != SwitchResult.ConfirmUnknown) continue;
+                if (await new ConfirmChoiceWindow(ChoiceQuestion.SwitchUnknown(offer)).ShowDialog<ChoiceAnswer>(this) == ChoiceAnswer.Confirm)
+                    _vm.AcceptSwitch(offer, unknownConfirmed: true, sendContext: send);
                 else _vm.DeclineSwitch(offer);
             }
         }
@@ -700,12 +704,20 @@ public partial class MainWindow : ZoomableWindow
         if (!tab.IsChanged) { _vm.Restart(tab, resume: tab.ContinuesOnRestart); return; }
         // A changed running tab: a second click cancels the wait; an idle CLI restarts at once; otherwise ask.
         // A waiting model switch (#279) is cancelled with its choices restored; any other wait just ends.
-        if (tab.PendingRestart) { if (tab.PendingSwitch is not null) _vm.CancelSwitch(tab); else tab.PendingRestart = false; return; }
+        if (tab.PendingRestart) { if (tab.PendingSwitch is not null) _vm.CancelSwitch(tab); else { tab.PendingRestart = false; tab.SendContext = null; } return; }
+        // A fresh start of another agent, account or model with the handover setting on Ask (#375): send the context along?
+        if (_vm.AsksHandoff(tab))
+        {
+            var answer = await new ConfirmChoiceWindow(ChoiceQuestion.SendContext(tab)).ShowDialog<ChoiceAnswer>(this);
+            if (answer == ChoiceAnswer.Cancel) return;
+            tab.SendContext = answer == ChoiceAnswer.Confirm;
+        }
         if (tab.Activity == Activity.Idle) { _vm.RestartChanged(tab); return; }
         switch (await new ConfirmRestartWindow(tab).ShowDialog<RestartChoice>(this))
         {
             case RestartChoice.Now: _vm.RestartChanged(tab); break;
             case RestartChoice.WhenIdle: tab.PendingRestart = true; break;
+            default: tab.SendContext = null; break;
         }
     }
 

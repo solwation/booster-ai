@@ -8,7 +8,7 @@ using Avalonia.Threading;
 namespace BoosterAI;
 
 /// <summary>
-/// <c>--screenshot file.png [--window main|local-model|local-models|close|settings|install|import|restart|remove-project|close-tab|alias|wsl-shutdown|limit-reset|switch|switch-unknown|auto-switch|memory-reclaim|agent-yolo|wsl|unsaved|setup|releases|uninstall] [--theme light|dark] [--config file.json] [--fake-update [manual:]0.3.0] [--fake-update-phase downloading|unknown-size|stalled|installing|restarting|failed|network|done|not-applied] [--fake-status [error:]text] [--fake-denied] [--fake-changed] [--fake-restartable N] [--fake-peek [N]] [--fake-peek-pinned] [--fake-show-unknown] [--fake-setup [cli|wsl|alias]] [--fake-long-status] [--check-clipping] [--fake-agent-list [N]] [--fake-command-list [N]] [--fake-new-subtab] [--fake-row-menu [N]] [--fake-rename [N]] [--fake-memory-reclaim gradual|dropcache|disabled|other|old|unknown] [--fake-limits] [--fake-limit-change [seconds]] [--fake-quota] [--fake-dots] [--fake-resources] [--fake-channel status|question|answered|stale-status] [--fake-save-notice] [--fake-credits [reset]] [--fake-balance] [--fake-approval] [--fake-focus] [--fake-restarting] [--fake-usage-history] [--fake-usage-view [N]] [--fake-chart-hover F] [--anim-time ms]</c>:
+/// <c>--screenshot file.png [--window main|local-model|local-models|close|settings|install|import|restart|remove-project|close-tab|alias|wsl-shutdown|limit-reset|switch|handoff|switch-unknown|auto-switch|memory-reclaim|agent-yolo|wsl|unsaved|setup|releases|uninstall] [--theme light|dark] [--config file.json] [--fake-update [manual:]0.3.0] [--fake-update-phase downloading|unknown-size|stalled|installing|restarting|failed|network|done|not-applied] [--fake-status [error:]text] [--fake-denied] [--fake-changed] [--fake-restartable N] [--fake-peek [N]] [--fake-peek-pinned] [--fake-show-unknown] [--fake-setup [cli|wsl|alias]] [--fake-long-status] [--check-clipping] [--fake-agent-list [N]] [--fake-command-list [N]] [--fake-new-subtab] [--fake-row-menu [N]] [--fake-rename [N]] [--fake-memory-reclaim gradual|dropcache|disabled|other|old|unknown] [--fake-limits] [--fake-limit-change [seconds]] [--fake-quota] [--fake-dots] [--fake-resources] [--fake-channel status|question|answered|stale-status] [--fake-save-notice] [--fake-credits [reset]] [--fake-balance] [--fake-approval] [--fake-focus] [--fake-restarting] [--fake-usage-history] [--fake-usage-view [N]] [--fake-chart-hover F] [--anim-time ms]</c>:
 /// renders a window with Avalonia's headless Skia platform. Nothing is shown on the desktop and no
 /// focus changes. The window frame (title bar) is not drawn; only the client area.
 /// </summary>
@@ -210,7 +210,8 @@ internal static class Screenshot
             ["alias"] = (o, vm, app) => ConfirmSetupWindow.Aliases(["claude", "codex"]),
             ["wsl-shutdown"] = (o, vm, app) => ConfirmSetupWindow.ShutdownWsl(),
             ["limit-reset"] = (o, vm, app) => ConfirmSetupWindow.UseReset("Work", 2),
-            ["switch"] = (o, vm, app) => new ConfirmChoiceWindow(ChoiceQuestion.Switch(vm.SampleSwitchOffer())),
+            ["switch"] = (o, vm, app) => new ConfirmChoiceWindow(ChoiceQuestion.Switch(vm.SampleSwitchOffer(), vm.AsksSwitchHandoff)),
+            ["handoff"] = (o, vm, app) => new ConfirmChoiceWindow(ChoiceQuestion.SendContext(vm.SampleHandoffTab())),
             ["switch-unknown"] = (o, vm, app) => new ConfirmChoiceWindow(ChoiceQuestion.SwitchUnknown(vm.SampleSwitchOffer())),
             ["auto-switch"] = (o, vm, app) => new ConfirmChoiceWindow(ChoiceQuestion.EnableAutoSwitch()),
             ["memory-reclaim"] = (o, vm, app) => SampleMemoryReclaim(vm, o.FakeMemoryReclaim),

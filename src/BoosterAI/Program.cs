@@ -93,6 +93,24 @@ internal static class Program
             for (var i = 0; i < tabs.Count; i++)
                 if (tabs[i].Llm is "claude" or "codex" or "agy" && tracks[i] is { } st)
                     Console.WriteLine($"{tabs[i].Name} restart after a model switch (continuation prompt): {Launcher.RestartScript(tabs[i], st, resume: false, ModelSwitch.ContinuationPrompt)}");
+            // The context handover (#375): a fresh start of another agent (here the example change claude <-> codex) first writes
+            // tabN.handoff.md from the previous session; the new CLI gets the handover prompt when it came, else the prompt it had without.
+            Console.WriteLine($"context handover (#375, ContextHandoff {Handoff.Normalize(cfg.ContextHandoff)}; ask: ↻ asks Send along / Start without / Cancel, the switch question has a "
+                + $"checkbox, an automatic switch and Restart all send it along): {Handoff.ScriptFile} writes <session>/tabN.handoff.md (at most {Handoff.MaxBytes} bytes, "
+                + "recent prompts and shortened replies from the claude/codex transcript, the latest status channel status and open questions, git status and recent commits, "
+                + "values of *KEY*/*TOKEN*/*SECRET*/*PASSWORD* variables and known token formats redacted); no transcript (claude/codex) or a failure: no file, the usual prompt");
+            for (var i = 0; i < tabs.Count; i++)
+                if (tabs[i].Llm is "claude" or "codex" or "agy" && tracks[i] is { } ht && !StartCommands.RunsOnce(tabs[i]))
+                {
+                    var to = ConfigStore.Copy(new AppConfig { Tabs = [tabs[i]] }).Tabs[0];
+                    to.Llm = tabs[i].Llm == "codex" ? "claude" : "codex";
+                    to.Model = Catalog.StandardModel;
+                    to.Account = "";
+                    to.AccountDirectory = null;
+                    var plan = Handoff.For(ht, Launcher.InWsl(tabs[i]), Launcher.InWsl(to), null);
+                    Console.WriteLine($"{tabs[i].Name} restart after a model switch to {to.Llm} with context handover: {Launcher.RestartScript(to, ht, resume: false, ModelSwitch.ContinuationPrompt, handoff: plan)}");
+                    Console.WriteLine($"{tabs[i].Name} manual change to {to.Llm} with context handover: {Launcher.RestartScript(to, ht, resume: false, handoff: plan)}");
+                }
             // Every interactive agy launch path passes that file (#212); the example stands in when no enabled tab uses agy.
             var agyTabs = Enumerable.Range(0, tabs.Count).Where(i => tabs[i].Llm == "agy" && tracks[i] is not null)
                 .Select(i => (Tab: tabs[i], Track: tracks[i]!)).ToList();

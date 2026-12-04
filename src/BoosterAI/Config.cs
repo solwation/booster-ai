@@ -123,6 +123,11 @@ public sealed class AppConfig
     /// </summary>
     public bool AutoModelSwitch { get; set; }
     /// <summary>
+    /// The context handover when a running tab changes agent, account or model without keeping its conversation (#375): "ask" (the
+    /// default: a manual change asks, the switch question has a checkbox, an automatic switch hands over), "always" or "never".
+    /// </summary>
+    public string ContextHandoff { get; set; } = Handoff.Ask;
+    /// <summary>
     /// The currency money amounts are also shown in (#294), as an approximation at the ECB reference rate: "USD" (the default) converts
     /// nothing and fetches no rate; otherwise one of <see cref="Currencies.All"/>.
     /// </summary>
@@ -280,6 +285,7 @@ public static class ConfigStore
             && root.TryGetProperty("CloseAfterLaunch", out var old) && old.ValueKind == JsonValueKind.True)
             cfg.AfterLaunch = AfterLaunchPolicy.Close;
         cfg.AfterLaunch = AfterLaunchPolicy.Normalize(cfg.AfterLaunch);
+        cfg.ContextHandoff = Handoff.Normalize(cfg.ContextHandoff);
         if (!root.TryGetProperty(nameof(AppConfig.AutoCompactMode), out _))
             cfg.AutoCompactMode = cfg.AutoCompactSettings.Any(s => AutoCompact.Resolve(s) is not null)
                 ? AutoCompactPolicy.Manual : AutoCompactPolicy.Off;
@@ -365,6 +371,7 @@ public static class ConfigMerge
         S(c => c.QuotaWarnUsedPercent, (c, v) => c.QuotaWarnUsedPercent = v),
         S(c => c.QuotaSaveNoticeUsedPercent, (c, v) => c.QuotaSaveNoticeUsedPercent = v),
         S(c => c.AutoModelSwitch, (c, v) => c.AutoModelSwitch = v),
+        S(c => c.ContextHandoff, (c, v) => c.ContextHandoff = v),
         S(c => c.Currency, (c, v) => c.Currency = v),
         S(c => c.ClaudeAdvisor, (c, v) => c.ClaudeAdvisor = v),
         S(c => c.ZoomPercent, (c, v) => c.ZoomPercent = v),

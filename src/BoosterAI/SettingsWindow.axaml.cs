@@ -45,7 +45,7 @@ public partial class SettingsWindow : ZoomableWindow
     {
         if (sender is not CheckBox box) return;
         var on = await _vm.RequestAutoModelSwitchAsync(box.IsChecked == true,
-            () => new ConfirmChoiceWindow(ChoiceQuestion.EnableAutoSwitch()).ShowDialog<bool>(this));
+            async () => await new ConfirmChoiceWindow(ChoiceQuestion.EnableAutoSwitch()).ShowDialog<ChoiceAnswer>(this) == ChoiceAnswer.Confirm);
         box.IsChecked = on;
     }
 

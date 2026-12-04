@@ -68,9 +68,19 @@ public static class Launcher
     /// </summary>
     /// <paramref name="prompt"/>: the new CLI's first prompt, as at a start (#279: the continuation prompt after a switch); never with resume.
     /// <paramref name="resumeCommand"/>: a resumed conversation gets the tab's start command as its first prompt (#319, ↻ on an ended tab); a model switch keeps it false.
-    public static string RestartScript(TabConfig tab, TabTrack track, bool resume, string? prompt = null, bool resumeCommand = false) =>
-        tab.Llm == Catalog.ShellOnly ? $"{TabChannelAgent.ExportCommand(track)}{Cd(InWsl(tab))} || true && {Hook("bs_reset")} && {RestartLogoHook(tab, resume: false, track)}{Accounts.ResetCommand}"
-            : $"{TabChannelAgent.ExportCommand(track)}{Cd(InWsl(tab))} && {Hook("bs_reset")} && {RestartLogoHook(tab, resume, track)}{UpdateHook(tab, track)}{Accounts.ResetCommand} && {Accounts.ExportCommand(InWsl(tab))}{Hook("bs_cli")} && {LaunchCommand(tab, resume ? null : prompt, track, resume, resumeCommand)} && {Hook("bs_done 0")} || {Hook("bs_done $?")}";
+    /// <paramref name="handoff"/>: the context handover (#375) of a fresh start: its step writes the digest while the old account's
+    /// variable is still exported, and the CLI gets the handover prompt when the file came, else <paramref name="prompt"/> as without it.
+    public static string RestartScript(TabConfig tab, TabTrack track, bool resume, string? prompt = null, bool resumeCommand = false,
+        Handoff.Plan? handoff = null)
+    {
+        if (tab.Llm == Catalog.ShellOnly)
+            return $"{TabChannelAgent.ExportCommand(track)}{Cd(InWsl(tab))} || true && {Hook("bs_reset")} && {RestartLogoHook(tab, resume: false, track)}{Accounts.ResetCommand}";
+        if (resume) handoff = null;
+        var launch = handoff is null ? LaunchCommand(tab, resume ? null : prompt, track, resume, resumeCommand)
+            : $"if [ -s {Quote(handoff.File)} ]\nthen {LaunchCommand(tab, handoff.Prompt, track, false)}\nelse {LaunchCommand(tab, prompt, track, false)}\nfi";
+        var step = handoff is null ? "" : handoff.Step + " && ";
+        return $"{TabChannelAgent.ExportCommand(track)}{Cd(InWsl(tab))} && {Hook("bs_reset")} && {RestartLogoHook(tab, resume, track)}{step}{UpdateHook(tab, track)}{Accounts.ResetCommand} && {Accounts.ExportCommand(InWsl(tab))}{Hook("bs_cli")} && {launch} && {Hook("bs_done 0")} || {Hook("bs_done $?")}";
+    }
 
     /// <summary>
     /// The step that shows BoosterAI's logo after the terminal reset of a start, restart or continuation (tab-lib.sh's bs_logo, #242),
@@ -720,7 +730,7 @@ fi
     }
 
     /// <summary>The tab as its WSL shell sees it: a Windows folder becomes /mnt/c/… or /home/….</summary>
-    private static TabConfig InWsl(TabConfig t) => new()
+    internal static TabConfig InWsl(TabConfig t) => new()
     {
         Name = t.Name, Color = t.Color, ColorIndex = t.ColorIndex, Enabled = t.Enabled,
         CompactTokens = t.CompactTokens, Account = t.Account, AccountDirectory = t.AccountDirectory, Id = t.Id, Llm = t.Llm, Model = t.Model, Advisor = t.Advisor, Orkester = t.Orkester, Command = t.Command, CommandArgs = t.CommandArgs, NonInteractive = t.NonInteractive, Directory = PathMapping.ToWslPath(t.Directory), Script = t.Script,

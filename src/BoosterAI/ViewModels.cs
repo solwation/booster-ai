@@ -1533,6 +1533,20 @@ public sealed partial class MainViewModel : Observable, IDisposable
             Raise();
         }
     }
+    /// <summary>The context handover setting (#375): ask, always or never.</summary>
+    public IReadOnlyList<HandoffChoice> HandoffChoices { get; } = [.. Handoff.Modes.Select(m => new HandoffChoice(m))];
+    public string ContextHandoff => Handoff.Normalize(_cfg.ContextHandoff);
+
+    public HandoffChoice SelectedHandoff
+    {
+        get => HandoffChoices.First(c => c.Id == ContextHandoff);
+        set
+        {
+            if (value is null || value.Id == ContextHandoff) return;
+            _cfg.ContextHandoff = value.Id;
+            Raise();
+        }
+    }
     public bool MinimizeToTray { get => _cfg.MinimizeToTray; set { _cfg.MinimizeToTray = value; Raise(); } }
     public bool Notifications { get => _cfg.Notifications; set { _cfg.Notifications = value; Raise(); } }
     /// <summary>Notify when an agent's permission prompt waits for approval (#295); only with <see cref="Notifications"/> on.</summary>
@@ -2130,7 +2144,7 @@ public sealed partial class MainViewModel : Observable, IDisposable
         foreach (var editor in _compactEditors.Values) editor.UpdateSettings(_cfg.AutoCompactSettings);
         RefreshCompactMode();
         foreach (var name in new[] { nameof(WslDistro), nameof(LinuxTerminal), nameof(ProjectSearchRoot), nameof(CanResetProjectSearchRoot), nameof(Theme), nameof(SelectedTheme), nameof(SelectedLanguage),
-            nameof(SelectedAppearance), nameof(SelectedAfterLaunch), nameof(MinimizeToTray), nameof(Notifications), nameof(ApprovalNotifications), nameof(SoundEffects), nameof(QuotaWarn), nameof(QuotaWarnUsedPercent), nameof(QuotaSaveNotice), nameof(QuotaSaveNoticeUsedPercent), nameof(AutoModelSwitch), nameof(SelectedCurrency), nameof(CurrencyRateText), nameof(HasCurrencyRateText), nameof(CurrencyNoRate), nameof(SelectedZoom), nameof(AutoUpdateClis), nameof(ShowTabLogo), nameof(MainZoomAuto), nameof(TabStatusChannel), nameof(AutoClearIdle), nameof(AutoClearMinutes), nameof(CheckForUpdates) })
+            nameof(SelectedAppearance), nameof(SelectedAfterLaunch), nameof(SelectedHandoff), nameof(MinimizeToTray), nameof(Notifications), nameof(ApprovalNotifications), nameof(SoundEffects), nameof(QuotaWarn), nameof(QuotaWarnUsedPercent), nameof(QuotaSaveNotice), nameof(QuotaSaveNoticeUsedPercent), nameof(AutoModelSwitch), nameof(SelectedCurrency), nameof(CurrencyRateText), nameof(HasCurrencyRateText), nameof(CurrencyNoRate), nameof(SelectedZoom), nameof(AutoUpdateClis), nameof(ShowTabLogo), nameof(MainZoomAuto), nameof(TabStatusChannel), nameof(AutoClearIdle), nameof(AutoClearMinutes), nameof(CheckForUpdates) })
             Raise(name);
         foreach (var t in Tabs) t.RaiseColor();
         ClaudeAdvisorChanged();
@@ -2373,7 +2387,22 @@ public sealed partial class MainViewModel : Observable, IDisposable
             var prompt = tab.SwitchPrompt;
             var resume = prompt is null && tab.RestartResumes;
             var restarted = RestartTrack(tab.Track!);
-            tab.Session!.QueueNext(restarted.Id, Launcher.RestartScript(next, restarted, resume, prompt));
+            // The context handover (#375): the answer to the question or checkbox, else the setting (ask counts as always here).
+            var handoff = !resume && (tab.SendContext ?? Handoff.Default(_cfg.ContextHandoff)) && Handoff.Applies(launched, next)
+                ? Handoff.For(restarted, Launcher.InWsl(launched), Launcher.InWsl(next), tab.CliStartAt) : null;
+            tab.SendContext = null;
+            tab.HandoffFile = null;
+            if (handoff is not null)
+            {
+                // A session directory that cannot take the script never blocks the restart: the CLI starts without a handover.
+                try { tab.HandoffFile = Handoff.Prepare(tab.Session!, restarted.Id); }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+                {
+                    tab.HandoffFile = Path.Combine(tab.Session!.Directory, Handoff.FileName(restarted.Id));
+                    handoff = null;
+                }
+            }
+            tab.Session!.QueueNext(restarted.Id, Launcher.RestartScript(next, restarted, resume, prompt, handoff: handoff));
             tab.QueuedRestart(tab.CliStartAt);
             tab.Session.SaveFlags(restarted);
             tab.Restarted(restarted);
@@ -2414,6 +2443,13 @@ public sealed partial class MainViewModel : Observable, IDisposable
         var progress = row.CheckRestart(state, log, nowUtc);
         if (progress == RestartProgress.None) return progress;
         row.EndRestart();
+        // The handover step runs before the new CLI starts (#375): by its cli-start the digest is there, or it did not come.
+        if (row.HandoffFile is { } handoff)
+        {
+            row.HandoffFile = null;
+            if (progress == RestartProgress.Started)
+                ShowStatus(Loc.Format(File.Exists(handoff) ? "handoff.done" : "handoff.none", row.Name.Trim()));
+        }
         if (progress != RestartProgress.Started)
             ShowError(ErrorKind.Restart, Loc.Format("err.restartUndelivered", row.Name.Trim()), () => Restart(row), row);
         return progress;
@@ -3081,6 +3117,12 @@ public sealed record LanguageChoice(string Id)
 public sealed record ThemeChoice(string Id)
 {
     public string Label => Loc.Get("theme." + Id);
+}
+
+/// <summary>One entry of the context handover picker (#375): "ask", "always" or "never".</summary>
+public sealed record HandoffChoice(string Id)
+{
+    public string Label => Loc.Get("handoff.mode." + Id);
 }
 
 /// <summary>One entry of the "After Start" picker: "keep", "minimize" or "close".</summary>
