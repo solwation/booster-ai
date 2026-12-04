@@ -379,7 +379,7 @@ public sealed class HandoffTests : IDisposable
         atlas.SendContext = answer;
         vm.RestartChanged(atlas);
         var next = Next(session, atlas);
-        Assert.Equal(handsOver, next.Contains(HandoverPrompt + " Read " + session.Directory + "/tab1.handoff.md", StringComparison.Ordinal));
+        Assert.Equal(handsOver, next.Contains(HandoverPrompt + " Read " + atlas.Track!.Dir + "/tab1.handoff.md", StringComparison.Ordinal));
         Assert.Equal(handsOver, next.Contains(Handoff.ScriptFile, StringComparison.Ordinal));
         Assert.Equal(handsOver, File.Exists(Path.Combine(session.Directory, Handoff.ScriptFile)));
         // Without a handover (or without its digest) a manual change starts as before: no first prompt.

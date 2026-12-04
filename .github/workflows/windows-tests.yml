@@ -18,6 +18,9 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 45
     steps:
+      # LF as in the repository: the embedded shell and Python scripts (C# raw strings) must not get CRLF from the runner's
+      # default core.autocrlf=true; the release is built on Linux and the Windows clone keeps LF as well.
+      - run: git config --global core.autocrlf false
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
         with:
