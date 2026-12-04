@@ -41,9 +41,10 @@ public sealed class TerminalCanvas : Control
         Cursor = new Cursor(StandardCursorType.Ibeam);
         var family = Application.Current?.TryGetResource("MonoFont", null, out var f) == true && f is FontFamily mono ? mono : new FontFamily("monospace");
         _regular = new Typeface(family);
-        _bold = new Typeface(family, FontStyle.Normal, FontWeight.Bold);
+        // SemiBold: BoosterAI's type scale has no heavier weight (and Plex Mono's SemiBold reads as a terminal's bold).
+        _bold = new Typeface(family, FontStyle.Normal, FontWeight.SemiBold);
         _italic = new Typeface(family, FontStyle.Italic);
-        _boldItalic = new Typeface(family, FontStyle.Italic, FontWeight.Bold);
+        _boldItalic = new Typeface(family, FontStyle.Italic, FontWeight.SemiBold);
         Measure(BaseFontSize);
     }
 
@@ -221,6 +222,8 @@ public sealed class TerminalCanvas : Control
             e.Handled = true;
             return;
         }
+        // Alt+F4 still closes the window.
+        if (e.Key == Key.F4 && mods == KeyModifiers.Alt) return;
         if (TerminalInput.Encode(e.Key, mods, model.Emulator.AppCursorKeys) is { } keys)
         {
             Type(keys);

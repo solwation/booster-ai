@@ -32,24 +32,24 @@ public sealed class TerminalPalette
     public Color Selection { get; }
     public IReadOnlyList<Color> Ansi { get; }
 
-    /// <summary>The palette for the running app's current theme (the fallback colours of the dark theme without an app, in tests).</summary>
+    /// <summary>The palette for the running app's current theme (grey without an app, where nothing is drawn).</summary>
     public static TerminalPalette FromTheme()
     {
-        Color Token(string key, string fallback) =>
-            ThemeBrushes.Get(key) is ISolidColorBrush { Color.A: > 0 } brush ? brush.Color : Color.Parse(fallback);
-        var background = Token("BackgroundBrush", "#14151B");
-        var text = Token("TextBrush", "#F2F3F7");
-        var surfaceStrong = Token("SurfaceStrongBrush", "#262935");
-        var muted = Token("MutedBrush", "#A9ADBC");
-        var faint = Token("FaintBrush", "#8A8EA0");
-        var accent = Token("PrimaryFillBrush", "#5B5FF2");
+        static Color Token(string key) =>
+            ThemeBrushes.Get(key) is ISolidColorBrush { Color.A: > 0 } brush ? brush.Color : Avalonia.Media.Colors.Gray;
+        var background = Token("BackgroundBrush");
+        var text = Token("TextBrush");
+        var surfaceStrong = Token("SurfaceStrongBrush");
+        var muted = Token("MutedBrush");
+        var faint = Token("FaintBrush");
+        var accent = Token("PrimaryFillBrush");
         var black = Luminance(surfaceStrong) < Luminance(text) ? surfaceStrong : text;
         var white = Luminance(muted) > Luminance(surfaceStrong) ? muted : surfaceStrong;
         var brightWhite = Luminance(text) > Luminance(background) ? text : background;
         Color[] normal =
         [
-            black, Token("DangerBrush", "#FF6B6F"), Token("SuccessBrush", "#5BC26E"), Token("WarningBrush", "#E8A93A"),
-            Token("InfoBrush", "#6FA4F0"), Token("ApprovalDotBrush", "#D946EF"), Token("ResourceCpuBrush", "#56B4E9"), white,
+            black, Token("DangerBrush"), Token("SuccessBrush"), Token("WarningBrush"),
+            Token("InfoBrush"), Token("ApprovalDotBrush"), Token("ResourceCpuBrush"), white,
         ];
         Color[] bright = [faint, .. normal[1..7].Select(c => Mix(c, brightWhite, 0.25)), brightWhite];
         return new TerminalPalette(background, text, accent, Mix(background, accent, 0.35), [.. normal, .. bright]);

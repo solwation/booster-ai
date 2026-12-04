@@ -200,6 +200,9 @@ while True:
             Assert.Equal((101, 30, false), (header.Cols, header.Rows, header.Held));
             var at = mirror.End()!.Value;
 
+            // A view announces itself as it opens ("alive"): bs_pty then looks for keys every 0.05 s instead of every 0.5 s.
+            mirror.KeepAlive();
+            Assert.True(SpinWait.SpinUntil(() => !File.Exists(In(TabMirror.ControlFile(track.Id))), 5000));
             // Keys: Enter, Ctrl+C, an arrow and a bracketed paste, written to the CLI at once (no idle wait).
             var keys = "ab" + TerminalKeys.Enter + TerminalKeys.Ctrl('C') + TerminalKeys.Arrow('A');
             var started = Stopwatch.GetTimestamp();
