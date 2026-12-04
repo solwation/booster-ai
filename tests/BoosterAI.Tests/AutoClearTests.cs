@@ -282,8 +282,8 @@ public class AutoClearConfigTests
         Assert.Contains("' input || {", Launcher.RestartScript(claude, on, resume: true));
         Assert.Contains(" input", Launcher.TabScript(claude, track: off));
         Assert.Contains(" input", Launcher.RestartScript(claude, off, resume: false));
-        // #353: every interactive claude takes requests now (the usage detail view's command box), with or without auto-clear.
-        Assert.Contains("' input && ", Launcher.TabScript(new TabConfig { Llm = "claude" }, track: off));
+        // Without auto-clear or the orchestra a claude only logs focus and typing (#374: the command box that needed requests is gone).
+        Assert.Contains("' focus && ", Launcher.TabScript(new TabConfig { Llm = "claude" }, track: off));
         // Run once streams (bs_stream); codex, agy and shells are never typed into.
         Assert.DoesNotContain(" input", Launcher.TabScript(claude.WithOnce(), track: on));
         foreach (var llm in new[] { "codex", "agy", Catalog.ShellOnly })
@@ -373,7 +373,7 @@ public class AutoClearPtyTests
         var root = Directory.CreateTempSubdirectory("booster-autoclear-stop").FullName;
         var session = new TabSession(root, DateTime.UtcNow);
         var track = session.NewTrack(autoClear: autoClear)!;
-        // With requests: claude (every interactive claude takes them since #353); without: a focus-only agent.
+        // With requests: claude with auto-clear; without: a focus-only agent.
         var llm = autoClear ? "claude" : "codex";
         var tab = new TabConfig { Llm = llm, Directory = session.Directory };
         var body = llm + "() { sleep 600; }\nexport -f " + llm + "\n" + Launcher.TabScript(tab, track: track);
@@ -419,7 +419,7 @@ public class AutoClearPtyTests
         var root = Directory.CreateTempSubdirectory("booster-hangup").FullName;
         var session = new TabSession(root, DateTime.UtcNow);
         var track = session.NewTrack(autoClear: autoClear)!;
-        // With requests: claude (every interactive claude takes them since #353); without: a focus-only agent.
+        // With requests: claude with auto-clear; without: a focus-only agent.
         var llm = autoClear ? "claude" : "codex";
         var tab = new TabConfig { Llm = llm, Directory = session.Directory };
         var body = llm + "() { sleep 600; }\nexport -f " + llm + "\n" + Launcher.TabScript(tab, track: track);

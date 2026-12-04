@@ -145,13 +145,32 @@ public sealed class UsageDetailTests : IDisposable
         Assert.True(enter);
     }
 
+    /// <summary>
+    /// The cards run from Prestanda to the current usage and its chart (#374: the agent's messages and the command box are gone;
+    /// the terminal view reads and types into the tab instead).
+    /// </summary>
+    [Fact]
+    public void TheCardsRunFromPerformanceToTheUsageAndItsChart()
+    {
+        var (heads, inputs) = Run((window, vm) =>
+        {
+            Click(window, Usage(window, vm.Tabs[0]));
+            var view = View(window);
+            var heads = view.GetVisualDescendants().OfType<TextBlock>().Where(t => t.Classes.Contains("sectionhead") && t.IsEffectivelyVisible)
+                .OrderBy(t => t.TranslatePoint(new Point(0, 0), window)!.Value.Y).Select(t => t.Text ?? "").ToList();
+            return (heads, view.GetVisualDescendants().OfType<TextBox>().Count());
+        }, setup: vm => vm.ShowSampleUsageHistory());
+        Assert.Equal(new[] { "usage.detail.performance", "usage.detail.current", "usage.title" }.Select(Loc.Get), heads);
+        Assert.Equal(0, inputs);
+    }
+
     [Fact]
     public void BackspaceInATextFieldDoesNotCloseTheView()
     {
         var (open, typed, closedAfter) = Run((window, vm) =>
         {
             Click(window, Usage(window, vm.Tabs[0]));
-            // Any text field in its body keeps its Backspace (the command box, #353, is tested in AgentCommandTests).
+            // The view has no text field today (#374 removed the command box); one added to its body must keep its Backspace.
             var box = new TextBox { Text = "ab" };
             View(window).GetVisualDescendants().OfType<StackPanel>().First(p => p.Name == "Body").Children.Add(box);
             Dispatcher.UIThread.RunJobs();

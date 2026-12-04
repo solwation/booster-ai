@@ -67,8 +67,6 @@ public sealed record TabLog(int? Pid, long? StartTime, bool CliStarted, int? Cli
     public int InputProtocol { get; init; }
     public long? InputTypedAt { get; init; }
     public string? InputKind { get; init; }
-    /// <summary>Why bs_pty skipped the last request ("typed", "stale", "invalid"); null when it was typed or none came (#353).</summary>
-    public string? InputReason { get; init; }
     public long? OrchestraIdleAt { get; init; }
     /// <summary>
     /// Epoch-ms of claude's permission prompt that still waits for the user (#295): an "approval" from the Notification hook
@@ -100,7 +98,7 @@ public sealed record TabLog(int? Pid, long? StartTime, bool CliStarted, int? Cli
         bool cliStarted = false, exited = false, canClose = false, canRestart = false, inputReady = false, inputSent = false;
         List<string>? denied = null;
         var activity = Activity.Unknown;
-        string? closeToken = null, inputKind = null, inputReason = null;
+        string? closeToken = null, inputKind = null;
         long? inputReadyAt = null, orchestraIdleAt = null, inputTypedAt = null, approvalAt = null;
         string? approvalMessage = null;
         long? focusInAt = null, focusOutAt = null, cliStartAt = null, updatingSince = null, nextAt = null;
@@ -120,7 +118,7 @@ public sealed record TabLog(int? Pid, long? StartTime, bool CliStarted, int? Cli
                     break;
                 case "cli-start":
                     cliStartAt = at; closeToken = null; cliStarted = true; rc = null; denied = null; activity = Activity.Unknown; watching = null;
-                    busyAt = idleAt = inputAt = inputReadyAt = orchestraIdleAt = inputTypedAt = null; inputProtocol = 0; inputReady = inputSent = false; inputKind = inputReason = null;
+                    busyAt = idleAt = inputAt = inputReadyAt = orchestraIdleAt = inputTypedAt = null; inputProtocol = 0; inputReady = inputSent = false; inputKind = null;
                     approvalAt = null; approvalMessage = null; focusInAt = focusOutAt = null; updatingSince = nextAt = null;
                     mirrorProtocol = 0;
                     break;
@@ -134,10 +132,10 @@ public sealed record TabLog(int? Pid, long? StartTime, bool CliStarted, int? Cli
                     if (at >= approvalAt) approvalAt = null;
                     break;
                 case "input-sent":
-                    inputAt = at; inputSent = true; inputKind = values.GetValueOrDefault("kind") ?? "clear"; inputReason = null;
+                    inputAt = at; inputSent = true; inputKind = values.GetValueOrDefault("kind") ?? "clear";
                     if (inputKind == "orkester" && long.TryParse(values.GetValueOrDefault("idle"), out var reloadIdle)) orchestraIdleAt = reloadIdle;
                     break;
-                case "input-skipped": inputAt = at; inputSent = false; inputKind = values.GetValueOrDefault("kind"); inputReason = values.GetValueOrDefault("reason"); break;
+                case "input-skipped": inputAt = at; inputSent = false; inputKind = values.GetValueOrDefault("kind"); break;
                 case "close-ready": canClose = true; break;
                 case "restart-ready": canRestart = true; break;
                 case "close-save": closeToken = values.GetValueOrDefault("token"); break;
@@ -169,7 +167,7 @@ public sealed record TabLog(int? Pid, long? StartTime, bool CliStarted, int? Cli
         return new TabLog(pid, start, cliStarted, rc, exited, denied, activity, watching, closeToken, canClose, canRestart)
         {
             BusyAt = busyAt, IdleAt = idleAt, InputReady = inputReady, InputAt = inputAt, InputSent = inputSent,
-            InputReadyAt = inputReadyAt, InputKind = inputKind, InputReason = inputReason, OrchestraIdleAt = orchestraIdleAt,
+            InputReadyAt = inputReadyAt, InputKind = inputKind, OrchestraIdleAt = orchestraIdleAt,
             InputProtocol = inputProtocol, InputTypedAt = inputTypedAt,
             ApprovalAt = approvalAt, ApprovalMessage = approvalAt is null ? null : approvalMessage,
             FocusInAt = focusInAt, FocusOutAt = focusOutAt, CliStartAt = cliStartAt, UpdatingSince = updatingSince, NextAt = nextAt,
@@ -534,9 +532,9 @@ def put(b):
 def fresh(expected, before_text=False):
     if expected is None:
         return True
-    # A reload or a command (#353) is typed only after two quiet seconds: output this process forwarded itself, timed on the monotonic clock
+    # A reload is typed only after two quiet seconds: output this process forwarded itself, timed on the monotonic clock
     # (the mtime of the timing file against the wall clock made output look old after a step forward, #280).
-    if before_text and expected.get("kind") in ("orkester", "command") and time.monotonic() - out_at < 2:
+    if before_text and expected.get("kind") == "orkester" and time.monotonic() - out_at < 2:
         return False
     state = None
     ready = idle = busy = None
@@ -555,15 +553,11 @@ def fresh(expected, before_text=False):
                     state, busy = "busy", at
                 elif event == "idle":
                     state, idle = "idle", at
-                elif event == "ready" and state is None:
-                    state = "ready"
                 elif event in ("waiting", "approval", "cli-exit", "exit"):
                     state = "busy"
                 elif event == "input-sent" and "kind=orkester" in fields and ("idle=%s" % expected["idle"]) in fields:
                     return False
-        # A command from the usage detail view (#353) may also go to a session that has run no turn yet ("ready", #315).
-        quiet = state == "idle" or state == "ready" and expected.get("kind") == "command" and expected["idle"] is None
-        return quiet and (ready, idle, busy) == (expected["ready"], expected["idle"], expected["busy"])
+        return state == "idle" and (ready, idle, busy) == (expected["ready"], expected["idle"], expected["busy"])
     except (OSError, ValueError, KeyError):
         return False
 # Replies and reports the terminal sends on its own; group 1: SGR mouse button, group 2: CPR row (row 1 is also a modified F1-F4).
@@ -1455,25 +1449,6 @@ for line in sys.stdin:
             catch (IOException) when (File.Exists(path)) { return false; }
         }
         finally { File.Delete(temporary); }
-    }
-
-    /// <summary>
-    /// Removes a request of <paramref name="kind"/> that the tab's bs_pty has not picked up (#353: a command's text must not stay on
-    /// disk when no bs_pty reads it). True when one was removed; a request of another kind is left alone.
-    /// </summary>
-    public bool WithdrawInput(string id, string kind)
-    {
-        var path = Path.Combine(Directory, id + ".input");
-        try
-        {
-            if (!File.Exists(path)) return false;
-            using (var request = JsonDocument.Parse(File.ReadAllText(path)))
-                if (request.RootElement.ValueKind != JsonValueKind.Object || !request.RootElement.TryGetProperty("kind", out var k)
-                    || k.GetString() != kind) return false;
-            File.Delete(path);
-            return true;
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException) { return false; }
     }
 
     /// <summary>

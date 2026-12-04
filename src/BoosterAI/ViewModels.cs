@@ -838,15 +838,10 @@ public sealed partial class TabViewModel : Observable
         if (_restartQueued && log?.CliStartAt is { } started && started != _restartQueuedBaseline) _restartQueued = false;
         _lastInputOutput = lastOutput;
         RaiseRestart();
-        Raise(nameof(InputLog));
     }
 
-    /// <summary>The tab's log as the latest poll read it (input readiness, idle, permission prompt, typing); the usage detail view's command box (#353) follows it.</summary>
+    /// <summary>The tab's log as the latest poll read it (input readiness, idle, permission prompt, typing).</summary>
     internal TabLog? InputLog => _inputLog;
-    /// <summary>The status as the latest poll set it; null before the tab was opened.</summary>
-    internal TabState? State => _state;
-    /// <summary>The usage detail view's command to the agent (#353), queued or sent; in memory only.</summary>
-    internal AgentCommandState CommandToAgent { get; } = new();
 
     /// <summary>A separate action: reopen an ended interactive session with the latest conversation in its directory.</summary>
     public bool CanContinueClosed => CanRestart && !IsAlive && LaunchedAs is { } launched && Launcher.CanContinue(launched)
@@ -2887,7 +2882,6 @@ public sealed partial class MainViewModel : Observable, IDisposable
                 if (changed || row.Activity != previousActivity) anyActivityChanged = true;
                 row.RefreshInputState(log, lastOutput);
                 RequestAutoClear(row, id, state, log, lastOutput);
-                AdvanceCommand(row, id, log, lastOutput);
                 focus.Add((row, state, log));
                 if (!changed) continue;
                 if (TabStatus.IsUnexpected(state, rc))
