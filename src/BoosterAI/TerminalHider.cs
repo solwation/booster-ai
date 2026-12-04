@@ -39,6 +39,15 @@ internal sealed class TerminalHider
         }
     }
 
+    /// <summary>
+    /// Resumes hiding at start-up when the saved setting is on (the previous run showed every window as it exited): the
+    /// next status poll's <see cref="Keep"/> hides the windows, once the tabs' sessions are known.
+    /// </summary>
+    internal void Resume()
+    {
+        lock (_lock) _on = true;
+    }
+
     /// <summary>Hides windows that appeared since (a launch opens a new one, or brings a hidden one back); no-op while off.</summary>
     internal void Keep(IEnumerable<string> windows)
     {

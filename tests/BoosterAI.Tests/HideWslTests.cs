@@ -40,6 +40,19 @@ public sealed class HideWslTests : IDisposable
     }
 
     [Fact]
+    public void ASavedSettingHidesTheWindowsFromTheFirstPollAfterStartUp()
+    {
+        TerminalHider.Supported = true;
+        var vm = new MainViewModel(new AppConfig { HideWsl = true });
+        var f = new Fake();
+        f.Attach(vm.TerminalHider);
+        f.Open("w1", 1);
+        Assert.True(vm.TerminalHider.On);
+        vm.TerminalHider.Keep(["w1"]);
+        Assert.Equal(["hide 1"], f.Calls);
+    }
+
+    [Fact]
     public void OnHidesEveryOwnedWindowOnceAndOffShowsThemWithoutActivating()
     {
         var f = new Fake();

@@ -1357,6 +1357,7 @@ public sealed partial class MainViewModel : Observable, IDisposable
         Update = new UpdateViewModel(cfg, Save);
         Denial = new DenialViewModel();
         Optimization = new OptimizationViewModel(cfg);
+        if (cfg.HideWsl && TerminalHider.Supported) TerminalHider.Resume(); // a saved "Hide WSL" applies from the start (#368)
         Converters.IsCliMissing = cli => Setup.Status.Checked && Setup.Status.Cli(cli)?.Installed == false;
         Setup.OnStatusChanged = () =>
         {
