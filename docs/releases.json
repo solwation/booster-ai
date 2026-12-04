@@ -1,6 +1,20 @@
 {
   "releases": [
     {
+      "version": "0.70.5",
+      "date": "2026-12-04",
+      "previous": "0.70.4",
+      "summary": {
+        "sv": "Auto-switch väntar på CLI-uppdateringen, öppnar aldrig en andra flik och felet försvinner när fliken startat.",
+        "en": "Auto-switch waits for the CLI update, never opens a second tab, and a row's error clears once it starts again."
+      },
+      "features": [],
+      "changes": [
+        "Clear a row's start or restart error once that row starts its CLI again (#365)",
+        "Wait for the CLI update in a restart and never reopen a row whose shell lives (#364)"
+      ]
+    },
+    {
       "version": "0.70.4",
       "date": "2026-12-03",
       "previous": "0.70.3",

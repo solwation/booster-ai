@@ -1,3 +1,3 @@
-version: 0.70.4
-sv: Stäng alla försöker stoppa agenten igen om den är på väg att starta, så att sparomgången kan köras.
-en: Close All retries stopping an agent that is still starting so the queued save can run.
+version: 0.70.5
+sv: Auto-switch väntar på CLI-uppdateringen, öppnar aldrig en andra flik och felet försvinner när fliken startat.
+en: Auto-switch waits for the CLI update, never opens a second tab, and a row's error clears once it starts again.
