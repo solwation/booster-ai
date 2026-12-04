@@ -1,0 +1,56 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="using:BoosterAI"
+             x:Class="BoosterAI.TerminalView" x:DataType="local:TerminalViewModel">
+  <!-- The embedded terminal view (#367): replaces the main page's content in the main window, like the usage detail view, and
+       shows one tab's terminal live from its mirror (#366). Every key goes to the agent; Tillbaka and Ctrl+Shift+W return to the
+       main page (TerminalView.axaml.cs, MainWindow.Terminal.cs). -->
+  <Grid RowDefinitions="Auto,*,Auto">
+    <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto" Margin="0,0,0,14">
+      <Button x:Name="BackButton" Grid.Column="0" Classes="main-action secondary" Padding="12,8" VerticalAlignment="Center" Margin="0,0,18,0"
+              Click="OnBack" ToolTip.Tip="{local:T terminal.back.tip}" AutomationProperties.Name="{local:T terminal.back}">
+        <StackPanel Orientation="Horizontal" Spacing="8">
+          <Path Data="{StaticResource BackIcon}" Width="16" Height="16" Stretch="None" StrokeThickness="1.5"
+                StrokeLineCap="Round" StrokeJoin="Round" Stroke="{DynamicResource TextBrush}" VerticalAlignment="Center" />
+          <TextBlock Text="{local:T terminal.back}" />
+        </StackPanel>
+      </Button>
+      <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="4">
+        <TextBlock Classes="title" Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
+        <WrapPanel Orientation="Horizontal">
+          <TextBlock Classes="muted body-small" Text="{local:T col.llm}" Margin="0,0,6,0" />
+          <TextBlock Classes="body-small detail-value" Text="{Binding AgentText}" Margin="0,0,20,0" />
+          <TextBlock Classes="muted body-small" Text="{local:T terminal.size.owned}" IsVisible="{Binding OwnsSize}" />
+        </WrapPanel>
+      </StackPanel>
+      <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+        <TextBlock Classes="muted body-small" Text="{local:T terminal.switch}" VerticalAlignment="Center" />
+        <ComboBox x:Name="TabSwitch" MinWidth="160" MaxWidth="260" SelectionChanged="OnSwitch"
+                  ToolTip.Tip="{local:T terminal.switch.tip}" AutomationProperties.Name="{local:T terminal.switch}">
+          <ComboBox.ItemTemplate>
+            <DataTemplate x:DataType="local:TabViewModel">
+              <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+            </DataTemplate>
+          </ComboBox.ItemTemplate>
+        </ComboBox>
+      </StackPanel>
+    </Grid>
+
+    <Border Grid.Row="1" Classes="terminal-frame" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1"
+            CornerRadius="{StaticResource RadiusMedium}" Background="{DynamicResource BackgroundBrush}" Padding="8,6" ClipToBounds="True">
+      <Panel>
+        <local:TerminalCanvas x:Name="Canvas" IsVisible="{Binding HasMirror}" />
+        <TextBlock Classes="muted body-small" Text="{local:T terminal.waiting}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                   IsVisible="{Binding IsWaiting}" />
+        <StackPanel IsVisible="{Binding NoMirror}" Spacing="12" MaxWidth="560" HorizontalAlignment="Center" VerticalAlignment="Center">
+          <TextBlock Classes="sectionhead" Text="{local:T terminal.nomirror.title}" TextWrapping="Wrap" />
+          <TextBlock Classes="body-small" Text="{local:T terminal.nomirror.body}" TextWrapping="Wrap" />
+          <Button x:Name="OpenInTerminal" Classes="primary" Padding="12,6" HorizontalAlignment="Left" Click="OnOpenInTerminal"
+                  Content="{local:T terminal.nomirror.open}" />
+        </StackPanel>
+      </Panel>
+    </Border>
+
+    <TextBlock Grid.Row="2" Classes="muted caption" Text="{local:T terminal.hint}" TextWrapping="Wrap" Margin="0,8,0,0" IsVisible="{Binding HasMirror}" />
+  </Grid>
+</UserControl>

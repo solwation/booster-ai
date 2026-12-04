@@ -158,6 +158,7 @@ public partial class MainWindow : ZoomableWindow
         vm.TabCloseNeedsAttention += ShowTabClose;
         vm.TerminalNotFound += OpenStatusPeek;
         Closed += (_, _) => vm.TerminalNotFound -= OpenStatusPeek;
+        SetUpTerminalView();
         Closed += (_, _) => vm.TabCloseNeedsAttention -= ShowTabClose;
         ActualThemeVariantChanged += (_, _) => _vm.RaiseThemeBrushes();
         PropertyChanged += OnStatusWindowVisibilityChanged;
@@ -426,7 +427,15 @@ public partial class MainWindow : ZoomableWindow
         _rowPress = null;
         var moved = e.GetPosition(press.Row) - press.At;
         if (e.InitialPressMouseButton != MouseButton.Left || Math.Abs(moved.X) > RowClickSlop || Math.Abs(moved.Y) > RowClickSlop
-            || !IsFreeRowArea(press.Row, e.Source as Visual) || press.Row.DataContext is not TabViewModel { CanShowTerminal: true } tab) return;
+            || !IsFreeRowArea(press.Row, e.Source as Visual) || press.Row.DataContext is not TabViewModel tab) return;
+        // The Project cell of a running tab opens its terminal inside BoosterAI (#367); the rest of the row shows Windows Terminal.
+        if (IsProjectCell(press.Row, e.Source as Visual) && tab.HasOpenTerminal && !_vm.IsClosingAll)
+        {
+            e.Handled = true;
+            OpenTerminalView(tab);
+            return;
+        }
+        if (!tab.CanShowTerminal) return;
         e.Handled = true;
         ShowTerminal(tab);
     }

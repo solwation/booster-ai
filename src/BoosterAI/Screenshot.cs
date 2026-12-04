@@ -393,6 +393,15 @@ internal static class Screenshot
             // #353: --fake-command <state> shows the "Skicka till agenten" box in that state (a codex tab shows it unsupported as it is).
             if (o.FakeCommand is { } commandMode) usageWindow.UsageDetailModel?.ShowSampleCommand(commandMode);
         }
+        // --fake-terminal-view [N|nomirror] (#367): the embedded terminal view of the Nth running or failed sample tab (as for --fake-peek)
+        // in place of the main page, showing an invented agent screen through the real emulator; nomirror shows the first such tab's
+        // message for a tab without a mirror. No tab is read or typed into.
+        if (Environment.GetCommandLineArgs() is var termArgs && termArgs.Contains("--fake-terminal-view") && window is MainWindow termWindow)
+        {
+            var which = Value(termArgs, "--fake-terminal-view");
+            if (vm.ShowSamplePeek(int.TryParse(which, out var termRow) ? termRow : 0) is { } termTab)
+                termWindow.OpenTerminalView(termTab, TerminalViewModel.Sample(termTab, noMirror: which == "nomirror"));
+        }
         try
         {
         Dispatcher.UIThread.RunJobs();

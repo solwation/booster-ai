@@ -27,6 +27,7 @@ public partial class MainWindow
     internal void OpenUsageDetail(TabViewModel tab, IInputElement? from = null, NavigationMethod method = NavigationMethod.Pointer)
     {
         CloseStatusPeek(restoreFocus: false);
+        CloseTerminalView();
         if (from is Control control) ToolTip.SetIsOpen(control, false);
         if (_usageDetail is null)
         {

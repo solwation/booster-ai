@@ -53,11 +53,45 @@ public sealed class TerminalViewModel : Observable, IDisposable
     public string AgentText => Tab is null ? "" : Loc.Display("llm", Tab.Llm);
 
     /// <summary>The tab has a mirror the view follows (false: an older tab-lib.sh, no bs_pty, or no CLI running).</summary>
-    public bool HasMirror => _mirror is not null;
-    public bool NoMirror => !HasMirror;
+    public bool HasMirror => _mirror is not null || _sample;
+    private bool _sample;
+
+    /// <summary>
+    /// For screenshots (#367): the invented <see cref="TerminalSample"/> screen shown as a live tab, or (<paramref name="noMirror"/>)
+    /// the message of a tab without a mirror. Nothing is read or written.
+    /// </summary>
+    internal static TerminalViewModel Sample(TabViewModel tab, bool noMirror)
+    {
+        var model = new TerminalViewModel(tab, () => null);
+        if (noMirror)
+        {
+            model._looked = true;
+            return model;
+        }
+        model._sample = true;
+        model.Emulator.Resize(TerminalSample.Cols, TerminalSample.Rows);
+        model.Emulator.Feed(TerminalSample.Screen());
+        model.IsLive = true;
+        return model;
+    }
+    /// <summary>The view looked and the tab has no mirror (not shown before the first look, so it never flashes).</summary>
+    public bool NoMirror => _looked && !HasMirror;
+    private bool _looked;
 
     /// <summary>Attached and showing the CLI's screen (false while it waits for the first redraw).</summary>
-    public bool IsLive { get; private set; }
+    public bool IsLive
+    {
+        get => _live;
+        private set
+        {
+            if (!Set(ref _live, value)) return;
+            Raise(nameof(IsWaiting));
+        }
+    }
+    private bool _live;
+
+    /// <summary>The tab has a mirror but the view has not shown its screen yet.</summary>
+    public bool IsWaiting => HasMirror && !IsLive;
 
     /// <summary>
     /// The view sets the CLI's size (BoosterAI hides the WSL windows, so the view is the only surface): <see cref="ViewSize"/> sends it.
@@ -109,17 +143,20 @@ public sealed class TerminalViewModel : Observable, IDisposable
     /// <summary>Follows the mirror; true when the screen changed.</summary>
     public bool Poll()
     {
-        if (_disposed) return false;
+        if (_disposed || _sample) return false;
         var now = _now();
         if (_mirror is null)
         {
             // Look for a mirror once a second: a CLI that starts later (an in-place restart) gets one.
             if (now - _lastLook < 1000) return false;
             _lastLook = now;
-            if (_open() is not { } mirror) return false;
+            var found = _open();
+            if (!_looked) { _looked = true; Raise(nameof(NoMirror)); }
+            if (found is not { } mirror) return false;
             _mirror = mirror;
             Raise(nameof(HasMirror));
             Raise(nameof(NoMirror));
+            Raise(nameof(IsWaiting));
             if (_ownsSize && _sentSize is { } size) { _sentSize = null; ViewSize(size.Cols, size.Rows); }
         }
         if (now - _lastAlive >= KeepAliveEvery.TotalMilliseconds)
@@ -175,7 +212,7 @@ public sealed class TerminalViewModel : Observable, IDisposable
         _redraw = _mirror.RequestRedraw();
         _redrawSince = now;
         _lastAlive = now;
-        if (IsLive) { IsLive = false; Raise(nameof(IsLive)); }
+        IsLive = false;
     }
 
     private void Start(MirrorHeader header, MirrorPosition at)
@@ -184,7 +221,7 @@ public sealed class TerminalViewModel : Observable, IDisposable
         Emulator.Reset();
         Emulator.Resize(header.Cols, header.Rows);
         _at = at;
-        if (!IsLive) { IsLive = true; Raise(nameof(IsLive)); }
+        IsLive = true;
     }
 
     public void Dispose()

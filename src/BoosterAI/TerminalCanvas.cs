@@ -1,0 +1,448 @@
+using System.Globalization;
+using System.Text;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Media;
+using Avalonia.Media.Immutable;
+
+namespace BoosterAI;
+
+/// <summary>
+/// Draws a <see cref="TerminalViewModel"/>'s emulator as a grid of cells and takes the keyboard, the mouse and the clipboard for it
+/// (#367). Every key goes to the CLI (Esc, Tab, arrows, Ctrl combinations and Enter included, <see cref="TerminalInput"/>), except
+/// the view's own: Ctrl+Shift+C copies the selection, Ctrl+V, Ctrl+Shift+V and a right click paste, Ctrl+Shift+W closes the view
+/// (<see cref="CloseRequested"/>), Shift+PageUp/PageDown and the wheel scroll back on the main screen. A drag selects text.
+/// While the view owns the CLI's size the font keeps its size and the grid follows the view (<see cref="GridSize"/>); otherwise the
+/// grid has the CLI's size and is scaled down to fit when it is larger than the view.
+/// </summary>
+public sealed class TerminalCanvas : Control
+{
+    public const double BaseFontSize = 13, MinScale = 0.55;
+    /// <summary>How long synchronized output (mode 2026) may hold the screen before it is drawn anyway.</summary>
+    public static readonly TimeSpan SyncLimit = TimeSpan.FromMilliseconds(500);
+
+    private readonly Dictionary<Color, IBrush> _brushes = [];
+    private TerminalViewModel? _model;
+    private TerminalPalette _palette = TerminalPalette.FromTheme();
+    private Typeface _regular, _bold, _italic, _boldItalic;
+    private double _cellW, _cellH, _baseline;
+    private int _scroll;
+    private (int Line, int Col)? _anchor, _extent;
+    private bool _selecting;
+    private DateTime? _syncSince;
+    // What was drawn last: the screen does not change while synchronized output holds it.
+    private long _drawnVersion = -1;
+
+    public TerminalCanvas()
+    {
+        Focusable = true;
+        ClipToBounds = true;
+        Cursor = new Cursor(StandardCursorType.Ibeam);
+        var family = Application.Current?.TryGetResource("MonoFont", null, out var f) == true && f is FontFamily mono ? mono : new FontFamily("monospace");
+        _regular = new Typeface(family);
+        _bold = new Typeface(family, FontStyle.Normal, FontWeight.Bold);
+        _italic = new Typeface(family, FontStyle.Italic);
+        _boldItalic = new Typeface(family, FontStyle.Italic, FontWeight.Bold);
+        Measure(BaseFontSize);
+    }
+
+    public TerminalViewModel? Model
+    {
+        get => _model;
+        set
+        {
+            _model = value;
+            _scroll = 0;
+            _anchor = _extent = null;
+            _drawnVersion = -1;
+            InvalidateVisual();
+        }
+    }
+
+    /// <summary>The view closes (Ctrl+Shift+W).</summary>
+    public event Action? CloseRequested;
+
+    /// <summary>The colours changed (the theme): read them again.</summary>
+    public void RefreshPalette()
+    {
+        _palette = TerminalPalette.FromTheme();
+        _brushes.Clear();
+        _drawnVersion = -1;
+        InvalidateVisual();
+    }
+
+    public TerminalPalette Palette => _palette;
+
+    private void Measure(double size)
+    {
+        var probe = new FormattedText(new string('M', 20), CultureInfo.InvariantCulture, FlowDirection.LeftToRight, _regular, size, Brushes.Black);
+        _cellW = probe.WidthIncludingTrailingWhitespace / 20;
+        _cellH = Math.Ceiling(probe.Height);
+        _baseline = probe.Baseline;
+    }
+
+    /// <summary>The cells that fit <paramref name="size"/> at the base font size (what the view asks the CLI for when it owns the size).</summary>
+    public (int Cols, int Rows) GridSize(Size size)
+    {
+        Measure(BaseFontSize);
+        return (Math.Max(20, (int)(size.Width / _cellW)), Math.Max(5, (int)(size.Height / _cellH)));
+    }
+
+    /// <summary>The view's timer: plays new output and draws when the screen changed (held while synchronized output lasts).</summary>
+    public void Tick()
+    {
+        if (_model is null) return;
+        var changed = _model.Poll();
+        var emulator = _model.Emulator;
+        if (emulator.SyncOutput)
+        {
+            _syncSince ??= DateTime.UtcNow;
+            if (DateTime.UtcNow - _syncSince < SyncLimit) return;
+        }
+        else _syncSince = null;
+        if (changed || emulator.Version != _drawnVersion) InvalidateVisual();
+    }
+
+    private IBrush Brush(Color c)
+    {
+        if (!_brushes.TryGetValue(c, out var b)) _brushes[c] = b = new ImmutableSolidColorBrush(c);
+        return b;
+    }
+
+    private double Scale()
+    {
+        if (_model is not { } m || _model.OwnsSize) return 1;
+        Measure(BaseFontSize);
+        var w = m.Emulator.Cols * _cellW;
+        var h = m.Emulator.Rows * _cellH;
+        return Math.Clamp(Math.Min(Bounds.Width / w, Bounds.Height / h), MinScale, 1);
+    }
+
+    public override void Render(DrawingContext context)
+    {
+        context.FillRectangle(Brush(_palette.Background), new Rect(Bounds.Size));
+        if (_model is not { } model) return;
+        var t = model.Emulator;
+        _drawnVersion = t.Version;
+        var size = BaseFontSize * Scale();
+        Measure(size);
+        _scroll = Math.Min(_scroll, t.ScrollbackCount);
+        var selection = SelectionRange();
+        for (var y = 0; y < t.Rows; y++)
+        {
+            var line = y - _scroll;
+            DrawRow(context, t.Line(line), y * _cellH, size, line, selection);
+        }
+        if (t.CursorVisible && _scroll == 0 && t.CursorY < t.Rows)
+        {
+            var rect = new Rect(Math.Min(t.CursorX, t.Cols - 1) * _cellW, t.CursorY * _cellH, _cellW, _cellH);
+            if (IsFocused) context.FillRectangle(Brush(Color.FromArgb(0xB0, _palette.Cursor.R, _palette.Cursor.G, _palette.Cursor.B)), rect);
+            else context.DrawRectangle(new Pen(Brush(_palette.Cursor), 1), rect.Deflate(0.5));
+        }
+    }
+
+    private void DrawRow(DrawingContext context, TermRow row, double top, double size, int line, ((int Line, int Col) From, (int Line, int Col) To)? selection)
+    {
+        var cells = row.Cells;
+        var cols = Math.Min(cells.Length, _model!.Emulator.Cols);
+        // Backgrounds first, merged over runs of the same colour.
+        var x = 0;
+        while (x < cols)
+        {
+            var bg = _palette.Colors(cells[x]).Bg;
+            var end = x + 1;
+            while (end < cols && _palette.Colors(cells[end]).Bg == bg) end++;
+            if (bg != _palette.Background) context.FillRectangle(Brush(bg), new Rect(x * _cellW, top, (end - x) * _cellW, _cellH));
+            x = end;
+        }
+        if (selection is { } s && line >= s.From.Line && line <= s.To.Line)
+        {
+            var from = line == s.From.Line ? s.From.Col : 0;
+            var to = line == s.To.Line ? s.To.Col + 1 : cols;
+            if (to > from) context.FillRectangle(Brush(_palette.Selection), new Rect(from * _cellW, top, (to - from) * _cellW, _cellH));
+        }
+        // Text: runs of plain ASCII with the same look as one string; anything else one cell at a time, at its own column, so a
+        // glyph from a fallback font of another width never shifts the grid.
+        x = 0;
+        var text = new StringBuilder();
+        while (x < cols)
+        {
+            var cell = cells[x];
+            if (cell.Width == 0 || cell.Text is null || (cell.Flags & CellFlags.Hidden) != 0) { x++; continue; }
+            var (fg, _) = _palette.Colors(cell);
+            // Box drawing and block elements fill their whole cell, so lines join across rows (a font's glyph is shorter than the line height).
+            if (cell.Text.Length == 1 && TerminalGlyphs.Draw(context, cell.Text[0], new Rect(x * _cellW, top, _cellW, _cellH), Brush(fg), size / BaseFontSize))
+            {
+                x++;
+                continue;
+            }
+            var look = cell.Flags & (CellFlags.Bold | CellFlags.Italic | CellFlags.Underline | CellFlags.Strike | CellFlags.Overline);
+            var start = x;
+            text.Clear();
+            text.Append(cell.Text);
+            x += Math.Max(1, (int)cell.Width);
+            if (IsAscii(cell.Text) && !TerminalGlyphs.Handles(cell.Text[0]))
+                while (x < cols && cells[x] is { Width: 1 } next && (next.Text is null || IsAscii(next.Text)) && (next.Flags & CellFlags.Hidden) == 0
+                    && (next.Text is null || _palette.Colors(next).Fg == fg && (next.Flags & (CellFlags.Bold | CellFlags.Italic | CellFlags.Underline | CellFlags.Strike | CellFlags.Overline)) == look))
+                {
+                    text.Append(next.Text ?? " ");
+                    x++;
+                }
+            var s2 = text.ToString().TrimEnd();
+            if (s2.Length == 0) continue;
+            var face = (look & CellFlags.Bold) != 0 ? (look & CellFlags.Italic) != 0 ? _boldItalic : _bold : (look & CellFlags.Italic) != 0 ? _italic : _regular;
+            var formatted = new FormattedText(s2, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, face, size, Brush(fg));
+            context.DrawText(formatted, new Point(start * _cellW, top + (_cellH - formatted.Height) / 2));
+            var pen = new Pen(Brush(fg), Math.Max(1, size / 13));
+            var width = (x - start) * _cellW;
+            if ((look & CellFlags.Underline) != 0) context.DrawLine(pen, new Point(start * _cellW, top + _cellH - 1.5), new Point(start * _cellW + width, top + _cellH - 1.5));
+            if ((look & CellFlags.Strike) != 0) context.DrawLine(pen, new Point(start * _cellW, top + _cellH / 2), new Point(start * _cellW + width, top + _cellH / 2));
+            if ((look & CellFlags.Overline) != 0) context.DrawLine(pen, new Point(start * _cellW, top + 0.5), new Point(start * _cellW + width, top + 0.5));
+        }
+    }
+
+    private static bool IsAscii(string s) => s.Length == 1 && s[0] < 0x7F;
+
+    // ---- Keyboard ----
+
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        base.OnKeyDown(e);
+        if (_model is not { } model || e.Handled) return;
+        var mods = e.KeyModifiers & ~KeyModifiers.Meta;
+        var ctrlShift = mods == (KeyModifiers.Control | KeyModifiers.Shift);
+        if (ctrlShift && e.Key == Key.C) { _ = CopyAsync(); e.Handled = true; return; }
+        if (ctrlShift && e.Key == Key.W) { CloseRequested?.Invoke(); e.Handled = true; return; }
+        if ((ctrlShift || mods == KeyModifiers.Control) && e.Key == Key.V || mods == KeyModifiers.Shift && e.Key == Key.Insert) { _ = PasteAsync(); e.Handled = true; return; }
+        if (mods == KeyModifiers.Shift && e.Key is Key.PageUp or Key.PageDown)
+        {
+            ScrollBy(e.Key == Key.PageUp ? model.Emulator.Rows - 1 : -(model.Emulator.Rows - 1));
+            e.Handled = true;
+            return;
+        }
+        if (TerminalInput.Encode(e.Key, mods, model.Emulator.AppCursorKeys) is { } keys)
+        {
+            Type(keys);
+            e.Handled = true;
+        }
+    }
+
+    protected override void OnTextInput(TextInputEventArgs e)
+    {
+        base.OnTextInput(e);
+        if (_model is null || e.Handled || TerminalInput.Text(e.Text) is not { } text) return;
+        Type(text);
+        e.Handled = true;
+    }
+
+    private void Type(string keys)
+    {
+        _model!.Send(keys);
+        _anchor = _extent = null;
+        if (_scroll != 0) { _scroll = 0; InvalidateVisual(); }
+    }
+
+    private async Task CopyAsync()
+    {
+        if (SelectedText() is { Length: > 0 } text && TopLevel.GetTopLevel(this)?.Clipboard is { } clipboard)
+            await clipboard.SetTextAsync(text);
+    }
+
+    private async Task PasteAsync()
+    {
+        if (_model is null || TopLevel.GetTopLevel(this)?.Clipboard is not { } clipboard) return;
+        if (await Avalonia.Input.Platform.ClipboardExtensions.TryGetTextAsync(clipboard) is { Length: > 0 } text)
+        {
+            _model.Paste(text);
+            if (_scroll != 0) { _scroll = 0; InvalidateVisual(); }
+        }
+    }
+
+    // ---- Mouse: selection, paste, wheel ----
+
+    private (int Line, int Col) CellAt(Point p)
+    {
+        var t = _model!.Emulator;
+        var col = Math.Clamp((int)(p.X / _cellW), 0, t.Cols - 1);
+        var row = Math.Clamp((int)(p.Y / _cellH), 0, t.Rows - 1);
+        return (row - _scroll, col);
+    }
+
+    protected override void OnPointerPressed(PointerPressedEventArgs e)
+    {
+        base.OnPointerPressed(e);
+        if (_model is null) return;
+        Focus(NavigationMethod.Pointer);
+        var point = e.GetCurrentPoint(this);
+        if (point.Properties.IsRightButtonPressed)
+        {
+            _ = PasteAsync();
+            e.Handled = true;
+            return;
+        }
+        if (!point.Properties.IsLeftButtonPressed) return;
+        _anchor = _extent = CellAt(point.Position);
+        _selecting = true;
+        e.Pointer.Capture(this);
+        e.Handled = true;
+        InvalidateVisual();
+    }
+
+    protected override void OnPointerMoved(PointerEventArgs e)
+    {
+        base.OnPointerMoved(e);
+        if (!_selecting || _model is null) return;
+        _extent = CellAt(e.GetPosition(this));
+        InvalidateVisual();
+    }
+
+    protected override void OnPointerReleased(PointerReleasedEventArgs e)
+    {
+        base.OnPointerReleased(e);
+        if (!_selecting) return;
+        _selecting = false;
+        e.Pointer.Capture(null);
+        // A click without a drag selects nothing.
+        if (_anchor == _extent) { _anchor = _extent = null; InvalidateVisual(); }
+    }
+
+    protected override void OnPointerWheelChanged(PointerWheelEventArgs e)
+    {
+        base.OnPointerWheelChanged(e);
+        if (_model is not { } model) return;
+        var t = model.Emulator;
+        var lines = (int)Math.Round(e.Delta.Y * 3);
+        if (lines == 0) return;
+        e.Handled = true;
+        if (!t.AltScreen) { ScrollBy(lines); return; }
+        // A full-screen program: the wheel as the CLI asked for it (SGR mouse reports), or as arrow keys.
+        var (line, col) = CellAt(e.GetPosition(this));
+        for (var i = 0; i < Math.Abs(lines); i++)
+            model.Send(t.MouseMode != 0 && t.SgrMouse ? $"\u001b[<{(lines > 0 ? 64 : 65)};{col + 1};{line + _scroll + 1}M"
+                : TerminalInput.Encode(lines > 0 ? Key.Up : Key.Down, KeyModifiers.None, t.AppCursorKeys)!);
+    }
+
+    private void ScrollBy(int lines)
+    {
+        if (_model is null) return;
+        _scroll = Math.Clamp(_scroll + lines, 0, _model.Emulator.ScrollbackCount);
+        InvalidateVisual();
+    }
+
+    private ((int Line, int Col) From, (int Line, int Col) To)? SelectionRange()
+    {
+        if (_anchor is not { } a || _extent is not { } b || a == b) return null;
+        return a.CompareTo(b) <= 0 ? (a, b) : (b, a);
+    }
+
+    /// <summary>The selected text: lines joined with line breaks, except where the CLI's text wrapped; trailing blanks removed.</summary>
+    public string? SelectedText()
+    {
+        if (_model is null || SelectionRange() is not { } s) return null;
+        var t = _model.Emulator;
+        var text = new StringBuilder();
+        for (var line = s.From.Line; line <= s.To.Line; line++)
+        {
+            if (line < -t.ScrollbackCount || line >= t.Rows) continue;
+            var row = t.Line(line);
+            text.Append(row.Text(line == s.From.Line ? s.From.Col : 0, line == s.To.Line ? s.To.Col + 1 : int.MaxValue));
+            if (line < s.To.Line && !row.Wrapped) text.Append('\n');
+        }
+        return text.ToString();
+    }
+
+    /// <summary>Selects from one cell to another (tests; a drag does the same).</summary>
+    internal void Select((int Line, int Col) from, (int Line, int Col) to)
+    {
+        _anchor = from;
+        _extent = to;
+        InvalidateVisual();
+    }
+}
+
+/// <summary>
+/// Box drawing (U+2500–U+257F: light, heavy, double and rounded lines) and block elements (U+2580–U+259F) drawn as geometry that
+/// fills the cell, as terminals do, so frames have no gaps between rows whatever the font. Others are left to the font.
+/// </summary>
+internal static class TerminalGlyphs
+{
+    // Per character: the weight toward up, down, left and right (0 none, 1 light, 2 heavy, 3 double).
+    private static readonly Dictionary<char, (byte U, byte D, byte L, byte R)> Lines = new()
+    {
+        ['─'] = (0, 0, 1, 1), ['│'] = (1, 1, 0, 0), ['┌'] = (0, 1, 0, 1), ['┐'] = (0, 1, 1, 0), ['└'] = (1, 0, 0, 1), ['┘'] = (1, 0, 1, 0),
+        ['├'] = (1, 1, 0, 1), ['┤'] = (1, 1, 1, 0), ['┬'] = (0, 1, 1, 1), ['┴'] = (1, 0, 1, 1), ['┼'] = (1, 1, 1, 1),
+        ['━'] = (0, 0, 2, 2), ['┃'] = (2, 2, 0, 0), ['┏'] = (0, 2, 0, 2), ['┓'] = (0, 2, 2, 0), ['┗'] = (2, 0, 0, 2), ['┛'] = (2, 0, 2, 0),
+        ['┣'] = (2, 2, 0, 2), ['┫'] = (2, 2, 2, 0), ['┳'] = (0, 2, 2, 2), ['┻'] = (2, 0, 2, 2), ['╋'] = (2, 2, 2, 2),
+        ['═'] = (0, 0, 3, 3), ['║'] = (3, 3, 0, 0), ['╔'] = (0, 3, 0, 3), ['╗'] = (0, 3, 3, 0), ['╚'] = (3, 0, 0, 3), ['╝'] = (3, 0, 3, 0),
+        ['╠'] = (3, 3, 0, 3), ['╣'] = (3, 3, 3, 0), ['╦'] = (0, 3, 3, 3), ['╩'] = (3, 0, 3, 3), ['╬'] = (3, 3, 3, 3),
+        ['╴'] = (0, 0, 1, 0), ['╵'] = (1, 0, 0, 0), ['╶'] = (0, 0, 0, 1), ['╷'] = (0, 1, 0, 0),
+    };
+
+    public static bool Handles(char c) => Lines.ContainsKey(c) || c is >= '╭' and <= '╰' || c is >= '\u2580' and <= '\u2593';
+
+    public static bool Draw(DrawingContext context, char c, Rect cell, IBrush brush, double scale)
+    {
+        var light = Math.Max(1, Math.Round(scale));
+        var (cx, cy) = (Math.Floor(cell.X + cell.Width / 2) + 0.5, Math.Floor(cell.Y + cell.Height / 2) + 0.5);
+        if (Lines.TryGetValue(c, out var w))
+        {
+            void Arm(byte weight, Point to, bool vertical)
+            {
+                if (weight == 0) return;
+                var from = new Point(cx, cy);
+                if (weight == 3)
+                {
+                    var o = light * 1.5;
+                    var pen = new Pen(brush, light);
+                    var d = vertical ? new Vector(o, 0) : new Vector(0, o);
+                    context.DrawLine(pen, from - d, to - d);
+                    context.DrawLine(pen, from + d, to + d);
+                    return;
+                }
+                context.DrawLine(new Pen(brush, weight == 2 ? light * 2 : light, lineCap: PenLineCap.Square), from, to);
+            }
+            Arm(w.U, new Point(cx, cell.Top), true);
+            Arm(w.D, new Point(cx, cell.Bottom), true);
+            Arm(w.L, new Point(cell.Left, cy), false);
+            Arm(w.R, new Point(cell.Right, cy), false);
+            return true;
+        }
+        if (c is >= '╭' and <= '╰')
+        {
+            // Rounded corners: an arc from the vertical arm into the horizontal one.
+            var r = Math.Min(cell.Width, cell.Height) / 2;
+            var (vy, hx) = c switch { '╭' => (cell.Bottom, cell.Right), '╮' => (cell.Bottom, cell.Left), '╯' => (cell.Top, cell.Left), _ => (cell.Top, cell.Right) };
+            var sy = Math.Sign(vy - cy);
+            var sx = Math.Sign(hx - cx);
+            var geometry = new StreamGeometry();
+            using (var g = geometry.Open())
+            {
+                g.BeginFigure(new Point(cx, vy), false);
+                g.LineTo(new Point(cx, cy + sy * r));
+                g.QuadraticBezierTo(new Point(cx, cy), new Point(cx + sx * r, cy));
+                g.LineTo(new Point(hx, cy));
+                g.EndFigure(false);
+            }
+            context.DrawGeometry(null, new Pen(brush, light), geometry);
+            return true;
+        }
+        if (c is >= '\u2580' and <= '\u2593')
+        {
+            Rect? block = c switch
+            {
+                '\u2580' => cell.WithHeight(cell.Height / 2),
+                >= '\u2581' and <= '\u2588' => new Rect(cell.X, cell.Bottom - cell.Height * (c - '\u2580') / 8, cell.Width, cell.Height * (c - '\u2580') / 8),
+                >= '\u2589' and <= '\u258F' => cell.WithWidth(cell.Width * ('\u2590' - c) / 8),
+                '\u2590' => new Rect(cell.X + cell.Width / 2, cell.Y, cell.Width / 2, cell.Height),
+                _ => null,
+            };
+            if (block is { } b) { context.FillRectangle(brush, b); return true; }
+            // Shades: the colour at a quarter, half or three quarters.
+            var alpha = (c - '\u2590') * 0.25;
+            using (context.PushOpacity(alpha)) context.FillRectangle(brush, cell);
+            return true;
+        }
+        return false;
+    }
+}

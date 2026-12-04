@@ -275,7 +275,8 @@
                   <!-- No indent (#196): every name starts at the same x. The project has its name as text and the folder; a
                        subtab has an editable name and × in the folder's place. Only the name dims on an unticked row; the
                        icon buttons keep full opacity (#156). -->
-                  <Grid Grid.Column="3" ColumnDefinitions="*,Auto,Auto" VerticalAlignment="Center" Margin="0,0,10,0">
+                  <!-- project-cell (#367): a click here on a running tab opens its terminal inside BoosterAI. -->
+                  <Grid Grid.Column="3" Classes="project-cell" ColumnDefinitions="*,Auto,Auto" VerticalAlignment="Center" Margin="0,0,10,0">
                     <TextBlock Grid.Column="0" Classes="name" Text="{Binding Name}" IsVisible="{Binding ShowProjectName}" Opacity="{Binding RowOpacity}"
                                VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding NameTip}" />
                     <TextBox Grid.Column="0" Classes="inline name" Text="{Binding Name}" IsVisible="{Binding ShowSubTabName}" Opacity="{Binding RowOpacity}"
@@ -611,6 +612,8 @@
     </Grid>
   </Grid>
   <local:UsageDetailView x:Name="UsageDetail" IsVisible="False" />
+  <!-- #367: a click on a running tab's Project cell (or any show-terminal path while WSL is hidden, #368) shows its terminal here. -->
+  <local:TerminalView x:Name="TerminalPage" IsVisible="False" />
   </Panel>
   </Border>
 </Window>
