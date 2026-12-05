@@ -227,6 +227,11 @@
     <Setter Property="Padding" Value="12,10" />
     <Setter Property="Margin" Value="16" />
   </Style>
+  <!-- The question panel in place in the terminal view (#386): a card under the terminal, not a popup. -->
+  <Style Selector="Border.peek-surface.embedded">
+    <Setter Property="Margin" Value="0" />
+    <Setter Property="BoxShadow" Value="none" />
+  </Style>
   <Style Selector="TextBlock.peek-header">
     <Setter Property="FontWeight" Value="SemiBold" />
     <Setter Property="FontSize" Value="13" />

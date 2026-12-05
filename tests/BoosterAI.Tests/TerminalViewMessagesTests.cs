@@ -1,0 +1,258 @@
+using System.Text.Json;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Input;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
+using BoosterAI;
+using Xunit;
+
+namespace BoosterAI.Tests;
+
+/// <summary>
+/// The agent's channel status and open questions in the embedded terminal view (#386): shown under the terminal, answered in place
+/// through the same answer file as the question panel, following a tab switch, stale ones hidden, and the keyboard staying with
+/// the terminal until a question is clicked and going back after the answer.
+/// </summary>
+[Collection(ConfigFileCollection.Name)]
+public sealed class TerminalViewMessagesTests : IDisposable
+{
+    private readonly string _root = Directory.CreateTempSubdirectory("bs-termview-msg").FullName;
+    private readonly string _language = Loc.Language;
+    private readonly bool _hider = TerminalHider.Supported;
+
+    public TerminalViewMessagesTests()
+    {
+        ConfigStore.UseFile(Path.Combine(_root, "config.json"));
+        Loc.Use("sv");
+    }
+
+    public void Dispose()
+    {
+        Loc.Use(_language);
+        TerminalHider.Supported = _hider;
+        Directory.Delete(_root, recursive: true);
+    }
+
+    private static long Now => DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+
+    private static string Status(long at, string state, string text) =>
+        JsonSerializer.Serialize(new { v = 1, at, kind = "status", state, text }) + "\n";
+
+    private static string Question(long at, string id, string text, string[] options, bool free, long? expiresAt = null) =>
+        expiresAt is { } exp
+            ? JsonSerializer.Serialize(new { v = 1, at, kind = "question", id, text, options, free, expires_at = exp }) + "\n"
+            : JsonSerializer.Serialize(new { v = 1, at, kind = "question", id, text, options, free }) + "\n";
+
+    private static void Write(TabSession session, TabViewModel row, string events) =>
+        File.AppendAllText(Path.Combine(session.Directory, TabChannel.EventsFile(row.TrackId!)), events);
+
+    private static void Poll(MainViewModel vm, TabSession session, TabViewModel row) => vm.UpdateChannel(row, session.ReadChannel(row.TrackId!));
+
+    private static string AnswerFile(TabSession session, TabViewModel row, string id) =>
+        Path.Combine(session.Directory, TabChannel.AnswersDirectory(row.TrackId!), id);
+
+    private static Point Center(Visual v, Window window) => v.TranslatePoint(new Point(v.Bounds.Width / 2, v.Bounds.Height / 2), window)!.Value;
+
+    private static void Click(Window window, Visual v)
+    {
+        var at = Center(v, window);
+        window.MouseMove(at);
+        window.MouseDown(at, MouseButton.Left);
+        window.MouseUp(at, MouseButton.Left);
+        Dispatcher.UIThread.RunJobs();
+    }
+
+    private static void Settle(MainWindow window)
+    {
+        for (var i = 0; i < 4; i++)
+        {
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+            AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+        }
+    }
+
+    /// <summary>What the view shows under the terminal: the status line's text (null when hidden) and the shown questions' texts.</summary>
+    private static (string? Status, List<string> Questions) Shown(MainWindow window)
+    {
+        Settle(window);
+        var view = window.TerminalViewControl;
+        var line = view.FindControl<Grid>("StatusLine")!;
+        var status = line.IsEffectivelyVisible
+            ? line.GetVisualDescendants().OfType<TextBlock>().Single(t => t.Classes.Contains("agent-status-text")).Text : null;
+        var panel = view.FindControl<QuestionPanelView>("Questions")!;
+        var questions = panel.IsEffectivelyVisible
+            ? panel.GetVisualDescendants().OfType<SelectableTextBlock>().Where(t => t.IsEffectivelyVisible).Select(t => t.Text ?? "").ToList() : [];
+        return (status, questions);
+    }
+
+    /// <summary>The keyboard is on the terminal (the canvas, or the view itself for a tab without a mirror), not in the messages.</summary>
+    private static bool KeyboardOnTerminal(MainWindow window)
+    {
+        var focused = window.FocusManager?.GetFocusedElement();
+        var view = window.TerminalViewControl;
+        return ReferenceEquals(focused, view) || ReferenceEquals(focused, view.TerminalCanvas);
+    }
+
+    /// <summary>Atlas and Boreal run with a status channel in a real session folder; Cirrus never started.</summary>
+    private T Run<T>(Func<MainWindow, MainViewModel, TabSession, T> work) => UiSession.Run(() =>
+    {
+        Loc.Use("sv");
+        TerminalHider.Supported = false;
+        var vm = new MainViewModel(new AppConfig
+        {
+            TabStatusChannel = true, Notifications = false,
+            Tabs = [new() { Name = "Atlas", Directory = "/srv/atlas", Llm = "claude", Enabled = true },
+                new() { Name = "Boreal", Directory = "/srv/boreal", Llm = "codex", Enabled = true },
+                new() { Name = "Cirrus", Directory = "/srv/cirrus", Llm = "claude", Enabled = true }],
+        });
+        vm.ShowNotification = (_, _, _) => { };
+        var session = new TabSession(Path.Combine(_root, "sessions"), DateTime.Now);
+        foreach (var tab in vm.Tabs.Take(2))
+        {
+            tab.LaunchedAs = tab.ToConfig(forLaunch: true);
+            tab.Session = session;
+            tab.Track = session.NewTrack(statusChannel: true);
+            tab.SetState(TabState.Running, null, activity: Activity.Idle);
+        }
+        var window = new MainWindow(vm);
+        window.Show();
+        Dispatcher.UIThread.RunJobs();
+        try { return work(window, vm, session); }
+        finally { window.Close(); }
+    });
+
+    [Fact]
+    public void StatusAndQuestionShowLiveAndFollowTheTabSwitch()
+    {
+        var (empty, atlas, boreal, back, keyboard) = Run((window, vm, session) =>
+        {
+            var (a, b) = (vm.Tabs[0], vm.Tabs[1]);
+            window.OpenTerminalView(a);
+            var empty = Shown(window);
+            // A new reading while the view shows: it appears at once.
+            Write(session, a, Status(Now - 2000, "blocked", "Need the branch\nfor the fix") + Question(Now - 1000, "q1", "Which branch?", ["main", "dev"], true));
+            Write(session, b, Status(Now - 1000, "working", "Running the tests"));
+            Poll(vm, session, a);
+            Poll(vm, session, b);
+            var atlas = Shown(window);
+            var keyboard = KeyboardOnTerminal(window);
+            window.StepTerminalView(1);
+            var boreal = Shown(window);
+            window.StepTerminalView(-1);
+            return (empty, atlas, boreal, Shown(window), keyboard);
+        });
+        Assert.Null(empty.Status);
+        Assert.Empty(empty.Questions);
+        Assert.Equal("Blockerad: Need the branch for the fix", atlas.Status);
+        Assert.Equal(["Which branch?"], atlas.Questions);
+        // Showing them takes nothing from the terminal.
+        Assert.True(keyboard);
+        Assert.Equal("Arbetar: Running the tests", boreal.Status);
+        Assert.Empty(boreal.Questions);
+        Assert.Equal(atlas.Status, back.Status);
+        Assert.Equal(atlas.Questions, back.Questions);
+    }
+
+    [Fact]
+    public void AnOptionWritesTheAnswerFileAndTheKeyboardGoesBackToTheTerminal()
+    {
+        var (before, answer, after, keyboard) = Run((window, vm, session) =>
+        {
+            var a = vm.Tabs[0];
+            Write(session, a, Question(Now - 1000, "q1", "Which branch?", ["main", "dev"], false));
+            Poll(vm, session, a);
+            window.OpenTerminalView(a);
+            var before = Shown(window);
+            var dev = window.TerminalViewControl.FindControl<QuestionPanelView>("Questions")!.GetVisualDescendants().OfType<Button>()
+                .Single(btn => btn.Classes.Contains("question-option") && btn.Content as string == "dev");
+            Click(window, dev);
+            var after = Shown(window);
+            var file = AnswerFile(session, a, "q1");
+            return (before, File.Exists(file) ? TabChannel.ParseAnswer(File.ReadAllText(file))?.Text : null, after, KeyboardOnTerminal(window));
+        });
+        Assert.Equal(["Which branch?"], before.Questions);
+        Assert.Equal("dev", answer);
+        Assert.Empty(after.Questions);
+        Assert.True(keyboard);
+    }
+
+    [Fact]
+    public void FreeTextIsTypedAfterAClickAndEnterSendsItAndGivesTheKeyboardBack()
+    {
+        var (onTerminalFirst, inQuestion, answer, keyboard) = Run((window, vm, session) =>
+        {
+            var a = vm.Tabs[0];
+            Write(session, a, Question(Now - 1000, "q1", "Which branch?", [], true));
+            Poll(vm, session, a);
+            window.OpenTerminalView(a);
+            Settle(window);
+            var first = KeyboardOnTerminal(window);
+            var box = window.TerminalViewControl.FindControl<QuestionPanelView>("Questions")!.GetVisualDescendants().OfType<TextBox>().Single();
+            Click(window, box);
+            var inQuestion = ReferenceEquals(window.FocusManager?.GetFocusedElement(), box);
+            window.KeyTextInput("release/2.4");
+            window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+            Settle(window);
+            var file = AnswerFile(session, a, "q1");
+            return (first, inQuestion, File.Exists(file) ? TabChannel.ParseAnswer(File.ReadAllText(file))?.Text : null, KeyboardOnTerminal(window));
+        });
+        Assert.True(onTerminalFirst);
+        Assert.True(inQuestion);
+        Assert.Equal("release/2.4", answer);
+        Assert.True(keyboard);
+    }
+
+    [Fact]
+    public void EscInTheQuestionGivesTheKeyboardBackWithoutAnswering()
+    {
+        var (keyboard, stillOpen) = Run((window, vm, session) =>
+        {
+            var a = vm.Tabs[0];
+            Write(session, a, Question(Now - 1000, "q1", "Which branch?", [], true));
+            Poll(vm, session, a);
+            window.OpenTerminalView(a);
+            Settle(window);
+            Click(window, window.TerminalViewControl.FindControl<QuestionPanelView>("Questions")!.GetVisualDescendants().OfType<TextBox>().Single());
+            window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
+            Settle(window);
+            return (KeyboardOnTerminal(window), Shown(window).Questions.Count);
+        });
+        Assert.True(keyboard);
+        Assert.Equal(1, stillOpen);
+    }
+
+    [Fact]
+    public void StaleStatusAndExpiredQuestionsAreHidden()
+    {
+        var (oldStatus, mismatch, live, gone) = Run((window, vm, session) =>
+        {
+            var (a, b) = (vm.Tabs[0], vm.Tabs[1]);
+            // Older than the reminder threshold (#288): stale, so not shown.
+            Write(session, a, Status(Now - (long)TabChannelAgent.StatusReminderAfter.TotalMilliseconds - 60_000, "done", "Finished"));
+            // Working while the tab is idle, past the grace period: stale too.
+            Write(session, b, Status(Now - (long)TabViewModel.StatusMismatchGrace.TotalMilliseconds - 5_000, "working", "Building"));
+            Poll(vm, session, a);
+            Poll(vm, session, b);
+            window.OpenTerminalView(a);
+            var oldStatus = Shown(window).Status;
+            window.OpenTerminalView(b);
+            var mismatch = Shown(window).Status;
+            // An expired question (#328) never shows; one that expires while shown goes at the next reading.
+            Write(session, a, Question(Now - 5000, "q0", "Too late?", ["Ja"], false, expiresAt: Now - 1000)
+                + Question(Now - 1000, "q1", "Still waiting?", ["Ja"], false, expiresAt: Now + 400));
+            Poll(vm, session, a);
+            window.OpenTerminalView(a);
+            var shown = Shown(window).Questions;
+            Thread.Sleep(600);
+            Poll(vm, session, a);
+            return (oldStatus, mismatch, shown, Shown(window).Questions);
+        });
+        Assert.Null(oldStatus);
+        Assert.Null(mismatch);
+        Assert.Equal(["Still waiting?"], live);
+        Assert.Empty(gone);
+    }
+}

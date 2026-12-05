@@ -4,6 +4,7 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 
 namespace BoosterAI;
 
@@ -29,6 +30,11 @@ public partial class TerminalView : UserControl
         // The view keeps the keyboard when the tab shows no terminal, so the tab shortcut still works there.
         Focusable = true;
         AddHandler(KeyDownEvent, OnTabKey, RoutingStrategies.Tunnel);
+        // #386: an answered question gives the keyboard back to the terminal, as does Esc in the question; a question that went
+        // away (answered elsewhere, or stale) while it had the keyboard does too.
+        Questions.Answered += () => Dispatcher.UIThread.Post(FocusTerminal);
+        Questions.Emptied += () => { if (KeyboardInMessagesOrNowhere()) FocusTerminal(); };
+        Messages.AddHandler(KeyDownEvent, OnMessagesKey, RoutingStrategies.Tunnel);
     }
 
     internal event Action? BackRequested;
@@ -94,6 +100,22 @@ public partial class TerminalView : UserControl
         e.Handled = true;
         StepRequested?.Invoke(step);
     }
+
+    private void OnMessagesKey(object? sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Escape || e.KeyModifiers != KeyModifiers.None) return;
+        e.Handled = true;
+        FocusTerminal();
+    }
+
+    /// <summary>The keyboard is in the status or question under the terminal, or on nothing (its control went away with the question).</summary>
+    private bool KeyboardInMessagesOrNowhere() =>
+        TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement() switch
+        {
+            null => true,
+            Visual focused => ReferenceEquals(focused, Messages) || Messages.IsVisualAncestorOf(focused) || focused is Control { IsEffectivelyVisible: false },
+            _ => false,
+        };
 
     private void OnOpenInTerminal(object? sender, RoutedEventArgs e)
     {

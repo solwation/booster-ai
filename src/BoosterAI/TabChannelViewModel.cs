@@ -78,7 +78,7 @@ public sealed partial class TabViewModel
         var shown = (AgentStatusStale, AgentStatusAge);
         if (shown == _staleShown) return;
         _staleShown = shown;
-        foreach (var n in new[] { nameof(AgentStatusStale), nameof(AgentStatusAge), nameof(AgentStatusTip), nameof(AgentStatusName) }) Raise(n);
+        foreach (var n in new[] { nameof(AgentStatusStale), nameof(AgentStatusAge), nameof(AgentStatusTip), nameof(AgentStatusName), nameof(ShowTerminalStatus) }) Raise(n);
     }
 
     /// <summary>How long a seen status stays before the block hides (#271).</summary>
@@ -99,11 +99,17 @@ public sealed partial class TabViewModel
         var now = _owner.Clock();
         if (key is not null && _seenSince is null && _owner.MainWindowFocused) _seenSince = now;
         if (_seenSince is { } since && now - since >= StatusSeenHideAfter) _statusExpired = true;
-        if (before != ShowAgentStatus) Raise(nameof(ShowAgentStatus));
+        if (before != ShowAgentStatus) { Raise(nameof(ShowAgentStatus)); Raise(nameof(ShowTerminalStatus)); }
     }
 
     /// <summary>The status block is shown: there is a status and it is not seen-and-expired; blocked status and open questions always show.</summary>
     public bool ShowAgentStatus => HasAgentStatus && (!_statusExpired || AgentBlocked || _questions.Count > 0);
+
+    /// <summary>
+    /// The status line in the embedded terminal view (#386): as <see cref="ShowAgentStatus"/>, but a stale status (#288) is hidden
+    /// there instead of dimmed, since the view shows only what still describes the tab.
+    /// </summary>
+    public bool ShowTerminalStatus => ShowAgentStatus && !AgentStatusStale;
 
     /// <summary>The tab's state, name or the setting changed: status visibility, staleness and texts follow.</summary>
     internal void RaiseChannel()
@@ -162,7 +168,8 @@ public sealed partial class TabViewModel
     private void RaiseAgentStatus()
     {
         foreach (var n in new[] { nameof(HasAgentStatus), nameof(ShowAgentStatus), nameof(AgentStatusText), nameof(AgentStatusTip), nameof(AgentStatusName),
-            nameof(AgentDone), nameof(AgentBlocked), nameof(AgentWorking), nameof(AgentIdle), nameof(AgentStatusStale), nameof(AgentStatusAge) }) Raise(n);
+            nameof(AgentDone), nameof(AgentBlocked), nameof(AgentWorking), nameof(AgentIdle), nameof(AgentStatusStale), nameof(AgentStatusAge),
+            nameof(ShowTerminalStatus) }) Raise(n);
     }
 
     /// <summary>
@@ -173,6 +180,9 @@ public sealed partial class TabViewModel
         : IsProject ? _questions.Concat(_owner.Tabs.Where(t => t.Parent == this).SelectMany(t => t._questions)).ToList()
         : _questions.ToList();
     internal IReadOnlyList<QuestionViewModel> OwnQuestions => _owner.TabStatusChannel ? _questions : [];
+    /// <summary>The tab's own open questions, which its embedded terminal view shows and answers (#386); a project's subtabs have their own view.</summary>
+    public IReadOnlyList<QuestionViewModel> TerminalQuestions => OwnQuestions.ToList();
+    public bool HasTerminalQuestions => OwnQuestions.Count > 0;
     public bool HasQuestionBadge => GroupQuestions.Count > 0;
     public string QuestionBadgeText => GroupQuestions.Count is var n && n > 1 ? "?" + n.ToString(CultureInfo.InvariantCulture) : "?";
     public string QuestionBadgeTip => GroupQuestions switch
@@ -195,7 +205,7 @@ public sealed partial class TabViewModel
     private void RaiseQuestions()
     {
         foreach (var n in new[] { nameof(GroupQuestions), nameof(HasQuestionBadge), nameof(QuestionBadgeText),
-            nameof(QuestionBadgeTip), nameof(QuestionBadgeName) }) Raise(n);
+            nameof(QuestionBadgeTip), nameof(QuestionBadgeName), nameof(TerminalQuestions), nameof(HasTerminalQuestions) }) Raise(n);
         Parent?.RaiseQuestions();
     }
 

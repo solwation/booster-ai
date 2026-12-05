@@ -3,10 +3,11 @@
              xmlns:local="using:BoosterAI"
              x:Class="BoosterAI.QuestionPanelView" x:DataType="local:TabViewModel">
   <!-- The agents' open questions behind a tab's question badge (#249): the options as buttons and free text when the question
-       allows it. Stale questions (closed tab, or the agent stopped waiting) are removed by the tab itself (#328). -->
-  <Border Classes="peek-surface">
+       allows it. Stale questions (closed tab, or the agent stopped waiting) are removed by the tab itself (#328). The embedded
+       terminal view (#386) shows it in place with the tab's own questions (Embedded: no popup shadow, the view's width). -->
+  <Border x:Name="Surface" Classes="peek-surface">
   <ScrollViewer x:Name="QuestionScroll" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
-    <ItemsControl ItemsSource="{Binding GroupQuestions}" Width="430">
+    <ItemsControl x:Name="QuestionList" ItemsSource="{Binding GroupQuestions}" Width="430">
       <ItemsControl.ItemsPanel>
         <ItemsPanelTemplate><StackPanel Spacing="16" /></ItemsPanelTemplate>
       </ItemsControl.ItemsPanel>

@@ -396,13 +396,16 @@ internal static class Screenshot
         // --fake-terminal-view [N|nomirror] (#367): the embedded terminal view of the Nth running or failed sample tab (as for --fake-peek)
         // in place of the main page, showing an invented agent screen through the real emulator; nomirror shows the first such tab's
         // message for a tab without a mirror. No tab is read or typed into. --fake-terminal-file <file> plays that recorded terminal output
-        // (raw bytes, e.g. a tab's tabN.screen without its 128-byte header) at 100 x 30 instead of the invented screen.
+        // (raw bytes, e.g. a tab's tabN.screen without its 128-byte header) at 100 x 30 instead of the invented screen. With
+        // --fake-channel status|question the tab's channel status and open question show under its terminal (#386).
         if (Environment.GetCommandLineArgs() is var termArgs && termArgs.Contains("--fake-terminal-view") && window is MainWindow termWindow)
         {
             var which = Value(termArgs, "--fake-terminal-view");
             if (vm.ShowSamplePeek(int.TryParse(which, out var termRow) ? termRow : 0) is { } termTab)
                 termWindow.OpenTerminalView(termTab, TerminalViewModel.Sample(termTab, noMirror: which == "nomirror",
                     Value(termArgs, "--fake-terminal-file") is { } recorded ? File.ReadAllBytes(recorded) : null));
+            // With --fake-channel (#386) the view shows the tab's status and its question in place: no question popup over it.
+            questionRow = null;
         }
         try
         {
