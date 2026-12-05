@@ -10,7 +10,10 @@ internal sealed class TerminalHider
 {
     private readonly object _lock = new();
     private readonly HashSet<nint> _hidden = [];
+    private readonly HashSet<string> _watched = new(StringComparer.Ordinal);
     private bool _on;
+    private bool _watching;
+    private long _watchUntil;
 
     /// <summary>Whether the button is offered: only Windows has these windows. Screenshots turn it on elsewhere.</summary>
     internal static bool Supported { get; set; } = OperatingSystem.IsWindows();
@@ -21,6 +24,15 @@ internal sealed class TerminalHider
     internal Func<nint, bool> IsVisible { get; set; } = h => OperatingSystem.IsWindows() && TerminalPlacement.IsWindowVisible(h);
     internal Action<nint> Hide { get; set; } = h => { if (OperatingSystem.IsWindows()) TerminalPlacement.HideWindow(h); };
     internal Action<nint> Show { get; set; } = h => { if (OperatingSystem.IsWindows()) TerminalPlacement.ShowWindowNoActivate(h); };
+
+    /// <summary>How long <see cref="Watch"/> keeps looking after its latest call (#384): covers the placement watcher's handshake.</summary>
+    internal TimeSpan WatchFor { get; set; } = TimeSpan.FromSeconds(20);
+
+    /// <summary>How often <see cref="Watch"/> looks (#384): a window that appears or is shown again is hidden within this.</summary>
+    internal TimeSpan WatchEvery { get; set; } = TimeSpan.FromMilliseconds(150);
+
+    /// <summary>The running <see cref="Watch"/> loop (completed when none); tests wait for it.</summary>
+    internal Task WatchTask { get; private set; } = Task.CompletedTask;
 
     /// <summary>Whether windows are being kept hidden.</summary>
     internal bool On { get { lock (_lock) return _on; } }
@@ -41,7 +53,8 @@ internal sealed class TerminalHider
 
     /// <summary>
     /// Resumes hiding at start-up when the saved setting is on (the previous run showed every window as it exited): the
-    /// next status poll's <see cref="Keep"/> hides the windows, once the tabs' sessions are known.
+    /// windows are hidden by <see cref="Watch"/> as soon as the running tabs' sessions are found, and by each status poll's
+    /// <see cref="Keep"/> after that.
     /// </summary>
     internal void Resume()
     {
@@ -55,6 +68,51 @@ internal sealed class TerminalHider
     internal void Keep(IEnumerable<string> windows)
     {
         lock (_lock) if (_on) HideAll(windows);
+    }
+
+    /// <summary>
+    /// Hides the windows of <paramref name="windows"/> at once and keeps hiding them every <see cref="WatchEvery"/> for
+    /// <see cref="WatchFor"/> (#384), off the calling thread; no-op while off. For the moments a window appears or comes back
+    /// between two status polls: the windows of a restarted BoosterAI as soon as its running tabs are found, a new window from
+    /// Start all as soon as its placement watcher marks it, and a hidden window that Windows Terminal brings forward for a
+    /// new-tab or move-tab command or that the watcher's placement shows maximized. A later call extends the time and adds names.
+    /// The loop ends when hiding is switched off (<see cref="Set"/>, <see cref="ShowAll"/>), so it never hides after them.
+    /// </summary>
+    internal void Watch(IEnumerable<string> windows)
+    {
+        lock (_lock)
+        {
+            if (!_on) return;
+            _watched.UnionWith(windows);
+            _watchUntil = Environment.TickCount64 + (long)WatchFor.TotalMilliseconds;
+            if (_watching) return;
+            _watching = true;
+            WatchTask = Task.Run(WatchLoop);
+        }
+    }
+
+    private async Task WatchLoop()
+    {
+        var ended = false;
+        try
+        {
+            while (true)
+            {
+                lock (_lock)
+                {
+                    if (!_on || Environment.TickCount64 >= _watchUntil) { StopWatching(); ended = true; return; }
+                    HideAll(_watched);
+                }
+                await Task.Delay(WatchEvery).ConfigureAwait(false);
+            }
+        }
+        finally { if (!ended) lock (_lock) StopWatching(); }
+    }
+
+    private void StopWatching()
+    {
+        _watching = false;
+        _watched.Clear();
     }
 
     /// <summary>Shows every window hidden so far and stops hiding; on exit, so no tab stays invisible.</summary>

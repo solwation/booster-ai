@@ -132,6 +132,7 @@ public sealed partial class MainViewModel
                 line => TerminalOrder.Log(directory, line))));
         }
         if (work.Count == 0) return;
+        KeepTerminalsHidden(); // every Windows Terminal command brings its window forward, also a hidden one (#384)
         var previous = ArrangeTask;
         ArrangeTask = previous.ContinueWith(_ => work.Select(w => (w.Session, Outcome: w.Run())).ToList(), TaskScheduler.Default)
             .ContinueWith(t =>

@@ -1846,6 +1846,12 @@ public sealed partial class MainViewModel : Observable, IDisposable
         return HideTask = HideTask.ContinueWith(_ => TerminalHider.Set(on, names), TaskScheduler.Default);
     }
 
+    /// <summary>
+    /// While <see cref="TerminalsHidden"/> is on, hides the session windows at once and watches them closely for a while (#384):
+    /// rejoined at start-up, opened or brought forward by a start or an arrange; the status poll alone hides them seconds later.
+    /// </summary>
+    private void KeepTerminalsHidden() => TerminalHider.Watch(TerminalWindowNames());
+
     /// <summary>The latest <see cref="ApplyTerminalHide"/>; tests wait for it.</summary>
     internal Task HideTask { get; private set; } = Task.CompletedTask;
 
@@ -2894,6 +2900,8 @@ public sealed partial class MainViewModel : Observable, IDisposable
             row.RaiseRestartTip();
             row.SetState(TabState.Starting, null);
         }
+        // Windows Terminal shows a hidden window for a new tab, and a new window appears visible (#384).
+        KeepTerminalsHidden();
         if (before is not null && TerminalOrder.Supported)
             TabsAppended(_session!, before, TabGroups.Flatten(cfg.Tabs).Where(t => t.Enabled).Select(t => tracks.GetValueOrDefault(t)?.Id).OfType<string>().ToList());
         StartPolling();
@@ -2958,6 +2966,8 @@ public sealed partial class MainViewModel : Observable, IDisposable
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         }
+        // A saved "Hide WSL" hides the rejoined windows now, not at the first status poll (#384).
+        if (joined.Any(r => r.Session is not null)) KeepTerminalsHidden();
         return joined;
     }
 
