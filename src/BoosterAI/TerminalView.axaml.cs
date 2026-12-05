@@ -74,6 +74,13 @@ public partial class TerminalView : UserControl
 
     private void OnBack(object? sender, RoutedEventArgs e) => BackRequested?.Invoke();
 
+    /// <summary>The usage tooltip (#381) fits the window, as the row's popup does (MainWindow.OnStatusTipOpening).</summary>
+    private void OnUsageTipOpening(object? sender, CancelRoutedEventArgs e)
+    {
+        if (ToolTip.GetTip(UsageCell) is ToolTip { Content: StatusPeekView view } && TopLevel.GetTopLevel(this) is { } top)
+            view.MaxHeight = Math.Max(100, top.ClientSize.Height - 48);
+    }
+
     private void OnSwitch(object? sender, SelectionChangedEventArgs e)
     {
         if (_switching || TabSwitch.SelectedItem is not TabViewModel tab || tab == (DataContext as TerminalViewModel)?.Tab) return;

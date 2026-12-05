@@ -375,7 +375,7 @@ public sealed partial class TabViewModel : Observable
     public bool HasAccount => AccountLabel != "";
     internal void AccountsChanged()
     {
-        foreach (var n in new[] { nameof(SelectedAgentChoice), nameof(AccountLabel), nameof(HasAccount), nameof(PeekHeader), nameof(HasMeterRows), nameof(StatusIndicatorText), nameof(HasStatusIndicatorText), nameof(SessionMeterText), nameof(WeekMeterText) }) Raise(n);
+        foreach (var n in new[] { nameof(SelectedAgentChoice), nameof(AccountLabel), nameof(HasAccount), nameof(PeekHeader), nameof(HasMeterRows), nameof(HasUsageMeters), nameof(StatusIndicatorText), nameof(HasStatusIndicatorText), nameof(SessionMeterText), nameof(WeekMeterText) }) Raise(n);
         // Replacing the Agent box's items while it commits a selection re-enters it; refresh them afterwards (see Llm).
         AccountQuotaChoiceChanged();
         ChoiceChanged();
@@ -986,6 +986,18 @@ public sealed partial class TabViewModel : Observable
     /// </summary>
     public bool HasMeterRows => SelectedAgentChoice?.HasMeters == true;
 
+    /// <summary>
+    /// The terminal view's header shows the row's meters (#381) only with a known level in at least one window: an agent without
+    /// limits, or one whose level is unknown or reset in every window, would show only empty tracks with dashes there.
+    /// </summary>
+    public bool HasUsageMeters => HasMeterRows && (MeterKnown(0) || MeterKnown(1));
+
+    private bool MeterKnown(int row)
+    {
+        var meter = row == 0 ? SelectedAgentChoice?.SessionMeter : SelectedAgentChoice?.WeekMeter;
+        return PeekLimit is { } l && l.Rows.Count > row ? l.Rows[row].Known && !l.Rows[row].Absent : meter is { Known: true, Absent: false };
+    }
+
     private string LimitAnimKey(string part) => MainViewModel.LimitAnimKey(_llm, QuotaAccountKey ?? "\0", UsesFableQuota && _llm == "claude", part);
 
     /// <summary>The compact used share; while a change counts (#234) the current whole number on its way to the new one.</summary>
@@ -1043,7 +1055,7 @@ public sealed partial class TabViewModel : Observable
     private void RaiseStatusIndicator()
     {
         foreach (var n in new[] { nameof(StatusIndicatorText), nameof(HasStatusIndicatorText), nameof(IsStatusError), nameof(StatusIndicatorWarn), nameof(StatusActionName),
-            nameof(StatusDiffText), nameof(StatusDiffOpacity), nameof(HasStatusDiff), nameof(SessionMeterValue), nameof(WeekMeterValue), nameof(SessionMeterText), nameof(WeekMeterText), nameof(HasMeterRows), nameof(StatusDot), nameof(StatusDotFilled), nameof(StatusDotRing), nameof(StatusDotDiamond), nameof(StatusSpinner), nameof(StatusSpins), nameof(StatusDotSize), nameof(StatusDiamondSize),
+            nameof(StatusDiffText), nameof(StatusDiffOpacity), nameof(HasStatusDiff), nameof(SessionMeterValue), nameof(WeekMeterValue), nameof(SessionMeterText), nameof(WeekMeterText), nameof(HasMeterRows), nameof(HasUsageMeters), nameof(StatusDot), nameof(StatusDotFilled), nameof(StatusDotRing), nameof(StatusDotDiamond), nameof(StatusSpinner), nameof(StatusSpins), nameof(StatusDotSize), nameof(StatusDiamondSize),
             nameof(StatusLevel), nameof(StatusLevelLow), nameof(StatusLevelMedium), nameof(StatusLevelHigh), nameof(StatusDotSpin), nameof(StatusArc), nameof(StatusArc2), nameof(StatusArc3), nameof(StatusArcSplit), nameof(StatusArcThree), nameof(StatusArcBrush), nameof(StatusArcBrush2), nameof(StatusArcBrush3),
             nameof(PeekLoad), nameof(HasPeekLoad), nameof(StatusTip) }) Raise(n);
         Raise(nameof(StatusIndicatorCredits));

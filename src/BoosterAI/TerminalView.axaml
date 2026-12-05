@@ -25,6 +25,19 @@
         </WrapPanel>
       </StackPanel>
       <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+        <!-- #381: the tab's usage meters, the same view as its row's usage column (QuotaMetersView: data, colours, warning and credits
+             classes), with the row's hover popup as tooltip (limits and reset times). Only with a known level (HasUsageMeters): no
+             empty tracks for an agent without limits or with an unknown level. -->
+        <Border x:Name="UsageCell" x:DataType="local:TabViewModel" DataContext="{Binding Tab}" Classes="terminal-usage"
+                Width="120" Margin="0,0,16,0" VerticalAlignment="Center" Background="Transparent"
+                IsVisible="{Binding HasUsageMeters, FallbackValue=False}"
+                AutomationProperties.Name="{Binding SelectedAgentChoice.MeterName, FallbackValue=''}"
+                ToolTip.ToolTipOpening="OnUsageTipOpening">
+          <ToolTip.Tip>
+            <ToolTip Classes="output"><local:StatusPeekView /></ToolTip>
+          </ToolTip.Tip>
+          <local:QuotaMetersView />
+        </Border>
         <TextBlock Classes="muted body-small" Text="{local:T terminal.switch}" VerticalAlignment="Center" />
         <ComboBox x:Name="TabSwitch" MinWidth="160" MaxWidth="260" SelectionChanged="OnSwitch"
                   ToolTip.Tip="{local:T terminal.switch.tip}" AutomationProperties.Name="{local:T terminal.switch}">

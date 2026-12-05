@@ -277,6 +277,75 @@ public sealed class TerminalViewTests : IDisposable
     }
 
     /// <summary>
+    /// #381: the header shows the tab's usage meters, the row's own view with its data and warning colour and the row's popup as
+    /// tooltip, only while a level is known, and follows a new reading live.
+    /// </summary>
+    [Fact]
+    public void TheHeaderShowsTheTabsUsageOnlyWithAKnownLevelAndFollowsIt()
+    {
+        var (unknown, first, second) = UiSession.Run(() =>
+        {
+            Loc.Use("sv");
+            var now = DateTimeOffset.Now;
+            AccountLimits reading = AccountLimits.Unknown;
+            var vm = new MainViewModel(new AppConfig { Tabs = [new() { Name = "Atlas", Directory = "/srv/atlas", Llm = "claude", Enabled = true }] });
+            vm.LimitsClock = () => now;
+            vm.AccountLimitsEnabled = true;
+            vm.ReadAccountLimits = (_, _, _) => Task.FromResult(reading);
+            var atlas = vm.Tabs[0];
+            atlas.Track = new TabTrack("/s/tab-lib.sh", "/s", "tab1");
+            atlas.SetState(TabState.Running, null);
+            var window = new MainWindow(vm);
+            window.Show();
+            Dispatcher.UIThread.RunJobs();
+            vm.LimitAnim = new(); // the settled meters, not the change animation (#234)
+            try
+            {
+                (bool Model, bool Shown, double[] Values, string[] Texts, bool Warn, bool Tip) Read()
+                {
+                    Assert.True(vm.RefreshAccountLimitsAsync(force: true).IsCompletedSuccessfully);
+                    Settle(window);
+                    var cell = window.TerminalViewControl.FindControl<Border>("UsageCell")!;
+                    var bars = cell.GetVisualDescendants().OfType<ProgressBar>().ToList();
+                    var texts = cell.GetVisualDescendants().OfType<TextBlock>().Where(t => t.Classes.Contains("meter-pct")).Select(t => t.Text ?? "").ToArray();
+                    return (window.TerminalModel!.Tab!.HasUsageMeters, cell.IsEffectivelyVisible, bars.Select(b => b.Value).ToArray(), texts,
+                        bars.Count > 0 && bars[0].Classes.Contains("warn"), ToolTip.GetTip(cell) is ToolTip { Content: StatusPeekView });
+                }
+
+                window.OpenTerminalView(atlas);
+                var none = Read();
+                Assert.True(atlas.HasMeterRows); // the row shows its empty, unknown tracks; the header does not
+                reading = new AccountLimits(new LimitWindow(37, now.AddHours(2), 300), new LimitWindow(62, now.AddDays(3), 10080), null, now);
+                var known = Read();
+                reading = new AccountLimits(new LimitWindow(91, now.AddHours(2), 300), new LimitWindow(64, now.AddDays(3), 10080), null, now.AddSeconds(1));
+                now = now.AddSeconds(10);
+                var changed = Read();
+                return (none, known, changed);
+            }
+            finally { window.Close(); }
+        });
+        Assert.False(unknown.Model);
+        Assert.False(unknown.Shown);
+        Assert.True(first.Model && first.Shown && first.Tip);
+        Assert.Equal([37d, 62d], first.Values);
+        Assert.Equal(["37 %", "62 %"], first.Texts);
+        Assert.False(first.Warn);
+        Assert.True(second.Shown);
+        Assert.Equal([91d, 64d], second.Values);
+        Assert.True(second.Warn);
+    }
+
+    /// <summary>An agent without plan limits has no usage meters, in the row or in the header (#381).</summary>
+    [Fact]
+    public void AnAgentWithoutLimitsShowsNoUsageInTheHeader()
+    {
+        var vm = new MainViewModel(new AppConfig { Tabs = [new() { Name = "Atlas", Directory = "/srv/atlas", Llm = "aider" }] });
+        var model = TerminalViewModel.Sample(vm.Tabs[0], noMirror: true);
+        Assert.False(model.Tab!.HasMeterRows);
+        Assert.False(model.Tab.HasUsageMeters);
+    }
+
+    /// <summary>
     /// #371: switching tabs while the view shows (WSL hidden) measures the canvas before the new tab's mirror is attached; that size
     /// is kept and sent once the mirror attaches, not lost until the window is resized.
     /// </summary>
