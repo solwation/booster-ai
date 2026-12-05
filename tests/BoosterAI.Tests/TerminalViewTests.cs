@@ -207,6 +207,40 @@ public sealed class TerminalViewTests : IDisposable
     /// from the last to the first, skipping a tab without one; the new tab has the keyboard at once, and the shortcut never reaches
     /// the agent while Alt+arrows still do.
     /// </summary>
+    /// <summary>The header's colour stripe (#382): the row's colour, the project's on a subtab, following a tab switch and a colour change.</summary>
+    [Fact]
+    public void TheTitleCarriesTheTabsColour()
+    {
+        var (atlasShown, changed, sub, boreal, expected) = Run((window, vm, _) =>
+        {
+            var atlas = vm.Tabs[0];
+            Avalonia.Media.Color Stripe()
+            {
+                Settle(window);
+                var border = window.TerminalViewControl.FindControl<Border>("TitleColor")!;
+                Assert.True(border.IsEffectivelyVisible);
+                return ((Avalonia.Media.ISolidColorBrush)border.Background!).Color;
+            }
+            window.OpenTerminalView(atlas);
+            var first = Stripe();
+            atlas.NextColor();
+            atlas.NextColor(); // twice: the next one is Boreal's
+            var next = Stripe();
+            var child = vm.AddSubTab(atlas);
+            window.OpenTerminalView(child);
+            var sub = Stripe();
+            window.OpenTerminalView(vm.Tabs.First(t => t.Name == "Boreal"));
+            var boreal = Stripe();
+            return (first, next, sub, boreal,
+                (Avalonia.Media.Color.Parse(atlas.Color), Avalonia.Media.Color.Parse(vm.Tabs.First(t => t.Name == "Boreal").Color)));
+        });
+        Assert.NotEqual(atlasShown, changed);
+        Assert.Equal(expected.Item1, changed);
+        Assert.Equal(expected.Item1, sub);
+        Assert.Equal(expected.Item2, boreal);
+        Assert.NotEqual(expected.Item1, boreal);
+    }
+
     [Fact]
     public void TheTabShortcutStepsRoundTheTabsWithATerminalAndKeepsTheKeyboard()
     {
