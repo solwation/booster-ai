@@ -28,12 +28,27 @@ public partial class MainWindow
         // A permission prompt notified after the latest question (#295): its click goes to that tab instead.
         if (_vm.ApprovalClickTarget() is { } waiting) { Dispatcher.UIThread.Post(() => GoToApproval(waiting), DispatcherPriority.Loaded); return; }
         if (_vm.QuestionTarget() is not { } tab) return;
+        // The terminal view hides the main page and its badges (#386): it shows the asking tab (switching tab if needed) with the
+        // keyboard in its question, which the view shows in place.
+        if (_terminal is not null)
+        {
+            OpenQuestionInTerminalView(tab);
+            return;
+        }
         Dispatcher.UIThread.Post(() =>
         {
             if (QuestionBadge(tab) is not { } target) return;
             target.BringIntoView();
             ShowQuestions(target, tab);
         }, DispatcherPriority.Loaded);
+    }
+
+    /// <summary>Shows <paramref name="tab"/> in the open terminal view with the keyboard in its first open question (#386).</summary>
+    internal void OpenQuestionInTerminalView(TabViewModel tab)
+    {
+        if (TerminalViewTab != tab) OpenTerminalView(tab);
+        // After the view's own focus on the terminal (posted by OpenTerminalView at the same priority).
+        Dispatcher.UIThread.Post(TerminalPage.FocusQuestion, DispatcherPriority.Loaded);
     }
 
     /// <summary>The "!" badge (#295): goes to the tab whose permission prompt waits (on a project, the first waiting one).</summary>

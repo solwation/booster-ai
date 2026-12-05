@@ -101,6 +101,12 @@ public partial class TerminalView : UserControl
         StepRequested?.Invoke(step);
     }
 
+    /// <summary>The keyboard goes to the shown question's first answer control (a notification's click, #386); else it stays.</summary>
+    internal void FocusQuestion()
+    {
+        if (Questions.IsEffectivelyVisible) Questions.FocusContent();
+    }
+
     private void OnMessagesKey(object? sender, KeyEventArgs e)
     {
         if (e.Key != Key.Escape || e.KeyModifiers != KeyModifiers.None) return;

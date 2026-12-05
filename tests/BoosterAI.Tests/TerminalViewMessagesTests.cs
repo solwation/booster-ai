@@ -255,4 +255,34 @@ public sealed class TerminalViewMessagesTests : IDisposable
         Assert.Equal(["Still waiting?"], live);
         Assert.Empty(gone);
     }
+
+    [Fact]
+    public void ANotificationClickShowsTheAskingTabWithTheKeyboardInItsQuestion()
+    {
+        var (switched, inQuestion, same, stillInQuestion) = Run((window, vm, session) =>
+        {
+            var (a, b) = (vm.Tabs[0], vm.Tabs[1]);
+            Write(session, a, Question(Now - 1000, "q1", "Which branch?", ["main", "dev"], true));
+            Poll(vm, session, a);
+            bool KeyboardInQuestion() => window.FocusManager?.GetFocusedElement() is Visual v
+                && window.TerminalViewControl.FindControl<QuestionPanelView>("Questions")!.IsVisualAncestorOf(v);
+            // The view shows another tab: the click switches to the asking one.
+            window.OpenTerminalView(b);
+            Settle(window);
+            window.OpenLatestQuestion();
+            Settle(window);
+            var switched = window.TerminalViewTab?.Name;
+            var inQuestion = KeyboardInQuestion();
+            // Already on it, with the keyboard back on the terminal: the click puts it in the question again.
+            window.TerminalViewControl.FocusTerminal();
+            Settle(window);
+            window.OpenLatestQuestion();
+            Settle(window);
+            return (switched, inQuestion, window.TerminalViewTab?.Name, KeyboardInQuestion());
+        });
+        Assert.Equal("Atlas", switched);
+        Assert.True(inQuestion);
+        Assert.Equal("Atlas", same);
+        Assert.True(stillInQuestion);
+    }
 }
