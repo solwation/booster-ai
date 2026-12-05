@@ -173,7 +173,7 @@ public sealed class TerminalViewTests : IDisposable
     public void KeysPasteAndTheSizeReachTheMirrorAndCtrlShiftWCloses()
     {
         var session = FakeMirror("hello from the agent");
-        var (screen, opening, typed, stillOpen, closedByKey, closing) = Run((window, vm, _) =>
+        var (screen, opening, typed, stillOpen, closedByKey, closing, pace) = Run((window, vm, _) =>
         {
             window.OpenTerminalView(vm.Tabs[0]);
             Settle(window);
@@ -181,7 +181,10 @@ public sealed class TerminalViewTests : IDisposable
             // On opening: "alive" (bs_pty polls quickly from now on) and, since WSL is hidden, the size that fits the view.
             var opening = Drain(session, 150);
             window.TerminalViewControl.TerminalCanvas.Focus();
+            var idlePace = window.TerminalViewControl.FastPace;
             window.KeyTextInput("hi");
+            // A key speeds the view's timer up at once, so its echo shows sooner (#385).
+            var pace = (idlePace, window.TerminalViewControl.FastPace);
             foreach (var (key, mods, physical) in new[] { (Key.Enter, RawInputModifiers.None, PhysicalKey.Enter), (Key.Escape, RawInputModifiers.None, PhysicalKey.Escape),
                 (Key.Tab, RawInputModifiers.None, PhysicalKey.Tab), (Key.C, RawInputModifiers.Control, PhysicalKey.C), (Key.Up, RawInputModifiers.None, PhysicalKey.ArrowUp) })
                 window.KeyPress(key, mods, physical, null);
@@ -190,8 +193,9 @@ public sealed class TerminalViewTests : IDisposable
             var typed = Drain(session, 150);
             window.KeyPress(Key.W, RawInputModifiers.Control | RawInputModifiers.Shift, PhysicalKey.W, null);
             Dispatcher.UIThread.RunJobs();
-            return (screen, opening, typed, still, window.TerminalViewTab is null, Drain(session, 150));
+            return (screen, opening, typed, still, window.TerminalViewTab is null, Drain(session, 150), pace);
         }, hidden: true, session: session);
+        Assert.Equal((false, true), pace);
         Assert.StartsWith("hello from the agent", screen);
         Assert.Equal("alive", opening[0]);
         Assert.Matches("^size [0-9]+ [0-9]+$", Assert.Single(opening, l => l.StartsWith("size", StringComparison.Ordinal)));
@@ -200,6 +204,28 @@ public sealed class TerminalViewTests : IDisposable
         Assert.True(closedByKey);
         // Closing gave the CLI its own size back.
         Assert.Equal(["size release"], closing);
+    }
+
+    /// <summary>#385: the view counts as typing for a second after a key or a paste (its timer polls faster then), not before.</summary>
+    [Fact]
+    public void TheViewIsTypingForASecondAfterAKeyOrAPaste()
+    {
+        var session = FakeMirror("ready");
+        var now = 5000L;
+        var model = new TerminalViewModel(null, () => session.Mirror("tab1"), () => now);
+        var inputs = 0;
+        model.Input += () => inputs++;
+        Assert.True(model.Poll());
+        Assert.False(model.Typing);
+        model.Send("a");
+        Assert.True(model.Typing);
+        now += 999;
+        Assert.True(model.Typing);
+        now += 1;
+        Assert.False(model.Typing);
+        model.Paste("text");
+        Assert.True(model.Typing);
+        Assert.Equal(2, inputs);
     }
 
     /// <summary>

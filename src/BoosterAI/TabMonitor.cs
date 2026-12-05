@@ -462,12 +462,13 @@ bs_run() {
 # on its own terminal) instead of leaving it behind. Logs input-ready protocol=2 while it accepts requests.
 # Mirror (#366, both modes): every byte the CLI writes also goes to tabN.screen, a 128-byte header line (stream id, base offset,
 # the CLI's size, whether BoosterAI holds it, the last redraw) and the raw output after it, cut back to the header once it would
-# pass 1 MiB (the base then moves on, so a reader sees the gap). Written in batches (at most every 0.03 s or 64 KiB), never in the
-# way of the terminal: a write error only turns the mirror off (mirror-off). Every 0.5 s (every 0.05 s for 30 s after the last one) it looks for tabN.term, which BoosterAI
+# pass 1 MiB (the base then moves on, so a reader sees the gap). Written in batches (at most every 0.03 s, 0.01 s while a view is in
+# use, or 64 KiB), never in the way of the terminal: a write error only turns the mirror off (mirror-off). Every 0.5 s (while a view
+# is in use, i.e. for 30 s after the last one, every 0.02 s, and every 0.01 s for 5 s after it, #385) it looks for tabN.term, which BoosterAI
 # writes atomically when it is absent: lines "keys <base64>" (written to the CLI at once, and counted as typed), "size <cols>
 # <rows>" (held: the tab's own size changes then wait), "size release" (back to the tab's size) and "redraw <token>" (the CLI's
 # width is bumped by one column for 0.2 s, so it draws its whole screen again; the header names the token and the mirror offset
-# the new drawing starts at). It deletes the file, then applies the lines in order; unknown lines are ignored. Logs
+# the new drawing starts at). It reads the file, applies the lines in order, then deletes it (#385); unknown lines are ignored. Logs
 # mirror-ready protocol=1 once tabN.screen is written; a tab without that line has no mirror. The batch, poll and bump times
 # are monotonic too.
 bs_pty() {
@@ -627,17 +628,34 @@ def resize(ws):
         pass
 # control: take tabN.term (BoosterAI writes it only while it is absent, so deleting it after the read loses nothing) and apply it.
 def control():
-    global target, hold, dirty, redraw, bump, active
+    global active
+    # Plain os calls, as few as possible: on /mnt/c each is a 9P round trip, a missing file costs one (#385).
     try:
-        with open(ctl, "rb") as f:
-            data = f.read()
+        fd = os.open(ctl, os.O_RDONLY)
     except OSError:
         return
-    active = time.monotonic()
+    data = b""
     try:
-        os.unlink(ctl)
+        while True:
+            chunk = os.read(fd, 1 << 20)
+            if not chunk:
+                break
+            data += chunk
     except OSError:
         pass
+    finally:
+        os.close(fd)
+    active = time.monotonic()
+    try:
+        apply(data)
+    finally:
+        # Deleted once applied, which saves the keys a round trip; BoosterAI writes the next file only after this.
+        try:
+            os.unlink(ctl)
+        except OSError:
+            pass
+def apply(data):
+    global target, hold, dirty, redraw, bump
     for line in data.split(b"\n"):
         w = line.split()
         try:
@@ -659,6 +677,13 @@ def control():
                 bump = time.monotonic() + 0.2
         except (ValueError, OSError):
             pass
+# How often tabN.term is looked for and the output written (#385). While a view is in use (it wrote tabN.term within 30 s; an
+# open view writes "alive" every 20 s): every 0.02 s, every 0.01 s for 5 s after the last one (typing), and output every 0.01 s,
+# so an echo is on the view within a few hundredths of a second. A tab without a view: every 0.5 s and 0.03 s.
+def mpoll(now):
+    return 0.01 if now - active < 5 else 0.02 if now - active < 30 else 0.5
+def mbatch(now):
+    return 0.01 if now - active < 30 else 0.03
 if scr and ctl:
     # A stale tabN.term goes before the mirror is announced: a view that sees the new stream may write its size at once (#376).
     try:
@@ -687,9 +712,18 @@ if requests:
 try:
     tty.setraw(0)
     while True:
-        # The mirror polls tabN.term every 0.05 s for 30 s after BoosterAI last wrote it (a view is open), else every 0.5 s.
-        fast = mirror and time.monotonic() - active < 30
-        r = select.select(fds, [], [], 0.05 if fast or mirror and mbuf else 0.25 if requests or held or unlogged else 0.5 if mirror else None)[0]
+        # Sleep until a byte arrives or the next thing is due: the next look for tabN.term (mpoll), pending mirror output
+        # (mbatch), the end of a redraw bump, or (every 0.25 s) a held tail, input-typed or a request.
+        now = time.monotonic()
+        wait = 0.25 if requests or held or unlogged else None
+        if mirror:
+            at = polled + mpoll(now)
+            if mbuf:
+                at = min(at, flushed + mbatch(now))
+            if bump is not None:
+                at = min(at, bump)
+            wait = max(0.0, at - now) if wait is None else min(wait, max(0.0, at - now))
+        r = select.select(fds, [], [], wait)[0]
         if master in r:
             try:
                 b = os.read(master, 65536)
@@ -726,13 +760,13 @@ try:
                     ev("focus-in" if f else "focus-out")
         now = time.monotonic()
         if mirror:
-            if now - polled >= (0.05 if now - active < 30 else 0.5):
+            if now - polled >= mpoll(now):
                 polled = now
                 control()
             if bump is not None and now >= bump:
                 bump = None
                 resize(target)
-            if dirty or mbuf and (len(mbuf) >= 65536 or now - flushed >= 0.03):
+            if dirty or mbuf and (len(mbuf) >= 65536 or now - flushed >= mbatch(now)):
                 flushed = now
                 mflush()
         if held and now - held_at >= 0.5:

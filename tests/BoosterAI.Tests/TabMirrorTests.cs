@@ -143,6 +143,55 @@ public sealed class TabMirrorTests(Xunit.Abstractions.ITestOutputHelper output) 
         Assert.False(mirror.SendKeys(new byte[TabMirror.MaxPending + 1]));
     }
 
+    /// <summary>
+    /// #385: two mirrors of one tab (a view's old and new one) write while a reader takes the files as bs_pty does. File.Move without
+    /// overwrite is not atomic on Linux (it checks, then renames over), so without a shared lock one file could replace the other's;
+    /// every key arrives exactly once, and each mirror's keys in their order.
+    /// </summary>
+    [Fact]
+    public void TwoMirrorsOfOneTabNeverReplaceEachOthersKeys()
+    {
+        var control = Path.Combine(_root, TabMirror.ControlFile("tab1"));
+        using var a = new TabMirror(_root, "tab1");
+        using var b = new TabMirror(_root, "tab1");
+        var taken = new StringBuilder();
+        var done = false;
+        var reader = new Thread(() =>
+        {
+            while (!Volatile.Read(ref done) || File.Exists(control) || a.Pending || b.Pending)
+            {
+                try
+                {
+                    var text = File.ReadAllText(control);
+                    File.Delete(control);
+                    foreach (var line in text.Split('\n', StringSplitOptions.RemoveEmptyEntries))
+                        taken.Append(Encoding.ASCII.GetString(Convert.FromBase64String(line[5..])));
+                }
+                catch (FileNotFoundException) { }
+                Thread.Sleep(1);
+            }
+        });
+        reader.Start();
+        void Type(TabMirror mirror, char tag)
+        {
+            for (var i = 0; i < 300; i++)
+            {
+                Assert.True(mirror.SendText($"{tag}{i:D3};"));
+                if (i % 7 == 0) Thread.Sleep(1);
+            }
+        }
+        var other = new Thread(() => Type(b, 'b'));
+        other.Start();
+        Type(a, 'a');
+        other.Join();
+        Assert.True(SpinWait.SpinUntil(() => !a.Pending && !b.Pending, 10000));
+        Volatile.Write(ref done, true);
+        Assert.True(reader.Join(10000));
+        var keys = taken.ToString().Split(';', StringSplitOptions.RemoveEmptyEntries);
+        Assert.Equal(Enumerable.Range(0, 300).Select(i => $"a{i:D3}"), keys.Where(k => k[0] == 'a'));
+        Assert.Equal(Enumerable.Range(0, 300).Select(i => $"b{i:D3}"), keys.Where(k => k[0] == 'b'));
+    }
+
     private const string Stub = """
 import os, signal, tty, time, fcntl, termios, struct
 def winch(*_):
@@ -200,7 +249,7 @@ while True:
             Assert.Equal((101, 30, false), (header.Cols, header.Rows, header.Held));
             var at = mirror.End()!.Value;
 
-            // A view announces itself as it opens ("alive"): bs_pty then looks for keys every 0.05 s instead of every 0.5 s.
+            // A view announces itself as it opens ("alive"): bs_pty then looks for keys every 0.02 s instead of every 0.5 s (#385).
             mirror.KeepAlive();
             Assert.True(SpinWait.SpinUntil(() => !File.Exists(In(TabMirror.ControlFile(track.Id))), 5000));
             // Keys: Enter, Ctrl+C, an arrow and a bracketed paste, written to the CLI at once (no idle wait).
@@ -216,6 +265,26 @@ while True:
             var echoed = Stopwatch.GetElapsedTime(started);
             output.WriteLine($"{llm}: keys reached the CLI after {arrived.TotalMilliseconds:F0} ms, its echo was in the mirror after {echoed.TotalMilliseconds:F0} ms");
             Assert.True(arrived < TimeSpan.FromMilliseconds(500), $"keys took {arrived.TotalMilliseconds} ms");
+            // Fast typing (#385): 300 keys sent one by one as quickly as a key repeat or a typist can, a paste among them; every
+            // byte reaches the CLI once and in order, though most wait in memory while bs_pty has not taken the previous file yet.
+            var gotBefore = Got().Length;
+            var typing = new StringBuilder();
+            for (var i = 0; i < 300; i++)
+            {
+                var k = ((char)('a' + i % 26)).ToString();
+                typing.Append(k);
+                Assert.True(mirror.SendText(k));
+                if (i == 150)
+                {
+                    Assert.True(mirror.Paste("pasted\ntext", bracketed: false));
+                    typing.Append("pasted\rtext");
+                }
+                Thread.Sleep(2);
+            }
+            var typed = Convert.ToHexStringLower(Encoding.ASCII.GetBytes(typing.ToString()));
+            Assert.True(SpinWait.SpinUntil(() => Got().Length >= gotBefore + typed.Length, 10000), Got()[gotBefore..]);
+            Assert.Equal(typed, Got()[gotBefore..]);
+
             // Keys from BoosterAI's view count as typed in the tab (an auto-clear must not type over them).
             Assert.True(SpinWait.SpinUntil(() => session.ReadLog(track.Id) is { InputTypedAt: not null }, 5000));
 

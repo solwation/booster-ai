@@ -9,7 +9,8 @@ using Avalonia.VisualTree;
 namespace BoosterAI;
 
 /// <summary>
-/// The embedded terminal view (#367) inside the main window. Its timer (about 30 times a second while it shows) plays the mirror
+/// The embedded terminal view (#367) inside the main window. Its timer (about 30 times a second while it shows, as often as the
+/// system allows for a second after a key, #385) plays the mirror
 /// and, while the view owns the CLI's size, sends the size that fits whenever the view's size changed. It raises
 /// <see cref="BackRequested"/> for Tillbaka and Ctrl+Shift+W (Esc goes to the agent), <see cref="SwitchRequested"/> for another tab
 /// from the switcher, <see cref="StepRequested"/> for the previous or next tab's shortcut (<see cref="TerminalInput.TabStep"/>, #380),
@@ -17,7 +18,10 @@ namespace BoosterAI;
 /// </summary>
 public partial class TerminalView : UserControl
 {
-    private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromMilliseconds(33) };
+    /// <summary>The timer's pace: <see cref="Normal"/>, and <see cref="Fast"/> while <see cref="TerminalViewModel.Typing"/> (#385).</summary>
+    internal static readonly TimeSpan Normal = TimeSpan.FromMilliseconds(33), Fast = TimeSpan.FromMilliseconds(10);
+    private readonly DispatcherTimer _timer = new() { Interval = Normal };
+    private TerminalViewModel? _shown;
     private bool _switching;
     private Size _sized;
 
@@ -48,6 +52,10 @@ public partial class TerminalView : UserControl
     /// <summary>Shows <paramref name="model"/> with <paramref name="tabs"/> in the switcher; null stops the view.</summary>
     internal void Show(TerminalViewModel? model, IReadOnlyList<TabViewModel> tabs)
     {
+        if (_shown is not null) _shown.Input -= OnInput;
+        _shown = model;
+        if (model is not null) model.Input += OnInput;
+        _timer.Interval = Normal;
         DataContext = model;
         Canvas.Model = model;
         _switching = true;
@@ -66,6 +74,7 @@ public partial class TerminalView : UserControl
     internal void Tick()
     {
         if (DataContext is not TerminalViewModel model) return;
+        if (_timer.Interval == Fast && !model.Typing) _timer.Interval = Normal;
         if (model.OwnsSize && Canvas.Bounds.Size is { Width: > 0, Height: > 0 } size && size != _sized)
         {
             _sized = size;
@@ -74,6 +83,15 @@ public partial class TerminalView : UserControl
         }
         Canvas.Tick();
     }
+
+    /// <summary>A key or paste went out: poll fast until its echo had time to come back (the interval restarts the timer).</summary>
+    private void OnInput()
+    {
+        if (_timer.IsEnabled && _timer.Interval != Fast) _timer.Interval = Fast;
+    }
+
+    /// <summary>Whether the timer runs at the typing pace (tests).</summary>
+    internal bool FastPace => _timer.Interval == Fast;
 
     /// <summary>The view owns the size again (WSL hidden): the next tick sends the size that fits.</summary>
     internal void ResendSize() => _sized = default;

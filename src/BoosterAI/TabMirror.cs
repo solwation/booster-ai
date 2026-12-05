@@ -42,7 +42,7 @@ public sealed record MirrorChunk(byte[] Data, MirrorPosition Next, bool Gap, Mir
 
 /// <summary>
 /// A tab's mirror channel (#366), BoosterAI's side: tab-lib.sh's bs_pty copies everything the CLI writes to tabN.screen and applies
-/// what BoosterAI writes to tabN.term within about 0.05 s while a view is in use (0.5 s after 30 s without a command). Plain files in the session folder, no port: on Windows the folder is on the
+/// what BoosterAI writes to tabN.term within about 0.02 s while a view is in use (0.01 s while typing, 0.5 s after 30 s without a command, #385). Plain files in the session folder, no port: on Windows the folder is on the
 /// Windows side (WSL writes it through /mnt/c), where a FIFO cannot connect the two. Get one from <see cref="TabSession.Mirror"/>, which
 /// returns null for a tab without a mirror. A view follows the screen with <see cref="Read"/> from the position the previous read
 /// returned; one that opens late calls <see cref="RequestRedraw"/> and starts at <see cref="RedrawStart"/>. Keys, sizes and redraws
@@ -61,11 +61,15 @@ public sealed class TabMirror(string directory, string id) : IDisposable
     /// <summary>At most this many key bytes may wait in memory for tabN.term; more are refused.</summary>
     public const int MaxPending = 1 << 20;
 
-    public static readonly TimeSpan RetryInterval = TimeSpan.FromMilliseconds(20), GiveUp = TimeSpan.FromSeconds(5);
+    public static readonly TimeSpan RetryInterval = TimeSpan.FromMilliseconds(10), GiveUp = TimeSpan.FromSeconds(5);
 
     public static string ScreenFile(string id) => id + ".screen";
     public static string ControlFile(string id) => id + ".term";
 
+    // Every mirror of this process writes control files under this lock (#385): File.Move without overwrite checks that the target is
+    // absent and then renames over it on Linux, so two mirrors of one tab (a view's old and new one) could otherwise replace each
+    // other's file and lose its keys. Only BoosterAI writes tabN.term; bs_pty only deletes it.
+    private static readonly object WriteGate = new();
     private readonly string _screen = Path.Combine(directory, ScreenFile(id));
     private readonly string _control = Path.Combine(directory, ControlFile(id));
     private readonly object _gate = new();
@@ -187,8 +191,8 @@ public sealed class TabMirror(string directory, string id) : IDisposable
     }
 
     /// <summary>
-    /// An "alive" line, which bs_pty ignores but which keeps it looking for tabN.term every 0.05 s instead of every 0.5 s (it slows
-    /// down 30 s after it last found the file): a view that is open writes it every 20 s, so the first key after a pause is quick too.
+    /// An "alive" line, which bs_pty ignores but which keeps it looking for tabN.term every 0.02 s instead of every 0.5 s (it slows
+    /// down 30 s after it last found the file, #385): a view that is open writes it every 20 s, so the first key after a pause is quick too.
     /// </summary>
     public void KeepAlive() => Queue("alive", size: false);
 
@@ -248,6 +252,11 @@ public sealed class TabMirror(string directory, string id) : IDisposable
     }
 
     private bool TryWrite()
+    {
+        lock (WriteGate) return TryWriteLocked();
+    }
+
+    private bool TryWriteLocked()
     {
         if (File.Exists(_control)) return false;
         var temporary = _control + "." + Guid.NewGuid().ToString("N");

@@ -20,8 +20,10 @@ namespace BoosterAI;
 public sealed class TerminalViewModel : Observable, IDisposable
 {
     public static readonly TimeSpan RedrawWait = TimeSpan.FromSeconds(3);
-    /// <summary>How often the view writes an "alive" line, so bs_pty keeps looking for keys every 0.05 s (it slows down after 30 s).</summary>
+    /// <summary>How often the view writes an "alive" line, so bs_pty keeps looking for keys every 0.02 s (it slows down after 30 s).</summary>
     public static readonly TimeSpan KeepAliveEvery = TimeSpan.FromSeconds(20);
+    /// <summary>For this long after a key or a paste the view polls faster (<see cref="Typing"/>), so the echo shows soon (#385).</summary>
+    public static readonly TimeSpan TypingWindow = TimeSpan.FromSeconds(1);
     /// <summary>At most this much output is played per poll, so a burst never stalls the window.</summary>
     public const int MaxPerPoll = 512 * 1024;
 
@@ -30,7 +32,7 @@ public sealed class TerminalViewModel : Observable, IDisposable
     private TabMirror? _mirror;
     private MirrorPosition? _at;
     private string? _redraw;
-    private long _redrawSince, _lastAlive, _lastLook;
+    private long _redrawSince, _lastAlive, _lastLook, _lastInput;
     private string? _stream;
     // _wantSize: the cells that fit the view, kept even before a mirror is attached; _sentSize: what the current CLI was sent.
     private (int Cols, int Rows)? _wantSize, _sentSize;
@@ -43,7 +45,7 @@ public sealed class TerminalViewModel : Observable, IDisposable
         Tab = tab;
         _open = open;
         _now = clock ?? (() => Stopwatch.GetTimestamp() * 1000 / Stopwatch.Frequency);
-        _lastLook = long.MinValue / 2;
+        _lastLook = _lastInput = long.MinValue / 2;
     }
 
     /// <summary>The view of <paramref name="tab"/>'s mirror in its current session.</summary>
@@ -145,7 +147,7 @@ public sealed class TerminalViewModel : Observable, IDisposable
     {
         if (_mirror is null || keys.Length == 0) return;
         _mirror.SendText(keys);
-        _lastAlive = _now();
+        Sent();
     }
 
     /// <summary>Pasted text, bracketed when the CLI turned bracketed paste on (mode 2004).</summary>
@@ -153,7 +155,21 @@ public sealed class TerminalViewModel : Observable, IDisposable
     {
         if (_mirror is null || text.Length == 0) return;
         _mirror.Paste(text, Emulator.BracketedPaste);
-        _lastAlive = _now();
+        Sent();
+    }
+
+    /// <summary>
+    /// A key or paste went out within <see cref="TypingWindow"/>: the view polls faster then, since its echo is on the way (#385).
+    /// </summary>
+    public bool Typing => _now() - _lastInput < TypingWindow.TotalMilliseconds;
+
+    /// <summary>Raised after a key or paste was sent (the view speeds up its timer at once).</summary>
+    public event Action? Input;
+
+    private void Sent()
+    {
+        _lastAlive = _lastInput = _now();
+        Input?.Invoke();
     }
 
     /// <summary>Follows the mirror; true when the screen changed.</summary>
