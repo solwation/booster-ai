@@ -1,6 +1,40 @@
 {
   "releases": [
     {
+      "version": "0.75.0",
+      "date": "2026-12-05",
+      "previous": "0.74.0",
+      "summary": {
+        "sv": "Terminalvyn visar agentens status och frågor som du svarar på direkt, och det du skriver syns snabbare.",
+        "en": "The terminal view shows the agent's status and questions you answer in place, and what you type shows sooner."
+      },
+      "features": [
+        {
+          "issue": 386,
+          "title": {
+            "sv": "Terminalvyn: agentens status och frågor",
+            "en": "Terminal view: the agent's status and questions"
+          },
+          "howto": {
+            "sv": "Öppna en fliks terminal i BoosterAI. Under terminalen står agentens senaste status, och en öppen fråga besvaras direkt med knapparna eller ett eget svar. Tangenterna går till agenten tills du klickar i frågan; Esc går tillbaka till terminalen. Det du skriver syns nu i vyn inom några hundradelar.",
+            "en": "Open a tab's terminal in BoosterAI. Below the terminal is the agent's latest status, and an open question is answered in place with its buttons or your own answer. Keys go to the agent until you click the question; Esc returns to the terminal. What you type now shows in the view within a few hundredths of a second."
+          },
+          "docs": "DETAILS.md#terminal-view-in-boosterai",
+          "topic": "terminal-view",
+          "image": {
+            "sv": "releases/0.75.0/terminal-sv.png",
+            "en": "releases/0.75.0/terminal-en.png"
+          }
+        }
+      ],
+      "changes": [
+        "Cut key-to-echo latency in the terminal view (#385)",
+        "Terminal view screenshots with the agent's status and question (#386)",
+        "A question notification's click opens the question in the terminal view while it is open (#386)",
+        "Show the agent's channel status and open questions in the terminal view, answerable in place (#386)"
+      ]
+    },
+    {
       "version": "0.74.0",
       "date": "2026-12-05",
       "previous": "0.73.0",

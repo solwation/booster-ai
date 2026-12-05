@@ -1,21 +1,13 @@
-version: 0.74.0
-sv: Terminalvyn visar användning och flikens färg, Ctrl+PgUp/PgDn byter flik, och Starta alla låser inte längre fönstret.
-en: The terminal view shows usage and the tab's colour, Ctrl+PgUp/PgDn switch tab, and Start all no longer freezes the window.
+version: 0.75.0
+sv: Terminalvyn visar agentens status och frågor som du svarar på direkt, och det du skriver syns snabbare.
+en: The terminal view shows the agent's status and questions you answer in place, and what you type shows sooner.
 
-feature: 380
-title.sv: Terminalvyn: användning, flikfärg och flikbyte med tangentbordet
-title.en: Terminal view: usage, tab colour and keyboard tab switching
-howto.sv: Öppna en fliks terminal i BoosterAI. Huvudet visar flikens användningsstaplar och dess färg vid titeln. Ctrl+PgUp och Ctrl+PgDn (eller Ctrl+Shift+Tab och Ctrl+Tab) byter till föregående och nästa flik med terminal.
-howto.en: Open a tab's terminal in BoosterAI. The header shows the tab's usage meters and its colour at the title. Ctrl+PgUp and Ctrl+PgDn (or Ctrl+Shift+Tab and Ctrl+Tab) switch to the previous and next tab with a terminal.
-image.sv: releases/0.74.0/terminal-sv.png
-image.en: releases/0.74.0/terminal-en.png
+feature: 386
+title.sv: Terminalvyn: agentens status och frågor
+title.en: Terminal view: the agent's status and questions
+howto.sv: Öppna en fliks terminal i BoosterAI. Under terminalen står agentens senaste status, och en öppen fråga besvaras direkt med knapparna eller ett eget svar. Tangenterna går till agenten tills du klickar i frågan; Esc går tillbaka till terminalen. Det du skriver syns nu i vyn inom några hundradelar.
+howto.en: Open a tab's terminal in BoosterAI. Below the terminal is the agent's latest status, and an open question is answered in place with its buttons or your own answer. Keys go to the agent until you click the question; Esc returns to the terminal. What you type now shows in the view within a few hundredths of a second.
+image.sv: releases/0.75.0/terminal-sv.png
+image.en: releases/0.75.0/terminal-en.png
 docs: DETAILS.md#terminal-view-in-boosterai
 topic: terminal-view
-
-feature: 383
-title.sv: Starta alla visar förlopp medan WSL startar
-title.en: Start all shows progress while WSL starts
-howto.sv: Tryck Starta alla. Medan WSL startar svarar fönstret som vanligt och nere till vänster står Väntar på att WSL startar …. Med Dölj WSL på hålls Windows Terminal-fönstren dolda direkt, även efter en omstart.
-howto.en: Press Start all. While WSL starts the window keeps responding, and the bottom left says Waiting for WSL to start…. With Hide WSL on, the Windows Terminal windows stay hidden right away, also after a restart.
-image.sv: releases/0.74.0/starting-sv.png
-image.en: releases/0.74.0/starting-en.png
