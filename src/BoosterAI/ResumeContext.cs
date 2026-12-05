@@ -15,7 +15,7 @@ public sealed record ResumeCandidate(string TabId, string Name, string Label, Da
 /// (<see cref="Handoff"/>), written not to the session directory, which the next BoosterAI run does not reuse, but to a folder next
 /// to it that outlives the run: resume/&lt;tab id&gt;.handoff.md, with resume/&lt;tab id&gt;.meta naming the agent and directory it
 /// belongs to. Start all then offers it (setting Ask), uses it (Always) or neither (Never, which also saves none). A digest is used
-/// once: starting the tab with or without it removes it, and the next Close all replaces it.
+/// once: starting the tab consumes the offer, while a copy stays with the new session if the tab uses it.
 /// </summary>
 public static class ResumeContext
 {
@@ -95,16 +95,45 @@ public static class ResumeContext
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
     }
 
+    /// <summary>Copies the digest into the receiving tab's session before its CLI starts.</summary>
+    internal static ResumeCandidate? CopyToSession(ResumeCandidate candidate, TabSession session, TabTrack track)
+    {
+        var name = $"{track.Id}.{Guid.NewGuid():N}.resume.md";
+        var shell = track.Dir + "/" + name;
+        if (shell.IndexOfAny([';', '\n', '\r', '"']) >= 0) return null;
+        var local = Path.Combine(session.Directory, name);
+        var created = false;
+        try
+        {
+            using var source = File.OpenRead(Path.Combine(Root, FileName(candidate.TabId)));
+            if (source.Length == 0) return null;
+            var options = new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write };
+            if (!OperatingSystem.IsWindows()) options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+            using var copy = new FileStream(local, options);
+            created = true;
+            source.CopyTo(copy);
+            return candidate with { File = shell };
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            if (created) DeleteFile(local);
+            return null;
+        }
+    }
+
     /// <summary>Removes the tab's digest once it was offered for a start (used or declined), so it is never offered twice.</summary>
     public static void Discard(string tabId, string? root = null)
     {
         if (!SafeId.IsMatch(tabId)) return;
         root ??= Root;
         foreach (var file in new[] { FileName(tabId), MetaName(tabId) })
-        {
-            try { File.Delete(Path.Combine(root, file)); }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
-        }
+            DeleteFile(Path.Combine(root, file));
+    }
+
+    private static void DeleteFile(string path)
+    {
+        try { File.Delete(path); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
 
     /// <summary>The first prompt of a tab that starts with its saved context, in English like the other prompts. No ';' or '"'.</summary>

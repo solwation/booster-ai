@@ -216,8 +216,9 @@ internal static class Program
             var exampleFile = "/resume/" + ResumeContext.FileName(example.Id);
             Console.WriteLine("claude with the context for the next start:\n"
                 + Launcher.SaveAndCloseScript(example, "example-token", Handoff.Step(exampleTrack, example, exampleFile, 1_800_000_000_000, to: null)));
-            Console.WriteLine("Start all first prompt with that context:\n"
-                + ResumeContext.Prompt(new ResumeCandidate(example.Id, "Project", Handoff.Label(example), new DateTime(2026, 12, 4, 17, 0, 0, DateTimeKind.Utc), exampleFile)));
+            Console.WriteLine("Start all first prompt with that context copied to the receiving session:\n"
+                + ResumeContext.Prompt(new ResumeCandidate(example.Id, "Project", Handoff.Label(example), new DateTime(2026, 12, 4, 17, 0, 0, DateTimeKind.Utc),
+                    "/sessions/next/tab1.0123456789abcdef0123456789abcdef.resume.md")));
             Console.WriteLine("Close recorded tab (example PID/starttime):\n" + Launcher.CloseTabScript(12345, 67890, exitCleanly: true));
             return;
         }

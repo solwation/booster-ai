@@ -2166,21 +2166,17 @@ public sealed partial class MainViewModel : Observable, IDisposable
         {
             WslDistro = all.WslDistro, LinuxTerminal = all.LinuxTerminal, ZoomPercent = all.ZoomPercent, Tabs = rows.Select(r => r.Second).ToList(),
         };
-        var resumed = new List<string>();
-        if (withContext ?? Handoff.Default(_cfg.ContextHandoff))
-        {
-            var found = ResumeCandidates().ToDictionary(c => c.TabId);
-            foreach (var (row, tab) in rows)
-            {
-                if (!found.TryGetValue(tab.Id, out var c)) continue;
-                tab.Prompt = ResumeContext.Prompt(c);
-                resumed.Add(row.Name.Trim());
-            }
-        }
+        var context = (withContext ?? Handoff.Default(_cfg.ContextHandoff))
+            ? ResumeCandidates().ToDictionary(c => c.TabId) : null;
         // Running tabs joined from an earlier BoosterAI run keep their window: new tabs open next to them.
-        var error = Start(cfg, rows, window: _session?.WindowName);
-        // A saved context is offered once: used or declined, it goes when its tab starts (#378).
-        if (error == "") foreach (var (_, tab) in rows) ResumeContext.Discard(tab.Id);
+        var error = Start(cfg, rows, window: _session?.WindowName, context: context);
+        // Consume an accepted or declined offer. If the copy failed, keep the offer for a later start (#379).
+        if (error == "")
+        {
+            foreach (var (_, tab) in rows)
+                if (context?.ContainsKey(tab.Id) != true || tab.Prompt is not null) ResumeContext.Discard(tab.Id);
+        }
+        var resumed = rows.Where(r => r.Second.Prompt is not null).Select(r => r.First.Name.Trim()).ToList();
         Save();
         ShowLaunchOutcome(error, cfg.Tabs, () => { if (LaunchFromWindow is { } launch) launch(); else Launch(withContext); },
             resumed.Count == 0 ? "" : Loc.Format("resume.started", string.Join(", ", resumed)));
@@ -2764,12 +2760,22 @@ public sealed partial class MainViewModel : Observable, IDisposable
     private GpuSnapshot? _gpu;
 
     /// <summary>Launches with a status log per tab (one session per window) and starts watching.</summary>
-    private string Start(AppConfig cfg, IReadOnlyList<(TabViewModel Row, TabConfig Tab)> rows, string? window, bool resume = false)
+    private string Start(AppConfig cfg, IReadOnlyList<(TabViewModel Row, TabConfig Tab)> rows, string? window, bool resume = false,
+        IReadOnlyDictionary<string, ResumeCandidate>? context = null)
     {
         DismissRecoveredStatus();
         try { _session ??= new TabSession(TabSession.DefaultRoot, DateTime.Now, TabSession.Liveness(_cfg.WslDistro)); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { _session = null; }
         var tracks = rows.ToDictionary(r => r.Tab, r => _session?.NewTrack(_cfg.AutoUpdateClis, _cfg.AutoClearIdle, _cfg.ShowTabLogo, _cfg.TabStatusChannel));
+        if (context is not null && _session is { } session)
+        {
+            foreach (var (_, tab) in rows)
+            {
+                if (tracks[tab] is { } track && context.TryGetValue(tab.Id, out var candidate)
+                    && ResumeContext.CopyToSession(candidate, session, track) is { } copy)
+                    tab.Prompt = ResumeContext.Prompt(copy);
+            }
+        }
         var target = window ?? _session?.WindowName ?? "new";
         // The window's tabs before this launch (#254): the new ones are appended after them.
         var before = _session is { } current && target == current.WindowName ? LiveRows(current).Select(t => t.TrackId!).ToList() : null;

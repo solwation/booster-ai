@@ -212,15 +212,48 @@ public sealed class ResumeContextTests : IDisposable
         Assert.Equal(mode == Handoff.Ask, vm.AsksResume);
         Assert.Equal(mode == Handoff.Never ? 0 : 1, vm.ResumeCandidates().Count);
         Assert.True(vm.Launch(answer));
-        // The prompt names the digest as the tab's shell sees it (on Windows its WSL path).
-        var shell = OperatingSystem.IsWindows() ? PathMapping.ToWslPath(file) : file;
-        Assert.Equal(used, StartPrompt(prefix + "Atlas")?.Contains("Read " + shell, StringComparison.Ordinal) == true);
+        if (used) AssertLaunchedWithReadableContext(vm.Tabs[0], "# BoosterAI handover\n");
+        else Assert.Null(StartPrompt(prefix + "Atlas"));
         Assert.Null(StartPrompt(prefix + "Boreal"));
         Assert.Equal(used ? $"Started with the context from last time: {prefix}Atlas." : "", vm.Status);
         // Used or declined, it is gone: the next start never offers it again.
         Assert.False(File.Exists(file));
         Assert.Empty(vm.ResumeCandidates());
         Assert.False(vm.AsksResume);
+    }
+
+    [Fact]
+    public void AFailedTerminalLaunchLeavesTheOriginalContextAvailableForRetry()
+    {
+        var (vm, atlas, _) = Stopped(Handoff.Always, TestTerminal.FailPrefix + Guid.NewGuid().ToString("N"));
+        var file = Saved(atlas);
+        const string context = "# BoosterAI handover\n\nKeep these saved notes.\n";
+        File.WriteAllText(file, context);
+
+        Assert.False(vm.Launch());
+        Assert.Equal(context, File.ReadAllText(file));
+        Assert.Single(vm.ResumeCandidates());
+
+        var row = vm.Tabs[0];
+        row.Name = "retry-" + Guid.NewGuid().ToString("N");
+        vm.Tabs[1].Name = "retry-" + Guid.NewGuid().ToString("N");
+        Assert.True(vm.Launch());
+        Assert.False(File.Exists(file));
+        AssertLaunchedWithReadableContext(row, context);
+    }
+
+    private static void AssertLaunchedWithReadableContext(TabViewModel row, string context)
+    {
+        var prompt = Assert.IsType<string>(StartPrompt(row.Name));
+        var track = Assert.IsType<TabTrack>(row.Track);
+        var read = $"Read {track.Dir}/";
+        Assert.Contains(read, prompt);
+        var nameStart = prompt.IndexOf(read, StringComparison.Ordinal) + read.Length;
+        var nameEnd = prompt.IndexOf(" for what", nameStart, StringComparison.Ordinal);
+        var local = Path.Combine(row.Session!.Directory, prompt[nameStart..nameEnd]);
+        Assert.Equal(context, File.ReadAllText(local));
+        if (!OperatingSystem.IsWindows())
+            Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(local));
     }
 
     [Fact]
