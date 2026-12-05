@@ -344,7 +344,8 @@ public sealed partial class MainViewModel
 {
     public CloseAllOperation? ClosingAll { get; private set; }
     public bool IsClosingAll => ClosingAll is { Active: true };
-    public bool CanCloseAll => !IsClosingAll && Tabs.Any(t => t.HasOpenTerminal);
+    /// <summary>Also off while Start all waits for WSL (#383): its tabs open when that ends.</summary>
+    public bool CanCloseAll => !IsClosingAll && !IsStarting && Tabs.Any(t => t.HasOpenTerminal);
     /// <summary>Why Close all is inactive when no tab is open; no tip otherwise.</summary>
     public string? CloseAllTip => Tabs.Any(t => t.HasOpenTerminal) ? null : Loc.Get("close.none");
     /// <param name="sample">Screenshots: the sample tabs, shown mid-closing unless <paramref name="confirm"/> keeps the confirmation step.</param>

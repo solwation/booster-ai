@@ -600,7 +600,8 @@ public partial class MainWindow : ZoomableWindow
             }
             finally { _askingResume = false; }
         }
-        if (!_vm.Launch(withContext)) return;
+        // The blocking part runs off the UI thread (#383): the window keeps drawing while a cold WSL boots.
+        if (!await _vm.LaunchAsync(withContext)) return;
         var (close, showTray, minimize) = AfterLaunchPolicy.Decide(_vm.AfterLaunch, OperatingSystem.IsWindows());
         if (close) { Close(); return; }
         // Windows gets the tray icon whether the window stays open or is minimized. With the tray setting on (and a

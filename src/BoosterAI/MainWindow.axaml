@@ -570,6 +570,11 @@
       <!-- The running version sits under the status, bottom left, so a report always says which build it was.
            The status line is for neutral acknowledgements only; errors use the banner at the top (#153). -->
       <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,20,0" Spacing="4">
+        <!-- #383: while Start all waits for WSL (or the terminal), a progress line instead of a window that seems frozen. -->
+        <StackPanel x:Name="StartingProgress" Orientation="Horizontal" Spacing="10" IsVisible="{Binding IsStarting}">
+          <ProgressBar IsIndeterminate="True" Width="96" MinWidth="0" Height="4" MinHeight="4" VerticalAlignment="Center" />
+          <TextBlock Classes="muted" Text="{Binding StartingText}" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite" />
+        </StackPanel>
         <TextBlock Classes="muted" Text="{Binding Status}" TextWrapping="Wrap" IsVisible="{Binding Status, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
         <StackPanel Orientation="Horizontal" Spacing="14">
           <!-- #298: the window zoom, bottom left: − / the percentage (a click resets to 100 %) / +, also Ctrl −, Ctrl 0 and Ctrl +.

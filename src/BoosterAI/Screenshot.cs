@@ -272,6 +272,8 @@ internal static class Screenshot
         // --fake-update-phase downloading|unknown-size|stalled|installing|restarting|failed|network|done|not-applied (#331): the bar in
         // that phase of an update (to the --fake-update version, 0.3.0 by default) with invented numbers; nothing is downloaded or started.
         if (Value(Environment.GetCommandLineArgs(), "--fake-update-phase") is { } phase) vm.Update.ShowFakePhase(phase, o.FakeUpdate ?? "0.3.0");
+        // --fake-starting (#383): Start all waiting for WSL, with its progress line and the button turned off; nothing starts.
+        if (Environment.GetCommandLineArgs().Contains("--fake-starting")) vm.ShowSampleStarting();
         // --fake-denied shows the first tab with a denied agy command and the allow-rule offer.
         if (o.FakeDenied) vm.ShowSampleDenial();
         // --fake-changed: the first AI tab runs a turn with another model than the chosen one (--window restart implies it).

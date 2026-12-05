@@ -1503,12 +1503,12 @@ public sealed partial class MainViewModel : Observable, IDisposable
     public int EnabledCount => Tabs.Count(t => t.Enabled);
     /// <summary>The chosen tabs Start opens: those not already running.</summary>
     public int ToStartCount => Tabs.Count(t => t.Enabled && !t.IsAlive);
-    public bool CanLaunch => !IsClosingAll && ToStartCount > 0;
+    public bool CanLaunch => !IsClosingAll && !IsStarting && ToStartCount > 0;
     /// <summary>"Opens Cirrus, Delta": the tabs Start opens, so the button's count can be checked against the list.</summary>
     public string? LaunchTip => ToStartCount == 0 ? null
         : Loc.Format("launch.tip", string.Join(", ", Tabs.Where(t => t.WillStart).Select(t => t.Name)));
     internal void RaiseLaunchTip() => Raise(nameof(LaunchTip));
-    public string LaunchLabel => ToStartCount switch
+    public string LaunchLabel => IsStarting ? Loc.Get("launch.starting") : ToStartCount switch
     {
         0 when EnabledCount > 0 => Loc.Get("launch.allRunning"),
         0 => Loc.Get("launch.none"),
@@ -2157,9 +2157,45 @@ public sealed partial class MainViewModel : Observable, IDisposable
     /// <summary>Saves the choices and opens the chosen tabs that are not already running; true on success.</summary>
     /// <param name="withContext">Whether tabs with context Close all saved (#378) start with it: the answer to the Start all question, or
     /// null for the setting (Ask counts as Always when nobody was asked, Never as no).</param>
-    public bool Launch(bool? withContext = null)
+    /// <remarks>Runs the whole start on the calling thread; the window uses <see cref="LaunchAsync"/>.</remarks>
+    public bool Launch(bool? withContext = null) => LaunchAsync(withContext, work => Task.FromResult(work())).GetAwaiter().GetResult();
+
+    /// <summary>
+    /// Start all from the window (#383): like <see cref="Launch"/>, but the part that can block for seconds (reaching the WSL
+    /// distribution, which a cold WSL first has to boot, the session files and starting the terminal) runs through
+    /// <see cref="RunStartWork"/>, off the UI thread, so the window keeps drawing. Meanwhile <see cref="IsStarting"/> shows the
+    /// progress and turns Start all off; a second press returns false.
+    /// </summary>
+    public Task<bool> LaunchAsync(bool? withContext = null) => LaunchAsync(withContext, RunStartWork);
+
+    /// <summary>Runs a start's blocking part (#383): on the thread pool; tests replace it to hold or observe that part.</summary>
+    internal Func<Func<StartOutcome>, Task<StartOutcome>> RunStartWork { get; set; } = work => Task.Run(work);
+
+    private bool _isStarting;
+
+    /// <summary>Start all is waiting for its blocking part (#383): the progress line shows and Start all is off.</summary>
+    public bool IsStarting
     {
-        if (IsClosingAll) return false;
+        get => _isStarting;
+        private set
+        {
+            if (!Set(ref _isStarting, value)) return;
+            foreach (var name in new[] { nameof(CanLaunch), nameof(LaunchLabel), nameof(CanCloseAll) }) Raise(name);
+        }
+    }
+
+    /// <summary>Screenshots (--fake-starting): Start all as it waits for WSL; nothing starts.</summary>
+    internal void ShowSampleStarting() { _startWaitsForWsl = true; IsStarting = true; }
+
+    /// <summary>Whether the start's wait is mostly WSL booting: on Windows, and in the Windows sample screenshot on any host.</summary>
+    private bool _startWaitsForWsl = OperatingSystem.IsWindows();
+
+    /// <summary>The progress line while <see cref="IsStarting"/> (#383): on Windows the wait is mostly WSL booting.</summary>
+    public string StartingText => Loc.Get(_startWaitsForWsl ? "launch.waitingWsl" : "launch.waitingTerminal");
+
+    private async Task<bool> LaunchAsync(bool? withContext, Func<Func<StartOutcome>, Task<StartOutcome>> run)
+    {
+        if (IsClosingAll || IsStarting) return false;
         var all = Snapshot(forLaunch: true);
         var rows = Tabs.Zip(all.Tabs).Where(p => p.Second.Enabled && !p.First.IsAlive).ToList();
         var cfg = new AppConfig
@@ -2169,7 +2205,11 @@ public sealed partial class MainViewModel : Observable, IDisposable
         var context = (withContext ?? Handoff.Default(_cfg.ContextHandoff))
             ? ResumeCandidates().ToDictionary(c => c.TabId) : null;
         // Running tabs joined from an earlier BoosterAI run keep their window: new tabs open next to them.
-        var error = Start(cfg, rows, window: _session?.WindowName, context: context);
+        var plan = PrepareStart(cfg, rows, _session?.WindowName, context: context);
+        IsStarting = true;
+        string error;
+        try { error = FinishStart(plan, await run(() => RunStart(plan))); }
+        finally { IsStarting = false; }
         // Consume an accepted or declined offer. If the copy failed, keep the offer for a later start (#379).
         if (error == "")
         {
@@ -2759,27 +2799,68 @@ public sealed partial class MainViewModel : Observable, IDisposable
     /// <summary>The previous poll's GPU scan (#335), the baseline for DRM busy times and the WSL scan's reuse; null: none.</summary>
     private GpuSnapshot? _gpu;
 
-    /// <summary>Launches with a status log per tab (one session per window) and starts watching.</summary>
+    /// <summary>Launches with a status log per tab (one session per window) and starts watching, all on the calling thread.</summary>
     private string Start(AppConfig cfg, IReadOnlyList<(TabViewModel Row, TabConfig Tab)> rows, string? window, bool resume = false,
         IReadOnlyDictionary<string, ResumeCandidate>? context = null)
     {
+        // Start all's blocking part may still run (#383): another start now would make a second session or join the wrong window.
+        if (IsStarting) return Loc.Get("err.launchBusy");
+        var plan = PrepareStart(cfg, rows, window, resume, context);
+        return FinishStart(plan, RunStart(plan));
+    }
+
+    /// <summary>
+    /// What a start's blocking part needs (#383), read from the view model on the UI thread: <see cref="RunStart"/> touches
+    /// no view-model state, so it can run on another thread.
+    /// </summary>
+    internal sealed record StartPlan(AppConfig Config, IReadOnlyList<(TabViewModel Row, TabConfig Tab)> Rows, string? Window, bool Resume,
+        IReadOnlyDictionary<string, ResumeCandidate>? Context, TabSession? Session, string Distro, bool UpdateClis, bool AutoClear, bool Logo,
+        bool StatusChannel);
+
+    /// <summary>A start's blocking part's result: the session (null when it could not be made), each tab's track and the error ("" on success).</summary>
+    internal sealed record StartOutcome(TabSession? Session, IReadOnlyDictionary<TabConfig, TabTrack?> Tracks, string Error);
+
+    private StartPlan PrepareStart(AppConfig cfg, IReadOnlyList<(TabViewModel Row, TabConfig Tab)> rows, string? window, bool resume = false,
+        IReadOnlyDictionary<string, ResumeCandidate>? context = null)
+    {
         DismissRecoveredStatus();
-        try { _session ??= new TabSession(TabSession.DefaultRoot, DateTime.Now, TabSession.Liveness(_cfg.WslDistro)); }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { _session = null; }
-        var tracks = rows.ToDictionary(r => r.Tab, r => _session?.NewTrack(_cfg.AutoUpdateClis, _cfg.AutoClearIdle, _cfg.ShowTabLogo, _cfg.TabStatusChannel));
-        if (context is not null && _session is { } session)
+        return new(cfg, rows, window, resume, context, _session, _cfg.WslDistro, _cfg.AutoUpdateClis, _cfg.AutoClearIdle, _cfg.ShowTabLogo, _cfg.TabStatusChannel);
+    }
+
+    /// <summary>
+    /// The part of a start that can block for seconds (#383), so it may run off the UI thread: a new session reads the distribution's
+    /// /proc (Liveness, then CleanUp per old session), which on Windows makes a cold WSL boot first; the session's files and each tab's
+    /// track are written; the resume context is copied; the terminal is started (zoom profile under a lock, wt.exe or the Linux terminal).
+    /// </summary>
+    private static StartOutcome RunStart(StartPlan plan)
+    {
+        var session = plan.Session;
+        try { session ??= new TabSession(TabSession.DefaultRoot, DateTime.Now, TabSession.Liveness(plan.Distro)); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { session = null; }
+        var tracks = plan.Rows.ToDictionary(r => r.Tab, r => session?.NewTrack(plan.UpdateClis, plan.AutoClear, plan.Logo, plan.StatusChannel));
+        if (plan.Context is { } context && session is not null)
         {
-            foreach (var (_, tab) in rows)
+            foreach (var (_, tab) in plan.Rows)
             {
                 if (tracks[tab] is { } track && context.TryGetValue(tab.Id, out var candidate)
                     && ResumeContext.CopyToSession(candidate, session, track) is { } copy)
                     tab.Prompt = ResumeContext.Prompt(copy);
             }
         }
-        var target = window ?? _session?.WindowName ?? "new";
+        var target = plan.Window ?? session?.WindowName ?? "new";
+        var error = Launcher.Launch(plan.Config, track: t => tracks.GetValueOrDefault(t), window: target, resume: plan.Resume);
+        return new(session, tracks, error);
+    }
+
+    /// <summary>Back on the UI thread: takes the session and marks the started rows, or reports the error.</summary>
+    private string FinishStart(StartPlan plan, StartOutcome outcome)
+    {
+        _session = outcome.Session;
+        var (cfg, rows, tracks) = (plan.Config, plan.Rows, outcome.Tracks);
+        var target = plan.Window ?? _session?.WindowName ?? "new";
         // The window's tabs before this launch (#254): the new ones are appended after them.
         var before = _session is { } current && target == current.WindowName ? LiveRows(current).Select(t => t.TrackId!).ToList() : null;
-        var error = Launcher.Launch(cfg, track: t => tracks.GetValueOrDefault(t), window: target, resume: resume);
+        var error = outcome.Error;
         if (error != "")
         {
             if (_cfg.Notifications && AllowInfoNotification()) Notifier.Show("BoosterAI", error);
