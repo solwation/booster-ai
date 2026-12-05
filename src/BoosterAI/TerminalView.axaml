@@ -3,8 +3,9 @@
              xmlns:local="using:BoosterAI"
              x:Class="BoosterAI.TerminalView" x:DataType="local:TerminalViewModel">
   <!-- The embedded terminal view (#367): replaces the main page's content in the main window, like the usage detail view, and
-       shows one tab's terminal live from its mirror (#366). Every key goes to the agent; Tillbaka and Ctrl+Shift+W return to the
-       main page (TerminalView.axaml.cs, MainWindow.Terminal.cs). -->
+       shows one tab's terminal live from its mirror (#366). Every key goes to the agent except the view's own
+       shortcuts (Ctrl+PgUp/PgDn and Ctrl+(Shift+)Tab switch tab, #380); Tillbaka and Ctrl+Shift+W return to the main page
+       (TerminalView.axaml.cs, MainWindow.Terminal.cs). -->
   <Grid RowDefinitions="Auto,*,Auto">
     <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto" Margin="0,0,0,14">
       <Button x:Name="BackButton" Grid.Column="0" Classes="main-action secondary" Padding="12,8" VerticalAlignment="Center" Margin="0,0,18,0"

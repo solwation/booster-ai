@@ -223,6 +223,7 @@ public sealed class TerminalEmulatorTests
     [InlineData(Key.Up, KeyModifiers.None, true, "\u001bOA")]
     [InlineData(Key.Left, KeyModifiers.Control, true, "\u001b[1;5D")]
     [InlineData(Key.Right, KeyModifiers.Shift | KeyModifiers.Alt, false, "\u001b[1;4C")]
+    [InlineData(Key.Left, KeyModifiers.Alt, false, "\u001b[1;3D")]
     [InlineData(Key.Home, KeyModifiers.None, false, "\u001b[H")]
     [InlineData(Key.End, KeyModifiers.None, true, "\u001bOF")]
     [InlineData(Key.Delete, KeyModifiers.None, false, "\u001b[3~")]
@@ -241,6 +242,55 @@ public sealed class TerminalEmulatorTests
     [InlineData(Key.A, KeyModifiers.Shift, false, null)]
     public void KeysAreEncodedAsXtermSendsThem(Key key, KeyModifiers modifiers, bool appCursor, string? expected) =>
         Assert.Equal(expected, TerminalInput.Encode(key, modifiers, appCursor));
+
+    [Theory]
+    [InlineData(Key.PageUp, KeyModifiers.Control, -1)]
+    [InlineData(Key.PageDown, KeyModifiers.Control, 1)]
+    [InlineData(Key.PageDown, KeyModifiers.Control | KeyModifiers.Meta, 1)]
+    [InlineData(Key.Tab, KeyModifiers.Control, 1)]
+    [InlineData(Key.Tab, KeyModifiers.Control | KeyModifiers.Shift, -1)]
+    // Everything else still reaches the agent: Alt+arrows move a word in Claude Code, Codex, Gemini CLI and bash (#380).
+    [InlineData(Key.Left, KeyModifiers.Alt, 0)]
+    [InlineData(Key.Right, KeyModifiers.Alt, 0)]
+    [InlineData(Key.Up, KeyModifiers.Alt, 0)]
+    [InlineData(Key.PageUp, KeyModifiers.None, 0)]
+    [InlineData(Key.PageUp, KeyModifiers.Shift, 0)]
+    [InlineData(Key.PageDown, KeyModifiers.Control | KeyModifiers.Shift, 0)]
+    [InlineData(Key.PageDown, KeyModifiers.Control | KeyModifiers.Alt, 0)]
+    [InlineData(Key.Tab, KeyModifiers.None, 0)]
+    [InlineData(Key.Tab, KeyModifiers.Shift, 0)]
+    [InlineData(Key.F4, KeyModifiers.Alt, 0)]
+    [InlineData(Key.W, KeyModifiers.Control | KeyModifiers.Shift, 0)]
+    public void TheTabShortcutIsCtrlPageUpDownOrCtrlTab(Key key, KeyModifiers modifiers, int step) =>
+        Assert.Equal(step, TerminalInput.TabStep(key, modifiers));
+
+    [Theory]
+    // a b c d e; b and d have no terminal.
+    [InlineData("a", 1, "c")]
+    [InlineData("c", 1, "e")]
+    [InlineData("e", 1, "a")]  // round from the last to the first
+    [InlineData("a", -1, "e")] // and from the first to the last
+    [InlineData("e", -1, "c")]
+    [InlineData("b", 1, "c")]  // from a tab that has none (it lost its terminal while shown)
+    [InlineData("b", -1, "a")]
+    [InlineData("x", 1, "a")]  // a tab no longer listed: from the start
+    [InlineData("x", -1, "e")] // or the end
+    public void TheTabStepSkipsTabsWithoutATerminalAndGoesRound(string current, int step, string expected)
+    {
+        string[] tabs = ["a", "b", "c", "d", "e"];
+        Assert.Equal(expected, TerminalInput.StepTab(tabs, current, step, t => t is not ("b" or "d")));
+    }
+
+    [Fact]
+    public void TheTabStepFindsNothingWithoutAnotherTerminal()
+    {
+        string[] tabs = ["a", "b"];
+        Assert.Null(TerminalInput.StepTab(tabs, "a", 1, t => t == "a"));
+        Assert.Null(TerminalInput.StepTab(tabs, "a", -1, t => t == "a"));
+        Assert.Null(TerminalInput.StepTab(Array.Empty<string>(), "a", 1, _ => true));
+        Assert.Equal("b", TerminalInput.StepTab(tabs, "a", 1, _ => true));
+        Assert.Equal("b", TerminalInput.StepTab(tabs, "a", -1, _ => true));
+    }
 
     [Fact]
     public void TextInputCarriesOnlyPrintableText()

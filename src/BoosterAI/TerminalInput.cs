@@ -72,6 +72,40 @@ public static class TerminalInput
         return null;
     }
 
+    /// <summary>
+    /// The view's own tab switch (#380): -1 for the previous tab with a terminal (Ctrl+PageUp, Ctrl+Shift+Tab), +1 for the next
+    /// (Ctrl+PageDown, Ctrl+Tab), 0 for every other key, which goes to the agent. Not Alt+Left/Right: Claude Code, Codex, Gemini CLI
+    /// and bash's readline all move a word with them. Ctrl+PageUp/PageDown is bound in none of them, and Ctrl+Tab and Ctrl+Shift+Tab
+    /// are Windows Terminal's and the browsers' tab keys (they would otherwise reach the agent as a plain Tab and Shift+Tab).
+    /// </summary>
+    public static int TabStep(Key key, KeyModifiers modifiers) => (key, modifiers & ~KeyModifiers.Meta) switch
+    {
+        (Key.PageUp, KeyModifiers.Control) => -1,
+        (Key.PageDown, KeyModifiers.Control) => 1,
+        (Key.Tab, KeyModifiers.Control | KeyModifiers.Shift) => -1,
+        (Key.Tab, KeyModifiers.Control) => 1,
+        _ => 0,
+    };
+
+    /// <summary>
+    /// The tab <paramref name="step"/> places from <paramref name="current"/> in <paramref name="tabs"/> (the main list's order) that
+    /// <paramref name="eligible"/> accepts, going round from the last to the first and back; null when no other tab is eligible.
+    /// </summary>
+    public static T? StepTab<T>(IReadOnlyList<T> tabs, T current, int step, Func<T, bool> eligible) where T : class
+    {
+        var n = tabs.Count;
+        if (step == 0 || n == 0) return null;
+        var at = tabs.ToList().IndexOf(current);
+        if (at < 0) at = step > 0 ? -1 : n;
+        var dir = Math.Sign(step);
+        for (var i = 1; i <= n; i++)
+        {
+            var tab = tabs[(((at + dir * i) % n) + n) % n];
+            if (!ReferenceEquals(tab, current) && eligible(tab)) return tab;
+        }
+        return null;
+    }
+
     /// <summary>Text from the text input event, or null for text that holds control characters (sent as keys instead).</summary>
     public static string? Text(string? text) =>
         string.IsNullOrEmpty(text) || text.Any(c => c < ' ' || c == '\u007f') ? null : text;

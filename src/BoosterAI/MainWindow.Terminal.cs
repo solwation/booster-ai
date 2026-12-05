@@ -36,6 +36,7 @@ public partial class MainWindow
         _vm.Tabs.CollectionChanged += OnTerminalTabsChanged;
         TerminalPage.BackRequested += CloseTerminalView;
         TerminalPage.SwitchRequested += tab => OpenTerminalView(tab, null);
+        TerminalPage.StepRequested += StepTerminalView;
         TerminalPage.OpenInTerminalRequested += OpenInWindowsTerminal;
         Closed += (_, _) =>
         {
@@ -62,6 +63,16 @@ public partial class MainWindow
     /// <summary>Running tabs the switcher offers (those with a terminal), in the main list's order.</summary>
     private IReadOnlyList<TabViewModel> TerminalTabs(TabViewModel current) =>
         _vm.Tabs.Where(t => t.HasOpenTerminal || t == current).ToList();
+
+    /// <summary>
+    /// The tab shortcut (#380): the previous or next tab with a terminal in the main list's order, round from the last to the first;
+    /// tabs without one are skipped. The new tab's terminal gets the keyboard (<see cref="OpenTerminalView(TabViewModel, TerminalViewModel?)"/>).
+    /// </summary>
+    internal void StepTerminalView(int step)
+    {
+        if (_terminal?.Tab is { } current && TerminalInput.StepTab(_vm.Tabs, current, step, t => t.HasOpenTerminal) is { } next)
+            OpenTerminalView(next, null);
+    }
 
     /// <summary>Opens (or switches) the terminal view to <paramref name="tab"/>.</summary>
     internal void OpenTerminalView(TabViewModel tab) => OpenTerminalView(tab, null);

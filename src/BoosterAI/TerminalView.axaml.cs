@@ -11,7 +11,8 @@ namespace BoosterAI;
 /// The embedded terminal view (#367) inside the main window. Its timer (about 30 times a second while it shows) plays the mirror
 /// and, while the view owns the CLI's size, sends the size that fits whenever the view's size changed. It raises
 /// <see cref="BackRequested"/> for Tillbaka and Ctrl+Shift+W (Esc goes to the agent), <see cref="SwitchRequested"/> for another tab
-/// from the switcher and <see cref="OpenInTerminalRequested"/> for a tab without a mirror.
+/// from the switcher, <see cref="StepRequested"/> for the previous or next tab's shortcut (<see cref="TerminalInput.TabStep"/>, #380),
+/// which never reaches the agent, and <see cref="OpenInTerminalRequested"/> for a tab without a mirror.
 /// </summary>
 public partial class TerminalView : UserControl
 {
@@ -25,10 +26,15 @@ public partial class TerminalView : UserControl
         _timer.Tick += (_, _) => Tick();
         Canvas.CloseRequested += () => BackRequested?.Invoke();
         ActualThemeVariantChanged += (_, _) => Canvas.RefreshPalette();
+        // The view keeps the keyboard when the tab shows no terminal, so the tab shortcut still works there.
+        Focusable = true;
+        AddHandler(KeyDownEvent, OnTabKey, RoutingStrategies.Tunnel);
     }
 
     internal event Action? BackRequested;
     internal event Action<TabViewModel>? SwitchRequested;
+    /// <summary>The previous (-1) or next (+1) tab with a terminal was asked for by its shortcut.</summary>
+    internal event Action<int>? StepRequested;
     internal event Action<TabViewModel>? OpenInTerminalRequested;
 
     internal TerminalCanvas TerminalCanvas => Canvas;
@@ -74,11 +80,25 @@ public partial class TerminalView : UserControl
         SwitchRequested?.Invoke(tab);
     }
 
+    /// <summary>Takes the tab shortcut before the terminal (or any other control in the view) sees it.</summary>
+    private void OnTabKey(object? sender, KeyEventArgs e)
+    {
+        if (DataContext is not TerminalViewModel || TerminalInput.TabStep(e.Key, e.KeyModifiers) is not (not 0 and var step)) return;
+        e.Handled = true;
+        StepRequested?.Invoke(step);
+    }
+
     private void OnOpenInTerminal(object? sender, RoutedEventArgs e)
     {
         if ((DataContext as TerminalViewModel)?.Tab is { } tab) OpenInTerminalRequested?.Invoke(tab);
     }
 
-    /// <summary>The keyboard goes to the terminal when the view opens; the back button can still be reached with the mouse.</summary>
-    internal void FocusTerminal() => Canvas.Focus(NavigationMethod.Pointer);
+    /// <summary>
+    /// The keyboard goes to the terminal when the view opens or switches tab; the back button can still be reached with the mouse.
+    /// A tab that shows no terminal gives it to the view itself.
+    /// </summary>
+    internal void FocusTerminal()
+    {
+        if (!(Canvas.IsEffectivelyVisible && Canvas.Focus(NavigationMethod.Pointer))) Focus(NavigationMethod.Pointer);
+    }
 }

@@ -202,6 +202,64 @@ public sealed class TerminalViewTests : IDisposable
         Assert.Equal(["size release"], closing);
     }
 
+    /// <summary>
+    /// #380: Ctrl+PageDown/PageUp (and Ctrl+Tab/Ctrl+Shift+Tab) step through the tabs with a terminal in the list's order, round
+    /// from the last to the first, skipping a tab without one; the new tab has the keyboard at once, and the shortcut never reaches
+    /// the agent while Alt+arrows still do.
+    /// </summary>
+    [Fact]
+    public void TheTabShortcutStepsRoundTheTabsWithATerminalAndKeepsTheKeyboard()
+    {
+        var session = FakeMirror("hello from the agent");
+        var (steps, focused, typed) = UiSession.Run(() =>
+        {
+            Loc.Use("sv");
+            TerminalHider.Supported = false;
+            var vm = new MainViewModel(new AppConfig { Tabs = [new() { Name = "Atlas", Directory = "/srv/atlas", Enabled = true },
+                new() { Name = "Boreal", Directory = "/srv/boreal", Enabled = true }, new() { Name = "Cirrus", Directory = "/srv/cirrus", Enabled = true }] });
+            var (atlas, cirrus) = (vm.Tabs[0], vm.Tabs[2]);
+            atlas.Session = session;
+            atlas.Track = session.Track("tab1");
+            atlas.SetState(TabState.Running, null);
+            cirrus.Track = new TabTrack("/s/tab-lib.sh", "/s", "tab3");
+            cirrus.SetState(TabState.Running, null);
+            var window = new MainWindow(vm);
+            window.Show();
+            Dispatcher.UIThread.RunJobs();
+            try
+            {
+                window.OpenTerminalView(atlas);
+                Settle(window);
+                Drain(session, 100);
+                var steps = new List<string?>();
+                var focused = new List<bool>();
+                foreach (var (key, mods, physical) in new[] { (Key.PageDown, RawInputModifiers.Control, PhysicalKey.PageDown),
+                    (Key.PageDown, RawInputModifiers.Control, PhysicalKey.PageDown), (Key.PageUp, RawInputModifiers.Control, PhysicalKey.PageUp),
+                    (Key.Tab, RawInputModifiers.Control, PhysicalKey.Tab), (Key.Tab, RawInputModifiers.Control | RawInputModifiers.Shift, PhysicalKey.Tab),
+                    (Key.Tab, RawInputModifiers.Control, PhysicalKey.Tab) })
+                {
+                    window.KeyPress(key, mods, physical, null);
+                    Settle(window);
+                    steps.Add(window.TerminalViewTab?.Name);
+                    // The keyboard is in the view: on the terminal when the tab shows one, else on the view itself.
+                    var view = window.TerminalViewControl;
+                    var target = window.TerminalModel!.HasMirror ? (InputElement)view.TerminalCanvas : view;
+                    focused.Add(ReferenceEquals(window.FocusManager?.GetFocusedElement(), target));
+                }
+                // Back on Atlas: Alt+arrows still reach the agent (a word left in its prompt), as does Alt+Up.
+                foreach (var (key, physical) in new[] { (Key.Left, PhysicalKey.ArrowLeft), (Key.Right, PhysicalKey.ArrowRight), (Key.Up, PhysicalKey.ArrowUp) })
+                    window.KeyPress(key, RawInputModifiers.Alt, physical, null);
+                Dispatcher.UIThread.RunJobs();
+                return (steps, focused, Drain(session, 150));
+            }
+            finally { window.Close(); }
+        });
+        Assert.Equal(["Cirrus", "Atlas", "Cirrus", "Atlas", "Cirrus", "Atlas"], steps);
+        Assert.All(focused, Assert.True);
+        // Only the Alt+arrows reached the agent; no shortcut did.
+        Assert.Equal("\u001b[1;3D\u001b[1;3C\u001b[1;3A", KeyBytes(typed));
+    }
+
     [Fact]
     public void ATabWithoutAMirrorSaysSoAndOffersWindowsTerminal()
     {
