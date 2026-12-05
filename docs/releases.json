@@ -1,6 +1,58 @@
 {
   "releases": [
     {
+      "version": "0.74.0",
+      "date": "2026-12-05",
+      "previous": "0.73.0",
+      "summary": {
+        "sv": "Terminalvyn visar användning och flikens färg, Ctrl+PgUp/PgDn byter flik, och Starta alla låser inte längre fönstret.",
+        "en": "The terminal view shows usage and the tab's colour, Ctrl+PgUp/PgDn switch tab, and Start all no longer freezes the window."
+      },
+      "features": [
+        {
+          "issue": 380,
+          "title": {
+            "sv": "Terminalvyn: användning, flikfärg och flikbyte med tangentbordet",
+            "en": "Terminal view: usage, tab colour and keyboard tab switching"
+          },
+          "howto": {
+            "sv": "Öppna en fliks terminal i BoosterAI. Huvudet visar flikens användningsstaplar och dess färg vid titeln. Ctrl+PgUp och Ctrl+PgDn (eller Ctrl+Shift+Tab och Ctrl+Tab) byter till föregående och nästa flik med terminal.",
+            "en": "Open a tab's terminal in BoosterAI. The header shows the tab's usage meters and its colour at the title. Ctrl+PgUp and Ctrl+PgDn (or Ctrl+Shift+Tab and Ctrl+Tab) switch to the previous and next tab with a terminal."
+          },
+          "docs": "DETAILS.md#terminal-view-in-boosterai",
+          "topic": "terminal-view",
+          "image": {
+            "sv": "releases/0.74.0/terminal-sv.png",
+            "en": "releases/0.74.0/terminal-en.png"
+          }
+        },
+        {
+          "issue": 383,
+          "title": {
+            "sv": "Starta alla visar förlopp medan WSL startar",
+            "en": "Start all shows progress while WSL starts"
+          },
+          "howto": {
+            "sv": "Tryck Starta alla. Medan WSL startar svarar fönstret som vanligt och nere till vänster står Väntar på att WSL startar …. Med Dölj WSL på hålls Windows Terminal-fönstren dolda direkt, även efter en omstart.",
+            "en": "Press Start all. While WSL starts the window keeps responding, and the bottom left says Waiting for WSL to start…. With Hide WSL on, the Windows Terminal windows stay hidden right away, also after a restart."
+          },
+          "image": {
+            "sv": "releases/0.74.0/starting-sv.png",
+            "en": "releases/0.74.0/starting-en.png"
+          }
+        }
+      ],
+      "changes": [
+        "Hide WSL windows as soon as they appear, not at the next status poll (#384)",
+        "Add terminal view screenshots with the colour stripe and usage meters (#382)",
+        "Show the tab's colour stripe at the terminal view's title (#382)",
+        "Show the tab's usage meters in the terminal view's header (#381)",
+        "Start all off the UI thread with a progress line while WSL starts (#383)",
+        "Switch tab from the terminal view with Ctrl+PgUp/PgDn (#380)",
+        "Keep Start all context readable after the agent starts (#379)"
+      ]
+    },
+    {
       "version": "0.73.0",
       "date": "2026-12-04",
       "previous": "0.72.0",
