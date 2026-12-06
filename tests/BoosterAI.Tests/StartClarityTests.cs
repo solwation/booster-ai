@@ -87,9 +87,9 @@ public class StartClarityTests : IDisposable
     }
 
     [Fact]
-    public void RowCheckboxIsCentredOnTheWholeRowIncludingTheAgentStatus()
+    public void RowGripAndCheckboxAreCentredOnTheWholeRowIncludingTheAgentStatus()
     {
-        // #388: the check box sits in its own grid spanning both rows of the row's content (controls and the unfolding agent
+        // #388: the grip and the check box sit in their own grid spanning both rows of the row's content (controls and the unfolding agent
         // status), so it stays centred on the whole row; it comes first so it keeps its place in the tab order.
         var check = XDocument.Load(Path.Combine(RepoRoot(), "src", "BoosterAI", "MainWindow.axaml")).Descendants()
             .Single(e => e.Name.LocalName == "CheckBox" && (string?)e.Attribute("IsChecked") == "{Binding Enabled, Mode=OneWay}");
@@ -102,6 +102,12 @@ public class StartClarityTests : IDisposable
         Assert.Equal("Auto,Auto", (string?)content.Attribute("RowDefinitions"));
         Assert.Same(overlay, content.Elements().First());
         Assert.Contains(content.Elements(), e => e.Name.LocalName == "ExpandPanel" && (string?)e.Attribute("Grid.Row") == "1");
+        // The drag grip shares that grid (column 1, before the check box), so both stay aligned on an expanded row.
+        var grip = Assert.Single(overlay.Elements(), e => ((string?)e.Attribute("Classes"))?.Split(' ').Contains("grip") == true);
+        Assert.Equal("1", (string?)grip.Attribute("Grid.Column"));
+        Assert.Equal("Center", (string?)grip.Attribute("VerticalAlignment"));
+        Assert.True(grip.IsBefore(check));
+        Assert.DoesNotContain(content.Descendants(), e => e != grip && ((string?)e.Attribute("Classes"))?.Split(' ').Contains("grip") == true);
     }
 
     [Fact]

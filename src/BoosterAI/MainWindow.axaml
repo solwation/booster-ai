@@ -298,25 +298,26 @@
                               ToolTip.Tip="{Binding RemoveSubTabTip}" ToolTip.ShowOnDisabled="True" />
                   </ContextMenu>
                 </Border.ContextMenu>
-                <!-- Row 0 is the row's controls, row 1 the agent's status under them; the Start check box spans both (#388). -->
+                <!-- Row 0 is the row's controls, row 1 the agent's status under them; the grip and the Start check box span both (#388). -->
                 <Grid RowDefinitions="Auto,Auto">
-                <!-- #388: the Start check box is centred on the whole row, also while the agent's status or question unfolds under it.
-                     The grid has no background, so it takes no clicks outside the check box; it comes first, so the
-                     check box keeps its place in the tab order and the grid under it leaves column 2 free. -->
+                <!-- #388: the drag grip and the Start check box are centred on the whole row, also while the agent's status or question
+                     unfolds under it. The grid has no background, so it takes no clicks outside them; it comes first, so they keep
+                     their place in the tab order and the grid under it leaves columns 1 and 2 free. The grip keeps the height of
+                     the row's controls (the row's 52 px minimum less its padding) as its drag target and focus ring. -->
                 <Grid Grid.Row="0" Grid.RowSpan="2" Classes="project-columns" Loaded="OnProjectGridLoaded" ColumnDefinitions="4,20,46,*,68,108,200,187,168,32">
+                  <Border Grid.Column="1" Classes="grip" VerticalAlignment="Center" MinHeight="32" PointerPressed="OnTabDragStart"
+                          ToolTip.Tip="{local:T tab.reorder.tip}" AutomationProperties.Name="{Binding ReorderName}"
+                          AutomationProperties.HelpText="{Binding ShowTerminalHelp}">
+                    <Path Data="{StaticResource GripIcon}" />
+                  </Border>
                   <CheckBox Grid.Column="2" IsChecked="{Binding Enabled, Mode=OneWay}" Click="OnEnabledClick" Classes.alive="{Binding IsAlive}" AutomationProperties.Name="{Binding OpenTip}"
                             VerticalAlignment="Center" MinWidth="0" ToolTip.Tip="{Binding OpenTip}" />
                 </Grid>
                 <Grid Grid.Row="0" Classes="project-columns" Loaded="OnProjectGridLoaded" ColumnDefinitions="4,20,46,*,68,108,200,187,168,32">
                   <!-- A project's colour stripe; in a group the segment draws it instead, joined across the rows (#196). -->
                   <Border Grid.Column="0" Background="{Binding ColorBrush}" CornerRadius="{StaticResource RadiusSmall}" IsVisible="{Binding !OnCard}" />
-                  <Border Grid.Column="1" Classes="grip" PointerPressed="OnTabDragStart"
-                          ToolTip.Tip="{local:T tab.reorder.tip}" AutomationProperties.Name="{Binding ReorderName}"
-                          AutomationProperties.HelpText="{Binding ShowTerminalHelp}">
-                    <Path Data="{StaticResource GripIcon}" />
-                  </Border>
 
-                  <!-- Column 2 (Start) is left free here: its check box spans the whole row, see above (#388). -->
+                  <!-- Columns 1 (grip) and 2 (Start) are left free here: they span the whole row, see above (#388). -->
 
                   <!-- No indent (#196): every name starts at the same x. The project has its name as text and the folder; a
                        subtab has an editable name and × in the folder's place. Only the name dims on an unticked row; the
