@@ -87,6 +87,24 @@ public class StartClarityTests : IDisposable
     }
 
     [Fact]
+    public void RowCheckboxIsCentredOnTheWholeRowIncludingTheAgentStatus()
+    {
+        // #388: the check box sits in its own grid spanning both rows of the row's content (controls and the unfolding agent
+        // status), so it stays centred on the whole row; it comes first so it keeps its place in the tab order.
+        var check = XDocument.Load(Path.Combine(RepoRoot(), "src", "BoosterAI", "MainWindow.axaml")).Descendants()
+            .Single(e => e.Name.LocalName == "CheckBox" && (string?)e.Attribute("IsChecked") == "{Binding Enabled, Mode=OneWay}");
+        Assert.Equal("Center", (string?)check.Attribute("VerticalAlignment"));
+        var overlay = check.Parent!;
+        Assert.Equal("Grid", overlay.Name.LocalName);
+        Assert.Equal("2", (string?)overlay.Attribute("Grid.RowSpan"));
+        Assert.Null(overlay.Attribute("Background"));
+        var content = overlay.Parent!;
+        Assert.Equal("Auto,Auto", (string?)content.Attribute("RowDefinitions"));
+        Assert.Same(overlay, content.Elements().First());
+        Assert.Contains(content.Elements(), e => e.Name.LocalName == "ExpandPanel" && (string?)e.Attribute("Grid.Row") == "1");
+    }
+
+    [Fact]
     public void ColumnHeaderIsStartaInSwedish()
     {
         Assert.Equal("Starta", Loc.Get("col.with"));

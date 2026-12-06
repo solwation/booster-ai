@@ -298,8 +298,16 @@
                               ToolTip.Tip="{Binding RemoveSubTabTip}" ToolTip.ShowOnDisabled="True" />
                   </ContextMenu>
                 </Border.ContextMenu>
-                <StackPanel>
-                <Grid Classes="project-columns" Loaded="OnProjectGridLoaded" ColumnDefinitions="4,20,46,*,68,108,200,187,168,32">
+                <!-- Row 0 is the row's controls, row 1 the agent's status under them; the Start check box spans both (#388). -->
+                <Grid RowDefinitions="Auto,Auto">
+                <!-- #388: the Start check box is centred on the whole row, also while the agent's status or question unfolds under it.
+                     The grid has no background, so it takes no clicks outside the check box; it comes first, so the
+                     check box keeps its place in the tab order and the grid under it leaves column 2 free. -->
+                <Grid Grid.Row="0" Grid.RowSpan="2" Classes="project-columns" Loaded="OnProjectGridLoaded" ColumnDefinitions="4,20,46,*,68,108,200,187,168,32">
+                  <CheckBox Grid.Column="2" IsChecked="{Binding Enabled, Mode=OneWay}" Click="OnEnabledClick" Classes.alive="{Binding IsAlive}" AutomationProperties.Name="{Binding OpenTip}"
+                            VerticalAlignment="Center" MinWidth="0" ToolTip.Tip="{Binding OpenTip}" />
+                </Grid>
+                <Grid Grid.Row="0" Classes="project-columns" Loaded="OnProjectGridLoaded" ColumnDefinitions="4,20,46,*,68,108,200,187,168,32">
                   <!-- A project's colour stripe; in a group the segment draws it instead, joined across the rows (#196). -->
                   <Border Grid.Column="0" Background="{Binding ColorBrush}" CornerRadius="{StaticResource RadiusSmall}" IsVisible="{Binding !OnCard}" />
                   <Border Grid.Column="1" Classes="grip" PointerPressed="OnTabDragStart"
@@ -308,8 +316,7 @@
                     <Path Data="{StaticResource GripIcon}" />
                   </Border>
 
-                  <CheckBox Grid.Column="2" IsChecked="{Binding Enabled, Mode=OneWay}" Click="OnEnabledClick" Classes.alive="{Binding IsAlive}" AutomationProperties.Name="{Binding OpenTip}"
-                            VerticalAlignment="Center" MinWidth="0" ToolTip.Tip="{Binding OpenTip}" />
+                  <!-- Column 2 (Start) is left free here: its check box spans the whole row, see above (#388). -->
 
                   <!-- No indent (#196): every name starts at the same x. The project has its name as text and the folder; a
                        subtab has an editable name and × in the folder's place. Only the name dims on an unticked row; the
@@ -563,7 +570,7 @@
                 <!-- The agent's latest status from the tab status channel (#249): a block under the row, up to two lines, cut with "…"; the
                      tooltip has the whole text and when it was reported. Only while the CLI runs and the setting is on. It unfolds and
                      folds away (#292, ExpandPanel) and lies on the row's group card: its subtab group's, or a card of its own. -->
-                <local:ExpandPanel Classes="agent-status-expand" IsExpanded="{Binding ShowAgentStatus}" IsOpen="{Binding AgentStatusOpen, Mode=OneWayToSource}">
+                <local:ExpandPanel Grid.Row="1" Classes="agent-status-expand" IsExpanded="{Binding ShowAgentStatus}" IsOpen="{Binding AgentStatusOpen, Mode=OneWayToSource}">
                 <Grid Classes="project-columns" Loaded="OnProjectGridLoaded" ColumnDefinitions="4,20,46,*,68,108,200,187,168,32" Margin="0,0,0,2">
                   <Panel Grid.Column="3" Grid.ColumnSpan="6" Margin="0,2,12,0">
                     <!-- A stale status (#288) is dimmed and shows its age at the right, outside the text that "…" may cut. -->
@@ -583,7 +590,7 @@
                   </Panel>
                 </Grid>
                 </local:ExpandPanel>
-                </StackPanel>
+                </Grid>
               </Border>
               <!-- The group's stripe, continuous across its segments; drawn over the row so its hover cannot hide it. -->
               <Border Classes="segment-stripe" Background="{Binding GroupColorBrush}" IsVisible="{Binding OnCard}" />

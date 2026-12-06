@@ -204,7 +204,7 @@ public sealed class MainListTests : IDisposable
         while (!File.Exists(Path.Combine(root.FullName, "BoosterAI.slnx"))) root = root.Parent!;
         var xaml = File.ReadAllText(Path.Combine(root.FullName, "src", "BoosterAI", "MainWindow.axaml"));
         var grids = System.Text.RegularExpressions.Regex.Matches(xaml, "Classes=\"project-columns\"[^>]*ColumnDefinitions=\"([^\"]+)\"");
-        Assert.Equal(3, grids.Count); // header, row, agent status line
+        Assert.Equal(4, grids.Count); // header, row's Start check box spanning the row (#388), row, agent status line
         Assert.All(grids, m => Assert.Equal(MainWindow.ProjectColumns(1100, orchestra: true), m.Groups[1].Value));
         Assert.Contains("Text=\"{local:T col.usage}\"", xaml);
         Loc.Use("sv");
