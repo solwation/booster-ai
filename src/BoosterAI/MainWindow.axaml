@@ -61,6 +61,45 @@
 
     <!-- Banners. At most one action among them is primary (MainViewModel.PrimaryBanner); the rest are secondary. -->
     <StackPanel Grid.Row="1">
+    <!-- WSL did not answer before a start (#389): nothing started; the cause, Restart WSL (confirmed first), Try again and the
+         copyable diagnostic (WslDownViewModel). While WSL restarts, its progress replaces the actions. -->
+    <Border Classes="update danger" IsVisible="{Binding WslDown.IsVisible}" Margin="0,0,0,14">
+      <Grid ColumnDefinitions="Auto,*,Auto,Auto" RowDefinitions="Auto,Auto">
+        <Path Grid.Column="0" Data="{StaticResource WarningIcon}" Width="15" Height="15" Stretch="Uniform" StrokeThickness="1.5"
+              StrokeLineCap="Round" StrokeJoin="Round" Stroke="{DynamicResource DangerBrush}" VerticalAlignment="Center" Margin="0,0,10,0" />
+        <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+          <SelectableTextBlock Classes="body-small" Text="{Binding WslDown.Text}" TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}"
+                               AutomationProperties.LiveSetting="Assertive" />
+          <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding WslDown.IsRestarting}" Margin="0,4,0,0">
+            <ProgressBar IsIndeterminate="True" Width="80" Height="4" MinHeight="4" MinWidth="0" VerticalAlignment="Center"
+                         AutomationProperties.Name="{Binding WslDown.Progress}" />
+            <TextBlock Classes="caption" Text="{Binding WslDown.Progress}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"
+                       AutomationProperties.LiveSetting="Polite" />
+          </StackPanel>
+          <Button Classes="link" Click="OnWslDownDetails" IsVisible="{Binding WslDown.HasDiagnostics}" Padding="0" Margin="0,2,0,0"
+                  HorizontalAlignment="Left" AutomationProperties.Name="{Binding WslDown.DiagnosticsLabel}">
+            <TextBlock Classes="caption" Text="{Binding WslDown.DiagnosticsLabel}" />
+          </Button>
+        </StackPanel>
+        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" Margin="16,0,0,0" VerticalAlignment="Center" IsEnabled="{Binding WslDown.CanAct}">
+          <Button Classes.primary="{Binding WslDownPrimary}" Content="{local:T wslDown.restart}" Click="OnWslDownRestart" Padding="14,6"
+                  ToolTip.Tip="{local:T wslDown.restart.tip}" />
+          <Button Content="{local:T wslDown.retry}" Click="OnWslDownRetry" Padding="14,6" ToolTip.Tip="{local:T wslDown.retry.tip}" />
+          <Button Content="{local:T wslDown.copy}" Click="OnWslDownCopy" IsVisible="{Binding WslDown.HasDiagnostics}" Padding="14,6" />
+        </StackPanel>
+        <Button Grid.Column="3" Classes="icon" Click="OnWslDownClose" Margin="10,0,-4,0" VerticalAlignment="Center" IsEnabled="{Binding WslDown.CanAct}"
+                ToolTip.Tip="{local:T wslDown.close}" AutomationProperties.Name="{local:T wslDown.close}">
+          <Path Data="{StaticResource CloseIcon}" />
+        </Button>
+        <Border Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="3" IsVisible="{Binding WslDown.ShowDiagnostics}" Margin="0,10,0,0" Padding="10,8"
+                CornerRadius="{StaticResource RadiusMedium}" Background="{DynamicResource SurfaceBrush}" MaxHeight="220">
+          <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
+            <SelectableTextBlock Classes="caption" Text="{Binding WslDown.Diagnostics}" FontFamily="{StaticResource MonoFont}" />
+          </ScrollViewer>
+        </Border>
+      </Grid>
+    </Border>
+
     <!-- Error (#153): the cause in one sentence, one or two recovery actions and a close button (ErrorBannerViewModel). -->
     <Border Classes="update danger" IsVisible="{Binding Error.IsVisible}" Margin="0,0,0,14">
       <Grid ColumnDefinitions="Auto,*,Auto,Auto">

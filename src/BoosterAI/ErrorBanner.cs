@@ -161,7 +161,7 @@ public sealed class ErrorBannerViewModel : Observable
 }
 
 /// <summary>The banners at the top of the main window that can carry its one primary button.</summary>
-public enum PrimaryBanner { None, Error, Update, Denial, Wsl, Missing, Optimization }
+public enum PrimaryBanner { None, Error, Update, Denial, Wsl, Missing, Optimization, WslDown }
 
 public sealed partial class MainViewModel
 {
@@ -180,7 +180,7 @@ public sealed partial class MainViewModel
         {
             if (!Set(ref _primaryBanner, value)) return;
             Error.FirstIsPrimary = value == PrimaryBanner.Error;
-            foreach (var n in new[] { nameof(UpdatePrimary), nameof(UpdatePagePrimary), nameof(DenialPrimary), nameof(WslPrimary), nameof(MissingPrimary), nameof(OptimizationPrimary) })
+            foreach (var n in new[] { nameof(WslDownPrimary), nameof(UpdatePrimary), nameof(UpdatePagePrimary), nameof(DenialPrimary), nameof(WslPrimary), nameof(MissingPrimary), nameof(OptimizationPrimary) })
                 Raise(n);
         }
     }
@@ -203,13 +203,15 @@ public sealed partial class MainViewModel
         : optimization ? PrimaryBanner.Optimization
         : PrimaryBanner.None;
 
-    private void RefreshPrimary() => PrimaryBanner = ChoosePrimary(!HasTabs, Error.IsVisible,
+    // WSL not answering before a start (#389) blocks every start, so its Restart WSL comes first.
+    private void RefreshPrimary() => PrimaryBanner = WslDown.IsVisible && WslDown.CanAct ? PrimaryBanner.WslDown : ChoosePrimary(!HasTabs, Error.IsVisible,
         Update.IsVisible && (Update.ShowInstall || Update.ShowRetry || Update.ShowPage), Denial.IsVisible, Setup.WslVisible && Setup.CanInstallWsl,
         Setup.MissingVisible ? Setup.Missing.Count : 0, Optimization.BannerVisible);
 
     private void WatchBanners()
     {
         Error.PropertyChanged += (_, _) => RefreshPrimary();
+        WslDown.PropertyChanged += (_, _) => RefreshPrimary();
         Update.PropertyChanged += (_, e) => { RefreshPrimary(); if (e.PropertyName == nameof(UpdateViewModel.ShowRetry)) Raise(nameof(UpdatePagePrimary)); };
         Denial.PropertyChanged += (_, _) => RefreshPrimary();
         Setup.PropertyChanged += (_, _) => RefreshPrimary();

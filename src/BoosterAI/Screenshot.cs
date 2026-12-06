@@ -8,7 +8,7 @@ using Avalonia.Threading;
 namespace BoosterAI;
 
 /// <summary>
-/// <c>--screenshot file.png [--window main|local-model|local-models|close|settings|install|import|restart|remove-project|close-tab|alias|wsl-shutdown|limit-reset|switch|handoff|resume|switch-unknown|auto-switch|memory-reclaim|agent-yolo|wsl|unsaved|setup|releases|uninstall] [--theme light|dark] [--config file.json] [--fake-update [manual:]0.3.0] [--fake-update-phase downloading|unknown-size|stalled|installing|restarting|failed|network|done|not-applied] [--fake-status [error:]text] [--fake-denied] [--fake-changed] [--fake-restartable N] [--fake-peek [N]] [--fake-peek-pinned] [--fake-show-unknown] [--fake-setup [cli|wsl|alias]] [--fake-long-status] [--check-clipping] [--fake-agent-list [N]] [--fake-command-list [N]] [--fake-new-subtab] [--fake-row-menu [N]] [--fake-rename [N]] [--fake-memory-reclaim gradual|dropcache|disabled|other|old|unknown] [--fake-limits] [--fake-limit-change [seconds]] [--fake-quota] [--fake-dots] [--fake-resources] [--fake-channel status|question|answered|stale-status] [--fake-save-notice] [--fake-credits [reset]] [--fake-balance] [--fake-approval] [--fake-focus] [--fake-restarting] [--fake-usage-history] [--fake-usage-view [N]] [--fake-chart-hover F] [--anim-time ms]</c>:
+/// <c>--screenshot file.png [--window main|local-model|local-models|close|settings|install|import|restart|remove-project|close-tab|alias|wsl-shutdown|wsl-restart|limit-reset|switch|handoff|resume|switch-unknown|auto-switch|memory-reclaim|agent-yolo|wsl|unsaved|setup|releases|uninstall] [--theme light|dark] [--config file.json] [--fake-update [manual:]0.3.0] [--fake-update-phase downloading|unknown-size|stalled|installing|restarting|failed|network|done|not-applied] [--fake-status [error:]text] [--fake-denied] [--fake-changed] [--fake-restartable N] [--fake-peek [N]] [--fake-peek-pinned] [--fake-show-unknown] [--fake-setup [cli|wsl|alias]] [--fake-long-status] [--check-clipping] [--fake-agent-list [N]] [--fake-command-list [N]] [--fake-new-subtab] [--fake-row-menu [N]] [--fake-rename [N]] [--fake-memory-reclaim gradual|dropcache|disabled|other|old|unknown] [--fake-limits] [--fake-limit-change [seconds]] [--fake-quota] [--fake-dots] [--fake-resources] [--fake-channel status|question|answered|stale-status] [--fake-save-notice] [--fake-credits [reset]] [--fake-balance] [--fake-approval] [--fake-focus] [--fake-restarting] [--fake-wsl-down] [--fake-usage-history] [--fake-usage-view [N]] [--fake-chart-hover F] [--anim-time ms]</c>:
 /// renders a window with Avalonia's headless Skia platform. Nothing is shown on the desktop and no
 /// focus changes. The window frame (title bar) is not drawn; only the client area.
 /// </summary>
@@ -209,6 +209,7 @@ internal static class Screenshot
             ["close-tab"] = (o, vm, app) => new ConfirmCloseTabWindow(CloseTabQuestion.For(vm.Tabs.First(t => t.IsActiveForClose), vm.Tabs)),
             ["alias"] = (o, vm, app) => ConfirmSetupWindow.Aliases(["claude", "codex"]),
             ["wsl-shutdown"] = (o, vm, app) => ConfirmSetupWindow.ShutdownWsl(),
+            ["wsl-restart"] = (o, vm, app) => ConfirmSetupWindow.ShutdownWsl(rescue: true),
             ["limit-reset"] = (o, vm, app) => ConfirmSetupWindow.UseReset("Work", 2),
             ["switch"] = (o, vm, app) => new ConfirmChoiceWindow(ChoiceQuestion.Switch(vm.SampleSwitchOffer(), vm.AsksSwitchHandoff)),
             ["handoff"] = (o, vm, app) => new ConfirmChoiceWindow(ChoiceQuestion.SendContext(vm.SampleHandoffTab())),
@@ -274,6 +275,8 @@ internal static class Screenshot
         if (Value(Environment.GetCommandLineArgs(), "--fake-update-phase") is { } phase) vm.Update.ShowFakePhase(phase, o.FakeUpdate ?? "0.3.0");
         // --fake-starting (#383): Start all waiting for WSL, with its progress line and the button turned off; nothing starts.
         if (Environment.GetCommandLineArgs().Contains("--fake-starting")) vm.ShowSampleStarting();
+        // --fake-wsl-down (#389): a start blocked because WSL did not answer, with the banner, its actions and an invented diagnostic.
+        if (Environment.GetCommandLineArgs().Contains("--fake-wsl-down")) vm.ShowSampleWslDown();
         // --fake-denied shows the first tab with a denied agy command and the allow-rule offer.
         if (o.FakeDenied) vm.ShowSampleDenial();
         // --fake-changed: the first AI tab runs a turn with another model than the chosen one (--window restart implies it).

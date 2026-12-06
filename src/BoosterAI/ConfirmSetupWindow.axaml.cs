@@ -25,9 +25,10 @@ public partial class ConfirmSetupWindow : ZoomableWindow
         Loc.Get("setupConfirm.wsl.code"), Prerequisites.WslInstall.Exe + " " + string.Join(' ', Prerequisites.WslInstall.Args.Select(a => a.Contains(' ') ? $"\"{a}\"" : a)),
         Loc.Get("setupConfirm.wsl.detail"), Loc.Get("setupConfirm.wsl.button"), Loc.Get("cancel"));
 
-    public static ConfirmSetupWindow ShutdownWsl() => new(Loc.Get("shutdownWsl.heading"), Loc.Get("shutdownWsl.body"),
-        Loc.Get("shutdownWsl.code"), "wsl --shutdown", Loc.Get("shutdownWsl.detail"),
-        Loc.Get("settings.optimization.restartWsl"), Loc.Get("cancel"));
+    /// <remarks><paramref name="rescue"/>: Restart WSL in the banner when WSL did not answer before a start (#389).</remarks>
+    public static ConfirmSetupWindow ShutdownWsl(bool rescue = false) => new(Loc.Get(rescue ? "wslDown.confirm.heading" : "shutdownWsl.heading"),
+        Loc.Get("shutdownWsl.body"), Loc.Get("shutdownWsl.code"), "wsl --shutdown", Loc.Get(rescue ? "wslDown.confirm.detail" : "shutdownWsl.detail"),
+        Loc.Get(rescue ? "wslDown.confirm.button" : "settings.optimization.restartWsl"), Loc.Get("cancel"));
 
     /// <summary>
     /// Confirms an autoMemoryReclaim edit (#183): the exact lines removed and added, the file, and that it takes effect

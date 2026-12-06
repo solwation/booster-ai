@@ -27,6 +27,9 @@ internal static class TestTerminal
     internal static void Install()
     {
         TestConfig.Install();
+        // #389: no test reaches the real WSL check or wsl --shutdown (which would end every WSL session on the host).
+        MainViewModel.DefaultProbeWsl = null;
+        MainViewModel.DefaultShutdownWsl = () => throw new InvalidOperationException("a test ran the real wsl --shutdown");
         Launcher.OpenTerminal = r =>
         {
             if (r.Tabs.Any(t => t.Name.StartsWith(FailPrefix, StringComparison.Ordinal)))

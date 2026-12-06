@@ -2224,10 +2224,24 @@ public sealed partial class MainViewModel : Observable, IDisposable
             ? ResumeCandidates().ToDictionary(c => c.TabId) : null;
         // Running tabs joined from an earlier BoosterAI run keep their window: new tabs open next to them.
         var plan = PrepareStart(cfg, rows, _session?.WindowName, context: context);
+        // WSL is checked first, in the same blocking part (#389): when it does not answer, no tab starts.
+        var check = WslCheckFor(rows.Count);
         IsStarting = true;
         string error;
-        try { error = FinishStart(plan, await run(() => RunStart(plan))); }
+        StartOutcome outcome;
+        try
+        {
+            outcome = await run(() => check?.Invoke() is { Ok: false } down ? new StartOutcome(plan.Session, new Dictionary<TabConfig, TabTrack?>(), "", down) : RunStart(plan));
+            error = outcome.WslDown is null ? FinishStart(plan, outcome) : "";
+        }
         finally { IsStarting = false; }
+        if (outcome.WslDown is { } wsl)
+        {
+            Save();
+            ShowWslDown(wsl, () => { if (LaunchFromWindow is { } again) again(); else Launch(withContext); });
+            return false;
+        }
+        if (check is not null) WslDown.Hide();
         // Consume an accepted or declined offer. If the copy failed, keep the offer for a later start (#379).
         if (error == "")
         {
@@ -2582,8 +2596,8 @@ public sealed partial class MainViewModel : Observable, IDisposable
             }
         }
         // Closed tabs open again together, in one new window, instead of one window per tab; continued ones in their own call.
-        RestartClosed(closed);
-        RestartClosed(continued, resume: true);
+        // One WSL check for both (#389), so the second does not find the first one's check still running.
+        ReopenWhenWslAnswers([(closed, false), (continued, true)]);
         foreach (var t in plan.Busy)
             if (busy == RestartChoice.WhenIdle) t.PendingRestart = true; else RestartChanged(t);
     }
@@ -2655,9 +2669,13 @@ public sealed partial class MainViewModel : Observable, IDisposable
         var config = tab.ToConfig(forLaunch: true);
         config.Enabled = true;
         var cfg = new AppConfig { WslDistro = _cfg.WslDistro, LinuxTerminal = _cfg.LinuxTerminal, ZoomPercent = _cfg.ZoomPercent, Tabs = [config] };
-        var error = Start(cfg, [(tab, config)], _session?.WindowName);
-        Save();
-        ShowLaunchOutcome(error, cfg.Tabs, () => { if (success == "") StartTab(tab); else StartTicked(tab); }, success);
+        void Retry() { if (success == "") StartTab(tab); else StartTicked(tab); }
+        StartWhenWslAnswers(1, () =>
+        {
+            var error = Start(cfg, [(tab, config)], _session?.WindowName);
+            Save();
+            ShowLaunchOutcome(error, cfg.Tabs, Retry, success);
+        }, Retry);
     }
 
     /// <summary>An in-place restart starts the CLI with the current settings, like a new start (#291: recorded with SaveFlags).</summary>
@@ -2781,9 +2799,19 @@ public sealed partial class MainViewModel : Observable, IDisposable
         return copy;
     }
 
-    private void RestartClosed(IReadOnlyList<(TabViewModel Row, TabConfig Tab)> rows, bool resume = false)
+    private void RestartClosed(IReadOnlyList<(TabViewModel Row, TabConfig Tab)> rows, bool resume = false) => ReopenWhenWslAnswers([(rows, resume)]);
+
+    /// <summary>Opens closed tabs again, each group in one call, once WSL answered the check before the start (#389).</summary>
+    private void ReopenWhenWslAnswers(IReadOnlyList<(IReadOnlyList<(TabViewModel Row, TabConfig Tab)> Rows, bool Resume)> groups)
     {
-        if (rows.Count == 0) return;
+        groups = groups.Where(g => g.Rows.Count > 0).ToList();
+        if (groups.Count == 0) return;
+        StartWhenWslAnswers(groups.Sum(g => g.Rows.Count), () => { foreach (var (rows, resume) in groups) ReopenClosed(rows, resume); },
+            () => ReopenWhenWslAnswers(groups));
+    }
+
+    private void ReopenClosed(IReadOnlyList<(TabViewModel Row, TabConfig Tab)> rows, bool resume)
+    {
         rows = rows.Select(r => (r.Row, WithCurrentCompact(r.Tab))).ToList();
         var cfg = new AppConfig { WslDistro = _cfg.WslDistro, LinuxTerminal = _cfg.LinuxTerminal, ZoomPercent = _cfg.ZoomPercent, Tabs = rows.Select(r => r.Tab).ToList() };
         var error = Start(cfg, rows, _session?.WindowName, resume);
@@ -2836,7 +2864,8 @@ public sealed partial class MainViewModel : Observable, IDisposable
         bool StatusChannel);
 
     /// <summary>A start's blocking part's result: the session (null when it could not be made), each tab's track and the error ("" on success).</summary>
-    internal sealed record StartOutcome(TabSession? Session, IReadOnlyDictionary<TabConfig, TabTrack?> Tracks, string Error);
+    /// <remarks><paramref name="WslDown"/>: WSL did not answer the check before the start (#389), so nothing was started.</remarks>
+    internal sealed record StartOutcome(TabSession? Session, IReadOnlyDictionary<TabConfig, TabTrack?> Tracks, string Error, WslProbeOutcome? WslDown = null);
 
     private StartPlan PrepareStart(AppConfig cfg, IReadOnlyList<(TabViewModel Row, TabConfig Tab)> rows, string? window, bool resume = false,
         IReadOnlyDictionary<string, ResumeCandidate>? context = null)
