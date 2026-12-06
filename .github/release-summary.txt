@@ -1,13 +1,20 @@
-version: 0.75.0
-sv: Terminalvyn visar agentens status och frågor som du svarar på direkt, och det du skriver syns snabbare.
-en: The terminal view shows the agent's status and questions you answer in place, and what you type shows sooner.
+version: 0.76.0
+sv: Flikar startar inte när WSL inte svarar: du får orsak, Starta om WSL och diagnostik. Ctrl+Tab fungerar från huvudsidan.
+en: Tabs don't start when WSL doesn't answer: you get the cause, Restart WSL and diagnostics. Ctrl+Tab works from the main page.
 
-feature: 386
-title.sv: Terminalvyn: agentens status och frågor
-title.en: Terminal view: the agent's status and questions
-howto.sv: Öppna en fliks terminal i BoosterAI. Under terminalen står agentens senaste status, och en öppen fråga besvaras direkt med knapparna eller ett eget svar. Tangenterna går till agenten tills du klickar i frågan; Esc går tillbaka till terminalen. Det du skriver syns nu i vyn inom några hundradelar.
-howto.en: Open a tab's terminal in BoosterAI. Below the terminal is the agent's latest status, and an open question is answered in place with its buttons or your own answer. Keys go to the agent until you click the question; Esc returns to the terminal. What you type now shows in the view within a few hundredths of a second.
-image.sv: releases/0.75.0/terminal-sv.png
-image.en: releases/0.75.0/terminal-en.png
+feature: 389
+title.sv: WSL kontrolleras före start
+title.en: WSL is checked before a start
+howto.sv: Tryck Starta alla eller starta en flik. Svarar inte WSL startas ingen flik; bannern visar orsaken och erbjuder Starta om WSL …, Försök igen och Kopiera diagnostik.
+howto.en: Press Start all or start a tab. When WSL does not answer, no tab starts; the banner shows the cause and offers Restart WSL …, Try again and Copy diagnostics.
+image.sv: releases/0.76.0/wsl-check-sv.png
+image.en: releases/0.76.0/wsl-check-en.png
+docs: DETAILS.md#wsl-check-before-a-start
+
+feature: 387
+title.sv: Ctrl+Tab från huvudsidan
+title.en: Ctrl+Tab from the main page
+howto.sv: Tryck Ctrl+Tab på huvudsidan för att öppna den första flikens terminal. Ctrl+Tab och Ctrl+Shift+Tab går runt mellan flikarna, och huvudsidan med alla flikar ligger mellan den sista och den första.
+howto.en: Press Ctrl+Tab on the main page to open the first tab's terminal. Ctrl+Tab and Ctrl+Shift+Tab cycle through the tabs, with the main page of all tabs between the last and the first.
 docs: DETAILS.md#terminal-view-in-boosterai
 topic: terminal-view

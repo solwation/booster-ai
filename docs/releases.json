@@ -1,6 +1,54 @@
 {
   "releases": [
     {
+      "version": "0.76.0",
+      "date": "2026-12-06",
+      "previous": "0.75.0",
+      "summary": {
+        "sv": "Flikar startar inte när WSL inte svarar: du får orsak, Starta om WSL och diagnostik. Ctrl+Tab fungerar från huvudsidan.",
+        "en": "Tabs don't start when WSL doesn't answer: you get the cause, Restart WSL and diagnostics. Ctrl+Tab works from the main page."
+      },
+      "features": [
+        {
+          "issue": 389,
+          "title": {
+            "sv": "WSL kontrolleras före start",
+            "en": "WSL is checked before a start"
+          },
+          "howto": {
+            "sv": "Tryck Starta alla eller starta en flik. Svarar inte WSL startas ingen flik; bannern visar orsaken och erbjuder Starta om WSL …, Försök igen och Kopiera diagnostik.",
+            "en": "Press Start all or start a tab. When WSL does not answer, no tab starts; the banner shows the cause and offers Restart WSL …, Try again and Copy diagnostics."
+          },
+          "docs": "DETAILS.md#wsl-check-before-a-start",
+          "image": {
+            "sv": "releases/0.76.0/wsl-check-sv.png",
+            "en": "releases/0.76.0/wsl-check-en.png"
+          }
+        },
+        {
+          "issue": 387,
+          "title": {
+            "sv": "Ctrl+Tab från huvudsidan",
+            "en": "Ctrl+Tab from the main page"
+          },
+          "howto": {
+            "sv": "Tryck Ctrl+Tab på huvudsidan för att öppna den första flikens terminal. Ctrl+Tab och Ctrl+Shift+Tab går runt mellan flikarna, och huvudsidan med alla flikar ligger mellan den sista och den första.",
+            "en": "Press Ctrl+Tab on the main page to open the first tab's terminal. Ctrl+Tab and Ctrl+Shift+Tab cycle through the tabs, with the main page of all tabs between the last and the first."
+          },
+          "docs": "DETAILS.md#terminal-view-in-boosterai",
+          "topic": "terminal-view"
+        }
+      ],
+      "changes": [
+        "Document the WSL check before a start in README and DETAILS (#389)",
+        "Centre the tab row's drag grip on the whole row too (#388)",
+        "Centre the tab row's Start check box on the whole row (#388)",
+        "Use \\n line ends in the WSL diagnostic report on every platform (#389)",
+        "Check WSL before WSL tabs start and offer Restart WSL when it does not answer (#389)",
+        "Ctrl+Tab from the main page, with the main page in the tab cycle (#387)"
+      ]
+    },
+    {
       "version": "0.75.0",
       "date": "2026-12-05",
       "previous": "0.74.0",
