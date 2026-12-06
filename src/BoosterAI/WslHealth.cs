@@ -100,23 +100,23 @@ public static partial class WslHealth
 
     /// <summary>
     /// The copyable report: when, the distribution, the check's result and time, then each diagnostic command with its time,
-    /// exit code and output (or that it did not answer).
+    /// exit code and output (or that it did not answer). Lines end in \n on every platform, like the cleaned wsl.exe output.
     /// </summary>
     public static string Report(WslProbeOutcome probe, IEnumerable<(string Command, WslCommandResult Result)> commands, DateTime now)
     {
         var b = new StringBuilder();
-        b.AppendLine(Loc.Format("wslDown.report.title", now.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture)));
-        b.AppendLine(Loc.Format("wslDown.report.distro", probe.Distro));
-        b.AppendLine(Loc.Format("wslDown.report.check", "wsl.exe " + string.Join(' ', ProbeArgs(probe.Distro)), probe.Cause, Seconds(probe.Elapsed)));
+        b.Append(Loc.Format("wslDown.report.title", now.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture))).Append('\n');
+        b.Append(Loc.Format("wslDown.report.distro", probe.Distro)).Append('\n');
+        b.Append(Loc.Format("wslDown.report.check", "wsl.exe " + string.Join(' ', ProbeArgs(probe.Distro)), probe.Cause, Seconds(probe.Elapsed))).Append('\n');
         foreach (var (command, r) in commands)
         {
-            b.AppendLine();
+            b.Append('\n');
             var status = !r.Started ? Loc.Get("wslDown.report.notStarted")
                 : r.TimedOut ? Loc.Format("wslDown.report.timedOut", Seconds(r.Elapsed))
                 : Loc.Format("wslDown.report.exit", ExitCodeText(r.ExitCode), Seconds(r.Elapsed));
-            b.AppendLine($"$ {command} ({status})");
+            b.Append($"$ {command} ({status})").Append('\n');
             var output = Clean(r.Output);
-            if (output != "") b.AppendLine(output.Length > 4000 ? output[..4000] + " …" : output);
+            if (output != "") b.Append(output.Length > 4000 ? output[..4000] + " …" : output).Append('\n');
         }
         return b.ToString().TrimEnd();
     }
