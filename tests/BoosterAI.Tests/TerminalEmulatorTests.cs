@@ -265,31 +265,54 @@ public sealed class TerminalEmulatorTests
         Assert.Equal(step, TerminalInput.TabStep(key, modifiers));
 
     [Theory]
-    // a b c d e; b and d have no terminal.
+    // The cycle (#387): main page (null), a, c, e; b and d have no terminal.
+    [InlineData(null, 1, "a")]  // the main page opens the first tab with a terminal
+    [InlineData(null, -1, "e")] // or the last
     [InlineData("a", 1, "c")]
     [InlineData("c", 1, "e")]
-    [InlineData("e", 1, "a")]  // round from the last to the first
-    [InlineData("a", -1, "e")] // and from the first to the last
+    [InlineData("e", 1, null)]  // from the last back to the main page
+    [InlineData("a", -1, null)] // and from the first
     [InlineData("e", -1, "c")]
+    [InlineData("c", -1, "a")]
     [InlineData("b", 1, "c")]  // from a tab that has none (it lost its terminal while shown)
     [InlineData("b", -1, "a")]
-    [InlineData("x", 1, "a")]  // a tab no longer listed: from the start
-    [InlineData("x", -1, "e")] // or the end
-    public void TheTabStepSkipsTabsWithoutATerminalAndGoesRound(string current, int step, string expected)
+    [InlineData("d", 1, "e")]
+    [InlineData("x", 1, "a")]  // a tab no longer listed counts as the main page
+    [InlineData("x", -1, "e")]
+    public void TheTabStepWalksTheMainPageAndTheTabsWithATerminal(string? current, int step, string? expected)
     {
         string[] tabs = ["a", "b", "c", "d", "e"];
         Assert.Equal(expected, TerminalInput.StepTab(tabs, current, step, t => t is not ("b" or "d")));
     }
 
     [Fact]
-    public void TheTabStepFindsNothingWithoutAnotherTerminal()
+    public void TheTabStepWalksTheWholeCycleBothWays()
+    {
+        string[] tabs = ["a", "b", "c"];
+        string? at = null;
+        var forward = new List<string?>();
+        for (var i = 0; i < 6; i++) forward.Add(at = TerminalInput.StepTab(tabs, at, 1, _ => true));
+        Assert.Equal(["a", "b", "c", null, "a", "b"], forward);
+        at = null;
+        var back = new List<string?>();
+        for (var i = 0; i < 6; i++) back.Add(at = TerminalInput.StepTab(tabs, at, -1, _ => true));
+        Assert.Equal(["c", "b", "a", null, "c", "b"], back);
+    }
+
+    [Fact]
+    public void TheTabStepWithoutAnotherTerminalGoesToTheMainPage()
     {
         string[] tabs = ["a", "b"];
+        // The only tab with a terminal: both ways lead to the main page.
         Assert.Null(TerminalInput.StepTab(tabs, "a", 1, t => t == "a"));
         Assert.Null(TerminalInput.StepTab(tabs, "a", -1, t => t == "a"));
+        // The main page without a tab with a terminal stays (the shortcut does nothing there).
+        Assert.Null(TerminalInput.StepTab(tabs, null, 1, _ => false));
+        Assert.Null(TerminalInput.StepTab(tabs, null, -1, _ => false));
+        Assert.Null(TerminalInput.StepTab(Array.Empty<string>(), null, 1, _ => true));
         Assert.Null(TerminalInput.StepTab(Array.Empty<string>(), "a", 1, _ => true));
         Assert.Equal("b", TerminalInput.StepTab(tabs, "a", 1, _ => true));
-        Assert.Equal("b", TerminalInput.StepTab(tabs, "a", -1, _ => true));
+        Assert.Null(TerminalInput.StepTab(tabs, "a", -1, _ => true));
     }
 
     [Fact]

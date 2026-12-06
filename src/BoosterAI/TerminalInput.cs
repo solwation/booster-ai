@@ -73,8 +73,8 @@ public static class TerminalInput
     }
 
     /// <summary>
-    /// The view's own tab switch (#380): -1 for the previous tab with a terminal (Ctrl+PageUp, Ctrl+Shift+Tab), +1 for the next
-    /// (Ctrl+PageDown, Ctrl+Tab), 0 for every other key, which goes to the agent. Not Alt+Left/Right: Claude Code, Codex, Gemini CLI
+    /// The tab switch (#380, #387): -1 for the previous step in <see cref="StepTab{T}"/>'s cycle (Ctrl+PageUp, Ctrl+Shift+Tab), +1
+    /// for the next (Ctrl+PageDown, Ctrl+Tab), 0 for every other key, which goes to the agent. Not Alt+Left/Right: Claude Code, Codex, Gemini CLI
     /// and bash's readline all move a word with them. Ctrl+PageUp/PageDown is bound in none of them, and Ctrl+Tab and Ctrl+Shift+Tab
     /// are Windows Terminal's and the browsers' tab keys (they would otherwise reach the agent as a plain Tab and Shift+Tab).
     /// </summary>
@@ -88,20 +88,24 @@ public static class TerminalInput
     };
 
     /// <summary>
-    /// The tab <paramref name="step"/> places from <paramref name="current"/> in <paramref name="tabs"/> (the main list's order) that
-    /// <paramref name="eligible"/> accepts, going round from the last to the first and back; null when no other tab is eligible.
+    /// The cycle the tab shortcut walks (#380, #387): the main page, then the tabs in <paramref name="tabs"/> (the main list's order)
+    /// that <paramref name="eligible"/> accepts, and round. Returns the tab <paramref name="step"/> places from
+    /// <paramref name="current"/>, or null for the main page; null for <paramref name="current"/> is the main page too, as is a tab
+    /// no longer listed. From the main page without an eligible tab it stays there (null), and from a tab the main page is always
+    /// one step away, so stepping off a tab never lands on that tab again.
     /// </summary>
-    public static T? StepTab<T>(IReadOnlyList<T> tabs, T current, int step, Func<T, bool> eligible) where T : class
+    public static T? StepTab<T>(IReadOnlyList<T> tabs, T? current, int step, Func<T, bool> eligible) where T : class
     {
-        var n = tabs.Count;
-        if (step == 0 || n == 0) return null;
-        var at = tabs.ToList().IndexOf(current);
-        if (at < 0) at = step > 0 ? -1 : n;
+        if (step == 0) return current;
+        // Positions 0..n: 0 is the main page, k is tabs[k - 1].
+        var n = tabs.Count + 1;
+        var at = current is null ? 0 : tabs.ToList().IndexOf(current) + 1;
         var dir = Math.Sign(step);
-        for (var i = 1; i <= n; i++)
+        for (var i = 1; i < n; i++)
         {
-            var tab = tabs[(((at + dir * i) % n) + n) % n];
-            if (!ReferenceEquals(tab, current) && eligible(tab)) return tab;
+            var pos = (((at + dir * i) % n) + n) % n;
+            if (pos == 0) return null;
+            if (eligible(tabs[pos - 1])) return tabs[pos - 1];
         }
         return null;
     }

@@ -38,6 +38,7 @@ public partial class MainWindow
         TerminalPage.SwitchRequested += tab => OpenTerminalView(tab, null);
         TerminalPage.StepRequested += StepTerminalView;
         TerminalPage.OpenInTerminalRequested += OpenInWindowsTerminal;
+        AddHandler(KeyDownEvent, OnMainPageTabKey, Avalonia.Interactivity.RoutingStrategies.Tunnel);
         Closed += (_, _) =>
         {
             _vm.EmbeddedTerminalRequested -= OnEmbeddedTerminalRequested;
@@ -65,13 +66,29 @@ public partial class MainWindow
         _vm.Tabs.Where(t => t.HasOpenTerminal || t == current).ToList();
 
     /// <summary>
-    /// The tab shortcut (#380): the previous or next tab with a terminal in the main list's order, round from the last to the first;
-    /// tabs without one are skipped. The new tab's terminal gets the keyboard (<see cref="OpenTerminalView(TabViewModel, TerminalViewModel?)"/>).
+    /// The tab shortcut (#380, #387) walks <see cref="TerminalInput.StepTab{T}"/>'s cycle: the main page, then each tab with a terminal
+    /// in the main list's order, and round, so Ctrl+Tab from the last tab and Ctrl+Shift+Tab from the first show the main page again.
+    /// A new tab's terminal gets the keyboard (<see cref="OpenTerminalView(TabViewModel, TerminalViewModel?)"/>); the main page gets
+    /// its scroll position and focus back. From the main page without a tab with a terminal it does nothing.
     /// </summary>
     internal void StepTerminalView(int step)
     {
-        if (_terminal?.Tab is { } current && TerminalInput.StepTab(_vm.Tabs, current, step, t => t.HasOpenTerminal) is { } next)
-            OpenTerminalView(next, null);
+        if (step == 0) return;
+        var current = _terminal?.Tab;
+        if (current is null && !MainPage.IsVisible) return;
+        if (TerminalInput.StepTab(_vm.Tabs, current, step, t => t.HasOpenTerminal) is { } next) OpenTerminalView(next, null);
+        else if (current is not null) CloseTerminalView();
+    }
+
+    /// <summary>
+    /// The tab shortcut on the main page (#387), taken before the focused control and Avalonia's focus traversal (which would move
+    /// the keyboard on Ctrl+Tab) see it. The terminal view takes its own (<see cref="TerminalView"/>).
+    /// </summary>
+    private void OnMainPageTabKey(object? sender, KeyEventArgs e)
+    {
+        if (_terminal is not null || !MainPage.IsVisible || TerminalInput.TabStep(e.Key, e.KeyModifiers) is not (not 0 and var step)) return;
+        e.Handled = true;
+        StepTerminalView(step);
     }
 
     /// <summary>Opens (or switches) the terminal view to <paramref name="tab"/>.</summary>

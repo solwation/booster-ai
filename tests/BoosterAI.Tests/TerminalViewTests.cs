@@ -268,7 +268,7 @@ public sealed class TerminalViewTests : IDisposable
     }
 
     [Fact]
-    public void TheTabShortcutStepsRoundTheTabsWithATerminalAndKeepsTheKeyboard()
+    public void TheTabShortcutStepsRoundTheMainPageAndTheTabsWithATerminalAndKeepsTheKeyboard()
     {
         var session = FakeMirror("hello from the agent");
         var (steps, focused, typed) = UiSession.Run(() =>
@@ -294,16 +294,18 @@ public sealed class TerminalViewTests : IDisposable
                 var steps = new List<string?>();
                 var focused = new List<bool>();
                 foreach (var (key, mods, physical) in new[] { (Key.PageDown, RawInputModifiers.Control, PhysicalKey.PageDown),
-                    (Key.PageDown, RawInputModifiers.Control, PhysicalKey.PageDown), (Key.PageUp, RawInputModifiers.Control, PhysicalKey.PageUp),
-                    (Key.Tab, RawInputModifiers.Control, PhysicalKey.Tab), (Key.Tab, RawInputModifiers.Control | RawInputModifiers.Shift, PhysicalKey.Tab),
-                    (Key.Tab, RawInputModifiers.Control, PhysicalKey.Tab) })
+                    (Key.PageDown, RawInputModifiers.Control, PhysicalKey.PageDown), (Key.PageDown, RawInputModifiers.Control, PhysicalKey.PageDown),
+                    (Key.PageUp, RawInputModifiers.Control, PhysicalKey.PageUp), (Key.Tab, RawInputModifiers.Control | RawInputModifiers.Shift, PhysicalKey.Tab),
+                    (Key.Tab, RawInputModifiers.Control, PhysicalKey.Tab), (Key.Tab, RawInputModifiers.Control, PhysicalKey.Tab) })
                 {
                     window.KeyPress(key, mods, physical, null);
                     Settle(window);
                     steps.Add(window.TerminalViewTab?.Name);
-                    // The keyboard is in the view: on the terminal when the tab shows one, else on the view itself.
+                    // The keyboard is in the view: on the terminal when the tab shows one, else on the view itself. The main page
+                    // (#387) shows instead of the view.
                     var view = window.TerminalViewControl;
-                    var target = window.TerminalModel!.HasMirror ? (InputElement)view.TerminalCanvas : view;
+                    if (window.TerminalModel is not { } model) { focused.Add(window.MainPage.IsVisible && !view.IsVisible); continue; }
+                    var target = model.HasMirror ? (InputElement)view.TerminalCanvas : view;
                     focused.Add(ReferenceEquals(window.FocusManager?.GetFocusedElement(), target));
                 }
                 // Back on Atlas: Alt+arrows still reach the agent (a word left in its prompt), as does Alt+Up.
@@ -314,7 +316,7 @@ public sealed class TerminalViewTests : IDisposable
             }
             finally { window.Close(); }
         });
-        Assert.Equal(["Cirrus", "Atlas", "Cirrus", "Atlas", "Cirrus", "Atlas"], steps);
+        Assert.Equal(["Cirrus", null, "Atlas", null, "Cirrus", null, "Atlas"], steps);
         Assert.All(focused, Assert.True);
         // Only the Alt+arrows reached the agent; no shortcut did.
         Assert.Equal("\u001b[1;3D\u001b[1;3C\u001b[1;3A", KeyBytes(typed));

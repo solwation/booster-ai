@@ -157,6 +157,45 @@ public sealed class TerminalViewMessagesTests : IDisposable
     }
 
     [Fact]
+    public void TheTabShortcutCyclesThroughTheMainPageAndTheTabsWithATerminal()
+    {
+        // #387: main page, Atlas, Boreal (Cirrus never started), round; Ctrl+PgUp/PgDn walk the same cycle.
+        var (seen, idle) = Run((window, vm, _) =>
+        {
+            Settle(window);
+            var seen = new List<string>();
+            void Press(Key key, RawInputModifiers mods, PhysicalKey physical)
+            {
+                window.KeyPress(key, mods, physical, null);
+                Settle(window);
+                seen.Add(window.TerminalViewTab?.Name ?? (window.MainPage.IsVisible ? "main" : "?"));
+            }
+            Press(Key.Tab, RawInputModifiers.Control, PhysicalKey.Tab);
+            Press(Key.Tab, RawInputModifiers.Control, PhysicalKey.Tab);
+            Press(Key.Tab, RawInputModifiers.Control, PhysicalKey.Tab);
+            Press(Key.Tab, RawInputModifiers.Control | RawInputModifiers.Shift, PhysicalKey.Tab);
+            Press(Key.PageUp, RawInputModifiers.Control, PhysicalKey.PageUp);
+            Press(Key.PageUp, RawInputModifiers.Control, PhysicalKey.PageUp);
+            Press(Key.PageDown, RawInputModifiers.Control, PhysicalKey.PageDown);
+            Press(Key.PageDown, RawInputModifiers.Control, PhysicalKey.PageDown);
+            Press(Key.PageDown, RawInputModifiers.Control, PhysicalKey.PageDown);
+            // Without a tab with a terminal the main page stays.
+            foreach (var tab in vm.Tabs.Take(2)) tab.SetState(TabState.Closed, null);
+            Settle(window);
+            var idle = new List<string>();
+            window.KeyPress(Key.Tab, RawInputModifiers.Control, PhysicalKey.Tab, null);
+            Settle(window);
+            idle.Add(window.TerminalViewTab?.Name ?? (window.MainPage.IsVisible ? "main" : "?"));
+            window.KeyPress(Key.PageUp, RawInputModifiers.Control, PhysicalKey.PageUp, null);
+            Settle(window);
+            idle.Add(window.TerminalViewTab?.Name ?? (window.MainPage.IsVisible ? "main" : "?"));
+            return (seen, idle);
+        });
+        Assert.Equal(["Atlas", "Boreal", "main", "Boreal", "Atlas", "main", "Atlas", "Boreal", "main"], seen);
+        Assert.Equal(["main", "main"], idle);
+    }
+
+    [Fact]
     public void AnOptionWritesTheAnswerFileAndTheKeyboardGoesBackToTheTerminal()
     {
         var (before, answer, after, keyboard) = Run((window, vm, session) =>
