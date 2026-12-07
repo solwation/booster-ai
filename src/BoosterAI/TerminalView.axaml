@@ -8,7 +8,7 @@
        tab (main page included, #380/#387), in multi-pane mode they move focus between panes (#399); Ctrl+Shift+A opens the agent/model
        menu, Back and Ctrl+Shift+W return to the main page (TerminalView.axaml.cs, MainWindow.Terminal.cs). -->
   <Grid RowDefinitions="Auto,*,Auto,Auto">
-    <Grid x:Name="TopRow" Grid.Row="0" ColumnDefinitions="Auto,*,Auto" Margin="0,0,0,14">
+    <Grid x:Name="TopRow" Grid.Row="0" ColumnDefinitions="Auto,*,Auto,Auto" Margin="0,0,0,14">
       <!-- #401: a square icon-only button at the header's top left, in line with the title's top; the tooltip and automation name keep the word. -->
       <Button x:Name="BackButton" Grid.Column="0" Classes="main-action secondary" Padding="0" Width="32" Height="32" VerticalAlignment="Top" Margin="0,0,10,0"
               HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
@@ -184,6 +184,12 @@
             </StackPanel>
           </Flyout>
         </Button.Flyout>
+      </Button>
+      <!-- #404: borderless fullscreen toggle (shown in fullscreen and when the window has no custom title-bar button). -->
+      <Button x:Name="FullScreenButton" Grid.Column="3" Classes="main-action secondary" Padding="0" Width="32" Height="32" VerticalAlignment="Center"
+              Margin="8,0,0,0" HorizontalContentAlignment="Center" VerticalContentAlignment="Center" Click="OnFullScreen" IsVisible="False">
+        <Path x:Name="FullScreenIconPath" Width="16" Height="16" Stretch="None" StrokeThickness="1.5"
+              StrokeLineCap="Round" StrokeJoin="Round" Stroke="{DynamicResource TextBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
       </Button>
     </Grid>
 

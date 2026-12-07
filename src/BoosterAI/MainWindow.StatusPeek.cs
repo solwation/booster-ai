@@ -99,7 +99,7 @@ public partial class MainWindow
     /// </summary>
     internal void OnStatusPeekContentKeyDown(StatusPeekView content, KeyEventArgs key)
     {
-        if (TryHandleZoomKey(key)) return;
+        if (TryHandleWindowKey(key)) return;
         if (key.Key is Key.Enter or Key.Space)
         {
             // Swallowed so it never reaches the status button again; the popup's own ↻ still answers it.
@@ -123,7 +123,7 @@ public partial class MainWindow
 
     private void OnStatusPeekKeyDown(object? sender, KeyEventArgs e)
     {
-        if (TryHandleZoomKey(e)) return;
+        if (TryHandleWindowKey(e)) return;
         if (e.Key != Key.Escape) return;
         e.Handled = true;
         CloseStatusPeek(restoreFocus: true);

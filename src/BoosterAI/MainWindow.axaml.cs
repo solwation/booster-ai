@@ -114,7 +114,7 @@ public partial class MainWindow : ZoomableWindow
         save.Tick += (_, _) => Persist();
         void Changed()
         {
-            if (!opened || !IsVisible || WindowState == WindowState.Minimized) return;
+            if (!opened || !IsVisible || WindowState is WindowState.Minimized or WindowState.FullScreen) return;
             var normal = WindowState == WindowState.Normal;
             _rememberedSize = _rememberedSize.Observe(ClientSize.Width, ClientSize.Height, normal, WindowState == WindowState.Maximized);
             if (normal && Screens.ScreenFromWindow(this) is { } screen)
@@ -129,7 +129,7 @@ public partial class MainWindow : ZoomableWindow
         {
             if (e.Property != WindowStateProperty) return;
             if (WindowState == WindowState.Minimized) Persist();
-            else Changed();
+            else if (WindowState != WindowState.FullScreen) Changed();
         };
         Closing += (_, _) => Persist();
         Closed += (_, _) => save.Stop();
@@ -141,7 +141,8 @@ public partial class MainWindow : ZoomableWindow
 
     private List<ScreenArea> ScreenAreas() => Screens.All.Select(ToArea).ToList();
 
-    internal void RestoreSizeState() => WindowState = _rememberedSize?.Maximized == true ? WindowState.Maximized : WindowState.Normal;
+    internal void RestoreSizeState() => WindowState = _wasFullScreenBeforeMinimize ? WindowState.FullScreen
+        : _rememberedSize?.Maximized == true ? WindowState.Maximized : WindowState.Normal;
 
     // Required by the XAML previewer.
     public MainWindow() : this(new MainViewModel(new AppConfig())) { }
@@ -159,6 +160,7 @@ public partial class MainWindow : ZoomableWindow
         vm.TerminalNotFound += OpenStatusPeek;
         Closed += (_, _) => vm.TerminalNotFound -= OpenStatusPeek;
         SetUpTerminalView();
+        SetUpFullScreen();
         Closed += (_, _) => vm.TabCloseNeedsAttention -= ShowTabClose;
         ActualThemeVariantChanged += (_, _) => _vm.RaiseThemeBrushes();
         PropertyChanged += OnStatusWindowVisibilityChanged;

@@ -791,6 +791,36 @@
     <Setter Property="Opacity" Value="0.45" />
   </Style>
 
+  <!-- Windows extended title-bar caption button (#404): unscaled 46 x 32 px footprint matching native Windows 11 caption buttons. -->
+  <Style Selector="Button.titlebar-button">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="CornerRadius" Value="0" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="Width" Value="46" />
+    <Setter Property="Height" Value="32" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Button.titlebar-button:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource RowHoverBrush}" />
+  </Style>
+  <Style Selector="Button.titlebar-button:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource SurfaceStrongBrush}" />
+  </Style>
+  <Style Selector="Button.titlebar-button Path">
+    <Setter Property="Width" Value="16" />
+    <Setter Property="Height" Value="16" />
+    <Setter Property="Stretch" Value="None" />
+    <Setter Property="Stroke" Value="{DynamicResource MutedBrush}" />
+    <Setter Property="StrokeThickness" Value="1.5" />
+    <Setter Property="StrokeLineCap" Value="Round" />
+    <Setter Property="StrokeJoin" Value="Round" />
+  </Style>
+  <Style Selector="Button.titlebar-button:pointerover Path, Button.titlebar-button:focus-visible Path">
+    <Setter Property="Stroke" Value="{DynamicResource TextBrush}" />
+  </Style>
+
   <!-- The drag grip (#156): focusable, so Alt+Up/Down can move its row; keyboard focus shows a ring. -->
   <Style Selector="Border.grip">
     <Setter Property="Focusable" Value="True" />

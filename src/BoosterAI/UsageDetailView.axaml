@@ -5,7 +5,7 @@
   <!-- The usage detail view (#350): replaces the main page's content in the main window for one tab's agent and account.
        Tillbaka, Backspace (outside a text field) and Esc return to the main page (UsageDetailView.axaml.cs, MainWindow.UsageDetail.cs). -->
   <Grid RowDefinitions="Auto,*">
-    <Grid Grid.Row="0" ColumnDefinitions="Auto,*" Margin="0,0,0,18">
+    <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto" Margin="0,0,0,18">
       <Button x:Name="BackButton" Grid.Column="0" Classes="main-action secondary" Padding="12,8" VerticalAlignment="Center" Margin="0,0,18,0"
               Click="OnBack" ToolTip.Tip="{local:T usage.detail.back.tip}" AutomationProperties.Name="{local:T usage.detail.back}">
         <StackPanel Orientation="Horizontal" Spacing="8">
@@ -26,6 +26,12 @@
           <TextBlock Classes="body-small detail-value" Text="{Binding ModelText}" />
         </WrapPanel>
       </StackPanel>
+      <!-- #404: borderless fullscreen toggle (shown in fullscreen and when the window has no custom title-bar button). -->
+      <Button x:Name="FullScreenButton" Grid.Column="2" Classes="main-action secondary" Padding="0" Width="36" Height="{Binding #BackButton.Bounds.Height}" MinHeight="36"
+              VerticalAlignment="Center" Margin="12,0,0,0" HorizontalContentAlignment="Center" VerticalContentAlignment="Center" Click="OnFullScreen" IsVisible="False">
+        <Path x:Name="FullScreenIconPath" Width="16" Height="16" Stretch="None" StrokeThickness="1.5"
+              StrokeLineCap="Round" StrokeJoin="Round" Stroke="{DynamicResource TextBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+      </Button>
     </Grid>
 
     <ScrollViewer x:Name="Scroll" Grid.Row="1" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">

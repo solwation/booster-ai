@@ -67,6 +67,7 @@ public partial class TerminalView : UserControl
     }
 
     internal event Action? BackRequested;
+    internal event Action? FullScreenRequested;
     internal event Action<TabViewModel>? SwitchRequested;
     internal event Action<int, TabViewModel>? PaneSwitchRequested;
     /// <summary>The previous (-1) or next (+1) tab with a terminal was asked for by its shortcut (1-pane mode).</summary>
@@ -381,6 +382,15 @@ public partial class TerminalView : UserControl
     }
 
     private void OnBack(object? sender, RoutedEventArgs e) => BackRequested?.Invoke();
+
+    private void OnFullScreen(object? sender, RoutedEventArgs e) => FullScreenRequested?.Invoke();
+
+    /// <summary>Updates the header's fullscreen toggle button visibility, glyph, tooltip and accessible name (#404).</summary>
+    internal void SetFullScreenState(bool isFullScreen, bool showButton)
+    {
+        FullScreenButton.IsVisible = showButton;
+        MainWindow.ApplyFullScreenButtonLook(FullScreenButton, FullScreenIconPath, isFullScreen);
+    }
 
     /// <summary>The usage tooltip (#381) fits the window, as the row's popup does (MainWindow.OnStatusTipOpening).</summary>
     private void OnUsageTipOpening(object? sender, CancelRoutedEventArgs e)

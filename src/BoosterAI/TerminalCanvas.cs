@@ -230,9 +230,10 @@ public sealed class TerminalCanvas : Control
             e.Handled = true;
             return;
         }
-        // Alt+F4 still closes the window; window zoom (#403) stays with BoosterAI, never sent to the agent.
+        // Alt+F4 still closes the window; window zoom (#403) and F11 fullscreen (#404) stay with BoosterAI, never sent to the agent.
         if (e.Key == Key.F4 && mods == KeyModifiers.Alt) return;
         if (MainZoom.Command(e.Key, e.KeyModifiers, e.KeySymbol) != ZoomKey.None) return;
+        if (e.Key == Key.F11 && mods == KeyModifiers.None) return;
         if (TerminalInput.Encode(e.Key, mods, model.Emulator.AppCursorKeys) is { } keys)
         {
             Type(keys);

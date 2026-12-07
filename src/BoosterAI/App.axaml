@@ -226,6 +226,9 @@
     <StreamGeometry x:Key="BoltIcon">M9.4,1 L3,9.2 L7.4,9.2 L6.4,15 L13,6.6 L8.6,6.6 Z</StreamGeometry>
     <!-- Stroked status marks (16 px box): result cards and the server check in Local models. -->
     <StreamGeometry x:Key="BackIcon">M13,8 L3,8 M7.5,3.5 L3,8 L7.5,12.5</StreamGeometry>
+    <!-- Borderless fullscreen toggle (#404), 16 px box, 1.5 px stroke: outward corners to enter, inward corners to exit. -->
+    <StreamGeometry x:Key="FullScreenIcon">M2.5,6 L2.5,2.5 L6,2.5 M10,2.5 L13.5,2.5 L13.5,6 M13.5,10 L13.5,13.5 L10,13.5 M6,13.5 L2.5,13.5 L2.5,10</StreamGeometry>
+    <StreamGeometry x:Key="ExitFullScreenIcon">M2.5,6 L6,6 L6,2.5 M10,2.5 L10,6 L13.5,6 M13.5,10 L10,10 L10,13.5 M6,13.5 L6,10 L2.5,10</StreamGeometry>
     <StreamGeometry x:Key="CheckIcon">M3,8.5 L6.5,12 L13,4.5</StreamGeometry>
     <StreamGeometry x:Key="ErrorIcon">M8,1.5 A6.5,6.5 0 1 1 8,14.5 A6.5,6.5 0 1 1 8,1.5 Z M5.6,5.6 L10.4,10.4 M10.4,5.6 L5.6,10.4</StreamGeometry>
     <!-- One plan-limit window (#210): label, a meter of the used share, "62 % använt" and the reset time (#369).

@@ -70,9 +70,11 @@ public sealed class WindowZoomState
 /// </summary>
 public class ZoomableWindow : Window
 {
+    private readonly DockPanel _shell;
     private readonly ScrollViewer _scroll;
     private readonly LayoutTransformControl _host;
     private readonly Border _root;
+    private Control? _topChrome;
     private bool _wrapping;
     private bool _opening;
     private WindowZoomState? _following;
@@ -92,8 +94,10 @@ public class ZoomableWindow : Window
             Name = "ZoomScroll", HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto,
             VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto, Content = _host,
         };
+        _shell = new DockPanel { Name = "ZoomShell", LastChildFill = true };
+        _shell.Children.Add(_scroll);
         _scroll.SizeChanged += (_, e) => ApplyZoomLayout(e.NewSize);
-        // Tunnel so Ctrl+Plus/Minus/0 zoom the window before focused controls (such as TerminalCanvas, which would otherwise encode Ctrl+- as \u001f) see them (#403).
+        // Tunnel so Ctrl+Plus/Minus/0 zoom (and F11 fullscreen in MainWindow, #404) run before focused controls (such as TerminalCanvas) see them (#403).
         AddHandler(KeyDownEvent, OnZoomKeyDown, RoutingStrategies.Tunnel);
         AddHandler(WindowOpenedEvent, (_, _) => OnOpening());
         Closed += (_, _) => Follow(null);
@@ -141,15 +145,34 @@ public class ZoomableWindow : Window
     /// <summary>Called after the content's layout size was set.</summary>
     protected virtual void OnZoomLayout() { }
 
+    /// <summary>The 100 % minimum size used when laying out the zoomed content; subclasses with unscaled chrome can keep the content minimum separate from the outer window minimum.</summary>
+    protected virtual Size MinimumContentSize => ScalesWindowSize && _baseCaptured ? _baseMin : new Size(MinWidth, MinHeight);
+
+    /// <summary>Places an unscaled chrome strip (such as the Windows extended title bar, #404) above the zoomed content.</summary>
+    protected void SetTopChrome(Control? chrome)
+    {
+        if (ReferenceEquals(_topChrome, chrome)) return;
+        if (_topChrome is not null) _shell.Children.Remove(_topChrome);
+        _topChrome = chrome;
+        if (chrome is not null)
+        {
+            DockPanel.SetDock(chrome, Dock.Top);
+            _shell.Children.Insert(0, chrome);
+        }
+    }
+
+    /// <summary>Sets the margin around the unscaled shell (used on Windows for <see cref="Window.OffScreenMargin"/> when maximized with extended chrome, #404).</summary>
+    protected void SetShellMargin(Thickness margin) => _shell.Margin = margin;
+
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
         base.OnPropertyChanged(change);
-        if (change.Property != ContentProperty || _wrapping || ReferenceEquals(change.NewValue, _scroll)) return;
+        if (change.Property != ContentProperty || _wrapping || ReferenceEquals(change.NewValue, _shell)) return;
         _wrapping = true;
         try
         {
             // The new content leaves the window before it enters the wrapper: a control has one logical parent.
-            Content = _scroll;
+            Content = _shell;
             _root.Child = change.NewValue as Control ?? (change.NewValue is null ? null : new ContentControl { Content = change.NewValue });
         }
         finally { _wrapping = false; }
@@ -198,8 +221,10 @@ public class ZoomableWindow : Window
         if (_host.LayoutTransform is not ScaleTransform { ScaleX: var x, ScaleY: var y } || x != scale || y != scale)
             _host.LayoutTransform = new ScaleTransform(scale, scale);
         if (ScalesWindowSize && _baseCaptured) ScaleWindowSize(scale, start);
+        var chromeHeight = _topChrome is { IsVisible: true } c
+            ? (c.Bounds.Height > 0 ? c.Bounds.Height : double.IsNaN(c.Height) ? 0 : c.Height) : 0;
         var viewport = _scroll.Bounds.Size;
-        ApplyZoomLayout(start || viewport.Width <= 0 ? new Size(Width, Height) : viewport);
+        ApplyZoomLayout(start || viewport.Width <= 0 ? new Size(Width, Math.Max(0, Height - chromeHeight)) : viewport);
     }
 
     /// <summary>
@@ -227,7 +252,7 @@ public class ZoomableWindow : Window
     /// </summary>
     private void ApplyZoomLayout(Size viewport)
     {
-        var minimum = ScalesWindowSize && _baseCaptured ? _baseMin : new Size(MinWidth, MinHeight);
+        var minimum = MinimumContentSize;
         _root.Width = SizeToContent.HasFlag(SizeToContent.Width) ? double.NaN
             : viewport.Width > 0 ? MainZoom.LayoutLength(viewport.Width, ZoomScale, minimum.Width) : _root.Width;
         _root.Height = SizeToContent.HasFlag(SizeToContent.Height) ? double.NaN
@@ -235,7 +260,10 @@ public class ZoomableWindow : Window
         OnZoomLayout();
     }
 
-    private void OnZoomKeyDown(object? sender, KeyEventArgs e) => TryHandleZoomKey(e);
+    private void OnZoomKeyDown(object? sender, KeyEventArgs e) => TryHandleWindowKey(e);
+
+    /// <summary>Handles window-level shortcuts (Ctrl+Plus/Minus/0 zoom, #403; overridden by <see cref="MainWindow"/> for F11 fullscreen, #404).</summary>
+    internal virtual bool TryHandleWindowKey(KeyEventArgs e) => TryHandleZoomKey(e);
 
     /// <summary>Applies Ctrl+Plus/Minus/0 to this window's zoom state if <paramref name="e"/> is an unhandled zoom key (#403).</summary>
     internal bool TryHandleZoomKey(KeyEventArgs e)
@@ -246,11 +274,11 @@ public class ZoomableWindow : Window
     }
 
     /// <summary>
-    /// Forwards Ctrl+Plus/Minus/0 from a popup (such as a Flyout, whose <c>PopupRoot</c> is a separate top level outside this
-    /// window's visual tree) to <paramref name="owner"/>'s window zoom (#403).
+    /// Forwards window-level shortcuts (Ctrl+Plus/Minus/0 zoom, #403, and F11 fullscreen, #404) from a popup (such as a Flyout,
+    /// whose <c>PopupRoot</c> is a separate top level outside this window's visual tree) to <paramref name="owner"/>.
     /// </summary>
     internal static void ForwardZoomKeys(InputElement popupContent, Func<ZoomableWindow?> owner) =>
-        popupContent.AddHandler(KeyDownEvent, (_, e) => owner()?.TryHandleZoomKey(e), RoutingStrategies.Tunnel);
+        popupContent.AddHandler(KeyDownEvent, (_, e) => owner()?.TryHandleWindowKey(e), RoutingStrategies.Tunnel);
 
     /// <summary>
     /// The automatic window zoom (#301), per window (#304): recomputes this window's screen factor when it opens, moves (onto

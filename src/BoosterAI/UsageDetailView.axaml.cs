@@ -19,6 +19,7 @@ public partial class UsageDetailView : UserControl
     }
 
     internal event Action? BackRequested;
+    internal event Action? FullScreenRequested;
     internal event Action? RestartRequested;
     internal event Action? UseResetRequested;
 
@@ -40,6 +41,15 @@ public partial class UsageDetailView : UserControl
     }
 
     private void OnBack(object? sender, RoutedEventArgs e) => BackRequested?.Invoke();
+
+    private void OnFullScreen(object? sender, RoutedEventArgs e) => FullScreenRequested?.Invoke();
+
+    /// <summary>Updates the header's fullscreen toggle button visibility, glyph, tooltip and accessible name (#404).</summary>
+    internal void SetFullScreenState(bool isFullScreen, bool showButton)
+    {
+        FullScreenButton.IsVisible = showButton;
+        MainWindow.ApplyFullScreenButtonLook(FullScreenButton, FullScreenIconPath, isFullScreen);
+    }
 
     private void OnRestart(object? sender, RoutedEventArgs e)
     {
