@@ -1,6 +1,67 @@
 {
   "releases": [
     {
+      "version": "0.79.0",
+      "date": "2026-12-07",
+      "previous": "0.78.0",
+      "summary": {
+        "sv": "Helskärm utan titellist (F11 + ikon), genvägar på F1/? i terminalvyn och Ctrl+/Ctrl−-zoom i CLI- och statusvyn.",
+        "en": "Borderless full screen (F11 + icon), F1/? shortcuts in terminal view and Ctrl+/Ctrl− zoom in CLI & status views."
+      },
+      "features": [
+        {
+          "issue": 404,
+          "title": {
+            "sv": "Helskärmsläge utan titellist",
+            "en": "Borderless full screen mode"
+          },
+          "howto": {
+            "sv": "Tryck F11 var som helst i BoosterAI — huvudsidan, statusvyn eller terminalvyn — eller klicka på helskärmsikonen i titelraden (Windows) för att dölja titellisten och använda hela skärmen. Tryck F11 igen eller klicka på knappen uppe till höger för att återgå till föregående fönsterläge.",
+            "en": "Press F11 anywhere in BoosterAI — main page, status view or terminal view — or click the full screen icon in the title bar (Windows) to hide the title bar and use the whole screen. Press F11 again or click the top-right button to return to your previous window state."
+          },
+          "docs": "DETAILS.md#borderless-full-screen",
+          "image": {
+            "sv": "releases/0.79.0/fullscreen-sv.png",
+            "en": "releases/0.79.0/fullscreen-en.png"
+          }
+        },
+        {
+          "issue": 405,
+          "title": {
+            "sv": "Genvägsruta på F1 eller ? i terminalvyn",
+            "en": "Shortcuts popover on F1 or ? in the terminal view"
+          },
+          "howto": {
+            "sv": "Den fasta genvägstexten längst ned i terminalvyn är borta så att terminalerna får hela höjden. Tryck F1 eller klicka på ? bredvid Layout för att öppna listan med alla genvägar, anpassad efter om du visar en eller flera rutor.",
+            "en": "The permanent shortcuts line at the bottom of the terminal view is gone so terminals get the full height. Press F1 or click ? beside Layout to open the list of all shortcuts, adapted to single-pane or multi-pane mode."
+          },
+          "docs": "DETAILS.md#terminal-view-in-boosterai",
+          "topic": "terminal-view",
+          "image": {
+            "sv": "releases/0.79.0/shortcuts-sv.png",
+            "en": "releases/0.79.0/shortcuts-en.png"
+          }
+        },
+        {
+          "issue": 403,
+          "title": {
+            "sv": "Fönsterzoom (Ctrl+ / Ctrl− / Ctrl+0) i terminalvyn och statusvyn",
+            "en": "Window zoom (Ctrl+ / Ctrl− / Ctrl+0) in terminal and status views"
+          },
+          "howto": {
+            "sv": "Tryck Ctrl+, Ctrl− eller Ctrl+0 (även på numeriska tangentbordet) när terminalvyn, statusdetaljvyn eller statuspopupen är öppen. Tangenterna skickas aldrig till agenten, och flerrutslayouter samt terminalstorlekar anpassas direkt efter den nya zoomnivån.",
+            "en": "Press Ctrl+, Ctrl− or Ctrl+0 (including numpad) while the terminal view, usage detail view or status popup is open. The keys are never sent to the agent, and multi-pane layouts and terminal sizes adapt right away to the new zoom level."
+          },
+          "docs": "DETAILS.md#window-zoom"
+        }
+      ],
+      "changes": [
+        "Hide bottom shortcuts hint in TerminalView and show shortcuts flyout on F1 or ? (#405)",
+        "Add borderless fullscreen mode with F11 and title-bar/header toggle (#404)",
+        "Handle Ctrl+/Ctrl-/Ctrl+0 window zoom in terminal and status views (#403)"
+      ]
+    },
+    {
       "version": "0.78.0",
       "date": "2026-12-07",
       "previous": "0.77.0",

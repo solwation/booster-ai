@@ -1,31 +1,29 @@
-version: 0.78.0
-sv: Terminalvyn: flera rutor samtidigt (2–6), klistra in bilder, klickbar Rensa/Sammanfatta-grupp och kontomärke.
-en: Terminal view: multi-pane layouts (2–6), image paste, clickable Clear/Summarize group and account label.
+version: 0.79.0
+sv: Helskärm utan titellist (F11 + ikon), genvägar på F1/? i terminalvyn och Ctrl+/Ctrl−-zoom i CLI- och statusvyn.
+en: Borderless full screen (F11 + icon), F1/? shortcuts in terminal view and Ctrl+/Ctrl− zoom in CLI & status views.
 
-feature: 399
-title.sv: Flera CLI-rutor samtidigt i terminalvyn
-title.en: Multi-pane layouts in the terminal view
-howto.sv: Öppna Layout i terminalvyns header och välj 1, 2 (bredvid eller ovanför varandra), 3 (1 + 2), 4 (2×2) eller 6 (3×2) rutor. Varje ruta har en kompakt header med flikväljare (väljer du en redan synlig flik byter rutorna plats), agent- och modellmeny med kontomärke, Rensa/Sammanfatta, usage-mätare och statusrad. Ctrl+Tab flyttar fokus mellan rutorna, och layouten anpassas automatiskt till fönsterstorlek och zoom.
-howto.en: Open Layout in the terminal view's header and pick 1, 2 (side by side or stacked), 3 (1 + 2), 4 (2×2) or 6 (3×2) panes. Each pane has a compact header with a tab switcher (picking an already-shown tab swaps panes), agent and model menu with account label, Clear/Summarize, usage meters and status line. Ctrl+Tab moves focus between panes, and the layout adapts automatically to window size and zoom.
-image.sv: releases/0.78.0/layouts-sv.png
-image.en: releases/0.78.0/layouts-en.png
+feature: 404
+title.sv: Helskärmsläge utan titellist
+title.en: Borderless full screen mode
+howto.sv: Tryck F11 var som helst i BoosterAI — huvudsidan, statusvyn eller terminalvyn — eller klicka på helskärmsikonen i titelraden (Windows) för att dölja titellisten och använda hela skärmen. Tryck F11 igen eller klicka på knappen uppe till höger för att återgå till föregående fönsterläge.
+howto.en: Press F11 anywhere in BoosterAI — main page, status view or terminal view — or click the full screen icon in the title bar (Windows) to hide the title bar and use the whole screen. Press F11 again or click the top-right button to return to your previous window state.
+image.sv: releases/0.79.0/fullscreen-sv.png
+image.en: releases/0.79.0/fullscreen-en.png
+docs: DETAILS.md#borderless-full-screen
+
+feature: 405
+title.sv: Genvägsruta på F1 eller ? i terminalvyn
+title.en: Shortcuts popover on F1 or ? in the terminal view
+howto.sv: Den fasta genvägstexten längst ned i terminalvyn är borta så att terminalerna får hela höjden. Tryck F1 eller klicka på ? bredvid Layout för att öppna listan med alla genvägar, anpassad efter om du visar en eller flera rutor.
+howto.en: The permanent shortcuts line at the bottom of the terminal view is gone so terminals get the full height. Press F1 or click ? beside Layout to open the list of all shortcuts, adapted to single-pane or multi-pane mode.
+image.sv: releases/0.79.0/shortcuts-sv.png
+image.en: releases/0.79.0/shortcuts-en.png
 docs: DETAILS.md#terminal-view-in-boosterai
 topic: terminal-view
 
-feature: 398
-title.sv: Klickbar Rensa/Sammanfatta-grupp, kontomärke och kompakt Tillbaka-knapp
-title.en: Clickable Clear/Summarize group, account label and compact Back button
-howto.sv: Rensa och Sammanfatta bildar en sammanhängande knappgrupp som går att trycka på även när agenten arbetar: välj Vänta tills ledig (förvalt), Nu (avbryter turen) eller Avbryt. Headern visar också flikens konto bredvid agenten, agentmenyn fylls vid vanligt musklick, och Tillbaka-knappen är en kompakt pil uppe till vänster.
-howto.en: Clear and Summarize form one segmented control clickable even while the agent is busy: choose Wait until idle (default), Now (interrupts the turn) or Cancel. The header also shows the tab's account beside the agent, the agent menu fills on click, and the Back button is a compact arrow at the top left.
-image.sv: releases/0.78.0/context-sv.png
-image.en: releases/0.78.0/context-en.png
-docs: DETAILS.md#terminal-view-in-boosterai
-topic: terminal-view
-
-feature: 396
-title.sv: Klistra in bilder i terminalvyn
-title.en: Paste images in the terminal view
-howto.sv: Kopiera en skärmbild (t.ex. Win+Shift+S) och tryck Ctrl+V eller högerklicka i terminalvyn. Claude och Codex läser bilden direkt ur urklipp, medan agy får bilden sparad som en tillfällig PNG-fil vars sökväg klistras in. Text i urklipp klistras in som vanligt.
-howto.en: Copy a screenshot (e.g. Win+Shift+S) and press Ctrl+V or right-click in the terminal view. Claude and Codex read the image directly from the clipboard, while agy receives a temporary PNG file whose path is pasted. Clipboard text pastes as before.
-docs: DETAILS.md#pasting-images
-topic: terminal-view
+feature: 403
+title.sv: Fönsterzoom (Ctrl+ / Ctrl− / Ctrl+0) i terminalvyn och statusvyn
+title.en: Window zoom (Ctrl+ / Ctrl− / Ctrl+0) in terminal and status views
+howto.sv: Tryck Ctrl+, Ctrl− eller Ctrl+0 (även på numeriska tangentbordet) när terminalvyn, statusdetaljvyn eller statuspopupen är öppen. Tangenterna skickas aldrig till agenten, och flerrutslayouter samt terminalstorlekar anpassas direkt efter den nya zoomnivån.
+howto.en: Press Ctrl+, Ctrl− or Ctrl+0 (including numpad) while the terminal view, usage detail view or status popup is open. The keys are never sent to the agent, and multi-pane layouts and terminal sizes adapt right away to the new zoom level.
+docs: DETAILS.md#window-zoom
