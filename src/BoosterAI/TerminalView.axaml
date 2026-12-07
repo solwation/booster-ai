@@ -30,6 +30,31 @@
         </StackPanel>
       </Grid>
       <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+        <!-- #390: Rensa (/clear, after a confirmation: it throws the whole context away) and Sammanfatta (/compact), typed into the
+             agent as auto-clear does. Disabled with the reason as tooltip when it is not safe (busy, exited, no bs_pty, agent without hooks);
+             a disabled button gets no tooltip from Avalonia on its own, so the tip sits on a wrapper. -->
+        <StackPanel x:Name="ContextButtons" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+          <Border x:Name="ClearHost" Background="Transparent" ToolTip.Tip="{Binding ClearTip}">
+            <Button x:Name="ClearButton" Classes="main-action secondary" Padding="10,6" IsEnabled="{Binding CanSendContext}"
+                    Content="{local:T terminal.clear}" AutomationProperties.Name="{local:T terminal.clear}">
+              <Button.Flyout>
+                <Flyout Placement="BottomEdgeAlignedRight">
+                  <StackPanel Spacing="10" MaxWidth="280">
+                    <TextBlock Text="{local:T terminal.clear.confirm}" TextWrapping="Wrap" />
+                    <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+                      <Button x:Name="ClearCancel" Classes="main-action secondary" Padding="10,6" Content="{local:T terminal.clear.no}" Click="OnClearCancel" />
+                      <Button x:Name="ClearConfirm" Classes="primary" Padding="10,6" Content="{local:T terminal.clear.yes}" Click="OnClearConfirm" />
+                    </StackPanel>
+                  </StackPanel>
+                </Flyout>
+              </Button.Flyout>
+            </Button>
+          </Border>
+          <Border x:Name="CompactHost" Background="Transparent" ToolTip.Tip="{Binding CompactTip}">
+            <Button x:Name="CompactButton" Classes="main-action secondary" Padding="10,6" IsEnabled="{Binding CanSendContext}"
+                    Click="OnCompact" Content="{local:T terminal.compact}" AutomationProperties.Name="{local:T terminal.compact}" />
+          </Border>
+        </StackPanel>
         <!-- #381: the tab's usage meters, the same view as its row's usage column (QuotaMetersView: data, colours, warning and credits
              classes), with the row's hover popup as tooltip (limits and reset times). Only with a known level (HasUsageMeters): no
              empty tracks for an agent without limits or with an unknown level. -->

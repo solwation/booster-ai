@@ -58,6 +58,39 @@ public sealed class TerminalViewModel : Observable, IDisposable
     public string Title => Tab?.Name.Trim() ?? "";
     public string AgentText => Tab is null ? "" : Loc.Display("llm", Tab.Llm);
 
+    /// <summary>Why Rensa and Sammanfatta cannot be sent now (#390); <see cref="ContextCommand.Block.None"/>: both can.</summary>
+    public ContextCommand.Block ContextBlock { get; private set; } = ContextCommand.Block.Unsupported;
+    public bool CanSendContext => ContextBlock == ContextCommand.Block.None;
+    public string ClearTip => CanSendContext ? Loc.Get("terminal.clear.tip") : Loc.Get(ContextCommand.BlockKey(ContextBlock));
+    public string CompactTip => CanSendContext ? Loc.Get("terminal.compact.tip") : Loc.Get(ContextCommand.BlockKey(ContextBlock));
+
+    /// <summary>Looks at the tab again (the view's timer); the buttons follow its idle state.</summary>
+    public void RefreshContext()
+    {
+        if (_sample) return;
+        SetContextBlock(Tab?.ContextBlock ?? ContextCommand.Block.Unsupported);
+    }
+
+    private void SetContextBlock(ContextCommand.Block block)
+    {
+        if (block == ContextBlock) return;
+        ContextBlock = block;
+        Raise(nameof(ContextBlock));
+        Raise(nameof(CanSendContext));
+        Raise(nameof(ClearTip));
+        Raise(nameof(CompactTip));
+    }
+
+    /// <summary>Types /clear or /compact (<see cref="ContextCommand"/>) into the tab; false when it cannot be sent now.</summary>
+    public bool SendContext(string command, string kind)
+    {
+        RefreshContext();
+        if (!CanSendContext || Tab is null) return false;
+        var sent = Tab.SendContextCommand(command, kind);
+        if (sent) Sent();
+        return sent;
+    }
+
     /// <summary>The tab has a mirror the view follows (false: an older tab-lib.sh, no bs_pty, or no CLI running).</summary>
     public bool HasMirror => _mirror is not null || _sample;
     private bool _sample;
@@ -75,6 +108,7 @@ public sealed class TerminalViewModel : Observable, IDisposable
             return model;
         }
         model._sample = true;
+        model.ContextBlock = ContextCommand.Block.None;
         model.Emulator.Resize(TerminalSample.Cols, TerminalSample.Rows);
         if (recording is not null) model.Emulator.Feed(recording);
         else model.Emulator.Feed(TerminalSample.Screen());

@@ -81,6 +81,7 @@ public partial class TerminalView : UserControl
             var (cols, rows) = Canvas.GridSize(size);
             model.ViewSize(cols, rows);
         }
+        model.RefreshContext();
         Canvas.Tick();
     }
 
@@ -140,6 +141,25 @@ public partial class TerminalView : UserControl
             Visual focused => ReferenceEquals(focused, Messages) || Messages.IsVisualAncestorOf(focused) || focused is Control { IsEffectivelyVisible: false },
             _ => false,
         };
+
+    private void OnClearConfirm(object? sender, RoutedEventArgs e) => SendContext(ContextCommand.Clear, "clear", ClearButton);
+
+    private void OnClearCancel(object? sender, RoutedEventArgs e)
+    {
+        ClearButton.Flyout?.Hide();
+        Dispatcher.UIThread.Post(FocusTerminal);
+    }
+
+    private void OnCompact(object? sender, RoutedEventArgs e) => SendContext(ContextCommand.Compact, "compact", null);
+
+    /// <summary>Sends Rensa or Sammanfatta (#390) and gives the keyboard back to the terminal, also when nothing could be sent.</summary>
+    internal bool SendContext(string command, string kind, Button? flyoutOwner)
+    {
+        flyoutOwner?.Flyout?.Hide();
+        var sent = (DataContext as TerminalViewModel)?.SendContext(command, kind) ?? false;
+        Dispatcher.UIThread.Post(FocusTerminal);
+        return sent;
+    }
 
     private void OnOpenInTerminal(object? sender, RoutedEventArgs e)
     {

@@ -843,6 +843,13 @@ public sealed partial class TabViewModel : Observable
     /// <summary>The tab's log as the latest poll read it (input readiness, idle, permission prompt, typing).</summary>
     internal TabLog? InputLog => _inputLog;
 
+    /// <summary>Whether /clear or /compact can be typed into the tab now, or why not (#390, the terminal view's buttons).</summary>
+    internal ContextCommand.Block ContextBlock => ContextCommand.Check(LaunchedAs, _state ?? TabState.NotStarted, Activity,
+        PendingRestart, IsClosing || _owner.IsClosingAll, _inputLog);
+
+    /// <summary>Types <paramref name="text"/> into the tab (<see cref="MainViewModel.SendContextCommand"/>).</summary>
+    internal bool SendContextCommand(string text, string kind) => _owner.SendContextCommand(this, text, kind);
+
     /// <summary>A separate action: reopen an ended interactive session with the latest conversation in its directory.</summary>
     public bool CanContinueClosed => CanRestart && !IsAlive && LaunchedAs is { } launched && Launcher.CanContinue(launched)
         && !_owner.SharesConversationDirectory(this, launched.Llm);
@@ -3129,6 +3136,28 @@ public sealed partial class MainViewModel : Observable, IDisposable
             row.OrchestraRequestedFor = due.Value.IdleAt;
             row.RaiseRestartTip();
             return true;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
+    }
+
+    /// <summary>
+    /// The terminal view's Rensa and Sammanfatta (#390): types <paramref name="text"/> (ContextCommand) into the tab through the
+    /// auto-clear path (bs_pty, TryRequestInput), when the tab's current log still says it is safe; a pending request is never
+    /// overwritten. False: nothing was queued.
+    /// </summary>
+    internal bool SendContextCommand(TabViewModel row, string text, string kind)
+    {
+        if (row.Session is not { } session || row.TrackId is not { } id) return false;
+        try
+        {
+            var log = session.ReadLog(id);
+            var live = TabSession.Liveness(_cfg.WslDistro);
+            if (log is null || live is null || !TabSession.IsAlive(log, live)) return false;
+            var state = TabStatus.Evaluate(log, DateTime.UtcNow - row.LaunchedAt, live);
+            var activity = TabCpu.Combine(session.ReadActivity(id, log, DateTime.UtcNow), row.Cpu.Active);
+            if (ContextCommand.Check(row.LaunchedAs, state, activity, row.PendingRestart, IsClosingAll || row.IsClosing, log) != ContextCommand.Block.None) return false;
+            // Keys typed after this moment skip the request: it must not land in the middle of a user's own typing.
+            return session.TryRequestInput(id, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), text, log, kind);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
     }
