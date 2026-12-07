@@ -1,0 +1,91 @@
+using Avalonia.Automation;
+using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
+using Avalonia.Threading;
+using BoosterAI;
+using Xunit;
+
+namespace BoosterAI.Tests;
+
+/// <summary>
+/// The terminal view's [ Rensa | Sammanfatta ] (#398): one segmented control whose halves keep their own name and tooltip, clickable on a
+/// busy tab, where the click asks (wait until idle by default, now, cancel) and a wait shows on its half until a second click cancels it.
+/// </summary>
+[Collection(ConfigFileCollection.Name)]
+public sealed class TerminalViewContextTests : IDisposable
+{
+    private readonly string _root = Directory.CreateTempSubdirectory("bs-termview-ctx").FullName;
+    private readonly string _language = Loc.Language;
+
+    public TerminalViewContextTests()
+    {
+        ConfigStore.UseFile(Path.Combine(_root, "config.json"));
+        Loc.Use("sv");
+    }
+
+    public void Dispose()
+    {
+        Loc.Use(_language);
+        Directory.Delete(_root, recursive: true);
+    }
+
+    [Fact]
+    public void ABusyTabsClickAsksThenWaitsVisiblyAndASecondClickCancels()
+    {
+        var r = UiSession.Run(() =>
+        {
+            Loc.Use("sv");
+            var vm = new MainViewModel(new AppConfig { Tabs = [new() { Name = "Atlas", Directory = "/srv/atlas", Llm = "claude", Enabled = true }] });
+            var tab = vm.Tabs[0];
+            tab.Track = new TabTrack("/s/tab-lib.sh", "/s", "tab1");
+            tab.LaunchedAs = tab.ToConfig(forLaunch: true);
+            tab.SetState(TabState.Running, null, activity: Activity.Busy);
+            tab.RefreshInputState(new TabLog(42, 1, true, null, false, Activity: Activity.Busy) { CliStartAt = 5, MirrorProtocol = TabMirror.Protocol }, DateTime.UtcNow);
+            var window = new MainWindow(vm);
+            window.Show();
+            try
+            {
+                window.OpenTerminalView(tab, new TerminalViewModel(tab, () => null));
+                var view = window.TerminalViewControl;
+                view.Tick();
+                Dispatcher.UIThread.RunJobs();
+                var group = view.FindControl<Border>("ContextButtons")!;
+                var clear = view.FindControl<Button>("ClearButton")!;
+                var compact = view.FindControl<Button>("CompactButton")!;
+                var names = (AutomationProperties.GetName(clear), AutomationProperties.GetName(compact));
+                var tips = (ToolTip.GetTip(view.FindControl<Border>("ClearHost")!) as string, ToolTip.GetTip(view.FindControl<Border>("CompactHost")!) as string);
+                var enabled = clear.IsEnabled && compact.IsEnabled && clear.Focusable && compact.Focusable;
+
+                var click = view.ClickContext(ContextCommand.CompactKind);
+                Dispatcher.UIThread.RunJobs();
+                var open = FlyoutBase.GetAttachedFlyout(group) is Flyout { IsOpen: true };
+                var question = view.FindControl<TextBlock>("ContextQuestionText")!.Text;
+                var primary = view.FindControl<Button>("ContextPrimary")!.Content as string;
+                var now = view.FindControl<Button>("ContextNow")!.IsVisible;
+                var queued = view.AnswerContext(ContextCommand.Choice.WhenIdle);
+                Dispatcher.UIThread.RunJobs();
+                var waiting = (tab.PendingContext?.Kind, compact.Content as string, AutomationProperties.GetName(compact), compact.Classes.Contains("waiting"));
+                var cancel = view.ClickContext(ContextCommand.CompactKind);
+                Dispatcher.UIThread.RunJobs();
+                return (group.Classes.Contains("segmented"), names, tips, enabled, click, open, question, primary, now, queued, waiting,
+                    cancel, tab.PendingContext, compact.Content as string);
+            }
+            finally { window.Close(); }
+        });
+        Assert.True(r.Item1);
+        Assert.Equal(("Rensa", "Sammanfatta"), r.names);
+        Assert.Equal(Loc.Get("terminal.clear.tip") + "\n" + Loc.Get("terminal.ctx.busy.tip"), r.tips.Item1);
+        Assert.Equal(Loc.Get("terminal.compact.tip") + "\n" + Loc.Get("terminal.ctx.busy.tip"), r.tips.Item2);
+        Assert.True(r.enabled);
+        Assert.Equal(TerminalViewModel.ContextClick.Ask, r.click);
+        Assert.True(r.open);
+        Assert.Equal(Loc.Get("terminal.ctx.now.working") + " " + Loc.Get("terminal.compact.ask"), r.question);
+        Assert.Equal(Loc.Get("terminal.ctx.wait"), r.primary);
+        Assert.True(r.now);
+        Assert.True(r.queued);
+        Assert.Equal((ContextCommand.CompactKind, "Sammanfattar när ledig …", "Sammanfattar när ledig …", true), r.waiting);
+        Assert.Equal(TerminalViewModel.ContextClick.Cancelled, r.cancel);
+        Assert.Null(r.Item13);
+        Assert.Equal("Sammanfatta", r.Item14);
+    }
+}

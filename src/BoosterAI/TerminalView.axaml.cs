@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
@@ -155,23 +156,59 @@ public partial class TerminalView : UserControl
             _ => false,
         };
 
-    private void OnClearConfirm(object? sender, RoutedEventArgs e) => SendContext(ContextCommand.Clear, "clear", ClearButton);
+    private void OnClear(object? sender, RoutedEventArgs e) => ClickContext(ContextCommand.ClearKind);
 
-    private void OnClearCancel(object? sender, RoutedEventArgs e)
+    private void OnCompact(object? sender, RoutedEventArgs e) => ClickContext(ContextCommand.CompactKind);
+
+    /// <summary>The kind the open question is about (#398).</summary>
+    private string? _asking;
+
+    /// <summary>
+    /// A click on Rensa or Sammanfatta (#390, #398): sent at once on an idle tab (Sammanfatta), a wait of that kind cancelled, or the
+    /// question shown below the clicked half. The keyboard goes back to the terminal unless the question opened.
+    /// </summary>
+    internal TerminalViewModel.ContextClick ClickContext(string kind)
     {
-        ClearButton.Flyout?.Hide();
-        Dispatcher.UIThread.Post(FocusTerminal);
+        if (DataContext is not TerminalViewModel model) return TerminalViewModel.ContextClick.Blocked;
+        var click = model.Click(kind);
+        if (click == TerminalViewModel.ContextClick.Ask) AskContext(model, kind);
+        else Dispatcher.UIThread.Post(FocusTerminal);
+        return click;
     }
 
-    private void OnCompact(object? sender, RoutedEventArgs e) => SendContext(ContextCommand.Compact, "compact", null);
-
-    /// <summary>Sends Rensa or Sammanfatta (#390) and gives the keyboard back to the terminal, also when nothing could be sent.</summary>
-    internal bool SendContext(string command, string kind, Button? flyoutOwner)
+    /// <summary>Opens the question for <paramref name="kind"/>: Rensa's confirmation on an idle tab, else wait, now or cancel.</summary>
+    internal void AskContext(TerminalViewModel model, string kind)
     {
-        flyoutOwner?.Flyout?.Hide();
-        var sent = (DataContext as TerminalViewModel)?.SendContext(command, kind) ?? false;
+        _asking = kind;
+        var idle = model.ContextIdle;
+        ContextQuestionText.Text = model.Question(kind);
+        ContextNow.IsVisible = !idle;
+        var primary = idle ? Loc.Get("terminal.clear.yes") : Loc.Get("terminal.ctx.wait");
+        ContextPrimary.Content = primary;
+        AutomationProperties.SetName(ContextPrimary, primary);
+        ToolTip.SetTip(ContextPrimary, idle ? null : Loc.Get("terminal.ctx.wait.tip"));
+        var anchor = kind == ContextCommand.ClearKind ? ClearButton : CompactButton;
+        FlyoutBase.GetAttachedFlyout(ContextButtons)?.ShowAt(anchor);
+        // The default answer (wait until idle, or Rensa's confirmation) has the keyboard: Enter takes it, Esc closes the question.
+        Dispatcher.UIThread.Post(() => ContextPrimary.Focus(NavigationMethod.Tab));
+    }
+
+    private void OnContextPrimary(object? sender, RoutedEventArgs e) => AnswerContext(ContextCommand.Choice.WhenIdle);
+    private void OnContextNow(object? sender, RoutedEventArgs e) => AnswerContext(ContextCommand.Choice.Now);
+    private void OnContextCancel(object? sender, RoutedEventArgs e) => AnswerContext(ContextCommand.Choice.Cancel);
+
+    /// <summary>
+    /// The answer to the open question; the keyboard goes back to the terminal, also when nothing was sent. The primary button is
+    /// "Vänta tills ledig" on a busy tab and Rensa's confirmation on an idle one, which <see cref="TerminalViewModel.Answer"/> sends at once.
+    /// </summary>
+    internal bool AnswerContext(ContextCommand.Choice choice)
+    {
+        FlyoutBase.GetAttachedFlyout(ContextButtons)?.Hide();
+        var kind = _asking;
+        _asking = null;
+        var done = kind is not null && DataContext is TerminalViewModel model && model.Answer(kind, choice);
         Dispatcher.UIThread.Post(FocusTerminal);
-        return sent;
+        return done;
     }
 
     /// <summary>Shows the header's menu (#394) as a click on the button does; <see cref="OnAgentMenuOpening"/> fills it.</summary>

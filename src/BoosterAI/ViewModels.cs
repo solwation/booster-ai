@@ -843,12 +843,29 @@ public sealed partial class TabViewModel : Observable
     /// <summary>The tab's log as the latest poll read it (input readiness, idle, permission prompt, typing).</summary>
     internal TabLog? InputLog => _inputLog;
 
-    /// <summary>Whether /clear or /compact can be typed into the tab now, or why not (#390, the terminal view's buttons).</summary>
-    internal ContextCommand.Block ContextBlock => ContextCommand.Check(LaunchedAs, _state ?? TabState.NotStarted, Activity,
-        PendingRestart, IsClosing || _owner.IsClosingAll, _inputLog);
+    /// <summary>Whether /clear or /compact can be typed into the tab at all, or why not (#390, #398: the terminal view's buttons).</summary>
+    internal ContextCommand.Block ContextBlock => ContextCommand.Check(LaunchedAs, _state ?? TabState.NotStarted,
+        IsClosing || _owner.IsClosingAll || Restarting, _inputLog);
 
-    /// <summary>Types <paramref name="text"/> into the tab (<see cref="MainViewModel.SendContextCommand"/>).</summary>
-    internal bool SendContextCommand(string text, string kind) => _owner.SendContextCommand(this, text, kind);
+    /// <summary>The tab is idle as its row shows it (Ledig, <see cref="ContextCommand.IsIdle"/>): a context command goes without the busy question.</summary>
+    internal bool ContextIdle => ContextCommand.IsIdle(_state ?? TabState.NotStarted, Activity, AwaitingApproval, PendingRestart);
+
+    /// <summary>Types the command of <paramref name="kind"/> into the tab (<see cref="MainViewModel.SendContextCommand"/>).</summary>
+    internal bool SendContextCommand(string kind, bool interrupt) => _owner.SendContextCommand(this, kind, interrupt);
+
+    private PendingContextCommand? _pendingContext;
+    /// <summary>
+    /// Rensa or Sammanfatta waits for the tab to become idle (#398, "Vänta tills ledig"): the poll sends it once then
+    /// (<see cref="MainViewModel.SendContextWhenIdle"/>). One per tab; a new one replaces it.
+    /// </summary>
+    public PendingContextCommand? PendingContext
+    {
+        get => _pendingContext;
+        internal set => Set(ref _pendingContext, value);
+    }
+
+    /// <summary>Queues the command of <paramref name="kind"/> until the tab is idle, for its current CLI only.</summary>
+    internal void QueueContextCommand(string kind) => PendingContext = new PendingContextCommand(kind, TrackId, _inputLog?.CliStartAt);
 
     /// <summary>A separate action: reopen an ended interactive session with the latest conversation in its directory.</summary>
     public bool CanContinueClosed => CanRestart && !IsAlive && LaunchedAs is { } launched && Launcher.CanContinue(launched)
@@ -3114,6 +3131,7 @@ public sealed partial class MainViewModel : Observable, IDisposable
                 if (changed || row.Activity != previousActivity) anyActivityChanged = true;
                 row.RefreshInputState(log, lastOutput);
                 RequestAutoClear(row, id, state, log, lastOutput);
+                SendContextWhenIdle(row, state, activity, log);
                 focus.Add((row, state, log));
                 if (!changed) continue;
                 if (TabStatus.IsUnexpected(state, rc))
@@ -3157,11 +3175,21 @@ public sealed partial class MainViewModel : Observable, IDisposable
     }
 
     /// <summary>
-    /// The terminal view's Rensa and Sammanfatta (#390): types <paramref name="text"/> (ContextCommand) into the tab through the
-    /// auto-clear path (bs_pty, TryRequestInput), when the tab's current log still says it is safe; a pending request is never
-    /// overwritten. False: nothing was queued.
+    /// Where a context command's keys go (#398): the tab's mirror channel (tabN.term), as the terminal view's own keys. Null: the tab has
+    /// no mirror now. Tests replace it.
     /// </summary>
-    internal bool SendContextCommand(TabViewModel row, string text, string kind)
+    internal Func<TabViewModel, Action<string>?> ContextKeys { get; set; } = row =>
+        row.Session is { } session && row.TrackId is { } id && session.Mirror(id) is { } mirror ? text => mirror.SendText(text) : null;
+
+    /// <summary>The pauses of a context command (Enter after the text, the wait after Esc); tests make them immediate.</summary>
+    internal Func<TimeSpan, Task> ContextDelay { get; set; } = Task.Delay;
+
+    /// <summary>
+    /// The terminal view's Rensa and Sammanfatta (#390, #398): types the command of <paramref name="kind"/> (ContextCommand) into the
+    /// tab's CLI through its mirror, when the tab's current log still says it can be typed at all. <paramref name="interrupt"/> ("Nu"):
+    /// Esc first, which ends claude's turn or rejects its permission prompt. A command waiting for the tab is replaced. False: nothing was sent.
+    /// </summary>
+    internal bool SendContextCommand(TabViewModel row, string kind, bool interrupt)
     {
         if (row.Session is not { } session || row.TrackId is not { } id) return false;
         try
@@ -3170,12 +3198,35 @@ public sealed partial class MainViewModel : Observable, IDisposable
             var live = TabSession.Liveness(_cfg.WslDistro);
             if (log is null || live is null || !TabSession.IsAlive(log, live)) return false;
             var state = TabStatus.Evaluate(log, DateTime.UtcNow - row.LaunchedAt, live);
-            var activity = TabCpu.Combine(session.ReadActivity(id, log, DateTime.UtcNow), row.Cpu.Active);
-            if (ContextCommand.Check(row.LaunchedAs, state, activity, row.PendingRestart, IsClosingAll || row.IsClosing, log) != ContextCommand.Block.None) return false;
-            // Keys typed after this moment skip the request: it must not land in the middle of a user's own typing.
-            return session.TryRequestInput(id, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), text, log, kind);
+            if (ContextCommand.Check(row.LaunchedAs, state, IsClosingAll || row.IsClosing || row.Restarting, log) != ContextCommand.Block.None) return false;
+            if (ContextKeys(row) is not { } keys) return false;
+            row.PendingContext = null;
+            var idleBefore = log.IdleAt;
+            // After Esc the wait ends early when the log shows the turn over: a new idle line.
+            bool Idle() => session.ReadLog(id) is { Activity: Activity.Idle, IdleAt: { } idle } && idle != idleBefore;
+            _ = ContextCommand.Type(keys, ContextCommand.CommandOf(kind), interrupt, ContextDelay, Idle);
+            return true;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
+    }
+
+    /// <summary>
+    /// "Vänta tills ledig" (#398): a context command waiting for its tab is typed exactly once when the poll finds the tab idle as its
+    /// row shows it (<see cref="ContextCommand.IsIdle"/>, as <see cref="RestartWhenIdle"/>). It is dropped, unsent, when the tab's CLI
+    /// is no longer the one it was queued for (a restart, in place or not), the tab closes, or the command can no longer be typed.
+    /// </summary>
+    internal void SendContextWhenIdle(TabViewModel row, TabState state, Activity activity, TabLog? log)
+    {
+        if (row.PendingContext is not { } pending) return;
+        if (row.TrackId != pending.TrackId || log?.CliStartAt != pending.CliStartAt
+            || ContextCommand.Check(row.LaunchedAs, state, IsClosingAll || row.IsClosing || row.Restarting, log) != ContextCommand.Block.None)
+        {
+            row.PendingContext = null;
+            return;
+        }
+        if (!ContextCommand.IsIdle(state, activity, log?.ApprovalAt is not null, row.PendingRestart)) return;
+        row.PendingContext = null;
+        SendContextCommand(row, pending.Kind, interrupt: false);
     }
 
     /// <summary>

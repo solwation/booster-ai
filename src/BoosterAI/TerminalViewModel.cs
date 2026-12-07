@@ -93,40 +93,100 @@ public sealed class TerminalViewModel : Observable, IDisposable
 
     private void OnTabChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
+        if (e.PropertyName == nameof(TabViewModel.PendingContext)) { RefreshContext(); return; }
         if (e.PropertyName is not (nameof(TabViewModel.Llm) or nameof(TabViewModel.Model) or nameof(TabViewModel.Account) or nameof(TabViewModel.SelectedAgentChoice) or nameof(TabViewModel.AccountLabel))) return;
         foreach (var n in new[] { nameof(AgentText), nameof(AgentName), nameof(ModelText), nameof(HasModel), nameof(AgentModelText), nameof(AccountText), nameof(HasAccountText), nameof(AccountTip) }) Raise(n);
     }
 
-    /// <summary>Why Rensa and Sammanfatta cannot be sent now (#390); <see cref="ContextCommand.Block.None"/>: both can.</summary>
+    /// <summary>Why Rensa and Sammanfatta cannot be typed at all (#390, #398); <see cref="ContextCommand.Block.None"/>: both can be clicked.</summary>
     public ContextCommand.Block ContextBlock { get; private set; } = ContextCommand.Block.Unsupported;
     public bool CanSendContext => ContextBlock == ContextCommand.Block.None;
-    public string ClearTip => CanSendContext ? Loc.Get("terminal.clear.tip") : Loc.Get(ContextCommand.BlockKey(ContextBlock));
-    public string CompactTip => CanSendContext ? Loc.Get("terminal.compact.tip") : Loc.Get(ContextCommand.BlockKey(ContextBlock));
+    /// <summary>The tab is idle as its row shows it (Ledig): a click sends at once (Rensa after its confirmation) instead of asking.</summary>
+    public bool ContextIdle { get; private set; }
 
-    /// <summary>Looks at the tab again (the view's timer); the buttons follow its idle state.</summary>
+    /// <summary>The kind ("clear" or "compact") waiting for the tab to become idle (#398), or null.</summary>
+    public string? WaitingKind => CanSendContext ? Tab?.PendingContext?.Kind : null;
+    public bool ClearWaiting => WaitingKind == ContextCommand.ClearKind;
+    public bool CompactWaiting => WaitingKind == ContextCommand.CompactKind;
+    /// <summary>The halves' labels: "Rensa", or "Rensar när ledig …" while it waits (#398).</summary>
+    public string ClearText => Loc.Get(ClearWaiting ? "terminal.clear.waiting" : "terminal.clear");
+    public string CompactText => Loc.Get(CompactWaiting ? "terminal.compact.waiting" : "terminal.compact");
+    public string ClearTip => Tip(ContextCommand.ClearKind);
+    public string CompactTip => Tip(ContextCommand.CompactKind);
+
+    private string Tip(string kind) =>
+        !CanSendContext ? Loc.Get(ContextCommand.BlockKey(ContextBlock))
+        : WaitingKind == kind ? Loc.Get("terminal." + kind + ".waiting.tip")
+        : Loc.Get("terminal." + kind + ".tip") + (ContextIdle ? "" : "\n" + Loc.Get("terminal.ctx.busy.tip"));
+
+    /// <summary>Looks at the tab again (the view's timer); the buttons follow it.</summary>
     public void RefreshContext()
     {
-        if (_sample) return;
-        SetContextBlock(Tab?.ContextBlock ?? ContextCommand.Block.Unsupported);
-    }
-
-    private void SetContextBlock(ContextCommand.Block block)
-    {
-        if (block == ContextBlock) return;
+        var block = _sample ? ContextCommand.Block.None : Tab?.ContextBlock ?? ContextCommand.Block.Unsupported;
+        var idle = Tab?.ContextIdle ?? false;
+        var waiting = Tab?.PendingContext;
+        if (block == ContextBlock && idle == ContextIdle && waiting == _shownWaiting) return;
         ContextBlock = block;
-        Raise(nameof(ContextBlock));
-        Raise(nameof(CanSendContext));
-        Raise(nameof(ClearTip));
-        Raise(nameof(CompactTip));
+        ContextIdle = idle;
+        _shownWaiting = waiting;
+        foreach (var n in new[] { nameof(ContextBlock), nameof(CanSendContext), nameof(ContextIdle), nameof(WaitingKind), nameof(ClearWaiting),
+            nameof(CompactWaiting), nameof(ClearText), nameof(CompactText), nameof(ClearTip), nameof(CompactTip) }) Raise(n);
     }
+    private PendingContextCommand? _shownWaiting;
 
-    /// <summary>Types /clear or /compact (<see cref="ContextCommand"/>) into the tab; false when it cannot be sent now.</summary>
-    public bool SendContext(string command, string kind)
+    /// <summary>What a click on Rensa or Sammanfatta does (#398).</summary>
+    public enum ContextClick { Blocked, Sent, Ask, Cancelled }
+
+    /// <summary>
+    /// A click on the half of <paramref name="kind"/>: a wait of that kind is cancelled; on an idle tab Sammanfatta is sent at once;
+    /// otherwise the view asks (<see cref="Question"/>, then <see cref="Answer"/>). Blocked: nothing can be typed now.
+    /// </summary>
+    public ContextClick Click(string kind)
     {
         RefreshContext();
-        if (!CanSendContext || Tab is null) return false;
-        var sent = Tab.SendContextCommand(command, kind);
+        if (!CanSendContext || Tab is null) return ContextClick.Blocked;
+        if (WaitingKind == kind)
+        {
+            Tab.PendingContext = null;
+            RefreshContext();
+            return ContextClick.Cancelled;
+        }
+        if (ContextCommand.Asks(kind, ContextIdle)) return ContextClick.Ask;
+        return Send(kind, interrupt: false) ? ContextClick.Sent : ContextClick.Blocked;
+    }
+
+    /// <summary>
+    /// The question a click asks: on an idle tab Rensa's confirmation (Avbryt, Rensa); on a busy one what the tab does now and the
+    /// choice of waiting until it is idle, interrupting it now or cancelling, with Rensa's warning in the same text.
+    /// </summary>
+    public string Question(string kind)
+    {
+        if (ContextIdle) return Loc.Get("terminal.clear.confirm");
+        var now = Tab switch
+        {
+            { AwaitingApproval: true } => "terminal.ctx.now.approval",
+            { PendingRestart: true } => "terminal.ctx.now.restart",
+            _ => "terminal.ctx.now.working",
+        };
+        return Loc.Get(now) + " " + Loc.Get("terminal." + kind + ".ask");
+    }
+
+    /// <summary>The answer to <see cref="Question"/>: false when nothing was sent or queued.</summary>
+    public bool Answer(string kind, ContextCommand.Choice choice)
+    {
+        RefreshContext();
+        if (!CanSendContext || Tab is null || choice == ContextCommand.Choice.Cancel) return false;
+        if (choice == ContextCommand.Choice.Now || ContextIdle) return Send(kind, interrupt: choice == ContextCommand.Choice.Now && !ContextIdle);
+        Tab.QueueContextCommand(kind);
+        RefreshContext();
+        return true;
+    }
+
+    private bool Send(string kind, bool interrupt)
+    {
+        var sent = Tab!.SendContextCommand(kind, interrupt);
         if (sent) Sent();
+        RefreshContext();
         return sent;
     }
 
@@ -147,7 +207,7 @@ public sealed class TerminalViewModel : Observable, IDisposable
             return model;
         }
         model._sample = true;
-        model.ContextBlock = ContextCommand.Block.None;
+        model.RefreshContext();
         model.Emulator.Resize(TerminalSample.Cols, TerminalSample.Rows);
         if (recording is not null) model.Emulator.Feed(recording);
         else model.Emulator.Feed(TerminalSample.Screen());
