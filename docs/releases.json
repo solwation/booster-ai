@@ -1,6 +1,82 @@
 {
   "releases": [
     {
+      "version": "0.78.0",
+      "date": "2026-12-07",
+      "previous": "0.77.0",
+      "summary": {
+        "sv": "Terminalvyn: flera rutor samtidigt (2–6), klistra in bilder, klickbar Rensa/Sammanfatta-grupp och kontomärke.",
+        "en": "Terminal view: multi-pane layouts (2–6), image paste, clickable Clear/Summarize group and account label."
+      },
+      "features": [
+        {
+          "issue": 399,
+          "title": {
+            "sv": "Flera CLI-rutor samtidigt i terminalvyn",
+            "en": "Multi-pane layouts in the terminal view"
+          },
+          "howto": {
+            "sv": "Öppna Layout i terminalvyns header och välj 1, 2 (bredvid eller ovanför varandra), 3 (1 + 2), 4 (2×2) eller 6 (3×2) rutor. Varje ruta har en kompakt header med flikväljare (väljer du en redan synlig flik byter rutorna plats), agent- och modellmeny med kontomärke, Rensa/Sammanfatta, usage-mätare och statusrad. Ctrl+Tab flyttar fokus mellan rutorna, och layouten anpassas automatiskt till fönsterstorlek och zoom.",
+            "en": "Open Layout in the terminal view's header and pick 1, 2 (side by side or stacked), 3 (1 + 2), 4 (2×2) or 6 (3×2) panes. Each pane has a compact header with a tab switcher (picking an already-shown tab swaps panes), agent and model menu with account label, Clear/Summarize, usage meters and status line. Ctrl+Tab moves focus between panes, and the layout adapts automatically to window size and zoom."
+          },
+          "docs": "DETAILS.md#terminal-view-in-boosterai",
+          "topic": "terminal-view",
+          "image": {
+            "sv": "releases/0.78.0/layouts-sv.png",
+            "en": "releases/0.78.0/layouts-en.png"
+          }
+        },
+        {
+          "issue": 398,
+          "title": {
+            "sv": "Klickbar Rensa/Sammanfatta-grupp, kontomärke och kompakt Tillbaka-knapp",
+            "en": "Clickable Clear/Summarize group, account label and compact Back button"
+          },
+          "howto": {
+            "sv": "Rensa och Sammanfatta bildar en sammanhängande knappgrupp som går att trycka på även när agenten arbetar: välj Vänta tills ledig (förvalt), Nu (avbryter turen) eller Avbryt. Headern visar också flikens konto bredvid agenten, agentmenyn fylls vid vanligt musklick, och Tillbaka-knappen är en kompakt pil uppe till vänster.",
+            "en": "Clear and Summarize form one segmented control clickable even while the agent is busy: choose Wait until idle (default), Now (interrupts the turn) or Cancel. The header also shows the tab's account beside the agent, the agent menu fills on click, and the Back button is a compact arrow at the top left."
+          },
+          "docs": "DETAILS.md#terminal-view-in-boosterai",
+          "topic": "terminal-view",
+          "image": {
+            "sv": "releases/0.78.0/context-sv.png",
+            "en": "releases/0.78.0/context-en.png"
+          }
+        },
+        {
+          "issue": 396,
+          "title": {
+            "sv": "Klistra in bilder i terminalvyn",
+            "en": "Paste images in the terminal view"
+          },
+          "howto": {
+            "sv": "Kopiera en skärmbild (t.ex. Win+Shift+S) och tryck Ctrl+V eller högerklicka i terminalvyn. Claude och Codex läser bilden direkt ur urklipp, medan agy får bilden sparad som en tillfällig PNG-fil vars sökväg klistras in. Text i urklipp klistras in som vanligt.",
+            "en": "Copy a screenshot (e.g. Win+Shift+S) and press Ctrl+V or right-click in the terminal view. Claude and Codex read the image directly from the clipboard, while agy receives a temporary PNG file whose path is pasted. Clipboard text pastes as before."
+          },
+          "docs": "DETAILS.md#pasting-images",
+          "topic": "terminal-view"
+        }
+      ],
+      "changes": [
+        "TerminalViewContextTests deletes its folder with TestFolder.Delete (#402)",
+        "Keep fast typing subscription across pane swaps and mark latency test LinuxFact (#399)",
+        "Multi-pane layouts in the embedded terminal view (#399)",
+        "Segmented halves use the 6 px radius token; screenshots on the rebased header (#398)",
+        "Screenshots and docs for the Rensa/Sammanfatta segmented control (#398)",
+        "Rensa/Sammanfatta clickable on a busy tab, with wait-until-idle or interrupt-now, typed through the mirror (#398)",
+        "Verification screenshots for #401",
+        "Terminal view: square icon-only Back button at the header's top left (#401)",
+        "Mirror test's reader retries a control file still open on Windows (#400)",
+        "Test cleanup retries the folder delete while a background save finishes (#400)",
+        "Agy image-paste test expects the WSL path on Windows (#396)",
+        "Verification evidence for #396",
+        "Paste an image into the agent's prompt from the terminal view (#396)",
+        "Verification screenshots for #394 and #397",
+        "Terminalvyns header visar flikens konto bredvid agenten (#397)",
+        "Terminalvyns agentmeny fylls när den öppnas, även vid musklick (#394)"
+      ]
+    },
+    {
       "version": "0.77.0",
       "date": "2026-12-07",
       "previous": "0.76.0",

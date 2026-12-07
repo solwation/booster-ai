@@ -1,32 +1,31 @@
-version: 0.77.0
-sv: WSL-fönstret är alltid dolt och Avsluta frågar först. Terminalvyn: Rensa, Sammanfatta, byt agent och modell i headern.
-en: The WSL window always stays hidden and Quit asks first. Terminal view: Clear, Summarize and agent and model switch in the header.
+version: 0.78.0
+sv: Terminalvyn: flera rutor samtidigt (2–6), klistra in bilder, klickbar Rensa/Sammanfatta-grupp och kontomärke.
+en: Terminal view: multi-pane layouts (2–6), image paste, clickable Clear/Summarize group and account label.
 
-feature: 393
-title.sv: WSL-fönstret syns aldrig
-title.en: The WSL window never shows
-howto.sv: Inget att göra: Windows Terminal-fönstret är dolt från start till slut, även vid uppdatering och avslut. Vill du se det slår du på Visa WSL-fönstret bakom BoosterAI under Inställningar → Minne och kontext → WSL och miljö. Avslutar du med flikar öppna frågar BoosterAI om du hellre vill minimera till meddelandefältet.
-howto.en: Nothing to do: the Windows Terminal window stays hidden from start to finish, also on updates and on quit. To see it, turn on Show the WSL window behind BoosterAI under Settings → Memory and context → WSL & environment. Quitting with tabs open asks whether to minimize to the system tray instead.
-image.sv: releases/0.77.0/exit-sv.png
-image.en: releases/0.77.0/exit-en.png
-docs: DETAILS.md#the-ghost-wsl-window
-
-feature: 394
-title.sv: Byt agent och modell i terminalvyn
-title.en: Change agent and model in the terminal view
-howto.sv: Klicka på agentens namn och modell under flikens namn i terminalvyn, eller tryck Ctrl+Shift+A, och välj en annan agent eller modell. Fliken startar om på samma sätt som när du ändrar i flikens rad.
-howto.en: Click the agent's name and model under the tab's name in the terminal view, or press Ctrl+Shift+A, and pick another agent or model. The tab restarts just as when you change it in the tab's row.
-image.sv: releases/0.77.0/agent-menu-sv.png
-image.en: releases/0.77.0/agent-menu-en.png
+feature: 399
+title.sv: Flera CLI-rutor samtidigt i terminalvyn
+title.en: Multi-pane layouts in the terminal view
+howto.sv: Öppna Layout i terminalvyns header och välj 1, 2 (bredvid eller ovanför varandra), 3 (1 + 2), 4 (2×2) eller 6 (3×2) rutor. Varje ruta har en kompakt header med flikväljare (väljer du en redan synlig flik byter rutorna plats), agent- och modellmeny med kontomärke, Rensa/Sammanfatta, usage-mätare och statusrad. Ctrl+Tab flyttar fokus mellan rutorna, och layouten anpassas automatiskt till fönsterstorlek och zoom.
+howto.en: Open Layout in the terminal view's header and pick 1, 2 (side by side or stacked), 3 (1 + 2), 4 (2×2) or 6 (3×2) panes. Each pane has a compact header with a tab switcher (picking an already-shown tab swaps panes), agent and model menu with account label, Clear/Summarize, usage meters and status line. Ctrl+Tab moves focus between panes, and the layout adapts automatically to window size and zoom.
+image.sv: releases/0.78.0/layouts-sv.png
+image.en: releases/0.78.0/layouts-en.png
 docs: DETAILS.md#terminal-view-in-boosterai
 topic: terminal-view
 
-feature: 390
-title.sv: Rensa, Sammanfatta och agentens status i terminalvyns header
-title.en: Clear, Summarize and the agent's status in the terminal view's header
-howto.sv: Öppna en flik i terminalvyn. Rensa skickar /clear efter en bekräftelse och Sammanfatta skickar /compact. Under flikens namn visas agentens ikon, modell och senaste meddelande, och Byt flik visar varje fliks färg.
-howto.en: Open a tab in the terminal view. Clear sends /clear after a confirmation and Summarize sends /compact. Under the tab's name you see the agent's icon, model and latest message, and Switch tab shows each tab's colour.
-image.sv: releases/0.77.0/header-sv.png
-image.en: releases/0.77.0/header-en.png
+feature: 398
+title.sv: Klickbar Rensa/Sammanfatta-grupp, kontomärke och kompakt Tillbaka-knapp
+title.en: Clickable Clear/Summarize group, account label and compact Back button
+howto.sv: Rensa och Sammanfatta bildar en sammanhängande knappgrupp som går att trycka på även när agenten arbetar: välj Vänta tills ledig (förvalt), Nu (avbryter turen) eller Avbryt. Headern visar också flikens konto bredvid agenten, agentmenyn fylls vid vanligt musklick, och Tillbaka-knappen är en kompakt pil uppe till vänster.
+howto.en: Clear and Summarize form one segmented control clickable even while the agent is busy: choose Wait until idle (default), Now (interrupts the turn) or Cancel. The header also shows the tab's account beside the agent, the agent menu fills on click, and the Back button is a compact arrow at the top left.
+image.sv: releases/0.78.0/context-sv.png
+image.en: releases/0.78.0/context-en.png
 docs: DETAILS.md#terminal-view-in-boosterai
+topic: terminal-view
+
+feature: 396
+title.sv: Klistra in bilder i terminalvyn
+title.en: Paste images in the terminal view
+howto.sv: Kopiera en skärmbild (t.ex. Win+Shift+S) och tryck Ctrl+V eller högerklicka i terminalvyn. Claude och Codex läser bilden direkt ur urklipp, medan agy får bilden sparad som en tillfällig PNG-fil vars sökväg klistras in. Text i urklipp klistras in som vanligt.
+howto.en: Copy a screenshot (e.g. Win+Shift+S) and press Ctrl+V or right-click in the terminal view. Claude and Codex read the image directly from the clipboard, while agy receives a temporary PNG file whose path is pasted. Clipboard text pastes as before.
+docs: DETAILS.md#pasting-images
 topic: terminal-view
