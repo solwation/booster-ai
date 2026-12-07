@@ -65,20 +65,32 @@ public sealed class TerminalViewModel : Observable, IDisposable
     public string ModelText => ModelOf(Tab?.Llm, Tab?.Model);
     public bool HasModel => ModelText.Length > 0;
     /// <summary>"claude · opus", or just "claude" without a model: no dangling separator (#392).</summary>
-    public string AgentModelText => AgentModel(Tab?.Llm, Tab?.Model);
+    public string AgentModelText => AgentModel(Tab?.Llm, Tab?.Model, AccountText);
+
+    /// <summary>
+    /// The tab's account beside the agent (#397), the label of the main window's Agent box (<see cref="AgentChoice.AccountName"/>, shown when the
+    /// agent has several accounts); empty with a single account, so no label and no empty parentheses.
+    /// </summary>
+    public string AccountText => Tab?.SelectedAgentChoice is { ShowAccount: true, AccountName: { Length: > 0 } name } ? name : "";
+    public bool HasAccountText => AccountText.Length > 0;
+    public string? AccountTip => Tab?.SelectedAgentChoice is { ShowAccount: true } choice ? choice.Tip : null;
 
     /// <summary>The model to show: none for a shell tab (the Modell box is disabled there) or a blank model.</summary>
     internal static string ModelOf(string? llm, string? model) =>
         llm is null || llm == Catalog.ShellOnly || string.IsNullOrWhiteSpace(model) ? "" : model.Trim();
 
     /// <summary>The agent's name, then " · " and the model when there is one (the separator of the switch text, "codex · gpt-6.2-sol").</summary>
-    internal static string AgentModel(string? llm, string? model) =>
-        llm is null ? "" : ModelOf(llm, model) is { Length: > 0 } m ? Loc.Display("llm", llm) + " · " + m : Loc.Display("llm", llm);
+    internal static string AgentModel(string? llm, string? model, string? account = null)
+    {
+        if (llm is null) return "";
+        var agent = string.IsNullOrEmpty(account) ? Loc.Display("llm", llm) : Loc.Format("agent.account.name", Loc.Display("llm", llm), account);
+        return ModelOf(llm, model) is { Length: > 0 } m ? agent + " · " + m : agent;
+    }
 
     private void OnTabChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
-        if (e.PropertyName is not (nameof(TabViewModel.Llm) or nameof(TabViewModel.Model))) return;
-        foreach (var n in new[] { nameof(AgentText), nameof(AgentName), nameof(ModelText), nameof(HasModel), nameof(AgentModelText) }) Raise(n);
+        if (e.PropertyName is not (nameof(TabViewModel.Llm) or nameof(TabViewModel.Model) or nameof(TabViewModel.Account) or nameof(TabViewModel.SelectedAgentChoice) or nameof(TabViewModel.AccountLabel))) return;
+        foreach (var n in new[] { nameof(AgentText), nameof(AgentName), nameof(ModelText), nameof(HasModel), nameof(AgentModelText), nameof(AccountText), nameof(HasAccountText), nameof(AccountTip) }) Raise(n);
     }
 
     /// <summary>Why Rensa and Sammanfatta cannot be sent now (#390); <see cref="ContextCommand.Block.None"/>: both can.</summary>

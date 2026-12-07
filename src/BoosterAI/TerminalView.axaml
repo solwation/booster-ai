@@ -30,6 +30,10 @@
               <local:AgentIcon x:Name="AgentIconView" Cli="{Binding Tab.Llm}" Width="16" Height="16" VerticalAlignment="Center"
                                AutomationProperties.Name="{Binding AgentName}" />
               <TextBlock x:Name="AgentNameText" Classes="body-small detail-value" Text="{Binding AgentName}" VerticalAlignment="Center" />
+              <!-- #397: the account as in the main window's Agent box, only when the agent has several. -->
+              <Border x:Name="AccountPill" Classes="account-pill" IsVisible="{Binding HasAccountText}" ToolTip.Tip="{Binding AccountTip}">
+                <TextBlock x:Name="AccountTextBlock" Classes="caption" Text="{Binding AccountText}" />
+              </Border>
               <TextBlock Classes="muted body-small" Text="·" VerticalAlignment="Center" IsVisible="{Binding HasModel}" />
               <TextBlock x:Name="ModelTextBlock" Classes="body-small detail-value" Text="{Binding ModelText}" VerticalAlignment="Center"
                          TextTrimming="CharacterEllipsis" IsVisible="{Binding HasModel}" />

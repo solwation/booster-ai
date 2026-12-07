@@ -8,7 +8,7 @@ using Xunit;
 
 namespace BoosterAI.Tests;
 
-/// <summary>The header's agent button opens a filled menu the way a click does (#394),.</summary>
+/// <summary>The header's agent button opens a filled menu the way a click does (#394), and shows the tab's account beside the agent (#397).</summary>
 [Collection(ConfigFileCollection.Name)]
 public sealed class TerminalViewAgentButtonTests : IDisposable
 {
@@ -80,5 +80,57 @@ public sealed class TerminalViewAgentButtonTests : IDisposable
         Assert.Equal("claude-opus-5-5", chosenModel);
         Assert.Equal(0, picks); // filling the lists is no pick
         Assert.Equal("claude-opus-5-5", tabModel);
+    }
+
+    [Fact]
+    public void TheHeaderShowsTheAccountOfAnAgentWithSeveralAccountsAndFollowsAChange()
+    {
+        var (label, shown, name, afterLabel, afterShown, afterName) = UiSession.Run(() =>
+        {
+            var vm = Session(work: true);
+            var window = new MainWindow(vm);
+            window.Show();
+            try
+            {
+                window.OpenTerminalView(vm.Tabs[0]);
+                var view = window.TerminalViewControl;
+                Dispatcher.UIThread.RunJobs();
+                var button = view.FindControl<Button>("AgentButton")!;
+                var text = view.FindControl<TextBlock>("AccountTextBlock")!;
+                var pill = view.FindControl<Border>("AccountPill")!;
+                var before = (text.Text, pill.IsVisible, Avalonia.Automation.AutomationProperties.GetName(button));
+                vm.Tabs[0].Account = "";
+                Dispatcher.UIThread.RunJobs();
+                return (before.Text, before.IsVisible, before.Item3, text.Text, pill.IsVisible, Avalonia.Automation.AutomationProperties.GetName(button));
+            }
+            finally { window.Close(); }
+        });
+        Assert.Equal("Work", label);
+        Assert.True(shown);
+        Assert.Contains("Work", name);
+        Assert.Equal("Privat", afterLabel);
+        Assert.True(afterShown);
+        Assert.Contains("Privat", afterName);
+    }
+
+    [Fact]
+    public void WithASingleAccountThereIsNoLabel()
+    {
+        var (shown, name) = UiSession.Run(() =>
+        {
+            var vm = Session(work: false);
+            var window = new MainWindow(vm);
+            window.Show();
+            try
+            {
+                window.OpenTerminalView(vm.Tabs[0]);
+                Dispatcher.UIThread.RunJobs();
+                var view = window.TerminalViewControl;
+                return (view.FindControl<Border>("AccountPill")!.IsVisible, Avalonia.Automation.AutomationProperties.GetName(view.FindControl<Button>("AgentButton")!));
+            }
+            finally { window.Close(); }
+        });
+        Assert.False(shown);
+        Assert.Equal("claude · claude-opus-5-5", name);
     }
 }
