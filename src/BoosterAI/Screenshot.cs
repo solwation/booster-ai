@@ -605,7 +605,11 @@ internal static class Screenshot
     /// <summary>Opens the terminal view's agent and model menu (#394) and draws it onto the window frame below the header's button.</summary>
     private static Bitmap WithAgentMenu(Window window, Bitmap frame, TerminalView view)
     {
-        view.OpenAgentMenu();
+        // A click on the button, not OpenAgentMenu: the click path is what #394 got wrong.
+        var clicked = view.FindControl<Button>("AgentButton") ?? throw new InvalidOperationException("The agent button is missing");
+        var at = clicked.TranslatePoint(new Point(clicked.Bounds.Width / 2, clicked.Bounds.Height / 2), window) ?? default;
+        window.MouseDown(at, Avalonia.Input.MouseButton.Left);
+        window.MouseUp(at, Avalonia.Input.MouseButton.Left);
         for (var i = 0; i < 5; i++)
         {
             Thread.Sleep(30);

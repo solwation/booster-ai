@@ -174,8 +174,18 @@ public partial class TerminalView : UserControl
         return sent;
     }
 
-    /// <summary>Opens the header's menu (#394): the tab's agent choices (the Agent box's) and models (the Modell box's), the current ones chosen.</summary>
+    /// <summary>Shows the header's menu (#394) as a click on the button does; <see cref="OnAgentMenuOpening"/> fills it.</summary>
     internal void OpenAgentMenu()
+    {
+        if (DataContext is not TerminalViewModel { Tab: not null }) return;
+        AgentButton.Flyout?.ShowAt(AgentButton);
+    }
+
+    /// <summary>
+    /// Fills the menu whichever way it opens (click, Ctrl+Shift+A, Enter on the button): the tab's agent choices (the Agent box's) and models
+    /// (the Modell box's), the current ones chosen. Filling is no pick, and the keyboard goes into the current agent's entry.
+    /// </summary>
+    private void OnAgentMenuOpening(object? sender, EventArgs e)
     {
         if (DataContext is not TerminalViewModel { Tab: { } tab }) return;
         _picking = true;
@@ -189,9 +199,7 @@ public partial class TerminalView : UserControl
             ModelSection.IsVisible = models.Count > 0;
         }
         finally { _picking = false; }
-        AgentButton.Flyout?.ShowAt(AgentButton);
-        // The keyboard goes into the current agent's entry, so arrows and Enter work at once.
-        Dispatcher.UIThread.Post(() => (AgentList.ContainerFromItem(AgentList.SelectedItem!) as Control)?.Focus(NavigationMethod.Tab));
+        Dispatcher.UIThread.Post(() => (AgentList.SelectedItem is { } item ? AgentList.ContainerFromItem(item) as Control : null)?.Focus(NavigationMethod.Tab));
     }
 
     private void OnAgentPicked(object? sender, SelectionChangedEventArgs e)
