@@ -11,7 +11,7 @@ namespace BoosterAI;
 /// <summary>
 /// Draws a <see cref="TerminalViewModel"/>'s emulator as a grid of cells and takes the keyboard, the mouse and the clipboard for it
 /// (#367). Every key goes to the CLI (Esc, Tab, arrows, Ctrl combinations and Enter included, <see cref="TerminalInput"/>), except
-/// the view's own: Ctrl+Shift+C copies the selection, Ctrl+V, Ctrl+Shift+V and a right click paste, Ctrl+Shift+W closes the view
+/// the view's own: Ctrl+Shift+C copies the selection, Ctrl+V, Ctrl+Shift+V, Shift+Insert and a right click paste (text, or an image the agent's way, #396), Ctrl+Shift+W closes the view
 /// (<see cref="CloseRequested"/>), Shift+PageUp/PageDown and the wheel scroll back on the main screen. A drag selects text.
 /// While the view owns the CLI's size the font keeps its size and the grid follows the view (<see cref="GridSize"/>); otherwise the
 /// grid has the CLI's size and is scaled down to fit when it is larger than the view.
@@ -252,14 +252,38 @@ public sealed class TerminalCanvas : Control
             await clipboard.SetTextAsync(text);
     }
 
+    /// <summary>
+    /// Text as a (bracketed) paste; an image alone (no text) the way the tab's agent takes one (#396,
+    /// <see cref="TerminalViewModel.PasteImage"/>): its paste key, or the path of a saved PNG.
+    /// </summary>
     private async Task PasteAsync()
     {
-        if (_model is null || TopLevel.GetTopLevel(this)?.Clipboard is not { } clipboard) return;
-        if (await Avalonia.Input.Platform.ClipboardExtensions.TryGetTextAsync(clipboard) is { Length: > 0 } text)
+        if (_model is not { } model || TopLevel.GetTopLevel(this)?.Clipboard is not { } clipboard) return;
+        var text = await Avalonia.Input.Platform.ClipboardExtensions.TryGetTextAsync(clipboard);
+        var hasImage = string.IsNullOrEmpty(text)
+            && (await Avalonia.Input.Platform.ClipboardExtensions.GetDataFormatsAsync(clipboard)).Contains(DataFormat.Bitmap);
+        bool sent;
+        switch (ClipboardPaste.Decide(text, hasImage))
         {
-            _model.Paste(text);
-            if (_scroll != 0) { _scroll = 0; InvalidateVisual(); }
+            case PasteKind.Text:
+                model.Paste(text!);
+                sent = true;
+                break;
+            case PasteKind.Image when model.ImageMethod == ImagePaste.Path:
+                Avalonia.Media.Imaging.Bitmap? bitmap = null;
+                // An image the platform cannot decode counts as none: the view then says it could not be saved.
+                try { bitmap = await Avalonia.Input.Platform.ClipboardExtensions.TryGetBitmapAsync(clipboard); }
+                catch (Exception e) when (e is not OutOfMemoryException) { }
+                using (bitmap)
+                    sent = model.PasteImage(bitmap is null ? null : stream => bitmap.Save(stream));
+                break;
+            case PasteKind.Image:
+                sent = model.PasteImage(null);
+                break;
+            default:
+                return;
         }
+        if (sent && _scroll != 0) { _scroll = 0; InvalidateVisual(); }
     }
 
     // ---- Mouse: selection, paste, wheel ----

@@ -37,14 +37,18 @@ public sealed class TerminalViewModel : Observable, IDisposable
     // _wantSize: the cells that fit the view, kept even before a mirror is attached; _sentSize: what the current CLI was sent.
     private (int Cols, int Rows)? _wantSize, _sentSize;
     private bool _ownsSize, _disposed;
+    private readonly Func<string?> _pasteFolder;
+    private long _noticeSince;
 
     /// <param name="open">The tab's mirror, or null when it has none (<see cref="TabSession.Mirror"/>); asked again once a second and at a new stream.</param>
     /// <param name="clock">Milliseconds on a monotonic clock (tests replace it).</param>
-    public TerminalViewModel(TabViewModel? tab, Func<TabMirror?> open, Func<long>? clock = null)
+    /// <param name="pasteFolder">Where pasted images are saved for an agent that takes their path (<see cref="ClipboardPaste.Folder"/>); null: none.</param>
+    public TerminalViewModel(TabViewModel? tab, Func<TabMirror?> open, Func<long>? clock = null, Func<string?>? pasteFolder = null)
     {
         Tab = tab;
         if (tab is not null) tab.PropertyChanged += OnTabChanged;
         _open = open;
+        _pasteFolder = pasteFolder ?? (() => tab?.Session is { } session && tab.TrackId is { } id ? ClipboardPaste.Folder(session.Directory, id) : null);
         _now = clock ?? (() => Stopwatch.GetTimestamp() * 1000 / Stopwatch.Frequency);
         _lastLook = _lastInput = long.MinValue / 2;
     }
@@ -227,6 +231,59 @@ public sealed class TerminalViewModel : Observable, IDisposable
         Sent();
     }
 
+    /// <summary>How the tab's agent takes a clipboard image (#396).</summary>
+    public ImagePaste ImageMethod => ClipboardPaste.For(Tab?.Llm);
+
+    /// <summary>
+    /// The clipboard holds an image and no text (#396): <see cref="ImagePaste.Key"/> sends the agent's paste key, so it reads the image
+    /// itself; <see cref="ImagePaste.Path"/> saves it with <paramref name="writePng"/> (null: it could not be read) and pastes the
+    /// file's path as the agent's shell sees it. An agent without images gets nothing and <see cref="PasteNotice"/> says why, as does a
+    /// failed save. True when something was sent.
+    /// </summary>
+    public bool PasteImage(Action<Stream>? writePng)
+    {
+        if (_mirror is null) return false;
+        switch (ImageMethod)
+        {
+            case ImagePaste.Key:
+                Send(ClipboardPaste.PasteKey);
+                return true;
+            case ImagePaste.Path:
+                if (writePng is null || _pasteFolder() is not { } folder || ClipboardPaste.Save(folder, writePng, DateTime.Now) is not { } path)
+                {
+                    ShowNotice(Loc.Get("terminal.paste.failed"));
+                    return false;
+                }
+                Paste(ClipboardPaste.PathText(OperatingSystem.IsWindows() ? PathMapping.ToWslPath(path) : path));
+                return true;
+            default:
+                ShowNotice(Loc.Format("terminal.paste.unsupported", AgentName));
+                return false;
+        }
+    }
+
+    /// <summary>How long <see cref="PasteNotice"/> replaces the hint under the terminal.</summary>
+    public static readonly TimeSpan NoticeTime = TimeSpan.FromSeconds(8);
+
+    /// <summary>Why a paste sent nothing (#396), shown in place of the hint for <see cref="NoticeTime"/>; null: none.</summary>
+    public string? PasteNotice { get; private set; }
+    public bool HasPasteNotice => PasteNotice is not null;
+    /// <summary>The key hint under the terminal: while a tab is shown and no paste notice holds its place.</summary>
+    public bool ShowHint => HasMirror && !HasPasteNotice;
+
+    /// <summary>Screenshots only (--fake-paste-notice): shows <paramref name="text"/> as a paste notice.</summary>
+    internal void ShowSampleNotice(string text) => ShowNotice(text);
+
+    private void ShowNotice(string? text)
+    {
+        _noticeSince = _now();
+        if (PasteNotice == text) return;
+        PasteNotice = text;
+        Raise(nameof(PasteNotice));
+        Raise(nameof(HasPasteNotice));
+        Raise(nameof(ShowHint));
+    }
+
     /// <summary>
     /// A key or paste went out within <see cref="TypingWindow"/>: the view polls faster then, since its echo is on the way (#385).
     /// </summary>
@@ -246,6 +303,7 @@ public sealed class TerminalViewModel : Observable, IDisposable
     {
         if (_disposed || _sample) return false;
         var now = _now();
+        if (PasteNotice is not null && now - _noticeSince >= NoticeTime.TotalMilliseconds) ShowNotice(null);
         // Look for a mirror once a second: a CLI that starts later (an in-place restart) gets one, and one that exited loses it.
         if (now - _lastLook >= 1000)
         {
@@ -294,6 +352,7 @@ public sealed class TerminalViewModel : Observable, IDisposable
         if (_mirror is not null) return true; // the same channel: keep the one whose writes may still be pending
         _mirror = found;
         Raise(nameof(HasMirror));
+        Raise(nameof(ShowHint));
         Raise(nameof(NoMirror));
         Raise(nameof(IsWaiting));
         SendSize();
@@ -311,6 +370,7 @@ public sealed class TerminalViewModel : Observable, IDisposable
         _sentSize = null;
         IsLive = false;
         Raise(nameof(HasMirror));
+        Raise(nameof(ShowHint));
         Raise(nameof(NoMirror));
         Raise(nameof(IsWaiting));
     }

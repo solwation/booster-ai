@@ -155,6 +155,10 @@
                                IsVisible="{Binding HasTerminalQuestions, FallbackValue=False}" />
     </StackPanel>
 
-    <TextBlock Grid.Row="3" Classes="muted caption" Text="{local:T terminal.hint}" TextWrapping="Wrap" Margin="0,8,0,0" IsVisible="{Binding HasMirror}" />
+    <TextBlock Grid.Row="3" Classes="muted caption" Text="{local:T terminal.hint}" TextWrapping="Wrap" Margin="0,8,0,0" IsVisible="{Binding ShowHint}" />
+    <!-- #396: why a paste sent nothing (an agent that takes no images, or an image that could not be saved), for a few seconds in
+         place of the hint. -->
+    <TextBlock x:Name="PasteNotice" Grid.Row="3" Classes="caption paste-notice" Text="{Binding PasteNotice}" TextWrapping="Wrap" Margin="0,8,0,0"
+               IsVisible="{Binding HasPasteNotice}" />
   </Grid>
 </UserControl>

@@ -1290,6 +1290,9 @@ public sealed partial class TabViewModel : Observable
         _watchingSince = watchingSince;
         _clearedAt = clearedAt;
         if (state != TabState.Running) PendingRestart = false;
+        // The tab is gone: the images pasted into it through the terminal view go with it (#396).
+        if (stateChanged && state is TabState.Closed or TabState.Lost && Session is { } session && TrackId is { } trackId)
+            ClipboardPaste.Delete(session.Directory, trackId);
         foreach (var n in new[] { nameof(HasStatus), nameof(UsageOpacity), nameof(IsRunning), nameof(CanShowTerminal), nameof(ShowTerminalHelp), nameof(IsAlive), nameof(OpenTip), nameof(WillStart), nameof(Activity), nameof(StatusText), nameof(StatusTip), nameof(StatusBrush),
             nameof(IsExitError), nameof(PeekLimitMissing), nameof(HasPeekLimitMissing) }) Raise(n);
         RaiseRemoveSubTab();
