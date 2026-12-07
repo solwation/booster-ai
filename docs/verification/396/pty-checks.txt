@@ -1,0 +1,16 @@
+Real-CLI pty checks for #396 (WSL, Ubuntu, 2026-12-07). Driver: python pty (120x40), no window.
+Windows clipboard set to a generated 96x64 bitmap with powershell.exe -Sta (hidden, no window), the user's
+clipboard text was backed up first and restored right after.
+
+claude 2.1.337  sends 0x16 (Ctrl+V)  -> prompt shows [Image #1]          (claude-ctrlv.txt)
+claude 2.1.337  sends ESC v (Alt+V)  -> prompt shows [Image #1]          (claude-altv.txt)
+codex 0.174.0   sends 0x16 (Ctrl+V)  -> prompt shows [Image #1]          (codex-ctrlv.txt)
+agy 1.5.25      sends 0x16 (Ctrl+V)  -> "no supported clipboard tool found (install wl-clipboard to paste images on Wayland)" (agy-ctrlv.txt)
+agy 1.5.25      bracketed paste of /tmp/.../clip-test.png            -> "1 media attached (file, 93 B, image/png)" (agy-path.txt)
+agy 1.5.25      bracketed paste of '/tmp/.../img dir/clip test.png'  -> "1 media attached (file, 93 B, image/png)" (agy-path-quoted.txt)
+
+Source evidence (strings in the installed binaries):
+claude: keybindings: platform wsl/windows -> "alt+v":"chat:imagePaste", and on wsl also "ctrl+v":"chat:imagePaste";
+        WSL read: powershell.exe -Sta ... [System.Windows.Forms.Clipboard]::GetImage() ... PNG base64.
+codex:  "attempting Windows PowerShell clipboard fallback" $img = Get-Clipboard -Format Image ... /bin/wslpath; tip "Paste an image with ctrl+v".
+agy:    clipboard only via wl-paste / xclip ("No clipboard utilities available ..."); changelog: dragging image files into the prompt attaches them.
