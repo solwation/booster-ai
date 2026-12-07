@@ -44,10 +44,20 @@ public partial class TerminalView : UserControl
             Canvas.RefreshPalette();
             foreach (var pane in _paneViews) pane.RefreshPalette();
         };
-        SizeChanged += (_, e) => { if (_active && e.NewSize is { Width: > 0, Height: > 0 }) ViewSizeChanged?.Invoke(e.NewSize); };
+        SizeChanged += (_, e) =>
+        {
+            if (!_active || e.NewSize is not { Width: > 0, Height: > 0 }) return;
+            ViewSizeChanged?.Invoke(e.NewSize);
+            if (LayoutButton.Flyout?.IsOpen == true) LayoutList.ItemsSource = BuildLayoutChoices();
+        };
         // The view keeps the keyboard when the tab shows no terminal, so the tab shortcut still works there.
         Focusable = true;
         AddHandler(KeyDownEvent, OnTabKey, RoutingStrategies.Tunnel);
+        // Forward Ctrl+Plus/Minus/0 from flyout popups (separate PopupRoot top levels) to the owning ZoomableWindow (#403).
+        ZoomableWindow? OwnerWindow() => TopLevel.GetTopLevel(this) as ZoomableWindow;
+        ZoomableWindow.ForwardZoomKeys(LayoutMenuPanel, OwnerWindow);
+        ZoomableWindow.ForwardZoomKeys(AgentMenuPanel, OwnerWindow);
+        ZoomableWindow.ForwardZoomKeys(ContextQuestion, OwnerWindow);
         // #386: an answered question gives the keyboard back to the terminal, as does Esc in the question; a question that went
         // away (answered elsewhere, or stale) while it had the keyboard does too.
         Questions.Answered += () => Dispatcher.UIThread.Post(FocusTerminal);
@@ -80,11 +90,13 @@ public partial class TerminalView : UserControl
 
     internal TerminalCanvas TerminalCanvas => FocusedPaneView?.TerminalCanvas ?? Canvas;
 
-    /// <summary>Available area (DIPs) inside this view (falls back to parent/window size before first layout pass).</summary>
+    /// <summary>Available area (DIPs) inside this view (falls back to parent/window zoomed layout size when hidden or before first layout pass).</summary>
     internal Size AvailableSize()
     {
-        if (Bounds.Size is { Width: > 0, Height: > 0 } own) return own;
+        if (IsVisible && Bounds.Size is { Width: > 0, Height: > 0 } own) return own;
         if (Parent is Visual { Bounds.Size: { Width: > 0, Height: > 0 } parent }) return parent;
+        if (TopLevel.GetTopLevel(this) is ZoomableWindow { ZoomLayoutSize: { Width: > 0, Height: > 0 } layout })
+            return new Size(Math.Max(0, layout.Width - TerminalLayout.WindowHorizontalPadding), Math.Max(0, layout.Height - TerminalLayout.WindowVerticalPadding));
         if (TopLevel.GetTopLevel(this) is { ClientSize: { Width: > 0, Height: > 0 } client })
             return new Size(Math.Max(0, client.Width - TerminalLayout.WindowHorizontalPadding), Math.Max(0, client.Height - TerminalLayout.WindowVerticalPadding));
         return default;

@@ -68,6 +68,29 @@ public class MainZoomStepTests
     public void TheZoomKeysAreCtrlPlusMinusAndZero(Key key, KeyModifiers modifiers, ZoomKey expected) =>
         Assert.Equal(expected, MainZoom.Command(key, modifiers));
 
+    [Theory]
+    // Layout symbols (#403): e.g. Swedish "+" on physical Minus key or "-" on physical Slash/6 key.
+    [InlineData(Key.OemMinus, KeyModifiers.Control, "+", ZoomKey.In)]
+    [InlineData(Key.Oem2, KeyModifiers.Control, "-", ZoomKey.Out)]
+    [InlineData(Key.D6, KeyModifiers.Control, "-", ZoomKey.Out)]
+    [InlineData(Key.None, KeyModifiers.Control, "+", ZoomKey.In)]
+    [InlineData(Key.None, KeyModifiers.Control | KeyModifiers.Shift, "+", ZoomKey.In)]
+    [InlineData(Key.None, KeyModifiers.Control, "=", ZoomKey.In)]
+    [InlineData(Key.None, KeyModifiers.Control, "\u2212", ZoomKey.Out)]
+    [InlineData(Key.None, KeyModifiers.Control, "0", ZoomKey.Reset)]
+    // Control character keySymbol (e.g. Ctrl+- -> \u001f) falls back to Key.
+    [InlineData(Key.OemMinus, KeyModifiers.Control, "\u001f", ZoomKey.Out)]
+    // Swedish Shift+0 (=) and Ctrl+Shift+- (Ctrl+_ for terminal) stay untouched.
+    [InlineData(Key.D0, KeyModifiers.Control | KeyModifiers.Shift, "=", ZoomKey.None)]
+    [InlineData(Key.OemMinus, KeyModifiers.Control | KeyModifiers.Shift, "_", ZoomKey.None)]
+    [InlineData(Key.Oem2, KeyModifiers.Control, "/", ZoomKey.None)]
+    // AltGr (Ctrl+Alt) never triggers zoom even if keySymbol is +, - or 0.
+    [InlineData(Key.OemPlus, KeyModifiers.Control | KeyModifiers.Alt, "\\", ZoomKey.None)]
+    [InlineData(Key.D0, KeyModifiers.Control | KeyModifiers.Alt, "}", ZoomKey.None)]
+    [InlineData(Key.None, KeyModifiers.Control | KeyModifiers.Alt, "+", ZoomKey.None)]
+    public void TheZoomKeysAlsoRecognizeLayoutKeySymbolsWithoutBreakingAltGrOrCtrlUnderscore(Key key, KeyModifiers modifiers, string? symbol, ZoomKey expected) =>
+        Assert.Equal(expected, MainZoom.Command(key, modifiers, symbol));
+
     [Fact]
     public void TheContentIsLaidOutAtTheVisibleSizeDividedByTheZoomButNeverBelowTheMinimum()
     {

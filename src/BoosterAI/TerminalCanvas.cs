@@ -12,7 +12,7 @@ namespace BoosterAI;
 /// Draws a <see cref="TerminalViewModel"/>'s emulator as a grid of cells and takes the keyboard, the mouse and the clipboard for it
 /// (#367). Every key goes to the CLI (Esc, Tab, arrows, Ctrl combinations and Enter included, <see cref="TerminalInput"/>), except
 /// the view's own: Ctrl+Shift+C copies the selection, Ctrl+V, Ctrl+Shift+V, Shift+Insert and a right click paste (text, or an image the agent's way, #396), Ctrl+Shift+W closes the view
-/// (<see cref="CloseRequested"/>), Shift+PageUp/PageDown and the wheel scroll back on the main screen. A drag selects text.
+/// (<see cref="CloseRequested"/>), Ctrl+Plus/Minus/0 zoom the window (#403), Shift+PageUp/PageDown and the wheel scroll back on the main screen. A drag selects text.
 /// While the view owns the CLI's size the font keeps its size and the grid follows the view (<see cref="GridSize"/>); otherwise the
 /// grid has the CLI's size and is scaled down to fit when it is larger than the view.
 /// </summary>
@@ -230,8 +230,9 @@ public sealed class TerminalCanvas : Control
             e.Handled = true;
             return;
         }
-        // Alt+F4 still closes the window.
+        // Alt+F4 still closes the window; window zoom (#403) stays with BoosterAI, never sent to the agent.
         if (e.Key == Key.F4 && mods == KeyModifiers.Alt) return;
+        if (MainZoom.Command(e.Key, e.KeyModifiers, e.KeySymbol) != ZoomKey.None) return;
         if (TerminalInput.Encode(e.Key, mods, model.Emulator.AppCursorKeys) is { } keys)
         {
             Type(keys);

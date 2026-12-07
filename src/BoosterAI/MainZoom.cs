@@ -44,12 +44,24 @@ public static class MainZoom
 
     /// <summary>
     /// Ctrl+Plus, Ctrl+= and Ctrl+numpad Add zoom in (Shift allowed, as "+" needs it on some layouts), Ctrl+Minus and
-    /// Ctrl+numpad Subtract zoom out, Ctrl+0 and Ctrl+numpad 0 reset. Alt or Meta with them is someone else's shortcut.
+    /// Ctrl+numpad Subtract zoom out, Ctrl+0 and Ctrl+numpad 0 reset. Alt or Meta with them is someone else's shortcut (e.g. AltGr).
+    /// Checks <paramref name="keySymbol"/> first so layouts whose "+", "=" or "-" sit on a different virtual key still work (#403).
     /// </summary>
-    public static ZoomKey Command(Key key, KeyModifiers modifiers)
+    public static ZoomKey Command(Key key, KeyModifiers modifiers) => Command(key, modifiers, null);
+
+    public static ZoomKey Command(Key key, KeyModifiers modifiers, string? keySymbol)
     {
         if (!modifiers.HasFlag(KeyModifiers.Control) || (modifiers & (KeyModifiers.Alt | KeyModifiers.Meta)) != 0) return ZoomKey.None;
         var shift = modifiers.HasFlag(KeyModifiers.Shift);
+        var bySymbol = keySymbol switch
+        {
+            "+" => ZoomKey.In,
+            "=" when !shift => ZoomKey.In,
+            "-" or "\u2212" when !shift => ZoomKey.Out,
+            "0" when !shift => ZoomKey.Reset,
+            _ => ZoomKey.None,
+        };
+        if (bySymbol != ZoomKey.None) return bySymbol;
         return key switch
         {
             Key.OemPlus or Key.Add => ZoomKey.In,

@@ -93,7 +93,8 @@ public class ZoomableWindow : Window
             VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto, Content = _host,
         };
         _scroll.SizeChanged += (_, e) => ApplyZoomLayout(e.NewSize);
-        AddHandler(KeyDownEvent, OnZoomKeyDown);
+        // Tunnel so Ctrl+Plus/Minus/0 zoom the window before focused controls (such as TerminalCanvas, which would otherwise encode Ctrl+- as \u001f) see them (#403).
+        AddHandler(KeyDownEvent, OnZoomKeyDown, RoutingStrategies.Tunnel);
         AddHandler(WindowOpenedEvent, (_, _) => OnOpening());
         Closed += (_, _) => Follow(null);
         ComboBoxWheel.Install(this);
@@ -125,6 +126,11 @@ public class ZoomableWindow : Window
 
     /// <summary>The width the content is laid out at: the window's own width at 100 %, more when zoomed out, less when zoomed in.</summary>
     protected double ZoomLayoutWidth => double.IsNaN(_root.Width) ? Bounds.Width : _root.Width;
+
+    /// <summary>The size the content is laid out at before scaling (logical pixels inside the zoom wrapper).</summary>
+    internal Size ZoomLayoutSize => new(
+        double.IsNaN(_root.Width) ? Bounds.Width : _root.Width,
+        double.IsNaN(_root.Height) ? Bounds.Height : _root.Height);
 
     /// <summary>The scale to draw at; the main window takes its view model's, which its zoom control shows.</summary>
     protected virtual double ComputeZoomScale() => Zoom.EffectivePercent(ScreenZoomFactor) / 100.0;
@@ -229,10 +235,22 @@ public class ZoomableWindow : Window
         OnZoomLayout();
     }
 
-    private void OnZoomKeyDown(object? sender, KeyEventArgs e)
+    private void OnZoomKeyDown(object? sender, KeyEventArgs e) => TryHandleZoomKey(e);
+
+    /// <summary>Applies Ctrl+Plus/Minus/0 to this window's zoom state if <paramref name="e"/> is an unhandled zoom key (#403).</summary>
+    internal bool TryHandleZoomKey(KeyEventArgs e)
     {
-        if (!e.Handled && Zoom.Apply(MainZoom.Command(e.Key, e.KeyModifiers))) e.Handled = true;
+        if (e.Handled || !Zoom.Apply(MainZoom.Command(e.Key, e.KeyModifiers, e.KeySymbol))) return false;
+        e.Handled = true;
+        return true;
     }
+
+    /// <summary>
+    /// Forwards Ctrl+Plus/Minus/0 from a popup (such as a Flyout, whose <c>PopupRoot</c> is a separate top level outside this
+    /// window's visual tree) to <paramref name="owner"/>'s window zoom (#403).
+    /// </summary>
+    internal static void ForwardZoomKeys(InputElement popupContent, Func<ZoomableWindow?> owner) =>
+        popupContent.AddHandler(KeyDownEvent, (_, e) => owner()?.TryHandleZoomKey(e), RoutingStrategies.Tunnel);
 
     /// <summary>
     /// The automatic window zoom (#301), per window (#304): recomputes this window's screen factor when it opens, moves (onto

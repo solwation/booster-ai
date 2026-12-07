@@ -45,7 +45,7 @@
                 </StackPanel>
                 <Button.Flyout>
                   <Flyout Placement="BottomEdgeAlignedLeft" Opening="OnAgentMenuOpening">
-                    <StackPanel Spacing="6" MinWidth="240" MaxWidth="360">
+                    <StackPanel x:Name="AgentMenuPanel" Spacing="6" MinWidth="240" MaxWidth="360">
                       <TextBlock Classes="muted caption" Text="{local:T col.llm}" />
                       <ListBox x:Name="AgentList" Classes="agent-menu" AutomationProperties.Name="{local:T col.llm}" SelectionChanged="OnAgentPicked">
                         <ListBox.ItemTemplate>

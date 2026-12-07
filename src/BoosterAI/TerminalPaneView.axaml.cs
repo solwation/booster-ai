@@ -36,6 +36,9 @@ public partial class TerminalPaneView : UserControl
         Questions.Answered += () => Dispatcher.UIThread.Post(FocusTerminal);
         Questions.Emptied += () => { if (KeyboardInMessagesOrNowhere()) FocusTerminal(); };
         Messages.AddHandler(KeyDownEvent, OnMessagesKey, RoutingStrategies.Tunnel);
+        ZoomableWindow? OwnerWindow() => TopLevel.GetTopLevel(this) as ZoomableWindow;
+        ZoomableWindow.ForwardZoomKeys(AgentMenuPanel, OwnerWindow);
+        ZoomableWindow.ForwardZoomKeys(ContextQuestion, OwnerWindow);
     }
 
     internal int PaneIndex { get; set; }

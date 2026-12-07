@@ -77,21 +77,7 @@ public partial class MainWindow
         flyout.FlyoutPresenterClasses.Add("status-output");
         _statusPeek = flyout;
         _statusPeekTarget = target;
-        content.AddHandler(KeyDownEvent, (_, key) =>
-        {
-            if (key.Key is Key.Enter or Key.Space)
-            {
-                // Swallowed so it never reaches the status button again; the popup's own ↻ still answers it.
-                key.Handled = true;
-                if (key.Source is Button { Name: "RestartButton" }) content.RequestRestart();
-                else if (key.Source is Button { Name: "UseResetButton" }) content.RequestUseReset();
-                else if (key.Source is Button { Name: "DetailsButton" }) content.RequestDetails();
-                return;
-            }
-            if (key.Key != Key.Escape) return;
-            key.Handled = true;
-            CloseStatusPeek(restoreFocus: true);
-        }, RoutingStrategies.Tunnel);
+        content.AddHandler(KeyDownEvent, (_, key) => OnStatusPeekContentKeyDown(content, key), RoutingStrategies.Tunnel);
         content.AddHandler(KeyUpEvent, (_, key) =>
         {
             if (key.Key is Key.Enter or Key.Space) key.Handled = true;
@@ -107,6 +93,27 @@ public partial class MainWindow
         flyout.ShowAt(target);
     }
 
+    /// <summary>
+    /// Key handler attached to the status popup's content inside its <c>PopupRoot</c> top level: forwards window zoom keys (#403)
+    /// to this window before handling Enter/Space and Escape.
+    /// </summary>
+    internal void OnStatusPeekContentKeyDown(StatusPeekView content, KeyEventArgs key)
+    {
+        if (TryHandleZoomKey(key)) return;
+        if (key.Key is Key.Enter or Key.Space)
+        {
+            // Swallowed so it never reaches the status button again; the popup's own ↻ still answers it.
+            key.Handled = true;
+            if (key.Source is Button { Name: "RestartButton" }) content.RequestRestart();
+            else if (key.Source is Button { Name: "UseResetButton" }) content.RequestUseReset();
+            else if (key.Source is Button { Name: "DetailsButton" }) content.RequestDetails();
+            return;
+        }
+        if (key.Key != Key.Escape) return;
+        key.Handled = true;
+        CloseStatusPeek(restoreFocus: true);
+    }
+
     /// <summary>"Använd reset" from the status popup (#293): the Accounts page's question, then exactly one redemption on yes.</summary>
     private async Task UseResetFromPeekAsync(TabViewModel tab)
     {
@@ -116,6 +123,7 @@ public partial class MainWindow
 
     private void OnStatusPeekKeyDown(object? sender, KeyEventArgs e)
     {
+        if (TryHandleZoomKey(e)) return;
         if (e.Key != Key.Escape) return;
         e.Handled = true;
         CloseStatusPeek(restoreFocus: true);

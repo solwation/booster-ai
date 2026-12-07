@@ -94,6 +94,7 @@ public partial class MainWindow
         content.Emptied += () => CloseQuestions(restoreFocus: true);
         content.AddHandler(KeyDownEvent, (_, key) =>
         {
+            if (TryHandleZoomKey(key)) return;
             if (key.Key != Key.Escape) return;
             key.Handled = true;
             CloseQuestions(restoreFocus: true);
