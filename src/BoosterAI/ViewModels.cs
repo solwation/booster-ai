@@ -3015,7 +3015,7 @@ public sealed partial class MainViewModel : Observable, IDisposable
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         }
-        // A saved "Hide WSL" hides the rejoined windows now, not at the first status poll (#384).
+        // The ghost window (#393) hides the rejoined windows now, not at the first status poll (#384).
         if (joined.Any(r => r.Session is not null)) KeepTerminalsHidden();
         return joined;
     }
