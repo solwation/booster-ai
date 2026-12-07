@@ -167,7 +167,9 @@ public sealed class TabMirrorTests(Xunit.Abstractions.ITestOutputHelper output) 
                     foreach (var line in text.Split('\n', StringSplitOptions.RemoveEmptyEntries))
                         taken.Append(Encoding.ASCII.GetString(Convert.FromBase64String(line[5..])));
                 }
-                catch (FileNotFoundException) { }
+                // Gone (FileNotFoundException), or on Windows still open by the mirror that writes it (a sharing violation): read it
+                // again next round. The keys are only taken after the delete succeeded, so a retry never counts them twice.
+                catch (IOException) { }
                 Thread.Sleep(1);
             }
         });
