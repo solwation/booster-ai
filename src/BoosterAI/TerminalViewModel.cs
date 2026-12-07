@@ -43,6 +43,7 @@ public sealed class TerminalViewModel : Observable, IDisposable
     public TerminalViewModel(TabViewModel? tab, Func<TabMirror?> open, Func<long>? clock = null)
     {
         Tab = tab;
+        if (tab is not null) tab.PropertyChanged += OnTabChanged;
         _open = open;
         _now = clock ?? (() => Stopwatch.GetTimestamp() * 1000 / Stopwatch.Frequency);
         _lastLook = _lastInput = long.MinValue / 2;
@@ -57,6 +58,28 @@ public sealed class TerminalViewModel : Observable, IDisposable
 
     public string Title => Tab?.Name.Trim() ?? "";
     public string AgentText => Tab is null ? "" : Loc.Display("llm", Tab.Llm);
+
+    /// <summary>The agent's name beside its icon in the header (#392); the same word as the main window's Agent list.</summary>
+    public string AgentName => AgentText;
+    /// <summary>The tab's model as the main window's Modell column holds it (the "standard" choice included); empty without a model choice (#392).</summary>
+    public string ModelText => ModelOf(Tab?.Llm, Tab?.Model);
+    public bool HasModel => ModelText.Length > 0;
+    /// <summary>"claude · opus", or just "claude" without a model: no dangling separator (#392).</summary>
+    public string AgentModelText => AgentModel(Tab?.Llm, Tab?.Model);
+
+    /// <summary>The model to show: none for a shell tab (the Modell box is disabled there) or a blank model.</summary>
+    internal static string ModelOf(string? llm, string? model) =>
+        llm is null || llm == Catalog.ShellOnly || string.IsNullOrWhiteSpace(model) ? "" : model.Trim();
+
+    /// <summary>The agent's name, then " · " and the model when there is one (the separator of the switch text, "codex · gpt-6.2-sol").</summary>
+    internal static string AgentModel(string? llm, string? model) =>
+        llm is null ? "" : ModelOf(llm, model) is { Length: > 0 } m ? Loc.Display("llm", llm) + " · " + m : Loc.Display("llm", llm);
+
+    private void OnTabChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is not (nameof(TabViewModel.Llm) or nameof(TabViewModel.Model))) return;
+        foreach (var n in new[] { nameof(AgentText), nameof(AgentName), nameof(ModelText), nameof(HasModel), nameof(AgentModelText) }) Raise(n);
+    }
 
     /// <summary>Why Rensa and Sammanfatta cannot be sent now (#390); <see cref="ContextCommand.Block.None"/>: both can.</summary>
     public ContextCommand.Block ContextBlock { get; private set; } = ContextCommand.Block.Unsupported;
@@ -333,6 +356,7 @@ public sealed class TerminalViewModel : Observable, IDisposable
     public void Dispose()
     {
         if (_disposed) return;
+        if (Tab is not null) Tab.PropertyChanged -= OnTabChanged;
         Release();
         // Not disposed: a "size release" that could not be written yet stays with the mirror's retry timer, which stops by itself.
         _mirror?.Flush();

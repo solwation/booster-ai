@@ -22,10 +22,17 @@
         <Border x:Name="TitleColor" Grid.Column="0" Background="{Binding Tab.GroupColorBrush}" CornerRadius="{StaticResource RadiusSmall}" />
         <StackPanel Grid.Column="1" Spacing="4" Margin="12,0,0,0">
           <TextBlock Classes="title" Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
-          <WrapPanel Orientation="Horizontal">
-            <TextBlock Classes="muted body-small" Text="{local:T col.llm}" Margin="0,0,6,0" />
-            <TextBlock Classes="body-small detail-value" Text="{Binding AgentText}" Margin="0,0,20,0" />
-          </WrapPanel>
+          <!-- #392: the agent's icon and name, then its model ("claude · opus"; no model, no separator), one element so #394 can make it
+               a button. The model is the main window's Modell column and follows the tab. -->
+          <StackPanel x:Name="AgentInfo" Orientation="Horizontal" Spacing="6" HorizontalAlignment="Left"
+                      AutomationProperties.Name="{Binding AgentModelText}">
+            <local:AgentIcon x:Name="AgentIconView" Cli="{Binding Tab.Llm}" Width="16" Height="16" VerticalAlignment="Center"
+                             AutomationProperties.Name="{Binding AgentName}" />
+            <TextBlock x:Name="AgentNameText" Classes="body-small detail-value" Text="{Binding AgentName}" VerticalAlignment="Center" />
+            <TextBlock Classes="muted body-small" Text="·" VerticalAlignment="Center" IsVisible="{Binding HasModel}" />
+            <TextBlock x:Name="ModelTextBlock" Classes="body-small detail-value" Text="{Binding ModelText}" VerticalAlignment="Center"
+                       TextTrimming="CharacterEllipsis" IsVisible="{Binding HasModel}" />
+          </StackPanel>
           <Grid x:Name="StatusLine" x:DataType="local:TabViewModel" DataContext="{Binding Tab}" ColumnDefinitions="Auto,*" Classes="agent-status terminal-status" Background="Transparent"
                 IsVisible="{Binding ShowTerminalStatus, FallbackValue=False}"
                 ToolTip.Tip="{Binding AgentStatusTip}" AutomationProperties.Name="{Binding AgentStatusName}">
