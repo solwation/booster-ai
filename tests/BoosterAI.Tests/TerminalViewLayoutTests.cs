@@ -547,7 +547,7 @@ public sealed class TerminalViewLayoutTests : IDisposable
     /// vs 4 simultaneous active panes where the other 3 panes continuously produce output at 50 lines/sec, driven by one shared
     /// 10 ms typing-pace loop.
     /// </summary>
-    [Fact]
+    [LinuxFact(LinuxOnly.Shell)]
     public void RealKeyToEchoLatencyStaysFastWithFourSimultaneousActivePanes()
     {
         if (!CanRunRealTab) return;

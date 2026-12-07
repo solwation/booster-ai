@@ -186,9 +186,9 @@ public partial class TerminalView : UserControl
     {
         if (!_effectiveLayout.IsMulti || index < 0 || index >= _paneViews.Count) return;
         var old = _paneViews[index].Model;
-        if (old is not null && !ReferenceEquals(old, model)) UntrackInput(old);
-        TrackInput(model);
         _paneViews[index].Show(model, tabs);
+        if (old is not null && !_paneViews.Any(p => ReferenceEquals(p.Model, old))) UntrackInput(old);
+        TrackInput(model);
         if (index == _focusedPaneIndex) DataContext = model;
     }
 
