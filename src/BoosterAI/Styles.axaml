@@ -405,8 +405,8 @@
     <Setter Property="Padding" Value="10,6" />
     <Setter Property="VerticalContentAlignment" Value="Center" />
   </Style>
-  <Style Selector="Button.segment.first"><Setter Property="CornerRadius" Value="5,0,0,5" /></Style>
-  <Style Selector="Button.segment.last"><Setter Property="CornerRadius" Value="0,5,5,0" /></Style>
+  <Style Selector="Button.segment.first"><Setter Property="CornerRadius" Value="6,0,0,6" /></Style>
+  <Style Selector="Button.segment.last"><Setter Property="CornerRadius" Value="0,6,6,0" /></Style>
   <Style Selector="Button.segment:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.segment:pressed /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Background" Value="{DynamicResource RowHoverBrush}" />
     <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
