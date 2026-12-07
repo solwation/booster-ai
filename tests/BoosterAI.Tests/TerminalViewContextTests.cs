@@ -26,7 +26,7 @@ public sealed class TerminalViewContextTests : IDisposable
     public void Dispose()
     {
         Loc.Use(_language);
-        Directory.Delete(_root, recursive: true);
+        TestFolder.Delete(_root);
     }
 
     [Fact]
