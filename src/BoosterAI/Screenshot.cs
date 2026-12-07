@@ -8,7 +8,7 @@ using Avalonia.Threading;
 namespace BoosterAI;
 
 /// <summary>
-/// <c>--screenshot file.png [--window main|local-model|local-models|close|settings|install|import|restart|remove-project|close-tab|alias|wsl-shutdown|wsl-restart|limit-reset|switch|handoff|resume|switch-unknown|auto-switch|memory-reclaim|agent-yolo|wsl|unsaved|setup|releases|uninstall] [--theme light|dark] [--config file.json] [--fake-update [manual:]0.3.0] [--fake-update-phase downloading|unknown-size|stalled|installing|restarting|failed|network|done|not-applied] [--fake-status [error:]text] [--fake-denied] [--fake-changed] [--fake-restartable N] [--fake-peek [N]] [--fake-peek-pinned] [--fake-show-unknown] [--fake-setup [cli|wsl|alias]] [--fake-long-status] [--check-clipping] [--fake-agent-list [N]] [--fake-command-list [N]] [--fake-new-subtab] [--fake-row-menu [N]] [--fake-rename [N]] [--fake-memory-reclaim gradual|dropcache|disabled|other|old|unknown] [--fake-limits] [--fake-limit-change [seconds]] [--fake-quota] [--fake-dots] [--fake-resources] [--fake-channel status|question|answered|stale-status] [--fake-save-notice] [--fake-credits [reset]] [--fake-balance] [--fake-approval] [--fake-focus] [--fake-restarting] [--fake-wsl-down] [--fake-usage-history] [--fake-usage-view [N]] [--fake-chart-hover F] [--fake-terminal-switch] [--anim-time ms]</c>:
+/// <c>--screenshot file.png [--window main|local-model|local-models|close|settings|install|import|restart|remove-project|close-tab|exit|alias|wsl-shutdown|wsl-restart|limit-reset|switch|handoff|resume|switch-unknown|auto-switch|memory-reclaim|agent-yolo|wsl|unsaved|setup|releases|uninstall] [--theme light|dark] [--config file.json] [--fake-update [manual:]0.3.0] [--fake-update-phase downloading|unknown-size|stalled|installing|restarting|failed|network|done|not-applied] [--fake-status [error:]text] [--fake-denied] [--fake-changed] [--fake-restartable N] [--fake-peek [N]] [--fake-peek-pinned] [--fake-show-unknown] [--fake-setup [cli|wsl|alias]] [--fake-long-status] [--check-clipping] [--fake-agent-list [N]] [--fake-command-list [N]] [--fake-new-subtab] [--fake-row-menu [N]] [--fake-rename [N]] [--fake-memory-reclaim gradual|dropcache|disabled|other|old|unknown] [--fake-limits] [--fake-limit-change [seconds]] [--fake-quota] [--fake-dots] [--fake-resources] [--fake-channel status|question|answered|stale-status] [--fake-save-notice] [--fake-credits [reset]] [--fake-balance] [--fake-approval] [--fake-focus] [--fake-restarting] [--fake-wsl-down] [--fake-usage-history] [--fake-usage-view [N]] [--fake-chart-hover F] [--fake-terminal-switch] [--anim-time ms]</c>:
 /// renders a window with Avalonia's headless Skia platform. Nothing is shown on the desktop and no
 /// focus changes. The window frame (title bar) is not drawn; only the client area.
 /// </summary>
@@ -207,6 +207,7 @@ internal static class Screenshot
             ["restart"] = (o, vm, app) => new ConfirmRestartWindow(vm.Tabs.First(t => t.IsChanged)),
             ["remove-project"] = (o, vm, app) => new ConfirmRemoveProjectWindow(new(vm.Projects.First().Name, vm.Tabs.Count(t => t.Parent == vm.Projects.First()))),
             ["close-tab"] = (o, vm, app) => new ConfirmCloseTabWindow(CloseTabQuestion.For(vm.Tabs.First(t => t.IsActiveForClose), vm.Tabs)),
+            ["exit"] = (o, vm, app) => new ConfirmChoiceWindow(ChoiceQuestion.Exit()),
             ["alias"] = (o, vm, app) => ConfirmSetupWindow.Aliases(["claude", "codex"]),
             ["wsl-shutdown"] = (o, vm, app) => ConfirmSetupWindow.ShutdownWsl(),
             ["wsl-restart"] = (o, vm, app) => ConfirmSetupWindow.ShutdownWsl(rescue: true),
@@ -243,7 +244,7 @@ internal static class Screenshot
             .SetupWithoutStarting();
         var app = (App)Application.Current!;
         // Sample tab statuses, as before (the real window shows the real ones).
-        TerminalHider.Supported = true; // the Hide WSL button is Windows-only (#368)
+        TerminalHider.Supported = true; // the setting "Show the WSL window" is Windows-only (#393)
         TerminalFocus.Supported = true; // the headless run is on Linux, the real window on Windows shows the action (#213)
         var vm = new MainViewModel(app.Config);
         // Every window follows the config's window zoom (#304).

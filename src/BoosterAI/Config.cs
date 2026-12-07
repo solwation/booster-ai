@@ -159,10 +159,12 @@ public sealed class AppConfig
     /// </summary>
     public bool HideUnchecked { get; set; }
     /// <summary>
-    /// Keep BoosterAI's Windows Terminal windows hidden (#368); the tabs keep running. Windows only, off by default; the windows
-    /// are shown again when BoosterAI exits.
+    /// Show BoosterAI's Windows Terminal windows behind BoosterAI (#393). Off by default: the windows are a ghost that is never
+    /// shown (#368 made hiding a toggle, #393 made it the rule), and the tabs are used in the terminal view. Windows only. It
+    /// replaces the old <c>HideWsl</c> with the opposite meaning; that key is no longer read, so every saved config, also one
+    /// with <c>"HideWsl": false</c>, gets the hidden default once (<see cref="ConfigStore.Parse"/>).
     /// </summary>
-    public bool HideWsl { get; set; }
+    public bool ShowWsl { get; set; }
     /// <summary>Folder "Find projects" searches; empty means <see cref="ProjectScanner.DefaultRoot"/> (Documents, else home).</summary>
     public string ProjectSearchRoot { get; set; } = "";
     /// <summary>Ask GitHub at start and then at most once a day whether a newer release exists.</summary>
@@ -277,6 +279,8 @@ public static class ConfigStore
     /// and Run once stays with it; a Run once stored while the orchestra was off (ignored then) is cleared, so choosing a
     /// command later does not silently run it once. A config without <see cref="AppConfig.ClaudeAdvisor"/> gets it from the old
     /// per-project advisors once (#303, <see cref="AdvisorPolicy.Migrate"/>); per-project values are never kept after reading.
+    /// The old "Hide WSL" toggle's <c>HideWsl</c> (#368) is ignored and dropped at the next save: <see cref="AppConfig.ShowWsl"/>
+    /// (#393) starts off, so the windows are hidden for everyone after the upgrade, whatever the toggle was.
     /// </summary>
     public static AppConfig? Parse(string json)
     {
@@ -381,7 +385,7 @@ public static class ConfigMerge
         S(c => c.MainZoomPercent, (c, v) => c.MainZoomPercent = v),
         S(c => c.MainZoomAuto, (c, v) => c.MainZoomAuto = v),
         S(c => c.HideUnchecked, (c, v) => c.HideUnchecked = v),
-        S(c => c.HideWsl, (c, v) => c.HideWsl = v),
+        S(c => c.ShowWsl, (c, v) => c.ShowWsl = v),
         S(c => c.ProjectSearchRoot, (c, v) => c.ProjectSearchRoot = v),
         S(c => c.AutoUpdateClis, (c, v) => c.AutoUpdateClis = v),
         S(c => c.ShowTabLogo, (c, v) => c.ShowTabLogo = v),

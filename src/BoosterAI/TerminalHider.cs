@@ -1,9 +1,11 @@
 namespace BoosterAI;
 
 /// <summary>
-/// "Hide WSL" (#368): hides every Windows Terminal window BoosterAI owns (<see cref="TerminalPlacement"/>) with SW_HIDE,
-/// so the tabs and their processes keep running while the work happens inside BoosterAI. Windows are found by their
-/// session name, like <see cref="TerminalWindows"/>; the window handling is replaced by delegates in tests.
+/// The ghost WSL window (#368, #393): hides every Windows Terminal window BoosterAI owns (<see cref="TerminalPlacement"/>) with
+/// SW_HIDE, so the tabs and their processes keep running while the work happens inside BoosterAI. Hidden is the default; the
+/// setting "Show the WSL window behind BoosterAI" (<see cref="AppConfig.ShowWsl"/>) shows them. Exiting never shows a window
+/// (<see cref="Release"/>): an update restart leaves them hidden for the next instance, and Exit closes them (<see cref="CloseWindowsAsync"/>).
+/// Windows are found by their session name, like <see cref="TerminalWindows"/>; the window handling is replaced by delegates in tests.
 /// Showing never activates a window (SW_SHOWNOACTIVATE), so no focus is stolen, and a window keeps its place while hidden.
 /// </summary>
 internal sealed class TerminalHider
@@ -15,7 +17,7 @@ internal sealed class TerminalHider
     private bool _watching;
     private long _watchUntil;
 
-    /// <summary>Whether the button is offered: only Windows has these windows. Screenshots turn it on elsewhere.</summary>
+    /// <summary>Whether there are windows to hide: only Windows has them. Screenshots turn it on elsewhere.</summary>
     internal static bool Supported { get; set; } = OperatingSystem.IsWindows();
 
     /// <summary>The marked window of a session (0: none).</summary>
@@ -24,6 +26,11 @@ internal sealed class TerminalHider
     internal Func<nint, bool> IsVisible { get; set; } = h => OperatingSystem.IsWindows() && TerminalPlacement.IsWindowVisible(h);
     internal Action<nint> Hide { get; set; } = h => { if (OperatingSystem.IsWindows()) TerminalPlacement.HideWindow(h); };
     internal Action<nint> Show { get; set; } = h => { if (OperatingSystem.IsWindows()) TerminalPlacement.ShowWindowNoActivate(h); };
+    /// <summary>Asks a window to close (WM_CLOSE), as its close button would; only after its tabs were closed (#393).</summary>
+    internal Action<nint> Close { get; set; } = h => { if (OperatingSystem.IsWindows()) TerminalPlacement.PostClose(h); };
+
+    /// <summary>How often <see cref="CloseWindowsAsync"/> looks whether the windows have gone.</summary>
+    internal TimeSpan CloseEvery { get; set; } = TimeSpan.FromMilliseconds(250);
 
     /// <summary>How long <see cref="Watch"/> keeps looking after its latest call (#384): covers the placement watcher's handshake.</summary>
     internal TimeSpan WatchFor { get; set; } = TimeSpan.FromSeconds(20);
@@ -52,9 +59,9 @@ internal sealed class TerminalHider
     }
 
     /// <summary>
-    /// Resumes hiding at start-up when the saved setting is on (the previous run showed every window as it exited): the
-    /// windows are hidden by <see cref="Watch"/> as soon as the running tabs' sessions are found, and by each status poll's
-    /// <see cref="Keep"/> after that.
+    /// Resumes hiding at start-up unless the windows are to be shown (the default, #393): the windows of an update restart stay
+    /// hidden, and any window left visible is hidden by <see cref="Watch"/> as soon as the running tabs' sessions are found, and
+    /// by each status poll's <see cref="Keep"/> after that.
     /// </summary>
     internal void Resume()
     {
@@ -63,7 +70,7 @@ internal sealed class TerminalHider
 
     /// <summary>
     /// Hides windows that appeared since (a launch opens a new one, or brings a hidden one back); no-op while off. An owned
-    /// window that is already invisible is remembered too, so <see cref="ShowAll"/> brings it back on exit.
+    /// window that is already invisible is remembered too, so turning the setting on shows it.
     /// </summary>
     internal void Keep(IEnumerable<string> windows)
     {
@@ -76,7 +83,7 @@ internal sealed class TerminalHider
     /// between two status polls: the windows of a restarted BoosterAI as soon as its running tabs are found, a new window from
     /// Start all as soon as its placement watcher marks it, and a hidden window that Windows Terminal brings forward for a
     /// new-tab or move-tab command or that the watcher's placement shows maximized. A later call extends the time and adds names.
-    /// The loop ends when hiding is switched off (<see cref="Set"/>, <see cref="ShowAll"/>), so it never hides after them.
+    /// The loop ends when hiding is switched off (<see cref="Set"/>, <see cref="Release"/>), so it never hides after them.
     /// </summary>
     internal void Watch(IEnumerable<string> windows)
     {
@@ -115,10 +122,38 @@ internal sealed class TerminalHider
         _watched.Clear();
     }
 
-    /// <summary>Shows every window hidden so far and stops hiding; on exit, so no tab stays invisible.</summary>
-    internal void ShowAll()
+    /// <summary>
+    /// On exit (#393): stops hiding and watching without showing any window. Before #393 every window was shown again here, so
+    /// the WSL window flashed up after BoosterAI closed; now an update restart leaves the windows hidden for the next instance,
+    /// Exit has closed them first, and with the setting on they are already visible.
+    /// </summary>
+    internal void Release()
     {
-        lock (_lock) { _on = false; ShowAllWindows([]); }
+        lock (_lock) { _on = false; _hidden.Clear(); }
+    }
+
+    /// <summary>
+    /// Closes BoosterAI's windows of <paramref name="windows"/> after Exit closed their tabs (#393): Windows Terminal closes a window
+    /// whose last tab ended on its own, so this waits up to <paramref name="grace"/> for that and then asks each window still there
+    /// to close (WM_CLOSE). Never shows a window. Returns the names whose window was still there at the end.
+    /// </summary>
+    internal async Task<IReadOnlyList<string>> CloseWindowsAsync(IEnumerable<string> windows, TimeSpan grace, TimeSpan? after = null)
+    {
+        var names = windows.Distinct(StringComparer.Ordinal).ToList();
+        List<string> Open() => names.Where(n => Find(n) != 0).ToList();
+        var wait = System.Diagnostics.Stopwatch.StartNew();
+        var open = Open();
+        while (open.Count > 0 && wait.Elapsed < grace)
+        {
+            await Task.Delay(CloseEvery).ConfigureAwait(false);
+            open = Open();
+        }
+        if (open.Count == 0) return [];
+        foreach (var name in open) if (Find(name) is var hwnd and not 0) Close(hwnd);
+        wait.Restart();
+        var limit = after ?? grace;
+        while ((open = Open()).Count > 0 && wait.Elapsed < limit) await Task.Delay(CloseEvery).ConfigureAwait(false);
+        return open;
     }
 
     private void HideAll(IEnumerable<string> windows)

@@ -3,7 +3,10 @@ using Xunit;
 
 namespace BoosterAI.Tests;
 
-/// <summary>"Hide WSL" (#368): the owned terminal windows are hidden and shown with the window handling replaced.</summary>
+/// <summary>
+/// The ghost WSL window (#368, #393): the owned terminal windows are hidden by default, shown by the setting "Show the WSL window
+/// behind BoosterAI" and never shown on exit or an update restart, with the window handling replaced.
+/// </summary>
 [Collection(ConfigFileCollection.Name)]
 public sealed class HideWslTests : IDisposable
 {
@@ -28,6 +31,7 @@ public sealed class HideWslTests : IDisposable
         public readonly Dictionary<string, nint> Marked = [];
         public readonly Dictionary<nint, bool> Visible = [];
         public readonly List<string> Calls = [];
+        public bool CloseWorks = true;
         private readonly object _gate = new();
         public TerminalHider Attach(TerminalHider h)
         {
@@ -36,10 +40,13 @@ public sealed class HideWslTests : IDisposable
             h.IsVisible = w => { lock (_gate) return Visible.GetValueOrDefault(w); };
             h.Hide = w => { lock (_gate) { Visible[w] = false; Calls.Add("hide " + w); } };
             h.Show = w => { lock (_gate) { Visible[w] = true; Calls.Add("show " + w); } };
+            h.Close = w => { lock (_gate) { Calls.Add("close " + w); if (CloseWorks) { Visible.Remove(w); foreach (var n in Marked.Where(m => m.Value == w).Select(m => m.Key).ToList()) Marked.Remove(n); } } };
             return h;
         }
         public nint Open(string name, nint hwnd) { lock (_gate) { Marked[name] = hwnd; Visible[hwnd] = true; } return hwnd; }
         public void Bring(nint hwnd) { lock (_gate) Visible[hwnd] = true; }
+        /// <summary>Windows Terminal closes the window by itself once its last tab ended.</summary>
+        public void Gone(string name) { lock (_gate) { if (Marked.Remove(name, out var w)) Visible.Remove(w); } }
         public string[] Seen() { lock (_gate) return [.. Calls]; }
         public bool IsVisible(nint hwnd) { lock (_gate) return Visible.GetValueOrDefault(hwnd); }
 
@@ -63,7 +70,7 @@ public sealed class HideWslTests : IDisposable
     }
 
     [Fact]
-    public async Task ARestartWithTheSavedSettingHidesTheRejoinedWindowsAsSoonAsTheirTabsAreFoundWithoutAPoll()
+    public async Task AnUpdateRestartWithTheDefaultSettingNeverShowsTheWindowAndTheNewInstanceKeepsItHidden()
     {
         TerminalHider.Supported = true;
         var key = Guid.NewGuid().ToString("N");
@@ -72,38 +79,48 @@ public sealed class HideWslTests : IDisposable
         Directory.CreateDirectory(dir);
         File.WriteAllText(Path.Combine(dir, "tab1.log"), "1 start pid=10 starttime=100\n2 cli-start\n");
         File.WriteAllText(Path.Combine(dir, "tab1.tab.json"), System.Text.Json.JsonSerializer.Serialize(tab, ConfigJsonContext.Default.TabConfig));
-        ConfigStore.Save(new AppConfig { HideWsl = true, Tabs = [tab] });
-
-        var vm = new MainViewModel(ConfigStore.Load()); // the restarted app, with the setting saved by the previous run
-        Assert.True(vm.TerminalsHidden); // the toggle shows On
-        Assert.True(vm.TerminalHider.On);
+        ConfigStore.Save(new AppConfig { Tabs = [tab] }); // the default: ShowWsl off
         var f = new Fake();
-        Quick(f.Attach(vm.TerminalHider));
-        f.Open("BoosterAI-20261205-090000", 7); // the previous run showed it as it exited
-        var found = TabSession.FindRunning(Path.Combine(_root, "sessions"), pid => pid == 10 ? 100 : null, includeEnded: true);
-        Assert.Single(vm.RestoreTabs(found));
 
-        await f.Until(x => !x.IsVisible(7)); // hidden by the rejoin itself: no status poll ran
-        Assert.Equal(["hide 7"], f.Seen());
-        vm.TerminalHider.ShowAll();
+        var before = new MainViewModel(ConfigStore.Load()); // the instance that installs the update
+        Assert.True(before.TerminalHider.On);
+        f.Attach(before.TerminalHider);
+        f.Open("BoosterAI-20261205-090000", 7);
+        before.TerminalHider.Keep(["BoosterAI-20261205-090000"]);
+        before.TerminalHider.Release(); // the update's Shutdown: App's Exit handler
+        Assert.Equal(["hide 7"], f.Seen()); // no show: the window does not flash up between the two instances
+        Assert.False(f.IsVisible(7));
+
+        var vm = new MainViewModel(ConfigStore.Load()); // the updated instance
+        Assert.True(vm.TerminalsHidden);
+        Assert.True(vm.TerminalHider.On);
+        Quick(f.Attach(vm.TerminalHider));
+        var found = TabSession.FindRunning(Path.Combine(_root, "sessions"), pid => pid == 10 ? 100 : null, includeEnded: true);
+        Assert.Single(vm.RestoreTabs(found)); // the running tab is taken over
+        await Task.Delay(30);
+        Assert.Equal(["hide 7"], f.Seen()); // already hidden: nothing to do, and nothing is shown
+        f.Bring(7); // Windows Terminal brings it forward for a command
+        await f.Until(x => !x.IsVisible(7)); // hidden by the rejoin's watch, no status poll ran
+        vm.TerminalHider.Release();
         await vm.TerminalHider.WatchTask;
-        Assert.True(f.IsVisible(7));
+        Assert.DoesNotContain(f.Seen(), c => c.StartsWith("show", StringComparison.Ordinal));
     }
 
     [Fact]
-    public async Task StartAllWithTheSettingOnHidesTheNewWindowAsSoonAsItIsMarkedWithoutAPoll()
+    public async Task StartAllWithTheDefaultSettingHidesTheNewWindowAsSoonAsItIsMarkedWithoutAPoll()
     {
         TerminalHider.Supported = true;
         var name = "atlas-" + Guid.NewGuid().ToString("N");
         var vm = new MainViewModel(new AppConfig
         {
-            HideWsl = true, Notifications = false,
+            Notifications = false,
             Tabs = [new() { Name = name, Directory = "~/atlas", Llm = "claude", Enabled = true }],
         });
         var f = new Fake();
         Quick(f.Attach(vm.TerminalHider));
 
         Assert.True(await vm.LaunchAsync());
+        Assert.True(Assert.Single(TestTerminal.For(name)).Hidden); // the placement watcher hides the new window the moment it is identified
         var window = vm.Tabs[0].Session!.WindowName;
         await Task.Delay(30);
         f.Open(window, 8); // Windows Terminal opens the window, the placement watcher marks it a moment later
@@ -111,14 +128,14 @@ public sealed class HideWslTests : IDisposable
         f.Bring(8); // brought forward again for an arranging move-tab command, or shown maximized by the placement
         await f.Until(x => !x.IsVisible(8));
         Assert.Equal(["hide 8", "hide 8"], f.Seen());
-        vm.TerminalsHidden = false;
+        vm.ShowWsl = true;
         await vm.HideTask;
         await vm.TerminalHider.WatchTask;
         Assert.True(f.IsVisible(8));
     }
 
     [Fact]
-    public async Task TheWatchEndsAfterItsTimeAndNeverHidesWhileOffOrAfterExit()
+    public async Task TheWatchEndsAfterItsTimeAndNeitherHidesNorShowsAfterExit()
     {
         var f = new Fake();
         var h = Quick(f.Attach(new TerminalHider()));
@@ -134,19 +151,20 @@ public sealed class HideWslTests : IDisposable
 
         Quick(h).Watch(["w1"]);
         await f.Until(x => !x.IsVisible(1));
-        h.ShowAll(); // exit
+        h.Release(); // exit
         await h.WatchTask;
+        Assert.False(f.IsVisible(1)); // never shown on exit (#393)
         f.Bring(1);
         await Task.Delay(30);
-        Assert.Equal(["hide 1", "show 1"], f.Seen());
-        Assert.True(f.IsVisible(1));
+        Assert.Equal(["hide 1"], f.Seen()); // and never hidden after it
     }
 
     [Fact]
-    public void ASavedSettingHidesTheWindowsFromTheFirstPollAfterStartUp()
+    public void TheDefaultSettingHidesTheWindowsFromTheFirstPollAfterStartUpAndTheSettingOnDoesNot()
     {
         TerminalHider.Supported = true;
-        var vm = new MainViewModel(new AppConfig { HideWsl = true });
+        Assert.False(new MainViewModel(new AppConfig { ShowWsl = true }).TerminalHider.On);
+        var vm = new MainViewModel(new AppConfig());
         var f = new Fake();
         f.Attach(vm.TerminalHider);
         f.Open("w1", 1);
@@ -188,7 +206,24 @@ public sealed class HideWslTests : IDisposable
     }
 
     [Fact]
-    public void ShowAllOnExitShowsRememberedWindowsAndSkipsDestroyedOnes()
+    public void ExitShowsNoWindowWhetherHiddenByThisRunOrLeftHiddenByAnEarlierOne()
+    {
+        var f = new Fake();
+        var h = f.Attach(new TerminalHider());
+        f.Open("w1", 1); f.Visible[1] = false; // left hidden by an earlier instance (an update restart, or one that was killed)
+        f.Open("w2", 2);
+        h.Resume();
+        h.Keep(["w1", "w2"]);
+        Assert.Equal(["hide 2"], f.Calls); // the hidden one is not hidden again
+        f.Calls.Clear();
+        h.Release();
+        Assert.Empty(f.Calls); // before #393 both were shown here, and the WSL window flashed up after BoosterAI closed
+        Assert.False(h.On);
+        Assert.False(f.IsVisible(1) || f.IsVisible(2));
+    }
+
+    [Fact]
+    public void TurningTheSettingOnShowsRememberedWindowsAndSkipsDestroyedOnes()
     {
         var f = new Fake();
         var h = f.Attach(new TerminalHider());
@@ -196,25 +231,8 @@ public sealed class HideWslTests : IDisposable
         h.Set(true, ["w1", "w2"]);
         f.Visible.Remove(2); // closed by the user while hidden
         f.Calls.Clear();
-        h.ShowAll();
+        h.Set(false, []);
         Assert.Equal(["show 1"], f.Calls);
-        Assert.False(h.On);
-    }
-
-    [Fact]
-    public void ShowAllOnExitAlsoShowsAnOwnedWindowThatWasAlreadyHiddenAtResume()
-    {
-        var f = new Fake();
-        var h = f.Attach(new TerminalHider());
-        f.Open("w1", 1); f.Visible[1] = false; // left hidden by an instance that was killed (#372)
-        f.Open("w2", 2);
-        f.Visible[9] = false; // an invisible window BoosterAI does not own: never shown
-        h.Resume();
-        h.Keep(["w1", "w2"]);
-        Assert.Equal(["hide 2"], f.Calls); // the hidden one is not hidden again
-        f.Calls.Clear();
-        h.ShowAll();
-        Assert.Equal(["show 1", "show 2"], f.Calls.Order());
         Assert.False(h.On);
     }
 
@@ -229,28 +247,54 @@ public sealed class HideWslTests : IDisposable
     }
 
     [Fact]
-    public async Task TheToggleIsSavedAtOnceAndLoadedFromTheConfig()
+    public async Task TheSettingShowsTheWindowsAtOnceHidesThemWhenOffAndIsSaved()
     {
-        Assert.False(new AppConfig().HideWsl);
-        var vm = new MainViewModel(new AppConfig());
+        Assert.False(new AppConfig().ShowWsl);
+        var vm = new MainViewModel(new AppConfig { Tabs = [new() { Name = "Atlas", Enabled = true }] });
+        vm.Tabs[0].Session = new TabSession(Path.Combine(_root, "sessions"), new DateTime(2026, 12, 7, 9, 0, 0));
+        var window = vm.Tabs[0].Session!.WindowName;
         var f = new Fake();
         f.Attach(vm.TerminalHider);
-        vm.TerminalsHidden = true;
-        await vm.HideTask;
-        Assert.True(vm.TerminalHider.On);
-        Assert.True(ConfigStore.Load().HideWsl);
-        Assert.True(new MainViewModel(ConfigStore.Load()).TerminalsHidden);
-        vm.TerminalsHidden = false;
+        f.Open(window, 3); f.Visible[3] = false;
+        Assert.True(vm.TerminalsHidden);
+        vm.ShowWsl = true;
         await vm.HideTask;
         Assert.False(vm.TerminalHider.On);
-        Assert.False(ConfigStore.Load().HideWsl);
+        Assert.True(f.IsVisible(3));
+        Assert.True(ConfigStore.Load().ShowWsl);
+        Assert.False(new MainViewModel(ConfigStore.Load()).TerminalsHidden);
+        vm.ShowWsl = false;
+        await vm.HideTask;
+        Assert.True(vm.TerminalHider.On);
+        Assert.False(f.IsVisible(3));
+        Assert.False(ConfigStore.Load().ShowWsl);
+        Assert.Equal(["show 3", "hide 3"], f.Seen());
+        vm.TerminalsHidden = false; // the terminal view's "Open in Windows Terminal" turns the setting on
+        await vm.HideTask;
+        Assert.True(vm.ShowWsl);
+        Assert.True(f.IsVisible(3));
+    }
+
+    [Fact]
+    public async Task ExitClosingWaitsForWindowsThatCloseThemselvesAndAsksTheRestToClose()
+    {
+        var f = new Fake();
+        var h = f.Attach(new TerminalHider { CloseEvery = TimeSpan.FromMilliseconds(5) });
+        f.Open("w1", 1); f.Open("w2", 2); f.Visible[1] = f.Visible[2] = false;
+        _ = Task.Run(async () => { await Task.Delay(20); f.Gone("w1"); }); // its last tab ended: Windows Terminal closes it
+        Assert.Empty(await h.CloseWindowsAsync(["w1", "w2", "w3"], TimeSpan.FromMilliseconds(200)));
+        Assert.Equal(["close 2"], f.Seen()); // only the window still there is asked, and none is shown
+
+        f.Open("w4", 4);
+        f.CloseWorks = false; // a window that does not close
+        Assert.Equal(["w4"], await h.CloseWindowsAsync(["w4"], TimeSpan.FromMilliseconds(20)));
     }
 
     [Fact]
     public void ARowClickWhileHiddenGoesToTheEmbeddedTerminalSeamAndNotToWindowsTerminal()
     {
         TerminalHider.Supported = true;
-        var vm = new MainViewModel(new AppConfig { HideWsl = true, Tabs = [new() { Name = "Atlas", Enabled = true }] });
+        var vm = new MainViewModel(new AppConfig { Tabs = [new() { Name = "Atlas", Enabled = true }] });
         var tab = vm.Tabs.Single();
         var opened = new List<TabViewModel>();
         vm.EmbeddedTerminalRequested += opened.Add;
@@ -261,5 +305,31 @@ public sealed class HideWslTests : IDisposable
         opened.Clear();
         vm.ShowTerminal(tab);
         Assert.Empty(opened);
+    }
+
+    [Theory]
+    [InlineData("false")]
+    [InlineData("true")]
+    public void ASavedHideWslOfEitherValueGivesTheHiddenDefaultAndKeepsEveryOtherSetting(string hideWsl)
+    {
+        File.WriteAllText(ConfigStore.PathOnDisk, "{ \"HideWsl\": " + hideWsl + ", \"HideUnchecked\": true, \"MinimizeToTray\": false, \"ZoomPercent\": 80, "
+            + "\"Language\": \"en\", \"WslDistro\": \"Debian\", \"Tabs\": [ { \"Name\": \"Atlas\", \"Directory\": \"~/atlas\" } ] }");
+        var cfg = ConfigStore.Load();
+        Assert.False(cfg.ShowWsl); // the old toggle, on or off, gives way to the new default: hidden (#393)
+        Assert.True(new MainViewModel(cfg).TerminalsHidden);
+        Assert.True(cfg.HideUnchecked);
+        Assert.False(cfg.MinimizeToTray);
+        Assert.Equal(80, cfg.ZoomPercent);
+        Assert.Equal("en", cfg.Language);
+        Assert.Equal("Debian", cfg.WslDistro);
+        Assert.Equal("Atlas", Assert.Single(cfg.Tabs).Name);
+
+        ConfigStore.Save(cfg);
+        var saved = File.ReadAllText(ConfigStore.PathOnDisk);
+        Assert.DoesNotContain("HideWsl", saved); // the old key is dropped at the first save
+        Assert.Contains("\"ShowWsl\": false", saved);
+        cfg.ShowWsl = true;
+        ConfigStore.Save(cfg);
+        Assert.True(ConfigStore.Load().ShowWsl); // the new setting is kept between runs
     }
 }

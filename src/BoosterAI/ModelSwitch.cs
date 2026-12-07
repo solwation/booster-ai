@@ -418,6 +418,14 @@ public sealed record ChoiceQuestion(string Title, string Heading, string Body, s
     public static ChoiceQuestion SwitchUnknown(SwitchOffer offer) =>
         new(Loc.Get("switch.title"), Loc.Get("switch.unknown"), Loc.Format("switch.unknown.body", offer.Tab.Name.Trim()), Loc.Get("switch.confirm"), Loc.Get("cancel"));
 
+    /// <summary>
+    /// Exit with tabs open (#393): Minimera till meddelandefältet (the default; the agents keep working), Avsluta (closes the
+    /// tabs, see <see cref="MainViewModel.RequestExitAsync"/>) and Avbryt.
+    /// </summary>
+    public static ChoiceQuestion Exit() =>
+        new(Loc.Get("exit.title"), Loc.Get("exit.question"), Loc.Get("exit.body"), Loc.Get("exit.minimize"), Loc.Get("cancel"),
+            Loc.Get("exit.quit"), ConfirmIsDefault: true);
+
     public static ChoiceQuestion EnableAutoSwitch() =>
         new(Loc.Get("settings.autoSwitch.confirm.title"), Loc.Get("settings.autoSwitch.confirm.heading"), Loc.Get("settings.autoSwitch.confirm.body"),
             Loc.Get("settings.autoSwitch.confirm.on"), Loc.Get("cancel"));

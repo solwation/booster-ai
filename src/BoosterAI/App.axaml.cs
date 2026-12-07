@@ -89,8 +89,9 @@ public partial class App : Application
             vm.FindRunningTabs();
             vm.StartSetupChecks();
             vm.Optimization.StartMemoryMonitoring();
-            desktop.Exit += (_, _) => { vm.Optimization.StopMemoryMonitoring(); vm.TerminalHider.ShowAll(); }; // no tab stays invisible (#368)
-            AppDomain.CurrentDomain.ProcessExit += (_, _) => vm.TerminalHider.ShowAll();
+            // The ghost window (#393): exiting never shows a terminal window. An update restart leaves the running tabs' windows hidden
+            // for the next instance, which takes them over; Exit closed the tabs and their windows before getting here.
+            desktop.Exit += (_, _) => { vm.Optimization.StopMemoryMonitoring(); vm.TerminalHider.Release(); };
         }
         base.OnFrameworkInitializationCompleted();
     }
@@ -152,10 +153,18 @@ public partial class App : Application
         catch (Exception) { return false; }
     }
 
-    /// <summary>Set by the tray's Quit so the close it causes is not turned into hide-to-tray.</summary>
+    /// <summary>Set by a confirmed Quit so the close it causes is not turned into hide-to-tray or asked again.</summary>
     public static bool QuitRequested { get; private set; }
 
+    /// <summary>The tray's Quit (#393): asks first while tabs are open, like the close button (<see cref="MainWindow.RequestExit"/>).</summary>
     private void Quit()
+    {
+        if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime { MainWindow: MainWindow main }) main.RequestExit();
+        else Shutdown();
+    }
+
+    /// <summary>Ends BoosterAI without another question (the answer was given, or nothing needed one).</summary>
+    internal void Shutdown()
     {
         QuitRequested = true;
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop) desktop.Shutdown();
@@ -177,7 +186,7 @@ public partial class App : Application
         return true;
     }
 
-    private static void Restore(Window window)
+    internal static void Restore(Window window)
     {
         window.ShowActivated = true;
         if (window.WindowState == WindowState.Minimized)

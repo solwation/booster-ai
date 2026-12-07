@@ -252,7 +252,49 @@ public partial class MainWindow : ZoomableWindow
         {
             e.Cancel = true;
             Hide();
+            return;
         }
+        // The close button that exits (#393): with tabs open it asks first, and Exit closes them. An update restart, After Start's
+        // Close and an OS shutdown are programmatic or not the user's close, so they never ask.
+        if (TrayPolicy.AsksOnClose(e.CloseReason, e.IsProgrammatic, App.QuitRequested) && _vm.AsksBeforeExit)
+        {
+            e.Cancel = true;
+            Dispatcher.UIThread.Post(RequestExit);
+        }
+    }
+
+    private bool _askingExit;
+
+    /// <summary>
+    /// Exit (#393), from the close button or the tray's Quit: asks while tabs are open (Minimize to the tray, Exit or Cancel),
+    /// closes the tabs and their Windows Terminal windows on Exit (<see cref="MainViewModel.RequestExitAsync"/>), then ends BoosterAI.
+    /// </summary>
+    internal async void RequestExit()
+    {
+        if (_askingExit) return;
+        _askingExit = true;
+        try
+        {
+            if (_vm.AsksBeforeExit && !IsVisible) App.Restore(this); // the question needs a visible owner (Quit from the tray)
+            var outcome = await _vm.RequestExitAsync(
+                question => new ConfirmChoiceWindow(question).ShowDialog<ChoiceAnswer>(this),
+                operation =>
+                {
+                    operation.Start();
+                    return new CloseAllWindow(operation).ShowDialog(this);
+                });
+            switch (outcome)
+            {
+                case ExitOutcome.Exit:
+                    if (Application.Current is App app) app.Shutdown();
+                    break;
+                case ExitOutcome.Minimize:
+                    if (TrayAvailable()) Hide();
+                    else WindowState = WindowState.Minimized;
+                    break;
+            }
+        }
+        finally { _askingExit = false; }
     }
 
     private async void OnSettings(object? sender, RoutedEventArgs e)
@@ -603,6 +645,8 @@ public partial class MainWindow : ZoomableWindow
         // The blocking part runs off the UI thread (#383): the window keeps drawing while a cold WSL boots.
         if (!await _vm.LaunchAsync(withContext)) return;
         var (close, showTray, minimize) = AfterLaunchPolicy.Decide(_vm.AfterLaunch, OperatingSystem.IsWindows());
+        // The ghost window (#393): closing would leave the tabs running where nobody can see them, so BoosterAI goes to the tray.
+        if (close && _vm.TerminalsHidden && TerminalHider.Supported) { if (TrayAvailable()) Hide(); else WindowState = WindowState.Minimized; return; }
         if (close) { Close(); return; }
         // Windows gets the tray icon whether the window stays open or is minimized. With the tray setting on (and a
         // tray), minimizing hides the window to the tray icon; otherwise the taskbar button stays.

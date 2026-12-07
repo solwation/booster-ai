@@ -213,8 +213,6 @@
     <!-- Row controls (#156), 16 px box, drawn with a 1.5 px stroke: expand/collapse, the drag grip (two columns of
          dots, round caps on near-zero segments) and change directory. -->
     <StreamGeometry x:Key="EyeOffIcon">M1.5,8 C3,5 5.5,3.5 8,3.5 C10.5,3.5 13,5 14.5,8 C13,11 10.5,12.5 8,12.5 C5.5,12.5 3,11 1.5,8 Z M10,8 A2,2 0 1 1 6,8 A2,2 0 1 1 10,8 Z M2.5,13.5 L13.5,2.5</StreamGeometry>
-    <!-- A terminal window with a prompt and a slash through it (Hide WSL, #368). -->
-    <StreamGeometry x:Key="TerminalOffIcon">M2.5,3 L13.5,3 C14.05,3 14.5,3.45 14.5,4 L14.5,12 C14.5,12.55 14.05,13 13.5,13 L2.5,13 C1.95,13 1.5,12.55 1.5,12 L1.5,4 C1.5,3.45 1.95,3 2.5,3 Z M4,6 L6,8 L4,10 M7.5,10 L10,10 M2.5,14 L13.5,2</StreamGeometry>
     <StreamGeometry x:Key="MoreIcon">M3.5,8 L3.5,8.01 M8,8 L8,8.01 M12.5,8 L12.5,8.01</StreamGeometry>
     <StreamGeometry x:Key="GripIcon">M6,3.5 L6,3.51 M10,3.5 L10,3.51 M6,8 L6,8.01 M10,8 L10,8.01 M6,12.5 L6,12.51 M10,12.5 L10,12.51</StreamGeometry>
     <StreamGeometry x:Key="StartIcon">M5,3 L12.5,8 L5,13 Z</StreamGeometry>

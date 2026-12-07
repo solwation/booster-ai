@@ -1371,7 +1371,7 @@ public sealed partial class MainViewModel : Observable, IDisposable
         Update = new UpdateViewModel(cfg, Save);
         Denial = new DenialViewModel();
         Optimization = new OptimizationViewModel(cfg);
-        if (cfg.HideWsl && TerminalHider.Supported) TerminalHider.Resume(); // a saved "Hide WSL" applies from the start (#368)
+        if (!cfg.ShowWsl && TerminalHider.Supported) TerminalHider.Resume(); // the ghost window (#393): hidden from the start
         Converters.IsCliMissing = cli => Setup.Status.Checked && Setup.Status.Cli(cli)?.Installed == false;
         Setup.OnStatusChanged = () =>
         {
@@ -1822,24 +1822,36 @@ public sealed partial class MainViewModel : Observable, IDisposable
     /// <summary>Hides and shows BoosterAI's Windows Terminal windows (#368); tests replace its window handling.</summary>
     internal TerminalHider TerminalHider { get; } = new();
 
-    /// <summary>Whether the "Hide WSL" button is offered (Windows only).</summary>
-    public static bool HideWslSupported => TerminalHider.Supported;
+    /// <summary>Whether the setting "Show the WSL window behind BoosterAI" is offered (Windows only).</summary>
+    public static bool ShowWslSupported => TerminalHider.Supported;
 
     /// <summary>
-    /// The "Hide WSL" toggle in the top bar (#368), saved at once like <see cref="HideUnchecked"/>. While on, the terminal
-    /// windows stay hidden and a row click goes to <see cref="OpenEmbeddedTerminal"/> instead of showing Windows Terminal.
+    /// The setting "Show the WSL window behind BoosterAI" (#393), off by default and applied and saved at once: on shows
+    /// BoosterAI's Windows Terminal windows, off hides them again. It replaced the main window's "Hide WSL" toggle (#368).
     /// </summary>
-    public bool TerminalsHidden
+    public bool ShowWsl
     {
-        get => _cfg.HideWsl;
+        get => _cfg.ShowWsl;
         set
         {
-            if (value == _cfg.HideWsl) return;
-            _cfg.HideWsl = value;
+            if (value == _cfg.ShowWsl) return;
+            _cfg.ShowWsl = value;
             Raise();
+            Raise(nameof(TerminalsHidden));
             ApplyTerminalHide();
             Save();
         }
+    }
+
+    /// <summary>
+    /// Whether the terminal windows are kept hidden: the opposite of <see cref="ShowWsl"/>, true by default (#393). While it is, a
+    /// row click goes to <see cref="OpenEmbeddedTerminal"/> instead of showing Windows Terminal. Setting it false (the terminal
+    /// view's "Open in Windows Terminal") turns the setting on.
+    /// </summary>
+    public bool TerminalsHidden
+    {
+        get => !_cfg.ShowWsl;
+        set => ShowWsl = !value;
     }
 
     private string[] TerminalWindowNames() =>
@@ -1848,7 +1860,7 @@ public sealed partial class MainViewModel : Observable, IDisposable
     /// <summary>Applies <see cref="TerminalsHidden"/> to the windows now, off the UI thread (a window can be slow to answer).</summary>
     internal Task ApplyTerminalHide()
     {
-        var on = _cfg.HideWsl;
+        var on = !_cfg.ShowWsl;
         var names = TerminalWindowNames();
         return HideTask = HideTask.ContinueWith(_ => TerminalHider.Set(on, names), TaskScheduler.Default);
     }
@@ -2169,7 +2181,7 @@ public sealed partial class MainViewModel : Observable, IDisposable
         foreach (var editor in _compactEditors.Values) editor.UpdateSettings(_cfg.AutoCompactSettings);
         RefreshCompactMode();
         foreach (var name in new[] { nameof(WslDistro), nameof(LinuxTerminal), nameof(ProjectSearchRoot), nameof(CanResetProjectSearchRoot), nameof(Theme), nameof(SelectedTheme), nameof(SelectedLanguage),
-            nameof(SelectedAppearance), nameof(SelectedAfterLaunch), nameof(SelectedHandoff), nameof(MinimizeToTray), nameof(Notifications), nameof(ApprovalNotifications), nameof(SoundEffects), nameof(QuotaWarn), nameof(QuotaWarnUsedPercent), nameof(QuotaSaveNotice), nameof(QuotaSaveNoticeUsedPercent), nameof(AutoModelSwitch), nameof(SelectedCurrency), nameof(CurrencyRateText), nameof(HasCurrencyRateText), nameof(CurrencyNoRate), nameof(SelectedZoom), nameof(AutoUpdateClis), nameof(ShowTabLogo), nameof(MainZoomAuto), nameof(TabStatusChannel), nameof(AutoClearIdle), nameof(AutoClearMinutes), nameof(CheckForUpdates) })
+            nameof(SelectedAppearance), nameof(SelectedAfterLaunch), nameof(SelectedHandoff), nameof(MinimizeToTray), nameof(Notifications), nameof(ApprovalNotifications), nameof(SoundEffects), nameof(QuotaWarn), nameof(QuotaWarnUsedPercent), nameof(QuotaSaveNotice), nameof(QuotaSaveNoticeUsedPercent), nameof(AutoModelSwitch), nameof(SelectedCurrency), nameof(CurrencyRateText), nameof(HasCurrencyRateText), nameof(CurrencyNoRate), nameof(SelectedZoom), nameof(AutoUpdateClis), nameof(ShowTabLogo), nameof(MainZoomAuto), nameof(TabStatusChannel), nameof(AutoClearIdle), nameof(AutoClearMinutes), nameof(CheckForUpdates), nameof(ShowWsl), nameof(TerminalsHidden) })
             Raise(name);
         foreach (var t in Tabs) t.RaiseColor();
         ClaudeAdvisorChanged();
@@ -2868,7 +2880,7 @@ public sealed partial class MainViewModel : Observable, IDisposable
     /// </summary>
     internal sealed record StartPlan(AppConfig Config, IReadOnlyList<(TabViewModel Row, TabConfig Tab)> Rows, string? Window, bool Resume,
         IReadOnlyDictionary<string, ResumeCandidate>? Context, TabSession? Session, string Distro, bool UpdateClis, bool AutoClear, bool Logo,
-        bool StatusChannel);
+        bool StatusChannel, bool Hidden = false);
 
     /// <summary>A start's blocking part's result: the session (null when it could not be made), each tab's track and the error ("" on success).</summary>
     /// <remarks><paramref name="WslDown"/>: WSL did not answer the check before the start (#389), so nothing was started.</remarks>
@@ -2878,7 +2890,8 @@ public sealed partial class MainViewModel : Observable, IDisposable
         IReadOnlyDictionary<string, ResumeCandidate>? context = null)
     {
         DismissRecoveredStatus();
-        return new(cfg, rows, window, resume, context, _session, _cfg.WslDistro, _cfg.AutoUpdateClis, _cfg.AutoClearIdle, _cfg.ShowTabLogo, _cfg.TabStatusChannel);
+        return new(cfg, rows, window, resume, context, _session, _cfg.WslDistro, _cfg.AutoUpdateClis, _cfg.AutoClearIdle, _cfg.ShowTabLogo, _cfg.TabStatusChannel,
+            Hidden: TerminalsHidden && TerminalHider.Supported);
     }
 
     /// <summary>
@@ -2902,7 +2915,7 @@ public sealed partial class MainViewModel : Observable, IDisposable
             }
         }
         var target = plan.Window ?? session?.WindowName ?? "new";
-        var error = Launcher.Launch(plan.Config, track: t => tracks.GetValueOrDefault(t), window: target, resume: plan.Resume);
+        var error = Launcher.Launch(plan.Config, track: t => tracks.GetValueOrDefault(t), window: target, resume: plan.Resume, hidden: plan.Hidden);
         return new(session, tracks, error);
     }
 

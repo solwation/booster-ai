@@ -85,7 +85,7 @@ public sealed class TerminalViewTests : IDisposable
     {
         Loc.Use("sv");
         TerminalHider.Supported = hidden;
-        var vm = new MainViewModel(new AppConfig { HideWsl = hidden, Tabs = [new() { Name = "Atlas", Directory = "/srv/atlas", Enabled = true }, new() { Name = "Boreal", Directory = "/srv/boreal", Enabled = true }] });
+        var vm = new MainViewModel(new AppConfig { ShowWsl = !hidden, Tabs = [new() { Name = "Atlas", Directory = "/srv/atlas", Enabled = true }, new() { Name = "Boreal", Directory = "/srv/boreal", Enabled = true }] });
         vm.TerminalHider.Find = _ => 0;
         var atlas = vm.Tabs[0];
         atlas.Session = session;

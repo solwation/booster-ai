@@ -12,6 +12,13 @@ public static class TrayPolicy
     public static bool HideOnClose(bool minimizeToTray, bool trayAvailable, WindowCloseReason reason, bool programmatic, bool quitRequested) =>
         minimizeToTray && trayAvailable && !quitRequested && !programmatic && reason == WindowCloseReason.WindowClosing;
 
+    /// <summary>
+    /// True when a close that does not hide to the tray asks before exiting while tabs are open (#393): only the user's own close
+    /// (X, Alt+F4), never a programmatic Close (an update restart, Close after Start), an OS shutdown or an already confirmed quit.
+    /// </summary>
+    public static bool AsksOnClose(WindowCloseReason reason, bool programmatic, bool quitRequested) =>
+        !quitRequested && !programmatic && reason == WindowCloseReason.WindowClosing;
+
     /// <summary>True when minimizing should hide the window from the taskbar and leave only the tray icon.</summary>
     public static bool HideOnMinimize(bool minimizeToTray, bool trayAvailable) => minimizeToTray && trayAvailable;
 }

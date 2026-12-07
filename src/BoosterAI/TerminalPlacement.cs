@@ -15,7 +15,8 @@ internal sealed record TerminalBounds(int X, int Y, int Width, int Height)
 }
 internal sealed record TerminalDisplay(string Device, TerminalBounds WorkArea, bool Primary);
 internal sealed record TerminalWindowState(TerminalBounds Bounds, string Device, TerminalBounds WorkArea, bool Maximized);
-internal sealed record TerminalWatchRequest(string Token, string Window, string Directory, string StateFile, long[] ExistingWindows, int WatcherPid = 0, string? TraceFile = null);
+/// <param name="Hide">Hide the window as soon as it is identified (#393): BoosterAI's own watch only finds it once it is marked.</param>
+internal sealed record TerminalWatchRequest(string Token, string Window, string Directory, string StateFile, long[] ExistingWindows, int WatcherPid = 0, string? TraceFile = null, bool Hide = false);
 
 [JsonSerializable(typeof(TerminalWindowState))]
 [JsonSerializable(typeof(TerminalWatchRequest))]
@@ -73,7 +74,7 @@ internal static class TerminalPlacement
     }
 
     /// <summary>Prepare the optional handshake before opening Terminal. Failure must never prevent the actual tabs.</summary>
-    internal static TerminalWatchRequest? Prepare(string window, string? stateFile = null, string? traceFile = null)
+    internal static TerminalWatchRequest? Prepare(string window, string? stateFile = null, string? traceFile = null, bool hide = false)
     {
         if (!OperatingSystem.IsWindows() || FindOwnedWindow(window) != 0) return null;
         TerminalWatchRequest? request = null;
@@ -83,7 +84,7 @@ internal static class TerminalPlacement
             var dir = Path.Combine(Path.GetTempPath(), token);
             if (dir.Contains(';')) return null; // wt splits semicolons even inside quoted arguments.
             Directory.CreateDirectory(dir);
-            request = new(token, window, dir, stateFile ?? StateFile, Windows().Select(h => (long)h).ToArray(), TraceFile: traceFile);
+            request = new(token, window, dir, stateFile ?? StateFile, Windows().Select(h => (long)h).ToArray(), TraceFile: traceFile, Hide: hide);
             var ready = Path.Combine(dir, "ready");
             // No semicolons: wt treats them as command delimiters, including inside quoted arguments.
             File.WriteAllText(Path.Combine(dir, "bootstrap.cmd"),
@@ -176,6 +177,9 @@ internal static class TerminalPlacement
     /// <summary>SW_SHOWNOACTIVATE (#368): shows the window at its current place without taking the focus.</summary>
     internal static void ShowWindowNoActivate(nint hwnd) => ShowWindowAsync(hwnd, 4);
 
+    /// <summary>WM_CLOSE (#393): asks a window to close, as its close button does; posted, so a slow window never blocks the caller.</summary>
+    internal static void PostClose(nint hwnd) => PostMessage(hwnd, 0x0010, 0, 0);
+
     internal static nint FindOwnedWindow(string window) => Windows().FirstOrDefault(h => GetProp(h, PropertyPrefix + window) != 0);
 
     /// <summary>Headless process; survives AfterLaunch=close and exits when its exact terminal window disappears.</summary>
@@ -210,6 +214,8 @@ internal static class TerminalPlacement
             }
             if (hwnd == 0) { Trace(request, "timeout: no unique terminal HWND"); return; }
             Trace(request, "identified HWND=" + hwnd);
+            // The ghost window (#393): hidden the moment it is known, before BoosterAI's own watch can find it by its mark.
+            if (request.Hide) HideWindow(hwnd);
             property = PropertyPrefix + request.Window;
             if (GetProp(hwnd, property) != 0 || !SetProp(hwnd, property, Environment.ProcessId))
             { Trace(request, "cannot set ownership property, last-error=" + Marshal.GetLastWin32Error()); return; }
@@ -221,6 +227,7 @@ internal static class TerminalPlacement
             Trace(request, "real tab handshake received");
             var saved = Read(request.StateFile);
             Restore(hwnd, saved);
+            if (request.Hide) HideWindow(hwnd); // restoring a maximized placement shows the window again
             Trace(request, "restore finished, saved=" + (saved is not null));
             // Unblock the bootstrap even if there was no saved state. It is bounded independently if this process dies.
             File.WriteAllText(Path.Combine(request.Directory, "ready"), "ready");
@@ -384,6 +391,7 @@ internal static class TerminalPlacement
     [DllImport("user32.dll")] private static extern bool EnumDisplayMonitors(nint hdc, nint clip, MonitorEnumProc callback, nint data);
     [DllImport("user32.dll")] internal static extern bool SetWindowPos(nint hwnd, nint after, int x, int y, int width, int height, uint flags);
     [DllImport("user32.dll")] private static extern bool ShowWindowAsync(nint hwnd, int command);
+    [DllImport("user32.dll")] private static extern bool PostMessage(nint hwnd, uint message, nint wParam, nint lParam);
     [DllImport("user32.dll")] internal static extern bool IsWindowVisible(nint hwnd);
     [DllImport("user32.dll")] private static extern bool GetWindowPlacement(nint hwnd, ref WindowPlacement placement);
     [DllImport("user32.dll")] private static extern bool SetWindowPlacement(nint hwnd, ref WindowPlacement placement);

@@ -537,12 +537,13 @@ fi
     /// <paramref name="track"/> gives each tab its status log; <paramref name="window"/> is the
     /// Windows Terminal window to open in ("new", or a session's name so restarts join it).
     /// </summary>
-    public static string Launch(AppConfig cfg, string? prompt = null, Func<TabConfig, TabTrack?>? track = null, string window = "new", bool resume = false) =>
-        Launch(cfg, OpenTerminal, prompt, track, window, resume);
+    /// <paramref name="hidden"/>: a new Windows Terminal window is hidden as soon as it is identified (#393, the session's ghost window).
+    public static string Launch(AppConfig cfg, string? prompt = null, Func<TabConfig, TabTrack?>? track = null, string window = "new", bool resume = false, bool hidden = false) =>
+        Launch(cfg, OpenTerminal, prompt, track, window, resume, hidden);
 
-    /// <summary>One terminal start: the enabled tabs and how to open them.</summary>
+    /// <summary>One terminal start: the enabled tabs and how to open them; <paramref name="Hidden"/> hides a new window at once (#393).</summary>
     internal sealed record TerminalRequest(AppConfig Config, IReadOnlyList<TabConfig> Tabs, string? Prompt,
-        IReadOnlyList<TabTrack?> Tracks, string Window, bool Resume);
+        IReadOnlyList<TabTrack?> Tracks, string Window, bool Resume, bool Hidden = false);
 
     /// <summary>
     /// Opens the terminal for every Launch. The test assembly replaces it with a recorder, so a test that reaches
@@ -552,12 +553,12 @@ fi
 
     internal static void OpenRealTerminal(TerminalRequest r)
     {
-        if (OperatingSystem.IsWindows()) LaunchWindowsTerminal(r.Tabs, r.Config.WslDistro, r.Prompt, r.Tracks, r.Window, r.Config.ZoomPercent, r.Resume);
+        if (OperatingSystem.IsWindows()) LaunchWindowsTerminal(r.Tabs, r.Config.WslDistro, r.Prompt, r.Tracks, r.Window, r.Config.ZoomPercent, r.Resume, r.Hidden);
         else LaunchLinux(r.Tabs, r.Config.LinuxTerminal, r.Prompt, r.Tracks, r.Config.ZoomPercent, r.Resume, r.Window != "new");
     }
 
     internal static string Launch(AppConfig cfg, Action<TerminalRequest> open, string? prompt = null,
-        Func<TabConfig, TabTrack?>? track = null, string window = "new", bool resume = false)
+        Func<TabConfig, TabTrack?>? track = null, string window = "new", bool resume = false, bool hidden = false)
     {
         var tabs = TabGroups.Flatten(cfg.Tabs).Where(t => t.Enabled).ToList();
         if (tabs.Count == 0) return Loc.Get("err.noTab");
@@ -566,7 +567,7 @@ fi
         try
         {
             var tracks = tabs.Select(t => track?.Invoke(t)).ToList();
-            open(new TerminalRequest(cfg, tabs, prompt, tracks, window, resume));
+            open(new TerminalRequest(cfg, tabs, prompt, tracks, window, resume, hidden));
             return "";
         }
         catch (Exception e)
@@ -743,13 +744,13 @@ fi
     };
 
     private static void LaunchWindowsTerminal(IReadOnlyList<TabConfig> tabs, string distro, string? prompt,
-        IReadOnlyList<TabTrack?> tracks, string window, int zoomPercent, bool resume)
+        IReadOnlyList<TabTrack?> tracks, string window, int zoomPercent, bool resume, bool hidden)
     {
         WithZoomProfileLock(() => { if (SyncZoomFragment(zoomPercent)) ReloadRunningWindowsTerminal(); });
         var psi = new ProcessStartInfo("wt.exe") { UseShellExecute = false };
         // Reusing a tracked window only adds tabs; restore placement only when opening a new one.
         if (window is "new" or "-1") window = "BoosterAI-" + Guid.NewGuid().ToString("N");
-        var watch = TerminalPlacement.Prepare(window);
+        var watch = TerminalPlacement.Prepare(window, hide: hidden);
         var args = WindowsTerminalArgs(tabs, distro, prompt, tracks, window, zoomPercent, resume);
         if (watch is not null) args = TerminalPlacement.WithBootstrap(args, watch);
         foreach (var arg in args) psi.ArgumentList.Add(arg);
