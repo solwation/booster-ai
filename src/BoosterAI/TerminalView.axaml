@@ -142,52 +142,116 @@
         </StackPanel>
       </Panel>
 
-      <!-- #399: Layout dropdown, always visible in both 1-pane and multi-pane modes. -->
-      <Button x:Name="LayoutButton" Grid.Column="2" Classes="main-action secondary" Height="32" Padding="10,0" VerticalAlignment="Center"
-              ToolTip.Tip="{local:T terminal.layout.tip}" AutomationProperties.Name="{local:T terminal.layout}">
-        <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-          <local:LayoutGlyph x:Name="LayoutButtonGlyph" Width="18" Height="13" VerticalAlignment="Center" />
-          <TextBlock Classes="body-small" Text="{local:T terminal.layout}" VerticalAlignment="Center" />
-          <Path Data="M3,6 L8,11 L13,6" Width="10" Height="10" Stretch="Uniform" StrokeThickness="1.5" StrokeLineCap="Round" StrokeJoin="Round"
-                Stroke="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
-        </StackPanel>
-        <Button.Flyout>
-          <Flyout Placement="BottomEdgeAlignedRight" Opening="OnLayoutMenuOpening">
-            <StackPanel x:Name="LayoutMenuPanel" Spacing="2" MinWidth="260">
-              <TextBlock Classes="muted caption" Text="{local:T terminal.layout}" Margin="8,2,8,4" />
-              <ItemsControl x:Name="LayoutList">
-                <ItemsControl.ItemTemplate>
-                  <DataTemplate x:DataType="local:TerminalLayoutChoice">
-                    <Border Background="Transparent" ToolTip.Tip="{Binding Tip}">
-                      <Button Classes="layout-item" Classes.active="{Binding IsEffective}" IsEnabled="{Binding IsEnabled}"
-                              Click="OnLayoutPicked" AutomationProperties.Name="{Binding AccessibleName}">
-                        <Grid ColumnDefinitions="Auto,*,Auto" RowDefinitions="Auto,Auto">
-                          <local:LayoutGlyph Grid.Column="0" Grid.RowSpan="2" LayoutId="{Binding Id}" Width="20" Height="14"
-                                             VerticalAlignment="Center" Margin="0,0,10,0" />
-                          <TextBlock Grid.Column="1" Grid.Row="0" Classes="body-small" Text="{Binding Label}" VerticalAlignment="Center" />
-                          <TextBlock Grid.Column="1" Grid.Row="1" Classes="caption muted" Text="{Binding DisabledReason}"
-                                     IsVisible="{Binding HasDisabledReason}" Margin="0,1,0,0" />
-                          <StackPanel Grid.Column="2" Grid.RowSpan="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" Margin="10,0,0,0">
-                            <Border Classes="layout-saved-pill" IsVisible="{Binding IsSavedBadgeVisible}">
-                              <TextBlock Classes="caption muted" Text="{local:T terminal.layout.saved}" />
-                            </Border>
-                            <Path Data="{StaticResource CheckIcon}" Width="12" Height="12" Stretch="Uniform" StrokeThickness="1.75"
-                                  StrokeLineCap="Round" StrokeJoin="Round" Stroke="{DynamicResource LinkBrush}"
-                                  IsVisible="{Binding IsEffective}" VerticalAlignment="Center" />
-                          </StackPanel>
-                        </Grid>
-                      </Button>
-                    </Border>
-                  </DataTemplate>
-                </ItemsControl.ItemTemplate>
-              </ItemsControl>
-            </StackPanel>
-          </Flyout>
-        </Button.Flyout>
-      </Button>
+      <!-- #399, #405: Layout dropdown and compact ? keyboard shortcuts button, always visible in both 1-pane and multi-pane modes. -->
+      <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+        <Button x:Name="LayoutButton" Classes="main-action secondary" Height="32" Padding="10,0" VerticalAlignment="Center"
+                ToolTip.Tip="{local:T terminal.layout.tip}" AutomationProperties.Name="{local:T terminal.layout}">
+          <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+            <local:LayoutGlyph x:Name="LayoutButtonGlyph" Width="18" Height="13" VerticalAlignment="Center" />
+            <TextBlock Classes="body-small" Text="{local:T terminal.layout}" VerticalAlignment="Center" />
+            <Path Data="M3,6 L8,11 L13,6" Width="10" Height="10" Stretch="Uniform" StrokeThickness="1.5" StrokeLineCap="Round" StrokeJoin="Round"
+                  Stroke="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
+          </StackPanel>
+          <Button.Flyout>
+            <Flyout Placement="BottomEdgeAlignedRight" Opening="OnLayoutMenuOpening">
+              <StackPanel x:Name="LayoutMenuPanel" Spacing="2" MinWidth="260">
+                <TextBlock Classes="muted caption" Text="{local:T terminal.layout}" Margin="8,2,8,4" />
+                <ItemsControl x:Name="LayoutList">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="local:TerminalLayoutChoice">
+                      <Border Background="Transparent" ToolTip.Tip="{Binding Tip}">
+                        <Button Classes="layout-item" Classes.active="{Binding IsEffective}" IsEnabled="{Binding IsEnabled}"
+                                Click="OnLayoutPicked" AutomationProperties.Name="{Binding AccessibleName}">
+                          <Grid ColumnDefinitions="Auto,*,Auto" RowDefinitions="Auto,Auto">
+                            <local:LayoutGlyph Grid.Column="0" Grid.RowSpan="2" LayoutId="{Binding Id}" Width="20" Height="14"
+                                               VerticalAlignment="Center" Margin="0,0,10,0" />
+                            <TextBlock Grid.Column="1" Grid.Row="0" Classes="body-small" Text="{Binding Label}" VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="1" Grid.Row="1" Classes="caption muted" Text="{Binding DisabledReason}"
+                                       IsVisible="{Binding HasDisabledReason}" Margin="0,1,0,0" />
+                            <StackPanel Grid.Column="2" Grid.RowSpan="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" Margin="10,0,0,0">
+                              <Border Classes="layout-saved-pill" IsVisible="{Binding IsSavedBadgeVisible}">
+                                <TextBlock Classes="caption muted" Text="{local:T terminal.layout.saved}" />
+                              </Border>
+                              <Path Data="{StaticResource CheckIcon}" Width="12" Height="12" Stretch="Uniform" StrokeThickness="1.75"
+                                    StrokeLineCap="Round" StrokeJoin="Round" Stroke="{DynamicResource LinkBrush}"
+                                    IsVisible="{Binding IsEffective}" VerticalAlignment="Center" />
+                            </StackPanel>
+                          </Grid>
+                        </Button>
+                      </Border>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
+            </Flyout>
+          </Button.Flyout>
+        </Button>
+
+        <Button x:Name="ShortcutsButton" Classes="main-action secondary" Padding="0" Width="32" Height="32" VerticalAlignment="Center"
+                HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
+                ToolTip.Tip="{local:T terminal.shortcuts.tip}" AutomationProperties.Name="{local:T terminal.shortcuts.tip}">
+          <TextBlock Classes="sectionhead" Text="?" HorizontalAlignment="Center" VerticalAlignment="Center" />
+          <Button.Flyout>
+            <Flyout Placement="BottomEdgeAlignedRight" Opening="OnShortcutsOpening" Closed="OnShortcutsClosed">
+              <StackPanel x:Name="ShortcutsPanel" Focusable="True" Spacing="10" MinWidth="420" MaxWidth="520" Grid.IsSharedSizeScope="True">
+                <StackPanel Spacing="2">
+                  <TextBlock x:Name="ShortcutsTitle" Classes="sectionhead" Text="{local:T terminal.shortcuts.title}" />
+                  <TextBlock x:Name="ShortcutsIntro" Classes="caption muted" Text="{local:T terminal.shortcuts.intro}" TextWrapping="Wrap" />
+                </StackPanel>
+                <Border Height="1" Background="{DynamicResource BorderBrush}" />
+                <ItemsControl x:Name="ShortcutsList">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="local:TerminalShortcutRow">
+                      <Grid Margin="0,3" AutomationProperties.Name="{Binding AccessibleName}">
+                        <Grid.ColumnDefinitions>
+                          <ColumnDefinition Width="Auto" SharedSizeGroup="ShortcutKeys" />
+                          <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0" Spacing="3" Margin="0,0,16,0" VerticalAlignment="Center">
+                          <ItemsControl ItemsSource="{Binding Keys}">
+                            <ItemsControl.ItemsPanel>
+                              <ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="4" /></ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                              <DataTemplate x:DataType="local:ShortcutKeyToken">
+                                <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                                  <TextBlock Classes="caption muted" Text="/" IsVisible="{Binding ShowSeparator}" VerticalAlignment="Center" />
+                                  <Border Classes="shortcut-key">
+                                    <TextBlock Text="{Binding Text}" />
+                                  </Border>
+                                </StackPanel>
+                              </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                          </ItemsControl>
+                          <ItemsControl ItemsSource="{Binding AltKeys}" IsVisible="{Binding HasAltKeys}">
+                            <ItemsControl.ItemsPanel>
+                              <ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="4" /></ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                              <DataTemplate x:DataType="local:ShortcutKeyToken">
+                                <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                                  <TextBlock Classes="caption muted" Text="/" IsVisible="{Binding ShowSeparator}" VerticalAlignment="Center" />
+                                  <Border Classes="shortcut-key">
+                                    <TextBlock Text="{Binding Text}" />
+                                  </Border>
+                                </StackPanel>
+                              </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                          </ItemsControl>
+                        </StackPanel>
+                        <TextBlock Grid.Column="1" Classes="body-small" Text="{Binding Description}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                      </Grid>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
+            </Flyout>
+          </Button.Flyout>
+        </Button>
+      </StackPanel>
       <!-- #404: borderless fullscreen toggle (shown in fullscreen and when the window has no custom title-bar button). -->
       <Button x:Name="FullScreenButton" Grid.Column="3" Classes="main-action secondary" Padding="0" Width="32" Height="32" VerticalAlignment="Center"
-              Margin="8,0,0,0" HorizontalContentAlignment="Center" VerticalContentAlignment="Center" Click="OnFullScreen" IsVisible="False">
+              Margin="6,0,0,0" HorizontalContentAlignment="Center" VerticalContentAlignment="Center" Click="OnFullScreen" IsVisible="False">
         <Path x:Name="FullScreenIconPath" Width="16" Height="16" Stretch="None" StrokeThickness="1.5"
               StrokeLineCap="Round" StrokeJoin="Round" Stroke="{DynamicResource TextBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
       </Button>
@@ -223,15 +287,10 @@
       </StackPanel>
     </Panel>
 
-    <Panel Grid.Row="3">
-      <Panel x:Name="SingleFooter">
-        <TextBlock Classes="muted caption" Text="{local:T terminal.hint}" TextWrapping="Wrap" Margin="0,8,0,0" IsVisible="{Binding ShowHint, FallbackValue=False}" />
-        <!-- #396: why a paste sent nothing (an agent that takes no images, or an image that could not be saved), for a few seconds in
-             place of the hint. -->
-        <TextBlock x:Name="PasteNotice" Classes="caption paste-notice" Text="{Binding PasteNotice, FallbackValue=''}" TextWrapping="Wrap" Margin="0,8,0,0"
-                   IsVisible="{Binding HasPasteNotice, FallbackValue=False}" />
-      </Panel>
-      <TextBlock x:Name="MultiHint" Classes="muted caption" Text="{local:T terminal.hint.multi}" TextWrapping="Wrap" Margin="0,8,0,0" IsVisible="False" />
+    <!-- #396, #405: why a paste sent nothing (an agent that takes no images, or an image that could not be saved), for a few seconds; takes 0 px otherwise. -->
+    <Panel x:Name="SingleFooter" Grid.Row="3">
+      <TextBlock x:Name="PasteNotice" Classes="caption paste-notice" Text="{Binding PasteNotice, FallbackValue=''}" TextWrapping="Wrap" Margin="0,8,0,0"
+                 IsVisible="{Binding HasPasteNotice, FallbackValue=False}" />
     </Panel>
   </Grid>
 </UserControl>

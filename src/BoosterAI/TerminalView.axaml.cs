@@ -58,6 +58,24 @@ public partial class TerminalView : UserControl
         ZoomableWindow.ForwardZoomKeys(LayoutMenuPanel, OwnerWindow);
         ZoomableWindow.ForwardZoomKeys(AgentMenuPanel, OwnerWindow);
         ZoomableWindow.ForwardZoomKeys(ContextQuestion, OwnerWindow);
+        ZoomableWindow.ForwardZoomKeys(ShortcutsPanel, OwnerWindow);
+        // #405: F1 toggles the shortcuts flyout from flyout popups too, and Esc/F1 inside the shortcuts flyout closes it.
+        if (ShortcutsButton.Flyout is Flyout shortcutsFlyout) shortcutsFlyout.FlyoutPresenterClasses.Add("shortcuts-flyout");
+        ShortcutsPanel.AddHandler(KeyDownEvent, OnShortcutsPopupKey, RoutingStrategies.Tunnel);
+        void ForwardF1(InputElement popupContent, Action closeOther) =>
+            popupContent.AddHandler(KeyDownEvent, (_, e) =>
+            {
+                if (e.Handled || !_active) return;
+                if (e.Key == Key.F1 && (e.KeyModifiers & ~KeyModifiers.Meta) == KeyModifiers.None)
+                {
+                    e.Handled = true;
+                    closeOther();
+                    ToggleShortcuts();
+                }
+            }, RoutingStrategies.Tunnel);
+        ForwardF1(LayoutMenuPanel, () => LayoutButton.Flyout?.Hide());
+        ForwardF1(AgentMenuPanel, () => AgentButton.Flyout?.Hide());
+        ForwardF1(ContextQuestion, () => FlyoutBase.GetAttachedFlyout(ContextButtons)?.Hide());
         // #386: an answered question gives the keyboard back to the terminal, as does Esc in the question; a question that went
         // away (answered elsewhere, or stale) while it had the keyboard does too.
         Questions.Answered += () => Dispatcher.UIThread.Post(FocusTerminal);
@@ -121,6 +139,7 @@ public partial class TerminalView : UserControl
             _focusedPaneIndex = 0;
             _timer.Interval = Normal;
             _timer.Stop();
+            CloseShortcuts();
             DataContext = null;
             Canvas.Model = null;
             ClearPaneViews();
@@ -153,6 +172,7 @@ public partial class TerminalView : UserControl
                 Canvas.RefreshPalette();
             }
             UpdateLayoutHeader();
+            if (IsShortcutsOpen) ShortcutsList.ItemsSource = BuildShortcutRows();
             _timer.Start();
             Tick();
             return;
@@ -173,6 +193,7 @@ public partial class TerminalView : UserControl
         }
         DataContext = _focusedPaneIndex < models.Count ? models[_focusedPaneIndex] : null;
         UpdateLayoutHeader();
+        if (IsShortcutsOpen) ShortcutsList.ItemsSource = BuildShortcutRows();
         _timer.Start();
         Tick();
     }
@@ -228,7 +249,6 @@ public partial class TerminalView : UserControl
         PaneGrid.IsVisible = multi;
         SingleMessagesHost.IsVisible = !multi;
         SingleFooter.IsVisible = !multi;
-        MultiHint.IsVisible = multi;
     }
 
     private void UpdateLayoutHeader()
@@ -263,6 +283,7 @@ public partial class TerminalView : UserControl
             pane.ChangeRequested += (_, tab) => ChangeRequested?.Invoke(tab);
             pane.OpenInTerminalRequested += (_, tab) => OpenInTerminalRequested?.Invoke(tab);
             pane.CloseRequested += () => BackRequested?.Invoke();
+            pane.ShortcutsRequested += ToggleShortcuts;
             Grid.SetColumn(pane, slot.Column);
             Grid.SetRow(pane, slot.Row);
             Grid.SetColumnSpan(pane, slot.ColumnSpan);
@@ -368,6 +389,63 @@ public partial class TerminalView : UserControl
 
     internal void OpenLayoutMenu() => LayoutButton.Flyout?.ShowAt(LayoutButton);
 
+    internal bool IsShortcutsOpen => ShortcutsButton.Flyout?.IsOpen == true;
+    internal void OpenShortcuts() => ShortcutsButton.Flyout?.ShowAt(ShortcutsButton);
+    internal void CloseShortcuts() => ShortcutsButton.Flyout?.Hide();
+    internal void ToggleShortcuts()
+    {
+        if (IsShortcutsOpen) CloseShortcuts();
+        else OpenShortcuts();
+    }
+
+    /// <summary>Builds the keyboard shortcuts list for the current mode (1-pane vs multi-pane) and UI language (#405).</summary>
+    internal IReadOnlyList<TerminalShortcutRow> BuildShortcutRows()
+    {
+        var multi = _effectiveLayout.IsMulti;
+        static string[] SplitKeys(string key) =>
+            Loc.Get(key).Split(" / ", StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        return
+        [
+            new(["Ctrl+Tab", "Ctrl+Shift+Tab"], Loc.Get(multi ? "terminal.shortcuts.switchPane" : "terminal.shortcuts.switchTab"), ["Ctrl+PgDn", "Ctrl+PgUp"]),
+            new(["Ctrl+Shift+C"], Loc.Get("terminal.shortcuts.copy")),
+            new(SplitKeys("terminal.shortcuts.paste.keys"), Loc.Get("terminal.shortcuts.paste")),
+            new(SplitKeys("terminal.shortcuts.scroll.keys"), Loc.Get("terminal.shortcuts.scroll")),
+            new(["Ctrl+Shift+A"], Loc.Get(multi ? "terminal.shortcuts.agent.multi" : "terminal.shortcuts.agent")),
+            new(["Ctrl +", "−", "0"], Loc.Get("terminal.shortcuts.zoom")),
+            new(["F11"], Loc.Get("terminal.shortcuts.fullscreen")),
+            new(["Ctrl+Shift+W"], Loc.Get("terminal.shortcuts.close")),
+            new(["F1"], Loc.Get("terminal.shortcuts.help")),
+        ];
+    }
+
+    private void OnShortcutsOpening(object? sender, EventArgs e)
+    {
+        ShortcutsTitle.Text = Loc.Get("terminal.shortcuts.title");
+        ShortcutsIntro.Text = Loc.Get("terminal.shortcuts.intro");
+        ShortcutsList.ItemsSource = BuildShortcutRows();
+        Dispatcher.UIThread.Post(() => ShortcutsPanel.Focus(NavigationMethod.Unspecified));
+    }
+
+    private void OnShortcutsClosed(object? sender, EventArgs e)
+    {
+        if (!_active) return;
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (_active && !IsShortcutsOpen) FocusTerminal();
+        });
+    }
+
+    private void OnShortcutsPopupKey(object? sender, KeyEventArgs e)
+    {
+        if (e.Handled) return;
+        var mods = e.KeyModifiers & ~KeyModifiers.Meta;
+        if (mods == KeyModifiers.None && e.Key is Key.F1 or Key.Escape)
+        {
+            e.Handled = true;
+            CloseShortcuts();
+        }
+    }
+
     private void OnLayoutMenuOpening(object? sender, EventArgs e)
     {
         LayoutList.ItemsSource = BuildLayoutChoices();
@@ -410,6 +488,19 @@ public partial class TerminalView : UserControl
     {
         if (!_active) return;
         var mods = e.KeyModifiers & ~KeyModifiers.Meta;
+        // #405: F1 toggles the keyboard shortcuts flyout; Esc closes it while open (otherwise Esc goes to the agent).
+        if (e.Key == Key.F1 && mods == KeyModifiers.None)
+        {
+            e.Handled = true;
+            ToggleShortcuts();
+            return;
+        }
+        if (e.Key == Key.Escape && mods == KeyModifiers.None && IsShortcutsOpen)
+        {
+            e.Handled = true;
+            CloseShortcuts();
+            return;
+        }
         if (e.Key == Key.W && mods == (KeyModifiers.Control | KeyModifiers.Shift))
         {
             e.Handled = true;
@@ -590,4 +681,20 @@ public partial class TerminalView : UserControl
         }
         if (!(Canvas.IsEffectivelyVisible && Canvas.Focus(NavigationMethod.Pointer))) Focus(NavigationMethod.Pointer);
     }
+}
+
+/// <summary>One keycap token inside a keyboard shortcuts row (#405).</summary>
+public sealed record ShortcutKeyToken(string Text, bool ShowSeparator);
+
+/// <summary>One row in the terminal view's keyboard shortcuts flyout (#405).</summary>
+public sealed class TerminalShortcutRow(IReadOnlyList<string> keys, string description, IReadOnlyList<string>? altKeys = null)
+{
+    public IReadOnlyList<ShortcutKeyToken> Keys { get; } = Tokenize(keys);
+    public IReadOnlyList<ShortcutKeyToken> AltKeys { get; } = altKeys is { Count: > 0 } ? Tokenize(altKeys) : [];
+    public bool HasAltKeys => AltKeys.Count > 0;
+    public string Description { get; } = description;
+    public string AccessibleName { get; } = $"{string.Join(" / ", altKeys is { Count: > 0 } ? keys.Concat(altKeys) : keys)}: {description}";
+
+    private static IReadOnlyList<ShortcutKeyToken> Tokenize(IReadOnlyList<string> items) =>
+        items.Select((text, i) => new ShortcutKeyToken(text, i > 0)).ToList();
 }

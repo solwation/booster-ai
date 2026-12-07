@@ -39,6 +39,19 @@ public partial class TerminalPaneView : UserControl
         ZoomableWindow? OwnerWindow() => TopLevel.GetTopLevel(this) as ZoomableWindow;
         ZoomableWindow.ForwardZoomKeys(AgentMenuPanel, OwnerWindow);
         ZoomableWindow.ForwardZoomKeys(ContextQuestion, OwnerWindow);
+        void ForwardF1(InputElement popupContent, Action closeOther) =>
+            popupContent.AddHandler(KeyDownEvent, (_, e) =>
+            {
+                if (e.Handled) return;
+                if (e.Key == Key.F1 && (e.KeyModifiers & ~KeyModifiers.Meta) == KeyModifiers.None)
+                {
+                    e.Handled = true;
+                    closeOther();
+                    ShortcutsRequested?.Invoke();
+                }
+            }, RoutingStrategies.Tunnel);
+        ForwardF1(AgentMenuPanel, () => AgentButton.Flyout?.Hide());
+        ForwardF1(ContextQuestion, () => FlyoutBase.GetAttachedFlyout(ContextButtons)?.Hide());
     }
 
     internal int PaneIndex { get; set; }
@@ -56,6 +69,7 @@ public partial class TerminalPaneView : UserControl
     internal event Action<TerminalPaneView, TabViewModel>? ChangeRequested;
     internal event Action<TerminalPaneView, TabViewModel>? OpenInTerminalRequested;
     internal event Action? CloseRequested;
+    internal event Action? ShortcutsRequested;
 
     /// <summary>Binds this pane to <paramref name="model"/> (or null for an empty pane) with <paramref name="tabs"/> in its picker.</summary>
     internal void Show(TerminalViewModel? model, IReadOnlyList<TabViewModel> tabs)

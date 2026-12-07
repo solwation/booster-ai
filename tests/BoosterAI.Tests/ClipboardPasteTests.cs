@@ -170,21 +170,21 @@ public sealed class ClipboardPasteTests : IDisposable
         var folder = Path.Combine(_root, "paste");
         using var model = new TerminalViewModel(vm.Tabs[0], () => session.Mirror("tab1"), () => now, () => folder);
         model.Poll();
-        Assert.True(model.ShowHint);
+        Assert.False(model.HasPasteNotice);
         Assert.False(model.PasteImage(s => s.Write(Png)));
         Assert.Equal("", Typed(session));
         Assert.False(Directory.Exists(folder));
         Assert.Equal(Loc.Format("terminal.paste.unsupported", model.AgentName), model.PasteNotice);
         Assert.Contains(model.AgentName, model.PasteNotice);
-        Assert.False(model.ShowHint);
-        // The notice gives the hint its place back after a while.
+        Assert.True(model.HasPasteNotice);
+        // The notice clears after NoticeTime.
         now += (long)TerminalViewModel.NoticeTime.TotalMilliseconds - 1;
         model.Poll();
         Assert.True(model.HasPasteNotice);
         now += 1;
         model.Poll();
         Assert.False(model.HasPasteNotice);
-        Assert.True(model.ShowHint);
+        Assert.Null(model.PasteNotice);
     }
 
     [Fact]

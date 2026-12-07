@@ -1278,4 +1278,25 @@
   <Style Selector="Border.terminal-pane.narrow Panel.pane-usage-slot">
     <Setter Property="IsVisible" Value="False" />
   </Style>
+
+  <!-- #405: terminal view keyboard shortcuts flyout (F1 / ? button): subtle keycap pills in both themes. -->
+  <Style Selector="FlyoutPresenter.shortcuts-flyout">
+    <Setter Property="MaxWidth" Value="560" />
+    <Setter Property="Padding" Value="16,14" />
+  </Style>
+  <Style Selector="Border.shortcut-key">
+    <Setter Property="Background" Value="{DynamicResource SurfaceStrongBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{StaticResource RadiusSmall}" />
+    <Setter Property="Padding" Value="6,2" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Border.shortcut-key TextBlock">
+    <Setter Property="FontFamily" Value="{StaticResource MonoFont}" />
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="LineHeight" Value="16" />
+    <Setter Property="FontWeight" Value="Medium" />
+    <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+  </Style>
 </Styles>

@@ -44,8 +44,8 @@ public static class TerminalLayout
     /// </summary>
     public const double PaneChromeWidth = 20, PaneChromeHeight = 56;
 
-    /// <summary>Vertical chrome outside the pane grid in multi-pane mode: compact top bar + bottom hint line (px).</summary>
-    public const double OuterVerticalChrome = 66;
+    /// <summary>Vertical chrome outside the pane grid in multi-pane mode: compact top bar + bottom margin (px, #405 removed bottom hint line).</summary>
+    public const double OuterVerticalChrome = 42;
 
     /// <summary>Outer padding around TerminalView inside MainWindow (Border Padding="28,22,28,20"), used to express minimum window sizes.</summary>
     public const double WindowHorizontalPadding = 56, WindowVerticalPadding = 42;

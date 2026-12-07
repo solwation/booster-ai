@@ -323,14 +323,12 @@ public sealed class TerminalViewModel : Observable, IDisposable
         }
     }
 
-    /// <summary>How long <see cref="PasteNotice"/> replaces the hint under the terminal.</summary>
+    /// <summary>How long <see cref="PasteNotice"/> is shown under the terminal (#396).</summary>
     public static readonly TimeSpan NoticeTime = TimeSpan.FromSeconds(8);
 
-    /// <summary>Why a paste sent nothing (#396), shown in place of the hint for <see cref="NoticeTime"/>; null: none.</summary>
+    /// <summary>Why a paste sent nothing (#396), shown under the terminal for <see cref="NoticeTime"/>; null: none.</summary>
     public string? PasteNotice { get; private set; }
     public bool HasPasteNotice => PasteNotice is not null;
-    /// <summary>The key hint under the terminal: while a tab is shown and no paste notice holds its place.</summary>
-    public bool ShowHint => HasMirror && !HasPasteNotice;
 
     /// <summary>Screenshots only (--fake-paste-notice): shows <paramref name="text"/> as a paste notice.</summary>
     internal void ShowSampleNotice(string text) => ShowNotice(text);
@@ -342,7 +340,6 @@ public sealed class TerminalViewModel : Observable, IDisposable
         PasteNotice = text;
         Raise(nameof(PasteNotice));
         Raise(nameof(HasPasteNotice));
-        Raise(nameof(ShowHint));
     }
 
     /// <summary>
@@ -413,7 +410,6 @@ public sealed class TerminalViewModel : Observable, IDisposable
         if (_mirror is not null) return true; // the same channel: keep the one whose writes may still be pending
         _mirror = found;
         Raise(nameof(HasMirror));
-        Raise(nameof(ShowHint));
         Raise(nameof(NoMirror));
         Raise(nameof(IsWaiting));
         SendSize();
@@ -431,7 +427,6 @@ public sealed class TerminalViewModel : Observable, IDisposable
         _sentSize = null;
         IsLive = false;
         Raise(nameof(HasMirror));
-        Raise(nameof(ShowHint));
         Raise(nameof(NoMirror));
         Raise(nameof(IsWaiting));
     }
