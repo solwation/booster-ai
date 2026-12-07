@@ -37,6 +37,7 @@ public partial class MainWindow
         TerminalPage.BackRequested += CloseTerminalView;
         TerminalPage.SwitchRequested += tab => OpenTerminalView(tab, null);
         TerminalPage.StepRequested += StepTerminalView;
+        TerminalPage.ChangeRequested += OnTerminalChangeRequested;
         TerminalPage.OpenInTerminalRequested += OpenInWindowsTerminal;
         AddHandler(KeyDownEvent, OnMainPageTabKey, Avalonia.Interactivity.RoutingStrategies.Tunnel);
         Closed += (_, _) =>
@@ -46,6 +47,16 @@ public partial class MainWindow
             _vm.Tabs.CollectionChanged -= OnTerminalTabsChanged;
             CloseTerminalView();
         };
+    }
+
+    /// <summary>
+    /// The terminal view's agent or model menu (#394) set the tab's choice: the restart is the row's own (questions and waiting for an
+    /// idle CLI included), the view stays on the tab, and the keyboard goes back to the terminal once it is answered.
+    /// </summary>
+    private async void OnTerminalChangeRequested(TabViewModel tab)
+    {
+        await RestartTabAsync(tab);
+        if (_terminal?.Tab == tab) Dispatcher.UIThread.Post(TerminalPage.FocusTerminal);
     }
 
     private void OnEmbeddedTerminalRequested(TabViewModel tab) =>

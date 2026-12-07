@@ -365,6 +365,20 @@
     <Setter Property="Padding" Value="12,5" />
     <Setter Property="MaxWidth" Value="420" />
   </Style>
+  <!-- #394: the terminal view header's agent and model, a flat button that opens the change menu: hand cursor, a tint on hover, focus and while open. -->
+  <Style Selector="Button.agent-info">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Cursor" Value="Hand" />
+    <Setter Property="CornerRadius" Value="{StaticResource RadiusSmall}" />
+  </Style>
+  <Style Selector="Button.agent-info:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.agent-info:focus-visible /template/ ContentPresenter#PART_ContentPresenter, Button.agent-info:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource RowHoverBrush}" />
+  </Style>
+  <Style Selector="Button.agent-info:focus-visible /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="BorderBrush" Value="{DynamicResource LinkBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+  </Style>
   <!-- The status block lies on the row's group card (#292), so it has no background of its own; its icon lines up with the name. -->
   <Style Selector="Grid.agent-status">
     <Setter Property="Margin" Value="0,4,10,4" />

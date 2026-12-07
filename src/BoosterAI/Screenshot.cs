@@ -8,7 +8,7 @@ using Avalonia.Threading;
 namespace BoosterAI;
 
 /// <summary>
-/// <c>--screenshot file.png [--window main|local-model|local-models|close|settings|install|import|restart|remove-project|close-tab|exit|alias|wsl-shutdown|wsl-restart|limit-reset|switch|handoff|resume|switch-unknown|auto-switch|memory-reclaim|agent-yolo|wsl|unsaved|setup|releases|uninstall] [--theme light|dark] [--config file.json] [--fake-update [manual:]0.3.0] [--fake-update-phase downloading|unknown-size|stalled|installing|restarting|failed|network|done|not-applied] [--fake-status [error:]text] [--fake-denied] [--fake-changed] [--fake-restartable N] [--fake-peek [N]] [--fake-peek-pinned] [--fake-show-unknown] [--fake-setup [cli|wsl|alias]] [--fake-long-status] [--check-clipping] [--fake-agent-list [N]] [--fake-command-list [N]] [--fake-new-subtab] [--fake-row-menu [N]] [--fake-rename [N]] [--fake-memory-reclaim gradual|dropcache|disabled|other|old|unknown] [--fake-limits] [--fake-limit-change [seconds]] [--fake-quota] [--fake-dots] [--fake-resources] [--fake-channel status|question|answered|stale-status] [--fake-save-notice] [--fake-credits [reset]] [--fake-balance] [--fake-approval] [--fake-focus] [--fake-restarting] [--fake-wsl-down] [--fake-usage-history] [--fake-usage-view [N]] [--fake-chart-hover F] [--fake-terminal-switch] [--anim-time ms]</c>:
+/// <c>--screenshot file.png [--window main|local-model|local-models|close|settings|install|import|restart|remove-project|close-tab|exit|alias|wsl-shutdown|wsl-restart|limit-reset|switch|handoff|resume|switch-unknown|auto-switch|memory-reclaim|agent-yolo|wsl|unsaved|setup|releases|uninstall] [--theme light|dark] [--config file.json] [--fake-update [manual:]0.3.0] [--fake-update-phase downloading|unknown-size|stalled|installing|restarting|failed|network|done|not-applied] [--fake-status [error:]text] [--fake-denied] [--fake-changed] [--fake-restartable N] [--fake-peek [N]] [--fake-peek-pinned] [--fake-show-unknown] [--fake-setup [cli|wsl|alias]] [--fake-long-status] [--check-clipping] [--fake-agent-list [N]] [--fake-command-list [N]] [--fake-new-subtab] [--fake-row-menu [N]] [--fake-rename [N]] [--fake-memory-reclaim gradual|dropcache|disabled|other|old|unknown] [--fake-limits] [--fake-limit-change [seconds]] [--fake-quota] [--fake-dots] [--fake-resources] [--fake-channel status|question|answered|stale-status] [--fake-save-notice] [--fake-credits [reset]] [--fake-balance] [--fake-approval] [--fake-focus] [--fake-restarting] [--fake-wsl-down] [--fake-usage-history] [--fake-usage-view [N]] [--fake-chart-hover F] [--fake-terminal-switch] [--fake-agent-menu] [--anim-time ms]</c>:
 /// renders a window with Avalonia's headless Skia platform. Nothing is shown on the desktop and no
 /// focus changes. The window frame (title bar) is not drawn; only the client area.
 /// </summary>
@@ -461,6 +461,9 @@ internal static class Screenshot
         // --fake-terminal-switch (#395, with --fake-terminal-view): the terminal view's Byt flik list open.
         else if (Environment.GetCommandLineArgs().Contains("--fake-terminal-switch") && window.GetVisualDescendants().OfType<ComboBox>().FirstOrDefault(c => c.Name == "TabSwitch") is { } switchBox)
             WithOpenList(window, frame, switchBox, "tab switch list").Save(o.File);
+        // --fake-agent-menu (#394, with --fake-terminal-view): the header's agent and model menu open.
+        else if (Environment.GetCommandLineArgs().Contains("--fake-agent-menu") && window is MainWindow { TerminalViewControl: { IsEffectivelyVisible: true } menuView })
+            WithAgentMenu(window, frame, menuView).Save(o.File);
         // --fake-command-list [N]: the Nth row's start command list open (#255).
         else if (o.FakeCommandList is { } commandRow)
             WithOpenList(window, frame, window.GetVisualDescendants().OfType<ComboBox>().Where(c => c.Classes.Contains("start-command") && c.IsEffectivelyVisible).ElementAt(commandRow), "start command list").Save(o.File);
@@ -598,6 +601,36 @@ internal static class Screenshot
     /// <summary>Opens the Agent box of row <paramref name="row"/> and draws its list onto the window frame below the box.</summary>
     private static Bitmap WithAgentList(Window window, Bitmap frame, int row) =>
         WithOpenList(window, frame, window.GetVisualDescendants().OfType<ComboBox>().Where(c => c.ItemsSource is IReadOnlyList<AgentChoice>).ElementAt(row), "agent list");
+
+    /// <summary>Opens the terminal view's agent and model menu (#394) and draws it onto the window frame below the header's button.</summary>
+    private static Bitmap WithAgentMenu(Window window, Bitmap frame, TerminalView view)
+    {
+        view.OpenAgentMenu();
+        for (var i = 0; i < 5; i++)
+        {
+            Thread.Sleep(30);
+            Dispatcher.UIThread.RunJobs();
+            AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+        }
+        var button = view.FindControl<Button>("AgentButton") ?? throw new InvalidOperationException("The agent button is missing");
+        var list = view.FindControl<ListBox>("AgentList") ?? throw new InvalidOperationException("The agent list is missing");
+        var menu = list.GetVisualAncestors().OfType<Avalonia.Controls.FlyoutPresenter>().FirstOrDefault()
+            ?? throw new InvalidOperationException("The agent menu did not open");
+        menu.UpdateLayout();
+        var size = menu.Bounds.Size;
+        var menuFrame = new RenderTargetBitmap(new PixelSize((int)Math.Ceiling(size.Width * frame.Dpi.X / 96), (int)Math.Ceiling(size.Height * frame.Dpi.Y / 96)), frame.Dpi);
+        menuFrame.Render(menu);
+        var cell = button.TranslatePoint(new Point(0, button.Bounds.Height), window) ?? default;
+        var x = Math.Max(8, Math.Min(cell.X, window.ClientSize.Width - size.Width - 8));
+        var y = Math.Max(8, Math.Min(cell.Y + 2, window.ClientSize.Height - size.Height - 8));
+        var result = new RenderTargetBitmap(frame.PixelSize, frame.Dpi);
+        using (var ctx = result.CreateDrawingContext())
+        {
+            ctx.DrawImage(frame, new Rect(frame.Size));
+            ctx.DrawImage(menuFrame, new Rect(0, 0, menuFrame.PixelSize.Width, menuFrame.PixelSize.Height), new Rect(new Point(x, y), size));
+        }
+        return result;
+    }
 
     /// <summary>Opens <paramref name="box"/> and draws its list onto the window frame below the box.</summary>
     private static Bitmap WithOpenList(Window window, Bitmap frame, ComboBox box, string what)

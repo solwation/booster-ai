@@ -760,7 +760,16 @@ public partial class MainWindow : ZoomableWindow
 
     private async void OnRestart(object? sender, RoutedEventArgs e)
     {
-        if (_vm.IsClosingAll || (sender as Control)?.DataContext is not TabViewModel tab) return;
+        if ((sender as Control)?.DataContext is TabViewModel tab) await RestartTabAsync(tab);
+    }
+
+    /// <summary>
+    /// The row's restart button: reloads the orchestra, restarts, or, for a changed running tab, asks the same questions and restarts
+    /// now or when idle. The terminal view's agent and model menu (#394) uses it as is.
+    /// </summary>
+    internal async Task RestartTabAsync(TabViewModel tab)
+    {
+        if (_vm.IsClosingAll) return;
         if (tab.IsAlive && !tab.IsChanged) { _vm.ReloadOrchestra(tab); return; }
         if (!tab.IsChanged) { _vm.Restart(tab, resume: tab.ContinuesOnRestart); return; }
         // A changed running tab: a second click cancels the wait; an idle CLI restarts at once; otherwise ask.

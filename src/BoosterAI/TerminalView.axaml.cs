@@ -24,6 +24,7 @@ public partial class TerminalView : UserControl
     private TerminalViewModel? _shown;
     private bool _switching;
     private Size _sized;
+    private bool _picking;
 
     public TerminalView()
     {
@@ -46,6 +47,11 @@ public partial class TerminalView : UserControl
     /// <summary>The previous (-1) or next (+1) tab with a terminal was asked for by its shortcut.</summary>
     internal event Action<int>? StepRequested;
     internal event Action<TabViewModel>? OpenInTerminalRequested;
+    /// <summary>
+    /// The header's menu changed the tab's agent, account or model (#394), already set on the tab as the main window's boxes set it:
+    /// the owner restarts it as the row's restart button does (<c>MainWindow.RestartTabAsync</c>), then gives the keyboard back.
+    /// </summary>
+    internal event Action<TabViewModel>? ChangeRequested;
 
     internal TerminalCanvas TerminalCanvas => Canvas;
 
@@ -115,6 +121,13 @@ public partial class TerminalView : UserControl
     /// <summary>Takes the tab shortcut before the terminal (or any other control in the view) sees it.</summary>
     private void OnTabKey(object? sender, KeyEventArgs e)
     {
+        // Ctrl+Shift+A opens the agent and model menu (#394); the terminal would otherwise take every key.
+        if (DataContext is TerminalViewModel && e.Key == Key.A && e.KeyModifiers == (KeyModifiers.Control | KeyModifiers.Shift))
+        {
+            e.Handled = true;
+            OpenAgentMenu();
+            return;
+        }
         if (DataContext is not TerminalViewModel || TerminalInput.TabStep(e.Key, e.KeyModifiers) is not (not 0 and var step)) return;
         e.Handled = true;
         StepRequested?.Invoke(step);
@@ -159,6 +172,53 @@ public partial class TerminalView : UserControl
         var sent = (DataContext as TerminalViewModel)?.SendContext(command, kind) ?? false;
         Dispatcher.UIThread.Post(FocusTerminal);
         return sent;
+    }
+
+    /// <summary>Opens the header's menu (#394): the tab's agent choices (the Agent box's) and models (the Modell box's), the current ones chosen.</summary>
+    internal void OpenAgentMenu()
+    {
+        if (DataContext is not TerminalViewModel { Tab: { } tab }) return;
+        _picking = true;
+        try
+        {
+            AgentList.ItemsSource = tab.AgentChoices;
+            AgentList.SelectedItem = tab.SelectedAgentChoice;
+            var models = tab.IsAi ? tab.Models : [];
+            ModelList.ItemsSource = models;
+            ModelList.SelectedItem = models.FirstOrDefault(m => string.Equals(m, tab.Model, StringComparison.OrdinalIgnoreCase));
+            ModelSection.IsVisible = models.Count > 0;
+        }
+        finally { _picking = false; }
+        AgentButton.Flyout?.ShowAt(AgentButton);
+        // The keyboard goes into the current agent's entry, so arrows and Enter work at once.
+        Dispatcher.UIThread.Post(() => (AgentList.ContainerFromItem(AgentList.SelectedItem!) as Control)?.Focus(NavigationMethod.Tab));
+    }
+
+    private void OnAgentPicked(object? sender, SelectionChangedEventArgs e)
+    {
+        if (!_picking && AgentList.SelectedItem is AgentChoice choice) Pick(choice, null);
+    }
+
+    private void OnModelPicked(object? sender, SelectionChangedEventArgs e)
+    {
+        if (!_picking && ModelList.SelectedItem is string model) Pick(null, model);
+    }
+
+    /// <summary>
+    /// A pick in the header's menu (#394): sets what the main window's boxes set (<see cref="TabViewModel.SelectedAgentChoice"/>,
+    /// which resets the model as the row does, or <see cref="TabViewModel.Model"/>), then asks the owner to restart the tab like the row's
+    /// restart button and gives the keyboard back to the terminal. Returns whether the tab changed.
+    /// </summary>
+    internal bool Pick(AgentChoice? agent, string? model)
+    {
+        AgentButton.Flyout?.Hide();
+        if ((DataContext as TerminalViewModel)?.Tab is not { } tab) return false;
+        if (agent is not null) tab.SelectedAgentChoice = agent;
+        else if (model is not null) tab.Model = model;
+        var changed = tab.IsChanged;
+        if (changed) ChangeRequested?.Invoke(tab);
+        Dispatcher.UIThread.Post(FocusTerminal);
+        return changed;
     }
 
     private void OnOpenInTerminal(object? sender, RoutedEventArgs e)
