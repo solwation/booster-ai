@@ -38,10 +38,14 @@ public sealed class RowClickTests : IDisposable
         Directory.Delete(_root, recursive: true);
     }
 
-    /// <summary>Atlas runs (it has a terminal tab), Boreal was never started. No session: the real command is never built.</summary>
+    /// <summary>
+    /// Atlas runs (it has a terminal tab), Boreal was never started. No session: the real command is never built. The WSL window
+    /// is shown (#393: <c>ShowWsl</c>, off by default), since these tests cover Windows Terminal's path; with the default hidden
+    /// window a row click opens the terminal view instead (TerminalViewTests, HideWslTests, TerminalFocusTests).
+    /// </summary>
     private static MainViewModel Build()
     {
-        var vm = new MainViewModel(new AppConfig { Tabs = [
+        var vm = new MainViewModel(new AppConfig { ShowWsl = true, Tabs = [
             new() { Name = "Atlas", Directory = "/srv/atlas", Enabled = true, SubTabs = [new() { Name = "Atlas-api" }] },
             new() { Name = "Boreal", Directory = "/srv/boreal", Enabled = true }] });
         vm.Tabs[0].SetState(TabState.Running, null);

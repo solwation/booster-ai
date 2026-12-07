@@ -209,6 +209,39 @@ public sealed class TerminalFocusTests : IDisposable
         Assert.Equal("Enter shows Atlas in the terminal", vm.Tabs[0].ShowTerminalHelp);
     }
 
+    /// <summary>
+    /// The focus tests below cover Windows Terminal's path, so their configs show the WSL window (#393: <c>ShowWsl</c>, off by
+    /// default). With the default the window is hidden and a click opens the terminal view instead, with no wt command.
+    /// </summary>
+    [Fact]
+    public async Task WithTheDefaultHiddenWindowAClickOpensTheTerminalViewAndRunsNoCommand()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "bs-focus-" + Guid.NewGuid().ToString("N"));
+        var ran = new List<TerminalFocus.Command>();
+        var previous = TerminalFocus.Run;
+        var hider = TerminalHider.Supported;
+        try
+        {
+            TerminalFocus.Run = ran.Add;
+            TerminalHider.Supported = true; // as on Windows, on every platform
+            var session = new TabSession(root, new DateTime(2026, 1, 1, 12, 0, 1));
+            var vm = new MainViewModel(new AppConfig { Tabs = [new() { Name = "Atlas" }] });
+            vm.TerminalHider.Find = _ => 0;
+            var tab = vm.Tabs[0];
+            tab.Session = session; tab.Track = session.Track("tab1");
+            tab.SetState(TabState.Running, null);
+            session.WindowOrder = ["tab1"];
+            var opened = new List<TabViewModel>();
+            vm.EmbeddedTerminalRequested += opened.Add;
+            Assert.True(vm.TerminalsHidden);
+            Assert.True(vm.ShowTerminal(tab));
+            await vm.ShowTask;
+            Assert.Equal([tab], opened);
+            Assert.Empty(ran);
+        }
+        finally { TerminalFocus.Run = previous; TerminalHider.Supported = hider; Directory.Delete(root, recursive: true); }
+    }
+
     [Fact]
     public async Task ClickRunsTheCommandOnWindows()
     {
@@ -219,7 +252,7 @@ public sealed class TerminalFocusTests : IDisposable
         {
             TerminalFocus.Run = ran.Add;
             var session = new TabSession(root, new DateTime(2026, 1, 1, 12, 0, 1));
-            var vm = new MainViewModel(new AppConfig { Tabs = [new() { Name = "Atlas" }] });
+            var vm = new MainViewModel(new AppConfig { ShowWsl = true, Tabs = [new() { Name = "Atlas" }] });
             var tab = vm.Tabs[0];
             tab.Session = session; tab.Track = session.Track("tab1");
             tab.SetState(TabState.Running, null);
@@ -242,7 +275,7 @@ public sealed class TerminalFocusTests : IDisposable
             TerminalFocus.Run = ran.Add;
             TerminalFocus.Windows = true;
             var session = new TabSession(root, new DateTime(2026, 1, 1, 12, 0, 2));
-            var vm = new MainViewModel(new AppConfig { Tabs = [new() { Name = "Atlas" }, new() { Name = "Borealis" }, new() { Name = "Cirrus" }] });
+            var vm = new MainViewModel(new AppConfig { ShowWsl = true, Tabs = [new() { Name = "Atlas" }, new() { Name = "Borealis" }, new() { Name = "Cirrus" }] });
             // Borealis was closed and reopened as tab4; the saved order still has it appended last.
             string[] ids = ["tab1", "tab4", "tab3"];
             for (var i = 0; i < 3; i++)
@@ -312,7 +345,7 @@ public sealed class TerminalFocusTests : IDisposable
             TerminalFocus.Run = ran.Add;
             TerminalFocus.Windows = true;
             var session = new TabSession(root, new DateTime(2026, 1, 1, 12, 0, 3));
-            var vm = new MainViewModel(new AppConfig { Tabs = [new() { Name = "Atlas" }] });
+            var vm = new MainViewModel(new AppConfig { ShowWsl = true, Tabs = [new() { Name = "Atlas" }] });
             var tab = vm.Tabs[0];
             tab.Session = session; tab.Track = session.Track("tab1");
             tab.SetState(TabState.Running, null);
