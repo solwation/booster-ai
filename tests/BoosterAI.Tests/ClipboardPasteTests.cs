@@ -145,7 +145,9 @@ public sealed class ClipboardPasteTests : IDisposable
         var file = Assert.Single(Directory.GetFiles(folder));
         Assert.Equal(Png, File.ReadAllBytes(file));
         Assert.EndsWith(".png", file);
-        Assert.Equal(TerminalKeys.PasteStart + ClipboardPaste.PathText(file) + TerminalKeys.PasteEnd, Typed(session));
+        // The agent runs in WSL: on Windows the saved file's path is typed as WSL sees it (/mnt/c/...).
+        var typedPath = OperatingSystem.IsWindows() ? PathMapping.ToWslPath(file) : file;
+        Assert.Equal(TerminalKeys.PasteStart + ClipboardPaste.PathText(typedPath) + TerminalKeys.PasteEnd, Typed(session));
         Assert.False(model.HasPasteNotice);
 
         // An image that could not be read or saved: nothing typed, and the notice says so.
