@@ -177,4 +177,32 @@ public sealed class TerminalViewAgentMenuTests : IDisposable
         Assert.Equal(ErrorKind.RestartUnavailable, kind);
         Assert.True(focus);
     }
+
+    /// <summary>A pick while a restart waits for idle keeps the wait and the new choice; the row's button would cancel it.</summary>
+    [Fact]
+    public void ASecondPickWhileARestartWaitsKeepsTheWaitAndTheNewModel()
+    {
+        var (pending, model, error) = UiSession.Run(() =>
+        {
+            var vm = Session(running: true);
+            var window = new MainWindow(vm);
+            window.Show();
+            try
+            {
+                window.OpenTerminalView(vm.Tabs[0]);
+                var tab = vm.Tabs[0];
+                var models = tab.Models.Where(m => m != "claude-opus-5-5").ToList();
+                tab.Model = models[0];
+                tab.PendingRestart = true; // "when idle" chosen for the first pick
+                window.TerminalViewControl.Pick(null, models[1]);
+                Dispatcher.UIThread.RunJobs();
+                return (tab.PendingRestart, tab.Model + "|" + models[1], vm.Error.Kind);
+            }
+            finally { window.Close(); }
+        });
+        Assert.True(pending);
+        var parts = model.Split('|');
+        Assert.Equal(parts[1], parts[0]);
+        Assert.NotEqual(ErrorKind.RestartUnavailable, error);
+    }
 }

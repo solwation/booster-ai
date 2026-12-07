@@ -55,7 +55,9 @@ public partial class MainWindow
     /// </summary>
     private async void OnTerminalChangeRequested(TabViewModel tab)
     {
-        await RestartTabAsync(tab);
+        // A restart already waits for an idle CLI: the new choice is on the tab and applies then. The row's restart button would read
+        // this call as its second click and cancel the wait, so the header leaves it be.
+        if (!tab.PendingRestart) await RestartTabAsync(tab);
         if (_terminal?.Tab == tab) Dispatcher.UIThread.Post(TerminalPage.FocusTerminal);
     }
 
