@@ -1,20 +1,32 @@
-version: 0.76.0
-sv: Flikar startar inte när WSL inte svarar: du får orsak, Starta om WSL och diagnostik. Ctrl+Tab fungerar från huvudsidan.
-en: Tabs don't start when WSL doesn't answer: you get the cause, Restart WSL and diagnostics. Ctrl+Tab works from the main page.
+version: 0.77.0
+sv: WSL-fönstret är alltid dolt och Avsluta frågar först. Terminalvyn: Rensa, Sammanfatta, byt agent och modell i headern.
+en: The WSL window always stays hidden and Quit asks first. Terminal view: Clear, Summarize and agent and model switch in the header.
 
-feature: 389
-title.sv: WSL kontrolleras före start
-title.en: WSL is checked before a start
-howto.sv: Tryck Starta alla eller starta en flik. Svarar inte WSL startas ingen flik; bannern visar orsaken och erbjuder Starta om WSL …, Försök igen och Kopiera diagnostik.
-howto.en: Press Start all or start a tab. When WSL does not answer, no tab starts; the banner shows the cause and offers Restart WSL …, Try again and Copy diagnostics.
-image.sv: releases/0.76.0/wsl-check-sv.png
-image.en: releases/0.76.0/wsl-check-en.png
-docs: DETAILS.md#wsl-check-before-a-start
+feature: 393
+title.sv: WSL-fönstret syns aldrig
+title.en: The WSL window never shows
+howto.sv: Inget att göra: Windows Terminal-fönstret är dolt från start till slut, även vid uppdatering och avslut. Vill du se det slår du på Visa WSL-fönstret bakom BoosterAI under Inställningar → Minne och kontext → WSL och miljö. Avslutar du med flikar öppna frågar BoosterAI om du hellre vill minimera till meddelandefältet.
+howto.en: Nothing to do: the Windows Terminal window stays hidden from start to finish, also on updates and on quit. To see it, turn on Show the WSL window behind BoosterAI under Settings → Memory and context → WSL & environment. Quitting with tabs open asks whether to minimize to the system tray instead.
+image.sv: releases/0.77.0/exit-sv.png
+image.en: releases/0.77.0/exit-en.png
+docs: DETAILS.md#the-ghost-wsl-window
 
-feature: 387
-title.sv: Ctrl+Tab från huvudsidan
-title.en: Ctrl+Tab from the main page
-howto.sv: Tryck Ctrl+Tab på huvudsidan för att öppna den första flikens terminal. Ctrl+Tab och Ctrl+Shift+Tab går runt mellan flikarna, och huvudsidan med alla flikar ligger mellan den sista och den första.
-howto.en: Press Ctrl+Tab on the main page to open the first tab's terminal. Ctrl+Tab and Ctrl+Shift+Tab cycle through the tabs, with the main page of all tabs between the last and the first.
+feature: 394
+title.sv: Byt agent och modell i terminalvyn
+title.en: Change agent and model in the terminal view
+howto.sv: Klicka på agentens namn och modell under flikens namn i terminalvyn, eller tryck Ctrl+Shift+A, och välj en annan agent eller modell. Fliken startar om på samma sätt som när du ändrar i flikens rad.
+howto.en: Click the agent's name and model under the tab's name in the terminal view, or press Ctrl+Shift+A, and pick another agent or model. The tab restarts just as when you change it in the tab's row.
+image.sv: releases/0.77.0/agent-menu-sv.png
+image.en: releases/0.77.0/agent-menu-en.png
+docs: DETAILS.md#terminal-view-in-boosterai
+topic: terminal-view
+
+feature: 390
+title.sv: Rensa, Sammanfatta och agentens status i terminalvyns header
+title.en: Clear, Summarize and the agent's status in the terminal view's header
+howto.sv: Öppna en flik i terminalvyn. Rensa skickar /clear efter en bekräftelse och Sammanfatta skickar /compact. Under flikens namn visas agentens ikon, modell och senaste meddelande, och Byt flik visar varje fliks färg.
+howto.en: Open a tab in the terminal view. Clear sends /clear after a confirmation and Summarize sends /compact. Under the tab's name you see the agent's icon, model and latest message, and Switch tab shows each tab's colour.
+image.sv: releases/0.77.0/header-sv.png
+image.en: releases/0.77.0/header-en.png
 docs: DETAILS.md#terminal-view-in-boosterai
 topic: terminal-view

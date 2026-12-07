@@ -1,6 +1,84 @@
 {
   "releases": [
     {
+      "version": "0.77.0",
+      "date": "2026-12-07",
+      "previous": "0.76.0",
+      "summary": {
+        "sv": "WSL-fönstret är alltid dolt och Avsluta frågar först. Terminalvyn: Rensa, Sammanfatta, byt agent och modell i headern.",
+        "en": "The WSL window always stays hidden and Quit asks first. Terminal view: Clear, Summarize and agent and model switch in the header."
+      },
+      "features": [
+        {
+          "issue": 393,
+          "title": {
+            "sv": "WSL-fönstret syns aldrig",
+            "en": "The WSL window never shows"
+          },
+          "howto": {
+            "sv": "Inget att göra: Windows Terminal-fönstret är dolt från start till slut, även vid uppdatering och avslut. Vill du se det slår du på Visa WSL-fönstret bakom BoosterAI under Inställningar → Minne och kontext → WSL och miljö. Avslutar du med flikar öppna frågar BoosterAI om du hellre vill minimera till meddelandefältet.",
+            "en": "Nothing to do: the Windows Terminal window stays hidden from start to finish, also on updates and on quit. To see it, turn on Show the WSL window behind BoosterAI under Settings → Memory and context → WSL & environment. Quitting with tabs open asks whether to minimize to the system tray instead."
+          },
+          "docs": "DETAILS.md#the-ghost-wsl-window",
+          "image": {
+            "sv": "releases/0.77.0/exit-sv.png",
+            "en": "releases/0.77.0/exit-en.png"
+          }
+        },
+        {
+          "issue": 394,
+          "title": {
+            "sv": "Byt agent och modell i terminalvyn",
+            "en": "Change agent and model in the terminal view"
+          },
+          "howto": {
+            "sv": "Klicka på agentens namn och modell under flikens namn i terminalvyn, eller tryck Ctrl+Shift+A, och välj en annan agent eller modell. Fliken startar om på samma sätt som när du ändrar i flikens rad.",
+            "en": "Click the agent's name and model under the tab's name in the terminal view, or press Ctrl+Shift+A, and pick another agent or model. The tab restarts just as when you change it in the tab's row."
+          },
+          "docs": "DETAILS.md#terminal-view-in-boosterai",
+          "topic": "terminal-view",
+          "image": {
+            "sv": "releases/0.77.0/agent-menu-sv.png",
+            "en": "releases/0.77.0/agent-menu-en.png"
+          }
+        },
+        {
+          "issue": 390,
+          "title": {
+            "sv": "Rensa, Sammanfatta och agentens status i terminalvyns header",
+            "en": "Clear, Summarize and the agent's status in the terminal view's header"
+          },
+          "howto": {
+            "sv": "Öppna en flik i terminalvyn. Rensa skickar /clear efter en bekräftelse och Sammanfatta skickar /compact. Under flikens namn visas agentens ikon, modell och senaste meddelande, och Byt flik visar varje fliks färg.",
+            "en": "Open a tab in the terminal view. Clear sends /clear after a confirmation and Summarize sends /compact. Under the tab's name you see the agent's icon, model and latest message, and Switch tab shows each tab's colour."
+          },
+          "docs": "DETAILS.md#terminal-view-in-boosterai",
+          "topic": "terminal-view",
+          "image": {
+            "sv": "releases/0.77.0/header-sv.png",
+            "en": "releases/0.77.0/header-en.png"
+          }
+        }
+      ],
+      "changes": [
+        "Document the terminal view's Rensa/Sammanfatta and Byt flik colours; ghost-window comment (session review)",
+        "A header pick while a restart waits keeps the wait (#394)",
+        "Change agent or model from the terminal view's header (#394)",
+        "Focus-path tests show the WSL window; a test for the hidden default's click (#393)",
+        "Verification screenshots for #392",
+        "Show the agent's icon, name and model in the terminal view's header (#392)",
+        "Verification screenshots for #393",
+        "Docs and screenshots for the ghost WSL window (#393)",
+        "Ghost WSL window: setting instead of the Hide WSL button, exit asks and closes the tabs (#393)",
+        "Verification screenshots for #391",
+        "Show the agent's status in the terminal view's header, drop the WSL size text (#391)",
+        "Verification screenshots for #395",
+        "Byt flik shows each tab's colour stripe before its name (#395)",
+        "Verification screenshot for #390",
+        "Terminal view: Rensa and Sammanfatta buttons in the header (#390)"
+      ]
+    },
+    {
       "version": "0.76.0",
       "date": "2026-12-06",
       "previous": "0.75.0",
