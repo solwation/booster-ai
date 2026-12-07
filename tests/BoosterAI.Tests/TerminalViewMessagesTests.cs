@@ -74,7 +74,7 @@ public sealed class TerminalViewMessagesTests : IDisposable
         }
     }
 
-    /// <summary>What the view shows under the terminal: the status line's text (null when hidden) and the shown questions' texts.</summary>
+    /// <summary>What the view shows: the header status line's text (null when hidden) and the shown questions' texts.</summary>
     private static (string? Status, List<string> Questions) Shown(MainWindow window)
     {
         Settle(window);

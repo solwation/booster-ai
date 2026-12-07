@@ -25,8 +25,19 @@
           <WrapPanel Orientation="Horizontal">
             <TextBlock Classes="muted body-small" Text="{local:T col.llm}" Margin="0,0,6,0" />
             <TextBlock Classes="body-small detail-value" Text="{Binding AgentText}" Margin="0,0,20,0" />
-            <TextBlock Classes="muted body-small" Text="{local:T terminal.size.owned}" IsVisible="{Binding OwnsSize}" />
           </WrapPanel>
+          <Grid x:Name="StatusLine" x:DataType="local:TabViewModel" DataContext="{Binding Tab}" ColumnDefinitions="Auto,*" Classes="agent-status terminal-status" Background="Transparent"
+                IsVisible="{Binding ShowTerminalStatus, FallbackValue=False}"
+                ToolTip.Tip="{Binding AgentStatusTip}" AutomationProperties.Name="{Binding AgentStatusName}">
+            <Panel Grid.Column="0" Width="12" Height="12" VerticalAlignment="Top" Margin="0,2,8,0">
+              <Path Classes="agent-done" Data="{StaticResource CheckIcon}" IsVisible="{Binding AgentDone}" />
+              <Path Classes="agent-blocked" Data="{StaticResource WarningIcon}" IsVisible="{Binding AgentBlocked}" />
+              <Ellipse Classes="agent-working" IsVisible="{Binding AgentWorking}" />
+              <Ellipse Classes="agent-idle" IsVisible="{Binding AgentIdle}" />
+            </Panel>
+            <TextBlock Grid.Column="1" Classes="caption agent-status-text" Classes.blocked="{Binding AgentBlocked}"
+                       Text="{Binding AgentStatusText}" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+          </Grid>
         </StackPanel>
       </Grid>
       <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
@@ -99,27 +110,10 @@
       </Panel>
     </Border>
 
-    <!-- #386: the tab's latest status from the channel (#249), with the main window's icons and colours; a stale one (#288) is
-         hidden. Below it the tab's own open questions, the question panel in place; stale ones are removed by the tab (#328). -->
-    <StackPanel x:Name="Messages" Grid.Row="2" x:DataType="local:TabViewModel" DataContext="{Binding Tab}" Spacing="6" Margin="0,10,0,0">
-      <StackPanel.IsVisible>
-        <MultiBinding Converter="{x:Static BoolConverters.Or}" FallbackValue="False">
-          <Binding Path="ShowTerminalStatus" />
-          <Binding Path="HasTerminalQuestions" />
-        </MultiBinding>
-      </StackPanel.IsVisible>
-      <Grid x:Name="StatusLine" ColumnDefinitions="Auto,*" Classes="agent-status terminal-status" Background="Transparent"
-            IsVisible="{Binding ShowTerminalStatus, FallbackValue=False}"
-            ToolTip.Tip="{Binding AgentStatusTip}" AutomationProperties.Name="{Binding AgentStatusName}">
-        <Panel Grid.Column="0" Width="12" Height="12" VerticalAlignment="Top" Margin="0,2,8,0">
-          <Path Classes="agent-done" Data="{StaticResource CheckIcon}" IsVisible="{Binding AgentDone}" />
-          <Path Classes="agent-blocked" Data="{StaticResource WarningIcon}" IsVisible="{Binding AgentBlocked}" />
-          <Ellipse Classes="agent-working" IsVisible="{Binding AgentWorking}" />
-          <Ellipse Classes="agent-idle" IsVisible="{Binding AgentIdle}" />
-        </Panel>
-        <TextBlock Grid.Column="1" Classes="caption agent-status-text" Classes.blocked="{Binding AgentBlocked}"
-                   Text="{Binding AgentStatusText}" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-      </Grid>
+    <!-- #386: the tab's own open questions, the question panel in place; stale ones are removed by the tab (#328). The agent's latest
+         status is in the header under the title (#391). -->
+    <StackPanel x:Name="Messages" Grid.Row="2" x:DataType="local:TabViewModel" DataContext="{Binding Tab}" Spacing="6" Margin="0,10,0,0"
+                IsVisible="{Binding HasTerminalQuestions, FallbackValue=False}">
       <local:QuestionPanelView x:Name="Questions" Embedded="True" MaxHeight="260"
                                IsVisible="{Binding HasTerminalQuestions, FallbackValue=False}" />
     </StackPanel>

@@ -254,7 +254,6 @@
   "terminal.name": "Terminal for {0}",
   "terminal.hint": "Keys go to the agent, Esc and Tab included, except these: Ctrl+PgUp and Ctrl+PgDn (or Ctrl+Shift+Tab and Ctrl+Tab) switch to the previous and next tab (the main page sits between the last and the first), Ctrl+Shift+C copies the selection, Ctrl+V or a right click pastes, Shift+PgUp and the mouse wheel scroll back, Ctrl+Shift+W closes the view.",
   "terminal.waiting": "Getting the tab's screen …",
-  "terminal.size.owned": "WSL is hidden, so the view sets the agent's window size.",
   "terminal.nomirror.title": "This tab can't be shown here",
   "terminal.nomirror.body": "The tab's agent runs without BoosterAI's terminal mirror: the tab was started by an older BoosterAI, no agent runs in it right now, or WSL has no python3. Restart the tab to show it here, or open it in Windows Terminal.",
   "terminal.nomirror.open": "Open in Windows Terminal",
