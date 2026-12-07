@@ -8,7 +8,7 @@ using Avalonia.Threading;
 namespace BoosterAI;
 
 /// <summary>
-/// <c>--screenshot file.png [--window main|local-model|local-models|close|settings|install|import|restart|remove-project|close-tab|alias|wsl-shutdown|wsl-restart|limit-reset|switch|handoff|resume|switch-unknown|auto-switch|memory-reclaim|agent-yolo|wsl|unsaved|setup|releases|uninstall] [--theme light|dark] [--config file.json] [--fake-update [manual:]0.3.0] [--fake-update-phase downloading|unknown-size|stalled|installing|restarting|failed|network|done|not-applied] [--fake-status [error:]text] [--fake-denied] [--fake-changed] [--fake-restartable N] [--fake-peek [N]] [--fake-peek-pinned] [--fake-show-unknown] [--fake-setup [cli|wsl|alias]] [--fake-long-status] [--check-clipping] [--fake-agent-list [N]] [--fake-command-list [N]] [--fake-new-subtab] [--fake-row-menu [N]] [--fake-rename [N]] [--fake-memory-reclaim gradual|dropcache|disabled|other|old|unknown] [--fake-limits] [--fake-limit-change [seconds]] [--fake-quota] [--fake-dots] [--fake-resources] [--fake-channel status|question|answered|stale-status] [--fake-save-notice] [--fake-credits [reset]] [--fake-balance] [--fake-approval] [--fake-focus] [--fake-restarting] [--fake-wsl-down] [--fake-usage-history] [--fake-usage-view [N]] [--fake-chart-hover F] [--anim-time ms]</c>:
+/// <c>--screenshot file.png [--window main|local-model|local-models|close|settings|install|import|restart|remove-project|close-tab|alias|wsl-shutdown|wsl-restart|limit-reset|switch|handoff|resume|switch-unknown|auto-switch|memory-reclaim|agent-yolo|wsl|unsaved|setup|releases|uninstall] [--theme light|dark] [--config file.json] [--fake-update [manual:]0.3.0] [--fake-update-phase downloading|unknown-size|stalled|installing|restarting|failed|network|done|not-applied] [--fake-status [error:]text] [--fake-denied] [--fake-changed] [--fake-restartable N] [--fake-peek [N]] [--fake-peek-pinned] [--fake-show-unknown] [--fake-setup [cli|wsl|alias]] [--fake-long-status] [--check-clipping] [--fake-agent-list [N]] [--fake-command-list [N]] [--fake-new-subtab] [--fake-row-menu [N]] [--fake-rename [N]] [--fake-memory-reclaim gradual|dropcache|disabled|other|old|unknown] [--fake-limits] [--fake-limit-change [seconds]] [--fake-quota] [--fake-dots] [--fake-resources] [--fake-channel status|question|answered|stale-status] [--fake-save-notice] [--fake-credits [reset]] [--fake-balance] [--fake-approval] [--fake-focus] [--fake-restarting] [--fake-wsl-down] [--fake-usage-history] [--fake-usage-view [N]] [--fake-chart-hover F] [--fake-terminal-switch] [--anim-time ms]</c>:
 /// renders a window with Avalonia's headless Skia platform. Nothing is shown on the desktop and no
 /// focus changes. The window frame (title bar) is not drawn; only the client area.
 /// </summary>
@@ -435,6 +435,15 @@ internal static class Screenshot
             Dispatcher.UIThread.RunJobs();
             AvaloniaHeadlessPlatform.ForceRenderTimerTick();
         }
+        // --fake-terminal-switch (#395): the Byt flik list offers every sample tab, so the stripes of several colours and a subtab show.
+        if (Environment.GetCommandLineArgs().Contains("--fake-terminal-switch") && window.GetVisualDescendants().OfType<ComboBox>().FirstOrDefault(c => c.Name == "TabSwitch") is { } allBox)
+        {
+            var current = allBox.SelectedItem;
+            allBox.ItemsSource = vm.Tabs.ToList();
+            allBox.SelectedItem = current;
+        }
+        Dispatcher.UIThread.RunJobs();
+        window.UpdateLayout();
         if (AnimTime is { } animTime) RunAnimationsUntil(vm, window, animTime);
         var frame = window.CaptureRenderedFrame() ?? throw new InvalidOperationException("No frame was rendered");
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(o.File))!);
@@ -448,6 +457,9 @@ internal static class Screenshot
         else if (questionRow is not null && window is MainWindow main) WithQuestionPanel(main, frame, questionRow).Save(o.File);
         // --fake-agent-list [N]: the Nth row's Agent box open, with its agent and account entries (#194).
         else if (o.FakeAgentList is { } row) WithAgentList(window, frame, row).Save(o.File);
+        // --fake-terminal-switch (#395, with --fake-terminal-view): the terminal view's Byt flik list open.
+        else if (Environment.GetCommandLineArgs().Contains("--fake-terminal-switch") && window.GetVisualDescendants().OfType<ComboBox>().FirstOrDefault(c => c.Name == "TabSwitch") is { } switchBox)
+            WithOpenList(window, frame, switchBox, "tab switch list").Save(o.File);
         // --fake-command-list [N]: the Nth row's start command list open (#255).
         else if (o.FakeCommandList is { } commandRow)
             WithOpenList(window, frame, window.GetVisualDescendants().OfType<ComboBox>().Where(c => c.Classes.Contains("start-command") && c.IsEffectivelyVisible).ElementAt(commandRow), "start command list").Save(o.File);

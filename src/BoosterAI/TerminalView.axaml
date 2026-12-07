@@ -73,7 +73,11 @@
                   ToolTip.Tip="{local:T terminal.switch.tip}" AutomationProperties.Name="{local:T terminal.switch}">
           <ComboBox.ItemTemplate>
             <DataTemplate x:DataType="local:TabViewModel">
-              <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+              <!-- The tab's colour stripe before its name, as in the title and the main window's row (#395); a subtab has its project's colour. -->
+              <Grid ColumnDefinitions="4,*">
+                <Border Grid.Column="0" Width="4" Height="16" Background="{Binding GroupColorBrush}" CornerRadius="{StaticResource RadiusSmall}" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="1" Margin="8,0,0,0" Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+              </Grid>
             </DataTemplate>
           </ComboBox.ItemTemplate>
         </ComboBox>
