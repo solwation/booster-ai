@@ -39,6 +39,8 @@
         <SolidColorBrush x:Key="ActiveRowBrush" Color="#337477F5" />
         <SolidColorBrush x:Key="ActiveRowHoverBrush" Color="#427477F5" />
         <BoxShadows x:Key="ActiveRowOutline">inset 8 0 0 0 #7477F5, inset 0 0 0 1 #B07477F5</BoxShadows>
+        <!-- Focused pane in multi-pane terminal view (#399): accent border + inner focus ring, so focus never shifts layout. -->
+        <SolidColorBrush x:Key="PaneFocusBorderBrush" Color="#7477F5" />
         <SolidColorBrush x:Key="LinkBrush" Color="#9A9DFF" />
         <SolidColorBrush x:Key="LinkHoverBrush" Color="#BDBFFF" />
         <SolidColorBrush x:Key="RecommendedBrush" Color="#5BC26E" />
@@ -120,6 +122,7 @@
         <SolidColorBrush x:Key="ActiveRowBrush" Color="#245B5FF2" />
         <SolidColorBrush x:Key="ActiveRowHoverBrush" Color="#325B5FF2" />
         <BoxShadows x:Key="ActiveRowOutline">inset 8 0 0 0 #5B5FF2, inset 0 0 0 1 #B35B5FF2</BoxShadows>
+        <SolidColorBrush x:Key="PaneFocusBorderBrush" Color="#5B5FF2" />
         <SolidColorBrush x:Key="LinkBrush" Color="#3B3FCF" />
         <SolidColorBrush x:Key="LinkHoverBrush" Color="#2A2DA8" />
         <SolidColorBrush x:Key="RecommendedBrush" Color="#27773A" />

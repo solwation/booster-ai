@@ -122,7 +122,8 @@ public sealed class TerminalViewModel : Observable, IDisposable
     /// <summary>Looks at the tab again (the view's timer); the buttons follow it.</summary>
     public void RefreshContext()
     {
-        var block = _sample ? ContextCommand.Block.None : Tab?.ContextBlock ?? ContextCommand.Block.Unsupported;
+        var block = _sample ? (Tab is null || Tab.Llm == "claude" ? ContextCommand.Block.None : ContextCommand.Block.Unsupported)
+            : Tab?.ContextBlock ?? ContextCommand.Block.Unsupported;
         var idle = Tab?.ContextIdle ?? false;
         var waiting = Tab?.PendingContext;
         if (block == ContextBlock && idle == ContextIdle && waiting == _shownWaiting) return;
@@ -198,7 +199,7 @@ public sealed class TerminalViewModel : Observable, IDisposable
     /// For screenshots (#367): the invented <see cref="TerminalSample"/> screen shown as a live tab, or (<paramref name="noMirror"/>)
     /// the message of a tab without a mirror. Nothing is read or written.
     /// </summary>
-    internal static TerminalViewModel Sample(TabViewModel tab, bool noMirror, byte[]? recording = null)
+    internal static TerminalViewModel Sample(TabViewModel tab, bool noMirror, byte[]? recording = null, int sampleVariant = 0, int cols = TerminalSample.Cols)
     {
         var model = new TerminalViewModel(tab, () => null);
         if (noMirror)
@@ -208,9 +209,9 @@ public sealed class TerminalViewModel : Observable, IDisposable
         }
         model._sample = true;
         model.RefreshContext();
-        model.Emulator.Resize(TerminalSample.Cols, TerminalSample.Rows);
+        model.Emulator.Resize(cols, TerminalSample.Rows);
         if (recording is not null) model.Emulator.Feed(recording);
-        else model.Emulator.Feed(TerminalSample.Screen());
+        else model.Emulator.Feed(TerminalSample.ScreenForPane(tab, sampleVariant, cols));
         model.IsLive = true;
         return model;
     }

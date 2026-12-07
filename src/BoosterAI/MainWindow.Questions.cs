@@ -28,9 +28,9 @@ public partial class MainWindow
         // A permission prompt notified after the latest question (#295): its click goes to that tab instead.
         if (_vm.ApprovalClickTarget() is { } waiting) { Dispatcher.UIThread.Post(() => GoToApproval(waiting), DispatcherPriority.Loaded); return; }
         if (_vm.QuestionTarget() is not { } tab) return;
-        // The terminal view hides the main page and its badges (#386): it shows the asking tab (switching tab if needed) with the
-        // keyboard in its question, which the view shows in place.
-        if (_terminal is not null)
+        // The terminal view hides the main page and its badges (#386): it shows the asking tab (focusing its pane or switching the active pane)
+        // with the keyboard in its question, which the view shows in place.
+        if (_terminalOpen)
         {
             OpenQuestionInTerminalView(tab);
             return;
@@ -43,9 +43,24 @@ public partial class MainWindow
         }, DispatcherPriority.Loaded);
     }
 
-    /// <summary>Shows <paramref name="tab"/> in the open terminal view with the keyboard in its first open question (#386).</summary>
+    /// <summary>Shows <paramref name="tab"/> in the open terminal view with the keyboard in its first open question (#386, #399).</summary>
     internal void OpenQuestionInTerminalView(TabViewModel tab)
     {
+        if (_effectiveLayout.IsMulti)
+        {
+            var existing = _panes.FindIndex(m => m?.Tab == tab);
+            if (existing >= 0)
+            {
+                _focusedPane = existing;
+                TerminalPage.SetFocusedPane(existing, focusKeyboard: false);
+            }
+            else
+            {
+                SwitchPaneTab(_focusedPane, tab);
+            }
+            Dispatcher.UIThread.Post(TerminalPage.FocusQuestion, DispatcherPriority.Loaded);
+            return;
+        }
         if (TerminalViewTab != tab) OpenTerminalView(tab);
         // After the view's own focus on the terminal (posted by OpenTerminalView at the same priority).
         Dispatcher.UIThread.Post(TerminalPage.FocusQuestion, DispatcherPriority.Loaded);

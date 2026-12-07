@@ -10,19 +10,26 @@ using Avalonia.VisualTree;
 namespace BoosterAI;
 
 /// <summary>
-/// The embedded terminal view (#367) inside the main window. Its timer (about 30 times a second while it shows, as often as the
-/// system allows for a second after a key, #385) plays the mirror
-/// and, while the view owns the CLI's size, sends the size that fits whenever the view's size changed. It raises
-/// <see cref="BackRequested"/> for Tillbaka and Ctrl+Shift+W (Esc goes to the agent), <see cref="SwitchRequested"/> for another tab
-/// from the switcher, <see cref="StepRequested"/> for the previous or next tab's shortcut (<see cref="TerminalInput.TabStep"/>, #380),
-/// which never reaches the agent, and <see cref="OpenInTerminalRequested"/> for a tab without a mirror.
+/// The embedded terminal view (#367, #399) inside the main window. Supports both the classic 1-pane view and multi-pane layouts
+/// (2 side by side, 2 stacked, 3 panes, 2×2, 3×2) driven by one shared timer (33 ms normal, 10 ms while any pane is typing, #385).
+/// Raises <see cref="BackRequested"/> for Back and Ctrl+Shift+W (Esc goes to the agent), <see cref="SwitchRequested"/> /
+/// <see cref="PaneSwitchRequested"/> when a tab switcher picks a tab, <see cref="StepRequested"/> in 1-pane mode (in multi-pane
+/// mode Ctrl+PgUp/PgDn and Ctrl+(Shift+)Tab move focus between panes without leaving the view), <see cref="LayoutChosen"/> when
+/// the user picks a layout, <see cref="ChangeRequested"/> when the agent/model menu changes a tab, and
+/// <see cref="OpenInTerminalRequested"/> for a tab without a mirror.
 /// </summary>
 public partial class TerminalView : UserControl
 {
-    /// <summary>The timer's pace: <see cref="Normal"/>, and <see cref="Fast"/> while <see cref="TerminalViewModel.Typing"/> (#385).</summary>
+    /// <summary>The timer's pace: <see cref="Normal"/>, and <see cref="Fast"/> while any pane has <see cref="TerminalViewModel.Typing"/> (#385).</summary>
     internal static readonly TimeSpan Normal = TimeSpan.FromMilliseconds(33), Fast = TimeSpan.FromMilliseconds(10);
     private readonly DispatcherTimer _timer = new() { Interval = Normal };
+    private readonly List<TerminalViewModel> _inputModels = [];
+    private readonly List<TerminalPaneView> _paneViews = [];
     private TerminalViewModel? _shown;
+    private TerminalLayoutSpec _effectiveLayout = TerminalLayout.Single;
+    private string _preferredLayoutId = TerminalLayout.SingleId;
+    private int _focusedPaneIndex;
+    private bool _active;
     private bool _switching;
     private Size _sized;
     private bool _picking;
@@ -32,7 +39,12 @@ public partial class TerminalView : UserControl
         InitializeComponent();
         _timer.Tick += (_, _) => Tick();
         Canvas.CloseRequested += () => BackRequested?.Invoke();
-        ActualThemeVariantChanged += (_, _) => Canvas.RefreshPalette();
+        ActualThemeVariantChanged += (_, _) =>
+        {
+            Canvas.RefreshPalette();
+            foreach (var pane in _paneViews) pane.RefreshPalette();
+        };
+        SizeChanged += (_, e) => { if (_active && e.NewSize is { Width: > 0, Height: > 0 }) ViewSizeChanged?.Invoke(e.NewSize); };
         // The view keeps the keyboard when the tab shows no terminal, so the tab shortcut still works there.
         Focusable = true;
         AddHandler(KeyDownEvent, OnTabKey, RoutingStrategies.Tunnel);
@@ -41,11 +53,13 @@ public partial class TerminalView : UserControl
         Questions.Answered += () => Dispatcher.UIThread.Post(FocusTerminal);
         Questions.Emptied += () => { if (KeyboardInMessagesOrNowhere()) FocusTerminal(); };
         Messages.AddHandler(KeyDownEvent, OnMessagesKey, RoutingStrategies.Tunnel);
+        UpdateLayoutHeader();
     }
 
     internal event Action? BackRequested;
     internal event Action<TabViewModel>? SwitchRequested;
-    /// <summary>The previous (-1) or next (+1) tab with a terminal was asked for by its shortcut.</summary>
+    internal event Action<int, TabViewModel>? PaneSwitchRequested;
+    /// <summary>The previous (-1) or next (+1) tab with a terminal was asked for by its shortcut (1-pane mode).</summary>
     internal event Action<int>? StepRequested;
     internal event Action<TabViewModel>? OpenInTerminalRequested;
     /// <summary>
@@ -53,46 +67,259 @@ public partial class TerminalView : UserControl
     /// the owner restarts it as the row's restart button does (<c>MainWindow.RestartTabAsync</c>), then gives the keyboard back.
     /// </summary>
     internal event Action<TabViewModel>? ChangeRequested;
+    internal event Action<string>? LayoutChosen;
+    internal event Action<int>? FocusedPaneChanged;
+    internal event Action<Size>? ViewSizeChanged;
 
-    internal TerminalCanvas TerminalCanvas => Canvas;
+    internal TerminalLayoutSpec EffectiveLayout => _effectiveLayout;
+    internal string PreferredLayoutId => _preferredLayoutId;
+    internal int FocusedPaneIndex => _focusedPaneIndex;
+    internal IReadOnlyList<TerminalPaneView> PaneViews => _paneViews;
+    internal TerminalPaneView? FocusedPaneView =>
+        _effectiveLayout.IsMulti && _focusedPaneIndex >= 0 && _focusedPaneIndex < _paneViews.Count ? _paneViews[_focusedPaneIndex] : null;
 
-    /// <summary>Shows <paramref name="model"/> with <paramref name="tabs"/> in the switcher; null stops the view.</summary>
-    internal void Show(TerminalViewModel? model, IReadOnlyList<TabViewModel> tabs)
+    internal TerminalCanvas TerminalCanvas => FocusedPaneView?.TerminalCanvas ?? Canvas;
+
+    /// <summary>Available area (DIPs) inside this view (falls back to parent/window size before first layout pass).</summary>
+    internal Size AvailableSize()
     {
-        if (_shown is not null) _shown.Input -= OnInput;
-        _shown = model;
-        if (model is not null) model.Input += OnInput;
+        if (Bounds.Size is { Width: > 0, Height: > 0 } own) return own;
+        if (Parent is Visual { Bounds.Size: { Width: > 0, Height: > 0 } parent }) return parent;
+        if (TopLevel.GetTopLevel(this) is { ClientSize: { Width: > 0, Height: > 0 } client })
+            return new Size(Math.Max(0, client.Width - TerminalLayout.WindowHorizontalPadding), Math.Max(0, client.Height - TerminalLayout.WindowVerticalPadding));
+        return default;
+    }
+
+    /// <summary>Shows a single <paramref name="model"/> with <paramref name="tabs"/> in the switcher; null stops the view.</summary>
+    internal void Show(TerminalViewModel? model, IReadOnlyList<TabViewModel> tabs) =>
+        ShowLayout(TerminalLayout.Single, _preferredLayoutId, model is null ? [] : [model], 0, tabs);
+
+    /// <summary>Shows <paramref name="models"/> arranged in <paramref name="effective"/> layout; empty stops the view.</summary>
+    internal void ShowLayout(TerminalLayoutSpec effective, string preferredId, IReadOnlyList<TerminalViewModel?> models, int focusedIndex, IReadOnlyList<TabViewModel> tabs)
+    {
+        ClearInputSubscriptions();
+        _preferredLayoutId = TerminalLayout.Normalize(preferredId);
+        _effectiveLayout = effective;
+
+        if (models.Count == 0)
+        {
+            _active = false;
+            _shown = null;
+            _focusedPaneIndex = 0;
+            _timer.Interval = Normal;
+            _timer.Stop();
+            DataContext = null;
+            Canvas.Model = null;
+            ClearPaneViews();
+            SetModeVisibility(multi: false);
+            UpdateLayoutHeader();
+            return;
+        }
+
+        _active = true;
         _timer.Interval = Normal;
-        DataContext = model;
-        Canvas.Model = model;
-        _switching = true;
-        TabSwitch.ItemsSource = tabs;
-        TabSwitch.SelectedItem = model?.Tab;
-        _switching = false;
+        _focusedPaneIndex = Math.Clamp(focusedIndex, 0, models.Count - 1);
+
+        if (!effective.IsMulti)
+        {
+            ClearPaneViews();
+            SetModeVisibility(multi: false);
+            var model = models[0];
+            _shown = model;
+            TrackInput(model);
+            DataContext = model;
+            Canvas.Model = model;
+            _switching = true;
+            TabSwitch.ItemsSource = tabs;
+            TabSwitch.SelectedItem = model?.Tab;
+            _switching = false;
+            _sized = default;
+            if (model is not null)
+            {
+                AutomationProperties.SetName(Canvas, Loc.Format("terminal.name", model.Title));
+                Canvas.RefreshPalette();
+            }
+            UpdateLayoutHeader();
+            _timer.Start();
+            Tick();
+            return;
+        }
+
+        // Multi-pane mode: tear down single-pane canvas binding and populate PaneGrid.
+        _shown = null;
+        Canvas.Model = null;
         _sized = default;
-        if (model is null) { _timer.Stop(); return; }
-        AutomationProperties.SetName(Canvas, Loc.Format("terminal.name", model.Title));
-        Canvas.RefreshPalette();
+        SetModeVisibility(multi: true);
+        EnsurePaneGrid(effective);
+        for (var i = 0; i < _paneViews.Count; i++)
+        {
+            var m = i < models.Count ? models[i] : null;
+            TrackInput(m);
+            _paneViews[i].Show(m, tabs);
+            _paneViews[i].IsPaneFocused = i == _focusedPaneIndex;
+        }
+        DataContext = _focusedPaneIndex < models.Count ? models[_focusedPaneIndex] : null;
+        UpdateLayoutHeader();
         _timer.Start();
         Tick();
     }
 
-    /// <summary>One step of the view's timer: the size while the view owns it, then the mirror (tests call it directly).</summary>
-    internal void Tick()
+    /// <summary>Updates the switcher lists across the view without disrupting active panes.</summary>
+    internal void UpdateTabs(IReadOnlyList<TabViewModel> tabs)
     {
-        if (DataContext is not TerminalViewModel model) return;
-        if (_timer.Interval == Fast && !model.Typing) _timer.Interval = Normal;
-        if (model.OwnsSize && Canvas.Bounds.Size is { Width: > 0, Height: > 0 } size && size != _sized)
+        if (!_effectiveLayout.IsMulti)
         {
-            _sized = size;
-            var (cols, rows) = Canvas.GridSize(size);
-            model.ViewSize(cols, rows);
+            _switching = true;
+            try
+            {
+                TabSwitch.ItemsSource = tabs;
+                TabSwitch.SelectedItem = _shown?.Tab;
+            }
+            finally { _switching = false; }
+            return;
         }
-        model.RefreshContext();
-        Canvas.Tick();
+        foreach (var pane in _paneViews) pane.UpdateTabs(tabs);
     }
 
-    /// <summary>A key or paste went out: poll fast until its echo had time to come back (the interval restarts the timer).</summary>
+    /// <summary>Updates one pane's model in place (e.g. after a tab switch or swap) and keeps the shared timer's input hooks in sync.</summary>
+    internal void UpdatePane(int index, TerminalViewModel? model, IReadOnlyList<TabViewModel> tabs)
+    {
+        if (!_effectiveLayout.IsMulti || index < 0 || index >= _paneViews.Count) return;
+        var old = _paneViews[index].Model;
+        if (old is not null && !ReferenceEquals(old, model)) UntrackInput(old);
+        TrackInput(model);
+        _paneViews[index].Show(model, tabs);
+        if (index == _focusedPaneIndex) DataContext = model;
+    }
+
+    /// <summary>Moves active pane focus to <paramref name="index"/> in multi-pane mode without changing tabs.</summary>
+    internal void SetFocusedPane(int index, bool focusKeyboard = true)
+    {
+        if (!_effectiveLayout.IsMulti || _paneViews.Count == 0) return;
+        index = Math.Clamp(index, 0, _paneViews.Count - 1);
+        var changed = index != _focusedPaneIndex;
+        _focusedPaneIndex = index;
+        for (var i = 0; i < _paneViews.Count; i++)
+            _paneViews[i].IsPaneFocused = i == index;
+        DataContext = _paneViews[index].Model;
+        if (changed) FocusedPaneChanged?.Invoke(index);
+        if (focusKeyboard) _paneViews[index].FocusTerminal();
+    }
+
+    private void SetModeVisibility(bool multi)
+    {
+        TopRow.Margin = multi ? new Thickness(0, 0, 0, 10) : new Thickness(0, 0, 0, 14);
+        SingleHeader.IsVisible = !multi;
+        MultiHeader.IsVisible = multi;
+        SingleFrame.IsVisible = !multi;
+        PaneGrid.IsVisible = multi;
+        SingleMessagesHost.IsVisible = !multi;
+        SingleFooter.IsVisible = !multi;
+        MultiHint.IsVisible = multi;
+    }
+
+    private void UpdateLayoutHeader()
+    {
+        var preferred = TerminalLayout.Get(_preferredLayoutId);
+        var adapted = _effectiveLayout.Id != preferred.Id;
+        LayoutButtonGlyph.LayoutId = _effectiveLayout.Id;
+        ToolTip.SetTip(LayoutButton, adapted
+            ? Loc.Format("terminal.layout.tip.adapted", preferred.Label, _effectiveLayout.Label)
+            : Loc.Get("terminal.layout.tip"));
+        MultiLayoutTitle.Text = _effectiveLayout.Label;
+        MultiAdaptedNote.Text = adapted ? Loc.Format("terminal.layout.adapted", _effectiveLayout.Label, preferred.Label) : "";
+        MultiAdaptedNote.IsVisible = adapted;
+    }
+
+    private void EnsurePaneGrid(TerminalLayoutSpec layout)
+    {
+        if (_paneViews.Count == layout.PaneCount && PaneGrid.Tag is TerminalLayoutSpec current && current.Id == layout.Id)
+            return;
+        ClearPaneViews();
+        PaneGrid.Tag = layout;
+        PaneGrid.ColumnDefinitions.Clear();
+        PaneGrid.RowDefinitions.Clear();
+        for (var c = 0; c < layout.Columns; c++) PaneGrid.ColumnDefinitions.Add(new ColumnDefinition(1, GridUnitType.Star));
+        for (var r = 0; r < layout.Rows; r++) PaneGrid.RowDefinitions.Add(new RowDefinition(1, GridUnitType.Star));
+        for (var i = 0; i < layout.Slots.Count; i++)
+        {
+            var slot = layout.Slots[i];
+            var pane = new TerminalPaneView { PaneIndex = i };
+            pane.FocusRequested += OnPaneFocusRequested;
+            pane.SwitchRequested += (p, tab) => PaneSwitchRequested?.Invoke(p.PaneIndex, tab);
+            pane.ChangeRequested += (_, tab) => ChangeRequested?.Invoke(tab);
+            pane.OpenInTerminalRequested += (_, tab) => OpenInTerminalRequested?.Invoke(tab);
+            pane.CloseRequested += () => BackRequested?.Invoke();
+            Grid.SetColumn(pane, slot.Column);
+            Grid.SetRow(pane, slot.Row);
+            Grid.SetColumnSpan(pane, slot.ColumnSpan);
+            Grid.SetRowSpan(pane, slot.RowSpan);
+            PaneGrid.Children.Add(pane);
+            _paneViews.Add(pane);
+        }
+    }
+
+    private void ClearPaneViews()
+    {
+        foreach (var pane in _paneViews) pane.Show(null, []);
+        _paneViews.Clear();
+        PaneGrid.Children.Clear();
+        PaneGrid.Tag = null;
+    }
+
+    private void OnPaneFocusRequested(TerminalPaneView pane)
+    {
+        if (_effectiveLayout.IsMulti && pane.PaneIndex != _focusedPaneIndex)
+            SetFocusedPane(pane.PaneIndex, focusKeyboard: false);
+    }
+
+    private void TrackInput(TerminalViewModel? model)
+    {
+        if (model is null || _inputModels.Contains(model)) return;
+        model.Input += OnInput;
+        _inputModels.Add(model);
+    }
+
+    private void UntrackInput(TerminalViewModel model)
+    {
+        if (!_inputModels.Remove(model)) return;
+        model.Input -= OnInput;
+    }
+
+    private void ClearInputSubscriptions()
+    {
+        foreach (var m in _inputModels) m.Input -= OnInput;
+        _inputModels.Clear();
+    }
+
+    /// <summary>One step of the view's single shared timer: the size while the view owns it, then each mirror (tests call it directly).</summary>
+    internal void Tick()
+    {
+        if (!_active) return;
+        if (!_effectiveLayout.IsMulti)
+        {
+            if (_shown is not { } model) return;
+            if (_timer.Interval == Fast && !model.Typing) _timer.Interval = Normal;
+            if (model.OwnsSize && Canvas.Bounds.Size is { Width: > 0, Height: > 0 } size && size != _sized)
+            {
+                _sized = size;
+                var (cols, rows) = Canvas.GridSize(size);
+                model.ViewSize(cols, rows);
+            }
+            model.RefreshContext();
+            Canvas.Tick();
+            return;
+        }
+        var anyTyping = false;
+        foreach (var pane in _paneViews)
+        {
+            pane.Tick();
+            if (pane.Model?.Typing == true) anyTyping = true;
+        }
+        if (_timer.Interval == Fast && !anyTyping) _timer.Interval = Normal;
+    }
+
+    /// <summary>A key or paste went out in any pane: poll fast until its echo had time to come back (the interval restarts the timer).</summary>
     private void OnInput()
     {
         if (_timer.IsEnabled && _timer.Interval != Fast) _timer.Interval = Fast;
@@ -101,8 +328,45 @@ public partial class TerminalView : UserControl
     /// <summary>Whether the timer runs at the typing pace (tests).</summary>
     internal bool FastPace => _timer.Interval == Fast;
 
-    /// <summary>The view owns the size again (WSL hidden): the next tick sends the size that fits.</summary>
-    internal void ResendSize() => _sized = default;
+    /// <summary>The view owns the size again (or panes were swapped/resized): the next tick sends each pane's size.</summary>
+    internal void ResendSize()
+    {
+        _sized = default;
+        foreach (var pane in _paneViews) pane.ResendSize();
+    }
+
+    internal void ResendPaneSize(int index)
+    {
+        if (index >= 0 && index < _paneViews.Count) _paneViews[index].ResendSize();
+    }
+
+    /// <summary>Builds the current Layout dropdown choices against the current available view size.</summary>
+    internal IReadOnlyList<TerminalLayoutChoice> BuildLayoutChoices()
+    {
+        var size = AvailableSize();
+        var (cellW, cellH) = TerminalCanvas.BaseCellMetrics();
+        return TerminalLayout.All.Select(spec =>
+        {
+            var fits = TerminalLayout.Fits(spec, size, cellW, cellH);
+            var minWin = TerminalLayout.MinWindowSize(spec, cellW, cellH);
+            return new TerminalLayoutChoice(spec, fits, spec.Id == _effectiveLayout.Id, spec.Id == _preferredLayoutId, minWin);
+        }).ToList();
+    }
+
+    internal void OpenLayoutMenu() => LayoutButton.Flyout?.ShowAt(LayoutButton);
+
+    private void OnLayoutMenuOpening(object? sender, EventArgs e)
+    {
+        LayoutList.ItemsSource = BuildLayoutChoices();
+    }
+
+    private void OnLayoutPicked(object? sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { DataContext: TerminalLayoutChoice { IsEnabled: true } choice }) return;
+        LayoutButton.Flyout?.Hide();
+        LayoutChosen?.Invoke(choice.Id);
+        Dispatcher.UIThread.Post(FocusTerminal);
+    }
 
     private void OnBack(object? sender, RoutedEventArgs e) => BackRequested?.Invoke();
 
@@ -115,28 +379,43 @@ public partial class TerminalView : UserControl
 
     private void OnSwitch(object? sender, SelectionChangedEventArgs e)
     {
-        if (_switching || TabSwitch.SelectedItem is not TabViewModel tab || tab == (DataContext as TerminalViewModel)?.Tab) return;
+        if (_switching || TabSwitch.SelectedItem is not TabViewModel tab || tab == _shown?.Tab) return;
         SwitchRequested?.Invoke(tab);
     }
 
-    /// <summary>Takes the tab shortcut before the terminal (or any other control in the view) sees it.</summary>
+    /// <summary>Takes the view's shortcuts before the terminal (or any other control in the view) sees them.</summary>
     private void OnTabKey(object? sender, KeyEventArgs e)
     {
-        // Ctrl+Shift+A opens the agent and model menu (#394); the terminal would otherwise take every key.
-        if (DataContext is TerminalViewModel && e.Key == Key.A && e.KeyModifiers == (KeyModifiers.Control | KeyModifiers.Shift))
+        if (!_active) return;
+        var mods = e.KeyModifiers & ~KeyModifiers.Meta;
+        if (e.Key == Key.W && mods == (KeyModifiers.Control | KeyModifiers.Shift))
+        {
+            e.Handled = true;
+            BackRequested?.Invoke();
+            return;
+        }
+        // Ctrl+Shift+A opens the agent and model menu (#394) of the active pane.
+        if (e.Key == Key.A && mods == (KeyModifiers.Control | KeyModifiers.Shift))
         {
             e.Handled = true;
             OpenAgentMenu();
             return;
         }
-        if (DataContext is not TerminalViewModel || TerminalInput.TabStep(e.Key, e.KeyModifiers) is not (not 0 and var step)) return;
+        if (TerminalInput.TabStep(e.Key, e.KeyModifiers) is not (not 0 and var step)) return;
         e.Handled = true;
+        if (_effectiveLayout.IsMulti && _paneViews.Count > 0)
+        {
+            var next = ((_focusedPaneIndex + step) % _paneViews.Count + _paneViews.Count) % _paneViews.Count;
+            SetFocusedPane(next, focusKeyboard: true);
+            return;
+        }
         StepRequested?.Invoke(step);
     }
 
-    /// <summary>The keyboard goes to the shown question's first answer control (a notification's click, #386); else it stays.</summary>
+    /// <summary>The keyboard goes to the focused pane's open question's first answer control (a notification's click, #386); else it stays.</summary>
     internal void FocusQuestion()
     {
+        if (_effectiveLayout.IsMulti) { FocusedPaneView?.FocusQuestion(); return; }
         if (Questions.IsEffectivelyVisible) Questions.FocusContent();
     }
 
@@ -169,7 +448,8 @@ public partial class TerminalView : UserControl
     /// </summary>
     internal TerminalViewModel.ContextClick ClickContext(string kind)
     {
-        if (DataContext is not TerminalViewModel model) return TerminalViewModel.ContextClick.Blocked;
+        if (_effectiveLayout.IsMulti) return FocusedPaneView?.ClickContext(kind) ?? TerminalViewModel.ContextClick.Blocked;
+        if (_shown is not { } model) return TerminalViewModel.ContextClick.Blocked;
         var click = model.Click(kind);
         if (click == TerminalViewModel.ContextClick.Ask) AskContext(model, kind);
         else Dispatcher.UIThread.Post(FocusTerminal);
@@ -203,10 +483,11 @@ public partial class TerminalView : UserControl
     /// </summary>
     internal bool AnswerContext(ContextCommand.Choice choice)
     {
+        if (_effectiveLayout.IsMulti) return FocusedPaneView?.AnswerContext(choice) ?? false;
         FlyoutBase.GetAttachedFlyout(ContextButtons)?.Hide();
         var kind = _asking;
         _asking = null;
-        var done = kind is not null && DataContext is TerminalViewModel model && model.Answer(kind, choice);
+        var done = kind is not null && _shown is { } model && model.Answer(kind, choice);
         Dispatcher.UIThread.Post(FocusTerminal);
         return done;
     }
@@ -214,7 +495,8 @@ public partial class TerminalView : UserControl
     /// <summary>Shows the header's menu (#394) as a click on the button does; <see cref="OnAgentMenuOpening"/> fills it.</summary>
     internal void OpenAgentMenu()
     {
-        if (DataContext is not TerminalViewModel { Tab: not null }) return;
+        if (_effectiveLayout.IsMulti) { FocusedPaneView?.OpenAgentMenu(); return; }
+        if (_shown?.Tab is null) return;
         AgentButton.Flyout?.ShowAt(AgentButton);
     }
 
@@ -224,7 +506,7 @@ public partial class TerminalView : UserControl
     /// </summary>
     private void OnAgentMenuOpening(object? sender, EventArgs e)
     {
-        if (DataContext is not TerminalViewModel { Tab: { } tab }) return;
+        if (_shown?.Tab is not { } tab) return;
         _picking = true;
         try
         {
@@ -256,8 +538,9 @@ public partial class TerminalView : UserControl
     /// </summary>
     internal bool Pick(AgentChoice? agent, string? model)
     {
+        if (_effectiveLayout.IsMulti) return FocusedPaneView?.Pick(agent, model) ?? false;
         AgentButton.Flyout?.Hide();
-        if ((DataContext as TerminalViewModel)?.Tab is not { } tab) return false;
+        if (_shown?.Tab is not { } tab) return false;
         if (agent is not null) tab.SelectedAgentChoice = agent;
         else if (model is not null) tab.Model = model;
         var changed = tab.IsChanged;
@@ -268,15 +551,21 @@ public partial class TerminalView : UserControl
 
     private void OnOpenInTerminal(object? sender, RoutedEventArgs e)
     {
-        if ((DataContext as TerminalViewModel)?.Tab is { } tab) OpenInTerminalRequested?.Invoke(tab);
+        if (_shown?.Tab is { } tab) OpenInTerminalRequested?.Invoke(tab);
     }
 
     /// <summary>
-    /// The keyboard goes to the terminal when the view opens or switches tab; the back button can still be reached with the mouse.
-    /// A tab that shows no terminal gives it to the view itself.
+    /// The keyboard goes to the active terminal when the view opens, switches tab or moves focus between panes.
+    /// A tab that shows no terminal gives it to the pane or view itself.
     /// </summary>
     internal void FocusTerminal()
     {
+        if (_effectiveLayout.IsMulti)
+        {
+            if (FocusedPaneView is { } pane) pane.FocusTerminal();
+            else Focus(NavigationMethod.Pointer);
+            return;
+        }
         if (!(Canvas.IsEffectivelyVisible && Canvas.Focus(NavigationMethod.Pointer))) Focus(NavigationMethod.Pointer);
     }
 }

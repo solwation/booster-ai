@@ -1162,4 +1162,90 @@
     <Setter Property="Padding" Value="10,4" />
     <Setter Property="Margin" Value="0" />
   </Style>
+
+  <!-- #399: multi-pane terminal view: layout picker button, menu items, compact pane header and focus frame (no layout shift). -->
+  <Style Selector="Button.layout-item">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="CornerRadius" Value="{StaticResource RadiusSmall}" />
+    <Setter Property="Padding" Value="8,6" />
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+    <Setter Property="Cursor" Value="Hand" />
+  </Style>
+  <Style Selector="Button.layout-item:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.layout-item:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource RowHoverBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+  </Style>
+  <Style Selector="Button.layout-item.active /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource RowHoverBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+  </Style>
+  <Style Selector="Button.layout-item:disabled">
+    <Setter Property="Cursor" Value="Arrow" />
+  </Style>
+  <Style Selector="Button.layout-item:disabled /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Foreground" Value="{DynamicResource FaintBrush}" />
+    <Setter Property="Opacity" Value="0.65" />
+  </Style>
+  <Style Selector="Border.layout-saved-pill">
+    <Setter Property="Background" Value="{DynamicResource SurfaceStrongBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{StaticResource RadiusSmall}" />
+    <Setter Property="Padding" Value="5,0" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Border.terminal-pane">
+    <Setter Property="Background" Value="{DynamicResource BackgroundBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{StaticResource RadiusMedium}" />
+    <Setter Property="ClipToBounds" Value="True" />
+  </Style>
+  <Style Selector="Border.terminal-pane.focused">
+    <Setter Property="BorderBrush" Value="{DynamicResource PaneFocusBorderBrush}" />
+  </Style>
+  <Style Selector="Border.pane-focus-ring">
+    <Setter Property="BorderBrush" Value="{DynamicResource PaneFocusBorderBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{StaticResource RadiusSmall}" />
+    <Setter Property="IsVisible" Value="False" />
+  </Style>
+  <Style Selector="Border.terminal-pane.focused Border.pane-focus-ring">
+    <Setter Property="IsVisible" Value="True" />
+  </Style>
+  <Style Selector="Border.pane-header">
+    <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+    <Setter Property="BorderThickness" Value="0,0,0,1" />
+    <Setter Property="Padding" Value="8,4" />
+  </Style>
+  <Style Selector="Border.terminal-pane.focused Border.pane-header">
+    <Setter Property="Background" Value="{DynamicResource ActiveRowBrush}" />
+  </Style>
+  <Style Selector="ComboBox.pane-tab-switch">
+    <Setter Property="MinHeight" Value="26" />
+    <Setter Property="Height" Value="26" />
+    <Setter Property="Padding" Value="6,2,0,2" />
+    <Setter Property="FontSize" Value="13" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Button.pane-agent">
+    <Setter Property="Padding" Value="5,2" />
+    <Setter Property="MinHeight" Value="26" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Border.segmented.pane-segmented Button.segment">
+    <Setter Property="Padding" Value="7,2" />
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="MinHeight" Value="24" />
+  </Style>
+  <Style Selector="Border.terminal-pane.narrow Panel.pane-usage-slot">
+    <Setter Property="IsVisible" Value="False" />
+  </Style>
 </Styles>

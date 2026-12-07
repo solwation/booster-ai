@@ -1,0 +1,164 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="using:BoosterAI"
+             x:Class="BoosterAI.TerminalPaneView" x:DataType="local:TerminalViewModel">
+  <!-- One interactive terminal pane in multi-pane mode (#399): compact header (colour stripe, tab switcher serving as title,
+       compact agent/account/model menu button, compact [ Rensa | Sammanfatta ] control, mini usage meters and 1-line channel status),
+       live TerminalCanvas, per-pane open questions and per-pane paste notice. -->
+  <Border x:Name="PaneFrame" Classes="terminal-pane">
+    <Panel>
+    <Grid RowDefinitions="Auto,*,Auto,Auto">
+      <Border Grid.Row="0" Classes="pane-header">
+        <StackPanel Spacing="3">
+          <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto">
+            <Border x:Name="TitleColor" Grid.Column="0" Width="4" Height="20" Margin="0,0,6,0" VerticalAlignment="Center"
+                    CornerRadius="{StaticResource RadiusSmall}" Background="{Binding Tab.GroupColorBrush, FallbackValue=Transparent}" />
+            <ComboBox x:Name="TabSwitch" Grid.Column="1" Classes="pane-tab-switch" Margin="0,0,6,0"
+                      PlaceholderText="{local:T terminal.pane.pick}" SelectionChanged="OnSwitch"
+                      ToolTip.Tip="{local:T terminal.pane.switch.tip}" AutomationProperties.Name="{local:T terminal.switch}">
+              <ComboBox.SelectionBoxItemTemplate>
+                <DataTemplate x:DataType="local:TabViewModel">
+                  <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                </DataTemplate>
+              </ComboBox.SelectionBoxItemTemplate>
+              <ComboBox.ItemTemplate>
+                <DataTemplate x:DataType="local:TabViewModel">
+                  <Grid ColumnDefinitions="4,*">
+                    <Border Grid.Column="0" Width="4" Height="16" Background="{Binding GroupColorBrush}" CornerRadius="{StaticResource RadiusSmall}" VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="1" Margin="8,0,0,0" Text="{Binding Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                  </Grid>
+                </DataTemplate>
+              </ComboBox.ItemTemplate>
+            </ComboBox>
+
+            <!-- Compact agent / account / model menu button (icon, account pill when multiple accounts, model or agent name, chevron). -->
+            <Button x:Name="AgentButton" Grid.Column="2" Classes="agent-info pane-agent" Margin="0,0,6,0"
+                    ToolTip.Tip="{local:T terminal.agent.tip}" AutomationProperties.Name="{Binding AgentModelText, FallbackValue=''}">
+              <StackPanel Orientation="Horizontal" Spacing="4">
+                <local:AgentIcon x:Name="AgentIconView" Cli="{Binding Tab.Llm, FallbackValue=''}" Width="14" Height="14" VerticalAlignment="Center"
+                                 AutomationProperties.Name="{Binding AgentName, FallbackValue=''}" />
+                <Border x:Name="AccountPill" Classes="account-pill" IsVisible="{Binding HasAccountText, FallbackValue=False}" ToolTip.Tip="{Binding AccountTip}">
+                  <TextBlock x:Name="AccountTextBlock" Classes="caption" Text="{Binding AccountText, FallbackValue=''}" />
+                </Border>
+                <TextBlock x:Name="ModelTextBlock" Classes="caption detail-value" Text="{Binding ModelText, FallbackValue=''}" MaxWidth="136"
+                           TextTrimming="CharacterEllipsis" VerticalAlignment="Center" IsVisible="{Binding HasModel, FallbackValue=False}" />
+                <TextBlock x:Name="AgentNameText" Classes="caption detail-value" Text="{Binding AgentName, FallbackValue=''}" MaxWidth="100"
+                           TextTrimming="CharacterEllipsis" VerticalAlignment="Center" IsVisible="{Binding !HasModel, FallbackValue=False}" />
+                <Path Data="M3,6 L8,11 L13,6" Width="9" Height="9" Stretch="Uniform" StrokeThickness="1.5" StrokeLineCap="Round" StrokeJoin="Round"
+                      Stroke="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
+              </StackPanel>
+              <Button.Flyout>
+                <Flyout Placement="BottomEdgeAlignedLeft" Opening="OnAgentMenuOpening">
+                  <StackPanel Spacing="6" MinWidth="240" MaxWidth="360">
+                    <TextBlock Classes="muted caption" Text="{local:T col.llm}" />
+                    <ListBox x:Name="AgentList" Classes="agent-menu" AutomationProperties.Name="{local:T col.llm}" SelectionChanged="OnAgentPicked">
+                      <ListBox.ItemTemplate>
+                        <DataTemplate x:DataType="local:AgentChoice">
+                          <StackPanel Orientation="Horizontal" Spacing="6" AutomationProperties.Name="{Binding Name}">
+                            <local:AgentIcon Cli="{Binding Llm}" Width="16" Height="16" VerticalAlignment="Center" />
+                            <TextBlock Text="{Binding AgentName}" VerticalAlignment="Center" />
+                            <TextBlock Classes="muted caption" Text="{Binding AccountName}" IsVisible="{Binding ShowAccount}" VerticalAlignment="Center" />
+                          </StackPanel>
+                        </DataTemplate>
+                      </ListBox.ItemTemplate>
+                    </ListBox>
+                    <StackPanel x:Name="ModelSection" Spacing="6">
+                      <TextBlock Classes="muted caption" Text="{local:T col.model}" Margin="0,6,0,0" />
+                      <ListBox x:Name="ModelList" Classes="agent-menu" MaxHeight="240" AutomationProperties.Name="{local:T col.model}" SelectionChanged="OnModelPicked" />
+                    </StackPanel>
+                  </StackPanel>
+                </Flyout>
+              </Button.Flyout>
+            </Button>
+
+            <!-- Compact [ Rensa | Sammanfatta ] segmented control (#398). -->
+            <Border x:Name="ContextButtons" Grid.Column="3" Classes="segmented pane-segmented" Classes.disabled="{Binding !CanSendContext, FallbackValue=True}" VerticalAlignment="Center">
+              <FlyoutBase.AttachedFlyout>
+                <Flyout Placement="BottomEdgeAlignedRight">
+                  <StackPanel x:Name="ContextQuestion" Spacing="10" MaxWidth="320">
+                    <TextBlock x:Name="ContextQuestionText" TextWrapping="Wrap" />
+                    <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+                      <Button x:Name="ContextCancel" Classes="main-action secondary" Padding="10,6" Content="{local:T terminal.ctx.cancel}" Click="OnContextCancel" />
+                      <Button x:Name="ContextNow" Classes="main-action secondary" Padding="10,6" Content="{local:T terminal.ctx.now}" Click="OnContextNow"
+                              ToolTip.Tip="{local:T terminal.ctx.now.tip}" />
+                      <Button x:Name="ContextPrimary" Classes="primary" Padding="10,6" Click="OnContextPrimary" />
+                    </StackPanel>
+                  </StackPanel>
+                </Flyout>
+              </FlyoutBase.AttachedFlyout>
+              <Grid ColumnDefinitions="Auto,Auto,Auto">
+                <Border x:Name="ClearHost" Grid.Column="0" Background="Transparent" ToolTip.Tip="{Binding ClearTip}">
+                  <Button x:Name="ClearButton" Classes="segment first" Classes.waiting="{Binding ClearWaiting, FallbackValue=False}" IsEnabled="{Binding CanSendContext, FallbackValue=False}"
+                          Click="OnClear" Content="{Binding ClearText, FallbackValue=''}" AutomationProperties.Name="{Binding ClearText, FallbackValue=''}" />
+                </Border>
+                <Border x:Name="ContextDivider" Grid.Column="1" Classes="segment-divider" />
+                <Border x:Name="CompactHost" Grid.Column="2" Background="Transparent" ToolTip.Tip="{Binding CompactTip}">
+                  <Button x:Name="CompactButton" Classes="segment last" Classes.waiting="{Binding CompactWaiting, FallbackValue=False}" IsEnabled="{Binding CanSendContext, FallbackValue=False}"
+                          Click="OnCompact" Content="{Binding CompactText, FallbackValue=''}" AutomationProperties.Name="{Binding CompactText, FallbackValue=''}" />
+                </Border>
+              </Grid>
+            </Border>
+
+            <!-- Mini usage meters with StatusPeekView tooltip on hover; hidden cleanly when narrow or without known meters. -->
+            <Panel x:Name="UsageSlot" Grid.Column="4" Classes="pane-usage-slot">
+              <Border x:Name="UsageCell" x:DataType="local:TabViewModel" DataContext="{Binding Tab}" Classes="terminal-usage"
+                      Width="92" Margin="6,0,0,0" VerticalAlignment="Center" Background="Transparent"
+                      IsVisible="{Binding HasUsageMeters, FallbackValue=False}"
+                      AutomationProperties.Name="{Binding SelectedAgentChoice.MeterName, FallbackValue=''}"
+                      ToolTip.ToolTipOpening="OnUsageTipOpening">
+                <ToolTip.Tip>
+                  <ToolTip Classes="output"><local:StatusPeekView /></ToolTip>
+                </ToolTip.Tip>
+                <local:QuotaMetersView />
+              </Border>
+            </Panel>
+          </Grid>
+
+          <!-- Compact 1-line channel status with full text and timestamp on hover. -->
+          <Grid x:Name="StatusLine" x:DataType="local:TabViewModel" DataContext="{Binding Tab}" ColumnDefinitions="Auto,*"
+                Classes="agent-status terminal-status" Margin="0,1,0,0" Background="Transparent"
+                IsVisible="{Binding ShowTerminalStatus, FallbackValue=False}"
+                ToolTip.Tip="{Binding AgentStatusTip}" AutomationProperties.Name="{Binding AgentStatusName}">
+            <Panel Grid.Column="0" Width="12" Height="12" VerticalAlignment="Center" Margin="0,0,6,0">
+              <Path Classes="agent-done" Data="{StaticResource CheckIcon}" IsVisible="{Binding AgentDone}" />
+              <Path Classes="agent-blocked" Data="{StaticResource WarningIcon}" IsVisible="{Binding AgentBlocked}" />
+              <Ellipse Classes="agent-working" IsVisible="{Binding AgentWorking}" />
+              <Ellipse Classes="agent-idle" IsVisible="{Binding AgentIdle}" />
+            </Panel>
+            <TextBlock Grid.Column="1" Classes="caption agent-status-text" Classes.blocked="{Binding AgentBlocked}"
+                       Text="{Binding AgentStatusText}" MaxLines="1" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+          </Grid>
+        </StackPanel>
+      </Border>
+
+      <Border Grid.Row="1" Background="{DynamicResource BackgroundBrush}" Padding="6,4" ClipToBounds="True">
+        <Panel>
+          <local:TerminalCanvas x:Name="Canvas" IsVisible="{Binding HasMirror, FallbackValue=False}" />
+          <TextBlock Classes="muted body-small" Text="{local:T terminal.waiting}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                     IsVisible="{Binding IsWaiting, FallbackValue=False}" />
+          <StackPanel IsVisible="{Binding NoMirror, FallbackValue=False}" Spacing="8" MaxWidth="420" HorizontalAlignment="Center" VerticalAlignment="Center">
+            <TextBlock Classes="sectionhead" Text="{local:T terminal.nomirror.title}" TextWrapping="Wrap" />
+            <TextBlock Classes="body-small muted" Text="{local:T terminal.pane.nomirror.body}" TextWrapping="Wrap" />
+            <Button x:Name="OpenInTerminal" Classes="primary" Padding="10,5" HorizontalAlignment="Left" Click="OnOpenInTerminal"
+                    Content="{local:T terminal.nomirror.open}" />
+          </StackPanel>
+          <StackPanel x:Name="EmptyState" Spacing="4" MaxWidth="320" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="False">
+            <TextBlock Classes="body-small muted" Text="{local:T terminal.pane.empty.title}" HorizontalAlignment="Center" />
+            <TextBlock Classes="caption muted" Text="{local:T terminal.pane.empty.body}" TextWrapping="Wrap" TextAlignment="Center" />
+          </StackPanel>
+        </Panel>
+      </Border>
+
+      <StackPanel x:Name="Messages" Grid.Row="2" x:DataType="local:TabViewModel" DataContext="{Binding Tab}" Spacing="4" Margin="6,4,6,4"
+                  IsVisible="{Binding HasTerminalQuestions, FallbackValue=False}">
+        <local:QuestionPanelView x:Name="Questions" Embedded="True" MaxHeight="180"
+                                 IsVisible="{Binding HasTerminalQuestions, FallbackValue=False}" />
+      </StackPanel>
+
+      <TextBlock x:Name="PasteNotice" Grid.Row="3" Classes="caption paste-notice" Text="{Binding PasteNotice, FallbackValue=''}"
+                 TextWrapping="Wrap" Margin="8,2,8,4" IsVisible="{Binding HasPasteNotice, FallbackValue=False}" />
+    </Grid>
+    <Border x:Name="FocusRing" Classes="pane-focus-ring" IsHitTestVisible="False" />
+    </Panel>
+  </Border>
+</UserControl>

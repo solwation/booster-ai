@@ -83,6 +83,14 @@ public sealed class TerminalCanvas : Control
         _baseline = probe.Baseline;
     }
 
+    /// <summary>Base-font character cell dimensions (width, height in DIPs) for minimum multi-pane size calculations (#399).</summary>
+    public static (double CellWidth, double CellHeight) BaseCellMetrics()
+    {
+        var family = Application.Current?.TryGetResource("MonoFont", null, out var f) == true && f is FontFamily mono ? mono : new FontFamily("monospace");
+        var probe = new FormattedText(new string('M', 20), CultureInfo.InvariantCulture, FlowDirection.LeftToRight, new Typeface(family), BaseFontSize, Brushes.Black);
+        return (probe.WidthIncludingTrailingWhitespace / 20, Math.Ceiling(probe.Height));
+    }
+
     /// <summary>The cells that fit <paramref name="size"/> at the base font size (what the view asks the CLI for when it owns the size).</summary>
     public (int Cols, int Rows) GridSize(Size size)
     {

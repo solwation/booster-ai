@@ -1,0 +1,250 @@
+using Avalonia;
+using Avalonia.Automation;
+using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
+using Avalonia.Input;
+using Avalonia.Interactivity;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
+
+namespace BoosterAI;
+
+/// <summary>
+/// One interactive terminal pane in multi-pane mode (#399): hosts a <see cref="TerminalViewModel"/> and <see cref="TerminalCanvas"/>
+/// with a compact header (colour stripe, tab picker/title, compact agent/account/model menu, compact Rensa/Sammanfatta control, mini
+/// usage meters and 1-line channel status), per-pane questions and per-pane paste notice. Driven by <see cref="TerminalView"/>'s single
+/// shared timer.
+/// </summary>
+public partial class TerminalPaneView : UserControl
+{
+    private const double NarrowUsageCutoff = 560;
+    private TerminalViewModel? _model;
+    private bool _switching;
+    private bool _picking;
+    private Size _sized;
+    private string? _asking;
+
+    public TerminalPaneView()
+    {
+        InitializeComponent();
+        Focusable = true;
+        Canvas.CloseRequested += () => CloseRequested?.Invoke();
+        ActualThemeVariantChanged += (_, _) => Canvas.RefreshPalette();
+        SizeChanged += (_, e) => PaneFrame.Classes.Set("narrow", e.NewSize.Width > 0 && e.NewSize.Width < NarrowUsageCutoff);
+        AddHandler(PointerPressedEvent, OnPanePointerPressed, RoutingStrategies.Tunnel);
+        GotFocus += (_, _) => FocusRequested?.Invoke(this);
+        Questions.Answered += () => Dispatcher.UIThread.Post(FocusTerminal);
+        Questions.Emptied += () => { if (KeyboardInMessagesOrNowhere()) FocusTerminal(); };
+        Messages.AddHandler(KeyDownEvent, OnMessagesKey, RoutingStrategies.Tunnel);
+    }
+
+    internal int PaneIndex { get; set; }
+    internal TerminalViewModel? Model => _model;
+    internal TerminalCanvas TerminalCanvas => Canvas;
+
+    internal bool IsPaneFocused
+    {
+        get => PaneFrame.Classes.Contains("focused");
+        set => PaneFrame.Classes.Set("focused", value);
+    }
+
+    internal event Action<TerminalPaneView>? FocusRequested;
+    internal event Action<TerminalPaneView, TabViewModel>? SwitchRequested;
+    internal event Action<TerminalPaneView, TabViewModel>? ChangeRequested;
+    internal event Action<TerminalPaneView, TabViewModel>? OpenInTerminalRequested;
+    internal event Action? CloseRequested;
+
+    /// <summary>Binds this pane to <paramref name="model"/> (or null for an empty pane) with <paramref name="tabs"/> in its picker.</summary>
+    internal void Show(TerminalViewModel? model, IReadOnlyList<TabViewModel> tabs)
+    {
+        _model = model;
+        DataContext = model;
+        Canvas.Model = model;
+        _sized = default;
+        var hasModel = model is not null;
+        TitleColor.IsVisible = hasModel;
+        AgentButton.IsVisible = hasModel;
+        ContextButtons.IsVisible = hasModel;
+        UsageSlot.IsVisible = hasModel;
+        EmptyState.IsVisible = !hasModel;
+        UpdateTabs(tabs);
+        if (model is not null)
+        {
+            AutomationProperties.SetName(Canvas, Loc.Format("terminal.name", model.Title));
+            Canvas.RefreshPalette();
+        }
+    }
+
+    internal void UpdateTabs(IReadOnlyList<TabViewModel> tabs)
+    {
+        _switching = true;
+        try
+        {
+            TabSwitch.ItemsSource = tabs;
+            TabSwitch.SelectedItem = _model?.Tab;
+        }
+        finally { _switching = false; }
+    }
+
+    /// <summary>Driven by <see cref="TerminalView"/>'s single shared timer.</summary>
+    internal void Tick()
+    {
+        if (_model is not { } model) return;
+        if (model.OwnsSize && Canvas.Bounds.Size is { Width: > 0, Height: > 0 } size && size != _sized)
+        {
+            _sized = size;
+            var (cols, rows) = Canvas.GridSize(size);
+            model.ViewSize(cols, rows);
+        }
+        model.RefreshContext();
+        Canvas.Tick();
+    }
+
+    internal void ResendSize() => _sized = default;
+
+    internal void RefreshPalette() => Canvas.RefreshPalette();
+
+    internal void FocusTerminal()
+    {
+        if (!(Canvas.IsEffectivelyVisible && Canvas.Focus(NavigationMethod.Pointer))) Focus(NavigationMethod.Pointer);
+    }
+
+    internal void FocusQuestion()
+    {
+        if (Questions.IsEffectivelyVisible) Questions.FocusContent();
+    }
+
+    private void OnPanePointerPressed(object? sender, PointerPressedEventArgs e)
+    {
+        FocusRequested?.Invoke(this);
+        // Clicking non-interactive pane chrome (empty placeholder, padding) focuses this pane's terminal; header buttons and questions keep their own focus.
+        if (e.Source is Visual v && !IsInteractiveSubtree(v))
+            Dispatcher.UIThread.Post(FocusTerminal);
+    }
+
+    private bool IsInteractiveSubtree(Visual v) =>
+        ReferenceEquals(v, Canvas) || Canvas.IsVisualAncestorOf(v)
+        || ReferenceEquals(v, TabSwitch) || TabSwitch.IsVisualAncestorOf(v)
+        || ReferenceEquals(v, AgentButton) || AgentButton.IsVisualAncestorOf(v)
+        || ReferenceEquals(v, ContextButtons) || ContextButtons.IsVisualAncestorOf(v)
+        || ReferenceEquals(v, Messages) || Messages.IsVisualAncestorOf(v)
+        || ReferenceEquals(v, OpenInTerminal) || OpenInTerminal.IsVisualAncestorOf(v);
+
+    private void OnSwitch(object? sender, SelectionChangedEventArgs e)
+    {
+        if (_switching || TabSwitch.SelectedItem is not TabViewModel tab || tab == _model?.Tab) return;
+        SwitchRequested?.Invoke(this, tab);
+    }
+
+    private void OnUsageTipOpening(object? sender, CancelRoutedEventArgs e)
+    {
+        if (ToolTip.GetTip(UsageCell) is ToolTip { Content: StatusPeekView view } && TopLevel.GetTopLevel(this) is { } top)
+            view.MaxHeight = Math.Max(100, top.ClientSize.Height - 48);
+    }
+
+    private void OnMessagesKey(object? sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Escape || e.KeyModifiers != KeyModifiers.None) return;
+        e.Handled = true;
+        FocusTerminal();
+    }
+
+    private bool KeyboardInMessagesOrNowhere() =>
+        TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement() switch
+        {
+            null => true,
+            Visual focused => ReferenceEquals(focused, Messages) || Messages.IsVisualAncestorOf(focused) || focused is Control { IsEffectivelyVisible: false },
+            _ => false,
+        };
+
+    private void OnClear(object? sender, RoutedEventArgs e) => ClickContext(ContextCommand.ClearKind);
+    private void OnCompact(object? sender, RoutedEventArgs e) => ClickContext(ContextCommand.CompactKind);
+
+    internal TerminalViewModel.ContextClick ClickContext(string kind)
+    {
+        if (_model is not { } model) return TerminalViewModel.ContextClick.Blocked;
+        var click = model.Click(kind);
+        if (click == TerminalViewModel.ContextClick.Ask) AskContext(model, kind);
+        else Dispatcher.UIThread.Post(FocusTerminal);
+        return click;
+    }
+
+    internal void AskContext(TerminalViewModel model, string kind)
+    {
+        _asking = kind;
+        var idle = model.ContextIdle;
+        ContextQuestionText.Text = model.Question(kind);
+        ContextNow.IsVisible = !idle;
+        var primary = idle ? Loc.Get("terminal.clear.yes") : Loc.Get("terminal.ctx.wait");
+        ContextPrimary.Content = primary;
+        AutomationProperties.SetName(ContextPrimary, primary);
+        ToolTip.SetTip(ContextPrimary, idle ? null : Loc.Get("terminal.ctx.wait.tip"));
+        var anchor = kind == ContextCommand.ClearKind ? ClearButton : CompactButton;
+        FlyoutBase.GetAttachedFlyout(ContextButtons)?.ShowAt(anchor);
+        Dispatcher.UIThread.Post(() => ContextPrimary.Focus(NavigationMethod.Tab));
+    }
+
+    private void OnContextPrimary(object? sender, RoutedEventArgs e) => AnswerContext(ContextCommand.Choice.WhenIdle);
+    private void OnContextNow(object? sender, RoutedEventArgs e) => AnswerContext(ContextCommand.Choice.Now);
+    private void OnContextCancel(object? sender, RoutedEventArgs e) => AnswerContext(ContextCommand.Choice.Cancel);
+
+    internal bool AnswerContext(ContextCommand.Choice choice)
+    {
+        FlyoutBase.GetAttachedFlyout(ContextButtons)?.Hide();
+        var kind = _asking;
+        _asking = null;
+        var done = kind is not null && _model is { } model && model.Answer(kind, choice);
+        Dispatcher.UIThread.Post(FocusTerminal);
+        return done;
+    }
+
+    internal void OpenAgentMenu()
+    {
+        if (_model?.Tab is null) return;
+        AgentButton.Flyout?.ShowAt(AgentButton);
+    }
+
+    private void OnAgentMenuOpening(object? sender, EventArgs e)
+    {
+        if (_model?.Tab is not { } tab) return;
+        _picking = true;
+        try
+        {
+            AgentList.ItemsSource = tab.AgentChoices;
+            AgentList.SelectedItem = tab.SelectedAgentChoice;
+            var models = tab.IsAi ? tab.Models : [];
+            ModelList.ItemsSource = models;
+            ModelList.SelectedItem = models.FirstOrDefault(m => string.Equals(m, tab.Model, StringComparison.OrdinalIgnoreCase));
+            ModelSection.IsVisible = models.Count > 0;
+        }
+        finally { _picking = false; }
+        Dispatcher.UIThread.Post(() => (AgentList.SelectedItem is { } item ? AgentList.ContainerFromItem(item) as Control : null)?.Focus(NavigationMethod.Tab));
+    }
+
+    private void OnAgentPicked(object? sender, SelectionChangedEventArgs e)
+    {
+        if (!_picking && AgentList.SelectedItem is AgentChoice choice) Pick(choice, null);
+    }
+
+    private void OnModelPicked(object? sender, SelectionChangedEventArgs e)
+    {
+        if (!_picking && ModelList.SelectedItem is string model) Pick(null, model);
+    }
+
+    internal bool Pick(AgentChoice? agent, string? model)
+    {
+        AgentButton.Flyout?.Hide();
+        if (_model?.Tab is not { } tab) return false;
+        if (agent is not null) tab.SelectedAgentChoice = agent;
+        else if (model is not null) tab.Model = model;
+        var changed = tab.IsChanged;
+        if (changed) ChangeRequested?.Invoke(this, tab);
+        Dispatcher.UIThread.Post(FocusTerminal);
+        return changed;
+    }
+
+    private void OnOpenInTerminal(object? sender, RoutedEventArgs e)
+    {
+        if (_model?.Tab is { } tab) OpenInTerminalRequested?.Invoke(this, tab);
+    }
+}

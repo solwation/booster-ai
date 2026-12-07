@@ -8,7 +8,7 @@ using Avalonia.Threading;
 namespace BoosterAI;
 
 /// <summary>
-/// <c>--screenshot file.png [--window main|local-model|local-models|close|settings|install|import|restart|remove-project|close-tab|exit|alias|wsl-shutdown|wsl-restart|limit-reset|switch|handoff|resume|switch-unknown|auto-switch|memory-reclaim|agent-yolo|wsl|unsaved|setup|releases|uninstall] [--theme light|dark] [--config file.json] [--fake-update [manual:]0.3.0] [--fake-update-phase downloading|unknown-size|stalled|installing|restarting|failed|network|done|not-applied] [--fake-status [error:]text] [--fake-denied] [--fake-changed] [--fake-restartable N] [--fake-peek [N]] [--fake-peek-pinned] [--fake-show-unknown] [--fake-setup [cli|wsl|alias]] [--fake-long-status] [--check-clipping] [--fake-agent-list [N]] [--fake-command-list [N]] [--fake-new-subtab] [--fake-row-menu [N]] [--fake-rename [N]] [--fake-memory-reclaim gradual|dropcache|disabled|other|old|unknown] [--fake-limits] [--fake-limit-change [seconds]] [--fake-quota] [--fake-dots] [--fake-resources] [--fake-channel status|question|answered|stale-status] [--fake-save-notice] [--fake-credits [reset]] [--fake-balance] [--fake-approval] [--fake-focus] [--fake-restarting] [--fake-wsl-down] [--fake-usage-history] [--fake-usage-view [N]] [--fake-chart-hover F] [--fake-terminal-switch] [--fake-paste-notice] [--fake-agent-menu] [--fake-context waiting|question|confirm] [--anim-time ms]</c>:
+/// <c>--screenshot file.png [--window main|local-model|local-models|close|settings|install|import|restart|remove-project|close-tab|exit|alias|wsl-shutdown|wsl-restart|limit-reset|switch|handoff|resume|switch-unknown|auto-switch|memory-reclaim|agent-yolo|wsl|unsaved|setup|releases|uninstall] [--theme light|dark] [--config file.json] [--fake-update [manual:]0.3.0] [--fake-update-phase downloading|unknown-size|stalled|installing|restarting|failed|network|done|not-applied] [--fake-status [error:]text] [--fake-denied] [--fake-changed] [--fake-restartable N] [--fake-peek [N]] [--fake-peek-pinned] [--fake-show-unknown] [--fake-setup [cli|wsl|alias]] [--fake-long-status] [--check-clipping] [--fake-agent-list [N]] [--fake-command-list [N]] [--fake-new-subtab] [--fake-row-menu [N]] [--fake-rename [N]] [--fake-memory-reclaim gradual|dropcache|disabled|other|old|unknown] [--fake-limits] [--fake-limit-change [seconds]] [--fake-quota] [--fake-dots] [--fake-resources] [--fake-channel status|question|answered|stale-status] [--fake-save-notice] [--fake-credits [reset]] [--fake-balance] [--fake-approval] [--fake-focus] [--fake-restarting] [--fake-wsl-down] [--fake-usage-history] [--fake-usage-view [N]] [--fake-chart-hover F] [--fake-terminal-switch] [--fake-paste-notice] [--fake-agent-menu] [--fake-context waiting|question|confirm] [--fake-terminal-layout id] [--fake-layout-menu] [--anim-time ms]</c>:
 /// renders a window with Avalonia's headless Skia platform. Nothing is shown on the desktop and no
 /// focus changes. The window frame (title bar) is not drawn; only the client area.
 /// </summary>
@@ -402,9 +402,24 @@ internal static class Screenshot
         // message for a tab without a mirror. No tab is read or typed into. --fake-terminal-file <file> plays that recorded terminal output
         // (raw bytes, e.g. a tab's tabN.screen without its 128-byte header) at 100 x 30 instead of the invented screen. With
         // --fake-channel status|question the tab's channel status and open question show under its terminal (#386).
-        if (Environment.GetCommandLineArgs() is var termArgs && termArgs.Contains("--fake-terminal-view") && window is MainWindow termWindow)
+        if (Environment.GetCommandLineArgs() is var termArgs && (termArgs.Contains("--fake-terminal-view") || termArgs.Contains("--fake-terminal-layout")) && window is MainWindow termWindow)
         {
             var which = Value(termArgs, "--fake-terminal-view");
+            var fakeLayout = Value(termArgs, "--fake-terminal-layout");
+            if (fakeLayout is not null)
+            {
+                var spec = TerminalLayout.Get(fakeLayout);
+                vm.SetSampleTerminalLayout(spec.Id);
+                // Ensure enough enabled tabs are marked running so multi-pane screenshots fill their panes cleanly.
+                var runningCount = vm.Tabs.Count(t => t.HasOpenTerminal);
+                foreach (var t in vm.Tabs.Where(t => !t.HasOpenTerminal))
+                {
+                    if (runningCount >= spec.PaneCount) break;
+                    t.LaunchedAs ??= t.ToConfig(forLaunch: true);
+                    t.SetState(TabState.Running, null, activity: Activity.Idle);
+                    runningCount++;
+                }
+            }
             if (vm.ShowSamplePeek(int.TryParse(which, out var termRow) ? termRow : 0) is { } termTab)
             {
                 // --fake-context waiting|question|confirm (#398): the tab busy with Rensa waiting for it to become idle, the question a click
@@ -414,8 +429,10 @@ internal static class Screenshot
                     termTab.SetState(TabState.Running, null, activity: context == "confirm" ? Activity.Idle : Activity.Busy);
                     if (context == "waiting") termTab.QueueContextCommand(ContextCommand.ClearKind);
                 }
-                termWindow.OpenTerminalView(termTab, TerminalViewModel.Sample(termTab, noMirror: which == "nomirror",
-                    Value(termArgs, "--fake-terminal-file") is { } recorded ? File.ReadAllBytes(recorded) : null));
+                var recordedBytes = Value(termArgs, "--fake-terminal-file") is { } recorded ? File.ReadAllBytes(recorded) : null;
+                var sampleCols = fakeLayout is not null && TerminalLayout.Get(fakeLayout).Columns > 1 ? 82 : TerminalSample.Cols;
+                var variant = 0;
+                termWindow.OpenTerminalView(termTab, t => TerminalViewModel.Sample(t, noMirror: which == "nomirror", recordedBytes, sampleVariant: variant++, cols: sampleCols));
             }
             // --fake-paste-notice (#396): the notice of a paste that sent nothing, as for an image pasted into an aider tab.
             if (termArgs.Contains("--fake-paste-notice")) termWindow.TerminalModel?.ShowSampleNotice(Loc.Format("terminal.paste.unsupported", Loc.Display("llm", "aider")));
@@ -479,6 +496,9 @@ internal static class Screenshot
         // --fake-agent-menu (#394, with --fake-terminal-view): the header's agent and model menu open.
         else if (Environment.GetCommandLineArgs().Contains("--fake-agent-menu") && window is MainWindow { TerminalViewControl: { IsEffectivelyVisible: true } menuView })
             WithAgentMenu(window, frame, menuView).Save(o.File);
+        // --fake-layout-menu (#399, with --fake-terminal-view or --fake-terminal-layout): the Layout dropdown open with miniature thumbnails.
+        else if (Environment.GetCommandLineArgs().Contains("--fake-layout-menu") && window is MainWindow { TerminalViewControl: { IsEffectivelyVisible: true } layoutView })
+            WithLayoutMenu(window, frame, layoutView).Save(o.File);
         // --fake-command-list [N]: the Nth row's start command list open (#255).
         else if (o.FakeCommandList is { } commandRow)
             WithOpenList(window, frame, window.GetVisualDescendants().OfType<ComboBox>().Where(c => c.Classes.Contains("start-command") && c.IsEffectivelyVisible).ElementAt(commandRow), "start command list").Save(o.File);
@@ -642,6 +662,38 @@ internal static class Screenshot
         var cell = button.TranslatePoint(new Point(0, button.Bounds.Height), window) ?? default;
         var x = Math.Max(8, Math.Min(cell.X, window.ClientSize.Width - size.Width - 8));
         var y = Math.Max(8, Math.Min(cell.Y + 2, window.ClientSize.Height - size.Height - 8));
+        var result = new RenderTargetBitmap(frame.PixelSize, frame.Dpi);
+        using (var ctx = result.CreateDrawingContext())
+        {
+            ctx.DrawImage(frame, new Rect(frame.Size));
+            ctx.DrawImage(menuFrame, new Rect(0, 0, menuFrame.PixelSize.Width, menuFrame.PixelSize.Height), new Rect(new Point(x, y), size));
+        }
+        return result;
+    }
+
+    /// <summary>Opens the terminal view's Layout dropdown (#399) and draws it onto the window frame right-aligned below the Layout button.</summary>
+    private static Bitmap WithLayoutMenu(Window window, Bitmap frame, TerminalView view)
+    {
+        var button = view.FindControl<Button>("LayoutButton") ?? throw new InvalidOperationException("The layout button is missing");
+        var at = button.TranslatePoint(new Point(button.Bounds.Width / 2, button.Bounds.Height / 2), window) ?? default;
+        window.MouseDown(at, Avalonia.Input.MouseButton.Left);
+        window.MouseUp(at, Avalonia.Input.MouseButton.Left);
+        for (var i = 0; i < 5; i++)
+        {
+            Thread.Sleep(30);
+            Dispatcher.UIThread.RunJobs();
+            AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+        }
+        var panel = view.FindControl<StackPanel>("LayoutMenuPanel") ?? throw new InvalidOperationException("The layout menu panel is missing");
+        var menu = panel.GetVisualAncestors().OfType<Avalonia.Controls.FlyoutPresenter>().FirstOrDefault()
+            ?? throw new InvalidOperationException("The layout menu did not open");
+        menu.UpdateLayout();
+        var size = menu.Bounds.Size;
+        var menuFrame = new RenderTargetBitmap(new PixelSize((int)Math.Ceiling(size.Width * frame.Dpi.X / 96), (int)Math.Ceiling(size.Height * frame.Dpi.Y / 96)), frame.Dpi);
+        menuFrame.Render(menu);
+        var corner = button.TranslatePoint(new Point(button.Bounds.Width, button.Bounds.Height), window) ?? default;
+        var x = Math.Max(8, Math.Min(corner.X - size.Width, window.ClientSize.Width - size.Width - 8));
+        var y = Math.Max(8, Math.Min(corner.Y + 2, window.ClientSize.Height - size.Height - 8));
         var result = new RenderTargetBitmap(frame.PixelSize, frame.Dpi);
         using (var ctx = result.CreateDrawingContext())
         {

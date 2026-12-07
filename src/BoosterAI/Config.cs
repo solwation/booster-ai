@@ -165,6 +165,11 @@ public sealed class AppConfig
     /// with <c>"HideWsl": false</c>, gets the hidden default once (<see cref="ConfigStore.Parse"/>).
     /// </summary>
     public bool ShowWsl { get; set; }
+    /// <summary>
+    /// Preferred embedded terminal view layout (#399): "single" (default), "split-h", "split-v", "three", "grid-2x2" or "grid-3x2".
+    /// Normalized with <see cref="BoosterAI.TerminalLayout.Normalize"/>; auto-adaptation to smaller windows does not overwrite it.
+    /// </summary>
+    public string TerminalLayout { get; set; } = BoosterAI.TerminalLayout.SingleId;
     /// <summary>Folder "Find projects" searches; empty means <see cref="ProjectScanner.DefaultRoot"/> (Documents, else home).</summary>
     public string ProjectSearchRoot { get; set; } = "";
     /// <summary>Ask GitHub at start and then at most once a day whether a newer release exists.</summary>
@@ -300,6 +305,7 @@ public static class ConfigStore
         if (root.ValueKind == JsonValueKind.Object && !root.TryGetProperty(nameof(AppConfig.ClaudeAdvisor), out _))
             cfg.ClaudeAdvisor = AdvisorPolicy.Migrate(cfg.Tabs);
         cfg.ClaudeAdvisor = AdvisorPolicy.NormalizeSetting(cfg.ClaudeAdvisor);
+        cfg.TerminalLayout = BoosterAI.TerminalLayout.Normalize(cfg.TerminalLayout);
         foreach (var tab in TabGroups.All(cfg.Tabs))
         {
             tab.Advisor = null;
@@ -386,6 +392,7 @@ public static class ConfigMerge
         S(c => c.MainZoomAuto, (c, v) => c.MainZoomAuto = v),
         S(c => c.HideUnchecked, (c, v) => c.HideUnchecked = v),
         S(c => c.ShowWsl, (c, v) => c.ShowWsl = v),
+        S(c => c.TerminalLayout, (c, v) => c.TerminalLayout = v),
         S(c => c.ProjectSearchRoot, (c, v) => c.ProjectSearchRoot = v),
         S(c => c.AutoUpdateClis, (c, v) => c.AutoUpdateClis = v),
         S(c => c.ShowTabLogo, (c, v) => c.ShowTabLogo = v),

@@ -1839,6 +1839,27 @@ public sealed partial class MainViewModel : Observable, IDisposable
         }
     }
 
+    /// <summary>The user's preferred layout in the embedded terminal view (#399). Saved at once, like <see cref="HideUnchecked"/>.</summary>
+    public string TerminalLayout
+    {
+        get => BoosterAI.TerminalLayout.Normalize(_cfg.TerminalLayout);
+        set
+        {
+            var normalized = BoosterAI.TerminalLayout.Normalize(value);
+            if (normalized == _cfg.TerminalLayout) return;
+            _cfg.TerminalLayout = normalized;
+            Raise();
+            Save();
+        }
+    }
+
+    /// <summary>For screenshots (--fake-terminal-layout): sets the preferred layout in memory without writing config.json.</summary>
+    internal void SetSampleTerminalLayout(string layoutId)
+    {
+        _cfg.TerminalLayout = BoosterAI.TerminalLayout.Normalize(layoutId);
+        Raise(nameof(TerminalLayout));
+    }
+
     /// <summary>Hides and shows BoosterAI's Windows Terminal windows (#368); tests replace its window handling.</summary>
     internal TerminalHider TerminalHider { get; } = new();
 

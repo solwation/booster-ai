@@ -1,0 +1,644 @@
+using System.Diagnostics;
+using System.Text;
+using System.Text.Json;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
+using Avalonia.Headless;
+using Avalonia.Input;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
+using BoosterAI;
+using Xunit;
+
+namespace BoosterAI.Tests;
+
+/// <summary>
+/// Headless UI and end-to-end tests for multi-pane terminal layouts (#399): Layout dropdown (enabled/disabled by size),
+/// auto-adapt on shrink and restore on grow without overwriting the saved preference, unique tabs & swapping, Ctrl+Tab /
+/// Ctrl+PgUp/PgDn pane focus cycling, click-to-focus, Ctrl+Shift+A & compact pane controls, question notification focus,
+/// per-pane CLI size ownership & release, shared single timer fast-pace, and real bs_pty key-to-echo latency (1 pane vs 4 active panes).
+/// </summary>
+[Collection(ConfigFileCollection.Name)]
+public sealed class TerminalViewLayoutTests : IDisposable
+{
+    private readonly string _root = Directory.CreateTempSubdirectory("bs-termlayout-ui").FullName;
+    private readonly string _language = Loc.Language;
+    private readonly bool _focus = TerminalFocus.Supported, _hider = TerminalHider.Supported;
+    private readonly Xunit.Abstractions.ITestOutputHelper _output;
+
+    public TerminalViewLayoutTests(Xunit.Abstractions.ITestOutputHelper output)
+    {
+        _output = output;
+        ConfigStore.UseFile(Path.Combine(_root, "config.json"));
+        Loc.Use("sv");
+        TerminalFocus.Supported = true;
+    }
+
+    public void Dispose()
+    {
+        Loc.Use(_language);
+        TerminalFocus.Supported = _focus;
+        TerminalHider.Supported = _hider;
+        TestShell.StopLeftovers(_root);
+        TestFolder.Delete(_root);
+    }
+
+    private TabSession FakeMirrors(params (string Id, string Output)[] tabs)
+    {
+        var session = TabSession.Open(Path.Combine(_root, "session-" + Guid.NewGuid().ToString("N")[..6]));
+        foreach (var (id, output) in tabs)
+        {
+            File.WriteAllText(Path.Combine(session.Directory, id + ".log"), "1 start pid=1 starttime=1\n100 cli-start\n200 mirror-ready protocol=1\n");
+            File.WriteAllText(Path.Combine(session.Directory, TabMirror.ScreenFile(id)),
+                new MirrorHeader("s-" + id, 0, 80, 24, false, null, 0).Format() + output);
+        }
+        return session;
+    }
+
+    private static List<string> Drain(TabSession session, string id, int ms = 120)
+    {
+        var lines = new List<string>();
+        var path = Path.Combine(session.Directory, TabMirror.ControlFile(id));
+        var end = Environment.TickCount64 + ms;
+        while (Environment.TickCount64 < end)
+        {
+            if (File.Exists(path))
+            {
+                lines.AddRange(File.ReadAllLines(path));
+                File.Delete(path);
+            }
+            Thread.Sleep(5);
+        }
+        return lines;
+    }
+
+    private static void Settle(MainWindow window)
+    {
+        for (var i = 0; i < 4; i++)
+        {
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+            window.TerminalViewControl.Tick();
+            AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+        }
+    }
+
+    private static MainViewModel MakeSession(TabSession? session, int runningCount = 4, string layout = TerminalLayout.SingleId, bool hidden = true)
+    {
+        TerminalHider.Supported = hidden;
+        var vm = new MainViewModel(new AppConfig
+        {
+            ShowWsl = !hidden,
+            TerminalLayout = layout,
+            TabStatusChannel = true,
+            Notifications = false,
+            Tabs =
+            [
+                new() { Name = "Atlas", Directory = "/srv/atlas", Llm = "claude", Model = "claude-opus-5-5", Enabled = true },
+                new() { Name = "Boreal", Directory = "/srv/boreal", Llm = "codex", Enabled = true },
+                new() { Name = "Cirrus", Directory = "/srv/cirrus", Llm = "claude", Model = "claude-opus-5-5", Enabled = true },
+                new() { Name = "Delta", Directory = "/srv/delta", Llm = "agy", Enabled = true },
+            ],
+        });
+        vm.ShowNotification = (_, _, _) => { };
+        vm.TerminalHider.Find = _ => 0;
+        for (var i = 0; i < Math.Min(runningCount, vm.Tabs.Count); i++)
+        {
+            var t = vm.Tabs[i];
+            t.LaunchedAs = t.ToConfig(forLaunch: true);
+            t.Session = session;
+            var id = "tab" + (i + 1);
+            t.Track = session?.Track(id) ?? new TabTrack("/s/tab-lib.sh", "/s", id);
+            t.SetState(TabState.Running, null, activity: Activity.Idle);
+        }
+        return vm;
+    }
+
+    [Fact]
+    public void LayoutDropdownDisablesLayoutsThatDoNotFitAndPersistsChoice()
+    {
+        var (smallChoices, largeChoices, savedLayout, paneCount) = UiSession.Run(() =>
+        {
+            Loc.Use("sv");
+            var session = FakeMirrors(("tab1", "atlas"), ("tab2", "boreal"), ("tab3", "cirrus"), ("tab4", "delta"));
+            var vm = MakeSession(session);
+            var window = new MainWindow(vm) { Width = 1100, Height = 560 };
+            window.Show();
+            try
+            {
+                window.OpenTerminalView(vm.Tabs[0]);
+                Settle(window);
+                var small = window.TerminalViewControl.BuildLayoutChoices();
+
+                window.Width = 2040;
+                window.Height = 960;
+                Settle(window);
+                var large = window.TerminalViewControl.BuildLayoutChoices();
+
+                window.SetTerminalLayout(TerminalLayout.SplitHId);
+                Settle(window);
+                return (small, large, ConfigStore.Load().TerminalLayout, window.TerminalViewControl.PaneViews.Count);
+            }
+            finally { window.Close(); }
+        });
+
+        Assert.True(smallChoices.Single(c => c.Id == TerminalLayout.SingleId).IsEnabled);
+        Assert.All(smallChoices.Where(c => c.Id != TerminalLayout.SingleId), c =>
+        {
+            Assert.False(c.IsEnabled);
+            Assert.True(c.HasDisabledReason);
+        });
+        Assert.All(largeChoices, c => Assert.True(c.IsEnabled, c.Id));
+        Assert.Equal(TerminalLayout.SplitHId, savedLayout);
+        Assert.Equal(2, paneCount);
+    }
+
+    [Fact]
+    public void ShrinkingAdaptsLayoutKeepingFocusedPaneAndReleasesHiddenSizesAndGrowingRestores()
+    {
+        var session = FakeMirrors(("tab1", "atlas"), ("tab2", "boreal"), ("tab3", "cirrus"), ("tab4", "delta"));
+        var r = UiSession.Run(() =>
+        {
+            Loc.Use("sv");
+            var vm = MakeSession(session, layout: TerminalLayout.Grid2x2Id, hidden: true);
+            var window = new MainWindow(vm) { Width = 1500, Height = 960 };
+            window.Show();
+            try
+            {
+                window.OpenTerminalView(vm.Tabs[0]);
+                Settle(window);
+                var initialTabs = window.TerminalPaneModels.Select(m => m?.Tab?.Name).ToArray();
+                // Drain initial alive/size commands.
+                foreach (var id in new[] { "tab1", "tab2", "tab3", "tab4" }) Drain(session, id, 60);
+
+                // Focus pane 2 (Cirrus), then shrink to 2-pane width (too short for 2 rows).
+                window.TerminalViewControl.SetFocusedPane(2);
+                Settle(window);
+                window.Width = 1440;
+                window.Height = 700;
+                Settle(window);
+                var afterShrink2Layout = window.EffectiveTerminalLayout.Id;
+                var afterShrink2Tabs = window.TerminalPaneModels.Select(m => m?.Tab?.Name).ToArray();
+                var afterShrink2Focused = window.TerminalViewTab?.Name;
+                var releasedOn2 = (Boreal: Drain(session, "tab2", 80), Delta: Drain(session, "tab4", 80));
+
+                // Shrink further to default 1100x560 -> adapts to 1 pane showing Cirrus; Atlas releases size.
+                window.Width = 1100;
+                window.Height = 560;
+                Settle(window);
+                var afterShrink1Layout = window.EffectiveTerminalLayout.Id;
+                var afterShrink1Tab = window.TerminalViewTab?.Name;
+                var releasedOn1 = Drain(session, "tab1", 80);
+                var savedStill = vm.TerminalLayout;
+
+                // Grow back to 1500x960 -> automatically restores 2x2 with all 4 remembered tabs and no duplicates.
+                window.Width = 1500;
+                window.Height = 960;
+                Settle(window);
+                var restoredLayout = window.EffectiveTerminalLayout.Id;
+                var restoredTabs = window.TerminalPaneModels.Select(m => m?.Tab?.Name).ToArray();
+                var restoredFocused = window.TerminalViewTab?.Name;
+
+                return (initialTabs, afterShrink2Layout, afterShrink2Tabs, afterShrink2Focused, releasedOn2,
+                    afterShrink1Layout, afterShrink1Tab, releasedOn1, savedStill, restoredLayout, restoredTabs, restoredFocused);
+            }
+            finally { window.Close(); }
+        });
+
+        Assert.Equal(new string?[] { "Atlas", "Boreal", "Cirrus", "Delta" }, r.initialTabs);
+        Assert.Equal(TerminalLayout.SplitHId, r.afterShrink2Layout);
+        Assert.Equal(new string?[] { "Atlas", "Cirrus" }, r.afterShrink2Tabs);
+        Assert.Equal("Cirrus", r.afterShrink2Focused);
+        Assert.Contains("size release", r.releasedOn2.Boreal);
+        Assert.Contains("size release", r.releasedOn2.Delta);
+        Assert.Equal(TerminalLayout.SingleId, r.afterShrink1Layout);
+        Assert.Equal("Cirrus", r.afterShrink1Tab);
+        Assert.Contains("size release", r.releasedOn1);
+        Assert.Equal(TerminalLayout.Grid2x2Id, r.savedStill);
+        Assert.Equal(TerminalLayout.Grid2x2Id, r.restoredLayout);
+        Assert.Equal("Cirrus", r.restoredFocused);
+        Assert.Equal(4, r.restoredTabs.Distinct().Count());
+        Assert.Equal(new string?[] { "Atlas", "Boreal", "Cirrus", "Delta" }, r.restoredTabs.OrderBy(x => x).ToArray());
+    }
+
+    [Fact]
+    public void PickingAnAlreadyShownTabSwapsPanesDirectlyWithoutLosingStateOrDuplicating()
+    {
+        var session = FakeMirrors(("tab1", "atlas screen"), ("tab2", "boreal screen"), ("tab3", "cirrus screen"));
+        var r = UiSession.Run(() =>
+        {
+            Loc.Use("sv");
+            var vm = MakeSession(session, runningCount: 3, layout: TerminalLayout.SplitHId, hidden: true);
+            var window = new MainWindow(vm) { Width = 1440, Height = 820 };
+            window.Show();
+            try
+            {
+                window.OpenTerminalView(vm.Tabs[0]);
+                Settle(window);
+                var m0Before = window.TerminalPaneModels[0];
+                var m1Before = window.TerminalPaneModels[1];
+                Drain(session, "tab1", 60);
+                Drain(session, "tab2", 60);
+
+                // Pick Boreal (currently in pane 1) in pane 0 -> swap!
+                window.SwitchPaneTab(0, vm.Tabs[1]);
+                Settle(window);
+                var m0After = window.TerminalPaneModels[0];
+                var m1After = window.TerminalPaneModels[1];
+                var swappedSameObjects = ReferenceEquals(m0After, m1Before) && ReferenceEquals(m1After, m0Before);
+
+                // Pick Cirrus (not shown yet) in pane 1 -> replaces Atlas and releases Atlas's size.
+                window.SwitchPaneTab(1, vm.Tabs[2]);
+                Settle(window);
+                var afterReplace = window.TerminalPaneModels.Select(m => m?.Tab?.Name).ToArray();
+                var atlasReleased = Drain(session, "tab1", 100);
+                return (swappedSameObjects, m0After?.Tab?.Name, m1After?.Tab?.Name, afterReplace, atlasReleased);
+            }
+            finally { window.Close(); }
+        });
+
+        Assert.True(r.swappedSameObjects);
+        Assert.Equal("Boreal", r.Item2);
+        Assert.Equal("Atlas", r.Item3);
+        Assert.Equal(new string?[] { "Boreal", "Cirrus" }, r.afterReplace);
+        Assert.Contains("size release", r.atlasReleased);
+    }
+
+    [Fact]
+    public void FewerRunningTabsThanPanesLeavesCalmEmptyPlaceholdersAndTabRemovalIsGraceful()
+    {
+        var session = FakeMirrors(("tab1", "atlas"), ("tab2", "boreal"));
+        var (initial, emptyVisible, afterRemove, stillOpen) = UiSession.Run(() =>
+        {
+            Loc.Use("sv");
+            var vm = MakeSession(session, runningCount: 2, layout: TerminalLayout.Grid2x2Id, hidden: false);
+            var window = new MainWindow(vm) { Width = 1500, Height = 960 };
+            window.Show();
+            try
+            {
+                window.OpenTerminalView(vm.Tabs[0]);
+                Settle(window);
+                var initial = window.TerminalPaneModels.Select(m => m?.Tab?.Name).ToArray();
+                var emptyVisible = window.TerminalViewControl.PaneViews[2].FindControl<StackPanel>("EmptyState")!.IsVisible
+                    && window.TerminalViewControl.PaneViews[3].FindControl<StackPanel>("EmptyState")!.IsVisible;
+
+                // Removing Boreal clears pane 1 cleanly while Atlas stays live.
+                vm.Tabs.Remove(vm.Tabs[1]);
+                Settle(window);
+                return (initial, emptyVisible, window.TerminalPaneModels.Select(m => m?.Tab?.Name).ToArray(), window.TerminalViewControl.IsVisible);
+            }
+            finally { window.Close(); }
+        });
+
+        Assert.Equal(new string?[] { "Atlas", "Boreal", null, null }, initial);
+        Assert.True(emptyVisible);
+        Assert.Equal(new string?[] { "Atlas", null, null, null }, afterRemove);
+        Assert.True(stillOpen);
+    }
+
+    [Fact]
+    public void ShortcutsCyclePaneFocusInMultiPaneModeClickFocusesAndCtrlShiftWCloses()
+    {
+        var session = FakeMirrors(("tab1", "atlas"), ("tab2", "boreal"), ("tab3", "cirrus"), ("tab4", "delta"));
+        var r = UiSession.Run(() =>
+        {
+            Loc.Use("sv");
+            var vm = MakeSession(session, runningCount: 4, layout: TerminalLayout.Grid2x2Id, hidden: false);
+            var window = new MainWindow(vm) { Width = 1500, Height = 960 };
+            window.Show();
+            try
+            {
+                window.OpenTerminalView(vm.Tabs[0]);
+                Settle(window);
+                var view = window.TerminalViewControl;
+                var visited = new List<(int Pane, string? Tab, bool OnCanvas)>();
+                void Press(Key key, RawInputModifiers mods, PhysicalKey phys)
+                {
+                    window.KeyPress(key, mods, phys, null);
+                    Settle(window);
+                    var p = view.FocusedPaneIndex;
+                    visited.Add((p, window.TerminalViewTab?.Name, ReferenceEquals(window.FocusManager?.GetFocusedElement(), view.PaneViews[p].TerminalCanvas)));
+                }
+
+                // Forward wrap around 0 -> 1 -> 2 -> 3 -> 0 without leaving terminal view or changing pane tabs.
+                Press(Key.Tab, RawInputModifiers.Control, PhysicalKey.Tab);
+                Press(Key.PageDown, RawInputModifiers.Control, PhysicalKey.PageDown);
+                Press(Key.Tab, RawInputModifiers.Control, PhysicalKey.Tab);
+                Press(Key.PageDown, RawInputModifiers.Control, PhysicalKey.PageDown);
+                // Backward wrap 0 -> 3 -> 2.
+                Press(Key.Tab, RawInputModifiers.Control | RawInputModifiers.Shift, PhysicalKey.Tab);
+                Press(Key.PageUp, RawInputModifiers.Control, PhysicalKey.PageUp);
+
+                var paneTabsUnchanged = window.TerminalPaneModels.Select(m => m?.Tab?.Name).ToArray();
+
+                // Clicking inside pane 1 focuses pane 1.
+                var p1 = view.PaneViews[1].TerminalCanvas;
+                var at = p1.TranslatePoint(new Point(p1.Bounds.Width / 2, p1.Bounds.Height / 2), window)!.Value;
+                window.MouseDown(at, MouseButton.Left);
+                window.MouseUp(at, MouseButton.Left);
+                Settle(window);
+                var afterClick = (view.FocusedPaneIndex, view.PaneViews[1].IsPaneFocused, !view.PaneViews[2].IsPaneFocused, window.TerminalViewTab?.Name);
+
+                // Ctrl+Shift+A opens the focused pane's agent menu.
+                window.KeyPress(Key.A, RawInputModifiers.Control | RawInputModifiers.Shift, PhysicalKey.A, null);
+                Settle(window);
+                var agentMenuOpen = view.PaneViews[1].FindControl<Button>("AgentButton")!.Flyout!.IsOpen;
+                view.PaneViews[1].FindControl<Button>("AgentButton")!.Flyout!.Hide();
+                Settle(window);
+
+                // Ctrl+Shift+W closes the entire multi-pane view.
+                window.KeyPress(Key.W, RawInputModifiers.Control | RawInputModifiers.Shift, PhysicalKey.W, null);
+                Settle(window);
+                var closed = !view.IsVisible && window.MainPage.IsVisible && window.TerminalViewTab is null;
+                return (visited, paneTabsUnchanged, afterClick, agentMenuOpen, closed);
+            }
+            finally { window.Close(); }
+        });
+
+        Assert.Equal([(1, "Boreal", true), (2, "Cirrus", true), (3, "Delta", true), (0, "Atlas", true), (3, "Delta", true), (2, "Cirrus", true)], r.visited);
+        Assert.Equal(new string?[] { "Atlas", "Boreal", "Cirrus", "Delta" }, r.paneTabsUnchanged);
+        Assert.Equal((1, true, true, "Boreal"), r.afterClick);
+        Assert.True(r.agentMenuOpen);
+        Assert.True(r.closed);
+    }
+
+    [Fact]
+    public void PerPaneOwnsSizeSendsDistinctSizesAndReleasesOnShowWslOrCloseAndSharedTimerSpeedsUp()
+    {
+        var session = FakeMirrors(("tab1", "atlas"), ("tab2", "boreal"));
+        var r = UiSession.Run(() =>
+        {
+            Loc.Use("sv");
+            var vm = MakeSession(session, runningCount: 2, layout: TerminalLayout.SplitHId, hidden: true);
+            var window = new MainWindow(vm) { Width = 1440, Height = 820 };
+            window.Show();
+            try
+            {
+                window.OpenTerminalView(vm.Tabs[0]);
+                Settle(window);
+                var p0Sizes = Drain(session, "tab1", 120).Where(l => l.StartsWith("size ", StringComparison.Ordinal)).ToList();
+                var p1Sizes = Drain(session, "tab2", 120).Where(l => l.StartsWith("size ", StringComparison.Ordinal)).ToList();
+
+                // Typing in pane 1 speeds up the single shared timer.
+                var idlePace = window.TerminalViewControl.FastPace;
+                window.TerminalPaneModels[1]!.Send("x");
+                var fastPace = window.TerminalViewControl.FastPace;
+                Drain(session, "tab2", 80);
+
+                // Turning ShowWsl on (TerminalsHidden = false) releases size on BOTH panes.
+                vm.ShowWsl = true;
+                Settle(window);
+                var r0 = Drain(session, "tab1", 120);
+                var r1 = Drain(session, "tab2", 120);
+                return (p0Sizes, p1Sizes, idlePace, fastPace, r0, r1);
+            }
+            finally { window.Close(); }
+        });
+
+        Assert.Single(r.p0Sizes);
+        Assert.Single(r.p1Sizes);
+        Assert.Matches("^size [0-9]+ [0-9]+$", r.p0Sizes[0]);
+        Assert.Matches("^size [0-9]+ [0-9]+$", r.p1Sizes[0]);
+        Assert.False(r.idlePace);
+        Assert.True(r.fastPace);
+        Assert.Contains("size release", r.r0);
+        Assert.Contains("size release", r.r1);
+    }
+
+    [Fact]
+    public void QuestionNotificationInMultiPaneFocusesVisiblePaneOrSwitchesActivePane()
+    {
+        var r = UiSession.Run(() =>
+        {
+            Loc.Use("sv");
+            var session = new TabSession(Path.Combine(_root, "q-sessions"), DateTime.Now);
+            var vm = MakeSession(null, runningCount: 0, layout: TerminalLayout.SplitHId, hidden: false);
+            vm.Notifications = true;
+            foreach (var tab in vm.Tabs.Take(3))
+            {
+                tab.LaunchedAs = tab.ToConfig(forLaunch: true);
+                tab.Session = session;
+                tab.Track = session.NewTrack(statusChannel: true);
+                tab.SetState(TabState.Running, null, activity: Activity.Idle);
+            }
+            var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+            // Question on Boreal (will be visible in pane 1).
+            File.AppendAllText(Path.Combine(session.Directory, TabChannel.EventsFile(vm.Tabs[1].TrackId!)),
+                JsonSerializer.Serialize(new { v = 1, at = now + 100, kind = "question", id = "q1", text = "Pick env?", options = new[] { "dev", "prod" }, free = false }) + "\n");
+            vm.UpdateChannel(vm.Tabs[1], session.ReadChannel(vm.Tabs[1].TrackId!));
+
+            var window = new MainWindow(vm) { Width = 1440, Height = 820 };
+            window.Show();
+            try
+            {
+                window.OpenTerminalView(vm.Tabs[0]);
+                Settle(window);
+                // Pane 0 = Atlas (focused), Pane 1 = Boreal. Notification click focuses Pane 1 and its question.
+                window.OpenLatestQuestion();
+                Settle(window);
+                var view = window.TerminalViewControl;
+                var visibleFocusedPane = view.FocusedPaneIndex;
+                var visibleTabs = window.TerminalPaneModels.Select(m => m?.Tab?.Name).ToArray();
+                var inPane1Question = window.FocusManager?.GetFocusedElement() is Visual v1
+                    && view.PaneViews[1].FindControl<QuestionPanelView>("Questions")!.IsVisualAncestorOf(v1);
+
+                // Newer question on Cirrus (not currently visible in either pane) -> switches focused pane (1) to Cirrus and focuses its question.
+                File.AppendAllText(Path.Combine(session.Directory, TabChannel.EventsFile(vm.Tabs[2].TrackId!)),
+                    JsonSerializer.Serialize(new { v = 1, at = now + 500, kind = "question", id = "q2", text = "Run deploy?", options = new[] { "yes", "no" }, free = false }) + "\n");
+                vm.UpdateChannel(vm.Tabs[2], session.ReadChannel(vm.Tabs[2].TrackId!));
+                window.OpenLatestQuestion();
+                Settle(window);
+                var switchedTabs = window.TerminalPaneModels.Select(m => m?.Tab?.Name).ToArray();
+                var inCirrusQuestion = window.FocusManager?.GetFocusedElement() is Visual v2
+                    && view.PaneViews[1].FindControl<QuestionPanelView>("Questions")!.IsVisualAncestorOf(v2);
+
+                return (visibleFocusedPane, visibleTabs, inPane1Question, switchedTabs, inCirrusQuestion);
+            }
+            finally { window.Close(); }
+        });
+
+        Assert.Equal(1, r.visibleFocusedPane);
+        Assert.Equal(new string?[] { "Atlas", "Boreal" }, r.visibleTabs);
+        Assert.True(r.inPane1Question);
+        Assert.Equal(new string?[] { "Atlas", "Cirrus" }, r.switchedTabs);
+        Assert.True(r.inCirrusQuestion);
+    }
+
+    [Fact]
+    public void CompactPaneControlsSupportContextCommandAndAgentPick()
+    {
+        var r = UiSession.Run(() =>
+        {
+            Loc.Use("sv");
+            var vm = MakeSession(null, runningCount: 2, layout: TerminalLayout.SplitHId, hidden: false);
+            var atlas = vm.Tabs[0];
+            atlas.SetState(TabState.Running, null, activity: Activity.Busy);
+            atlas.RefreshInputState(new TabLog(42, 1, true, null, false, Activity: Activity.Busy) { CliStartAt = 5, MirrorProtocol = TabMirror.Protocol }, DateTime.UtcNow);
+            var window = new MainWindow(vm) { Width = 1440, Height = 820 };
+            window.Show();
+            try
+            {
+                window.OpenTerminalView(atlas, t => new TerminalViewModel(t, () => null));
+                Settle(window);
+                var pane = window.TerminalViewControl.PaneViews[0];
+                var click = pane.ClickContext(ContextCommand.CompactKind);
+                Settle(window);
+                var queued = pane.AnswerContext(ContextCommand.Choice.WhenIdle);
+                Settle(window);
+                var waiting = atlas.PendingContext?.Kind;
+                var cancel = pane.ClickContext(ContextCommand.CompactKind);
+                Settle(window);
+
+                var otherModel = atlas.Models.First(m => m != atlas.Model);
+                var asked = 0;
+                window.TerminalViewControl.ChangeRequested += _ => asked++;
+                pane.Pick(null, otherModel);
+                Settle(window);
+                return (click, queued, waiting, cancel, atlas.PendingContext, atlas.Model == otherModel, asked);
+            }
+            finally { window.Close(); }
+        });
+
+        Assert.Equal(TerminalViewModel.ContextClick.Ask, r.click);
+        Assert.True(r.queued);
+        Assert.Equal(ContextCommand.CompactKind, r.waiting);
+        Assert.Equal(TerminalViewModel.ContextClick.Cancelled, r.cancel);
+        Assert.Null(r.PendingContext);
+        Assert.True(r.Item6);
+        Assert.Equal(1, r.asked);
+    }
+
+    private static bool CanRunRealTab => OperatingSystem.IsLinux() && File.Exists("/usr/bin/script") && OnPath("python3");
+    private static bool OnPath(string exe) =>
+        (Environment.GetEnvironmentVariable("PATH") ?? "").Split(':').Any(d => File.Exists(Path.Combine(d, exe)));
+
+    private (TabSession Session, TabTrack Track, Process Process) StartCatOrChatterTab(TabSession session, bool chatter)
+    {
+        var track = session.NewTrack()!;
+        var tab = new TabConfig { Llm = "codex", Directory = session.Directory };
+        var script = chatter
+            ? "import sys, time\ni = 0\nwhile True:\n    sys.stdout.write(f'chatter line {i:06d} ' + 'x'*50 + '\\r\\n')\n    sys.stdout.flush()\n    i += 1\n    time.sleep(0.02)\n"
+            : null;
+        string body;
+        if (script is not null)
+        {
+            var py = Path.Combine(session.Directory, track.Id + "_chatter.py");
+            File.WriteAllText(py, script);
+            body = "codex() { python3 " + Launcher.Quote(py) + "\n}\nexport -f codex\n" + Launcher.TabScript(tab, track: track);
+        }
+        else
+        {
+            body = "codex() { cat\n}\nexport -f codex\n" + Launcher.TabScript(tab, track: track);
+        }
+        var psi = new ProcessStartInfo("script") { RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true };
+        psi.ArgumentList.Add("-qefc");
+        psi.ArgumentList.Add("stty rows 24 cols 80 && bash --noprofile --norc -ic '" + body.Replace("'", "'\\''") + "'");
+        psi.ArgumentList.Add("/dev/null");
+        TestShell.Configure(psi, _root);
+        var process = Process.Start(psi)!;
+        _ = process.StandardOutput.ReadToEndAsync();
+        _ = process.StandardError.ReadToEndAsync();
+        return (session, track, process);
+    }
+
+    /// <summary>
+    /// #385 parity with 4 active panes (#399): measures real key-to-echo latency on Linux using real bs_pty + cat for 1 pane
+    /// vs 4 simultaneous active panes where the other 3 panes continuously produce output at 50 lines/sec, driven by one shared
+    /// 10 ms typing-pace loop.
+    /// </summary>
+    [Fact]
+    public void RealKeyToEchoLatencyStaysFastWithFourSimultaneousActivePanes()
+    {
+        if (!CanRunRealTab) return;
+        var session = new TabSession(Path.Combine(_root, "lat-sessions"), DateTime.UtcNow);
+        var procs = new List<Process>();
+        try
+        {
+            var (_, catTrack, catProc) = StartCatOrChatterTab(session, chatter: false);
+            procs.Add(catProc);
+            Assert.True(SpinWait.SpinUntil(() => session.Mirror(catTrack.Id) is not null, 30000));
+
+            using var catView = new TerminalViewModel(null, () => session.Mirror(catTrack.Id));
+            // Attach first (Look() opens the mirror on the first Poll), then warm up bs_pty fast poll.
+            Assert.True(SpinWait.SpinUntil(() => { catView.Poll(); return catView.IsLive; }, 8000));
+            var warmEnd = Environment.TickCount64 + 8000;
+            catView.Send("W\r");
+            while (Environment.TickCount64 < warmEnd && !catView.Emulator.ScreenText().Contains("W"))
+            {
+                catView.Poll();
+                Thread.Sleep(10);
+            }
+            Assert.Contains("W", catView.Emulator.ScreenText());
+
+            double MeasureMedian(IReadOnlyList<TerminalViewModel> allPanes, TerminalViewModel target, string prefix)
+            {
+                var samples = new List<double>();
+                for (var i = 0; i < 9; i++)
+                {
+                    var marker = $"{prefix}{i}";
+                    var start = Stopwatch.GetTimestamp();
+                    target.Send(marker + "\r");
+                    var deadline = Environment.TickCount64 + 5000;
+                    var seen = false;
+                    while (Environment.TickCount64 < deadline)
+                    {
+                        foreach (var p in allPanes) p.Poll();
+                        if (target.Emulator.ScreenText().Contains(marker)) { seen = true; break; }
+                        Thread.Sleep(10);
+                    }
+                    Assert.True(seen, $"Echo for {marker} timed out");
+                    samples.Add(Stopwatch.GetElapsedTime(start).TotalMilliseconds);
+                    Thread.Sleep(25);
+                }
+                samples.Sort();
+                return samples[samples.Count / 2];
+            }
+
+            var onePaneMs = MeasureMedian([catView], catView, "S");
+
+            // Now start 3 noisy chatter panes producing continuous output simultaneously.
+            var noisyViews = new List<TerminalViewModel>();
+            try
+            {
+                for (var i = 0; i < 3; i++)
+                {
+                    var (_, t, p) = StartCatOrChatterTab(session, chatter: true);
+                    procs.Add(p);
+                    Assert.True(SpinWait.SpinUntil(() => session.Mirror(t.Id) is not null, 30000));
+                    var v = new TerminalViewModel(null, () => session.Mirror(t.Id));
+                    noisyViews.Add(v);
+                }
+                // Confirm all 3 noisy panes are actively streaming output.
+                Assert.True(SpinWait.SpinUntil(() =>
+                {
+                    foreach (var v in noisyViews) v.Poll();
+                    return noisyViews.All(v => v.Emulator.ScreenText().Contains("chatter line"));
+                }, 10000));
+
+                var allFour = new List<TerminalViewModel> { catView };
+                allFour.AddRange(noisyViews);
+                var fourPaneMs = MeasureMedian(allFour, catView, "M");
+                _output.WriteLine($"Key-to-echo median latency (real bs_pty + cat): 1 pane = {onePaneMs:F1} ms, 4 active panes (3 streaming) = {fourPaneMs:F1} ms");
+                Assert.True(fourPaneMs < 150, $"Expected fast echo with 4 active panes, got {fourPaneMs:F1} ms");
+            }
+            finally
+            {
+                foreach (var v in noisyViews) v.Dispose();
+            }
+        }
+        finally
+        {
+            foreach (var p in procs)
+            {
+                try
+                {
+                    if (!p.HasExited) p.Kill(entireProcessTree: true);
+                    p.WaitForExit(5000);
+                }
+                catch { }
+                p.Dispose();
+            }
+        }
+    }
+}
