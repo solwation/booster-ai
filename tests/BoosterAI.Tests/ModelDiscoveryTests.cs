@@ -92,7 +92,7 @@ public sealed class ModelListChangeUiTests : IDisposable
     public void Dispose()
     {
         Catalog.SetDiscovered(new Dictionary<string, string[]>());
-        Directory.Delete(_root, recursive: true);
+        TestFolder.Delete(_root);
     }
 
     [Fact]

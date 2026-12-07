@@ -33,7 +33,7 @@ public sealed class ClipboardPasteTests : IDisposable
         Loc.Use(_language);
         TerminalHider.Supported = _hider;
         TerminalFocus.Supported = _focus;
-        Directory.Delete(_root, recursive: true);
+        TestFolder.Delete(_root);
     }
 
     [Theory]

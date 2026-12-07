@@ -27,7 +27,7 @@ public sealed class HandoffTests : IDisposable
     {
         Loc.Use(_language);
         TestShell.StopLeftovers(_root);
-        Directory.Delete(_root, recursive: true);
+        TestFolder.Delete(_root);
     }
 
     private static string Json(object o) => JsonSerializer.Serialize(o);

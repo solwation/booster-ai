@@ -30,7 +30,7 @@ public sealed class UsageDetailTests : IDisposable
     public void Dispose()
     {
         Loc.Use(_language);
-        Directory.Delete(_root, recursive: true);
+        TestFolder.Delete(_root);
     }
 
     /// <summary>Atlas (claude) and Boreal (codex) run, then <paramref name="extra"/> idle claude rows to make the list scroll.</summary>

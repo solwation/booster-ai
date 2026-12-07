@@ -54,7 +54,7 @@ internal static class TestConfig
         ConfigStore.OnBlocked = path => Blocks.Record(path, _probing);
         AppDomain.CurrentDomain.ProcessExit += (_, _) =>
         {
-            try { Directory.Delete(Root, recursive: true); }
+            try { TestFolder.Delete(Root); }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         };
     }

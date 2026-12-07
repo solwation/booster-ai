@@ -20,7 +20,7 @@ public class ZoomSaveTests : IDisposable
         ConfigStore.Save(new AppConfig { Tabs = [new TabConfig { Name = "Alpha" }] });
     }
 
-    public void Dispose() => Directory.Delete(_root, recursive: true);
+    public void Dispose() => TestFolder.Delete(_root);
 
     private static MainViewModel Started() => new(ConfigStore.Load());
 

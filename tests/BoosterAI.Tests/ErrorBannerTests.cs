@@ -13,7 +13,7 @@ public sealed class ErrorBannerTests : IDisposable
         ConfigStore.UseFile(Path.Combine(_root, "config.json"));
     }
 
-    public void Dispose() => Directory.Delete(_root, recursive: true);
+    public void Dispose() => TestFolder.Delete(_root);
 
     public static TheoryData<ErrorKind> Kinds() => [.. Enum.GetValues<ErrorKind>()];
 

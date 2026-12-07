@@ -18,7 +18,7 @@ public class UnsavedChangesTests : IDisposable
     public void Dispose()
     {
         WslConfigFile.UseCustomPath(null);
-        Directory.Delete(_root, true);
+        TestFolder.Delete(_root);
     }
 
     private AppConfig _cfg = new();

@@ -16,7 +16,7 @@ public sealed class StartProgressTests : IDisposable
         ConfigStore.UseFile(Path.Combine(_root, "config.json"));
     }
 
-    public void Dispose() => Directory.Delete(_root, recursive: true);
+    public void Dispose() => TestFolder.Delete(_root);
 
     private static MainViewModel Vm(string name) => new(new AppConfig
     {

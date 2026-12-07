@@ -7,7 +7,7 @@ public class AutoCompactModeTests : IDisposable
 {
     private readonly string _root = Directory.CreateTempSubdirectory("booster-compact-mode-").FullName;
     public AutoCompactModeTests() => ConfigStore.UseFile(Path.Combine(_root, "config.json"));
-    public void Dispose() => Directory.Delete(_root, true);
+    public void Dispose() => TestFolder.Delete(_root);
     private static AutoCompactSetting Manual(string cli = "claude", string model = "claude-sonnet-5-5") =>
         new() { Cli = cli, Model = model, Mode = "custom", CustomTokens = 123000, ContextTokens = 1000000 };
     private static void Select(MainViewModel vm, string mode) => vm.SelectedCompactMode = vm.CompactGlobalModes.Single(m => m.Id == mode);

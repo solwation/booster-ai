@@ -15,7 +15,7 @@ public sealed class RowErrorTests : IDisposable
         ConfigStore.UseFile(Path.Combine(_root, "config.json"));
     }
 
-    public void Dispose() => Directory.Delete(_root, recursive: true);
+    public void Dispose() => TestFolder.Delete(_root);
 
     private static MainViewModel Two() => new(new AppConfig { Tabs = [
         new TabConfig { Name = "Atlas", Llm = "claude", Directory = "~/atlas", Enabled = true },

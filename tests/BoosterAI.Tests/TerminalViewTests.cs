@@ -39,7 +39,7 @@ public sealed class TerminalViewTests : IDisposable
         TerminalFocus.Supported = _focus;
         TerminalHider.Supported = _hider;
         TestShell.StopLeftovers(_root);
-        Directory.Delete(_root, recursive: true);
+        TestFolder.Delete(_root);
     }
 
     /// <summary>A session whose tab1 has a mirror: a log with mirror-ready and a screen file holding <paramref name="output"/>.</summary>

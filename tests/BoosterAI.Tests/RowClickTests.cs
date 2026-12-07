@@ -35,7 +35,7 @@ public sealed class RowClickTests : IDisposable
     {
         Loc.Use(_language);
         TerminalFocus.Supported = _supported;
-        Directory.Delete(_root, recursive: true);
+        TestFolder.Delete(_root);
     }
 
     /// <summary>

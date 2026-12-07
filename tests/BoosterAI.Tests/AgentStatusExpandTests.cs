@@ -27,7 +27,7 @@ public sealed class AgentStatusExpandTests : IDisposable
     public void Dispose()
     {
         Loc.Use(_language);
-        Directory.Delete(_root, recursive: true);
+        TestFolder.Delete(_root);
     }
 
     /// <summary>Atlas with subtab Atlas-api, and Boreal outside any group; all running with the status channel on.</summary>

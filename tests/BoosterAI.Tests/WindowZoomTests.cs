@@ -115,7 +115,7 @@ public sealed class WindowZoomUiTests : IDisposable
     public void Dispose()
     {
         Loc.Use(_language);
-        Directory.Delete(_root, recursive: true);
+        TestFolder.Delete(_root);
     }
 
     private static MainViewModel Vm(int zoom, bool auto = true) => new(new AppConfig

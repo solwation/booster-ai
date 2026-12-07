@@ -24,7 +24,7 @@ public sealed class MonthlyCreditsTests : IDisposable
     public void Dispose()
     {
         Loc.Use(_language);
-        Directory.Delete(_root, recursive: true);
+        TestFolder.Delete(_root);
     }
 
     private static string Read(string result) => "banner\n" + CodexResets.Marker + "{\"result\":" + result + "}\n";

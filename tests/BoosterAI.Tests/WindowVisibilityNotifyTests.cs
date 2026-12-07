@@ -11,7 +11,7 @@ public sealed class WindowVisibilityNotifyTests : IDisposable
 
     public WindowVisibilityNotifyTests() => ConfigStore.UseFile(Path.Combine(_root, "config.json"));
 
-    public void Dispose() => Directory.Delete(_root, recursive: true);
+    public void Dispose() => TestFolder.Delete(_root);
 
     // Decision matrix: kind x (focused, visible). Visible = shown, not minimized, not fully covered.
     [Theory]

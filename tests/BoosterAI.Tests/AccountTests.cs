@@ -20,7 +20,7 @@ public sealed class AccountTests : IDisposable
     public void Dispose()
     {
         TestShell.StopLeftovers(_root);
-        Directory.Delete(_root, recursive: true);
+        TestFolder.Delete(_root);
     }
 
     private static TabConfig Tab(string llm, string account, string? dir, string directory = "~/proj") =>

@@ -15,7 +15,7 @@ public sealed class TerminalWindowsTests : IDisposable
         ConfigStore.UseFile(Path.Combine(_root, "config.json"));
     }
 
-    public void Dispose() => Directory.Delete(_root, recursive: true);
+    public void Dispose() => TestFolder.Delete(_root);
 
     private sealed class FakeWindows
     {

@@ -19,7 +19,7 @@ public sealed class StatusDotTests : IDisposable
         ConfigStore.UseFile(Path.Combine(_root, "config.json"));
     }
 
-    public void Dispose() => Directory.Delete(_root, recursive: true);
+    public void Dispose() => TestFolder.Delete(_root);
 
     private static TabViewModel Tab() =>
         new MainViewModel(new AppConfig { Tabs = [new TabConfig { Name = "Atlas", Directory = "/srv/atlas", Enabled = true }] }).Tabs[0];

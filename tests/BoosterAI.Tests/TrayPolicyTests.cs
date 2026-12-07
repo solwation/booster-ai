@@ -44,7 +44,7 @@ public sealed class TrayRestoreTests : IDisposable
     public void Dispose()
     {
         ConfigStore.UseFile(_previousConfig);
-        Directory.Delete(_root, recursive: true);
+        TestFolder.Delete(_root);
     }
 
     [Theory]

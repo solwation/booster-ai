@@ -23,7 +23,7 @@ public sealed class ResumeContextTests : IDisposable
     {
         Loc.Use(_language);
         TestShell.StopLeftovers(_root);
-        Directory.Delete(_root, recursive: true);
+        TestFolder.Delete(_root);
     }
 
     private string Store => Path.Combine(_root, "resume");

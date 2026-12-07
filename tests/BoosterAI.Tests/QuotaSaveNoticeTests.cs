@@ -21,7 +21,7 @@ public sealed class QuotaSaveNoticeTests : IDisposable
     public void Dispose()
     {
         Loc.Use(_language);
-        Directory.Delete(_root, recursive: true);
+        TestFolder.Delete(_root);
     }
 
     private static AccountLimits Limits(double sessionUsed, DateTimeOffset? reset = null, double weekUsed = 40) =>

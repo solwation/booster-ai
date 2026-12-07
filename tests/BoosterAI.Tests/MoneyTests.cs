@@ -32,7 +32,7 @@ public sealed class MoneyTests : IDisposable
         Loc.Use(_language);
         Money.Currency = _currency;
         Money.Rates = _rates;
-        Directory.Delete(_root, recursive: true);
+        TestFolder.Delete(_root);
     }
 
     private const string EcbXml = """

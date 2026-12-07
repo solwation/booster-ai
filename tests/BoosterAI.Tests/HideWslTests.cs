@@ -22,7 +22,7 @@ public sealed class HideWslTests : IDisposable
     public void Dispose()
     {
         TerminalHider.Supported = _supported;
-        Directory.Delete(_root, recursive: true);
+        TestFolder.Delete(_root);
     }
 
     /// <summary>Windows as the hider sees them; locked, since <see cref="TerminalHider.Watch"/> looks from another thread.</summary>

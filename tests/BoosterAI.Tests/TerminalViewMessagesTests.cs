@@ -32,7 +32,7 @@ public sealed class TerminalViewMessagesTests : IDisposable
     {
         Loc.Use(_language);
         TerminalHider.Supported = _hider;
-        Directory.Delete(_root, recursive: true);
+        TestFolder.Delete(_root);
     }
 
     private static long Now => DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();

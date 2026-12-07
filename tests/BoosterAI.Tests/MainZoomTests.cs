@@ -96,7 +96,7 @@ public sealed class MainZoomSaveTests : IDisposable
     public void Dispose()
     {
         Loc.Use(_language);
-        Directory.Delete(_root, recursive: true);
+        TestFolder.Delete(_root);
     }
 
     private static MainViewModel Started() => new(ConfigStore.Load());
@@ -187,7 +187,7 @@ public sealed class MainZoomWindowTests : IDisposable
     public void Dispose()
     {
         Loc.Use(_language);
-        Directory.Delete(_root, recursive: true);
+        TestFolder.Delete(_root);
     }
 
     private static T Run<T>(int zoom, Func<MainWindow, MainViewModel, T> work) => UiSession.Run(() =>

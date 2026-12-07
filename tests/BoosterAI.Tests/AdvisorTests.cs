@@ -19,7 +19,7 @@ public sealed class AdvisorTests : IDisposable
     private readonly string _root = Directory.CreateTempSubdirectory("bs-advisor-").FullName;
 
     public AdvisorTests() => ConfigStore.UseFile(Path.Combine(_root, "config.json"));
-    public void Dispose() => Directory.Delete(_root, recursive: true);
+    public void Dispose() => TestFolder.Delete(_root);
 
     /// <summary>An old (#180) config: projects as (agent, advisor, subtab agents).</summary>
     private static string OldConfig(bool showAdvisor, params (string Llm, string? Advisor, string[] SubTabs)[] projects)

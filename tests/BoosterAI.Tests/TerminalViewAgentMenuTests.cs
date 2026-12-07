@@ -24,7 +24,7 @@ public sealed class TerminalViewAgentMenuTests : IDisposable
     public void Dispose()
     {
         Loc.Use(_language);
-        Directory.Delete(_root, recursive: true);
+        TestFolder.Delete(_root);
     }
 
     private static MainViewModel Session(bool running)

@@ -14,7 +14,7 @@ public sealed class ModelMemoryTests : IDisposable
         ConfigStore.UseFile(Path.Combine(_root, "config.json"));
     }
 
-    public void Dispose() => Directory.Delete(_root, recursive: true);
+    public void Dispose() => TestFolder.Delete(_root);
 
     private static MainViewModel Vm(params TabConfig[] tabs) => new(new AppConfig { Tabs = [.. tabs], Accounts = [Work] });
 

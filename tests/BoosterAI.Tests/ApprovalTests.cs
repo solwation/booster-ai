@@ -14,7 +14,7 @@ public sealed class ApprovalTests : IDisposable
 
     public ApprovalTests() => ConfigStore.UseFile(Path.Combine(_root, "config.json"));
 
-    public void Dispose() => Directory.Delete(_root, recursive: true);
+    public void Dispose() => TestFolder.Delete(_root);
 
     private static string Input(string message) => Convert.ToBase64String(Encoding.UTF8.GetBytes(
         JsonSerializer.Serialize(new { hook_event_name = "Notification", message, notification_type = "permission_prompt" })));

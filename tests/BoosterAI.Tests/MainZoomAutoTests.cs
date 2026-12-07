@@ -143,7 +143,7 @@ public sealed class MainZoomAutoSettingTests : IDisposable
     public void Dispose()
     {
         Loc.Use(_language);
-        Directory.Delete(_root, recursive: true);
+        TestFolder.Delete(_root);
     }
 
     private static MainViewModel Started() => new(ConfigStore.Load());
@@ -299,7 +299,7 @@ public sealed class MainZoomAutoWindowTests : IDisposable
     public void Dispose()
     {
         Loc.Use(_language);
-        Directory.Delete(_root, recursive: true);
+        TestFolder.Delete(_root);
     }
 
     private static void Settle(Window window)

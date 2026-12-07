@@ -21,7 +21,7 @@ public sealed class ExitTests : IDisposable
     public void Dispose()
     {
         TerminalHider.Supported = _supported;
-        Directory.Delete(_root, recursive: true);
+        TestFolder.Delete(_root);
     }
 
     /// <summary>Two running tabs in one session window, as a Start leaves them; nothing runs for real.</summary>

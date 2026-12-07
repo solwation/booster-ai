@@ -17,7 +17,7 @@ public sealed class RestartingTests : IDisposable
         ConfigStore.UseFile(Path.Combine(_root, "config.json"));
     }
 
-    public void Dispose() => Directory.Delete(_root, recursive: true);
+    public void Dispose() => TestFolder.Delete(_root);
 
     private (MainViewModel Vm, TabViewModel Row, TabSession Session) Changed()
     {

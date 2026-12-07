@@ -26,7 +26,7 @@ public sealed class AgentBoxPeekTests : IDisposable
     public void Dispose()
     {
         Loc.Use(_language);
-        Directory.Delete(_root, recursive: true);
+        TestFolder.Delete(_root);
     }
 
     /// <summary>Whether a pointer can reach <paramref name="visual"/> through every ancestor up to <paramref name="top"/>.</summary>

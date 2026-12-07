@@ -27,7 +27,7 @@ public sealed class CreditsTests : IDisposable
     public void Dispose()
     {
         Loc.Use(_language);
-        Directory.Delete(_root, recursive: true);
+        TestFolder.Delete(_root);
     }
 
     /// <summary>Codex's report from the issue: only a weekly window, at exactly 100 %, and the given credits.</summary>
