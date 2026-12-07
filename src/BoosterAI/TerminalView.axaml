@@ -9,13 +9,12 @@
        (#386), answered in place; the keyboard stays with the terminal until the question is clicked, and goes back after the answer. -->
   <Grid RowDefinitions="Auto,*,Auto,Auto">
     <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto" Margin="0,0,0,14">
-      <Button x:Name="BackButton" Grid.Column="0" Classes="main-action secondary" Padding="12,8" VerticalAlignment="Center" Margin="0,0,18,0"
+      <!-- #401: a square icon-only button at the header's top left, in line with the title's top; the tooltip and automation name keep the word. -->
+      <Button x:Name="BackButton" Grid.Column="0" Classes="main-action secondary" Padding="0" Width="32" Height="32" VerticalAlignment="Top" Margin="0,0,10,0"
+              HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
               Click="OnBack" ToolTip.Tip="{local:T terminal.back.tip}" AutomationProperties.Name="{local:T terminal.back}">
-        <StackPanel Orientation="Horizontal" Spacing="8">
-          <Path Data="{StaticResource BackIcon}" Width="16" Height="16" Stretch="None" StrokeThickness="1.5"
-                StrokeLineCap="Round" StrokeJoin="Round" Stroke="{DynamicResource TextBrush}" VerticalAlignment="Center" />
-          <TextBlock Text="{local:T terminal.back}" />
-        </StackPanel>
+        <Path Data="{StaticResource BackIcon}" Width="16" Height="16" Stretch="None" StrokeThickness="1.5"
+              StrokeLineCap="Round" StrokeJoin="Round" Stroke="{DynamicResource TextBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
       </Button>
       <Grid Grid.Column="1" ColumnDefinitions="4,*" VerticalAlignment="Center">
         <!-- The tab's colour stripe, as at the left of its row in the main window (#382); a subtab has its project's colour. -->
