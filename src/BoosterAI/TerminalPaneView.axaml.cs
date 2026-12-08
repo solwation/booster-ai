@@ -240,6 +240,9 @@ public partial class TerminalPaneView : UserControl
         Dispatcher.UIThread.Post(() => (AgentList.SelectedItem is { } item ? AgentList.ContainerFromItem(item) as Control : null)?.Focus(NavigationMethod.Tab));
     }
 
+    private void OnAgentMenuOpened(object? sender, EventArgs e) => AgentButton.Classes.Set("open", true);
+    private void OnAgentMenuClosed(object? sender, EventArgs e) => AgentButton.Classes.Set("open", false);
+
     private void OnAgentPicked(object? sender, SelectionChangedEventArgs e)
     {
         if (!_picking && AgentList.SelectedItem is AgentChoice choice) Pick(choice, null);

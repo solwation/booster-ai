@@ -31,8 +31,8 @@
               </ComboBox.ItemTemplate>
             </ComboBox>
 
-            <!-- Compact agent / account / model menu button (icon, account pill when multiple accounts, model or agent name, chevron). -->
-            <Button x:Name="AgentButton" Grid.Column="2" Classes="agent-info pane-agent" Margin="0,0,6,0"
+            <!-- Compact quiet agent / account / model dropdown button (#407: frame and chevron appear on hover, focus or while open). -->
+            <Button x:Name="AgentButton" Grid.Column="2" Classes="agent-info pane-agent quiet" Margin="0,0,6,0"
                     ToolTip.Tip="{local:T terminal.agent.tip}" AutomationProperties.Name="{Binding AgentModelText, FallbackValue=''}">
               <StackPanel Orientation="Horizontal" Spacing="4">
                 <local:AgentIcon x:Name="AgentIconView" Cli="{Binding Tab.Llm, FallbackValue=''}" Width="14" Height="14" VerticalAlignment="Center"
@@ -44,11 +44,11 @@
                            TextTrimming="CharacterEllipsis" VerticalAlignment="Center" IsVisible="{Binding HasModel, FallbackValue=False}" />
                 <TextBlock x:Name="AgentNameText" Classes="caption detail-value" Text="{Binding AgentName, FallbackValue=''}" MaxWidth="100"
                            TextTrimming="CharacterEllipsis" VerticalAlignment="Center" IsVisible="{Binding !HasModel, FallbackValue=False}" />
-                <Path Data="M3,6 L8,11 L13,6" Width="9" Height="9" Stretch="Uniform" StrokeThickness="1.5" StrokeLineCap="Round" StrokeJoin="Round"
+                <Path x:Name="AgentChevron" Classes="agent-chevron" Data="M3,6 L8,11 L13,6" Width="9" Height="9" Stretch="Uniform" StrokeThickness="1.5" StrokeLineCap="Round" StrokeJoin="Round"
                       Stroke="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
               </StackPanel>
               <Button.Flyout>
-                <Flyout Placement="BottomEdgeAlignedLeft" Opening="OnAgentMenuOpening">
+                <Flyout Placement="BottomEdgeAlignedLeft" Opening="OnAgentMenuOpening" Opened="OnAgentMenuOpened" Closed="OnAgentMenuClosed">
                   <StackPanel x:Name="AgentMenuPanel" Spacing="6" MinWidth="240" MaxWidth="360">
                     <TextBlock Classes="muted caption" Text="{local:T col.llm}" />
                     <ListBox x:Name="AgentList" Classes="agent-menu" AutomationProperties.Name="{local:T col.llm}" SelectionChanged="OnAgentPicked">

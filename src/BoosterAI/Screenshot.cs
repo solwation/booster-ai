@@ -446,9 +446,9 @@ internal static class Screenshot
         try
         {
         Dispatcher.UIThread.RunJobs();
-        // --fake-box-hover [N] / --fake-box-focus [N] (#317, #406): in the main list, the quiet boxes of the Nth visible row show their
-        // frame and chevron as under the pointer (all three boxes) or with keyboard focus (the Model box); in multi-pane terminal mode,
-        // the Nth visible pane's quiet tab switcher does, since a headless render has neither pointer hover nor focus.
+        // --fake-box-hover [N] / --fake-box-focus [N] (#317, #406, #407): in the main list, the quiet boxes of the Nth visible row show
+        // their frame and chevron as under the pointer (all three boxes) or with keyboard focus (the Model box); in multi-pane terminal
+        // mode, the Nth visible pane's quiet tab switcher and agent/model button do; in 1-pane terminal mode, the agent/model button does.
         foreach (var (boxRow, cls) in new[] { (o.FakeBoxHover, "hot"), (o.FakeBoxFocus, "kbd") })
             if (boxRow is { } n0)
             {
@@ -457,8 +457,15 @@ internal static class Screenshot
                     foreach (var box in rowGrid.GetVisualDescendants().OfType<ComboBox>().Where(c => c.Classes.Contains("quiet")
                         && (cls == "hot" || (!c.Classes.Contains("agent-choice") && !c.Classes.Contains("start-command")))))
                         box.Classes.Add(cls);
-                else if (window.GetVisualDescendants().OfType<ComboBox>().Where(c => c.Classes.Contains("pane-tab-switch") && c.Classes.Contains("quiet") && c.IsEffectivelyVisible).ElementAtOrDefault(n0) is { } paneBox)
-                    paneBox.Classes.Add(cls);
+                else if (window.GetVisualDescendants().OfType<TerminalPaneView>().Where(p => p.IsEffectivelyVisible).ElementAtOrDefault(n0) is { } pane)
+                {
+                    if (cls == "hot" && pane.FindControl<ComboBox>("TabSwitch") is { } paneTab && paneTab.Classes.Contains("quiet"))
+                        paneTab.Classes.Add(cls);
+                    if (pane.FindControl<Button>("AgentButton") is { IsEffectivelyVisible: true } paneAgent && paneAgent.Classes.Contains("quiet"))
+                        paneAgent.Classes.Add(cls);
+                }
+                else if (window.GetVisualDescendants().OfType<Button>().Where(b => b.Classes.Contains("agent-info") && b.Classes.Contains("quiet") && b.IsEffectivelyVisible).ElementAtOrDefault(n0) is { } agentBtn)
+                    agentBtn.Classes.Add(cls);
             }
         for (var i = 0; i < 3; i++)
         {

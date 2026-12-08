@@ -25,9 +25,9 @@
             <Border x:Name="TitleColor" Grid.Column="0" Background="{Binding Tab.GroupColorBrush, FallbackValue=Transparent}" CornerRadius="{StaticResource RadiusSmall}" />
             <StackPanel Grid.Column="1" Spacing="4" Margin="12,0,0,0">
               <TextBlock Classes="title" Text="{Binding Title, FallbackValue=''}" TextTrimming="CharacterEllipsis" />
-              <!-- #392: the agent's icon and name, then its model ("claude · opus"; no model, no separator). #394: one button that opens the
-                   menu to change the agent (with its account) or the model, the choices of the main window's Agent and Model boxes. -->
-              <Button x:Name="AgentButton" Classes="agent-info" HorizontalAlignment="Left" Padding="6,3" Margin="-6,0,0,0"
+              <!-- #392: the agent's icon and name, then its model ("claude · opus"; no model, no separator). #394, #407: quiet dropdown button
+                   (only value at rest; frame and chevron appear on hover, focus or while open) opening the menu to change agent or model. -->
+              <Button x:Name="AgentButton" Classes="agent-info quiet" HorizontalAlignment="Left" Padding="6,3" Margin="-6,0,0,0"
                       ToolTip.Tip="{local:T terminal.agent.tip}" AutomationProperties.Name="{Binding AgentModelText, FallbackValue=''}">
                 <StackPanel x:Name="AgentInfo" Orientation="Horizontal" Spacing="6">
                   <local:AgentIcon x:Name="AgentIconView" Cli="{Binding Tab.Llm, FallbackValue=''}" Width="16" Height="16" VerticalAlignment="Center"
@@ -40,11 +40,11 @@
                   <TextBlock Classes="muted body-small" Text="·" VerticalAlignment="Center" IsVisible="{Binding HasModel, FallbackValue=False}" />
                   <TextBlock x:Name="ModelTextBlock" Classes="body-small detail-value" Text="{Binding ModelText, FallbackValue=''}" VerticalAlignment="Center"
                              TextTrimming="CharacterEllipsis" IsVisible="{Binding HasModel, FallbackValue=False}" />
-                  <Path Data="M3,6 L8,11 L13,6" Width="10" Height="10" Stretch="Uniform" StrokeThickness="1.5" StrokeLineCap="Round" StrokeJoin="Round"
+                  <Path x:Name="AgentChevron" Classes="agent-chevron" Data="M3,6 L8,11 L13,6" Width="10" Height="10" Stretch="Uniform" StrokeThickness="1.5" StrokeLineCap="Round" StrokeJoin="Round"
                         Stroke="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
                 </StackPanel>
                 <Button.Flyout>
-                  <Flyout Placement="BottomEdgeAlignedLeft" Opening="OnAgentMenuOpening">
+                  <Flyout Placement="BottomEdgeAlignedLeft" Opening="OnAgentMenuOpening" Opened="OnAgentMenuOpened" Closed="OnAgentMenuClosed">
                     <StackPanel x:Name="AgentMenuPanel" Spacing="6" MinWidth="240" MaxWidth="360">
                       <TextBlock Classes="muted caption" Text="{local:T col.llm}" />
                       <ListBox x:Name="AgentList" Classes="agent-menu" AutomationProperties.Name="{local:T col.llm}" SelectionChanged="OnAgentPicked">

@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Presenters;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using BoosterAI;
@@ -7,7 +8,7 @@ using Xunit;
 
 namespace BoosterAI.Tests;
 
-/// <summary>#317, #406: the main list's Agent, Model and Start command boxes and multi-pane terminal headers' tab switchers show only their value at rest; the frame and chevron appear on hover, focus and while open.</summary>
+/// <summary>#317, #406, #407: the main list's Agent, Model and Start command boxes, multi-pane terminal headers' tab switchers and the terminal view's agent/model buttons show only their value at rest; the frame and chevron appear on hover, focus and while open.</summary>
 [Collection(ConfigFileCollection.Name)]
 public sealed class QuietBoxTests : IDisposable
 {
@@ -165,5 +166,116 @@ public sealed class QuietBoxTests : IDisposable
         Assert.Equal(new Thickness(2), r.focusBorder);
         Assert.Equal(r.x0, r.xFocus, 0.01);
         Assert.False(r.singleQuiet, "1-pane Switch tab keeps its normal visible combo box");
+    }
+
+    [Fact]
+    public void TerminalAgentButtonIsQuietInSingleAndMultiPaneModes()
+    {
+        static (bool quiet, double x0, double f0, double c0, double xHover, double fHover, double cHover,
+            double xFocus, double fFocus, double cFocus, Thickness focusBorder,
+            bool openClass, double xOpen, double fOpen, double cOpen, bool closedClass)
+            Probe(Window window, Button button, Action openMenu, Action pump)
+        {
+            var quiet = button.Classes.Contains("quiet");
+            var content = button.GetVisualDescendants().OfType<ContentPresenter>().Single(c => c.Name == "PART_ContentPresenter");
+            var frame = button.GetVisualDescendants().OfType<Border>().Single(b => b.Name == "Background");
+            var chevron = button.GetVisualDescendants().OfType<Avalonia.Controls.Shapes.Path>().Single(p => p.Name == "AgentChevron");
+            double X() => content.TranslatePoint(new Point(0, 0), window)!.Value.X;
+
+            var (x0, f0, c0) = (X(), frame.Opacity, chevron.Opacity);
+
+            button.Classes.Add("hot");
+            pump();
+            var (xHover, fHover, cHover) = (X(), frame.Opacity, chevron.Opacity);
+
+            button.Classes.Remove("hot");
+            button.Classes.Add("kbd");
+            pump();
+            var (xFocus, fFocus, cFocus, focusBorder) = (X(), frame.Opacity, chevron.Opacity, frame.BorderThickness);
+
+            button.Classes.Remove("kbd");
+            pump();
+            openMenu();
+            pump();
+            var (openClass, xOpen, fOpen, cOpen) = (button.Classes.Contains("open"), X(), frame.Opacity, chevron.Opacity);
+
+            button.Flyout?.Hide();
+            pump();
+            var closedClass = button.Classes.Contains("open");
+
+            return (quiet, x0, f0, c0, xHover, fHover, cHover, xFocus, fFocus, cFocus, focusBorder, openClass, xOpen, fOpen, cOpen, closedClass);
+        }
+
+        var (single, multi) = UiSession.Run(() =>
+        {
+            TerminalFocus.Supported = true;
+            TerminalHider.Supported = true;
+            var session = TabSession.Open(Path.Combine(_root, "session-agent"));
+            foreach (var (id, output) in new[] { ("tab1", "atlas"), ("tab2", "boreal") })
+            {
+                File.WriteAllText(Path.Combine(session.Directory, id + ".log"), "1 start pid=1 starttime=1\n100 cli-start\n200 mirror-ready protocol=1\n");
+                File.WriteAllText(Path.Combine(session.Directory, TabMirror.ScreenFile(id)),
+                    new MirrorHeader("s-" + id, 0, 80, 24, false, null, 0).Format() + output);
+            }
+            var vm = new MainViewModel(new AppConfig
+            {
+                ShowWsl = false,
+                TerminalLayout = TerminalLayout.SingleId,
+                Notifications = false,
+                Tabs =
+                [
+                    new() { Name = "Atlas", Directory = "/srv/atlas", Llm = "claude", Model = "claude-opus-5-5", Enabled = true },
+                    new() { Name = "Boreal", Directory = "/srv/boreal", Llm = "codex", Enabled = true },
+                ],
+            });
+            vm.ShowNotification = (_, _, _) => { };
+            vm.TerminalHider.Find = _ => 0;
+            for (var i = 0; i < vm.Tabs.Count; i++)
+            {
+                var t = vm.Tabs[i];
+                t.LaunchedAs = t.ToConfig(forLaunch: true);
+                t.Session = session;
+                t.Track = session.Track("tab" + (i + 1));
+                t.SetState(TabState.Running, null, activity: Activity.Idle);
+            }
+
+            var window = new MainWindow(vm) { Width = 1600, Height = 960 };
+            window.Show();
+            void Pump() { for (var i = 0; i < 6; i++) { Dispatcher.UIThread.RunJobs(); window.UpdateLayout(); Avalonia.Headless.AvaloniaHeadlessPlatform.ForceRenderTimerTick(); Thread.Sleep(60); } }
+            try
+            {
+                window.OpenTerminalView(vm.Tabs[0]);
+                Pump();
+                var singleBtn = window.TerminalViewControl.FindControl<Button>("AgentButton")!;
+                var s = Probe(window, singleBtn, () => window.TerminalViewControl.OpenAgentMenu(), Pump);
+
+                window.SetTerminalLayout(TerminalLayout.SplitHId);
+                Pump();
+                var pane = window.TerminalViewControl.PaneViews[0];
+                var paneBtn = pane.FindControl<Button>("AgentButton")!;
+                var m = Probe(window, paneBtn, () => pane.OpenAgentMenu(), Pump);
+                return (s, m);
+            }
+            finally { window.Close(); }
+        });
+
+        foreach (var (mode, r) in new[] { ("1-pane", single), ("multi-pane", multi) })
+        {
+            Assert.True(r.quiet, $"{mode}: AgentButton has quiet class");
+            Assert.Equal(0, r.f0);
+            Assert.Equal(0, r.c0);
+            Assert.True(r.fHover > 0, $"{mode}: frame appears on hover");
+            Assert.True(r.cHover > 0, $"{mode}: chevron appears on hover");
+            Assert.Equal(r.x0, r.xHover, 0.01);
+            Assert.True(r.fFocus > 0, $"{mode}: frame appears on keyboard focus");
+            Assert.True(r.cFocus > 0, $"{mode}: chevron appears on keyboard focus");
+            Assert.Equal(new Thickness(2), r.focusBorder);
+            Assert.Equal(r.x0, r.xFocus, 0.01);
+            Assert.True(r.openClass, $"{mode}: open class set while menu is open");
+            Assert.True(r.fOpen > 0, $"{mode}: frame stays visible while menu is open");
+            Assert.True(r.cOpen > 0, $"{mode}: chevron stays visible while menu is open");
+            Assert.Equal(r.x0, r.xOpen, 0.01);
+            Assert.False(r.closedClass, $"{mode}: open class cleared when menu closes");
+        }
     }
 }

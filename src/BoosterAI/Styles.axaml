@@ -365,19 +365,66 @@
     <Setter Property="Padding" Value="12,5" />
     <Setter Property="MaxWidth" Value="420" />
   </Style>
-  <!-- #394: the terminal view header's agent and model, a flat button that opens the change menu: hand cursor, a tint on hover, focus and while open. -->
+  <!-- #394, #407: the terminal view header's agent and model (1-pane and multi-pane), a quiet dropdown button matching ComboBox.quiet
+       (#317, #406): only the agent icon, optional account pill and model/agent name show at rest; the dropdown frame, background and
+       chevron fade in over 0.12 s on pointer-over, keyboard focus (2 px accent frame), press and while the menu is open. The frame
+       is a sibling behind the content presenter so neither opacity nor the 2 px focus border ever shifts the content. -->
   <Style Selector="Button.agent-info">
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="BorderThickness" Value="0" />
     <Setter Property="Cursor" Value="Hand" />
     <Setter Property="CornerRadius" Value="{StaticResource RadiusSmall}" />
+    <Setter Property="HorizontalContentAlignment" Value="Left" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+    <Setter Property="Template">
+      <ControlTemplate>
+        <Panel Background="Transparent">
+          <Border x:Name="Background"
+                  Background="{DynamicResource ComboBoxBackground}"
+                  BorderBrush="{DynamicResource ComboBoxBorderBrush}"
+                  BorderThickness="1"
+                  CornerRadius="{StaticResource RadiusSmall}"
+                  Opacity="0">
+            <Border.Transitions>
+              <Transitions>
+                <DoubleTransition Property="Opacity" Duration="0:0:0.12" />
+              </Transitions>
+            </Border.Transitions>
+          </Border>
+          <ContentPresenter x:Name="PART_ContentPresenter"
+                            Content="{TemplateBinding Content}"
+                            ContentTemplate="{TemplateBinding ContentTemplate}"
+                            Padding="{TemplateBinding Padding}"
+                            HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                            VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}" />
+        </Panel>
+      </ControlTemplate>
+    </Setter>
   </Style>
-  <Style Selector="Button.agent-info:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.agent-info:focus-visible /template/ ContentPresenter#PART_ContentPresenter, Button.agent-info:pressed /template/ ContentPresenter#PART_ContentPresenter">
-    <Setter Property="Background" Value="{DynamicResource RowHoverBrush}" />
+  <Style Selector="Button.agent-info Path.agent-chevron">
+    <Setter Property="Opacity" Value="0" />
+    <Setter Property="Transitions"><Transitions><DoubleTransition Property="Opacity" Duration="0:0:0.12" /></Transitions></Setter>
   </Style>
-  <Style Selector="Button.agent-info:focus-visible /template/ ContentPresenter#PART_ContentPresenter">
-    <Setter Property="BorderBrush" Value="{DynamicResource LinkBrush}" />
-    <Setter Property="BorderThickness" Value="1" />
+  <Style Selector="Button.agent-info:pointerover /template/ Border#Background, Button.agent-info.hot /template/ Border#Background,
+                   Button.agent-info:focus-visible /template/ Border#Background, Button.agent-info.kbd /template/ Border#Background,
+                   Button.agent-info:pressed /template/ Border#Background, Button.agent-info.open /template/ Border#Background">
+    <Setter Property="Opacity" Value="1" />
+  </Style>
+  <Style Selector="Button.agent-info:pointerover /template/ Border#Background, Button.agent-info.hot /template/ Border#Background">
+    <Setter Property="Background" Value="{DynamicResource ComboBoxBackgroundPointerOver}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource ComboBoxBorderBrushPointerOver}" />
+  </Style>
+  <Style Selector="Button.agent-info:pressed /template/ Border#Background">
+    <Setter Property="Background" Value="{DynamicResource ComboBoxBackgroundPressed}" />
+  </Style>
+  <Style Selector="Button.agent-info:pointerover Path.agent-chevron, Button.agent-info.hot Path.agent-chevron,
+                   Button.agent-info:focus-visible Path.agent-chevron, Button.agent-info.kbd Path.agent-chevron,
+                   Button.agent-info:pressed Path.agent-chevron, Button.agent-info.open Path.agent-chevron">
+    <Setter Property="Opacity" Value="1" />
+  </Style>
+  <Style Selector="Button.agent-info:focus-visible /template/ Border#Background, Button.agent-info.kbd /template/ Border#Background">
+    <Setter Property="BorderBrush" Value="{DynamicResource SystemAccentColor}" />
+    <Setter Property="BorderThickness" Value="2" />
   </Style>
   <!-- #398: the terminal view's [ Rensa | Sammanfatta ], one segmented control: a shared secondary-button frame with a divider, each half
        a flat button of its own (tooltip, focus, name); inactive like a secondary button, a waiting half tinted with the link colour. -->
@@ -1267,8 +1314,9 @@
     <Setter Property="VerticalAlignment" Value="Center" />
   </Style>
   <Style Selector="Button.pane-agent">
-    <Setter Property="Padding" Value="5,2" />
+    <Setter Property="Padding" Value="6,2" />
     <Setter Property="MinHeight" Value="26" />
+    <Setter Property="Height" Value="26" />
     <Setter Property="VerticalAlignment" Value="Center" />
   </Style>
   <Style Selector="Border.segmented.pane-segmented Button.segment">
