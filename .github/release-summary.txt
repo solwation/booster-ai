@@ -1,29 +1,13 @@
-version: 0.79.0
-sv: Helskärm utan titellist (F11 + ikon), genvägar på F1/? i terminalvyn och Ctrl+/Ctrl−-zoom i CLI- och statusvyn.
-en: Borderless full screen (F11 + icon), F1/? shortcuts in terminal view and Ctrl+/Ctrl− zoom in CLI & status views.
+version: 0.80.0
+sv: Terminalvyn i flerrutsläge: flikväljarens dropdown-ruta är dold i vila och syns först vid hovring eller fokus.
+en: Multi-pane terminal view: each pane's tab switcher box stays hidden at rest and appears on hover or focus.
 
-feature: 404
-title.sv: Helskärmsläge utan titellist
-title.en: Borderless full screen mode
-howto.sv: Tryck F11 var som helst i BoosterAI — huvudsidan, statusvyn eller terminalvyn — eller klicka på helskärmsikonen i titelraden (Windows) för att dölja titellisten och använda hela skärmen. Tryck F11 igen eller klicka på knappen uppe till höger för att återgå till föregående fönsterläge.
-howto.en: Press F11 anywhere in BoosterAI — main page, status view or terminal view — or click the full screen icon in the title bar (Windows) to hide the title bar and use the whole screen. Press F11 again or click the top-right button to return to your previous window state.
-image.sv: releases/0.79.0/fullscreen-sv.png
-image.en: releases/0.79.0/fullscreen-en.png
-docs: DETAILS.md#borderless-full-screen
-
-feature: 405
-title.sv: Genvägsruta på F1 eller ? i terminalvyn
-title.en: Shortcuts popover on F1 or ? in the terminal view
-howto.sv: Den fasta genvägstexten längst ned i terminalvyn är borta så att terminalerna får hela höjden. Tryck F1 eller klicka på ? bredvid Layout för att öppna listan med alla genvägar, anpassad efter om du visar en eller flera rutor.
-howto.en: The permanent shortcuts line at the bottom of the terminal view is gone so terminals get the full height. Press F1 or click ? beside Layout to open the list of all shortcuts, adapted to single-pane or multi-pane mode.
-image.sv: releases/0.79.0/shortcuts-sv.png
-image.en: releases/0.79.0/shortcuts-en.png
+feature: 406
+title.sv: Dold flikväljare per ruta i flerrutsläget tills du hovrar
+title.en: Quiet per-pane tab switcher in multi-pane mode
+howto.sv: I flerrutsläget visar varje ruta i vila bara färgranden och fliknamnet utan dropdown-ram eller pil. Håll muspekaren över fliknamnet eller tabba dit för att visa rutan och byta flik; tomma rutor behåller ramen synlig.
+howto.en: In multi-pane mode each pane shows only its colour stripe and tab name at rest, with no dropdown frame or arrow. Hover over the tab name or tab to it to reveal the box and switch tabs; empty panes keep the frame visible.
+image.sv: releases/0.80.0/quiet-pane-tab-sv.png
+image.en: releases/0.80.0/quiet-pane-tab-en.png
 docs: DETAILS.md#terminal-view-in-boosterai
 topic: terminal-view
-
-feature: 403
-title.sv: Fönsterzoom (Ctrl+ / Ctrl− / Ctrl+0) i terminalvyn och statusvyn
-title.en: Window zoom (Ctrl+ / Ctrl− / Ctrl+0) in terminal and status views
-howto.sv: Tryck Ctrl+, Ctrl− eller Ctrl+0 (även på numeriska tangentbordet) när terminalvyn, statusdetaljvyn eller statuspopupen är öppen. Tangenterna skickas aldrig till agenten, och flerrutslayouter samt terminalstorlekar anpassas direkt efter den nya zoomnivån.
-howto.en: Press Ctrl+, Ctrl− or Ctrl+0 (including numpad) while the terminal view, usage detail view or status popup is open. The keys are never sent to the agent, and multi-pane layouts and terminal sizes adapt right away to the new zoom level.
-docs: DETAILS.md#window-zoom

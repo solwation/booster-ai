@@ -1,6 +1,37 @@
 {
   "releases": [
     {
+      "version": "0.80.0",
+      "date": "2026-12-08",
+      "previous": "0.79.0",
+      "summary": {
+        "sv": "Terminalvyn i flerrutsläge: flikväljarens dropdown-ruta är dold i vila och syns först vid hovring eller fokus.",
+        "en": "Multi-pane terminal view: each pane's tab switcher box stays hidden at rest and appears on hover or focus."
+      },
+      "features": [
+        {
+          "issue": 406,
+          "title": {
+            "sv": "Dold flikväljare per ruta i flerrutsläget tills du hovrar",
+            "en": "Quiet per-pane tab switcher in multi-pane mode"
+          },
+          "howto": {
+            "sv": "I flerrutsläget visar varje ruta i vila bara färgranden och fliknamnet utan dropdown-ram eller pil. Håll muspekaren över fliknamnet eller tabba dit för att visa rutan och byta flik; tomma rutor behåller ramen synlig.",
+            "en": "In multi-pane mode each pane shows only its colour stripe and tab name at rest, with no dropdown frame or arrow. Hover over the tab name or tab to it to reveal the box and switch tabs; empty panes keep the frame visible."
+          },
+          "docs": "DETAILS.md#terminal-view-in-boosterai",
+          "topic": "terminal-view",
+          "image": {
+            "sv": "releases/0.80.0/quiet-pane-tab-sv.png",
+            "en": "releases/0.80.0/quiet-pane-tab-en.png"
+          }
+        }
+      ],
+      "changes": [
+        "Hide multi-pane tab switcher box until hover, focus or open (#406)"
+      ]
+    },
+    {
       "version": "0.79.0",
       "date": "2026-12-07",
       "previous": "0.78.0",
