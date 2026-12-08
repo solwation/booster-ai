@@ -1,70 +1,31 @@
-version: 0.82.0
-sv: Terminalvyn: ↻-omstart, laddningsvy, zoom, Rensa/Sammanfatta för AGY, inaktiva flikar i väljaren och fråge-flyout.
-en: Terminal view: ↻ restart, loading splash, zoom, AGY Clear/Summarize, start inactive tabs from picker and question flyout.
+version: 0.82.1
+sv: Centrerad zoom och tyst Layout-knapp i CLI-vyn, omdesignad statuspopup och tillförlitligare idle-detektering.
+en: Centred zoom and quiet Layout button in the CLI view, redesigned status popup and more reliable idle detection.
 
-feature: 417
-title.sv: Kompakt frågeindikator och flyout på terminalvyns statusrad
-title.en: Compact clickable question indicator and flyout on the terminal status line
-howto.sv: När en agent har en öppen fråga visas nu [?] Det finns en fråga direkt på statusraden i både 1-ruts- och flerrutsläge så terminalen behåller full höjd. Klicka för att öppna frågan och svarsalternativen i en flyout; svar eller Esc återställer fokus till terminalen.
-howto.en: When an agent asks a question, a compact [?] There is a question indicator now appears on the status line in both 1-pane and multi-pane modes so the terminal keeps full height. Click it to open the options in a flyout; answering or pressing Esc returns focus to the terminal.
-image.sv: releases/0.82.0/question-sv.png
-image.en: releases/0.82.0/question-en.png
+feature: 418
+title.sv: Centrerad zoomkontroll och tyst Layout-knapp i CLI-fönstret
+title.en: Centred window zoom control and quiet Layout button in the CLI view
+howto.sv: I flerrutslägets sidhuvud sitter zoomkontrollen (− 100 % +) nu horisontellt centrerad mitt över rutorna. Layout-knappen (#419) döljer sin ram och nedåtpil i viloläge och tonar in ram och vertikalt centrerad pil vid hovring, fokus eller öppen meny utan layoutförskjutning.
+howto.en: In the multi-pane header, the window zoom control (− 100 % +) is now horizontally centred above the panes. The Layout button (#419) hides its frame and chevron at rest and fades in its frame and vertically centred chevron on hover, focus or while open with zero layout shift.
+image.sv: releases/0.82.1/header-sv.png
+image.en: releases/0.82.1/header-en.png
 docs: DETAILS.md#terminal-view-in-boosterai
 topic: terminal-view
 
-feature: 416
-title.sv: Välj tom ruta eller starta inaktiva flikar från flerrutslägets flikväljare
-title.en: Pick an empty pane or start inactive tabs from the multi-pane tab picker
-howto.sv: Flikväljaren per ruta i flerrutsläget visar nu Tom ruta, en avdelare och alla inaktiva flikar längst ned i dämpad färg. Väljer du en inaktiv flik bockas den i, startas upp och öppnas direkt i den rutan.
-howto.en: Each pane's tab picker in multi-pane mode now offers Empty pane, a divider and all inactive tabs below in muted colour. Selecting an inactive tab ticks it, starts it and opens it directly in that pane.
-image.sv: releases/0.82.0/picker-sv.png
-image.en: releases/0.82.0/picker-en.png
+feature: 420
+title.sv: Tydligare övre del i status- och användningspopupen
+title.en: Redesigned upper section of the status and usage popup
+howto.sv: Popupen över status och användning visar nu flikens färglist och namn med statusbrickan till höger, följt av agentikon, agentnamn, valfritt kontomärke och modell i samma format som CLI-fönstrets titelrad, samt en separat belastningsrad.
+howto.en: The status and usage popup now shows the tab colour stripe and name with a right-aligned status chip, followed by the agent icon, agent name, optional account pill and model matching the CLI window title bar, plus a dedicated load bar.
+image.sv: releases/0.82.1/peek-sv.png
+image.en: releases/0.82.1/peek-en.png
 docs: DETAILS.md#terminal-view-in-boosterai
-topic: terminal-view
+topic: status-peek
 
-feature: 411
-title.sv: Omstartsknapp (↻) direkt i terminalvyns sidhuvud
-title.en: Restart button (↻) directly in the terminal view header
-howto.sv: Både 1-ruts- och flerrutslägets sidhuvud visar nu ↻ bredvid agent- och modellvalet när en flik kan startas om, fortsättas eller har nya val (accentmarkerad vid nya val eller avslutad CLI).
-howto.en: Both 1-pane and multi-pane headers now show ↻ beside the agent and model selector whenever a tab can restart, continue or has pending choice changes (highlighted in accent colour when changed or exited).
-image.sv: releases/0.82.0/restart-sv.png
-image.en: releases/0.82.0/restart-en.png
-docs: DETAILS.md#terminal-view-in-boosterai
-topic: terminal-view
-
-feature: 412
-title.sv: Laddningsvy med BoosterAI-logotyp vid uppstart och omstart
-title.en: BoosterAI logo loading splash during tab startup and restart
-howto.sv: Medan en flik startar, startar om eller uppdaterar sin agent visar terminalvyn en lugn laddningsvy med BoosterAI-logotypen och statusmeddelande i stället för felmeddelandet "Den här fliken kan inte visas här".
-howto.en: While a tab is starting, restarting or updating its CLI, the terminal view now shows a calm BoosterAI logo loading splash with a status message instead of the "This tab can't be shown here" error.
-image.sv: releases/0.82.0/loading-sv.png
-image.en: releases/0.82.0/loading-en.png
-docs: DETAILS.md#terminal-view-in-boosterai
-topic: terminal-view
-
-feature: 413
-title.sv: Zoomkontroll direkt i flerrutslägets sidhuvud
-title.en: Window zoom controls in the multi-pane header
-howto.sv: Flerrutslägets sidhuvud visar nu fönsterzoomkontrollen (− 100 % +) direkt efter layoutetiketten uppe till vänster så att du direkt ser och ändrar zoom utan att lämna CLI-vyn.
-howto.en: The multi-pane header now displays the window zoom controls (− 100 % +) right after the layout label at top left, letting you see and adjust zoom without leaving the CLI view.
-image.sv: releases/0.82.0/cli-controls-sv.png
-image.en: releases/0.82.0/cli-controls-en.png
-docs: DETAILS.md#terminal-view-in-boosterai
-topic: terminal-view
-
-feature: 415
-title.sv: Rensa och Sammanfatta aktiverade för AGY i terminalvyn
-title.en: Clear and Summarize enabled for AGY tabs in the terminal view
-howto.sv: Knapparna Rensa (/clear) och Sammanfatta (/compact) i terminalvyns sidhuvud fungerar nu för AGY-flikar på samma sätt som för Claude Code i både 1-ruts- och flerrutsläge.
-howto.en: The Clear (/clear) and Summarize (/compact) buttons in the terminal view header are now enabled for AGY tabs alongside Claude Code in both 1-pane and multi-pane modes.
-image.sv: releases/0.82.0/cli-controls-sv.png
-image.en: releases/0.82.0/cli-controls-en.png
-docs: DETAILS.md#terminal-view-in-boosterai
-topic: terminal-view
-
-feature: 414
-title.sv: Agent, modell och kvarvarande kvot ingår i kontextöverlämningen
-title.en: Previous and new agent, model and remaining quota included in context handover
-howto.sv: När en flik byter agent, konto eller modell med kontextöverlämning får den nya agenten nu med tidigare och ny agent, konto, modell, gammal kvot och uppskattad kvarvarande kvot och kontextfönster i tokens, så att den själv kan avgöra att ett byte skett efter kvotstopp.
-howto.en: When a tab switches agent, account or model with context handover, the new agent now receives the previous and new agent, account, model, prior quota and estimated remaining quota and fresh context tokens, so it can tell a switch occurred if the previous agent paused on quota exhaustion.
-docs: DETAILS.md#accounts-per-agent
+feature: 421
+title.sv: Tillförlitligare idle-detektering utan fastnat ”Vänta tills ledig”
+title.en: More reliable idle detection without getting stuck in "Wait until idle"
+howto.sv: Inaktiva flikar upptäcks nu snabbare och utan falsk upptagen-status: /clear återställer alltid till Ledig, avbrutna Claude-turer faller tillbaka efter 90 s tystnad, avslutade bakgrundsuppgifter ignoreras i Stop-hooken, AGY/Codex har 15 s tystnadsgräns och statuskanalens Klar/Blockerad/Ledig gäller redan efter 3 s ro.
+howto.en: Idle tabs are now detected faster and without false busy states: /clear always resets to Idle, interrupted Claude turns fall back after 90 s of silence, completed background tasks no longer trigger waiting in the Stop hook, AGY/Codex use a 15 s output idle timeout and status-channel Done/Blocked/Idle settles after 3 s.
+docs: DETAILS.md#watching-the-tabs
+topic: tab-monitoring

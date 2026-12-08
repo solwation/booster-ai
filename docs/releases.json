@@ -1,6 +1,68 @@
 {
   "releases": [
     {
+      "version": "0.82.1",
+      "date": "2026-12-08",
+      "previous": "0.82.0",
+      "summary": {
+        "sv": "Centrerad zoom och tyst Layout-knapp i CLI-vyn, omdesignad statuspopup och tillförlitligare idle-detektering.",
+        "en": "Centred zoom and quiet Layout button in the CLI view, redesigned status popup and more reliable idle detection."
+      },
+      "features": [
+        {
+          "issue": 418,
+          "title": {
+            "sv": "Centrerad zoomkontroll och tyst Layout-knapp i CLI-fönstret",
+            "en": "Centred window zoom control and quiet Layout button in the CLI view"
+          },
+          "howto": {
+            "sv": "I flerrutslägets sidhuvud sitter zoomkontrollen (− 100 % +) nu horisontellt centrerad mitt över rutorna. Layout-knappen (#419) döljer sin ram och nedåtpil i viloläge och tonar in ram och vertikalt centrerad pil vid hovring, fokus eller öppen meny utan layoutförskjutning.",
+            "en": "In the multi-pane header, the window zoom control (− 100 % +) is now horizontally centred above the panes. The Layout button (#419) hides its frame and chevron at rest and fades in its frame and vertically centred chevron on hover, focus or while open with zero layout shift."
+          },
+          "docs": "DETAILS.md#terminal-view-in-boosterai",
+          "topic": "terminal-view",
+          "image": {
+            "sv": "releases/0.82.1/header-sv.png",
+            "en": "releases/0.82.1/header-en.png"
+          }
+        },
+        {
+          "issue": 420,
+          "title": {
+            "sv": "Tydligare övre del i status- och användningspopupen",
+            "en": "Redesigned upper section of the status and usage popup"
+          },
+          "howto": {
+            "sv": "Popupen över status och användning visar nu flikens färglist och namn med statusbrickan till höger, följt av agentikon, agentnamn, valfritt kontomärke och modell i samma format som CLI-fönstrets titelrad, samt en separat belastningsrad.",
+            "en": "The status and usage popup now shows the tab colour stripe and name with a right-aligned status chip, followed by the agent icon, agent name, optional account pill and model matching the CLI window title bar, plus a dedicated load bar."
+          },
+          "docs": "DETAILS.md#terminal-view-in-boosterai",
+          "topic": "status-peek",
+          "image": {
+            "sv": "releases/0.82.1/peek-sv.png",
+            "en": "releases/0.82.1/peek-en.png"
+          }
+        },
+        {
+          "issue": 421,
+          "title": {
+            "sv": "Tillförlitligare idle-detektering utan fastnat ”Vänta tills ledig”",
+            "en": "More reliable idle detection without getting stuck in \"Wait until idle\""
+          },
+          "howto": {
+            "sv": "Inaktiva flikar upptäcks nu snabbare och utan falsk upptagen-status: /clear återställer alltid till Ledig, avbrutna Claude-turer faller tillbaka efter 90 s tystnad, avslutade bakgrundsuppgifter ignoreras i Stop-hooken, AGY/Codex har 15 s tystnadsgräns och statuskanalens Klar/Blockerad/Ledig gäller redan efter 3 s ro.",
+            "en": "Idle tabs are now detected faster and without false busy states: /clear always resets to Idle, interrupted Claude turns fall back after 90 s of silence, completed background tasks no longer trigger waiting in the Stop hook, AGY/Codex use a 15 s output idle timeout and status-channel Done/Blocked/Idle settles after 3 s."
+          },
+          "docs": "DETAILS.md#watching-the-tabs",
+          "topic": "tab-monitoring"
+        }
+      ],
+      "changes": [
+        "Center terminal zoom, quiet Layout button and redesign StatusPeekView header (#418, #419, #420)",
+        "Fix false busy and stuck Wait-until-idle detection across Claude, Codex and AGY (#421)"
+      ]
+    },
+    {
       "version": "0.82.0",
       "date": "2026-12-08",
       "previous": "0.81.0",
