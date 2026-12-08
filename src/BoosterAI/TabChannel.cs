@@ -87,7 +87,7 @@ public static class TabChannel
     /// cli-start, i.e. from a CLI that an in-place restart replaced) do not count. A question asked again under the same id
     /// replaces the earlier one. <paramref name="answer"/> looks up the answer file of a question id (null: none).
     /// </summary>
-    public static TabChannelState Parse(string text, long? sinceMs, Func<string, TabAnswer?>? answer = null)
+    public static TabChannelState Parse(string text, long? sinceMs, Func<string, TabAnswer?>? answer = null, long? nowMs = null)
     {
         AgentStatus? status = null;
         string? noticeRead = null;
@@ -123,6 +123,11 @@ public static class TabChannel
                         questions.Remove(id);
                         questions[id] = new TabQuestion(id, Cap(q, MaxTextLength), options, free, at, Long(e, "expires_at") is { } exp && exp > at ? exp : null);
                         break;
+                    case "question-cancelled" when Str(e, "id") is { } cancelledId
+                        && questions.TryGetValue(cancelledId, out var pending)
+                        && Long(e, "question_at") == pending.At:
+                        questions.Remove(cancelledId);
+                        break;
                     case "notice-read" when Str(e, "id") is { } nid && IsValidId(nid):
                         (noticeRead, noticeReadAt) = (nid, at);
                         break;
@@ -135,7 +140,7 @@ public static class TabChannel
         foreach (var q in questions.Values)
         {
             if (answer?.Invoke(q.Id) is { } a && a.QuestionAt == q.At) answered.Add(new AnsweredQuestion(q, a));
-            else open.Add(q);
+            else if (nowMs is null || q.ExpiresAt is null || nowMs < q.ExpiresAt) open.Add(q);
         }
         return new TabChannelState(status, open, answered, noticeRead, noticeReadAt);
     }
@@ -247,6 +252,7 @@ public static class TabChannel
         Func<string, FileStream> openLock)
     {
         text = text.Trim();
+        if (question.ExpiresAt is { } expires && nowMs >= expires) return AnswerResult.UnknownQuestion;
         if (text.Length == 0 || text.Length > MaxAnswerLength || !IsValidId(question.Id)) return AnswerResult.Invalid;
         if (!question.Free && !question.Options.Contains(text, StringComparer.Ordinal)) return AnswerResult.Invalid;
         var path = Path.Combine(answersDir, question.Id);

@@ -1669,12 +1669,13 @@ for line in sys.stdin:
             var text = File.Exists(log) ? File.ReadAllText(log) : null;
             var answers = Path.Combine(Directory, TabChannel.AnswersDirectory(id));
             TabAnswer? Answer(string q) => TabChannel.ReadAnswer(Path.Combine(answers, q));
+            var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
             // The current CLI's events are those after the file's size at its cli-start (#288): clock-free, since a step of the
             // wall clock can stamp them before the cli-start. A log from an older tab-lib.sh, or a file that is shorter now
             // than then (replaced), falls back to comparing the times.
             if (text is not null && TabLog.LastCliStartEvents(text) is { } offset && new FileInfo(path).Length >= offset)
-                return TabChannel.Parse(TabChannel.ReadTail(path, from: offset), null, Answer);
-            return TabChannel.Parse(TabChannel.ReadTail(path), text is null ? null : TabLog.LastCliStart(text), Answer);
+                return TabChannel.Parse(TabChannel.ReadTail(path, from: offset), null, Answer, now);
+            return TabChannel.Parse(TabChannel.ReadTail(path), text is null ? null : TabLog.LastCliStart(text), Answer, now);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return TabChannelState.Empty; }
     }

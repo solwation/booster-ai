@@ -25,6 +25,24 @@ public class TabChannelTests
     }
 
     [Fact]
+    public void AWithdrawalOnlyClosesTheMatchingQuestion()
+    {
+        const string withdrawn = """{"v":1,"at":350,"kind":"question-cancelled","id":"q1","question_at":300}""";
+        const string replacement = """{"v":1,"at":320,"kind":"question","id":"q1","text":"Newest?"}""";
+        Assert.Empty(TabChannel.Parse(Question + "\n" + withdrawn + "\n", null).Open);
+        Assert.Equal(320, Assert.Single(TabChannel.Parse(Question + "\n" + replacement + "\n" + withdrawn + "\n", null).Open).At);
+    }
+
+    [Fact]
+    public void AnExpiredQuestionIsNotOpenOrAnswerable()
+    {
+        const string question = """{"v":1,"at":300,"kind":"question","id":"q1","text":"Still there?","expires_at":400}""";
+        var open = Assert.Single(TabChannel.Parse(question + "\n", null, nowMs: 399).Open);
+        Assert.Empty(TabChannel.Parse(question + "\n", null, nowMs: 400).Open);
+        Assert.Equal(AnswerResult.UnknownQuestion, TabChannel.WriteAnswer("", open, "yes", 400));
+    }
+
+    [Fact]
     public void SkipsBrokenUnknownAndHalfWrittenLines()
     {
         var text = "garbage\n{not json\n[1,2]\n"

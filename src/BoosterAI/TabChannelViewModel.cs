@@ -36,6 +36,8 @@ public sealed partial class TabViewModel
         }
         if (state.Open.Count == 0 && state.Status is null) _dismissed.Clear();
         var changed = !open.SequenceEqual(_questions);
+        if (changed)
+            foreach (var removed in _questions.Except(open)) removed.Retire();
         _questions = open;
         if (statusChanged) RaiseAgentStatus();
         if (noticeChanged && SaveNotice is not null) RaiseStatusTexts();
@@ -118,7 +120,11 @@ public sealed partial class TabViewModel
         RaiseAgentStatus();
         RaiseStatusStale();
         RemoveStaleQuestions();
-        foreach (var q in _questions) q.RaiseStale();
+        foreach (var q in _questions)
+        {
+            if (!_owner.TabStatusChannel) q.DismissNotifications();
+            q.RaiseStale();
+        }
         RaiseQuestions();
     }
 
@@ -130,7 +136,11 @@ public sealed partial class TabViewModel
     {
         var stale = _questions.Where(q => q.IsStale).ToList();
         if (stale.Count == 0) return;
-        foreach (var q in stale) _dismissed.Add((q.Question.Id, q.Question.At));
+        foreach (var q in stale)
+        {
+            _dismissed.Add((q.Question.Id, q.Question.At));
+            q.Retire();
+        }
         _questions = _questions.Except(stale).ToList();
     }
 
@@ -253,7 +263,10 @@ public sealed class QuestionViewModel : Observable
     /// The question cannot be answered any more: its tab closed (or its CLI ended), or the asker stopped waiting. The tab
     /// removes it at its next reading or state change (#328); until then its answer controls are disabled.
     /// </summary>
-    internal bool IsStale => !Tab.CanAnswerQuestions
+    private bool _retired;
+    private List<Action>? _dismissNotifications;
+
+    internal bool IsStale => _retired || !Tab.CanAnswerQuestions
         || Question.ExpiresAt is { } expires && DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() >= expires;
 
     public bool CanAnswer => !IsStale && !_sending && !_answered;
@@ -269,6 +282,25 @@ public sealed class QuestionViewModel : Observable
     public string FreeTextName => Loc.Format("question.free.name", Tab.Name.Trim());
     public string SendName => Loc.Format("question.send.name", Tab.Name.Trim());
     public string PanelName => Loc.Format("question.name", Tab.Name.Trim(), Text);
+
+    internal void TrackNotification(Action? dismiss)
+    {
+        if (dismiss is not null) (_dismissNotifications ??= []).Add(dismiss);
+    }
+
+    internal void DismissNotifications()
+    {
+        if (_dismissNotifications is not { } callbacks) return;
+        _dismissNotifications = null;
+        foreach (var dismiss in callbacks) dismiss();
+    }
+
+    internal void Retire()
+    {
+        _retired = true;
+        DismissNotifications();
+        RaiseStale();
+    }
 
     internal void RaiseStale()
     {
@@ -320,6 +352,7 @@ public sealed partial class MainViewModel
     internal long ChannelNotifyAfter { get; set; } = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
     /// <summary>How a channel notification is shown (title, body, opens the question); tests and screenshots replace it.</summary>
     internal Action<string, string, bool> ShowNotification { get; set; } = Notifier.Show;
+    internal Func<string, string, Action?> ShowQuestionNotification { get; set; } = Notifier.ShowQuestion;
     private readonly HashSet<string> _channelNotified = [];
     /// <summary>True while the BoosterAI main window has focus: a changed status then is seen and never notifies (#270).</summary>
     internal bool MainWindowFocused { get; set; }
@@ -389,21 +422,25 @@ public sealed partial class MainViewModel
         if (!_cfg.TabStatusChannel || row.TrackId is not { } id) return;
         var key = (row.Session?.Directory ?? "") + "/" + id;
         NotifyStatusText(row, key, state.Status);
-        foreach (var q in state.Open)
+        foreach (var question in row.OwnQuestions)
         {
+            var q = question.Question;
             if (q.At < ChannelNotifyAfter || !_channelNotified.Add($"{key}/q/{q.Id}/{q.At}")) continue;
             _latestQuestionTab = row;
             QuestionNotified();
-            if (_cfg.Notifications) ShowNotification(Loc.Format("notify.question", row.Name.Trim()), q.Text, true);
+            if (_cfg.Notifications)
+                question.TrackNotification(ShowQuestionNotification(Loc.Format("notify.question", row.Name.Trim()), q.Text));
         }
         if (state.Status is { State: AgentState.Done or AgentState.Blocked } s && s.At >= ChannelNotifyAfter && _channelNotified.Add($"{key}/s/{s.At}"))
         {
-            var hasQuestion = row.OwnQuestions.Any(q => !q.IsStale);
-            if (hasQuestion) { _latestQuestionTab = row; QuestionNotified(); }
-            // Done/blocked with an open question opens it (a question: always); without one it is plain information (#325).
-            if (_cfg.Notifications && (hasQuestion || AllowInfoNotification()))
-                ShowNotification(Loc.Format(s.State == AgentState.Done ? "notify.agent.done" : "notify.agent.blocked", row.Name.Trim()),
-                    s.Text.Trim().Length > 0 ? s.Text.Trim() : Loc.Get("agent.state." + s.State.ToString().ToLowerInvariant()), hasQuestion);
+            var question = row.OwnQuestions.FirstOrDefault();
+            if (question is not null) { _latestQuestionTab = row; QuestionNotified(); }
+            // Done/blocked with an open question opens it; without one it is plain information (#325).
+            if (!_cfg.Notifications) return;
+            var title = Loc.Format(s.State == AgentState.Done ? "notify.agent.done" : "notify.agent.blocked", row.Name.Trim());
+            var body = s.Text.Trim().Length > 0 ? s.Text.Trim() : Loc.Get("agent.state." + s.State.ToString().ToLowerInvariant());
+            if (question is not null) question.TrackNotification(ShowQuestionNotification(title, body));
+            else if (AllowInfoNotification()) ShowNotification(title, body, false);
         }
     }
 
@@ -440,6 +477,7 @@ public sealed partial class MainViewModel
     internal (string Root, TabViewModel? QuestionRow) ShowSampleChannel(string stage)
     {
         ShowNotification = (_, _, _) => { };
+        ShowQuestionNotification = (_, _) => null;
         var root = Directory.CreateTempSubdirectory("boosterai-shot-channel").FullName;
         var session = new TabSession(root, DateTime.Now);
         var now = DateTimeOffset.UtcNow;

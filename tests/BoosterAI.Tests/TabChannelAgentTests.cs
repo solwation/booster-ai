@@ -258,6 +258,32 @@ public class TabChannelAgentTests
             return JsonDocument.Parse(line.Result!).RootElement.Clone();
         }
 
+        public void EndInput() => _process.StandardInput.Close();
+
+        public void Terminate()
+        {
+            using var signal = Process.Start(new ProcessStartInfo("kill") { ArgumentList = { "-TERM", _process.Id.ToString() } })!;
+            try
+            {
+                Assert.True(signal.WaitForExit(5000));
+                Assert.Equal(0, signal.ExitCode);
+            }
+            finally
+            {
+                if (!signal.HasExited)
+                {
+                    signal.Kill(entireProcessTree: true);
+                    signal.WaitForExit();
+                }
+            }
+        }
+
+        public int WaitForExit()
+        {
+            Assert.True(_process.WaitForExit(5000), "the MCP server did not stop");
+            return _process.ExitCode;
+        }
+
         public void Dispose()
         {
             try
@@ -333,9 +359,7 @@ public class TabChannelAgentTests
             // No answer within the time: a clear result, not an error, so the agent can go on.
             client.Request("tools/call", """{"name":"boosterai_ask","arguments":{"question":"Anyone there?","timeout_seconds":1}}""");
             Assert.StartsWith("No answer from the user within 1 s.", ToolText(client.Read()));
-            var expired = session.ReadChannel(track.Id).Open.Single();
-            Assert.True(expired.Free);
-            Assert.Equal(expired.At + 1000, expired.ExpiresAt);
+            Assert.Empty(session.ReadChannel(track.Id).Open);
 
             client.Request("tools/call", """{"name":"nope","arguments":{}}""");
             Assert.Equal(-32602, client.Read().GetProperty("error").GetProperty("code").GetInt32());
@@ -394,11 +418,45 @@ public class TabChannelAgentTests
             client.Request("initialize", """{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"test","version":"1"}}""");
             client.Read();
             var ask = client.Request("tools/call", """{"name":"boosterai_ask","arguments":{"question":"Stop?"}}""");
-            Assert.True(SpinWait.SpinUntil(() => session.ReadChannel(track.Id).Open.Count == 1, 10000));
+            var other = client.Request("tools/call", """{"name":"boosterai_ask","arguments":{"question":"Keep waiting?"}}""");
+            Assert.True(SpinWait.SpinUntil(() => session.ReadChannel(track.Id).Open.Count == 2, 10000));
             client.Send("{\"jsonrpc\":\"2.0\",\"method\":\"notifications/cancelled\",\"params\":{\"requestId\":" + ask + "}}");
-            // The cancelled call gets no reply; the next request is answered at once.
+            // The cancelled call gets no reply. The other ask stays open and can receive an answer.
             var ping = client.Request("ping");
             Assert.Equal(ping, client.Read().GetProperty("id").GetInt32());
+            Assert.True(SpinWait.SpinUntil(() => session.ReadChannel(track.Id).Open.Count == 1, 10000));
+            var opening = Assert.Single(session.ReadChannel(track.Id).Open);
+            Assert.Equal("Keep waiting?", opening.Text);
+            Assert.Contains("\"kind\":\"question-cancelled\"", File.ReadAllText(Path.Combine(session.Directory, TabChannel.EventsFile(track.Id))));
+            Assert.Equal(AnswerResult.Answered, session.Answer(track.Id, opening.Id, "Yes"));
+            Assert.Equal(other, client.Read().GetProperty("id").GetInt32());
+        }
+        finally { TestShell.StopLeftovers(root); Directory.Delete(root, recursive: true); }
+    }
+
+    [LinuxTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void EndingMcpWithdrawsAllPendingQuestions(bool signal)
+    {
+        if (!Available) return;
+        var root = Directory.CreateTempSubdirectory("bs-agent-end").FullName;
+        try
+        {
+            var session = TabSession.Open(Path.Combine(root, "s"));
+            var track = session.NewTrack(statusChannel: true)!;
+            using var client = new McpClient(session, track, root);
+            client.Request("tools/call", """{"name":"boosterai_ask","arguments":{"question":"First?"}}""");
+            client.Request("tools/call", """{"name":"boosterai_ask","arguments":{"question":"Second?"}}""");
+            Assert.True(SpinWait.SpinUntil(() => session.ReadChannel(track.Id).Open.Count == 2, 10000));
+
+            if (signal) client.Terminate();
+            else client.EndInput();
+
+            Assert.Equal(signal ? 143 : 0, client.WaitForExit());
+            Assert.Empty(session.ReadChannel(track.Id).Open);
+            var events = File.ReadLines(Path.Combine(session.Directory, TabChannel.EventsFile(track.Id)));
+            Assert.Equal(2, events.Count(line => line.Contains("\"kind\":\"question-cancelled\"", StringComparison.Ordinal)));
         }
         finally { TestShell.StopLeftovers(root); Directory.Delete(root, recursive: true); }
     }

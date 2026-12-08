@@ -61,6 +61,11 @@ public sealed class WindowVisibilityNotifyTests : IDisposable
         })
         { WindowVisible = visible };
         vm.ShowNotification = (title, body, question) => _notified.Add((title, body, question));
+        vm.ShowQuestionNotification = (title, body) =>
+        {
+            _notified.Add((title, body, true));
+            return null;
+        };
         vm.ChannelNotifyAfter = 0;
         var sub = vm.Tabs[1];
         var session = new TabSession(Path.Combine(_root, "sessions"), DateTime.Now);

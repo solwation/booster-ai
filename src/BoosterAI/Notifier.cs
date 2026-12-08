@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.Security;
 using System.Text;
 
@@ -25,7 +26,10 @@ public static class Notifier
     /// <summary>A status channel notification's click (#249): shows the main window with the agent's open question.</summary>
     public const string QuestionUri = Protocol + ":question";
 
-    private static bool? _linuxActions;
+    private const string QuestionToastGroup = "Questions";
+    private const string LoadToastManager = "[Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime] > $null";
+    private static string? _linuxNotifyHelp;
+    private static string LinuxNotifyHelp => _linuxNotifyHelp ??= ReadLinuxNotifyHelp();
 
     /// <summary>
     /// Where <see cref="Show(string, string, bool)"/> sends a notification; the system notification by default.
@@ -58,26 +62,142 @@ public static class Notifier
             return true;
         }
         if (!Launcher.OnPath("notify-send")) return false;
-        if (_linuxActions ??= NotifySendHasActions()) ShowLinuxClickable(title, body, openQuestion);
+        if (LinuxNotifyHelp.Contains("--action", StringComparison.Ordinal)) ShowLinuxClickable(title, body, openQuestion);
         else Run("notify-send", ["-a", "BoosterAI", title, body]);
         return true;
     }
 
     /// <summary>The powershell.exe arguments that show the toast (the script is passed encoded).</summary>
     public static string[] ToastArgs(string title, string body, bool openQuestion = false) =>
-        ["-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-EncodedCommand",
-            Convert.ToBase64String(Encoding.Unicode.GetBytes(ToastScript(title, body, openQuestion)))];
+        ToastCommand(ToastScript(title, body, openQuestion));
 
-    public static string ToastScript(string title, string body, bool openQuestion = false)
+    private static string[] ToastCommand(string script) =>
+        ["-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-EncodedCommand",
+            Convert.ToBase64String(Encoding.Unicode.GetBytes(script))];
+
+    public static string ToastScript(string title, string body, bool openQuestion = false) =>
+        ToastScript(title, body, openQuestion, tag: null);
+
+    internal static string ToastScript(string title, string body, bool openQuestion, string? tag)
     {
         var xml = $"<toast activationType=\"protocol\" launch=\"{(openQuestion ? QuestionUri : ShowUri)}\"><visual><binding template=\"ToastGeneric\"><text>{SecurityElement.Escape(title)}</text>" +
                   $"<text>{SecurityElement.Escape(body)}</text></binding></visual></toast>";
-        return string.Join('\n',
-            "[Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime] > $null",
+        var lines = new List<string>
+        {
+            LoadToastManager,
             "[Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom.XmlDocument, ContentType = WindowsRuntime] > $null",
             "$x = New-Object Windows.Data.Xml.Dom.XmlDocument",
             $"$x.LoadXml('{xml.Replace("'", "''")}')",
-            $"[Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier('{AppId}').Show([Windows.UI.Notifications.ToastNotification]::new($x))");
+            "$toast = [Windows.UI.Notifications.ToastNotification]::new($x)",
+        };
+        if (tag is not null)
+        {
+            lines.Add($"$toast.Tag = '{EscapeLiteral(tag)}'");
+            lines.Add($"$toast.Group = '{QuestionToastGroup}'");
+        }
+        lines.Add($"[Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier('{AppId}').Show($toast)");
+        return string.Join('\n', lines);
+    }
+
+    internal static string DismissToastScript(string tag) => LoadToastManager + "\n"
+        + $"[Windows.UI.Notifications.ToastNotificationManager]::History.Remove('{EscapeLiteral(tag)}', '{QuestionToastGroup}', '{AppId}')";
+
+    private static string EscapeLiteral(string text) => text.Replace("'", "''");
+
+    /// <summary>Shows a question and returns a callback to remove its system notification when the question closes.</summary>
+    internal static Action? ShowQuestion(string title, string body)
+    {
+        if (!IsAppProcess(Environment.ProcessPath, EntryAssemblyPath())) return null;
+        try
+        {
+            if (OperatingSystem.IsWindows())
+            {
+                Register();
+                var tag = Guid.NewGuid().ToString("N")[..16];
+                var shown = RunAndWait("powershell.exe", ToastCommand(ToastScript(title, body, openQuestion: true, tag)));
+                return () => _ = DismissWindowsQuestion(shown, tag);
+            }
+            if (Launcher.OnPath("notify-send") && Launcher.OnPath("gdbus") && Launcher.OnPath("stdbuf")
+                && LinuxNotifyHelp.Contains("--action", StringComparison.Ordinal)
+                && LinuxNotifyHelp.Contains("--print-id", StringComparison.Ordinal))
+                return ShowLinuxQuestion(title, body);
+            Show(title, body, openQuestion: true);
+        }
+        catch (Exception) { }
+        return null;
+    }
+
+    private static async Task DismissWindowsQuestion(Task shown, string tag)
+    {
+        await shown;
+        await RunAndWait("powershell.exe", ToastCommand(DismissToastScript(tag)));
+    }
+
+    private static Action? ShowLinuxQuestion(string title, string body)
+    {
+        // Some libnotify versions buffer their printed id until exit when stdout is a pipe.
+        var psi = new ProcessStartInfo("stdbuf") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true };
+        foreach (var arg in new[] { "-oL", "notify-send", "--print-id" }.Concat(LinuxClickableArgs(title, body))) psi.ArgumentList.Add(arg);
+        var process = Process.Start(psi);
+        if (process is null) return null;
+        var id = new TaskCompletionSource<uint?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var dismissed = 0;
+        _ = Task.Run(async () =>
+        {
+            using (process)
+            {
+                try
+                {
+                    var first = await process.StandardOutput.ReadLineAsync();
+                    id.TrySetResult(uint.TryParse(first, NumberStyles.None, CultureInfo.InvariantCulture, out var value) && value > 0 ? value : null);
+                    var action = await process.StandardOutput.ReadToEndAsync();
+                    await process.WaitForExitAsync();
+                    if (action.Trim() == "default" && Volatile.Read(ref dismissed) == 0) Program.Instance?.RequestActivation(true);
+                }
+                catch (Exception) { }
+                finally { id.TrySetResult(null); }
+            }
+        });
+        return () =>
+        {
+            if (Interlocked.Exchange(ref dismissed, 1) == 0) _ = DismissLinuxQuestion(id.Task, process);
+        };
+    }
+
+    internal static string[] CloseLinuxNotificationArgs(uint id) =>
+        ["call", "--session", "--timeout", "2", "--dest", "org.freedesktop.Notifications", "--object-path",
+            "/org/freedesktop/Notifications", "--method", "org.freedesktop.Notifications.CloseNotification",
+            id.ToString(CultureInfo.InvariantCulture)];
+
+    private static async Task DismissLinuxQuestion(Task<uint?> notification, Process process)
+    {
+        try
+        {
+            if (await notification.WaitAsync(TimeSpan.FromSeconds(5)) is { } id)
+                await RunAndWait("gdbus", CloseLinuxNotificationArgs(id));
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(2));
+            await process.WaitForExitAsync(timeout.Token);
+        }
+        catch (Exception e) when (e is TimeoutException or OperationCanceledException)
+        {
+            // The desktop may have stopped responding. Release the wait helper in that case.
+            try { process.Kill(entireProcessTree: true); }
+            catch (Exception) { }
+        }
+        catch (InvalidOperationException) { } // The reader already disposed the exited process.
+    }
+
+    private static async Task RunAndWait(string executable, IEnumerable<string> args)
+    {
+        try
+        {
+            using var process = Start(executable, args);
+            if (process is null) return;
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            try { await process.WaitForExitAsync(timeout.Token); }
+            catch (OperationCanceledException) { process.Kill(entireProcessTree: true); }
+        }
+        catch (Exception) { }
     }
 
     /// <summary>
@@ -168,18 +288,18 @@ public static class Notifier
         ["-a", "BoosterAI", "--action=default=" + Loc.Get("tray.show"), "--wait", title, body];
 
     /// <summary>libnotify 0.7.9 and later; older notify-send rejects --action and shows nothing.</summary>
-    private static bool NotifySendHasActions()
+    private static string ReadLinuxNotifyHelp()
     {
         try
         {
             var psi = new ProcessStartInfo("notify-send", "--help") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
             using var p = Process.Start(psi);
-            if (p is null) return false;
+            if (p is null) return "";
             var help = p.StandardOutput.ReadToEnd() + p.StandardError.ReadToEnd();
             p.WaitForExit(2000);
-            return help.Contains("--action");
+            return help;
         }
-        catch (Exception) { return false; }
+        catch (Exception) { return ""; }
     }
 
     private static void ShowLinuxClickable(string title, string body, bool openQuestion)
@@ -204,10 +324,12 @@ public static class Notifier
         });
     }
 
-    private static void Run(string exe, IEnumerable<string> args)
+    private static void Run(string exe, IEnumerable<string> args) => Start(exe, args)?.Dispose();
+
+    private static Process? Start(string exe, IEnumerable<string> args)
     {
         var psi = new ProcessStartInfo(exe) { UseShellExecute = false, CreateNoWindow = true };
         foreach (var a in args) psi.ArgumentList.Add(a);
-        Process.Start(psi)?.Dispose();
+        return Process.Start(psi);
     }
 }

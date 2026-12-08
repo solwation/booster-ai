@@ -261,6 +261,20 @@ public class NotifierTests
     }
 
     [Fact]
+    public void QuestionToastsCanBeDismissedByTheirOwnTag()
+    {
+        var script = Notifier.ToastScript("T", "B", openQuestion: true, "one");
+        Assert.Contains("$toast.Tag = 'one'", script);
+        Assert.Contains("$toast.Group = 'Questions'", script);
+        Assert.Contains($"History.Remove('one', 'Questions', '{Notifier.AppId}')", Notifier.DismissToastScript("one"));
+        Assert.DoesNotContain("$toast.Tag", Notifier.ToastScript("T", "B"));
+
+        var linux = Notifier.CloseLinuxNotificationArgs(42);
+        Assert.Equal("org.freedesktop.Notifications.CloseNotification", linux[^2]);
+        Assert.Equal("42", linux[^1]);
+    }
+
+    [Fact]
     public void ProtocolCommandStartsThisCopyWithTheUri()
     {
         Assert.Equal("\"C:\\Apps\\BoosterAI.exe\" \"%1\"", Notifier.LaunchCommand(@"C:\Apps\BoosterAI.exe"));

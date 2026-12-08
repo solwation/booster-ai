@@ -233,7 +233,7 @@ printf '%s\n' '{"hookSpecificOutput":{"hookEventName":"PostToolUse","additionalC
 #   boosterai-tab mcp    (a stdio MCP server with the tools boosterai_status and boosterai_ask)
 # It appends JSON lines to $BOOSTERAI_TAB_EVENTS and waits for $BOOSTERAI_TAB_ANSWERS/<id> (docs/DETAILS.md,
 # "Tab status channel", format version 1). Plain files only: no network, nothing leaves the computer.
-import json, os, random, string, sys, threading, time
+import json, os, random, signal, string, sys, threading, time
 
 VERSION = 1
 STATES = ("idle", "working", "blocked", "done")
@@ -328,7 +328,9 @@ def ask(question, options=None, allow_free_text=None, timeout=None, cancelled=No
     except (TypeError, ValueError):
         timeout = ASK_DEFAULT
     qid = "q%x%s" % (now_ms(), "".join(random.choice(string.ascii_lowercase + string.digits) for _ in range(4)))
-    # expires_at: when this side stops waiting, so BoosterAI can show the question as stale afterwards (#249).
+    if cancelled is not None and cancelled.is_set():
+        return False, "The question was cancelled."
+    # expires_at lets BoosterAI stop showing the question even if the agent process dies abruptly.
     at = now_ms()
     append({"kind": "question", "id": qid, "text": question, "options": opts, "free": free, "expires_at": at + timeout * 1000}, at)
     path = os.path.join(answers, qid)
@@ -340,12 +342,17 @@ def ask(question, options=None, allow_free_text=None, timeout=None, cancelled=No
         if text is not None:
             return True, text
         if cancelled is not None and cancelled.is_set():
+            append({"kind": "question-cancelled", "id": qid, "question_at": at})
             return False, "The question was cancelled."
         if time.monotonic() >= until:
+            append({"kind": "question-cancelled", "id": qid, "question_at": at})
             minutes = timeout // 60
             return False, ("No answer from the user within %s. BoosterAI marks the question as expired and a later answer is not read: "
                            "continue with other work, or ask again later." % (("%d min" % minutes) if minutes else ("%d s" % timeout)))
-        time.sleep(POLL)
+        if cancelled is None:
+            time.sleep(POLL)
+        else:
+            cancelled.wait(POLL)
 
 
 def take_notice():
@@ -434,11 +441,12 @@ PROTOCOLS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 class Server:
     def __init__(self):
         self.lock = threading.Lock()
+        self.output_lock = threading.Lock()
         self.pending = {}
 
     def send(self, message):
         data = json.dumps(message, ensure_ascii=False, separators=(",", ":")) + "\n"
-        with self.lock:
+        with self.output_lock:
             sys.stdout.write(data)
             sys.stdout.flush()
 
@@ -472,7 +480,8 @@ class Server:
                 return
             self.reply(mid, {"content": [{"type": "text", "text": with_notice(text)}], "isError": False})
         except ChannelError as e:
-            self.reply(mid, {"content": [{"type": "text", "text": str(e)}], "isError": True})
+            if cancelled is None or not cancelled.is_set():
+                self.reply(mid, {"content": [{"type": "text", "text": str(e)}], "isError": True})
         finally:
             with self.lock:
                 self.pending.pop(mid, None)
@@ -488,9 +497,10 @@ class Server:
         if mid is None:
             if method == "notifications/cancelled":
                 with self.lock:
-                    event = self.pending.get(params.get("requestId"))
-                if event is not None:
-                    event.set()
+                    task = self.pending.get(params.get("requestId"))
+                if task is not None:
+                    cancelled, _ = task
+                    cancelled.set()
             return
         if method == "initialize":
             asked = params.get("protocolVersion")
@@ -502,17 +512,36 @@ class Server:
         elif method == "tools/list":
             self.reply(mid, {"tools": TOOLS})
         elif method == "tools/call":
-            cancelled = threading.Event()
-            with self.lock:
-                self.pending[mid] = cancelled
             if params.get("name") == "boosterai_ask":
-                threading.Thread(target=self.call, args=(mid, params, cancelled), daemon=True).start()
+                cancelled = threading.Event()
+                worker = threading.Thread(target=self.call, args=(mid, params, cancelled), daemon=True)
+                with self.lock:
+                    self.pending[mid] = (cancelled, worker)
+                worker.start()
             else:
-                self.call(mid, params, cancelled)
+                self.call(mid, params, None)
         else:
             self.reply(mid, error=(-32601, "Method not found: %s" % method))
 
     def run(self):
+        def stop(signum, frame):
+            raise SystemExit(128 + signum)
+
+        for signum in (signal.SIGTERM, signal.SIGHUP):
+            signal.signal(signum, stop)
+        try:
+            self.read_requests()
+        finally:
+            # stdin EOF or a graceful signal: let the waiting asks retract their questions before we exit.
+            with self.lock:
+                tasks = list(self.pending.values())
+                for cancelled, worker in tasks:
+                    cancelled.set()
+            for cancelled, worker in tasks:
+                if worker.ident is not None:
+                    worker.join(timeout=1)
+
+    def read_requests(self):
         for line in sys.stdin:
             line = line.strip()
             if not line:

@@ -8,6 +8,7 @@ public sealed class TabChannelUiTests : IDisposable
 {
     private readonly string _root = Directory.CreateTempSubdirectory("bs-channel-ui").FullName;
     private readonly List<(string Title, string Body, bool Question)> _notified = [];
+    private readonly List<string> _dismissedNotices = [];
 
     public TabChannelUiTests() => ConfigStore.UseFile(Path.Combine(_root, "config.json"));
 
@@ -32,6 +33,11 @@ public sealed class TabChannelUiTests : IDisposable
             Tabs = [new() { Name = "Atlas", Llm = "claude", SubTabs = [new() { Name = "Atlas-api", Llm = "codex" }] }],
         });
         vm.ShowNotification = (title, body, question) => _notified.Add((title, body, question));
+        vm.ShowQuestionNotification = (title, body) =>
+        {
+            _notified.Add((title, body, true));
+            return () => _dismissedNotices.Add(body);
+        };
         vm.ChannelNotifyAfter = 0;
         var project = vm.Tabs[0];
         var sub = vm.Tabs[1];
@@ -171,6 +177,45 @@ public sealed class TabChannelUiTests : IDisposable
     }
 
     [Fact]
+    public void WithdrawalClearsTheMatchingQuestionAndItsNotification()
+    {
+        var (vm, project, sub, session) = Setup();
+        var askedAt = Now - 1000;
+        Write(session, sub, Question(askedAt, "q1", "Still there?", ["yes"], false)
+            + Question(askedAt, "q2", "Another question", ["yes"], false));
+        Poll(vm, session, sub);
+        var withdrawn = sub.TerminalQuestions[0];
+
+        Write(session, sub, JsonSerializer.Serialize(new { v = 1, at = Now, kind = "question-cancelled", id = "q1", question_at = askedAt }) + "\n");
+        Poll(vm, session, sub);
+        Assert.False(withdrawn.CanAnswer);
+        Assert.Equal("q2", Assert.Single(sub.TerminalQuestions).Question.Id);
+        Assert.Equal("q2", Assert.Single(project.GroupQuestions).Question.Id);
+        Assert.Equal(["Still there?"], _dismissedNotices);
+        Poll(vm, session, sub);
+        Assert.Equal(["Still there?"], _dismissedNotices);
+    }
+
+    [Fact]
+    public void InPlaceRestartClearsTheQuestionAndItsNotification()
+    {
+        var (vm, project, sub, session) = Setup();
+        var old = Question(Now - 1000, "q1", "Still there?", ["yes"], false);
+        Write(session, sub, old);
+        Poll(vm, session, sub);
+        Assert.True(sub.HasTerminalQuestions);
+
+        File.WriteAllText(Path.Combine(session.Directory, sub.TrackId + ".log"),
+            $"{Now} cli-start events={System.Text.Encoding.UTF8.GetByteCount(old)}\n");
+        Poll(vm, session, sub);
+
+        Assert.False(project.HasQuestionBadge);
+        Assert.False(sub.HasTerminalQuestions);
+        Assert.Null(vm.QuestionTarget());
+        Assert.Equal(["Still there?"], _dismissedNotices);
+    }
+
+    [Fact]
     public void AQuestionThatExpiresWhileShownIsRemovedAtTheNextPoll()
     {
         var (vm, project, sub, session) = Setup();
@@ -190,6 +235,7 @@ public sealed class TabChannelUiTests : IDisposable
         Assert.False(sub.HasQuestionBadge);
         Assert.False(project.HasQuestionBadge);
         Assert.Null(vm.QuestionTarget());
+        Assert.Equal(["Go on?"], _dismissedNotices);
     }
 
     [Fact]
