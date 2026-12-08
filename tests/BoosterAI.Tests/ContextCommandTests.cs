@@ -20,8 +20,8 @@ public class ContextCommandTests
         Assert.Equal("/clear", ContextCommand.Clear);
         Assert.Equal(AutoClear.Command, ContextCommand.Clear + "\r");
         Assert.Equal("/compact", ContextCommand.Compact);
-        Assert.Equal(ContextCommand.Clear, ContextCommand.CommandOf(ContextCommand.ClearKind));
-        Assert.Equal(ContextCommand.Compact, ContextCommand.CommandOf(ContextCommand.CompactKind));
+        Assert.Equal(ContextCommand.Clear, ContextCommand.CommandFor("claude", ContextCommand.ClearKind));
+        Assert.Equal(ContextCommand.Compact, ContextCommand.CommandFor("claude", ContextCommand.CompactKind));
     }
 
     [Fact]
@@ -44,12 +44,50 @@ public class ContextCommandTests
         Assert.Equal(ContextCommand.Block.None, Check(Ready with { Activity = Activity.Unknown }, tab: new TabConfig { Llm = "agy" }));
     }
 
+    [Fact]
+    public void DisabledForTheShell() =>
+        Assert.Equal(ContextCommand.Block.Unsupported, Check(tab: new TabConfig { Llm = Catalog.ShellOnly }));
+
+    // The per-agent table (#422): clear command, compact command (null: none), interrupt key.
     [Theory]
-    [InlineData("codex")]
-    [InlineData("aider")]
-    [InlineData(Catalog.ShellOnly)]
-    public void DisabledForUnsupportedAgents(string llm) =>
-        Assert.Equal(ContextCommand.Block.Unsupported, Check(tab: new TabConfig { Llm = llm }));
+    [InlineData("claude", null, "/clear", "/compact", "\u001b")]
+    [InlineData("agy", null, "/clear", "/compact", "\u001b")]
+    [InlineData("codex", null, "/new", "/compact", "\u001b")]
+    [InlineData("aider", null, "/clear", null, "\u0003")]
+    [InlineData("interpreter", "standalone", "/new", "/compact", "\u001b")]
+    [InlineData("interpreter", "python", "%reset", null, "\u0003")]
+    [InlineData("openhands", null, "/new", "/condense", "\u001b")]
+    public void EachAgentHasItsOwnCommands(string llm, string? generation, string clear, string? compact, string interrupt)
+    {
+        var tab = new TabConfig { Llm = llm };
+        Assert.Equal(ContextCommand.Block.None, Check(Ready with { InterpreterGeneration = generation }, tab));
+        Assert.Equal(ContextCommand.Block.Exited, Check(tab: tab, state: TabState.CliExited));
+        Assert.Equal(ContextCommand.Block.Exited, Check(Ready with { CliExit = 0 }, tab));
+        Assert.Equal(ContextCommand.Block.Closing, Check(tab: tab, closing: true));
+        Assert.Equal(ContextCommand.Block.Unsupported, Check(tab: new TabConfig { Llm = llm, Command = "/review", NonInteractive = true }));
+        Assert.Equal(clear, ContextCommand.CommandFor(llm, ContextCommand.ClearKind, generation));
+        Assert.Equal(compact, ContextCommand.CommandFor(llm, ContextCommand.CompactKind, generation));
+        Assert.Equal(interrupt, ContextCommand.AgentOf(llm, generation)!.Interrupt);
+    }
+
+    [Fact]
+    public void InterpreterWithoutGenerationDoesNotSendACommand()
+    {
+        Assert.Equal(ContextCommand.Block.InterpreterUnknown, Check(tab: new TabConfig { Llm = "interpreter" }));
+        Assert.Null(ContextCommand.CommandFor("interpreter", ContextCommand.ClearKind));
+    }
+
+    [Theory]
+    [InlineData("codex", "/new", "\u0005\u0015\u0015\u0015\u0015\u0015\u0015\u0015\u0015/new", "\r", null)]
+    [InlineData("codex", "/compact", "\u0005\u0015\u0015\u0015\u0015\u0015\u0015\u0015\u0015/compact", "\r", "\u001b")]
+    [InlineData("aider", "/clear", "\u0005\u0015\u0015\u0015\u0015\u0015\u0015\u0015\u0015/clear", "\r", "\u0003")]
+    [InlineData("openhands", "/condense", "\u0001\u007f/condense ", "\r\n", "\u001b")]
+    public async Task TypeUsesTheAgentsInterruptAndCommand(string llm, string command, string input, string submit, string? interrupt)
+    {
+        var keys = new List<string>();
+        await ContextCommand.Type(keys.Add, command, interrupt is not null, _ => Task.CompletedTask, idle: () => true, ContextCommand.AgentOf(llm));
+        Assert.Equal(interrupt is null ? [input, submit] : [interrupt, input, submit], keys);
+    }
 
     [Fact]
     public void DisabledWithoutALaunchedTabOrForARunOnceTab()
@@ -150,13 +188,13 @@ public class ContextCommandTests
         model.RefreshContext();
         Assert.True(model.CanSendContext);
         Assert.True(model.ContextIdle);
-        Assert.Equal(Loc.Get("terminal.clear.tip"), model.ClearTip);
-        Assert.Equal(Loc.Get("terminal.compact.tip"), model.CompactTip);
+        Assert.Equal(Loc.Format("terminal.clear.tip", "/clear"), model.ClearTip);
+        Assert.Equal(Loc.Format("terminal.compact.tip", "/compact"), model.CompactTip);
         Setup(vm, Activity.Busy, Ready with { Activity = Activity.Busy });
         model.RefreshContext();
         Assert.True(model.CanSendContext);
         Assert.False(model.ContextIdle);
-        Assert.Equal(Loc.Get("terminal.compact.tip") + "\n" + Loc.Get("terminal.ctx.busy.tip"), model.CompactTip);
+        Assert.Equal(Loc.Format("terminal.compact.tip", "/compact") + "\n" + Loc.Get("terminal.ctx.busy.tip"), model.CompactTip);
     }
 
     /// <summary>A view model of a tab whose sends are recorded instead of typed (MainViewModel.ContextKeys), with no pauses.</summary>
@@ -206,7 +244,7 @@ public class ContextCommandTests
         Assert.False(h.Model.CompactWaiting);
         Assert.Equal(Loc.Get("terminal.clear.waiting"), h.Model.ClearText);
         Assert.Equal(Loc.Get("terminal.compact"), h.Model.CompactText);
-        Assert.Equal(Loc.Get("terminal.clear.waiting.tip"), h.Model.ClearTip);
+        Assert.Equal(Loc.Format("terminal.clear.waiting.tip", "/clear"), h.Model.ClearTip);
 
         // Another click on the waiting half stops the wait.
         Assert.Equal(TerminalViewModel.ContextClick.Cancelled, h.Model.Click(ContextCommand.ClearKind));
@@ -269,9 +307,9 @@ public class ContextCommandTests
         public TabViewModel Row => Vm.Tabs[0];
         public string Log => Path.Combine(Row.Session!.Directory, Row.Track!.Id + ".log");
 
-        public LiveTab(string events)
+        public LiveTab(string events, string llm = "claude")
         {
-            Row.LaunchedAs = Claude;
+            Row.LaunchedAs = new TabConfig { Llm = llm };
             Row.Session = new TabSession(Root, DateTime.UtcNow);
             Row.Track = Row.Session.NewTrack()!;
             var pid = Environment.ProcessId;
@@ -381,5 +419,55 @@ public class ContextCommandTests
         tab.Poll();
         Assert.Null(tab.Row.PendingContext);
         Assert.Empty(tab.Keys);
+    }
+
+    [LinuxFact(LinuxOnly.FileSystem)]
+    public void CodexSendsItsOwnCommandsAndNothingForAMissingOne()
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        using var tab = new LiveTab($"{Idle - 1000} busy\n{Idle} idle\n", "codex");
+        Assert.Equal(ContextCommand.Block.None, tab.Row.ContextBlock);
+        Assert.True(tab.Vm.SendContextCommand(tab.Row, ContextCommand.ClearKind, interrupt: false));
+        Assert.True(tab.Vm.SendContextCommand(tab.Row, ContextCommand.CompactKind, interrupt: true));
+        Assert.Equal([ContextCommand.EmptyInput + "/new", "\r", "\u001b", ContextCommand.EmptyInput + "/compact", "\r"], tab.Keys);
+
+        tab.Keys.Clear();
+        tab.Row.LaunchedAs = new TabConfig { Llm = "aider" };
+        Assert.False(tab.Vm.SendContextCommand(tab.Row, ContextCommand.CompactKind, interrupt: false));
+        Assert.True(tab.Vm.SendContextCommand(tab.Row, ContextCommand.ClearKind, interrupt: true));
+        Assert.Equal(["\u0003", ContextCommand.EmptyInput + "/clear", "\r"], tab.Keys);
+    }
+
+    [Fact]
+    public void TheViewModelEnablesOnlyTheButtonsTheAgentHas()
+    {
+        var vm = new MainViewModel(new AppConfig { Tabs = [new TabConfig { Name = "ctx-" + Guid.NewGuid().ToString("N"), Llm = "aider" }] });
+        var model = TerminalViewModel.Sample(vm.Tabs[0], noMirror: false);
+        model.RefreshContext();
+        Assert.True(model.CanClear);
+        Assert.False(model.CanCompact);
+        Assert.Equal(Loc.Format("terminal.compact.missing", Loc.Display("llm", "aider")), model.CompactTip);
+        Assert.Contains("/clear", model.ClearTip);
+        Assert.Equal(TerminalViewModel.ContextClick.Blocked, model.Click(ContextCommand.CompactKind));
+    }
+
+    [Fact]
+    public void TheViewModelRefreshesCommandButtonsWhenTheRunningAgentChanges()
+    {
+        using var vm = new MainViewModel(new AppConfig { Tabs = [new TabConfig { Llm = "claude" }] });
+        var row = Setup(vm, Activity.Idle, Ready);
+        using var model = new TerminalViewModel(row, () => null);
+        model.RefreshContext();
+        Assert.True(model.CanCompact);
+
+        var changed = new List<string?>();
+        model.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+        row.LaunchedAs = new TabConfig { Llm = "aider" };
+        model.RefreshContext();
+
+        Assert.False(model.CanCompact);
+        Assert.True(model.CanClear);
+        Assert.Contains(nameof(model.CanCompact), changed);
+        Assert.Contains(nameof(model.CompactTip), changed);
     }
 }

@@ -3327,7 +3327,7 @@ public sealed partial class MainViewModel : Observable, IDisposable
     /// <summary>
     /// The terminal view's Rensa and Sammanfatta (#390, #398): types the command of <paramref name="kind"/> (ContextCommand) into the
     /// tab's CLI through its mirror, when the tab's current log still says it can be typed at all. <paramref name="interrupt"/> ("Nu"):
-    /// Esc first, which ends claude's turn or rejects its permission prompt. A command waiting for the tab is replaced. False: nothing was sent.
+    /// sends the agent's interrupt key first. A command waiting for the tab is replaced. False: nothing was sent.
     /// </summary>
     internal bool SendContextCommand(TabViewModel row, string kind, bool interrupt)
     {
@@ -3339,12 +3339,14 @@ public sealed partial class MainViewModel : Observable, IDisposable
             if (log is null || live is null || !TabSession.IsAlive(log, live)) return false;
             var state = TabStatus.Evaluate(log, DateTime.UtcNow - row.LaunchedAt, live);
             if (ContextCommand.Check(row.LaunchedAs, state, IsClosingAll || row.IsClosing || row.Restarting, log) != ContextCommand.Block.None) return false;
+            var agent = ContextCommand.AgentOf(row.LaunchedAs?.Llm, log.InterpreterGeneration);
+            if (agent?.Command(kind) is not { } command) return false;
             if (ContextKeys(row) is not { } keys) return false;
             row.PendingContext = null;
             var idleBefore = log.IdleAt;
-            // After Esc the wait ends early when the log shows the turn over: a new idle line.
+            // End the wait early if the log shows the turn ended after the interrupt.
             bool Idle() => session.ReadLog(id) is { Activity: Activity.Idle, IdleAt: { } idle } && idle != idleBefore;
-            _ = ContextCommand.Type(keys, ContextCommand.CommandOf(kind), interrupt, ContextDelay, Idle);
+            _ = ContextCommand.Type(keys, command, interrupt, ContextDelay, Idle, agent);
             return true;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }

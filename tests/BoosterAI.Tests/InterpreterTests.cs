@@ -103,11 +103,13 @@ public class InterpreterTests
         Assert.Single(File.ReadAllLines(fake.Cwd));
     }
 
-    [LinuxFact]
-    public void InPlaceRestartLogsExitAndKeepsTheOwningShell()
+    [LinuxTheory]
+    [InlineData(true, "--oss", "standalone")]
+    [InlineData(false, "--local", "python")]
+    public void InPlaceRestartLogsInterpreterGenerationAndKeepsTheOwningShell(bool current, string modelFlag, string generation)
     {
         if (!OperatingSystem.IsLinux()) return;
-        using var fake = new FakeInterpreter(true);
+        using var fake = new FakeInterpreter(current);
         var lib = Path.Combine(fake.Root, "lib.sh");
         File.WriteAllText(lib, TabSession.Lib);
         var track = new TabTrack(lib, fake.Root, "tab1");
@@ -120,7 +122,9 @@ public class InterpreterTests
         var log = TabLog.Parse(File.ReadAllText(Path.Combine(fake.Root, "tab1.log")));
         Assert.True(log.CliStarted);
         Assert.Equal(0, log.CliExit);
-        Assert.Equal(["--oss"], File.ReadAllLines(fake.Args));
+        Assert.Equal(generation, log.InterpreterGeneration);
+        Assert.Equal([modelFlag], File.ReadAllLines(fake.Args));
+        Assert.Null(TabLog.Parse(File.ReadAllText(Path.Combine(fake.Root, "tab1.log")) + "200 cli-start\n").InterpreterGeneration);
     }
 
     /// <summary>

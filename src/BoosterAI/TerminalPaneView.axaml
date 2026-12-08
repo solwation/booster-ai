@@ -109,12 +109,12 @@
               </FlyoutBase.AttachedFlyout>
               <Grid ColumnDefinitions="Auto,Auto,Auto">
                 <Border x:Name="ClearHost" Grid.Column="0" Background="Transparent" ToolTip.Tip="{Binding ClearTip}">
-                  <Button x:Name="ClearButton" Classes="segment first" Classes.waiting="{Binding ClearWaiting, FallbackValue=False}" IsEnabled="{Binding CanSendContext, FallbackValue=False}"
+                  <Button x:Name="ClearButton" Classes="segment first" Classes.waiting="{Binding ClearWaiting, FallbackValue=False}" IsEnabled="{Binding CanClear, FallbackValue=False}"
                           Click="OnClear" Content="{Binding ClearText, FallbackValue=''}" AutomationProperties.Name="{Binding ClearText, FallbackValue=''}" />
                 </Border>
                 <Border x:Name="ContextDivider" Grid.Column="1" Classes="segment-divider" />
                 <Border x:Name="CompactHost" Grid.Column="2" Background="Transparent" ToolTip.Tip="{Binding CompactTip}">
-                  <Button x:Name="CompactButton" Classes="segment last" Classes.waiting="{Binding CompactWaiting, FallbackValue=False}" IsEnabled="{Binding CanSendContext, FallbackValue=False}"
+                  <Button x:Name="CompactButton" Classes="segment last" Classes.waiting="{Binding CompactWaiting, FallbackValue=False}" IsEnabled="{Binding CanCompact, FallbackValue=False}"
                           Click="OnCompact" Content="{Binding CompactText, FallbackValue=''}" AutomationProperties.Name="{Binding CompactText, FallbackValue=''}" />
                 </Border>
               </Grid>

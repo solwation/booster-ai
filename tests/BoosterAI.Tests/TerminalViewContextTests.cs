@@ -29,13 +29,15 @@ public sealed class TerminalViewContextTests : IDisposable
         TestFolder.Delete(_root);
     }
 
-    [Fact]
-    public void ABusyTabsClickAsksThenWaitsVisiblyAndASecondClickCancels()
+    [Theory]
+    [InlineData("claude", "/clear")]
+    [InlineData("codex", "/new")]
+    public void ABusyTabsClickAsksThenWaitsVisiblyAndASecondClickCancels(string llm, string clearCommand)
     {
         var r = UiSession.Run(() =>
         {
             Loc.Use("sv");
-            var vm = new MainViewModel(new AppConfig { Tabs = [new() { Name = "Atlas", Directory = "/srv/atlas", Llm = "claude", Enabled = true }] });
+            var vm = new MainViewModel(new AppConfig { Tabs = [new() { Name = "Atlas", Directory = "/srv/atlas", Llm = llm, Enabled = true }] });
             var tab = vm.Tabs[0];
             tab.Track = new TabTrack("/s/tab-lib.sh", "/s", "tab1");
             tab.LaunchedAs = tab.ToConfig(forLaunch: true);
@@ -74,8 +76,8 @@ public sealed class TerminalViewContextTests : IDisposable
         });
         Assert.True(r.Item1);
         Assert.Equal(("Rensa", "Sammanfatta"), r.names);
-        Assert.Equal(Loc.Get("terminal.clear.tip") + "\n" + Loc.Get("terminal.ctx.busy.tip"), r.tips.Item1);
-        Assert.Equal(Loc.Get("terminal.compact.tip") + "\n" + Loc.Get("terminal.ctx.busy.tip"), r.tips.Item2);
+        Assert.Equal(Loc.Format("terminal.clear.tip", clearCommand) + "\n" + Loc.Get("terminal.ctx.busy.tip"), r.tips.Item1);
+        Assert.Equal(Loc.Format("terminal.compact.tip", "/compact") + "\n" + Loc.Get("terminal.ctx.busy.tip"), r.tips.Item2);
         Assert.True(r.enabled);
         Assert.Equal(TerminalViewModel.ContextClick.Ask, r.click);
         Assert.True(r.open);

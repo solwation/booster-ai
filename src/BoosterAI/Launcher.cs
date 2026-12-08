@@ -234,7 +234,7 @@ public static class Launcher
     {
         // OpenHands has no --model and its --last conversation is global, not scoped to cwd.
         if (tab.Llm == "openhands") return OpenHandsCommand(tab, prompt);
-        if (tab.Llm == "interpreter") return InterpreterCli.Command(tab, prompt);
+        if (tab.Llm == "interpreter") return InterpreterCli.Command(tab, prompt, track);
         var args = new List<string>();
         if (compact && AutoCompact.Arguments(tab.Llm, tab.CompactTokens) is { Length: > 0 } compactArgs) args.Add(compactArgs);
         if (tab.Llm == "codex") args.Add(CodexRecapOptOut);

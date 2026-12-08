@@ -50,6 +50,8 @@ public sealed record TabLog(int? Pid, long? StartTime, bool CliStarted, int? Cli
     public bool IsWaiting { get; init; }
     /// <summary>Epoch-ms of the latest "cli-start" (#310): a restart is over when this differs from what it started from. Null: none.</summary>
     public long? CliStartAt { get; init; }
+    /// <summary>The Open Interpreter CLI generation reported after cli-start, if detected.</summary>
+    public string? InterpreterGeneration { get; init; }
     /// <summary>
     /// Epoch-ms of bs_update's "update-start" not yet followed by "update-end" (#364): the tab checks for, waits for or installs a
     /// CLI update before its CLI starts. A cli-start, cli-exit or the shell's exit also ends it (an update killed outright). Null: none.
@@ -102,7 +104,7 @@ public sealed record TabLog(int? Pid, long? StartTime, bool CliStarted, int? Cli
         var activity = Activity.Unknown;
         string? closeToken = null, inputKind = null;
         long? inputReadyAt = null, orchestraIdleAt = null, inputTypedAt = null, approvalAt = null;
-        string? approvalMessage = null;
+        string? approvalMessage = null, interpreterGeneration = null;
         long? focusInAt = null, focusOutAt = null, cliStartAt = null, updatingSince = null, nextAt = null;
         int inputProtocol = 0, mirrorProtocol = 0;
         foreach (var line in text.Split('\n'))
@@ -123,7 +125,9 @@ public sealed record TabLog(int? Pid, long? StartTime, bool CliStarted, int? Cli
                     busyAt = idleAt = inputAt = inputReadyAt = orchestraIdleAt = inputTypedAt = null; inputProtocol = 0; inputReady = inputSent = isWaiting = false; inputKind = null;
                     approvalAt = null; approvalMessage = null; focusInAt = focusOutAt = null; updatingSince = nextAt = null;
                     mirrorProtocol = 0;
+                    interpreterGeneration = null;
                     break;
+                case "interpreter-cli": interpreterGeneration = values.GetValueOrDefault("generation"); break;
                 case "update-start": updatingSince = at; break;
                 case "update-end": updatingSince = null; break;
                 case "next-start": nextAt = at; break;
@@ -181,7 +185,7 @@ public sealed record TabLog(int? Pid, long? StartTime, bool CliStarted, int? Cli
             InputProtocol = inputProtocol, InputTypedAt = inputTypedAt,
             ApprovalAt = approvalAt, ApprovalMessage = approvalAt is null ? null : approvalMessage,
             FocusInAt = focusInAt, FocusOutAt = focusOutAt, CliStartAt = cliStartAt, UpdatingSince = updatingSince, NextAt = nextAt,
-            MirrorProtocol = mirrorProtocol,
+            MirrorProtocol = mirrorProtocol, InterpreterGeneration = interpreterGeneration,
         };
     }
 
