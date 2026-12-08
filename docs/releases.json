@@ -1,6 +1,64 @@
 {
   "releases": [
     {
+      "version": "0.81.0",
+      "date": "2026-12-08",
+      "previous": "0.80.0",
+      "summary": {
+        "sv": "AGY skickar nu status och frågor till BoosterAI, flerrutsläget minns flik per ruta och agent-/modellvalet är dolt i vila.",
+        "en": "AGY now reports status and questions to BoosterAI, multi-pane layouts remember tab slots and agent/model dropdowns stay quiet."
+      },
+      "features": [
+        {
+          "issue": 408,
+          "title": {
+            "sv": "AGY rapporterar status och frågor till BoosterAI",
+            "en": "AGY reports status and questions to BoosterAI"
+          },
+          "howto": {
+            "sv": "Interaktiva AGY-flikar registrerar nu BoosterAI:s flikstatuskanal automatiskt (MCP-verktygen boosterai_status och boosterai_ask samt regler och tillåtelseregel sammanslagen med dina egna AGY-inställningar), så AGY:s statusrad och frågor syns i huvudlistan och terminalvyn.",
+            "en": "Interactive AGY tabs now register BoosterAI's tab status channel automatically (boosterai_status and boosterai_ask MCP tools, rules and merged permission rule alongside your own AGY settings), so AGY status lines and questions appear in the main list and terminal view."
+          },
+          "docs": "DETAILS.md#tab-status-channel"
+        },
+        {
+          "issue": 409,
+          "title": {
+            "sv": "Flerrutsläget minns vilken flik som låg i vilken ruta",
+            "en": "Multi-pane layouts remember which tab sat in each pane"
+          },
+          "howto": {
+            "sv": "När du byter flik i en ruta, byter plats på rutor eller väljer en flerrutslayout sparas placeringen i config.json (både för projektflikar och underflikar). När du öppnar terminalvyn igen eller startar om BoosterAI hamnar dina körande flikar tillbaka i sina rutor, utan att tillfällig nedskalning vid litet fönster skriver över valet.",
+            "en": "Switching a pane's tab, swapping panes or picking a multi-pane layout saves the slot order in config.json (for both projects and subtabs). Reopening the terminal view or restarting BoosterAI restores running tabs to their saved panes, while temporary shrink fallbacks leave your saved layout intact."
+          },
+          "docs": "DETAILS.md#terminal-view-in-boosterai",
+          "topic": "terminal-view"
+        },
+        {
+          "issue": 407,
+          "title": {
+            "sv": "Dold agent- och modell-dropdown i terminalvyn tills du hovrar",
+            "en": "Quiet agent and model dropdown in the terminal view"
+          },
+          "howto": {
+            "sv": "Agent- och modellväljaren i både 1-ruts- och flerrutsläget visar i vila bara ikon, eventuell kontoetikett och namn utan ram eller pil. Håll muspekaren över valet, tabba dit eller öppna menyn för att se dropdown-ramen och pilen utan sidoförskjutning.",
+            "en": "The agent and model selector in both 1-pane and multi-pane headers shows only its icon, optional account label and name at rest, with no frame or arrow. Hover, focus with the keyboard or open the menu to reveal the dropdown frame and arrow without shifting the text."
+          },
+          "docs": "DETAILS.md#terminal-view-in-boosterai",
+          "topic": "terminal-view",
+          "image": {
+            "sv": "releases/0.81.0/quiet-agent-dropdown-sv.png",
+            "en": "releases/0.81.0/quiet-agent-dropdown-en.png"
+          }
+        }
+      ],
+      "changes": [
+        "Register AGY tabs with the BoosterAI tab status channel (#408)",
+        "Remember multi-pane terminal tab assignments across reopen and restart (#409)",
+        "Hide terminal view agent/model dropdown until hover, focus or open (#407)"
+      ]
+    },
+    {
       "version": "0.80.0",
       "date": "2026-12-08",
       "previous": "0.79.0",
