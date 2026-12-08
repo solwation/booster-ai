@@ -56,7 +56,7 @@ public sealed class TerminalViewLayoutTests : IDisposable
         return session;
     }
 
-    private static List<string> Drain(TabSession session, string id, int ms = 120)
+    private static List<string> Drain(TabSession session, string id, int ms, Func<List<string>, bool>? complete = null)
     {
         var lines = new List<string>();
         var path = Path.Combine(session.Directory, TabMirror.ControlFile(id));
@@ -67,6 +67,7 @@ public sealed class TerminalViewLayoutTests : IDisposable
             {
                 lines.AddRange(File.ReadAllLines(path));
                 File.Delete(path);
+                if (complete?.Invoke(lines) == true) break;
             }
             Thread.Sleep(5);
         }
@@ -366,6 +367,8 @@ public sealed class TerminalViewLayoutTests : IDisposable
     [Fact]
     public void PerPaneOwnsSizeSendsDistinctSizesAndReleasesOnShowWslOrCloseAndSharedTimerSpeedsUp()
     {
+        static bool IsSize(string line) => line.StartsWith("size ", StringComparison.Ordinal);
+
         var session = FakeMirrors(("tab1", "atlas"), ("tab2", "boreal"));
         var r = UiSession.Run(() =>
         {
@@ -377,20 +380,19 @@ public sealed class TerminalViewLayoutTests : IDisposable
             {
                 window.OpenTerminalView(vm.Tabs[0]);
                 Settle(window);
-                var p0Sizes = Drain(session, "tab1", 120).Where(l => l.StartsWith("size ", StringComparison.Ordinal)).ToList();
-                var p1Sizes = Drain(session, "tab2", 120).Where(l => l.StartsWith("size ", StringComparison.Ordinal)).ToList();
+                var p0Sizes = Drain(session, "tab1", 2000, lines => lines.Any(IsSize)).Where(IsSize).ToList();
+                var p1Sizes = Drain(session, "tab2", 2000, lines => lines.Any(IsSize)).Where(IsSize).ToList();
 
                 // Typing in pane 1 speeds up the single shared timer.
                 var idlePace = window.TerminalViewControl.FastPace;
                 window.TerminalPaneModels[1]!.Send("x");
                 var fastPace = window.TerminalViewControl.FastPace;
-                Drain(session, "tab2", 80);
 
                 // Turning ShowWsl on (TerminalsHidden = false) releases size on BOTH panes.
                 vm.ShowWsl = true;
                 Settle(window);
-                var r0 = Drain(session, "tab1", 120);
-                var r1 = Drain(session, "tab2", 120);
+                var r0 = Drain(session, "tab1", 2000, lines => lines.Contains("size release"));
+                var r1 = Drain(session, "tab2", 2000, lines => lines.Contains("size release"));
                 return (p0Sizes, p1Sizes, idlePace, fastPace, r0, r1);
             }
             finally { window.Close(); }

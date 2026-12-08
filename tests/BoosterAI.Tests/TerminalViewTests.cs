@@ -273,6 +273,7 @@ public sealed class TerminalViewTests : IDisposable
     [Fact]
     public void TheTabShortcutStepsRoundTheMainPageAndTheTabsWithATerminalAndKeepsTheKeyboard()
     {
+        const string expectedKeys = "\u001b[1;3D\u001b[1;3C\u001b[1;3A";
         var session = FakeMirror("hello from the agent");
         var (steps, focused, typed) = UiSession.Run(() =>
         {
@@ -293,7 +294,6 @@ public sealed class TerminalViewTests : IDisposable
             {
                 window.OpenTerminalView(atlas);
                 Settle(window);
-                Drain(session, 100);
                 var steps = new List<string?>();
                 var focused = new List<bool>();
                 foreach (var (key, mods, physical) in new[] { (Key.PageDown, RawInputModifiers.Control, PhysicalKey.PageDown),
@@ -315,14 +315,14 @@ public sealed class TerminalViewTests : IDisposable
                 foreach (var (key, physical) in new[] { (Key.Left, PhysicalKey.ArrowLeft), (Key.Right, PhysicalKey.ArrowRight), (Key.Up, PhysicalKey.ArrowUp) })
                     window.KeyPress(key, RawInputModifiers.Alt, physical, null);
                 Dispatcher.UIThread.RunJobs();
-                return (steps, focused, Drain(session, 150));
+                return (steps, focused, Drain(session, 2000, lines => KeyBytes(lines).Length >= expectedKeys.Length));
             }
             finally { window.Close(); }
         });
         Assert.Equal(["Cirrus", null, "Atlas", null, "Cirrus", null, "Atlas"], steps);
         Assert.All(focused, Assert.True);
         // Only the Alt+arrows reached the agent; no shortcut did.
-        Assert.Equal("\u001b[1;3D\u001b[1;3C\u001b[1;3A", KeyBytes(typed));
+        Assert.Equal(expectedKeys, KeyBytes(typed));
     }
 
     [Fact]
