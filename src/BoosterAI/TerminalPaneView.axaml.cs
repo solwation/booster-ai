@@ -84,6 +84,8 @@ public partial class TerminalPaneView : UserControl
         ContextButtons.IsVisible = hasModel;
         UsageSlot.IsVisible = hasModel;
         EmptyState.IsVisible = !hasModel;
+        // #406: quiet at rest when a tab is shown (only its name appears beside the colour stripe); empty panes keep the frame visible so the picker stands out.
+        TabSwitch.Classes.Set("quiet", hasModel);
         UpdateTabs(tabs);
         if (model is not null)
         {

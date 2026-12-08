@@ -577,10 +577,11 @@
     <Setter Property="FontSize" Value="13" />
   </Style>
 
-  <!-- #317: the main list's Agent, Model and Start command boxes show only their value at rest; the frame, its background and the
-       chevron fade in on pointer-over of the box, on keyboard focus (with the accent colour as the focus indicator) and while the
-       list is open. Only opacity changes, so the content never moves. ".hot" and ".kbd" are the screenshot-only stand-ins
-       (the fake-box-hover and fake-box-focus screenshot options) for pointer-over and keyboard focus. -->
+  <!-- #317, #406: the main list's Agent, Model and Start command boxes and multi-pane terminal headers' tab switchers show only
+       their value at rest; the frame, its background and the chevron fade in on pointer-over of the box, on keyboard focus (with
+       the accent colour as the focus indicator) and while the list is open. Only opacity changes, so the content never moves.
+       ".hot" and ".kbd" are the screenshot-only stand-ins (the fake-box-hover and fake-box-focus screenshot options) for
+       pointer-over and keyboard focus. -->
   <Style Selector="ComboBox.quiet /template/ Border#Background">
     <Setter Property="Opacity" Value="0" />
     <Setter Property="Transitions"><Transitions><DoubleTransition Property="Opacity" Duration="0:0:0.12" /></Transitions></Setter>

@@ -2,7 +2,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:local="using:BoosterAI"
              x:Class="BoosterAI.TerminalPaneView" x:DataType="local:TerminalViewModel">
-  <!-- One interactive terminal pane in multi-pane mode (#399): compact header (colour stripe, tab switcher serving as title,
+  <!-- One interactive terminal pane in multi-pane mode (#399): compact header (colour stripe, quiet tab switcher serving as title (#406),
        compact agent/account/model menu button, compact [ Rensa | Sammanfatta ] control, mini usage meters and 1-line channel status),
        live TerminalCanvas, per-pane open questions and per-pane paste notice. -->
   <Border x:Name="PaneFrame" Classes="terminal-pane">
@@ -13,7 +13,7 @@
           <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto">
             <Border x:Name="TitleColor" Grid.Column="0" Width="4" Height="20" Margin="0,0,6,0" VerticalAlignment="Center"
                     CornerRadius="{StaticResource RadiusSmall}" Background="{Binding Tab.GroupColorBrush, FallbackValue=Transparent}" />
-            <ComboBox x:Name="TabSwitch" Grid.Column="1" Classes="pane-tab-switch" Margin="0,0,6,0"
+            <ComboBox x:Name="TabSwitch" Grid.Column="1" Classes="pane-tab-switch quiet" Margin="0,0,6,0"
                       PlaceholderText="{local:T terminal.pane.pick}" SelectionChanged="OnSwitch"
                       ToolTip.Tip="{local:T terminal.pane.switch.tip}" AutomationProperties.Name="{local:T terminal.switch}">
               <ComboBox.SelectionBoxItemTemplate>

@@ -446,14 +446,20 @@ internal static class Screenshot
         try
         {
         Dispatcher.UIThread.RunJobs();
-        // --fake-box-hover [N] / --fake-box-focus [N] (#317): the quiet boxes of the Nth visible row show their frame and chevron as
-        // under the pointer (all three boxes) or with keyboard focus (the Model box), since a headless render has neither.
+        // --fake-box-hover [N] / --fake-box-focus [N] (#317, #406): in the main list, the quiet boxes of the Nth visible row show their
+        // frame and chevron as under the pointer (all three boxes) or with keyboard focus (the Model box); in multi-pane terminal mode,
+        // the Nth visible pane's quiet tab switcher does, since a headless render has neither pointer hover nor focus.
         foreach (var (boxRow, cls) in new[] { (o.FakeBoxHover, "hot"), (o.FakeBoxFocus, "kbd") })
-            if (boxRow is { } n0 && window.GetVisualDescendants().OfType<ComboBox>().Where(c => c.Classes.Contains("agent-choice") && c.IsEffectivelyVisible).ElementAtOrDefault(n0) is { } agentBox
-                && agentBox.GetVisualAncestors().OfType<Grid>().FirstOrDefault(g => g.Classes.Contains("project-columns")) is { } rowGrid)
-                foreach (var box in rowGrid.GetVisualDescendants().OfType<ComboBox>().Where(c => c.Classes.Contains("quiet")
-                    && (cls == "hot" || (!c.Classes.Contains("agent-choice") && !c.Classes.Contains("start-command")))))
-                    box.Classes.Add(cls);
+            if (boxRow is { } n0)
+            {
+                if (window.GetVisualDescendants().OfType<ComboBox>().Where(c => c.Classes.Contains("agent-choice") && c.IsEffectivelyVisible).ElementAtOrDefault(n0) is { } agentBox
+                    && agentBox.GetVisualAncestors().OfType<Grid>().FirstOrDefault(g => g.Classes.Contains("project-columns")) is { } rowGrid)
+                    foreach (var box in rowGrid.GetVisualDescendants().OfType<ComboBox>().Where(c => c.Classes.Contains("quiet")
+                        && (cls == "hot" || (!c.Classes.Contains("agent-choice") && !c.Classes.Contains("start-command")))))
+                        box.Classes.Add(cls);
+                else if (window.GetVisualDescendants().OfType<ComboBox>().Where(c => c.Classes.Contains("pane-tab-switch") && c.Classes.Contains("quiet") && c.IsEffectivelyVisible).ElementAtOrDefault(n0) is { } paneBox)
+                    paneBox.Classes.Add(cls);
+            }
         for (var i = 0; i < 3; i++)
         {
             Thread.Sleep(30);
