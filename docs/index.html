@@ -971,9 +971,9 @@
             </p>
             <ul class="spotlight-list">
               <li><strong>Full terminal fidelity:</strong> 24-bit colour, full-screen TUI apps, wide characters, scrollback, text copy/paste and <strong>image paste</strong> straight into agent prompts.</li>
-              <li><strong>In-header agent controls:</strong> Switch agent, account or model (<code>Ctrl+Shift+A</code>), click <strong>Clear</strong> or <strong>Summarize</strong> even while busy (wait until idle or interrupt now), and watch 5-hour &amp; weekly usage meters live.</li>
-              <li><strong>Agent status &amp; in-place questions:</strong> See live status lines and answer questions from Claude, Codex and AGY right below the terminal.</li>
-              <li><strong>Focus-first ergonomics:</strong> Borderless full screen (<code>F11</code>), window zoom (<code>Ctrl+</code>/<code>−</code>/<code>0</code>), quiet hover-only dropdowns and a keyboard shortcuts flyout on <code>F1</code> or <code>?</code>.</li>
+              <li><strong>In-header agent controls:</strong> Switch agent, account or model (<code>Ctrl+Shift+A</code>), restart a tab in place (<strong>↻</strong>), click <strong>Clear</strong> or <strong>Summarize</strong> on Claude Code and AGY even while busy (wait until idle or interrupt now), and watch 5-hour &amp; weekly usage meters live.</li>
+              <li><strong>Agent status &amp; flyout questions:</strong> See live status lines right in the header; when Claude, Codex or AGY asks a question, a compact <strong>[?] There is a question</strong> badge opens the options in a flyout so your terminal keeps full height.</li>
+              <li><strong>Smooth startup &amp; ergonomics:</strong> Calm BoosterAI logo loading splash during startup or restart, borderless full screen (<code>F11</code>), window zoom (<code>Ctrl+</code>/<code>−</code>/<code>0</code>), quiet hover-only dropdowns and a keyboard shortcuts flyout on <code>F1</code> or <code>?</code>.</li>
             </ul>
             <a href="https://github.com/solwation/booster-ai/blob/main/docs/DETAILS.md#terminal-view-in-boosterai" style="color:var(--cyan);font-size:0.92rem;font-weight:600;text-decoration:underline;" target="_blank" rel="noopener">Read terminal view details &rarr;</a>
           </div>
@@ -988,10 +988,10 @@
         <!-- Spotlight 2: Multi-Pane Layouts -->
         <div class="spotlight-row reverse">
           <figure class="spotlight-shot">
-            <a href="terminal-layout-menu.png?v=20261208-410" target="_blank" rel="noopener" aria-label="View the multi-pane layout grid and layout selector at full size">
-              <img src="terminal-layout-menu.png?v=20261208-410" loading="lazy" alt="BoosterAI 4-pane 2x2 multi-pane terminal layout with the Layout menu open showing miniature thumbnails for 1, 2, 3, 4 and 6 panes">
+            <a href="terminal-layout-menu.png?v=20261208-417" target="_blank" rel="noopener" aria-label="View the multi-pane layout grid and layout selector at full size">
+              <img src="terminal-layout-menu.png?v=20261208-417" loading="lazy" alt="BoosterAI 4-pane 2x2 multi-pane terminal layout with window zoom controls, AGY Clear and Summarize buttons, and the Layout menu open showing miniature thumbnails for 1, 2, 3, 4 and 6 panes">
             </a>
-            <figcaption>4-pane (2&times;2) layout with the Layout menu open, per-pane agent headers and live status lines. Click to enlarge.</figcaption>
+            <figcaption>4-pane (2&times;2) layout with header zoom controls, Layout menu, per-pane agent headers and live status lines. Click to enlarge.</figcaption>
           </figure>
           <div class="spotlight-copy">
             <span class="spotlight-tag purple">Multi-Pane Layouts</span>
@@ -1000,8 +1000,8 @@
               Open the <strong>Layout</strong> menu to split the embedded terminal view into 2, 3, 4 or 6 live panes &mdash; ideal for supervising parallel subtabs, comparing agents or pairing coding and test runs.
             </p>
             <ul class="spotlight-list">
-              <li><strong>Independent panes:</strong> Each pane has its own quiet tab switcher (picking an already-shown tab swaps panes cleanly), quiet agent/model menu, Clear/Summarize buttons, mini usage meters and live status line.</li>
-              <li><strong>Remembers your setup:</strong> Pane-to-tab assignments are remembered across reopen and restart, and layouts adapt automatically to smaller windows or higher zoom without overwriting your saved preference.</li>
+              <li><strong>Independent panes &amp; live tab launcher:</strong> Each pane has its own quiet tab picker (swap running tabs, clear to an <strong>Empty pane</strong>, or pick an inactive tab below the divider to tick and start it straight into that pane), quiet agent/model menu, <strong>↻</strong> restart button, Clear/Summarize for Claude &amp; AGY, mini usage meters, live status line and clickable question flyout.</li>
+              <li><strong>Remembers your setup &amp; zoom:</strong> Pane-to-tab assignments are remembered across reopen and restart, window zoom controls sit right beside the layout label in the header, and layouts adapt automatically to smaller windows or higher zoom without overwriting your saved preference.</li>
               <li><strong>Fast keyboard flow:</strong> <code>Ctrl+Tab</code> / <code>Ctrl+PgUp</code> / <code>Ctrl+PgDn</code> moves focus between panes (or cycles tabs and the main page in 1-pane mode); every other key goes directly to the focused agent.</li>
             </ul>
             <div class="layout-pills">
@@ -1050,7 +1050,7 @@
           <div class="card-icon">🧠</div>
           <h3>Models, Handover &amp; Context Budgets</h3>
           <p>
-            Pick a model per tab, add an optional Claude advisor model (<code>--advisor</code> Opus or Fable), and resume conversations when switching models. Switching agent, account or model can hand over a context digest automatically (Ask, Always or Never). Under Memory and context &rarr; Context, choose Off, Clear when idle or Summarize (Auto or Manual budgets), or explore hardware-matched <strong>Local models</strong> via Ollama.
+            Pick a model per tab, add an optional Claude advisor model (<code>--advisor</code> Opus or Fable), and resume conversations when switching models. Switching agent, account or model can hand over a context digest automatically (Ask, Always or Never) &mdash; including old/new agent, model and estimated remaining quota &amp; context tokens so the new agent knows a switch happened. Under Memory and context &rarr; Context, choose Off, Clear when idle or Summarize (Auto or Manual budgets), or explore hardware-matched <strong>Local models</strong> via Ollama.
           </p>
         </div>
 
@@ -1235,7 +1235,7 @@
       setTimeout(() => {
         if (mode === 'dark') img.src = 'screenshot-dark.png?v=20261207-393';
         else if (mode === 'cli') img.src = 'terminal-cli.png?v=20261208-410';
-        else if (mode === 'layouts') img.src = 'terminal-layouts.png?v=20261208-410';
+        else if (mode === 'layouts') img.src = 'terminal-layouts.png?v=20261208-417';
         else if (mode === 'usage') img.src = 'usage-detail.png?v=20261208-410';
         else if (mode === 'light') img.src = 'screenshot.png?v=20261207-393';
         else if (mode === 'settings') img.src = 'settings-general.png?v=20261204-375';
