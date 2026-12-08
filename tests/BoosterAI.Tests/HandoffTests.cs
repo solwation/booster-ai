@@ -484,4 +484,85 @@ public sealed class HandoffTests : IDisposable
         q = ChoiceQuestion.SendContext(atlas);
         Assert.Equal(("Skicka med kontexten från förra agenten?", "Skicka med", "Starta utan", "Avbryt"), (q.Heading, q.Confirm, q.Alternative, q.Cancel));
     }
+
+    [Fact]
+    public void HandoffPlanIncludesOldAndNewAgentModelQuotaAndContextEstimate()
+    {
+        var now = new DateTimeOffset(2026, 12, 8, 10, 0, 0, TimeSpan.Zero);
+        var track = new TabTrack("/s/tab-lib.sh", "/s", "tab3");
+        var from = new TabConfig { Llm = "claude", Model = "claude-fable-5-2", Directory = "/srv/atlas" };
+        var to = new TabConfig { Llm = "codex", Model = "gpt-6-astra", Directory = "/srv/atlas", CompactTokens = 200_000 };
+        var fromLimits = new AccountLimits(
+            new LimitWindow(12, now.AddHours(2), 300),
+            new LimitWindow(99, now.AddDays(2), 10080),
+            null,
+            now) { Fable = new LimitWindow(100, now.AddDays(2), 10080) };
+        var toLimits = new AccountLimits(
+            new LimitWindow(28, now.AddHours(4), 300),
+            new LimitWindow(36, now.AddDays(4), 10080),
+            new LimitCredits(true, false, "1,250"),
+            now);
+
+        var plan = Handoff.For(track, from, to, 1_796_700_000_000, new Handoff.SwitchContext(
+            FromAccount: "Work",
+            ToAccount: null,
+            FromLimits: fromLimits,
+            ToLimits: toLimits,
+            ToContextTokens: 272_000,
+            Now: now));
+
+        Assert.Contains("from claude (Work) · claude-fable-5-2 to codex · gpt-6-astra", plan.Prompt);
+        Assert.Contains("Previous quota: 5 h 88% left (12% used), Fable week 0% left (100% used), week 1% left (99% used)", plan.Prompt);
+        Assert.Contains("New agent capacity: 5 h 72% left (28% used), week 64% left (36% used), 1,250 credits left, estimated fresh context ~272,000 tokens (auto-compact at 200,000)", plan.Prompt);
+        Assert.Contains("If the previous agent paused because its quota or token budget ran out", plan.Prompt);
+        Assert.DoesNotContain(';', plan.Prompt);
+        Assert.DoesNotContain('"', plan.Prompt);
+        Assert.DoesNotContain(';', plan.Step);
+        Assert.DoesNotContain('"', plan.Step);
+    }
+
+    [Fact]
+    public void HandoffPlanHandlesUnknownQuotaCleanlyWithoutFabricatingNumbers()
+    {
+        var now = new DateTimeOffset(2026, 12, 8, 10, 0, 0, TimeSpan.Zero);
+        var track = new TabTrack("/s/tab-lib.sh", "/s", "tab1");
+        var from = new TabConfig { Llm = "codex", Model = Catalog.StandardModel, Directory = "/srv/atlas" };
+        var to = new TabConfig { Llm = "agy", Model = Catalog.StandardModel, Directory = "/srv/atlas" };
+
+        var plan = Handoff.For(track, from, to, null, new Handoff.SwitchContext(Now: now));
+
+        Assert.Contains("from codex to agy", plan.Prompt);
+        Assert.DoesNotContain("Previous quota:", plan.Prompt);
+        Assert.DoesNotContain("New agent capacity:", plan.Prompt);
+        Assert.Contains("If the previous agent paused because its quota or token budget ran out", plan.Prompt);
+    }
+
+    [LinuxFact]
+    public void DigestDocumentIncludesSwitchAgentModelAndQuotaEstimate()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        var project = Project();
+        ClaudeTranscript(project, "quota-switch", -8);
+        var events = Path.Combine(_root, "tab-q.events");
+        var session = new TabSession(_root, DateTime.UtcNow);
+        Handoff.Prepare(session, "tab-q");
+        var track = new TabTrack(Path.Combine(session.Directory, "tab-lib.sh"), session.Directory, "tab-q");
+        var now = new DateTimeOffset(2026, 12, 8, 10, 0, 0, TimeSpan.Zero);
+        var from = new TabConfig { Llm = "claude", Model = "claude-opus-5-5", Directory = project };
+        var to = new TabConfig { Llm = "codex", Model = "gpt-6.2-sol", Directory = project };
+        var plan = Handoff.For(track, from, to, Since, new Handoff.SwitchContext(
+            FromAccount: "Work",
+            FromLimits: new AccountLimits(new LimitWindow(100, now.AddHours(3), 300), null, null, now),
+            ToLimits: new AccountLimits(new LimitWindow(15, now.AddHours(4), 300), new LimitWindow(40, now.AddDays(5), 10080), null, now),
+            ToContextTokens: 400_000,
+            Now: now));
+
+        var r = Bash(plan.Step, new() { ["HOME"] = Home, ["CLAUDE_CONFIG_DIR"] = "" });
+        Assert.True(r.Code == 0, r.Err);
+        var text = File.ReadAllText(plan.File);
+        Assert.Contains("- Previous agent and model: claude (Work) · claude-opus-5-5", text);
+        Assert.Contains("- New agent and model: codex · gpt-6.2-sol", text);
+        Assert.Contains("- Quota and context estimate: previous quota: 5 h 0% left (100% used) | new capacity: 5 h 85% left (15% used), week 60% left (40% used), estimated fresh context ~400,000 tokens", text);
+        Assert.Contains("- Switch note: This is a fresh session on codex · gpt-6.2-sol.", text);
+    }
 }

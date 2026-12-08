@@ -51,10 +51,80 @@ public static class Handoff
     /// <summary>"claude · claude-opus-5-5", or the agent alone with its standard model.</summary>
     public static string Label(TabConfig tab) => tab.Model == Catalog.StandardModel ? tab.Llm : tab.Llm + " · " + tab.Model;
 
+    /// <summary>Label with optional account name when the agent has multiple accounts (#414), e.g. "claude (Work) · claude-fable-5-2".</summary>
+    public static string Label(TabConfig tab, string? accountName)
+    {
+        var agent = string.IsNullOrWhiteSpace(accountName) ? tab.Llm : $"{tab.Llm} ({Sanitize(accountName.Trim())})";
+        return tab.Model == Catalog.StandardModel ? agent : agent + " · " + tab.Model;
+    }
+
+    /// <summary>Optional switch details for <see cref="For"/> (#414): account names, plan limits and estimated fresh context tokens.</summary>
+    public sealed record SwitchContext(
+        string? FromAccount = null,
+        string? ToAccount = null,
+        AccountLimits? FromLimits = null,
+        AccountLimits? ToLimits = null,
+        int? ToContextTokens = null,
+        DateTimeOffset? Now = null);
+
+    private static string Sanitize(string text) => text.Replace(';', ',').Replace('"', '\'').Replace('\r', ' ').Replace('\n', ' ').Trim();
+
+    private static string FormatPct(double value) => Math.Round(value, 0, MidpointRounding.AwayFromZero).ToString("0", CultureInfo.InvariantCulture) + "%";
+
+    /// <summary>
+    /// Compact English summary of an account's remaining plan quota and estimated fresh context window tokens (#414).
+    /// Returns "" when nothing is known. Contains no ';' or '"' (safe for Windows Terminal / bash arguments).
+    /// </summary>
+    public static string DescribeQuota(TabConfig tab, AccountLimits? limits, int? contextTokens, DateTimeOffset now, bool includeContext = true)
+    {
+        var parts = new List<string>();
+        var current = limits?.AsOf(now);
+        if (current is not null)
+        {
+            if (current.Session is { } s)
+                parts.Add($"5 h {FormatPct(LimitPercent.Remaining(s.UsedPercent))} left ({FormatPct(s.UsedPercent)} used)");
+            if (tab.Llm == "claude" && ClaudeFableUsage.IsFableModel(tab.Model) && current.Fable is { } f)
+                parts.Add($"Fable week {FormatPct(LimitPercent.Remaining(f.UsedPercent))} left ({FormatPct(f.UsedPercent)} used)");
+            if (current.Week is { } w)
+                parts.Add($"week {FormatPct(LimitPercent.Remaining(w.UsedPercent))} left ({FormatPct(w.UsedPercent)} used)");
+            if (current.Credits is { Available: true } c)
+                parts.Add(c.Unlimited ? "unlimited credits" : !string.IsNullOrWhiteSpace(c.Balance) ? $"{Sanitize(c.Balance)} credits left" : "credits available");
+            if (current.Spend is { } sp)
+            {
+                if (sp.UsedUsd is { } used && sp.LimitUsd is { } cap && cap > 0)
+                    parts.Add($"spend ${Math.Max(0, cap - used).ToString("0.00", CultureInfo.InvariantCulture)} of ${cap.ToString("0.00", CultureInfo.InvariantCulture)} left");
+                else
+                    parts.Add($"spend limit {FormatPct(LimitPercent.Remaining(sp.UsedPercent))} left ({FormatPct(sp.UsedPercent)} used)");
+            }
+        }
+        if (includeContext)
+        {
+            var capacity = contextTokens ?? (tab.Llm == "claude" ? AutoCompactModels.ClaudeContext(tab.Model) : null);
+            if (capacity is > 0)
+            {
+                var tokenText = $"estimated fresh context ~{capacity.Value.ToString("N0", CultureInfo.InvariantCulture)} tokens";
+                if (tab.CompactTokens is { } budget && budget > 0 && budget < capacity.Value)
+                    tokenText += $" (auto-compact at {budget.ToString("N0", CultureInfo.InvariantCulture)})";
+                parts.Add(tokenText);
+            }
+            else if (tab.CompactTokens is { } budget && budget > 0)
+            {
+                parts.Add($"auto-compact budget {budget.ToString("N0", CultureInfo.InvariantCulture)} tokens");
+            }
+        }
+        return Sanitize(string.Join(", ", parts));
+    }
+
     /// <summary>The new agent's first prompt with a handover, in English like the other prompts. No ';' or '"' (see Launcher.TabScript).</summary>
-    public static string Prompt(string from, string to, string file) =>
-        $"BoosterAI switched the agent of this tab from {from} to {to}. Read {file} for what the previous agent was doing "
-        + "(its recent prompts and replies, its last status and the repository state), check the repository state and continue where it left off.";
+    public static string Prompt(string from, string to, string file, string? toQuota = null, string? fromQuota = null)
+    {
+        var sb = new System.Text.StringBuilder();
+        sb.Append($"BoosterAI switched the agent of this tab from {Sanitize(from)} to {Sanitize(to)}. Read {file} for what the previous agent was doing (its recent prompts and replies, its last status, the switch details and the repository state), check the repository state and continue where it left off.");
+        if (!string.IsNullOrWhiteSpace(fromQuota)) sb.Append($" Previous quota: {Sanitize(fromQuota)}.");
+        if (!string.IsNullOrWhiteSpace(toQuota)) sb.Append($" New agent capacity: {Sanitize(toQuota)}.");
+        sb.Append($" If the previous agent paused because its quota or token budget ran out, you are now running on {Sanitize(to)} in a fresh session and may resume.");
+        return sb.ToString();
+    }
 
     /// <summary>
     /// The restart's handover: the shell step that writes <see cref="File"/>, and the prompt the new CLI gets when the file came.
@@ -65,26 +135,36 @@ public static class Handoff
     /// The plan for a tab whose CLI ran as <paramref name="from"/> (cli-start at <paramref name="sinceMs"/>, epoch-ms) and restarts as
     /// <paramref name="to"/>. Paths are as the tab's shell sees them.
     /// </summary>
-    public static Plan For(TabTrack track, TabConfig from, TabConfig to, long? sinceMs)
+    public static Plan For(TabTrack track, TabConfig from, TabConfig to, long? sinceMs, SwitchContext? context = null)
     {
         var file = $"{track.Dir}/{FileName(track.Id)}";
-        return new Plan(Step(track, from, file, sinceMs, Label(to)), file, Prompt(Label(from), Label(to), file));
+        var now = context?.Now ?? DateTimeOffset.UtcNow;
+        var fromLabel = Label(from, context?.FromAccount);
+        var toLabel = Label(to, context?.ToAccount);
+        var fromQuota = DescribeQuota(from, context?.FromLimits, contextTokens: null, now, includeContext: false);
+        var toQuota = DescribeQuota(to, context?.ToLimits, context?.ToContextTokens, now, includeContext: true);
+        var infoParts = new List<string>();
+        if (fromQuota.Length > 0) infoParts.Add($"previous quota: {fromQuota}");
+        if (toQuota.Length > 0) infoParts.Add($"new capacity: {toQuota}");
+        var switchInfo = string.Join(" | ", infoParts);
+        return new Plan(Step(track, from, file, sinceMs, toLabel, fromLabel, switchInfo), file, Prompt(fromLabel, toLabel, file, toQuota, fromQuota));
     }
 
     /// <summary>
     /// The shell step that writes the digest of <paramref name="from"/>'s session to <paramref name="file"/> (a path as the tab's shell
     /// sees it). <paramref name="to"/> is the new agent's label, or null for the digest Close all saves for the next start (#378).
     /// </summary>
-    internal static string Step(TabTrack track, TabConfig from, string file, long? sinceMs, string? to)
+    internal static string Step(TabTrack track, TabConfig from, string file, long? sinceMs, string? to, string? fromLabel = null, string? switchInfo = null)
     {
         var account = from.AccountDirectory is { } dir ? Accounts.ShellPath(dir) : "''";
         List<string> args =
         [
             Launcher.Quote(file), Launcher.Quote(from.Llm), account, Launcher.Quote(PathMapping.ToWslPath(from.Directory).Trim() is { Length: > 0 } d ? d : "~"),
             (sinceMs ?? 0).ToString(CultureInfo.InvariantCulture), Launcher.Quote($"{track.Dir}/{TabChannel.EventsFile(track.Id)}"),
-            Launcher.Quote($"{track.Dir}/{TranscriptHintFile(track.Id)}"), Launcher.Quote(Label(from)), Launcher.Quote(to ?? ""),
+            Launcher.Quote($"{track.Dir}/{TranscriptHintFile(track.Id)}"), Launcher.Quote(fromLabel ?? Label(from)), Launcher.Quote(to ?? ""),
         ];
         if (to is null) args.Add("close");
+        else if (!string.IsNullOrWhiteSpace(switchInfo)) args.Add(Launcher.Quote(Sanitize(switchInfo)));
         // A subshell that always succeeds, so it fits the && chain; timeout bounds a slow disk or git on /mnt/c.
         return $"(timeout -k 2 60 python3 {Launcher.Quote($"{track.Dir}/{ScriptFile}")} {string.Join(' ', args)} >/dev/null 2>&1 || true)";
     }
@@ -297,6 +377,7 @@ def fence(text):
 def main():
     out, agent, account, cwd, since, events, hint, old, new = sys.argv[1:10]
     closing = sys.argv[10:11] == ['close']
+    switch_info = '' if closing else (sys.argv[10] if len(sys.argv) > 10 else '')
     since = int(since or 0)
     cwd = os.path.expanduser(cwd)
     try: os.remove(out)
@@ -321,6 +402,12 @@ def main():
            f'{what}. This digest was built from the previous session without any model call; replies are shortened and it may be incomplete.', '',
            f'- Directory: {cwd}',
            f'- Previous session: {os.path.basename(path)} ({agent})' if path else f'- Previous session: {agent}, no transcript read (status channel and git only)']
+    if not closing:
+        top.append(f'- Previous agent and model: {old}')
+        top.append(f'- New agent and model: {new}')
+        if switch_info:
+            top.append(f'- Quota and context estimate: {switch_info}')
+        top.append(f'- Switch note: This is a fresh session on {new}. If the previous agent paused because its quota or token budget ran out, check the new capacity above and continue the task.')
     end = []
     if status or questions:
         end += ['', '## Latest status (tab status channel)']

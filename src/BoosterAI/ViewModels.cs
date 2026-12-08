@@ -1361,6 +1361,39 @@ public sealed partial class TabViewModel : Observable
 
 public sealed partial class MainViewModel : Observable, IDisposable
 {
+    internal int? KnownContextTokens(string cli, string model, string? accountDirectory = null)
+    {
+        if (model == Catalog.StandardModel) return null;
+        if (cli == "claude") return AutoCompactModels.ClaudeContext(model);
+        if (cli == "codex")
+        {
+            var map = accountDirectory is null ? _compactCodexModels : _compactCodexAccountModels.GetValueOrDefault(accountDirectory);
+            if (map is not null && map.TryGetValue(model, out var n) && n > 0) return n;
+        }
+        return null;
+    }
+
+    internal Handoff.SwitchContext BuildHandoffContext(TabConfig from, TabConfig to)
+    {
+        string? AccountLabel(TabConfig tab)
+        {
+            if (!Accounts.Supports(tab.Llm)) return null;
+            var extra = AccountsFor(tab.Llm);
+            if (extra.Count == 0 && !HasDefaultAccountName(tab.Llm)) return null;
+            return string.IsNullOrEmpty(tab.Account) ? DefaultAccountName(tab.Llm) : Accounts.Find(extra, tab.Llm, tab.Account)?.Name;
+        }
+        AccountLimits? LimitsOf(TabConfig tab) =>
+            Accounts.Supports(tab.Llm) ? AccountsEditor(tab.Llm)?.LimitsOf(tab.AccountDirectory ?? "")
+            : AccountLimitsProbe.Supports(tab.Llm) ? AgentLimitsOf(tab.Llm) : null;
+        return new Handoff.SwitchContext(
+            FromAccount: AccountLabel(from),
+            ToAccount: AccountLabel(to),
+            FromLimits: LimitsOf(from),
+            ToLimits: LimitsOf(to),
+            ToContextTokens: KnownContextTokens(to.Llm, to.Model, to.AccountDirectory),
+            Now: LimitsClock());
+    }
+
     /// <summary>Codex reads its model capacities from the tab's account (#186): <paramref name="accountDirectory"/>, null for the default.</summary>
     internal int? CompactTokens(string cli, string model, bool orchestra = false, string? accountDirectory = null) =>
         AutoCompactPolicy.Resolve(_cfg, cli, model, orchestra, accountDirectory is null ? _compactCodexModels
@@ -2580,9 +2613,9 @@ public sealed partial class MainViewModel : Observable, IDisposable
             var prompt = tab.SwitchPrompt;
             var resume = prompt is null && tab.RestartResumes;
             var restarted = RestartTrack(tab.Track!);
-            // The context handover (#375): the answer to the question or checkbox, else the setting (ask counts as always here).
+            // The context handover (#375, #414): the answer to the question or checkbox, else the setting (ask counts as always here).
             var handoff = !resume && (tab.SendContext ?? Handoff.Default(_cfg.ContextHandoff)) && Handoff.Applies(launched, next)
-                ? Handoff.For(restarted, Launcher.InWsl(launched), Launcher.InWsl(next), tab.CliStartAt) : null;
+                ? Handoff.For(restarted, Launcher.InWsl(launched), Launcher.InWsl(next), tab.CliStartAt, BuildHandoffContext(launched, next)) : null;
             tab.SendContext = null;
             tab.HandoffFile = null;
             if (handoff is not null)
