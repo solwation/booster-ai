@@ -147,7 +147,10 @@ public partial class TerminalPaneView : UserControl
         Dispatcher.UIThread.Post(() => Questions.FocusContent(), DispatcherPriority.Loaded);
 
     private void OnQuestionFlyoutClosed(object? sender, EventArgs e) =>
-        Dispatcher.UIThread.Post(FocusTerminal);
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (QuestionButton.Flyout is not { IsOpen: true }) FocusTerminal();
+        });
 
     private void OnPanePointerPressed(object? sender, PointerPressedEventArgs e)
     {

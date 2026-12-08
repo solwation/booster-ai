@@ -552,7 +552,11 @@ public partial class TerminalView : UserControl
 
     private void OnQuestionFlyoutClosed(object? sender, EventArgs e)
     {
-        if (_active && !_effectiveLayout.IsMulti) Dispatcher.UIThread.Post(FocusTerminal);
+        if (_active && !_effectiveLayout.IsMulti)
+            Dispatcher.UIThread.Post(() =>
+            {
+                if (_active && !_effectiveLayout.IsMulti && QuestionButton.Flyout is not { IsOpen: true }) FocusTerminal();
+            });
     }
 
     private void OnMessagesKey(object? sender, KeyEventArgs e)

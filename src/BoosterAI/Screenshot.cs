@@ -504,8 +504,8 @@ internal static class Screenshot
         else if (questionRow is not null && window is MainWindow main) WithQuestionPanel(main, frame, questionRow).Save(o.File);
         // --fake-agent-list [N]: the Nth row's Agent box open, with its agent and account entries (#194).
         else if (o.FakeAgentList is { } row) WithAgentList(window, frame, row).Save(o.File);
-        // --fake-terminal-switch (#395, with --fake-terminal-view): the terminal view's Byt flik list open.
-        else if (Environment.GetCommandLineArgs().Contains("--fake-terminal-switch") && window.GetVisualDescendants().OfType<ComboBox>().FirstOrDefault(c => c.Name == "TabSwitch") is { } switchBox)
+        // --fake-terminal-switch (#395, #416, with --fake-terminal-view or --fake-terminal-layout): the terminal view's tab switcher list open.
+        else if (Environment.GetCommandLineArgs().Contains("--fake-terminal-switch") && window.GetVisualDescendants().OfType<ComboBox>().FirstOrDefault(c => c.Name == "TabSwitch" && c.IsEffectivelyVisible) is { } switchBox)
             WithOpenList(window, frame, switchBox, "tab switch list").Save(o.File);
         // --fake-context question|confirm (#398, with --fake-terminal-view): Rensa's question open below the group.
         else if (Value(Environment.GetCommandLineArgs(), "--fake-context") is "question" or "confirm"
