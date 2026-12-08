@@ -7,7 +7,7 @@
        live TerminalCanvas, per-pane open questions and per-pane paste notice. -->
   <Border x:Name="PaneFrame" Classes="terminal-pane">
     <Panel>
-    <Grid RowDefinitions="Auto,*,Auto,Auto">
+    <Grid RowDefinitions="Auto,*,Auto">
       <Border Grid.Row="0" Classes="pane-header">
         <StackPanel Spacing="3">
           <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto,Auto">
@@ -135,19 +135,41 @@
             </Panel>
           </Grid>
 
-          <!-- Compact 1-line channel status with full text and timestamp on hover. -->
-          <Grid x:Name="StatusLine" x:DataType="local:TabViewModel" DataContext="{Binding Tab}" ColumnDefinitions="Auto,*"
-                Classes="agent-status terminal-status" Margin="0,1,0,0" Background="Transparent"
-                IsVisible="{Binding ShowTerminalStatus, FallbackValue=False}"
-                ToolTip.Tip="{Binding AgentStatusTip}" AutomationProperties.Name="{Binding AgentStatusName}">
-            <Panel Grid.Column="0" Width="12" Height="12" VerticalAlignment="Center" Margin="0,0,6,0">
-              <Path Classes="agent-done" Data="{StaticResource CheckIcon}" IsVisible="{Binding AgentDone}" />
-              <Path Classes="agent-blocked" Data="{StaticResource WarningIcon}" IsVisible="{Binding AgentBlocked}" />
-              <Ellipse Classes="agent-working" IsVisible="{Binding AgentWorking}" />
-              <Ellipse Classes="agent-idle" IsVisible="{Binding AgentIdle}" />
-            </Panel>
-            <TextBlock Grid.Column="1" Classes="caption agent-status-text" Classes.blocked="{Binding AgentBlocked}"
-                       Text="{Binding AgentStatusText}" MaxLines="1" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+          <!-- #391, #417: compact clickable question indicator ([?] Det finns en fråga) + 1-line channel status. -->
+          <Grid x:Name="StatusArea" x:DataType="local:TabViewModel" DataContext="{Binding Tab}" ColumnDefinitions="Auto,*"
+                Margin="0,1,0,0" IsVisible="{Binding ShowTerminalStatusRow, FallbackValue=False}">
+            <Button x:Name="QuestionButton" Grid.Column="0" Classes="terminal-question-btn" Margin="-4,0,8,0"
+                    IsVisible="{Binding HasTerminalQuestions, FallbackValue=False}"
+                    ToolTip.Tip="{Binding TerminalQuestionTip}"
+                    AutomationProperties.Name="{Binding TerminalQuestionIndicatorText}">
+              <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                <Border Classes="terminal-question-dot">
+                  <TextBlock Text="{Binding TerminalQuestionBadgeText}" />
+                </Border>
+                <TextBlock x:Name="QuestionButtonText" Classes="caption terminal-question-label"
+                           Text="{Binding TerminalQuestionIndicatorText}" VerticalAlignment="Center" />
+              </StackPanel>
+              <Button.Flyout>
+                <Flyout Placement="BottomEdgeAlignedLeft" Opened="OnQuestionFlyoutOpened" Closed="OnQuestionFlyoutClosed">
+                  <StackPanel x:Name="Messages" MinWidth="300" MaxWidth="440">
+                    <local:QuestionPanelView x:Name="Questions" Embedded="True" MaxHeight="280" />
+                  </StackPanel>
+                </Flyout>
+              </Button.Flyout>
+            </Button>
+            <Grid x:Name="StatusLine" Grid.Column="1" ColumnDefinitions="Auto,*"
+                  Classes="agent-status terminal-status" Background="Transparent"
+                  IsVisible="{Binding ShowTerminalStatus, FallbackValue=False}"
+                  ToolTip.Tip="{Binding AgentStatusTip}" AutomationProperties.Name="{Binding AgentStatusName}">
+              <Panel Grid.Column="0" Width="12" Height="12" VerticalAlignment="Center" Margin="0,0,6,0">
+                <Path Classes="agent-done" Data="{StaticResource CheckIcon}" IsVisible="{Binding AgentDone}" />
+                <Path Classes="agent-blocked" Data="{StaticResource WarningIcon}" IsVisible="{Binding AgentBlocked}" />
+                <Ellipse Classes="agent-working" IsVisible="{Binding AgentWorking}" />
+                <Ellipse Classes="agent-idle" IsVisible="{Binding AgentIdle}" />
+              </Panel>
+              <TextBlock Grid.Column="1" Classes="caption agent-status-text" Classes.blocked="{Binding AgentBlocked}"
+                         Text="{Binding AgentStatusText}" MaxLines="1" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+            </Grid>
           </Grid>
         </StackPanel>
       </Border>
@@ -176,13 +198,7 @@
         </Panel>
       </Border>
 
-      <StackPanel x:Name="Messages" Grid.Row="2" x:DataType="local:TabViewModel" DataContext="{Binding Tab}" Spacing="4" Margin="6,4,6,4"
-                  IsVisible="{Binding HasTerminalQuestions, FallbackValue=False}">
-        <local:QuestionPanelView x:Name="Questions" Embedded="True" MaxHeight="180"
-                                 IsVisible="{Binding HasTerminalQuestions, FallbackValue=False}" />
-      </StackPanel>
-
-      <TextBlock x:Name="PasteNotice" Grid.Row="3" Classes="caption paste-notice" Text="{Binding PasteNotice, FallbackValue=''}"
+      <TextBlock x:Name="PasteNotice" Grid.Row="2" Classes="caption paste-notice" Text="{Binding PasteNotice, FallbackValue=''}"
                  TextWrapping="Wrap" Margin="8,2,8,4" IsVisible="{Binding HasPasteNotice, FallbackValue=False}" />
     </Grid>
     <Border x:Name="FocusRing" Classes="pane-focus-ring" IsHitTestVisible="False" />

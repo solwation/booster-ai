@@ -520,6 +520,9 @@ internal static class Screenshot
         // --fake-shortcuts (#405, with --fake-terminal-view or --fake-terminal-layout): the keyboard shortcuts flyout open.
         else if (Environment.GetCommandLineArgs().Contains("--fake-shortcuts") && window is MainWindow { TerminalViewControl: { IsEffectivelyVisible: true } shortcutsView })
             WithShortcuts(window, frame, shortcutsView).Save(o.File);
+        // --fake-channel question with --fake-terminal-view or --fake-terminal-layout (#417): open the question flyout below [?] Det finns en fråga.
+        else if (o.FakeChannel == "question" && window is MainWindow { TerminalViewControl: { IsEffectivelyVisible: true } qView })
+            WithTerminalQuestion(window, frame, qView).Save(o.File);
         // --fake-command-list [N]: the Nth row's start command list open (#255).
         else if (o.FakeCommandList is { } commandRow)
             WithOpenList(window, frame, window.GetVisualDescendants().OfType<ComboBox>().Where(c => c.Classes.Contains("start-command") && c.IsEffectivelyVisible).ElementAt(commandRow), "start command list").Save(o.File);
@@ -720,6 +723,38 @@ internal static class Screenshot
         {
             ctx.DrawImage(frame, new Rect(frame.Size));
             ctx.DrawImage(menuFrame, new Rect(0, 0, menuFrame.PixelSize.Width, menuFrame.PixelSize.Height), new Rect(new Point(x, y), size));
+        }
+        return result;
+    }
+
+    /// <summary>Opens the terminal view's compact question flyout (#417) below the first visible QuestionButton and draws it onto the frame.</summary>
+    private static Bitmap WithTerminalQuestion(Window window, Bitmap frame, TerminalView view)
+    {
+        var button = view.GetVisualDescendants().OfType<Button>().FirstOrDefault(b => b.Name == "QuestionButton" && b.IsEffectivelyVisible)
+            ?? throw new InvalidOperationException("No visible terminal question indicator button");
+        button.Flyout?.ShowAt(button);
+        for (var i = 0; i < 5; i++)
+        {
+            Thread.Sleep(30);
+            Dispatcher.UIThread.RunJobs();
+            AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+        }
+        var presenter = (button.Flyout as Avalonia.Controls.Flyout)?.Content is Control content
+            ? content.GetVisualAncestors().OfType<Avalonia.Controls.FlyoutPresenter>().FirstOrDefault()
+            : null;
+        if (presenter is null) throw new InvalidOperationException("The terminal question flyout did not open");
+        presenter.UpdateLayout();
+        var size = presenter.Bounds.Size;
+        var flyoutFrame = new RenderTargetBitmap(new PixelSize((int)Math.Ceiling(size.Width * frame.Dpi.X / 96), (int)Math.Ceiling(size.Height * frame.Dpi.Y / 96)), frame.Dpi);
+        flyoutFrame.Render(presenter);
+        var corner = button.TranslatePoint(new Point(0, button.Bounds.Height), window) ?? default;
+        var x = Math.Max(8, Math.Min(corner.X, window.ClientSize.Width - size.Width - 8));
+        var y = Math.Max(8, Math.Min(corner.Y + 4, window.ClientSize.Height - size.Height - 8));
+        var result = new RenderTargetBitmap(frame.PixelSize, frame.Dpi);
+        using (var ctx = result.CreateDrawingContext())
+        {
+            ctx.DrawImage(frame, new Rect(frame.Size));
+            ctx.DrawImage(flyoutFrame, new Rect(0, 0, flyoutFrame.PixelSize.Width, flyoutFrame.PixelSize.Height), new Rect(new Point(x, y), size));
         }
         return result;
     }

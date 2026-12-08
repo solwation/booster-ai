@@ -1344,6 +1344,39 @@
   <Style Selector="Button.icon.terminal-restart.changed Path, Button.icon.terminal-restart.waiting Path">
     <Setter Property="Stroke" Value="{DynamicResource LinkBrush}" />
   </Style>
+  <!-- #417: compact clickable question indicator ([?] Det finns en fråga) in the terminal view's status line. -->
+  <Style Selector="Button.terminal-question-btn">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="CornerRadius" Value="{StaticResource RadiusSmall}" />
+    <Setter Property="Padding" Value="4,1,6,1" />
+    <Setter Property="MinHeight" Value="20" />
+    <Setter Property="Cursor" Value="Hand" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Button.terminal-question-btn:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.terminal-question-btn:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource RowHoverBrush}" />
+  </Style>
+  <Style Selector="Border.terminal-question-dot">
+    <Setter Property="Background" Value="{DynamicResource PrimaryFillBrush}" />
+    <Setter Property="CornerRadius" Value="8" />
+    <Setter Property="MinWidth" Value="16" />
+    <Setter Property="Height" Value="16" />
+    <Setter Property="Padding" Value="4,0" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Border.terminal-question-dot TextBlock">
+    <Setter Property="Foreground" Value="White" />
+    <Setter Property="FontSize" Value="11" />
+    <Setter Property="FontWeight" Value="Bold" />
+    <Setter Property="HorizontalAlignment" Value="Center" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="TextBlock.terminal-question-label">
+    <Setter Property="Foreground" Value="{DynamicResource LinkBrush}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
   <Style Selector="Border.segmented.pane-segmented Button.segment">
     <Setter Property="Padding" Value="7,2" />
     <Setter Property="FontSize" Value="12" />

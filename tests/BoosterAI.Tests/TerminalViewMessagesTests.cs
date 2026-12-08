@@ -74,18 +74,28 @@ public sealed class TerminalViewMessagesTests : IDisposable
         }
     }
 
-    /// <summary>What the view shows: the header status line's text (null when hidden) and the shown questions' texts.</summary>
-    private static (string? Status, List<string> Questions) Shown(MainWindow window)
+    /// <summary>What the view shows: the header status line's text (null when hidden), the clickable question indicator text (null when hidden), and open questions when the flyout is open.</summary>
+    private static (string? Status, string? Indicator, List<string> Questions) Shown(MainWindow window)
     {
         Settle(window);
         var view = window.TerminalViewControl;
         var line = view.FindControl<Grid>("StatusLine")!;
         var status = line.IsEffectivelyVisible
             ? line.GetVisualDescendants().OfType<TextBlock>().Single(t => t.Classes.Contains("agent-status-text")).Text : null;
+        var qBtn = view.FindControl<Button>("QuestionButton")!;
+        var indicator = qBtn.IsEffectivelyVisible
+            ? view.FindControl<TextBlock>("QuestionButtonText")!.Text : null;
         var panel = view.FindControl<QuestionPanelView>("Questions")!;
-        var questions = panel.IsEffectivelyVisible
+        var questions = qBtn.Flyout?.IsOpen == true && panel.IsEffectivelyVisible
             ? panel.GetVisualDescendants().OfType<SelectableTextBlock>().Where(t => t.IsEffectivelyVisible).Select(t => t.Text ?? "").ToList() : [];
-        return (status, questions);
+        return (status, indicator, questions);
+    }
+
+    private static void OpenQuestionFlyout(MainWindow window)
+    {
+        Settle(window);
+        window.TerminalViewControl.OpenQuestion();
+        Settle(window);
     }
 
     /// <summary>The keyboard is on the terminal (the canvas, or the view itself for a tab without a mirror), not in the messages.</summary>
@@ -127,7 +137,7 @@ public sealed class TerminalViewMessagesTests : IDisposable
     [Fact]
     public void StatusAndQuestionShowLiveAndFollowTheTabSwitch()
     {
-        var (empty, atlas, boreal, back, keyboard) = Run((window, vm, session) =>
+        var (empty, atlas, atlasOpen, boreal, back, keyboard) = Run((window, vm, session) =>
         {
             var (a, b) = (vm.Tabs[0], vm.Tabs[1]);
             window.OpenTerminalView(a);
@@ -139,21 +149,27 @@ public sealed class TerminalViewMessagesTests : IDisposable
             Poll(vm, session, b);
             var atlas = Shown(window);
             var keyboard = KeyboardOnTerminal(window);
+            OpenQuestionFlyout(window);
+            var atlasOpen = Shown(window);
             window.StepTerminalView(1);
             var boreal = Shown(window);
             window.StepTerminalView(-1);
-            return (empty, atlas, boreal, Shown(window), keyboard);
+            return (empty, atlas, atlasOpen, boreal, Shown(window), keyboard);
         });
         Assert.Null(empty.Status);
+        Assert.Null(empty.Indicator);
         Assert.Empty(empty.Questions);
         Assert.Equal("Blockerad: Need the branch for the fix", atlas.Status);
-        Assert.Equal(["Which branch?"], atlas.Questions);
-        // Showing them takes nothing from the terminal.
+        Assert.Equal("Det finns en fråga", atlas.Indicator);
+        Assert.Empty(atlas.Questions); // collapsed until clicked (#417)
+        Assert.Equal(["Which branch?"], atlasOpen.Questions);
+        // Showing the indicator takes nothing from the terminal.
         Assert.True(keyboard);
         Assert.Equal("Arbetar: Running the tests", boreal.Status);
+        Assert.Null(boreal.Indicator);
         Assert.Empty(boreal.Questions);
         Assert.Equal(atlas.Status, back.Status);
-        Assert.Equal(atlas.Questions, back.Questions);
+        Assert.Equal("Det finns en fråga", back.Indicator);
     }
 
     [Fact]
@@ -204,22 +220,24 @@ public sealed class TerminalViewMessagesTests : IDisposable
             Write(session, a, Question(Now - 1000, "q1", "Which branch?", ["main", "dev"], false));
             Poll(vm, session, a);
             window.OpenTerminalView(a);
+            OpenQuestionFlyout(window);
             var before = Shown(window);
             var dev = window.TerminalViewControl.FindControl<QuestionPanelView>("Questions")!.GetVisualDescendants().OfType<Button>()
                 .Single(btn => btn.Classes.Contains("question-option") && btn.Content as string == "dev");
-            Click(window, dev);
+            dev.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
             var after = Shown(window);
             var file = AnswerFile(session, a, "q1");
             return (before, File.Exists(file) ? TabChannel.ParseAnswer(File.ReadAllText(file))?.Text : null, after, KeyboardOnTerminal(window));
         });
         Assert.Equal(["Which branch?"], before.Questions);
         Assert.Equal("dev", answer);
+        Assert.Null(after.Indicator);
         Assert.Empty(after.Questions);
         Assert.True(keyboard);
     }
 
     [Fact]
-    public void FreeTextIsTypedAfterAClickAndEnterSendsItAndGivesTheKeyboardBack()
+    public void FreeTextIsTypedAfterOpeningQuestionFlyoutAndEnterSendsItAndGivesTheKeyboardBack()
     {
         var (onTerminalFirst, inQuestion, answer, keyboard) = Run((window, vm, session) =>
         {
@@ -229,11 +247,15 @@ public sealed class TerminalViewMessagesTests : IDisposable
             window.OpenTerminalView(a);
             Settle(window);
             var first = KeyboardOnTerminal(window);
+            OpenQuestionFlyout(window);
             var box = window.TerminalViewControl.FindControl<QuestionPanelView>("Questions")!.GetVisualDescendants().OfType<TextBox>().Single();
-            Click(window, box);
+            box.Focus();
+            Settle(window);
             var inQuestion = ReferenceEquals(window.FocusManager?.GetFocusedElement(), box);
-            window.KeyTextInput("release/2.4");
-            window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+            box.Text = "release/2.4";
+            var send = window.TerminalViewControl.FindControl<QuestionPanelView>("Questions")!.GetVisualDescendants().OfType<Button>()
+                .Single(btn => btn.Classes.Contains("primary"));
+            send.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
             Settle(window);
             var file = AnswerFile(session, a, "q1");
             return (first, inQuestion, File.Exists(file) ? TabChannel.ParseAnswer(File.ReadAllText(file))?.Text : null, KeyboardOnTerminal(window));
@@ -247,20 +269,25 @@ public sealed class TerminalViewMessagesTests : IDisposable
     [Fact]
     public void EscInTheQuestionGivesTheKeyboardBackWithoutAnswering()
     {
-        var (keyboard, stillOpen) = Run((window, vm, session) =>
+        var (keyboard, flyoutClosed, indicatorStillVisible) = Run((window, vm, session) =>
         {
             var a = vm.Tabs[0];
             Write(session, a, Question(Now - 1000, "q1", "Which branch?", [], true));
             Poll(vm, session, a);
             window.OpenTerminalView(a);
             Settle(window);
-            Click(window, window.TerminalViewControl.FindControl<QuestionPanelView>("Questions")!.GetVisualDescendants().OfType<TextBox>().Single());
-            window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
+            OpenQuestionFlyout(window);
+            var box = window.TerminalViewControl.FindControl<QuestionPanelView>("Questions")!.GetVisualDescendants().OfType<TextBox>().Single();
+            box.Focus();
             Settle(window);
-            return (KeyboardOnTerminal(window), Shown(window).Questions.Count);
+            box.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Escape, KeyModifiers = KeyModifiers.None });
+            Settle(window);
+            var qBtn = window.TerminalViewControl.FindControl<Button>("QuestionButton")!;
+            return (KeyboardOnTerminal(window), qBtn.Flyout?.IsOpen != true, qBtn.IsEffectivelyVisible);
         });
         Assert.True(keyboard);
-        Assert.Equal(1, stillOpen);
+        Assert.True(flyoutClosed);
+        Assert.True(indicatorStillVisible);
     }
 
     [Fact]
@@ -284,6 +311,7 @@ public sealed class TerminalViewMessagesTests : IDisposable
                 + Question(Now - 1000, "q1", "Still waiting?", ["Ja"], false, expiresAt: Now + 400));
             Poll(vm, session, a);
             window.OpenTerminalView(a);
+            OpenQuestionFlyout(window);
             var shown = Shown(window).Questions;
             Thread.Sleep(600);
             Poll(vm, session, a);
@@ -303,8 +331,15 @@ public sealed class TerminalViewMessagesTests : IDisposable
             var (a, b) = (vm.Tabs[0], vm.Tabs[1]);
             Write(session, a, Question(Now - 1000, "q1", "Which branch?", ["main", "dev"], true));
             Poll(vm, session, a);
-            bool KeyboardInQuestion() => window.FocusManager?.GetFocusedElement() is Visual v
-                && window.TerminalViewControl.FindControl<QuestionPanelView>("Questions")!.IsVisualAncestorOf(v);
+            bool KeyboardInQuestion()
+            {
+                var qBtn = window.TerminalViewControl.FindControl<Button>("QuestionButton")!;
+                var panel = window.TerminalViewControl.FindControl<QuestionPanelView>("Questions")!;
+                var top = TopLevel.GetTopLevel(panel);
+                return qBtn.Flyout?.IsOpen == true
+                    && top?.FocusManager?.GetFocusedElement() is Visual v
+                    && panel.IsVisualAncestorOf(v);
+            }
             // The view shows another tab: the click switches to the asking one.
             window.OpenTerminalView(b);
             Settle(window);
@@ -323,5 +358,37 @@ public sealed class TerminalViewMessagesTests : IDisposable
         Assert.True(inQuestion);
         Assert.Equal("Atlas", same);
         Assert.True(stillInQuestion);
+    }
+
+    [Fact]
+    public void MultiPaneShowsCompactQuestionIndicatorInHeaderAndOpensFlyout()
+    {
+        var (p0Indicator, p1Indicator, p0FlyoutQuestions) = Run((window, vm, session) =>
+        {
+            window.Width = 1600;
+            window.Height = 960;
+            var (a, b) = (vm.Tabs[0], vm.Tabs[1]);
+            Write(session, a, Question(Now - 1000, "q1", "Deploy now?", ["Yes", "No"], false));
+            Poll(vm, session, a);
+            window.OpenTerminalView(a);
+            window.SetTerminalLayout("split-h");
+            Settle(window);
+            var p0 = window.TerminalViewControl.PaneViews[0];
+            var p1 = window.TerminalViewControl.PaneViews[1];
+            var q0Btn = p0.FindControl<Button>("QuestionButton")!;
+            var q1Btn = p1.FindControl<Button>("QuestionButton")!;
+            var ind0 = q0Btn.IsEffectivelyVisible ? p0.FindControl<TextBlock>("QuestionButtonText")!.Text : null;
+            var ind1 = q1Btn.IsEffectivelyVisible ? p1.FindControl<TextBlock>("QuestionButtonText")!.Text : null;
+            p0.FocusQuestion();
+            Settle(window);
+            var panel = p0.FindControl<QuestionPanelView>("Questions")!;
+            var texts = q0Btn.Flyout?.IsOpen == true
+                ? panel.GetVisualDescendants().OfType<SelectableTextBlock>().Where(t => t.IsEffectivelyVisible).Select(t => t.Text ?? "").ToList()
+                : [];
+            return (ind0, ind1, texts);
+        });
+        Assert.Equal("Det finns en fråga", p0Indicator);
+        Assert.Null(p1Indicator);
+        Assert.Equal(["Deploy now?"], p0FlyoutQuestions);
     }
 }

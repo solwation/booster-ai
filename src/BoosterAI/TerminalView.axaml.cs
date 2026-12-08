@@ -59,6 +59,7 @@ public partial class TerminalView : UserControl
         ZoomableWindow.ForwardZoomKeys(AgentMenuPanel, OwnerWindow);
         ZoomableWindow.ForwardZoomKeys(ContextQuestion, OwnerWindow);
         ZoomableWindow.ForwardZoomKeys(ShortcutsPanel, OwnerWindow);
+        ZoomableWindow.ForwardZoomKeys(Messages, OwnerWindow);
         // #405: F1 toggles the shortcuts flyout from flyout popups too, and Esc/F1 inside the shortcuts flyout closes it.
         if (ShortcutsButton.Flyout is Flyout shortcutsFlyout) shortcutsFlyout.FlyoutPresenterClasses.Add("shortcuts-flyout");
         ShortcutsPanel.AddHandler(KeyDownEvent, OnShortcutsPopupKey, RoutingStrategies.Tunnel);
@@ -76,10 +77,10 @@ public partial class TerminalView : UserControl
         ForwardF1(LayoutMenuPanel, () => LayoutButton.Flyout?.Hide());
         ForwardF1(AgentMenuPanel, () => AgentButton.Flyout?.Hide());
         ForwardF1(ContextQuestion, () => FlyoutBase.GetAttachedFlyout(ContextButtons)?.Hide());
-        // #386: an answered question gives the keyboard back to the terminal, as does Esc in the question; a question that went
-        // away (answered elsewhere, or stale) while it had the keyboard does too.
-        Questions.Answered += () => Dispatcher.UIThread.Post(FocusTerminal);
-        Questions.Emptied += () => { if (KeyboardInMessagesOrNowhere()) FocusTerminal(); };
+        ForwardF1(Messages, () => QuestionButton.Flyout?.Hide());
+        // #386, #417: answering a question, Esc or its expiry closes the question flyout and returns focus to the terminal.
+        Questions.Answered += () => { QuestionButton.Flyout?.Hide(); Dispatcher.UIThread.Post(FocusTerminal); };
+        Questions.Emptied += () => { QuestionButton.Flyout?.Hide(); if (KeyboardInMessagesOrNowhere()) FocusTerminal(); };
         Messages.AddHandler(KeyDownEvent, OnMessagesKey, RoutingStrategies.Tunnel);
         UpdateLayoutHeader();
     }
@@ -145,6 +146,7 @@ public partial class TerminalView : UserControl
             _timer.Interval = Normal;
             _timer.Stop();
             CloseShortcuts();
+            QuestionButton.Flyout?.Hide();
             DataContext = null;
             Canvas.Model = null;
             ClearPaneViews();
@@ -252,8 +254,8 @@ public partial class TerminalView : UserControl
         MultiHeader.IsVisible = multi;
         SingleFrame.IsVisible = !multi;
         PaneGrid.IsVisible = multi;
-        SingleMessagesHost.IsVisible = !multi;
         SingleFooter.IsVisible = !multi;
+        if (multi) QuestionButton.Flyout?.Hide();
     }
 
     private void UpdateLayoutHeader()
@@ -534,17 +536,30 @@ public partial class TerminalView : UserControl
         StepRequested?.Invoke(step);
     }
 
-    /// <summary>The keyboard goes to the focused pane's open question's first answer control (a notification's click, #386); else it stays.</summary>
+    /// <summary>Opens the focused pane's question flyout and puts keyboard focus in its first answer control (#386, #417).</summary>
     internal void FocusQuestion()
     {
         if (_effectiveLayout.IsMulti) { FocusedPaneView?.FocusQuestion(); return; }
-        if (Questions.IsEffectivelyVisible) Questions.FocusContent();
+        if (_shown?.Tab is not { HasTerminalQuestions: true }) return;
+        QuestionButton.Flyout?.ShowAt(QuestionButton);
+        Dispatcher.UIThread.Post(() => Questions.FocusContent(), DispatcherPriority.Loaded);
+    }
+
+    internal void OpenQuestion() => FocusQuestion();
+
+    private void OnQuestionFlyoutOpened(object? sender, EventArgs e) =>
+        Dispatcher.UIThread.Post(() => Questions.FocusContent(), DispatcherPriority.Loaded);
+
+    private void OnQuestionFlyoutClosed(object? sender, EventArgs e)
+    {
+        if (_active && !_effectiveLayout.IsMulti) Dispatcher.UIThread.Post(FocusTerminal);
     }
 
     private void OnMessagesKey(object? sender, KeyEventArgs e)
     {
         if (e.Key != Key.Escape || e.KeyModifiers != KeyModifiers.None) return;
         e.Handled = true;
+        QuestionButton.Flyout?.Hide();
         FocusTerminal();
     }
 

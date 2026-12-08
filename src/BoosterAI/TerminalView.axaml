@@ -7,7 +7,7 @@
        Every key goes to the focused terminal except the view's own shortcuts: in 1-pane mode Ctrl+PgUp/PgDn and Ctrl+(Shift+)Tab switch
        tab (main page included, #380/#387), in multi-pane mode they move focus between panes (#399); Ctrl+Shift+A opens the agent/model
        menu, Back and Ctrl+Shift+W return to the main page (TerminalView.axaml.cs, MainWindow.Terminal.cs). -->
-  <Grid RowDefinitions="Auto,*,Auto,Auto">
+  <Grid RowDefinitions="Auto,*,Auto">
     <Grid x:Name="TopRow" Grid.Row="0" ColumnDefinitions="Auto,*,Auto,Auto" Margin="0,0,0,14">
       <!-- #401: a square icon-only button at the header's top left, in line with the title's top; the tooltip and automation name keep the word. -->
       <Button x:Name="BackButton" Grid.Column="0" Classes="main-action secondary" Padding="0" Width="32" Height="32" VerticalAlignment="Top" Margin="0,0,10,0"
@@ -66,17 +66,40 @@
                   </Flyout>
                 </Button.Flyout>
               </Button>
-              <Grid x:Name="StatusLine" x:DataType="local:TabViewModel" DataContext="{Binding Tab}" ColumnDefinitions="Auto,*" Classes="agent-status terminal-status" Background="Transparent"
-                    IsVisible="{Binding ShowTerminalStatus, FallbackValue=False}"
-                    ToolTip.Tip="{Binding AgentStatusTip}" AutomationProperties.Name="{Binding AgentStatusName}">
-                <Panel Grid.Column="0" Width="12" Height="12" VerticalAlignment="Top" Margin="0,2,8,0">
-                  <Path Classes="agent-done" Data="{StaticResource CheckIcon}" IsVisible="{Binding AgentDone}" />
-                  <Path Classes="agent-blocked" Data="{StaticResource WarningIcon}" IsVisible="{Binding AgentBlocked}" />
-                  <Ellipse Classes="agent-working" IsVisible="{Binding AgentWorking}" />
-                  <Ellipse Classes="agent-idle" IsVisible="{Binding AgentIdle}" />
-                </Panel>
-                <TextBlock Grid.Column="1" Classes="caption agent-status-text" Classes.blocked="{Binding AgentBlocked}"
-                           Text="{Binding AgentStatusText}" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+              <!-- #391, #417: compact clickable question indicator ([?] Det finns en fråga) + status line in the header. -->
+              <Grid x:Name="StatusArea" x:DataType="local:TabViewModel" DataContext="{Binding Tab}" ColumnDefinitions="Auto,*"
+                    IsVisible="{Binding ShowTerminalStatusRow, FallbackValue=False}">
+                <Button x:Name="QuestionButton" Grid.Column="0" Classes="terminal-question-btn" Margin="-4,0,10,0"
+                        IsVisible="{Binding HasTerminalQuestions, FallbackValue=False}"
+                        ToolTip.Tip="{Binding TerminalQuestionTip}"
+                        AutomationProperties.Name="{Binding TerminalQuestionIndicatorText}">
+                  <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                    <Border Classes="terminal-question-dot">
+                      <TextBlock Text="{Binding TerminalQuestionBadgeText}" />
+                    </Border>
+                    <TextBlock x:Name="QuestionButtonText" Classes="caption terminal-question-label"
+                               Text="{Binding TerminalQuestionIndicatorText}" VerticalAlignment="Center" />
+                  </StackPanel>
+                  <Button.Flyout>
+                    <Flyout Placement="BottomEdgeAlignedLeft" Opened="OnQuestionFlyoutOpened" Closed="OnQuestionFlyoutClosed">
+                      <StackPanel x:Name="Messages" MinWidth="320" MaxWidth="480">
+                        <local:QuestionPanelView x:Name="Questions" Embedded="True" MaxHeight="320" />
+                      </StackPanel>
+                    </Flyout>
+                  </Button.Flyout>
+                </Button>
+                <Grid x:Name="StatusLine" Grid.Column="1" ColumnDefinitions="Auto,*" Classes="agent-status terminal-status" Background="Transparent"
+                      IsVisible="{Binding ShowTerminalStatus, FallbackValue=False}"
+                      ToolTip.Tip="{Binding AgentStatusTip}" AutomationProperties.Name="{Binding AgentStatusName}">
+                  <Panel Grid.Column="0" Width="12" Height="12" VerticalAlignment="Top" Margin="0,2,8,0">
+                    <Path Classes="agent-done" Data="{StaticResource CheckIcon}" IsVisible="{Binding AgentDone}" />
+                    <Path Classes="agent-blocked" Data="{StaticResource WarningIcon}" IsVisible="{Binding AgentBlocked}" />
+                    <Ellipse Classes="agent-working" IsVisible="{Binding AgentWorking}" />
+                    <Ellipse Classes="agent-idle" IsVisible="{Binding AgentIdle}" />
+                  </Panel>
+                  <TextBlock Grid.Column="1" Classes="caption agent-status-text" Classes.blocked="{Binding AgentBlocked}"
+                             Text="{Binding AgentStatusText}" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                </Grid>
               </Grid>
             </StackPanel>
           </Grid>
@@ -308,17 +331,8 @@
       <Grid x:Name="PaneGrid" ColumnSpacing="8" RowSpacing="8" IsVisible="False" />
     </Panel>
 
-    <!-- #386: the tab's own open questions in 1-pane mode; in multi-pane mode each TerminalPaneView hosts its own. -->
-    <Panel x:Name="SingleMessagesHost" Grid.Row="2">
-      <StackPanel x:Name="Messages" x:DataType="local:TabViewModel" DataContext="{Binding Tab}" Spacing="6" Margin="0,10,0,0"
-                  IsVisible="{Binding HasTerminalQuestions, FallbackValue=False}">
-        <local:QuestionPanelView x:Name="Questions" Embedded="True" MaxHeight="260"
-                                 IsVisible="{Binding HasTerminalQuestions, FallbackValue=False}" />
-      </StackPanel>
-    </Panel>
-
     <!-- #396, #405: why a paste sent nothing (an agent that takes no images, or an image that could not be saved), for a few seconds; takes 0 px otherwise. -->
-    <Panel x:Name="SingleFooter" Grid.Row="3">
+    <Panel x:Name="SingleFooter" Grid.Row="2">
       <TextBlock x:Name="PasteNotice" Classes="caption paste-notice" Text="{Binding PasteNotice, FallbackValue=''}" TextWrapping="Wrap" Margin="0,8,0,0"
                  IsVisible="{Binding HasPasteNotice, FallbackValue=False}" />
     </Panel>

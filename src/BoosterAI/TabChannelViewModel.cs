@@ -169,7 +169,7 @@ public sealed partial class TabViewModel
     {
         foreach (var n in new[] { nameof(HasAgentStatus), nameof(ShowAgentStatus), nameof(AgentStatusText), nameof(AgentStatusTip), nameof(AgentStatusName),
             nameof(AgentDone), nameof(AgentBlocked), nameof(AgentWorking), nameof(AgentIdle), nameof(AgentStatusStale), nameof(AgentStatusAge),
-            nameof(ShowTerminalStatus) }) Raise(n);
+            nameof(ShowTerminalStatus), nameof(ShowTerminalStatusRow) }) Raise(n);
     }
 
     /// <summary>
@@ -183,6 +183,15 @@ public sealed partial class TabViewModel
     /// <summary>The tab's own open questions, which its embedded terminal view shows and answers (#386); a project's subtabs have their own view.</summary>
     public IReadOnlyList<QuestionViewModel> TerminalQuestions => OwnQuestions.ToList();
     public bool HasTerminalQuestions => OwnQuestions.Count > 0;
+    public bool ShowTerminalStatusRow => ShowTerminalStatus || HasTerminalQuestions;
+    public string TerminalQuestionIndicatorText => OwnQuestions.Count is var n && n > 0 ? Loc.FormatCount("terminal.question.indicator", n) : "";
+    public string TerminalQuestionBadgeText => OwnQuestions.Count is var n && n > 1 ? "?" + n.ToString(CultureInfo.InvariantCulture) : "?";
+    public string TerminalQuestionTip => OwnQuestions switch
+    {
+        [] => "",
+        [var only] => Short(only.Text) + "\n" + Loc.Get("terminal.question.indicator.tip"),
+        var all => Loc.FormatCount("question.badge.tip", all.Count) + "\n" + Loc.Get("terminal.question.indicator.tip"),
+    };
     public bool HasQuestionBadge => GroupQuestions.Count > 0;
     public string QuestionBadgeText => GroupQuestions.Count is var n && n > 1 ? "?" + n.ToString(CultureInfo.InvariantCulture) : "?";
     public string QuestionBadgeTip => GroupQuestions switch
@@ -205,7 +214,8 @@ public sealed partial class TabViewModel
     private void RaiseQuestions()
     {
         foreach (var n in new[] { nameof(GroupQuestions), nameof(HasQuestionBadge), nameof(QuestionBadgeText),
-            nameof(QuestionBadgeTip), nameof(QuestionBadgeName), nameof(TerminalQuestions), nameof(HasTerminalQuestions) }) Raise(n);
+            nameof(QuestionBadgeTip), nameof(QuestionBadgeName), nameof(TerminalQuestions), nameof(HasTerminalQuestions),
+            nameof(ShowTerminalStatusRow), nameof(TerminalQuestionIndicatorText), nameof(TerminalQuestionBadgeText), nameof(TerminalQuestionTip) }) Raise(n);
         Parent?.RaiseQuestions();
     }
 

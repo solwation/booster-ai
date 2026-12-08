@@ -33,12 +33,13 @@ public partial class TerminalPaneView : UserControl
         SizeChanged += (_, e) => PaneFrame.Classes.Set("narrow", e.NewSize.Width > 0 && e.NewSize.Width < NarrowUsageCutoff);
         AddHandler(PointerPressedEvent, OnPanePointerPressed, RoutingStrategies.Tunnel);
         GotFocus += (_, _) => FocusRequested?.Invoke(this);
-        Questions.Answered += () => Dispatcher.UIThread.Post(FocusTerminal);
-        Questions.Emptied += () => { if (KeyboardInMessagesOrNowhere()) FocusTerminal(); };
+        Questions.Answered += () => { QuestionButton.Flyout?.Hide(); Dispatcher.UIThread.Post(FocusTerminal); };
+        Questions.Emptied += () => { QuestionButton.Flyout?.Hide(); if (KeyboardInMessagesOrNowhere()) FocusTerminal(); };
         Messages.AddHandler(KeyDownEvent, OnMessagesKey, RoutingStrategies.Tunnel);
         ZoomableWindow? OwnerWindow() => TopLevel.GetTopLevel(this) as ZoomableWindow;
         ZoomableWindow.ForwardZoomKeys(AgentMenuPanel, OwnerWindow);
         ZoomableWindow.ForwardZoomKeys(ContextQuestion, OwnerWindow);
+        ZoomableWindow.ForwardZoomKeys(Messages, OwnerWindow);
         void ForwardF1(InputElement popupContent, Action closeOther) =>
             popupContent.AddHandler(KeyDownEvent, (_, e) =>
             {
@@ -52,6 +53,7 @@ public partial class TerminalPaneView : UserControl
             }, RoutingStrategies.Tunnel);
         ForwardF1(AgentMenuPanel, () => AgentButton.Flyout?.Hide());
         ForwardF1(ContextQuestion, () => FlyoutBase.GetAttachedFlyout(ContextButtons)?.Hide());
+        ForwardF1(Messages, () => QuestionButton.Flyout?.Hide());
     }
 
     internal int PaneIndex { get; set; }
@@ -79,6 +81,7 @@ public partial class TerminalPaneView : UserControl
     internal void Show(TerminalViewModel? model, IReadOnlyList<TabViewModel> tabs, IReadOnlyList<TabViewModel>? inactiveTabs = null)
     {
         _model = model;
+        QuestionButton.Flyout?.Hide();
         DataContext = model;
         Canvas.Model = model;
         _sized = default;
@@ -135,8 +138,16 @@ public partial class TerminalPaneView : UserControl
 
     internal void FocusQuestion()
     {
-        if (Questions.IsEffectivelyVisible) Questions.FocusContent();
+        if (_model?.Tab is not { HasTerminalQuestions: true }) return;
+        QuestionButton.Flyout?.ShowAt(QuestionButton);
+        Dispatcher.UIThread.Post(() => Questions.FocusContent(), DispatcherPriority.Loaded);
     }
+
+    private void OnQuestionFlyoutOpened(object? sender, EventArgs e) =>
+        Dispatcher.UIThread.Post(() => Questions.FocusContent(), DispatcherPriority.Loaded);
+
+    private void OnQuestionFlyoutClosed(object? sender, EventArgs e) =>
+        Dispatcher.UIThread.Post(FocusTerminal);
 
     private void OnPanePointerPressed(object? sender, PointerPressedEventArgs e)
     {
@@ -152,7 +163,7 @@ public partial class TerminalPaneView : UserControl
         || ReferenceEquals(v, AgentButton) || AgentButton.IsVisualAncestorOf(v)
         || ReferenceEquals(v, RestartButton) || RestartButton.IsVisualAncestorOf(v)
         || ReferenceEquals(v, ContextButtons) || ContextButtons.IsVisualAncestorOf(v)
-        || ReferenceEquals(v, Messages) || Messages.IsVisualAncestorOf(v)
+        || ReferenceEquals(v, QuestionButton) || QuestionButton.IsVisualAncestorOf(v)
         || ReferenceEquals(v, OpenInTerminal) || OpenInTerminal.IsVisualAncestorOf(v);
 
     private void OnTabSwitchOpened(object? sender, EventArgs e) => TabsRefreshRequested?.Invoke(this);
@@ -191,6 +202,7 @@ public partial class TerminalPaneView : UserControl
     {
         if (e.Key != Key.Escape || e.KeyModifiers != KeyModifiers.None) return;
         e.Handled = true;
+        QuestionButton.Flyout?.Hide();
         FocusTerminal();
     }
 
