@@ -86,6 +86,15 @@ docs: DETAILS.md#updates
 git tag v0.2.0 && git push origin v0.2.0
 ```
 
+### Website and README
+
+Before tagging every release, review the GitHub Pages landing page ([`docs/index.html`](index.html)) and [`README.md`](../README.md) against all user-facing changes since the previous tag:
+
+- **`docs/index.html`**: update the hero/stats copy, feature cards, install instructions, preview tabs and screenshots (with bumped `?v=` cache-buster query strings on updated images) whenever new capabilities or visible UI changes ship — especially major views such as the main window, embedded terminal/CLI view, multi-pane layouts, usage detail view and settings.
+- **`README.md`**: keep the highlights, screenshots and documentation links in step with the released features so newcomers on GitHub see the current product.
+
+Commit any website, screenshot and README updates before running `tools/release-page.py update vX.Y.Z` and pushing the tag so GitHub Pages publishes the updated site alongside the release.
+
 ### Code signing
 
 The workflow's `sign` job signs `BoosterAI.exe` and `install-windows.ps1` (`package.sh` then copies the signed `BoosterAI.exe` to `BoosterAI-Setup-<version>-win-x64.exe`; the embedded signature travels with the copy) with Svep's Azure Artifact Signing (formerly Trusted Signing) certificate profile, the same service `controlled-mlqs-server` uses, through [`azure/artifact-signing-action`](https://github.com/Azure/artifact-signing-action) on a GitHub-hosted `windows-latest` runner. It timestamps with `http://timestamp.acs.microsoft.com` (RFC 3161; the certificates live 72 hours, so the timestamp keeps the signature valid) and fails the release, rather than shipping unsigned files, if a signature is not `Valid` or lacks a timestamp. Without `SIGNING_ENABLED` the job is skipped and the release is unsigned as before. No self-hosted runner is used: this repository is public.
