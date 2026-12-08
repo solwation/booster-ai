@@ -493,7 +493,10 @@ public class TabChannelAgentTests
             r = RunCommand(session, track, root, "ask", "--option", "yes", "--option", "no", "--timeout", "1", "Deploy now?");
             Assert.Equal(2, r.Code);
             Assert.StartsWith("No answer from the user within 1 s.", r.Err);
-            Assert.Equal(["yes", "no"], session.ReadChannel(track.Id).Open.Single().Options);
+            Assert.Empty(session.ReadChannel(track.Id).Open);
+            var events = File.ReadLines(Path.Combine(session.Directory, TabChannel.EventsFile(track.Id)));
+            var posted = TabChannel.Parse(events.Single(line => line.Contains("\"kind\":\"question\"", StringComparison.Ordinal)) + "\n", null);
+            Assert.Equal(["yes", "no"], Assert.Single(posted.Open).Options);
             r = RunCommand(session, null, root, "status", "done");
             Assert.Equal(1, r.Code);
             Assert.Contains("BOOSTERAI_TAB_EVENTS", r.Err);

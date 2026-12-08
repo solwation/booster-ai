@@ -470,7 +470,7 @@ public sealed partial class MainViewModel
     }
 
     /// <summary>
-    /// For --screenshot --fake-channel status|question|answered|stale-status (#249, #288): a real session in a temporary folder with invented
+    /// For --screenshot --fake-channel status|question|answered|cancelled|stale-status (#249, #288): a real session in a temporary folder with invented
     /// events in the v1 format, read and answered through the real channel code; returns the folder (the caller removes it)
     /// and the row whose question panel to show. Nothing starts; no notification is shown.
     /// </summary>
@@ -523,10 +523,20 @@ public sealed partial class MainViewModel
             UpdateChannel(tab, session.ReadChannel(tab.TrackId!));
             if (questionRow is null && tab.OwnQuestions.Any(q => !q.IsStale)) questionRow = tab;
         }
-        if (stage == "answered" && questionRow?.OwnQuestions.FirstOrDefault() is { } question)
+        if (questionRow?.OwnQuestions.FirstOrDefault() is { } question)
         {
-            question.Options[^1].Choose();
-            questionRow = null;
+            if (stage == "answered") question.Options[^1].Choose();
+            if (stage == "cancelled")
+            {
+                var withdrawn = new JsonObject
+                {
+                    ["v"] = 1, ["at"] = Ago(0), ["kind"] = "question-cancelled",
+                    ["id"] = question.Question.Id, ["question_at"] = question.Question.At,
+                }.ToJsonString() + "\n";
+                var track = questionRow.TrackId!;
+                File.AppendAllText(Path.Combine(session.Directory, TabChannel.EventsFile(track)), withdrawn);
+                UpdateChannel(questionRow, session.ReadChannel(track));
+            }
         }
         return (root, stage == "question" ? questionRow : null);
     }
