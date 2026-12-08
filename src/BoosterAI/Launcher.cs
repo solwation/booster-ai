@@ -80,7 +80,7 @@ public static class Launcher
         if (tab.Llm == Catalog.ShellOnly)
             return $"{TabChannelAgent.ExportCommand(track)}{Cd(InWsl(tab))} || true && {Hook("bs_reset")} && {RestartLogoHook(tab, resume: false, track)}"
                 + $"{Accounts.ResetCommand} && {Hook("bs_cli")} && {{ bs_run {Quote("bash")} || true\n}} && {Hook("bs_done 0")}"
-                + " && { [ -f \"$bs_next_f\" ] || exit 0\n}";
+                + $" && {{ [ -f {Quote(track.Dir + "/" + track.Id + ".next")} ] || exit 0\n}}";
         if (resume) handoff = null;
         var launch = handoff is null ? LaunchCommand(tab, resume ? null : prompt, track, resume, resumeCommand)
             : $"if [ -s {Quote(handoff.File)} ]\nthen {LaunchCommand(tab, handoff.Prompt, track, false)}\nelse {LaunchCommand(tab, prompt, track, false)}\nfi";
@@ -429,7 +429,7 @@ exit {{WakeUndelivered}}
     }
 
     /// <summary>Only the recorded shell and its descendants are closed, never the terminal server or another tab.</summary>
-    public static string CloseTabScript(int shellPid, long startTime, bool exitCleanly = false) => $$"""
+    public static string CloseTabScript(int shellPid, long startTime, bool exitCleanly = false, string? idleFile = null) => $$"""
 bs_close_ids=()
 bs_start() {
   local stat
@@ -453,12 +453,32 @@ for c in $(cat /proc/{{shellPid}}/task/{{shellPid}}/children 2>/dev/null)
 do
   bs_collect "$c"
 done
+# A finished CLI's idle child is interactive bash and ignores TERM. Verify its
+# recorded identity against this tab's descendants before waking it with HUP.
+bs_hangup_idle() {
+  local idle started item
+  [ -n "$1" ] && read -r idle started 2>/dev/null < "$1" || return 1
+  for item in "${bs_close_ids[@]}"
+  do
+    [ "$item" = "$idle:$started" ] || continue
+    [ "$(bs_start "$idle")" = "$started" ] || return 1
+    kill -HUP "$idle" 2>/dev/null
+    return $?
+  done
+  return 1
+}
+bs_idle_hung_up=
 if [ "$(bs_start {{shellPid}})" = {{startTime}} ]
 then
   {{(exitCleanly ? $"kill -USR1 {shellPid} 2>/dev/null || true" : ":")}}
-  (
-    {{StopTrackedForegroundScript(shellPid, startTime, waitTenths: 0)}}
-  ) || true
+  if bs_hangup_idle {{Quote(idleFile ?? "")}}
+  then
+    bs_idle_hung_up=1
+  else
+    (
+      {{StopTrackedForegroundScript(shellPid, startTime, waitTenths: 0)}}
+    ) || true
+  fi
 fi
 bs_signal() {
   local item p st
@@ -472,7 +492,7 @@ bs_signal() {
     fi
   done
 }
-bs_signal TERM
+[ -n "$bs_idle_hung_up" ] || bs_signal TERM
 sleep 0.2
 bs_signal KILL
 # A completed CLI may create its idle shell after the first collection. Wake that

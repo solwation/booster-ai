@@ -263,7 +263,7 @@ public sealed class CloseAllOperation : Observable
         if (item.Phase == ClosePhase.Closing && !_force) return;
         if (_force)
         {
-            await Close(item, session, id, pid, start, log.CanCloseCleanly);
+            await Close(item, session, track, pid, start, log);
             return;
         }
         if (!item.Requested)
@@ -271,7 +271,7 @@ public sealed class CloseAllOperation : Observable
             var tab = item.Tab.LaunchedAs;
             if (tab is null) { item.Fail(Loc.Get("close.noTrack")); return; }
             if (!CloseAllLogic.NeedsSave(tab, state, item.Tab.Activity))
-            { await Close(item, session, id, pid, start, log.CanCloseCleanly); return; }
+            { await Close(item, session, track, pid, start, log); return; }
             if (!Launcher.CanSaveAndClose(tab))
             { item.Fail(Loc.Get("close.manualSave")); return; }
             // --continue/--last is per directory, so never choose between two open conversations implicitly.
@@ -301,7 +301,7 @@ public sealed class CloseAllOperation : Observable
         {
             if (log.CliExit is not (null or 0) || log.Denied is { Count: > 0 })
             { item.Fail(Loc.Get("close.saveFailed")); return; }
-            await Close(item, session, id, pid, start, log.CanCloseCleanly);
+            await Close(item, session, track, pid, start, log);
         }
     }
 
@@ -317,16 +317,18 @@ public sealed class CloseAllOperation : Observable
         return string.Equals(Normalize(a), Normalize(b), OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
     }
 
-    private async Task Close(ClosingTab item, TabSession session, string id, int pid, long start, bool exitCleanly)
+    private async Task Close(ClosingTab item, TabSession session, TabTrack track, int pid, long start, TabLog log)
     {
+        var idleFile = log.CanRestartExited && log.CliExit is not null && log.NextAt is null
+            ? track.Dir + "/" + track.Id + ".next.idle" : null;
         await Task.Run(() =>
         {
             System.Diagnostics.Process control;
             lock (_controlGate)
             {
                 if (!Active) return;
-                session.CancelNext(id);
-                control = Launcher.StartTabControl(Launcher.CloseTabScript(pid, start, exitCleanly), _distro);
+                session.CancelNext(track.Id);
+                control = Launcher.StartTabControl(Launcher.CloseTabScript(pid, start, log.CanCloseCleanly, idleFile), _distro);
             }
             using (control) Launcher.WaitTabControl(control);
         });

@@ -113,7 +113,9 @@ public sealed class ShellRestartCloseTests : IDisposable
         psi.ArgumentList.Add("-qefc");
         psi.ArgumentList.Add("bash --noprofile --norc -ic '" + body.Replace("'", "'\\''") + "'");
         psi.ArgumentList.Add("/dev/null");
-        TestShell.Configure(psi, root);
+        var home = TestShell.Configure(psi, root);
+        if (!restartToShell)
+            File.WriteAllText(Path.Combine(home, ".bashrc"), "trap 'touch \"$BS_IDLE_FILE.hup\"; exit 0' HUP\n");
         using var process = Process.Start(psi)!;
         process.OutputDataReceived += (_, _) => { };
         process.BeginOutputReadLine();
@@ -162,6 +164,7 @@ public sealed class ShellRestartCloseTests : IDisposable
             }
             Assert.True(process.WaitForExit(15000), "the tab did not close\n" + Log());
             Assert.True(session.ReadLog(track.Id)!.Exited, Log());
+            if (!restartToShell) Assert.True(File.Exists(idleFile + ".hup"), Log());
             if (close is not null)
             {
                 // The shell can write exit before the controller process finishes its cleanup.
