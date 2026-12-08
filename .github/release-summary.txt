@@ -1,28 +1,70 @@
-version: 0.81.0
-sv: AGY skickar nu status och frågor till BoosterAI, flerrutsläget minns flik per ruta och agent-/modellvalet är dolt i vila.
-en: AGY now reports status and questions to BoosterAI, multi-pane layouts remember tab slots and agent/model dropdowns stay quiet.
+version: 0.82.0
+sv: Terminalvyn: ↻-omstart, laddningsvy, zoom, Rensa/Sammanfatta för AGY, inaktiva flikar i väljaren och fråge-flyout.
+en: Terminal view: ↻ restart, loading splash, zoom, AGY Clear/Summarize, start inactive tabs from picker and question flyout.
 
-feature: 408
-title.sv: AGY rapporterar status och frågor till BoosterAI
-title.en: AGY reports status and questions to BoosterAI
-howto.sv: Interaktiva AGY-flikar registrerar nu BoosterAI:s flikstatuskanal automatiskt (MCP-verktygen boosterai_status och boosterai_ask samt regler och tillåtelseregel sammanslagen med dina egna AGY-inställningar), så AGY:s statusrad och frågor syns i huvudlistan och terminalvyn.
-howto.en: Interactive AGY tabs now register BoosterAI's tab status channel automatically (boosterai_status and boosterai_ask MCP tools, rules and merged permission rule alongside your own AGY settings), so AGY status lines and questions appear in the main list and terminal view.
-docs: DETAILS.md#tab-status-channel
-
-feature: 409
-title.sv: Flerrutsläget minns vilken flik som låg i vilken ruta
-title.en: Multi-pane layouts remember which tab sat in each pane
-howto.sv: När du byter flik i en ruta, byter plats på rutor eller väljer en flerrutslayout sparas placeringen i config.json (både för projektflikar och underflikar). När du öppnar terminalvyn igen eller startar om BoosterAI hamnar dina körande flikar tillbaka i sina rutor, utan att tillfällig nedskalning vid litet fönster skriver över valet.
-howto.en: Switching a pane's tab, swapping panes or picking a multi-pane layout saves the slot order in config.json (for both projects and subtabs). Reopening the terminal view or restarting BoosterAI restores running tabs to their saved panes, while temporary shrink fallbacks leave your saved layout intact.
+feature: 417
+title.sv: Kompakt frågeindikator och flyout på terminalvyns statusrad
+title.en: Compact clickable question indicator and flyout on the terminal status line
+howto.sv: När en agent har en öppen fråga visas nu [?] Det finns en fråga direkt på statusraden i både 1-ruts- och flerrutsläge så terminalen behåller full höjd. Klicka för att öppna frågan och svarsalternativen i en flyout; svar eller Esc återställer fokus till terminalen.
+howto.en: When an agent asks a question, a compact [?] There is a question indicator now appears on the status line in both 1-pane and multi-pane modes so the terminal keeps full height. Click it to open the options in a flyout; answering or pressing Esc returns focus to the terminal.
+image.sv: releases/0.82.0/question-sv.png
+image.en: releases/0.82.0/question-en.png
 docs: DETAILS.md#terminal-view-in-boosterai
 topic: terminal-view
 
-feature: 407
-title.sv: Dold agent- och modell-dropdown i terminalvyn tills du hovrar
-title.en: Quiet agent and model dropdown in the terminal view
-howto.sv: Agent- och modellväljaren i både 1-ruts- och flerrutsläget visar i vila bara ikon, eventuell kontoetikett och namn utan ram eller pil. Håll muspekaren över valet, tabba dit eller öppna menyn för att se dropdown-ramen och pilen utan sidoförskjutning.
-howto.en: The agent and model selector in both 1-pane and multi-pane headers shows only its icon, optional account label and name at rest, with no frame or arrow. Hover, focus with the keyboard or open the menu to reveal the dropdown frame and arrow without shifting the text.
-image.sv: releases/0.81.0/quiet-agent-dropdown-sv.png
-image.en: releases/0.81.0/quiet-agent-dropdown-en.png
+feature: 416
+title.sv: Välj tom ruta eller starta inaktiva flikar från flerrutslägets flikväljare
+title.en: Pick an empty pane or start inactive tabs from the multi-pane tab picker
+howto.sv: Flikväljaren per ruta i flerrutsläget visar nu Tom ruta, en avdelare och alla inaktiva flikar längst ned i dämpad färg. Väljer du en inaktiv flik bockas den i, startas upp och öppnas direkt i den rutan.
+howto.en: Each pane's tab picker in multi-pane mode now offers Empty pane, a divider and all inactive tabs below in muted colour. Selecting an inactive tab ticks it, starts it and opens it directly in that pane.
+image.sv: releases/0.82.0/picker-sv.png
+image.en: releases/0.82.0/picker-en.png
 docs: DETAILS.md#terminal-view-in-boosterai
 topic: terminal-view
+
+feature: 411
+title.sv: Omstartsknapp (↻) direkt i terminalvyns sidhuvud
+title.en: Restart button (↻) directly in the terminal view header
+howto.sv: Både 1-ruts- och flerrutslägets sidhuvud visar nu ↻ bredvid agent- och modellvalet när en flik kan startas om, fortsättas eller har nya val (accentmarkerad vid nya val eller avslutad CLI).
+howto.en: Both 1-pane and multi-pane headers now show ↻ beside the agent and model selector whenever a tab can restart, continue or has pending choice changes (highlighted in accent colour when changed or exited).
+image.sv: releases/0.82.0/restart-sv.png
+image.en: releases/0.82.0/restart-en.png
+docs: DETAILS.md#terminal-view-in-boosterai
+topic: terminal-view
+
+feature: 412
+title.sv: Laddningsvy med BoosterAI-logotyp vid uppstart och omstart
+title.en: BoosterAI logo loading splash during tab startup and restart
+howto.sv: Medan en flik startar, startar om eller uppdaterar sin agent visar terminalvyn en lugn laddningsvy med BoosterAI-logotypen och statusmeddelande i stället för felmeddelandet "Den här fliken kan inte visas här".
+howto.en: While a tab is starting, restarting or updating its CLI, the terminal view now shows a calm BoosterAI logo loading splash with a status message instead of the "This tab can't be shown here" error.
+image.sv: releases/0.82.0/loading-sv.png
+image.en: releases/0.82.0/loading-en.png
+docs: DETAILS.md#terminal-view-in-boosterai
+topic: terminal-view
+
+feature: 413
+title.sv: Zoomkontroll direkt i flerrutslägets sidhuvud
+title.en: Window zoom controls in the multi-pane header
+howto.sv: Flerrutslägets sidhuvud visar nu fönsterzoomkontrollen (− 100 % +) direkt efter layoutetiketten uppe till vänster så att du direkt ser och ändrar zoom utan att lämna CLI-vyn.
+howto.en: The multi-pane header now displays the window zoom controls (− 100 % +) right after the layout label at top left, letting you see and adjust zoom without leaving the CLI view.
+image.sv: releases/0.82.0/cli-controls-sv.png
+image.en: releases/0.82.0/cli-controls-en.png
+docs: DETAILS.md#terminal-view-in-boosterai
+topic: terminal-view
+
+feature: 415
+title.sv: Rensa och Sammanfatta aktiverade för AGY i terminalvyn
+title.en: Clear and Summarize enabled for AGY tabs in the terminal view
+howto.sv: Knapparna Rensa (/clear) och Sammanfatta (/compact) i terminalvyns sidhuvud fungerar nu för AGY-flikar på samma sätt som för Claude Code i både 1-ruts- och flerrutsläge.
+howto.en: The Clear (/clear) and Summarize (/compact) buttons in the terminal view header are now enabled for AGY tabs alongside Claude Code in both 1-pane and multi-pane modes.
+image.sv: releases/0.82.0/cli-controls-sv.png
+image.en: releases/0.82.0/cli-controls-en.png
+docs: DETAILS.md#terminal-view-in-boosterai
+topic: terminal-view
+
+feature: 414
+title.sv: Agent, modell och kvarvarande kvot ingår i kontextöverlämningen
+title.en: Previous and new agent, model and remaining quota included in context handover
+howto.sv: När en flik byter agent, konto eller modell med kontextöverlämning får den nya agenten nu med tidigare och ny agent, konto, modell, gammal kvot och uppskattad kvarvarande kvot och kontextfönster i tokens, så att den själv kan avgöra att ett byte skett efter kvotstopp.
+howto.en: When a tab switches agent, account or model with context handover, the new agent now receives the previous and new agent, account, model, prior quota and estimated remaining quota and fresh context tokens, so it can tell a switch occurred if the previous agent paused on quota exhaustion.
+docs: DETAILS.md#accounts-per-agent

@@ -1,6 +1,143 @@
 {
   "releases": [
     {
+      "version": "0.82.0",
+      "date": "2026-12-08",
+      "previous": "0.81.0",
+      "summary": {
+        "sv": "Terminalvyn: ↻-omstart, laddningsvy, zoom, Rensa/Sammanfatta för AGY, inaktiva flikar i väljaren och fråge-flyout.",
+        "en": "Terminal view: ↻ restart, loading splash, zoom, AGY Clear/Summarize, start inactive tabs from picker and question flyout."
+      },
+      "features": [
+        {
+          "issue": 417,
+          "title": {
+            "sv": "Kompakt frågeindikator och flyout på terminalvyns statusrad",
+            "en": "Compact clickable question indicator and flyout on the terminal status line"
+          },
+          "howto": {
+            "sv": "När en agent har en öppen fråga visas nu [?] Det finns en fråga direkt på statusraden i både 1-ruts- och flerrutsläge så terminalen behåller full höjd. Klicka för att öppna frågan och svarsalternativen i en flyout; svar eller Esc återställer fokus till terminalen.",
+            "en": "When an agent asks a question, a compact [?] There is a question indicator now appears on the status line in both 1-pane and multi-pane modes so the terminal keeps full height. Click it to open the options in a flyout; answering or pressing Esc returns focus to the terminal."
+          },
+          "docs": "DETAILS.md#terminal-view-in-boosterai",
+          "topic": "terminal-view",
+          "image": {
+            "sv": "releases/0.82.0/question-sv.png",
+            "en": "releases/0.82.0/question-en.png"
+          }
+        },
+        {
+          "issue": 416,
+          "title": {
+            "sv": "Välj tom ruta eller starta inaktiva flikar från flerrutslägets flikväljare",
+            "en": "Pick an empty pane or start inactive tabs from the multi-pane tab picker"
+          },
+          "howto": {
+            "sv": "Flikväljaren per ruta i flerrutsläget visar nu Tom ruta, en avdelare och alla inaktiva flikar längst ned i dämpad färg. Väljer du en inaktiv flik bockas den i, startas upp och öppnas direkt i den rutan.",
+            "en": "Each pane's tab picker in multi-pane mode now offers Empty pane, a divider and all inactive tabs below in muted colour. Selecting an inactive tab ticks it, starts it and opens it directly in that pane."
+          },
+          "docs": "DETAILS.md#terminal-view-in-boosterai",
+          "topic": "terminal-view",
+          "image": {
+            "sv": "releases/0.82.0/picker-sv.png",
+            "en": "releases/0.82.0/picker-en.png"
+          }
+        },
+        {
+          "issue": 411,
+          "title": {
+            "sv": "Omstartsknapp (↻) direkt i terminalvyns sidhuvud",
+            "en": "Restart button (↻) directly in the terminal view header"
+          },
+          "howto": {
+            "sv": "Både 1-ruts- och flerrutslägets sidhuvud visar nu ↻ bredvid agent- och modellvalet när en flik kan startas om, fortsättas eller har nya val (accentmarkerad vid nya val eller avslutad CLI).",
+            "en": "Both 1-pane and multi-pane headers now show ↻ beside the agent and model selector whenever a tab can restart, continue or has pending choice changes (highlighted in accent colour when changed or exited)."
+          },
+          "docs": "DETAILS.md#terminal-view-in-boosterai",
+          "topic": "terminal-view",
+          "image": {
+            "sv": "releases/0.82.0/restart-sv.png",
+            "en": "releases/0.82.0/restart-en.png"
+          }
+        },
+        {
+          "issue": 412,
+          "title": {
+            "sv": "Laddningsvy med BoosterAI-logotyp vid uppstart och omstart",
+            "en": "BoosterAI logo loading splash during tab startup and restart"
+          },
+          "howto": {
+            "sv": "Medan en flik startar, startar om eller uppdaterar sin agent visar terminalvyn en lugn laddningsvy med BoosterAI-logotypen och statusmeddelande i stället för felmeddelandet \"Den här fliken kan inte visas här\".",
+            "en": "While a tab is starting, restarting or updating its CLI, the terminal view now shows a calm BoosterAI logo loading splash with a status message instead of the \"This tab can't be shown here\" error."
+          },
+          "docs": "DETAILS.md#terminal-view-in-boosterai",
+          "topic": "terminal-view",
+          "image": {
+            "sv": "releases/0.82.0/loading-sv.png",
+            "en": "releases/0.82.0/loading-en.png"
+          }
+        },
+        {
+          "issue": 413,
+          "title": {
+            "sv": "Zoomkontroll direkt i flerrutslägets sidhuvud",
+            "en": "Window zoom controls in the multi-pane header"
+          },
+          "howto": {
+            "sv": "Flerrutslägets sidhuvud visar nu fönsterzoomkontrollen (− 100 % +) direkt efter layoutetiketten uppe till vänster så att du direkt ser och ändrar zoom utan att lämna CLI-vyn.",
+            "en": "The multi-pane header now displays the window zoom controls (− 100 % +) right after the layout label at top left, letting you see and adjust zoom without leaving the CLI view."
+          },
+          "docs": "DETAILS.md#terminal-view-in-boosterai",
+          "topic": "terminal-view",
+          "image": {
+            "sv": "releases/0.82.0/cli-controls-sv.png",
+            "en": "releases/0.82.0/cli-controls-en.png"
+          }
+        },
+        {
+          "issue": 415,
+          "title": {
+            "sv": "Rensa och Sammanfatta aktiverade för AGY i terminalvyn",
+            "en": "Clear and Summarize enabled for AGY tabs in the terminal view"
+          },
+          "howto": {
+            "sv": "Knapparna Rensa (/clear) och Sammanfatta (/compact) i terminalvyns sidhuvud fungerar nu för AGY-flikar på samma sätt som för Claude Code i både 1-ruts- och flerrutsläge.",
+            "en": "The Clear (/clear) and Summarize (/compact) buttons in the terminal view header are now enabled for AGY tabs alongside Claude Code in both 1-pane and multi-pane modes."
+          },
+          "docs": "DETAILS.md#terminal-view-in-boosterai",
+          "topic": "terminal-view",
+          "image": {
+            "sv": "releases/0.82.0/cli-controls-sv.png",
+            "en": "releases/0.82.0/cli-controls-en.png"
+          }
+        },
+        {
+          "issue": 414,
+          "title": {
+            "sv": "Agent, modell och kvarvarande kvot ingår i kontextöverlämningen",
+            "en": "Previous and new agent, model and remaining quota included in context handover"
+          },
+          "howto": {
+            "sv": "När en flik byter agent, konto eller modell med kontextöverlämning får den nya agenten nu med tidigare och ny agent, konto, modell, gammal kvot och uppskattad kvarvarande kvot och kontextfönster i tokens, så att den själv kan avgöra att ett byte skett efter kvotstopp.",
+            "en": "When a tab switches agent, account or model with context handover, the new agent now receives the previous and new agent, account, model, prior quota and estimated remaining quota and fresh context tokens, so it can tell a switch occurred if the previous agent paused on quota exhaustion."
+          },
+          "docs": "DETAILS.md#accounts-per-agent"
+        }
+      ],
+      "changes": [
+        "Update docs, GitHub Pages, README and release screenshots for #411-#417",
+        "Keep question flyout focus on tab switch and match type scale (#416, #417)",
+        "Show compact clickable question indicator on terminal status line with flyout (#417)",
+        "Add empty pane option and start inactive tabs from multi-pane tab picker (#416)",
+        "Include old/new agent, model and quota/context estimate in handoff (#414)",
+        "Show window zoom controls in terminal view multi-pane header (#413)",
+        "Enable Clear and Summarize buttons for AGY tabs in terminal view (#415)",
+        "Show BoosterAI logo loading splash during tab startup and restart (#412)",
+        "Add restart button (↻) in embedded terminal view headers (#411)",
+        "Update release checklist, GitHub Pages (CLI & layouts) and README (#410)"
+      ]
+    },
+    {
       "version": "0.81.0",
       "date": "2026-12-08",
       "previous": "0.80.0",
