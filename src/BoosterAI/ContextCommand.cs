@@ -1,18 +1,21 @@
 namespace BoosterAI;
 
 /// <summary>
-/// The terminal view's Rensa and Sammanfatta buttons (#390, #398): they type /clear or /compact into the tab's claude through its mirror
-/// channel (tabN.term, the way the view's own keys go), so they work on every claude tab the view can show. They are disabled only when
-/// the command cannot be typed at all (<see cref="Check"/>): the agent is not claude (<see cref="AutoClear.Supports"/>), its CLI has
-/// exited, the tab is closing, or it has no mirror. Whether the agent is idle (<see cref="IsIdle"/>, the main window row's Ledig) decides
-/// what a click does: idle, the command goes at once (Rensa after its confirmation); otherwise a question offers to wait until the tab is
-/// idle (<see cref="TabViewModel.PendingContext"/>), to interrupt the turn now (<see cref="Type"/> with Esc first), or to cancel.
+/// The terminal view's Rensa and Sammanfatta buttons (#390, #398, #415): they type /clear or /compact into a claude or agy tab
+/// through its mirror channel (tabN.term, the way the view's own keys go), so they work on every claude and agy tab the view can show.
+/// They are disabled only when the command cannot be typed at all (<see cref="Check"/>): the agent is unsupported (<see cref="Supports"/>),
+/// its CLI has exited, the tab is closing, or it has no mirror. Whether the agent is idle (<see cref="IsIdle"/>, the main window row's Ledig)
+/// decides what a click does: idle, the command goes at once (Rensa after its confirmation); otherwise a question offers to wait until the
+/// tab is idle (<see cref="TabViewModel.PendingContext"/>), to interrupt the turn now (<see cref="Type"/> with Esc first), or to cancel.
 /// </summary>
 public static class ContextCommand
 {
     public const string Clear = "/clear";
     public const string Compact = "/compact";
     public const string ClearKind = "clear", CompactKind = "compact";
+
+    /// <summary>Agents that take /clear and /compact interactively from the terminal view (#415).</summary>
+    public static bool Supports(string? llm) => llm is "claude" or "agy";
 
     /// <summary>The command a kind types (<see cref="ClearKind"/> or <see cref="CompactKind"/>).</summary>
     public static string CommandOf(string kind) => kind == ClearKind ? Clear : Compact;
@@ -25,7 +28,7 @@ public static class ContextCommand
 
     public static Block Check(TabConfig? launched, TabState state, bool closing, TabLog? log)
     {
-        if (launched is null || !AutoClear.Supports(launched.Llm) || StartCommands.RunsOnce(launched)) return Block.Unsupported;
+        if (launched is null || !Supports(launched.Llm) || StartCommands.RunsOnce(launched)) return Block.Unsupported;
         if (state != TabState.Running || log is { CliExit: not null } or { Exited: true }) return Block.Exited;
         if (closing) return Block.Closing;
         if (log is not { MirrorProtocol: TabMirror.Protocol }) return Block.NoPty;

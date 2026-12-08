@@ -182,7 +182,7 @@ public sealed class TerminalViewModel : Observable, IDisposable
     /// <summary>Looks at the tab again (the view's timer); the buttons follow it.</summary>
     public void RefreshContext()
     {
-        var block = _sample ? (Tab is null || Tab.Llm == "claude" ? ContextCommand.Block.None : ContextCommand.Block.Unsupported)
+        var block = _sample ? (Tab is null || ContextCommand.Supports(Tab.Llm) ? ContextCommand.Block.None : ContextCommand.Block.Unsupported)
             : Tab?.ContextBlock ?? ContextCommand.Block.Unsupported;
         var idle = Tab?.ContextIdle ?? false;
         var waiting = Tab?.PendingContext;

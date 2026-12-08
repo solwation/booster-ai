@@ -253,7 +253,7 @@
   "terminal.compact.ask": "Vänta tills agenten är ledig och sammanfatta då, eller avbryt turen och sammanfatta nu?",
   "terminal.compact.waiting": "Sammanfattar när ledig …",
   "terminal.compact.waiting.tip": "Skriver /compact så fort agenten är ledig. Klicka för att sluta vänta.",
-  "terminal.ctx.unsupported": "Bara Claude-flikar kan få kommandot härifrån: andra agenter saknar hooks, så BoosterAI vet inte när det är säkert att skriva.",
+  "terminal.ctx.unsupported": "Bara Claude- och AGY-flikar stöder Rensa och Sammanfatta härifrån.",
   "terminal.ctx.exited": "Agentens CLI har avslutats. Starta om fliken först.",
   "terminal.ctx.closing": "Fliken stängs eller startas om.",
   "terminal.ctx.nopty": "Fliken har ingen terminalkanal (startad med en äldre BoosterAI eller utan python3), så BoosterAI kan inte skriva i den. Starta om fliken.",

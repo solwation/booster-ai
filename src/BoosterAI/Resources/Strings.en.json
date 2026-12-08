@@ -253,7 +253,7 @@
   "terminal.compact.ask": "Wait until the agent is idle and summarize then, or interrupt the turn and summarize now?",
   "terminal.compact.waiting": "Summarizing when idle …",
   "terminal.compact.waiting.tip": "Types /compact as soon as the agent is idle. Click to stop waiting.",
-  "terminal.ctx.unsupported": "Only Claude tabs can take the command from here: other agents have no hooks, so BoosterAI cannot tell when it is safe to type.",
+  "terminal.ctx.unsupported": "Only Claude and AGY tabs support Clear and Summarize from here.",
   "terminal.ctx.exited": "The agent's CLI has exited. Restart the tab first.",
   "terminal.ctx.closing": "The tab is closing or restarting.",
   "terminal.ctx.nopty": "The tab has no terminal channel (started by an older BoosterAI or without python3), so BoosterAI cannot type into it. Restart the tab.",

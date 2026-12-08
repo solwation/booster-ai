@@ -25,7 +25,14 @@ public class ContextCommandTests
     }
 
     [Fact]
-    public void EnabledForAClaudeWithAMirrorWithoutTheInputRequestChannel() => Assert.Equal(ContextCommand.Block.None, Check());
+    public void EnabledForClaudeAndAgyWithAMirrorWithoutTheInputRequestChannel()
+    {
+        Assert.Equal(ContextCommand.Block.None, Check());
+        Assert.Equal(ContextCommand.Block.None, Check(tab: new TabConfig { Llm = "agy" }));
+        Assert.Equal(ContextCommand.Block.Exited, Check(tab: new TabConfig { Llm = "agy" }, state: TabState.CliExited));
+        Assert.Equal(ContextCommand.Block.Closing, Check(tab: new TabConfig { Llm = "agy" }, closing: true));
+        Assert.Equal(ContextCommand.Block.NoPty, ContextCommand.Check(new TabConfig { Llm = "agy" }, TabState.Running, false, Ready with { MirrorProtocol = 0 }));
+    }
 
     [Fact]
     public void BusyNoLongerDisables()
@@ -34,13 +41,14 @@ public class ContextCommandTests
         Assert.Equal(ContextCommand.Block.None, Check(Ready with { Activity = Activity.Busy }));
         Assert.Equal(ContextCommand.Block.None, Check(Ready with { Activity = Activity.Unknown }));
         Assert.Equal(ContextCommand.Block.None, Check(Ready with { ApprovalAt = Idle }));
+        Assert.Equal(ContextCommand.Block.None, Check(Ready with { Activity = Activity.Unknown }, tab: new TabConfig { Llm = "agy" }));
     }
 
     [Theory]
     [InlineData("codex")]
-    [InlineData("agy")]
+    [InlineData("aider")]
     [InlineData(Catalog.ShellOnly)]
-    public void DisabledForAgentsWithoutHooks(string llm) =>
+    public void DisabledForUnsupportedAgents(string llm) =>
         Assert.Equal(ContextCommand.Block.Unsupported, Check(tab: new TabConfig { Llm = llm }));
 
     [Fact]
