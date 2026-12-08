@@ -140,7 +140,15 @@ public sealed class CloseAllOperation : Observable
         if (Started) return;
         Started = Active = true;
         _began = DateTime.UtcNow;
-        foreach (var t in Tabs) t.Tab.PendingRestart = false;
+        // A restart under way ends here (#423): the close takes its queued command back, and the restart's verdict must not read the
+        // closed tab as a restart that failed and offer to start it again.
+        foreach (var t in Tabs)
+        {
+            t.Tab.PendingRestart = false;
+            t.Tab.EndRestart();
+            t.Tab.ClearQueuedRestart();
+            t.Tab.HandoffFile = null;
+        }
         _changed();
         Raise(nameof(Message));
         _timer.Start();
@@ -370,12 +378,12 @@ public sealed partial class MainViewModel
     internal event Action<CloseAllOperation>? TabCloseNeedsAttention;
 
     /// <summary>
-    /// Closes one running tab the user unticked (#272) through Close all's path: an agent saves, commits, pushes and exits, a
-    /// shell closes directly; <paramref name="force"/> skips the save turn. Null when the tab is not running or already closing.
+    /// Closes one tab the user unticked (#272) through Close all's path: an active agent can save, commit, push and exit.
+    /// A shell or an ended CLI closes directly. <paramref name="force"/> skips the save turn.
     /// </summary>
     internal CloseAllOperation? CloseTab(TabViewModel tab, bool force)
     {
-        if (IsClosingAll || tab.IsClosing || !tab.IsAlive) return null;
+        if (IsClosingAll || tab.IsClosing || !tab.ClosesOnUntick) return null;
         CloseAllOperation? operation = null;
         operation = new CloseAllOperation([tab], _cfg.WslDistro, () =>
         {

@@ -183,11 +183,15 @@ public sealed class TickStartTests : IDisposable
         boreal.Enabled = true;
         Assert.True(vm.Launch());
         boreal.SetState(state, 0);
-        Assert.Equal(UntickOutcome.Unticked, boreal.RequestUntick());
-        Assert.Equal(Loc.Format("tab.open.tip", Boreal), boreal.OpenTip);
-        boreal.RequestTick();
-        Assert.Single(TestTerminal.For(Boreal));
-        Assert.True(boreal.Enabled);
+        try
+        {
+            Assert.Equal(UntickOutcome.Closing, boreal.RequestUntick());
+            Assert.Equal(Loc.Format("tab.open.tip", Boreal), boreal.OpenTip);
+            boreal.RequestTick();
+            Assert.Single(TestTerminal.For(Boreal));
+            Assert.True(boreal.Enabled);
+        }
+        finally { foreach (var op in vm.TabCloses.ToList()) op.Cancel(); }
     }
 
     [Fact]

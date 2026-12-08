@@ -442,13 +442,13 @@ public sealed partial class TabViewModel : Observable
         || IsRunning && (Activity is Activity.Working or Activity.Busy || _channel.Status is { State: AgentState.Working });
 
     /// <summary>
-    /// The user unticked the row's checkbox (#272). A row that is not running only leaves Start; a running row closes through
-    /// Close all's save-and-close path, at once when it rests. An active one returns <see cref="UntickOutcome.Confirm"/> and keeps
+    /// The user unticked the row's checkbox (#272). An open tab closes through Close all's save-and-close path, at once
+    /// when it rests or its CLI ended (#423). An active one returns <see cref="UntickOutcome.Confirm"/> and keeps
     /// <see cref="Enabled"/> until <see cref="ConfirmUntick"/> or <see cref="CancelUntick"/>, so cancelling changes no config.
     /// </summary>
     public UntickOutcome RequestUntick()
     {
-        if (!IsAlive || IsClosing || _owner.IsClosingAll) { Enabled = false; return UntickOutcome.Unticked; }
+        if (!ClosesOnUntick || IsClosing || _owner.IsClosingAll) { Enabled = false; return UntickOutcome.Unticked; }
         if (IsActiveForClose) return UntickOutcome.Confirm;
         ConfirmUntick(force: false);
         return UntickOutcome.Closing;
@@ -669,6 +669,12 @@ public sealed partial class TabViewModel : Observable
     internal TerminalFocus.Command? ShowTerminalCommand => _owner.FocusCommand(this);
     /// <summary>Started or running: Start leaves it alone rather than opening a duplicate.</summary>
     public bool IsAlive => _state is TabState.Running or TabState.Starting;
+    /// <summary>
+    /// Unticking closes a starting or running tab, including one whose CLI ended and whose tracked shell still waits in
+    /// bs_shell's idle child (#423).
+    /// </summary>
+    internal bool ClosesOnUntick => IsAlive
+        || Track is not null && _state is TabState.CliExited or TabState.CliMissing or TabState.Denied;
 
     /// <summary>
     /// The CLI is working on a turn; a one-shot run is busy until it exits, except while it watches (a turn
@@ -828,7 +834,7 @@ public sealed partial class TabViewModel : Observable
     /// <summary>The chosen model, or "standardmodell" for the agent's default (the restart tip, the usage detail view #350).</summary>
     internal string ModelLabel => string.IsNullOrWhiteSpace(Model) || Model == Catalog.StandardModel ? Loc.Get("restart.standardModel") : Model;
 
-    public bool CanRestart => !Restarting && (IsChanged || _state is TabState.Closed or TabState.CliExited or TabState.CliMissing
+    public bool CanRestart => !Restarting && !IsClosing && (IsChanged || _state is TabState.Closed or TabState.CliExited or TabState.CliMissing
         or TabState.NotStarted or TabState.Lost or TabState.Denied);
 
     private TabLog? _inputLog;
@@ -2629,7 +2635,7 @@ public sealed partial class MainViewModel : Observable, IDisposable
     {
         DismissRecoveredStatus();
         tab.PendingRestart = false;
-        if (IsClosingAll || tab.Restarting || !tab.IsChanged || tab.LaunchedAs is not { } launched) return;
+        if (IsClosingAll || tab.IsClosing || tab.Restarting || !tab.IsChanged || tab.LaunchedAs is not { } launched) return;
         // Before its CLI has started, the tab's shell runs its logo or CLI update (#364). Stopping that would throw the update
         // away (no stamp) and run it again in the restart, which then outlasts its limit: the restart waits for the CLI instead.
         if (TabViewModel.BeforeCli(log ?? tab.InputLog)) { tab.PendingRestart = true; return; }
@@ -2689,6 +2695,8 @@ public sealed partial class MainViewModel : Observable, IDisposable
     /// <summary>A restart that did not get through (#310): the row leaves Restarting, the error offers the buttons' retry.</summary>
     private void RestartFailed(TabViewModel tab, string error, bool takenBack = false)
     {
+        // The idle-shell wake runs off-thread. Closing the tab may already have abandoned this restart (#423).
+        if (!tab.RestartQueued) return;
         tab.EndRestart();
         if (takenBack) tab.ClearQueuedRestart();
         ShowError(ErrorKind.Restart, error, () => Restart(tab), tab);
@@ -2783,7 +2791,7 @@ public sealed partial class MainViewModel : Observable, IDisposable
     /// <summary>Reuses an exited CLI's verified shell, otherwise opens the original choices again.</summary>
     public void Restart(TabViewModel tab, bool resume = false)
     {
-        if (IsClosingAll || tab.Restarting || tab.LaunchedAs is not { } launched || (resume && !tab.CanContinueClosed)) return;
+        if (IsClosingAll || tab.IsClosing || tab.Restarting || tab.LaunchedAs is not { } launched || (resume && !tab.CanContinueClosed)) return;
         if (RestartExited(tab, launched, resume)) return;
         RestartClosed([(tab, launched)], resume);
     }

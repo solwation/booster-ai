@@ -121,7 +121,7 @@ public sealed class AccountTests : IDisposable
         var standard = Launcher.RestartScript(Tab("claude", "", null), Track, resume: false);
         Assert.Contains(Accounts.ResetCommand + " && (bs_cli", standard);
         Assert.DoesNotContain("export", standard);
-        Assert.EndsWith(Accounts.ResetCommand, Launcher.RestartScript(Tab(Catalog.ShellOnly, "", null), Track, resume: false));
+        Assert.Contains(Accounts.ResetCommand + " && (bs_cli", Launcher.RestartScript(Tab(Catalog.ShellOnly, "", null), Track, resume: false));
         // Conversations live in the account's directory: another account never resumes.
         Assert.False(Launcher.CanResume(Tab("claude", "", null), Tab("claude", "claude-work", "~/.claude-work")));
         Assert.True(Launcher.CanResume(Tab("claude", "claude-work", "~/.claude-work"), Tab("claude", "claude-work", "~/.claude-work")));

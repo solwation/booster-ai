@@ -74,8 +74,13 @@ public static class Launcher
     public static string RestartScript(TabConfig tab, TabTrack track, bool resume, string? prompt = null, bool resumeCommand = false,
         Handoff.Plan? handoff = null)
     {
+        // A shell runs like a tab started as one (TabScript): under bs_run, logged as a CLI. Its cli-start completes the restart
+        // (#423) and its end logs cli-exit, so the tab is not left in bs_shell's idle child as an ended CLI that never restarted.
+        // Its exit code is the last command typed into it, not a failure. Exiting ends the tab unless it has another restart queued.
         if (tab.Llm == Catalog.ShellOnly)
-            return $"{TabChannelAgent.ExportCommand(track)}{Cd(InWsl(tab))} || true && {Hook("bs_reset")} && {RestartLogoHook(tab, resume: false, track)}{Accounts.ResetCommand}";
+            return $"{TabChannelAgent.ExportCommand(track)}{Cd(InWsl(tab))} || true && {Hook("bs_reset")} && {RestartLogoHook(tab, resume: false, track)}"
+                + $"{Accounts.ResetCommand} && {Hook("bs_cli")} && {{ bs_run {Quote("bash")} || true\n}} && {Hook("bs_done 0")}"
+                + " && { [ -f \"$bs_next_f\" ] || exit 0\n}";
         if (resume) handoff = null;
         var launch = handoff is null ? LaunchCommand(tab, resume ? null : prompt, track, resume, resumeCommand)
             : $"if [ -s {Quote(handoff.File)} ]\nthen {LaunchCommand(tab, handoff.Prompt, track, false)}\nelse {LaunchCommand(tab, prompt, track, false)}\nfi";
