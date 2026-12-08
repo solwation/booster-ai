@@ -144,9 +144,24 @@
           </StackPanel>
         </Grid>
 
-        <!-- Multi-pane top bar (#399): compact layout title and subtle auto-adaptation note when the window is smaller than the saved layout. -->
+        <!-- Multi-pane top bar (#399, #413): compact layout title, window zoom control (− 100 % +), and subtle auto-adaptation note. -->
         <StackPanel x:Name="MultiHeader" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center" IsVisible="False">
           <TextBlock x:Name="MultiLayoutTitle" Classes="subtitle" VerticalAlignment="Center" />
+          <StackPanel x:Name="TerminalZoomControl" x:DataType="local:MainViewModel" Orientation="Horizontal" VerticalAlignment="Center"
+                      AutomationProperties.Name="{local:T windowZoom.name}" IsVisible="False">
+            <Button x:Name="TerminalZoomOutButton" Classes="icon" Width="28" Height="28" Click="OnZoomOut" IsEnabled="{Binding CanZoomOut}"
+                    ToolTip.Tip="{local:T windowZoom.out.tip}" ToolTip.ShowOnDisabled="True" AutomationProperties.Name="{local:T windowZoom.out}">
+              <Path Data="{StaticResource MinusIcon}" />
+            </Button>
+            <Button x:Name="TerminalZoomResetButton" Classes="link zoom-level" MinWidth="40" Padding="2,4" HorizontalContentAlignment="Center" Click="OnZoomReset"
+                    ToolTip.Tip="{Binding MainZoomResetTip}" AutomationProperties.Name="{Binding MainZoomResetName}">
+              <TextBlock x:Name="TerminalZoomText" Classes="muted caption" Text="{Binding MainZoomText}" />
+            </Button>
+            <Button x:Name="TerminalZoomInButton" Classes="icon" Width="28" Height="28" Click="OnZoomIn" IsEnabled="{Binding CanZoomIn}"
+                    ToolTip.Tip="{local:T windowZoom.in.tip}" ToolTip.ShowOnDisabled="True" AutomationProperties.Name="{local:T windowZoom.in}">
+              <Path Data="{StaticResource PlusIcon}" />
+            </Button>
+          </StackPanel>
           <TextBlock x:Name="MultiAdaptedNote" Classes="caption muted" VerticalAlignment="Center" IsVisible="False" />
         </StackPanel>
       </Panel>

@@ -668,6 +668,30 @@ public partial class TerminalView : UserControl
         return changed;
     }
 
+    internal void BindZoom(MainViewModel vm)
+    {
+        TerminalZoomControl.DataContext = vm;
+        TerminalZoomControl.IsVisible = true;
+    }
+
+    private void OnZoomOut(object? sender, RoutedEventArgs e)
+    {
+        (TerminalZoomControl.DataContext as MainViewModel)?.ZoomOut();
+        Dispatcher.UIThread.Post(FocusTerminal);
+    }
+
+    private void OnZoomReset(object? sender, RoutedEventArgs e)
+    {
+        (TerminalZoomControl.DataContext as MainViewModel)?.ResetZoom();
+        Dispatcher.UIThread.Post(FocusTerminal);
+    }
+
+    private void OnZoomIn(object? sender, RoutedEventArgs e)
+    {
+        (TerminalZoomControl.DataContext as MainViewModel)?.ZoomIn();
+        Dispatcher.UIThread.Post(FocusTerminal);
+    }
+
     private void OnRestart(object? sender, RoutedEventArgs e)
     {
         if (_shown?.Tab is { } tab) RestartRequested?.Invoke(tab);
