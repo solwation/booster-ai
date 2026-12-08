@@ -24,6 +24,11 @@ public sealed class TerminalViewModel : Observable, IDisposable
     public static readonly TimeSpan KeepAliveEvery = TimeSpan.FromSeconds(20);
     /// <summary>For this long after a key or a paste the view polls faster (<see cref="Typing"/>), so the echo shows soon (#385).</summary>
     public static readonly TimeSpan TypingWindow = TimeSpan.FromSeconds(1);
+    /// <summary>How often the view looks for a mirror normally vs while a tab is starting or restarting (#412).</summary>
+    public static readonly TimeSpan LookInterval = TimeSpan.FromSeconds(1);
+    public static readonly TimeSpan FastLookInterval = TimeSpan.FromMilliseconds(200);
+    /// <summary>Brief grace after startup/restart finishes while bs_pty writes its first mirror header, so NoMirror never flashes (#412).</summary>
+    public static readonly TimeSpan StartGrace = TimeSpan.FromSeconds(4);
     /// <summary>At most this much output is played per poll, so a burst never stalls the window.</summary>
     public const int MaxPerPoll = 512 * 1024;
 
@@ -34,6 +39,9 @@ public sealed class TerminalViewModel : Observable, IDisposable
     private string? _redraw;
     private long _redrawSince, _lastAlive, _lastLook, _lastInput;
     private string? _stream;
+    private bool _wasTabLoading, _wasRestarting, _graceRestarting;
+    private long? _graceUntil;
+    private string? _sampleLoading;
     // _wantSize: the cells that fit the view, kept even before a mirror is attached; _sentSize: what the current CLI was sent.
     private (int Cols, int Rows)? _wantSize, _sentSize;
     private bool _ownsSize, _disposed;
@@ -51,6 +59,8 @@ public sealed class TerminalViewModel : Observable, IDisposable
         _pasteFolder = pasteFolder ?? (() => tab?.Session is { } session && tab.TrackId is { } id ? ClipboardPaste.Folder(session.Directory, id) : null);
         _now = clock ?? (() => Stopwatch.GetTimestamp() * 1000 / Stopwatch.Frequency);
         _lastLook = _lastInput = long.MinValue / 2;
+        _wasTabLoading = IsTabStartingOrRestarting;
+        _wasRestarting = Tab is { Restarting: true } or { RestartQueued: true };
     }
 
     /// <summary>The view of <paramref name="tab"/>'s mirror in its current session.</summary>
@@ -94,8 +104,58 @@ public sealed class TerminalViewModel : Observable, IDisposable
     private void OnTabChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
         if (e.PropertyName == nameof(TabViewModel.PendingContext)) { RefreshContext(); return; }
+        if (e.PropertyName is nameof(TabViewModel.Restarting) or nameof(TabViewModel.IsStarting) or nameof(TabViewModel.IsRunning))
+        {
+            SyncTabLoading();
+            return;
+        }
         if (e.PropertyName is not (nameof(TabViewModel.Llm) or nameof(TabViewModel.Model) or nameof(TabViewModel.Account) or nameof(TabViewModel.SelectedAgentChoice) or nameof(TabViewModel.AccountLabel))) return;
         foreach (var n in new[] { nameof(AgentText), nameof(AgentName), nameof(ModelText), nameof(HasModel), nameof(AgentModelText), nameof(AccountText), nameof(HasAccountText), nameof(AccountTip) }) Raise(n);
+    }
+
+    private bool IsTabStartingOrRestarting => Tab is { Restarting: true } or { RestartQueued: true } or { IsStarting: true };
+    private bool InStartGrace(long now) => _graceUntil is { } until && now < until;
+
+    private void SyncTabLoading()
+    {
+        var nowLoading = IsTabStartingOrRestarting;
+        var nowRestarting = Tab is { Restarting: true } or { RestartQueued: true };
+        if (nowLoading)
+        {
+            _wasTabLoading = true;
+            _wasRestarting = nowRestarting;
+            _graceUntil = null;
+            _graceRestarting = false;
+        }
+        else if (_wasTabLoading)
+        {
+            var wasRestarting = _wasRestarting;
+            _wasTabLoading = false;
+            _wasRestarting = false;
+            if (Tab is { IsTerminalFailure: true })
+            {
+                _graceUntil = null;
+                _graceRestarting = false;
+            }
+            else if (!HasMirror)
+            {
+                _graceUntil = _now() + (long)StartGrace.TotalMilliseconds;
+                _graceRestarting = wasRestarting;
+                _lastLook = long.MinValue / 2;
+            }
+        }
+        else if (Tab is { IsTerminalFailure: true })
+        {
+            _graceUntil = null;
+            _graceRestarting = false;
+        }
+        RaiseLoadingState();
+    }
+
+    private void RaiseLoadingState()
+    {
+        foreach (var n in new[] { nameof(ShowTerminal), nameof(IsTabLoading), nameof(IsLoading), nameof(LoadingText), nameof(NoMirror), nameof(IsWaiting) })
+            Raise(n);
     }
 
     /// <summary>Why Rensa and Sammanfatta cannot be typed at all (#390, #398); <see cref="ContextCommand.Block.None"/>: both can be clicked.</summary>
@@ -196,12 +256,17 @@ public sealed class TerminalViewModel : Observable, IDisposable
     private bool _sample;
 
     /// <summary>
-    /// For screenshots (#367): the invented <see cref="TerminalSample"/> screen shown as a live tab, or (<paramref name="noMirror"/>)
-    /// the message of a tab without a mirror. Nothing is read or written.
+    /// For screenshots (#367, #412): the invented <see cref="TerminalSample"/> screen shown as a live tab, (<paramref name="noMirror"/>)
+    /// the message of a tab without a mirror, or (<paramref name="loading"/>) the BoosterAI startup/restart loading splash. Nothing is read or written.
     /// </summary>
-    internal static TerminalViewModel Sample(TabViewModel tab, bool noMirror, byte[]? recording = null, int sampleVariant = 0, int cols = TerminalSample.Cols)
+    internal static TerminalViewModel Sample(TabViewModel tab, bool noMirror, byte[]? recording = null, int sampleVariant = 0, int cols = TerminalSample.Cols, string? loading = null)
     {
         var model = new TerminalViewModel(tab, () => null);
+        if (loading is not null || (!noMirror && (tab.Restarting || tab.IsStarting)))
+        {
+            model._sampleLoading = loading ?? (tab.Restarting ? "restarting" : "starting");
+            return model;
+        }
         if (noMirror)
         {
             model._looked = true;
@@ -215,8 +280,23 @@ public sealed class TerminalViewModel : Observable, IDisposable
         model.IsLive = true;
         return model;
     }
-    /// <summary>The view looked and the tab has no mirror (not shown before the first look, so it never flashes).</summary>
-    public bool NoMirror => _looked && !HasMirror;
+    /// <summary>The tab is starting up, restarting or in the brief handoff grace before its new mirror opens (#412).</summary>
+    public bool IsTabLoading => _sampleLoading is not null || (!_sample && (IsTabStartingOrRestarting || (!HasMirror && InStartGrace(_now()))));
+    /// <summary>True when the terminal canvas itself should be visible (hidden while starting or restarting so the splash takes over, #412).</summary>
+    public bool ShowTerminal => HasMirror && !IsTabLoading;
+    /// <summary>True when the BoosterAI logo splash and loading message should show instead of the canvas or error (#412).</summary>
+    public bool IsLoading => IsTabLoading || IsWaiting;
+    /// <summary>The status message under the BoosterAI logo while the tab starts, restarts, updates or fetches its screen (#412).</summary>
+    public string LoadingText =>
+        _sampleLoading == "restarting" || Tab is { Restarting: true } or { RestartQueued: true } || (_graceUntil is not null && _graceRestarting)
+            ? Loc.Get(Tab is { IsUpdatingCli: true } ? "terminal.loading.updating" : "terminal.loading.restarting")
+        : _sampleLoading == "updating" || Tab is { IsUpdatingCli: true }
+            ? Loc.Get("terminal.loading.updating")
+        : _sampleLoading == "starting" || Tab is { IsStarting: true } || _graceUntil is not null
+            ? Loc.Get("terminal.loading.starting")
+        : Loc.Get("terminal.waiting");
+    /// <summary>The view looked and the tab has no mirror (suppressed while starting/restarting so the error never flashes, #412).</summary>
+    public bool NoMirror => _looked && !HasMirror && !IsTabLoading;
     private bool _looked;
 
     /// <summary>Attached and showing the CLI's screen (false while it waits for the first redraw).</summary>
@@ -227,6 +307,8 @@ public sealed class TerminalViewModel : Observable, IDisposable
         {
             if (!Set(ref _live, value)) return;
             Raise(nameof(IsWaiting));
+            Raise(nameof(IsLoading));
+            Raise(nameof(LoadingText));
         }
     }
     private bool _live;
@@ -361,9 +443,16 @@ public sealed class TerminalViewModel : Observable, IDisposable
     {
         if (_disposed || _sample) return false;
         var now = _now();
+        if (_graceUntil is { } until && now >= until)
+        {
+            _graceUntil = null;
+            _graceRestarting = false;
+            RaiseLoadingState();
+        }
         if (PasteNotice is not null && now - _noticeSince >= NoticeTime.TotalMilliseconds) ShowNotice(null);
-        // Look for a mirror once a second: a CLI that starts later (an in-place restart) gets one, and one that exited loses it.
-        if (now - _lastLook >= 1000)
+        // Look for a mirror every 200 ms while starting/restarting (#412), otherwise once a second.
+        var lookEvery = IsTabLoading ? FastLookInterval.TotalMilliseconds : LookInterval.TotalMilliseconds;
+        if (now - _lastLook >= lookEvery)
         {
             _lastLook = now;
             if (!Look()) return false;
@@ -409,9 +498,10 @@ public sealed class TerminalViewModel : Observable, IDisposable
         }
         if (_mirror is not null) return true; // the same channel: keep the one whose writes may still be pending
         _mirror = found;
+        _graceUntil = null;
+        _graceRestarting = false;
         Raise(nameof(HasMirror));
-        Raise(nameof(NoMirror));
-        Raise(nameof(IsWaiting));
+        RaiseLoadingState();
         SendSize();
         return true;
     }
@@ -427,8 +517,7 @@ public sealed class TerminalViewModel : Observable, IDisposable
         _sentSize = null;
         IsLive = false;
         Raise(nameof(HasMirror));
-        Raise(nameof(NoMirror));
-        Raise(nameof(IsWaiting));
+        RaiseLoadingState();
     }
 
     private void Attach(long now)

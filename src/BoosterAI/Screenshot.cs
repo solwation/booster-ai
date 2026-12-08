@@ -434,7 +434,8 @@ internal static class Screenshot
                 var recordedBytes = Value(termArgs, "--fake-terminal-file") is { } recorded ? File.ReadAllBytes(recorded) : null;
                 var sampleCols = fakeLayout is not null && TerminalLayout.Get(fakeLayout).Columns > 1 ? 82 : TerminalSample.Cols;
                 var variant = 0;
-                termWindow.OpenTerminalView(termTab, t => TerminalViewModel.Sample(t, noMirror: which == "nomirror", recordedBytes, sampleVariant: variant++, cols: sampleCols));
+                var sampleLoading = which is "loading" or "starting" ? "starting" : which is "restarting" or "updating" ? which : null;
+                termWindow.OpenTerminalView(termTab, t => TerminalViewModel.Sample(t, noMirror: which == "nomirror", recordedBytes, sampleVariant: variant++, cols: sampleCols, loading: sampleLoading));
             }
             // --fake-paste-notice (#396): the notice of a paste that sent nothing, as for an image pasted into an aider tab.
             if (termArgs.Contains("--fake-paste-notice")) termWindow.TerminalModel?.ShowSampleNotice(Loc.Format("terminal.paste.unsupported", Loc.Display("llm", "aider")));

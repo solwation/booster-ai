@@ -143,9 +143,15 @@
 
       <Border Grid.Row="1" Background="{DynamicResource BackgroundBrush}" Padding="6,4" ClipToBounds="True">
         <Panel>
-          <local:TerminalCanvas x:Name="Canvas" IsVisible="{Binding HasMirror, FallbackValue=False}" />
-          <TextBlock Classes="muted body-small" Text="{local:T terminal.waiting}" HorizontalAlignment="Center" VerticalAlignment="Center"
-                     IsVisible="{Binding IsWaiting, FallbackValue=False}" />
+          <local:TerminalCanvas x:Name="Canvas" IsVisible="{Binding ShowTerminal, FallbackValue=False}" />
+          <!-- #412: BoosterAI logo splash while the pane's tab starts, restarts, updates or fetches its screen. -->
+          <StackPanel x:Name="LoadingView" Spacing="10" MaxWidth="300" HorizontalAlignment="Center" VerticalAlignment="Center"
+                      IsVisible="{Binding IsLoading, FallbackValue=False}">
+            <Image Source="avares://BoosterAI/Assets/boosterai.png" Width="40" Height="40" HorizontalAlignment="Center"
+                   AutomationProperties.AccessibilityView="Raw" />
+            <TextBlock x:Name="LoadingTextBlock" Classes="body-small muted" Text="{Binding LoadingText, FallbackValue=''}"
+                       HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" />
+          </StackPanel>
           <StackPanel IsVisible="{Binding NoMirror, FallbackValue=False}" Spacing="8" MaxWidth="420" HorizontalAlignment="Center" VerticalAlignment="Center">
             <TextBlock Classes="sectionhead" Text="{local:T terminal.nomirror.title}" TextWrapping="Wrap" />
             <TextBlock Classes="body-small muted" Text="{local:T terminal.pane.nomirror.body}" TextWrapping="Wrap" />

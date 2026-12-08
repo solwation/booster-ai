@@ -766,12 +766,24 @@ public sealed partial class TabViewModel : Observable
     /// it replaces). While the shell lives, a retry waits for it instead of opening the row in a second tab. A new track clears it.
     /// </summary>
     internal bool RestartQueued => _restartQueued;
+    /// <summary>The tab is starting up (before its shell or CLI has logged cli-start) (#412).</summary>
+    internal bool IsStarting => _state == TabState.Starting || BeforeCli(_inputLog);
+    /// <summary>The tab's shell is currently running an automatic CLI update before starting the agent (#412).</summary>
+    internal bool IsUpdatingCli => _inputLog?.UpdatingSince is not null;
+    /// <summary>The tab reached a stopped/failed state where no mirror is expected unless a restart is under way (#412).</summary>
+    internal bool IsTerminalFailure => _state is TabState.CliExited or TabState.CliMissing or TabState.Closed or TabState.Lost or TabState.Denied or TabState.NotStarted;
     internal void QueuedRestart(long? baseline)
     {
         _restartQueued = true;
         _restartQueuedBaseline = baseline;
+        Raise(nameof(Restarting));
     }
-    internal void ClearQueuedRestart() => _restartQueued = false;
+    internal void ClearQueuedRestart()
+    {
+        if (!_restartQueued) return;
+        _restartQueued = false;
+        Raise(nameof(Restarting));
+    }
 
     private void RaiseRestarting()
     {
@@ -834,9 +846,14 @@ public sealed partial class TabViewModel : Observable
 
     internal void RefreshInputState(TabLog? log, DateTime? lastOutput)
     {
+        var wasStarting = IsStarting;
+        var wasUpdating = IsUpdatingCli;
+        var wasQueued = _restartQueued;
         _inputLog = log;
         if (_restartQueued && log?.CliStartAt is { } started && started != _restartQueuedBaseline) _restartQueued = false;
         _lastInputOutput = lastOutput;
+        if (wasStarting != IsStarting || wasUpdating != IsUpdatingCli) Raise(nameof(IsStarting));
+        if (wasQueued != _restartQueued) Raise(nameof(Restarting));
         RaiseRestart();
     }
 
@@ -1310,7 +1327,7 @@ public sealed partial class TabViewModel : Observable
         // The tab is gone: the images pasted into it through the terminal view go with it (#396).
         if (stateChanged && state is TabState.Closed or TabState.Lost && Session is { } session && TrackId is { } trackId)
             ClipboardPaste.Delete(session.Directory, trackId);
-        foreach (var n in new[] { nameof(HasStatus), nameof(UsageOpacity), nameof(IsRunning), nameof(CanShowTerminal), nameof(ShowTerminalHelp), nameof(IsAlive), nameof(OpenTip), nameof(WillStart), nameof(Activity), nameof(StatusText), nameof(StatusTip), nameof(StatusBrush),
+        foreach (var n in new[] { nameof(HasStatus), nameof(UsageOpacity), nameof(IsRunning), nameof(IsStarting), nameof(CanShowTerminal), nameof(ShowTerminalHelp), nameof(IsAlive), nameof(OpenTip), nameof(WillStart), nameof(Activity), nameof(StatusText), nameof(StatusTip), nameof(StatusBrush),
             nameof(IsExitError), nameof(PeekLimitMissing), nameof(HasPeekLimitMissing) }) Raise(n);
         RaiseRemoveSubTab();
         RaiseRestart();
