@@ -9,9 +9,9 @@ namespace BoosterAI;
 /// <para>
 /// Delivery path: the tab status channel's MCP server (#248). BoosterAI leaves the note in tabN.notice, and the server adds it
 /// to the result of the agent's next boosterai_status or boosterai_ask call, which agents make at every new step (#273). That
-/// reaches a running claude or codex between two steps without typing into its terminal. Not chosen: typing into the terminal
+/// reaches a running claude, codex or agy between two steps without typing into its terminal. Not chosen: typing into the terminal
 /// (bs_pty, as auto-clear does), which is safe only into an idle claude and would start a new turn there, and a Claude Code
-/// hook (additionalContext), which would serve claude only and needs a second mechanism beside the channel. agy, aider and the
+/// hook (additionalContext), which would serve claude only and needs a second mechanism beside the channel. aider and the
 /// other agents have no MCP server or instruction from BoosterAI, nothing that would read a note mid-session, so they are skipped
 /// and the skip is recorded; so are tabs started with the channel off and Run once tabs (no MCP server there).
 /// </para>

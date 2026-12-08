@@ -26,12 +26,24 @@ public static class TabChannelAgent
     public const string BinDirectory = "bin";
     /// <summary>The session's Claude Code MCP configuration (<c>--mcp-config</c>); the paths of each tab come from its variables.</summary>
     public const string McpConfigFile = "boosterai-mcp.json";
+    /// <summary>
+    /// The session's AGY customization folder (#408): holds <c>.agents/mcp_config.json</c> and <c>AGENTS.md</c>.
+    /// Passed to interactive <c>agy</c> via <c>--add-dir</c> through a symlink in <c>/var/tmp</c> (<see cref="AgyChannelVariable"/>)
+    /// so <c>agy</c> keeps the project folder first when sorting workspace paths and never splits spaces in the session path.
+    /// </summary>
+    public const string AgyChannelDirectory = "agy-channel";
+    /// <summary>The environment variable <c>tab-lib.sh</c> exports with the <c>/var/tmp</c> symlink to <see cref="AgyChannelDirectory"/>.</summary>
+    public const string AgyChannelVariable = "BS_AGY_CHANNEL";
+    /// <summary>The AGY permission allow-rule that lets <c>agy</c> call the channel's MCP tools without prompting.</summary>
+    public const string AgyMcpAllowRule = "mcp(" + ServerName + "/*)";
 
     /// <summary>How long boosterai_ask and <c>boosterai-tab ask</c> wait by default, and at most, for the user's answer.</summary>
     public const int AskTimeoutSeconds = 900;
     public const int MaxAskTimeoutSeconds = 3600;
     /// <summary>Codex stops an MCP call after 60 s by default; the ask must be able to wait its longest time.</summary>
     public const int CodexToolTimeoutSeconds = MaxAskTimeoutSeconds + 60;
+    /// <summary>AGY stops an MCP call after 180 s by default; the ask must be able to wait its longest time (#408).</summary>
+    public const int AgyToolTimeoutSeconds = MaxAskTimeoutSeconds + 60;
 
     /// <summary>
     /// The agent's instruction (at most about 60 words, it is sent with every request): Claude gets it with
@@ -42,6 +54,13 @@ public static class TabChannelAgent
         + "in the language of the user. Finish with done, or blocked with the reason. "
         // #323: project rules such as "ask on the issue, never in chat" made agents skip the question panel, so it says it is not the chat.
         + "Ask every question only the user can answer with boosterai_ask, even if rules say issue or not in chat: it is not the chat.";
+
+    /// <summary>The always-on <c>AGENTS.md</c> rule AGY loads from <see cref="AgyChannelDirectory"/> (#408); tools are eager, so no ToolSearch note.</summary>
+    public const string AgyRulesMarkdown =
+        "# BoosterAI tab status channel\n\n"
+        + "Before each new step call boosterai_status with state working and a short line "
+        + "in the language of the user. Finish with done, or blocked with the reason. "
+        + "Ask every question only the user can answer with boosterai_ask, even if rules say issue or not in chat: it is not the chat.\n";
 
     /// <summary>
     /// How old the agent's latest channel event may get while its tab works before the agent is reminded to report (#288),
@@ -67,9 +86,10 @@ public static class TabChannelAgent
     /// </summary>
     public const string ReminderHookCommand = ReminderName + " 2>/dev/null || exit 0";
     public static string McpConfigPath(string dir) => $"{dir}/{McpConfigFile}";
+    public static string AgyChannelPath(string dir) => $"{dir}/{AgyChannelDirectory}";
 
     /// <summary>The CLIs that get the MCP server and the instruction; every other one has only the command on PATH.</summary>
-    public static bool Registers(string llm) => llm is "claude" or "codex";
+    public static bool Registers(string llm) => llm is "claude" or "codex" or "agy";
 
     /// <summary>The server for Claude Code: python3 -I (no PYTHON* variables, no user site) runs the session's script.</summary>
     public static string McpConfigJson(string dir) => new JsonObject
@@ -81,6 +101,29 @@ public static class TabChannelAgent
                 ["type"] = "stdio",
                 ["command"] = "python3",
                 ["args"] = new JsonArray("-I", CommandPath(dir), "mcp"),
+            },
+        },
+    }.ToJsonString(new JsonSerializerOptions { WriteIndented = true }) + "\n";
+
+    /// <summary>
+    /// The server for AGY (<c>agy-channel/.agents/mcp_config.json</c>, #408): eager tools so AGY calls them directly without
+    /// reading schemas first, and <see cref="AgyToolTimeoutSeconds"/> so <c>boosterai_ask</c> can wait its full time. Each AGY
+    /// process spawns its own server child, which inherits that tab's exported <c>BOOSTERAI_TAB_*</c> variables.
+    /// </summary>
+    public static string AgyMcpConfigJson(string dir) => new JsonObject
+    {
+        ["mcpServers"] = new JsonObject
+        {
+            [ServerName] = new JsonObject
+            {
+                ["command"] = "python3",
+                ["args"] = new JsonArray("-I", CommandPath(dir), "mcp"),
+                ["timeoutSeconds"] = AgyToolTimeoutSeconds,
+                ["tools"] = new JsonObject
+                {
+                    ["boosterai_status"] = new JsonObject { ["eager"] = true },
+                    ["boosterai_ask"] = new JsonObject { ["eager"] = true },
+                },
             },
         },
     }.ToJsonString(new JsonSerializerOptions { WriteIndented = true }) + "\n";
@@ -104,7 +147,10 @@ public static class TabChannelAgent
     /// is off or the CLI has no such option. Claude Code: the session's --mcp-config, which adds to the user's own servers
     /// (no --strict-mcp-config), the server's tools allowed without asking, and --append-system-prompt. Codex: the server as
     /// -c mcp_servers.boosterai.* overrides that pass it the channel's variables, its calls
-    /// approved and allowed to wait for an answer, and developer_instructions. Nothing in the user's own config files changes.
+    /// approved and allowed to wait for an answer, and developer_instructions. AGY: --add-dir pointing to <see cref="AgyChannelVariable"/>
+    /// (the private /var/tmp symlink tab-lib.sh creates to <see cref="AgyChannelDirectory"/>, which holds .agents/mcp_config.json
+    /// and AGENTS.md; --settings tabN.agy.json merges <see cref="AgyMcpAllowRule"/> with the user's own permissions). Nothing in
+    /// the user's own config files changes.
     /// </summary>
     public static string Arguments(string llm, TabTrack? track)
     {
@@ -112,6 +158,8 @@ public static class TabChannelAgent
         if (llm == "claude")
             return " --mcp-config " + Launcher.Quote(McpConfigPath(track.Dir)) + " --allowedTools mcp__" + ServerName
                 + " --append-system-prompt " + Launcher.Quote(Instruction);
+        if (llm == "agy")
+            return " ${" + AgyChannelVariable + ":+--add-dir $" + AgyChannelVariable + "}";
         // TOML literal strings ('...') need no double quotes; a path that cannot be one gets no server. Bare values that are no
         // TOML (python3, the instruction) are taken as strings by Codex. Its MCP servers get only some variables, so env_vars
         // passes the channel's on: they are exported in the tab.
@@ -147,6 +195,12 @@ public static class TabChannelAgent
                     | UnixFileMode.GroupRead | UnixFileMode.GroupExecute | UnixFileMode.OtherRead | UnixFileMode.OtherExecute);
         }
         File.WriteAllText(Path.Combine(sessionDirectory, McpConfigFile), McpConfigJson(dir));
+        // AGY workspace customization dir (#408): .agents/mcp_config.json + always-on AGENTS.md; inert until --add-dir names it.
+        var agyChannel = Path.Combine(sessionDirectory, AgyChannelDirectory);
+        var agyAgents = Path.Combine(agyChannel, ".agents");
+        Directory.CreateDirectory(agyAgents);
+        File.WriteAllText(Path.Combine(agyAgents, "mcp_config.json"), AgyMcpConfigJson(dir));
+        File.WriteAllText(Path.Combine(agyChannel, "AGENTS.md"), AgyRulesMarkdown);
     }
 
     /// <summary>

@@ -76,11 +76,11 @@ internal static class Program
             Console.WriteLine($"claude status line ({dir}/{ClaudeStatusLine.ScriptFile}): saves rate_limits five_hour/seven_day (used_percentage, resets_at), spend_limit when present and captured_at to "
                 + $"${{CLAUDE_CONFIG_DIR:-~/.claude}}/{ClaudeStatusLine.SnapshotFile}, then runs the user's own statusLine (project .claude/settings.local.json, .claude/settings.json, "
                 + "then the account's settings.json) with the same input and prints its output");
-            // Interactive agy tabs get --settings with BoosterAI's status line (#206).
+            // Interactive agy tabs get --settings with BoosterAI's status line (#206) and, with the channel on, merged MCP allow-rule (#408).
             for (var i = 0; i < tabs.Count; i++)
                 if (tabs[i].Llm == "agy" && tracks[i] is { } t)
-                    Console.WriteLine($"agy settings {tabs[i].Name} ({Launcher.AgySettingsFile(t)}; {t.Id}.agy-replace.json when user has a replacing statusLine, {t.Id}.agy-plain.json when python3 is missing): "
-                        + TabSession.AgySettingsJson(AgyStatusLine.Command(t.Dir), stackWithDefault: true));
+                    Console.WriteLine($"agy settings {tabs[i].Name} ({Launcher.AgySettingsFile(t)}; {t.Id}.agy-replace.json when user has a replacing statusLine, {t.Id}.agy-plain.json when python3 is missing; user permissions from settings.json are merged when the channel is on): "
+                        + TabSession.AgySettingsJson(AgyStatusLine.Command(t.Dir), stackWithDefault: true, allowChannelMcp: t.StatusChannel));
             // ↻ and Restart all on an ended tab (#319): continue the conversation and send the start command into it, if the tab has one; a continuation that does not get going falls back once to a fresh start with it (#235).
             for (var i = 0; i < tabs.Count; i++)
                 if (Launcher.CanContinue(tabs[i]) && tracks[i] is { } rt)
@@ -154,7 +154,9 @@ internal static class Program
                 Console.WriteLine($"tab status channel claude ({TabChannelAgent.McpConfigPath(dir)}, added to the user's own MCP servers):{TabChannelAgent.Arguments("claude", ct)}");
                 Console.WriteLine("  " + TabChannelAgent.McpConfigJson(dir).ReplaceLineEndings(" ").Trim());
                 Console.WriteLine($"tab status channel codex:{TabChannelAgent.Arguments("codex", ct)}");
-                Console.WriteLine("tab status channel other agents (agy, aider, openhands, interpreter): variables and the command only, no MCP registration or instruction");
+                Console.WriteLine($"tab status channel agy ({TabChannelAgent.AgyChannelPath(dir)}, via /var/tmp symlink {TabChannelAgent.AgyChannelVariable} and merged {TabChannelAgent.AgyMcpAllowRule} in tabN.agy.json):{TabChannelAgent.Arguments("agy", ct)}");
+                Console.WriteLine("  " + TabChannelAgent.AgyMcpConfigJson(dir).ReplaceLineEndings(" ").Trim());
+                Console.WriteLine("tab status channel other agents (aider, openhands, interpreter): variables and the command only, no MCP registration or instruction");
             }
             else Console.WriteLine("tab status channel: off (TabStatusChannel false): no variables, no MCP server, no instruction");
             Console.WriteLine("wt.exe " + string.Join(' ', Launcher.WindowsTerminalArgs(tabs, cfg.WslDistro, null, tracks, "BoosterAI-<session>", cfg.ZoomPercent)

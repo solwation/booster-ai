@@ -23,7 +23,7 @@ public class TabChannelAgentTests
     ];
 
     private static readonly string[] ChannelMarks =
-        ["BOOSTERAI_TAB", "boosterai-tab", "mcp", "append-system-prompt", "developer_instructions", "allowedTools", "/s/bin"];
+        ["BOOSTERAI_TAB", "boosterai-tab", "mcp", "append-system-prompt", "developer_instructions", "allowedTools", "BS_AGY_CHANNEL", "add-dir", "/s/bin"];
 
     [Theory]
     [InlineData("claude")]
@@ -104,21 +104,60 @@ public class TabChannelAgentTests
         Assert.Equal("", TabChannelAgent.Arguments("codex", new TabTrack("/it's/tab-lib.sh", "/it's", "tab1", StatusChannel: true)));
     }
 
+    [Fact]
+    public void AgyGetsTheAddDirChannelSettingsAndMcpConfig()
+    {
+        Assert.True(TabChannelAgent.Registers("agy"));
+        var expected = " ${BS_AGY_CHANNEL:+--add-dir $BS_AGY_CHANNEL}";
+        Assert.Equal(expected, TabChannelAgent.Arguments("agy", On));
+        foreach (var script in Scripts(Tab("agy"), On))
+        {
+            Assert.Contains(expected, script);
+            Assert.DoesNotContain(';', script);
+            Assert.DoesNotContain('"', script);
+        }
+        // After --settings and the prompt so no option swallows the prompt.
+        var start = Launcher.TabScript(Tab("agy"), null, On);
+        Assert.True(start.IndexOf("--settings ", StringComparison.Ordinal) < start.IndexOf("BS_AGY_CHANNEL", StringComparison.Ordinal));
+
+        var config = JsonDocument.Parse(TabChannelAgent.AgyMcpConfigJson("/s")).RootElement.GetProperty("mcpServers").GetProperty("boosterai");
+        Assert.Equal("python3", config.GetProperty("command").GetString());
+        Assert.Equal(["-I", "/s/bin/boosterai-tab", "mcp"], config.GetProperty("args").EnumerateArray().Select(a => a.GetString()));
+        Assert.Equal(TabChannelAgent.AgyToolTimeoutSeconds, config.GetProperty("timeoutSeconds").GetInt32());
+        Assert.True(config.GetProperty("tools").GetProperty("boosterai_status").GetProperty("eager").GetBoolean());
+        Assert.True(config.GetProperty("tools").GetProperty("boosterai_ask").GetProperty("eager").GetBoolean());
+        Assert.Contains("boosterai_status", TabChannelAgent.AgyRulesMarkdown);
+        Assert.Contains("boosterai_ask", TabChannelAgent.AgyRulesMarkdown);
+        Assert.DoesNotContain("ToolSearch", TabChannelAgent.AgyRulesMarkdown);
+
+        // AGY per-tab settings carry the MCP allow-rule only when the status channel is on, never in the plain fallback.
+        var onSettings = JsonDocument.Parse(TabSession.AgySettingsJson("status-line", stackWithDefault: true, allowChannelMcp: true)).RootElement;
+        Assert.Equal([TabChannelAgent.AgyMcpAllowRule], onSettings.GetProperty("permissions").GetProperty("allow").EnumerateArray().Select(e => e.GetString()));
+        var offSettings = JsonDocument.Parse(TabSession.AgySettingsJson("status-line", stackWithDefault: true, allowChannelMcp: false)).RootElement;
+        Assert.False(offSettings.TryGetProperty("permissions", out _));
+        var plainSettings = JsonDocument.Parse(TabSession.AgySettingsJson(allowChannelMcp: true)).RootElement;
+        Assert.False(plainSettings.TryGetProperty("permissions", out _));
+    }
+
     [Theory]
     [InlineData("claude")]
     [InlineData("codex")]
+    [InlineData("agy")]
     public void RunOnceRegistersNothing(string llm)
     {
         var once = Launcher.TabScript(Tab(llm, once: true), null, On);
         Assert.DoesNotContain("mcp", once);
         Assert.DoesNotContain("append-system-prompt", once);
         Assert.DoesNotContain("developer_instructions", once);
+        Assert.DoesNotContain("BS_AGY_CHANNEL", once);
+        Assert.DoesNotContain("add-dir", once);
         // Its Save and close turn neither.
-        Assert.DoesNotContain("mcp", Launcher.SaveAndCloseScript(Tab(llm), "t"));
+        var close = Launcher.SaveAndCloseScript(Tab(llm), "t");
+        Assert.DoesNotContain("mcp", close);
+        Assert.DoesNotContain("BS_AGY_CHANNEL", close);
     }
 
     [Theory]
-    [InlineData("agy")]
     [InlineData("aider")]
     [InlineData("openhands")]
     [InlineData("interpreter")]
@@ -169,6 +208,10 @@ public class TabChannelAgentTests
             // The configuration names the folder as the tab sees it: on Windows the tab runs in WSL (#259).
             var seen = OperatingSystem.IsWindows() ? PathMapping.ToWslPath(session.Directory) : session.Directory;
             Assert.Equal(TabChannelAgent.McpConfigJson(seen), File.ReadAllText(Path.Combine(session.Directory, TabChannelAgent.McpConfigFile)));
+            Assert.Equal(TabChannelAgent.AgyMcpConfigJson(seen),
+                File.ReadAllText(Path.Combine(session.Directory, TabChannelAgent.AgyChannelDirectory, ".agents", "mcp_config.json")));
+            Assert.Equal(TabChannelAgent.AgyRulesMarkdown,
+                File.ReadAllText(Path.Combine(session.Directory, TabChannelAgent.AgyChannelDirectory, "AGENTS.md")));
             var reminder = Path.Combine(session.Directory, "bin", TabChannelAgent.ReminderName);
             Assert.Equal(TabChannelAgent.ReminderScript + "\n", File.ReadAllText(reminder));
             Assert.Equal(2, Directory.GetFileSystemEntries(Path.Combine(session.Directory, "bin")).Length);
@@ -511,6 +554,194 @@ json.dump(out, open(os.environ["BS_RESULT"], "w"))
             Assert.Empty(session.ReadChannel(track.Id).Open);
         }
         finally { TestShell.StopLeftovers(root); Directory.Delete(root, recursive: true); }
+    }
+
+    /// <summary>
+    /// The real tracked tab script on a pseudo-terminal for AGY (#408): tab-lib.sh merges the user's own permissions and
+    /// replacing statusLine from settings.json into tabN.agy.json, creates a private /var/tmp symlink for --add-dir that sorts
+    /// after the project folder, the stand-in agy loads .agents/mcp_config.json and AGENTS.md from it, reports status and asks
+    /// through the real MCP server, and closing the tab removes the temporary symlink directory.
+    /// </summary>
+    [LinuxFact]
+    public void AnAgyTabWithTheChannelOnMergesUserPermissionsAndReportsOnAPseudoTerminal()
+    {
+        if (!Available || !File.Exists("/usr/bin/script")) return;
+        var root = Directory.CreateTempSubdirectory("bs-agent-agy").FullName;
+        string? createdSymlinkParent = null;
+        try
+        {
+            var project = Directory.CreateDirectory(Path.Combine(root, "project")).FullName;
+            var bin = Directory.CreateDirectory(Path.Combine(root, "shell-bin")).FullName;
+            var agyHome = Directory.CreateDirectory(Path.Combine(root, "agy-home")).FullName;
+            File.WriteAllText(Path.Combine(agyHome, "settings.json"), """
+                {
+                  "statusLine": { "type": "command", "command": "echo user-status" },
+                  "permissions": {
+                    "allow": ["command(git status)"],
+                    "ask": ["command(git push)"],
+                    "deny": ["write_file(.env)"]
+                  }
+                }
+                """);
+            var session = TabSession.Open(Path.Combine(root, "session with space"));
+            var track = session.NewTrack(statusChannel: true, logo: false)!;
+            var result = Path.Combine(root, "result.json");
+            File.WriteAllText(Path.Combine(bin, "agy"), """
+#!/usr/bin/python3
+import json, os, subprocess, sys
+args = sys.argv[1:]
+settings_path = args[args.index("--settings") + 1]
+add_dir = args[args.index("--add-dir") + 1]
+settings = json.load(open(settings_path))
+mcp = json.load(open(os.path.join(add_dir, ".agents", "mcp_config.json")))["mcpServers"]["boosterai"]
+rules = open(os.path.join(add_dir, "AGENTS.md")).read()
+server = subprocess.Popen([mcp["command"]] + mcp["args"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+def call(i, method, params):
+    server.stdin.write(json.dumps({"jsonrpc": "2.0", "id": i, "method": method, "params": params}) + "\n")
+    server.stdin.flush()
+    return json.loads(server.stdout.readline())
+init = call(1, "initialize", {"protocolVersion": "2025-11-25", "capabilities": {}, "clientInfo": {"name": "agy-stub", "version": "1"}})
+status_res = call(2, "tools/call", {"name": "boosterai_status", "arguments": {"state": "working", "text": "Running tests"}})["result"]["content"][0]["text"]
+ask_res = call(3, "tools/call", {"name": "boosterai_ask", "arguments": {"question": "Proceed?", "options": ["Yes", "No"]}})["result"]["content"][0]["text"]
+server.stdin.close()
+server.wait()
+json.dump({
+    "args": args,
+    "add_dir": add_dir,
+    "cwd": os.getcwd(),
+    "settings": settings,
+    "rules": rules,
+    "init": init["result"]["serverInfo"]["name"],
+    "status": status_res,
+    "ask": ask_res,
+}, open(os.environ["BS_RESULT"], "w"))
+""");
+            if (OperatingSystem.IsLinux())
+                File.SetUnixFileMode(Path.Combine(bin, "agy"), UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            var tab = new TabConfig { Name = "Cirrus", Directory = project, Llm = "agy", Model = Catalog.StandardModel, Orkester = true };
+            var script = Launcher.TabScript(tab, null, track);
+            Assert.DoesNotContain(';', script);
+            Assert.DoesNotContain('"', script);
+            var psi = new ProcessStartInfo("script") { RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true };
+            psi.ArgumentList.Add("-qefc");
+            psi.ArgumentList.Add("bash --noprofile --norc -c " + Launcher.Quote(script));
+            psi.ArgumentList.Add("/dev/null");
+            TestShell.Configure(psi, root, bin, blockAgents: false);
+            psi.Environment["BS_RESULT"] = result;
+            psi.Environment["BOOSTERAI_AGY_HOME"] = agyHome;
+            using var process = Process.Start(psi)!;
+            try
+            {
+                TabQuestion? question = null;
+                Assert.True(SpinWait.SpinUntil(() => (question = session.ReadChannel(track.Id).Open.FirstOrDefault()) is not null, 30000),
+                    "no question from AGY stand-in");
+                Assert.Equal("Proceed?", question!.Text);
+                Assert.Equal((AgentState.Working, "Running tests"), (session.ReadChannel(track.Id).Status!.State, session.ReadChannel(track.Id).Status!.Text));
+                Assert.Equal(AnswerResult.Answered, session.Answer(track.Id, question.Id, "Yes"));
+                Assert.True(SpinWait.SpinUntil(() => File.Exists(result), 30000), "the AGY stand-in did not finish");
+                var log = Path.Combine(session.Directory, track.Id + ".log");
+                Assert.True(SpinWait.SpinUntil(() => File.ReadAllText(log).Contains(" cli-exit rc=0"), 30000), "no cli-exit");
+                Thread.Sleep(500);
+                process.StandardInput.WriteLine("exit 0");
+                process.StandardInput.Flush();
+                Assert.True(process.WaitForExit(30000));
+            }
+            finally { if (!process.HasExited) process.Kill(entireProcessTree: true); }
+
+            var r = JsonDocument.Parse(File.ReadAllText(result)).RootElement;
+            Assert.Equal("boosterai", r.GetProperty("init").GetString());
+            Assert.Equal("The user answered: Yes", r.GetProperty("ask").GetString());
+            Assert.Equal(TabChannelAgent.AgyRulesMarkdown, r.GetProperty("rules").GetString());
+            var addDir = r.GetProperty("add_dir").GetString()!;
+            createdSymlinkParent = Path.GetDirectoryName(addDir);
+            Assert.DoesNotContain(' ', addDir);
+            // The symlink sorts after the project folder (/tmp/... < /var/tmp/...) so AGY keeps project as CWD.
+            Assert.True(string.CompareOrdinal(project, addDir) < 0, $"expected {project} < {addDir}");
+            // The EXIT trap removed the temporary symlink directory.
+            Assert.False(Directory.Exists(createdSymlinkParent));
+
+            // User's own permissions (allow, ask, deny) and replacing statusLine choice were preserved alongside mcp(boosterai/*).
+            var settings = r.GetProperty("settings");
+            Assert.False(settings.GetProperty("statusLine").TryGetProperty("stack_with_default", out _));
+            var perms = settings.GetProperty("permissions");
+            Assert.Equal(["command(git status)", TabChannelAgent.AgyMcpAllowRule],
+                perms.GetProperty("allow").EnumerateArray().Select(e => e.GetString()));
+            Assert.Equal(["command(git push)"], perms.GetProperty("ask").EnumerateArray().Select(e => e.GetString()));
+            Assert.Equal(["write_file(.env)"], perms.GetProperty("deny").EnumerateArray().Select(e => e.GetString()));
+        }
+        finally
+        {
+            if (createdSymlinkParent is not null && Directory.Exists(createdSymlinkParent))
+                Directory.Delete(createdSymlinkParent, recursive: true);
+            TestShell.StopLeftovers(root);
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [LinuxFact]
+    public void AgySettingsMergeSkipsPermissionsWhenUserSettingsAreCorrupt()
+    {
+        if (!Available) return;
+        var root = Directory.CreateTempSubdirectory("bs-agy-corrupt").FullName;
+        try
+        {
+            var agyHome = Directory.CreateDirectory(Path.Combine(root, "agy-home")).FullName;
+            File.WriteAllText(Path.Combine(agyHome, "settings.json"), "{ not valid json");
+            var session = TabSession.Open(Path.Combine(root, "s"));
+            var track = session.NewTrack(statusChannel: true)!;
+            var psi = new ProcessStartInfo("bash") { RedirectStandardOutput = true, RedirectStandardError = true };
+            psi.ArgumentList.Add("-c");
+            psi.ArgumentList.Add($". {Launcher.Quote(track.Lib)} {Launcher.Quote(track.Dir)} {track.Id} Cirrus");
+            TestShell.Configure(psi, root);
+            psi.Environment["BOOSTERAI_AGY_HOME"] = agyHome;
+            using var p = Process.Start(psi)!;
+            try { Assert.True(p.WaitForExit(15000)); Assert.Equal(0, p.ExitCode); }
+            finally { if (!p.HasExited) p.Kill(entireProcessTree: true); }
+            var chosen = JsonDocument.Parse(File.ReadAllText(Path.Combine(session.Directory, track.Id + ".agy.json"))).RootElement;
+            Assert.False(chosen.TryGetProperty("permissions", out _));
+        }
+        finally { TestShell.StopLeftovers(root); Directory.Delete(root, recursive: true); }
+    }
+
+    [LinuxFact]
+    public void AgyInPlaceRestartTurningChannelOnMergesPermissionsIntoExistingAgySettings()
+    {
+        if (!Available) return;
+        var root = Directory.CreateTempSubdirectory("bs-agy-toggle").FullName;
+        string? createdSymlinkParent = null;
+        try
+        {
+            var agyHome = Directory.CreateDirectory(Path.Combine(root, "agy-home")).FullName;
+            File.WriteAllText(Path.Combine(agyHome, "settings.json"), """{"permissions":{"allow":["command(ls)"],"deny":["write_file(.env)"]}}""");
+            var session = TabSession.Open(Path.Combine(root, "s"));
+            // Started with statusChannel: false, so tabN.agy.json has no permissions key yet.
+            var track = session.NewTrack(statusChannel: false)!;
+            Assert.False(JsonDocument.Parse(File.ReadAllText(Path.Combine(session.Directory, track.Id + ".agy.json"))).RootElement.TryGetProperty("permissions", out _));
+            var marker = Path.Combine(root, "channel.txt");
+            var psi = new ProcessStartInfo("bash") { RedirectStandardOutput = true, RedirectStandardError = true };
+            psi.ArgumentList.Add("-c");
+            psi.ArgumentList.Add($". {Launcher.Quote(track.Lib)} {Launcher.Quote(track.Dir)} {track.Id} Cirrus && bs_agy_channel && printf '%s' \"$BS_AGY_CHANNEL\" > {Launcher.Quote(marker)}");
+            TestShell.Configure(psi, root);
+            psi.Environment["BOOSTERAI_AGY_HOME"] = agyHome;
+            using var p = Process.Start(psi)!;
+            try { Assert.True(p.WaitForExit(15000)); Assert.Equal(0, p.ExitCode); }
+            finally { if (!p.HasExited) p.Kill(entireProcessTree: true); }
+
+            var addDir = File.ReadAllText(marker);
+            Assert.NotEmpty(addDir);
+            createdSymlinkParent = Path.GetDirectoryName(addDir);
+            Assert.False(Directory.Exists(createdSymlinkParent)); // EXIT trap cleaned it up
+            var perms = JsonDocument.Parse(File.ReadAllText(Path.Combine(session.Directory, track.Id + ".agy.json"))).RootElement.GetProperty("permissions");
+            Assert.Equal(["command(ls)", TabChannelAgent.AgyMcpAllowRule], perms.GetProperty("allow").EnumerateArray().Select(e => e.GetString()));
+            Assert.Equal(["write_file(.env)"], perms.GetProperty("deny").EnumerateArray().Select(e => e.GetString()));
+        }
+        finally
+        {
+            if (createdSymlinkParent is not null && Directory.Exists(createdSymlinkParent))
+                Directory.Delete(createdSymlinkParent, recursive: true);
+            TestShell.StopLeftovers(root);
+            Directory.Delete(root, recursive: true);
+        }
     }
 
     [Fact]

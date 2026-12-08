@@ -29,7 +29,7 @@ public sealed class QuotaSaveNoticeTests : IDisposable
 
     /// <summary>
     /// Atlas (claude) with subtab Atlas-api (claude), Beta (claude, account Work), Gamma (codex), Delta (claude, started with
-    /// the channel off), Eps (agy) and Idle (claude, never started). All but Idle run.
+    /// the channel off), Eps (agy), Zeta (aider) and Idle (claude, never started). All but Idle run.
     /// </summary>
     private (MainViewModel Vm, TabSession Session) Setup(bool saveNotice = true, int percent = QuotaSaveNotices.DefaultPercent)
     {
@@ -44,6 +44,7 @@ public sealed class QuotaSaveNoticeTests : IDisposable
                 new() { Name = "Gamma", Llm = "codex" },
                 new() { Name = "Delta", Llm = "claude" },
                 new() { Name = "Eps", Llm = "agy" },
+                new() { Name = "Zeta", Llm = "aider" },
                 new() { Name = "Idle", Llm = "claude" },
             ],
         })
@@ -151,15 +152,27 @@ public sealed class QuotaSaveNoticeTests : IDisposable
     }
 
     [Fact]
-    public void AnAgentWithoutASafePathIsSkippedAndLogged()
+    public void AgyReceivesTheSaveNoticeThroughTheChannel()
     {
         var (vm, session) = Setup();
         Read(vm, "agy", "", Limits(99.5));
         var eps = Row(vm, "Eps");
-        Assert.Null(NoticeText(session, eps));
-        Assert.Contains("agy has no safe way to receive it", eps.StatusTip);
-        Assert.Contains("reason=agy has no safe way", Assert.Single(File.ReadAllLines(Path.Combine(session.Directory, QuotaSaveNotices.LogFile))));
-        Assert.Equal("agy, 5 h: 99.5% used. No running tab could receive a save notice. Skipped Eps.", vm.Status);
+        Assert.Contains("The agy account of this tab has used about 99.5%", NoticeText(session, eps));
+        Assert.StartsWith("Save notice sent to the agent ", eps.StatusTip.Split('\n')[^1]);
+        Assert.Equal("agy, 5 h: 99.5% used. Asked Eps to save their state.", vm.Status);
+        Assert.Single(_notified);
+    }
+
+    [Fact]
+    public void AnAgentWithoutASafePathIsSkippedAndLogged()
+    {
+        var (vm, session) = Setup();
+        Read(vm, "aider", "", Limits(99.5));
+        var zeta = Row(vm, "Zeta");
+        Assert.Null(NoticeText(session, zeta));
+        Assert.Contains("aider has no safe way to receive it", zeta.StatusTip);
+        Assert.Contains("reason=aider has no safe way", Assert.Single(File.ReadAllLines(Path.Combine(session.Directory, QuotaSaveNotices.LogFile))));
+        Assert.Equal("aider, 5 h: 99.5% used. No running tab could receive a save notice. Skipped Zeta.", vm.Status);
         Assert.Empty(_notified); // nothing was sent
     }
 
@@ -171,7 +184,10 @@ public sealed class QuotaSaveNoticeTests : IDisposable
         Assert.Equal(QuotaSaveNotices.Route.NoSafePath, QuotaSaveNotices.RouteFor(once, track));
         Assert.Equal(QuotaSaveNotices.Route.Channel, QuotaSaveNotices.RouteFor(new TabConfig { Llm = "codex" }, track));
         Assert.Equal(QuotaSaveNotices.Route.ChannelOff, QuotaSaveNotices.RouteFor(new TabConfig { Llm = "codex" }, track with { StatusChannel = false }));
-        foreach (var llm in new[] { "agy", "aider", "openhands", "interpreter", Catalog.ShellOnly })
+        Assert.Equal(QuotaSaveNotices.Route.Channel, QuotaSaveNotices.RouteFor(new TabConfig { Llm = "agy" }, track));
+        Assert.Equal(QuotaSaveNotices.Route.ChannelOff, QuotaSaveNotices.RouteFor(new TabConfig { Llm = "agy" }, track with { StatusChannel = false }));
+        Assert.Equal(QuotaSaveNotices.Route.NoSafePath, QuotaSaveNotices.RouteFor(new TabConfig { Llm = "agy", Command = "/review", NonInteractive = true }, track));
+        foreach (var llm in new[] { "aider", "openhands", "interpreter", Catalog.ShellOnly })
             Assert.Equal(QuotaSaveNotices.Route.NoSafePath, QuotaSaveNotices.RouteFor(new TabConfig { Llm = llm }, track));
     }
 

@@ -301,6 +301,9 @@ public sealed class TabSession
 {
     public static readonly string Lib = """
 # BoosterAI tab status log, sourced by the tab's shell: . tab-lib.sh <dir> <tab-id>
+bs_dir="$1"
+[[ $bs_dir = /* ]] || bs_dir="$PWD/$bs_dir"
+bs_id="$2"
 bs_log="$1/$2.log"
 bs_timing="$1/$2.timing"
 # Log times are wall-clock epoch-ms (also a step of it, #280): BoosterAI and the CLI's hooks read and compare them across
@@ -311,19 +314,105 @@ bs_input="$1/$2.input"
 bs_screen="$1/$2.screen"
 bs_term="$1/$2.term"
 bs_events="$1/$2.events"
+bs_agy_ch_dir=
 bs_ev start pid=$$ starttime=$(cut -d' ' -f22 /proc/$$/stat)
 # BoosterAI's claude status line (#199) runs python3; without it claude gets the settings without it, keeping the user's own.
 command -v python3 >/dev/null 2>&1 || { [ -f "$1/$2.claude-plain.json" ] && cp -f "$1/$2.claude-plain.json" "$1/$2.claude.json"; } 2>/dev/null || true
-# BoosterAI's agy status line (#206) runs python3; without it agy gets empty settings, keeping the user's own.
-if ! command -v python3 >/dev/null 2>&1; then
-  [ -f "$1/$2.agy-plain.json" ] && cp -f "$1/$2.agy-plain.json" "$1/$2.agy.json" 2>/dev/null || true
-elif [ -f "$1/$2.agy-replace.json" ] && python3 -c "import json,os,sys; d=json.load(open(os.path.join(os.environ.get('BOOSTERAI_AGY_HOME') or os.path.expanduser('~/.gemini/antigravity-cli'),'settings.json'))); s=d.get('statusLine'); sys.exit(0 if isinstance(s,dict) and s.get('enabled',True) is not False and isinstance(s.get('command'),str) and s['command'].strip() and not s.get('stack_with_default') else 1)" 2>/dev/null; then
-  cp -f "$1/$2.agy-replace.json" "$1/$2.agy.json" 2>/dev/null || true
-fi
+# BoosterAI's agy status line (#206) and tab status channel MCP permissions (#408) run python3:
+# without python3 agy gets empty settings, keeping the user's own; with python3, statusLine chooses replace when the user
+# configured a replacing statusLine, and any channel permissions are merged with the user's permissions from settings.json.
+bs_agy_settings() {
+  if ! command -v python3 >/dev/null 2>&1; then
+    [ -f "$bs_dir/$bs_id.agy-plain.json" ] && cp -f "$bs_dir/$bs_id.agy-plain.json" "$bs_dir/$bs_id.agy.json" 2>/dev/null || true
+    return 0
+  fi
+  [ -f "$bs_dir/$bs_id.agy.json" ] || return 0
+  python3 - "$bs_dir/$bs_id.agy.json" "$bs_dir/$bs_id.agy-replace.json" "${1:-0}" <<'BS_AGY_PY' 2>/dev/null || true
+import json, os, sys
+target, repl, force = sys.argv[1], sys.argv[2], sys.argv[3] == "1"
+rule = "mcp(boosterai/*)"
+home = os.environ.get("BOOSTERAI_AGY_HOME") or os.path.expanduser("~/.gemini/antigravity-cli")
+upath = os.path.join(home, "settings.json")
+user, user_err = {}, False
+if os.path.exists(upath):
+    try:
+        with open(upath, encoding="utf-8") as f:
+            d = json.load(f)
+        if isinstance(d, dict):
+            user = d
+        else:
+            user_err = True
+    except (OSError, ValueError):
+        user_err = True
+s = user.get("statusLine")
+use_repl = isinstance(s, dict) and s.get("enabled", True) is not False and isinstance(s.get("command"), str) and s["command"].strip() and not s.get("stack_with_default")
+src = repl if use_repl and os.path.exists(repl) else target
+with open(src, encoding="utf-8") as f:
+    cfg = json.load(f)
+if not isinstance(cfg, dict):
+    sys.exit(0)
+want_perm = force or isinstance(cfg.get("permissions"), dict)
+changed = src != target
+if want_perm:
+    if user_err:
+        if "permissions" in cfg:
+            cfg.pop("permissions", None)
+            changed = True
+    else:
+        up = user.get("permissions")
+        merged = dict(up) if isinstance(up, dict) else {}
+        allow = [x for x in merged.get("allow", []) if isinstance(x, str)] if isinstance(merged.get("allow"), list) else []
+        for x in (cfg.get("permissions") or {}).get("allow") or [rule]:
+            if isinstance(x, str) and x not in allow:
+                allow.append(x)
+        merged["allow"] = allow
+        if cfg.get("permissions") != merged:
+            cfg["permissions"] = merged
+            changed = True
+if changed:
+    tmp = "%s.%d.tmp" % (target, os.getpid())
+    try:
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(cfg, f, separators=(",", ":"))
+        os.replace(tmp, target)
+    except OSError:
+        try:
+            os.remove(tmp)
+        except OSError:
+            pass
+BS_AGY_PY
+}
+bs_agy_channel() {
+  if ! command -v python3 >/dev/null 2>&1 || [ ! -d "$bs_dir/agy-channel" ]; then
+    unset BS_AGY_CHANNEL
+    return 0
+  fi
+  bs_agy_settings 1
+  if [ -n "$bs_agy_ch_dir" ] && [ -L "$bs_agy_ch_dir/c" ]; then
+    export BS_AGY_CHANNEL="$bs_agy_ch_dir/c"
+    return 0
+  fi
+  local base
+  for base in /var/tmp /tmp; do
+    if [ -d "$base" ] && [ -w "$base" ]; then
+      bs_agy_ch_dir=$(mktemp -d "$base/zzz-boosterai.XXXXXX" 2>/dev/null) || continue
+      chmod 700 "$bs_agy_ch_dir" 2>/dev/null || true
+      if ln -s "$bs_dir/agy-channel" "$bs_agy_ch_dir/c" 2>/dev/null; then
+        export BS_AGY_CHANNEL="$bs_agy_ch_dir/c"
+        return 0
+      fi
+      rm -rf "$bs_agy_ch_dir" 2>/dev/null || true
+      bs_agy_ch_dir=
+    fi
+  done
+  unset BS_AGY_CHANNEL
+}
+bs_agy_settings
 # A pending input request, the mirror's control file (keys) and its copy of the screen (#366) only live as long as the tab, and
 # are dropped when a new CLI starts (bs_pty writes a new screen for its CLI).
 bs_rm_out() { rm -f "$bs_input" "$bs_term" "$bs_screen" 2>/dev/null || true; }
-trap 'bs_rm_out && bs_ev exit' EXIT
+bs_rm_agy() { [ -n "$bs_agy_ch_dir" ] && rm -rf "$bs_agy_ch_dir" 2>/dev/null || true; }
+trap 'bs_rm_out && bs_rm_agy && bs_ev exit' EXIT
 # A requested close returns success to the terminal, even when the foreground CLI had to be stopped.
 trap 'exit 0' HUP USR1
 bs_ev close-ready
@@ -416,6 +505,7 @@ bs_run() {
     bs_stream\ *) eval "$cmd"; return $? ;;
   esac
   local name="${cmd%% *}"
+  case "$cmd" in *BS_AGY_CHANNEL*) [ "$name" = agy ] && bs_agy_channel ;; esac
   case "$name" in
     '{') bs_refresh_aliases interpreter ;;
     LLM_MODEL=*) bs_refresh_aliases openhands ;;
@@ -1350,12 +1440,13 @@ for line in sys.stdin:
             Write(".claude-plain.json", HooksJson($"{dir}/{id}.log", statusReminder: statusChannel));
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { /* no hooks: the tab's activity stays unknown */ }
-        // AGY status line (#206): stack_with_default keeps AGY's built-in status line when the user has none of their own;
-        // tab-lib.sh swaps in the replace copy when the user configured a replacing statusLine, or the empty plain copy without python3.
+        // AGY status line (#206) and tab status channel MCP permission (#408): stack_with_default keeps AGY's built-in status
+        // line when the user has none of their own; tab-lib.sh swaps in the replace copy when the user configured a replacing
+        // statusLine, merges the user's own permissions from settings.json when the channel is on, or uses the empty plain copy without python3.
         try
         {
-            Write(".agy.json", AgySettingsJson(AgyStatusLine.Command(dir), stackWithDefault: true));
-            Write(".agy-replace.json", AgySettingsJson(AgyStatusLine.Command(dir), stackWithDefault: false));
+            Write(".agy.json", AgySettingsJson(AgyStatusLine.Command(dir), stackWithDefault: true, allowChannelMcp: statusChannel));
+            Write(".agy-replace.json", AgySettingsJson(AgyStatusLine.Command(dir), stackWithDefault: false, allowChannelMcp: statusChannel));
             Write(".agy-plain.json", AgySettingsJson());
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { /* no quota snapshot from this agy tab */ }
@@ -1364,13 +1455,16 @@ for line in sys.stdin:
     /// <summary>Whether tab <paramref name="id"/> has BoosterAI's agy settings, i.e. an agy started in it gets the status line (#212).</summary>
     public bool HasAgySettings(string id) => File.Exists(Path.Combine(Directory, id + ".agy.json"));
 
-    /// <summary>The AGY session settings file (#206): BoosterAI's statusLine command (or empty when plain).</summary>
-    public static string AgySettingsJson(string? statusLine = null, bool stackWithDefault = true)
+    /// <summary>The AGY session settings file (#206, #408): BoosterAI's statusLine command, plus the channel MCP allow-rule when on (or empty when plain).</summary>
+    public static string AgySettingsJson(string? statusLine = null, bool stackWithDefault = true, bool allowChannelMcp = false)
     {
         if (statusLine is null) return "{}";
         var line = CommandHook(statusLine);
         if (stackWithDefault) line["stack_with_default"] = true;
-        return new JsonObject { ["statusLine"] = line }.ToJsonString();
+        var settings = new JsonObject { ["statusLine"] = line };
+        if (allowChannelMcp)
+            settings["permissions"] = new JsonObject { ["allow"] = new JsonArray(TabChannelAgent.AgyMcpAllowRule) };
+        return settings.ToJsonString();
     }
 
     private static JsonObject CommandHook(string command) => new() { ["type"] = "command", ["command"] = command };
