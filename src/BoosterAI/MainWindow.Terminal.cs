@@ -52,6 +52,7 @@ public partial class MainWindow
         TerminalPage.PaneSwitchRequested += SwitchPaneTab;
         TerminalPage.StepRequested += StepTerminalView;
         TerminalPage.ChangeRequested += OnTerminalChangeRequested;
+        TerminalPage.RestartRequested += OnTerminalRestartRequested;
         TerminalPage.OpenInTerminalRequested += OpenInWindowsTerminal;
         TerminalPage.LayoutChosen += SetTerminalLayout;
         TerminalPage.FocusedPaneChanged += idx => _focusedPane = Math.Clamp(idx, 0, Math.Max(0, _panes.Count - 1));
@@ -75,6 +76,13 @@ public partial class MainWindow
         // A restart already waits for an idle CLI: the new choice is on the tab and applies then. The row's restart button would read
         // this call as its second click and cancel the wait, so the header leaves it be.
         if (!tab.PendingRestart) await RestartTabAsync(tab);
+        if (_terminalOpen && TerminalViewTab == tab) Dispatcher.UIThread.Post(TerminalPage.FocusTerminal);
+    }
+
+    /// <summary>The terminal view's ↻ restart button (#411): runs the same restart/cancel/reload path as the main row's ↻ button.</summary>
+    private async void OnTerminalRestartRequested(TabViewModel tab)
+    {
+        await RestartTabAsync(tab);
         if (_terminalOpen && TerminalViewTab == tab) Dispatcher.UIThread.Post(TerminalPage.FocusTerminal);
     }
 

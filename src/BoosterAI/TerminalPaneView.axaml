@@ -10,7 +10,7 @@
     <Grid RowDefinitions="Auto,*,Auto,Auto">
       <Border Grid.Row="0" Classes="pane-header">
         <StackPanel Spacing="3">
-          <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto">
+          <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto,Auto">
             <Border x:Name="TitleColor" Grid.Column="0" Width="4" Height="20" Margin="0,0,6,0" VerticalAlignment="Center"
                     CornerRadius="{StaticResource RadiusSmall}" Background="{Binding Tab.GroupColorBrush, FallbackValue=Transparent}" />
             <ComboBox x:Name="TabSwitch" Grid.Column="1" Classes="pane-tab-switch quiet" Margin="0,0,6,0"
@@ -71,8 +71,18 @@
               </Button.Flyout>
             </Button>
 
+            <!-- #411: compact ↻ restart / reload / cancel-wait button in the pane header. -->
+            <Button x:Name="RestartButton" Grid.Column="3" Classes="icon terminal-restart pane-restart"
+                    Classes.changed="{Binding Tab.IsChanged, FallbackValue=False}"
+                    Classes.waiting="{Binding Tab.PendingRestart, FallbackValue=False}"
+                    IsVisible="{Binding Tab.ShowReload, FallbackValue=False}" Margin="0,0,6,0" VerticalAlignment="Center"
+                    Click="OnRestart" ToolTip.Tip="{Binding Tab.RestartTip}"
+                    AutomationProperties.Name="{Binding Tab.ReloadName, FallbackValue=''}">
+              <Path Data="{StaticResource RestartIcon}" />
+            </Button>
+
             <!-- Compact [ Rensa | Sammanfatta ] segmented control (#398). -->
-            <Border x:Name="ContextButtons" Grid.Column="3" Classes="segmented pane-segmented" Classes.disabled="{Binding !CanSendContext, FallbackValue=True}" VerticalAlignment="Center">
+            <Border x:Name="ContextButtons" Grid.Column="4" Classes="segmented pane-segmented" Classes.disabled="{Binding !CanSendContext, FallbackValue=True}" VerticalAlignment="Center">
               <FlyoutBase.AttachedFlyout>
                 <Flyout Placement="BottomEdgeAlignedRight">
                   <StackPanel x:Name="ContextQuestion" Spacing="10" MaxWidth="320">
@@ -100,7 +110,7 @@
             </Border>
 
             <!-- Mini usage meters with StatusPeekView tooltip on hover; hidden cleanly when narrow or without known meters. -->
-            <Panel x:Name="UsageSlot" Grid.Column="4" Classes="pane-usage-slot">
+            <Panel x:Name="UsageSlot" Grid.Column="5" Classes="pane-usage-slot">
               <Border x:Name="UsageCell" x:DataType="local:TabViewModel" DataContext="{Binding Tab}" Classes="terminal-usage"
                       Width="92" Margin="6,0,0,0" VerticalAlignment="Center" Background="Transparent"
                       IsVisible="{Binding HasUsageMeters, FallbackValue=False}"

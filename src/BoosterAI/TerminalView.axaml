@@ -81,6 +81,15 @@
             </StackPanel>
           </Grid>
           <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" Margin="12,0,8,0">
+            <!-- #411: ↻ restart / reload / cancel-wait button in the terminal view, mirroring the main row's reload action. -->
+            <Button x:Name="RestartButton" Classes="icon terminal-restart"
+                    Classes.changed="{Binding Tab.IsChanged, FallbackValue=False}"
+                    Classes.waiting="{Binding Tab.PendingRestart, FallbackValue=False}"
+                    IsVisible="{Binding Tab.ShowReload, FallbackValue=False}" VerticalAlignment="Center"
+                    Click="OnRestart" ToolTip.Tip="{Binding Tab.RestartTip}"
+                    AutomationProperties.Name="{Binding Tab.ReloadName, FallbackValue=''}">
+              <Path Data="{StaticResource RestartIcon}" />
+            </Button>
             <!-- #390, #398: Rensa (/clear) and Sammanfatta (/compact) as one segmented control, typed into the agent through its mirror. -->
             <Border x:Name="ContextButtons" Classes="segmented" Classes.disabled="{Binding !CanSendContext, FallbackValue=True}" VerticalAlignment="Center">
               <FlyoutBase.AttachedFlyout>

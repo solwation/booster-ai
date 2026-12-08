@@ -96,6 +96,8 @@ public partial class TerminalView : UserControl
     /// the owner restarts it as the row's restart button does (<c>MainWindow.RestartTabAsync</c>), then gives the keyboard back.
     /// </summary>
     internal event Action<TabViewModel>? ChangeRequested;
+    /// <summary>The header's ↻ restart button was clicked (#411): runs <c>MainWindow.RestartTabAsync</c> (restart, reload or cancel pending wait).</summary>
+    internal event Action<TabViewModel>? RestartRequested;
     internal event Action<string>? LayoutChosen;
     internal event Action<int>? FocusedPaneChanged;
     internal event Action<Size>? ViewSizeChanged;
@@ -281,6 +283,7 @@ public partial class TerminalView : UserControl
             pane.FocusRequested += OnPaneFocusRequested;
             pane.SwitchRequested += (p, tab) => PaneSwitchRequested?.Invoke(p.PaneIndex, tab);
             pane.ChangeRequested += (_, tab) => ChangeRequested?.Invoke(tab);
+            pane.RestartRequested += (_, tab) => RestartRequested?.Invoke(tab);
             pane.OpenInTerminalRequested += (_, tab) => OpenInTerminalRequested?.Invoke(tab);
             pane.CloseRequested += () => BackRequested?.Invoke();
             pane.ShortcutsRequested += ToggleShortcuts;
@@ -663,6 +666,11 @@ public partial class TerminalView : UserControl
         if (changed) ChangeRequested?.Invoke(tab);
         Dispatcher.UIThread.Post(FocusTerminal);
         return changed;
+    }
+
+    private void OnRestart(object? sender, RoutedEventArgs e)
+    {
+        if (_shown?.Tab is { } tab) RestartRequested?.Invoke(tab);
     }
 
     private void OnOpenInTerminal(object? sender, RoutedEventArgs e)

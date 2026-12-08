@@ -1319,6 +1319,31 @@
     <Setter Property="Height" Value="26" />
     <Setter Property="VerticalAlignment" Value="Center" />
   </Style>
+  <!-- #411: ↻ restart button in the terminal view header (1-pane and multi-pane): framed like the segmented controls when active,
+       with accent stroke when a change awaits restart or a restart waits for idle. -->
+  <Style Selector="Button.icon.terminal-restart">
+    <Setter Property="Width" Value="32" />
+    <Setter Property="Height" Value="32" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="CornerRadius" Value="{StaticResource RadiusMedium}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+    <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+  </Style>
+  <Style Selector="Button.icon.terminal-restart.pane-restart">
+    <Setter Property="Width" Value="26" />
+    <Setter Property="Height" Value="26" />
+  </Style>
+  <Style Selector="Button.icon.terminal-restart:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.icon.terminal-restart:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource RowHoverBrush}" />
+  </Style>
+  <Style Selector="Button.icon.terminal-restart.changed, Button.icon.terminal-restart.waiting">
+    <Setter Property="BorderBrush" Value="{DynamicResource LinkBrush}" />
+    <Setter Property="Background" Value="{DynamicResource RowHoverBrush}" />
+  </Style>
+  <Style Selector="Button.icon.terminal-restart.changed Path, Button.icon.terminal-restart.waiting Path">
+    <Setter Property="Stroke" Value="{DynamicResource LinkBrush}" />
+  </Style>
   <Style Selector="Border.segmented.pane-segmented Button.segment">
     <Setter Property="Padding" Value="7,2" />
     <Setter Property="FontSize" Value="12" />

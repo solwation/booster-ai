@@ -67,6 +67,7 @@ public partial class TerminalPaneView : UserControl
     internal event Action<TerminalPaneView>? FocusRequested;
     internal event Action<TerminalPaneView, TabViewModel>? SwitchRequested;
     internal event Action<TerminalPaneView, TabViewModel>? ChangeRequested;
+    internal event Action<TerminalPaneView, TabViewModel>? RestartRequested;
     internal event Action<TerminalPaneView, TabViewModel>? OpenInTerminalRequested;
     internal event Action? CloseRequested;
     internal event Action? ShortcutsRequested;
@@ -145,6 +146,7 @@ public partial class TerminalPaneView : UserControl
         ReferenceEquals(v, Canvas) || Canvas.IsVisualAncestorOf(v)
         || ReferenceEquals(v, TabSwitch) || TabSwitch.IsVisualAncestorOf(v)
         || ReferenceEquals(v, AgentButton) || AgentButton.IsVisualAncestorOf(v)
+        || ReferenceEquals(v, RestartButton) || RestartButton.IsVisualAncestorOf(v)
         || ReferenceEquals(v, ContextButtons) || ContextButtons.IsVisualAncestorOf(v)
         || ReferenceEquals(v, Messages) || Messages.IsVisualAncestorOf(v)
         || ReferenceEquals(v, OpenInTerminal) || OpenInTerminal.IsVisualAncestorOf(v);
@@ -263,6 +265,11 @@ public partial class TerminalPaneView : UserControl
         if (changed) ChangeRequested?.Invoke(this, tab);
         Dispatcher.UIThread.Post(FocusTerminal);
         return changed;
+    }
+
+    private void OnRestart(object? sender, RoutedEventArgs e)
+    {
+        if (_model?.Tab is { } tab) RestartRequested?.Invoke(this, tab);
     }
 
     private void OnOpenInTerminal(object? sender, RoutedEventArgs e)
