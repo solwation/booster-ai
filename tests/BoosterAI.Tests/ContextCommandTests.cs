@@ -6,6 +6,7 @@ using Activity = BoosterAI.Activity;
 public class ContextCommandTests
 {
     private static readonly TabConfig Claude = new() { Llm = "claude" };
+    private static readonly string CodexInput = new string('\u000b', 32) + new string('\u0015', 32);
     private static readonly long Idle = DateTimeOffset.UtcNow.AddMinutes(-1).ToUnixTimeMilliseconds();
     /// <summary>An idle claude with a mirror, in bs_pty's "focus" mode: no input-ready, since auto-clear and the orchestra are off.</summary>
     private static readonly TabLog Ready = new(42, 123, true, null, false, Activity: Activity.Idle)
@@ -78,14 +79,15 @@ public class ContextCommandTests
     }
 
     [Theory]
-    [InlineData("codex", "/new", "\u0005\u0015\u0015\u0015\u0015\u0015\u0015\u0015\u0015/new", "\r", null)]
-    [InlineData("codex", "/compact", "\u0005\u0015\u0015\u0015\u0015\u0015\u0015\u0015\u0015/compact", "\r", "\u001b")]
+    [InlineData("codex", "/new", null, "\r", null)]
+    [InlineData("codex", "/compact", null, "\r", "\u001b")]
     [InlineData("aider", "/clear", "\u0005\u0015\u0015\u0015\u0015\u0015\u0015\u0015\u0015/clear", "\r", "\u0003")]
     [InlineData("openhands", "/condense", "\u0001\u007f/condense ", "\r\n", "\u001b")]
-    public async Task TypeUsesTheAgentsInterruptAndCommand(string llm, string command, string input, string submit, string? interrupt)
+    public async Task TypeUsesTheAgentsInterruptAndCommand(string llm, string command, string? input, string submit, string? interrupt)
     {
         var keys = new List<string>();
         await ContextCommand.Type(keys.Add, command, interrupt is not null, _ => Task.CompletedTask, idle: () => true, ContextCommand.AgentOf(llm));
+        input ??= CodexInput + command;
         Assert.Equal(interrupt is null ? [input, submit] : [interrupt, input, submit], keys);
     }
 
@@ -355,6 +357,23 @@ public class ContextCommandTests
         Assert.Empty(tab.Keys);
     }
 
+    [LinuxTheory(LinuxOnly.FileSystem)]
+    [InlineData(false, "4 cli-start\n5 mirror-ready protocol=1\n")]
+    [InlineData(false, "4 cli-exit rc=0\n")]
+    [InlineData(true, "4 cli-start\n5 mirror-ready protocol=1\n")]
+    public void DelayedKeysNeverReachAStoppedOrReplacementCli(bool interrupt, string events)
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        using var tab = new LiveTab($"{Idle - 1000} busy\n{Idle} idle\n", "codex");
+        tab.Vm.ContextDelay = _ =>
+        {
+            File.AppendAllText(tab.Log, events);
+            return Task.CompletedTask;
+        };
+        Assert.True(tab.Vm.SendContextCommand(tab.Row, ContextCommand.CompactKind, interrupt));
+        Assert.Equal(interrupt ? ["\u001b"] : [CodexInput + "/compact"], tab.Keys);
+    }
+
     [LinuxFact(LinuxOnly.FileSystem)]
     public void NowInterruptsWithEscThenTypes()
     {
@@ -429,7 +448,7 @@ public class ContextCommandTests
         Assert.Equal(ContextCommand.Block.None, tab.Row.ContextBlock);
         Assert.True(tab.Vm.SendContextCommand(tab.Row, ContextCommand.ClearKind, interrupt: false));
         Assert.True(tab.Vm.SendContextCommand(tab.Row, ContextCommand.CompactKind, interrupt: true));
-        Assert.Equal([ContextCommand.EmptyInput + "/new", "\r", "\u001b", ContextCommand.EmptyInput + "/compact", "\r"], tab.Keys);
+        Assert.Equal([CodexInput + "/new", "\r", "\u001b", CodexInput + "/compact", "\r"], tab.Keys);
 
         tab.Keys.Clear();
         tab.Row.LaunchedAs = new TabConfig { Llm = "aider" };

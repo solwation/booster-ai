@@ -3319,7 +3319,8 @@ public sealed partial class MainViewModel : Observable, IDisposable
     /// no mirror now. Tests replace it.
     /// </summary>
     internal Func<TabViewModel, Action<string>?> ContextKeys { get; set; } = row =>
-        row.Session is { } session && row.TrackId is { } id && session.Mirror(id) is { } mirror ? text => mirror.SendText(text) : null;
+        row.Session is { } session && row.TrackId is { } id && session.Mirror(id) is { } mirror && mirror.BindInputToCurrentStream()
+            ? text => mirror.SendText(text) : null;
 
     /// <summary>The pauses of a context command (Enter after the text, the wait after Esc); tests make them immediate.</summary>
     internal Func<TimeSpan, Task> ContextDelay { get; set; } = Task.Delay;
@@ -3344,9 +3345,20 @@ public sealed partial class MainViewModel : Observable, IDisposable
             if (ContextKeys(row) is not { } keys) return false;
             row.PendingContext = null;
             var idleBefore = log.IdleAt;
+            var cliStart = log.CliStartAt;
+            void SendWhileCurrent(string text)
+            {
+                if (row.Session != session || row.TrackId != id || IsClosingAll || row.IsClosing || row.Restarting) return;
+                try
+                {
+                    if (session.ReadLog(id) is { MirrorProtocol: TabMirror.Protocol, CliExit: null, Exited: false } current
+                        && current.CliStartAt == cliStart) keys(text);
+                }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+            }
             // End the wait early if the log shows the turn ended after the interrupt.
             bool Idle() => session.ReadLog(id) is { Activity: Activity.Idle, IdleAt: { } idle } && idle != idleBefore;
-            _ = ContextCommand.Type(keys, command, interrupt, ContextDelay, Idle, agent);
+            _ = ContextCommand.Type(SendWhileCurrent, command, interrupt, ContextDelay, Idle, agent);
             return true;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }

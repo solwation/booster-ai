@@ -23,7 +23,11 @@ public static class ContextCommand
     public static readonly string EmptyInput = "\u0005" + new string('\u0015', 8);
 
     private static readonly Agent ClaudeLike = new(Clear, Compact, TerminalKeys.Escape, EmptyInput);
-    private static readonly Agent CodexLike = new("/new", Compact, TerminalKeys.Escape, EmptyInput);
+    // The textarea can have lines on both sides of the cursor. Ctrl+K and Ctrl+U
+    // alternately delete text to the line boundary and the newline. Ctrl+C can
+    // quit Codex when the draft is empty.
+    private static readonly Agent CodexLike = new("/new", Compact, TerminalKeys.Escape,
+        new string('\u000b', 32) + new string('\u0015', 32));
     private static readonly Agent PythonInterpreter = new("%reset", null, "\u0003", EmptyInput);
 
     private static readonly IReadOnlyDictionary<string, Agent> Agents = new Dictionary<string, Agent>

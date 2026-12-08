@@ -78,6 +78,7 @@ public sealed class TabMirror(string directory, string id) : IDisposable
     private long _waitingSince;
     private Timer? _retry;
     private bool _disposed;
+    private string? _inputStream;
 
     public string Id { get; } = id;
 
@@ -152,6 +153,16 @@ public sealed class TabMirror(string directory, string id) : IDisposable
     }
 
     public bool SendText(string text) => SendKeys(Encoding.UTF8.GetBytes(text));
+
+    /// <summary>Bind this mirror's writes, including retries, to the CLI that is running now.</summary>
+    internal bool BindInputToCurrentStream()
+    {
+        lock (_gate)
+        {
+            _inputStream = ReadHeader()?.Stream;
+            return _inputStream is not null;
+        }
+    }
 
     /// <summary>
     /// Pasted text: line breaks become CR, as a terminal sends them. <paramref name="bracketed"/>: the CLI turned bracketed paste on
@@ -258,6 +269,7 @@ public sealed class TabMirror(string directory, string id) : IDisposable
 
     private bool TryWriteLocked()
     {
+        if (_inputStream is { } stream && ReadHeader()?.Stream != stream) return true;
         if (File.Exists(_control)) return false;
         var temporary = _control + "." + Guid.NewGuid().ToString("N");
         try

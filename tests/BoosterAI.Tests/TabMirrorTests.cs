@@ -143,6 +143,26 @@ public sealed class TabMirrorTests(Xunit.Abstractions.ITestOutputHelper output) 
         Assert.False(mirror.SendKeys(new byte[TabMirror.MaxPending + 1]));
     }
 
+    [Fact]
+    public void StreamBoundWritesDropPendingKeysAfterARestart()
+    {
+        using var mirror = new TabMirror(_root, "tab1");
+        var path = Path.Combine(_root, TabMirror.ScreenFile("tab1"));
+        var control = Path.Combine(_root, TabMirror.ControlFile("tab1"));
+        var header = new MirrorHeader("s1", 0, 80, 24, false, null, 0);
+        Screen(path, header, "");
+        Assert.True(mirror.BindInputToCurrentStream());
+        Assert.True(mirror.SendText("/compact"));
+        Assert.True(mirror.SendText(TerminalKeys.Enter));
+        Assert.True(mirror.Pending);
+
+        Screen(path, header with { Stream = "s2" }, "");
+        File.Delete(control);
+        Assert.True(mirror.Flush());
+        Assert.False(mirror.Pending);
+        Assert.False(File.Exists(control));
+    }
+
     /// <summary>
     /// #385: two mirrors of one tab (a view's old and new one) write while a reader takes the files as bs_pty does. File.Move without
     /// overwrite is not atomic on Linux (it checks, then renames over), so without a shared lock one file could replace the other's;
