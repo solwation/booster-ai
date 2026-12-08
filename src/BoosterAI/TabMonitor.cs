@@ -46,6 +46,8 @@ public sealed record TabLog(int? Pid, long? StartTime, bool CliStarted, int? Cli
     /// <summary>Epoch-ms of the last "busy" / "idle" from claude's hooks since the CLI started (null: none).</summary>
     public long? BusyAt { get; init; }
     public long? IdleAt { get; init; }
+    /// <summary>True when the latest hook state is "waiting" (Stop fired with active background tasks/crons, #71, #421).</summary>
+    public bool IsWaiting { get; init; }
     /// <summary>Epoch-ms of the latest "cli-start" (#310): a restart is over when this differs from what it started from. Null: none.</summary>
     public long? CliStartAt { get; init; }
     /// <summary>
@@ -95,7 +97,7 @@ public sealed record TabLog(int? Pid, long? StartTime, bool CliStarted, int? Cli
     {
         int? pid = null, rc = null;
         long? start = null, watching = null, busyAt = null, idleAt = null, inputAt = null;
-        bool cliStarted = false, exited = false, canClose = false, canRestart = false, inputReady = false, inputSent = false;
+        bool cliStarted = false, exited = false, canClose = false, canRestart = false, inputReady = false, inputSent = false, isWaiting = false;
         List<string>? denied = null;
         var activity = Activity.Unknown;
         string? closeToken = null, inputKind = null;
@@ -118,7 +120,7 @@ public sealed record TabLog(int? Pid, long? StartTime, bool CliStarted, int? Cli
                     break;
                 case "cli-start":
                     cliStartAt = at; closeToken = null; cliStarted = true; rc = null; denied = null; activity = Activity.Unknown; watching = null;
-                    busyAt = idleAt = inputAt = inputReadyAt = orchestraIdleAt = inputTypedAt = null; inputProtocol = 0; inputReady = inputSent = false; inputKind = null;
+                    busyAt = idleAt = inputAt = inputReadyAt = orchestraIdleAt = inputTypedAt = null; inputProtocol = 0; inputReady = inputSent = isWaiting = false; inputKind = null;
                     approvalAt = null; approvalMessage = null; focusInAt = focusOutAt = null; updatingSince = nextAt = null;
                     mirrorProtocol = 0;
                     break;
@@ -141,17 +143,25 @@ public sealed record TabLog(int? Pid, long? StartTime, bool CliStarted, int? Cli
                 case "close-save": closeToken = values.GetValueOrDefault("token"); break;
                 case "turn-done": watching = at; break;
                 case "turn-start": watching = null; break;
-                case "busy": activity = Activity.Busy; busyAt = at; approvalAt = null; break;
-                case "idle": activity = Activity.Idle; idleAt = at; approvalAt = null; break;
-                // A claude session that started, resumed or was cleared and has run no turn since (#315): idle, not "unknown", so
+                case "busy": activity = Activity.Busy; isWaiting = false; busyAt = at; approvalAt = null; break;
+                case "idle": activity = Activity.Idle; isWaiting = false; idleAt = at; approvalAt = null; break;
+                // A claude session that started, resumed or was cleared and has run no turn since (#315, #421): idle, not "unknown", so
                 // its terminal output (claude redraws on every focus change) does not read as work. No IdleAt: auto-clear and the
-                // orchestra reload count from real turns. A busy line logged first (a start prompt) is never overridden.
-                case "ready": if (activity == Activity.Unknown) activity = Activity.Idle; break;
+                // orchestra reload count from real turns. A start prompt's busy logged first still wins over startup/resume, while /clear
+                // (source=clear, or a ready event after "waiting") always resets an interrupted or waiting session back to Idle.
+                case "ready":
+                    if (activity == Activity.Unknown || values.GetValueOrDefault("source") == "clear" || isWaiting)
+                    {
+                        activity = Activity.Idle;
+                        isWaiting = false;
+                        approvalAt = null;
+                    }
+                    break;
                 // The turn ended but background work runs on and will start the next one (#71): still working.
-                case "waiting": activity = Activity.Busy; approvalAt = null; break;
+                case "waiting": activity = Activity.Busy; isWaiting = true; approvalAt = null; break;
                 // A permission prompt waits in the middle of a turn (#295): the tab is not idle, whatever came before.
                 case "approval":
-                    activity = Activity.Busy; approvalAt = at; approvalMessage = ApprovalText(values.GetValueOrDefault("msg"));
+                    activity = Activity.Busy; isWaiting = false; approvalAt = at; approvalMessage = ApprovalText(values.GetValueOrDefault("msg"));
                     break;
                 case "resumed": approvalAt = null; break;
                 // The terminal's focus reports (#302), logged by bs_pty only when the focus changed.
@@ -166,7 +176,7 @@ public sealed record TabLog(int? Pid, long? StartTime, bool CliStarted, int? Cli
         }
         return new TabLog(pid, start, cliStarted, rc, exited, denied, activity, watching, closeToken, canClose, canRestart)
         {
-            BusyAt = busyAt, IdleAt = idleAt, InputReady = inputReady, InputAt = inputAt, InputSent = inputSent,
+            BusyAt = busyAt, IdleAt = idleAt, IsWaiting = isWaiting, InputReady = inputReady, InputAt = inputAt, InputSent = inputSent,
             InputReadyAt = inputReadyAt, InputKind = inputKind, OrchestraIdleAt = orchestraIdleAt,
             InputProtocol = inputProtocol, InputTypedAt = inputTypedAt,
             ApprovalAt = approvalAt, ApprovalMessage = approvalAt is null ? null : approvalMessage,
@@ -241,8 +251,39 @@ public static class TabStatus
     /// <summary>tab-lib.sh's bs_update: how long it waits for another tab's update (flock -w) and how long an update may run (bs_up_limit).</summary>
     public const int UpdateLockSeconds = 45, UpdateLimitSeconds = 300;
 
-    /// <summary>How long terminal output can be quiet before a live CLI is shown as idle.</summary>
-    public static readonly TimeSpan OutputIdleTimeout = TimeSpan.FromSeconds(60);
+    /// <summary>How long terminal output can be quiet before a live CLI without hooks (codex, agy, ...) is shown as idle (#421).</summary>
+    public static readonly TimeSpan OutputIdleTimeout = TimeSpan.FromSeconds(15);
+
+    /// <summary>
+    /// How long terminal output must stay completely silent before a hook-based "busy" without a Stop hook
+    /// (e.g. an Esc-interrupted turn or quota error, #421) falls back to idle. Never overrides "waiting" or "approval".
+    /// </summary>
+    public static readonly TimeSpan BusySilentTimeout = TimeSpan.FromSeconds(90);
+
+    /// <summary>Minimum output silence after an explicit status-channel Done/Idle/Blocked report before treating the tab as idle (#421).</summary>
+    public static readonly TimeSpan ChannelIdleSettle = TimeSpan.FromSeconds(3);
+
+    /// <summary>
+    /// Refines <paramref name="activity"/> with explicit tab status-channel signals (#421): when no permission prompt waits,
+    /// an agent that reported Done/Idle/Blocked (for CLIs without hooks) or Done/Blocked after Stop logged "waiting" (for Claude)
+    /// counts as Idle once output has settled and no newer user typing occurred. Run before <see cref="TabCpu.Combine"/> so
+    /// active CPU work still produces <see cref="Activity.Working"/>.
+    /// </summary>
+    public static Activity ApplyChannelIdle(Activity activity, TabLog? log, DateTime? lastOutput, DateTime nowUtc, TabChannelState? channel)
+    {
+        if (activity != Activity.Busy || log is null || log.ApprovalAt is not null) return activity;
+        var status = channel?.Status;
+        if (status is null) return activity;
+        if (lastOutput is { } last && nowUtc - last < ChannelIdleSettle) return activity;
+        if (log.InputTypedAt is { } typed && typed > status.At + 2000) return activity;
+        if (log.Activity == Activity.Unknown && status.State is AgentState.Done or AgentState.Idle or AgentState.Blocked
+            && (channel!.Open.Count == 0 || status.State == AgentState.Blocked))
+            return Activity.Idle;
+        if (log.IsWaiting && status.State is AgentState.Done or AgentState.Blocked
+            && (log.BusyAt is null || status.At >= log.BusyAt.Value))
+            return Activity.Idle;
+        return activity;
+    }
 
     /// <summary>
     /// The tab's state from its log (null: no log yet). <paramref name="liveStartTime"/> returns the
@@ -1499,14 +1540,21 @@ for line in sys.stdin:
             // UserPromptSubmit also fires for the turns that task notifications and wakeups start, without anyone typing.
             ["UserPromptSubmit"] = Hook($"{{ rm -f {flag}; printf '%s busy\\n' \"$(date +%s%3N)\" >> {to}; }} 2>/dev/null; exit 0"),
             // Stop comes when the main turn ends, also while background agents, background commands, Monitor or a
-            // scheduled wakeup/loop still run and will start the next turn (#71). Claude then lists them in the hook
-            // input's background_tasks and session_crons (compact JSON): any entry logs "waiting" instead of "idle".
-            ["Stop"] = Hook("rm -f " + flag + " 2>/dev/null; if grep -Eq '\"(background_tasks|session_crons)\" *: *\\[ *[^] ]'; then e=waiting; else e=idle; fi; "
+            // scheduled wakeup/loop still run and will start the next turn (#71). Parse JSON with python3 when available
+            // so completed/stopped background tasks never keep the tab stuck in "waiting" (#421); fall back to grep without python3.
+            ["Stop"] = Hook("rm -f " + flag + " 2>/dev/null; "
+                + "if command -v python3 >/dev/null 2>&1; then "
+                + "e=$(python3 -c 'import json,sys\n"
+                + "try:\n d=json.load(sys.stdin)\nexcept Exception:\n d={}\n"
+                + "done={\"completed\",\"done\",\"failed\",\"error\",\"stopped\",\"killed\",\"canceled\",\"cancelled\"}\n"
+                + "def live(xs):\n return any(not(isinstance(x,dict) and str(x.get(\"status\",x.get(\"state\",\"\"))).lower() in done) for x in (xs or []))\n"
+                + "print(\"waiting\" if isinstance(d,dict) and (live(d.get(\"background_tasks\")) or live(d.get(\"session_crons\"))) else \"idle\")' 2>/dev/null); [ -n \"$e\" ] || e=idle; "
+                + "else if grep -Eq '\"(background_tasks|session_crons)\" *: *\\[ *[^] ]'; then e=waiting; else e=idle; fi; fi; "
                 + $"{{ printf '%s %s\\n' \"$(date +%s%3N)\" \"$e\" >> {to}; }} 2>/dev/null; exit 0"),
-            // A session that starts, resumes or is cleared has no turn yet (#315). Not compact: that can come in the middle of a turn.
-            // It prints nothing, since a SessionStart hook's output becomes context for the agent. It also keeps the session's
-            // transcript path (tabN.transcript), so a context handover (#375) reads this tab's own session, also after a /clear.
-            ["SessionStart"] = Hook($"{{ printf '%s ready\\n' \"$(date +%s%3N)\" >> {to}; sed -n 's/.*\"transcript_path\" *: *\"\\([^\"]*\\)\".*/\\1/p' | head -n 1 > {hint}; }} 2>/dev/null; exit 0", "startup|resume|clear"),
+            // A session that starts, resumes or is cleared has no turn yet (#315, #421). Not compact: that can come in the middle of a turn.
+            // Logs "ready source=clear" on /clear so an interrupted or waiting session always resets to Idle, while startup/resume still
+            // yields to a start prompt's busy. Also keeps the session's transcript path (tabN.transcript) for context handover (#375).
+            ["SessionStart"] = Hook($"{{ bs_in=$(cat 2>/dev/null); case \"$bs_in\" in *'\"source\"'*:*'\"clear\"'*) bs_ev='ready source=clear' ;; *) bs_ev=ready ;; esac; printf '%s %s\\n' \"$(date +%s%3N)\" \"$bs_ev\" >> {to}; printf '%s\\n' \"$bs_in\" | sed -n 's/.*\"transcript_path\" *: *\"\\([^\"]*\\)\".*/\\1/p' | head -n 1 > {hint}; }} 2>/dev/null; exit 0", "startup|resume|clear"),
             // A permission prompt waits for the user (#295); only that notification type, not idle_prompt and the others. Claude
             // Code reports it a few seconds after the prompt shows. The hook input (JSON with the prompt's message) goes along as base64.
             ["Notification"] = Hook($"{{ : > {flag}; printf '%s approval msg=%s\\n' \"$(date +%s%3N)\" \"$(head -c 16384 | base64 -w0)\" >> {to}; }} 2>/dev/null; exit 0", "permission_prompt"),
@@ -1651,10 +1699,20 @@ for line in sys.stdin:
     public Activity ReadActivity(string id, TabLog? log, DateTime nowUtc)
     {
         if (log is null) return Activity.Unknown;
-        if (log.Activity != Activity.Unknown) return log.Activity;
+        var lastOutput = LastOutput(id);
+        if (log.Activity != Activity.Unknown)
+        {
+            // #421: a Claude turn interrupted with Esc/Ctrl+C or stopped by a quota limit logs no Stop hook, leaving
+            // "busy" stuck indefinitely. Fall back to Idle once output has stayed silent past BusySilentTimeout
+            // (never while waiting for background work or an approval prompt).
+            if (log.Activity == Activity.Busy && !log.IsWaiting && log.ApprovalAt is null
+                && lastOutput is { } silentSince && nowUtc - silentSince >= TabStatus.BusySilentTimeout)
+                return Activity.Idle;
+            return log.Activity;
+        }
         if (log.WatchingSince is not null && log.CliExit is null) return Activity.Watching;
-        return LastOutput(id) is { } lastOutput
-            ? nowUtc - lastOutput < TabStatus.OutputIdleTimeout ? Activity.Busy : Activity.Idle
+        return lastOutput is { } last
+            ? nowUtc - last < TabStatus.OutputIdleTimeout ? Activity.Busy : Activity.Idle
             : Activity.Unknown;
     }
 

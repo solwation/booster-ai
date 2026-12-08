@@ -201,7 +201,7 @@ public sealed class HandoffTests : IDisposable
         var r = Bash("bash -c " + Launcher.Quote(command) + " < " + Launcher.Quote(input));
         Assert.Equal(("", 0), (r.Out, r.Code));
         Assert.Equal("/home/me/.claude/projects/-x/s1.jsonl", File.ReadAllText(Path.Combine(_root, "tab1.transcript")).Trim());
-        Assert.EndsWith(" ready", File.ReadAllText(log).Trim());
+        Assert.EndsWith(" ready source=clear", File.ReadAllText(log).Trim());
     }
 
     [LinuxFact]

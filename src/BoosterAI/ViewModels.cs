@@ -126,8 +126,18 @@ public sealed partial class TabViewModel : Observable
         PropertyChanged += (_, e) =>
         {
             if (e.PropertyName is nameof(Name) or nameof(Llm) or nameof(StatusText) or nameof(Account)) Raise(nameof(PeekHeader));
-            if (e.PropertyName is nameof(StatusText)) { Raise(nameof(StatusDisplay)); RaiseStatusIndicator(); }
-            if (e.PropertyName is nameof(StatusText) or nameof(StatusTip)) { Raise(nameof(PeekDetail)); Raise(nameof(HasPeekDetail)); }
+            if (e.PropertyName is nameof(Llm) or nameof(Model) or nameof(Account) or nameof(SelectedAgentChoice) or nameof(AccountLabel))
+            {
+                Raise(nameof(PeekAgentName));
+                Raise(nameof(PeekAccountText));
+                Raise(nameof(PeekHasAccount));
+                Raise(nameof(PeekAccountTip));
+                Raise(nameof(PeekModelText));
+                Raise(nameof(PeekHasModel));
+            }
+            if (e.PropertyName is nameof(StatusText)) { Raise(nameof(StatusDisplay)); Raise(nameof(HasStatusText)); Raise(nameof(ShowPeekLoad)); RaiseStatusIndicator(); }
+            if (e.PropertyName is nameof(StatusText) or nameof(StatusTip)) { Raise(nameof(PeekDetail)); Raise(nameof(HasPeekDetail)); Raise(nameof(PeekExplanation)); Raise(nameof(HasPeekExplanation)); Raise(nameof(ShowPeekLoad)); }
+            if (e.PropertyName is nameof(PeekLoad) or nameof(HasPeekLoad) or nameof(Restarting) or nameof(AwaitingApproval)) Raise(nameof(ShowPeekLoad));
             // The active tab and typing only show while the CLI runs (#302); StatusText follows the state and closing.
             if (e.PropertyName is nameof(StatusText) or nameof(Directory)) RaiseFocus();
         };
@@ -946,11 +956,35 @@ public sealed partial class TabViewModel : Observable
         Raise(nameof(StatusText));
         Raise(nameof(StatusTip));
     }
-    /// <summary>The status popup's header: "Atlas · claude · Running" (tab, agent, status).</summary>
+    /// <summary>The status popup's header summary (accessible name &amp; tests): "Atlas · claude · Running" (tab, agent, status).</summary>
     public string PeekHeader => $"{Name} · {Loc.Display("llm", Llm)}{(HasAccount ? " (" + AccountLabel + ")" : "")} · {StatusText}";
+    /// <summary>The agent's name in the status popup header, matching the CLI view title bar (#420).</summary>
+    public string PeekAgentName => Loc.Display("llm", _llm);
+    /// <summary>The tab's account pill text in the status popup header, matching the CLI view title bar (#397, #420).</summary>
+    public string PeekAccountText => SelectedAgentChoice is { ShowAccount: true, AccountName: { Length: > 0 } name } ? name : "";
+    public bool PeekHasAccount => PeekAccountText.Length > 0;
+    public string? PeekAccountTip => SelectedAgentChoice is { ShowAccount: true } choice ? choice.Tip : null;
+    /// <summary>The tab's model in the status popup header, matching the CLI view title bar (#392, #420); empty for shell tabs.</summary>
+    public string PeekModelText => TerminalViewModel.ModelOf(_llm, _model);
+    public bool PeekHasModel => PeekModelText.Length > 0;
+    public bool HasStatusText => StatusText.Length > 0;
     /// <summary>The longer explanation under the header, when the tooltip says more than the status itself.</summary>
     public string PeekDetail => StatusTip;
     public bool HasPeekDetail => StatusTip != StatusText;
+    /// <summary>Narrative explanation and any quota save notice for the status popup, kept separate from <see cref="PeekLoad"/> (#420).</summary>
+    public string PeekExplanation
+    {
+        get
+        {
+            var baseText = BaseStatusTip != StatusText ? BaseStatusTip : "";
+            var notice = SaveNoticeLine;
+            if (baseText.Length > 0 && notice.Length > 0) return baseText + "\n" + notice;
+            return baseText.Length > 0 ? baseText : notice;
+        }
+    }
+    public bool HasPeekExplanation => PeekExplanation.Length > 0;
+    /// <summary>Whether the status popup shows the separate load bar beneath the status header (#333, #420).</summary>
+    public bool ShowPeekLoad => HasPeekLoad && !Restarting && !AwaitingApproval;
 
     /// <summary>The tab's account's plan limits for the status popup (#200); null for other agents and while unknown.</summary>
     private LimitIndicator? PeekLimit => _owner.LimitIndicatorOf(_llm, QuotaAccountKey ?? "\0", includeFable: UsesFableQuota);
@@ -3204,21 +3238,26 @@ public sealed partial class MainViewModel : Observable, IDisposable
             _gpu = gpu;
             var anyActivityChanged = false;
             var focus = new List<(TabViewModel, TabState, TabLog?)>();
-            foreach (var ((row, id, polled, windowClosed, rc, denied, pid, hookActivity, watchingSince, log, lastOutput), sample) in results.Zip(cpu))
+            var pollNow = DateTime.UtcNow;
+            for (var i = 0; i < results.Count; i++)
             {
+                var (row, id, polled, windowClosed, rc, denied, pid, hookActivity, watchingSince, log, lastOutput) = results[i];
+                var sample = cpu[i];
+                var channel = channels[i];
                 // Ignore a result for a tab that has been restarted meanwhile.
                 if (row.TrackId != id) continue;
                 if (windowClosed) row.WindowClosed = true;
                 var state = row.WindowClosed && polled is TabState.Starting or TabState.Running or TabState.CliExited or TabState.CliMissing
                     ? TabState.Closed : polled;
-                var activity = TabCpu.Combine(hookActivity, row.Cpu.Update(sample, DateTime.UtcNow));
+                var refinedActivity = TabStatus.ApplyChannelIdle(hookActivity, log, lastOutput, pollNow, channel);
+                var activity = TabCpu.Combine(refinedActivity, row.Cpu.Update(sample, pollNow));
                 row.SetCpuLevel(row.Cpu.Level, row.Cpu.Smoothed, row.Cpu.MemoryBytes, row.Cpu.MemoryHigh,
                     row.Cpu.GpuSmoothed, row.Cpu.GpuHigh, row.Cpu.GpuWholeWsl);
                 var previousActivity = row.Activity;
                 row.ShellPid = pid;
                 UpdateApproval(row, id, state, log);
                 RestartWhenIdle(row, state, activity, log);
-                AdvanceRestart(row, state, log, DateTime.UtcNow);
+                AdvanceRestart(row, state, log, pollNow);
                 ClearRowError(row, state, log);
                 var changed = row.SetState(state, rc, denied, activity, activity == Activity.Watching ? watchingSince : null, AutoClear.ClearedAt(log));
                 if (changed || row.Activity != previousActivity) anyActivityChanged = true;
