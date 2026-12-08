@@ -194,15 +194,22 @@ public partial class MainWindow
         _effectiveLayout = TerminalLayout.Resolve(_vm.TerminalLayout, TerminalPage.AvailableSize(), cellW, cellH);
 
         DisposePanes();
-        _panes.Add(CreateTerminalModel(tab));
         if (_effectiveLayout.IsMulti)
         {
-            var others = _vm.Tabs.Where(t => t != tab && t.HasOpenTerminal).ToList();
-            for (var i = 1; i < _effectiveLayout.PaneCount; i++)
-                _panes.Add(i - 1 < others.Count ? CreateTerminalModel(others[i - 1]) : null);
+            var running = _vm.Tabs.Where(t => t.HasOpenTerminal).ToList();
+            var plan = TerminalLayout.PlanPanes(_effectiveLayout.PaneCount, tab, _vm.TerminalPaneTabs, running, t => t.Id);
+            foreach (var slotTab in plan.Tabs)
+                _panes.Add(slotTab is not null ? CreateTerminalModel(slotTab) : null);
+            _focusedPane = plan.FocusedPane;
         }
-        _focusedPane = 0;
+        else
+        {
+            _panes.Add(CreateTerminalModel(tab));
+            _focusedPane = 0;
+        }
         _terminalOpen = true;
+        if (_effectiveLayout.IsMulti && _effectiveLayout.Id == _vm.TerminalLayout && _modelFactory is null)
+            PersistTerminalPaneTabs();
         TerminalPage.ShowLayout(_effectiveLayout, _vm.TerminalLayout, _panes, _focusedPane, TerminalTabs(tab));
         MainPage.IsVisible = false;
         TerminalPage.IsVisible = true;
@@ -217,7 +224,22 @@ public partial class MainWindow
     {
         var normalized = TerminalLayout.Normalize(layoutId);
         _vm.TerminalLayout = normalized;
-        if (_terminalOpen) ReconcileTerminalLayout(TerminalPage.AvailableSize());
+        if (_terminalOpen)
+        {
+            ReconcileTerminalLayout(TerminalPage.AvailableSize());
+            if (_effectiveLayout.IsMulti && _effectiveLayout.Id == _vm.TerminalLayout)
+                PersistTerminalPaneTabs();
+        }
+    }
+
+    private void PersistTerminalPaneTabs()
+    {
+        if (!_effectiveLayout.IsMulti) return;
+        var current = _panes.Select(m => m?.Tab?.Id).ToList();
+        var known = new HashSet<string>(_vm.Tabs.Select(t => t.Id), StringComparer.Ordinal);
+        var preferredCount = TerminalLayout.Get(_vm.TerminalLayout).PaneCount;
+        var merged = TerminalLayout.MergeSavedPaneTabs(current, _vm.TerminalPaneTabs, known, preferredCount);
+        _vm.SetTerminalPaneTabs(merged);
     }
 
     private void OnTerminalViewSizeChanged(Size size)
@@ -278,25 +300,76 @@ public partial class MainWindow
         }
         else if (newCount > oldCount)
         {
-            var shown = new HashSet<TabViewModel>(_panes.Where(m => m?.Tab is not null).Select(m => m!.Tab!));
-            while (_panes.Count < newCount)
+            var focusTab = (_focusedPane >= 0 && _focusedPane < _panes.Count ? _panes[_focusedPane]?.Tab : null)
+                ?? _panes.FirstOrDefault(m => m?.Tab is not null)?.Tab;
+            if (focusTab is not null)
             {
-                TabViewModel? next = null;
-                while (_hiddenPaneTabs.Count > 0)
+                var existingByTab = new Dictionary<TabViewModel, TerminalViewModel>();
+                foreach (var m in _panes)
+                    if (m?.Tab is { } t) existingByTab.TryAdd(t, m);
+
+                IReadOnlyList<string> savedIds = _vm.TerminalPaneTabs.Count > 0
+                    ? _vm.TerminalPaneTabs
+                    : _panes.Select(m => m?.Tab?.Id ?? "").ToList();
+
+                var fallback = new List<TabViewModel>();
+                var seenFallback = new HashSet<TabViewModel>();
+                foreach (var m in _panes)
+                    if (m?.Tab is { } t && _vm.Tabs.Contains(t) && seenFallback.Add(t)) fallback.Add(t);
+                foreach (var t in _hiddenPaneTabs)
+                    if (_vm.Tabs.Contains(t) && t.HasOpenTerminal && seenFallback.Add(t)) fallback.Add(t);
+                foreach (var t in _vm.Tabs)
+                    if (t.HasOpenTerminal && seenFallback.Add(t)) fallback.Add(t);
+
+                var plan = TerminalLayout.PlanPanes(newCount, focusTab, savedIds, fallback, t => t.Id);
+                var reused = new HashSet<TerminalViewModel>();
+                var newPanes = new List<TerminalViewModel?>(newCount);
+                foreach (var t in plan.Tabs)
                 {
-                    var cand = _hiddenPaneTabs[0];
-                    _hiddenPaneTabs.RemoveAt(0);
-                    if (_vm.Tabs.Contains(cand) && cand.HasOpenTerminal && !shown.Contains(cand)) { next = cand; break; }
+                    if (t is null)
+                    {
+                        newPanes.Add(null);
+                    }
+                    else if (existingByTab.TryGetValue(t, out var existing))
+                    {
+                        reused.Add(existing);
+                        newPanes.Add(existing);
+                    }
+                    else
+                    {
+                        newPanes.Add(CreateTerminalModel(t));
+                    }
                 }
-                next ??= _vm.Tabs.FirstOrDefault(t => t.HasOpenTerminal && !shown.Contains(t));
-                if (next is not null)
+                foreach (var m in _panes)
+                    if (m is not null && !reused.Contains(m)) m.Dispose();
+                _panes.Clear();
+                _panes.AddRange(newPanes);
+                _focusedPane = plan.FocusedPane;
+                var shownSet = new HashSet<TabViewModel>(plan.Tabs.OfType<TabViewModel>());
+                _hiddenPaneTabs.RemoveAll(shownSet.Contains);
+            }
+            else
+            {
+                var shown = new HashSet<TabViewModel>();
+                while (_panes.Count < newCount)
                 {
-                    shown.Add(next);
-                    _panes.Add(CreateTerminalModel(next));
-                }
-                else
-                {
-                    _panes.Add(null);
+                    TabViewModel? next = null;
+                    while (_hiddenPaneTabs.Count > 0)
+                    {
+                        var cand = _hiddenPaneTabs[0];
+                        _hiddenPaneTabs.RemoveAt(0);
+                        if (_vm.Tabs.Contains(cand) && cand.HasOpenTerminal && !shown.Contains(cand)) { next = cand; break; }
+                    }
+                    next ??= _vm.Tabs.FirstOrDefault(t => t.HasOpenTerminal && !shown.Contains(t));
+                    if (next is not null)
+                    {
+                        shown.Add(next);
+                        _panes.Add(CreateTerminalModel(next));
+                    }
+                    else
+                    {
+                        _panes.Add(null);
+                    }
                 }
             }
         }
@@ -328,6 +401,7 @@ public partial class MainWindow
             TerminalPage.ResendPaneSize(other);
             _focusedPane = paneIndex;
             TerminalPage.SetFocusedPane(paneIndex, focusKeyboard: true);
+            PersistTerminalPaneTabs();
             return;
         }
 
@@ -347,6 +421,7 @@ public partial class MainWindow
         TerminalPage.UpdateTabs(allTabs);
         TerminalPage.ResendPaneSize(paneIndex);
         TerminalPage.SetFocusedPane(paneIndex, focusKeyboard: true);
+        PersistTerminalPaneTabs();
     }
 
     /// <summary>Back to the main page; every pane's CLI gets its terminal's own size back.</summary>

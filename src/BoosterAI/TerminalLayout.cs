@@ -116,7 +116,157 @@ public static class TerminalLayout
             if (Fits(c, viewSize, cellWidth, cellHeight)) return c;
         return Single;
     }
+
+    /// <summary>
+    /// Normalizes a saved per-pane tab ID list (#409): trims entries, removes duplicate non-empty IDs (keeping the first
+    /// occurrence and leaving an empty placeholder so later slots keep their index), and trims trailing empty entries.
+    /// </summary>
+    public static List<string> NormalizePaneTabs(IEnumerable<string?>? raw)
+    {
+        if (raw is null) return [];
+        var result = new List<string>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var entry in raw)
+        {
+            var id = entry?.Trim() ?? "";
+            result.Add(id.Length > 0 && seen.Add(id) ? id : "");
+        }
+        while (result.Count > 0 && result[^1].Length == 0) result.RemoveAt(result.Count - 1);
+        return result;
+    }
+
+    /// <summary>
+    /// Computes the updated saved per-pane tab ID list from the currently displayed panes (#409).
+    /// Non-empty displayed panes take their exact slots; empty slots keep a previously saved ID if that tab is still configured
+    /// (<paramref name="knownTabIds"/>) and not displayed in another slot, so temporarily stopped tabs keep their remembered slot
+    /// while deleted tabs are dropped. When called while shrunk below <paramref name="preferredPaneCount"/>, trailing saved slots
+    /// up to <paramref name="preferredPaneCount"/> are preserved without duplicates.
+    /// </summary>
+    public static List<string> MergeSavedPaneTabs(
+        IReadOnlyList<string?> currentPaneIds,
+        IReadOnlyList<string> previousSavedIds,
+        IReadOnlySet<string> knownTabIds,
+        int preferredPaneCount)
+    {
+        var targetCount = Math.Max(currentPaneIds.Count, Math.Min(previousSavedIds.Count, Math.Max(0, preferredPaneCount)));
+        if (targetCount == 0) return [];
+        var merged = new string[targetCount];
+        var used = new HashSet<string>(StringComparer.Ordinal);
+        for (var i = 0; i < currentPaneIds.Count; i++)
+        {
+            var id = currentPaneIds[i]?.Trim() ?? "";
+            merged[i] = id.Length > 0 && used.Add(id) ? id : "";
+        }
+        for (var i = 0; i < targetCount; i++)
+        {
+            if (!string.IsNullOrEmpty(merged[i])) continue;
+            if (i < previousSavedIds.Count)
+            {
+                var prev = previousSavedIds[i]?.Trim() ?? "";
+                merged[i] = prev.Length > 0 && knownTabIds.Contains(prev) && used.Add(prev) ? prev : "";
+            }
+            else
+            {
+                merged[i] = "";
+            }
+        }
+        return NormalizePaneTabs(merged);
+    }
+
+    /// <summary>
+    /// Plans tab placement across <paramref name="paneCount"/> slots when opening or growing a multi-pane layout (#409).
+    /// If <paramref name="focusTab"/> has a saved slot within <paramref name="paneCount"/>, that slot is focused and all other
+    /// saved eligible tabs are restored to their remembered positions. Otherwise <paramref name="focusTab"/> goes in slot 0
+    /// (focused) and remaining slots restore saved eligible tabs in their positions, then any unplaced saved tabs (e.g. from slot 0
+    /// or beyond <paramref name="paneCount"/>), then remaining tabs from <paramref name="fallbackTabs"/>. Never produces duplicates.
+    /// </summary>
+    public static TerminalPanePlan<T> PlanPanes<T>(
+        int paneCount,
+        T focusTab,
+        IReadOnlyList<string> savedIds,
+        IReadOnlyList<T> fallbackTabs,
+        Func<T, string> getId) where T : class
+    {
+        if (paneCount <= 0) return new TerminalPanePlan<T>([], 0);
+        if (paneCount == 1) return new TerminalPanePlan<T>([focusTab], 0);
+
+        var eligibleById = new Dictionary<string, T>(StringComparer.Ordinal);
+        var focusId = getId(focusTab)?.Trim() ?? "";
+        if (focusId.Length > 0) eligibleById[focusId] = focusTab;
+        foreach (var tab in fallbackTabs)
+        {
+            var id = getId(tab)?.Trim() ?? "";
+            if (id.Length > 0) eligibleById.TryAdd(id, tab);
+        }
+
+        var slots = new T?[paneCount];
+        var placed = new HashSet<T>();
+
+        var savedFocusIdx = -1;
+        if (focusId.Length > 0)
+        {
+            for (var i = 0; i < savedIds.Count; i++)
+            {
+                if (string.Equals(savedIds[i]?.Trim(), focusId, StringComparison.Ordinal))
+                {
+                    savedFocusIdx = i;
+                    break;
+                }
+            }
+        }
+
+        int focusedPane;
+        if (savedFocusIdx >= 0 && savedFocusIdx < paneCount)
+        {
+            slots[savedFocusIdx] = focusTab;
+            placed.Add(focusTab);
+            focusedPane = savedFocusIdx;
+            for (var i = 0; i < paneCount && i < savedIds.Count; i++)
+            {
+                if (i == savedFocusIdx) continue;
+                var id = savedIds[i]?.Trim() ?? "";
+                if (id.Length > 0 && eligibleById.TryGetValue(id, out var tab) && placed.Add(tab))
+                    slots[i] = tab;
+            }
+        }
+        else
+        {
+            slots[0] = focusTab;
+            placed.Add(focusTab);
+            focusedPane = 0;
+            for (var i = 1; i < paneCount && i < savedIds.Count; i++)
+            {
+                var id = savedIds[i]?.Trim() ?? "";
+                if (id.Length > 0 && eligibleById.TryGetValue(id, out var tab) && placed.Add(tab))
+                    slots[i] = tab;
+            }
+        }
+
+        // Fill remaining open slots first with any unplaced eligible saved tabs (e.g. bumped from slot 0 or beyond paneCount),
+        // then with remaining running tabs in fallback order.
+        var extras = new Queue<T>();
+        foreach (var raw in savedIds)
+        {
+            var id = raw?.Trim() ?? "";
+            if (id.Length > 0 && eligibleById.TryGetValue(id, out var tab) && placed.Add(tab))
+                extras.Enqueue(tab);
+        }
+        foreach (var tab in fallbackTabs)
+        {
+            if (placed.Add(tab)) extras.Enqueue(tab);
+        }
+
+        for (var i = 0; i < paneCount && extras.Count > 0; i++)
+        {
+            if (slots[i] is null) slots[i] = extras.Dequeue();
+        }
+
+        return new TerminalPanePlan<T>(slots, focusedPane);
+    }
 }
+
+/// <summary>Result of <see cref="TerminalLayout.PlanPanes{T}"/> (#409).</summary>
+public readonly record struct TerminalPanePlan<T>(IReadOnlyList<T?> Tabs, int FocusedPane) where T : class;
 
 /// <summary>One item in the terminal view's Layout dropdown (#399).</summary>
 public sealed class TerminalLayoutChoice(TerminalLayoutSpec spec, bool fits, bool isEffective, bool isPreferred, Size minWindowSize)

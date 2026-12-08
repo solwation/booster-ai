@@ -167,4 +167,114 @@ public sealed class TerminalLayoutTests : IDisposable
         Assert.False(active.IsSavedBadgeVisible);
         Assert.False(active.HasDisabledReason);
     }
+
+    [Fact]
+    public void NormalizePaneTabsTrimsDeduplicatesAndDropsTrailingEmpties()
+    {
+        Assert.Empty(TerminalLayout.NormalizePaneTabs(null));
+        Assert.Empty(TerminalLayout.NormalizePaneTabs([]));
+        Assert.Empty(TerminalLayout.NormalizePaneTabs(["", "   ", null]));
+        Assert.Equal(["a", "b"], TerminalLayout.NormalizePaneTabs([" a ", "b", "", " "]));
+        // Internal empty slot is preserved so later slots keep their index; duplicate later entry becomes empty.
+        Assert.Equal(["a", "", "c"], TerminalLayout.NormalizePaneTabs(["a", "a", "c", "a", ""]));
+    }
+
+    [Fact]
+    public void MergeSavedPaneTabsPreservesConfiguredEmptySlotsDropsDeletedAndPreservesTrailingWhenShrunk()
+    {
+        var known = new HashSet<string>(["a", "b", "c", "d"], StringComparer.Ordinal);
+
+        // Empty slot keeps configured non-running tab "b" when not shown elsewhere.
+        Assert.Equal(["a", "b", "c", "d"],
+            TerminalLayout.MergeSavedPaneTabs(["a", null, "c", "d"], ["a", "b", "c", "d"], known, preferredPaneCount: 4));
+
+        // Deleted tab "b" (not in known) is dropped while keeping "c" and "d" in their slots.
+        var withoutB = new HashSet<string>(["a", "c", "d"], StringComparer.Ordinal);
+        Assert.Equal(["a", "", "c", "d"],
+            TerminalLayout.MergeSavedPaneTabs(["a", null, "c", "d"], ["a", "b", "c", "d"], withoutB, preferredPaneCount: 4));
+
+        // Moving "c" into empty slot 1 does not duplicate "c" in slot 2.
+        Assert.Equal(["a", "c", "", "d"],
+            TerminalLayout.MergeSavedPaneTabs(["a", "c", null, "d"], ["a", "b", "c", "d"], known, preferredPaneCount: 4));
+
+        // Explicit change to 2-pane layout trims to 2 slots.
+        Assert.Equal(["b", "a"],
+            TerminalLayout.MergeSavedPaneTabs(["b", "a"], ["a", "b", "c", "d"], known, preferredPaneCount: 2));
+
+        // Explicit switch/swap while shrunk (2 visible panes, 4 preferred) preserves trailing saved slots without duplicates.
+        Assert.Equal(["b", "a", "c", "d"],
+            TerminalLayout.MergeSavedPaneTabs(["b", "a"], ["a", "b", "c", "d"], known, preferredPaneCount: 4));
+        Assert.Equal(["c", "b", "", "d"],
+            TerminalLayout.MergeSavedPaneTabs(["c", "b"], ["a", "b", "c", "d"], known, preferredPaneCount: 4));
+    }
+
+    private sealed record FakeTab(string Id, string Name);
+
+    [Fact]
+    public void PlanPanesRestoresSavedPositionsFocusesClickedSavedTabAndHandlesUnsavedOrMissing()
+    {
+        var a = new FakeTab("id-a", "Atlas");
+        var aSub = new FakeTab("id-a-sub", "Atlas · 2");
+        var b = new FakeTab("id-b", "Boreal");
+        var c = new FakeTab("id-c", "Cirrus");
+        var d = new FakeTab("id-d", "Delta");
+        var e = new FakeTab("id-e", "Echo");
+
+        // Clicked tab already has a saved slot -> focuses its slot and restores all other saved tabs (projects + subtabs).
+        var savedHit = TerminalLayout.PlanPanes(4, aSub, ["id-d", "id-c", "id-a-sub", "id-a"], [a, aSub, b, c, d], t => t.Id);
+        Assert.Equal(2, savedHit.FocusedPane);
+        Assert.Equal([d, c, aSub, a], savedHit.Tabs);
+
+        // Clicked tab is NOT in saved -> goes in slot 0 (focused), slots 1..3 keep saved tabs in their remembered slots.
+        var unsaved = TerminalLayout.PlanPanes(4, e, ["id-d", "id-c", "id-b", "id-a"], [a, b, c, d, e], t => t.Id);
+        Assert.Equal(0, unsaved.FocusedPane);
+        Assert.Equal([e, c, b, a], unsaved.Tabs);
+
+        // Unsaved clicked tab when slot 1's saved tab is not running -> bumped saved slot 0 ("d") fills slot 1 without duplicates.
+        var unsavedWithMissing = TerminalLayout.PlanPanes(2, e, ["id-d", "id-c"], [d, e, a], t => t.Id);
+        Assert.Equal(0, unsavedWithMissing.FocusedPane);
+        Assert.Equal([e, d], unsavedWithMissing.Tabs);
+
+        // Missing/non-running saved tabs are skipped cleanly; remaining saved tabs keep their slots, and unfilled slots stay null when no other tabs run.
+        var partial = TerminalLayout.PlanPanes(4, c, ["id-a", "id-missing", "id-c", "id-d"], [a, c, d], t => t.Id);
+        Assert.Equal(2, partial.FocusedPane);
+        Assert.Equal([a, null, c, d], partial.Tabs);
+
+        // Duplicate or invalid IDs in saved list never produce duplicate panes.
+        var dupes = TerminalLayout.PlanPanes(3, a, ["id-a", "id-a", "deleted", "id-b"], [a, b], t => t.Id);
+        Assert.Equal(0, dupes.FocusedPane);
+        Assert.Equal([a, b, null], dupes.Tabs);
+
+        // Empty saved list falls back to clicked tab in slot 0 + running tabs in list order.
+        var empty = TerminalLayout.PlanPanes(3, b, [], [a, b, c, d], t => t.Id);
+        Assert.Equal(0, empty.FocusedPane);
+        Assert.Equal([b, a, c], empty.Tabs);
+
+        // Saved 4 slots opened in a 2-pane layout by clicking saved slot 2 -> clicked goes to slot 0, slot 1 keeps saved[1].
+        var smaller = TerminalLayout.PlanPanes(2, c, ["id-a", "id-b", "id-c", "id-d"], [a, b, c, d], t => t.Id);
+        Assert.Equal(0, smaller.FocusedPane);
+        Assert.Equal([c, b], smaller.Tabs);
+    }
+
+    [Fact]
+    public void ConfigPersistsNormalizesAndMergesTerminalPaneTabs()
+    {
+        var vm = new MainViewModel(new AppConfig());
+        Assert.Empty(vm.TerminalPaneTabs);
+
+        vm.SetTerminalPaneTabs(["tab-2", "tab-1"]);
+        Assert.Equal(["tab-2", "tab-1"], vm.TerminalPaneTabs);
+        Assert.Equal(["tab-2", "tab-1"], ConfigStore.Load().TerminalPaneTabs);
+
+        // Hand-edited config with duplicates, whitespace and trailing empties normalizes cleanly on load.
+        var parsed = ConfigStore.Parse("""{"TerminalPaneTabs":[" a ", "a", "b", ""]}""")!;
+        Assert.Equal(["a", "", "b"], parsed.TerminalPaneTabs);
+
+        // Multi-instance merge takes another instance's pane tabs without clobbering.
+        var baseline = new AppConfig { TerminalPaneTabs = ["a", "b"] };
+        var mine = ConfigStore.Copy(baseline);
+        var disk = new AppConfig { TerminalPaneTabs = ["b", "c"] };
+        Assert.True(ConfigMerge.TakeOthers(mine, baseline, disk));
+        Assert.Equal(["b", "c"], mine.TerminalPaneTabs);
+    }
 }

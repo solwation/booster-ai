@@ -170,6 +170,12 @@ public sealed class AppConfig
     /// Normalized with <see cref="BoosterAI.TerminalLayout.Normalize"/>; auto-adaptation to smaller windows does not overwrite it.
     /// </summary>
     public string TerminalLayout { get; set; } = BoosterAI.TerminalLayout.SingleId;
+    /// <summary>
+    /// Remembered tab IDs (<see cref="TabConfig.Id"/>) per pane slot in multi-pane terminal layouts (#409).
+    /// Saved when opening multi-pane, switching or swapping panes, or changing to a multi-pane layout;
+    /// never overwritten by automatic window-shrink fallback (<see cref="MainWindow.ReconcileTerminalLayout"/>).
+    /// </summary>
+    public List<string> TerminalPaneTabs { get; set; } = [];
     /// <summary>Folder "Find projects" searches; empty means <see cref="ProjectScanner.DefaultRoot"/> (Documents, else home).</summary>
     public string ProjectSearchRoot { get; set; } = "";
     /// <summary>Ask GitHub at start and then at most once a day whether a newer release exists.</summary>
@@ -208,6 +214,7 @@ public sealed class AppConfig
 [JsonSerializable(typeof(List<AgentAccount>))]
 [JsonSerializable(typeof(List<AutoCompactSetting>))]
 [JsonSerializable(typeof(Dictionary<string, string>))]
+[JsonSerializable(typeof(List<string>))]
 internal partial class ConfigJsonContext : JsonSerializerContext;
 
 public static class ConfigStore
@@ -306,6 +313,7 @@ public static class ConfigStore
             cfg.ClaudeAdvisor = AdvisorPolicy.Migrate(cfg.Tabs);
         cfg.ClaudeAdvisor = AdvisorPolicy.NormalizeSetting(cfg.ClaudeAdvisor);
         cfg.TerminalLayout = BoosterAI.TerminalLayout.Normalize(cfg.TerminalLayout);
+        cfg.TerminalPaneTabs = BoosterAI.TerminalLayout.NormalizePaneTabs(cfg.TerminalPaneTabs);
         foreach (var tab in TabGroups.All(cfg.Tabs))
         {
             tab.Advisor = null;
@@ -393,6 +401,9 @@ public static class ConfigMerge
         S(c => c.HideUnchecked, (c, v) => c.HideUnchecked = v),
         S(c => c.ShowWsl, (c, v) => c.ShowWsl = v),
         S(c => c.TerminalLayout, (c, v) => c.TerminalLayout = v),
+        S(c => JsonSerializer.Serialize(c.TerminalPaneTabs, ConfigJsonContext.Default.ListString),
+            (c, v) => c.TerminalPaneTabs = BoosterAI.TerminalLayout.NormalizePaneTabs(
+                JsonSerializer.Deserialize(v, ConfigJsonContext.Default.ListString))),
         S(c => c.ProjectSearchRoot, (c, v) => c.ProjectSearchRoot = v),
         S(c => c.AutoUpdateClis, (c, v) => c.AutoUpdateClis = v),
         S(c => c.ShowTabLogo, (c, v) => c.ShowTabLogo = v),

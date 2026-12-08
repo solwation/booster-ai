@@ -509,6 +509,363 @@ public sealed class TerminalViewLayoutTests : IDisposable
         Assert.Equal(1, r.asked);
     }
 
+    private static void MarkRunning(MainViewModel vm, TabSession session, params TabViewModel[] tabs)
+    {
+        for (var i = 0; i < tabs.Length; i++)
+        {
+            var t = tabs[i];
+            t.LaunchedAs = t.ToConfig(forLaunch: true);
+            t.Session = session;
+            t.Track = session.Track("tab" + (i + 1));
+            t.SetState(TabState.Running, null, activity: Activity.Idle);
+        }
+    }
+
+    [Fact]
+    public void MultiPaneRemembersPaneTabsAcrossCloseReopenAndRestartIncludingSubTabs()
+    {
+        var session = FakeMirrors(("tab1", "atlas"), ("tab2", "atlas-sub"), ("tab3", "boreal"), ("tab4", "cirrus"));
+        var r = UiSession.Run(() =>
+        {
+            Loc.Use("sv");
+            var cfg = new AppConfig
+            {
+                ShowWsl = true,
+                TerminalLayout = TerminalLayout.Grid2x2Id,
+                Notifications = false,
+                Tabs =
+                [
+                    new()
+                    {
+                        Id = "p-atlas", Name = "Atlas", Directory = "/srv/atlas", Llm = "claude", Enabled = true,
+                        SubTabs = [new() { Id = "p-atlas-sub", Name = "Atlas · 2", Llm = "codex", Enabled = true }],
+                    },
+                    new() { Id = "p-boreal", Name = "Boreal", Directory = "/srv/boreal", Llm = "codex", Enabled = true },
+                    new() { Id = "p-cirrus", Name = "Cirrus", Directory = "/srv/cirrus", Llm = "claude", Enabled = true },
+                ],
+            };
+            ConfigStore.Save(cfg);
+            var vm = new MainViewModel(ConfigStore.Load());
+            vm.ShowNotification = (_, _, _) => { };
+            MarkRunning(vm, session, vm.Tabs.ToArray());
+
+            var atlas = vm.Tabs.Single(t => t.Id == "p-atlas");
+            var sub = vm.Tabs.Single(t => t.Id == "p-atlas-sub");
+            var boreal = vm.Tabs.Single(t => t.Id == "p-boreal");
+            var cirrus = vm.Tabs.Single(t => t.Id == "p-cirrus");
+
+            var window = new MainWindow(vm) { Width = 1500, Height = 960 };
+            window.Show();
+            string[] savedAfterSwap;
+            string?[] reopenedTabs;
+            int reopenedFocus;
+            try
+            {
+                window.OpenTerminalView(atlas);
+                Settle(window);
+                // Initial: [Atlas, Atlas · 2, Boreal, Cirrus]. Swap pane 0 with subtab -> [Atlas · 2, Atlas, Boreal, Cirrus].
+                window.SwitchPaneTab(0, sub);
+                Settle(window);
+                // Swap pane 1 with Cirrus -> [Atlas · 2, Cirrus, Boreal, Atlas].
+                window.SwitchPaneTab(1, cirrus);
+                Settle(window);
+                // Swap pane 2 with Atlas -> [Atlas · 2, Cirrus, Atlas, Boreal].
+                window.SwitchPaneTab(2, atlas);
+                Settle(window);
+                savedAfterSwap = ConfigStore.Load().TerminalPaneTabs.ToArray();
+
+                // Close and reopen by clicking Atlas (saved in pane 2) -> restores exact positions and focuses pane 2.
+                window.CloseTerminalView();
+                Settle(window);
+                window.OpenTerminalView(atlas);
+                Settle(window);
+                reopenedTabs = window.TerminalPaneModels.Select(m => m?.Tab?.Name).ToArray();
+                reopenedFocus = window.TerminalViewControl.FocusedPaneIndex;
+            }
+            finally { window.Close(); }
+
+            // Simulate full BoosterAI restart: fresh MainViewModel + MainWindow loaded from config.json.
+            var vm2 = new MainViewModel(ConfigStore.Load());
+            vm2.ShowNotification = (_, _, _) => { };
+            MarkRunning(vm2, session, vm2.Tabs.ToArray());
+            var boreal2 = vm2.Tabs.Single(t => t.Id == "p-boreal");
+            var window2 = new MainWindow(vm2) { Width = 1500, Height = 960 };
+            window2.Show();
+            try
+            {
+                window2.OpenTerminalView(boreal2);
+                Settle(window2);
+                var restartedTabs = window2.TerminalPaneModels.Select(m => m?.Tab?.Name).ToArray();
+                var restartedFocus = window2.TerminalViewControl.FocusedPaneIndex;
+                var restartedFocusedName = window2.TerminalViewTab?.Name;
+                return (savedAfterSwap, reopenedTabs, reopenedFocus, restartedTabs, restartedFocus, restartedFocusedName);
+            }
+            finally { window2.Close(); }
+        });
+
+        Assert.Equal(["p-atlas-sub", "p-cirrus", "p-atlas", "p-boreal"], r.savedAfterSwap);
+        Assert.Equal(new string?[] { "Atlas · 2", "Cirrus", "Atlas", "Boreal" }, r.reopenedTabs);
+        Assert.Equal(2, r.reopenedFocus);
+        Assert.Equal(new string?[] { "Atlas · 2", "Cirrus", "Atlas", "Boreal" }, r.restartedTabs);
+        Assert.Equal(3, r.restartedFocus);
+        Assert.Equal("Boreal", r.restartedFocusedName);
+    }
+
+    [Fact]
+    public void ClickingUnsavedTabPlacesItInSlotZeroAndRestoresSavedRunningTabsWithoutDuplicates()
+    {
+        var session = FakeMirrors(("tab1", "a"), ("tab2", "b"), ("tab3", "c"), ("tab4", "d"), ("tab5", "e"));
+        var r = UiSession.Run(() =>
+        {
+            Loc.Use("sv");
+            var cfg = new AppConfig
+            {
+                ShowWsl = true,
+                TerminalLayout = TerminalLayout.SplitHId,
+                Notifications = false,
+                Tabs =
+                [
+                    new() { Id = "a", Name = "Atlas", Directory = "/srv/a", Llm = "claude", Enabled = true },
+                    new() { Id = "b", Name = "Boreal", Directory = "/srv/b", Llm = "codex", Enabled = true },
+                    new() { Id = "c", Name = "Cirrus", Directory = "/srv/c", Llm = "claude", Enabled = true },
+                    new() { Id = "d", Name = "Delta", Directory = "/srv/d", Llm = "agy", Enabled = true },
+                    new() { Id = "e", Name = "Echo", Directory = "/srv/e", Llm = "codex", Enabled = true },
+                ],
+                TerminalPaneTabs = ["d", "c"],
+            };
+            ConfigStore.Save(cfg);
+            var vm = new MainViewModel(ConfigStore.Load());
+            vm.ShowNotification = (_, _, _) => { };
+            MarkRunning(vm, session, vm.Tabs.ToArray());
+
+            var window = new MainWindow(vm) { Width = 1440, Height = 820 };
+            window.Show();
+            try
+            {
+                // Click Echo (not in saved ["d", "c"]) -> Echo at slot 0 (focused), Cirrus kept in slot 1.
+                window.OpenTerminalView(vm.Tabs.Single(t => t.Id == "e"));
+                Settle(window);
+                var tabsWhenBothRun = window.TerminalPaneModels.Select(m => m?.Tab?.Name).ToArray();
+                var focusWhenBothRun = window.TerminalViewControl.FocusedPaneIndex;
+
+                // Reset saved to ["d", "c"], stop Cirrus, close and reopen by clicking Echo -> slot 0 = Echo, slot 1 = Delta.
+                window.CloseTerminalView();
+                vm.SetTerminalPaneTabs(["d", "c"]);
+                vm.Tabs.Single(t => t.Id == "c").SetState(TabState.Closed, 0);
+                window.OpenTerminalView(vm.Tabs.Single(t => t.Id == "e"));
+                Settle(window);
+                var tabsWhenSlot1Stopped = window.TerminalPaneModels.Select(m => m?.Tab?.Name).ToArray();
+                return (tabsWhenBothRun, focusWhenBothRun, tabsWhenSlot1Stopped);
+            }
+            finally { window.Close(); }
+        });
+
+        Assert.Equal(new string?[] { "Echo", "Cirrus" }, r.tabsWhenBothRun);
+        Assert.Equal(0, r.focusWhenBothRun);
+        Assert.Equal(new string?[] { "Echo", "Delta" }, r.tabsWhenSlot1Stopped);
+    }
+
+    [Fact]
+    public void MissingClosedAndRemovedSavedTabsAreSkippedGracefullyWithoutDuplicates()
+    {
+        var session = FakeMirrors(("tab1", "a"), ("tab2", "b"), ("tab3", "c"), ("tab4", "d"));
+        var r = UiSession.Run(() =>
+        {
+            Loc.Use("sv");
+            var cfg = new AppConfig
+            {
+                ShowWsl = true,
+                TerminalLayout = TerminalLayout.Grid2x2Id,
+                Notifications = false,
+                Tabs =
+                [
+                    new() { Id = "a", Name = "Atlas", Directory = "/srv/a", Llm = "claude", Enabled = true },
+                    new() { Id = "b", Name = "Boreal", Directory = "/srv/b", Llm = "codex", Enabled = true },
+                    new() { Id = "c", Name = "Cirrus", Directory = "/srv/c", Llm = "claude", Enabled = true },
+                    new() { Id = "d", Name = "Delta", Directory = "/srv/d", Llm = "agy", Enabled = true },
+                ],
+                TerminalPaneTabs = ["d", "c", "b", "a"],
+            };
+            ConfigStore.Save(cfg);
+            var vm = new MainViewModel(ConfigStore.Load());
+            vm.ShowNotification = (_, _, _) => { };
+            var atlas = vm.Tabs.Single(t => t.Id == "a");
+            var boreal = vm.Tabs.Single(t => t.Id == "b");
+            var cirrus = vm.Tabs.Single(t => t.Id == "c");
+            var delta = vm.Tabs.Single(t => t.Id == "d");
+            // Only Delta and Atlas are running; Cirrus is stopped (still configured), Boreal is removed.
+            MarkRunning(vm, session, delta, atlas);
+            vm.Tabs.Remove(boreal);
+
+            var window = new MainWindow(vm) { Width = 1500, Height = 960 };
+            window.Show();
+            try
+            {
+                window.OpenTerminalView(atlas);
+                Settle(window);
+                var tabsWithGaps = window.TerminalPaneModels.Select(m => m?.Tab?.Name).ToArray();
+                var focusWithGaps = window.TerminalViewControl.FocusedPaneIndex;
+                var savedAfterGaps = ConfigStore.Load().TerminalPaneTabs.ToArray();
+
+                // Cirrus starts again -> reopening puts Cirrus right back into its remembered slot 1.
+                window.CloseTerminalView();
+                cirrus.LaunchedAs = cirrus.ToConfig(forLaunch: true);
+                cirrus.Session = session;
+                cirrus.Track = session.Track("tab3");
+                cirrus.SetState(TabState.Running, null, activity: Activity.Idle);
+                window.OpenTerminalView(delta);
+                Settle(window);
+                var tabsAfterCirrusStarts = window.TerminalPaneModels.Select(m => m?.Tab?.Name).ToArray();
+                return (tabsWithGaps, focusWithGaps, savedAfterGaps, tabsAfterCirrusStarts);
+            }
+            finally { window.Close(); }
+        });
+
+        Assert.Equal(new string?[] { "Delta", null, null, "Atlas" }, r.tabsWithGaps);
+        Assert.Equal(3, r.focusWithGaps);
+        // Configured non-running Cirrus stays remembered in slot 1, while removed Boreal is dropped from slot 2.
+        Assert.Equal(["d", "c", "", "a"], r.savedAfterGaps);
+        Assert.Equal(new string?[] { "Delta", "Cirrus", null, "Atlas" }, r.tabsAfterCirrusStarts);
+    }
+
+    [Fact]
+    public void AutomaticShrinkAndOpenWhileShrunkPreserveSavedPaneTabsAndGrowRestoresExactSlots()
+    {
+        var session = FakeMirrors(("tab1", "a"), ("tab2", "b"), ("tab3", "c"), ("tab4", "d"));
+        var r = UiSession.Run(() =>
+        {
+            Loc.Use("sv");
+            var cfg = new AppConfig
+            {
+                ShowWsl = true,
+                TerminalLayout = TerminalLayout.Grid2x2Id,
+                Notifications = false,
+                Tabs =
+                [
+                    new() { Id = "a", Name = "Atlas", Directory = "/srv/a", Llm = "claude", Enabled = true },
+                    new() { Id = "b", Name = "Boreal", Directory = "/srv/b", Llm = "codex", Enabled = true },
+                    new() { Id = "c", Name = "Cirrus", Directory = "/srv/c", Llm = "claude", Enabled = true },
+                    new() { Id = "d", Name = "Delta", Directory = "/srv/d", Llm = "agy", Enabled = true },
+                ],
+                TerminalPaneTabs = ["d", "c", "b", "a"],
+            };
+            ConfigStore.Save(cfg);
+            var vm = new MainViewModel(ConfigStore.Load());
+            vm.ShowNotification = (_, _, _) => { };
+            MarkRunning(vm, session, vm.Tabs.ToArray());
+
+            var window = new MainWindow(vm) { Width = 1500, Height = 960 };
+            window.Show();
+            try
+            {
+                window.OpenTerminalView(vm.Tabs.Single(t => t.Id == "b"));
+                Settle(window);
+                // Boreal is at slot 2 and focused. Shrink to split-h, then single.
+                window.Width = 1440;
+                window.Height = 700;
+                Settle(window);
+                var savedAtSplit = ConfigStore.Load().TerminalPaneTabs.ToArray();
+
+                window.Width = 1100;
+                window.Height = 560;
+                Settle(window);
+                var savedAtSingle = ConfigStore.Load().TerminalPaneTabs.ToArray();
+
+                // Grow back -> exact saved slot order restored with Boreal still focused in pane 2.
+                window.Width = 1500;
+                window.Height = 960;
+                Settle(window);
+                var restoredTabs = window.TerminalPaneModels.Select(m => m?.Tab?.Name).ToArray();
+                var restoredFocus = window.TerminalViewControl.FocusedPaneIndex;
+
+                // Close, shrink window to split-h, and reopen while shrunk -> saved 4-pane order stays intact!
+                window.CloseTerminalView();
+                window.Width = 1440;
+                window.Height = 700;
+                Settle(window);
+                window.OpenTerminalView(vm.Tabs.Single(t => t.Id == "b"));
+                Settle(window);
+                var savedAfterOpenShrunk = ConfigStore.Load().TerminalPaneTabs.ToArray();
+
+                // Grow back to 1500x960 -> all 4 saved slots restored in exact order!
+                window.Width = 1500;
+                window.Height = 960;
+                Settle(window);
+                var grownAfterOpenShrunk = window.TerminalPaneModels.Select(m => m?.Tab?.Name).ToArray();
+                var grownFocus = window.TerminalViewControl.FocusedPaneIndex;
+
+                return (savedAtSplit, savedAtSingle, restoredTabs, restoredFocus, savedAfterOpenShrunk, grownAfterOpenShrunk, grownFocus);
+            }
+            finally { window.Close(); }
+        });
+
+        Assert.Equal(["d", "c", "b", "a"], r.savedAtSplit);
+        Assert.Equal(["d", "c", "b", "a"], r.savedAtSingle);
+        Assert.Equal(new string?[] { "Delta", "Cirrus", "Boreal", "Atlas" }, r.restoredTabs);
+        Assert.Equal(2, r.restoredFocus);
+        Assert.Equal(["d", "c", "b", "a"], r.savedAfterOpenShrunk);
+        Assert.Equal(new string?[] { "Delta", "Cirrus", "Boreal", "Atlas" }, r.grownAfterOpenShrunk);
+        Assert.Equal(2, r.grownFocus);
+    }
+
+    [Fact]
+    public void SwitchingToSinglePreservesSavedPaneTabsWhileExplicitMultiPaneLayoutChangeSaves()
+    {
+        var session = FakeMirrors(("tab1", "a"), ("tab2", "b"), ("tab3", "c"), ("tab4", "d"));
+        var r = UiSession.Run(() =>
+        {
+            Loc.Use("sv");
+            var cfg = new AppConfig
+            {
+                ShowWsl = true,
+                TerminalLayout = TerminalLayout.Grid2x2Id,
+                Notifications = false,
+                Tabs =
+                [
+                    new() { Id = "a", Name = "Atlas", Directory = "/srv/a", Llm = "claude", Enabled = true },
+                    new() { Id = "b", Name = "Boreal", Directory = "/srv/b", Llm = "codex", Enabled = true },
+                    new() { Id = "c", Name = "Cirrus", Directory = "/srv/c", Llm = "claude", Enabled = true },
+                    new() { Id = "d", Name = "Delta", Directory = "/srv/d", Llm = "agy", Enabled = true },
+                ],
+                TerminalPaneTabs = ["d", "c", "b", "a"],
+            };
+            ConfigStore.Save(cfg);
+            var vm = new MainViewModel(ConfigStore.Load());
+            vm.ShowNotification = (_, _, _) => { };
+            MarkRunning(vm, session, vm.Tabs.ToArray());
+
+            var window = new MainWindow(vm) { Width = 1500, Height = 960 };
+            window.Show();
+            try
+            {
+                window.OpenTerminalView(vm.Tabs.Single(t => t.Id == "d"));
+                Settle(window);
+
+                // Switch to single -> preserves saved 4-pane arrangement.
+                window.SetTerminalLayout(TerminalLayout.SingleId);
+                Settle(window);
+                var savedInSingle = ConfigStore.Load().TerminalPaneTabs.ToArray();
+
+                // Switch back to 2x2 -> restores all 4 panes in saved order.
+                window.SetTerminalLayout(TerminalLayout.Grid2x2Id);
+                Settle(window);
+                var tabsBackInGrid = window.TerminalPaneModels.Select(m => m?.Tab?.Name).ToArray();
+
+                // Explicitly switch to split-h -> updates saved list to the 2 active panes.
+                window.SetTerminalLayout(TerminalLayout.SplitHId);
+                Settle(window);
+                var savedInSplitH = ConfigStore.Load().TerminalPaneTabs.ToArray();
+
+                return (savedInSingle, tabsBackInGrid, savedInSplitH);
+            }
+            finally { window.Close(); }
+        });
+
+        Assert.Equal(["d", "c", "b", "a"], r.savedInSingle);
+        Assert.Equal(new string?[] { "Delta", "Cirrus", "Boreal", "Atlas" }, r.tabsBackInGrid);
+        Assert.Equal(["d", "c"], r.savedInSplitH);
+    }
+
     private static bool CanRunRealTab => OperatingSystem.IsLinux() && File.Exists("/usr/bin/script") && OnPath("python3");
     private static bool OnPath(string exe) =>
         (Environment.GetEnvironmentVariable("PATH") ?? "").Split(':').Any(d => File.Exists(Path.Combine(d, exe)));

@@ -1860,6 +1860,19 @@ public sealed partial class MainViewModel : Observable, IDisposable
         Raise(nameof(TerminalLayout));
     }
 
+    /// <summary>Remembered tab IDs per pane slot in multi-pane terminal layouts (#409).</summary>
+    public IReadOnlyList<string> TerminalPaneTabs => _cfg.TerminalPaneTabs;
+
+    /// <summary>Updates the remembered pane tab IDs and saves config.json immediately when they changed (#409).</summary>
+    internal void SetTerminalPaneTabs(IReadOnlyList<string> ids)
+    {
+        var normalized = BoosterAI.TerminalLayout.NormalizePaneTabs(ids);
+        if (_cfg.TerminalPaneTabs.SequenceEqual(normalized, StringComparer.Ordinal)) return;
+        _cfg.TerminalPaneTabs = normalized;
+        Raise(nameof(TerminalPaneTabs));
+        Save();
+    }
+
     /// <summary>Hides and shows BoosterAI's Windows Terminal windows (#368); tests replace its window handling.</summary>
     internal TerminalHider TerminalHider { get; } = new();
 
@@ -2222,7 +2235,7 @@ public sealed partial class MainViewModel : Observable, IDisposable
         foreach (var editor in _compactEditors.Values) editor.UpdateSettings(_cfg.AutoCompactSettings);
         RefreshCompactMode();
         foreach (var name in new[] { nameof(WslDistro), nameof(LinuxTerminal), nameof(ProjectSearchRoot), nameof(CanResetProjectSearchRoot), nameof(Theme), nameof(SelectedTheme), nameof(SelectedLanguage),
-            nameof(SelectedAppearance), nameof(SelectedAfterLaunch), nameof(SelectedHandoff), nameof(MinimizeToTray), nameof(Notifications), nameof(ApprovalNotifications), nameof(SoundEffects), nameof(QuotaWarn), nameof(QuotaWarnUsedPercent), nameof(QuotaSaveNotice), nameof(QuotaSaveNoticeUsedPercent), nameof(AutoModelSwitch), nameof(SelectedCurrency), nameof(CurrencyRateText), nameof(HasCurrencyRateText), nameof(CurrencyNoRate), nameof(SelectedZoom), nameof(AutoUpdateClis), nameof(ShowTabLogo), nameof(MainZoomAuto), nameof(TabStatusChannel), nameof(AutoClearIdle), nameof(AutoClearMinutes), nameof(CheckForUpdates), nameof(ShowWsl), nameof(TerminalsHidden) })
+            nameof(SelectedAppearance), nameof(SelectedAfterLaunch), nameof(SelectedHandoff), nameof(MinimizeToTray), nameof(Notifications), nameof(ApprovalNotifications), nameof(SoundEffects), nameof(QuotaWarn), nameof(QuotaWarnUsedPercent), nameof(QuotaSaveNotice), nameof(QuotaSaveNoticeUsedPercent), nameof(AutoModelSwitch), nameof(SelectedCurrency), nameof(CurrencyRateText), nameof(HasCurrencyRateText), nameof(CurrencyNoRate), nameof(SelectedZoom), nameof(AutoUpdateClis), nameof(ShowTabLogo), nameof(MainZoomAuto), nameof(TabStatusChannel), nameof(AutoClearIdle), nameof(AutoClearMinutes), nameof(CheckForUpdates), nameof(ShowWsl), nameof(TerminalsHidden), nameof(TerminalPaneTabs) })
             Raise(name);
         foreach (var t in Tabs) t.RaiseColor();
         ClaudeAdvisorChanged();
