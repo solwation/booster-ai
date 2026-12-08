@@ -148,8 +148,8 @@ public sealed class TerminalViewTests : IDisposable
         Assert.Equal("Atlas", viewTab);
     }
 
-    /// <summary>Takes tabN.term as bs_pty does (read, delete) for <paramref name="ms"/> and returns its lines in order.</summary>
-    private static List<string> Drain(TabSession session, int ms)
+    /// <summary>Reads and deletes tabN.term as bs_pty does, until the expectation is met or the time limit expires.</summary>
+    private static List<string> Drain(TabSession session, int ms, Func<List<string>, bool>? complete = null)
     {
         var lines = new List<string>();
         var path = Path.Combine(session.Directory, TabMirror.ControlFile("tab1"));
@@ -160,6 +160,7 @@ public sealed class TerminalViewTests : IDisposable
             {
                 lines.AddRange(File.ReadAllLines(path));
                 File.Delete(path);
+                if (complete?.Invoke(lines) == true) break;
             }
             Thread.Sleep(5);
         }
@@ -172,6 +173,7 @@ public sealed class TerminalViewTests : IDisposable
     [Fact]
     public void KeysPasteAndTheSizeReachTheMirrorAndCtrlShiftWCloses()
     {
+        const string expectedKeys = "hi\r\u001b\t\u0003\u001b[A";
         var session = FakeMirror("hello from the agent");
         var (screen, opening, typed, stillOpen, closedByKey, closing, pace) = Run((window, vm, _) =>
         {
@@ -190,7 +192,8 @@ public sealed class TerminalViewTests : IDisposable
                 window.KeyPress(key, mods, physical, null);
             Dispatcher.UIThread.RunJobs();
             var still = window.TerminalViewTab is not null; // Esc went to the agent; it does not close the view
-            var typed = Drain(session, 150);
+            // Later keys wait on the mirror's retry timer until the first control file has been consumed.
+            var typed = Drain(session, 2000, lines => KeyBytes(lines).Length >= expectedKeys.Length);
             window.KeyPress(Key.W, RawInputModifiers.Control | RawInputModifiers.Shift, PhysicalKey.W, null);
             Dispatcher.UIThread.RunJobs();
             return (screen, opening, typed, still, window.TerminalViewTab is null, Drain(session, 150), pace);
@@ -199,7 +202,7 @@ public sealed class TerminalViewTests : IDisposable
         Assert.StartsWith("hello from the agent", screen);
         Assert.Equal("alive", opening[0]);
         Assert.Matches("^size [0-9]+ [0-9]+$", Assert.Single(opening, l => l.StartsWith("size", StringComparison.Ordinal)));
-        Assert.Equal("hi\r\u001b\t\u0003\u001b[A", KeyBytes(typed));
+        Assert.Equal(expectedKeys, KeyBytes(typed));
         Assert.True(stillOpen);
         Assert.True(closedByKey);
         // Closing gave the CLI its own size back.
