@@ -1,14 +1,25 @@
-version: 0.82.1
-sv: Centrerad zoom och tyst Layout-knapp i CLI-vyn, omdesignad statuspopup och tillförlitligare idle-detektering.
-en: Centred zoom and quiet Layout button in the CLI view, redesigned status popup and more reliable idle detection.
+version: 0.83.0
+previous: v0.82.0
+sv: Rensa och sammanfatta i Codex, tillförlitlig stängning av Skal-flikar och frågor som försvinner när de avbryts.
+en: Clear and summarize in Codex, close shell tabs reliably, and see cancelled agent questions disappear.
+
+feature: 422
+title.sv: Rensa och sammanfatta i Codex och fler agenter
+title.en: Clear and summarize in Codex and more agents
+howto.sv: Använd Rensa eller Sammanfatta i terminalvyn, med en eller flera rutor. Tillgängliga knappar följer agentens kommandon. Om fliken är upptagen kan du vänta tills den är ledig eller avbryta arbetet och skicka direkt.
+howto.en: Use Clear or Summarize in the terminal view, in one pane or several. The enabled controls follow the agent's available commands. For a busy tab, wait until idle or interrupt the turn and send now.
+image.sv: releases/0.83.0/codex-sv.png
+image.en: releases/0.83.0/codex-en.png
+docs: DETAILS.md#terminal-view-in-boosterai
+topic: terminal-context
 
 feature: 418
 title.sv: Centrerad zoomkontroll och tyst Layout-knapp i CLI-fönstret
 title.en: Centred window zoom control and quiet Layout button in the CLI view
 howto.sv: I flerrutslägets sidhuvud sitter zoomkontrollen (− 100 % +) nu horisontellt centrerad mitt över rutorna. Layout-knappen (#419) döljer sin ram och nedåtpil i viloläge och tonar in ram och vertikalt centrerad pil vid hovring, fokus eller öppen meny utan layoutförskjutning.
 howto.en: In the multi-pane header, the window zoom control (− 100 % +) is now horizontally centred above the panes. The Layout button (#419) hides its frame and chevron at rest and fades in its frame and vertically centred chevron on hover, focus or while open with zero layout shift.
-image.sv: releases/0.82.1/header-sv.png
-image.en: releases/0.82.1/header-en.png
+image.sv: releases/0.83.0/header-sv.png
+image.en: releases/0.83.0/header-en.png
 docs: DETAILS.md#terminal-view-in-boosterai
 topic: terminal-view
 
@@ -17,8 +28,8 @@ title.sv: Tydligare övre del i status- och användningspopupen
 title.en: Redesigned upper section of the status and usage popup
 howto.sv: Popupen över status och användning visar nu flikens färglist och namn med statusbrickan till höger, följt av agentikon, agentnamn, valfritt kontomärke och modell i samma format som CLI-fönstrets titelrad, samt en separat belastningsrad.
 howto.en: The status and usage popup now shows the tab colour stripe and name with a right-aligned status chip, followed by the agent icon, agent name, optional account pill and model matching the CLI window title bar, plus a dedicated load bar.
-image.sv: releases/0.82.1/peek-sv.png
-image.en: releases/0.82.1/peek-en.png
+image.sv: releases/0.83.0/peek-sv.png
+image.en: releases/0.83.0/peek-en.png
 docs: DETAILS.md#terminal-view-in-boosterai
 topic: status-peek
 

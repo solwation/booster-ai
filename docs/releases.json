@@ -1,14 +1,31 @@
 {
   "releases": [
     {
-      "version": "0.82.1",
+      "version": "0.83.0",
       "date": "2026-12-08",
       "previous": "0.82.0",
       "summary": {
-        "sv": "Centrerad zoom och tyst Layout-knapp i CLI-vyn, omdesignad statuspopup och tillförlitligare idle-detektering.",
-        "en": "Centred zoom and quiet Layout button in the CLI view, redesigned status popup and more reliable idle detection."
+        "sv": "Rensa och sammanfatta i Codex, tillförlitlig stängning av Skal-flikar och frågor som försvinner när de avbryts.",
+        "en": "Clear and summarize in Codex, close shell tabs reliably, and see cancelled agent questions disappear."
       },
       "features": [
+        {
+          "issue": 422,
+          "title": {
+            "sv": "Rensa och sammanfatta i Codex och fler agenter",
+            "en": "Clear and summarize in Codex and more agents"
+          },
+          "howto": {
+            "sv": "Använd Rensa eller Sammanfatta i terminalvyn, med en eller flera rutor. Tillgängliga knappar följer agentens kommandon. Om fliken är upptagen kan du vänta tills den är ledig eller avbryta arbetet och skicka direkt.",
+            "en": "Use Clear or Summarize in the terminal view, in one pane or several. The enabled controls follow the agent's available commands. For a busy tab, wait until idle or interrupt the turn and send now."
+          },
+          "docs": "DETAILS.md#terminal-view-in-boosterai",
+          "topic": "terminal-context",
+          "image": {
+            "sv": "releases/0.83.0/codex-sv.png",
+            "en": "releases/0.83.0/codex-en.png"
+          }
+        },
         {
           "issue": 418,
           "title": {
@@ -22,8 +39,8 @@
           "docs": "DETAILS.md#terminal-view-in-boosterai",
           "topic": "terminal-view",
           "image": {
-            "sv": "releases/0.82.1/header-sv.png",
-            "en": "releases/0.82.1/header-en.png"
+            "sv": "releases/0.83.0/header-sv.png",
+            "en": "releases/0.83.0/header-en.png"
           }
         },
         {
@@ -39,8 +56,8 @@
           "docs": "DETAILS.md#terminal-view-in-boosterai",
           "topic": "status-peek",
           "image": {
-            "sv": "releases/0.82.1/peek-sv.png",
-            "en": "releases/0.82.1/peek-en.png"
+            "sv": "releases/0.83.0/peek-sv.png",
+            "en": "releases/0.83.0/peek-en.png"
           }
         },
         {
@@ -58,6 +75,18 @@
         }
       ],
       "changes": [
+        "Wait for queued terminal input in the mirror test (#426)",
+        "Keep unpublished tags out of rebuilt release history (#425)",
+        "Capture the terminal before and after a question is withdrawn (#424)",
+        "Exercise a withdrawn question in headless captures (#424)",
+        "Withdraw inactive tab questions and their notifications (#424)",
+        "Clear multiline Codex drafts and guard delayed context keys (#422)",
+        "Enable terminal context commands by agent (#422)",
+        "Signal the idle child before closing its parent (#423)",
+        "Wake a verified idle child before closing its tab (#423)",
+        "Complete and close in-place restarts to shell tabs (#423)",
+        "Allow a release to compare with the last published tag (#425)",
+        "Pin Orchestra v0.17.1 in the project policy",
         "Center terminal zoom, quiet Layout button and redesign StatusPeekView header (#418, #419, #420)",
         "Fix false busy and stuck Wait-until-idle detection across Claude, Codex and AGY (#421)"
       ]
