@@ -58,8 +58,8 @@ def fail(msg, file=DATA):
 
 
 def parse_summary(text):
-    """version, {sv, en} and the feature list of a release-summary.txt."""
-    version, summary, features, cur = None, {}, [], None
+    """Version, optional previous release, summary and feature list."""
+    version, previous, summary, features, cur = None, None, {}, [], None
     for line in (text or "").splitlines():
         if not line.strip() or line.lstrip().startswith("#"):
             continue
@@ -69,6 +69,8 @@ def parse_summary(text):
         key, value = key.strip(), value.strip()
         if key == "version" and version is None:
             version = value
+        elif key == "previous" and previous is None:
+            previous = value
         elif key in ("sv", "en") and key not in summary:
             summary[key] = value
         elif key == "feature":
@@ -96,7 +98,7 @@ def parse_summary(text):
     for v in summary.values():
         if "-->" in v or "<!--" in v:
             fail("the summary must not contain comment markers", SUMMARY)
-    return version, summary, features
+    return version, previous, summary, features
 
 
 def previous_tag(ref):
@@ -108,6 +110,13 @@ def build_entry(tag, prev=None, summary_text=None, old=None):
     version = tag[1:] if tag.startswith("v") else tag
     tagged = git("rev-parse", "-q", "--verify", f"refs/tags/{tag}", check=False) is not None
     ref = tag if tagged else "HEAD"
+    sv, summary_previous, summary, features = parse_summary(summary_text)
+    if prev is None and sv == version and summary_previous is not None:
+        prev = summary_previous
+        if (not re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+", prev)
+                or prev == tag
+                or git("merge-base", "--is-ancestor", f"refs/tags/{prev}", ref, check=False) is None):
+            fail(f"{tag}: previous must name an earlier final tag in the release history", SUMMARY)
     if prev is None:
         # The previous final tag before the release commit (HEAD itself when the tag does not exist yet).
         prev = previous_tag(f"{ref}^" if tagged else "HEAD")
@@ -116,7 +125,6 @@ def build_entry(tag, prev=None, summary_text=None, old=None):
     rng = f"{prev}..{ref}" if prev else ref
     subjects = [s for s in git("log", "--no-merges", "--format=%s", rng).splitlines() if s and not SKIP.match(s)]
     date = git("log", "-1", "--format=%cs", ref).strip() if tagged else datetime.date.today().isoformat()
-    sv, summary, features = parse_summary(summary_text)
     old = old or {}
     if sv == version and features:
         inherit_topics(features, old.get("features", []))
@@ -206,7 +214,7 @@ def main(argv):
         fail(f"v{entry['version']} is missing: run tools/release-page.py update {tag} and commit docs/releases.json before tagging")
     if not entry["summary"].get("sv") or not entry["summary"].get("en"):
         fail(f"v{entry['version']} has no sv/en summary", SUMMARY)
-    for key in ("summary", "features", "changes"):
+    for key in ("previous", "summary", "features", "changes"):
         if have.get(key) != entry[key]:
             fail(f"v{entry['version']}'s {key} is stale: run tools/release-page.py update {tag} and commit docs/releases.json")
     check_images(have)

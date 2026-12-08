@@ -93,6 +93,8 @@ Before tagging every release, review the GitHub Pages landing page ([`docs/index
 - **`docs/index.html`**: update the hero/stats copy, feature cards, install instructions, preview tabs and screenshots (with bumped `?v=` cache-buster query strings on updated images) whenever new capabilities or visible UI changes ship — especially major views such as the main window, embedded terminal/CLI view, multi-pane layouts, usage detail view and settings.
 - **`README.md`**: keep the highlights, screenshots and documentation links in step with the released features so newcomers on GitHub see the current product.
 
+If a tag never produced a GitHub Release, use a new version and set `previous: vX.Y.Z` in its release summary to the last published version. Both release tools use that tag for the change list and comparison. Include the unpublished changes in the new summary and release page entry.
+
 Commit any website, screenshot and README updates before running `tools/release-page.py update vX.Y.Z` and pushing the tag so GitHub Pages publishes the updated site alongside the release.
 
 ### Code signing
