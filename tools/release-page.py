@@ -186,9 +186,16 @@ def main(argv):
     by_version = {r["version"]: r for r in releases}
     if cmd == "rebuild":
         tags = [t for t in git("tag", "-l", "v[0-9]*").split() if "-" not in t]
+        skipped = set()
         for tag in tags:
             text = git("show", f"{tag}:.github/release-summary.txt", check=False)
             by_version[tag[1:]] = build_entry(tag, summary_text=text, old=by_version.get(tag[1:]))
+            version, previous, _, _ = parse_summary(text)
+            if version == tag[1:] and previous:
+                between = git("tag", "--list", "v[0-9]*", "--merged", tag, "--no-merged", previous)
+                skipped.update(t[1:] for t in between.split() if t != tag and "-" not in t)
+        for version in skipped:
+            by_version.pop(version, None)
         for e in by_version.values():
             check_images(e)
         save(list(by_version.values()))
