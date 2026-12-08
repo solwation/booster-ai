@@ -470,11 +470,11 @@ bs_hangup_idle() {
 bs_idle_hung_up=
 if [ "$(bs_start {{shellPid}})" = {{startTime}} ]
 then
-  {{(exitCleanly ? $"kill -USR1 {shellPid} 2>/dev/null || true" : ":")}}
   if bs_hangup_idle {{Quote(idleFile ?? "")}}
   then
     bs_idle_hung_up=1
   else
+    {{(exitCleanly ? $"kill -USR1 {shellPid} 2>/dev/null || true" : ":")}}
     (
       {{StopTrackedForegroundScript(shellPid, startTime, waitTenths: 0)}}
     ) || true

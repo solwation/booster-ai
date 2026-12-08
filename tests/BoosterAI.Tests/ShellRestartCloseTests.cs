@@ -115,7 +115,9 @@ public sealed class ShellRestartCloseTests : IDisposable
         psi.ArgumentList.Add("/dev/null");
         var home = TestShell.Configure(psi, root);
         if (!restartToShell)
-            File.WriteAllText(Path.Combine(home, ".bashrc"), "trap 'touch \"$BS_IDLE_FILE.hup\"; exit 0' HUP\n");
+            // Bash's ordinary readline prompt can exit on HUP without executing its trap. A builtin read lets the fixture record it.
+            File.WriteAllText(Path.Combine(home, ".bashrc"),
+                "trap ': > \"$BS_IDLE_FILE.hup\"; exit 0' HUP\nPROMPT_COMMAND=': > \"$BS_IDLE_FILE.ready\"; read -r line'\n");
         using var process = Process.Start(psi)!;
         process.OutputDataReceived += (_, _) => { };
         process.BeginOutputReadLine();
@@ -127,6 +129,8 @@ public sealed class ShellRestartCloseTests : IDisposable
             Assert.True(SpinWait.SpinUntil(() => session.ReadLog(track.Id) is { CliExit: 0, CanRestartExited: true }, 30000), Log());
             var idleFile = Path.Combine(session.Directory, track.Id + ".next.idle");
             Assert.True(SpinWait.SpinUntil(() => File.Exists(idleFile), 30000), "idle shell never became ready\n" + Log());
+            if (!restartToShell)
+                Assert.True(SpinWait.SpinUntil(() => File.Exists(idleFile + ".ready"), 5000), "idle shell never showed its prompt\n" + Log());
             var original = session.ReadLog(track.Id)!;
             var vm = new MainViewModel(new AppConfig { Tabs = [tab], AutoUpdateClis = false, TabStatusChannel = false, ShowTabLogo = false });
             var row = vm.Tabs[0];
