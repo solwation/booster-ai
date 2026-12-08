@@ -1,3 +1,4 @@
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
@@ -7,8 +8,9 @@ using Xunit;
 namespace BoosterAI.Tests;
 
 /// <summary>
-/// The window zoom control (− 100 % +) in the terminal view's multi-pane header (#413):
-/// sits right after the layout title (e.g. "4 panes (2×2)") and drives the same <see cref="MainViewModel"/> zoom level as the main page.
+/// The window zoom control (− 100 % +) in the terminal view's multi-pane header (#413, #418):
+/// sits horizontally centred in the top bar (between the layout label on the left and the layout/help controls on the right)
+/// and drives the same <see cref="MainViewModel"/> zoom level as the main page.
 /// </summary>
 [Collection(ConfigFileCollection.Name)]
 public sealed class TerminalViewZoomControlTests : IDisposable
@@ -34,10 +36,16 @@ public sealed class TerminalViewZoomControlTests : IDisposable
         Dispatcher.UIThread.RunJobs();
     }
 
-    [Fact]
-    public void MultiPaneHeaderShowsZoomControlAfterLayoutTitleAndControlsWindowZoom()
+    private static Rect BoundsIn(Control control, Visual ancestor)
     {
-        var (visible, indexOrder, initialText, afterIn, afterInText, afterReset, afterOut) = UiSession.Run(() =>
+        var origin = control.TranslatePoint(new Point(0, 0), ancestor) ?? default;
+        return new Rect(origin, control.Bounds.Size);
+    }
+
+    [Fact]
+    public void MultiPaneHeaderCentersZoomControlInTopRowAndControlsWindowZoom()
+    {
+        var (visible, centered, noOverlap, singleHidden, initialText, afterIn, afterInText, afterReset, afterOut) = UiSession.Run(() =>
         {
             var vm = new MainViewModel(new AppConfig
             {
@@ -61,17 +69,24 @@ public sealed class TerminalViewZoomControlTests : IDisposable
             {
                 window.OpenTerminalView(vm.Tabs[0]);
                 Dispatcher.UIThread.RunJobs();
+                window.UpdateLayout();
                 var view = window.TerminalViewControl;
-                var header = view.FindControl<StackPanel>("MultiHeader")!;
+                var topRow = view.FindControl<Grid>("TopRow")!;
+                var header = view.FindControl<Grid>("MultiHeader")!;
                 var title = view.FindControl<TextBlock>("MultiLayoutTitle")!;
                 var zoom = view.FindControl<StackPanel>("TerminalZoomControl")!;
+                var rightControls = view.FindControl<StackPanel>("TopRightControls")!;
                 var text = view.FindControl<TextBlock>("TerminalZoomText")!;
                 var zoomIn = view.FindControl<Button>("TerminalZoomInButton")!;
                 var zoomReset = view.FindControl<Button>("TerminalZoomResetButton")!;
                 var zoomOut = view.FindControl<Button>("TerminalZoomOutButton")!;
 
                 var vis = header.IsVisible && zoom.IsVisible;
-                var order = header.Children.IndexOf(title) < header.Children.IndexOf(zoom);
+                var titleRect = BoundsIn(title, topRow);
+                var zoomRect = BoundsIn(zoom, topRow);
+                var rightRect = BoundsIn(rightControls, topRow);
+                var isCentered = zoomRect.Width > 0 && Math.Abs(zoomRect.Center.X - topRow.Bounds.Width / 2.0) <= 1.0;
+                var clearOfNeighbours = titleRect.Right < zoomRect.Left && zoomRect.Right < rightRect.Left;
                 var init = text.Text;
 
                 Click(zoomIn);
@@ -84,13 +99,20 @@ public sealed class TerminalViewZoomControlTests : IDisposable
                 Click(zoomOut);
                 var pOut = vm.MainZoomPercent;
 
-                return (vis, order, init, pIn, tIn, pReset, pOut);
+                // Switching to 1-pane mode hides the multi-pane zoom control cleanly.
+                window.SetTerminalLayout(TerminalLayout.SingleId);
+                Dispatcher.UIThread.RunJobs();
+                var hiddenInSingle = !zoom.IsVisible && !header.IsVisible;
+
+                return (vis, isCentered, clearOfNeighbours, hiddenInSingle, init, pIn, tIn, pReset, pOut);
             }
             finally { window.Close(); }
         });
 
         Assert.True(visible);
-        Assert.True(indexOrder);
+        Assert.True(centered);
+        Assert.True(noOverlap);
+        Assert.True(singleHidden);
         Assert.Equal("100 %", initialText);
         Assert.True(afterIn > 100);
         Assert.Equal($"{afterIn} %", afterInText);

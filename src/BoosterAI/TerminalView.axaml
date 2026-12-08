@@ -8,14 +8,22 @@
        tab (main page included, #380/#387), in multi-pane mode they move focus between panes (#399); Ctrl+Shift+A opens the agent/model
        menu, Back and Ctrl+Shift+W return to the main page (TerminalView.axaml.cs, MainWindow.Terminal.cs). -->
   <Grid RowDefinitions="Auto,*,Auto">
-    <Grid x:Name="TopRow" Grid.Row="0" ColumnDefinitions="Auto,*,Auto,Auto" Margin="0,0,0,14">
-      <!-- #401: a square icon-only button at the header's top left, in line with the title's top; the tooltip and automation name keep the word. -->
-      <Button x:Name="BackButton" Grid.Column="0" Classes="main-action secondary" Padding="0" Width="32" Height="32" VerticalAlignment="Top" Margin="0,0,10,0"
-              HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
-              Click="OnBack" ToolTip.Tip="{local:T terminal.back.tip}" AutomationProperties.Name="{local:T terminal.back}">
-        <Path Data="{StaticResource BackIcon}" Width="16" Height="16" Stretch="None" StrokeThickness="1.5"
-              StrokeLineCap="Round" StrokeJoin="Round" Stroke="{DynamicResource TextBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
-      </Button>
+    <Grid x:Name="TopRow" Grid.Row="0" ColumnDefinitions="Auto,*,Auto" Margin="0,0,0,14">
+      <!-- #401: square Back button at top left; multi-pane mode (#399) adds the layout title and subtle adaptation note beside it. -->
+      <Grid x:Name="TopLeft" Grid.Column="0" ColumnDefinitions="Auto,*" VerticalAlignment="Top">
+        <Button x:Name="BackButton" Grid.Column="0" Classes="main-action secondary" Padding="0" Width="32" Height="32" VerticalAlignment="Top" Margin="0,0,10,0"
+                HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
+                Click="OnBack" ToolTip.Tip="{local:T terminal.back.tip}" AutomationProperties.Name="{local:T terminal.back}">
+          <Path Data="{StaticResource BackIcon}" Width="16" Height="16" Stretch="None" StrokeThickness="1.5"
+                StrokeLineCap="Round" StrokeJoin="Round" Stroke="{DynamicResource TextBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+        </Button>
+
+        <Grid x:Name="MultiHeader" Grid.Column="1" ColumnDefinitions="Auto,*" VerticalAlignment="Center" IsVisible="False">
+          <TextBlock x:Name="MultiLayoutTitle" Grid.Column="0" Classes="subtitle" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+          <TextBlock x:Name="MultiAdaptedNote" Grid.Column="1" Classes="caption muted" VerticalAlignment="Center"
+                     Margin="12,0,0,0" TextTrimming="CharacterEllipsis" IsVisible="False" />
+        </Grid>
+      </Grid>
 
       <Panel Grid.Column="1">
         <!-- 1-pane header (default): keeps every existing named control and visual layout intact. -->
@@ -167,40 +175,37 @@
           </StackPanel>
         </Grid>
 
-        <!-- Multi-pane top bar (#399, #413): compact layout title, window zoom control (− 100 % +), and subtle auto-adaptation note. -->
-        <StackPanel x:Name="MultiHeader" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center" IsVisible="False">
-          <TextBlock x:Name="MultiLayoutTitle" Classes="subtitle" VerticalAlignment="Center" />
-          <StackPanel x:Name="TerminalZoomControl" x:DataType="local:MainViewModel" Orientation="Horizontal" VerticalAlignment="Center"
-                      AutomationProperties.Name="{local:T windowZoom.name}" IsVisible="False">
-            <Button x:Name="TerminalZoomOutButton" Classes="icon" Width="28" Height="28" Click="OnZoomOut" IsEnabled="{Binding CanZoomOut}"
-                    ToolTip.Tip="{local:T windowZoom.out.tip}" ToolTip.ShowOnDisabled="True" AutomationProperties.Name="{local:T windowZoom.out}">
-              <Path Data="{StaticResource MinusIcon}" />
-            </Button>
-            <Button x:Name="TerminalZoomResetButton" Classes="link zoom-level" MinWidth="40" Padding="2,4" HorizontalContentAlignment="Center" Click="OnZoomReset"
-                    ToolTip.Tip="{Binding MainZoomResetTip}" AutomationProperties.Name="{Binding MainZoomResetName}">
-              <TextBlock x:Name="TerminalZoomText" Classes="muted caption" Text="{Binding MainZoomText}" />
-            </Button>
-            <Button x:Name="TerminalZoomInButton" Classes="icon" Width="28" Height="28" Click="OnZoomIn" IsEnabled="{Binding CanZoomIn}"
-                    ToolTip.Tip="{local:T windowZoom.in.tip}" ToolTip.ShowOnDisabled="True" AutomationProperties.Name="{local:T windowZoom.in}">
-              <Path Data="{StaticResource PlusIcon}" />
-            </Button>
-          </StackPanel>
-          <TextBlock x:Name="MultiAdaptedNote" Classes="caption muted" VerticalAlignment="Center" IsVisible="False" />
+        <!-- Multi-pane top bar center (#413, #418): window zoom control (− 100 % +) centred horizontally across TopRow. -->
+        <StackPanel x:Name="TerminalZoomControl" x:DataType="local:MainViewModel" Orientation="Horizontal"
+                    HorizontalAlignment="Center" VerticalAlignment="Center" Margin="12,0"
+                    AutomationProperties.Name="{local:T windowZoom.name}" IsVisible="False">
+          <Button x:Name="TerminalZoomOutButton" Classes="icon" Width="28" Height="28" Click="OnZoomOut" IsEnabled="{Binding CanZoomOut}"
+                  ToolTip.Tip="{local:T windowZoom.out.tip}" ToolTip.ShowOnDisabled="True" AutomationProperties.Name="{local:T windowZoom.out}">
+            <Path Data="{StaticResource MinusIcon}" />
+          </Button>
+          <Button x:Name="TerminalZoomResetButton" Classes="link zoom-level" MinWidth="40" Padding="2,4" HorizontalContentAlignment="Center" Click="OnZoomReset"
+                  ToolTip.Tip="{Binding MainZoomResetTip}" AutomationProperties.Name="{Binding MainZoomResetName}">
+            <TextBlock x:Name="TerminalZoomText" Classes="muted caption" Text="{Binding MainZoomText}" />
+          </Button>
+          <Button x:Name="TerminalZoomInButton" Classes="icon" Width="28" Height="28" Click="OnZoomIn" IsEnabled="{Binding CanZoomIn}"
+                  ToolTip.Tip="{local:T windowZoom.in.tip}" ToolTip.ShowOnDisabled="True" AutomationProperties.Name="{local:T windowZoom.in}">
+            <Path Data="{StaticResource PlusIcon}" />
+          </Button>
         </StackPanel>
       </Panel>
 
-      <!-- #399, #405: Layout dropdown and compact ? keyboard shortcuts button, always visible in both 1-pane and multi-pane modes. -->
-      <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-        <Button x:Name="LayoutButton" Classes="main-action secondary" Height="32" Padding="10,0" VerticalAlignment="Center"
+      <!-- #399, #405, #404, #419: Quiet Layout dropdown (frame and centered chevron appear on hover, focus or while open), compact ? shortcuts button and borderless fullscreen toggle. -->
+      <StackPanel x:Name="TopRightControls" Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" HorizontalAlignment="Right">
+        <Button x:Name="LayoutButton" Classes="agent-info layout-btn quiet" Height="32" Padding="10,0" VerticalAlignment="Center"
                 ToolTip.Tip="{local:T terminal.layout.tip}" AutomationProperties.Name="{local:T terminal.layout}">
           <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
             <local:LayoutGlyph x:Name="LayoutButtonGlyph" Width="18" Height="13" VerticalAlignment="Center" />
             <TextBlock Classes="body-small" Text="{local:T terminal.layout}" VerticalAlignment="Center" />
-            <Path Data="M3,6 L8,11 L13,6" Width="10" Height="10" Stretch="Uniform" StrokeThickness="1.5" StrokeLineCap="Round" StrokeJoin="Round"
-                  Stroke="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
+            <Path x:Name="LayoutChevron" Classes="agent-chevron" Data="M0,0 L4,4 L8,0" Width="10" Height="6" Stretch="Uniform" StrokeThickness="1.5"
+                  StrokeLineCap="Round" StrokeJoin="Round" Stroke="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
           </StackPanel>
           <Button.Flyout>
-            <Flyout Placement="BottomEdgeAlignedRight" Opening="OnLayoutMenuOpening">
+            <Flyout Placement="BottomEdgeAlignedRight" Opening="OnLayoutMenuOpening" Opened="OnLayoutMenuOpened" Closed="OnLayoutMenuClosed">
               <StackPanel x:Name="LayoutMenuPanel" Spacing="2" MinWidth="260">
                 <TextBlock Classes="muted caption" Text="{local:T terminal.layout}" Margin="8,2,8,4" />
                 <ItemsControl x:Name="LayoutList">
@@ -295,13 +300,13 @@
             </Flyout>
           </Button.Flyout>
         </Button>
+        <!-- #404: borderless fullscreen toggle (shown in fullscreen and when the window has no custom title-bar button). -->
+        <Button x:Name="FullScreenButton" Classes="main-action secondary" Padding="0" Width="32" Height="32" VerticalAlignment="Center"
+                HorizontalContentAlignment="Center" VerticalContentAlignment="Center" Click="OnFullScreen" IsVisible="False">
+          <Path x:Name="FullScreenIconPath" Width="16" Height="16" Stretch="None" StrokeThickness="1.5"
+                StrokeLineCap="Round" StrokeJoin="Round" Stroke="{DynamicResource TextBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+        </Button>
       </StackPanel>
-      <!-- #404: borderless fullscreen toggle (shown in fullscreen and when the window has no custom title-bar button). -->
-      <Button x:Name="FullScreenButton" Grid.Column="3" Classes="main-action secondary" Padding="0" Width="32" Height="32" VerticalAlignment="Center"
-              Margin="6,0,0,0" HorizontalContentAlignment="Center" VerticalContentAlignment="Center" Click="OnFullScreen" IsVisible="False">
-        <Path x:Name="FullScreenIconPath" Width="16" Height="16" Stretch="None" StrokeThickness="1.5"
-              StrokeLineCap="Round" StrokeJoin="Round" Stroke="{DynamicResource TextBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
-      </Button>
     </Grid>
 
     <Panel Grid.Row="1">

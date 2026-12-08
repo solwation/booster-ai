@@ -33,6 +33,7 @@ public partial class TerminalView : UserControl
     private bool _switching;
     private Size _sized;
     private bool _picking;
+    private bool _zoomBound;
 
     public TerminalView()
     {
@@ -250,8 +251,12 @@ public partial class TerminalView : UserControl
     private void SetModeVisibility(bool multi)
     {
         TopRow.Margin = multi ? new Thickness(0, 0, 0, 10) : new Thickness(0, 0, 0, 14);
+        TopRow.ColumnDefinitions[0].Width = multi ? GridLength.Star : GridLength.Auto;
+        TopRow.ColumnDefinitions[1].Width = multi ? GridLength.Auto : GridLength.Star;
+        TopRow.ColumnDefinitions[2].Width = multi ? GridLength.Star : GridLength.Auto;
         SingleHeader.IsVisible = !multi;
         MultiHeader.IsVisible = multi;
+        TerminalZoomControl.IsVisible = multi && _zoomBound;
         SingleFrame.IsVisible = !multi;
         PaneGrid.IsVisible = multi;
         SingleFooter.IsVisible = !multi;
@@ -461,6 +466,9 @@ public partial class TerminalView : UserControl
     {
         LayoutList.ItemsSource = BuildLayoutChoices();
     }
+
+    private void OnLayoutMenuOpened(object? sender, EventArgs e) => LayoutButton.Classes.Set("open", true);
+    private void OnLayoutMenuClosed(object? sender, EventArgs e) => LayoutButton.Classes.Set("open", false);
 
     private void OnLayoutPicked(object? sender, RoutedEventArgs e)
     {
@@ -695,8 +703,9 @@ public partial class TerminalView : UserControl
 
     internal void BindZoom(MainViewModel vm)
     {
+        _zoomBound = true;
         TerminalZoomControl.DataContext = vm;
-        TerminalZoomControl.IsVisible = true;
+        TerminalZoomControl.IsVisible = _effectiveLayout.IsMulti;
     }
 
     private void OnZoomOut(object? sender, RoutedEventArgs e)

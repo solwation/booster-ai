@@ -224,8 +224,21 @@
     <Setter Property="CornerRadius" Value="{StaticResource RadiusLarge}" />
     <Setter Property="BoxShadow" Value="{StaticResource PopupShadow}" />
     <Setter Property="TextElement.FontFamily" Value="{StaticResource UiFont}" />
-    <Setter Property="Padding" Value="12,10" />
+    <Setter Property="Padding" Value="14,12" />
     <Setter Property="Margin" Value="16" />
+  </Style>
+  <!-- #420: status chip and separate load bar in StatusPeekView's upper section. -->
+  <Style Selector="Border.peek-status">
+    <Setter Property="Background" Value="{DynamicResource SurfaceStrongBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="11" />
+    <Setter Property="Padding" Value="8,2" />
+  </Style>
+  <Style Selector="Border.peek-load">
+    <Setter Property="Background" Value="{DynamicResource SurfaceStrongBrush}" />
+    <Setter Property="CornerRadius" Value="{StaticResource RadiusSmall}" />
+    <Setter Property="Padding" Value="8,4" />
   </Style>
   <!-- The question panel in place in the terminal view (#386): a card under the terminal, not a popup. -->
   <Style Selector="Border.peek-surface.embedded">
@@ -425,6 +438,14 @@
   <Style Selector="Button.agent-info:focus-visible /template/ Border#Background, Button.agent-info.kbd /template/ Border#Background">
     <Setter Property="BorderBrush" Value="{DynamicResource SystemAccentColor}" />
     <Setter Property="BorderThickness" Value="2" />
+  </Style>
+  <!-- #419: Layout dropdown shares Button.agent-info's quiet frame/chevron behaviour with medium corner radius to match Back and ? buttons. -->
+  <Style Selector="Button.agent-info.layout-btn">
+    <Setter Property="CornerRadius" Value="{StaticResource RadiusMedium}" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Button.agent-info.layout-btn /template/ Border#Background">
+    <Setter Property="CornerRadius" Value="{StaticResource RadiusMedium}" />
   </Style>
   <!-- #398: the terminal view's [ Rensa | Sammanfatta ], one segmented control: a shared secondary-button frame with a divider, each half
        a flat button of its own (tooltip, focus, name); inactive like a secondary button, a waiting half tinted with the link colour. -->

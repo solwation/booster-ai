@@ -5,18 +5,52 @@
   <Border Classes="peek-surface">
   <ScrollViewer x:Name="OutputScroll" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto" Focusable="True"
                 FocusAdorner="{x:Null}">
-    <StackPanel Spacing="8" Width="430">
-      <StackPanel Orientation="Horizontal" Spacing="7">
-        <local:StatusDotView />
-        <TextBlock Classes="peek-header" Text="{Binding PeekHeader}" TextTrimming="CharacterEllipsis" />
+    <StackPanel Spacing="10" Width="430">
+      <!-- #420: structured upper header matching the CLI window's title bar convention:
+           tab colour stripe + project name on row 1 with status chip on the right;
+           agent icon + agent name + optional account pill + "·" + model on row 2. -->
+      <StackPanel Spacing="8">
+        <Grid ColumnDefinitions="4,*" AutomationProperties.Name="{Binding PeekHeader}">
+          <Border x:Name="PeekColorStripe" Grid.Column="0" Background="{Binding GroupColorBrush}"
+                  CornerRadius="{StaticResource RadiusSmall}" />
+          <StackPanel Grid.Column="1" Spacing="3" Margin="10,0,0,0">
+            <Grid ColumnDefinitions="*,Auto">
+              <TextBlock x:Name="PeekTitleText" Grid.Column="0" Classes="sectionhead" Text="{Binding Name}"
+                         TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+              <Border x:Name="PeekStatusChip" Grid.Column="1" Classes="peek-status" Margin="10,0,0,0"
+                      VerticalAlignment="Center" IsVisible="{Binding HasStatusText}">
+                <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                  <local:StatusDotView />
+                  <TextBlock x:Name="PeekStatusText" Classes="caption detail-value" Text="{Binding StatusText}"
+                             MaxWidth="190" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                </StackPanel>
+              </Border>
+            </Grid>
+            <StackPanel x:Name="PeekAgentRow" Orientation="Horizontal" Spacing="6">
+              <local:AgentIcon x:Name="PeekAgentIcon" Cli="{Binding Llm}" Width="14" Height="14" VerticalAlignment="Center"
+                               AutomationProperties.Name="{Binding PeekAgentName}" />
+              <TextBlock x:Name="PeekAgentNameText" Classes="caption detail-value" Text="{Binding PeekAgentName}" VerticalAlignment="Center" />
+              <Border x:Name="PeekAccountPill" Classes="account-pill" IsVisible="{Binding PeekHasAccount}" ToolTip.Tip="{Binding PeekAccountTip}">
+                <TextBlock x:Name="PeekAccountTextBlock" Classes="caption" Text="{Binding PeekAccountText}" />
+              </Border>
+              <TextBlock x:Name="PeekModelSeparator" Classes="muted caption" Text="·" VerticalAlignment="Center" IsVisible="{Binding PeekHasModel}" />
+              <TextBlock x:Name="PeekModelTextBlock" Classes="caption detail-value" Text="{Binding PeekModelText}"
+                         MaxWidth="210" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" IsVisible="{Binding PeekHasModel}" />
+            </StackPanel>
+          </StackPanel>
+        </Grid>
+        <TextBlock x:Name="PeekExplanationText" Classes="muted caption" Text="{Binding PeekExplanation}"
+                   IsVisible="{Binding HasPeekExplanation}" TextWrapping="Wrap" />
+        <!-- #333, #420: load line on its own quiet bar so CPU/memory/GPU readings stay distinct from the explanation above. -->
+        <Border x:Name="PeekLoadBar" Classes="peek-load" IsVisible="{Binding ShowPeekLoad}">
+          <TextBlock x:Name="PeekLoadText" Classes="caption muted" Text="{Binding PeekLoad}" TextWrapping="Wrap" />
+        </Border>
+        <!-- #341: Show in terminal did nothing because the tab's place was not certain; the popup opens to say why. -->
+        <StackPanel Orientation="Horizontal" Spacing="6" IsVisible="{Binding HasShowTerminalProblem}">
+          <Path Classes="missing" Width="11" Height="11" Data="{StaticResource WarningIcon}" VerticalAlignment="Top" Margin="0,3,0,0" />
+          <TextBlock Classes="caption" Text="{Binding ShowTerminalProblem}" TextWrapping="Wrap" Width="413" />
+        </StackPanel>
       </StackPanel>
-      <TextBlock Classes="muted caption" Text="{Binding PeekDetail}" IsVisible="{Binding HasPeekDetail}" TextWrapping="Wrap" />
-      <!-- #341: Show in terminal did nothing because the tab's place was not certain; the popup opens to say why. -->
-      <StackPanel Orientation="Horizontal" Spacing="6" IsVisible="{Binding HasShowTerminalProblem}">
-        <Path Classes="missing" Width="11" Height="11" Data="{StaticResource WarningIcon}" VerticalAlignment="Top" Margin="0,3,0,0" />
-        <TextBlock Classes="caption" Text="{Binding ShowTerminalProblem}" TextWrapping="Wrap" Width="413" />
-      </StackPanel>
-      <!-- The detail above ends with the one load line (#333): the level the turning arc shows (#286, #308) and the resources that colour it (#322). -->
       <!-- Plan limits of the tab's account (#200, #210): a small table, one row per window, so the used share reads unambiguously:
            label, a meter of the used share, "62 % använt" and the reset time. From 80 % used the row's meter
            and percentage take the warning colour and a warning icon (not colour only). -->

@@ -718,10 +718,12 @@ internal static class Screenshot
         var corner = button.TranslatePoint(new Point(button.Bounds.Width, button.Bounds.Height), window) ?? default;
         var x = Math.Max(8, Math.Min(corner.X - size.Width, window.ClientSize.Width - size.Width - 8));
         var y = Math.Max(8, Math.Min(corner.Y + 2, window.ClientSize.Height - size.Height - 8));
-        var result = new RenderTargetBitmap(frame.PixelSize, frame.Dpi);
+        // Re-capture the window frame so the quiet Layout button's active (.open) frame and chevron are shown (#419).
+        var openFrame = window.CaptureRenderedFrame() ?? frame;
+        var result = new RenderTargetBitmap(openFrame.PixelSize, openFrame.Dpi);
         using (var ctx = result.CreateDrawingContext())
         {
-            ctx.DrawImage(frame, new Rect(frame.Size));
+            ctx.DrawImage(openFrame, new Rect(openFrame.Size));
             ctx.DrawImage(menuFrame, new Rect(0, 0, menuFrame.PixelSize.Width, menuFrame.PixelSize.Height), new Rect(new Point(x, y), size));
         }
         return result;
