@@ -1,0 +1,139 @@
+using Avalonia.Controls;
+using Avalonia.Threading;
+using BoosterAI;
+using Xunit;
+
+namespace BoosterAI.Tests;
+
+/// <summary>
+/// Multi-pane terminal tab picker (#416): active tabs, "Empty pane" option to clear a pane,
+/// a non-selectable divider, and inactive tabs in muted styling that tick, start and open in the chosen pane.
+/// </summary>
+[Collection(ConfigFileCollection.Name)]
+public sealed class TerminalPanePickerTests : IDisposable
+{
+    private readonly string _root = Directory.CreateTempSubdirectory("bs-pane-picker").FullName;
+    private readonly string _language = Loc.Language;
+
+    public TerminalPanePickerTests()
+    {
+        ConfigStore.UseFile(Path.Combine(_root, "config.json"));
+        Loc.Use("sv");
+    }
+
+    public void Dispose()
+    {
+        Loc.Use(_language);
+        TestFolder.Delete(_root);
+    }
+
+    private static MainViewModel CreateVm()
+    {
+        var vm = new MainViewModel(new AppConfig
+        {
+            TerminalLayout = "split-h",
+            Tabs =
+            [
+                new() { Id = "t-atlas", Name = "Atlas", Directory = "/srv/atlas", Llm = "claude", Enabled = true },
+                new() { Id = "t-boreal", Name = "Boreal", Directory = "/srv/boreal", Llm = "codex", Enabled = true },
+                new() { Id = "t-cirrus", Name = "Cirrus", Directory = "/srv/cirrus", Llm = "agy", Enabled = false },
+            ],
+        });
+        // First two are running; Cirrus is inactive (unticked, never started).
+        foreach (var tab in vm.Tabs.Take(2))
+        {
+            tab.Track = new TabTrack("/s/tab-lib.sh", "/s", "tab" + tab.Name);
+            tab.LaunchedAs = tab.ToConfig(forLaunch: true);
+            tab.SetState(TabState.Running, null, activity: Activity.Idle);
+        }
+        return vm;
+    }
+
+    [Fact]
+    public void PickerListsActiveTabsThenEmptyPaneThenDividerThenInactiveTabs()
+    {
+        var choices = UiSession.Run(() =>
+        {
+            Loc.Use("sv");
+            var vm = CreateVm();
+            var window = new MainWindow(vm) { Width = 1600, Height = 960 };
+            window.Show();
+            try
+            {
+                window.OpenTerminalView(vm.Tabs[0]);
+                Dispatcher.UIThread.RunJobs();
+                var combo = window.TerminalViewControl.PaneViews[0].FindControl<ComboBox>("TabSwitch")!;
+                return combo.ItemsSource!.Cast<PaneTabChoice>().ToList();
+            }
+            finally { window.Close(); }
+        });
+
+        Assert.Equal(5, choices.Count);
+        Assert.Equal(PaneTabChoice.Kind.Active, choices[0].ItemKind);
+        Assert.Equal("Atlas", choices[0].Name);
+        Assert.Equal(PaneTabChoice.Kind.Active, choices[1].ItemKind);
+        Assert.Equal("Boreal", choices[1].Name);
+        Assert.Equal(PaneTabChoice.Kind.Empty, choices[2].ItemKind);
+        Assert.Equal("Tom ruta", choices[2].Name);
+        Assert.Equal(PaneTabChoice.Kind.Divider, choices[3].ItemKind);
+        Assert.False(choices[3].IsSelectable);
+        Assert.Equal(PaneTabChoice.Kind.Inactive, choices[4].ItemKind);
+        Assert.Equal("Cirrus", choices[4].Name);
+        Assert.True(choices[4].ItemOpacity < 1.0);
+    }
+
+    [Fact]
+    public void PickingEmptyPaneClearsThePaneAndPersistsEmptySlotWithoutClosingTheTab()
+    {
+        var (pane1Model, borealStillRunning, savedSlots) = UiSession.Run(() =>
+        {
+            var vm = CreateVm();
+            var window = new MainWindow(vm) { Width = 1600, Height = 960 };
+            window.Show();
+            try
+            {
+                window.OpenTerminalView(vm.Tabs[0]);
+                Dispatcher.UIThread.RunJobs();
+                var combo = window.TerminalViewControl.PaneViews[1].FindControl<ComboBox>("TabSwitch")!;
+                var empty = combo.ItemsSource!.Cast<PaneTabChoice>().Single(c => c.IsEmpty);
+                combo.SelectedItem = empty;
+                Dispatcher.UIThread.RunJobs();
+                return (window.TerminalPaneModels[1], vm.Tabs[1].IsRunning, vm.TerminalPaneTabs.ToList());
+            }
+            finally { window.Close(); }
+        });
+
+        Assert.Null(pane1Model);
+        Assert.True(borealStillRunning);
+        Assert.Equal(["t-atlas"], savedSlots);
+    }
+
+    [Fact]
+    public void PickingInactiveTabTicksStartsAndShowsItInThatPane()
+    {
+        var (cirrusEnabled, pane1TabName, launchedCount, cirrusStartingOrRunning) = UiSession.Run(() =>
+        {
+            var vm = CreateVm();
+            var window = new MainWindow(vm) { Width = 1600, Height = 960 };
+            window.Show();
+            try
+            {
+                window.OpenTerminalView(vm.Tabs[0]);
+                Dispatcher.UIThread.RunJobs();
+                var before = TestTerminal.For("Cirrus").Count;
+                var combo = window.TerminalViewControl.PaneViews[1].FindControl<ComboBox>("TabSwitch")!;
+                var inactive = combo.ItemsSource!.Cast<PaneTabChoice>().Single(c => c.IsInactive && c.Name == "Cirrus");
+                combo.SelectedItem = inactive;
+                Dispatcher.UIThread.RunJobs();
+                var cirrus = vm.Tabs[2];
+                return (cirrus.Enabled, window.TerminalPaneModels[1]?.Tab?.Name, TestTerminal.For("Cirrus").Count - before, cirrus.HasOpenTerminal);
+            }
+            finally { window.Close(); }
+        });
+
+        Assert.True(cirrusEnabled);
+        Assert.Equal("Cirrus", pane1TabName);
+        Assert.True(launchedCount >= 1);
+        Assert.True(cirrusStartingOrRunning);
+    }
+}

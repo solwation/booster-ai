@@ -2765,6 +2765,15 @@ public sealed partial class MainViewModel : Observable, IDisposable
         StartOne(tab);
     }
 
+    /// <summary>Starts a never-opened tab or reopens a closed/lost tab when picked from a multi-pane terminal picker (#416).</summary>
+    internal void StartOrReopenTab(TabViewModel tab)
+    {
+        if (IsClosingAll || tab.IsClosing || tab.HasOpenTerminal) return;
+        if (tab.CanStart) StartOne(tab, Loc.Format("status.startingTicked", tab.Name.Trim()));
+        else if (tab.CanRestart) Restart(tab, resume: tab.ContinuesOnRestart);
+        else StartOne(tab, Loc.Format("status.startingTicked", tab.Name.Trim()));
+    }
+
     /// <summary>
     /// A session runs: at least one tab is open in its terminal window (#339). Ticking a row that is not open then starts it
     /// (see <see cref="TabViewModel.RequestTick"/>); without one, ticking only changes what the next Start includes.

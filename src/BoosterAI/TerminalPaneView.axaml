@@ -14,19 +14,30 @@
             <Border x:Name="TitleColor" Grid.Column="0" Width="4" Height="20" Margin="0,0,6,0" VerticalAlignment="Center"
                     CornerRadius="{StaticResource RadiusSmall}" Background="{Binding Tab.GroupColorBrush, FallbackValue=Transparent}" />
             <ComboBox x:Name="TabSwitch" Grid.Column="1" Classes="pane-tab-switch quiet" Margin="0,0,6,0"
-                      PlaceholderText="{local:T terminal.pane.pick}" SelectionChanged="OnSwitch"
+                      PlaceholderText="{local:T terminal.pane.pick}" SelectionChanged="OnSwitch" DropDownOpened="OnTabSwitchOpened"
                       ToolTip.Tip="{local:T terminal.pane.switch.tip}" AutomationProperties.Name="{local:T terminal.switch}">
+              <ComboBox.ItemContainerTheme>
+                <ControlTheme TargetType="ComboBoxItem" BasedOn="{StaticResource {x:Type ComboBoxItem}}" x:DataType="local:PaneTabChoice">
+                  <Setter Property="IsEnabled" Value="{Binding IsSelectable}" />
+                </ControlTheme>
+              </ComboBox.ItemContainerTheme>
               <ComboBox.SelectionBoxItemTemplate>
-                <DataTemplate x:DataType="local:TabViewModel">
+                <DataTemplate x:DataType="local:PaneTabChoice">
                   <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
                 </DataTemplate>
               </ComboBox.SelectionBoxItemTemplate>
               <ComboBox.ItemTemplate>
-                <DataTemplate x:DataType="local:TabViewModel">
-                  <Grid ColumnDefinitions="4,*">
-                    <Border Grid.Column="0" Width="4" Height="16" Background="{Binding GroupColorBrush}" CornerRadius="{StaticResource RadiusSmall}" VerticalAlignment="Center" />
-                    <TextBlock Grid.Column="1" Margin="8,0,0,0" Text="{Binding Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-                  </Grid>
+                <DataTemplate x:DataType="local:PaneTabChoice">
+                  <Panel>
+                    <Border Height="1" Background="{DynamicResource BorderBrush}" Margin="0,2" IsVisible="{Binding IsDivider}" />
+                    <TextBlock Text="{Binding Name}" Classes="muted" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" IsVisible="{Binding IsEmpty}" />
+                    <Grid ColumnDefinitions="4,*" IsVisible="{Binding IsTab}" Opacity="{Binding ItemOpacity}">
+                      <Border Grid.Column="0" Width="4" Height="16" Background="{Binding ColorBrush}" Opacity="{Binding StripeOpacity}"
+                              CornerRadius="{StaticResource RadiusSmall}" VerticalAlignment="Center" />
+                      <TextBlock Grid.Column="1" Margin="8,0,0,0" Text="{Binding Name}" Classes.muted="{Binding IsInactive}"
+                                 TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                    </Grid>
+                  </Panel>
                 </DataTemplate>
               </ComboBox.ItemTemplate>
             </ComboBox>

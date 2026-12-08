@@ -51,6 +51,9 @@ public partial class MainWindow
         TerminalPage.BackRequested += CloseTerminalView;
         TerminalPage.SwitchRequested += tab => SwitchPaneTab(0, tab);
         TerminalPage.PaneSwitchRequested += SwitchPaneTab;
+        TerminalPage.PaneClearRequested += ClearPaneTab;
+        TerminalPage.PaneStartInactiveRequested += StartInactiveTabInPane;
+        TerminalPage.PaneTabsRefreshRequested += RefreshTerminalTabPickers;
         TerminalPage.StepRequested += StepTerminalView;
         TerminalPage.ChangeRequested += OnTerminalChangeRequested;
         TerminalPage.RestartRequested += OnTerminalRestartRequested;
@@ -115,6 +118,20 @@ public partial class MainWindow
         var shown = new HashSet<TabViewModel>(_panes.Where(m => m?.Tab is not null).Select(m => m!.Tab!));
         if (extra is not null) shown.Add(extra);
         return _vm.Tabs.Where(t => t.HasOpenTerminal || shown.Contains(t)).ToList();
+    }
+
+    /// <summary>Inactive tabs (not currently open or shown in a pane), listed below the divider in multi-pane pickers (#416).</summary>
+    private IReadOnlyList<TabViewModel> InactiveTerminalTabs(IReadOnlyList<TabViewModel> active)
+    {
+        var set = new HashSet<TabViewModel>(active);
+        return _vm.Tabs.Where(t => !set.Contains(t)).ToList();
+    }
+
+    private void RefreshTerminalTabPickers()
+    {
+        if (!_terminalOpen) return;
+        var active = TerminalTabs();
+        TerminalPage.UpdateTabs(active, InactiveTerminalTabs(active));
     }
 
     private TerminalViewModel CreateTerminalModel(TabViewModel tab)
@@ -219,7 +236,8 @@ public partial class MainWindow
         _terminalOpen = true;
         if (_effectiveLayout.IsMulti && _effectiveLayout.Id == _vm.TerminalLayout && _modelFactory is null)
             PersistTerminalPaneTabs();
-        TerminalPage.ShowLayout(_effectiveLayout, _vm.TerminalLayout, _panes, _focusedPane, TerminalTabs(tab));
+        var initialActive = TerminalTabs(tab);
+        TerminalPage.ShowLayout(_effectiveLayout, _vm.TerminalLayout, _panes, _focusedPane, initialActive, InactiveTerminalTabs(initialActive));
         MainPage.IsVisible = false;
         TerminalPage.IsVisible = true;
         // Enter goes to the agent, never to the main page's default button.
@@ -241,13 +259,15 @@ public partial class MainWindow
         }
     }
 
-    private void PersistTerminalPaneTabs()
+    private void PersistTerminalPaneTabs(int? clearedSlot = null)
     {
         if (!_effectiveLayout.IsMulti) return;
         var current = _panes.Select(m => m?.Tab?.Id).ToList();
         var known = new HashSet<string>(_vm.Tabs.Select(t => t.Id), StringComparer.Ordinal);
         var preferredCount = TerminalLayout.Get(_vm.TerminalLayout).PaneCount;
-        var merged = TerminalLayout.MergeSavedPaneTabs(current, _vm.TerminalPaneTabs, known, preferredCount);
+        var previous = _vm.TerminalPaneTabs.ToList();
+        if (clearedSlot is { } idx && idx >= 0 && idx < previous.Count) previous[idx] = "";
+        var merged = TerminalLayout.MergeSavedPaneTabs(current, previous, known, preferredCount);
         _vm.SetTerminalPaneTabs(merged);
     }
 
@@ -384,7 +404,8 @@ public partial class MainWindow
         }
 
         _effectiveLayout = target;
-        TerminalPage.ShowLayout(_effectiveLayout, _vm.TerminalLayout, _panes, _focusedPane, TerminalTabs());
+        var activeAfter = TerminalTabs();
+        TerminalPage.ShowLayout(_effectiveLayout, _vm.TerminalLayout, _panes, _focusedPane, activeAfter, InactiveTerminalTabs(activeAfter));
         TerminalPage.ResendSize();
         Dispatcher.UIThread.Post(TerminalPage.FocusTerminal, DispatcherPriority.Loaded);
     }
@@ -404,8 +425,9 @@ public partial class MainWindow
         {
             (_panes[paneIndex], _panes[other]) = (_panes[other], _panes[paneIndex]);
             var tabs = TerminalTabs();
-            TerminalPage.UpdatePane(paneIndex, _panes[paneIndex], tabs);
-            TerminalPage.UpdatePane(other, _panes[other], tabs);
+            var inactive = InactiveTerminalTabs(tabs);
+            TerminalPage.UpdatePane(paneIndex, _panes[paneIndex], tabs, inactive);
+            TerminalPage.UpdatePane(other, _panes[other], tabs, inactive);
             TerminalPage.ResendPaneSize(paneIndex);
             TerminalPage.ResendPaneSize(other);
             _focusedPane = paneIndex;
@@ -419,18 +441,44 @@ public partial class MainWindow
         _panes[paneIndex] = CreateTerminalModel(tab);
         _focusedPane = paneIndex;
         var allTabs = TerminalTabs(tab);
+        var inactiveTabs = InactiveTerminalTabs(allTabs);
         if (!_effectiveLayout.IsMulti)
         {
-            TerminalPage.ShowLayout(TerminalLayout.Single, _vm.TerminalLayout, _panes, 0, allTabs);
+            TerminalPage.ShowLayout(TerminalLayout.Single, _vm.TerminalLayout, _panes, 0, allTabs, inactiveTabs);
             TerminalViewOpened?.Invoke(tab);
             Dispatcher.UIThread.Post(TerminalPage.FocusTerminal, DispatcherPriority.Loaded);
             return;
         }
-        TerminalPage.UpdatePane(paneIndex, _panes[paneIndex], allTabs);
-        TerminalPage.UpdateTabs(allTabs);
+        TerminalPage.UpdatePane(paneIndex, _panes[paneIndex], allTabs, inactiveTabs);
+        TerminalPage.UpdateTabs(allTabs, inactiveTabs);
         TerminalPage.ResendPaneSize(paneIndex);
         TerminalPage.SetFocusedPane(paneIndex, focusKeyboard: true);
         PersistTerminalPaneTabs();
+    }
+
+    /// <summary>Clears pane <paramref name="paneIndex"/> to an empty pane without closing its tab (#416).</summary>
+    internal void ClearPaneTab(int paneIndex)
+    {
+        if (!_terminalOpen || !_effectiveLayout.IsMulti || paneIndex < 0 || paneIndex >= _panes.Count) return;
+        if (_panes[paneIndex] is null) return;
+        _panes[paneIndex]!.Dispose();
+        _panes[paneIndex] = null;
+        _focusedPane = paneIndex;
+        var active = TerminalTabs();
+        var inactive = InactiveTerminalTabs(active);
+        TerminalPage.UpdatePane(paneIndex, null, active, inactive);
+        TerminalPage.UpdateTabs(active, inactive);
+        TerminalPage.SetFocusedPane(paneIndex, focusKeyboard: true);
+        PersistTerminalPaneTabs(clearedSlot: paneIndex);
+    }
+
+    /// <summary>Ticks an inactive tab, starts it up and shows it directly in pane <paramref name="paneIndex"/> (#416).</summary>
+    internal void StartInactiveTabInPane(int paneIndex, TabViewModel tab)
+    {
+        if (!_terminalOpen || !_effectiveLayout.IsMulti || !_vm.Tabs.Contains(tab) || paneIndex < 0 || paneIndex >= _panes.Count) return;
+        if (!tab.Enabled) tab.Enabled = true;
+        if (!tab.HasOpenTerminal) _vm.StartOrReopenTab(tab);
+        SwitchPaneTab(paneIndex, tab);
     }
 
     /// <summary>Back to the main page; every pane's CLI gets its terminal's own size back.</summary>
@@ -492,11 +540,12 @@ public partial class MainWindow
         if (changed)
         {
             var tabs = TerminalTabs();
-            for (var i = 0; i < _panes.Count; i++) TerminalPage.UpdatePane(i, _panes[i], tabs);
+            var inactive = InactiveTerminalTabs(tabs);
+            for (var i = 0; i < _panes.Count; i++) TerminalPage.UpdatePane(i, _panes[i], tabs, inactive);
         }
         else
         {
-            TerminalPage.UpdateTabs(TerminalTabs());
+            RefreshTerminalTabPickers();
         }
     }
 

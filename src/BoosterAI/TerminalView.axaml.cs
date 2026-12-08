@@ -88,6 +88,9 @@ public partial class TerminalView : UserControl
     internal event Action? FullScreenRequested;
     internal event Action<TabViewModel>? SwitchRequested;
     internal event Action<int, TabViewModel>? PaneSwitchRequested;
+    internal event Action<int>? PaneClearRequested;
+    internal event Action<int, TabViewModel>? PaneStartInactiveRequested;
+    internal event Action? PaneTabsRefreshRequested;
     /// <summary>The previous (-1) or next (+1) tab with a terminal was asked for by its shortcut (1-pane mode).</summary>
     internal event Action<int>? StepRequested;
     internal event Action<TabViewModel>? OpenInTerminalRequested;
@@ -128,7 +131,7 @@ public partial class TerminalView : UserControl
         ShowLayout(TerminalLayout.Single, _preferredLayoutId, model is null ? [] : [model], 0, tabs);
 
     /// <summary>Shows <paramref name="models"/> arranged in <paramref name="effective"/> layout; empty stops the view.</summary>
-    internal void ShowLayout(TerminalLayoutSpec effective, string preferredId, IReadOnlyList<TerminalViewModel?> models, int focusedIndex, IReadOnlyList<TabViewModel> tabs)
+    internal void ShowLayout(TerminalLayoutSpec effective, string preferredId, IReadOnlyList<TerminalViewModel?> models, int focusedIndex, IReadOnlyList<TabViewModel> tabs, IReadOnlyList<TabViewModel>? inactiveTabs = null)
     {
         ClearInputSubscriptions();
         _preferredLayoutId = TerminalLayout.Normalize(preferredId);
@@ -190,7 +193,7 @@ public partial class TerminalView : UserControl
         {
             var m = i < models.Count ? models[i] : null;
             TrackInput(m);
-            _paneViews[i].Show(m, tabs);
+            _paneViews[i].Show(m, tabs, inactiveTabs);
             _paneViews[i].IsPaneFocused = i == _focusedPaneIndex;
         }
         DataContext = _focusedPaneIndex < models.Count ? models[_focusedPaneIndex] : null;
@@ -201,7 +204,7 @@ public partial class TerminalView : UserControl
     }
 
     /// <summary>Updates the switcher lists across the view without disrupting active panes.</summary>
-    internal void UpdateTabs(IReadOnlyList<TabViewModel> tabs)
+    internal void UpdateTabs(IReadOnlyList<TabViewModel> tabs, IReadOnlyList<TabViewModel>? inactiveTabs = null)
     {
         if (!_effectiveLayout.IsMulti)
         {
@@ -214,15 +217,15 @@ public partial class TerminalView : UserControl
             finally { _switching = false; }
             return;
         }
-        foreach (var pane in _paneViews) pane.UpdateTabs(tabs);
+        foreach (var pane in _paneViews) pane.UpdateTabs(tabs, inactiveTabs);
     }
 
     /// <summary>Updates one pane's model in place (e.g. after a tab switch or swap) and keeps the shared timer's input hooks in sync.</summary>
-    internal void UpdatePane(int index, TerminalViewModel? model, IReadOnlyList<TabViewModel> tabs)
+    internal void UpdatePane(int index, TerminalViewModel? model, IReadOnlyList<TabViewModel> tabs, IReadOnlyList<TabViewModel>? inactiveTabs = null)
     {
         if (!_effectiveLayout.IsMulti || index < 0 || index >= _paneViews.Count) return;
         var old = _paneViews[index].Model;
-        _paneViews[index].Show(model, tabs);
+        _paneViews[index].Show(model, tabs, inactiveTabs);
         if (old is not null && !_paneViews.Any(p => ReferenceEquals(p.Model, old))) UntrackInput(old);
         TrackInput(model);
         if (index == _focusedPaneIndex) DataContext = model;
@@ -282,6 +285,9 @@ public partial class TerminalView : UserControl
             var pane = new TerminalPaneView { PaneIndex = i };
             pane.FocusRequested += OnPaneFocusRequested;
             pane.SwitchRequested += (p, tab) => PaneSwitchRequested?.Invoke(p.PaneIndex, tab);
+            pane.ClearRequested += p => PaneClearRequested?.Invoke(p.PaneIndex);
+            pane.StartInactiveRequested += (p, tab) => PaneStartInactiveRequested?.Invoke(p.PaneIndex, tab);
+            pane.TabsRefreshRequested += _ => PaneTabsRefreshRequested?.Invoke();
             pane.ChangeRequested += (_, tab) => ChangeRequested?.Invoke(tab);
             pane.RestartRequested += (_, tab) => RestartRequested?.Invoke(tab);
             pane.OpenInTerminalRequested += (_, tab) => OpenInTerminalRequested?.Invoke(tab);

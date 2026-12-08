@@ -66,14 +66,17 @@ public partial class TerminalPaneView : UserControl
 
     internal event Action<TerminalPaneView>? FocusRequested;
     internal event Action<TerminalPaneView, TabViewModel>? SwitchRequested;
+    internal event Action<TerminalPaneView>? ClearRequested;
+    internal event Action<TerminalPaneView, TabViewModel>? StartInactiveRequested;
+    internal event Action<TerminalPaneView>? TabsRefreshRequested;
     internal event Action<TerminalPaneView, TabViewModel>? ChangeRequested;
     internal event Action<TerminalPaneView, TabViewModel>? RestartRequested;
     internal event Action<TerminalPaneView, TabViewModel>? OpenInTerminalRequested;
     internal event Action? CloseRequested;
     internal event Action? ShortcutsRequested;
 
-    /// <summary>Binds this pane to <paramref name="model"/> (or null for an empty pane) with <paramref name="tabs"/> in its picker.</summary>
-    internal void Show(TerminalViewModel? model, IReadOnlyList<TabViewModel> tabs)
+    /// <summary>Binds this pane to <paramref name="model"/> (or null for an empty pane) with active and optional inactive tabs in its picker.</summary>
+    internal void Show(TerminalViewModel? model, IReadOnlyList<TabViewModel> tabs, IReadOnlyList<TabViewModel>? inactiveTabs = null)
     {
         _model = model;
         DataContext = model;
@@ -87,7 +90,7 @@ public partial class TerminalPaneView : UserControl
         EmptyState.IsVisible = !hasModel;
         // #406: quiet at rest when a tab is shown (only its name appears beside the colour stripe); empty panes keep the frame visible so the picker stands out.
         TabSwitch.Classes.Set("quiet", hasModel);
-        UpdateTabs(tabs);
+        UpdateTabs(tabs, inactiveTabs);
         if (model is not null)
         {
             AutomationProperties.SetName(Canvas, Loc.Format("terminal.name", model.Title));
@@ -95,13 +98,14 @@ public partial class TerminalPaneView : UserControl
         }
     }
 
-    internal void UpdateTabs(IReadOnlyList<TabViewModel> tabs)
+    internal void UpdateTabs(IReadOnlyList<TabViewModel> tabs, IReadOnlyList<TabViewModel>? inactiveTabs = null)
     {
         _switching = true;
         try
         {
-            TabSwitch.ItemsSource = tabs;
-            TabSwitch.SelectedItem = _model?.Tab;
+            var choices = PaneTabChoice.BuildChoices(tabs, inactiveTabs ?? []);
+            TabSwitch.ItemsSource = choices;
+            TabSwitch.SelectedItem = _model?.Tab is { } current ? choices.FirstOrDefault(c => c.Tab == current) : null;
         }
         finally { _switching = false; }
     }
@@ -151,10 +155,30 @@ public partial class TerminalPaneView : UserControl
         || ReferenceEquals(v, Messages) || Messages.IsVisualAncestorOf(v)
         || ReferenceEquals(v, OpenInTerminal) || OpenInTerminal.IsVisualAncestorOf(v);
 
+    private void OnTabSwitchOpened(object? sender, EventArgs e) => TabsRefreshRequested?.Invoke(this);
+
     private void OnSwitch(object? sender, SelectionChangedEventArgs e)
     {
-        if (_switching || TabSwitch.SelectedItem is not TabViewModel tab || tab == _model?.Tab) return;
-        SwitchRequested?.Invoke(this, tab);
+        if (_switching || TabSwitch.SelectedItem is not PaneTabChoice choice || !choice.IsSelectable) return;
+        if (choice.IsEmpty)
+        {
+            if (_model is null)
+            {
+                _switching = true;
+                try { TabSwitch.SelectedItem = null; }
+                finally { _switching = false; }
+                return;
+            }
+            ClearRequested?.Invoke(this);
+            return;
+        }
+        if (choice.IsInactive && choice.Tab is { } inactive)
+        {
+            StartInactiveRequested?.Invoke(this, inactive);
+            return;
+        }
+        if (choice.Tab is { } tab && tab != _model?.Tab)
+            SwitchRequested?.Invoke(this, tab);
     }
 
     private void OnUsageTipOpening(object? sender, CancelRoutedEventArgs e)
@@ -275,5 +299,42 @@ public partial class TerminalPaneView : UserControl
     private void OnOpenInTerminal(object? sender, RoutedEventArgs e)
     {
         if (_model?.Tab is { } tab) OpenInTerminalRequested?.Invoke(this, tab);
+    }
+}
+
+/// <summary>
+/// One entry in a multi-pane terminal's tab picker (#416): an active tab, an "Empty pane" choice,
+/// a non-selectable visual divider, or an inactive tab that ticks and starts when picked.
+/// </summary>
+public sealed class PaneTabChoice
+{
+    public enum Kind { Active, Empty, Divider, Inactive }
+
+    public Kind ItemKind { get; init; }
+    public TabViewModel? Tab { get; init; }
+    public string Name { get; init; } = "";
+    public Avalonia.Media.IBrush ColorBrush { get; init; } = Avalonia.Media.Brushes.Transparent;
+    public bool IsTab => Tab is not null;
+    public bool IsActive => ItemKind == Kind.Active;
+    public bool IsEmpty => ItemKind == Kind.Empty;
+    public bool IsDivider => ItemKind == Kind.Divider;
+    public bool IsInactive => ItemKind == Kind.Inactive;
+    public bool IsSelectable => ItemKind != Kind.Divider;
+    public double ItemOpacity => IsInactive ? 0.55 : 1.0;
+    public double StripeOpacity => IsInactive ? 0.45 : 1.0;
+
+    public static IReadOnlyList<PaneTabChoice> BuildChoices(IReadOnlyList<TabViewModel> activeTabs, IReadOnlyList<TabViewModel> inactiveTabs)
+    {
+        var list = new List<PaneTabChoice>(activeTabs.Count + inactiveTabs.Count + 2);
+        foreach (var tab in activeTabs)
+            list.Add(new PaneTabChoice { ItemKind = Kind.Active, Tab = tab, Name = tab.Name, ColorBrush = tab.GroupColorBrush });
+        list.Add(new PaneTabChoice { ItemKind = Kind.Empty, Name = Loc.Get("terminal.pane.empty.pick") });
+        if (inactiveTabs.Count > 0)
+        {
+            list.Add(new PaneTabChoice { ItemKind = Kind.Divider });
+            foreach (var tab in inactiveTabs)
+                list.Add(new PaneTabChoice { ItemKind = Kind.Inactive, Tab = tab, Name = tab.Name, ColorBrush = tab.GroupColorBrush });
+        }
+        return list;
     }
 }
