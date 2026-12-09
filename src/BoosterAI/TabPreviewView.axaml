@@ -1,0 +1,37 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="using:BoosterAI"
+             x:Class="BoosterAI.TabPreviewView" x:DataType="local:TabViewModel">
+  <!-- #429: a tab row's hover preview: the tab's header as in the status popup, a scaled-down copy of its latest screen (or why
+       there is none yet) and a hint that a click opens the whole CLI window. Read-only: it never takes focus or input. -->
+  <Border Classes="peek-surface preview-surface">
+    <StackPanel Spacing="10" MinWidth="360">
+      <Grid ColumnDefinitions="4,*">
+        <Border Grid.Column="0" Background="{Binding GroupColorBrush}" CornerRadius="{StaticResource RadiusSmall}" />
+        <StackPanel Grid.Column="1" Spacing="3" Margin="10,0,0,0">
+          <TextBlock x:Name="PreviewTitle" Classes="sectionhead" Text="{Binding Name}" TextTrimming="CharacterEllipsis" MaxWidth="600" HorizontalAlignment="Left" />
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <local:AgentIcon Cli="{Binding Llm}" Width="14" Height="14" VerticalAlignment="Center" />
+            <TextBlock Classes="caption detail-value" Text="{Binding PeekAgentName}" VerticalAlignment="Center" />
+            <TextBlock Classes="muted caption" Text="·" VerticalAlignment="Center" IsVisible="{Binding PeekHasModel}" />
+            <TextBlock Classes="caption detail-value" Text="{Binding PeekModelText}" MaxWidth="210" TextTrimming="CharacterEllipsis"
+                       VerticalAlignment="Center" IsVisible="{Binding PeekHasModel}" />
+          </StackPanel>
+          <TextBlock Classes="path" Text="{Binding NameTip}" MaxWidth="600" HorizontalAlignment="Left" />
+        </StackPanel>
+      </Grid>
+      <Border x:Name="Screen" Classes="preview-screen">
+        <Panel>
+          <local:TerminalCanvas x:Name="Canvas" Preview="True" HorizontalAlignment="Left" VerticalAlignment="Top" />
+          <TextBlock x:Name="Placeholder" Classes="body-small muted" TextWrapping="Wrap" TextAlignment="Center" MaxWidth="320"
+                     HorizontalAlignment="Center" VerticalAlignment="Center" Margin="12,24" IsVisible="False" />
+        </Panel>
+      </Border>
+      <StackPanel x:Name="Hint" Orientation="Horizontal" Spacing="6">
+        <Path Data="{StaticResource FullScreenIcon}" Width="16" Height="16" Stretch="None" StrokeThickness="1.5" StrokeLineCap="Round"
+              StrokeJoin="Round" Stroke="{DynamicResource LinkBrush}" VerticalAlignment="Center" />
+        <TextBlock x:Name="HintText" Classes="caption preview-hint" Text="{local:T tab.preview.open}" VerticalAlignment="Center" />
+      </StackPanel>
+    </StackPanel>
+  </Border>
+</UserControl>

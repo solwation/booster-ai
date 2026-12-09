@@ -272,9 +272,17 @@
               <!-- Keyboard (#156): Alt+Up/Down moves the focused row (KeyDown), and the row menu offers the row's actions,
                    also from the row's ⋯ button (#196). A click on a free part of a live row, or Enter on it, shows its
                    terminal tab (#253); the row's controls keep their own clicks. -->
-              <Border Classes="row" Classes.show-terminal="{Binding CanShowTerminal}" Classes.active-tab="{Binding IsActiveTab}" DragDrop.AllowDrop="True" DragDrop.DragOver="OnTabDragOver"
+              <!-- #429: hovering a free part of a running tab's row (its name included) shows a preview of the tab's screen and says that a
+                   click opens the CLI window. A tooltip, so it opens after the usual delay, closes when the pointer leaves the row and
+                   gives way to the row's controls' own tips and the status popup (only one tooltip is ever open); the opening is
+                   cancelled for a tab without a terminal (OnRowPreviewOpening). -->
+              <Border Classes="row" Classes.show-terminal="{Binding CanShowTerminal}" Classes.opens-terminal="{Binding OpensTerminal}" Classes.active-tab="{Binding IsActiveTab}" DragDrop.AllowDrop="True" DragDrop.DragOver="OnTabDragOver"
                       DragDrop.DragLeave="OnTabDragLeave" DragDrop.Drop="OnTabDrop" KeyDown="OnRowKeyDown"
-                      PointerPressed="OnRowPointerPressed" PointerReleased="OnRowPointerReleased">
+                      PointerPressed="OnRowPointerPressed" PointerReleased="OnRowPointerReleased"
+                      ToolTip.ToolTipOpening="OnRowPreviewOpening" ToolTip.ShowDelay="500">
+                <ToolTip.Tip>
+                  <ToolTip Classes="output preview"><local:TabPreviewView /></ToolTip>
+                </ToolTip.Tip>
                 <Border.ContextMenu>
                   <ContextMenu Closed="OnRowMenuClosed">
                     <MenuItem Header="{local:T subtab.create}" Click="OnAddSubTab" />
@@ -324,7 +332,7 @@
                   <!-- project-cell (#367): a click here on a running tab opens its terminal inside BoosterAI. -->
                   <Grid Grid.Column="3" Classes="project-cell" Background="Transparent" ColumnDefinitions="*,Auto,Auto" VerticalAlignment="Center" Margin="0,0,10,0">
                     <TextBlock Grid.Column="0" Classes="name" Text="{Binding Name}" IsVisible="{Binding ShowProjectName}" Opacity="{Binding RowOpacity}"
-                               VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding NameTip}" />
+                               VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding RowNameTip}" />
                     <TextBox Grid.Column="0" Classes="inline name" Text="{Binding Name}" IsVisible="{Binding ShowSubTabName}" Opacity="{Binding RowOpacity}"
                              Watermark="{local:T col.tabname}" ToolTip.Tip="{Binding NameTip}" MinWidth="30"
                              AutomationProperties.HelpText="{Binding SubTabOfName}" />

@@ -51,9 +51,12 @@ public sealed class TerminalViewModel : Observable, IDisposable
     /// <param name="open">The tab's mirror, or null when it has none (<see cref="TabSession.Mirror"/>); asked again once a second and at a new stream.</param>
     /// <param name="clock">Milliseconds on a monotonic clock (tests replace it).</param>
     /// <param name="pasteFolder">Where pasted images are saved for an agent that takes their path (<see cref="ClipboardPaste.Folder"/>); null: none.</param>
-    public TerminalViewModel(TabViewModel? tab, Func<TabMirror?> open, Func<long>? clock = null, Func<string?>? pasteFolder = null)
+    /// <param name="scrollback">Lines the emulator keeps above the screen (a row's hover preview, #429, keeps none).</param>
+    public TerminalViewModel(TabViewModel? tab, Func<TabMirror?> open, Func<long>? clock = null, Func<string?>? pasteFolder = null,
+        int scrollback = TerminalEmulator.DefaultScrollback)
     {
         Tab = tab;
+        Emulator = new TerminalEmulator(scrollback: scrollback);
         if (tab is not null) tab.PropertyChanged += OnTabChanged;
         _open = open;
         _pasteFolder = pasteFolder ?? (() => tab?.Session is { } session && tab.TrackId is { } id ? ClipboardPaste.Folder(session.Directory, id) : null);
@@ -67,8 +70,15 @@ public sealed class TerminalViewModel : Observable, IDisposable
     public static TerminalViewModel For(TabViewModel tab) =>
         new(tab, () => tab.Session is { } session && tab.TrackId is { } id ? session.Mirror(id) : null);
 
+    /// <summary>
+    /// A read-only follower of <paramref name="tab"/>'s mirror for the row's hover preview (#429): no scrollback, and it never sets the
+    /// CLI's size (<see cref="OwnsSize"/> stays off) or types; like any late view it may ask for one redraw when the file was cut.
+    /// </summary>
+    public static TerminalViewModel Preview(TabViewModel tab) =>
+        new(tab, () => tab.Session is { } session && tab.TrackId is { } id ? session.Mirror(id) : null, scrollback: 0);
+
     public TabViewModel? Tab { get; }
-    public TerminalEmulator Emulator { get; } = new();
+    public TerminalEmulator Emulator { get; }
 
     public string Title => Tab?.Name.Trim() ?? "";
     public string AgentText => Tab is null ? "" : Loc.Display("llm", Tab.Llm);

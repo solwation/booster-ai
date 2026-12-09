@@ -216,6 +216,21 @@
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="BorderThickness" Value="0" />
   </Style>
+  <!-- #429: the row's hover preview: the tab's screen on the terminal's own background, and the click hint in the accent colour. -->
+  <Style Selector="Border.preview-screen">
+    <Setter Property="Background" Value="{DynamicResource BackgroundBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{StaticResource RadiusMedium}" />
+    <Setter Property="Padding" Value="8,6" />
+    <Setter Property="ClipToBounds" Value="True" />
+    <Setter Property="MinHeight" Value="72" />
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+  </Style>
+  <Style Selector="TextBlock.preview-hint">
+    <Setter Property="Foreground" Value="{DynamicResource LinkBrush}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
   <!-- The popup's own surface (StatusPeekView draws it: opaque, edge, shadow). -->
   <Style Selector="Border.peek-surface">
     <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
@@ -572,7 +587,8 @@
     <Setter Property="Margin" Value="0,0,0,2" />
     <Setter Property="MinHeight" Value="52" />
   </Style>
-  <Style Selector="Border.row:pointerover">
+  <!-- .hot: as under the pointer, for screenshots of the hover preview (#429). -->
+  <Style Selector="Border.row:pointerover, Border.row.hot">
     <Setter Property="Background" Value="{DynamicResource RowHoverBrush}" />
   </Style>
   <!-- The active tab (#302, #320): the row whose terminal tab has the keyboard focus gets an accent tint, a thin inset
@@ -596,6 +612,11 @@
   </Style>
   <Style Selector="Border.row.show-terminal Grid.agent-status">
     <Setter Property="Cursor" Value="Arrow" />
+  </Style>
+  <!-- #429: a click on a running tab's Project cell opens its CLI window inside BoosterAI on every platform (#367): the hand says so
+       there too, where the rest of the row has no click (Linux, or Windows without Show in terminal). -->
+  <Style Selector="Border.row.opens-terminal Grid.project-cell">
+    <Setter Property="Cursor" Value="Hand" />
   </Style>
   <Style Selector="Border.row.drop-before">
     <Setter Property="BorderBrush" Value="{DynamicResource SystemAccentColor}" />

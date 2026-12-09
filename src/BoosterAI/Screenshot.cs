@@ -8,7 +8,7 @@ using Avalonia.Threading;
 namespace BoosterAI;
 
 /// <summary>
-/// <c>--screenshot file.png [--window main|local-model|local-models|close|settings|install|import|restart|remove-project|close-tab|exit|alias|wsl-shutdown|wsl-restart|limit-reset|switch|handoff|resume|switch-unknown|auto-switch|memory-reclaim|agent-yolo|wsl|unsaved|setup|releases|uninstall] [--theme light|dark] [--config file.json] [--fake-update [manual:]0.3.0] [--fake-update-phase downloading|unknown-size|stalled|installing|restarting|failed|network|done|not-applied] [--fake-status [error:]text] [--fake-denied] [--fake-changed] [--fake-restartable N] [--fake-peek [N]] [--fake-peek-pinned] [--fake-show-unknown] [--fake-setup [cli|wsl|alias]] [--fake-long-status] [--check-clipping] [--fake-agent-list [N]] [--fake-command-list [N]] [--fake-new-subtab] [--fake-row-menu [N]] [--fake-rename [N]] [--fake-memory-reclaim gradual|dropcache|disabled|other|old|unknown] [--fake-limits] [--fake-limit-change [seconds]] [--fake-quota] [--fake-dots] [--fake-resources] [--fake-channel status|question|answered|cancelled|stale-status] [--fake-save-notice] [--fake-credits [reset]] [--fake-balance] [--fake-approval] [--fake-focus] [--fake-restarting] [--fake-wsl-down] [--fake-usage-history] [--fake-usage-view [N]] [--fake-chart-hover F] [--fake-terminal-switch] [--fake-paste-notice] [--fake-agent-menu] [--fake-context waiting|question|confirm] [--fake-terminal-layout id] [--fake-layout-menu] [--fake-shortcuts] [--fake-fullscreen] [--fake-titlebar] [--anim-time ms]</c>:
+/// <c>--screenshot file.png [--window main|local-model|local-models|close|settings|install|import|restart|remove-project|close-tab|exit|alias|wsl-shutdown|wsl-restart|limit-reset|switch|handoff|resume|switch-unknown|auto-switch|memory-reclaim|agent-yolo|wsl|unsaved|setup|releases|uninstall] [--theme light|dark] [--config file.json] [--fake-update [manual:]0.3.0] [--fake-update-phase downloading|unknown-size|stalled|installing|restarting|failed|network|done|not-applied] [--fake-status [error:]text] [--fake-denied] [--fake-changed] [--fake-restartable N] [--fake-peek [N]] [--fake-peek-pinned] [--fake-show-unknown] [--fake-setup [cli|wsl|alias]] [--fake-long-status] [--check-clipping] [--fake-agent-list [N]] [--fake-command-list [N]] [--fake-new-subtab] [--fake-row-menu [N]] [--fake-rename [N]] [--fake-memory-reclaim gradual|dropcache|disabled|other|old|unknown] [--fake-limits] [--fake-limit-change [seconds]] [--fake-quota] [--fake-dots] [--fake-resources] [--fake-channel status|question|answered|cancelled|stale-status] [--fake-save-notice] [--fake-credits [reset]] [--fake-balance] [--fake-approval] [--fake-focus] [--fake-restarting] [--fake-wsl-down] [--fake-usage-history] [--fake-usage-view [N]] [--fake-chart-hover F] [--fake-terminal-switch] [--fake-paste-notice] [--fake-agent-menu] [--fake-context waiting|question|confirm] [--fake-terminal-layout id] [--fake-layout-menu] [--fake-shortcuts] [--fake-fullscreen] [--fake-titlebar] [--fake-thumbnail [N]] [--fake-thumbnail-state starting|empty|nomirror] [--anim-time ms]</c>:
 /// renders a window with Avalonia's headless Skia platform. Nothing is shown on the desktop and no
 /// focus changes. The window frame (title bar) is not drawn; only the client area.
 /// </summary>
@@ -444,9 +444,25 @@ internal static class Screenshot
         }
         // --fake-fullscreen (#404): puts the main window into borderless fullscreen (hiding any custom title bar and showing the top-right exit-fullscreen button).
         if (o.FakeFullScreen && window is MainWindow fullWindow) fullWindow.SetFullScreen(true);
+        // --fake-thumbnail [N] (#429): the Nth running or failed sample tab (as for --fake-peek) is hovered: its row highlighted and its
+        // preview open, showing the invented agent screen through the real emulator; --fake-thumbnail-state starting|empty|nomirror shows
+        // the preview of a starting tab, of a blank screen or of a tab without a mirror instead. No tab is read.
+        TabViewModel? thumbTab = null;
+        var thumbArgs = Environment.GetCommandLineArgs();
+        if (thumbArgs.Contains("--fake-thumbnail") && vm.ShowSamplePeek(int.TryParse(Value(thumbArgs, "--fake-thumbnail"), out var thumbRow) ? thumbRow : 0) is { } thumbFound)
+        {
+            thumbTab = thumbFound;
+            var state = Value(thumbArgs, "--fake-thumbnail-state");
+            thumbTab.Track ??= new TabTrack("/sample/tab-lib.sh", "/sample", "sample-preview");
+            TerminalThumbnail.SampleModels = t => TerminalViewModel.Sample(t, noMirror: state == "nomirror",
+                recording: state == "empty" ? [] : null, loading: state == "starting" ? "starting" : null);
+        }
         try
         {
         Dispatcher.UIThread.RunJobs();
+        if (thumbTab is not null)
+            foreach (var hotRow in window.GetVisualDescendants().OfType<Border>().Where(b => b.Classes.Contains("row") && b.DataContext == thumbTab))
+                hotRow.Classes.Add("hot");
         // --fake-box-hover [N] / --fake-box-focus [N] (#317, #406, #407): in the main list, the quiet boxes of the Nth visible row show
         // their frame and chevron as under the pointer (all three boxes) or with keyboard focus (the Model box); in multi-pane terminal
         // mode, the Nth visible pane's quiet tab switcher and agent/model button do; in 1-pane terminal mode, the agent/model button does.
@@ -527,6 +543,7 @@ internal static class Screenshot
         else if (o.FakeCommandList is { } commandRow)
             WithOpenList(window, frame, window.GetVisualDescendants().OfType<ComboBox>().Where(c => c.Classes.Contains("start-command") && c.IsEffectivelyVisible).ElementAt(commandRow), "start command list").Save(o.File);
         // --fake-row-menu [N]: the Nth visible row's ⋯ menu open (default: the --fake-new-subtab row, else the first).
+        else if (thumbTab is not null && window is MainWindow previewOwner) WithRowPreview(previewOwner, frame, thumbTab).Save(o.File);
         else if (o.FakeRowMenu is { } menuRow)
             WithRowMenu(window, frame, menuRow >= 0 ? menuRow : newSubTab is not null ? vm.VisibleTabs.ToList().IndexOf(newSubTab) : 0).Save(o.File);
         else frame.Save(o.File);
@@ -882,10 +899,43 @@ internal static class Screenshot
         return popupFrame;
     }
 
+    /// <summary>--fake-thumbnail (#429): the row's hover preview opened as the pointer opens it, drawn onto the frame below the row.</summary>
+    private static Bitmap WithRowPreview(MainWindow window, Bitmap frame, TabViewModel tab)
+    {
+        var row = window.GetVisualDescendants().OfType<Border>().First(b => b.Classes.Contains("row") && b.DataContext == tab);
+        if (!window.PreviewAllowed(row)) throw new InvalidOperationException("The row's preview would not open");
+        var tip = (ToolTip)ToolTip.GetTip(row)!;
+        ToolTip.SetIsOpen(row, true);
+        for (var i = 0; i < 3; i++)
+        {
+            Thread.Sleep(30);
+            Dispatcher.UIThread.RunJobs();
+            AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+        }
+        if (!tip.IsVisible || tip.Bounds.Width <= 0) throw new InvalidOperationException("The row's preview did not open");
+        tip.Transitions = null;
+        tip.Opacity = 1;
+        tip.UpdateLayout();
+        var size = tip.Bounds.Size;
+        var popupFrame = new RenderTargetBitmap(new PixelSize((int)Math.Ceiling(size.Width), (int)Math.Ceiling(size.Height)), frame.Dpi);
+        popupFrame.Render(tip);
+        // Where a pointer over the row's name would open it: just below the pointer.
+        var at = row.TranslatePoint(new Point(140, row.Bounds.Height - 6), window) ?? default;
+        var x = Math.Max(8, Math.Min(at.X, window.ClientSize.Width - size.Width - 8));
+        var y = Math.Max(8, Math.Min(at.Y, window.ClientSize.Height - size.Height - 8));
+        var result = new RenderTargetBitmap(frame.PixelSize, frame.Dpi);
+        using (var ctx = result.CreateDrawingContext())
+        {
+            ctx.DrawImage(frame, new Rect(frame.Size));
+            ctx.DrawImage(popupFrame, new Rect(new Point(x, y), size));
+        }
+        return result;
+    }
+
     private static Bitmap WithStatusPopup(Window window, Bitmap frame, TabViewModel tab)
     {
         var target = window.GetVisualDescendants().OfType<Control>()
-            .First(c => c.DataContext == tab && ToolTip.GetTip(c) is ToolTip);
+            .First(c => c.DataContext == tab && ToolTip.GetTip(c) is ToolTip { Content: StatusPeekView });
         var tip = (ToolTip)ToolTip.GetTip(target)!;
         // An exit with an error is shown as the click opens it, with ↻ as the primary action (#153).
         // So is a tab on credits with a reset left (#293), with its "Använd reset".

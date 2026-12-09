@@ -604,6 +604,7 @@ public sealed partial class TabViewModel : Observable
             SetChannel(TabChannelState.Empty);
             SaveNotice = null;
             RaiseRemoveSubTab();
+            RaisePreview();
             (Parent ?? this).GroupChanged();
         }
     }
@@ -636,10 +637,16 @@ public sealed partial class TabViewModel : Observable
         _state = null;
         foreach (var n in new[] { nameof(HasStatus), nameof(UsageOpacity), nameof(IsRunning), nameof(IsAlive), nameof(OpenTip), nameof(WillStart), nameof(StatusText), nameof(StatusBrush) }) Raise(n);
         RaiseRestart();
+        RaisePreview();
     }
 
     public bool HasStatus => _state is not null;
     internal bool HasOpenTerminal => Track is not null && _state is not null and not (TabState.Closed or TabState.Lost);
+    /// <summary>
+    /// A click on the row's Project cell opens the tab's CLI window inside BoosterAI (#367): its hand cursor and its hover preview of
+    /// the tab's screen (#429) follow this.
+    /// </summary>
+    public bool OpensTerminal => HasOpenTerminal;
     public bool IsRunning => _state is TabState.Running;
     /// <summary>The tab has a terminal tab to switch to (#213): its shell lives, even when the CLI in it has ended.</summary>
     public bool CanShowTerminal => TerminalFocus.Supported && CanShowTerminalState;
@@ -1369,6 +1376,7 @@ public sealed partial class TabViewModel : Observable
             ClipboardPaste.Delete(session.Directory, trackId);
         foreach (var n in new[] { nameof(HasStatus), nameof(UsageOpacity), nameof(IsRunning), nameof(IsStarting), nameof(CanShowTerminal), nameof(ShowTerminalHelp), nameof(IsAlive), nameof(OpenTip), nameof(WillStart), nameof(Activity), nameof(StatusText), nameof(StatusTip), nameof(StatusBrush),
             nameof(IsExitError), nameof(PeekLimitMissing), nameof(HasPeekLimitMissing) }) Raise(n);
+        RaisePreview();
         RaiseRemoveSubTab();
         RaiseRestart();
         (Parent ?? this).GroupChanged();

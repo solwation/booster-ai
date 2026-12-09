@@ -105,6 +105,18 @@ public sealed partial class TabViewModel
     /// <summary>The name's tooltip: the folder, and on the active tab a line that says so.</summary>
     public string NameTip => IsActiveTab ? Directory + "\n" + Loc.Get("tab.active.tip") : Directory;
 
+    /// <summary>
+    /// The project name's own tooltip: none while the row's hover preview shows the tab (#429), which has the folder in its header,
+    /// so the name, the largest part of the cell a click opens the tab from, shows the preview too.
+    /// </summary>
+    public string? RowNameTip => OpensTerminal ? null : NameTip;
+
+    internal void RaisePreview()
+    {
+        Raise(nameof(OpensTerminal));
+        Raise(nameof(RowNameTip));
+    }
+
     internal void SetFocused(bool focused)
     {
         if (_focused == focused) return;
@@ -127,6 +139,7 @@ public sealed partial class TabViewModel
         Raise(nameof(IsActiveTab));
         Raise(nameof(IsTyping));
         Raise(nameof(NameTip));
+        Raise(nameof(RowNameTip));
     }
 }
 

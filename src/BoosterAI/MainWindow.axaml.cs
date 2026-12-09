@@ -492,6 +492,20 @@ public partial class MainWindow : ZoomableWindow
     }
 
     /// <summary>
+    /// The row's hover preview (#429) opens only for a tab with a terminal to show and never over the row's other popups: not while
+    /// the status popup a click or key opened is up, the row menu is open, the row is renamed or pressed, or all tabs close.
+    /// </summary>
+    private void OnRowPreviewOpening(object? sender, CancelRoutedEventArgs e)
+    {
+        if (!ReferenceEquals(e.Source, sender)) return;
+        if (!PreviewAllowed(sender as Border)) e.Cancel = true;
+    }
+
+    internal bool PreviewAllowed(Border? row) =>
+        row is { DataContext: TabViewModel { OpensTerminal: true, IsRenaming: false } } && !_vm.IsClosingAll && _statusPeek?.IsOpen != true
+        && row.ContextMenu?.IsOpen != true && _rowPress is null;
+
+    /// <summary>
     /// Whether <paramref name="source"/> is a free part of <paramref name="row"/> (#253): the row's background, name or other
     /// plain text. Its controls keep their own clicks: buttons (status, Start, ↻, Continue, folder, ×, the question badge, ⋯),
     /// the tick, the lists, the subtab's name box, the grip, the usage meters and the agent's status line. Anything in a popup

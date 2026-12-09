@@ -57,8 +57,50 @@ public sealed class TerminalCanvas : Control
             _scroll = 0;
             _anchor = _extent = null;
             _drawnVersion = -1;
+            if (_preview) InvalidateMeasure();
             InvalidateVisual();
         }
+    }
+
+    /// <summary>
+    /// A read-only miniature for a row's hover preview (#429): no focus, input or cursor; it draws only the screen's rows with content,
+    /// scaled down (<see cref="TerminalThumbnail.Layout"/>), and sizes itself to them.
+    /// </summary>
+    public bool Preview
+    {
+        get => _preview;
+        set
+        {
+            _preview = value;
+            Focusable = !value;
+            IsHitTestVisible = !value;
+            Cursor = value ? null : new Cursor(StandardCursorType.Ibeam);
+            InvalidateMeasure();
+            InvalidateVisual();
+        }
+    }
+    private bool _preview;
+
+    /// <summary>What the preview draws now (<see cref="ThumbnailLayout.Empty"/> without a model or content).</summary>
+    public ThumbnailLayout PreviewLayout()
+    {
+        if (_model is not { } model) return ThumbnailLayout.Empty;
+        Measure(BaseFontSize);
+        var (w, h) = (_cellW, _cellH);
+        var layout = TerminalThumbnail.Layout(model.Emulator, w, h, scaledCellH: s => { Measure(BaseFontSize * s); return _cellH; });
+        Measure(BaseFontSize);
+        return layout;
+    }
+
+    protected override Size MeasureOverride(Size availableSize)
+    {
+        if (!_preview) return base.MeasureOverride(availableSize);
+        var layout = PreviewLayout();
+        if (layout.IsEmpty) return default;
+        Measure(BaseFontSize * layout.Scale);
+        var size = new Size(Math.Min(layout.Cols * _cellW, TerminalThumbnail.MaxWidth), layout.Count * _cellH);
+        Measure(BaseFontSize);
+        return size;
     }
 
     /// <summary>The view closes (Ctrl+Shift+W).</summary>
@@ -110,7 +152,9 @@ public sealed class TerminalCanvas : Control
             if (DateTime.UtcNow - _syncSince < SyncLimit) return;
         }
         else _syncSince = null;
-        if (changed || emulator.Version != _drawnVersion) InvalidateVisual();
+        if (!changed && emulator.Version == _drawnVersion) return;
+        if (_preview) InvalidateMeasure();
+        InvalidateVisual();
     }
 
     private IBrush Brush(Color c)
@@ -134,6 +178,16 @@ public sealed class TerminalCanvas : Control
         if (_model is not { } model) return;
         var t = model.Emulator;
         _drawnVersion = t.Version;
+        if (_preview)
+        {
+            var layout = PreviewLayout();
+            // A tab with nothing on its screen yet (or a model without a size) draws only the background: never a zero-size font.
+            if (layout.IsEmpty) return;
+            var small = BaseFontSize * layout.Scale;
+            Measure(small);
+            for (var i = 0; i < layout.Count; i++) DrawRow(context, t.Line(layout.First + i), i * _cellH, small, layout.First + i, null);
+            return;
+        }
         var size = BaseFontSize * Scale();
         Measure(size);
         _scroll = Math.Min(_scroll, t.ScrollbackCount);
