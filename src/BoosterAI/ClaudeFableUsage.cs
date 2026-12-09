@@ -7,7 +7,11 @@ namespace BoosterAI;
 /// What one structured /usage read reports beyond the status line: the Fable window and the account's usage credits (#428,
 /// <c>rate_limits.extra_usage</c>), which the status line input does not carry.
 /// </summary>
-internal sealed record ClaudeUsageReport(LimitWindow? Fable, LimitCredits? Credits);
+internal sealed record ClaudeUsageReport(LimitWindow? Fable, LimitCredits? Credits)
+{
+    /// <summary>When BoosterAI started the read (#430), so an old value can say how old it is.</summary>
+    public DateTimeOffset? At { get; init; }
+}
 
 /// <summary>
 /// Reads the Fable window and the usage credits (#428) from Claude Code's structured /usage output, at most once per account every
@@ -41,7 +45,7 @@ internal sealed class ClaudeFableUsage(Func<string, string?, ClaudeUsageReport?>
                 return cached.Read;
 
             var previous = cached.Read is { IsCompletedSuccessfully: true } ? cached.Read.Result : null;
-            var task = Task.Run(() => read(distro, directory));
+            var task = Task.Run(() => read(distro, directory) is { } report ? report with { At = now } : null);
             _cache[key] = (now, task, previous);
             return task;
         }

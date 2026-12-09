@@ -825,6 +825,11 @@
                                         <ProgressBar Grid.Row="3" Grid.Column="1" Value="{Binding MonthlyPercent}" Minimum="0" Maximum="100" Height="4" MinHeight="4" MinWidth="0"
                                                      Margin="0,4,0,0" VerticalAlignment="Center" IsVisible="{Binding HasMonthly}" AutomationProperties.Name="{Binding MonthlyLabel}" />
                                         <TextBlock Grid.Row="3" Grid.Column="2" Text="{Binding MonthlyText}" IsVisible="{Binding HasMonthly}" Classes="caption" Margin="10,4,0,0" TextWrapping="Wrap" VerticalAlignment="Center" />
+                                        <!-- Claude's Fable window (#430), whichever model the tabs run; shares row 3 with Codex's monthly credits (never both). -->
+                                        <TextBlock Grid.Row="3" Text="{Binding FableLabel}" IsVisible="{Binding HasFable}" Classes="muted caption" Margin="0,4,10,0" VerticalAlignment="Center" />
+                                        <ProgressBar Grid.Row="3" Grid.Column="1" Value="{Binding FablePercent}" Minimum="0" Maximum="100" Height="4" MinHeight="4" MinWidth="0"
+                                                     Margin="0,4,0,0" VerticalAlignment="Center" IsVisible="{Binding HasFable}" AutomationProperties.Name="{Binding FableLabel}" />
+                                        <TextBlock Grid.Row="3" Grid.Column="2" Text="{Binding FableText}" IsVisible="{Binding HasFable}" Classes="caption" Margin="10,4,0,0" TextWrapping="Wrap" VerticalAlignment="Center" />
                                         <WrapPanel Grid.Row="4" Grid.ColumnSpan="3" Margin="0,4,0,0">
                                           <TextBlock Text="{Binding CreditsText}" Classes="caption" Margin="0,0,12,0" IsVisible="{Binding HasCredits}" />
                                           <!-- Codex's earned resets (#274): the count when known, and "Använd reset" while the quota is used up. -->

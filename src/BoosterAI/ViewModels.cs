@@ -1000,7 +1000,7 @@ public sealed partial class TabViewModel : Observable
     public bool ShowPeekLoad => HasPeekLoad && !Restarting && !AwaitingApproval;
 
     /// <summary>The tab's account's plan limits for the status popup (#200); null for other agents and while unknown.</summary>
-    private LimitIndicator? PeekLimit => _owner.LimitIndicatorOf(_llm, QuotaAccountKey ?? "\0", includeFable: UsesFableQuota);
+    private LimitIndicator? PeekLimit => _owner.LimitIndicatorOf(_llm, QuotaAccountKey ?? "\0", includeFable: UsesFableQuota, fableInfo: !UsesFableQuota);
     public bool HasPeekLimit => PeekLimit is not null;
     /// <summary>The usage chart of the tab's agent and account (#349): tabs sharing an account show the same; null without enough history.</summary>
     public UsageChartData? PeekUsage => _owner.UsageChartOf(_llm, QuotaAccountKey ?? "\0", UsesFableQuota);

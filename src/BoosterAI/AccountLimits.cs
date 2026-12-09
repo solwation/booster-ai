@@ -160,7 +160,11 @@ public sealed record LimitIndicator(string Caption, bool Warn, string Tip, strin
     /// <summary>The rows worth showing: a window the agent does not have (#287) is omitted.</summary>
     public IEnumerable<LimitRow> Visible => Rows.Where(r => !r.Absent);
 
-    public static LimitIndicator? For(AccountLimits limits, DateTimeOffset now, bool includeFable = false)
+    /// <remarks>
+    /// <paramref name="includeFable"/>: the tab runs Fable, so its window counts toward the level. <paramref name="fableInfo"/> (#430):
+    /// the tab runs another model; a known Fable window is listed last in the popup for information and changes nothing else.
+    /// </remarks>
+    public static LimitIndicator? For(AccountLimits limits, DateTimeOffset now, bool includeFable = false, bool fableInfo = false)
     {
         limits = limits.AsOf(now);
         var fable = includeFable ? limits.Fable : null;
@@ -193,6 +197,7 @@ public sealed record LimitIndicator(string Caption, bool Warn, string Tip, strin
         if (includeFable) rows.Insert(1, LimitRow.For(Loc.Get("account.limit.fable"), fable, now));
         // #294: the spend limit is its own row after the windows, so the two meters under the agent keep their places.
         if (limits.Spend is { } cap) rows.Add(LimitRow.For(cap, now));
+        if (fableInfo && !includeFable && limits.Fable is { } other) rows.Add(LimitRow.For(Loc.Get("account.limit.fable"), other, now));
         var age = limits.At is { } when ? LimitText.Age(when, now) : "";
         var stale = limits.At is { } old && now - old >= StaleAfter ? HumanTime.Since(old, now) : "";
         if (stale.Length > 0) name += ", " + age;

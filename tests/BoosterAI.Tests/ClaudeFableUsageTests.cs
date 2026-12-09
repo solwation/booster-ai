@@ -119,7 +119,10 @@ public class ClaudeFableUsageTests
             Assert.Equal(83, fable.SelectedAgentChoice.Limit!.UsedPercent);
             Assert.Equal(new double[] { 40, 83, 62 }, fable.PeekLimitRows.Select(row => row.Used));
             Assert.Equal(62, sonnet.SelectedAgentChoice!.WeekMeterPercent);
-            Assert.Equal(new double[] { 40, 62 }, sonnet.PeekLimitRows.Select(row => row.Used));
+            // #430: a tab on another model lists the Fable window last, for information only.
+            Assert.Equal(new double[] { 40, 62, 83 }, sonnet.PeekLimitRows.Select(row => row.Used));
+            Assert.Equal("Fable", sonnet.PeekLimitRows[2].Label);
+            Assert.Equal(62, sonnet.SelectedAgentChoice!.Limit!.UsedPercent);
 
             fable.Model = "claude-sonnet-5-5";
             Assert.Equal(62, fable.SelectedAgentChoice!.WeekMeterPercent);
@@ -250,5 +253,47 @@ public class ClaudeFableUsageTests
         Assert.Same(limits, owner.WithClaudeCredits(null, limits, () => Assert.Fail("no read was started")));
         await Task.Yield();
         Assert.Equal(0, reads);
+    }
+
+    [Fact]
+    public async Task EveryClaudeTabReadsItsAccountsModelWindowsAtMostOncePerInterval()
+    {
+        // #430: a Claude tab on Sonnet still keeps the Fable window current; a Codex tab starts no /usage read.
+        var now = DateTimeOffset.UtcNow;
+        var reads = new List<string?>();
+        var usage = new ClaudeFableUsage((_, directory) => { lock (reads) reads.Add(directory); return new LimitWindow(30, now.AddDays(2)); });
+        BoosterAI.Tests.UiSession.Run(() =>
+        {
+            var owner = new MainViewModel(new AppConfig
+            {
+                WslDistro = "ExampleDistro",
+                Tabs =
+                [
+                    new() { Name = "Atlas", Directory = "/srv/atlas", Llm = "claude", Model = "claude-sonnet-5-5" },
+                    new() { Name = "Boreal", Directory = "/srv/boreal", Llm = "codex" },
+                ],
+            });
+            owner.LimitsClock = () => now;
+            owner.AccountLimitsEnabled = true;
+            owner.ReadAccountLimits = (_, _, _) => Task.FromResult(new AccountLimits(new(10, now.AddHours(2)), new(20, now.AddDays(3)), null, now));
+            owner.FableUsage = usage;
+            _ = owner.RefreshAccountLimitsAsync(force: true);
+            _ = owner.RefreshAccountLimitsAsync(force: true);
+        });
+        for (var i = 0; i < 100 && reads.Count == 0; i++) await Task.Delay(20);
+        await Task.Delay(100);
+        lock (reads) Assert.Equal(new string?[] { null }, reads);
+    }
+
+    [Fact]
+    public void AnOtherModelsFableRowNeitherCountsNorWarns()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var limits = new AccountLimits(new(10, now.AddHours(2)), new(20, now.AddDays(3)), null, now) { Fable = new(97, now.AddDays(2)) };
+        var info = Assert.IsType<LimitIndicator>(LimitIndicator.For(limits, now, fableInfo: true));
+        Assert.Equal(20, info.UsedPercent);
+        Assert.False(info.Warn);
+        Assert.Equal("Fable", info.Rows[^1].Label);
+        Assert.DoesNotContain(LimitIndicator.For(limits, now)!.Rows, row => row.Label == "Fable");
     }
 }

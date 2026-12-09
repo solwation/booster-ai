@@ -75,6 +75,16 @@ public sealed class AccountRow : Observable
     public string WeekText => LimitText.Used(Limits.Week, _owner.Now, Limits.WeekReset);
     public string CreditsText => LimitText.Credits(Limits.Credits);
     public bool HasCredits => CreditsText.Length > 0;
+    /// <summary>
+    /// Claude's Fable window (#430), when a /usage read of the account answered: whichever model the tabs run. Its own row, sharing
+    /// the grid row with Codex's monthly credits (never both on one account); an old read names its time.
+    /// </summary>
+    private (LimitWindow Window, DateTimeOffset? At)? Fable => _owner.FableOf(Key);
+    public bool HasFable => Fable is not null;
+    public string FableLabel => Loc.Get("account.limit.fable");
+    public double FablePercent => Math.Clamp(Fable?.Window.UsedPercent ?? 0, 0, 100);
+    public string FableText => Fable is { } f ? LimitText.Used(f.Window, _owner.Now)
+        + (f.At is { } at && _owner.Now - at >= LimitIndicator.StaleAfter ? " · " + LimitText.Age(at, _owner.Now) : "") : "";
     /// <summary>Claude's spend limit (#294): a bar for its used share and "12,40 $ av 50,00 $ (≈ 131 kr av 527 kr, kurs 27 nov) · återställs …".</summary>
     public bool HasSpend => Limits.Spend is not null;
     public string SpendLabel => Loc.Get("account.limit.spend");
@@ -111,7 +121,7 @@ public sealed class AccountRow : Observable
     internal void RefreshLimits()
     {
         foreach (var name in new[] { nameof(Limits), nameof(SessionLabel), nameof(HasSession), nameof(HasWeek), nameof(ShowSession), nameof(ShowWeek), nameof(SessionPercent), nameof(WeekPercent),
-            nameof(SessionText), nameof(WeekText), nameof(CreditsText), nameof(HasCredits), nameof(HasSpend), nameof(SpendPercent), nameof(SpendText), nameof(LimitsAge),
+            nameof(SessionText), nameof(WeekText), nameof(CreditsText), nameof(HasCredits), nameof(HasFable), nameof(FablePercent), nameof(FableText), nameof(HasSpend), nameof(SpendPercent), nameof(SpendText), nameof(LimitsAge),
             nameof(Monthly), nameof(HasMonthly), nameof(MonthlyPercent), nameof(MonthlyText),
             nameof(Resets), nameof(ResetsText), nameof(HasResets), nameof(QuotaExhausted), nameof(CanUseReset),
             nameof(ResetMessage), nameof(HasResetMessage), nameof(ResetFailed) }) Raise(name);
@@ -184,6 +194,9 @@ public sealed class AgentAccountsViewModel : Observable
     private readonly Dictionary<string, AccountLimits> _limits = [];
     private readonly HashSet<string> _reading = [];
     internal AccountLimits LimitsOf(string key) { lock (_statusLock) return _limits.GetValueOrDefault(key) ?? AccountLimits.Unknown; }
+
+    /// <summary>Claude's Fable window of the account (#430) from the last /usage read, with when it was read; null for other agents.</summary>
+    internal (LimitWindow Window, DateTimeOffset? At)? FableOf(string key) => Cli == "claude" ? _owner.FableOf(key) : null;
     internal bool HasLimits(string key) { lock (_statusLock) return _limits.ContainsKey(key); }
     internal DateTimeOffset Now => _owner.LimitsClock();
 
@@ -635,9 +648,13 @@ public sealed partial class MainViewModel
         directory is not null && !Accounts.IsValidDirectory(directory) ? Task.FromResult(AccountLimits.Unknown)
             : ReadAccountLimits(_cfg.WslDistro, llm, directory);
 
+    /// <summary>
+    /// Reads the tab's Claude account's model windows (#430: for every Claude tab, not only one on Fable), so the model choice and
+    /// popup know a model's level before it is chosen. At most every <see cref="ClaudeFableUsage.Interval"/> per account.
+    /// </summary>
     internal void RefreshFableQuota(TabViewModel tab)
     {
-        if (AccountLimitsEnabled && tab.UsesFableQuota && Tabs.Contains(tab) && tab.QuotaAccountKey is { } key)
+        if (AccountLimitsEnabled && tab.Llm == "claude" && Tabs.Contains(tab) && tab.QuotaAccountKey is { } key)
             _ = ReadFableQuotaAsync(key);
     }
 
@@ -646,6 +663,8 @@ public sealed partial class MainViewModel
         if (key != "" && !Accounts.IsValidDirectory(key)) return;
         try { await FableUsage.ReadAsync(_cfg.WslDistro, key == "" ? null : key, LimitsClock()); }
         catch (Exception e) when (e is not OutOfMemoryException) { /* Keep the shared limit windows available. */ }
+        // #430: the Accounts page's Fable row follows the read too.
+        if (AccountsEditor("claude") is { } editor) Dispatcher.UIThread.Post(() => { foreach (var row in editor.Rows) row.RefreshLimits(); });
         AccountLimitsChanged("claude");
     }
 
@@ -774,10 +793,16 @@ public sealed partial class MainViewModel
     /// The plan-limit indicator of an account or single-account agent in the Agent boxes (#200, #206), from the same reading
     /// the Accounts page shows (one per account/agent, never per row); null for agents without limits and while unknown.
     /// </summary>
-    internal LimitIndicator? LimitIndicatorOf(string cli, string key, bool includeFable = false) =>
-        Accounts.Supports(cli) && AccountsEditor(cli) is { } editor ? LimitIndicator.For(SelectedLimits(editor, cli, key, includeFable), LimitsClock(), includeFable)
+    /// <remarks><paramref name="fableInfo"/> (#430): a Claude tab on another model also lists the Fable window, without it counting.</remarks>
+    internal LimitIndicator? LimitIndicatorOf(string cli, string key, bool includeFable = false, bool fableInfo = false) =>
+        Accounts.Supports(cli) && AccountsEditor(cli) is { } editor
+            ? LimitIndicator.For(SelectedLimits(editor, cli, key, includeFable || fableInfo), LimitsClock(), includeFable, fableInfo && cli == "claude")
         : AccountLimitsProbe.Supports(cli) ? LimitIndicator.For(AgentLimitsOf(cli), LimitsClock())
         : null;
+
+    internal (LimitWindow Window, DateTimeOffset? At)? FableOf(string key) =>
+        FableUsage.LastReport(_cfg.WslDistro, key == "" ? null : key) is { Fable: { } fable } report && !(fable.ResetsAt <= LimitsClock())
+            ? (fable, report.At) : null;
 
     private AccountLimits SelectedLimits(AgentAccountsViewModel editor, string cli, string key, bool includeFable)
     {
@@ -936,8 +961,10 @@ public sealed partial class MainViewModel
         else idle.Clear();
         var reads = used.Concat(idle)
             .Select(c => Accounts.Supports(c) ? AccountsEditor(c)!.RefreshLimitsAsync() : RefreshSingleAgentLimitsAsync(c)).ToList();
-        reads.AddRange(Tabs.Where(tab => tab.UsesFableQuota).Select(tab => tab.QuotaAccountKey)
-            .OfType<string>().Distinct().Select(ReadFableQuotaAsync));
+        // #430: every Claude tab's account also reads its model windows; in the background, since each read starts a process
+        // and reports through AccountLimitsChanged when it answers.
+        foreach (var key in Tabs.Where(tab => tab.Llm == "claude").Select(tab => tab.QuotaAccountKey).OfType<string>().Distinct())
+            _ = ReadFableQuotaAsync(key);
         // Agents not read now still follow the clock: a window whose reset time passed shows "Troligen återställd".
         foreach (var cli in Catalog.Llms.Where(AccountLimitsProbe.Supports).Except(used).Except(idle)) AccountLimitsChanged(cli);
         return Task.WhenAll(reads);
