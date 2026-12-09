@@ -195,6 +195,13 @@ public partial class TerminalPaneView : UserControl
             SwitchRequested?.Invoke(this, tab);
     }
 
+    /// <summary>#432: the status dot's tooltip (the row's status popup content) fits the window, as the usage tooltip does.</summary>
+    private void OnStatusTipOpening(object? sender, CancelRoutedEventArgs e)
+    {
+        if (sender is Control target && ToolTip.GetTip(target) is ToolTip { Content: StatusPeekView view } && TopLevel.GetTopLevel(this) is { } top)
+            view.MaxHeight = Math.Max(100, top.ClientSize.Height - 48);
+    }
+
     private void OnUsageTipOpening(object? sender, CancelRoutedEventArgs e)
     {
         if (ToolTip.GetTip(UsageCell) is ToolTip { Content: StatusPeekView view } && TopLevel.GetTopLevel(this) is { } top)

@@ -414,11 +414,14 @@ internal static class Screenshot
                 vm.SetSampleTerminalLayout(spec.Id);
                 // Ensure enough enabled tabs are marked running so multi-pane screenshots fill their panes cleanly.
                 var runningCount = vm.Tabs.Count(t => t.HasOpenTerminal);
-                foreach (var t in vm.Tabs.Where(t => !t.HasOpenTerminal))
+                // #432: a sample tab needs a (sample) track to count as an open terminal; keep a sample tab's state, so --fake-resources
+                // still shows its working arc in the pane header.
+                foreach (var t in vm.Tabs.Where(t => t.Enabled && !t.HasOpenTerminal))
                 {
                     if (runningCount >= spec.PaneCount) break;
                     t.LaunchedAs ??= t.ToConfig(forLaunch: true);
-                    t.SetState(TabState.Running, null, activity: Activity.Idle);
+                    t.Track ??= new TabTrack("/sample/tab-lib.sh", "/sample", "sample-pane-" + runningCount);
+                    if (!t.IsRunning) t.SetState(TabState.Running, null, activity: Activity.Idle);
                     runningCount++;
                 }
             }

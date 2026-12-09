@@ -28,10 +28,21 @@
       <Panel Grid.Column="1">
         <!-- 1-pane header (default): keeps every existing named control and visual layout intact. -->
         <Grid x:Name="SingleHeader" ColumnDefinitions="*,Auto">
-          <Grid Grid.Column="0" ColumnDefinitions="4,*" VerticalAlignment="Center">
+          <Grid Grid.Column="0" ColumnDefinitions="Auto,4,*" VerticalAlignment="Center">
+            <!-- #432: the tab's status dot with its working arc (CPU blue, memory orange, GPU purple, #322, #335), far left, as at its row in the
+                 main window: the same StatusDotView, readings, accessible name and status tooltip. -->
+            <Border x:Name="StatusDotHost" Grid.Column="0" Classes="pane-status-dot" x:DataType="local:TabViewModel" DataContext="{Binding Tab}"
+                    Background="Transparent" Margin="0,0,10,0" VerticalAlignment="Center"
+                    IsVisible="{Binding HasStatus, FallbackValue=False}" AutomationProperties.Name="{Binding StatusActionName, FallbackValue=''}"
+                    ToolTip.ToolTipOpening="OnStatusTipOpening">
+              <ToolTip.Tip>
+                <ToolTip Classes="output"><local:StatusPeekView /></ToolTip>
+              </ToolTip.Tip>
+              <local:StatusDotView x:Name="StatusDot" />
+            </Border>
             <!-- The tab's colour stripe, as at the left of its row in the main window (#382); a subtab has its project's colour. -->
-            <Border x:Name="TitleColor" Grid.Column="0" Background="{Binding Tab.GroupColorBrush, FallbackValue=Transparent}" CornerRadius="{StaticResource RadiusSmall}" />
-            <StackPanel Grid.Column="1" Spacing="4" Margin="12,0,0,0">
+            <Border x:Name="TitleColor" Grid.Column="1" Background="{Binding Tab.GroupColorBrush, FallbackValue=Transparent}" CornerRadius="{StaticResource RadiusSmall}" />
+            <StackPanel Grid.Column="2" Spacing="4" Margin="12,0,0,0">
               <TextBlock Classes="title" Text="{Binding Title, FallbackValue=''}" TextTrimming="CharacterEllipsis" />
               <!-- #392: the agent's icon and name, then its model ("claude · opus"; no model, no separator). #394, #407: quiet dropdown button
                    (only value at rest; frame and chevron appear on hover, focus or while open) opening the menu to change agent or model. -->
