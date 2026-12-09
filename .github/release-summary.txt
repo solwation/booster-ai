@@ -1,42 +1,39 @@
-version: 0.83.0
-previous: v0.82.0
-sv: Rensa och sammanfatta i Codex, tillförlitlig stängning av Skal-flikar och frågor som försvinner när de avbryts.
-en: Clear and summarize in Codex, close shell tabs reliably, and see cancelled agent questions disappear.
+version: 0.84.0
+previous: v0.83.0
+sv: Förhandsvisning av CLI-fönstret vid hover, modellmätare under fliklistan och Claudes krediter i kvotmätarna.
+en: Hover previews of the CLI window, model gauges under the tab list, and Claude usage credits in the meters.
 
-feature: 422
-title.sv: Rensa och sammanfatta i Codex och fler agenter
-title.en: Clear and summarize in Codex and more agents
-howto.sv: Använd Rensa eller Sammanfatta i terminalvyn, med en eller flera rutor. Tillgängliga knappar följer agentens kommandon. Om fliken är upptagen kan du vänta tills den är ledig eller avbryta arbetet och skicka direkt.
-howto.en: Use Clear or Summarize in the terminal view, in one pane or several. The enabled controls follow the agent's available commands. For a busy tab, wait until idle or interrupt the turn and send now.
-image.sv: releases/0.83.0/codex-sv.png
-image.en: releases/0.83.0/codex-en.png
-docs: DETAILS.md#terminal-view-in-boosterai
-topic: terminal-context
+feature: 429
+title.sv: Förhandsvisning av CLI-fönstret när du hovrar över en flik
+title.en: Preview of the CLI window when hovering a tab
+howto.sv: Vila pekaren en halv sekund på en körande flikrad i huvudfönstret. En miniatyr av flikens skärm visas och uppdateras medan du tittar. Klicka på raden för att öppna hela CLI-fönstret.
+howto.en: Rest the pointer for half a second on a running tab's row in the main window. A thumbnail of the tab's screen appears and keeps updating. Click the row to open the full CLI window.
+image.sv: releases/0.84.0/preview-sv.png
+image.en: releases/0.84.0/preview-en.png
+docs: DETAILS.md#show-the-tab-in-the-terminal
 
-feature: 418
-title.sv: Centrerad zoomkontroll och tyst Layout-knapp i CLI-fönstret
-title.en: Centred window zoom control and quiet Layout button in the CLI view
-howto.sv: I flerrutslägets sidhuvud sitter zoomkontrollen (− 100 % +) nu horisontellt centrerad mitt över rutorna. Layout-knappen (#419) döljer sin ram och nedåtpil i viloläge och tonar in ram och vertikalt centrerad pil vid hovring, fokus eller öppen meny utan layoutförskjutning.
-howto.en: In the multi-pane header, the window zoom control (− 100 % +) is now horizontally centred above the panes. The Layout button (#419) hides its frame and chevron at rest and fades in its frame and vertically centred chevron on hover, focus or while open with zero layout shift.
-image.sv: releases/0.83.0/header-sv.png
-image.en: releases/0.83.0/header-en.png
-docs: DETAILS.md#terminal-view-in-boosterai
-topic: terminal-view
+feature: 431
+title.sv: Modellmätare under fliklistan
+title.en: Model gauges under the tab list
+howto.sv: När det finns plats visar startsidan en mätare per kvot för kontona du använder (5 h, vecka, Fable, krediter). Den minst använda markeras. Stäng av under Inställningar → Utseende.
+howto.en: When there is room, the start page shows one gauge per quota of the accounts you use (5 h, week, Fable, credits), marking the least used. Turn it off under Settings → Appearance.
+image.sv: releases/0.84.0/gauges-sv.png
+image.en: releases/0.84.0/gauges-en.png
+docs: DETAILS.md#the-agent-list
+topic: usage-meters
 
-feature: 420
-title.sv: Tydligare övre del i status- och användningspopupen
-title.en: Redesigned upper section of the status and usage popup
-howto.sv: Popupen över status och användning visar nu flikens färglist och namn med statusbrickan till höger, följt av agentikon, agentnamn, valfritt kontomärke och modell i samma format som CLI-fönstrets titelrad, samt en separat belastningsrad.
-howto.en: The status and usage popup now shows the tab colour stripe and name with a right-aligned status chip, followed by the agent icon, agent name, optional account pill and model matching the CLI window title bar, plus a dedicated load bar.
-image.sv: releases/0.83.0/peek-sv.png
-image.en: releases/0.83.0/peek-en.png
-docs: DETAILS.md#terminal-view-in-boosterai
-topic: status-peek
+feature: 428
+title.sv: Claudes usage credits i kvotmätarna
+title.en: Claude usage credits in the limit meters
+howto.sv: När en Claude-kvot är förbrukad men kontot har usage credits kvar visar fliken ”Använder krediter” med förbrukat belopp av månadstaket i stället för en stoppvarning, och agenten får veta att arbetet fortsätter.
+howto.en: When a Claude quota is used up but the account has usage credits left, the tab shows "Using credits" with the amount spent of the monthly cap instead of a stop warning, and the agent is told work continues.
+docs: DETAILS.md#credits-and-money
+topic: credits
 
-feature: 421
-title.sv: Tillförlitligare idle-detektering utan fastnat ”Vänta tills ledig”
-title.en: More reliable idle detection without getting stuck in "Wait until idle"
-howto.sv: Inaktiva flikar upptäcks nu snabbare och utan falsk upptagen-status: /clear återställer alltid till Ledig, avbrutna Claude-turer faller tillbaka efter 90 s tystnad, avslutade bakgrundsuppgifter ignoreras i Stop-hooken, AGY/Codex har 15 s tystnadsgräns och statuskanalens Klar/Blockerad/Ledig gäller redan efter 3 s ro.
-howto.en: Idle tabs are now detected faster and without false busy states: /clear always resets to Idle, interrupted Claude turns fall back after 90 s of silence, completed background tasks no longer trigger waiting in the Stop hook, AGY/Codex use a 15 s output idle timeout and status-channel Done/Blocked/Idle settles after 3 s.
-docs: DETAILS.md#watching-the-tabs
-topic: tab-monitoring
+feature: 430
+title.sv: Fable-kvoten hålls aktuell för alla Claude-flikar
+title.en: Fable quota kept current for every Claude tab
+howto.sv: Fable-fönstret läses nu för varje Claude-konto med flikar, oavsett modell. Det visas som informationsrad i statuspopupen och som egen rad på Konton-sidan.
+howto.en: The Fable window is now read for every Claude account with tabs, whichever model they run. It shows as an information row in the status popup and as its own row on the Accounts page.
+docs: DETAILS.md#accounts-per-agent
+topic: usage-meters
