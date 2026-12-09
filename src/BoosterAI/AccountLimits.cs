@@ -11,6 +11,11 @@ public sealed record LimitCredits(bool HasCredits, bool Unlimited, string? Balan
 {
     /// <summary>The account can go on past a used-up window (#293): it has credits, or unlimited ones.</summary>
     public bool Available => HasCredits || Unlimited;
+
+    /// <summary>Claude's usage credits (#428): the amount spent this month and the monthly cap, in <see cref="Currency"/>; null for Codex.</summary>
+    public decimal? Used { get; init; }
+    public decimal? Limit { get; init; }
+    public string? Currency { get; init; }
 }
 
 /// <summary>
@@ -293,6 +298,8 @@ public static class LimitText
     {
         null => "",
         { Unlimited: true } => Loc.Format("account.limit.credits", Loc.Get("account.limit.credits.unlimited")),
+        // #428: Claude's monthly credits, "Krediter: 8,05 € av 50,00 € använda".
+        { Used: { } used, Limit: { } cap, Currency: { } currency } => Loc.Format("account.limit.credits", Loc.Format("account.limit.credits.spent", Money.Of(used, cap, currency))),
         { HasCredits: true, Balance: { } balance } when CreditAmount(balance) is { } amount => Loc.Format("account.limit.credits", amount),
         // #293: an unknown balance is said as such, never guessed.
         { HasCredits: true } => Loc.Format("account.limit.credits", Loc.Get("account.limit.credits.unknown")),

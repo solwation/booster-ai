@@ -29,6 +29,8 @@ internal static class TestTerminal
         TestConfig.Install();
         // #389: no test reaches the real WSL check or wsl --shutdown (which would end every WSL session on the host).
         MainViewModel.DefaultProbeWsl = null;
+        // #428: no test starts the real claude /usage read.
+        ClaudeFableUsage.DefaultRead = (_, _) => null;
         MainViewModel.DefaultShutdownWsl = () => throw new InvalidOperationException("a test ran the real wsl --shutdown");
         Launcher.OpenTerminal = r =>
         {

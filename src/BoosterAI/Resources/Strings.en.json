@@ -1255,6 +1255,7 @@
   "account.limit.credits.using": "using credits",
   "account.limit.credits.using.line": "Using credits · {0}",
   "account.limit.credits.short": "Credits",
+  "account.limit.credits.spent": "{0} used",
   "account.resets.one": "{0} reset left",
   "account.resets.other": "{0} resets left",
   "account.reset.use": "Use reset",

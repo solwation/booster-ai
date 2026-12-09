@@ -62,9 +62,9 @@ public class ClaudeFableUsageTests
             return directory is null ? null : new LimitWindow(distro == "Ubuntu" ? 11 : 22, null);
         });
         var now = DateTimeOffset.UtcNow;
-        var first = usage.ReadAsync("Ubuntu", "/accounts/team", now);
-        Assert.Same(first, usage.ReadAsync("Ubuntu", "/accounts/team", now.AddSeconds(30)));
-        Assert.Equal(11, (await first)?.UsedPercent);
+        var first = usage.ReadReportAsync("Ubuntu", "/accounts/team", now);
+        Assert.Same(first, usage.ReadReportAsync("Ubuntu", "/accounts/team", now.AddSeconds(30)));
+        Assert.Equal(11, (await first)?.Fable?.UsedPercent);
         Assert.Equal(22, (await usage.ReadAsync("Debian", "/accounts/team", now))?.UsedPercent);
         Assert.Null(await usage.ReadAsync("Ubuntu", null, now));
         Assert.Equal(11, (await usage.ReadAsync("Ubuntu", "/accounts/team", now.Add(ClaudeFableUsage.Interval)))?.UsedPercent);
@@ -150,5 +150,105 @@ public class ClaudeFableUsageTests
             Assert.Equal("ExampleDistro", command.ArgumentList[1]);
         }
         else Assert.Equal("bash", command.FileName);
+    }
+
+    private static string ReportWithCredits(string extra) =>
+        $$$$"""{"type":"assistant","usage_report":{"rate_limits":{"limits":[{{{{Fable.ReplaceLineEndings("")}}}}],"extra_usage":{{{{extra}}}}}}}""";
+
+    [Fact]
+    public void ReadsUsageCreditsFromExtraUsage()
+    {
+        // #428: the shape Claude Code 2.1.340 reports, amounts in cents.
+        var report = Assert.IsType<ClaudeUsageReport>(ClaudeFableUsage.ParseReport(ReportWithCredits(
+            """{"is_enabled":true,"monthly_limit":5000,"used_credits":805,"utilization":16.1,"currency":"EUR"}""") + "\n" + Success));
+        Assert.Equal(82.5, report.Fable?.UsedPercent);
+        var credits = Assert.IsType<LimitCredits>(report.Credits);
+        Assert.True(credits.Available);
+        Assert.Equal(8.05m, credits.Used);
+        Assert.Equal(50m, credits.Limit);
+        Assert.Equal("EUR", credits.Currency);
+    }
+
+    [Theory]
+    [InlineData("""{"is_enabled":true,"monthly_limit":5000,"used_credits":5000,"currency":"EUR"}""", false)]
+    [InlineData("""{"is_enabled":false,"monthly_limit":null,"used_credits":null}""", false)]
+    [InlineData("""{"is_enabled":true,"monthly_limit":null,"used_credits":120}""", true)]
+    public void CreditsAreAvailableOnlyWhenEnabledWithRoomLeft(string extra, bool available)
+    {
+        var report = ClaudeFableUsage.ParseReport(ReportWithCredits(extra) + "\n" + Success);
+        Assert.Equal(available, report?.Credits?.Available);
+    }
+
+    [Fact]
+    public void MissingOrBrokenExtraUsageLeavesCreditsUnknown()
+    {
+        Assert.Null(ClaudeFableUsage.ParseReport(Report(Fable) + "\n" + Success)?.Credits);
+        Assert.Null(ClaudeFableUsage.ParseReport(ReportWithCredits("\"yes\"") + "\n" + Success)?.Credits);
+        Assert.Null(ClaudeFableUsage.ParseReport(ReportWithCredits("""{"monthly_limit":5000}""") + "\n" + Success)?.Credits);
+    }
+
+    [Fact]
+    public void ClaudeCreditsTextNamesTheSpentAmountAndCap()
+    {
+        var previous = Loc.Language;
+        var currency = Money.Currency;
+        try
+        {
+            Money.Currency = Currencies.Usd; // no conversion: the amounts stay in the account's currency
+            var credits = new LimitCredits(true, false, null) { Used = 8.05m, Limit = 50m, Currency = "EUR" };
+            Loc.Use("sv");
+            Assert.Equal("Krediter: 8,05 € av 50,00 € använda", LimitText.Credits(credits).Replace("\u00a0", " "));
+            Loc.Use("en");
+            Assert.Equal("Credits: €8.05 of €50.00 used", LimitText.Credits(credits));
+        }
+        finally { Loc.Use(previous); Money.Currency = currency; }
+    }
+
+    [Fact]
+    public async Task AUsedUpClaudeWeekWithCreditsShowsCreditsInsteadOfAWarning()
+    {
+        var now = DateTimeOffset.UtcNow;
+        const string distro = "ExampleDistro";
+        var reads = 0;
+        var usage = new ClaudeFableUsage((_, _) =>
+        {
+            reads++;
+            return new ClaudeUsageReport(null, new LimitCredits(true, false, null) { Used = 8.05m, Limit = 50m, Currency = "EUR" });
+        });
+        await usage.ReadReportAsync(distro, null, now);
+
+        BoosterAI.Tests.UiSession.Run(() =>
+        {
+            var owner = new MainViewModel(new AppConfig
+            {
+                WslDistro = distro,
+                Tabs = [new() { Name = "Atlas", Directory = "/srv/atlas", Llm = "claude", Model = "claude-opus-5-5" }],
+            });
+            owner.LimitsClock = () => now;
+            owner.AccountLimitsEnabled = true;
+            owner.ReadAccountLimits = (_, _, _) => Task.FromResult(
+                new AccountLimits(new(0, now.AddHours(4)), new(100, now.AddDays(2)), null, now));
+            owner.FableUsage = usage;
+            Assert.True(owner.RefreshAccountLimitsAsync(force: true).IsCompletedSuccessfully);
+
+            var limit = owner.Tabs[0].SelectedAgentChoice!.Limit!;
+            Assert.True(limit.UsingCredits);
+            Assert.False(limit.Warn);
+            Assert.Contains("50", limit.CreditsText);
+        });
+        Assert.Equal(1, reads); // the cached read within the interval is reused
+    }
+
+    [Fact]
+    public async Task ALowClaudeReadingStartsNoUsageRead()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var reads = 0;
+        var usage = new ClaudeFableUsage((_, _) => { reads++; return new ClaudeUsageReport(null, null); });
+        var owner = new MainViewModel(new AppConfig { WslDistro = "ExampleDistro" }) { LimitsClock = () => now, FableUsage = usage };
+        var limits = new AccountLimits(new(10, now.AddHours(4)), new(40, now.AddDays(2)), null, now);
+        Assert.Same(limits, owner.WithClaudeCredits(null, limits, () => Assert.Fail("no read was started")));
+        await Task.Yield();
+        Assert.Equal(0, reads);
     }
 }

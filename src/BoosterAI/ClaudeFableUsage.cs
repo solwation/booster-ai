@@ -3,17 +3,35 @@ using System.Text.Json;
 
 namespace BoosterAI;
 
-/// <summary>Reads the Fable window from Claude Code's structured /usage output, at most once per account every five minutes.</summary>
-internal sealed class ClaudeFableUsage(Func<string, string?, LimitWindow?> read)
+/// <summary>
+/// What one structured /usage read reports beyond the status line: the Fable window and the account's usage credits (#428,
+/// <c>rate_limits.extra_usage</c>), which the status line input does not carry.
+/// </summary>
+internal sealed record ClaudeUsageReport(LimitWindow? Fable, LimitCredits? Credits);
+
+/// <summary>
+/// Reads the Fable window and the usage credits (#428) from Claude Code's structured /usage output, at most once per account every
+/// five minutes. /usage runs no model turn, so the read costs no quota.
+/// </summary>
+internal sealed class ClaudeFableUsage(Func<string, string?, ClaudeUsageReport?> read)
 {
     internal static readonly TimeSpan Interval = TimeSpan.FromMinutes(5);
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(17);
-    private readonly Dictionary<(string Distro, string? Directory), (DateTimeOffset At, Task<LimitWindow?> Read, LimitWindow? Previous)> _cache = [];
+    private readonly Dictionary<(string Distro, string? Directory), (DateTimeOffset At, Task<ClaudeUsageReport?> Read, ClaudeUsageReport? Previous)> _cache = [];
     private readonly object _lock = new();
 
-    internal ClaudeFableUsage() : this(Read) { }
+    internal ClaudeFableUsage() : this((distro, directory) => DefaultRead(distro, directory)) { }
 
-    internal Task<LimitWindow?> ReadAsync(string distro, string? directory, DateTimeOffset now)
+    /// <summary>The real /usage process; tests replace it so no run reaches the developer's Claude account.</summary>
+    internal static Func<string, string?, ClaudeUsageReport?> DefaultRead { get; set; } = Read;
+
+    /// <summary>A reader that only knows the Fable window (tests).</summary>
+    internal ClaudeFableUsage(Func<string, string?, LimitWindow?> read) : this((d, k) => new ClaudeUsageReport(read(d, k), null)) { }
+
+    internal async Task<LimitWindow?> ReadAsync(string distro, string? directory, DateTimeOffset now) =>
+        (await ReadReportAsync(distro, directory, now))?.Fable;
+
+    internal Task<ClaudeUsageReport?> ReadReportAsync(string distro, string? directory, DateTimeOffset now)
     {
         lock (_lock)
         {
@@ -29,7 +47,9 @@ internal sealed class ClaudeFableUsage(Func<string, string?, LimitWindow?> read)
         }
     }
 
-    internal LimitWindow? LastRead(string distro, string? directory)
+    internal LimitWindow? LastRead(string distro, string? directory) => LastReport(distro, directory)?.Fable;
+
+    internal ClaudeUsageReport? LastReport(string distro, string? directory)
     {
         lock (_lock)
         {
@@ -53,16 +73,19 @@ internal sealed class ClaudeFableUsage(Func<string, string?, LimitWindow?> read)
             ? Prerequisites.Hidden("wsl.exe", ["-d", distro, "--exec", "bash", "-lic", Script(directory)])
             : Prerequisites.Hidden("bash", ["-lic", Script(directory)]);
 
-    private static LimitWindow? Read(string distro, string? directory)
+    private static ClaudeUsageReport? Read(string distro, string? directory)
     {
         var (started, code, output) = Prerequisites.Run(Command(distro, directory), Timeout);
-        return started && code == 0 ? Parse(output) : null;
+        return started && code == 0 ? ParseReport(output) : null;
     }
 
-    internal static LimitWindow? Parse(string? output)
+    internal static LimitWindow? Parse(string? output) => ParseReport(output)?.Fable;
+
+    internal static ClaudeUsageReport? ParseReport(string? output)
     {
         if (output is null || output.Length > 256 * 1024) return null;
         LimitWindow? fable = null;
+        LimitCredits? credits = null;
         foreach (var line in output.Split('\n', StringSplitOptions.TrimEntries))
         {
             if (!line.StartsWith('{')) continue;
@@ -74,10 +97,12 @@ internal sealed class ClaudeFableUsage(Func<string, string?, LimitWindow?> read)
                     Property(root, "is_error").ValueKind == JsonValueKind.False &&
                     Property(root, "num_turns") is { ValueKind: JsonValueKind.Number } turns &&
                     turns.TryGetInt32(out var count) && count == 0)
-                    return fable;
+                    return new ClaudeUsageReport(fable, credits);
 
-                var limits = Property(Property(Property(root, "usage_report"), "rate_limits"), "limits");
+                var rateLimits = Property(Property(root, "usage_report"), "rate_limits");
+                var limits = Property(rateLimits, "limits");
                 if (String(root, "type") != "assistant" || limits.ValueKind != JsonValueKind.Array) continue;
+                credits = Credits(Property(rateLimits, "extra_usage")) ?? credits;
                 foreach (var row in limits.EnumerateArray())
                 {
                     if (String(row, "kind") != "weekly_scoped") continue;
@@ -99,6 +124,30 @@ internal sealed class ClaudeFableUsage(Func<string, string?, LimitWindow?> read)
         }
         return null;
     }
+
+    /// <summary>
+    /// The account's usage credits (#428) from <c>extra_usage</c>: <c>is_enabled</c>, <c>monthly_limit</c> and <c>used_credits</c> in
+    /// cents of <c>currency</c>. Enabled with room left under the cap means work goes on past a used-up window; enabled and spent, or
+    /// disabled, means none. Null when the field is missing or unreadable.
+    /// </summary>
+    internal static LimitCredits? Credits(JsonElement extra)
+    {
+        if (extra.ValueKind != JsonValueKind.Object) return null;
+        var enabled = Property(extra, "is_enabled").ValueKind;
+        if (enabled == JsonValueKind.False) return new LimitCredits(false, false, null);
+        if (enabled != JsonValueKind.True) return null;
+        var used = Cents(Property(extra, "used_credits"));
+        var cap = Cents(Property(extra, "monthly_limit"));
+        var currency = String(extra, "currency")?.Trim().ToUpperInvariant();
+        if (currency is null || !Currencies.All.Contains(currency)) currency = null;
+        // No cap reported while enabled: credits without a known limit, so the balance stays unknown rather than guessed.
+        if (cap is null) return new LimitCredits(true, false, null);
+        var left = used is { } u ? u < cap : true;
+        return new LimitCredits(left, false, null) { Used = used, Limit = cap, Currency = currency };
+    }
+
+    private static decimal? Cents(JsonElement value) =>
+        value.ValueKind == JsonValueKind.Number && value.TryGetDecimal(out var cents) && cents is >= 0 and < 1e11m ? cents / 100m : null;
 
     internal static bool IsFableModel(string model)
     {

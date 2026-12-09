@@ -311,11 +311,28 @@ public sealed class AgentAccountsViewModel : Observable
                 _resets[Rows[i].Key] = (i % 6) switch { 0 => new ResetCredits(2, false), 4 => new ResetCredits(1, true), 3 => new ResetCredits(0, false), _ => null };
     }
 
+    /// <summary>A /usage read started for Claude's credits (#428) answered: applies them to the stored reading and checks it again.</summary>
+    private void CreditsArrived(AgentAccount? account, string key)
+    {
+        AccountLimits merged;
+        lock (_statusLock)
+        {
+            if (!_limits.TryGetValue(key, out var stored)) return;
+            merged = _owner.WithClaudeCredits(account?.Directory, stored, () => { });
+            if (merged == stored) return;
+            _limits[key] = merged;
+        }
+        Dispatcher.UIThread.Post(() => { foreach (var row in Rows) row.RefreshLimits(); });
+        _owner.AccountLimitsChanged(Cli);
+        _owner.CheckQuota(Cli, key, Rows.Count > 1 ? account?.Name ?? DefaultName : null, merged);
+    }
+
     private async Task ReadLimitsAsync(AgentAccount? account, string key)
     {
         AccountLimits result;
         try { result = await _owner.ReadAccountLimitsAsync(Cli, account?.Directory); }
         catch (Exception e) when (e is not OutOfMemoryException) { result = AccountLimits.Unknown; }
+        if (Cli == "claude") result = _owner.WithClaudeCredits(account?.Directory, result, () => CreditsArrived(account, key));
         var keep = key == "" || Rows.Any(r => r.Key == key);
         lock (_statusLock)
         {
@@ -631,6 +648,29 @@ public sealed partial class MainViewModel
         catch (Exception e) when (e is not OutOfMemoryException) { /* Keep the shared limit windows available. */ }
         AccountLimitsChanged("claude");
     }
+
+    /// <summary>
+    /// Claude's status line carries no usage credits (#428), so they come from the structured /usage read beside the Fable window.
+    /// Credits only matter near a used-up window, so a read (at most every <see cref="ClaudeFableUsage.Interval"/> per account) starts
+    /// once a window has reached <see cref="CreditsReadAt"/>; the last read's credits apply at once, and <paramref name="arrived"/>
+    /// runs when a read started here answers, so the caller can apply them. Never waits for the process.
+    /// </summary>
+    internal AccountLimits WithClaudeCredits(string? directory, AccountLimits limits, Action arrived)
+    {
+        if (directory is not null && !Accounts.IsValidDirectory(directory)) return limits;
+        var now = LimitsClock();
+        var current = limits.AsOf(now);
+        if (current.Session?.UsedPercent >= CreditsReadAt || current.Week?.UsedPercent >= CreditsReadAt)
+        {
+            var read = FableUsage.ReadReportAsync(_cfg.WslDistro, directory, now);
+            if (!read.IsCompleted) _ = read.ContinueWith(_ => arrived(), TaskScheduler.Default);
+        }
+        return FableUsage.LastReport(_cfg.WslDistro, directory)?.Credits is { } credits && credits != limits.Credits
+            ? limits with { Credits = credits } : limits;
+    }
+
+    /// <summary>The used share from which a Claude reading also asks /usage for the account's credits (#428).</summary>
+    internal const double CreditsReadAt = 90;
 
     private readonly Dictionary<string, AccountLimits> _agentLimits = [];
     private readonly HashSet<string> _readingAgents = [];

@@ -1255,6 +1255,7 @@
   "account.limit.credits.using": "använder krediter",
   "account.limit.credits.using.line": "Använder krediter · {0}",
   "account.limit.credits.short": "Krediter",
+  "account.limit.credits.spent": "{0} använda",
   "account.resets.one": "{0} reset kvar",
   "account.resets.other": "{0} resets kvar",
   "account.reset.use": "Använd reset",
