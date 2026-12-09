@@ -8,7 +8,7 @@ using Avalonia.Threading;
 namespace BoosterAI;
 
 /// <summary>
-/// <c>--screenshot file.png [--window main|local-model|local-models|close|settings|install|import|restart|remove-project|close-tab|exit|alias|wsl-shutdown|wsl-restart|limit-reset|switch|handoff|resume|switch-unknown|auto-switch|memory-reclaim|agent-yolo|wsl|unsaved|setup|releases|uninstall] [--theme light|dark] [--config file.json] [--fake-update [manual:]0.3.0] [--fake-update-phase downloading|unknown-size|stalled|installing|restarting|failed|network|done|not-applied] [--fake-status [error:]text] [--fake-denied] [--fake-changed] [--fake-restartable N] [--fake-peek [N]] [--fake-peek-pinned] [--fake-show-unknown] [--fake-setup [cli|wsl|alias]] [--fake-long-status] [--check-clipping] [--fake-agent-list [N]] [--fake-command-list [N]] [--fake-new-subtab] [--fake-row-menu [N]] [--fake-rename [N]] [--fake-memory-reclaim gradual|dropcache|disabled|other|old|unknown] [--fake-limits] [--fake-limit-change [seconds]] [--fake-quota] [--fake-dots] [--fake-resources] [--fake-channel status|question|answered|cancelled|stale-status] [--fake-save-notice] [--fake-credits [reset]] [--fake-balance] [--fake-approval] [--fake-focus] [--fake-restarting] [--fake-wsl-down] [--fake-usage-history] [--fake-usage-view [N]] [--fake-chart-hover F] [--fake-terminal-switch] [--fake-paste-notice] [--fake-agent-menu] [--fake-context waiting|question|confirm] [--fake-terminal-layout id] [--fake-layout-menu] [--fake-shortcuts] [--fake-fullscreen] [--fake-titlebar] [--fake-thumbnail [N]] [--fake-thumbnail-state starting|empty|nomirror] [--anim-time ms]</c>:
+/// <c>--screenshot file.png [--window main|local-model|local-models|close|settings|install|import|restart|remove-project|close-tab|exit|alias|wsl-shutdown|wsl-restart|limit-reset|switch|handoff|resume|switch-unknown|auto-switch|memory-reclaim|agent-yolo|wsl|unsaved|setup|releases|uninstall] [--theme light|dark] [--config file.json] [--fake-update [manual:]0.3.0] [--fake-update-phase downloading|unknown-size|stalled|installing|restarting|failed|network|done|not-applied] [--fake-status [error:]text] [--fake-denied] [--fake-changed] [--fake-restartable N] [--fake-peek [N]] [--fake-peek-pinned] [--fake-show-unknown] [--fake-setup [cli|wsl|alias]] [--fake-long-status] [--check-clipping] [--fake-agent-list [N]] [--fake-command-list [N]] [--fake-new-subtab] [--fake-row-menu [N]] [--fake-rename [N]] [--fake-memory-reclaim gradual|dropcache|disabled|other|old|unknown] [--fake-limits] [--fake-limit-change [seconds]] [--fake-quota] [--fake-dots] [--fake-resources] [--fake-channel status|question|answered|cancelled|stale-status] [--fake-save-notice] [--fake-credits [reset]] [--fake-balance] [--fake-approval] [--fake-focus] [--fake-restarting] [--fake-wsl-down] [--fake-usage-history] [--fake-usage-view [N]] [--fake-chart-hover F] [--fake-terminal-switch] [--fake-paste-notice] [--fake-agent-menu] [--fake-context waiting|question|confirm] [--fake-terminal-layout id] [--fake-layout-menu] [--fake-more-menu [N]] [--fake-shortcuts] [--fake-fullscreen] [--fake-titlebar] [--fake-thumbnail [N]] [--fake-thumbnail-state starting|empty|nomirror] [--anim-time ms]</c>:
 /// renders a window with Avalonia's headless Skia platform. Nothing is shown on the desktop and no
 /// focus changes. The window frame (title bar) is not drawn; only the client area.
 /// </summary>
@@ -536,6 +536,13 @@ internal static class Screenshot
         // --fake-layout-menu (#399, with --fake-terminal-view or --fake-terminal-layout): the Layout dropdown open with miniature thumbnails.
         else if (Environment.GetCommandLineArgs().Contains("--fake-layout-menu") && window is MainWindow { TerminalViewControl: { IsEffectivelyVisible: true } layoutView })
             WithLayoutMenu(window, frame, layoutView).Save(o.File);
+        // --fake-more-menu [N] (#433, with --fake-terminal-view or --fake-terminal-layout): the header's ⋮ More actions menu open (Rensa,
+        // Sammanfatta, Stäng av), in multi-pane mode the Nth pane's (0: the first).
+        else if (Environment.GetCommandLineArgs() is var moreArgs && moreArgs.Contains("--fake-more-menu")
+            && window is MainWindow { TerminalViewControl: { IsEffectivelyVisible: true } moreView })
+            WithMoreMenu(window, frame, moreView.PaneViews.Count > 1
+                ? moreView.PaneViews.ElementAtOrDefault(int.TryParse(Value(moreArgs, "--fake-more-menu"), out var morePane) ? morePane : 0) ?? (Control)moreView
+                : moreView).Save(o.File);
         // --fake-shortcuts (#405, with --fake-terminal-view or --fake-terminal-layout): the keyboard shortcuts flyout open.
         else if (Environment.GetCommandLineArgs().Contains("--fake-shortcuts") && window is MainWindow { TerminalViewControl: { IsEffectivelyVisible: true } shortcutsView })
             WithShortcuts(window, frame, shortcutsView).Save(o.File);
@@ -749,6 +756,39 @@ internal static class Screenshot
         return result;
     }
 
+    /// <summary>Opens a terminal header's ⋮ More actions menu (#433) by a click and draws it onto the window frame right-aligned below the button.</summary>
+    private static Bitmap WithMoreMenu(Window window, Bitmap frame, Control header)
+    {
+        var button = header.FindControl<Button>("MoreButton") ?? throw new InvalidOperationException("The ⋮ button is missing");
+        var at = button.TranslatePoint(new Point(button.Bounds.Width / 2, button.Bounds.Height / 2), window) ?? default;
+        window.MouseDown(at, Avalonia.Input.MouseButton.Left);
+        window.MouseUp(at, Avalonia.Input.MouseButton.Left);
+        for (var i = 0; i < 5; i++)
+        {
+            Thread.Sleep(30);
+            Dispatcher.UIThread.RunJobs();
+            AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+        }
+        var item = header.FindControl<MenuItem>("ClearItem") ?? throw new InvalidOperationException("The Rensa menu item is missing");
+        var menu = item.GetVisualAncestors().OfType<MenuFlyoutPresenter>().FirstOrDefault()
+            ?? throw new InvalidOperationException("The ⋮ menu did not open");
+        menu.UpdateLayout();
+        var size = menu.Bounds.Size;
+        var menuFrame = new RenderTargetBitmap(new PixelSize((int)Math.Ceiling(size.Width * frame.Dpi.X / 96), (int)Math.Ceiling(size.Height * frame.Dpi.Y / 96)), frame.Dpi);
+        menuFrame.Render(menu);
+        var corner = button.TranslatePoint(new Point(button.Bounds.Width, button.Bounds.Height), window) ?? default;
+        var x = Math.Max(8, Math.Min(corner.X - size.Width, window.ClientSize.Width - size.Width - 8));
+        var y = Math.Max(8, Math.Min(corner.Y + 2, window.ClientSize.Height - size.Height - 8));
+        var openFrame = window.CaptureRenderedFrame() ?? frame;
+        var result = new RenderTargetBitmap(openFrame.PixelSize, openFrame.Dpi);
+        using (var ctx = result.CreateDrawingContext())
+        {
+            ctx.DrawImage(openFrame, new Rect(openFrame.Size));
+            ctx.DrawImage(menuFrame, new Rect(0, 0, menuFrame.PixelSize.Width, menuFrame.PixelSize.Height), new Rect(new Point(x, y), size));
+        }
+        return result;
+    }
+
     /// <summary>Opens the terminal view's compact question flyout (#417) below the first visible QuestionButton and draws it onto the frame.</summary>
     private static Bitmap WithTerminalQuestion(Window window, Bitmap frame, TerminalView view)
     {
@@ -823,7 +863,7 @@ internal static class Screenshot
             Dispatcher.UIThread.RunJobs();
             AvaloniaHeadlessPlatform.ForceRenderTimerTick();
         }
-        var group = view.FindControl<Border>("ContextButtons") ?? throw new InvalidOperationException("The context buttons are missing");
+        var group = view.FindControl<Button>("MoreButton") ?? throw new InvalidOperationException("The ⋮ button is missing");
         var question = view.FindControl<StackPanel>("ContextQuestion") ?? throw new InvalidOperationException("The context question is missing");
         var presenter = question.GetVisualAncestors().OfType<Avalonia.Controls.FlyoutPresenter>().FirstOrDefault()
             ?? throw new InvalidOperationException("The context question did not open");

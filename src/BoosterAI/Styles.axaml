@@ -462,46 +462,6 @@
   <Style Selector="Button.agent-info.layout-btn /template/ Border#Background">
     <Setter Property="CornerRadius" Value="{StaticResource RadiusMedium}" />
   </Style>
-  <!-- #398: the terminal view's [ Rensa | Sammanfatta ], one segmented control: a shared secondary-button frame with a divider, each half
-       a flat button of its own (tooltip, focus, name); inactive like a secondary button, a waiting half tinted with the link colour. -->
-  <Style Selector="Border.segmented">
-    <Setter Property="Background" Value="{DynamicResource SurfaceStrongBrush}" />
-    <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
-    <Setter Property="BorderThickness" Value="1" />
-    <Setter Property="CornerRadius" Value="{StaticResource RadiusMedium}" />
-  </Style>
-  <Style Selector="Border.segmented.disabled">
-    <Setter Property="Background" Value="Transparent" />
-    <Setter Property="BorderBrush" Value="{DynamicResource DisabledBorderBrush}" />
-  </Style>
-  <Style Selector="Border.segment-divider">
-    <Setter Property="Width" Value="1" />
-    <Setter Property="Background" Value="{DynamicResource BorderBrush}" />
-  </Style>
-  <Style Selector="Border.segmented.disabled Border.segment-divider">
-    <Setter Property="Background" Value="{DynamicResource DisabledBorderBrush}" />
-  </Style>
-  <Style Selector="Button.segment">
-    <Setter Property="Background" Value="Transparent" />
-    <Setter Property="BorderThickness" Value="0" />
-    <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
-    <Setter Property="Padding" Value="10,6" />
-    <Setter Property="VerticalContentAlignment" Value="Center" />
-  </Style>
-  <Style Selector="Button.segment.first"><Setter Property="CornerRadius" Value="6,0,0,6" /></Style>
-  <Style Selector="Button.segment.last"><Setter Property="CornerRadius" Value="0,6,6,0" /></Style>
-  <Style Selector="Button.segment:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.segment:pressed /template/ ContentPresenter#PART_ContentPresenter">
-    <Setter Property="Background" Value="{DynamicResource RowHoverBrush}" />
-    <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
-  </Style>
-  <Style Selector="Button.segment.waiting /template/ ContentPresenter#PART_ContentPresenter, Button.segment.waiting:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-    <Setter Property="Background" Value="{DynamicResource RowHoverBrush}" />
-    <Setter Property="Foreground" Value="{DynamicResource LinkBrush}" />
-  </Style>
-  <Style Selector="Button.segment:disabled /template/ ContentPresenter#PART_ContentPresenter">
-    <Setter Property="Background" Value="Transparent" />
-    <Setter Property="Foreground" Value="{DynamicResource FaintBrush}" />
-  </Style>
   <!-- The status block lies on the row's group card (#292), so it has no background of its own; its icon lines up with the name. -->
   <Style Selector="Grid.agent-status">
     <Setter Property="Margin" Value="0,4,10,4" />
@@ -1382,9 +1342,9 @@
     <Setter Property="Height" Value="26" />
     <Setter Property="VerticalAlignment" Value="Center" />
   </Style>
-  <!-- #411: ↻ restart button in the terminal view header (1-pane and multi-pane): framed like the segmented controls when active,
+  <!-- #411: ↻ restart button in the terminal view header (1-pane and multi-pane): framed like a secondary button when active,
        with accent stroke when a change awaits restart or a restart waits for idle. -->
-  <Style Selector="Button.icon.terminal-restart">
+  <Style Selector="Button.icon.terminal-restart, Button.icon.terminal-more">
     <Setter Property="Width" Value="32" />
     <Setter Property="Height" Value="32" />
     <Setter Property="Padding" Value="0" />
@@ -1393,19 +1353,24 @@
     <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
     <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
   </Style>
-  <Style Selector="Button.icon.terminal-restart.pane-restart">
+  <Style Selector="Button.icon.terminal-restart.pane-restart, Button.icon.terminal-more.pane-more">
     <Setter Property="Width" Value="26" />
     <Setter Property="Height" Value="26" />
   </Style>
-  <Style Selector="Button.icon.terminal-restart:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.icon.terminal-restart:pressed /template/ ContentPresenter#PART_ContentPresenter">
+  <Style Selector="Button.icon.terminal-restart:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.icon.terminal-restart:pressed /template/ ContentPresenter#PART_ContentPresenter, Button.icon.terminal-more:pointerover /template/ ContentPresenter#PART_ContentPresenter, Button.icon.terminal-more:pressed /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Background" Value="{DynamicResource RowHoverBrush}" />
   </Style>
-  <Style Selector="Button.icon.terminal-restart.changed, Button.icon.terminal-restart.waiting">
+  <Style Selector="Button.icon.terminal-restart.changed, Button.icon.terminal-restart.waiting, Button.icon.terminal-more.waiting">
     <Setter Property="BorderBrush" Value="{DynamicResource LinkBrush}" />
     <Setter Property="Background" Value="{DynamicResource RowHoverBrush}" />
   </Style>
-  <Style Selector="Button.icon.terminal-restart.changed Path, Button.icon.terminal-restart.waiting Path">
+  <Style Selector="Button.icon.terminal-restart.changed Path, Button.icon.terminal-restart.waiting Path, Button.icon.terminal-more.waiting Path">
     <Setter Property="Stroke" Value="{DynamicResource LinkBrush}" />
+  </Style>
+  <!-- #433: the ⋮ More actions menu (Rensa, Sammanfatta) in the terminal view's headers: a context command waiting for an idle tab
+       tints its menu item with the link colour, as the former segmented halves did (#398), and the ⋮ button itself (above). -->
+  <Style Selector="MenuItem.context-item.waiting">
+    <Setter Property="Foreground" Value="{DynamicResource LinkBrush}" />
   </Style>
   <!-- #417: compact clickable question indicator ([?] Det finns en fråga) in the terminal view's status line. -->
   <Style Selector="Button.terminal-question-btn">
@@ -1439,11 +1404,6 @@
   <Style Selector="TextBlock.terminal-question-label">
     <Setter Property="Foreground" Value="{DynamicResource LinkBrush}" />
     <Setter Property="FontWeight" Value="SemiBold" />
-  </Style>
-  <Style Selector="Border.segmented.pane-segmented Button.segment">
-    <Setter Property="Padding" Value="7,2" />
-    <Setter Property="FontSize" Value="12" />
-    <Setter Property="MinHeight" Value="24" />
   </Style>
   <Style Selector="Border.terminal-pane.narrow Panel.pane-usage-slot">
     <Setter Property="IsVisible" Value="False" />

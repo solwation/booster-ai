@@ -1,0 +1,355 @@
+using Avalonia;
+using Avalonia.Automation;
+using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
+using CheckBox = Avalonia.Controls.CheckBox;
+using Avalonia.Headless;
+using Avalonia.Input;
+using Avalonia.Interactivity;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
+using BoosterAI;
+using Xunit;
+
+namespace BoosterAI.Tests;
+
+/// <summary>
+/// The ⋮ More actions menu (#433) in the terminal view's headers: Rensa and Sammanfatta moved from the segmented control (#398) into a
+/// menu behind a ⋮ button at the far right of the 1-pane header and of every pane header, with a Loc name and tooltip, reachable with the
+/// keyboard, the same enable rules (#422) and the same wait-until-idle question, which opens below the ⋮ button. Its Stäng av unticks the
+/// tab exactly as the row's checkbox on the main page does.
+/// </summary>
+[Collection(ConfigFileCollection.Name)]
+public sealed class TerminalViewMoreMenuTests : IDisposable
+{
+    private readonly string _root = Directory.CreateTempSubdirectory("bs-termview-more").FullName;
+    private readonly string _language = Loc.Language;
+
+    public TerminalViewMoreMenuTests()
+    {
+        ConfigStore.UseFile(System.IO.Path.Combine(_root, "config.json"));
+        Loc.Use("sv");
+    }
+
+    public void Dispose()
+    {
+        Loc.Use(_language);
+        TestFolder.Delete(_root);
+    }
+
+    private static MainViewModel Session(string layout = TerminalLayout.SingleId, Activity activity = Activity.Idle, string secondLlm = "codex")
+    {
+        var vm = new MainViewModel(new AppConfig
+        {
+            TerminalLayout = layout,
+            Tabs =
+            [
+                new() { Name = "Atlas", Directory = "/srv/atlas", Llm = "claude", Model = "claude-opus-5-5", Enabled = true },
+                new() { Name = "Boreal", Directory = "/srv/boreal", Llm = secondLlm, Model = "standard", Enabled = true },
+            ],
+        });
+        foreach (var tab in vm.Tabs)
+        {
+            tab.Track = new TabTrack("/s/tab-lib.sh", "/s", "tab" + tab.Name);
+            tab.LaunchedAs = tab.ToConfig(forLaunch: true);
+            tab.SetState(TabState.Running, null, activity: activity);
+            tab.RefreshInputState(new TabLog(42, 1, true, null, false, Activity: activity) { CliStartAt = 5, MirrorProtocol = TabMirror.Protocol }, DateTime.UtcNow);
+        }
+        return vm;
+    }
+
+    private static void Settle(MainWindow window)
+    {
+        for (var i = 0; i < 3; i++)
+        {
+            window.TerminalViewControl.Tick();
+            Dispatcher.UIThread.RunJobs();
+        }
+    }
+
+    private static Rect At(Control c, Visual root) => new(c.TranslatePoint(default, root)!.Value, c.Bounds.Size);
+
+    [Fact]
+    public void HeadersHaveOneMoreButtonAtTheFarRightWithNameTooltipAndBothItemsInOrder()
+    {
+        var r = UiSession.Run(() =>
+        {
+            Loc.Use("sv");
+            var vm = Session();
+            var window = new MainWindow(vm) { Width = 1400, Height = 860 };
+            window.Show();
+            try
+            {
+                window.OpenTerminalView(vm.Tabs[0], t => new TerminalViewModel(t, () => null));
+                Settle(window);
+                var view = window.TerminalViewControl;
+                var more = view.FindControl<Button>("MoreButton")!;
+                var single = (more.IsEffectivelyVisible, AutomationProperties.GetName(more), ToolTip.GetTip(more) as string,
+                    (more.Flyout as MenuFlyout)?.Items.OfType<MenuItem>().Select(i => i.Name).ToArray(),
+                    // Far right of the 1-pane header: nothing of the header's own group lies to its right.
+                    view.FindControl<Grid>("SingleHeader")!.GetVisualDescendants().OfType<Control>()
+                        .Where(c => c.IsEffectivelyVisible && c is Button or ComboBox && !ReferenceEquals(c, more) && !more.IsVisualAncestorOf(c))
+                        .All(c => At(c, window).Right <= At(more, window).Left + 0.5),
+                    view.GetVisualDescendants().OfType<Control>().Any(c => c.Name is "ContextButtons" or "ClearButton" or "CompactButton"));
+
+                window.SetTerminalLayout(TerminalLayout.ThreeId);
+                Settle(window);
+                var panes = view.PaneViews;
+                var paneRows = panes.Select(p =>
+                {
+                    var b = p.FindControl<Button>("MoreButton")!;
+                    var header = b.GetVisualAncestors().OfType<Grid>().First();
+                    var rightmost = header.Children.Where(c => c.IsVisible && !ReferenceEquals(c, b)).All(c => At(c, window).Right <= At(b, window).Left + 0.5);
+                    var inside = At(b, window).Right <= At(p, window).Right + 0.5;
+                    return (b.IsEffectivelyVisible, AutomationProperties.GetName(b), rightmost, inside);
+                }).ToArray();
+                return (single, paneRows);
+            }
+            finally { window.Close(); }
+        });
+        Assert.True(r.single.Item1);
+        Assert.Equal("Fler åtgärder", r.single.Item2);
+        Assert.Equal("Fler åtgärder", r.single.Item3);
+        Assert.Equal(new[] { "ClearItem", "CompactItem", "TurnOffItem" }, r.single.Item4);
+        Assert.True(r.single.Item5);
+        Assert.False(r.single.Item6);
+        // Two running tabs in a 3-pane layout: two panes with the ⋮ button at their far right, the empty third pane without one.
+        Assert.Equal((true, "Fler åtgärder", true, true), r.paneRows[0]);
+        Assert.Equal((true, "Fler åtgärder", true, true), r.paneRows[1]);
+        Assert.False(r.paneRows[2].Item1);
+    }
+
+    [Fact]
+    public void EnglishNameAndTooltipComeFromLoc()
+    {
+        var (name, tip) = UiSession.Run(() =>
+        {
+            Loc.Use("en");
+            var vm = Session();
+            var window = new MainWindow(vm) { Width = 1400, Height = 860 };
+            window.Show();
+            try
+            {
+                window.OpenTerminalView(vm.Tabs[0], t => new TerminalViewModel(t, () => null));
+                Settle(window);
+                var more = window.TerminalViewControl.FindControl<Button>("MoreButton")!;
+                return (AutomationProperties.GetName(more), ToolTip.GetTip(more) as string);
+            }
+            finally { window.Close(); Loc.Use("sv"); }
+        });
+        Assert.Equal("More actions", name);
+        Assert.Equal("More actions", tip);
+    }
+
+    [Fact]
+    public void KeyboardOpensTheMenuWithAltDownAndEnterAndEscClosesIt()
+    {
+        var r = UiSession.Run(() =>
+        {
+            Loc.Use("sv");
+            var vm = Session();
+            var window = new MainWindow(vm) { Width = 1400, Height = 860 };
+            window.Show();
+            try
+            {
+                window.OpenTerminalView(vm.Tabs[0], t => new TerminalViewModel(t, () => null));
+                Settle(window);
+                var more = window.TerminalViewControl.FindControl<Button>("MoreButton")!;
+                var focusable = more.Focusable && more.IsTabStop;
+                more.Focus(NavigationMethod.Tab);
+                window.KeyPress(Key.Down, RawInputModifiers.Alt, PhysicalKey.ArrowDown, null);
+                Dispatcher.UIThread.RunJobs();
+                var altDown = more.Flyout is { IsOpen: true };
+                window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
+                Dispatcher.UIThread.RunJobs();
+                var escClosed = more.Flyout is { IsOpen: false };
+                more.Focus(NavigationMethod.Tab);
+                window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+                Dispatcher.UIThread.RunJobs();
+                var enter = more.Flyout is { IsOpen: true };
+                more.Flyout?.Hide();
+                Dispatcher.UIThread.RunJobs();
+                return (focusable, altDown, escClosed, enter);
+            }
+            finally { window.Close(); }
+        });
+        Assert.True(r.focusable);
+        Assert.True(r.altDown);
+        Assert.True(r.escClosed);
+        Assert.True(r.enter);
+    }
+
+    [Fact]
+    public void MenuItemsFollowTheAgentsCommandsAndExplainWhyTheyAreOff()
+    {
+        var r = UiSession.Run(() =>
+        {
+            Loc.Use("sv");
+            // Boreal runs aider: Rensa (/clear) but no Sammanfatta (#422).
+            var vm = Session(TerminalLayout.SplitHId, secondLlm: "aider");
+            var window = new MainWindow(vm) { Width = 1400, Height = 860 };
+            window.Show();
+            try
+            {
+                window.OpenTerminalView(vm.Tabs[0], t => new TerminalViewModel(t, () => null));
+                Settle(window);
+                var pane = window.TerminalViewControl.PaneViews[1];
+                var clear = pane.FindControl<MenuItem>("ClearItem")!;
+                var compact = pane.FindControl<MenuItem>("CompactItem")!;
+                return (pane.Model?.Tab?.Name, clear.IsEnabled, compact.IsEnabled, ToolTip.GetTip(compact) as string, ToolTip.GetShowOnDisabled(compact));
+            }
+            finally { window.Close(); }
+        });
+        Assert.Equal("Boreal", r.Item1);
+        Assert.True(r.Item2);
+        Assert.False(r.Item3);
+        Assert.Equal(Loc.Format("terminal.compact.missing", Loc.Display("llm", "aider")), r.Item4);
+        Assert.True(r.Item5);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ChoosingAnItemOnABusyTabAsksBelowTheMoreButtonAndWaitsVisibly(bool multi)
+    {
+        var r = UiSession.Run(() =>
+        {
+            Loc.Use("sv");
+            var vm = Session(multi ? TerminalLayout.SplitHId : TerminalLayout.SingleId, Activity.Busy);
+            var window = new MainWindow(vm) { Width = 1400, Height = 860 };
+            window.Show();
+            try
+            {
+                window.OpenTerminalView(vm.Tabs[0], t => new TerminalViewModel(t, () => null));
+                Settle(window);
+                Control header = multi ? window.TerminalViewControl.PaneViews[0] : window.TerminalViewControl;
+                var more = header.FindControl<Button>("MoreButton")!;
+                more.Flyout!.ShowAt(more);
+                Dispatcher.UIThread.RunJobs();
+                var item = header.FindControl<MenuItem>("CompactItem")!;
+                item.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+                Dispatcher.UIThread.RunJobs();
+                var menuClosed = more.Flyout is { IsOpen: false };
+                var asked = FlyoutBase.GetAttachedFlyout(more) is Flyout { IsOpen: true };
+                header.FindControl<Button>("ContextPrimary")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Settle(window);
+                return (menuClosed, asked, vm.Tabs[0].PendingContext?.Kind, more.Classes.Contains("waiting"), ToolTip.GetTip(more) as string,
+                    AutomationProperties.GetHelpText(more), item.Header as string);
+            }
+            finally { window.Close(); }
+        });
+        Assert.True(r.menuClosed);
+        Assert.True(r.asked);
+        Assert.Equal(ContextCommand.CompactKind, r.Item3);
+        Assert.True(r.Item4);
+        Assert.Equal("Fler åtgärder\nSammanfattar när ledig …", r.Item5);
+        Assert.Equal("Sammanfattar när ledig …", r.Item6);
+        Assert.Equal("Sammanfattar när ledig …", r.Item7);
+    }
+
+    private sealed record Outcome(bool Enabled, bool Closing, bool? BoxChecked, string? Asked);
+
+    /// <summary>The row checkbox of <paramref name="tab"/> on the main page.</summary>
+    private static CheckBox Box(MainWindow window, TabViewModel tab) =>
+        window.GetVisualDescendants().OfType<CheckBox>().First(b => ReferenceEquals(b.DataContext, tab) && b.GetValue(Grid.ColumnProperty) == 2);
+
+    /// <summary>
+    /// Unticks Boreal through its row's checkbox (a click as the user makes it) or the terminal view's ⋮ Stäng av; an active tab's
+    /// question is answered with <paramref name="answer"/>. Returns the tab's and the checkbox's state.
+    /// </summary>
+    private static Outcome TurnOff(bool viaMenu, Activity activity, CloseTabChoice answer, bool multi)
+    {
+        return UiSession.Run(() =>
+        {
+            Loc.Use("sv");
+            var vm = Session(multi ? TerminalLayout.SplitHId : TerminalLayout.SingleId, activity);
+            var boreal = vm.Tabs[1];
+            var window = new MainWindow(vm) { Width = 1400, Height = 860 };
+            window.Show();
+            try
+            {
+                Dispatcher.UIThread.RunJobs();
+                if (viaMenu)
+                {
+                    window.OpenTerminalView(boreal, t => new TerminalViewModel(t, () => null));
+                    Settle(window);
+                    Control header = multi ? window.TerminalViewControl.PaneViews.First(p => p.Model?.Tab == boreal) : window.TerminalViewControl;
+                    var more = header.FindControl<Button>("MoreButton")!;
+                    more.Flyout!.ShowAt(more);
+                    Dispatcher.UIThread.RunJobs();
+                    header.FindControl<MenuItem>("TurnOffItem")!.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+                }
+                else
+                {
+                    var box = Box(window, boreal);
+                    box.SetCurrentValue(ToggleButton.IsCheckedProperty, false);
+                    box.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                }
+                Dispatcher.UIThread.RunJobs();
+                string? asked = null;
+                if (window.OwnedWindows.OfType<ConfirmCloseTabWindow>().FirstOrDefault() is { } dialog)
+                {
+                    asked = (dialog.DataContext as CloseTabQuestion)?.ToString();
+                    dialog.Close(answer);
+                    Dispatcher.UIThread.RunJobs();
+                }
+                if (viaMenu) window.CloseTerminalView();
+                Dispatcher.UIThread.RunJobs();
+                return new Outcome(boreal.Enabled, boreal.IsClosing, Box(window, boreal).IsChecked, asked);
+            }
+            finally
+            {
+                foreach (var op in vm.TabCloses.ToList()) op.Cancel();
+                window.Close();
+            }
+        });
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TurnOffOnARestingTabUnticksAndClosesItLikeTheCheckbox(bool multi)
+    {
+        var box = TurnOff(viaMenu: false, Activity.Idle, CloseTabChoice.Cancel, multi);
+        var menu = TurnOff(viaMenu: true, Activity.Idle, CloseTabChoice.Cancel, multi);
+        Assert.Equal(new Outcome(false, true, false, null), box);
+        Assert.Equal(box, menu);
+    }
+
+    [Theory]
+    [InlineData(CloseTabChoice.Cancel)]
+    [InlineData(CloseTabChoice.Save)]
+    public void TurnOffOnAWorkingTabAsksTheCheckboxsQuestionWithTheSameOutcome(CloseTabChoice answer)
+    {
+        var box = TurnOff(viaMenu: false, Activity.Busy, answer, multi: false);
+        var menu = TurnOff(viaMenu: true, Activity.Busy, answer, multi: false);
+        Assert.NotNull(box.Asked);
+        Assert.Equal(answer == CloseTabChoice.Cancel ? new Outcome(true, false, true, box.Asked) : new Outcome(false, true, false, box.Asked), box);
+        Assert.Equal(box, menu);
+    }
+
+    [Fact]
+    public void TurnOffHasANameThatNamesTheTabAndIsOffForAnUntickedTab()
+    {
+        var r = UiSession.Run(() =>
+        {
+            Loc.Use("sv");
+            var vm = Session();
+            var window = new MainWindow(vm) { Width = 1400, Height = 860 };
+            window.Show();
+            try
+            {
+                window.OpenTerminalView(vm.Tabs[0], t => new TerminalViewModel(t, () => null));
+                Settle(window);
+                var item = window.TerminalViewControl.FindControl<MenuItem>("TurnOffItem")!;
+                var before = (item.Header as string, AutomationProperties.GetName(item), ToolTip.GetTip(item) as string, item.IsEnabled);
+                vm.Tabs[0].Enabled = false;
+                Dispatcher.UIThread.RunJobs();
+                return (before, item.IsEnabled);
+            }
+            finally { window.Close(); }
+        });
+        Assert.Equal(("Stäng av", "Stäng av Atlas", Loc.Get("terminal.turnoff.tip"), true), r.before);
+        Assert.False(r.Item2);
+    }
+}

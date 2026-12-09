@@ -52,7 +52,7 @@ public partial class TerminalPaneView : UserControl
                 }
             }, RoutingStrategies.Tunnel);
         ForwardF1(AgentMenuPanel, () => AgentButton.Flyout?.Hide());
-        ForwardF1(ContextQuestion, () => FlyoutBase.GetAttachedFlyout(ContextButtons)?.Hide());
+        ForwardF1(ContextQuestion, () => FlyoutBase.GetAttachedFlyout(MoreButton)?.Hide());
         ForwardF1(Messages, () => QuestionButton.Flyout?.Hide());
     }
 
@@ -73,6 +73,8 @@ public partial class TerminalPaneView : UserControl
     internal event Action<TerminalPaneView>? TabsRefreshRequested;
     internal event Action<TerminalPaneView, TabViewModel>? ChangeRequested;
     internal event Action<TerminalPaneView, TabViewModel>? RestartRequested;
+    /// <summary>#433: the ⋮ menu's Stäng av, handled as an untick of the tab's checkbox on the main page.</summary>
+    internal event Action<TerminalPaneView, TabViewModel>? TurnOffRequested;
     internal event Action<TerminalPaneView, TabViewModel>? OpenInTerminalRequested;
     internal event Action? CloseRequested;
     internal event Action? ShortcutsRequested;
@@ -88,7 +90,7 @@ public partial class TerminalPaneView : UserControl
         var hasModel = model is not null;
         TitleColor.IsVisible = hasModel;
         AgentButton.IsVisible = hasModel;
-        ContextButtons.IsVisible = hasModel;
+        MoreButton.IsVisible = hasModel;
         UsageSlot.IsVisible = hasModel;
         EmptyState.IsVisible = !hasModel;
         // #406: quiet at rest when a tab is shown (only its name appears beside the colour stripe); empty panes keep the frame visible so the picker stands out.
@@ -165,7 +167,7 @@ public partial class TerminalPaneView : UserControl
         || ReferenceEquals(v, TabSwitch) || TabSwitch.IsVisualAncestorOf(v)
         || ReferenceEquals(v, AgentButton) || AgentButton.IsVisualAncestorOf(v)
         || ReferenceEquals(v, RestartButton) || RestartButton.IsVisualAncestorOf(v)
-        || ReferenceEquals(v, ContextButtons) || ContextButtons.IsVisualAncestorOf(v)
+        || ReferenceEquals(v, MoreButton) || MoreButton.IsVisualAncestorOf(v)
         || ReferenceEquals(v, QuestionButton) || QuestionButton.IsVisualAncestorOf(v)
         || ReferenceEquals(v, OpenInTerminal) || OpenInTerminal.IsVisualAncestorOf(v);
 
@@ -224,6 +226,40 @@ public partial class TerminalPaneView : UserControl
             _ => false,
         };
 
+    /// <summary>
+    /// #433: the ⋮ menu's items are not in the visual tree until the menu opens, so they would only get the view model then; they carry
+    /// it all the time (enable state, labels, tooltips and names stay current for automation and tests).
+    /// </summary>
+    protected override void OnDataContextChanged(EventArgs e)
+    {
+        base.OnDataContextChanged(e);
+        ClearItem.DataContext = DataContext;
+        CompactItem.DataContext = DataContext;
+        TurnOffItem.DataContext = DataContext;
+    }
+
+    /// <summary>#433: opens the ⋮ More actions menu (Rensa, Sammanfatta, Stäng av) with the keyboard on its first enabled item.</summary>
+    internal void OpenMoreMenu()
+    {
+        if (!MoreButton.IsEffectivelyVisible) return;
+        MoreButton.Flyout?.ShowAt(MoreButton);
+    }
+
+    /// <summary>#433: Alt+Down opens the ⋮ menu, as it opens a dropdown (Enter and Space click the button, which opens it too).</summary>
+    private void OnMoreKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Down && e.KeyModifiers == KeyModifiers.Alt)
+        {
+            e.Handled = true;
+            OpenMoreMenu();
+        }
+    }
+
+    private void OnTurnOff(object? sender, RoutedEventArgs e)
+    {
+        if (_model?.Tab is { } tab) TurnOffRequested?.Invoke(this, tab);
+    }
+
     private void OnClear(object? sender, RoutedEventArgs e) => ClickContext(ContextCommand.ClearKind);
     private void OnCompact(object? sender, RoutedEventArgs e) => ClickContext(ContextCommand.CompactKind);
 
@@ -246,8 +282,9 @@ public partial class TerminalPaneView : UserControl
         ContextPrimary.Content = primary;
         AutomationProperties.SetName(ContextPrimary, primary);
         ToolTip.SetTip(ContextPrimary, idle ? null : Loc.Get("terminal.ctx.wait.tip"));
-        var anchor = kind == ContextCommand.ClearKind ? ClearButton : CompactButton;
-        FlyoutBase.GetAttachedFlyout(ContextButtons)?.ShowAt(anchor);
+        // #433: the question opens below the ⋮ button once its menu has closed (a click on a menu item closes it).
+        MoreButton.Flyout?.Hide();
+        FlyoutBase.GetAttachedFlyout(MoreButton)?.ShowAt(MoreButton);
         Dispatcher.UIThread.Post(() => ContextPrimary.Focus(NavigationMethod.Tab));
     }
 
@@ -257,7 +294,7 @@ public partial class TerminalPaneView : UserControl
 
     internal bool AnswerContext(ContextCommand.Choice choice)
     {
-        FlyoutBase.GetAttachedFlyout(ContextButtons)?.Hide();
+        FlyoutBase.GetAttachedFlyout(MoreButton)?.Hide();
         var kind = _asking;
         _asking = null;
         var done = kind is not null && _model is { } model && model.Answer(kind, choice);

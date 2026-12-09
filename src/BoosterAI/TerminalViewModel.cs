@@ -191,6 +191,14 @@ public sealed class TerminalViewModel : Observable, IDisposable
     public string CompactText => Loc.Get(CompactWaiting ? "terminal.compact.waiting" : "terminal.compact");
     public string ClearTip => Tip(ContextCommand.ClearKind);
     public string CompactTip => Tip(ContextCommand.CompactKind);
+    /// <summary>A context command waits (#433): the ⋮ More actions button is tinted and says which.</summary>
+    public bool HasContextWaiting => WaitingKind is not null;
+    /// <summary>The ⋮ button's tooltip (#433): "More actions", plus the waiting command's label while one waits.</summary>
+    public string MoreTip => WaitingKind is null ? Loc.Get("terminal.more") : Loc.Get("terminal.more") + "\n" + (ClearWaiting ? ClearText : CompactText);
+    /// <summary>The ⋮ menu's Stäng av (#433): its accessible name names the tab, "Stäng av Atlas".</summary>
+    public string TurnOffName => Loc.Format("terminal.turnoff.name", Tab?.Name.Trim() ?? "");
+    /// <summary>The ⋮ button's help text for screen readers (#433): the waiting command's label, else empty.</summary>
+    public string MoreHelp => WaitingKind is null ? "" : ClearWaiting ? ClearText : CompactText;
 
     private string Tip(string kind)
     {
@@ -215,7 +223,7 @@ public sealed class TerminalViewModel : Observable, IDisposable
         _shownWaiting = waiting;
         _shownProfile = profile;
         foreach (var n in new[] { nameof(ContextBlock), nameof(CanSendContext), nameof(CanClear), nameof(CanCompact), nameof(ContextIdle), nameof(WaitingKind), nameof(ClearWaiting),
-            nameof(CompactWaiting), nameof(ClearText), nameof(CompactText), nameof(ClearTip), nameof(CompactTip) }) Raise(n);
+            nameof(CompactWaiting), nameof(ClearText), nameof(CompactText), nameof(ClearTip), nameof(CompactTip), nameof(HasContextWaiting), nameof(MoreTip), nameof(MoreHelp) }) Raise(n);
     }
     private PendingContextCommand? _shownWaiting;
     private (string? Name, string? InterpreterGeneration) _shownProfile;

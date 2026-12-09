@@ -749,6 +749,19 @@ public partial class MainWindow : ZoomableWindow
     {
         if (sender is not CheckBox box || box.DataContext is not TabViewModel tab) return;
         if (box.IsChecked == true) { tab.RequestTick(); return; }
+        await UntickAsync(tab);
+        // The click unticked the box itself; a cancelled question keeps the tab ticked, and re-raising an unchanged Enabled does not
+        // reach a one-way binding the click overrode, so the box is set back to the tab's state here (found with #433's test).
+        box.SetCurrentValue(Avalonia.Controls.Primitives.ToggleButton.IsCheckedProperty, tab.Enabled);
+    }
+
+    /// <summary>
+    /// Unticks <paramref name="tab"/> as its row's checkbox does (#272): a resting tab closes at once, an active one asks first and
+    /// cancelling keeps it ticked. The terminal view's ⋮ menu item Stäng av (#433) uses exactly this.
+    /// </summary>
+    internal async Task UntickAsync(TabViewModel tab)
+    {
+        if (!tab.Enabled) return;
         if (tab.RequestUntick() != UntickOutcome.Confirm) return;
         switch (await new ConfirmCloseTabWindow(CloseTabQuestion.For(tab, _vm.Tabs)).ShowDialog<CloseTabChoice>(this))
         {

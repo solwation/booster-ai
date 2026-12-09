@@ -8,8 +8,9 @@ using Xunit;
 namespace BoosterAI.Tests;
 
 /// <summary>
-/// The terminal view's [ Rensa | Sammanfatta ] (#398): one segmented control whose halves keep their own name and tooltip, clickable on a
-/// busy tab, where the click asks (wait until idle by default, now, cancel) and a wait shows on its half until a second click cancels it.
+/// The terminal view's Rensa and Sammanfatta (#398, since #433 in the header's ⋮ More actions menu): menu items that keep their own name
+/// and tooltip, clickable on a busy tab, where the click asks (wait until idle by default, now, cancel) below the ⋮ button and a wait shows
+/// on its item (and tints the ⋮ button) until a second click cancels it.
 /// </summary>
 [Collection(ConfigFileCollection.Name)]
 public sealed class TerminalViewContextTests : IDisposable
@@ -51,12 +52,12 @@ public sealed class TerminalViewContextTests : IDisposable
                 var view = window.TerminalViewControl;
                 view.Tick();
                 Dispatcher.UIThread.RunJobs();
-                var group = view.FindControl<Border>("ContextButtons")!;
-                var clear = view.FindControl<Button>("ClearButton")!;
-                var compact = view.FindControl<Button>("CompactButton")!;
+                var group = view.FindControl<Button>("MoreButton")!;
+                var clear = view.FindControl<MenuItem>("ClearItem")!;
+                var compact = view.FindControl<MenuItem>("CompactItem")!;
                 var names = (AutomationProperties.GetName(clear), AutomationProperties.GetName(compact));
-                var tips = (ToolTip.GetTip(view.FindControl<Border>("ClearHost")!) as string, ToolTip.GetTip(view.FindControl<Border>("CompactHost")!) as string);
-                var enabled = clear.IsEnabled && compact.IsEnabled && clear.Focusable && compact.Focusable;
+                var tips = (ToolTip.GetTip(clear) as string, ToolTip.GetTip(compact) as string);
+                var enabled = clear.IsEnabled && compact.IsEnabled;
 
                 var click = view.ClickContext(ContextCommand.CompactKind);
                 Dispatcher.UIThread.RunJobs();
@@ -66,11 +67,11 @@ public sealed class TerminalViewContextTests : IDisposable
                 var now = view.FindControl<Button>("ContextNow")!.IsVisible;
                 var queued = view.AnswerContext(ContextCommand.Choice.WhenIdle);
                 Dispatcher.UIThread.RunJobs();
-                var waiting = (tab.PendingContext?.Kind, compact.Content as string, AutomationProperties.GetName(compact), compact.Classes.Contains("waiting"));
+                var waiting = (tab.PendingContext?.Kind, compact.Header as string, AutomationProperties.GetName(compact), compact.Classes.Contains("waiting") && group.Classes.Contains("waiting"));
                 var cancel = view.ClickContext(ContextCommand.CompactKind);
                 Dispatcher.UIThread.RunJobs();
-                return (group.Classes.Contains("segmented"), names, tips, enabled, click, open, question, primary, now, queued, waiting,
-                    cancel, tab.PendingContext, compact.Content as string);
+                return (group.Flyout is MenuFlyout, names, tips, enabled, click, open, question, primary, now, queued, waiting,
+                    cancel, tab.PendingContext, compact.Header as string);
             }
             finally { window.Close(); }
         });

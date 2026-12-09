@@ -196,17 +196,17 @@ public sealed class TerminalViewStatusDotTests : IDisposable
                     var dot = At("StatusDotHost");
                     var stripe = At("TitleColor");
                     var agent = At("AgentButton");
-                    var context = At("ContextButtons");
+                    var context = At("MoreButton");
                     if (dot.Width < 16 || dot.Height < 16) problems.Add($"{layout}: dot clipped to {dot.Size}");
                     if (dot.Right > stripe.Left) problems.Add($"{layout}: dot {dot} overlaps stripe {stripe}");
                     if (stripe.Right > agent.Left) problems.Add($"{layout}: stripe overlaps agent");
-                    if (agent.Right > context.Left) problems.Add($"{layout}: agent overlaps context buttons");
+                    if (agent.Right > context.Left) problems.Add($"{layout}: agent overlaps the ⋮ button");
                     if (Math.Abs(dot.Center.Y - stripe.Center.Y) > 1) problems.Add($"{layout}: dot not centred on the stripe ({dot.Center.Y} vs {stripe.Center.Y})");
                     var frame = header == window.TerminalViewControl ? window.TerminalViewControl.FindControl<Control>("SingleHeader")! : header;
                     var frameLeft = frame.TranslatePoint(default, window)!.Value.X;
                     var frameRight = frameLeft + frame.Bounds.Width;
                     if (dot.Left < frameLeft - 0.5) problems.Add($"{layout}: dot left of its header");
-                    if (context.Right > frameRight + 0.5) problems.Add($"{layout}: context buttons pushed out of the header");
+                    if (context.Right > frameRight + 0.5) problems.Add($"{layout}: ⋮ button pushed out of the header");
                 }
                 return problems;
             }

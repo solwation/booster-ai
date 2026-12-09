@@ -77,7 +77,7 @@ public partial class TerminalView : UserControl
             }, RoutingStrategies.Tunnel);
         ForwardF1(LayoutMenuPanel, () => LayoutButton.Flyout?.Hide());
         ForwardF1(AgentMenuPanel, () => AgentButton.Flyout?.Hide());
-        ForwardF1(ContextQuestion, () => FlyoutBase.GetAttachedFlyout(ContextButtons)?.Hide());
+        ForwardF1(ContextQuestion, () => FlyoutBase.GetAttachedFlyout(MoreButton)?.Hide());
         ForwardF1(Messages, () => QuestionButton.Flyout?.Hide());
         // #386, #417: answering a question, Esc or its expiry closes the question flyout and returns focus to the terminal.
         Questions.Answered += () => { QuestionButton.Flyout?.Hide(); Dispatcher.UIThread.Post(FocusTerminal); };
@@ -103,6 +103,8 @@ public partial class TerminalView : UserControl
     internal event Action<TabViewModel>? ChangeRequested;
     /// <summary>The header's ↻ restart button was clicked (#411): runs <c>MainWindow.RestartTabAsync</c> (restart, reload or cancel pending wait).</summary>
     internal event Action<TabViewModel>? RestartRequested;
+    /// <summary>#433: the ⋮ menu's Stäng av, handled as an untick of the tab's checkbox on the main page.</summary>
+    internal event Action<TabViewModel>? TurnOffRequested;
     internal event Action<string>? LayoutChosen;
     internal event Action<int>? FocusedPaneChanged;
     internal event Action<Size>? ViewSizeChanged;
@@ -297,6 +299,7 @@ public partial class TerminalView : UserControl
             pane.TabsRefreshRequested += _ => PaneTabsRefreshRequested?.Invoke();
             pane.ChangeRequested += (_, tab) => ChangeRequested?.Invoke(tab);
             pane.RestartRequested += (_, tab) => RestartRequested?.Invoke(tab);
+            pane.TurnOffRequested += (_, tab) => TurnOffRequested?.Invoke(tab);
             pane.OpenInTerminalRequested += (_, tab) => OpenInTerminalRequested?.Invoke(tab);
             pane.CloseRequested += () => BackRequested?.Invoke();
             pane.ShortcutsRequested += ToggleShortcuts;
@@ -591,6 +594,40 @@ public partial class TerminalView : UserControl
             _ => false,
         };
 
+    /// <summary>
+    /// #433: the ⋮ menu's items are not in the visual tree until the menu opens, so they would only get the view model then; they carry
+    /// it all the time (enable state, labels, tooltips and names stay current for automation and tests).
+    /// </summary>
+    protected override void OnDataContextChanged(EventArgs e)
+    {
+        base.OnDataContextChanged(e);
+        ClearItem.DataContext = DataContext;
+        CompactItem.DataContext = DataContext;
+        TurnOffItem.DataContext = DataContext;
+    }
+
+    /// <summary>#433: opens the ⋮ More actions menu (Rensa, Sammanfatta, Stäng av) with the keyboard on its first enabled item.</summary>
+    internal void OpenMoreMenu()
+    {
+        if (!MoreButton.IsEffectivelyVisible) return;
+        MoreButton.Flyout?.ShowAt(MoreButton);
+    }
+
+    /// <summary>#433: Alt+Down opens the ⋮ menu, as it opens a dropdown (Enter and Space click the button, which opens it too).</summary>
+    private void OnMoreKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Down && e.KeyModifiers == KeyModifiers.Alt)
+        {
+            e.Handled = true;
+            OpenMoreMenu();
+        }
+    }
+
+    private void OnTurnOff(object? sender, RoutedEventArgs e)
+    {
+        if (_shown?.Tab is { } tab) TurnOffRequested?.Invoke(tab);
+    }
+
     private void OnClear(object? sender, RoutedEventArgs e) => ClickContext(ContextCommand.ClearKind);
 
     private void OnCompact(object? sender, RoutedEventArgs e) => ClickContext(ContextCommand.CompactKind);
@@ -623,8 +660,9 @@ public partial class TerminalView : UserControl
         ContextPrimary.Content = primary;
         AutomationProperties.SetName(ContextPrimary, primary);
         ToolTip.SetTip(ContextPrimary, idle ? null : Loc.Get("terminal.ctx.wait.tip"));
-        var anchor = kind == ContextCommand.ClearKind ? ClearButton : CompactButton;
-        FlyoutBase.GetAttachedFlyout(ContextButtons)?.ShowAt(anchor);
+        // #433: the question opens below the ⋮ button once its menu has closed (a click on a menu item closes it).
+        MoreButton.Flyout?.Hide();
+        FlyoutBase.GetAttachedFlyout(MoreButton)?.ShowAt(MoreButton);
         // The default answer (wait until idle, or Rensa's confirmation) has the keyboard: Enter takes it, Esc closes the question.
         Dispatcher.UIThread.Post(() => ContextPrimary.Focus(NavigationMethod.Tab));
     }
@@ -640,7 +678,7 @@ public partial class TerminalView : UserControl
     internal bool AnswerContext(ContextCommand.Choice choice)
     {
         if (_effectiveLayout.IsMulti) return FocusedPaneView?.AnswerContext(choice) ?? false;
-        FlyoutBase.GetAttachedFlyout(ContextButtons)?.Hide();
+        FlyoutBase.GetAttachedFlyout(MoreButton)?.Hide();
         var kind = _asking;
         _asking = null;
         var done = kind is not null && _shown is { } model && model.Answer(kind, choice);

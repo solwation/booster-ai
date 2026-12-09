@@ -132,33 +132,6 @@
                     AutomationProperties.Name="{Binding Tab.ReloadName, FallbackValue=''}">
               <Path Data="{StaticResource RestartIcon}" />
             </Button>
-            <!-- #390, #398: Rensa (/clear) and Sammanfatta (/compact) as one segmented control, typed into the agent through its mirror. -->
-            <Border x:Name="ContextButtons" Classes="segmented" Classes.disabled="{Binding !CanSendContext, FallbackValue=True}" VerticalAlignment="Center">
-              <FlyoutBase.AttachedFlyout>
-                <Flyout Placement="BottomEdgeAlignedRight">
-                  <StackPanel x:Name="ContextQuestion" Spacing="10" MaxWidth="320">
-                    <TextBlock x:Name="ContextQuestionText" TextWrapping="Wrap" />
-                    <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
-                      <Button x:Name="ContextCancel" Classes="main-action secondary" Padding="10,6" Content="{local:T terminal.ctx.cancel}" Click="OnContextCancel" />
-                      <Button x:Name="ContextNow" Classes="main-action secondary" Padding="10,6" Content="{local:T terminal.ctx.now}" Click="OnContextNow"
-                              ToolTip.Tip="{local:T terminal.ctx.now.tip}" />
-                      <Button x:Name="ContextPrimary" Classes="primary" Padding="10,6" Click="OnContextPrimary" />
-                    </StackPanel>
-                  </StackPanel>
-                </Flyout>
-              </FlyoutBase.AttachedFlyout>
-              <Grid ColumnDefinitions="Auto,Auto,Auto">
-                <Border x:Name="ClearHost" Grid.Column="0" Background="Transparent" ToolTip.Tip="{Binding ClearTip}">
-                  <Button x:Name="ClearButton" Classes="segment first" Classes.waiting="{Binding ClearWaiting, FallbackValue=False}" IsEnabled="{Binding CanClear, FallbackValue=False}"
-                          Click="OnClear" Content="{Binding ClearText, FallbackValue=''}" AutomationProperties.Name="{Binding ClearText, FallbackValue=''}" />
-                </Border>
-                <Border x:Name="ContextDivider" Grid.Column="1" Classes="segment-divider" />
-                <Border x:Name="CompactHost" Grid.Column="2" Background="Transparent" ToolTip.Tip="{Binding CompactTip}">
-                  <Button x:Name="CompactButton" Classes="segment last" Classes.waiting="{Binding CompactWaiting, FallbackValue=False}" IsEnabled="{Binding CanCompact, FallbackValue=False}"
-                          Click="OnCompact" Content="{Binding CompactText, FallbackValue=''}" AutomationProperties.Name="{Binding CompactText, FallbackValue=''}" />
-                </Border>
-              </Grid>
-            </Border>
             <!-- #381: the tab's usage meters, the same view as its row's usage column (QuotaMetersView), with StatusPeekView as tooltip. -->
             <Border x:Name="UsageCell" x:DataType="local:TabViewModel" DataContext="{Binding Tab}" Classes="terminal-usage"
                     Width="120" Margin="0,0,8,0" VerticalAlignment="Center" Background="Transparent"
@@ -183,6 +156,43 @@
                 </DataTemplate>
               </ComboBox.ItemTemplate>
             </ComboBox>
+            <!-- #433: ⋮ More actions, far right of the header: a menu with Rensa and Sammanfatta (#390, #398, #422; same rules, tooltips and
+                 wait-until-idle question as the former segmented control) and Stäng av. Enter, Space or Alt+Down opens it, arrows move, Esc closes it. -->
+            <Button x:Name="MoreButton" Classes="icon terminal-more" Classes.waiting="{Binding HasContextWaiting, FallbackValue=False}" VerticalAlignment="Center"
+                    ToolTip.Tip="{Binding MoreTip, FallbackValue=''}" AutomationProperties.Name="{local:T terminal.more}"
+                    AutomationProperties.HelpText="{Binding MoreHelp, FallbackValue=''}" KeyDown="OnMoreKeyDown">
+              <Path Data="{StaticResource MoreVerticalIcon}" StrokeThickness="2.5" />
+              <Button.Flyout>
+                <MenuFlyout Placement="BottomEdgeAlignedRight">
+                  <MenuItem x:Name="ClearItem" Classes="context-item" Classes.waiting="{Binding ClearWaiting, FallbackValue=False}"
+                            Header="{Binding ClearText, FallbackValue=''}" IsEnabled="{Binding CanClear, FallbackValue=False}" Click="OnClear"
+                            ToolTip.Tip="{Binding ClearTip, FallbackValue=''}" ToolTip.ShowOnDisabled="True" ToolTip.Placement="Left"
+                            AutomationProperties.Name="{Binding ClearText, FallbackValue=''}" AutomationProperties.HelpText="{Binding ClearTip, FallbackValue=''}" />
+                  <MenuItem x:Name="CompactItem" Classes="context-item" Classes.waiting="{Binding CompactWaiting, FallbackValue=False}"
+                            Header="{Binding CompactText, FallbackValue=''}" IsEnabled="{Binding CanCompact, FallbackValue=False}" Click="OnCompact"
+                            ToolTip.Tip="{Binding CompactTip, FallbackValue=''}" ToolTip.ShowOnDisabled="True" ToolTip.Placement="Left"
+                            AutomationProperties.Name="{Binding CompactText, FallbackValue=''}" AutomationProperties.HelpText="{Binding CompactTip, FallbackValue=''}" />
+                  <Separator />
+                  <!-- #433: Stäng av unticks the tab exactly as its checkbox on the main page does (MainWindow.UntickAsync): same question, same close. -->
+                  <MenuItem x:Name="TurnOffItem" Header="{local:T terminal.turnoff}" IsEnabled="{Binding Tab.Enabled, FallbackValue=False}" Click="OnTurnOff"
+                            ToolTip.Tip="{local:T terminal.turnoff.tip}" ToolTip.ShowOnDisabled="True" ToolTip.Placement="Left"
+                            AutomationProperties.Name="{Binding TurnOffName, FallbackValue=''}" AutomationProperties.HelpText="{local:T terminal.turnoff.tip}" />
+                </MenuFlyout>
+              </Button.Flyout>
+              <FlyoutBase.AttachedFlyout>
+                <Flyout Placement="BottomEdgeAlignedRight">
+                  <StackPanel x:Name="ContextQuestion" Spacing="10" MaxWidth="320">
+                    <TextBlock x:Name="ContextQuestionText" TextWrapping="Wrap" />
+                    <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+                      <Button x:Name="ContextCancel" Classes="main-action secondary" Padding="10,6" Content="{local:T terminal.ctx.cancel}" Click="OnContextCancel" />
+                      <Button x:Name="ContextNow" Classes="main-action secondary" Padding="10,6" Content="{local:T terminal.ctx.now}" Click="OnContextNow"
+                              ToolTip.Tip="{local:T terminal.ctx.now.tip}" />
+                      <Button x:Name="ContextPrimary" Classes="primary" Padding="10,6" Click="OnContextPrimary" />
+                    </StackPanel>
+                  </StackPanel>
+                </Flyout>
+              </FlyoutBase.AttachedFlyout>
+            </Button>
           </StackPanel>
         </Grid>
 
