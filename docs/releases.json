@@ -1,6 +1,84 @@
 {
   "releases": [
     {
+      "version": "0.84.0",
+      "date": "2026-12-09",
+      "previous": "0.83.0",
+      "summary": {
+        "sv": "Förhandsvisning av CLI-fönstret vid hover, modellmätare under fliklistan och Claudes krediter i kvotmätarna.",
+        "en": "Hover previews of the CLI window, model gauges under the tab list, and Claude usage credits in the meters."
+      },
+      "features": [
+        {
+          "issue": 429,
+          "title": {
+            "sv": "Förhandsvisning av CLI-fönstret när du hovrar över en flik",
+            "en": "Preview of the CLI window when hovering a tab"
+          },
+          "howto": {
+            "sv": "Vila pekaren en halv sekund på en körande flikrad i huvudfönstret. En miniatyr av flikens skärm visas och uppdateras medan du tittar. Klicka på raden för att öppna hela CLI-fönstret.",
+            "en": "Rest the pointer for half a second on a running tab's row in the main window. A thumbnail of the tab's screen appears and keeps updating. Click the row to open the full CLI window."
+          },
+          "docs": "DETAILS.md#show-the-tab-in-the-terminal",
+          "image": {
+            "sv": "releases/0.84.0/preview-sv.png",
+            "en": "releases/0.84.0/preview-en.png"
+          }
+        },
+        {
+          "issue": 431,
+          "title": {
+            "sv": "Modellmätare under fliklistan",
+            "en": "Model gauges under the tab list"
+          },
+          "howto": {
+            "sv": "När det finns plats visar startsidan en mätare per kvot för kontona du använder (5 h, vecka, Fable, krediter). Den minst använda markeras. Stäng av under Inställningar → Utseende.",
+            "en": "When there is room, the start page shows one gauge per quota of the accounts you use (5 h, week, Fable, credits), marking the least used. Turn it off under Settings → Appearance."
+          },
+          "docs": "DETAILS.md#the-agent-list",
+          "topic": "usage-meters",
+          "image": {
+            "sv": "releases/0.84.0/gauges-sv.png",
+            "en": "releases/0.84.0/gauges-en.png"
+          }
+        },
+        {
+          "issue": 428,
+          "title": {
+            "sv": "Claudes usage credits i kvotmätarna",
+            "en": "Claude usage credits in the limit meters"
+          },
+          "howto": {
+            "sv": "När en Claude-kvot är förbrukad men kontot har usage credits kvar visar fliken ”Använder krediter” med förbrukat belopp av månadstaket i stället för en stoppvarning, och agenten får veta att arbetet fortsätter.",
+            "en": "When a Claude quota is used up but the account has usage credits left, the tab shows \"Using credits\" with the amount spent of the monthly cap instead of a stop warning, and the agent is told work continues."
+          },
+          "docs": "DETAILS.md#credits-and-money",
+          "topic": "credits"
+        },
+        {
+          "issue": 430,
+          "title": {
+            "sv": "Fable-kvoten hålls aktuell för alla Claude-flikar",
+            "en": "Fable quota kept current for every Claude tab"
+          },
+          "howto": {
+            "sv": "Fable-fönstret läses nu för varje Claude-konto med flikar, oavsett modell. Det visas som informationsrad i statuspopupen och som egen rad på Konton-sidan.",
+            "en": "The Fable window is now read for every Claude account with tabs, whichever model they run. It shows as an information row in the status popup and as its own row on the Accounts page."
+          },
+          "docs": "DETAILS.md#accounts-per-agent",
+          "topic": "usage-meters"
+        }
+      ],
+      "changes": [
+        "Keep a clipped model gauge row out of the accessibility tree (#431)",
+        "Show model gauges under the tab list on the start page (#431)",
+        "Keep every Claude account's model windows current, not only Fable tabs' (#430)",
+        "Show a preview of the tab's screen when hovering its row (#429)",
+        "Show Claude usage credits in the tab's limit meters and save notice (#428)",
+        "Wait for expected terminal mirror messages in UI tests (#427)"
+      ]
+    },
+    {
       "version": "0.83.0",
       "date": "2026-12-08",
       "previous": "0.82.0",
