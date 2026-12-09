@@ -7,7 +7,7 @@ namespace BoosterAI;
 
 /// <summary>
 /// Crisp miniature grid thumbnail icon for a <see cref="TerminalLayoutSpec"/> (#399): draws rounded cells matching the layout's
-/// columns, rows and spans in the inherited text foreground colour (theme-aware and dimmed automatically when disabled).
+/// columns, rows and spans (portrait-screen layouts in an upright frame, #435) in the inherited text foreground colour (theme-aware and dimmed automatically when disabled).
 /// </summary>
 public sealed class LayoutGlyph : Control
 {
@@ -39,20 +39,24 @@ public sealed class LayoutGlyph : Control
         if (w <= 2 || h <= 2) return;
         var spec = TerminalLayout.Get(LayoutId);
         if (TextElement.GetForeground(this) is not { } fg) return;
-        var pen = new Pen(fg, 1.2);
         const double pad = 0.75;
-        const double gap = 2.0;
-        var innerW = Math.Max(1, w - pad * 2);
+        // Dense grids (3+ rows or columns, #435) use a tighter gap and a thinner outline so every cell stays visible.
+        var gap = Math.Max(spec.Columns, spec.Rows) >= 3 ? 1.5 : 2.0;
+        // Portrait-screen layouts draw in a narrower, upright frame centred in the glyph so they read as portrait.
+        var frameW = spec.Portrait ? Math.Min(w, Math.Round(h * 1.05)) : w;
+        var left = (w - frameW) / 2 + pad;
+        var innerW = Math.Max(1, frameW - pad * 2);
         var innerH = Math.Max(1, h - pad * 2);
         var cellW = (innerW - (spec.Columns - 1) * gap) / spec.Columns;
         var cellH = (innerH - (spec.Rows - 1) * gap) / spec.Rows;
+        var pen = new Pen(fg, Math.Clamp(Math.Min(cellW, cellH) / 2.5, 0.8, 1.2));
         foreach (var slot in spec.Slots)
         {
-            var x = pad + slot.Column * (cellW + gap);
+            var x = left + slot.Column * (cellW + gap);
             var y = pad + slot.Row * (cellH + gap);
             var rw = Math.Max(1, slot.ColumnSpan * cellW + (slot.ColumnSpan - 1) * gap);
             var rh = Math.Max(1, slot.RowSpan * cellH + (slot.RowSpan - 1) * gap);
-            var rect = new RoundedRect(new Rect(x, y, rw, rh), 1.5);
+            var rect = new RoundedRect(new Rect(x, y, rw, rh), Math.Min(1.5, Math.Min(rw, rh) / 3));
             using (context.PushOpacity(0.16))
                 context.DrawRectangle(fg, null, rect);
             context.DrawRectangle(null, pen, rect);

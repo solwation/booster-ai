@@ -150,9 +150,61 @@ public sealed class TerminalViewLayoutTests : IDisposable
             Assert.False(c.IsEnabled);
             Assert.True(c.HasDisabledReason);
         });
-        Assert.All(largeChoices, c => Assert.True(c.IsEnabled, c.Id));
+        Assert.All(largeChoices.Where(c => !c.Spec.Portrait), c => Assert.True(c.IsEnabled, c.Id));
+        // A wide 2040x960 window is too short for the portrait-screen layouts (#435).
+        Assert.All(largeChoices.Where(c => c.Spec.Portrait), c => Assert.False(c.IsEnabled, c.Id));
         Assert.Equal(TerminalLayout.SplitHId, savedLayout);
         Assert.Equal(2, paneCount);
+    }
+
+    [Fact]
+    public void PortraitLayoutsShowInATallWindowUnderTheirOwnHeadingAndAdaptWhenItShrinks()
+    {
+        var session = FakeMirrors(("tab1", "atlas"), ("tab2", "boreal"), ("tab3", "cirrus"), ("tab4", "delta"));
+        var r = UiSession.Run(() =>
+        {
+            Loc.Use("sv");
+            var vm = MakeSession(session, layout: TerminalLayout.Stack4Id, hidden: true);
+            var window = new MainWindow(vm) { Width = 1100, Height = 1900 };
+            window.Show();
+            try
+            {
+                window.OpenTerminalView(vm.Tabs[0]);
+                Settle(window);
+                var tallLayout = window.EffectiveTerminalLayout.Id;
+                var tallTabs = window.TerminalPaneModels.Select(m => m?.Tab?.Name).ToArray();
+                var paneViews = window.TerminalViewControl.PaneViews.Count;
+                var choices = window.TerminalViewControl.BuildLayoutChoices();
+                var headers = choices.Where(c => c.HasGroupHeader).Select(c => (c.Id, c.GroupHeader)).ToList();
+                var enabled = choices.Where(c => c.IsEnabled).Select(c => c.Id).ToArray();
+
+                // Shorter: 4 stacked no longer fits, 3 stacked does; the saved choice stays.
+                window.Height = 1320;
+                Settle(window);
+                var shorterLayout = window.EffectiveTerminalLayout.Id;
+                var saved = vm.TerminalLayout;
+
+                // Back to tall: 4 stacked again with all four tabs.
+                window.Height = 1900;
+                Settle(window);
+                return (tallLayout, tallTabs, paneViews, headers, enabled, shorterLayout, saved, window.EffectiveTerminalLayout.Id,
+                    window.TerminalPaneModels.Select(m => m?.Tab?.Name).OrderBy(n => n).ToArray());
+            }
+            finally { window.Close(); }
+        });
+
+        Assert.Equal(TerminalLayout.Stack4Id, r.tallLayout);
+        Assert.Equal(new string?[] { "Atlas", "Boreal", "Cirrus", "Delta" }, r.tallTabs);
+        Assert.Equal(4, r.paneViews);
+        Assert.Equal([(TerminalLayout.Stack3Id, (string?)"Stående skärm")], r.headers);
+        Assert.Contains(TerminalLayout.Stack3Id, r.enabled);
+        Assert.Contains(TerminalLayout.Stack4Id, r.enabled);
+        Assert.DoesNotContain(TerminalLayout.Grid2x3Id, r.enabled);
+        Assert.DoesNotContain(TerminalLayout.SplitHId, r.enabled);
+        Assert.Equal(TerminalLayout.Stack3Id, r.shorterLayout);
+        Assert.Equal(TerminalLayout.Stack4Id, r.saved);
+        Assert.Equal(TerminalLayout.Stack4Id, r.Item8);
+        Assert.Equal(new string?[] { "Atlas", "Boreal", "Cirrus", "Delta" }, r.Item9);
     }
 
     [Fact]

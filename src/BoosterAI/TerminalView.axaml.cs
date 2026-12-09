@@ -398,11 +398,13 @@ public partial class TerminalView : UserControl
     {
         var size = AvailableSize();
         var (cellW, cellH) = TerminalCanvas.BaseCellMetrics();
+        var firstPortrait = TerminalLayout.All.FirstOrDefault(l => l.Portrait);
         return TerminalLayout.All.Select(spec =>
         {
             var fits = TerminalLayout.Fits(spec, size, cellW, cellH);
             var minWin = TerminalLayout.MinWindowSize(spec, cellW, cellH);
-            return new TerminalLayoutChoice(spec, fits, spec.Id == _effectiveLayout.Id, spec.Id == _preferredLayoutId, minWin);
+            return new TerminalLayoutChoice(spec, fits, spec.Id == _effectiveLayout.Id, spec.Id == _preferredLayoutId, minWin,
+                spec == firstPortrait ? Loc.Get("terminal.layout.group.portrait") : null);
         }).ToList();
     }
 

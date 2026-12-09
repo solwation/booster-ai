@@ -7,15 +7,18 @@ public readonly record struct TerminalPaneSlot(int Column, int Row, int ColumnSp
 
 /// <summary>
 /// One layout option for the embedded terminal view (#399): 1 pane (default), 2 side by side, 2 stacked, 3 panes (1 + 2),
-/// 4 panes (2×2) or 6 panes (3×2). Each multi-pane layout requires every pane to have room for at least
+/// 4 panes (2×2) or 6 panes (3×2), plus the portrait-screen layouts (#435) 3 stacked, 4 stacked, 2×3 and 2×4. Each multi-pane layout requires every pane to have room for at least
 /// <see cref="TerminalLayout.MinCols"/> × <see cref="TerminalLayout.MinRows"/> cells at the base terminal font size plus compact chrome;
 /// <c>single</c> always fits.
 /// </summary>
-public sealed record TerminalLayoutSpec(string Id, string LabelKey, int Columns, int Rows, IReadOnlyList<TerminalPaneSlot> Slots)
+public sealed record TerminalLayoutSpec(string Id, string LabelKey, int Columns, int Rows, IReadOnlyList<TerminalPaneSlot> Slots, bool Portrait = false)
 {
     public int PaneCount => Slots.Count;
     public bool IsMulti => PaneCount > 1;
     public string Label => Loc.Get(LabelKey);
+
+    /// <summary>Grid orientation: +1 taller than wide (more rows), -1 wider than tall (more columns), 0 square.</summary>
+    public int Orientation => Math.Sign(Rows - Columns);
 }
 
 /// <summary>
@@ -31,6 +34,10 @@ public static class TerminalLayout
     public const string ThreeId = "three";
     public const string Grid2x2Id = "grid-2x2";
     public const string Grid3x2Id = "grid-3x2";
+    public const string Stack3Id = "stack-3";
+    public const string Stack4Id = "stack-4";
+    public const string Grid2x3Id = "grid-2x3";
+    public const string Grid2x4Id = "grid-2x4";
 
     /// <summary>Minimum usable terminal size per pane in characters (~80×18).</summary>
     public const int MinCols = 80, MinRows = 18;
@@ -57,8 +64,16 @@ public static class TerminalLayout
     public static readonly TerminalLayoutSpec Grid2x2 = new(Grid2x2Id, "terminal.layout.grid2x2", 2, 2, [new(0, 0), new(1, 0), new(0, 1), new(1, 1)]);
     public static readonly TerminalLayoutSpec Grid3x2 = new(Grid3x2Id, "terminal.layout.grid3x2", 3, 2, [new(0, 0), new(1, 0), new(2, 0), new(0, 1), new(1, 1), new(2, 1)]);
 
-    /// <summary>All layouts in menu order.</summary>
-    public static IReadOnlyList<TerminalLayoutSpec> All { get; } = [Single, SplitH, SplitV, Three, Grid2x2, Grid3x2];
+    // Portrait-screen layouts (#435): grouped under their own heading at the end of the menu.
+    public static readonly TerminalLayoutSpec Stack3 = new(Stack3Id, "terminal.layout.stack3", 1, 3, [new(0, 0), new(0, 1), new(0, 2)], Portrait: true);
+    public static readonly TerminalLayoutSpec Stack4 = new(Stack4Id, "terminal.layout.stack4", 1, 4, [new(0, 0), new(0, 1), new(0, 2), new(0, 3)], Portrait: true);
+    public static readonly TerminalLayoutSpec Grid2x3 = new(Grid2x3Id, "terminal.layout.grid2x3", 2, 3,
+        [new(0, 0), new(1, 0), new(0, 1), new(1, 1), new(0, 2), new(1, 2)], Portrait: true);
+    public static readonly TerminalLayoutSpec Grid2x4 = new(Grid2x4Id, "terminal.layout.grid2x4", 2, 4,
+        [new(0, 0), new(1, 0), new(0, 1), new(1, 1), new(0, 2), new(1, 2), new(0, 3), new(1, 3)], Portrait: true);
+
+    /// <summary>All layouts in menu order: the general layouts, then the portrait-screen group (#435).</summary>
+    public static IReadOnlyList<TerminalLayoutSpec> All { get; } = [Single, SplitH, SplitV, Three, Grid2x2, Grid3x2, Stack3, Stack4, Grid2x3, Grid2x4];
 
     public static string Normalize(string? id) =>
         All.FirstOrDefault(l => string.Equals(l.Id, id?.Trim(), StringComparison.OrdinalIgnoreCase))?.Id ?? SingleId;
@@ -97,24 +112,35 @@ public static class TerminalLayout
 
     /// <summary>
     /// The effective layout for <paramref name="preferredId"/> inside <paramref name="viewSize"/>: returns the preferred layout when
-    /// it fits, otherwise the largest layout that fits (6 → 4 → 3 → 2 → 1, preferring the saved orientation for 2 panes).
+    /// it fits, otherwise the first layout that fits from <see cref="FallbackOrder"/> (e.g. 6 → 4 → 3 → 2 → 1).
     /// </summary>
     public static TerminalLayoutSpec Resolve(string? preferredId, Size viewSize, double cellWidth, double cellHeight)
     {
         var preferred = Get(preferredId);
         if (Fits(preferred, viewSize, cellWidth, cellHeight)) return preferred;
-        TerminalLayoutSpec[] candidates = preferred.Id switch
-        {
-            Grid3x2Id => [Grid2x2, Three, SplitH, SplitV, Single],
-            Grid2x2Id => [Three, SplitH, SplitV, Single],
-            ThreeId => [SplitH, SplitV, Single],
-            SplitVId => [SplitH, Single],
-            SplitHId => [SplitV, Single],
-            _ => [Single],
-        };
-        foreach (var c in candidates)
+        foreach (var c in FallbackOrder(preferred))
             if (Fits(c, viewSize, cellWidth, cellHeight)) return c;
         return Single;
+    }
+
+    /// <summary>
+    /// The layouts <paramref name="preferred"/> falls back to when it does not fit, best first: every other layout with at most as
+    /// many panes, most panes first (so a layout of the same pane count in the other orientation comes first, e.g. 3×2 → 2×3, 2 side
+    /// by side → 2 stacked), then the same orientation as <paramref name="preferred"/>, then square grids, then the other
+    /// orientation, then menu order. Ends with <see cref="Single"/>.
+    /// </summary>
+    public static IReadOnlyList<TerminalLayoutSpec> FallbackOrder(TerminalLayoutSpec preferred)
+    {
+        int OrientationRank(TerminalLayoutSpec l) =>
+            l.Orientation == preferred.Orientation ? 0 : l.Orientation == 0 ? 1 : 2;
+        return All
+            .Select((l, i) => (Layout: l, Index: i))
+            .Where(x => x.Layout.Id != preferred.Id && x.Layout.PaneCount <= preferred.PaneCount)
+            .OrderByDescending(x => x.Layout.PaneCount)
+            .ThenBy(x => OrientationRank(x.Layout))
+            .ThenBy(x => x.Index)
+            .Select(x => x.Layout)
+            .ToList();
     }
 
     /// <summary>
@@ -269,8 +295,11 @@ public static class TerminalLayout
 public readonly record struct TerminalPanePlan<T>(IReadOnlyList<T?> Tabs, int FocusedPane) where T : class;
 
 /// <summary>One item in the terminal view's Layout dropdown (#399).</summary>
-public sealed class TerminalLayoutChoice(TerminalLayoutSpec spec, bool fits, bool isEffective, bool isPreferred, Size minWindowSize)
+public sealed class TerminalLayoutChoice(TerminalLayoutSpec spec, bool fits, bool isEffective, bool isPreferred, Size minWindowSize, string? groupHeader = null)
 {
+    /// <summary>A caption shown above this item when it starts a group (the portrait-screen layouts, #435).</summary>
+    public string? GroupHeader { get; } = groupHeader;
+    public bool HasGroupHeader => GroupHeader is not null;
     public TerminalLayoutSpec Spec { get; } = spec;
     public string Id => Spec.Id;
     public string Label => Spec.Label;

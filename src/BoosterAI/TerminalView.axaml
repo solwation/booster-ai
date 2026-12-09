@@ -232,6 +232,8 @@
                 <ItemsControl x:Name="LayoutList">
                   <ItemsControl.ItemTemplate>
                     <DataTemplate x:DataType="local:TerminalLayoutChoice">
+                      <StackPanel>
+                      <TextBlock Classes="muted caption" Text="{Binding GroupHeader}" IsVisible="{Binding HasGroupHeader}" Margin="8,8,8,4" />
                       <Border Background="Transparent" ToolTip.Tip="{Binding Tip}">
                         <Button Classes="layout-item" Classes.active="{Binding IsEffective}" IsEnabled="{Binding IsEnabled}"
                                 Click="OnLayoutPicked" AutomationProperties.Name="{Binding AccessibleName}">
@@ -252,6 +254,7 @@
                           </Grid>
                         </Button>
                       </Border>
+                      </StackPanel>
                     </DataTemplate>
                   </ItemsControl.ItemTemplate>
                 </ItemsControl>

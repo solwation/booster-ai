@@ -27,12 +27,32 @@ public sealed class TerminalLayoutTests : IDisposable
     }
 
     [Fact]
-    public void AllSixLayoutsAreDefinedWithValidNonOverlappingSlots()
+    public void AllLayoutsAreDefinedWithValidNonOverlappingSlots()
     {
         Assert.Equal(
-            [TerminalLayout.SingleId, TerminalLayout.SplitHId, TerminalLayout.SplitVId, TerminalLayout.ThreeId, TerminalLayout.Grid2x2Id, TerminalLayout.Grid3x2Id],
+            [TerminalLayout.SingleId, TerminalLayout.SplitHId, TerminalLayout.SplitVId, TerminalLayout.ThreeId, TerminalLayout.Grid2x2Id, TerminalLayout.Grid3x2Id,
+             TerminalLayout.Stack3Id, TerminalLayout.Stack4Id, TerminalLayout.Grid2x3Id, TerminalLayout.Grid2x4Id],
             TerminalLayout.All.Select(l => l.Id).ToArray());
-        Assert.Equal([1, 2, 2, 3, 4, 6], TerminalLayout.All.Select(l => l.PaneCount).ToArray());
+        Assert.Equal([1, 2, 2, 3, 4, 6, 3, 4, 6, 8], TerminalLayout.All.Select(l => l.PaneCount).ToArray());
+        // The portrait-screen group (#435) comes last, together, in the menu.
+        Assert.Equal([TerminalLayout.Stack3Id, TerminalLayout.Stack4Id, TerminalLayout.Grid2x3Id, TerminalLayout.Grid2x4Id],
+            TerminalLayout.All.SkipWhile(l => !l.Portrait).Select(l => l.Id).ToArray());
+        Assert.All(TerminalLayout.All.SkipWhile(l => !l.Portrait), l => Assert.True(l.Portrait));
+        Assert.Equal((1, 3), (TerminalLayout.Stack3.Columns, TerminalLayout.Stack3.Rows));
+        Assert.Equal((1, 4), (TerminalLayout.Stack4.Columns, TerminalLayout.Stack4.Rows));
+        Assert.Equal((2, 3), (TerminalLayout.Grid2x3.Columns, TerminalLayout.Grid2x3.Rows));
+        Assert.Equal((2, 4), (TerminalLayout.Grid2x4.Columns, TerminalLayout.Grid2x4.Rows));
+        // Every layout has a Swedish and an English label of its own.
+        foreach (var lang in new[] { "sv", "en" })
+        {
+            Loc.Use(lang);
+            var labels = TerminalLayout.All.Select(l => l.Label).ToList();
+            Assert.All(labels, l => Assert.DoesNotContain("terminal.layout", l));
+            Assert.Equal(labels.Count, labels.Distinct().Count());
+        }
+        Loc.Use("sv");
+        Assert.Equal("4 ovanför varandra", TerminalLayout.Stack4.Label);
+        Assert.Equal("8 rutor (2×4)", TerminalLayout.Grid2x4.Label);
 
         foreach (var layout in TerminalLayout.All)
         {
@@ -69,6 +89,10 @@ public sealed class TerminalLayoutTests : IDisposable
     [InlineData("three", "three")]
     [InlineData("grid-2x2", "grid-2x2")]
     [InlineData("grid-3x2", "grid-3x2")]
+    [InlineData("stack-3", "stack-3")]
+    [InlineData("Stack-4", "stack-4")]
+    [InlineData("grid-2x3", "grid-2x3")]
+    [InlineData("grid-2x4", "grid-2x4")]
     public void NormalizeMapsValidIdsAndFallsBackToSingle(string? raw, string expected) =>
         Assert.Equal(expected, TerminalLayout.Normalize(raw));
 
@@ -101,9 +125,9 @@ public sealed class TerminalLayoutTests : IDisposable
         Assert.True(TerminalLayout.Fits(TerminalLayout.Grid2x2, large, cellW, cellH));
         Assert.False(TerminalLayout.Fits(TerminalLayout.Grid3x2, large, cellW, cellH));
 
-        // 2040x960 window -> view ~1984x918: all 6 layouts fit.
+        // 2040x960 window -> view ~1984x918: all 6 general layouts fit (the portrait ones are too tall, #435).
         var ultrawide = new Size(1984, 918);
-        Assert.All(TerminalLayout.All, l => Assert.True(TerminalLayout.Fits(l, ultrawide, cellW, cellH), l.Id));
+        Assert.All(TerminalLayout.All.Where(l => !l.Portrait), l => Assert.True(TerminalLayout.Fits(l, ultrawide, cellW, cellH), l.Id));
     }
 
     [Fact]
@@ -126,6 +150,85 @@ public sealed class TerminalLayoutTests : IDisposable
         var zoomedIn = new Size(MainZoom.LayoutLength(1520, 1.25, 900) - TerminalLayout.WindowHorizontalPadding,
             MainZoom.LayoutLength(960, 1.25, 380) - TerminalLayout.WindowVerticalPadding);
         Assert.Equal(TerminalLayout.SingleId, TerminalLayout.Resolve(TerminalLayout.Grid2x2Id, zoomedIn, cellW, cellH).Id);
+    }
+
+    [Fact]
+    public void PortraitLayoutsNeedTheSameMinimumPerPaneAndFitOnlyTallWindows()
+    {
+        const double cellW = 7.8, cellH = 18.0;
+        // Per pane: ceil(80 * 7.8 + 20) = 644 px wide, ceil(18 * 18 + 56) = 380 px tall; 8 px between panes, 42 px outer chrome.
+        Assert.Equal(new Size(644, 42 + 3 * 380 + 2 * 8), TerminalLayout.MinViewSize(TerminalLayout.Stack3, cellW, cellH));
+        Assert.Equal(new Size(644, 42 + 4 * 380 + 3 * 8), TerminalLayout.MinViewSize(TerminalLayout.Stack4, cellW, cellH));
+        Assert.Equal(new Size(2 * 644 + 8, 42 + 3 * 380 + 2 * 8), TerminalLayout.MinViewSize(TerminalLayout.Grid2x3, cellW, cellH));
+        Assert.Equal(new Size(2 * 644 + 8, 42 + 4 * 380 + 3 * 8), TerminalLayout.MinViewSize(TerminalLayout.Grid2x4, cellW, cellH));
+        Assert.Equal(new Size(2 * 644 + 8 + TerminalLayout.WindowHorizontalPadding, 42 + 4 * 380 + 3 * 8 + TerminalLayout.WindowVerticalPadding),
+            TerminalLayout.MinWindowSize(TerminalLayout.Grid2x4, cellW, cellH));
+
+        // A landscape 1984x918 view fits all general layouts but no portrait layout.
+        var wide = new Size(1984, 918);
+        Assert.All(TerminalLayout.All.Where(l => l.Portrait), l => Assert.False(TerminalLayout.Fits(l, wide, cellW, cellH), l.Id));
+
+        // A portrait 1024x1880 view (a 1080x1920 screen on its side): 3 and 4 stacked fit, the two-column ones do not.
+        var portrait = new Size(1024, 1880);
+        Assert.True(TerminalLayout.Fits(TerminalLayout.Stack3, portrait, cellW, cellH));
+        Assert.True(TerminalLayout.Fits(TerminalLayout.Stack4, portrait, cellW, cellH));
+        Assert.False(TerminalLayout.Fits(TerminalLayout.Grid2x3, portrait, cellW, cellH));
+        Assert.False(TerminalLayout.Fits(TerminalLayout.Grid2x4, portrait, cellW, cellH));
+        Assert.False(TerminalLayout.Fits(TerminalLayout.SplitH, portrait, cellW, cellH));
+
+        // A portrait 1384x2480 view (a 1440x2560 screen on its side): every portrait layout fits; one pixel short of 2x4 does not.
+        var tall = new Size(1384, 2480);
+        Assert.All(TerminalLayout.All.Where(l => l.Portrait), l => Assert.True(TerminalLayout.Fits(l, tall, cellW, cellH), l.Id));
+        var min = TerminalLayout.MinViewSize(TerminalLayout.Grid2x4, cellW, cellH);
+        Assert.False(TerminalLayout.Fits(TerminalLayout.Grid2x4, new Size(min.Width, min.Height - 1), cellW, cellH));
+        Assert.False(TerminalLayout.Fits(TerminalLayout.Grid2x4, new Size(min.Width - 1, min.Height), cellW, cellH));
+    }
+
+    [Fact]
+    public void FallbackOrderPrefersSamePaneCountThenOrientationAndKeepsTheOriginalChains()
+    {
+        string[] Order(TerminalLayoutSpec l) => TerminalLayout.FallbackOrder(l).Select(x => x.Id).ToArray();
+        // The original chains (#399) are kept, with the portrait layouts slotted in by pane count.
+        Assert.Equal(["grid-2x3", "grid-2x2", "stack-4", "three", "stack-3", "split-h", "split-v", "single"], Order(TerminalLayout.Grid3x2));
+        Assert.Equal(["stack-4", "three", "stack-3", "split-h", "split-v", "single"], Order(TerminalLayout.Grid2x2));
+        Assert.Equal(["stack-3", "split-h", "split-v", "single"], Order(TerminalLayout.Three));
+        Assert.Equal(["split-h", "single"], Order(TerminalLayout.SplitV));
+        Assert.Equal(["split-v", "single"], Order(TerminalLayout.SplitH));
+        Assert.Empty(Order(TerminalLayout.Single));
+        // Portrait layouts fall back within the portrait family first (#435).
+        Assert.Equal(["grid-2x3", "grid-3x2", "stack-4", "grid-2x2", "stack-3", "three", "split-v", "split-h", "single"], Order(TerminalLayout.Grid2x4));
+        Assert.Equal(["grid-3x2", "stack-4", "grid-2x2", "stack-3", "three", "split-v", "split-h", "single"], Order(TerminalLayout.Grid2x3));
+        Assert.Equal(["grid-2x2", "stack-3", "three", "split-v", "split-h", "single"], Order(TerminalLayout.Stack4));
+        Assert.Equal(["three", "split-v", "split-h", "single"], Order(TerminalLayout.Stack3));
+    }
+
+    [Fact]
+    public void ResolvePortraitLayoutsShrinkAndRestoreLikeTheOthers()
+    {
+        const double cellW = 7.8, cellH = 18.0;
+        // 2x4 on a tall view fits; shorter it becomes 2x3, then (narrower) 4 stacked, 3 stacked, 2 stacked and 1 pane.
+        Assert.Equal(TerminalLayout.Grid2x4Id, TerminalLayout.Resolve(TerminalLayout.Grid2x4Id, new Size(1384, 2480), cellW, cellH).Id);
+        Assert.Equal(TerminalLayout.Grid2x3Id, TerminalLayout.Resolve(TerminalLayout.Grid2x4Id, new Size(1384, 1500), cellW, cellH).Id);
+        Assert.Equal(TerminalLayout.Stack4Id, TerminalLayout.Resolve(TerminalLayout.Grid2x4Id, new Size(1024, 1880), cellW, cellH).Id);
+        Assert.Equal(TerminalLayout.Stack3Id, TerminalLayout.Resolve(TerminalLayout.Grid2x4Id, new Size(1024, 1300), cellW, cellH).Id);
+        Assert.Equal(TerminalLayout.SplitVId, TerminalLayout.Resolve(TerminalLayout.Grid2x4Id, new Size(1024, 900), cellW, cellH).Id);
+        Assert.Equal(TerminalLayout.SingleId, TerminalLayout.Resolve(TerminalLayout.Stack3Id, new Size(1024, 600), cellW, cellH).Id);
+        // A landscape window too short for 4 stacked shows the 4 tabs as 2x2 instead.
+        Assert.Equal(TerminalLayout.Grid2x2Id, TerminalLayout.Resolve(TerminalLayout.Stack4Id, new Size(1444, 918), cellW, cellH).Id);
+        // Growing back restores the saved portrait layout.
+        Assert.Equal(TerminalLayout.Stack4Id, TerminalLayout.Resolve(TerminalLayout.Stack4Id, new Size(1024, 1880), cellW, cellH).Id);
+    }
+
+    [Fact]
+    public void PortraitLayoutChoicePersistsAcrossRestart()
+    {
+        var vm = new MainViewModel(new AppConfig());
+        foreach (var id in new[] { TerminalLayout.Stack3Id, TerminalLayout.Stack4Id, TerminalLayout.Grid2x3Id, TerminalLayout.Grid2x4Id })
+        {
+            vm.TerminalLayout = id;
+            Assert.Equal(id, ConfigStore.Load().TerminalLayout);
+            Assert.Equal(id, new MainViewModel(ConfigStore.Load()).TerminalLayout);
+        }
     }
 
     [Fact]
