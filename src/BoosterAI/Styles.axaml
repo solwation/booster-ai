@@ -778,6 +778,27 @@
     <Setter Property="VerticalAlignment" Value="Center" />
   </Style>
   <Style Selector="Border.roster-best TextBlock"><Setter Property="Foreground" Value="{DynamicResource SuccessBrush}" /></Style>
+  <!-- #431: the start page's model gauges under the tab list: a small card per known window, a quiet outline; the one with the least
+       used gets the Agent list's success outline and its "Minst använt" line (#326). -->
+  <!-- At least 140 px, wider for a caption that names the account (#431), up to 280 px before it is shortened. -->
+  <Style Selector="Border.model-gauge">
+    <Setter Property="MinWidth" Value="140" />
+    <Setter Property="MaxWidth" Value="280" />
+    <Setter Property="Padding" Value="10,7,10,6" />
+    <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{StaticResource RadiusSmall}" />
+  </Style>
+  <Style Selector="Border.model-gauge.best">
+    <Setter Property="BorderBrush" Value="{DynamicResource SuccessBrush}" />
+    <Setter Property="BorderThickness" Value="1.5" />
+  </Style>
+  <Style Selector="TextBlock.gauge-caption"><Setter Property="Foreground" Value="{DynamicResource MutedBrush}" /></Style>
+  <Style Selector="TextBlock.gauge-pct"><Setter Property="FontWeight" Value="SemiBold" /></Style>
+  <Style Selector="TextBlock.gauge-pct.warn"><Setter Property="Foreground" Value="{DynamicResource WarningBrush}" /></Style>
+  <Style Selector="TextBlock.gauge-pct.credits"><Setter Property="Foreground" Value="{DynamicResource InfoBrush}" /></Style>
+  <Style Selector="TextBlock.gauge-best"><Setter Property="Foreground" Value="{DynamicResource SuccessBrush}" /><Setter Property="FontWeight" Value="SemiBold" /></Style>
   <!-- #309: the closed box holds only the agent, its account label and the limit marker (the meters are in the usage column, #330), so
        its content is centred: an even padding instead of Fluent's 12,5,0,7, which favours a line of text over an icon and a pill. -->
   <Style Selector="ComboBox.agent-choice"><Setter Property="Padding" Value="12,6,0,6" /></Style>

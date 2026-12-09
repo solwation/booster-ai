@@ -185,6 +185,11 @@ public sealed class AppConfig
     /// <summary>Show BoosterAI's animated logo in a tab before its agent starts, restarts or continues (tab-lib.sh's bs_logo, #242).</summary>
     public bool ShowTabLogo { get; set; } = true;
     /// <summary>
+    /// The start page's row of model gauges under the tab list (#431): one per known plan window of the accounts the tabs use, the
+    /// one with the most left highlighted. On by default; off hides the row.
+    /// </summary>
+    public bool ShowModelGauges { get; set; } = true;
+    /// <summary>
     /// Let the tabs' agents report status and questions to BoosterAI through files in the session directory (TabChannel, #246/#247).
     /// On by default; read when a tab starts or restarts. Off: nothing of the channel is created and tabs start as without it.
     /// </summary>
@@ -407,6 +412,7 @@ public static class ConfigMerge
         S(c => c.ProjectSearchRoot, (c, v) => c.ProjectSearchRoot = v),
         S(c => c.AutoUpdateClis, (c, v) => c.AutoUpdateClis = v),
         S(c => c.ShowTabLogo, (c, v) => c.ShowTabLogo = v),
+        S(c => c.ShowModelGauges, (c, v) => c.ShowModelGauges = v),
         S(c => c.TabStatusChannel, (c, v) => c.TabStatusChannel = v),
         S(c => c.AutoClearIdle, (c, v) => c.AutoClearIdle = v),
         S(c => c.AutoClearMinutes, (c, v) => c.AutoClearMinutes = v),

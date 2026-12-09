@@ -949,6 +949,7 @@ public sealed partial class MainViewModel
     /// </summary>
     internal Task RefreshAccountLimitsAsync(bool force = false)
     {
+        ModelGaugesChanged(); // #431: the gauges' reset times follow the clock
         if (!AccountLimitsEnabled) return Task.CompletedTask;
         var now = LimitsClock();
         if (!force && now - _limitsRefreshed < TimeSpan.FromSeconds(5)) return Task.CompletedTask;

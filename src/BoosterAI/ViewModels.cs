@@ -535,6 +535,7 @@ public sealed partial class TabViewModel : Observable
             nameof(PeekUsage), nameof(HasPeekUsage), nameof(PeekUsageSpan), nameof(PeekUsageBurn), nameof(HasPeekUsageBurn), nameof(PeekUsageUnusual), nameof(HasPeekUsagePending) }) Raise(n);
         RaiseCreditsPeek();
         RaiseStatusIndicator();
+        _owner.ModelGaugesChanged();
     }
     public IReadOnlyList<string> Models => Catalog.ModelsFor(_llm);
     public void RaiseModels() => Raise(nameof(Models));
@@ -1724,6 +1725,8 @@ public sealed partial class MainViewModel : Observable, IDisposable
     }
     public bool AutoUpdateClis { get => _cfg.AutoUpdateClis; set { _cfg.AutoUpdateClis = value; Raise(); } }
     public bool ShowTabLogo { get => _cfg.ShowTabLogo; set { _cfg.ShowTabLogo = value; Raise(); } }
+    /// <summary>Settings → Appearance (#431): the start page's model gauges under the tab list.</summary>
+    public bool ShowModelGauges { get => _cfg.ShowModelGauges; set { _cfg.ShowModelGauges = value; Raise(); Raise(nameof(HasModelGauges)); } }
     public bool TabStatusChannel { get => _cfg.TabStatusChannel; set { _cfg.TabStatusChannel = value; Raise(); RaiseChannels(); } }
     public bool AutoClearIdle { get => _cfg.AutoClearIdle; set { _cfg.AutoClearIdle = value; Raise(); RefreshContextMode(); } }
     /// <summary>The auto-clear minutes for the number box (decimal? is what it binds); an empty box keeps the last value.</summary>
@@ -2055,6 +2058,7 @@ public sealed partial class MainViewModel : Observable, IDisposable
         OrchestraColumnChanged();
         RefreshConversationChoices();
         Raise(nameof(HasTabs));
+        ModelGaugesChanged();
         Raise(nameof(EnabledCount));
         Raise(nameof(ToStartCount));
         Raise(nameof(CanLaunch));
@@ -2333,7 +2337,7 @@ public sealed partial class MainViewModel : Observable, IDisposable
         foreach (var editor in _compactEditors.Values) editor.UpdateSettings(_cfg.AutoCompactSettings);
         RefreshCompactMode();
         foreach (var name in new[] { nameof(WslDistro), nameof(LinuxTerminal), nameof(ProjectSearchRoot), nameof(CanResetProjectSearchRoot), nameof(Theme), nameof(SelectedTheme), nameof(SelectedLanguage),
-            nameof(SelectedAppearance), nameof(SelectedAfterLaunch), nameof(SelectedHandoff), nameof(MinimizeToTray), nameof(Notifications), nameof(ApprovalNotifications), nameof(SoundEffects), nameof(QuotaWarn), nameof(QuotaWarnUsedPercent), nameof(QuotaSaveNotice), nameof(QuotaSaveNoticeUsedPercent), nameof(AutoModelSwitch), nameof(SelectedCurrency), nameof(CurrencyRateText), nameof(HasCurrencyRateText), nameof(CurrencyNoRate), nameof(SelectedZoom), nameof(AutoUpdateClis), nameof(ShowTabLogo), nameof(MainZoomAuto), nameof(TabStatusChannel), nameof(AutoClearIdle), nameof(AutoClearMinutes), nameof(CheckForUpdates), nameof(ShowWsl), nameof(TerminalsHidden), nameof(TerminalPaneTabs) })
+            nameof(SelectedAppearance), nameof(SelectedAfterLaunch), nameof(SelectedHandoff), nameof(MinimizeToTray), nameof(Notifications), nameof(ApprovalNotifications), nameof(SoundEffects), nameof(QuotaWarn), nameof(QuotaWarnUsedPercent), nameof(QuotaSaveNotice), nameof(QuotaSaveNoticeUsedPercent), nameof(AutoModelSwitch), nameof(SelectedCurrency), nameof(CurrencyRateText), nameof(HasCurrencyRateText), nameof(CurrencyNoRate), nameof(SelectedZoom), nameof(AutoUpdateClis), nameof(ShowTabLogo), nameof(ShowModelGauges), nameof(HasModelGauges), nameof(MainZoomAuto), nameof(TabStatusChannel), nameof(AutoClearIdle), nameof(AutoClearMinutes), nameof(CheckForUpdates), nameof(ShowWsl), nameof(TerminalsHidden), nameof(TerminalPaneTabs) })
             Raise(name);
         foreach (var t in Tabs) t.RaiseColor();
         ClaudeAdvisorChanged();

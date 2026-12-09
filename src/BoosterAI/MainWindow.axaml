@@ -256,7 +256,9 @@
       <TextBlock Grid.Column="8" Classes="colhead" Text="{local:T col.orkester}" IsVisible="{Binding ShowOrchestraColumn}" />
     </Grid>
 
-    <ScrollViewer x:Name="ListScroll" Grid.Row="3" HorizontalScrollBarVisibility="Disabled">
+    <!-- #431: the tab list with the model gauges under it; GaugeDock leaves the gauges out when the window is too short for both. -->
+    <local:GaugeDock x:Name="ListDock" Grid.Row="3">
+    <ScrollViewer x:Name="ListScroll" HorizontalScrollBarVisibility="Disabled">
       <Panel>
         <ItemsControl ItemsSource="{Binding VisibleTabs}">
           <ItemsControl.ItemTemplate>
@@ -619,6 +621,35 @@
         </StackPanel>
       </Panel>
     </ScrollViewer>
+
+    <!-- #431: one compact gauge per known plan window of the accounts the tabs use (5 h, week, Fable, spend, credit limits), its used
+         share as a meter like the usage column's: from 80 % in the warning colour, a used-up window on credits in the calmer credits
+         colour (#293, #428). The one with the least used has the Agent list's "Minst använt" marker (#326). The tooltip names the
+         account and reset time. Unknown windows have no gauge. Hidden by Settings → Appearance (AppConfig.ShowModelGauges). -->
+    <ItemsControl x:Name="ModelGaugeRow" ItemsSource="{Binding ModelGaugeItems}" IsVisible="{Binding HasModelGauges}"
+                  AutomationProperties.Name="{local:T modelGauges.name}">
+      <ItemsControl.ItemsPanel>
+        <ItemsPanelTemplate>
+          <WrapPanel Orientation="Horizontal" ItemSpacing="8" LineSpacing="8" />
+        </ItemsPanelTemplate>
+      </ItemsControl.ItemsPanel>
+      <ItemsControl.ItemTemplate>
+        <DataTemplate x:DataType="local:ModelGauge">
+          <Border Classes="model-gauge" Classes.best="{Binding Highlight}" ToolTip.Tip="{Binding Tip}" AutomationProperties.Name="{Binding Name}">
+            <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto">
+              <TextBlock Grid.Column="0" Classes="caption gauge-caption" Text="{Binding Caption}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+              <TextBlock Grid.Column="1" Classes="caption gauge-pct" Classes.warn="{Binding Warn}" Classes.credits="{Binding Credits}"
+                         Text="{Binding PercentText}" VerticalAlignment="Center" Margin="8,0,0,0" />
+              <ProgressBar Grid.Row="1" Grid.ColumnSpan="2" Classes="limit-meter" Classes.warn="{Binding Warn}" Classes.credits="{Binding Credits}"
+                           Value="{Binding Used}" Minimum="0" Maximum="100" Height="4" MinHeight="4" MinWidth="0" Margin="0,5,0,0" />
+              <TextBlock Grid.Row="2" Grid.ColumnSpan="2" Classes="caption gauge-best" Text="{local:T roster.best}" Margin="0,4,0,0"
+                         Opacity="{Binding BestOpacity}" />
+            </Grid>
+          </Border>
+        </DataTemplate>
+      </ItemsControl.ItemTemplate>
+    </ItemsControl>
+    </local:GaugeDock>
 
     <Grid Grid.Row="4" ColumnDefinitions="*,Auto,Auto,Auto" Margin="0,16,0,0">
       <!-- The running version sits under the status, bottom left, so a report always says which build it was.
