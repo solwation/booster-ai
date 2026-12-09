@@ -70,6 +70,7 @@
         }
       ],
       "changes": [
+        "Release page entry for v0.84.0",
         "Keep a clipped model gauge row out of the accessibility tree (#431)",
         "Show model gauges under the tab list on the start page (#431)",
         "Keep every Claude account's model windows current, not only Fable tabs' (#430)",
