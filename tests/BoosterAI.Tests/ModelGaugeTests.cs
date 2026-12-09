@@ -7,8 +7,9 @@ using Xunit;
 namespace BoosterAI.Tests;
 
 /// <summary>
-/// The start page's model gauges (#431): one gauge per known window of the accounts the tabs use, in the tab list's order; unknown
-/// windows get none; the least used one is highlighted; the row only takes room the tab list can spare; a setting (on by default) hides it.
+/// The start page's model gauges (#431, #439): one box per account the tabs use, with a meter per known quota, in the tab list's order
+/// with each agent's accounts together; unknown windows get none; the box with the least used is highlighted; the row only takes room
+/// the tab list can spare; a setting (on by default) hides it.
 /// </summary>
 [Collection(ConfigFileCollection.Name)]
 public sealed class ModelGaugeTests : IDisposable
@@ -35,64 +36,111 @@ public sealed class ModelGaugeTests : IDisposable
 
     private static ModelGaugeSource Source(string agent, string key, string account, params LimitRow[] windows) => new(agent, key, account, windows, []);
 
+    private static readonly LimitNote Unknown = new("Okänd", "Ingen avläsning ännu.", false);
+
+    private static string Labels(ModelGaugeBox box) => string.Join(",", box.Lines.Select(l => l.Label));
+
     [Fact]
-    public void GaugesFollowTheSourcesAndSkipUnknownAndAbsentWindows()
+    public void OneBoxPerAccountWithItsKnownQuotasOnly()
     {
-        var gauges = ModelGauges.Build(
+        var boxes = ModelGauges.Build(
         [
             Source("claude", "", "Privat", Row("5 h", 37), Row("Vecka", 62), Row("Fable", null)),
             Source("codex", "", "Standard", Row("5 h", null, absent: true), Row("Vecka", null)),
             Source("agy", "", "", Row("5 h", 28), Row("Vecka", 44)),
         ]);
-        Assert.Equal(["claude · 5 h", "claude · Vecka", "agy · 5 h", "agy · Vecka"], gauges.Select(g => g.Caption));
-        Assert.DoesNotContain(gauges, g => g.Used == 0); // unknown is never shown as 0 %
-        Assert.Equal("37 %", gauges[0].PercentText);
-        Assert.Equal("", gauges[0].Account); // one claude account in use: not named
-        Assert.Contains("återställs", gauges[0].Tip);
+        // codex has no known level and no note (nothing read): no box.
+        Assert.Equal(["claude", "agy"], boxes.Select(b => b.Agent));
+        Assert.Equal("5 h,Vecka", Labels(boxes[0])); // unknown is never shown as 0 %
+        Assert.DoesNotContain(boxes.SelectMany(b => b.Lines), l => l.Used == 0);
+        Assert.Equal("37 %", boxes[0].Lines[0].PercentText);
+        Assert.False(boxes[0].ShowAccount); // one claude account in use: not named
+        Assert.Contains("återställs", boxes[0].Lines[0].Tip);
+        Assert.StartsWith("claude; 5 h: 37 % använt", boxes[0].Name);
     }
 
     [Fact]
-    public void AnAgentWithSeveralAccountsInUseNamesThem()
+    public void AnAgentWithSeveralAccountsInUseNamesThemAndKeepsThemTogether()
     {
-        var gauges = ModelGauges.Build([Source("claude", "", "Privat", Row("5 h", 10)), Source("claude", "/w", "Work", Row("5 h", 50))]);
-        Assert.Equal(["claude Privat · 5 h", "claude Work · 5 h"], gauges.Select(g => g.Caption));
-        Assert.Contains("Konto: Work", gauges[1].Tip);
+        var boxes = ModelGauges.Build(
+        [
+            Source("claude", "", "Privat", Row("5 h", 10)),
+            Source("agy", "", "", Row("5 h", 30)),
+            new ModelGaugeSource("claude", "/w", "Work", [Row("5 h", null)], [], Unknown),
+        ]);
+        Assert.Equal(["claude Privat", "claude Work", "agy "], boxes.Select(b => b.Agent + " " + b.Account));
+        Assert.True(boxes[1].ShowAccount);
+        Assert.Equal("Konto: Work", boxes[1].AccountTip);
+        // An account in use without a known level says so, as the Agent list does, instead of a 0 % meter.
+        Assert.True(boxes[1].HasNote);
+        Assert.Empty(boxes[1].Lines);
+        Assert.Equal("Plangräns: Okänd", boxes[1].Note);
+        Assert.Contains("Plangräns: Okänd", boxes[1].Name);
+        Assert.False(boxes[0].HasNote);
     }
 
     [Fact]
-    public void TheLeastUsedWindowIsHighlighted()
+    public void NoBoxesWhileNoAccountHasAKnownLevel()
     {
-        var gauges = ModelGauges.Build([Source("claude", "", "", Row("5 h", 37), Row("Vecka", 62)), Source("agy", "", "", Row("5 h", 28))]);
-        Assert.Equal([false, false, true], gauges.Select(g => g.Highlight));
-        Assert.Contains(Loc.Get("roster.best"), gauges[2].Tip);
-        Assert.Equal(1, gauges[2].BestOpacity);
-        Assert.Equal(0, gauges[0].BestOpacity);
+        Assert.Empty(ModelGauges.Build([new ModelGaugeSource("claude", "", "", [Row("5 h", null)], [], Unknown)]));
+    }
+
+    [Fact]
+    public void TheBoxWithTheLeastUsedTightestWindowIsHighlighted()
+    {
+        // claude's tightest window is 62 %, agy's 44 %: agy is marked although claude's 5 h (37 %) is lower than agy's week.
+        var boxes = ModelGauges.Build([Source("claude", "", "", Row("5 h", 37), Row("Vecka", 62)), Source("agy", "", "", Row("5 h", 28), Row("Vecka", 44))]);
+        Assert.Equal([false, true], boxes.Select(b => b.Highlight));
+        Assert.Contains(Loc.Get("roster.best"), boxes[1].Name);
+        Assert.DoesNotContain(Loc.Get("roster.best"), boxes[0].Name);
     }
 
     [Fact]
     public void TheHighlightNeedsAChoiceAndQuotaLeft()
     {
-        Assert.DoesNotContain(ModelGauges.Build([Source("claude", "", "", Row("5 h", 37))]), g => g.Highlight);
-        Assert.DoesNotContain(ModelGauges.Build([Source("claude", "", "", Row("5 h", 100), Row("Vecka", 100))]), g => g.Highlight);
+        Assert.DoesNotContain(ModelGauges.Build([Source("claude", "", "", Row("5 h", 37), Row("Vecka", 10))]), b => b.Highlight);
+        Assert.DoesNotContain(ModelGauges.Build([Source("claude", "", "", Row("5 h", 100)), Source("agy", "", "", Row("5 h", 100))]), b => b.Highlight);
+        // A box without a known level is no choice.
+        Assert.DoesNotContain(ModelGauges.Build([Source("claude", "", "", Row("5 h", 37)), new ModelGaugeSource("agy", "", "", [], [], Unknown)]), b => b.Highlight);
         // A tie goes to the first in order.
-        Assert.Equal([true, false], ModelGauges.Build([Source("claude", "", "", Row("5 h", 20), Row("Vecka", 20))]).Select(g => g.Highlight));
+        Assert.Equal([true, false], ModelGauges.Build([Source("claude", "", "", Row("5 h", 20)), Source("agy", "", "", Row("5 h", 20))]).Select(b => b.Highlight));
     }
 
     [Fact]
-    public void CreditGaugesAndWindowsOnCreditsAreNoCandidates()
+    public void CreditLimitsAndWindowsOnCreditsAreShownButNoChoice()
     {
         var onCredits = Row("Vecka", 100, credits: true);
         Assert.True(onCredits.Credits);
-        var gauges = ModelGauges.Build(
+        var boxes = ModelGauges.Build(
         [
             new ModelGaugeSource("codex", "", "", [onCredits], [Row("Månad", 5)]),
             Source("claude", "", "", Row("5 h", 40), Row("Vecka", 60)),
+            Source("agy", "", "", Row("5 h", 70)),
         ]);
-        Assert.Equal(["codex · Vecka", "codex · Månad", "claude · 5 h", "claude · Vecka"], gauges.Select(g => g.Caption));
-        Assert.True(gauges[0].Credits); // the calmer credits style (#293)
-        Assert.False(gauges[0].Warn);
-        Assert.Equal([false, false, true, false], gauges.Select(g => g.Highlight));
-        Assert.Equal(-1, ModelGauges.Highlighted([gauges[0], gauges[1]]));
+        Assert.Equal("Vecka,Månad", Labels(boxes[0]));
+        Assert.True(boxes[0].Lines[0].Credits); // the calmer credits style (#293)
+        Assert.False(boxes[0].Lines[0].Warn);
+        Assert.Contains(Loc.Get("account.limit.credits.using"), boxes[0].Lines[0].Tip);
+        Assert.Null(boxes[0].Tightest);
+        Assert.Equal([false, true, false], boxes.Select(b => b.Highlight));
+    }
+
+    [Fact]
+    public void AnUnchangedReadingBuildsEqualBoxes()
+    {
+        ModelGaugeSource[] sources = [Source("claude", "", "", Row("5 h", 40), Row("Vecka", 60)), Source("agy", "", "", Row("5 h", 70))];
+        Assert.True(ModelGauges.Build(sources).SequenceEqual(ModelGauges.Build(sources)));
+        Assert.False(ModelGauges.Build(sources).SequenceEqual(ModelGauges.Build([sources[0], Source("agy", "", "", Row("5 h", 71))])));
+    }
+
+    [Fact]
+    public void TheBoxesShareTheWidthEvenly()
+    {
+        Assert.Equal((4, 251), GaugeBoxPanel.Grid(4, 1040));
+        Assert.Equal((2, 380), GaugeBoxPanel.Grid(2, 1040)); // two boxes do not stretch over the whole window
+        Assert.Equal(3, GaugeBoxPanel.Grid(4, 800).Columns); // a narrower window wraps the fourth box
+        Assert.Equal((1, 200), GaugeBoxPanel.Grid(3, 200));
+        Assert.Equal((0, 0), GaugeBoxPanel.Grid(0, 1040));
     }
 
     [Fact]
@@ -131,10 +179,10 @@ public sealed class ModelGaugeTests : IDisposable
 
         vm.ShowSampleLimitsForAll();
         Dispatcher.UIThread.RunJobs();
-        Assert.Equal(["claude · 5 h", "claude · Vecka", "claude · Fable", "codex · 5 h", "codex · Vecka", "agy · 5 h", "agy · Vecka"],
-            vm.ModelGaugeItems.Select(g => g.Caption));
-        Assert.Equal("agy · 5 h", vm.ModelGaugeItems.Single(g => g.Highlight).Caption);
-        Assert.True(vm.ModelGaugeItems.Single(g => g.Caption == "claude · Fable").Warn);
+        Assert.Equal(["claude", "codex", "agy"], vm.ModelGaugeItems.Select(b => b.Agent));
+        Assert.Equal(["5 h,Vecka,Fable", "5 h,Vecka", "5 h,Vecka"], vm.ModelGaugeItems.Select(Labels));
+        Assert.Equal("agy", vm.ModelGaugeItems.Single(b => b.Highlight).Agent);
+        Assert.True(vm.ModelGaugeItems[0].Lines.Single(l => l.Label == "Fable").Warn);
         Assert.True(vm.HasModelGauges);
 
         vm.ShowModelGauges = false;
@@ -176,6 +224,8 @@ public sealed class ModelGaugeTests : IDisposable
             var dock = window.GetVisualDescendants().OfType<GaugeDock>().Single();
             var row = window.GetVisualDescendants().OfType<ItemsControl>().Single(c => c.Name == "ModelGaugeRow");
             var count = row.GetVisualDescendants().OfType<Border>().Count(b => b.Classes.Contains("model-gauge"));
+            var lines = row.GetVisualDescendants().OfType<ProgressBar>().Count(b => b.Classes.Contains("gauge-meter"));
+            if (count > 0) Assert.Equal(7, lines);
             var announced = Avalonia.Automation.AutomationProperties.GetAccessibilityView(row) != Avalonia.Automation.AccessibilityView.Raw
                 && row.IsHitTestVisible;
             return (dock.GaugesShown, row.IsVisible, count, announced);
@@ -189,7 +239,7 @@ public sealed class ModelGaugeTests : IDisposable
         var tall = Layout(720);
         Assert.True(tall.Shown);
         Assert.True(tall.Visible);
-        Assert.Equal(7, tall.Count);
+        Assert.Equal(3, tall.Count); // one box each for claude, codex and agy, with seven meters between them
         Assert.True(tall.Announced);
 
         var shortWindow = Layout(380);

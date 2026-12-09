@@ -622,29 +622,58 @@
       </Panel>
     </ScrollViewer>
 
-    <!-- #431: one compact gauge per known plan window of the accounts the tabs use (5 h, week, Fable, spend, credit limits), its used
-         share as a meter like the usage column's: from 80 % in the warning colour, a used-up window on credits in the calmer credits
-         colour (#293, #428). The one with the least used has the Agent list's "Minst använt" marker (#326). The tooltip names the
-         account and reset time. Unknown windows have no gauge. Hidden by Settings → Appearance (AppConfig.ShowModelGauges). -->
+    <!-- #431, #439: one box per agent and account the tabs use, laid out like the Agent list's entry (#326) but larger: the agent's
+         icon and name, the account label when the tabs use more than one account of that agent, then one line per known quota (5 h,
+         week, Fable, spend, credit limits) with its label, a meter and the used share: from 80 % in the warning colour, a used-up
+         window on credits in the calmer credits colour (#293, #428); the reset time is in the line's tooltip. The box with the least
+         used has the Agent list's "Minst använt" marker. An account without a known level says "Plangräns: Okänd", never 0 %.
+         GaugeBoxPanel shares the width evenly. Hidden by Settings → Appearance (AppConfig.ShowModelGauges). -->
     <ItemsControl x:Name="ModelGaugeRow" ItemsSource="{Binding ModelGaugeItems}" IsVisible="{Binding HasModelGauges}"
                   AutomationProperties.Name="{local:T modelGauges.name}">
       <ItemsControl.ItemsPanel>
         <ItemsPanelTemplate>
-          <WrapPanel Orientation="Horizontal" ItemSpacing="8" LineSpacing="8" />
+          <local:GaugeBoxPanel />
         </ItemsPanelTemplate>
       </ItemsControl.ItemsPanel>
       <ItemsControl.ItemTemplate>
-        <DataTemplate x:DataType="local:ModelGauge">
-          <Border Classes="model-gauge" Classes.best="{Binding Highlight}" ToolTip.Tip="{Binding Tip}" AutomationProperties.Name="{Binding Name}">
-            <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto">
-              <TextBlock Grid.Column="0" Classes="caption gauge-caption" Text="{Binding Caption}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-              <TextBlock Grid.Column="1" Classes="caption gauge-pct" Classes.warn="{Binding Warn}" Classes.credits="{Binding Credits}"
-                         Text="{Binding PercentText}" VerticalAlignment="Center" Margin="8,0,0,0" />
-              <ProgressBar Grid.Row="1" Grid.ColumnSpan="2" Classes="limit-meter" Classes.warn="{Binding Warn}" Classes.credits="{Binding Credits}"
-                           Value="{Binding Used}" Minimum="0" Maximum="100" Height="4" MinHeight="4" MinWidth="0" Margin="0,5,0,0" />
-              <TextBlock Grid.Row="2" Grid.ColumnSpan="2" Classes="caption gauge-best" Text="{local:T roster.best}" Margin="0,4,0,0"
-                         Opacity="{Binding BestOpacity}" />
-            </Grid>
+        <DataTemplate x:DataType="local:ModelGaugeBox">
+          <Border Classes="model-gauge" Classes.best="{Binding Highlight}" AutomationProperties.Name="{Binding Name}">
+            <!-- The labels share one column width within the box, so the meters start together (Utgiftsgräns is the longest). -->
+            <StackPanel Spacing="8" Grid.IsSharedSizeScope="True">
+              <Grid ColumnDefinitions="Auto,Auto,*,Auto">
+                <local:AgentIcon Grid.Column="0" Cli="{Binding Agent}" Width="20" Height="20" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="1" Classes="gauge-agent" Text="{Binding AgentName}" Margin="8,0,0,0" VerticalAlignment="Center" />
+                <Border Grid.Column="2" Classes="account-pill" Margin="8,0,0,0" IsVisible="{Binding ShowAccount}" ToolTip.Tip="{Binding AccountTip}">
+                  <TextBlock Classes="caption" Text="{Binding Account}" TextTrimming="CharacterEllipsis" />
+                </Border>
+                <Border Grid.Column="3" Classes="roster-best" IsVisible="{Binding Highlight}" Margin="8,0,0,0">
+                  <TextBlock Classes="caption" Text="{local:T roster.best}" />
+                </Border>
+              </Grid>
+              <ItemsControl ItemsSource="{Binding Lines}" IsVisible="{Binding Known}">
+                <ItemsControl.ItemsPanel>
+                  <ItemsPanelTemplate><StackPanel Spacing="6" /></ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="local:ModelGaugeLine">
+                    <Grid Background="Transparent" ToolTip.Tip="{Binding Tip}" AutomationProperties.Name="{Binding Name}">
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" MinWidth="56" SharedSizeGroup="label" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                      </Grid.ColumnDefinitions>
+                      <TextBlock Grid.Column="0" Classes="body-small muted" Text="{Binding Label}" VerticalAlignment="Center" Margin="0,0,12,0" />
+                      <ProgressBar Grid.Column="1" Classes="limit-meter gauge-meter" Classes.warn="{Binding Warn}" Classes.credits="{Binding Credits}"
+                                   Value="{Binding Used}" Minimum="0" Maximum="100" VerticalAlignment="Center" />
+                      <TextBlock Grid.Column="2" Classes="body-small gauge-pct" Classes.warn="{Binding Warn}" Classes.credits="{Binding Credits}"
+                                 Text="{Binding PercentText}" VerticalAlignment="Center" />
+                    </Grid>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+              <TextBlock Classes="body-small muted" Text="{Binding Note}" IsVisible="{Binding HasNote}" Background="Transparent"
+                         ToolTip.Tip="{Binding NoteTip}" TextWrapping="Wrap" />
+            </StackPanel>
           </Border>
         </DataTemplate>
       </ItemsControl.ItemTemplate>

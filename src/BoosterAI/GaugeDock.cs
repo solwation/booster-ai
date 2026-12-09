@@ -56,3 +56,55 @@ public sealed class GaugeDock : Panel
         return finalSize;
     }
 }
+
+/// <summary>
+/// The model gauge boxes' panel (#439): as many equal columns as fit at <see cref="MinItemWidth"/>, each box as wide as its share of
+/// the width up to <see cref="MaxItemWidth"/>, so a few boxes sit on one line and use it evenly; more boxes wrap to further lines,
+/// each line as tall as its tallest box. Boxes keep their order, left to right.
+/// </summary>
+public sealed class GaugeBoxPanel : Panel
+{
+    public const double MinItemWidth = 250;
+    public const double MaxItemWidth = 380;
+    public const double Gap = 12;
+
+    /// <summary>The columns and each box's width for <paramref name="count"/> boxes in <paramref name="width"/>.</summary>
+    public static (int Columns, double ItemWidth) Grid(int count, double width)
+    {
+        if (count == 0) return (0, 0);
+        if (double.IsInfinity(width) || double.IsNaN(width)) return (count, MaxItemWidth);
+        var columns = Math.Clamp((int)Math.Floor((width + Gap) / (MinItemWidth + Gap)), 1, count);
+        return (columns, Math.Max(0, Math.Min(MaxItemWidth, (width - Gap * (columns - 1)) / columns)));
+    }
+
+    protected override Size MeasureOverride(Size availableSize)
+    {
+        var children = Children.Where(c => c.IsVisible).ToList();
+        var (columns, itemWidth) = Grid(children.Count, availableSize.Width);
+        double height = 0, lineHeight = 0;
+        for (var i = 0; i < children.Count; i++)
+        {
+            children[i].Measure(new Size(itemWidth, double.PositiveInfinity));
+            lineHeight = Math.Max(lineHeight, children[i].DesiredSize.Height);
+            if ((i + 1) % columns == 0 || i == children.Count - 1) { height += lineHeight + (height > 0 ? Gap : 0); lineHeight = 0; }
+        }
+        var width = columns == 0 ? 0 : columns * itemWidth + Gap * (columns - 1);
+        return new Size(double.IsInfinity(availableSize.Width) ? width : Math.Min(width, availableSize.Width), height);
+    }
+
+    protected override Size ArrangeOverride(Size finalSize)
+    {
+        var children = Children.Where(c => c.IsVisible).ToList();
+        var (columns, itemWidth) = Grid(children.Count, finalSize.Width);
+        double y = 0;
+        for (var start = 0; start < children.Count; start += columns)
+        {
+            var line = children.Skip(start).Take(columns).ToList();
+            var lineHeight = line.Max(c => c.DesiredSize.Height);
+            for (var j = 0; j < line.Count; j++)
+                line[j].Arrange(new Rect(j * (itemWidth + Gap), y, itemWidth, lineHeight));
+            y += lineHeight + Gap;
+        }
+        return finalSize;
+    }
+}
