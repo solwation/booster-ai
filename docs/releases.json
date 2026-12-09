@@ -1,6 +1,89 @@
 {
   "releases": [
     {
+      "version": "0.85.0",
+      "date": "2026-12-09",
+      "previous": "0.84.0",
+      "summary": {
+        "sv": "Statusring och ⋮-meny i CLI-rutorna, layouter för stående skärm och fungerande scroll i Claude Code-rutor.",
+        "en": "Status ring and ⋮ menu in CLI panes, portrait-screen layouts, and working scrolling in Claude Code panes."
+      },
+      "features": [
+        {
+          "issue": 433,
+          "title": {
+            "sv": "Statusring och ⋮-meny i varje CLI-ruta",
+            "en": "Status ring and ⋮ menu in every CLI pane"
+          },
+          "howto": {
+            "sv": "Längst till vänster i varje rutas header visar ringen om fliken använder CPU, minne eller GPU. ⋮ längst till höger samlar Rensa, Sammanfatta och Stäng av, som gör samma sak som att kryssa ur fliken.",
+            "en": "At the far left of every pane header the ring shows whether the tab uses CPU, memory or GPU. ⋮ at the right holds Clear, Summarize and Turn off, which does the same as unticking the tab."
+          },
+          "docs": "DETAILS.md#terminal-view-in-boosterai",
+          "topic": "terminal-view",
+          "image": {
+            "sv": "releases/0.85.0/menu-sv.png",
+            "en": "releases/0.85.0/menu-en.png"
+          }
+        },
+        {
+          "issue": 435,
+          "title": {
+            "sv": "Layouter för stående skärm",
+            "en": "Layouts for portrait screens"
+          },
+          "howto": {
+            "sv": "Layout-menyn har en ny grupp Stående skärm: 3 eller 4 rutor ovanför varandra, 6 rutor (2×3) och 8 rutor (2×4).",
+            "en": "The Layout menu has a new Portrait screen group: 3 or 4 panes stacked, 6 panes (2×3) and 8 panes (2×4)."
+          },
+          "docs": "DETAILS.md#terminal-view-in-boosterai",
+          "topic": "terminal-view",
+          "image": {
+            "sv": "releases/0.85.0/portrait-sv.png",
+            "en": "releases/0.85.0/portrait-en.png"
+          }
+        },
+        {
+          "issue": 436,
+          "title": {
+            "sv": "Fler körande flikar när fönstret blir större",
+            "en": "More running tabs when the window grows"
+          },
+          "howto": {
+            "sv": "Rymmer den valda layouten inte alla körande flikar och du maximerar, snäpper eller drar i fönstret, byts layouten till en som visar fler. Din sparade layout ändras inte.",
+            "en": "When the chosen layout cannot hold every running tab and you maximize, snap or resize the window, it switches to one that shows more. Your saved layout stays."
+          },
+          "docs": "DETAILS.md#terminal-view-in-boosterai",
+          "topic": "terminal-view",
+          "image": {
+            "sv": "releases/0.85.0/grown-sv.png",
+            "en": "releases/0.85.0/grown-sv.png"
+          }
+        },
+        {
+          "issue": 437,
+          "title": {
+            "sv": "Scroll i Claude Code-rutor",
+            "en": "Scrolling in Claude Code panes"
+          },
+          "howto": {
+            "sv": "Mushjulet går nu till CLI:t när det har slagit på mushändelser, som i Windows Terminal, så du kan scrolla i Claude Code. Shift+hjul scrollar BoosterAI:s egen historik.",
+            "en": "The mouse wheel now goes to the CLI when it turned on mouse reports, as in Windows Terminal, so you can scroll in Claude Code. Shift+wheel scrolls BoosterAI's own history."
+          },
+          "docs": "DETAILS.md#terminal-view-in-boosterai",
+          "topic": "terminal-view"
+        }
+      ],
+      "changes": [
+        "Show more running tabs after a window resize (#436)",
+        "Portrait-screen terminal layouts: 3 and 4 stacked, 2×3 and 2×4 (#435)",
+        "Move Rensa and Sammanfatta into a ⋮ menu in the terminal headers, with Stäng av (#433)",
+        "Show the tab's status dot and working arc in the terminal view headers (#432)",
+        "Send the mouse wheel to the CLI whenever it asked for mouse reports (#437)",
+        "Keep the bottom buttons still when the status line changes (#434)"
+      ]
+    },
+    {
       "version": "0.84.0",
       "date": "2026-12-09",
       "previous": "0.83.0",
