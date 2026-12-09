@@ -1,6 +1,69 @@
 {
   "releases": [
     {
+      "version": "0.86.0",
+      "date": "2026-12-09",
+      "previous": "0.85.1",
+      "summary": {
+        "sv": "Mätare per agent på startsidan, egen rutheader i 1 ruta och Ctrl+Tab som fungerar var fokus än ligger.",
+        "en": "Per-agent gauges on the start page, a pane header in the 1-pane view, and Ctrl+Tab from any focus."
+      },
+      "features": [
+        {
+          "issue": 439,
+          "title": {
+            "sv": "En mätarbox per agent på startsidan",
+            "en": "One gauge box per agent on the start page"
+          },
+          "howto": {
+            "sv": "Under fliklistan visar startsidan en box per agent och konto med dess kvoter (5 h, vecka, Fable, krediter). Boxen med mest kvar markeras Minst använt.",
+            "en": "Under the tab list the start page shows one box per agent and account with its quotas (5 h, week, Fable, credits). The box with the most left is marked Least used."
+          },
+          "docs": "DETAILS.md#the-agent-list",
+          "topic": "usage-meters",
+          "image": {
+            "sv": "releases/0.86.0/gauges-sv.png",
+            "en": "releases/0.86.0/gauges-en.png"
+          }
+        },
+        {
+          "issue": 438,
+          "title": {
+            "sv": "Egen rutheader även i 1 ruta",
+            "en": "A pane header in the 1-pane view too"
+          },
+          "howto": {
+            "sv": "Med 1 ruta ligger vyns egen rad överst (Tillbaka, zoom, Layout) och rutans header under, med statusringen till vänster och ⋮ längst till höger, precis som i flerrutelägena.",
+            "en": "With 1 pane the view's own row sits on top (Back, zoom, Layout) and the pane header below it, with the status ring at the left and ⋮ at the far right, as in multi-pane layouts."
+          },
+          "docs": "DETAILS.md#terminal-view-in-boosterai",
+          "topic": "terminal-view",
+          "image": {
+            "sv": "releases/0.86.0/pane-sv.png",
+            "en": "releases/0.86.0/pane-en.png"
+          }
+        },
+        {
+          "issue": 440,
+          "title": {
+            "sv": "Ctrl+Tab bläddrar mellan startade flikar",
+            "en": "Ctrl+Tab cycles through started tabs"
+          },
+          "howto": {
+            "sv": "Med 1 ruta går Ctrl+Tab och Ctrl+Shift+Tab genom de startade flikarna med huvudsidan sist, var fokus än ligger i vyn.",
+            "en": "With 1 pane, Ctrl+Tab and Ctrl+Shift+Tab cycle through the started tabs with the main page last, wherever focus is in the view."
+          },
+          "docs": "DETAILS.md#terminal-view-in-boosterai",
+          "topic": "terminal-view"
+        }
+      ],
+      "changes": [
+        "Take the terminal view's shortcuts at the window so Ctrl+Tab works from any focus (#440)",
+        "Give the 1-pane terminal view its own pane header under the title row (#438)",
+        "Group the start page's model gauges per agent and account (#439)"
+      ]
+    },
+    {
       "version": "0.85.1",
       "date": "2026-12-09",
       "previous": "0.84.0",
