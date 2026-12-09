@@ -654,14 +654,16 @@
     <Grid Grid.Row="4" ColumnDefinitions="*,Auto,Auto,Auto" Margin="0,16,0,0">
       <!-- The running version sits under the status, bottom left, so a report always says which build it was.
            The status line is for neutral acknowledgements only; errors use the banner at the top (#153). -->
-      <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,20,0" Spacing="4">
+      <!-- #434: everything here is anchored to the bottom edge, so a status or progress line appearing above the zoom row grows the
+           row upwards and never moves the buttons; a moving button lost a click whose press and release straddled the change. -->
+      <StackPanel Grid.Column="0" VerticalAlignment="Bottom" Margin="0,0,20,0" Spacing="4">
         <!-- #383: while Start all waits for WSL (or the terminal), a progress line instead of a window that seems frozen. -->
         <StackPanel x:Name="StartingProgress" Orientation="Horizontal" Spacing="10" IsVisible="{Binding IsStarting}">
           <ProgressBar IsIndeterminate="True" Width="96" MinWidth="0" Height="4" MinHeight="4" VerticalAlignment="Center" />
           <TextBlock Classes="muted" Text="{Binding StartingText}" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite" />
         </StackPanel>
         <TextBlock Classes="muted" Text="{Binding Status}" TextWrapping="Wrap" IsVisible="{Binding Status, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-        <StackPanel Orientation="Horizontal" Spacing="14">
+        <StackPanel Orientation="Horizontal" Spacing="14" Height="{Binding #LaunchButton.Bounds.Height}">
           <!-- #298: the window zoom, bottom left: − / the percentage (a click resets to 100 %) / +, also Ctrl −, Ctrl 0 and Ctrl +.
                #301: the percentage is the level shown, the user's own times the screen's automatic factor; its tip says when that applies.
                The icon buttons' own padding is pulled out on the left, so the − lines up with the content above. -->
@@ -687,12 +689,12 @@
           </Button>
         </StackPanel>
       </StackPanel>
-      <Button Grid.Column="1" Classes="main-action secondary" Height="{Binding #LaunchButton.Bounds.Height}" Content="{Binding RestartAllLabel}" Click="OnRestartAll"
+      <Button Grid.Column="1" Classes="main-action secondary" Height="{Binding #LaunchButton.Bounds.Height}" Content="{Binding RestartAllLabel}" Click="OnRestartAll" VerticalAlignment="Bottom"
               IsVisible="{Binding CanRestartAll}" ToolTip.Tip="{local:T restartAll.tip}" AutomationProperties.Name="{local:T restartAll.name}" Margin="0,0,12,0" Padding="16,8" />
       <!-- Hidden only in the empty state; otherwise inactive with a reason while no tab is open (#148). -->
-      <Button Grid.Column="2" Classes="main-action secondary" Height="{Binding #LaunchButton.Bounds.Height}" Content="{local:T close.title}" Click="OnCloseAll"
+      <Button Grid.Column="2" Classes="main-action secondary" Height="{Binding #LaunchButton.Bounds.Height}" Content="{local:T close.title}" Click="OnCloseAll" VerticalAlignment="Bottom"
               IsVisible="{Binding HasTabs}" IsEnabled="{Binding CanCloseAll}" ToolTip.Tip="{Binding CloseAllTip}" ToolTip.ShowOnDisabled="True" Margin="0,0,12,0" Padding="16,8" />
-      <Button x:Name="LaunchButton" Grid.Column="3" Classes="boost" Click="OnLaunch" AutomationProperties.Name="{Binding LaunchLabel}" ToolTip.Tip="{Binding LaunchTip}" IsDefault="True" IsEnabled="{Binding CanLaunch}">
+      <Button x:Name="LaunchButton" Grid.Column="3" Classes="boost" Click="OnLaunch" VerticalAlignment="Bottom" AutomationProperties.Name="{Binding LaunchLabel}" ToolTip.Tip="{Binding LaunchTip}" IsDefault="True" IsEnabled="{Binding CanLaunch}">
         <StackPanel Orientation="Horizontal" Spacing="9">
           <Path Data="{StaticResource BoltIcon}" Fill="{Binding $parent[Button].Foreground}" Width="12" Height="15" Stretch="Uniform"
                 VerticalAlignment="Center" />
