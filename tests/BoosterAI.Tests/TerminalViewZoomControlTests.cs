@@ -8,7 +8,7 @@ using Xunit;
 namespace BoosterAI.Tests;
 
 /// <summary>
-/// The window zoom control (− 100 % +) in the terminal view's multi-pane header (#413, #418):
+/// The window zoom control (− 100 % +) in the terminal view's title row (#413, #418; also in 1-pane mode since #438):
 /// sits horizontally centred in the top bar (between the layout label on the left and the layout/help controls on the right)
 /// and drives the same <see cref="MainViewModel"/> zoom level as the main page.
 /// </summary>
@@ -45,7 +45,7 @@ public sealed class TerminalViewZoomControlTests : IDisposable
     [Fact]
     public void MultiPaneHeaderCentersZoomControlInTopRowAndControlsWindowZoom()
     {
-        var (visible, centered, noOverlap, singleHidden, initialText, afterIn, afterInText, afterReset, afterOut) = UiSession.Run(() =>
+        var (visible, centered, noOverlap, singleShown, initialText, afterIn, afterInText, afterReset, afterOut) = UiSession.Run(() =>
         {
             var vm = new MainViewModel(new AppConfig
             {
@@ -72,8 +72,8 @@ public sealed class TerminalViewZoomControlTests : IDisposable
                 window.UpdateLayout();
                 var view = window.TerminalViewControl;
                 var topRow = view.FindControl<Grid>("TopRow")!;
-                var header = view.FindControl<Grid>("MultiHeader")!;
-                var title = view.FindControl<TextBlock>("MultiLayoutTitle")!;
+                var header = view.FindControl<Grid>("TitleHeader")!;
+                var title = view.FindControl<TextBlock>("LayoutTitle")!;
                 var zoom = view.FindControl<StackPanel>("TerminalZoomControl")!;
                 var rightControls = view.FindControl<StackPanel>("TopRightControls")!;
                 var text = view.FindControl<TextBlock>("TerminalZoomText")!;
@@ -99,12 +99,14 @@ public sealed class TerminalViewZoomControlTests : IDisposable
                 Click(zoomOut);
                 var pOut = vm.MainZoomPercent;
 
-                // Switching to 1-pane mode hides the multi-pane zoom control cleanly.
+                // #438: 1-pane mode keeps the same title row: layout title and centred zoom control.
                 window.SetTerminalLayout(TerminalLayout.SingleId);
                 Dispatcher.UIThread.RunJobs();
-                var hiddenInSingle = !zoom.IsVisible && !header.IsVisible;
+                window.UpdateLayout();
+                var shownInSingle = zoom.IsVisible && header.IsVisible && title.Text == TerminalLayout.Single.Label
+                    && Math.Abs(BoundsIn(zoom, topRow).Center.X - topRow.Bounds.Width / 2.0) <= 1.0;
 
-                return (vis, isCentered, clearOfNeighbours, hiddenInSingle, init, pIn, tIn, pReset, pOut);
+                return (vis, isCentered, clearOfNeighbours, shownInSingle, init, pIn, tIn, pReset, pOut);
             }
             finally { window.Close(); }
         });
@@ -112,7 +114,7 @@ public sealed class TerminalViewZoomControlTests : IDisposable
         Assert.True(visible);
         Assert.True(centered);
         Assert.True(noOverlap);
-        Assert.True(singleHidden);
+        Assert.True(singleShown);
         Assert.Equal("100 %", initialText);
         Assert.True(afterIn > 100);
         Assert.Equal($"{afterIn} %", afterInText);

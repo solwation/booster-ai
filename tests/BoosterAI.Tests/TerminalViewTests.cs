@@ -246,7 +246,7 @@ public sealed class TerminalViewTests : IDisposable
             Avalonia.Media.Color Stripe()
             {
                 Settle(window);
-                var border = window.TerminalViewControl.FindControl<Border>("TitleColor")!;
+                var border = window.TerminalViewControl.PaneViews[0].FindControl<Border>("TitleColor")!;
                 Assert.True(border.IsEffectivelyVisible);
                 return ((Avalonia.Media.ISolidColorBrush)border.Background!).Color;
             }
@@ -304,11 +304,11 @@ public sealed class TerminalViewTests : IDisposable
                     window.KeyPress(key, mods, physical, null);
                     Settle(window);
                     steps.Add(window.TerminalViewTab?.Name);
-                    // The keyboard is in the view: on the terminal when the tab shows one, else on the view itself. The main page
+                    // The keyboard is in the view: on the terminal when the tab shows one, else on its pane (#438). The main page
                     // (#387) shows instead of the view.
                     var view = window.TerminalViewControl;
                     if (window.TerminalModel is not { } model) { focused.Add(window.MainPage.IsVisible && !view.IsVisible); continue; }
-                    var target = model.HasMirror ? (InputElement)view.TerminalCanvas : view;
+                    var target = model.HasMirror ? (InputElement)view.TerminalCanvas : view.PaneViews[0];
                     focused.Add(ReferenceEquals(window.FocusManager?.GetFocusedElement(), target));
                 }
                 // Back on Atlas: Alt+arrows still reach the agent (a word left in its prompt), as does Alt+Up.
@@ -333,7 +333,7 @@ public sealed class TerminalViewTests : IDisposable
             window.OpenTerminalView(vm.Tabs[0]);
             Settle(window);
             var view = window.TerminalViewControl;
-            var button = view.FindControl<Button>("OpenInTerminal")!;
+            var button = view.PaneViews[0].FindControl<Button>("OpenInTerminal")!;
             return (window.TerminalModel!.NoMirror && button.IsEffectivelyVisible, view.GetVisualDescendants().OfType<TextBlock>()
                 .Any(t => t.IsEffectivelyVisible && t.Text == Loc.Get("terminal.nomirror.title")));
         });
@@ -370,7 +370,7 @@ public sealed class TerminalViewTests : IDisposable
                 {
                     Assert.True(vm.RefreshAccountLimitsAsync(force: true).IsCompletedSuccessfully);
                     Settle(window);
-                    var cell = window.TerminalViewControl.FindControl<Border>("UsageCell")!;
+                    var cell = window.TerminalViewControl.PaneViews[0].FindControl<Border>("UsageCell")!;
                     var bars = cell.GetVisualDescendants().OfType<ProgressBar>().ToList();
                     var texts = cell.GetVisualDescendants().OfType<TextBlock>().Where(t => t.Classes.Contains("meter-pct")).Select(t => t.Text ?? "").ToArray();
                     return (window.TerminalModel!.Tab!.HasUsageMeters, cell.IsEffectivelyVisible, bars.Select(b => b.Value).ToArray(), texts,

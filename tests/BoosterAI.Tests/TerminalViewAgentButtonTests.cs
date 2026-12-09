@@ -56,7 +56,7 @@ public sealed class TerminalViewAgentButtonTests : IDisposable
             {
                 window.OpenTerminalView(vm.Tabs[0]);
                 var view = window.TerminalViewControl;
-                var button = view.FindControl<Button>("AgentButton")!;
+                var button = view.PaneViews[0].FindControl<Button>("AgentButton")!;
                 // A real mouse click, not OpenAgentMenu: the way a user opens it.
                 Dispatcher.UIThread.RunJobs();
                 window.UpdateLayout();
@@ -64,8 +64,8 @@ public sealed class TerminalViewAgentButtonTests : IDisposable
                 window.MouseDown(at, Avalonia.Input.MouseButton.Left);
                 window.MouseUp(at, Avalonia.Input.MouseButton.Left);
                 Dispatcher.UIThread.RunJobs();
-                var agentList = view.FindControl<ListBox>("AgentList")!;
-                var modelList = view.FindControl<ListBox>("ModelList")!;
+                var agentList = view.PaneViews[0].FindControl<ListBox>("AgentList")!;
+                var modelList = view.PaneViews[0].FindControl<ListBox>("ModelList")!;
                 var asked = 0;
                 view.ChangeRequested += _ => asked++;
                 return (agentList.ItemsSource!.Cast<AgentChoice>().ToList(), modelList.ItemsSource!.Cast<string>().ToList(),
@@ -95,9 +95,9 @@ public sealed class TerminalViewAgentButtonTests : IDisposable
                 window.OpenTerminalView(vm.Tabs[0]);
                 var view = window.TerminalViewControl;
                 Dispatcher.UIThread.RunJobs();
-                var button = view.FindControl<Button>("AgentButton")!;
-                var text = view.FindControl<TextBlock>("AccountTextBlock")!;
-                var pill = view.FindControl<Border>("AccountPill")!;
+                var button = view.PaneViews[0].FindControl<Button>("AgentButton")!;
+                var text = view.PaneViews[0].FindControl<TextBlock>("AccountTextBlock")!;
+                var pill = view.PaneViews[0].FindControl<Border>("AccountPill")!;
                 var before = (text.Text, pill.IsVisible, Avalonia.Automation.AutomationProperties.GetName(button));
                 vm.Tabs[0].Account = "";
                 Dispatcher.UIThread.RunJobs();
@@ -126,7 +126,7 @@ public sealed class TerminalViewAgentButtonTests : IDisposable
                 window.OpenTerminalView(vm.Tabs[0]);
                 Dispatcher.UIThread.RunJobs();
                 var view = window.TerminalViewControl;
-                return (view.FindControl<Border>("AccountPill")!.IsVisible, Avalonia.Automation.AutomationProperties.GetName(view.FindControl<Button>("AgentButton")!));
+                return (view.PaneViews[0].FindControl<Border>("AccountPill")!.IsVisible, Avalonia.Automation.AutomationProperties.GetName(view.PaneViews[0].FindControl<Button>("AgentButton")!));
             }
             finally { window.Close(); }
         });

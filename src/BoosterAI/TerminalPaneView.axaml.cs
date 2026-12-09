@@ -10,10 +10,10 @@ using Avalonia.VisualTree;
 namespace BoosterAI;
 
 /// <summary>
-/// One interactive terminal pane in multi-pane mode (#399): hosts a <see cref="TerminalViewModel"/> and <see cref="TerminalCanvas"/>
-/// with a compact header (colour stripe, tab picker/title, compact agent/account/model menu, compact Rensa/Sammanfatta control, mini
-/// usage meters and 1-line channel status), per-pane questions and per-pane paste notice. Driven by <see cref="TerminalView"/>'s single
-/// shared timer.
+/// One interactive terminal pane (#399): hosts a <see cref="TerminalViewModel"/> and <see cref="TerminalCanvas"/> with a compact header
+/// (status dot, colour stripe, tab picker/title, compact agent/account/model menu, ↻, mini usage meters, ⋮ menu and 1-line channel
+/// status), per-pane questions and per-pane paste notice. Driven by <see cref="TerminalView"/>'s single shared timer. Since #438 the
+/// 1-pane view is one such pane too (<see cref="IsSingle"/>), so both modes share the same header under the view's own title row.
 /// </summary>
 public partial class TerminalPaneView : UserControl
 {
@@ -57,13 +57,30 @@ public partial class TerminalPaneView : UserControl
     }
 
     internal int PaneIndex { get; set; }
+
+    /// <summary>
+    /// #438: the only pane of the 1-pane view. Its tab picker lists the running tabs only (no *Empty pane* entry or inactive tabs, since a
+    /// pick switches the view's tab), with the 1-pane tooltip naming Ctrl+PgUp/PgDn, and it never shows the multi-pane focus frame.
+    /// </summary>
+    internal bool IsSingle
+    {
+        get => _single;
+        set
+        {
+            _single = value;
+            ToolTip.SetTip(TabSwitch, Loc.Get(value ? "terminal.switch.tip" : "terminal.pane.switch.tip"));
+            NoMirrorBody.Text = Loc.Get(value ? "terminal.nomirror.body" : "terminal.pane.nomirror.body");
+            if (value) IsPaneFocused = false;
+        }
+    }
+    private bool _single;
     internal TerminalViewModel? Model => _model;
     internal TerminalCanvas TerminalCanvas => Canvas;
 
     internal bool IsPaneFocused
     {
         get => PaneFrame.Classes.Contains("focused");
-        set => PaneFrame.Classes.Set("focused", value);
+        set => PaneFrame.Classes.Set("focused", value && !_single);
     }
 
     internal event Action<TerminalPaneView>? FocusRequested;
@@ -108,7 +125,7 @@ public partial class TerminalPaneView : UserControl
         _switching = true;
         try
         {
-            var choices = PaneTabChoice.BuildChoices(tabs, inactiveTabs ?? []);
+            var choices = _single ? PaneTabChoice.BuildChoices(tabs, [], includeEmpty: false) : PaneTabChoice.BuildChoices(tabs, inactiveTabs ?? []);
             TabSwitch.ItemsSource = choices;
             TabSwitch.SelectedItem = _model?.Tab is { } current ? choices.FirstOrDefault(c => c.Tab == current) : null;
         }
@@ -382,12 +399,13 @@ public sealed class PaneTabChoice
     public double ItemOpacity => IsInactive ? 0.55 : 1.0;
     public double StripeOpacity => IsInactive ? 0.45 : 1.0;
 
-    public static IReadOnlyList<PaneTabChoice> BuildChoices(IReadOnlyList<TabViewModel> activeTabs, IReadOnlyList<TabViewModel> inactiveTabs)
+    /// <summary>The picker's entries; <paramref name="includeEmpty"/> false (the 1-pane view, #438) leaves out *Empty pane*.</summary>
+    public static IReadOnlyList<PaneTabChoice> BuildChoices(IReadOnlyList<TabViewModel> activeTabs, IReadOnlyList<TabViewModel> inactiveTabs, bool includeEmpty = true)
     {
         var list = new List<PaneTabChoice>(activeTabs.Count + inactiveTabs.Count + 2);
         foreach (var tab in activeTabs)
             list.Add(new PaneTabChoice { ItemKind = Kind.Active, Tab = tab, Name = tab.Name, ColorBrush = tab.GroupColorBrush });
-        list.Add(new PaneTabChoice { ItemKind = Kind.Empty, Name = Loc.Get("terminal.pane.empty.pick") });
+        if (includeEmpty) list.Add(new PaneTabChoice { ItemKind = Kind.Empty, Name = Loc.Get("terminal.pane.empty.pick") });
         if (inactiveTabs.Count > 0)
         {
             list.Add(new PaneTabChoice { ItemKind = Kind.Divider });

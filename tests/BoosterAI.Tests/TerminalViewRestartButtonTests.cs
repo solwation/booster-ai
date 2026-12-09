@@ -70,7 +70,7 @@ public sealed class TerminalViewRestartButtonTests : IDisposable
             {
                 window.OpenTerminalView(vm.Tabs[0]);
                 Dispatcher.UIThread.RunJobs();
-                var singleBtn = window.TerminalViewControl.FindControl<Button>("RestartButton")!;
+                var singleBtn = window.TerminalViewControl.PaneViews[0].FindControl<Button>("RestartButton")!;
                 var single = singleBtn.IsVisible;
 
                 window.SetTerminalLayout("three");
@@ -104,7 +104,7 @@ public sealed class TerminalViewRestartButtonTests : IDisposable
                 tab.SelectedAgentChoice = tab.AgentChoices.First(c => c.Llm == "codex");
                 window.OpenTerminalView(tab);
                 Dispatcher.UIThread.RunJobs();
-                var btn = window.TerminalViewControl.FindControl<Button>("RestartButton")!;
+                var btn = window.TerminalViewControl.PaneViews[0].FindControl<Button>("RestartButton")!;
                 var sVis = btn.IsVisible;
                 var sChg = btn.Classes.Contains("changed");
                 var sWait = btn.Classes.Contains("waiting");
@@ -144,7 +144,7 @@ public sealed class TerminalViewRestartButtonTests : IDisposable
                 tab.Model = tab.Models.First(m => m != "claude-opus-5-5");
                 window.OpenTerminalView(tab);
                 Dispatcher.UIThread.RunJobs();
-                var btn = window.TerminalViewControl.FindControl<Button>("RestartButton")!;
+                var btn = window.TerminalViewControl.PaneViews[0].FindControl<Button>("RestartButton")!;
                 Assert.True(btn.IsVisible);
                 Click(btn);
                 return (window.TerminalViewTab, vm.Error.Kind, window.TerminalViewControl.IsEffectivelyVisible);
@@ -200,7 +200,7 @@ public sealed class TerminalViewRestartButtonTests : IDisposable
                 tab0.PendingRestart = true;
                 window.OpenTerminalView(tab0);
                 Dispatcher.UIThread.RunJobs();
-                var singleBtn = window.TerminalViewControl.FindControl<Button>("RestartButton")!;
+                var singleBtn = window.TerminalViewControl.PaneViews[0].FindControl<Button>("RestartButton")!;
                 var sWait = singleBtn.Classes.Contains("waiting");
                 Click(singleBtn);
                 var sAfter = tab0.PendingRestart;
@@ -237,7 +237,7 @@ public sealed class TerminalViewRestartButtonTests : IDisposable
                 tab.SetState(TabState.CliExited, 1);
                 window.OpenTerminalView(tab);
                 Dispatcher.UIThread.RunJobs();
-                var singleBtn = window.TerminalViewControl.FindControl<Button>("RestartButton")!;
+                var singleBtn = window.TerminalViewControl.PaneViews[0].FindControl<Button>("RestartButton")!;
                 var sVis = singleBtn.IsVisible;
                 var sChg = singleBtn.Classes.Contains("changed");
 

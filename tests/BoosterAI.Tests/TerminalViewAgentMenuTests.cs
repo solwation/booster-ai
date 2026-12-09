@@ -56,10 +56,10 @@ public sealed class TerminalViewAgentMenuTests : IDisposable
                 var view = window.TerminalViewControl;
                 view.OpenAgentMenu();
                 Dispatcher.UIThread.RunJobs();
-                var button = view.FindControl<Button>("AgentButton")!;
-                return (view.FindControl<ListBox>("AgentList")!.ItemsSource!.Cast<AgentChoice>().ToList(),
-                    view.FindControl<ListBox>("ModelList")!.ItemsSource!.Cast<string>().ToList(),
-                    view.FindControl<ListBox>("AgentList")!.SelectedItem, view.FindControl<ListBox>("ModelList")!.SelectedItem,
+                var button = view.PaneViews[0].FindControl<Button>("AgentButton")!;
+                return (view.PaneViews[0].FindControl<ListBox>("AgentList")!.ItemsSource!.Cast<AgentChoice>().ToList(),
+                    view.PaneViews[0].FindControl<ListBox>("ModelList")!.ItemsSource!.Cast<string>().ToList(),
+                    view.PaneViews[0].FindControl<ListBox>("AgentList")!.SelectedItem, view.PaneViews[0].FindControl<ListBox>("ModelList")!.SelectedItem,
                     vm.Tabs[0].AgentChoices.ToList(), vm.Tabs[0].Models.ToList(), ToolTip.GetTip(button), button.Focusable && button.IsTabStop);
             }
             finally { window.Close(); }

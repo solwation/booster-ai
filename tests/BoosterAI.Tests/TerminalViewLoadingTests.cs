@@ -194,15 +194,15 @@ public sealed class TerminalViewLoadingTests : IDisposable
             {
                 window.OpenTerminalView(vm.Tabs[0], t => TerminalViewModel.Sample(t, noMirror: false));
                 Dispatcher.UIThread.RunJobs();
-                var singleView = window.TerminalViewControl.FindControl<StackPanel>("LoadingView")!;
-                var singleTxt = window.TerminalViewControl.FindControl<TextBlock>("LoadingTextBlock")!.Text;
+                var singleView = window.TerminalViewControl.PaneViews[0].FindControl<StackPanel>("LoadingView")!.IsVisible;
+                var singleTxt = window.TerminalViewControl.PaneViews[0].FindControl<TextBlock>("LoadingTextBlock")!.Text;
                 var singleNoM = window.TerminalModel!.NoMirror;
 
                 window.SetTerminalLayout("split-h");
                 Dispatcher.UIThread.RunJobs();
                 var p0 = window.TerminalViewControl.PaneViews[0];
                 var p1 = window.TerminalViewControl.PaneViews[1];
-                return (singleView.IsVisible, singleTxt, singleNoM,
+                return (singleView, singleTxt, singleNoM,
                     p0.FindControl<StackPanel>("LoadingView")!.IsVisible,
                     p0.FindControl<TextBlock>("LoadingTextBlock")!.Text,
                     p1.FindControl<TerminalCanvas>("Canvas")!.IsVisible);

@@ -123,11 +123,10 @@ public sealed class TerminalViewShortcutsTests : IDisposable
                 window.OpenTerminalView(vm.Tabs[0], t => new TerminalViewModel(t, () => session.Mirror(t.TrackId!), () => now));
                 Settle(window);
                 var view = window.TerminalViewControl;
-                var footer = view.FindControl<Panel>("SingleFooter")!;
-                var notice = view.FindControl<TextBlock>("PasteNotice")!;
+                // #438: the 1-pane view's paste notice is its pane's, under the terminal, and takes 0 px while hidden.
+                var notice = view.PaneViews[0].FindControl<TextBlock>("PasteNotice")!;
 
-                var footerChildren = footer.Children.Count;
-                var initialFooterHeight = footer.Bounds.Height;
+                var initialFooterHeight = notice.IsVisible ? notice.Bounds.Height : 0;
                 var initialNoticeVisible = notice.IsVisible;
 
                 // Trigger a paste notice (unsupported image paste for aider): notice appears with positive height.
@@ -135,27 +134,25 @@ public sealed class TerminalViewShortcutsTests : IDisposable
                 Settle(window);
                 var noticeVisibleWhenSet = notice.IsVisible;
                 var noticeTextWhenSet = notice.Text;
-                var footerHeightWithNotice = footer.Bounds.Height;
+                var footerHeightWithNotice = notice.Bounds.Height;
 
                 // After NoticeTime, PasteNotice hides again and footer returns to 0 px.
                 now += (long)TerminalViewModel.NoticeTime.TotalMilliseconds;
                 Settle(window);
                 var noticeVisibleAfterExpiry = notice.IsVisible;
-                var footerHeightAfterExpiry = footer.Bounds.Height;
+                var footerHeightAfterExpiry = notice.IsVisible ? notice.Bounds.Height : 0;
 
-                // Multi-pane mode: no bottom hint in TerminalView at all (SingleFooter is hidden, height 0).
+                // Multi-pane mode: no bottom hint in TerminalView at all.
                 window.SetTerminalLayout(TerminalLayout.SplitHId);
                 Settle(window);
-                var multiFooterVisible = footer.IsVisible;
                 var multiHintControl = view.FindControl<TextBlock>("MultiHint");
 
-                return (footerChildren, initialFooterHeight, initialNoticeVisible, noticeVisibleWhenSet, noticeTextWhenSet,
-                    footerHeightWithNotice, noticeVisibleAfterExpiry, footerHeightAfterExpiry, multiFooterVisible, multiHintControl);
+                return (initialFooterHeight, initialNoticeVisible, noticeVisibleWhenSet, noticeTextWhenSet,
+                    footerHeightWithNotice, noticeVisibleAfterExpiry, footerHeightAfterExpiry, multiHintControl);
             }
             finally { window.Close(); }
         });
 
-        Assert.Equal(1, r.footerChildren);
         Assert.Equal(0, r.initialFooterHeight);
         Assert.False(r.initialNoticeVisible);
         Assert.True(r.noticeVisibleWhenSet);
@@ -163,7 +160,6 @@ public sealed class TerminalViewShortcutsTests : IDisposable
         Assert.True(r.footerHeightWithNotice > 0);
         Assert.False(r.noticeVisibleAfterExpiry);
         Assert.Equal(0, r.footerHeightAfterExpiry);
-        Assert.False(r.multiFooterVisible);
         Assert.Null(r.multiHintControl);
     }
 

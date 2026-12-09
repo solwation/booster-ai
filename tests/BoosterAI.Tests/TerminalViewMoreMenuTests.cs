@@ -83,13 +83,14 @@ public sealed class TerminalViewMoreMenuTests : IDisposable
                 window.OpenTerminalView(vm.Tabs[0], t => new TerminalViewModel(t, () => null));
                 Settle(window);
                 var view = window.TerminalViewControl;
-                var more = view.FindControl<Button>("MoreButton")!;
+                var more = view.PaneViews[0].FindControl<Button>("MoreButton")!;
                 var single = (more.IsEffectivelyVisible, AutomationProperties.GetName(more), ToolTip.GetTip(more) as string,
                     (more.Flyout as MenuFlyout)?.Items.OfType<MenuItem>().Select(i => i.Name).ToArray(),
-                    // Far right of the 1-pane header: nothing of the header's own group lies to its right.
-                    view.FindControl<Grid>("SingleHeader")!.GetVisualDescendants().OfType<Control>()
-                        .Where(c => c.IsEffectivelyVisible && c is Button or ComboBox && !ReferenceEquals(c, more) && !more.IsVisualAncestorOf(c))
-                        .All(c => At(c, window).Right <= At(more, window).Left + 0.5),
+                    // Far right of the 1-pane pane header (#438): nothing of the header's own row lies to its right, and the header sits
+                    // below the view's title row (Layout, ?), not in it.
+                    more.GetVisualAncestors().OfType<Grid>().First().Children.Where(c => c.IsVisible && !ReferenceEquals(c, more))
+                        .All(c => At(c, window).Right <= At(more, window).Left + 0.5)
+                        && At(more, window).Top >= At(view.FindControl<Button>("LayoutButton")!, window).Bottom,
                     view.GetVisualDescendants().OfType<Control>().Any(c => c.Name is "ContextButtons" or "ClearButton" or "CompactButton"));
 
                 window.SetTerminalLayout(TerminalLayout.ThreeId);
@@ -132,7 +133,7 @@ public sealed class TerminalViewMoreMenuTests : IDisposable
             {
                 window.OpenTerminalView(vm.Tabs[0], t => new TerminalViewModel(t, () => null));
                 Settle(window);
-                var more = window.TerminalViewControl.FindControl<Button>("MoreButton")!;
+                var more = window.TerminalViewControl.PaneViews[0].FindControl<Button>("MoreButton")!;
                 return (AutomationProperties.GetName(more), ToolTip.GetTip(more) as string);
             }
             finally { window.Close(); Loc.Use("sv"); }
@@ -154,7 +155,7 @@ public sealed class TerminalViewMoreMenuTests : IDisposable
             {
                 window.OpenTerminalView(vm.Tabs[0], t => new TerminalViewModel(t, () => null));
                 Settle(window);
-                var more = window.TerminalViewControl.FindControl<Button>("MoreButton")!;
+                var more = window.TerminalViewControl.PaneViews[0].FindControl<Button>("MoreButton")!;
                 var focusable = more.Focusable && more.IsTabStop;
                 more.Focus(NavigationMethod.Tab);
                 window.KeyPress(Key.Down, RawInputModifiers.Alt, PhysicalKey.ArrowDown, null);
@@ -222,7 +223,7 @@ public sealed class TerminalViewMoreMenuTests : IDisposable
             {
                 window.OpenTerminalView(vm.Tabs[0], t => new TerminalViewModel(t, () => null));
                 Settle(window);
-                Control header = multi ? window.TerminalViewControl.PaneViews[0] : window.TerminalViewControl;
+                Control header = window.TerminalViewControl.PaneViews[0];
                 var more = header.FindControl<Button>("MoreButton")!;
                 more.Flyout!.ShowAt(more);
                 Dispatcher.UIThread.RunJobs();
@@ -273,7 +274,7 @@ public sealed class TerminalViewMoreMenuTests : IDisposable
                 {
                     window.OpenTerminalView(boreal, t => new TerminalViewModel(t, () => null));
                     Settle(window);
-                    Control header = multi ? window.TerminalViewControl.PaneViews.First(p => p.Model?.Tab == boreal) : window.TerminalViewControl;
+                    Control header = multi ? window.TerminalViewControl.PaneViews.First(p => p.Model?.Tab == boreal) : window.TerminalViewControl.PaneViews[0];
                     var more = header.FindControl<Button>("MoreButton")!;
                     more.Flyout!.ShowAt(more);
                     Dispatcher.UIThread.RunJobs();
@@ -341,7 +342,7 @@ public sealed class TerminalViewMoreMenuTests : IDisposable
             {
                 window.OpenTerminalView(vm.Tabs[0], t => new TerminalViewModel(t, () => null));
                 Settle(window);
-                var item = window.TerminalViewControl.FindControl<MenuItem>("TurnOffItem")!;
+                var item = window.TerminalViewControl.PaneViews[0].FindControl<MenuItem>("TurnOffItem")!;
                 var before = (item.Header as string, AutomationProperties.GetName(item), ToolTip.GetTip(item) as string, item.IsEnabled);
                 vm.Tabs[0].Enabled = false;
                 Dispatcher.UIThread.RunJobs();

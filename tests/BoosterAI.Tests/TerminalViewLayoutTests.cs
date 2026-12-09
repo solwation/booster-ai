@@ -237,7 +237,7 @@ public sealed class TerminalViewLayoutTests : IDisposable
                 Settle(window);
                 var wide = window.EffectiveTerminalLayout.Id;
                 var wideTabs = window.TerminalPaneModels.Select(m => m?.Tab?.Name).ToArray();
-                var wideNote = window.TerminalViewControl.FindControl<TextBlock>("MultiAdaptedNote")!.Text;
+                var wideNote = window.TerminalViewControl.FindControl<TextBlock>("AdaptedNote")!.Text;
                 var savedWide = (vm.TerminalLayout, ConfigStore.Load().TerminalLayout);
 
                 // Smaller again: the chosen layout shows as many tabs as anything that fits -> back to the chosen layout.

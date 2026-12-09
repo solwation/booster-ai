@@ -136,4 +136,44 @@ public sealed class TerminalPanePickerTests : IDisposable
         Assert.True(launchedCount >= 1);
         Assert.True(cirrusStartingOrRunning);
     }
+
+    /// <summary>
+    /// #438: the 1-pane view is one <see cref="TerminalPaneView"/> under the view's own title row. Its picker lists the running tabs only
+    /// (no *Empty pane*, divider or inactive tabs), carries the 1-pane tooltip, shows no focus frame, and a pick switches the view's tab.
+    /// </summary>
+    [Fact]
+    public void SinglePanePickerListsRunningTabsOnlyAndAPickSwitchesTheView()
+    {
+        var r = UiSession.Run(() =>
+        {
+            Loc.Use("sv");
+            var vm = CreateVm();
+            vm.TerminalLayout = TerminalLayout.SingleId;
+            var window = new MainWindow(vm) { Width = 1600, Height = 960 };
+            window.Show();
+            try
+            {
+                window.OpenTerminalView(vm.Tabs[0]);
+                Dispatcher.UIThread.RunJobs();
+                var view = window.TerminalViewControl;
+                var pane = view.PaneViews.Single();
+                var combo = pane.FindControl<ComboBox>("TabSwitch")!;
+                var names = combo.ItemsSource!.Cast<PaneTabChoice>().Select(c => (c.ItemKind, c.Name)).ToList();
+                var tip = ToolTip.GetTip(combo) as string;
+                var focusFrame = pane.IsPaneFocused;
+                var title = view.FindControl<TextBlock>("LayoutTitle")!.Text;
+                combo.SelectedItem = combo.ItemsSource!.Cast<PaneTabChoice>().Single(c => c.Name == "Boreal");
+                Dispatcher.UIThread.RunJobs();
+                return (names, tip, focusFrame, title, shown: window.TerminalViewTab?.Name, panes: view.PaneViews.Count);
+            }
+            finally { window.Close(); }
+        });
+
+        Assert.Equal([(PaneTabChoice.Kind.Active, "Atlas"), (PaneTabChoice.Kind.Active, "Boreal")], r.names);
+        Assert.Equal(Loc.Get("terminal.switch.tip"), r.tip);
+        Assert.False(r.focusFrame);
+        Assert.Equal("1 ruta", r.title);
+        Assert.Equal("Boreal", r.shown);
+        Assert.Equal(1, r.panes);
+    }
 }

@@ -471,8 +471,8 @@ internal static class Screenshot
             foreach (var hotRow in window.GetVisualDescendants().OfType<Border>().Where(b => b.Classes.Contains("row") && b.DataContext == thumbTab))
                 hotRow.Classes.Add("hot");
         // --fake-box-hover [N] / --fake-box-focus [N] (#317, #406, #407): in the main list, the quiet boxes of the Nth visible row show
-        // their frame and chevron as under the pointer (all three boxes) or with keyboard focus (the Model box); in multi-pane terminal
-        // mode, the Nth visible pane's quiet tab switcher and agent/model button do; in 1-pane terminal mode, the agent/model button does.
+        // their frame and chevron as under the pointer (all three boxes) or with keyboard focus (the Model box); in the terminal view the
+        // Nth visible pane's quiet tab switcher and agent/model button do (1-pane mode has one pane since #438).
         foreach (var (boxRow, cls) in new[] { (o.FakeBoxHover, "hot"), (o.FakeBoxFocus, "kbd") })
             if (boxRow is { } n0)
             {
@@ -544,9 +544,8 @@ internal static class Screenshot
         // Sammanfatta, Stäng av), in multi-pane mode the Nth pane's (0: the first).
         else if (Environment.GetCommandLineArgs() is var moreArgs && moreArgs.Contains("--fake-more-menu")
             && window is MainWindow { TerminalViewControl: { IsEffectivelyVisible: true } moreView })
-            WithMoreMenu(window, frame, moreView.PaneViews.Count > 1
-                ? moreView.PaneViews.ElementAtOrDefault(int.TryParse(Value(moreArgs, "--fake-more-menu"), out var morePane) ? morePane : 0) ?? (Control)moreView
-                : moreView).Save(o.File);
+            WithMoreMenu(window, frame, moreView.PaneViews.ElementAtOrDefault(int.TryParse(Value(moreArgs, "--fake-more-menu"), out var morePane) ? morePane : 0)
+                ?? moreView.FocusedPaneView ?? throw new InvalidOperationException("The terminal view shows no pane")).Save(o.File);
         // --fake-shortcuts (#405, with --fake-terminal-view or --fake-terminal-layout): the keyboard shortcuts flyout open.
         else if (Environment.GetCommandLineArgs().Contains("--fake-shortcuts") && window is MainWindow { TerminalViewControl: { IsEffectivelyVisible: true } shortcutsView })
             WithShortcuts(window, frame, shortcutsView).Save(o.File);
@@ -696,7 +695,8 @@ internal static class Screenshot
     private static Bitmap WithAgentMenu(Window window, Bitmap frame, TerminalView view)
     {
         // A click on the button, not OpenAgentMenu: the click path is what #394 got wrong.
-        var clicked = view.FindControl<Button>("AgentButton") ?? throw new InvalidOperationException("The agent button is missing");
+        var pane = view.FocusedPaneView ?? throw new InvalidOperationException("The terminal view shows no pane");
+        var clicked = pane.FindControl<Button>("AgentButton") ?? throw new InvalidOperationException("The agent button is missing");
         var at = clicked.TranslatePoint(new Point(clicked.Bounds.Width / 2, clicked.Bounds.Height / 2), window) ?? default;
         window.MouseDown(at, Avalonia.Input.MouseButton.Left);
         window.MouseUp(at, Avalonia.Input.MouseButton.Left);
@@ -706,8 +706,8 @@ internal static class Screenshot
             Dispatcher.UIThread.RunJobs();
             AvaloniaHeadlessPlatform.ForceRenderTimerTick();
         }
-        var button = view.FindControl<Button>("AgentButton") ?? throw new InvalidOperationException("The agent button is missing");
-        var list = view.FindControl<ListBox>("AgentList") ?? throw new InvalidOperationException("The agent list is missing");
+        var button = pane.FindControl<Button>("AgentButton") ?? throw new InvalidOperationException("The agent button is missing");
+        var list = pane.FindControl<ListBox>("AgentList") ?? throw new InvalidOperationException("The agent list is missing");
         var menu = list.GetVisualAncestors().OfType<Avalonia.Controls.FlyoutPresenter>().FirstOrDefault()
             ?? throw new InvalidOperationException("The agent menu did not open");
         menu.UpdateLayout();
@@ -867,8 +867,9 @@ internal static class Screenshot
             Dispatcher.UIThread.RunJobs();
             AvaloniaHeadlessPlatform.ForceRenderTimerTick();
         }
-        var group = view.FindControl<Button>("MoreButton") ?? throw new InvalidOperationException("The ⋮ button is missing");
-        var question = view.FindControl<StackPanel>("ContextQuestion") ?? throw new InvalidOperationException("The context question is missing");
+        var pane = view.FocusedPaneView ?? throw new InvalidOperationException("The terminal view shows no pane");
+        var group = pane.FindControl<Button>("MoreButton") ?? throw new InvalidOperationException("The ⋮ button is missing");
+        var question = pane.FindControl<StackPanel>("ContextQuestion") ?? throw new InvalidOperationException("The context question is missing");
         var presenter = question.GetVisualAncestors().OfType<Avalonia.Controls.FlyoutPresenter>().FirstOrDefault()
             ?? throw new InvalidOperationException("The context question did not open");
         presenter.UpdateLayout();

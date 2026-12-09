@@ -82,7 +82,7 @@ public sealed class TerminalViewStatusDotTests : IDisposable
             {
                 window.OpenTerminalView(vm.Tabs[0]);
                 Dispatcher.UIThread.RunJobs();
-                return (Read(window.TerminalViewControl), vm.Tabs[0]);
+                return (Read(window.TerminalViewControl.PaneViews[0]), vm.Tabs[0]);
             }
             finally { window.Close(); }
         });
@@ -183,7 +183,7 @@ public sealed class TerminalViewStatusDotTests : IDisposable
                 Dispatcher.UIThread.RunJobs();
                 var problems = new List<string>();
                 IEnumerable<Control> headers = layout == TerminalLayout.SingleId
-                    ? [window.TerminalViewControl]
+                    ? [window.TerminalViewControl.PaneViews[0]]
                     : window.TerminalViewControl.PaneViews.Where(p => p.Model is not null);
                 foreach (var header in headers)
                 {
@@ -202,7 +202,7 @@ public sealed class TerminalViewStatusDotTests : IDisposable
                     if (stripe.Right > agent.Left) problems.Add($"{layout}: stripe overlaps agent");
                     if (agent.Right > context.Left) problems.Add($"{layout}: agent overlaps the ⋮ button");
                     if (Math.Abs(dot.Center.Y - stripe.Center.Y) > 1) problems.Add($"{layout}: dot not centred on the stripe ({dot.Center.Y} vs {stripe.Center.Y})");
-                    var frame = header == window.TerminalViewControl ? window.TerminalViewControl.FindControl<Control>("SingleHeader")! : header;
+                    var frame = header;
                     var frameLeft = frame.TranslatePoint(default, window)!.Value.X;
                     var frameRight = frameLeft + frame.Bounds.Width;
                     if (dot.Left < frameLeft - 0.5) problems.Add($"{layout}: dot left of its header");

@@ -52,9 +52,9 @@ public sealed class TerminalViewContextTests : IDisposable
                 var view = window.TerminalViewControl;
                 view.Tick();
                 Dispatcher.UIThread.RunJobs();
-                var group = view.FindControl<Button>("MoreButton")!;
-                var clear = view.FindControl<MenuItem>("ClearItem")!;
-                var compact = view.FindControl<MenuItem>("CompactItem")!;
+                var group = view.PaneViews[0].FindControl<Button>("MoreButton")!;
+                var clear = view.PaneViews[0].FindControl<MenuItem>("ClearItem")!;
+                var compact = view.PaneViews[0].FindControl<MenuItem>("CompactItem")!;
                 var names = (AutomationProperties.GetName(clear), AutomationProperties.GetName(compact));
                 var tips = (ToolTip.GetTip(clear) as string, ToolTip.GetTip(compact) as string);
                 var enabled = clear.IsEnabled && compact.IsEnabled;
@@ -62,9 +62,9 @@ public sealed class TerminalViewContextTests : IDisposable
                 var click = view.ClickContext(ContextCommand.CompactKind);
                 Dispatcher.UIThread.RunJobs();
                 var open = FlyoutBase.GetAttachedFlyout(group) is Flyout { IsOpen: true };
-                var question = view.FindControl<TextBlock>("ContextQuestionText")!.Text;
-                var primary = view.FindControl<Button>("ContextPrimary")!.Content as string;
-                var now = view.FindControl<Button>("ContextNow")!.IsVisible;
+                var question = view.PaneViews[0].FindControl<TextBlock>("ContextQuestionText")!.Text;
+                var primary = view.PaneViews[0].FindControl<Button>("ContextPrimary")!.Content as string;
+                var now = view.PaneViews[0].FindControl<Button>("ContextNow")!.IsVisible;
                 var queued = view.AnswerContext(ContextCommand.Choice.WhenIdle);
                 Dispatcher.UIThread.RunJobs();
                 var waiting = (tab.PendingContext?.Kind, compact.Header as string, AutomationProperties.GetName(compact), compact.Classes.Contains("waiting") && group.Classes.Contains("waiting"));

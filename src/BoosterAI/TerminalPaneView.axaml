@@ -2,7 +2,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:local="using:BoosterAI"
              x:Class="BoosterAI.TerminalPaneView" x:DataType="local:TerminalViewModel">
-  <!-- One interactive terminal pane in multi-pane mode (#399): compact header (status dot with its working arc (#432), colour stripe, quiet tab switcher serving as title (#406),
+  <!-- One interactive terminal pane (#399; since #438 also the only pane of 1-pane mode): compact header (status dot with its working arc (#432), colour stripe, quiet tab switcher serving as title (#406),
        compact agent/account/model menu button, mini usage meters, ⋮ More actions menu with Rensa and Sammanfatta (#433) and 1-line channel status),
        live TerminalCanvas, per-pane open questions and per-pane paste notice. -->
   <Border x:Name="PaneFrame" Classes="terminal-pane">
@@ -207,7 +207,7 @@
           </StackPanel>
           <StackPanel IsVisible="{Binding NoMirror, FallbackValue=False}" Spacing="8" MaxWidth="420" HorizontalAlignment="Center" VerticalAlignment="Center">
             <TextBlock Classes="sectionhead" Text="{local:T terminal.nomirror.title}" TextWrapping="Wrap" />
-            <TextBlock Classes="body-small muted" Text="{local:T terminal.pane.nomirror.body}" TextWrapping="Wrap" />
+            <TextBlock x:Name="NoMirrorBody" Classes="body-small muted" Text="{local:T terminal.pane.nomirror.body}" TextWrapping="Wrap" />
             <Button x:Name="OpenInTerminal" Classes="primary" Padding="10,5" HorizontalAlignment="Left" Click="OnOpenInTerminal"
                     Content="{local:T terminal.nomirror.open}" />
           </StackPanel>

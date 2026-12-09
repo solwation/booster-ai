@@ -79,13 +79,13 @@ public sealed class TerminalViewMessagesTests : IDisposable
     {
         Settle(window);
         var view = window.TerminalViewControl;
-        var line = view.FindControl<Grid>("StatusLine")!;
+        var line = view.PaneViews[0].FindControl<Grid>("StatusLine")!;
         var status = line.IsEffectivelyVisible
             ? line.GetVisualDescendants().OfType<TextBlock>().Single(t => t.Classes.Contains("agent-status-text")).Text : null;
-        var qBtn = view.FindControl<Button>("QuestionButton")!;
+        var qBtn = view.PaneViews[0].FindControl<Button>("QuestionButton")!;
         var indicator = qBtn.IsEffectivelyVisible
-            ? view.FindControl<TextBlock>("QuestionButtonText")!.Text : null;
-        var panel = view.FindControl<QuestionPanelView>("Questions")!;
+            ? view.PaneViews[0].FindControl<TextBlock>("QuestionButtonText")!.Text : null;
+        var panel = view.PaneViews[0].FindControl<QuestionPanelView>("Questions")!;
         var questions = qBtn.Flyout?.IsOpen == true && panel.IsEffectivelyVisible
             ? panel.GetVisualDescendants().OfType<SelectableTextBlock>().Where(t => t.IsEffectivelyVisible).Select(t => t.Text ?? "").ToList() : [];
         return (status, indicator, questions);
@@ -103,7 +103,7 @@ public sealed class TerminalViewMessagesTests : IDisposable
     {
         var focused = window.FocusManager?.GetFocusedElement();
         var view = window.TerminalViewControl;
-        return ReferenceEquals(focused, view) || ReferenceEquals(focused, view.TerminalCanvas);
+        return ReferenceEquals(focused, view) || ReferenceEquals(focused, view.FocusedPaneView) || ReferenceEquals(focused, view.TerminalCanvas);
     }
 
     /// <summary>Atlas and Boreal run with a status channel in a real session folder; Cirrus never started.</summary>
@@ -222,7 +222,7 @@ public sealed class TerminalViewMessagesTests : IDisposable
             window.OpenTerminalView(a);
             OpenQuestionFlyout(window);
             var before = Shown(window);
-            var dev = window.TerminalViewControl.FindControl<QuestionPanelView>("Questions")!.GetVisualDescendants().OfType<Button>()
+            var dev = window.TerminalViewControl.PaneViews[0].FindControl<QuestionPanelView>("Questions")!.GetVisualDescendants().OfType<Button>()
                 .Single(btn => btn.Classes.Contains("question-option") && btn.Content as string == "dev");
             dev.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
             var after = Shown(window);
@@ -248,12 +248,12 @@ public sealed class TerminalViewMessagesTests : IDisposable
             Settle(window);
             var first = KeyboardOnTerminal(window);
             OpenQuestionFlyout(window);
-            var box = window.TerminalViewControl.FindControl<QuestionPanelView>("Questions")!.GetVisualDescendants().OfType<TextBox>().Single();
+            var box = window.TerminalViewControl.PaneViews[0].FindControl<QuestionPanelView>("Questions")!.GetVisualDescendants().OfType<TextBox>().Single();
             box.Focus();
             Settle(window);
             var inQuestion = ReferenceEquals(window.FocusManager?.GetFocusedElement(), box);
             box.Text = "release/2.4";
-            var send = window.TerminalViewControl.FindControl<QuestionPanelView>("Questions")!.GetVisualDescendants().OfType<Button>()
+            var send = window.TerminalViewControl.PaneViews[0].FindControl<QuestionPanelView>("Questions")!.GetVisualDescendants().OfType<Button>()
                 .Single(btn => btn.Classes.Contains("primary"));
             send.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
             Settle(window);
@@ -277,12 +277,12 @@ public sealed class TerminalViewMessagesTests : IDisposable
             window.OpenTerminalView(a);
             Settle(window);
             OpenQuestionFlyout(window);
-            var box = window.TerminalViewControl.FindControl<QuestionPanelView>("Questions")!.GetVisualDescendants().OfType<TextBox>().Single();
+            var box = window.TerminalViewControl.PaneViews[0].FindControl<QuestionPanelView>("Questions")!.GetVisualDescendants().OfType<TextBox>().Single();
             box.Focus();
             Settle(window);
             box.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Escape, KeyModifiers = KeyModifiers.None });
             Settle(window);
-            var qBtn = window.TerminalViewControl.FindControl<Button>("QuestionButton")!;
+            var qBtn = window.TerminalViewControl.PaneViews[0].FindControl<Button>("QuestionButton")!;
             return (KeyboardOnTerminal(window), qBtn.Flyout?.IsOpen != true, qBtn.IsEffectivelyVisible);
         });
         Assert.True(keyboard);
@@ -333,8 +333,8 @@ public sealed class TerminalViewMessagesTests : IDisposable
             Poll(vm, session, a);
             bool KeyboardInQuestion()
             {
-                var qBtn = window.TerminalViewControl.FindControl<Button>("QuestionButton")!;
-                var panel = window.TerminalViewControl.FindControl<QuestionPanelView>("Questions")!;
+                var qBtn = window.TerminalViewControl.PaneViews[0].FindControl<Button>("QuestionButton")!;
+                var panel = window.TerminalViewControl.PaneViews[0].FindControl<QuestionPanelView>("Questions")!;
                 var top = TopLevel.GetTopLevel(panel);
                 return qBtn.Flyout?.IsOpen == true
                     && top?.FocusManager?.GetFocusedElement() is Visual v

@@ -139,7 +139,7 @@ public sealed class QuietBoxTests : IDisposable
                 Pump();
                 var (xFocus, fFocus, gFocus, focusBorder) = (X(), frame.Opacity, glyph.Opacity, frame.BorderThickness);
 
-                // Single-pane Byt flik stays a normal visible combo box (not quiet).
+                // #438: the 1-pane view's tab switcher is its pane's, quiet at rest like a multi-pane pane's.
                 window.SetTerminalLayout(TerminalLayout.SingleId);
                 Pump();
                 var singleBox = window.TerminalViewControl.GetVisualDescendants().OfType<ComboBox>()
@@ -165,7 +165,7 @@ public sealed class QuietBoxTests : IDisposable
         Assert.True(r.gFocus > 0, "the chevron appears on keyboard focus");
         Assert.Equal(new Thickness(2), r.focusBorder);
         Assert.Equal(r.x0, r.xFocus, 0.01);
-        Assert.False(r.singleQuiet, "1-pane Switch tab keeps its normal visible combo box");
+        Assert.True(r.singleQuiet, "the 1-pane tab switcher is quiet like a pane's (#438)");
     }
 
     [Fact]
@@ -246,7 +246,7 @@ public sealed class QuietBoxTests : IDisposable
             {
                 window.OpenTerminalView(vm.Tabs[0]);
                 Pump();
-                var singleBtn = window.TerminalViewControl.FindControl<Button>("AgentButton")!;
+                var singleBtn = window.TerminalViewControl.PaneViews[0].FindControl<Button>("AgentButton")!;
                 var s = Probe(window, singleBtn, () => window.TerminalViewControl.OpenAgentMenu(), Pump);
 
                 window.SetTerminalLayout(TerminalLayout.SplitHId);
