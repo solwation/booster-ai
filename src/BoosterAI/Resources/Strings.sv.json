@@ -282,7 +282,7 @@
   "terminal.shortcuts.tip": "Tangentbordsgenvägar (F1)",
   "terminal.shortcuts.title": "Tangentbordsgenvägar",
   "terminal.shortcuts.intro": "Övriga tangenter (även Esc och Tab) går direkt till agenten.",
-  "terminal.shortcuts.switchTab": "Byt flik (huvudsidan i cykeln)",
+  "terminal.shortcuts.switchTab": "Nästa eller föregående startade flik, huvudsidan sist",
   "terminal.shortcuts.switchPane": "Flytta fokus mellan rutorna",
   "terminal.shortcuts.copy": "Kopiera markering",
   "terminal.shortcuts.paste": "Klistra in text eller bild",

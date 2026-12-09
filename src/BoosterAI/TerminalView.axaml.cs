@@ -413,9 +413,16 @@ public partial class TerminalView : UserControl
     }
 
     /// <summary>Takes the view's shortcuts before the terminal (or any other control in the view) sees them.</summary>
-    private void OnTabKey(object? sender, KeyEventArgs e)
+    private void OnTabKey(object? sender, KeyEventArgs e) => HandleViewKey(e);
+
+    /// <summary>
+    /// The view's own shortcuts (F1, Esc on the shortcuts, Ctrl+Shift+W, Ctrl+Shift+A, the tab step). #440: the main window also calls it
+    /// from its own tunnel handler, so the keys work wherever the keyboard is (also on nothing, or on a control outside the view, where
+    /// Avalonia's focus traversal would otherwise take Ctrl+Tab as Tab).
+    /// </summary>
+    internal void HandleViewKey(KeyEventArgs e)
     {
-        if (!_active) return;
+        if (!_active || e.Handled) return;
         var mods = e.KeyModifiers & ~KeyModifiers.Meta;
         // #405: F1 toggles the keyboard shortcuts flyout; Esc closes it while open (otherwise Esc goes to the agent).
         if (e.Key == Key.F1 && mods == KeyModifiers.None)

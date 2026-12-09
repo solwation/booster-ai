@@ -282,7 +282,7 @@
   "terminal.shortcuts.tip": "Keyboard shortcuts (F1)",
   "terminal.shortcuts.title": "Keyboard shortcuts",
   "terminal.shortcuts.intro": "All other keys (Esc and Tab included) go straight to the agent.",
-  "terminal.shortcuts.switchTab": "Switch tab (main page in cycle)",
+  "terminal.shortcuts.switchTab": "Next or previous started tab, main page last",
   "terminal.shortcuts.switchPane": "Move focus between panes",
   "terminal.shortcuts.copy": "Copy selection",
   "terminal.shortcuts.paste": "Paste text or image",

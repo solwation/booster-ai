@@ -190,11 +190,18 @@ public partial class MainWindow
 
     /// <summary>
     /// The tab shortcut on the main page (#387), taken before the focused control and Avalonia's focus traversal (which would move
-    /// the keyboard on Ctrl+Tab) see it. The terminal view takes its own (<see cref="TerminalView"/>).
+    /// the keyboard on Ctrl+Tab) see it. #440: while the terminal view shows, its own shortcuts are taken here too, at the window, so
+    /// they work wherever the keyboard is: on the terminal, on a header control, or on nothing (after the control that had it went
+    /// away), where the view's own handler never saw them and Avalonia moved the focus on Ctrl+Tab instead.
     /// </summary>
     private void OnMainPageTabKey(object? sender, KeyEventArgs e)
     {
-        if (_terminalOpen || !MainPage.IsVisible || TerminalInput.TabStep(e.Key, e.KeyModifiers) is not (not 0 and var step)) return;
+        if (_terminalOpen)
+        {
+            if (TerminalPage.IsVisible) TerminalPage.HandleViewKey(e);
+            return;
+        }
+        if (!MainPage.IsVisible || TerminalInput.TabStep(e.Key, e.KeyModifiers) is not (not 0 and var step)) return;
         e.Handled = true;
         StepTerminalView(step);
     }
