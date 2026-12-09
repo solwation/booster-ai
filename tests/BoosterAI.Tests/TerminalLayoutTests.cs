@@ -220,6 +220,61 @@ public sealed class TerminalLayoutTests : IDisposable
     }
 
     [Fact]
+    public void PickForRunningShowsTheMostRunningTabsByWindowShapeWithLargestPanesAndKeepsTheCurrentOnATie()
+    {
+        const double cellW = 7.8, cellH = 18.0;
+        var wide = new Size(1984, 918);     // a maximized landscape window: every general layout fits
+        var tall = new Size(1384, 2480);    // a portrait 1440x2560 screen: everything but 3x2 fits
+        var square = new Size(2100, 2100);  // near square: every layout fits, orientation does not decide
+        string Pick(int running, Size size, string? current = null, string? chosen = null) =>
+            TerminalLayout.PickForRunning(running, size, cellW, cellH, current, chosen).Id;
+
+        // Landscape: the fewest panes that show them all, side by side first.
+        Assert.Equal(TerminalLayout.SplitHId, Pick(2, wide));
+        Assert.Equal(TerminalLayout.ThreeId, Pick(3, wide));
+        Assert.Equal(TerminalLayout.Grid2x2Id, Pick(4, wide));
+        Assert.Equal(TerminalLayout.Grid3x2Id, Pick(5, wide));
+        // More running tabs than any layout that fits holds: the most panes that fit.
+        Assert.Equal(TerminalLayout.Grid3x2Id, Pick(9, wide));
+        // Portrait: stacked first.
+        Assert.Equal(TerminalLayout.SplitVId, Pick(2, tall));
+        Assert.Equal(TerminalLayout.Stack3Id, Pick(3, tall));
+        Assert.Equal(TerminalLayout.Stack4Id, Pick(4, tall));
+        Assert.Equal(TerminalLayout.Grid2x3Id, Pick(6, tall));
+        Assert.Equal(TerminalLayout.Grid2x4Id, Pick(7, tall));
+        // Between equally many panes in a near-square window the current layout stays (no flapping).
+        // Orientation comes first: a clearly landscape window leaves 4 stacked for 2x2 even when 4 stacked is current.
+        Assert.Equal(TerminalLayout.Grid2x2Id, Pick(4, new Size(1984, 1600), current: TerminalLayout.Stack4Id));
+        Assert.Equal(TerminalLayout.Grid3x2Id, Pick(6, square, current: TerminalLayout.Grid3x2Id));
+        Assert.Equal(TerminalLayout.Grid2x3Id, Pick(6, square, current: TerminalLayout.Grid2x3Id));
+        // Near square without a current layout: the fewest panes, then the chosen layout, then menu order.
+        Assert.Equal(TerminalLayout.Grid2x2Id, Pick(4, square));
+        Assert.Equal(TerminalLayout.Stack4Id, Pick(4, square, chosen: TerminalLayout.Stack4Id));
+        // Within the margin a slightly taller window still counts as square.
+        Assert.Equal(TerminalLayout.Grid3x2Id, Pick(6, new Size(2100, 2200), current: TerminalLayout.Grid3x2Id));
+        Assert.Equal(TerminalLayout.Grid2x3Id, Pick(6, new Size(2100, 2400), current: TerminalLayout.Grid3x2Id));
+    }
+
+    [Fact]
+    public void AutoLayoutForResizeOnlyActsWhenTheChosenLayoutCannotHoldAllRunningTabsAndAnotherShowsMore()
+    {
+        const double cellW = 7.8, cellH = 18.0;
+        var wide = new Size(1984, 918);
+        var small = new Size(1384, 650);   // 2 side by side fits, nothing taller
+        // The chosen layout holds all running tabs: no automatic layout.
+        Assert.Null(TerminalLayout.AutoLayoutForResize(TerminalLayout.Grid2x2Id, 4, wide, cellW, cellH));
+        Assert.Null(TerminalLayout.AutoLayoutForResize(TerminalLayout.SplitHId, 2, wide, cellW, cellH));
+        Assert.Null(TerminalLayout.AutoLayoutForResize(TerminalLayout.SingleId, 1, wide, cellW, cellH));
+        // More running than panes and room for more: grows.
+        Assert.Equal(TerminalLayout.Grid2x2Id, TerminalLayout.AutoLayoutForResize(TerminalLayout.SplitHId, 4, wide, cellW, cellH)?.Id);
+        Assert.Equal(TerminalLayout.Grid3x2Id, TerminalLayout.AutoLayoutForResize(TerminalLayout.SingleId, 6, wide, cellW, cellH)?.Id);
+        // No room for more than the chosen layout (or its downgrade) shows: the chosen layout stays.
+        Assert.Null(TerminalLayout.AutoLayoutForResize(TerminalLayout.SplitHId, 4, small, cellW, cellH));
+        Assert.Null(TerminalLayout.AutoLayoutForResize(TerminalLayout.Grid3x2Id, 8, small, cellW, cellH));
+        Assert.Null(TerminalLayout.AutoLayoutForResize(TerminalLayout.Grid3x2Id, 8, wide, cellW, cellH));
+    }
+
+    [Fact]
     public void PortraitLayoutChoicePersistsAcrossRestart()
     {
         var vm = new MainViewModel(new AppConfig());

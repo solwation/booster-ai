@@ -8,7 +8,7 @@ using Avalonia.Threading;
 namespace BoosterAI;
 
 /// <summary>
-/// <c>--screenshot file.png [--window main|local-model|local-models|close|settings|install|import|restart|remove-project|close-tab|exit|alias|wsl-shutdown|wsl-restart|limit-reset|switch|handoff|resume|switch-unknown|auto-switch|memory-reclaim|agent-yolo|wsl|unsaved|setup|releases|uninstall] [--theme light|dark] [--config file.json] [--fake-update [manual:]0.3.0] [--fake-update-phase downloading|unknown-size|stalled|installing|restarting|failed|network|done|not-applied] [--fake-status [error:]text] [--fake-denied] [--fake-changed] [--fake-restartable N] [--fake-peek [N]] [--fake-peek-pinned] [--fake-show-unknown] [--fake-setup [cli|wsl|alias]] [--fake-long-status] [--check-clipping] [--fake-agent-list [N]] [--fake-command-list [N]] [--fake-new-subtab] [--fake-row-menu [N]] [--fake-rename [N]] [--fake-memory-reclaim gradual|dropcache|disabled|other|old|unknown] [--fake-limits] [--fake-limit-change [seconds]] [--fake-quota] [--fake-dots] [--fake-resources] [--fake-channel status|question|answered|cancelled|stale-status] [--fake-save-notice] [--fake-credits [reset]] [--fake-balance] [--fake-approval] [--fake-focus] [--fake-restarting] [--fake-wsl-down] [--fake-usage-history] [--fake-usage-view [N]] [--fake-chart-hover F] [--fake-terminal-switch] [--fake-paste-notice] [--fake-agent-menu] [--fake-context waiting|question|confirm] [--fake-terminal-layout id] [--fake-layout-menu] [--fake-more-menu [N]] [--fake-shortcuts] [--fake-fullscreen] [--fake-titlebar] [--fake-thumbnail [N]] [--fake-thumbnail-state starting|empty|nomirror] [--anim-time ms]</c>:
+/// <c>--screenshot file.png [--window main|local-model|local-models|close|settings|install|import|restart|remove-project|close-tab|exit|alias|wsl-shutdown|wsl-restart|limit-reset|switch|handoff|resume|switch-unknown|auto-switch|memory-reclaim|agent-yolo|wsl|unsaved|setup|releases|uninstall] [--theme light|dark] [--config file.json] [--fake-update [manual:]0.3.0] [--fake-update-phase downloading|unknown-size|stalled|installing|restarting|failed|network|done|not-applied] [--fake-status [error:]text] [--fake-denied] [--fake-changed] [--fake-restartable N] [--fake-peek [N]] [--fake-peek-pinned] [--fake-show-unknown] [--fake-setup [cli|wsl|alias]] [--fake-long-status] [--check-clipping] [--fake-agent-list [N]] [--fake-command-list [N]] [--fake-new-subtab] [--fake-row-menu [N]] [--fake-rename [N]] [--fake-memory-reclaim gradual|dropcache|disabled|other|old|unknown] [--fake-limits] [--fake-limit-change [seconds]] [--fake-quota] [--fake-dots] [--fake-resources] [--fake-channel status|question|answered|cancelled|stale-status] [--fake-save-notice] [--fake-credits [reset]] [--fake-balance] [--fake-approval] [--fake-focus] [--fake-restarting] [--fake-wsl-down] [--fake-usage-history] [--fake-usage-view [N]] [--fake-chart-hover F] [--fake-terminal-switch] [--fake-paste-notice] [--fake-agent-menu] [--fake-context waiting|question|confirm] [--fake-terminal-layout id] [--fake-auto-layout id] [--fake-layout-menu] [--fake-more-menu [N]] [--fake-shortcuts] [--fake-fullscreen] [--fake-titlebar] [--fake-thumbnail [N]] [--fake-thumbnail-state starting|empty|nomirror] [--anim-time ms]</c>:
 /// renders a window with Avalonia's headless Skia platform. Nothing is shown on the desktop and no
 /// focus changes. The window frame (title bar) is not drawn; only the client area.
 /// </summary>
@@ -412,6 +412,9 @@ internal static class Screenshot
             {
                 var spec = TerminalLayout.Get(fakeLayout);
                 vm.SetSampleTerminalLayout(spec.Id);
+                // --fake-auto-layout id (#436): the view grown to that layout after a resize, with enough running tabs to fill it.
+                if (Value(termArgs, "--fake-auto-layout") is { } grown && TerminalLayout.Get(grown).PaneCount > spec.PaneCount)
+                    spec = TerminalLayout.Get(grown);
                 // Ensure enough enabled tabs are marked running so multi-pane screenshots fill their panes cleanly.
                 var runningCount = vm.Tabs.Count(t => t.HasOpenTerminal);
                 // #432: a sample tab needs a (sample) track to count as an open terminal; keep a sample tab's state, so --fake-resources
@@ -439,6 +442,7 @@ internal static class Screenshot
                 var variant = 0;
                 var sampleLoading = which is "loading" or "starting" ? "starting" : which is "restarting" or "updating" ? which : null;
                 termWindow.OpenTerminalView(termTab, t => TerminalViewModel.Sample(t, noMirror: which == "nomirror", recordedBytes, sampleVariant: variant++, cols: sampleCols, loading: sampleLoading));
+                if (Value(termArgs, "--fake-auto-layout") is { } autoLayout) termWindow.ShowSampleAutoLayout(autoLayout);
             }
             // --fake-paste-notice (#396): the notice of a paste that sent nothing, as for an image pasted into an aider tab.
             if (termArgs.Contains("--fake-paste-notice")) termWindow.TerminalModel?.ShowSampleNotice(Loc.Format("terminal.paste.unsupported", Loc.Display("llm", "aider")));

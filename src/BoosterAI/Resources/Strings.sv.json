@@ -311,6 +311,8 @@
   "terminal.layout.tip": "Välj hur många flikar som visas samtidigt",
   "terminal.layout.tip.adapted": "Sparad layout: {0} (fönstret rymmer {1} just nu)",
   "terminal.layout.adapted": "Anpassad till {0} (sparad: {1})",
+  "terminal.layout.tip.grown": "Sparad layout: {0} (visar {1} så att fler körande flikar syns)",
+  "terminal.layout.grown": "Utökad till {0} för fler körande flikar (sparad: {1})",
   "terminal.layout.single": "1 ruta",
   "terminal.layout.splitH": "2 bredvid varandra",
   "terminal.layout.splitV": "2 ovanför varandra",

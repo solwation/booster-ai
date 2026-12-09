@@ -311,6 +311,8 @@
   "terminal.layout.tip": "Choose how many tabs to show at once",
   "terminal.layout.tip.adapted": "Saved layout: {0} (the window fits {1} right now)",
   "terminal.layout.adapted": "Adapted to {0} (saved: {1})",
+  "terminal.layout.tip.grown": "Saved layout: {0} (showing {1} so more running tabs are visible)",
+  "terminal.layout.grown": "Expanded to {0} for more running tabs (saved: {1})",
   "terminal.layout.single": "1 pane",
   "terminal.layout.splitH": "2 side by side",
   "terminal.layout.splitV": "2 stacked",

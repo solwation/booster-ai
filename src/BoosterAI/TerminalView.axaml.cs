@@ -269,12 +269,14 @@ public partial class TerminalView : UserControl
     {
         var preferred = TerminalLayout.Get(_preferredLayoutId);
         var adapted = _effectiveLayout.Id != preferred.Id;
+        // More panes than the chosen layout: the view grew to show more running tabs after a resize (#436).
+        var grown = adapted && _effectiveLayout.PaneCount > preferred.PaneCount;
         LayoutButtonGlyph.LayoutId = _effectiveLayout.Id;
         ToolTip.SetTip(LayoutButton, adapted
-            ? Loc.Format("terminal.layout.tip.adapted", preferred.Label, _effectiveLayout.Label)
+            ? Loc.Format(grown ? "terminal.layout.tip.grown" : "terminal.layout.tip.adapted", preferred.Label, _effectiveLayout.Label)
             : Loc.Get("terminal.layout.tip"));
         MultiLayoutTitle.Text = _effectiveLayout.Label;
-        MultiAdaptedNote.Text = adapted ? Loc.Format("terminal.layout.adapted", _effectiveLayout.Label, preferred.Label) : "";
+        MultiAdaptedNote.Text = adapted ? Loc.Format(grown ? "terminal.layout.grown" : "terminal.layout.adapted", _effectiveLayout.Label, preferred.Label) : "";
         MultiAdaptedNote.IsVisible = adapted;
     }
 

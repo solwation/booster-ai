@@ -143,6 +143,55 @@ public static class TerminalLayout
             .ToList();
     }
 
+    /// <summary>How many of <paramref name="runningCount"/> running tabs <paramref name="layout"/> shows (at least one pane's worth).</summary>
+    public static int ShownTabs(TerminalLayoutSpec layout, int runningCount) => Math.Min(layout.PaneCount, Math.Max(1, runningCount));
+
+    /// <summary>
+    /// A view counts as portrait or landscape only when one side is this much longer than the other; in between (near square) the
+    /// orientation does not decide, so dragging an edge around the square point does not swap e.g. 3×2 and 2×3 back and forth (#436).
+    /// </summary>
+    public const double OrientationMargin = 1.1;
+
+    /// <summary>
+    /// The layout to show <paramref name="runningCount"/> running tabs in <paramref name="viewSize"/> after a window resize (#436): of
+    /// the layouts that fit, the one that shows the most running tabs; on a tie the fewest panes (the largest panes), then the one
+    /// matching the view's orientation (portrait: stacked/taller grids first; landscape: side by side/wider grids first; square grids
+    /// between), then the current layout <paramref name="currentId"/> (so a resize never swaps between equally good layouts), then the
+    /// chosen layout <paramref name="chosenId"/>, then menu order.
+    /// </summary>
+    public static TerminalLayoutSpec PickForRunning(int runningCount, Size viewSize, double cellWidth, double cellHeight,
+        string? currentId = null, string? chosenId = null)
+    {
+        var view = viewSize.Height > viewSize.Width * OrientationMargin ? 1 : viewSize.Width > viewSize.Height * OrientationMargin ? -1 : 0;
+        int OrientationRank(TerminalLayoutSpec l) => view == 0 ? 0 : l.Orientation == view ? 0 : l.Orientation == 0 ? 1 : 2;
+        return All
+            .Select((l, i) => (Layout: l, Index: i))
+            .Where(x => Fits(x.Layout, viewSize, cellWidth, cellHeight))
+            .OrderByDescending(x => ShownTabs(x.Layout, runningCount))
+            .ThenBy(x => x.Layout.PaneCount)
+            .ThenBy(x => OrientationRank(x.Layout))
+            .ThenBy(x => x.Layout.Id == currentId ? 0 : 1)
+            .ThenBy(x => x.Layout.Id == chosenId ? 0 : 1)
+            .ThenBy(x => x.Index)
+            .Select(x => x.Layout)
+            .First();
+    }
+
+    /// <summary>
+    /// The automatic layout after a window resize (#436), or null to show the chosen layout <paramref name="chosenId"/> (with the usual
+    /// downgrade). Only when the chosen layout has fewer panes than <paramref name="runningCount"/> and another layout that fits shows
+    /// more running tabs than the chosen one does in <paramref name="viewSize"/>.
+    /// </summary>
+    public static TerminalLayoutSpec? AutoLayoutForResize(string? chosenId, int runningCount, Size viewSize, double cellWidth, double cellHeight,
+        string? currentId = null)
+    {
+        var chosen = Get(chosenId);
+        if (runningCount <= chosen.PaneCount) return null;
+        var viaChosen = Resolve(chosen.Id, viewSize, cellWidth, cellHeight);
+        var pick = PickForRunning(runningCount, viewSize, cellWidth, cellHeight, currentId, chosen.Id);
+        return ShownTabs(pick, runningCount) > ShownTabs(viaChosen, runningCount) ? pick : null;
+    }
+
     /// <summary>
     /// Normalizes a saved per-pane tab ID list (#409): trims entries, removes duplicate non-empty IDs (keeping the first
     /// occurrence and leaving an empty placeholder so later slots keep their index), and trims trailing empty entries.

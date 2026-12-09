@@ -13,7 +13,8 @@ namespace BoosterAI;
 /// Supports both the classic 1-pane view and multi-pane layouts (persisted in <see cref="AppConfig.TerminalLayout"/>, automatically
 /// adapted to smaller windows without overwriting the saved preference and restored when the window grows back). Each pane owns its
 /// own CLI's size while WSL is hidden and releases it on close, switch or shrink; no tab is ever shown in two panes at once (picking an
-/// already-shown tab swaps the two panes).
+/// already-shown tab swaps the two panes). When the window changes size and the chosen layout cannot hold all running tabs, the view
+/// grows to the layout that shows the most of them (#436, <see cref="TerminalLayout.AutoLayoutForResize"/>) without saving it.
 /// </summary>
 public partial class MainWindow
 {
@@ -24,6 +25,26 @@ public partial class MainWindow
     private bool _terminalOpen;
     private Func<TabViewModel, TerminalViewModel>? _modelFactory;
     private (IInputElement? Focus, Vector Offset)? _terminalReturn;
+
+    /// <summary>
+    /// The layout picked automatically after a window resize (#436), shown instead of the chosen <see cref="MainViewModel.TerminalLayout"/>;
+    /// null shows the chosen one. Kept in memory only (never saved), across closing and reopening the view, until the user picks a
+    /// layout, or a resize or reopen finds the chosen layout holds all running tabs again.
+    /// </summary>
+    private string? _autoLayoutId;
+
+    /// <summary>The window's layout size (zoom included) the automatic layout last looked at: only a change from it counts as a resize.</summary>
+    private Size _autoLayoutWindowSize;
+    private DispatcherTimer? _autoLayoutTimer;
+
+    /// <summary>How long the window size must stay still before the automatic layout looks at it (#436), so a drag does not flap.</summary>
+    internal static TimeSpan AutoLayoutDelay { get; set; } = TimeSpan.FromMilliseconds(400);
+
+    /// <summary>The layout the view resolves against: the automatic one (#436) if any, else the chosen one.</summary>
+    private string BaseTerminalLayoutId => _autoLayoutId ?? _vm.TerminalLayout;
+
+    /// <summary>The automatic layout's id while one is shown instead of the chosen layout (tests).</summary>
+    internal string? AutoTerminalLayoutId => _autoLayoutId;
 
     /// <summary>The tab the focused pane shows; null while the terminal view is closed or the focused pane is empty.</summary>
     internal TabViewModel? TerminalViewTab => TerminalModel?.Tab;
@@ -112,6 +133,7 @@ public partial class MainWindow
         }
         else if (e.PropertyName == nameof(MainViewModel.TerminalLayout))
         {
+            _autoLayoutId = null;
             ReconcileTerminalLayout(TerminalPage.AvailableSize());
         }
     }
@@ -221,7 +243,11 @@ public partial class MainWindow
         _terminalReturn = (FocusManager?.GetFocusedElement(), ListScroll.Offset);
         _hiddenPaneTabs.Clear();
         var (cellW, cellH) = TerminalCanvas.BaseCellMetrics();
-        _effectiveLayout = TerminalLayout.Resolve(_vm.TerminalLayout, TerminalPage.AvailableSize(), cellW, cellH);
+        // An automatic layout from an earlier resize (#436) stays only while the chosen layout still cannot hold all running tabs.
+        if (_autoLayoutId is not null && _vm.Tabs.Count(t => t.HasOpenTerminal) <= TerminalLayout.Get(_vm.TerminalLayout).PaneCount)
+            _autoLayoutId = null;
+        _autoLayoutWindowSize = ZoomLayoutSize;
+        _effectiveLayout = TerminalLayout.Resolve(BaseTerminalLayoutId, TerminalPage.AvailableSize(), cellW, cellH);
 
         DisposePanes();
         if (_effectiveLayout.IsMulti)
@@ -254,6 +280,8 @@ public partial class MainWindow
     internal void SetTerminalLayout(string layoutId)
     {
         var normalized = TerminalLayout.Normalize(layoutId);
+        // The user's pick replaces any automatic layout (#436).
+        _autoLayoutId = null;
         _vm.TerminalLayout = normalized;
         if (_terminalOpen)
         {
@@ -277,7 +305,48 @@ public partial class MainWindow
 
     private void OnTerminalViewSizeChanged(Size size)
     {
-        if (_terminalOpen) ReconcileTerminalLayout(size);
+        if (!_terminalOpen) return;
+        ReconcileTerminalLayout(size);
+        // Only a change of the window's own size or zoom counts as a resize for the automatic layout (#436), not the view's first
+        // layout pass; it looks once the size has been still for AutoLayoutDelay.
+        var window = ZoomLayoutSize;
+        if (Math.Abs(window.Width - _autoLayoutWindowSize.Width) < 0.5 && Math.Abs(window.Height - _autoLayoutWindowSize.Height) < 0.5) return;
+        _autoLayoutTimer ??= CreateAutoLayoutTimer();
+        _autoLayoutTimer.Stop();
+        _autoLayoutTimer.Interval = AutoLayoutDelay;
+        _autoLayoutTimer.Start();
+    }
+
+    private DispatcherTimer CreateAutoLayoutTimer()
+    {
+        var timer = new DispatcherTimer();
+        timer.Tick += (_, _) => FlushTerminalAutoLayout();
+        return timer;
+    }
+
+    /// <summary>The view grown to <paramref name="layoutId"/> as after a resize (#436, screenshots).</summary>
+    internal void ShowSampleAutoLayout(string layoutId)
+    {
+        _autoLayoutId = TerminalLayout.Normalize(layoutId);
+        ReconcileTerminalLayout(TerminalPage.AvailableSize());
+    }
+
+    /// <summary>
+    /// Runs a pending automatic layout check now (the debounce timer's tick; tests). After a window resize, if the chosen layout
+    /// cannot hold all running tabs, shows the layout that fits and shows the most of them (#436); otherwise the chosen layout.
+    /// </summary>
+    internal void FlushTerminalAutoLayout()
+    {
+        if (_autoLayoutTimer is not { IsEnabled: true }) return;
+        _autoLayoutTimer.Stop();
+        if (!_terminalOpen) return;
+        _autoLayoutWindowSize = ZoomLayoutSize;
+        var size = TerminalPage.AvailableSize();
+        if (size is not { Width: > 0, Height: > 0 }) return;
+        var (cellW, cellH) = TerminalCanvas.BaseCellMetrics();
+        var running = _vm.Tabs.Count(t => t.HasOpenTerminal);
+        _autoLayoutId = TerminalLayout.AutoLayoutForResize(_vm.TerminalLayout, running, size, cellW, cellH, _effectiveLayout.Id)?.Id;
+        ReconcileTerminalLayout(size);
     }
 
     /// <summary>
@@ -290,7 +359,7 @@ public partial class MainWindow
     {
         if (!_terminalOpen) return;
         var (cellW, cellH) = TerminalCanvas.BaseCellMetrics();
-        var target = TerminalLayout.Resolve(_vm.TerminalLayout, viewSize, cellW, cellH);
+        var target = TerminalLayout.Resolve(BaseTerminalLayoutId, viewSize, cellW, cellH);
         if (target.Id == _effectiveLayout.Id) return;
 
         var oldCount = _panes.Count;
@@ -490,6 +559,7 @@ public partial class MainWindow
     {
         if (!_terminalOpen) return;
         _terminalOpen = false;
+        _autoLayoutTimer?.Stop();
         _modelFactory = null;
         DisposePanes();
         _hiddenPaneTabs.Clear();

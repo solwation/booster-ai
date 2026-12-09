@@ -208,6 +208,128 @@ public sealed class TerminalViewLayoutTests : IDisposable
     }
 
     [Fact]
+    public void ResizeGrowsToShowMoreRunningTabsByWindowShapeWithoutSavingAndAUserPickWins()
+    {
+        var session = FakeMirrors(("tab1", "atlas"), ("tab2", "boreal"), ("tab3", "cirrus"), ("tab4", "delta"));
+        var r = UiSession.Run(() =>
+        {
+            Loc.Use("sv");
+            // The debounce never fires on its own here: FlushTerminalAutoLayout runs it, and only after a real resize.
+            var delay = MainWindow.AutoLayoutDelay;
+            MainWindow.AutoLayoutDelay = TimeSpan.FromMinutes(10);
+            var vm = MakeSession(session, layout: TerminalLayout.SplitHId, hidden: true);
+            var window = new MainWindow(vm) { Width = 1500, Height = 960 };
+            window.Show();
+            try
+            {
+                window.OpenTerminalView(vm.Tabs[0]);
+                Settle(window);
+                window.FlushTerminalAutoLayout();
+                var opened = window.EffectiveTerminalLayout.Id;
+                var openedTabs = window.TerminalPaneModels.Select(m => m?.Tab?.Name).ToArray();
+
+                // Maximize on a wide screen: 4 running tabs, the chosen 2 side by side holds 2 -> 2x2 (landscape, fewest panes).
+                window.Width = 2040;
+                window.Height = 960;
+                Settle(window);
+                var beforeFlush = window.EffectiveTerminalLayout.Id;
+                window.FlushTerminalAutoLayout();
+                Settle(window);
+                var wide = window.EffectiveTerminalLayout.Id;
+                var wideTabs = window.TerminalPaneModels.Select(m => m?.Tab?.Name).ToArray();
+                var wideNote = window.TerminalViewControl.FindControl<TextBlock>("MultiAdaptedNote")!.Text;
+                var savedWide = (vm.TerminalLayout, ConfigStore.Load().TerminalLayout);
+
+                // Smaller again: the chosen layout shows as many tabs as anything that fits -> back to the chosen layout.
+                window.Width = 1440;
+                window.Height = 700;
+                Settle(window);
+                window.FlushTerminalAutoLayout();
+                Settle(window);
+                var smaller = (window.EffectiveTerminalLayout.Id, window.AutoTerminalLayoutId);
+
+                // Snapped to a tall portrait half: 4 stacked rather than 2x2.
+                window.Width = 1100;
+                window.Height = 1900;
+                Settle(window);
+                window.FlushTerminalAutoLayout();
+                Settle(window);
+                var tall = window.EffectiveTerminalLayout.Id;
+
+                // A second flush without a resize changes nothing.
+                window.FlushTerminalAutoLayout();
+                var stillTall = window.EffectiveTerminalLayout.Id;
+
+                // The user's pick wins and is saved; no automatic layout remains.
+                window.SetTerminalLayout(TerminalLayout.SplitVId);
+                Settle(window);
+                var picked = (window.EffectiveTerminalLayout.Id, window.AutoTerminalLayoutId, ConfigStore.Load().TerminalLayout);
+                return (opened, openedTabs, beforeFlush, wide, wideTabs, wideNote, savedWide, smaller, tall, stillTall, picked);
+            }
+            finally
+            {
+                window.Close();
+                MainWindow.AutoLayoutDelay = delay;
+            }
+        });
+
+        Assert.Equal(TerminalLayout.SplitHId, r.opened);
+        Assert.Equal(new string?[] { "Atlas", "Boreal" }, r.openedTabs);
+        // The normal resolve does not grow by itself; only the debounced check does.
+        Assert.Equal(TerminalLayout.SplitHId, r.beforeFlush);
+        Assert.Equal(TerminalLayout.Grid2x2Id, r.wide);
+        // The panes keep their tabs; the new panes get the other running tabs.
+        Assert.Equal(new string?[] { "Atlas", "Boreal", "Cirrus", "Delta" }, r.wideTabs);
+        Assert.Equal("Utökad till 4 rutor (2×2) för fler körande flikar (sparad: 2 bredvid varandra)", r.wideNote);
+        Assert.Equal((TerminalLayout.SplitHId, TerminalLayout.SplitHId), r.savedWide);
+        Assert.Equal((TerminalLayout.SplitHId, (string?)null), r.smaller);
+        Assert.Equal(TerminalLayout.Stack4Id, r.tall);
+        Assert.Equal(TerminalLayout.Stack4Id, r.stillTall);
+        Assert.Equal((TerminalLayout.SplitVId, (string?)null, TerminalLayout.SplitVId), r.picked);
+    }
+
+    [Fact]
+    public void TabsStartingWithoutAResizeNeverChangeTheChosenLayout()
+    {
+        var session = FakeMirrors(("tab1", "atlas"), ("tab2", "boreal"), ("tab3", "cirrus"), ("tab4", "delta"));
+        var r = UiSession.Run(() =>
+        {
+            Loc.Use("sv");
+            var vm = MakeSession(session, runningCount: 2, layout: TerminalLayout.SplitHId, hidden: true);
+            var window = new MainWindow(vm) { Width = 2040, Height = 960 };
+            window.Show();
+            try
+            {
+                window.OpenTerminalView(vm.Tabs[0]);
+                Settle(window);
+                for (var i = 2; i < 4; i++)
+                {
+                    var t = vm.Tabs[i];
+                    t.LaunchedAs = t.ToConfig(forLaunch: true);
+                    t.Session = session;
+                    t.Track = session.Track("tab" + (i + 1));
+                    t.SetState(TabState.Running, null, activity: Activity.Idle);
+                }
+                Settle(window);
+                window.FlushTerminalAutoLayout();
+                Settle(window);
+                var afterStart = (window.EffectiveTerminalLayout.Id, window.AutoTerminalLayoutId);
+
+                // Closing and reopening the view without a resize keeps the chosen layout too.
+                window.CloseTerminalView();
+                window.OpenTerminalView(vm.Tabs[0]);
+                Settle(window);
+                window.FlushTerminalAutoLayout();
+                return (afterStart, window.EffectiveTerminalLayout.Id);
+            }
+            finally { window.Close(); }
+        });
+
+        Assert.Equal((TerminalLayout.SplitHId, (string?)null), r.afterStart);
+        Assert.Equal(TerminalLayout.SplitHId, r.Item2);
+    }
+
+    [Fact]
     public void ShrinkingAdaptsLayoutKeepingFocusedPaneAndReleasesHiddenSizesAndGrowingRestores()
     {
         var session = FakeMirrors(("tab1", "atlas"), ("tab2", "boreal"), ("tab3", "cirrus"), ("tab4", "delta"));
