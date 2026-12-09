@@ -1,4 +1,5 @@
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
 
 namespace BoosterAI;
@@ -43,7 +44,14 @@ public sealed class GaugeDock : Panel
         var shown = GaugesShown && row > 0;
         var listHeight = Math.Max(0, finalSize.Height - (shown ? row : 0));
         List?.Arrange(new Rect(0, 0, finalSize.Width, listHeight));
-        // A row that does not fit lies below the edge, clipped away, without taking the list's room.
+        // A row that does not fit lies below the edge, clipped away, without taking the list's room. It also leaves the
+        // accessibility tree and hit testing, so a screen reader never announces gauges nobody can see.
+        if (Gauges is { } gauges)
+        {
+            var view = shown ? AccessibilityView.Content : AccessibilityView.Raw;
+            if (AutomationProperties.GetAccessibilityView(gauges) != view) AutomationProperties.SetAccessibilityView(gauges, view);
+            gauges.IsHitTestVisible = shown;
+        }
         Gauges?.Arrange(new Rect(0, shown ? listHeight + Gap : finalSize.Height + 1, finalSize.Width, Math.Max(0, row - Gap)));
         return finalSize;
     }

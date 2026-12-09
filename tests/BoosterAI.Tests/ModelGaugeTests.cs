@@ -161,7 +161,7 @@ public sealed class ModelGaugeTests : IDisposable
         Assert.False(mine.ShowModelGauges);
     }
 
-    private static (bool Shown, bool Visible, int Count) Layout(double height, bool show = true) => UiSession.Run(() =>
+    private static (bool Shown, bool Visible, int Count, bool Announced) Layout(double height, bool show = true) => UiSession.Run(() =>
     {
         Loc.Use("sv");
         var vm = Sample(show);
@@ -176,7 +176,9 @@ public sealed class ModelGaugeTests : IDisposable
             var dock = window.GetVisualDescendants().OfType<GaugeDock>().Single();
             var row = window.GetVisualDescendants().OfType<ItemsControl>().Single(c => c.Name == "ModelGaugeRow");
             var count = row.GetVisualDescendants().OfType<Border>().Count(b => b.Classes.Contains("model-gauge"));
-            return (dock.GaugesShown, row.IsVisible, count);
+            var announced = Avalonia.Automation.AutomationProperties.GetAccessibilityView(row) != Avalonia.Automation.AccessibilityView.Raw
+                && row.IsHitTestVisible;
+            return (dock.GaugesShown, row.IsVisible, count, announced);
         }
         finally { window.Close(); }
     });
@@ -188,8 +190,11 @@ public sealed class ModelGaugeTests : IDisposable
         Assert.True(tall.Shown);
         Assert.True(tall.Visible);
         Assert.Equal(7, tall.Count);
+        Assert.True(tall.Announced);
 
-        Assert.False(Layout(380).Shown); // the tabs keep their room
+        var shortWindow = Layout(380);
+        Assert.False(shortWindow.Shown); // the tabs keep their room
+        Assert.False(shortWindow.Announced); // a clipped row is neither read out nor clickable
         Assert.False(Layout(720, show: false).Visible);
     }
 }
