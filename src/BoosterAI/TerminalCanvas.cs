@@ -407,12 +407,10 @@ public sealed class TerminalCanvas : Control
         var lines = (int)Math.Round(e.Delta.Y * 3);
         if (lines == 0) return;
         e.Handled = true;
-        if (!t.AltScreen) { ScrollBy(lines); return; }
-        // A full-screen program: the wheel as the CLI asked for it (SGR mouse reports), or as arrow keys.
         var (line, col) = CellAt(e.GetPosition(this));
-        for (var i = 0; i < Math.Abs(lines); i++)
-            model.Send(t.MouseMode != 0 && t.SgrMouse ? $"\u001b[<{(lines > 0 ? 64 : 65)};{col + 1};{line + _scroll + 1}M"
-                : TerminalInput.Encode(lines > 0 ? Key.Up : Key.Down, KeyModifiers.None, t.AppCursorKeys)!);
+        var input = TerminalWheel.Input(t, lines, line + _scroll, col, e.KeyModifiers.HasFlag(KeyModifiers.Shift));
+        if (input is null) { ScrollBy(lines); return; }
+        foreach (var sequence in input) model.Send(sequence);
     }
 
     private void ScrollBy(int lines)
