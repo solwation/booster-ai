@@ -1,3 +1,4 @@
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 
@@ -61,7 +62,13 @@ public partial class StatusPeekView : UserControl
     {
         RestartButton.IsVisible = _showsActions && _watched is { IsExitError: true, ShowReload: true };
         UseResetButton.IsVisible = _showsActions && _watched is { CanPeekUseReset: true };
-        DetailsButton.IsVisible = _showsActions && _watched is not null;
+        Actions.IsVisible = DetailsButton.IsVisible = _showsActions && _watched is not null;
+    }
+
+    internal void DockActions(bool opensAbove)
+    {
+        DockPanel.SetDock(Actions, opensAbove ? Dock.Bottom : Dock.Top);
+        Actions.Margin = opensAbove ? new Thickness(0, 8, 0, 0) : new Thickness(0, 0, 0, 8);
     }
 
     private void OnUseReset(object? sender, RoutedEventArgs e) => RequestUseReset();

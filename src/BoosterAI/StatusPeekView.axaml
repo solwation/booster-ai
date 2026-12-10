@@ -3,9 +3,28 @@
              xmlns:local="using:BoosterAI"
              x:Class="BoosterAI.StatusPeekView" x:DataType="local:TabViewModel">
   <Border Classes="peek-surface">
+  <DockPanel Width="430">
+    <!-- Keep this row against the popup's placement target. Live readings resize or scroll the content on its other side. -->
+    <StackPanel x:Name="Actions" DockPanel.Dock="Top" Margin="0,0,0,8" Orientation="Horizontal" Spacing="12" IsVisible="False">
+      <Button x:Name="DetailsButton" Classes="link" Padding="0,2" TabIndex="1" IsVisible="False" Click="OnDetails"
+              ToolTip.Tip="{local:T usage.detail.open.tip}" AutomationProperties.Name="{local:T usage.detail.open}">
+        <TextBlock Classes="caption" Text="{local:T usage.detail.open}" />
+      </Button>
+      <Button x:Name="RestartButton" Classes="primary" Padding="12,6" TabIndex="2" IsVisible="False"
+              Click="OnRestart" ToolTip.Tip="{Binding RestartTip}" AutomationProperties.Name="{Binding ReloadName}">
+        <StackPanel Orientation="Horizontal" Spacing="7">
+          <Path Data="{StaticResource RestartIcon}" Width="12" Height="12" Stretch="Uniform" StrokeThickness="1.5"
+                StrokeLineCap="Round" StrokeJoin="Round" Stroke="{Binding $parent[Button].Foreground}" VerticalAlignment="Center" />
+          <TextBlock Text="{local:T peek.restart}" />
+        </StackPanel>
+      </Button>
+      <Button x:Name="UseResetButton" Classes="primary" Padding="12,6" TabIndex="3" IsVisible="False"
+              Content="{local:T account.reset.use}" Click="OnUseReset" ToolTip.Tip="{local:T account.reset.use.tip}"
+              AutomationProperties.Name="{Binding PeekUseResetName}" />
+    </StackPanel>
   <ScrollViewer x:Name="OutputScroll" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto" Focusable="True"
                 FocusAdorner="{x:Null}">
-    <StackPanel Spacing="10" Width="430">
+    <StackPanel Spacing="10">
       <!-- #420: structured upper header matching the CLI window's title bar convention:
            tab colour stripe + project name on row 1 with status chip on the right;
            agent icon + agent name + optional account pill + "·" + model on row 2. -->
@@ -77,10 +96,6 @@
           <!-- Codex's earned resets of the account (#285), from the Accounts page's reading. -->
           <TextBlock Classes="caption" Text="{Binding PeekResetsText}" IsVisible="{Binding HasPeekResets}" />
           <TextBlock Classes="muted caption" Text="{Binding PeekResetHint}" IsVisible="{Binding HasPeekResetHint}" TextWrapping="Wrap" />
-          <!-- #293: on credits with a free reset left, the clickable popup offers it; the same question and redemption as Konton. -->
-          <Button x:Name="UseResetButton" Classes="primary" HorizontalAlignment="Left" Padding="12,6" IsVisible="False"
-                  Content="{local:T account.reset.use}" Click="OnUseReset" ToolTip.Tip="{local:T account.reset.use.tip}"
-                  AutomationProperties.Name="{Binding PeekUseResetName}" />
         </StackPanel>
       </Border>
       <!-- #349: the account's usage over time, from the saved history (the same chart for every tab on the agent and account):
@@ -101,21 +116,8 @@
       <TextBlock Classes="muted caption" Text="{local:T usage.pending}" IsVisible="{Binding HasPeekUsagePending}" TextWrapping="Wrap" />
       <!-- No plan limits for a live agy tab: why, instead of nothing (#212). -->
       <TextBlock Classes="muted caption" Text="{Binding PeekLimitMissing}" IsVisible="{Binding HasPeekLimitMissing}" TextWrapping="Wrap" />
-      <!-- After an exit with an error, ↻ is the popup's primary action (#153); only where it can be clicked. -->
-      <Button x:Name="RestartButton" Classes="primary" HorizontalAlignment="Left" Padding="12,6" IsVisible="False"
-              Click="OnRestart" ToolTip.Tip="{Binding RestartTip}" AutomationProperties.Name="{Binding ReloadName}">
-        <StackPanel Orientation="Horizontal" Spacing="7">
-          <Path Data="{StaticResource RestartIcon}" Width="12" Height="12" Stretch="Uniform" StrokeThickness="1.5"
-                StrokeLineCap="Round" StrokeJoin="Round" Stroke="{Binding $parent[Button].Foreground}" VerticalAlignment="Center" />
-          <TextBlock Text="{local:T peek.restart}" />
-        </StackPanel>
-      </Button>
-      <!-- #350: the clickable popup links to the full usage detail view, so the keyboard reaches it too (a click on the row's status opens it directly). -->
-      <Button x:Name="DetailsButton" Classes="link" HorizontalAlignment="Left" Padding="0,2" IsVisible="False" Click="OnDetails"
-              ToolTip.Tip="{local:T usage.detail.open.tip}" AutomationProperties.Name="{local:T usage.detail.open}">
-        <TextBlock Classes="caption" Text="{local:T usage.detail.open}" />
-      </Button>
     </StackPanel>
   </ScrollViewer>
+  </DockPanel>
   </Border>
 </UserControl>

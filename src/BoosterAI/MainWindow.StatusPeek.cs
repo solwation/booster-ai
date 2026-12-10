@@ -1,5 +1,7 @@
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
+using Avalonia.Controls.Primitives.PopupPositioning;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.VisualTree;
@@ -55,7 +57,9 @@ public partial class MainWindow
     {
         CloseStatusPeek(restoreFocus: false);
         ToolTip.SetIsOpen(target, false);
-        var content = new StatusPeekView { DataContext = tab, MaxHeight = Math.Max(100, ClientSize.Height - 48), ShowsActions = true };
+        var (opensAbove, height) = StatusPeekSpace(target);
+        var content = new StatusPeekView { DataContext = tab, MaxHeight = height, ShowsActions = true };
+        content.DockActions(opensAbove);
         // The explanation of a Show in terminal that did nothing (#341) belongs to this opening only.
         var problem = tab.ShowTerminalProblem;
         content.RestartRequested += () =>
@@ -73,7 +77,14 @@ public partial class MainWindow
             CloseStatusPeek(restoreFocus: false);
             OpenUsageDetail(tab, target, NavigationMethod.Tab);
         };
-        var flyout = new Flyout { Content = content, Placement = PlacementMode.Bottom };
+        var flyout = new Flyout
+        {
+            Content = content,
+            Placement = opensAbove ? PlacementMode.Top : PlacementMode.Bottom,
+            // Live readings can resize the panel. Keep its action row against the same target edge.
+            PlacementConstraintAdjustment = PopupPositionerConstraintAdjustment.All
+                & ~(PopupPositionerConstraintAdjustment.FlipY | PopupPositionerConstraintAdjustment.SlideY),
+        };
         flyout.FlyoutPresenterClasses.Add("status-output");
         _statusPeek = flyout;
         _statusPeekTarget = target;
@@ -91,6 +102,22 @@ public partial class MainWindow
             _statusPeekTarget = null;
         };
         flyout.ShowAt(target);
+    }
+
+    private (bool Above, double Height) StatusPeekSpace(Control target)
+    {
+        var top = target.TranslatePoint(default, this) ?? default;
+        var bottom = target.TranslatePoint(new Point(0, target.Bounds.Height), this) ?? top;
+        var above = top.Y;
+        var below = ClientSize.Height - bottom.Y;
+        if (Screens.ScreenFromVisual(target) is { } screen)
+        {
+            var screenTop = target.PointToScreen(default).Y;
+            var screenBottom = target.PointToScreen(new Point(0, target.Bounds.Height)).Y;
+            above = Math.Min(above, (screenTop - screen.WorkingArea.Y) / RenderScaling);
+            below = Math.Min(below, (screen.WorkingArea.Bottom - screenBottom) / RenderScaling);
+        }
+        return (above > below, Math.Clamp(Math.Max(above, below), 100, Math.Max(100, ClientSize.Height - 48)));
     }
 
     /// <summary>

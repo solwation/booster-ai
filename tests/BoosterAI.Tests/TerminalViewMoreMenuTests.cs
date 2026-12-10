@@ -69,6 +69,18 @@ public sealed class TerminalViewMoreMenuTests : IDisposable
 
     private static Rect At(Control c, Visual root) => new(c.TranslatePoint(default, root)!.Value, c.Bounds.Size);
 
+    private static void Click(Control control, Action? afterPress = null)
+    {
+        var root = TopLevel.GetTopLevel(control)!;
+        var point = control.TranslatePoint(new Point(control.Bounds.Width / 2, control.Bounds.Height / 2), root)!.Value;
+        root.MouseMove(point);
+        root.MouseDown(point, MouseButton.Left);
+        Dispatcher.UIThread.RunJobs();
+        afterPress?.Invoke();
+        root.MouseUp(point, MouseButton.Left);
+        Dispatcher.UIThread.RunJobs();
+    }
+
     [Fact]
     public void HeadersHaveOneMoreButtonAtTheFarRightWithNameTooltipAndBothItemsInOrder()
     {
@@ -225,14 +237,13 @@ public sealed class TerminalViewMoreMenuTests : IDisposable
                 Settle(window);
                 Control header = window.TerminalViewControl.PaneViews[0];
                 var more = header.FindControl<Button>("MoreButton")!;
-                more.Flyout!.ShowAt(more);
-                Dispatcher.UIThread.RunJobs();
+                Click(more);
                 var item = header.FindControl<MenuItem>("CompactItem")!;
-                item.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
-                Dispatcher.UIThread.RunJobs();
+                Click(item);
                 var menuClosed = more.Flyout is { IsOpen: false };
                 var asked = FlyoutBase.GetAttachedFlyout(more) is Flyout { IsOpen: true };
-                header.FindControl<Button>("ContextPrimary")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                var answer = header.FindControl<Button>("ContextPrimary")!;
+                Click(answer, () => Assert.Same(answer, window.FocusManager?.GetFocusedElement()));
                 Settle(window);
                 return (menuClosed, asked, vm.Tabs[0].PendingContext?.Kind, more.Classes.Contains("waiting"), ToolTip.GetTip(more) as string,
                     AutomationProperties.GetHelpText(more), item.Header as string);
@@ -276,9 +287,8 @@ public sealed class TerminalViewMoreMenuTests : IDisposable
                     Settle(window);
                     Control header = multi ? window.TerminalViewControl.PaneViews.First(p => p.Model?.Tab == boreal) : window.TerminalViewControl.PaneViews[0];
                     var more = header.FindControl<Button>("MoreButton")!;
-                    more.Flyout!.ShowAt(more);
-                    Dispatcher.UIThread.RunJobs();
-                    header.FindControl<MenuItem>("TurnOffItem")!.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+                    Click(more);
+                    Click(header.FindControl<MenuItem>("TurnOffItem")!);
                 }
                 else
                 {
@@ -291,8 +301,14 @@ public sealed class TerminalViewMoreMenuTests : IDisposable
                 if (window.OwnedWindows.OfType<ConfirmCloseTabWindow>().FirstOrDefault() is { } dialog)
                 {
                     asked = (dialog.DataContext as CloseTabQuestion)?.ToString();
-                    dialog.Close(answer);
-                    Dispatcher.UIThread.RunJobs();
+                    var button = answer switch
+                    {
+                        CloseTabChoice.Cancel => "CancelClose",
+                        CloseTabChoice.Save => "ConfirmClose",
+                        _ => "ForceClose",
+                    };
+                    Click(dialog.FindControl<Button>(button)!);
+                    Assert.False(dialog.IsVisible);
                 }
                 if (viaMenu) window.CloseTerminalView();
                 Dispatcher.UIThread.RunJobs();
