@@ -235,6 +235,37 @@ public sealed class AptUpdateTests
         Assert.True(result.Started); Assert.False(result.TimedOut); Assert.Equal(0, result.ExitCode);
         Assert.Equal(expected, result.Output);
     }
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DisposalRejectsLateRefreshOrUpgradeSuccessWithoutSavingOrStartingAnotherStep(bool lateUpgrade)
+    {
+        var cfg = new AppConfig(); var steps = new Steps(); var saves = 0;
+        using var vm = new AptUpdateViewModel(cfg, () => saves++, steps, () => Now);
+        await vm.CheckAsync();
+        var entered = new TaskCompletionSource();
+        var completion = new TaskCompletionSource<WslCommandResult>();
+        steps.Run = (args, _) =>
+        {
+            if (lateUpgrade && args[^1] == AptUpdateLogic.Refresh) return Task.FromResult(Result());
+            entered.SetResult(); return completion.Task; // Intentionally ignores cancellation to expose the teardown race.
+        };
+        var update = vm.UpdateAsync(true);
+        try
+        {
+            await entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            var beforeTeardown = saves;
+            vm.Dispose(); completion.SetResult(Result());
+            await update;
+            Assert.Equal(beforeTeardown, saves); Assert.Null(cfg.AptRefreshed);
+            Assert.Equal("failed", cfg.AptStatus); Assert.False(vm.IsBusy);
+            Assert.Equal(lateUpgrade ? 3 : 2, steps.Calls.Count);
+        }
+        finally
+        {
+            vm.Dispose(); completion.TrySetResult(Result()); await update;
+        }
+    }
     [Fact]
     public void CommandsPreserveConfigAndAvoidRemovalAndPartialIndexSuccess()
     {

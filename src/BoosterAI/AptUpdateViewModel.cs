@@ -105,10 +105,12 @@ public sealed class AptUpdateViewModel : Observable, IDisposable
         {
             Text = Loc.Format("apt.refreshing", distro);
             var refresh = await _steps.RunAsync(AptUpdateLogic.Args(distro, AptUpdateLogic.Refresh, true), TimeSpan.FromMinutes(10), _lifetime.Token);
+            if (_disposed) return;
             if (!AptUpdateLogic.Complete(refresh)) { Result(AptUpdateLogic.TimedOut(refresh) ? "timeout" : "failed", true, refresh.Output); return; }
             var refreshedAt = _now();
             Text = Loc.Format("apt.upgrading", distro);
             var upgrade = await _steps.RunAsync(AptUpdateLogic.Args(distro, AptUpdateLogic.Upgrade, true), TimeSpan.FromMinutes(30), _lifetime.Token);
+            if (_disposed) return;
             if (!AptUpdateLogic.Ok(upgrade)) { Result(AptUpdateLogic.TimedOut(upgrade) ? "timeout" : "failed", true, upgrade.Output); return; }
             if (distro == Distro && _cfg.AptDistro == distro)
             { _cfg.AptRefreshed = refreshedAt; _cfg.LastAptCheck = null; _save(); }
