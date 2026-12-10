@@ -113,7 +113,8 @@ public class UnsavedChangesTests : IDisposable
         var vm = new MainViewModel(new AppConfig());
         var opt = vm.Optimization;
         Assert.True(await vm.ResolveUnsavedAsync(Never));
-        var target = opt.MaxMemoryGb != 8 ? opt.MaxMemoryGb : opt.MinMemoryGb;
+        // A saved cap can exceed the host’s slider range; move away from the displayed value, not just the saved cap.
+        var target = opt.SliderMemoryGb != opt.MinMemoryGb ? opt.MinMemoryGb : opt.MaxMemoryGb;
         opt.SliderMemoryGb = target;
         Assert.Equal(target, opt.SliderMemoryGb);
         Assert.True(opt.HasUnsavedCap);
