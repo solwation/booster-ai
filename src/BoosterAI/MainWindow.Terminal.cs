@@ -63,8 +63,33 @@ public partial class MainWindow
     /// <summary>Raised when the terminal view opens for a tab (tests).</summary>
     internal event Action<TabViewModel>? TerminalViewOpened;
 
+    internal Func<PaneShell, string, TerminalViewModel> MaintenanceReopenShell { get; set; } = (shell, distro) => TerminalViewModel.ForShell(shell, distro);
+
     private void SetUpTerminalView()
     {
+        var maintenanceShells = new List<(int Index, TerminalViewModel Model)>();
+        _vm.MaintenanceRestart.ExternalIdle = () => !_panes.Any(m => m?.Shell == PaneShell.WSL);
+        _vm.MaintenanceRestart.ShellNames = () => _panes.Any(m => m?.Shell == PaneShell.WSL) ? Loc.Get("maintenanceRestart.shells") : "";
+        _vm.MaintenanceRestart.Persist = () =>
+        {
+            _vm.Save();
+            maintenanceShells = _panes.Select((m, i) => (Index: i, Model: m)).Where(p => p.Model?.Shell == PaneShell.WSL)
+                .Select(p => (p.Index, p.Model!)).ToList();
+        };
+        _vm.MaintenanceRestart.RestoreShells = () =>
+        {
+            var focused = _focusedPane;
+            foreach (var (index, model) in maintenanceShells)
+                if (index < _panes.Count && ReferenceEquals(_panes[index], model))
+                {
+                    model.Dispose();
+                    _panes[index] = MaintenanceReopenShell(PaneShell.WSL, _vm.WslDistro);
+                    TerminalPage.UpdatePane(index, _panes[index], TerminalTabs(), InactiveTerminalTabs(TerminalTabs()));
+                }
+            _focusedPane = focused;
+            TerminalPage.SetFocusedPane(focused, focusKeyboard: false);
+            maintenanceShells.Clear();
+        };
         _vm.EmbeddedTerminalRequested += OnEmbeddedTerminalRequested;
         _vm.PropertyChanged += OnTerminalVmPropertyChanged;
         _vm.Tabs.CollectionChanged += OnTerminalTabsChanged;

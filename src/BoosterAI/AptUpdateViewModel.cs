@@ -13,6 +13,7 @@ public sealed class AptUpdateViewModel : Observable, IDisposable
     private bool _visible, _busy, _failed, _checking, _offer, _disposed;
     private string _text = "", _details = "";
     private string? _servicingDistro;
+    internal event Action<string>? RestartRequired;
     internal Func<bool> MayInstall { get; set; } = () => true;
     internal AptUpdateViewModel(AppConfig cfg, Action save, IWslUpdateSteps? steps = null, Func<DateTime>? now = null)
     { _cfg = cfg; _save = save; _steps = steps ?? new WslUpdateSteps(); _now = now ?? (() => DateTime.UtcNow); }
@@ -118,7 +119,9 @@ public sealed class AptUpdateViewModel : Observable, IDisposable
             if (!AptUpdateLogic.Ok(upgrade)) { Result(AptUpdateLogic.TimedOut(upgrade) ? "timeout" : "failed", true, upgrade.Output); return; }
             if (distro == Distro && _cfg.AptDistro == distro)
             { _cfg.AptRefreshed = refreshedAt; _cfg.LastAptCheck = null; _save(); }
-            Result(upgrade.Output.Contains("BOOSTER_REBOOT_REQUIRED") ? "reboot" : "done", false, upgrade.Output);
+            var reboot = upgrade.Output.Contains("BOOSTER_REBOOT_REQUIRED");
+            Result(reboot ? "reboot" : "done", false, upgrade.Output);
+            if (reboot) RestartRequired?.Invoke(distro);
         }
         catch (OperationCanceledException) { if (!_disposed) Result("failed", true); }
         catch (Exception e) when (e is IOException or System.ComponentModel.Win32Exception) { Result("failed", true, e.Message); }

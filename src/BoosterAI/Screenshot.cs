@@ -254,6 +254,7 @@ internal static class Screenshot
             ["exit"] = (o, vm, app) => new ConfirmChoiceWindow(ChoiceQuestion.Exit()),
             ["alias"] = (o, vm, app) => ConfirmSetupWindow.Aliases(["claude", "codex"]),
             ["wsl-shutdown"] = (o, vm, app) => ConfirmSetupWindow.ShutdownWsl(),
+            ["maintenance-restart"] = (o, vm, app) => ConfirmSetupWindow.MaintenanceRestart("Atlas\nAtlas · Review\nHarbor"),
             ["wsl-restart"] = (o, vm, app) => ConfirmSetupWindow.ShutdownWsl(rescue: true),
             ["apt-update"] = (o, vm, app) => ConfirmSetupWindow.UpdateApt(vm.AptUpdate.Distro),
             ["wsl-update"] = (o, vm, app) => ConfirmSetupWindow.UpdateWsl(),
@@ -324,6 +325,7 @@ internal static class Screenshot
         // --fake-update 0.3.0 shows the update prompt as an installed copy would see it, manual:0.3.0 as a copy
         // that cannot update itself (no network, screenshots only).
         if (o.FakeUpdate is { } fake) vm.Update.ShowFake(fake);
+        if (Value(Environment.GetCommandLineArgs(), "--fake-maintenance-restart") is { } restartPhase) vm.MaintenanceRestart.ShowFake(restartPhase);
         if (Value(Environment.GetCommandLineArgs(), "--fake-apt-update") is { } aptPhase) vm.AptUpdate.ShowFake(aptPhase);
         if (Value(Environment.GetCommandLineArgs(), "--fake-wsl-update") is { } wslPhase) vm.WslUpdate.ShowFake(wslPhase);
         // --fake-update-phase downloading|unknown-size|stalled|installing|restarting|failed|network|done|not-applied (#331): the bar in

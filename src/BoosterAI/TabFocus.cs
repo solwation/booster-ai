@@ -221,6 +221,7 @@ public sealed partial class MainViewModel
     /// <summary>Stops polling and log watchers when the window closes.</summary>
     public void Dispose()
     {
+        MaintenanceRestart.Dispose();
         WslUpdate.Dispose();
         AptUpdate.Dispose();
         _disposed = true;

@@ -6,6 +6,8 @@ namespace BoosterAI;
 /// <summary>A tab whose context Close all saved (#378): its name, the agent that ran, when and the digest as the tab's shell sees it.</summary>
 public sealed record ResumeCandidate(string TabId, string Name, string Label, DateTime SavedAt, string File)
 {
+    internal string? LocalFile { get; init; }
+
     /// <summary>"Atlas: claude · claude-opus-5-5, 4 dec 18:02" for the Start all question.</summary>
     public string Line => Loc.Format("resume.line", Name.Trim(), Label, SavedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture));
 }
@@ -49,9 +51,9 @@ public static class ResumeContext
     /// digest script to the session directory, removes an older digest of the tab and records what the new one belongs to. Null when
     /// the tab does not apply or the files cannot be written; the save turn then runs as before.
     /// </summary>
-    public static Plan? Prepare(TabSession session, TabTrack track, TabConfig tab, long? sinceMs, string? root = null)
+    public static Plan? Prepare(TabSession session, TabTrack track, TabConfig tab, long? sinceMs, string? root = null, bool maintenance = false)
     {
-        if (!Applies(tab)) return null;
+        if (!Applies(tab) && !(maintenance && Handoff.Applies(tab, tab) && SafeId.IsMatch(tab.Id))) return null;
         root ??= Root;
         var local = Path.Combine(root, FileName(tab.Id));
         var shell = OperatingSystem.IsWindows() ? PathMapping.ToWslPath(local) : local;
@@ -105,7 +107,7 @@ public static class ResumeContext
         var created = false;
         try
         {
-            using var source = File.OpenRead(Path.Combine(Root, FileName(candidate.TabId)));
+            using var source = File.OpenRead(candidate.LocalFile ?? Path.Combine(Root, FileName(candidate.TabId)));
             if (source.Length == 0) return null;
             var options = new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write };
             if (!OperatingSystem.IsWindows()) options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;

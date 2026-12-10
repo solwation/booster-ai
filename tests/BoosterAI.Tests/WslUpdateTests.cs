@@ -41,6 +41,24 @@ public sealed class WslUpdateTests
     [InlineData("{\"tag_name\":\"2.7.0\"}")]
     public void DoesNotOfferDraftsPrereleasesOrUnrecognizedResponses(string json) => Assert.Null(WslUpdateLogic.Stable(json));
 
+    [Theory]
+    [InlineData(0, "BOOSTER_WSL_RESTART_REQUIRED", true)]
+    [InlineData(3010, "BOOSTER_WSL_RESTART_REQUIRED", false)]
+    [InlineData(0, "No restart required for WSL.", false)]
+    public async Task WindowsRebootIsNeverOfferedAsWslRestart(int exit, string output, bool offer)
+    {
+        var cfg = new AppConfig();
+        var steps = new Steps();
+        using var vm = new WslUpdateViewModel(cfg, () => { }, steps, () => Now);
+        var offers = 0;
+        vm.RestartRequired += () => offers++;
+        await vm.CheckAsync();
+        steps.Command = (args, _) => Task.FromResult(args[0] == "--update" ? Result(output, exit) : Result("WSL version: 2.6.1.0"));
+        await vm.UpdateAsync(true);
+        Assert.Equal(offer ? 1 : 0, offers);
+        if (exit == 3010) Assert.Contains("Windows", vm.Text);
+    }
+
     [Fact]
     public async Task DailyCacheSurvivesRestartsAndLaterSuppressesOffer()
     {

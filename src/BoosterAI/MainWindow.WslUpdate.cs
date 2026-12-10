@@ -4,6 +4,20 @@ namespace BoosterAI;
 
 public partial class MainWindow
 {
+    private async void OnMaintenanceRestartNow(object? sender, RoutedEventArgs e)
+    {
+        var confirmed = await ConfirmSetupWindow.MaintenanceRestart(_vm.MaintenanceRestart.Affected).ShowDialog<bool>(this);
+        await _vm.MaintenanceRestart.RestartAsync(confirmed);
+    }
+    private async void OnMaintenanceRestartWait(object? sender, RoutedEventArgs e)
+    {
+        var confirmed = await ConfirmSetupWindow.MaintenanceRestart(_vm.MaintenanceRestart.Affected, wait: true).ShowDialog<bool>(this);
+        _vm.MaintenanceRestart.Wait(confirmed);
+    }
+    private void OnMaintenanceRestartClose(object? sender, RoutedEventArgs e) => _vm.MaintenanceRestart.Dismiss();
+    private void OnMaintenanceRestartCancel(object? sender, RoutedEventArgs e) => _vm.MaintenanceRestart.CancelWait();
+    private async void OnMaintenanceRestartRetry(object? sender, RoutedEventArgs e) => await _vm.MaintenanceRestart.RetryAsync();
+
     private async void OnAptUpdateInstall(object? sender, RoutedEventArgs e)
     {
         if (!_vm.AptUpdate.CanUpdate || !_vm.CanInstallAptUpdate) return;
@@ -38,6 +52,11 @@ public partial class MainWindow
 
 public partial class ConfirmSetupWindow
 {
+    internal static ConfirmSetupWindow MaintenanceRestart(string affected, bool wait = false) => new(
+        Loc.Get("maintenanceRestart.heading"), Loc.Get(wait ? "maintenanceRestart.wait.body" : "maintenanceRestart.body"),
+        Loc.Get("maintenanceRestart.affected"), string.IsNullOrWhiteSpace(affected) ? Loc.Get("maintenanceRestart.none") : affected,
+        Loc.Get("maintenanceRestart.detail"), Loc.Get(wait ? "maintenanceRestart.wait" : "maintenanceRestart.now"), Loc.Get("cancel"));
+
     internal static ConfirmSetupWindow UpdateApt(string distro) => new(Loc.Get("apt.confirm.heading"), Loc.Format("apt.confirm.body", distro),
         Loc.Get("wslUpdate.confirm.code"), AptUpdateLogic.Manual(distro), Loc.Get("apt.confirm.detail"),
         Loc.Get("apt.install"), Loc.Get("cancel"));

@@ -50,6 +50,42 @@ public sealed class TerminalPanePickerTests : IDisposable
     }
 
     [Fact]
+    public void MaintenanceRestoresOnlyExistingWslShellsAndKeepsNativePanes()
+    {
+        UiSession.Run(() =>
+        {
+            var vm = CreateVm();
+            var window = new MainWindow(vm) { Width = 1600, Height = 960 };
+            window.Show();
+            try
+            {
+                window.OpenTerminalView(vm.Tabs[0]);
+                window.SetTerminalLayout(TerminalLayout.Grid2x2Id);
+                window.ShowPaneShell(0, PaneShell.WSL, sample: true);
+                window.ShowPaneShell(1, PaneShell.CMD, sample: true);
+                window.ShowPaneShell(2, PaneShell.PowerShell, sample: true);
+                var before = window.TerminalPaneModels.ToArray();
+                var reopened = new List<PaneShell>();
+                window.MaintenanceReopenShell = (shell, distro) =>
+                { reopened.Add(shell); return TerminalViewModel.ForShell(shell, distro, sample: true); };
+                vm.MaintenanceRestart.Persist();
+                vm.MaintenanceRestart.RestoreShells();
+                Assert.Equal(new[] { PaneShell.WSL }, reopened);
+                Assert.NotSame(before[0], window.TerminalPaneModels[0]);
+                Assert.Same(before[1], window.TerminalPaneModels[1]);
+                Assert.Same(before[2], window.TerminalPaneModels[2]);
+                Assert.Same(before[2], window.TerminalModel);
+                vm.MaintenanceRestart.Persist();
+                window.ClearPaneTab(0);
+                vm.MaintenanceRestart.RestoreShells();
+                Assert.Single(reopened);
+                Assert.Null(window.TerminalPaneModels[0]);
+            }
+            finally { window.Close(); }
+        });
+    }
+
+    [Fact]
     public void PickerListsActiveTabsThenTerminalAndEmptyPaneThenInactiveTabs()
     {
         var choices = UiSession.Run(() =>

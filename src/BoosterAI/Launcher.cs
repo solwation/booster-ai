@@ -193,6 +193,7 @@ public static class Launcher
     /// </summary>
     private static string LaunchCommand(TabConfig tab, string? prompt, TabTrack? track, bool resume, bool resumeCommand = false)
     {
+        if (tab.ResumeSession is not null) return LaunchOnce(tab, prompt, track, resume, resumeCommand);
         if (!resume || tab.Llm is not ("claude" or "codex" or "agy" or "aider")) return LaunchOnce(tab, prompt, track, resume);
         var again = track is null ? "" : Hook("bs_reset") + " && " + Hook("bs_cli") + " && ";
         // Timed on /proc/uptime, not bash's SECONDS: that follows the wall clock, which WSL steps by about 13 s every few
@@ -238,7 +239,7 @@ public static class Launcher
         var args = new List<string>();
         if (compact && AutoCompact.Arguments(tab.Llm, tab.CompactTokens) is { Length: > 0 } compactArgs) args.Add(compactArgs);
         if (tab.Llm == "codex") args.Add(CodexRecapOptOut);
-        if (resume && tab.Llm is "claude" or "agy") args.Add("--continue");
+        if (resume && tab.Llm is "claude" or "agy") args.Add(tab.ResumeSession is { } id && tab.Llm == "claude" ? "--resume " + Quote(id) : "--continue");
         if (resume && tab.Llm == "aider") args.Add("--restore-chat-history");
         if (tab.Model != Catalog.StandardModel) args.Add("--model " + Quote(tab.Model));
         if (AdvisorPolicy.Evaluate(tab.Llm, tab.Model, tab.Advisor) == AdvisorPolicy.Verdict.Ok)
@@ -280,7 +281,7 @@ public static class Launcher
         if (!once && TabChannelAgent.Arguments(tab.Llm, track) is { Length: > 0 } channel) args.Add(channel[1..]);
         var cli = string.Join(' ', new[] { tab.Llm }.Concat(args));
         if (once && tab.Llm == "codex") cli = "codex exec" + cli["codex".Length..];
-        if (resume && tab.Llm == "codex") cli = "codex resume --last" + cli["codex".Length..];
+        if (resume && tab.Llm == "codex") cli = "codex resume " + (tab.ResumeSession is { } id ? Quote(id) : "--last") + cli["codex".Length..];
         // claude -p and agy -p only print the final answer; their event streams, read by tab-lib.sh's
         // bs_stream, show the text and tool calls as they happen. codex exec already prints progress.
         // Without a lib (no track) they stay in text mode.
@@ -765,7 +766,7 @@ fi
     internal static TabConfig InWsl(TabConfig t) => new()
     {
         Name = t.Name, Color = t.Color, ColorIndex = t.ColorIndex, Enabled = t.Enabled,
-        CompactTokens = t.CompactTokens, Account = t.Account, AccountDirectory = t.AccountDirectory, Id = t.Id, Llm = t.Llm, Model = t.Model, Advisor = t.Advisor, Orkester = t.Orkester, Command = t.Command, CommandArgs = t.CommandArgs, NonInteractive = t.NonInteractive, Directory = PathMapping.ToWslPath(t.Directory), Script = t.Script, Prompt = t.Prompt,
+        CompactTokens = t.CompactTokens, Account = t.Account, AccountDirectory = t.AccountDirectory, Id = t.Id, Llm = t.Llm, Model = t.Model, Advisor = t.Advisor, Orkester = t.Orkester, Command = t.Command, CommandArgs = t.CommandArgs, NonInteractive = t.NonInteractive, Directory = PathMapping.ToWslPath(t.Directory), Script = t.Script, Prompt = t.Prompt, ResumeSession = t.ResumeSession,
     };
 
     private static void LaunchWindowsTerminal(IReadOnlyList<TabConfig> tabs, string distro, string? prompt,

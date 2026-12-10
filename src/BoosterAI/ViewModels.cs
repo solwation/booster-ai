@@ -588,6 +588,7 @@ public sealed partial class TabViewModel : Observable
     private long? _clearedAt;
     private bool _pending;
     private IReadOnlyList<string> _denied = [];
+    internal long MaintenanceCloseVersion { get; set; }
     internal TabConfig? LaunchedAs { get; set; }
     /// <summary>The session the tab's log is in; an earlier BoosterAI run's for a tab found running at start.</summary>
     internal TabSession? Session { get; set; }
@@ -3210,7 +3211,7 @@ public sealed partial class MainViewModel : Observable, IDisposable
 
     internal void Poll()
     {
-        if (_disposed) return;
+        if (_disposed || MaintenanceRestart.IsBusy) return;
         var watched = Tabs.Where(t => t.TrackId is not null && t.Session is not null)
             .Select(t => (Row: t, Id: t.TrackId!, t.LaunchedAt, Session: t.Session!, Name: t.Name)).ToList();
         if (watched.Count == 0) foreach (var tab in Tabs) tab.SetFocused(false);
@@ -3288,7 +3289,7 @@ public sealed partial class MainViewModel : Observable, IDisposable
                 var (row, id, polled, windowClosed, rc, denied, pid, hookActivity, watchingSince, log, lastOutput) = results[i];
                 var channel = channels[i];
                 // Track IDs are local to a session. Ignore a result for the former shell after a relaunch.
-                if (row.TrackId != id || row.Session != watched[i].Session) continue;
+                if (MaintenanceRestart.IsBusy || row.TrackId != id || row.Session != watched[i].Session) continue;
                 if (windowClosed) row.WindowClosed = true;
                 var state = row.WindowClosed && polled is TabState.Starting or TabState.Running or TabState.CliExited or TabState.CliMissing
                     ? TabState.Closed : polled;

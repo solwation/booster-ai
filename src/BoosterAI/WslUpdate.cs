@@ -8,6 +8,8 @@ namespace BoosterAI;
 /// <summary>WSL runtime versions, not the distribution's WSL 1/2 mode or Linux kernel version.</summary>
 internal static class WslUpdateLogic
 {
+    internal static bool RequiresRestart(string output) => Regex.IsMatch(WslHealth.Clean(output),
+        @"(?i)BOOSTER_WSL_RESTART_REQUIRED|(?:WSL|Windows Subsystem for Linux) (?:must|needs? to|requires?) (?:be )?restart|(?:changes|updates?).{0,80}(?:until|once).{0,30}WSL.{0,30}restart|restart (?:WSL|Windows Subsystem for Linux) (?:to|for)");
     internal const string LatestApi = "https://api.github.com/repos/microsoft/WSL/releases/latest";
     internal const string HelpUrl = "https://learn.microsoft.com/windows/wsl/basic-commands#update-wsl";
     internal const string UpdateCommand = "wsl --update --web-download";

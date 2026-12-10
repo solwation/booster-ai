@@ -334,6 +334,7 @@ public sealed partial class MainViewModel
     /// </summary>
     internal async Task RestartWslAsync(bool confirmed)
     {
+        if (MaintenanceRestart.IsBusy || Update.IsBusy || WslUpdate.IsBusy || AptUpdate.IsBusy) return;
         if (!confirmed || !WslDown.IsVisible || WslDown.IsRestarting || IsStarting) return;
         var retry = WslDown.RetryAction ?? (() => { });
         var distro = _cfg.WslDistro;

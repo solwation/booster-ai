@@ -1,0 +1,162 @@
+using Avalonia.Threading;
+
+namespace BoosterAI;
+
+/// <summary>Explicit maintenance restart, with a cancellable idle queue and a retryable recovery ledger.</summary>
+public sealed class WslMaintenanceRestart : Observable, IDisposable
+{
+    private bool _visible, _busy, _waiting, _disposed, _stopped, _retry;
+    private string _text = "", _details = "";
+    private DispatcherTimer? _timer;
+    private IReadOnlyList<MaintenanceTab> _saved = [];
+    internal Func<bool> MayStart { get; set; } = () => true;
+    internal Func<IReadOnlyList<MaintenanceTab>> Current { get; set; } = () => [];
+    internal Func<MaintenanceTab, bool> StillOpen { get; set; } = _ => true;
+    internal Func<MaintenanceTab, bool> Idle { get; set; } = _ => false;
+    internal Func<IReadOnlyList<MaintenanceTab>, Task<bool>> FinalIdle { get; set; } = _ => Task.FromResult(true);
+    internal Func<MaintenanceTab, Task<MaintenanceTab>> Capture { get; set; } = t => Task.FromResult(t);
+    internal Func<Task<string>> Stop { get; set; } = () => Task.FromResult("");
+    internal Func<string, Task<string>> Probe { get; set; } = _ => Task.FromResult("");
+    internal Func<MaintenanceTab, Task<string>> Reopen { get; set; } = _ => Task.FromResult("");
+    internal Action<bool> LockStarts { get; set; } = _ => { };
+    internal Func<bool> ExternalIdle { get; set; } = () => true;
+    internal Action RestoreShells { get; set; } = () => { };
+    internal Func<string> ShellNames { get; set; } = () => "";
+    internal Action Persist { get; set; } = () => { };
+    internal string Distro { get; private set; } = "";
+    public bool IsVisible { get => _visible; private set => Set(ref _visible, value); }
+    public bool IsBusy { get => _busy; private set { if (Set(ref _busy, value)) { Raise(nameof(CanAct)); Raise(nameof(CanRetry)); Raise(nameof(CanClose)); } } }
+    public bool IsWaiting { get => _waiting; private set { if (Set(ref _waiting, value)) { Raise(nameof(CanAct)); Raise(nameof(CanClose)); } } }
+    public bool CanClose => !IsBusy && !IsWaiting;
+    public void Dismiss() { if (CanClose) IsVisible = false; }
+    public bool CanAct => !IsBusy && !IsWaiting && !_stopped;
+    public bool CanRetry => !IsBusy && _retry;
+    public string Text { get => _text; private set => Set(ref _text, value); }
+    public string Details { get => _details; private set => Set(ref _details, value); }
+
+    internal void Offer(string distro)
+    {
+        if (_disposed || IsBusy || IsWaiting || _retry) return;
+        _stopped = false;
+        _saved = [];
+        Raise(nameof(CanAct));
+        Distro = distro;
+        Text = Loc.Format("maintenanceRestart.offer", distro);
+        Details = "";
+        IsVisible = true;
+    }
+
+    internal string Affected => string.Join("\n", Current().Select(t => t.Config.Name).Concat(ShellNames().Length > 0 ? new[] { ShellNames() } : Array.Empty<string>()));
+    internal void Wait(bool confirmed)
+    {
+        if (!confirmed || !IsVisible || !CanAct || !MayStart() || _disposed) return;
+        IsWaiting = true;
+        Text = Loc.Get("maintenanceRestart.waiting");
+        _timer ??= new DispatcherTimer(TimeSpan.FromSeconds(2), DispatcherPriority.Background, (_, _) => _ = TickAsync());
+        _timer.Start();
+        _ = TickAsync();
+    }
+    public void CancelWait()
+    {
+        if (!IsWaiting || IsBusy) return;
+        _timer?.Stop();
+        IsWaiting = false;
+        Text = Loc.Format("maintenanceRestart.offer", Distro);
+    }
+    internal Task TickAsync() => IsWaiting && !IsBusy && MayStart() && ExternalIdle() && Current().All(Idle) ? RestartAsync(true, true) : Task.CompletedTask;
+
+    internal async Task RestartAsync(bool confirmed, bool whenIdle = false)
+    {
+        if (!confirmed || !IsVisible || IsBusy || _disposed || !MayStart() || _stopped || whenIdle && !IsWaiting) return;
+        IsBusy = true;
+        LockStarts(true);
+        try
+        {
+            var current = Current();
+            if (whenIdle && (!ExternalIdle() || !current.All(Idle))) return;
+            Text = Loc.Get("maintenanceRestart.saving");
+            var saved = new List<MaintenanceTab>();
+            foreach (var tab in current)
+            {
+                if (!StillOpen(tab)) continue;
+                saved.Add(await Capture(tab));
+                if (_disposed) return;
+            }
+            if (whenIdle && !await FinalIdle(saved.Where(StillOpen).ToList()))
+            { Text = Loc.Get("maintenanceRestart.waiting"); return; }
+            if (_disposed) return;
+            // Capture can block. Never rely on the idle state that originally released the queue.
+            if (whenIdle && (!ExternalIdle() || !Current().All(Idle) || Current().Any(t => !saved.Any(s => s.Row == t.Row))))
+            { Text = Loc.Get("maintenanceRestart.waiting"); return; }
+            _saved = saved.Where(StillOpen).ToList();
+            Persist(); // configurations, pane identities/layout and focus are durable before the destructive step
+            _timer?.Stop();
+            IsWaiting = false;
+            Text = Loc.Get("maintenanceRestart.stopping");
+            var error = await Stop();
+            if (_disposed) return;
+            if (error.Length > 0) { Failure(error); return; }
+            _stopped = true;
+            await RecoverAsync();
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException or OperationCanceledException)
+        { if (!_disposed) Failure(e.Message); }
+        finally { LockStarts(false); IsBusy = false; Raise(nameof(CanAct)); }
+    }
+
+    internal async Task RetryAsync()
+    {
+        if (!CanRetry || _disposed || !MayStart()) return;
+        if (!_stopped) { _retry = false; await RestartAsync(true); return; }
+        IsBusy = true;
+        LockStarts(true);
+        try { await RecoverAsync(); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException or OperationCanceledException)
+        { if (!_disposed) Failure(e.Message); }
+        finally { LockStarts(false); IsBusy = false; }
+    }
+
+    private async Task RecoverAsync()
+    {
+        Text = Loc.Get("maintenanceRestart.starting");
+        var error = await Probe(Distro);
+        if (_disposed) return;
+        if (error.Length > 0) { Failure(error); return; }
+        RestoreShells();
+        var pending = new List<MaintenanceTab>();
+        var errors = new List<string>();
+        foreach (var saved in _saved)
+        {
+            if (!StillOpen(saved)) continue;
+            error = await Reopen(saved);
+            if (_disposed) return;
+            if (error.Length > 0) { pending.Add(saved); errors.Add(saved.Config.Name + ": " + error); }
+        }
+        _saved = pending;
+        _retry = pending.Count > 0;
+        Details = string.Join("\n", errors);
+        Text = Loc.Get(_retry ? "maintenanceRestart.partial" : "maintenanceRestart.done");
+        Raise(nameof(CanRetry));
+    }
+    private void Failure(string error)
+    {
+        _timer?.Stop();
+        IsWaiting = false;
+        _retry = true;
+        Text = Loc.Get("maintenanceRestart.failed");
+        Details = error;
+        Raise(nameof(CanRetry));
+    }
+    internal void ShowFake(string phase)
+    {
+        Offer("Ubuntu");
+        if (phase == "waiting") { IsWaiting = true; Text = Loc.Get("maintenanceRestart.waiting"); }
+        else if (phase == "done") { _stopped = true; Text = Loc.Get("maintenanceRestart.done"); Raise(nameof(CanAct)); }
+        else if (phase == "partial") { _stopped = true; Failure("Atlas: " + Loc.Get("maintenanceRestart.noAnswer")); Text = Loc.Get("maintenanceRestart.partial"); }
+    }
+    public void Dispose() { _disposed = true; _timer?.Stop(); }
+}
+
+/// <summary>The same row is retained; no reconstruction of project/subtab identities or pane assignments.</summary>
+internal sealed record MaintenanceTab(TabViewModel Row, TabConfig Config, TabSession Session, TabTrack Track, long? CliStart,
+    ResumeCandidate? Context = null, long CloseVersion = 0);

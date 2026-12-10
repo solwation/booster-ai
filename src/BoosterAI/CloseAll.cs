@@ -386,6 +386,7 @@ public sealed partial class MainViewModel
     internal CloseAllOperation? CloseTab(TabViewModel tab, bool force)
     {
         if (IsClosingAll || tab.IsClosing || !tab.ClosesOnUntick) return null;
+        tab.MaintenanceCloseVersion++;
         CloseAllOperation? operation = null;
         operation = new CloseAllOperation([tab], _cfg.WslDistro, () =>
         {

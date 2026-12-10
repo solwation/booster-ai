@@ -76,12 +76,15 @@ public sealed class AptUpdateTests
         await vm.UpdateAsync(true, "other"); Assert.Single(steps.Calls);
         vm.MayInstall = () => false; await vm.UpdateAsync(true); Assert.Single(steps.Calls);
         vm.MayInstall = () => true;
+        string? restartDistro = null;
+        vm.RestartRequired += d => restartDistro = d;
         steps.Run = (_, _) => Task.FromResult(Result("BOOSTER_REBOOT_REQUIRED"));
         await vm.UpdateAsync(true, cfg.WslDistro);
         Assert.Equal(3, steps.Calls.Count);
         Assert.Equal(AptUpdateLogic.Args(cfg.WslDistro, AptUpdateLogic.Refresh, true), steps.Calls[1]);
         Assert.Equal(AptUpdateLogic.Args(cfg.WslDistro, AptUpdateLogic.Upgrade, true), steps.Calls[2]);
         Assert.Equal(Loc.Format("apt.reboot", cfg.WslDistro), vm.Text); Assert.False(vm.IsBusy); Assert.False(vm.Failed);
+        Assert.Equal(cfg.WslDistro, restartDistro);
         Assert.Equal(Now, cfg.AptRefreshed);
         cfg = ConfigStore.Copy(cfg);
         steps.Run = (_, _) => Task.FromResult(Result(Probe()));

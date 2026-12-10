@@ -6,12 +6,15 @@ public sealed partial class MainViewModel
 {
     public WslUpdateViewModel WslUpdate { get; }
     public AptUpdateViewModel AptUpdate { get; }
-    public bool CanInstallAptUpdate => !Update.IsBusy && !WslUpdate.IsBusy;
-    public bool CanInstallAppUpdate => !WslUpdate.IsBusy && !AptUpdate.IsBusy;
-    public bool CanInstallWslUpdate => !Update.IsBusy && !AptUpdate.IsBusy;
+    public bool CanInstallAptUpdate => !MaintenanceRestart.IsBusy && !Update.IsBusy && !WslUpdate.IsBusy;
+    public bool CanInstallAppUpdate => !MaintenanceRestart.IsBusy && !WslUpdate.IsBusy && !AptUpdate.IsBusy;
+    public bool CanInstallWslUpdate => !MaintenanceRestart.IsBusy && !Update.IsBusy && !AptUpdate.IsBusy;
 
     private void CoordinateUpdates()
     {
+        InitializeMaintenanceRestart();
+        AptUpdate.RestartRequired += distro => MaintenanceRestart.Offer(distro);
+        WslUpdate.RestartRequired += () => MaintenanceRestart.Offer(_cfg.WslDistro);
         AptUpdate.MayInstall = () => CanInstallAptUpdate;
         AptUpdate.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(AptUpdateViewModel.IsBusy)) { Raise(nameof(CanInstallAppUpdate)); Raise(nameof(CanInstallWslUpdate)); } };
         WslUpdate.MayInstall = () => CanInstallWslUpdate;
@@ -60,6 +63,7 @@ public sealed class WslUpdateViewModel : Observable, IDisposable
     public string Details { get => _details; private set { if (Set(ref _details, value)) Raise(nameof(HasDetails)); } }
     public bool HasDetails => Details.Length > 0;
     public string ManualCommand => WslUpdateLogic.UpdateCommand;
+    internal event Action? RestartRequired;
     internal Func<bool> MayInstall { get; set; } = () => true;
 
     public void Start()
@@ -150,12 +154,18 @@ public sealed class WslUpdateViewModel : Observable, IDisposable
             var installed = await _steps.RunAsync(["--version"], TimeSpan.FromSeconds(15), _lifetime.Token, Progress.Append);
             if (_disposed) return;
             var version = installed.Started && !installed.TimedOut && installed.ExitCode == 0 ? WslUpdateLogic.Installed(installed.Output) : null;
+            if (result.Started && !result.TimedOut && result.ExitCode == 3010)
+            {
+                if (version is not null && _latest is not null && version >= _latest) { _cfg.WslUpdateInstalled = version.ToString(); _save(); }
+                ShowResult("wslUpdate.windowsReboot", false); return;
+            }
             if (result.Started && !result.TimedOut && result.ExitCode is 0 or 3010 && version is not null && _latest is not null && version >= _latest)
             {
                 _cfg.WslUpdateInstalled = version.ToString();
                 _cfg.LastWslUpdateCheck = _now();
                 _save();
-                ShowResult("wslUpdate.done", false);
+                ShowResult(result.ExitCode == 3010 ? "wslUpdate.windowsReboot" : "wslUpdate.done", false);
+                if (result.ExitCode != 3010 && WslUpdateLogic.RequiresRestart(result.Output)) RestartRequired?.Invoke();
             }
             else ShowResult(result.TimedOut ? "wslUpdate.timeout" : "wslUpdate.failed", true, result.Output);
         }

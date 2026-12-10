@@ -31,6 +31,7 @@ internal static class TestTerminal
         MainViewModel.DefaultProbeWsl = null;
         // #428: no test starts the real claude /usage read.
         ClaudeFableUsage.DefaultRead = (_, _) => null;
+        MainViewModel.DefaultMaintenanceCommand = (_, _) => throw new InvalidOperationException("a test ran real WSL state capture");
         MainViewModel.DefaultShutdownWsl = () => throw new InvalidOperationException("a test ran the real wsl --shutdown");
         Launcher.OpenTerminal = r =>
         {

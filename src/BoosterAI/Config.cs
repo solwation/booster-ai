@@ -46,6 +46,9 @@ public sealed class TabConfig
     /// <summary>The first prompt of this one start when the launch gives none (#378: the context Close all saved); never saved.</summary>
     [JsonIgnore]
     public string? Prompt { get; set; }
+    /// <summary>Exact conversation captured before a maintenance restart; session metadata only.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? ResumeSession { get; set; }
     /// <summary>The tab's account (<see cref="AgentAccount.Id"/>, #186); empty for the agent's default account.</summary>
     public string Account { get; set; } = "";
     /// <summary>
