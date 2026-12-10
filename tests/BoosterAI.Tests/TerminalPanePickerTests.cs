@@ -139,6 +139,69 @@ public sealed class TerminalPanePickerTests : IDisposable
         Assert.True(cirrusStartingOrRunning);
     }
 
+    [LinuxFact]
+    public void ReplacingRestartingAndClosingShellPanesReapsTheirSessions()
+    {
+        UiSession.Run(() =>
+        {
+            var vm = CreateVm();
+            var window = new MainWindow(vm) { Width = 1600, Height = 960 };
+            var shells = new List<System.Diagnostics.Process>();
+            window.Show();
+            try
+            {
+                window.OpenTerminalView(vm.Tabs[0]);
+                void ChooseShell(int slot)
+                {
+                    var picker = window.TerminalViewControl.PaneViews[slot].FindControl<ComboBox>("TabSwitch")!;
+                    picker.SelectedItem = picker.ItemsSource!.Cast<PaneTabChoice>().Single(c => c.IsShell);
+                }
+                System.Diagnostics.Process TrackShell(int slot)
+                {
+                    var model = window.TerminalPaneModels[slot]!;
+                    model.Send(" unset HISTFILE; printf '\\nPANE_%d\\n' \"$$\"\r");
+                    System.Text.RegularExpressions.Match? match = null;
+                    Assert.True(SpinWait.SpinUntil(() =>
+                    {
+                        model.Poll();
+                        match = System.Text.RegularExpressions.Regex.Match(model.Emulator.ScreenText(), @"PANE_(\d+)");
+                        return match.Success;
+                    }, 5000));
+                    var process = System.Diagnostics.Process.GetProcessById(int.Parse(match!.Groups[1].Value));
+                    shells.Add(process);
+                    return process;
+                }
+                ChooseShell(1);
+                var first = TrackShell(1);
+                var restart = window.TerminalViewControl.PaneViews[1].FindControl<Button>("ShellRestart")!;
+                restart.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+                var second = TrackShell(1);
+                Assert.True(first.WaitForExit(3000));
+                window.TerminalViewControl.SetFocusedPane(0);
+                window.SetTerminalLayout(TerminalLayout.SingleId);
+                Assert.True(second.WaitForExit(3000));
+                ChooseShell(0);
+                var third = TrackShell(0);
+                window.SwitchPaneTab(0, vm.Tabs[0]);
+                Assert.True(third.WaitForExit(3000));
+                ChooseShell(0);
+                var fourth = TrackShell(0);
+                window.CloseTerminalView();
+                Assert.True(fourth.WaitForExit(3000));
+            }
+            finally
+            {
+                window.Close();
+                foreach (var shell in shells)
+                {
+                    if (!shell.HasExited) shell.Kill(entireProcessTree: true);
+                    shell.WaitForExit();
+                    shell.Dispose();
+                }
+            }
+        });
+    }
+
     [Fact]
     public void ShellControlsReplaceAgentControlsAndPickerRefreshDoesNotReplaceTheSession()
     {

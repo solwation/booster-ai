@@ -37,7 +37,7 @@ internal sealed class PaneShellSession : IDisposable
         relay?.BeginErrorReadLine();
     }
 
-    internal static PaneShellSession Start(PaneShell shell)
+    internal static PaneShellSession Start(PaneShell shell, string distro)
     {
         if (!Choices.Contains(shell)) throw new PlatformNotSupportedException();
         if (shell is PaneShell.CMD or PaneShell.PowerShell)
@@ -61,12 +61,14 @@ internal sealed class PaneShellSession : IDisposable
         string[] python = ["-I", "-c", $"exec(__import__('base64').b64decode('{encoded}'))",
             shell == PaneShell.WSL ? "wsl" : "bash"];
         var info = shell == PaneShell.WSL
-            ? Prerequisites.Hidden(Path.Combine(Environment.SystemDirectory, "wsl.exe"), ["--cd", "~", "--exec", "/usr/bin/python3", .. python])
+            ? Prerequisites.Hidden(Path.Combine(Environment.SystemDirectory, "wsl.exe"), WslArguments(distro, python))
             : Prerequisites.Hidden("/usr/bin/python3", python);
-        info.RedirectStandardInput = true;
         var relay = Process.Start(info) ?? throw new IOException("Cannot start shell PTY");
         return new PaneShellSession(null, relay);
     }
+
+    internal static string[] WslArguments(string distro, string[] python) =>
+        ["-d", distro, "--cd", "~", "--exec", "/usr/bin/python3", .. python];
 
     // One outstanding read provides bounded backpressure, even when the UI is hidden or output is continuous.
     internal void Poll(TerminalEmulator emulator)

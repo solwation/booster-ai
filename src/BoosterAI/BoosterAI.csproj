@@ -32,7 +32,8 @@
     <EmbeddedResource Include="../../docs/releases.json" LogicalName="releases.json" />
   </ItemGroup>
   <ItemGroup>
-    <PackageReference Include="MiniPty" Version="1.7.1" />
+    <!-- Windows uses the in-box ConPTY. Linux/WSL use our supervised PTY, so MiniPty's Unix shim is unused. -->
+    <PackageReference Include="MiniPty" Version="1.7.1" ExcludeAssets="native" />
     <PackageReference Include="Avalonia" Version="11.3.22" />
     <PackageReference Include="Avalonia.Desktop" Version="11.3.22" />
     <PackageReference Include="Avalonia.Headless" Version="11.3.22" />

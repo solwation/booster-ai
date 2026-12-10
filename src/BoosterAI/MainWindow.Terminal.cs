@@ -542,7 +542,7 @@ public partial class MainWindow
     {
         if (!_terminalOpen || index < 0 || index >= _panes.Count || (!restart && _panes[index]?.Shell == shell)) return;
         _panes[index]?.Dispose();
-        _panes[index] = TerminalViewModel.ForShell(shell, sample);
+        _panes[index] = TerminalViewModel.ForShell(shell, _vm.WslDistro, sample);
         _focusedPane = index;
         var active = TerminalTabs();
         if (_effectiveLayout.IsMulti)

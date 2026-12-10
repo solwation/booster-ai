@@ -81,7 +81,7 @@ public sealed class TerminalViewModel : Observable, IDisposable
     private PaneShellSession? _shellSession;
     public bool IsShell => Shell.HasValue;
 
-    internal static TerminalViewModel ForShell(PaneShell shell, bool sample = false)
+    internal static TerminalViewModel ForShell(PaneShell shell, string distro, bool sample = false)
     {
         var model = new TerminalViewModel(null, () => null) { Shell = shell, _ownsSize = true, IsLive = true, _sample = sample };
         if (sample)
@@ -91,7 +91,7 @@ public sealed class TerminalViewModel : Observable, IDisposable
         }
         try
         {
-            model._shellSession = PaneShellSession.Start(shell);
+            model._shellSession = PaneShellSession.Start(shell, distro);
             model.Emulator.Reply += reply => model._shellSession?.Send(reply);
         }
         catch (Exception e) when (e is IOException or System.ComponentModel.Win32Exception or InvalidOperationException or NotSupportedException or UnauthorizedAccessException)
