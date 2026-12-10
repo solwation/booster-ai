@@ -1,6 +1,152 @@
 {
   "releases": [
     {
+      "version": "0.87.0",
+      "date": "2026-12-10",
+      "previous": "0.86.0",
+      "summary": {
+        "sv": "Uppmätta tokens och resurshistorik, fristående terminalskal, stabilare CLI-vy och valbara WSL-uppdateringar.",
+        "en": "Measured tokens and resource history, standalone shells, a steadier CLI view and optional WSL updates."
+      },
+      "features": [
+        {
+          "issue": 444,
+          "title": {
+            "sv": "Uppmätta tokens per agentkonto",
+            "en": "Measured tokens per agent account"
+          },
+          "howto": {
+            "sv": "Klicka ett kontokort under fliklistan. Filtrera Claude- och Codex-tokens efter period, modell, input/output och flikens arbetsmapp, även utan startade flikar. Kontots kvothistorik visas separat.",
+            "en": "Click an account card beneath the tab list. Filter Claude and Codex tokens by period, model, input/output and the tab's working folder, even without running tabs. Account quota history is shown separately."
+          },
+          "docs": "DETAILS.md#account-usage-statistics",
+          "topic": "usage-meters",
+          "image": {
+            "sv": "releases/0.87.0/statistics-sv.png",
+            "en": "releases/0.87.0/statistics-en.png"
+          }
+        },
+        {
+          "issue": 445,
+          "title": {
+            "sv": "CPU-, minnes- och GPU-historik",
+            "en": "CPU, memory and GPU history"
+          },
+          "howto": {
+            "sv": "Klicka flikens statusikon för de senaste 1, 5 eller 30 minuternas resursmätningar. Staplar visar toppvärden, luckor visar saknade mätningar och GPU för hela WSL är tydligt märkt.",
+            "en": "Click a tab's status dot for its last 1, 5 or 30 minutes of resource readings. Bars show peaks, gaps mean missing readings, and whole-WSL GPU measurements are explicitly labelled."
+          },
+          "docs": "DETAILS.md#resource-history",
+          "image": {
+            "sv": "releases/0.87.0/resources-sv.png",
+            "en": "releases/0.87.0/resources-en.png"
+          }
+        },
+        {
+          "issue": 446,
+          "title": {
+            "sv": "Fristående terminalskal i CLI-rutor",
+            "en": "Standalone shells in terminal panes"
+          },
+          "howto": {
+            "sv": "Välj Terminal i rutans innehållsväljare. Växla mellan WSL, CMD och PowerShell på Windows, eller Bash på Linux. Skalet börjar i hemkatalogen och har egen omstart.",
+            "en": "Choose Terminal in a pane's content picker. Switch between WSL, CMD and PowerShell on Windows, or Bash on Linux. Each shell starts at home and has its own restart control."
+          },
+          "docs": "DETAILS.md#terminal-view-in-boosterai",
+          "topic": "terminal-view",
+          "image": {
+            "sv": "releases/0.87.0/shell-sv.png",
+            "en": "releases/0.87.0/shell-en.png"
+          }
+        },
+        {
+          "issue": 448,
+          "title": {
+            "sv": "Stabil terminalbild under omstart och läsglapp",
+            "en": "A stable terminal during restarts and read gaps"
+          },
+          "howto": {
+            "sv": "Korta läsglapp behåller terminalbilden. Gamla sessionsläsningar kan inte återinföra laddningsbilden eller styra input till fel CLI. Långvariga fel och bekräftade avslut visas fortsatt.",
+            "en": "Brief read gaps keep the terminal frame. Stale session reads cannot bring the startup splash back or send input to the wrong CLI. Persistent errors and confirmed exits still appear."
+          },
+          "docs": "DETAILS.md#terminal-view-in-boosterai",
+          "topic": "tab-splash"
+        },
+        {
+          "issue": 450,
+          "title": {
+            "sv": "Frågor i CLI-headern visar rätt innehåll",
+            "en": "Terminal-header questions show the right content"
+          },
+          "howto": {
+            "sv": "Klicka frågeindikatorn i en eller flera rutor för frågetext, svarsknappar och fritextfält från rätt flik. Popupknappar och omstartsbekräftelse behåller även sitt läge och fokus under resursuppdateringar.",
+            "en": "Click the question indicator in one or several panes for the current tab's question, answer buttons and text field. Popup actions and restart confirmation also keep their position and focus during resource refreshes."
+          },
+          "docs": "DETAILS.md#terminal-view-in-boosterai",
+          "image": {
+            "sv": "releases/0.87.0/terminal-question-sv.png",
+            "en": "releases/0.87.0/terminal-question-en.png"
+          }
+        },
+        {
+          "issue": 451,
+          "title": {
+            "sv": "WSL-uppdatering efter ditt val",
+            "en": "Update WSL when you choose"
+          },
+          "howto": {
+            "sv": "BoosterAI kontrollerar stabila WSL-uppdateringar ungefär dagligen. Välj Uppdatera nu och bekräfta efter att ha sparat arbetet, eller Senare för ett dygns paus. Appen startar inte om WSL automatiskt.",
+            "en": "BoosterAI checks for stable WSL updates about once a day. Choose Update now and confirm after saving your work, or Later to pause for a day. The app never restarts WSL automatically."
+          },
+          "docs": "DETAILS.md#wsl-updates",
+          "image": {
+            "sv": "releases/0.87.0/wsl-update-sv.png",
+            "en": "releases/0.87.0/wsl-update-en.png"
+          }
+        },
+        {
+          "issue": 441,
+          "title": {
+            "sv": "Kvotkort även för oanvända agentkonton",
+            "en": "Quota cards for unused agent accounts too"
+          },
+          "howto": {
+            "sv": "Startsidan visar alla tillgängliga agentkonton med kvoter, även utan valda flikar, och håller deras modellfönster uppdaterade.",
+            "en": "The start page shows all available agent accounts with quotas, even without selected tabs, and keeps their model windows up to date."
+          },
+          "docs": "DETAILS.md#accounts-per-agent",
+          "topic": "usage-meters"
+        }
+      ],
+      "changes": [
+        "Await terminal size messages in fullscreen layout checks (#452)",
+        "Serialize app and WSL installation actions to preserve approved updates (#451)",
+        "Document and capture the WSL update reminder and confirmation (#451)",
+        "Offer daily opt-in stable WSL updates with verified outcomes (#451)",
+        "Include the opt-in WSL update reminder in release previews",
+        "Prepare the 0.87.0 feature overview and release screenshots",
+        "Expect parsed CLI generation in tab log comparisons (#448)",
+        "Keep established terminal frames through transient mirror gaps (#448)",
+        "Keep the shell screenshot fixture read-only (#446)",
+        "Use the configured distro and verify busy pane shutdown (#446)",
+        "Verify pane shells, process ownership and shell-only controls (#446)",
+        "Add pane-owned interactive shells using ConPTY and Linux PTYs (#446)",
+        "Capture the terminal question flyout in both layouts (#450)",
+        "Bind terminal question flyouts to their pane's tab (#450)",
+        "Show recent tab resource history from the status dot (#445)",
+        "Allow headless pixel rounding in popup layout regression (#447)",
+        "Record the anchored status popup in both themes (#447)",
+        "Keep restart dialog focus and stabilize popup alignment (#447)",
+        "Keep status popup actions anchored during live readings (#447)",
+        "Repair the preview image JavaScript strings (#449)",
+        "Show measured token statistics per agent account (#444)",
+        "Show every available quota account and refresh unused model windows (#441)",
+        "Keep automatic layout explanation in the picker documentation (#442)",
+        "Remove the layout title from the CLI view header (#442)",
+        "Move the memory slider from its displayed value in the unsaved test (#443)"
+      ]
+    },
+    {
       "version": "0.86.0",
       "date": "2026-12-09",
       "previous": "0.85.1",
