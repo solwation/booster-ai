@@ -72,6 +72,22 @@ public sealed class TerminalLinkTests
         Assert.Null(TerminalLink.At(t, 1, 0));
     }
 
+    [Theory]
+    [InlineData("x", "https://ab/x界/path")]
+    [InlineData(" ", "https://ab/")]
+    [InlineData("\u001b[X", "https://ab/")]
+    [InlineData("\u001b[@", "https://ab/")]
+    [InlineData("\u001b[P", "https://ab/")]
+    public void EditingTheFinalCellInvalidatesWideWrapPadding(string edit, string expected)
+    {
+        var t = new TerminalEmulator(12, 4);
+        t.Feed("https://ab/界/path");
+        Assert.True(t.Line(0).WideWrapPadding);
+        t.Feed("\u001b[1;12H" + edit);
+        Assert.False(t.Line(0).WideWrapPadding);
+        Assert.Equal(expected, TerminalLink.At(t, 0, 0));
+    }
+
     [Fact]
     public void ScrollbackAndAlternateScreenUseTheirOwnRows()
     {

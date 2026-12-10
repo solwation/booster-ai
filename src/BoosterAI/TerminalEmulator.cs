@@ -416,6 +416,7 @@ public sealed class TerminalEmulator
         var cells = row.Cells;
         if (cells[x].Width == 0 && x > 0) cells[x - 1] = TermCell.Blank(cells[x - 1].Bg);
         var end = x + width - 1;
+        if (end >= Cols - 1 || end == Cols - 2 && cells[end].Width == 2) row.WideWrapPadding = false;
         if (end < Cols && cells[end].Width == 2 && end + 1 < Cols) cells[end + 1] = TermCell.Blank(cells[end + 1].Bg);
     }
 
@@ -427,6 +428,7 @@ public sealed class TerminalEmulator
         to = Math.Min(Cols, to);
         if (from >= to) return;
         var cells = row.Cells;
+        if (to == Cols || to == Cols - 1 && cells[to].Width == 0) row.WideWrapPadding = false;
         if (cells[from].Width == 0 && from > 0) cells[from - 1] = Erased;
         if (to < Cols && cells[to].Width == 0) cells[to] = Erased;
         for (var i = from; i < to; i++) cells[i] = Erased;
@@ -475,6 +477,7 @@ public sealed class TerminalEmulator
     {
         var cells = row.Cells;
         n = Math.Min(n, Cols - x);
+        if (n > 0) row.WideWrapPadding = false;
         Array.Copy(cells, x, cells, x + n, Cols - x - n);
         for (var i = x; i < x + n; i++) cells[i] = Erased;
         if (cells[Cols - 1].Width == 2) cells[Cols - 1] = Erased;
@@ -484,6 +487,7 @@ public sealed class TerminalEmulator
     {
         var cells = row.Cells;
         n = Math.Min(n, Cols - x);
+        if (n > 0) row.WideWrapPadding = false;
         if (cells[x].Width == 0 && x > 0) cells[x - 1] = Erased;
         Array.Copy(cells, x + n, cells, x, Cols - x - n);
         for (var i = Cols - n; i < Cols; i++) cells[i] = Erased;
