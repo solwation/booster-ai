@@ -7,11 +7,11 @@
        Every key goes to the focused terminal except the view's own shortcuts: in 1-pane mode Ctrl+PgUp/PgDn and Ctrl+(Shift+)Tab switch
        tab (main page included, #380/#387), in multi-pane mode they move focus between panes (#399); Ctrl+Shift+A opens the agent/model
        menu, Back and Ctrl+Shift+W return to the main page (TerminalView.axaml.cs, MainWindow.Terminal.cs). -->
-  <!-- #438: 1 pane and multi-pane share one structure: the view's own title row (Back, layout title, zoom, Layout, ?, fullscreen),
+  <!-- #438: 1 pane and multi-pane share one structure: the view's own title row (Back, zoom, Layout, ?, fullscreen),
        then the pane grid, where every pane (also the only one in 1-pane mode) is a TerminalPaneView with its own header. -->
   <Grid RowDefinitions="Auto,*">
     <Grid x:Name="TopRow" Grid.Row="0" ColumnDefinitions="*,Auto,*" Margin="0,0,0,10">
-      <!-- #401: square Back button at top left, then the layout title and subtle adaptation note (#399; also in 1-pane mode since #438). -->
+      <!-- #442: keep the space after Back free; layout details live in the Layout picker and its tooltip. -->
       <Grid x:Name="TopLeft" Grid.Column="0" ColumnDefinitions="Auto,*" VerticalAlignment="Top">
         <Button x:Name="BackButton" Grid.Column="0" Classes="main-action secondary" Padding="0" Width="32" Height="32" VerticalAlignment="Top" Margin="0,0,10,0"
                 HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
@@ -19,12 +19,6 @@
           <Path Data="{StaticResource BackIcon}" Width="16" Height="16" Stretch="None" StrokeThickness="1.5"
                 StrokeLineCap="Round" StrokeJoin="Round" Stroke="{DynamicResource TextBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
         </Button>
-
-        <Grid x:Name="TitleHeader" Grid.Column="1" ColumnDefinitions="Auto,*" VerticalAlignment="Center">
-          <TextBlock x:Name="LayoutTitle" Grid.Column="0" Classes="subtitle" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-          <TextBlock x:Name="AdaptedNote" Grid.Column="1" Classes="caption muted" VerticalAlignment="Center"
-                     Margin="12,0,0,0" TextTrimming="CharacterEllipsis" IsVisible="False" />
-        </Grid>
       </Grid>
 
       <!-- Top bar center (#413, #418, #438): window zoom control (− 100 % +) centred horizontally across TopRow. -->

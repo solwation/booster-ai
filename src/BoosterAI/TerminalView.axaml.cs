@@ -10,7 +10,7 @@ using Avalonia.VisualTree;
 namespace BoosterAI;
 
 /// <summary>
-/// The embedded terminal view (#367, #399) inside the main window: the view's own title row (Back, layout title, zoom, Layout, ?,
+/// The embedded terminal view (#367, #399) inside the main window: the view's own title row (Back, zoom, Layout, ?,
 /// fullscreen) over a grid of <see cref="TerminalPaneView"/>s, one for the 1-pane view (#438) or one per pane of a multi-pane layout,
 /// driven by one shared timer (33 ms normal, 10 ms while any pane is typing, #385).
 /// Raises <see cref="BackRequested"/> for Back and Ctrl+Shift+W (Esc goes to the agent), <see cref="SwitchRequested"/> /
@@ -202,9 +202,6 @@ public partial class TerminalView : UserControl
         ToolTip.SetTip(LayoutButton, adapted
             ? Loc.Format(grown ? "terminal.layout.tip.grown" : "terminal.layout.tip.adapted", preferred.Label, _effectiveLayout.Label)
             : Loc.Get("terminal.layout.tip"));
-        LayoutTitle.Text = _effectiveLayout.Label;
-        AdaptedNote.Text = adapted ? Loc.Format(grown ? "terminal.layout.grown" : "terminal.layout.adapted", _effectiveLayout.Label, preferred.Label) : "";
-        AdaptedNote.IsVisible = adapted;
     }
 
     private void EnsurePaneGrid(TerminalLayoutSpec layout)

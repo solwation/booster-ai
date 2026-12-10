@@ -9,7 +9,7 @@ namespace BoosterAI.Tests;
 
 /// <summary>
 /// The window zoom control (− 100 % +) in the terminal view's title row (#413, #418; also in 1-pane mode since #438):
-/// sits horizontally centred in the top bar (between the layout label on the left and the layout/help controls on the right)
+/// sits horizontally centred in the top bar (between the Back button on the left and the layout/help controls on the right)
 /// and drives the same <see cref="MainViewModel"/> zoom level as the main page.
 /// </summary>
 [Collection(ConfigFileCollection.Name)]
@@ -72,8 +72,9 @@ public sealed class TerminalViewZoomControlTests : IDisposable
                 window.UpdateLayout();
                 var view = window.TerminalViewControl;
                 var topRow = view.FindControl<Grid>("TopRow")!;
-                var header = view.FindControl<Grid>("TitleHeader")!;
-                var title = view.FindControl<TextBlock>("LayoutTitle")!;
+                var back = view.FindControl<Button>("BackButton")!;
+                Assert.Null(view.FindControl<TextBlock>("LayoutTitle"));
+                Assert.Null(view.FindControl<TextBlock>("AdaptedNote"));
                 var zoom = view.FindControl<StackPanel>("TerminalZoomControl")!;
                 var rightControls = view.FindControl<StackPanel>("TopRightControls")!;
                 var text = view.FindControl<TextBlock>("TerminalZoomText")!;
@@ -81,8 +82,8 @@ public sealed class TerminalViewZoomControlTests : IDisposable
                 var zoomReset = view.FindControl<Button>("TerminalZoomResetButton")!;
                 var zoomOut = view.FindControl<Button>("TerminalZoomOutButton")!;
 
-                var vis = header.IsVisible && zoom.IsVisible;
-                var titleRect = BoundsIn(title, topRow);
+                var vis = back.IsVisible && zoom.IsVisible;
+                var titleRect = BoundsIn(back, topRow);
                 var zoomRect = BoundsIn(zoom, topRow);
                 var rightRect = BoundsIn(rightControls, topRow);
                 var isCentered = zoomRect.Width > 0 && Math.Abs(zoomRect.Center.X - topRow.Bounds.Width / 2.0) <= 1.0;
@@ -99,11 +100,11 @@ public sealed class TerminalViewZoomControlTests : IDisposable
                 Click(zoomOut);
                 var pOut = vm.MainZoomPercent;
 
-                // #438: 1-pane mode keeps the same title row: layout title and centred zoom control.
+                // #438: 1-pane mode keeps the same title row: Back button and centred zoom control.
                 window.SetTerminalLayout(TerminalLayout.SingleId);
                 Dispatcher.UIThread.RunJobs();
                 window.UpdateLayout();
-                var shownInSingle = zoom.IsVisible && header.IsVisible && title.Text == TerminalLayout.Single.Label
+                var shownInSingle = zoom.IsVisible && back.IsVisible
                     && Math.Abs(BoundsIn(zoom, topRow).Center.X - topRow.Bounds.Width / 2.0) <= 1.0;
 
                 return (vis, isCentered, clearOfNeighbours, shownInSingle, init, pIn, tIn, pReset, pOut);

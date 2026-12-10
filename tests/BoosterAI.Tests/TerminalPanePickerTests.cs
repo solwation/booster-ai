@@ -161,7 +161,7 @@ public sealed class TerminalPanePickerTests : IDisposable
                 var names = combo.ItemsSource!.Cast<PaneTabChoice>().Select(c => (c.ItemKind, c.Name)).ToList();
                 var tip = ToolTip.GetTip(combo) as string;
                 var focusFrame = pane.IsPaneFocused;
-                var title = view.FindControl<TextBlock>("LayoutTitle")!.Text;
+                var title = view.FindControl<TextBlock>("LayoutTitle");
                 combo.SelectedItem = combo.ItemsSource!.Cast<PaneTabChoice>().Single(c => c.Name == "Boreal");
                 Dispatcher.UIThread.RunJobs();
                 return (names, tip, focusFrame, title, shown: window.TerminalViewTab?.Name, panes: view.PaneViews.Count);
@@ -172,7 +172,7 @@ public sealed class TerminalPanePickerTests : IDisposable
         Assert.Equal([(PaneTabChoice.Kind.Active, "Atlas"), (PaneTabChoice.Kind.Active, "Boreal")], r.names);
         Assert.Equal(Loc.Get("terminal.switch.tip"), r.tip);
         Assert.False(r.focusFrame);
-        Assert.Equal("1 ruta", r.title);
+        Assert.Null(r.title);
         Assert.Equal("Boreal", r.shown);
         Assert.Equal(1, r.panes);
     }

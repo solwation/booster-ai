@@ -237,7 +237,7 @@ public sealed class TerminalViewLayoutTests : IDisposable
                 Settle(window);
                 var wide = window.EffectiveTerminalLayout.Id;
                 var wideTabs = window.TerminalPaneModels.Select(m => m?.Tab?.Name).ToArray();
-                var wideNote = window.TerminalViewControl.FindControl<TextBlock>("AdaptedNote")!.Text;
+                var wideNote = ToolTip.GetTip(window.TerminalViewControl.FindControl<Button>("LayoutButton")!) as string;
                 var savedWide = (vm.TerminalLayout, ConfigStore.Load().TerminalLayout);
 
                 // Smaller again: the chosen layout shows as many tabs as anything that fits -> back to the chosen layout.
@@ -280,7 +280,7 @@ public sealed class TerminalViewLayoutTests : IDisposable
         Assert.Equal(TerminalLayout.Grid2x2Id, r.wide);
         // The panes keep their tabs; the new panes get the other running tabs.
         Assert.Equal(new string?[] { "Atlas", "Boreal", "Cirrus", "Delta" }, r.wideTabs);
-        Assert.Equal("Utökad till 4 rutor (2×2) för fler körande flikar (sparad: 2 bredvid varandra)", r.wideNote);
+        Assert.Equal(Loc.Format("terminal.layout.tip.grown", TerminalLayout.Get(TerminalLayout.SplitHId).Label, TerminalLayout.Get(TerminalLayout.Grid2x2Id).Label), r.wideNote);
         Assert.Equal((TerminalLayout.SplitHId, TerminalLayout.SplitHId), r.savedWide);
         Assert.Equal((TerminalLayout.SplitHId, (string?)null), r.smaller);
         Assert.Equal(TerminalLayout.Stack4Id, r.tall);
