@@ -210,6 +210,18 @@ public sealed class AptUpdateTests
         Assert.True(vm.DeferClose(Avalonia.Controls.WindowCloseReason.WindowClosing, false, false));
         Assert.True(vm.DeferExit()); // explicit tray Quit enters RequestExitAsync before shutdown
     }
+    // Explicit local Windows transport check: no apt command, index refresh or package mutation.
+    [WslPaneFact]
+    public async Task WindowsWslAptTransportPreservesQuotesSpacesAndUtf8()
+    {
+        var distro = Environment.GetEnvironmentVariable("BOOSTERAI_TEST_WSL_DISTRO") ?? "Ubuntu";
+        const string expected = "Booster transport \"quoted\" åäö";
+        var result = await new WslUpdateSteps().RunAsync(
+            AptUpdateLogic.Args(distro, """printf '%s' 'Booster transport "quoted" åäö'""", root: true),
+            TimeSpan.FromSeconds(15), CancellationToken.None);
+        Assert.True(result.Started); Assert.False(result.TimedOut); Assert.Equal(0, result.ExitCode);
+        Assert.Equal(expected, result.Output);
+    }
     [Fact]
     public void CommandsPreserveConfigAndAvoidRemovalAndPartialIndexSuccess()
     {
