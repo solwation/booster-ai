@@ -22,8 +22,7 @@ public partial class ConfirmRestartWindow : ZoomableWindow
         Heading = Loc.Format("restartConfirm.heading", name);
         Body = Loc.Get(CanWait ? "restartConfirm.busy" : "restartConfirm.unknown");
         Detail = tab.RestartTip;
-        DataContext = this;
-        InitializeComponent();
+        InitializeDialog();
     }
 
     /// <summary>One question for several busy changed tabs ("Restart all"); waiting is offered when each can wait.</summary>
@@ -33,8 +32,14 @@ public partial class ConfirmRestartWindow : ZoomableWindow
         Heading = Loc.Format("restartConfirm.headingMany", tabs.Count);
         Body = Loc.Get(CanWait ? "restartConfirm.busyMany" : "restartConfirm.unknownMany");
         Detail = string.Join(", ", tabs.Select(t => t.Name.Trim()));
+        InitializeDialog();
+    }
+
+    private void InitializeDialog()
+    {
         DataContext = this;
         InitializeComponent();
+        Opened += (_, _) => CancelRestart.Focus();
     }
 
     public string Heading { get; }

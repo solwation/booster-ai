@@ -1,8 +1,11 @@
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using BoosterAI;
 using Xunit;
 
@@ -252,4 +255,73 @@ public sealed class TerminalViewRestartButtonTests : IDisposable
         Assert.False(singleChanged);
         Assert.True(pane0Vis);
     }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TheFirstClickInTheRestartDialogQueuesOnceAfterTabUpdates(bool fromModelMenu)
+    {
+        UiSession.Run(() =>
+        {
+            var vm = Session();
+            var tab = vm.Tabs[0];
+            tab.SetState(TabState.Running, null, activity: Activity.Busy);
+            var window = new MainWindow(vm) { Width = 1400, Height = 860 };
+            window.Show();
+            try
+            {
+                window.OpenTerminalView(tab, t => new TerminalViewModel(t, () => null));
+                Dispatcher.UIThread.RunJobs();
+                var pane = window.TerminalViewControl.PaneViews[0];
+                var model = tab.Models.First(m => m != tab.Model);
+                if (fromModelMenu)
+                {
+                    PointerClick(pane.FindControl<Button>("AgentButton")!);
+                    var list = pane.FindControl<ListBox>("ModelList")!;
+                    PointerClick(Assert.IsType<ListBoxItem>(list.ContainerFromItem(model)));
+                }
+                else
+                {
+                    tab.Model = model;
+                    Dispatcher.UIThread.RunJobs();
+                    PointerClick(pane.FindControl<Button>("RestartButton")!);
+                }
+                var dialog = Assert.Single(window.OwnedWindows.OfType<ConfirmRestartWindow>());
+                try
+                {
+                    var wait = dialog.GetVisualDescendants().OfType<Button>().Single(b => Equals(b.Content, Loc.Get("restartConfirm.whenIdle")));
+                    var focused = Assert.IsAssignableFrom<Control>(dialog.FocusManager?.GetFocusedElement());
+                    Assert.Same(dialog, TopLevel.GetTopLevel(focused));
+                    var clicks = 0;
+                    wait.Click += (_, _) => clicks++;
+                    PointerClick(wait, () =>
+                    {
+                        Assert.True(wait.IsPressed);
+                        tab.SetCpuLevel(CpuLevel.High, 2.8);
+                        tab.SetState(TabState.Running, null, activity: Activity.Working);
+                    });
+                    Assert.False(dialog.IsVisible);
+                    Assert.Equal(1, clicks);
+                    Assert.True(tab.PendingRestart);
+                    var returned = Assert.IsAssignableFrom<Visual>(window.FocusManager?.GetFocusedElement());
+                    Assert.True(ReferenceEquals(returned, pane) || pane.IsVisualAncestorOf(returned));
+                }
+                finally { if (dialog.IsVisible) dialog.Close(RestartChoice.Cancel); }
+            }
+            finally { window.Close(); }
+        });
+    }
+
+    private static void PointerClick(Control control, Action? afterPress = null)
+    {
+        var root = TopLevel.GetTopLevel(control)!;
+        var point = control.TranslatePoint(new Point(control.Bounds.Width / 2, control.Bounds.Height / 2), root)!.Value;
+        root.MouseMove(point);
+        root.MouseDown(point, MouseButton.Left);
+        afterPress?.Invoke();
+        Dispatcher.UIThread.RunJobs();
+        root.MouseUp(point, MouseButton.Left);
+        Dispatcher.UIThread.RunJobs();
+    }
+
 }

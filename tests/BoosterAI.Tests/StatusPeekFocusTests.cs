@@ -65,9 +65,11 @@ public sealed class StatusPeekFocusTests : IDisposable
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void LiveLoadReadingDoesNotMoveTheUsageActionDuringAClick(bool nearBottom)
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public void LiveReadingsKeepTheUsageActionUnderThePointer(bool nearBottom, bool tabExits)
     {
         UiSession.Run(() =>
         {
@@ -94,6 +96,7 @@ public sealed class StatusPeekFocusTests : IDisposable
                 var details = popup.FindControl<Button>("DetailsButton")!;
                 Assert.Equal(nearBottom ? Dock.Bottom : Dock.Top, DockPanel.GetDock(popup.FindControl<StackPanel>("Actions")!));
                 var root = TopLevel.GetTopLevel(details)!;
+                var before = details.TranslatePoint(default, root)!.Value;
                 var click = details.TranslatePoint(new Point(details.Bounds.Width / 2, details.Bounds.Height / 2), root)!.Value;
                 var clicks = 0;
                 details.Click += (_, _) => clicks++;
@@ -111,13 +114,17 @@ public sealed class StatusPeekFocusTests : IDisposable
                 root.MouseDown(click, MouseButton.Left);
                 Assert.True(details.IsPressed);
 
-                tab.SetCpuLevel(CpuLevel.High, 2.8, 1024L * 1024 * 1024);
+                var previousWidth = target.Bounds.Width;
+                if (tabExits) tab.SetState(TabState.CliExited, 1);
+                else tab.SetCpuLevel(CpuLevel.High, 2.8, 1024L * 1024 * 1024);
                 Dispatcher.UIThread.RunJobs();
                 window.UpdateLayout();
-                Assert.True(tab.ShowPeekLoad);
-                Assert.True(popup.FindControl<Border>("PeekLoadBar")!.IsEffectivelyVisible);
-                var after = details.TranslatePoint(new Point(details.Bounds.Width / 2, details.Bounds.Height / 2), root)!.Value;
-                Assert.Equal(click.Y, after.Y, 0.5);
+                if (tabExits) Assert.True(target.Bounds.Width < previousWidth);
+                else Assert.True(popup.FindControl<Border>("PeekLoadBar")!.IsEffectivelyVisible);
+                var after = details.TranslatePoint(default, root)!.Value;
+                // Headless positioning can settle a fractional pixel after the popup opens.
+                Assert.Equal(before.X, after.X, 2);
+                Assert.True(new Rect(after, details.Bounds.Size).Contains(click));
                 root.MouseUp(click, MouseButton.Left);
                 Dispatcher.UIThread.RunJobs();
                 Assert.Same(tab, window.UsageDetailTab);

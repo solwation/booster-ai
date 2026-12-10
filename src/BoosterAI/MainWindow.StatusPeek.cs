@@ -80,10 +80,10 @@ public partial class MainWindow
         var flyout = new Flyout
         {
             Content = content,
-            Placement = opensAbove ? PlacementMode.Top : PlacementMode.Bottom,
-            // Live readings can resize the panel. Keep its action row against the same target edge.
+            Placement = opensAbove ? PlacementMode.TopEdgeAlignedLeft : PlacementMode.BottomEdgeAlignedLeft,
+            // Keep the action row on the same side and the same left edge even if the status button gets narrower.
             PlacementConstraintAdjustment = PopupPositionerConstraintAdjustment.All
-                & ~(PopupPositionerConstraintAdjustment.FlipY | PopupPositionerConstraintAdjustment.SlideY),
+                & ~(PopupPositionerConstraintAdjustment.FlipX | PopupPositionerConstraintAdjustment.FlipY | PopupPositionerConstraintAdjustment.SlideY),
         };
         flyout.FlyoutPresenterClasses.Add("status-output");
         _statusPeek = flyout;

@@ -362,8 +362,9 @@ public partial class TerminalPaneView : UserControl
         if (agent is not null) tab.SelectedAgentChoice = agent;
         else if (model is not null) tab.Model = model;
         var changed = tab.IsChanged;
+        // The window restores terminal focus after its restart and handover questions close.
         if (changed) ChangeRequested?.Invoke(this, tab);
-        Dispatcher.UIThread.Post(FocusTerminal);
+        else Dispatcher.UIThread.Post(FocusTerminal);
         return changed;
     }
 
