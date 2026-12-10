@@ -20,7 +20,7 @@ public sealed class WslMaintenanceRestart : Observable, IDisposable
     internal Func<MaintenanceTab, Task<string>> Reopen { get; set; } = _ => Task.FromResult("");
     internal Action<bool> LockStarts { get; set; } = _ => { };
     internal Func<bool> ExternalIdle { get; set; } = () => true;
-    internal Action RestoreShells { get; set; } = () => { };
+    internal Func<string> RestoreShells { get; set; } = () => "";
     internal Func<string> ShellNames { get; set; } = () => "";
     internal Action Persist { get; set; } = () => { };
     internal string Distro { get; private set; } = "";
@@ -58,7 +58,7 @@ public sealed class WslMaintenanceRestart : Observable, IDisposable
     }
     public void CancelWait()
     {
-        if (!IsWaiting || IsBusy) return;
+        if (!IsWaiting) return;
         _timer?.Stop();
         IsWaiting = false;
         Text = Loc.Format("maintenanceRestart.offer", Distro);
@@ -80,11 +80,11 @@ public sealed class WslMaintenanceRestart : Observable, IDisposable
             {
                 if (!StillOpen(tab)) continue;
                 saved.Add(await Capture(tab));
-                if (_disposed) return;
+                if (_disposed || whenIdle && !IsWaiting) return;
             }
-            if (whenIdle && !await FinalIdle(saved.Where(StillOpen).ToList()))
-            { Text = Loc.Get("maintenanceRestart.waiting"); return; }
-            if (_disposed) return;
+            var finalIdle = !whenIdle || await FinalIdle(saved.Where(StillOpen).ToList());
+            if (_disposed || whenIdle && !IsWaiting) return;
+            if (!finalIdle) { Text = Loc.Get("maintenanceRestart.waiting"); return; }
             // Capture can block. Never rely on the idle state that originally released the queue.
             if (whenIdle && (!ExternalIdle() || !Current().All(Idle) || Current().Any(t => !saved.Any(s => s.Row == t.Row))))
             { Text = Loc.Get("maintenanceRestart.waiting"); return; }
@@ -122,18 +122,20 @@ public sealed class WslMaintenanceRestart : Observable, IDisposable
         var error = await Probe(Distro);
         if (_disposed) return;
         if (error.Length > 0) { Failure(error); return; }
-        RestoreShells();
+        var shellError = RestoreShells();
         var pending = new List<MaintenanceTab>();
         var errors = new List<string>();
+        if (shellError.Length > 0) errors.Add(shellError);
         foreach (var saved in _saved)
         {
             if (!StillOpen(saved)) continue;
-            error = await Reopen(saved);
+            try { error = await Reopen(saved); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException) { error = e.Message; }
             if (_disposed) return;
             if (error.Length > 0) { pending.Add(saved); errors.Add(saved.Config.Name + ": " + error); }
         }
         _saved = pending;
-        _retry = pending.Count > 0;
+        _retry = pending.Count > 0 || shellError.Length > 0;
         Details = string.Join("\n", errors);
         Text = Loc.Get(_retry ? "maintenanceRestart.partial" : "maintenanceRestart.done");
         Raise(nameof(CanRetry));

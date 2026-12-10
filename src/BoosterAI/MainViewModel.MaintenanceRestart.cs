@@ -1,5 +1,3 @@
-using System.Diagnostics;
-
 namespace BoosterAI;
 
 public sealed partial class MainViewModel
@@ -94,9 +92,9 @@ public sealed partial class MainViewModel
             tab.Session.SaveTab(tab.Track.Id, tab.Config);
         }
         ResumeCandidate? context = null;
-        if (context is null && ResumeContext.Saved(plan))
+        if (ResumeContext.Saved(plan))
             context = new ResumeCandidate(tab.Config.Id, tab.Config.Name, Handoff.Label(tab.Config), DateTime.UtcNow,
-                OperatingSystem.IsWindows() ? PathMapping.ToWslPath(plan!.LocalFile) : plan!.LocalFile) { LocalFile = plan!.LocalFile };
+                OperatingSystem.IsWindows() ? PathMapping.ToWslPath(plan!.LocalFile) : plan!.LocalFile) { LocalFile = plan!.LocalFile, Maintenance = true };
         if (!native && context is null) throw new IOException(Loc.Format("maintenanceRestart.noState", tab.Config.Name));
         return tab with { Context = context };
     }
@@ -106,7 +104,7 @@ public sealed partial class MainViewModel
         // A failed previous attempt may still have a live starting/running shell: verify it, never launch a duplicate.
         var row = saved.Row;
         if (row.Track != saved.Track && row.Session is { } existing && row.Track is { } current)
-            {
+        {
             var log = existing.ReadLog(current.Id);
             if (log is not { Exited: true } and not { CliExit: not null })
                 return await VerifyMaintenance(row, existing, current);

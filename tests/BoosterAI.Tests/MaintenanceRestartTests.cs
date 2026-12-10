@@ -123,6 +123,59 @@ public sealed class MaintenanceRestartTests : IDisposable
     }
 
     [Fact]
+    public async Task OneThrowingRowDoesNotPreventOthersAndOnlyItsFailureIsRetried()
+    {
+        var fail = _open[0];
+        _restart.Reopen = t =>
+        {
+            _calls.Add("open:" + t.Config.Id);
+            if (t == fail) throw new IOException("synthetic failure");
+            return Task.FromResult("");
+        };
+        await _restart.RestartAsync(true);
+        Assert.Equal(2, _calls.Count(c => c.StartsWith("open:")));
+        Assert.True(_restart.CanRetry);
+        _restart.Reopen = t => { _calls.Add("retry:" + t.Config.Id); return Task.FromResult(""); };
+        await _restart.RetryAsync();
+        Assert.Equal(new[] { "retry:" + fail.Config.Id }, _calls.Where(c => c.StartsWith("retry:")));
+    }
+
+    [Fact]
+    public async Task ShellFailureIsPartialAndRetryDoesNotRepeatSuccessfulAgentRows()
+    {
+        var shellAttempts = 0;
+        _restart.RestoreShells = () => ++shellAttempts == 1 ? "WSL shell failed" : "";
+        await _restart.RestartAsync(true);
+        Assert.True(_restart.CanRetry);
+        Assert.Contains("WSL shell failed", _restart.Details);
+        await _restart.RetryAsync();
+        Assert.Equal(2, shellAttempts);
+        Assert.Equal(2, _calls.Count(c => c.StartsWith("open:")));
+        Assert.False(_restart.CanRetry);
+    }
+
+    [Fact]
+    public async Task FinalCpuCheckRejectsUnknownProcessesAndNewBackgroundWork()
+    {
+        var t = _open[0];
+        t.Row.ShellPid = 100;
+        File.WriteAllText(Path.Combine(_session.Directory, t.Track.Id + ".log"), "100 start pid=100 starttime=2\n1000 cli-start\n1100 idle\n");
+        _vm.MaintenanceDelay = _ => Task.CompletedTask;
+        _vm.MaintenanceProcesses = _ => null;
+        Assert.False(await _vm.MaintenanceRestart.FinalIdle([t]));
+        foreach (var active in new[] { false, true })
+        {
+            var snapshots = new Queue<ProcSnapshot>(new[]
+            {
+                new ProcSnapshot(new Dictionary<int, ProcEntry> { [100] = new(1, "bash", 0, 2) }, 1000),
+                new ProcSnapshot(new Dictionary<int, ProcEntry> { [100] = new(1, "bash", active ? 25 : 0, 2) }, 1025)
+            });
+            _vm.MaintenanceProcesses = _ => snapshots.Dequeue();
+            Assert.Equal(!active, await _vm.MaintenanceRestart.FinalIdle([t]));
+        }
+    }
+
+    [Fact]
     public async Task ProbeFailureRetriesRecoveryAndNeverStopsTwice()
     {
         _restart.Probe = _ => Task.FromResult("WSL timed out");
@@ -132,6 +185,24 @@ public sealed class MaintenanceRestartTests : IDisposable
         _restart.Probe = _ => Task.FromResult("");
         await _restart.RetryAsync();
         Assert.Single(_calls, c => c == "stop");
+    }
+
+    [Fact]
+    public async Task CancelDuringStateCapturePreventsShutdown()
+    {
+        var idle = false;
+        _restart.Idle = _ => idle;
+        _restart.Wait(true);
+        var gate = new TaskCompletionSource<MaintenanceTab>();
+        _restart.Capture = _ => gate.Task;
+        idle = true;
+        var attempt = _restart.TickAsync();
+        Assert.True(_restart.IsBusy);
+        _restart.CancelWait();
+        gate.SetResult(_open[0]);
+        await attempt;
+        Assert.DoesNotContain("stop", _calls);
+        Assert.False(_restart.IsWaiting);
     }
 
     [Fact]

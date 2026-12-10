@@ -7,6 +7,7 @@ namespace BoosterAI;
 public sealed record ResumeCandidate(string TabId, string Name, string Label, DateTime SavedAt, string File)
 {
     internal string? LocalFile { get; init; }
+    internal bool Maintenance { get; init; }
 
     /// <summary>"Atlas: claude · claude-opus-5-5, 4 dec 18:02" for the Start all question.</summary>
     public string Line => Loc.Format("resume.line", Name.Trim(), Label, SavedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture));
@@ -66,7 +67,7 @@ public static class ResumeContext
             File.WriteAllText(Path.Combine(root, MetaName(tab.Id)), Handoff.Label(tab) + "\n" + DirectoryKey(tab) + "\n");
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
-        return new Plan(Handoff.Step(track, Launcher.InWsl(tab), shell, sinceMs, to: null), local);
+        return new Plan(Handoff.Step(track, Launcher.InWsl(tab), shell, sinceMs, to: null, maintenance: maintenance), local);
     }
 
     /// <summary>Whether the save turn left a digest (Close all's "Closed · context saved").</summary>
@@ -139,8 +140,10 @@ public static class ResumeContext
     }
 
     /// <summary>The first prompt of a tab that starts with its saved context, in English like the other prompts. No ';' or '"'.</summary>
-    public static string Prompt(ResumeCandidate c) =>
-        $"BoosterAI closed this tab with Close all ({c.Label}, {c.SavedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)}) and now starts it again. "
+    public static string Prompt(ResumeCandidate c) => c.Maintenance
+        ? $"BoosterAI is reopening this tab after WSL maintenance. Read {c.File} for the available previous status and repository context. "
+            + "The previous process was interrupted without an agent save turn. Check the files and repository before continuing. Unsaved process state is not restored."
+        : $"BoosterAI closed this tab with Close all ({c.Label}, {c.SavedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)}) and now starts it again. "
         + $"Read {c.File} for what the agent was doing (its recent prompts and replies, its last status and the repository state), "
         + "check the repository state and continue where it left off.";
 

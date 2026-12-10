@@ -124,13 +124,28 @@ public sealed class HandoffTests : IDisposable
         File.WriteAllLines(file, events.Select(Json));
 
     /// <summary>Runs the digest script as the restart step does; returns its exit code and the file (null when none).</summary>
-    private (int Code, string? Text) Digest(string agent, string project, string events, string hint = "", Dictionary<string, string>? env = null)
+    private (int Code, string? Text) Digest(string agent, string project, string events, string hint = "", Dictionary<string, string>? env = null, string mode = "")
     {
         var script = Path.Combine(_root, Handoff.ScriptFile);
         File.WriteAllText(script, Handoff.Script);
         var output = Path.Combine(_root, "tab1.handoff.md");
-        var r = Bash($"python3 {Launcher.Quote(script)} {Launcher.Quote(output)} {agent} '' {Launcher.Quote(project)} {Since} {Launcher.Quote(events)} {Launcher.Quote(hint)} 'claude · claude-opus-5-5' 'codex · gpt-6.2-sol'", env);
+        var r = Bash($"python3 {Launcher.Quote(script)} {Launcher.Quote(output)} {agent} '' {Launcher.Quote(project)} {Since} {Launcher.Quote(events)} {Launcher.Quote(hint)} 'claude · claude-opus-5-5' 'codex · gpt-6.2-sol' {Launcher.Quote(mode)}", env);
         return (r.Code, File.Exists(output) ? File.ReadAllText(output) : null);
+    }
+
+    [LinuxFact]
+    public void MaintenanceDigestNeverClaimsThatTheAgentSavedItsWork()
+    {
+        var project = Project();
+        var events = Path.Combine(_root, "maintenance.events");
+        File.WriteAllText(events, "");
+        var result = Digest("agy", project, events, mode: "maintenance");
+        Assert.Equal(0, result.Code);
+        Assert.Contains("No agent save turn was run", result.Text);
+        Assert.DoesNotContain("saved its work", result.Text);
+        var prompt = ResumeContext.Prompt(new("tab1", "Atlas", "agy", DateTime.UtcNow, "/saved/state.md") { Maintenance = true });
+        Assert.DoesNotContain("Close all", prompt);
+        Assert.Contains("Unsaved process state is not restored", prompt);
     }
 
     [LinuxFact]

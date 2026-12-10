@@ -79,16 +79,19 @@ public partial class MainWindow
         _vm.MaintenanceRestart.RestoreShells = () =>
         {
             var focused = _focusedPane;
+            var failed = new List<(int Index, TerminalViewModel Model)>();
             foreach (var (index, model) in maintenanceShells)
                 if (index < _panes.Count && ReferenceEquals(_panes[index], model))
                 {
                     model.Dispose();
                     _panes[index] = MaintenanceReopenShell(PaneShell.WSL, _vm.WslDistro);
                     TerminalPage.UpdatePane(index, _panes[index], TerminalTabs(), InactiveTerminalTabs(TerminalTabs()));
+                    if (!_panes[index]!.ShellStarted) failed.Add((index, _panes[index]!));
                 }
             _focusedPane = focused;
             TerminalPage.SetFocusedPane(focused, focusKeyboard: false);
-            maintenanceShells.Clear();
+            maintenanceShells = failed;
+            return failed.Count > 0 ? Loc.Get("maintenanceRestart.shells") + ": " + Loc.Get("maintenanceRestart.noAnswer") : "";
         };
         _vm.EmbeddedTerminalRequested += OnEmbeddedTerminalRequested;
         _vm.PropertyChanged += OnTerminalVmPropertyChanged;

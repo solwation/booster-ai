@@ -154,7 +154,7 @@ public static class Handoff
     /// The shell step that writes the digest of <paramref name="from"/>'s session to <paramref name="file"/> (a path as the tab's shell
     /// sees it). <paramref name="to"/> is the new agent's label, or null for the digest Close all saves for the next start (#378).
     /// </summary>
-    internal static string Step(TabTrack track, TabConfig from, string file, long? sinceMs, string? to, string? fromLabel = null, string? switchInfo = null)
+    internal static string Step(TabTrack track, TabConfig from, string file, long? sinceMs, string? to, string? fromLabel = null, string? switchInfo = null, bool maintenance = false)
     {
         var account = from.AccountDirectory is { } dir ? Accounts.ShellPath(dir) : "''";
         List<string> args =
@@ -163,7 +163,7 @@ public static class Handoff
             (sinceMs ?? 0).ToString(CultureInfo.InvariantCulture), Launcher.Quote($"{track.Dir}/{TabChannel.EventsFile(track.Id)}"),
             Launcher.Quote($"{track.Dir}/{TranscriptHintFile(track.Id)}"), Launcher.Quote(fromLabel ?? Label(from)), Launcher.Quote(to ?? ""),
         ];
-        if (to is null) args.Add("close");
+        if (to is null) args.Add(maintenance ? "maintenance" : "close");
         else if (!string.IsNullOrWhiteSpace(switchInfo)) args.Add(Launcher.Quote(Sanitize(switchInfo)));
         // A subshell that always succeeds, so it fits the && chain; timeout bounds a slow disk or git on /mnt/c.
         return $"(timeout -k 2 60 python3 {Launcher.Quote($"{track.Dir}/{ScriptFile}")} {string.Join(' ', args)} >/dev/null 2>&1 || true)";
@@ -376,7 +376,8 @@ def fence(text):
 
 def main():
     out, agent, account, cwd, since, events, hint, old, new = sys.argv[1:10]
-    closing = sys.argv[10:11] == ['close']
+    maintenance = sys.argv[10:11] == ['maintenance']
+    closing = maintenance or sys.argv[10:11] == ['close']
     switch_info = '' if closing else (sys.argv[10] if len(sys.argv) > 10 else '')
     since = int(since or 0)
     cwd = os.path.expanduser(cwd)
@@ -398,6 +399,8 @@ def main():
     now = datetime.datetime.now().strftime('%Y-%m-%d %H:%M')
     what = (f'BoosterAI closed this tab with Close all ({now}) after its agent ({old}) saved its work, and saved this digest '
             'for the next start' if closing else f'BoosterAI switched the agent of this tab from {old} to {new} ({now})')
+    if maintenance:
+        what = f'Before restarting WSL, BoosterAI captured the available state of this tab ({old}, {now}). No agent save turn was run and unsaved process state is not preserved'
     top = ['# BoosterAI handover', '',
            f'{what}. This digest was built from the previous session without any model call; replies are shortened and it may be incomplete.', '',
            f'- Directory: {cwd}',

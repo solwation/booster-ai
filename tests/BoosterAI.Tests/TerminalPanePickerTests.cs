@@ -50,6 +50,43 @@ public sealed class TerminalPanePickerTests : IDisposable
     }
 
     [Fact]
+    public void MaintenanceRetriesOnlyFailedShellPaneAndPreservesNativeFocus()
+    {
+        UiSession.Run(() =>
+        {
+            var vm = CreateVm();
+            var window = new MainWindow(vm) { Width = 1600, Height = 960 };
+            window.Show();
+            try
+            {
+                window.OpenTerminalView(vm.Tabs[0]);
+                window.SetTerminalLayout(TerminalLayout.Grid2x2Id);
+                window.ShowPaneShell(0, PaneShell.WSL, sample: true);
+                window.ShowPaneShell(1, PaneShell.WSL, sample: true);
+                window.ShowPaneShell(2, PaneShell.CMD, sample: true);
+                var native = window.TerminalPaneModels[2];
+                var attempts = 0;
+                window.MaintenanceReopenShell = (shell, distro) =>
+                {
+                    var result = TerminalViewModel.ForShell(shell, distro, sample: true);
+                    if (++attempts == 2) result.ShellStartError = "synthetic failure";
+                    return result;
+                };
+                vm.MaintenanceRestart.Persist();
+                Assert.NotEmpty(vm.MaintenanceRestart.RestoreShells());
+                var first = window.TerminalPaneModels[0];
+                var failed = window.TerminalPaneModels[1];
+                Assert.Empty(vm.MaintenanceRestart.RestoreShells());
+                Assert.Equal(3, attempts);
+                Assert.Same(first, window.TerminalPaneModels[0]);
+                Assert.NotSame(failed, window.TerminalPaneModels[1]);
+                Assert.Same(native, window.TerminalModel);
+            }
+            finally { window.Close(); }
+        });
+    }
+
+    [Fact]
     public void MaintenanceRestoresOnlyExistingWslShellsAndKeepsNativePanes()
     {
         UiSession.Run(() =>

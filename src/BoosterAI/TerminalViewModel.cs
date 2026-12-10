@@ -99,6 +99,8 @@ public sealed class TerminalViewModel : Observable, IDisposable
     internal PaneShell? Shell { get; private init; }
     private PaneShellSession? _shellSession;
     public bool IsShell => Shell.HasValue;
+    internal string? ShellStartError { get; set; }
+    internal bool ShellStarted => ShellStartError is null && (_sample || _shellSession is { Ended: false });
 
     internal static TerminalViewModel ForShell(PaneShell shell, string distro, bool sample = false)
     {
@@ -115,6 +117,7 @@ public sealed class TerminalViewModel : Observable, IDisposable
         }
         catch (Exception e) when (e is IOException or System.ComponentModel.Win32Exception or InvalidOperationException or NotSupportedException or UnauthorizedAccessException)
         {
+            model.ShellStartError = e.Message;
             model.Emulator.Feed(Loc.Format("terminal.shell.failure", shell, e.Message));
         }
         return model;

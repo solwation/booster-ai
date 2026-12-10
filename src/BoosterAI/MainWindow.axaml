@@ -191,7 +191,7 @@
         <WrapPanel Orientation="Horizontal">
           <Button Classes="primary" Content="{local:T maintenanceRestart.now}" Click="OnMaintenanceRestartNow" IsVisible="{Binding MaintenanceRestart.CanAct}" Padding="14,6" Margin="0,0,8,0" />
           <Button Content="{local:T maintenanceRestart.wait}" Click="OnMaintenanceRestartWait" IsVisible="{Binding MaintenanceRestart.CanAct}" Padding="14,6" />
-          <Button Content="{local:T maintenanceRestart.cancel}" Click="OnMaintenanceRestartCancel" IsVisible="{Binding MaintenanceRestart.IsWaiting}" IsEnabled="{Binding !MaintenanceRestart.IsBusy}" Padding="14,6" />
+          <Button Content="{local:T maintenanceRestart.cancel}" Click="OnMaintenanceRestartCancel" IsVisible="{Binding MaintenanceRestart.IsWaiting}" Padding="14,6" />
           <Button Content="{local:T wslDown.retry}" Click="OnMaintenanceRestartRetry" IsVisible="{Binding MaintenanceRestart.CanRetry}" Padding="14,6" />
           <Button Content="{local:T update.close}" Click="OnMaintenanceRestartClose" IsVisible="{Binding MaintenanceRestart.CanClose}" Padding="14,6" />
         </WrapPanel>
