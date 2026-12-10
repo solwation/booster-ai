@@ -141,6 +141,24 @@ public sealed class TokenStatisticsTests : IDisposable
     }
 
     [LinuxFact]
+    public void AnUnreadableLogRootIsNotReportedAsAnEmptyHistory()
+    {
+        Write("blocked/projects", "not a directory");
+        var report = TokenStatistics.Read("", "claude", Dir("blocked"), [], [], Now);
+        Assert.Equal(TokenReportState.Unavailable, report.State);
+        Assert.Empty(report.Readings);
+        var missing = TokenStatistics.Read("", "claude", Dir("missing"), [], [], Now);
+        Assert.Equal(TokenReportState.Available, missing.State);
+        Assert.Empty(missing.Readings);
+        Write("mixed/sessions", "not a directory");
+        Write("mixed/archived_sessions/rollout-readable.jsonl", Meta("readable", Dir("atlas")),
+            Modern("response", "readable", "gpt-atlas", -10, 120, 40));
+        var partial = TokenStatistics.Read("", "codex", Dir("mixed"), [], [], Now);
+        Assert.Equal(TokenReportState.Partial, partial.State);
+        Assert.Equal(160, Assert.Single(partial.Readings).Total);
+    }
+
+    [LinuxFact]
     public void AFileDiscoveryCapLeavesAnExplicitPartialReport()
     {
         for (var i = 0; i < 402; i++) Write($"claude/projects/atlas/{i:D3}.jsonl");

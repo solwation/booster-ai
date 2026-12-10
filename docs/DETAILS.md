@@ -150,6 +150,8 @@ Token totals come from Claude Code’s `projects` JSONL files or Codex’s `sess
 
 A tab match is inferred from the logged working directory and the current BoosterAI setup for that agent and account. A directory shared by several tabs, an unavailable path, and activity with no matching tab are grouped under **No unique tab match**. Historical labels may change when a tab’s directory, agent or account changes. Models come from the logs. The view shows an unknown model when the log omits that information.
 
+The page initially includes all models logged by that agent/account, regardless of the model currently selected in any tab. Only successful responses with measured counts within the selected period (up to 14 days) appear; an empty recent period does not imply that the account has never been used. A missing log folder is empty history, while a source that cannot be opened is reported as unreadable.
+
 The reader looks back up to 15 days to cover local calendar boundaries, and reports partial history when it reaches its scan, file size, time or record limits or encounters unusable measurements. Deleted logs and requests the agents did not persist cannot be recovered. An empty bucket means there are no measured tokens for that selection. **Show account quota history** opens the chart of the account’s recorded percentages, based on `usage-history.json`, including for AGY. Model and tab filters apply to the token data. The [per-tab usage detail](#usage-detail-view) remains available from each row’s status and usage meters.
 
 ### Times

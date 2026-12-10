@@ -1514,7 +1514,7 @@
   "stats.models.title": "Per modell",
   "stats.tabs.title": "Per flik · matchad arbetsmapp",
   "stats.tabs.hint": "En entydig arbetsmapp för agenten och kontot kopplas till sin nuvarande flik. Delade eller okända mappar saknar flikkoppling.",
-  "stats.source.hint": "Uppmätta tokens från kontots lokala loggmapp, inklusive rapporterade cachetokens. Loggarna kan även innehålla användning utanför BoosterAI.",
+  "stats.source.hint": "Historiken läses från den här agentens konto i Linux (WSL på Windows). Endast lyckade svar med uppmätta tokens i vald period, upp till 14 dagar, visas. Alla loggade modeller ingår tills du väljer ett modellfilter. Cachetokens ingår; även körningar utanför BoosterAI kan finnas med.",
   "stats.source.partial": "Delvis historik. Loggläsningen nådde en gräns eller kunde inte läsa alla mätningar.",
   "stats.source.shared": "Flera konton använder samma lokala loggmapp. Tokenhistoriken kan därför inte knytas till det här kontot.",
   "stats.source.unavailable": "Den lokala tokenhistoriken gick inte att läsa. Försök igen med Uppdatera.",

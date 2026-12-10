@@ -1514,7 +1514,7 @@
   "stats.models.title": "By model",
   "stats.tabs.title": "By tab · matched working folder",
   "stats.tabs.hint": "A working folder that matches one current tab for this agent and account is assigned to that tab. Shared or unknown folders stay unassigned.",
-  "stats.source.hint": "Measured tokens from the account’s local log folder, including reported cache tokens. Logs can include usage outside BoosterAI.",
+  "stats.source.hint": "History comes from this agent’s account in Linux (WSL on Windows). Only successful responses with measured tokens in the selected period, up to 14 days, are shown. All logged models are included until you select a model filter. Cache tokens and runs outside BoosterAI can be included.",
   "stats.source.partial": "Partial history. The log reader reached a limit or could not read all measurements.",
   "stats.source.shared": "Several accounts share a local log folder, so token history cannot be assigned to this account.",
   "stats.source.unavailable": "Could not read local token history. Use Refresh to try again.",

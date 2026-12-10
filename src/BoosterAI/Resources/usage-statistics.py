@@ -77,6 +77,8 @@ class Report:
         self.until = request['until']
         self.deadline = time.monotonic() + 8
         self.partial = False
+        self.io_errors = False
+        self.opened_file = False
         self.remaining = MAX_BYTES
         self.direct = {}
         self.legacy = {}
@@ -120,11 +122,11 @@ class Report:
                                 if stat.S_ISREG(info.st_mode) and info.st_mtime * 1000 >= self.since:
                                     files.append((info.st_mtime, entry.path, info.st_size))
                         except OSError:
-                            self.partial = True
+                            self.partial = self.io_errors = True
             except FileNotFoundError:
                 pass
             except OSError:
-                self.partial = True
+                self.partial = self.io_errors = True
         return files
 
     def records(self, handle, length):
@@ -158,6 +160,7 @@ class Report:
             info = os.fstat(handle.fileno())
             if not stat.S_ISREG(info.st_mode):
                 return
+            self.opened_file = True
             size = min(size, info.st_size)  # Stop at the scan snapshot while an agent may be appending.
             allowance = min(self.remaining, MAX_FILE_BYTES)
             self.remaining -= min(size, allowance)
@@ -314,13 +317,15 @@ class Report:
             try:
                 parse(self.read(path, size))
             except OSError:
-                self.partial = True
+                self.partial = self.io_errors = True
         # New Codex logs may have both formats. Use legacy events only before the thread's first response record.
         rows = list(self.direct.values())
         rows.extend(row for (session, _, _), row in self.legacy.items() if row[0] < self.first_modern.get(session, float('inf')))
         self.partial |= len(rows) > MAX_ROWS
         rows.sort(key=lambda row: row[0], reverse=True)
-        return {'state': 'partial' if self.partial else 'ok', 'rows': rows[:MAX_ROWS]}
+        # A missing log folder is valid empty history. A source that could not be opened is not.
+        state = 'unavailable' if self.io_errors and not self.opened_file else 'partial' if self.partial else 'ok'
+        return {'state': state, 'rows': rows[:MAX_ROWS]}
 
 
 def main():

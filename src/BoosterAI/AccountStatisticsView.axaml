@@ -106,7 +106,7 @@
             </StackPanel>
           </Border>
         </Grid>
-        <TextBlock Classes="muted caption" Text="{local:T stats.source.hint}" IsVisible="{Binding HasTokens}" TextWrapping="Wrap" />
+        <TextBlock Classes="muted caption" Text="{local:T stats.source.hint}" IsVisible="{Binding HasTokenSource}" TextWrapping="Wrap" />
 
         <CheckBox Content="{local:T stats.quota.toggle}" IsChecked="{Binding ShowQuota}" />
         <Border Classes="callout detail-card" IsVisible="{Binding ShowQuota}">
