@@ -122,25 +122,38 @@ public sealed class UsageDetailTests : IDisposable
             var now = DateTime.UtcNow;
             vm.Tabs[0].ApplyResourcePoll(new(8, "node", 8, 8L << 30), null, now, now);
             vm.Tabs[1].ApplyResourcePoll(new(1.5, "node", 1.5, 3L << 30), null, now.AddMinutes(-2), now);
-            Click(window, Status(window, vm.Tabs[1]));
-            var detail = window.UsageDetailModel!;
-            var charts = View(window).GetVisualDescendants().OfType<ResourceHistogram>().ToList();
-            Assert.Equal(0, View(window).GetVisualDescendants().OfType<ScrollViewer>().First(scroll => scroll.Name == "Scroll").Offset.Y);
-            Assert.Equal(3, charts.Count);
-            Assert.Equal(150, detail.ResourceCharts[0].Peaks.Max());
-            Assert.All(detail.ResourceCharts[2].Peaks, peak => Assert.Null(peak));
-            detail.SelectedResourceSpan = detail.ResourceSpans[0];
-            Assert.False(detail.ResourceCharts[0].HasReadings);
+            var collectNewReading = false;
+            void CollectSample(DateTime at)
+            {
+                if (collectNewReading)
+                    vm.Tabs[1].ApplyResourcePoll(new(2.5, "node", 2.5, 5L << 30), null, at, at);
+            }
+            // Collect before the detail view subscribes, using the same timestamp as its histogram boundary.
+            // A separately captured wall-clock time can fall outside (start, end] if the clock changes.
+            vm.ResourceHistoryTick += CollectSample;
+            try
+            {
+                Click(window, Status(window, vm.Tabs[1]));
+                var detail = window.UsageDetailModel!;
+                var charts = View(window).GetVisualDescendants().OfType<ResourceHistogram>().ToList();
+                Assert.Equal(0, View(window).GetVisualDescendants().OfType<ScrollViewer>().First(scroll => scroll.Name == "Scroll").Offset.Y);
+                Assert.Equal(3, charts.Count);
+                Assert.Equal(150, detail.ResourceCharts[0].Peaks.Max());
+                Assert.All(detail.ResourceCharts[2].Peaks, peak => Assert.Null(peak));
+                detail.SelectedResourceSpan = detail.ResourceSpans[0];
+                Assert.False(detail.ResourceCharts[0].HasReadings);
 
-            vm.Tabs[1].ApplyResourcePoll(new(2.5, "node", 2.5, 5L << 30), null, now, now);
-            vm.Poll();
-            Dispatcher.UIThread.RunJobs();
-            Assert.Equal(250, detail.ResourceCharts[0].Peaks.Max());
-            var latest = detail.ResourceCharts;
-            Press(window, Key.Escape, PhysicalKey.Escape);
-            vm.Poll();
-            Assert.Same(latest, detail.ResourceCharts);
-            return true;
+                collectNewReading = true;
+                vm.Poll();
+                Dispatcher.UIThread.RunJobs();
+                Assert.Equal(250, detail.ResourceCharts[0].Peaks.Max());
+                var latest = detail.ResourceCharts;
+                Press(window, Key.Escape, PhysicalKey.Escape);
+                vm.Poll();
+                Assert.Same(latest, detail.ResourceCharts);
+                return true;
+            }
+            finally { vm.ResourceHistoryTick -= CollectSample; }
         });
     }
 
