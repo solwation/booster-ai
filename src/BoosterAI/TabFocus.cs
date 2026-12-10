@@ -221,6 +221,7 @@ public sealed partial class MainViewModel
     /// <summary>Stops polling and log watchers when the window closes.</summary>
     public void Dispose()
     {
+        WslUpdate.Dispose();
         _disposed = true;
         _poll?.Stop();
         _typingTimer?.Stop();

@@ -1523,5 +1523,19 @@
   "stats.axis.thousand": "{0}k",
   "stats.axis.million": "{0}M",
   "stats.axis.billion": "{0}B",
-  "stats.axis.trillion": "{0}T"
+  "stats.axis.trillion": "{0}T",
+  "wslUpdate.offer": "WSL {1} is available (installed: {0}). Would you like to update?",
+  "wslUpdate.install": "Update now",
+  "wslUpdate.updating": "Updating WSL – download and installation may take several minutes …",
+  "wslUpdate.unknown": "Could not check the WSL version. WSL may be missing or need a manual update.",
+  "wslUpdate.checkFailed": "Could not check for WSL updates. Will try again tomorrow.",
+  "wslUpdate.failed": "Could not verify the WSL update. Run the command in PowerShell, as administrator if needed, and follow its instructions.",
+  "wslUpdate.timeout": "The WSL update took too long and was stopped. Check the result and retry manually in PowerShell.",
+  "wslUpdate.done": "The WSL version is updated and verified. If WSL or Windows asks for a restart, save your work first. BoosterAI will not restart WSL for you.",
+  "wslUpdate.copy": "Copy command",
+  "wslUpdate.help": "Help",
+  "wslUpdate.confirm.heading": "Update WSL now?",
+  "wslUpdate.confirm.body": "Save your work in all WSL tabs and other WSL applications first. The update may affect running sessions and require a WSL or Windows restart.",
+  "wslUpdate.confirm.code": "Command",
+  "wslUpdate.confirm.detail": "Microsoft’s stable WSL update will be downloaded and installed after you confirm. BoosterAI will not close tabs, run wsl --shutdown or restart Windows. If administrator permission is needed, you will get instructions for a manual update."
 }

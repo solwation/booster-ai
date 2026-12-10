@@ -183,6 +183,31 @@
       </Grid>
     </Border>
 
+    <!-- WSL servicing is independent of the app release; no modal reminder or automatic installation (#451). -->
+    <Border Classes="update" IsVisible="{Binding WslUpdate.IsVisible}" Margin="0,0,0,14">
+      <Grid ColumnDefinitions="*,Auto">
+        <StackPanel Spacing="4" VerticalAlignment="Center">
+          <TextBlock Classes="body-small" Text="{Binding WslUpdate.Text}" TextWrapping="Wrap"
+                     Classes.failed="{Binding WslUpdate.Failed}" AutomationProperties.LiveSetting="Polite" />
+          <ProgressBar IsVisible="{Binding WslUpdate.IsBusy}" IsIndeterminate="True" Height="4" MinHeight="4"
+                       AutomationProperties.Name="{local:T wslUpdate.updating}" />
+          <SelectableTextBlock Classes="caption" Text="{Binding WslUpdate.ManualCommand}" IsVisible="{Binding WslUpdate.Failed}"
+                               FontFamily="{StaticResource MonoFont}" />
+          <ScrollViewer IsVisible="{Binding WslUpdate.HasDetails}" MaxHeight="72" HorizontalScrollBarVisibility="Disabled">
+            <SelectableTextBlock Classes="caption" Text="{Binding WslUpdate.Details}" TextWrapping="Wrap"
+                                 Foreground="{DynamicResource MutedBrush}" />
+          </ScrollViewer>
+        </StackPanel>
+        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" Margin="16,0,0,0" VerticalAlignment="Center">
+          <Button Classes="primary" Content="{local:T wslUpdate.install}" Click="OnWslUpdateInstall"
+                  IsVisible="{Binding WslUpdate.CanUpdate}" Padding="14,6" />
+          <Button Content="{local:T wslUpdate.copy}" Click="OnWslUpdateCopy" IsVisible="{Binding WslUpdate.Failed}" Padding="14,6" />
+          <Button Content="{local:T wslUpdate.help}" Click="OnWslUpdateHelp" IsVisible="{Binding WslUpdate.Failed}" Padding="14,6" />
+          <Button Content="{Binding WslUpdate.DismissText}" Click="OnWslUpdateLater" IsVisible="{Binding WslUpdate.CanDismiss}" Padding="14,6" />
+        </StackPanel>
+      </Grid>
+    </Border>
+
     <!-- Denied commands: agy refused a command in a Run once tab; offer allow-rules (see DenialViewModel). -->
     <Border Classes="update" IsVisible="{Binding Denial.IsVisible}" Margin="0,0,0,14">
       <Grid ColumnDefinitions="Auto,*,Auto">

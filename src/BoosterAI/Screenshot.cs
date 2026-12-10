@@ -255,6 +255,7 @@ internal static class Screenshot
             ["alias"] = (o, vm, app) => ConfirmSetupWindow.Aliases(["claude", "codex"]),
             ["wsl-shutdown"] = (o, vm, app) => ConfirmSetupWindow.ShutdownWsl(),
             ["wsl-restart"] = (o, vm, app) => ConfirmSetupWindow.ShutdownWsl(rescue: true),
+            ["wsl-update"] = (o, vm, app) => ConfirmSetupWindow.UpdateWsl(),
             ["limit-reset"] = (o, vm, app) => ConfirmSetupWindow.UseReset("Work", 2),
             ["switch"] = (o, vm, app) => new ConfirmChoiceWindow(ChoiceQuestion.Switch(vm.SampleSwitchOffer(), vm.AsksSwitchHandoff)),
             ["handoff"] = (o, vm, app) => new ConfirmChoiceWindow(ChoiceQuestion.SendContext(vm.SampleHandoffTab())),
@@ -322,6 +323,7 @@ internal static class Screenshot
         // --fake-update 0.3.0 shows the update prompt as an installed copy would see it, manual:0.3.0 as a copy
         // that cannot update itself (no network, screenshots only).
         if (o.FakeUpdate is { } fake) vm.Update.ShowFake(fake);
+        if (Value(Environment.GetCommandLineArgs(), "--fake-wsl-update") is { } wslPhase) vm.WslUpdate.ShowFake(wslPhase);
         // --fake-update-phase downloading|unknown-size|stalled|installing|restarting|failed|network|done|not-applied (#331): the bar in
         // that phase of an update (to the --fake-update version, 0.3.0 by default) with invented numbers; nothing is downloaded or started.
         if (Value(Environment.GetCommandLineArgs(), "--fake-update-phase") is { } phase) vm.Update.ShowFakePhase(phase, o.FakeUpdate ?? "0.3.0");

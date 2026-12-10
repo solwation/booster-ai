@@ -1492,6 +1492,7 @@ public sealed partial class MainViewModel : Observable, IDisposable
         Tabs.CollectionChanged += (_, _) => TabsChanged();
         ApplyCurrency(); // #294: amounts follow the saved currency choice
         Update = new UpdateViewModel(cfg, Save);
+        WslUpdate = new WslUpdateViewModel(cfg, Save);
         Denial = new DenialViewModel();
         Optimization = new OptimizationViewModel(cfg);
         if (!cfg.ShowWsl && TerminalHider.Supported) TerminalHider.Resume(); // the ghost window (#393): hidden from the start

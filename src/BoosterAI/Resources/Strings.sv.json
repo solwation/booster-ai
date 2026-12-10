@@ -1523,5 +1523,19 @@
   "stats.axis.thousand": "{0} tn",
   "stats.axis.million": "{0} mn",
   "stats.axis.billion": "{0} md",
-  "stats.axis.trillion": "{0} bn"
+  "stats.axis.trillion": "{0} bn",
+  "wslUpdate.offer": "WSL {1} finns tillgänglig (installerad: {0}). Vill du uppdatera?",
+  "wslUpdate.install": "Uppdatera nu",
+  "wslUpdate.updating": "WSL uppdateras – hämtning och installation kan ta flera minuter …",
+  "wslUpdate.unknown": "WSL-versionen kunde inte kontrolleras. WSL kan saknas eller behöva uppdateras manuellt.",
+  "wslUpdate.checkFailed": "Det gick inte att söka efter WSL-uppdateringar. Försöker igen i morgon.",
+  "wslUpdate.failed": "WSL-uppdateringen kunde inte verifieras. Kör kommandot i PowerShell, vid behov som administratör, och följ instruktionerna.",
+  "wslUpdate.timeout": "WSL-uppdateringen tog för lång tid och avbröts. Kontrollera resultatet och försök manuellt i PowerShell.",
+  "wslUpdate.done": "WSL-versionen är uppdaterad och verifierad. Om WSL eller Windows ber om omstart, spara arbetet först. BoosterAI startar inte om WSL åt dig.",
+  "wslUpdate.copy": "Kopiera kommando",
+  "wslUpdate.help": "Hjälp",
+  "wslUpdate.confirm.heading": "Uppdatera WSL nu?",
+  "wslUpdate.confirm.body": "Spara arbetet i alla WSL-flikar och andra WSL-program först. Uppdateringen kan påverka pågående sessioner och kräva att WSL eller Windows startas om.",
+  "wslUpdate.confirm.code": "Kommando",
+  "wslUpdate.confirm.detail": "Microsofts stabila WSL-uppdatering hämtas och installeras efter ditt val. BoosterAI stänger inte flikar, kör inte wsl --shutdown och startar inte om Windows. Behövs administratörsbehörighet får du instruktioner för manuell uppdatering."
 }
