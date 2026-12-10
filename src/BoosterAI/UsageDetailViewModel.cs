@@ -71,7 +71,7 @@ public sealed partial class UsageDetailViewModel : Observable, IDisposable
     /// <summary>The account key the history and limits are kept under; "\0" never matches (an account that no longer exists).</summary>
     private string Key => Tab.QuotaAccountKey ?? "\0";
 
-    /// <summary>Claude's Fable quota is part of the account's windows here, whatever model this tab runs.</summary>
+    /// <summary>Include the reported Fable window only for a tab that selects a Fable model.</summary>
     private bool IncludeFable => Tab.UsesFableQuota;
 
     private LimitIndicator? Limit => _owner.LimitIndicatorOf(Tab.Llm, Key, includeFable: IncludeFable);
