@@ -1,7 +1,7 @@
 {
   "releases": [
     {
-      "version": "0.88.0",
+      "version": "0.88.1",
       "date": "2026-12-10",
       "previous": "0.87.0",
       "summary": {
@@ -22,12 +22,13 @@
           "docs": "DETAILS.md#linux-packages-in-the-selected-wsl-distribution",
           "topic": "wsl-maintenance",
           "image": {
-            "sv": "releases/0.88.0/packages-sv.png",
-            "en": "releases/0.88.0/packages-en.png"
+            "sv": "releases/0.88.1/packages-sv.png",
+            "en": "releases/0.88.1/packages-en.png"
           }
         }
       ],
       "changes": [
+        "Await initial directory discovery before orchestra refresh tests (#455)",
         "Ignore late apt servicing results after view model disposal (#454)",
         "Reject incomplete passive apt checks despite successful exit (#454)",
         "Document and capture WSL package servicing in Swedish and English (#454)",
