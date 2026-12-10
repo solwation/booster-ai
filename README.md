@@ -19,6 +19,17 @@ Start your whole working day with one click: BoosterAI opens every project you w
 
 </details>
 
+<details>
+<summary>Preview account statistics, resource history and standalone shells</summary>
+
+![Measured tokens per account, model and working-folder tab](docs/releases/0.87.0/statistics-en.png)
+
+![Recent CPU, memory and GPU readings](docs/releases/0.87.0/resources-en.png)
+
+![A standalone shell beside a project agent pane](docs/releases/0.87.0/shell-en.png)
+
+</details>
+
 ## Highlights
 
 - **One click, all your workspaces:** Opens each repository in its own color-coded tab in the right directory. Add subtabs sharing a folder for multi-agent workflows from a row's **⋯** menu; a project and its subtabs show as one colour-tinted group, and a tab that has not been opened yet (such as a new subtab) starts on its own from its row (▷) into the open terminal window; while tabs run, ticking a tab starts it there too and unticking closes it. **Hide unchecked**, left of Settings, hides the rows you have not ticked (a running tab and the project row of a shown subtab always stay); it is off by default and remembered. On Windows, terminal tabs follow the row order: a tab opened later lands at its row's place, and reordering rows moves the open tabs ([details](docs/DETAILS.md#terminal-tab-order)).

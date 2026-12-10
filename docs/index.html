@@ -912,6 +912,9 @@
               <button class="tab-btn" onclick="switchPreview('cli', this)">Terminal (CLI)</button>
               <button class="tab-btn" onclick="switchPreview('layouts', this)">Layouts (2&times;2)</button>
               <button class="tab-btn" onclick="switchPreview('usage', this)">Usage &amp; Charts</button>
+              <button class="tab-btn" onclick="switchPreview('statistics', this)">Token Statistics</button>
+              <button class="tab-btn" onclick="switchPreview('resources', this)">Resource History</button>
+              <button class="tab-btn" onclick="switchPreview('shell', this)">Shells</button>
               <button class="tab-btn" onclick="switchPreview('light', this)">Start (Light)</button>
               <button class="tab-btn" onclick="switchPreview('settings', this)">Settings (General)</button>
               <button class="tab-btn" onclick="switchPreview('appearance', this)">Appearance</button>
@@ -1000,7 +1003,7 @@
               Open the <strong>Layout</strong> menu to split the embedded terminal view into 2, 3, 4 or 6 live panes &mdash; ideal for supervising parallel subtabs, comparing agents or pairing coding and test runs.
             </p>
             <ul class="spotlight-list">
-              <li><strong>Independent panes &amp; live tab launcher:</strong> Each pane has its own quiet tab picker (swap running tabs, clear to an <strong>Empty pane</strong>, or pick an inactive tab below the divider to tick and start it straight into that pane), quiet agent/model menu, <strong>↻</strong> restart button, Clear/Summarize for supported agents, mini usage meters, live status line and clickable question flyout.</li>
+              <li><strong>Independent panes &amp; live tab launcher:</strong> Each pane has its own quiet tab picker (swap running tabs, clear to an <strong>Empty pane</strong>, pick an inactive tab below the divider to tick and start it straight into that pane, or choose <strong>Terminal</strong> for WSL, CMD or PowerShell on Windows and Bash on Linux, always starting at home), quiet agent/model menu, <strong>↻</strong> restart button, Clear/Summarize for supported agents, mini usage meters, live status line and clickable question flyout.</li>
               <li><strong>Remembers your setup &amp; zoom:</strong> Pane-to-tab assignments are remembered across reopen and restart, window zoom controls sit centred at the top of the header, and layouts adapt automatically to smaller windows or higher zoom without overwriting your saved preference.</li>
               <li><strong>Fast keyboard flow:</strong> <code>Ctrl+Tab</code> / <code>Ctrl+PgUp</code> / <code>Ctrl+PgDn</code> moves focus between panes (or cycles tabs and the main page in 1-pane mode); every other key goes directly to the focused agent.</li>
             </ul>
@@ -1059,10 +1062,10 @@
           <div class="card-icon">👁️</div>
           <h3>Status Peek, Charts &amp; Resource Rings</h3>
           <p>
-            Every row shows a coloured status dot (with spinning arcs coloured by CPU, memory or GPU load), a fuchsia <strong>!</strong> badge and notification when waiting for approval, and a dedicated <strong>Usage</strong> column with 5-hour and weekly <em>used</em> meters. Hover for a compact popup with usage history and burn-rate pace, or click for the full-window <strong>Usage &amp; Performance</strong> view with CPU/RAM/GPU rings and an interactive 14-day chart.
+            Every row shows a coloured status dot (with spinning arcs coloured by CPU, memory or GPU load), a fuchsia <strong>!</strong> badge and notification when waiting for approval, and a dedicated <strong>Usage</strong> column with 5-hour and weekly <em>used</em> meters. Hover for a compact popup with usage history and burn-rate pace. Click the status dot for the last 1, 5 or 30 minutes of CPU, memory and GPU readings, or click the usage meters for quotas and their interactive 14-day history. Open an account card under the tab list for measured Claude or Codex tokens, filtered by period, model, input/output and working-folder tab, even without running tabs.
           </p>
           <div class="card-highlight">
-            Running &middot; Working &middot; Approval &middot; Idle &middot; 14-day Charts
+            Live Status &middot; Resource History &middot; Measured Tokens &middot; Quota Charts
           </div>
         </div>
 
@@ -1088,9 +1091,9 @@
         <!-- Feature 6 (Span 2) -->
         <div class="bento-card col-span-2">
           <div class="card-icon">⚡</div>
-          <h3>WSL Pre-Start Check &amp; Memory Guard</h3>
+          <h3>WSL Health, Updates &amp; Memory Guard</h3>
           <p>
-            Before launching on Windows, BoosterAI verifies that WSL responds &mdash; if not, it explains the cause and offers <strong>Restart WSL</strong>, <strong>Try again</strong> and copyable diagnostics instead of opening broken tabs. <em>Start all</em> runs off the UI thread with live startup progress, while Settings tracks current WSL RAM, a rolling 30-minute min/avg/max history, suggested <code>.wslconfig</code> memory caps and <code>autoMemoryReclaim</code>.
+            Before launching on Windows, BoosterAI verifies that WSL responds &mdash; if not, it explains the cause and offers <strong>Restart WSL</strong>, <strong>Try again</strong> and copyable diagnostics instead of opening broken tabs. <em>Start all</em> runs off the UI thread with live startup progress, while Settings tracks current WSL RAM, a rolling 30-minute min/avg/max history, suggested <code>.wslconfig</code> memory caps and <code>autoMemoryReclaim</code>. A daily check offers stable WSL updates with <strong>Update now</strong> or <strong>Later</strong>; installation starts only after confirmation, with no automatic WSL shutdown.
           </p>
           <div class="card-highlight">
             WSL Health Check &middot; 30-Min RAM History &middot; .wslconfig Cap &amp; Reclaim
@@ -1223,6 +1226,9 @@
         cli: 'Embedded CLI terminal view inside BoosterAI showing Claude Code, a ⋮ menu with Clear and Summarize, usage meters, tab switcher, Layout menu and fullscreen toggle',
         layouts: 'Multi-pane 4-pane (2x2) terminal layout inside BoosterAI showing four live agent sessions side by side with per-pane headers and status lines',
         usage: 'Full-window Usage and Performance detail view showing CPU, memory and GPU rings, current plan quotas and a 24-hour usage history chart',
+        statistics: 'Measured account tokens over time with model and tab filters and separate quota history',
+        resources: 'CPU, memory and GPU history with 1, 5 and 30 minute intervals and gaps for unavailable readings',
+        shell: 'Independent WSL, CMD and PowerShell terminal pane beside a project agent pane',
         light: 'BoosterAI with six AI CLIs selected across example projects, light theme',
         settings: 'General settings in BoosterAI',
         appearance: 'Appearance settings in BoosterAI',
@@ -1237,6 +1243,9 @@
         else if (mode === 'cli') img.src = 'terminal-cli.png?v=20261210-442';
         else if (mode === 'layouts') img.src = 'terminal-layouts.png?v=20261210-442';
         else if (mode === 'usage') img.src = 'usage-detail.png?v=20261208-410';
+        else if (mode === 'statistics') img.src = 'releases/0.87.0/statistics-en.png?v=0.87.0';
+        else if (mode === 'resources') img.src = 'releases/0.87.0/resources-en.png?v=0.87.0';
+        else if (mode === 'shell') img.src = 'releases/0.87.0/shell-en.png?v=0.87.0';
         else if (mode === 'light') img.src = 'screenshot.png?v=20261210-444';
         else if (mode === 'settings') img.src = 'settings-general.png?v=20261204-375';
         else if (mode === 'appearance') img.src = 'settings-appearance.png?v=20261209-431';
