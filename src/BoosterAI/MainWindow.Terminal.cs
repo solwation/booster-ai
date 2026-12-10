@@ -551,7 +551,7 @@ public partial class MainWindow
             TerminalPage.UpdatePane(index, _panes[index], active, inactive);
             TerminalPage.UpdateTabs(active, inactive);
             TerminalPage.SetFocusedPane(index, focusKeyboard: true);
-            PersistTerminalPaneTabs(clearedSlot: index);
+            if (!sample) PersistTerminalPaneTabs(clearedSlot: index);
         }
         else TerminalPage.ShowLayout(_effectiveLayout, _vm.TerminalLayout, _panes, index, active);
         Dispatcher.UIThread.Post(TerminalPage.FocusTerminal, DispatcherPriority.Loaded);
