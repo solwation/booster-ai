@@ -1,0 +1,1 @@
+{"Language": "sv", "CheckForUpdates": false, "AutoUpdateClis": false, "WslDistro": "Ubuntu", "Tabs": [{"Name": "Atlas", "Directory": "~/projects/atlas", "Llm": "codex", "Enabled": true}, {"Name": "Boreal", "Directory": "~/projects/boreal", "Llm": "claude", "Enabled": true}]}
