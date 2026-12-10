@@ -1,0 +1,150 @@
+using System.Diagnostics;
+using System.Text.RegularExpressions;
+using BoosterAI;
+using Xunit;
+
+namespace BoosterAI.Tests;
+
+public sealed class PaneShellSessionTests
+{
+    private static void Until(PaneShellSession session, TerminalEmulator screen, Func<bool> ready)
+    {
+        var clock = Stopwatch.StartNew();
+        while (clock.Elapsed < TimeSpan.FromSeconds(15))
+        {
+            session.Poll(screen);
+            if (ready()) return;
+            Thread.Sleep(20);
+        }
+        // Never print a local shell's prompt or output into CI logs.
+        Assert.Fail("Timed out waiting for the terminal marker.");
+    }
+
+    private static void Clean(Process? process)
+    {
+        if (process is null) return;
+        try
+        {
+            if (!process.HasExited) process.Kill(entireProcessTree: true);
+            process.WaitForExit();
+        }
+        finally { process.Dispose(); }
+    }
+
+    [LinuxTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void BashOwnsATtyAndReapsDetachedJobs(bool exitShell) => CheckLinuxShell(PaneShell.Bash, exitShell);
+
+    // Hosted Windows runners have no distro. This opt-in runs against a real local WSL installation.
+    [WslPaneFact]
+    public void WindowsWslOwnsATtyAndReapsDetachedJobs() => CheckLinuxShell(PaneShell.WSL, false);
+
+    private static void CheckLinuxShell(PaneShell shell, bool exitShell)
+    {
+        using var session = PaneShellSession.Start(shell);
+        using var owner = Process.GetProcessById(session.ProcessId);
+        var screen = new TerminalEmulator(95, 31);
+        var job = 0;
+        try
+        {
+            session.Resize(95, 31);
+            session.Send(" unset HISTFILE; printf '\\nHOME_%s\\n' \"$(test -t 0 && test \"$PWD\" = \"$HOME\" && echo ok)\"; stty size\r");
+            Until(session, screen, () => screen.ScreenText().Contains("HOME_ok") && screen.ScreenText().Contains("31 95"));
+            session.Send(" seq 50; setsid sh -c 'printf \"\\nJOB_%d\\n\" \"$$\"; exec sleep 317' &\r");
+            Until(session, screen, () => Regex.IsMatch(screen.ScreenText(), @"JOB_\d+"));
+            job = int.Parse(Regex.Match(screen.ScreenText(), @"JOB_(\d+)").Groups[1].Value);
+            Assert.True(screen.ScrollbackCount > 0);
+            Assert.True(IsJobAlive(shell, job));
+            if (exitShell)
+            {
+                session.Send("exit\r");
+                Until(session, screen, () => session.Ended);
+            }
+            session.Dispose();
+            Assert.True(owner.WaitForExit(3000));
+            Assert.False(IsJobAlive(shell, job));
+        }
+        finally
+        {
+            session.Dispose();
+            if (!owner.HasExited) owner.Kill(entireProcessTree: true);
+            owner.WaitForExit();
+            if (job != 0 && IsJobAlive(shell, job))
+            {
+                if (shell == PaneShell.Bash) Clean(Process.GetProcessById(job));
+                else RunWsl(["/bin/kill", "-KILL", job.ToString()]);
+            }
+        }
+    }
+
+    private static bool IsJobAlive(PaneShell shell, int job) => shell == PaneShell.Bash
+        ? Directory.Exists("/proc/" + job) : RunWsl(["/usr/bin/test", "-e", "/proc/" + job]) == 0;
+
+    private static int RunWsl(string[] args)
+    {
+        var helper = Process.Start(Prerequisites.Hidden("wsl.exe", ["--exec", ..args]))!;
+        try { Assert.True(helper.WaitForExit(5000)); return helper.ExitCode; }
+        finally { Clean(helper); }
+    }
+
+    [WindowsPaneTheory]
+    [InlineData("CMD")]
+    [InlineData("PowerShell")]
+    public void NativeConPtyStartsInWindowsHomeAndClosesChildJob(string name)
+    {
+        var shell = Enum.Parse<PaneShell>(name);
+        using var session = PaneShellSession.Start(shell);
+        using var owner = Process.GetProcessById(session.ProcessId);
+        Process? child = null;
+        var screen = new TerminalEmulator(110, 30);
+        try
+        {
+            session.Resize(110, 30);
+            screen.Reply += answer => session.Send(answer);
+            // Verify evaluated values, not the echoed commands, and start an owned long-lived child.
+            if (shell == PaneShell.CMD)
+            {
+                session.Send("if /I \"%CD%\"==\"%USERPROFILE%\" echo HOME_%COMPUTERNAME%\r");
+                Until(session, screen, () => screen.ScreenText().Contains("HOME_" + Environment.MachineName, StringComparison.OrdinalIgnoreCase));
+                session.Send("powershell.exe -NoProfile -Command \"Write-Host ('JOB_' + $PID); Start-Sleep 120\"\r");
+            }
+            else
+            {
+                session.Send("if ((Get-Location).Path -eq $HOME) { Write-Host ('HOME_' + $Host.UI.RawUI.WindowSize.Width) }\r");
+                Until(session, screen, () => screen.ScreenText().Contains("HOME_110"));
+                session.Send("powershell.exe -NoProfile -Command 'Write-Host (\\\"JOB_\\\" + $PID); Start-Sleep 120'\r");
+            }
+            Until(session, screen, () => Regex.IsMatch(screen.ScreenText(), @"JOB_\d+"));
+            child = Process.GetProcessById(int.Parse(Regex.Match(screen.ScreenText(), @"JOB_(\d+)").Groups[1].Value));
+            Assert.False(child.HasExited);
+            session.Dispose();
+            Assert.True(owner.WaitForExit(3000));
+            Assert.True(child.WaitForExit(3000));
+        }
+        finally
+        {
+            session.Dispose();
+            Clean(child);
+            if (!owner.HasExited) owner.Kill(entireProcessTree: true);
+            owner.WaitForExit();
+        }
+    }
+}
+
+public sealed class WslPaneFactAttribute : FactAttribute
+{
+    public WslPaneFactAttribute()
+    {
+        if (!OperatingSystem.IsWindows() || Environment.GetEnvironmentVariable("BOOSTERAI_TEST_WSL_PANE") != "1")
+            Skip = "Requires Windows with a configured WSL distro and BOOSTERAI_TEST_WSL_PANE=1.";
+    }
+}
+
+public sealed class WindowsPaneTheoryAttribute : TheoryAttribute
+{
+    public WindowsPaneTheoryAttribute()
+    {
+        if (!OperatingSystem.IsWindows()) Skip = "Requires native Windows ConPTY.";
+    }
+}

@@ -331,6 +331,7 @@
   "terminal.shell.pick": "Choose shell",
   "terminal.shell.restart": "Restart shell",
   "terminal.shell.ended": "{0} exited. Restart the shell to begin a new session.",
+  "terminal.shell.relayFailure": "{0} ended with code {1}. Check that the Linux environment has Python 3 and a login shell, then restart.",
   "terminal.shell.failure": "Could not start {0}. {1}",
   "terminal.pane.empty.pick": "Empty pane",
   "terminal.pane.switch.tip": "Choose which tab to show in this pane. Picking a tab already shown in another pane swaps them.",

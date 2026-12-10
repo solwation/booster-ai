@@ -348,7 +348,7 @@ public partial class TerminalView : UserControl
             new(["Ctrl+Shift+C"], Loc.Get("terminal.shortcuts.copy")),
             new(SplitKeys("terminal.shortcuts.paste.keys"), Loc.Get("terminal.shortcuts.paste")),
             new(SplitKeys("terminal.shortcuts.scroll.keys"), Loc.Get("terminal.shortcuts.scroll")),
-            new(["Ctrl+Shift+A"], Loc.Get(multi ? "terminal.shortcuts.agent.multi" : "terminal.shortcuts.agent")),
+            new(["Ctrl+Shift+A"], Loc.Get(FocusedPaneView?.Model?.IsShell == true ? "terminal.shell.pick" : multi ? "terminal.shortcuts.agent.multi" : "terminal.shortcuts.agent")),
             new(["Ctrl +", "−", "0"], Loc.Get("terminal.shortcuts.zoom")),
             new(["F11"], Loc.Get("terminal.shortcuts.fullscreen")),
             new(["Ctrl+Shift+W"], Loc.Get("terminal.shortcuts.close")),

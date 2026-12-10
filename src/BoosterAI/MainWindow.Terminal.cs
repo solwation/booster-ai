@@ -545,8 +545,15 @@ public partial class MainWindow
         _panes[index] = TerminalViewModel.ForShell(shell, sample);
         _focusedPane = index;
         var active = TerminalTabs();
-        TerminalPage.ShowLayout(_effectiveLayout, _vm.TerminalLayout, _panes, index, active, InactiveTerminalTabs(active));
-        PersistTerminalPaneTabs(clearedSlot: index);
+        if (_effectiveLayout.IsMulti)
+        {
+            var inactive = InactiveTerminalTabs(active);
+            TerminalPage.UpdatePane(index, _panes[index], active, inactive);
+            TerminalPage.UpdateTabs(active, inactive);
+            TerminalPage.SetFocusedPane(index, focusKeyboard: true);
+            PersistTerminalPaneTabs(clearedSlot: index);
+        }
+        else TerminalPage.ShowLayout(_effectiveLayout, _vm.TerminalLayout, _panes, index, active);
         Dispatcher.UIThread.Post(TerminalPage.FocusTerminal, DispatcherPriority.Loaded);
     }
 

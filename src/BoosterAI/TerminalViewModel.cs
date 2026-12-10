@@ -521,8 +521,13 @@ public sealed class TerminalViewModel : Observable, IDisposable
             if (_shellSession.Ended)
             {
                 _shellSession.Dispose();
+                var exit = _shellSession.ExitCode;
+                var shell = Shell.GetValueOrDefault();
+                var message = shell is PaneShell.WSL or PaneShell.Bash && exit is not null and not 0
+                    ? Loc.Format("terminal.shell.relayFailure", shell, exit.Value)
+                    : Loc.Format("terminal.shell.ended", shell);
                 _shellSession = null;
-                Emulator.Feed("\r\n" + Loc.Format("terminal.shell.ended", Shell.GetValueOrDefault()) + "\r\n");
+                Emulator.Feed("\r\n" + message + "\r\n");
             }
             return Emulator.Version != before;
         }

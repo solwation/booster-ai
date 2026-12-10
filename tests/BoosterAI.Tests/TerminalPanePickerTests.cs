@@ -50,7 +50,7 @@ public sealed class TerminalPanePickerTests : IDisposable
     }
 
     [Fact]
-    public void PickerListsActiveTabsThenEmptyPaneThenDividerThenInactiveTabs()
+    public void PickerListsActiveTabsThenTerminalAndEmptyPaneThenInactiveTabs()
     {
         var choices = UiSession.Run(() =>
         {
@@ -68,18 +68,20 @@ public sealed class TerminalPanePickerTests : IDisposable
             finally { window.Close(); }
         });
 
-        Assert.Equal(5, choices.Count);
+        Assert.Equal(6, choices.Count);
         Assert.Equal(PaneTabChoice.Kind.Active, choices[0].ItemKind);
         Assert.Equal("Atlas", choices[0].Name);
         Assert.Equal(PaneTabChoice.Kind.Active, choices[1].ItemKind);
         Assert.Equal("Boreal", choices[1].Name);
-        Assert.Equal(PaneTabChoice.Kind.Empty, choices[2].ItemKind);
-        Assert.Equal("Tom ruta", choices[2].Name);
-        Assert.Equal(PaneTabChoice.Kind.Divider, choices[3].ItemKind);
-        Assert.False(choices[3].IsSelectable);
-        Assert.Equal(PaneTabChoice.Kind.Inactive, choices[4].ItemKind);
-        Assert.Equal("Cirrus", choices[4].Name);
-        Assert.True(choices[4].ItemOpacity < 1.0);
+        Assert.Equal(PaneTabChoice.Kind.Shell, choices[2].ItemKind);
+        Assert.Equal("Terminal", choices[2].Name);
+        Assert.Equal(PaneTabChoice.Kind.Empty, choices[3].ItemKind);
+        Assert.Equal("Tom ruta", choices[3].Name);
+        Assert.Equal(PaneTabChoice.Kind.Divider, choices[4].ItemKind);
+        Assert.False(choices[4].IsSelectable);
+        Assert.Equal(PaneTabChoice.Kind.Inactive, choices[5].ItemKind);
+        Assert.Equal("Cirrus", choices[5].Name);
+        Assert.True(choices[5].ItemOpacity < 1.0);
     }
 
     [Fact]
@@ -137,12 +139,45 @@ public sealed class TerminalPanePickerTests : IDisposable
         Assert.True(cirrusStartingOrRunning);
     }
 
+    [Fact]
+    public void ShellControlsReplaceAgentControlsAndPickerRefreshDoesNotReplaceTheSession()
+    {
+        UiSession.Run(() =>
+        {
+            var vm = CreateVm();
+            var window = new MainWindow(vm) { Width = 1600, Height = 960 };
+            window.Show();
+            try
+            {
+                window.OpenTerminalView(vm.Tabs[0]);
+                window.ShowPaneShell(0, PaneShellSession.Choices[0], sample: true);
+                Dispatcher.UIThread.RunJobs();
+                var pane = window.TerminalViewControl.PaneViews[0];
+                var model = pane.Model;
+                Assert.True(model?.IsShell);
+                Assert.True(pane.FindControl<ComboBox>("ShellSwitch")!.IsVisible);
+                Assert.False(pane.FindControl<Button>("AgentButton")!.IsVisible);
+                var content = pane.FindControl<ComboBox>("TabSwitch")!;
+                content.IsDropDownOpen = true;
+                content.IsDropDownOpen = false;
+                Assert.True(((PaneTabChoice)content.SelectedItem!).IsShell);
+                Assert.Same(model, pane.Model);
+                window.SetTerminalLayout("three");
+                Assert.Contains(model, window.TerminalPaneModels);
+                window.SwitchPaneTab(0, vm.Tabs[0]);
+                Assert.False(window.TerminalViewControl.PaneViews[0].FindControl<ComboBox>("ShellSwitch")!.IsVisible);
+                Assert.True(window.TerminalViewControl.PaneViews[0].FindControl<Button>("AgentButton")!.IsVisible);
+            }
+            finally { window.Close(); }
+        });
+    }
+
     /// <summary>
     /// #438: the 1-pane view is one <see cref="TerminalPaneView"/> under the view's own title row. Its picker lists the running tabs only
     /// (no *Empty pane*, divider or inactive tabs), carries the 1-pane tooltip, shows no focus frame, and a pick switches the view's tab.
     /// </summary>
     [Fact]
-    public void SinglePanePickerListsRunningTabsOnlyAndAPickSwitchesTheView()
+    public void SinglePanePickerListsRunningTabsAndTerminalAndAPickSwitchesTheView()
     {
         var r = UiSession.Run(() =>
         {
@@ -169,7 +204,7 @@ public sealed class TerminalPanePickerTests : IDisposable
             finally { window.Close(); }
         });
 
-        Assert.Equal([(PaneTabChoice.Kind.Active, "Atlas"), (PaneTabChoice.Kind.Active, "Boreal")], r.names);
+        Assert.Equal([(PaneTabChoice.Kind.Active, "Atlas"), (PaneTabChoice.Kind.Active, "Boreal"), (PaneTabChoice.Kind.Shell, "Terminal")], r.names);
         Assert.Equal(Loc.Get("terminal.switch.tip"), r.tip);
         Assert.False(r.focusFrame);
         Assert.Null(r.title);

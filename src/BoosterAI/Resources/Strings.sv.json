@@ -331,6 +331,7 @@
   "terminal.shell.pick": "Välj skal",
   "terminal.shell.restart": "Starta om skalet",
   "terminal.shell.ended": "{0} har avslutats. Starta om skalet för en ny session.",
+  "terminal.shell.relayFailure": "{0} avslutades med kod {1}. Kontrollera att Linuxmiljön har Python 3 och ett inloggningsskal och starta sedan om.",
   "terminal.shell.failure": "Kunde inte starta {0}. {1}",
   "terminal.pane.empty.pick": "Tom ruta",
   "terminal.pane.switch.tip": "Välj vilken flik som visas i den här rutan. Väljer du en flik som redan visas i en annan ruta byter rutorna plats.",

@@ -24,6 +24,7 @@ internal sealed class PaneShellSession : IDisposable
     private int _queued;
     private bool _disposed;
     internal bool Ended { get; private set; }
+    internal int? ExitCode { get; private set; }
     internal int ProcessId => _console?.ProcessId ?? _relay!.Id;
 
     private PaneShellSession(PtySession? console, Process? relay)
@@ -127,7 +128,11 @@ internal sealed class PaneShellSession : IDisposable
         _disposed = true;
         _writes.Writer.TryComplete();
         _stop.Cancel();
-        if (_console is not null) _console.DisposeAsync().AsTask().GetAwaiter().GetResult();
+        if (_console is not null)
+        {
+            ExitCode = _console.ExitCode;
+            _console.DisposeAsync().AsTask().GetAwaiter().GetResult();
+        }
         if (_relay is not null)
         {
             // EOF lets the Linux subreaper terminate and reap every job, also behind wsl.exe.
@@ -138,6 +143,7 @@ internal sealed class PaneShellSession : IDisposable
                 _relay.Kill(entireProcessTree: true);
                 _relay.WaitForExit();
             }
+            ExitCode = _relay.ExitCode;
             _relay.Dispose();
         }
         _writer.GetAwaiter().GetResult();

@@ -563,13 +563,6 @@ internal static class Screenshot
             Dispatcher.UIThread.RunJobs();
             AvaloniaHeadlessPlatform.ForceRenderTimerTick();
         }
-        // --fake-terminal-switch (#395): the Byt flik list offers every sample tab, so the stripes of several colours and a subtab show.
-        if (Environment.GetCommandLineArgs().Contains("--fake-terminal-switch") && window.GetVisualDescendants().OfType<ComboBox>().FirstOrDefault(c => c.Name == "TabSwitch") is { } allBox)
-        {
-            var current = allBox.SelectedItem;
-            allBox.ItemsSource = vm.Tabs.ToList();
-            allBox.SelectedItem = current;
-        }
         Dispatcher.UIThread.RunJobs();
         window.UpdateLayout();
         if (AnimTime is { } animTime) RunAnimationsUntil(vm, window, animTime);
@@ -588,6 +581,8 @@ internal static class Screenshot
         // --fake-terminal-switch (#395, #416, with --fake-terminal-view or --fake-terminal-layout): the terminal view's tab switcher list open.
         else if (Environment.GetCommandLineArgs().Contains("--fake-terminal-switch") && window.GetVisualDescendants().OfType<ComboBox>().FirstOrDefault(c => c.Name == "TabSwitch" && c.IsEffectivelyVisible) is { } switchBox)
             WithOpenList(window, frame, switchBox, "tab switch list").Save(o.File);
+        else if (Environment.GetCommandLineArgs().Contains("--fake-shell-menu") && window.GetVisualDescendants().OfType<ComboBox>().FirstOrDefault(c => c.Name == "ShellSwitch" && c.IsEffectivelyVisible) is { } shellBox)
+            WithOpenList(window, frame, shellBox, "shell list").Save(o.File);
         // --fake-context question|confirm (#398, with --fake-terminal-view): Rensa's question open below the group.
         else if (Value(Environment.GetCommandLineArgs(), "--fake-context") is "question" or "confirm"
             && window is MainWindow { TerminalViewControl: { IsEffectivelyVisible: true, DataContext: TerminalViewModel ctxModel } ctxView })

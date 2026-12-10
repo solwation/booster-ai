@@ -76,8 +76,27 @@ def relay(master, pid):
             output.extend(data)
         if 1 in writes:
             del output[:os.write(1, output)]
-        if master not in reads and os.waitpid(pid, os.WNOHANG)[0]:
-            break  # A background job may still hold the PTY open.
+        # Collect adopted zombies during a long session. The shell's own exit closes its
+        # pane session even when a detached job is still continuously writing to the PTY.
+        shell_exited = False
+        while True:
+            try:
+                exited, _ = os.waitpid(-1, os.WNOHANG)
+            except ChildProcessError:
+                break
+            if not exited:
+                break
+            shell_exited |= exited == pid
+        if shell_exited:
+            while len(output) < 65536 and select.select([master], [], [], 0)[0]:
+                try:
+                    final = os.read(master, 16384)
+                except OSError:
+                    break
+                if not final:
+                    break
+                output.extend(final)
+            break
     os.set_blocking(1, True)
     while output:
         del output[:os.write(1, output)]
@@ -94,7 +113,11 @@ def run():
     if pid == 0:
         os.environ["TERM"] = "xterm-256color"
         os.environ["HOME"] = account.pw_dir
-        os.execl(shell, "-" + os.path.basename(shell))
+        try:
+            os.execl(shell, "-" + os.path.basename(shell))
+        except OSError as error:
+            print(error, file=sys.stderr, flush=True)
+            os._exit(127)
     try:
         signal.signal(signal.SIGTERM, stop)
         signal.signal(signal.SIGHUP, stop)
