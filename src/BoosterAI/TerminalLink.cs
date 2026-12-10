@@ -40,14 +40,19 @@ internal static class TerminalLink
 
     private static string Trim(string url)
     {
-        while (url.Length > 0)
+        var end = url.Length;
+        var round = url.Count(c => c == ')') - url.Count(c => c == '(');
+        var square = url.Count(c => c == ']') - url.Count(c => c == '[');
+        var curly = url.Count(c => c == '}') - url.Count(c => c == '{');
+        while (end > 0)
         {
-            var end = url[^1];
-            if (".,;:!?".Contains(end)) { url = url[..^1]; continue; }
-            var open = end switch { ')' => '(', ']' => '[', '}' => '{', _ => '\0' };
-            if (open != '\0' && url.Count(c => c == end) > url.Count(c => c == open)) { url = url[..^1]; continue; }
+            var c = url[end - 1];
+            if (".,;:!?".Contains(c)) { end--; continue; }
+            if (c == ')' && round > 0) { round--; end--; continue; }
+            if (c == ']' && square > 0) { square--; end--; continue; }
+            if (c == '}' && curly > 0) { curly--; end--; continue; }
             break;
         }
-        return url;
+        return url[..end];
     }
 }

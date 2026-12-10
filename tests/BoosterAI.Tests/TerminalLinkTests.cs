@@ -26,6 +26,15 @@ public sealed class TerminalLinkTests
     }
 
     [Fact]
+    public void LongPunctuationSuffixIsExcluded()
+    {
+        var t = new TerminalEmulator(80, 260);
+        t.Feed("https://example.com/" + new string(')', 20000));
+        Assert.Equal("https://example.com/", TerminalLink.At(t, 0, 0));
+        Assert.Null(TerminalLink.At(t, 250, 0));
+    }
+
+    [Fact]
     public void HardNewlinesAndAdjacentLinksAreSeparate()
     {
         var t = new TerminalEmulator(80, 5);
