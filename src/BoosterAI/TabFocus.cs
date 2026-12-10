@@ -222,6 +222,7 @@ public sealed partial class MainViewModel
     public void Dispose()
     {
         WslUpdate.Dispose();
+        AptUpdate.Dispose();
         _disposed = true;
         _poll?.Stop();
         _typingTimer?.Stop();

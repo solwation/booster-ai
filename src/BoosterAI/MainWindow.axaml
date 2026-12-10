@@ -208,6 +208,30 @@
       </Grid>
     </Border>
 
+    <!-- WSL servicing is independent of the app release; no modal reminder or automatic installation (#451). -->
+    <Border Classes="update" IsVisible="{Binding AptUpdate.IsVisible}" Margin="0,0,0,14">
+      <Grid ColumnDefinitions="*,Auto">
+        <StackPanel Spacing="4" VerticalAlignment="Center">
+          <TextBlock Classes="body-small" Text="{Binding AptUpdate.Text}" TextWrapping="Wrap"
+                     Classes.failed="{Binding AptUpdate.Failed}" AutomationProperties.LiveSetting="Polite" />
+          <ProgressBar IsVisible="{Binding AptUpdate.IsBusy}" IsIndeterminate="True" Height="4" MinHeight="4"
+                       AutomationProperties.Name="{local:T apt.upgrading}" />
+          <SelectableTextBlock Classes="caption" Text="{Binding AptUpdate.ManualCommand}" IsVisible="{Binding AptUpdate.Failed}"
+                               FontFamily="{StaticResource MonoFont}" />
+          <ScrollViewer IsVisible="{Binding AptUpdate.HasDetails}" MaxHeight="72" HorizontalScrollBarVisibility="Disabled">
+            <SelectableTextBlock Classes="caption" Text="{Binding AptUpdate.Details}" TextWrapping="Wrap"
+                                 Foreground="{DynamicResource MutedBrush}" />
+          </ScrollViewer>
+        </StackPanel>
+        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" Margin="16,0,0,0" VerticalAlignment="Center">
+          <Button Classes="primary" Content="{local:T apt.install}" Click="OnAptUpdateInstall"
+                  IsVisible="{Binding AptUpdate.CanUpdate}" IsEnabled="{Binding CanInstallAptUpdate}" Padding="14,6" />
+          <Button Content="{local:T wslUpdate.copy}" Click="OnAptUpdateCopy" IsVisible="{Binding AptUpdate.Failed}" Padding="14,6" />
+          <Button Content="{Binding AptUpdate.DismissText}" Click="OnAptUpdateLater" IsVisible="{Binding AptUpdate.CanDismiss}" Padding="14,6" />
+        </StackPanel>
+      </Grid>
+    </Border>
+
     <!-- Denied commands: agy refused a command in a Run once tab; offer allow-rules (see DenialViewModel). -->
     <Border Classes="update" IsVisible="{Binding Denial.IsVisible}" Margin="0,0,0,14">
       <Grid ColumnDefinitions="Auto,*,Auto">

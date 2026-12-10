@@ -257,6 +257,7 @@ public partial class MainWindow : ZoomableWindow
             Hide();
             return;
         }
+        if (_vm.AptUpdate.DeferExit()) { e.Cancel = true; return; }
         // The close button that exits (#393): with tabs open it asks first, and Exit closes them. An update restart, After Start's
         // Close and an OS shutdown are programmatic or not the user's close, so they never ask.
         if (TrayPolicy.AsksOnClose(e.CloseReason, e.IsProgrammatic, App.QuitRequested) && _vm.AsksBeforeExit)

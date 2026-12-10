@@ -1,0 +1,196 @@
+using BoosterAI;
+using Xunit;
+
+namespace BoosterAI.Tests;
+
+public sealed class AptUpdateTests
+{
+    private static readonly DateTime Now = new(2026, 12, 10, 10, 0, 0, DateTimeKind.Utc);
+    private static string Probe(int count = 0, DateTime? stamp = null) => "BOOSTER_APT_STAMP=" + (stamp is null ? 0 : new DateTimeOffset(stamp.Value).ToUnixTimeSeconds())
+        + "\n" + string.Concat(Enumerable.Repeat("Inst sample [1] (2 example)\n", count))
+        + $"{count} upgraded, 0 newly installed, 0 to remove and 1 not upgraded.\n";
+    private static WslCommandResult Result(string output = "", int exit = 0, bool timeout = false, bool started = true) => new(started, timeout, exit, output, TimeSpan.Zero);
+    private sealed class Steps : IWslUpdateSteps
+    {
+        public bool Supported { get; set; } = true;
+        public List<string[]> Calls = [];
+        public Func<string[], CancellationToken, Task<WslCommandResult>> Run = (_, _) => Task.FromResult(Result(Probe()));
+        public Task<WslCommandResult> RunAsync(string[] args, TimeSpan timeout, CancellationToken cancellation)
+        { Calls.Add(args); return Run(args, cancellation); }
+        public Task<string> LatestAsync(CancellationToken cancellation) => throw new InvalidOperationException("apt must not depend on the WSL runtime release");
+    }
+    [Theory]
+    [InlineData(0, -25, "stale")]
+    [InlineData(3, -25, "stale")]
+    [InlineData(3, -1, "available")]
+    [InlineData(0, -1, "current")]
+    public async Task DiscoveryDistinguishesFreshStaleAndAvailable(int count, int age, string status)
+    {
+        var cfg = new AppConfig(); var steps = new Steps { Run = (_, _) => Task.FromResult(Result(Probe(count, Now.AddHours(age)))) };
+        using var vm = new AptUpdateViewModel(cfg, () => { }, steps, () => Now);
+        await vm.CheckAsync();
+        Assert.Equal(status, cfg.AptStatus);
+        Assert.Equal(status != "current", vm.IsVisible);
+        Assert.Equal(status is "available" or "stale", vm.CanUpdate);
+        Assert.DoesNotContain("--user", steps.Calls.Single());
+        Assert.Equal(AptUpdateLogic.Probe, steps.Calls.Single()[^1]);
+    }
+    [Fact]
+    public async Task DailyCacheLaterAndFreshnessSurviveConfigRoundtrip()
+    {
+        var cfg = new AppConfig(); var now = Now;
+        var steps = new Steps { Run = (_, _) => Task.FromResult(Result(Probe(2, Now.AddHours(-23)))) };
+        using (var vm = new AptUpdateViewModel(cfg, () => { }, steps, () => now)) { await vm.CheckAsync(); Assert.Contains("2", vm.Text); }
+        cfg = ConfigStore.Copy(cfg);
+        now += TimeSpan.FromHours(2);
+        using var next = new AptUpdateViewModel(cfg, () => { }, steps, () => now);
+        await next.CheckAsync();
+        Assert.Equal(Loc.Format("apt.stale", cfg.WslDistro), next.Text);
+        Assert.Single(steps.Calls);
+        next.Later();
+        cfg = ConfigStore.Copy(cfg);
+        using var later = new AptUpdateViewModel(cfg, () => { }, steps, () => now);
+        await later.CheckAsync(); Assert.False(later.IsVisible);
+        Assert.Equal(Now.AddHours(-23), cfg.AptRefreshed);
+        Assert.Equal(now, cfg.AptLater);
+    }
+    [Theory]
+    [InlineData(42, false, true, "unsupported")]
+    [InlineData(100, false, true, "failed")]
+    [InlineData(0, true, true, "failed")]
+    [InlineData(0, false, false, "failed")]
+    [InlineData(0, false, true, "failed")]
+    public async Task FailedUnsupportedTimeoutOrUnrecognizedChecksAreNeverCurrent(int exit, bool timeout, bool started, string expected)
+    {
+        var cfg = new AppConfig(); var steps = new Steps { Run = (_, _) => Task.FromResult(Result("Could not get lock / network / invalid distro", exit, timeout, started)) };
+        using var vm = new AptUpdateViewModel(cfg, () => { }, steps, () => Now);
+        await vm.CheckAsync(); await vm.CheckAsync();
+        Assert.Equal(expected, cfg.AptStatus); Assert.True(vm.Failed); Assert.False(vm.CanUpdate); Assert.Single(steps.Calls);
+    }
+    [Fact]
+    public async Task ExplicitApprovalUsesExactDistroAndRootWithoutPassword()
+    {
+        var cfg = new AppConfig { WslDistro = "Example distro" }; var steps = new Steps();
+        using var vm = new AptUpdateViewModel(cfg, () => { }, steps, () => Now);
+        await vm.CheckAsync(); await vm.UpdateAsync(false); Assert.Single(steps.Calls);
+        await vm.UpdateAsync(true, "other"); Assert.Single(steps.Calls);
+        vm.MayInstall = () => false; await vm.UpdateAsync(true); Assert.Single(steps.Calls);
+        vm.MayInstall = () => true;
+        steps.Run = (_, _) => Task.FromResult(Result("BOOSTER_REBOOT_REQUIRED"));
+        await vm.UpdateAsync(true, cfg.WslDistro);
+        Assert.Equal(3, steps.Calls.Count);
+        Assert.Equal(AptUpdateLogic.Args(cfg.WslDistro, AptUpdateLogic.Refresh, true), steps.Calls[1]);
+        Assert.Equal(AptUpdateLogic.Args(cfg.WslDistro, AptUpdateLogic.Upgrade, true), steps.Calls[2]);
+        Assert.Equal(Loc.Format("apt.reboot", cfg.WslDistro), vm.Text); Assert.False(vm.IsBusy); Assert.False(vm.Failed);
+        Assert.Equal(Now, cfg.AptRefreshed);
+        cfg = ConfigStore.Copy(cfg);
+        steps.Run = (_, _) => Task.FromResult(Result(Probe()));
+        using var restarted = new AptUpdateViewModel(cfg, () => { }, steps, () => Now);
+        await restarted.CheckAsync(); Assert.Equal("current", cfg.AptStatus);
+    }
+    [Theory]
+    [InlineData(100, false)]
+    [InlineData(0, true)]
+    public async Task FailedRefreshNeverUpgradesOrRetainsFreshness(int exit, bool timeout)
+    {
+        var cfg = new AppConfig(); var steps = new Steps();
+        using var vm = new AptUpdateViewModel(cfg, () => { }, steps, () => Now);
+        await vm.CheckAsync(); cfg.AptRefreshed = Now;
+        steps.Run = (_, _) => Task.FromResult(Result("lock / network", exit, timeout));
+        await vm.UpdateAsync(true);
+        Assert.Equal(2, steps.Calls.Count); Assert.Null(cfg.AptRefreshed); Assert.True(vm.Failed); Assert.False(vm.IsBusy);
+    }
+    [Fact]
+    public async Task UpgradeFailureAndCancellationAreHonest()
+    {
+        foreach (var cancel in new[] { false, true })
+        {
+            var cfg = new AppConfig(); var steps = new Steps();
+            using var vm = new AptUpdateViewModel(cfg, () => { }, steps, () => Now);
+            await vm.CheckAsync();
+            steps.Run = (args, _) => args[^1] == AptUpdateLogic.Refresh ? Task.FromResult(Result())
+                : cancel ? throw new OperationCanceledException() : Task.FromResult(Result("permission / dpkg", 100));
+            await vm.UpdateAsync(true); Assert.True(vm.Failed); Assert.False(vm.IsBusy); Assert.Null(cfg.AptRefreshed);
+        }
+    }
+    [Fact]
+    public async Task DistroChangesInvalidateCacheAndRejectOldConfirmation()
+    {
+        var cfg = new AppConfig(); var steps = new Steps(); var now = Now;
+        using var vm = new AptUpdateViewModel(cfg, () => { }, steps, () => now);
+        await vm.CheckAsync(); var old = cfg.WslDistro;
+        cfg.WslDistro = "Debian";
+        await vm.UpdateAsync(true, old); Assert.Single(steps.Calls);
+        cfg.AptRefreshed = now; cfg.AptLater = now;
+        await vm.CheckAsync(); Assert.Equal("Debian", steps.Calls[^1][1]); Assert.Null(cfg.AptRefreshed); Assert.Null(cfg.AptLater);
+    }
+    [Fact]
+    public async Task InflightResultCannotDescribeAnotherDistroAndChecksCoalesce()
+    {
+        var entered = new TaskCompletionSource(); var complete = new TaskCompletionSource<WslCommandResult>();
+        var cfg = new AppConfig(); var steps = new Steps { Run = (_, _) => { entered.SetResult(); return complete.Task; } };
+        using var vm = new AptUpdateViewModel(cfg, () => { }, steps, () => Now);
+        var check = vm.CheckAsync(); await entered.Task; await vm.CheckAsync(); cfg.WslDistro = "other";
+        complete.SetResult(Result(Probe(3, Now))); await check;
+        Assert.False(vm.IsVisible); Assert.Single(steps.Calls); Assert.Equal("failed", cfg.AptStatus);
+    }
+    [Fact]
+    public async Task DisposalCancelsAndAwaitsFakeProcessAndOtherPlatformsDoNothing()
+    {
+        var entered = new TaskCompletionSource(); var stopped = false;
+        var steps = new Steps { Run = async (_, ct) => { entered.SetResult(); try { await Task.Delay(Timeout.Infinite, ct); return Result(); } finally { stopped = true; } } };
+        var vm = new AptUpdateViewModel(new(), () => { }, steps, () => Now);
+        var check = vm.CheckAsync(); await entered.Task; vm.Dispose(); await check; Assert.True(stopped);
+        steps.Supported = false;
+        using var linux = new AptUpdateViewModel(new(), () => { }, steps, () => Now);
+        await linux.CheckAsync(); await linux.UpdateAsync(true); Assert.Single(steps.Calls);
+    }
+    [Fact]
+    public void AllThreeInstallationsExcludeOneAnother()
+    {
+        using (var vm = new MainViewModel(new AppConfig { Tabs = [] }))
+        {
+            vm.AptUpdate.ShowFake("upgrading");
+            var asked = false;
+            var exit = vm.RequestExitAsync(_ => { asked = true; throw new InvalidOperationException(); }, _ => throw new InvalidOperationException()).GetAwaiter().GetResult();
+            Assert.Equal(ExitOutcome.Stay, exit); Assert.False(asked);
+            Assert.Equal(Loc.Format("apt.closeBlocked", vm.AptUpdate.Distro), vm.AptUpdate.Text);
+            Assert.False(vm.CanInstallAppUpdate); Assert.False(vm.CanInstallWslUpdate);
+            Assert.False(vm.Update.MayInstall()); Assert.False(vm.WslUpdate.MayInstall());
+        }
+        using (var vm = new MainViewModel(new AppConfig { Tabs = [] }))
+        {
+            vm.WslUpdate.ShowFake("updating");
+            Assert.False(vm.CanInstallAptUpdate); Assert.False(vm.AptUpdate.MayInstall());
+        }
+        using (var vm = new MainViewModel(new AppConfig { Tabs = [] }))
+        {
+            vm.Update.ShowFakePhase("installing", "99.0.0");
+            Assert.False(vm.CanInstallAptUpdate); Assert.False(vm.AptUpdate.MayInstall());
+        }
+    }
+    [Fact]
+    public async Task ChangingDistroDuringAnApprovedUpdateKeepsCommandsPinnedAndDoesNotSaveFreshnessForTheNewDistro()
+    {
+        var cfg = new AppConfig(); var steps = new Steps();
+        using var vm = new AptUpdateViewModel(cfg, () => { }, steps, () => Now);
+        await vm.CheckAsync(); var approved = cfg.WslDistro;
+        steps.Run = (args, _) =>
+        {
+            if (args[^1] == AptUpdateLogic.Refresh) { cfg.WslDistro = "new"; vm.DistroChanged(); }
+            return Task.FromResult(Result());
+        };
+        await vm.UpdateAsync(true, approved);
+        Assert.All(steps.Calls, args => Assert.Equal(approved, args[1]));
+        Assert.Null(cfg.AptRefreshed); Assert.False(vm.IsVisible);
+    }
+    [Fact]
+    public void CommandsPreserveConfigAndAvoidRemovalAndPartialIndexSuccess()
+    {
+        Assert.Contains("APT::Update::Error-Mode=any", AptUpdateLogic.Refresh);
+        Assert.Contains("--force-confold", AptUpdateLogic.Upgrade); Assert.DoesNotContain("--force-confdef", AptUpdateLogic.Upgrade);
+        Assert.Contains("--no-remove", AptUpdateLogic.Upgrade); Assert.DoesNotContain("full-upgrade", AptUpdateLogic.Upgrade);
+        Assert.DoesNotContain("update", AptUpdateLogic.Probe.Replace("update-success-stamp", ""));
+        Assert.StartsWith("wsl.exe --distribution 'a''b$(whoami)'", AptUpdateLogic.Manual("a'b$(whoami)"));
+    }
+}

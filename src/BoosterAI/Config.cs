@@ -211,6 +211,14 @@ public sealed class AppConfig
     public string? WslUpdateLatest { get; set; }
     /// <summary>When the user dismissed the WSL notice; suppress all such notices for 24 hours.</summary>
     public DateTime? WslUpdateLater { get; set; }
+    // Distribution-bound, conservative daily apt discovery cache (#454).
+    public string? AptDistro { get; set; }
+    public DateTime? LastAptCheck { get; set; }
+    public DateTime? AptRefreshed { get; set; }
+    public DateTime? AptLater { get; set; }
+    public string? AptStatus { get; set; }
+    public int AptCount { get; set; }
+
     /// <summary>The version that ran last; a newer start moves it to <see cref="UpdatedFromVersion"/> (#245).</summary>
     public string? LastRunVersion { get; set; }
     /// <summary>The version this one was updated from: the "from" of the release page that the version link opens (#245).</summary>
@@ -429,6 +437,13 @@ public static class ConfigMerge
         S(c => c.WslUpdateInstalled, (c, v) => c.WslUpdateInstalled = v),
         S(c => c.WslUpdateLatest, (c, v) => c.WslUpdateLatest = v),
         S(c => c.WslUpdateLater, (c, v) => c.WslUpdateLater = v),
+        S(c => c.AptDistro, (c, v) => c.AptDistro = v),
+        S(c => c.LastAptCheck, (c, v) => c.LastAptCheck = v),
+        S(c => c.AptRefreshed, (c, v) => c.AptRefreshed = v),
+        S(c => c.AptLater, (c, v) => c.AptLater = v),
+        S(c => c.AptStatus, (c, v) => c.AptStatus = v),
+        S(c => c.AptCount, (c, v) => c.AptCount = v),
+
         S(c => c.LastRunVersion, (c, v) => c.LastRunVersion = v),
         S(c => c.UpdatedFromVersion, (c, v) => c.UpdatedFromVersion = v),
         S(c => c.DismissedWslOptimization, (c, v) => c.DismissedWslOptimization = v),

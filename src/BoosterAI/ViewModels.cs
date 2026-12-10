@@ -1493,6 +1493,7 @@ public sealed partial class MainViewModel : Observable, IDisposable
         ApplyCurrency(); // #294: amounts follow the saved currency choice
         Update = new UpdateViewModel(cfg, Save);
         WslUpdate = new WslUpdateViewModel(cfg, Save);
+        AptUpdate = new AptUpdateViewModel(cfg, Save);
         CoordinateUpdates();
         Denial = new DenialViewModel();
         Optimization = new OptimizationViewModel(cfg);
@@ -1614,7 +1615,7 @@ public sealed partial class MainViewModel : Observable, IDisposable
     public string WslDistro
     {
         get => _cfg.WslDistro;
-        set { if (_cfg.WslDistro == value.Trim()) return; _cfg.WslDistro = value.Trim(); InvalidateCompactMetadata(); Raise(); InitTask = InitAsync(); }
+        set { if (_cfg.WslDistro == value.Trim()) return; _cfg.WslDistro = value.Trim(); AptUpdate.DistroChanged(); InvalidateCompactMetadata(); Raise(); InitTask = InitAsync(); }
     }
 
     /// <summary>Folder "Find projects" searches; empty = the default (Documents, else home).</summary>
@@ -2340,7 +2341,7 @@ public sealed partial class MainViewModel : Observable, IDisposable
     /// <summary>Shows the settings another instance saved (ConfigMerge) in this one's windows.</summary>
     private void SettingsTakenOver()
     {
-        if (_saved.WslDistro != _cfg.WslDistro) InvalidateCompactMetadata();
+        if (_saved.WslDistro != _cfg.WslDistro) { InvalidateCompactMetadata(); AptUpdate.DistroChanged(); }
         foreach (var editor in _compactEditors.Values) editor.UpdateSettings(_cfg.AutoCompactSettings);
         RefreshCompactMode();
         foreach (var name in new[] { nameof(WslDistro), nameof(LinuxTerminal), nameof(ProjectSearchRoot), nameof(CanResetProjectSearchRoot), nameof(Theme), nameof(SelectedTheme), nameof(SelectedLanguage),

@@ -87,6 +87,7 @@ public partial class App : Application
             if (OperatingSystem.IsWindows()) Installer.RefreshUninstallEntry();
             vm.Update.Start();
             vm.WslUpdate.Start();
+            vm.AptUpdate.Start();
             vm.FindRunningTabs();
             vm.StartSetupChecks();
             vm.Optimization.StartMemoryMonitoring();

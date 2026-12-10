@@ -5,20 +5,24 @@ namespace BoosterAI;
 public sealed partial class MainViewModel
 {
     public WslUpdateViewModel WslUpdate { get; }
-    public bool CanInstallAppUpdate => !WslUpdate.IsBusy;
-    public bool CanInstallWslUpdate => !Update.IsBusy;
+    public AptUpdateViewModel AptUpdate { get; }
+    public bool CanInstallAptUpdate => !Update.IsBusy && !WslUpdate.IsBusy;
+    public bool CanInstallAppUpdate => !WslUpdate.IsBusy && !AptUpdate.IsBusy;
+    public bool CanInstallWslUpdate => !Update.IsBusy && !AptUpdate.IsBusy;
 
     private void CoordinateUpdates()
     {
+        AptUpdate.MayInstall = () => CanInstallAptUpdate;
+        AptUpdate.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(AptUpdateViewModel.IsBusy)) { Raise(nameof(CanInstallAppUpdate)); Raise(nameof(CanInstallWslUpdate)); } };
         WslUpdate.MayInstall = () => CanInstallWslUpdate;
         Update.MayInstall = () => CanInstallAppUpdate;
         WslUpdate.PropertyChanged += (_, e) =>
         {
-            if (e.PropertyName == nameof(WslUpdateViewModel.IsBusy)) Raise(nameof(CanInstallAppUpdate));
+            if (e.PropertyName == nameof(WslUpdateViewModel.IsBusy)) { Raise(nameof(CanInstallAppUpdate)); Raise(nameof(CanInstallAptUpdate)); }
         };
         Update.PropertyChanged += (_, e) =>
         {
-            if (e.PropertyName == nameof(UpdateViewModel.IsBusy)) Raise(nameof(CanInstallWslUpdate));
+            if (e.PropertyName == nameof(UpdateViewModel.IsBusy)) { Raise(nameof(CanInstallWslUpdate)); Raise(nameof(CanInstallAptUpdate)); }
         };
     }
 }

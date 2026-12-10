@@ -23,6 +23,7 @@ public sealed partial class MainViewModel
     /// </summary>
     internal async Task<ExitOutcome> RequestExitAsync(Func<ChoiceQuestion, Task<ChoiceAnswer>> ask, Func<CloseAllOperation, Task> close)
     {
+        if (AptUpdate.DeferExit()) return ExitOutcome.Stay;
         if (IsClosingAll) return ExitOutcome.Stay; // its own dialog is open; finishing or cancelling it comes first
         if (!AsksBeforeExit) return ExitOutcome.Exit;
         switch (await ask(ChoiceQuestion.Exit()))
