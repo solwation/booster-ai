@@ -123,7 +123,7 @@ public sealed class StatusPeekFocusTests : IDisposable
                 else Assert.True(popup.FindControl<Border>("PeekLoadBar")!.IsEffectivelyVisible);
                 var after = details.TranslatePoint(default, root)!.Value;
                 // Headless positioning can settle a fractional pixel after the popup opens.
-                Assert.Equal(before.X, after.X, 2);
+                Assert.InRange(after.X - before.X, -2d, 2d);
                 Assert.True(new Rect(after, details.Bounds.Size).Contains(click));
                 root.MouseUp(click, MouseButton.Left);
                 Dispatcher.UIThread.RunJobs();
