@@ -16,6 +16,7 @@ public sealed class AptUpdateViewModel : Observable, IDisposable
     internal Func<bool> MayInstall { get; set; } = () => true;
     internal AptUpdateViewModel(AppConfig cfg, Action save, IWslUpdateSteps? steps = null, Func<DateTime>? now = null)
     { _cfg = cfg; _save = save; _steps = steps ?? new WslUpdateSteps(); _now = now ?? (() => DateTime.UtcNow); }
+    public MaintenanceProgress Progress { get; } = new();
     public bool IsVisible { get => _visible; private set => Set(ref _visible, value); }
     public bool IsBusy { get => _busy; private set { if (Set(ref _busy, value)) { Raise(nameof(CanUpdate)); Raise(nameof(CanDismiss)); } } }
     public bool CanUpdate => _offer && !IsBusy;
@@ -56,7 +57,7 @@ public sealed class AptUpdateViewModel : Observable, IDisposable
             var result = await _steps.RunAsync(AptUpdateLogic.Args(distro, AptUpdateLogic.Probe), TimeSpan.FromSeconds(30), _lifetime.Token);
             if (_disposed || distro != Distro) return;
             _cfg.AptRefreshed = AptUpdateLogic.Complete(result) ? AptUpdateLogic.FreshAt(result.Output, _now(), _cfg.AptRefreshed) : null;
-            _cfg.AptStatus = result.ExitCode == 42 ? "unsupported" : !AptUpdateLogic.Complete(result) || !AptUpdateLogic.HasSummary(result.Output) ? "failed"
+            _cfg.AptStatus = result.ExitCode == 42 ? "unsupported" : !AptUpdateLogic.Complete(result) || !AptUpdateLogic.HasSummary(result.Output) || result.Output.Contains(MaintenanceOutput.Truncated) ? "failed"
                 : _cfg.AptRefreshed is null ? "stale"
                 : AptUpdateLogic.Count(result.Output) > 0 ? "available" : "current";
             _cfg.AptCount = AptUpdateLogic.Count(result.Output);
@@ -72,6 +73,7 @@ public sealed class AptUpdateViewModel : Observable, IDisposable
     private void Restore()
     {
         if (!WslUpdateLogic.Due(_cfg.AptLater, _now()) || _cfg.AptDistro != Distro) return;
+        Progress.Reset();
         var status = _cfg.AptStatus ?? "failed";
         // A saved 'current' result becomes stale as soon as its freshness proof expires.
         if (status is "current" or "available" && WslUpdateLogic.Due(_cfg.AptRefreshed, _now())) status = "stale";
@@ -104,12 +106,14 @@ public sealed class AptUpdateViewModel : Observable, IDisposable
         try
         {
             Text = Loc.Format("apt.refreshing", distro);
-            var refresh = await _steps.RunAsync(AptUpdateLogic.Args(distro, AptUpdateLogic.Refresh, true), TimeSpan.FromMinutes(10), _lifetime.Token);
+            Progress.Start(Text);
+            var refresh = await _steps.RunAsync(AptUpdateLogic.Args(distro, AptUpdateLogic.Refresh, true), TimeSpan.FromMinutes(10), _lifetime.Token, Progress.Append);
             if (_disposed) return;
             if (!AptUpdateLogic.Complete(refresh)) { Result(AptUpdateLogic.TimedOut(refresh) ? "timeout" : "failed", true, refresh.Output); return; }
             var refreshedAt = _now();
             Text = Loc.Format("apt.upgrading", distro);
-            var upgrade = await _steps.RunAsync(AptUpdateLogic.Args(distro, AptUpdateLogic.Upgrade, true), TimeSpan.FromMinutes(30), _lifetime.Token);
+            Progress.SetPhase(Text, aptPackages: true);
+            var upgrade = await _steps.RunAsync(AptUpdateLogic.Args(distro, AptUpdateLogic.Upgrade, true), TimeSpan.FromMinutes(30), _lifetime.Token, Progress.Append);
             if (_disposed) return;
             if (!AptUpdateLogic.Ok(upgrade)) { Result(AptUpdateLogic.TimedOut(upgrade) ? "timeout" : "failed", true, upgrade.Output); return; }
             if (distro == Distro && _cfg.AptDistro == distro)
@@ -118,7 +122,7 @@ public sealed class AptUpdateViewModel : Observable, IDisposable
         }
         catch (OperationCanceledException) { if (!_disposed) Result("failed", true); }
         catch (Exception e) when (e is IOException or System.ComponentModel.Win32Exception) { Result("failed", true, e.Message); }
-        finally { IsBusy = false; if (distro != Distro) IsVisible = false; }
+        finally { Progress.Complete(); IsBusy = false; if (distro != Distro) IsVisible = false; }
     }
     private static string Trim(string value) => value.Length > 2000 ? "…" + value[^2000..] : value;
     private void Result(string status, bool failed, string details = "")
@@ -128,7 +132,7 @@ public sealed class AptUpdateViewModel : Observable, IDisposable
         IsVisible = true; Raise(nameof(CanUpdate)); Raise(nameof(ShowManual)); Raise(nameof(DismissText));
     }
     internal void ShowFake(string phase)
-    { _cfg.AptDistro = Distro; _cfg.AptStatus = phase; _cfg.AptCount = 12; _cfg.AptRefreshed = phase == "available" ? _now() : null; _cfg.AptLater = null; Restore(); if (phase == "upgrading") { Text = Loc.Format("apt.upgrading", Distro); IsVisible = true; IsBusy = true; } }
+    { _cfg.AptDistro = Distro; _cfg.AptStatus = phase; _cfg.AptCount = 12; _cfg.AptRefreshed = phase == "available" ? _now() : null; _cfg.AptLater = null; Restore(); if (phase == "upgrading") { Text = Loc.Format("apt.upgrading", Distro); IsVisible = true; IsBusy = true; Progress.Fake(Text, "Hit:1 https://example.invalid stable InRelease\nReading package lists... Done\nGet:1 https://example.invalid stable sample 2.0 [128 kB]\nUnpacking sample (2.0) over (1.0) ...\nSetting up sample (2.0) ...\n", aptPackages: true); } }
     public void Dispose()
-    { if (_disposed) return; _disposed = true; _timer?.Stop(); _lifetime.Cancel(); _lifetime.Dispose(); }
+    { if (_disposed) return; _disposed = true; _timer?.Stop(); Progress.Dispose(); _lifetime.Cancel(); _lifetime.Dispose(); }
 }

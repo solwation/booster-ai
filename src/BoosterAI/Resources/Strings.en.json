@@ -1556,5 +1556,13 @@
   "apt.confirm.body": "Save your work in {0} first. BoosterAI fetches package lists and upgrades installed packages in that distribution as root, without a password. This is separate from Microsoft’s WSL component.",
   "apt.confirm.detail": "Packages may restart Linux services. Existing modified configuration files are kept; packages are not removed and full-upgrade is not used. No automatic WSL/Windows restart. The command above is an interactive alternative with sudo; the app uses root directly and stores no passwords.",
   "apt.timeout": "Package update in {0} reached its time limit. The result is uncertain; check apt/dpkg interactively before retrying.",
-  "apt.closeBlocked": "Please wait before quitting BoosterAI: package servicing in {0} is running. You can minimize the app while it finishes."
+  "apt.closeBlocked": "Please wait before quitting BoosterAI: package servicing in {0} is running. You can minimize the app while it finishes.",
+  "maintenance.output": "Output",
+  "maintenance.output.tip": "Hover for output. Enter or Space pins the view; Esc closes.",
+  "maintenance.output.note": "Live stdout and stderr · recent output kept in a bounded buffer. Scroll up to read earlier lines.",
+  "maintenance.verifying": "Verifying installed WSL version…",
+  "maintenance.downloading": "Downloading packages…",
+  "maintenance.unpacking": "Unpacking packages…",
+  "maintenance.configuring": "Configuring packages…",
+  "maintenance.truncated": "[… earlier output omitted …]"
 }

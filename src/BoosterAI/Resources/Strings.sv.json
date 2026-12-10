@@ -1556,5 +1556,13 @@
   "apt.confirm.body": "Spara arbetet i {0} först. BoosterAI hämtar paketlistor och uppgraderar installerade paket i just den distributionen som root, utan lösenord. Detta är separat från Microsofts WSL-komponent.",
   "apt.confirm.detail": "Paket kan starta om Linux-tjänster. Befintliga ändrade konfigurationsfiler behålls; paket tas inte bort och full-upgrade körs inte. Ingen automatisk WSL-/Windows-omstart. Kommandot ovan är ett interaktivt alternativ med sudo; appen använder root direkt och sparar inga lösenord.",
   "apt.timeout": "Paketuppdateringen i {0} nådde tidsgränsen. Resultatet är osäkert; kontrollera apt/dpkg interaktivt innan nytt försök.",
-  "apt.closeBlocked": "Vänta med att avsluta BoosterAI: paketuppdateringen i {0} pågår. Du kan minimera appen medan arbetet slutförs."
+  "apt.closeBlocked": "Vänta med att avsluta BoosterAI: paketuppdateringen i {0} pågår. Du kan minimera appen medan arbetet slutförs.",
+  "maintenance.output": "Utdata",
+  "maintenance.output.tip": "Hovra för utdata. Enter eller blanksteg fäster vyn; Esc stänger.",
+  "maintenance.output.note": "Löpande stdout och stderr · senaste utdata sparas i begränsad buffert. Rulla upp för att läsa tidigare rader.",
+  "maintenance.verifying": "Kontrollerar installerad WSL-version…",
+  "maintenance.downloading": "Hämtar paket…",
+  "maintenance.unpacking": "Packar upp paket…",
+  "maintenance.configuring": "Konfigurerar paket…",
+  "maintenance.truncated": "[… tidigare utdata har utelämnats …]"
 }

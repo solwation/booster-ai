@@ -48,6 +48,7 @@ public sealed class WslUpdateViewModel : Observable, IDisposable
         _now = now ?? (() => DateTime.UtcNow);
     }
 
+    public MaintenanceProgress Progress { get; } = new();
     public bool IsVisible { get => _visible; private set => Set(ref _visible, value); }
     public bool IsBusy { get => _busy; private set { if (Set(ref _busy, value)) { Raise(nameof(CanUpdate));
         Raise(nameof(DismissText)); Raise(nameof(CanDismiss)); } } }
@@ -113,6 +114,7 @@ public sealed class WslUpdateViewModel : Observable, IDisposable
         if (!WslUpdateLogic.Due(_cfg.WslUpdateLater, _now())) return;
         if (WslUpdateLogic.Version(_cfg.WslUpdateInstalled) is not { } current
             || WslUpdateLogic.Version(_cfg.WslUpdateLatest) is not { } latest || latest <= current) return;
+        Progress.Reset();
         _latest = latest;
         _offer = true;
         Failed = false;
@@ -139,11 +141,13 @@ public sealed class WslUpdateViewModel : Observable, IDisposable
         Failed = false;
         Details = "";
         Text = Loc.Get("wslUpdate.updating");
+        Progress.Start(Text);
         try
         {
-            var result = await _steps.RunAsync(["--update", "--web-download"], TimeSpan.FromMinutes(10), _lifetime.Token);
+            var result = await _steps.RunAsync(["--update", "--web-download"], TimeSpan.FromMinutes(10), _lifetime.Token, Progress.Append);
             if (_disposed) return;
-            var installed = await _steps.RunAsync(["--version"], TimeSpan.FromSeconds(15), _lifetime.Token);
+            Progress.SetPhase(Loc.Get("maintenance.verifying"));
+            var installed = await _steps.RunAsync(["--version"], TimeSpan.FromSeconds(15), _lifetime.Token, Progress.Append);
             if (_disposed) return;
             var version = installed.Started && !installed.TimedOut && installed.ExitCode == 0 ? WslUpdateLogic.Installed(installed.Output) : null;
             if (result.Started && !result.TimedOut && result.ExitCode is 0 or 3010 && version is not null && _latest is not null && version >= _latest)
@@ -160,7 +164,7 @@ public sealed class WslUpdateViewModel : Observable, IDisposable
         {
             if (!_disposed) ShowResult("wslUpdate.failed", true);
         }
-        finally { IsBusy = false; }
+        finally { Progress.Complete(); IsBusy = false; }
     }
 
     private void ShowResult(string key, bool failed, string details = "")
@@ -182,7 +186,7 @@ public sealed class WslUpdateViewModel : Observable, IDisposable
         RestoreOffer();
         if (phase == "failed") ShowResult("wslUpdate.failed", true, "The requested operation requires elevation.");
         else if (phase == "done") ShowResult("wslUpdate.done", false);
-        else if (phase == "updating") { Text = Loc.Get("wslUpdate.updating"); IsBusy = true; }
+        else if (phase == "updating") { Text = Loc.Get("wslUpdate.updating"); IsBusy = true; Progress.Fake(Text, "Downloading Windows Subsystem for Linux\nInstalling Windows Subsystem for Linux\n[stderr] Network retry completed.\n"); }
     }
 
     public void Dispose()
@@ -190,6 +194,7 @@ public sealed class WslUpdateViewModel : Observable, IDisposable
         if (_disposed) return;
         _disposed = true;
         _timer?.Stop();
+        Progress.Dispose();
         _lifetime.Cancel();
         _lifetime.Dispose();
     }

@@ -46,6 +46,12 @@ internal interface IWslUpdateSteps
     bool Supported { get; }
     Task<WslCommandResult> RunAsync(string[] args, TimeSpan timeout, CancellationToken cancellation);
     Task<string> LatestAsync(CancellationToken cancellation);
+    async Task<WslCommandResult> RunAsync(string[] args, TimeSpan timeout, CancellationToken cancellation, Action<string, bool> output)
+    {
+        var result = await RunAsync(args, timeout, cancellation);
+        output(result.Output, false);
+        return result;
+    }
 }
 
 internal sealed class WslUpdateSteps : IWslUpdateSteps
@@ -59,35 +65,53 @@ internal sealed class WslUpdateSteps : IWslUpdateSteps
         return await http.GetStringAsync(WslUpdateLogic.LatestApi, limit.Token).ConfigureAwait(false);
     }
 
-    public async Task<WslCommandResult> RunAsync(string[] args, TimeSpan timeout, CancellationToken cancellation)
+    public Task<WslCommandResult> RunAsync(string[] args, TimeSpan timeout, CancellationToken cancellation) => RunAsync(args, timeout, cancellation, (_, _) => { });
+
+    public Task<WslCommandResult> RunAsync(string[] args, TimeSpan timeout, CancellationToken cancellation, Action<string, bool> output)
     {
-        var clock = Stopwatch.StartNew();
         var info = Prerequisites.Hidden(Path.Combine(Environment.SystemDirectory, "wsl.exe"), args);
         info.Environment["WSL_UTF8"] = "1";
         info.StandardErrorEncoding = Encoding.UTF8;
+        return RunProcessAsync(info, timeout, cancellation, output);
+    }
+
+    // Injectable process transport lets tests exercise real pipes with harmless local scripts only.
+    internal static async Task<WslCommandResult> RunProcessAsync(ProcessStartInfo info, TimeSpan timeout, CancellationToken cancellation, Action<string, bool> output)
+    {
+        var clock = Stopwatch.StartNew();
+        var captured = new MaintenanceOutput();
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
         limit.CancelAfter(timeout);
         Process? process = null;
+        Task stdout = Task.CompletedTask, stderr = Task.CompletedTask;
+        async Task Drain(StreamReader reader, bool error)
+        {
+            var chars = new char[4096];
+            while (await reader.ReadAsync(chars.AsMemory(), limit.Token).ConfigureAwait(false) is var length && length > 0)
+            {
+                var chunk = new string(chars, 0, length);
+                captured.Append(chunk, error); output(chunk, error);
+            }
+        }
         try
         {
             process = Process.Start(info);
             if (process is null) return new(false, false, -1, "", clock.Elapsed);
             process.StandardInput.Close();
-            var output = process.StandardOutput.ReadToEndAsync(limit.Token);
-            var error = process.StandardError.ReadToEndAsync(limit.Token);
+            stdout = Drain(process.StandardOutput, false);
+            stderr = Drain(process.StandardError, true);
             await process.WaitForExitAsync(limit.Token).ConfigureAwait(false);
-            return new(true, false, process.ExitCode, WslHealth.Clean(await output.ConfigureAwait(false) + "\n" + await error.ConfigureAwait(false)), clock.Elapsed);
+            await Task.WhenAll(stdout, stderr).ConfigureAwait(false);
+            return new(true, false, process.ExitCode, captured.Snapshot().Trim(), clock.Elapsed);
         }
         catch (OperationCanceledException) when (!cancellation.IsCancellationRequested)
-        {
-            return new(true, true, -1, "", clock.Elapsed);
-        }
+        { return new(true, true, -1, captured.Snapshot().Trim(), clock.Elapsed); }
         catch (Exception e) when (e is System.ComponentModel.Win32Exception or IOException or InvalidOperationException)
-        {
-            return new(false, false, -1, e.Message, clock.Elapsed);
-        }
+        { return new(process is not null, false, -1, captured.Snapshot() + "\n" + e.Message, clock.Elapsed); }
         finally
         {
+            // Cancel and join both pipe readers before disposing the process, including timeout/teardown paths.
+            limit.Cancel();
             if (process is not null)
             {
                 try
@@ -95,6 +119,8 @@ internal sealed class WslUpdateSteps : IWslUpdateSteps
                     if (!process.HasExited) { process.Kill(entireProcessTree: true); await process.WaitForExitAsync(CancellationToken.None).ConfigureAwait(false); }
                 }
                 catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException) { }
+                try { await Task.WhenAll(stdout, stderr).ConfigureAwait(false); }
+                catch (Exception e) when (e is OperationCanceledException or IOException or ObjectDisposedException) { }
                 process.Dispose();
             }
         }

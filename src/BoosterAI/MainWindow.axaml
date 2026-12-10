@@ -189,8 +189,7 @@
         <StackPanel Spacing="4" VerticalAlignment="Center">
           <TextBlock Classes="body-small" Text="{Binding WslUpdate.Text}" TextWrapping="Wrap"
                      Classes.failed="{Binding WslUpdate.Failed}" AutomationProperties.LiveSetting="Polite" />
-          <ProgressBar IsVisible="{Binding WslUpdate.IsBusy}" IsIndeterminate="True" Height="4" MinHeight="4"
-                       AutomationProperties.Name="{local:T wslUpdate.updating}" />
+          <local:MaintenanceProgressView DataContext="{Binding WslUpdate.Progress}" />
           <SelectableTextBlock Classes="caption" Text="{Binding WslUpdate.ManualCommand}" IsVisible="{Binding WslUpdate.Failed}"
                                FontFamily="{StaticResource MonoFont}" />
           <ScrollViewer IsVisible="{Binding WslUpdate.HasDetails}" MaxHeight="72" HorizontalScrollBarVisibility="Disabled">
@@ -214,8 +213,7 @@
         <StackPanel Spacing="4" VerticalAlignment="Center">
           <TextBlock Classes="body-small" Text="{Binding AptUpdate.Text}" TextWrapping="Wrap"
                      Classes.failed="{Binding AptUpdate.Failed}" AutomationProperties.LiveSetting="Polite" />
-          <ProgressBar IsVisible="{Binding AptUpdate.IsBusy}" IsIndeterminate="True" Height="4" MinHeight="4"
-                       AutomationProperties.Name="{local:T apt.upgrading}" />
+          <local:MaintenanceProgressView DataContext="{Binding AptUpdate.Progress}" />
           <SelectableTextBlock Classes="caption" Text="{Binding AptUpdate.ManualCommand}" TextWrapping="Wrap" IsVisible="{Binding AptUpdate.ShowManual}"
                                FontFamily="{StaticResource MonoFont}" />
           <ScrollViewer IsVisible="{Binding AptUpdate.HasDetails}" MaxHeight="72" HorizontalScrollBarVisibility="Disabled">

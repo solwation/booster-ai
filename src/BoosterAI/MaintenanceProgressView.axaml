@@ -1,0 +1,32 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="using:BoosterAI"
+             x:Class="BoosterAI.MaintenanceProgressView" x:DataType="local:MaintenanceProgress"
+             IsVisible="{Binding IsVisible}" KeyDown="OnKeyDown" PointerExited="OnPointerExited">
+  <StackPanel Spacing="6">
+    <Button x:Name="OutputButton" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+            Padding="4,4" Click="OnToggle" PointerEntered="OnPointerEntered"
+            AutomationProperties.Name="{local:T maintenance.output}" ToolTip.Tip="{local:T maintenance.output.tip}">
+      <StackPanel Spacing="4">
+        <Grid ColumnDefinitions="*,Auto">
+          <TextBlock Classes="caption" Text="{Binding Phase}" TextWrapping="Wrap" />
+          <TextBlock Grid.Column="1" Classes="caption" Text="{local:T maintenance.output}" Margin="12,0,0,0" />
+        </Grid>
+        <ProgressBar IsVisible="{Binding IsBusy}" IsIndeterminate="True" Height="4" MinHeight="4"
+                     AutomationProperties.Name="{Binding Phase}" />
+      </StackPanel>
+    </Button>
+    <!-- Inline surface: opening it never creates a top-level window or moves keyboard focus. -->
+    <Border Classes="peek-surface" IsVisible="{Binding IsOpen}" Padding="10">
+      <StackPanel Spacing="6">
+        <TextBlock Classes="caption" Text="{local:T maintenance.output.note}" TextWrapping="Wrap"
+                   Foreground="{DynamicResource MutedBrush}" />
+        <ScrollViewer x:Name="OutputScroll" MaxHeight="180" MinHeight="60" HorizontalScrollBarVisibility="Disabled">
+          <SelectableTextBlock x:Name="OutputText" Classes="caption" Text="{Binding Output}"
+                               FontFamily="{StaticResource MonoFont}" TextWrapping="Wrap"
+                               AutomationProperties.Name="{local:T maintenance.output}" />
+        </ScrollViewer>
+      </StackPanel>
+    </Border>
+  </StackPanel>
+</UserControl>
