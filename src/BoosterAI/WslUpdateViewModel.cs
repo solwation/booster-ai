@@ -172,6 +172,7 @@ public sealed class WslUpdateViewModel : Observable, IDisposable
         _offer = false;
         Failed = failed;
         Text = Loc.Get(key);
+        Progress.SetPhase(Text);
         Details = details.Length <= 2000 ? details : details[..2000] + "…";
         Raise(nameof(CanUpdate));
         Raise(nameof(DismissText));

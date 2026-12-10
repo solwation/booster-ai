@@ -1559,7 +1559,7 @@
   "apt.closeBlocked": "Please wait before quitting BoosterAI: package servicing in {0} is running. You can minimize the app while it finishes.",
   "maintenance.output": "Output",
   "maintenance.output.tip": "Hover for output. Enter or Space pins the view; Esc closes.",
-  "maintenance.output.note": "Live stdout and stderr · recent output kept in a bounded buffer. Scroll up to read earlier lines.",
+  "maintenance.output.note": "Output from the update. Scroll up for earlier lines. Older lines may disappear during a long update.",
   "maintenance.verifying": "Verifying installed WSL version…",
   "maintenance.downloading": "Downloading packages…",
   "maintenance.unpacking": "Unpacking packages…",

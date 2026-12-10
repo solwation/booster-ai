@@ -106,7 +106,7 @@ public sealed class MaintenanceProgress : Observable, IDisposable
         _timer.Start();
     }
     internal void SetPhase(string phase, bool aptPackages = false)
-    { Phase = phase; _phaseBuffer = new(); _aptPackages = aptPackages; }
+    { if (_disposed) return; Phase = phase; _phaseBuffer = new(); _aptPackages = aptPackages; }
     internal void Append(string text, bool error)
     { if (!_disposed) { _buffer.Append(text, error); if (_aptPackages && !error) _phaseBuffer.Append(text, false); } }
     internal void Flush()

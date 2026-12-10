@@ -100,6 +100,7 @@ public sealed class MaintenanceProgressTests
             await vm.UpdateAsync(true); Assert.Equal(2, steps.Calls.Count);
             finish.SetResult(Result("E: network failed", timeout ? -1 : 100, timeout)); await update;
             Assert.True(vm.Failed); Assert.False(vm.Progress.IsBusy); Assert.Contains("network failed", vm.Progress.Output);
+            Assert.Equal(vm.Text, vm.Progress.Phase);
             Assert.Equal(2, steps.Calls.Count);
         }
         finally { finish.TrySetResult(Result(exit: 100)); await update; }
@@ -115,7 +116,8 @@ public sealed class MaintenanceProgressTests
         Action<string, bool>? callback = null;
         steps.Stream = (args, _, output) =>
         {
-            if (args[0] == "--version") return Task.FromResult(Result("WSL version: 2.6.1.0"));
+            if (args[0] == "--version")
+            { Assert.Equal(Loc.Get("maintenance.verifying"), vm.Progress.Phase); return Task.FromResult(Result("WSL version: 2.6.1.0")); }
             callback = output; output("Downloading WSL\rInstalling WSL", false); updating.SetResult(); return finish.Task;
         };
         var update = vm.UpdateAsync(true);
@@ -125,10 +127,10 @@ public sealed class MaintenanceProgressTests
             Assert.Equal("Installing WSL", vm.Progress.Output);
             Assert.Equal(Loc.Get("wslUpdate.updating"), vm.Progress.Phase);
             finish.SetResult(Result()); await update;
-            Assert.False(vm.Failed); Assert.Equal(Loc.Get("maintenance.verifying"), vm.Progress.Phase);
+            Assert.False(vm.Failed); Assert.Equal(vm.Text, vm.Progress.Phase);
             Assert.False(vm.Progress.IsBusy);
-            var saved = vm.Progress.Output; vm.Dispose(); callback!("late failure", true); vm.Progress.Flush();
-            Assert.Equal(saved, vm.Progress.Output);
+            var saved = vm.Progress.Output; var savedPhase = vm.Progress.Phase; vm.Dispose(); callback!("late failure", true); vm.Progress.SetPhase("late phase"); vm.Progress.Flush();
+            Assert.Equal(saved, vm.Progress.Output); Assert.Equal(savedPhase, vm.Progress.Phase);
         }
         finally { finish.TrySetResult(Result()); await update; }
     }

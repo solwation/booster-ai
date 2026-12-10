@@ -140,6 +140,7 @@ public sealed class WslUpdateTests
         await vm.UpdateAsync(true);
         Assert.True(vm.Failed);
         Assert.Equal(Loc.Get("wslUpdate.timeout"), vm.Text);
+        Assert.Equal(vm.Text, vm.Progress.Phase);
     }
 
     [Fact]

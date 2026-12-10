@@ -1559,7 +1559,7 @@
   "apt.closeBlocked": "Vänta med att avsluta BoosterAI: paketuppdateringen i {0} pågår. Du kan minimera appen medan arbetet slutförs.",
   "maintenance.output": "Utdata",
   "maintenance.output.tip": "Hovra för utdata. Enter eller blanksteg fäster vyn; Esc stänger.",
-  "maintenance.output.note": "Löpande stdout och stderr · senaste utdata sparas i begränsad buffert. Rulla upp för att läsa tidigare rader.",
+  "maintenance.output.note": "Utdata från uppdateringen. Rulla upp för tidigare rader. Äldre rader kan försvinna vid en lång körning.",
   "maintenance.verifying": "Kontrollerar installerad WSL-version…",
   "maintenance.downloading": "Hämtar paket…",
   "maintenance.unpacking": "Packar upp paket…",

@@ -128,7 +128,7 @@ public sealed class AptUpdateViewModel : Observable, IDisposable
     private void Result(string status, bool failed, string details = "")
     {
         if (_disposed) return;
-        _offer = false; Failed = failed; Text = Loc.Format("apt." + status, Distro); Details = Trim(details);
+        _offer = false; Failed = failed; Text = Loc.Format("apt." + status, Distro); Progress.SetPhase(Text); Details = Trim(details);
         IsVisible = true; Raise(nameof(CanUpdate)); Raise(nameof(ShowManual)); Raise(nameof(DismissText));
     }
     internal void ShowFake(string phase)
