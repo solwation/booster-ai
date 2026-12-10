@@ -253,6 +253,9 @@ public sealed class UsageDetailTests : IDisposable
             var view = View(window);
             var heads = view.GetVisualDescendants().OfType<TextBlock>().Where(t => t.Classes.Contains("sectionhead") && t.IsEffectivelyVisible)
                 .OrderBy(t => t.TranslatePoint(new Point(0, 0), window)!.Value.Y).Select(t => t.Text ?? "").ToList();
+            var texts = view.GetVisualDescendants().OfType<TextBlock>().Where(text => text.IsEffectivelyVisible).Select(text => text.Text);
+            Assert.Contains("63 % kvar", texts);
+            Assert.Contains("38 % kvar", texts);
             return heads;
         }, setup: vm => vm.ShowSampleUsageHistory());
         Assert.Equal(new[] { "stats.chart.title", "usage.detail.current", "usage.title" }.Select(Loc.Get), heads);
@@ -338,6 +341,20 @@ public sealed class UsageDetailTests : IDisposable
             Assert.False(detail.Tokens!.HasTokens);
             Assert.Equal(Loc.Get("usage.detail.tokens.standard"), detail.TokenContextNote);
         });
+    }
+
+    [Theory]
+    [InlineData(37, true, false, false, "63 % kvar")]
+    [InlineData(99.4, true, false, false, "0,6 % kvar")]
+    [InlineData(105, true, false, false, "0 % kvar")]
+    [InlineData(0, false, false, false, "")]
+    [InlineData(0, true, true, false, "")]
+    [InlineData(100, true, false, true, "")]
+    public void RemainingQuotaUsesOnlyKnownReportedPercentages(double used, bool known, bool absent, bool credits, string expected)
+    {
+        var row = new UsageQuotaRow(new("5 h", known, used, "", "", false, "5 h", absent, credits));
+        Assert.Equal(expected, row.Remaining);
+        Assert.Equal(expected.Length > 0, row.HasRemaining);
     }
 
     [Fact]

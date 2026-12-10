@@ -155,11 +155,20 @@
               <TextBlock Grid.Row="1" Classes="muted caption" Text="{local:T usage.detail.quota.scope}" TextWrapping="Wrap" />
               <TextBlock Grid.Column="1" Classes="muted caption" Text="{Binding LimitAge}" IsVisible="{Binding HasLimitAge}" VerticalAlignment="Center" />
             </Grid>
-            <ItemsControl ItemsSource="{Binding LimitRows}" ItemTemplate="{StaticResource LimitRowTemplate}" IsVisible="{Binding HasLimitRows}"
+            <ItemsControl ItemsSource="{Binding QuotaRows}" IsVisible="{Binding HasLimitRows}"
                           AutomationProperties.Name="{local:T usage.detail.current}">
               <ItemsControl.ItemsPanel>
                 <ItemsPanelTemplate><StackPanel Spacing="7" /></ItemsPanelTemplate>
               </ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="local:UsageQuotaRow">
+                  <Grid ColumnDefinitions="*,Auto" AutomationProperties.Name="{Binding Name}">
+                    <ContentControl Content="{Binding Row}" ContentTemplate="{StaticResource LimitRowTemplate}" />
+                    <TextBlock Grid.Column="1" Classes="caption detail-value" Text="{Binding Remaining}" IsVisible="{Binding HasRemaining}"
+                               VerticalAlignment="Center" Margin="12,0,0,0" />
+                  </Grid>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
             </ItemsControl>
             <StackPanel Spacing="6" DataContext="{Binding Tab}" x:DataType="local:TabViewModel">
               <TextBlock Classes="muted caption" Text="{Binding PeekSpendText}" IsVisible="{Binding HasPeekSpend}" TextWrapping="Wrap" />

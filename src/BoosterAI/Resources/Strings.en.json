@@ -1591,5 +1591,6 @@
   "maintenanceRestart.targetChanged": "The distribution has changed. WSL has not been stopped. Select {0} again before retrying the restart.",
   "usage.detail.quota.scope": "Quotas are shared by the account; a model quota appears only when the agent reports it.",
   "usage.detail.tokens.context": "Token history for the selected model across the account’s working folders.",
-  "usage.detail.tokens.standard": "Choose an explicit model in the tab to show its token history. The default model cannot be identified reliably in older logs."
+  "usage.detail.tokens.standard": "Choose an explicit model in the tab to show its token history. The default model cannot be identified reliably in older logs.",
+  "usage.detail.remaining": "{0}% remaining"
 }

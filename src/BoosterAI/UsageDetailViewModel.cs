@@ -126,7 +126,7 @@ public sealed partial class UsageDetailViewModel : Observable, IDisposable
 
     private void RaiseLimits()
     {
-        foreach (var n in new[] { nameof(LimitRows), nameof(HasLimitRows), nameof(LimitAge), nameof(HasLimitAge), nameof(HasLimitsUnknown) }) Raise(n);
+        foreach (var n in new[] { nameof(LimitRows), nameof(QuotaRows), nameof(HasLimitRows), nameof(LimitAge), nameof(HasLimitAge), nameof(HasLimitsUnknown) }) Raise(n);
     }
 
     private void RaiseChart()

@@ -1591,5 +1591,6 @@
   "maintenanceRestart.targetChanged": "Distributionen har ändrats. WSL har inte stoppats. Välj {0} igen innan du försöker starta om.",
   "usage.detail.quota.scope": "Kvoter delas av kontot; modellkvot visas bara när agenten rapporterar den.",
   "usage.detail.tokens.context": "Tokenhistorik för vald modell över kontots arbetsmappar.",
-  "usage.detail.tokens.standard": "Välj en uttrycklig modell i fliken för att visa dess tokenhistorik. Standardmodellen kan inte identifieras säkert i äldre loggar."
+  "usage.detail.tokens.standard": "Välj en uttrycklig modell i fliken för att visa dess tokenhistorik. Standardmodellen kan inte identifieras säkert i äldre loggar.",
+  "usage.detail.remaining": "{0} % kvar"
 }
