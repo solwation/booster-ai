@@ -33,6 +33,10 @@ public sealed class MaintenanceProgressTests
         Assert.Contains("last stdout", text); Assert.EndsWith("last stderr", text);
         Assert.True(text.Length < 2 * MaintenanceOutput.StreamLimit + 1200);
         Assert.False(AptUpdateLogic.Complete(Result(text))); // exit zero cannot erase an early index failure
+        output.Append("\nE: actual failure\n" + new string('x', 1_000_000), false);
+        output.Append("\nW: later warning\n" + new string('y', 1_000_000), true);
+        Assert.StartsWith("E: actual failure\n", output.Snapshot()); // A later warning cannot displace a fatal diagnostic.
+
     }
 
     [Fact]

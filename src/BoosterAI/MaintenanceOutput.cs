@@ -63,7 +63,7 @@ internal sealed class MaintenanceOutput
                 if (c == '\b') { if (_text.Length > _lineStart) _text.Length--; continue; }
                 if (char.IsControl(c) && c is not '\n' and not '\t') continue;
                 _text.Append(c);
-                if ((c == '\n' || _text.Length - _lineStart == 1000))
+                if (c == '\n' || _text.Length - _lineStart == 1000)
                 {
                     var line = _text.ToString(_lineStart, Math.Min(1000, _text.Length - _lineStart)).TrimEnd('\n');
                     if ((line.StartsWith("E:") || line.StartsWith("W:") || line.StartsWith("Err:")) && Priority(line) >= Priority(Diagnostic)) Diagnostic = line;
