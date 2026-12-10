@@ -8,6 +8,7 @@ public sealed class MaintenanceRestartTests : IDisposable
 {
     private readonly string _root = Path.Combine(Path.GetTempPath(), "bs-maintenance-" + Guid.NewGuid().ToString("N"));
     private readonly MainViewModel _vm;
+    private readonly AppConfig _config;
     private readonly TabSession _session;
     private readonly List<MaintenanceTab> _open = [];
     private readonly WslMaintenanceRestart _restart = new();
@@ -16,14 +17,15 @@ public sealed class MaintenanceRestartTests : IDisposable
     {
         Directory.CreateDirectory(_root);
         ConfigStore.UseFile(Path.Combine(_root, "config.json"));
-        _vm = new(new AppConfig { Notifications = false, Tabs = [new() { Name = "Atlas", Directory = "~/atlas", SubTabs = [new() { Name = "Review", Directory = "~/atlas" }] }] });
+        _config = new AppConfig { Notifications = false, Tabs = [new() { Name = "Atlas", Directory = "~/atlas", SubTabs = [new() { Name = "Review", Directory = "~/atlas" }] }] };
+        _vm = new(_config);
         _session = new TabSession(Path.Combine(_root, "sessions"), DateTime.Now);
         foreach (var row in _vm.Tabs)
         {
             var cfg = row.ToConfig(forLaunch: true);
             row.LaunchedAs = cfg; row.Session = _session; row.Track = _session.NewTrack();
             row.SetState(TabState.Running, null, activity: Activity.Idle);
-            _open.Add(new(row, cfg, _session, row.Track, 1000));
+            _open.Add(new(row, cfg, _session, row.Track!, 1000));
         }
         _restart.Current = () => _open.ToList();
         _restart.StillOpen = _open.Contains;
@@ -227,6 +229,142 @@ public sealed class MaintenanceRestartTests : IDisposable
         Assert.Contains(Loc.Get("maintenanceRestart.oneShot"), _vm.MaintenanceRestart.Details);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DismissEndsFailedLedgerWithoutProcessesAndAllowsANewOffer(bool partial)
+    {
+        _open[0].Config.NonInteractive = true;
+        _open[0].Config.Command = "/deploy-once";
+        _session.SaveTab(_open[0].Track.Id, _open[0].Config);
+        var metadata = Path.Combine(_session.Directory, _open[0].Track.Id + ".tab.json");
+        var before = File.ReadAllText(metadata);
+        if (partial) _restart.Reopen = _ => Task.FromResult("failed");
+        else _restart.Capture = _ => throw new IOException("failed capture");
+        await _restart.RestartAsync(true);
+        Assert.True(_restart.CanRetry);
+        var calls = _calls.Count;
+        _restart.Dismiss();
+        Assert.False(_restart.CanRetry);
+        Assert.Equal(calls, _calls.Count);
+        Assert.Equal(before, File.ReadAllText(metadata));
+        _restart.Offer("Ubuntu");
+        Assert.True(_restart.IsVisible);
+        Assert.True(_restart.CanAct);
+        Assert.Equal(calls, _calls.Count);
+        _restart.Capture = Task.FromResult;
+        _restart.Reopen = t => { _calls.Add("new:" + t.Config.Id); return Task.FromResult(""); };
+        await _restart.RestartAsync(true);
+        Assert.Equal(new[] { "new:" + _open[1].Config.Id }, _calls.Where(c => c.StartsWith("new:")));
+        Assert.False(_restart.CanRetry);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ChangedTargetDuringCaptureOrPersistPreventsShutdown(bool duringPersist)
+    {
+        var stops = 0;
+        var current = _vm.MaintenanceRestart.Current;
+        _vm.MaintenanceRestart.Current = () => current().Take(1).ToList();
+        _vm.ShutdownWsl = () => { stops++; return ""; };
+        if (duringPersist)
+        {
+            _vm.MaintenanceRestart.Capture = Task.FromResult;
+            _vm.MaintenanceRestart.Persist = () => _config.WslDistro = "Debian";
+            _vm.MaintenanceRestart.Offer("Ubuntu");
+            await _vm.MaintenanceRestart.RestartAsync(true);
+        }
+        else
+        {
+            PrepareOneNativeRow();
+            _vm.ShutdownWsl = () => { stops++; return ""; };
+            _vm.MaintenanceCommand = (args, _) =>
+            {
+                Assert.Equal("Ubuntu", args[1]);
+                _config.WslDistro = "Debian";
+                return new(true, false, 0, "BOOSTER_CONVERSATION=11111111-1111-1111-1111-111111111111", TimeSpan.Zero);
+            };
+            await _vm.MaintenanceRestart.RestartAsync(true);
+        }
+        Assert.Equal(0, stops);
+        Assert.True(_vm.MaintenanceRestart.CanRetry);
+        Assert.Contains("Ubuntu", _vm.MaintenanceRestart.Details);
+        await _vm.MaintenanceRestart.RetryAsync();
+        Assert.Equal(0, stops);
+    }
+
+    private void PrepareOneNativeRow()
+    {
+        var row = _open[0].Row;
+        row.ShellPid = 100;
+        row.RefreshInputState(TabLog.Parse("100 start pid=100 starttime=2\n1000 cli-start\n1100 idle\n"), null);
+        File.WriteAllText(Path.Combine(_session.Directory, row.Track!.Id + ".log"), "100 start pid=100 starttime=2\n1000 cli-start\n1100 idle\n");
+        var current = _vm.MaintenanceRestart.Current;
+        _vm.MaintenanceRestart.Current = () => current().Take(1).ToList();
+        _vm.ShutdownWsl = () => "";
+        _vm.RunWslWork = work => Task.FromResult(work());
+        _vm.ProbeWsl = d => WslProbeOutcome.Answered(d, TimeSpan.Zero);
+        _vm.MaintenanceRestart.Offer("Ubuntu");
+    }
+
+    [Fact]
+    public async Task RetryUsesCapturedDistroEvenAfterDirectSettingsChange()
+    {
+        PrepareOneNativeRow();
+        var targets = new List<string>();
+        _vm.MaintenanceCommand = (args, _) =>
+        { targets.Add(args[1]); return new(true, false, 0, "BOOSTER_CONVERSATION=11111111-1111-1111-1111-111111111111", TimeSpan.Zero); };
+        _vm.ProbeWsl = d => { targets.Add(d); return new(WslProbeKind.Error, d, TimeSpan.Zero); };
+        await _vm.MaintenanceRestart.RestartAsync(true);
+        Assert.True(_vm.MaintenanceRestart.CanRetry);
+        _config.WslDistro = "Debian";
+        _vm.ProbeWsl = d => { targets.Add(d); return WslProbeOutcome.Answered(d, TimeSpan.Zero); };
+        _vm.MaintenanceDelay = _ =>
+        {
+            var row = _open[0].Row;
+            File.WriteAllText(Path.Combine(row.Session!.Directory, row.Track!.Id + ".log"), "2000 cli-start\n");
+            return Task.CompletedTask;
+        };
+        await _vm.MaintenanceRestart.RetryAsync();
+        Assert.False(_vm.MaintenanceRestart.CanRetry);
+        Assert.All(targets, d => Assert.Equal("Ubuntu", d));
+        var request = Assert.Single(TestTerminal.Requests, r => r.Tabs.Any(t => t.Id == _open[0].Row.Id));
+        Assert.Equal("Ubuntu", request.Config.WslDistro);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ExactIdStaysDurableUntilVerifiedIncludingRetry(bool fails)
+    {
+        PrepareOneNativeRow();
+        const string id = "11111111-1111-1111-1111-111111111111";
+        _vm.MaintenanceCommand = (_, _) => new(true, false, 0, "BOOSTER_CONVERSATION=" + id, TimeSpan.Zero);
+        var row = _open[0].Row;
+        TabConfig Metadata() => System.Text.Json.JsonSerializer.Deserialize<TabConfig>(File.ReadAllText(Path.Combine(row.Session!.Directory, row.Track!.Id + ".tab.json")))!;
+        _vm.MaintenanceDelay = _ =>
+        {
+            Assert.Equal(id, Metadata().ResumeSession);
+            if (fails) File.WriteAllText(Path.Combine(row.Session!.Directory, row.Track!.Id + ".log"), "2000 cli-start\n2100 cli-exit rc=1\n");
+            return Task.CompletedTask;
+        };
+        await _vm.MaintenanceRestart.RestartAsync(true);
+        Assert.True(_vm.MaintenanceRestart.CanRetry);
+        Assert.Equal(id, Metadata().ResumeSession);
+        Assert.Null(row.LaunchedAs!.ResumeSession);
+        _vm.MaintenanceDelay = _ =>
+        {
+            Assert.Equal(id, Metadata().ResumeSession);
+            File.WriteAllText(Path.Combine(row.Session!.Directory, row.Track!.Id + ".log"), "3000 cli-start\n");
+            return Task.CompletedTask;
+        };
+        await _vm.MaintenanceRestart.RetryAsync();
+        Assert.False(_vm.MaintenanceRestart.CanRetry);
+        Assert.Null(Metadata().ResumeSession);
+        Assert.Equal(fails ? 2 : 1, TestTerminal.Requests.Count(r => r.Tabs.Any(t => t.Id == row.Id)));
+    }
+
     [Fact]
     public async Task ProbeFailureRetriesRecoveryAndNeverStopsTwice()
     {
@@ -342,7 +480,25 @@ public sealed class MaintenanceRestartTests : IDisposable
         Assert.All(_open, t => Assert.NotSame(t.Track, t.Row.Track));
         Assert.All(_open, t => Assert.Null(t.Row.LaunchedAs!.ResumeSession));
         Assert.All(_open, t => Assert.Equal(t.Config.Id, t.Row.Id));
-        Assert.Equal(2, TestTerminal.Requests.Count(r => r.Config.Tabs.Any(t => ids.Contains(t.ResumeSession))));
+        Assert.Equal(2, TestTerminal.Requests.Count(r => r.Config.Tabs.Any(t => ids.Contains(t.ResumeSession) && _open.Any(own => own.Row.Id == t.Id))));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void FinishedOpenCliIsIdleInRealAdapterUnlessAQuestionRemains(bool oneShot)
+    {
+        var t = _open[0];
+        if (oneShot) { t.Row.Command = "/deploy-once"; t.Row.NonInteractive = true; t.Row.LaunchedAs = t.Row.ToConfig(forLaunch: true); }
+        var text = "100 start pid=100 starttime=2\n1000 cli-start\n1100 cli-exit rc=0\n";
+        t.Row.RefreshInputState(TabLog.Parse(text), null);
+        t.Row.SetState(TabState.CliExited, 0, activity: Activity.Unknown);
+        File.WriteAllText(Path.Combine(_session.Directory, t.Track.Id + ".log"), text);
+        var current = _vm.MaintenanceRestart.Current().First();
+        Assert.True(_vm.MaintenanceRestart.Idle(current));
+        File.WriteAllText(Path.Combine(_session.Directory, TabChannel.EventsFile(t.Track.Id)),
+            "{\"v\":1,\"kind\":\"question\",\"id\":\"q1\",\"text\":\"Choose\",\"at\":2000,\"options\":[\"Yes\",\"No\"]}\n");
+        Assert.False(_vm.MaintenanceRestart.Idle(current));
     }
 
     [Fact]

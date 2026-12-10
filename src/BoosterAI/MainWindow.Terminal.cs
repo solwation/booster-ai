@@ -68,11 +68,13 @@ public partial class MainWindow
     private void SetUpTerminalView()
     {
         var maintenanceShells = new List<(int Index, TerminalViewModel Model)>();
+        var maintenanceDistro = "";
         _vm.MaintenanceRestart.ExternalIdle = () => !_panes.Any(m => m?.Shell == PaneShell.WSL);
         _vm.MaintenanceRestart.ShellNames = () => _panes.Any(m => m?.Shell == PaneShell.WSL) ? Loc.Get("maintenanceRestart.shells") : "";
         _vm.MaintenanceRestart.Persist = () =>
         {
             _vm.Save();
+            maintenanceDistro = _vm.MaintenanceRestart.Distro;
             maintenanceShells = _panes.Select((m, i) => (Index: i, Model: m)).Where(p => p.Model?.Shell == PaneShell.WSL)
                 .Select(p => (p.Index, p.Model!)).ToList();
         };
@@ -84,7 +86,7 @@ public partial class MainWindow
                 if (index < _panes.Count && ReferenceEquals(_panes[index], model))
                 {
                     model.Dispose();
-                    _panes[index] = MaintenanceReopenShell(PaneShell.WSL, _vm.WslDistro);
+                    _panes[index] = MaintenanceReopenShell(PaneShell.WSL, maintenanceDistro);
                     TerminalPage.UpdatePane(index, _panes[index], TerminalTabs(), InactiveTerminalTabs(TerminalTabs()));
                     if (!_panes[index]!.ShellStarted) failed.Add((index, _panes[index]!));
                 }

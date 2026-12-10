@@ -1587,5 +1587,6 @@
   "maintenanceRestart.shells": "Open WSL shells in panes",
   "wslUpdate.windowsReboot": "WSL has been updated. Windows needs to restart; restarting WSL does not replace this.",
   "maintenanceRestart.manual": "WSL answers. One-shot tabs remain stopped. Start them manually if you want to run their commands again.",
-  "maintenanceRestart.oneShot": "The one-shot command has not been resumed or rerun. The tab remains stopped; a new run requires a manual start."
+  "maintenanceRestart.oneShot": "The one-shot command has not been resumed or rerun. The tab remains stopped; a new run requires a manual start.",
+  "maintenanceRestart.targetChanged": "The distribution has changed. WSL has not been stopped. Select {0} again before retrying the restart."
 }

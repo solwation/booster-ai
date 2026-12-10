@@ -50,6 +50,42 @@ public sealed class TerminalPanePickerTests : IDisposable
     }
 
     [Fact]
+    public void MaintenanceShellRetryKeepsCapturedDistributionAfterSettingsChange()
+    {
+        UiSession.Run(() =>
+        {
+            var cfg = new AppConfig { Tabs = [new() { Name = "Atlas" }] };
+            var vm = new MainViewModel(cfg);
+            var row = vm.Tabs[0];
+            row.Track = new TabTrack("/s/lib.sh", "/s", "tab1");
+            row.SetState(TabState.Running, null);
+            var window = new MainWindow(vm) { Width = 1600, Height = 960 };
+            window.Show();
+            try
+            {
+                window.OpenTerminalView(row);
+                window.ShowPaneShell(0, PaneShell.WSL, sample: true);
+                vm.MaintenanceRestart.Offer("Ubuntu");
+                vm.MaintenanceRestart.Persist();
+                cfg.WslDistro = "Debian";
+                var targets = new List<string>();
+                window.MaintenanceReopenShell = (shell, distro) =>
+                {
+                    targets.Add(distro);
+                    var result = TerminalViewModel.ForShell(shell, distro, sample: true);
+                    if (targets.Count == 1) result.ShellStartError = "synthetic failure";
+                    return result;
+                };
+                Assert.NotEmpty(vm.MaintenanceRestart.RestoreShells());
+                cfg.WslDistro = "Fedora";
+                Assert.Empty(vm.MaintenanceRestart.RestoreShells());
+                Assert.Equal(new[] { "Ubuntu", "Ubuntu" }, targets);
+            }
+            finally { window.Close(); }
+        });
+    }
+
+    [Fact]
     public void MaintenanceRetriesOnlyFailedShellPaneAndPreservesNativeFocus()
     {
         UiSession.Run(() =>

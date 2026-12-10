@@ -1587,5 +1587,6 @@
   "maintenanceRestart.shells": "Öppna WSL-terminaler i panelerna",
   "wslUpdate.windowsReboot": "WSL har uppdaterats. Windows behöver startas om; en WSL-omstart ersätter inte detta.",
   "maintenanceRestart.manual": "WSL svarar. Engångsflikarna förblir stoppade. Starta dem manuellt om du vill köra kommandona igen.",
-  "maintenanceRestart.oneShot": "Engångskommandot har inte återupptagits eller körts om. Fliken förblir stoppad; en ny körning kräver manuell start."
+  "maintenanceRestart.oneShot": "Engångskommandot har inte återupptagits eller körts om. Fliken förblir stoppad; en ny körning kräver manuell start.",
+  "maintenanceRestart.targetChanged": "Distributionen har ändrats. WSL har inte stoppats. Välj {0} igen innan du försöker starta om."
 }

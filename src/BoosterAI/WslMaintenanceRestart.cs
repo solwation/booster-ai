@@ -10,6 +10,7 @@ public sealed class WslMaintenanceRestart : Observable, IDisposable
     private DispatcherTimer? _timer;
     private IReadOnlyList<MaintenanceTab> _saved = [];
     private readonly List<string> _manual = [];
+    internal Func<string, bool> TargetUnchanged { get; set; } = _ => true;
     internal Func<bool> MayStart { get; set; } = () => true;
     internal Func<IReadOnlyList<MaintenanceTab>> Current { get; set; } = () => [];
     internal Func<MaintenanceTab, bool> StillOpen { get; set; } = _ => true;
@@ -30,7 +31,21 @@ public sealed class WslMaintenanceRestart : Observable, IDisposable
     public bool IsBusy { get => _busy; private set { if (Set(ref _busy, value)) { Raise(nameof(CanAct)); Raise(nameof(CanRetry)); Raise(nameof(CanClose)); } } }
     public bool IsWaiting { get => _waiting; private set { if (Set(ref _waiting, value)) { Raise(nameof(CanAct)); Raise(nameof(CanClose)); } } }
     public bool CanClose => !IsBusy && !IsWaiting;
-    public void Dismiss() { if (CanClose) IsVisible = false; }
+    public void Dismiss()
+    {
+        if (!CanClose) return;
+        IsVisible = false;
+        _retry = _stopped = false;
+        _saved = [];
+        _manual.Clear();
+        Raise(nameof(CanRetry)); Raise(nameof(CanAct));
+    }
+    private bool CheckTarget()
+    {
+        if (TargetUnchanged(Distro)) return true;
+        Failure(Loc.Format("maintenanceRestart.targetChanged", Distro));
+        return false;
+    }
     public bool CanAct => !IsBusy && !IsWaiting && !_stopped;
     public bool CanRetry => !IsBusy && _retry;
     public string Text { get => _text; private set => Set(ref _text, value); }
@@ -53,6 +68,7 @@ public sealed class WslMaintenanceRestart : Observable, IDisposable
     internal void Wait(bool confirmed)
     {
         if (!confirmed || !IsVisible || !CanAct || !MayStart() || _disposed) return;
+        if (!CheckTarget()) return;
         IsWaiting = true;
         Text = Loc.Get("maintenanceRestart.waiting");
         _timer ??= new DispatcherTimer(TimeSpan.FromSeconds(2), DispatcherPriority.Background, (_, _) => _ = TickAsync());
@@ -66,11 +82,16 @@ public sealed class WslMaintenanceRestart : Observable, IDisposable
         IsWaiting = false;
         Text = Loc.Format("maintenanceRestart.offer", Distro);
     }
-    internal Task TickAsync() => IsWaiting && !IsBusy && MayStart() && ExternalIdle() && Current().All(Idle) ? RestartAsync(true, true) : Task.CompletedTask;
+    internal Task TickAsync()
+    {
+        if (IsWaiting && !IsBusy && !CheckTarget()) return Task.CompletedTask;
+        return IsWaiting && !IsBusy && MayStart() && ExternalIdle() && Current().All(Idle) ? RestartAsync(true, true) : Task.CompletedTask;
+    }
 
     internal async Task RestartAsync(bool confirmed, bool whenIdle = false)
     {
         if (!confirmed || !IsVisible || IsBusy || _disposed || !MayStart() || _stopped || whenIdle && !IsWaiting) return;
+        if (!CheckTarget()) return;
         IsBusy = true;
         LockStarts(true);
         try
@@ -83,16 +104,17 @@ public sealed class WslMaintenanceRestart : Observable, IDisposable
             {
                 if (!StillOpen(tab)) continue;
                 saved.Add(await Capture(tab));
-                if (_disposed || whenIdle && !IsWaiting) return;
+                if (_disposed || whenIdle && !IsWaiting || !CheckTarget()) return;
             }
             var finalIdle = !whenIdle || await FinalIdle(saved.Where(StillOpen).ToList());
-            if (_disposed || whenIdle && !IsWaiting) return;
+            if (_disposed || whenIdle && !IsWaiting || !CheckTarget()) return;
             if (!finalIdle) { Text = Loc.Get("maintenanceRestart.waiting"); return; }
             // Capture can block. Never rely on the idle state that originally released the queue.
             if (whenIdle && (!ExternalIdle() || !Current().All(Idle) || Current().Any(t => !saved.Any(s => s.Row == t.Row))))
             { Text = Loc.Get("maintenanceRestart.waiting"); return; }
             _saved = saved.Where(StillOpen).ToList();
             Persist(); // configurations, pane identities/layout and focus are durable before the destructive step
+            if (!CheckTarget()) return; // Save can import changed settings from another instance.
             _timer?.Stop();
             IsWaiting = false;
             Text = Loc.Get("maintenanceRestart.stopping");
