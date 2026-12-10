@@ -24,12 +24,15 @@
   </ItemGroup>
   <ItemGroup>
     <EmbeddedResource Include="Resources/Strings.*.json" WithCulture="false" />
+    <EmbeddedResource Include="Resources/pane-shell.py" LogicalName="pane-shell.py" />
+    <EmbeddedResource Include="../../assets/licenses/MiniPty.txt" LogicalName="Licenses.MiniPty.txt" />
     <EmbeddedResource Include="Resources/usage-statistics.py" LogicalName="usage-statistics.py" />
     <EmbeddedResource Include="../../assets/sounds/*.wav" LogicalName="Sounds.%(Filename)%(Extension)" />
     <!-- What's new (#252) works offline from the release data of the build; screenshots load from Pages and are cached. -->
     <EmbeddedResource Include="../../docs/releases.json" LogicalName="releases.json" />
   </ItemGroup>
   <ItemGroup>
+    <PackageReference Include="MiniPty" Version="1.7.1" />
     <PackageReference Include="Avalonia" Version="11.3.22" />
     <PackageReference Include="Avalonia.Desktop" Version="11.3.22" />
     <PackageReference Include="Avalonia.Headless" Version="11.3.22" />

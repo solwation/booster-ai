@@ -113,6 +113,8 @@ public sealed class TerminalEmulator
     public int Rows { get; private set; }
     public int CursorX => _x;
     public int CursorY => _y;
+    // A standalone PTY needs terminal reports. Mirrored tabs have a separate terminal that replies for them.
+    internal event Action<string>? Reply;
     public bool CursorVisible { get; private set; } = true;
     public bool AltScreen => _screen == _alt;
     /// <summary>DECCKM (CSI ?1h): arrow keys send ESC O A instead of ESC [ A.</summary>
@@ -578,6 +580,9 @@ public sealed class TerminalEmulator
             case 'd': MoveTo(n - 1, _x, keepOrigin: false); break;
             case 'g': if (Arg0(p, 0) == 3) Array.Fill(_tabs, false); else if (Arg0(p, 0) == 0 && _x < Cols) _tabs[_x] = false; break;
             case 'h' or 'l': foreach (var mode in p) { if (mode[0] == 4) Insert = c == 'h'; } break;
+            case 'n' when n == 6: Reply?.Invoke(FormattableString.Invariant($"\x1b[{_y + 1};{Math.Min(_x + 1, Cols)}R")); break;
+            case 'n' when n == 5: Reply?.Invoke("\x1b[0n"); break;
+            case 'c' when Arg0(p, 0) == 0: Reply?.Invoke("\x1b[?1;2c"); break;
             case 'm': Sgr(p); break;
             case 'r':
                 {

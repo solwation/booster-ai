@@ -72,6 +72,7 @@ public partial class MainWindow
         TerminalPage.BackRequested += CloseTerminalView;
         TerminalPage.SwitchRequested += tab => SwitchPaneTab(0, tab);
         TerminalPage.PaneSwitchRequested += SwitchPaneTab;
+        TerminalPage.ShellRequested += (index, shell, restart) => ShowPaneShell(index, shell, restart);
         TerminalPage.PaneClearRequested += ClearPaneTab;
         TerminalPage.PaneStartInactiveRequested += StartInactiveTabInPane;
         TerminalPage.PaneTabsRefreshRequested += RefreshTerminalTabPickers;
@@ -128,7 +129,7 @@ public partial class MainWindow
         {
             var owns = OwnsTerminalSize;
             foreach (var m in _panes)
-                if (m is not null) m.OwnsSize = owns;
+                if (m is { IsShell: false }) m.OwnsSize = owns;
             TerminalPage.ResendSize();
         }
         else if (e.PropertyName == nameof(MainViewModel.TerminalLayout))
@@ -183,7 +184,7 @@ public partial class MainWindow
             return;
         }
         var current = TerminalViewTab;
-        if (current is null && !MainPage.IsVisible) return;
+        if (current is null && !MainPage.IsVisible && TerminalModel?.IsShell != true) return;
         if (TerminalInput.StepTab(_vm.Tabs, current, step, t => t.HasOpenTerminal) is { } next) OpenTerminalView(next, (TerminalViewModel?)null);
         else if (_terminalOpen) CloseTerminalView();
     }
@@ -412,7 +413,7 @@ public partial class MainWindow
         {
             var focusTab = (_focusedPane >= 0 && _focusedPane < _panes.Count ? _panes[_focusedPane]?.Tab : null)
                 ?? _panes.FirstOrDefault(m => m?.Tab is not null)?.Tab;
-            if (focusTab is not null)
+            if (focusTab is not null && !_panes.Any(m => m?.IsShell == true))
             {
                 var existingByTab = new Dictionary<TabViewModel, TerminalViewModel>();
                 foreach (var m in _panes)
@@ -460,7 +461,7 @@ public partial class MainWindow
             }
             else
             {
-                var shown = new HashSet<TabViewModel>();
+                var shown = _panes.Select(m => m?.Tab).OfType<TabViewModel>().ToHashSet();
                 while (_panes.Count < newCount)
                 {
                     TabViewModel? next = null;
@@ -535,6 +536,18 @@ public partial class MainWindow
         TerminalPage.ResendPaneSize(paneIndex);
         TerminalPage.SetFocusedPane(paneIndex, focusKeyboard: true);
         PersistTerminalPaneTabs();
+    }
+
+    internal void ShowPaneShell(int index, PaneShell shell, bool restart = false, bool sample = false)
+    {
+        if (!_terminalOpen || index < 0 || index >= _panes.Count || (!restart && _panes[index]?.Shell == shell)) return;
+        _panes[index]?.Dispose();
+        _panes[index] = TerminalViewModel.ForShell(shell, sample);
+        _focusedPane = index;
+        var active = TerminalTabs();
+        TerminalPage.ShowLayout(_effectiveLayout, _vm.TerminalLayout, _panes, index, active, InactiveTerminalTabs(active));
+        PersistTerminalPaneTabs(clearedSlot: index);
+        Dispatcher.UIThread.Post(TerminalPage.FocusTerminal, DispatcherPriority.Loaded);
     }
 
     /// <summary>Clears pane <paramref name="paneIndex"/> to an empty pane without closing its tab (#416).</summary>

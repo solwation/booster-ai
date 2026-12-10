@@ -86,6 +86,7 @@ public partial class TerminalPaneView : UserControl
     internal event Action<TerminalPaneView>? FocusRequested;
     internal event Action<TerminalPaneView, TabViewModel>? SwitchRequested;
     internal event Action<TerminalPaneView>? ClearRequested;
+    internal event Action<int, PaneShell, bool>? ShellRequested;
     internal event Action<TerminalPaneView, TabViewModel>? StartInactiveRequested;
     internal event Action<TerminalPaneView>? TabsRefreshRequested;
     internal event Action<TerminalPaneView, TabViewModel>? ChangeRequested;
@@ -105,13 +106,20 @@ public partial class TerminalPaneView : UserControl
         Canvas.Model = model;
         _sized = default;
         var hasModel = model is not null;
-        TitleColor.IsVisible = hasModel;
-        AgentButton.IsVisible = hasModel;
-        MoreButton.IsVisible = hasModel;
-        UsageSlot.IsVisible = hasModel;
+        TitleColor.IsVisible = model?.Tab is not null;
+        AgentButton.IsVisible = model?.Tab is not null;
+        MoreButton.IsVisible = model?.Tab is not null;
+        UsageSlot.IsVisible = model?.Tab is not null;
         EmptyState.IsVisible = !hasModel;
         // #406: quiet at rest when a tab is shown (only its name appears beside the colour stripe); empty panes keep the frame visible so the picker stands out.
         TabSwitch.Classes.Set("quiet", hasModel);
+        _picking = true;
+        try
+        {
+            ShellSwitch.ItemsSource = model?.IsShell == true ? PaneShellSession.Choices : null;
+            ShellSwitch.SelectedItem = model?.Shell;
+        }
+        finally { _picking = false; }
         UpdateTabs(tabs, inactiveTabs);
         if (model is not null)
         {
@@ -127,7 +135,8 @@ public partial class TerminalPaneView : UserControl
         {
             var choices = _single ? PaneTabChoice.BuildChoices(tabs, [], includeEmpty: false) : PaneTabChoice.BuildChoices(tabs, inactiveTabs ?? []);
             TabSwitch.ItemsSource = choices;
-            TabSwitch.SelectedItem = _model?.Tab is { } current ? choices.FirstOrDefault(c => c.Tab == current) : null;
+            TabSwitch.SelectedItem = _model?.Tab is { } current ? choices.FirstOrDefault(c => c.Tab == current)
+                : _model?.IsShell == true ? choices.First(c => c.IsShell) : null;
         }
         finally { _switching = false; }
     }
@@ -196,6 +205,8 @@ public partial class TerminalPaneView : UserControl
         ReferenceEquals(v, Canvas) || Canvas.IsVisualAncestorOf(v)
         || ReferenceEquals(v, TabSwitch) || TabSwitch.IsVisualAncestorOf(v)
         || ReferenceEquals(v, AgentButton) || AgentButton.IsVisualAncestorOf(v)
+        || ReferenceEquals(v, ShellSwitch) || ShellSwitch.IsVisualAncestorOf(v)
+        || ReferenceEquals(v, ShellRestart) || ShellRestart.IsVisualAncestorOf(v)
         || ReferenceEquals(v, RestartButton) || RestartButton.IsVisualAncestorOf(v)
         || ReferenceEquals(v, MoreButton) || MoreButton.IsVisualAncestorOf(v)
         || ReferenceEquals(v, QuestionButton) || QuestionButton.IsVisualAncestorOf(v)
@@ -206,6 +217,11 @@ public partial class TerminalPaneView : UserControl
     private void OnSwitch(object? sender, SelectionChangedEventArgs e)
     {
         if (_switching || TabSwitch.SelectedItem is not PaneTabChoice choice || !choice.IsSelectable) return;
+        if (choice.IsShell)
+        {
+            if (_model?.IsShell != true) ShellRequested?.Invoke(PaneIndex, PaneShellSession.Choices[0], false);
+            return;
+        }
         if (choice.IsEmpty)
         {
             if (_model is null)
@@ -334,6 +350,11 @@ public partial class TerminalPaneView : UserControl
 
     internal void OpenAgentMenu()
     {
+        if (_model?.IsShell == true)
+        {
+            ShellSwitch.IsDropDownOpen = true;
+            return;
+        }
         if (_model?.Tab is null) return;
         AgentButton.Flyout?.ShowAt(AgentButton);
     }
@@ -381,9 +402,16 @@ public partial class TerminalPaneView : UserControl
         return changed;
     }
 
+    private void OnShellPicked(object? sender, SelectionChangedEventArgs e)
+    {
+        if (!_picking && _model?.Shell is { } current && ShellSwitch.SelectedItem is PaneShell shell && current != shell)
+            ShellRequested?.Invoke(PaneIndex, shell, false);
+    }
+
     private void OnRestart(object? sender, RoutedEventArgs e)
     {
-        if (_model?.Tab is { } tab) RestartRequested?.Invoke(this, tab);
+        if (_model?.Shell is { } shell) ShellRequested?.Invoke(PaneIndex, shell, true);
+        else if (_model?.Tab is { } tab) RestartRequested?.Invoke(this, tab);
     }
 
     private void OnOpenInTerminal(object? sender, RoutedEventArgs e)
@@ -398,7 +426,7 @@ public partial class TerminalPaneView : UserControl
 /// </summary>
 public sealed class PaneTabChoice
 {
-    public enum Kind { Active, Empty, Divider, Inactive }
+    public enum Kind { Active, Shell, Empty, Divider, Inactive }
 
     public Kind ItemKind { get; init; }
     public TabViewModel? Tab { get; init; }
@@ -406,6 +434,8 @@ public sealed class PaneTabChoice
     public Avalonia.Media.IBrush ColorBrush { get; init; } = Avalonia.Media.Brushes.Transparent;
     public bool IsTab => Tab is not null;
     public bool IsActive => ItemKind == Kind.Active;
+    public bool IsShell => ItemKind == Kind.Shell;
+    public bool IsSpecial => IsShell || IsEmpty;
     public bool IsEmpty => ItemKind == Kind.Empty;
     public bool IsDivider => ItemKind == Kind.Divider;
     public bool IsInactive => ItemKind == Kind.Inactive;
@@ -419,6 +449,7 @@ public sealed class PaneTabChoice
         var list = new List<PaneTabChoice>(activeTabs.Count + inactiveTabs.Count + 2);
         foreach (var tab in activeTabs)
             list.Add(new PaneTabChoice { ItemKind = Kind.Active, Tab = tab, Name = tab.Name, ColorBrush = tab.GroupColorBrush });
+        list.Add(new PaneTabChoice { ItemKind = Kind.Shell, Name = Loc.Get("terminal.pane.shell") });
         if (includeEmpty) list.Add(new PaneTabChoice { ItemKind = Kind.Empty, Name = Loc.Get("terminal.pane.empty.pick") });
         if (inactiveTabs.Count > 0)
         {

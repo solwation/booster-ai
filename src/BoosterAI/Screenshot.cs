@@ -499,6 +499,7 @@ internal static class Screenshot
                 var variant = 0;
                 var sampleLoading = which is "loading" or "starting" ? "starting" : which is "restarting" or "updating" ? which : null;
                 termWindow.OpenTerminalView(termTab, t => TerminalViewModel.Sample(t, noMirror: which == "nomirror", recordedBytes, sampleVariant: variant++, cols: sampleCols, loading: sampleLoading));
+                if (which == "shell") termWindow.ShowPaneShell(0, PaneShellSession.Choices[0], sample: true);
                 if (Value(termArgs, "--fake-auto-layout") is { } autoLayout) termWindow.ShowSampleAutoLayout(autoLayout);
             }
             // --fake-paste-notice (#396): the notice of a paste that sent nothing, as for an image pasted into an aider tab.

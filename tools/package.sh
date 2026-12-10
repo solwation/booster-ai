@@ -33,6 +33,7 @@ cp dist/win-x64/BoosterAI.exe "$installer" "$win/"
 mkdir -p "$win/licenses/agent-icons"
 cp assets/agents/LICENSE-*.txt assets/agents/README.md "$win/licenses/agent-icons/"
 mkdir -p "$win/licenses/fonts"
+cp assets/licenses/MiniPty.txt "$win/licenses/"
 cp assets/fonts/OFL.txt assets/fonts/LICENSE-BoosterAISymbols.txt "$win/licenses/fonts/"
 (cd dist/stage && python3 -m zipfile -c "$out/BoosterAI-$ver-win-x64.zip" "BoosterAI-$ver-win-x64")
 
@@ -48,6 +49,7 @@ cp dist/linux-x64/BoosterAI tools/install-linux.sh assets/boosterai.svg assets/b
 mkdir -p "$lin/licenses/agent-icons"
 cp assets/agents/LICENSE-*.txt assets/agents/README.md "$lin/licenses/agent-icons/"
 mkdir -p "$lin/licenses/fonts"
+cp assets/licenses/MiniPty.txt "$lin/licenses/"
 cp assets/fonts/OFL.txt assets/fonts/LICENSE-BoosterAISymbols.txt "$lin/licenses/fonts/"
 chmod 755 "$lin/BoosterAI" "$lin/install-linux.sh"
 tar -C dist/stage -czf "$out/BoosterAI-$ver-linux-x64.tar.gz" "BoosterAI-$ver-linux-x64"

@@ -75,6 +75,7 @@ public partial class TerminalView : UserControl
     internal event Action<TabViewModel>? SwitchRequested;
     internal event Action<int, TabViewModel>? PaneSwitchRequested;
     internal event Action<int>? PaneClearRequested;
+    internal event Action<int, PaneShell, bool>? ShellRequested;
     internal event Action<int, TabViewModel>? PaneStartInactiveRequested;
     internal event Action? PaneTabsRefreshRequested;
     /// <summary>The previous (-1) or next (+1) tab with a terminal was asked for by its shortcut (1-pane mode).</summary>
@@ -224,6 +225,7 @@ public partial class TerminalView : UserControl
                 if (_effectiveLayout.IsMulti) PaneSwitchRequested?.Invoke(p.PaneIndex, tab);
                 else SwitchRequested?.Invoke(tab);
             };
+            pane.ShellRequested += (index, shell, restart) => ShellRequested?.Invoke(index, shell, restart);
             pane.ClearRequested += p => PaneClearRequested?.Invoke(p.PaneIndex);
             pane.StartInactiveRequested += (p, tab) => PaneStartInactiveRequested?.Invoke(p.PaneIndex, tab);
             pane.TabsRefreshRequested += _ => PaneTabsRefreshRequested?.Invoke();

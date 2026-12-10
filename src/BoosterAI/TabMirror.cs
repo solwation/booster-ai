@@ -168,10 +168,12 @@ public sealed class TabMirror(string directory, string id) : IDisposable
     /// Pasted text: line breaks become CR, as a terminal sends them. <paramref name="bracketed"/>: the CLI turned bracketed paste on
     /// (ESC [?2004h), so the text goes between ESC [200~ and ESC [201~, without an end marker of its own that would end it early.
     /// </summary>
-    public bool Paste(string text, bool bracketed)
+    public bool Paste(string text, bool bracketed) => SendText(PasteText(text, bracketed));
+
+    internal static string PasteText(string text, bool bracketed)
     {
         text = text.Replace("\r\n", "\r").Replace('\n', '\r');
-        return SendText(bracketed ? TerminalKeys.PasteStart + text.Replace(TerminalKeys.PasteEnd, "") + TerminalKeys.PasteEnd : text);
+        return bracketed ? TerminalKeys.PasteStart + text.Replace(TerminalKeys.PasteEnd, "") + TerminalKeys.PasteEnd : text;
     }
 
     /// <summary>

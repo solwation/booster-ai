@@ -77,10 +77,34 @@ public sealed class TerminalViewModel : Observable, IDisposable
     public static TerminalViewModel Preview(TabViewModel tab) =>
         new(tab, () => tab.Session is { } session && tab.TrackId is { } id ? session.Mirror(id) : null, scrollback: 0);
 
+    internal PaneShell? Shell { get; private init; }
+    private PaneShellSession? _shellSession;
+    public bool IsShell => Shell.HasValue;
+
+    internal static TerminalViewModel ForShell(PaneShell shell, bool sample = false)
+    {
+        var model = new TerminalViewModel(null, () => null) { Shell = shell, _ownsSize = true, IsLive = true, _sample = sample };
+        if (sample)
+        {
+            model.Emulator.Feed(shell is PaneShell.Bash or PaneShell.WSL ? "demo@workstation:~$ pwd\r\n/home/demo\r\ndemo@workstation:~$ " : @"C:\Users\Demo>");
+            return model;
+        }
+        try
+        {
+            model._shellSession = PaneShellSession.Start(shell);
+            model.Emulator.Reply += reply => model._shellSession?.Send(reply);
+        }
+        catch (Exception e) when (e is IOException or System.ComponentModel.Win32Exception or InvalidOperationException or NotSupportedException or UnauthorizedAccessException)
+        {
+            model.Emulator.Feed(Loc.Format("terminal.shell.failure", shell, e.Message));
+        }
+        return model;
+    }
+
     public TabViewModel? Tab { get; }
     public TerminalEmulator Emulator { get; }
 
-    public string Title => Tab?.Name.Trim() ?? "";
+    public string Title => IsShell ? Loc.Get("terminal.pane.shell") : Tab?.Name.Trim() ?? "";
     public string AgentText => Tab is null ? "" : Loc.Display("llm", Tab.Llm);
 
     /// <summary>The agent's name beside its icon in the header (#392); the same word as the main window's Agent list.</summary>
@@ -285,7 +309,7 @@ public sealed class TerminalViewModel : Observable, IDisposable
     }
 
     /// <summary>The tab has a mirror the view follows (false: an older tab-lib.sh, no bs_pty, or no CLI running).</summary>
-    public bool HasMirror => _mirror is not null || _sample;
+    public bool HasMirror => _mirror is not null || _sample || IsShell;
     private bool _sample;
 
     /// <summary>
@@ -379,7 +403,17 @@ public sealed class TerminalViewModel : Observable, IDisposable
 
     private void SendSize()
     {
-        if (!_ownsSize || _mirror is null || _wantSize is not { } size || _sentSize == size) return;
+        if (!_ownsSize || _wantSize is not { } size || _sentSize == size) return;
+        if (IsShell)
+        {
+            _sentSize = size;
+            var cols = Math.Min(size.Cols, 4000);
+            var rows = Math.Min(size.Rows, 1000);
+            Emulator.Resize(cols, rows);
+            _shellSession?.Resize(cols, rows);
+            return;
+        }
+        if (_mirror is null) return;
         _sentSize = size;
         _mirror.SetSize(Math.Min(size.Cols, 4000), Math.Min(size.Rows, 1000));
     }
@@ -394,7 +428,13 @@ public sealed class TerminalViewModel : Observable, IDisposable
     /// <summary>Keys for the CLI (already encoded, <see cref="TerminalInput"/>).</summary>
     public void Send(string keys)
     {
-        if (_mirror is null || keys.Length == 0) return;
+        if (keys.Length == 0) return;
+        if (IsShell)
+        {
+            if (_shellSession?.Send(keys) == true) Sent();
+            return;
+        }
+        if (_mirror is null) return;
         _mirror.SendText(keys);
         Sent();
     }
@@ -402,9 +442,7 @@ public sealed class TerminalViewModel : Observable, IDisposable
     /// <summary>Pasted text, bracketed when the CLI turned bracketed paste on (mode 2004).</summary>
     public void Paste(string text)
     {
-        if (_mirror is null || text.Length == 0) return;
-        _mirror.Paste(text, Emulator.BracketedPaste);
-        Sent();
+        if (text.Length > 0) Send(TabMirror.PasteText(text, Emulator.BracketedPaste));
     }
 
     /// <summary>How the tab's agent takes a clipboard image (#396).</summary>
@@ -475,6 +513,19 @@ public sealed class TerminalViewModel : Observable, IDisposable
     public bool Poll()
     {
         if (_disposed || _sample) return false;
+        if (IsShell)
+        {
+            if (_shellSession is null) return false;
+            var before = Emulator.Version;
+            _shellSession.Poll(Emulator);
+            if (_shellSession.Ended)
+            {
+                _shellSession.Dispose();
+                _shellSession = null;
+                Emulator.Feed("\r\n" + Loc.Format("terminal.shell.ended", Shell.GetValueOrDefault()) + "\r\n");
+            }
+            return Emulator.Version != before;
+        }
         var now = _now();
         if (_graceUntil is { } until && now >= until)
         {
@@ -608,6 +659,8 @@ public sealed class TerminalViewModel : Observable, IDisposable
         if (_disposed) return;
         if (Tab is not null) Tab.PropertyChanged -= OnTabChanged;
         Release();
+        _shellSession?.Dispose();
+        _shellSession = null;
         // Not disposed: a "size release" that could not be written yet stays with the mirror's retry timer, which stops by itself.
         _mirror?.Flush();
         _disposed = true;

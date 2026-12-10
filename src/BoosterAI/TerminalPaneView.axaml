@@ -41,7 +41,7 @@
                 <DataTemplate x:DataType="local:PaneTabChoice">
                   <Panel>
                     <Border Height="1" Background="{DynamicResource BorderBrush}" Margin="0,2" IsVisible="{Binding IsDivider}" />
-                    <TextBlock Text="{Binding Name}" Classes="muted" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" IsVisible="{Binding IsEmpty}" />
+                    <TextBlock Text="{Binding Name}" Classes="muted" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" IsVisible="{Binding IsSpecial}" />
                     <Grid ColumnDefinitions="4,*" IsVisible="{Binding IsTab}" Opacity="{Binding ItemOpacity}">
                       <Border Grid.Column="0" Width="4" Height="16" Background="{Binding ColorBrush}" Opacity="{Binding StripeOpacity}"
                               CornerRadius="{StaticResource RadiusSmall}" VerticalAlignment="Center" />
@@ -93,6 +93,12 @@
               </Button.Flyout>
             </Button>
 
+            <ComboBox x:Name="ShellSwitch" Grid.Column="3" Classes="pane-tab-switch quiet" Margin="0,0,6,0"
+                      IsVisible="{Binding IsShell, FallbackValue=False}" SelectionChanged="OnShellPicked"
+                      ToolTip.Tip="{local:T terminal.shell.pick}" AutomationProperties.Name="{local:T terminal.shell.pick}" />
+            <Button x:Name="ShellRestart" Grid.Column="4" Classes="icon terminal-restart pane-restart" Margin="0,0,6,0"
+                    IsVisible="{Binding IsShell, FallbackValue=False}" Click="OnRestart" ToolTip.Tip="{local:T terminal.shell.restart}"
+                    AutomationProperties.Name="{local:T terminal.shell.restart}"><Path Data="{StaticResource RestartIcon}" /></Button>
             <!-- #411: compact ↻ restart / reload / cancel-wait button in the pane header. -->
             <Button x:Name="RestartButton" Grid.Column="4" Classes="icon terminal-restart pane-restart"
                     Classes.changed="{Binding Tab.IsChanged, FallbackValue=False}"
