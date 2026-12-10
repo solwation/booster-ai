@@ -673,6 +673,7 @@ public partial class MainWindow : ZoomableWindow
 
     private async void OnUpdateInstall(object? sender, RoutedEventArgs e)
     {
+        if (!_vm.CanInstallAppUpdate) return;
         // The prompt is the confirmation: open tabs keep running but are no longer watched. Also Try again (#331);
         // "Restarting …" stays in the bar until the process exits.
         if (await _vm.Update.InstallAsync()

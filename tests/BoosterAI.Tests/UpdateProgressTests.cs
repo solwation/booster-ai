@@ -230,6 +230,20 @@ public sealed class UpdateProgressTests : IDisposable
         vm.ShowInstall || vm.ShowRetry || vm.ShowPage || vm.ShowDismiss || vm.ShowClose);
 
     [Fact]
+    public async Task WslInstallationBlocksAppStagingAndRestart()
+    {
+        var (vm, steps) = Offered();
+        vm.MayInstall = () => false;
+        Assert.False(await vm.InstallAsync());
+        Assert.Equal(0, steps.Stages);
+        Assert.False(vm.IsBusy);
+        Assert.False(File.Exists(steps.MarkerFile));
+        vm.MayInstall = () => true;
+        Assert.True(await vm.InstallAsync());
+        Assert.Equal(1, steps.Stages);
+    }
+
+    [Fact]
     public async Task InstallMovesThroughDownloadInstallAndRestart()
     {
         var (vm, steps) = Offered();

@@ -167,9 +167,9 @@
           </Grid>
         </StackPanel>
         <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" Margin="16,0,0,0" VerticalAlignment="Center">
-          <Button Classes.primary="{Binding UpdatePrimary}" Content="{local:T update.install}" Click="OnUpdateInstall" IsVisible="{Binding Update.ShowInstall}"
+          <Button Classes.primary="{Binding UpdatePrimary}" Content="{local:T update.install}" Click="OnUpdateInstall" IsEnabled="{Binding CanInstallAppUpdate}" IsVisible="{Binding Update.ShowInstall}"
                   ToolTip.Tip="{Binding Update.InstallTip}" Padding="14,6" />
-          <Button Classes.primary="{Binding UpdatePrimary}" Content="{local:T update.retry}" Click="OnUpdateInstall" IsVisible="{Binding Update.ShowRetry}"
+          <Button Classes.primary="{Binding UpdatePrimary}" Content="{local:T update.retry}" Click="OnUpdateInstall" IsEnabled="{Binding CanInstallAppUpdate}" IsVisible="{Binding Update.ShowRetry}"
                   ToolTip.Tip="{local:T update.retry.tip}" Padding="14,6" />
           <Button Classes.primary="{Binding UpdatePagePrimary}" Content="{local:T update.page}" Click="OnUpdatePage" IsVisible="{Binding Update.ShowPage}"
                   ToolTip.Tip="{Binding Update.PageUrl}" Padding="14,6" />
@@ -200,7 +200,7 @@
         </StackPanel>
         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" Margin="16,0,0,0" VerticalAlignment="Center">
           <Button Classes="primary" Content="{local:T wslUpdate.install}" Click="OnWslUpdateInstall"
-                  IsVisible="{Binding WslUpdate.CanUpdate}" Padding="14,6" />
+                  IsVisible="{Binding WslUpdate.CanUpdate}" IsEnabled="{Binding CanInstallWslUpdate}" Padding="14,6" />
           <Button Content="{local:T wslUpdate.copy}" Click="OnWslUpdateCopy" IsVisible="{Binding WslUpdate.Failed}" Padding="14,6" />
           <Button Content="{local:T wslUpdate.help}" Click="OnWslUpdateHelp" IsVisible="{Binding WslUpdate.Failed}" Padding="14,6" />
           <Button Content="{Binding WslUpdate.DismissText}" Click="OnWslUpdateLater" IsVisible="{Binding WslUpdate.CanDismiss}" Padding="14,6" />

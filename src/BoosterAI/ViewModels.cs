@@ -1493,6 +1493,7 @@ public sealed partial class MainViewModel : Observable, IDisposable
         ApplyCurrency(); // #294: amounts follow the saved currency choice
         Update = new UpdateViewModel(cfg, Save);
         WslUpdate = new WslUpdateViewModel(cfg, Save);
+        CoordinateUpdates();
         Denial = new DenialViewModel();
         Optimization = new OptimizationViewModel(cfg);
         if (!cfg.ShowWsl && TerminalHider.Supported) TerminalHider.Resume(); // the ghost window (#393): hidden from the start
@@ -3979,13 +3980,16 @@ public sealed class UpdateViewModel : Observable
         SetPhase(UpdateBarPhase.Failed);
     }
 
+    /// <summary>Another approved installation may temporarily prevent staging and restarting this app (#451).</summary>
+    internal Func<bool> MayInstall { get; set; } = () => true;
+
     /// <summary>
     /// Update and Try again: downloads (with progress), verifies and stages the new version, writes the restart marker
     /// and starts the helper; true when the app should now exit. "Restarting …" stays until it does.
     /// </summary>
     public async Task<bool> InstallAsync()
     {
-        if (IsBusy || !CanInstall || _release is not { } release || _asset is not { } asset || !_steps.IsInstalledCopy) return false;
+        if (!MayInstall() || IsBusy || !CanInstall || _release is not { } release || _asset is not { } asset || !_steps.IsInstalledCopy) return false;
         BeginInstall(release);
         var ui = SynchronizationContext.Current;
         var marshal = Marshal ?? (ui is null ? a => a() : a => ui.Post(_ => a(), null));

@@ -5,6 +5,22 @@ namespace BoosterAI;
 public sealed partial class MainViewModel
 {
     public WslUpdateViewModel WslUpdate { get; }
+    public bool CanInstallAppUpdate => !WslUpdate.IsBusy;
+    public bool CanInstallWslUpdate => !Update.IsBusy;
+
+    private void CoordinateUpdates()
+    {
+        WslUpdate.MayInstall = () => CanInstallWslUpdate;
+        Update.MayInstall = () => CanInstallAppUpdate;
+        WslUpdate.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(WslUpdateViewModel.IsBusy)) Raise(nameof(CanInstallAppUpdate));
+        };
+        Update.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(UpdateViewModel.IsBusy)) Raise(nameof(CanInstallWslUpdate));
+        };
+    }
 }
 
 /// <summary>A once-daily, nonmodal offer; only an explicit confirmation may run the updater.</summary>
@@ -39,6 +55,7 @@ public sealed class WslUpdateViewModel : Observable, IDisposable
     public string Details { get => _details; private set { if (Set(ref _details, value)) Raise(nameof(HasDetails)); } }
     public bool HasDetails => Details.Length > 0;
     public string ManualCommand => WslUpdateLogic.UpdateCommand;
+    internal Func<bool> MayInstall { get; set; } = () => true;
 
     public void Start()
     {
@@ -113,7 +130,7 @@ public sealed class WslUpdateViewModel : Observable, IDisposable
     /// <summary>The caller shows the confirmation first. False is a hard no-op, including after a dialog closes.</summary>
     internal async Task UpdateAsync(bool confirmed)
     {
-        if (!confirmed || !CanUpdate || _disposed || !_steps.Supported) return;
+        if (!confirmed || !CanUpdate || !MayInstall() || _disposed || !_steps.Supported) return;
         IsBusy = true;
         Failed = false;
         Details = "";

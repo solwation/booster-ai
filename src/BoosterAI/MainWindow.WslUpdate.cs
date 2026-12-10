@@ -6,7 +6,7 @@ public partial class MainWindow
 {
     private async void OnWslUpdateInstall(object? sender, RoutedEventArgs e)
     {
-        if (!_vm.WslUpdate.CanUpdate) return;
+        if (!_vm.WslUpdate.CanUpdate || !_vm.CanInstallWslUpdate) return;
         var confirmed = await ConfirmSetupWindow.UpdateWsl().ShowDialog<bool>(this);
         await _vm.WslUpdate.UpdateAsync(confirmed);
     }

@@ -118,6 +118,19 @@ public sealed class WslUpdateTests
     }
 
     [Fact]
+    public async Task AppInstallationBlocksWslEvenAfterAnEarlierConfirmation()
+    {
+        var steps = new Steps();
+        using var vm = new WslUpdateViewModel(new(), () => { }, steps, () => Now);
+        await vm.CheckAsync();
+        vm.MayInstall = () => false;
+        await vm.UpdateAsync(true);
+        Assert.Equal(new[] { "--version" }, steps.Calls);
+        Assert.True(vm.CanUpdate);
+        Assert.False(vm.IsBusy);
+    }
+
+    [Fact]
     public async Task TimeoutDoesNotClaimSuccessEvenWhenVersionWasApplied()
     {
         var steps = new Steps();
