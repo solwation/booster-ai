@@ -335,26 +335,44 @@ public class UpdateTests
         var wait = new ProcessStartInfo("powershell.exe") { UseShellExecute = false, CreateNoWindow = true };
         foreach (var a in new[] { "-NoProfile", "-WindowStyle", "Hidden", "-Command", "Start-Sleep -Milliseconds 1500" }) wait.ArgumentList.Add(a);
         using var app = Process.Start(wait)!;
-        UpdateClient.LaunchHelper(windows: true, app.Id, target, staged, dir, log, relaunch: false);
-        // PowerShell start-up under a loaded full suite can take many seconds, and the helper holds the log
-        // open while it appends (a plain ReadAllText then throws a sharing violation): read shared, wait for state.
-        Assert.True(WaitFor(() => ReadLog(log).Contains("no relaunch"), 90), "helper did not finish: " + ReadLog(log));
-        Assert.Contains("updated", ReadLog(log));
-        Assert.Equal("new", File.ReadAllText(target));
-        Assert.False(File.Exists(staged));
-        // The helper removes the .old file after its own 3 s pause.
-        Assert.True(WaitFor(() => !File.Exists(target + ".old"), 60), "the .old file was not removed");
-    }
-
-    private static bool WaitFor(Func<bool> done, int seconds)
-    {
-        var end = DateTime.UtcNow.AddSeconds(seconds);
-        while (DateTime.UtcNow < end)
+        Process? helper = null;
+        try
         {
-            if (done()) return true;
-            Thread.Sleep(50);
+            var script = Path.Combine(dir, "update.ps1");
+            // Launch the real generated helper with an owned handle; LaunchHelper deliberately detaches it.
+            File.WriteAllText(script, UpdateLogic.WindowsHelper(app.Id, target, staged, log, relaunch: false), new UTF8Encoding(true));
+            var start = new ProcessStartInfo("powershell.exe") { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = dir };
+            foreach (var a in new[] { "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden", "-File", script })
+                start.ArgumentList.Add(a);
+            helper = Process.Start(start)!;
+            Assert.True(app.WaitForExit(30000), "fake app did not exit");
+            // Log writes are best effort and can be lost to a transient lock. The process, not a log line,
+            // is the completion signal; its final file state must still prove that every swap step succeeded.
+            Assert.True(helper.WaitForExit(90000), "helper did not exit: " + ReadLog(log));
+            Assert.Equal(0, helper.ExitCode);
+            Assert.DoesNotContain("failed:", ReadLog(log));
+            Assert.Equal("new", File.ReadAllText(target));
+            Assert.False(File.Exists(staged));
+            Assert.False(File.Exists(target + ".old"));
         }
-        return done();
+        finally
+        {
+            try { Stop(helper); }
+            finally
+            {
+                Stop(app);
+                helper?.Dispose();
+                TestFolder.Delete(dir);
+            }
+        }
+
+        static void Stop(Process? process)
+        {
+            if (process is null) return;
+            try { if (!process.HasExited) process.Kill(entireProcessTree: true); }
+            catch (InvalidOperationException) when (process.HasExited) { }
+            Assert.True(process.WaitForExit(10000), "test process did not stop");
+        }
     }
 
     /// <summary>The log's text, read without locking the writer out; empty while it is missing or momentarily busy.</summary>
