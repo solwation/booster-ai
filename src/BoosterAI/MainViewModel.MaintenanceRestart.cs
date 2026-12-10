@@ -36,6 +36,17 @@ public sealed partial class MainViewModel
             var outcome = await RunWslWork(() => ProbeWsl?.Invoke(distro) ?? WslProbeOutcome.Answered(distro, TimeSpan.Zero));
             return outcome.Ok ? "" : outcome.Cause;
         };
+        MaintenanceRestart.LeaveStopped = saved =>
+        {
+            var row = saved.Row;
+            row.EndRestart();
+            row.PendingContext = null;
+            row.SetState(TabState.Closed, null);
+            row.Track = null;
+            row.Session = null;
+            row.ShellPid = null;
+            TabsChanged();
+        };
         MaintenanceRestart.Reopen = ReopenMaintenance;
         MaintenanceRestart.PropertyChanged += (_, e) =>
         {

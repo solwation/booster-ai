@@ -1583,7 +1583,9 @@
   "maintenanceRestart.wait.body": "Omstarten köas tills alla berörda flikar är verifierat lediga. Tillståndet kontrolleras igen direkt före stoppet. Alla WSL-distributioner och processer utanför BoosterAI påverkas också.",
   "maintenanceRestart.affected": "Berörda öppna flikar och underflikar",
   "maintenanceRestart.none": "Inga spårade flikar. Andra WSL-processer kan fortfarande påverkas.",
-  "maintenanceRestart.detail": "Flikarnas konto, agent, modell, arbetskatalog och befintligt samtalsstate sparas före stoppet. Flikar som stängs under väntan återöppnas inte. Vanliga terminaler och engångskörningar kan återöppnas, men osparat arbete och processtillstånd kan inte återställas.",
+  "maintenanceRestart.detail": "Flikarnas konto, agent, modell, arbetskatalog och befintligt samtalsstate sparas före stoppet. Flikar som stängs under väntan återöppnas inte. Vanliga terminaler kan återöppnas, men osparat arbete och processtillstånd kan inte återställas. Engångsflikar förblir stoppade: varken omstarten eller Försök igen återupptar eller kör om deras kommandon.",
   "maintenanceRestart.shells": "Öppna WSL-terminaler i panelerna",
-  "wslUpdate.windowsReboot": "WSL har uppdaterats. Windows behöver startas om; en WSL-omstart ersätter inte detta."
+  "wslUpdate.windowsReboot": "WSL har uppdaterats. Windows behöver startas om; en WSL-omstart ersätter inte detta.",
+  "maintenanceRestart.manual": "WSL svarar. Engångsflikarna förblir stoppade. Starta dem manuellt om du vill köra kommandona igen.",
+  "maintenanceRestart.oneShot": "Engångskommandot har inte återupptagits eller körts om. Fliken förblir stoppad; en ny körning kräver manuell start."
 }

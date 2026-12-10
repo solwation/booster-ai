@@ -176,6 +176,58 @@ public sealed class MaintenanceRestartTests : IDisposable
     }
 
     [Fact]
+    public async Task OneShotIsNeverIncludedInRecoveryOrRetryWhenAnotherTabFails()
+    {
+        var once = _open[0];
+        once.Config.NonInteractive = true;
+        once.Config.Command = "/deploy-once";
+        var stopped = new List<MaintenanceTab>();
+        _restart.LeaveStopped = stopped.Add;
+        _restart.Reopen = t => { _calls.Add("open:" + t.Config.Id); return Task.FromResult("failed"); };
+        await _restart.RestartAsync(true);
+        Assert.Equal(new[] { once }, stopped);
+        Assert.Equal(new[] { "open:" + _open[1].Config.Id }, _calls.Where(c => c.StartsWith("open:")));
+        _restart.Reopen = t => { _calls.Add("retry:" + t.Config.Id); return Task.FromResult(""); };
+        await _restart.RetryAsync();
+        Assert.Equal(new[] { "retry:" + _open[1].Config.Id }, _calls.Where(c => c.StartsWith("retry:")));
+        Assert.Single(stopped);
+        Assert.Equal("/deploy-once", once.Config.Command);
+        Assert.True(once.Config.NonInteractive);
+        Assert.Contains(Loc.Get("maintenanceRestart.oneShot"), _restart.Details);
+    }
+
+    [Fact]
+    public async Task RealAdapterLeavesOneShotTabsStoppedAndKeepsPermanentConfiguration()
+    {
+        var ids = _open.Select(t => t.Row.Id).ToHashSet();
+        foreach (var t in _open)
+        {
+            t.Row.Command = "/deploy-once";
+            t.Row.NonInteractive = true;
+            t.Row.LaunchedAs = t.Row.ToConfig(forLaunch: true);
+        }
+        var stops = 0;
+        _vm.ShutdownWsl = () => { stops++; return ""; };
+        _vm.ProbeWsl = d => WslProbeOutcome.Answered(d, TimeSpan.Zero);
+        _vm.RunWslWork = work => Task.FromResult(work());
+        _vm.MaintenanceRestart.Offer("Ubuntu");
+        await _vm.MaintenanceRestart.RestartAsync(true);
+        await _vm.MaintenanceRestart.RetryAsync();
+        Assert.Equal(1, stops);
+        Assert.False(_vm.MaintenanceRestart.CanRetry);
+        Assert.All(_open, t =>
+        {
+            Assert.False(t.Row.HasOpenTerminal);
+            Assert.Null(t.Row.Track);
+            Assert.Equal(t.Config.Id, t.Row.Id);
+            Assert.Equal("/deploy-once", t.Row.Command);
+            Assert.True(t.Row.NonInteractive);
+        });
+        Assert.DoesNotContain(TestTerminal.Requests, r => r.Tabs.Any(t => ids.Contains(t.Id)));
+        Assert.Contains(Loc.Get("maintenanceRestart.oneShot"), _vm.MaintenanceRestart.Details);
+    }
+
+    [Fact]
     public async Task ProbeFailureRetriesRecoveryAndNeverStopsTwice()
     {
         _restart.Probe = _ => Task.FromResult("WSL timed out");

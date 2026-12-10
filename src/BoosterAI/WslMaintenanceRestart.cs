@@ -9,6 +9,7 @@ public sealed class WslMaintenanceRestart : Observable, IDisposable
     private string _text = "", _details = "";
     private DispatcherTimer? _timer;
     private IReadOnlyList<MaintenanceTab> _saved = [];
+    private readonly List<string> _manual = [];
     internal Func<bool> MayStart { get; set; } = () => true;
     internal Func<IReadOnlyList<MaintenanceTab>> Current { get; set; } = () => [];
     internal Func<MaintenanceTab, bool> StillOpen { get; set; } = _ => true;
@@ -17,6 +18,7 @@ public sealed class WslMaintenanceRestart : Observable, IDisposable
     internal Func<MaintenanceTab, Task<MaintenanceTab>> Capture { get; set; } = t => Task.FromResult(t);
     internal Func<Task<string>> Stop { get; set; } = () => Task.FromResult("");
     internal Func<string, Task<string>> Probe { get; set; } = _ => Task.FromResult("");
+    internal Action<MaintenanceTab> LeaveStopped { get; set; } = _ => { };
     internal Func<MaintenanceTab, Task<string>> Reopen { get; set; } = _ => Task.FromResult("");
     internal Action<bool> LockStarts { get; set; } = _ => { };
     internal Func<bool> ExternalIdle { get; set; } = () => true;
@@ -39,6 +41,7 @@ public sealed class WslMaintenanceRestart : Observable, IDisposable
         if (_disposed || IsBusy || IsWaiting || _retry) return;
         _stopped = false;
         _saved = [];
+        _manual.Clear();
         Raise(nameof(CanAct));
         Distro = distro;
         Text = Loc.Format("maintenanceRestart.offer", distro);
@@ -129,6 +132,13 @@ public sealed class WslMaintenanceRestart : Observable, IDisposable
         foreach (var saved in _saved)
         {
             if (!StillOpen(saved)) continue;
+            // A maintenance restart never reruns a one-shot command, even when the terminal was still open.
+            if (StartCommands.RunsOnce(saved.Config))
+            {
+                LeaveStopped(saved);
+                _manual.Add(saved.Config.Name + ": " + Loc.Get("maintenanceRestart.oneShot"));
+                continue;
+            }
             try { error = await Reopen(saved); }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException) { error = e.Message; }
             if (_disposed) return;
@@ -136,8 +146,8 @@ public sealed class WslMaintenanceRestart : Observable, IDisposable
         }
         _saved = pending;
         _retry = pending.Count > 0 || shellError.Length > 0;
-        Details = string.Join("\n", errors);
-        Text = Loc.Get(_retry ? "maintenanceRestart.partial" : "maintenanceRestart.done");
+        Details = string.Join("\n", errors.Concat(_manual));
+        Text = Loc.Get(_retry ? "maintenanceRestart.partial" : _manual.Count > 0 ? "maintenanceRestart.manual" : "maintenanceRestart.done");
         Raise(nameof(CanRetry));
     }
     private void Failure(string error)

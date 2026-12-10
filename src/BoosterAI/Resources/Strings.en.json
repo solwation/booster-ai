@@ -1583,7 +1583,9 @@
   "maintenanceRestart.wait.body": "The restart is queued until all affected tabs are verified idle. State is checked again just before stopping. All WSL distributions and processes outside BoosterAI are also affected.",
   "maintenanceRestart.affected": "Affected open tabs and subtabs",
   "maintenanceRestart.none": "No tracked tabs. Other WSL processes may still be affected.",
-  "maintenanceRestart.detail": "Tab account, agent, model, working directory and existing conversation state are saved before stopping. Tabs closed while waiting are not reopened. Plain terminals and one-shot runs can reopen, but unsaved work and process state cannot be restored.",
+  "maintenanceRestart.detail": "Tab account, agent, model, working directory and existing conversation state are saved before stopping. Tabs closed while waiting are not reopened. Plain terminals can reopen, but unsaved work and process state cannot be restored. One-shot tabs remain stopped: neither Restart nor Retry resumes or reruns their commands.",
   "maintenanceRestart.shells": "Open WSL shells in panes",
-  "wslUpdate.windowsReboot": "WSL has been updated. Windows needs to restart; restarting WSL does not replace this."
+  "wslUpdate.windowsReboot": "WSL has been updated. Windows needs to restart; restarting WSL does not replace this.",
+  "maintenanceRestart.manual": "WSL answers. One-shot tabs remain stopped. Start them manually if you want to run their commands again.",
+  "maintenanceRestart.oneShot": "The one-shot command has not been resumed or rerun. The tab remains stopped; a new run requires a manual start."
 }
