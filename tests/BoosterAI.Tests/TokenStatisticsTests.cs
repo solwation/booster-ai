@@ -59,13 +59,49 @@ public sealed class TokenStatisticsTests : IDisposable
         }, content = "PRIVATE TEST CONTENT" },
     });
 
+    [Fact]
+    public void RequestEncodingPreservesTheProtocolPathsAndAccountIsolationFilters()
+    {
+        var paths = new[] { "/srv/Atlas \"quoted\"", "/srv/Ångström" };
+        var others = new[] { "", "~/.codex-other", "/srv/team \"studio\"", "relative", "/invalid;path", "/invalid\npath" };
+        var encoded = TokenStatistics.SerializeRequest("codex", "~/.codex-studio", others, paths, Now);
+        using var document = JsonDocument.Parse(encoded);
+        var request = document.RootElement;
+        Assert.Equal(6, request.EnumerateObject().Count());
+        Assert.Equal("codex", request.GetProperty("agent").GetString());
+        Assert.Equal("~/.codex-studio", request.GetProperty("directory").GetString());
+        Assert.Equal(others.Take(3), request.GetProperty("otherDirectories").EnumerateArray().Select(p => p.GetString()));
+        Assert.Equal(paths, request.GetProperty("tabPaths").EnumerateArray().Select(p => p.GetString()));
+        Assert.Equal((Now - TokenStatistics.Keep).ToUnixTimeMilliseconds(), request.GetProperty("since").GetInt64());
+        Assert.Equal(Now.ToUnixTimeMilliseconds(), request.GetProperty("until").GetInt64());
+    }
+
+    [LinuxFact]
+    public void TheReaderRequestWorksWhenJsonReflectionIsDisabledByPublishing()
+    {
+        WriteTrimSafeHistory("trim-safe/sessions/rollout-sample.jsonl", "/srv/sample");
+        var report = TokenStatistics.Read("", "codex", Dir("trim-safe"), [], [], Now);
+        Assert.Equal(TokenReportState.Available, report.State);
+        Assert.Equal(250, report.Readings.Sum(r => r.Total));
+        Assert.Equal(2, report.Readings.Count);
+    }
+
+    private void WriteTrimSafeHistory(string relative, string cwd)
+    {
+        // These fixtures also run in an isolated runtime with JSON reflection disabled, like the release.
+        var at = At(-10).ToString("O", System.Globalization.CultureInfo.InvariantCulture);
+        Write(relative,
+            """{"type":"session_meta","timestamp":"$at$","payload":{"id":"sample-thread","cwd":"$cwd$","timestamp":"$at$"}}"""
+                .Replace("$at$", at).Replace("$cwd$", JsonEncodedText.Encode(cwd).ToString()),
+            """{"type":"token_usage_record","timestamp":"$at$","payload":{"response_id":"sample-a","thread_id":"sample-thread","model":"gpt-atlas","usage":{"input_tokens":120,"output_tokens":40}}}""".Replace("$at$", at),
+            """{"type":"token_usage_record","timestamp":"$at$","payload":{"response_id":"sample-b","thread_id":"sample-thread","model":"gpt-boreal","usage":{"input_tokens":60,"output_tokens":30}}}""".Replace("$at$", at));
+    }
+
     [WslPaneFact]
     public void WindowsReadsSyntheticCodexHistoryFromTheConfiguredWslDistribution()
     {
         var cwd = PathMapping.ToWslPath(Dir("atlas"));
-        Write("codex/sessions/2026/12/10/rollout-wsl.jsonl", Meta("windows-source", cwd),
-            Modern("response_a", "windows-source", "gpt-atlas", -20, 120, 40),
-            Modern("response_b", "windows-source", "gpt-boreal", -10, 60, 30));
+        WriteTrimSafeHistory("codex/sessions/2026/12/10/rollout-wsl.jsonl", cwd);
         var report = TokenStatistics.Read(Environment.GetEnvironmentVariable("BOOSTERAI_TEST_WSL_DISTRO") ?? "Ubuntu",
             "codex", PathMapping.ToWslPath(Dir("codex")), [], [new("Atlas", cwd)], Now);
         Assert.Equal(TokenReportState.Available, report.State);

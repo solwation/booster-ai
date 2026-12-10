@@ -42,14 +42,7 @@ internal static class TokenStatistics
         if (directory.Length > 0 && !Accounts.IsValidDirectory(directory)) return TokenReport.Without(TokenReportState.Unavailable);
         var paths = tabs.Select(t => t.Directory).ToArray();
         if (paths.Sum(path => (long)path.Length) > 12_000) paths = []; // Unmatched is safer than dropping possibly ambiguous candidates.
-        var request = JsonSerializer.SerializeToUtf8Bytes(new
-        {
-            agent, directory,
-            otherDirectories = otherDirectories.Where(d => d.Length == 0 || Accounts.IsValidDirectory(d)),
-            tabPaths = paths,
-            since = (now - Keep).ToUnixTimeMilliseconds(),
-            until = now.ToUnixTimeMilliseconds(),
-        });
+        var request = SerializeRequest(agent, directory, otherDirectories, paths, now);
         if (request.Length > 48_000) return TokenReport.Without(TokenReportState.Unavailable);
         var script = $"timeout -k 1 11 python3 - {Launcher.Quote(Convert.ToBase64String(request))} <<'PY'\n{Reader.Value}\nPY";
         if (OperatingSystem.IsWindows() && script.Length > 24_000) return TokenReport.Without(TokenReportState.Unavailable);
@@ -58,6 +51,30 @@ internal static class TokenStatistics
             : Prerequisites.Hidden("bash", ["-lic", script]);
         var (started, exitCode, output) = Prerequisites.Run(command, Timeout);
         return started && exitCode == 0 ? Parse(output, paths.Length, now) : TokenReport.Without(TokenReportState.Unavailable);
+    }
+
+    // Published builds disable reflection-based JSON serialization when trimming.
+    internal static byte[] SerializeRequest(string agent, string directory, IReadOnlyList<string> otherDirectories,
+        IReadOnlyList<string> paths, DateTimeOffset now)
+    {
+        using var buffer = new MemoryStream();
+        using (var writer = new Utf8JsonWriter(buffer))
+        {
+            writer.WriteStartObject();
+            writer.WriteString("agent", agent);
+            writer.WriteString("directory", directory);
+            writer.WriteStartArray("otherDirectories");
+            foreach (var other in otherDirectories.Where(d => d.Length == 0 || Accounts.IsValidDirectory(d)))
+                writer.WriteStringValue(other);
+            writer.WriteEndArray();
+            writer.WriteStartArray("tabPaths");
+            foreach (var path in paths) writer.WriteStringValue(path);
+            writer.WriteEndArray();
+            writer.WriteNumber("since", (now - Keep).ToUnixTimeMilliseconds());
+            writer.WriteNumber("until", now.ToUnixTimeMilliseconds());
+            writer.WriteEndObject();
+        }
+        return buffer.ToArray();
     }
 
     internal static TokenReport Parse(string? output, int tabCount, DateTimeOffset now)
