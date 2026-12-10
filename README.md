@@ -24,7 +24,7 @@ Start your whole working day with one click: BoosterAI opens every project you w
 
 ![Measured tokens per account, model and working-folder tab](docs/releases/0.87.0/statistics-en.png)
 
-![Recent CPU, memory and GPU readings](docs/releases/0.87.0/resources-en.png)
+![Recent CPU, memory and GPU readings](docs/releases/0.90.0/resources-en.png)
 
 ![A standalone shell beside a project agent pane](docs/releases/0.87.0/shell-en.png)
 
