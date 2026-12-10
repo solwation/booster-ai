@@ -9,14 +9,14 @@ public class TabLogTests
     {
         var log = TabLog.Parse("1793007089922 start pid=7926 starttime=41427\n1793007089928 cli-start\n" +
                                "1793007090936 cli-exit rc=3\n1793007161230 exit\n");
-        Assert.Equal(new TabLog(7926, 41427, true, 3, true) { CliStartAt = 1793007089928 }, log);
+        Assert.Equal(new TabLog(7926, 41427, true, 3, true) { CliStartAt = 1793007089928, CliGeneration = 1 }, log);
     }
 
     [Fact]
     public void IgnoresBlankBrokenAndHalfWrittenLines()
     {
         var log = TabLog.Parse("\r\ngarbage line\n1793007089922 start pid=12 starttime=99\r\n1793007089928 cli-start\n17930070");
-        Assert.Equal(new TabLog(12, 99, true, null, false) { CliStartAt = 1793007089928 }, log);
+        Assert.Equal(new TabLog(12, 99, true, null, false) { CliStartAt = 1793007089928, CliGeneration = 1 }, log);
     }
 
     [Fact]
