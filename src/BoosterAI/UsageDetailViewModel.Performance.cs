@@ -8,7 +8,7 @@ public sealed partial class UsageDetailViewModel
     private ResourceGauge[]? _gauges;
 
     /// <summary>The resources in the working arc's order, CPU, memory, GPU (#322, #335), each with its history while the view is open.</summary>
-    public IReadOnlyList<ResourceGauge> Gauges => _gauges ??= CreateGauges();
+    public IReadOnlyList<ResourceGauge> Gauges => ShowResourceHistory ? _gauges ??= CreateGauges() : [];
 
     /// <summary>Cores the CPU ring is measured against; tests set it.</summary>
     internal int Cores { get; set; } = Environment.ProcessorCount;

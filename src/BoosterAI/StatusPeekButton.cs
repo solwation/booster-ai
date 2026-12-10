@@ -5,7 +5,7 @@ namespace BoosterAI;
 
 /// <summary>
 /// Consumes activation keys before the window's default launch action can handle them. <see cref="ActivatedByKeyboard"/> tells a
-/// click from Enter/Space during the Click event: a pointer click opens the usage detail view (#350), the keys keep the popup.
+/// click from Enter/Space during the Click event: both open the column's dedicated resource or token detail page.
 /// </summary>
 public sealed class StatusPeekButton : Button
 {
@@ -20,13 +20,7 @@ public sealed class StatusPeekButton : Button
         if (e.Key is Key.Enter or Key.Space)
         {
             e.Handled = true;
-            if (_pressed is null)
-            {
-                _pressed = e.Key;
-                ActivatedByKeyboard = true;
-                try { OnClick(); }
-                finally { ActivatedByKeyboard = false; }
-            }
+            _pressed ??= e.Key;
             return;
         }
         base.OnKeyDown(e);
@@ -36,7 +30,14 @@ public sealed class StatusPeekButton : Button
     {
         if (e.Key is Key.Enter or Key.Space)
         {
+            var activate = _pressed == e.Key;
             _pressed = null;
+            if (activate)
+            {
+                ActivatedByKeyboard = true;
+                try { OnClick(); }
+                finally { ActivatedByKeyboard = false; }
+            }
             e.Handled = true;
             return;
         }

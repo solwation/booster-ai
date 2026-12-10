@@ -441,7 +441,7 @@
                        explanation and the plan limits are in the popup. -->
                   <Grid Grid.Column="4" Classes="status-cell" ColumnDefinitions="*,Auto" VerticalAlignment="Center"
                         Margin="0,0,2,0" IsVisible="{Binding ShowStatusColumn}" ClipToBounds="True">
-                    <!-- Hover previews, the keyboard opens the popup, and a click opens resource history. -->
+                    <!-- Hover previews; pointer and keyboard activation open resource history. -->
                     <local:StatusPeekButton Grid.Column="0" Classes="status-peek" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" IsVisible="{Binding HasStatus}"
                           Click="OnStatusPeek" KeyDown="OnStatusPeekKeyDown"
                           AutomationProperties.Name="{Binding StatusActionName}"
@@ -476,10 +476,10 @@
 
                   <!-- The usage column (#330, before it part of the status cell: #202, #309, #313, #316): the tab's two usage meters in a fixed
                        width, so on every row the icons, the bars and the percentages are in the same columns, with or without ↻. A click opens
-                       usage details, hovering previews the status popup; it is a tab stop only on a row without a status button
-                       (never started), whose popup it is then the keyboard's way to. An agent without limits leaves the cell empty. -->
+                       token details by pointer or keyboard; hovering previews the status popup. Each column has its own tab stop.
+                       An agent without limits leaves the cell empty. -->
                   <local:StatusPeekButton Grid.Column="5" Classes="status-peek usage-cell" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
-                        VerticalAlignment="Center" Margin="0,0,8,0" IsVisible="{Binding HasMeterRows}" IsTabStop="{Binding !HasStatus}"
+                        VerticalAlignment="Center" Margin="0,0,8,0" IsVisible="{Binding HasMeterRows}" IsTabStop="True"
                         Opacity="{Binding UsageOpacity}" Click="OnStatusPeek" KeyDown="OnStatusPeekKeyDown"
                         AutomationProperties.Name="{Binding SelectedAgentChoice.MeterName, FallbackValue=''}"
                         ToolTip.ToolTipOpening="OnStatusTipOpening">

@@ -451,14 +451,14 @@ internal static class Screenshot
         // --fake-peek), shown in place of the main page as a click on its usage meters opens it.
         if (o.FakeUsageView is { } usageRow && window is MainWindow usageWindow && vm.ShowSamplePeek(usageRow) is { } usageTab)
         {
-            usageWindow.OpenUsageDetail(usageTab);
-            // #352: with --fake-resources the Prestanda section gets an invented live history too.
-            if (o.FakeResources) usageWindow.UsageDetailModel?.ShowSampleHistory();
+            usageWindow.OpenUsageDetail(usageTab, sample: true);
+            usageWindow.UsageDetailModel?.ShowSampleTokens();
         }
         if (o.FakeResourceHistory is { } resources && window is MainWindow resourceWindow && vm.ShowSamplePeek(0) is { } resourceTab)
         {
             ShowSampleResourceHistory(resourceTab, resources);
-            resourceWindow.OpenUsageDetail(resourceTab, showResourceHistory: true);
+            resourceWindow.OpenUsageDetail(resourceTab, showResourceHistory: true, sample: true);
+            if (o.FakeResources) resourceWindow.UsageDetailModel?.ShowSampleHistory();
         }
         if (o.FakeAccountStatistics is { } stats && window is MainWindow statsWindow)
             ShowSampleAccountStatistics(vm, statsWindow, stats);

@@ -10,8 +10,8 @@ namespace BoosterAI;
 /// <summary>
 /// A pointer click on a row's status dot or usage meters replaces the main page with <see cref="UsageDetailView"/> for that tab,
 /// opening with resource or usage details respectively. Both views are also available from the status popup. Tillbaka, Esc and
-/// Backspace return to the main page with the list's scroll position and the focus it had. Enter/Space on the status dot still opens
-/// the popup, and a click on the row itself still shows the tab in Windows Terminal (#253).
+/// Backspace return to the main page with the list's scroll position and the focus it had. Enter/Space open the respective page
+/// too, and a click on the row itself still opens its terminal.
 /// </summary>
 public partial class MainWindow
 {
@@ -27,12 +27,12 @@ public partial class MainWindow
 
     /// <summary>Opens the detail view for <paramref name="tab"/>; <paramref name="from"/> gets the focus back when it closes.</summary>
     internal void OpenUsageDetail(TabViewModel tab, IInputElement? from = null, NavigationMethod method = NavigationMethod.Pointer,
-        bool showResourceHistory = false)
+        bool showResourceHistory = false, bool sample = false)
     {
         CloseAccountStatistics();
         if (_usageDetail is null) _vm.Tabs.CollectionChanged += OnUsageDetailTabsChanged;
         _usageDetail?.Dispose();
-        _usageDetail = new UsageDetailViewModel(_vm, tab, showResourceHistory);
+        _usageDetail = new UsageDetailViewModel(_vm, tab, showResourceHistory, sample);
         UsageDetail.DataContext = _usageDetail;
         UsageDetail.BackRequested -= CloseUsageDetail;
         UsageDetail.BackRequested += CloseUsageDetail;

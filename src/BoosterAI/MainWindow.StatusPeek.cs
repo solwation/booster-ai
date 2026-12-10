@@ -32,13 +32,9 @@ public partial class MainWindow
     {
         if (sender is not StatusPeekButton { DataContext: TabViewModel tab } target) return;
         if (_statusPeekTarget == target && _statusPeek?.IsOpen == true) { CloseStatusPeek(restoreFocus: true); return; }
-        // The status dot opens resource history; the meters open usage. Enter/Space open the popup with both links.
-        if (!target.ActivatedByKeyboard)
-        {
-            OpenUsageDetail(tab, target, showResourceHistory: !target.Classes.Contains("usage-cell"));
-            return;
-        }
-        ShowStatusPeek(target, tab);
+        // Each column opens the same dedicated page by pointer and keyboard.
+        OpenUsageDetail(tab, target, target.ActivatedByKeyboard ? NavigationMethod.Tab : NavigationMethod.Pointer,
+            showResourceHistory: !target.Classes.Contains("usage-cell"));
     }
 
     /// <summary>The error banner's "Visa detaljer", or a Show in terminal that found no tab (#341): the tab's status popup, as a click on its status opens it.</summary>

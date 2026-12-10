@@ -12,7 +12,7 @@ namespace BoosterAI.Tests;
 /// <summary>
 /// The usage detail view (#350): a click on a row's status dot or usage meters shows it in place of the main page for that tab;
 /// Tillbaka, Esc and Backspace return with the list's scroll position and focus; Backspace in a text field stays there; Enter/Space
-/// on the status dot keep the popup, which links to the view; the popup's actions (↻ after an error, Använd reset) are in the view.
+/// open their dedicated pages, and the popup's actions remain available in the relevant view.
 /// </summary>
 [Collection(ConfigFileCollection.Name)]
 public sealed class UsageDetailTests : IDisposable
@@ -40,6 +40,7 @@ public sealed class UsageDetailTests : IDisposable
             new() { Name = "Boreal", Directory = "/srv/boreal", Llm = "codex", Enabled = true } };
         for (var i = 0; i < extra; i++) tabs.Add(new() { Name = "Row" + i, Directory = "/srv/row" + i, Llm = "claude", Enabled = true });
         var vm = new MainViewModel(new AppConfig { Tabs = tabs });
+        vm.ReadTokenStatistics = (_, _, _, _, _, _) => Task.FromResult(TokenReport.Without(TokenReportState.Available));
         vm.ShowSampleLimitsForAll();
         vm.Tabs[0].SetState(TabState.Running, null);
         vm.Tabs[1].SetState(TabState.Running, null);
@@ -150,7 +151,8 @@ public sealed class UsageDetailTests : IDisposable
         {
             var status = Status(window, vm.Tabs[1]);
             status.Focus(NavigationMethod.Tab);
-            Press(window, Key.Enter, PhysicalKey.Enter);
+            window.OpenStatusPeekForScreenshot(status, vm.Tabs[1]);
+            Dispatcher.UIThread.RunJobs();
             var peek = window.GetVisualDescendants().OfType<StatusPeekView>().Single();
             var button = Named(peek, "ResourcesButton");
             Press(window, Key.Tab, PhysicalKey.Tab);
@@ -172,7 +174,8 @@ public sealed class UsageDetailTests : IDisposable
             var tab = vm.Tabs[1];
             var status = Status(window, tab);
             status.Focus(NavigationMethod.Tab);
-            Press(window, Key.Enter, PhysicalKey.Enter);
+            window.OpenStatusPeekForScreenshot(status, tab);
+            Dispatcher.UIThread.RunJobs();
             var peek = window.GetVisualDescendants().OfType<StatusPeekView>().Single();
             var resource = Named(peek, "ResourcesButton");
             var restart = Named(peek, "RestartButton");
@@ -210,7 +213,7 @@ public sealed class UsageDetailTests : IDisposable
     {
         var (texts, popupLines, viewLines, span14, enter) = Run((window, vm) =>
         {
-            Click(window, Status(window, vm.Tabs[0]));
+            Click(window, Usage(window, vm.Tabs[0]));
             var view = View(window);
             var detail = (UsageDetailViewModel)view.DataContext!;
             var texts = view.GetVisualDescendants().OfType<TextBlock>().Where(t => t.IsEffectivelyVisible).Select(t => t.Text).ToList();
@@ -232,7 +235,7 @@ public sealed class UsageDetailTests : IDisposable
         Assert.Contains("Användning över tid", texts);
         Assert.Contains(texts, t => t?.StartsWith("5 h: ") == true); // the burn rate
         Assert.Equal(popupLines, viewLines.Where(popupLines.Contains));
-        Assert.Contains(UsageKind.Fable, viewLines); // the account's Fable quota, whatever model this tab runs
+        Assert.DoesNotContain(UsageKind.Fable, viewLines); // only a selected Fable model adds its reported quota
         Assert.Equal(TimeSpan.FromDays(14), span14);
         Assert.True(enter);
     }
@@ -242,18 +245,99 @@ public sealed class UsageDetailTests : IDisposable
     /// the terminal view reads and types into the tab instead).
     /// </summary>
     [Fact]
-    public void TheCardsRunFromPerformanceToTheUsageAndItsChart()
+    public void TheUsagePageShowsTokensAndQuotasWithoutPerformance()
     {
-        var (heads, inputs) = Run((window, vm) =>
+        var heads = Run((window, vm) =>
         {
             Click(window, Usage(window, vm.Tabs[0]));
             var view = View(window);
             var heads = view.GetVisualDescendants().OfType<TextBlock>().Where(t => t.Classes.Contains("sectionhead") && t.IsEffectivelyVisible)
                 .OrderBy(t => t.TranslatePoint(new Point(0, 0), window)!.Value.Y).Select(t => t.Text ?? "").ToList();
-            return (heads, view.GetVisualDescendants().OfType<TextBox>().Count());
+            return heads;
         }, setup: vm => vm.ShowSampleUsageHistory());
-        Assert.Equal(new[] { "usage.detail.performance", "usage.detail.current", "usage.title" }.Select(Loc.Get), heads);
-        Assert.Equal(0, inputs);
+        Assert.Equal(new[] { "stats.chart.title", "usage.detail.current", "usage.title" }.Select(Loc.Get), heads);
+    }
+
+    [Fact]
+    public void StatusContainsResourcesOnlyAndUsageFollowsTheSelectedAgentAndModel()
+    {
+        Run((window, vm) =>
+        {
+            var tab = vm.Tabs[0];
+            tab.Model = "claude-sonnet-5-5";
+            var now = vm.LimitsClock();
+            var requested = new List<string>();
+            vm.ReadTokenStatistics = (_, agent, account, _, _, _) =>
+            {
+                requested.Add(agent + "|" + account);
+                return Task.FromResult(new TokenReport(TokenReportState.Available,
+                [new(now.AddMinutes(-3), "claude-sonnet-5-5", 0, 100, 25),
+                 new(now.AddMinutes(-2), "claude-fable-5-2", 0, 400, 50)]));
+            };
+            Click(window, Status(window, tab));
+            var resources = View(window);
+            var heads = resources.GetVisualDescendants().OfType<TextBlock>()
+                .Where(t => t.Classes.Contains("sectionhead") && t.IsEffectivelyVisible).Select(t => t.Text).ToArray();
+            Assert.Equal(new[] { Loc.Get("resource.history.title"), Loc.Get("usage.detail.performance") }, heads);
+            Assert.Null(window.UsageDetailModel!.Tokens);
+            Assert.Empty(requested);
+            Press(window, Key.Escape, PhysicalKey.Escape);
+
+            Click(window, Usage(window, tab));
+            var detail = window.UsageDetailModel!;
+            Assert.Empty(detail.Gauges);
+            Assert.Equal("125", detail.Tokens!.Total);
+            Assert.Equal(new[] { "claude|" }, requested);
+            Assert.DoesNotContain(detail.LimitRows, row => row.Label.Contains("Fable", StringComparison.OrdinalIgnoreCase));
+            Assert.DoesNotContain(detail.Chart?.Lines ?? [], line => line.Kind == UsageKind.Fable);
+            tab.Model = "claude-fable-5-2";
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal("450", detail.Tokens!.Total);
+            Assert.Contains(detail.LimitRows, row => row.Label.Contains("Fable", StringComparison.OrdinalIgnoreCase));
+            Assert.Contains(detail.Chart!.Lines, line => line.Kind == UsageKind.Fable);
+            tab.Llm = "codex";
+            tab.Model = "gpt-6.2-sol";
+            Dispatcher.UIThread.RunJobs();
+            Assert.Contains("codex|", requested);
+            Assert.False(detail.Tokens!.HasTokens);
+            return true;
+        }, setup: vm => vm.ShowSampleUsageHistory());
+    }
+
+    [Fact]
+    public void TokenHistoryReadsOnlyTheTabsSelectedAccountAndKeepsTheAdvancedReportIndependent()
+    {
+        UiSession.Run(() =>
+        {
+            using var vm = new MainViewModel(new AppConfig
+            {
+                Accounts = [new AgentAccount { Agent = "claude", Id = "studio", Name = "Studio", Directory = "~/.claude-studio" }],
+                Tabs = [new() { Name = "Atlas", Directory = "/srv/atlas", Llm = "claude", Account = "studio", Model = "claude-sonnet-5-5" }],
+            });
+            var now = vm.LimitsClock();
+            var requests = new List<string>();
+            vm.ReadTokenStatistics = (_, _, account, _, _, _) =>
+            {
+                requests.Add(account);
+                return Task.FromResult(new TokenReport(TokenReportState.Available,
+                    [new(now.AddMinutes(-1), "claude-sonnet-5-5", 0, account.Length > 0 ? 50 : 100, 25),
+                     new(now.AddMinutes(-1), "claude-fable-5-2", 0, 900, 50)]));
+            };
+            var tab = vm.Tabs[0];
+            using var detail = new UsageDetailViewModel(vm, tab);
+            Assert.Equal("75", detail.Tokens!.Total);
+            Assert.Equal(new[] { "~/.claude-studio" }, requests);
+            var advanced = vm.AccountStatistics(new("claude", "~/.claude-studio", "Studio", []));
+            advanced.RefreshAsync().GetAwaiter().GetResult();
+            Assert.Equal(2, advanced.ModelBreakdown.Count);
+            tab.Account = "";
+            tab.Model = "claude-sonnet-5-5";
+            Assert.Equal("125", detail.Tokens!.Total);
+            Assert.Equal("", requests[^1]);
+            tab.Model = Catalog.StandardModel;
+            Assert.False(detail.Tokens!.HasTokens);
+            Assert.Equal(Loc.Get("usage.detail.tokens.standard"), detail.TokenContextNote);
+        });
     }
 
     [Fact]
@@ -307,26 +391,24 @@ public sealed class UsageDetailTests : IDisposable
         Assert.True(focused);
     }
 
-    [Fact]
-    public void EnterOnTheStatusKeepsThePopupWhichLinksToTheView()
+    [Theory]
+    [InlineData(true, Key.Enter, PhysicalKey.Enter)]
+    [InlineData(false, Key.Space, PhysicalKey.Space)]
+    [InlineData(true, Key.Space, PhysicalKey.Space)]
+    [InlineData(false, Key.Enter, PhysicalKey.Enter)]
+    public void KeyboardActivationOpensTheColumnsDedicatedPage(bool resources, Key key, PhysicalKey physical)
     {
-        var (popup, viewAfterEnter, linked) = Run((window, vm) =>
+        Run((window, vm) =>
         {
-            var status = Status(window, vm.Tabs[0]);
-            status.Focus(NavigationMethod.Tab);
-            Press(window, Key.Enter, PhysicalKey.Enter);
-            var peek = window.GetVisualDescendants().OfType<StatusPeekView>().FirstOrDefault()
-                ?? TopLevel.GetTopLevel(status)!.GetVisualDescendants().OfType<StatusPeekView>().FirstOrDefault()
-                ?? Avalonia.Controls.Primitives.OverlayLayer.GetOverlayLayer(status)?.GetVisualDescendants().OfType<StatusPeekView>().FirstOrDefault();
-            var popupOpen = peek is not null;
-            var viewAfterEnter = window.UsageDetailTab is not null;
-            peek?.RequestDetails();
-            Dispatcher.UIThread.RunJobs();
-            return (popupOpen, viewAfterEnter, window.UsageDetailTab == vm.Tabs[0]);
+            var target = resources ? Status(window, vm.Tabs[0]) : Usage(window, vm.Tabs[0]);
+            target.Focus(NavigationMethod.Tab);
+            Press(window, key, physical);
+            Assert.Same(vm.Tabs[0], window.UsageDetailTab);
+            Assert.Equal(resources, window.UsageDetailModel!.ShowResourceHistory);
+            Press(window, Key.Escape, PhysicalKey.Escape);
+            Assert.Same(target, window.FocusManager!.GetFocusedElement());
+            return true;
         });
-        Assert.True(popup);
-        Assert.False(viewAfterEnter);
-        Assert.True(linked);
     }
 
     [Fact]
@@ -337,7 +419,7 @@ public sealed class UsageDetailTests : IDisposable
             Click(window, Status(window, vm.Tabs[0]));
             var restart = Named(View(window), "RestartButton").IsEffectivelyVisible;
             Press(window, Key.Escape, PhysicalKey.Escape);
-            Click(window, Status(window, vm.Tabs[1]));
+            Click(window, Usage(window, vm.Tabs[1]));
             var useReset = Named(View(window), "UseResetButton").IsEffectivelyVisible;
             var restartForRunning = Named(View(window), "RestartButton").IsEffectivelyVisible;
             return (restart, useReset, restartForRunning);

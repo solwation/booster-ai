@@ -1455,7 +1455,7 @@
   "usage.detail.open.tip": "Show the account's usage and history in the main window",
   "resource.history.title": "Resource history",
   "resource.history.open.tip": "Open resource history for this tab",
-  "resource.history.status.help": "Click for resource history. Press Enter or Space for the status popup.",
+  "resource.history.status.help": "Click or press Enter/Space for CPU, memory and GPU history.",
   "resource.history.range": "Resource history time range",
   "resource.history.span.short": "{0} min",
   "resource.history.span.one": "Last minute",
@@ -1588,5 +1588,8 @@
   "wslUpdate.windowsReboot": "WSL has been updated. Windows needs to restart; restarting WSL does not replace this.",
   "maintenanceRestart.manual": "WSL answers. One-shot tabs remain stopped. Start them manually if you want to run their commands again.",
   "maintenanceRestart.oneShot": "The one-shot command has not been resumed or rerun. The tab remains stopped; a new run requires a manual start.",
-  "maintenanceRestart.targetChanged": "The distribution has changed. WSL has not been stopped. Select {0} again before retrying the restart."
+  "maintenanceRestart.targetChanged": "The distribution has changed. WSL has not been stopped. Select {0} again before retrying the restart.",
+  "usage.detail.quota.scope": "Quotas are shared by the account; a model quota appears only when the agent reports it.",
+  "usage.detail.tokens.context": "Token history for the selected model across the account’s working folders.",
+  "usage.detail.tokens.standard": "Choose an explicit model in the tab to show its token history. The default model cannot be identified reliably in older logs."
 }

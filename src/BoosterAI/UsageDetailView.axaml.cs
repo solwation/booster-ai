@@ -40,6 +40,11 @@ public partial class UsageDetailView : UserControl
         BackRequested?.Invoke();
     }
 
+    private async void OnRefreshTokens(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is UsageDetailViewModel model) await model.RefreshTokensAsync();
+    }
+
     private void OnBack(object? sender, RoutedEventArgs e) => BackRequested?.Invoke();
 
     private void OnFullScreen(object? sender, RoutedEventArgs e) => FullScreenRequested?.Invoke();

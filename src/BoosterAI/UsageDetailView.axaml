@@ -37,12 +37,13 @@
     <ScrollViewer x:Name="Scroll" Grid.Row="1" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
       <StackPanel x:Name="Body" Spacing="16" Margin="0,0,0,4">
         <!-- The tab's status and what it means, as in the status popup, with its actions (↻ after an error, Använd reset #293). -->
+        <StackPanel IsVisible="{Binding ShowResourceHistory}">
         <StackPanel Spacing="6" DataContext="{Binding Tab}" x:DataType="local:TabViewModel">
           <StackPanel Orientation="Horizontal" Spacing="7">
             <local:StatusDotView />
             <TextBlock Classes="body-small detail-value" Text="{Binding StatusText}" VerticalAlignment="Center" />
           </StackPanel>
-          <TextBlock Classes="muted caption" Text="{Binding PeekDetail}" IsVisible="{Binding HasPeekDetail}" TextWrapping="Wrap" />
+        </StackPanel>
         </StackPanel>
         <StackPanel Orientation="Horizontal" Spacing="10" IsVisible="{Binding CanRestart}">
           <Button x:Name="RestartButton" Classes="primary" Padding="12,6" Click="OnRestart"
@@ -91,7 +92,7 @@
         </Border>
 
         <!-- Prestanda (#352): one ring per resource in the working arc's colours (CPU blue, memory orange, GPU purple), the plain value, a live history while the view is open and the processes that load it. -->
-        <Border Classes="callout detail-card">
+        <Border Classes="callout detail-card" IsVisible="{Binding ShowResourceHistory}">
           <StackPanel Spacing="10">
             <TextBlock Classes="sectionhead" Text="{local:T usage.detail.performance}" />
             <ItemsControl ItemsSource="{Binding Gauges}" AutomationProperties.Name="{local:T usage.detail.performance}">
@@ -118,11 +119,40 @@
           </StackPanel>
         </Border>
 
+        <Border Classes="callout detail-card" IsVisible="{Binding !ShowResourceHistory}">
+          <StackPanel Spacing="10">
+            <TextBlock Classes="muted caption" Text="{Binding TokenContextNote}" TextWrapping="Wrap" />
+            <StackPanel DataContext="{Binding Tokens}" x:DataType="local:AccountStatisticsViewModel" Spacing="10">
+              <Grid ColumnDefinitions="*,Auto">
+                <TextBlock Classes="sectionhead" Text="{local:T stats.chart.title}" VerticalAlignment="Center" />
+                <Button Grid.Column="1" Classes="main-action secondary" Content="{local:T stats.refresh}" Click="OnRefreshTokens"
+                        IsVisible="{Binding HasTokenSource}" IsEnabled="{Binding CanRefresh}" />
+              </Grid>
+              <WrapPanel Orientation="Horizontal">
+                <ComboBox ItemsSource="{Binding Periods}" SelectedItem="{Binding SelectedPeriod}" DisplayMemberBinding="{ReflectionBinding Label}"
+                          AutomationProperties.Name="{local:T usage.detail.span}" MinWidth="120" Margin="0,0,12,0" />
+                <ComboBox ItemsSource="{Binding Metrics}" SelectedItem="{Binding SelectedMetric}" DisplayMemberBinding="{ReflectionBinding Label}"
+                          AutomationProperties.Name="{local:T stats.tokens.metric}" MinWidth="150" />
+              </WrapPanel>
+              <TextBlock Classes="caption muted" Text="{local:T stats.loading}" IsVisible="{Binding IsLoading}" AutomationProperties.LiveSetting="Polite" />
+              <TextBlock Classes="body-small muted" Text="{Binding DataNote}" IsVisible="{Binding HasDataNote}" TextWrapping="Wrap" />
+              <TextBlock Classes="body-small muted" Text="{Binding Empty}" IsVisible="{Binding HasEmpty}" TextWrapping="Wrap" />
+              <StackPanel Spacing="6" IsVisible="{Binding HasTokens}">
+                <TextBlock Classes="detail-value" FontSize="20" Text="{Binding Total}" />
+                <local:TokenHistogram x:Name="TokenChart" Height="160" Bars="{Binding Bars}" Focusable="True"
+                                      AutomationProperties.Name="{local:T stats.chart.title}" AutomationProperties.HelpText="{Binding #TokenChart.Selection}" />
+                <TextBlock Classes="muted caption" Text="{Binding #TokenChart.Selection}" AutomationProperties.LiveSetting="Polite" />
+              </StackPanel>
+            </StackPanel>
+          </StackPanel>
+        </Border>
+
         <!-- Every current window of the account with its reset time (#210 table), and credits, spend limit and resets below it. -->
-        <Border Classes="callout detail-card">
+        <Border Classes="callout detail-card" IsVisible="{Binding !ShowResourceHistory}">
           <StackPanel Spacing="8" Grid.IsSharedSizeScope="True">
-            <Grid ColumnDefinitions="*,Auto">
+            <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto">
               <TextBlock Classes="sectionhead" Text="{local:T usage.detail.current}" />
+              <TextBlock Grid.Row="1" Classes="muted caption" Text="{local:T usage.detail.quota.scope}" TextWrapping="Wrap" />
               <TextBlock Grid.Column="1" Classes="muted caption" Text="{Binding LimitAge}" IsVisible="{Binding HasLimitAge}" VerticalAlignment="Center" />
             </Grid>
             <ItemsControl ItemsSource="{Binding LimitRows}" ItemTemplate="{StaticResource LimitRowTemplate}" IsVisible="{Binding HasLimitRows}"
@@ -151,7 +181,7 @@
         </Border>
 
         <!-- The account's usage over a chosen range (#349's chart, larger): one line per window, dashed tab start lines, and the pace. -->
-        <Border Classes="callout detail-card" IsVisible="{Binding ReportsLimits}">
+        <Border Classes="callout detail-card" IsVisible="{Binding ShowUsageChart}">
           <StackPanel Spacing="10">
             <Grid ColumnDefinitions="*,Auto">
               <TextBlock Classes="sectionhead" Text="{local:T usage.title}" VerticalAlignment="Center" />

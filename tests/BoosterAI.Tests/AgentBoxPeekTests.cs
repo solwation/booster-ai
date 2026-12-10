@@ -170,8 +170,8 @@ public sealed class AgentBoxPeekTests : IDisposable
             // Every row shows its percentages, also with ↻ / Continue (#330); an unknown window its muted dash, never a guessed 0 %.
             Assert.All(r.Pcts, p => Assert.True(p.Opacity >= 0.45 && !string.IsNullOrEmpty(p.Text), $"{at}: percentage hidden ({p.Text}, {p.Opacity})")); // muted 0.45 while unknown (#219)
             Assert.NotEmpty(r.UsageName ?? "");
-            // The usage column is a tab stop only where no status button gives the keyboard the popup.
-            Assert.Equal(!r.HasStatus, r.UsageTabStop);
+            // Each column has a keyboard route to its own dedicated page.
+            Assert.True(r.UsageTabStop);
         });
         Assert.Contains(rows, r => r.Reload);
         Assert.Contains(rows, r => !r.Reload);

@@ -102,7 +102,7 @@ public sealed class ResourceGaugeTests : IDisposable
     public void History_grows_with_each_reading_while_the_model_lives_and_keeps_unknown_gaps()
     {
         var tab = Tab();
-        var model = new UsageDetailViewModel(new MainViewModel(new AppConfig { Tabs = [] }), tab) { Cores = 4, MemoryScaleInfo = new(6L << 30, ResourceGauges.MemorySource.WslCap) };
+        var model = new UsageDetailViewModel(new MainViewModel(new AppConfig { Tabs = [] }), tab, showResourceHistory: true) { Cores = 4, MemoryScaleInfo = new(6L << 30, ResourceGauges.MemorySource.WslCap) };
         var gauges = model.Gauges;
         Assert.All(gauges, g => Assert.True(g.IsUnknown));
         tab.SetCpuLevel(CpuLevel.Medium, 1.0, 2L << 30);
@@ -134,7 +134,7 @@ public sealed class ResourceGaugeTests : IDisposable
             Loc.Use("en");
             var tab = Tab();
             tab.SetCpuLevel(CpuLevel.High, 2.8, 5L << 30, memoryHigh: true, gpuShare: 0.7, gpuHigh: true, gpuWholeWsl: true);
-            var model = new UsageDetailViewModel(new MainViewModel(new AppConfig { Tabs = [] }), tab) { MemoryScaleInfo = null };
+            var model = new UsageDetailViewModel(new MainViewModel(new AppConfig { Tabs = [] }), tab, showResourceHistory: true) { MemoryScaleInfo = null };
             var view = new UsageDetailView { DataContext = model };
             var window = new Window { Width = 900, Height = 900, Content = view };
             window.Show();

@@ -89,8 +89,7 @@ public sealed class StatusPeekFocusTests : IDisposable
                 target.BringIntoView();
                 window.UpdateLayout();
                 target.Focus(NavigationMethod.Tab);
-                window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
-                window.KeyRelease(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+                window.OpenStatusPeekForScreenshot(target, tab);
                 Dispatcher.UIThread.RunJobs();
                 var popup = window.GetVisualDescendants().OfType<StatusPeekView>().First();
                 var details = popup.FindControl<Button>("DetailsButton")!;

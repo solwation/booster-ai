@@ -21,7 +21,7 @@ public sealed record TokenBreakdown(string Label, long Tokens, double Share)
 }
 
 /// <summary>Account statistics stays independent of running tabs and of each tab's quota detail view.</summary>
-public sealed class AccountStatisticsViewModel : Observable
+public sealed partial class AccountStatisticsViewModel : Observable
 {
     private readonly MainViewModel _owner;
     private readonly ModelGaugeBox _card;

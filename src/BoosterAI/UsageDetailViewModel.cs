@@ -6,8 +6,8 @@ namespace BoosterAI;
 public sealed record UsageSpanChoice(TimeSpan? Span, string Label, string Name);
 
 /// <summary>
-/// The full-window usage view of one tab (#350): its agent, account and model, every current plan window of the account (with
-/// Claude's Fable quota whatever model this tab runs, since the view is about the account), and the account's usage history from
+/// The full-window detail view of one tab: separate resource and token modes, with the selected agent, account and model,
+/// the applicable reported plan windows, and the account's usage history from
 /// the same persistent <see cref="UsageHistory"/> as the status popup (#349), over a chosen or fitted range, with tab start lines
 /// and the burn rate against the account's normal. It follows the tab: a new reading or another agent, account or model updates it.
 /// The popup's actions (↻ after an error, "Använd reset" #293) come from the tab itself (<see cref="Tab"/>).
@@ -16,10 +16,12 @@ public sealed partial class UsageDetailViewModel : Observable, IDisposable
 {
     private readonly MainViewModel _owner;
     private UsageSpanChoice _span;
+    private readonly bool _sample;
 
-    public UsageDetailViewModel(MainViewModel owner, TabViewModel tab, bool showResourceHistory = false)
+    public UsageDetailViewModel(MainViewModel owner, TabViewModel tab, bool showResourceHistory = false, bool sample = false)
     {
         _owner = owner;
+        _sample = sample;
         Tab = tab;
         Spans =
         [
@@ -34,6 +36,7 @@ public sealed partial class UsageDetailViewModel : Observable, IDisposable
         _span = Spans[0];
         Tab.PropertyChanged += OnTabChanged;
         ShowResourceHistory = showResourceHistory;
+        if (!ShowResourceHistory) CreateTokens();
         if (ShowResourceHistory)
         {
             RefreshResourceHistory(DateTime.UtcNow);
@@ -69,7 +72,7 @@ public sealed partial class UsageDetailViewModel : Observable, IDisposable
     private string Key => Tab.QuotaAccountKey ?? "\0";
 
     /// <summary>Claude's Fable quota is part of the account's windows here, whatever model this tab runs.</summary>
-    private bool IncludeFable => Tab.Llm == "claude";
+    private bool IncludeFable => Tab.UsesFableQuota;
 
     private LimitIndicator? Limit => _owner.LimitIndicatorOf(Tab.Llm, Key, includeFable: IncludeFable);
 
@@ -80,6 +83,7 @@ public sealed partial class UsageDetailViewModel : Observable, IDisposable
     public bool HasLimitAge => LimitAge.Length > 0;
 
     /// <summary>An agent that reports no plan limits (aider, a shell tab ...): the view says so instead of empty sections.</summary>
+    public bool ShowUsageChart => !ShowResourceHistory && ReportsLimits;
     public bool ReportsLimits => AccountLimitsProbe.Supports(Tab.Llm);
     public bool HasNoLimitsNote => !ReportsLimits;
     /// <summary>A limit-capable agent whose levels are not known yet.</summary>
@@ -95,7 +99,7 @@ public sealed partial class UsageDetailViewModel : Observable, IDisposable
     public bool HasChartPending => ReportsLimits && !HasChart;
 
     /// <summary>The status popup's ↻ after the CLI exited with an error (#153), here too.</summary>
-    public bool CanRestart => Tab is { IsExitError: true, ShowReload: true };
+    public bool CanRestart => ShowResourceHistory && Tab is { IsExitError: true, ShowReload: true };
 
     /// <summary>The status popup's "Använd reset" on credits with a free reset left (#293), here too.</summary>
     public bool CanUseReset => Tab.CanPeekUseReset;
@@ -109,6 +113,8 @@ public sealed partial class UsageDetailViewModel : Observable, IDisposable
             case nameof(TabViewModel.Name): Raise(nameof(Title)); break;
             case nameof(TabViewModel.Llm) or nameof(TabViewModel.AccountLabel) or nameof(TabViewModel.Model):
                 foreach (var n in new[] { nameof(AgentText), nameof(AccountText), nameof(ModelText), nameof(ReportsLimits), nameof(HasNoLimitsNote) }) Raise(n);
+                if (!ShowResourceHistory) CreateTokens();
+                Raise(nameof(ShowUsageChart));
                 RaiseLimits();
                 RaiseChart();
                 break;
