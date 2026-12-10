@@ -9,12 +9,15 @@ public class OrchestraRefreshTests
     {
         // A generous deadline: under the full suite's load a pooled directory check can take seconds to start (#190).
         var deadline = Environment.TickCount64 + 30000;
-        while (vm.OrkesterChecksInFlight > 0 && Environment.TickCount64 < deadline)
+        while ((!vm.InitTask.IsCompleted || vm.OrkesterChecksInFlight > 0) && Environment.TickCount64 < deadline)
         {
             Dispatcher.UIThread.RunJobs();
             Thread.Sleep(10);
         }
+        Assert.True(vm.InitTask.IsCompleted, "Initial WSL/directory discovery did not complete within thirty seconds.");
+        vm.InitTask.GetAwaiter().GetResult();
         Dispatcher.UIThread.RunJobs();
+        Assert.Equal(0, vm.OrkesterChecksInFlight);
     }
 
     [Fact]
@@ -25,7 +28,8 @@ public class OrchestraRefreshTests
         {
             var result = UiSession.Run(() =>
             {
-                var vm = new MainViewModel(new AppConfig { Tabs = [new TabConfig { Directory = dir }] });
+                using var vm = new MainViewModel(new AppConfig { Tabs = [new TabConfig { Directory = dir }] });
+                Settle(vm);
                 vm.RefreshOrkester();
                 Settle(vm);
                 var before = vm.Tabs[0].HasOrkester;
@@ -46,7 +50,8 @@ public class OrchestraRefreshTests
         var missing = Path.Combine(Path.GetTempPath(), "booster-orch-missing-" + Guid.NewGuid().ToString("N"));
         var result = UiSession.Run(() =>
         {
-            var vm = new MainViewModel(new AppConfig { Tabs = [new TabConfig { Directory = missing }] });
+            using var vm = new MainViewModel(new AppConfig { Tabs = [new TabConfig { Directory = missing }] });
+            Settle(vm);
             vm.RefreshOrkester();
             Settle(vm);
             return vm.Tabs[0].HasOrkester;
@@ -62,7 +67,8 @@ public class OrchestraRefreshTests
         {
             var inFlight = UiSession.Run(() =>
             {
-                var vm = new MainViewModel(new AppConfig { Tabs = [new TabConfig { Directory = dir }, new TabConfig { Directory = dir }] });
+                using var vm = new MainViewModel(new AppConfig { Tabs = [new TabConfig { Directory = dir }, new TabConfig { Directory = dir }] });
+                Settle(vm);
                 vm.RefreshOrkester();
                 vm.RefreshOrkester();
                 var count = vm.OrkesterChecksInFlight;
