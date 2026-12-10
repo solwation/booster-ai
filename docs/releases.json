@@ -1,6 +1,46 @@
 {
   "releases": [
     {
+      "version": "0.88.0",
+      "date": "2026-12-10",
+      "previous": "0.87.0",
+      "summary": {
+        "sv": "Uppdatera även apt-paketen i din WSL-distribution efter eget val, med daglig kontroll och tydlig status.",
+        "en": "Update apt packages in your WSL distribution when you choose, with daily checks and clear status."
+      },
+      "features": [
+        {
+          "issue": 454,
+          "title": {
+            "sv": "Uppdatera Linux-paketen i WSL",
+            "en": "Update Linux packages in WSL"
+          },
+          "howto": {
+            "sv": "Paketuppdateringar har en egen rad för vald WSL-distribution, även när själva WSL-komponenten är aktuell. Välj Uppdatera paket och bekräfta, eller Senare för ett dygns paus. Appen hämtar paketlistor före apt-upgrade, bevarar ändrade konfigurationsfiler och visar resultatet utan automatisk omstart.",
+            "en": "Package updates have their own row for the selected WSL distribution, even when the WSL runtime is current. Choose Update packages and confirm, or Later to pause for a day. The app refreshes package indexes before apt upgrade, preserves changed configuration files and shows the outcome without an automatic restart."
+          },
+          "docs": "DETAILS.md#linux-packages-in-the-selected-wsl-distribution",
+          "topic": "wsl-maintenance",
+          "image": {
+            "sv": "releases/0.88.0/packages-sv.png",
+            "en": "releases/0.88.0/packages-en.png"
+          }
+        }
+      ],
+      "changes": [
+        "Ignore late apt servicing results after view model disposal (#454)",
+        "Reject incomplete passive apt checks despite successful exit (#454)",
+        "Document and capture WSL package servicing in Swedish and English (#454)",
+        "Add opt-in Windows WSL transport verification for apt servicing (#454)",
+        "Clarify uncertain apt timeout results and unsupported help (#454)",
+        "Harden apt index errors and servicing lifecycle checks (#454)",
+        "Add confirmed apt servicing for the selected WSL distribution (#454)",
+        "Name the package update action explicitly in release instructions",
+        "Prepare the 0.88.0 apt update overview and release screenshots",
+        "Gate terminal test output until the child PID is acknowledged (#453)"
+      ]
+    },
+    {
       "version": "0.87.0",
       "date": "2026-12-10",
       "previous": "0.86.0",
