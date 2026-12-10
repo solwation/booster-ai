@@ -1,0 +1,19 @@
+{
+  "Language": "en",
+  "Accounts": [
+    {
+      "Id": "work",
+      "Agent": "claude",
+      "Name": "Work",
+      "Directory": "~/.claude-work"
+    }
+  ],
+  "Tabs": [
+    {
+      "Name": "Atlas",
+      "Directory": "/srv/atlas",
+      "Llm": "claude",
+      "Enabled": true
+    }
+  ]
+}

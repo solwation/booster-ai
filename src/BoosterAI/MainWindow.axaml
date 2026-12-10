@@ -622,7 +622,7 @@
       </Panel>
     </ScrollViewer>
 
-    <!-- #431, #439: one box per agent and account the tabs use, laid out like the Agent list's entry (#326) but larger: the agent's
+    <!-- #431, #439: one box per available agent and account, laid out like the Agent list's entry (#326) but larger: the agent's
          icon and name, the account label when the tabs use more than one account of that agent, then one line per known quota (5 h,
          week, Fable, spend, credit limits) with its label, a meter and the used share: from 80 % in the warning colour, a used-up
          window on credits in the calmer credits colour (#293, #428); the reset time is in the line's tooltip. The box with the least

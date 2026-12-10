@@ -786,6 +786,7 @@ public sealed partial class MainViewModel
     /// <summary>A reset reading or redemption changed the counts: the tabs' status popups follow.</summary>
     internal void ResetsChanged(string cli)
     {
+        ModelGaugesChanged();
         if (cli == "codex") Dispatcher.UIThread.Post(() => { foreach (var tab in Tabs.ToList()) tab.RaiseLlms(); });
     }
 
@@ -918,6 +919,7 @@ public sealed partial class MainViewModel
     internal void AccountLimitsChanged(string cli)
     {
         if (!AccountLimitsProbe.Supports(cli)) return;
+        ModelGaugesChanged(); // #441: accounts without tabs must refresh their cards too.
         var keys = (Accounts.Supports(cli) ? new[] { "" }.Concat(AccountsFor(cli).Select(a => a.Directory)) : new[] { "" }).ToList();
         ObserveLimitLevels(cli, keys);
         RecordUsage(cli, keys);
@@ -962,10 +964,11 @@ public sealed partial class MainViewModel
         else idle.Clear();
         var reads = used.Concat(idle)
             .Select(c => Accounts.Supports(c) ? AccountsEditor(c)!.RefreshLimitsAsync() : RefreshSingleAgentLimitsAsync(c)).ToList();
-        // #430: every Claude tab's account also reads its model windows; in the background, since each read starts a process
-        // and reports through AccountLimitsChanged when it answers.
-        foreach (var key in Tabs.Where(tab => tab.Llm == "claude").Select(tab => tab.QuotaAccountKey).OfType<string>().Distinct())
-            _ = ReadFableQuotaAsync(key);
+        // #441: read model windows for every available Claude account, including those without a tab. The reader caches each
+        // account for five minutes and deduplicates in-flight reads. Completion updates the cards directly, without a tab.
+        if (!status.Checked || status.Cli("claude")?.Installed == true)
+            foreach (var row in AccountsEditor("claude")!.Rows.ToList())
+                _ = ReadFableQuotaAsync(row.Key);
         // Agents not read now still follow the clock: a window whose reset time passed shows "Troligen återställd".
         foreach (var cli in Catalog.Llms.Where(AccountLimitsProbe.Supports).Except(used).Except(idle)) AccountLimitsChanged(cli);
         return Task.WhenAll(reads);
@@ -1007,6 +1010,7 @@ public sealed partial class MainViewModel
     /// <summary>Accounts changed in Settings: the rows' choices follow, the config is saved and Codex's metadata is read again.</summary>
     internal void AccountsEdited(string cli)
     {
+        ModelGaugesChanged();
         foreach (var tab in Tabs) tab.AccountsChanged();
         if (_accountEditors.TryGetValue(cli, out var editor)) editor.RefreshUsage();
         Save();

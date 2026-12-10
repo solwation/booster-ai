@@ -7,7 +7,7 @@ using Xunit;
 namespace BoosterAI.Tests;
 
 /// <summary>
-/// The start page's model gauges (#431, #439): one box per account the tabs use, with a meter per known quota, in the tab list's order
+/// The start page's model gauges (#431, #439): one box per available account, with a meter per known quota, in the tab list's order
 /// with each agent's accounts together; unknown windows get none; the box with the least used is highlighted; the row only takes room
 /// the tab list can spare; a setting (on by default) hides it.
 /// </summary>
@@ -54,7 +54,7 @@ public sealed class ModelGaugeTests : IDisposable
         Assert.Equal("5 h,Vecka", Labels(boxes[0])); // unknown is never shown as 0 %
         Assert.DoesNotContain(boxes.SelectMany(b => b.Lines), l => l.Used == 0);
         Assert.Equal("37 %", boxes[0].Lines[0].PercentText);
-        Assert.False(boxes[0].ShowAccount); // one claude account in use: not named
+        Assert.False(boxes[0].ShowAccount); // one claude available account: not named
         Assert.Contains("återställs", boxes[0].Lines[0].Tip);
         Assert.StartsWith("claude; 5 h: 37 % använt", boxes[0].Name);
     }
@@ -71,7 +71,7 @@ public sealed class ModelGaugeTests : IDisposable
         Assert.Equal(["claude Privat", "claude Work", "agy "], boxes.Select(b => b.Agent + " " + b.Account));
         Assert.True(boxes[1].ShowAccount);
         Assert.Equal("Konto: Work", boxes[1].AccountTip);
-        // An account in use without a known level says so, as the Agent list does, instead of a 0 % meter.
+        // An available account without a known level says so, as the Agent list does, instead of a 0 % meter.
         Assert.True(boxes[1].HasNote);
         Assert.Empty(boxes[1].Lines);
         Assert.Equal("Plangräns: Okänd", boxes[1].Note);
@@ -80,9 +80,12 @@ public sealed class ModelGaugeTests : IDisposable
     }
 
     [Fact]
-    public void NoBoxesWhileNoAccountHasAKnownLevel()
+    public void UnknownAccountsKeepAnHonestNoteEvenWithoutAnyKnownLevel()
     {
-        Assert.Empty(ModelGauges.Build([new ModelGaugeSource("claude", "", "", [Row("5 h", null)], [], Unknown)]));
+        var box = Assert.Single(ModelGauges.Build([new ModelGaugeSource("claude", "", "", [Row("5 h", null)], [], Unknown)]));
+        Assert.True(box.HasNote);
+        Assert.Empty(box.Lines);
+        Assert.False(box.Highlight);
     }
 
     [Fact]
@@ -189,6 +192,50 @@ public sealed class ModelGaugeTests : IDisposable
         Assert.False(vm.HasModelGauges);
         vm.ShowModelGauges = true;
         Assert.True(vm.HasModelGauges);
+    }
+
+    [Fact]
+    public void EveryAvailableAccountShowsWithoutAnyTabsAndMissingAgentsLeaveTheOverview()
+    {
+        var vm = new MainViewModel(new AppConfig
+        {
+            Tabs = [],
+            Accounts = [new() { Id = "work", Agent = "claude", Name = "Work", Directory = "~/.claude-work" }],
+        }) { LimitsClock = () => Now };
+        vm.ShowSampleLimitsForAll();
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal([("claude", ""), ("claude", "~/.claude-work"), ("codex", ""), ("agy", "")], vm.ModelGaugeItems.Select(b => (b.Agent, b.Key)));
+        Assert.True(vm.HasModelGauges);
+        Assert.True(vm.ModelGaugeItems[0].ShowAccount);
+        Assert.Equal("Work", vm.ModelGaugeItems[1].Account);
+
+        vm.Setup.Apply(new SetupStatus(WslState.Ok, ["Ubuntu"], [new("codex", "file", "/sample/codex"), new("claude", "none", null)], false, false), "Ubuntu");
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal("codex", Assert.Single(vm.ModelGaugeItems).Agent);
+    }
+
+    [Fact]
+    public async Task IdleAccountReadingsUpdateCardsWithoutAnyTabToRaiseChanges()
+    {
+        var now = Now;
+        var used = 25d;
+        var vm = new MainViewModel(new AppConfig { Tabs = [] }) { LimitsClock = () => now, AccountLimitsEnabled = true };
+        vm.ReadAccountLimits = (_, _, _) => Task.FromResult(new AccountLimits(new(used, now.AddHours(2)), null, null, now));
+        vm.FableUsage = new ClaudeFableUsage((_, _) => (LimitWindow?)null);
+        await vm.RefreshAccountLimitsAsync(force: true);
+        Dispatcher.UIThread.RunJobs();
+        Assert.True(vm.HasModelGauges);
+        Assert.All(vm.ModelGaugeItems, b => Assert.Equal(25, Assert.Single(b.Lines).Used));
+
+        used = 61;
+        now += MainViewModel.IdleLimitsInterval;
+        await vm.RefreshAccountLimitsAsync(force: true);
+        Dispatcher.UIThread.RunJobs();
+        Assert.All(vm.ModelGaugeItems, b => Assert.Equal(61, Assert.Single(b.Lines).Used));
+
+        vm.AccountsEditor("codex")!.SetSampleMonthly(new MonthlyCredits(100, 20, 20, now.AddDays(10)));
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal(2, vm.ModelGaugeItems.Single(b => b.Agent == "codex").Lines.Count);
     }
 
     [Fact]

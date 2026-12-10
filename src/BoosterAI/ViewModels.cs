@@ -1494,6 +1494,7 @@ public sealed partial class MainViewModel : Observable, IDisposable
         Converters.IsCliMissing = cli => Setup.Status.Checked && Setup.Status.Cli(cli)?.Installed == false;
         Setup.OnStatusChanged = () =>
         {
+            ModelGaugesChanged();
             foreach (var t in Tabs) t.RaiseLlms();
         };
         Setup.ConfigureCompact(CompactEditor);

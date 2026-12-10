@@ -286,6 +286,31 @@ public class ClaudeFableUsageTests
     }
 
     [Fact]
+    public async Task UnusedClaudeAccountsReadModelWindowsWithoutAnyTabs()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var reads = new List<string?>();
+        var arrived = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var usage = new ClaudeFableUsage((_, directory) =>
+        {
+            lock (reads) { reads.Add(directory); if (reads.Count == 2) arrived.TrySetResult(); }
+            return new LimitWindow(31, now.AddDays(2));
+        });
+        var owner = new MainViewModel(new AppConfig
+        {
+            Tabs = [],
+            Accounts = [new() { Id = "work", Agent = "claude", Name = "Work", Directory = "~/.claude-work" }],
+        }) { LimitsClock = () => now, AccountLimitsEnabled = true, FableUsage = usage };
+        owner.ReadAccountLimits = (_, _, _) => Task.FromResult(AccountLimits.Unknown);
+        await owner.RefreshAccountLimitsAsync(force: true);
+        await arrived.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        await Task.WhenAll(usage.ReadAsync("Ubuntu", null, now), usage.ReadAsync("Ubuntu", "~/.claude-work", now));
+        await owner.RefreshAccountLimitsAsync(force: true);
+        lock (reads) Assert.Equal(new string?[] { null, "~/.claude-work" }, reads.OrderBy(d => d));
+        Assert.Equal(31, owner.FableOf("~/.claude-work")?.Window.UsedPercent);
+    }
+
+    [Fact]
     public void AnOtherModelsFableRowNeitherCountsNorWarns()
     {
         var now = DateTimeOffset.UtcNow;
