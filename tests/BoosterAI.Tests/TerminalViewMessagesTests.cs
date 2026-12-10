@@ -53,9 +53,9 @@ public sealed class TerminalViewMessagesTests : IDisposable
     private static string AnswerFile(TabSession session, TabViewModel row, string id) =>
         Path.Combine(session.Directory, TabChannel.AnswersDirectory(row.TrackId!), id);
 
-    private static Point Center(Visual v, Window window) => v.TranslatePoint(new Point(v.Bounds.Width / 2, v.Bounds.Height / 2), window)!.Value;
+    private static Point Center(Visual v, TopLevel window) => v.TranslatePoint(new Point(v.Bounds.Width / 2, v.Bounds.Height / 2), window)!.Value;
 
-    private static void Click(Window window, Visual v)
+    private static void Click(TopLevel window, Visual v)
     {
         var at = Center(v, window);
         window.MouseMove(at);
@@ -391,4 +391,94 @@ public sealed class TerminalViewMessagesTests : IDisposable
         Assert.Null(p1Indicator);
         Assert.Equal(["Deploy now?"], p0FlyoutQuestions);
     }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void HeaderQuestionFlyoutAnswersTheCurrentTabWithoutInheritedContext(bool multi)
+    {
+        Run((window, vm, session) =>
+        {
+            window.Width = 1600;
+            window.Height = 960;
+            var (atlas, boreal) = (vm.Tabs[0], vm.Tabs[1]);
+            var at = Now - 2000;
+            Write(session, atlas, Question(at, "initial", "Deploy Atlas?", ["Deploy", "Wait"], false));
+            Write(session, boreal, Status(at, "blocked", "Waiting for a branch")
+                + Question(at + 1, "shared-id", "Which Boreal branch?", ["main", "dev"], false));
+            Poll(vm, session, atlas);
+            Poll(vm, session, boreal);
+            window.OpenTerminalView(atlas);
+            if (multi) window.SetTerminalLayout(TerminalLayout.SplitHId);
+            Settle(window);
+
+            var pane = window.TerminalViewControl.PaneViews[0];
+            var opener = pane.FindControl<Button>("QuestionButton")!;
+            var panel = pane.FindControl<QuestionPanelView>("Questions")!;
+            // Headless uses an overlay that normally supplies inherited context. Prevent that so the test
+            // also exercises a flyout host that cannot inherit the tab from its placement target.
+            pane.FindControl<StackPanel>("Messages")!.DataContext = null;
+
+            string[] Prompt() => panel.GetVisualDescendants().OfType<SelectableTextBlock>()
+                .Where(t => t.IsEffectivelyVisible).Select(t => t.Text ?? "").ToArray();
+            Button[] Options() => panel.GetVisualDescendants().OfType<Button>()
+                .Where(b => b.IsEffectivelyVisible && b.Classes.Contains("question-option")).ToArray();
+            void Open()
+            {
+                Assert.True(opener.IsEffectivelyVisible);
+                Click(window, opener);
+                Settle(window);
+                Assert.True(opener.Flyout?.IsOpen);
+            }
+            string Cancel(long timestamp, string id, long askedAt) =>
+                JsonSerializer.Serialize(new { v = 1, at = timestamp, kind = "question-cancelled", id, question_at = askedAt }) + "\n";
+
+            Open();
+            Assert.Equal(["Deploy Atlas?"], Prompt());
+            Assert.Equal(["Deploy", "Wait"], Options().Select(b => b.Content as string));
+            Assert.Same(atlas, panel.DataContext);
+
+            Write(session, atlas, Cancel(at + 2, "initial", at) + Question(at + 3, "replacement", "Test Atlas first?", ["Test"], false));
+            Poll(vm, session, atlas);
+            Settle(window);
+            Assert.True(opener.Flyout?.IsOpen);
+            Assert.Equal(["Test Atlas first?"], Prompt());
+            Assert.Equal("Test", Assert.Single(Options()).Content);
+
+            Write(session, atlas, Cancel(at + 4, "replacement", at + 3));
+            Poll(vm, session, atlas);
+            Settle(window);
+            Assert.False(opener.Flyout?.IsOpen);
+            Assert.False(opener.IsEffectivelyVisible);
+            Assert.False(File.Exists(AnswerFile(session, atlas, "replacement")));
+
+            Write(session, atlas, Question(at + 5, "shared-id", "Which Atlas branch?", ["release"], false));
+            Poll(vm, session, atlas);
+            Settle(window);
+            Open();
+            Assert.Equal(["Which Atlas branch?"], Prompt());
+            window.SwitchPaneTab(0, boreal);
+            Settle(window);
+            Assert.False(opener.Flyout?.IsOpen);
+            Open();
+            Assert.Equal(["Which Boreal branch?"], Prompt());
+            Assert.Same(boreal, panel.DataContext);
+            Assert.Equal("Blockerad: Waiting for a branch", Shown(window).Status);
+
+            var dev = Options().Single(b => Equals(b.Content, "dev"));
+            var answers = 0;
+            panel.Answered += () => answers++;
+            Click(TopLevel.GetTopLevel(dev)!, dev);
+            Settle(window);
+            Assert.Equal(1, answers);
+            var answer = TabChannel.ReadAnswer(AnswerFile(session, boreal, "shared-id"));
+            Assert.Equal(("shared-id", at + 1, "dev"), (answer?.Id, answer?.QuestionAt, answer?.Text));
+            Assert.False(File.Exists(AnswerFile(session, atlas, "shared-id")));
+            Assert.False(opener.Flyout?.IsOpen);
+            Assert.False(opener.IsEffectivelyVisible);
+            Assert.True(KeyboardOnTerminal(window));
+            return true;
+        });
+    }
+
 }

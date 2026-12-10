@@ -170,7 +170,8 @@
                            Text="{Binding TerminalQuestionIndicatorText}" VerticalAlignment="Center" />
               </StackPanel>
               <Button.Flyout>
-                <Flyout Placement="BottomEdgeAlignedLeft" Opened="OnQuestionFlyoutOpened" Closed="OnQuestionFlyoutClosed">
+                <Flyout Placement="BottomEdgeAlignedLeft" Opening="OnQuestionFlyoutOpening"
+                        Opened="OnQuestionFlyoutOpened" Closed="OnQuestionFlyoutClosed">
                   <StackPanel x:Name="Messages" MinWidth="300" MaxWidth="440">
                     <local:QuestionPanelView x:Name="Questions" Embedded="True" MaxHeight="280" />
                   </StackPanel>

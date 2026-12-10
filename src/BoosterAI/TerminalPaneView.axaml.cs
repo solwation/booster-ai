@@ -157,19 +157,32 @@ public partial class TerminalPaneView : UserControl
 
     internal void FocusQuestion()
     {
-        if (_model?.Tab is not { HasTerminalQuestions: true }) return;
-        QuestionButton.Flyout?.ShowAt(QuestionButton);
-        Dispatcher.UIThread.Post(() => Questions.FocusContent(), DispatcherPriority.Loaded);
+        if (_model?.Tab is not { HasTerminalQuestions: true } || QuestionButton.Flyout is not { } flyout) return;
+        if (flyout.IsOpen) QueueQuestionFocus();
+        else flyout.ShowAt(QuestionButton);
     }
 
-    private void OnQuestionFlyoutOpened(object? sender, EventArgs e) =>
-        Dispatcher.UIThread.Post(() => Questions.FocusContent(), DispatcherPriority.Loaded);
+    private void OnQuestionFlyoutOpening(object? sender, EventArgs e)
+    {
+        // A flyout can have a separate popup root. Use the pane's tab even when the host does not inherit it.
+        Questions.DataContext = _model?.Tab;
+    }
 
-    private void OnQuestionFlyoutClosed(object? sender, EventArgs e) =>
+    private void OnQuestionFlyoutOpened(object? sender, EventArgs e) => QueueQuestionFocus();
+
+    private void QueueQuestionFocus() => Dispatcher.UIThread.Post(() =>
+    {
+        if (QuestionButton.Flyout is { IsOpen: true }) Questions.FocusContent();
+    }, DispatcherPriority.Loaded);
+
+    private void OnQuestionFlyoutClosed(object? sender, EventArgs e)
+    {
+        Questions.DataContext = null;
         Dispatcher.UIThread.Post(() =>
         {
             if (QuestionButton.Flyout is not { IsOpen: true }) FocusTerminal();
         });
+    }
 
     private void OnPanePointerPressed(object? sender, PointerPressedEventArgs e)
     {
