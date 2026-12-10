@@ -1,6 +1,132 @@
 {
   "releases": [
     {
+      "version": "0.90.0",
+      "date": "2026-12-10",
+      "previous": "0.88.1",
+      "summary": {
+        "sv": "Tokenhistorik per modell, tydlig kvarvarande kvot, terminallänkar och säkrare WSL-underhåll.",
+        "en": "Per-model token history, clear remaining quotas, terminal links and safer WSL maintenance."
+      },
+      "features": [
+        {
+          "issue": 456,
+          "title": {
+            "sv": "Öppna terminalens webblänkar med Ctrl+klick",
+            "en": "Open terminal web links with Ctrl+click"
+          },
+          "howto": {
+            "sv": "Håll Ctrl och klicka på en utskriven HTTP/HTTPS-länk i terminalrutan för att öppna den i standardwebbläsaren. Även mjukt radbrutna länkar fungerar; vanlig markering och Ctrl+dra behålls. F1 visar genvägen.",
+            "en": "Hold Ctrl and click a printed HTTP/HTTPS link in a terminal pane to open it in your default browser. Soft-wrapped links work too; ordinary selection and Ctrl+drag are preserved. F1 shows the shortcut."
+          },
+          "docs": "DETAILS.md#terminal-view-in-boosterai",
+          "topic": "terminal-links",
+          "image": {
+            "sv": "releases/0.90.0/links-sv.png",
+            "en": "releases/0.90.0/links-en.png"
+          }
+        },
+        {
+          "issue": 457,
+          "title": {
+            "sv": "Se den aktiva terminalrutan tydligare",
+            "en": "See the active terminal pane more clearly"
+          },
+          "howto": {
+            "sv": "Inaktiva rutor dimmas diskret i flerrutsläget. Hovra över en annan ruta för att mjukt tona upp innehållet utan att flytta tangentbordsfokus. Aktiv ruta och ensam ruta förblir tydliga.",
+            "en": "Inactive content is subtly dimmed in multi-pane layouts. Hover another pane to smoothly reveal it without moving keyboard focus. The active pane and a single pane stay clear."
+          },
+          "docs": "DETAILS.md#terminal-view-in-boosterai",
+          "topic": "terminal-view",
+          "image": {
+            "sv": "releases/0.90.0/panes-sv.png",
+            "en": "releases/0.90.0/panes-en.png"
+          }
+        },
+        {
+          "issue": 458,
+          "title": {
+            "sv": "Följ WSL- och paketuppdateringen i realtid",
+            "en": "Follow WSL and package updates live"
+          },
+          "howto": {
+            "sv": "Uppdateringen visar den faktiska fasen. Hovra över progressfältet för löpande utdata, eller klicka för att hålla vyn öppen; Esc stänger. Rulla upp för tidigare rader. Felutdata behålls och ingen påhittad procentsats visas.",
+            "en": "Maintenance shows its actual phase. Hover the progress control for live output, or click to keep it open; Esc closes it. Scroll up for earlier lines. Error output is retained and no percentage is invented."
+          },
+          "docs": "DETAILS.md#linux-packages-in-the-selected-wsl-distribution",
+          "topic": "maintenance-progress",
+          "image": {
+            "sv": "releases/0.90.0/progress-sv.png",
+            "en": "releases/0.90.0/progress-en.png"
+          }
+        },
+        {
+          "issue": 459,
+          "title": {
+            "sv": "Starta om WSL med sparade flikar och samtal",
+            "en": "Restart WSL with saved tabs and conversations"
+          },
+          "howto": {
+            "sv": "När underhåll kräver WSL-omstart kan du välja Starta om nu eller Vänta tills ledig. Bekräftelsen varnar för avbrottet. Sparad samtalshistorik återupptas per flik och misslyckade starter kan återförsökas. Engångskommandon lämnas stoppade och körs inte automatiskt igen; osparat processtillstånd återställs inte.",
+            "en": "When maintenance requires a WSL restart, choose Restart now or Wait until idle. Confirmation warns about the interruption. Saved conversation history resumes per tab and failed starts can be retried. One-shot commands stay stopped and are never rerun automatically; unsaved process state is not restored."
+          },
+          "docs": "DETAILS.md#linux-packages-in-the-selected-wsl-distribution",
+          "topic": "wsl-maintenance",
+          "image": {
+            "sv": "releases/0.90.0/restart-sv.png",
+            "en": "releases/0.90.0/restart-en.png"
+          }
+        },
+        {
+          "issue": 460,
+          "title": {
+            "sv": "Tokenhistorik och prestanda i egna vyer",
+            "en": "Token history and performance in separate views"
+          },
+          "howto": {
+            "sv": "Klicka Status för CPU-, minnes- och GPU-historik, eller Usage för den valda agentens och modellens uppmätta tokens, rapporterade kvoter och kvarvarande andel. Enter och Blanksteg öppnar samma vyer. Delade kontokvoter märks tydligt; välj en uttrycklig modell för säker tokenkoppling. Agent-boxarna nederst öppnar fortsatt kontots avancerade historik över alla modeller.",
+            "en": "Click Status for CPU, memory and GPU history, or Usage for the selected agent and model's measured tokens, reported quotas and remaining share. Enter and Space open the same views. Shared account quotas are labeled; choose an explicit model for reliable token attribution. The account cards below the list still open advanced history across all models."
+          },
+          "docs": "DETAILS.md#usage-detail-view",
+          "topic": "usage-history",
+          "image": {
+            "sv": "releases/0.90.0/usage-sv.png",
+            "en": "releases/0.90.0/usage-en.png"
+          }
+        }
+      ],
+      "changes": [
+        "Use the actual poll timestamp in the resource-history UI fixture (#465)",
+        "Capture maintenance output pin-state verification (#463)",
+        "Keep maintenance output pin state with its operation (#463)",
+        "Refresh release previews for separate status and usage views",
+        "Observe Windows update helper completion and clean test processes (#464)",
+        "Prepare release summary and feature images for v0.90.0",
+        "Refresh inspected usage screenshots with remaining quota (#460)",
+        "Show remaining reported quota in the tab usage view (#460)",
+        "Keep generic UI token-history tests off user logs (#460)",
+        "Clarify the selected-model quota scope comment (#460)",
+        "Document and render separate tab usage and status views (#460)",
+        "Separate tab resource history from selected-model token usage (#460)",
+        "Handle shared terminal control files in zoom tests (#461)",
+        "Remove unpublished release entry after cancellation",
+        "Keep maintenance target and resume metadata stable through recovery",
+        "Keep one-shot tabs stopped during WSL maintenance recovery and retry",
+        "Handle cancellation and partial shell recovery without save-state promises",
+        "Add confirmed WSL maintenance restart with idle queue and per-tab recovery",
+        "Show finished maintenance results in output control and simplify its hint (#458)",
+        "Verify fatal diagnostics survive later warnings in bounded output (#458)",
+        "Show bounded live output and phases during WSL and apt maintenance (#458)",
+        "Dispose dimming test models on every exit path (#457)",
+        "Record dimming interaction and full Linux verification (#457)",
+        "Dim inactive terminal content and fade it clear on hover (#457)",
+        "Invalidate wide-wrap padding when terminal cells change (#456)",
+        "Preserve Unicode URLs at wide-character wrap boundaries (#456)",
+        "Bound punctuation trimming and capture terminal link help (#456)",
+        "Open printed terminal web links with Ctrl+click (#456)"
+      ]
+    },
+    {
       "version": "0.88.1",
       "date": "2026-12-10",
       "previous": "0.87.0",
