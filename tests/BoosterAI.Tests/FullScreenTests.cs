@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
 using Avalonia;
@@ -113,6 +114,21 @@ public sealed class FullScreenUiTests : IDisposable
                 last = (c, r);
         }
         return last;
+    }
+
+    private static (int Cols, int Rows)? WaitForSize(MainWindow window, TabSession session, string id,
+        Func<(int Cols, int Rows), bool>? expected = null)
+    {
+        var clock = Stopwatch.StartNew();
+        while (clock.Elapsed < TimeSpan.FromSeconds(5))
+        {
+            // Layout and the mirror's asynchronous control-file retry must both make progress.
+            Settle(window);
+            var size = LastSize(Drain(session, id, 20));
+            if (size is { } current && (expected is null || expected(current))) return current;
+        }
+        Assert.Fail("No expected terminal size message arrived within five seconds.");
+        return null;
     }
 
     private static void Settle(MainWindow window)
@@ -550,7 +566,7 @@ public sealed class FullScreenUiTests : IDisposable
                 window.OpenTerminalView(vm.Tabs[0]);
                 Settle(window);
                 var smallLayout = window.EffectiveTerminalLayout.Id;
-                var smallSize = LastSize(Drain(session, "tab1", 100));
+                var smallSize = WaitForSize(window, session, "tab1");
 
                 // Enter fullscreen (hiding the 32 px title bar) and grow to fullscreen monitor dimensions:
                 // saved split-h layout now fits and both panes send updated CLI sizes.
@@ -559,8 +575,8 @@ public sealed class FullScreenUiTests : IDisposable
                 window.Height = 960;
                 Settle(window);
                 var fullLayout = window.EffectiveTerminalLayout.Id;
-                var fullSize1 = LastSize(Drain(session, "tab1", 100));
-                var fullSize2 = LastSize(Drain(session, "tab2", 100));
+                var fullSize1 = WaitForSize(window, session, "tab1", size => size.Rows > smallSize!.Value.Rows);
+                var fullSize2 = WaitForSize(window, session, "tab2", size => size.Rows > smallSize!.Value.Rows);
 
                 // Leave fullscreen back to small window: adapts back to single pane and updates tab1 size.
                 window.ToggleFullScreen();
@@ -568,7 +584,7 @@ public sealed class FullScreenUiTests : IDisposable
                 window.Height = 560;
                 Settle(window);
                 var restoredLayout = window.EffectiveTerminalLayout.Id;
-                var restoredSize = LastSize(Drain(session, "tab1", 100));
+                var restoredSize = WaitForSize(window, session, "tab1", size => size == smallSize);
 
                 return (smallLayout, smallSize, fullLayout, fullSize1, fullSize2, restoredLayout, restoredSize);
             }
