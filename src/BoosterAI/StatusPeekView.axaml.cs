@@ -29,6 +29,7 @@ public partial class StatusPeekView : UserControl
 
     /// <summary>"Användning och historik" in the clickable popup: the usage detail view (#350), the keyboard's way to it.</summary>
     internal event Action? DetailsRequested;
+    internal event Action? ResourcesRequested;
 
     private TabViewModel? _watched;
 
@@ -62,7 +63,7 @@ public partial class StatusPeekView : UserControl
     {
         RestartButton.IsVisible = _showsActions && _watched is { IsExitError: true, ShowReload: true };
         UseResetButton.IsVisible = _showsActions && _watched is { CanPeekUseReset: true };
-        Actions.IsVisible = DetailsButton.IsVisible = _showsActions && _watched is not null;
+        Actions.IsVisible = DetailsButton.IsVisible = ResourcesButton.IsVisible = _showsActions && _watched is not null;
     }
 
     internal void DockActions(bool opensAbove)
@@ -83,6 +84,13 @@ public partial class StatusPeekView : UserControl
     internal void RequestDetails()
     {
         if (DetailsButton.IsVisible) DetailsRequested?.Invoke();
+    }
+
+    private void OnResources(object? sender, RoutedEventArgs e) => RequestResources();
+
+    internal void RequestResources()
+    {
+        if (ResourcesButton.IsVisible) ResourcesRequested?.Invoke();
     }
 
     private void OnRestart(object? sender, RoutedEventArgs e) => RequestRestart();

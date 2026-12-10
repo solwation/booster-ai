@@ -65,5 +65,9 @@ public partial class UsageDetailView : UserControl
     /// The view opens with the focus on Tillbaka, so the keyboard starts at the top; its focus frame shows only when the keyboard
     /// opened the view (<paramref name="method"/> Tab), not after a click.
     /// </summary>
-    internal void FocusBack(NavigationMethod method) => BackButton.Focus(method == NavigationMethod.Tab ? NavigationMethod.Tab : NavigationMethod.Unspecified);
+    internal void FocusBack(NavigationMethod method)
+    {
+        Scroll.Offset = default;
+        BackButton.Focus(method == NavigationMethod.Tab ? NavigationMethod.Tab : NavigationMethod.Unspecified);
+    }
 }

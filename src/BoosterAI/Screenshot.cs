@@ -8,7 +8,7 @@ using Avalonia.Threading;
 namespace BoosterAI;
 
 /// <summary>
-/// <c>--screenshot file.png [--window main|local-model|local-models|close|settings|install|import|restart|remove-project|close-tab|exit|alias|wsl-shutdown|wsl-restart|limit-reset|switch|handoff|resume|switch-unknown|auto-switch|memory-reclaim|agent-yolo|wsl|unsaved|setup|releases|uninstall] [--theme light|dark] [--config file.json] [--fake-update [manual:]0.3.0] [--fake-update-phase downloading|unknown-size|stalled|installing|restarting|failed|network|done|not-applied] [--fake-status [error:]text] [--fake-denied] [--fake-changed] [--fake-restartable N] [--fake-peek [N]] [--fake-peek-pinned] [--fake-show-unknown] [--fake-setup [cli|wsl|alias]] [--fake-long-status] [--check-clipping] [--fake-agent-list [N]] [--fake-command-list [N]] [--fake-new-subtab] [--fake-row-menu [N]] [--fake-rename [N]] [--fake-memory-reclaim gradual|dropcache|disabled|other|old|unknown] [--fake-limits] [--fake-limit-change [seconds]] [--fake-quota] [--fake-dots] [--fake-resources] [--fake-channel status|question|answered|cancelled|stale-status] [--fake-save-notice] [--fake-credits [reset]] [--fake-balance] [--fake-approval] [--fake-focus] [--fake-restarting] [--fake-wsl-down] [--fake-usage-history] [--fake-usage-view [N]] [--fake-account-statistics [claude|codex|agy|empty|quota]] [--fake-chart-hover F] [--fake-terminal-switch] [--fake-paste-notice] [--fake-agent-menu] [--fake-context waiting|question|confirm] [--fake-terminal-layout id] [--fake-auto-layout id] [--fake-layout-menu] [--fake-more-menu [N]] [--fake-shortcuts] [--fake-fullscreen] [--fake-titlebar] [--fake-thumbnail [N]] [--fake-thumbnail-state starting|empty|nomirror] [--anim-time ms]</c>:
+/// <c>--screenshot file.png [--window main|local-model|local-models|close|settings|install|import|restart|remove-project|close-tab|exit|alias|wsl-shutdown|wsl-restart|limit-reset|switch|handoff|resume|switch-unknown|auto-switch|memory-reclaim|agent-yolo|wsl|unsaved|setup|releases|uninstall] [--theme light|dark] [--config file.json] [--fake-update [manual:]0.3.0] [--fake-update-phase downloading|unknown-size|stalled|installing|restarting|failed|network|done|not-applied] [--fake-status [error:]text] [--fake-denied] [--fake-changed] [--fake-restartable N] [--fake-peek [N]] [--fake-peek-pinned] [--fake-show-unknown] [--fake-setup [cli|wsl|alias]] [--fake-long-status] [--check-clipping] [--fake-agent-list [N]] [--fake-command-list [N]] [--fake-new-subtab] [--fake-row-menu [N]] [--fake-rename [N]] [--fake-memory-reclaim gradual|dropcache|disabled|other|old|unknown] [--fake-limits] [--fake-limit-change [seconds]] [--fake-quota] [--fake-dots] [--fake-resources] [--fake-channel status|question|answered|cancelled|stale-status] [--fake-save-notice] [--fake-credits [reset]] [--fake-balance] [--fake-approval] [--fake-focus] [--fake-restarting] [--fake-wsl-down] [--fake-usage-history] [--fake-usage-view [N]] [--fake-resource-history [linux|wsl|unknown]] [--fake-account-statistics [claude|codex|agy|empty|quota]] [--fake-chart-hover F] [--fake-terminal-switch] [--fake-paste-notice] [--fake-agent-menu] [--fake-context waiting|question|confirm] [--fake-terminal-layout id] [--fake-auto-layout id] [--fake-layout-menu] [--fake-more-menu [N]] [--fake-shortcuts] [--fake-fullscreen] [--fake-titlebar] [--fake-thumbnail [N]] [--fake-thumbnail-state starting|empty|nomirror] [--anim-time ms]</c>:
 /// renders a window with Avalonia's headless Skia platform. Nothing is shown on the desktop and no
 /// focus changes. The window frame (title bar) is not drawn; only the client area.
 /// </summary>
@@ -17,7 +17,7 @@ internal sealed record ScreenshotOptions(string File, string Window, string? Fak
     string? Section = null, string? FakeMemoryState = null, int? Width = null, int? Height = null, bool FakeOrchestraIdle = false, int? FakeMemorySaved = null,
     bool FakeLongStatus = false, bool CheckClipping = false, string? FakeMemoryReclaim = null, int? FakeAgentList = null, int? FakeCommandList = null,
     bool FakeNewSubTab = false, int? FakeRowMenu = null, bool FakeLimits = false, bool FakeQuota = false, bool FakeDots = false, bool FakeLimitChange = false,
-    string? FakeChannel = null, int? FakeRename = null, bool FakeSaveNotice = false, string? FakeCredits = null, bool FakeBalance = false, bool FakeApproval = false, bool FakeFocus = false, bool FakeRestarting = false, int? FakeBoxHover = null, int? FakeBoxFocus = null, bool FakeResources = false, bool FakeShowUnknown = false, bool FakeUsageHistory = false, int? FakeUsageView = null, double? FakeChartHover = null, bool FakeFullScreen = false, bool FakeTitleBar = false, string? FakeAccountStatistics = null);
+    string? FakeChannel = null, int? FakeRename = null, bool FakeSaveNotice = false, string? FakeCredits = null, bool FakeBalance = false, bool FakeApproval = false, bool FakeFocus = false, bool FakeRestarting = false, int? FakeBoxHover = null, int? FakeBoxFocus = null, bool FakeResources = false, bool FakeShowUnknown = false, bool FakeUsageHistory = false, int? FakeUsageView = null, double? FakeChartHover = null, bool FakeFullScreen = false, bool FakeTitleBar = false, string? FakeAccountStatistics = null, string? FakeResourceHistory = null);
 
 internal static class Screenshot
 {
@@ -69,10 +69,28 @@ internal static class Screenshot
             !args.Contains("--fake-usage-view") ? null : int.TryParse(Value(args, "--fake-usage-view"), out var usageView) ? usageView : 0,
             !args.Contains("--fake-chart-hover") ? null : double.TryParse(Value(args, "--fake-chart-hover"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var chartHover) ? chartHover : 0.5,
             args.Contains("--fake-fullscreen"), args.Contains("--fake-titlebar"),
-            args.Contains("--fake-account-statistics") ? Value(args, "--fake-account-statistics") ?? "codex" : null);
+            args.Contains("--fake-account-statistics") ? Value(args, "--fake-account-statistics") ?? "codex" : null,
+            args.Contains("--fake-resource-history") ? Value(args, "--fake-resource-history") ?? "linux" : null);
     }
 
     /// <summary>--fake-peek [N]: the status popup of the Nth running or failed sample tab (0: the first).</summary>
+    private static void ShowSampleResourceHistory(TabViewModel tab, string gpuMode)
+    {
+        var now = DateTime.UtcNow;
+        const long gib = 1L << 30;
+        for (var i = 0; i <= 146; i++)
+        {
+            // Invented build bursts, rising RSS and a break between runs.
+            if (i is >= 51 and <= 65) continue;
+            var at = now.AddSeconds(-2 * (146 - i));
+            var cpu = 0.17 + (0.15 + 0.85 * Math.Pow(Math.Sin(i / 13.0), 6)) * (2.1 + 1.2 * Math.Sin(i * 0.77));
+            var memory = (long)((2 + (i / 35) * 0.7 + 0.24 * Math.Sin(i / 7.0)) * gib);
+            var gpu = gpuMode == "unknown" || i is < 24 or (>= 102 and <= 114)
+                ? null : new GpuReading(Math.Max(0, 0.6 * Math.Sin(i / 10.0) + 0.13 * Math.Sin(i * 1.7)), gpuMode == "wsl");
+            tab.ApplyResourcePoll(new(cpu, "compiler", cpu * 0.3, memory, gpu), gpu is { WholeWsl: true } ? gpu : null, at, at);
+        }
+    }
+
     private static void ShowSampleAccountStatistics(MainViewModel vm, MainWindow window, string which)
     {
         var agent = which is "agy" or "claude" ? which : "codex";
@@ -402,7 +420,7 @@ internal static class Screenshot
         // --fake-dots: one row per status dot shape (#222): working at low/medium/high CPU (#286), busy, waiting, watching, starting, failed, closed.
         if (o.FakeDots) vm.ShowSampleDots();
         // --fake-resources (#322): working rows whose arc is coloured by the heavy resource: none, CPU, memory, both, both high, CPU high.
-        if (o.FakeResources) vm.ShowSampleResources();
+        if (o.FakeResources || o.FakeResourceHistory is not null) vm.ShowSampleResources();
         // --fake-approval (#295): the second AI row's claude waits for approval (the "!" badge); combine with --fake-peek 1 for its popup.
         if (o.FakeApproval) vm.ShowSampleApproval();
         // --fake-restarting (#310): the first AI row waits for its restarted CLI ("Restarting…", no ↻); the second has ended and offers ↻ (#319).
@@ -424,12 +442,17 @@ internal static class Screenshot
         // the save notice through the real path, and the first one's agent has read it.
         if (o.FakeSaveNotice) vm.ShowSampleSaveNotice();
         // --fake-usage-view [N] (#350, implies --fake-usage-history): the usage detail view of the Nth running or failed sample tab (as for
-        // --fake-peek), shown in place of the main page as a click on its status opens it.
+        // --fake-peek), shown in place of the main page as a click on its usage meters opens it.
         if (o.FakeUsageView is { } usageRow && window is MainWindow usageWindow && vm.ShowSamplePeek(usageRow) is { } usageTab)
         {
             usageWindow.OpenUsageDetail(usageTab);
             // #352: with --fake-resources the Prestanda section gets an invented live history too.
             if (o.FakeResources) usageWindow.UsageDetailModel?.ShowSampleHistory();
+        }
+        if (o.FakeResourceHistory is { } resources && window is MainWindow resourceWindow && vm.ShowSamplePeek(0) is { } resourceTab)
+        {
+            ShowSampleResourceHistory(resourceTab, resources);
+            resourceWindow.OpenUsageDetail(resourceTab, showResourceHistory: true);
         }
         if (o.FakeAccountStatistics is { } stats && window is MainWindow statsWindow)
             ShowSampleAccountStatistics(vm, statsWindow, stats);

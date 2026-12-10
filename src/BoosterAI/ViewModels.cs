@@ -3025,6 +3025,7 @@ public sealed partial class MainViewModel : Observable, IDisposable
     public bool ShowTerminal(TabViewModel tab) => ShowTerminalTab(tab);
     private DispatcherTimer? _poll;
     private bool _polling;
+    private bool _disposed;
     /// <summary>Notices a closed session window (#283); tests replace its lookups.</summary>
     internal TerminalWindows TerminalWindows { get; } = new();
     /// <summary>The previous poll's /proc scan, the baseline for each tab's CPU share (#215); null: none yet.</summary>
@@ -3128,6 +3129,7 @@ public sealed partial class MainViewModel : Observable, IDisposable
 
     private void StartPolling()
     {
+        if (_disposed) return;
         _poll ??= new DispatcherTimer(TimeSpan.FromSeconds(2), DispatcherPriority.Background, (_, _) => Poll());
         _poll.Start();
     }
@@ -3142,7 +3144,7 @@ public sealed partial class MainViewModel : Observable, IDisposable
         var distro = _cfg.WslDistro;
         Task.Run(() => TabSession.FindRunning(TabSession.DefaultRoot, TabSession.Liveness(distro), includeEnded: true)).ContinueWith(t =>
         {
-            if (!t.IsCompletedSuccessfully || t.Result.Count == 0) return;
+            if (_disposed || !t.IsCompletedSuccessfully || t.Result.Count == 0) return;
             var joined = RestoreTabs(t.Result);
             if (joined.Count == 0) return;
             StartPolling();
@@ -3197,13 +3199,19 @@ public sealed partial class MainViewModel : Observable, IDisposable
     /// <summary>Reads the logs and checks liveness off the UI thread (UNC reads can take a few hundred ms).</summary>
     /// <summary>The last status poll, continuation included; tests wait for it.</summary>
     internal Task PollTask { get; private set; } = Task.CompletedTask;
+    internal event Action<DateTime>? ResourceHistoryTick;
 
     internal void Poll()
     {
+        if (_disposed) return;
         var watched = Tabs.Where(t => t.TrackId is not null && t.Session is not null)
             .Select(t => (Row: t, Id: t.TrackId!, t.LaunchedAt, Session: t.Session!, Name: t.Name)).ToList();
         if (watched.Count == 0) foreach (var tab in Tabs) tab.SetFocused(false);
-        if (_polling || watched.Count == 0) return;
+        if (_polling || watched.Count == 0)
+        {
+            ResourceHistoryTick?.Invoke(DateTime.UtcNow);
+            return;
+        }
         _polling = true;
         EnsureLogWatchers(watched.Select(w => w.Session).Distinct());
         var focusRevision = FocusRevision;
@@ -3240,6 +3248,7 @@ public sealed partial class MainViewModel : Observable, IDisposable
             // agy's settings are only read while a tab has a denial to offer rules for.
             var settings = results.Any(r => r.State == TabState.Denied) ? ReadText(settingsPath) : null;
             // CPU activity (#215): one /proc scan for all running tabs, compared with the previous poll's.
+            var measuredAt = DateTime.UtcNow;
             var procs = results.Any(r => r.State == TabState.Running) ? ProcSnapshot.Read(ProcSnapshot.Root(distro)) : null;
             // GPU (#335): in the same poll, over the same running tabs' process trees; null where no GPU measure exists.
             var gpu = procs is null ? null : TabGpu.ScanForPoll(ProcSnapshot.Root(distro), procs,
@@ -3249,31 +3258,36 @@ public sealed partial class MainViewModel : Observable, IDisposable
                 ? sample with { Gpu = TabGpu.Measure(previousGpu, gpu, procs, shell) } : null).ToList();
             // The status channel (#249): what each tab's agent reported; nothing is read while the setting is off.
             var channels = watched.Select(w => channelOn ? w.Session.ReadChannel(w.Id) : TabChannelState.Empty).ToList();
-            return (results, settings, procs, gpu, cpu, channels);
+            return (results, settings, measuredAt, procs, gpu, cpu, channels);
         }).ContinueWith(t =>
         {
             _polling = false;
-            if (!t.IsCompletedSuccessfully) return;
-            var (results, settings, procs, gpu, cpu, channels) = t.Result;
+            if (_disposed) return;
+            var pollNow = DateTime.UtcNow;
+            if (!t.IsCompletedSuccessfully)
+            {
+                ResourceHistoryTick?.Invoke(pollNow);
+                return;
+            }
+            var (results, settings, measuredAt, procs, gpu, cpu, channels) = t.Result;
             _procs = procs;
             _gpu = gpu;
+            // The archive uses the counter's whole-WSL value. The status indicator still uses its tab-device heuristic.
+            var wholeWsl = gpu?.WslShare is { } share ? new GpuReading(share, true) : null;
             var anyActivityChanged = false;
             var focus = new List<(TabViewModel, TabState, TabLog?)>();
-            var pollNow = DateTime.UtcNow;
             for (var i = 0; i < results.Count; i++)
             {
                 var (row, id, polled, windowClosed, rc, denied, pid, hookActivity, watchingSince, log, lastOutput) = results[i];
-                var sample = cpu[i];
                 var channel = channels[i];
-                // Ignore a result for a tab that has been restarted meanwhile.
-                if (row.TrackId != id) continue;
+                // Track IDs are local to a session. Ignore a result for the former shell after a relaunch.
+                if (row.TrackId != id || row.Session != watched[i].Session) continue;
                 if (windowClosed) row.WindowClosed = true;
                 var state = row.WindowClosed && polled is TabState.Starting or TabState.Running or TabState.CliExited or TabState.CliMissing
                     ? TabState.Closed : polled;
+                var sample = state == TabState.Running ? cpu[i] : null;
                 var refinedActivity = TabStatus.ApplyChannelIdle(hookActivity, log, lastOutput, pollNow, channel);
-                var activity = TabCpu.Combine(refinedActivity, row.Cpu.Update(sample, pollNow));
-                row.SetCpuLevel(row.Cpu.Level, row.Cpu.Smoothed, row.Cpu.MemoryBytes, row.Cpu.MemoryHigh,
-                    row.Cpu.GpuSmoothed, row.Cpu.GpuHigh, row.Cpu.GpuWholeWsl);
+                var activity = TabCpu.Combine(refinedActivity, row.ApplyResourcePoll(sample, wholeWsl, measuredAt, pollNow));
                 var previousActivity = row.Activity;
                 row.ShellPid = pid;
                 UpdateApproval(row, id, state, log);
@@ -3304,6 +3318,7 @@ public sealed partial class MainViewModel : Observable, IDisposable
             // A tab that closed can be started again: the Start button counts it.
             TabsChanged();
             OfferRules(settings);
+            ResourceHistoryTick?.Invoke(pollNow);
         }, SynchronizationContext.Current is not null ? TaskScheduler.FromCurrentSynchronizationContext() : TaskScheduler.Default);
     }
 

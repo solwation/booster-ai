@@ -2,6 +2,21 @@ namespace BoosterAI;
 
 public sealed partial class TabViewModel
 {
+    internal ResourceHistory? ResourceHistory { get; private set; }
+
+    internal bool ApplyResourcePoll(CpuSample? sample, GpuReading? wholeWsl, DateTime measuredAt, DateTime now)
+    {
+        if (sample is not null && !Restarting)
+        {
+            ResourceHistory ??= new();
+            var measuredGpu = wholeWsl ?? (sample.Gpu is { WholeWsl: false } own ? own : null);
+            ResourceHistory.Add(new(measuredAt, sample.Share, sample.MemoryBytes, measuredGpu));
+        }
+        var active = Cpu.Update(sample, now);
+        SetCpuLevel(Cpu.Level, Cpu.Smoothed, Cpu.MemoryBytes, Cpu.MemoryHigh, Cpu.GpuSmoothed, Cpu.GpuHigh, Cpu.GpuWholeWsl);
+        return active;
+    }
+
     /// <summary>Raised at every poll's resource reading (#352), also when the rounded figures did not change, so a live history gets a point per poll.</summary>
     public const string ResourceReading = nameof(ResourceReading);
 

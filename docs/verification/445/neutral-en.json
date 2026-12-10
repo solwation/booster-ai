@@ -1,0 +1,4 @@
+{
+  "Language": "en",
+  "Tabs": [{ "Name": "Atlas", "Directory": "/srv/atlas", "Llm": "codex", "Enabled": true }]
+}

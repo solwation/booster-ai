@@ -32,8 +32,12 @@ public partial class MainWindow
     {
         if (sender is not StatusPeekButton { DataContext: TabViewModel tab } target) return;
         if (_statusPeekTarget == target && _statusPeek?.IsOpen == true) { CloseStatusPeek(restoreFocus: true); return; }
-        // #350: a click opens the usage detail view; Enter/Space keep the popup, which links to the view.
-        if (!target.ActivatedByKeyboard) { OpenUsageDetail(tab, target); return; }
+        // The status dot opens resource history; the meters open usage. Enter/Space open the popup with both links.
+        if (!target.ActivatedByKeyboard)
+        {
+            OpenUsageDetail(tab, target, showResourceHistory: !target.Classes.Contains("usage-cell"));
+            return;
+        }
         ShowStatusPeek(target, tab);
     }
 
@@ -76,6 +80,11 @@ public partial class MainWindow
         {
             CloseStatusPeek(restoreFocus: false);
             OpenUsageDetail(tab, target, NavigationMethod.Tab);
+        };
+        content.ResourcesRequested += () =>
+        {
+            CloseStatusPeek(restoreFocus: false);
+            OpenUsageDetail(tab, target, NavigationMethod.Tab, showResourceHistory: true);
         };
         var flyout = new Flyout
         {
@@ -134,6 +143,7 @@ public partial class MainWindow
             if (key.Source is Button { Name: "RestartButton" }) content.RequestRestart();
             else if (key.Source is Button { Name: "UseResetButton" }) content.RequestUseReset();
             else if (key.Source is Button { Name: "DetailsButton" }) content.RequestDetails();
+            else if (key.Source is Button { Name: "ResourcesButton" }) content.RequestResources();
             return;
         }
         if (key.Key != Key.Escape) return;

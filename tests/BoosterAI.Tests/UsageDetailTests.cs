@@ -94,7 +94,7 @@ public sealed class UsageDetailTests : IDisposable
         var steps = Run((window, vm) =>
         {
             var log = new List<string>();
-            void Note(string step) => log.Add($"{step}:{window.UsageDetailTab?.Name ?? "-"}:{(PageShown(window) ? "page" : "view")}:{View(window).IsVisible}");
+            void Note(string step) => log.Add($"{step}:{window.UsageDetailTab?.Name ?? "-"}:{(PageShown(window) ? "page" : "view")}:{window.UsageDetailModel?.ShowResourceHistory}");
             Click(window, Status(window, vm.Tabs[1]));
             Note("status");
             Press(window, Key.Escape, PhysicalKey.Escape);
@@ -109,8 +109,100 @@ public sealed class UsageDetailTests : IDisposable
             Note("backspace");
             return log;
         });
-        Assert.Equal(["status:Boreal:view:True", "esc:-:page:False", "usage:Atlas:view:True", "back:-:page:False",
-            "status2:Atlas:view:True", "backspace:-:page:False"], steps);
+        Assert.Equal(["status:Boreal:view:True", "esc:-:page:", "usage:Atlas:view:False", "back:-:page:",
+            "status2:Atlas:view:True", "backspace:-:page:"], steps);
+    }
+
+    [Fact]
+    public void ChartsShowTheSelectedTabsEarlierReadingsThenUpdateOnTheExistingPoll()
+    {
+        Run((window, vm) =>
+        {
+            var now = DateTime.UtcNow;
+            vm.Tabs[0].ApplyResourcePoll(new(8, "node", 8, 8L << 30), null, now, now);
+            vm.Tabs[1].ApplyResourcePoll(new(1.5, "node", 1.5, 3L << 30), null, now.AddMinutes(-2), now);
+            Click(window, Status(window, vm.Tabs[1]));
+            var detail = window.UsageDetailModel!;
+            var charts = View(window).GetVisualDescendants().OfType<ResourceHistogram>().ToList();
+            Assert.Equal(0, View(window).GetVisualDescendants().OfType<ScrollViewer>().First(scroll => scroll.Name == "Scroll").Offset.Y);
+            Assert.Equal(3, charts.Count);
+            Assert.Equal(150, detail.ResourceCharts[0].Peaks.Max());
+            Assert.All(detail.ResourceCharts[2].Peaks, peak => Assert.Null(peak));
+            detail.SelectedResourceSpan = detail.ResourceSpans[0];
+            Assert.False(detail.ResourceCharts[0].HasReadings);
+
+            vm.Tabs[1].ApplyResourcePoll(new(2.5, "node", 2.5, 5L << 30), null, now, now);
+            vm.Poll();
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(250, detail.ResourceCharts[0].Peaks.Max());
+            var latest = detail.ResourceCharts;
+            Press(window, Key.Escape, PhysicalKey.Escape);
+            vm.Poll();
+            Assert.Same(latest, detail.ResourceCharts);
+            return true;
+        });
+    }
+
+    [Fact]
+    public void TheResourceHistoryLinkIsKeyboardAccessibleFromTheStatusPopup()
+    {
+        Run((window, vm) =>
+        {
+            var status = Status(window, vm.Tabs[1]);
+            status.Focus(NavigationMethod.Tab);
+            Press(window, Key.Enter, PhysicalKey.Enter);
+            var peek = window.GetVisualDescendants().OfType<StatusPeekView>().Single();
+            var button = Named(peek, "ResourcesButton");
+            Press(window, Key.Tab, PhysicalKey.Tab);
+            Assert.Same(Named(peek, "DetailsButton"), window.FocusManager!.GetFocusedElement());
+            Press(window, Key.Tab, PhysicalKey.Tab);
+            Assert.Same(button, window.FocusManager.GetFocusedElement());
+            Press(window, Key.Enter, PhysicalKey.Enter);
+            Assert.Equal(vm.Tabs[1], window.UsageDetailTab);
+            Assert.True(window.UsageDetailModel!.ShowResourceHistory);
+            return true;
+        });
+    }
+
+    [Fact]
+    public void TheResourceLinkStaysUnderThePointerWhenMoreStatusActionsAppear()
+    {
+        Run((window, vm) =>
+        {
+            var tab = vm.Tabs[1];
+            var status = Status(window, tab);
+            status.Focus(NavigationMethod.Tab);
+            Press(window, Key.Enter, PhysicalKey.Enter);
+            var peek = window.GetVisualDescendants().OfType<StatusPeekView>().Single();
+            var resource = Named(peek, "ResourcesButton");
+            var restart = Named(peek, "RestartButton");
+            var reset = Named(peek, "UseResetButton");
+            Assert.False(restart.IsEffectivelyVisible);
+            Assert.False(reset.IsEffectivelyVisible);
+            var at = Center(resource, window);
+            window.MouseMove(at);
+            window.MouseDown(at, MouseButton.Left);
+            Assert.True(resource.IsPressed);
+
+            tab.SetState(TabState.CliExited, 1);
+            vm.ShowSampleCredits(reset: true);
+            window.UpdateLayout();
+            Assert.True(restart.IsEffectivelyVisible);
+            Assert.True(reset.IsEffectivelyVisible);
+            var actions = (StackPanel)resource.Parent!;
+            var lastEdge = reset.TranslatePoint(new Point(reset.Bounds.Width, 0), actions)!.Value.X;
+            Assert.True(lastEdge <= actions.Bounds.Width, $"The reset button ends at {lastEdge} in a {actions.Bounds.Width} wide row.");
+            var after = Center(resource, window);
+            Assert.InRange(Math.Abs(at.X - after.X), 0, 2);
+            Assert.InRange(Math.Abs(at.Y - after.Y), 0, 1);
+            Assert.True(new Rect(resource.Bounds.Size).Contains(window.TranslatePoint(at, resource)!.Value));
+
+            window.MouseUp(at, MouseButton.Left);
+            Dispatcher.UIThread.RunJobs();
+            Assert.Same(tab, window.UsageDetailTab);
+            Assert.True(window.UsageDetailModel!.ShowResourceHistory);
+            return true;
+        });
     }
 
     [Fact]

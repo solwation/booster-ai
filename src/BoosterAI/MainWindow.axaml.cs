@@ -153,6 +153,7 @@ public partial class MainWindow : ZoomableWindow
         DataContext = vm;
         InitializeComponent();
         Closed += (_, _) => StopStatusPeek();
+        Closed += (_, _) => CloseUsageDetail();
         vm.InstallOrkesterRequested += ConfirmInstallOrkester;
         Closed += (_, _) => vm.InstallOrkesterRequested -= ConfirmInstallOrkester;
         Closed += (_, _) => vm.Dispose();

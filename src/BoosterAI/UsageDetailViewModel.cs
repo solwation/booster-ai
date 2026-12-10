@@ -17,7 +17,7 @@ public sealed partial class UsageDetailViewModel : Observable, IDisposable
     private readonly MainViewModel _owner;
     private UsageSpanChoice _span;
 
-    public UsageDetailViewModel(MainViewModel owner, TabViewModel tab)
+    public UsageDetailViewModel(MainViewModel owner, TabViewModel tab, bool showResourceHistory = false)
     {
         _owner = owner;
         Tab = tab;
@@ -33,6 +33,12 @@ public sealed partial class UsageDetailViewModel : Observable, IDisposable
         ];
         _span = Spans[0];
         Tab.PropertyChanged += OnTabChanged;
+        ShowResourceHistory = showResourceHistory;
+        if (ShowResourceHistory)
+        {
+            RefreshResourceHistory(DateTime.UtcNow);
+            _owner.ResourceHistoryTick += RefreshResourceHistory;
+        }
     }
 
     public TabViewModel Tab { get; }
@@ -126,5 +132,6 @@ public sealed partial class UsageDetailViewModel : Observable, IDisposable
     {
         Tab.PropertyChanged -= OnTabChanged;
         Tab.PropertyChanged -= OnResourcesChanged;
+        _owner.ResourceHistoryTick -= RefreshResourceHistory;
     }
 }

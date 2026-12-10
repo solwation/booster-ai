@@ -55,6 +55,41 @@
           </Button>
         </StackPanel>
 
+        <Border Classes="callout detail-card" IsVisible="{Binding ShowResourceHistory}">
+          <StackPanel Spacing="8">
+            <Grid ColumnDefinitions="*,Auto">
+              <TextBlock Classes="sectionhead" Text="{local:T resource.history.title}" VerticalAlignment="Center" TextWrapping="Wrap" />
+              <ListBox x:Name="ResourceSpanPicker" Grid.Column="1" Classes="span-picker" ItemsSource="{Binding ResourceSpans}"
+                       SelectedItem="{Binding SelectedResourceSpan}" AutoScrollToSelectedItem="False"
+                       AutomationProperties.Name="{local:T resource.history.range}">
+                <ListBox.ItemsPanel>
+                  <ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="4" /></ItemsPanelTemplate>
+                </ListBox.ItemsPanel>
+                <ListBox.ItemTemplate>
+                  <DataTemplate x:DataType="local:UsageSpanChoice">
+                    <TextBlock Classes="caption" Text="{Binding Label}" AutomationProperties.Name="{Binding Name}" />
+                  </DataTemplate>
+                </ListBox.ItemTemplate>
+              </ListBox>
+            </Grid>
+            <TextBlock Classes="muted caption" Text="{Binding ResourceInterval}" TextWrapping="Wrap" />
+            <ItemsControl ItemsSource="{Binding ResourceCharts}">
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate><StackPanel Spacing="8" /></ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="local:ResourceHistogramData">
+                  <StackPanel>
+                    <TextBlock Classes="body-small detail-value" Text="{Binding Name}" TextWrapping="Wrap" />
+                    <local:ResourceHistogram Height="90" Data="{Binding}" AutomationProperties.Name="{Binding AccessibleName}" />
+                  </StackPanel>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <TextBlock Classes="muted caption" Text="{local:T resource.history.retention}" TextWrapping="Wrap" />
+          </StackPanel>
+        </Border>
+
         <!-- Prestanda (#352): one ring per resource in the working arc's colours (CPU blue, memory orange, GPU purple), the plain value, a live history while the view is open and the processes that load it. -->
         <Border Classes="callout detail-card">
           <StackPanel Spacing="10">
@@ -121,7 +156,7 @@
             <Grid ColumnDefinitions="*,Auto">
               <TextBlock Classes="sectionhead" Text="{local:T usage.title}" VerticalAlignment="Center" />
               <ListBox x:Name="SpanPicker" Grid.Column="1" Classes="span-picker" ItemsSource="{Binding Spans}" SelectedItem="{Binding SelectedSpan}"
-                       AutomationProperties.Name="{local:T usage.detail.span}" ToolTip.Tip="{local:T usage.detail.span.tip}">
+                       AutoScrollToSelectedItem="False" AutomationProperties.Name="{local:T usage.detail.span}" ToolTip.Tip="{local:T usage.detail.span.tip}">
                 <ListBox.ItemsPanel>
                   <ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="4" /></ItemsPanelTemplate>
                 </ListBox.ItemsPanel>

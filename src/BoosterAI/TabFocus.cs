@@ -218,9 +218,12 @@ public sealed partial class MainViewModel
         }
     }
 
-    /// <summary>Stops the log watchers (the window closed).</summary>
+    /// <summary>Stops polling and log watchers when the window closes.</summary>
     public void Dispose()
     {
+        _disposed = true;
+        _poll?.Stop();
+        _typingTimer?.Stop();
         foreach (var watcher in _logWatchers.Values) watcher.Dispose();
         _logWatchers.Clear();
     }
