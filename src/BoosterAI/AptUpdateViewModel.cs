@@ -55,14 +55,14 @@ public sealed class AptUpdateViewModel : Observable, IDisposable
         {
             var result = await _steps.RunAsync(AptUpdateLogic.Args(distro, AptUpdateLogic.Probe), TimeSpan.FromSeconds(30), _lifetime.Token);
             if (_disposed || distro != Distro) return;
-            _cfg.AptRefreshed = AptUpdateLogic.Ok(result) ? AptUpdateLogic.FreshAt(result.Output, _now(), _cfg.AptRefreshed) : null;
-            _cfg.AptStatus = result.ExitCode == 42 ? "unsupported" : !AptUpdateLogic.Ok(result) || !AptUpdateLogic.HasSummary(result.Output) ? "failed"
+            _cfg.AptRefreshed = AptUpdateLogic.Complete(result) ? AptUpdateLogic.FreshAt(result.Output, _now(), _cfg.AptRefreshed) : null;
+            _cfg.AptStatus = result.ExitCode == 42 ? "unsupported" : !AptUpdateLogic.Complete(result) || !AptUpdateLogic.HasSummary(result.Output) ? "failed"
                 : _cfg.AptRefreshed is null ? "stale"
                 : AptUpdateLogic.Count(result.Output) > 0 ? "available" : "current";
             _cfg.AptCount = AptUpdateLogic.Count(result.Output);
             _save();
             Restore();
-            if (!AptUpdateLogic.Ok(result) && result.ExitCode != 42) Details = Trim(result.Output);
+            if (!AptUpdateLogic.Complete(result) && result.ExitCode != 42) Details = Trim(result.Output);
         }
         catch (OperationCanceledException) when (_disposed) { }
         catch (Exception e) when (e is IOException or OperationCanceledException or System.ComponentModel.Win32Exception)
@@ -105,7 +105,7 @@ public sealed class AptUpdateViewModel : Observable, IDisposable
         {
             Text = Loc.Format("apt.refreshing", distro);
             var refresh = await _steps.RunAsync(AptUpdateLogic.Args(distro, AptUpdateLogic.Refresh, true), TimeSpan.FromMinutes(10), _lifetime.Token);
-            if (!AptUpdateLogic.RefreshOk(refresh)) { Result(AptUpdateLogic.TimedOut(refresh) ? "timeout" : "failed", true, refresh.Output); return; }
+            if (!AptUpdateLogic.Complete(refresh)) { Result(AptUpdateLogic.TimedOut(refresh) ? "timeout" : "failed", true, refresh.Output); return; }
             var refreshedAt = _now();
             Text = Loc.Format("apt.upgrading", distro);
             var upgrade = await _steps.RunAsync(AptUpdateLogic.Args(distro, AptUpdateLogic.Upgrade, true), TimeSpan.FromMinutes(30), _lifetime.Token);

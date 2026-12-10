@@ -23,7 +23,7 @@ BoosterAI itself never collects a password or automatically restarts a system.
 fresh/stale/unknown indexes, malformed checks, unsupported/missing distributions,
 backoff, Later, JSON cache roundtrip, configuration merging, explicit approval and
 decline, pinned distributions, late responses, app/runtime/package mutual exclusion,
-locks/network/permission errors, strict refresh failures with exit zero, timeout,
+locks/network/permission errors, strict refresh failures and passive-check warnings with exit zero, timeout,
 cancellation and disposal. Exit tests distinguish a user's close or tray Quit from
 an OS/application shutdown or programmatic close. The real process runner retains
 its existing process-tree kill and wait in `finally`; Linux timeout additionally

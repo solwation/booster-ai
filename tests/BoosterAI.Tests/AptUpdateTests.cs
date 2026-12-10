@@ -199,6 +199,19 @@ public sealed class AptUpdateTests
         await vm.UpdateAsync(true);
         Assert.Equal(2, steps.Calls.Count); Assert.Null(cfg.AptRefreshed); Assert.True(vm.Failed);
     }
+    [Theory]
+    [InlineData("W: Some index files failed to download")]
+    [InlineData("E: Incomplete package data")]
+    [InlineData("Err:1 https://example.invalid stable InRelease")]
+    public async Task ProbeWarningsCannotClaimFreshOrCurrentEvenWithExitZeroAndValidSummary(string warning)
+    {
+        var cfg = new AppConfig { AptDistro = "Ubuntu", AptRefreshed = Now };
+        var steps = new Steps { Run = (_, _) => Task.FromResult(Result(Probe(0, Now) + "\n" + warning)) };
+        using var vm = new AptUpdateViewModel(cfg, () => { }, steps, () => Now);
+        await vm.CheckAsync();
+        Assert.Equal("failed", cfg.AptStatus); Assert.Null(cfg.AptRefreshed);
+        Assert.True(vm.Failed); Assert.False(vm.CanUpdate); Assert.Contains(warning, vm.Details);
+    }
     [Fact]
     public void OnlyUserWindowCloseIsDeferredDuringServicing()
     {

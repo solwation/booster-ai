@@ -12,7 +12,7 @@ internal static class AptUpdateLogic
         ? ["--distribution", distro, "--user", "root", "--exec", "/usr/bin/timeout", "--kill-after=15s", script == Refresh ? "8m" : "25m", "/bin/sh", "-c", script]
         : ["--distribution", distro, "--exec", "/bin/sh", "-c", script];
     internal static bool TimedOut(WslCommandResult result) => result.TimedOut || result.ExitCode is 124 or 137;
-    internal static bool RefreshOk(WslCommandResult result) => Ok(result)
+    internal static bool Complete(WslCommandResult result) => Ok(result)
         && !System.Text.RegularExpressions.Regex.IsMatch(result.Output, @"(?im)^(W:|E:|Err:)");
     internal static bool Ok(WslCommandResult result) => result.Started && !result.TimedOut && result.ExitCode == 0;
     internal static DateTime? FreshAt(string output, DateTime now, DateTime? refreshed)
