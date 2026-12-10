@@ -70,17 +70,25 @@ public sealed class PaneShellSessionTests
         using var session = PaneShellSession.Start(shell, TestDistro);
         using var owner = Process.GetProcessById(session.ProcessId);
         var screen = new TerminalEmulator(95, 31);
+        var gateRoot = Directory.CreateTempSubdirectory("booster-pane-gate").FullName;
+        var gate = Path.Combine(gateRoot, "flood");
         var job = 0;
         try
         {
             session.Resize(95, 31);
             session.Send(" unset HISTFILE; printf '\\nHOME_%s\\n' \"$(test -t 0 && test \"$PWD\" = \"$HOME\" && echo ok)\"; stty size\r");
             Until(session, screen, () => screen.ScreenText().Contains("HOME_ok") && screen.ScreenText().Contains("31 95"));
-            session.Send(" seq 50; setsid sh -c 'printf \"\\nJOB_%d\\n\" \"$$\"; sleep 0.6; exec yes FLOODING' &\r");
+            var childGate = shell == PaneShell.WSL ? PathMapping.ToWslPath(gate) : gate;
+            var flood = "printf '\\nJOB_%d\\n' \"$$\"; while [ ! -e " + Launcher.Quote(childGate)
+                + " ]; do sleep 0.02; done; exec yes FLOODING";
+            session.Send(" seq 50; setsid sh -c " + Launcher.Quote(flood) + " &\r");
             Until(session, screen, () => Regex.IsMatch(screen.ScreenText(), @"JOB_\d+"));
             job = int.Parse(Regex.Match(screen.ScreenText(), @"JOB_(\d+)").Groups[1].Value);
             Assert.True(screen.ScrollbackCount > 0);
             Assert.True(IsJobAlive(shell, job));
+            // A slow poll must not lose the PID marker behind the continuous output.
+            File.WriteAllText(gate, "go");
+            Until(session, screen, () => screen.ScreenText().Contains("FLOODING\nFLOODING"));
             if (exitShell)
             {
                 session.Send("exit\r");
@@ -89,7 +97,6 @@ public sealed class PaneShellSessionTests
             if (exitShell) session.Dispose();
             else
             {
-                Until(session, screen, () => screen.ScreenText().Contains("FLOODING\nFLOODING"));
                 CloseDuringOutput(session, () => StopJob(shell, job));
             }
             Assert.True(owner.WaitForExit(3000));
@@ -103,6 +110,7 @@ public sealed class PaneShellSessionTests
                 if (!owner.HasExited) owner.Kill(entireProcessTree: true);
                 owner.WaitForExit();
                 if (job != 0 && IsJobAlive(shell, job)) StopJob(shell, job);
+                TestFolder.Delete(gateRoot);
             }
         }
     }
@@ -133,6 +141,8 @@ public sealed class PaneShellSessionTests
         using var owner = Process.GetProcessById(session.ProcessId);
         Process? child = null;
         var screen = new TerminalEmulator(110, 30);
+        var gateRoot = Directory.CreateTempSubdirectory("booster-conpty-gate").FullName;
+        var gate = Path.Combine(gateRoot, "flood");
         try
         {
             session.Resize(110, 30);
@@ -148,12 +158,15 @@ public sealed class PaneShellSessionTests
                 session.Send("if ((Get-Location).Path -eq $HOME) { Write-Host ('HOME_' + $Host.UI.RawUI.WindowSize.Width) }\r");
                 Until(session, screen, () => screen.ScreenText().Contains("HOME_110"));
             }
-            const string flood = "Write-Host ('JOB_' + $PID); Start-Sleep -Milliseconds 600; $line = 'x' * 2048; while ($true) { [Console]::WriteLine($line) }";
+            var flood = "Write-Host ('JOB_' + $PID); while (-not (Test-Path -LiteralPath '"
+                + gate.Replace("'", "''") + "')) { Start-Sleep -Milliseconds 20 }; "
+                + "$line = 'x' * 2048; while ($true) { [Console]::WriteLine($line) }";
             var encoded = Convert.ToBase64String(System.Text.Encoding.Unicode.GetBytes(flood));
             session.Send("powershell.exe -NoProfile -EncodedCommand " + encoded + "\r");
             Until(session, screen, () => Regex.IsMatch(screen.ScreenText(), @"JOB_\d+"));
             child = Process.GetProcessById(int.Parse(Regex.Match(screen.ScreenText(), @"JOB_(\d+)").Groups[1].Value));
             Assert.False(child.HasExited);
+            File.WriteAllText(gate, "go");
             Until(session, screen, () => screen.ScreenText().Contains(new string('x', 80)));
             CloseDuringOutput(session, () => { if (!child.HasExited) child.Kill(entireProcessTree: true); });
             Assert.True(owner.WaitForExit(3000));
@@ -167,6 +180,7 @@ public sealed class PaneShellSessionTests
                 Clean(child);
                 if (!owner.HasExited) owner.Kill(entireProcessTree: true);
                 owner.WaitForExit();
+                TestFolder.Delete(gateRoot);
             }
         }
     }
