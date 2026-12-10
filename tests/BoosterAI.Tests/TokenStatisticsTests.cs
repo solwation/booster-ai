@@ -59,6 +59,21 @@ public sealed class TokenStatisticsTests : IDisposable
         }, content = "PRIVATE TEST CONTENT" },
     });
 
+    [WslPaneFact]
+    public void WindowsReadsSyntheticCodexHistoryFromTheConfiguredWslDistribution()
+    {
+        var cwd = PathMapping.ToWslPath(Dir("atlas"));
+        Write("codex/sessions/2026/12/10/rollout-wsl.jsonl", Meta("windows-source", cwd),
+            Modern("response_a", "windows-source", "gpt-atlas", -20, 120, 40),
+            Modern("response_b", "windows-source", "gpt-boreal", -10, 60, 30));
+        var report = TokenStatistics.Read(Environment.GetEnvironmentVariable("BOOSTERAI_TEST_WSL_DISTRO") ?? "Ubuntu",
+            "codex", PathMapping.ToWslPath(Dir("codex")), [], [new("Atlas", cwd)], Now);
+        Assert.Equal(TokenReportState.Available, report.State);
+        Assert.Equal(250, report.Readings.Sum(r => r.Total));
+        Assert.Equal(2, report.Readings.Select(r => r.Model).Distinct().Count());
+        Assert.All(report.Readings, row => Assert.Equal(0, row.Tab));
+    }
+
     [LinuxFact]
     public void ClaudeCountsEachResponseOnceAndAddsSeparateCacheComponents()
     {
@@ -164,6 +179,87 @@ public sealed class TokenStatisticsTests : IDisposable
         Assert.True(model.HasEmpty);
         Assert.False(model.HasTokens);
         Assert.Empty(model.Total);
+    }
+
+    [LinuxFact]
+    public void TheAgentBoxLoadsItsAccountAcrossAllLoggedModelsInsteadOfTheCurrentTabModel()
+    {
+        var cwd = Dir("atlas");
+        Write("studio/sessions/2026/12/10/rollout-sample.jsonl", Meta("studio", cwd),
+            Modern("response_a", "studio", "gpt-atlas", -20, 120, 40),
+            Modern("response_b", "studio", "gpt-boreal", -10, 60, 30));
+        Write("other/sessions/2026/12/10/rollout-other.jsonl", Meta("other", cwd),
+            Modern("other_response", "other", "gpt-private", -10, 900, 100));
+        UiSession.Run(() =>
+        {
+            Loc.Use("en");
+            using var vm = new MainViewModel(new AppConfig
+            {
+                ShowModelGauges = true,
+                Accounts = [new AgentAccount { Agent = "codex", Name = "Studio", Id = "studio", Directory = Dir("studio") },
+                    new AgentAccount { Agent = "codex", Name = "Other", Id = "other", Directory = Dir("other") }],
+                Tabs = [new TabConfig { Name = "Atlas", Llm = "codex", Account = "studio", Directory = cwd, Model = "current-tab-model" }],
+            }) { LimitsClock = () => Now };
+            vm.ShowSampleLimitsForAll();
+            vm.RefreshModelGauges();
+            var requests = 0;
+            vm.ReadTokenStatistics = (distro, agent, directory, others, tabs, now) =>
+            {
+                requests++;
+                Assert.Equal("codex", agent);
+                Assert.Equal(Dir("studio"), directory);
+                Assert.Contains(Dir("other"), others);
+                return Task.FromResult(TokenStatistics.Read(distro, agent, directory, others, tabs, now));
+            };
+            var window = new MainWindow(vm) { Width = 1200, Height = 820 };
+            window.Show();
+            Dispatcher.UIThread.RunJobs();
+            try
+            {
+                var card = window.GetVisualDescendants().OfType<Button>().Single(b => b.DataContext is ModelGaugeBox { Account: "Studio" });
+                card.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+                Dispatcher.UIThread.RunJobs();
+                var page = window.GetVisualDescendants().OfType<AccountStatisticsView>().Single();
+                var model = Assert.IsType<AccountStatisticsViewModel>(page.DataContext);
+                Assert.True(page.IsVisible);
+                Assert.Equal(1, requests);
+                Assert.Null(model.SelectedModel.Value);
+                Assert.Equal(250, model.Bars.Sum(b => b.Tokens));
+                Assert.Equal(new[] { "gpt-atlas", "gpt-boreal" }, model.ModelBreakdown.Select(b => b.Label).Order().ToArray());
+                Assert.Equal("Atlas", Assert.Single(model.TabBreakdown).Label);
+                Assert.DoesNotContain(model.Models, m => m.Value == "current-tab-model" || m.Value == "gpt-private");
+                model.SelectedModel = model.Models.Single(m => m.Value == "gpt-atlas");
+                Assert.Equal(160, model.Bars.Sum(b => b.Tokens));
+                model.SelectedModel = model.Models[0];
+                Assert.Equal(250, model.Bars.Sum(b => b.Tokens));
+            }
+            finally { window.Close(); }
+        });
+    }
+
+    [Fact]
+    public async Task RefreshDistinguishesLoadingEmptyAndUnreadableHistory()
+    {
+        Loc.Use("en");
+        using var owner = new MainViewModel(new AppConfig());
+        var pending = new TaskCompletionSource<TokenReport>();
+        var model = new AccountStatisticsViewModel(owner, new ModelGaugeBox("codex", "", "", []), "Standard", [], _ => pending.Task);
+        var refresh = model.RefreshAsync();
+        Assert.True(model.IsLoading);
+        Assert.False(model.CanRefresh);
+        Assert.False(model.HasEmpty);
+        pending.SetResult(TokenReport.Without(TokenReportState.Available));
+        await refresh;
+        Assert.False(model.IsLoading);
+        Assert.True(model.HasEmpty);
+        Assert.False(model.HasDataNote);
+        pending = new();
+        refresh = model.RefreshAsync();
+        pending.SetResult(TokenReport.Without(TokenReportState.Unavailable));
+        await refresh;
+        Assert.False(model.HasEmpty);
+        Assert.True(model.HasDataNote);
+        Assert.Contains("Could not read", model.DataNote);
     }
 
     [Fact]
