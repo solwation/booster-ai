@@ -91,6 +91,8 @@ public sealed class AptUpdateTests
     [Theory]
     [InlineData(100, false)]
     [InlineData(0, true)]
+    [InlineData(124, false)]
+    [InlineData(137, false)]
     public async Task FailedRefreshNeverUpgradesOrRetainsFreshness(int exit, bool timeout)
     {
         var cfg = new AppConfig(); var steps = new Steps();
@@ -146,13 +148,13 @@ public sealed class AptUpdateTests
         await linux.CheckAsync(); await linux.UpdateAsync(true); Assert.Single(steps.Calls);
     }
     [Fact]
-    public void AllThreeInstallationsExcludeOneAnother()
+    public async Task AllThreeInstallationsExcludeOneAnother()
     {
         using (var vm = new MainViewModel(new AppConfig { Tabs = [] }))
         {
             vm.AptUpdate.ShowFake("upgrading");
             var asked = false;
-            var exit = vm.RequestExitAsync(_ => { asked = true; throw new InvalidOperationException(); }, _ => throw new InvalidOperationException()).GetAwaiter().GetResult();
+            var exit = await vm.RequestExitAsync(_ => { asked = true; throw new InvalidOperationException(); }, _ => throw new InvalidOperationException());
             Assert.Equal(ExitOutcome.Stay, exit); Assert.False(asked);
             Assert.Equal(Loc.Format("apt.closeBlocked", vm.AptUpdate.Distro), vm.AptUpdate.Text);
             Assert.False(vm.CanInstallAppUpdate); Assert.False(vm.CanInstallWslUpdate);
@@ -184,10 +186,33 @@ public sealed class AptUpdateTests
         Assert.All(steps.Calls, args => Assert.Equal(approved, args[1]));
         Assert.Null(cfg.AptRefreshed); Assert.False(vm.IsVisible);
     }
+    [Theory]
+    [InlineData("W: Failed to fetch https://example.invalid/Packages")]
+    [InlineData("Err:1 https://example.invalid stable InRelease")]
+    [InlineData("E: Failed to download index files")]
+    public async Task PartialIndexFailureWithExitZeroNeverUpgrades(string warning)
+    {
+        var cfg = new AppConfig(); var steps = new Steps();
+        using var vm = new AptUpdateViewModel(cfg, () => { }, steps, () => Now);
+        await vm.CheckAsync(); steps.Run = (_, _) => Task.FromResult(Result(warning));
+        await vm.UpdateAsync(true);
+        Assert.Equal(2, steps.Calls.Count); Assert.Null(cfg.AptRefreshed); Assert.True(vm.Failed);
+    }
+    [Fact]
+    public void OnlyUserWindowCloseIsDeferredDuringServicing()
+    {
+        using var vm = new AptUpdateViewModel(new(), () => { }); vm.ShowFake("upgrading");
+        Assert.False(vm.DeferClose(Avalonia.Controls.WindowCloseReason.OSShutdown, false, false));
+        Assert.False(vm.DeferClose(Avalonia.Controls.WindowCloseReason.ApplicationShutdown, false, false));
+        Assert.False(vm.DeferClose(Avalonia.Controls.WindowCloseReason.WindowClosing, true, false));
+        Assert.False(vm.DeferClose(Avalonia.Controls.WindowCloseReason.WindowClosing, false, true));
+        Assert.True(vm.DeferClose(Avalonia.Controls.WindowCloseReason.WindowClosing, false, false));
+        Assert.True(vm.DeferExit()); // explicit tray Quit enters RequestExitAsync before shutdown
+    }
     [Fact]
     public void CommandsPreserveConfigAndAvoidRemovalAndPartialIndexSuccess()
     {
-        Assert.Contains("APT::Update::Error-Mode=any", AptUpdateLogic.Refresh);
+        Assert.Contains("--error-on=any", AptUpdateLogic.Refresh);
         Assert.Contains("--force-confold", AptUpdateLogic.Upgrade); Assert.DoesNotContain("--force-confdef", AptUpdateLogic.Upgrade);
         Assert.Contains("--no-remove", AptUpdateLogic.Upgrade); Assert.DoesNotContain("full-upgrade", AptUpdateLogic.Upgrade);
         Assert.DoesNotContain("update", AptUpdateLogic.Probe.Replace("update-success-stamp", ""));

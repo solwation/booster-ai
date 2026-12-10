@@ -6,11 +6,14 @@ namespace BoosterAI;
 internal static class AptUpdateLogic
 {
     internal const string Probe = "export LC_ALL=C; command -v apt-get >/dev/null && command -v dpkg >/dev/null || exit 42; printf 'BOOSTER_APT_STAMP='; stat -c %Y /var/lib/apt/periodic/update-success-stamp 2>/dev/null || printf '0\\n'; apt-get -s -o Debug::NoLocking=1 upgrade";
-    internal const string Refresh = "export LC_ALL=C; command -v apt-get >/dev/null && command -v dpkg >/dev/null || exit 42; apt-get -o APT::Update::Error-Mode=any -o DPkg::Lock::Timeout=0 update";
+    internal const string Refresh = "export LC_ALL=C; command -v apt-get >/dev/null && command -v dpkg >/dev/null || exit 42; apt-get --error-on=any -o DPkg::Lock::Timeout=0 update";
     internal const string Upgrade = "export LC_ALL=C DEBIAN_FRONTEND=noninteractive UCF_FORCE_CONFFOLD=1 NEEDRESTART_MODE=l; apt-get -y --no-remove -o DPkg::Lock::Timeout=0 -o Dpkg::Options::=--force-confold upgrade && { test ! -f /var/run/reboot-required || printf '\\nBOOSTER_REBOOT_REQUIRED\\n'; }";
     internal static string[] Args(string distro, string script, bool root = false) => root
         ? ["--distribution", distro, "--user", "root", "--exec", "/usr/bin/timeout", "--kill-after=15s", script == Refresh ? "8m" : "25m", "/bin/sh", "-c", script]
         : ["--distribution", distro, "--exec", "/bin/sh", "-c", script];
+    internal static bool TimedOut(WslCommandResult result) => result.TimedOut || result.ExitCode is 124 or 137;
+    internal static bool RefreshOk(WslCommandResult result) => Ok(result)
+        && !System.Text.RegularExpressions.Regex.IsMatch(result.Output, @"(?im)^(W:|E:|Err:)");
     internal static bool Ok(WslCommandResult result) => result.Started && !result.TimedOut && result.ExitCode == 0;
     internal static DateTime? FreshAt(string output, DateTime now, DateTime? refreshed)
     {
@@ -23,5 +26,5 @@ internal static class AptUpdateLogic
     internal static int Count(string output) => output.Split('\n').Count(l => l.StartsWith("Inst ", StringComparison.Ordinal));
     internal static bool HasSummary(string output) => System.Text.RegularExpressions.Regex.IsMatch(output, @"(?m)^\d+ upgraded, \d+ newly installed, \d+ to remove and \d+ not upgraded\.");
     // PowerShell single quoting keeps user-selected distro names literal when copying the fallback command.
-    internal static string Manual(string distro) => "wsl.exe --distribution '" + distro.Replace("'", "''") + "' --exec sh -c 'sudo apt-get -o APT::Update::Error-Mode=any update && sudo apt-get upgrade'";
+    internal static string Manual(string distro) => "wsl.exe --distribution '" + distro.Replace("'", "''") + "' --exec sh -c 'sudo apt-get --error-on=any update && sudo apt-get upgrade'";
 }

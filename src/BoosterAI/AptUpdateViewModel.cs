@@ -81,6 +81,8 @@ public sealed class AptUpdateViewModel : Observable, IDisposable
         IsVisible = status != "current";
         Raise(nameof(CanUpdate)); Raise(nameof(DismissText)); Raise(nameof(ManualCommand));
     }
+    internal bool DeferClose(Avalonia.Controls.WindowCloseReason reason, bool programmatic, bool quitRequested) =>
+        TrayPolicy.AsksOnClose(reason, programmatic, quitRequested) && DeferExit();
     internal bool DeferExit()
     {
         if (!IsBusy) return false;
@@ -102,12 +104,13 @@ public sealed class AptUpdateViewModel : Observable, IDisposable
         {
             Text = Loc.Format("apt.refreshing", distro);
             var refresh = await _steps.RunAsync(AptUpdateLogic.Args(distro, AptUpdateLogic.Refresh, true), TimeSpan.FromMinutes(10), _lifetime.Token);
-            if (!AptUpdateLogic.Ok(refresh)) { Result(refresh.TimedOut ? "timeout" : "failed", true, refresh.Output); return; }
+            if (!AptUpdateLogic.RefreshOk(refresh)) { Result(AptUpdateLogic.TimedOut(refresh) ? "timeout" : "failed", true, refresh.Output); return; }
+            var refreshedAt = _now();
             Text = Loc.Format("apt.upgrading", distro);
             var upgrade = await _steps.RunAsync(AptUpdateLogic.Args(distro, AptUpdateLogic.Upgrade, true), TimeSpan.FromMinutes(30), _lifetime.Token);
-            if (!AptUpdateLogic.Ok(upgrade)) { Result(upgrade.TimedOut ? "timeout" : "failed", true, upgrade.Output); return; }
+            if (!AptUpdateLogic.Ok(upgrade)) { Result(AptUpdateLogic.TimedOut(upgrade) ? "timeout" : "failed", true, upgrade.Output); return; }
             if (distro == Distro && _cfg.AptDistro == distro)
-            { _cfg.AptRefreshed = _now(); _cfg.LastAptCheck = null; _save(); }
+            { _cfg.AptRefreshed = refreshedAt; _cfg.LastAptCheck = null; _save(); }
             Result(upgrade.Output.Contains("BOOSTER_REBOOT_REQUIRED") ? "reboot" : "done", false, upgrade.Output);
         }
         catch (OperationCanceledException) { if (!_disposed) Result("failed", true); }
@@ -122,7 +125,7 @@ public sealed class AptUpdateViewModel : Observable, IDisposable
         IsVisible = true; Raise(nameof(CanUpdate)); Raise(nameof(DismissText));
     }
     internal void ShowFake(string phase)
-    { _cfg.AptDistro = Distro; _cfg.AptStatus = phase; _cfg.AptCount = 12; _cfg.AptLater = null; Restore(); if (phase == "upgrading") { Text = Loc.Format("apt.upgrading", Distro); IsVisible = true; IsBusy = true; } }
+    { _cfg.AptDistro = Distro; _cfg.AptStatus = phase; _cfg.AptCount = 12; _cfg.AptRefreshed = phase == "available" ? _now() : null; _cfg.AptLater = null; Restore(); if (phase == "upgrading") { Text = Loc.Format("apt.upgrading", Distro); IsVisible = true; IsBusy = true; } }
     public void Dispose()
     { if (_disposed) return; _disposed = true; _timer?.Stop(); _lifetime.Cancel(); _lifetime.Dispose(); }
 }

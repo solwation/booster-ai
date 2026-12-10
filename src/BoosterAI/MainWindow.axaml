@@ -216,7 +216,7 @@
                      Classes.failed="{Binding AptUpdate.Failed}" AutomationProperties.LiveSetting="Polite" />
           <ProgressBar IsVisible="{Binding AptUpdate.IsBusy}" IsIndeterminate="True" Height="4" MinHeight="4"
                        AutomationProperties.Name="{local:T apt.upgrading}" />
-          <SelectableTextBlock Classes="caption" Text="{Binding AptUpdate.ManualCommand}" IsVisible="{Binding AptUpdate.Failed}"
+          <SelectableTextBlock Classes="caption" Text="{Binding AptUpdate.ManualCommand}" TextWrapping="Wrap" IsVisible="{Binding AptUpdate.Failed}"
                                FontFamily="{StaticResource MonoFont}" />
           <ScrollViewer IsVisible="{Binding AptUpdate.HasDetails}" MaxHeight="72" HorizontalScrollBarVisibility="Disabled">
             <SelectableTextBlock Classes="caption" Text="{Binding AptUpdate.Details}" TextWrapping="Wrap"
