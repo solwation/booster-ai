@@ -920,6 +920,7 @@
               <button class="tab-btn" onclick="switchPreview('appearance', this)">Appearance</button>
               <button class="tab-btn" onclick="switchPreview('memory', this)">RAM usage</button>
               <button class="tab-btn" onclick="switchPreview('wsl', this)">WSL</button>
+              <button class="tab-btn" onclick="switchPreview('updates', this)">Linux Packages</button>
               <button class="tab-btn" onclick="switchPreview('compact', this)">Context</button>
               <button class="tab-btn" onclick="switchPreview('accounts', this)">Accounts</button>
             </div>
@@ -1093,10 +1094,10 @@
           <div class="card-icon">⚡</div>
           <h3>WSL Health, Updates &amp; Memory Guard</h3>
           <p>
-            Before launching on Windows, BoosterAI verifies that WSL responds &mdash; if not, it explains the cause and offers <strong>Restart WSL</strong>, <strong>Try again</strong> and copyable diagnostics instead of opening broken tabs. <em>Start all</em> runs off the UI thread with live startup progress, while Settings tracks current WSL RAM, a rolling 30-minute min/avg/max history, suggested <code>.wslconfig</code> memory caps and <code>autoMemoryReclaim</code>. A daily check offers stable WSL updates with <strong>Update now</strong> or <strong>Later</strong>; installation starts only after confirmation, with no automatic WSL shutdown.
+            Before launching on Windows, BoosterAI verifies that WSL responds &mdash; if not, it explains the cause and offers <strong>Restart WSL</strong>, <strong>Try again</strong> and copyable diagnostics instead of opening broken tabs. <em>Start all</em> runs off the UI thread with live startup progress, while Settings tracks current WSL RAM, a rolling 30-minute min/avg/max history, suggested <code>.wslconfig</code> memory caps and <code>autoMemoryReclaim</code>. Separate daily checks cover the WSL runtime and apt packages inside your selected Linux distribution. Old or unknown package indexes are clearly labelled. Choose <strong>Update now</strong> or <strong>Later</strong>; package servicing refreshes the indexes before upgrading, preserves changed configuration files and starts only after confirmation. The app does not restart WSL or Windows automatically.
           </p>
           <div class="card-highlight">
-            WSL Health Check &middot; 30-Min RAM History &middot; .wslconfig Cap &amp; Reclaim
+            WSL &amp; apt Updates &middot; 30-Min RAM History &middot; .wslconfig Cap &amp; Reclaim
           </div>
         </div>
 
@@ -1234,6 +1235,7 @@
         appearance: 'Appearance settings in BoosterAI',
         memory: 'WSL RAM usage with current memory, 30-minute history and the configured cap',
         wsl: 'WSL environment settings and detected distributions',
+        updates: 'A separate apt package update offer for the selected WSL distribution, with explicit confirmation and daily deferral',
         compact: 'Context settings with Off, Clear when idle and Summarize choices in BoosterAI',
         accounts: 'Claude Code accounts in BoosterAI settings with a renamed default account, a Work account and their login status'
       };
@@ -1251,6 +1253,7 @@
         else if (mode === 'appearance') img.src = 'settings-appearance.png?v=20261209-431';
         else if (mode === 'memory') img.src = 'settings-ram.png?v=20261124-195';
         else if (mode === 'wsl') img.src = 'settings-wsl.png?v=20261207-393';
+        else if (mode === 'updates') img.src = 'releases/0.88.0/packages-en.png?v=0.88.0';
         else if (mode === 'compact') img.src = 'settings-compact.png?v=20261124-195';
         else if (mode === 'accounts') img.src = 'settings-accounts.png?v=20261125-199';
         img.onload = () => { img.style.opacity = '1'; };

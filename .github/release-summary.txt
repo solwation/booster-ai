@@ -1,66 +1,13 @@
-version: 0.87.0
-sv: Uppmätta tokens och resurshistorik, fristående terminalskal, stabilare CLI-vy och valbara WSL-uppdateringar.
-en: Measured tokens and resource history, standalone shells, a steadier CLI view and optional WSL updates.
+version: 0.88.0
+sv: Uppdatera även apt-paketen i din WSL-distribution efter eget val, med daglig kontroll och tydlig status.
+en: Update apt packages in your WSL distribution when you choose, with daily checks and clear status.
 
-feature: 444
-title.sv: Uppmätta tokens per agentkonto
-title.en: Measured tokens per agent account
-howto.sv: Klicka ett kontokort under fliklistan. Filtrera Claude- och Codex-tokens efter period, modell, input/output och flikens arbetsmapp, även utan startade flikar. Kontots kvothistorik visas separat.
-howto.en: Click an account card beneath the tab list. Filter Claude and Codex tokens by period, model, input/output and the tab's working folder, even without running tabs. Account quota history is shown separately.
-image.sv: releases/0.87.0/statistics-sv.png
-image.en: releases/0.87.0/statistics-en.png
-docs: DETAILS.md#account-usage-statistics
-topic: usage-meters
-
-feature: 445
-title.sv: CPU-, minnes- och GPU-historik
-title.en: CPU, memory and GPU history
-howto.sv: Klicka flikens statusikon för de senaste 1, 5 eller 30 minuternas resursmätningar. Staplar visar toppvärden, luckor visar saknade mätningar och GPU för hela WSL är tydligt märkt.
-howto.en: Click a tab's status dot for its last 1, 5 or 30 minutes of resource readings. Bars show peaks, gaps mean missing readings, and whole-WSL GPU measurements are explicitly labelled.
-image.sv: releases/0.87.0/resources-sv.png
-image.en: releases/0.87.0/resources-en.png
-docs: DETAILS.md#resource-history
-
-feature: 446
-title.sv: Fristående terminalskal i CLI-rutor
-title.en: Standalone shells in terminal panes
-howto.sv: Välj Terminal i rutans innehållsväljare. Växla mellan WSL, CMD och PowerShell på Windows, eller Bash på Linux. Skalet börjar i hemkatalogen och har egen omstart.
-howto.en: Choose Terminal in a pane's content picker. Switch between WSL, CMD and PowerShell on Windows, or Bash on Linux. Each shell starts at home and has its own restart control.
-image.sv: releases/0.87.0/shell-sv.png
-image.en: releases/0.87.0/shell-en.png
-docs: DETAILS.md#terminal-view-in-boosterai
-topic: terminal-view
-
-feature: 448
-title.sv: Stabil terminalbild under omstart och läsglapp
-title.en: A stable terminal during restarts and read gaps
-howto.sv: Korta läsglapp behåller terminalbilden. Gamla sessionsläsningar kan inte återinföra laddningsbilden eller styra input till fel CLI. Långvariga fel och bekräftade avslut visas fortsatt.
-howto.en: Brief read gaps keep the terminal frame. Stale session reads cannot bring the startup splash back or send input to the wrong CLI. Persistent errors and confirmed exits still appear.
-docs: DETAILS.md#terminal-view-in-boosterai
-topic: tab-splash
-
-feature: 450
-title.sv: Frågor i CLI-headern visar rätt innehåll
-title.en: Terminal-header questions show the right content
-howto.sv: Klicka frågeindikatorn i en eller flera rutor för frågetext, svarsknappar och fritextfält från rätt flik. Popupknappar och omstartsbekräftelse behåller även sitt läge och fokus under resursuppdateringar.
-howto.en: Click the question indicator in one or several panes for the current tab's question, answer buttons and text field. Popup actions and restart confirmation also keep their position and focus during resource refreshes.
-image.sv: releases/0.87.0/terminal-question-sv.png
-image.en: releases/0.87.0/terminal-question-en.png
-docs: DETAILS.md#terminal-view-in-boosterai
-
-feature: 451
-title.sv: WSL-uppdatering efter ditt val
-title.en: Update WSL when you choose
-howto.sv: BoosterAI kontrollerar stabila WSL-uppdateringar ungefär dagligen. Välj Uppdatera nu och bekräfta efter att ha sparat arbetet, eller Senare för ett dygns paus. Appen startar inte om WSL automatiskt.
-howto.en: BoosterAI checks for stable WSL updates about once a day. Choose Update now and confirm after saving your work, or Later to pause for a day. The app never restarts WSL automatically.
-image.sv: releases/0.87.0/wsl-update-sv.png
-image.en: releases/0.87.0/wsl-update-en.png
-docs: DETAILS.md#wsl-updates
-
-feature: 441
-title.sv: Kvotkort även för oanvända agentkonton
-title.en: Quota cards for unused agent accounts too
-howto.sv: Startsidan visar alla tillgängliga agentkonton med kvoter, även utan valda flikar, och håller deras modellfönster uppdaterade.
-howto.en: The start page shows all available agent accounts with quotas, even without selected tabs, and keeps their model windows up to date.
-docs: DETAILS.md#accounts-per-agent
-topic: usage-meters
+feature: 454
+title.sv: Uppdatera Linux-paketen i WSL
+title.en: Update Linux packages in WSL
+howto.sv: Paketuppdateringar har en egen rad för vald WSL-distribution, även när själva WSL-komponenten är aktuell. Välj Uppdatera och bekräfta, eller Senare för ett dygns paus. Appen hämtar paketlistor före apt-upgrade, bevarar ändrade konfigurationsfiler och visar resultatet utan automatisk omstart.
+howto.en: Package updates have their own row for the selected WSL distribution, even when the WSL runtime is current. Choose Update and confirm, or Later to pause for a day. The app refreshes package indexes before apt upgrade, preserves changed configuration files and shows the outcome without an automatic restart.
+image.sv: releases/0.88.0/packages-sv.png
+image.en: releases/0.88.0/packages-en.png
+docs: DETAILS.md#linux-packages-in-the-selected-wsl-distribution
+topic: wsl-maintenance
