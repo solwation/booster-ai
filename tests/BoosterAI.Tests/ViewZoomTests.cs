@@ -56,16 +56,58 @@ public sealed class ViewZoomTests : IDisposable
         var lines = new List<string>();
         var path = Path.Combine(session.Directory, TabMirror.ControlFile(id));
         var end = Environment.TickCount64 + ms;
+        IOException? busy = null;
         while (Environment.TickCount64 < end)
         {
-            if (File.Exists(path))
+            try
             {
-                lines.AddRange(File.ReadAllLines(path));
-                File.Delete(path);
+                if (File.Exists(path))
+                {
+                    // A terminal writer may still hold the file on Windows. Do not lock it out while reading.
+                    List<string> batch = [];
+                    using (var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+                    using (var reader = new StreamReader(file))
+                        while (reader.ReadLine() is { } line) batch.Add(line);
+                    File.Delete(path);
+                    lines.AddRange(batch); // A failed delete must not duplicate the batch on the next attempt.
+                }
+                busy = null;
+            }
+            catch (IOException e) when ((e.HResult & 0xffff) is 32 or 33)
+            {
+                busy = e;
             }
             Thread.Sleep(5);
         }
+        if (busy is not null) throw new IOException($"Terminal control file stayed busy for {ms} ms: {path}", busy);
         return lines;
+    }
+
+    [Fact]
+    public void DrainReadsCommandsWhileAWriterHasTheControlFileOpen()
+    {
+        var session = FakeMirrors(("tab1", "atlas"));
+        var path = Path.Combine(session.Directory, TabMirror.ControlFile("tab1"));
+        using var writer = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete);
+        writer.Write(Encoding.UTF8.GetBytes("size 100 30\nkeys eA==\n"));
+        writer.Flush();
+
+        var lines = Drain(session, "tab1");
+
+        Assert.Equal(["size 100 30", "keys eA=="], lines);
+        Assert.False(File.Exists(path));
+    }
+
+    [Fact]
+    public void DrainReportsAPersistentWindowsSharingViolationWithinItsDeadline()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        var session = FakeMirrors(("tab1", "atlas"));
+        var path = Path.Combine(session.Directory, TabMirror.ControlFile("tab1"));
+        using var writer = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.None);
+        var error = Assert.Throws<IOException>(() => Drain(session, "tab1", ms: 40));
+        Assert.Contains("stayed busy for 40 ms", error.Message);
+        Assert.IsType<IOException>(error.InnerException);
     }
 
     private static string KeyBytes(IEnumerable<string> lines) =>
