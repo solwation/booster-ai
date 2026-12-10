@@ -37,7 +37,7 @@ public sealed class TerminalPaneDimmingTests
     {
         UiSession.Run(() =>
         {
-            var vm = new MainViewModel(new AppConfig { Tabs =
+            using var vm = new MainViewModel(new AppConfig { Tabs =
             [
                 new() { Name = "Atlas", Directory = "/srv/atlas" },
                 new() { Name = "Boreal", Directory = "/srv/boreal" },

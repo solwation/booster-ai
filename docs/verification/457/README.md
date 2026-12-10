@@ -57,3 +57,7 @@ supervisor, a 900-second limit, and cleanup restricted to that runner's descenda
 It exited 0 with a complete TRX result. No production change was needed for the
 runner interruption. Initial timing assertions missed intermediate frames on this
 host; stretching only the test-local transition exposed both directions and reversal.
+
+Review also tightened the interaction test fixture to dispose its `MainViewModel`
+when each case ends, including failure paths. The two focused cases passed again
+after that fixture-only correction; production code is unchanged from the full run.
