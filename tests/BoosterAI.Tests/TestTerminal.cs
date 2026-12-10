@@ -29,6 +29,8 @@ internal static class TestTerminal
         TestConfig.Install();
         // #389: no test reaches the real WSL check or wsl --shutdown (which would end every WSL session on the host).
         MainViewModel.DefaultProbeWsl = null;
+        // #460: generic UI tests never scan the developer's token logs; reader fixtures inject their own source.
+        MainViewModel.DefaultReadTokenStatistics = (_, _, _, _, _, _) => Task.FromResult(TokenReport.Without(TokenReportState.Available));
         // #428: no test starts the real claude /usage read.
         ClaudeFableUsage.DefaultRead = (_, _) => null;
         MainViewModel.DefaultMaintenanceCommand = (_, _) => throw new InvalidOperationException("a test ran real WSL state capture");

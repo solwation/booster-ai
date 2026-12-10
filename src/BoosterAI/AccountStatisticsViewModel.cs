@@ -243,8 +243,10 @@ public sealed partial class AccountStatisticsViewModel : Observable
 
 public sealed partial class MainViewModel
 {
-    internal Func<string, string, string, IReadOnlyList<string>, IReadOnlyList<TokenTab>, DateTimeOffset, Task<TokenReport>> ReadTokenStatistics { get; set; } =
+    internal static Func<string, string, string, IReadOnlyList<string>, IReadOnlyList<TokenTab>, DateTimeOffset, Task<TokenReport>> DefaultReadTokenStatistics { get; set; } =
         (distro, agent, directory, others, tabs, now) => Task.Run(() => TokenStatistics.Read(distro, agent, directory, others, tabs, now));
+
+    internal Func<string, string, string, IReadOnlyList<string>, IReadOnlyList<TokenTab>, DateTimeOffset, Task<TokenReport>> ReadTokenStatistics { get; set; } = DefaultReadTokenStatistics;
 
     internal AccountStatisticsViewModel AccountStatistics(ModelGaugeBox card, bool sample = false)
     {
