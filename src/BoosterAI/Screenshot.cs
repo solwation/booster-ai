@@ -8,7 +8,7 @@ using Avalonia.Threading;
 namespace BoosterAI;
 
 /// <summary>
-/// <c>--screenshot file.png [--window main|local-model|local-models|close|settings|install|import|restart|remove-project|close-tab|exit|alias|wsl-shutdown|wsl-restart|limit-reset|switch|handoff|resume|switch-unknown|auto-switch|memory-reclaim|agent-yolo|wsl|unsaved|setup|releases|uninstall] [--theme light|dark] [--config file.json] [--fake-update [manual:]0.3.0] [--fake-update-phase downloading|unknown-size|stalled|installing|restarting|failed|network|done|not-applied] [--fake-status [error:]text] [--fake-denied] [--fake-changed] [--fake-restartable N] [--fake-peek [N]] [--fake-peek-pinned] [--fake-show-unknown] [--fake-setup [cli|wsl|alias]] [--fake-long-status] [--check-clipping] [--fake-agent-list [N]] [--fake-command-list [N]] [--fake-new-subtab] [--fake-row-menu [N]] [--fake-rename [N]] [--fake-memory-reclaim gradual|dropcache|disabled|other|old|unknown] [--fake-limits] [--fake-limit-change [seconds]] [--fake-quota] [--fake-dots] [--fake-resources] [--fake-channel status|question|answered|cancelled|stale-status] [--fake-save-notice] [--fake-credits [reset]] [--fake-balance] [--fake-approval] [--fake-focus] [--fake-restarting] [--fake-wsl-down] [--fake-usage-history] [--fake-usage-view [N]] [--fake-chart-hover F] [--fake-terminal-switch] [--fake-paste-notice] [--fake-agent-menu] [--fake-context waiting|question|confirm] [--fake-terminal-layout id] [--fake-auto-layout id] [--fake-layout-menu] [--fake-more-menu [N]] [--fake-shortcuts] [--fake-fullscreen] [--fake-titlebar] [--fake-thumbnail [N]] [--fake-thumbnail-state starting|empty|nomirror] [--anim-time ms]</c>:
+/// <c>--screenshot file.png [--window main|local-model|local-models|close|settings|install|import|restart|remove-project|close-tab|exit|alias|wsl-shutdown|wsl-restart|limit-reset|switch|handoff|resume|switch-unknown|auto-switch|memory-reclaim|agent-yolo|wsl|unsaved|setup|releases|uninstall] [--theme light|dark] [--config file.json] [--fake-update [manual:]0.3.0] [--fake-update-phase downloading|unknown-size|stalled|installing|restarting|failed|network|done|not-applied] [--fake-status [error:]text] [--fake-denied] [--fake-changed] [--fake-restartable N] [--fake-peek [N]] [--fake-peek-pinned] [--fake-show-unknown] [--fake-setup [cli|wsl|alias]] [--fake-long-status] [--check-clipping] [--fake-agent-list [N]] [--fake-command-list [N]] [--fake-new-subtab] [--fake-row-menu [N]] [--fake-rename [N]] [--fake-memory-reclaim gradual|dropcache|disabled|other|old|unknown] [--fake-limits] [--fake-limit-change [seconds]] [--fake-quota] [--fake-dots] [--fake-resources] [--fake-channel status|question|answered|cancelled|stale-status] [--fake-save-notice] [--fake-credits [reset]] [--fake-balance] [--fake-approval] [--fake-focus] [--fake-restarting] [--fake-wsl-down] [--fake-usage-history] [--fake-usage-view [N]] [--fake-account-statistics [claude|codex|agy|empty|quota]] [--fake-chart-hover F] [--fake-terminal-switch] [--fake-paste-notice] [--fake-agent-menu] [--fake-context waiting|question|confirm] [--fake-terminal-layout id] [--fake-auto-layout id] [--fake-layout-menu] [--fake-more-menu [N]] [--fake-shortcuts] [--fake-fullscreen] [--fake-titlebar] [--fake-thumbnail [N]] [--fake-thumbnail-state starting|empty|nomirror] [--anim-time ms]</c>:
 /// renders a window with Avalonia's headless Skia platform. Nothing is shown on the desktop and no
 /// focus changes. The window frame (title bar) is not drawn; only the client area.
 /// </summary>
@@ -17,7 +17,7 @@ internal sealed record ScreenshotOptions(string File, string Window, string? Fak
     string? Section = null, string? FakeMemoryState = null, int? Width = null, int? Height = null, bool FakeOrchestraIdle = false, int? FakeMemorySaved = null,
     bool FakeLongStatus = false, bool CheckClipping = false, string? FakeMemoryReclaim = null, int? FakeAgentList = null, int? FakeCommandList = null,
     bool FakeNewSubTab = false, int? FakeRowMenu = null, bool FakeLimits = false, bool FakeQuota = false, bool FakeDots = false, bool FakeLimitChange = false,
-    string? FakeChannel = null, int? FakeRename = null, bool FakeSaveNotice = false, string? FakeCredits = null, bool FakeBalance = false, bool FakeApproval = false, bool FakeFocus = false, bool FakeRestarting = false, int? FakeBoxHover = null, int? FakeBoxFocus = null, bool FakeResources = false, bool FakeShowUnknown = false, bool FakeUsageHistory = false, int? FakeUsageView = null, double? FakeChartHover = null, bool FakeFullScreen = false, bool FakeTitleBar = false);
+    string? FakeChannel = null, int? FakeRename = null, bool FakeSaveNotice = false, string? FakeCredits = null, bool FakeBalance = false, bool FakeApproval = false, bool FakeFocus = false, bool FakeRestarting = false, int? FakeBoxHover = null, int? FakeBoxFocus = null, bool FakeResources = false, bool FakeShowUnknown = false, bool FakeUsageHistory = false, int? FakeUsageView = null, double? FakeChartHover = null, bool FakeFullScreen = false, bool FakeTitleBar = false, string? FakeAccountStatistics = null);
 
 internal static class Screenshot
 {
@@ -68,10 +68,35 @@ internal static class Screenshot
             args.Contains("--fake-resources"), args.Contains("--fake-show-unknown"), args.Contains("--fake-usage-history") || args.Contains("--fake-usage-view"),
             !args.Contains("--fake-usage-view") ? null : int.TryParse(Value(args, "--fake-usage-view"), out var usageView) ? usageView : 0,
             !args.Contains("--fake-chart-hover") ? null : double.TryParse(Value(args, "--fake-chart-hover"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var chartHover) ? chartHover : 0.5,
-            args.Contains("--fake-fullscreen"), args.Contains("--fake-titlebar"));
+            args.Contains("--fake-fullscreen"), args.Contains("--fake-titlebar"),
+            args.Contains("--fake-account-statistics") ? Value(args, "--fake-account-statistics") ?? "codex" : null);
     }
 
     /// <summary>--fake-peek [N]: the status popup of the Nth running or failed sample tab (0: the first).</summary>
+    private static void ShowSampleAccountStatistics(MainViewModel vm, MainWindow window, string which)
+    {
+        var agent = which is "agy" or "claude" ? which : "codex";
+        vm.RefreshModelGauges();
+        var card = vm.ModelGaugeItems.First(c => c.Agent == agent);
+        var model = window.OpenAccountStatistics(card, sample: true);
+        var now = vm.LimitsClock();
+        IReadOnlyList<TokenReading> readings = [];
+        if (which is not ("empty" or "agy"))
+        {
+            string[] names = agent == "codex" ? ["gpt-5.4", "gpt-5.3-codex", "gpt-5.4-mini"] : ["claude-sonnet-4-6", "claude-opus-4-6", "claude-haiku-4-5"];
+            var sizes = new[] { 105_800, 38_500, 177_000, 104_400, 0, 183_900, 89_300 };
+            var tabCount = vm.Tabs.Count(tab => tab.Llm == agent && tab.QuotaAccountKey == card.Key);
+            readings = sizes.SelectMany((size, day) => size == 0 ? [] : new TokenReading[]
+            {
+                new(now.AddDays(-day).AddHours(-1), names[0], tabCount > 0 ? 0 : null, size * 4, size / 3),
+                new(now.AddDays(-day).AddHours(-2), names[1], tabCount > 1 ? 1 : null, size * 2, size / 4),
+                new(now.AddDays(-day).AddHours(-3), names[2], null, size, size / 5),
+            }).ToArray();
+        }
+        model.SetReport(new(which == "agy" ? TokenReportState.Unsupported : TokenReportState.Available, readings), now);
+        model.ShowQuota = which is "quota" or "agy";
+    }
+
     private static int? FakePeekIndex(string[] args) =>
         !args.Contains("--fake-peek") && !args.Contains("--fake-peek-pinned") ? null : int.TryParse(Value(args, args.Contains("--fake-peek") ? "--fake-peek" : "--fake-peek-pinned"), out var n) ? n : 0;
 
@@ -252,7 +277,14 @@ internal static class Screenshot
         WindowZoomState.App = vm.WindowZoom;
         vm.ShowSampleStatus();
         // --fake-limits: invented plan limits (#199, #200) in the main window's Agent boxes and on the Accounts page; no file is read.
-        if (o.FakeLimits) vm.ShowSampleLimitsForAll();
+        if (o.FakeAccountStatistics is not null)
+        {
+            var sampleNow = new DateTimeOffset(2026, 12, 10, 14, 0, 0, TimeSpan.Zero);
+            vm.LimitsClock = () => sampleNow;
+            vm.ShowSampleLimitsForAll();
+            if (o.FakeAccountStatistics == "quota") vm.ShowSampleUsageHistory();
+        }
+        else if (o.FakeLimits) vm.ShowSampleLimitsForAll();
         // --fake-agent-list: the roster's login lines (#326) show the Accounts page's invented statuses (logged in, logged out, unknown).
         if (o.FakeAgentList is not null)
             foreach (var cli in Catalog.Llms.Where(Accounts.Supports)) { vm.AccountsEditor(cli)?.ShowSampleStatus(cli); vm.AccountStatusChanged(cli); }
@@ -399,6 +431,8 @@ internal static class Screenshot
             // #352: with --fake-resources the Prestanda section gets an invented live history too.
             if (o.FakeResources) usageWindow.UsageDetailModel?.ShowSampleHistory();
         }
+        if (o.FakeAccountStatistics is { } stats && window is MainWindow statsWindow)
+            ShowSampleAccountStatistics(vm, statsWindow, stats);
         // --fake-terminal-view [N|nomirror] (#367): the embedded terminal view of the Nth running or failed sample tab (as for --fake-peek)
         // in place of the main page, showing an invented agent screen through the real emulator; nomirror shows the first such tab's
         // message for a tab without a mirror. No tab is read or typed into. --fake-terminal-file <file> plays that recorded terminal output

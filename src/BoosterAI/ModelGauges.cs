@@ -18,6 +18,7 @@ public sealed record ModelGaugeBox(string Agent, string Key, string Account, IRe
     public string AccountTip => Loc.Format("modelGauges.account", Account);
     public bool HasNote => Lines.Count == 0 && Note.Length > 0;
     public bool Known => Lines.Count > 0;
+    public string StatisticsName => Loc.Format("stats.card.name", Name);
 
     /// <summary>
     /// What the highlight compares (#439): the tightest plan window's used share, as the Agent list's marker does (#326); null when

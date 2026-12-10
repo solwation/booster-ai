@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 
 namespace BoosterAI;
 
@@ -15,6 +16,7 @@ namespace BoosterAI;
 public partial class MainWindow
 {
     private UsageDetailViewModel? _usageDetail;
+    private ModelGaugeBox? _statisticsCard;
     private (IInputElement? Focus, Vector Offset, NavigationMethod Method)? _usageReturn;
 
     /// <summary>The tab the detail view shows; null while the main page shows.</summary>
@@ -26,15 +28,8 @@ public partial class MainWindow
     /// <summary>Opens the detail view for <paramref name="tab"/>; <paramref name="from"/> gets the focus back when it closes.</summary>
     internal void OpenUsageDetail(TabViewModel tab, IInputElement? from = null, NavigationMethod method = NavigationMethod.Pointer)
     {
-        CloseStatusPeek(restoreFocus: false);
-        CloseTerminalView();
-        if (from is Control control) ToolTip.SetIsOpen(control, false);
-        if (_usageDetail is null)
-        {
-            var focused = FocusManager?.GetFocusedElement();
-            _usageReturn = (from ?? focused, ListScroll.Offset, method);
-            _vm.Tabs.CollectionChanged += OnUsageDetailTabsChanged;
-        }
+        CloseAccountStatistics();
+        if (_usageDetail is null) _vm.Tabs.CollectionChanged += OnUsageDetailTabsChanged;
         _usageDetail?.Dispose();
         _usageDetail = new UsageDetailViewModel(_vm, tab);
         UsageDetail.DataContext = _usageDetail;
@@ -44,11 +39,7 @@ public partial class MainWindow
         UsageDetail.RestartRequested += OnUsageDetailRestart;
         UsageDetail.UseResetRequested -= OnUsageDetailUseReset;
         UsageDetail.UseResetRequested += OnUsageDetailUseReset;
-        MainPage.IsVisible = false;
-        UsageDetail.IsVisible = true;
-        // Enter on the detail view must never start the tabs through the main page's default button.
-        LaunchButton.IsDefault = false;
-        Dispatcher.UIThread.Post(() => UsageDetail.FocusBack(method), DispatcherPriority.Loaded);
+        ShowUsagePage(UsageDetail, from, method, () => UsageDetail.FocusBack(method));
     }
 
     /// <summary>Back to the main page, with the list scrolled and focused as before the view opened.</summary>
@@ -58,8 +49,55 @@ public partial class MainWindow
         _vm.Tabs.CollectionChanged -= OnUsageDetailTabsChanged;
         _usageDetail.Dispose();
         _usageDetail = null;
-        UsageDetail.IsVisible = false;
-        UsageDetail.DataContext = null;
+        ReturnFromUsagePage(UsageDetail);
+    }
+
+    private void OnModelGauge(object? sender, RoutedEventArgs e)
+    {
+        if (sender is Button { DataContext: ModelGaugeBox card } button)
+            OpenAccountStatistics(card, button, button.Classes.Contains(":focus-visible") ? NavigationMethod.Tab : NavigationMethod.Pointer);
+    }
+
+    internal AccountStatisticsViewModel OpenAccountStatistics(ModelGaugeBox card, IInputElement? from = null,
+        NavigationMethod method = NavigationMethod.Unspecified, bool sample = false)
+    {
+        CloseUsageDetail();
+        _statisticsCard = card;
+        var model = _vm.AccountStatistics(card, sample);
+        AccountStatisticsPage.DataContext = model;
+        AccountStatisticsPage.BackRequested -= CloseAccountStatistics;
+        AccountStatisticsPage.BackRequested += CloseAccountStatistics;
+        ShowUsagePage(AccountStatisticsPage, from, method, () => AccountStatisticsPage.FocusBack(method));
+        if (!sample) _ = model.RefreshAsync();
+        return model;
+    }
+
+    internal void CloseAccountStatistics()
+    {
+        if (_statisticsCard is not { } card) return;
+        _statisticsCard = null;
+        // A new quota reading can replace the original button while the page is open.
+        ReturnFromUsagePage(AccountStatisticsPage, () => ModelGaugeRow.GetVisualDescendants().OfType<Button>()
+            .FirstOrDefault(b => b.IsEffectivelyEnabled && b.DataContext is ModelGaugeBox current && current.Agent == card.Agent && current.Key == card.Key));
+    }
+
+    private void ShowUsagePage(Control page, IInputElement? from, NavigationMethod method, Action focusBack)
+    {
+        CloseStatusPeek(restoreFocus: false);
+        CloseTerminalView();
+        if (from is Control control) ToolTip.SetIsOpen(control, false);
+        _usageReturn ??= (from ?? FocusManager?.GetFocusedElement(), ListScroll.Offset, method);
+        MainPage.IsVisible = false;
+        page.IsVisible = true;
+        // Enter on either usage page must never start tabs through the main page's default button.
+        LaunchButton.IsDefault = false;
+        Dispatcher.UIThread.Post(() => { if (page.IsVisible) focusBack(); }, DispatcherPriority.Loaded);
+    }
+
+    private void ReturnFromUsagePage(Control page, Func<InputElement?>? alternateFocus = null)
+    {
+        page.IsVisible = false;
+        page.DataContext = null;
         MainPage.IsVisible = true;
         LaunchButton.IsDefault = true;
         var back = _usageReturn;
@@ -69,8 +107,10 @@ public partial class MainWindow
         // After the page's layout: the list's extent is back, so the offset holds, and the control can take the focus again.
         Dispatcher.UIThread.Post(() =>
         {
+            if (!MainPage.IsVisible) return;
             ListScroll.Offset = r.Offset;
-            if (r.Focus is InputElement { IsEffectivelyVisible: true } element) element.Focus(r.Method);
+            if (r.Focus is InputElement { IsEffectivelyVisible: true, IsEffectivelyEnabled: true } element && element.Focus(r.Method)) return;
+            alternateFocus?.Invoke()?.Focus(r.Method);
         }, DispatcherPriority.Loaded);
     }
 

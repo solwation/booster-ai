@@ -51,6 +51,7 @@ public sealed class GaugeDock : Panel
             var view = shown ? AccessibilityView.Content : AccessibilityView.Raw;
             if (AutomationProperties.GetAccessibilityView(gauges) != view) AutomationProperties.SetAccessibilityView(gauges, view);
             gauges.IsHitTestVisible = shown;
+            gauges.IsEnabled = shown;
         }
         Gauges?.Arrange(new Rect(0, shown ? listHeight + Gap : finalSize.Height + 1, finalSize.Width, Math.Max(0, row - Gap)));
         return finalSize;

@@ -270,12 +270,13 @@ public sealed class ModelGaugeTests : IDisposable
         {
             var dock = window.GetVisualDescendants().OfType<GaugeDock>().Single();
             var row = window.GetVisualDescendants().OfType<ItemsControl>().Single(c => c.Name == "ModelGaugeRow");
-            var count = row.GetVisualDescendants().OfType<Border>().Count(b => b.Classes.Contains("model-gauge"));
+            var cards = row.GetVisualDescendants().OfType<Button>().Where(b => b.Classes.Contains("model-gauge")).ToArray();
             var lines = row.GetVisualDescendants().OfType<ProgressBar>().Count(b => b.Classes.Contains("gauge-meter"));
-            if (count > 0) Assert.Equal(7, lines);
+            if (cards.Length > 0) Assert.Equal(7, lines);
+            Assert.All(cards, card => Assert.Equal(dock.GaugesShown && row.IsVisible, card.IsEffectivelyEnabled));
             var announced = Avalonia.Automation.AutomationProperties.GetAccessibilityView(row) != Avalonia.Automation.AccessibilityView.Raw
                 && row.IsHitTestVisible;
-            return (dock.GaugesShown, row.IsVisible, count, announced);
+            return (dock.GaugesShown, row.IsVisible, cards.Length, announced);
         }
         finally { window.Close(); }
     });

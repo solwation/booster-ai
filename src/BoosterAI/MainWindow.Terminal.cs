@@ -218,6 +218,7 @@ public partial class MainWindow
     {
         if (!_vm.Tabs.Contains(tab)) return;
         CloseUsageDetail();
+        CloseAccountStatistics();
         CloseStatusPeek(restoreFocus: false);
         _modelFactory = modelFactory;
 

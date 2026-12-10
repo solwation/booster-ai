@@ -1,0 +1,123 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="using:BoosterAI"
+             x:Class="BoosterAI.AccountStatisticsView" x:DataType="local:AccountStatisticsViewModel">
+  <UserControl.Resources>
+    <DataTemplate x:Key="BreakdownRow" x:DataType="local:TokenBreakdown">
+      <Grid ColumnDefinitions="2*,*,Auto" ColumnSpacing="12" AutomationProperties.Name="{Binding Summary}">
+        <TextBlock Classes="body-small" Text="{Binding Label}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Label}" VerticalAlignment="Center" />
+        <ProgressBar Grid.Column="1" Classes="limit-meter gauge-meter" Maximum="100" Value="{Binding Share}" VerticalAlignment="Center" />
+        <TextBlock Grid.Column="2" Classes="body-small detail-value" Text="{Binding Count}" TextAlignment="Right" MinWidth="80" />
+      </Grid>
+    </DataTemplate>
+    <ItemsPanelTemplate x:Key="BreakdownPanel"><StackPanel Spacing="8" /></ItemsPanelTemplate>
+  </UserControl.Resources>
+  <Grid RowDefinitions="Auto,*">
+    <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="12" Margin="0,0,0,18">
+      <Button x:Name="BackButton" Classes="main-action secondary" Padding="12,8" VerticalAlignment="Center"
+              Click="OnBack" ToolTip.Tip="{local:T usage.detail.back.tip}" AutomationProperties.Name="{local:T usage.detail.back}">
+        <StackPanel Orientation="Horizontal" Spacing="8">
+          <Path Data="{StaticResource BackIcon}" Width="16" Height="16" Stretch="None" StrokeThickness="1.5"
+                StrokeLineCap="Round" StrokeJoin="Round" Stroke="{DynamicResource TextBrush}" VerticalAlignment="Center" />
+          <TextBlock Text="{local:T usage.detail.back}" />
+        </StackPanel>
+      </Button>
+      <StackPanel Grid.Column="1" Spacing="4" Margin="6,0,0,0" VerticalAlignment="Center">
+        <TextBlock Classes="title" Text="{local:T stats.title}" TextTrimming="CharacterEllipsis" />
+        <StackPanel Orientation="Horizontal" Spacing="8">
+          <local:AgentIcon Cli="{Binding Agent}" Width="18" Height="18" />
+          <TextBlock Classes="body-small detail-value" Text="{Binding AgentName}" VerticalAlignment="Center" />
+          <Border Classes="account-pill" VerticalAlignment="Center">
+            <TextBlock Classes="caption" Text="{Binding Account}" TextTrimming="CharacterEllipsis" />
+          </Border>
+        </StackPanel>
+      </StackPanel>
+      <Button Grid.Column="2" Classes="main-action secondary" Padding="12,8" VerticalAlignment="Center"
+              Content="{local:T stats.refresh}" Click="OnRefresh" IsVisible="{Binding HasTokenSource}" IsEnabled="{Binding CanRefresh}" />
+      <Button x:Name="FullScreenButton" Grid.Column="3" Classes="main-action secondary" Width="36" MinHeight="36"
+              Height="{Binding #BackButton.Bounds.Height}" Padding="0" VerticalAlignment="Center" HorizontalContentAlignment="Center"
+              VerticalContentAlignment="Center" Click="OnFullScreen" IsVisible="False">
+        <Path x:Name="FullScreenIconPath" Width="16" Height="16" Stretch="None" StrokeThickness="1.5"
+              StrokeLineCap="Round" StrokeJoin="Round" Stroke="{DynamicResource TextBrush}" />
+      </Button>
+    </Grid>
+
+    <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+      <StackPanel Spacing="14" Margin="0,0,0,4">
+        <WrapPanel Orientation="Horizontal">
+          <StackPanel Spacing="4" Margin="0,0,12,4">
+            <TextBlock Classes="muted caption" Text="{local:T usage.detail.span}" />
+            <ComboBox MinWidth="112" ItemsSource="{Binding Periods}" SelectedItem="{Binding SelectedPeriod}"
+                      DisplayMemberBinding="{ReflectionBinding Label}" AutomationProperties.Name="{local:T usage.detail.span}" />
+          </StackPanel>
+          <StackPanel Spacing="4" Margin="0,0,12,4" IsVisible="{Binding HasFilters}">
+            <TextBlock Classes="muted caption" Text="{local:T stats.tokens.metric}" />
+            <ComboBox MinWidth="140" ItemsSource="{Binding Metrics}" SelectedItem="{Binding SelectedMetric}"
+                      DisplayMemberBinding="{ReflectionBinding Label}" AutomationProperties.Name="{local:T stats.tokens.metric}" />
+          </StackPanel>
+          <StackPanel Spacing="4" Margin="0,0,12,4" IsVisible="{Binding HasFilters}">
+            <TextBlock Classes="muted caption" Text="{local:T col.model}" />
+            <ComboBox MinWidth="170" MaxWidth="224" ItemsSource="{Binding Models}" SelectedItem="{Binding SelectedModel}"
+                      DisplayMemberBinding="{ReflectionBinding Label}" AutomationProperties.Name="{local:T col.model}" />
+          </StackPanel>
+          <StackPanel Spacing="4" Margin="0,0,12,4" IsVisible="{Binding HasFilters}">
+            <TextBlock Classes="muted caption" Text="{local:T stats.filter.tab}" />
+            <ComboBox MinWidth="170" MaxWidth="224" ItemsSource="{Binding Tabs}" SelectedItem="{Binding SelectedTab}"
+                      DisplayMemberBinding="{ReflectionBinding Label}" AutomationProperties.Name="{local:T stats.filter.tab}" />
+          </StackPanel>
+        </WrapPanel>
+
+        <Border Classes="callout detail-card">
+          <StackPanel Spacing="8">
+            <Grid ColumnDefinitions="*,Auto">
+              <TextBlock Classes="sectionhead" Text="{local:T stats.chart.title}" VerticalAlignment="Center" />
+              <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="5" IsVisible="{Binding HasTokens}" VerticalAlignment="Center">
+                <TextBlock Classes="detail-value" FontSize="20" Text="{Binding Total}" VerticalAlignment="Center" />
+                <TextBlock Classes="body-small muted" Text="{local:T stats.tokens.unit}" VerticalAlignment="Center" />
+              </StackPanel>
+            </Grid>
+            <StackPanel Orientation="Horizontal" Spacing="10" IsVisible="{Binding IsLoading}">
+              <ProgressBar IsIndeterminate="True" Width="72" MinWidth="0" Height="4" MinHeight="4" VerticalAlignment="Center" />
+              <TextBlock Classes="caption muted" Text="{local:T stats.loading}" AutomationProperties.LiveSetting="Polite" />
+            </StackPanel>
+            <TextBlock Classes="body-small muted" Text="{Binding DataNote}" IsVisible="{Binding HasDataNote}" TextWrapping="Wrap" />
+            <TextBlock Classes="body-small muted" Text="{Binding Empty}" IsVisible="{Binding HasEmpty}" TextWrapping="Wrap" />
+            <StackPanel IsVisible="{Binding HasTokens}" Spacing="4">
+              <local:TokenHistogram x:Name="Histogram" Height="164" Bars="{Binding Bars}" Focusable="True"
+                                    AutomationProperties.Name="{local:T stats.chart.title}" AutomationProperties.HelpText="{Binding #Histogram.Selection}" />
+              <TextBlock Classes="muted caption" Text="{Binding #Histogram.Selection}" Margin="4,0,0,0" AutomationProperties.LiveSetting="Polite" />
+            </StackPanel>
+            <TextBlock Classes="body-small detail-value" Text="{Binding Insight}" IsVisible="{Binding HasInsight}" TextWrapping="Wrap" Margin="4,0,0,0" />
+          </StackPanel>
+        </Border>
+
+        <Grid ColumnDefinitions="*,*" ColumnSpacing="14" IsVisible="{Binding HasTokens}">
+          <Border Classes="callout detail-card">
+            <StackPanel Spacing="9">
+              <TextBlock Classes="sectionhead" Text="{local:T stats.models.title}" />
+              <ItemsControl ItemsSource="{Binding ModelBreakdown}" ItemTemplate="{StaticResource BreakdownRow}" ItemsPanel="{StaticResource BreakdownPanel}" />
+            </StackPanel>
+          </Border>
+          <Border Grid.Column="1" Classes="callout detail-card">
+            <StackPanel Spacing="9">
+              <TextBlock Classes="sectionhead" Text="{local:T stats.tabs.title}" />
+              <ItemsControl ItemsSource="{Binding TabBreakdown}" ItemTemplate="{StaticResource BreakdownRow}" ItemsPanel="{StaticResource BreakdownPanel}" />
+              <TextBlock Classes="muted caption" Text="{local:T stats.tabs.hint}" TextWrapping="Wrap" />
+            </StackPanel>
+          </Border>
+        </Grid>
+        <TextBlock Classes="muted caption" Text="{local:T stats.source.hint}" IsVisible="{Binding HasTokens}" TextWrapping="Wrap" />
+
+        <CheckBox Content="{local:T stats.quota.toggle}" IsChecked="{Binding ShowQuota}" />
+        <Border Classes="callout detail-card" IsVisible="{Binding ShowQuota}">
+          <StackPanel Spacing="8">
+            <TextBlock Classes="sectionhead" Text="{local:T stats.quota.title}" />
+            <TextBlock Classes="muted caption" Text="{local:T stats.quota.hint}" TextWrapping="Wrap" />
+            <local:UsageChart Height="210" ShowHover="True" Data="{Binding Quota}" IsVisible="{Binding HasQuota}" AutomationProperties.Name="{local:T stats.quota.title}" />
+            <TextBlock Classes="muted caption" Text="{local:T usage.pending}" IsVisible="{Binding QuotaPending}" TextWrapping="Wrap" />
+          </StackPanel>
+        </Border>
+      </StackPanel>
+    </ScrollViewer>
+  </Grid>
+</UserControl>

@@ -66,6 +66,7 @@ public partial class MainWindow
         BuildTitleBar();
         TerminalPage.FullScreenRequested += ToggleFullScreen;
         UsageDetail.FullScreenRequested += ToggleFullScreen;
+        AccountStatisticsPage.FullScreenRequested += ToggleFullScreen;
 
         if (OperatingSystem.IsWindows() && !Screenshot.Active)
         {
@@ -271,6 +272,7 @@ public partial class MainWindow
         ApplyFullScreenButtonLook(MainFullScreenButton, MainFullScreenIcon, full);
         TerminalPage.SetFullScreenState(full, showHeaderButton);
         UsageDetail.SetFullScreenState(full, showHeaderButton);
+        AccountStatisticsPage.SetFullScreenState(full, showHeaderButton);
     }
 
     internal static void ApplyFullScreenButtonLook(Button button, PathShape icon, bool isFullScreen)

@@ -741,16 +741,35 @@
   <!-- #431, #439: the start page's model gauges under the tab list: a box per agent and account with a quiet outline, roomier than
        the Agent list's entry (body-small text, 7 px meters, more padding); the one with the least used gets the success outline
        and the Agent list's "Minst använt" marker (#326). Its width comes from GaugeBoxPanel. -->
-  <Style Selector="Border.model-gauge">
+  <Style Selector="Button.model-gauge">
     <Setter Property="Padding" Value="14,12,14,14" />
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+    <Setter Property="VerticalAlignment" Value="Stretch" />
+    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    <Setter Property="VerticalContentAlignment" Value="Top" />
+    <Setter Property="Cursor" Value="Hand" />
     <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
     <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
-    <Setter Property="BorderThickness" Value="1" />
-    <Setter Property="CornerRadius" Value="{StaticResource RadiusSmall}" />
-  </Style>
-  <Style Selector="Border.model-gauge.best">
-    <Setter Property="BorderBrush" Value="{DynamicResource SuccessBrush}" />
     <Setter Property="BorderThickness" Value="1.5" />
+    <Setter Property="Template">
+      <ControlTemplate TargetType="Button">
+        <ContentPresenter x:Name="PART_ContentPresenter"
+                          Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}"
+                          HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                          VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}"
+                          Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                          BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{StaticResource RadiusSmall}"
+                          Padding="{TemplateBinding Padding}" />
+      </ControlTemplate>
+    </Setter>
+  </Style>
+  <Style Selector="Button.model-gauge.best">
+    <Setter Property="BorderBrush" Value="{DynamicResource SuccessBrush}" />
+  </Style>
+  <Style Selector="Button.model-gauge:pointerover, Button.model-gauge:focus-visible">
+    <Setter Property="Background" Value="{DynamicResource SurfaceStrongBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource PrimaryFillBrush}" />
   </Style>
   <Style Selector="TextBlock.gauge-agent"><Setter Property="FontWeight" Value="SemiBold" /></Style>
   <Style Selector="ProgressBar.gauge-meter">
