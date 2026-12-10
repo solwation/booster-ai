@@ -30,6 +30,8 @@ public sealed class TerminalCanvas : Control
     private int _scroll;
     private (int Line, int Col)? _anchor, _extent;
     private bool _selecting;
+    private (string Url, Point Position)? _linkPress;
+    internal Func<string, bool> OpenLink { get; set; } = ExternalLink.OpenHttp;
     private DateTime? _syncSince;
     // What was drawn last: the screen does not change while synchronized output holds it.
     private long _drawnVersion = -1;
@@ -55,6 +57,8 @@ public sealed class TerminalCanvas : Control
         {
             _model = value;
             _scroll = 0;
+            _linkPress = null;
+            _selecting = false;
             _anchor = _extent = null;
             _drawnVersion = -1;
             if (_preview) InvalidateMeasure();
@@ -361,6 +365,9 @@ public sealed class TerminalCanvas : Control
         return (row - _scroll, col);
     }
 
+    private bool IsInsideGrid(Point p) => _model is { } model && p.X >= 0 && p.Y >= 0
+        && p.X < model.Emulator.Cols * _cellW && p.Y < model.Emulator.Rows * _cellH;
+
     protected override void OnPointerPressed(PointerPressedEventArgs e)
     {
         base.OnPointerPressed(e);
@@ -375,6 +382,9 @@ public sealed class TerminalCanvas : Control
         }
         if (!point.Properties.IsLeftButtonPressed) return;
         _anchor = _extent = CellAt(point.Position);
+        var cell = _anchor.Value;
+        _linkPress = e.KeyModifiers == KeyModifiers.Control && IsInsideGrid(point.Position)
+            && TerminalLink.At(_model.Emulator, cell.Line, cell.Col) is { } url ? (url, point.Position) : null;
         _selecting = true;
         e.Pointer.Capture(this);
         e.Handled = true;
@@ -385,6 +395,7 @@ public sealed class TerminalCanvas : Control
     {
         base.OnPointerMoved(e);
         if (!_selecting || _model is null) return;
+        if (_linkPress is { } press && ((Vector)(e.GetPosition(this) - press.Position)).Length > 4) _linkPress = null;
         _extent = CellAt(e.GetPosition(this));
         InvalidateVisual();
     }
@@ -394,7 +405,22 @@ public sealed class TerminalCanvas : Control
         base.OnPointerReleased(e);
         if (!_selecting) return;
         _selecting = false;
+        var press = _linkPress;
+        _linkPress = null;
         e.Pointer.Capture(null);
+        if (press is { } link && e.InitialPressMouseButton == MouseButton.Left && e.KeyModifiers == KeyModifiers.Control
+            && ((Vector)(e.GetPosition(this) - link.Position)).Length <= 4 && IsInsideGrid(e.GetPosition(this)))
+        {
+            var cell = CellAt(e.GetPosition(this));
+            if (TerminalLink.At(_model!.Emulator, cell.Line, cell.Col) == link.Url)
+            {
+                _anchor = _extent = null;
+                OpenLink(link.Url);
+                e.Handled = true;
+                InvalidateVisual();
+                return;
+            }
+        }
         // A click without a drag selects nothing.
         if (_anchor == _extent) { _anchor = _extent = null; InvalidateVisual(); }
     }

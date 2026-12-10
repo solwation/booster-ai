@@ -353,6 +353,7 @@ public partial class TerminalView : UserControl
             new(["F11"], Loc.Get("terminal.shortcuts.fullscreen")),
             new(["Ctrl+Shift+W"], Loc.Get("terminal.shortcuts.close")),
             new(["F1"], Loc.Get("terminal.shortcuts.help")),
+            new(SplitKeys("terminal.shortcuts.link.keys"), Loc.Get("terminal.shortcuts.link")),
         ];
     }
 

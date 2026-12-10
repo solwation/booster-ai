@@ -12,6 +12,13 @@ public static class ExternalLink
     /// <summary>Headless screenshots never start a browser.</summary>
     public static bool Open(string url) => !Screenshot.Active && Open(url, psi => Process.Start(psi));
 
+    /// <summary>Terminal text may only open an absolute HTTP(S) URL, never a file, command or other protocol.</summary>
+    internal static bool IsHttp(string url) => !url.Any(char.IsControl)
+        && Uri.TryCreate(url, UriKind.Absolute, out var uri)
+        && uri.Scheme is "http" or "https" && !string.IsNullOrEmpty(uri.Host);
+
+    internal static bool OpenHttp(string url) => IsHttp(url) && Open(url);
+
     internal static bool Open(string url, Func<ProcessStartInfo, Process?> start)
     {
         try

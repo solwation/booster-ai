@@ -284,6 +284,8 @@
   "terminal.shortcuts.intro": "All other keys (Esc and Tab included) go straight to the agent.",
   "terminal.shortcuts.switchTab": "Next or previous started tab, main page last",
   "terminal.shortcuts.switchPane": "Move focus between panes",
+  "terminal.shortcuts.link.keys": "Ctrl+click",
+  "terminal.shortcuts.link": "Open HTTP/HTTPS link in default browser",
   "terminal.shortcuts.copy": "Copy selection",
   "terminal.shortcuts.paste": "Paste text or image",
   "terminal.shortcuts.paste.keys": "Ctrl+V / Right click",

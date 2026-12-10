@@ -386,13 +386,14 @@ public sealed class TerminalViewShortcutsTests : IDisposable
             finally { window.Close(); }
         });
 
-        Assert.Equal(9, r.singleRows.Count);
+        Assert.Contains(r.singleRows, row => row.Description == Loc.Get("terminal.shortcuts.link") && row.Keys.Any(k => k.Text == Loc.Get("terminal.shortcuts.link.keys")));
+        Assert.Equal(10, r.singleRows.Count);
         Assert.Equal(Loc.Get("terminal.shortcuts.switchTab"), r.singleRows[0].Description);
         Assert.Equal(Loc.Get("terminal.shortcuts.agent"), r.singleRows[4].Description);
         Assert.Contains(r.singleRows, row => row.Keys.Any(k => k.Text == "F11") && row.Description == Loc.Get("terminal.shortcuts.fullscreen"));
         Assert.Contains(r.singleRows, row => row.Keys.Any(k => k.Text == "F1") && row.Description == Loc.Get("terminal.shortcuts.help"));
 
-        Assert.Equal(9, r.multiRows.Count);
+        Assert.Equal(10, r.multiRows.Count);
         Assert.Equal(Loc.Get("terminal.shortcuts.switchPane"), r.multiRows[0].Description);
         Assert.Equal(Loc.Get("terminal.shortcuts.agent.multi"), r.multiRows[4].Description);
 

@@ -284,6 +284,8 @@
   "terminal.shortcuts.intro": "Övriga tangenter (även Esc och Tab) går direkt till agenten.",
   "terminal.shortcuts.switchTab": "Nästa eller föregående startade flik, huvudsidan sist",
   "terminal.shortcuts.switchPane": "Flytta fokus mellan rutorna",
+  "terminal.shortcuts.link.keys": "Ctrl+klick",
+  "terminal.shortcuts.link": "Öppna HTTP/HTTPS-länk i standardwebbläsaren",
   "terminal.shortcuts.copy": "Kopiera markering",
   "terminal.shortcuts.paste": "Klistra in text eller bild",
   "terminal.shortcuts.paste.keys": "Ctrl+V / Högerklick",
