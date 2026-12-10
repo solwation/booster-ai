@@ -53,6 +53,8 @@ title.sv: WSL-uppdatering efter ditt val
 title.en: Update WSL when you choose
 howto.sv: BoosterAI kontrollerar stabila WSL-uppdateringar ungefär dagligen. Välj Uppdatera nu och bekräfta efter att ha sparat arbetet, eller Senare för ett dygns paus. Appen startar inte om WSL automatiskt.
 howto.en: BoosterAI checks for stable WSL updates about once a day. Choose Update now and confirm after saving your work, or Later to pause for a day. The app never restarts WSL automatically.
+image.sv: releases/0.87.0/wsl-update-sv.png
+image.en: releases/0.87.0/wsl-update-en.png
 docs: DETAILS.md#wsl-updates
 
 feature: 441
