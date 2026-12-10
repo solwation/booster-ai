@@ -13,8 +13,8 @@ namespace BoosterAI;
 /// the offset bs_pty names for that redraw; after <see cref="RedrawWait"/> without an answer it plays what the file holds.</item>
 /// <item>A gap (the file was cut back past the view, or a new CLI started) starts over the same way.</item>
 /// </list>
-/// While attached it asks for the mirror again once a second and at every new stream (a CLI restart): when the CLI exited there is
-/// none, so the view lets go of it and shows <see cref="NoMirror"/> until a new CLI has one; a new stream gets the held size again.
+/// While attached it checks the log once a second and at every new stream. A brief gap keeps the last frame visible. A confirmed
+/// exit drops the mirror, and a new stream gets the held size again.
 /// The emulator always has the CLI's size from the mirror's header. Not thread-safe: the UI thread drives it.
 /// </summary>
 public sealed class TerminalViewModel : Observable, IDisposable
@@ -29,18 +29,24 @@ public sealed class TerminalViewModel : Observable, IDisposable
     public static readonly TimeSpan FastLookInterval = TimeSpan.FromMilliseconds(200);
     /// <summary>Brief grace after startup/restart finishes while bs_pty writes its first mirror header, so NoMirror never flashes (#412).</summary>
     public static readonly TimeSpan StartGrace = TimeSpan.FromSeconds(4);
+    /// <summary>How long to keep a frame while retrying an established terminal's unavailable log, screen or shell.</summary>
+    public static readonly TimeSpan MirrorRecoveryGrace = TimeSpan.FromSeconds(4);
     /// <summary>At most this much output is played per poll, so a burst never stalls the window.</summary>
     public const int MaxPerPoll = 512 * 1024;
 
-    private readonly Func<TabMirror?> _open;
+    private readonly record struct MirrorObservation(TabMirror? Mirror, TabLog? Log, bool HasLogSource);
+
+    private readonly Func<MirrorObservation> _open;
     private readonly Func<long> _now;
     private TabMirror? _mirror;
     private MirrorPosition? _at;
     private string? _redraw;
     private long _redrawSince, _lastAlive, _lastLook, _lastInput;
-    private string? _stream;
-    private bool _wasTabLoading, _wasRestarting, _graceRestarting;
-    private long? _graceUntil;
+    private (TabSession? Session, string? Id) _track;
+    private string? _stream, _restartStream;
+    private int _latestGeneration, _streamGeneration, _endedGeneration = -1;
+    private bool _wasTabLoading, _wasRestarting, _graceRestarting, _startupComplete, _waitingForHeader;
+    private long? _graceUntil, _mirrorMissingSince;
     private string? _sampleLoading;
     // _wantSize: the cells that fit the view, kept even before a mirror is attached; _sentSize: what the current CLI was sent.
     private (int Cols, int Rows)? _wantSize, _sentSize;
@@ -54,8 +60,12 @@ public sealed class TerminalViewModel : Observable, IDisposable
     /// <param name="scrollback">Lines the emulator keeps above the screen (a row's hover preview, #429, keeps none).</param>
     public TerminalViewModel(TabViewModel? tab, Func<TabMirror?> open, Func<long>? clock = null, Func<string?>? pasteFolder = null,
         int scrollback = TerminalEmulator.DefaultScrollback)
+        : this(tab, () => new MirrorObservation(open(), null, false), clock, pasteFolder, scrollback) { }
+
+    private TerminalViewModel(TabViewModel? tab, Func<MirrorObservation> open, Func<long>? clock, Func<string?>? pasteFolder, int scrollback)
     {
         Tab = tab;
+        _track = CurrentTrack;
         Emulator = new TerminalEmulator(scrollback: scrollback);
         if (tab is not null) tab.PropertyChanged += OnTabChanged;
         _open = open;
@@ -63,19 +73,28 @@ public sealed class TerminalViewModel : Observable, IDisposable
         _now = clock ?? (() => Stopwatch.GetTimestamp() * 1000 / Stopwatch.Frequency);
         _lastLook = _lastInput = long.MinValue / 2;
         _wasTabLoading = IsTabStartingOrRestarting;
-        _wasRestarting = Tab is { Restarting: true } or { RestartQueued: true };
+        _wasRestarting = IsRestarting;
     }
 
     /// <summary>The view of <paramref name="tab"/>'s mirror in its current session.</summary>
-    public static TerminalViewModel For(TabViewModel tab) =>
-        new(tab, () => tab.Session is { } session && tab.TrackId is { } id ? session.Mirror(id) : null);
+    public static TerminalViewModel For(TabViewModel tab, Func<long>? clock = null) =>
+        new(tab, () => ObserveMirror(tab), clock, null, TerminalEmulator.DefaultScrollback);
 
     /// <summary>
     /// A read-only follower of <paramref name="tab"/>'s mirror for the row's hover preview (#429): no scrollback, and it never sets the
     /// CLI's size (<see cref="OwnsSize"/> stays off) or types; like any late view it may ask for one redraw when the file was cut.
     /// </summary>
     public static TerminalViewModel Preview(TabViewModel tab) =>
-        new(tab, () => tab.Session is { } session && tab.TrackId is { } id ? session.Mirror(id) : null, scrollback: 0);
+        new(tab, () => ObserveMirror(tab), null, null, scrollback: 0);
+
+    private static MirrorObservation ObserveMirror(TabViewModel tab)
+    {
+        if (tab.Session is not { } session || tab.TrackId is not { } id) return default;
+        var (mirror, log) = session.ReadMirror(id);
+        return new(mirror, log, true);
+    }
+
+    private (TabSession? Session, string? Id) CurrentTrack => (Tab?.Session, Tab?.TrackId);
 
     internal PaneShell? Shell { get; private init; }
     private PaneShellSession? _shellSession;
@@ -137,6 +156,7 @@ public sealed class TerminalViewModel : Observable, IDisposable
 
     private void OnTabChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
+        if (e.PropertyName == nameof(TabViewModel.Track)) { SyncTrack(); return; }
         if (e.PropertyName == nameof(TabViewModel.PendingContext)) { RefreshContext(); return; }
         if (e.PropertyName is nameof(TabViewModel.Restarting) or nameof(TabViewModel.IsStarting) or nameof(TabViewModel.IsRunning))
         {
@@ -148,25 +168,33 @@ public sealed class TerminalViewModel : Observable, IDisposable
         foreach (var n in new[] { nameof(AgentText), nameof(AgentName), nameof(ModelText), nameof(HasModel), nameof(AgentModelText), nameof(AccountText), nameof(HasAccountText), nameof(AccountTip) }) Raise(n);
     }
 
-    private bool IsTabStartingOrRestarting => Tab is { Restarting: true } or { RestartQueued: true } or { IsStarting: true };
+    private bool IsRestarting => Tab is { Restarting: true } or { RestartQueued: true };
+    private bool IsTabStartingOrRestarting => IsRestarting || Tab is { IsStarting: true };
     private bool InStartGrace(long now) => _graceUntil is { } until && now < until;
 
     private void SyncTabLoading()
     {
-        var nowLoading = IsTabStartingOrRestarting;
-        var nowRestarting = Tab is { Restarting: true } or { RestartQueued: true };
+        var nowRestarting = IsRestarting;
+        var wasRestarting = _wasRestarting;
+        _wasRestarting = nowRestarting;
+        if (nowRestarting && !wasRestarting && !_sample)
+        {
+            _restartStream = _stream;
+            _startupComplete = false;
+            _mirrorMissingSince = null;
+            _lastLook = long.MinValue / 2;
+            Drop();
+        }
+        var nowLoading = !_startupComplete && IsTabStartingOrRestarting;
         if (nowLoading)
         {
             _wasTabLoading = true;
-            _wasRestarting = nowRestarting;
             _graceUntil = null;
             _graceRestarting = false;
         }
         else if (_wasTabLoading)
         {
-            var wasRestarting = _wasRestarting;
             _wasTabLoading = false;
-            _wasRestarting = false;
             if (Tab is { IsTerminalFailure: true })
             {
                 _graceUntil = null;
@@ -185,6 +213,20 @@ public sealed class TerminalViewModel : Observable, IDisposable
             _graceRestarting = false;
         }
         RaiseLoadingState();
+    }
+
+    private void SyncTrack()
+    {
+        var track = CurrentTrack;
+        if (_track == track) return;
+        _track = track;
+        _stream = _restartStream = null;
+        _latestGeneration = _streamGeneration = 0;
+        _endedGeneration = -1;
+        _startupComplete = _looked = false;
+        _graceUntil = _mirrorMissingSince = null;
+        _lastLook = long.MinValue / 2;
+        Drop();
     }
 
     private void RaiseLoadingState()
@@ -338,9 +380,9 @@ public sealed class TerminalViewModel : Observable, IDisposable
         return model;
     }
     /// <summary>The tab is starting up, restarting or in the brief handoff grace before its new mirror opens (#412).</summary>
-    public bool IsTabLoading => _sampleLoading is not null || (!_sample && (IsTabStartingOrRestarting || (!HasMirror && InStartGrace(_now()))));
+    public bool IsTabLoading => _sampleLoading is not null || (!_sample && !_startupComplete && (IsTabStartingOrRestarting || InStartGrace(_now())));
     /// <summary>True when the terminal canvas itself should be visible (hidden while starting or restarting so the splash takes over, #412).</summary>
-    public bool ShowTerminal => HasMirror && !IsTabLoading;
+    public bool ShowTerminal => IsLive && !IsTabLoading;
     /// <summary>True when the BoosterAI logo splash and loading message should show instead of the canvas or error (#412).</summary>
     public bool IsLoading => IsTabLoading || IsWaiting;
     /// <summary>The status message under the BoosterAI logo while the tab starts, restarts, updates or fetches its screen (#412).</summary>
@@ -353,7 +395,7 @@ public sealed class TerminalViewModel : Observable, IDisposable
             ? Loc.Get("terminal.loading.starting")
         : Loc.Get("terminal.waiting");
     /// <summary>The view looked and the tab has no mirror (suppressed while starting/restarting so the error never flashes, #412).</summary>
-    public bool NoMirror => _looked && !HasMirror && !IsTabLoading;
+    public bool NoMirror => _looked && !HasMirror && !IsLoading;
     private bool _looked;
 
     /// <summary>Attached and showing the CLI's screen (false while it waits for the first redraw).</summary>
@@ -371,7 +413,7 @@ public sealed class TerminalViewModel : Observable, IDisposable
     private bool _live;
 
     /// <summary>The tab has a mirror but the view has not shown its screen yet.</summary>
-    public bool IsWaiting => HasMirror && !IsLive;
+    public bool IsWaiting => _waitingForHeader || HasMirror && !IsLive;
 
     /// <summary>
     /// The view sets the CLI's size (BoosterAI hides the WSL windows, so the view is the only surface): <see cref="ViewSize"/> sends it.
@@ -413,17 +455,20 @@ public sealed class TerminalViewModel : Observable, IDisposable
             _shellSession?.Resize(cols, rows);
             return;
         }
-        if (_mirror is null) return;
+        if (WritableMirror is not { } mirror) return;
         _sentSize = size;
-        _mirror.SetSize(Math.Min(size.Cols, 4000), Math.Min(size.Rows, 1000));
+        mirror.SetSize(Math.Min(size.Cols, 4000), Math.Min(size.Rows, 1000));
     }
 
     private void Release()
     {
         if (_sentSize is null) return;
         _sentSize = null;
-        _mirror?.ReleaseSize();
+        if (_track == CurrentTrack) _mirror?.ReleaseSize();
     }
+
+    private TabMirror? WritableMirror =>
+        _mirrorMissingSince is null && _track == CurrentTrack && !_disposed && Tab is not { WindowClosed: true } ? _mirror : null;
 
     /// <summary>Keys for the CLI (already encoded, <see cref="TerminalInput"/>).</summary>
     public void Send(string keys)
@@ -434,8 +479,8 @@ public sealed class TerminalViewModel : Observable, IDisposable
             if (_shellSession?.Send(keys) == true) Sent();
             return;
         }
-        if (_mirror is null) return;
-        _mirror.SendText(keys);
+        if (!IsLive || WritableMirror is not { } mirror) return;
+        mirror.SendText(keys);
         Sent();
     }
 
@@ -456,7 +501,7 @@ public sealed class TerminalViewModel : Observable, IDisposable
     /// </summary>
     public bool PasteImage(Action<Stream>? writePng)
     {
-        if (_mirror is null) return false;
+        if (!IsLive || WritableMirror is null) return false;
         switch (ImageMethod)
         {
             case ImagePaste.Key:
@@ -531,6 +576,7 @@ public sealed class TerminalViewModel : Observable, IDisposable
             }
             return Emulator.Version != before;
         }
+        SyncTrack();
         var now = _now();
         if (_graceUntil is { } until && now >= until)
         {
@@ -539,32 +585,46 @@ public sealed class TerminalViewModel : Observable, IDisposable
             RaiseLoadingState();
         }
         if (PasteNotice is not null && now - _noticeSince >= NoticeTime.TotalMilliseconds) ShowNotice(null);
-        // Look for a mirror every 200 ms while starting/restarting (#412), otherwise once a second.
-        var lookEvery = IsTabLoading ? FastLookInterval.TotalMilliseconds : LookInterval.TotalMilliseconds;
-        if (now - _lastLook >= lookEvery)
-        {
-            _lastLook = now;
-            if (!Look()) return false;
-        }
-        if (_mirror is null) return false;
-        if (now - _lastAlive >= KeepAliveEvery.TotalMilliseconds)
-        {
-            _lastAlive = now;
-            _mirror.KeepAlive();
-        }
-        if (_at is null) Attach(now);
-        if (_at is null) return false;
         var version = Emulator.Version;
-        var played = 0;
-        while (played < MaxPerPoll && _mirror.Read(_at, MaxPerPoll - played) is { } chunk)
+        var lookEvery = IsLoading || _mirror is not null && _mirrorMissingSince is not null ? FastLookInterval : LookInterval;
+        if (now - _lastLook >= lookEvery.TotalMilliseconds)
         {
+            if (!Look(now)) return false;
+        }
+        else if (_mirrorMissingSince is not null) return false;
+        if (_mirror is null) return false;
+        if (_at is null)
+        {
+            if (_mirror.ReadHeader() is not { } header) return MirrorMissing(now);
+            if (header.Stream != _stream) Look(now);
+            else Attach(now, header);
+        }
+        var played = 0;
+        var followedGap = false;
+        while (played < MaxPerPoll && _mirror is { } mirror && _at is { } at)
+        {
+            if (mirror.Read(at, MaxPerPoll - played) is not { } chunk)
+            {
+                MirrorMissing(now);
+                break;
+            }
             if (chunk.Gap)
             {
-                // Output the view never saw: start over from a redraw (or the new CLI's start).
-                _at = null;
-                Attach(now);
-                if (_at is null) break;
+                if (followedGap) break;
+                followedGap = true;
+                if (chunk.Header.Stream != _stream)
+                {
+                    if (!Look(now)) break;
+                }
+                else Attach(now, chunk.Header);
                 continue;
+            }
+            _mirrorMissingSince = null;
+            SendSize();
+            if (now - _lastAlive >= KeepAliveEvery.TotalMilliseconds)
+            {
+                _lastAlive = now;
+                mirror.KeepAlive();
             }
             Emulator.Resize(chunk.Header.Cols, chunk.Header.Rows);
             if (chunk.Data.Length == 0) break;
@@ -575,59 +635,97 @@ public sealed class TerminalViewModel : Observable, IDisposable
         return Emulator.Version != version;
     }
 
-    /// <summary>Asks for the tab's mirror again (<see cref="TabSession.Mirror"/>); false when there is none and the view let go of it.</summary>
-    private bool Look()
+    /// <summary>Confirms that the log and screen describe the current CLI before attaching or resuming its mirror.</summary>
+    private bool Look(long now)
     {
-        var found = _open();
+        _lastLook = now;
         if (!_looked) { _looked = true; Raise(nameof(NoMirror)); }
+        var (found, log, hasLogSource) = _open();
+        if (Tab is { WindowClosed: true }) return MirrorEnded();
+        if (log is not null)
+        {
+            if (log.CliGeneration < _latestGeneration) return MirrorMissing(now);
+            if (log.CliGeneration > _latestGeneration) _mirror?.CancelPending();
+            _latestGeneration = log.CliGeneration;
+            if (log.Exited || log.CliExit is not null) _endedGeneration = _latestGeneration;
+            if (_latestGeneration <= _endedGeneration) return MirrorEnded();
+        }
+        if (Tab is { IsShellLost: true }) return MirrorMissing(now);
         if (found is null)
         {
-            if (_mirror is not null) Drop();
-            return false;
+            // A missing log or a log read between cli-start and mirror-ready does not confirm that an established CLI stopped.
+            return hasLogSource && _stream is not null ? MirrorMissing(now) : MirrorEnded();
         }
-        if (_mirror is not null) return true; // the same channel: keep the one whose writes may still be pending
+        if (found.ReadHeader() is not { } header) return MirrorMissing(now, waitingForHeader: true);
+        var sameStream = header.Stream == _stream;
+        // The two files can be read on opposite sides of a restart. Wait for the new start and the new stream together.
+        if (log is not null && _stream is not null && (log.CliGeneration == _streamGeneration) != sameStream)
+            return MirrorMissing(now);
+        if ((!_startupComplete && log is not null && Tab?.IsRestartBaseline(log) == true)
+            || (header.Stream == _restartStream && (IsRestarting || InStartGrace(now))))
+            return MirrorMissing(now);
+        if (_mirror is not null && sameStream) return true;
+
+        _mirror?.CancelPending();
         _mirror = found;
-        _graceUntil = null;
-        _graceRestarting = false;
+        _mirror.BindInputToStream(header.Stream);
+        _stream = header.Stream;
+        _streamGeneration = _latestGeneration;
+        _at = null;
+        _redraw = null;
+        _sentSize = null;
+        _mirrorMissingSince = null;
+        _waitingForHeader = false;
+        IsLive = false;
+        SendSize();
+        Attach(now, header);
         Raise(nameof(HasMirror));
         RaiseLoadingState();
-        SendSize();
         return true;
     }
 
-    /// <summary>The CLI exited: no mirror until a new one starts, which gets the view's size again.</summary>
+    private bool MirrorMissing(long now, bool waitingForHeader = false)
+    {
+        _mirrorMissingSince ??= now;
+        if (now - _mirrorMissingSince >= MirrorRecoveryGrace.TotalMilliseconds)
+        {
+            if (_mirror is not null || _waitingForHeader) Drop();
+        }
+        else if (waitingForHeader && !_waitingForHeader && _mirror is null)
+        {
+            _waitingForHeader = true;
+            RaiseLoadingState();
+        }
+        return false;
+    }
+
+    private bool MirrorEnded()
+    {
+        _mirrorMissingSince = null;
+        if (_mirror is not null || _waitingForHeader) Drop();
+        return false;
+    }
+
+    /// <summary>Releases the attachment and its pending controls. Keeps the last stream identity for later observations.</summary>
     private void Drop()
     {
-        // Not disposed, as in Dispose: anything still pending stays with its retry timer, which stops by itself.
+        _mirror?.CancelPending();
         _mirror = null;
         _at = null;
         _redraw = null;
-        _stream = null;
         _sentSize = null;
+        _waitingForHeader = false;
         IsLive = false;
         Raise(nameof(HasMirror));
         RaiseLoadingState();
     }
 
-    private void Attach(long now)
+    private void Attach(long now, MirrorHeader header)
     {
-        if (_mirror?.ReadHeader() is not { } header) return;
-        if (header.Stream != _stream)
-        {
-            if (_stream is not null)
-            {
-                // A new stream is a new CLI (an in-place restart): is it still the tab's mirror, and it starts with its own size.
-                _lastLook = now;
-                if (!Look()) return;
-                _redraw = null;
-                _sentSize = null;
-                SendSize();
-            }
-            _stream = header.Stream;
-        }
+        _at = null;
         if (_redraw is not null)
         {
-            if (_mirror.RedrawStart(_redraw) is { } start && start.Stream == header.Stream)
+            if (_mirror!.RedrawStart(_redraw) is { } start && start.Stream == header.Stream)
             {
                 Start(header, start);
                 return;
@@ -642,12 +740,10 @@ public sealed class TerminalViewModel : Observable, IDisposable
             Start(header, new MirrorPosition(header.Stream, 0));
             return;
         }
-        Emulator.Reset();
-        Emulator.Resize(header.Cols, header.Rows);
-        _redraw = _mirror.RequestRedraw();
+        // Keep the current frame while this stream draws its replacement.
+        _redraw = _mirror!.RequestRedraw();
         _redrawSince = now;
         _lastAlive = now;
-        IsLive = false;
     }
 
     private void Start(MirrorHeader header, MirrorPosition at)
@@ -656,7 +752,14 @@ public sealed class TerminalViewModel : Observable, IDisposable
         Emulator.Reset();
         Emulator.Resize(header.Cols, header.Rows);
         _at = at;
+        _startupComplete = true;
+        _wasTabLoading = false;
+        _restartStream = null;
+        _graceUntil = null;
+        _graceRestarting = false;
+        _mirrorMissingSince = null;
         IsLive = true;
+        RaiseLoadingState();
     }
 
     public void Dispose()

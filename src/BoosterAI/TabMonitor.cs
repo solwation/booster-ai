@@ -50,6 +50,8 @@ public sealed record TabLog(int? Pid, long? StartTime, bool CliStarted, int? Cli
     public bool IsWaiting { get; init; }
     /// <summary>Epoch-ms of the latest "cli-start" (#310): a restart is over when this differs from what it started from. Null: none.</summary>
     public long? CliStartAt { get; init; }
+    /// <summary>Number of CLI starts in this tab's append-only log. Orders mirror observations within a track independently of the clock.</summary>
+    internal int CliGeneration { get; init; }
     /// <summary>The Open Interpreter CLI generation reported after cli-start, if detected.</summary>
     public string? InterpreterGeneration { get; init; }
     /// <summary>
@@ -106,7 +108,7 @@ public sealed record TabLog(int? Pid, long? StartTime, bool CliStarted, int? Cli
         long? inputReadyAt = null, orchestraIdleAt = null, inputTypedAt = null, approvalAt = null;
         string? approvalMessage = null, interpreterGeneration = null;
         long? focusInAt = null, focusOutAt = null, cliStartAt = null, updatingSince = null, nextAt = null;
-        int inputProtocol = 0, mirrorProtocol = 0;
+        int inputProtocol = 0, mirrorProtocol = 0, cliGeneration = 0;
         foreach (var line in text.Split('\n'))
         {
             var parts = line.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries);
@@ -121,6 +123,7 @@ public sealed record TabLog(int? Pid, long? StartTime, bool CliStarted, int? Cli
                     start = values.TryGetValue("starttime", out var s) && long.TryParse(s, CultureInfo.InvariantCulture, out var st) ? st : null;
                     break;
                 case "cli-start":
+                    cliGeneration++;
                     cliStartAt = at; closeToken = null; cliStarted = true; rc = null; denied = null; activity = Activity.Unknown; watching = null;
                     busyAt = idleAt = inputAt = inputReadyAt = orchestraIdleAt = inputTypedAt = null; inputProtocol = 0; inputReady = inputSent = isWaiting = false; inputKind = null;
                     approvalAt = null; approvalMessage = null; focusInAt = focusOutAt = null; updatingSince = nextAt = null;
@@ -185,7 +188,7 @@ public sealed record TabLog(int? Pid, long? StartTime, bool CliStarted, int? Cli
             InputProtocol = inputProtocol, InputTypedAt = inputTypedAt,
             ApprovalAt = approvalAt, ApprovalMessage = approvalAt is null ? null : approvalMessage,
             FocusInAt = focusInAt, FocusOutAt = focusOutAt, CliStartAt = cliStartAt, UpdatingSince = updatingSince, NextAt = nextAt,
-            MirrorProtocol = mirrorProtocol, InterpreterGeneration = interpreterGeneration,
+            MirrorProtocol = mirrorProtocol, CliGeneration = cliGeneration, InterpreterGeneration = interpreterGeneration,
         };
     }
 
@@ -1639,7 +1642,14 @@ for line in sys.stdin:
     /// tab-lib.sh that started it predates the mirror or speaks another protocol, the mirror was turned off, or the CLI exited.
     /// </summary>
     public TabMirror? Mirror(string id) =>
-        ReadLog(id) is { MirrorProtocol: TabMirror.Protocol, CliExit: null, Exited: false } ? new TabMirror(Directory, id) : null;
+        ReadMirror(id).Mirror;
+
+    internal (TabMirror? Mirror, TabLog? Log) ReadMirror(string id)
+    {
+        var log = ReadLog(id);
+        var mirror = log is { MirrorProtocol: TabMirror.Protocol, CliExit: null, Exited: false } ? new TabMirror(Directory, id) : null;
+        return (mirror, log);
+    }
 
     public void CancelNext(string id) => File.Delete(Path.Combine(Directory, id + ".next"));
     /// <summary>A restart is queued for the tab's bs_next and not taken yet (#364).</summary>

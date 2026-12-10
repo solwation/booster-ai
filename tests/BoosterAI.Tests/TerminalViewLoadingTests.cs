@@ -177,6 +177,230 @@ public sealed class TerminalViewLoadingTests : IDisposable
         Assert.True(model.NoMirror);
     }
 
+    private const string FirstCliLog = "10 start pid=42 starttime=100\n20 cli-start\n30 mirror-ready protocol=1\n";
+
+    private TabSession UseSession(TabViewModel tab, string name, string output)
+    {
+        var session = TabSession.Open(Path.Combine(_root, name));
+        tab.Session = session;
+        tab.Track = session.Track("tab1");
+        tab.SetState(TabState.Running, null);
+        File.WriteAllText(Path.Combine(session.Directory, "tab1.log"), FirstCliLog);
+        WriteScreen(session, "s1", output);
+        return session;
+    }
+
+    private static void WriteScreen(TabSession session, string stream, string output) =>
+        File.WriteAllText(Path.Combine(session.Directory, TabMirror.ScreenFile("tab1")),
+            new MirrorHeader(stream, 0, 80, 24, false, null, 0).Format() + output);
+
+    [Fact]
+    public void EstablishedTerminalSurvivesBriefLogAndHeaderGaps()
+    {
+        using var vm = CreateVm();
+        var tab = vm.Tabs[0];
+        var session = UseSession(tab, "gaps", "established");
+        var log = Path.Combine(session.Directory, "tab1.log");
+        var screen = Path.Combine(session.Directory, TabMirror.ScreenFile("tab1"));
+        var control = Path.Combine(session.Directory, TabMirror.ControlFile("tab1"));
+        long now = 1000;
+        using var model = TerminalViewModel.For(tab, () => now);
+        model.Poll();
+        Assert.True(model.ShowTerminal);
+
+        File.Delete(log);
+        now += 1000;
+        model.Poll();
+        Assert.True(model.ShowTerminal);
+        Assert.False(model.IsLoading);
+        Assert.False(model.NoMirror);
+        Assert.StartsWith("established", model.Emulator.ScreenText());
+        model.Send("missing log");
+        Assert.False(File.Exists(control));
+
+        File.WriteAllText(log, FirstCliLog);
+        File.AppendAllText(screen, " recovered");
+        now += 1000;
+        model.Poll();
+        Assert.StartsWith("established recovered", model.Emulator.ScreenText());
+
+        File.WriteAllText(screen, "partial header");
+        now += 1000;
+        model.Poll();
+        Assert.True(model.ShowTerminal);
+        Assert.False(model.IsLoading);
+        Assert.StartsWith("established recovered", model.Emulator.ScreenText());
+        model.Paste("partial header");
+        Assert.False(File.Exists(control));
+
+        WriteScreen(session, "s1", "established recovered again");
+        now += 1000;
+        model.Poll();
+        Assert.StartsWith("established recovered again", model.Emulator.ScreenText());
+        Assert.False(model.IsLoading);
+
+        File.WriteAllText(screen, new MirrorHeader("s1", 4096, 80, 24, false, null, 0).Format() + "replacement frame");
+        now += 1000;
+        model.Poll();
+        Assert.True(model.ShowTerminal);
+        Assert.False(model.IsLoading);
+        Assert.StartsWith("established recovered again", model.Emulator.ScreenText());
+        Assert.StartsWith("redraw ", File.ReadAllText(control));
+        File.Delete(control);
+        now += (long)TerminalViewModel.RedrawWait.TotalMilliseconds;
+        model.Poll();
+        Assert.StartsWith("replacement frame", model.Emulator.ScreenText());
+        Assert.False(model.IsLoading);
+
+        File.Delete(screen);
+        now += 1000;
+        model.Poll();
+        Assert.True(model.ShowTerminal);
+        now += (long)TerminalViewModel.MirrorRecoveryGrace.TotalMilliseconds + 100;
+        model.Poll();
+        Assert.False(model.ShowTerminal);
+        Assert.False(model.IsLoading);
+        Assert.True(model.NoMirror);
+
+        WriteScreen(session, "s1", "established recovered again");
+        now += 1000;
+        model.Poll();
+        Assert.True(model.ShowTerminal);
+        File.AppendAllText(log, "40 cli-exit rc=0\n");
+        now += 1000;
+        model.Poll();
+        Assert.True(model.NoMirror);
+        Assert.False(model.ShowTerminal);
+
+        // A late running snapshot must not bring the exited CLI back even though its screen file still exists.
+        File.WriteAllText(log, FirstCliLog);
+        now += 1000;
+        model.Poll();
+        Assert.True(model.NoMirror);
+    }
+
+    [Fact]
+    public void RestartShowsTheNewStreamEvenWhileTabStatusIsStale()
+    {
+        using var vm = CreateVm();
+        var tab = vm.Tabs[0];
+        var session = UseSession(tab, "restart", "former session");
+        var log = Path.Combine(session.Directory, "tab1.log");
+        var control = Path.Combine(session.Directory, TabMirror.ControlFile("tab1"));
+        long now = 1000;
+        using var model = TerminalViewModel.For(tab, () => now);
+        model.Poll();
+        Assert.True(model.ShowTerminal);
+        File.WriteAllText(control, "alive\n");
+        model.Send("queued for old stream");
+
+        tab.BeginRestart(TimeSpan.FromSeconds(15), 20, DateTime.UtcNow);
+        Assert.True(model.IsLoading);
+        File.Delete(control);
+        model.Send("during restart");
+        Assert.False(File.Exists(control));
+
+        // The log and screen are separate files. The readiness line may be readable before the new screen.
+        const string current = FirstCliLog + "40 cli-exit rc=0\n50 cli-start\n60 mirror-ready protocol=1\n";
+        File.WriteAllText(log, current);
+        now += 250;
+        model.Poll();
+        Assert.True(model.IsLoading);
+        Assert.False(model.ShowTerminal);
+
+        WriteScreen(session, "s2", "new session");
+        now += 250;
+        model.Poll();
+        Assert.True(tab.Restarting);
+        Assert.True(model.ShowTerminal);
+        Assert.False(model.IsLoading);
+        Assert.StartsWith("new session", model.Emulator.ScreenText());
+        Assert.False(File.Exists(control));
+        model.Send("new");
+        Assert.Equal("keys bmV3\n", File.ReadAllText(control));
+        File.Delete(control);
+
+        // A delayed status update and a read of the previous log generation report different stale states.
+        tab.EndRestart();
+        tab.SetState(TabState.Starting, null);
+        tab.RefreshInputState(new TabLog(42, 100, false, null, false), DateTime.UtcNow);
+        File.WriteAllText(log, FirstCliLog + "40 cli-exit rc=0\n");
+        now += 1000;
+        model.Poll();
+        Assert.True(model.ShowTerminal);
+        Assert.False(model.IsLoading);
+        Assert.StartsWith("new session", model.Emulator.ScreenText());
+        model.Send("stale log");
+        Assert.False(File.Exists(control));
+
+        File.WriteAllText(log, current);
+        WriteScreen(session, "s1", "late former session");
+        now += 1000;
+        model.Poll();
+        Assert.True(model.ShowTerminal);
+        Assert.StartsWith("new session", model.Emulator.ScreenText());
+        model.Send("stale header");
+        Assert.False(File.Exists(control));
+
+        WriteScreen(session, "s2", "new session");
+        now += 1000;
+        model.Poll();
+        Assert.True(model.ShowTerminal);
+        Assert.False(model.IsLoading);
+    }
+
+    [Fact]
+    public void ReplacingTheSessionWithTheSameTrackIdChangesTheInputTarget()
+    {
+        using var vm = CreateVm();
+        var tab = vm.Tabs[0];
+        var old = UseSession(tab, "old-session", "old window");
+        long now = 1000;
+        using var model = TerminalViewModel.For(tab, () => now);
+        model.Poll();
+        Assert.True(model.ShowTerminal);
+
+        var current = UseSession(tab, "new-session", "new window");
+        model.Send("before poll");
+        var oldControl = Path.Combine(old.Directory, TabMirror.ControlFile("tab1"));
+        Assert.False(File.Exists(oldControl));
+        model.Poll();
+        Assert.True(model.ShowTerminal);
+        Assert.StartsWith("new window", model.Emulator.ScreenText());
+        model.Send("new");
+        Assert.Equal("keys bmV3\n", File.ReadAllText(Path.Combine(current.Directory, TabMirror.ControlFile("tab1"))));
+        Assert.False(File.Exists(oldControl));
+    }
+
+    [Fact]
+    public void AnUnreachableShellGetsABoundedGraceAndAClosedWindowDoesNotWait()
+    {
+        using var vm = CreateVm();
+        var tab = vm.Tabs[0];
+        UseSession(tab, "lost-shell", "running");
+        long now = 1000;
+        using var model = TerminalViewModel.For(tab, () => now);
+        model.Poll();
+        Assert.True(model.ShowTerminal);
+
+        tab.SetState(TabState.Lost, null);
+        now += 1000;
+        model.Poll();
+        Assert.True(model.ShowTerminal);
+        now += (long)TerminalViewModel.MirrorRecoveryGrace.TotalMilliseconds;
+        model.Poll();
+        Assert.True(model.NoMirror);
+
+        tab.SetState(TabState.Running, null);
+        now += 1000;
+        model.Poll();
+        Assert.True(model.ShowTerminal);
+        tab.WindowClosed = true;
+        now += 1000;
+        model.Poll();
+        Assert.True(model.NoMirror);
+    }
+
     [Fact]
     public void LoadingViewRendersInSingleAndMultiPaneWithoutNoMirror()
     {

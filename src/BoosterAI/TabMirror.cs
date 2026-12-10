@@ -164,6 +164,26 @@ public sealed class TabMirror(string directory, string id) : IDisposable
         }
     }
 
+    /// <summary>Pin writes to the stream whose screen the view has read, even if the file changes before the first write.</summary>
+    internal void BindInputToStream(string stream)
+    {
+        lock (_gate)
+        {
+            _inputStream = stream;
+        }
+    }
+
+    /// <summary>Discard queued controls when the view stops following this CLI.</summary>
+    internal void CancelPending()
+    {
+        lock (_gate)
+        {
+            _pending.Clear();
+            _retry?.Dispose();
+            _retry = null;
+        }
+    }
+
     /// <summary>
     /// Pasted text: line breaks become CR, as a terminal sends them. <paramref name="bracketed"/>: the CLI turned bracketed paste on
     /// (ESC [?2004h), so the text goes between ESC [200~ and ESC [201~, without an end marker of its own that would end it early.

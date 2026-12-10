@@ -790,12 +790,16 @@ public sealed partial class TabViewModel : Observable
     /// it replaces). While the shell lives, a retry waits for it instead of opening the row in a second tab. A new track clears it.
     /// </summary>
     internal bool RestartQueued => _restartQueued;
+    /// <summary>A mirror log for the CLI that a pending restart is replacing.</summary>
+    internal bool IsRestartBaseline(TabLog log) =>
+        Restarting && log.CliStartAt == _restartBaseline || _restartQueued && log.CliStartAt == _restartQueuedBaseline;
     /// <summary>The tab is starting up (before its shell or CLI has logged cli-start) (#412).</summary>
     internal bool IsStarting => _state == TabState.Starting || BeforeCli(_inputLog);
     /// <summary>The tab's shell is currently running an automatic CLI update before starting the agent (#412).</summary>
     internal bool IsUpdatingCli => _inputLog?.UpdatingSince is not null;
     /// <summary>The tab reached a stopped/failed state where no mirror is expected unless a restart is under way (#412).</summary>
     internal bool IsTerminalFailure => _state is TabState.CliExited or TabState.CliMissing or TabState.Closed or TabState.Lost or TabState.Denied or TabState.NotStarted;
+    internal bool IsShellLost => _state == TabState.Lost;
     internal void QueuedRestart(long? baseline)
     {
         _restartQueued = true;
