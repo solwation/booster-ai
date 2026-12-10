@@ -5,8 +5,8 @@ en: Update apt packages in your WSL distribution when you choose, with daily che
 feature: 454
 title.sv: Uppdatera Linux-paketen i WSL
 title.en: Update Linux packages in WSL
-howto.sv: Paketuppdateringar har en egen rad för vald WSL-distribution, även när själva WSL-komponenten är aktuell. Välj Uppdatera och bekräfta, eller Senare för ett dygns paus. Appen hämtar paketlistor före apt-upgrade, bevarar ändrade konfigurationsfiler och visar resultatet utan automatisk omstart.
-howto.en: Package updates have their own row for the selected WSL distribution, even when the WSL runtime is current. Choose Update and confirm, or Later to pause for a day. The app refreshes package indexes before apt upgrade, preserves changed configuration files and shows the outcome without an automatic restart.
+howto.sv: Paketuppdateringar har en egen rad för vald WSL-distribution, även när själva WSL-komponenten är aktuell. Välj Uppdatera paket och bekräfta, eller Senare för ett dygns paus. Appen hämtar paketlistor före apt-upgrade, bevarar ändrade konfigurationsfiler och visar resultatet utan automatisk omstart.
+howto.en: Package updates have their own row for the selected WSL distribution, even when the WSL runtime is current. Choose Update packages and confirm, or Later to pause for a day. The app refreshes package indexes before apt upgrade, preserves changed configuration files and shows the outcome without an automatic restart.
 image.sv: releases/0.88.0/packages-sv.png
 image.en: releases/0.88.0/packages-en.png
 docs: DETAILS.md#linux-packages-in-the-selected-wsl-distribution
