@@ -65,7 +65,7 @@ public sealed class AptUpdateTests
         var cfg = new AppConfig(); var steps = new Steps { Run = (_, _) => Task.FromResult(Result("Could not get lock / network / invalid distro", exit, timeout, started)) };
         using var vm = new AptUpdateViewModel(cfg, () => { }, steps, () => Now);
         await vm.CheckAsync(); await vm.CheckAsync();
-        Assert.Equal(expected, cfg.AptStatus); Assert.True(vm.Failed); Assert.False(vm.CanUpdate); Assert.Single(steps.Calls);
+        Assert.Equal(expected, cfg.AptStatus); Assert.Equal(expected != "unsupported", vm.ShowManual); Assert.True(vm.Failed); Assert.False(vm.CanUpdate); Assert.Single(steps.Calls);
     }
     [Fact]
     public async Task ExplicitApprovalUsesExactDistroAndRootWithoutPassword()
@@ -101,6 +101,7 @@ public sealed class AptUpdateTests
         steps.Run = (_, _) => Task.FromResult(Result("lock / network", exit, timeout));
         await vm.UpdateAsync(true);
         Assert.Equal(2, steps.Calls.Count); Assert.Null(cfg.AptRefreshed); Assert.True(vm.Failed); Assert.False(vm.IsBusy);
+        if (timeout || exit is 124 or 137) Assert.Equal(Loc.Format("apt.timeout", cfg.WslDistro), vm.Text);
     }
     [Fact]
     public async Task UpgradeFailureAndCancellationAreHonest()

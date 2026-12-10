@@ -216,7 +216,7 @@
                      Classes.failed="{Binding AptUpdate.Failed}" AutomationProperties.LiveSetting="Polite" />
           <ProgressBar IsVisible="{Binding AptUpdate.IsBusy}" IsIndeterminate="True" Height="4" MinHeight="4"
                        AutomationProperties.Name="{local:T apt.upgrading}" />
-          <SelectableTextBlock Classes="caption" Text="{Binding AptUpdate.ManualCommand}" TextWrapping="Wrap" IsVisible="{Binding AptUpdate.Failed}"
+          <SelectableTextBlock Classes="caption" Text="{Binding AptUpdate.ManualCommand}" TextWrapping="Wrap" IsVisible="{Binding AptUpdate.ShowManual}"
                                FontFamily="{StaticResource MonoFont}" />
           <ScrollViewer IsVisible="{Binding AptUpdate.HasDetails}" MaxHeight="72" HorizontalScrollBarVisibility="Disabled">
             <SelectableTextBlock Classes="caption" Text="{Binding AptUpdate.Details}" TextWrapping="Wrap"
@@ -226,7 +226,7 @@
         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" Margin="16,0,0,0" VerticalAlignment="Center">
           <Button Classes="primary" Content="{local:T apt.install}" Click="OnAptUpdateInstall"
                   IsVisible="{Binding AptUpdate.CanUpdate}" IsEnabled="{Binding CanInstallAptUpdate}" Padding="14,6" />
-          <Button Content="{local:T wslUpdate.copy}" Click="OnAptUpdateCopy" IsVisible="{Binding AptUpdate.Failed}" Padding="14,6" />
+          <Button Content="{local:T wslUpdate.copy}" Click="OnAptUpdateCopy" IsVisible="{Binding AptUpdate.ShowManual}" Padding="14,6" />
           <Button Content="{Binding AptUpdate.DismissText}" Click="OnAptUpdateLater" IsVisible="{Binding AptUpdate.CanDismiss}" Padding="14,6" />
         </StackPanel>
       </Grid>

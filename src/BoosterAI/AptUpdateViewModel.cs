@@ -20,6 +20,7 @@ public sealed class AptUpdateViewModel : Observable, IDisposable
     public bool IsBusy { get => _busy; private set { if (Set(ref _busy, value)) { Raise(nameof(CanUpdate)); Raise(nameof(CanDismiss)); } } }
     public bool CanUpdate => _offer && !IsBusy;
     public bool CanDismiss => !IsBusy;
+    public bool ShowManual => Failed && _cfg.AptStatus != "unsupported";
     public bool Failed { get => _failed; private set => Set(ref _failed, value); }
     public string Text { get => _text; private set => Set(ref _text, value); }
     public string Details { get => _details; private set { if (Set(ref _details, value)) Raise(nameof(HasDetails)); } }
@@ -79,7 +80,7 @@ public sealed class AptUpdateViewModel : Observable, IDisposable
         Text = status == "available" ? Loc.Format("apt.offer", Distro, Loc.FormatCount("apt.packages", _cfg.AptCount)) : Loc.Format("apt." + status, Distro);
         Details = "";
         IsVisible = status != "current";
-        Raise(nameof(CanUpdate)); Raise(nameof(DismissText)); Raise(nameof(ManualCommand));
+        Raise(nameof(CanUpdate)); Raise(nameof(ShowManual)); Raise(nameof(DismissText)); Raise(nameof(ManualCommand));
     }
     internal bool DeferClose(Avalonia.Controls.WindowCloseReason reason, bool programmatic, bool quitRequested) =>
         TrayPolicy.AsksOnClose(reason, programmatic, quitRequested) && DeferExit();
@@ -122,7 +123,7 @@ public sealed class AptUpdateViewModel : Observable, IDisposable
     {
         if (_disposed) return;
         _offer = false; Failed = failed; Text = Loc.Format("apt." + status, Distro); Details = Trim(details);
-        IsVisible = true; Raise(nameof(CanUpdate)); Raise(nameof(DismissText));
+        IsVisible = true; Raise(nameof(CanUpdate)); Raise(nameof(ShowManual)); Raise(nameof(DismissText));
     }
     internal void ShowFake(string phase)
     { _cfg.AptDistro = Distro; _cfg.AptStatus = phase; _cfg.AptCount = 12; _cfg.AptRefreshed = phase == "available" ? _now() : null; _cfg.AptLater = null; Restore(); if (phase == "upgrading") { Text = Loc.Format("apt.upgrading", Distro); IsVisible = true; IsBusy = true; } }
