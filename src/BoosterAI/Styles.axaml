@@ -1335,6 +1335,14 @@
   <Style Selector="Border.terminal-pane.focused">
     <Setter Property="BorderBrush" Value="{DynamicResource PaneFocusBorderBrush}" />
   </Style>
+  <Style Selector="Border.pane-inactive-shade">
+    <Setter Property="Background" Value="{DynamicResource BackgroundBrush}" />
+    <Setter Property="Opacity" Value="0.12" />
+    <Setter Property="Transitions"><Transitions><DoubleTransition Property="Opacity" Duration="0:0:0.12" /></Transitions></Setter>
+  </Style>
+  <Style Selector="Border.terminal-pane:pointerover Border.pane-inactive-shade, Border.terminal-pane.focused Border.pane-inactive-shade, Border.terminal-pane.single Border.pane-inactive-shade">
+    <Setter Property="Opacity" Value="0" />
+  </Style>
   <Style Selector="Border.pane-focus-ring">
     <Setter Property="BorderBrush" Value="{DynamicResource PaneFocusBorderBrush}" />
     <Setter Property="BorderThickness" Value="1" />

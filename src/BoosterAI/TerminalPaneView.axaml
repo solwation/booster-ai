@@ -222,6 +222,9 @@
             <TextBlock Classes="body-small muted" Text="{local:T terminal.pane.empty.title}" HorizontalAlignment="Center" />
             <TextBlock Classes="caption muted" Text="{local:T terminal.pane.empty.body}" TextWrapping="Wrap" TextAlignment="Center" />
           </StackPanel>
+          <!-- Blend inactive content toward the terminal background in either theme. Never intercept selection or clicks. -->
+          <Border x:Name="InactiveShade" Classes="pane-inactive-shade" IsHitTestVisible="False"
+                  AutomationProperties.AccessibilityView="Raw" />
         </Panel>
       </Border>
 

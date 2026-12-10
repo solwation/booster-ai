@@ -68,6 +68,7 @@ public partial class TerminalPaneView : UserControl
         set
         {
             _single = value;
+            PaneFrame.Classes.Set("single", value);
             ToolTip.SetTip(TabSwitch, Loc.Get(value ? "terminal.switch.tip" : "terminal.pane.switch.tip"));
             NoMirrorBody.Text = Loc.Get(value ? "terminal.nomirror.body" : "terminal.pane.nomirror.body");
             if (value) IsPaneFocused = false;
