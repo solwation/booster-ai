@@ -57,6 +57,22 @@ public sealed class TerminalLinkTests
     }
 
     [Fact]
+    public void WideCharacterWrapPaddingIsSkippedButActualWhitespaceIsPreserved()
+    {
+        var t = new TerminalEmulator(12, 4);
+        t.Feed("https://ab/界/path");
+        Assert.True(t.Line(0).Wrapped);
+        Assert.Equal("https://ab/界/path", TerminalLink.At(t, 0, 0));
+        Assert.Null(TerminalLink.At(t, 0, 11));
+        Assert.Equal("https://ab/界/path", TerminalLink.At(t, 1, 0));
+        Assert.Equal("https://ab/界/path", TerminalLink.At(t, 1, 1));
+        t.Reset();
+        t.Feed("https://ab/ 界/path");
+        Assert.Equal("https://ab/", TerminalLink.At(t, 0, 0));
+        Assert.Null(TerminalLink.At(t, 1, 0));
+    }
+
+    [Fact]
     public void ScrollbackAndAlternateScreenUseTheirOwnRows()
     {
         var t = new TerminalEmulator(12, 2);

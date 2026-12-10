@@ -21,8 +21,10 @@ internal static class TerminalLink
         var hit = -1;
         for (var y = first; y <= last; y++)
         {
-            var cells = terminal.Line(y).Cells;
-            for (var x = 0; x < Math.Min(cells.Length, terminal.Cols); x++)
+            var row = terminal.Line(y);
+            var cells = row.Cells;
+            var count = Math.Min(cells.Length, terminal.Cols) - (row.Wrapped && row.WideWrapPadding ? 1 : 0);
+            for (var x = 0; x < count; x++)
             {
                 var cell = cells[x];
                 if (y == line && x == col) hit = cell.Width == 0 ? Math.Max(0, text.Length - 1) : text.Length;

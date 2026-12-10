@@ -38,6 +38,8 @@ public sealed class TermRow(int cols, TermColor bg)
 {
     public TermCell[] Cells = Fill(cols, bg);
     public bool Wrapped;
+    /// <summary>A final empty cell skipped because the next wide character needed two columns.</summary>
+    internal bool WideWrapPadding;
 
     internal static TermCell[] Fill(int cols, TermColor bg)
     {
@@ -247,6 +249,7 @@ public sealed class TerminalEmulator
         // A wide character cut in half is no character.
         if (cols < row.Cells.Length && cells[cols - 1].Width == 2) cells[cols - 1] = TermCell.Blank(cells[cols - 1].Bg);
         row.Cells = cells;
+        row.WideWrapPadding = false;
     }
 
     private void PushScrollback(TermRow row)
@@ -379,6 +382,7 @@ public sealed class TerminalEmulator
         if (_pendingWrap && AutoWrap)
         {
             CurrentRow.Wrapped = true;
+            CurrentRow.WideWrapPadding = false;
             _x = 0;
             LineFeed();
         }
@@ -388,6 +392,7 @@ public sealed class TerminalEmulator
             if (!AutoWrap || Cols < 2) return;
             Clear(CurrentRow, _x, _x + 1);
             CurrentRow.Wrapped = true;
+            CurrentRow.WideWrapPadding = true;
             _x = 0;
             LineFeed();
         }
