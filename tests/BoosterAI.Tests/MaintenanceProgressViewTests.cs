@@ -11,6 +11,94 @@ namespace BoosterAI.Tests;
 [Collection(ConfigFileCollection.Name)]
 public sealed class MaintenanceProgressViewTests
 {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void FirstClickOrEnterPinsTheNextOperationAfterHover(bool resetFirst)
+    {
+        WithView((view, progress, window, button, previous) =>
+        {
+            button.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+            Assert.True(progress.IsOpen);
+            if (resetFirst) progress.Reset();
+            progress.Start("Next operation");
+            Assert.False(progress.IsOpen);
+            previous.Focus();
+            window.UpdateLayout();
+            var point = button.TranslatePoint(new Point(20, 12), window)!.Value;
+            window.MouseMove(point);
+            Assert.True(progress.IsOpen);
+            Assert.Same(previous, window.FocusManager!.GetFocusedElement());
+            if (resetFirst)
+            {
+                button.Focus(NavigationMethod.Tab);
+                window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+                window.KeyRelease(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+            }
+            else
+            {
+                window.MouseDown(point, MouseButton.Left);
+                window.MouseUp(point, MouseButton.Left);
+            }
+            Assert.True(progress.IsOpen);
+            previous.Focus();
+            window.MouseMove(new Point(640, 380));
+            Assert.True(progress.IsOpen); // Kept open by the explicit pin, even with focus elsewhere.
+        });
+    }
+
+    [Fact]
+    public void ANewDataContextDoesNotInheritThePreviousOperationsPin()
+    {
+        WithView((view, first, window, button, previous) =>
+        {
+            button.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+            Assert.True(first.IsOpen);
+            using var next = new MaintenanceProgress();
+            next.Start("Another operation");
+            view.DataContext = next;
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+            previous.Focus();
+            var point = button.TranslatePoint(new Point(20, 12), window)!.Value;
+            window.MouseMove(point);
+            Assert.True(next.IsOpen);
+            window.MouseMove(new Point(640, 380));
+            Assert.False(next.IsOpen); // A hover on the new context is not pinned by the old context.
+            button.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+            Assert.True(next.IsOpen);
+            window.MouseMove(point);
+            window.MouseMove(new Point(640, 380));
+            Assert.True(next.IsOpen);
+        });
+    }
+
+    private static void WithView(Action<MaintenanceProgressView, MaintenanceProgress, Window, Button, TextBox> check)
+    {
+        var root = Directory.CreateTempSubdirectory("booster-output-repeat-").FullName;
+        ConfigStore.UseFile(Path.Combine(root, "config.json"));
+        try
+        {
+            UiSession.Run(() =>
+            {
+                using var progress = new MaintenanceProgress();
+                progress.Start("First operation");
+                var view = new MaintenanceProgressView { DataContext = progress };
+                var previous = new TextBox { Text = "focus stays here" };
+                var window = new Window { Width = 650, Height = 400, Content = new StackPanel { Children = { previous, view } } };
+                window.Show();
+                try
+                {
+                    Dispatcher.UIThread.RunJobs();
+                    window.UpdateLayout();
+                    check(view, progress, window, view.FindControl<Button>("OutputButton")!, previous);
+                }
+                finally { window.Close(); }
+            });
+        }
+        finally { TestFolder.Delete(root); }
+    }
+
     [Fact]
     public void HoverKeepsFocusKeyboardPinsAndEscapeClosesWithoutAWindowOrCommand()
     {

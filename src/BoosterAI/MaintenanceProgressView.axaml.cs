@@ -8,7 +8,6 @@ namespace BoosterAI;
 
 public partial class MaintenanceProgressView : UserControl
 {
-    private bool _pinned;
     public MaintenanceProgressView()
     {
         InitializeComponent();
@@ -22,12 +21,12 @@ public partial class MaintenanceProgressView : UserControl
     private void OnPointerEntered(object? sender, PointerEventArgs e)
     { if (DataContext is MaintenanceProgress progress) progress.IsOpen = true; }
     private void OnPointerExited(object? sender, PointerEventArgs e)
-    { if (!_pinned && !IsKeyboardFocusWithin && DataContext is MaintenanceProgress progress) progress.IsOpen = false; }
+    { if (!IsKeyboardFocusWithin && DataContext is MaintenanceProgress { IsPinned: false } progress) progress.IsOpen = false; }
     private void OnToggle(object? sender, RoutedEventArgs e)
-    { if (DataContext is MaintenanceProgress progress) { _pinned = !_pinned; progress.IsOpen = _pinned; } }
+    { if (DataContext is MaintenanceProgress progress) { progress.IsPinned = !progress.IsPinned; progress.IsOpen = progress.IsPinned; } }
     private void OnKeyDown(object? sender, KeyEventArgs e)
     {
         if (e.Key != Key.Escape || DataContext is not MaintenanceProgress progress || !progress.IsOpen) return;
-        _pinned = false; progress.IsOpen = false; OutputButton.Focus(); e.Handled = true;
+        progress.IsOpen = false; OutputButton.Focus(); e.Handled = true;
     }
 }

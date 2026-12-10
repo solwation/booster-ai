@@ -90,7 +90,13 @@ public sealed class MaintenanceProgress : Observable, IDisposable
     public string Output { get => _output; private set => Set(ref _output, value); }
     public string Phase { get => _phase; private set => Set(ref _phase, value); }
     public bool IsBusy { get => _busy; private set => Set(ref _busy, value); }
-    public bool IsOpen { get => _open; set => Set(ref _open, value); }
+    // Pinning belongs to the operation, so a reset or another DataContext cannot retain a view's stale pin.
+    internal bool IsPinned { get; set; }
+    public bool IsOpen
+    {
+        get => _open;
+        set { if (!value) IsPinned = false; Set(ref _open, value); }
+    }
     public bool HasOutput => Output.Length > 0;
     public bool IsVisible => IsBusy || HasOutput;
     internal void Reset()
