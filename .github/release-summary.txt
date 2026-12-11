@@ -1,4 +1,26 @@
-version: 0.90.1
-previous: v0.90.0
-sv: Agent-boxarnas användningsstatistik visar data igen i installerade versioner, även för WSL-agenter.
-en: Account usage statistics on the agent cards show data again in installed builds, including WSL agents.
+version: 0.91.0
+previous: v0.90.1
+sv: WSL och Linux-paket uppdateras i ett gemensamt fönster, Codex-kvoter syns vid start och Stäng av lämnar en tom ruta.
+en: WSL and Linux packages update in one shared window, Codex quotas show at startup and Turn off leaves an empty pane.
+
+feature: 468
+title.sv: Uppdatera WSL och Linux-paket i ett fönster
+title.en: Update WSL and Linux packages in one window
+howto.sv: En gemensam ruta listar det som behöver uppdateras. Välj Nu för att öppna uppdateringsfönstret, bekräfta en gång och följ steg, fas och löpande utdata. Resten av BoosterAI är låst tills uppdateringen är klar; fel visar utdata, manuellt kommando och Hjälp, och Stäng låser upp.
+howto.en: One prompt lists what needs updating. Choose Now to open the update window, confirm once and follow the step, phase and live output. The rest of BoosterAI is locked until the update ends; failures show the output, manual command and Help, and Close unlocks it.
+image.sv: releases/0.91.0/update-window-sv.png
+image.en: releases/0.91.0/update-window-en.png
+docs: DETAILS.md#wsl-updates
+topic: maintenance-progress
+topictitle.sv: Följ WSL- och paketuppdateringen
+topictitle.en: Follow WSL and package updates
+
+feature: 466
+title.sv: Stäng av lämnar en tom ruta
+title.en: Turn off leaves an empty pane
+howto.sv: Välj Stäng av i en terminalrutas ⋮-meny. När sessionen har avslutats visar rutan sitt tomma läge med flikväljaren, så att du direkt kan välja en annan flik; övriga rutor fortsätter som förut.
+howto.en: Choose Turn off in a terminal pane's ⋮ menu. Once the session has ended the pane shows its empty state with the tab picker, so you can pick another tab right away; other panes carry on as before.
+image.sv: releases/0.91.0/turned-off-sv.png
+image.en: releases/0.91.0/turned-off-en.png
+docs: DETAILS.md#terminal-view-in-boosterai
+topic: terminal-view

@@ -1,6 +1,64 @@
 {
   "releases": [
     {
+      "version": "0.91.0",
+      "date": "2026-12-11",
+      "previous": "0.90.1",
+      "summary": {
+        "sv": "WSL och Linux-paket uppdateras i ett gemensamt fönster, Codex-kvoter syns vid start och Stäng av lämnar en tom ruta.",
+        "en": "WSL and Linux packages update in one shared window, Codex quotas show at startup and Turn off leaves an empty pane."
+      },
+      "features": [
+        {
+          "issue": 468,
+          "title": {
+            "sv": "Uppdatera WSL och Linux-paket i ett fönster",
+            "en": "Update WSL and Linux packages in one window"
+          },
+          "howto": {
+            "sv": "En gemensam ruta listar det som behöver uppdateras. Välj Nu för att öppna uppdateringsfönstret, bekräfta en gång och följ steg, fas och löpande utdata. Resten av BoosterAI är låst tills uppdateringen är klar; fel visar utdata, manuellt kommando och Hjälp, och Stäng låser upp.",
+            "en": "One prompt lists what needs updating. Choose Now to open the update window, confirm once and follow the step, phase and live output. The rest of BoosterAI is locked until the update ends; failures show the output, manual command and Help, and Close unlocks it."
+          },
+          "docs": "DETAILS.md#wsl-updates",
+          "topic": "maintenance-progress",
+          "image": {
+            "sv": "releases/0.91.0/update-window-sv.png",
+            "en": "releases/0.91.0/update-window-en.png"
+          },
+          "topicTitle": {
+            "sv": "Följ WSL- och paketuppdateringen",
+            "en": "Follow WSL and package updates"
+          }
+        },
+        {
+          "issue": 466,
+          "title": {
+            "sv": "Stäng av lämnar en tom ruta",
+            "en": "Turn off leaves an empty pane"
+          },
+          "howto": {
+            "sv": "Välj Stäng av i en terminalrutas ⋮-meny. När sessionen har avslutats visar rutan sitt tomma läge med flikväljaren, så att du direkt kan välja en annan flik; övriga rutor fortsätter som förut.",
+            "en": "Choose Turn off in a terminal pane's ⋮ menu. Once the session has ended the pane shows its empty state with the tab picker, so you can pick another tab right away; other panes carry on as before."
+          },
+          "docs": "DETAILS.md#terminal-view-in-boosterai",
+          "topic": "terminal-view",
+          "image": {
+            "sv": "releases/0.91.0/turned-off-sv.png",
+            "en": "releases/0.91.0/turned-off-en.png"
+          }
+        }
+      ],
+      "changes": [
+        "Show the system update in a window that locks the main window (#468)",
+        "Read the Codex plan's own limit bucket, not the last one logged (#469)",
+        "Show statistics dropdown labels without reflection bindings (#470)",
+        "Show the empty pane after turning a tab off in its pane (#466)",
+        "Show the running update phase once in the combined prompt (#467)",
+        "Combine the WSL and Linux package updates into one update prompt (#467)",
+        "Show terminal header questions in trimmed releases (#450)"
+      ]
+    },
+    {
       "version": "0.90.1",
       "date": "2026-12-11",
       "previous": "0.90.0",
