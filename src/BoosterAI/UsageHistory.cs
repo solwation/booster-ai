@@ -11,6 +11,7 @@ namespace BoosterAI;
 /// #478: the start page's credit rows too, so they get a today share (<see cref="TodayUsage"/>): E the used share of Claude's usage
 /// credits (#428: spent of the monthly cap; Claude reports no reset time, so a fall in the level is its reset) and M, Mr Codex's monthly
 /// credit limit (#297). Older files lack them and read as before; a null field is not written, so files without credits stay unchanged.
+/// #481: <see cref="At"/> is computed from T and not written; older files that carry it as "At" read as before (it is skipped).
 /// </summary>
 public sealed record UsageSample(
     [property: JsonPropertyName("t")] long T,
@@ -27,7 +28,7 @@ public sealed record UsageSample(
     [property: JsonPropertyName("m"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? M = null,
     [property: JsonPropertyName("mr"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? Mr = null)
 {
-    public DateTimeOffset At => DateTimeOffset.FromUnixTimeSeconds(T);
+    [JsonIgnore] public DateTimeOffset At => DateTimeOffset.FromUnixTimeSeconds(T);
 
     /// <summary>
     /// The reading as a sample; null without a report time or without any level worth keeping. <paramref name="monthly"/> (#478): a Codex

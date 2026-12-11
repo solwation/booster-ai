@@ -76,9 +76,40 @@ public class UsageHistoryTests : IDisposable
         using var expected = System.Text.Json.JsonDocument.Parse(oldSamples);
         Assert.Equal(expected.RootElement.GetArrayLength(), json.GetArrayLength());
         foreach (var (was, now) in expected.RootElement.EnumerateArray().Zip(json.EnumerateArray()))
-            // "At" (the computed report time) has always been written beside the fields; it is not read back.
-            Assert.Equal(was.EnumerateObject().Select(p => (p.Name, p.Value.GetRawText())),
-                now.EnumerateObject().Where(p => p.Name != "At").Select(p => (p.Name, p.Value.GetRawText())));
+            Assert.Equal(was.EnumerateObject().Select(p => (p.Name, p.Value.GetRawText())), now.EnumerateObject().Select(p => (p.Name, p.Value.GetRawText())));
+    }
+
+    // #481: the computed report time "At" is not written; files written before, which carry it, read and write back without it.
+    [Fact]
+    public void TheComputedReportTimeIsNotWrittenAndOldFilesWithItReadAsBefore()
+    {
+        var file = TempFile();
+        var history = new UsageHistory(file);
+        Assert.True(history.Record("claude", "", Reading(10, 40, T0) with { Credits = new LimitCredits(true, false, null) { Used = 5m, Limit = 50m } }, T0));
+        Assert.True(history.Record("codex", "", new AccountLimits(null, new LimitWindow(5, T0.AddDays(5)), new LimitCredits(true, false, "1250"), T0), T0,
+            new MonthlyCredits(5000m, 1200m, 24, T0.AddDays(20))));
+        var fresh = File.ReadAllText(file);
+        Assert.DoesNotContain("\"At\"", fresh);
+        static List<UsageSample>[] Samples(UsageHistory h) => [h.Series("claude", "")!.Samples, h.Series("codex", "")!.Samples];
+        var saved = Samples(new UsageHistory(file));
+
+        // The same file with "At" beside each sample's fields, as written before #481.
+        var withAt = System.Text.Json.Nodes.JsonNode.Parse(fresh)!;
+        foreach (var series in withAt["series"]!.AsObject())
+            foreach (var sample in series.Value!["samples"]!.AsArray())
+                sample!["At"] = DateTimeOffset.FromUnixTimeSeconds((long)sample["t"]!).ToString("O");
+        File.WriteAllText(file, withAt.ToJsonString());
+        Assert.Contains("\"At\"", File.ReadAllText(file));
+
+        var old = new UsageHistory(file);
+        var loaded = Samples(old);
+        for (var i = 0; i < saved.Length; i++) Assert.Equal(saved[i], loaded[i]);
+        Assert.Equal(T0, loaded[0][0].At);
+
+        old.MarkStart("claude", "", T0.AddMinutes(30)); // any change writes the file again, now without "At"
+        Assert.DoesNotContain("\"At\"", File.ReadAllText(file));
+        var again = Samples(new UsageHistory(file));
+        for (var i = 0; i < saved.Length; i++) Assert.Equal(saved[i], again[i]);
     }
 
     [Fact]
