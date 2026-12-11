@@ -1,6 +1,51 @@
 {
   "releases": [
     {
+      "version": "0.92.0",
+      "date": "2026-12-11",
+      "previous": "0.91.0",
+      "summary": {
+        "sv": "Agent-boxarna visar när varje kvot återställs, och Ctrl+klick öppnar nu länkar även i Codex-flikar.",
+        "en": "Agent cards show when each quota resets, and Ctrl+click now opens links in Codex tabs too."
+      },
+      "features": [
+        {
+          "issue": 471,
+          "title": {
+            "sv": "Se när kvoterna återställs i agent-boxarna",
+            "en": "See when quotas reset on the agent cards"
+          },
+          "howto": {
+            "sv": "Under varje kvotstapel i agent-boxarna längst ner på startsidan står när gränsen återställs, till exempel \"återställs om 2 h 35 min (13:20)\". Tiden räknas ned medan appen är öppen, och tangentbordsfokus på en box ligger kvar när den uppdateras.",
+            "en": "Under each quota meter on the agent cards at the bottom of the main page you can see when the limit resets, such as \"resets in 2h 35m (13:20)\". The time counts down while the app is open, and keyboard focus on a card stays put as it updates."
+          },
+          "docs": "DETAILS.md#accounts-per-agent",
+          "image": {
+            "sv": "releases/0.92.0/reset-times-sv.png",
+            "en": "releases/0.92.0/reset-times-en.png"
+          }
+        },
+        {
+          "issue": 472,
+          "title": {
+            "sv": "Ctrl+klick på länkar fungerar i Codex",
+            "en": "Ctrl+click on links works in Codex"
+          },
+          "howto": {
+            "sv": "Håll Ctrl och klicka på en länk som Codex skriver ut, även en lång länk som Codex bryter över två rader eller en markdown-länk där bara texten syns. Länken öppnas i standardwebbläsaren.",
+            "en": "Hold Ctrl and click a link Codex prints, including a long link Codex splits over two rows or a markdown link where only its text shows. The link opens in your default browser."
+          },
+          "docs": "DETAILS.md#terminal-view-in-boosterai",
+          "topic": "terminal-links"
+        }
+      ],
+      "changes": [
+        "Open Codex's OSC 8 hyperlinks with Ctrl+click (#472)",
+        "Update the start page's quota cards in place so focus stays on a card (#473)",
+        "Show each quota's reset time on the start page's agent cards (#471)"
+      ]
+    },
+    {
       "version": "0.91.0",
       "date": "2026-12-11",
       "previous": "0.90.1",

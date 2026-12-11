@@ -1,26 +1,21 @@
-version: 0.91.0
-previous: v0.90.1
-sv: WSL och Linux-paket uppdateras i ett gemensamt fönster, Codex-kvoter syns vid start och Stäng av lämnar en tom ruta.
-en: WSL and Linux packages update in one shared window, Codex quotas show at startup and Turn off leaves an empty pane.
+version: 0.92.0
+previous: v0.91.0
+sv: Agent-boxarna visar när varje kvot återställs, och Ctrl+klick öppnar nu länkar även i Codex-flikar.
+en: Agent cards show when each quota resets, and Ctrl+click now opens links in Codex tabs too.
 
-feature: 468
-title.sv: Uppdatera WSL och Linux-paket i ett fönster
-title.en: Update WSL and Linux packages in one window
-howto.sv: En gemensam ruta listar det som behöver uppdateras. Välj Nu för att öppna uppdateringsfönstret, bekräfta en gång och följ steg, fas och löpande utdata. Resten av BoosterAI är låst tills uppdateringen är klar; fel visar utdata, manuellt kommando och Hjälp, och Stäng låser upp.
-howto.en: One prompt lists what needs updating. Choose Now to open the update window, confirm once and follow the step, phase and live output. The rest of BoosterAI is locked until the update ends; failures show the output, manual command and Help, and Close unlocks it.
-image.sv: releases/0.91.0/update-window-sv.png
-image.en: releases/0.91.0/update-window-en.png
-docs: DETAILS.md#wsl-updates
-topic: maintenance-progress
-topictitle.sv: Följ WSL- och paketuppdateringen
-topictitle.en: Follow WSL and package updates
+feature: 471
+title.sv: Se när kvoterna återställs i agent-boxarna
+title.en: See when quotas reset on the agent cards
+howto.sv: Under varje kvotstapel i agent-boxarna längst ner på startsidan står när gränsen återställs, till exempel "återställs om 2 h 35 min (13:20)". Tiden räknas ned medan appen är öppen, och tangentbordsfokus på en box ligger kvar när den uppdateras.
+howto.en: Under each quota meter on the agent cards at the bottom of the main page you can see when the limit resets, such as "resets in 2h 35m (13:20)". The time counts down while the app is open, and keyboard focus on a card stays put as it updates.
+image.sv: releases/0.92.0/reset-times-sv.png
+image.en: releases/0.92.0/reset-times-en.png
+docs: DETAILS.md#accounts-per-agent
 
-feature: 466
-title.sv: Stäng av lämnar en tom ruta
-title.en: Turn off leaves an empty pane
-howto.sv: Välj Stäng av i en terminalrutas ⋮-meny. När sessionen har avslutats visar rutan sitt tomma läge med flikväljaren, så att du direkt kan välja en annan flik; övriga rutor fortsätter som förut.
-howto.en: Choose Turn off in a terminal pane's ⋮ menu. Once the session has ended the pane shows its empty state with the tab picker, so you can pick another tab right away; other panes carry on as before.
-image.sv: releases/0.91.0/turned-off-sv.png
-image.en: releases/0.91.0/turned-off-en.png
+feature: 472
+title.sv: Ctrl+klick på länkar fungerar i Codex
+title.en: Ctrl+click on links works in Codex
+howto.sv: Håll Ctrl och klicka på en länk som Codex skriver ut, även en lång länk som Codex bryter över två rader eller en markdown-länk där bara texten syns. Länken öppnas i standardwebbläsaren.
+howto.en: Hold Ctrl and click a link Codex prints, including a long link Codex splits over two rows or a markdown link where only its text shows. The link opens in your default browser.
 docs: DETAILS.md#terminal-view-in-boosterai
-topic: terminal-view
+topic: terminal-links
