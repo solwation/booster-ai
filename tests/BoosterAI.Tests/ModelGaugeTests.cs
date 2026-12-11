@@ -60,6 +60,40 @@ public sealed class ModelGaugeTests : IDisposable
     }
 
     [Fact]
+    public void EachQuotaLineShowsItsResetTimeCountingDownAndNothingWithoutOne()
+    {
+        // #471: the format of the Accounts page and the quota warning ("account.limit.resets" with LimitText.Resets).
+        var resets = Now.AddHours(2).AddMinutes(14);
+        ModelGaugeLine Line(DateTimeOffset now, DateTimeOffset? at = null) =>
+            Assert.Single(Assert.Single(ModelGauges.Build([Source("claude", "", "", LimitRow.For("5 h", new LimitWindow(23, at ?? resets), now))])).Lines);
+        var line = Line(Now);
+        Assert.True(line.HasReset);
+        Assert.Equal(Loc.Format("account.limit.resets", LimitText.Resets(resets, Now)), line.ResetText);
+        Assert.StartsWith("återställs om 2 h 14 min (", line.ResetText);
+        // A later rebuild (the main window's 30-second refresh) counts down.
+        Assert.StartsWith("återställs om 1 h 44 min (", Line(Now.AddMinutes(30)).ResetText);
+        Assert.StartsWith("återställs om 1 min (", Line(resets.AddSeconds(-20)).ResetText);
+        // Far away: the day and clock, as elsewhere.
+        Assert.DoesNotContain("om", Line(Now, Now.AddDays(3)).ResetText.Replace("återställs", ""));
+
+        Loc.Use("en");
+        Assert.StartsWith("resets in 2h 14m (", Line(Now).ResetText);
+        Loc.Use("sv");
+
+        // No known reset time (Claude's monthly credits): no text, never an invented time.
+        var credits = Assert.Single(Assert.Single(ModelGauges.Build([new ModelGaugeSource("claude", "", "", [],
+            [LimitRow.For("Krediter", new LimitWindow(16, null), Now)])])).Lines);
+        Assert.False(credits.HasReset);
+        Assert.Equal("", credits.ResetText);
+
+        // A passed reset is never shown: the window is dropped (the box says "Troligen återställd" instead), never a negative time.
+        var passed = LimitIndicator.For(new AccountLimits(new LimitWindow(23, resets, 300), new LimitWindow(57, Now.AddDays(3), 10080), null, Now), resets.AddMinutes(1))!;
+        var lines = Assert.Single(ModelGauges.Build([new ModelGaugeSource("claude", "", "", passed.Rows, [])])).Lines;
+        Assert.Equal("Vecka", Assert.Single(lines).Label);
+        Assert.All(lines, l => Assert.DoesNotContain("-", l.ResetText));
+    }
+
+    [Fact]
     public void AnAgentWithSeveralAccountsInUseNamesThemAndKeepsThemTogether()
     {
         var boxes = ModelGauges.Build(

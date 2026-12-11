@@ -48,8 +48,11 @@ public sealed record ModelGaugeBox(string Agent, string Key, string Account, IRe
 /// <summary>
 /// One quota in a <see cref="ModelGaugeBox"/> (#439): its label, a meter of the used share and the share ("37 %"), coloured like the
 /// Agent list's and the usage column's meters: from 80 % the warning colour, a used-up window on credits the calmer credits colour
-/// (#293, #428). The reset time is in the tooltip. <see cref="Candidate"/>: a plan window the highlight may weigh (credit limits and
-/// a window on credits are not a model choice).
+/// (#293, #428). The reset time shows under the meter (#471: "återställs om 2 h 14 min (15:30)", the format of the Accounts page and the
+/// quota warning) and in the tooltip; nothing when no reset time is known. It follows the clock because the main window rebuilds the
+/// boxes from the current time every 30 seconds (<see cref="MainViewModel.RefreshAccountLimitsAsync"/>), and a window whose reset time
+/// has passed is dropped (<see cref="AccountLimits.AsOf"/>), so it never shows a passed time. <see cref="Candidate"/>: a plan window
+/// the highlight may weigh (credit limits and a window on credits are not a model choice).
 /// </summary>
 public sealed record ModelGaugeLine(LimitRow Row, bool Candidate)
 {
@@ -59,6 +62,10 @@ public sealed record ModelGaugeLine(LimitRow Row, bool Candidate)
     public bool Warn => Row.Warn;
     public bool Credits => Row.Credits;
     public string Name => Row.Name;
+
+    /// <summary>"återställs om 2 h 14 min (15:30)" (#471); empty when the quota has no known reset time.</summary>
+    public string ResetText => Row.ResetText;
+    public bool HasReset => Row.ResetText.Length > 0;
 
     /// <summary>The tooltip: the used share and reset time, and that the agent works on credits.</summary>
     public string Tip
