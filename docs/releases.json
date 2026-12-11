@@ -1,6 +1,33 @@
 {
   "releases": [
     {
+      "version": "0.94.0",
+      "date": "2026-12-11",
+      "previous": "0.93.0",
+      "summary": {
+        "sv": "Klick i terminalrutan når agenten när den använder musen, till exempel × i Claude Codes ändringspanel, och skalrutor stannar inte bakom användningssidan.",
+        "en": "Clicks in a terminal pane reach the agent when it uses the mouse, such as × in Claude Code's changes pane, and pane shells no longer stall behind the usage page."
+      },
+      "features": [
+        {
+          "issue": 484,
+          "title": {
+            "sv": "Klick går fram till agenten i terminalrutan",
+            "en": "Clicks reach the agent in a terminal pane"
+          },
+          "howto": {
+            "sv": "När agenten använder musen går klick och dragningar i terminalrutan till den, så att du till exempel kan stänga Claude Codes ändringspanel med ×. Håll Shift och dra för att markera text; Ctrl+klick öppnar länkar och högerklick klistrar in som förut.",
+            "en": "When the agent uses the mouse, clicks and drags in a terminal pane go to it, so you can for example close Claude Code's changes pane with ×. Hold Shift and drag to select text; Ctrl+click opens links and right click pastes as before."
+          },
+          "docs": "DETAILS.md#terminal-view-in-boosterai"
+        }
+      ],
+      "changes": [
+        "Send clicks to the CLI when it has turned mouse reporting on (#484)",
+        "Keep reading pane output while the terminal view waits behind the usage page (#483)"
+      ]
+    },
+    {
       "version": "0.93.0",
       "date": "2026-12-11",
       "previous": "0.92.0",
