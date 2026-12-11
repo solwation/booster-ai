@@ -209,7 +209,8 @@ public sealed class TerminalLinkTests
                 Click(RawInputModifiers.Control);
                 Assert.Equal(new[] { "https://example.com/path" }, opened);
                 Assert.Null(canvas.SelectedText());
-                foreach (var mods in new[] { RawInputModifiers.None, RawInputModifiers.Control })
+                // With mouse reporting a plain drag goes to the CLI (#484, TerminalMouseTests); a Ctrl+drag from a link still selects.
+                foreach (var mods in mouseReporting ? new[] { RawInputModifiers.Control } : new[] { RawInputModifiers.None, RawInputModifiers.Control })
                 {
                     window.MouseDown(at, MouseButton.Left, mods);
                     window.MouseMove(at + new Vector(w * 5, 0), mods);

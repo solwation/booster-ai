@@ -21,11 +21,9 @@ public static class TerminalWheel
         var count = Math.Abs(lines);
         if (t.MouseMode != 0)
         {
-            var button = lines > 0 ? 64 : 65;
-            var report = t.SgrMouse
-                ? $"\u001b[<{button};{col + 1};{row + 1}M"
-                // X10/normal encoding: each value plus 32 in one character; coordinates past 222 cannot be encoded.
-                : "\u001b[M" + (char)(32 + button) + (char)(33 + Math.Clamp(col, 0, 222)) + (char)(33 + Math.Clamp(row, 0, 222));
+            // The X10 form cannot carry coordinates past 222: the wheel goes to the nearest cell it can.
+            if (!t.SgrMouse) (row, col) = (Math.Min(row, TerminalMouse.MaxX10Cell), Math.Min(col, TerminalMouse.MaxX10Cell));
+            var report = TerminalMouse.Report(t, lines > 0 ? TerminalMouse.WheelUp : TerminalMouse.WheelDown, Math.Max(row, 0), Math.Max(col, 0))!;
             return Enumerable.Repeat(report, count).ToList();
         }
         if (!t.AltScreen) return null;

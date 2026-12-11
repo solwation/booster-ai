@@ -13,6 +13,8 @@ namespace BoosterAI;
 /// (#367). Every key goes to the CLI (Esc, Tab, arrows, Ctrl combinations and Enter included, <see cref="TerminalInput"/>), except
 /// the view's own: Ctrl+Shift+C copies the selection, Ctrl+V, Ctrl+Shift+V, Shift+Insert and a right click paste (text, or an image the agent's way, #396), Ctrl+Shift+W closes the view
 /// (<see cref="CloseRequested"/>), Ctrl+Plus/Minus/0 zoom the window (#403), F1 toggles shortcuts (#405), Shift+PageUp/PageDown and the wheel scroll back on the main screen. A drag selects text; Ctrl+click opens a printed HTTP(S) link in the system browser.
+/// While the CLI has turned mouse reporting on, left and middle clicks, drags and (at 1003) moves go to it as mouse reports instead
+/// (#484, <see cref="TerminalMouse"/>), except with Shift held (a Shift+drag selects) and a Ctrl+click on a link.
 /// While Ctrl is held over the view or in it (#475), every link Ctrl+click would open is underlined on the visible lines, the one under
 /// the pointer more strongly, and the pointer over it becomes a hand.
 /// While the view owns the CLI's size the font keeps its size and the grid follows the view (<see cref="GridSize"/>); otherwise the
@@ -33,6 +35,9 @@ public sealed class TerminalCanvas : Control
     private (int Line, int Col)? _anchor, _extent;
     private bool _selecting;
     private (string Url, Point Position)? _linkPress;
+    // The button whose press went to the CLI as a mouse report (#484), and the cell the last report named (moves report a new cell only).
+    private int? _reportButton;
+    private (int Row, int Col)? _reportedCell;
     // Ctrl held (#475) and where the pointer is over the view (null: elsewhere); the visible links, kept until the screen or scroll changes.
     private KeyModifiers _mods;
     private Point? _pointer;
@@ -67,6 +72,8 @@ public sealed class TerminalCanvas : Control
             _linkPress = null;
             _links = null;
             _selecting = false;
+            _reportButton = null;
+            _reportedCell = null;
             _anchor = _extent = null;
             _drawnVersion = -1;
             if (_preview) InvalidateMeasure();
@@ -415,6 +422,34 @@ public sealed class TerminalCanvas : Control
     private bool IsInsideGrid(Point p) => _model is { } model && p.X >= 0 && p.Y >= 0
         && p.X < model.Emulator.Cols * _cellW && p.Y < model.Emulator.Rows * _cellH;
 
+    /// <summary>Mouse reports go to the model's CLI (tests replace it).</summary>
+    internal Action<string>? SendInput { get; set; }
+
+    private void Report(string? report)
+    {
+        if (report is null) return;
+        if (SendInput is { } send) send(report);
+        else _model?.Send(report);
+    }
+
+    /// <summary>
+    /// The screen cell a click or move at <paramref name="p"/> is reported for (#484), or null when it stays with the view: without
+    /// mouse reporting, with Shift held (selection), outside the grid or while the view is scrolled back into the scrollback.
+    /// </summary>
+    private (int Row, int Col)? ReportCell(Point p, KeyModifiers mods)
+    {
+        if (_preview || _model is not { } model || model.Emulator.MouseMode == 0 || mods.HasFlag(KeyModifiers.Shift) || _scroll != 0
+            || !IsInsideGrid(p)) return null;
+        return ScreenCell(p);
+    }
+
+    /// <summary>The screen cell (not the scrolled line) nearest to <paramref name="p"/>.</summary>
+    private (int Row, int Col) ScreenCell(Point p)
+    {
+        var (line, col) = CellAt(p);
+        return (line + _scroll, col);
+    }
+
     protected override void OnPointerPressed(PointerPressedEventArgs e)
     {
         base.OnPointerPressed(e);
@@ -427,7 +462,21 @@ public sealed class TerminalCanvas : Control
             e.Handled = true;
             return;
         }
-        if (!point.Properties.IsLeftButtonPressed) return;
+        var button = point.Properties.IsLeftButtonPressed ? TerminalMouse.Left : point.Properties.IsMiddleButtonPressed ? TerminalMouse.Middle : -1;
+        if (button < 0) return;
+        // With mouse reporting on, a left or middle click goes to the CLI (#484); Ctrl+click on a link still opens it, Shift still selects.
+        if (_reportButton is null && !_selecting && ReportCell(point.Position, e.KeyModifiers) is { } at
+            && !(button == TerminalMouse.Left && e.KeyModifiers == KeyModifiers.Control && TerminalLink.At(_model.Emulator, at.Row, at.Col) is not null))
+        {
+            Report(TerminalMouse.Report(_model.Emulator, button, at.Row, at.Col, e.KeyModifiers));
+            _reportButton = button;
+            _reportedCell = at;
+            if (_anchor is not null) { _anchor = _extent = null; InvalidateVisual(); }
+            e.Pointer.Capture(this);
+            e.Handled = true;
+            return;
+        }
+        if (button != TerminalMouse.Left || _reportButton is not null) return;
         _anchor = _extent = CellAt(point.Position);
         var cell = _anchor.Value;
         _linkPress = e.KeyModifiers == KeyModifiers.Control && IsInsideGrid(point.Position)
@@ -442,15 +491,44 @@ public sealed class TerminalCanvas : Control
     {
         base.OnPointerMoved(e);
         Hover(e.GetPosition(this), e.KeyModifiers);
-        if (!_selecting || _model is null) return;
+        if (_model is null) return;
+        if (!_selecting)
+        {
+            ReportMotion(e.GetPosition(this), e.KeyModifiers);
+            return;
+        }
         if (_linkPress is { } press && ((Vector)(e.GetPosition(this) - press.Position)).Length > 4) _linkPress = null;
         _extent = CellAt(e.GetPosition(this));
         InvalidateVisual();
     }
 
+    /// <summary>A move to a new cell, as a report with the held button at 1002/1003 or without one at 1003 (#484).</summary>
+    private void ReportMotion(Point p, KeyModifiers mods)
+    {
+        var t = _model!.Emulator;
+        if (!TerminalMouse.ReportsMotion(t, _reportButton is not null)) return;
+        // A drag keeps reporting with Shift held and while the pointer is still over the view; only cells inside the grid are named.
+        if ((_reportButton is null ? ReportCell(p, mods) : IsInsideGrid(p) ? ScreenCell(p) : null) is not { } at
+            || at == _reportedCell) return;
+        _reportedCell = at;
+        Report(TerminalMouse.Report(t, _reportButton ?? TerminalMouse.NoButton, at.Row, at.Col, mods, motion: true));
+    }
+
     protected override void OnPointerReleased(PointerReleasedEventArgs e)
     {
         base.OnPointerReleased(e);
+        if (_reportButton is { } button)
+        {
+            if (e.InitialPressMouseButton != (button == TerminalMouse.Left ? MouseButton.Left : MouseButton.Middle)) return;
+            _reportButton = null;
+            e.Pointer.Capture(null);
+            e.Handled = true;
+            // The release goes to the CLI wherever it happens (it saw the press), at the nearest cell of the grid.
+            var at = ScreenCell(e.GetPosition(this));
+            _reportedCell = at;
+            Report(TerminalMouse.Report(_model!.Emulator, button, at.Row, at.Col, e.KeyModifiers, release: true));
+            return;
+        }
         if (!_selecting) return;
         _selecting = false;
         var press = _linkPress;
@@ -471,6 +549,16 @@ public sealed class TerminalCanvas : Control
         }
         // A click without a drag selects nothing.
         if (_anchor == _extent) { _anchor = _extent = null; InvalidateVisual(); }
+    }
+
+    protected override void OnPointerCaptureLost(PointerCaptureLostEventArgs e)
+    {
+        base.OnPointerCaptureLost(e);
+        // A reported press whose release never comes here (the window lost the pointer): release it at the last cell, so the CLI
+        // does not keep a button held and the next click is reported again.
+        if (_reportButton is not { } button) return;
+        _reportButton = null;
+        if (_model is { } model && _reportedCell is { } at) Report(TerminalMouse.Report(model.Emulator, button, at.Row, at.Col, release: true));
     }
 
     protected override void OnPointerEntered(PointerEventArgs e)
