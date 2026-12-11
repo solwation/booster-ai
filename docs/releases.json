@@ -1,6 +1,21 @@
 {
   "releases": [
     {
+      "version": "0.90.1",
+      "date": "2026-12-11",
+      "previous": "0.90.0",
+      "summary": {
+        "sv": "Agent-boxarnas användningsstatistik visar data igen i installerade versioner, även för WSL-agenter.",
+        "en": "Account usage statistics on the agent cards show data again in installed builds, including WSL agents."
+      },
+      "features": [],
+      "changes": [
+        "Write token history requests without reflection in trimmed releases (#462)",
+        "Distinguish unreadable token sources and explain recent account scope (#462)",
+        "Cover account statistics badge routing and Windows WSL reads (#462)"
+      ]
+    },
+    {
       "version": "0.90.0",
       "date": "2026-12-10",
       "previous": "0.88.1",
