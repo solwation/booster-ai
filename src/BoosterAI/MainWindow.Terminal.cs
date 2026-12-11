@@ -114,6 +114,7 @@ public partial class MainWindow
         TerminalPage.LayoutChosen += SetTerminalLayout;
         TerminalPage.FocusedPaneChanged += idx => _focusedPane = Math.Clamp(idx, 0, Math.Max(0, _panes.Count - 1));
         TerminalPage.ViewSizeChanged += OnTerminalViewSizeChanged;
+        TerminalPage.UsageRequested += (tab, from, method, resources) => OpenUsageDetail(tab, from, method, showResourceHistory: resources);
         AddHandler(KeyDownEvent, OnMainPageTabKey, Avalonia.Interactivity.RoutingStrategies.Tunnel);
         Closed += (_, _) =>
         {
@@ -679,10 +680,16 @@ public partial class MainWindow
         _effectiveLayout = TerminalLayout.Single;
         TerminalPage.Show(null, []);
         TerminalPage.IsVisible = false;
-        MainPage.IsVisible = true;
-        LaunchButton.IsDefault = true;
         var back = _terminalReturn;
         _terminalReturn = null;
+        if (_terminalBehindUsage)
+        {
+            // #482: a usage page is shown over it; that page stays and its Tillbaka goes to the main page.
+            DetachTerminalFromUsagePage(back);
+            return;
+        }
+        MainPage.IsVisible = true;
+        LaunchButton.IsDefault = true;
         if (back is not { } r) return;
         ListScroll.Offset = r.Offset;
         Dispatcher.UIThread.Post(() =>

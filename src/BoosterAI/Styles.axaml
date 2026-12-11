@@ -314,6 +314,11 @@
   </Style>
   <!-- #330: the usage column's button keeps only its focus border at the sides, so the bars get the column's width. -->
   <Style Selector="Button.status-peek.usage-cell"><Setter Property="Padding" Value="0,1" /></Style>
+  <!-- #482: the terminal pane header's status dot and usage meters are status buttons too: the 2 px focus border plus a little room
+       (2 px above the dot and none below centre it on the colour stripe as before), and their negative margins keep the content and the
+       header's height exactly where they were. -->
+  <Style Selector="Button.status-peek.pane-status-dot"><Setter Property="Padding" Value="1,2,1,0" /><Setter Property="MinHeight" Value="0" /></Style>
+  <Style Selector="Button.status-peek.terminal-usage"><Setter Property="Padding" Value="0,1" /><Setter Property="MinHeight" Value="0" /></Style>
   <Style Selector="Button.status-peek:focus-visible /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="BorderBrush" Value="{DynamicResource LinkBrush}" />
     <Setter Property="BorderThickness" Value="2" />

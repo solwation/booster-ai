@@ -96,6 +96,11 @@ public partial class TerminalPaneView : UserControl
     internal event Action<TerminalPaneView, TabViewModel>? TurnOffRequested;
     internal event Action<TerminalPaneView, TabViewModel>? OpenInTerminalRequested;
     internal event Action? CloseRequested;
+    /// <summary>
+    /// #482: the header's status dot (resource history: true) or usage meters (false) were clicked or activated with Enter/Space: the
+    /// window opens the usage detail page for the tab as from the main page, with the button and the way it was activated to return to.
+    /// </summary>
+    internal event Action<TerminalPaneView, TabViewModel, StatusPeekButton, NavigationMethod, bool>? UsageRequested;
     internal event Action? ShortcutsRequested;
 
     /// <summary>Binds this pane to <paramref name="model"/> (or null for an empty pane) with active and optional inactive tabs in its picker.</summary>
@@ -210,6 +215,8 @@ public partial class TerminalPaneView : UserControl
         || ReferenceEquals(v, ShellRestart) || ShellRestart.IsVisualAncestorOf(v)
         || ReferenceEquals(v, RestartButton) || RestartButton.IsVisualAncestorOf(v)
         || ReferenceEquals(v, MoreButton) || MoreButton.IsVisualAncestorOf(v)
+        || ReferenceEquals(v, StatusDotHost) || StatusDotHost.IsVisualAncestorOf(v)
+        || ReferenceEquals(v, UsageCell) || UsageCell.IsVisualAncestorOf(v)
         || ReferenceEquals(v, QuestionButton) || QuestionButton.IsVisualAncestorOf(v)
         || ReferenceEquals(v, OpenInTerminal) || OpenInTerminal.IsVisualAncestorOf(v);
 
@@ -255,6 +262,14 @@ public partial class TerminalPaneView : UserControl
     {
         if (ToolTip.GetTip(UsageCell) is ToolTip { Content: StatusPeekView view } && TopLevel.GetTopLevel(this) is { } top)
             view.MaxHeight = Math.Max(100, top.ClientSize.Height - 48);
+    }
+
+    private void OnUsagePeek(object? sender, RoutedEventArgs e)
+    {
+        if (sender is not StatusPeekButton { DataContext: TabViewModel tab } target) return;
+        ToolTip.SetIsOpen(target, false);
+        UsageRequested?.Invoke(this, tab, target, target.ActivatedByKeyboard ? NavigationMethod.Tab : NavigationMethod.Pointer,
+            !target.Classes.Contains("usage-cell"));
     }
 
     private void OnMessagesKey(object? sender, KeyEventArgs e)

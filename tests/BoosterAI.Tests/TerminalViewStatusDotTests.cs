@@ -63,7 +63,7 @@ public sealed class TerminalViewStatusDotTests : IDisposable
 
     private static Dot Read(Control header)
     {
-        var host = header.FindControl<Border>("StatusDotHost")!;
+        var host = header.FindControl<Control>("StatusDotHost")!;
         // An empty pane's hidden host may not have laid out its dot: it then has no arc to read.
         var arc = host.GetVisualDescendants().OfType<Path>().FirstOrDefault(p => p.Classes.Contains("status-spin"));
         return new Dot(host.IsVisible, host.DataContext, AutomationProperties.GetName(host),

@@ -46,6 +46,9 @@ public partial class MainWindow
     /// <summary>Shows <paramref name="tab"/> in the open terminal view with the keyboard in its first open question (#386, #399).</summary>
     internal void OpenQuestionInTerminalView(TabViewModel tab)
     {
+        // #482: a usage page opened over the view gives way to it first.
+        CloseUsageDetail();
+        CloseAccountStatistics();
         if (_effectiveLayout.IsMulti)
         {
             var existing = _panes.FindIndex(m => m?.Tab == tab);

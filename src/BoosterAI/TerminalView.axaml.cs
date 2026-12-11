@@ -93,6 +93,8 @@ public partial class TerminalView : UserControl
     internal event Action<string>? LayoutChosen;
     internal event Action<int>? FocusedPaneChanged;
     internal event Action<Size>? ViewSizeChanged;
+    /// <summary>#482: a pane header's status dot or usage meters asked for the usage detail page (tab, button, activation, resource history).</summary>
+    internal event Action<TabViewModel, StatusPeekButton, NavigationMethod, bool>? UsageRequested;
 
     internal TerminalLayoutSpec EffectiveLayout => _effectiveLayout;
     internal string PreferredLayoutId => _preferredLayoutId;
@@ -130,6 +132,7 @@ public partial class TerminalView : UserControl
         if (models.Count == 0)
         {
             _active = false;
+            _suspended = false;
             _focusedPaneIndex = 0;
             _timer.Interval = Normal;
             _timer.Stop();
@@ -234,6 +237,12 @@ public partial class TerminalView : UserControl
             pane.TurnOffRequested += (_, tab) => TurnOffRequested?.Invoke(tab);
             pane.OpenInTerminalRequested += (_, tab) => OpenInTerminalRequested?.Invoke(tab);
             pane.CloseRequested += () => BackRequested?.Invoke();
+            pane.UsageRequested += (p, tab, from, method, resources) =>
+            {
+                // The pane whose header was used is the one Tillbaka comes back to.
+                if (_effectiveLayout.IsMulti && p.PaneIndex != _focusedPaneIndex) SetFocusedPane(p.PaneIndex, focusKeyboard: false);
+                UsageRequested?.Invoke(tab, from, method, resources);
+            };
             pane.ShortcutsRequested += ToggleShortcuts;
             Grid.SetColumn(pane, slot.Column);
             Grid.SetRow(pane, slot.Row);
@@ -277,10 +286,29 @@ public partial class TerminalView : UserControl
         _inputModels.Clear();
     }
 
+    private bool _suspended;
+
+    /// <summary>
+    /// #482: hidden behind the usage detail page: the panes keep their models, sessions and sizes, and their screens wait (no ticks) until
+    /// the view shows again, when every pane sends its size once more and refreshes at once.
+    /// </summary>
+    internal bool Suspended
+    {
+        get => _suspended;
+        set
+        {
+            if (_suspended == value) return;
+            _suspended = value;
+            if (value) return;
+            ResendSize();
+            Tick();
+        }
+    }
+
     /// <summary>One step of the view's single shared timer: the size while the view owns it, then each mirror (tests call it directly).</summary>
     internal void Tick()
     {
-        if (!_active) return;
+        if (!_active || _suspended) return;
         var anyTyping = false;
         foreach (var pane in _paneViews)
         {

@@ -370,7 +370,7 @@ public sealed class TerminalViewTests : IDisposable
                 {
                     Assert.True(vm.RefreshAccountLimitsAsync(force: true).IsCompletedSuccessfully);
                     Settle(window);
-                    var cell = window.TerminalViewControl.PaneViews[0].FindControl<Border>("UsageCell")!;
+                    var cell = window.TerminalViewControl.PaneViews[0].FindControl<Control>("UsageCell")!;
                     var bars = cell.GetVisualDescendants().OfType<ProgressBar>().ToList();
                     var texts = cell.GetVisualDescendants().OfType<TextBlock>().Where(t => t.Classes.Contains("meter-pct")).Select(t => t.Text ?? "").ToArray();
                     return (window.TerminalModel!.Tab!.HasUsageMeters, cell.IsEffectivelyVisible, bars.Select(b => b.Value).ToArray(), texts,

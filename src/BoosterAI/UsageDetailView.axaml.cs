@@ -75,4 +75,8 @@ public partial class UsageDetailView : UserControl
         Scroll.Offset = default;
         BackButton.Focus(method == NavigationMethod.Tab ? NavigationMethod.Tab : NavigationMethod.Unspecified);
     }
+
+    /// <summary>#482: Tillbaka's tooltip names where it goes: the terminal view when the page was opened over it, else the main page.</summary>
+    internal void SetBackTarget(bool terminalView) =>
+        ToolTip.SetTip(BackButton, Loc.Get(terminalView ? "usage.detail.back.terminal.tip" : "usage.detail.back.tip"));
 }

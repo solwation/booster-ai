@@ -12,16 +12,18 @@
         <StackPanel Spacing="3">
           <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto,Auto,Auto">
             <!-- #432: the shown tab's status dot with its working arc (CPU blue, memory orange, GPU purple, #322, #335), far left, as at the
-                 tab's row in the main window: the same StatusDotView, readings, accessible name and status tooltip. Hidden in an empty pane. -->
-            <Border x:Name="StatusDotHost" Grid.Column="0" Classes="pane-status-dot" x:DataType="local:TabViewModel" DataContext="{Binding Tab}"
-                    Background="Transparent" Margin="0,0,6,0" VerticalAlignment="Center"
+                 tab's row in the main window: the same StatusDotView, readings, accessible name and status tooltip. Hidden in an empty pane.
+                 #482: a click, Enter or Space opens the same usage detail page with resource history as the main page's status does. -->
+            <local:StatusPeekButton x:Name="StatusDotHost" Grid.Column="0" Classes="status-peek pane-status-dot" x:DataType="local:TabViewModel" DataContext="{Binding Tab}"
+                    Margin="-3,0,3,0" VerticalAlignment="Center" Cursor="Hand" Click="OnUsagePeek"
                     IsVisible="{Binding HasStatus, FallbackValue=False}" AutomationProperties.Name="{Binding StatusActionName, FallbackValue=''}"
+                    AutomationProperties.HelpText="{local:T resource.history.status.help}"
                     ToolTip.ToolTipOpening="OnStatusTipOpening">
               <ToolTip.Tip>
                 <ToolTip Classes="output"><local:StatusPeekView /></ToolTip>
               </ToolTip.Tip>
               <local:StatusDotView x:Name="StatusDot" />
-            </Border>
+            </local:StatusPeekButton>
             <Border x:Name="TitleColor" Grid.Column="1" Width="4" Height="20" Margin="0,0,6,0" VerticalAlignment="Center"
                     CornerRadius="{StaticResource RadiusSmall}" Background="{Binding Tab.GroupColorBrush, FallbackValue=Transparent}" />
             <ComboBox x:Name="TabSwitch" Grid.Column="2" Classes="pane-tab-switch quiet" Margin="0,0,6,0"
@@ -109,18 +111,20 @@
               <Path Data="{StaticResource RestartIcon}" />
             </Button>
 
-            <!-- Mini usage meters with StatusPeekView tooltip on hover; hidden cleanly when narrow or without known meters. -->
+            <!-- Mini usage meters with StatusPeekView tooltip on hover; hidden cleanly when narrow or without known meters.
+                 #482: a click, Enter or Space opens the usage detail page at its quota part, as the main page's usage column does. -->
             <Panel x:Name="UsageSlot" Grid.Column="5" Classes="pane-usage-slot">
-              <Border x:Name="UsageCell" x:DataType="local:TabViewModel" DataContext="{Binding Tab}" Classes="terminal-usage"
-                      Width="92" Margin="6,0,0,0" VerticalAlignment="Center" Background="Transparent"
+              <local:StatusPeekButton x:Name="UsageCell" x:DataType="local:TabViewModel" DataContext="{Binding Tab}" Classes="status-peek usage-cell terminal-usage"
+                      Width="96" Margin="4,-3,-2,-3" VerticalAlignment="Center" Cursor="Hand" Click="OnUsagePeek"
                       IsVisible="{Binding HasUsageMeters, FallbackValue=False}"
                       AutomationProperties.Name="{Binding SelectedAgentChoice.MeterName, FallbackValue=''}"
+                      AutomationProperties.HelpText="{local:T usage.cell.help}"
                       ToolTip.ToolTipOpening="OnUsageTipOpening">
                 <ToolTip.Tip>
                   <ToolTip Classes="output"><local:StatusPeekView /></ToolTip>
                 </ToolTip.Tip>
                 <local:QuotaMetersView />
-              </Border>
+              </local:StatusPeekButton>
             </Panel>
             <!-- #433: ⋮ More actions, far right of the header: a menu with Rensa and Sammanfatta (#390, #398, #422; same rules, tooltips and
                  wait-until-idle question as the former segmented control) and Stäng av. Enter, Space or Alt+Down opens it, arrows move, Esc closes it. -->
