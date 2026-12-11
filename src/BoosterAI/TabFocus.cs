@@ -206,9 +206,16 @@ public sealed partial class MainViewModel
     private SynchronizationContext? _uiContext;
     private readonly Dictionary<string, TabLogWatcher> _logWatchers = new(StringComparer.Ordinal);
 
+    /// <summary>
+    /// Off only in tests of the poll alone: without a UI thread the watcher's readings run on pool threads, concurrently with
+    /// the poll's, and a test cannot tell which of the two set a row (#480).
+    /// </summary>
+    internal bool WatchTabLogs { get; set; } = true;
+
     /// <summary>Starts watching the logs of every session a row belongs to (once per session directory); called by the poll.</summary>
     internal void EnsureLogWatchers(IEnumerable<TabSession> sessions)
     {
+        if (!WatchTabLogs) return;
         _uiContext ??= SynchronizationContext.Current;
         foreach (var session in sessions)
         {

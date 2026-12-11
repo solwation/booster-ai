@@ -166,6 +166,10 @@ public sealed class TabFocusTests : IDisposable
     {
         if (!OperatingSystem.IsLinux()) return;
         var (vm, rows) = Setup();
+        // The poll alone: the log watcher would apply the same appends on pool threads while the poll runs, and a reading
+        // it applied mid-poll keeps the poll from picking (newerFastReading), so the asserts would race it (#480).
+        // AnAppendedFocusReportMarksTheRowWithoutAPoll covers the watcher; this test covers what the poll reads.
+        vm.WatchTabLogs = false;
         var pid = Environment.ProcessId;
         var start = TabStatus.ParseProcStartTime(File.ReadAllText($"/proc/{pid}/stat"))!.Value;
         string Log(TabViewModel row) => Path.Combine(row.Session!.Directory, row.Track!.Id + ".log");
@@ -176,16 +180,20 @@ public sealed class TabFocusTests : IDisposable
         }
         async Task Poll() { vm.Poll(); await vm.PollTask; }
 
-        await Poll();
-        Assert.All(rows, r => Assert.False(r.IsActiveTab));
-        File.AppendAllText(Log(rows[0]), "100 focus-in\n");
-        File.AppendAllText(Log(rows[1]), "200 focus-in\n");
-        await Poll();
-        Assert.False(rows[0].IsActiveTab);
-        Assert.True(rows[1].IsActiveTab);
-        File.AppendAllText(Log(rows[1]), "5000 focus-out\n");
-        await Poll();
-        Assert.All(rows, r => Assert.False(r.IsActiveTab));
+        try
+        {
+            await Poll();
+            Assert.All(rows, r => Assert.False(r.IsActiveTab));
+            File.AppendAllText(Log(rows[0]), "100 focus-in\n");
+            File.AppendAllText(Log(rows[1]), "200 focus-in\n");
+            await Poll();
+            Assert.False(rows[0].IsActiveTab);
+            Assert.True(rows[1].IsActiveTab);
+            File.AppendAllText(Log(rows[1]), "5000 focus-out\n");
+            await Poll();
+            Assert.All(rows, r => Assert.False(r.IsActiveTab));
+        }
+        finally { vm.Dispose(); }
     }
 
     private static bool Wait(Func<bool> done, int ms = 5000)
