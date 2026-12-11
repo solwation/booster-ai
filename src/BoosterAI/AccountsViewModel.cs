@@ -857,6 +857,36 @@ public sealed partial class MainViewModel
         Dispatcher.UIThread.RunJobs();
     }
 
+    /// <summary>
+    /// Screenshots (--fake-usage-today, #474): for every claude and codex account with a known level, an invented reading 20 minutes
+    /// before local midnight, so the start page's model gauges show today's part: the 5 h window then belonged to an earlier window (all
+    /// of it is today's), the week, Fable and spend limit were 18, 12 and 9 points lower with the same reset times. agy keeps no history,
+    /// so its box shows the plain meters. Memory only; nothing is written.
+    /// </summary>
+    internal void ShowSampleUsageToday()
+    {
+        var now = LimitsClock();
+        var midnight = TodayUsage.Midnight(now);
+        var t = midnight.AddMinutes(-20).ToUnixTimeSeconds();
+        foreach (var cli in new[] { "claude", "codex" })
+        {
+            if (AccountsEditor(cli) is not { } editor) continue;
+            foreach (var key in editor.Rows.Select(r => r.Key).ToList())
+            {
+                var limits = SelectedLimits(editor, cli, key, includeFable: cli == "claude").AsOf(now);
+                if (UsageSample.From(limits) is not { } current) continue;
+                static double? Less(double? level, double by) => level is { } l ? Math.Max(0, l - by) : null;
+                var before = current with
+                {
+                    T = t, S = current.S is null ? null : 40, Sr = current.S is null ? null : t + 30 * 60,
+                    W = Less(current.W, 18), F = Less(current.F, 12), P = Less(current.P, 9),
+                };
+                UsageHistory.Set(cli, key, new UsageSeries { Samples = [before, current with { T = Math.Max(t + 60, now.ToUnixTimeSeconds() - 120) }] });
+            }
+        }
+        RefreshModelGauges();
+    }
+
     private static UsageSeries SampleUsage(UsageSample last, double level, long reset, double week, DateTimeOffset now)
     {
         const long Step = 600, Hour = 3600;

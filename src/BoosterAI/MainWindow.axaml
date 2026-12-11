@@ -670,7 +670,7 @@
     <!-- #431, #439: one box per available agent and account, laid out like the Agent list's entry (#326) but larger: the agent's
          icon and name, the account label when the tabs use more than one account of that agent, then one line per known quota (5 h,
          week, Fable, spend, credit limits) with its label, a meter and the used share: from 80 % in the warning colour, a used-up
-         window on credits in the calmer credits colour (#293, #428); the reset time under the meter (#471, wrapping in a narrow box) and
+         window on credits in the calmer credits colour (#293, #428), and today's part as the meter's last segment in its own colour (#474); the reset time under the meter (#471, wrapping in a narrow box) and
          in the line's tooltip. The box with the least used has the Agent list's "Minst använt" marker. An account without a known level says "Plangräns: Okänd", never 0 %.
          GaugeBoxPanel shares the width evenly. Hidden by Settings → Appearance (AppConfig.ShowModelGauges). -->
     <ItemsControl x:Name="ModelGaugeRow" ItemsSource="{Binding ModelGaugeItems}" IsVisible="{Binding HasModelGauges}"
@@ -711,12 +711,20 @@
                         <ColumnDefinition Width="Auto" />
                       </Grid.ColumnDefinitions>
                       <TextBlock Grid.Column="0" Classes="body-small muted" Text="{Binding Label}" VerticalAlignment="Center" Margin="0,0,12,0" />
-                      <ProgressBar Grid.Column="1" Classes="limit-meter gauge-meter" Classes.warn="{Binding Warn}" Classes.credits="{Binding Credits}"
-                                   Value="{Binding Used}" Minimum="0" Maximum="100" VerticalAlignment="Center" />
+                      <!-- #474: with a today share the meter is the whole level in the today colour, and the share already used at
+                           midnight is drawn over it in the usual colour, so the last segment is today's; text beside the
+                           percentage would squeeze the meter, so "idag +18 % · " leads the reset line under it in the same colour. -->
+                      <Grid Grid.Column="1" VerticalAlignment="Center">
+                        <ProgressBar Classes="limit-meter gauge-meter" Classes.warn="{Binding Warn}" Classes.credits="{Binding Credits}"
+                                     Classes.today="{Binding HasToday}" Value="{Binding Used}" Minimum="0" Maximum="100" />
+                        <ProgressBar Classes="limit-meter gauge-before" Classes.warn="{Binding Warn}" Classes.credits="{Binding Credits}"
+                                     IsVisible="{Binding HasToday}" IsHitTestVisible="False" Background="Transparent"
+                                     Value="{Binding Before}" Minimum="0" Maximum="100" />
+                      </Grid>
                       <TextBlock Grid.Column="2" Classes="body-small gauge-pct" Classes.warn="{Binding Warn}" Classes.credits="{Binding Credits}"
                                  Text="{Binding PercentText}" VerticalAlignment="Center" />
-                      <TextBlock Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Classes="caption muted gauge-reset" Text="{Binding ResetText}"
-                                 IsVisible="{Binding HasReset}" TextWrapping="Wrap" Margin="0,2,0,0" />
+                      <TextBlock Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Classes="caption muted gauge-reset" IsVisible="{Binding HasCaption}"
+                                 TextWrapping="Wrap" Margin="0,2,0,0"><Run Classes="gauge-today" Classes.warn="{Binding Warn}" Text="{Binding TodayCaption}" /><Run Text="{Binding ResetText}" /></TextBlock>
                     </Grid>
                   </DataTemplate>
                 </ItemsControl.ItemTemplate>

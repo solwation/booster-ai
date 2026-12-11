@@ -802,6 +802,20 @@
   <Style Selector="ProgressBar.limit-meter.unknown"><Setter Property="Opacity" Value="0.45" /></Style>
   <!-- #231: a window the agent does not have is not drawn; it keeps its place so the other meter stays where it is. -->
   <Style Selector="ProgressBar.limit-meter.absent"><Setter Property="Opacity" Value="0" /></Style>
+  <!-- #474: today's part of a gauge (see MainWindow's gauge card): the meter's last segment and its "idag +18 %" under the meter in their own colour,
+       a deeper orange beside the warning colour from 80 % (after the warn and credits styles, so they win over them); the segment before it is the meter drawn over it, without a track. -->
+  <Style Selector="ProgressBar.gauge-before">
+    <Setter Property="Height" Value="7" />
+    <Setter Property="MinHeight" Value="7" />
+    <Setter Property="MinWidth" Value="0" />
+  </Style>
+  <Style Selector="ProgressBar.limit-meter.gauge-meter.today"><Setter Property="Foreground" Value="{DynamicResource UsageTodayBrush}" /></Style>
+  <Style Selector="ProgressBar.limit-meter.gauge-meter.today.warn"><Setter Property="Foreground" Value="{DynamicResource UsageTodayWarnBrush}" /></Style>
+  <Style Selector="Run.gauge-today">
+    <Setter Property="Foreground" Value="{DynamicResource UsageTodayTextBrush}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+  <Style Selector="Run.gauge-today.warn"><Setter Property="Foreground" Value="{DynamicResource UsageTodayWarnTextBrush}" /></Style>
   <!-- #313: a meter line's window icon and percentage; the percentage has room for "100 %" and ends on the usage cell's right edge. -->
   <Style Selector="Grid.meter-line"><Setter Property="Background" Value="Transparent" /></Style>
   <Style Selector="Grid.meter-line.absent"><Setter Property="IsVisible" Value="False" /></Style>

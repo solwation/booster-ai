@@ -297,15 +297,17 @@ public sealed class ModelGaugeTests : IDisposable
                 var box = vm.ModelGaugeItems[0];
                 var line = box.Lines[0];
                 var reset = cards[0].GetVisualDescendants().OfType<TextBlock>().First(t => t.Classes.Contains("gauge-reset"));
-                var before = reset.Text;
+                // #474: the line is runs (today's part, then the reset time); without history only the reset time has text.
+                string Shown() => string.Concat(reset.Inlines!.OfType<Avalonia.Controls.Documents.Run>().Select(r => r.Text));
+                var before = Shown();
                 cards[0].Focus(NavigationMethod.Tab);
 
                 now = now.AddMinutes(1);
                 vm.RefreshModelGauges();
                 Dispatcher.UIThread.RunJobs();
 
-                Assert.NotEqual(before, reset.Text); // counted down in place
-                Assert.Equal(line.ResetText, reset.Text);
+                Assert.NotEqual(before, Shown()); // counted down in place
+                Assert.Equal(line.ResetText, Shown());
                 Assert.Same(box, vm.ModelGaugeItems[0]);
                 Assert.Same(line, box.Lines[0]);
                 Assert.Equal(cards, Cards());
@@ -333,6 +335,101 @@ public sealed class ModelGaugeTests : IDisposable
         Assert.True(result.Stays);
         Assert.True(result.Opened);
         Assert.Equal(result.Expected, result.Agent);
+    }
+
+    // #474: today's part of a quota, from the usage history's reading before local midnight.
+    private static readonly DateTimeOffset Midnight = new(2026, 12, 9, 0, 0, 0, TimeSpan.Zero);
+    private static readonly long WeekReset = Now.AddDays(3).ToUnixTimeSeconds();
+    private static UsageSample Week(DateTimeOffset at, double used, long? reset = null) => new(at.ToUnixTimeSeconds(), W: used, Wr: reset ?? WeekReset);
+
+    [Fact]
+    public void TodaysShareIsTheRiseSinceTheLastReadingBeforeMidnight()
+    {
+        UsageSample[] samples = [Week(Midnight.AddHours(-6), 30), Week(Midnight.AddMinutes(-20), 44), Week(Midnight.AddHours(2), 50)];
+        Assert.Equal(18, TodayUsage.Share(samples, UsageKind.Week, 62, WeekReset, Now, Midnight));
+        // A reset time that moved a little but has not passed is the same window.
+        Assert.Equal(18, TodayUsage.Share(samples, UsageKind.Week, 62, WeekReset + 30, Now, Midnight));
+        // Nothing used today: an honest +0, never more than the level, never negative.
+        Assert.Equal(0, TodayUsage.Share(samples, UsageKind.Week, 44, WeekReset, Now, Midnight));
+        // Readings without this window do not count as its level at midnight.
+        Assert.Equal(18, TodayUsage.Share([.. samples, new UsageSample(Midnight.AddMinutes(-5).ToUnixTimeSeconds(), S: 10, Sr: 1)], UsageKind.Week, 62, WeekReset, Now, Midnight));
+    }
+
+    [Fact]
+    public void AWindowThatResetDuringTheDayIsAllToday()
+    {
+        // The 5 h window read before midnight reset at 02:00: everything in the current window was used today.
+        var before = new UsageSample(Midnight.AddMinutes(-30).ToUnixTimeSeconds(), S: 70, Sr: Midnight.AddHours(2).ToUnixTimeSeconds());
+        Assert.Equal(23, TodayUsage.Share([before], UsageKind.Session, 23, Now.AddHours(3).ToUnixTimeSeconds(), Now, Midnight));
+        // The week reset during the day too: the whole level, even below the level at midnight.
+        Assert.Equal(5, TodayUsage.Share([Week(Midnight.AddMinutes(-10), 90, Midnight.AddHours(8).ToUnixTimeSeconds())], UsageKind.Week, 5,
+            Now.AddDays(7).ToUnixTimeSeconds(), Now, Midnight));
+        // A spend limit without reset times: a fall in the level is a reset.
+        Assert.Equal(4, TodayUsage.Share([new UsageSample(Midnight.AddHours(-1).ToUnixTimeSeconds(), P: 60)], UsageKind.Spend, 4, null, Now, Midnight));
+    }
+
+    [Fact]
+    public void WithoutAReadingFromBeforeMidnightThereIsNoTodayShare()
+    {
+        Assert.Null(TodayUsage.Share(null, UsageKind.Week, 62, WeekReset, Now, Midnight));
+        Assert.Null(TodayUsage.Share([], UsageKind.Week, 62, WeekReset, Now, Midnight));
+        // Only readings from today: what midnight looked like is unknown.
+        Assert.Null(TodayUsage.Share([Week(Midnight.AddHours(1), 50)], UsageKind.Week, 62, WeekReset, Now, Midnight));
+        // A reading days old does not say what midnight looked like either.
+        Assert.Null(TodayUsage.Share([Week(Midnight.AddDays(-3), 20)], UsageKind.Week, 62, WeekReset, Now, Midnight));
+        // A reading of another window does not count.
+        Assert.Null(TodayUsage.Share([Week(Midnight.AddHours(-1), 20)], UsageKind.Session, 30, null, Now, Midnight));
+    }
+
+    [Fact]
+    public void ALineWithATodayShareNamesItInTextTooltipAndName()
+    {
+        var source = Source("claude", "", "", Row("5 h", 37), Row("Vecka", 62)) with { Today = new Dictionary<string, double> { ["Vecka"] = 18 } };
+        var lines = Assert.Single(ModelGauges.Build([source])).Lines;
+        var plain = lines[0];
+        Assert.False(plain.HasToday);
+        Assert.Equal("", plain.TodayCaption);
+        Assert.DoesNotContain("idag", plain.Name + plain.Tip); // without history the row is as before
+        var week = lines[1];
+        Assert.True(week.HasToday);
+        Assert.Equal(44, week.Before);
+        Assert.Equal("62 %", week.PercentText);
+        Assert.Equal("idag +18 % · ", week.TodayCaption);
+        Assert.StartsWith("Vecka: 62 % använt (idag +18 %) · återställs", week.Tip);
+        Assert.EndsWith(", idag +18 %", week.Name);
+        Loc.Use("en");
+        var english = Assert.Single(ModelGauges.Build([Source("claude", "", "", Row("Week", 62)) with { Today = new Dictionary<string, double> { ["Week"] = 18 } }])).Lines[0];
+        Assert.StartsWith("Week: 62% used (today +18%) · resets", english.Tip);
+        Assert.Equal("today +18% · ", english.TodayCaption);
+        Loc.Use("sv");
+
+        // A changed today share is a changed reading, taken over in place (#473).
+        var fresh = Assert.Single(ModelGauges.Build([source with { Today = new Dictionary<string, double> { ["Vecka"] = 20 } }])).Lines[1];
+        Assert.NotEqual(week, fresh);
+        var changed = new List<string?>();
+        week.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+        week.Take(fresh);
+        Assert.Equal(20, week.Today);
+        Assert.Contains(nameof(ModelGaugeLine.Before), changed);
+        Assert.Contains(nameof(ModelGaugeLine.TodayCaption), changed);
+    }
+
+    [Fact]
+    public void TheMainViewModelTakesTodaysShareFromTheAccountsHistory()
+    {
+        var vm = Sample();
+        vm.ShowSampleLimitsForAll();
+        Dispatcher.UIThread.RunJobs();
+        vm.RefreshModelGauges();
+        Assert.DoesNotContain(vm.ModelGaugeItems.SelectMany(b => b.Lines), l => l.HasToday); // no history yet
+
+        vm.ShowSampleUsageToday();
+        var claude = vm.ModelGaugeItems.First(b => b.Agent == "claude");
+        var session = claude.Lines.Single(l => l.Label == "5 h");
+        Assert.Equal(session.Used, session.Today); // the 5 h window reset since midnight: all today
+        Assert.Equal(18, claude.Lines.Single(l => l.Label == "Vecka").Today);
+        Assert.Equal(12, claude.Lines.Single(l => l.Label == "Fable").Today);
+        Assert.All(vm.ModelGaugeItems.Single(b => b.Agent == "agy").Lines, l => Assert.False(l.HasToday)); // no history: as before
     }
 
     [Fact]

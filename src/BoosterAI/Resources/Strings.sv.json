@@ -473,6 +473,8 @@
   "settings.modelGauges.tip": "Rutor under fliklistan, en per agent och konto som flikarna använder, med dess kvoter (5 h, vecka, Fable, krediter). Rutan med minst använt markeras. Rutorna döljs när fönstret är för lågt.",
   "modelGauges.name": "Modellmätare",
   "modelGauges.account": "Konto: {0}",
+  "modelGauges.today": "idag +{0} %",
+  "modelGauges.today.short": "(idag +{0} %)",
   "settings.tabLogo.tip": "Visa BoosterAI-logotypen kort i varje flik när agenten startar, startas om eller fortsätter. Den visas inte vid Kör en gång.",
   "settings.mainZoomAuto": "Anpassa fönstrets zoom efter skärmen",
   "settings.mainZoomAuto.tip": "Zoomar ut huvudfönstret på en skärm med glesare pixlar än den tätaste anslutna skärmen, så att texten får ungefär samma storlek (som mest ned till 67 %). Din egen zoom (Ctrl +/−/0) gäller ovanpå.",

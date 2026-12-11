@@ -473,6 +473,8 @@
   "settings.modelGauges.tip": "Boxes under the tab list, one per agent and account the tabs use, with its quotas (5 h, week, Fable, credits). The box with the least used is marked. The boxes are hidden when the window is too short.",
   "modelGauges.name": "Model gauges",
   "modelGauges.account": "Account: {0}",
+  "modelGauges.today": "today +{0}%",
+  "modelGauges.today.short": "(today +{0}%)",
   "settings.tabLogo.tip": "Briefly show the BoosterAI logo in each tab when its agent starts, restarts or continues. Not shown for Run once.",
   "settings.mainZoomAuto": "Adjust the window zoom to the screen",
   "settings.mainZoomAuto.tip": "Zooms the main window out on a screen with sparser pixels than the densest connected screen, so text keeps about the same size (down to 67% at most). Your own zoom (Ctrl +/−/0) applies on top.",

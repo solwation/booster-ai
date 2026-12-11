@@ -1,0 +1,56 @@
+{
+ "Language": "sv",
+ "ProjectSearchRoot": "/home/me/Projects",
+ "DefaultAccountNames": {
+  "claude": "Private"
+ },
+ "Accounts": [
+  {
+   "Id": "claude-work",
+   "Agent": "claude",
+   "Name": "Work",
+   "Directory": "~/.claude-work"
+  }
+ ],
+ "Tabs": [
+  {
+   "Name": "Atlas",
+   "Directory": "/srv/atlas",
+   "Llm": "claude",
+   "Orkester": true,
+   "Enabled": true,
+   "SubTabs": [
+    {
+     "Name": "Atlas-api",
+     "Llm": "codex",
+     "Command": "/review",
+     "CommandArgs": "main"
+    },
+    {
+     "Name": "Atlas-tests",
+     "Llm": "agy"
+    }
+   ],
+   "Model": "claude-opus-5-5"
+  },
+  {
+   "Name": "Boreal",
+   "Directory": "/srv/boreal",
+   "Llm": "codex",
+   "Enabled": true
+  },
+  {
+   "Name": "Cirrus",
+   "Directory": "/srv/cirrus",
+   "Llm": "claude",
+   "Account": "claude-work",
+   "Enabled": true
+  },
+  {
+   "Name": "Delta",
+   "Directory": "/srv/delta",
+   "Llm": "agy",
+   "Enabled": true
+  }
+ ]
+}
