@@ -248,6 +248,9 @@ public sealed class TerminalPanePickerTests : IDisposable
         Assert.True(cirrusStartingOrRunning);
     }
 
+    /// <summary>Upper bound for shell start/exit; generous because parallel test runs can starve them (#480).</summary>
+    private static readonly TimeSpan ShellWait = TimeSpan.FromSeconds(30);
+
     [LinuxFact]
     public void ReplacingRestartingAndClosingShellPanesReapsTheirSessions()
     {
@@ -270,33 +273,42 @@ public sealed class TerminalPanePickerTests : IDisposable
                     var model = window.TerminalPaneModels[slot]!;
                     model.Send(" unset HISTFILE; printf '\\nPANE_%d\\n' \"$$\"\r");
                     System.Text.RegularExpressions.Match? match = null;
-                    Assert.True(SpinWait.SpinUntil(() =>
+                    // A login shell under CPU load can take many seconds to start (#480): poll for the marker with a
+                    // generous bound instead of busy-spinning against a tight one.
+                    var clock = System.Diagnostics.Stopwatch.StartNew();
+                    while (true)
                     {
                         model.Poll();
                         match = System.Text.RegularExpressions.Regex.Match(model.Emulator.ScreenText(), @"PANE_(\d+)");
-                        return match.Success;
-                    }, 5000));
+                        if (match.Success) break;
+                        Assert.True(clock.Elapsed < ShellWait, $"slot {slot}: no shell marker within {ShellWait}");
+                        Thread.Sleep(20);
+                    }
                     var process = System.Diagnostics.Process.GetProcessById(int.Parse(match!.Groups[1].Value));
                     shells.Add(process);
                     return process;
                 }
+                // Disposing a session has its shell SIGKILLed before returning (by the relay, or a tree kill after it);
+                // the wait only covers the reaping becoming visible on a loaded machine, so a leaked shell still fails.
+                static void Reaped(System.Diagnostics.Process shell, string which) =>
+                    Assert.True(shell.WaitForExit(ShellWait), $"{which} shell {shell.Id} still running after {ShellWait}");
                 ChooseShell(1);
                 var first = TrackShell(1);
                 var restart = window.TerminalViewControl.PaneViews[1].FindControl<Button>("ShellRestart")!;
                 restart.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
                 var second = TrackShell(1);
-                Assert.True(first.WaitForExit(3000));
+                Reaped(first, "first");
                 window.TerminalViewControl.SetFocusedPane(0);
                 window.SetTerminalLayout(TerminalLayout.SingleId);
-                Assert.True(second.WaitForExit(3000));
+                Reaped(second, "second");
                 ChooseShell(0);
                 var third = TrackShell(0);
                 window.SwitchPaneTab(0, vm.Tabs[0]);
-                Assert.True(third.WaitForExit(3000));
+                Reaped(third, "third");
                 ChooseShell(0);
                 var fourth = TrackShell(0);
                 window.CloseTerminalView();
-                Assert.True(fourth.WaitForExit(3000));
+                Reaped(fourth, "fourth");
             }
             finally
             {

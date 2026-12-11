@@ -78,18 +78,23 @@ internal sealed class WslUpdateSteps : IWslUpdateSteps
     }
 
     // Injectable process transport lets tests exercise real pipes with harmless local scripts only.
-    internal static async Task<WslCommandResult> RunProcessAsync(ProcessStartInfo info, TimeSpan timeout, CancellationToken cancellation, Action<string, bool> output)
+    // The time provider drives the deadline so tests can expire it at a chosen point instead of racing a wall clock.
+    internal static async Task<WslCommandResult> RunProcessAsync(ProcessStartInfo info, TimeSpan timeout, CancellationToken cancellation, Action<string, bool> output, TimeProvider? time = null)
     {
         var clock = Stopwatch.StartNew();
         var captured = new MaintenanceOutput();
-        using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
-        limit.CancelAfter(timeout);
+        using var deadline = new CancellationTokenSource(timeout, time ?? TimeProvider.System);
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellation, deadline.Token);
+        // Readers are not stopped by the deadline: text the process wrote before it is still in the pipe and is
+        // read after the kill. Only a descendant that escaped the kill and keeps the pipe open ends them early.
+        using var reads = new CancellationTokenSource();
         Process? process = null;
         Task stdout = Task.CompletedTask, stderr = Task.CompletedTask;
+        var timedOut = false; var exit = -1; string? failure = null;
         async Task Drain(StreamReader reader, bool error)
         {
             var chars = new char[4096];
-            while (await reader.ReadAsync(chars.AsMemory(), limit.Token).ConfigureAwait(false) is var length && length > 0)
+            while (await reader.ReadAsync(chars.AsMemory(), reads.Token).ConfigureAwait(false) is var length && length > 0)
             {
                 var chunk = new string(chars, 0, length);
                 captured.Append(chunk, error); output(chunk, error);
@@ -103,17 +108,14 @@ internal sealed class WslUpdateSteps : IWslUpdateSteps
             stdout = Drain(process.StandardOutput, false);
             stderr = Drain(process.StandardError, true);
             await process.WaitForExitAsync(limit.Token).ConfigureAwait(false);
-            await Task.WhenAll(stdout, stderr).ConfigureAwait(false);
-            return new(true, false, process.ExitCode, captured.Snapshot().Trim(), clock.Elapsed);
+            await Task.WhenAll(stdout, stderr).WaitAsync(limit.Token).ConfigureAwait(false);
+            exit = process.ExitCode;
         }
-        catch (OperationCanceledException) when (!cancellation.IsCancellationRequested)
-        { return new(true, true, -1, captured.Snapshot().Trim(), clock.Elapsed); }
-        catch (Exception e) when (e is System.ComponentModel.Win32Exception or IOException or InvalidOperationException)
-        { return new(process is not null, false, -1, captured.Snapshot() + "\n" + e.Message, clock.Elapsed); }
+        catch (OperationCanceledException) when (!cancellation.IsCancellationRequested) { timedOut = true; }
+        catch (Exception e) when (e is System.ComponentModel.Win32Exception or IOException or InvalidOperationException) { failure = e.Message; }
         finally
         {
-            // Cancel and join both pipe readers before disposing the process, including timeout/teardown paths.
-            limit.Cancel();
+            // Kill, then join both pipe readers before disposing the process, including timeout/cancellation paths.
             if (process is not null)
             {
                 try
@@ -121,10 +123,20 @@ internal sealed class WslUpdateSteps : IWslUpdateSteps
                     if (!process.HasExited) { process.Kill(entireProcessTree: true); await process.WaitForExitAsync(CancellationToken.None).ConfigureAwait(false); }
                 }
                 catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException) { }
+                try { await Task.WhenAll(stdout, stderr).WaitAsync(DrainGrace).ConfigureAwait(false); }
+                catch (Exception e) when (e is TimeoutException or OperationCanceledException or IOException or ObjectDisposedException) { }
+                reads.Cancel();
                 try { await Task.WhenAll(stdout, stderr).ConfigureAwait(false); }
                 catch (Exception e) when (e is OperationCanceledException or IOException or ObjectDisposedException) { }
                 process.Dispose();
             }
         }
+        // The snapshot is taken after the readers are joined, so a timeout keeps everything written before it.
+        return failure is not null
+            ? new(process is not null, false, -1, captured.Snapshot() + "\n" + failure, clock.Elapsed)
+            : new(true, timedOut, exit, captured.Snapshot().Trim(), clock.Elapsed);
     }
+
+    /// <summary>How long a killed process's pipes may stay open (held by an escaped descendant) before reading stops.</summary>
+    internal static readonly TimeSpan DrainGrace = TimeSpan.FromSeconds(2);
 }

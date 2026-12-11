@@ -1,4 +1,6 @@
 using System.Diagnostics;
+using System.Text;
+using System.Text.RegularExpressions;
 using BoosterAI;
 using Xunit;
 
@@ -159,14 +161,71 @@ public sealed class MaintenanceProgressTests
         foreach (var cancel in new[] { false, true })
         {
             int pid = 0;
+            var time = new ManualDeadline();
             using var stop = new CancellationTokenSource();
-            var info = Prerequisites.Hidden("/bin/sh", ["-c", "printf '%s\\n' \"$$\"; printf 'useful error' >&2; exec sleep 30"]);
+            // The error text is written before the pid line, so once the pid is read it is already in the stderr pipe,
+            // whether or not its reader has caught up. The deadline (or cancellation) fires exactly then, not on a wall
+            // clock that a loaded machine can outrun before the shell has even started (#480).
+            var info = Prerequisites.Hidden("/bin/sh", ["-c", "printf 'useful error' >&2; printf '%s\\n' \"$$\"; exec sleep 30"]);
             var run = WslUpdateSteps.RunProcessAsync(info, TimeSpan.FromMilliseconds(700), stop.Token, (text, error) =>
-            { if (!error && int.TryParse(text.Trim(), out var parsed)) { pid = parsed; if (cancel) stop.Cancel(); } });
+            {
+                if (error || !int.TryParse(text.Trim(), out var parsed)) return;
+                pid = parsed;
+                if (cancel) stop.Cancel(); else time.Expire();
+            }, time);
             if (cancel) await Assert.ThrowsAnyAsync<OperationCanceledException>(() => run);
             else { var result = await run; Assert.True(result.TimedOut); Assert.Contains("useful error", result.Output); }
             Assert.True(pid > 0);
             Assert.Throws<ArgumentException>(() => Process.GetProcessById(pid));
+        }
+    }
+
+    [LinuxFact(LinuxOnly.Behaviour)]
+    public async Task AnEscapedDescendantHoldingThePipesDelaysATimeoutOnlyByTheDrainGrace()
+    {
+        // The orphaned sleep is outside the killed tree and keeps both pipes open, so the readers never see EOF.
+        var time = new ManualDeadline(); var seen = new StringBuilder(); var orphan = 0;
+        var info = Prerequisites.Hidden("/bin/sh", ["-c", "(sleep 30 & echo \"orphan $!\"); echo ready; exec sleep 30"]);
+        try
+        {
+            var clock = Stopwatch.StartNew();
+            var result = await WslUpdateSteps.RunProcessAsync(info, TimeSpan.FromMinutes(1), CancellationToken.None, (text, error) =>
+            {
+                if (error) return;
+                lock (seen)
+                {
+                    var all = seen.Append(text).ToString();
+                    if (Regex.Match(all, @"orphan (\d+)\n") is { Success: true } match) orphan = int.Parse(match.Groups[1].Value);
+                    if (all.Contains("ready\n")) time.Expire();
+                }
+            }, time);
+            Assert.True(result.TimedOut); Assert.Contains("ready", result.Output);
+            Assert.True(orphan > 0);
+            Assert.True(clock.Elapsed < TimeSpan.FromSeconds(20), $"waited {clock.Elapsed} for a pipe held by an escaped process");
+        }
+        finally
+        {
+            if (orphan > 0) try { using var leftover = Process.GetProcessById(orphan); leftover.Kill(); leftover.WaitForExit(); } catch (ArgumentException) { }
+        }
+    }
+
+    /// <summary>A clock whose timers fire only when the test says so.</summary>
+    private sealed class ManualDeadline : TimeProvider
+    {
+        private readonly List<(TimerCallback Callback, object? State)> _timers = [];
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+        { lock (_timers) _timers.Add((callback, state)); return new Timer(); }
+        public void Expire()
+        {
+            (TimerCallback Callback, object? State)[] due;
+            lock (_timers) due = [.. _timers];
+            foreach (var (callback, state) in due) callback(state);
+        }
+        private sealed class Timer : ITimer
+        {
+            public bool Change(TimeSpan dueTime, TimeSpan period) => true;
+            public void Dispose() { }
+            public ValueTask DisposeAsync() => ValueTask.CompletedTask;
         }
     }
 }
