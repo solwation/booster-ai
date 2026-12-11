@@ -7,17 +7,34 @@ namespace BoosterAI.Tests;
 
 public sealed class PaneShellSessionTests
 {
-    private static void Until(PaneShellSession session, TerminalEmulator screen, Func<bool> ready)
+    // Upper bound for shells, jobs and closes to finish. Every wait polls for its condition and returns as soon as it holds,
+    // so the bound only matters on a starved machine (parallel test runs, #480); something left running still fails.
+    private static readonly TimeSpan Limit = TimeSpan.FromSeconds(30);
+
+    private static void Until(PaneShellSession session, TerminalEmulator screen, Func<bool> ready, string step)
     {
         var clock = Stopwatch.StartNew();
-        while (clock.Elapsed < TimeSpan.FromSeconds(15))
+        while (clock.Elapsed < Limit)
         {
             session.Poll(screen);
             if (ready()) return;
             Thread.Sleep(20);
         }
         // Never print a local shell's prompt or output into CI logs.
-        Assert.Fail("Timed out waiting for the terminal marker.");
+        Assert.Fail($"Timed out after {Limit} waiting for the terminal marker: {step}.");
+    }
+
+    private static void Exited(Process process, string step) =>
+        Assert.True(process.WaitForExit(Limit), $"{step}: process {process.Id} still running after {Limit}.");
+
+    private static void Eventually(Func<bool> done, string step)
+    {
+        var clock = Stopwatch.StartNew();
+        while (!done())
+        {
+            Assert.True(clock.Elapsed < Limit, $"{step}: not true after {Limit}.");
+            Thread.Sleep(20);
+        }
     }
 
     private static void Clean(Process? process)
@@ -36,13 +53,13 @@ public sealed class PaneShellSessionTests
     {
         Thread.Sleep(350);
         var close = Task.Run(session.Dispose);
-        try { Assert.True(close.Wait(TimeSpan.FromSeconds(6)), "Closing a pane with unread output timed out."); }
+        try { Assert.True(close.Wait(Limit), "Closing a pane with unread output timed out."); }
         finally
         {
             if (!close.IsCompleted)
             {
                 stopLeftovers();
-                Assert.True(close.Wait(TimeSpan.FromSeconds(6)));
+                Assert.True(close.Wait(Limit), "Closing a pane timed out even after its leftovers were stopped.");
             }
         }
     }
@@ -77,30 +94,31 @@ public sealed class PaneShellSessionTests
         {
             session.Resize(95, 31);
             session.Send(" unset HISTFILE; printf '\\nHOME_%s\\n' \"$(test -t 0 && test \"$PWD\" = \"$HOME\" && echo ok)\"; stty size\r");
-            Until(session, screen, () => screen.ScreenText().Contains("HOME_ok") && screen.ScreenText().Contains("31 95"));
+            Until(session, screen, () => screen.ScreenText().Contains("HOME_ok") && screen.ScreenText().Contains("31 95"), "shell in home with a 95x31 tty");
             var childGate = shell == PaneShell.WSL ? PathMapping.ToWslPath(gate) : gate;
             var flood = "printf '\\nJOB_%d\\n' \"$$\"; while [ ! -e " + Launcher.Quote(childGate)
                 + " ]; do sleep 0.02; done; exec yes FLOODING";
             session.Send(" seq 50; setsid sh -c " + Launcher.Quote(flood) + " &\r");
-            Until(session, screen, () => Regex.IsMatch(screen.ScreenText(), @"JOB_\d+"));
+            Until(session, screen, () => Regex.IsMatch(screen.ScreenText(), @"JOB_\d+"), "detached job pid");
             job = int.Parse(Regex.Match(screen.ScreenText(), @"JOB_(\d+)").Groups[1].Value);
             Assert.True(screen.ScrollbackCount > 0);
             Assert.True(IsJobAlive(shell, job));
             // A slow poll must not lose the PID marker behind the continuous output.
             File.WriteAllText(gate, "go");
-            Until(session, screen, () => screen.ScreenText().Contains("FLOODING\nFLOODING"));
+            Until(session, screen, () => screen.ScreenText().Contains("FLOODING\nFLOODING"), "detached job output");
             if (exitShell)
             {
                 session.Send("exit\r");
-                Until(session, screen, () => session.Ended);
+                Until(session, screen, () => session.Ended, "session end after exit");
             }
             if (exitShell) session.Dispose();
             else
             {
                 CloseDuringOutput(session, () => StopJob(shell, job));
             }
-            Assert.True(owner.WaitForExit(3000));
-            Assert.False(IsJobAlive(shell, job));
+            Exited(owner, "pane relay after close");
+            // A tree kill (the relay's slow-exit fallback) leaves the job a zombie for init to reap; wait for that.
+            Eventually(() => !IsJobAlive(shell, job), "detached job reaped after close");
         }
         finally
         {
@@ -127,7 +145,7 @@ public sealed class PaneShellSessionTests
     private static int RunWsl(string[] args)
     {
         var helper = Process.Start(Prerequisites.Hidden("wsl.exe", ["-d", TestDistro, "--exec", ..args]))!;
-        try { Assert.True(helper.WaitForExit(5000)); return helper.ExitCode; }
+        try { Exited(helper, "wsl.exe helper"); return helper.ExitCode; }
         finally { Clean(helper); }
     }
 
@@ -151,26 +169,26 @@ public sealed class PaneShellSessionTests
             if (shell == PaneShell.CMD)
             {
                 session.Send("if /I \"%CD%\"==\"%USERPROFILE%\" echo HOME_%COMPUTERNAME%\r");
-                Until(session, screen, () => screen.ScreenText().Contains("HOME_" + Environment.MachineName, StringComparison.OrdinalIgnoreCase));
+                Until(session, screen, () => screen.ScreenText().Contains("HOME_" + Environment.MachineName, StringComparison.OrdinalIgnoreCase), "CMD in home");
             }
             else
             {
                 session.Send("if ((Get-Location).Path -eq $HOME) { Write-Host ('HOME_' + $Host.UI.RawUI.WindowSize.Width) }\r");
-                Until(session, screen, () => screen.ScreenText().Contains("HOME_110"));
+                Until(session, screen, () => screen.ScreenText().Contains("HOME_110"), "PowerShell in home at 110 columns");
             }
             var flood = "Write-Host ('JOB_' + $PID); while (-not (Test-Path -LiteralPath '"
                 + gate.Replace("'", "''") + "')) { Start-Sleep -Milliseconds 20 }; "
                 + "$line = 'x' * 2048; while ($true) { [Console]::WriteLine($line) }";
             var encoded = Convert.ToBase64String(System.Text.Encoding.Unicode.GetBytes(flood));
             session.Send("powershell.exe -NoProfile -EncodedCommand " + encoded + "\r");
-            Until(session, screen, () => Regex.IsMatch(screen.ScreenText(), @"JOB_\d+"));
+            Until(session, screen, () => Regex.IsMatch(screen.ScreenText(), @"JOB_\d+"), "child job pid");
             child = Process.GetProcessById(int.Parse(Regex.Match(screen.ScreenText(), @"JOB_(\d+)").Groups[1].Value));
             Assert.False(child.HasExited);
             File.WriteAllText(gate, "go");
-            Until(session, screen, () => screen.ScreenText().Contains(new string('x', 80)));
+            Until(session, screen, () => screen.ScreenText().Contains(new string('x', 80)), "child job output");
             CloseDuringOutput(session, () => { if (!child.HasExited) child.Kill(entireProcessTree: true); });
-            Assert.True(owner.WaitForExit(3000));
-            Assert.True(child.WaitForExit(3000));
+            Exited(owner, "console shell after close");
+            Exited(child, "child job after close");
         }
         finally
         {
