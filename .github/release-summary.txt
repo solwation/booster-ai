@@ -1,21 +1,43 @@
-version: 0.92.0
-previous: v0.91.0
-sv: Agent-boxarna visar när varje kvot återställs, och Ctrl+klick öppnar nu länkar även i Codex-flikar.
-en: Agent cards show when each quota resets, and Ctrl+click now opens links in Codex tabs too.
+version: 0.93.0
+previous: v0.92.0
+sv: Agent-boxarna visar dagens förbrukning i egen färg, graferna visar värden vid hover, Ctrl markerar klickbara länkar och Stäng av tömmer rutan direkt.
+en: Agent cards show today's usage in its own colour, graphs show values on hover, Ctrl marks clickable links and Turn off empties the pane at once.
 
-feature: 471
-title.sv: Se när kvoterna återställs i agent-boxarna
-title.en: See when quotas reset on the agent cards
-howto.sv: Under varje kvotstapel i agent-boxarna längst ner på startsidan står när gränsen återställs, till exempel "återställs om 2 h 35 min (13:20)". Tiden räknas ned medan appen är öppen, och tangentbordsfokus på en box ligger kvar när den uppdateras.
-howto.en: Under each quota meter on the agent cards at the bottom of the main page you can see when the limit resets, such as "resets in 2h 35m (13:20)". The time counts down while the app is open, and keyboard focus on a card stays put as it updates.
-image.sv: releases/0.92.0/reset-times-sv.png
-image.en: releases/0.92.0/reset-times-en.png
+feature: 474
+title.sv: Dagens förbrukning i egen färg i agent-boxarna
+title.en: Today's usage in its own colour on the agent cards
+howto.sv: Varje kvotstapel i agent-boxarna längst ner på startsidan visar det som förbrukats sedan midnatt som ett eget segment i slutet av stapeln, med "idag +18 %" under. Det gäller 5 h, vecka, Fable, utgiftsgräns och krediter.
+howto.en: Each quota meter on the agent cards at the bottom of the main page shows what was used since midnight as its own segment at the end of the bar, with "today +18%" below. It covers the 5 h window, week, Fable, spend limit and credits.
+image.sv: releases/0.93.0/usage-today-sv.png
+image.en: releases/0.93.0/usage-today-en.png
 docs: DETAILS.md#accounts-per-agent
 
-feature: 472
-title.sv: Ctrl+klick på länkar fungerar i Codex
-title.en: Ctrl+click on links works in Codex
-howto.sv: Håll Ctrl och klicka på en länk som Codex skriver ut, även en lång länk som Codex bryter över två rader eller en markdown-länk där bara texten syns. Länken öppnas i standardwebbläsaren.
-howto.en: Hold Ctrl and click a link Codex prints, including a long link Codex splits over two rows or a markdown link where only its text shows. The link opens in your default browser.
+feature: 479
+title.sv: Värden vid hover i alla grafer
+title.en: Values on hover in every graph
+howto.sv: Håll pekaren över en graf i användnings-, statistik- eller prestandavyn. Positionen markeras och en ruta visar tid och absoluta värden med enhet, till exempel "Topp 84 %" eller "3,5 GiB". Med tangentbordet flyttar pilarna markeringen.
+howto.en: Hover over a graph in the usage, statistics or performance view. The position is marked and a box shows the time and the absolute values with units, such as "Peak 84%" or "3.5 GiB". With the keyboard the arrow keys move the marker.
+image.sv: releases/0.93.0/graph-hover-sv.png
+image.en: releases/0.93.0/graph-hover-en.png
+
+feature: 475
+title.sv: Ctrl visar vilka länkar som går att klicka
+title.en: Ctrl shows which links you can click
+howto.sv: Håll Ctrl i en terminalruta: alla klickbara länkar markeras och pekaren blir en hand över en länk. Ctrl+klick öppnar länken.
+howto.en: Hold Ctrl in a terminal pane: every clickable link is marked and the pointer turns into a hand over a link. Ctrl+click opens it.
+image: releases/0.93.0/ctrl-links.png
 docs: DETAILS.md#terminal-view-in-boosterai
 topic: terminal-links
+
+feature: 476
+title.sv: Stäng av tömmer rutan direkt
+title.en: Turn off empties the pane at once
+howto.sv: ⋮ → Stäng av i en terminalruta gör rutan tom så fort du bekräftat. Fliken sparar och stänger i bakgrunden, och förloppet syns på flikens rad.
+howto.en: ⋮ → Turn off in a terminal pane empties the pane as soon as you confirm. The tab saves and closes in the background, with its progress on the tab's row.
+docs: DETAILS.md#terminal-view-in-boosterai
+
+feature: 482
+title.sv: Prestandasidan från terminalrutan
+title.en: The performance page from a terminal pane
+howto.sv: Klicka på statusprickens prestandaanimation i en terminalrutas rubrik för att öppna samma prestandasida som från startsidan; kvotmätarna öppnar kvotdelen. Tillbaka leder till terminalvyn.
+howto.en: Click the status dot's performance animation in a terminal pane's header to open the same performance page as from the main page; the quota meters open the quota part. Back returns to the terminal view.
