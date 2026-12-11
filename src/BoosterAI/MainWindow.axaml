@@ -198,48 +198,30 @@
       </StackPanel>
     </Border>
 
-    <Border Classes="update" IsVisible="{Binding WslUpdate.IsVisible}" Margin="0,0,0,14">
+    <!-- One update prompt for the WSL runtime and the selected distribution's Linux packages (#467); never automatic (#451, #454). -->
+    <Border Classes="update" IsVisible="{Binding SystemUpdate.IsVisible}" Margin="0,0,0,14">
       <Grid ColumnDefinitions="*,Auto">
         <StackPanel Spacing="4" VerticalAlignment="Center">
-          <TextBlock Classes="body-small" Text="{Binding WslUpdate.Text}" TextWrapping="Wrap"
-                     Classes.failed="{Binding WslUpdate.Failed}" AutomationProperties.LiveSetting="Polite" />
-          <local:MaintenanceProgressView DataContext="{Binding WslUpdate.Progress}" />
-          <SelectableTextBlock Classes="caption" Text="{Binding WslUpdate.ManualCommand}" IsVisible="{Binding WslUpdate.Failed}"
+          <TextBlock Classes="body-small" FontWeight="SemiBold" Text="{Binding SystemUpdate.Heading}" TextWrapping="Wrap"
+                     IsVisible="{Binding SystemUpdate.HasHeading}" AutomationProperties.LiveSetting="Polite" />
+          <TextBlock Classes="body-small" Text="{Binding SystemUpdate.Text}" TextWrapping="Wrap"
+                     IsVisible="{Binding SystemUpdate.HasText}" AutomationProperties.LiveSetting="Polite" />
+          <TextBlock Classes="body-small failed" Text="{Binding SystemUpdate.FailureText}" TextWrapping="Wrap"
+                     IsVisible="{Binding SystemUpdate.Failed}" AutomationProperties.LiveSetting="Polite" />
+          <local:MaintenanceProgressView DataContext="{Binding SystemUpdate.Progress}" />
+          <SelectableTextBlock Classes="caption" Text="{Binding SystemUpdate.ManualCommand}" TextWrapping="Wrap" IsVisible="{Binding SystemUpdate.ShowManual}"
                                FontFamily="{StaticResource MonoFont}" />
-          <ScrollViewer IsVisible="{Binding WslUpdate.HasDetails}" MaxHeight="72" HorizontalScrollBarVisibility="Disabled">
-            <SelectableTextBlock Classes="caption" Text="{Binding WslUpdate.Details}" TextWrapping="Wrap"
+          <ScrollViewer IsVisible="{Binding SystemUpdate.HasDetails}" MaxHeight="72" HorizontalScrollBarVisibility="Disabled">
+            <SelectableTextBlock Classes="caption" Text="{Binding SystemUpdate.Details}" TextWrapping="Wrap"
                                  Foreground="{DynamicResource MutedBrush}" />
           </ScrollViewer>
         </StackPanel>
         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" Margin="16,0,0,0" VerticalAlignment="Center">
-          <Button Classes="primary" Content="{local:T wslUpdate.install}" Click="OnWslUpdateInstall"
-                  IsVisible="{Binding WslUpdate.CanUpdate}" IsEnabled="{Binding CanInstallWslUpdate}" Padding="14,6" />
-          <Button Content="{local:T wslUpdate.copy}" Click="OnWslUpdateCopy" IsVisible="{Binding WslUpdate.Failed}" Padding="14,6" />
-          <Button Content="{local:T wslUpdate.help}" Click="OnWslUpdateHelp" IsVisible="{Binding WslUpdate.Failed}" Padding="14,6" />
-          <Button Content="{Binding WslUpdate.DismissText}" Click="OnWslUpdateLater" IsVisible="{Binding WslUpdate.CanDismiss}" Padding="14,6" />
-        </StackPanel>
-      </Grid>
-    </Border>
-
-    <!-- WSL servicing is independent of the app release; no modal reminder or automatic installation (#451). -->
-    <Border Classes="update" IsVisible="{Binding AptUpdate.IsVisible}" Margin="0,0,0,14">
-      <Grid ColumnDefinitions="*,Auto">
-        <StackPanel Spacing="4" VerticalAlignment="Center">
-          <TextBlock Classes="body-small" Text="{Binding AptUpdate.Text}" TextWrapping="Wrap"
-                     Classes.failed="{Binding AptUpdate.Failed}" AutomationProperties.LiveSetting="Polite" />
-          <local:MaintenanceProgressView DataContext="{Binding AptUpdate.Progress}" />
-          <SelectableTextBlock Classes="caption" Text="{Binding AptUpdate.ManualCommand}" TextWrapping="Wrap" IsVisible="{Binding AptUpdate.ShowManual}"
-                               FontFamily="{StaticResource MonoFont}" />
-          <ScrollViewer IsVisible="{Binding AptUpdate.HasDetails}" MaxHeight="72" HorizontalScrollBarVisibility="Disabled">
-            <SelectableTextBlock Classes="caption" Text="{Binding AptUpdate.Details}" TextWrapping="Wrap"
-                                 Foreground="{DynamicResource MutedBrush}" />
-          </ScrollViewer>
-        </StackPanel>
-        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" Margin="16,0,0,0" VerticalAlignment="Center">
-          <Button Classes="primary" Content="{local:T apt.install}" Click="OnAptUpdateInstall"
-                  IsVisible="{Binding AptUpdate.CanUpdate}" IsEnabled="{Binding CanInstallAptUpdate}" Padding="14,6" />
-          <Button Content="{local:T wslUpdate.copy}" Click="OnAptUpdateCopy" IsVisible="{Binding AptUpdate.ShowManual}" Padding="14,6" />
-          <Button Content="{Binding AptUpdate.DismissText}" Click="OnAptUpdateLater" IsVisible="{Binding AptUpdate.CanDismiss}" Padding="14,6" />
+          <Button Classes="primary" Content="{local:T systemUpdate.now}" Click="OnSystemUpdateNow"
+                  IsVisible="{Binding SystemUpdate.CanUpdate}" IsEnabled="{Binding CanInstallSystemUpdate}" Padding="14,6" />
+          <Button Content="{local:T wslUpdate.copy}" Click="OnSystemUpdateCopy" IsVisible="{Binding SystemUpdate.ShowManual}" Padding="14,6" />
+          <Button Content="{local:T wslUpdate.help}" Click="OnSystemUpdateHelp" IsVisible="{Binding SystemUpdate.ShowHelp}" Padding="14,6" />
+          <Button Content="{Binding SystemUpdate.DismissText}" Click="OnSystemUpdateLater" IsVisible="{Binding SystemUpdate.CanDismiss}" Padding="14,6" />
         </StackPanel>
       </Grid>
     </Border>

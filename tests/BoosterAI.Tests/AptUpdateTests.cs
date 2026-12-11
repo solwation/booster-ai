@@ -156,23 +156,23 @@ public sealed class AptUpdateTests
     {
         using (var vm = new MainViewModel(new AppConfig { Tabs = [] }))
         {
-            vm.AptUpdate.ShowFake("upgrading");
+            vm.SystemUpdate.Apt.ShowFake("upgrading");
             var asked = false;
             var exit = await vm.RequestExitAsync(_ => { asked = true; throw new InvalidOperationException(); }, _ => throw new InvalidOperationException());
             Assert.Equal(ExitOutcome.Stay, exit); Assert.False(asked);
-            Assert.Equal(Loc.Format("apt.closeBlocked", vm.AptUpdate.Distro), vm.AptUpdate.Text);
-            Assert.False(vm.CanInstallAppUpdate); Assert.False(vm.CanInstallWslUpdate);
-            Assert.False(vm.Update.MayInstall()); Assert.False(vm.WslUpdate.MayInstall());
+            Assert.Equal(Loc.Get("systemUpdate.closeBlocked"), vm.SystemUpdate.Heading);
+            Assert.False(vm.CanInstallAppUpdate); Assert.False(vm.CanInstallSystemUpdate);
+            Assert.False(vm.Update.MayInstall()); Assert.False(vm.SystemUpdate.Wsl.MayInstall());
         }
         using (var vm = new MainViewModel(new AppConfig { Tabs = [] }))
         {
-            vm.WslUpdate.ShowFake("updating");
-            Assert.False(vm.CanInstallAptUpdate); Assert.False(vm.AptUpdate.MayInstall());
+            vm.SystemUpdate.Wsl.ShowFake("updating");
+            Assert.False(vm.CanInstallAppUpdate); Assert.False(vm.Update.MayInstall()); Assert.False(vm.SystemUpdate.Apt.MayInstall());
         }
         using (var vm = new MainViewModel(new AppConfig { Tabs = [] }))
         {
             vm.Update.ShowFakePhase("installing", "99.0.0");
-            Assert.False(vm.CanInstallAptUpdate); Assert.False(vm.AptUpdate.MayInstall());
+            Assert.False(vm.CanInstallSystemUpdate); Assert.False(vm.SystemUpdate.MayInstall()); Assert.False(vm.SystemUpdate.Apt.MayInstall());
         }
     }
     [Fact]
@@ -218,7 +218,7 @@ public sealed class AptUpdateTests
     [Fact]
     public void OnlyUserWindowCloseIsDeferredDuringServicing()
     {
-        using var vm = new AptUpdateViewModel(new(), () => { }); vm.ShowFake("upgrading");
+        using var vm = new SystemUpdateViewModel(new(), () => { }); vm.Apt.ShowFake("upgrading");
         Assert.False(vm.DeferClose(Avalonia.Controls.WindowCloseReason.OSShutdown, false, false));
         Assert.False(vm.DeferClose(Avalonia.Controls.WindowCloseReason.ApplicationShutdown, false, false));
         Assert.False(vm.DeferClose(Avalonia.Controls.WindowCloseReason.WindowClosing, true, false));

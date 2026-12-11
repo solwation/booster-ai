@@ -104,9 +104,13 @@ public sealed class MaintenanceProgress : Observable, IDisposable
         _timer?.Stop(); _buffer = new(); _phaseBuffer = new(); _aptPackages = false;
         Output = ""; Phase = ""; IsOpen = false; IsBusy = false; Raise(nameof(HasOutput)); Raise(nameof(IsVisible));
     }
+    /// <summary>Set while one confirmed run services several parts: each part's start then keeps the earlier parts' output.</summary>
+    internal bool Chained { get; set; }
     internal void Start(string phase)
     {
-        _buffer = new(); Output = ""; IsOpen = false; IsBusy = true; SetPhase(phase); Raise(nameof(IsVisible));
+        if (Chained && _buffer.Snapshot().Length > 0) _buffer.Append("\n", false);
+        else { _buffer = new(); Output = ""; IsOpen = false; }
+        IsBusy = true; SetPhase(phase); Raise(nameof(IsVisible));
         _timer?.Stop();
         _timer = new DispatcherTimer(TimeSpan.FromMilliseconds(200), DispatcherPriority.Background, (_, _) => Flush());
         _timer.Start();

@@ -2,6 +2,7 @@ using Avalonia.Threading;
 
 namespace BoosterAI;
 
+/// <summary>The Linux package part of the combined update prompt (<see cref="SystemUpdateViewModel"/>) for the selected distribution.</summary>
 public sealed class AptUpdateViewModel : Observable, IDisposable
 {
     private readonly AppConfig _cfg;
@@ -9,15 +10,19 @@ public sealed class AptUpdateViewModel : Observable, IDisposable
     private readonly IWslUpdateSteps _steps;
     private readonly Func<DateTime> _now;
     private readonly CancellationTokenSource _lifetime = new();
+    private readonly bool _ownsProgress;
     private DispatcherTimer? _timer;
     private bool _visible, _busy, _failed, _checking, _offer, _disposed;
     private string _text = "", _details = "";
-    private string? _servicingDistro;
     internal event Action<string>? RestartRequired;
     internal Func<bool> MayInstall { get; set; } = () => true;
-    internal AptUpdateViewModel(AppConfig cfg, Action save, IWslUpdateSteps? steps = null, Func<DateTime>? now = null)
-    { _cfg = cfg; _save = save; _steps = steps ?? new WslUpdateSteps(); _now = now ?? (() => DateTime.UtcNow); }
-    public MaintenanceProgress Progress { get; } = new();
+    internal AptUpdateViewModel(AppConfig cfg, Action save, IWslUpdateSteps? steps = null, Func<DateTime>? now = null, MaintenanceProgress? progress = null)
+    {
+        _cfg = cfg; _save = save; _steps = steps ?? new WslUpdateSteps(); _now = now ?? (() => DateTime.UtcNow);
+        _ownsProgress = progress is null; Progress = progress ?? new();
+    }
+    /// <summary>Shared with the WSL part when combined; the owner of a shared instance resets and disposes it.</summary>
+    public MaintenanceProgress Progress { get; }
     public bool IsVisible { get => _visible; private set => Set(ref _visible, value); }
     public bool IsBusy { get => _busy; private set { if (Set(ref _busy, value)) { Raise(nameof(CanUpdate)); Raise(nameof(CanDismiss)); } } }
     public bool CanUpdate => _offer && !IsBusy;
@@ -29,7 +34,6 @@ public sealed class AptUpdateViewModel : Observable, IDisposable
     public bool HasDetails => Details.Length > 0;
     public string Distro => _cfg.WslDistro;
     public string ManualCommand => AptUpdateLogic.Manual(Distro);
-    public string DismissText => Loc.Get(_offer ? "update.later" : "update.close");
     public void Start()
     {
         if (!_steps.Supported || _timer is not null || _disposed) return;
@@ -74,7 +78,7 @@ public sealed class AptUpdateViewModel : Observable, IDisposable
     private void Restore()
     {
         if (!WslUpdateLogic.Due(_cfg.AptLater, _now()) || _cfg.AptDistro != Distro) return;
-        Progress.Reset();
+        if (_ownsProgress) Progress.Reset();
         var status = _cfg.AptStatus ?? "failed";
         // A saved 'current' result becomes stale as soon as its freshness proof expires.
         if (status is "current" or "available" && WslUpdateLogic.Due(_cfg.AptRefreshed, _now())) status = "stale";
@@ -83,15 +87,7 @@ public sealed class AptUpdateViewModel : Observable, IDisposable
         Text = status == "available" ? Loc.Format("apt.offer", Distro, Loc.FormatCount("apt.packages", _cfg.AptCount)) : Loc.Format("apt." + status, Distro);
         Details = "";
         IsVisible = status != "current";
-        Raise(nameof(CanUpdate)); Raise(nameof(ShowManual)); Raise(nameof(DismissText)); Raise(nameof(ManualCommand));
-    }
-    internal bool DeferClose(Avalonia.Controls.WindowCloseReason reason, bool programmatic, bool quitRequested) =>
-        TrayPolicy.AsksOnClose(reason, programmatic, quitRequested) && DeferExit();
-    internal bool DeferExit()
-    {
-        if (!IsBusy) return false;
-        Text = Loc.Format("apt.closeBlocked", _servicingDistro ?? Distro); IsVisible = true;
-        return true;
+        Raise(nameof(CanUpdate)); Raise(nameof(ShowManual)); Raise(nameof(ManualCommand));
     }
     public void Later()
     { if (IsBusy) return; _cfg.AptLater = _now(); _save(); IsVisible = false; }
@@ -100,7 +96,6 @@ public sealed class AptUpdateViewModel : Observable, IDisposable
         if (!confirmed || !CanUpdate || !MayInstall() || _disposed || !_steps.Supported || _cfg.AptDistro != Distro
             || confirmedDistro is not null && confirmedDistro != Distro) return;
         var distro = Distro;
-        _servicingDistro = distro;
         IsBusy = true; Failed = false; Details = "";
         // A failed refresh must invalidate every previous claim of freshness.
         _cfg.AptRefreshed = null; _cfg.AptStatus = "failed"; _save();
@@ -132,10 +127,10 @@ public sealed class AptUpdateViewModel : Observable, IDisposable
     {
         if (_disposed) return;
         _offer = false; Failed = failed; Text = Loc.Format("apt." + status, Distro); Progress.SetPhase(Text); Details = Trim(details);
-        IsVisible = true; Raise(nameof(CanUpdate)); Raise(nameof(ShowManual)); Raise(nameof(DismissText));
+        IsVisible = true; Raise(nameof(CanUpdate)); Raise(nameof(ShowManual));
     }
     internal void ShowFake(string phase)
     { _cfg.AptDistro = Distro; _cfg.AptStatus = phase; _cfg.AptCount = 12; _cfg.AptRefreshed = phase == "available" ? _now() : null; _cfg.AptLater = null; Restore(); if (phase == "upgrading") { Text = Loc.Format("apt.upgrading", Distro); IsVisible = true; IsBusy = true; Progress.Fake(Text, "Hit:1 https://example.invalid stable InRelease\nReading package lists... Done\nGet:1 https://example.invalid stable sample 2.0 [128 kB]\nUnpacking sample (2.0) over (1.0) ...\nSetting up sample (2.0) ...\n", aptPackages: true); } }
     public void Dispose()
-    { if (_disposed) return; _disposed = true; _timer?.Stop(); Progress.Dispose(); _lifetime.Cancel(); _lifetime.Dispose(); }
+    { if (_disposed) return; _disposed = true; _timer?.Stop(); if (_ownsProgress) Progress.Dispose(); _lifetime.Cancel(); _lifetime.Dispose(); }
 }

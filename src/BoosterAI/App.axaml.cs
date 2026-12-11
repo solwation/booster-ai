@@ -86,8 +86,7 @@ public partial class App : Application
             Launcher.RestoreZoomOnStartup(_config.ZoomPercent);
             if (OperatingSystem.IsWindows()) Installer.RefreshUninstallEntry();
             vm.Update.Start();
-            vm.WslUpdate.Start();
-            vm.AptUpdate.Start();
+            vm.SystemUpdate.Start();
             vm.FindRunningTabs();
             vm.StartSetupChecks();
             vm.Optimization.StartMemoryMonitoring();

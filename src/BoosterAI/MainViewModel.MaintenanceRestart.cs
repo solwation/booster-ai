@@ -12,7 +12,7 @@ public sealed partial class MainViewModel
     private void InitializeMaintenanceRestart()
     {
         MaintenanceRestart.TargetUnchanged = distro => string.Equals(_cfg.WslDistro, distro, StringComparison.Ordinal);
-        MaintenanceRestart.MayStart = () => !IsStarting && !IsClosingAll && !Update.IsBusy && !WslUpdate.IsBusy && !AptUpdate.IsBusy && !WslDown.IsRestarting;
+        MaintenanceRestart.MayStart = () => !IsStarting && !IsClosingAll && !Update.IsBusy && !SystemUpdate.IsBusy && !WslDown.IsRestarting;
         MaintenanceRestart.Current = () => Tabs.Where(t => t.HasOpenTerminal && !t.IsClosing && t.Session is not null && t.Track is not null && t.LaunchedAs is not null)
             .Select(t => new MaintenanceTab(t, CopyMaintenanceConfig(t.LaunchedAs!, t.Id), t.Session!, t.Track!, t.CliStartAt, CloseVersion: t.MaintenanceCloseVersion)).ToList();
         MaintenanceRestart.StillOpen = t => !_disposed && Tabs.Contains(t.Row)
@@ -53,7 +53,7 @@ public sealed partial class MainViewModel
         MaintenanceRestart.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName != nameof(WslMaintenanceRestart.IsBusy)) return;
-            Raise(nameof(CanInstallAppUpdate)); Raise(nameof(CanInstallWslUpdate)); Raise(nameof(CanInstallAptUpdate));
+            Raise(nameof(CanInstallAppUpdate)); Raise(nameof(CanInstallSystemUpdate));
         };
     }
 

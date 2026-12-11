@@ -2,35 +2,8 @@ using Avalonia.Threading;
 
 namespace BoosterAI;
 
-public sealed partial class MainViewModel
-{
-    public WslUpdateViewModel WslUpdate { get; }
-    public AptUpdateViewModel AptUpdate { get; }
-    public bool CanInstallAptUpdate => !MaintenanceRestart.IsBusy && !Update.IsBusy && !WslUpdate.IsBusy;
-    public bool CanInstallAppUpdate => !MaintenanceRestart.IsBusy && !WslUpdate.IsBusy && !AptUpdate.IsBusy;
-    public bool CanInstallWslUpdate => !MaintenanceRestart.IsBusy && !Update.IsBusy && !AptUpdate.IsBusy;
-
-    private void CoordinateUpdates()
-    {
-        InitializeMaintenanceRestart();
-        AptUpdate.RestartRequired += distro => MaintenanceRestart.Offer(distro);
-        WslUpdate.RestartRequired += () => MaintenanceRestart.Offer(_cfg.WslDistro);
-        AptUpdate.MayInstall = () => CanInstallAptUpdate;
-        AptUpdate.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(AptUpdateViewModel.IsBusy)) { Raise(nameof(CanInstallAppUpdate)); Raise(nameof(CanInstallWslUpdate)); } };
-        WslUpdate.MayInstall = () => CanInstallWslUpdate;
-        Update.MayInstall = () => CanInstallAppUpdate;
-        WslUpdate.PropertyChanged += (_, e) =>
-        {
-            if (e.PropertyName == nameof(WslUpdateViewModel.IsBusy)) { Raise(nameof(CanInstallAppUpdate)); Raise(nameof(CanInstallAptUpdate)); }
-        };
-        Update.PropertyChanged += (_, e) =>
-        {
-            if (e.PropertyName == nameof(UpdateViewModel.IsBusy)) { Raise(nameof(CanInstallWslUpdate)); Raise(nameof(CanInstallAptUpdate)); }
-        };
-    }
-}
-
-/// <summary>A once-daily, nonmodal offer; only an explicit confirmation may run the updater.</summary>
+/// <summary>The WSL runtime part of the combined update prompt (<see cref="SystemUpdateViewModel"/>): a once-daily check;
+/// only an explicit confirmation may run the updater.</summary>
 public sealed class WslUpdateViewModel : Observable, IDisposable
 {
     private readonly AppConfig _cfg;
@@ -38,26 +11,28 @@ public sealed class WslUpdateViewModel : Observable, IDisposable
     private readonly IWslUpdateSteps _steps;
     private readonly Func<DateTime> _now;
     private readonly CancellationTokenSource _lifetime = new();
+    private readonly bool _ownsProgress;
     private DispatcherTimer? _timer;
     private bool _visible, _busy, _offer, _failed, _checking, _disposed;
     private string _text = "", _details = "";
     private Version? _latest;
 
-    internal WslUpdateViewModel(AppConfig cfg, Action save, IWslUpdateSteps? steps = null, Func<DateTime>? now = null)
+    internal WslUpdateViewModel(AppConfig cfg, Action save, IWslUpdateSteps? steps = null, Func<DateTime>? now = null, MaintenanceProgress? progress = null)
     {
         _cfg = cfg;
+        _ownsProgress = progress is null;
+        Progress = progress ?? new();
         _save = save;
         _steps = steps ?? new WslUpdateSteps();
         _now = now ?? (() => DateTime.UtcNow);
     }
 
-    public MaintenanceProgress Progress { get; } = new();
+    /// <summary>Shared with the package part when combined; the owner of a shared instance resets and disposes it.</summary>
+    public MaintenanceProgress Progress { get; }
     public bool IsVisible { get => _visible; private set => Set(ref _visible, value); }
-    public bool IsBusy { get => _busy; private set { if (Set(ref _busy, value)) { Raise(nameof(CanUpdate));
-        Raise(nameof(DismissText)); Raise(nameof(CanDismiss)); } } }
+    public bool IsBusy { get => _busy; private set { if (Set(ref _busy, value)) { Raise(nameof(CanUpdate)); Raise(nameof(CanDismiss)); } } }
     public bool CanUpdate => _offer && !IsBusy;
     public bool CanDismiss => !IsBusy;
-    public string DismissText => Loc.Get(_offer ? "update.later" : "update.close");
     public bool Failed { get => _failed; private set => Set(ref _failed, value); }
     public string Text { get => _text; private set => Set(ref _text, value); }
     public string Details { get => _details; private set { if (Set(ref _details, value)) Raise(nameof(HasDetails)); } }
@@ -77,13 +52,12 @@ public sealed class WslUpdateViewModel : Observable, IDisposable
 
     internal async Task CheckAsync()
     {
-        if (!_steps.Supported || _checking || IsBusy || _disposed) return;
+        if (!_steps.Supported || _checking || IsBusy || _disposed || !MayInstall()) return;
         if (!WslUpdateLogic.Due(_cfg.LastWslUpdateCheck, _now())) { RestoreOffer(); return; }
         _checking = true;
         _offer = false;
         IsVisible = false;
         Raise(nameof(CanUpdate));
-        Raise(nameof(DismissText));
         _cfg.LastWslUpdateCheck = _now(); // failures also back off; never hammer WSL/network each activation
         _cfg.WslUpdateInstalled = _cfg.WslUpdateLatest = null;
         _save();
@@ -118,14 +92,13 @@ public sealed class WslUpdateViewModel : Observable, IDisposable
         if (!WslUpdateLogic.Due(_cfg.WslUpdateLater, _now())) return;
         if (WslUpdateLogic.Version(_cfg.WslUpdateInstalled) is not { } current
             || WslUpdateLogic.Version(_cfg.WslUpdateLatest) is not { } latest || latest <= current) return;
-        Progress.Reset();
+        if (_ownsProgress) Progress.Reset();
         _latest = latest;
         _offer = true;
         Failed = false;
         Details = "";
         Text = Loc.Format("wslUpdate.offer", current, latest);
         Raise(nameof(CanUpdate));
-        Raise(nameof(DismissText));
         IsVisible = true;
     }
 
@@ -185,7 +158,6 @@ public sealed class WslUpdateViewModel : Observable, IDisposable
         Progress.SetPhase(Text);
         Details = details.Length <= 2000 ? details : details[..2000] + "…";
         Raise(nameof(CanUpdate));
-        Raise(nameof(DismissText));
         IsVisible = true;
     }
 
@@ -205,7 +177,7 @@ public sealed class WslUpdateViewModel : Observable, IDisposable
         if (_disposed) return;
         _disposed = true;
         _timer?.Stop();
-        Progress.Dispose();
+        if (_ownsProgress) Progress.Dispose();
         _lifetime.Cancel();
         _lifetime.Dispose();
     }

@@ -208,9 +208,9 @@ public partial class SettingsWindow : ZoomableWindow
 
     private async void OnRestartWsl(object? sender, RoutedEventArgs e)
     {
-        if (_vm.MaintenanceRestart.IsBusy || _vm.WslUpdate.IsBusy || _vm.AptUpdate.IsBusy || _vm.Update.IsBusy) return;
+        if (_vm.MaintenanceRestart.IsBusy || _vm.SystemUpdate.IsBusy || _vm.Update.IsBusy) return;
         var confirmed = await ConfirmSetupWindow.ShutdownWsl().ShowDialog<bool>(this);
-        if (_vm.MaintenanceRestart.IsBusy || _vm.WslUpdate.IsBusy || _vm.AptUpdate.IsBusy || _vm.Update.IsBusy) return;
+        if (_vm.MaintenanceRestart.IsBusy || _vm.SystemUpdate.IsBusy || _vm.Update.IsBusy) return;
         _vm.Optimization.RestartWsl(confirmed);
     }
 

@@ -258,7 +258,7 @@ public partial class MainWindow : ZoomableWindow
             return;
         }
         if (_vm.MaintenanceRestart.IsBusy) { e.Cancel = true; return; }
-        if (_vm.AptUpdate.DeferClose(e.CloseReason, e.IsProgrammatic, App.QuitRequested)) { e.Cancel = true; return; }
+        if (_vm.SystemUpdate.DeferClose(e.CloseReason, e.IsProgrammatic, App.QuitRequested)) { e.Cancel = true; return; }
         // The close button that exits (#393): with tabs open it asks first, and Exit closes them. An update restart, After Start's
         // Close and an OS shutdown are programmatic or not the user's close, so they never ask.
         if (TrayPolicy.AsksOnClose(e.CloseReason, e.IsProgrammatic, App.QuitRequested) && _vm.AsksBeforeExit)
@@ -280,7 +280,7 @@ public partial class MainWindow : ZoomableWindow
         _askingExit = true;
         try
         {
-            if ((_vm.AsksBeforeExit || _vm.AptUpdate.IsBusy) && !IsVisible) App.Restore(this); // the question needs a visible owner (Quit from the tray)
+            if ((_vm.AsksBeforeExit || _vm.SystemUpdate.IsBusy) && !IsVisible) App.Restore(this); // the question needs a visible owner (Quit from the tray)
             var outcome = await _vm.RequestExitAsync(
                 question => new ConfirmChoiceWindow(question).ShowDialog<ChoiceAnswer>(this),
                 operation =>
