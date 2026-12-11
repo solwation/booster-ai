@@ -345,6 +345,65 @@ public sealed class TerminalViewMoreMenuTests : IDisposable
         Assert.Equal(box, menu);
     }
 
+    private sealed record AfterTurnOff(bool Open, bool Emptied, bool EmptyShown, bool NoMirrorShown, bool OtherKept, bool BorealOffered, bool Picked);
+
+    /// <summary>
+    /// #466: Stäng av in the ⋮ menu of Boreal's pane, then its session ends as the close finishes. The pane goes back to its empty state
+    /// (not "This tab can't be shown here"), the other pane keeps its tab and model, and the empty pane's picker starts a tab again.
+    /// </summary>
+    private static AfterTurnOff TurnOffToEmpty(bool multi)
+    {
+        return UiSession.Run(() =>
+        {
+            Loc.Use("sv");
+            var vm = Session(multi ? TerminalLayout.SplitHId : TerminalLayout.SingleId);
+            var (atlas, boreal) = (vm.Tabs[0], vm.Tabs[1]);
+            var window = new MainWindow(vm) { Width = 1400, Height = 860 };
+            window.Show();
+            try
+            {
+                window.OpenTerminalView(boreal, t => new TerminalViewModel(t, () => null));
+                Settle(window);
+                var view = window.TerminalViewControl;
+                var pane = multi ? view.PaneViews.First(p => p.Model?.Tab == boreal) : view.PaneViews[0];
+                var index = view.PaneViews.ToList().IndexOf(pane);
+                var other = multi ? view.PaneViews.First(p => p.Model?.Tab == atlas).Model : null;
+                Click(pane.FindControl<Button>("MoreButton")!);
+                Click(pane.FindControl<MenuItem>("TurnOffItem")!);
+                Settle(window);
+                // The save-and-close finished: the tab's session ended.
+                boreal.SetState(TabState.Closed, 0);
+                Settle(window);
+                pane = view.PaneViews[index];
+                var noMirror = pane.GetVisualDescendants().OfType<TextBlock>()
+                    .Any(t => t.Text == Loc.Get("terminal.nomirror.title") && t.IsEffectivelyVisible);
+                var picker = pane.FindControl<ComboBox>("TabSwitch")!;
+                var choices = (picker.ItemsSource as IReadOnlyList<PaneTabChoice>)!;
+                var offered = choices.Any(c => c.Tab == boreal) || !multi;
+                var otherKept = !multi || ReferenceEquals(view.PaneViews.First(p => p != pane).Model, other) && other?.Tab == atlas;
+                var result = new AfterTurnOff(view.IsVisible, window.TerminalPaneModels[index] is null && pane.Model is null,
+                    pane.FindControl<StackPanel>("EmptyState")!.IsVisible, noMirror, otherKept, offered, false);
+                // A tab can be picked in the empty pane again: Atlas (moved over in the split) or, in the 1-pane view, the running Atlas.
+                picker.SelectedItem = choices.First(c => c.Tab == atlas);
+                Settle(window);
+                return result with { Picked = window.TerminalPaneModels[index]?.Tab == atlas };
+            }
+            finally
+            {
+                foreach (var op in vm.TabCloses.ToList()) op.Cancel();
+                window.Close();
+            }
+        });
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TurnOffLeavesAnEmptyPaneOnceTheTabHasClosed(bool multi)
+    {
+        Assert.Equal(new AfterTurnOff(true, true, true, false, true, true, true), TurnOffToEmpty(multi));
+    }
+
     [Fact]
     public void TurnOffHasANameThatNamesTheTabAndIsOffForAnUntickedTab()
     {

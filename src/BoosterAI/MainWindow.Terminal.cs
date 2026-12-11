@@ -136,8 +136,76 @@ public partial class MainWindow
         if (_terminalOpen && TerminalViewTab == tab) Dispatcher.UIThread.Post(TerminalPage.FocusTerminal);
     }
 
-    /// <summary>#433: the ⋮ menu's Stäng av unticks the tab exactly as its checkbox on the main page does.</summary>
-    private async void OnTerminalTurnOffRequested(TabViewModel tab) => await UntickAsync(tab);
+    /// <summary>
+    /// #433: the ⋮ menu's Stäng av unticks the tab exactly as its checkbox on the main page does. #466: once the tab's session has ended,
+    /// the panes that showed it go back to their empty state instead of reporting that the tab cannot be shown.
+    /// </summary>
+    private async void OnTerminalTurnOffRequested(TabViewModel tab)
+    {
+        await UntickAsync(tab);
+        if (!tab.Enabled) EmptyPanesWhenClosed(tab);
+    }
+
+    /// <summary>
+    /// #466: empties the panes showing the turned-off <paramref name="tab"/> as soon as its terminal has closed (at once when it already
+    /// has). Ticking the tab again before then keeps the panes as they are.
+    /// </summary>
+    private void EmptyPanesWhenClosed(TabViewModel tab)
+    {
+        if (!tab.HasOpenTerminal) { EmptyPanesOf(tab); return; }
+        PropertyChangedEventHandler? watch = null;
+        watch = (_, _) =>
+        {
+            if (tab.Enabled) { tab.PropertyChanged -= watch; return; }
+            if (tab.HasOpenTerminal) return;
+            tab.PropertyChanged -= watch;
+            if (Dispatcher.UIThread.CheckAccess()) EmptyPanesOf(tab);
+            else Dispatcher.UIThread.Post(() => EmptyPanesOf(tab));
+        };
+        tab.PropertyChanged += watch;
+    }
+
+    /// <summary>
+    /// Screenshots (--fake-turned-off, #466): the tab of pane <paramref name="paneIndex"/> (the focused pane when null) is unticked and its
+    /// session ended, as after ⋮ Stäng av once its close finished.
+    /// </summary>
+    internal void ShowSampleTurnedOff(int? paneIndex)
+    {
+        var index = paneIndex ?? _focusedPane;
+        if (!_terminalOpen || index < 0 || index >= _panes.Count || _panes[index]?.Tab is not { } tab) return;
+        tab.Enabled = false;
+        tab.SetState(TabState.Closed, 0);
+        EmptyPanesOf(tab);
+    }
+
+    /// <summary>#466: every pane that shows <paramref name="tab"/> becomes an empty pane; the other panes and their sessions stay.</summary>
+    private void EmptyPanesOf(TabViewModel tab)
+    {
+        if (!_terminalOpen) return;
+        var emptied = new List<int>();
+        for (var i = 0; i < _panes.Count; i++)
+        {
+            if (_panes[i]?.Tab != tab) continue;
+            _panes[i]!.Dispose();
+            _panes[i] = null;
+            emptied.Add(i);
+        }
+        if (emptied.Count == 0) return;
+        var active = TerminalTabs();
+        if (!_effectiveLayout.IsMulti)
+        {
+            TerminalPage.ShowLayout(TerminalLayout.Single, _vm.TerminalLayout, _panes, 0, active);
+            Dispatcher.UIThread.Post(TerminalPage.FocusTerminal, DispatcherPriority.Loaded);
+            return;
+        }
+        var inactive = InactiveTerminalTabs(active);
+        foreach (var i in emptied)
+        {
+            TerminalPage.UpdatePane(i, null, active, inactive);
+            PersistTerminalPaneTabs(clearedSlot: i);
+        }
+        TerminalPage.UpdateTabs(active, inactive);
+    }
 
     /// <summary>The terminal view's ↻ restart button (#411): runs the same restart/cancel/reload path as the main row's ↻ button.</summary>
     private async void OnTerminalRestartRequested(TabViewModel tab)
@@ -214,7 +282,8 @@ public partial class MainWindow
             return;
         }
         var current = TerminalViewTab;
-        if (current is null && !MainPage.IsVisible && TerminalModel?.IsShell != true) return;
+        // An empty 1-pane view (#466) steps from the main page's place in the cycle, as a shell pane does.
+        if (current is null && !MainPage.IsVisible && !_terminalOpen) return;
         if (TerminalInput.StepTab(_vm.Tabs, current, step, t => t.HasOpenTerminal) is { } next) OpenTerminalView(next, (TerminalViewModel?)null);
         else if (_terminalOpen) CloseTerminalView();
     }
