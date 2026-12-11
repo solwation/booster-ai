@@ -18,21 +18,30 @@ public sealed class SystemUpdateTests
         public WslCommandResult Wsl = Ok("Installing Windows Subsystem for Linux");
         public WslCommandResult Upgrade = Ok("Setting up sample (2.0) ...");
         public WslCommandResult Refresh = Ok("Reading package lists... Done");
-        public Task<WslCommandResult> RunAsync(string[] args, TimeSpan timeout, CancellationToken cancellation)
+        /// <summary>When set, the WSL update waits for it, so a test can look at the window while a part runs.</summary>
+        public TaskCompletionSource? Gate;
+        public List<string> Phases { get; } = [];
+        public async Task<WslCommandResult> RunAsync(string[] args, TimeSpan timeout, CancellationToken cancellation)
+        {
+            if (args[0] == "--update" && Gate is { } gate) await gate.Task;
+            return Run(args);
+        }
+        private WslCommandResult Run(string[] args)
         {
             Headings.Add(Vm?.Heading ?? "");
             Texts.Add(Vm?.Text ?? "");
+            Phases.Add(Vm?.Progress.Phase ?? "");
             var name = args[0] == "--update" ? "wsl-update" : args[0] == "--version" ? "wsl-version"
                 : args[^1] == AptUpdateLogic.Refresh ? "apt-refresh" : args[^1] == AptUpdateLogic.Upgrade ? "apt-upgrade" : "other";
             Calls.Add(name);
-            return Task.FromResult(name switch
+            return name switch
             {
                 "wsl-update" => Wsl,
                 "wsl-version" => Ok("WSL version: 2.6.1.0"),
                 "apt-refresh" => Refresh,
                 "apt-upgrade" => Upgrade,
                 _ => throw new InvalidOperationException("unexpected command " + string.Join(' ', args)),
-            });
+            };
         }
         public Task<string> LatestAsync(CancellationToken cancellation) => throw new InvalidOperationException("no check is due");
     }
@@ -218,5 +227,122 @@ public sealed class SystemUpdateTests
         Assert.Equal(Loc.Get("wslUpdate.updating"), vm.Progress.Phase);
         Assert.True(vm.DeferExit());
         Assert.Equal(Loc.Get("systemUpdate.closeBlocked"), vm.Heading);
+    }
+
+    // #468: Now opens the update window over the main window; it is locked while a part runs and unlocks once the run ends.
+
+    [Fact]
+    public async Task TheWindowLocksWhileThePartsRunAndUnlocksWithTheOutcome()
+    {
+        var (vm, steps, _) = await Restore(wsl: true, apt: true);
+        using var _ = vm;
+        Assert.True(vm.ShowPrompt); Assert.False(vm.IsWindowOpen);
+        Assert.True(vm.OpenWindow());
+        Assert.True(vm.IsWindowOpen); Assert.True(vm.IsConfirming); Assert.False(vm.ShowPrompt);
+        Assert.Equal(Loc.Get("systemUpdate.confirm.heading"), vm.WindowTitle);
+        Assert.Equal(WslUpdateLogic.UpdateCommand + "\n" + AptUpdateLogic.Manual("Ubuntu"), vm.ConfirmCommands);
+        Assert.Equal(Loc.Get("systemUpdate.confirm.codes"), vm.ConfirmCodeLabel);
+        Assert.True(vm.CanCloseWindow); // the confirmation may still be cancelled
+        Assert.Empty(steps.Calls);
+
+        steps.Gate = new();
+        var run = vm.ConfirmWindowAsync();
+        Assert.False(run.IsCompleted);
+        Assert.True(vm.IsWindowOpen); Assert.True(vm.IsRunView); Assert.True(vm.IsBusy);
+        Assert.Equal(Loc.Get("systemUpdate.window.title"), vm.WindowTitle);
+        Assert.False(vm.CanCloseWindow); Assert.False(vm.ShowWindowClose);
+        Assert.False(vm.CloseWindow()); Assert.True(vm.IsWindowOpen); // neither Close, Esc nor a click outside ends it
+        Assert.True(vm.DeferExit()); // nor closing BoosterAI
+        Assert.Equal(Loc.Get("systemUpdate.closeBlocked"), vm.Heading);
+        Assert.True(vm.Progress.IsOpen); // the live output shows from the start
+        Assert.False(vm.ShowPrompt);
+
+        steps.Gate.SetResult();
+        await run;
+        Assert.Equal(["wsl-update", "wsl-version", "apt-refresh", "apt-upgrade"], steps.Calls);
+        Assert.True(vm.IsWindowOpen); Assert.True(vm.IsRunView); Assert.False(vm.IsBusy);
+        Assert.True(vm.CanCloseWindow); Assert.True(vm.ShowWindowClose);
+        Assert.Equal(Loc.Get("wslUpdate.done") + "\n" + Loc.Format("apt.done", "Ubuntu"), vm.Text);
+        Assert.False(vm.DeferExit());
+
+        Assert.True(vm.CloseWindow());
+        Assert.False(vm.IsWindowOpen); Assert.False(vm.IsVisible); Assert.False(vm.ShowPrompt); // the outcome was seen in the window
+    }
+
+    [Fact]
+    public async Task AFailedRunAlsoUnlocksAndKeepsOutputCommandAndHelpInTheWindow()
+    {
+        var (vm, steps, cfg) = await Restore(wsl: true, apt: true);
+        using var _ = vm;
+        steps.Wsl = Fail("The requested operation requires elevation.");
+        steps.Upgrade = Fail("E: Could not get lock /var/lib/dpkg/lock-frontend");
+        Assert.True(vm.OpenWindow());
+        steps.Gate = new();
+        var run = vm.ConfirmWindowAsync();
+        Assert.False(vm.CanCloseWindow);
+        steps.Gate.SetResult();
+        await run;
+        Assert.True(vm.IsWindowOpen); Assert.True(vm.CanCloseWindow); Assert.True(vm.ShowWindowClose);
+        Assert.True(vm.Failed);
+        Assert.Equal(Loc.Get("wslUpdate.failed") + "\n" + Loc.Format("apt.failed", "Ubuntu"), vm.FailureText);
+        Assert.Equal(WslUpdateLogic.UpdateCommand + "\n" + AptUpdateLogic.Manual("Ubuntu"), vm.ManualCommand);
+        Assert.Equal(Loc.Get("systemUpdate.window.manuals"), vm.ManualLabel);
+        Assert.True(vm.ShowManual); Assert.True(vm.ShowHelp);
+        Assert.Contains("requires elevation", vm.Details);
+        vm.Progress.Flush();
+        Assert.Contains("lock-frontend", vm.Progress.Output);
+        Assert.True(vm.CloseWindow());
+        Assert.False(vm.IsWindowOpen); Assert.False(vm.IsVisible);
+        Assert.Equal(Now, cfg.WslUpdateLater); // Close dismisses the outcome as the prompt's Close did
+    }
+
+    [Fact]
+    public async Task CancellingTheConfirmationRunsNothingAndKeepsThePrompt()
+    {
+        var (vm, steps, cfg) = await Restore(wsl: true, apt: false);
+        using var _ = vm;
+        Assert.True(vm.OpenWindow());
+        Assert.False(vm.OpenWindow()); // one window at a time
+        Assert.True(vm.CloseWindow());
+        Assert.False(vm.IsWindowOpen); Assert.True(vm.ShowPrompt); Assert.True(vm.CanUpdate);
+        Assert.Empty(steps.Calls); Assert.Null(cfg.WslUpdateLater);
+        Assert.Equal(Loc.Get("systemUpdate.confirm.code"), (vm.OpenWindow() ? vm.ConfirmCodeLabel : ""));
+        await vm.ConfirmWindowAsync();
+        Assert.Equal(["wsl-update", "wsl-version"], steps.Calls);
+    }
+
+    [Fact]
+    public async Task AWindowWhosePlanCanNoLongerRunClosesUnchanged()
+    {
+        var (vm, steps, _) = await Restore(wsl: true, apt: false);
+        using var _ = vm;
+        var allowed = true;
+        vm.MayInstall = () => allowed;
+        Assert.True(vm.OpenWindow());
+        allowed = false; // the app update started meanwhile
+        await vm.ConfirmWindowAsync();
+        Assert.Empty(steps.Calls);
+        Assert.False(vm.IsWindowOpen); Assert.True(vm.ShowPrompt);
+        Assert.False(vm.OpenWindow()); // and Now cannot open it while another installation runs
+    }
+
+    [Fact]
+    public async Task PromptWindowTitleAndPhaseLinesNeverRepeatEachOther()
+    {
+        var (vm, steps, _) = await Restore(wsl: true, apt: true);
+        using var _ = vm;
+        var prompt = vm.Heading;
+        Assert.True(vm.OpenWindow());
+        var confirm = vm.WindowTitle;
+        await vm.ConfirmWindowAsync();
+        var title = vm.WindowTitle;
+        var lines = new[] { prompt, confirm, title }.Concat(steps.Headings).Concat(steps.Phases).Where(l => l.Length > 0).ToList();
+        Assert.Equal(3, new[] { prompt, confirm, title }.Distinct().Count());
+        foreach (var phase in steps.Phases.Concat(steps.Headings).Where(l => l.Length > 0))
+            foreach (var heading in new[] { prompt, confirm, title }) Assert.DoesNotContain(heading.TrimEnd(':', '?'), phase);
+        // Each step heading and phase is shown once at a time; the outcome is the text, not repeated as the title or a phase.
+        Assert.DoesNotContain(vm.Text.Split('\n')[0], title);
+        Assert.Equal("", vm.Progress.Phase);
+        Assert.NotEmpty(lines);
     }
 }

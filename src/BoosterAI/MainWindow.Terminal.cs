@@ -296,6 +296,7 @@ public partial class MainWindow
     /// </summary>
     private void OnMainPageTabKey(object? sender, KeyEventArgs e)
     {
+        if (_vm.SystemUpdate.IsWindowOpen) return; // #468: the locked pages take no shortcut
         if (_terminalOpen)
         {
             if (TerminalPage.IsVisible) TerminalPage.HandleViewKey(e);

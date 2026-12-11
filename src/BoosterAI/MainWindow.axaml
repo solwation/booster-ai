@@ -198,8 +198,9 @@
       </StackPanel>
     </Border>
 
-    <!-- One update prompt for the WSL runtime and the selected distribution's Linux packages (#467); never automatic (#451, #454). -->
-    <Border Classes="update" IsVisible="{Binding SystemUpdate.IsVisible}" Margin="0,0,0,14">
+    <!-- One update prompt for the WSL runtime and the selected distribution's Linux packages (#467); never automatic (#451, #454).
+         Now opens the update window below (#468), which then shows the update instead of this prompt. -->
+    <Border Classes="update" IsVisible="{Binding SystemUpdate.ShowPrompt}" Margin="0,0,0,14">
       <Grid ColumnDefinitions="*,Auto">
         <StackPanel Spacing="4" VerticalAlignment="Center">
           <TextBlock Classes="body-small" FontWeight="SemiBold" Text="{Binding SystemUpdate.Heading}" TextWrapping="Wrap"
@@ -783,6 +784,65 @@
   <local:AccountStatisticsView x:Name="AccountStatisticsPage" IsVisible="False" />
   <!-- #367: a click on a running tab's Project cell (or any show-terminal path while WSL is hidden, #368) shows its terminal here. -->
   <local:TerminalView x:Name="TerminalPage" IsVisible="False" />
+  <!-- #468: the update window over the whole main window (the negative margin covers the page padding). The dimmed pages behind it
+       are disabled while it is open (MainWindow.SystemUpdate.cs); it asks for confirmation, shows the phases, live output and
+       outcome, and closes only on Cancel before the run or Close after it, never while a part runs. -->
+  <Grid x:Name="SystemUpdateWindow" Margin="-28,-22,-28,-20" Background="{DynamicResource ScrimBrush}"
+        IsVisible="{Binding SystemUpdate.IsWindowOpen}">
+    <Border x:Name="SystemUpdateCard" Classes="modal-card" Focusable="True" HorizontalAlignment="Center" VerticalAlignment="Center"
+            Width="600" Margin="24" AutomationProperties.Name="{Binding SystemUpdate.WindowTitle}">
+      <Grid RowDefinitions="Auto,*,Auto">
+        <TextBlock Grid.Row="0" Classes="title" Text="{Binding SystemUpdate.WindowTitle}" TextWrapping="Wrap" Margin="0,0,0,14"
+                   AutomationProperties.HeadingLevel="1" />
+        <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled">
+          <Panel>
+            <!-- Confirmation: what Now runs, its commands and what each part does. -->
+            <StackPanel Spacing="14" IsVisible="{Binding SystemUpdate.IsConfirming}">
+              <TextBlock TextWrapping="Wrap" LineHeight="21" Text="{local:T systemUpdate.confirm.body}" />
+              <StackPanel Spacing="6">
+                <TextBlock Classes="muted" TextWrapping="Wrap" Text="{Binding SystemUpdate.ConfirmCodeLabel}" />
+                <Border Background="{DynamicResource SurfaceStrongBrush}" CornerRadius="{StaticResource RadiusMedium}" Padding="10,7">
+                  <SelectableTextBlock Classes="path body-small" Text="{Binding SystemUpdate.ConfirmCommands}" TextWrapping="Wrap"
+                                       Foreground="{DynamicResource TextBrush}" />
+                </Border>
+              </StackPanel>
+              <TextBlock Classes="muted" TextWrapping="Wrap" LineHeight="20" Text="{Binding SystemUpdate.ConfirmDetails}" />
+            </StackPanel>
+            <!-- The run and its outcome: the step, finished parts, failures, the live output, the manual command and the output's details. -->
+            <StackPanel Spacing="8" IsVisible="{Binding SystemUpdate.IsRunView}">
+              <TextBlock Classes="body-small" FontWeight="SemiBold" Text="{Binding SystemUpdate.Heading}" TextWrapping="Wrap"
+                         IsVisible="{Binding SystemUpdate.HasHeading}" AutomationProperties.LiveSetting="Polite" />
+              <TextBlock Text="{Binding SystemUpdate.Text}" TextWrapping="Wrap"
+                         IsVisible="{Binding SystemUpdate.HasText}" AutomationProperties.LiveSetting="Polite" />
+              <TextBlock Classes="failed" Text="{Binding SystemUpdate.FailureText}" TextWrapping="Wrap"
+                         IsVisible="{Binding SystemUpdate.Failed}" AutomationProperties.LiveSetting="Polite" />
+              <local:MaintenanceProgressView DataContext="{Binding SystemUpdate.Progress}" />
+              <StackPanel Spacing="6" IsVisible="{Binding SystemUpdate.ShowManual}">
+                <TextBlock Classes="muted" TextWrapping="Wrap" Text="{Binding SystemUpdate.ManualLabel}" />
+                <Border Background="{DynamicResource SurfaceStrongBrush}" CornerRadius="{StaticResource RadiusMedium}" Padding="10,7">
+                  <SelectableTextBlock Classes="path body-small" Text="{Binding SystemUpdate.ManualCommand}" TextWrapping="Wrap"
+                                       Foreground="{DynamicResource TextBrush}" />
+                </Border>
+              </StackPanel>
+              <ScrollViewer IsVisible="{Binding SystemUpdate.HasDetails}" MaxHeight="120" HorizontalScrollBarVisibility="Disabled">
+                <SelectableTextBlock Classes="caption" Text="{Binding SystemUpdate.Details}" TextWrapping="Wrap"
+                                     FontFamily="{StaticResource MonoFont}" Foreground="{DynamicResource MutedBrush}" />
+              </ScrollViewer>
+            </StackPanel>
+          </Panel>
+        </ScrollViewer>
+        <WrapPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,18,0,0" ItemSpacing="10" LineSpacing="8">
+          <Button Content="{local:T wslUpdate.copy}" Click="OnSystemUpdateCopy" IsVisible="{Binding SystemUpdate.ShowManual}" Padding="18,8" />
+          <Button Content="{local:T wslUpdate.help}" Click="OnSystemUpdateHelp" IsVisible="{Binding SystemUpdate.ShowHelp}" Padding="18,8" />
+          <Button Content="{local:T cancel}" Click="OnSystemUpdateClose" IsVisible="{Binding SystemUpdate.IsConfirming}" Padding="18,8" />
+          <Button x:Name="SystemUpdateConfirmButton" Classes="primary" Content="{local:T systemUpdate.confirm.button}" Click="OnSystemUpdateConfirm"
+                  IsVisible="{Binding SystemUpdate.IsConfirming}" IsEnabled="{Binding CanInstallSystemUpdate}" Padding="18,8" />
+          <Button x:Name="SystemUpdateCloseButton" Classes="primary" Content="{local:T update.close}" Click="OnSystemUpdateClose"
+                  IsVisible="{Binding SystemUpdate.ShowWindowClose}" Padding="18,8" />
+        </WrapPanel>
+      </Grid>
+    </Border>
+  </Grid>
   </Panel>
   </Border>
 </Window>

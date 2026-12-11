@@ -47,6 +47,8 @@
 
         <SolidColorBrush x:Key="BackgroundBrush" Color="#14151B" />
         <SolidColorBrush x:Key="SurfaceBrush" Color="#1C1E26" />
+        <!-- #468: dims the locked main window behind the update window. -->
+        <SolidColorBrush x:Key="ScrimBrush" Color="#B3000000" />
         <SolidColorBrush x:Key="SurfaceStrongBrush" Color="#262935" />
         <SolidColorBrush x:Key="BorderBrush" Color="#343846" />
         <SolidColorBrush x:Key="FieldBorderBrush" Color="#70758A" />
@@ -129,6 +131,7 @@
 
         <SolidColorBrush x:Key="BackgroundBrush" Color="#FFFFFF" />
         <SolidColorBrush x:Key="SurfaceBrush" Color="#F5F6F9" />
+        <SolidColorBrush x:Key="ScrimBrush" Color="#73000000" />
         <SolidColorBrush x:Key="SurfaceStrongBrush" Color="#ECEEF3" />
         <SolidColorBrush x:Key="BorderBrush" Color="#D9DCE5" />
         <SolidColorBrush x:Key="FieldBorderBrush" Color="#80859A" />

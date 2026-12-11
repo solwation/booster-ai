@@ -1044,6 +1044,24 @@
     <Setter Property="Foreground" Value="{DynamicResource DangerBrush}" />
   </Style>
 
+  <!-- The update window over the main window (#468): an opaque card with an edge and shadow over the dimmed, locked pages. -->
+  <Style Selector="Border.modal-card">
+    <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{StaticResource RadiusLarge}" />
+    <Setter Property="BoxShadow" Value="{StaticResource PopupShadow}" />
+    <Setter Property="Padding" Value="28,24,28,22" />
+  </Style>
+  <!-- The live output lines up with the window's text instead of floating as a popup. -->
+  <Style Selector="Border.modal-card Border.peek-surface">
+    <Setter Property="Margin" Value="0" />
+    <Setter Property="BoxShadow" Value="none" />
+  </Style>
+  <Style Selector="Border.modal-card TextBlock.failed">
+    <Setter Property="Foreground" Value="{DynamicResource DangerBrush}" />
+  </Style>
+
   <!-- Tab colour stripe; a button in settings, where it cycles the colour. -->
   <Style Selector="Button.stripe">
     <Setter Property="Template">

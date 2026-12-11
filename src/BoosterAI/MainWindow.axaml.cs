@@ -162,6 +162,7 @@ public partial class MainWindow : ZoomableWindow
         Closed += (_, _) => vm.TerminalNotFound -= OpenStatusPeek;
         SetUpTerminalView();
         SetUpFullScreen();
+        SetUpSystemUpdateWindow();
         Closed += (_, _) => vm.TabCloseNeedsAttention -= ShowTabClose;
         ActualThemeVariantChanged += (_, _) => _vm.RaiseThemeBrushes();
         PropertyChanged += OnStatusWindowVisibilityChanged;
@@ -208,7 +209,7 @@ public partial class MainWindow : ZoomableWindow
     /// <summary>Asks each waiting switch question in turn (#279): Byt, Avbryt, and "Aktiviteten är okänd, byt ändå?" when needed.</summary>
     private async void ShowSwitchOffers()
     {
-        if (_askingSwitch || !IsActive || !IsVisible) return;
+        if (_askingSwitch || !IsActive || !IsVisible || _vm.SystemUpdate.IsWindowOpen) return; // #468: asked once the update window closes
         _askingSwitch = true;
         try
         {
@@ -647,6 +648,7 @@ public partial class MainWindow : ZoomableWindow
 
     private async void OnLaunch(object? sender, RoutedEventArgs e)
     {
+        if (_vm.SystemUpdate.IsWindowOpen) return; // #468: no agent starts while the update window locks the main window
         // Context that Close all saved (#378): with the setting on Ask, Start all first asks whether the tabs that have it use it.
         bool? withContext = null;
         if (_vm.AsksResume)
