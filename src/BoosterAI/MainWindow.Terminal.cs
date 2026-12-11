@@ -137,44 +137,28 @@ public partial class MainWindow
     }
 
     /// <summary>
-    /// #433: the ⋮ menu's Stäng av unticks the tab exactly as its checkbox on the main page does. #466: once the tab's session has ended,
-    /// the panes that showed it go back to their empty state instead of reporting that the tab cannot be shown.
+    /// #433: the ⋮ menu's Stäng av unticks the tab exactly as its checkbox on the main page does. #466/#476: once the turn-off is
+    /// confirmed, the panes that showed the tab go back to their empty state at once. Closing an agent's tab first runs its save turn
+    /// (save, commit, push), which can take minutes or stop for the user's attention, so waiting for the session to end left the pane
+    /// on the old session as though nothing had happened. The close goes on in the background: its progress shows on the tab's row
+    /// and in its progress dialog, and the tab stays in the pane pickers until it has closed. A cancelled question keeps the pane.
     /// </summary>
     private async void OnTerminalTurnOffRequested(TabViewModel tab)
     {
         await UntickAsync(tab);
-        if (!tab.Enabled) EmptyPanesWhenClosed(tab);
+        if (!tab.Enabled) EmptyPanesOf(tab);
     }
 
     /// <summary>
-    /// #466: empties the panes showing the turned-off <paramref name="tab"/> as soon as its terminal has closed (at once when it already
-    /// has). Ticking the tab again before then keeps the panes as they are.
-    /// </summary>
-    private void EmptyPanesWhenClosed(TabViewModel tab)
-    {
-        if (!tab.HasOpenTerminal) { EmptyPanesOf(tab); return; }
-        PropertyChangedEventHandler? watch = null;
-        watch = (_, _) =>
-        {
-            if (tab.Enabled) { tab.PropertyChanged -= watch; return; }
-            if (tab.HasOpenTerminal) return;
-            tab.PropertyChanged -= watch;
-            if (Dispatcher.UIThread.CheckAccess()) EmptyPanesOf(tab);
-            else Dispatcher.UIThread.Post(() => EmptyPanesOf(tab));
-        };
-        tab.PropertyChanged += watch;
-    }
-
-    /// <summary>
-    /// Screenshots (--fake-turned-off, #466): the tab of pane <paramref name="paneIndex"/> (the focused pane when null) is unticked and its
-    /// session ended, as after ⋮ Stäng av once its close finished.
+    /// Screenshots (--fake-turned-off, #466, #476): the tab of pane <paramref name="paneIndex"/> (the focused pane when null) was just
+    /// turned off with ⋮ Stäng av: unticked, its save turn under way (the row's close progress) and its panes already empty.
     /// </summary>
     internal void ShowSampleTurnedOff(int? paneIndex)
     {
         var index = paneIndex ?? _focusedPane;
         if (!_terminalOpen || index < 0 || index >= _panes.Count || _panes[index]?.Tab is not { } tab) return;
         tab.Enabled = false;
-        tab.SetState(TabState.Closed, 0);
+        tab.SetCloseProgress(Loc.Get("close.phase.Saving"));
         EmptyPanesOf(tab);
     }
 

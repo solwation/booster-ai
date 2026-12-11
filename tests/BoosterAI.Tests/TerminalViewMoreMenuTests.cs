@@ -349,7 +349,8 @@ public sealed class TerminalViewMoreMenuTests : IDisposable
 
     /// <summary>
     /// #466: Stäng av in the ⋮ menu of Boreal's pane, then its session ends as the close finishes. The pane goes back to its empty state
-    /// (not "This tab can't be shown here"), the other pane keeps its tab and model, and the empty pane's picker starts a tab again.
+    /// (not "This tab can't be shown here"; since #476 already at the turn-off) and stays so, the other pane keeps its tab and model,
+    /// and the empty pane's picker starts a tab again.
     /// </summary>
     private static AfterTurnOff TurnOffToEmpty(bool multi)
     {
@@ -402,6 +403,134 @@ public sealed class TerminalViewMoreMenuTests : IDisposable
     public void TurnOffLeavesAnEmptyPaneOnceTheTabHasClosed(bool multi)
     {
         Assert.Equal(new AfterTurnOff(true, true, true, false, true, true, true), TurnOffToEmpty(multi));
+    }
+
+    private sealed record RealTurnOff(bool EmptiedAtConfirm, bool StillClosing, string? RowProgress, bool OfferedWhileClosing,
+        bool EmptyAfterClose, bool Closed, bool OtherKept, bool ShellEnded);
+
+    /// <summary>
+    /// #476: Stäng av on a working Codex tab through the real close path: the ⋮ item, the question answered with Save
+    /// (<see cref="TabViewModel.RequestUntick"/> then <see cref="TabViewModel.ConfirmUntick"/>), the single-tab
+    /// <see cref="CloseAllOperation"/> polling the tab's log and a stand-in shell through /proc, queuing the save turn with the real
+    /// bash control script, then closing the shell once the log says the save turn ended. The pane must be empty right after the
+    /// confirmation, while the save turn still runs (the row shows its progress); before the fix it kept the old session until the
+    /// whole save-and-close had finished, which in use takes minutes or never ends when the close needs the user.
+    /// </summary>
+    private static RealTurnOff TurnOffThroughTheRealClose(bool multi, string root)
+    {
+        using var shell = System.Diagnostics.Process.Start("sleep", "60")!;
+        try
+        {
+            return UiSession.Run(() =>
+            {
+                Loc.Use("sv");
+                var vm = Session(multi ? TerminalLayout.SplitHId : TerminalLayout.SingleId, Activity.Busy);
+                var (atlas, boreal) = (vm.Tabs[0], vm.Tabs[1]);
+                var session = new TabSession(System.IO.Path.Combine(root, "session"), DateTime.UtcNow);
+                var start = TabStatus.ParseProcStartTime(File.ReadAllText($"/proc/{shell.Id}/stat"))!.Value;
+                boreal.Session = session;
+                boreal.Track = session.NewTrack()!;
+                boreal.LaunchedAt = DateTime.UtcNow;
+                var logFile = System.IO.Path.Combine(session.Directory, boreal.Track.Id + ".log");
+                File.WriteAllText(logFile, $"1 start pid={shell.Id} starttime={start}\n2 cli-start\n3 busy\n");
+                boreal.SetState(TabState.Running, null, activity: Activity.Busy);
+                var window = new MainWindow(vm) { Width = 1400, Height = 860 };
+                window.Show();
+                try
+                {
+                    window.OpenTerminalView(boreal, t => new TerminalViewModel(t, () => null));
+                    Settle(window);
+                    var view = window.TerminalViewControl;
+                    var pane = multi ? view.PaneViews.First(p => p.Model?.Tab == boreal) : view.PaneViews[0];
+                    var index = view.PaneViews.ToList().IndexOf(pane);
+                    var other = multi ? view.PaneViews.First(p => p.Model?.Tab == atlas).Model : null;
+                    Click(pane.FindControl<Button>("MoreButton")!);
+                    Click(pane.FindControl<MenuItem>("TurnOffItem")!);
+                    Dispatcher.UIThread.RunJobs();
+                    var dialog = window.OwnedWindows.OfType<ConfirmCloseTabWindow>().Single();
+                    Click(dialog.FindControl<Button>("ConfirmClose")!);
+                    var op = vm.TabCloses.Single();
+                    // The save turn is queued and the CLI asked to stop: the close is under way, not finished.
+                    var until = DateTime.UtcNow.AddSeconds(20);
+                    while (op.Tabs[0].Phase != ClosePhase.Saving && DateTime.UtcNow < until)
+                    {
+                        Dispatcher.UIThread.RunJobs();
+                        Thread.Sleep(50);
+                    }
+                    Settle(window);
+                    var emptiedAtConfirm = window.TerminalPaneModels[index] is null && view.PaneViews[index].Model is null
+                        && view.PaneViews[index].FindControl<StackPanel>("EmptyState")!.IsVisible;
+                    var stillClosing = op.Tabs[0].Phase == ClosePhase.Saving && boreal.HasOpenTerminal && !boreal.Enabled;
+                    var progress = boreal.StatusText;
+                    var offered = !multi || (view.PaneViews[index].FindControl<ComboBox>("TabSwitch")!.ItemsSource as IReadOnlyList<PaneTabChoice>)!
+                        .Any(c => c.Tab == boreal && !c.IsInactive);
+                    // The save turn ends as bs_done logs it; the next ticks close the shell and the tab.
+                    File.AppendAllText(logFile, $"4 close-save token={op.Tabs[0].Token}\n5 cli-exit rc=0\n");
+                    until = DateTime.UtcNow.AddSeconds(20);
+                    while (boreal.HasOpenTerminal && DateTime.UtcNow < until)
+                    {
+                        _ = op.TickAsync();
+                        Dispatcher.UIThread.RunJobs();
+                        Thread.Sleep(100);
+                    }
+                    Settle(window);
+                    var otherKept = !multi || ReferenceEquals(view.PaneViews.First(p => p.PaneIndex != index).Model, other) && other?.Tab == atlas;
+                    return new RealTurnOff(emptiedAtConfirm, stillClosing, progress, offered,
+                        window.TerminalPaneModels[index] is null && view.IsVisible, op.Tabs[0].Phase == ClosePhase.Closed && !boreal.HasOpenTerminal,
+                        otherKept, shell.WaitForExit(5000));
+                }
+                finally
+                {
+                    foreach (var op in vm.TabCloses.ToList()) op.Cancel();
+                    window.Close();
+                }
+            });
+        }
+        finally
+        {
+            if (!shell.HasExited) shell.Kill();
+            shell.WaitForExit(5000);
+        }
+    }
+
+    [LinuxTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TurnOffEmptiesThePaneAtOnceWhileTheRealSaveAndCloseRunsOn(bool multi)
+    {
+        Assert.Equal(new RealTurnOff(true, true, Loc.Table("sv")["close.phase.Saving"], true, true, true, true, true),
+            TurnOffThroughTheRealClose(multi, _root));
+    }
+
+    /// <summary>#476: cancelling the turn-off question keeps the pane on the tab and its session.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void CancellingTheTurnOffKeepsThePane(bool multi)
+    {
+        var kept = UiSession.Run(() =>
+        {
+            Loc.Use("sv");
+            var vm = Session(multi ? TerminalLayout.SplitHId : TerminalLayout.SingleId, Activity.Busy);
+            var boreal = vm.Tabs[1];
+            var window = new MainWindow(vm) { Width = 1400, Height = 860 };
+            window.Show();
+            try
+            {
+                window.OpenTerminalView(boreal, t => new TerminalViewModel(t, () => null));
+                Settle(window);
+                var pane = multi ? window.TerminalViewControl.PaneViews.First(p => p.Model?.Tab == boreal) : window.TerminalViewControl.PaneViews[0];
+                var model = pane.Model;
+                Click(pane.FindControl<Button>("MoreButton")!);
+                Click(pane.FindControl<MenuItem>("TurnOffItem")!);
+                Dispatcher.UIThread.RunJobs();
+                Click(window.OwnedWindows.OfType<ConfirmCloseTabWindow>().Single().FindControl<Button>("CancelClose")!);
+                Settle(window);
+                return boreal.Enabled && ReferenceEquals(pane.Model, model) && window.TerminalPaneModels.Contains(model) && vm.TabCloses.Count == 0;
+            }
+            finally { window.Close(); }
+        });
+        Assert.True(kept);
     }
 
     [Fact]

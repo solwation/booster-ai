@@ -529,8 +529,8 @@ internal static class Screenshot
                 termWindow.OpenTerminalView(termTab, t => TerminalViewModel.Sample(t, noMirror: which == "nomirror", recordedBytes, sampleVariant: variant++, cols: sampleCols, loading: sampleLoading));
                 if (which == "shell") termWindow.ShowPaneShell(0, PaneShellSession.Choices[0], sample: true);
                 if (Value(termArgs, "--fake-auto-layout") is { } autoLayout) termWindow.ShowSampleAutoLayout(autoLayout);
-                // --fake-turned-off [N] (#466): pane N's tab (default the focused one) was turned off with ⋮ Stäng av and its session has
-                // ended: the pane shows its empty state.
+                // --fake-turned-off [N] (#466, #476): pane N's tab (default the focused one) was just turned off with ⋮ Stäng av: the
+                // pane shows its empty state at once while the tab's save turn goes on.
                 if (termArgs.Contains("--fake-turned-off")) termWindow.ShowSampleTurnedOff(int.TryParse(Value(termArgs, "--fake-turned-off"), out var offPane) ? offPane : null);
             }
             // --fake-paste-notice (#396): the notice of a paste that sent nothing, as for an image pasted into an aider tab.
