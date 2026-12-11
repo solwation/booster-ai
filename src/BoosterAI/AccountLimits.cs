@@ -400,6 +400,10 @@ def last_count(path):
         if not isinstance(payload, dict) or payload.get('type') != 'token_count': continue
         limits = payload.get('rate_limits')
         if not isinstance(limits, dict): continue
+        # #469: Codex also logs other limit buckets (limit_id 'premium', ...) with null windows, often as a session's last event;
+        # only the plan's own bucket ('codex', or no id from older versions) carries the 5 h and weekly windows.
+        bucket = limits.get('limit_id')
+        if bucket is not None and bucket != 'codex': continue
         credits = limits.get('credits')
         out = {'at': event.get('timestamp') if isinstance(event.get('timestamp'), str) else None,
                'primary': window(limits.get('primary'), 'used_percent', 'window_minutes'),

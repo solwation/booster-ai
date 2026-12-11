@@ -98,6 +98,42 @@ public class AccountLimitsTests
         finally { Directory.Delete(root, true); }
     }
 
+    [LinuxFact]
+    public async Task CodexSkipsOtherLimitBucketsThatEndTheSession()
+    {
+        // #469: Codex 0.17x logs the plan's own bucket ("codex") on every turn, then often ends a session with another bucket
+        // ("premium", both windows null, a reached type); reading that last event made every start show "Plangräns: Okänd".
+        if (OperatingSystem.IsWindows()) return;
+        var root = Temp("codex-bucket");
+        try
+        {
+            var home = Path.Combine(root, ".codex");
+            var day = Path.Combine(home, "sessions", "2026", "12", "09");
+            Directory.CreateDirectory(day);
+            var plan = $$$"""{"limit_id":"codex","limit_name":null,"plan_type":"business","primary":{"used_percent":41.0,"window_minutes":10080,"resets_at":{{{Now + 86400}}}},"secondary":null,"credits":{"has_credits":false,"unlimited":false,"balance":null},"individual_limit":null,"rate_limit_reached_type":null,"spend_control_reached":null}""";
+            const string premium = """{"limit_id":"premium","limit_name":null,"plan_type":"business","primary":null,"secondary":null,"credits":{"has_credits":false,"unlimited":false,"balance":null},"individual_limit":null,"rate_limit_reached_type":"workspace_member_credits_depleted","spend_control_reached":null}""";
+            File.WriteAllLines(Path.Combine(day, "rollout-c.jsonl"),
+                [TokenCount("2026-12-09T13:40:00.000Z", plan), TokenCount("2026-12-09T13:41:00.000Z", premium)]);
+
+            var output = (await Bash(root, AccountLimitsProbe.Script("codex", home))).Out;
+            var limits = AccountLimitsProbe.Parse("codex", output);
+            Assert.Equal(41, limits.Week!.UsedPercent);
+            Assert.True(limits.SessionAbsent); // a week-only plan: no 5 h window, not "Okänd"
+            Assert.Equal(DateTimeOffset.Parse("2026-12-09T13:40:00Z"), limits.At);
+            var now = DateTimeOffset.FromUnixTimeSeconds(Now);
+            Assert.NotNull(LimitIndicator.For(limits, now));
+
+            // A session with only other buckets says nothing about the plan: the next newest rollout is read.
+            var only = Path.Combine(home, "sessions", "2026", "12", "10");
+            Directory.CreateDirectory(only);
+            File.WriteAllLines(Path.Combine(only, "rollout-d.jsonl"), [TokenCount("2026-12-10T08:00:00.000Z", premium)]);
+            File.SetLastWriteTimeUtc(Path.Combine(only, "rollout-d.jsonl"), DateTime.UtcNow.AddMinutes(1));
+            var next = AccountLimitsProbe.Parse("codex", (await Bash(root, AccountLimitsProbe.Script("codex", home))).Out);
+            Assert.Equal(41, next.Week!.UsedPercent);
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
     [Fact]
     public void CodexWindowsAreSortedByLengthAndBadFieldsAreUnknown()
     {
