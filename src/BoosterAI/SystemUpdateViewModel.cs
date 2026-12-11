@@ -115,6 +115,7 @@ public sealed class SystemUpdateViewModel : Observable, IDisposable
         finally
         {
             Progress.Chained = false;
+            Progress.SetPhase(""); // the outcome is the prompt's text; the output button keeps only its label
             _notice = null;
             SetRunning(false);
             if (_restart is { } distro && !_disposed) { _restart = null; RestartRequired?.Invoke(distro); }
@@ -172,7 +173,8 @@ public sealed class SystemUpdateViewModel : Observable, IDisposable
         if (busy)
         {
             Heading = _notice ?? (_steps > 1 ? Loc.Format("systemUpdate.step", _step, _steps) : "");
-            Text = string.Join("\n", shown.Where(p => p.Busy || !p.Failed && !p.Offer).Select(p => p.Text));
+            // The running part's phase is the progress label; the text only keeps earlier parts' outcomes, so nothing repeats.
+            Text = string.Join("\n", shown.Where(p => !p.Busy && !p.Failed && !p.Offer).Select(p => p.Text));
         }
         else
         {

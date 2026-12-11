@@ -13,6 +13,7 @@ public sealed class SystemUpdateTests
         public bool Supported { get; set; } = true;
         public List<string> Calls { get; } = [];
         public List<string> Headings { get; } = [];
+        public List<string> Texts { get; } = [];
         public SystemUpdateViewModel? Vm;
         public WslCommandResult Wsl = Ok("Installing Windows Subsystem for Linux");
         public WslCommandResult Upgrade = Ok("Setting up sample (2.0) ...");
@@ -20,6 +21,7 @@ public sealed class SystemUpdateTests
         public Task<WslCommandResult> RunAsync(string[] args, TimeSpan timeout, CancellationToken cancellation)
         {
             Headings.Add(Vm?.Heading ?? "");
+            Texts.Add(Vm?.Text ?? "");
             var name = args[0] == "--update" ? "wsl-update" : args[0] == "--version" ? "wsl-version"
                 : args[^1] == AptUpdateLogic.Refresh ? "apt-refresh" : args[^1] == AptUpdateLogic.Upgrade ? "apt-upgrade" : "other";
             Calls.Add(name);
@@ -112,7 +114,10 @@ public sealed class SystemUpdateTests
         Assert.Equal(["wsl-update", "wsl-version", "apt-refresh", "apt-upgrade"], steps.Calls);
         Assert.Equal([Loc.Format("systemUpdate.step", 1, 2), Loc.Format("systemUpdate.step", 1, 2),
             Loc.Format("systemUpdate.step", 2, 2), Loc.Format("systemUpdate.step", 2, 2)], steps.Headings);
+        // The running phase is shown once, by the progress; the text only keeps the finished WSL step.
+        Assert.Equal(["", "", Loc.Get("wslUpdate.done"), Loc.Get("wslUpdate.done")], steps.Texts);
         Assert.Equal(Loc.Get("wslUpdate.done") + "\n" + Loc.Format("apt.reboot", "Ubuntu"), vm.Text);
+        Assert.Equal("", vm.Progress.Phase); // the outcome is not repeated as the output label
         Assert.Equal("", vm.Heading); Assert.False(vm.Failed);
         vm.Progress.Flush();
         Assert.Contains("Installing", vm.Progress.Output); // the package step kept the runtime's output
@@ -209,7 +214,8 @@ public sealed class SystemUpdateTests
         vm.ShowFake("updating", "available");
         Assert.True(vm.IsBusy);
         Assert.Equal(Loc.Format("systemUpdate.step", 1, 2), vm.Heading);
-        Assert.Equal(Loc.Get("wslUpdate.updating"), vm.Text);
+        Assert.Equal("", vm.Text);
+        Assert.Equal(Loc.Get("wslUpdate.updating"), vm.Progress.Phase);
         Assert.True(vm.DeferExit());
         Assert.Equal(Loc.Get("systemUpdate.closeBlocked"), vm.Heading);
     }
