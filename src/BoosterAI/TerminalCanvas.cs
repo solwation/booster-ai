@@ -256,18 +256,13 @@ public sealed class TerminalCanvas : Control
                 x++;
                 continue;
             }
-            var look = cell.Flags & (CellFlags.Bold | CellFlags.Italic | CellFlags.Underline | CellFlags.Strike | CellFlags.Overline);
+            var look = cell.Flags & Look;
             var start = x;
             text.Clear();
             text.Append(cell.Text);
             x += Math.Max(1, (int)cell.Width);
             if (IsAscii(cell.Text) && !TerminalGlyphs.Handles(cell.Text[0]))
-                while (x < cols && cells[x] is { Width: 1 } next && (next.Text is null || IsAscii(next.Text)) && (next.Flags & CellFlags.Hidden) == 0
-                    && (next.Text is null || _palette.Colors(next).Fg == fg && (next.Flags & (CellFlags.Bold | CellFlags.Italic | CellFlags.Underline | CellFlags.Strike | CellFlags.Overline)) == look))
-                {
-                    text.Append(next.Text ?? " ");
-                    x++;
-                }
+                for (var end = TextRunEnd(_palette, cells, x, cols, fg, look); x < end; x++) text.Append(cells[x].Text ?? " ");
             var s2 = text.ToString().TrimEnd();
             if (s2.Length == 0) continue;
             var face = (look & CellFlags.Bold) != 0 ? (look & CellFlags.Italic) != 0 ? _boldItalic : _bold : (look & CellFlags.Italic) != 0 ? _italic : _regular;
@@ -282,6 +277,26 @@ public sealed class TerminalCanvas : Control
     }
 
     private static bool IsAscii(string s) => s.Length == 1 && s[0] < 0x7F;
+
+    private const CellFlags Look = CellFlags.Bold | CellFlags.Italic | CellFlags.Underline | CellFlags.Strike | CellFlags.Overline;
+    private const CellFlags Lines = CellFlags.Underline | CellFlags.Strike | CellFlags.Overline;
+
+    /// <summary>
+    /// Where a text run that started before <paramref name="from"/> with colour <paramref name="fg"/> and look <paramref name="look"/>
+    /// ends (exclusive): it takes the following single-width ASCII cells of the same colour and look. A blank (a space) only shows its
+    /// lines, so it joins when it has the run's underline/strike/overline (and, if any, its colour): a plain run keeps its blanks in one
+    /// string, while an underlined one stops at its last underlined cell instead of underlining the plain blank after it (#477).
+    /// </summary>
+    internal static int TextRunEnd(TerminalPalette palette, TermCell[] cells, int from, int cols, Color fg, CellFlags look)
+    {
+        var x = from;
+        while (x < cols && cells[x] is { Width: 1 } next && (next.Flags & CellFlags.Hidden) == 0
+            && (next.Text is null
+                ? (next.Flags & Lines) == (look & Lines) && ((look & Lines) == 0 || palette.Colors(next).Fg == fg)
+                : IsAscii(next.Text) && (next.Flags & Look) == look && palette.Colors(next).Fg == fg))
+            x++;
+        return x;
+    }
 
     // Every marked link a faint tint and a quiet underline in the accent colour (also over a link the CLI underlines itself); the hovered
     // one (all its cells, on every line) a stronger tint and a firmer line. Drawn over the text, so the tints stay light.
