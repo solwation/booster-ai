@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using Avalonia.Threading;
 
 namespace BoosterAI;
@@ -8,10 +9,19 @@ namespace BoosterAI;
 /// spend, then the credit limits), laid out like the Agent list's entry (#326) but larger. An available account without a known level
 /// shows the Agent list's "Plangräns: Okänd" note instead (<see cref="Note"/>), never a 0 % meter. <see cref="Highlight"/>: the box
 /// with the least used, set by <see cref="ModelGauges.Highlighted"/>.
+/// <para>#473: a box keeps its identity across the 30-second refresh; <see cref="Take"/> updates it in place, so the card's button and
+/// its lines' tooltips stay in the window, and keyboard focus and hover stay on the card while the reset text counts down.</para>
 /// </summary>
 public sealed record ModelGaugeBox(string Agent, string Key, string Account, IReadOnlyList<ModelGaugeLine> Lines, string Note = "", string NoteTip = "")
+    : INotifyPropertyChanged
 {
-    public bool Highlight { get; init; }
+    public event PropertyChangedEventHandler? PropertyChanged;
+
+    public string Account { get; private set; } = Account;
+    public IReadOnlyList<ModelGaugeLine> Lines { get; private set; } = Lines;
+    public string Note { get; private set; } = Note;
+    public string NoteTip { get; private set; } = NoteTip;
+    public bool Highlight { get; internal set; }
 
     public string AgentName => Loc.Display("llm", Agent);
     public bool ShowAccount => Account.Length > 0;
@@ -42,20 +52,61 @@ public sealed record ModelGaugeBox(string Agent, string Key, string Account, IRe
     // The lines are a list: compare them by content, so an unchanged reading does not rebuild the boxes.
     public bool Equals(ModelGaugeBox? other) => other is not null && Agent == other.Agent && Key == other.Key && Account == other.Account
         && Note == other.Note && NoteTip == other.NoteTip && Highlight == other.Highlight && Lines.SequenceEqual(other.Lines);
-    public override int GetHashCode() => HashCode.Combine(Agent, Key, Account, Lines.Count, Highlight);
+    public override int GetHashCode() => HashCode.Combine(Agent, Key);
+
+    /// <summary>
+    /// Takes over a fresh reading of the same account (#473): the same quotas in the same order update their lines in place, so a line's
+    /// tooltip stays open; another set of quotas replaces the lines. The box itself, and so its button and focus, stays.
+    /// </summary>
+    internal void Take(ModelGaugeBox fresh)
+    {
+        if (fresh.Agent != Agent || fresh.Key != Key) throw new ArgumentException("Another account's box.", nameof(fresh));
+        if (Equals(fresh)) return;
+        Account = fresh.Account;
+        Note = fresh.Note;
+        NoteTip = fresh.NoteTip;
+        Highlight = fresh.Highlight;
+        if (Lines.Count == fresh.Lines.Count && Lines.Zip(fresh.Lines).All(p => p.First.Label == p.Second.Label))
+            foreach (var (line, update) in Lines.Zip(fresh.Lines)) line.Take(update);
+        else
+            Lines = fresh.Lines;
+        foreach (var name in (string[])[nameof(Account), nameof(ShowAccount), nameof(AccountTip), nameof(Note), nameof(NoteTip), nameof(HasNote),
+                     nameof(Highlight), nameof(Lines), nameof(Known), nameof(Tightest), nameof(Name), nameof(StatisticsName)])
+            PropertyChanged?.Invoke(this, new(name));
+    }
 }
 
 /// <summary>
 /// One quota in a <see cref="ModelGaugeBox"/> (#439): its label, a meter of the used share and the share ("37 %"), coloured like the
 /// Agent list's and the usage column's meters: from 80 % the warning colour, a used-up window on credits the calmer credits colour
 /// (#293, #428). The reset time shows under the meter (#471: "återställs om 2 h 14 min (15:30)", the format of the Accounts page and the
-/// quota warning) and in the tooltip; nothing when no reset time is known. It follows the clock because the main window rebuilds the
+/// quota warning) and in the tooltip; nothing when no reset time is known. It follows the clock because the main window refreshes the
 /// boxes from the current time every 30 seconds (<see cref="MainViewModel.RefreshAccountLimitsAsync"/>), and a window whose reset time
 /// has passed is dropped (<see cref="AccountLimits.AsOf"/>), so it never shows a passed time. <see cref="Candidate"/>: a plan window
-/// the highlight may weigh (credit limits and a window on credits are not a model choice).
+/// the highlight may weigh (credit limits and a window on credits are not a model choice). #473: the rebuild updates an existing line
+/// in place (<see cref="Take"/>), so its tooltip and the card's focus survive the countdown.
 /// </summary>
-public sealed record ModelGaugeLine(LimitRow Row, bool Candidate)
+public sealed record ModelGaugeLine(LimitRow Row, bool Candidate) : INotifyPropertyChanged
 {
+    public event PropertyChangedEventHandler? PropertyChanged;
+
+    public LimitRow Row { get; private set; } = Row;
+    public bool Candidate { get; private set; } = Candidate;
+
+    /// <summary>Takes over a fresh reading of the same quota (#473) and tells the bindings what changed.</summary>
+    internal void Take(ModelGaugeLine fresh)
+    {
+        if (Equals(fresh)) return;
+        Row = fresh.Row;
+        Candidate = fresh.Candidate;
+        foreach (var name in (string[])[nameof(Row), nameof(Candidate), nameof(Label), nameof(Used), nameof(PercentText), nameof(Warn),
+                     nameof(Credits), nameof(Name), nameof(ResetText), nameof(HasReset), nameof(Tip)])
+            PropertyChanged?.Invoke(this, new(name));
+    }
+
+    // Value equality on the reading only; the event is no part of it.
+    public bool Equals(ModelGaugeLine? other) => other is not null && Row == other.Row && Candidate == other.Candidate;
+    public override int GetHashCode() => Label.GetHashCode();
     public string Label => Row.Label;
     public double Used => Row.Used;
     public string PercentText => Loc.Format("account.limit.chip", LimitPercent.Text(Row.Used));
@@ -109,7 +160,7 @@ public static class ModelGauges
             boxes.Add(new(source.Agent, source.Key, named ? source.Account : "", lines, note, source.Note?.Tip ?? ""));
         }
         var best = Highlighted(boxes);
-        if (best >= 0) boxes[best] = boxes[best] with { Highlight = true };
+        if (best >= 0) boxes[best].Highlight = true;
         return boxes;
     }
 
@@ -160,6 +211,13 @@ public sealed partial class MainViewModel
         Interlocked.Exchange(ref _modelGaugesPending, 0);
         var gauges = ModelGauges.Build(ModelGaugeSources());
         if (gauges.SequenceEqual(_modelGauges)) return;
+        // #473: the same accounts in the same order update their boxes in place, so the cards keep their buttons, and keyboard focus
+        // and hover stay on a card while its reset text counts down; only another set of accounts rebuilds the row.
+        if (gauges.Count == _modelGauges.Count && gauges.Zip(_modelGauges).All(p => p.First.Agent == p.Second.Agent && p.First.Key == p.Second.Key))
+        {
+            foreach (var (box, fresh) in _modelGauges.Zip(gauges)) box.Take(fresh);
+            return;
+        }
         _modelGauges = gauges;
         Raise(nameof(ModelGaugeItems));
         Raise(nameof(HasModelGauges));

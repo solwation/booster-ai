@@ -1,4 +1,6 @@
 using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Input;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using BoosterAI;
@@ -270,6 +272,67 @@ public sealed class ModelGaugeTests : IDisposable
         vm.AccountsEditor("codex")!.SetSampleMonthly(new MonthlyCredits(100, 20, 20, now.AddDays(10)));
         Dispatcher.UIThread.RunJobs();
         Assert.Equal(2, vm.ModelGaugeItems.Single(b => b.Agent == "codex").Lines.Count);
+    }
+
+    [Fact]
+    public void TheCountdownUpdatesTheCardsInPlaceSoFocusStaysOnTheCard()
+    {
+        // #473: the 30-second refresh changes every reset text; the cards must keep their buttons, so a focused card stays focused,
+        // Tab moves on to the next card and Enter opens the focused card's statistics.
+        var result = UiSession.Run(() =>
+        {
+            var now = Now;
+            using var vm = new MainViewModel(new AppConfig { Tabs = [], ShowModelGauges = true }) { LimitsClock = () => now };
+            vm.ReadTokenStatistics = (_, _, _, _, _, _) => Task.FromResult(TokenReport.Without(TokenReportState.Available));
+            vm.ShowSampleLimitsForAll();
+            vm.RefreshModelGauges();
+            var window = new MainWindow(vm) { Width = 1200, Height = 820 };
+            window.Show();
+            Dispatcher.UIThread.RunJobs();
+            try
+            {
+                Button[] Cards() => window.ModelGaugeRow.GetVisualDescendants().OfType<Button>().Where(b => b.DataContext is ModelGaugeBox).ToArray();
+                var cards = Cards();
+                Assert.True(cards.Length >= 2);
+                var box = vm.ModelGaugeItems[0];
+                var line = box.Lines[0];
+                var reset = cards[0].GetVisualDescendants().OfType<TextBlock>().First(t => t.Classes.Contains("gauge-reset"));
+                var before = reset.Text;
+                cards[0].Focus(NavigationMethod.Tab);
+
+                now = now.AddMinutes(1);
+                vm.RefreshModelGauges();
+                Dispatcher.UIThread.RunJobs();
+
+                Assert.NotEqual(before, reset.Text); // counted down in place
+                Assert.Equal(line.ResetText, reset.Text);
+                Assert.Same(box, vm.ModelGaugeItems[0]);
+                Assert.Same(line, box.Lines[0]);
+                Assert.Equal(cards, Cards());
+                var focus = window.FocusManager!;
+                var afterUpdate = focus.GetFocusedElement();
+
+                window.KeyPress(Key.Tab, RawInputModifiers.None, PhysicalKey.Tab, null);
+                window.KeyRelease(Key.Tab, RawInputModifiers.None, PhysicalKey.Tab, null);
+                var afterTab = focus.GetFocusedElement();
+                now = now.AddMinutes(1);
+                vm.RefreshModelGauges();
+                Dispatcher.UIThread.RunJobs();
+                var afterSecondUpdate = focus.GetFocusedElement();
+                window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+                window.KeyRelease(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+                Dispatcher.UIThread.RunJobs();
+                return (Same: ReferenceEquals(cards[0], afterUpdate), Tab: ReferenceEquals(cards[1], afterTab),
+                    Stays: ReferenceEquals(cards[1], afterSecondUpdate), Opened: window.AccountStatisticsPage.IsVisible,
+                    Agent: (window.AccountStatisticsPage.DataContext as AccountStatisticsViewModel)?.Agent, Expected: vm.ModelGaugeItems[1].Agent);
+            }
+            finally { window.Close(); }
+        });
+        Assert.True(result.Same);
+        Assert.True(result.Tab);
+        Assert.True(result.Stays);
+        Assert.True(result.Opened);
+        Assert.Equal(result.Expected, result.Agent);
     }
 
     [Fact]
