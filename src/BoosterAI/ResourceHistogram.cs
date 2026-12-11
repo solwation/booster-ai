@@ -5,8 +5,11 @@ using Avalonia.Media;
 
 namespace BoosterAI;
 
-/// <summary>One bar per time interval with a measured peak; an empty interval leaves a gap.</summary>
-public sealed class ResourceHistogram : Control
+/// <summary>
+/// One bar per time interval with a measured peak; an empty interval leaves a gap. The pointer or the keyboard (#479) marks a bar
+/// and a box shows its interval and peak with the unit, or that nothing was measured there.
+/// </summary>
+public sealed class ResourceHistogram : IndexedHoverChart
 {
     public static readonly StyledProperty<ResourceHistogramData?> DataProperty =
         AvaloniaProperty.Register<ResourceHistogram, ResourceHistogramData?>(nameof(Data));
@@ -18,7 +21,39 @@ public sealed class ResourceHistogram : Control
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
         base.OnPropertyChanged(change);
-        if (change.Property == ThemeVariantScope.ActualThemeVariantProperty) InvalidateVisual();
+        if (change.Property == DataProperty) RefreshHover();
+    }
+
+    protected override int PointCount => Data?.Peaks.Count ?? 0;
+
+    protected override int? IndexAt(Point position)
+    {
+        if (Data is not { } data || Bounds.Width < 100 || Bounds.Height < 40) return null;
+        var plot = Plot(Text(Loc.Number(data.Scale, "0.#") + " " + data.Unit, Brushes.Transparent));
+        return position.Y < plot.Top || position.Y > plot.Bottom ? null : ChartHover.BucketAt(position.X, plot.Left, plot.Width, data.Peaks.Count);
+    }
+
+    protected override string Readout(int index) => Data is { } data
+        ? ChartHover.Readout(Interval(data, index), [(Loc.Get("chart.value.peak"), Value(data, index))]) : "";
+
+    /// <summary>The interval bar <paramref name="index"/> covers.</summary>
+    public static string Interval(ResourceHistogramData data, int index)
+    {
+        var span = data.End - data.Start;
+        return ChartHover.Interval(data.Start + span * index / data.Peaks.Count, data.Start + span * (index + 1) / data.Peaks.Count);
+    }
+
+    /// <summary>A bar's peak with its unit, or no reading for a gap: an empty interval is never 0.</summary>
+    public static string Value(ResourceHistogramData data, int index) =>
+        data.Peaks[index] is { } peak ? ChartHover.Measure(peak, data.Unit) : ChartHover.NoReading;
+
+    private FormattedText Text(string text, IBrush brush) => new(text, CultureInfo.InvariantCulture, FlowDirection.LeftToRight,
+        new Typeface(GetValue(Avalonia.Controls.Documents.TextElement.FontFamilyProperty)), 11, brush);
+
+    private Rect Plot(FormattedText top)
+    {
+        var left = Math.Max(60, top.Width + 10);
+        return new Rect(left, 8, Math.Max(1, Bounds.Width - left - 4), Bounds.Height - 29);
     }
 
     public override void Render(DrawingContext context)
@@ -27,11 +62,9 @@ public sealed class ResourceHistogram : Control
         var muted = ThemeBrushes.Get("MutedBrush");
         var grid = new Pen(ThemeBrushes.Get("BorderBrush"), 1);
         var bar = ThemeBrushes.Get(data.BrushKey);
-        var font = new Typeface(GetValue(Avalonia.Controls.Documents.TextElement.FontFamilyProperty));
-        FormattedText Text(string text) => new(text, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, font, 11, muted);
+        FormattedText Text(string text) => this.Text(text, muted);
         var top = Text(Loc.Number(data.Scale, "0.#") + " " + data.Unit);
-        var left = Math.Max(60, top.Width + 10);
-        var plot = new Rect(left, 8, Math.Max(1, Bounds.Width - left - 4), Bounds.Height - 29);
+        var plot = Plot(top);
         for (var i = 0; i <= 2; i++)
         {
             var y = plot.Top + plot.Height * i / 2;
@@ -48,6 +81,14 @@ public sealed class ResourceHistogram : Control
             var height = Math.Max(2, plot.Height * peak / data.Scale);
             context.FillRectangle(bar, new Rect(plot.Left + width * i, plot.Bottom - height, width * 0.9, height));
         }
+        // The marked bar: a guide through its interval and an outline in the text colour, also round a gap's empty interval.
+        if (HoverIndex is { } hover)
+        {
+            var x = plot.Left + width * hover;
+            var height = data.Peaks[hover] is { } peak ? Math.Max(2, plot.Height * peak / data.Scale) : 0;
+            context.DrawLine(new Pen(muted, 1, new DashStyle([2, 3], 0)), new Point(x + width * 0.45, plot.Top), new Point(x + width * 0.45, plot.Bottom - height));
+            context.DrawRectangle(null, new Pen(ThemeBrushes.Get("TextBrush"), 1.5), new Rect(x - 0.75, plot.Bottom - height - 0.75, width * 0.9 + 1.5, height + 1.5));
+        }
 
         var span = data.End - data.Start;
         var format = span.TotalMinutes <= 1 ? "HH:mm:ss" : "HH:mm";
@@ -63,6 +104,11 @@ public sealed class ResourceHistogram : Control
         {
             var empty = Text(Loc.Get("resource.history.empty"));
             context.DrawText(empty, new Point(Math.Max(plot.Left, plot.Center.X - empty.Width / 2), plot.Center.Y - empty.Height / 2));
+        }
+        if (HoverIndex is { } shown)
+        {
+            var box = new HoverBox(this, Interval(data, shown), [new(Loc.Get("chart.value.peak"), Value(data, shown), bar)], fontSize: 11);
+            box.Draw(context, ChartHover.PlaceBox(box.Size, plot.Left + width * (shown + 0.45), new Rect(0, plot.Top, Bounds.Width, plot.Height + 4), width / 2 + 4));
         }
     }
 }

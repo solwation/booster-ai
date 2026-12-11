@@ -109,7 +109,8 @@
                                  HorizontalAlignment="Center" VerticalAlignment="Center" />
                     </Grid>
                     <TextBlock Classes="muted caption" Text="{Binding Note}" TextWrapping="Wrap" />
-                    <local:Sparkline Values="{Binding History}" BrushKey="{Binding BrushKey}" Height="32" />
+                    <local:Sparkline Values="{Binding History}" Readings="{Binding HistoryReadings}" BrushKey="{Binding BrushKey}" Height="32"
+                                     AutomationProperties.Name="{Binding Name}" />
                     <TextBlock Classes="caption" Text="{Binding Processes}" IsVisible="{Binding HasProcesses}" TextWrapping="Wrap" />
                   </StackPanel>
                 </DataTemplate>

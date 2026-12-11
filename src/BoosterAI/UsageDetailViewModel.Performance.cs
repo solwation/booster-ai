@@ -42,13 +42,13 @@ public sealed partial class UsageDetailViewModel
     }
 
     /// <summary>The tab's latest poll: the busiest process is the only per-process figure there is (CPU); memory and GPU are the tab's tree.</summary>
-    private void TakeReading(ResourceGauge[] gauges)
+    private void TakeReading(ResourceGauge[] gauges, DateTime? at = null)
     {
         var busiest = Tab.ResourceBusiest is { Busiest: { } name } b
             ? Loc.Format("usage.detail.performance.busiest", name, Math.Round(b.BusiestShare * 100)) : "";
-        gauges[0].Update(ResourceGauges.Cpu(Tab.ResourceCpuShare, Cores), busiest);
-        gauges[1].Update(ResourceGauges.Memory(Tab.ResourceMemoryBytes, MemoryScaleInfo), "");
-        gauges[2].Update(ResourceGauges.Gpu(Tab.ResourceGpuShare, Tab.ResourceGpuWholeWsl), "");
+        gauges[0].Update(ResourceGauges.Cpu(Tab.ResourceCpuShare, Cores), busiest, at);
+        gauges[1].Update(ResourceGauges.Memory(Tab.ResourceMemoryBytes, MemoryScaleInfo), "", at);
+        gauges[2].Update(ResourceGauges.Gpu(Tab.ResourceGpuShare, Tab.ResourceGpuWholeWsl), "", at);
     }
 
     /// <summary>
@@ -62,13 +62,16 @@ public sealed partial class UsageDetailViewModel
         MemoryScaleInfo = new(32L << 30, ResourceGauges.MemorySource.WslCap);
         var now = gauges.Select(g => g.Fraction).ToArray();
         var cores = Math.Max(1, Cores);
+        // One reading every 2 s, the poll's pace (#479: the hover label shows each reading's time).
+        var end = DateTime.UtcNow;
         for (var i = 0; i < 59; i++)
         {
             var wave = 0.55 + 0.45 * Math.Sin(i / 6.0 + 1);
-            gauges[0].Update(ResourceGauges.Cpu(now[0] is { } c ? c * cores * wave * 1.4 : null, cores), "");
-            gauges[1].Update(ResourceGauges.Memory(now[1] is { } m ? (long)(m * MemoryScaleInfo!.Bytes * (0.6 + 0.4 * i / 59.0)) : null, MemoryScaleInfo), "");
-            gauges[2].Update(ResourceGauges.Gpu(now[2] is { } g && i >= 10 ? g * wave : null, false), "");
+            var at = end.AddSeconds(-2 * (59 - i));
+            gauges[0].Update(ResourceGauges.Cpu(now[0] is { } c ? c * cores * wave * 1.4 : null, cores), "", at);
+            gauges[1].Update(ResourceGauges.Memory(now[1] is { } m ? (long)(m * MemoryScaleInfo!.Bytes * (0.6 + 0.4 * i / 59.0)) : null, MemoryScaleInfo), "", at);
+            gauges[2].Update(ResourceGauges.Gpu(now[2] is { } g && i >= 10 ? g * wave : null, false), "", at);
         }
-        TakeReading(gauges);
+        TakeReading(gauges, end);
     }
 }

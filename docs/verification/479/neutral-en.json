@@ -1,0 +1,34 @@
+{
+  "Language": "en",
+  "DefaultAccountNames": {
+    "codex": "Studio"
+  },
+  "Accounts": [
+    {
+      "Id": "studio-claude",
+      "Agent": "claude",
+      "Name": "Studio",
+      "Directory": "~/.claude-studio"
+    }
+  ],
+  "Tabs": [
+    {
+      "Name": "Atlas",
+      "Directory": "/srv/atlas",
+      "Llm": "codex",
+      "Enabled": true
+    },
+    {
+      "Name": "Boreal",
+      "Directory": "/srv/boreal",
+      "Llm": "codex",
+      "Enabled": true
+    },
+    {
+      "Name": "Cirrus",
+      "Directory": "/srv/cirrus",
+      "Llm": "claude",
+      "Enabled": true
+    }
+  ]
+}

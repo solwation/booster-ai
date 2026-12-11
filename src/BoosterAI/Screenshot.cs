@@ -595,10 +595,10 @@ internal static class Screenshot
             Dispatcher.UIThread.RunJobs();
             AvaloniaHeadlessPlatform.ForceRenderTimerTick();
         }
-        // --fake-chart-hover F (#354, with --fake-usage-view): the detail chart's hover line and box at fraction F (0 to 1) of its range.
-        if (o.FakeChartHover is { } hoverAt && window.GetVisualDescendants().OfType<UsageChart>().FirstOrDefault(c => c.ShowHover && c.IsEffectivelyVisible) is { } hoverChart)
+        // --fake-chart-hover F (#354, #479): every visible graph's hover marker and value box at fraction F (0 to 1) of its range or
+        // points, as a pointer there would show it: the usage chart, token and resource histograms and the performance sparklines.
+        if (o.FakeChartHover is { } hoverAt && HoverCharts(window, hoverAt) > 0)
         {
-            hoverChart.SetHover(hoverAt);
             Dispatcher.UIThread.RunJobs();
             AvaloniaHeadlessPlatform.ForceRenderTimerTick();
         }
@@ -1016,6 +1016,24 @@ internal static class Screenshot
         return result;
     }
 
+    private static double? FakeChartHoverArg() => Environment.GetCommandLineArgs() is var args && args.Contains("--fake-chart-hover")
+        ? double.TryParse(Value(args, "--fake-chart-hover"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var f) ? f : 0.5
+        : null;
+
+    /// <summary>--fake-chart-hover F (#479): shows the hover of every visible graph under <paramref name="root"/> at fraction F; returns how many.</summary>
+    private static int HoverCharts(Visual root, double fraction)
+    {
+        var count = 0;
+        foreach (var chart in root.GetVisualDescendants().OfType<Control>().Where(c => c.IsEffectivelyVisible))
+        {
+            if (chart is UsageChart { ShowHover: true } usage) usage.SetHover(fraction);
+            else if (chart is IndexedHoverChart indexed) indexed.SetHover(fraction);
+            else continue;
+            count++;
+        }
+        return count;
+    }
+
     /// <summary>
     /// Opens <paramref name="tab"/>'s status popup and draws it onto the window frame below the status, as a
     /// hover would show it (a headless popup is its own surface, not part of the window's frame).
@@ -1095,6 +1113,8 @@ internal static class Screenshot
         tip.Transitions = null;
         tip.Opacity = 1;
         tip.UpdateLayout();
+        // --fake-chart-hover F (#479): the popup's usage chart with its hover, as a pointer moved onto the popup shows it.
+        if (FakeChartHoverArg() is { } hover && HoverCharts(tip, hover) > 0) Dispatcher.UIThread.RunJobs();
         // The headless popup surface is window-sized, so render the tip itself.
         var size = tip.Bounds.Size;
         var popupFrame = new RenderTargetBitmap(new PixelSize((int)Math.Ceiling(size.Width), (int)Math.Ceiling(size.Height)), frame.Dpi);

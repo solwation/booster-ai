@@ -76,6 +76,9 @@ public static class ResourceGauges
     }
 }
 
+/// <summary>One reading of a gauge's history (#479): when it was taken and its text with the unit, for the sparkline's hover.</summary>
+public sealed record SparkReading(DateTime At, string Value);
+
 /// <summary>
 /// One ring gauge of the view (#352): a resource's name, colour token, current reading and its history while the view is open
 /// (<see cref="Sparkline.Capacity"/> readings, null where unknown), and the processes that load it when that is known.
@@ -84,6 +87,7 @@ public sealed class ResourceGauge(string key, string name, string brushKey) : Ob
 {
     private GaugeReading _reading = new(null, "", "");
     private IReadOnlyList<double?> _history = [];
+    private IReadOnlyList<SparkReading> _readings = [];
     private string _processes = "";
 
     public string Key { get; } = key;
@@ -94,16 +98,22 @@ public sealed class ResourceGauge(string key, string name, string brushKey) : Ob
     public string Note => _reading.Note;
     public bool IsUnknown => _reading.Fraction is null;
     public IReadOnlyList<double?> History { get => _history; private set => Set(ref _history, value); }
+
+    /// <summary>The time and value text of each <see cref="History"/> entry, in the same order (#479).</summary>
+    public IReadOnlyList<SparkReading> HistoryReadings { get => _readings; private set => Set(ref _readings, value); }
     public string Processes { get => _processes; private set { if (Set(ref _processes, value)) Raise(nameof(HasProcesses)); } }
     public bool HasProcesses => _processes.Length > 0;
     public string AccessibleName => Loc.Format("usage.detail.performance.name", Name, Value + (Note.Length > 0 ? ", " + Note : ""));
 
-    /// <summary>Takes a poll's reading, appends it to the history and replaces the processes line.</summary>
-    public void Update(GaugeReading reading, string processes)
+    /// <summary>Takes a poll's reading (taken <paramref name="at"/>, now by default), appends it to the history and replaces the processes line.</summary>
+    public void Update(GaugeReading reading, string processes, DateTime? at = null)
     {
         _reading = reading;
         foreach (var n in new[] { nameof(Fraction), nameof(Value), nameof(Note), nameof(IsUnknown), nameof(AccessibleName) }) Raise(n);
-        History = [.. _history.Skip(Math.Max(0, _history.Count + 1 - Sparkline.Capacity)), reading.Fraction];
+        var skip = Math.Max(0, _history.Count + 1 - Sparkline.Capacity);
+        // The readings first: the sparkline pairs them with the values when the values change.
+        HistoryReadings = [.. _readings.Skip(skip), new SparkReading(at ?? DateTime.UtcNow, reading.Value)];
+        History = [.. _history.Skip(skip), reading.Fraction];
         Processes = processes;
     }
 }

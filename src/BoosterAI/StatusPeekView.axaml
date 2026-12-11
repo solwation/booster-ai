@@ -110,7 +110,7 @@
             <TextBlock Classes="caption limit-title" Text="{local:T usage.title}" />
             <TextBlock Grid.Column="1" Classes="muted caption" Text="{Binding PeekUsageSpan}" />
           </Grid>
-          <local:UsageChart Data="{Binding PeekUsage}" AutomationProperties.Name="{local:T usage.title}" />
+          <local:UsageChart ShowHover="True" Data="{Binding PeekUsage}" AutomationProperties.Name="{local:T usage.title}" />
           <StackPanel Orientation="Horizontal" Spacing="6" IsVisible="{Binding HasPeekUsageBurn}">
             <Path Classes="missing" Width="11" Height="11" Data="{StaticResource WarningIcon}" IsVisible="{Binding PeekUsageUnusual}" VerticalAlignment="Center" />
             <TextBlock Classes="caption" Classes.muted="{Binding !PeekUsageUnusual}" Text="{Binding PeekUsageBurn}" TextWrapping="Wrap" />

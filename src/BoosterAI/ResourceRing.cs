@@ -60,33 +60,57 @@ public sealed class ResourceRing : Control
 
 /// <summary>
 /// A short live history line (#352): <see cref="Values"/> (fractions 0–1, oldest first, null where nothing was measured) as a line
-/// on a fixed 0–1 scale, with a gap for every unknown reading, so unknown never reads as 0.
+/// on a fixed 0–1 scale, with a gap for every unknown reading, so unknown never reads as 0. The pointer or the keyboard (#479) marks
+/// a reading with a vertical line and a dot, and a one-line label inside the line's 32 px shows its time and value from
+/// <see cref="Readings"/> (the gauge's own text with its unit, so it says what the ring says).
 /// </summary>
-public sealed class Sparkline : Control
+public sealed class Sparkline : IndexedHoverChart
 {
     public static readonly StyledProperty<IReadOnlyList<double?>?> ValuesProperty = AvaloniaProperty.Register<Sparkline, IReadOnlyList<double?>?>(nameof(Values));
+    public static readonly StyledProperty<IReadOnlyList<SparkReading>?> ReadingsProperty = AvaloniaProperty.Register<Sparkline, IReadOnlyList<SparkReading>?>(nameof(Readings));
     public static readonly StyledProperty<string> BrushKeyProperty = AvaloniaProperty.Register<Sparkline, string>(nameof(BrushKey), "ResourceCpuBrush");
 
     /// <summary>How many readings fit the line's width; the history keeps this many.</summary>
     public const int Capacity = 90;
 
     public IReadOnlyList<double?>? Values { get => GetValue(ValuesProperty); set => SetValue(ValuesProperty, value); }
+
+    /// <summary>Each value's time and text with its unit, in the same order; without them the label shows the percentage.</summary>
+    public IReadOnlyList<SparkReading>? Readings { get => GetValue(ReadingsProperty); set => SetValue(ReadingsProperty, value); }
+
     public string BrushKey { get => GetValue(BrushKeyProperty); set => SetValue(BrushKeyProperty, value); }
 
-    static Sparkline() => AffectsRender<Sparkline>(ValuesProperty, BrushKeyProperty);
+    static Sparkline() => AffectsRender<Sparkline>(ValuesProperty, ReadingsProperty, BrushKeyProperty);
 
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
         base.OnPropertyChanged(change);
-        if (change.Property == ThemeVariantScope.ActualThemeVariantProperty) InvalidateVisual();
+        if (change.Property == ValuesProperty || change.Property == ReadingsProperty) RefreshHover();
     }
 
     protected override Size MeasureOverride(Size availableSize) =>
         new(double.IsInfinity(availableSize.Width) ? 120 : availableSize.Width, 32);
 
+    private Rect Area => new(1, 2, Math.Max(1, Bounds.Width - 2), Math.Max(1, Bounds.Height - 4));
+
+    protected override int PointCount => Values?.Count ?? 0;
+
+    protected override int? IndexAt(Point position) => ChartHover.NearestAt(position.X, Area.Right, Area.Width / (Capacity - 1), PointCount);
+
+    protected override string Readout(int index) => Label(index);
+
+    /// <summary>"14:05:32 · 37 %": the reading's time and value, or that nothing was measured then.</summary>
+    public string Label(int index)
+    {
+        var reading = Readings is { } r && index < r.Count && r.Count == PointCount ? r[index] : null;
+        var value = Values![index] is not { } v ? ChartHover.NoReading
+            : reading is { Value.Length: > 0 } ? reading.Value : ChartHover.Percent(v * 100, "0");
+        return reading is null ? value : ChartHover.Clock(reading.At) + " · " + value;
+    }
+
     public override void Render(DrawingContext context)
     {
-        var area = new Rect(1, 2, Math.Max(1, Bounds.Width - 2), Math.Max(1, Bounds.Height - 4));
+        var area = Area;
         var baseline = new Pen(ThemeBrushes.Get("BorderBrush"), 1);
         context.DrawLine(baseline, new Point(area.Left, area.Bottom + 0.5), new Point(area.Right, area.Bottom + 0.5));
         if (Values is not { Count: > 0 } values) return;
@@ -116,5 +140,13 @@ public sealed class Sparkline : Control
             else Flush();
         }
         Flush();
+
+        if (HoverIndex is not { } hover) return;
+        var x = X(hover);
+        HoverBox.Line(context, x, area.Top, area.Bottom);
+        if (values[hover] is { } value) HoverBox.Dot(context, pen.Brush!, new Point(x, Y(value)), 3);
+        // 32 px leave room for one line: a compact label at the top, beside the line and inside the graph.
+        var box = new HoverBox(this, Label(hover), [], fontSize: 11, compact: true);
+        box.Draw(context, ChartHover.PlaceBox(box.Size, x, new Rect(Bounds.Size), 6));
     }
 }
