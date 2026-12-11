@@ -342,6 +342,35 @@ public sealed class TerminalViewTests : IDisposable
     }
 
     /// <summary>
+    /// #483: while the view waits behind the usage page (suspended, #482) its panes still read their output, so a pane's shell never
+    /// blocks on a full pipe; the screen holds what was written meanwhile when the view shows again.
+    /// </summary>
+    [Fact]
+    public void ASuspendedViewKeepsReadingItsPanesOutput()
+    {
+        var session = FakeMirror("before");
+        var screen = Path.Combine(session.Directory, TabMirror.ScreenFile("tab1"));
+        var (first, behind, back) = Run((window, vm, _) =>
+        {
+            window.OpenTerminalView(vm.Tabs[0]);
+            Settle(window);
+            var view = window.TerminalViewControl;
+            var model = window.TerminalModel!;
+            var first = model.Emulator.ScreenText();
+            view.Suspended = true;
+            File.AppendAllText(screen, " while hidden");
+            view.Tick();
+            var behind = model.Emulator.ScreenText();
+            view.Suspended = false;
+            Settle(window);
+            return (first, behind, model.Emulator.ScreenText());
+        }, session: session);
+        Assert.StartsWith("before", first);
+        Assert.StartsWith("before while hidden", behind);
+        Assert.StartsWith("before while hidden", back);
+    }
+
+    /// <summary>
     /// #381: the header shows the tab's usage meters, the row's own view with its data and warning colour and the row's popup as
     /// tooltip, only while a level is known, and follows a new reading live.
     /// </summary>

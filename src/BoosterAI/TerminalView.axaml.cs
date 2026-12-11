@@ -289,8 +289,9 @@ public partial class TerminalView : UserControl
     private bool _suspended;
 
     /// <summary>
-    /// #482: hidden behind the usage detail page: the panes keep their models, sessions and sizes, and their screens wait (no ticks) until
-    /// the view shows again, when every pane sends its size once more and refreshes at once.
+    /// #482: hidden behind the usage detail page: the panes keep their models, sessions and sizes, and their screens are not drawn until
+    /// the view shows again, when every pane sends its size once more and refreshes at once. #483: their output is still read meanwhile,
+    /// so a pane's shell never blocks on a full pipe and the screen is current on return.
     /// </summary>
     internal bool Suspended
     {
@@ -308,7 +309,12 @@ public partial class TerminalView : UserControl
     /// <summary>One step of the view's single shared timer: the size while the view owns it, then each mirror (tests call it directly).</summary>
     internal void Tick()
     {
-        if (!_active || _suspended) return;
+        if (!_active) return;
+        if (_suspended)
+        {
+            foreach (var pane in _paneViews) pane.Model?.Poll();
+            return;
+        }
         var anyTyping = false;
         foreach (var pane in _paneViews)
         {
