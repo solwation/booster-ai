@@ -3,7 +3,11 @@ using System.Text.RegularExpressions;
 
 namespace BoosterAI;
 
-/// <summary>HTTP(S) links in displayed cells. Only autowrap joins rows; explicit newlines never do.</summary>
+/// <summary>
+/// HTTP(S) links in displayed cells. A cell the CLI printed under an OSC 8 hyperlink opens that link's target (Codex links every
+/// URL that way and breaks long ones over rows itself, #472); otherwise a URL is found in the text, and only autowrap joins rows,
+/// explicit newlines never do.
+/// </summary>
 internal static class TerminalLink
 {
     private static readonly Regex Web = new("https?://[^\\s<>\"'`“”‘’]+", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
@@ -11,6 +15,11 @@ internal static class TerminalLink
     public static string? At(TerminalEmulator terminal, int line, int col)
     {
         if (line < -terminal.ScrollbackCount || line >= terminal.Rows || col < 0 || col >= terminal.Cols) return null;
+        var hitRow = terminal.Line(line).Cells;
+        if (col >= hitRow.Length) return null;
+        var at = hitRow[col].Width == 0 && col > 0 ? hitRow[col - 1] : hitRow[col];
+        // A hyperlink decides on its own: its target is opened only if it is a web address, never the visible text instead.
+        if (at.Link is { } link) return (at.Flags & CellFlags.Hidden) == 0 && ExternalLink.IsHttp(link) ? link : null;
         var first = line;
         var last = line;
         while (first > -terminal.ScrollbackCount && terminal.Line(first - 1).Wrapped) first--;

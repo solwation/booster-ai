@@ -26,6 +26,8 @@ public enum CellFlags : ushort
 public struct TermCell
 {
     public string? Text;
+    /// <summary>The OSC 8 hyperlink target the CLI printed this cell under (null: none). Erased cells never carry one.</summary>
+    public string? Link;
     public byte Width;
     public TermColor Fg, Bg;
     public CellFlags Flags;
@@ -63,13 +65,14 @@ public sealed class TermRow(int cols, TermColor bg)
 /// into a grid of cells. UTF-8 with wide and combining characters; C0 controls; cursor movement and saving; erase, insert and delete
 /// of characters and lines; scroll regions and scrolling; SGR (bold, dim, italic, underline, inverse, hidden, strike, 16, 256 and
 /// 24-bit colours); the alternate screen (47, 1047, 1049); DEC special graphics; modes the view needs to know (application cursor
-/// keys, bracketed paste, mouse reporting, synchronized output 2026, cursor visibility); OSC titles; and a scrollback of the main
-/// screen. It never answers the CLI's queries (DA, DSR, ...): the tab's real terminal does, and two answers would confuse the CLI.
+/// keys, bracketed paste, mouse reporting, synchronized output 2026, cursor visibility); OSC titles; OSC 8 hyperlinks; and a
+/// scrollback of the main screen. It never answers the CLI's queries (DA, DSR, ...): the tab's real terminal does, and two answers would confuse the CLI.
 /// Not thread-safe: the view feeds and draws it on the UI thread.
 /// </summary>
 public sealed class TerminalEmulator
 {
     public const int DefaultScrollback = 5000;
+    private const int MaxOsc = 4096;
 
     private sealed class Buffer(int cols, int rows)
     {
@@ -92,6 +95,9 @@ public sealed class TerminalEmulator
     private int _x, _y, _top, _bottom;
     private bool _pendingWrap, _origin, _graphicsG0, _graphicsG1, _shifted;
     private TermCell _attr = TermCell.Blank(TermColor.Default);
+    // The open OSC 8 hyperlink, kept apart from the SGR attributes: SGR 0 does not end a hyperlink.
+    private string? _link;
+    private readonly Dictionary<string, string> _links = new(StringComparer.Ordinal);
     private bool[] _tabs = [];
     private State _state;
     private readonly StringBuilder _params = new(), _intermediates = new(), _osc = new();
@@ -187,6 +193,7 @@ public sealed class TerminalEmulator
         _bottom = Rows - 1;
         _pendingWrap = _origin = _graphicsG0 = _graphicsG1 = _shifted = false;
         _attr = TermCell.Blank(TermColor.Default);
+        _link = null;
         CursorVisible = true;
         AppCursorKeys = AppKeypad = BracketedPaste = SyncOutput = SgrMouse = false;
         AutoWrap = true;
@@ -299,7 +306,7 @@ public sealed class TerminalEmulator
                 if (c == 0x07) { OscDispatch(); _state = State.Ground; }
                 else if (c == 0x1B) _state = State.OscEscape;
                 else if (c is 0x18 or 0x1A) _state = State.Ground;
-                else if (c >= 0x20 && _osc.Length < 4096) _osc.Append(char.ConvertFromUtf32(c));
+                else if (c >= 0x20 && _osc.Length < MaxOsc) _osc.Append(char.ConvertFromUtf32(c));
                 break;
             case State.OscEscape:
                 OscDispatch();
@@ -399,8 +406,8 @@ public sealed class TerminalEmulator
         var row = CurrentRow;
         if (Insert) InsertCells(row, _x, width);
         Overwrite(row, _x, width);
-        row.Cells[_x] = _attr with { Text = c == ' ' ? null : char.ConvertFromUtf32(c), Width = (byte)width };
-        if (width == 2) row.Cells[_x + 1] = _attr with { Text = null, Width = 0 };
+        row.Cells[_x] = _attr with { Text = c == ' ' ? null : char.ConvertFromUtf32(c), Width = (byte)width, Link = _link };
+        if (width == 2) row.Cells[_x + 1] = _attr with { Text = null, Width = 0, Link = _link };
         _lastPrinted = c;
         if (_x + width >= Cols)
         {
@@ -775,6 +782,20 @@ public sealed class TerminalEmulator
         var s = _osc.ToString();
         var semi = s.IndexOf(';');
         if (semi > 0 && s[..semi] is "0" or "2") Title = s[(semi + 1)..];
+        else if (semi > 0 && s[..semi] == "8")
+        {
+            // OSC 8 ; params ; URI: text printed until the next OSC 8 links to URI (an empty URI ends the link). A URI cut off at
+            // the OSC length limit is no link at all. A redrawn URI reuses its string, so a CLI that repaints a link each frame
+            // (Codex) does not fill the scrollback with copies; the bounded cache only shares strings.
+            var uriStart = s.IndexOf(';', semi + 1) + 1;
+            var uri = uriStart > 0 && _osc.Length < MaxOsc ? s[uriStart..] : "";
+            if (uri.Length == 0) { _link = null; return; }
+            if (!_links.TryGetValue(uri, out _link))
+            {
+                if (_links.Count >= 256) _links.Clear();
+                _links[uri] = _link = uri;
+            }
+        }
     }
 
     // DEC special graphics for 0x5F..0x7E (ESC ( 0): blank, diamond, checkerboard, HT FF CR LF, degree, plus/minus, NL VT,

@@ -103,6 +103,75 @@ public sealed class TerminalLinkTests
         Assert.Null(TerminalLink.At(t, 0, 12));
     }
 
+    // Codex 0.177.1 at 60 columns, from a capture (#472): alternate screen, mouse reports, every URL an OSC 8 hyperlink, a long URL
+    // broken over two rows by Codex itself (cursor moves, no autowrap), once with the link reopened per row and once repainted with a
+    // cursor move inside the open link, and a markdown link whose text is not its URL.
+    private const string CodexUrl = "https://example.com/booster/issue-472/a-rather-long-path/that-wraps-past-sixty-columns?x=1&y=2";
+    private const string CodexDocs = "https://example.com/booster/docs/link-target";
+    private const string Blue = "\u001b[4m\u001b[38;2;137;180;250;49m";
+    private const string CodexFrame =
+        "\u001b[?1049h\u001b[?1000h\u001b[?1002h\u001b[?1003h\u001b[?1006h"
+        + "\u001b[2;1H\u001b[2m• \u001b[22mPlain:\u001b[3;3H" + Blue + "\u001b]8;;" + CodexUrl + "\u0007https://example.com/booster/issue-472/a-rather-long-path/t"
+        + "\u001b]8;;\u0007\u001b[4;1H\u001b[24m\u001b[39;49m  " + Blue + "\u001b]8;;" + CodexUrl + "\u0007hat-wraps-past-sixty-columns?x=1&y=2\u001b]8;;\u0007"
+        + "\u001b[5;3H\u001b[24m\u001b[39;49mMarkdown: " + Blue + "\u001b]8;;" + CodexDocs + "\u0007docs\u001b]8;;\u0007"
+        + "\u001b[7;3H" + Blue + "\u001b]8;;" + CodexUrl + "\u0007https://example.com/booster/issue-472/a-rather-long-path/\u001b[8;3H"
+        + "that-wraps-past-sixty-columns?x=1&y=2\u001b]8;;\u0007\u001b[24m\u001b[39;49m";
+
+    [Fact]
+    public void CodexHyperlinksOpenTheirTargetOnEveryRowAndNothingAroundThem()
+    {
+        var t = new TerminalEmulator(60, 10);
+        t.Feed(CodexFrame);
+        Assert.True(t.AltScreen);
+        Assert.Equal(1003, t.MouseMode);
+        Assert.False(t.Line(2).Wrapped);
+        foreach (var (row, from, to) in new[] { (2, 2, 60), (3, 2, 38), (6, 2, 59), (7, 2, 39) })
+        {
+            for (var x = 0; x < 60; x++) Assert.Equal(x >= from && x < to ? CodexUrl : null, TerminalLink.At(t, row, x));
+        }
+        for (var x = 0; x < 60; x++) Assert.Equal(x is >= 12 and < 16 ? CodexDocs : null, TerminalLink.At(t, 4, x));
+        Assert.Null(TerminalLink.At(t, 1, 3));
+    }
+
+    [Fact]
+    public void HyperlinksSurviveSgrResetButNotEndingErasingOrResetting()
+    {
+        var t = new TerminalEmulator(40, 4);
+        t.Feed("\u001b]8;id=a;https://one.example/x\u001b\\a\u001b[0mb\u001b]8;;\u001b\\c https://plain.example/p");
+        Assert.Equal("https://one.example/x", TerminalLink.At(t, 0, 0));
+        Assert.Equal("https://one.example/x", TerminalLink.At(t, 0, 1));
+        Assert.Null(TerminalLink.At(t, 0, 2));
+        Assert.Equal("https://plain.example/p", TerminalLink.At(t, 0, 10));
+        t.Feed("\u001b[2;1H\u001b]8;;https://two.example/\u0007界zz\u001b[2;3H\u001b[K");
+        Assert.Equal("https://two.example/", TerminalLink.At(t, 1, 1));
+        Assert.Null(TerminalLink.At(t, 1, 2));
+        t.Feed("\u001bc\u001b[3;1Hafter");
+        Assert.Null(TerminalLink.At(t, 2, 0));
+    }
+
+    [Theory]
+    [InlineData("file:///etc/passwd")]
+    [InlineData("javascript:alert(1)")]
+    [InlineData("cmd.exe /c start chrome")]
+    [InlineData("https://")]
+    public void NonWebHyperlinkTargetsNeverOpenEvenUnderAUrlLookingText(string target)
+    {
+        var t = new TerminalEmulator(60, 3);
+        t.Feed("\u001b]8;;" + target + "\u0007https://visible.example/\u001b]8;;\u0007");
+        for (var x = 0; x < 30; x++) Assert.Null(TerminalLink.At(t, 0, x));
+    }
+
+    [Fact]
+    public void HiddenAndOverlongHyperlinksDoNotOpenTheirTarget()
+    {
+        var t = new TerminalEmulator(60, 3);
+        t.Feed("\u001b[8m\u001b]8;;https://hidden.example/\u0007secret\u001b]8;;\u0007\u001b[0m");
+        Assert.Null(TerminalLink.At(t, 0, 1));
+        t.Feed("\r\n\u001b]8;;https://long.example/" + new string('a', 5000) + "\u0007text https://shown.example/\u001b]8;;\u0007");
+        Assert.Null(TerminalLink.At(t, 1, 0));
+        Assert.Equal("https://shown.example/", TerminalLink.At(t, 1, 6));
+    }
+
     [Theory]
     [InlineData("file:///tmp/test")]
     [InlineData("javascript:alert(1)")]
@@ -159,6 +228,46 @@ public sealed class TerminalLinkTests
                 Dispatcher.UIThread.RunJobs();
                 Assert.Equal("https://example.com/pat", canvas.SelectedText());
                 Assert.Equal(canvas.SelectedText(), await Avalonia.Input.Platform.ClipboardExtensions.TryGetTextAsync(window.Clipboard!));
+            }
+            finally { window.Close(); }
+        });
+    }
+
+    [Fact]
+    public async Task CtrlClickOnACodexLinkContinuationOpensTheWholeTargetAndDragStillSelects()
+    {
+        await UiSession.Run(async () =>
+        {
+            using var model = new TerminalViewModel(null, () => null);
+            model.Emulator.Feed(CodexFrame);
+            var opened = new List<string>();
+            var canvas = new TerminalCanvas { Model = model, OpenLink = url => { opened.Add(url); return true; } };
+            var window = new Window { Width = 900, Height = 500, Content = canvas };
+            window.Show();
+            try
+            {
+                window.UpdateLayout();
+                AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+                var (w, h) = TerminalCanvas.BaseCellMetrics();
+                var cols = model.Emulator.Cols;
+                Assert.True(cols >= 60, $"{cols} columns");
+                // The canvas may be wider than the capture; the rows Codex drew stay where they are.
+                var at = new Point(w * 6.5, h * 3.5);
+                window.MouseDown(at, MouseButton.Left, RawInputModifiers.None);
+                window.MouseUp(at, MouseButton.Left, RawInputModifiers.None);
+                Assert.Empty(opened);
+                window.MouseDown(at, MouseButton.Left, RawInputModifiers.Control);
+                window.MouseUp(at, MouseButton.Left, RawInputModifiers.Control);
+                Assert.Equal(new[] { CodexUrl }, opened);
+                var docs = new Point(w * 13.5, h * 4.5);
+                window.MouseDown(docs, MouseButton.Left, RawInputModifiers.Control);
+                window.MouseUp(docs, MouseButton.Left, RawInputModifiers.Control);
+                Assert.Equal(new[] { CodexUrl, CodexDocs }, opened);
+                window.MouseDown(at, MouseButton.Left, RawInputModifiers.Control);
+                window.MouseMove(at + new Vector(w * 4, 0), RawInputModifiers.Control);
+                window.MouseUp(at + new Vector(w * 4, 0), MouseButton.Left, RawInputModifiers.Control);
+                Assert.Equal("wraps", canvas.SelectedText());
+                Assert.Equal(2, opened.Count);
             }
             finally { window.Close(); }
         });
