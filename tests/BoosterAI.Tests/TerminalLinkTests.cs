@@ -272,4 +272,167 @@ public sealed class TerminalLinkTests
             finally { window.Close(); }
         });
     }
+
+    // ---- Ctrl marks every link (#475) ----
+
+    private static void AssertVisibleMatchesAt(TerminalEmulator t, int top, int count)
+    {
+        var spans = TerminalLink.Visible(t, top, count);
+        foreach (var span in spans)
+        {
+            Assert.InRange(span.Line, Math.Max(top, -t.ScrollbackCount), Math.Min(top + count, t.Rows) - 1);
+            Assert.True(span.From < span.To);
+        }
+        for (var line = Math.Max(top, -t.ScrollbackCount); line < Math.Min(top + count, t.Rows); line++)
+            for (var col = 0; col < t.Cols; col++)
+                Assert.True(TerminalLink.At(t, line, col) == TerminalLink.In(spans, line, col), $"line {line}, col {col}");
+    }
+
+    public static TheoryData<string, int, int> Screens => new()
+    {
+        { CodexFrame, 60, 10 },
+        { TerminalSample.LinkScreen(), TerminalSample.Cols, TerminalSample.Rows },
+        { "(https://example.com/a_(b)). [https://example.com/path?q=one&two=2#part], https://[::1]:8080/path!", 12, 12 },
+        { "界e\u0301 https://example.com/界\u001b[8mhttps://hidden.example\u001b[0m", 80, 5 },
+        { "https://ab/界/path\r\nhttps://ab/ 界/path", 12, 4 },
+        { "https://example.com/\r\nnext https://two.example/a https://three.example/b", 80, 5 },
+        { "\u001b]8;;file:///etc/passwd\u0007https://visible.example/\u001b]8;;\u0007 \u001b[8m\u001b]8;;https://hidden.example/\u0007secret\u001b]8;;\u0007\u001b[0m", 60, 3 },
+        { "\u001b]8;;https://long.example/" + new string('a', 5000) + "\u0007text https://shown.example/\u001b]8;;\u0007", 60, 3 },
+    };
+
+    [Theory]
+    [MemberData(nameof(Screens))]
+    public void VisibleLinksAreExactlyTheCellsCtrlClickOpens(string printed, int cols, int rows)
+    {
+        var t = new TerminalEmulator(cols, rows);
+        t.Feed(printed);
+        AssertVisibleMatchesAt(t, -t.ScrollbackCount, t.ScrollbackCount + t.Rows);
+        // Any window of lines, also one that starts or ends inside a wrapped URL.
+        for (var top = -t.ScrollbackCount; top < t.Rows; top++) AssertVisibleMatchesAt(t, top, 2);
+    }
+
+    [Fact]
+    public void ScrolledBackLinesAndAnOverlongWrappedRunAgreeWithCtrlClick()
+    {
+        var t = new TerminalEmulator(12, 2);
+        t.Feed("https://example.com/long/path\r\nend");
+        Assert.True(t.ScrollbackCount > 0);
+        AssertVisibleMatchesAt(t, -t.ScrollbackCount, 2);
+        AssertVisibleMatchesAt(t, -1, 2);
+        var stream = new TerminalEmulator(80, 260);
+        stream.Feed("https://example.com/" + new string('a', 20000) + " \u001b]8;;https://osc.example/\u0007x\u001b]8;;\u0007");
+        AssertVisibleMatchesAt(stream, stream.Rows - 10, 10);
+        Assert.Contains(TerminalLink.Visible(stream, 0, stream.Rows), s => s.Url == "https://osc.example/");
+    }
+
+    [Fact]
+    public void LinkSampleMarksHyperlinksWrappedUrlsAndMarkdownLinksOnly()
+    {
+        var t = new TerminalEmulator(TerminalSample.Cols, TerminalSample.Rows);
+        t.Feed(TerminalSample.LinkScreen());
+        var spans = TerminalLink.Visible(t, 0, t.Rows);
+        const string build = "https://ci.example.com/atlas/builds/8812/logs?step=integration-tests&attempt=2&view=full&filter=failed-only";
+        Assert.Equal(
+            new[]
+            {
+                new LinkSpan(3, 16, 49, "https://example.com/atlas/pull/42"),
+                // The plain URL autowraps: both its lines.
+                new LinkSpan(4, 13, 100, build),
+                new LinkSpan(5, 0, 20, build),
+                // An OSC 8 link whose text is not its URL, as Codex prints a markdown link, and a markdown link's URL in plain text.
+                new LinkSpan(6, 9, 27, "https://example.com/atlas/releases/v2.4"),
+                new LinkSpan(6, 51, 94, "https://example.com/atlas/docs/contributing"),
+            },
+            spans);
+        Assert.Equal(build, TerminalLink.In(spans, TerminalSample.LinkHover.Line, TerminalSample.LinkHover.Col));
+    }
+
+    [Theory]
+    [InlineData(KeyModifiers.Control, "https://example.com/", StandardCursorType.Hand)]
+    [InlineData(KeyModifiers.Control | KeyModifiers.Meta, "https://example.com/", StandardCursorType.Hand)]
+    [InlineData(KeyModifiers.None, "https://example.com/", StandardCursorType.Ibeam)]
+    [InlineData(KeyModifiers.Control | KeyModifiers.Shift, "https://example.com/", StandardCursorType.Ibeam)]
+    [InlineData(KeyModifiers.Control | KeyModifiers.Alt, "https://example.com/", StandardCursorType.Ibeam)]
+    [InlineData(KeyModifiers.Control, null, StandardCursorType.Ibeam)]
+    public void PointerIsAHandOnlyWithCtrlOverALink(KeyModifiers mods, string? link, StandardCursorType expected) =>
+        Assert.Equal(expected, TerminalCanvas.CursorFor(mods, link));
+
+    [Theory]
+    [InlineData(Key.LeftCtrl, KeyModifiers.None, true, KeyModifiers.Control)]
+    [InlineData(Key.RightCtrl, KeyModifiers.Control, true, KeyModifiers.Control)]
+    [InlineData(Key.LeftCtrl, KeyModifiers.Control, false, KeyModifiers.None)]
+    [InlineData(Key.RightCtrl, KeyModifiers.Control | KeyModifiers.Shift, false, KeyModifiers.Shift)]
+    [InlineData(Key.C, KeyModifiers.Control, true, KeyModifiers.Control)]
+    [InlineData(Key.LeftShift, KeyModifiers.Control | KeyModifiers.Shift, true, KeyModifiers.Control | KeyModifiers.Shift)]
+    public void CtrlCountsAsHeldFromItsOwnPressToItsOwnRelease(Key key, KeyModifiers mods, bool down, KeyModifiers expected) =>
+        Assert.Equal(expected, TerminalCanvas.Modifiers(key, mods, down));
+
+    [Fact]
+    public async Task CtrlHeldWithAStillPointerMarksLinksAndAHandUntilReleasedOrLeft()
+    {
+        await UiSession.Run(async () =>
+        {
+            using var model = new TerminalViewModel(null, () => null);
+            model.Emulator.Feed("see https://example.com/path and /srv/atlas\r\nhttps://two.example/");
+            var opened = new List<string>();
+            var canvas = new TerminalCanvas { Model = model, OpenLink = url => { opened.Add(url); return true; } };
+            var window = new Window { Width = 900, Height = 500, Content = canvas };
+            window.Show();
+            try
+            {
+                window.UpdateLayout();
+                AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+                var (w, h) = TerminalCanvas.BaseCellMetrics();
+                var onLink = new Point(w * 8.5, h / 2);
+                var offLink = new Point(w * 40.5, h / 2);
+                window.MouseMove(onLink, RawInputModifiers.None);
+                Assert.Empty(canvas.LinkMarks().Links);
+                Assert.Equal(StandardCursorType.Ibeam, canvas.CursorKind);
+                // Ctrl pressed and released with the pointer still.
+                window.KeyPressQwerty(PhysicalKey.ControlLeft, RawInputModifiers.Control);
+                var (links, hovered) = canvas.LinkMarks();
+                Assert.Equal(new[] { new LinkSpan(0, 4, 28, "https://example.com/path"), new LinkSpan(1, 0, 20, "https://two.example/") }, links);
+                Assert.Equal("https://example.com/path", hovered);
+                Assert.Equal(StandardCursorType.Hand, canvas.CursorKind);
+                AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+                window.MouseMove(offLink, RawInputModifiers.Control);
+                Assert.Null(canvas.LinkMarks().Hovered);
+                Assert.Equal(2, canvas.LinkMarks().Links.Count);
+                Assert.Equal(StandardCursorType.Ibeam, canvas.CursorKind);
+                window.MouseMove(onLink, RawInputModifiers.Control);
+                Assert.Equal(StandardCursorType.Hand, canvas.CursorKind);
+                // Ctrl+Shift is selection, not a link.
+                window.KeyPressQwerty(PhysicalKey.ShiftLeft, RawInputModifiers.Control | RawInputModifiers.Shift);
+                Assert.Empty(canvas.LinkMarks().Links);
+                Assert.Equal(StandardCursorType.Ibeam, canvas.CursorKind);
+                window.KeyReleaseQwerty(PhysicalKey.ShiftLeft, RawInputModifiers.Control);
+                Assert.Equal(StandardCursorType.Hand, canvas.CursorKind);
+                window.KeyReleaseQwerty(PhysicalKey.ControlLeft, RawInputModifiers.None);
+                Assert.Empty(canvas.LinkMarks().Links);
+                Assert.Equal(StandardCursorType.Ibeam, canvas.CursorKind);
+                // The marks follow new output, and a click still opens the link.
+                window.KeyPressQwerty(PhysicalKey.ControlLeft, RawInputModifiers.Control);
+                model.Emulator.Feed("\r\n\u001b]8;;https://osc.example/\u0007docs\u001b]8;;\u0007");
+                Assert.Contains(new LinkSpan(2, 0, 4, "https://osc.example/"), canvas.LinkMarks().Links);
+                window.MouseDown(onLink, MouseButton.Left, RawInputModifiers.Control);
+                window.MouseUp(onLink, MouseButton.Left, RawInputModifiers.Control);
+                Assert.Equal(new[] { "https://example.com/path" }, opened);
+                // The canvas has the focus now; with the pointer gone the focused pane still marks while Ctrl is held, until it loses focus.
+                window.MouseMove(new Point(-5, -5), RawInputModifiers.Control);
+                canvas.RaiseEvent(new PointerEventArgs(InputElement.PointerExitedEvent, canvas, new Pointer(0, PointerType.Mouse, true), window, default, 0,
+                    new PointerPointProperties(RawInputModifiers.None, PointerUpdateKind.Other), KeyModifiers.Control));
+                Assert.True(canvas.IsFocused);
+                Assert.NotEmpty(canvas.LinkMarks().Links);
+                Assert.Null(canvas.LinkMarks().Hovered);
+                window.Focus();
+                canvas.Focusable = false;
+                window.FocusManager?.ClearFocus();
+                Assert.False(canvas.IsFocused);
+                Assert.Empty(canvas.LinkMarks().Links);
+                Assert.Equal(StandardCursorType.Ibeam, canvas.CursorKind);
+                await Task.CompletedTask;
+            }
+            finally { window.Close(); }
+        });
+    }
 }

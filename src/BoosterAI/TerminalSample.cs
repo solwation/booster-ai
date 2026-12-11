@@ -65,6 +65,36 @@ internal static class TerminalSample
         return s.ToString();
     }
 
+    /// <summary>The cell <see cref="LinkScreen"/>'s pointer rests on: the continuation of its autowrapped URL.</summary>
+    public static readonly (int Line, int Col) LinkHover = (5, 4);
+
+    /// <summary>
+    /// Invented agent output with every kind of link Ctrl+click opens (#475): an OSC 8 hyperlink showing its URL, one with other text
+    /// (a markdown link as Codex prints it), a plain URL long enough to autowrap, the URL of a markdown link in plain text, and paths and
+    /// other schemes that are no links.
+    /// </summary>
+    public static string LinkScreen(int cols = Cols)
+    {
+        var s = new StringBuilder();
+        var gray = Fg(153, 153, 153);
+        var white = Fg(255, 255, 255);
+        var blue = E + "4m" + Fg(137, 180, 250);
+        const string reset = E + "0m";
+        static string Osc8(string url, string text) => "\u001b]8;;" + url + "\u0007" + text + "\u001b]8;;\u0007";
+        void Line(string text = "") => s.Append(text).Append(reset).Append("\r\n");
+        s.Append(E + "?25l");
+        Line(gray + "> " + reset + "Is the release ready?");
+        Line();
+        Line(white + "⏺" + reset + " Yes. The pull request is merged and the notes are published:");
+        Line("  Pull request: " + blue + Osc8("https://example.com/atlas/pull/42", "https://example.com/atlas/pull/42"));
+        Line("  Build log: https://ci.example.com/atlas/builds/8812/logs?step=integration-tests&attempt=2&view=full&filter=failed-only");
+        Line("  Notes: " + blue + Osc8("https://example.com/atlas/releases/v2.4", "v2.4 release notes") + reset + " · see also [the guide](https://example.com/atlas/docs/contributing).");
+        Line(gray + "  Not links: /srv/atlas/src/DateParser.cs  ftp://files.example.com/atlas  file:///srv/README.md");
+        Line();
+        s.Append(gray + "> " + reset + E + "?25h");
+        return s.ToString();
+    }
+
     /// <summary>
     /// Distinct neutral sample screens for multi-pane screenshots (#399): pane 0 keeps <see cref="Screen"/>, later panes show
     /// realistic agent output tailored to <paramref name="tab"/> so each pane is visibly independent.

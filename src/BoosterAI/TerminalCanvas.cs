@@ -13,6 +13,8 @@ namespace BoosterAI;
 /// (#367). Every key goes to the CLI (Esc, Tab, arrows, Ctrl combinations and Enter included, <see cref="TerminalInput"/>), except
 /// the view's own: Ctrl+Shift+C copies the selection, Ctrl+V, Ctrl+Shift+V, Shift+Insert and a right click paste (text, or an image the agent's way, #396), Ctrl+Shift+W closes the view
 /// (<see cref="CloseRequested"/>), Ctrl+Plus/Minus/0 zoom the window (#403), F1 toggles shortcuts (#405), Shift+PageUp/PageDown and the wheel scroll back on the main screen. A drag selects text; Ctrl+click opens a printed HTTP(S) link in the system browser.
+/// While Ctrl is held over the view or in it (#475), every link Ctrl+click would open is underlined on the visible lines, the one under
+/// the pointer more strongly, and the pointer over it becomes a hand.
 /// While the view owns the CLI's size the font keeps its size and the grid follows the view (<see cref="GridSize"/>); otherwise the
 /// grid has the CLI's size and is scaled down to fit when it is larger than the view.
 /// </summary>
@@ -31,6 +33,11 @@ public sealed class TerminalCanvas : Control
     private (int Line, int Col)? _anchor, _extent;
     private bool _selecting;
     private (string Url, Point Position)? _linkPress;
+    // Ctrl held (#475) and where the pointer is over the view (null: elsewhere); the visible links, kept until the screen or scroll changes.
+    private KeyModifiers _mods;
+    private Point? _pointer;
+    private (long Version, int Top, int Rows, int Cols, IReadOnlyList<LinkSpan> Spans)? _links;
+    private TopLevel? _topLevel;
     internal Func<string, bool> OpenLink { get; set; } = ExternalLink.OpenHttp;
     private DateTime? _syncSince;
     // What was drawn last: the screen does not change while synchronized output holds it.
@@ -40,7 +47,7 @@ public sealed class TerminalCanvas : Control
     {
         Focusable = true;
         ClipToBounds = true;
-        Cursor = new Cursor(StandardCursorType.Ibeam);
+        Cursor = IbeamCursor;
         var family = Application.Current?.TryGetResource("MonoFont", null, out var f) == true && f is FontFamily mono ? mono : new FontFamily("monospace");
         _regular = new Typeface(family);
         // SemiBold: BoosterAI's type scale has no heavier weight (and Plex Mono's SemiBold reads as a terminal's bold).
@@ -58,6 +65,7 @@ public sealed class TerminalCanvas : Control
             _model = value;
             _scroll = 0;
             _linkPress = null;
+            _links = null;
             _selecting = false;
             _anchor = _extent = null;
             _drawnVersion = -1;
@@ -78,7 +86,7 @@ public sealed class TerminalCanvas : Control
             _preview = value;
             Focusable = !value;
             IsHitTestVisible = !value;
-            Cursor = value ? null : new Cursor(StandardCursorType.Ibeam);
+            Cursor = value ? null : IbeamCursor;
             InvalidateMeasure();
             InvalidateVisual();
         }
@@ -196,11 +204,15 @@ public sealed class TerminalCanvas : Control
         Measure(size);
         _scroll = Math.Min(_scroll, t.ScrollbackCount);
         var selection = SelectionRange();
+        var (links, hovered) = LinkMarks();
         for (var y = 0; y < t.Rows; y++)
         {
             var line = y - _scroll;
             DrawRow(context, t.Line(line), y * _cellH, size, line, selection);
         }
+        if (links.Count > 0) DrawLinks(context, links, hovered, size);
+        (_marked, _markedHover) = (links.Count > 0, links.Count > 0 ? hovered : null);
+        UpdateCursor(hovered);
         if (t.CursorVisible && _scroll == 0 && t.CursorY < t.Rows)
         {
             var rect = new Rect(Math.Min(t.CursorX, t.Cols - 1) * _cellW, t.CursorY * _cellH, _cellW, _cellH);
@@ -270,6 +282,26 @@ public sealed class TerminalCanvas : Control
     }
 
     private static bool IsAscii(string s) => s.Length == 1 && s[0] < 0x7F;
+
+    // Every marked link a faint tint and a quiet underline in the accent colour (also over a link the CLI underlines itself); the hovered
+    // one (all its cells, on every line) a stronger tint and a firmer line. Drawn over the text, so the tints stay light.
+    private void DrawLinks(DrawingContext context, IReadOnlyList<LinkSpan> links, string? hovered, double size)
+    {
+        var accent = _palette.Cursor;
+        var quiet = new Pen(Brush(Color.FromArgb(0xC0, accent.R, accent.G, accent.B)), Math.Max(1, size / 13));
+        var firm = new Pen(Brush(accent), Math.Max(2, size / 6.5));
+        var faint = Brush(Color.FromArgb(0x1C, accent.R, accent.G, accent.B));
+        var tint = Brush(Color.FromArgb(0x40, accent.R, accent.G, accent.B));
+        foreach (var span in links)
+        {
+            var top = (span.Line + _scroll) * _cellH;
+            var (left, right) = (span.From * _cellW, span.To * _cellW);
+            var hot = span.Url == hovered;
+            context.FillRectangle(hot ? tint : faint, new Rect(left, top, right - left, _cellH));
+            var y = top + _cellH - (hot ? 1.5 : 1);
+            context.DrawLine(hot ? firm : quiet, new Point(left, y), new Point(right, y));
+        }
+    }
 
     // ---- Keyboard ----
 
@@ -394,6 +426,7 @@ public sealed class TerminalCanvas : Control
     protected override void OnPointerMoved(PointerEventArgs e)
     {
         base.OnPointerMoved(e);
+        Hover(e.GetPosition(this), e.KeyModifiers);
         if (!_selecting || _model is null) return;
         if (_linkPress is { } press && ((Vector)(e.GetPosition(this) - press.Position)).Length > 4) _linkPress = null;
         _extent = CellAt(e.GetPosition(this));
@@ -423,6 +456,144 @@ public sealed class TerminalCanvas : Control
         }
         // A click without a drag selects nothing.
         if (_anchor == _extent) { _anchor = _extent = null; InvalidateVisual(); }
+    }
+
+    protected override void OnPointerEntered(PointerEventArgs e)
+    {
+        base.OnPointerEntered(e);
+        Hover(e.GetPosition(this), e.KeyModifiers);
+    }
+
+    protected override void OnPointerExited(PointerEventArgs e)
+    {
+        base.OnPointerExited(e);
+        _pointer = null;
+        RefreshLinks();
+    }
+
+    protected override void OnLostFocus(Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        base.OnLostFocus(e);
+        // Ctrl may be released elsewhere: start again from no modifier (the next key or pointer event tells).
+        _mods = KeyModifiers.None;
+        RefreshLinks();
+    }
+
+    protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnAttachedToVisualTree(e);
+        // Ctrl pressed or released while the pointer is still, in this view or anywhere in its window (a hovered, unfocused pane);
+        // handled keys too, and never handled here: the key still goes where it went.
+        _topLevel = TopLevel.GetTopLevel(this);
+        _topLevel?.AddHandler(KeyDownEvent, OnWindowKey, Avalonia.Interactivity.RoutingStrategies.Tunnel, handledEventsToo: true);
+        _topLevel?.AddHandler(KeyUpEvent, OnWindowKey, Avalonia.Interactivity.RoutingStrategies.Tunnel, handledEventsToo: true);
+        if (_topLevel is WindowBase window) window.Deactivated += OnWindowDeactivated;
+    }
+
+    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnDetachedFromVisualTree(e);
+        _topLevel?.RemoveHandler(KeyDownEvent, OnWindowKey);
+        _topLevel?.RemoveHandler(KeyUpEvent, OnWindowKey);
+        if (_topLevel is WindowBase window) window.Deactivated -= OnWindowDeactivated;
+        _topLevel = null;
+        _mods = KeyModifiers.None;
+        _pointer = null;
+    }
+
+    private void OnWindowDeactivated(object? sender, EventArgs e)
+    {
+        _mods = KeyModifiers.None;
+        RefreshLinks();
+    }
+
+    private void OnWindowKey(object? sender, KeyEventArgs e)
+    {
+        _mods = Modifiers(e.Key, e.KeyModifiers, e.RoutedEvent == KeyDownEvent);
+        RefreshLinks();
+    }
+
+    /// <summary>
+    /// The modifiers held after a key event: the event's, with Ctrl itself counted as held on its own press and released on its own
+    /// release (platforms differ in whether the event's modifiers already include the key's change).
+    /// </summary>
+    internal static KeyModifiers Modifiers(Key key, KeyModifiers mods, bool down) => key is Key.LeftCtrl or Key.RightCtrl
+        ? down ? mods | KeyModifiers.Control : mods & ~KeyModifiers.Control
+        : mods;
+
+    private void Hover(Point position, KeyModifiers mods)
+    {
+        _pointer = position;
+        _mods = mods;
+        RefreshLinks();
+    }
+
+    /// <summary>Exactly Ctrl, as a click needs to open a link (Ctrl+Shift selects).</summary>
+    private bool CtrlHeld => (_mods & ~KeyModifiers.Meta) == KeyModifiers.Control;
+
+    /// <summary>
+    /// The links to mark now and the URL under the pointer (#475): none in a preview, without exactly Ctrl held, or while the view
+    /// neither has the focus nor the pointer. Only the visible lines are searched, once per screen version and scroll position.
+    /// </summary>
+    internal (IReadOnlyList<LinkSpan> Links, string? Hovered) LinkMarks()
+    {
+        if (_preview || _model is not { } model || !CtrlHeld || !IsFocused && _pointer is null) return ([], null);
+        var t = model.Emulator;
+        var top = -Math.Min(_scroll, t.ScrollbackCount);
+        if (_links is not { } cached || cached.Version != t.Version || cached.Top != top || cached.Rows != t.Rows || cached.Cols != t.Cols)
+            _links = cached = (t.Version, top, t.Rows, t.Cols, TerminalLink.Visible(t, top, t.Rows));
+        string? hovered = null;
+        if (_pointer is { } p && IsInsideGrid(p))
+        {
+            var (line, col) = CellAt(p);
+            hovered = TerminalLink.In(cached.Spans, line, col);
+        }
+        return (cached.Spans, hovered);
+    }
+
+    /// <summary>The pointer over a cell: a hand over a link while exactly Ctrl is held, otherwise the text cursor.</summary>
+    internal static StandardCursorType CursorFor(KeyModifiers mods, string? link) =>
+        (mods & ~KeyModifiers.Meta) == KeyModifiers.Control && link is not null ? StandardCursorType.Hand : StandardCursorType.Ibeam;
+
+    /// <summary>The pointer's shape now (tests).</summary>
+    internal StandardCursorType CursorKind { get; private set; } = StandardCursorType.Ibeam;
+
+    private Cursor? _ibeam, _hand;
+    private Cursor IbeamCursor => _ibeam ??= new Cursor(StandardCursorType.Ibeam);
+
+    private void UpdateCursor(string? hovered)
+    {
+        if (_preview) return;
+        var kind = CursorFor(_mods, hovered);
+        if (kind == CursorKind) return;
+        CursorKind = kind;
+        Cursor = kind == StandardCursorType.Hand ? _hand ??= new Cursor(StandardCursorType.Hand) : IbeamCursor;
+    }
+
+    // The marks and the pointer follow a change of Ctrl, the pointer or focus; drawing happens only when there is or was something to show.
+    private bool _marked;
+
+    private void RefreshLinks()
+    {
+        if (_model is null || _preview) return;
+        var (links, hovered) = LinkMarks();
+        UpdateCursor(hovered);
+        var marked = links.Count > 0;
+        var key = marked ? hovered : null;
+        if (marked != _marked || marked && key != _markedHover)
+        {
+            _marked = marked;
+            _markedHover = key;
+            InvalidateVisual();
+        }
+    }
+    private string? _markedHover;
+
+    /// <summary>Shows Ctrl held with the pointer over a cell (screenshots, #475; a headless render has no keyboard or pointer).</summary>
+    internal void ShowSampleCtrl((int Line, int Col) cell)
+    {
+        Measure(BaseFontSize * Scale());
+        Hover(new Point((cell.Col + 0.5) * _cellW, (cell.Line + _scroll + 0.5) * _cellH), KeyModifiers.Control);
     }
 
     protected override void OnPointerWheelChanged(PointerWheelEventArgs e)
