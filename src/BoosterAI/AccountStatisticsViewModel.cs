@@ -2,9 +2,11 @@ using System.Globalization;
 
 namespace BoosterAI;
 
-public sealed record StatisticsPeriod(int Days, string Label);
-public sealed record StatisticsMetric(TokenMetric Metric, string Label);
-public sealed record StatisticsFilter<T>(T Value, string Label);
+// The statistics dropdowns show these choices through ToString (the ComboBox's default item template), not a reflection
+// DisplayMemberBinding: published builds are trimmed (TrimMode=full) and a reflection binding can lose its property (#470).
+public sealed record StatisticsPeriod(int Days, string Label) { public override string ToString() => Label; }
+public sealed record StatisticsMetric(TokenMetric Metric, string Label) { public override string ToString() => Label; }
+public sealed record StatisticsFilter<T>(T Value, string Label) { public override string ToString() => Label; }
 public enum TokenMetric { Total, Input, Output }
 
 public sealed record TokenBar(string Label, string Range, long Tokens)

@@ -129,9 +129,9 @@
                         IsVisible="{Binding HasTokenSource}" IsEnabled="{Binding CanRefresh}" />
               </Grid>
               <WrapPanel Orientation="Horizontal">
-                <ComboBox ItemsSource="{Binding Periods}" SelectedItem="{Binding SelectedPeriod}" DisplayMemberBinding="{ReflectionBinding Label}"
+                <ComboBox ItemsSource="{Binding Periods}" SelectedItem="{Binding SelectedPeriod}"
                           AutomationProperties.Name="{local:T usage.detail.span}" MinWidth="120" Margin="0,0,12,0" />
-                <ComboBox ItemsSource="{Binding Metrics}" SelectedItem="{Binding SelectedMetric}" DisplayMemberBinding="{ReflectionBinding Label}"
+                <ComboBox ItemsSource="{Binding Metrics}" SelectedItem="{Binding SelectedMetric}"
                           AutomationProperties.Name="{local:T stats.tokens.metric}" MinWidth="150" />
               </WrapPanel>
               <TextBlock Classes="caption muted" Text="{local:T stats.loading}" IsVisible="{Binding IsLoading}" AutomationProperties.LiveSetting="Polite" />

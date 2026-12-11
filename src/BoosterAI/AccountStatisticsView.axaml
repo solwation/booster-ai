@@ -48,22 +48,22 @@
           <StackPanel Spacing="4" Margin="0,0,12,4">
             <TextBlock Classes="muted caption" Text="{local:T usage.detail.span}" />
             <ComboBox MinWidth="112" ItemsSource="{Binding Periods}" SelectedItem="{Binding SelectedPeriod}"
-                      DisplayMemberBinding="{ReflectionBinding Label}" AutomationProperties.Name="{local:T usage.detail.span}" />
+                      AutomationProperties.Name="{local:T usage.detail.span}" />
           </StackPanel>
           <StackPanel Spacing="4" Margin="0,0,12,4" IsVisible="{Binding HasFilters}">
             <TextBlock Classes="muted caption" Text="{local:T stats.tokens.metric}" />
             <ComboBox MinWidth="140" ItemsSource="{Binding Metrics}" SelectedItem="{Binding SelectedMetric}"
-                      DisplayMemberBinding="{ReflectionBinding Label}" AutomationProperties.Name="{local:T stats.tokens.metric}" />
+                      AutomationProperties.Name="{local:T stats.tokens.metric}" />
           </StackPanel>
           <StackPanel Spacing="4" Margin="0,0,12,4" IsVisible="{Binding HasFilters}">
             <TextBlock Classes="muted caption" Text="{local:T col.model}" />
             <ComboBox MinWidth="170" MaxWidth="224" ItemsSource="{Binding Models}" SelectedItem="{Binding SelectedModel}"
-                      DisplayMemberBinding="{ReflectionBinding Label}" AutomationProperties.Name="{local:T col.model}" />
+                      AutomationProperties.Name="{local:T col.model}" />
           </StackPanel>
           <StackPanel Spacing="4" Margin="0,0,12,4" IsVisible="{Binding HasFilters}">
             <TextBlock Classes="muted caption" Text="{local:T stats.filter.tab}" />
             <ComboBox MinWidth="170" MaxWidth="224" ItemsSource="{Binding Tabs}" SelectedItem="{Binding SelectedTab}"
-                      DisplayMemberBinding="{ReflectionBinding Label}" AutomationProperties.Name="{local:T stats.filter.tab}" />
+                      AutomationProperties.Name="{local:T stats.filter.tab}" />
           </StackPanel>
         </WrapPanel>
 
