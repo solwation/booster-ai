@@ -1,6 +1,5 @@
 using Avalonia;
 using Avalonia.Controls;
-using Avalonia.Data;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.VisualTree;
@@ -28,12 +27,25 @@ public partial class QuestionPanelView : UserControl
         set
         {
             if (_embedded == value) return;
-            _embedded = value;
-            QuestionList.Width = value ? double.NaN : 430;
-            Surface.Classes.Set("embedded", value);
-            QuestionList.Bind(ItemsControl.ItemsSourceProperty,
-                new Binding(value ? nameof(TabViewModel.TerminalQuestions) : nameof(TabViewModel.GroupQuestions)));
+            // Embedded is only ever switched on (from XAML); it replaces the XAML GroupQuestions binding for good.
+            if (!value) throw new InvalidOperationException("An embedded question panel cannot be switched back");
+            _embedded = true;
+            QuestionList.Width = double.NaN;
+            Surface.Classes.Set("embedded", true);
+            // #450: no reflection Binding here. Published builds are trimmed (TrimMode=full), which strips the property
+            // metadata a reflection binding needs, so the embedded panel opened empty while Debug builds and tests worked.
+            QuestionList.ClearValue(ItemsControl.ItemsSourceProperty);
+            ShowTerminalQuestions();
         }
+    }
+
+    /// <summary>
+    /// The embedded panel's questions are assigned directly from the tab (trim-safe); the XAML's compiled
+    /// <see cref="TabViewModel.GroupQuestions"/> binding applies otherwise.
+    /// </summary>
+    private void ShowTerminalQuestions()
+    {
+        if (_embedded) QuestionList.ItemsSource = (DataContext as TabViewModel)?.TerminalQuestions;
     }
 
     /// <summary>
@@ -46,6 +58,7 @@ public partial class QuestionPanelView : UserControl
         if (_tab is not null) _tab.PropertyChanged -= OnTabChanged;
         _tab = DataContext as TabViewModel;
         if (_tab is not null) _tab.PropertyChanged += OnTabChanged;
+        ShowTerminalQuestions();
     }
 
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
@@ -57,6 +70,7 @@ public partial class QuestionPanelView : UserControl
 
     private void OnTabChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
+        if (e.PropertyName == nameof(TabViewModel.TerminalQuestions)) ShowTerminalQuestions();
         if (e.PropertyName == (_embedded ? nameof(TabViewModel.HasTerminalQuestions) : nameof(TabViewModel.HasQuestionBadge)))
             Avalonia.Threading.Dispatcher.UIThread.Post(CheckEmpty);
     }

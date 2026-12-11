@@ -393,11 +393,46 @@ public sealed class TerminalViewMessagesTests : IDisposable
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void HeaderQuestionFlyoutAnswersTheCurrentTabWithoutInheritedContext(bool multi)
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public void HeaderQuestionFlyoutAnswersTheCurrentTabWithoutInheritedContext(bool multi, bool trimmed)
     {
         Run((window, vm, session) =>
+        {
+            // #450 (reopened): published builds are trimmed (TrimMode=full), so a reflection binding cannot resolve a property
+            // that no code reads directly. Without the reflection accessors the header flyout opened empty in v0.90.0; compiled
+            // bindings and direct assignment keep working, as they do in the trimmed release.
+            var reflection = trimmed ? WithoutReflectionBindings() : null;
+            try
+            {
+                return HeaderQuestionFlyout(window, vm, session, multi);
+            }
+            finally
+            {
+                reflection?.Invoke();
+            }
+        });
+    }
+
+    /// <summary>Removes the reflection bindings' property accessors (what trimming takes away); returns the restore action.</summary>
+    private static Action WithoutReflectionBindings()
+    {
+#pragma warning disable CS0618 // BindingPlugins is the reflection bindings' only extension point.
+        var accessors = Avalonia.Data.Core.Plugins.BindingPlugins.PropertyAccessors;
+#pragma warning restore CS0618
+        var saved = accessors.ToList();
+        accessors.Clear();
+        return () =>
+        {
+            accessors.Clear();
+            foreach (var a in saved) accessors.Add(a);
+        };
+    }
+
+    private static bool HeaderQuestionFlyout(MainWindow window, MainViewModel vm, TabSession session, bool multi)
+    {
         {
             window.Width = 1600;
             window.Height = 960;
@@ -478,7 +513,7 @@ public sealed class TerminalViewMessagesTests : IDisposable
             Assert.False(opener.IsEffectivelyVisible);
             Assert.True(KeyboardOnTerminal(window));
             return true;
-        });
+        }
     }
 
 }
