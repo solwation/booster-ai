@@ -54,6 +54,61 @@ public class UsageHistoryTests : IDisposable
         Assert.DoesNotContain("\"sr\": null", File.ReadAllText(file)); // missing values are left out, not written as null
     }
 
+    // #478: the credit rows' levels in the history, backward compatible with files written before them.
+    [Fact]
+    public void AnOldFileWithoutTheCreditFieldsReadsAndWritesBackAsBefore()
+    {
+        var file = TempFile();
+        const string oldSamples = """[{"t":1795683600,"s":10,"sr":1795701600,"w":40,"wr":1796115600,"f":12.5,"fr":1796115600,"p":3,"pr":1797411600},{"t":1795684200,"w":41,"wr":1796115600,"c":1250}]""";
+        File.WriteAllText(file, """{"v":1,"series":{"claude|":{"samples":""" + oldSamples + ""","starts":[1795683660]}}}""");
+
+        var history = new UsageHistory(file);
+        var samples = history.Series("claude", "")!.Samples;
+        Assert.Equal(new UsageSample(1795683600, 10, 1795701600, 40, 1796115600, 12.5, 1796115600, 3, 1797411600), samples[0]);
+        Assert.Equal(new UsageSample(1795684200, W: 41, Wr: 1796115600, C: 1250), samples[1]);
+        Assert.All(samples, s => Assert.Equal((null, null), (s.E, s.M)));
+        Assert.Equal((null, null), samples[0].Of(UsageKind.Credits));
+        Assert.Equal((null, null), samples[0].Of(UsageKind.Monthly));
+
+        history.MarkStart("claude", "", T0.AddMinutes(30)); // any change writes the file again
+        using var written = System.Text.Json.JsonDocument.Parse(File.ReadAllText(file));
+        var json = written.RootElement.GetProperty("series").GetProperty("claude|").GetProperty("samples");
+        using var expected = System.Text.Json.JsonDocument.Parse(oldSamples);
+        Assert.Equal(expected.RootElement.GetArrayLength(), json.GetArrayLength());
+        foreach (var (was, now) in expected.RootElement.EnumerateArray().Zip(json.EnumerateArray()))
+            // "At" (the computed report time) has always been written beside the fields; it is not read back.
+            Assert.Equal(was.EnumerateObject().Select(p => (p.Name, p.Value.GetRawText())),
+                now.EnumerateObject().Where(p => p.Name != "At").Select(p => (p.Name, p.Value.GetRawText())));
+    }
+
+    [Fact]
+    public void TheCreditRowsLevelsAreRecordedAndSurviveARestart()
+    {
+        var file = TempFile();
+        var history = new UsageHistory(file);
+        var claudeCredits = new LimitCredits(true, false, null) { Used = 12.4m, Limit = 50m, Currency = "USD" };
+        Assert.True(history.Record("claude", "", Reading(10, 40, T0) with { Credits = claudeCredits }, T0));
+        var monthly = new MonthlyCredits(5000m, 1200m, 24, T0.AddDays(20));
+        Assert.True(history.Record("codex", "", new AccountLimits(null, new LimitWindow(5, T0.AddDays(5)), new LimitCredits(true, false, "1250"), T0), T0, monthly));
+        // A changed credits level alone is a new level, recorded like a window's.
+        Assert.True(history.Record("claude", "", Reading(10, 40, T0.AddMinutes(2)) with { Credits = claudeCredits with { Used = 20m } }, T0.AddMinutes(2)));
+
+        var reloaded = new UsageHistory(file);
+        var claude = reloaded.Series("claude", "")!.Samples;
+        Assert.Equal([24.8, 40.0], claude.Select(s => s.E!.Value));
+        Assert.Equal((24.8, (long?)null), claude[0].Of(UsageKind.Credits));
+        Assert.Null(claude[0].M);
+        var codex = Assert.Single(reloaded.Series("codex", "")!.Samples);
+        Assert.Equal((24.0, (long?)U(T0.AddDays(20))), codex.Of(UsageKind.Monthly));
+        Assert.Null(codex.E); // Codex's balance is not a used share
+        Assert.Equal(1250, codex.C);
+        // Only credits known is still a reading worth keeping; a cap of 0 or a missing amount is no share.
+        Assert.NotNull(UsageSample.From(new AccountLimits(null, null, claudeCredits, T0)));
+        Assert.Null(UsageSample.From(new AccountLimits(null, null, claudeCredits with { Limit = 0m }, T0)));
+        Assert.Null(UsageSample.CreditsShare(claudeCredits with { Used = null }));
+        Assert.DoesNotContain("\"mr\"", File.ReadAllText(file).Split("codex|")[0]); // claude's samples carry no monthly fields
+    }
+
     [Fact]
     public void TheSameReportIsRecordedOnceAndAnUnchangedLevelOnlyNowAndThen()
     {

@@ -8,6 +8,9 @@ namespace BoosterAI;
 /// One reading of an account's plan limits kept in the usage history (#349), at <see cref="T"/> (Unix seconds: when the agent reported
 /// it, <see cref="AccountLimits.At"/>). Each window has its used share and its reset time (Unix seconds), null when the reading did not
 /// have that window: S the 5 h window, W the week, F Claude's Fable quota, P a spend limit (#294), C Codex's credit balance (#293).
+/// #478: the start page's credit rows too, so they get a today share (<see cref="TodayUsage"/>): E the used share of Claude's usage
+/// credits (#428: spent of the monthly cap; Claude reports no reset time, so a fall in the level is its reset) and M, Mr Codex's monthly
+/// credit limit (#297). Older files lack them and read as before; a null field is not written, so files without credits stay unchanged.
 /// </summary>
 public sealed record UsageSample(
     [property: JsonPropertyName("t")] long T,
@@ -19,20 +22,34 @@ public sealed record UsageSample(
     [property: JsonPropertyName("fr"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? Fr = null,
     [property: JsonPropertyName("p"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? P = null,
     [property: JsonPropertyName("pr"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? Pr = null,
-    [property: JsonPropertyName("c"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? C = null)
+    [property: JsonPropertyName("c"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? C = null,
+    [property: JsonPropertyName("e"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? E = null,
+    [property: JsonPropertyName("m"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? M = null,
+    [property: JsonPropertyName("mr"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? Mr = null)
 {
     public DateTimeOffset At => DateTimeOffset.FromUnixTimeSeconds(T);
 
-    /// <summary>The reading as a sample; null without a report time or without any level worth keeping.</summary>
-    public static UsageSample? From(AccountLimits limits)
+    /// <summary>
+    /// The reading as a sample; null without a report time or without any level worth keeping. <paramref name="monthly"/> (#478): a Codex
+    /// account's monthly credit limit, which comes from its own read (<see cref="CodexAppRead"/>), not from the limits.
+    /// </summary>
+    public static UsageSample? From(AccountLimits limits, MonthlyCredits? monthly = null)
     {
         if (limits.At is not { } at) return null;
         static long? Unix(DateTimeOffset? t) => t?.ToUnixTimeSeconds();
         double? credits = limits.Credits?.Balance is { } b && decimal.TryParse(b.Trim(), NumberStyles.Number, CultureInfo.InvariantCulture, out var c) ? (double)c : null;
         var sample = new UsageSample(at.ToUnixTimeSeconds(), limits.Session?.UsedPercent, Unix(limits.Session?.ResetsAt), limits.Week?.UsedPercent,
-            Unix(limits.Week?.ResetsAt), limits.Fable?.UsedPercent, Unix(limits.Fable?.ResetsAt), limits.Spend?.UsedPercent, Unix(limits.Spend?.ResetsAt), credits);
-        return sample.S is null && sample.W is null && sample.F is null && sample.P is null && sample.C is null ? null : sample;
+            Unix(limits.Week?.ResetsAt), limits.Fable?.UsedPercent, Unix(limits.Fable?.ResetsAt), limits.Spend?.UsedPercent, Unix(limits.Spend?.ResetsAt), credits,
+            CreditsShare(limits.Credits), monthly?.UsedPercent, Unix(monthly?.ResetsAt));
+        return sample.S is null && sample.W is null && sample.F is null && sample.P is null && sample.C is null && sample.E is null && sample.M is null ? null : sample;
     }
+
+    /// <summary>
+    /// The used share of Claude's usage credits (#428): spent of the monthly cap, as the start page's credits row shows it; null without
+    /// both amounts or with no cap.
+    /// </summary>
+    public static double? CreditsShare(LimitCredits? credits) =>
+        credits is { Used: { } spent, Limit: { } cap } && cap > 0 ? (double)(spent / cap * 100) : null;
 
     /// <summary>The used share and reset time of one window.</summary>
     public (double? Used, long? ResetsAt) Of(UsageKind kind) => kind switch
@@ -40,15 +57,21 @@ public sealed record UsageSample(
         UsageKind.Session => (S, Sr),
         UsageKind.Week => (W, Wr),
         UsageKind.Fable => (F, Fr),
-        _ => (P, Pr),
+        UsageKind.Spend => (P, Pr),
+        UsageKind.Credits => (E, null),
+        UsageKind.Monthly => (M, Mr),
+        _ => throw new ArgumentOutOfRangeException(nameof(kind)),
     };
 
     /// <summary>The same levels and reset times (the time aside).</summary>
     public bool SameLevels(UsageSample other) => this with { T = 0 } == other with { T = 0 };
 }
 
-/// <summary>The percentage windows the usage chart draws (#349).</summary>
-public enum UsageKind { Session, Week, Fable, Spend }
+/// <summary>
+/// The percentage windows in the history: the usage chart draws the first four (#349); <see cref="Credits"/> (Claude's usage credits)
+/// and <see cref="Monthly"/> (Codex's monthly credit limit) only give the start page's credit rows their today share (#478).
+/// </summary>
+public enum UsageKind { Session, Week, Fable, Spend, Credits, Monthly }
 
 /// <summary>An agent and account's history (#349): its readings in time order and when a tab using it started or restarted.</summary>
 public sealed class UsageSeries
@@ -103,10 +126,10 @@ public sealed class UsageHistory
 
     public static string Key(string cli, string key) => cli + "|" + key;
 
-    /// <summary>Records a reading; true when it added or replaced a sample.</summary>
-    public bool Record(string cli, string key, AccountLimits limits, DateTimeOffset now)
+    /// <summary>Records a reading, with a Codex account's monthly credit limit when known (#478); true when it added or replaced a sample.</summary>
+    public bool Record(string cli, string key, AccountLimits limits, DateTimeOffset now, MonthlyCredits? monthly = null)
     {
-        if (UsageSample.From(limits) is not { } sample) return false;
+        if (UsageSample.From(limits, monthly) is not { } sample) return false;
         lock (_lock)
         {
             var series = SeriesFor(Key(cli, key));

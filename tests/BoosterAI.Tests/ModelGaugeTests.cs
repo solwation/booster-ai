@@ -381,6 +381,37 @@ public sealed class ModelGaugeTests : IDisposable
         Assert.Null(TodayUsage.Share([Week(Midnight.AddHours(-1), 20)], UsageKind.Session, 30, null, Now, Midnight));
     }
 
+    // #478: the credit rows use the same calculation, from the history's credit levels.
+    [Fact]
+    public void ACreditRowWithAReadingBeforeMidnightHasATodayShare()
+    {
+        var monthlyReset = Now.AddDays(20).ToUnixTimeSeconds();
+        UsageSample[] samples =
+        [
+            new(Midnight.AddHours(-3).ToUnixTimeSeconds(), E: 10, M: 20, Mr: monthlyReset),
+            new(Midnight.AddMinutes(-20).ToUnixTimeSeconds(), E: 14.4, M: 22, Mr: monthlyReset),
+            new(Midnight.AddHours(3).ToUnixTimeSeconds(), E: 20, M: 25, Mr: monthlyReset),
+        ];
+        Assert.Equal(11, TodayUsage.Share(samples, UsageKind.Credits, 25, null, Now, Midnight)); // 25 - 14 as displayed
+        Assert.Equal(8, TodayUsage.Share(samples, UsageKind.Monthly, 30, monthlyReset, Now, Midnight));
+        // A history from before #478 (no credit levels) gives no today share, as before.
+        UsageSample[] old = [Week(Midnight.AddMinutes(-20), 44)];
+        Assert.Null(TodayUsage.Share(old, UsageKind.Credits, 25, null, Now, Midnight));
+        Assert.Null(TodayUsage.Share(old, UsageKind.Monthly, 30, monthlyReset, Now, Midnight));
+        // The same one-day staleness rule.
+        Assert.Null(TodayUsage.Share([new UsageSample(Midnight.AddDays(-2).ToUnixTimeSeconds(), E: 10)], UsageKind.Credits, 25, null, Now, Midnight));
+    }
+
+    [Fact]
+    public void ACreditRowThatResetDuringTheDayIsAllToday()
+    {
+        // Codex's monthly limit reset at 01:00 (its reset time passed): the whole level is today's.
+        var before = new UsageSample(Midnight.AddMinutes(-30).ToUnixTimeSeconds(), M: 97, Mr: Midnight.AddHours(1).ToUnixTimeSeconds());
+        Assert.Equal(3, TodayUsage.Share([before], UsageKind.Monthly, 3, Now.AddDays(30).ToUnixTimeSeconds(), Now, Midnight));
+        // Claude's credits have no reset time: a fall in the level is the new month.
+        Assert.Equal(2, TodayUsage.Share([new UsageSample(Midnight.AddHours(-1).ToUnixTimeSeconds(), E: 80)], UsageKind.Credits, 2, null, Now, Midnight));
+    }
+
     [Fact]
     public void ALineWithATodayShareNamesItInTextTooltipAndName()
     {
@@ -429,6 +460,12 @@ public sealed class ModelGaugeTests : IDisposable
         Assert.Equal(session.Used, session.Today); // the 5 h window reset since midnight: all today
         Assert.Equal(18, claude.Lines.Single(l => l.Label == "Vecka").Today);
         Assert.Equal(12, claude.Lines.Single(l => l.Label == "Fable").Today);
+        // #478: the credit rows too: Claude's usage credits and Codex's monthly credit limit.
+        var credits = claude.Lines.Single(l => l.Label == "Krediter");
+        Assert.Equal(7, credits.Today);
+        Assert.Equal(55, credits.Before); // 31 of 50 used
+        Assert.Contains("idag +7 %", credits.Tip);
+        Assert.Equal(7, vm.ModelGaugeItems.First(b => b.Agent == "codex").Lines.Single(l => l.Label == "Månad").Today);
         Assert.All(vm.ModelGaugeItems.Single(b => b.Agent == "agy").Lines, l => Assert.False(l.HasToday)); // no history: as before
     }
 

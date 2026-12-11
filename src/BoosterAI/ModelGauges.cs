@@ -312,8 +312,8 @@ public sealed partial class MainViewModel
                 var credits = new List<LimitRow>();
                 if (MonthlyCreditsOf(cli, key) is { } monthly)
                     credits.Add(LimitRow.For(Loc.Get("account.limit.monthly.short"), new LimitWindow(monthly.UsedPercent, monthly.ResetsAt), now));
-                if (limits?.Credits is { Used: { } spent, Limit: { } cap } && cap > 0)
-                    credits.Add(LimitRow.For(Loc.Get("account.limit.credits.short"), new LimitWindow((double)(spent / cap * 100), null), now));
+                if (UsageSample.CreditsShare(limits?.Credits) is { } share)
+                    credits.Add(LimitRow.For(Loc.Get("account.limit.credits.short"), new LimitWindow(share, null), now));
                 sources.Add(new(cli, key, account, windows, credits, LimitNoteOf(cli, key), TodayShares(cli, key, now)));
             }
         }
@@ -322,7 +322,8 @@ public sealed partial class MainViewModel
 
     /// <summary>
     /// #474: each window's today share by its gauge row's label (the labels <see cref="LimitIndicator.For"/> gives), from the account's
-    /// usage history; null without history. The credit limits have no history, so they never get one.
+    /// usage history; null without history. #478: the credit rows too (Claude's usage credits, Codex's monthly credit limit), from the
+    /// same readings <see cref="ModelGaugeSources"/> shows.
     /// </summary>
     private IReadOnlyDictionary<string, double>? TodayShares(string cli, string key, DateTimeOffset now)
     {
@@ -338,6 +339,9 @@ public sealed partial class MainViewModel
         Add(Loc.Get("account.limit.week"), UsageKind.Week, limits.Week?.UsedPercent, limits.Week?.ResetsAt);
         Add(Loc.Get("account.limit.fable"), UsageKind.Fable, limits.Fable?.UsedPercent, limits.Fable?.ResetsAt);
         Add(Loc.Get("account.limit.spend"), UsageKind.Spend, limits.Spend?.UsedPercent, limits.Spend?.ResetsAt);
+        var monthly = MonthlyCreditsOf(cli, key);
+        Add(Loc.Get("account.limit.monthly.short"), UsageKind.Monthly, monthly?.UsedPercent, monthly?.ResetsAt);
+        Add(Loc.Get("account.limit.credits.short"), UsageKind.Credits, UsageSample.CreditsShare(limits.Credits), null);
         return shares.Count > 0 ? shares : null;
     }
 }
