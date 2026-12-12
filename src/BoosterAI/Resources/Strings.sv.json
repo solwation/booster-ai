@@ -189,6 +189,8 @@
   "error.details": "Visa detaljer",
   "error.openSettings": "Öppna Inställningar → {0}",
   "error.close": "Stäng felmeddelandet",
+  "peek.performance.missing": "Det finns inga mätvärden för CPU, minne och GPU än.",
+  "peek.usage.missing": "Det finns inga användningsuppgifter för fliken än.",
   "peek.restart": "Starta om",
   "picker.title": "Katalog för {0}",
   "err.instanceUnavailable": "Den öppna instansen av BoosterAI svarar inte. Försök igen om en stund.",

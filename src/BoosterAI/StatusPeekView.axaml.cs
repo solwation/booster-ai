@@ -1,10 +1,21 @@
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 
 namespace BoosterAI;
 
-/// <summary>Identical compact status details (header, explanation, plan limits) for pointer preview and keyboard-opened details.</summary>
+/// <summary>What a <see cref="StatusPeekView"/> shows (#509): the clickable popup everything, a hover preview only what it points at.</summary>
+public enum PeekPart
+{
+    All,
+    /// <summary>The tab, its status and the CPU, memory and GPU load: hovering the status dot and its working arc.</summary>
+    Performance,
+    /// <summary>The tab, its agent, account and model, plan limits, credits and the usage chart: hovering the usage meters or the agent box.</summary>
+    Usage,
+}
+
+/// <summary>Compact status details (header, explanation, load, plan limits) for the pointer previews and the clickable popup.</summary>
 public partial class StatusPeekView : UserControl
 {
     private bool _showsActions;
@@ -13,6 +24,15 @@ public partial class StatusPeekView : UserControl
     {
         InitializeComponent();
         DataContextChanged += (_, _) => Watch();
+    }
+
+    private PeekPart _part;
+
+    /// <summary>The part this view shows (#509); everything unless a preview asks for less.</summary>
+    public PeekPart Part
+    {
+        get => _part;
+        set { _part = value; UpdateParts(); }
     }
 
     /// <summary>The clickable popup (not the hover preview) offers ↻ after the CLI exited with an error.</summary>
@@ -39,11 +59,65 @@ public partial class StatusPeekView : UserControl
         _watched = DataContext as TabViewModel;
         if (_watched is not null) _watched.PropertyChanged += OnTabChanged;
         UpdateRestart();
+        UpdateParts();
     }
 
     private void OnTabChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
         if (e.PropertyName is nameof(TabViewModel.IsExitError) or nameof(TabViewModel.ShowReload) or nameof(TabViewModel.CanPeekUseReset)) UpdateRestart();
+        if (e.PropertyName is null or "" || PartProperties.Contains(e.PropertyName)) UpdateParts();
+    }
+
+    private static readonly HashSet<string> PartProperties =
+    [
+        nameof(TabViewModel.PeekHeader), nameof(TabViewModel.HasStatusText), nameof(TabViewModel.PeekExplanation), nameof(TabViewModel.ShowPeekLoad), nameof(TabViewModel.PeekLoad),
+        nameof(TabViewModel.HasShowTerminalProblem), nameof(TabViewModel.HasPeekBlock), nameof(TabViewModel.HasPeekLimit), nameof(TabViewModel.HasPeekResets),
+        nameof(TabViewModel.HasPeekMonthly), nameof(TabViewModel.HasPeekUsage), nameof(TabViewModel.HasPeekUsagePending), nameof(TabViewModel.HasPeekLimitMissing),
+    ];
+
+    private void UpdateParts()
+    {
+        if (_watched is not { } tab) return;
+        var performance = _part != PeekPart.Usage;
+        var usage = _part != PeekPart.Performance;
+        AutomationProperties.SetName(PeekHeaderGrid, _part switch
+        {
+            PeekPart.Performance => tab.PeekPerformanceHeader,
+            PeekPart.Usage => tab.PeekUsageHeader,
+            _ => tab.PeekHeader,
+        });
+        PeekStatusChip.IsVisible = performance && tab.HasStatusText;
+        PeekAgentRow.IsVisible = usage;
+        // The quota save notice is about usage, the rest of the explanation about the status.
+        var explanation = _part switch
+        {
+            PeekPart.Performance => tab.PeekStatusExplanation,
+            PeekPart.Usage => tab.PeekSaveNotice,
+            _ => tab.PeekExplanation,
+        };
+        PeekExplanationText.Text = explanation;
+        PeekExplanationText.IsVisible = explanation.Length > 0;
+        var load = _part switch
+        {
+            PeekPart.Performance => tab.PeekReadings,
+            PeekPart.Usage => "",
+            _ => tab.ShowPeekLoad ? tab.PeekLoad : "",
+        };
+        PeekLoadText.Text = load;
+        PeekLoadBar.IsVisible = load.Length > 0;
+        ProblemRow.IsVisible = performance && tab.HasShowTerminalProblem;
+        PeekLimitsBlock.IsVisible = usage && tab.HasPeekBlock;
+        PeekUsageBlock.IsVisible = usage && tab.HasPeekUsage;
+        PeekUsagePendingText.IsVisible = usage && tab.HasPeekUsagePending;
+        PeekLimitMissingText.IsVisible = usage && tab.HasPeekLimitMissing;
+        var missing = _part switch
+        {
+            PeekPart.Performance when load.Length == 0 => Loc.Get("peek.performance.missing"),
+            PeekPart.Usage when !(tab.HasPeekBlock || tab.HasPeekUsage || tab.HasPeekUsagePending || tab.HasPeekLimitMissing) => Loc.Get("peek.usage.missing"),
+            _ => "",
+        };
+        PeekPartMissingText.Text = missing;
+        PeekPartMissingText.IsVisible = missing.Length > 0;
     }
 
     protected override void OnDetachedFromVisualTree(Avalonia.VisualTreeAttachmentEventArgs e)

@@ -977,6 +977,9 @@ public sealed partial class TabViewModel : Observable
     }
     /// <summary>The status popup's header summary (accessible name &amp; tests): "Atlas · claude · Running" (tab, agent, status).</summary>
     public string PeekHeader => $"{Name} · {Loc.Display("llm", Llm)}{(HasAccount ? " (" + AccountLabel + ")" : "")} · {StatusText}";
+    /// <summary>The header's accessible name in the performance preview and in the usage preview (#509).</summary>
+    public string PeekPerformanceHeader => HasStatusText ? $"{Name} · {StatusText}" : Name;
+    public string PeekUsageHeader => $"{Name} · {Loc.Display("llm", Llm)}{(HasAccount ? " (" + AccountLabel + ")" : "")}";
     /// <summary>The agent's name in the status popup header, matching the CLI view title bar (#420).</summary>
     public string PeekAgentName => Loc.Display("llm", _llm);
     /// <summary>The tab's account pill text in the status popup header, matching the CLI view title bar (#397, #420).</summary>
@@ -991,16 +994,11 @@ public sealed partial class TabViewModel : Observable
     public string PeekDetail => StatusTip;
     public bool HasPeekDetail => StatusTip != StatusText;
     /// <summary>Narrative explanation and any quota save notice for the status popup, kept separate from <see cref="PeekLoad"/> (#420).</summary>
-    public string PeekExplanation
-    {
-        get
-        {
-            var baseText = BaseStatusTip != StatusText ? BaseStatusTip : "";
-            var notice = SaveNoticeLine;
-            if (baseText.Length > 0 && notice.Length > 0) return baseText + "\n" + notice;
-            return baseText.Length > 0 ? baseText : notice;
-        }
-    }
+    public string PeekExplanation => PeekStatusExplanation.Length > 0 && PeekSaveNotice.Length > 0
+        ? PeekStatusExplanation + "\n" + PeekSaveNotice : PeekStatusExplanation + PeekSaveNotice;
+    /// <summary>The explanation's two halves (#509): about the status, and about the account's quota.</summary>
+    public string PeekStatusExplanation => BaseStatusTip != StatusText ? BaseStatusTip : "";
+    public string PeekSaveNotice => SaveNoticeLine;
     public bool HasPeekExplanation => PeekExplanation.Length > 0;
     /// <summary>Whether the status popup shows the separate load bar beneath the status header (#333, #420).</summary>
     public bool ShowPeekLoad => HasPeekLoad && !Restarting && !AwaitingApproval;
@@ -1256,6 +1254,25 @@ public sealed partial class TabViewModel : Observable
         }
     }
     public bool HasPeekLoad => PeekLoad.Length > 0;
+    /// <summary>
+    /// The performance preview's load line (#509): every reading there is, heavy or not, with the level while the tab works:
+    /// "Belastning: låg · CPU 15 % av en kärna, minne 0,5 GB". Empty without readings and while the tab restarts.
+    /// </summary>
+    public string PeekReadings
+    {
+        get
+        {
+            if (Restarting) return "";
+            var parts = new List<string>(3);
+            if (_cpuShare is { } cpu) parts.Add(Loc.Format("tabstate.resource.cpu", Math.Round(cpu * 100)));
+            if (_memoryBytes is { } memory) parts.Add(Loc.Format("tabstate.resource.memory", Loc.Number(memory / (double)(1L << 30), "0.0")));
+            if (_gpuShare is { } gpu) parts.Add(Loc.Format(_gpuWholeWsl ? "tabstate.resource.gpuWsl" : "tabstate.resource.gpu", Math.Round(gpu * 100)));
+            if (parts.Count == 0) return PeekLoad;
+            var list = string.Join(", ", parts);
+            return HasPeekLoad ? Loc.Format("tabstate.load.with", Loc.Get("tabstate.level." + StatusLevel.ToString().ToLowerInvariant()), list)
+                : char.ToUpperInvariant(list[0]) + list[1..];
+        }
+    }
 
     /// <summary>
     /// Takes the poll's smoothed CPU level and share (#286, CpuActivity) and the tab tree's resident memory with its heavy verdict
