@@ -207,11 +207,8 @@ public sealed class MainListTests : IDisposable
         Assert.Equal(4, grids.Count); // header, row's Start check box spanning the row (#388), row, agent status line
         Assert.All(grids, m => Assert.Equal(MainWindow.ProjectColumns(1100, orchestra: true), m.Groups[1].Value));
         Assert.Contains("Text=\"{local:T col.usage}\"", xaml);
-        Loc.Use("sv");
-        Assert.Equal("Användning", Loc.Get("col.usage"));
-        Loc.Use("en");
-        Assert.Equal("Usage", Loc.Get("col.usage"));
-        Loc.Use("sv");
+        using (TestLanguage.Use("sv")) Assert.Equal("Användning", Loc.Get("col.usage"));
+        using (TestLanguage.Use("en")) Assert.Equal("Usage", Loc.Get("col.usage"));
     }
 
     [Fact]
