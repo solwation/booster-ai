@@ -199,6 +199,27 @@ public sealed class TerminalViewTests : IDisposable
         Assert.InRange(TerminalView.Hidden.TotalMilliseconds, 250, 500); // 2-4 Hz
     }
 
+    /// <summary>The window's own probe, on every platform: shown is visible, minimized or hidden is not.</summary>
+    [Fact]
+    public void TheMainWindowsProbeFollowsMinimizedAndHidden()
+    {
+        var session = FakeMirror("hello from the agent");
+        var (shown, minimized, restored, hidden) = Run((window, vm, _) =>
+        {
+            window.OpenTerminalView(vm.Tabs[0]);
+            Settle(window);
+            var probe = window.TerminalViewControl.WindowVisible;
+            var shown = probe();
+            window.WindowState = WindowState.Minimized;
+            var minimized = probe();
+            window.WindowState = WindowState.Normal;
+            var restored = probe();
+            window.Hide();
+            return (shown, minimized, restored, probe());
+        }, hidden: true, session: session);
+        Assert.Equal((true, false, true, false), (shown, minimized, restored, hidden));
+    }
+
     [Fact]
     public void KeysPasteAndTheSizeReachTheMirrorAndCtrlShiftWCloses()
     {

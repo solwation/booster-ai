@@ -186,7 +186,9 @@ public partial class MainWindow : ZoomableWindow
                 && TrayPolicy.HideOnMinimize(_vm.MinimizeToTray, TrayAvailable())) Hide();
         };
         _vm.WindowVisible = ProbeVisible;
-        TerminalPage.WindowVisible = ProbeVisible; // #505: the terminal view's timer slows down while the window is not visible
+        // #505: the terminal view's timer slows down while the window is hidden or minimized. Not ProbeVisible: that also asks Windows
+        // whether other windows cover this one, too much for every tick, and a covered window must be up to date when it is uncovered.
+        TerminalPage.WindowVisible = () => WindowVisibility.IsVisibleSimple(IsVisible, WindowState == WindowState.Minimized);
         PropertyChanged += (_, e) => { if (e.Property == IsVisibleProperty || e.Property == WindowStateProperty) TerminalPage.WindowVisibilityChanged(); };
         Activated += (_, _) => { _vm.SetMainWindowFocused(true); _vm.Update.WindowActive(true); _vm.SetupWindowActive(); _vm.RefreshOrkester(); _vm.RefreshCommands(); _vm.ArmLimitAnimations(); _ = _vm.RefreshAccountLimitsAsync(); _vm.PollNowIfStale(); TerminalPage.WindowVisibilityChanged(); };
         // Pick up an orchestra installed or removed outside the app (#189); idle while hidden or minimized.
