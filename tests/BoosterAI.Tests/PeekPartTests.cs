@@ -119,7 +119,14 @@ public sealed class PeekPartTests : IDisposable
                 Assert.Same(cpu, performance.GetVisualDescendants().OfType<ResourceHistogram>().First());
                 Assert.Equal(900d, cpu.Data!.Peaks.Max());
                 Assert.NotNull(cpu.HoverIndex);
+                var memory = performance.GetVisualDescendants().OfType<ResourceHistogram>().Single(chart => chart.Data?.Key == "memory");
+                cpu.SetHover(1);
+                Assert.Equal(cpu.Data.Peaks.Count - 1, memory.LinkedBucket);
+                Assert.Empty(memory.HoverText);
                 ToolTip.SetIsOpen(status, false);
+                Dispatcher.UIThread.RunJobs();
+                Assert.Null(cpu.HoverIndex);
+                Assert.Null(memory.LinkedBucket);
                 var usage = cells.Single(b => b.Classes.Contains("usage-cell"));
                 AssertUsageOnly(Open(usage));
                 ToolTip.SetIsOpen(usage, false);

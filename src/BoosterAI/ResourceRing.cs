@@ -97,6 +97,33 @@ public sealed class Sparkline : IndexedHoverChart
 
     protected override int? IndexAt(Point position) => ChartHover.NearestAt(position.X, Area.Right, Area.Width / (Capacity - 1), PointCount);
 
+    protected override DateTimeOffset? TimeAt(int index, Point? pointer) =>
+        Readings is { } readings && readings.Count == PointCount ? new DateTimeOffset(readings[index].At) : null;
+
+    internal int? LinkedReading
+    {
+        get
+        {
+            if (LinkedTime is not { } at || Readings is not { Count: > 0 } readings || readings.Count != PointCount) return null;
+
+            // Match the nearest recorded slot, including missing readings. Use the timestamps even if the clock moved.
+            var before = false;
+            var after = false;
+            var closest = 0;
+            var distance = TimeSpan.MaxValue;
+            for (var i = 0; i < readings.Count; i++)
+            {
+                var delta = new DateTimeOffset(readings[i].At) - at;
+                before |= delta <= TimeSpan.Zero;
+                after |= delta >= TimeSpan.Zero;
+                if (delta.Duration() > distance) continue;
+                closest = i;
+                distance = delta.Duration();
+            }
+            return before && after && Values![closest].HasValue ? closest : null;
+        }
+    }
+
     protected override string Readout(int index) => Label(index);
 
     /// <summary>"14:05:32 · 37 %": the reading's time and value, or that nothing was measured then.</summary>
@@ -110,6 +137,7 @@ public sealed class Sparkline : IndexedHoverChart
 
     public override void Render(DrawingContext context)
     {
+        base.Render(context);
         var area = Area;
         var baseline = new Pen(ThemeBrushes.Get("BorderBrush"), 1);
         context.DrawLine(baseline, new Point(area.Left, area.Bottom + 0.5), new Point(area.Right, area.Bottom + 0.5));
@@ -141,10 +169,11 @@ public sealed class Sparkline : IndexedHoverChart
         }
         Flush();
 
-        if (HoverIndex is not { } hover) return;
+        if ((HoverIndex ?? LinkedReading) is not { } hover) return;
         var x = X(hover);
         HoverBox.Line(context, x, area.Top, area.Bottom);
         if (values[hover] is { } value) HoverBox.Dot(context, pen.Brush!, new Point(x, Y(value)), 3);
+        if (HoverIndex is null) return;
         // 32 px leave room for one line: a compact label at the top, beside the line and inside the graph.
         var box = new HoverBox(this, Label(hover), [], fontSize: 11, compact: true);
         box.Draw(context, ChartHover.PlaceBox(box.Size, x, new Rect(Bounds.Size), 6));

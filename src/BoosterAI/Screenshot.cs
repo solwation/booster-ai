@@ -606,8 +606,7 @@ internal static class Screenshot
             Dispatcher.UIThread.RunJobs();
             AvaloniaHeadlessPlatform.ForceRenderTimerTick();
         }
-        // --fake-chart-hover F (#354, #479): every visible graph's hover marker and value box at fraction F (0 to 1) of its range or
-        // points, as a pointer there would show it: the usage chart, token and resource histograms and the performance sparklines.
+        // --fake-chart-hover F: one source per view at fraction F (0 to 1), with linked markers on the other visible charts.
         if (o.FakeChartHover is { } hoverAt && HoverCharts(window, hoverAt) > 0)
         {
             Dispatcher.UIThread.RunJobs();
@@ -1032,13 +1031,15 @@ internal static class Screenshot
         ? double.TryParse(Value(args, "--fake-chart-hover"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var f) ? f : 0.5
         : null;
 
-    /// <summary>--fake-chart-hover F (#479): shows the hover of every visible graph under <paramref name="root"/> at fraction F; returns how many.</summary>
+    /// <summary>Shows one hover source per linked view and one for each standalone chart under <paramref name="root"/>.</summary>
     private static int HoverCharts(Visual root, double fraction)
     {
         var count = 0;
-        foreach (var chart in root.GetVisualDescendants().OfType<Control>().Where(c => c.IsEffectivelyVisible))
+        var scopes = new HashSet<ChartTimeLink>();
+        foreach (var chart in root.GetVisualDescendants().OfType<TimeHoverChart>().Where(c => c.IsEffectivelyVisible))
         {
-            if (chart is UsageChart { ShowHover: true } usage) usage.SetHover(fraction);
+            if (chart is UsageChart { ShowHover: false } || chart.TimeLink is { } scope && !scopes.Add(scope)) continue;
+            if (chart is UsageChart usage) usage.SetHover(fraction);
             else if (chart is IndexedHoverChart indexed) indexed.SetHover(fraction);
             else continue;
             count++;

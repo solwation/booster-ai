@@ -25,6 +25,7 @@ public partial class StatusPeekView : UserControl
 
     public StatusPeekView()
     {
+        ChartTimeLink.Enable(this);
         InitializeComponent();
         DataContextChanged += (_, _) => Watch();
     }

@@ -8,6 +8,7 @@ public partial class AccountStatisticsView : UserControl
 {
     public AccountStatisticsView()
     {
+        ChartTimeLink.Enable(this);
         InitializeComponent();
         AddHandler(KeyDownEvent, OnKey, RoutingStrategies.Bubble);
     }

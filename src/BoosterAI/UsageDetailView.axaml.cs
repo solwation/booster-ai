@@ -14,6 +14,7 @@ public partial class UsageDetailView : UserControl
 {
     public UsageDetailView()
     {
+        ChartTimeLink.Enable(this);
         InitializeComponent();
         AddHandler(KeyDownEvent, OnKey, RoutingStrategies.Bubble);
     }

@@ -26,6 +26,10 @@ public static class ChartHover
         return Math.Min(count - 1, (int)((x - left) / width * count));
     }
 
+    /// <summary>The position inside the selected time bucket; keyboard navigation uses its midpoint.</summary>
+    internal static double BucketFraction(Point? pointer, Rect plot, int index, int count) =>
+        pointer is { } p && plot.Width > 0 ? Math.Clamp((p.X - plot.Left) / (plot.Width / count) - index, 0, 1) : 0.5;
+
     /// <summary>
     /// The reading nearest <paramref name="x"/> on a line whose <paramref name="count"/> readings end at <paramref name="right"/>
     /// with <paramref name="step"/> between them (the sparkline, newest at the right). Right of the newest is the newest; more than
@@ -220,7 +224,7 @@ internal sealed class ChartAutomationPeer(Control owner, Func<string> readout) :
 /// <see cref="HoverIndex"/> holds it, the subclass draws the marker and value box, and <see cref="HoverText"/> is the readout for
 /// automation. The marker goes when the pointer leaves, unless the graph has the keyboard focus and the pointer was not over it.
 /// </summary>
-public abstract class IndexedHoverChart : Control
+public abstract class IndexedHoverChart : TimeHoverChart
 {
     public static readonly DirectProperty<IndexedHoverChart, string> HoverTextProperty =
         AvaloniaProperty.RegisterDirect<IndexedHoverChart, string>(nameof(HoverText), chart => chart.HoverText);
@@ -254,13 +258,22 @@ public abstract class IndexedHoverChart : Control
     /// <summary>Shows the point at <paramref name="fraction"/> (0 to 1) of the points; null hides. For tests and screenshots.</summary>
     public void SetHover(double? fraction) => Hover(fraction is { } f ? ChartHover.IndexOfFraction(f, PointCount) : null);
 
-    protected void Hover(int? index)
+    protected virtual DateTimeOffset? TimeAt(int index, Point? pointer) => null;
+
+    internal override void ClearLocalHover()
+    {
+        _pointer = null;
+        if (_hover is not null) Hover(null);
+    }
+
+    protected void Hover(int? index, Point? pointer = null)
     {
         if (index is { } i && (i < 0 || i >= PointCount)) index = null;
         _hover = index;
         SetAndRaise(HoverTextProperty, ref _hoverText, index is { } j ? Readout(j) : "");
         OnHoverChanged();
         _peer?.Announce();
+        PublishHoverTime(index is { } timeIndex ? TimeAt(timeIndex, pointer) : null);
         InvalidateVisual();
     }
 
@@ -269,7 +282,7 @@ public abstract class IndexedHoverChart : Control
     /// <summary>After new data: under the pointer, the point now there; otherwise the same point, if it still exists.</summary>
     protected void RefreshHover()
     {
-        if (_pointer is { } p && IsPointerOver) Hover(IndexAt(p));
+        if (_pointer is { } p && IsPointerOver) Hover(IndexAt(p), p);
         else Hover(_hover is { } i && i < PointCount ? i : null);
     }
 
@@ -278,7 +291,8 @@ public abstract class IndexedHoverChart : Control
         base.OnPointerMoved(e);
         _pointer = e.GetPosition(this);
         var index = IndexAt(_pointer.Value);
-        if (index != _hover) Hover(index);
+        if (index != _hover) Hover(index, _pointer);
+        else if (index is { } i) PublishHoverTime(TimeAt(i, _pointer));
     }
 
     protected override void OnPointerExited(PointerEventArgs e)
@@ -292,7 +306,8 @@ public abstract class IndexedHoverChart : Control
     {
         base.OnPointerPressed(e);
         Focus(NavigationMethod.Pointer);
-        Hover(IndexAt(e.GetPosition(this)));
+        _pointer = e.GetPosition(this);
+        Hover(IndexAt(_pointer.Value), _pointer);
     }
 
     protected override void OnGotFocus(GotFocusEventArgs e)

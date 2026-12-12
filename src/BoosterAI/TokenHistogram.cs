@@ -33,6 +33,23 @@ public sealed class TokenHistogram : IndexedHoverChart
         return point.Y < plot.Top || point.Y > plot.Bottom ? null : ChartHover.BucketAt(point.X, plot.Left, plot.Width, Bars.Count);
     }
 
+    protected override DateTimeOffset? TimeAt(int index, Point? pointer)
+    {
+        if (Bars[index] is not { Start: { } start, End: { } end } || end <= start) return null;
+        return start + (end - start) * ChartHover.BucketFraction(pointer, Plot, index, Bars.Count);
+    }
+
+    /// <summary>The occupied bucket for a linked instant. Adjacent buckets share an edge; the final edge is inclusive.</summary>
+    internal int? BucketAt(DateTimeOffset at)
+    {
+        for (var i = 0; i < Bars.Count; i++)
+            if (Bars[i] is { Start: { } start, End: { } end } && start < end && at >= start && (at < end || i == Bars.Count - 1 && at == end))
+                return Bars[i].HasReading ? i : null;
+        return null;
+    }
+
+    internal int? LinkedBucket => LinkedTime is { } at ? BucketAt(at) : null;
+
     protected override string Readout(int index) =>
         ChartHover.Readout(Bars[index].Range, HoverRows(Bars[index]).Select(row => (row.Label, row.Value)));
 
@@ -51,9 +68,9 @@ public sealed class TokenHistogram : IndexedHoverChart
         var plot = Plot;
         if (Bars.Count == 0 || plot.Width <= 0 || plot.Height <= 0) return;
         var max = Bars.Max(b => b.Tokens);
-        if (max == 0) return;
-        var exponent = Math.Pow(10, Math.Max(0, Math.Floor(Math.Log10(max)) - 1));
-        var step = Math.Ceiling(max / (3 * exponent)) * exponent;
+        if (!Bars.Any(bar => bar.HasReading)) return;
+        var exponent = max > 0 ? Math.Pow(10, Math.Max(0, Math.Floor(Math.Log10(max)) - 1)) : 1;
+        var step = Math.Max(1, Math.Ceiling(max / (3 * exponent)) * exponent);
         var inputBrush = ThemeBrushes.Get(InputBrush);
         var outputBrush = ThemeBrushes.Get(OutputBrush);
         var selected = new Pen(ThemeBrushes.Get("TextBrush"), 1);
@@ -70,12 +87,13 @@ public sealed class TokenHistogram : IndexedHoverChart
         var width = plot.Width / Bars.Count;
         var half = Math.Min(18, width * .31);
         var lastLabel = plot.Left - 16;
+        var marked = HoverIndex ?? LinkedBucket;
         for (var i = 0; i < Bars.Count; i++)
         {
             var bar = Bars[i];
             var center = plot.Left + width * (i + .5);
             var height = bar.Tokens > 0 ? Math.Max(1, plot.Height * bar.Tokens / (3 * step)) : 0;
-            if (i == HoverIndex)
+            if (i == marked)
                 context.DrawLine(new Pen(muted, 1, new DashStyle([2, 3], 0)), new Point(center, plot.Top), new Point(center, plot.Bottom));
             if (height > 0)
             {
@@ -84,9 +102,9 @@ public sealed class TokenHistogram : IndexedHoverChart
                 var bounds = new Rect(center - half, plot.Bottom - height, half * 2, height);
                 if (inputHeight > 0) context.FillRectangle(inputBrush, new Rect(bounds.Left, plot.Bottom - inputHeight, bounds.Width, inputHeight));
                 if (outputHeight > 0) context.FillRectangle(outputBrush, new Rect(bounds.Left, bounds.Top, bounds.Width, outputHeight));
-                if (i == HoverIndex) context.DrawRectangle(null, selected, bounds);
+                if (i == marked) context.DrawRectangle(null, selected, bounds);
             }
-            else if (bar.Input.HasValue || bar.Output.HasValue)
+            else if (bar.HasReading)
                 context.FillRectangle(bar.Input.HasValue ? inputBrush : outputBrush, new Rect(center - half, plot.Bottom - 1, half * 2, 1));
             var label = Text(bar.Label);
             var left = Math.Clamp(center - label.Width / 2, 0, Math.Max(0, Bounds.Width - label.Width));

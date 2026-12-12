@@ -46,9 +46,10 @@ public sealed partial class UsageDetailViewModel
     {
         var busiest = Tab.ResourceBusiest is { Busiest: { } name } b
             ? Loc.Format("usage.detail.performance.busiest", name, Math.Round(b.BusiestShare * 100)) : "";
-        gauges[0].Update(ResourceGauges.Cpu(Tab.ResourceCpuShare, Cores), busiest, at);
-        gauges[1].Update(ResourceGauges.Memory(Tab.ResourceMemoryBytes, MemoryScaleInfo), "", at);
-        gauges[2].Update(ResourceGauges.Gpu(Tab.ResourceGpuShare, Tab.ResourceGpuWholeWsl), "", at);
+        var measuredAt = at ?? Tab.ResourceReadingAt ?? DateTime.UtcNow;
+        gauges[0].Update(ResourceGauges.Cpu(Tab.ResourceCpuShare, Cores), busiest, measuredAt);
+        gauges[1].Update(ResourceGauges.Memory(Tab.ResourceMemoryBytes, MemoryScaleInfo), "", measuredAt);
+        gauges[2].Update(ResourceGauges.Gpu(Tab.ResourceGpuShare, Tab.ResourceGpuWholeWsl), "", measuredAt);
     }
 
     /// <summary>

@@ -1282,7 +1282,7 @@ public sealed partial class TabViewModel : Observable
     /// no reading.
     /// </summary>
     internal void SetCpuLevel(CpuLevel? level, double? share, long? memoryBytes = null, bool memoryHigh = false,
-        double? gpuShare = null, bool gpuHigh = false, bool gpuWholeWsl = false)
+        double? gpuShare = null, bool gpuHigh = false, bool gpuWholeWsl = false, DateTime? measuredAt = null)
     {
         var levelChanged = _cpuLevel != level || _memoryHigh != memoryHigh || _gpuHigh != gpuHigh || _gpuWholeWsl != gpuWholeWsl;
         static bool Percent(double? x, double? y) => x is { } a && y is { } b ? Math.Round(a * 100) != Math.Round(b * 100) : x != y;
@@ -1297,6 +1297,7 @@ public sealed partial class TabViewModel : Observable
         _gpuWholeWsl = gpuWholeWsl;
         if (levelChanged) RaiseStatusIndicator();
         else if (shareChanged || memoryChanged) { Raise(nameof(PeekLoad)); Raise(nameof(HasPeekLoad)); Raise(nameof(StatusTip)); }
+        ResourceReadingAt = measuredAt ?? DateTime.UtcNow;
         Raise(ResourceReading);
     }
 

@@ -9,9 +9,11 @@ public sealed record StatisticsMetric(TokenMetric Metric, string Label) { public
 public sealed record StatisticsFilter<T>(T Value, string Label) { public override string ToString() => Label; }
 public enum TokenMetric { Total, Input, Output }
 
-public sealed record TokenBar(string Label, string Range, long? Input, long? Output)
+public sealed record TokenBar(string Label, string Range, long? Input, long? Output,
+    DateTimeOffset? Start = null, DateTimeOffset? End = null)
 {
     public long Tokens => Input.GetValueOrDefault() + Output.GetValueOrDefault();
+    public bool HasReading => Input.HasValue || Output.HasValue;
 }
 
 public sealed record TokenBreakdown(string Label, long Tokens, double Share)
@@ -200,15 +202,17 @@ public sealed partial class AccountStatisticsViewModel : Observable
         Raise(nameof(HasQuota));
     }
 
-    private readonly struct TokenPeriod
+    internal readonly struct TokenPeriod
     {
         private readonly DateTimeOffset _firstHour;
         private readonly DateOnly _firstDay;
         private readonly bool _hourly;
+        private readonly TimeZoneInfo _zone;
 
-        public TokenPeriod(DateTimeOffset now, int days)
+        public TokenPeriod(DateTimeOffset now, int days, TimeZoneInfo? zone = null)
         {
-            var local = now.ToLocalTime();
+            _zone = zone ?? TimeZoneInfo.Local;
+            var local = TimeZoneInfo.ConvertTime(now, _zone);
             _hourly = days == 1;
             Count = _hourly ? 24 : days;
             _firstHour = now.AddHours(-24);
@@ -218,7 +222,15 @@ public sealed partial class AccountStatisticsViewModel : Observable
         public int Count { get; }
 
         public int Index(DateTimeOffset at) => _hourly ? Math.Min(23, (int)Math.Floor((at - _firstHour).TotalHours))
-            : DateOnly.FromDateTime(at.ToLocalTime().Date).DayNumber - _firstDay.DayNumber;
+            : DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(at, _zone).Date).DayNumber - _firstDay.DayNumber;
+
+        private DateTimeOffset Midnight(DateOnly date)
+        {
+            var time = date.ToDateTime(TimeOnly.MinValue);
+            // When midnight repeats, the new date begins at its first occurrence.
+            var offset = _zone.IsAmbiguousTime(time) ? _zone.GetAmbiguousTimeOffsets(time).Max() : _zone.GetUtcOffset(time);
+            return new DateTimeOffset(time, offset);
+        }
 
         public TokenBar Bar(int index, long? input, long? output)
         {
@@ -226,13 +238,16 @@ public sealed partial class AccountStatisticsViewModel : Observable
             {
                 var date = _firstDay.AddDays(index);
                 var label = date.Day + " " + Loc.Get("time.month." + date.Month);
-                return new(label, Loc.Get("time.day." + (int)date.DayOfWeek) + " " + label, input, output);
+                return new(label, Loc.Get("time.day." + (int)date.DayOfWeek) + " " + label, input, output,
+                    Midnight(date), Midnight(date.AddDays(1)));
             }
-            var hour = _firstHour.AddHours(index).ToLocalTime();
+            var start = _firstHour.AddHours(index);
+            var end = start.AddHours(1);
+            var hour = TimeZoneInfo.ConvertTime(start, _zone);
             var clock = hour.ToString("HH:mm", CultureInfo.InvariantCulture);
-            var until = hour.AddHours(1).ToLocalTime().ToString("HH:mm", CultureInfo.InvariantCulture);
+            var until = TimeZoneInfo.ConvertTime(end, _zone).ToString("HH:mm", CultureInfo.InvariantCulture);
             var range = $"{hour.Day} {Loc.Get("time.month." + hour.Month)} {clock}–{until}";
-            return new(clock, range, input, output);
+            return new(clock, range, input, output, start, end);
         }
     }
 }
