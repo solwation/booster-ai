@@ -189,6 +189,8 @@
   "error.details": "Show details",
   "error.openSettings": "Open Settings → {0}",
   "error.close": "Dismiss the error",
+  "peek.performance.missing": "There are no CPU, memory and GPU readings yet.",
+  "peek.usage.missing": "There is no usage information for this tab yet.",
   "peek.restart": "Restart",
   "picker.title": "Folder for {0}",
   "err.instanceUnavailable": "The running BoosterAI instance did not respond. Try again shortly.",

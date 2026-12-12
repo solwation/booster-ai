@@ -431,7 +431,7 @@
                           AutomationProperties.HelpText="{local:T resource.history.status.help}"
                           ToolTip.ToolTipOpening="OnStatusTipOpening">
                       <ToolTip.Tip>
-                        <ToolTip Classes="output"><local:StatusPeekView /></ToolTip>
+                        <ToolTip Classes="output"><local:StatusPeekView Part="Performance" /></ToolTip>
                       </ToolTip.Tip>
                       <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Center">
                         <local:StatusDotView />
@@ -467,7 +467,7 @@
                         AutomationProperties.Name="{Binding SelectedAgentChoice.MeterName, FallbackValue=''}"
                         ToolTip.ToolTipOpening="OnStatusTipOpening">
                     <ToolTip.Tip>
-                      <ToolTip Classes="output"><local:StatusPeekView /></ToolTip>
+                      <ToolTip Classes="output"><local:StatusPeekView Part="Usage" /></ToolTip>
                     </ToolTip.Tip>
                     <local:QuotaMetersView />
                   </local:StatusPeekButton>
@@ -479,7 +479,7 @@
                   <Panel Grid.Column="6" Margin="0,0,12,0" VerticalAlignment="Center" Opacity="{Binding RowOpacity}"
                          ToolTip.ToolTipOpening="OnStatusTipOpening">
                     <ToolTip.Tip>
-                      <ToolTip Classes="output"><local:StatusPeekView /></ToolTip>
+                      <ToolTip Classes="output"><local:StatusPeekView Part="Usage" /></ToolTip>
                     </ToolTip.Tip>
                     <!-- #326: the open list is a roster: one wider entry per agent and account, grouped per agent, with each quota window, credits,
                          login and tabs; #327: only installed agents, without a descriptive line, and a divider between agents. Its panel is a plain StackPanel: the default VirtualizingStackPanel measured the

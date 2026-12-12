@@ -2,6 +2,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:local="using:BoosterAI"
              x:Class="BoosterAI.StatusPeekView" x:DataType="local:TabViewModel">
+  <!-- What shows is decided in the code-behind (UpdateParts): everything, or only the performance or the usage part (#509). -->
   <Border Classes="peek-surface">
   <DockPanel Width="430">
     <!-- Keep this row against the popup's placement target. Live readings resize or scroll the content on its other side. -->
@@ -33,7 +34,7 @@
            tab colour stripe + project name on row 1 with status chip on the right;
            agent icon + agent name + optional account pill + "·" + model on row 2. -->
       <StackPanel Spacing="8">
-        <Grid ColumnDefinitions="4,*" AutomationProperties.Name="{Binding PeekHeader}">
+        <Grid x:Name="PeekHeaderGrid" ColumnDefinitions="4,*">
           <Border x:Name="PeekColorStripe" Grid.Column="0" Background="{Binding GroupColorBrush}"
                   CornerRadius="{StaticResource RadiusSmall}" />
           <StackPanel Grid.Column="1" Spacing="3" Margin="10,0,0,0">
@@ -41,7 +42,7 @@
               <TextBlock x:Name="PeekTitleText" Grid.Column="0" Classes="sectionhead" Text="{Binding Name}"
                          TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
               <Border x:Name="PeekStatusChip" Grid.Column="1" Classes="peek-status" Margin="10,0,0,0"
-                      VerticalAlignment="Center" IsVisible="{Binding HasStatusText}">
+                      VerticalAlignment="Center" IsVisible="False">
                 <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                   <local:StatusDotView />
                   <TextBlock x:Name="PeekStatusText" Classes="caption detail-value" Text="{Binding StatusText}"
@@ -62,14 +63,13 @@
             </StackPanel>
           </StackPanel>
         </Grid>
-        <TextBlock x:Name="PeekExplanationText" Classes="muted caption" Text="{Binding PeekExplanation}"
-                   IsVisible="{Binding HasPeekExplanation}" TextWrapping="Wrap" />
+        <TextBlock x:Name="PeekExplanationText" Classes="muted caption" TextWrapping="Wrap" />
         <!-- #333, #420: load line on its own quiet bar so CPU/memory/GPU readings stay distinct from the explanation above. -->
-        <Border x:Name="PeekLoadBar" Classes="peek-load" IsVisible="{Binding ShowPeekLoad}">
-          <TextBlock x:Name="PeekLoadText" Classes="caption muted" Text="{Binding PeekLoad}" TextWrapping="Wrap" />
+        <Border x:Name="PeekLoadBar" Classes="peek-load" IsVisible="False">
+          <TextBlock x:Name="PeekLoadText" Classes="caption muted" TextWrapping="Wrap" />
         </Border>
         <!-- #341: Show in terminal did nothing because the tab's place was not certain; the popup opens to say why. -->
-        <StackPanel Orientation="Horizontal" Spacing="6" IsVisible="{Binding HasShowTerminalProblem}">
+        <StackPanel x:Name="ProblemRow" Orientation="Horizontal" Spacing="6" IsVisible="False">
           <Path Classes="missing" Width="11" Height="11" Data="{StaticResource WarningIcon}" VerticalAlignment="Top" Margin="0,3,0,0" />
           <TextBlock Classes="caption" Text="{Binding ShowTerminalProblem}" TextWrapping="Wrap" Width="413" />
         </StackPanel>
@@ -77,7 +77,7 @@
       <!-- Plan limits of the tab's account (#200, #210): a small table, one row per window, so the used share reads unambiguously:
            label, a meter of the used share, "62 % använt" and the reset time. From 80 % used the row's meter
            and percentage take the warning colour and a warning icon (not colour only). -->
-      <Border Classes="peek-limits" IsVisible="{Binding HasPeekBlock}" AutomationProperties.Name="{Binding PeekLimitName}">
+      <Border x:Name="PeekLimitsBlock" Classes="peek-limits" IsVisible="False" AutomationProperties.Name="{Binding PeekLimitName}">
         <StackPanel Spacing="6" Grid.IsSharedSizeScope="True">
           <Grid ColumnDefinitions="*,Auto">
             <TextBlock Classes="caption limit-title" Text="{local:T account.limit.title}" />
@@ -104,7 +104,7 @@
       </Border>
       <!-- #349: the account's usage over time, from the saved history (the same chart for every tab on the agent and account):
            one line per window, dashed lines where a tab with it started or restarted, and the 5 h window's pace against its normal. -->
-      <Border Classes="peek-limits" BorderThickness="0,0,0,1" IsVisible="{Binding HasPeekUsage}">
+      <Border x:Name="PeekUsageBlock" Classes="peek-limits" BorderThickness="0,0,0,1" IsVisible="False">
         <StackPanel Spacing="4">
           <Grid ColumnDefinitions="*,Auto">
             <TextBlock Classes="caption limit-title" Text="{local:T usage.title}" />
@@ -117,9 +117,11 @@
           </StackPanel>
         </StackPanel>
       </Border>
-      <TextBlock Classes="muted caption" Text="{local:T usage.pending}" IsVisible="{Binding HasPeekUsagePending}" TextWrapping="Wrap" />
+      <TextBlock x:Name="PeekUsagePendingText" Classes="muted caption" Text="{local:T usage.pending}" IsVisible="False" TextWrapping="Wrap" />
       <!-- No plan limits for a live agy tab: why, instead of nothing (#212). -->
-      <TextBlock Classes="muted caption" Text="{Binding PeekLimitMissing}" IsVisible="{Binding HasPeekLimitMissing}" TextWrapping="Wrap" />
+      <TextBlock x:Name="PeekLimitMissingText" Classes="muted caption" Text="{Binding PeekLimitMissing}" IsVisible="False" TextWrapping="Wrap" />
+      <!-- #509: a preview of one part with nothing to show says so instead of staying empty. -->
+      <TextBlock x:Name="PeekPartMissingText" Classes="muted caption" IsVisible="False" TextWrapping="Wrap" />
     </StackPanel>
   </ScrollViewer>
   </DockPanel>

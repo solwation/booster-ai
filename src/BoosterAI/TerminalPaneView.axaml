@@ -20,7 +20,7 @@
                     AutomationProperties.HelpText="{local:T resource.history.status.help}"
                     ToolTip.ToolTipOpening="OnStatusTipOpening">
               <ToolTip.Tip>
-                <ToolTip Classes="output"><local:StatusPeekView /></ToolTip>
+                <ToolTip Classes="output"><local:StatusPeekView Part="Performance" /></ToolTip>
               </ToolTip.Tip>
               <local:StatusDotView x:Name="StatusDot" />
             </local:StatusPeekButton>
@@ -121,7 +121,7 @@
                       AutomationProperties.HelpText="{local:T usage.cell.help}"
                       ToolTip.ToolTipOpening="OnUsageTipOpening">
                 <ToolTip.Tip>
-                  <ToolTip Classes="output"><local:StatusPeekView /></ToolTip>
+                  <ToolTip Classes="output"><local:StatusPeekView Part="Usage" /></ToolTip>
                 </ToolTip.Tip>
                 <local:QuotaMetersView />
               </local:StatusPeekButton>
