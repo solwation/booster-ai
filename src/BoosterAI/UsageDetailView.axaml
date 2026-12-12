@@ -73,7 +73,11 @@
                 </ListBox.ItemTemplate>
               </ListBox>
             </Grid>
-            <TextBlock Classes="muted caption" Text="{Binding ResourceInterval}" TextWrapping="Wrap" />
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+              <TextBlock Classes="muted caption" Text="{Binding ResourceInterval}" TextWrapping="Wrap" VerticalAlignment="Center" />
+              <ComboBox x:Name="ResourceSeriesPicker" Grid.Column="1" ItemsSource="{Binding ResourceSeriesChoices}"
+                        SelectedItem="{Binding SelectedResourceSeries}" AutomationProperties.Name="{local:T resource.history.series}" />
+            </Grid>
             <ItemsControl ItemsSource="{Binding ResourceCharts}">
               <ItemsControl.ItemsPanel>
                 <ItemsPanelTemplate><StackPanel Spacing="8" /></ItemsPanelTemplate>
@@ -208,7 +212,7 @@
               </ListBox>
             </Grid>
             <TextBlock Classes="muted caption" Text="{Binding SpanText}" IsVisible="{Binding HasChart}" />
-            <local:UsageChart x:Name="Chart" Height="300" ShowHover="True" Data="{Binding Chart}" IsVisible="{Binding HasChart}" AutomationProperties.Name="{local:T usage.title}" />
+            <local:QuotaHistoryChart ChartHeight="300" Data="{Binding Chart}" IsVisible="{Binding HasChart}" />
             <StackPanel Orientation="Horizontal" Spacing="6" IsVisible="{Binding HasBurn}">
               <Path Classes="missing" Width="11" Height="11" Data="{StaticResource WarningIcon}" IsVisible="{Binding Unusual}" VerticalAlignment="Center" />
               <TextBlock Classes="muted caption" Text="{local:T usage.detail.burn}" VerticalAlignment="Center" />

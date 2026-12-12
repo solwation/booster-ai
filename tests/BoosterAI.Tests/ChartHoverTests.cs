@@ -1,5 +1,9 @@
 using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Headless;
 using Avalonia.Input;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
 using Xunit;
 
 namespace BoosterAI.Tests;
@@ -200,4 +204,37 @@ public class ChartHoverTests
         }
         finally { Loc.Use(previous); }
     }
+
+    [Fact]
+    public void Quota_filters_apply_to_the_readout_and_survive_a_period_change() => UiSession.Run(() =>
+    {
+        var start = DateTimeOffset.UtcNow.AddDays(-1);
+        var data = new UsageChartData(start, start.AddDays(1),
+            [new(UsageKind.Session, "5 h", [new(start, 10)]), new(UsageKind.Week, "7 d", [new(start, 50)])], [], null);
+        var panel = new QuotaHistoryChart { Data = data };
+        var window = new Window { Content = panel };
+        window.Show();
+        try
+        {
+            Dispatcher.UIThread.RunJobs();
+            var choices = panel.GetVisualDescendants().OfType<CheckBox>().ToArray();
+            Assert.Equal(2, choices.Length);
+            Assert.True(choices[0].Focus());
+            window.KeyPress(Key.Space, RawInputModifiers.None, PhysicalKey.Space, null);
+            window.KeyRelease(Key.Space, RawInputModifiers.None, PhysicalKey.Space, null);
+            Dispatcher.UIThread.RunJobs();
+            var chart = panel.FindControl<UsageChart>("FilteredChart")!;
+            chart.SetHover(1);
+            Assert.Contains("7 d", chart.HoverText);
+            Assert.DoesNotContain("5 h", chart.HoverText);
+            panel.Data = data with { From = start.AddHours(-2) };
+            Assert.Equal(UsageKind.Week, Assert.Single(chart.Data!.Lines).Kind);
+            Assert.False(choices[0].IsChecked);
+            choices[1].IsChecked = false;
+            Assert.True(panel.FindControl<TextBlock>("NoSeries")!.IsVisible);
+            choices[0].IsChecked = true;
+            Assert.Equal(UsageKind.Session, Assert.Single(chart.Data!.Lines).Kind);
+        }
+        finally { window.Close(); }
+    });
 }

@@ -469,7 +469,7 @@ public sealed class ViewZoomTests : IDisposable
                 view.FindControl<ListBox>("SpanPicker")!.Focus();
                 Press(Key.Add, PhysicalKey.NumPadAdd, "+");
                 // 3. Focus on UsageChart.
-                view.FindControl<UsageChart>("Chart")!.Focus();
+                Assert.True(view.GetVisualDescendants().OfType<UsageChart>().Single().Focus());
                 Press(Key.OemMinus, PhysicalKey.Minus, "-");
                 // 4. Focus on ScrollViewer.
                 view.FindControl<ScrollViewer>("Scroll")!.Focus();

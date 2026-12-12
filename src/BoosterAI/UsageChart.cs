@@ -34,6 +34,11 @@ public sealed class UsageChart : Control
         set => SetValue(ShowHoverProperty, value);
     }
 
+    public static readonly StyledProperty<bool> ShowSeriesLegendProperty =
+        AvaloniaProperty.Register<UsageChart, bool>(nameof(ShowSeriesLegend), true);
+
+    public bool ShowSeriesLegend { get => GetValue(ShowSeriesLegendProperty); set => SetValue(ShowSeriesLegendProperty, value); }
+
     public static readonly DirectProperty<UsageChart, string> HoverTextProperty =
         AvaloniaProperty.RegisterDirect<UsageChart, string>(nameof(HoverText), chart => chart.HoverText);
 
@@ -49,7 +54,7 @@ public sealed class UsageChart : Control
 
     static UsageChart()
     {
-        AffectsRender<UsageChart>(DataProperty, ShowHoverProperty);
+        AffectsRender<UsageChart>(DataProperty, ShowHoverProperty, ShowSeriesLegendProperty);
         FocusableProperty.OverrideDefaultValue<UsageChart>(false);
         AutomationProperties.LiveSettingProperty.OverrideDefaultValue<UsageChart>(AutomationLiveSetting.Polite);
     }
@@ -196,7 +201,7 @@ public sealed class UsageChart : Control
         // Legend: a short line per window, then the start marker.
         var lx = plot.Left;
         var ly = Bounds.Height - LegendHeight / 2;
-        foreach (var line in data.Lines)
+        foreach (var line in ShowSeriesLegend ? data.Lines : [])
         {
             context.DrawLine(new Pen(ThemeBrushes.Get(BrushKey(line.Kind)), 2, lineCap: PenLineCap.Round), new Point(lx, ly), new Point(lx + 12, ly));
             var label = Text(line.Label, muted);

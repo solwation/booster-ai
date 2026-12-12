@@ -113,7 +113,7 @@
           <StackPanel Spacing="8">
             <TextBlock Classes="sectionhead" Text="{local:T stats.quota.title}" />
             <TextBlock Classes="muted caption" Text="{local:T stats.quota.hint}" TextWrapping="Wrap" />
-            <local:UsageChart Height="210" ShowHover="True" Data="{Binding Quota}" IsVisible="{Binding HasQuota}" AutomationProperties.Name="{local:T stats.quota.title}" />
+            <local:QuotaHistoryChart Data="{Binding Quota}" IsVisible="{Binding HasQuota}" />
             <TextBlock Classes="muted caption" Text="{local:T usage.pending}" IsVisible="{Binding QuotaPending}" TextWrapping="Wrap" />
           </StackPanel>
         </Border>

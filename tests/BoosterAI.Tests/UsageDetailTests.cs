@@ -140,6 +140,14 @@ public sealed class UsageDetailTests : IDisposable
                 Assert.Equal(3, charts.Count);
                 Assert.Equal(150, detail.ResourceCharts[0].Peaks.Max());
                 Assert.All(detail.ResourceCharts[2].Peaks, peak => Assert.Null(peak));
+                var series = View(window).FindControl<ComboBox>("ResourceSeriesPicker")!;
+                series.SelectedItem = detail.ResourceSeriesChoices.Single(choice => choice.Key == "memory");
+                Dispatcher.UIThread.RunJobs();
+                var memory = Assert.Single(detail.ResourceCharts);
+                Assert.Equal("memory", memory.Key);
+                Assert.Equal(3, memory.Peaks.Max());
+                series.SelectedItem = detail.ResourceSeriesChoices.Single(choice => choice.Key is null);
+                Dispatcher.UIThread.RunJobs();
                 detail.SelectedResourceSpan = detail.ResourceSpans[0];
                 Assert.False(detail.ResourceCharts[0].HasReadings);
 
