@@ -1,6 +1,37 @@
 {
   "releases": [
     {
+      "version": "0.99.0",
+      "date": "2026-12-12",
+      "previous": "0.98.0",
+      "summary": {
+        "sv": "Webbplatsen har ett omgjort bildgalleri med kategorier, mobilanpassning och engelska skärmbilder.",
+        "en": "The website has a redesigned gallery with categories, a mobile layout and English screenshots."
+      },
+      "features": [
+        {
+          "issue": 520,
+          "title": {
+            "sv": "Nytt bildgalleri på BoosterAI:s webbplats",
+            "en": "A redesigned gallery on the BoosterAI website"
+          },
+          "howto": {
+            "sv": "Öppna Skärmbilder via länken Screenshots. Välj mellan arbetsyta, användning och prestanda, inställningar samt WSL och minne. Öppna valfri bild i full storlek.",
+            "en": "Open Screenshots on the website. Browse the workspace, usage and performance, settings, and WSL and memory categories. Open any screenshot at full size."
+          },
+          "docs": "index.html#screenshots",
+          "image": {
+            "sv": "releases/0.99.0/website-gallery-en.png",
+            "en": "releases/0.99.0/website-gallery-en.png"
+          }
+        }
+      ],
+      "changes": [
+        "Use English screenshots throughout the website gallery (#520)",
+        "Redesign the website screenshot gallery (#520)"
+      ]
+    },
+    {
       "version": "0.98.0",
       "date": "2026-12-12",
       "previous": "0.97.0",
