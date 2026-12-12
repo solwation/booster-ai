@@ -7,9 +7,20 @@ namespace BoosterAI;
 
 internal enum PaneShell { WSL, CMD, PowerShell, Bash }
 
-/// <summary>A pane owns its PTY and a single ordered input stream until switched or closed.</summary>
+/// <summary>
+/// A pane owns its PTY and a single ordered input stream until switched or closed. Closing stops reading at once and
+/// waits for (or kills) the process tree in the background (#506); app exit joins those closes with <see cref="CloseAll()"/>.
+/// </summary>
 internal sealed class PaneShellSession : IDisposable
 {
+    /// <summary>How long a closing relay gets to end its jobs after EOF before its tree is killed.</summary>
+    internal static readonly TimeSpan CloseWait = TimeSpan.FromSeconds(3);
+    /// <summary>How long app exit waits for closing panes before it kills what is left.</summary>
+    internal static readonly TimeSpan ExitWait = TimeSpan.FromSeconds(1);
+
+    // Every session from start until its close has finished, so app exit can leave no process behind.
+    private static readonly HashSet<PaneShellSession> Open = [];
+
     internal static IReadOnlyList<PaneShell> Choices => OperatingSystem.IsWindows()
         ? [PaneShell.WSL, PaneShell.CMD, PaneShell.PowerShell] : [PaneShell.Bash];
 
@@ -22,10 +33,16 @@ internal sealed class PaneShellSession : IDisposable
     private readonly Task _writer;
     private Task<int>? _read;
     private int _queued;
-    private bool _disposed;
+    private readonly object _gate = new();
+    private readonly int _processId;
+    private bool _disposed, _released;
+    private Task _closed = Task.CompletedTask;
     internal bool Ended { get; private set; }
+    /// <summary>Known once <see cref="Closed"/> has completed.</summary>
     internal int? ExitCode { get; private set; }
-    internal int ProcessId => _console?.ProcessId ?? _relay!.Id;
+    internal int ProcessId => _processId;
+    /// <summary>Completes when a disposed session's process has ended and its streams are released; never faults.</summary>
+    internal Task Closed => _closed;
 
     private PaneShellSession(PtySession? console, Process? relay)
     {
@@ -33,9 +50,14 @@ internal sealed class PaneShellSession : IDisposable
         _relay = relay;
         _input = console?.Input ?? relay!.StandardInput.BaseStream;
         _output = console?.Output ?? relay!.StandardOutput.BaseStream;
+        _processId = console?.ProcessId ?? relay!.Id;
         _writer = WriteLoop();
         relay?.BeginErrorReadLine();
+        lock (Open) Open.Add(this);
     }
+
+    /// <summary>A session over an already started relay process (tests use one that ignores EOF).</summary>
+    internal static PaneShellSession ForRelay(Process relay) => new(null, relay);
 
     internal static PaneShellSession Start(PaneShell shell, string distro)
     {
@@ -127,34 +149,91 @@ internal sealed class PaneShellSession : IDisposable
         catch (Exception e) when (e is IOException or ObjectDisposedException or OperationCanceledException or InvalidOperationException) { }
     }
 
+    /// <summary>
+    /// Stops reading and writing at once, so a closed pane never feeds an emulator again, and hands the wait for the
+    /// process tree to the background: the UI thread never waits for a relay that is slow to end (#506).
+    /// </summary>
     public void Dispose()
     {
         if (_disposed) return;
         _disposed = true;
         _writes.Writer.TryComplete();
         _stop.Cancel();
-        if (_console is not null)
+        // Observed here: a failing close must not fault app exit's join.
+        _closed = Task.Run(Teardown).ContinueWith(_ => { }, TaskScheduler.Default);
+    }
+
+    private async Task Teardown()
+    {
+        try
         {
-            ExitCode = _console.ExitCode;
-            _console.DisposeAsync().AsTask().GetAwaiter().GetResult();
-        }
-        if (_relay is not null)
-        {
-            // EOF lets the Linux subreaper terminate and reap every job, also behind wsl.exe.
-            _input.Close();
-            _output.Close();
-            if (!_relay.WaitForExit(3000))
+            if (_console is not null)
             {
-                _relay.Kill(entireProcessTree: true);
-                _relay.WaitForExit();
+                ExitCode = _console.ExitCode;
+                await _console.DisposeAsync().ConfigureAwait(false);
             }
-            ExitCode = _relay.ExitCode;
-            _relay.Dispose();
+            if (_relay is not null)
+            {
+                // EOF lets the Linux subreaper terminate and reap every job, also behind wsl.exe.
+                _input.Close();
+                _output.Close();
+                using (var wait = new CancellationTokenSource(CloseWait))
+                    try { await _relay.WaitForExitAsync(wait.Token).ConfigureAwait(false); }
+                    catch (OperationCanceledException) { Kill(); }
+                await _relay.WaitForExitAsync().ConfigureAwait(false);
+                lock (_gate)
+                {
+                    ExitCode = _relay.ExitCode;
+                    _released = true;
+                    _relay.Dispose();
+                }
+            }
+            await _writer.ConfigureAwait(false);
+            if (_read is not null)
+                try { await _read.ConfigureAwait(false); }
+                catch (Exception e) when (e is IOException or OperationCanceledException or ObjectDisposedException) { }
+            _stop.Dispose();
         }
-        _writer.GetAwaiter().GetResult();
-        if (_read is not null)
-            try { _read.GetAwaiter().GetResult(); }
-            catch (Exception e) when (e is IOException or OperationCanceledException or ObjectDisposedException) { }
-        _stop.Dispose();
+        finally { lock (Open) Open.Remove(this); }
+    }
+
+    /// <summary>Kills the session's whole process tree unless its close already released the process.</summary>
+    private void Kill()
+    {
+        lock (_gate)
+        {
+            if (_released) return;
+            try
+            {
+                if (_relay is not null) _relay.Kill(entireProcessTree: true);
+                else
+                {
+                    using var process = Process.GetProcessById(_processId);
+                    process.Kill(entireProcessTree: true);
+                }
+            }
+            catch (Exception e) when (e is InvalidOperationException or ArgumentException or System.ComponentModel.Win32Exception) { }
+        }
+    }
+
+    /// <summary>
+    /// App exit: closes every pane still open, waits up to <see cref="ExitWait"/> for every close still running and
+    /// kills the trees that are left, so no shell outlives the app.
+    /// </summary>
+    internal static void CloseAll()
+    {
+        PaneShellSession[] open;
+        lock (Open) open = [.. Open];
+        CloseAll(open, ExitWait);
+    }
+
+    internal static void CloseAll(IReadOnlyCollection<PaneShellSession> sessions, TimeSpan wait)
+    {
+        foreach (var session in sessions) session.Dispose();
+        var closes = sessions.Select(s => s.Closed).ToArray();
+        if (Task.WaitAll(closes, wait)) return;
+        foreach (var session in sessions)
+            if (!session.Closed.IsCompleted) session.Kill();
+        Task.WaitAll(closes, wait);
     }
 }

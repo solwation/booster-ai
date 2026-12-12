@@ -69,6 +69,81 @@ public sealed class PaneShellSessionTests
     [InlineData(false)]
     public void BashOwnsATtyAndReapsDetachedJobs(bool exitShell) => CheckLinuxShell(PaneShell.Bash, exitShell);
 
+    // A relay that ignores EOF on its control pipe and has a child of its own, like a shell whose job will not end (#506).
+    private static (PaneShellSession Session, Process Owner, int Child) StuckRelay()
+    {
+        var relay = Process.Start(Prerequisites.Hidden("/bin/sh", ["-c", "sleep 600; :"]))!;
+        var owner = Process.GetProcessById(relay.Id);
+        var session = PaneShellSession.ForRelay(relay);
+        var children = $"/proc/{owner.Id}/task/{owner.Id}/children";
+        var child = 0;
+        Eventually(() => File.Exists(children) && int.TryParse(File.ReadAllText(children).Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault(), out child),
+            "stuck relay's child started");
+        return (session, owner, child);
+    }
+
+    private static void CleanStuck(PaneShellSession session, Process owner, int child)
+    {
+        try { session.Dispose(); }
+        finally
+        {
+            try { Clean(owner); }
+            finally { if (child != 0 && Directory.Exists("/proc/" + child)) Clean(Process.GetProcessById(child)); }
+        }
+    }
+
+    [LinuxFact]
+    public void ClosingAPaneDoesNotWaitForARelayThatIgnoresEof()
+    {
+        var (session, owner, child) = StuckRelay();
+        try
+        {
+            var screen = new TerminalEmulator(80, 24);
+            var clock = Stopwatch.StartNew();
+            session.Dispose();
+            clock.Stop();
+            // The switch itself must not wait for the relay (the old close blocked the UI thread for 3 s); 50 ms is typical,
+            // the bound leaves room for a loaded CI machine and still fails a wait anywhere near CloseWait.
+            Assert.True(clock.Elapsed < TimeSpan.FromMilliseconds(500), $"Closing the pane took {clock.ElapsedMilliseconds} ms.");
+            Assert.False(owner.HasExited);
+            // A closed pane never reads into, or writes to, an emulator again.
+            var version = screen.Version;
+            Assert.False(session.Poll(screen));
+            Assert.False(session.Send("x"));
+            Assert.Equal(version, screen.Version);
+            // The background close kills the tree after its wait.
+            Assert.True(session.Closed.Wait(Limit), "The background close did not finish.");
+            Exited(owner, "stuck relay after the background close");
+            Eventually(() => !Directory.Exists("/proc/" + child), "stuck relay's child after the background close");
+        }
+        finally { CleanStuck(session, owner, child); }
+    }
+
+    [LinuxFact]
+    public void AppExitKillsAStuckRelayInsteadOfLeavingIt()
+    {
+        var (closing, closingOwner, closingChild) = StuckRelay();
+        var (open, openOwner, openChild) = StuckRelay();
+        try
+        {
+            // One pane closed just before exit (its close still waiting) and one still open at exit.
+            closing.Dispose();
+            var clock = Stopwatch.StartNew();
+            PaneShellSession.CloseAll([closing, open], TimeSpan.FromMilliseconds(200));
+            clock.Stop();
+            Assert.True(clock.Elapsed < PaneShellSession.CloseWait, $"Exit waited {clock.ElapsedMilliseconds} ms for the closes.");
+            Assert.True(closing.Closed.IsCompleted && open.Closed.IsCompleted, "Exit returned before the closes finished.");
+            Exited(closingOwner, "closing relay after exit");
+            Exited(openOwner, "open relay after exit");
+            Eventually(() => !Directory.Exists("/proc/" + closingChild) && !Directory.Exists("/proc/" + openChild), "relay children after exit");
+        }
+        finally
+        {
+            try { CleanStuck(closing, closingOwner, closingChild); }
+            finally { CleanStuck(open, openOwner, openChild); }
+        }
+    }
+
     [Fact]
     public void WslStartsPythonInTheConfiguredDistributionAndHome()
     {
