@@ -38,6 +38,8 @@ public partial class SettingsWindow : ZoomableWindow
         ShowOptimizationPage();
         ConfigureHardwareAdvice();
         Closing += OnClosing;
+        // Bubbling: an open ComboBox list or popup that consumes Escape marks it handled first (#488).
+        KeyDown += (_, e) => HandleEscape(e);
             }
 
     /// <summary>The experimental automatic switch (#279): turning it on asks first; Avbryt leaves it off.</summary>
@@ -72,6 +74,23 @@ public partial class SettingsWindow : ZoomableWindow
         Close();
     }
     private bool _asking;
+
+    /// <summary>True while the unsaved-changes question is open (tests).</summary>
+    internal bool AskingUnsaved => _asking;
+
+    /// <summary>
+    /// Escape closes Settings like Klar does (#488), through the same <see cref="OnClosing"/> guard, so unsaved edits are still asked
+    /// about. A text box in focus gets the key first: Escape then only leaves the field (typed text stays, nothing closes), and a
+    /// second Escape closes. A key that a popup or open dropdown already handled is left alone.
+    /// </summary>
+    internal bool HandleEscape(KeyEventArgs e)
+    {
+        if (e.Handled || e.Key != Key.Escape || e.KeyModifiers != KeyModifiers.None) return false;
+        e.Handled = true;
+        if (FocusManager?.GetFocusedElement() is TextBox) FocusManager.ClearFocus();
+        else Close();
+        return true;
+    }
 
     public int SelectedTabIndex
     {
