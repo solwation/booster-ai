@@ -9,11 +9,9 @@ public sealed record StatisticsMetric(TokenMetric Metric, string Label) { public
 public sealed record StatisticsFilter<T>(T Value, string Label) { public override string ToString() => Label; }
 public enum TokenMetric { Total, Input, Output }
 
-public sealed record TokenBar(string Label, string Range, long Tokens)
+public sealed record TokenBar(string Label, string Range, long? Input, long? Output)
 {
-    public string Summary => Tokens > 0
-        ? Loc.Format("stats.bin.value", Range, AccountStatisticsViewModel.FormatTokens(Tokens))
-        : Loc.Format("stats.bin.empty", Range);
+    public long Tokens => Input.GetValueOrDefault() + Output.GetValueOrDefault();
 }
 
 public sealed record TokenBreakdown(string Label, long Tokens, double Share)
@@ -170,11 +168,16 @@ public sealed partial class AccountStatisticsViewModel : Observable
         var readings = recent.Where(r => r.At <= _now && (_model == _allModels || r.Model == _model.Value)
             && (_tab == _allTabs || (r.Tab ?? -1) == _tab.Value))
             .Select(r => (Reading: r, Tokens: Tokens(r), Bucket: period.Index(r.At)))
-            .Where(r => r.Bucket >= 0 && r.Bucket < period.Count && r.Tokens > 0).ToArray();
+            .Where(r => r.Bucket >= 0 && r.Bucket < period.Count).ToArray();
+        var buckets = readings.ToLookup(r => r.Bucket, r => r.Reading);
+        Bars = Enumerable.Range(0, period.Count).Select(i =>
+        {
+            long? input = buckets.Contains(i) && _metric.Metric != TokenMetric.Output ? buckets[i].Sum(r => r.Input) : null;
+            long? output = buckets.Contains(i) && _metric.Metric != TokenMetric.Input ? buckets[i].Sum(r => r.Output) : null;
+            return period.Bar(i, input, output);
+        }).ToArray();
+        readings = readings.Where(r => r.Tokens > 0).ToArray();
         var total = readings.Sum(r => r.Tokens);
-        var sums = new long[period.Count];
-        foreach (var reading in readings) sums[reading.Bucket] += reading.Tokens;
-        Bars = Enumerable.Range(0, period.Count).Select(i => period.Bar(i, sums[i])).ToArray();
         ModelBreakdown = Breakdown(readings.GroupBy(r => r.Reading.Model), ModelLabel, total);
         TabBreakdown = Breakdown(readings.GroupBy(r => r.Reading.Tab ?? -1), TabLabel, total);
         Total = total > 0 ? FormatTokens(total) : "";
@@ -226,19 +229,19 @@ public sealed partial class AccountStatisticsViewModel : Observable
         public int Index(DateTimeOffset at) => _hourly ? Math.Min(23, (int)Math.Floor((at - _firstHour).TotalHours))
             : DateOnly.FromDateTime(at.ToLocalTime().Date).DayNumber - _firstDay.DayNumber;
 
-        public TokenBar Bar(int index, long tokens)
+        public TokenBar Bar(int index, long? input, long? output)
         {
             if (!_hourly)
             {
                 var date = _firstDay.AddDays(index);
                 var label = date.Day + " " + Loc.Get("time.month." + date.Month);
-                return new(label, Loc.Get("time.day." + (int)date.DayOfWeek) + " " + label, tokens);
+                return new(label, Loc.Get("time.day." + (int)date.DayOfWeek) + " " + label, input, output);
             }
             var hour = _firstHour.AddHours(index).ToLocalTime();
             var clock = hour.ToString("HH:mm", CultureInfo.InvariantCulture);
             var until = hour.AddHours(1).ToLocalTime().ToString("HH:mm", CultureInfo.InvariantCulture);
             var range = $"{hour.Day} {Loc.Get("time.month." + hour.Month)} {clock}–{until}";
-            return new(clock, range, tokens);
+            return new(clock, range, input, output);
         }
     }
 }

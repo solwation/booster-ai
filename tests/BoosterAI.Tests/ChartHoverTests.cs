@@ -162,11 +162,13 @@ public class ChartHoverTests
                 bars.Data = new(at, at.AddMinutes(1), [1.5], "cpu", "ResourceCpuBrush", 50, "%");
                 var afterShrink = bars.HoverIndex; // the shown bar no longer exists
 
-                var tokens = new TokenHistogram { Bars = [new("1 Dec", "Monday 1 Dec", 0), new("2 Dec", "Tuesday 2 Dec", 12_345)] };
+                var tokens = new TokenHistogram { Bars = [new("1 Dec", "Monday 1 Dec", null, null), new("2 Dec", "Tuesday 2 Dec", 12_345, 0)] };
+                tokens.SetHover(0);
+                var tokenGap = tokens.HoverText;
                 tokens.SetHover(1);
                 var tokenText = (tokens.HoverText, tokens.Selection);
                 tokens.SetHover(null);
-                return (gap, last, lastIndex, hidden, single.HoverText, barGap, afterShrink, tokenText, tokens.Selection);
+                return (gap, last, lastIndex, hidden, single.HoverText, barGap, afterShrink, tokenText, tokens.Selection, tokenGap);
             });
             var local = new DateTime(2026, 12, 11, 12, 0, 0, DateTimeKind.Utc).ToLocalTime();
             Assert.Equal($"{local:HH:mm:ss} · No reading", texts.gap);
@@ -176,7 +178,9 @@ public class ChartHoverTests
             Assert.Equal("40%", texts.Item5); // no readings: the line's own percentage
             Assert.EndsWith("Peak No reading", texts.barGap);
             Assert.Null(texts.afterShrink);
-            Assert.Equal(("Tuesday 2 Dec · 12,345 tokens", "Tuesday 2 Dec · 12,345 tokens"), texts.tokenText);
+            var tokenReadout = "Tuesday 2 Dec · Input 12,345 tokens · Output 0 tokens · All tokens 12,345 tokens";
+            Assert.Equal((tokenReadout, tokenReadout), texts.tokenText);
+            Assert.Equal("Monday 1 Dec · No reading", texts.tokenGap);
             Assert.Equal(Loc.Table("en")["stats.chart.hint"], texts.Item9);
         }
         finally { Loc.Use(previous); }

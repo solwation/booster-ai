@@ -214,6 +214,9 @@ public sealed class TokenStatisticsTests : IDisposable
             new(At(-30), "lyra", null, 50, 10), new(At(-60), null, null, 30, 20), new(At(-8 * 24 * 60), "orion", 0, 700, 10)]), Now);
 
         Assert.Equal(495, model.Bars.Sum(b => b.Tokens));
+        Assert.Equal(350, model.Bars.Sum(b => b.Input));
+        Assert.Equal(145, model.Bars.Sum(b => b.Output));
+        Assert.Contains(model.Bars, bar => bar.Input is null && bar.Output is null);
         Assert.Equal(495, model.ModelBreakdown.Sum(b => b.Tokens));
         Assert.Equal(495, model.TabBreakdown.Sum(b => b.Tokens));
         Assert.Contains("lyra", model.Insight);
@@ -225,6 +228,8 @@ public sealed class TokenStatisticsTests : IDisposable
         model.SelectedTab = model.Tabs.Single(t => t.Value == -1);
         model.SelectedMetric = model.Metrics.Single(m => m.Metric == TokenMetric.Output);
         Assert.Equal(10, model.Bars.Sum(b => b.Tokens));
+        Assert.All(model.Bars, bar => Assert.Null(bar.Input));
+        Assert.Equal(10, Assert.Single(model.Bars, b => b.Output.HasValue).Output);
         Assert.Equal(24, model.Bars.Count);
         Assert.Equal("No unique tab match", Assert.Single(model.TabBreakdown).Label);
         Assert.Equal("lyra", Assert.Single(model.ModelBreakdown).Label);

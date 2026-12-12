@@ -11,6 +11,7 @@ namespace BoosterAI;
 /// </summary>
 public sealed class TokenHistogram : IndexedHoverChart
 {
+    private const string InputBrush = "ResourceCpuBrush", OutputBrush = "ResourceMemoryBrush";
     public static readonly StyledProperty<IReadOnlyList<TokenBar>> BarsProperty =
         AvaloniaProperty.Register<TokenHistogram, IReadOnlyList<TokenBar>>(nameof(Bars), Array.Empty<TokenBar>());
     public static readonly DirectProperty<TokenHistogram, string> SelectionProperty =
@@ -22,7 +23,7 @@ public sealed class TokenHistogram : IndexedHoverChart
 
     static TokenHistogram() => AffectsRender<TokenHistogram>(BarsProperty);
 
-    private Rect Plot => new(64, 10, Math.Max(0, Bounds.Width - 72), Math.Max(0, Bounds.Height - 34));
+    private Rect Plot => new(64, 10, Math.Max(0, Bounds.Width - 72), Math.Max(0, Bounds.Height - 52));
 
     protected override int PointCount => Bars.Count;
 
@@ -32,10 +33,11 @@ public sealed class TokenHistogram : IndexedHoverChart
         return point.Y < plot.Top || point.Y > plot.Bottom ? null : ChartHover.BucketAt(point.X, plot.Left, plot.Width, Bars.Count);
     }
 
-    protected override string Readout(int index) => ChartHover.Readout(Bars[index].Range, [("", ChartHover.Tokens(Bars[index].Tokens))]);
+    protected override string Readout(int index) =>
+        ChartHover.Readout(Bars[index].Range, HoverRows(Bars[index]).Select(row => (row.Label, row.Value)));
 
     protected override void OnHoverChanged() =>
-        SetAndRaise(SelectionProperty, ref _selection, HoverIndex is { } i ? Bars[i].Summary : Loc.Get("stats.chart.hint"));
+        SetAndRaise(SelectionProperty, ref _selection, HoverIndex is { } i ? HoverText : Loc.Get("stats.chart.hint"));
 
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
@@ -52,8 +54,9 @@ public sealed class TokenHistogram : IndexedHoverChart
         if (max == 0) return;
         var exponent = Math.Pow(10, Math.Max(0, Math.Floor(Math.Log10(max)) - 1));
         var step = Math.Ceiling(max / (3 * exponent)) * exponent;
-        var barBrush = ThemeBrushes.Get("PrimaryFillBrush");
-        var selectedBrush = ThemeBrushes.Get("TextBrush");
+        var inputBrush = ThemeBrushes.Get(InputBrush);
+        var outputBrush = ThemeBrushes.Get(OutputBrush);
+        var selected = new Pen(ThemeBrushes.Get("TextBrush"), 1);
         var muted = ThemeBrushes.Get("MutedBrush");
         var border = new Pen(ThemeBrushes.Get("BorderBrush"), 1);
         FormattedText Text(string text) => new(text, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, Typeface.Default, 11, muted);
@@ -69,24 +72,55 @@ public sealed class TokenHistogram : IndexedHoverChart
         var lastLabel = plot.Left - 16;
         for (var i = 0; i < Bars.Count; i++)
         {
+            var bar = Bars[i];
             var center = plot.Left + width * (i + .5);
-            var height = Bars[i].Tokens > 0 ? Math.Max(1, plot.Height * Bars[i].Tokens / (3 * step)) : 0;
+            var height = bar.Tokens > 0 ? Math.Max(1, plot.Height * bar.Tokens / (3 * step)) : 0;
             if (i == HoverIndex)
                 context.DrawLine(new Pen(muted, 1, new DashStyle([2, 3], 0)), new Point(center, plot.Top), new Point(center, plot.Bottom));
             if (height > 0)
-                context.DrawRectangle(i == HoverIndex ? selectedBrush : barBrush, null, new Rect(center - half, plot.Bottom - height, half * 2, height), 2, 2);
-            var label = Text(Bars[i].Label);
+            {
+                var inputHeight = height * bar.Input.GetValueOrDefault() / bar.Tokens;
+                var outputHeight = height - inputHeight;
+                var bounds = new Rect(center - half, plot.Bottom - height, half * 2, height);
+                if (inputHeight > 0) context.FillRectangle(inputBrush, new Rect(bounds.Left, plot.Bottom - inputHeight, bounds.Width, inputHeight));
+                if (outputHeight > 0) context.FillRectangle(outputBrush, new Rect(bounds.Left, bounds.Top, bounds.Width, outputHeight));
+                if (i == HoverIndex) context.DrawRectangle(null, selected, bounds);
+            }
+            else if (bar.Input.HasValue || bar.Output.HasValue)
+                context.FillRectangle(bar.Input.HasValue ? inputBrush : outputBrush, new Rect(center - half, plot.Bottom - 1, half * 2, 1));
+            var label = Text(bar.Label);
             var left = Math.Clamp(center - label.Width / 2, 0, Math.Max(0, Bounds.Width - label.Width));
             if (left < lastLabel + 10) continue;
             context.DrawText(label, new Point(left, plot.Bottom + 6));
             lastLabel = left + label.Width;
         }
+        var legendX = plot.Left;
+        if (Bars.Any(bar => bar.Input.HasValue)) Legend("stats.tokens.input", inputBrush);
+        if (Bars.Any(bar => bar.Output.HasValue)) Legend("stats.tokens.output", outputBrush);
+        void Legend(string key, IBrush brush)
+        {
+            var label = Text(Loc.Get(key));
+            var y = plot.Bottom + 24;
+            context.FillRectangle(brush, new Rect(legendX, y + 3, 10, 8));
+            context.DrawText(label, new Point(legendX + 15, y));
+            legendX += 26 + label.Width;
+        }
         if (HoverIndex is { } hover)
         {
             var bar = Bars[hover];
-            var box = new HoverBox(this, bar.Range, [new("", ChartHover.Tokens(bar.Tokens))], fontSize: 11);
+            var box = new HoverBox(this, bar.Range, HoverRows(bar), fontSize: 11);
             box.Draw(context, ChartHover.PlaceBox(box.Size, plot.Left + width * (hover + .5), new Rect(0, plot.Top, Bounds.Width, plot.Height), half + 6));
         }
+    }
+
+    private static List<HoverRow> HoverRows(TokenBar bar)
+    {
+        var rows = new List<HoverRow>(3);
+        if (bar.Input is { } input) rows.Add(new(Loc.Get("stats.tokens.input"), ChartHover.Tokens(input), ThemeBrushes.Get(InputBrush)));
+        if (bar.Output is { } output) rows.Add(new(Loc.Get("stats.tokens.output"), ChartHover.Tokens(output), ThemeBrushes.Get(OutputBrush)));
+        if (rows.Count == 2) rows.Add(new(Loc.Get("stats.tokens.total"), ChartHover.Tokens(bar.Tokens)));
+        if (rows.Count == 0) rows.Add(new("", ChartHover.NoReading));
+        return rows;
     }
 
     private static string AxisText(double tokens) => tokens switch

@@ -1521,8 +1521,6 @@
   "stats.tab.unmapped": "No unique tab match",
   "stats.chart.title": "Measured tokens over time",
   "stats.chart.hint": "Point at the chart or use the arrow keys to inspect a time bucket.",
-  "stats.bin.value": "{0} · {1} tokens",
-  "stats.bin.empty": "{0} · No measured tokens in this selection",
   "stats.group.value": "{0} · {1} tokens",
   "stats.insight": "Most measured among models: {0} · {1} tokens",
   "stats.models.title": "By model",
