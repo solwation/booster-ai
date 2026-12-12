@@ -336,6 +336,7 @@ public class NotifierTests
         var before = RegistrySnapshot();
         var title = "T-" + Guid.NewGuid().ToString("N");
         Notifier.Show(title, "B", openQuestion: true);
+        Assert.True(Notifier.WaitIdle());
         Assert.Contains(TestTerminal.Notifications, n => n.Title == title && n.OpenQuestion);
         // Even the real path refuses in this process: testhost is not BoosterAI, so nothing is shown or registered.
         Assert.False(Notifier.IsAppProcess(Environment.ProcessPath, System.Reflection.Assembly.GetEntryAssembly()?.Location));
@@ -351,6 +352,7 @@ public class NotifierTests
         var name = TestTerminal.FailPrefix + Guid.NewGuid().ToString("N");
         var vm = new MainViewModel(new AppConfig { Notifications = true, SoundEffects = false, Tabs = [new() { Name = name, Directory = "~/alpha" }] });
         Assert.False(vm.Launch());
+        Assert.True(Notifier.WaitIdle());
         Assert.Contains(TestTerminal.Notifications, n => n.Body.Contains("synthetic terminal failure"));
     }
 
@@ -363,6 +365,7 @@ public class NotifierTests
         var channel = "C-" + Guid.NewGuid().ToString("N");
         vm.QuotaNotify("BoosterAI", quota);
         vm.ShowNotification("BoosterAI", channel, true);
+        Assert.True(Notifier.WaitIdle());
         Assert.Contains(TestTerminal.Notifications, n => n.Body == quota && !n.OpenQuestion);
         Assert.Contains(TestTerminal.Notifications, n => n.Body == channel && n.OpenQuestion);
     }

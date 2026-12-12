@@ -29,6 +29,8 @@ public static class Notifier
     private const string QuestionToastGroup = "Questions";
     private const string LoadToastManager = "[Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime] > $null";
     private static string? _linuxNotifyHelp;
+    private static bool? _linuxNotifySend;
+    private static bool LinuxNotifySend => _linuxNotifySend ??= Launcher.OnPath("notify-send");
     private static string LinuxNotifyHelp => _linuxNotifyHelp ??= ReadLinuxNotifyHelp();
 
     /// <summary>
@@ -40,14 +42,47 @@ public static class Notifier
 
     public static void Show(string title, string body) => Show(title, body, openQuestion: false);
 
+    private static readonly object QueueLock = new();
+    private static Task _queueTail = Task.CompletedTask;
+
+    /// <summary>
+    /// Queues the notification and returns at once (#499): process starts and the registry writes behind a toast
+    /// must not run on the UI thread. One chained background task delivers them one by one, so the order is kept.
+    /// </summary>
     /// <param name="openQuestion">A click opens the open question of the tab that asked (#249), not only the window.</param>
     public static void Show(string title, string body, bool openQuestion)
     {
-        try { Post(title, body, openQuestion); }
-        catch (Exception)
+        lock (QueueLock)
         {
-            // A notification is a courtesy; the status column still shows what happened.
+            _queueTail = _queueTail.ContinueWith(_ =>
+            {
+                try { Post(title, body, openQuestion); }
+                catch (Exception)
+                {
+                    // A notification is a courtesy; the status column still shows what happened.
+                }
+            }, CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default);
         }
+    }
+
+    /// <summary>Waits until every notification queued so far has been delivered; tests use it to see the effect of <see cref="Show(string, string, bool)"/>.</summary>
+    internal static bool WaitIdle(TimeSpan? timeout = null)
+    {
+        Task tail;
+        lock (QueueLock) tail = _queueTail;
+        return tail.Wait(timeout ?? TimeSpan.FromSeconds(30));
+    }
+
+    private static readonly object RegisterLock = new();
+    private static bool? _registered;
+
+    /// <summary>The registry writes; replaced by tests that count calls.</summary>
+    internal static Func<bool> RegisterWrite { get; set; } = Register;
+
+    /// <summary>Registers once per run (#499); later toasts reuse the outcome instead of writing the registry again.</summary>
+    internal static bool EnsureRegistered()
+    {
+        lock (RegisterLock) return _registered ??= RegisterWrite();
     }
 
     /// <summary>The real toast or notify-send; false when this process is not BoosterAI itself and nothing is shown.</summary>
@@ -57,11 +92,11 @@ public static class Notifier
         if (!IsAppProcess(Environment.ProcessPath, EntryAssemblyPath())) return false;
         if (OperatingSystem.IsWindows())
         {
-            Register();
+            EnsureRegistered();
             Run("powershell.exe", ToastArgs(title, body, openQuestion));
             return true;
         }
-        if (!Launcher.OnPath("notify-send")) return false;
+        if (!LinuxNotifySend) return false;
         if (LinuxNotifyHelp.Contains("--action", StringComparison.Ordinal)) ShowLinuxClickable(title, body, openQuestion);
         else Run("notify-send", ["-a", "BoosterAI", title, body]);
         return true;
@@ -112,12 +147,12 @@ public static class Notifier
         {
             if (OperatingSystem.IsWindows())
             {
-                Register();
+                EnsureRegistered();
                 var tag = Guid.NewGuid().ToString("N")[..16];
                 var shown = RunAndWait("powershell.exe", ToastCommand(ToastScript(title, body, openQuestion: true, tag)));
                 return () => _ = DismissWindowsQuestion(shown, tag);
             }
-            if (Launcher.OnPath("notify-send") && Launcher.OnPath("gdbus") && Launcher.OnPath("stdbuf")
+            if (LinuxNotifySend && Launcher.OnPath("gdbus") && Launcher.OnPath("stdbuf")
                 && LinuxNotifyHelp.Contains("--action", StringComparison.Ordinal)
                 && LinuxNotifyHelp.Contains("--print-id", StringComparison.Ordinal))
                 return ShowLinuxQuestion(title, body);
