@@ -25,6 +25,19 @@ public class ClaudeFableUsageTests
     }
 
     [Fact]
+    public void ReadsTheSharedWindowsSeparatelyFromTheFableWindow()
+    {
+        var report = Assert.IsType<ClaudeUsageReport>(ClaudeFableUsage.ParseReport(Report("""
+            {"kind":"session","percent":24,"resets_at":null},
+            {"kind":"weekly_all","percent":64,"resets_at":"2026-12-19T00:00:00Z"},
+            """ + Fable) + "\n" + Success));
+        Assert.Equal(24, report.Session!.UsedPercent);
+        Assert.Null(report.Session.ResetsAt);
+        Assert.Equal(64, report.Week!.UsedPercent);
+        Assert.Equal(82.5, report.Fable!.UsedPercent);
+    }
+
+    [Fact]
     public void IgnoresMissingInvalidAndFailedReports()
     {
         Assert.Null(ClaudeFableUsage.Parse(Report("") + "\n" + Success));

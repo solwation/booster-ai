@@ -26,6 +26,20 @@ public class CodexResetsTests
     }
 
     [Fact]
+    public void ReadsExplicitUsagePermissionApartFromTheDisplayWindowsAndResetCredits()
+    {
+        var blocked = CodexResets.ParseApp(Read("""{"ordinaryUsageAllowed":false,"rateLimits":{"primary":{"usedPercent":100,"windowDurationMins":10080,"resetsAt":null},"secondary":null}}"""));
+        Assert.True(blocked.UsageBlocked);
+        Assert.Null(blocked.Resets);
+        Assert.Equal(100, blocked.QuotaLimits!.Week!.UsedPercent);
+        Assert.Null(blocked.QuotaLimits.Week.ResetsAt);
+        Assert.True(blocked.QuotaLimits.SessionAbsent);
+        var allowed = CodexResets.ParseApp(Read("""{"ordinaryUsageAllowed":true,"rateLimits":{"rateLimitReachedType":"rate_limit_reached"}}"""));
+        Assert.False(allowed.UsageBlocked);
+        Assert.Null(CodexResets.ParseApp(Read("""{"ordinaryUsageAllowed":null,"rateLimits":{}}""")).UsageBlocked);
+    }
+
+    [Fact]
     public void AnUnknownCountIsNullNeverZero()
     {
         Assert.Null(CodexResets.ParseRead(null));

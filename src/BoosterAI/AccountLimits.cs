@@ -390,7 +390,7 @@ def window(w, used, minutes):
     if not isinstance(w, dict): return {}
     out = {'used': num(w.get(used)), 'resets_at': num(w.get('resets_at'))}
     if minutes: out['minutes'] = num(w.get(minutes))
-    return out if out['used'] is not None and out['resets_at'] is not None else {}
+    return out if out['used'] is not None else {}
 def last_count(path):
     with open(path, 'rb') as f:
         f.seek(0, 2)
@@ -642,9 +642,12 @@ else:
     private static LimitWindow? Window(JsonElement root, string name)
     {
         if (!root.TryGetProperty(name, out var w) || w.ValueKind != JsonValueKind.Object) return null;
-        if (Number(w, "used") is not { } used || used < 0 || used > 1000 || Number(w, "resets_at") is not { } resets || resets <= 0) return null;
+        if (Number(w, "used") is not { } used || used < 0 || used > 1000) return null;
+        if (!w.TryGetProperty("resets_at", out var rawReset)) return null;
         var minutes = Number(w, "minutes") is { } m && m > 0 && m < int.MaxValue ? (int?)m : null;
-        return FromSeconds(resets) is { } at ? new LimitWindow(used, at, minutes) : null;
+        var reset = Number(w, "resets_at") is { } seconds ? FromSeconds(seconds) : null;
+        if (reset is null && rawReset.ValueKind != JsonValueKind.Null) return null;
+        return new LimitWindow(used, reset, minutes);
     }
 
     private static DateTimeOffset? FromSeconds(double seconds) =>
@@ -699,8 +702,8 @@ def save():
     snap = {}
     for key in ('five_hour', 'seven_day'):
         w = limits.get(key)
-        if isinstance(w, dict) and num(w.get('used_percentage')) is not None and num(w.get('resets_at')) is not None:
-            snap[key] = {'used_percentage': w['used_percentage'], 'resets_at': w['resets_at']}
+        if isinstance(w, dict) and num(w.get('used_percentage')) is not None:
+            snap[key] = {'used_percentage': w['used_percentage'], 'resets_at': num(w.get('resets_at'))}
     # #294: a spend cap (Claude sends it on a gateway sign-in): its share and, for a USD cap, the amounts; nothing else.
     w = limits.get('spend_limit')
     if isinstance(w, dict) and num(w.get('used_percentage')) is not None:
@@ -806,14 +809,17 @@ def save():
         rem = num(b.get('remaining_fraction'))
         if rem is None or rem < 0 or rem > 1: continue
         resets_at = parse_reset(b, now)
-        if resets_at is None: continue
         used = round(max(0.0, min(100.0, (1.0 - rem) * 100.0)), 2)
         low = bid.lower()
         rsec = num(b.get('reset_in_seconds'))
-        is_week = ('week' in low or '7d' in low) or (not any(k in low for k in ('5h', 'hour', 'session')) and ((rsec is not None and rsec > 86400) or (resets_at - now > 86400)))
+        named_short = any(k in low for k in ('5h', 'hour', 'session'))
+        named_week = 'week' in low or '7d' in low
+        if resets_at is None and not (named_short or named_week): continue
+        is_week = named_week or (not named_short and ((rsec is not None and rsec > 86400) or (resets_at is not None and resets_at - now > 86400)))
         key = 'seven_day' if is_week else 'five_hour'
         prev = snap.get(key)
-        if prev is None or used > prev['used_percentage'] or (used == prev['used_percentage'] and resets_at < prev['resets_at']):
+        earlier = resets_at is not None and prev is not None and (prev['resets_at'] is None or resets_at < prev['resets_at'])
+        if prev is None or used > prev['used_percentage'] or (used == prev['used_percentage'] and earlier):
             snap[key] = {'used_percentage': used, 'resets_at': resets_at}
     if not snap: return
     path = os.path.join(home, 'boosterai-limits.json')

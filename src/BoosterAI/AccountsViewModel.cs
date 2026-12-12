@@ -204,7 +204,7 @@ public sealed class AgentAccountsViewModel : Observable
     /// Reads every account's plan limits in the background (#199), with the login checks: when the Accounts page shows and the
     /// window is activated. An account already being read is skipped.
     /// </summary>
-    internal Task RefreshLimitsAsync()
+    internal Task RefreshLimitsAsync(IReadOnlySet<string>? onlyAccounts = null)
     {
         if (!_owner.AccountLimitsEnabled) return Task.CompletedTask;
         var started = new List<Task>();
@@ -213,13 +213,14 @@ public sealed class AgentAccountsViewModel : Observable
         {
             foreach (var row in Rows.ToList())
             {
+                if (onlyAccounts is not null && !onlyAccounts.Contains(row.Key)) continue;
                 bool start;
                 lock (_statusLock) start = _reading.Add(row.Key);
                 if (start) started.Add(ReadLimitsAsync(row.Account, row.Key));
             }
             return Task.CompletedTask;
         });
-        if (Cli == "codex") started.Add(RefreshResetsAsync());
+        if (Cli == "codex") started.Add(RefreshResetsAsync(onlyAccounts: onlyAccounts));
         return Task.WhenAll(started);
     }
 
@@ -239,13 +240,14 @@ public sealed class AgentAccountsViewModel : Observable
     /// Reads Codex's reset count of every account (#274) at most every <see cref="CodexResets.Interval"/>, since each read starts an
     /// app-server; <paramref name="force"/> (after a redemption) reads at once. Never while a redemption for the account runs.
     /// </summary>
-    internal Task RefreshResetsAsync(bool force = false)
+    internal Task RefreshResetsAsync(bool force = false, IReadOnlySet<string>? onlyAccounts = null)
     {
         if (Cli != "codex" || !_owner.AccountLimitsEnabled || !_owner.CodexResetsEnabled) return Task.CompletedTask;
         var now = Now;
         var started = new List<Task>();
         foreach (var row in Rows.ToList())
         {
+            if (onlyAccounts is not null && !onlyAccounts.Contains(row.Key)) continue;
             bool start;
             lock (_statusLock)
             {
@@ -260,6 +262,8 @@ public sealed class AgentAccountsViewModel : Observable
 
     private async Task ReadResetsAsync(AgentAccount? account, string key)
     {
+        var distro = _owner.QuotaDistro;
+        var started = Now;
         CodexAppRead result;
         try { result = await _owner.ReadCodexResetsAsync(account?.Directory) ?? CodexAppRead.None; }
         catch (Exception e) when (e is not OutOfMemoryException) { result = CodexAppRead.None; }
@@ -271,6 +275,8 @@ public sealed class AgentAccountsViewModel : Observable
         }
         foreach (var row in Rows) row.RefreshLimits();
         _owner.ResetsChanged(Cli);
+        if (keep && result.QuotaLimits is { } limits)
+            _owner.ObserveQuotaLifecycle(distro, Cli, key, limits with { At = started }, result.UsageBlocked);
     }
 
     /// <summary>
@@ -330,7 +336,7 @@ public sealed class AgentAccountsViewModel : Observable
     }
 
     /// <summary>A /usage read started for Claude's credits (#428) answered: applies them to the stored reading and checks it again.</summary>
-    private void CreditsArrived(AgentAccount? account, string key)
+    private void CreditsArrived(AgentAccount? account, string key, string distro)
     {
         AccountLimits merged;
         lock (_statusLock)
@@ -342,15 +348,16 @@ public sealed class AgentAccountsViewModel : Observable
         }
         Dispatcher.UIThread.Post(() => { foreach (var row in Rows) row.RefreshLimits(); });
         _owner.AccountLimitsChanged(Cli);
-        _owner.CheckQuota(Cli, key, Rows.Count > 1 ? account?.Name ?? DefaultName : null, merged);
+        _owner.CheckQuota(Cli, key, Rows.Count > 1 ? account?.Name ?? DefaultName : null, merged, distro);
     }
 
     private async Task ReadLimitsAsync(AgentAccount? account, string key)
     {
+        var distro = _owner.QuotaDistro;
         AccountLimits result;
         try { result = await _owner.ReadAccountLimitsAsync(Cli, account?.Directory); }
         catch (Exception e) when (e is not OutOfMemoryException) { result = AccountLimits.Unknown; }
-        if (Cli == "claude") result = _owner.WithClaudeCredits(account?.Directory, result, () => CreditsArrived(account, key));
+        if (Cli == "claude") result = _owner.WithClaudeCredits(account?.Directory, result, () => CreditsArrived(account, key, distro));
         var keep = key == "" || Rows.Any(r => r.Key == key);
         lock (_statusLock)
         {
@@ -359,7 +366,7 @@ public sealed class AgentAccountsViewModel : Observable
         }
         foreach (var row in Rows) row.RefreshLimits();
         _owner.AccountLimitsChanged(Cli);
-        if (keep) _owner.CheckQuota(Cli, key, Rows.Count > 1 ? account?.Name ?? DefaultName : null, result);
+        if (keep) _owner.CheckQuota(Cli, key, Rows.Count > 1 ? account?.Name ?? DefaultName : null, result, distro);
     }
 
     /// <summary>
@@ -741,7 +748,16 @@ public sealed partial class MainViewModel
     private async Task ReadFableQuotaAsync(string key)
     {
         if (key != "" && !Accounts.IsValidDirectory(key)) return;
-        try { await FableUsage.ReadAsync(_cfg.WslDistro, key == "" ? null : key, LimitsClock()); }
+        var distro = _cfg.WslDistro;
+        try
+        {
+            if (await FableUsage.ReadReportAsync(distro, key == "" ? null : key, LimitsClock()) is { } report)
+            {
+                var limits = new AccountLimits(report.Session, report.Week, report.Credits, report.At) { Fable = report.Fable };
+                ObserveQuotaLifecycle(distro, "claude", key, limits);
+                CheckFableSaveNotice(distro, key, limits);
+            }
+        }
         catch (Exception e) when (e is not OutOfMemoryException) { /* Keep the shared limit windows available. */ }
         // #430: the Accounts page's Fable row follows the read too.
         if (AccountsEditor("claude") is { } editor) Dispatcher.UIThread.Post(() => { foreach (var row in editor.Rows) row.RefreshLimits(); });
@@ -786,6 +802,7 @@ public sealed partial class MainViewModel
     {
         if (!AccountLimitsEnabled || !AccountLimitsProbe.Supports(cli)) return;
         lock (_agentLimitsLock) { if (!_readingAgents.Add(cli)) return; }
+        var distro = _cfg.WslDistro;
         AccountLimits result;
         try { result = await ReadAccountLimitsAsync(cli, null); }
         catch (Exception e) when (e is not OutOfMemoryException) { result = AccountLimits.Unknown; }
@@ -795,7 +812,7 @@ public sealed partial class MainViewModel
             _agentLimits[cli] = result;
         }
         AccountLimitsChanged(cli);
-        CheckQuota(cli, "", null, result);
+        CheckQuota(cli, "", null, result, distro);
     }
 
     private readonly QuotaWarnings _quotaWarnings = new();
@@ -804,12 +821,16 @@ public sealed partial class MainViewModel
     /// A limits reading answered (#211): shows a non-modal notice for each plan window that has just crossed below the configured
     /// share left, once per window and account (see <see cref="QuotaWarnings"/>). May run off the UI thread.
     /// </summary>
-    internal void CheckQuota(string cli, string key, string? accountName, AccountLimits limits)
+    internal void CheckQuota(string cli, string key, string? accountName, AccountLimits limits, string? distro = null)
     {
+        // Observe first, including accounts no tab currently selects and before an automatic switch can replace a launch.
+        // The shared Claude snapshot can have credits merged from an older /usage report. Only that report proves credit access.
+        ObserveQuotaLifecycle(distro ?? _cfg.WslDistro, cli, key, limits, creditsVerified: cli != "claude");
+        if (distro is not null && distro != _cfg.WslDistro) return;
         // The save notice to running agents (#275, CheckSaveNotice) has its own setting and threshold.
+        CheckSaveNotice(cli, key, accountName, limits);
         if (!QuotaWatched(cli, key)) return;
         WarnQuota(cli, key, accountName, limits);
-        CheckSaveNotice(cli, key, accountName, limits);
         CheckModelSwitch(cli, key, accountName, limits);
     }
 

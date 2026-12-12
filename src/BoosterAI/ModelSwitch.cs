@@ -281,8 +281,12 @@ public sealed partial class MainViewModel
             if (ModelSwitch.Plan(cli, key, accountName, launched.Model, resetsAt, week, candidates, now, avoid) is not { } plan) continue;
             windows[windowKey] = resetsAt;
             handled.Add(tab);
-            if (_cfg.AutoModelSwitch && tab.SwitchActivity != SwitchActivity.Unknown) { StartSwitch(tab, plan, automatic: true); continue; }
-            // An unknown activity is never switched automatically: the user is asked instead.
+            if (_cfg.AutoModelSwitch && tab.SwitchActivity != SwitchActivity.Unknown && MayAutomaticallySwitchQuotaLaunch(tab, cli, key))
+            {
+                StartSwitch(tab, plan, automatic: true);
+                continue;
+            }
+            // Ask when activity is unknown or the old launch's quota pause could not be preserved.
             _switchOffers.Add(new SwitchOffer(tab, plan, now));
             if (!MainWindowFocused && _cfg.Notifications && AllowInfoNotification()) ShowNotification(Loc.Get("notify.switch"), _switchOffers[^1].Question, false);
             SwitchOffered?.Invoke();

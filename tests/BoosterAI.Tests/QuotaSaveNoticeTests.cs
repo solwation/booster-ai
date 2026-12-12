@@ -95,8 +95,8 @@ public sealed class QuotaSaveNoticeTests : IDisposable
         {
             var text = NoticeText(session, Row(vm, name));
             Assert.Equal("The claude account of this tab has used about 99.2% of its 5-hour quota (it resets in 1 h 10 min). "
-                + "Work stops when it runs out. You may want to save your state now: commit and push what is complete and write down "
-                + "the next steps. Whether and how is up to you.", text);
+                + "Work stops when it runs out. Please checkpoint your work while you still have capacity. "
+                + "Log your status and next step with your coordinator.", text);
             Assert.StartsWith("Save notice sent to the agent ", Row(vm, name).StatusTip.Split('\n')[^1]);
         }
         // Another account, another agent and a tab that is not running get nothing.

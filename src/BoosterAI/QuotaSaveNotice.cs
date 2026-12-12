@@ -37,14 +37,14 @@ public static class QuotaSaveNotices
     /// of stopping; the note says so rather than warning of a stop. A window already used up on credits gets no note at all
     /// (<see cref="QuotaWarnings"/> skips it).
     /// </summary>
-    public static string Message(string llm, bool week, double usedPercent, DateTimeOffset resetsAt, DateTimeOffset now, bool credits = false)
+    public static string Message(string llm, bool week, double usedPercent, DateTimeOffset resetsAt, DateTimeOffset now, bool credits = false,
+        bool fable = false)
     {
         var used = usedPercent.ToString("0.#", CultureInfo.InvariantCulture);
-        var window = week ? "weekly" : "5-hour";
+        var window = fable ? "Fable weekly" : week ? "weekly" : "5-hour";
         return $"The {llm} account of this tab has used about {used}% of its {window} quota (it resets in {Span(resetsAt - now)}). "
             + (credits ? "When it runs out, work continues on the account's credits. " : "Work stops when it runs out. ")
-            + "You may want to save your state now: commit and push what is complete and write down "
-            + "the next steps. Whether and how is up to you.";
+            + "Please checkpoint your work while you still have capacity. Log your status and next step with your coordinator.";
     }
 
     /// <summary>"2 h 5 min", "3 days 4 h", "less than a minute": a clock-free time, since the agent's time zone is unknown.</summary>
@@ -98,6 +98,7 @@ public sealed partial class TabViewModel
 public sealed partial class MainViewModel
 {
     private readonly QuotaWarnings _saveNoticeWindows = new(atThreshold: true);
+    private readonly QuotaWarnings _fableSaveNoticeWindows = new(atThreshold: true);
 
     /// <summary>The clock of the save notices (epoch-ms on the rows); tests replace it.</summary>
     internal Func<DateTimeOffset> SaveNoticeClock { get; set; } = () => DateTimeOffset.UtcNow;
@@ -109,26 +110,61 @@ public sealed partial class MainViewModel
     /// </summary>
     private void CheckSaveNotice(string cli, string key, string? accountName, AccountLimits limits)
     {
-        if (!_cfg.QuotaSaveNotice) return;
+        if (!_cfg.QuotaSaveNotice || !HasRunningQuotaAccount(cli, key) && !QuotaWatched(cli, key)) return;
+        var distro = _cfg.WslDistro;
         var now = LimitsClock();
         var warnings = _saveNoticeWindows.Update(Loc.Display("llm", cli), cli + "\0" + key, accountName, limits, now, QuotaWarnings.RemainingThreshold(_cfg.QuotaSaveNoticeUsed()));
         if (warnings.Count == 0) return;
-        Dispatcher.UIThread.Post(() => { foreach (var w in warnings) SendSaveNotice(cli, key, w, now); });
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (_cfg.WslDistro != distro) return;
+            foreach (var w in warnings) SendSaveNotice(cli, key, w, now, limits.At);
+        });
+    }
+
+    private bool HasRunningQuotaAccount(string cli, string key, bool fable = false)
+    {
+        try
+        {
+            return Tabs.ToList().Any(tab => tab is { IsRunning: true, LaunchedAs: { } launched } && launched.Llm == cli &&
+                (launched.AccountDirectory ?? "") == key && (!fable || ClaudeFableUsage.IsFableModel(launched.Model)));
+        }
+        catch (InvalidOperationException) { return false; }
+    }
+
+    private void CheckFableSaveNotice(string distro, string key, AccountLimits limits)
+    {
+        if (!_cfg.QuotaSaveNotice || distro != _cfg.WslDistro || !HasRunningQuotaAccount("claude", key, fable: true)) return;
+        var now = LimitsClock();
+        var warnings = _fableSaveNoticeWindows.Update("claude", key, null, new AccountLimits(null, limits.Fable, limits.Credits, limits.At),
+            now, QuotaWarnings.RemainingThreshold(_cfg.QuotaSaveNoticeUsed()));
+        if (warnings.Count == 0) return;
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (_cfg.WslDistro != distro) return;
+            foreach (var w in warnings)
+                SendSaveNotice("claude", key, w with { Window = Loc.Get("account.limit.fable") }, now, limits.At, fable: true);
+        });
     }
 
     /// <summary>Sends one window's note to the running tabs of <paramref name="cli"/> on account <paramref name="key"/>; returns the rows that got it.</summary>
-    internal IReadOnlyList<TabViewModel> SendSaveNotice(string cli, string key, QuotaWarning warning, DateTimeOffset now)
+    internal IReadOnlyList<TabViewModel> SendSaveNotice(string cli, string key, QuotaWarning warning, DateTimeOffset now,
+        DateTimeOffset? observedAt = null, bool fable = false)
     {
         var week = warning.Window == Loc.Get("account.limit.week");
-        var text = QuotaSaveNotices.Message(cli, week, warning.UsedPercent, warning.ResetsAt, now, warning.Credits);
+        var text = QuotaSaveNotices.Message(cli, week, warning.UsedPercent, warning.ResetsAt, now, warning.Credits, fable);
         var at = SaveNoticeClock().ToUnixTimeMilliseconds();
-        var noticeId = "quota-" + (week ? "week" : "session") + "-" + at.ToString(CultureInfo.InvariantCulture);
+        var scope = fable ? QuotaScope.Fable : week ? QuotaScope.Week : QuotaScope.Session;
+        var noticeId = "quota-" + scope.ToString().ToLowerInvariant() + "-" + at.ToString(CultureInfo.InvariantCulture);
         var sent = new List<TabViewModel>();
         var skipped = new List<TabViewModel>();
         foreach (var tab in Tabs.ToList())
         {
             if (tab is not { IsRunning: true, LaunchedAs: { } launched, Session: { } session, Track: { } track }) continue;
             if (launched.Llm != cli || (launched.AccountDirectory ?? "") != key) continue;
+            if (fable && !ClaudeFableUsage.IsFableModel(launched.Model)) continue;
+            var evt = RecordQuotaWarning(tab, cli, key, scope, warning.UsedPercent, warning.ResetsAt, now, observedAt);
+            var notice = evt is null ? text : text + $" Quota event {evt.Id}, session {evt.Session}.";
             string? why = QuotaSaveNotices.RouteFor(launched, track) switch
             {
                 QuotaSaveNotices.Route.NoSafePath => Loc.Format("quota.save.reason.agent", Loc.Display("llm", launched.Llm)),
@@ -136,7 +172,7 @@ public sealed partial class MainViewModel
                 _ => null,
             };
             bool delivered;
-            try { delivered = why is null && session.SendNotice(track.Id, noticeId, text); }
+            try { delivered = why is null && session.SendNotice(track.Id, noticeId, notice); }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { delivered = false; }
             if (why is null && !delivered) why = Loc.Get("quota.save.reason.failed");
             tab.SaveNotice = new SaveNoticeMark(at, why is null ? noticeId : null, why);

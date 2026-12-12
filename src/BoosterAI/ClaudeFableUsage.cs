@@ -9,6 +9,9 @@ namespace BoosterAI;
 /// </summary>
 internal sealed record ClaudeUsageReport(LimitWindow? Fable, LimitCredits? Credits)
 {
+    public LimitWindow? Session { get; init; }
+    public LimitWindow? Week { get; init; }
+
     /// <summary>When BoosterAI started the read (#430), so an old value can say how old it is.</summary>
     public DateTimeOffset? At { get; init; }
 }
@@ -88,7 +91,7 @@ internal sealed class ClaudeFableUsage(Func<string, string?, ClaudeUsageReport?>
     internal static ClaudeUsageReport? ParseReport(string? output)
     {
         if (output is null || output.Length > 256 * 1024) return null;
-        LimitWindow? fable = null;
+        LimitWindow? session = null, week = null, fable = null;
         LimitCredits? credits = null;
         foreach (var line in output.Split('\n', StringSplitOptions.TrimEntries))
         {
@@ -101,7 +104,7 @@ internal sealed class ClaudeFableUsage(Func<string, string?, ClaudeUsageReport?>
                     Property(root, "is_error").ValueKind == JsonValueKind.False &&
                     Property(root, "num_turns") is { ValueKind: JsonValueKind.Number } turns &&
                     turns.TryGetInt32(out var count) && count == 0)
-                    return new ClaudeUsageReport(fable, credits);
+                    return new ClaudeUsageReport(fable, credits) { Session = session, Week = week };
 
                 var rateLimits = Property(Property(root, "usage_report"), "rate_limits");
                 var limits = Property(rateLimits, "limits");
@@ -109,9 +112,6 @@ internal sealed class ClaudeFableUsage(Func<string, string?, ClaudeUsageReport?>
                 credits = Credits(Property(rateLimits, "extra_usage")) ?? credits;
                 foreach (var row in limits.EnumerateArray())
                 {
-                    if (String(row, "kind") != "weekly_scoped") continue;
-                    var model = String(Property(Property(row, "scope"), "model"), "display_name")?.Trim();
-                    if (model is null || !IsFableModel(model)) continue;
                     var percent = Property(row, "percent");
                     if (percent.ValueKind != JsonValueKind.Number || !percent.TryGetDouble(out var used) ||
                         !double.IsFinite(used) || used is < 0 or > 100) continue;
@@ -120,8 +120,21 @@ internal sealed class ClaudeFableUsage(Func<string, string?, ClaudeUsageReport?>
                     DateTimeOffset? resetsAt = reset.ValueKind == JsonValueKind.String && reset.TryGetDateTimeOffset(out var parsed)
                         ? parsed : null;
 
-                    // If several Fable windows are reported, display the tightest one with its own reset time.
-                    if (fable is null || used > fable.UsedPercent) fable = new(used, resetsAt);
+                    var window = new LimitWindow(used, resetsAt);
+                    switch (String(row, "kind"))
+                    {
+                        case "session":
+                            if (session is null || used > session.UsedPercent) session = window;
+                            break;
+                        case "weekly_all":
+                            if (week is null || used > week.UsedPercent) week = window;
+                            break;
+                        case "weekly_scoped":
+                            var model = String(Property(Property(row, "scope"), "model"), "display_name")?.Trim();
+                            if (model is not null && IsFableModel(model) && (fable is null || used > fable.UsedPercent))
+                                fable = window;
+                            break;
+                    }
                 }
             }
             catch (JsonException) { /* Login-shell banners may include text that starts with a brace. */ }

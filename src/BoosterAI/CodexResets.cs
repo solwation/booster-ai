@@ -21,6 +21,8 @@ public sealed record MonthlyCredits(decimal Limit, decimal Used, double UsedPerc
 public sealed record CodexAppRead(ResetCredits? Resets, MonthlyCredits? Monthly = null)
 {
     public static readonly CodexAppRead None = new(null, null);
+    internal AccountLimits? QuotaLimits { get; init; }
+    internal bool? UsageBlocked { get; init; }
 }
 
 /// <summary>The answer to one redemption (#274); <see cref="Failed"/> covers no answer, an error and an unknown outcome.</summary>
@@ -129,7 +131,57 @@ print('BOOSTER_RESETS=' + json.dumps(out))
     }
 
     /// <summary>Both parts of one read's output (#297): the resets and the monthly credit limit.</summary>
-    public static CodexAppRead ParseApp(string? output) => new(ParseRead(output), ParseMonthly(output));
+    public static CodexAppRead ParseApp(string? output)
+    {
+        var read = new CodexAppRead(ParseRead(output), ParseMonthly(output));
+        using var doc = Document(output);
+        if (Result(doc) is not { } result) return read;
+        bool? blocked = result.TryGetProperty("ordinaryUsageAllowed", out var allowed) ? allowed.ValueKind switch
+        {
+            JsonValueKind.False => true,
+            JsonValueKind.True => false,
+            _ => null
+        } : null;
+        if (!result.TryGetProperty("rateLimits", out var limits) || limits.ValueKind != JsonValueKind.Object)
+            return blocked is null ? read : read with { QuotaLimits = AccountLimits.Unknown, UsageBlocked = blocked };
+        if (blocked is null && limits.TryGetProperty("rateLimitReachedType", out var reached) && reached.ValueKind == JsonValueKind.String)
+            blocked = true;
+
+        LimitWindow? session = null, week = null;
+        var incomplete = false;
+        foreach (var name in new[] { "primary", "secondary" })
+        {
+            if (!limits.TryGetProperty(name, out var item)) { incomplete = true; continue; }
+            if (item.ValueKind == JsonValueKind.Null) continue;
+            if (item.ValueKind != JsonValueKind.Object
+                || !item.TryGetProperty("usedPercent", out var percent) || percent.ValueKind != JsonValueKind.Number
+                || !percent.TryGetDouble(out var used) || !double.IsFinite(used) || used < 0
+                || !item.TryGetProperty("windowDurationMins", out var span) || span.ValueKind != JsonValueKind.Number
+                || !span.TryGetInt32(out var minutes))
+            {
+                incomplete = true;
+                continue;
+            }
+            DateTimeOffset? reset = item.TryGetProperty("resetsAt", out var resetValue) && resetValue.ValueKind == JsonValueKind.Number
+                && resetValue.TryGetInt64(out var seconds) && seconds is > 0 and < 253402300800 ? DateTimeOffset.FromUnixTimeSeconds(seconds) : null;
+            var window = new LimitWindow(used, reset, minutes);
+            if (minutes is > 0 and <= 24 * 60) session ??= window;
+            else if (minutes is >= 6 * 24 * 60 and <= 8 * 24 * 60) week ??= window;
+            else incomplete = true;
+        }
+        LimitCredits? credits = limits.TryGetProperty("credits", out var c) && c.ValueKind == JsonValueKind.Object
+            ? new LimitCredits(c.TryGetProperty("hasCredits", out var has) && has.ValueKind == JsonValueKind.True,
+                c.TryGetProperty("unlimited", out var unlimited) && unlimited.ValueKind == JsonValueKind.True, null) : null;
+        return read with
+        {
+            QuotaLimits = new AccountLimits(session, week, credits, null)
+            {
+                SessionAbsent = !incomplete && session is null && week is not null,
+                WeekAbsent = !incomplete && week is null && session is not null,
+            },
+            UsageBlocked = blocked
+        };
+    }
 
     /// <summary>
     /// The monthly credit limit (#297) from <c>rateLimits.individualLimit</c>; null when the field is missing or null (most plans)

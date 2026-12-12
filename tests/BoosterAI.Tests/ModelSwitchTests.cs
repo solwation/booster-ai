@@ -182,6 +182,37 @@ public sealed class ModelSwitchTests : IDisposable
         Assert.Single(vm.SwitchOffers);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AutomaticQuotaSwitchRequiresTheOldLaunchPauseToBeDurable(bool writableJournal)
+    {
+        var (vm, session, _) = Setup(auto: true);
+        vm.AccountLimitsEnabled = true;
+        var atlas = Row(vm, "Atlas");
+        atlas.RefreshInputState(new TabLog(atlas.ShellPid, 1, true, null, false)
+            { CliStartAt = Now.AddMinutes(-3).ToUnixTimeMilliseconds() }, null);
+        var directory = ConfigStore.FileNextToConfig(QuotaLifecycleStore.DirectoryName);
+        if (!writableJournal)
+            File.WriteAllText(directory, "A normal file prevents the journal directory from being created.");
+
+        Read(vm, "claude", "", Used(30, 100));
+
+        if (writableJournal)
+        {
+            Assert.Empty(vm.SwitchOffers);
+            Assert.Equal("codex", atlas.LaunchedAs!.Llm);
+            Assert.NotNull(Next(session, atlas));
+            Assert.Contains("quota-paused", File.ReadAllText(Assert.Single(Directory.GetFiles(directory, "*.json"))));
+        }
+        else
+        {
+            Assert.Same(atlas, Assert.Single(vm.SwitchOffers).Tab);
+            Assert.Equal("claude", atlas.LaunchedAs!.Llm);
+            Assert.Null(Next(session, atlas));
+        }
+    }
+
     [Fact]
     public void NoEquivalentOrResetsLeftMeansNoOffer()
     {
