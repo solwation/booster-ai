@@ -366,16 +366,23 @@ public static class AccountLimitsProbe
 {
     internal static readonly TimeSpan Limit = TimeSpan.FromSeconds(12);
     internal const string Marker = "BOOSTER_LIMITS=";
+    internal const string ManyMarker = "BOOSTER_LIMITS_ALL=";
+
+    /// <summary>One account to read in a batched read (#493); a null directory is the agent's default account.</summary>
+    public sealed record Request(string Llm, string? Directory);
 
     /// <summary>Agents BoosterAI can read plan or quota limits for (#199, #206): multi-account claude/codex and single-account agy.</summary>
     public static bool Supports(string llm) => llm is "claude" or "codex" or "agy";
 
     /// <summary>
     /// Python run by <see cref="Script"/>: argv[1] the agent, argv[2] the account's directory (the default account: the agent's
-    /// variable or its usual directory). Reads at most the newest few rollouts' last 4 MB; prints the marker line once.
+    /// variable or its usual directory). Reads at most the newest few rollouts' last 4 MB; prints the marker line once. With
+    /// <c>--many</c> (<see cref="ScriptMany"/>, #493) it reads (agent, directory, codex state) triples in one process and prints one
+    /// <see cref="ManyMarker"/> line with a JSON array; a Codex read whose newest rollouts match the state passed in answers
+    /// <c>unchanged</c> without opening them.
     /// </summary>
     internal const string Reader = """
-import json, os, sys
+import hashlib, json, os, sys
 def num(v):
     return v if isinstance(v, (int, float)) and not isinstance(v, bool) else None
 def window(w, used, minutes):
@@ -414,7 +421,7 @@ def last_count(path):
                               'balance': balance[:40] if isinstance(balance, str) else None}
         return out
     return None
-def codex(home):
+def codex(home, hint=None):
     files = []
     stack = [os.path.join(home, 'sessions')]
     while stack and len(files) < 20000:
@@ -423,13 +430,21 @@ def codex(home):
         for e in entries:
             try:
                 if e.is_dir(follow_symlinks=False): stack.append(e.path)
-                elif e.name.startswith('rollout-') and e.name.endswith('.jsonl'): files.append((e.stat().st_mtime, e.path))
+                elif e.name.startswith('rollout-') and e.name.endswith('.jsonl'):
+                    st = e.stat()
+                    files.append((st.st_mtime, e.path, st.st_size))
             except OSError: pass
-    for _, path in sorted(files, reverse=True)[:5]:
+    newest = sorted(files, reverse=True)[:5]
+    # #493: the rollouts this read would open, by name, time and size; the same as last time means the same answer.
+    state = hashlib.sha1(repr(newest).encode('utf-8', 'surrogateescape')).hexdigest()
+    if hint == state: return {'unchanged': True, 'state': state}
+    for _, path, _ in newest:
         try: found = last_count(path)
         except OSError: continue
-        if found: return found
-    return {}
+        if found:
+            found['state'] = state
+            return found
+    return {'state': state}
 def snapshot(home):
     with open(os.path.join(home, 'boosterai-limits.json'), 'rb') as f: raw = f.read(65537)
     if len(raw) > 65536: return {}
@@ -443,14 +458,18 @@ def snapshot(home):
                               'used_usd': num(spend.get('used_usd')), 'limit_usd': num(spend.get('limit_usd')),
                               'period': spend['period'][:20] if isinstance(spend.get('period'), str) else None}
     return out
-try:
-    agent = sys.argv[1]
-    home = sys.argv[2] if len(sys.argv) > 2 and sys.argv[2] else None
-    if agent == 'codex': out = codex(home or os.environ.get('CODEX_HOME') or os.path.expanduser('~/.codex'))
-    elif agent == 'agy': out = snapshot(home or os.environ.get('BOOSTERAI_AGY_HOME') or os.path.expanduser('~/.gemini/antigravity-cli'))
-    else: out = snapshot(home or os.environ.get('CLAUDE_CONFIG_DIR') or os.path.expanduser('~/.claude'))
-except Exception: out = {}
-print('BOOSTER_LIMITS=' + json.dumps(out))
+def read(agent, home, hint):
+    try:
+        if agent == 'codex': return codex(home or os.environ.get('CODEX_HOME') or os.path.expanduser('~/.codex'), hint)
+        if agent == 'agy': return snapshot(home or os.environ.get('BOOSTERAI_AGY_HOME') or os.path.expanduser('~/.gemini/antigravity-cli'))
+        return snapshot(home or os.environ.get('CLAUDE_CONFIG_DIR') or os.path.expanduser('~/.claude'))
+    except Exception: return {}
+args = sys.argv[1:]
+if args and args[0] == '--many':
+    rest = args[1:]
+    print('BOOSTER_LIMITS_ALL=' + json.dumps([read(rest[i], rest[i + 1] or None, rest[i + 2] or None) for i in range(0, len(rest) - 2, 3)]))
+else:
+    print('BOOSTER_LIMITS=' + json.dumps(read(args[0], args[1] or None, None) if len(args) > 1 else {}))
 """;
 
     /// <summary>The bash that runs <see cref="Reader"/>; the inner timeout keeps a slow disk from outliving the check.</summary>
@@ -465,6 +484,87 @@ print('BOOSTER_LIMITS=' + json.dumps(out))
         OperatingSystem.IsWindows()
             ? Prerequisites.Hidden("wsl.exe", ["-d", distro, "--exec", "bash", "-lic", Script(llm, directory)])
             : Prerequisites.Hidden("bash", ["-lic", Script(llm, directory)]);
+
+    /// <summary>
+    /// The bash that reads several accounts in one process (#493). Every argument is quoted: directories as in
+    /// <see cref="Script"/>, agents from <see cref="Supports"/>, and a Codex state only when it is a 40-digit hex digest.
+    /// </summary>
+    public static string ScriptMany(IReadOnlyList<(string Llm, string? Directory, string? State)> reads)
+    {
+        var args = new System.Text.StringBuilder();
+        foreach (var (llm, directory, state) in reads)
+        {
+            if (!Supports(llm)) throw new ArgumentException("The agent has no plan limits.", nameof(reads));
+            var hint = state is { Length: 40 } && state.All(char.IsAsciiHexDigitLower) ? state : "";
+            args.Append(' ').Append(llm).Append(' ').Append(directory is null ? "''" : Accounts.ShellPath(directory))
+                .Append(' ').Append(hint.Length == 0 ? "''" : hint);
+        }
+        return $"timeout -k 1 9 python3 - --many{args} <<'PY'\n{Reader}\nPY";
+    }
+
+    public static System.Diagnostics.ProcessStartInfo CommandMany(string distro, IReadOnlyList<(string Llm, string? Directory, string? State)> reads) =>
+        OperatingSystem.IsWindows()
+            ? Prerequisites.Hidden("wsl.exe", ["-d", distro, "--exec", "bash", "-lic", ScriptMany(reads)])
+            : Prerequisites.Hidden("bash", ["-lic", ScriptMany(reads)]);
+
+    /// <summary>One answer of a batched read: the limits, the Codex state to pass next time, and whether Codex saw no change.</summary>
+    public readonly record struct Answer(AccountLimits Limits, string? State, bool Unchanged);
+
+    /// <summary>
+    /// The batched read's marker line as one answer per request, in order. A missing line, broken JSON or a different count is
+    /// Unknown for every request; a broken element is Unknown for its own request.
+    /// </summary>
+    public static IReadOnlyList<Answer> ParseMany(IReadOnlyList<Request> requests, string? output)
+    {
+        var unknown = requests.Select(_ => new Answer(AccountLimits.Unknown, null, false)).ToList();
+        var line = (output ?? "").Split('\n').Select(l => l.Trim()).LastOrDefault(l => l.StartsWith(ManyMarker, StringComparison.Ordinal));
+        if (line is null || line.Length > 8192 * Math.Max(1, requests.Count)) return unknown;
+        try
+        {
+            using var doc = JsonDocument.Parse(line[ManyMarker.Length..]);
+            var root = doc.RootElement;
+            if (root.ValueKind != JsonValueKind.Array || root.GetArrayLength() != requests.Count) return unknown;
+            return root.EnumerateArray().Zip(requests, (e, r) =>
+            {
+                if (e.ValueKind != JsonValueKind.Object) return new Answer(AccountLimits.Unknown, null, false);
+                var state = e.TryGetProperty("state", out var st) && st.ValueKind == JsonValueKind.String ? st.GetString() : null;
+                if (state is not { Length: 40 } || !state.All(char.IsAsciiHexDigitLower)) state = null;
+                if (e.TryGetProperty("unchanged", out var u) && u.ValueKind == JsonValueKind.True)
+                    return state is null ? new Answer(AccountLimits.Unknown, null, false) : new Answer(AccountLimits.Unknown, state, true);
+                return new Answer(r.Llm == "codex" ? ParseCodex(e) : ParseClaude(e), state, false);
+            }).ToList();
+        }
+        catch (JsonException) { return unknown; }
+    }
+
+    private static readonly Dictionary<(string Distro, string Llm, string Directory), (string State, AccountLimits Limits)> CodexCache = [];
+    private static readonly Lock CodexCacheLock = new();
+
+    /// <summary>
+    /// Reads every request in one process (#493; blocking, bounded by <see cref="Limit"/>); call it off the UI thread. A Codex
+    /// account whose newest rollouts did not change since its last read keeps that read's limits without opening them again.
+    /// </summary>
+    public static IReadOnlyList<AccountLimits> ReadMany(string distro, IReadOnlyList<Request> requests)
+    {
+        if (requests.Count == 0) return [];
+        (string, string, string) Key(Request r) => (distro, r.Llm, r.Directory ?? "");
+        List<(string Llm, string? Directory, string? State)> reads;
+        lock (CodexCacheLock)
+            reads = requests.Select(r => (r.Llm, r.Directory,
+                r.Llm == "codex" && CodexCache.TryGetValue(Key(r), out var c) ? c.State : null)).ToList();
+        var (started, code, output) = Prerequisites.Run(CommandMany(distro, reads), Limit);
+        if (!started || code != 0) return requests.Select(_ => AccountLimits.Unknown).ToList();
+        var answers = ParseMany(requests, output);
+        lock (CodexCacheLock)
+            return answers.Zip(requests, (a, r) =>
+            {
+                if (r.Llm != "codex") return a.Limits;
+                if (a.Unchanged) return CodexCache.TryGetValue(Key(r), out var c) && c.State == a.State ? c.Limits : AccountLimits.Unknown;
+                if (a.State is { } state) CodexCache[Key(r)] = (state, a.Limits);
+                else CodexCache.Remove(Key(r));
+                return a.Limits;
+            }).ToList();
+    }
 
     /// <summary>Runs the read (blocking, bounded by <see cref="Limit"/>); call it off the UI thread.</summary>
     public static AccountLimits Read(string distro, string llm, string? directory)
