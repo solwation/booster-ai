@@ -322,6 +322,43 @@ public sealed class TokenStatisticsTests : IDisposable
     }
 
     [Fact]
+    public void AccountQuotaHistoryHasItsOwnSectionEvenWithoutTokenStatistics() => UiSession.Run(() =>
+    {
+        Loc.Use("en");
+        using var vm = new MainViewModel(new AppConfig { Tabs = [] }) { LimitsClock = () => Now };
+        var window = new MainWindow(vm) { Width = 1200, Height = 820 };
+        window.Show();
+        try
+        {
+            var model = window.OpenAccountStatistics(new ModelGaugeBox("agy", "", "", []), sample: true);
+            model.SetReport(TokenReport.Without(TokenReportState.Unsupported), Now);
+            Dispatcher.UIThread.RunJobs();
+            var page = window.GetVisualDescendants().OfType<AccountStatisticsView>().Single();
+            var section = page.FindControl<Border>("AccountQuotaSection")!;
+            var empty = page.FindControl<TextBlock>("AccountQuotaEmpty")!;
+            var chart = section.GetVisualDescendants().OfType<QuotaHistoryChart>().Single();
+            Assert.False(model.HasTokenSource);
+            Assert.True(section.IsVisible);
+            Assert.True(empty.IsVisible);
+            Assert.False(chart.IsVisible);
+
+            vm.UsageHistory.Set("agy", "", new UsageSeries
+            {
+                Samples = [new(T: Now.AddHours(-2).ToUnixTimeSeconds(), S: 15, W: 35),
+                    new(T: Now.AddHours(-1).ToUnixTimeSeconds(), S: 20, W: 40)],
+            });
+            model.SelectedPeriod = model.Periods[0];
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(section.IsVisible);
+            Assert.False(empty.IsVisible);
+            Assert.True(chart.IsVisible);
+            Assert.Equal(TimeSpan.FromDays(1), chart.Data!.Span);
+            Assert.Equal(2, chart.Data.Lines.Count);
+        }
+        finally { window.Close(); }
+    });
+
+    [Fact]
     public void CardsOpenForTheSelectedAccountWithNoTabsAndEscapeRestoresKeyboardFocus()
     {
         UiSession.Run(() =>

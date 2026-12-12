@@ -35,7 +35,6 @@ public sealed partial class AccountStatisticsViewModel : Observable
     private StatisticsMetric _metric;
     private DateTimeOffset _now;
     private TokenReport? _report;
-    private bool _showQuota;
 
     internal AccountStatisticsViewModel(MainViewModel owner, ModelGaugeBox card, string accountName,
         IReadOnlyList<TokenTab> tabs, Func<DateTimeOffset, Task<TokenReport>>? read)
@@ -106,15 +105,8 @@ public sealed partial class AccountStatisticsViewModel : Observable
         get => _tab;
         set { if (value is not null && Set(ref _tab, value)) Rebuild(); }
     }
-    public bool ShowQuota
-    {
-        get => _showQuota;
-        set { if (Set(ref _showQuota, value)) RaiseQuota(); }
-    }
-
-    public UsageChartData? Quota => ShowQuota ? _owner.UsageChartOf(Agent, _card.Key, includeFable: true, TimeSpan.FromDays(_period.Days)) : null;
+    public UsageChartData? Quota => _owner.UsageChartOf(Agent, _card.Key, includeFable: true, TimeSpan.FromDays(_period.Days));
     public bool HasQuota => Quota is not null;
-    public bool QuotaPending => ShowQuota && !HasQuota;
 
     internal async Task RefreshAsync()
     {
@@ -206,7 +198,6 @@ public sealed partial class AccountStatisticsViewModel : Observable
     {
         Raise(nameof(Quota));
         Raise(nameof(HasQuota));
-        Raise(nameof(QuotaPending));
     }
 
     private readonly struct TokenPeriod

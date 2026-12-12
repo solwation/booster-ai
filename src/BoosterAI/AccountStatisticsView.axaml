@@ -91,6 +91,16 @@
           </StackPanel>
         </Border>
 
+        <Border x:Name="AccountQuotaSection" Classes="callout detail-card">
+          <StackPanel Spacing="8">
+            <TextBlock Classes="sectionhead" Text="{local:T stats.quota.title}" />
+            <TextBlock Classes="muted caption" Text="{local:T stats.quota.hint}" TextWrapping="Wrap" />
+            <TextBlock Classes="muted caption" Text="{local:T stats.quota.filters}" IsVisible="{Binding HasFilters}" TextWrapping="Wrap" />
+            <local:QuotaHistoryChart Data="{Binding Quota}" IsVisible="{Binding HasQuota}" />
+            <TextBlock x:Name="AccountQuotaEmpty" Classes="muted caption" Text="{local:T stats.quota.empty}" IsVisible="{Binding !HasQuota}" TextWrapping="Wrap" />
+          </StackPanel>
+        </Border>
+
         <Grid ColumnDefinitions="*,*" ColumnSpacing="14" IsVisible="{Binding HasTokens}">
           <Border Classes="callout detail-card">
             <StackPanel Spacing="9">
@@ -108,15 +118,6 @@
         </Grid>
         <TextBlock Classes="muted caption" Text="{local:T stats.source.hint}" IsVisible="{Binding HasTokenSource}" TextWrapping="Wrap" />
 
-        <CheckBox Content="{local:T stats.quota.toggle}" IsChecked="{Binding ShowQuota}" />
-        <Border Classes="callout detail-card" IsVisible="{Binding ShowQuota}">
-          <StackPanel Spacing="8">
-            <TextBlock Classes="sectionhead" Text="{local:T stats.quota.title}" />
-            <TextBlock Classes="muted caption" Text="{local:T stats.quota.hint}" TextWrapping="Wrap" />
-            <local:QuotaHistoryChart Data="{Binding Quota}" IsVisible="{Binding HasQuota}" />
-            <TextBlock Classes="muted caption" Text="{local:T usage.pending}" IsVisible="{Binding QuotaPending}" TextWrapping="Wrap" />
-          </StackPanel>
-        </Border>
       </StackPanel>
     </ScrollViewer>
   </Grid>

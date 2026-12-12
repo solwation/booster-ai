@@ -112,7 +112,6 @@ internal static class Screenshot
             }).ToArray();
         }
         model.SetReport(new(which == "agy" ? TokenReportState.Unsupported : TokenReportState.Available, readings), now);
-        model.ShowQuota = which is "quota" or "agy";
     }
 
     private static int? FakePeekIndex(string[] args) =>
