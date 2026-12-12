@@ -44,6 +44,7 @@
         }
       ],
       "changes": [
+        "Drain outstanding notifications before queue tests (#523)",
         "Restore the main window full-screen mode after updates (#522)",
         "Shorten the website and README feature descriptions (#521)"
       ]
