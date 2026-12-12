@@ -105,6 +105,9 @@ public sealed class TerminalViewModel : Observable, IDisposable
 
     private (TabSession? Session, string? Id) CurrentTrack => (Tab?.Session, Tab?.TrackId);
 
+    /// <summary>How long an ended shell's poll waits for the relay's exit code before it reports the end without one.</summary>
+    private static readonly TimeSpan EndedExitWait = TimeSpan.FromMilliseconds(250);
+
     internal PaneShell? Shell { get; private init; }
     private PaneShellSession? _shellSession;
     public bool IsShell => Shell.HasValue;
@@ -582,7 +585,8 @@ public sealed class TerminalViewModel : Observable, IDisposable
             if (_shellSession.Ended)
             {
                 _shellSession.Dispose();
-                var exit = _shellSession.ExitCode;
+                // At EOF the relay is already ending; the exit code is waited for only briefly, never a slow close's full wait (#506).
+                var exit = _shellSession.Closed.Wait(EndedExitWait) ? _shellSession.ExitCode : null;
                 var shell = Shell.GetValueOrDefault();
                 var message = shell is PaneShell.WSL or PaneShell.Bash && exit is not null and not 0
                     ? Loc.Format("terminal.shell.relayFailure", shell, exit.Value)

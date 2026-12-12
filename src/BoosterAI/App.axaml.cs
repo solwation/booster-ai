@@ -93,7 +93,8 @@ public partial class App : Application
             vm.Optimization.StartMemoryMonitoring();
             // The ghost window (#393): exiting never shows a terminal window. An update restart leaves the running tabs' windows hidden
             // for the next instance, which takes them over; Exit closed the tabs and their windows before getting here.
-            desktop.Exit += (_, _) => { vm.Optimization.StopMemoryMonitoring(); vm.TerminalHider.Release(); vm.UsageHistory.Flush(); vm.LimitAnim.Flush(); };
+            // Closed panes end their shells in the background (#506); exit joins them and kills what is left.
+            desktop.Exit += (_, _) => { vm.Optimization.StopMemoryMonitoring(); vm.TerminalHider.Release(); vm.UsageHistory.Flush(); vm.LimitAnim.Flush(); PaneShellSession.CloseAll(); };
         }
         base.OnFrameworkInitializationCompleted();
     }
