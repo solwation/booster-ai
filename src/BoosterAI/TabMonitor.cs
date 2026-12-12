@@ -99,97 +99,9 @@ public sealed record TabLog(int? Pid, long? StartTime, bool CliStarted, int? Cli
 
     public static TabLog Parse(string text)
     {
-        int? pid = null, rc = null;
-        long? start = null, watching = null, busyAt = null, idleAt = null, inputAt = null;
-        bool cliStarted = false, exited = false, canClose = false, canRestart = false, inputReady = false, inputSent = false, isWaiting = false;
-        List<string>? denied = null;
-        var activity = Activity.Unknown;
-        string? closeToken = null, inputKind = null;
-        long? inputReadyAt = null, orchestraIdleAt = null, inputTypedAt = null, approvalAt = null;
-        string? approvalMessage = null, interpreterGeneration = null;
-        long? focusInAt = null, focusOutAt = null, cliStartAt = null, updatingSince = null, nextAt = null;
-        int inputProtocol = 0, mirrorProtocol = 0, cliGeneration = 0;
-        foreach (var line in text.Split('\n'))
-        {
-            var parts = line.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries);
-            // A line still being written (no event yet) is ignored; the next poll reads it whole.
-            if (parts.Length < 2 || !long.TryParse(parts[0], CultureInfo.InvariantCulture, out var at)) continue;
-            var values = parts.Skip(2).Select(p => p.Split('=', 2)).Where(kv => kv.Length == 2)
-                .ToDictionary(kv => kv[0], kv => kv[1]);
-            switch (parts[1])
-            {
-                case "start":
-                    pid = Int(values, "pid");
-                    start = values.TryGetValue("starttime", out var s) && long.TryParse(s, CultureInfo.InvariantCulture, out var st) ? st : null;
-                    break;
-                case "cli-start":
-                    cliGeneration++;
-                    cliStartAt = at; closeToken = null; cliStarted = true; rc = null; denied = null; activity = Activity.Unknown; watching = null;
-                    busyAt = idleAt = inputAt = inputReadyAt = orchestraIdleAt = inputTypedAt = null; inputProtocol = 0; inputReady = inputSent = isWaiting = false; inputKind = null;
-                    approvalAt = null; approvalMessage = null; focusInAt = focusOutAt = null; updatingSince = nextAt = null;
-                    mirrorProtocol = 0;
-                    interpreterGeneration = null;
-                    break;
-                case "interpreter-cli": interpreterGeneration = values.GetValueOrDefault("generation"); break;
-                case "update-start": updatingSince = at; break;
-                case "update-end": updatingSince = null; break;
-                case "next-start": nextAt = at; break;
-                case "input-ready": inputReady = true; inputReadyAt = at; inputProtocol = Int(values, "protocol") ?? 0; break;
-                // A key typed (bs_pty logs the key's own time) once the prompt was reported: the user is at the tab (#295).
-                case "input-typed":
-                    inputTypedAt = at;
-                    if (at >= approvalAt) approvalAt = null;
-                    break;
-                case "input-sent":
-                    inputAt = at; inputSent = true; inputKind = values.GetValueOrDefault("kind") ?? "clear";
-                    if (inputKind == "orkester" && long.TryParse(values.GetValueOrDefault("idle"), out var reloadIdle)) orchestraIdleAt = reloadIdle;
-                    break;
-                case "input-skipped": inputAt = at; inputSent = false; inputKind = values.GetValueOrDefault("kind"); break;
-                case "close-ready": canClose = true; break;
-                case "restart-ready": canRestart = true; break;
-                case "close-save": closeToken = values.GetValueOrDefault("token"); break;
-                case "turn-done": watching = at; break;
-                case "turn-start": watching = null; break;
-                case "busy": activity = Activity.Busy; isWaiting = false; busyAt = at; approvalAt = null; break;
-                case "idle": activity = Activity.Idle; isWaiting = false; idleAt = at; approvalAt = null; break;
-                // A claude session that started, resumed or was cleared and has run no turn since (#315, #421): idle, not "unknown", so
-                // its terminal output (claude redraws on every focus change) does not read as work. No IdleAt: auto-clear and the
-                // orchestra reload count from real turns. A start prompt's busy logged first still wins over startup/resume, while /clear
-                // (source=clear, or a ready event after "waiting") always resets an interrupted or waiting session back to Idle.
-                case "ready":
-                    if (activity == Activity.Unknown || values.GetValueOrDefault("source") == "clear" || isWaiting)
-                    {
-                        activity = Activity.Idle;
-                        isWaiting = false;
-                        approvalAt = null;
-                    }
-                    break;
-                // The turn ended but background work runs on and will start the next one (#71): still working.
-                case "waiting": activity = Activity.Busy; isWaiting = true; approvalAt = null; break;
-                // A permission prompt waits in the middle of a turn (#295): the tab is not idle, whatever came before.
-                case "approval":
-                    activity = Activity.Busy; isWaiting = false; approvalAt = at; approvalMessage = ApprovalText(values.GetValueOrDefault("msg"));
-                    break;
-                case "resumed": approvalAt = null; break;
-                // The terminal's focus reports (#302), logged by bs_pty only when the focus changed.
-                case "focus-in": focusInAt = at; break;
-                case "focus-out": focusInAt = null; focusOutAt = at; break;
-                case "mirror-ready": mirrorProtocol = Int(values, "protocol") ?? 0; break;
-                case "mirror-off": mirrorProtocol = 0; break;
-                case "cli-exit": rc = Int(values, "rc") ?? -1; inputReady = false; approvalAt = null; focusInAt = null; updatingSince = nextAt = null; mirrorProtocol = 0; break;
-                case "exit": exited = true; focusInAt = null; updatingSince = nextAt = null; mirrorProtocol = 0; break;
-                case "denied": (denied ??= []).Add(Decode(values.GetValueOrDefault("cmd"))); break;
-            }
-        }
-        return new TabLog(pid, start, cliStarted, rc, exited, denied, activity, watching, closeToken, canClose, canRestart)
-        {
-            BusyAt = busyAt, IdleAt = idleAt, IsWaiting = isWaiting, InputReady = inputReady, InputAt = inputAt, InputSent = inputSent,
-            InputReadyAt = inputReadyAt, InputKind = inputKind, OrchestraIdleAt = orchestraIdleAt,
-            InputProtocol = inputProtocol, InputTypedAt = inputTypedAt,
-            ApprovalAt = approvalAt, ApprovalMessage = approvalAt is null ? null : approvalMessage,
-            FocusInAt = focusInAt, FocusOutAt = focusOutAt, CliStartAt = cliStartAt, UpdatingSince = updatingSince, NextAt = nextAt,
-            MirrorProtocol = mirrorProtocol, CliGeneration = cliGeneration, InterpreterGeneration = interpreterGeneration,
-        };
+        var fold = new TabLogFold();
+        foreach (var line in text.Split('\n')) fold.Feed(line);
+        return fold.Build();
     }
 
     /// <summary>The "message" of the Notification hook's input (base64 JSON, #295), on one line and at most 200 characters; null when unreadable.</summary>
@@ -240,13 +152,13 @@ public sealed record TabLog(int? Pid, long? StartTime, bool CliStarted, int? Cli
         return last;
     }
 
-    private static string Decode(string? base64)
+    internal static string Decode(string? base64)
     {
         try { return System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(base64 ?? "")); }
         catch (FormatException) { return ""; }
     }
 
-    private static int? Int(Dictionary<string, string> v, string key) =>
+    internal static int? Int(Dictionary<string, string> v, string key) =>
         v.TryGetValue(key, out var s) && int.TryParse(s, CultureInfo.InvariantCulture, out var i) ? i : null;
 }
 
@@ -338,6 +250,122 @@ public static class TabStatus
         // fields[0] is field 3 (state), so field 22 is fields[19].
         return fields.Length > 19 && long.TryParse(fields[19], CultureInfo.InvariantCulture, out var v) ? v : null;
     }
+}
+
+/// <summary>
+/// <see cref="TabLog.Parse"/> as a fold over the log's lines (#495): feeding the same lines in the same order gives the same
+/// <see cref="TabLog"/>, so a log can be parsed once and then only its appended lines. Not thread-safe; the reader locks it.
+/// </summary>
+internal sealed class TabLogFold
+{
+    private int? pid, rc;
+    private long? start, watching, busyAt, idleAt, inputAt;
+    private bool cliStarted, exited, canClose, canRestart, inputReady, inputSent, isWaiting;
+    private List<string>? denied;
+    private Activity activity = Activity.Unknown;
+    private string? closeToken, inputKind;
+    private long? inputReadyAt, orchestraIdleAt, inputTypedAt, approvalAt;
+    private string? approvalMessage, interpreterGeneration;
+    private long? focusInAt, focusOutAt, cliStartAt, updatingSince, nextAt;
+    private int inputProtocol, mirrorProtocol, cliGeneration;
+
+    /// <summary>Epoch-ms of the latest cli-start (<see cref="TabLog.LastCliStart"/>).</summary>
+    public long? LastCliStart => cliStartAt;
+    /// <summary>The events size the latest cli-start logged (<see cref="TabLog.LastCliStartEvents"/>).</summary>
+    public long? LastCliStartEvents { get; private set; }
+
+    public TabLogFold Clone()
+    {
+        var copy = (TabLogFold)MemberwiseClone();
+        copy.denied = denied is null ? null : [.. denied];
+        return copy;
+    }
+
+    public void Feed(string line)
+    {
+        var parts = line.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        // A line still being written (no event yet) is ignored; the next poll reads it whole.
+        if (parts.Length < 2 || !long.TryParse(parts[0], CultureInfo.InvariantCulture, out var at)) return;
+        var values = parts.Skip(2).Select(p => p.Split('=', 2)).Where(kv => kv.Length == 2)
+            .ToDictionary(kv => kv[0], kv => kv[1]);
+        switch (parts[1])
+        {
+            case "start":
+                pid = TabLog.Int(values, "pid");
+                start = values.TryGetValue("starttime", out var s) && long.TryParse(s, CultureInfo.InvariantCulture, out var st) ? st : null;
+                break;
+            case "cli-start":
+                LastCliStartEvents = values.TryGetValue("events", out var ev)
+                    && long.TryParse(ev, NumberStyles.None, CultureInfo.InvariantCulture, out var n) ? n : null;
+                cliGeneration++;
+                cliStartAt = at; closeToken = null; cliStarted = true; rc = null; denied = null; activity = Activity.Unknown; watching = null;
+                busyAt = idleAt = inputAt = inputReadyAt = orchestraIdleAt = inputTypedAt = null; inputProtocol = 0; inputReady = inputSent = isWaiting = false; inputKind = null;
+                approvalAt = null; approvalMessage = null; focusInAt = focusOutAt = null; updatingSince = nextAt = null;
+                mirrorProtocol = 0;
+                interpreterGeneration = null;
+                break;
+            case "interpreter-cli": interpreterGeneration = values.GetValueOrDefault("generation"); break;
+            case "update-start": updatingSince = at; break;
+            case "update-end": updatingSince = null; break;
+            case "next-start": nextAt = at; break;
+            case "input-ready": inputReady = true; inputReadyAt = at; inputProtocol = TabLog.Int(values, "protocol") ?? 0; break;
+            // A key typed (bs_pty logs the key's own time) once the prompt was reported: the user is at the tab (#295).
+            case "input-typed":
+                inputTypedAt = at;
+                if (at >= approvalAt) approvalAt = null;
+                break;
+            case "input-sent":
+                inputAt = at; inputSent = true; inputKind = values.GetValueOrDefault("kind") ?? "clear";
+                if (inputKind == "orkester" && long.TryParse(values.GetValueOrDefault("idle"), out var reloadIdle)) orchestraIdleAt = reloadIdle;
+                break;
+            case "input-skipped": inputAt = at; inputSent = false; inputKind = values.GetValueOrDefault("kind"); break;
+            case "close-ready": canClose = true; break;
+            case "restart-ready": canRestart = true; break;
+            case "close-save": closeToken = values.GetValueOrDefault("token"); break;
+            case "turn-done": watching = at; break;
+            case "turn-start": watching = null; break;
+            case "busy": activity = Activity.Busy; isWaiting = false; busyAt = at; approvalAt = null; break;
+            case "idle": activity = Activity.Idle; isWaiting = false; idleAt = at; approvalAt = null; break;
+            // A claude session that started, resumed or was cleared and has run no turn since (#315, #421): idle, not "unknown", so
+            // its terminal output (claude redraws on every focus change) does not read as work. No IdleAt: auto-clear and the
+            // orchestra reload count from real turns. A start prompt's busy logged first still wins over startup/resume, while /clear
+            // (source=clear, or a ready event after "waiting") always resets an interrupted or waiting session back to Idle.
+            case "ready":
+                if (activity == Activity.Unknown || values.GetValueOrDefault("source") == "clear" || isWaiting)
+                {
+                    activity = Activity.Idle;
+                    isWaiting = false;
+                    approvalAt = null;
+                }
+                break;
+            // The turn ended but background work runs on and will start the next one (#71): still working.
+            case "waiting": activity = Activity.Busy; isWaiting = true; approvalAt = null; break;
+            // A permission prompt waits in the middle of a turn (#295): the tab is not idle, whatever came before.
+            case "approval":
+                activity = Activity.Busy; isWaiting = false; approvalAt = at; approvalMessage = TabLog.ApprovalText(values.GetValueOrDefault("msg"));
+                break;
+            case "resumed": approvalAt = null; break;
+            // The terminal's focus reports (#302), logged by bs_pty only when the focus changed.
+            case "focus-in": focusInAt = at; break;
+            case "focus-out": focusInAt = null; focusOutAt = at; break;
+            case "mirror-ready": mirrorProtocol = TabLog.Int(values, "protocol") ?? 0; break;
+            case "mirror-off": mirrorProtocol = 0; break;
+            case "cli-exit": rc = TabLog.Int(values, "rc") ?? -1; inputReady = false; approvalAt = null; focusInAt = null; updatingSince = nextAt = null; mirrorProtocol = 0; break;
+            case "exit": exited = true; focusInAt = null; updatingSince = nextAt = null; mirrorProtocol = 0; break;
+            case "denied": (denied ??= []).Add(TabLog.Decode(values.GetValueOrDefault("cmd"))); break;
+        }
+    }
+
+    public TabLog Build() =>
+        new(pid, start, cliStarted, rc, exited, denied is null ? null : [.. denied], activity, watching, closeToken, canClose, canRestart)
+        {
+            BusyAt = busyAt, IdleAt = idleAt, IsWaiting = isWaiting, InputReady = inputReady, InputAt = inputAt, InputSent = inputSent,
+            InputReadyAt = inputReadyAt, InputKind = inputKind, OrchestraIdleAt = orchestraIdleAt,
+            InputProtocol = inputProtocol, InputTypedAt = inputTypedAt,
+            ApprovalAt = approvalAt, ApprovalMessage = approvalAt is null ? null : approvalMessage,
+            FocusInAt = focusInAt, FocusOutAt = focusOutAt, CliStartAt = cliStartAt, UpdatingSince = updatingSince, NextAt = nextAt,
+            MirrorProtocol = mirrorProtocol, CliGeneration = cliGeneration, InterpreterGeneration = interpreterGeneration,
+        };
 }
 
 /// <summary>
@@ -1657,12 +1685,128 @@ for line in sys.stdin:
 
     public TabLog? ReadLog(string id)
     {
-        try
-        {
-            var path = Path.Combine(Directory, id + ".log");
-            return File.Exists(path) ? TabLog.Parse(File.ReadAllText(path)) : null;
-        }
+        try { return ReadLogState(id)?.Log; }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
+    }
+
+    /// <summary>A tab log as parsed (#495), with what <see cref="ReadChannel"/> needs from it.</summary>
+    internal sealed record LogState(TabLog Log, long? LastCliStart, long? LastCliStartEvents);
+
+    /// <summary>
+    /// The parse of one tab log (#495): the complete lines folded so far (up to <see cref="Offset"/> bytes), the file's first bytes
+    /// to notice a replaced file, and the last answer with the length and write time it was read at.
+    /// </summary>
+    private sealed class LogCache
+    {
+        public readonly Lock Gate = new();
+        public long Length = -1;
+        public DateTime WriteTime;
+        public long Offset;
+        public byte[] Head = [];
+        public TabLogFold Fold = new();
+        public LogState? Answer;
+
+        public void Reset()
+        {
+            Length = -1;
+            Offset = 0;
+            Head = [];
+            Fold = new();
+            Answer = null;
+        }
+    }
+
+    private const int LogHeadBytes = 256;
+    private const int MaxCachedLogs = 256;
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, LogCache> _logs = new(StringComparer.Ordinal);
+    private int _logReads;
+    /// <summary>How many times a tab log's bytes were read (#495); tests count it.</summary>
+    internal int LogReads => Volatile.Read(ref _logReads);
+
+    /// <summary>
+    /// Reads tab <paramref name="id"/>'s log, or null when there is none (#495). A log of the same length and write time as at the
+    /// last read is not read again, and appended lines are parsed on top of the earlier ones: the answer is the same as
+    /// <see cref="TabLog.Parse"/> of the whole file. A shorter file or one whose first bytes changed (replaced) is read from the
+    /// start. Shared by the status poll, the channel read and the terminal view, from any thread.
+    /// </summary>
+    internal LogState? ReadLogState(string id)
+    {
+        var path = Path.Combine(Directory, id + ".log");
+        var info = new FileInfo(path);
+        if (!info.Exists)
+        {
+            _logs.TryRemove(id, out _);
+            return null;
+        }
+        if (_logs.Count >= MaxCachedLogs && !_logs.ContainsKey(id)) _logs.Clear();
+        var cache = _logs.GetOrAdd(id, _ => new LogCache());
+        lock (cache.Gate)
+        {
+            if (cache.Answer is { } known && info.Length == cache.Length && info.LastWriteTimeUtc == cache.WriteTime) return known;
+            try
+            {
+                cache.Answer = ReadAppended(cache, path);
+                cache.Length = info.Length;
+                cache.WriteTime = info.LastWriteTimeUtc;
+                return cache.Answer;
+            }
+            catch
+            {
+                cache.Reset();
+                throw;
+            }
+        }
+    }
+
+    private LogState ReadAppended(LogCache cache, string path)
+    {
+        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        Interlocked.Increment(ref _logReads);
+        var length = stream.Length;
+        if (cache.Offset > 0 && (length < cache.Offset || !StartsWith(stream, cache.Head))) cache.Reset();
+        var from = cache.Offset;
+        stream.Position = from;
+        var bytes = new byte[length - from];
+        stream.ReadExactly(bytes);
+        var data = bytes.AsSpan();
+        if (from == 0)
+        {
+            cache.Head = data[..(int)Math.Min(LogHeadBytes, data.Length)].ToArray();
+            // File.ReadAllText, which the full parse used, drops a UTF-8 byte order mark.
+            if (data.StartsWith((ReadOnlySpan<byte>)[0xEF, 0xBB, 0xBF]))
+            {
+                data = data[3..];
+                cache.Offset = 3;
+            }
+        }
+        else if (cache.Head.Length < LogHeadBytes && length > cache.Head.Length)
+        {
+            // The head grows with a short file, so a replaced file is still noticed by its first line.
+            stream.Position = 0;
+            var head = new byte[(int)Math.Min(LogHeadBytes, length)];
+            stream.ReadExactly(head);
+            cache.Head = head;
+        }
+        // Only complete lines join the fold: a partial last line is parsed into this answer only and read again next time.
+        var complete = data.LastIndexOf((byte)'\n') + 1;
+        foreach (var line in System.Text.Encoding.UTF8.GetString(data[..complete]).Split('\n')) cache.Fold.Feed(line);
+        cache.Offset += complete;
+        var fold = cache.Fold;
+        if (complete < data.Length)
+        {
+            fold = fold.Clone();
+            fold.Feed(System.Text.Encoding.UTF8.GetString(data[complete..]));
+        }
+        return new LogState(fold.Build(), fold.LastCliStart, fold.LastCliStartEvents);
+    }
+
+    private static bool StartsWith(FileStream stream, byte[] head)
+    {
+        if (head.Length == 0) return true;
+        stream.Position = 0;
+        var now = new byte[head.Length];
+        stream.ReadExactly(now);
+        return now.AsSpan().SequenceEqual(head);
     }
 
     /// <summary>
@@ -1675,17 +1819,17 @@ for line in sys.stdin:
         {
             var path = Path.Combine(Directory, TabChannel.EventsFile(id));
             if (!File.Exists(path)) return TabChannelState.Empty;
-            var log = Path.Combine(Directory, id + ".log");
-            var text = File.Exists(log) ? File.ReadAllText(log) : null;
+            // The parsed log the status poll read too (#495), not a second read and parse of the whole file.
+            var log = ReadLogState(id);
             var answers = Path.Combine(Directory, TabChannel.AnswersDirectory(id));
             TabAnswer? Answer(string q) => TabChannel.ReadAnswer(Path.Combine(answers, q));
             var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
             // The current CLI's events are those after the file's size at its cli-start (#288): clock-free, since a step of the
             // wall clock can stamp them before the cli-start. A log from an older tab-lib.sh, or a file that is shorter now
             // than then (replaced), falls back to comparing the times.
-            if (text is not null && TabLog.LastCliStartEvents(text) is { } offset && new FileInfo(path).Length >= offset)
+            if (log?.LastCliStartEvents is { } offset && new FileInfo(path).Length >= offset)
                 return TabChannel.Parse(TabChannel.ReadTail(path, from: offset), null, Answer, now);
-            return TabChannel.Parse(TabChannel.ReadTail(path), text is null ? null : TabLog.LastCliStart(text), Answer, now);
+            return TabChannel.Parse(TabChannel.ReadTail(path), log?.LastCliStart, Answer, now);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return TabChannelState.Empty; }
     }
