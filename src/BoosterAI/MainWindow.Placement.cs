@@ -13,7 +13,8 @@ public partial class MainWindow
     private WindowState? _pendingVisibleMode;
     private bool _placingWindow, _placementOpened, _placementCaptureQueued;
 
-    private WindowState RememberedMode => _rememberedSize?.Maximized == true ? WindowState.Maximized : WindowState.Normal;
+    private WindowState RememberedReturnMode => _rememberedSize?.Maximized == true ? WindowState.Maximized : WindowState.Normal;
+    private WindowState RememberedMode => _rememberedSize?.FullScreen == true ? WindowState.FullScreen : RememberedReturnMode;
 
     private bool CanRememberPlacement =>
         _placementOpened && !_placingWindow && _pendingVisibleMode is null && IsVisible && _rememberedSize is not null;
@@ -25,7 +26,8 @@ public partial class MainWindow
         _rememberedSize = MainWindowSize.Read(_placementFile);
         _pendingVisibleMode = RememberedMode;
         ApplyRememberedBounds();
-        if (!_startInBackground) WindowState = RememberedMode;
+        // The native window needs its underlying position and return mode before it can enter full screen.
+        if (!_startInBackground) WindowState = RememberedReturnMode;
 
         _placementSave = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
         _placementSave.Tick += (_, _) => FlushRememberedPlacement();
@@ -69,9 +71,27 @@ public partial class MainWindow
 
     private void ApplyVisibleMode(WindowState target)
     {
-        if (WindowState == WindowState.Normal && target != WindowState.FullScreen) ApplyRememberedBounds();
-        WindowState = target;
-        if (target == WindowState.FullScreen) _stateBeforeFullScreen = RememberedMode;
+        if (target != WindowState.FullScreen)
+        {
+            if (WindowState == WindowState.Normal) ApplyRememberedBounds();
+            WindowState = target;
+            return;
+        }
+
+        if (WindowState != WindowState.FullScreen)
+        {
+            if (WindowState != RememberedReturnMode || WindowState == WindowState.Normal)
+            {
+                // A minimized native window can have an off-screen rectangle. Place its normal window first
+                // so the platform picks the same monitor for full screen and keeps a usable restore rectangle.
+                WindowState = WindowState.Normal;
+                ApplyRememberedBounds();
+                UpdateLayout();
+                WindowState = RememberedReturnMode;
+            }
+            WindowState = WindowState.FullScreen;
+        }
+        _stateBeforeFullScreen = RememberedReturnMode;
     }
 
     private void OnPlacementStateChanged(object? sender, AvaloniaPropertyChangedEventArgs e)
@@ -95,9 +115,28 @@ public partial class MainWindow
             return;
         }
 
-        if (!CanRememberPlacement || state == WindowState.FullScreen) return;
-        _rememberedSize = _rememberedSize! with { Maximized = state == WindowState.Maximized };
-        if (state == WindowState.Normal) QueueNormalPlacement();
+        // Leaving native full screen on the way to minimizing can briefly report Normal or Maximized.
+        // Keep full screen until the resulting visible mode has settled.
+        if (state != WindowState.FullScreen && _rememberedSize?.FullScreen == true)
+            Dispatcher.UIThread.Post(RememberVisibleMode, DispatcherPriority.Send);
+        else RememberVisibleMode();
+    }
+
+    private void ObserveVisibleMode()
+    {
+        var fullScreen = WindowState == WindowState.FullScreen;
+        _rememberedSize = _rememberedSize! with
+        {
+            FullScreen = fullScreen,
+            Maximized = (fullScreen ? _stateBeforeFullScreen : WindowState) == WindowState.Maximized,
+        };
+    }
+
+    private void RememberVisibleMode()
+    {
+        if (!CanRememberPlacement || WindowState == WindowState.Minimized) return;
+        ObserveVisibleMode();
+        if (WindowState == WindowState.Normal) QueueNormalPlacement();
         SchedulePlacementSave();
     }
 
@@ -133,6 +172,7 @@ public partial class MainWindow
     {
         _placementSave?.Stop();
         if (_placementFile is not { } file) return;
+        if (CanRememberPlacement && WindowState != WindowState.Minimized) ObserveVisibleMode();
         CaptureNormalPlacement();
         _rememberedSize?.Save(file);
     }
@@ -142,7 +182,7 @@ public partial class MainWindow
         if (CanRememberPlacement && WindowState != WindowState.Minimized)
         {
             FlushRememberedPlacement();
-            _pendingVisibleMode = WindowState is WindowState.FullScreen ? WindowState.FullScreen : RememberedMode;
+            _pendingVisibleMode = RememberedMode;
         }
         base.Hide();
     }
@@ -156,7 +196,12 @@ public partial class MainWindow
             if (_rememberedSize is not null)
             {
                 _pendingVisibleMode ??= _wasFullScreenBeforeMinimize ? WindowState.FullScreen : RememberedMode;
-                ApplyVisibleMode(_pendingVisibleMode.Value);
+                if (_pendingVisibleMode != WindowState.FullScreen) ApplyVisibleMode(_pendingVisibleMode.Value);
+                else if (!IsVisible && WindowState != WindowState.FullScreen)
+                {
+                    WindowState = WindowState.Normal;
+                    ApplyRememberedBounds();
+                }
             }
             else if (WindowState == WindowState.Minimized) RestoreSizeState();
             Show();

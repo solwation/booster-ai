@@ -158,8 +158,10 @@ public sealed class TrayRestoreTests : IDisposable
         finally { window.Close(); }
     });
 
-    [Fact]
-    public void FullScreenRemainsTransientAcrossAHiddenRestore() => UiSession.Run(() =>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void FullScreenAndItsReturnModeSurviveAHiddenRestore(bool minimizeFirst) => UiSession.Run(() =>
     {
         var file = Path.Combine(_root, "main-window.json");
         var window = CreateWindow();
@@ -170,14 +172,109 @@ public sealed class TrayRestoreTests : IDisposable
             window.RememberSize(file);
             window.Show();
             window.WindowState = WindowState.FullScreen;
-            window.WindowState = WindowState.Minimized;
+            if (minimizeFirst) window.WindowState = WindowState.Minimized;
             window.Hide();
+            Assert.Equal(saved with { FullScreen = true }, MainWindowSize.Read(file));
             window.WindowState = WindowState.Normal;
             App.Restore(window);
 
             Assert.Equal(WindowState.FullScreen, window.WindowState);
             Assert.Equal(WindowState.Maximized, window.StateBeforeFullScreen);
+            Assert.Equal(saved with { FullScreen = true }, MainWindowSize.Read(file));
+        }
+        finally { window.Close(); }
+    });
+
+    [Theory]
+    [InlineData(WindowState.Normal, false, false)]
+    [InlineData(WindowState.Normal, true, false)]
+    [InlineData(WindowState.Normal, true, true)]
+    [InlineData(WindowState.Maximized, false, false)]
+    [InlineData(WindowState.Maximized, true, false)]
+    [InlineData(WindowState.Maximized, true, true)]
+    public void SavedFullScreenRestoresAfterOrdinaryOrBackgroundStartup(WindowState returnMode, bool background, bool hide) => UiSession.Run(() =>
+    {
+        var file = Path.Combine(_root, "main-window.json");
+        var window = CreateWindow(background);
+        var saved = SavedPlacement(window, returnMode == WindowState.Maximized) with { FullScreen = true };
+        saved.Save(file);
+        try
+        {
+            window.RememberSize(file);
+            // Simulate an initial platform show hint that normalizes the requested window mode.
+            var first = true;
+            window.AddHandler(Window.WindowOpenedEvent, (_, _) =>
+            {
+                if (!first) return;
+                first = false;
+                window.WindowState = WindowState.Normal;
+            });
+            window.Show();
+
+            if (background)
+            {
+                Assert.False(window.ShowActivated);
+                Assert.Equal(WindowState.Minimized, window.WindowState);
+                if (hide)
+                {
+                    window.Hide();
+                    window.WindowState = WindowState.Normal;
+                }
+                Assert.Equal(!hide, window.IsVisible);
+                Assert.Equal(saved, MainWindowSize.Read(file));
+                Assert.True(App.RestoreWindowFromSystemCommand(window, 0x0112, 0xF120)); // WM_SYSCOMMAND / SC_RESTORE
+            }
+
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(window.IsVisible);
+            Assert.Equal(WindowState.FullScreen, window.WindowState);
+            Assert.Equal(returnMode, window.StateBeforeFullScreen);
             Assert.Equal(saved, MainWindowSize.Read(file));
+
+            // A platform's full-screen client dimensions must not become the next normal rectangle.
+            window.Width = 1750;
+            window.Height = 900;
+            window.UpdateLayout();
+            Dispatcher.UIThread.RunJobs();
+            window.ToggleFullScreen();
+            Dispatcher.UIThread.RunJobs();
+
+            Assert.Equal(returnMode, window.WindowState);
+            Assert.Equal(new PixelPoint(saved.X!.Value, saved.Y!.Value), window.Position);
+            if (returnMode == WindowState.Normal)
+            {
+                Assert.Equal(saved.Width, window.ClientSize.Width);
+                Assert.Equal(saved.Height, window.ClientSize.Height);
+            }
+        }
+        finally { window.Close(); }
+        Assert.Equal(saved with { FullScreen = false }, MainWindowSize.Read(file));
+    });
+
+    [Fact]
+    public void TemporaryNormalModeBeforeMinimizationDoesNotClearFullScreen() => UiSession.Run(() =>
+    {
+        var file = Path.Combine(_root, "main-window.json");
+        var window = CreateWindow();
+        var saved = SavedPlacement(window, maximized: true);
+        saved.Save(file);
+        try
+        {
+            window.RememberSize(file);
+            window.Show();
+            window.ToggleFullScreen();
+
+            // Some native transitions briefly leave full screen before the minimize notification arrives.
+            window.WindowState = WindowState.Normal;
+            window.WindowState = WindowState.Minimized;
+            Dispatcher.UIThread.RunJobs();
+
+            Assert.Equal(saved with { FullScreen = true }, MainWindowSize.Read(file));
+            // Exercise a native restore that bypasses the system-command hook.
+            window.WindowState = WindowState.Normal;
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(WindowState.FullScreen, window.WindowState);
+            Assert.Equal(WindowState.Maximized, window.StateBeforeFullScreen);
         }
         finally { window.Close(); }
     });

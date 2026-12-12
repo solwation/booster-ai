@@ -4,11 +4,11 @@ using System.Text.Json.Serialization;
 namespace BoosterAI;
 
 /// <summary>
-/// Normal client size in device-independent pixels, the maximized flag and the normal top-left (physical pixels) with the
-/// screen it was on; minimizing never replaces them. Files from before the position was saved have X, Y and Screen null.
+/// Normal client size in device-independent pixels and the normal top-left in physical pixels, with its screen.
+/// FullScreen records the visible mode separately from Maximized, which is the mode to return to when leaving full screen.
 /// </summary>
 internal sealed record MainWindowSize(double Width = 1100, double Height = 560, bool Maximized = false,
-    int? X = null, int? Y = null, ScreenArea? Screen = null)
+    int? X = null, int? Y = null, ScreenArea? Screen = null, bool FullScreen = false)
 {
     internal bool Valid => double.IsFinite(Width) && double.IsFinite(Height)
         && Width >= 900 && Height >= 380 && Width <= 100000 && Height <= 100000;

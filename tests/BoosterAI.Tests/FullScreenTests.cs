@@ -418,6 +418,7 @@ public sealed class FullScreenUiTests : IDisposable
         Assert.Equal(1240, savedAfter.Width);
         Assert.Equal(720, savedAfter.Height);
         Assert.Equal(initiallyMaximized, savedAfter.Maximized);
+        Assert.True(savedAfter.FullScreen);
     }
 
     [Theory]

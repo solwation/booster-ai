@@ -286,8 +286,11 @@ public sealed class UpdateProgressTests : IDisposable
         Assert.False(await vm.InstallAsync()); // busy: a second click does nothing
     }
 
-    [Fact]
-    public async Task MainWindowUpdateFlushesPlacementBeforeStartingHelper()
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task MainWindowUpdateFlushesPlacementBeforeStartingHelper(bool fullScreen, bool minimized)
     {
         var config = ConfigStore.PathOnDisk;
         ConfigStore.UseFile(Path.Combine(_root, "config.json"));
@@ -312,12 +315,15 @@ public sealed class UpdateProgressTests : IDisposable
                 steps.GetMarkerFile = () =>
                 {
                     window.WindowState = Avalonia.Controls.WindowState.Maximized;
+                    if (fullScreen) window.ToggleFullScreen();
+                    if (minimized) window.WindowState = Avalonia.Controls.WindowState.Minimized;
                     return Path.Combine(_root, UpdateMarker.FileName);
                 };
                 return window.InstallAvailableAppUpdateAsync();
             }));
             Assert.NotNull(atLaunch);
             Assert.True(atLaunch.Maximized);
+            Assert.Equal(fullScreen, atLaunch.FullScreen);
             Assert.Equal(saved.Width, atLaunch.Width);
             Assert.Equal(saved.Height, atLaunch.Height);
         }

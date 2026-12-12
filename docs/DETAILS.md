@@ -838,21 +838,24 @@ and reaped. On quitting BoosterAI the periodic correction stops; startup resumes
 
 ### BoosterAI window size
 
-The main window remembers its normal client size (device-independent pixels) and
-maximized state in `main-window.json` next to `config.json`. Resize/state changes
+The main window remembers its normal client size (device-independent pixels),
+whether to return to a maximized window and whether it was in full screen in
+`main-window.json` next to `config.json`. Older files without the full-screen flag
+open in their saved normal or maximized mode. Resize/state changes
 are saved after 250 ms. Minimizing, hiding, closing and launching the update
 helper flush the placement immediately. Startup applies the saved placement
 before recording changes. Background startup stays minimized or tray-hidden
-without activation. Showing it applies the remembered normal or maximized state,
-including when Windows requests a restore from the taskbar. Ordinary startup applies
-that state on the first show. Sizes are constrained to the window's screen's
+without activation. Showing it applies the remembered normal, maximized or full-screen
+mode, including when Windows requests a restore from the taskbar. Ordinary startup applies
+that mode on the first show. Sizes are constrained to the window's screen's
 working area and the existing minimum window size. Missing, damaged or invalid
 state falls back to 1100 × 560. The normal window's top-left (physical pixels) is saved
 too, with the bounds, working area and scaling of its screen (#318), as extra fields:
 older files without them load and keep the OS-chosen position. Maximized windows reopen
 on the monitor of the saved normal rectangle and still restore to it. Moving a
-maximized window to another display does not update that normal rectangle. A snapped
-window comes back as the same rectangle. The placement is decided by the pure
+maximized window to another display does not update that normal rectangle. A saved
+full-screen window also opens on the normal rectangle's monitor. A snapped window
+comes back as the same rectangle. The placement is decided by the pure
 `WindowPlacement.Decide`: the screen is matched by its bounds; if it is gone the window is
 centred on the primary screen; the offset follows a changed scaling; a frame reaching
 more than 16 px outside the working area is pulled inside it, so the title bar is
@@ -864,11 +867,11 @@ windows do not load or save this state; a custom config keeps its own adjacent f
 Background startup hides the main window only on its first opening. Later tray
 or menu activation keeps it visible; minimizing it again still returns it to the tray.
 On Windows, a system restore command for the tray-hidden window uses the same
-activation path and restores its remembered normal or maximized state.
+activation path and restores its remembered visible mode.
 
 ### Borderless full screen
 
-Pressing **F11** (unmodified) toggles borderless full screen (`WindowState.FullScreen`, no title bar) from anywhere in the main window — on the main page, in the [usage detail view](#usage-detail-view), in the 1-pane or multi-pane [terminal view](#terminal-view-in-boosterai) and while status, question or terminal flyouts are open (#404). In the terminal view, unmodified F11 is never sent to the agent (Shift/Ctrl/Alt+F11 still reach the agent), and entering or leaving full screen updates both multi-pane layout fit and owned CLI grid sizes automatically. Leaving full screen restores the prior Normal or Maximized state (never stuck in Minimized), and minimizing while in full screen restores full screen when the window comes back from the taskbar or tray. Full screen never overwrites the remembered normal size, position or maximized flag in `main-window.json`.
+Pressing **F11** (unmodified) toggles borderless full screen (`WindowState.FullScreen`, no title bar) from anywhere in the main window — on the main page, in the [usage detail view](#usage-detail-view), in the 1-pane or multi-pane [terminal view](#terminal-view-in-boosterai) and while status, question or terminal flyouts are open (#404). In the terminal view, unmodified F11 is never sent to the agent (Shift/Ctrl/Alt+F11 still reach the agent), and entering or leaving full screen updates both multi-pane layout fit and owned CLI grid sizes automatically. Leaving full screen restores the prior normal or maximized state. Full screen is remembered after minimizing or hiding and across app restarts and updates (#522). When opened from disk, BoosterAI applies the saved placement and screen fallback before entering full screen. The saved normal size and position remain available when leaving full screen.
 
 **Mouse toggle.** On Windows in normal and maximized states, the main window uses an unscaled 32 px extended title bar (outside the window zoom transform so it stays aligned with Windows' native caption buttons at every zoom level, preserving native drag-to-move, double-click maximize and Snap Layouts) with a **Full screen (F11)** icon button immediately left of the native Minimize/Maximize/Close buttons. Entering full screen hides that title bar completely so full screen is truly borderless. In full screen on every platform — and in normal/maximized mode on Linux, where the OS title bar is not extended — a compact icon button (expand to enter, compress to exit) appears at the top right of the main page header (beside *Settings*), the terminal view top bar (beside *Layout*) and the usage detail view top bar.
 
