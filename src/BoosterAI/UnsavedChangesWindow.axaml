@@ -22,7 +22,7 @@
     <TextBlock Classes="muted" TextWrapping="Wrap" LineHeight="20" Text="{local:T unsaved.invalid}" IsVisible="{Binding HasInvalid}" />
     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="10" Margin="0,6,0,0">
       <Button Content="{local:T cancel}" Click="OnCancel" IsCancel="True" IsDefault="True" Padding="18,8" />
-      <Button Content="{local:T unsaved.discard}" Click="OnDiscard" Padding="18,8" />
+      <Button Classes="danger" Content="{local:T unsaved.discard}" Click="OnDiscard" Padding="18,8" />
       <Button Classes="primary" Content="{local:T unsaved.save}" Click="OnSave" IsEnabled="{Binding CanSaveAny}" Padding="18,8" />
     </StackPanel>
   </StackPanel>

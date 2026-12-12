@@ -34,7 +34,8 @@
                TextTrimming="CharacterEllipsis" Foreground="{DynamicResource TextBrush}" ToolTip.Tip="{Binding DetailPath}" />
     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="10" Margin="0,6,0,0">
       <Button Content="{Binding CancelText}" Click="OnCancel" IsCancel="True" IsDefault="True" Padding="18,8" />
-      <Button Classes="primary" Click="OnConfirm" Padding="18,8" Content="{Binding Button}" />
+      <!-- Irreversible or permission-widening confirms use the danger style (#490); the rest keep primary. -->
+      <Button x:Name="ConfirmButton" Classes="primary" Click="OnConfirm" Padding="18,8" Content="{Binding Button}" />
     </StackPanel>
   </StackPanel>
 </Window>
