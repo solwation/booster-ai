@@ -1,20 +1,22 @@
-version: 0.97.0
-previous: v0.96.0
-sv: Huvudfönstret minns maximeringen efter uppdatering och orkestern får verifierade kvotsignaler.
-en: The main window remembers its maximized state after updates, and the orchestra gets verified quota signals.
+version: 0.98.0
+previous: v0.97.0
+sv: Se indata och utdata som linjer eller staplar, med synkad hovring och alltid synlig kvothistorik.
+en: View input and output as lines or bars, with linked hover markers and always-visible quota history.
 
-feature: 318
-title.sv: Fönsterläget kommer tillbaka efter uppdatering
-title.en: Window placement returns after updates
-howto.sv: BoosterAI öppnar huvudfönstret med den sparade placeringen och normalt eller maximerat läge. Det gäller även när ett fönster först har startats i bakgrunden.
-howto.en: BoosterAI restores the main window’s saved placement and normal or maximized mode. This also applies when startup first puts the window in the background.
-docs: DETAILS.md#boosterai-window-size
+feature: 519
+title.sv: Linjer och staplar i användningsstatistiken
+title.en: Lines and bars in usage statistics
+howto.sv: Öppna användningsstatistiken från agentens kontokort. Indata och utdata visas som separata linjer. Välj Staplar för att se båda i samma stapel. Kontots kvothistorik ligger under tokengrafen.
+howto.en: Open Usage statistics from the agent’s account card. Input and output appear as separate lines. Choose Bars to see both in a stacked bar. Account quota history is below the token chart.
+image.sv: releases/0.98.0/statistics-sv.png
+image.en: releases/0.98.0/statistics-en.png
+docs: DETAILS.md#account-usage-statistics
+topic: account-usage-statistics
 
-feature: 515
-title.sv: Kvotsignaler för orkestern
-title.en: Quota signals for the orchestra
-howto.sv: När kvoten närmar sig gränsen kan agenten få en sparuppmaning. Orkesterns värdadapter kan läsa bekräftade stopp och verifierad återhämtning i den lokala kvotjournalen.
-howto.en: An agent can receive a checkpoint reminder as its quota runs low. The orchestra’s host adapter can read confirmed pauses and verified recovery from the local quota journal.
-image.sv: releases/0.97.0/quota-checkpoint-sv.png
-image.en: releases/0.97.0/quota-checkpoint-en.png
-docs: DETAILS.md#quota-lifecycle
+feature: 518
+title.sv: Samma tidpunkt markeras i flera grafer
+title.en: The same timestamp is marked across charts
+howto.sv: Peka i en graf så markeras samma tidpunkt i de andra synliga grafer som har mätvärden där. Läs av värdena i grafen du pekar på.
+howto.en: Point at a chart to highlight the same timestamp in the other visible charts that have a reading there. Read values in the chart you are pointing at.
+image.en: releases/0.98.0/linked-resources-en.png
+docs: DETAILS.md#usage-detail-view
