@@ -1,11 +1,4 @@
-version: 0.94.0
-previous: v0.93.0
-sv: Klick i terminalrutan når agenten när den använder musen, till exempel × i Claude Codes ändringspanel, och skalrutor stannar inte bakom användningssidan.
-en: Clicks in a terminal pane reach the agent when it uses the mouse, such as × in Claude Code's changes pane, and pane shells no longer stall behind the usage page.
-
-feature: 484
-title.sv: Klick går fram till agenten i terminalrutan
-title.en: Clicks reach the agent in a terminal pane
-howto.sv: När agenten använder musen går klick och dragningar i terminalrutan till den, så att du till exempel kan stänga Claude Codes ändringspanel med ×. Håll Shift och dra för att markera text; Ctrl+klick öppnar länkar och högerklick klistrar in som förut.
-howto.en: When the agent uses the mouse, clicks and drags in a terminal pane go to it, so you can for example close Claude Code's changes pane with ×. Hold Shift and drag to select text; Ctrl+click opens links and right click pastes as before.
-docs: DETAILS.md#terminal-view-in-boosterai
+version: 0.94.1
+previous: v0.94.0
+sv: Startsidans modellmätare visar dagens förbrukning bara som ett färgat segment i mätaren; texten ”idag +N %” under den är borta.
+en: The start page's model gauges show today's usage only as a coloured segment in the meter; the "today +N%" text under it is gone.
