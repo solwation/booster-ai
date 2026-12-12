@@ -12,6 +12,7 @@ using Xunit;
 public class SettingsEscapeTests : IDisposable
 {
     private readonly string _root = Directory.CreateTempSubdirectory("booster-esc-").FullName;
+    private readonly string _language = Loc.Language;
 
     public SettingsEscapeTests()
     {
@@ -21,6 +22,7 @@ public class SettingsEscapeTests : IDisposable
 
     public void Dispose()
     {
+        Loc.Use(_language);
         WslConfigFile.UseCustomPath(null);
         TestFolder.Delete(_root);
     }
