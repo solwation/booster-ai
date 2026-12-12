@@ -12,6 +12,9 @@ public class NotifierQueueTests : IDisposable
     private readonly Action<string, string, bool> _post = Notifier.Post;
     private readonly Func<bool> _register = Notifier.RegisterWrite;
 
+    // The test runner waits for earlier tests, but their queued notifications can still be running.
+    public NotifierQueueTests() => Assert.True(Notifier.WaitIdle());
+
     public void Dispose()
     {
         Assert.True(Notifier.WaitIdle());
