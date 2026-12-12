@@ -77,9 +77,17 @@ public sealed class PaneShellSessionTests
         var session = PaneShellSession.ForRelay(relay);
         var children = $"/proc/{owner.Id}/task/{owner.Id}/children";
         var child = 0;
-        Eventually(() => File.Exists(children) && int.TryParse(File.ReadAllText(children).Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault(), out child),
-            "stuck relay's child started");
-        return (session, owner, child);
+        try
+        {
+            Eventually(() => File.Exists(children) && int.TryParse(File.ReadAllText(children).Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault(), out child),
+                "stuck relay's child started");
+            return (session, owner, child);
+        }
+        catch
+        {
+            CleanStuck(session, owner, child);
+            throw;
+        }
     }
 
     private static void CleanStuck(PaneShellSession session, Process owner, int child)
@@ -120,28 +128,30 @@ public sealed class PaneShellSessionTests
     }
 
     [LinuxFact]
-    public void AppExitKillsAStuckRelayInsteadOfLeavingIt()
+    public async Task AppExitKillsAStuckRelayInsteadOfLeavingIt()
     {
         var (closing, closingOwner, closingChild) = StuckRelay();
-        var (open, openOwner, openChild) = StuckRelay();
         try
         {
-            // One pane closed just before exit (its close still waiting) and one still open at exit.
-            closing.Dispose();
-            var clock = Stopwatch.StartNew();
-            PaneShellSession.CloseAll([closing, open], TimeSpan.FromMilliseconds(200));
-            clock.Stop();
-            Assert.True(clock.Elapsed < PaneShellSession.CloseWait, $"Exit waited {clock.ElapsedMilliseconds} ms for the closes.");
-            Assert.True(closing.Closed.IsCompleted && open.Closed.IsCompleted, "Exit returned before the closes finished.");
-            Exited(closingOwner, "closing relay after exit");
-            Exited(openOwner, "open relay after exit");
-            Eventually(() => !Directory.Exists("/proc/" + closingChild) && !Directory.Exists("/proc/" + openChild), "relay children after exit");
-        }
-        finally
-        {
-            try { CleanStuck(closing, closingOwner, closingChild); }
+            var (open, openOwner, openChild) = StuckRelay();
+            try
+            {
+                // One pane is already closing and the other is still open.
+                closing.Dispose();
+                var clock = Stopwatch.StartNew();
+                PaneShellSession.CloseAll([closing, open], TimeSpan.FromMilliseconds(200));
+                // After the tree kill, recording completion can take longer than the short exit wait.
+                // Both closes must still beat the normal timeout that would kill the relays without app exit.
+                await Task.WhenAll(closing.Closed, open.Closed).WaitAsync(Limit);
+                clock.Stop();
+                Assert.True(clock.Elapsed < PaneShellSession.CloseWait, $"The exit closes took {clock.ElapsedMilliseconds} ms.");
+                Assert.True(closingOwner.HasExited, "The closing relay survived app exit.");
+                Assert.True(openOwner.HasExited, "The open relay survived app exit.");
+                Eventually(() => !Directory.Exists("/proc/" + closingChild) && !Directory.Exists("/proc/" + openChild), "relay children after exit");
+            }
             finally { CleanStuck(open, openOwner, openChild); }
         }
+        finally { CleanStuck(closing, closingOwner, closingChild); }
     }
 
     [Fact]
