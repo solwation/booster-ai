@@ -373,19 +373,25 @@ public sealed partial class MainViewModel
 
     internal void SetupRowsChanged() => Setup.RowsChanged(Tabs.Select(t => t.Llm));
 
-    /// <summary>Activation and opening AI agents share the same quiet, throttled check.</summary>
-    public void SetupWindowActive() => RequestSetupCheck(onlyIfStale: true);
-    public void SetupAgentsOpened() => RequestSetupCheck(onlyIfStale: true);
+    /// <summary>How long a result stays fresh for activation and opening AI agents: the check starts about a dozen shell processes (#494).</summary>
+    internal static readonly TimeSpan SetupFreshFor = TimeSpan.FromMinutes(10);
+
+    /// <summary>Opening the Agents tab is explicit navigation (there is no "check again" button), so it keeps the shorter limit.</summary>
+    internal static readonly TimeSpan SetupFreshForAgentsTab = TimeSpan.FromSeconds(30);
+
+    /// <summary>Activation is a quiet, throttled check (10 minutes); opening AI agents accepts a result up to 30 s old.</summary>
+    public void SetupWindowActive() => RequestSetupCheck(onlyIfStale: true, SetupFreshFor);
+    public void SetupAgentsOpened() => RequestSetupCheck(onlyIfStale: true, SetupFreshForAgentsTab);
 
     /// <summary>Explicit lifecycle checks (startup, changed environment and installation) bypass the age limit.</summary>
-    public void CheckSetup() => RequestSetupCheck(onlyIfStale: false);
+    public void CheckSetup() => RequestSetupCheck(onlyIfStale: false, TimeSpan.Zero);
 
-    private void RequestSetupCheck(bool onlyIfStale)
+    private void RequestSetupCheck(bool onlyIfStale, TimeSpan freshFor)
     {
         if (!_setupEnabled) return;
         // An explicit check during a running one must not be lost (#176): queue exactly one more; throttled calls are dropped.
         if (_setupRunning) { if (!onlyIfStale) _setupPending = true; return; }
-        if (onlyIfStale && _lastSetupDistro == _cfg.WslDistro && SetupUtcNow() - _lastSetupCheck < TimeSpan.FromSeconds(30)) return;
+        if (onlyIfStale && _lastSetupDistro == _cfg.WslDistro && SetupUtcNow() - _lastSetupCheck < freshFor) return;
         _setupRunning = true;
         _lastSetupCheck = SetupUtcNow();
         _lastSetupDistro = _cfg.WslDistro;
