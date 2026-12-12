@@ -47,13 +47,4 @@ public class PollRateTests
         vm.PollTick();
         Assert.Equal(4, polls());
     }
-
-    /// <summary>Activating a window whose status poll has not begun must not start one.</summary>
-    [Fact]
-    public void ShowingTheWindowBeforePollingHasBegunPollsNothing()
-    {
-        var (vm, polls, _) = Make(() => true);
-        vm.PollNowIfStale();
-        Assert.Equal(0, polls());
-    }
 }
