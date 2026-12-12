@@ -217,7 +217,7 @@ public sealed class ModelGaugeTests : IDisposable
         Assert.False(vm.HasModelGauges);
 
         vm.ShowSampleLimitsForAll();
-        Dispatcher.UIThread.RunJobs();
+        vm.RefreshModelGauges();
         Assert.Equal(["claude", "codex", "agy"], vm.ModelGaugeItems.Select(b => b.Agent));
         Assert.Equal(["5 h,Vecka,Fable", "5 h,Vecka", "5 h,Vecka"], vm.ModelGaugeItems.Select(Labels));
         Assert.Equal("agy", vm.ModelGaugeItems.Single(b => b.Highlight).Agent);
