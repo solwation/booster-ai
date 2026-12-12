@@ -53,7 +53,8 @@ public sealed class MonthlyCreditsTests : IDisposable
     {
         // Missing or null: the plans that have none (the user's today); the resets are read as before.
         var plain = CodexResets.ParseApp(Read("""{"rateLimits":{"primary":{"usedPercent":48}},"rateLimitResetCredits":{"availableCount":2}}"""));
-        Assert.Equal(new CodexAppRead(new ResetCredits(2, false), null), plain);
+        Assert.Equal(new ResetCredits(2, false), plain.Resets);
+        Assert.Null(plain.Monthly);
         Assert.Null(CodexResets.ParseMonthly(WithLimit("null")));
         Assert.Null(CodexResets.ParseMonthly(Read("""{"rateLimits":null}""")));
         Assert.Null(CodexResets.ParseMonthly(Read("""{"individualLimit":{"limit":"5000","used":"1"}}"""))); // only under rateLimits
