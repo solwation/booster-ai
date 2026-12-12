@@ -73,7 +73,7 @@ internal static class Screenshot
             args.Contains("--fake-resource-history") ? Value(args, "--fake-resource-history") ?? "linux" : null);
     }
 
-    /// <summary>--fake-peek [N]: the status popup of the Nth running or failed sample tab (0: the first).</summary>
+    /// <summary>Populates the resource detail and performance preview with invented readings.</summary>
     private static void ShowSampleResourceHistory(TabViewModel tab, string gpuMode)
     {
         var now = DateTime.UtcNow;
@@ -622,6 +622,7 @@ internal static class Screenshot
         // --fake-peek [N]: a tab's status popup open over the window.
         if (o.FakePeek is { } n && vm.ShowSamplePeek(n) is { } tab)
         {
+            if (o.FakeResources) ShowSampleResourceHistory(tab, "linux");
             // --fake-show-unknown (#341): the popup a Show in terminal opens when it could not find the tab for certain.
             if (o.FakeShowUnknown) tab.ShowTerminalProblem = Loc.Format("tab.show.unknown.peek", tab.Name.Trim());
             (o.FakePeekPinned && window is MainWindow pinnedOwner ? WithPinnedStatusPopup(pinnedOwner, frame, tab) : WithStatusPopup(window, frame, tab)).Save(o.File);
@@ -1107,7 +1108,7 @@ internal static class Screenshot
 
     private static Bitmap WithStatusPopup(Window window, Bitmap frame, TabViewModel tab)
     {
-        // --fake-peek-usage (#509): the usage meters' preview instead of the status dot's; the chart is only there.
+        // --fake-peek-usage (#509): the usage meters' preview instead of the status dot's.
         var part = Environment.GetCommandLineArgs().Contains("--fake-peek-usage") || FakeChartHoverArg() is not null ? PeekPart.Usage : PeekPart.Performance;
         var target = window.GetVisualDescendants().OfType<Control>()
             .First(c => c.DataContext == tab && c.IsEffectivelyVisible && ToolTip.GetTip(c) is ToolTip { Content: StatusPeekView peek } && peek.Part == part);

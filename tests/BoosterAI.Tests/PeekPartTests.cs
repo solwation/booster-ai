@@ -46,6 +46,9 @@ public sealed class PeekPartTests : IDisposable
             tab.LaunchedAs = tab.ToConfig(forLaunch: true);
             tab.Track = new TabTrack("/s/tab-lib.sh", "/s", "tab" + (i + 1));
             tab.SetState(TabState.Running, null, activity: Activity.Working);
+            var now = DateTime.UtcNow;
+            GpuReading? gpu = i == 0 ? null : new GpuReading(0.25, WholeWsl: true);
+            tab.ApplyResourcePoll(new(i + 1, "compiler", i + 1, 1L << 30, gpu), gpu, now.AddMinutes(-2), now);
             tab.SetCpuLevel(CpuLevel.High, 2.8, 1024L * 1024 * 1024);
         }
         return vm;
@@ -58,6 +61,13 @@ public sealed class PeekPartTests : IDisposable
         Assert.Equal(PeekPart.Performance, view.Part);
         Assert.True(Shows(view, "PeekStatusChip"));
         Assert.True(Shows(view, "PeekLoadBar"));
+        Assert.True(Shows(view, "PeekResourceBlock"));
+        var charts = view.GetVisualDescendants().OfType<ResourceHistogram>().Select(chart => chart.Data!).ToArray();
+        var atlas = ((TabViewModel)view.DataContext!).Name == "Atlas";
+        Assert.Equal(atlas ? new[] { "cpu", "memory" } : ["cpu", "memory", "wsl"], charts.Select(chart => chart.Key));
+        Assert.Equal(atlas ? 100d : 200d, charts[0].Peaks.Max());
+        Assert.Equal(TimeSpan.FromMinutes(5), charts[0].End - charts[0].Start);
+        Assert.Contains(null, charts[0].Peaks);
         foreach (var usage in new[] { "PeekAgentRow", "PeekLimitsBlock", "PeekUsageBlock", "PeekUsagePendingText", "PeekLimitMissingText", "PeekPartMissingText" })
             Assert.False(Shows(view, usage), usage);
     }
@@ -67,7 +77,7 @@ public sealed class PeekPartTests : IDisposable
         Assert.Equal(PeekPart.Usage, view.Part);
         Assert.True(Shows(view, "PeekAgentRow"));
         Assert.True(Shows(view, "PeekLimitsBlock"));
-        foreach (var performance in new[] { "PeekStatusChip", "PeekLoadBar", "ProblemRow", "PeekPartMissingText" })
+        foreach (var performance in new[] { "PeekStatusChip", "PeekLoadBar", "PeekResourceBlock", "ProblemRow", "PeekPartMissingText" })
             Assert.False(Shows(view, performance), performance);
     }
 
@@ -99,7 +109,16 @@ public sealed class PeekPartTests : IDisposable
             {
                 var cells = window.GetVisualDescendants().OfType<StatusPeekButton>().Where(b => b.DataContext == tab && b.IsEffectivelyVisible).ToList();
                 var status = cells.Single(b => !b.Classes.Contains("usage-cell"));
-                AssertPerformanceOnly(Open(status));
+                var performance = Open(status);
+                AssertPerformanceOnly(performance);
+                var cpu = performance.GetVisualDescendants().OfType<ResourceHistogram>().First();
+                cpu.SetHover(0.5);
+                var now = DateTime.UtcNow;
+                tab.ApplyResourcePoll(new(9, "compiler", 9, 1L << 30, null), null, now, now);
+                Dispatcher.UIThread.RunJobs();
+                Assert.Same(cpu, performance.GetVisualDescendants().OfType<ResourceHistogram>().First());
+                Assert.Equal(900d, cpu.Data!.Peaks.Max());
+                Assert.NotNull(cpu.HoverIndex);
                 ToolTip.SetIsOpen(status, false);
                 var usage = cells.Single(b => b.Classes.Contains("usage-cell"));
                 AssertUsageOnly(Open(usage));

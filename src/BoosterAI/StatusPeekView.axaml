@@ -74,6 +74,27 @@
           <TextBlock Classes="caption" Text="{Binding ShowTerminalProblem}" TextWrapping="Wrap" Width="413" />
         </StackPanel>
       </StackPanel>
+      <Border x:Name="PeekResourceBlock" Classes="peek-limits" BorderThickness="0,0,0,1" IsVisible="False">
+        <StackPanel Spacing="6">
+          <Grid ColumnDefinitions="*,Auto">
+            <TextBlock Classes="caption limit-title" Text="{local:T resource.history.title}" />
+            <TextBlock x:Name="PeekResourceSpan" Grid.Column="1" Classes="muted caption" />
+          </Grid>
+          <ItemsControl x:Name="PeekResourceCharts">
+            <ItemsControl.ItemsPanel>
+              <ItemsPanelTemplate><StackPanel Spacing="4" /></ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="local:PeekResourceChart">
+                <StackPanel>
+                  <TextBlock Classes="caption detail-value" Text="{Binding Data.Name}" TextWrapping="Wrap" />
+                  <local:ResourceHistogram Height="62" Focusable="False" Data="{Binding Data}" AutomationProperties.Name="{Binding Data.AccessibleName}" />
+                </StackPanel>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </StackPanel>
+      </Border>
       <!-- Plan limits of the tab's account (#200, #210): a small table, one row per window, so the used share reads unambiguously:
            label, a meter of the used share, "62 % använt" and the reset time. From 80 % used the row's meter
            and percentage take the warning colour and a warning icon (not colour only). -->
