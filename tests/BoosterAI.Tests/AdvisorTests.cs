@@ -286,7 +286,7 @@ public sealed class AdvisorTests : IDisposable
     [Fact]
     public void TheMainPageHasNoAdvisorAndClaudesSettingsPageHasTheSetting() => UiSession.Run(() =>
     {
-        Loc.Use("sv");
+        using var language = TestLanguage.Use("sv");
         var vm = SeveralAccounts(AdvisorPolicy.Disabled);
         var main = new MainWindow(vm) { Width = 1200, Height = 700 };
         main.Show();

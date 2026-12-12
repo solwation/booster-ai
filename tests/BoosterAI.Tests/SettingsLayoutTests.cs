@@ -20,6 +20,8 @@ namespace BoosterAI.Tests;
 public class SettingsLayoutTests : IDisposable
 {
     private readonly string _root = Path.Combine(Path.GetTempPath(), "bs-settings-" + Guid.NewGuid().ToString("N"));
+    // The settings window is checked in Swedish (#508: set here and restored in Dispose, not left behind by WithWindow).
+    private readonly IDisposable _language = TestLanguage.Use("sv");
 
     public SettingsLayoutTests()
     {
@@ -27,7 +29,11 @@ public class SettingsLayoutTests : IDisposable
         ConfigStore.UseFile(Path.Combine(_root, "config.json"));
     }
 
-    public void Dispose() => TestFolder.Delete(_root);
+    public void Dispose()
+    {
+        _language.Dispose();
+        TestFolder.Delete(_root);
+    }
 
     private static MainViewModel Build(int projects = 2) =>
         new(new AppConfig
@@ -39,7 +45,6 @@ public class SettingsLayoutTests : IDisposable
     {
         return UiSession.Run(() =>
         {
-            Loc.Use("sv");
             var window = new SettingsWindow(vm) { Width = width, Height = height };
             window.Show();
             Dispatcher.UIThread.RunJobs();
