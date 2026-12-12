@@ -297,8 +297,8 @@ public sealed class ModelGaugeTests : IDisposable
                 var box = vm.ModelGaugeItems[0];
                 var line = box.Lines[0];
                 var reset = cards[0].GetVisualDescendants().OfType<TextBlock>().First(t => t.Classes.Contains("gauge-reset"));
-                // #474: the line is runs (today's part, then the reset time); without history only the reset time has text.
-                string Shown() => string.Concat(reset.Inlines!.OfType<Avalonia.Controls.Documents.Run>().Select(r => r.Text));
+                // #485: the line under the meter is only the reset time.
+                string Shown() => reset.Text ?? "";
                 var before = Shown();
                 cards[0].Focus(NavigationMethod.Tab);
 
@@ -413,25 +413,23 @@ public sealed class ModelGaugeTests : IDisposable
     }
 
     [Fact]
-    public void ALineWithATodayShareNamesItInTextTooltipAndName()
+    public void ALineWithATodayShareNamesItInTooltipAndNameOnly()
     {
         var source = Source("claude", "", "", Row("5 h", 37), Row("Vecka", 62)) with { Today = new Dictionary<string, double> { ["Vecka"] = 18 } };
         var lines = Assert.Single(ModelGauges.Build([source])).Lines;
         var plain = lines[0];
         Assert.False(plain.HasToday);
-        Assert.Equal("", plain.TodayCaption);
         Assert.DoesNotContain("idag", plain.Name + plain.Tip); // without history the row is as before
         var week = lines[1];
         Assert.True(week.HasToday);
         Assert.Equal(44, week.Before);
         Assert.Equal("62 %", week.PercentText);
-        Assert.Equal("idag +18 % · ", week.TodayCaption);
+        Assert.DoesNotContain("idag", week.ResetText); // #485: the segment shows it, not the line under the meter
         Assert.StartsWith("Vecka: 62 % använt (idag +18 %) · återställs", week.Tip);
         Assert.EndsWith(", idag +18 %", week.Name);
         Loc.Use("en");
         var english = Assert.Single(ModelGauges.Build([Source("claude", "", "", Row("Week", 62)) with { Today = new Dictionary<string, double> { ["Week"] = 18 } }])).Lines[0];
         Assert.StartsWith("Week: 62% used (today +18%) · resets", english.Tip);
-        Assert.Equal("today +18% · ", english.TodayCaption);
         Loc.Use("sv");
 
         // A changed today share is a changed reading, taken over in place (#473).
@@ -442,7 +440,7 @@ public sealed class ModelGaugeTests : IDisposable
         week.Take(fresh);
         Assert.Equal(20, week.Today);
         Assert.Contains(nameof(ModelGaugeLine.Before), changed);
-        Assert.Contains(nameof(ModelGaugeLine.TodayCaption), changed);
+        Assert.Contains(nameof(ModelGaugeLine.Name), changed);
     }
 
     [Fact]

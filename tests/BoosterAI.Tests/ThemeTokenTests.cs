@@ -163,14 +163,6 @@ public class ThemeTokenTests
     [InlineData("Dark", "FaintBrush", "SurfaceBrush")]
     [InlineData("Light", "LinkBrush", "SurfaceBrush")]
     [InlineData("Dark", "LinkBrush", "SurfaceBrush")]
-    [InlineData("Light", "UsageTodayTextBrush", "SurfaceBrush")]
-    [InlineData("Dark", "UsageTodayTextBrush", "SurfaceBrush")]
-    [InlineData("Light", "UsageTodayTextBrush", "SurfaceStrongBrush")]
-    [InlineData("Dark", "UsageTodayTextBrush", "SurfaceStrongBrush")]
-    [InlineData("Light", "UsageTodayWarnTextBrush", "SurfaceBrush")]
-    [InlineData("Dark", "UsageTodayWarnTextBrush", "SurfaceBrush")]
-    [InlineData("Light", "UsageTodayWarnTextBrush", "SurfaceStrongBrush")]
-    [InlineData("Dark", "UsageTodayWarnTextBrush", "SurfaceStrongBrush")]
     public void TextTokensReachAa(string variant, string text, string surface)
     {
         var t = Theme(variant);

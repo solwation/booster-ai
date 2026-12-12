@@ -60,11 +60,9 @@
         <SolidColorBrush x:Key="WarningBrush" Color="#E8A93A" />
         <SolidColorBrush x:Key="WarningDotBrush" Color="#D08A1E" />
         <SolidColorBrush x:Key="InfoBrush" Color="#6FA4F0" />
-        <!-- #474: today's part of a model gauge's meter and its text: teal beside the accent, a deeper orange beside the warning colour. -->
+        <!-- #474: today's part of a model gauge's meter: teal beside the accent, a deeper orange beside the warning colour. -->
         <SolidColorBrush x:Key="UsageTodayBrush" Color="#2DC6B2" />
         <SolidColorBrush x:Key="UsageTodayWarnBrush" Color="#FF7A59" />
-        <SolidColorBrush x:Key="UsageTodayTextBrush" Color="#2DC6B2" />
-        <SolidColorBrush x:Key="UsageTodayWarnTextBrush" Color="#FF7A59" />
         <SolidColorBrush x:Key="InfoDotBrush" Color="#3B7DD8" />
         <!-- Working arc by resource (#322), Okabe-Ito colours that stay apart for the common colour blindness types and from the green working dot: CPU blue, memory orange, GPU reddish purple (#335). -->
         <SolidColorBrush x:Key="ResourceCpuBrush" Color="#56B4E9" />
@@ -148,11 +146,9 @@
         <SolidColorBrush x:Key="WarningBrush" Color="#9A6200" />
         <SolidColorBrush x:Key="WarningDotBrush" Color="#D08A1E" />
         <SolidColorBrush x:Key="InfoBrush" Color="#2F6FD0" />
-        <!-- #474: today's part of a model gauge's meter and its text: teal beside the accent, a deeper orange beside the warning colour. -->
+        <!-- #474: today's part of a model gauge's meter: teal beside the accent, a deeper orange beside the warning colour. -->
         <SolidColorBrush x:Key="UsageTodayBrush" Color="#0E8F80" />
         <SolidColorBrush x:Key="UsageTodayWarnBrush" Color="#D9541E" />
-        <SolidColorBrush x:Key="UsageTodayTextBrush" Color="#0B7064" />
-        <SolidColorBrush x:Key="UsageTodayWarnTextBrush" Color="#B4431A" />
         <SolidColorBrush x:Key="InfoDotBrush" Color="#3B7DD8" />
         <SolidColorBrush x:Key="ResourceCpuBrush" Color="#0072B2" />
         <SolidColorBrush x:Key="ResourceMemoryBrush" Color="#D55E00" />

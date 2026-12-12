@@ -331,7 +331,7 @@ internal static class Screenshot
         // --fake-usage-history (#349, implies --fake-limits): invented usage history for every tab's account, so --fake-peek shows the chart.
         if (o.FakeUsageHistory) { if (!o.FakeLimits && o.FakeCredits is null && !o.FakeBalance) vm.ShowSampleLimitsForAll(); vm.ShowSampleUsageHistory(); }
         // --fake-usage-today (#474, implies --fake-limits): a reading from before midnight for every claude and codex account, so the start
-        // page's model gauges show today's part of each quota in its own colour and "(idag +18 %)"; agy keeps no history (plain meters).
+        // page's model gauges show today's part of each quota in its own colour; agy keeps no history (plain meters).
         if (Environment.GetCommandLineArgs().Contains("--fake-usage-today"))
         {
             if (!o.FakeLimits && o.FakeCredits is null && !o.FakeBalance && !o.FakeUsageHistory) vm.ShowSampleLimitsForAll();

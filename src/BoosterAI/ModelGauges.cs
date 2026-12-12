@@ -85,7 +85,7 @@ public sealed record ModelGaugeBox(string Agent, string Key, string Account, IRe
 /// has passed is dropped (<see cref="AccountLimits.AsOf"/>), so it never shows a passed time. <see cref="Candidate"/>: a plan window
 /// the highlight may weigh (credit limits and a window on credits are not a model choice). #473: the rebuild updates an existing line
 /// in place (<see cref="Take"/>), so its tooltip and the card's focus survive the countdown. #474: the part used today (<see cref="Today"/>)
-/// is the meter's last segment in its own colour and leads the line under it ("idag +18 % · återställs …").
+/// is the meter's last segment in its own colour; #485: only the tooltip and accessible name spell it out, not the line under the meter.
 /// </summary>
 public sealed record ModelGaugeLine(LimitRow Row, bool Candidate, double? Today = null) : INotifyPropertyChanged
 {
@@ -96,7 +96,7 @@ public sealed record ModelGaugeLine(LimitRow Row, bool Candidate, double? Today 
 
     /// <summary>
     /// #474: the percentage points of <see cref="Used"/> used today (since local midnight, <see cref="TodayUsage"/>), drawn as the meter's
-    /// last segment in its own colour and named in the text; null when the history has no reading from before midnight.
+    /// last segment in its own colour and named in the tooltip and accessible name; null when the history has no reading from before midnight.
     /// </summary>
     public double? Today { get; private set; } = Today;
 
@@ -108,8 +108,7 @@ public sealed record ModelGaugeLine(LimitRow Row, bool Candidate, double? Today 
         Candidate = fresh.Candidate;
         Today = fresh.Today;
         foreach (var name in (string[])[nameof(Row), nameof(Candidate), nameof(Today), nameof(Label), nameof(Used), nameof(PercentText), nameof(Warn),
-                     nameof(Credits), nameof(Name), nameof(ResetText), nameof(HasReset), nameof(Tip), nameof(HasToday), nameof(Before), nameof(TodayText),
-                     nameof(TodayCaption), nameof(HasCaption)])
+                     nameof(Credits), nameof(Name), nameof(ResetText), nameof(HasReset), nameof(Tip), nameof(HasToday), nameof(Before), nameof(TodayText)])
             PropertyChanged?.Invoke(this, new(name));
     }
 
@@ -133,15 +132,6 @@ public sealed record ModelGaugeLine(LimitRow Row, bool Candidate, double? Today 
 
     /// <summary>#474: "(idag +18 %)" after the used share in the tooltip; empty without a today share.</summary>
     public string TodayText => Today is { } today ? Loc.Format("modelGauges.today.short", LimitPercent.Text(today)) : "";
-
-    /// <summary>
-    /// #474: "idag +18 % · " leading the line under the meter, in the today colour (beside the percentage it would squeeze the meter in a
-    /// narrow box); without a reset time just "idag +18 %"; empty without a today share.
-    /// </summary>
-    public string TodayCaption => Today is { } today ? Loc.Format("modelGauges.today", LimitPercent.Text(today)) + (HasReset ? " · " : "") : "";
-
-    /// <summary>Whether the line under the meter has anything: today's part or the reset time.</summary>
-    public bool HasCaption => HasToday || HasReset;
 
     /// <summary>"återställs om 2 h 14 min (15:30)" (#471); empty when the quota has no known reset time.</summary>
     public string ResetText => Row.ResetText;
