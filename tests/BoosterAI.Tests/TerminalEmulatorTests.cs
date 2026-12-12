@@ -186,7 +186,11 @@ public sealed class TerminalEmulatorTests
         Assert.Equal((1, 2), (t.CursorX, t.CursorY));
         t.Resize(12, 4);
         Assert.Equal("3\n4\n5\n", t.ScreenText());
-        Assert.Equal(12, t.Line(0).Cells.Length);
+        // A line keeps its cells until it is written to (#503); the new columns read as blanks.
+        Assert.Equal((10, null), (t.Line(0).Cells.Length, t.Line(0).Cell(11).Text));
+        t.Feed(E + "[1;12Hx");
+        Assert.Equal((12, "x"), (t.Line(0).Cells.Length, t.Line(0).Cells[11].Text));
+        Assert.Equal("3          x", t.Line(0).Text());
     }
 
     /// <summary>Claude Code 2.1.336's start screen (its folder trust dialog), recorded by a real bs_pty at 100 x 30.</summary>

@@ -19,9 +19,9 @@ internal static class TerminalLink
     public static string? At(TerminalEmulator terminal, int line, int col)
     {
         if (line < -terminal.ScrollbackCount || line >= terminal.Rows || col < 0 || col >= terminal.Cols) return null;
-        var hitRow = terminal.Line(line).Cells;
-        if (col >= hitRow.Length) return null;
-        var at = hitRow[col].Width == 0 && col > 0 ? hitRow[col - 1] : hitRow[col];
+        // A scrollback line may be shorter than the terminal is wide (#503): its columns past the end are blanks, also between wrapped lines.
+        var hitRow = terminal.Line(line);
+        var at = hitRow.Cell(col).Width == 0 && col > 0 ? hitRow.Cell(col - 1) : hitRow.Cell(col);
         // A hyperlink decides on its own: its target is opened only if it is a web address, never the visible text instead.
         if (at.Link is { } link) return (at.Flags & CellFlags.Hidden) == 0 && ExternalLink.IsHttp(link) ? link : null;
         var first = line;
@@ -35,11 +35,10 @@ internal static class TerminalLink
         for (var y = first; y <= last; y++)
         {
             var row = terminal.Line(y);
-            var cells = row.Cells;
-            var count = Math.Min(cells.Length, terminal.Cols) - (row.Wrapped && row.WideWrapPadding ? 1 : 0);
+            var count = terminal.Cols - (row.Wrapped && row.WideWrapPadding ? 1 : 0);
             for (var x = 0; x < count; x++)
             {
-                var cell = cells[x];
+                var cell = row.Cell(x);
                 if (y == line && x == col) hit = cell.Width == 0 ? Math.Max(0, text.Length - 1) : text.Length;
                 if (cell.Width == 0) continue;
                 text.Append((cell.Flags & CellFlags.Hidden) != 0 ? " " : cell.Text ?? " ");
@@ -77,6 +76,7 @@ internal static class TerminalLink
             var text = (long)(last - first + 1) * terminal.Cols > MaxWrappedCells ? null : TextLinks(terminal, first, last, y, end);
             for (var line = y; line <= end; line++)
             {
+                // The columns past the end of a shorter scrollback line are blanks: no link is there.
                 var cells = terminal.Line(line).Cells;
                 var cols = Math.Min(cells.Length, terminal.Cols);
                 Array.Clear(urls);
@@ -120,12 +120,11 @@ internal static class TerminalLink
         for (var y = first; y <= last; y++)
         {
             var row = terminal.Line(y);
-            var cells = row.Cells;
             if (y >= from && y <= to) result[y - from] = new string?[terminal.Cols];
-            var count = Math.Min(cells.Length, terminal.Cols) - (row.Wrapped && row.WideWrapPadding ? 1 : 0);
+            var count = terminal.Cols - (row.Wrapped && row.WideWrapPadding ? 1 : 0);
             for (var x = 0; x < count; x++)
             {
-                var cell = cells[x];
+                var cell = row.Cell(x);
                 if (y >= from && y <= to) hits.Add((y, x, cell.Width == 0 ? Math.Max(0, text.Length - 1) : text.Length));
                 if (cell.Width == 0) continue;
                 text.Append((cell.Flags & CellFlags.Hidden) != 0 ? " " : cell.Text ?? " ");

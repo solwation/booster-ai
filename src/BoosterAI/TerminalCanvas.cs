@@ -251,6 +251,7 @@ public sealed class TerminalCanvas : Control
 
     private void DrawRow(DrawingContext context, TermRow row, double top, double size, int line, ((int Line, int Col) From, (int Line, int Col) To)? selection)
     {
+        // A scrollback line may have fewer or more cells than the terminal has columns (#503): the rest is blank, or not shown.
         var cols = Math.Min(row.Cells.Length, _model!.Emulator.Cols);
         var drawing = Drawing(row, cols, size);
         // Backgrounds first, merged over runs of the same colour.
@@ -258,7 +259,7 @@ public sealed class TerminalCanvas : Control
         if (selection is { } s && line >= s.From.Line && line <= s.To.Line)
         {
             var from = line == s.From.Line ? s.From.Col : 0;
-            var to = line == s.To.Line ? s.To.Col + 1 : cols;
+            var to = line == s.To.Line ? s.To.Col + 1 : _model.Emulator.Cols;
             if (to > from) context.FillRectangle(Brush(_palette.Selection), new Rect(from * _cellW, top, (to - from) * _cellW, _cellH));
         }
         foreach (var item in drawing.Items)
@@ -815,7 +816,7 @@ public sealed class TerminalCanvas : Control
         foreach (var sequence in input) model.Send(sequence);
     }
 
-    private void ScrollBy(int lines)
+    internal void ScrollBy(int lines)
     {
         if (_model is null) return;
         _scroll = Math.Clamp(_scroll + lines, 0, _model.Emulator.ScrollbackCount);
