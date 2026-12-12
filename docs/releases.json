@@ -1,6 +1,105 @@
 {
   "releases": [
     {
+      "version": "0.95.0",
+      "date": "2026-12-12",
+      "previous": "0.94.1",
+      "summary": {
+        "sv": "Knappar reagerar på första klicket, hovring visar prestanda och användning var för sig, och terminalen och appen i bakgrunden är lättare för datorn.",
+        "en": "Buttons react to the first click, hovering shows performance and usage separately, and the terminal and the app in the background are lighter on the computer."
+      },
+      "features": [
+        {
+          "issue": 509,
+          "title": {
+            "sv": "Hovring visar prestanda och användning var för sig",
+            "en": "Hovering shows performance and usage separately"
+          },
+          "howto": {
+            "sv": "Håll pekaren över statuspricken för att se flikens status och senaste CPU-, minnes- och GPU-värden. Håll den över användningsstaplarna eller agentrutan för plangränser, återställningstider och användningsgrafen.",
+            "en": "Hover over the status dot to see the tab's status and its latest CPU, memory and GPU readings. Hover over the usage meters or the agent box for plan limits, reset times and the usage chart."
+          },
+          "topic": "status-peek",
+          "image": {
+            "sv": "releases/0.95.0/hover-performance-sv.png",
+            "en": "releases/0.95.0/hover-performance-en.png"
+          }
+        },
+        {
+          "issue": 510,
+          "title": {
+            "sv": "Samma hovring i terminalrutorna",
+            "en": "The same hovering in the terminal panes"
+          },
+          "howto": {
+            "sv": "I en terminalrutas rubrik visar statuspricken prestanda och användningsstaplarna användning, precis som på startsidan.",
+            "en": "In a terminal pane's header the status dot shows performance and the usage meters show usage, just as on the main page."
+          },
+          "docs": "DETAILS.md#terminal-view-in-boosterai",
+          "image": {
+            "sv": "releases/0.95.0/hover-usage-sv.png",
+            "en": "releases/0.95.0/hover-usage-en.png"
+          }
+        },
+        {
+          "issue": 507,
+          "title": {
+            "sv": "Första klicket räknas",
+            "en": "The first click counts"
+          },
+          "howto": {
+            "sv": "Knappar reagerar direkt, även när en meny eller ruta är öppen eller när sidan flyttar sig medan du klickar. Du behöver inte göra något.",
+            "en": "Buttons react at once, also when a menu or popup is open or the page moves while you click. There is nothing to set up."
+          }
+        },
+        {
+          "issue": 502,
+          "title": {
+            "sv": "Flera terminalrutor utan hack",
+            "en": "Several terminal panes without stutter"
+          },
+          "howto": {
+            "sv": "När flera agenter skriver samtidigt delar rutorna på tiden, så att fönstret fortsätter svara. När fönstret är minimerat eller dolt arbetar appen i lägre takt.",
+            "en": "When several agents write at once the panes share the time, so the window keeps responding. While the window is minimized or hidden the app works at a slower pace."
+          },
+          "docs": "DETAILS.md#terminal-view-in-boosterai"
+        }
+      ],
+      "changes": [
+        "Describe the new poll, refresh and terminal tick intervals in DETAILS (#493, #495, #497, #502, #505)",
+        "Close shell panes without blocking the UI thread (#506)",
+        "Keep scrollback lines without their trailing blanks, in 24-byte cells (#504)",
+        "Skip the list-wide refresh after an idle status poll (#498)",
+        "Fail a test that leaves the UI language changed (#508)",
+        "Share each terminal tick's time for playing output between the panes (#502)",
+        "Post notifications from one background queue (#499)",
+        "Settings polish: dimmed spinner limit, chip row gap, steady tab headers, one Done style (#491)",
+        "Keep the window off the tray in the terminal visibility test (#505)",
+        "Slow the terminal only when the window is hidden or minimized, not when Windows says it is covered (#505)",
+        "Leave every terminal line's cells in place on a width change (#503)",
+        "Slow the terminal timer while the window is hidden and skip idle mirror header parses (#505)",
+        "Poll on activation only while the status poll is running (#497)",
+        "Revert \"Do not start a status poll by activating a window that has not begun polling (#497)\"",
+        "Show only performance when hovering the status dot and only usage when hovering the meters (#509, #510)",
+        "Do not start a status poll by activating a window that has not begun polling (#497)",
+        "Parse tab logs once and only their appended lines (#495)",
+        "Read terminal output without allocating per byte (#501)",
+        "Poll tab status every 8 s while the window is hidden (#497)",
+        "Write usage history and limit levels off the UI thread, delayed and at exit (#496)",
+        "Keep each terminal row's shaped text between frames (#500)",
+        "Check the prerequisites once at startup and at most every ten minutes on activation (#494)",
+        "Read all accounts' limits in one process (#493)",
+        "Give destructive confirmations the danger button and normal body text (#490)",
+        "Use \"agent\" consistently instead of CLI, AI and LLM in UI texts (#489)",
+        "Restore the language after the Settings Escape tests (#488)",
+        "Count the first click on a button when focus, an open popup or the layout gets in its way (#507)",
+        "Close Settings with Escape through the unsaved-changes guard (#488)",
+        "Restore tab titles only when needed (#492)",
+        "Wrap the versions line on What's new cards (#487)",
+        "Dim the launch button's bolt together with its label when disabled (#486)"
+      ]
+    },
+    {
       "version": "0.94.1",
       "date": "2026-12-12",
       "previous": "0.94.0",

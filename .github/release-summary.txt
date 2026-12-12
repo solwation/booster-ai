@@ -1,4 +1,35 @@
-version: 0.94.1
-previous: v0.94.0
-sv: Startsidans modellmätare visar dagens förbrukning bara som ett färgat segment i mätaren; texten ”idag +N %” under den är borta.
-en: The start page's model gauges show today's usage only as a coloured segment in the meter; the "today +N%" text under it is gone.
+version: 0.95.0
+previous: v0.94.1
+sv: Knappar reagerar på första klicket, hovring visar prestanda och användning var för sig, och terminalen och appen i bakgrunden är lättare för datorn.
+en: Buttons react to the first click, hovering shows performance and usage separately, and the terminal and the app in the background are lighter on the computer.
+
+feature: 509
+title.sv: Hovring visar prestanda och användning var för sig
+title.en: Hovering shows performance and usage separately
+howto.sv: Håll pekaren över statuspricken för att se flikens status och senaste CPU-, minnes- och GPU-värden. Håll den över användningsstaplarna eller agentrutan för plangränser, återställningstider och användningsgrafen.
+howto.en: Hover over the status dot to see the tab's status and its latest CPU, memory and GPU readings. Hover over the usage meters or the agent box for plan limits, reset times and the usage chart.
+image.sv: releases/0.95.0/hover-performance-sv.png
+image.en: releases/0.95.0/hover-performance-en.png
+topic: status-peek
+
+feature: 510
+title.sv: Samma hovring i terminalrutorna
+title.en: The same hovering in the terminal panes
+howto.sv: I en terminalrutas rubrik visar statuspricken prestanda och användningsstaplarna användning, precis som på startsidan.
+howto.en: In a terminal pane's header the status dot shows performance and the usage meters show usage, just as on the main page.
+image.sv: releases/0.95.0/hover-usage-sv.png
+image.en: releases/0.95.0/hover-usage-en.png
+docs: DETAILS.md#terminal-view-in-boosterai
+
+feature: 507
+title.sv: Första klicket räknas
+title.en: The first click counts
+howto.sv: Knappar reagerar direkt, även när en meny eller ruta är öppen eller när sidan flyttar sig medan du klickar. Du behöver inte göra något.
+howto.en: Buttons react at once, also when a menu or popup is open or the page moves while you click. There is nothing to set up.
+
+feature: 502
+title.sv: Flera terminalrutor utan hack
+title.en: Several terminal panes without stutter
+howto.sv: När flera agenter skriver samtidigt delar rutorna på tiden, så att fönstret fortsätter svara. När fönstret är minimerat eller dolt arbetar appen i lägre takt.
+howto.en: When several agents write at once the panes share the time, so the window keeps responding. While the window is minimized or hidden the app works at a slower pace.
+docs: DETAILS.md#terminal-view-in-boosterai
