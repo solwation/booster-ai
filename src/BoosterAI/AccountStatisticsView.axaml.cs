@@ -10,6 +10,7 @@ public partial class AccountStatisticsView : UserControl
     {
         ChartTimeLink.Enable(this);
         InitializeComponent();
+        DataContextChanged += (_, _) => TokenLinesMode.IsChecked = true;
         AddHandler(KeyDownEvent, OnKey, RoutingStrategies.Bubble);
     }
 

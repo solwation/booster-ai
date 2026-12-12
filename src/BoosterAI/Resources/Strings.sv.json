@@ -1524,6 +1524,8 @@
   "stats.tabs.all": "Alla flikar",
   "stats.tab.unmapped": "Ingen entydig flik",
   "stats.chart.title": "Uppmätta tokens över tid",
+  "stats.chart.lines": "Linjer",
+  "stats.chart.bars": "Staplar",
   "stats.chart.hint": "Peka på grafen eller använd piltangenterna för att se en period.",
   "stats.group.value": "{0} · {1} tokens",
   "stats.insight": "Mest uppmätt bland modellerna: {0} · {1} tokens",

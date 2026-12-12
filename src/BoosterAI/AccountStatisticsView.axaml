@@ -69,9 +69,13 @@
 
         <Border Classes="callout detail-card">
           <StackPanel Spacing="8">
-            <Grid ColumnDefinitions="*,Auto">
-              <TextBlock Classes="sectionhead" Text="{local:T stats.chart.title}" VerticalAlignment="Center" />
-              <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="5" IsVisible="{Binding HasTokens}" VerticalAlignment="Center">
+            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="14">
+              <TextBlock Classes="sectionhead" Text="{local:T stats.chart.title}" VerticalAlignment="Center" TextWrapping="Wrap" />
+              <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10" IsVisible="{Binding HasTokens}" VerticalAlignment="Center">
+                <RadioButton x:Name="TokenLinesMode" GroupName="TokenChartMode" Content="{local:T stats.chart.lines}" IsChecked="True" />
+                <RadioButton x:Name="TokenBarsMode" GroupName="TokenChartMode" Content="{local:T stats.chart.bars}" />
+              </StackPanel>
+              <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="5" IsVisible="{Binding HasTokens}" VerticalAlignment="Center">
                 <TextBlock Classes="detail-value" FontSize="20" Text="{Binding Total}" VerticalAlignment="Center" />
                 <TextBlock Classes="body-small muted" Text="{local:T stats.tokens.unit}" VerticalAlignment="Center" />
               </StackPanel>
@@ -84,6 +88,7 @@
             <TextBlock Classes="body-small muted" Text="{Binding Empty}" IsVisible="{Binding HasEmpty}" TextWrapping="Wrap" />
             <StackPanel IsVisible="{Binding HasTokens}" Spacing="4">
               <local:TokenHistogram x:Name="Histogram" Height="164" Bars="{Binding Bars}" Focusable="True"
+                                    ShowLines="{Binding #TokenLinesMode.IsChecked, TargetNullValue=False}"
                                     AutomationProperties.Name="{local:T stats.chart.title}" AutomationProperties.HelpText="{Binding #Histogram.Selection}" />
               <TextBlock Classes="muted caption" Text="{Binding #Histogram.Selection}" Margin="4,0,0,0" AutomationProperties.LiveSetting="Polite" />
             </StackPanel>

@@ -1065,7 +1065,7 @@
           <div class="card-icon">👁️</div>
           <h3>Status Peek, Charts &amp; Resource Rings</h3>
           <p>
-            Every row shows a coloured status dot (with spinning arcs coloured by CPU, memory or GPU load), a fuchsia <strong>!</strong> badge and notification when waiting for approval, and a dedicated <strong>Usage</strong> column with 5-hour and weekly <em>used</em> meters. Hover the dot for status and five minutes of CPU, memory and available GPU history, or the meters for plan limits, usage history and burn-rate pace. Click the status dot for the last 1, 5 or 30 minutes of CPU, memory and GPU readings, or click the usage meters to see the selected agent and model’s measured tokens and to filter the account’s quota series. Use the resource menu in the Status detail view to focus on CPU, memory or GPU. Enter/Space opens the same dedicated view for either column, and so does the status dot in a terminal pane's header. Hover any graph to mark a position and read its absolute values. Account cards under the tab list show every quota with a live <em>resets in</em> countdown and today's part in its own colour; open one for measured Claude or Codex tokens with input and output stacked in each bar, plus period, model, token direction and working-folder tab filters. A separate account quota section shows the used share of plan limits over the selected period. The orchestra can read quota warnings, confirmed pauses and verified recovery from a <a href="https://github.com/solwation/booster-ai/blob/main/docs/DETAILS.md#quota-lifecycle">local quota journal</a>.
+            Every row shows a coloured status dot (with spinning arcs coloured by CPU, memory or GPU load), a fuchsia <strong>!</strong> badge and notification when waiting for approval, and a dedicated <strong>Usage</strong> column with 5-hour and weekly <em>used</em> meters. Hover the dot for status and five minutes of CPU, memory and available GPU history, or the meters for plan limits, usage history and burn-rate pace. Click the status dot for the last 1, 5 or 30 minutes of CPU, memory and GPU readings, or click the usage meters to see the selected agent and model’s measured tokens and to filter the account’s quota series. Use the resource menu in the Status detail view to focus on CPU, memory or GPU. Enter/Space opens the same dedicated view for either column, and so does the status dot in a terminal pane's header. Hover any graph to mark a position and read its absolute values. Account cards under the tab list show every quota with a live <em>resets in</em> countdown and today's part in its own colour; open one for measured Claude or Codex tokens. Input and output have separate lines by default. Choose <strong>Bars</strong> to stack them. Filter by period, model, token direction and the tab matched to the working folder. A separate account quota section shows the used share of plan limits over the selected period. The orchestra can read quota warnings, confirmed pauses and verified recovery from a <a href="https://github.com/solwation/booster-ai/blob/main/docs/DETAILS.md#quota-lifecycle">local quota journal</a>.
           </p>
           <div class="card-highlight">
             Live Status &middot; Resource History &middot; Measured Tokens &middot; Quota Charts
@@ -1229,7 +1229,7 @@
         cli: 'Embedded CLI terminal view inside BoosterAI showing Claude Code, a ⋮ menu with Clear and Summarize, usage meters, tab switcher, Layout menu and fullscreen toggle',
         layouts: 'Multi-pane 4-pane (2x2) terminal layout inside BoosterAI showing four live agent sessions side by side with per-pane headers and status lines',
         usage: 'Usage detail for the selected agent and model: measured tokens, reported account quotas and usage history',
-        statistics: 'Measured account tokens over time with model and tab filters and separate quota history',
+        statistics: 'Separate input and output lines with a stacked Bars option, model and tab filters and account quota history',
         resources: 'CPU, memory and GPU history with 1, 5 and 30 minute intervals and gaps for unavailable readings',
         shell: 'Independent WSL, CMD and PowerShell terminal pane beside a project agent pane',
         light: 'BoosterAI with six AI CLIs selected across example projects, light theme',
@@ -1248,7 +1248,7 @@
         else if (mode === 'cli') img.src = 'terminal-cli.png?v=0.87.0';
         else if (mode === 'layouts') img.src = 'terminal-layouts.png?v=0.90.0';
         else if (mode === 'usage') img.src = 'usage-detail.png?v=20261210-460';
-        else if (mode === 'statistics') img.src = 'releases/0.87.0/statistics-en.png?v=0.87.0';
+        else if (mode === 'statistics') img.src = 'verification/519/statistics-en.png?v=519';
         else if (mode === 'resources') img.src = 'releases/0.90.0/resources-en.png?v=0.90.0';
         else if (mode === 'shell') img.src = 'releases/0.87.0/shell-en.png?v=0.87.0';
         else if (mode === 'light') img.src = 'screenshot.png?v=20261210-444';
