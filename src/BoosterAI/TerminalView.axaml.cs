@@ -23,7 +23,11 @@ public partial class TerminalView : UserControl
 {
     /// <summary>The timer's pace: <see cref="Normal"/>, and <see cref="Fast"/> while any pane has <see cref="TerminalViewModel.Typing"/> (#385).</summary>
     internal static readonly TimeSpan Normal = TimeSpan.FromMilliseconds(33), Fast = TimeSpan.FromMilliseconds(10);
+    /// <summary>The pace while the main window is minimised or hidden (#505): panes are still drained, nothing is drawn.</summary>
+    internal static readonly TimeSpan Hidden = TimeSpan.FromMilliseconds(250);
     private readonly DispatcherTimer _timer = new() { Interval = Normal };
+    /// <summary>Whether the main window is visible to the user; the window sets its probe (tests set a fake).</summary>
+    internal Func<bool> WindowVisible { get; set; } = () => true;
     private readonly List<TerminalViewModel> _inputModels = [];
     private readonly List<TerminalPaneView> _paneViews = [];
     private TerminalLayoutSpec _effectiveLayout = TerminalLayout.Single;
@@ -310,7 +314,10 @@ public partial class TerminalView : UserControl
     internal void Tick()
     {
         if (!_active) return;
-        if (_suspended)
+        var visible = WindowIsVisible();
+        if (!visible && !_suspended && _timer.IsEnabled && _timer.Interval != Hidden) _timer.Interval = Hidden;
+        else if (visible && _timer.Interval == Hidden) _timer.Interval = Normal;
+        if (_suspended || !visible)
         {
             foreach (var pane in _paneViews) pane.Model?.Poll();
             return;
@@ -323,6 +330,22 @@ public partial class TerminalView : UserControl
         }
         if (_timer.Interval == Fast && !anyTyping) _timer.Interval = Normal;
     }
+
+    private bool WindowIsVisible()
+    {
+        try { return WindowVisible(); }
+        catch (Exception) { return true; }
+    }
+
+    /// <summary>The main window was shown, restored or activated: leave the slow pace at once and refresh (#505).</summary>
+    internal void WindowVisibilityChanged()
+    {
+        if (!_active || _timer.Interval != Hidden) return;
+        Tick();
+    }
+
+    /// <summary>The timer's current interval (tests).</summary>
+    internal TimeSpan TimerInterval => _timer.Interval;
 
     /// <summary>A key or paste went out in any pane: poll fast until its echo had time to come back (the interval restarts the timer).</summary>
     private void OnInput()

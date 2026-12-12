@@ -50,6 +50,34 @@ public sealed class TabMirrorTests(Xunit.Abstractions.ITestOutputHelper output) 
     }
 
     [Fact]
+    public void AnIdleReadOfAnUnchangedFileSkipsTheHeaderAndAllocatesLittle()
+    {
+        var session = TabSession.Open(Path.Combine(_root, "session"));
+        File.WriteAllText(Path.Combine(session.Directory, "tab1.log"), "1 start pid=1 starttime=1\n100 cli-start\n200 mirror-ready protocol=1\n");
+        var screen = Path.Combine(session.Directory, TabMirror.ScreenFile("tab1"));
+        File.WriteAllText(screen, new MirrorHeader("s1", 0, 80, 24, false, null, 0).Format() + "hello");
+        File.SetLastWriteTimeUtc(screen, DateTime.UtcNow.AddMinutes(-5)); // quiet for a while, as an idle tab's file is
+        var mirror = session.Mirror("tab1")!;
+        var first = mirror.Read(null)!;
+        Assert.Equal("hello", Encoding.ASCII.GetString(first.Data));
+        var idle = mirror.Read(first.Next)!; // empty: remembers the file's state
+        Assert.Empty(idle.Data);
+        for (var i = 0; i < 20; i++) mirror.Read(idle.Next); // warm up
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var again = mirror.Read(idle.Next)!;
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.Empty(again.Data);
+        Assert.Equal(idle.Next, again.Next);
+        Assert.Equal(idle.Header, again.Header);
+        Assert.True(allocated < 500, $"an idle read allocated {allocated} bytes");
+
+        // New output (a longer file) is read as before.
+        File.AppendAllText(screen, " more");
+        var more = mirror.Read(again.Next)!;
+        Assert.Equal(" more", Encoding.ASCII.GetString(more.Data));
+    }
+
+    [Fact]
     public void TheHeaderIsOneFixedLengthLine()
     {
         var header = new MirrorHeader("a1b2c3d4", 1048576, 120, 40, true, "0f0f0f0f", 1048700);

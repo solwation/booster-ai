@@ -115,6 +115,14 @@ public sealed class TabMirror(string directory, string id) : IDisposable
     {
         try
         {
+            // An idle poll (#505): the file is as the previous empty read left it, so no open and no header parse. Only trusted when the
+            // file had been quiet for a while before that read, so a header field rewritten in place within a coarse timestamp is not missed.
+            if (from is { } here && _idle is { } idle && here == idle.Next)
+            {
+                var info = new FileInfo(_screen);
+                if (info.Length == idle.Length && info.LastWriteTimeUtc == idle.Written)
+                    return new MirrorChunk([], here, false, idle.Header);
+            }
             using var file = Open();
             if (Header(file) is not { } first) return null;
             var end = first.Base + Math.Max(0, file.Length - MirrorHeader.Length);
@@ -130,9 +138,22 @@ public sealed class TabMirror(string directory, string id) : IDisposable
             // The header again (a seqlock): bs_pty changes stream or base only when it starts the file anew or cuts it back, and then
             // the bytes just read may belong to the new content.
             if (Header(file) is not { } second || second.Stream != first.Stream || second.Base != first.Base) return null;
-            return new MirrorChunk(n == data.Length ? data : data[..n], new MirrorPosition(first.Stream, start + n), gap, second);
+            var next = new MirrorPosition(first.Stream, start + n);
+            if (n == 0 && !gap && from is not null) RememberIdle(next, second);
+            else _idle = null;
+            return new MirrorChunk(n == data.Length ? data : data[..n], next, gap, second);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
+    }
+
+    private sealed record IdleRead(MirrorPosition Next, long Length, DateTime Written, MirrorHeader Header);
+    private volatile IdleRead? _idle;
+    private static readonly TimeSpan QuietFor = TimeSpan.FromSeconds(2);
+
+    private void RememberIdle(MirrorPosition next, MirrorHeader header)
+    {
+        var info = new FileInfo(_screen);
+        _idle = info.LastWriteTimeUtc is var written && DateTime.UtcNow - written > QuietFor ? new IdleRead(next, info.Length, written, header) : null;
     }
 
     /// <summary>Where the drawing for redraw <paramref name="token"/> starts, once bs_pty took it (null: not yet, or another one since).</summary>

@@ -171,6 +171,35 @@ public sealed class TerminalViewTests : IDisposable
         string.Concat(lines.Where(l => l.StartsWith("keys ", StringComparison.Ordinal)).Select(l => Encoding.UTF8.GetString(Convert.FromBase64String(l[5..]))));
 
     [Fact]
+    public void AHiddenWindowSlowsTheTimerAndShowingItRestoresTheFullRateAtOnce()
+    {
+        var session = FakeMirror("hello from the agent");
+        var (visibleBefore, hidden, stillHidden, shown) = Run((window, vm, _) =>
+        {
+            window.OpenTerminalView(vm.Tabs[0]);
+            Settle(window);
+            var view = window.TerminalViewControl;
+            var visible = true;
+            view.WindowVisible = () => visible;
+            view.Tick();
+            var visibleBefore = view.TimerInterval;
+            visible = false;
+            view.Tick();
+            var hidden = view.TimerInterval;
+            view.Tick();
+            var stillHidden = view.TimerInterval;
+            visible = true;
+            view.WindowVisibilityChanged();
+            return (visibleBefore, hidden, stillHidden, view.TimerInterval);
+        }, hidden: true, session: session);
+        Assert.Equal(TerminalView.Normal, visibleBefore);
+        Assert.Equal(TerminalView.Hidden, hidden);
+        Assert.Equal(TerminalView.Hidden, stillHidden);
+        Assert.Equal(TerminalView.Normal, shown);
+        Assert.InRange(TerminalView.Hidden.TotalMilliseconds, 250, 500); // 2-4 Hz
+    }
+
+    [Fact]
     public void KeysPasteAndTheSizeReachTheMirrorAndCtrlShiftWCloses()
     {
         const string expectedKeys = "hi\r\u001b\t\u0003\u001b[A";
