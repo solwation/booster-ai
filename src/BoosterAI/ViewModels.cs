@@ -3142,8 +3142,34 @@ public sealed partial class MainViewModel : Observable, IDisposable
     private void StartPolling()
     {
         if (_disposed) return;
-        _poll ??= new DispatcherTimer(TimeSpan.FromSeconds(2), DispatcherPriority.Background, (_, _) => Poll());
+        _poll ??= new DispatcherTimer(PollInterval, DispatcherPriority.Background, (_, _) => PollTick());
         _poll.Start();
+    }
+
+    /// <summary>The status poll rate while the window is visible.</summary>
+    internal static readonly TimeSpan PollInterval = TimeSpan.FromSeconds(2);
+    /// <summary>The status poll rate while the window is hidden, minimised or covered (#497): status, notifications and automatic actions still run, later.</summary>
+    internal static readonly TimeSpan HiddenPollInterval = TimeSpan.FromSeconds(8);
+    internal Func<DateTime> PollClock { get; set; } = () => DateTime.UtcNow;
+    private DateTime _lastPollAt = DateTime.MinValue;
+
+    /// <summary>The timer's tick: every tick while the window is visible, one in four (at most every 8 s) while it is not.</summary>
+    internal void PollTick()
+    {
+        var now = PollClock();
+        // A second of slack: a tick a little early must not push the next poll out to 10 s.
+        if (!Visible() && now - _lastPollAt < HiddenPollInterval - TimeSpan.FromSeconds(1)) return;
+        _lastPollAt = now;
+        Poll();
+    }
+
+    /// <summary>The window was shown or activated again: one poll at once, and the visible rate returns with the next tick (#497).</summary>
+    internal void PollNowIfStale()
+    {
+        var now = PollClock();
+        if (now - _lastPollAt < TimeSpan.FromSeconds(1)) return;
+        _lastPollAt = now;
+        Poll();
     }
 
     /// <summary>
