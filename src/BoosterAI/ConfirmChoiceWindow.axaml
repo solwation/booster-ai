@@ -9,7 +9,7 @@
         WindowStartupLocation="CenterOwner">
   <StackPanel Margin="28,24,28,22" Spacing="14">
     <TextBlock Classes="title" Text="{Binding Heading}" TextWrapping="Wrap" />
-    <TextBlock Classes="muted" Text="{Binding Body}" IsVisible="{Binding HasBody}" TextWrapping="Wrap" LineHeight="20" />
+    <TextBlock Text="{Binding Body}" IsVisible="{Binding HasBody}" TextWrapping="Wrap" LineHeight="20" />
     <!-- The switch question's "Skicka med kontexten" (#375), checked by default. -->
     <CheckBox x:Name="ChoiceCheck" Content="{Binding CheckText}" IsChecked="{Binding Checked}" IsVisible="{Binding HasCheck}" />
     <!-- Cancelling is the default unless the question says otherwise (#279); the action is the primary button. -->

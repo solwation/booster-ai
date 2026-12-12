@@ -44,7 +44,7 @@ public partial class ConfirmSetupWindow : ZoomableWindow
     public static ConfirmSetupWindow Aliases(IReadOnlyList<string> clis) => new(Loc.Get("setupConfirm.alias.heading"),
         Loc.Format("setupConfirm.alias.body", string.Join(", ", clis)), Loc.Get("setupConfirm.alias.code"),
         Prerequisites.BlockStart + "\n" + string.Join("\n", clis.Select(Prerequisites.AliasLine)) + "\n" + Prerequisites.BlockEnd,
-        Loc.Get("setupConfirm.alias.detail"), Loc.Get("setupConfirm.alias.button"), Loc.Get("setup.dismiss"));
+        Loc.Get("setupConfirm.alias.detail"), Loc.Get("setupConfirm.alias.button"), Loc.Get("setup.dismiss")) { Destructive = true };
 
     public static ConfirmSetupWindow AgentMode(AgentInfo agent) => new(
         Loc.Format("agents.alias.confirm.title", agent.Name), Loc.Get(agent.HasExternalDefinition ? "agents.alias.confirm.replace" : "agents.alias.confirm.apply"),
@@ -53,7 +53,7 @@ public partial class ConfirmSetupWindow : ZoomableWindow
         (agent.IsYolo ? Loc.Get("agents.yolo.warning") + "\n\n" : "") + agent.ModeExplanation + "\n\n" + agent.ModePreviewEffect + "\n\n" + Loc.Get("agents.alias.scope")
             + (agent.Cli != "codex" ? "" : agent.IsYolo ? "\n\n" + Loc.Get("agents.codexConfig.confirm.yolo")
                 : agent.CodexConfig is { HasBackup: true } ? "\n\n" + Loc.Get("agents.codexConfig.confirm.restore") : ""),
-        Loc.Get("agents.mode.apply"), Loc.Get("cancel"));
+        Loc.Get("agents.mode.apply"), Loc.Get("cancel")) { Destructive = agent.IsYolo };
 
     /// <summary>
     /// The question before a Codex reset is used (#274): "Kontot har N resets kvar. Vill du använda en nu?", what BoosterAI asks Codex,
@@ -69,10 +69,23 @@ public partial class ConfirmSetupWindow : ZoomableWindow
         Loc.Get("uninstall.code"), string.Join("\n", [plan.InstallDir, .. plan.Shortcuts.Select(s => s.Path), "HKCU\\" + plan.UninstallKey]),
         Loc.Get("uninstall.detail"), Loc.Get("uninstall.button"), Loc.Get("cancel"),
         // Paths stay on one line each (trimmed, full text in a tooltip), in a window wide enough for the usual ones.
-        codeIsPaths: true, detailPath: plan.ConfigPath) { Width = 720 };
+        codeIsPaths: true, detailPath: plan.ConfigPath) { Width = 720, Destructive = true };
 
     /// <summary>True once the confirm button closed the window (for a window shown without an owner).</summary>
     public bool Confirmed { get; private set; }
+
+    /// <summary>The confirm button is irreversible or widens permissions (uninstall, YOLO and full-auto aliases): it gets the danger style (#490).</summary>
+    public bool Destructive
+    {
+        get => _destructive;
+        init
+        {
+            _destructive = value;
+            ConfirmButton.Classes.Set("danger", value);
+            ConfirmButton.Classes.Set("primary", !value);
+        }
+    }
+    private readonly bool _destructive;
 
     public string Heading { get; }
     public string Body { get; }
