@@ -1266,6 +1266,13 @@
     <Setter Property="BorderBrush" Value="{DynamicResource DisabledBorderBrush}" />
     <Setter Property="Foreground" Value="{DynamicResource FaintBrush}" />
   </Style>
+  <!-- #486: the bolt is styled here instead of binding Fill to the Button's Foreground, which the disabled style leaves white. -->
+  <Style Selector="Button.boost Path.bolt">
+    <Setter Property="Fill" Value="White" />
+  </Style>
+  <Style Selector="Button.boost:disabled Path.bolt">
+    <Setter Property="Fill" Value="{DynamicResource FaintBrush}" />
+  </Style>
 
   <!-- A ticked row that is already running (#151): Start leaves it alone, so it gets no accent fill. Outline in
        MutedBrush and a TextBrush check keep it clearly ticked without looking disabled or indeterminate;
