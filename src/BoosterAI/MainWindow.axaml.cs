@@ -186,7 +186,7 @@ public partial class MainWindow : ZoomableWindow
                 && TrayPolicy.HideOnMinimize(_vm.MinimizeToTray, TrayAvailable())) Hide();
         };
         _vm.WindowVisible = ProbeVisible;
-        Activated += (_, _) => { _vm.SetMainWindowFocused(true); _vm.Update.WindowActive(true); _vm.SetupWindowActive(); _vm.RefreshOrkester(); _vm.RefreshCommands(); _vm.ArmLimitAnimations(); _ = _vm.RefreshAccountLimitsAsync(); };
+        Activated += (_, _) => { _vm.SetMainWindowFocused(true); _vm.Update.WindowActive(true); _vm.SetupWindowActive(); _vm.RefreshOrkester(); _vm.RefreshCommands(); _vm.ArmLimitAnimations(); _ = _vm.RefreshAccountLimitsAsync(); _vm.PollNowIfStale(); };
         // Pick up an orchestra installed or removed outside the app (#189); idle while hidden or minimized.
         var orchestraTimer = new Avalonia.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(45) };
         orchestraTimer.Tick += (_, _) => { if (IsVisible && WindowState != WindowState.Minimized) _vm.RefreshOrkester(); };
