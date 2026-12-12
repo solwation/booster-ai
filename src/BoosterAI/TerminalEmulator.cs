@@ -35,10 +35,19 @@ public struct TermCell
     public static TermCell Blank(TermColor bg) => new() { Width = 1, Fg = TermColor.Default, Bg = bg };
 }
 
-/// <summary>One line of the screen or the scrollback; <see cref="Wrapped"/>: it continues on the next line (autowrap).</summary>
+/// <summary>
+/// One line of the screen or the scrollback; <see cref="Wrapped"/>: it continues on the next line (autowrap).
+/// A line keeps the cells it has when the terminal's width changes (#503): after the terminal got wider it has fewer cells than
+/// there are columns, and the columns past its end are blank (<see cref="Cell"/>; the emulator gives it the rest when it next
+/// writes to it); after the terminal got narrower its cells from that width on are blanks that stay, so whoever reads it stops
+/// at the terminal's columns.
+/// </summary>
 public sealed class TermRow(int cols, TermColor bg)
 {
     public TermCell[] Cells = Fill(cols, bg);
+
+    /// <summary>The cell at a column: a blank past the end of a line that is shorter than the terminal is wide.</summary>
+    public TermCell Cell(int column) => column < Cells.Length ? Cells[column] : TermCell.Blank(TermColor.Default);
     public bool Wrapped;
     /// <summary>A final empty cell skipped because the next wide character needed two columns.</summary>
     internal bool WideWrapPadding;
@@ -152,7 +161,10 @@ public sealed class TerminalEmulator
     public long Version { get; private set; }
     public int ScrollbackCount => _scrollback.Count;
 
-    /// <summary>A line: 0 to Rows-1 is the screen, negative numbers go back into the scrollback (-1 is the line just above the screen).</summary>
+    /// <summary>
+    /// A line: 0 to Rows-1 is the screen, negative numbers go back into the scrollback (-1 is the line just above the screen).
+    /// After a width change a line may have fewer or more cells than <see cref="Cols"/> (<see cref="TermRow"/>).
+    /// </summary>
     public TermRow Line(int index) => index >= 0 ? _screen.Rows[index] : _scrollback[_scrollback.Count + index];
 
     /// <summary>The screen as text, one line per row with trailing blanks removed (tests and debugging).</summary>
@@ -221,6 +233,8 @@ public sealed class TerminalEmulator
     /// <summary>
     /// A new size (the CLI's pseudo-terminal changed). Lines are cut or padded, not re-wrapped: the CLI draws its screen again
     /// after a size change. A shorter main screen moves its top lines into the scrollback so the cursor's line stays visible.
+    /// Every line keeps its cells (#503): what a narrower terminal cuts off is blanked in place, and in a wider one a line is as
+    /// long as it was until it is written to (<see cref="Widened"/>), so a width step copies nothing, however long the scrollback.
     /// </summary>
     public void Resize(int cols, int rows)
     {
@@ -243,9 +257,13 @@ public sealed class TerminalEmulator
                 buffer.Rows.RemoveRange(rows, buffer.Rows.Count - rows);
             }
             while (buffer.Rows.Count < rows) buffer.Rows.Add(new TermRow(cols, TermColor.Default));
-            foreach (var row in buffer.Rows) ResizeRow(row, cols);
         }
-        foreach (var row in _scrollback) ResizeRow(row, cols);
+        if (cols != Cols)
+        {
+            foreach (var row in _main.Rows) CutRow(row, cols, Cols);
+            foreach (var row in _alt.Rows) CutRow(row, cols, Cols);
+            foreach (var row in _scrollback) CutRow(row, cols, Cols);
+        }
         Cols = cols;
         Rows = rows;
         _top = 0;
@@ -259,16 +277,30 @@ public sealed class TerminalEmulator
         Version++;
     }
 
-    private static void ResizeRow(TermRow row, int cols)
+    /// <summary>
+    /// A row at a new width, in its own cells: nothing to do for a wider terminal; for a narrower one the cells it cuts off
+    /// become blanks (those from the old width on already are).
+    /// </summary>
+    private static void CutRow(TermRow row, int cols, int oldCols)
     {
-        if (row.Cells.Length == cols) return;
-        var cells = TermRow.Fill(cols, TermColor.Default);
-        Array.Copy(row.Cells, cells, Math.Min(cols, row.Cells.Length));
+        row.WideWrapPadding = false;
+        var cells = row.Cells;
+        if (cols >= oldCols || cols >= cells.Length) return;
+        Array.Fill(cells, TermCell.Blank(TermColor.Default), cols, Math.Min(cells.Length, oldCols) - cols);
         // A wide character cut in half is no character.
-        if (cols < row.Cells.Length && cells[cols - 1].Width == 2) cells[cols - 1] = TermCell.Blank(cells[cols - 1].Bg);
+        if (cells[cols - 1].Width == 2) cells[cols - 1] = TermCell.Blank(cells[cols - 1].Bg);
+        row.Version++;
+    }
+
+    /// <summary>A row of the screen about to be written to: with a cell for every column (a wider terminal left it as long as it was).</summary>
+    private TermRow Widened(TermRow row)
+    {
+        if (row.Cells.Length >= Cols) return row;
+        var cells = TermRow.Fill(Cols, TermColor.Default);
+        Array.Copy(row.Cells, cells, row.Cells.Length);
         row.Cells = cells;
         row.Version++;
-        row.WideWrapPadding = false;
+        return row;
     }
 
     /// <summary>Adds a row to the scrollback; returns the row that is in no list any more (the oldest of a full scrollback), if any.</summary>
@@ -400,7 +432,7 @@ public sealed class TerminalEmulator
         _pendingWrap = false;
     }
 
-    private TermRow CurrentRow => _screen.Rows[_y];
+    private TermRow CurrentRow => Widened(_screen.Rows[_y]);
 
     private void Print(int c)
     {
@@ -493,12 +525,13 @@ public sealed class TerminalEmulator
     /// <summary>
     /// A blank row made of a row that left the screen for good (scrolled out of a region, erased, or pushed out of a full
     /// scrollback), so that scrolling allocates no row (#501). The row is stamped: whatever a view kept of it is old.
-    /// A row of another width (or none) gives a new row.
+    /// A shorter row (or none) gives a new row.
     /// </summary>
     private TermRow BlankRow(TermRow? gone)
     {
-        if (gone is null || gone.Cells.Length != Cols) return BlankRow();
-        Array.Fill(gone.Cells, Erased);
+        if (gone is null || gone.Cells.Length < Cols) return BlankRow();
+        // Cells past the terminal's width (it was wider once) are blanks already.
+        Array.Fill(gone.Cells, Erased, 0, Cols);
         gone.Wrapped = gone.WideWrapPadding = false;
         gone.Version++;
         return gone;
@@ -564,7 +597,7 @@ public sealed class TerminalEmulator
             // DECALN: the screen full of E.
             foreach (var row in _screen.Rows)
             {
-                row.Version++;
+                Widened(row).Version++;
                 for (var i = 0; i < Cols; i++) row.Cells[i] = TermCell.Blank(TermColor.Default) with { Text = "E" };
             }
             return;
