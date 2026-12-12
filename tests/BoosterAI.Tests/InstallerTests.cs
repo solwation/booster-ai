@@ -131,7 +131,7 @@ public class InstallerTests : IDisposable
         {
             Assert.Equal(p.Exe, s.Target);
             Assert.Equal(p.InstallDir, s.WorkingDirectory);
-            Assert.Equal("Start work tabs with an AI CLI", s.Description);
+            Assert.Equal("Start work tabs with an agent", s.Description);
         });
     }
 
