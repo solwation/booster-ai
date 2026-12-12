@@ -1,6 +1,54 @@
 {
   "releases": [
     {
+      "version": "0.99.1",
+      "date": "2026-12-12",
+      "previous": "0.99.0",
+      "summary": {
+        "sv": "BoosterAI återställer helskärm efter start och uppdatering. Webbplatsens texter är kortare.",
+        "en": "BoosterAI restores fullscreen after startup and updates. The website has shorter feature descriptions."
+      },
+      "features": [
+        {
+          "issue": 522,
+          "title": {
+            "sv": "Helskärm återställs efter uppdatering",
+            "en": "Fullscreen is restored after updates"
+          },
+          "howto": {
+            "sv": "Slå på helskärm med F11. BoosterAI öppnas i samma läge efter en omstart eller uppdatering. Tryck F11 igen för att återgå till fönsterläget du hade tidigare.",
+            "en": "Press F11 to go fullscreen. BoosterAI opens in that mode after you restart or update it. Press F11 again to return to your previous window mode."
+          },
+          "docs": "DETAILS.md#borderless-full-screen",
+          "topic": "main-window-placement",
+          "image": {
+            "sv": "releases/0.99.1/fullscreen-sv.png",
+            "en": "releases/0.99.1/fullscreen-en.png"
+          }
+        },
+        {
+          "issue": 521,
+          "title": {
+            "sv": "Kortare funktionsbeskrivningar på webbplatsen",
+            "en": "Shorter feature descriptions on the website"
+          },
+          "howto": {
+            "sv": "Öppna Features för korta beskrivningar och direktlänkar till guiderna. Projektets README har också en kortare översikt.",
+            "en": "Open Features for short summaries and direct links to the guides. The project README also has a shorter overview."
+          },
+          "docs": "index.html#features",
+          "image": {
+            "sv": "releases/0.99.1/features-en.png",
+            "en": "releases/0.99.1/features-en.png"
+          }
+        }
+      ],
+      "changes": [
+        "Restore the main window full-screen mode after updates (#522)",
+        "Shorten the website and README feature descriptions (#521)"
+      ]
+    },
+    {
       "version": "0.99.0",
       "date": "2026-12-12",
       "previous": "0.98.0",

@@ -1,12 +1,22 @@
-version: 0.99.0
-previous: v0.98.0
-sv: Webbplatsen har ett omgjort bildgalleri med kategorier, mobilanpassning och engelska skärmbilder.
-en: The website has a redesigned gallery with categories, a mobile layout and English screenshots.
+version: 0.99.1
+previous: v0.99.0
+sv: BoosterAI återställer helskärm efter start och uppdatering. Webbplatsens texter är kortare.
+en: BoosterAI restores fullscreen after startup and updates. The website has shorter feature descriptions.
 
-feature: 520
-title.sv: Nytt bildgalleri på BoosterAI:s webbplats
-title.en: A redesigned gallery on the BoosterAI website
-howto.sv: Öppna Skärmbilder via länken Screenshots. Välj mellan arbetsyta, användning och prestanda, inställningar samt WSL och minne. Öppna valfri bild i full storlek.
-howto.en: Open Screenshots on the website. Browse the workspace, usage and performance, settings, and WSL and memory categories. Open any screenshot at full size.
-image: releases/0.99.0/website-gallery-en.png
-docs: index.html#screenshots
+feature: 522
+title.sv: Helskärm återställs efter uppdatering
+title.en: Fullscreen is restored after updates
+howto.sv: Slå på helskärm med F11. BoosterAI öppnas i samma läge efter en omstart eller uppdatering. Tryck F11 igen för att återgå till fönsterläget du hade tidigare.
+howto.en: Press F11 to go fullscreen. BoosterAI opens in that mode after you restart or update it. Press F11 again to return to your previous window mode.
+image.sv: releases/0.99.1/fullscreen-sv.png
+image.en: releases/0.99.1/fullscreen-en.png
+docs: DETAILS.md#borderless-full-screen
+topic: main-window-placement
+
+feature: 521
+title.sv: Kortare funktionsbeskrivningar på webbplatsen
+title.en: Shorter feature descriptions on the website
+howto.sv: Öppna Features för korta beskrivningar och direktlänkar till guiderna. Projektets README har också en kortare översikt.
+howto.en: Open Features for short summaries and direct links to the guides. The project README also has a shorter overview.
+image: releases/0.99.1/features-en.png
+docs: index.html#features
