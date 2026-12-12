@@ -181,11 +181,14 @@ public sealed class TerminalCanvas : Control
         return (Math.Max(20, (int)(size.Width / _cellW)), Math.Max(5, (int)(size.Height / _cellH)));
     }
 
-    /// <summary>The view's timer: plays new output and draws when the screen changed (held while synchronized output lasts).</summary>
-    public void Tick()
+    /// <summary>
+    /// The view's timer: plays new output, for as long as the tick's <paramref name="budget"/> gives this pane (#502), and draws
+    /// when the screen changed (held while synchronized output lasts).
+    /// </summary>
+    internal void Tick(PlayBudget? budget = null)
     {
         if (_model is null) return;
-        var changed = _model.Poll();
+        var changed = _model.Poll(budget);
         var emulator = _model.Emulator;
         if (emulator.SyncOutput)
         {

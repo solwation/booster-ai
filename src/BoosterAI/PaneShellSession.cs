@@ -71,15 +71,17 @@ internal sealed class PaneShellSession : IDisposable
         ["-d", distro, "--cd", "~", "--exec", "/usr/bin/python3", .. python];
 
     // One outstanding read provides bounded backpressure, even when the UI is hidden or output is continuous.
-    internal void Poll(TerminalEmulator emulator)
+    // With a budget (#502) it plays read by read while the budget has time left, always one read; true: it stopped with a read waiting.
+    internal bool Poll(TerminalEmulator emulator, PlayBudget? budget = null)
     {
-        if (Ended || _disposed) return;
+        if (Ended || _disposed) return false;
         try
         {
-            for (var bytes = 0; bytes < TerminalViewModel.MaxPerPoll;)
+            for (var bytes = 0; ;)
             {
                 _read ??= _output.ReadAsync(_buffer.AsMemory(), _stop.Token).AsTask();
                 if (!_read.IsCompleted) break;
+                if (bytes > 0 && (bytes >= TerminalViewModel.MaxPerPoll || budget is { Left: false })) return true;
                 var count = _read.GetAwaiter().GetResult();
                 _read = null;
                 if (count == 0) { Ended = true; break; }
@@ -88,6 +90,7 @@ internal sealed class PaneShellSession : IDisposable
             }
         }
         catch (IOException) { Ended = true; }
+        return false;
     }
 
     internal bool Send(string text)

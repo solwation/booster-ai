@@ -78,6 +78,45 @@ public sealed class TabMirrorTests(Xunit.Abstractions.ITestOutputHelper output) 
     }
 
     [Fact]
+    public void AViewReadsPieceByPieceIntoOneBufferAndParsesTheHeaderOnce()
+    {
+        var session = TabSession.Open(Path.Combine(_root, "session"));
+        File.WriteAllText(Path.Combine(session.Directory, "tab1.log"), "1 start pid=1 starttime=1\n100 cli-start\n200 mirror-ready protocol=1\n");
+        var screen = Path.Combine(session.Directory, TabMirror.ScreenFile("tab1"));
+        var output = new byte[1 << 20];
+        new Random(502).NextBytes(output);
+        File.WriteAllBytes(screen, [.. Encoding.ASCII.GetBytes(new MirrorHeader("s1", 0, 80, 24, false, null, 0).Format()), .. output]);
+        var mirror = session.Mirror("tab1")!;
+        var buffer = new byte[32 * 1024];
+        var played = new MemoryStream(output.Length);
+        MirrorPosition? at = new MirrorPosition("s1", 0);
+        Assert.Equal(100, mirror.Read(at, buffer, 100)!.Value.Count); // warm up; a read may also take less than the buffer holds
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        while (true)
+        {
+            var read = mirror.Read(at, buffer)!.Value;
+            Assert.False(read.Gap);
+            Assert.Equal(new MirrorHeader("s1", 0, 80, 24, false, null, 0), read.Header);
+            if (read.Count == 0) break;
+            played.Write(buffer, 0, read.Count);
+            at = read.Next;
+        }
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.Equal(new MirrorPosition("s1", output.Length), at);
+        Assert.True(played.ToArray().AsSpan().SequenceEqual(output));
+        // 33 reads of the megabyte: a file handle each, no megabyte of arrays and no header parsed again (1 MiB and more before, #502).
+        Assert.True(allocated < 64 * 1024, $"{allocated / 1024} KiB allocated");
+
+        // A header rewritten in place (a new size) is read as it is now, and a read into an array of its own still fits its bytes.
+        using (var file = new FileStream(screen, FileMode.Open, FileAccess.Write, FileShare.ReadWrite))
+            file.Write(Encoding.ASCII.GetBytes(new MirrorHeader("s1", 0, 132, 43, true, null, 0).Format()));
+        Assert.Equal((132, 43, true), (mirror.ReadHeader()!.Cols, mirror.ReadHeader()!.Rows, mirror.ReadHeader()!.Held));
+        var tail = mirror.Read(new MirrorPosition("s1", output.Length - 5))!;
+        Assert.Equal(output[^5..], tail.Data);
+        Assert.Equal(132, tail.Header.Cols);
+    }
+
+    [Fact]
     public void TheHeaderIsOneFixedLengthLine()
     {
         var header = new MirrorHeader("a1b2c3d4", 1048576, 120, 40, true, "0f0f0f0f", 1048700);

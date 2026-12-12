@@ -40,6 +40,9 @@ public sealed record MirrorHeader(string Stream, long Base, int Cols, int Rows, 
 /// <param name="Gap">Output between the requested point and <see cref="Data"/> is lost: the file was cut back past it, or a new stream started (a CLI restart).</param>
 public sealed record MirrorChunk(byte[] Data, MirrorPosition Next, bool Gap, MirrorHeader Header);
 
+/// <summary>A <see cref="TabMirror.Read(MirrorPosition?, byte[], int)"/> into the caller's buffer: <see cref="Count"/> bytes of it, otherwise as <see cref="MirrorChunk"/>.</summary>
+public readonly record struct MirrorRead(int Count, MirrorPosition Next, bool Gap, MirrorHeader Header);
+
 /// <summary>
 /// A tab's mirror channel (#366), BoosterAI's side: tab-lib.sh's bs_pty copies everything the CLI writes to tabN.screen and applies
 /// what BoosterAI writes to tabN.term within about 0.02 s while a view is in use (0.01 s while typing, 0.5 s after 30 s without a command, #385). Plain files in the session folder, no port: on Windows the folder is on the
@@ -113,6 +116,24 @@ public sealed class TabMirror(string directory, string id) : IDisposable
     /// </summary>
     public MirrorChunk? Read(MirrorPosition? from, int max = 1 << 20)
     {
+        byte[]? data = null;
+        if (Read(from, ref data, max) is not { } read) return null;
+        return new MirrorChunk(read.Count == data!.Length ? data : data[..read.Count], read.Next, read.Gap, read.Header);
+    }
+
+    /// <summary>
+    /// As <see cref="Read(MirrorPosition?, int)"/>, into <paramref name="buffer"/> (at most <paramref name="max"/> bytes of it): a
+    /// view that follows the screen reads piece by piece into one buffer it keeps, instead of a new array per read (#502).
+    /// </summary>
+    public MirrorRead? Read(MirrorPosition? from, byte[] buffer, int max = int.MaxValue)
+    {
+        byte[]? into = buffer;
+        return Read(from, ref into, Math.Min(max, buffer.Length));
+    }
+
+    // Reads into data, or into a new array of just the size read when data is null.
+    private MirrorRead? Read(MirrorPosition? from, ref byte[]? data, int max)
+    {
         try
         {
             // An idle poll (#505): the file is as the previous empty read left it, so no open and no header parse. Only trusted when the
@@ -121,7 +142,10 @@ public sealed class TabMirror(string directory, string id) : IDisposable
             {
                 var info = new FileInfo(_screen);
                 if (info.Length == idle.Length && info.LastWriteTimeUtc == idle.Written)
-                    return new MirrorChunk([], here, false, idle.Header);
+                {
+                    data ??= [];
+                    return new MirrorRead(0, here, false, idle.Header);
+                }
             }
             using var file = Open();
             if (Header(file) is not { } first) return null;
@@ -131,17 +155,18 @@ public sealed class TabMirror(string directory, string id) : IDisposable
             if (from is not { } at) start = first.Base;
             else if (at.Stream != first.Stream || at.Offset < first.Base) (start, gap) = (first.Base, true);
             else start = Math.Min(at.Offset, end);
-            var data = new byte[(int)Math.Min(Math.Max(0, max), end - start)];
+            var count = (int)Math.Min(Math.Max(0, max), end - start);
+            data ??= new byte[count];
             file.Position = MirrorHeader.Length + start - first.Base;
             var n = 0;
-            while (n < data.Length && file.Read(data, n, data.Length - n) is var got && got > 0) n += got;
+            while (n < count && file.Read(data, n, count - n) is var got && got > 0) n += got;
             // The header again (a seqlock): bs_pty changes stream or base only when it starts the file anew or cuts it back, and then
             // the bytes just read may belong to the new content.
             if (Header(file) is not { } second || second.Stream != first.Stream || second.Base != first.Base) return null;
             var next = new MirrorPosition(first.Stream, start + n);
             if (n == 0 && !gap && from is not null) RememberIdle(next, second);
             else _idle = null;
-            return new MirrorChunk(n == data.Length ? data : data[..n], next, gap, second);
+            return new MirrorRead(n, next, gap, second);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
     }
@@ -333,13 +358,22 @@ public sealed class TabMirror(string directory, string id) : IDisposable
 
     private FileStream Open() => new(_screen, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1, FileOptions.None);
 
-    private static MirrorHeader? Header(FileStream file)
+    // The header line last read and what it parsed to: bs_pty rewrites the line only for a new stream, size, redraw or cut, so a view
+    // reading piece by piece (two header reads per piece, #502) parses it once. Replaced as a whole, so any thread sees a matching pair.
+    private sealed record ParsedHeader(byte[] Line, MirrorHeader? Header);
+    private volatile ParsedHeader? _header;
+
+    private MirrorHeader? Header(FileStream file)
     {
         Span<byte> line = stackalloc byte[MirrorHeader.Length];
         file.Position = 0;
         var n = 0;
         while (n < line.Length && file.Read(line[n..]) is var got && got > 0) n += got;
-        return n == line.Length ? MirrorHeader.Parse(line) : null;
+        if (n != line.Length) return null;
+        if (_header is { } known && line.SequenceEqual(known.Line)) return known.Header;
+        var header = MirrorHeader.Parse(line);
+        _header = new ParsedHeader(line.ToArray(), header);
+        return header;
     }
 }
 
