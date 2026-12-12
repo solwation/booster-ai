@@ -74,7 +74,7 @@ public sealed class TermRow(int cols, TermColor bg)
 public sealed class TerminalEmulator
 {
     public const int DefaultScrollback = 5000;
-    private const int MaxOsc = 4096;
+    private const int MaxOsc = 4096, MaxParams = 256;
 
     private sealed class Buffer(int cols, int rows)
     {
@@ -102,7 +102,16 @@ public sealed class TerminalEmulator
     private readonly Dictionary<string, string> _links = new(StringComparer.Ordinal);
     private bool[] _tabs = [];
     private State _state;
-    private readonly StringBuilder _params = new(), _intermediates = new(), _osc = new();
+    private readonly StringBuilder _osc = new();
+    // The sequence being read: its parameter characters and intermediates, and at dispatch the parsed parameters. All reused,
+    // so reading a sequence allocates nothing (#501).
+    private readonly char[] _params = new char[MaxParams];
+    private int _paramsLength;
+    private int _intermediateCount;
+    private char _intermediate;
+    // Parameter i is _values[_starts[i].._starts[i + 1]]: its value, then its colon sub-parameters.
+    private readonly int[] _values = new int[MaxParams + 1], _starts = new int[MaxParams + 2];
+    private int _paramCount;
     private char _private;
     private int _lastPrinted = ' ';
     // UTF-8 decoding across feeds.
@@ -262,11 +271,15 @@ public sealed class TerminalEmulator
         row.WideWrapPadding = false;
     }
 
-    private void PushScrollback(TermRow row)
+    /// <summary>Adds a row to the scrollback; returns the row that is in no list any more (the oldest of a full scrollback), if any.</summary>
+    private TermRow? PushScrollback(TermRow row)
     {
-        if (_scrollbackLimit == 0) return;
+        if (_scrollbackLimit == 0) return row;
         _scrollback.Add(row);
-        if (_scrollback.Count > _scrollbackLimit) _scrollback.RemoveRange(0, _scrollback.Count - _scrollbackLimit);
+        if (_scrollback.Count <= _scrollbackLimit) return null;
+        var oldest = _scrollback[0];
+        _scrollback.RemoveRange(0, _scrollback.Count - _scrollbackLimit);
+        return oldest;
     }
 
     // ---- The parser (after DEC's VT500 state machine, simplified) ----
@@ -284,7 +297,7 @@ public sealed class TerminalEmulator
             case State.Escape:
                 if (c == 0x1B) Enter(State.Escape);
                 else if (c < 0x20) { if (c is 0x18 or 0x1A) _state = State.Ground; else Execute(c); }
-                else if (c is >= 0x20 and <= 0x2F) { _intermediates.Append((char)c); _state = State.EscapeIntermediate; }
+                else if (c is >= 0x20 and <= 0x2F) { Intermediate(c); _state = State.EscapeIntermediate; }
                 else if (c == '[') Enter(State.Csi);
                 else if (c == ']') Enter(State.Osc);
                 else if (c is 'P' or 'X' or '^' or '_') Enter(State.String);
@@ -293,15 +306,15 @@ public sealed class TerminalEmulator
             case State.EscapeIntermediate:
                 if (c == 0x1B) Enter(State.Escape);
                 else if (c < 0x20) { if (c is 0x18 or 0x1A) _state = State.Ground; else Execute(c); }
-                else if (c is >= 0x20 and <= 0x2F) _intermediates.Append((char)c);
+                else if (c is >= 0x20 and <= 0x2F) Intermediate(c);
                 else { EscDispatch((char)c); _state = State.Ground; }
                 break;
             case State.Csi:
                 if (c == 0x1B) Enter(State.Escape);
                 else if (c < 0x20) { if (c is 0x18 or 0x1A) _state = State.Ground; else Execute(c); }
-                else if (c is >= '0' and <= '9' or ';' or ':') { if (_params.Length < 256) _params.Append((char)c); }
-                else if (c is '<' or '=' or '>' or '?') { if (_params.Length == 0 && _private == 0) _private = (char)c; }
-                else if (c is >= 0x20 and <= 0x2F) _intermediates.Append((char)c);
+                else if (c is >= '0' and <= '9' or ';' or ':') { if (_paramsLength < MaxParams) _params[_paramsLength++] = (char)c; }
+                else if (c is '<' or '=' or '>' or '?') { if (_paramsLength == 0 && _private == 0) _private = (char)c; }
+                else if (c is >= 0x20 and <= 0x2F) Intermediate(c);
                 else if (c is >= 0x40 and <= 0x7E) { CsiDispatch((char)c); _state = State.Ground; }
                 else _state = State.Ground;
                 break;
@@ -309,7 +322,7 @@ public sealed class TerminalEmulator
                 if (c == 0x07) { OscDispatch(); _state = State.Ground; }
                 else if (c == 0x1B) _state = State.OscEscape;
                 else if (c is 0x18 or 0x1A) _state = State.Ground;
-                else if (c >= 0x20 && _osc.Length < MaxOsc) _osc.Append(char.ConvertFromUtf32(c));
+                else if (c >= 0x20 && _osc.Length < MaxOsc) { if (c < 0x10000) _osc.Append((char)c); else _osc.Append(char.ConvertFromUtf32(c)); }
                 break;
             case State.OscEscape:
                 OscDispatch();
@@ -332,11 +345,25 @@ public sealed class TerminalEmulator
     private void Enter(State state)
     {
         _state = state;
-        _params.Clear();
-        _intermediates.Clear();
+        _paramsLength = 0;
+        _intermediateCount = 0;
         _osc.Clear();
         _private = '\0';
     }
+
+    private void Intermediate(int c)
+    {
+        if (_intermediateCount++ == 0) _intermediate = (char)c;
+    }
+
+    /// <summary>The sequence has exactly this one intermediate character.</summary>
+    private bool Inter(char c) => _intermediateCount == 1 && _intermediate == c;
+
+    // One string per character for the whole process, up to the end of the box drawing, block, symbol and braille blocks
+    // (U+2FFF): a cell's text is such a string, so printing makes none (#501). A race between threads only makes an equal string twice.
+    private static readonly string?[] Shared = new string?[0x3000];
+
+    private static string CharText(int c) => c < Shared.Length ? Shared[c] ??= char.ConvertFromUtf32(c) : char.ConvertFromUtf32(c);
 
     private void Execute(int c)
     {
@@ -386,7 +413,7 @@ public sealed class TerminalEmulator
             if (px < 0) return;
             var cells = CurrentRow.Cells;
             if (cells[px].Width == 0 && px > 0) px--;
-            cells[px].Text = (cells[px].Text ?? " ") + char.ConvertFromUtf32(c);
+            cells[px].Text = (cells[px].Text ?? " ") + CharText(c);
             CurrentRow.Version++;
             return;
         }
@@ -411,7 +438,7 @@ public sealed class TerminalEmulator
         if (Insert) InsertCells(row, _x, width);
         row.Version++;
         Overwrite(row, _x, width);
-        row.Cells[_x] = _attr with { Text = c == ' ' ? null : char.ConvertFromUtf32(c), Width = (byte)width, Link = _link };
+        row.Cells[_x] = _attr with { Text = c == ' ' ? null : CharText(c), Width = (byte)width, Link = _link };
         if (width == 2) row.Cells[_x + 1] = _attr with { Text = null, Width = 0, Link = _link };
         _lastPrinted = c;
         if (_x + width >= Cols)
@@ -463,6 +490,20 @@ public sealed class TerminalEmulator
 
     private TermRow BlankRow() => new(Cols, _attr.Bg);
 
+    /// <summary>
+    /// A blank row made of a row that left the screen for good (scrolled out of a region, erased, or pushed out of a full
+    /// scrollback), so that scrolling allocates no row (#501). The row is stamped: whatever a view kept of it is old.
+    /// A row of another width (or none) gives a new row.
+    /// </summary>
+    private TermRow BlankRow(TermRow? gone)
+    {
+        if (gone is null || gone.Cells.Length != Cols) return BlankRow();
+        Array.Fill(gone.Cells, Erased);
+        gone.Wrapped = gone.WideWrapPadding = false;
+        gone.Version++;
+        return gone;
+    }
+
     /// <summary>Scrolls the region up: its top lines go to the scrollback when the region starts at the top of the main screen.</summary>
     private void ScrollUp(int n)
     {
@@ -471,8 +512,8 @@ public sealed class TerminalEmulator
         {
             var row = _screen.Rows[_top];
             _screen.Rows.RemoveAt(_top);
-            if (_top == 0 && _screen == _main) PushScrollback(row);
-            _screen.Rows.Insert(_bottom, BlankRow());
+            if (_top == 0 && _screen == _main) row = PushScrollback(row);
+            _screen.Rows.Insert(_bottom, BlankRow(row));
         }
     }
 
@@ -481,8 +522,9 @@ public sealed class TerminalEmulator
         n = Math.Clamp(n, 0, _bottom - _top + 1);
         for (var i = 0; i < n; i++)
         {
+            var row = _screen.Rows[_bottom];
             _screen.Rows.RemoveAt(_bottom);
-            _screen.Rows.Insert(_top, BlankRow());
+            _screen.Rows.Insert(_top, BlankRow(row));
         }
     }
 
@@ -511,14 +553,13 @@ public sealed class TerminalEmulator
 
     private void EscDispatch(char c)
     {
-        var inter = _intermediates.ToString();
-        if (inter == "(" || inter == ")")
+        if (Inter('(') || Inter(')'))
         {
             var graphics = c == '0';
-            if (inter == "(") _graphicsG0 = graphics; else _graphicsG1 = graphics;
+            if (Inter('(')) _graphicsG0 = graphics; else _graphicsG1 = graphics;
             return;
         }
-        if (inter == "#" && c == '8')
+        if (Inter('#') && c == '8')
         {
             // DECALN: the screen full of E.
             foreach (var row in _screen.Rows)
@@ -528,7 +569,7 @@ public sealed class TerminalEmulator
             }
             return;
         }
-        if (inter.Length > 0) return;
+        if (_intermediateCount > 0) return;
         switch (c)
         {
             case '7': SaveCursor(); break;
@@ -557,32 +598,52 @@ public sealed class TerminalEmulator
         _graphicsG0 = s.Graphics;
     }
 
-    /// <summary>The CSI parameters; each may have sub-parameters (38:2::r:g:b). Empty ones are -1.</summary>
-    private List<int[]> Params()
+    /// <summary>
+    /// Reads the CSI parameters into <see cref="_values"/>: each may have sub-parameters (38:2::r:g:b). Empty ones are -1, and a
+    /// number stops at 65535.
+    /// </summary>
+    private void ParseParams()
     {
-        var list = new List<int[]>();
-        if (_params.Length == 0) return list;
-        foreach (var p in _params.ToString().Split(';'))
-            list.Add(p.Split(':').Select(s => s.Length == 0 ? -1 : int.TryParse(s, NumberStyles.None, CultureInfo.InvariantCulture, out var v) ? Math.Min(v, 65535) : 65535).ToArray());
-        return list;
+        _paramCount = 0;
+        if (_paramsLength == 0) return;
+        var (n, value) = (0, -1);
+        _starts[0] = 0;
+        for (var i = 0; i < _paramsLength; i++)
+        {
+            var c = _params[i];
+            if (c is ';' or ':')
+            {
+                _values[n++] = value;
+                value = -1;
+                if (c == ';') _starts[++_paramCount] = n;
+            }
+            else value = Math.Min(Math.Max(value, 0) * 10 + (c - '0'), 65535);
+        }
+        _values[n++] = value;
+        _starts[++_paramCount] = n;
     }
 
-    private static int Arg(List<int[]> p, int i, int fallback) => i < p.Count && p[i][0] > 0 ? p[i][0] : fallback;
-    private static int Arg0(List<int[]> p, int i) => i < p.Count && p[i][0] >= 0 ? p[i][0] : 0;
+    /// <summary>Parameter <paramref name="i"/>'s value (-1: empty), and its sub-parameters: how many values it has in all, and value <paramref name="j"/> of them.</summary>
+    private int Param(int i) => _values[_starts[i]];
+    private int SubCount(int i) => _starts[i + 1] - _starts[i];
+    private int Sub(int i, int j) => _values[_starts[i] + j];
+
+    private int Arg(int i, int fallback) => i < _paramCount && Param(i) > 0 ? Param(i) : fallback;
+    private int Arg0(int i) => i < _paramCount && Param(i) >= 0 ? Param(i) : 0;
 
     private void CsiDispatch(char c)
     {
-        var p = Params();
-        var inter = _intermediates.ToString();
+        ParseParams();
         if (_private == '?')
         {
-            if (c is 'h' or 'l') foreach (var mode in p) PrivateMode(mode[0], c == 'h');
+            // A mode that switches the screen reads no parameters itself, so the loop's own stay as they are.
+            if (c is 'h' or 'l') for (var i = 0; i < _paramCount; i++) PrivateMode(Param(i), c == 'h');
             return;
         }
-        if (_private != '\0' || inter is not ("" or " " or "!")) return; // kitty keyboard (CSI > u), XTVERSION queries ...
-        if (inter == "!") { if (c == 'p') SoftReset(); return; }
-        if (inter == " ") return; // DECSCUSR (cursor shape)
-        var n = Arg(p, 0, 1);
+        if (_private != '\0' || !(_intermediateCount == 0 || Inter(' ') || Inter('!'))) return; // kitty keyboard (CSI > u), XTVERSION queries ...
+        if (Inter('!')) { if (c == 'p') SoftReset(); return; }
+        if (Inter(' ')) return; // DECSCUSR (cursor shape)
+        var n = Arg(0, 1);
         switch (c)
         {
             case '@': InsertCells(CurrentRow, Math.Min(_x, Cols - 1), n); _pendingWrap = false; break;
@@ -593,10 +654,10 @@ public sealed class TerminalEmulator
             case 'E': _y = Math.Min(_y <= _bottom ? _bottom : Rows - 1, _y + n); _x = 0; _pendingWrap = false; break;
             case 'F': _y = Math.Max(_y >= _top ? _top : 0, _y - n); _x = 0; _pendingWrap = false; break;
             case 'G' or '`': _x = Math.Min(Cols - 1, n - 1); _pendingWrap = false; break;
-            case 'H' or 'f': MoveTo(Arg(p, 0, 1) - 1, Arg(p, 1, 1) - 1); break;
+            case 'H' or 'f': MoveTo(Arg(0, 1) - 1, Arg(1, 1) - 1); break;
             case 'I': Tab(n); break;
-            case 'J': EraseDisplay(Arg0(p, 0)); break;
-            case 'K': EraseLine(Arg0(p, 0)); break;
+            case 'J': EraseDisplay(Arg0(0)); break;
+            case 'K': EraseLine(Arg0(0)); break;
             case 'L': if (_y >= _top && _y <= _bottom) { var t = _top; _top = _y; ScrollDown(n); _top = t; _x = 0; } break;
             case 'M': if (_y >= _top && _y <= _bottom) { var t = _top; _top = _y; ScrollUpNoScrollback(n); _top = t; _x = 0; } break;
             case 'P': DeleteCells(CurrentRow, Math.Min(_x, Cols - 1), n); _pendingWrap = false; break;
@@ -606,16 +667,16 @@ public sealed class TerminalEmulator
             case 'Z': BackTab(n); break;
             case 'b': for (var i = 0; i < Math.Min(n, 65535); i++) Print(_lastPrinted); break;
             case 'd': MoveTo(n - 1, _x, keepOrigin: false); break;
-            case 'g': if (Arg0(p, 0) == 3) Array.Fill(_tabs, false); else if (Arg0(p, 0) == 0 && _x < Cols) _tabs[_x] = false; break;
-            case 'h' or 'l': foreach (var mode in p) { if (mode[0] == 4) Insert = c == 'h'; } break;
+            case 'g': if (Arg0(0) == 3) Array.Fill(_tabs, false); else if (Arg0(0) == 0 && _x < Cols) _tabs[_x] = false; break;
+            case 'h' or 'l': for (var i = 0; i < _paramCount; i++) { if (Param(i) == 4) Insert = c == 'h'; } break;
             case 'n' when n == 6: Reply?.Invoke(FormattableString.Invariant($"\x1b[{_y + 1};{Math.Min(_x + 1, Cols)}R")); break;
             case 'n' when n == 5: Reply?.Invoke("\x1b[0n"); break;
-            case 'c' when Arg0(p, 0) == 0: Reply?.Invoke("\x1b[?1;2c"); break;
-            case 'm': Sgr(p); break;
+            case 'c' when Arg0(0) == 0: Reply?.Invoke("\x1b[?1;2c"); break;
+            case 'm': Sgr(); break;
             case 'r':
                 {
-                    var top = Arg(p, 0, 1) - 1;
-                    var bottom = Arg(p, 1, Rows) - 1;
+                    var top = Arg(0, 1) - 1;
+                    var bottom = Arg(1, Rows) - 1;
                     if (bottom > Rows - 1) bottom = Rows - 1;
                     if (top < bottom) { _top = top; _bottom = bottom; MoveTo(0, 0); }
                     break;
@@ -631,8 +692,9 @@ public sealed class TerminalEmulator
         n = Math.Clamp(n, 0, _bottom - _top + 1);
         for (var i = 0; i < n; i++)
         {
+            var row = _screen.Rows[_top];
             _screen.Rows.RemoveAt(_top);
-            _screen.Rows.Insert(_bottom, BlankRow());
+            _screen.Rows.Insert(_bottom, BlankRow(row));
         }
     }
 
@@ -650,14 +712,14 @@ public sealed class TerminalEmulator
         {
             case 0:
                 EraseLine(0);
-                for (var i = _y + 1; i < Rows; i++) _screen.Rows[i] = BlankRow();
+                for (var i = _y + 1; i < Rows; i++) _screen.Rows[i] = BlankRow(_screen.Rows[i]);
                 break;
             case 1:
                 EraseLine(1);
-                for (var i = 0; i < _y; i++) _screen.Rows[i] = BlankRow();
+                for (var i = 0; i < _y; i++) _screen.Rows[i] = BlankRow(_screen.Rows[i]);
                 break;
             case 2:
-                for (var i = 0; i < Rows; i++) _screen.Rows[i] = BlankRow();
+                for (var i = 0; i < Rows; i++) _screen.Rows[i] = BlankRow(_screen.Rows[i]);
                 break;
             case 3:
                 _scrollback.Clear();
@@ -722,22 +784,22 @@ public sealed class TerminalEmulator
 
     private void ClearAlt()
     {
-        for (var i = 0; i < Rows; i++) _alt.Rows[i] = BlankRow();
+        for (var i = 0; i < Rows; i++) _alt.Rows[i] = BlankRow(_alt.Rows[i]);
     }
 
-    private void Sgr(List<int[]> p)
+    private void Sgr()
     {
-        if (p.Count == 0) { _attr = TermCell.Blank(TermColor.Default); return; }
-        for (var i = 0; i < p.Count; i++)
+        if (_paramCount == 0) { _attr = TermCell.Blank(TermColor.Default); return; }
+        for (var i = 0; i < _paramCount; i++)
         {
-            var v = p[i][0] < 0 ? 0 : p[i][0];
+            var v = Param(i) < 0 ? 0 : Param(i);
             switch (v)
             {
                 case 0: _attr = TermCell.Blank(TermColor.Default); break;
                 case 1: _attr.Flags |= CellFlags.Bold; break;
                 case 2: _attr.Flags |= CellFlags.Dim; break;
                 case 3: _attr.Flags |= CellFlags.Italic; break;
-                case 4: if (p[i].Length > 1 && p[i][1] == 0) _attr.Flags &= ~CellFlags.Underline; else _attr.Flags |= CellFlags.Underline; break;
+                case 4: if (SubCount(i) > 1 && Sub(i, 1) == 0) _attr.Flags &= ~CellFlags.Underline; else _attr.Flags |= CellFlags.Underline; break;
                 case 5 or 6: _attr.Flags |= CellFlags.Blink; break;
                 case 7: _attr.Flags |= CellFlags.Inverse; break;
                 case 8: _attr.Flags |= CellFlags.Hidden; break;
@@ -751,14 +813,14 @@ public sealed class TerminalEmulator
                 case 28: _attr.Flags &= ~CellFlags.Hidden; break;
                 case 29: _attr.Flags &= ~CellFlags.Strike; break;
                 case >= 30 and <= 37: _attr.Fg = TermColor.Index(v - 30); break;
-                case 38: _attr.Fg = ExtendedColor(p, ref i); break;
+                case 38: _attr.Fg = ExtendedColor(ref i); break;
                 case 39: _attr.Fg = TermColor.Default; break;
                 case >= 40 and <= 47: _attr.Bg = TermColor.Index(v - 40); break;
-                case 48: _attr.Bg = ExtendedColor(p, ref i); break;
+                case 48: _attr.Bg = ExtendedColor(ref i); break;
                 case 49: _attr.Bg = TermColor.Default; break;
                 case 53: _attr.Flags |= CellFlags.Overline; break;
                 case 55: _attr.Flags &= ~CellFlags.Overline; break;
-                case 58: ExtendedColor(p, ref i); break; // underline colour: not drawn
+                case 58: ExtendedColor(ref i); break; // underline colour: not drawn
                 case >= 90 and <= 97: _attr.Fg = TermColor.Index(v - 90 + 8); break;
                 case >= 100 and <= 107: _attr.Bg = TermColor.Index(v - 100 + 8); break;
             }
@@ -766,24 +828,24 @@ public sealed class TerminalEmulator
     }
 
     /// <summary>38/48 with 5;n or 2;r;g;b, as separate parameters or as colon sub-parameters (with or without a colour space id).</summary>
-    private static TermColor ExtendedColor(List<int[]> p, ref int i)
+    private TermColor ExtendedColor(ref int i)
     {
-        var sub = p[i];
-        if (sub.Length > 1)
+        var subs = SubCount(i);
+        if (subs > 1)
         {
-            if (sub[1] == 5 && sub.Length > 2) return TermColor.Index(Math.Clamp(sub[2], 0, 255));
-            if (sub[1] == 2)
+            if (Sub(i, 1) == 5 && subs > 2) return TermColor.Index(Math.Clamp(Sub(i, 2), 0, 255));
+            if (Sub(i, 1) == 2)
             {
-                var rgb = sub.Length >= 6 ? sub[3..6] : sub.Length == 5 ? sub[2..5] : null;
-                return rgb is null ? TermColor.Default : TermColor.Rgb(B(rgb[0]), B(rgb[1]), B(rgb[2]));
+                var rgb = subs >= 6 ? 3 : subs == 5 ? 2 : -1;
+                return rgb < 0 ? TermColor.Default : TermColor.Rgb(B(Sub(i, rgb)), B(Sub(i, rgb + 1)), B(Sub(i, rgb + 2)));
             }
             return TermColor.Default;
         }
-        if (i + 1 >= p.Count) return TermColor.Default;
-        var kind = p[i + 1][0];
-        if (kind == 5 && i + 2 < p.Count) { i += 2; return TermColor.Index(Math.Clamp(p[i][0], 0, 255)); }
-        if (kind == 2 && i + 4 < p.Count) { var c = TermColor.Rgb(B(p[i + 2][0]), B(p[i + 3][0]), B(p[i + 4][0])); i += 4; return c; }
-        i = p.Count;
+        if (i + 1 >= _paramCount) return TermColor.Default;
+        var kind = Param(i + 1);
+        if (kind == 5 && i + 2 < _paramCount) { i += 2; return TermColor.Index(Math.Clamp(Param(i), 0, 255)); }
+        if (kind == 2 && i + 4 < _paramCount) { var c = TermColor.Rgb(B(Param(i + 2)), B(Param(i + 3)), B(Param(i + 4))); i += 4; return c; }
+        i = _paramCount;
         return TermColor.Default;
     }
 

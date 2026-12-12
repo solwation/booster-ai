@@ -126,6 +126,14 @@ public sealed class TerminalRenderCacheTests
             Same("lines scrolled into the scrollback");
             t.Feed($"{E}[3;8r{E}[3;1H{E}[2L{E}[5;1H{E}[M{E}[r{E}[2;1H{E}M{E}M{E}M");
             Same("lines inserted and deleted in a scroll region, and scrolled down");
+            // A full scrollback gives its oldest row to the new line (#501): the row is new to the view all the same.
+            for (var i = 0; i < TerminalEmulator.DefaultScrollback + 2 * rows; i++) t.Feed($"\r\n{E}[3{i % 7 + 1}mline {i}{E}[0m │");
+            Assert.Equal(TerminalEmulator.DefaultScrollback, t.ScrollbackCount);
+            Same("a full scrollback");
+            t.Feed($"\r\none more\r\n{E}[4mand another{E}[0m");
+            Same("rows taken from a full scrollback");
+            t.Feed($"{E}[2;1H{E}[J");
+            Same("the screen erased below");
             t.Feed($"{E}[?1049h{E}[2;2Halternate{E}[36m screen");
             Same("the alternate screen");
             t.Feed($"{E}[?1049l");

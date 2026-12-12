@@ -384,4 +384,69 @@ public sealed class TerminalEmulatorTests
         finally { app.RequestedThemeVariant = before; }
         return 0;
     });
+
+    /// <summary>
+    /// Streaming output costs no garbage (#501): a character's text is a shared string, a sequence's parameters are read into
+    /// buffers the emulator keeps, and a scrolled line takes the row that left a full scrollback. Before, a byte cost 43 to 98.
+    /// </summary>
+    [Fact]
+    public void ColouredLogLinesAllocateAlmostNothingOnceTheScrollbackIsFull()
+    {
+        static byte[] Lines(int from, int count)
+        {
+            var s = new System.Text.StringBuilder();
+            var random = new Random(from);
+            for (var i = from; i < from + count; i++)
+            {
+                s.Append($"{E}[38;5;244m{i:D6}{E}[0m {E}[1;32m+{E}[0m {E}[38;2;200;180;90m");
+                for (var k = 0; k < 60; k++) s.Append((char)('a' + random.Next(26)));
+                s.Append($"{E}[0m {E}[38:2::90:180:200;4:3mé─⠋{E}[m\r\n");
+            }
+            return System.Text.Encoding.UTF8.GetBytes(s.ToString());
+        }
+        const int scrollback = 300;
+        var t = new TerminalEmulator(120, 40, scrollback);
+        t.Feed(Lines(0, scrollback + 100));
+        Assert.Equal(scrollback, t.ScrollbackCount);
+        var data = Lines(1000, 2000);
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        for (var at = 0; at < data.Length; at += 4096) t.Feed(data.AsSpan(at, Math.Min(4096, data.Length - at)));
+        var perByte = (double)(GC.GetAllocatedBytesForCurrentThread() - before) / data.Length;
+        Assert.True(perByte < 5, $"{perByte:F2} bytes allocated per input byte");
+        // And the screen is what was fed: the last line, with its colours, above the cursor's empty line.
+        Assert.Equal(scrollback, t.ScrollbackCount);
+        var last = t.Line(t.Rows - 2);
+        Assert.StartsWith("002999 + ", last.Text());
+        Assert.EndsWith(" é─⠋", last.Text());
+        Assert.Equal(TermColor.Index(244), last.Cells[0].Fg);
+        Assert.Equal(TermColor.Rgb(200, 180, 90), last.Cells[9].Fg);
+        Assert.Equal(TermColor.Rgb(90, 180, 200), last.Cells[70].Fg);
+        Assert.Equal(CellFlags.Underline, last.Cells[70].Flags);
+        Assert.Equal("", t.Line(t.Rows - 1).Text());
+        Assert.StartsWith("002998 + ", t.Line(t.Rows - 3).Text());
+        Assert.StartsWith($"{2999 - (t.Rows - 2) - scrollback:D6} + ", t.Line(-scrollback).Text());
+    }
+
+    /// <summary>A sequence's parameters as the emulator reads them (#501): empty ones, sub-parameters, numbers too large and too many.</summary>
+    [Fact]
+    public void ParametersKeepTheirMeaningEmptyLargeOrMany()
+    {
+        // An empty parameter is the default; a number stops at 65535 (the cursor stays on the screen); a sub-parameter is not a parameter.
+        var t = Term($"{E}[;5Ha{E}[99999999999999999999;3Hb{E}[2:9;4Hc", 20, 5);
+        Assert.Equal("    a\n   c\n\n\n  b", t.ScreenText());
+        // 4:0 turns the underline off, 4:3 on; 38;5 and 48;2 read the parameters after them; one too short changes nothing more.
+        t = Term($"{E}[4:3;38;5;200;48;2;1;2;3mA{E}[4:0;38;2;9mB{E}[1;38mC");
+        var cells = t.Line(0).Cells;
+        Assert.Equal((CellFlags.Underline, TermColor.Index(200), TermColor.Rgb(1, 2, 3)), (cells[0].Flags, cells[0].Fg, cells[0].Bg));
+        Assert.Equal((CellFlags.None, TermColor.Default, TermColor.Rgb(1, 2, 3)), (cells[1].Flags, cells[1].Fg, cells[1].Bg));
+        Assert.Equal((CellFlags.Bold, TermColor.Default), (cells[2].Flags, cells[2].Fg));
+        // More parameter characters than the emulator keeps: the rest is dropped, the sequence still ends and text goes on.
+        t = Term($"{E}[{string.Concat(Enumerable.Repeat(";1", 400))}31mred");
+        Assert.Equal("red", t.ScreenText().TrimEnd('\n'));
+        Assert.Equal(CellFlags.Bold, t.Line(0).Cells[0].Flags);
+        // Intermediates: a charset choice, DECALN, a soft reset and an ignored cursor shape; two intermediates are no sequence the emulator knows.
+        t = Term($"{E}(0q{E}(B{E}[1 qx{E}[4h{E}[!p{E}[1Gy{E}[4Gz{E}( !0q");
+        Assert.Equal("yx zq", t.ScreenText().TrimEnd('\n'));
+        Assert.Equal("─", Term($"{E}(0q").Line(0).Text());
+    }
 }
