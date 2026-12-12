@@ -18,6 +18,7 @@ public partial class App : Application
         Loc.Init(_config.Language);
         AvaloniaXamlLoader.Load(this);
         ApplyTheme();
+        FirstClick.Install();
     }
 
     /// <summary>Maps the config value to a theme variant: light, dark, anything else (auto, missing, unknown) follows the system.</summary>
