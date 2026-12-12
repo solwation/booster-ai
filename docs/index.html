@@ -237,102 +237,218 @@
       gap: 6px;
     }
 
-    /* Showcase Screenshot */
+    /* App previews */
     .showcase {
-      margin-top: 20px;
-      position: relative;
+      --gallery-line: rgba(148, 163, 184, 0.19);
+      width: min(1240px, calc(100% - 48px));
+      margin: 40px auto 0;
+      scroll-margin-top: 88px;
+      text-align: left;
+      color: var(--text);
+      background: #101520;
+      border: 1px solid var(--gallery-line);
+      border-radius: 20px;
+      box-shadow: 0 25px 65px -20px rgba(0, 0, 0, 0.65);
     }
 
-    .showcase-glow {
-      position: absolute;
-      inset: -20px;
-      background: linear-gradient(180deg, rgba(56, 189, 248, 0.25), rgba(168, 85, 247, 0.15));
-      filter: blur(50px);
-      z-index: 0;
-      border-radius: 28px;
-      opacity: 0.7;
-    }
-
-    .window-frame {
-      position: relative;
-      z-index: 1;
-      background: #111522;
-      border: 1px solid rgba(255, 255, 255, 0.12);
-      border-radius: 18px;
-      box-shadow: 0 25px 60px -15px rgba(0, 0, 0, 0.8), 0 0 0 1px rgba(255, 255, 255, 0.05);
-      overflow: hidden;
-    }
-
-    .window-header {
-      background: #0d101a;
-      padding: 14px 20px;
+    .gallery-heading {
       display: flex;
+      flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
-      border-bottom: 1px solid var(--border);
+      gap: 14px 28px;
+      padding: 18px 22px;
+      border-bottom: 1px solid var(--gallery-line);
     }
 
-    .window-dots {
-      display: flex;
-      gap: 8px;
+    .gallery-heading h2 {
+      font-size: clamp(1.2rem, 2.4vw, 1.55rem);
+      line-height: 1.25;
+      letter-spacing: -0.035em;
     }
 
-    .window-dot {
-      width: 12px;
-      height: 12px;
-      border-radius: 50%;
-    }
-
-    .dot-red { background: #ef4444; }
-    .dot-yellow { background: #f59e0b; }
-    .dot-green { background: #10b981; }
-
-    .window-tabs {
-      display: flex;
+    .gallery-tabs {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, auto));
+      gap: 4px;
       min-width: 0;
-      gap: 6px;
-      background: rgba(255, 255, 255, 0.04);
       padding: 4px;
-      border-radius: 10px;
-      border: 1px solid var(--border);
-      overflow-x: auto;
-      max-width: 100%;
+      background: #090e18;
+      border: 1px solid var(--gallery-line);
+      border-radius: 12px;
     }
 
-    .tab-btn {
-      padding: 6px 14px;
-      font-size: 0.82rem;
-      font-weight: 500;
-      color: var(--text-muted);
-      border-radius: 7px;
-      border: none;
+    .gallery-tab {
+      min-height: 42px;
+      padding: 6px clamp(8px, 1.4vw, 16px);
+      border: 1px solid transparent;
+      border-radius: 8px;
       background: transparent;
+      color: #b7c4d6;
       cursor: pointer;
-      transition: all 0.15s ease;
-      white-space: nowrap;
+      font-family: inherit;
+      font-size: 0.88rem;
+      font-weight: 600;
+      line-height: 1.2;
     }
 
-    .tab-btn.active {
-      background: rgba(255, 255, 255, 0.12);
+    .gallery-tab:hover {
+      background: #151e2f;
       color: var(--text);
     }
 
-    .showcase-media-container {
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      background: #0b0e18;
-      min-height: 420px;
-      padding: 0;
+    .gallery-tab[aria-selected="true"] {
+      background: #153048;
+      border-color: #356382;
+      color: #e2f4ff;
     }
 
-    .showcase-media {
+    .gallery-body {
+      display: grid;
+      grid-template-columns: minmax(188px, 224px) minmax(0, 1fr);
+    }
+
+    .gallery-sidebar {
+      min-width: 0;
+      padding: 18px 14px;
+      background: #0d121d;
+      border-right: 1px solid var(--gallery-line);
+      border-bottom-left-radius: 20px;
+    }
+
+    .gallery-options {
+      display: grid;
+      gap: 6px;
+      border: 0;
+      min-inline-size: 0;
+    }
+
+    .gallery-option {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+      min-height: 44px;
+      padding: 8px 10px;
+      border: 1px solid transparent;
+      border-radius: 8px;
+      color: #b7c4d6;
+      cursor: pointer;
+      font-size: 0.91rem;
+      line-height: 1.25;
+      overflow-wrap: anywhere;
+    }
+
+    .gallery-option:hover {
+      background: #161f31;
+      color: var(--text);
+    }
+
+    .gallery-option:has(input:checked) {
+      background: #192a3e;
+      border-color: #3a566f;
+      color: #f0f8ff;
+      font-weight: 650;
+    }
+
+    .gallery-option input {
+      flex: 0 0 auto;
+      width: 14px;
+      height: 14px;
+      accent-color: var(--cyan);
+      color-scheme: dark;
+      cursor: inherit;
+    }
+
+    .gallery-tab:focus-visible,
+    .gallery-option:has(input:focus-visible),
+    .gallery-image-link:focus-visible {
+      outline: 2px solid #7dd3fc;
+      outline-offset: 3px;
+    }
+
+    .gallery-figure {
+      min-width: 0;
+      padding: 16px;
+    }
+
+    .gallery-image-link {
+      position: relative;
+      display: grid;
+      place-items: center;
+      aspect-ratio: 16 / 10;
+      padding: clamp(8px, 2vw, 22px);
+      border: 1px solid var(--gallery-line);
+      border-radius: 12px;
+      background: #090e17 radial-gradient(circle, rgba(125, 172, 210, 0.17) 1px, transparent 1px) 0 0 / 18px 18px;
+    }
+
+    .gallery-image-link:hover {
+      border-color: #5da8cb;
+    }
+
+    .gallery-image-link img {
       display: block;
       width: 100%;
-      height: auto;
-      max-height: 640px;
+      height: 100%;
+      min-width: 0;
+      min-height: 0;
       object-fit: contain;
-      transition: opacity 0.15s ease-in-out;
+    }
+
+    .gallery-open {
+      position: absolute;
+      right: 10px;
+      bottom: 10px;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 10px;
+      border: 1px solid #465b75;
+      border-radius: 7px;
+      background: #101b2c;
+      color: #eef8ff;
+      font-size: 0.8rem;
+      font-weight: 650;
+      line-height: 1.2;
+    }
+
+    .gallery-image-link:hover .gallery-open {
+      border-color: var(--cyan);
+    }
+
+    .gallery-caption {
+      min-height: 83px;
+      padding: 14px 4px 0;
+    }
+
+    .gallery-caption h3 {
+      font-size: 1.08rem;
+      line-height: 1.3;
+    }
+
+    .hero .gallery-caption p {
+      max-width: 68ch;
+      margin: 4px 0 0;
+      font-size: 0.91rem;
+      line-height: 1.5;
+    }
+
+    @media (max-width: 760px) {
+      .showcase { width: calc(100% - 32px); }
+      .gallery-heading { display: grid; padding: 14px; }
+      .gallery-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .gallery-body { grid-template-columns: minmax(0, 1fr); }
+      .gallery-sidebar {
+        padding: 10px 12px;
+        border-right: 0;
+        border-bottom: 1px solid var(--gallery-line);
+        border-radius: 0;
+      }
+      .gallery-options { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .gallery-figure { padding: 10px; }
+      .gallery-image-link { aspect-ratio: 4 / 3; }
+      .gallery-caption { padding: 12px 4px 4px; }
     }
 
     /* Stats Banner */
@@ -782,7 +898,6 @@
     .install-alternative p { margin: 14px 0 12px; }
 
     @media (max-width: 640px) {
-      .showcase-media-container { min-height: 0; }
       .install-content { padding: 22px 18px; }
       .install-tabs { padding: 6px; }
       .install-tab-btn { padding: 10px 12px; font-size: 0.88rem; }
@@ -808,7 +923,8 @@
 
     .footer-links {
       display: flex;
-      gap: 24px;
+      flex-wrap: wrap;
+      gap: 8px 24px;
     }
 
     .footer-links a:hover {
@@ -897,42 +1013,145 @@
         <span><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12"></polyline></svg> Open Source (MIT)</span>
       </div>
 
-      <!-- App Window Mockup -->
-      <div class="showcase">
-        <div class="showcase-glow"></div>
-        <div class="window-frame">
-          <div class="window-header">
-            <div class="window-dots">
-              <span class="window-dot dot-red"></span>
-              <span class="window-dot dot-yellow"></span>
-              <span class="window-dot dot-green"></span>
-            </div>
-            <div class="window-tabs">
-              <button class="tab-btn active" onclick="switchPreview('dark', this)">Start (Dark)</button>
-              <button class="tab-btn" onclick="switchPreview('cli', this)">Terminal (CLI)</button>
-              <button class="tab-btn" onclick="switchPreview('layouts', this)">Layouts (2&times;2)</button>
-              <button class="tab-btn" onclick="switchPreview('usage', this)">Usage &amp; Charts</button>
-              <button class="tab-btn" onclick="switchPreview('statistics', this)">Token Statistics</button>
-              <button class="tab-btn" onclick="switchPreview('resources', this)">Resource History</button>
-              <button class="tab-btn" onclick="switchPreview('shell', this)">Shells</button>
-              <button class="tab-btn" onclick="switchPreview('light', this)">Start (Light)</button>
-              <button class="tab-btn" onclick="switchPreview('settings', this)">Settings (General)</button>
-              <button class="tab-btn" onclick="switchPreview('appearance', this)">Appearance</button>
-              <button class="tab-btn" onclick="switchPreview('memory', this)">RAM usage</button>
-              <button class="tab-btn" onclick="switchPreview('wsl', this)">WSL</button>
-              <button class="tab-btn" onclick="switchPreview('updates', this)">WSL Maintenance</button>
-              <button class="tab-btn" onclick="switchPreview('restart', this)">WSL Restart</button>
-              <button class="tab-btn" onclick="switchPreview('compact', this)">Context</button>
-              <button class="tab-btn" onclick="switchPreview('accounts', this)">Accounts</button>
-            </div>
-            <div style="width: 20px;"></div>
-          </div>
-          <div class="showcase-media-container">
-            <img id="previewImg" class="showcase-media" src="screenshot-dark.png?v=20261210-444" alt="BoosterAI with six AI CLIs selected across example project tabs, usage meters per row and clickable agent and account usage cards under the list">
-          </div>
+    </div>
+
+    <section class="showcase" id="screenshots" aria-labelledby="gallery-heading">
+      <div class="gallery-heading">
+        <h2 id="gallery-heading">Explore BoosterAI</h2>
+        <div class="gallery-tabs" role="tablist" aria-label="Preview categories">
+          <button type="button" class="gallery-tab" role="tab" id="gallery-tab-workspace" aria-controls="gallery-workspace" aria-selected="true" tabindex="0">Workspace</button>
+          <button type="button" class="gallery-tab" role="tab" id="gallery-tab-activity" aria-controls="gallery-activity" aria-selected="false" tabindex="-1">Usage &amp; performance</button>
+          <button type="button" class="gallery-tab" role="tab" id="gallery-tab-settings" aria-controls="gallery-settings" aria-selected="false" tabindex="-1">Settings</button>
+          <button type="button" class="gallery-tab" role="tab" id="gallery-tab-wsl" aria-controls="gallery-wsl" aria-selected="false" tabindex="-1">WSL &amp; memory</button>
         </div>
       </div>
-    </div>
+      <div class="gallery-body">
+        <div class="gallery-sidebar">
+          <div id="gallery-workspace" role="tabpanel" aria-labelledby="gallery-tab-workspace">
+            <fieldset class="gallery-options" aria-label="Workspace previews">
+              <label class="gallery-option">
+                <input type="radio" name="preview-workspace" value="dashboard" checked
+                  data-src="screenshot-dark.png?v=20261210-444" data-alt="BoosterAI&#x27;s dark main window with example projects, status dots, usage meters and account cards"
+                  data-caption="Launch your projects together and check each agent&#x27;s activity, model and usage from the tab list.">
+                <span>Project dashboard</span>
+              </label>
+              <label class="gallery-option">
+                <input type="radio" name="preview-workspace" value="terminal"
+                  data-src="terminal-cli.png?v=0.87.0" data-alt="Claude Code in BoosterAI&#x27;s embedded terminal with the More actions menu open"
+                  data-caption="Work in the embedded terminal and use its menu to clear or summarize a conversation.">
+                <span>Embedded terminal</span>
+              </label>
+              <label class="gallery-option">
+                <input type="radio" name="preview-workspace" value="layouts"
+                  data-src="terminal-layouts.png?v=0.90.0" data-alt="A two-by-two terminal layout showing four separate agent sessions"
+                  data-caption="Arrange multiple live sessions in one window and switch layouts as you work.">
+                <span>Multi-pane layouts</span>
+              </label>
+              <label class="gallery-option">
+                <input type="radio" name="preview-workspace" value="shell"
+                  data-src="releases/0.87.0/shell-en.png?v=0.87.0" data-alt="A shell prompt next to a project agent terminal"
+                  data-caption="Open a shell alongside an agent. Windows supports WSL, Command Prompt and PowerShell, and Linux supports Bash.">
+                <span>Standalone shells</span>
+              </label>
+              <label class="gallery-option">
+                <input type="radio" name="preview-workspace" value="light"
+                  data-src="screenshot.png?v=20261210-444" data-alt="BoosterAI&#x27;s project dashboard in the light theme"
+                  data-caption="Switch to the light theme for the same project list, status indicators and usage cards.">
+                <span>Light theme</span>
+              </label>
+            </fieldset>
+          </div>
+          <div id="gallery-activity" role="tabpanel" aria-labelledby="gallery-tab-activity" hidden>
+            <fieldset class="gallery-options" aria-label="Usage &amp; performance previews">
+              <label class="gallery-option">
+                <input type="radio" name="preview-activity" value="usage" checked
+                  data-src="usage-detail.png?v=20261210-460" data-alt="Usage details with measured token bars, plan quotas and account usage history"
+                  data-caption="Open a tab&#x27;s usage view to compare measured model tokens and reported account limits.">
+                <span>Usage details</span>
+              </label>
+              <label class="gallery-option">
+                <input type="radio" name="preview-activity" value="statistics"
+                  data-src="releases/0.98.0/statistics-en.png?v=0.98.0" data-alt="Separate input and output token lines with an optional Bars view and the account quota chart below"
+                  data-caption="Filter by period, model, token direction or tab, and compare token activity with the account quota history.">
+                <span>Token statistics</span>
+              </label>
+              <label class="gallery-option">
+                <input type="radio" name="preview-activity" value="resources"
+                  data-src="releases/0.90.0/resources-en.png?v=0.90.0" data-alt="Separate CPU, memory and GPU charts with blank intervals where readings are missing"
+                  data-caption="Inspect the last 1, 5 or 30 minutes and filter a tab&#x27;s readings by resource.">
+                <span>Resource history</span>
+              </label>
+            </fieldset>
+          </div>
+          <div id="gallery-settings" role="tabpanel" aria-labelledby="gallery-tab-settings" hidden>
+            <fieldset class="gallery-options" aria-label="Settings previews">
+              <label class="gallery-option">
+                <input type="radio" name="preview-settings" value="general" checked
+                  data-src="settings-general.png?v=20261204-375" data-alt="The General settings page in BoosterAI"
+                  data-caption="Set startup, tray and notification preferences.">
+                <span>General settings</span>
+              </label>
+              <label class="gallery-option">
+                <input type="radio" name="preview-settings" value="appearance"
+                  data-src="settings-appearance.png?v=20261209-431" data-alt="BoosterAI&#x27;s Appearance settings page"
+                  data-caption="Choose a theme and adjust how BoosterAI looks.">
+                <span>Appearance</span>
+              </label>
+              <label class="gallery-option">
+                <input type="radio" name="preview-settings" value="context"
+                  data-src="settings-compact.png?v=20261124-195" data-alt="Context settings with Off, Clear when idle and Summarize options"
+                  data-caption="Choose how BoosterAI manages agent context and tune the budget for each supported agent.">
+                <span>Context controls</span>
+              </label>
+              <label class="gallery-option">
+                <input type="radio" name="preview-settings" value="accounts"
+                  data-src="settings-accounts.png?v=20261125-199" data-alt="The Claude Code accounts page with two account entries and login information"
+                  data-caption="Keep separate agent accounts and check their sign-in state and plan limits.">
+                <span>Agent accounts</span>
+              </label>
+            </fieldset>
+          </div>
+          <div id="gallery-wsl" role="tabpanel" aria-labelledby="gallery-tab-wsl" hidden>
+            <fieldset class="gallery-options" aria-label="WSL &amp; memory previews">
+              <label class="gallery-option">
+                <input type="radio" name="preview-wsl" value="memory" checked
+                  data-src="settings-ram.png?v=20261124-195" data-alt="WSL memory settings with a history chart and configured cap"
+                  data-caption="Review recent WSL memory usage and the configured memory limit.">
+                <span>RAM usage</span>
+              </label>
+              <label class="gallery-option">
+                <input type="radio" name="preview-wsl" value="environment"
+                  data-src="settings-wsl.png?v=20261207-393" data-alt="WSL environment settings showing distribution choices"
+                  data-caption="Review detected distributions and choose where BoosterAI runs your agents.">
+                <span>WSL environment</span>
+              </label>
+              <label class="gallery-option">
+                <input type="radio" name="preview-wsl" value="maintenance"
+                  data-src="releases/0.91.0/update-window-en.png?v=0.91.0" data-alt="The WSL update window with maintenance steps and live read-only output"
+                  data-caption="Follow WSL and package updates in one window, from preparation through completion.">
+                <span>WSL maintenance</span>
+              </label>
+              <label class="gallery-option">
+                <input type="radio" name="preview-wsl" value="restart"
+                  data-src="releases/0.90.0/restart-en.png?v=0.90.0" data-alt="A WSL maintenance restart confirmation with an option to wait until the agents are idle"
+                  data-caption="Review the interruption before you restart, or wait until the agents are idle.">
+                <span>WSL restart</span>
+              </label>
+            </fieldset>
+          </div>
+        </div>
+        <figure class="gallery-figure">
+          <a class="gallery-image-link" id="gallery-full-size" href="screenshot-dark.png?v=20261210-444" target="_blank" rel="noopener" aria-labelledby="gallery-open-label gallery-title">
+            <img id="gallery-image" src="screenshot-dark.png?v=20261210-444" alt="BoosterAI&#x27;s dark main window with example projects, status dots, usage meters and account cards" decoding="async" fetchpriority="high">
+            <span class="gallery-open" id="gallery-open-label">Open full size <span aria-hidden="true">↗</span></span>
+          </a>
+          <figcaption class="gallery-caption" aria-live="polite" aria-atomic="true">
+            <h3 id="gallery-title">Project dashboard</h3>
+            <p id="gallery-description">Launch your projects together and check each agent&#x27;s activity, model and usage from the tab list.</p>
+          </figcaption>
+        </figure>
+      </div>
+    </section>
   </section>
 
   <!-- Stats Banner -->
@@ -1219,52 +1438,56 @@
   </footer>
 
   <script>
-    function switchPreview(mode, btn) {
-      document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
-      btn.classList.add('active');
-      const img = document.getElementById('previewImg');
-      img.style.opacity = '0.3';
-      const descriptions = {
-        dark: 'BoosterAI with six AI CLIs selected across example projects, dark theme',
-        cli: 'Embedded CLI terminal view inside BoosterAI showing Claude Code, a ⋮ menu with Clear and Summarize, usage meters, tab switcher, Layout menu and fullscreen toggle',
-        layouts: 'Multi-pane 4-pane (2x2) terminal layout inside BoosterAI showing four live agent sessions side by side with per-pane headers and status lines',
-        usage: 'Usage detail for the selected agent and model: measured tokens, reported account quotas and usage history',
-        statistics: 'Separate input and output lines with a stacked Bars option, model and tab filters and account quota history',
-        resources: 'CPU, memory and GPU history with 1, 5 and 30 minute intervals and gaps for unavailable readings',
-        shell: 'Independent WSL, CMD and PowerShell terminal pane beside a project agent pane',
-        light: 'BoosterAI with six AI CLIs selected across example projects, light theme',
-        settings: 'General settings in BoosterAI',
-        appearance: 'Appearance settings in BoosterAI',
-        memory: 'WSL RAM usage with current memory, 30-minute history and the configured cap',
-        wsl: 'WSL environment settings and detected distributions',
-        updates: 'One update window for WSL and packages: steps, live read-only output and the outcome, with the rest of the app locked',
-        restart: 'Confirmed WSL maintenance restart with saved conversations, an interruption warning and an option to wait until idle',
-        compact: 'Context settings with Off, Clear when idle and Summarize choices in BoosterAI',
-        accounts: 'Claude Code accounts in BoosterAI settings with a renamed default account, a Work account and their login status'
-      };
-      img.alt = descriptions[mode] || 'BoosterAI app screenshot';
-      setTimeout(() => {
-        if (mode === 'dark') img.src = 'screenshot-dark.png?v=20261210-444';
-        else if (mode === 'cli') img.src = 'terminal-cli.png?v=0.87.0';
-        else if (mode === 'layouts') img.src = 'terminal-layouts.png?v=0.90.0';
-        else if (mode === 'usage') img.src = 'usage-detail.png?v=20261210-460';
-        else if (mode === 'statistics') img.src = 'releases/0.98.0/statistics-en.png?v=0.98.0';
-        else if (mode === 'resources') img.src = 'releases/0.90.0/resources-en.png?v=0.90.0';
-        else if (mode === 'shell') img.src = 'releases/0.87.0/shell-en.png?v=0.87.0';
-        else if (mode === 'light') img.src = 'screenshot.png?v=20261210-444';
-        else if (mode === 'settings') img.src = 'settings-general.png?v=20261204-375';
-        else if (mode === 'appearance') img.src = 'settings-appearance.png?v=20261209-431';
-        else if (mode === 'memory') img.src = 'settings-ram.png?v=20261124-195';
-        else if (mode === 'wsl') img.src = 'settings-wsl.png?v=20261207-393';
-        else if (mode === 'updates') img.src = 'releases/0.91.0/update-window-en.png?v=0.91.0';
-        else if (mode === 'restart') img.src = 'releases/0.90.0/restart-en.png?v=0.90.0';
-        else if (mode === 'compact') img.src = 'settings-compact.png?v=20261124-195';
-        else if (mode === 'accounts') img.src = 'settings-accounts.png?v=20261125-199';
-        img.onload = () => { img.style.opacity = '1'; };
-        // Fallback in case image is already cached
-        setTimeout(() => { img.style.opacity = '1'; }, 100);
-      }, 120);
-    }
+    (() => {
+      const gallery = document.getElementById('screenshots');
+      const tabs = Array.from(gallery.querySelectorAll('[role="tab"]'));
+      const image = document.getElementById('gallery-image');
+      const openImage = document.getElementById('gallery-full-size');
+      const title = document.getElementById('gallery-title');
+      const description = document.getElementById('gallery-description');
+
+      function showPreview(option) {
+        const { src, alt, caption } = option.dataset;
+        image.alt = alt;
+        if (image.getAttribute('src') !== src) image.src = src;
+        openImage.href = src;
+        title.textContent = option.labels[0].textContent.trim();
+        description.textContent = caption;
+      }
+
+      function selectCategory(selected) {
+        for (const tab of tabs) {
+          const active = tab === selected;
+          tab.setAttribute('aria-selected', String(active));
+          tab.tabIndex = active ? 0 : -1;
+          const panel = document.getElementById(tab.getAttribute('aria-controls'));
+          panel.hidden = !active;
+          if (active) showPreview(panel.querySelector('input:checked'));
+        }
+      }
+
+      for (const tab of tabs) {
+        tab.addEventListener('click', () => selectCategory(tab));
+        tab.addEventListener('keydown', event => {
+          const index = tabs.indexOf(tab);
+          let next;
+          switch (event.key) {
+            case 'ArrowLeft': next = (index + tabs.length - 1) % tabs.length; break;
+            case 'ArrowRight': next = (index + 1) % tabs.length; break;
+            case 'Home': next = 0; break;
+            case 'End': next = tabs.length - 1; break;
+            default: return;
+          }
+          event.preventDefault();
+          selectCategory(tabs[next]);
+          tabs[next].focus();
+        });
+      }
+
+      gallery.addEventListener('change', event => {
+        if (event.target.matches('.gallery-options input')) showPreview(event.target);
+      });
+    })();
 
     function switchInstall(os, btn) {
       document.querySelectorAll('.install-tab-btn').forEach(b => b.classList.remove('active'));
