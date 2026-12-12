@@ -643,6 +643,8 @@ public sealed partial class TabViewModel : Observable
     }
 
     public bool HasStatus => _state is not null;
+    /// <summary>The polled state as is (null: never opened); <see cref="MainViewModel.TabsChanged"/> compares it between polls (#498).</summary>
+    internal TabState? CurrentState => _state;
     internal bool HasOpenTerminal => Track is not null && _state is not null and not (TabState.Closed or TabState.Lost);
     /// <summary>
     /// A click on the row's Project cell opens the tab's CLI window inside BoosterAI (#367): its hand cursor and its hover preview of
@@ -2047,8 +2049,36 @@ public sealed partial class MainViewModel : Observable, IDisposable
     /// <summary>Raised by <see cref="OpenEmbeddedTerminal"/> (#367 shows the tab's terminal view on it).</summary>
     public event Action<TabViewModel>? EmbeddedTerminalRequested;
 
+    /// <summary>
+    /// What one row gives the list-wide refresh (#498): the order and group card, Start, Close all, Restart all and the restart
+    /// buttons read nothing else that a status poll can change.
+    /// </summary>
+    private readonly record struct TabInputs(TabViewModel Row, TabViewModel? Parent, TabState? State, TabTrack? Track, TabConfig? LaunchedAs,
+        bool Enabled, bool PendingRestart, bool Restarting, bool RestartQueued, bool IsClosing, bool WindowClosed);
+
+    private (TabInputs[] Rows, bool ClosingAll, bool Starting, bool HideUnchecked) _tabsChangedFrom = ([], false, false, false);
+
+    private (TabInputs[] Rows, bool ClosingAll, bool Starting, bool HideUnchecked) TabsChangedInputs() =>
+        ([.. Tabs.Select(t => new TabInputs(t, t.Parent, t.CurrentState, t.Track, t.LaunchedAs, t.Enabled, t.PendingRestart, t.Restarting,
+            t.RestartQueued, t.IsClosing, t.WindowClosed))], IsClosingAll, IsStarting, HideUnchecked);
+
+    /// <summary>
+    /// The status poll's refresh (#498): <see cref="TabsChanged"/> only when a row's state, track, launch, restart or close changed since
+    /// the last one, from the poll or anywhere else; an idle poll raises nothing. The gauges follow the clock (#431), so they always rebuild.
+    /// </summary>
+    internal void TabsChangedIfNeeded()
+    {
+        var now = TabsChangedInputs();
+        if (now.ClosingAll == _tabsChangedFrom.ClosingAll && now.Starting == _tabsChangedFrom.Starting
+            && now.HideUnchecked == _tabsChangedFrom.HideUnchecked && now.Rows.AsSpan().SequenceEqual(_tabsChangedFrom.Rows))
+            ModelGaugesChanged();
+        else
+            TabsChanged();
+    }
+
     public void TabsChanged()
     {
+        _tabsChangedFrom = TabsChangedInputs();
         // Status polling must not replace ItemsSource and destroy an open row editor or popup.
         var projects = Tabs.Where(t => t.IsProject).ToArray();
         if (!_projects.SequenceEqual(projects))
@@ -3361,8 +3391,8 @@ public sealed partial class MainViewModel : Observable, IDisposable
             // The active tab and the typing indicator (#302, TabFocus).
             UpdateFocus(focus, newerFastReading: focusRevision != FocusRevision);
             if (anyActivityChanged) _ = RefreshAccountLimitsAsync();
-            // A tab that closed can be started again: the Start button counts it.
-            TabsChanged();
+            // A tab that closed can be started again: the Start button counts it. An idle poll changes none of it (#498).
+            TabsChangedIfNeeded();
             OfferRules(settings);
             ResourceHistoryTick?.Invoke(pollNow);
         }, SynchronizationContext.Current is not null ? TaskScheduler.FromCurrentSynchronizationContext() : TaskScheduler.Default);
