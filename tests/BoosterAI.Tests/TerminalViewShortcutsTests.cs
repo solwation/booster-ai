@@ -400,4 +400,34 @@ public sealed class TerminalViewShortcutsTests : IDisposable
         Assert.True(r.Handled);
         Assert.True(r.zoomAfter > r.zoomBefore);
     }
+
+    /// <summary>#507: with the shortcuts open, one click on Back closes them and goes back, though the closing popup gives the terminal focus.</summary>
+    [Fact]
+    public void OneClickOnBackCountsWhileTheShortcutsAreOpen() => UiSession.Run(() =>
+    {
+        var session = FakeMirrors(("tab1", "hej"), ("tab2", "hej"));
+        var vm = MakeSession(session);
+        var window = new MainWindow(vm) { Width = 1100, Height = 720 };
+        window.Show();
+        try
+        {
+            Settle(window);
+            window.OpenTerminalView(vm.Tabs[0]);
+            Settle(window);
+            var view = window.TerminalViewControl;
+            view.OpenShortcuts();
+            Settle(window);
+            Assert.True(view.IsShortcutsOpen);
+            var back = view.FindControl<Button>("BackButton")!;
+            var at = back.TranslatePoint(new Point(back.Bounds.Width / 2, back.Bounds.Height / 2), window)!.Value;
+            window.MouseMove(at);
+            window.MouseDown(at, MouseButton.Left);
+            Settle(window);
+            Assert.False(view.IsShortcutsOpen);
+            window.MouseUp(at, MouseButton.Left);
+            Settle(window);
+            Assert.False(view.IsEffectivelyVisible);
+        }
+        finally { window.Close(); }
+    });
 }
