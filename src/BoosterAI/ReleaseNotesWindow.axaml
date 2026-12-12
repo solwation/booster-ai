@@ -67,7 +67,7 @@
           </Button>
           <StackPanel Grid.Column="{Binding TextColumn}" Grid.ColumnSpan="{Binding TextSpan}" Spacing="4">
             <TextBlock Classes="subtitle" Text="{Binding Title}" TextWrapping="Wrap" AutomationProperties.HeadingLevel="3" />
-            <TextBlock Classes="caption muted" Text="{Binding VersionsText}" IsVisible="{Binding HasVersions}" />
+            <TextBlock Classes="caption muted" Text="{Binding VersionsText}" IsVisible="{Binding HasVersions}" TextWrapping="Wrap" />
             <TextBlock Classes="caption howto-label" Text="{local:T news.howto}" IsVisible="{Binding HasHowto}" Margin="0,6,0,0" />
             <TextBlock Classes="body muted" Text="{Binding Howto}" TextWrapping="Wrap" IsVisible="{Binding HasHowto}" />
             <ItemsControl ItemsSource="{Binding Links}" IsVisible="{Binding HasLinks}" Margin="0,10,0,0">
