@@ -116,6 +116,98 @@ public sealed class TerminalViewLayoutTests : IDisposable
         return vm;
     }
 
+    /// <summary>
+    /// #502: four panes whose tabs each write 2 MiB at once. A tick plays only as much as its time allows, shared between the panes
+    /// (before, 512 KiB per pane: 11 to 21 ms each), every pane gets its turn in every tick, and each pane's lines arrive in order.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void FourStreamingPanesShareEachTicksTimeAndKeepTheirOutputInOrder(bool countedClock)
+    {
+        string[] ids = ["tab1", "tab2", "tab3", "tab4"];
+        var session = FakeMirrors([.. ids.Select(id => (id, ""))]);
+        // Lines of one length, numbered per pane: "tab3 0001234 xxxx…".
+        const int lineLength = 64, lines = 2 * 1024 * 1024 / lineLength;
+        static string Line(string id, int i) => $"{id} {i:D7} ".PadRight(lineLength - 2, (char)('a' + i % 26)) + "\r\n";
+        var r = UiSession.Run(() =>
+        {
+            Loc.Use("sv");
+            var vm = MakeSession(session, runningCount: 4, layout: TerminalLayout.Grid2x2Id, hidden: false);
+            var window = new MainWindow(vm) { Width = 1500, Height = 960 };
+            window.Show();
+            try
+            {
+                window.OpenTerminalView(vm.Tabs[0]);
+                Settle(window);
+                var view = window.TerminalViewControl;
+                var models = view.PaneViews.Select(p => p.Model!).ToArray();
+                Assert.Equal(4, models.Length);
+                Assert.All(models, m => Assert.True(m.IsLive));
+                // A clock that counts work instead of time makes the tick's limit exact on any machine: every look at it is 1 ms later.
+                var looks = 0L;
+                if (countedClock) view.Budget = new PlayBudget(clock: () => looks++ * System.Diagnostics.Stopwatch.Frequency / 1000);
+                foreach (var id in ids)
+                    File.AppendAllText(Path.Combine(session.Directory, TabMirror.ScreenFile(id)), string.Concat(Enumerable.Range(0, lines).Select(i => Line(id, i))));
+
+                // The number of the last whole line a pane shows (the cursor's line is empty), and that all it holds is in order.
+                int Played(TerminalViewModel model, string id)
+                {
+                    var t = model.Emulator;
+                    var last = -1;
+                    for (var y = -t.ScrollbackCount; y < t.Rows; y++)
+                    {
+                        var text = t.Line(y).Text();
+                        if (text.Length == 0) continue;
+                        if (text.Length < lineLength - 2) { Assert.Equal(t.CursorY, y); continue; } // the line being written
+                        var number = int.Parse(text.AsSpan(5, 7), System.Globalization.CultureInfo.InvariantCulture);
+                        Assert.Equal(Line(id, number).TrimEnd(), text);
+                        if (last >= 0) Assert.Equal(last + 1, number);
+                        last = number;
+                    }
+                    return last + 1;
+                }
+
+                var played = new int[4];
+                var times = new List<double>();
+                var most = 0;
+                for (var tick = 0; played.Any(p => p < lines); tick++)
+                {
+                    Assert.True(tick < 20000, "the panes never finished");
+                    var watch = System.Diagnostics.Stopwatch.StartNew();
+                    view.Tick();
+                    times.Add(watch.Elapsed.TotalMilliseconds);
+                    var total = 0;
+                    for (var i = 0; i < 4; i++)
+                    {
+                        var now = Played(models[i], ids[i]);
+                        // No pane waits for another: each plays at least a piece per tick until it is done.
+                        Assert.True(now == lines || (now - played[i]) * lineLength >= PlayBudget.Piece - lineLength, $"tick {tick}: pane {i} played {now - played[i]} lines");
+                        total += (now - played[i]) * lineLength;
+                        played[i] = now;
+                    }
+                    most = Math.Max(most, total);
+                }
+                times.Sort();
+                return (most, median: times[times.Count / 2], worst: times[^1], ticks: times.Count);
+            }
+            finally { window.Close(); }
+        });
+        _output.WriteLine($"{r.ticks} ticks, median {r.median:F1} ms, worst {r.worst:F1} ms, most played in a tick {r.most / 1024} KiB");
+        if (countedClock)
+        {
+            // 6 ms of pieces at 1 ms each, and at most one more per pane: never the 2 MiB (4 x 512 KiB) a tick played before.
+            Assert.True(r.most <= (6 + 4) * PlayBudget.Piece + 4 * lineLength, $"{r.most / 1024} KiB played in one tick");
+        }
+        else
+        {
+            // The real clock: a tick's playing ends after 6 ms plus a piece. It was 135 ms per tick before; the margin is for a machine
+            // busy with other tests, where a piece alone takes many times longer (the counted clock above is the exact limit).
+            Assert.True(r.median < 80, $"median tick {r.median:F1} ms");
+            Assert.True(r.most <= TerminalViewModel.MaxPerPoll, $"{r.most / 1024} KiB played in one tick");
+        }
+    }
+
     [Fact]
     public void LayoutDropdownDisablesLayoutsThatDoNotFitAndPersistsChoice()
     {

@@ -310,26 +310,40 @@ public partial class TerminalView : UserControl
         }
     }
 
-    /// <summary>One step of the view's single shared timer: the size while the view owns it, then each mirror (tests call it directly).</summary>
+    /// <summary>
+    /// One step of the view's single shared timer: the size while the view owns it, then each mirror (tests call it directly).
+    /// The panes share the tick's time for playing output (#502, <see cref="PlayBudget"/>): each in turn an equal part of what is
+    /// left, starting with another pane every tick, so a pane that writes much neither holds the window nor the other panes up.
+    /// </summary>
     internal void Tick()
     {
         if (!_active) return;
         var visible = WindowIsVisible();
         if (!visible && !_suspended && _timer.IsEnabled && _timer.Interval != Hidden) _timer.Interval = Hidden;
         else if (visible && _timer.Interval == Hidden) _timer.Interval = Normal;
-        if (_suspended || !visible)
-        {
-            foreach (var pane in _paneViews) pane.Model?.Poll();
-            return;
-        }
+        var draw = !_suspended && visible;
+        var count = _paneViews.Count;
+        var budget = Budget;
+        budget.Restart(visible ? PlayBudget.PerTick : PlayBudget.PerHiddenTick);
+        _firstPane = count == 0 ? 0 : (_firstPane + 1) % count;
         var anyTyping = false;
-        foreach (var pane in _paneViews)
+        for (var i = 0; i < count; i++)
         {
-            pane.Tick();
-            if (pane.Model?.Typing == true) anyTyping = true;
+            var pane = _paneViews[(_firstPane + i) % count];
+            budget.Next(count - i);
+            if (!draw) pane.Model?.Poll(budget);
+            else
+            {
+                pane.Tick(budget);
+                if (pane.Model?.Typing == true) anyTyping = true;
+            }
         }
-        if (_timer.Interval == Fast && !anyTyping) _timer.Interval = Normal;
+        if (draw && _timer.Interval == Fast && !anyTyping) _timer.Interval = Normal;
     }
+
+    private int _firstPane;
+    /// <summary>The ticks' time for playing output (tests give it a clock of their own).</summary>
+    internal PlayBudget Budget { get; set; } = new();
 
     private bool WindowIsVisible()
     {

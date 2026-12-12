@@ -148,7 +148,7 @@ public partial class TerminalPaneView : UserControl
     }
 
     /// <summary>Driven by <see cref="TerminalView"/>'s single shared timer.</summary>
-    internal void Tick()
+    internal void Tick(PlayBudget? budget = null)
     {
         if (_model is not { } model) return;
         if (model.OwnsSize && Canvas.Bounds.Size is { Width: > 0, Height: > 0 } size && size != _sized)
@@ -158,7 +158,7 @@ public partial class TerminalPaneView : UserControl
             model.ViewSize(cols, rows);
         }
         model.RefreshContext();
-        Canvas.Tick();
+        Canvas.Tick(budget);
     }
 
     internal void ResendSize() => _sized = default;

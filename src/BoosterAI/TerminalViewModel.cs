@@ -31,8 +31,17 @@ public sealed class TerminalViewModel : Observable, IDisposable
     public static readonly TimeSpan StartGrace = TimeSpan.FromSeconds(4);
     /// <summary>How long to keep a frame while retrying an established terminal's unavailable log, screen or shell.</summary>
     public static readonly TimeSpan MirrorRecoveryGrace = TimeSpan.FromSeconds(4);
-    /// <summary>At most this much output is played per poll, so a burst never stalls the window.</summary>
+    /// <summary>
+    /// At most this much output is played per poll. A view's timer also gives each poll a time (<see cref="PlayBudget"/>, #502),
+    /// which ends it much sooner; this bounds a poll without one (tests, and a caller outside a timer).
+    /// </summary>
     public const int MaxPerPoll = 512 * 1024;
+
+    // What one read takes from the mirror: one buffer per thread (the UI thread's, in the app), used by every model in turn.
+    [ThreadStatic] private static byte[]? _piece;
+
+    /// <summary>The last poll stopped at its budget with output left to play: whoever drives the model polls again soon.</summary>
+    public bool Behind { get; private set; }
 
     private readonly record struct MirrorObservation(TabMirror? Mirror, TabLog? Log, bool HasLogSource);
 
@@ -557,15 +566,19 @@ public sealed class TerminalViewModel : Observable, IDisposable
         Input?.Invoke();
     }
 
-    /// <summary>Follows the mirror; true when the screen changed.</summary>
-    public bool Poll()
+    /// <summary>
+    /// Follows the mirror; true when the screen changed. With a <paramref name="budget"/> it plays piece by piece while the budget
+    /// has time left (always one piece), and goes on from there at the next poll.
+    /// </summary>
+    public bool Poll(PlayBudget? budget = null)
     {
+        Behind = false;
         if (_disposed || _sample) return false;
         if (IsShell)
         {
             if (_shellSession is null) return false;
             var before = Emulator.Version;
-            _shellSession.Poll(Emulator);
+            Behind = _shellSession.Poll(Emulator, budget);
             if (_shellSession.Ended)
             {
                 _shellSession.Dispose();
@@ -604,9 +617,10 @@ public sealed class TerminalViewModel : Observable, IDisposable
         }
         var played = 0;
         var followedGap = false;
+        var piece = _piece ??= new byte[PlayBudget.Piece];
         while (played < MaxPerPoll && _mirror is { } mirror && _at is { } at)
         {
-            if (mirror.Read(at, MaxPerPoll - played) is not { } chunk)
+            if (mirror.Read(at, piece, MaxPerPoll - played) is not { } chunk)
             {
                 MirrorMissing(now);
                 break;
@@ -630,10 +644,16 @@ public sealed class TerminalViewModel : Observable, IDisposable
                 mirror.KeepAlive();
             }
             Emulator.Resize(chunk.Header.Cols, chunk.Header.Rows);
-            if (chunk.Data.Length == 0) break;
-            Emulator.Feed(chunk.Data);
-            played += chunk.Data.Length;
+            if (chunk.Count == 0) break;
+            Emulator.Feed(piece.AsSpan(0, chunk.Count));
+            played += chunk.Count;
             _at = chunk.Next;
+            // A full piece: there may be more. Out of time (or at the poll's limit), it waits for the next poll.
+            if (chunk.Count == piece.Length && (played >= MaxPerPoll || budget is { Left: false }))
+            {
+                Behind = true;
+                break;
+            }
         }
         return Emulator.Version != version;
     }

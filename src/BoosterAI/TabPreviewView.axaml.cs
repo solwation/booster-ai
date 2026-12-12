@@ -14,6 +14,7 @@ namespace BoosterAI;
 public partial class TabPreviewView : UserControl
 {
     private DispatcherTimer? _timer;
+    private readonly PlayBudget _budget = new();
     private TerminalViewModel? _model;
 
     public TabPreviewView() => InitializeComponent();
@@ -48,7 +49,12 @@ public partial class TabPreviewView : UserControl
     internal void Refresh()
     {
         if (_model is not { } model) return;
-        Canvas.Tick();
+        // The same time per look as a pane's tick (#502); a screen with more to play (a long mirror at the first hover) is looked at
+        // again at a pane's pace until it is played.
+        _budget.Restart(PlayBudget.PerTick);
+        Canvas.Tick(_budget);
+        if (_timer is not null && _timer.Interval != (model.Behind ? TerminalView.Normal : TerminalThumbnail.Interval))
+            _timer.Interval = model.Behind ? TerminalView.Normal : TerminalThumbnail.Interval;
         var layout = Canvas.PreviewLayout();
         var placeholder = TerminalThumbnail.Placeholder(model, !layout.IsEmpty);
         Canvas.IsVisible = placeholder is null;
