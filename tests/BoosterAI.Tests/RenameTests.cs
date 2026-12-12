@@ -138,8 +138,57 @@ public sealed class RenameTests : IDisposable
         Assert.Equal(["Boreal-" + tag, "Boreal-web-" + tag], await Poll());
         Assert.Equal("Boreal-" + tag, Title(project));
         Assert.Equal("Boreal-web-" + tag, Title(sub));
-        // Later polls keep sending the new name, also after the terminal or the CLI replaced it.
+        // #492: unchanged tabs are not restored at every poll; each restore starts a process (wsl.exe on Windows).
+        Assert.Empty(await Poll());
+        // Within the refresh interval the name comes back, also after the terminal or the CLI replaced it (#281).
+        var now = DateTime.UtcNow;
+        vm.TitleClock = () => now + TabTitles.RefreshInterval;
         Assert.Equal(["Boreal-" + tag, "Boreal-web-" + tag], await Poll());
+    }
+
+    /// <summary>
+    /// #492: ten status polls over unchanged running tabs send each tab's title at most once, instead of starting a restore
+    /// process every 2 seconds. A CLI start in a tab (the agent may set its own title) restores that tab's name at once.
+    /// </summary>
+    [LinuxFact(LinuxOnly.FileSystem)]
+    public async Task UnchangedTabsAreRestoredAtMostOncePerIntervalAndAgainAfterACliStart()
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        var tag = Guid.NewGuid().ToString("N")[..8];
+        var vm = new MainViewModel(new AppConfig { Tabs = [
+            new() { Name = "Atlas-" + tag, Directory = "/srv/atlas", SubTabs = [new() { Name = "Atlas-api-" + tag }] }] });
+        var session = new TabSession(Path.Combine(_root, "sessions"), DateTime.UtcNow);
+        var pid = Environment.ProcessId;
+        var start = TabStatus.ParseProcStartTime(File.ReadAllText($"/proc/{pid}/stat"))!.Value;
+        var now = DateTime.UtcNow;
+        vm.TitleClock = () => now;
+        foreach (var row in vm.Tabs)
+        {
+            row.Session = session;
+            row.Track = session.NewTrack()!;
+            row.LaunchedAs = row.ToConfig(forLaunch: true);
+            row.LaunchedAt = DateTime.UtcNow;
+            File.WriteAllText(Path.Combine(session.Directory, row.Track.Id + ".log"), $"1 start pid={pid} starttime={start}\n2 cli-start\n");
+            row.SetState(TabState.Running, null);
+        }
+        List<string> Sent() => TestTerminal.TitleRestores.Where(t => t.Name.Contains(tag) && t.Pid == pid && t.StartTime == start)
+            .Select(t => t.Name).ToList();
+
+        for (var i = 0; i < 10; i++)
+        {
+            vm.Poll();
+            await vm.PollTask;
+            now += TimeSpan.FromSeconds(2); // the status poll's own pace
+        }
+        var sent = Sent();
+        Assert.Equal(1, sent.Count(n => n == "Atlas-" + tag));
+        Assert.Equal(1, sent.Count(n => n == "Atlas-api-" + tag));
+
+        // The agent restarts in the subtab: only that tab is restored, before the interval is over.
+        File.AppendAllText(Path.Combine(session.Directory, vm.Tabs[1].TrackId + ".log"), "3 cli-exit rc=0\n4 cli-start\n");
+        vm.Poll();
+        await vm.PollTask;
+        Assert.Equal(["Atlas-" + tag, "Atlas-api-" + tag, "Atlas-api-" + tag], Sent());
     }
 
     [Fact]

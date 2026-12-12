@@ -3032,6 +3032,9 @@ public sealed partial class MainViewModel : Observable, IDisposable
     public bool ShowTerminal(TabViewModel tab) => ShowTerminalTab(tab);
     private DispatcherTimer? _poll;
     private bool _polling;
+    private readonly TabTitles.Refresher _titleRefresher = new();
+    /// <summary>The clock the title refresh (#492) is timed by; tests move it past the interval.</summary>
+    internal Func<DateTime> TitleClock { get; set; } = () => DateTime.UtcNow;
     private bool _disposed;
     /// <summary>Notices a closed session window (#283); tests replace its lookups.</summary>
     internal TerminalWindows TerminalWindows { get; } = new();
@@ -3247,11 +3250,13 @@ public sealed partial class MainViewModel : Observable, IDisposable
                 return (w.Row, w.Id, State: state, WindowClosed: windowClosed, log?.CliExit, Denied: denied,
                     log?.Pid, Activity: w.Session.ReadActivity(w.Id, log, now), log?.WatchingSince, Log: log, LastOutput: w.Session.LastOutput(w.Id));
             }).ToList();
-            TabTitles.Restore(results.Zip(watched)
+            // Only titles that are due (#492): each restore starts a process, so unchanged tabs are refreshed every 45 s, not every poll.
+            var titles = _titleRefresher.Due(results.Zip(watched)
                 .Where(pair => pair.First.Log is { Pid: > 0, StartTime: > 0, Exited: false }
                     && pair.First.State is not (TabState.Lost or TabState.Closed or TabState.NotStarted))
-                .Select(pair => new TabTitles.Target(pair.First.Log!.Pid!.Value,
-                    pair.First.Log.StartTime!.Value, pair.Second.Name)).ToList(), distro);
+                .Select(pair => (new TabTitles.Target(pair.First.Log!.Pid!.Value, pair.First.Log.StartTime!.Value, pair.Second.Name),
+                    pair.Second.Session.Directory + "|" + pair.Second.Id, pair.First.Log.CliGeneration)).ToList(), TitleClock());
+            if (titles.Count > 0) TabTitles.Restore(titles, distro);
             // agy's settings are only read while a tab has a denial to offer rules for.
             var settings = results.Any(r => r.State == TabState.Denied) ? ReadText(settingsPath) : null;
             // CPU activity (#215): one /proc scan for all running tabs, compared with the previous poll's.
