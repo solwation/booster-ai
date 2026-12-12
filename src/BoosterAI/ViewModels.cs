@@ -1507,7 +1507,8 @@ public sealed partial class MainViewModel : Observable, IDisposable
         Setup.ConfigureCompact(CompactEditor);
         Setup.ConfigureAccounts(AccountsEditor);
         WatchBanners();
-        InitTask = InitAsync();
+        // The first setup check is StartSetupChecks's (one run at startup, #494); only a changed distribution asks for another.
+        InitTask = InitAsync(checkSetup: false);
     }
 
     public ObservableCollection<TabViewModel> Tabs { get; }
@@ -1615,7 +1616,7 @@ public sealed partial class MainViewModel : Observable, IDisposable
     public string WslDistro
     {
         get => _cfg.WslDistro;
-        set { if (_cfg.WslDistro == value.Trim()) return; _cfg.WslDistro = value.Trim(); SystemUpdate.DistroChanged(); InvalidateCompactMetadata(); Raise(); InitTask = InitAsync(); }
+        set { if (_cfg.WslDistro == value.Trim()) return; _cfg.WslDistro = value.Trim(); SystemUpdate.DistroChanged(); InvalidateCompactMetadata(); Raise(); InitTask = InitAsync(checkSetup: true); }
     }
 
     /// <summary>Folder "Find projects" searches; empty = the default (Documents, else home).</summary>
@@ -2257,12 +2258,13 @@ public sealed partial class MainViewModel : Observable, IDisposable
     /// <summary>The latest <see cref="InitAsync"/>; tests wait for it so its lifecycle check cannot land in theirs.</summary>
     internal Task InitTask { get; private set; } = Task.CompletedTask;
 
-    /// <summary>Resolves the WSL home (for ~ paths on Windows), then checks every tab.</summary>
-    private async Task InitAsync()
+    /// <summary>Resolves the WSL home (for ~ paths on Windows), then checks every tab (and the setup when the distribution changed).</summary>
+    private async Task InitAsync(bool checkSetup)
     {
         if (OperatingSystem.IsWindows()) _wslHome = await Task.Run(() => QueryWslHome(_cfg.WslDistro));
         foreach (var t in Tabs) CheckOrkester(t);
-        CheckSetup();
+        // The detector needs only the distribution, not the home, so startup need not wait for it (#494).
+        if (checkSetup) CheckSetup();
     }
 
     private readonly HashSet<string> _orkesterInFlight = [];

@@ -32,7 +32,7 @@ public class SetupCheckTests
     }
 
     [Fact]
-    public async Task OpeningAndActivationShareThirtySecondCacheAndNeverOverlap()
+    public async Task OpeningAndActivationShareTenMinuteCacheAndNeverOverlap()
     {
         var now = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
         var pending = new TaskCompletionSource<SetupStatus>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -49,6 +49,7 @@ public class SetupCheckTests
         vm.SetupAgentsOpened();
         vm.SetupWindowActive();
         Assert.Equal(1, calls);
+        now = now.AddMinutes(10);
         pending.SetResult(Installed());
         await vm.SetupCheckTask;
         Assert.False(vm.Setup.IsChecking);
@@ -58,12 +59,11 @@ public class SetupCheckTests
         Assert.Equal(2, calls);
         pending.SetResult(Installed("2.0"));
         await vm.SetupCheckTask;
-        now = now.AddSeconds(29);
+        now = now.AddMinutes(9).AddSeconds(59);
         vm.SetupWindowActive();
-        vm.SetupAgentsOpened();
         Assert.Equal(2, calls);
         now = now.AddSeconds(1);
-        vm.SetupAgentsOpened();
+        vm.SetupWindowActive();
         await vm.SetupCheckTask;
         Assert.Equal(3, calls);
         Assert.Equal("2.0", vm.Setup.Agents.Single(a => a.Cli == "claude").VersionText);
@@ -133,7 +133,7 @@ public class SetupCheckTests
             return throws ? Task.FromException<SetupStatus>(new IOException("sample failure"))
                 : Task.FromResult(SetupStatus.Empty);
         };
-        now = now.AddSeconds(30);
+        now = now.AddMinutes(10);
         vm.SetupAgentsOpened();
         await vm.SetupCheckTask;
         Assert.Same(status, vm.Setup.Status);
@@ -149,7 +149,7 @@ public class SetupCheckTests
         vm.SetupAgentsOpened();
         Assert.Equal(1, calls);
         vm.DetectSetupAsync = _ => { calls++; return Task.FromResult(Installed("2.0")); };
-        now = now.AddSeconds(30);
+        now = now.AddMinutes(10);
         vm.SetupAgentsOpened();
         await vm.SetupCheckTask;
         Assert.Equal(2, calls);
@@ -184,6 +184,71 @@ public class SetupCheckTests
         second.SetResult(Installed("new"));
         await initial;
         Assert.Equal("new", vm.Setup.Agents.Single(a => a.Cli == "claude").VersionText);
+    }
+
+    [Fact]
+    public async Task StartupChecksOnceAndActivationsAMinuteApartAddNoCalls()
+    {
+        var now = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+        var calls = 0;
+        var vm = new MainViewModel(new AppConfig { Tabs = [] })
+        {
+            SetupUtcNow = () => now,
+            DetectSetupAsync = _ => { calls++; return Task.FromResult(Installed()); },
+        };
+        await StartChecks(vm);
+        await vm.SetupCheckTask;
+        Assert.Equal(1, calls);
+        now = now.AddSeconds(60);
+        vm.SetupWindowActive();
+        now = now.AddSeconds(60);
+        vm.SetupWindowActive();
+        await vm.SetupCheckTask;
+        Assert.Equal(1, calls);
+        // After a long time the activation checks again; an explicit request always does.
+        now = now.AddMinutes(10);
+        vm.SetupWindowActive();
+        await vm.SetupCheckTask;
+        Assert.Equal(2, calls);
+        vm.CheckSetup();
+        await vm.SetupCheckTask;
+        Assert.Equal(3, calls);
+    }
+
+    [Fact]
+    public async Task OpeningTheAgentsTabAMinuteAfterACheckChecksButActivationDoesNot()
+    {
+        var now = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+        var calls = 0;
+        var vm = new MainViewModel(new AppConfig { Tabs = [] })
+        {
+            SetupUtcNow = () => now,
+            DetectSetupAsync = _ => { calls++; return Task.FromResult(Installed()); },
+        };
+        await StartChecks(vm);
+        await vm.SetupCheckTask;
+        now = now.AddSeconds(60);
+        vm.SetupWindowActive();
+        Assert.Equal(1, calls);
+        vm.SetupAgentsOpened();
+        await vm.SetupCheckTask;
+        Assert.Equal(2, calls);
+    }
+
+    [Fact]
+    public async Task ChangingTheDistributionChecksTheNewOneOnce()
+    {
+        var distros = new List<string>();
+        var vm = new MainViewModel(new AppConfig { Tabs = [], WslDistro = "Sample-A" })
+        {
+            DetectSetupAsync = d => { distros.Add(d); return Task.FromResult(Installed()); },
+        };
+        await StartChecks(vm);
+        await vm.SetupCheckTask;
+        vm.WslDistro = "Sample-B";
+        await vm.InitTask.WaitAsync(TimeSpan.FromSeconds(60));
+        await vm.SetupCheckTask;
+        Assert.Equal(["Sample-A", "Sample-B"], distros);
     }
 
     [Fact]
