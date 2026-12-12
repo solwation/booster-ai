@@ -42,6 +42,8 @@ public sealed class TermRow(int cols, TermColor bg)
     public bool Wrapped;
     /// <summary>A final empty cell skipped because the next wide character needed two columns.</summary>
     internal bool WideWrapPadding;
+    /// <summary>Counts the changes of <see cref="Cells"/> (the emulator stamps each one), so a view knows when what it made of the row is old (#500).</summary>
+    public int Version;
 
     internal static TermCell[] Fill(int cols, TermColor bg)
     {
@@ -256,6 +258,7 @@ public sealed class TerminalEmulator
         // A wide character cut in half is no character.
         if (cols < row.Cells.Length && cells[cols - 1].Width == 2) cells[cols - 1] = TermCell.Blank(cells[cols - 1].Bg);
         row.Cells = cells;
+        row.Version++;
         row.WideWrapPadding = false;
     }
 
@@ -384,6 +387,7 @@ public sealed class TerminalEmulator
             var cells = CurrentRow.Cells;
             if (cells[px].Width == 0 && px > 0) px--;
             cells[px].Text = (cells[px].Text ?? " ") + char.ConvertFromUtf32(c);
+            CurrentRow.Version++;
             return;
         }
         if (_pendingWrap && AutoWrap)
@@ -405,6 +409,7 @@ public sealed class TerminalEmulator
         }
         var row = CurrentRow;
         if (Insert) InsertCells(row, _x, width);
+        row.Version++;
         Overwrite(row, _x, width);
         row.Cells[_x] = _attr with { Text = c == ' ' ? null : char.ConvertFromUtf32(c), Width = (byte)width, Link = _link };
         if (width == 2) row.Cells[_x + 1] = _attr with { Text = null, Width = 0, Link = _link };
@@ -434,6 +439,7 @@ public sealed class TerminalEmulator
         from = Math.Max(0, from);
         to = Math.Min(Cols, to);
         if (from >= to) return;
+        row.Version++;
         var cells = row.Cells;
         if (to == Cols || to == Cols - 1 && cells[to].Width == 0) row.WideWrapPadding = false;
         if (cells[from].Width == 0 && from > 0) cells[from - 1] = Erased;
@@ -482,6 +488,7 @@ public sealed class TerminalEmulator
 
     private void InsertCells(TermRow row, int x, int n)
     {
+        row.Version++;
         var cells = row.Cells;
         n = Math.Min(n, Cols - x);
         if (n > 0) row.WideWrapPadding = false;
@@ -492,6 +499,7 @@ public sealed class TerminalEmulator
 
     private void DeleteCells(TermRow row, int x, int n)
     {
+        row.Version++;
         var cells = row.Cells;
         n = Math.Min(n, Cols - x);
         if (n > 0) row.WideWrapPadding = false;
@@ -513,7 +521,11 @@ public sealed class TerminalEmulator
         if (inter == "#" && c == '8')
         {
             // DECALN: the screen full of E.
-            foreach (var row in _screen.Rows) for (var i = 0; i < Cols; i++) row.Cells[i] = TermCell.Blank(TermColor.Default) with { Text = "E" };
+            foreach (var row in _screen.Rows)
+            {
+                row.Version++;
+                for (var i = 0; i < Cols; i++) row.Cells[i] = TermCell.Blank(TermColor.Default) with { Text = "E" };
+            }
             return;
         }
         if (inter.Length > 0) return;
