@@ -147,8 +147,8 @@ public class LimitAnimationTests : IDisposable
         var file = Path.Combine(Path.GetTempPath(), "boosterai-limit-" + Guid.NewGuid().ToString("N") + ".json");
         try
         {
-            new LimitAnimations(file).Observe("k", 95, T0);
-            var next = new LimitAnimations(file);
+            using (var first = new LimitAnimations(file)) first.Observe("k", 95, T0); // Dispose writes it
+            using var next = new LimitAnimations(file);
             next.Arm(T0);
             Assert.True(next.Observe("k", 90, At(1))); // the first reading of the new run is compared with the saved level
             Assert.False(new LimitAnimations(Path.Combine(Path.GetTempPath(), "boosterai-missing-" + Guid.NewGuid().ToString("N") + ".json")).Observe("k", 90, T0));
@@ -163,7 +163,7 @@ public class LimitAnimationTests : IDisposable
         try
         {
             File.WriteAllText(file, "not json");
-            var a = new LimitAnimations(file);
+            using var a = new LimitAnimations(file);
             a.Arm(T0);
             Assert.False(a.Observe("k", 90, T0));
         }

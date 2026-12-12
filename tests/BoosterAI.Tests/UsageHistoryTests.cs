@@ -35,11 +35,12 @@ public class UsageHistoryTests : IDisposable
     public void ReadingsAndStartsSurviveARestartPerAgentAndAccount()
     {
         var file = TempFile();
-        var history = new UsageHistory(file);
+        using var history = new UsageHistory(file);
         Assert.True(history.Record("claude", "", Reading(10, 40, T0), T0));
         Assert.True(history.Record("claude", "", Reading(20, 42, T0.AddMinutes(10)), T0.AddMinutes(10)));
         Assert.True(history.Record("codex", "~/.codex-work", new AccountLimits(null, new LimitWindow(5, null), new LimitCredits(true, false, "1250"), T0), T0));
         history.MarkStart("claude", "", T0.AddMinutes(1));
+        history.Flush();
 
         var reloaded = new UsageHistory(file);
         var claude = reloaded.Series("claude", "")!;
@@ -62,7 +63,7 @@ public class UsageHistoryTests : IDisposable
         const string oldSamples = """[{"t":1795683600,"s":10,"sr":1795701600,"w":40,"wr":1796115600,"f":12.5,"fr":1796115600,"p":3,"pr":1797411600},{"t":1795684200,"w":41,"wr":1796115600,"c":1250}]""";
         File.WriteAllText(file, """{"v":1,"series":{"claude|":{"samples":""" + oldSamples + ""","starts":[1795683660]}}}""");
 
-        var history = new UsageHistory(file);
+        using var history = new UsageHistory(file);
         var samples = history.Series("claude", "")!.Samples;
         Assert.Equal(new UsageSample(1795683600, 10, 1795701600, 40, 1796115600, 12.5, 1796115600, 3, 1797411600), samples[0]);
         Assert.Equal(new UsageSample(1795684200, W: 41, Wr: 1796115600, C: 1250), samples[1]);
@@ -71,6 +72,7 @@ public class UsageHistoryTests : IDisposable
         Assert.Equal((null, null), samples[0].Of(UsageKind.Monthly));
 
         history.MarkStart("claude", "", T0.AddMinutes(30)); // any change writes the file again
+        history.Flush();
         using var written = System.Text.Json.JsonDocument.Parse(File.ReadAllText(file));
         var json = written.RootElement.GetProperty("series").GetProperty("claude|").GetProperty("samples");
         using var expected = System.Text.Json.JsonDocument.Parse(oldSamples);
@@ -84,10 +86,11 @@ public class UsageHistoryTests : IDisposable
     public void TheComputedReportTimeIsNotWrittenAndOldFilesWithItReadAsBefore()
     {
         var file = TempFile();
-        var history = new UsageHistory(file);
+        using var history = new UsageHistory(file);
         Assert.True(history.Record("claude", "", Reading(10, 40, T0) with { Credits = new LimitCredits(true, false, null) { Used = 5m, Limit = 50m } }, T0));
         Assert.True(history.Record("codex", "", new AccountLimits(null, new LimitWindow(5, T0.AddDays(5)), new LimitCredits(true, false, "1250"), T0), T0,
             new MonthlyCredits(5000m, 1200m, 24, T0.AddDays(20))));
+        history.Flush();
         var fresh = File.ReadAllText(file);
         Assert.DoesNotContain("\"At\"", fresh);
         static List<UsageSample>[] Samples(UsageHistory h) => [h.Series("claude", "")!.Samples, h.Series("codex", "")!.Samples];
@@ -101,12 +104,13 @@ public class UsageHistoryTests : IDisposable
         File.WriteAllText(file, withAt.ToJsonString());
         Assert.Contains("\"At\"", File.ReadAllText(file));
 
-        var old = new UsageHistory(file);
+        using var old = new UsageHistory(file);
         var loaded = Samples(old);
         for (var i = 0; i < saved.Length; i++) Assert.Equal(saved[i], loaded[i]);
         Assert.Equal(T0, loaded[0][0].At);
 
         old.MarkStart("claude", "", T0.AddMinutes(30)); // any change writes the file again, now without "At"
+        old.Flush();
         Assert.DoesNotContain("\"At\"", File.ReadAllText(file));
         var again = Samples(new UsageHistory(file));
         for (var i = 0; i < saved.Length; i++) Assert.Equal(saved[i], again[i]);
@@ -116,7 +120,7 @@ public class UsageHistoryTests : IDisposable
     public void TheCreditRowsLevelsAreRecordedAndSurviveARestart()
     {
         var file = TempFile();
-        var history = new UsageHistory(file);
+        using var history = new UsageHistory(file);
         var claudeCredits = new LimitCredits(true, false, null) { Used = 12.4m, Limit = 50m, Currency = "USD" };
         Assert.True(history.Record("claude", "", Reading(10, 40, T0) with { Credits = claudeCredits }, T0));
         var monthly = new MonthlyCredits(5000m, 1200m, 24, T0.AddDays(20));
@@ -124,6 +128,7 @@ public class UsageHistoryTests : IDisposable
         // A changed credits level alone is a new level, recorded like a window's.
         Assert.True(history.Record("claude", "", Reading(10, 40, T0.AddMinutes(2)) with { Credits = claudeCredits with { Used = 20m } }, T0.AddMinutes(2)));
 
+        history.Flush();
         var reloaded = new UsageHistory(file);
         var claude = reloaded.Series("claude", "")!.Samples;
         Assert.Equal([24.8, 40.0], claude.Select(s => s.E!.Value));
@@ -203,9 +208,10 @@ public class UsageHistoryTests : IDisposable
     {
         var file = TempFile();
         File.WriteAllText(file, content);
-        var history = new UsageHistory(file);
+        using var history = new UsageHistory(file);
         Assert.Null(history.Series("claude", ""));
         Assert.True(history.Record("claude", "", Reading(10, 40, T0), T0)); // and it is written afresh
+        history.Flush();
         Assert.Single(new UsageHistory(file).Series("claude", "")!.Samples);
     }
 

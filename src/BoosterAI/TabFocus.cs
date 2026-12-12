@@ -230,6 +230,9 @@ public sealed partial class MainViewModel
     {
         MaintenanceRestart.Dispose();
         SystemUpdate.Dispose();
+        // Flush and cancel their write timers (#496).
+        UsageHistory.Dispose();
+        LimitAnim.Dispose();
         _disposed = true;
         _poll?.Stop();
         _typingTimer?.Stop();
