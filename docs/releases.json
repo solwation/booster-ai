@@ -1,6 +1,74 @@
 {
   "releases": [
     {
+      "version": "0.96.0",
+      "date": "2026-12-12",
+      "previous": "0.95.0",
+      "summary": {
+        "sv": "Se prestandans tidsgraf vid hovring, jämför indata och utdata och filtrera resurs- och kvotgrafer.",
+        "en": "Preview performance history on hover, compare input and output, and filter resource and quota charts."
+      },
+      "features": [
+        {
+          "issue": 512,
+          "title": {
+            "sv": "Fem minuters prestandahistorik vid hovring",
+            "en": "Five minutes of performance history on hover"
+          },
+          "howto": {
+            "sv": "Håll pekaren över statuspricken på huvudsidan eller i en terminalruta. Där visas flikens senaste CPU-, minnes- och tillgängliga GPU-mätningar över tid.",
+            "en": "Hover over the status dot on the main page or in a terminal pane to see the tab’s recent CPU, memory and available GPU readings over time."
+          },
+          "docs": "DETAILS.md#resource-history",
+          "topic": "status-peek",
+          "image": {
+            "sv": "releases/0.96.0/performance-sv.png",
+            "en": "releases/0.96.0/performance-en.png"
+          }
+        },
+        {
+          "issue": 514,
+          "title": {
+            "sv": "Indata och utdata i samma tokenstapel",
+            "en": "Input and output in the same token bar"
+          },
+          "howto": {
+            "sv": "Öppna användningsstatistiken och välj Alla tokens. Varje stapel visar båda delarna. Peka på eller markera en stapel för att läsa av delvärdena och totalen.",
+            "en": "Open Usage statistics and select All tokens. Each bar shows both components. Point at or select a bar to read the two counts and their total."
+          },
+          "docs": "DETAILS.md#account-usage-statistics",
+          "topic": "account-usage-statistics",
+          "image": {
+            "sv": "releases/0.96.0/tokens-sv.png",
+            "en": "releases/0.96.0/tokens-en.png"
+          }
+        },
+        {
+          "issue": 513,
+          "title": {
+            "sv": "Filtrera kvot- och resursgrafer",
+            "en": "Filter quota and resource charts"
+          },
+          "howto": {
+            "sv": "Välj vilka kvotfönster som visas med kryssrutorna ovanför kvotgrafen. Välj CPU, minne, GPU eller alla resurser i resurshistorikens meny.",
+            "en": "Use the checkboxes above a quota chart to choose which windows appear. Choose CPU, memory, GPU or all resources in the resource history menu."
+          },
+          "docs": "DETAILS.md#usage-detail-view",
+          "image": {
+            "sv": "releases/0.96.0/quota-sv.png",
+            "en": "releases/0.96.0/quota-en.png"
+          }
+        }
+      ],
+      "changes": [
+        "Build the sample account gauges before asserting their contents (#516)",
+        "Filter quota series and resources in the graph details (#513)",
+        "Stack input and output in token statistics (#514)",
+        "Show five minutes of resource history in performance previews (#512)",
+        "Allow shell close accounting to finish after the exit wait (#511)"
+      ]
+    },
+    {
       "version": "0.95.0",
       "date": "2026-12-12",
       "previous": "0.94.1",

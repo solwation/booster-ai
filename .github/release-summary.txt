@@ -1,35 +1,33 @@
-version: 0.95.0
-previous: v0.94.1
-sv: Knappar reagerar på första klicket, hovring visar prestanda och användning var för sig, och terminalen och appen i bakgrunden är lättare för datorn.
-en: Buttons react to the first click, hovering shows performance and usage separately, and the terminal and the app in the background are lighter on the computer.
+version: 0.96.0
+previous: v0.95.0
+sv: Se prestandans tidsgraf vid hovring, jämför indata och utdata och filtrera resurs- och kvotgrafer.
+en: Preview performance history on hover, compare input and output, and filter resource and quota charts.
 
-feature: 509
-title.sv: Hovring visar prestanda och användning var för sig
-title.en: Hovering shows performance and usage separately
-howto.sv: Håll pekaren över statuspricken för att se flikens status och senaste CPU-, minnes- och GPU-värden. Håll den över användningsstaplarna eller agentrutan för plangränser, återställningstider och användningsgrafen.
-howto.en: Hover over the status dot to see the tab's status and its latest CPU, memory and GPU readings. Hover over the usage meters or the agent box for plan limits, reset times and the usage chart.
-image.sv: releases/0.95.0/hover-performance-sv.png
-image.en: releases/0.95.0/hover-performance-en.png
+feature: 512
+title.sv: Fem minuters prestandahistorik vid hovring
+title.en: Five minutes of performance history on hover
+howto.sv: Håll pekaren över statuspricken på huvudsidan eller i en terminalruta. Där visas flikens senaste CPU-, minnes- och tillgängliga GPU-mätningar över tid.
+howto.en: Hover over the status dot on the main page or in a terminal pane to see the tab’s recent CPU, memory and available GPU readings over time.
+image.sv: releases/0.96.0/performance-sv.png
+image.en: releases/0.96.0/performance-en.png
+docs: DETAILS.md#resource-history
 topic: status-peek
 
-feature: 510
-title.sv: Samma hovring i terminalrutorna
-title.en: The same hovering in the terminal panes
-howto.sv: I en terminalrutas rubrik visar statuspricken prestanda och användningsstaplarna användning, precis som på startsidan.
-howto.en: In a terminal pane's header the status dot shows performance and the usage meters show usage, just as on the main page.
-image.sv: releases/0.95.0/hover-usage-sv.png
-image.en: releases/0.95.0/hover-usage-en.png
-docs: DETAILS.md#terminal-view-in-boosterai
+feature: 514
+title.sv: Indata och utdata i samma tokenstapel
+title.en: Input and output in the same token bar
+howto.sv: Öppna användningsstatistiken och välj Alla tokens. Varje stapel visar båda delarna. Peka på eller markera en stapel för att läsa av delvärdena och totalen.
+howto.en: Open Usage statistics and select All tokens. Each bar shows both components. Point at or select a bar to read the two counts and their total.
+image.sv: releases/0.96.0/tokens-sv.png
+image.en: releases/0.96.0/tokens-en.png
+docs: DETAILS.md#account-usage-statistics
+topic: account-usage-statistics
 
-feature: 507
-title.sv: Första klicket räknas
-title.en: The first click counts
-howto.sv: Knappar reagerar direkt, även när en meny eller ruta är öppen eller när sidan flyttar sig medan du klickar. Du behöver inte göra något.
-howto.en: Buttons react at once, also when a menu or popup is open or the page moves while you click. There is nothing to set up.
-
-feature: 502
-title.sv: Flera terminalrutor utan hack
-title.en: Several terminal panes without stutter
-howto.sv: När flera agenter skriver samtidigt delar rutorna på tiden, så att fönstret fortsätter svara. När fönstret är minimerat eller dolt arbetar appen i lägre takt.
-howto.en: When several agents write at once the panes share the time, so the window keeps responding. While the window is minimized or hidden the app works at a slower pace.
-docs: DETAILS.md#terminal-view-in-boosterai
+feature: 513
+title.sv: Filtrera kvot- och resursgrafer
+title.en: Filter quota and resource charts
+howto.sv: Välj vilka kvotfönster som visas med kryssrutorna ovanför kvotgrafen. Välj CPU, minne, GPU eller alla resurser i resurshistorikens meny.
+howto.en: Use the checkboxes above a quota chart to choose which windows appear. Choose CPU, memory, GPU or all resources in the resource history menu.
+image.sv: releases/0.96.0/quota-sv.png
+image.en: releases/0.96.0/quota-en.png
+docs: DETAILS.md#usage-detail-view
