@@ -192,7 +192,8 @@ public partial class MainWindow : ZoomableWindow
         orchestraTimer.Tick += (_, _) => { if (IsVisible && WindowState != WindowState.Minimized) _vm.RefreshOrkester(); };
         orchestraTimer.Start();
         Closed += (_, _) => orchestraTimer.Stop();
-        // Plan limits of the Agent boxes (#200, #205): local file read only, every 30 seconds while visible.
+        // Plan limits of the Agent boxes (#200, #205): every 30 seconds while visible. Each refresh starts one login shell in WSL
+        // that reads every account's snapshot or rollout (#493); nothing goes over the network.
         var limitsTimer = new Avalonia.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(30) };
         limitsTimer.Tick += (_, _) => { if (IsVisible && WindowState != WindowState.Minimized) _ = _vm.RefreshAccountLimitsAsync(force: true); };
         limitsTimer.Start();

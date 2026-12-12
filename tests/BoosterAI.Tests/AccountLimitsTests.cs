@@ -800,11 +800,14 @@ public class AccountLimitsTests
             Assert.False(agyChoice.LimitWarn);
             Assert.False(vm.Tabs[3].AgentChoices.Single(c => c.Llm == "aider").HasLimit);
 
-            // Activation within 5 seconds does not read again; after 5 seconds or a forced (timer) refresh does (#205).
-            // The tab-less codex waits for its slower interval (#214).
+            // Activation or tab activity within 30 seconds does not read again (#493); after 30 seconds or a forced (timer) refresh
+            // does (#205). The tab-less codex waits for its slower interval (#214).
             await vm.RefreshAccountLimitsAsync();
             Assert.Equal(4, calls.Count);
             clock = now.AddSeconds(6);
+            await vm.RefreshAccountLimitsAsync();
+            Assert.Equal(4, calls.Count);
+            clock = now.AddSeconds(31);
             await vm.RefreshAccountLimitsAsync();
             Assert.Equal(7, calls.Count);
             await vm.RefreshAccountLimitsAsync(force: true);
@@ -946,7 +949,7 @@ public class AccountLimitsTests
 
                     // After a Codex reset + next turn, the rollout reports 0 % with a new reset time.
                     used = 0.0;
-                    now = now.AddSeconds(10);
+                    now = now.AddSeconds(31); // past the activity refresh's 30-second wait (#493)
                     Assert.True(vm.RefreshAccountLimitsAsync().IsCompletedSuccessfully);
                     Avalonia.Threading.Dispatcher.UIThread.RunJobs();
                     var second = ReadMeter();
@@ -1424,5 +1427,119 @@ public class AccountLimitsTests
             Assert.DoesNotContain("Vecka", session.Tip);
         }
         finally { Loc.Use(previous); }
+    }
+
+    /// <summary>
+    /// #493: one refresh reads every account of every agent with one call (one process), not a login shell per account; tab
+    /// activity and activation then read again at most every 30 seconds, while the window's forced 30-second refresh still reads.
+    /// </summary>
+    [Fact]
+    public async Task OneRefreshReadsAllAccountsInOneCallAndActivityAtMostEveryThirtySeconds()
+    {
+        var vm = new MainViewModel(new AppConfig
+        {
+            Accounts = [new() { Id = "claude-work", Agent = "claude", Name = "Work", Directory = "~/.claude-work" },
+                new() { Id = "codex-work", Agent = "codex", Name = "Work", Directory = "/home/u/.codex-work" }],
+            Tabs = [new() { Name = "A", Directory = "/srv/a", Llm = "claude" }, new() { Name = "B", Directory = "/srv/b", Llm = "codex" },
+                new() { Name = "C", Directory = "/srv/c", Llm = "agy" }],
+        });
+        var now = DateTimeOffset.Now;
+        var clock = now;
+        vm.LimitsClock = () => clock;
+        vm.AccountLimitsEnabled = true;
+        var batches = new List<List<string>>();
+        vm.ReadAccountLimits = (_, _, _) => throw new InvalidOperationException("a refresh read one account on its own");
+        vm.ReadAllAccountLimits = (_, requests) =>
+        {
+            lock (batches) batches.Add(requests.Select(r => r.Llm + ":" + r.Directory).ToList());
+            return Task.FromResult<IReadOnlyList<AccountLimits>>(requests.Select(r => r.Llm == "agy"
+                ? new AccountLimits(Win(28, now, 300), Win(44, now, 10080), null, now) : AccountLimits.Unknown).ToList());
+        };
+
+        await vm.RefreshAccountLimitsAsync(force: true);
+        var only = Assert.Single(batches);
+        Assert.Equal(["agy:", "claude:", "claude:~/.claude-work", "codex:", "codex:/home/u/.codex-work"], only.OrderBy(r => r, StringComparer.Ordinal));
+        Assert.Equal(44, vm.Tabs[2].AgentChoices.Single(c => c.Llm == "agy").LimitPercent); // answers reach their accounts
+
+        // Ten activity changes over 29 seconds: no further read.
+        for (var i = 0; i < 10; i++)
+        {
+            clock = now.AddSeconds(i * 3 + 2);
+            await vm.RefreshAccountLimitsAsync();
+        }
+        Assert.Single(batches);
+        clock = now.AddSeconds(31);
+        await vm.RefreshAccountLimitsAsync();
+        Assert.Equal(2, batches.Count);
+        await vm.RefreshAccountLimitsAsync(force: true); // the visible window's timer
+        Assert.Equal(3, batches.Count);
+        Assert.All(batches, b => Assert.Equal(5, b.Count));
+
+        // The Accounts page's refresh of one agent is one call too.
+        await vm.AccountsEditor("codex")!.RefreshLimitsAsync();
+        Assert.Equal(["codex:", "codex:/home/u/.codex-work"], batches[^1]);
+        Assert.Equal(4, batches.Count);
+    }
+
+    /// <summary>
+    /// #493: the batched reader's arguments stay literal through bash (a directory with quotes and a command substitution reads
+    /// that directory and runs nothing), each account gets its own answer in order, and a Codex account whose newest rollouts did
+    /// not change answers "unchanged" with the same state without reading them again.
+    /// </summary>
+    [LinuxFact]
+    public async Task BatchedReaderReadsEveryAccountInOneProcessAndSkipsUnchangedCodexRollouts()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        var root = Temp("many");
+        try
+        {
+            var claude = Path.Combine(root, "claude it's $(touch marker)");
+            Directory.CreateDirectory(claude);
+            File.WriteAllText(Path.Combine(claude, ClaudeStatusLine.SnapshotFile),
+                $$$"""{"captured_at":{{{Now - 60}}},"five_hour":{"used_percentage":37,"resets_at":{{{Now + 3600}}}}}""");
+            var codex = Path.Combine(root, ".codex");
+            var day = Path.Combine(codex, "sessions", "2026", "12", "12");
+            Directory.CreateDirectory(day);
+            var rollout = Path.Combine(day, "rollout-a.jsonl");
+            File.WriteAllLines(rollout, [TokenCount("2026-12-12T08:00:00Z",
+                $$$"""{"primary":{"used_percent":12,"window_minutes":300,"resets_at":{{{Now + 3600}}}}}""")]);
+            AccountLimitsProbe.Request[] requests = [new("claude", claude), new("codex", codex), new("agy", Path.Combine(root, "none"))];
+
+            var script = AccountLimitsProbe.ScriptMany(requests.Select(r => (r.Llm, r.Directory, (string?)null)).ToList());
+            Assert.Contains(" --many claude ", script);
+            var (output, errors, code) = await Bash(root, "printf 'login banner\\n'\n" + script);
+            Assert.Equal(0, code);
+            Assert.Equal("", errors);
+            Assert.False(File.Exists(Path.Combine(root, "marker")));
+            var answers = AccountLimitsProbe.ParseMany(requests, output);
+            Assert.Equal(37, answers[0].Limits.Session!.UsedPercent);
+            Assert.Null(answers[0].State);
+            Assert.Equal(12, answers[1].Limits.Session!.UsedPercent);
+            Assert.False(answers[1].Unchanged);
+            var state = Assert.IsType<string>(answers[1].State);
+            Assert.Equal(AccountLimits.Unknown, answers[2].Limits);
+
+            // Passed back, the same state answers unchanged; a state that is no hex digest is never put in the script.
+            var again = AccountLimitsProbe.ParseMany(requests, (await Bash(root, AccountLimitsProbe.ScriptMany(
+                [("claude", claude, "x'; touch marker2; '"), ("codex", codex, state), ("agy", null, null)]))).Out);
+            Assert.True(again[1].Unchanged);
+            Assert.Equal(state, again[1].State);
+            Assert.False(File.Exists(Path.Combine(root, "marker2")));
+            Assert.Equal(37, again[0].Limits.Session!.UsedPercent);
+
+            // A new turn appends to the rollout: read again, with a new state.
+            File.AppendAllLines(rollout, [TokenCount("2026-12-12T08:05:00Z",
+                $$$"""{"primary":{"used_percent":20,"window_minutes":300,"resets_at":{{{Now + 3600}}}}}""")]);
+            var changed = AccountLimitsProbe.ParseMany(requests, (await Bash(root, AccountLimitsProbe.ScriptMany(
+                [("claude", claude, null), ("codex", codex, state), ("agy", null, null)]))).Out);
+            Assert.False(changed[1].Unchanged);
+            Assert.Equal(20, changed[1].Limits.Session!.UsedPercent);
+            Assert.NotEqual(state, changed[1].State);
+
+            // A broken or short answer is Unknown for every account, never another account's limits.
+            Assert.All(AccountLimitsProbe.ParseMany(requests, AccountLimitsProbe.ManyMarker + "[{}]"), a => Assert.Equal(AccountLimits.Unknown, a.Limits));
+            Assert.All(AccountLimitsProbe.ParseMany(requests, "nothing"), a => Assert.Equal(AccountLimits.Unknown, a.Limits));
+        }
+        finally { Directory.Delete(root, true); }
     }
 }

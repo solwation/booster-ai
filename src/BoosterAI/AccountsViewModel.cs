@@ -208,12 +208,17 @@ public sealed class AgentAccountsViewModel : Observable
     {
         if (!_owner.AccountLimitsEnabled) return Task.CompletedTask;
         var started = new List<Task>();
-        foreach (var row in Rows.ToList())
+        // #493: all accounts in one read (joining the main refresh's batch when it started this).
+        _ = _owner.BatchLimitReads(() =>
         {
-            bool start;
-            lock (_statusLock) start = _reading.Add(row.Key);
-            if (start) started.Add(ReadLimitsAsync(row.Account, row.Key));
-        }
+            foreach (var row in Rows.ToList())
+            {
+                bool start;
+                lock (_statusLock) start = _reading.Add(row.Key);
+                if (start) started.Add(ReadLimitsAsync(row.Account, row.Key));
+            }
+            return Task.CompletedTask;
+        });
         if (Cli == "codex") started.Add(RefreshResetsAsync());
         return Task.WhenAll(started);
     }
@@ -608,8 +613,70 @@ public sealed partial class MainViewModel
         };
         _limitAnimTimer.Start();
     }
-    internal Func<string, string, string?, Task<AccountLimits>> ReadAccountLimits { get; set; } =
+    private static readonly Func<string, string, string?, Task<AccountLimits>> DefaultReadAccountLimits =
         (distro, llm, directory) => Task.Run(() => AccountLimitsProbe.Read(distro, llm, directory));
+
+    /// <summary>
+    /// Reads one account's limits; tests replace it. A refresh reads its accounts through <see cref="ReadAllAccountLimits"/>, which
+    /// falls back to this, once per account, while a test has replaced it.
+    /// </summary>
+    internal Func<string, string, string?, Task<AccountLimits>> ReadAccountLimits { get; set; } = DefaultReadAccountLimits;
+
+    /// <summary>
+    /// Reads every account of one refresh with at most one process (#493): the answers in request order. Null (the default) reads
+    /// them all in one <see cref="AccountLimitsProbe.ReadMany"/>, or through a replaced <see cref="ReadAccountLimits"/>.
+    /// </summary>
+    internal Func<string, IReadOnlyList<AccountLimitsProbe.Request>, Task<IReadOnlyList<AccountLimits>>>? ReadAllAccountLimits { get; set; }
+
+    private Task<IReadOnlyList<AccountLimits>> ReadAllAccountLimitsAsync(IReadOnlyList<AccountLimitsProbe.Request> requests)
+    {
+        var distro = _cfg.WslDistro;
+        if (ReadAllAccountLimits is { } all) return all(distro, requests);
+        if (ReferenceEquals(ReadAccountLimits, DefaultReadAccountLimits))
+            return Task.Run(() => AccountLimitsProbe.ReadMany(distro, requests));
+        return FanOut(ReadAccountLimits, distro, requests);
+    }
+
+    private static async Task<IReadOnlyList<AccountLimits>> FanOut(Func<string, string, string?, Task<AccountLimits>> one, string distro,
+        IReadOnlyList<AccountLimitsProbe.Request> requests) => await Task.WhenAll(requests.Select(r => ReadOneSafely(one, distro, r)));
+
+    /// <summary>One account of a fanned-out batch: its failure is Unknown for that account only, as an unbatched read's is.</summary>
+    private static async Task<AccountLimits> ReadOneSafely(Func<string, string, string?, Task<AccountLimits>> one, string distro, AccountLimitsProbe.Request r)
+    {
+        try { return await one(distro, r.Llm, r.Directory); }
+        catch (Exception e) when (e is not OutOfMemoryException) { return AccountLimits.Unknown; }
+    }
+
+    private readonly record struct PendingLimits(AccountLimitsProbe.Request Request, TaskCompletionSource<AccountLimits> Answer);
+    private List<PendingLimits>? _limitsBatch;
+    private int _limitsBatchThread;
+
+    /// <summary>
+    /// Runs <paramref name="start"/>, collecting the account reads it starts on this thread, then reads them all with one
+    /// <see cref="ReadAllAccountLimitsAsync"/> (#493). Nested calls join the outer batch.
+    /// </summary>
+    internal Task BatchLimitReads(Func<Task> start)
+    {
+        var thread = Environment.CurrentManagedThreadId;
+        if (_limitsBatch is not null && _limitsBatchThread == thread) return start();
+        var batch = new List<PendingLimits>();
+        Task started;
+        _limitsBatchThread = thread;
+        _limitsBatch = batch;
+        try { started = start(); }
+        finally { _limitsBatch = null; }
+        if (batch.Count > 0) _ = AnswerBatch(batch);
+        return started;
+    }
+
+    private async Task AnswerBatch(List<PendingLimits> batch)
+    {
+        IReadOnlyList<AccountLimits>? answers = null;
+        try { answers = await ReadAllAccountLimitsAsync(batch.Select(p => p.Request).ToList()); }
+        catch (Exception e) when (e is not OutOfMemoryException) { /* every account reads as Unknown below */ }
+        for (var i = 0; i < batch.Count; i++)
+            batch[i].Answer.TrySetResult(answers is not null && answers.Count == batch.Count ? answers[i] : AccountLimits.Unknown);
+    }
     internal ClaudeFableUsage FableUsage { get; set; } = new();
 
     /// <summary>Off until the real app starts its background checks (#274): each read starts a Codex app-server, which tests never do.</summary>
@@ -644,9 +711,22 @@ public sealed partial class MainViewModel
         AccountLimitsChanged(cli);
     });
 
-    internal Task<AccountLimits> ReadAccountLimitsAsync(string llm, string? directory) =>
-        directory is not null && !Accounts.IsValidDirectory(directory) ? Task.FromResult(AccountLimits.Unknown)
-            : ReadAccountLimits(_cfg.WslDistro, llm, directory);
+    internal Task<AccountLimits> ReadAccountLimitsAsync(string llm, string? directory)
+    {
+        if (directory is not null && !Accounts.IsValidDirectory(directory)) return Task.FromResult(AccountLimits.Unknown);
+        if (_limitsBatch is { } batch && _limitsBatchThread == Environment.CurrentManagedThreadId)
+        {
+            // Answered inline when the read completes at once (tests' fakes), so a refresh then completes at once, as before #493.
+            var answer = new TaskCompletionSource<AccountLimits>();
+            batch.Add(new PendingLimits(new AccountLimitsProbe.Request(llm, directory), answer));
+            return answer.Task;
+        }
+        if (ReadAllAccountLimits is null) return ReadAccountLimits(_cfg.WslDistro, llm, directory);
+        return ReadOneOfAll(llm, directory);
+    }
+
+    private async Task<AccountLimits> ReadOneOfAll(string llm, string? directory) =>
+        await ReadAllAccountLimitsAsync([new AccountLimitsProbe.Request(llm, directory)]) is [var one] ? one : AccountLimits.Unknown;
 
     /// <summary>
     /// Reads the tab's Claude account's model windows (#430: for every Claude tab, not only one on Fable), so the model choice and
@@ -974,24 +1054,30 @@ public sealed partial class MainViewModel
     private DateTimeOffset _idleLimitsRefreshed = DateTimeOffset.MinValue;
 
     /// <summary>
+    /// The least time between two refreshes asked for by tab activity or window activation (#493); the visible window's own
+    /// 30-second refresh is forced. Each refresh reads every account in one process.
+    /// </summary>
+    internal static readonly TimeSpan LimitsRefreshInterval = TimeSpan.FromSeconds(30);
+
+    /// <summary>
     /// How often agents that no tab uses are read (#214). Their snapshot only changes when the agent runs elsewhere, so a slower pace
     /// keeps the extra shells few; the window's own reset is noticed on every refresh without a read.
     /// </summary>
     internal static readonly TimeSpan IdleLimitsInterval = TimeSpan.FromMinutes(5);
 
     /// <summary>
-    /// Reads the plan limits, one read per account/agent (#200, #205, #206): the agents the tab list uses on every refresh, and the
+    /// Reads the plan limits of every account/agent (#200, #205, #206), all in one process (#493): the agents the tab list uses on every refresh, and the
     /// other installed limit-capable agents with all their accounts every <see cref="IdleLimitsInterval"/> (#214), so the Agent list
     /// also knows accounts no tab uses. Before the first setup check every limit-capable agent counts as installed (a missing one
-    /// reads as Unknown). The main window asks on activation and when monitored tab activity changes (at most every 5 seconds), and
-    /// every 30 seconds while visible; <paramref name="force"/> skips the 5-second wait, not the idle interval.
+    /// reads as Unknown). The main window asks on activation and when monitored tab activity changes (at most every
+    /// <see cref="LimitsRefreshInterval"/>), and every 30 seconds while visible; <paramref name="force"/> skips that wait, not the idle interval.
     /// </summary>
     internal Task RefreshAccountLimitsAsync(bool force = false)
     {
         ModelGaugesChanged(); // #431: the gauges' reset times follow the clock
         if (!AccountLimitsEnabled) return Task.CompletedTask;
         var now = LimitsClock();
-        if (!force && now - _limitsRefreshed < TimeSpan.FromSeconds(5)) return Task.CompletedTask;
+        if (!force && now - _limitsRefreshed < LimitsRefreshInterval) return Task.CompletedTask;
         _limitsRefreshed = now;
         _ = RefreshRatesAsync(); // #294: a daily rate for the chosen currency; nothing to do with USD or a fresh cache
         var used = Tabs.Select(t => t.Llm).Distinct().Where(AccountLimitsProbe.Supports).ToList();
@@ -999,8 +1085,14 @@ public sealed partial class MainViewModel
         var idle = Catalog.Llms.Where(c => AccountLimitsProbe.Supports(c) && !used.Contains(c) && (!status.Checked || status.Cli(c)?.Installed == true)).ToList();
         if (idle.Count > 0 && now - _idleLimitsRefreshed >= IdleLimitsInterval) _idleLimitsRefreshed = now;
         else idle.Clear();
-        var reads = used.Concat(idle)
-            .Select(c => Accounts.Supports(c) ? AccountsEditor(c)!.RefreshLimitsAsync() : RefreshSingleAgentLimitsAsync(c)).ToList();
+        // #493: every account of every agent read now in one process.
+        var reads = new List<Task>();
+        _ = BatchLimitReads(() =>
+        {
+            reads.AddRange(used.Concat(idle)
+                .Select(c => Accounts.Supports(c) ? AccountsEditor(c)!.RefreshLimitsAsync() : RefreshSingleAgentLimitsAsync(c)));
+            return Task.CompletedTask;
+        });
         // #441: read model windows for every available Claude account, including those without a tab. The reader caches each
         // account for five minutes and deduplicates in-flight reads. Completion updates the cards directly, without a tab.
         if (!status.Checked || status.Cli("claude")?.Installed == true)
