@@ -1,6 +1,51 @@
 {
   "releases": [
     {
+      "version": "0.97.0",
+      "date": "2026-12-12",
+      "previous": "0.96.0",
+      "summary": {
+        "sv": "Huvudfönstret minns maximeringen efter uppdatering och orkestern får verifierade kvotsignaler.",
+        "en": "The main window remembers its maximized state after updates, and the orchestra gets verified quota signals."
+      },
+      "features": [
+        {
+          "issue": 318,
+          "title": {
+            "sv": "Fönsterläget kommer tillbaka efter uppdatering",
+            "en": "Window placement returns after updates"
+          },
+          "howto": {
+            "sv": "BoosterAI öppnar huvudfönstret med den sparade placeringen och normalt eller maximerat läge. Det gäller även när ett fönster först har startats i bakgrunden.",
+            "en": "BoosterAI restores the main window’s saved placement and normal or maximized mode. This also applies when startup first puts the window in the background."
+          },
+          "docs": "DETAILS.md#boosterai-window-size"
+        },
+        {
+          "issue": 515,
+          "title": {
+            "sv": "Kvotsignaler för orkestern",
+            "en": "Quota signals for the orchestra"
+          },
+          "howto": {
+            "sv": "När kvoten närmar sig gränsen kan agenten få en sparuppmaning. Orkesterns värdadapter kan läsa bekräftade stopp och verifierad återhämtning i den lokala kvotjournalen.",
+            "en": "An agent can receive a checkpoint reminder as its quota runs low. The orchestra’s host adapter can read confirmed pauses and verified recovery from the local quota journal."
+          },
+          "docs": "DETAILS.md#quota-lifecycle",
+          "image": {
+            "sv": "releases/0.97.0/quota-checkpoint-sv.png",
+            "en": "releases/0.97.0/quota-checkpoint-en.png"
+          }
+        }
+      ],
+      "changes": [
+        "Restore the last BoosterAI window placement on startup (#318)",
+        "Assert monthly Codex limits independently of lifecycle evidence (#515)",
+        "Persist quota warnings, pauses and verified recovery per launch (#515)",
+        "Record Orchestra v0.18.0 as the shared workflow pin"
+      ]
+    },
+    {
       "version": "0.96.0",
       "date": "2026-12-12",
       "previous": "0.95.0",

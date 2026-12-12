@@ -1,33 +1,20 @@
-version: 0.96.0
-previous: v0.95.0
-sv: Se prestandans tidsgraf vid hovring, jämför indata och utdata och filtrera resurs- och kvotgrafer.
-en: Preview performance history on hover, compare input and output, and filter resource and quota charts.
+version: 0.97.0
+previous: v0.96.0
+sv: Huvudfönstret minns maximeringen efter uppdatering och orkestern får verifierade kvotsignaler.
+en: The main window remembers its maximized state after updates, and the orchestra gets verified quota signals.
 
-feature: 512
-title.sv: Fem minuters prestandahistorik vid hovring
-title.en: Five minutes of performance history on hover
-howto.sv: Håll pekaren över statuspricken på huvudsidan eller i en terminalruta. Där visas flikens senaste CPU-, minnes- och tillgängliga GPU-mätningar över tid.
-howto.en: Hover over the status dot on the main page or in a terminal pane to see the tab’s recent CPU, memory and available GPU readings over time.
-image.sv: releases/0.96.0/performance-sv.png
-image.en: releases/0.96.0/performance-en.png
-docs: DETAILS.md#resource-history
-topic: status-peek
+feature: 318
+title.sv: Fönsterläget kommer tillbaka efter uppdatering
+title.en: Window placement returns after updates
+howto.sv: BoosterAI öppnar huvudfönstret med den sparade placeringen och normalt eller maximerat läge. Det gäller även när ett fönster först har startats i bakgrunden.
+howto.en: BoosterAI restores the main window’s saved placement and normal or maximized mode. This also applies when startup first puts the window in the background.
+docs: DETAILS.md#boosterai-window-size
 
-feature: 514
-title.sv: Indata och utdata i samma tokenstapel
-title.en: Input and output in the same token bar
-howto.sv: Öppna användningsstatistiken och välj Alla tokens. Varje stapel visar båda delarna. Peka på eller markera en stapel för att läsa av delvärdena och totalen.
-howto.en: Open Usage statistics and select All tokens. Each bar shows both components. Point at or select a bar to read the two counts and their total.
-image.sv: releases/0.96.0/tokens-sv.png
-image.en: releases/0.96.0/tokens-en.png
-docs: DETAILS.md#account-usage-statistics
-topic: account-usage-statistics
-
-feature: 513
-title.sv: Filtrera kvot- och resursgrafer
-title.en: Filter quota and resource charts
-howto.sv: Välj vilka kvotfönster som visas med kryssrutorna ovanför kvotgrafen. Välj CPU, minne, GPU eller alla resurser i resurshistorikens meny.
-howto.en: Use the checkboxes above a quota chart to choose which windows appear. Choose CPU, memory, GPU or all resources in the resource history menu.
-image.sv: releases/0.96.0/quota-sv.png
-image.en: releases/0.96.0/quota-en.png
-docs: DETAILS.md#usage-detail-view
+feature: 515
+title.sv: Kvotsignaler för orkestern
+title.en: Quota signals for the orchestra
+howto.sv: När kvoten närmar sig gränsen kan agenten få en sparuppmaning. Orkesterns värdadapter kan läsa bekräftade stopp och verifierad återhämtning i den lokala kvotjournalen.
+howto.en: An agent can receive a checkpoint reminder as its quota runs low. The orchestra’s host adapter can read confirmed pauses and verified recovery from the local quota journal.
+image.sv: releases/0.97.0/quota-checkpoint-sv.png
+image.en: releases/0.97.0/quota-checkpoint-en.png
+docs: DETAILS.md#quota-lifecycle
