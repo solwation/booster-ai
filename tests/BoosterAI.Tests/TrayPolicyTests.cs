@@ -1,3 +1,4 @@
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Threading;
 using BoosterAI;
@@ -48,28 +49,30 @@ public sealed class TrayRestoreTests : IDisposable
     }
 
     [Theory]
-    [InlineData(WindowState.Normal)]
-    [InlineData(WindowState.Maximized)]
-    public void SystemRestoreShowsTrayHiddenWindowAtItsRememberedState(WindowState state) => UiSession.Run(() =>
+    [InlineData(WindowState.Normal, false)]
+    [InlineData(WindowState.Normal, true)]
+    [InlineData(WindowState.Maximized, false)]
+    [InlineData(WindowState.Maximized, true)]
+    public void SystemRestoreUsesRememberedState(WindowState state, bool hidden) => UiSession.Run(() =>
     {
         const uint wmSysCommand = 0x0112;
         const int scRestore = 0xF120;
         var file = Path.Combine(_root, "main-window.json");
         new MainWindowSize(Maximized: state == WindowState.Maximized).Save(file);
-        var window = new MainWindow(new MainViewModel(new AppConfig { MinimizeToTray = false }));
+        var window = CreateWindow();
         try
         {
             window.RememberSize(file);
             window.Show();
+            Assert.False(App.RestoreWindowFromSystemCommand(window, wmSysCommand, scRestore));
             window.WindowState = WindowState.Minimized;
-            Assert.True(window.IsVisible);
-            Assert.False(App.RestoreHiddenWindowFromSystemCommand(window, wmSysCommand, scRestore));
+            if (hidden) window.Hide();
 
-            window.Hide();
-            Assert.False(App.RestoreHiddenWindowFromSystemCommand(window, wmSysCommand, 0xF020)); // SC_MINIMIZE
-            Assert.False(App.RestoreHiddenWindowFromSystemCommand(window, 0x0111, scRestore)); // WM_COMMAND
-            Assert.True(App.RestoreHiddenWindowFromSystemCommand(window, wmSysCommand, scRestore | 2));
-            Assert.False(window.IsVisible);
+            Assert.False(App.RestoreWindowFromSystemCommand(window, wmSysCommand, 0xF020)); // SC_MINIMIZE
+            Assert.False(App.RestoreWindowFromSystemCommand(window, 0x0111, scRestore)); // WM_COMMAND
+            Assert.True(App.RestoreWindowFromSystemCommand(window, wmSysCommand, scRestore | 2));
+            Assert.Equal(!hidden, window.IsVisible);
+            Assert.Equal(WindowState.Minimized, window.WindowState);
             Dispatcher.UIThread.RunJobs();
 
             Assert.True(window.IsVisible);
@@ -77,4 +80,116 @@ public sealed class TrayRestoreTests : IDisposable
         }
         finally { window.Close(); }
     });
+
+    [Theory]
+    [InlineData(WindowState.Normal, false)]
+    [InlineData(WindowState.Maximized, false)]
+    [InlineData(WindowState.Normal, true)]
+    [InlineData(WindowState.Maximized, true)]
+    public void FirstShowPreservesSavedPlacementAcrossNativeStartupState(WindowState state, bool background) => UiSession.Run(() =>
+    {
+        var file = Path.Combine(_root, "main-window.json");
+        var window = CreateWindow(background);
+        var saved = SavedPlacement(window, state == WindowState.Maximized);
+        saved.Save(file);
+        try
+        {
+            window.RememberSize(file);
+            // The platform can report Normal on first show despite the requested startup state.
+            var first = true;
+            window.AddHandler(Window.WindowOpenedEvent, (_, _) =>
+            {
+                if (!first) return;
+                first = false;
+                window.WindowState = WindowState.Normal;
+            });
+            window.Show();
+
+            if (background)
+            {
+                Assert.False(window.ShowActivated);
+                Assert.Equal(WindowState.Minimized, window.WindowState);
+                window.Hide();
+                window.WindowState = WindowState.Normal;
+                Dispatcher.UIThread.RunJobs();
+                Assert.False(window.IsVisible);
+                Assert.Equal(saved, MainWindowSize.Read(file));
+                App.Restore(window);
+            }
+
+            Assert.Equal(state, window.WindowState);
+            Assert.Equal(new PixelPoint(saved.X!.Value, saved.Y!.Value), window.Position);
+            Assert.Equal(saved.Width, window.Width);
+            Assert.Equal(saved.Height, window.Height);
+        }
+        finally { window.Close(); }
+
+        Assert.Equal(saved, MainWindowSize.Read(file));
+    });
+
+    [Fact]
+    public void ResizeBeforeMaximizeDoesNotReplaceNormalBounds() => UiSession.Run(() =>
+    {
+        var file = Path.Combine(_root, "main-window.json");
+        var window = CreateWindow();
+        var saved = SavedPlacement(window, maximized: false);
+        saved.Save(file);
+        try
+        {
+            window.RememberSize(file);
+            window.Show();
+            Dispatcher.UIThread.RunJobs();
+
+            // Deliver the state change in the resize callback, as Win32 does before returning to the dispatcher.
+            var maximizedSize = new Size(1750, 900);
+            window.Resized += (_, e) =>
+            {
+                if (e.ClientSize == maximizedSize) window.WindowState = WindowState.Maximized;
+            };
+            window.Width = maximizedSize.Width;
+            window.Height = maximizedSize.Height;
+            window.UpdateLayout();
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(WindowState.Maximized, window.WindowState);
+            window.WindowState = WindowState.Minimized;
+
+            Assert.Equal(saved with { Maximized = true }, MainWindowSize.Read(file));
+        }
+        finally { window.Close(); }
+    });
+
+    [Fact]
+    public void FullScreenRemainsTransientAcrossAHiddenRestore() => UiSession.Run(() =>
+    {
+        var file = Path.Combine(_root, "main-window.json");
+        var window = CreateWindow();
+        var saved = SavedPlacement(window, maximized: true);
+        saved.Save(file);
+        try
+        {
+            window.RememberSize(file);
+            window.Show();
+            window.WindowState = WindowState.FullScreen;
+            window.WindowState = WindowState.Minimized;
+            window.Hide();
+            window.WindowState = WindowState.Normal;
+            App.Restore(window);
+
+            Assert.Equal(WindowState.FullScreen, window.WindowState);
+            Assert.Equal(WindowState.Maximized, window.StateBeforeFullScreen);
+            Assert.Equal(saved, MainWindowSize.Read(file));
+        }
+        finally { window.Close(); }
+    });
+
+    private static MainWindow CreateWindow(bool background = false) =>
+        new(new MainViewModel(new AppConfig { MinimizeToTray = false }), background);
+
+    private static MainWindowSize SavedPlacement(MainWindow window, bool maximized)
+    {
+        var screen = window.Screens.Primary!;
+        return new(1200, 650, maximized, screen.WorkingArea.X + 75, screen.WorkingArea.Y + 60,
+            new ScreenArea(screen.Bounds.X, screen.Bounds.Y, screen.Bounds.Width, screen.Bounds.Height,
+                screen.WorkingArea.X, screen.WorkingArea.Y, screen.WorkingArea.Width, screen.WorkingArea.Height, screen.Scaling, screen.IsPrimary));
+    }
 }

@@ -838,17 +838,19 @@ and reaped. On quitting BoosterAI the periodic correction stops; startup resumes
 
 The main window remembers its normal client size (device-independent pixels) and
 maximized state in `main-window.json` next to `config.json`. Resize/state changes
-are saved after 250 ms and flushed when minimizing or closing, so an installer
-that stops the process does not depend on a graceful exit. Minimized and tray-hidden
-windows never replace the last normal size. Background startup stays minimized
-without activation; showing it restores the remembered normal/maximized state.
-Normal startup restores immediately. Sizes are constrained to the window's screen's
+are saved after 250 ms. Minimizing, hiding, closing and launching the update
+helper flush the placement immediately. Startup applies the saved placement
+before recording changes. Background startup stays minimized or tray-hidden
+without activation. Showing it applies the remembered normal or maximized state,
+including when Windows requests a restore from the taskbar. Ordinary startup applies
+that state on the first show. Sizes are constrained to the window's screen's
 working area and the existing minimum window size. Missing, damaged or invalid
 state falls back to 1100 × 560. The normal window's top-left (physical pixels) is saved
 too, with the bounds, working area and scaling of its screen (#318), as extra fields:
 older files without them load and keep the OS-chosen position. Maximized windows reopen
-on the monitor of the saved normal rectangle and still restore to it; a Snap-ed rectangle
-comes back as the same rectangle. The placement is decided by the pure
+on the monitor of the saved normal rectangle and still restore to it. Moving a
+maximized window to another display does not update that normal rectangle. A snapped
+window comes back as the same rectangle. The placement is decided by the pure
 `WindowPlacement.Decide`: the screen is matched by its bounds; if it is gone the window is
 centred on the primary screen; the offset follows a changed scaling; a frame reaching
 more than 16 px outside the working area is pulled inside it, so the title bar is

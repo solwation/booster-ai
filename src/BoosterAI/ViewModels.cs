@@ -1484,7 +1484,9 @@ public sealed partial class MainViewModel : Observable, IDisposable
     private string _status = "";
     private string? _wslHome;
 
-    public MainViewModel(AppConfig cfg)
+    public MainViewModel(AppConfig cfg) : this(cfg, null) { }
+
+    internal MainViewModel(AppConfig cfg, IUpdateSteps? updateSteps)
     {
         _cfg = cfg;
         _saved = ConfigStore.Copy(cfg);
@@ -1511,7 +1513,7 @@ public sealed partial class MainViewModel : Observable, IDisposable
         OrchestraColumnChanged();
         Tabs.CollectionChanged += (_, _) => TabsChanged();
         ApplyCurrency(); // #294: amounts follow the saved currency choice
-        Update = new UpdateViewModel(cfg, Save);
+        Update = new UpdateViewModel(cfg, Save, updateSteps);
         SystemUpdate = new SystemUpdateViewModel(cfg, Save);
         CoordinateUpdates();
         Denial = new DenialViewModel();
@@ -4070,11 +4072,13 @@ public sealed class UpdateViewModel : Observable
     /// <summary>Another approved installation may temporarily prevent staging and restarting this app (#451).</summary>
     internal Func<bool> MayInstall { get; set; } = () => true;
 
+    public Task<bool> InstallAsync() => InstallAsync(beforeLaunch: null);
+
     /// <summary>
     /// Update and Try again: downloads (with progress), verifies and stages the new version, writes the restart marker
     /// and starts the helper; true when the app should now exit. "Restarting …" stays until it does.
     /// </summary>
-    public async Task<bool> InstallAsync()
+    internal async Task<bool> InstallAsync(Action? beforeLaunch)
     {
         if (!MayInstall() || IsBusy || !CanInstall || _release is not { } release || _asset is not { } asset || !_steps.IsInstalledCopy) return false;
         BeginInstall(release);
@@ -4088,6 +4092,7 @@ public sealed class UpdateViewModel : Observable
             await Task.Run(() => steps.StageAsync(release, asset, progress));
             marker = steps.MarkerFile;
             new UpdateMarker(UpdateLogic.Current.ToString(), release.Version.ToString(), DateTime.UtcNow).Write(marker);
+            beforeLaunch?.Invoke();
             steps.Launch(release);
             Restarting(release);
             return true;

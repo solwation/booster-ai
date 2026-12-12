@@ -207,7 +207,8 @@ public sealed class UpdateProgressTests : IDisposable
     private sealed class FakeSteps(string marker) : IUpdateSteps
     {
         public bool IsInstalledCopy => true;
-        public string MarkerFile { get; } = marker;
+        public Func<string> GetMarkerFile { get; set; } = () => marker;
+        public string MarkerFile => GetMarkerFile();
         public Func<IProgress<UpdateProgress>, Task> Stage { get; set; } = _ => Task.CompletedTask;
         public Action Launched { get; set; } = () => { };
         public int Stages;
@@ -283,6 +284,48 @@ public sealed class UpdateProgressTests : IDisposable
         Assert.True(vm.ShowProgress && vm.ProgressIndeterminate);
         Assert.False(Take(vm).AnyButton);
         Assert.False(await vm.InstallAsync()); // busy: a second click does nothing
+    }
+
+    [Fact]
+    public async Task MainWindowUpdateFlushesPlacementBeforeStartingHelper()
+    {
+        var config = ConfigStore.PathOnDisk;
+        ConfigStore.UseFile(Path.Combine(_root, "config.json"));
+        var file = Path.Combine(_root, "main-window.json");
+        var saved = new MainWindowSize();
+        saved.Save(file);
+        MainWindow? window = null;
+        var steps = new FakeSteps(Path.Combine(_root, UpdateMarker.FileName));
+        MainWindowSize? atLaunch = null;
+        steps.Launched = () => atLaunch = MainWindowSize.Read(file);
+        try
+        {
+            Assert.True(await UiSession.Run<Task<bool>>(() =>
+            {
+                var vm = new MainViewModel(new AppConfig { MinimizeToTray = false }, steps);
+                vm.Update.Offer(Release($"BoosterAI-9.1.0-{Rid}{(Rid.StartsWith("win-") ? ".zip" : ".tar.gz")}"), installedCopy: true);
+                window = new MainWindow(vm);
+                window.RememberSize(file);
+                window.Show();
+                // Change mode in the same dispatcher callback that launches the helper.
+                // The deferred placement timer cannot write until that callback returns.
+                steps.GetMarkerFile = () =>
+                {
+                    window.WindowState = Avalonia.Controls.WindowState.Maximized;
+                    return Path.Combine(_root, UpdateMarker.FileName);
+                };
+                return window.InstallAvailableAppUpdateAsync();
+            }));
+            Assert.NotNull(atLaunch);
+            Assert.True(atLaunch.Maximized);
+            Assert.Equal(saved.Width, atLaunch.Width);
+            Assert.Equal(saved.Height, atLaunch.Height);
+        }
+        finally
+        {
+            if (window is not null) UiSession.Run(window.Close);
+            ConfigStore.UseFile(config);
+        }
     }
 
     [Fact]

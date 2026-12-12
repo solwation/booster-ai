@@ -88,61 +88,6 @@ public partial class MainWindow : ZoomableWindow
 
     private static readonly DataFormat<string> TabDragFormat = DataFormat.CreateStringApplicationFormat("boosterai-tab-index");
     private readonly MainViewModel _vm;
-    private MainWindowSize? _rememberedSize;
-
-    /// <summary>Enabled only for the real GUI; screenshots and preview windows never touch the user's size file.</summary>
-    internal void RememberSize(string? file = null)
-    {
-        file ??= MainWindowSize.StateFile;
-        _rememberedSize = MainWindowSize.Read(file);
-        var placement = WindowPlacement.Decide(_rememberedSize, ScreenAreas(), MinWidth, MinHeight);
-        Width = placement.Width;
-        Height = placement.Height;
-        if (placement is { X: { } x, Y: { } y })
-        {
-            WindowStartupLocation = WindowStartupLocation.Manual;
-            Position = new PixelPoint(x, y);
-        }
-        if (WindowState != WindowState.Minimized && _rememberedSize.Maximized) WindowState = WindowState.Maximized;
-        var opened = false;
-        var save = new Avalonia.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
-        void Persist()
-        {
-            save.Stop();
-            _rememberedSize.Save(file);
-        }
-        save.Tick += (_, _) => Persist();
-        void Changed()
-        {
-            if (!opened || !IsVisible || WindowState is WindowState.Minimized or WindowState.FullScreen) return;
-            var normal = WindowState == WindowState.Normal;
-            _rememberedSize = _rememberedSize.Observe(ClientSize.Width, ClientSize.Height, normal, WindowState == WindowState.Maximized);
-            if (normal && Screens.ScreenFromWindow(this) is { } screen)
-                _rememberedSize = _rememberedSize.AtPosition(Position.X, Position.Y, ToArea(screen));
-            save.Stop();
-            save.Start();
-        }
-        Opened += (_, _) => opened = true;
-        Resized += (_, _) => Changed();
-        PositionChanged += (_, _) => Changed();
-        PropertyChanged += (_, e) =>
-        {
-            if (e.Property != WindowStateProperty) return;
-            if (WindowState == WindowState.Minimized) Persist();
-            else if (WindowState != WindowState.FullScreen) Changed();
-        };
-        Closing += (_, _) => Persist();
-        Closed += (_, _) => save.Stop();
-    }
-
-    private static ScreenArea ToArea(Avalonia.Platform.Screen s) =>
-        new(s.Bounds.X, s.Bounds.Y, s.Bounds.Width, s.Bounds.Height,
-            s.WorkingArea.X, s.WorkingArea.Y, s.WorkingArea.Width, s.WorkingArea.Height, s.Scaling, s.IsPrimary);
-
-    private List<ScreenArea> ScreenAreas() => Screens.All.Select(ToArea).ToList();
-
-    internal void RestoreSizeState() => WindowState = _wasFullScreenBeforeMinimize ? WindowState.FullScreen
-        : _rememberedSize?.Maximized == true ? WindowState.Maximized : WindowState.Normal;
 
     // Required by the XAML previewer.
     public MainWindow() : this(new MainViewModel(new AppConfig())) { }
@@ -150,6 +95,7 @@ public partial class MainWindow : ZoomableWindow
     public MainWindow(MainViewModel vm, bool background = false)
     {
         _vm = vm;
+        _startInBackground = background;
         DataContext = vm;
         InitializeComponent();
         Closed += (_, _) => StopStatusPeek();
@@ -242,7 +188,8 @@ public partial class MainWindow : ZoomableWindow
     {
         // Opened fires again when a tray-hidden window is shown. Only startup may hide it automatically.
         Opened -= OnBackgroundOpened;
-        if (_vm.MinimizeToTray && TrayAvailable()) Hide();
+        if (WindowState != WindowState.Minimized) WindowState = WindowState.Minimized;
+        if (IsVisible && _vm.MinimizeToTray && TrayAvailable()) Hide();
     }
 
     /// <summary>Is this window visible to the user (#325, <see cref="WindowVisibility"/>); marshalled to the UI thread when needed.</summary>
@@ -687,10 +634,9 @@ public partial class MainWindow : ZoomableWindow
 
     private async void OnUpdateInstall(object? sender, RoutedEventArgs e)
     {
-        if (!_vm.CanInstallAppUpdate) return;
         // The prompt is the confirmation: open tabs keep running but are no longer watched. Also Try again (#331);
         // "Restarting …" stays in the bar until the process exits.
-        if (await _vm.Update.InstallAsync()
+        if (await InstallAvailableAppUpdateAsync()
             && Application.Current?.ApplicationLifetime is Avalonia.Controls.ApplicationLifetimes.IClassicDesktopStyleApplicationLifetime life)
             life.Shutdown();
     }

@@ -73,7 +73,7 @@ public partial class App : Application
             if (OperatingSystem.IsWindows())
                 Win32Properties.AddWndProcHookCallback(main, (nint hwnd, uint message, nint command, nint lParam, ref bool handled) =>
                 {
-                    handled = RestoreHiddenWindowFromSystemCommand(main, message, command);
+                    handled = RestoreWindowFromSystemCommand(main, message, command);
                     return 0;
                 });
             desktop.MainWindow = main;
@@ -173,18 +173,20 @@ public partial class App : Application
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop) desktop.Shutdown();
     }
 
-    internal static bool RestoreHiddenWindowFromSystemCommand(MainWindow window, uint message, nint command)
+    internal static bool RestoreWindowFromSystemCommand(MainWindow window, uint message, nint command)
     {
         const uint wmSysCommand = 0x0112;
         const int commandMask = 0xFFF0;
         const int scRestore = 0xF120;
-        if (message != wmSysCommand || (command & commandMask) != scRestore || window.IsVisible) return false;
+        if (message != wmSysCommand || (command & commandMask) != scRestore
+            || window.IsVisible && window.WindowState != WindowState.Minimized) return false;
 
-        // Native restore alone can show a tray-hidden HWND while Avalonia still considers it hidden.
-        // Open it through Avalonia after the window procedure returns.
+        // Native restore can show an HWND without applying the app's saved mode.
+        // Restore through Avalonia after the window procedure returns.
         Avalonia.Threading.Dispatcher.UIThread.Post(() =>
         {
-            if (window.PlatformImpl is not null && !window.IsVisible) Restore(window);
+            if (window.PlatformImpl is not null && (!window.IsVisible || window.WindowState == WindowState.Minimized))
+                Restore(window);
         });
         return true;
     }
@@ -192,12 +194,12 @@ public partial class App : Application
     internal static void Restore(Window window)
     {
         window.ShowActivated = true;
-        if (window.WindowState == WindowState.Minimized)
+        if (window is MainWindow main) main.ShowRestored();
+        else
         {
-            if (window is MainWindow main) main.RestoreSizeState();
-            else window.WindowState = WindowState.Normal;
+            if (window.WindowState == WindowState.Minimized) window.WindowState = WindowState.Normal;
+            window.Show();
         }
-        window.Show();
         window.Activate();
     }
 }
