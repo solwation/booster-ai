@@ -3166,6 +3166,7 @@ public sealed partial class MainViewModel : Observable, IDisposable
     /// <summary>The window was shown or activated again: one poll at once, and the visible rate returns with the next tick (#497).</summary>
     internal void PollNowIfStale()
     {
+        if (_lastPollAt == DateTime.MinValue) return; // polling has not begun: its own first tick starts it
         var now = PollClock();
         if (now - _lastPollAt < TimeSpan.FromSeconds(1)) return;
         _lastPollAt = now;
