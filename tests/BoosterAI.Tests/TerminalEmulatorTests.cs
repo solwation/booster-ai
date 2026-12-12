@@ -453,4 +453,123 @@ public sealed class TerminalEmulatorTests
         Assert.Equal("yx zq", t.ScreenText().TrimEnd('\n'));
         Assert.Equal("─", Term($"{E}(0q").Line(0).Text());
     }
+
+    /// <summary>
+    /// A full scrollback of the reviewer's workload, 5,000 coloured log lines of 79 characters in a terminal 160 columns wide,
+    /// holds under 12 MiB (#504; it was 29 MiB, and 37.9 MiB before #501): a line in the scrollback has no cells for the default
+    /// blanks it ends with, and a cell is 24 bytes. Counted, not measured from the heap, which other tests fill at the same time.
+    /// </summary>
+    [Fact]
+    public void AFullScrollbackOfLogLinesHoldsUnderTwelveMebibytes()
+    {
+        var s = new System.Text.StringBuilder();
+        var random = new Random(1);
+        for (var i = 0; i < 20000; i++)
+        {
+            s.Append($"{E}[38;5;244m{i:D6}{E}[0m {E}[1;32m+{E}[0m {E}[38;2;200;180;90m");
+            for (var k = 0; k < 70; k++) s.Append((char)('a' + random.Next(26)));
+            s.Append($"{E}[0m\r\n");
+        }
+        var t = new TerminalEmulator(160, 50);
+        t.Feed(System.Text.Encoding.UTF8.GetBytes(s.ToString()));
+        Assert.Equal(TerminalEmulator.DefaultScrollback, t.ScrollbackCount);
+        var cell = System.Runtime.CompilerServices.Unsafe.SizeOf<TermCell>();
+        Assert.Equal(24, cell);
+        // Per line: the row object (two headers words, the array, the version, two flags: 32 bytes) and the array's own 24.
+        long bytes = 0;
+        var rows = new HashSet<TermRow>(ReferenceEqualityComparer.Instance);
+        for (var i = -t.ScrollbackCount; i < t.Rows; i++)
+        {
+            Assert.True(rows.Add(t.Line(i)), "one row in two places");
+            bytes += 32 + 24 + (long)t.Line(i).Cells.Length * cell;
+        }
+        Assert.True(bytes < 12 * 1024 * 1024, $"{bytes / 1048576.0:F1} MiB");
+        // The lines are whole: text, colours, and blanks where the cells are gone.
+        var line = t.Line(-1);
+        Assert.Equal(80, line.Cells.Length);
+        Assert.StartsWith($"{20000 - t.Rows:D6} + ", line.Text());
+        Assert.Equal(79, line.Text().Length);
+        Assert.Equal(TermColor.Index(244), line.Cell(0).Fg);
+        Assert.Equal((TermColor.Index(2), CellFlags.Bold), (line.Cell(7).Fg, line.Cell(7).Flags));
+        Assert.Equal(TermColor.Rgb(200, 180, 90), line.Cell(78).Fg);
+        Assert.Equal((null, 1, TermColor.Default, TermColor.Default, CellFlags.None), (line.Cell(159).Text, line.Cell(159).Width, line.Cell(159).Fg, line.Cell(159).Bg, line.Cell(159).Flags));
+    }
+
+    /// <summary>
+    /// What a line keeps when it enters the scrollback (#504): everything but the default blanks at its end. Blanks with a
+    /// background colour, an attribute or a link are content; so are the right half of a wide character and the wrap flag.
+    /// </summary>
+    [Fact]
+    public void ALineEnteringTheScrollbackLosesOnlyItsTrailingDefaultBlanks()
+    {
+        var t = new TerminalEmulator(20, 1);
+        t.Feed("ab\r\n"                                        // -8: two cells
+            + $"cd{E}[44m   {E}[0m\r\n"                        // -7: three blue blanks after the text
+            + $"ef{E}[44m{E}[K{E}[0m\r\n"                      // -6: erased to the end in blue
+            + "0123456789012345678日本\r\n"                    // -5, -4: a wide character that did not fit wraps
+            + "\r\n"                                           // -3: nothing
+            + $"gh{E}[7m {E}[0m  \r\n"                         // -2: an inverse blank, then default ones
+            + $"{E}]8;;https://example.com{E}\\ij  {E}]8;;{E}\\  \r\n"); // -1: blanks under a link
+        Assert.Equal(8, t.ScrollbackCount);
+        Assert.Equal(("ab", 8), (t.Line(-8).Text(), t.Line(-8).Cells.Length));
+        Assert.Equal(TermColor.Index(4), t.Line(-7).Cell(4).Bg);
+        Assert.Equal(TermColor.Default, t.Line(-7).Cell(5).Bg);
+        Assert.Equal(8, t.Line(-7).Cells.Length);
+        Assert.Equal(TermColor.Index(4), t.Line(-6).Cell(19).Bg);
+        Assert.Equal(20, t.Line(-6).Cells.Length);
+        Assert.True(t.Line(-5).Wrapped);
+        Assert.Equal("0123456789012345678", t.Line(-5).Text());
+        Assert.Equal(("日本", false), (t.Line(-4).Text(), t.Line(-4).Wrapped));
+        Assert.Equal((2, 0, 2, 0, 1), (t.Line(-4).Cell(0).Width, t.Line(-4).Cell(1).Width, t.Line(-4).Cell(2).Width, t.Line(-4).Cell(3).Width, t.Line(-4).Cell(4).Width));
+        Assert.Empty(t.Line(-3).Cells);
+        Assert.Equal("", t.Line(-3).Text());
+        Assert.Equal(1, t.Line(-3).Cell(0).Width);
+        Assert.Equal(CellFlags.Inverse, t.Line(-2).Cell(2).Flags);
+        Assert.Equal(CellFlags.None, t.Line(-2).Cell(3).Flags);
+        Assert.Equal("https://example.com", t.Line(-1).Cell(3).Link);
+        Assert.Null(t.Line(-1).Cell(4).Link);
+        Assert.Equal("https://example.com", TerminalLink.At(t, -1, 3));
+        // A wide character that ends a line keeps both halves, also where its line is cut to a multiple of eight cells.
+        t = new TerminalEmulator(20, 1);
+        t.Feed("123456日\r\n");
+        Assert.Equal((8, 2, 0), (t.Line(-1).Cells.Length, t.Line(-1).Cells[6].Width, t.Line(-1).Cells[7].Width));
+        // A wider terminal later reads the short lines as before; a narrower one cuts them.
+        t = new TerminalEmulator(10, 1);
+        t.Feed("abcdefghij\r\nkl\r\n");
+        t.Resize(30, 1);
+        Assert.Equal(("abcdefghij", "kl"), (t.Line(-2).Text(), t.Line(-1).Text()));
+        t.Resize(4, 1);
+        Assert.Equal(("abcd", "kl"), (t.Line(-2).Text(0, t.Cols), t.Line(-1).Text(0, t.Cols)));
+        Assert.Null(t.Line(-2).Cell(4).Text);
+    }
+
+    /// <summary>
+    /// The lines of a full scrollback are made of the lines it drops (#501, #504): such a line is another line now, which its
+    /// version says to a view that drew it (#500), and the line that left the screen is not the screen's row any more.
+    /// </summary>
+    [Fact]
+    public void AFullScrollbackMakesItsNewLinesOfTheOnesItDrops()
+    {
+        var t = new TerminalEmulator(20, 2, 3);
+        t.Feed("one\r\ntwo\r\nthree\r\nfour\r\n");
+        var (oldest, version, top) = (t.Line(-3), t.Line(-3).Version, t.Line(0));
+        Assert.Equal("one", oldest.Text());
+        t.Feed("five\r\n");
+        Assert.Equal(new[] { "two", "three", "four" }, new[] { t.Line(-3).Text(), t.Line(-2).Text(), t.Line(-1).Text() });
+        Assert.NotSame(top, t.Line(-1));
+        t.Feed("six\r\n");
+        // "one" was dropped when "four" came, and is the line "five" now.
+        Assert.Same(oldest, t.Line(-1));
+        Assert.Equal("five", oldest.Text());
+        Assert.NotEqual(version, oldest.Version);
+        // The cell's packed fields hold every value apart.
+        var cell = new TermCell { Width = 2, Fg = TermColor.Rgb(255, 254, 253), Bg = TermColor.Index(255), Flags = (CellFlags)511 };
+        Assert.Equal((2, TermColor.Rgb(255, 254, 253), TermColor.Index(255), (CellFlags)511), (cell.Width, cell.Fg, cell.Bg, cell.Flags));
+        cell.Flags = CellFlags.Hidden;
+        cell.Width = 0;
+        cell.Bg = TermColor.Default;
+        Assert.Equal((0, TermColor.Rgb(255, 254, 253), TermColor.Default, CellFlags.Hidden), (cell.Width, cell.Fg, cell.Bg, cell.Flags));
+        foreach (var flag in Enum.GetValues<CellFlags>())
+            Assert.Equal(flag, new TermCell { Flags = flag, Fg = TermColor.Rgb(255, 255, 255), Bg = TermColor.Rgb(255, 255, 255), Width = 3 }.Flags);
+    }
 }

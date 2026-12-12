@@ -22,17 +22,52 @@ public enum CellFlags : ushort
 /// <summary>
 /// One cell: its text (a character with any combining marks; null for a blank), its width (1, 2 for the left half of a wide
 /// character, 0 for the right half) and its attributes.
+/// 24 bytes (#504; a full scrollback is a million cells): the width and the flags sit in the bits the two colours leave free.
 /// </summary>
 public struct TermCell
 {
     public string? Text;
     /// <summary>The OSC 8 hyperlink target the CLI printed this cell under (null: none). Erased cells never carry one.</summary>
     public string? Link;
-    public byte Width;
-    public TermColor Fg, Bg;
-    public CellFlags Flags;
+    // Both: the colour's value in bits 0-23 and its kind in 24-25. _fg: the width in 26-27 and the flags from Hidden on in 28-30;
+    // _bg: the six flags below Hidden in 26-31. One bit (31 of _fg) is free for a tenth flag.
+    private uint _fg, _bg;
+    private const uint ColorBits = 0x03FF_FFFF, BlankFg = 1u << 26;
 
-    public static TermCell Blank(TermColor bg) => new() { Width = 1, Fg = TermColor.Default, Bg = bg };
+    public byte Width
+    {
+        readonly get => (byte)(_fg >> 26 & 3);
+        set => _fg = _fg & ~(3u << 26) | (uint)(value & 3) << 26;
+    }
+
+    public TermColor Fg
+    {
+        readonly get => new((TermColorKind)(_fg >> 24 & 3), _fg & 0xFF_FFFF);
+        set => _fg = _fg & ~ColorBits | Packed(value);
+    }
+
+    public TermColor Bg
+    {
+        readonly get => new((TermColorKind)(_bg >> 24 & 3), _bg & 0xFF_FFFF);
+        set => _bg = _bg & ~ColorBits | Packed(value);
+    }
+
+    public CellFlags Flags
+    {
+        readonly get => (CellFlags)(_bg >> 26 | (_fg >> 28 & 7) << 6);
+        set
+        {
+            _bg = _bg & ColorBits | (uint)value << 26;
+            _fg = _fg & ~(7u << 28) | ((uint)value >> 6 & 7) << 28;
+        }
+    }
+
+    private static uint Packed(TermColor color) => (uint)color.Kind << 24 | color.Value & 0xFF_FFFF;
+
+    public static TermCell Blank(TermColor bg) => new() { _fg = BlankFg, _bg = Packed(bg) };
+
+    /// <summary>A blank with the default colours and nothing else: what a column past the end of a line holds (<see cref="TermRow.Cell"/>).</summary>
+    internal readonly bool IsDefaultBlank => Text is null && Link is null && _fg == BlankFg && _bg == 0;
 }
 
 /// <summary>
@@ -102,6 +137,10 @@ public sealed class TerminalEmulator
 
     private readonly int _scrollbackLimit;
     private readonly List<TermRow> _scrollback = [];
+    // Lines a full scrollback dropped, by their length in steps of LengthStep cells (the lengths scrollback lines are made in,
+    // up to the terminal's width; emptied when the width changes).
+    private const int LengthStep = 8, DroppedPerLength = 8;
+    private List<TermRow>?[] _dropped = [];
     private Buffer _main, _alt, _screen;
     private int _x, _y, _top, _bottom;
     private bool _pendingWrap, _origin, _graphicsG0, _graphicsG1, _shifted;
@@ -263,6 +302,7 @@ public sealed class TerminalEmulator
             foreach (var row in _main.Rows) CutRow(row, cols, Cols);
             foreach (var row in _alt.Rows) CutRow(row, cols, Cols);
             foreach (var row in _scrollback) CutRow(row, cols, Cols);
+            Array.Clear(_dropped);
         }
         Cols = cols;
         Rows = rows;
@@ -303,15 +343,42 @@ public sealed class TerminalEmulator
         return row;
     }
 
-    /// <summary>Adds a row to the scrollback; returns the row that is in no list any more (the oldest of a full scrollback), if any.</summary>
-    private TermRow? PushScrollback(TermRow row)
+    /// <summary>
+    /// Adds a row of the screen to the scrollback: a copy without its trailing default blanks (#504; most lines are far shorter
+    /// than the terminal is wide, and <see cref="TermRow.Cell"/> gives those blanks back). Blanks with a background colour stay,
+    /// and so does the right half of a wide character. The row itself is the caller's to use again (<see cref="BlankRow(TermRow?)"/>).
+    /// The copy is made of a line a full scrollback dropped when one of about its length is at hand (<see cref="_dropped"/>), so
+    /// that steady output allocates no rows (#501); such a line is stamped, since a view may still know it as what it was.
+    /// </summary>
+    private void PushScrollback(TermRow row)
     {
-        if (_scrollbackLimit == 0) return row;
-        _scrollback.Add(row);
-        if (_scrollback.Count <= _scrollbackLimit) return null;
+        if (_scrollbackLimit == 0) return;
+        var cells = row.Cells;
+        var length = Math.Min(cells.Length, Cols);
+        while (length > 0 && cells[length - 1].IsDefaultBlank) length--;
+        var size = (length + LengthStep - 1) / LengthStep;
+        TermRow kept;
+        if (size < _dropped.Length && _dropped[size] is { Count: > 0 } free)
+        {
+            kept = free[^1];
+            free.RemoveAt(free.Count - 1);
+            kept.Version++;
+        }
+        else kept = new TermRow(0, TermColor.Default) { Cells = size == 0 ? [] : new TermCell[Math.Min(size * LengthStep, Cols)] };
+        Array.Copy(cells, kept.Cells, length);
+        Array.Fill(kept.Cells, TermCell.Blank(TermColor.Default), length, kept.Cells.Length - length);
+        kept.Wrapped = row.Wrapped;
+        kept.WideWrapPadding = row.WideWrapPadding;
+        _scrollback.Add(kept);
+        if (_scrollback.Count <= _scrollbackLimit) return;
         var oldest = _scrollback[0];
         _scrollback.RemoveRange(0, _scrollback.Count - _scrollbackLimit);
-        return oldest;
+        // Kept for the next line of its length; a few per length are enough, since each new line drops one.
+        size = (oldest.Cells.Length + LengthStep - 1) / LengthStep;
+        if (oldest.Cells.Length != Math.Min(size * LengthStep, Cols)) return;
+        if (size >= _dropped.Length) Array.Resize(ref _dropped, size + 1);
+        var same = _dropped[size] ??= [];
+        if (same.Count < DroppedPerLength) same.Add(oldest);
     }
 
     // ---- The parser (after DEC's VT500 state machine, simplified) ----
@@ -545,7 +612,7 @@ public sealed class TerminalEmulator
         {
             var row = _screen.Rows[_top];
             _screen.Rows.RemoveAt(_top);
-            if (_top == 0 && _screen == _main) row = PushScrollback(row);
+            if (_top == 0 && _screen == _main) PushScrollback(row);
             _screen.Rows.Insert(_bottom, BlankRow(row));
         }
     }
