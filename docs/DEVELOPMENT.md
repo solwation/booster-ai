@@ -92,7 +92,8 @@ git tag v0.2.0 && git push origin v0.2.0
 
 Before tagging every release, review the GitHub Pages landing page ([`docs/index.html`](index.html)) and [`README.md`](../README.md) against all user-facing changes since the previous tag:
 
-- **`docs/index.html`**: update the hero/stats copy, feature cards, install instructions, preview tabs and screenshots (with bumped `?v=` cache-buster query strings on updated images) whenever new capabilities or visible UI changes ship — especially major views such as the main window, embedded terminal/CLI view, multi-pane layouts, usage detail view and settings.
+- **`docs/index.html`**: update the hero/stats copy, feature cards, install instructions, the preview gallery and screenshots (with bumped `?v=` cache-buster query strings on updated images) whenever new capabilities or visible UI changes ship — especially major views such as the main window, embedded terminal/CLI view, multi-pane layouts, usage detail view and settings.
+- Capture every landing-page screenshot with a neutral English config (`"Language": "en"`). Check each gallery category and the installation preview after changing the page. Localized release notes can continue to use their language-specific screenshots.
 - **`README.md`**: keep the highlights, screenshots and documentation links in step with the released features so newcomers on GitHub see the current product.
 
 If a tag never produced a GitHub Release, use a new version and set `previous: vX.Y.Z` in its release summary to the last published version. Both release tools use that tag for the change list and comparison. Include the unpublished changes in the new summary and release page entry. Remove the unpublished release's entry from `docs/releases.json` if present. A rebuild skips final tags between the two releases.

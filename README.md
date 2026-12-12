@@ -4,7 +4,7 @@
 
 Start your whole working day with one click: BoosterAI opens every project you work on as a dedicated terminal tab with an AI coding CLI (`claude`, `codex`, `agy`, `aider`, `interpreter`, or `openhands`) already running. Work directly inside BoosterAI's embedded terminal view (single pane or 2–6 pane layouts), pick models and accounts per tab to balance your token budget, see each agent's status and plan limits without switching windows, and automate your daily multi-agent workflow on Windows and Linux.
 
-🌐 **Website & Interactive Previews:** **[solwation.github.io/booster-ai](https://solwation.github.io/booster-ai/)**  
+🌐 **Website & Interactive Previews:** **[Browse screenshots](https://solwation.github.io/booster-ai/#screenshots)**<br>
 📦 **Download:** **[Latest Release (Windows & Linux)](https://github.com/solwation/booster-ai/releases/latest)**  
 ✨ **What's new:** **[Release history with screenshots](https://solwation.github.io/booster-ai/releases.html)**
 
@@ -22,9 +22,9 @@ Start your whole working day with one click: BoosterAI opens every project you w
 <details>
 <summary>Preview account statistics, resource history and standalone shells</summary>
 
-![Measured tokens per account, model and working-folder tab](docs/releases/0.87.0/statistics-en.png)
+![Measured tokens per account, model and working-folder tab](docs/releases/0.98.0/statistics-en.png)
 
-![Recent CPU, memory and GPU readings](docs/releases/0.90.0/resources-en.png)
+![Recent CPU, memory and GPU readings](docs/releases/0.98.0/linked-resources-en.png)
 
 ![A standalone shell beside a project agent pane](docs/releases/0.87.0/shell-en.png)
 

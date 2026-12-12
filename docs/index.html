@@ -373,10 +373,11 @@
     }
 
     .gallery-image-link {
-      position: relative;
       display: grid;
+      grid-template-rows: minmax(0, 1fr) auto;
       place-items: center;
-      aspect-ratio: 16 / 10;
+      gap: 8px;
+      aspect-ratio: 16 / 11;
       padding: clamp(8px, 2vw, 22px);
       border: 1px solid var(--gallery-line);
       border-radius: 12px;
@@ -397,9 +398,7 @@
     }
 
     .gallery-open {
-      position: absolute;
-      right: 10px;
-      bottom: 10px;
+      justify-self: end;
       display: inline-flex;
       align-items: center;
       gap: 8px;
@@ -447,7 +446,7 @@
       }
       .gallery-options { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .gallery-figure { padding: 10px; }
-      .gallery-image-link { aspect-ratio: 4 / 3; }
+      .gallery-image-link { aspect-ratio: 5 / 4; }
       .gallery-caption { padding: 12px 4px 4px; }
     }
 
@@ -965,7 +964,7 @@
           <span>BoosterAI</span>
         </a>
         <nav class="nav-links">
-          <a href="#cli-layouts">CLI &amp; Layouts</a>
+          <a href="#screenshots">Screenshots</a>
           <a href="#features">Features</a>
           <a href="releases.html">What's New</a>
           <a href="#install">Install</a>
@@ -989,8 +988,8 @@
         <span>Embedded Multi-Pane Terminal &middot; Windows 11 &amp; Linux</span>
       </div>
       <h1>
-        Start your whole work day<br>
-        <span class="gradient">with one single click.</span>
+        Start every project<br>
+        <span class="gradient">in one click.</span>
       </h1>
       <p>
         Launch every project in its own tab with Claude Code, Codex, AGY, Aider, Open Interpreter or OpenHands, and work right inside BoosterAI's embedded terminal view &mdash; single pane or up to 6 panes side by side, with live status, plan usage charts and multiple accounts.
@@ -1001,9 +1000,8 @@
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
           Download BoosterAI
         </a>
-        <a href="https://github.com/solwation/booster-ai" class="btn btn-outline" style="padding: 14px 28px; font-size: 1.05rem;" target="_blank" rel="noopener">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M12 0c-6.626 0-12 5.373-12 12 0 5.302 3.438 9.8 8.207 11.387.599.111.793-.261.793-.577v-2.234c-3.338.726-4.033-1.416-4.033-1.416-.546-1.387-1.333-1.756-1.333-1.756-1.089-.745.083-.729.083-.729 1.205.084 1.839 1.237 1.839 1.237 1.07 1.834 2.807 1.304 3.492.997.107-.775.418-1.305.762-1.604-2.665-.305-5.467-1.334-5.467-5.931 0-1.311.469-2.381 1.236-3.221-.124-.303-.535-1.524.117-3.176 0 0 1.008-.322 3.301 1.23.957-.266 1.983-.399 3.003-.404 1.02.005 2.047.138 3.006.404 2.291-1.552 3.297-1.23 3.297-1.23.653 1.653.242 2.874.118 3.176.77.84 1.235 1.911 1.235 3.221 0 4.609-2.807 5.624-5.479 5.921.43.372.823 1.102.823 2.222v3.293c0 .319.192.694.801.576 4.765-1.589 8.199-6.086 8.199-11.386 0-6.627-5.373-12-12-12z"/></svg>
-          View on GitHub
+        <a href="#screenshots" class="btn btn-outline" style="padding: 14px 28px; font-size: 1.05rem;">
+          Explore screenshots <span aria-hidden="true">↓</span>
         </a>
       </div>
 
@@ -1031,7 +1029,7 @@
             <fieldset class="gallery-options" aria-label="Workspace previews">
               <label class="gallery-option">
                 <input type="radio" name="preview-workspace" value="dashboard" checked
-                  data-src="screenshot-dark.png?v=20261210-444" data-alt="BoosterAI&#x27;s dark main window with example projects, status dots, usage meters and account cards"
+                  data-src="screenshot-dark.png?v=520" data-alt="BoosterAI&#x27;s dark main window with example projects, status dots, usage meters and account cards"
                   data-caption="Launch your projects together and check each agent&#x27;s activity, model and usage from the tab list.">
                 <span>Project dashboard</span>
               </label>
@@ -1055,7 +1053,7 @@
               </label>
               <label class="gallery-option">
                 <input type="radio" name="preview-workspace" value="light"
-                  data-src="screenshot.png?v=20261210-444" data-alt="BoosterAI&#x27;s project dashboard in the light theme"
+                  data-src="screenshot.png?v=520" data-alt="BoosterAI&#x27;s project dashboard in the light theme"
                   data-caption="Switch to the light theme for the same project list, status indicators and usage cards.">
                 <span>Light theme</span>
               </label>
@@ -1065,7 +1063,7 @@
             <fieldset class="gallery-options" aria-label="Usage &amp; performance previews">
               <label class="gallery-option">
                 <input type="radio" name="preview-activity" value="usage" checked
-                  data-src="usage-detail.png?v=20261210-460" data-alt="Usage details with measured token bars, plan quotas and account usage history"
+                  data-src="showcase/usage-en.png?v=520" data-alt="Usage details with measured token bars, plan quotas and account usage history"
                   data-caption="Open a tab&#x27;s usage view to compare measured model tokens and reported account limits.">
                 <span>Usage details</span>
               </label>
@@ -1077,7 +1075,7 @@
               </label>
               <label class="gallery-option">
                 <input type="radio" name="preview-activity" value="resources"
-                  data-src="releases/0.90.0/resources-en.png?v=0.90.0" data-alt="Separate CPU, memory and GPU charts with blank intervals where readings are missing"
+                  data-src="releases/0.98.0/linked-resources-en.png?v=520" data-alt="Separate CPU, memory and GPU charts with blank intervals where readings are missing"
                   data-caption="Inspect the last 1, 5 or 30 minutes and filter a tab&#x27;s readings by resource.">
                 <span>Resource history</span>
               </label>
@@ -1087,25 +1085,25 @@
             <fieldset class="gallery-options" aria-label="Settings previews">
               <label class="gallery-option">
                 <input type="radio" name="preview-settings" value="general" checked
-                  data-src="settings-general.png?v=20261204-375" data-alt="The General settings page in BoosterAI"
+                  data-src="showcase/general-en.png?v=520" data-alt="The General settings page in BoosterAI"
                   data-caption="Set startup, tray and notification preferences.">
                 <span>General settings</span>
               </label>
               <label class="gallery-option">
                 <input type="radio" name="preview-settings" value="appearance"
-                  data-src="settings-appearance.png?v=20261209-431" data-alt="BoosterAI&#x27;s Appearance settings page"
+                  data-src="showcase/appearance-en.png?v=520" data-alt="BoosterAI&#x27;s Appearance settings page"
                   data-caption="Choose a theme and adjust how BoosterAI looks.">
                 <span>Appearance</span>
               </label>
               <label class="gallery-option">
                 <input type="radio" name="preview-settings" value="context"
-                  data-src="settings-compact.png?v=20261124-195" data-alt="Context settings with Off, Clear when idle and Summarize options"
+                  data-src="showcase/context-en.png?v=520" data-alt="Context settings with Off, Clear when idle and Summarize options"
                   data-caption="Choose how BoosterAI manages agent context and tune the budget for each supported agent.">
                 <span>Context controls</span>
               </label>
               <label class="gallery-option">
                 <input type="radio" name="preview-settings" value="accounts"
-                  data-src="settings-accounts.png?v=20261125-199" data-alt="The Claude Code accounts page with two account entries and login information"
+                  data-src="showcase/accounts-en.png?v=520" data-alt="The Claude Code accounts page with two account entries and login information"
                   data-caption="Keep separate agent accounts and check their sign-in state and plan limits.">
                 <span>Agent accounts</span>
               </label>
@@ -1115,13 +1113,13 @@
             <fieldset class="gallery-options" aria-label="WSL &amp; memory previews">
               <label class="gallery-option">
                 <input type="radio" name="preview-wsl" value="memory" checked
-                  data-src="settings-ram.png?v=20261124-195" data-alt="WSL memory settings with a history chart and configured cap"
+                  data-src="showcase/memory-en.png?v=520" data-alt="WSL memory settings with a history chart and configured cap"
                   data-caption="Review recent WSL memory usage and the configured memory limit.">
                 <span>RAM usage</span>
               </label>
               <label class="gallery-option">
                 <input type="radio" name="preview-wsl" value="environment"
-                  data-src="settings-wsl.png?v=20261207-393" data-alt="WSL environment settings showing distribution choices"
+                  data-src="showcase/wsl-en.png?v=520" data-alt="WSL environment settings showing distribution choices"
                   data-caption="Review detected distributions and choose where BoosterAI runs your agents.">
                 <span>WSL environment</span>
               </label>
@@ -1141,8 +1139,8 @@
           </div>
         </div>
         <figure class="gallery-figure">
-          <a class="gallery-image-link" id="gallery-full-size" href="screenshot-dark.png?v=20261210-444" target="_blank" rel="noopener" aria-labelledby="gallery-open-label gallery-title">
-            <img id="gallery-image" src="screenshot-dark.png?v=20261210-444" alt="BoosterAI&#x27;s dark main window with example projects, status dots, usage meters and account cards" decoding="async" fetchpriority="high">
+          <a class="gallery-image-link" id="gallery-full-size" href="screenshot-dark.png?v=520" target="_blank" rel="noopener" aria-labelledby="gallery-open-label gallery-title">
+            <img id="gallery-image" src="screenshot-dark.png?v=520" alt="BoosterAI&#x27;s dark main window with example projects, status dots, usage meters and account cards" decoding="async" fetchpriority="high">
             <span class="gallery-open" id="gallery-open-label">Open full size <span aria-hidden="true">↗</span></span>
           </a>
           <figcaption class="gallery-caption" aria-live="polite" aria-atomic="true">
