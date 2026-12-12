@@ -3161,7 +3161,11 @@ public sealed partial class MainViewModel : Observable, IDisposable
         if (_disposed) return;
         _poll ??= new DispatcherTimer(PollInterval, DispatcherPriority.Background, (_, _) => PollTick());
         _poll.Start();
+        PollingStarted = true;
     }
+
+    /// <summary>True once a launch or rejoin started the status poll; tests set it instead of starting the timer.</summary>
+    internal bool PollingStarted { get; set; }
 
     /// <summary>The status poll rate while the window is visible.</summary>
     internal static readonly TimeSpan PollInterval = TimeSpan.FromSeconds(2);
@@ -3183,6 +3187,8 @@ public sealed partial class MainViewModel : Observable, IDisposable
     /// <summary>The window was shown or activated again: one poll at once, and the visible rate returns with the next tick (#497).</summary>
     internal void PollNowIfStale()
     {
+        // Only while the poll is running: a window activated before any tab is watched must not start one of its own.
+        if (!PollingStarted) return;
         var now = PollClock();
         if (now - _lastPollAt < TimeSpan.FromSeconds(1)) return;
         _lastPollAt = now;
