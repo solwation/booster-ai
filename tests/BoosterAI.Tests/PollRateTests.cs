@@ -34,6 +34,7 @@ public class PollRateTests
     {
         var visible = false;
         var (vm, polls, advance) = Make(() => visible);
+        vm.PollingStarted = true;
         vm.PollTick();
         advance(MainViewModel.PollInterval);
         vm.PollTick(); // hidden: skipped
@@ -46,5 +47,13 @@ public class PollRateTests
         advance(MainViewModel.PollInterval);
         vm.PollTick();
         Assert.Equal(4, polls());
+    }
+
+    [Fact]
+    public void ActivatingAWindowWhoseTabsNeverStartedDoesNotPoll()
+    {
+        var (vm, polls, _) = Make(() => true);
+        vm.PollNowIfStale();
+        Assert.Equal(0, polls());
     }
 }
