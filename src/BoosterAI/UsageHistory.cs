@@ -104,7 +104,7 @@ public sealed class UsageHistoryFile
 /// A missing, unreadable or corrupt file is an empty history. Thread-safe: readings arrive off the UI thread.
 /// Reused by the full-screen view (#350): <see cref="Series"/> gives a snapshot, <see cref="UsageChartModel.Build"/> any time range.
 /// </summary>
-public sealed class UsageHistory
+public sealed class UsageHistory : IDisposable
 {
     public const string FileName = "usage-history.json";
     public static readonly TimeSpan Keep = TimeSpan.FromDays(14);
@@ -115,15 +115,20 @@ public sealed class UsageHistory
     public const int MaxSeries = 64;
 
     private readonly object _lock = new();
-    private readonly string? _file;
+    private readonly DebouncedFileWriter? _writer;
     private readonly UsageHistoryFile _data;
 
     /// <param name="file">Where the history is kept between runs; null keeps it in memory only (tests, screenshots).</param>
-    public UsageHistory(string? file = null)
+    /// <param name="writeDelay">How long after a change the file is written; tests pass a short one or call <see cref="Flush"/>.</param>
+    public UsageHistory(string? file = null, TimeSpan? writeDelay = null)
     {
-        _file = file;
         _data = Load(file);
+        if (file is not null)
+            _writer = new DebouncedFileWriter(file, () => { lock (_lock) return JsonSerializer.Serialize(_data, UsageHistoryJson.Default.UsageHistoryFile); }, writeDelay);
     }
+
+    /// <summary>Raised after each write of the file (tests).</summary>
+    internal event Action? Written { add { if (_writer is not null) _writer.Written += value; } remove { if (_writer is not null) _writer.Written -= value; } }
 
     public static string Key(string cli, string key) => cli + "|" + key;
 
@@ -198,21 +203,12 @@ public sealed class UsageHistory
             _data.Series.Remove(key);
     }
 
-    private void Save()
-    {
-        if (_file is null) return;
-        try
-        {
-            string json;
-            lock (_lock) json = JsonSerializer.Serialize(_data, UsageHistoryJson.Default.UsageHistoryFile);
-            Directory.CreateDirectory(Path.GetDirectoryName(_file)!);
-            // Written beside and moved over, so a crash mid-write never leaves half a file.
-            var temp = _file + ".tmp";
-            File.WriteAllText(temp, json);
-            File.Move(temp, _file, overwrite: true);
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
-    }
+    private void Save() => _writer?.Schedule();
+
+    /// <summary>Writes a pending change now (the file is otherwise written a few seconds after a change, off the caller's thread, #496).</summary>
+    public void Flush() => _writer?.Flush();
+
+    public void Dispose() => _writer?.Dispose();
 
     private static UsageHistoryFile Load(string? file)
     {

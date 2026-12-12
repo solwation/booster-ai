@@ -55,23 +55,27 @@ public sealed record LimitTransition(double From, double To, DateTimeOffset Star
 /// window returned or the app started) and only with a known level before and after; anything else just stores the new level.
 /// Thread-safe: readings arrive off the UI thread.
 /// </summary>
-public sealed class LimitAnimations
+public sealed class LimitAnimations : IDisposable
 {
     private readonly object _lock = new();
     private readonly Dictionary<string, double> _last;
     private readonly Dictionary<string, LimitTransition> _active = [];
-    private readonly string? _file;
+    private readonly DebouncedFileWriter? _writer;
     private DateTimeOffset _armedUntil = DateTimeOffset.MinValue;
 
     /// <summary>How long after <see cref="Arm"/> a changed reading still counts as the one that came back with the window.</summary>
     public static readonly TimeSpan ArmedFor = TimeSpan.FromSeconds(40);
 
     /// <param name="file">Where the last levels are kept between runs; null keeps them in memory only.</param>
-    public LimitAnimations(string? file = null)
+    public LimitAnimations(string? file = null, TimeSpan? writeDelay = null)
     {
-        _file = file;
         _last = Load(file);
+        if (file is not null)
+            _writer = new DebouncedFileWriter(file, () => { lock (_lock) return JsonSerializer.Serialize(_last, LimitLevelsJson.Default.DictionaryStringDouble); }, writeDelay);
     }
+
+    /// <summary>Raised after each write of the file (tests).</summary>
+    internal event Action? Written { add { if (_writer is not null) _writer.Written += value; } remove { if (_writer is not null) _writer.Written -= value; } }
 
     public void Arm(DateTimeOffset now)
     {
@@ -135,18 +139,12 @@ public sealed class LimitAnimations
         }
     }
 
-    private void Save()
-    {
-        if (_file is null) return;
-        try
-        {
-            string json;
-            lock (_lock) json = JsonSerializer.Serialize(_last, LimitLevelsJson.Default.DictionaryStringDouble);
-            Directory.CreateDirectory(Path.GetDirectoryName(_file)!);
-            File.WriteAllText(_file, json);
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
-    }
+    private void Save() => _writer?.Schedule();
+
+    /// <summary>Writes a pending change now (otherwise it is written a few seconds later, off the caller's thread, #496).</summary>
+    public void Flush() => _writer?.Flush();
+
+    public void Dispose() => _writer?.Dispose();
 
     private static Dictionary<string, double> Load(string? file)
     {
