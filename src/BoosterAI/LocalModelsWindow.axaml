@@ -135,7 +135,7 @@
           <Button x:Name="DownloadButton" Grid.Column="1" Classes="primary" Content="{local:T models.download}" Click="OnDownload" IsEnabled="{Binding CanDownload}"
                   AutomationProperties.HelpText="{Binding DownloadBlockedReason}" />
           <Button Grid.Column="2" Classes="secondary" Content="{local:T models.cancel}" Click="OnCancel" IsVisible="{Binding CanCancel}" Margin="8,0,0,0" />
-          <Button x:Name="DoneButton" Grid.Column="3" Classes="secondary" Content="{local:T done}" Click="OnDone" IsCancel="True" Margin="16,0,0,0" />
+          <Button x:Name="DoneButton" Grid.Column="3" Classes="secondary" Content="{local:T done}" Click="OnDone" IsCancel="True" Padding="18,8" Margin="16,0,0,0" />
         </Grid>
       </StackPanel>
     </Border>

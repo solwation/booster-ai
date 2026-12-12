@@ -182,6 +182,15 @@
     <Setter Property="MinHeight" Value="34" />
     <Setter Property="Padding" Value="14,6" />
     <Setter Property="Margin" Value="0,0,8,0" />
+    <!-- #491: a SemiBold twin of the title, invisible, fixes the header's width so choosing another tab never moves its neighbours. -->
+    <Setter Property="HeaderTemplate">
+      <DataTemplate x:DataType="x:String">
+        <Grid>
+          <TextBlock Text="{Binding}" FontWeight="SemiBold" Opacity="0" IsHitTestVisible="False" />
+          <TextBlock Text="{Binding}" />
+        </Grid>
+      </DataTemplate>
+    </Setter>
   </Style>
   <Style Selector="TabControl.settings-tabs > TabItem /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
@@ -1121,7 +1130,7 @@
   <!-- Theme picker: each theme a padded chip, the chosen one outlined in the accent. -->
   <Style Selector="ListBox.themes ListBoxItem">
     <Setter Property="Padding" Value="10,8" />
-    <Setter Property="Margin" Value="0,0,8,0" />
+    <Setter Property="Margin" Value="0,0,8,8" /> <!-- #491: also 8 px between wrapped rows -->
     <Setter Property="CornerRadius" Value="{StaticResource RadiusLarge}" />
     <Setter Property="BorderThickness" Value="1" />
     <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
@@ -1131,6 +1140,16 @@
   </Style>
   <Style Selector="ListBox.themes ListBoxItem:selected /template/ ContentPresenter">
     <Setter Property="Background" Value="{DynamicResource RowHoverBrush}" />
+  </Style>
+
+  <!-- #491: a spinner button at the minimum or maximum is dimmed (the Fluent theme leaves it looking hovered). -->
+  <Style Selector="NumericUpDown RepeatButton:disabled">
+    <Setter Property="Foreground" Value="{DynamicResource FaintBrush}" />
+    <Setter Property="Opacity" Value="0.4" />
+  </Style>
+  <Style Selector="NumericUpDown RepeatButton:disabled /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Foreground" Value="{DynamicResource FaintBrush}" />
   </Style>
 
   <!-- The usage detail view (#350): the range picker follows the theme picker's chips, smaller; the sections are callout cards,
