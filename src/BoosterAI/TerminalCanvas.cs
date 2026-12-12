@@ -5,6 +5,7 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Media;
 using Avalonia.Media.Immutable;
+using Avalonia.Media.TextFormatting;
 
 namespace BoosterAI;
 
@@ -19,6 +20,7 @@ namespace BoosterAI;
 /// the pointer more strongly, and the pointer over it becomes a hand.
 /// While the view owns the CLI's size the font keeps its size and the grid follows the view (<see cref="GridSize"/>); otherwise the
 /// grid has the CLI's size and is scaled down to fit when it is larger than the view.
+/// A row's shaped text is kept between frames (#500, <see cref="RowDrawing"/>): a frame after one changed cell shapes only that row again.
 /// </summary>
 public sealed class TerminalCanvas : Control
 {
@@ -26,7 +28,12 @@ public sealed class TerminalCanvas : Control
     /// <summary>How long synchronized output (mode 2026) may hold the screen before it is drawn anyway.</summary>
     public static readonly TimeSpan SyncLimit = TimeSpan.FromMilliseconds(500);
 
-    private readonly Dictionary<Color, IBrush> _brushes = [];
+    private readonly TerminalPaint _paint = new();
+    // What each row on screen draws, kept while the row, the font size and the palette stay the same (#500).
+    private readonly Dictionary<TermRow, RowDrawing> _rows = [];
+    private double _rowsSize;
+    private long _frame;
+    private readonly Dictionary<double, (double CellW, double CellH, double Baseline)> _metrics = [];
     private TerminalViewModel? _model;
     private TerminalPalette _palette = TerminalPalette.FromTheme();
     private Typeface _regular, _bold, _italic, _boldItalic;
@@ -76,6 +83,7 @@ public sealed class TerminalCanvas : Control
             _reportedCell = null;
             _anchor = _extent = null;
             _drawnVersion = -1;
+            _rows.Clear();
             if (_preview) InvalidateMeasure();
             InvalidateVisual();
         }
@@ -129,27 +137,41 @@ public sealed class TerminalCanvas : Control
     public void RefreshPalette()
     {
         _palette = TerminalPalette.FromTheme();
-        _brushes.Clear();
+        _paint.Clear();
+        _rows.Clear();
         _drawnVersion = -1;
         InvalidateVisual();
     }
 
     public TerminalPalette Palette => _palette;
 
+    // The cell at a font size: measured once per size (the font itself never changes), since every frame asks two or three times (#500).
     private void Measure(double size)
     {
-        var probe = new FormattedText(new string('M', 20), CultureInfo.InvariantCulture, FlowDirection.LeftToRight, _regular, size, Brushes.Black);
-        _cellW = probe.WidthIncludingTrailingWhitespace / 20;
-        _cellH = Math.Ceiling(probe.Height);
-        _baseline = probe.Baseline;
+        if (!_metrics.TryGetValue(size, out var m))
+        {
+            var probe = new FormattedText(Probe, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, _regular, size, Brushes.Black);
+            // A view dragged smaller passes through many scales; the few sizes in use come right back.
+            if (_metrics.Count >= 64) _metrics.Clear();
+            _metrics[size] = m = (probe.WidthIncludingTrailingWhitespace / 20, Math.Ceiling(probe.Height), probe.Baseline);
+        }
+        (_cellW, _cellH, _baseline) = m;
     }
+
+    private static readonly string Probe = new('M', 20);
+    private sealed record BaseMetrics(FontFamily Family, double CellWidth, double CellHeight);
+    private static BaseMetrics? _baseMetrics;
 
     /// <summary>Base-font character cell dimensions (width, height in DIPs) for minimum multi-pane size calculations (#399).</summary>
     public static (double CellWidth, double CellHeight) BaseCellMetrics()
     {
         var family = Application.Current?.TryGetResource("MonoFont", null, out var f) == true && f is FontFamily mono ? mono : new FontFamily("monospace");
-        var probe = new FormattedText(new string('M', 20), CultureInfo.InvariantCulture, FlowDirection.LeftToRight, new Typeface(family), BaseFontSize, Brushes.Black);
-        return (probe.WidthIncludingTrailingWhitespace / 20, Math.Ceiling(probe.Height));
+        if (_baseMetrics is not { } known || !known.Family.Equals(family))
+        {
+            var probe = new FormattedText(Probe, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, new Typeface(family), BaseFontSize, Brushes.Black);
+            _baseMetrics = known = new BaseMetrics(family, probe.WidthIncludingTrailingWhitespace / 20, Math.Ceiling(probe.Height));
+        }
+        return (known.CellWidth, known.CellHeight);
     }
 
     /// <summary>The cells that fit <paramref name="size"/> at the base font size (what the view asks the CLI for when it owns the size).</summary>
@@ -176,11 +198,7 @@ public sealed class TerminalCanvas : Control
         InvalidateVisual();
     }
 
-    private IBrush Brush(Color c)
-    {
-        if (!_brushes.TryGetValue(c, out var b)) _brushes[c] = b = new ImmutableSolidColorBrush(c);
-        return b;
-    }
+    private IImmutableSolidColorBrush Brush(Color c) => _paint.Brush(c);
 
     private double Scale()
     {
@@ -197,6 +215,7 @@ public sealed class TerminalCanvas : Control
         if (_model is not { } model) return;
         var t = model.Emulator;
         _drawnVersion = t.Version;
+        _frame++;
         if (_preview)
         {
             var layout = PreviewLayout();
@@ -205,6 +224,7 @@ public sealed class TerminalCanvas : Control
             var small = BaseFontSize * layout.Scale;
             Measure(small);
             for (var i = 0; i < layout.Count; i++) DrawRow(context, t.Line(layout.First + i), i * _cellH, small, layout.First + i, null);
+            ForgetRowsNotDrawn(layout.Count);
             return;
         }
         var size = BaseFontSize * Scale();
@@ -217,6 +237,7 @@ public sealed class TerminalCanvas : Control
             var line = y - _scroll;
             DrawRow(context, t.Line(line), y * _cellH, size, line, selection);
         }
+        ForgetRowsNotDrawn(t.Rows);
         if (links.Count > 0) DrawLinks(context, links, hovered, size);
         (_marked, _markedHover) = (links.Count > 0, links.Count > 0 ? hovered : null);
         UpdateCursor(hovered);
@@ -224,42 +245,97 @@ public sealed class TerminalCanvas : Control
         {
             var rect = new Rect(Math.Min(t.CursorX, t.Cols - 1) * _cellW, t.CursorY * _cellH, _cellW, _cellH);
             if (IsFocused) context.FillRectangle(Brush(Color.FromArgb(0xB0, _palette.Cursor.R, _palette.Cursor.G, _palette.Cursor.B)), rect);
-            else context.DrawRectangle(new Pen(Brush(_palette.Cursor), 1), rect.Deflate(0.5));
+            else context.DrawRectangle(_paint.Pen(_palette.Cursor, 1), rect.Deflate(0.5));
         }
     }
 
     private void DrawRow(DrawingContext context, TermRow row, double top, double size, int line, ((int Line, int Col) From, (int Line, int Col) To)? selection)
     {
-        var cells = row.Cells;
-        var cols = Math.Min(cells.Length, _model!.Emulator.Cols);
+        var cols = Math.Min(row.Cells.Length, _model!.Emulator.Cols);
+        var drawing = Drawing(row, cols, size);
         // Backgrounds first, merged over runs of the same colour.
-        var x = 0;
-        while (x < cols)
-        {
-            var bg = _palette.Colors(cells[x]).Bg;
-            var end = x + 1;
-            while (end < cols && _palette.Colors(cells[end]).Bg == bg) end++;
-            if (bg != _palette.Background) context.FillRectangle(Brush(bg), new Rect(x * _cellW, top, (end - x) * _cellW, _cellH));
-            x = end;
-        }
+        foreach (var bg in drawing.Backgrounds) context.FillRectangle(bg.Brush, new Rect(bg.From * _cellW, top, (bg.To - bg.From) * _cellW, _cellH));
         if (selection is { } s && line >= s.From.Line && line <= s.To.Line)
         {
             var from = line == s.From.Line ? s.From.Col : 0;
             var to = line == s.To.Line ? s.To.Col + 1 : cols;
             if (to > from) context.FillRectangle(Brush(_palette.Selection), new Rect(from * _cellW, top, (to - from) * _cellW, _cellH));
         }
+        foreach (var item in drawing.Items)
+        {
+            var start = item.From;
+            // Box drawing and block elements fill their whole cell, so lines join across rows (a font's glyph is shorter than the line height).
+            if (item.Glyph != 0)
+            {
+                TerminalGlyphs.Draw(context, item.Glyph, new Rect(start * _cellW, top, _cellW, _cellH), item.Color, size / BaseFontSize, _paint);
+                continue;
+            }
+            if (item.Line is { } shaped) shaped.Draw(context, new Point(start * _cellW, top + (_cellH - shaped.Height) / 2));
+            else context.DrawText(item.Text!, new Point(start * _cellW, top + (_cellH - item.Text!.Height) / 2));
+            if ((item.Look & Lines) == 0) continue;
+            var pen = _paint.Pen(item.Color, Math.Max(1, size / 13));
+            var width = (item.To - start) * _cellW;
+            if ((item.Look & CellFlags.Underline) != 0) context.DrawLine(pen, new Point(start * _cellW, top + _cellH - 1.5), new Point(start * _cellW + width, top + _cellH - 1.5));
+            if ((item.Look & CellFlags.Strike) != 0) context.DrawLine(pen, new Point(start * _cellW, top + _cellH / 2), new Point(start * _cellW + width, top + _cellH / 2));
+            if ((item.Look & CellFlags.Overline) != 0) context.DrawLine(pen, new Point(start * _cellW, top + 0.5), new Point(start * _cellW + width, top + 0.5));
+        }
+    }
+
+    /// <summary>
+    /// What a row draws, in columns (where on the view is the frame's business): its background runs, then its text runs and
+    /// box-drawing cells from left to right. It depends on the row's cells (<see cref="TermRow.Version"/>), the columns shown, the
+    /// font size and the palette (which clear the whole cache), and on nothing else: the selection, the cursor and link marks are
+    /// drawn apart, every frame.
+    /// </summary>
+    private sealed class RowDrawing
+    {
+        public int Version, Cols;
+        public long Frame;
+        public readonly List<(int From, int To, IBrush Brush)> Backgrounds = [];
+        public readonly List<RowItem> Items = [];
+    }
+
+    /// <summary>
+    /// A box-drawing cell (<see cref="Glyph"/>) or a text run over columns [From, To) with its shaped line
+    /// (<see cref="Text"/> instead for a text the formatter breaks into several lines).
+    /// </summary>
+    private readonly record struct RowItem(int From, int To, Color Color, char Glyph, CellFlags Look, TextLine? Line, FormattedText? Text);
+
+    private RowDrawing Drawing(TermRow row, int cols, double size)
+    {
+        if (size != _rowsSize)
+        {
+            _rows.Clear();
+            _rowsSize = size;
+        }
+        if (!_rows.TryGetValue(row, out var drawing)) _rows[row] = drawing = new RowDrawing { Version = row.Version - 1 };
+        drawing.Frame = _frame;
+        if (drawing.Version == row.Version && drawing.Cols == cols) return drawing;
+        (drawing.Version, drawing.Cols) = (row.Version, cols);
+        drawing.Backgrounds.Clear();
+        drawing.Items.Clear();
+        var cells = row.Cells;
+        var x = 0;
+        while (x < cols)
+        {
+            var bg = _palette.Colors(cells[x]).Bg;
+            var end = x + 1;
+            while (end < cols && _palette.Colors(cells[end]).Bg == bg) end++;
+            if (bg != _palette.Background) drawing.Backgrounds.Add((x, end, Brush(bg)));
+            x = end;
+        }
         // Text: runs of plain ASCII with the same look as one string; anything else one cell at a time, at its own column, so a
         // glyph from a fallback font of another width never shifts the grid.
         x = 0;
-        var text = new StringBuilder();
+        var text = _rowText;
         while (x < cols)
         {
             var cell = cells[x];
             if (cell.Width == 0 || cell.Text is null || (cell.Flags & CellFlags.Hidden) != 0) { x++; continue; }
             var (fg, _) = _palette.Colors(cell);
-            // Box drawing and block elements fill their whole cell, so lines join across rows (a font's glyph is shorter than the line height).
-            if (cell.Text.Length == 1 && TerminalGlyphs.Draw(context, cell.Text[0], new Rect(x * _cellW, top, _cellW, _cellH), Brush(fg), size / BaseFontSize))
+            if (cell.Text.Length == 1 && TerminalGlyphs.Handles(cell.Text[0]))
             {
+                drawing.Items.Add(new RowItem(x, x + 1, fg, cell.Text[0], CellFlags.None, null, null));
                 x++;
                 continue;
             }
@@ -270,17 +346,43 @@ public sealed class TerminalCanvas : Control
             x += Math.Max(1, (int)cell.Width);
             if (IsAscii(cell.Text) && !TerminalGlyphs.Handles(cell.Text[0]))
                 for (var end = TextRunEnd(_palette, cells, x, cols, fg, look); x < end; x++) text.Append(cells[x].Text ?? " ");
-            var s2 = text.ToString().TrimEnd();
-            if (s2.Length == 0) continue;
+            var end2 = text.Length;
+            while (end2 > 0 && char.IsWhiteSpace(text[end2 - 1])) end2--;
+            if (end2 == 0) continue;
+            var s2 = text.ToString(0, end2);
             var face = (look & CellFlags.Bold) != 0 ? (look & CellFlags.Italic) != 0 ? _boldItalic : _bold : (look & CellFlags.Italic) != 0 ? _italic : _regular;
-            var formatted = new FormattedText(s2, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, face, size, Brush(fg));
-            context.DrawText(formatted, new Point(start * _cellW, top + (_cellH - formatted.Height) / 2));
-            var pen = new Pen(Brush(fg), Math.Max(1, size / 13));
-            var width = (x - start) * _cellW;
-            if ((look & CellFlags.Underline) != 0) context.DrawLine(pen, new Point(start * _cellW, top + _cellH - 1.5), new Point(start * _cellW + width, top + _cellH - 1.5));
-            if ((look & CellFlags.Strike) != 0) context.DrawLine(pen, new Point(start * _cellW, top + _cellH / 2), new Point(start * _cellW + width, top + _cellH / 2));
-            if ((look & CellFlags.Overline) != 0) context.DrawLine(pen, new Point(start * _cellW, top + 0.5), new Point(start * _cellW + width, top + 0.5));
+            var shaped = Shape(s2, face, size, Brush(fg));
+            drawing.Items.Add(new RowItem(start, x, fg, '\0', look, shaped,
+                shaped is null ? new FormattedText(s2, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, face, size, Brush(fg)) : null));
         }
+        return drawing;
+    }
+
+    private readonly StringBuilder _rowText = new();
+
+    /// <summary>
+    /// The one line a <see cref="FormattedText"/> of the same text formats and draws, kept so that it is shaped once and not on every
+    /// frame (a FormattedText shapes its text again each time it is measured or drawn). Null when the text is not exactly one line.
+    /// </summary>
+    private static TextLine? Shape(string text, Typeface face, double size, IBrush brush)
+    {
+        var run = new GenericTextRunProperties(face, size, null, brush, null, BaselineAlignment.Baseline, CultureInfo.InvariantCulture);
+        var paragraph = new GenericTextParagraphProperties(FlowDirection.LeftToRight, TextAlignment.Left, false, false, run, TextWrapping.WrapWithOverflow, 0, 0, 0);
+        var shaped = TextFormatter.Current.FormatLine(new RunSource(text, run), 0, double.PositiveInfinity, paragraph);
+        return shaped is { HasOverflowed: false } && shaped.Length >= text.Length ? shaped : null;
+    }
+
+    private sealed class RunSource(string text, TextRunProperties properties) : ITextSource
+    {
+        public TextRun GetTextRun(int index) => index >= text.Length ? new TextEndOfParagraph() : new TextCharacters(text.AsMemory(index), properties);
+    }
+
+    // Rows that left the view (scrolled away, or another screen): their drawings go, so the cache never outgrows the view.
+    private void ForgetRowsNotDrawn(int drawn)
+    {
+        if (_rows.Count <= drawn) return;
+        foreach (var (row, drawing) in _rows)
+            if (drawing.Frame != _frame) _rows.Remove(row);
     }
 
     private static bool IsAscii(string s) => s.Length == 1 && s[0] < 0x7F;
@@ -310,8 +412,8 @@ public sealed class TerminalCanvas : Control
     private void DrawLinks(DrawingContext context, IReadOnlyList<LinkSpan> links, string? hovered, double size)
     {
         var accent = _palette.Cursor;
-        var quiet = new Pen(Brush(Color.FromArgb(0xC0, accent.R, accent.G, accent.B)), Math.Max(1, size / 13));
-        var firm = new Pen(Brush(accent), Math.Max(2, size / 6.5));
+        var quiet = _paint.Pen(Color.FromArgb(0xC0, accent.R, accent.G, accent.B), Math.Max(1, size / 13));
+        var firm = _paint.Pen(accent, Math.Max(2, size / 6.5));
         var faint = Brush(Color.FromArgb(0x1C, accent.R, accent.G, accent.B));
         var tint = Brush(Color.FromArgb(0x40, accent.R, accent.G, accent.B));
         foreach (var span in links)
@@ -752,6 +854,37 @@ public sealed class TerminalCanvas : Control
 }
 
 /// <summary>
+/// A terminal view's brushes and pens, one per colour (and per pen width and cap), made once and used again on every frame (#500).
+/// </summary>
+internal sealed class TerminalPaint
+{
+    // A CLI may print any 24-bit colour: past this many the set starts over.
+    private const int Limit = 4096;
+    private readonly Dictionary<Color, ImmutableSolidColorBrush> _brushes = [];
+    private readonly Dictionary<(Color Color, double Thickness, PenLineCap Cap), ImmutablePen> _pens = [];
+
+    public ImmutableSolidColorBrush Brush(Color color)
+    {
+        if (_brushes.TryGetValue(color, out var brush)) return brush;
+        if (_brushes.Count >= Limit) _brushes.Clear();
+        return _brushes[color] = new ImmutableSolidColorBrush(color);
+    }
+
+    public ImmutablePen Pen(Color color, double thickness, PenLineCap cap = PenLineCap.Flat)
+    {
+        if (_pens.TryGetValue((color, thickness, cap), out var pen)) return pen;
+        if (_pens.Count >= Limit) _pens.Clear();
+        return _pens[(color, thickness, cap)] = new ImmutablePen(Brush(color), thickness, lineCap: cap);
+    }
+
+    public void Clear()
+    {
+        _brushes.Clear();
+        _pens.Clear();
+    }
+}
+
+/// <summary>
 /// Box drawing (U+2500–U+257F: light, heavy, double and rounded lines) and block elements (U+2580–U+259F) drawn as geometry that
 /// fills the cell, as terminals do, so frames have no gaps between rows whatever the font. Others are left to the font.
 /// </summary>
@@ -771,8 +904,9 @@ internal static class TerminalGlyphs
 
     public static bool Handles(char c) => Lines.ContainsKey(c) || c is >= '╭' and <= '╰' || c is >= '\u2580' and <= '\u2593';
 
-    public static bool Draw(DrawingContext context, char c, Rect cell, IBrush brush, double scale)
+    public static bool Draw(DrawingContext context, char c, Rect cell, Color color, double scale, TerminalPaint paint)
     {
+        var brush = paint.Brush(color);
         var light = Math.Max(1, Math.Round(scale));
         var (cx, cy) = (Math.Floor(cell.X + cell.Width / 2) + 0.5, Math.Floor(cell.Y + cell.Height / 2) + 0.5);
         if (Lines.TryGetValue(c, out var w))
@@ -784,13 +918,13 @@ internal static class TerminalGlyphs
                 if (weight == 3)
                 {
                     var o = light * 1.5;
-                    var pen = new Pen(brush, light);
+                    var pen = paint.Pen(color, light);
                     var d = vertical ? new Vector(o, 0) : new Vector(0, o);
                     context.DrawLine(pen, from - d, to - d);
                     context.DrawLine(pen, from + d, to + d);
                     return;
                 }
-                context.DrawLine(new Pen(brush, weight == 2 ? light * 2 : light, lineCap: PenLineCap.Square), from, to);
+                context.DrawLine(paint.Pen(color, weight == 2 ? light * 2 : light, PenLineCap.Square), from, to);
             }
             Arm(w.U, new Point(cx, cell.Top), true);
             Arm(w.D, new Point(cx, cell.Bottom), true);
@@ -814,7 +948,7 @@ internal static class TerminalGlyphs
                 g.LineTo(new Point(hx, cy));
                 g.EndFigure(false);
             }
-            context.DrawGeometry(null, new Pen(brush, light), geometry);
+            context.DrawGeometry(null, paint.Pen(color, light), geometry);
             return true;
         }
         if (c is >= '\u2580' and <= '\u2593')
