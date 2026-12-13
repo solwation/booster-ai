@@ -23,6 +23,26 @@ internal static class UiSession
 
     public static void Run(Action work) => Session.Value.Dispatch(work, CancellationToken.None).GetAwaiter().GetResult();
 
+    /// <summary>Every type of Avalonia and the app that can hold Avalonia properties; of the app's static classes none does.</summary>
+    internal static IEnumerable<Type> AvaloniaTypes() =>
+        new[] { typeof(AvaloniaObject), typeof(Avalonia.Controls.Control), typeof(Avalonia.Themes.Fluent.FluentTheme), typeof(App) }
+            .Select(t => t.Assembly).Distinct().SelectMany(a => a.GetTypes())
+            .Where(t => !t.ContainsGenericParameters && (typeof(AvaloniaObject).IsAssignableFrom(t) || t.IsAbstract && t.IsSealed && t.Assembly != typeof(App).Assembly));
+
+    /// <summary>Types that could not be initialized, which would stay unusable for the whole run; none is expected.</summary>
+    internal static List<string> RegisterFailures { get; } = [];
+
+    /// <summary>
+    /// Registers every Avalonia property on the UI thread. Avalonia numbers them with a plain counter when a type is first used, so two
+    /// types first used at once, on a test thread and here, could share a number and then read each other's values (#526).
+    /// </summary>
+    internal static void RegisterProperties() => Run(() =>
+    {
+        foreach (var type in AvaloniaTypes())
+            try { RuntimeHelpers.RunClassConstructor(type.TypeHandle); }
+            catch (TypeInitializationException e) { RegisterFailures.Add($"{type}: {e.InnerException?.Message}"); }
+    });
+
     /// <summary>
     /// The catalog's shared colour brushes are Avalonia objects, created by its type initializer on whichever thread first
     /// uses it. If a UI test has already started the session, a view-model test thread may not create them, the type
