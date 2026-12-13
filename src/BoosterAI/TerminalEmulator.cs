@@ -633,7 +633,10 @@ public sealed class TerminalEmulator
         row.Version++;
         var cells = row.Cells;
         n = Math.Min(n, Cols - x);
-        if (n > 0) row.WideWrapPadding = false;
+        if (n <= 0) return;
+        row.WideWrapPadding = false;
+        // Inserting between the halves of a wide character clears both (#524).
+        if (cells[x].Width == 0 && x > 0) cells[x - 1] = cells[x] = Erased;
         Array.Copy(cells, x, cells, x + n, Cols - x - n);
         for (var i = x; i < x + n; i++) cells[i] = Erased;
         if (cells[Cols - 1].Width == 2) cells[Cols - 1] = Erased;

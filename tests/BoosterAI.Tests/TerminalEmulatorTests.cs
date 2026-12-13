@@ -572,4 +572,52 @@ public sealed class TerminalEmulatorTests
         foreach (var flag in Enum.GetValues<CellFlags>())
             Assert.Equal(flag, new TermCell { Flags = flag, Fg = TermColor.Rgb(255, 255, 255), Bg = TermColor.Rgb(255, 255, 255), Width = 3 }.Flags);
     }
+
+    [Theory]
+    [InlineData("漢b", 2, "[@", "   b")] // between the halves: both go
+    [InlineData("漢b", 2, "[2@", "    b")]
+    [InlineData("漢b", 1, "[@", " 漢b")] // before it, and after it: it stays whole
+    [InlineData("漢b", 3, "[@", "漢 b")]
+    [InlineData("漢b", 2, "[4hx", " x b")] // insert mode
+    public void InsertingInsideAWideCharacterLeavesNoHalf(string text, int column, string insert, string expected)
+    {
+        var t = Term(text + E + $"[{column}G" + E + insert, cols: 8, rows: 2);
+        Assert.Equal(expected, t.Line(0).Text());
+        AssertWholeWideCharacters(t, insert);
+    }
+
+    [Fact]
+    public void NoSequenceLeavesHalfAWideCharacter()
+    {
+        string[] pieces = ["a", "bc ", "漢", "👩", "\r", "\n", "\b", "\t", E + "[4h", E + "[4l", E + "[?7l", E + "[?7h", E + "[K", E + "[1K", E + "[J", E + "[1J", E + "[?1049h", E + "[?1049l", E + "M"];
+        for (var seed = 0; seed < 300; seed++)
+        {
+            var random = new Random(seed);
+            var t = new TerminalEmulator(random.Next(2, 30), random.Next(2, 8), 10);
+            for (var i = 0; i < 80; i++)
+            {
+                var pick = random.Next(10);
+                if (pick == 0) t.Resize(random.Next(1, 40), random.Next(1, 12));
+                else if (pick < 4) t.Feed(E + $"[{random.Next(1, 30)}{"@PXGLMST"[random.Next(8)]}");
+                else t.Feed(pieces[random.Next(pieces.Length)]);
+                AssertWholeWideCharacters(t, $"seed {seed}, step {i}");
+            }
+        }
+    }
+
+    private static void AssertWholeWideCharacters(TerminalEmulator t, string context)
+    {
+        for (var y = -t.ScrollbackCount; y < t.Rows; y++)
+            for (var x = 0; x < t.Cols; x++)
+            {
+                var row = t.Line(y);
+                var whole = row.Cell(x).Width switch
+                {
+                    2 => x + 1 < t.Cols && row.Cell(x + 1).Width == 0,
+                    0 => x > 0 && row.Cell(x - 1).Width == 2,
+                    _ => true,
+                };
+                Assert.True(whole, $"Half a wide character at line {y}, column {x} ({context})");
+            }
+    }
 }
