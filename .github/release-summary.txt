@@ -1,13 +1,28 @@
-version: 0.100.1
-previous: v0.100.0
-sv: Frågan om boost visas som en popup i hörnet och flyttar inte längre raderna i listan.
-en: The boost question is a popup in the corner and no longer moves the rows in the list.
-feature: 527
-title.sv: Frågan om boost är en popup
-title.en: The boost question is a popup
-howto.sv: När en flik är tung och datorn är hårt belastad visas ett kort nere till höger, både över fliklistan och terminalvyn. Klicka på Boosta eller Inte nu, eller kryssa i Slå alltid på boost automatiskt. Frågar flera flikar visas de en i taget. Kräver Windows med WSL.
-howto.en: When a tab is heavy and the computer is under load, a card appears at the lower right, over both the tab list and the terminal view. Click Boost or Not now, or tick Always turn on boost automatically. When several tabs ask, they show one at a time. Requires Windows with WSL.
-image.sv: releases/0.100.1/boost-popup-sv.png
-image.en: releases/0.100.1/boost-popup-en.png
+version: 0.101.0
+previous: v0.100.1
+sv: Boost är på i minst 15 minuter och säger till när den startar själv. Ctrl+Enter fungerar i Claude Code.
+en: Boosts last at least 15 minutes and tell you when they start by themselves. Ctrl+Enter works in Claude Code.
+feature: 529
+title.sv: Boost i minst 15 minuter
+title.en: Boost for at least 15 minutes
+howto.sv: En boost är på i minst 15 minuter och fortsätter sedan så länge fliken arbetar hårt. Ändra tiden under Inställningar, Allmänt, Boosta i minst. Frågan om boost förklarar nu vad den gör och vad den kostar de andra flikarna. Kräver Windows med WSL.
+howto.en: A boost lasts at least 15 minutes and then goes on for as long as the tab works hard. Change the time under Settings, General, Boost for at least. The boost question now explains what it does and what it costs the other tabs. Requires Windows with WSL.
+image.sv: releases/0.101.0/boost-card-sv.png
+image.en: releases/0.101.0/boost-card-en.png
 docs: DETAILS.md#boost
 topic: boost
+feature: 530
+title.sv: Notis när en boost startar automatiskt
+title.en: A notification when a boost starts by itself
+howto.sv: Välj Automatiskt för Boost under Inställningar, Allmänt. När en flik får en boost visas en Windows-notis och en rad längst ner i huvudfönstret. Notisen följer inställningen Aviseringar.
+howto.en: Choose Automatic for Boost under Settings, General. When a tab gets a boost, a Windows notification and a line at the bottom of the main window tell you. The Notifications setting turns the notification off.
+image.sv: releases/0.101.0/boost-setting-sv.png
+image.en: releases/0.101.0/boost-setting-en.png
+docs: DETAILS.md#boost
+topic: boost
+feature: 528
+title.sv: Ctrl+Enter skickar direkt i Claude Code
+title.en: Ctrl+Enter sends at once in Claude Code
+howto.sv: Skriv ett meddelande medan Claude arbetar och tryck Ctrl+Enter i terminalvyn, så avbryts arbetet och meddelandet skickas direkt. Flikar som startades i en äldre version kan behöva startas om.
+howto.en: Type a message while Claude is working and press Ctrl+Enter in the terminal view. Claude stops and takes the message at once. Tabs started in an older version may need a restart.
+docs: DETAILS.md

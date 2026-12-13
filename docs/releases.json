@@ -1,6 +1,68 @@
 {
   "releases": [
     {
+      "version": "0.101.0",
+      "date": "2026-12-13",
+      "previous": "0.100.1",
+      "summary": {
+        "sv": "Boost är på i minst 15 minuter och säger till när den startar själv. Ctrl+Enter fungerar i Claude Code.",
+        "en": "Boosts last at least 15 minutes and tell you when they start by themselves. Ctrl+Enter works in Claude Code."
+      },
+      "features": [
+        {
+          "issue": 529,
+          "title": {
+            "sv": "Boost i minst 15 minuter",
+            "en": "Boost for at least 15 minutes"
+          },
+          "howto": {
+            "sv": "En boost är på i minst 15 minuter och fortsätter sedan så länge fliken arbetar hårt. Ändra tiden under Inställningar, Allmänt, Boosta i minst. Frågan om boost förklarar nu vad den gör och vad den kostar de andra flikarna. Kräver Windows med WSL.",
+            "en": "A boost lasts at least 15 minutes and then goes on for as long as the tab works hard. Change the time under Settings, General, Boost for at least. The boost question now explains what it does and what it costs the other tabs. Requires Windows with WSL."
+          },
+          "docs": "DETAILS.md#boost",
+          "topic": "boost",
+          "image": {
+            "sv": "releases/0.101.0/boost-card-sv.png",
+            "en": "releases/0.101.0/boost-card-en.png"
+          }
+        },
+        {
+          "issue": 530,
+          "title": {
+            "sv": "Notis när en boost startar automatiskt",
+            "en": "A notification when a boost starts by itself"
+          },
+          "howto": {
+            "sv": "Välj Automatiskt för Boost under Inställningar, Allmänt. När en flik får en boost visas en Windows-notis och en rad längst ner i huvudfönstret. Notisen följer inställningen Aviseringar.",
+            "en": "Choose Automatic for Boost under Settings, General. When a tab gets a boost, a Windows notification and a line at the bottom of the main window tell you. The Notifications setting turns the notification off."
+          },
+          "docs": "DETAILS.md#boost",
+          "topic": "boost",
+          "image": {
+            "sv": "releases/0.101.0/boost-setting-sv.png",
+            "en": "releases/0.101.0/boost-setting-en.png"
+          }
+        },
+        {
+          "issue": 528,
+          "title": {
+            "sv": "Ctrl+Enter skickar direkt i Claude Code",
+            "en": "Ctrl+Enter sends at once in Claude Code"
+          },
+          "howto": {
+            "sv": "Skriv ett meddelande medan Claude arbetar och tryck Ctrl+Enter i terminalvyn, så avbryts arbetet och meddelandet skickas direkt. Flikar som startades i en äldre version kan behöva startas om.",
+            "en": "Type a message while Claude is working and press Ctrl+Enter in the terminal view. Claude stops and takes the message at once. Tabs started in an older version may need a restart."
+          },
+          "docs": "DETAILS.md"
+        }
+      ],
+      "changes": [
+        "Wait for both keys in the full-screen key test (#531)",
+        "Boost for at least 15 minutes, explain it and announce automatic boosts (#529, #530)",
+        "Send Ctrl+Enter as its own key when the CLI asks for extended keys (#528)"
+      ]
+    },
+    {
       "version": "0.100.1",
       "date": "2026-12-13",
       "previous": "0.100.0",
