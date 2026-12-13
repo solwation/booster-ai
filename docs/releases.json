@@ -1,6 +1,52 @@
 {
   "releases": [
     {
+      "version": "0.100.0",
+      "date": "2026-12-13",
+      "previous": "0.99.1",
+      "summary": {
+        "sv": "Ge en tungt arbetande flik en boost när datorn är hårt belastad. Fråga först, automatiskt eller av.",
+        "en": "Give a hard-working tab a boost when the computer is under heavy load. Ask first, automatic or off."
+      },
+      "features": [
+        {
+          "issue": 525,
+          "title": {
+            "sv": "Boost för flikar som arbetar hårt",
+            "en": "Boost for hard-working tabs"
+          },
+          "howto": {
+            "sv": "När en flik är tung och datorn är hårt belastad frågar BoosterAI om fliken ska gå före andra. Klicka på Boosta, eller kryssa i Slå alltid på boost automatiskt. Ikonen pulserar och statuspunkten kastar gnistor tills fliken har lugnat sig. Ändra valet under Inställningar → Allmänt → Boost. Kräver Windows med WSL.",
+            "en": "When a tab is heavy and the computer is under load, BoosterAI asks if the tab should go ahead of others. Click Boost, or tick Always turn on boost automatically. The icon pulses and the status dot throws sparks until the tab has calmed down. Change the choice in Settings → General → Boost. Requires Windows with WSL."
+          },
+          "docs": "DETAILS.md#boost",
+          "topic": "boost",
+          "image": {
+            "sv": "releases/0.100.0/boost-sv.png",
+            "en": "releases/0.100.0/boost-en.png"
+          }
+        },
+        {
+          "issue": 524,
+          "title": {
+            "sv": "Inga halva breda tecken i terminalen",
+            "en": "No half wide characters in the terminal"
+          },
+          "howto": {
+            "sv": "Emoji och östasiatiska tecken ritas rätt även när ett program skjuter in text mitt i dem. Du behöver inte göra något.",
+            "en": "Emoji and East Asian characters are drawn correctly also when a program inserts text inside them. You do not need to do anything."
+          },
+          "docs": "DETAILS.md#terminal-view-in-boosterai"
+        }
+      ],
+      "changes": [
+        "Document the boost (#525)",
+        "Register Avalonia properties before the tests start (#526)",
+        "Boost a heavy tab while the computer is under load (#525)",
+        "Clear both halves when inserting inside a wide character (#524)"
+      ]
+    },
+    {
       "version": "0.99.1",
       "date": "2026-12-12",
       "previous": "0.99.0",
