@@ -1,5 +1,8 @@
 using System.Diagnostics;
+using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Input;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using BoosterAI;
@@ -213,6 +216,7 @@ public sealed class BoostTests : IDisposable
     {
         var (vm, _) = Session();
         foreach (var tab in vm.Tabs.Take(2)) tab.HasBoostOffer = true;
+        BoostOfferView.ClickDelay = TimeSpan.Zero;
         var view = new BoostOfferView { DataContext = vm.Tabs[0] };
         var window = new Window { Content = view };
         window.Show();
@@ -226,6 +230,76 @@ public sealed class BoostTests : IDisposable
         Assert.True(vm.Tabs[0].IsBoosted);
         Assert.True(vm.Tabs[1].IsBoosted); // its question is answered too
         window.Close();
+    });
+
+    [Fact]
+    public void TheQuestionFloatsOverTheMainWindowOneTabAtATime() => UiSession.Run(() =>
+    {
+        var (vm, _) = Session();
+        var window = new MainWindow(vm);
+        window.Show();
+        try
+        {
+            Dispatcher.UIThread.RunJobs();
+            var card = window.FindControl<BoostOfferView>("BoostCard")!;
+            var list = window.FindControl<ScrollViewer>("ListScroll")!;
+            Assert.False(card.IsVisible);
+            var (size, extent, focused) = (list.Bounds, list.Extent, window.FocusManager!.GetFocusedElement());
+
+            vm.Tabs[1].HasBoostOffer = true;
+            vm.Tabs[0].HasBoostOffer = true; // must not push the first question away
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(card.IsVisible);
+            Assert.Same(vm.Tabs[1], card.DataContext);
+            Assert.Equal((size, extent), (list.Bounds, list.Extent)); // nothing moved under it
+            Assert.Same(focused, window.FocusManager!.GetFocusedElement());
+            Assert.Same(card, Assert.Single(window.GetVisualDescendants().OfType<BoostOfferView>()));
+
+            var always = card.FindControl<CheckBox>("Always")!;
+            always.IsChecked = true;
+            var decline = card.FindControl<Button>("Decline")!;
+            BoostOfferView.ClickDelay = TimeSpan.FromMinutes(1); // a click meant for what the card came to cover
+            decline.RaiseEvent(new(Button.ClickEvent));
+            Assert.True(vm.Tabs[1].HasBoostOffer);
+            BoostOfferView.ClickDelay = TimeSpan.Zero;
+            decline.RaiseEvent(new(Button.ClickEvent));
+            Dispatcher.UIThread.RunJobs();
+            Assert.False(vm.Tabs[1].HasBoostOffer);
+            Assert.Same(vm.Tabs[0], card.DataContext);
+            Assert.False(always.IsChecked);
+            Assert.Equal(BoostMode.Suggest, vm.Boost);
+
+            vm.Tabs[0].HasBoostOffer = false; // the tab calmed down
+            Dispatcher.UIThread.RunJobs();
+            Assert.False(card.IsVisible);
+        }
+        finally { BoostOfferView.ClickDelay = TimeSpan.Zero; window.Close(); }
+    });
+
+    [Fact]
+    public void AnsweringWithAClickGivesTheKeyboardBack() => UiSession.Run(() =>
+    {
+        var (vm, _) = Session();
+        BoostOfferView.ClickDelay = TimeSpan.Zero;
+        var window = new MainWindow(vm);
+        window.Show();
+        try
+        {
+            var settings = window.FindControl<Button>("SettingsButton")!;
+            settings.Focus();
+            vm.Tabs[0].HasBoostOffer = true;
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(settings.IsFocused);
+            var decline = window.FindControl<BoostOfferView>("BoostCard")!.FindControl<Button>("Decline")!;
+            var at = decline.TranslatePoint(new(10, 10), window)!.Value;
+            window.MouseDown(at, MouseButton.Left);
+            Assert.True(decline.IsFocused);
+            window.MouseUp(at, MouseButton.Left);
+            Dispatcher.UIThread.RunJobs();
+            Assert.False(vm.Tabs[0].HasBoostOffer);
+            Assert.True(settings.IsFocused);
+        }
+        finally { window.Close(); }
     });
 
     [Fact]

@@ -732,7 +732,7 @@ How it is measured: the tab log's `start` line holds the PID and start time of t
 
 When several tabs build or test at the same time, they share the processor equally. A boost (#525) lets one tab's processes go ahead of the others' until the tab has calmed down. *Settings → General → Boost* (`Boost` in `config.json`) has three choices:
 
-- **Suggest** (*Föreslå*, `suggest`, the default): a question under the tab's row in the main window and in its pane's header, *Atlas is working hard and the computer is under heavy load. Give it a boost?* It takes no focus. Tick **Always turn on boost automatically** before you click **Boost** to switch to Automatic. **Not now** keeps the question away from that tab for 30 minutes.
+- **Suggest** (*Föreslå*, `suggest`, the default): a card floats over the lower right corner of the main window, whether it shows the tab list or the terminal view (#527): *Give Atlas a boost?* It moves nothing under it, takes no focus and stays until you answer or the tab calms down. When several tabs qualify, it asks about one at a time. A click in the first half second does not count, so a card that appears under the pointer is not answered by mistake. Tick **Always turn on boost automatically** before you click **Boost** to switch to Automatic. **Not now** keeps the question away from that tab for 30 minutes.
 - **Automatic** (*Automatiskt*, `auto`): the boost starts where the question would have appeared.
 - **Off** (*Av*, `off`): no questions and no automatic boosts. Choosing it also ends the running ones.
 

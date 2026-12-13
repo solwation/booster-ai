@@ -43,6 +43,22 @@ public sealed partial class MainViewModel
         }
     }
 
+    /// <summary>The tab whose question the floating card shows (#527): one at a time, and it stays until it is answered or withdrawn.</summary>
+    public TabViewModel? BoostOffer { get; private set; }
+
+    /// <summary>The card is about to close; the main window takes the keyboard back from it.</summary>
+    internal event Action? BoostOfferClosing;
+
+    internal void UpdateBoostOffer()
+    {
+        if (BoostOffer is { HasBoostOffer: true } current && Tabs.Contains(current)) return;
+        var next = Tabs.FirstOrDefault(t => t.HasBoostOffer);
+        if (next == BoostOffer) return;
+        if (next is null) BoostOfferClosing?.Invoke();
+        BoostOffer = next;
+        Raise(nameof(BoostOffer));
+    }
+
     /// <summary>Off ends every boost and offer at once; Automatic turns the offers that wait into boosts.</summary>
     private void BoostModeChanged()
     {
@@ -117,6 +133,7 @@ public sealed partial class MainViewModel
         foreach (var tab in Tabs.Concat(_boosted.Keys).Where(t => t.IsBoosted || t.HasBoostOffer || _boosted.ContainsKey(t)).Distinct().ToList())
             if (tab.TrackId is null || tab.Session is null || !Tabs.Contains(tab)) EndBoost(tab, pause: false);
         foreach (var tab in Tabs) if (tab.TrackId is null) tab.BoostShell = null;
+        UpdateBoostOffer(); // a removed tab is not in the list any more
     }
 
     /// <summary>Boosts the tab; <paramref name="always"/> also makes boosts start by themselves from now on (the offer's check box).</summary>
@@ -256,10 +273,11 @@ public sealed partial class TabViewModel
         }
     }
 
-    /// <summary>The question "Give it a boost?" shows at the tab.</summary>
-    public bool HasBoostOffer { get => _hasBoostOffer; internal set => Set(ref _hasBoostOffer, value); }
+    /// <summary>The question "Give it a boost?" waits for an answer; <see cref="MainViewModel.BoostOffer"/> shows one tab's at a time.</summary>
+    public bool HasBoostOffer { get => _hasBoostOffer; internal set { if (Set(ref _hasBoostOffer, value)) _owner.UpdateBoostOffer(); } }
 
-    public string BoostOfferText => Loc.Format("boost.offer", Name.Trim());
+    public string BoostOfferTitle => Loc.Format("boost.offer", Name.Trim());
+    public string BoostOfferText => BoostOfferTitle + " " + Loc.Get("boost.offer.detail");
     /// <summary>The sparks and the icon move; they stand still with the system's animations off.</summary>
     public bool BoostAnimates => IsBoosted && SpinAnimates;
     private string BoostLine => IsBoosted ? "\n" + Loc.Get("boost.status") : "";

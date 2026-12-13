@@ -205,9 +205,6 @@
                          Text="{Binding AgentStatusText}" MaxLines="1" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
             </Grid>
           </Grid>
-          <!-- The boost question (#525): the same as under the tab's row in the main window. -->
-          <local:BoostOfferView x:Name="BoostOffer" x:DataType="local:TabViewModel" DataContext="{Binding Tab}"
-                                IsVisible="{Binding HasBoostOffer, FallbackValue=False}" />
         </StackPanel>
       </Border>
 

@@ -109,6 +109,7 @@ public partial class MainWindow : ZoomableWindow
         SetUpTerminalView();
         SetUpFullScreen();
         SetUpSystemUpdateWindow();
+        SetUpBoostCard();
         Closed += (_, _) => vm.TabCloseNeedsAttention -= ShowTabClose;
         ActualThemeVariantChanged += (_, _) => _vm.RaiseThemeBrushes();
         PropertyChanged += OnStatusWindowVisibilityChanged;

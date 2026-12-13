@@ -354,12 +354,12 @@
                   </ContextMenu>
                 </Border.ContextMenu>
                 <!-- Row 0 is the row's controls, row 1 the agent's status under them; the grip and the Start check box span both (#388). -->
-                <Grid RowDefinitions="Auto,Auto,Auto">
+                <Grid RowDefinitions="Auto,Auto">
                 <!-- #388: the drag grip and the Start check box are centred on the whole row, also while the agent's status or question
                      unfolds under it. The grid has no background, so it takes no clicks outside them; it comes first, so they keep
                      their place in the tab order and the grid under it leaves columns 1 and 2 free. The grip keeps the height of
                      the row's controls (the row's 52 px minimum less its padding) as its drag target and focus ring. -->
-                <Grid Grid.Row="0" Grid.RowSpan="3" Classes="project-columns" Loaded="OnProjectGridLoaded" ColumnDefinitions="4,20,46,*,68,108,200,187,168,32">
+                <Grid Grid.Row="0" Grid.RowSpan="2" Classes="project-columns" Loaded="OnProjectGridLoaded" ColumnDefinitions="4,20,46,*,68,108,200,187,168,32">
                   <Border Grid.Column="1" Classes="grip" VerticalAlignment="Center" MinHeight="32" PointerPressed="OnTabDragStart"
                           ToolTip.Tip="{local:T tab.reorder.tip}" AutomationProperties.Name="{Binding ReorderName}"
                           AutomationProperties.HelpText="{Binding ShowTerminalHelp}">
@@ -656,12 +656,6 @@
                   </Panel>
                 </Grid>
                 </local:ExpandPanel>
-                <!-- The boost question (#525), unfolding under the row like the agent's status. -->
-                <local:ExpandPanel Grid.Row="2" IsExpanded="{Binding HasBoostOffer}">
-                <Grid Classes="project-columns" Loaded="OnProjectGridLoaded" ColumnDefinitions="4,20,46,*,68,108,200,187,168,32" Margin="0,0,0,2">
-                  <local:BoostOfferView Grid.Column="3" Grid.ColumnSpan="6" Margin="0,2,12,0" />
-                </Grid>
-                </local:ExpandPanel>
                 </Grid>
               </Border>
               <!-- The group's stripe, continuous across its segments; drawn over the row so its hover cannot hide it. -->
@@ -811,6 +805,9 @@
   <local:AccountStatisticsView x:Name="AccountStatisticsPage" IsVisible="False" />
   <!-- #367: a click on a running tab's Project cell (or any show-terminal path while WSL is hidden, #368) shows its terminal here. -->
   <local:TerminalView x:Name="TerminalPage" IsVisible="False" />
+  <!-- #527: the boost question floats over every page, above the main page's buttons and a CLI's input line at the bottom. -->
+  <local:BoostOfferView x:Name="BoostCard" DataContext="{Binding BoostOffer}" IsVisible="{Binding $self.DataContext, Converter={x:Static ObjectConverters.IsNotNull}}"
+                        HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,-12,64" />
   <!-- #468: the update window over the whole main window (the negative margin covers the page padding). The dimmed pages behind it
        are disabled while it is open (MainWindow.SystemUpdate.cs); it asks for confirmation, shows the phases, live output and
        outcome, and closes only on Cancel before the run or Close after it, never while a part runs. -->

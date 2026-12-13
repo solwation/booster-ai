@@ -2,24 +2,26 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:local="using:BoosterAI"
              x:Class="BoosterAI.BoostOfferView" x:DataType="local:TabViewModel">
-  <!-- The boost question (#525), at a heavy tab on a crowded computer: under its row in the main window and in its pane's header. It
-       takes no focus and covers nothing. The check box makes boosts start by themselves from now on (AppConfig.Boost = auto). -->
-  <WrapPanel Orientation="Horizontal" AutomationProperties.Name="{Binding BoostOfferText}" AutomationProperties.LiveSetting="Polite">
-    <Image Source="avares://BoosterAI/Assets/boosterai-small.png" Width="16" Height="16" VerticalAlignment="Center" Margin="0,2,8,2"
-           AutomationProperties.AccessibilityView="Raw" />
-    <TextBlock Classes="caption" Text="{Binding BoostOfferText}" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,2,12,2" />
-    <CheckBox x:Name="Always" VerticalAlignment="Center" MinHeight="0" Margin="0,2,12,2" ToolTip.Tip="{local:T boost.always.tip}"
-              AutomationProperties.Name="{local:T boost.always}">
-      <TextBlock Classes="caption" Text="{local:T boost.always}" />
-    </CheckBox>
-    <StackPanel Orientation="Horizontal">
-    <Button x:Name="Start" Classes="primary" Padding="10,3" Margin="0,2,6,2" Click="OnStart" IsEnabled="{Binding CanStartBoost}"
-            ToolTip.Tip="{local:T boost.start.tip}" AutomationProperties.Name="{Binding BoostStartName}">
-      <TextBlock Classes="caption" Text="{local:T boost.offer.yes}" Foreground="White" />
-    </Button>
-    <Button x:Name="Decline" Padding="10,3" Margin="0,2" Click="OnDecline" ToolTip.Tip="{local:T boost.offer.no.tip}">
-      <TextBlock Classes="caption" Text="{local:T boost.offer.no}" />
-    </Button>
-    </StackPanel>
-  </WrapPanel>
+  <!-- The boost question (#525), a card floating over the main window's lower right corner (#527): it moves nothing under it and does
+       not take the focus. The check box makes boosts start by themselves from now on (AppConfig.Boost = auto). -->
+  <!-- The margin is room for the shadow, which the view's bounds would clip. -->
+  <Border Classes="boost-card" Width="380" Margin="24,16,24,32" AutomationProperties.Name="{Binding BoostOfferText}" AutomationProperties.LiveSetting="Polite">
+    <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto">
+      <Image Source="avares://BoosterAI/Assets/boosterai-small.png" Width="24" Height="24" VerticalAlignment="Top" Margin="0,0,12,0"
+             AutomationProperties.AccessibilityView="Raw" />
+      <StackPanel Grid.Column="1" Spacing="4">
+        <TextBlock Text="{Binding BoostOfferTitle}" FontWeight="SemiBold" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" />
+        <TextBlock Classes="muted" Text="{local:T boost.offer.detail}" TextWrapping="Wrap" />
+      </StackPanel>
+      <CheckBox x:Name="Always" Grid.Row="1" Grid.Column="1" MinHeight="0" Margin="0,12,0,0" ToolTip.Tip="{local:T boost.always.tip}"
+                AutomationProperties.Name="{local:T boost.always}">
+        <TextBlock Classes="body-small" Text="{local:T boost.always}" TextWrapping="Wrap" />
+      </CheckBox>
+      <StackPanel Grid.Row="2" Grid.ColumnSpan="2" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8" Margin="0,14,0,0">
+        <Button x:Name="Decline" Content="{local:T boost.offer.no}" Padding="14,6" Click="OnDecline" ToolTip.Tip="{local:T boost.offer.no.tip}" />
+        <Button x:Name="Start" Classes="primary" Content="{local:T boost.offer.yes}" Padding="14,6" Click="OnStart" IsEnabled="{Binding CanStartBoost}"
+                ToolTip.Tip="{local:T boost.start.tip}" AutomationProperties.Name="{Binding BoostStartName}" />
+      </StackPanel>
+    </Grid>
+  </Border>
 </UserControl>

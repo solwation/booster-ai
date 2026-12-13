@@ -89,17 +89,17 @@ public class StartClarityTests : IDisposable
     [Fact]
     public void RowGripAndCheckboxAreCentredOnTheWholeRowIncludingTheAgentStatus()
     {
-        // #388: the grip and the check box sit in their own grid spanning all rows of the row's content (controls, the unfolding agent
-        // status and boost question #525), so it stays centred on the whole row; it comes first so it keeps its place in the tab order.
+        // #388: the grip and the check box sit in their own grid spanning both rows of the row's content (controls and the unfolding agent
+        // status), so it stays centred on the whole row; it comes first so it keeps its place in the tab order.
         var check = XDocument.Load(Path.Combine(RepoRoot(), "src", "BoosterAI", "MainWindow.axaml")).Descendants()
             .Single(e => e.Name.LocalName == "CheckBox" && (string?)e.Attribute("IsChecked") == "{Binding Enabled, Mode=OneWay}");
         Assert.Equal("Center", (string?)check.Attribute("VerticalAlignment"));
         var overlay = check.Parent!;
         Assert.Equal("Grid", overlay.Name.LocalName);
-        Assert.Equal("3", (string?)overlay.Attribute("Grid.RowSpan"));
+        Assert.Equal("2", (string?)overlay.Attribute("Grid.RowSpan"));
         Assert.Null(overlay.Attribute("Background"));
         var content = overlay.Parent!;
-        Assert.Equal("Auto,Auto,Auto", (string?)content.Attribute("RowDefinitions"));
+        Assert.Equal("Auto,Auto", (string?)content.Attribute("RowDefinitions"));
         Assert.Same(overlay, content.Elements().First());
         Assert.Contains(content.Elements(), e => e.Name.LocalName == "ExpandPanel" && (string?)e.Attribute("Grid.Row") == "1");
         // The drag grip shares that grid (column 1, before the check box), so both stay aligned on an expanded row.
