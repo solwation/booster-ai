@@ -135,6 +135,8 @@ public sealed class AppConfig
     public string ContextHandoff { get; set; } = Handoff.Ask;
     /// <summary>The boost on a heavy tab (#525): "off", "suggest" (the default: a question at the tab) or "auto".</summary>
     public string Boost { get; set; } = BoostMode.Suggest;
+    /// <summary>How long a boost lasts at least, in minutes (#529); after that it goes on for as long as the tab works hard.</summary>
+    public int BoostMinutes { get; set; } = BoostPolicy.DefaultMinutes;
     /// <summary>
     /// The currency money amounts are also shown in (#294), as an approximation at the ECB reference rate: "USD" (the default) converts
     /// nothing and fetches no rate; otherwise one of <see cref="Currencies.All"/>.
@@ -419,6 +421,7 @@ public static class ConfigMerge
         S(c => c.AutoModelSwitch, (c, v) => c.AutoModelSwitch = v),
         S(c => c.ContextHandoff, (c, v) => c.ContextHandoff = v),
         S(c => c.Boost, (c, v) => c.Boost = v),
+        S(c => c.BoostMinutes, (c, v) => c.BoostMinutes = v),
         S(c => c.Currency, (c, v) => c.Currency = v),
         S(c => c.ClaudeAdvisor, (c, v) => c.ClaudeAdvisor = v),
         S(c => c.ZoomPercent, (c, v) => c.ZoomPercent = v),

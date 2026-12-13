@@ -43,6 +43,21 @@ public sealed partial class MainViewModel
         }
     }
 
+    /// <summary>How long a boost lasts at least (AppConfig.BoostMinutes, #529); it applies to the running ones too.</summary>
+    public decimal? BoostMinutes
+    {
+        get => BoostPolicy.Minutes(_cfg.BoostMinutes);
+        set
+        {
+            if (value is { } v) _cfg.BoostMinutes = BoostPolicy.Minutes((int)Math.Round(v));
+            Raise();
+            foreach (var tab in Tabs) tab.RaiseBoostTexts();
+        }
+    }
+
+    /// <summary>What a boost does, what it costs the other tabs and how long it lasts; the question and the menus' tips say it.</summary>
+    internal string BoostExplanation => Loc.Format("boost.what", BoostPolicy.Minutes(_cfg.BoostMinutes));
+
     /// <summary>The tab whose question the floating card shows (#527): one at a time, and it stays until it is answered or withdrawn.</summary>
     public TabViewModel? BoostOffer { get; private set; }
 
@@ -65,7 +80,7 @@ public sealed partial class MainViewModel
         foreach (var tab in Tabs.ToList())
         {
             if (Boost == BoostMode.Off) { if (tab.IsBoosted || tab.HasBoostOffer) EndBoost(tab, pause: false); }
-            else if (Boost == BoostMode.Auto && tab.HasBoostOffer) StartBoost(tab);
+            else if (Boost == BoostMode.Auto && tab.HasBoostOffer) StartBoost(tab, automatic: true);
         }
     }
 
@@ -90,13 +105,14 @@ public sealed partial class MainViewModel
 
         tab.BoostCrowded = _machineBusy is { } busy && procs?.Machine is { } machine
             && BoostPolicy.Crowded(busy, tab.Cpu.Smoothed ?? 0, machine.Cores, tab.BoostCrowded);
+        tab.BoostPolicy.Least = TimeSpan.FromMinutes(BoostPolicy.Minutes(_cfg.BoostMinutes));
         switch (tab.BoostPolicy.Update(new(BoostPolicy.Heavy(tab.Cpu.Level, tab.Cpu.MemoryHigh), tab.BoostCrowded), now))
         {
             case BoostPolicy.Step.Offer when _boosted.Count >= BoostPolicy.MaxTabs: tab.BoostPolicy.Stop(now, pause: false); break;
-            case BoostPolicy.Step.Offer when Boost == BoostMode.Auto: StartBoost(tab); break;
+            case BoostPolicy.Step.Offer when Boost == BoostMode.Auto: StartBoost(tab, automatic: true); break;
             case BoostPolicy.Step.Offer: tab.HasBoostOffer = true; break;
             case BoostPolicy.Step.Withdraw: tab.HasBoostOffer = false; break;
-            case BoostPolicy.Step.End or BoostPolicy.Step.EndLongest: EndBoost(tab, pause: null); break;
+            case BoostPolicy.Step.End: EndBoost(tab, pause: null); break;
         }
         // A process that slipped in at the normal priority (its parent had it when it started) gets the boost too.
         if (tab.IsBoosted && procs is not null && now - _boostSynced >= BoostRepeat
@@ -136,13 +152,15 @@ public sealed partial class MainViewModel
         UpdateBoostOffer(); // a removed tab is not in the list any more
     }
 
-    /// <summary>Boosts the tab; <paramref name="always"/> also makes boosts start by themselves from now on (the offer's check box).</summary>
-    internal void StartBoost(TabViewModel tab, bool always = false)
+    /// <summary>Boosts the tab; <paramref name="always"/> also makes boosts start by themselves from now on (the offer's check box);
+    /// <paramref name="automatic"/>: nobody asked for this one, so it is announced when it is on (#530).</summary>
+    internal void StartBoost(TabViewModel tab, bool always = false, bool automatic = false)
     {
         tab.HasBoostOffer = false;
         if (CanStartBoost(tab) && tab.BoostShell is { } shell)
         {
             tab.BoostPolicy.Start(DateTime.UtcNow);
+            tab.AnnounceBoost = automatic;
             _boostDistro = _cfg.WslDistro;
             _boosted[tab] = shell;
             _boostEnded.Remove(shell);
@@ -203,12 +221,29 @@ public sealed partial class MainViewModel
             foreach (var (tab, shell) in boosted)
             {
                 if (!_boosted.TryGetValue(tab, out var current) || current != shell) continue;
-                if (done?.Contains(shell.Pid) == true) { tab.IsBoosted = true; continue; }
+                if (done?.Contains(shell.Pid) == true)
+                {
+                    tab.IsBoosted = true;
+                    if (tab.AnnounceBoost) AnnounceBoost(tab);
+                    continue;
+                }
                 EndBoost(tab, pause: true);
                 ShowStatus(Loc.Format("boost.failed", tab.Name.Trim()));
             }
             if (_boostDirty) SyncBoosts();
         }, SynchronizationContext.Current is not null ? TaskScheduler.FromCurrentSynchronizationContext() : TaskScheduler.Default);
+    }
+
+    /// <summary>
+    /// An automatic boost is on (#530): a line in the status bar and a system notification. The notification comes also while the
+    /// window is visible, unlike other information (#325): the user asked for both. The Notifications setting turns it off.
+    /// </summary>
+    private void AnnounceBoost(TabViewModel tab)
+    {
+        tab.AnnounceBoost = false;
+        var name = tab.Name.Trim();
+        ShowStatus(Loc.Format("boost.auto.started", name));
+        if (_cfg.Notifications) ShowNotification(Loc.Format("notify.boost", name), Loc.Format("notify.boost.detail", BoostPolicy.Minutes(_cfg.BoostMinutes)), false);
     }
 
     /// <summary>The record first, then the priorities, and the record away when nothing is boosted any more.</summary>
@@ -258,6 +293,8 @@ public sealed partial class TabViewModel
     internal BoostPolicy BoostPolicy { get; } = new();
     internal BoostShell? BoostShell { get; set; }
     internal bool BoostCrowded { get; set; }
+    /// <summary>The boost started by itself and has not been announced yet (#530).</summary>
+    internal bool AnnounceBoost { get; set; }
 
     /// <summary>The tab's processes run ahead of the others' (#525); shown by its dot's sparks and the pulsing icon at its name.</summary>
     public bool IsBoosted
@@ -277,7 +314,9 @@ public sealed partial class TabViewModel
     public bool HasBoostOffer { get => _hasBoostOffer; internal set { if (Set(ref _hasBoostOffer, value)) _owner.UpdateBoostOffer(); } }
 
     public string BoostOfferTitle => Loc.Format("boost.offer", Name.Trim());
-    public string BoostOfferText => BoostOfferTitle + " " + Loc.Get("boost.offer.detail");
+    public string BoostOfferText => BoostOfferTitle + " " + Loc.Get("boost.offer.detail") + " " + BoostExplanation;
+    public string BoostExplanation => _owner.BoostExplanation;
+    public string BoostStartTip => BoostExplanation + " " + Loc.Get("boost.two");
     /// <summary>The sparks and the icon move; they stand still with the system's animations off.</summary>
     public bool BoostAnimates => IsBoosted && SpinAnimates;
     private string BoostLine => IsBoosted ? "\n" + Loc.Get("boost.status") : "";
@@ -287,6 +326,13 @@ public sealed partial class TabViewModel
     public bool CanStartBoost => _owner.CanStartBoost(this);
     public bool CanToggleBoost => IsBoosted || CanStartBoost;
     public string BoostMenu => Loc.Get(IsBoosted ? "boost.stop" : "boost.start");
+
+    internal void RaiseBoostTexts()
+    {
+        Raise(nameof(BoostOfferText));
+        Raise(nameof(BoostExplanation));
+        Raise(nameof(BoostStartTip));
+    }
 
     internal void RaiseBoostChoices()
     {

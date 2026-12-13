@@ -346,7 +346,7 @@
                     <MenuItem Header="{local:T row.menu.start}" Click="OnStartTab" IsEnabled="{Binding CanStart}" />
                     <MenuItem Header="{local:T row.menu.restart}" Click="OnRestart" IsEnabled="{Binding CanRestart}" />
                     <MenuItem Header="{Binding BoostMenu}" Click="OnToggleBoost" IsEnabled="{Binding CanToggleBoost}" IsVisible="{Binding BoostOffered}"
-                              ToolTip.Tip="{local:T boost.start.tip}" ToolTip.ShowOnDisabled="True" />
+                              ToolTip.Tip="{Binding BoostStartTip}" ToolTip.ShowOnDisabled="True" />
                     <Separator />
                     <MenuItem Header="{x:Static local:TabViewModel.OpenFolderName}" Click="OnOpenFolder" />
                     <MenuItem Header="{Binding RemoveSubTabMenu}" Click="OnRemoveSubTab" IsEnabled="{Binding CanRemoveSubTab}" IsVisible="{Binding IsSubTab}"

@@ -12,6 +12,7 @@
       <StackPanel Grid.Column="1" Spacing="4">
         <TextBlock Text="{Binding BoostOfferTitle}" FontWeight="SemiBold" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" />
         <TextBlock Classes="muted" Text="{local:T boost.offer.detail}" TextWrapping="Wrap" />
+        <TextBlock Classes="muted" Text="{Binding BoostExplanation}" TextWrapping="Wrap" />
       </StackPanel>
       <CheckBox x:Name="Always" Grid.Row="1" Grid.Column="1" MinHeight="0" Margin="0,12,0,0" ToolTip.Tip="{local:T boost.always.tip}"
                 AutomationProperties.Name="{local:T boost.always}">
@@ -20,7 +21,7 @@
       <StackPanel Grid.Row="2" Grid.ColumnSpan="2" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8" Margin="0,14,0,0">
         <Button x:Name="Decline" Content="{local:T boost.offer.no}" Padding="14,6" Click="OnDecline" ToolTip.Tip="{local:T boost.offer.no.tip}" />
         <Button x:Name="Start" Classes="primary" Content="{local:T boost.offer.yes}" Padding="14,6" Click="OnStart" IsEnabled="{Binding CanStartBoost}"
-                ToolTip.Tip="{local:T boost.start.tip}" AutomationProperties.Name="{Binding BoostStartName}" />
+                ToolTip.Tip="{Binding BoostStartTip}" AutomationProperties.Name="{Binding BoostStartName}" />
       </StackPanel>
     </Grid>
   </Border>

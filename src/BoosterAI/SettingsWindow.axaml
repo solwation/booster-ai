@@ -133,6 +133,14 @@
                 <TextBlock Grid.Column="2" Classes="hint" Text="{local:T boost.setting.hint}" VerticalAlignment="Center"
                            TextWrapping="Wrap" Margin="14,0,0,0" />
               </Grid>
+              <!-- How long a boost lasts at least: AppConfig.BoostMinutes (#529). Also for boosts started by hand, so it stays with Boost off. -->
+              <Grid ColumnDefinitions="140,170,*" Margin="0,4,0,0" IsVisible="{Binding BoostAvailable}">
+                <TextBlock Grid.Column="0" Classes="label" Text="{local:T boost.minutes}" VerticalAlignment="Center" Margin="0,0,14,0" TextWrapping="Wrap" />
+                <NumericUpDown x:Name="BoostMinutesBox" Grid.Column="1" Value="{Binding BoostMinutes}" Minimum="1" Maximum="240" Increment="5" FormatString="0" Width="170"
+                               AutomationProperties.Name="{local:T boost.minutes.name}" />
+                <TextBlock Grid.Column="2" Classes="hint" Text="{local:T boost.minutes.hint}" VerticalAlignment="Center"
+                           TextWrapping="Wrap" Margin="14,0,0,0" />
+              </Grid>
 
               <!-- Context handover when a running tab changes agent: AppConfig.ContextHandoff (#375), Ask by default. -->
               <Grid ColumnDefinitions="140,170,*" Margin="0,4,0,0" ToolTip.Tip="{local:T handoff.setting.tip}">

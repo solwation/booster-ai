@@ -144,7 +144,7 @@
                             AutomationProperties.Name="{Binding CompactText, FallbackValue=''}" AutomationProperties.HelpText="{Binding CompactTip, FallbackValue=''}" />
                   <MenuItem x:Name="BoostItem" Header="{Binding Tab.BoostMenu, FallbackValue=''}" IsEnabled="{Binding Tab.CanToggleBoost, FallbackValue=False}"
                             IsVisible="{Binding Tab.BoostOffered, FallbackValue=False}" Click="OnToggleBoost"
-                            ToolTip.Tip="{local:T boost.start.tip}" ToolTip.ShowOnDisabled="True" ToolTip.Placement="Left" />
+                            ToolTip.Tip="{Binding Tab.BoostStartTip, FallbackValue=''}" ToolTip.ShowOnDisabled="True" ToolTip.Placement="Left" />
                   <Separator />
                   <!-- #433: Stäng av unticks the tab exactly as its checkbox on the main page does (MainWindow.UntickAsync): same question, same close. -->
                   <MenuItem x:Name="TurnOffItem" Header="{local:T terminal.turnoff}" IsEnabled="{Binding Tab.Enabled, FallbackValue=False}" Click="OnTurnOff"

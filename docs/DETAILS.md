@@ -730,10 +730,10 @@ How it is measured: the tab log's `start` line holds the PID and start time of t
 
 ### Boost
 
-When several tabs build or test at the same time, they share the processor equally. A boost (#525) lets one tab's processes go ahead of the others' until the tab has calmed down. *Settings → General → Boost* (`Boost` in `config.json`) has three choices:
+When several tabs build or test at the same time, they share the processor equally. A boost (#525) lets one tab's processes go ahead of the others' for a while. *Settings → General → Boost* (`Boost` in `config.json`) has three choices:
 
 - **Suggest** (*Föreslå*, `suggest`, the default): a card floats over the lower right corner of the main window, whether it shows the tab list or the terminal view (#527): *Give Atlas a boost?* It moves nothing under it, takes no focus and stays until you answer or the tab calms down. When several tabs qualify, it asks about one at a time. A click in the first half second does not count, so a card that appears under the pointer is not answered by mistake. Tick **Always turn on boost automatically** before you click **Boost** to switch to Automatic. **Not now** keeps the question away from that tab for 30 minutes.
-- **Automatic** (*Automatiskt*, `auto`): the boost starts where the question would have appeared.
+- **Automatic** (*Automatiskt*, `auto`): the boost starts where the question would have appeared. A system notification and a line at the bottom of the main window name the tab (#530). The notification also comes while the window is visible; *Settings → Notifications* turns it off.
 - **Off** (*Av*, `off`): no questions and no automatic boosts. Choosing it also ends the running ones.
 
 You can always start or end a boost yourself: *Boost the tab* / *End boost* in the row's ⋯ menu and the pane's ⋮ menu.
@@ -742,7 +742,7 @@ You can always start or end a boost yourself: *Boost the tab* / *End boost* in t
 
 **When it is offered.** For 20 seconds the tab must work hard *and* the computer must be crowded. Hard means the High CPU level, or the Medium level with heavy memory ([CPU activity](#cpu-activity)). Crowded means that at least 75 % of WSL's processor time is in use (left again below 60 %) and that others than this tab use at least 10 % of it: a tab alone already gets all it can use. The load is WSL's own (`/proc/stat`); Windows programs outside WSL are not counted.
 
-**When it ends.** After 45 seconds without hard work, after 30 minutes, when the tab closes or when BoosterAI exits. At most two tabs have a boost at once.
+**When it ends.** A boost lasts at least 15 minutes, however it was started and even if the tab is calm. Change the time with *Boost for at least* under the Boost setting (`BoostMinutes` in `config.json`, 1–240; #529). After that it goes on for as long as the tab works hard, and ends after 45 seconds without hard work. It ends at once when you end it, choose Off, close the tab or exit BoosterAI. At most two tabs have a boost at once.
 
 **What it does.** BoosterAI raises the CPU priority (nice value) of every thread in the tab's process tree from 0 to -5, as root inside WSL (`wsl -u root`, no password and nothing installed), and gives new processes the same. Measured with two tabs competing for the same two cores, the boosted tab got 75 % of the processor time instead of half. It makes nothing faster when there is nothing to compete with. Processes outside the tab keep their priority, and so do processes that already had another one. **Memory is not affected**: Linux has no memory priority for a process. Heavy memory use only counts towards the offer.
 

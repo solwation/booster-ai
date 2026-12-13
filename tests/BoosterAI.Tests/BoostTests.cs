@@ -58,6 +58,7 @@ public sealed class BoostTests : IDisposable
     public void ABoostEndsWhenTheTabHasBeenCalmForAWhile()
     {
         var policy = new BoostPolicy();
+        policy.Least = TimeSpan.FromMinutes(1);
         policy.Start(At(0));
         Assert.Empty(Run(policy, 0, 100, Busy));
         Assert.Empty(Run(policy, 102, 140, Calm));
@@ -68,12 +69,55 @@ public sealed class BoostTests : IDisposable
     }
 
     [Fact]
-    public void ABoostThatNeverCalmsDownEndsAndWaits()
+    public void ABoostLastsItsLeastTimeAndThenAsLongAsTheTabWorksHard()
     {
         var policy = new BoostPolicy();
         policy.Start(At(0));
-        Assert.Equal([(1800, Step.EndLongest)], Run(policy, 0, 1800 + 1798, Busy));
+        Assert.Equal([(900, Step.End)], Run(policy, 0, 1000, Calm)); // 15 minutes, though calm from the start (#529)
+        policy.Start(At(0));
+        Assert.Empty(Run(policy, 0, 4 * 3600, Busy)); // no longest time
+        Assert.Equal([(4 * 3600 + 48, Step.End)], Run(policy, 4 * 3600 + 2, 5 * 3600, Calm));
     }
+
+    [Fact]
+    public void TheLeastTimeIsASettingTheTextsTell() => UiSession.Run(() =>
+    {
+        var (vm, _) = Session();
+        Assert.Equal(15, vm.BoostMinutes);
+        Assert.Contains("minst 15 min", vm.Tabs[0].BoostOfferText);
+        vm.BoostMinutes = 40;
+        vm.Save();
+        Assert.Equal(40, ConfigStore.Load().BoostMinutes);
+        Assert.Contains("minst 40 min", vm.Tabs[0].BoostStartTip);
+        vm.BoostMinutes = 9999;
+        Assert.Equal(240, vm.BoostMinutes);
+        vm.BoostMinutes = null; // an emptied box keeps the value
+        Assert.Equal(240, vm.BoostMinutes);
+    });
+
+    [Theory]
+    [InlineData(true, true, true)]
+    [InlineData(false, true, true)] // Notifications off: the status line only
+    [InlineData(true, false, true)] // failed: not announced
+    [InlineData(true, true, false)] // the user started it
+    public void AnAutomaticBoostIsAnnouncedOnceItIsOn(bool notifications, bool works, bool automatic) => UiSession.Run(() =>
+    {
+        var (vm, priorities) = Session();
+        var shown = new List<string>();
+        vm.ShowNotification = (title, body, _) => shown.Add(title + "|" + body);
+        vm.Notifications = notifications;
+        priorities.Works = works;
+        var tab = vm.Tabs[0];
+        if (automatic) { tab.HasBoostOffer = true; vm.SelectedBoost = vm.BoostChoices.First(c => c.Id == BoostMode.Auto); }
+        else tab.StartBoost();
+        Assert.Empty(shown); // not before the priorities are set
+        Settle(vm);
+        vm.Tabs[1].StartBoost(); // the first tab's priorities are set again with it
+        Settle(vm);
+        Assert.Equal(works && automatic, vm.Status.Contains("Atlas fick en boost automatiskt"));
+        if (notifications && works && automatic) Assert.Contains("Atlas har fått en boost|", Assert.Single(shown));
+        else Assert.Empty(shown);
+    });
 
     [Fact]
     public void NotNowKeepsTheNextOfferAway()
@@ -171,6 +215,7 @@ public sealed class BoostTests : IDisposable
         vm.BoostAvailable = true;
         vm.BoostFile = priorities.File;
         vm.SetPriorities = priorities.Set;
+        vm.ShowNotification = (_, _, _) => { };
         for (var i = 0; i < 3; i++)
         {
             vm.Tabs[i].Track = new TabTrack("/s/tab-lib.sh", "/s", "tab" + i);

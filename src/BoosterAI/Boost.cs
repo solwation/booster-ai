@@ -27,18 +27,20 @@ internal readonly record struct BoostReading(bool Heavy, bool Crowded);
 
 /// <summary>
 /// When a boost is offered, starts and ends (#525). A higher priority only helps while processes compete, so an offer needs both a
-/// heavy tab and a crowded machine, for a while; a boost ends when the tab has been calm for a while, not at its first quiet poll.
+/// heavy tab and a crowded machine, for a while; a boost lasts for <see cref="Least"/> and then ends when the tab
+/// has been calm for a while, not at its first quiet poll.
 /// One per tab; pure, the caller supplies the clock.
 /// </summary>
 internal sealed class BoostPolicy
 {
     /// <summary>How long the tab must be heavy on a crowded machine before the offer.</summary>
     public static readonly TimeSpan OfferAfter = TimeSpan.FromSeconds(20);
-    /// <summary>How long the tab must be calm before its boost (or an unanswered offer) ends.</summary>
+    /// <summary>How long the tab must be calm before its boost (once <see cref="Least"/> has passed) or an unanswered offer ends.</summary>
     public static readonly TimeSpan CalmAfter = TimeSpan.FromSeconds(45);
-    /// <summary>The longest a boost lasts: a tab that never calms down does not keep its lead for ever.</summary>
-    public static readonly TimeSpan Longest = TimeSpan.FromMinutes(30);
-    /// <summary>No new offer for this long after "Not now", a boost the user stopped, or one that failed or ran its full time.</summary>
+    /// <summary>The setting's default and limits (AppConfig.BoostMinutes, #529): how long a boost lasts at least, also for a calm tab.</summary>
+    public const int DefaultMinutes = 15, MinMinutes = 1, MaxMinutes = 240;
+    public static int Minutes(int minutes) => Math.Clamp(minutes, MinMinutes, MaxMinutes);
+    /// <summary>No new offer for this long after "Not now", a boost the user stopped, or one that failed.</summary>
     public static readonly TimeSpan Pause = TimeSpan.FromMinutes(30);
     /// <summary>At most this many tabs at once: when everyone goes first, no one does.</summary>
     public const int MaxTabs = 2;
@@ -47,11 +49,14 @@ internal sealed class BoostPolicy
     /// <summary>The share of the machine that others than the tab must use: alone, it already has all it can get.</summary>
     public const double OthersAtLeast = 0.10;
 
-    internal enum Step { None, Offer, Withdraw, End, EndLongest }
+    internal enum Step { None, Offer, Withdraw, End }
 
     private DateTime? _heavySince, _calmSince, _startedAt;
     private DateTime _pausedUntil = DateTime.MinValue;
     private bool _offered;
+
+    /// <summary>How long a boost lasts at least; after that it goes on for as long as the tab works hard.</summary>
+    public TimeSpan Least { get; set; } = TimeSpan.FromMinutes(DefaultMinutes);
 
     public bool Boosting => _startedAt is not null;
 
@@ -73,8 +78,7 @@ internal sealed class BoostPolicy
         var calm = _calmSince is { } calmSince && now - calmSince >= CalmAfter;
         if (_startedAt is { } started)
         {
-            if (now - started >= Longest) { Stop(now, pause: true); return Step.EndLongest; }
-            if (calm) { Stop(now, pause: false); return Step.End; }
+            if (calm && now - started >= Least) { Stop(now, pause: false); return Step.End; }
             return Step.None;
         }
         if (_offered)
