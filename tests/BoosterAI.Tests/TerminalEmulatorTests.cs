@@ -247,6 +247,47 @@ public sealed class TerminalEmulatorTests
     public void KeysAreEncodedAsXtermSendsThem(Key key, KeyModifiers modifiers, bool appCursor, string? expected) =>
         Assert.Equal(expected, TerminalInput.Encode(key, modifiers, appCursor));
 
+    /// <summary>#528: with extended keys on, only Ctrl+Enter changes; every other key keeps what it sent before.</summary>
+    [Theory]
+    [InlineData(Key.Enter, KeyModifiers.Control, "\u001b[13;5u")]
+    [InlineData(Key.Enter, KeyModifiers.Control | KeyModifiers.Shift, "\u001b[13;6u")]
+    [InlineData(Key.Enter, KeyModifiers.None, "\r")]
+    [InlineData(Key.Enter, KeyModifiers.Shift, "\u001b\r")]
+    [InlineData(Key.Enter, KeyModifiers.Alt, "\u001b\r")]
+    [InlineData(Key.J, KeyModifiers.Control, "\n")]
+    [InlineData(Key.Escape, KeyModifiers.None, "\u001b")]
+    public void ExtendedKeysTellCtrlEnterFromCtrlJ(Key key, KeyModifiers modifiers, string expected) =>
+        Assert.Equal(expected, TerminalInput.Encode(key, modifiers, extendedKeys: true));
+
+    [Fact]
+    public void TheCliTurnsExtendedKeysOnAndOff()
+    {
+        var t = new TerminalEmulator(20, 5);
+        var replies = new List<string>();
+        t.Reply += replies.Add;
+        bool After(string output) { t.Feed(output); return t.ExtendedKeys; }
+        Assert.False(After("\u001b[?u"));
+        // As Claude Code starts and exits.
+        Assert.True(After("\u001b[<u\u001b[>5u\u001b[>4;2m\u001b[?u"));
+        Assert.False(After("\u001b[>4m\u001b[<u"));
+        Assert.Equal(["\u001b[?0u", "\u001b[?1u"], replies);
+        // Nested programs: each takes back its own; a pop too many is harmless.
+        Assert.True(After("\u001b[>1u\u001b[>0u\u001b[<u"));
+        Assert.False(After("\u001b[<9u"));
+        // Set, add and remove flags.
+        Assert.True(After("\u001b[=1u"));
+        Assert.True(After("\u001b[=4;2u"));
+        Assert.False(After("\u001b[=1;3u"));
+        // The alternate screen has its own, and a reset clears both.
+        Assert.True(After("\u001b[=1u"));
+        Assert.False(After("\u001b[?1049h"));
+        Assert.True(After("\u001b[?1049l"));
+        Assert.False(After("\u001bc"));
+        // The cursor position restore, the same letter without a prefix, is untouched.
+        t.Feed("\u001b[2;3H\u001b[s\u001b[H\u001b[u");
+        Assert.Equal((2, 1), (t.CursorX, t.CursorY));
+    }
+
     [Theory]
     [InlineData(Key.PageUp, KeyModifiers.Control, -1)]
     [InlineData(Key.PageDown, KeyModifiers.Control, 1)]

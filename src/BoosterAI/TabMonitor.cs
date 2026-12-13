@@ -634,7 +634,7 @@ bs_run() {
 # writes atomically when it is absent: lines "keys <base64>" (written to the CLI at once, and counted as typed), "size <cols>
 # <rows>" (held: the tab's own size changes then wait), "size release" (back to the tab's size) and "redraw <token>" (the CLI's
 # width is bumped by one column for 0.2 s, so it draws its whole screen again; the header names the token and the mirror offset
-# the new drawing starts at). It reads the file, applies the lines in order, then deletes it (#385); unknown lines are ignored. Logs
+# the new drawing starts at, which is preceded by the modes the CLI has on, #528). It reads the file, applies the lines in order, then deletes it (#385); unknown lines are ignored. Logs
 # mirror-ready protocol=1 once tabN.screen is written; a tab without that line has no mirror. The batch, poll and bump times
 # are monotonic too.
 bs_pty() {
@@ -787,6 +787,39 @@ def mflush():
         except OSError:
             moff("write")
     del mbuf[:]
+# The modes the CLI has turned on (#528), so a view that starts at a redraw knows them: a CLI sets them once, not at each redraw.
+# on: the private modes a view follows; kitty: the extended key flags pushed on the main and the alternate screen; tail: a sequence
+# cut off at the end of a read.
+MODE = re.compile(rb"\x1b(?:\[\?([0-9;]+)([hl])|\[([<=>])([0-9;]*)u|(c))")
+CUT = re.compile(rb"\x1b(?:\[(?:[<=>?][0-9;]{0,32})?)?\Z")
+VIEWED = (b"1049", b"1", b"1000", b"1002", b"1003", b"1006", b"2004")
+on, kitty, tail = set(), ([], []), b""
+def modes(b):
+    global tail
+    b = tail + b
+    cut = CUT.search(b)
+    tail = cut.group() if cut else b""
+    for private, hl, op, args, reset in MODE.findall(b):
+        keys = kitty[b"1049" in on]
+        n = [int(a or 0) for a in args[:32].split(b";")] if op else []
+        if reset:
+            on.clear()
+            del kitty[0][:], kitty[1][:]
+        elif private:
+            for m in private.split(b";"):
+                if m in VIEWED:
+                    (on.add if hl == b"h" else on.discard)(m)
+        elif op == b">":
+            keys.append(n[0])
+            del keys[:-32]
+        elif op == b"<":
+            del keys[max(0, len(keys) - (n[0] or 1)):]
+        else:
+            now, how = keys.pop() if keys else 0, n[1] if len(n) > 1 else 1
+            keys.append(n[0] if how == 1 else now | n[0] if how == 2 else now & ~n[0] if how == 3 else now)
+def prelude():
+    keys = kitty[b"1049" in on]
+    return b"".join(b"\x1b[?" + m + b"h" for m in VIEWED if m in on) + (b"\x1b[=%d;1u" % keys[-1] if keys else b"")
 def resize(ws):
     try:
         fcntl.ioctl(master, termios.TIOCSWINSZ, ws)
@@ -838,6 +871,7 @@ def apply(data):
                 resize(target)
             elif len(w) == 2 and w[0] == b"redraw" and re.fullmatch(rb"[0-9a-f]{1,16}", w[1]):
                 redraw, dirty = (w[1].decode(), pos + len(mbuf)), True
+                mbuf.extend(prelude())
                 r, c = struct.unpack("HHHH", target)[:2]
                 resize(struct.pack("HHHH", r, c - 1 if c > 1 else c + 1, 0, 0))
                 bump = time.monotonic() + 0.2
@@ -900,6 +934,7 @@ try:
             out_at = time.monotonic()
             if mirror:
                 mbuf += b
+                modes(b)
             o = memoryview(b)
             try:
                 while o:

@@ -14,7 +14,7 @@ public static class TerminalInput
     private const string Esc = "\u001b";
 
     /// <summary>The bytes for a key press, or null when the key is text (or nothing) and the text input event carries it.</summary>
-    public static string? Encode(Key key, KeyModifiers modifiers, bool appCursor = false)
+    public static string? Encode(Key key, KeyModifiers modifiers, bool appCursor = false, bool extendedKeys = false)
     {
         var shift = (modifiers & KeyModifiers.Shift) != 0;
         var alt = (modifiers & KeyModifiers.Alt) != 0;
@@ -41,7 +41,9 @@ public static class TerminalInput
             case Key.F3: return Ss3('R');
             case Key.F4: return Ss3('S');
             case >= Key.F5 and <= Key.F12: return Tilde(new[] { 15, 17, 18, 19, 20, 21, 23, 24 }[key - Key.F5]);
-            // Shift+Enter and Alt+Enter: ESC CR, which Claude Code and most line editors take as a new line; Ctrl+Enter: LF (Ctrl+J).
+            // Shift+Enter and Alt+Enter: ESC CR, which Claude Code and most line editors take as a new line. Ctrl+Enter: LF, the same as
+            // Ctrl+J, unless the CLI asked to tell them apart (#528): Claude Code sends the message at once on Ctrl+Enter.
+            case Key.Enter when ctrl && extendedKeys: return $"{Esc}[13;{m}u";
             case Key.Enter: return ctrl ? "\n" : shift || alt ? Esc + "\r" : "\r";
             case Key.Tab: return shift ? Esc + "[Z" : prefix + "\t";
             case Key.Back: return ctrl ? prefix + "\b" : prefix + "\u007f";

@@ -288,7 +288,10 @@ def winch(*_):
     os.write(1, b"size %d %d\r\n" % (c, r))
 signal.signal(signal.SIGWINCH, winch)
 tty.setraw(0)
-os.write(1, b"stub-ready\r\n")
+# Modes as Claude Code sets them (once, at its start), one sequence cut in two.
+os.write(1, b"\x1b[?2004h\x1b[?1000;1006h\x1b[?1006l\x1b[>1u\x1b[<u\x1b[>")
+time.sleep(0.2)
+os.write(1, b"5ustub-ready\r\n")
 while True:
     b = os.read(0, 1024)
     if not b:
@@ -406,6 +409,11 @@ while True:
             var redraw = mirror.RedrawStart(token);
             Assert.True(SpinWait.SpinUntil(() => Text(mirror, redraw).Contains("size 119 40\r\nsize 120 40"), 5000), Text(mirror, redraw));
             Assert.Equal((120, 40, false), Size(mirror));
+            // The modes the CLI set before the cut come first (#528): a view that opens late still knows them.
+            Assert.StartsWith("\u001b[?1000h\u001b[?2004h\u001b[=5;1usize 119 40", Text(mirror, redraw));
+            var late = new TerminalEmulator();
+            late.Feed(Text(mirror, redraw));
+            Assert.True(late.ExtendedKeys && late.BracketedPaste && late.MouseMode == 1000 && !late.SgrMouse);
 
             // The tab is closed: its shell gets HUP and the terminal goes away (script, which ignores HUP, stands in for it), so the
             // pseudo-terminal hangs up. Everything under it ends: the shell, script, bs_pty and the CLI.
