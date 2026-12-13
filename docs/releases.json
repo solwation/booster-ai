@@ -1,6 +1,37 @@
 {
   "releases": [
     {
+      "version": "0.100.1",
+      "date": "2026-12-13",
+      "previous": "0.100.0",
+      "summary": {
+        "sv": "Frågan om boost visas som en popup i hörnet och flyttar inte längre raderna i listan.",
+        "en": "The boost question is a popup in the corner and no longer moves the rows in the list."
+      },
+      "features": [
+        {
+          "issue": 527,
+          "title": {
+            "sv": "Frågan om boost är en popup",
+            "en": "The boost question is a popup"
+          },
+          "howto": {
+            "sv": "När en flik är tung och datorn är hårt belastad visas ett kort nere till höger, både över fliklistan och terminalvyn. Klicka på Boosta eller Inte nu, eller kryssa i Slå alltid på boost automatiskt. Frågar flera flikar visas de en i taget. Kräver Windows med WSL.",
+            "en": "When a tab is heavy and the computer is under load, a card appears at the lower right, over both the tab list and the terminal view. Click Boost or Not now, or tick Always turn on boost automatically. When several tabs ask, they show one at a time. Requires Windows with WSL."
+          },
+          "docs": "DETAILS.md#boost",
+          "topic": "boost",
+          "image": {
+            "sv": "releases/0.100.1/boost-popup-sv.png",
+            "en": "releases/0.100.1/boost-popup-en.png"
+          }
+        }
+      ],
+      "changes": [
+        "Show the boost question as a floating card instead of a row at the tab (#527)"
+      ]
+    },
+    {
       "version": "0.100.0",
       "date": "2026-12-13",
       "previous": "0.99.1",

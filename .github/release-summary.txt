@@ -1,21 +1,13 @@
-version: 0.100.0
-previous: v0.99.1
-sv: Ge en tungt arbetande flik en boost när datorn är hårt belastad. Fråga först, automatiskt eller av.
-en: Give a hard-working tab a boost when the computer is under heavy load. Ask first, automatic or off.
-
-feature: 525
-title.sv: Boost för flikar som arbetar hårt
-title.en: Boost for hard-working tabs
-howto.sv: När en flik är tung och datorn är hårt belastad frågar BoosterAI om fliken ska gå före andra. Klicka på Boosta, eller kryssa i Slå alltid på boost automatiskt. Ikonen pulserar och statuspunkten kastar gnistor tills fliken har lugnat sig. Ändra valet under Inställningar → Allmänt → Boost. Kräver Windows med WSL.
-howto.en: When a tab is heavy and the computer is under load, BoosterAI asks if the tab should go ahead of others. Click Boost, or tick Always turn on boost automatically. The icon pulses and the status dot throws sparks until the tab has calmed down. Change the choice in Settings → General → Boost. Requires Windows with WSL.
-image.sv: releases/0.100.0/boost-sv.png
-image.en: releases/0.100.0/boost-en.png
+version: 0.100.1
+previous: v0.100.0
+sv: Frågan om boost visas som en popup i hörnet och flyttar inte längre raderna i listan.
+en: The boost question is a popup in the corner and no longer moves the rows in the list.
+feature: 527
+title.sv: Frågan om boost är en popup
+title.en: The boost question is a popup
+howto.sv: När en flik är tung och datorn är hårt belastad visas ett kort nere till höger, både över fliklistan och terminalvyn. Klicka på Boosta eller Inte nu, eller kryssa i Slå alltid på boost automatiskt. Frågar flera flikar visas de en i taget. Kräver Windows med WSL.
+howto.en: When a tab is heavy and the computer is under load, a card appears at the lower right, over both the tab list and the terminal view. Click Boost or Not now, or tick Always turn on boost automatically. When several tabs ask, they show one at a time. Requires Windows with WSL.
+image.sv: releases/0.100.1/boost-popup-sv.png
+image.en: releases/0.100.1/boost-popup-en.png
 docs: DETAILS.md#boost
 topic: boost
-
-feature: 524
-title.sv: Inga halva breda tecken i terminalen
-title.en: No half wide characters in the terminal
-howto.sv: Emoji och östasiatiska tecken ritas rätt även när ett program skjuter in text mitt i dem. Du behöver inte göra något.
-howto.en: Emoji and East Asian characters are drawn correctly also when a program inserts text inside them. You do not need to do anything.
-docs: DETAILS.md#terminal-view-in-boosterai
