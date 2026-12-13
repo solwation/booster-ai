@@ -322,6 +322,7 @@ public partial class TerminalPaneView : UserControl
         if (_model?.Tab is { } tab) TurnOffRequested?.Invoke(this, tab);
     }
 
+    private void OnToggleBoost(object? sender, RoutedEventArgs e) => _model?.Tab?.ToggleBoost();
     private void OnClear(object? sender, RoutedEventArgs e) => ClickContext(ContextCommand.ClearKind);
     private void OnCompact(object? sender, RoutedEventArgs e) => ClickContext(ContextCommand.CompactKind);
 

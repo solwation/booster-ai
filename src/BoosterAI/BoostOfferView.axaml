@@ -1,0 +1,25 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="using:BoosterAI"
+             x:Class="BoosterAI.BoostOfferView" x:DataType="local:TabViewModel">
+  <!-- The boost question (#525), at a heavy tab on a crowded computer: under its row in the main window and in its pane's header. It
+       takes no focus and covers nothing. The check box makes boosts start by themselves from now on (AppConfig.Boost = auto). -->
+  <WrapPanel Orientation="Horizontal" AutomationProperties.Name="{Binding BoostOfferText}" AutomationProperties.LiveSetting="Polite">
+    <Image Source="avares://BoosterAI/Assets/boosterai-small.png" Width="16" Height="16" VerticalAlignment="Center" Margin="0,2,8,2"
+           AutomationProperties.AccessibilityView="Raw" />
+    <TextBlock Classes="caption" Text="{Binding BoostOfferText}" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,2,12,2" />
+    <CheckBox x:Name="Always" VerticalAlignment="Center" MinHeight="0" Margin="0,2,12,2" ToolTip.Tip="{local:T boost.always.tip}"
+              AutomationProperties.Name="{local:T boost.always}">
+      <TextBlock Classes="caption" Text="{local:T boost.always}" />
+    </CheckBox>
+    <StackPanel Orientation="Horizontal">
+    <Button x:Name="Start" Classes="primary" Padding="10,3" Margin="0,2,6,2" Click="OnStart" IsEnabled="{Binding CanStartBoost}"
+            ToolTip.Tip="{local:T boost.start.tip}" AutomationProperties.Name="{Binding BoostStartName}">
+      <TextBlock Classes="caption" Text="{local:T boost.offer.yes}" Foreground="White" />
+    </Button>
+    <Button x:Name="Decline" Padding="10,3" Margin="0,2" Click="OnDecline" ToolTip.Tip="{local:T boost.offer.no.tip}">
+      <TextBlock Classes="caption" Text="{local:T boost.offer.no}" />
+    </Button>
+    </StackPanel>
+  </WrapPanel>
+</UserControl>

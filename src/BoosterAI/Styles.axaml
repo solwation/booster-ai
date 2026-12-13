@@ -1,5 +1,6 @@
 <Styles xmlns="https://github.com/avaloniaui"
-        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="using:BoosterAI">
   <!-- Shared by the start and settings windows. -->
   <Style Selector="Window">
     <Setter Property="Background" Value="{DynamicResource BackgroundBrush}" />
@@ -309,7 +310,26 @@
       </Animation>
     </Style.Animations>
   </Style>
+  <!-- The boost (#525): the sparks' round on the status dot, and the calm pulse of the BoosterAI icon at the tab's name. -->
+  <Style Selector="local|BoostSparks.boost-sparks.spark">
+    <Style.Animations>
+      <Animation Duration="0:0:1.5" IterationCount="INFINITE">
+        <KeyFrame Cue="0%"><Setter Property="Phase" Value="0" /></KeyFrame>
+        <KeyFrame Cue="100%"><Setter Property="Phase" Value="1" /></KeyFrame>
+      </Animation>
+    </Style.Animations>
+  </Style>
+  <Style Selector="Image.boost-icon.pulse">
+    <Style.Animations>
+      <Animation Duration="0:0:1.5" IterationCount="INFINITE" Easing="SineEaseInOut">
+        <KeyFrame Cue="0%"><Setter Property="ScaleTransform.ScaleX" Value="0.86" /><Setter Property="ScaleTransform.ScaleY" Value="0.86" /><Setter Property="Opacity" Value="0.7" /></KeyFrame>
+        <KeyFrame Cue="50%"><Setter Property="ScaleTransform.ScaleX" Value="1.1" /><Setter Property="ScaleTransform.ScaleY" Value="1.1" /><Setter Property="Opacity" Value="1" /></KeyFrame>
+        <KeyFrame Cue="100%"><Setter Property="ScaleTransform.ScaleX" Value="0.86" /><Setter Property="ScaleTransform.ScaleY" Value="0.86" /><Setter Property="Opacity" Value="0.7" /></KeyFrame>
+      </Animation>
+    </Style.Animations>
+  </Style>
   <Style Selector="Button.status-peek">
+    <Setter Property="ClipToBounds" Value="False" />
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="BorderBrush" Value="Transparent" />
     <Setter Property="BorderThickness" Value="2" />

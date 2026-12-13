@@ -7,7 +7,11 @@ namespace BoosterAI;
 /// <param name="Ticks">utime + stime in clock ticks: the process's own CPU time, without its waited-for children.</param>
 /// <param name="StartTime">Clock ticks after boot when it started (field 22), which tells a reused PID apart.</param>
 /// <param name="RssPages">Resident set size in pages (field 24, the same number as the second field of statm); 0 when the line has no such field.</param>
-public readonly record struct ProcEntry(int PPid, string Name, long Ticks, long StartTime, long RssPages = 0);
+/// <param name="Nice">The priority of its first thread (field 19): 0 is normal, lower is ahead of others (#525).</param>
+public readonly record struct ProcEntry(int PPid, string Name, long Ticks, long StartTime, long RssPages = 0, int Nice = 0);
+
+/// <summary>The whole Linux system's processor time since boot (/proc/stat, #525), in clock ticks over all cores.</summary>
+public readonly record struct MachineCpu(long Busy, long Total, int Cores);
 
 /// <summary>
 /// All processes of the tabs' Linux at one moment (#215): one scan of /proc per status poll, shared by every tab, with
@@ -24,10 +28,14 @@ public sealed class ProcSnapshot
     /// <summary>When the scan began, in clock ticks after boot (/proc/uptime).</summary>
     public long Uptime { get; }
 
+    /// <summary>The whole machine's processor time at the scan (#525); null when /proc/stat could not be read.</summary>
+    public MachineCpu? Machine { get; }
+
     private Dictionary<int, List<int>>? _children;
 
-    public ProcSnapshot(IReadOnlyDictionary<int, ProcEntry> processes, long uptime)
+    public ProcSnapshot(IReadOnlyDictionary<int, ProcEntry> processes, long uptime, MachineCpu? machine = null)
     {
+        Machine = machine;
         Processes = processes;
         Uptime = uptime;
     }
@@ -49,7 +57,29 @@ public sealed class ProcSnapshot
             || L(f[19]) is not { } start) return null;
         // Field 24 (rss, pages) is f[21]: read from the same line, so memory costs no extra file read.
         var rss = f.Length > 21 && L(f[21]) is { } pages and >= 0 ? pages : 0;
-        return new ProcEntry(ppid, stat[(open + 1)..close], utime + stime, start, rss);
+        var nice = L(f[16]) is { } n and >= -20 and <= 19 ? (int)n : 0;
+        return new ProcEntry(ppid, stat[(open + 1)..close], utime + stime, start, rss, nice);
+    }
+
+    /// <summary>/proc/stat's first line (all cores: busy is everything but idle and iowait) and its number of cpuN lines.</summary>
+    public static MachineCpu? ParseMachine(string text)
+    {
+        long busy = 0, total = 0;
+        var cores = 0;
+        foreach (var line in text.Split('\n'))
+        {
+            if (!line.StartsWith("cpu", StringComparison.Ordinal)) break;
+            var f = line.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            if (f[0] != "cpu") { cores++; continue; }
+            // user nice system idle iowait irq softirq steal; guest time is already part of user.
+            for (var i = 1; i < Math.Min(f.Length, 9); i++)
+            {
+                if (!long.TryParse(f[i], CultureInfo.InvariantCulture, out var ticks)) return null;
+                total += ticks;
+                if (i is not (4 or 5)) busy += ticks;
+            }
+        }
+        return cores > 0 && total > 0 ? new MachineCpu(busy, total, cores) : null;
     }
 
     /// <summary>The first number of /proc/uptime (seconds since boot) in clock ticks.</summary>
@@ -83,7 +113,10 @@ public sealed class ProcSnapshot
                 }
                 catch (Exception) { /* ended during the scan */ }
             });
-            return new ProcSnapshot(found, uptime);
+            MachineCpu? machine = null;
+            try { machine = ParseMachine(File.ReadAllText(Path.Combine(proc, "stat"))); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { /* only the boost offer needs it */ }
+            return new ProcSnapshot(found, uptime, machine);
         }
         catch (Exception) { return null; }
     }

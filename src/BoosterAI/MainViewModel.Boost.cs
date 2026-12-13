@@ -1,0 +1,284 @@
+namespace BoosterAI;
+
+/// <summary>
+/// The boost (#525): follows every running tab's load, offers or starts a boost, and keeps the priorities in WSL in step with the
+/// boosted tabs. Everything here runs on the UI thread except the priority change itself (<see cref="SetPriorities"/>).
+/// </summary>
+public sealed partial class MainViewModel
+{
+    private static readonly TimeSpan BoostRepeat = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan BoostExitWait = TimeSpan.FromSeconds(4);
+
+    /// <summary>Sets the priorities (distribution, boosted shells, shells to take back); tests and screenshots replace it.</summary>
+    internal Func<string, IReadOnlyList<BoostShell>, IReadOnlyList<BoostShell>, IReadOnlySet<int>?> SetPriorities { get; set; } = BoostRunner.Run;
+
+    /// <summary>Whether this system can boost at all; the setting and the menu entries are hidden where it cannot.</summary>
+    public bool BoostAvailable { get; internal set; } = BoostRunner.Available;
+
+    internal string BoostFile { get; set; } = ConfigStore.FileNextToConfig(BoostRecord.FileName);
+
+    private readonly Dictionary<TabViewModel, BoostShell> _boosted = [];
+    private readonly HashSet<BoostShell> _boostEnded = [];
+    private string? _boostDistro;
+    private double? _machineBusy;
+    private Task _boostWork = Task.CompletedTask;
+    private bool _boostSyncing, _boostDirty, _boostClosed;
+    private DateTime _boostSynced = DateTime.MinValue;
+
+    /// <summary>The running priority change; tests wait for it.</summary>
+    internal Task BoostTask { get; private set; } = Task.CompletedTask;
+
+    public IReadOnlyList<BoostChoice> BoostChoices { get; } = [.. BoostMode.All.Select(m => new BoostChoice(m))];
+    public string Boost => BoostMode.Normalize(_cfg.Boost);
+
+    public BoostChoice SelectedBoost
+    {
+        get => BoostChoices.First(c => c.Id == Boost);
+        set
+        {
+            if (value is null || value.Id == Boost) return;
+            _cfg.Boost = value.Id;
+            Raise();
+            BoostModeChanged();
+        }
+    }
+
+    /// <summary>Off ends every boost and offer at once; Automatic turns the offers that wait into boosts.</summary>
+    private void BoostModeChanged()
+    {
+        foreach (var tab in Tabs.ToList())
+        {
+            if (Boost == BoostMode.Off) { if (tab.IsBoosted || tab.HasBoostOffer) EndBoost(tab, pause: false); }
+            else if (Boost == BoostMode.Auto && tab.HasBoostOffer) StartBoost(tab);
+        }
+    }
+
+    /// <summary>The machine's load for the poll, smoothed like a tab's CPU share.</summary>
+    private void UpdateMachineLoad(ProcSnapshot? before, ProcSnapshot? now)
+    {
+        if (BoostPolicy.Busy(before?.Machine, now?.Machine) is { } busy)
+            _machineBusy = _machineBusy is { } last ? last + TabCpu.Smoothing * (busy - last) : busy;
+        else if (now is null) _machineBusy = null;
+    }
+
+    /// <summary>One poll's reading of a tab: offers, starts or ends its boost.</summary>
+    private void UpdateBoost(TabViewModel tab, TabState state, TabLog? log, ProcSnapshot? procs, DateTime now)
+    {
+        if (!BoostAvailable) return;
+        BoostShell? shell = state == TabState.Running && log is { Pid: { } pid, StartTime: { } start } ? new(pid, start) : null;
+        tab.BoostShell = shell;
+        if (_boosted.TryGetValue(tab, out var boosted) && (shell != boosted || _boostDistro != _cfg.WslDistro)
+            || shell is null && tab.HasBoostOffer)
+            EndBoost(tab, pause: false);
+        if (shell is null || Boost == BoostMode.Off && !tab.IsBoosted) return;
+
+        tab.BoostCrowded = _machineBusy is { } busy && procs?.Machine is { } machine
+            && BoostPolicy.Crowded(busy, tab.Cpu.Smoothed ?? 0, machine.Cores, tab.BoostCrowded);
+        switch (tab.BoostPolicy.Update(new(BoostPolicy.Heavy(tab.Cpu.Level, tab.Cpu.MemoryHigh), tab.BoostCrowded), now))
+        {
+            case BoostPolicy.Step.Offer when _boosted.Count >= BoostPolicy.MaxTabs: tab.BoostPolicy.Stop(now, pause: false); break;
+            case BoostPolicy.Step.Offer when Boost == BoostMode.Auto: StartBoost(tab); break;
+            case BoostPolicy.Step.Offer: tab.HasBoostOffer = true; break;
+            case BoostPolicy.Step.Withdraw: tab.HasBoostOffer = false; break;
+            case BoostPolicy.Step.End or BoostPolicy.Step.EndLongest: EndBoost(tab, pause: null); break;
+        }
+        // A process that slipped in at the normal priority (its parent had it when it started) gets the boost too.
+        if (tab.IsBoosted && procs is not null && now - _boostSynced >= BoostRepeat
+            && procs.Subtree(shell.Value.Pid).Any(p => procs.Processes[p].Nice == 0)) SyncBoosts();
+        tab.RaiseBoostChoices();
+    }
+
+    /// <summary>For --screenshot --fake-boost: the first working AI tab asks, the next two have a boost.</summary>
+    internal void ShowSampleBoost()
+    {
+        BoostAvailable = true;
+        Raise(nameof(BoostAvailable));
+        var loads = new (CpuLevel Level, double Share, long Memory)[] { (CpuLevel.High, 3.4, 4L << 30), (CpuLevel.High, 2.8, 1L << 30), (CpuLevel.Medium, 1.2, 5L << 30), (CpuLevel.Low, 0.15, 1L << 29) };
+        foreach (var (tab, i) in Tabs.Where(t => t.Enabled && t.IsAi).Take(loads.Length).Select((t, i) => (t, i)))
+        {
+            tab.LaunchedAs = tab.ToConfig(forLaunch: true);
+            tab.SetCpuLevel(loads[i].Level, loads[i].Share, loads[i].Memory, memoryHigh: loads[i].Memory >= TabCpu.MemoryUp);
+            tab.SetState(TabState.Running, null, activity: Activity.Working);
+            tab.BoostShell = new(100 + i, 1);
+            tab.HasBoostOffer = i == 0;
+            tab.IsBoosted = i is 1 or 2;
+            tab.RaiseBoostChoices();
+        }
+    }
+
+    internal bool CanStartBoost(TabViewModel tab) =>
+        BoostAvailable && !_boosted.ContainsKey(tab) && tab.BoostShell is not null && _boosted.Count < BoostPolicy.MaxTabs
+        // Boosts of another distribution are taken back there first.
+        && (_boostDistro == _cfg.WslDistro || _boosted.Count + _boostEnded.Count == 0);
+
+    /// <summary>A tab that is no longer watched (closed, relaunched, removed) loses its boost and its question.</summary>
+    private void EndLostBoosts()
+    {
+        foreach (var tab in Tabs.Concat(_boosted.Keys).Where(t => t.IsBoosted || t.HasBoostOffer || _boosted.ContainsKey(t)).Distinct().ToList())
+            if (tab.TrackId is null || tab.Session is null || !Tabs.Contains(tab)) EndBoost(tab, pause: false);
+        foreach (var tab in Tabs) if (tab.TrackId is null) tab.BoostShell = null;
+    }
+
+    /// <summary>Boosts the tab; <paramref name="always"/> also makes boosts start by themselves from now on (the offer's check box).</summary>
+    internal void StartBoost(TabViewModel tab, bool always = false)
+    {
+        tab.HasBoostOffer = false;
+        if (CanStartBoost(tab) && tab.BoostShell is { } shell)
+        {
+            tab.BoostPolicy.Start(DateTime.UtcNow);
+            _boostDistro = _cfg.WslDistro;
+            _boosted[tab] = shell;
+            _boostEnded.Remove(shell);
+            SyncBoosts();
+            // No room for more: a question that could only be answered with no goes away.
+            if (_boosted.Count >= BoostPolicy.MaxTabs)
+                foreach (var other in Tabs.Where(t => t.HasBoostOffer)) { other.HasBoostOffer = false; other.BoostPolicy.Stop(DateTime.UtcNow, pause: false); }
+        }
+        else tab.BoostPolicy.Stop(DateTime.UtcNow, pause: false);
+        if (always && Boost != BoostMode.Auto)
+        {
+            SelectedBoost = BoostChoices.First(c => c.Id == BoostMode.Auto);
+            Save();
+        }
+        foreach (var t in Tabs) t.RaiseBoostChoices();
+    }
+
+    /// <summary>"Not now": the offer goes and stays away for a while.</summary>
+    internal void DeclineBoost(TabViewModel tab) => EndBoost(tab, pause: true);
+
+    /// <param name="pause">Whether the next offer waits (true: the user said no); null when the policy has decided already.</param>
+    internal void EndBoost(TabViewModel tab, bool? pause)
+    {
+        tab.HasBoostOffer = false;
+        tab.IsBoosted = false;
+        if (pause is { } wait) tab.BoostPolicy.Stop(DateTime.UtcNow, wait);
+        if (_boosted.Remove(tab, out var shell))
+        {
+            _boostEnded.Add(shell);
+            SyncBoosts();
+        }
+        foreach (var t in Tabs) t.RaiseBoostChoices();
+    }
+
+    /// <summary>
+    /// Brings the priorities in WSL in step with <see cref="_boosted"/>, one change at a time; a change asked for meanwhile follows.
+    /// A tab shows its boost only when the script says that its processes have it.
+    /// </summary>
+    private void SyncBoosts()
+    {
+        if (_boostClosed) return;
+        if (_boostSyncing) { _boostDirty = true; return; }
+        if (_boostDistro is not { } distro) return;
+        _boostSyncing = true;
+        _boostDirty = false;
+        _boostSynced = DateTime.UtcNow;
+        var boosted = _boosted.ToDictionary(p => p.Key, p => p.Value);
+        var ended = _boostEnded.ToList();
+        var (file, set) = (BoostFile, SetPriorities);
+        var work = Task.Run(() => ApplyBoosts(file, set, distro, [.. boosted.Values], ended));
+        _boostWork = work;
+        BoostTask = work.ContinueWith(t =>
+        {
+            _boostSyncing = false;
+            if (_disposed || _boostClosed) return;
+            var done = t.IsCompletedSuccessfully ? t.Result : null;
+            if (done is not null) foreach (var shell in ended) _boostEnded.Remove(shell);
+            foreach (var (tab, shell) in boosted)
+            {
+                if (!_boosted.TryGetValue(tab, out var current) || current != shell) continue;
+                if (done?.Contains(shell.Pid) == true) { tab.IsBoosted = true; continue; }
+                EndBoost(tab, pause: true);
+                ShowStatus(Loc.Format("boost.failed", tab.Name.Trim()));
+            }
+            if (_boostDirty) SyncBoosts();
+        }, SynchronizationContext.Current is not null ? TaskScheduler.FromCurrentSynchronizationContext() : TaskScheduler.Default);
+    }
+
+    /// <summary>The record first, then the priorities, and the record away when nothing is boosted any more.</summary>
+    private static IReadOnlySet<int>? ApplyBoosts(string file, Func<string, IReadOnlyList<BoostShell>, IReadOnlyList<BoostShell>, IReadOnlySet<int>?> set,
+        string distro, IReadOnlyList<BoostShell> boosted, IReadOnlyList<BoostShell> ended)
+    {
+        BoostRecord.Write(file, distro, [.. boosted, .. ended]);
+        var done = set(distro, boosted, ended);
+        if (done is not null && boosted.Count == 0) File.Delete(file);
+        return done;
+    }
+
+    /// <summary>At start: a record from a run that ended without taking its boosts back (a crash) is put right in the background.</summary>
+    internal void RecoverBoosts()
+    {
+        if (!BoostAvailable || BoostRecord.Read(BoostFile) is not { } left) return;
+        _boostDistro = left.Distro;
+        _boostEnded.UnionWith(left.Shells);
+        SyncBoosts();
+    }
+
+    /// <summary>At exit: takes every boost back, also when the tabs live on (an update restart). Waits a few seconds at most.</summary>
+    internal void ReleaseBoosts()
+    {
+        if (_boostClosed) return;
+        _boostClosed = true;
+        // The work itself: its continuation needs this thread, which waits here.
+        var running = _boostWork;
+        if (_boostDistro is not { } distro || _boosted.Count == 0 && _boostEnded.Count == 0 && !_boostSyncing) return;
+        List<BoostShell> shells = [.. _boosted.Values, .. _boostEnded];
+        var (file, set) = (BoostFile, SetPriorities);
+        _boosted.Clear();
+        // What does not finish in time stays in the record for the next start.
+        var release = Task.Run(async () =>
+        {
+            try { await running.ConfigureAwait(false); } catch (Exception) { }
+            ApplyBoosts(file, set, distro, [], shells);
+        });
+        try { release.Wait(BoostExitWait); } catch (AggregateException) { }
+    }
+}
+
+public sealed partial class TabViewModel
+{
+    private bool _isBoosted, _hasBoostOffer;
+
+    internal BoostPolicy BoostPolicy { get; } = new();
+    internal BoostShell? BoostShell { get; set; }
+    internal bool BoostCrowded { get; set; }
+
+    /// <summary>The tab's processes run ahead of the others' (#525); shown by its dot's sparks and the pulsing icon at its name.</summary>
+    public bool IsBoosted
+    {
+        get => _isBoosted;
+        internal set
+        {
+            if (!Set(ref _isBoosted, value)) return;
+            Raise(nameof(BoostAnimates));
+            Raise(nameof(StatusActionName));
+            Raise(nameof(StatusTip));
+            RaiseBoostChoices();
+        }
+    }
+
+    /// <summary>The question "Give it a boost?" shows at the tab.</summary>
+    public bool HasBoostOffer { get => _hasBoostOffer; internal set => Set(ref _hasBoostOffer, value); }
+
+    public string BoostOfferText => Loc.Format("boost.offer", Name.Trim());
+    /// <summary>The sparks and the icon move; they stand still with the system's animations off.</summary>
+    public bool BoostAnimates => IsBoosted && SpinAnimates;
+    private string BoostLine => IsBoosted ? "\n" + Loc.Get("boost.status") : "";
+    public string BoostStartName => Loc.Format("boost.start.name", Name.Trim());
+    public string BoostStopName => Loc.Format("boost.stop.name", Name.Trim());
+    public bool BoostOffered => _owner.BoostAvailable;
+    public bool CanStartBoost => _owner.CanStartBoost(this);
+    public bool CanToggleBoost => IsBoosted || CanStartBoost;
+    public string BoostMenu => Loc.Get(IsBoosted ? "boost.stop" : "boost.start");
+
+    internal void RaiseBoostChoices()
+    {
+        Raise(nameof(CanStartBoost));
+        Raise(nameof(CanToggleBoost));
+        Raise(nameof(BoostMenu));
+    }
+
+    internal void StartBoost(bool always = false) => _owner.StartBoost(this, always);
+    internal void DeclineBoost() => _owner.DeclineBoost(this);
+    internal void StopBoost() => _owner.EndBoost(this, pause: true);
+    internal void ToggleBoost() { if (IsBoosted) StopBoost(); else StartBoost(); }
+}

@@ -70,6 +70,10 @@ public partial class MainWindow
     }
 
     /// <summary>The "!" badge (#295): goes to the tab whose permission prompt waits (on a project, the first waiting one).</summary>
+    /// <summary>The boost (#525): the pulsing icon at the tab's name ends it, the row menu starts or ends it.</summary>
+    private void OnStopBoost(object? sender, RoutedEventArgs e) => ((sender as Control)?.DataContext as TabViewModel)?.StopBoost();
+    private void OnToggleBoost(object? sender, RoutedEventArgs e) => ((sender as Control)?.DataContext as TabViewModel)?.ToggleBoost();
+
     private void OnApprovalBadge(object? sender, RoutedEventArgs e)
     {
         if (sender is Button { DataContext: TabViewModel { ApprovalTarget: { } tab } }) GoToApproval(tab);

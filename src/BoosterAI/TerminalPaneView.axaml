@@ -142,6 +142,9 @@
                             Header="{Binding CompactText, FallbackValue=''}" IsEnabled="{Binding CanCompact, FallbackValue=False}" Click="OnCompact"
                             ToolTip.Tip="{Binding CompactTip, FallbackValue=''}" ToolTip.ShowOnDisabled="True" ToolTip.Placement="Left"
                             AutomationProperties.Name="{Binding CompactText, FallbackValue=''}" AutomationProperties.HelpText="{Binding CompactTip, FallbackValue=''}" />
+                  <MenuItem x:Name="BoostItem" Header="{Binding Tab.BoostMenu, FallbackValue=''}" IsEnabled="{Binding Tab.CanToggleBoost, FallbackValue=False}"
+                            IsVisible="{Binding Tab.BoostOffered, FallbackValue=False}" Click="OnToggleBoost"
+                            ToolTip.Tip="{local:T boost.start.tip}" ToolTip.ShowOnDisabled="True" ToolTip.Placement="Left" />
                   <Separator />
                   <!-- #433: Stäng av unticks the tab exactly as its checkbox on the main page does (MainWindow.UntickAsync): same question, same close. -->
                   <MenuItem x:Name="TurnOffItem" Header="{local:T terminal.turnoff}" IsEnabled="{Binding Tab.Enabled, FallbackValue=False}" Click="OnTurnOff"
@@ -202,6 +205,9 @@
                          Text="{Binding AgentStatusText}" MaxLines="1" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
             </Grid>
           </Grid>
+          <!-- The boost question (#525): the same as under the tab's row in the main window. -->
+          <local:BoostOfferView x:Name="BoostOffer" x:DataType="local:TabViewModel" DataContext="{Binding Tab}"
+                                IsVisible="{Binding HasBoostOffer, FallbackValue=False}" />
         </StackPanel>
       </Border>
 

@@ -1,0 +1,332 @@
+using System.Diagnostics;
+using Avalonia.Controls;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
+using BoosterAI;
+using Xunit;
+using Step = BoosterAI.BoostPolicy.Step;
+
+namespace BoosterAI.Tests;
+
+/// <summary>The boost (#525): when it is offered, starts and ends, and that every raised priority is taken back.</summary>
+[Collection(ConfigFileCollection.Name)]
+public sealed class BoostTests : IDisposable
+{
+    private static readonly DateTime T0 = new(2026, 12, 13, 12, 0, 0, DateTimeKind.Utc);
+    private static readonly BoostReading Busy = new(Heavy: true, Crowded: true), Calm = new(false, false);
+    private readonly string _root = Directory.CreateTempSubdirectory("bs-boost").FullName;
+    private readonly string _language = Loc.Language;
+
+    public BoostTests()
+    {
+        ConfigStore.UseFile(Path.Combine(_root, "config.json"));
+        Loc.Use("sv");
+    }
+
+    public void Dispose()
+    {
+        Loc.Use(_language);
+        TestFolder.Delete(_root);
+    }
+
+    private static DateTime At(double seconds) => T0.AddSeconds(seconds);
+
+    /// <summary>Polls every two seconds and returns the steps other than None with their times.</summary>
+    private static List<(double At, Step Step)> Run(BoostPolicy policy, double from, double to, BoostReading reading)
+    {
+        var steps = new List<(double, Step)>();
+        for (var t = from; t <= to; t += 2) if (policy.Update(reading, At(t)) is var step and not Step.None) steps.Add((t, step));
+        return steps;
+    }
+
+    [Fact]
+    public void AnOfferNeedsAHeavyTabOnACrowdedMachineForAWhile()
+    {
+        Assert.Equal([(20, Step.Offer)], Run(new(), 0, 40, Busy));
+        Assert.Empty(Run(new(), 0, 600, new(true, false)));
+        Assert.Empty(Run(new(), 0, 600, new(false, true)));
+        var policy = new BoostPolicy();
+        Assert.Empty(Run(policy, 0, 18, Busy));
+        Assert.Empty(Run(policy, 20, 20, Calm)); // a pause starts the count over
+        Assert.Equal([(42, Step.Offer)], Run(policy, 22, 60, Busy));
+    }
+
+    [Fact]
+    public void ABoostEndsWhenTheTabHasBeenCalmForAWhile()
+    {
+        var policy = new BoostPolicy();
+        policy.Start(At(0));
+        Assert.Empty(Run(policy, 0, 100, Busy));
+        Assert.Empty(Run(policy, 102, 140, Calm));
+        Assert.Empty(Run(policy, 142, 142, new(true, false))); // works on, so it keeps the boost also when the others are done
+        Assert.Equal([(190, Step.End)], Run(policy, 144, 200, Calm));
+        Assert.False(policy.Boosting);
+        Assert.Equal([(222, Step.Offer)], Run(policy, 202, 230, Busy));
+    }
+
+    [Fact]
+    public void ABoostThatNeverCalmsDownEndsAndWaits()
+    {
+        var policy = new BoostPolicy();
+        policy.Start(At(0));
+        Assert.Equal([(1800, Step.EndLongest)], Run(policy, 0, 1800 + 1798, Busy));
+    }
+
+    [Fact]
+    public void NotNowKeepsTheNextOfferAway()
+    {
+        var policy = new BoostPolicy();
+        Run(policy, 0, 20, Busy);
+        policy.Stop(At(20), pause: true);
+        Assert.Empty(Run(policy, 22, 1818, Busy));
+        Assert.Equal([(1840, Step.Offer)], Run(policy, 1820, 1900, Busy));
+    }
+
+    [Fact]
+    public void AnUnansweredOfferGoesWhenTheTabCalmsDown()
+    {
+        var policy = new BoostPolicy();
+        Run(policy, 0, 20, Busy);
+        Assert.Equal([(68, Step.Withdraw)], Run(policy, 22, 22, Calm).Concat(Run(policy, 24, 80, Calm)));
+    }
+
+    [Theory]
+    [InlineData(CpuLevel.High, false, true)]
+    [InlineData(CpuLevel.Medium, true, true)]
+    [InlineData(CpuLevel.Medium, false, false)]
+    [InlineData(CpuLevel.Low, true, false)]
+    [InlineData(null, true, false)]
+    public void HeavyIsManyCoresOrABusyCoreWithMuchMemory(CpuLevel? level, bool memoryHigh, bool heavy) =>
+        Assert.Equal(heavy, BoostPolicy.Heavy(level, memoryHigh));
+
+    [Theory]
+    [InlineData(0.9, 2, 8, false, true)]
+    [InlineData(0.7, 2, 8, false, false)]
+    [InlineData(0.7, 2, 8, true, true)] // hysteresis
+    [InlineData(0.95, 7.5, 8, false, false)] // alone: nobody to go ahead of
+    public void CrowdedNeedsOthersToCompeteWith(double busy, double tab, int cores, bool current, bool crowded) =>
+        Assert.Equal(crowded, BoostPolicy.Crowded(busy, tab, cores, current));
+
+    [Fact]
+    public void TheMachinesLoadIsReadFromProcStat()
+    {
+        var before = ProcSnapshot.ParseMachine("cpu  100 0 50 800 50 0 0 0 0 0\ncpu0 1 1\ncpu1 1 1\nintr 5\n")!.Value;
+        Assert.Equal(new MachineCpu(150, 1000, 2), before);
+        Assert.Equal(0.75, BoostPolicy.Busy(before, new MachineCpu(300, 1200, 2)));
+        Assert.Null(BoostPolicy.Busy(null, before));
+        Assert.Null(BoostPolicy.Busy(before, before));
+        Assert.Null(ProcSnapshot.ParseMachine("garbage"));
+    }
+
+    [Fact]
+    public void TheRecordRoundTripsAndIgnoresGarbage()
+    {
+        var file = Path.Combine(_root, "record");
+        Assert.Null(BoostRecord.Read(file));
+        BoostRecord.Write(file, "Ubuntu", [new(12, 34), new(56, 78)]);
+        File.AppendAllText(file, "\nx:y\n-5:3\n1:1\n");
+        var read = BoostRecord.Read(file)!.Value;
+        Assert.Equal("Ubuntu", read.Distro);
+        Assert.Equal([new(12, 34), new(56, 78)], read.Shells);
+    }
+
+    [Fact]
+    public void TheScriptRunsAsRootWithNumbersOnly()
+    {
+        var args = BoostRunner.WslArguments("Ubuntu", BoostRunner.Arguments([new(12, 34)], [new(56, 78)]));
+        Assert.Equal(["-d", "Ubuntu", "-u", "root", "--exec", "/usr/bin/python3", "-I", "-c"], args[..8]);
+        Assert.Equal(["+12:34", "-56:78"], args[9..]);
+        // Windows limits a command line to 32767 characters.
+        Assert.True(args.Sum(a => a.Length + 3) < 16000);
+        Assert.Equal(new HashSet<int> { 12 }, BoostRunner.Parse("wsl: note\nBOOSTERAI_BOOST={\"boosted\": [12], \"raised\": 3, \"lowered\": 0}\n"));
+        Assert.Null(BoostRunner.Parse("no answer"));
+        Assert.Null(BoostRunner.Parse("BOOSTERAI_BOOST={"));
+    }
+
+    // ---- The view model, with the priority change replaced ----
+
+    private sealed class Priorities
+    {
+        public List<(string Distro, BoostShell[] Boosted, BoostShell[] Ended, bool Recorded)> Calls { get; } = [];
+        public bool Works { get; set; } = true;
+        public required string File { get; init; }
+        public IReadOnlySet<int>? Set(string distro, IReadOnlyList<BoostShell> boosted, IReadOnlyList<BoostShell> ended)
+        {
+            lock (Calls) Calls.Add((distro, [.. boosted], [.. ended], System.IO.File.Exists(File)));
+            return Works ? boosted.Select(s => s.Pid).ToHashSet() : null;
+        }
+    }
+
+    private (MainViewModel Vm, Priorities Priorities) Session(string mode = BoostMode.Suggest)
+    {
+        var vm = new MainViewModel(new AppConfig
+        {
+            Boost = mode,
+            Tabs = [.. new[] { "Atlas", "Boreal", "Cirrus" }.Select(n => new TabConfig { Name = n, Directory = "/srv/" + n, Enabled = true })],
+        });
+        var priorities = new Priorities { File = Path.Combine(_root, "boost-active") };
+        vm.BoostAvailable = true;
+        vm.BoostFile = priorities.File;
+        vm.SetPriorities = priorities.Set;
+        for (var i = 0; i < 3; i++)
+        {
+            vm.Tabs[i].Track = new TabTrack("/s/tab-lib.sh", "/s", "tab" + i);
+            vm.Tabs[i].BoostShell = new(100 + i, 7);
+        }
+        return (vm, priorities);
+    }
+
+    private static void Settle(MainViewModel vm)
+    {
+        var clock = Stopwatch.StartNew();
+        do { Dispatcher.UIThread.RunJobs(); Thread.Sleep(5); }
+        while ((!vm.BoostTask.IsCompleted || clock.ElapsedMilliseconds < 30) && clock.ElapsedMilliseconds < 5000);
+        Dispatcher.UIThread.RunJobs();
+    }
+
+    [Fact]
+    public void ABoostIsRecordedFirstShownWhenSetAndTakenBack() => UiSession.Run(() =>
+    {
+        var (vm, priorities) = Session();
+        var tab = vm.Tabs[0];
+        tab.HasBoostOffer = true;
+        tab.StartBoost();
+        Assert.False(tab.IsBoosted); // not before the priorities are set
+        Settle(vm);
+        Assert.True(tab.IsBoosted);
+        Assert.False(tab.HasBoostOffer);
+        Assert.Contains("Boost är på", tab.StatusTip);
+        tab.StopBoost();
+        Assert.False(tab.IsBoosted);
+        Settle(vm);
+        Assert.Equal(2, priorities.Calls.Count);
+        Assert.True(priorities.Calls[0].Recorded);
+        Assert.Equal([new(100, 7)], priorities.Calls[0].Boosted);
+        Assert.Empty(priorities.Calls[1].Boosted);
+        Assert.Equal([new(100, 7)], priorities.Calls[1].Ended);
+        Assert.False(File.Exists(priorities.File));
+        Assert.Equal(BoostMode.Suggest, vm.Boost);
+    });
+
+    [Fact]
+    public void TheCheckBoxMakesBoostsStartByThemselvesFromNowOn() => UiSession.Run(() =>
+    {
+        var (vm, _) = Session();
+        foreach (var tab in vm.Tabs.Take(2)) tab.HasBoostOffer = true;
+        var view = new BoostOfferView { DataContext = vm.Tabs[0] };
+        var window = new Window { Content = view };
+        window.Show();
+        Dispatcher.UIThread.RunJobs();
+        Assert.Contains("Atlas", vm.Tabs[0].BoostOfferText);
+        view.FindControl<CheckBox>("Always")!.IsChecked = true;
+        view.FindControl<Button>("Start")!.RaiseEvent(new(Button.ClickEvent));
+        Settle(vm);
+        Assert.Equal(BoostMode.Auto, vm.Boost);
+        Assert.Equal(BoostMode.Auto, ConfigStore.Load().Boost);
+        Assert.True(vm.Tabs[0].IsBoosted);
+        Assert.True(vm.Tabs[1].IsBoosted); // its question is answered too
+        window.Close();
+    });
+
+    [Fact]
+    public void AtMostTwoTabsAreBoosted() => UiSession.Run(() =>
+    {
+        var (vm, _) = Session();
+        vm.Tabs[2].HasBoostOffer = true;
+        foreach (var tab in vm.Tabs) tab.StartBoost();
+        Settle(vm);
+        Assert.Equal([true, true, false], vm.Tabs.Select(t => t.IsBoosted));
+        Assert.False(vm.Tabs[2].HasBoostOffer);
+        Assert.False(vm.Tabs[2].CanToggleBoost);
+        Assert.True(vm.Tabs[0].CanToggleBoost);
+        vm.Tabs[0].StopBoost();
+        Assert.True(vm.Tabs[2].CanStartBoost);
+        Settle(vm);
+    });
+
+    [Fact]
+    public void AFailedBoostIsNotShownAsOne() => UiSession.Run(() =>
+    {
+        var (vm, priorities) = Session();
+        priorities.Works = false;
+        vm.Tabs[0].StartBoost();
+        Settle(vm);
+        Assert.False(vm.Tabs[0].IsBoosted);
+        Assert.Contains("Atlas", vm.Status);
+        Assert.True(File.Exists(priorities.File)); // nothing confirmed that the priorities are back
+    });
+
+    [Fact]
+    public void TurningItOffTakesEveryBoostBack() => UiSession.Run(() =>
+    {
+        var (vm, priorities) = Session(BoostMode.Auto);
+        vm.Tabs[0].StartBoost();
+        Settle(vm);
+        vm.Tabs[1].HasBoostOffer = true;
+        vm.SelectedBoost = vm.BoostChoices[0];
+        Settle(vm);
+        Assert.DoesNotContain(vm.Tabs, t => t.IsBoosted || t.HasBoostOffer);
+        Assert.Empty(priorities.Calls[^1].Boosted);
+        Assert.False(File.Exists(priorities.File));
+    });
+
+    [Fact]
+    public void AClosedTabLosesItsBoost() => UiSession.Run(() =>
+    {
+        var (vm, priorities) = Session();
+        vm.Tabs[0].StartBoost();
+        Settle(vm);
+        vm.Tabs[0].Track = null;
+        vm.Poll();
+        Settle(vm);
+        Assert.False(vm.Tabs[0].IsBoosted);
+        Assert.Equal([new(100, 7)], priorities.Calls[^1].Ended);
+    });
+
+    [Fact]
+    public void ExitTakesBoostsBackAndTheNextStartWhatACrashLeft() => UiSession.Run(() =>
+    {
+        var (vm, priorities) = Session();
+        vm.Tabs[0].StartBoost();
+        vm.ReleaseBoosts(); // while the first change still runs: must not wait for its continuation on this thread
+        Assert.Equal([new(100, 7)], priorities.Calls[^1].Ended);
+        Assert.False(File.Exists(priorities.File));
+
+        BoostRecord.Write(priorities.File, "Debian", [new(55, 9)]);
+        var (next, after) = Session();
+        next.RecoverBoosts();
+        Settle(next);
+        Assert.Equal("Debian", Assert.Single(after.Calls).Distro);
+        Assert.Equal([new(55, 9)], after.Calls[0].Ended);
+        Assert.False(File.Exists(priorities.File));
+    });
+
+    [Fact]
+    public void TheDotThrowsSparksOnlyDuringABoost() => UiSession.Run(() =>
+    {
+        var (vm, _) = Session();
+        var view = new StatusDotView { DataContext = vm.Tabs[0] };
+        var window = new Window { Content = view };
+        window.Show();
+        Dispatcher.UIThread.RunJobs();
+        var sparks = view.GetVisualDescendants().OfType<BoostSparks>().Single();
+        Assert.False(sparks.IsVisible);
+        var size = view.Bounds.Size;
+        TabViewModel.SpinAnimatesOverride = false;
+        try
+        {
+            vm.Tabs[0].IsBoosted = true;
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(sparks.IsVisible);
+            Assert.NotNull(sparks.Brush);
+            Assert.Equal(size, view.Bounds.Size);
+            Assert.DoesNotContain("spark", sparks.Classes); // animations off: the sparks stand still
+            Assert.Equal(BoostSparks.Rest, sparks.Phase);
+            TabViewModel.SpinAnimatesOverride = true;
+            vm.Tabs[0].RaiseStatusSpins();
+            Assert.Contains("spark", sparks.Classes);
+        }
+        finally { TabViewModel.SpinAnimatesOverride = null; }
+        window.Close();
+    });
+}

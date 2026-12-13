@@ -1,0 +1,189 @@
+using System.Globalization;
+using System.Text;
+using System.Text.Json;
+
+namespace BoosterAI;
+
+/// <summary>The setting (AppConfig.Boost, #525): never, offer it on a heavy tab, or start it without asking.</summary>
+public static class BoostMode
+{
+    public const string Off = "off", Suggest = "suggest", Auto = "auto";
+    public static readonly string[] All = [Off, Suggest, Auto];
+
+    /// <summary>An unknown or missing value reads as <see cref="Suggest"/>, the default.</summary>
+    public static string Normalize(string? mode) => mode is Off or Auto ? mode : Suggest;
+}
+
+/// <summary>One entry of the Boost setting.</summary>
+public sealed record BoostChoice(string Id)
+{
+    public string Label => Loc.Get("boost.mode." + Id);
+}
+
+/// <summary>One poll's view of a running tab for the boost (#525).</summary>
+/// <param name="Heavy">The tab's processes work hard: see <see cref="BoostPolicy.Heavy"/>.</param>
+/// <param name="Crowded">Processor time is short and others than this tab use it too: see <see cref="BoostPolicy.Crowded"/>.</param>
+internal readonly record struct BoostReading(bool Heavy, bool Crowded);
+
+/// <summary>
+/// When a boost is offered, starts and ends (#525). A higher priority only helps while processes compete, so an offer needs both a
+/// heavy tab and a crowded machine, for a while; a boost ends when the tab has been calm for a while, not at its first quiet poll.
+/// One per tab; pure, the caller supplies the clock.
+/// </summary>
+internal sealed class BoostPolicy
+{
+    /// <summary>How long the tab must be heavy on a crowded machine before the offer.</summary>
+    public static readonly TimeSpan OfferAfter = TimeSpan.FromSeconds(20);
+    /// <summary>How long the tab must be calm before its boost (or an unanswered offer) ends.</summary>
+    public static readonly TimeSpan CalmAfter = TimeSpan.FromSeconds(45);
+    /// <summary>The longest a boost lasts: a tab that never calms down does not keep its lead for ever.</summary>
+    public static readonly TimeSpan Longest = TimeSpan.FromMinutes(30);
+    /// <summary>No new offer for this long after "Not now", a boost the user stopped, or one that failed or ran its full time.</summary>
+    public static readonly TimeSpan Pause = TimeSpan.FromMinutes(30);
+    /// <summary>At most this many tabs at once: when everyone goes first, no one does.</summary>
+    public const int MaxTabs = 2;
+    /// <summary>The machine's busy share from which it is crowded, and below which it no longer is.</summary>
+    public const double CrowdedUp = 0.75, CrowdedDown = 0.60;
+    /// <summary>The share of the machine that others than the tab must use: alone, it already has all it can get.</summary>
+    public const double OthersAtLeast = 0.10;
+
+    internal enum Step { None, Offer, Withdraw, End, EndLongest }
+
+    private DateTime? _heavySince, _calmSince, _startedAt;
+    private DateTime _pausedUntil = DateTime.MinValue;
+    private bool _offered;
+
+    public bool Boosting => _startedAt is not null;
+
+    /// <summary>Several cores (High), or a busy core together with a lot of memory.</summary>
+    public static bool Heavy(CpuLevel? level, bool memoryHigh) => level == CpuLevel.High || level == CpuLevel.Medium && memoryHigh;
+
+    /// <param name="busy">The machine's smoothed busy share (0 to 1).</param>
+    /// <param name="tabShare">The tab's share of one core.</param>
+    public static bool Crowded(double busy, double tabShare, int cores, bool current) =>
+        busy >= (current ? CrowdedDown : CrowdedUp) && busy - tabShare / Math.Max(1, cores) >= OthersAtLeast;
+
+    /// <summary>The machine's busy share between two scans; null without two readings.</summary>
+    public static double? Busy(MachineCpu? before, MachineCpu? now) =>
+        before is { } b && now is { } n && n.Total > b.Total ? Math.Clamp((n.Busy - b.Busy) / (double)(n.Total - b.Total), 0, 1) : null;
+
+    public Step Update(BoostReading reading, DateTime now)
+    {
+        _calmSince = reading.Heavy ? null : _calmSince ?? now;
+        var calm = _calmSince is { } calmSince && now - calmSince >= CalmAfter;
+        if (_startedAt is { } started)
+        {
+            if (now - started >= Longest) { Stop(now, pause: true); return Step.EndLongest; }
+            if (calm) { Stop(now, pause: false); return Step.End; }
+            return Step.None;
+        }
+        if (_offered)
+        {
+            if (!calm) return Step.None;
+            Reset();
+            return Step.Withdraw;
+        }
+        if (!reading.Heavy || !reading.Crowded || now < _pausedUntil) { _heavySince = null; return Step.None; }
+        _heavySince ??= now;
+        if (now - _heavySince < OfferAfter) return Step.None;
+        _offered = true;
+        return Step.Offer;
+    }
+
+    public void Start(DateTime now)
+    {
+        (_startedAt, _offered, _heavySince, _calmSince) = (now, false, null, null);
+    }
+
+    /// <summary>The boost or the offer ended; <paramref name="pause"/> keeps the next offer away for <see cref="Pause"/>.</summary>
+    public void Stop(DateTime now, bool pause)
+    {
+        Reset();
+        if (pause) _pausedUntil = now + Pause;
+    }
+
+    private void Reset() => (_startedAt, _offered, _heavySince, _calmSince) = (null, false, null, null);
+}
+
+/// <summary>A tab's shell as the boost names it: its PID and start time, so a reused PID is never touched.</summary>
+internal readonly record struct BoostShell(int Pid, long StartTime)
+{
+    public override string ToString() => string.Create(CultureInfo.InvariantCulture, $"{Pid}:{StartTime}");
+
+    public static BoostShell? Parse(string text) =>
+        text.Split(':') is [var pid, var start] && int.TryParse(pid, NumberStyles.None, CultureInfo.InvariantCulture, out var p) && p > 1
+        && long.TryParse(start, NumberStyles.None, CultureInfo.InvariantCulture, out var s) ? new(p, s) : null;
+}
+
+/// <summary>
+/// Sets the priorities (#525, Resources/boost.py). Raising one needs root, which WSL gives without a password (<c>wsl -u root</c>);
+/// a Linux desktop does not, so the boost is offered on Windows only. The script is fixed and its arguments are numbers.
+/// </summary>
+internal static class BoostRunner
+{
+    internal const string Marker = "BOOSTERAI_BOOST=";
+    private static readonly TimeSpan Limit = TimeSpan.FromSeconds(15);
+
+    public static bool Available => OperatingSystem.IsWindows();
+
+    internal static string[] Arguments(IEnumerable<BoostShell> boosted, IEnumerable<BoostShell> ended) =>
+        [.. boosted.Select(s => "+" + s), .. ended.Select(s => "-" + s)];
+
+    internal static string Script()
+    {
+        using var resource = typeof(BoostRunner).Assembly.GetManifestResourceStream("boost.py")!;
+        using var reader = new StreamReader(resource);
+        return reader.ReadToEnd();
+    }
+
+    internal static string[] WslArguments(string distro, string[] arguments)
+    {
+        // Base64 keeps the multiline script out of Windows quoting, as for the pane shell.
+        var code = Convert.ToBase64String(Encoding.UTF8.GetBytes(Script()));
+        return ["-d", distro, "-u", "root", "--exec", "/usr/bin/python3", "-I", "-c", $"exec(__import__('base64').b64decode('{code}'))", .. arguments];
+    }
+
+    /// <summary>The shells whose trees now have the boost; null when the priorities could not be set. Blocking: call it off the UI thread.</summary>
+    public static IReadOnlySet<int>? Run(string distro, IReadOnlyList<BoostShell> boosted, IReadOnlyList<BoostShell> ended)
+    {
+        if (!Available) return null;
+        var (started, code, output) = Prerequisites.Run(
+            Prerequisites.Hidden(Path.Combine(Environment.SystemDirectory, "wsl.exe"), WslArguments(distro, Arguments(boosted, ended))), Limit);
+        return started && code == 0 ? Parse(output) : null;
+    }
+
+    internal static IReadOnlySet<int>? Parse(string? output)
+    {
+        var line = (output ?? "").Split('\n').Select(l => l.Trim()).LastOrDefault(l => l.StartsWith(Marker, StringComparison.Ordinal));
+        if (line is null) return null;
+        try
+        {
+            using var doc = JsonDocument.Parse(line[Marker.Length..]);
+            return doc.RootElement.GetProperty("boosted").EnumerateArray().Select(e => e.GetInt32()).ToHashSet();
+        }
+        catch (Exception e) when (e is JsonException or KeyNotFoundException or InvalidOperationException or FormatException) { return null; }
+    }
+}
+
+/// <summary>
+/// The boosted shells on disk (#525, boost-active next to config.json): written before a priority is raised and removed when every
+/// boost has been taken back, so the next start can put right what a crash left.
+/// </summary>
+internal static class BoostRecord
+{
+    public const string FileName = "boost-active";
+
+    public static void Write(string file, string distro, IEnumerable<BoostShell> shells) =>
+        File.WriteAllText(file, string.Join('\n', shells.Select(s => s.ToString()).Prepend(distro)));
+
+    public static (string Distro, IReadOnlyList<BoostShell> Shells)? Read(string file)
+    {
+        try
+        {
+            if (!File.Exists(file)) return null;
+            var lines = File.ReadAllText(file).Split('\n');
+            return lines[0].Length == 0 ? null : (lines[0], [.. lines.Skip(1).Select(BoostShell.Parse).OfType<BoostShell>()]);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
+    }
+}

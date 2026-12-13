@@ -1311,7 +1311,7 @@ public sealed partial class TabViewModel : Observable
     internal static bool? SpinAnimatesOverride { get; set; }
 
     /// <summary>For --anim-time: the screenshot starts the arcs turning at a known moment.</summary>
-    internal void RaiseStatusSpins() => Raise(nameof(StatusSpins));
+    internal void RaiseStatusSpins() { Raise(nameof(StatusSpins)); Raise(nameof(BoostAnimates)); }
 
     private bool ShowStatusRemaining => _closeProgress is null && (Restarting || _state switch
     {
@@ -1341,7 +1341,7 @@ public sealed partial class TabViewModel : Observable
     /// <summary>The status tooltip: what Watching means and when the last turn ended; otherwise the status itself. A save notice (#275) adds its line.</summary>
     public string StatusTip => StatusTipWithoutResources
         + (PeekLoad is { Length: > 0 } load && !Restarting && !AwaitingApproval ? "\n" + load : "");
-    private string StatusTipWithoutResources => SaveNoticeLine is { Length: > 0 } notice ? BaseStatusTip + "\n" + notice : BaseStatusTip;
+    private string StatusTipWithoutResources => SaveNoticeLine is { Length: > 0 } notice ? BaseStatusTip + BoostLine + "\n" + notice : BaseStatusTip + BoostLine;
     private string BaseStatusTip => Restarting ? Loc.Get("tabstate.restarting.tip") : AwaitingApproval
         ? ApprovalDetail + "\n" + Loc.Get(CanShowTerminal ? "approval.badge.go" : "approval.badge.peek")
         : _state is TabState.Running && Activity == Activity.Watching && _watchingSince is { } since
@@ -2397,7 +2397,7 @@ public sealed partial class MainViewModel : Observable, IDisposable
         foreach (var editor in _compactEditors.Values) editor.UpdateSettings(_cfg.AutoCompactSettings);
         RefreshCompactMode();
         foreach (var name in new[] { nameof(WslDistro), nameof(LinuxTerminal), nameof(ProjectSearchRoot), nameof(CanResetProjectSearchRoot), nameof(Theme), nameof(SelectedTheme), nameof(SelectedLanguage),
-            nameof(SelectedAppearance), nameof(SelectedAfterLaunch), nameof(SelectedHandoff), nameof(MinimizeToTray), nameof(Notifications), nameof(ApprovalNotifications), nameof(SoundEffects), nameof(QuotaWarn), nameof(QuotaWarnUsedPercent), nameof(QuotaSaveNotice), nameof(QuotaSaveNoticeUsedPercent), nameof(AutoModelSwitch), nameof(SelectedCurrency), nameof(CurrencyRateText), nameof(HasCurrencyRateText), nameof(CurrencyNoRate), nameof(SelectedZoom), nameof(AutoUpdateClis), nameof(ShowTabLogo), nameof(ShowModelGauges), nameof(HasModelGauges), nameof(MainZoomAuto), nameof(TabStatusChannel), nameof(AutoClearIdle), nameof(AutoClearMinutes), nameof(CheckForUpdates), nameof(ShowWsl), nameof(TerminalsHidden), nameof(TerminalPaneTabs) })
+            nameof(SelectedAppearance), nameof(SelectedAfterLaunch), nameof(SelectedHandoff), nameof(SelectedBoost), nameof(MinimizeToTray), nameof(Notifications), nameof(ApprovalNotifications), nameof(SoundEffects), nameof(QuotaWarn), nameof(QuotaWarnUsedPercent), nameof(QuotaSaveNotice), nameof(QuotaSaveNoticeUsedPercent), nameof(AutoModelSwitch), nameof(SelectedCurrency), nameof(CurrencyRateText), nameof(HasCurrencyRateText), nameof(CurrencyNoRate), nameof(SelectedZoom), nameof(AutoUpdateClis), nameof(ShowTabLogo), nameof(ShowModelGauges), nameof(HasModelGauges), nameof(MainZoomAuto), nameof(TabStatusChannel), nameof(AutoClearIdle), nameof(AutoClearMinutes), nameof(CheckForUpdates), nameof(ShowWsl), nameof(TerminalsHidden), nameof(TerminalPaneTabs) })
             Raise(name);
         foreach (var t in Tabs) t.RaiseColor();
         ClaudeAdvisorChanged();
@@ -3301,6 +3301,7 @@ public sealed partial class MainViewModel : Observable, IDisposable
         var watched = Tabs.Where(t => t.TrackId is not null && t.Session is not null)
             .Select(t => (Row: t, Id: t.TrackId!, t.LaunchedAt, Session: t.Session!, Name: t.Name)).ToList();
         if (watched.Count == 0) foreach (var tab in Tabs) tab.SetFocused(false);
+        EndLostBoosts();
         if (_polling || watched.Count == 0)
         {
             ResourceHistoryTick?.Invoke(DateTime.UtcNow);
@@ -3366,6 +3367,7 @@ public sealed partial class MainViewModel : Observable, IDisposable
                 return;
             }
             var (results, settings, measuredAt, procs, gpu, cpu, channels) = t.Result;
+            UpdateMachineLoad(_procs, procs);
             _procs = procs;
             _gpu = gpu;
             // The archive uses the counter's whole-WSL value. The status indicator still uses its tab-device heuristic.
@@ -3392,6 +3394,7 @@ public sealed partial class MainViewModel : Observable, IDisposable
                 ClearRowError(row, state, log);
                 var changed = row.SetState(state, rc, denied, activity, activity == Activity.Watching ? watchingSince : null, AutoClear.ClearedAt(log));
                 if (changed || row.Activity != previousActivity) anyActivityChanged = true;
+                UpdateBoost(row, state, log, procs, pollNow);
                 row.RefreshInputState(log, lastOutput);
                 RequestAutoClear(row, id, state, log, lastOutput);
                 SendContextWhenIdle(row, state, activity, log);

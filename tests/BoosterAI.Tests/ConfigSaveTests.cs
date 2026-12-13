@@ -83,7 +83,7 @@ public class ConfigMergeTests
         var baseline = new AppConfig();
         var disk = new AppConfig
         {
-            WslDistro = "Debian", LinuxTerminal = "kitty", ColorTheme = "Other", Language = "en", AppTheme = "dark",
+            WslDistro = "Debian", Boost = BoostMode.Auto, LinuxTerminal = "kitty", ColorTheme = "Other", Language = "en", AppTheme = "dark",
             AfterLaunch = "close", MinimizeToTray = false, Notifications = false, ApprovalNotifications = false, SoundEffects = false, QuotaWarn = false, QuotaWarnPercent = 9, QuotaWarnUsedPercent = 91, QuotaSaveNotice = false, QuotaSaveNoticePercent = 3, QuotaSaveNoticeUsedPercent = 97, AutoModelSwitch = true, ContextHandoff = "never", Currency = "SEK", ClaudeAdvisor = "fable", ZoomPercent = 80, MainZoomPercent = 150, MainZoomAuto = false, HideUnchecked = true, ShowWsl = true, TerminalLayout = TerminalLayout.Grid2x2Id, TerminalPaneTabs = ["tab-a", "tab-b"], AutoUpdateClis = false, ShowTabLogo = false, ShowModelGauges = false, TabStatusChannel = false, CheckForUpdates = false,
             AutoClearIdle = true, AutoClearMinutes = 10, AutoCompactMode = AutoCompactPolicy.Auto,
             SkippedVersion = "9.9.9", LastUpdateCheck = new DateTime(2026, 10, 29, 9, 18, 39, DateTimeKind.Utc),

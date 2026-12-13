@@ -51,7 +51,7 @@ public sealed class AgentStatusExpandTests : IDisposable
     private static void HideStatus(MainViewModel vm, TabViewModel tab) => vm.UpdateChannel(tab, TabChannelState.Empty);
 
     private static ExpandPanel Block(Window window, TabViewModel tab) =>
-        window.GetVisualDescendants().OfType<ExpandPanel>().Single(p => p.DataContext == tab);
+        window.GetVisualDescendants().OfType<ExpandPanel>().Single(p => p.DataContext == tab && p.Classes.Contains("agent-status-expand"));
 
     private static Border Segment(Window window, TabViewModel tab) =>
         window.GetVisualDescendants().OfType<Border>().Single(b => b.Classes.Contains("segment") && b.DataContext == tab);

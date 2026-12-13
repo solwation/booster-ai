@@ -345,6 +345,8 @@
                     <MenuItem Header="{local:T row.menu.show}" Click="OnShowTerminal" IsEnabled="{Binding CanShowTerminal}" IsVisible="{x:Static local:TabViewModel.ShowTerminalOffered}" />
                     <MenuItem Header="{local:T row.menu.start}" Click="OnStartTab" IsEnabled="{Binding CanStart}" />
                     <MenuItem Header="{local:T row.menu.restart}" Click="OnRestart" IsEnabled="{Binding CanRestart}" />
+                    <MenuItem Header="{Binding BoostMenu}" Click="OnToggleBoost" IsEnabled="{Binding CanToggleBoost}" IsVisible="{Binding BoostOffered}"
+                              ToolTip.Tip="{local:T boost.start.tip}" ToolTip.ShowOnDisabled="True" />
                     <Separator />
                     <MenuItem Header="{x:Static local:TabViewModel.OpenFolderName}" Click="OnOpenFolder" />
                     <MenuItem Header="{Binding RemoveSubTabMenu}" Click="OnRemoveSubTab" IsEnabled="{Binding CanRemoveSubTab}" IsVisible="{Binding IsSubTab}"
@@ -352,12 +354,12 @@
                   </ContextMenu>
                 </Border.ContextMenu>
                 <!-- Row 0 is the row's controls, row 1 the agent's status under them; the grip and the Start check box span both (#388). -->
-                <Grid RowDefinitions="Auto,Auto">
+                <Grid RowDefinitions="Auto,Auto,Auto">
                 <!-- #388: the drag grip and the Start check box are centred on the whole row, also while the agent's status or question
                      unfolds under it. The grid has no background, so it takes no clicks outside them; it comes first, so they keep
                      their place in the tab order and the grid under it leaves columns 1 and 2 free. The grip keeps the height of
                      the row's controls (the row's 52 px minimum less its padding) as its drag target and focus ring. -->
-                <Grid Grid.Row="0" Grid.RowSpan="2" Classes="project-columns" Loaded="OnProjectGridLoaded" ColumnDefinitions="4,20,46,*,68,108,200,187,168,32">
+                <Grid Grid.Row="0" Grid.RowSpan="3" Classes="project-columns" Loaded="OnProjectGridLoaded" ColumnDefinitions="4,20,46,*,68,108,200,187,168,32">
                   <Border Grid.Column="1" Classes="grip" VerticalAlignment="Center" MinHeight="32" PointerPressed="OnTabDragStart"
                           ToolTip.Tip="{local:T tab.reorder.tip}" AutomationProperties.Name="{Binding ReorderName}"
                           AutomationProperties.HelpText="{Binding ShowTerminalHelp}">
@@ -394,6 +396,14 @@
                     <!-- "You're typing…" (#302): a key was typed in the tab in the last few seconds (TypingWatch); beside the
                          status, never in its place, so errors, approval and idle keep their own look. -->
                     <StackPanel Grid.Column="1" Orientation="Horizontal">
+                    <!-- #525: the pulsing BoosterAI icon while the tab has a boost; a click ends the boost. -->
+                    <Button Classes="icon" Click="OnStopBoost" IsVisible="{Binding IsBoosted}" Margin="6,-6,0,-6"
+                            ToolTip.Tip="{local:T boost.stop.tip}" AutomationProperties.Name="{Binding BoostStopName}">
+                      <Image Classes="boost-icon" Classes.pulse="{Binding BoostAnimates}" Source="avares://BoosterAI/Assets/boosterai-small.png"
+                             Width="18" Height="18">
+                        <Image.RenderTransform><ScaleTransform /></Image.RenderTransform>
+                      </Image>
+                    </Button>
                     <TextBlock Classes="caption typing" Text="{Binding TypingText}" IsVisible="{Binding IsTyping}" Margin="8,0,0,0"
                                ToolTip.Tip="{Binding TypingTip}" />
                     <Button Classes="question-badge approval-badge" Click="OnApprovalBadge"
@@ -423,9 +433,10 @@
                        the used share ("38 %") on a row without usage meters; ↻ / Continue and Start at its right edge. The full status, its
                        explanation and the plan limits are in the popup. -->
                   <Grid Grid.Column="4" Classes="status-cell" ColumnDefinitions="*,Auto" VerticalAlignment="Center"
-                        Margin="0,0,2,0" IsVisible="{Binding ShowStatusColumn}" ClipToBounds="True">
+                        Margin="-6,0,2,0" IsVisible="{Binding ShowStatusColumn}" ClipToBounds="True">
+                    <!-- The cell starts 6 px early, so its clip leaves room for a boost's sparks around the dot (#525). -->
                     <!-- Hover previews; pointer and keyboard activation open resource history. -->
-                    <local:StatusPeekButton Grid.Column="0" Classes="status-peek" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" IsVisible="{Binding HasStatus}"
+                    <local:StatusPeekButton Grid.Column="0" Classes="status-peek" Margin="6,0,0,0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" IsVisible="{Binding HasStatus}"
                           Click="OnStatusPeek" KeyDown="OnStatusPeekKeyDown"
                           AutomationProperties.Name="{Binding StatusActionName}"
                           AutomationProperties.HelpText="{local:T resource.history.status.help}"
@@ -643,6 +654,12 @@
                                  VerticalAlignment="Top" Margin="12,0,0,0" />
                     </Grid>
                   </Panel>
+                </Grid>
+                </local:ExpandPanel>
+                <!-- The boost question (#525), unfolding under the row like the agent's status. -->
+                <local:ExpandPanel Grid.Row="2" IsExpanded="{Binding HasBoostOffer}">
+                <Grid Classes="project-columns" Loaded="OnProjectGridLoaded" ColumnDefinitions="4,20,46,*,68,108,200,187,168,32" Margin="0,0,0,2">
+                  <local:BoostOfferView Grid.Column="3" Grid.ColumnSpan="6" Margin="0,2,12,0" />
                 </Grid>
                 </local:ExpandPanel>
                 </Grid>
