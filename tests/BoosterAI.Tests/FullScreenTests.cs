@@ -264,7 +264,10 @@ public sealed class FullScreenUiTests : IDisposable
                 window.KeyPress(Key.F5, RawInputModifiers.None, PhysicalKey.F5, null);
                 Settle(window);
                 var stateAfterModified = window.WindowState;
-                var sentOnModified = KeyBytes(Drain(session, "tab1", 100));
+                // The second key follows when the first file has been taken, which a loaded machine may do late (#531).
+                var sentOnModified = "";
+                for (var until = Environment.TickCount64 + 5000; !sentOnModified.EndsWith("\u001b[15~", StringComparison.Ordinal) && Environment.TickCount64 < until;)
+                    sentOnModified += KeyBytes(Drain(session, "tab1", 50));
 
                 // Defense-in-depth directly on a standalone TerminalCanvas (without MainWindow's tunnel handler):
                 // unmodified F11 is never encoded/sent to the agent.
