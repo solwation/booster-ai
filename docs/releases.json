@@ -5,8 +5,8 @@
       "date": "2026-12-14",
       "previous": "0.104.0",
       "summary": {
-        "sv": "Snabbare röstflöde, valbar nedräkning på skicka-knappen, tydligare mottagare och rättad AI-bearbetning.",
-        "en": "Faster voice input, an adjustable send-button countdown, clearer recipients and working AI refinement."
+        "sv": "Snabbare röstinmatning, rättad AI-bearbetning och tydlig valfri modellinstallation med förlopp.",
+        "en": "Faster voice input, working AI refinement and clearer optional model setup with download progress."
       },
       "features": [
         {
@@ -25,9 +25,50 @@
             "sv": "releases/0.105.0/voice-review-sv.png",
             "en": "releases/0.105.0/voice-review-en.png"
           }
+        },
+        {
+          "issue": 554,
+          "title": {
+            "sv": "Följ röstinstallationen och fortsätt arbeta",
+            "en": "Follow voice setup and keep working"
+          },
+          "howto": {
+            "sv": "Förbered röstmodellen under Inställningar → Röst. Där visas aktuellt steg, fil och procent när storleken är känd. Stäng inställningarna och arbetet fortsätter; öppna dem igen för samma förlopp. Avbryt med den separata knappen. Redan färdiga nedladdningar och beroenden återanvänds vid nytt försök.",
+            "en": "Prepare the speech model in Settings → Voice. See the current stage, file and percentage when its size is known. Close Settings while preparation continues, then reopen to see the same job. Cancel with the separate button. Completed downloads and dependencies are reused on retry."
+          },
+          "docs": "DETAILS.md#voice-prompts",
+          "topic": "voice-preparation",
+          "image": {
+            "sv": "releases/0.105.0/voice-prepare-sv.png",
+            "en": "releases/0.105.0/voice-prepare-en.png"
+          }
+        },
+        {
+          "issue": 555,
+          "title": {
+            "sv": "Förbered röstinmatning redan vid installation",
+            "en": "Prepare voice input during installation"
+          },
+          "howto": {
+            "sv": "Kryssa i Förbered röstinmatning nu på installationsguidens sista steg. Det är valfritt och använder cirka 670 MB på disk; WSL och Node.js behöver redan finnas. Du kan hoppa över röstförberedelsen utan att avbryta själva BoosterAI-installationen och fortsätta senare i Inställningar.",
+            "en": "Select Prepare voice input now on the setup guide’s Install step. It is optional and uses about 670 MB on disk; WSL and Node.js must already be available. Skip voice preparation without cancelling the BoosterAI installation, then continue later in Settings."
+          },
+          "docs": "DETAILS.md#voice-prompts",
+          "topic": "voice-setup",
+          "image": {
+            "sv": "releases/0.105.0/setup-voice-choice-sv.png",
+            "en": "releases/0.105.0/setup-voice-choice-en.png"
+          }
         }
       ],
       "changes": [
+        "Let setup progress animation settle in evidence captures (#555)",
+        "Document optional voice setup and persistent download progress",
+        "Await voice preparation cleanup before application exit (#554)",
+        "Start the installed app after optional voice preparation (#555)",
+        "Keep voice preparation running with honest progress and reusable cache (#554)",
+        "Offer optional voice preparation during setup (#555)",
+        "Define shared typed voice preparation progress (#554)",
         "Use shared voice stripe radius and repaint dropdown evidence (#552)",
         "Verify voice send interaction and capture localized follow-up UI (#551, #552)",
         "Record comparable voice latency measurements and limits (#550)",
