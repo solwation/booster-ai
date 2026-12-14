@@ -1,6 +1,45 @@
 {
   "releases": [
     {
+      "version": "0.105.0",
+      "date": "2026-12-14",
+      "previous": "0.104.0",
+      "summary": {
+        "sv": "Snabbare röstflöde, valbar nedräkning på skicka-knappen, tydligare mottagare och rättad AI-bearbetning.",
+        "en": "Faster voice input, an adjustable send-button countdown, clearer recipients and working AI refinement."
+      },
+      "features": [
+        {
+          "issue": 551,
+          "title": {
+            "sv": "Styr väntetiden och se vilken flik som får rösttexten",
+            "en": "Set the delay and recognize the recipient of your voice prompt"
+          },
+          "howto": {
+            "sv": "Välj 1–60 sekunder under Inställningar → Röst när automatisk sändning är på. Nedräkningen visas direkt på skicka-knappen. Mottagarlistan visar flikens färg, Agent-ikon och Modell. Talmodellen börjar laddas medan du spelar in och återanvänds vid Spela in igen. AI-rättning hittar nu också agenter installerade via NVM och visar begripligare fel.",
+            "en": "Choose 1–60 seconds in Settings → Voice when automatic sending is enabled. The countdown appears on the send button. The recipient list shows each tab’s colour, Agent icon and model. The speech model starts loading during recording and is reused for Record again. AI refinement also finds NVM-installed agents and shows clearer errors."
+          },
+          "docs": "DETAILS.md#voice-prompts",
+          "topic": "voice-prompts",
+          "image": {
+            "sv": "releases/0.105.0/voice-review-sv.png",
+            "en": "releases/0.105.0/voice-review-en.png"
+          }
+        }
+      ],
+      "changes": [
+        "Use shared voice stripe radius and repaint dropdown evidence (#552)",
+        "Verify voice send interaction and capture localized follow-up UI (#551, #552)",
+        "Record comparable voice latency measurements and limits (#550)",
+        "Show frozen recipient colors and agent icons in voice input (#552)",
+        "Localize actionable voice rewrite failures (#553)",
+        "Use exact clock ticks at the voice countdown boundary (#551)",
+        "Configure voice send delay and count down on the send button (#551)",
+        "Find NVM agents and report safe voice rewrite failures (#553)",
+        "Warm the speech model while recording and reuse it for another take (#550)"
+      ]
+    },
+    {
       "version": "0.104.0",
       "date": "2026-12-14",
       "previous": "0.103.1",
