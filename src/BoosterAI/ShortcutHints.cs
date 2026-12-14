@@ -19,6 +19,7 @@ internal sealed class ShortcutHints
     internal static readonly ShortcutHint CloseTerminal = new("terminal-close", "hint.terminal.close");
     internal static readonly ShortcutHint NextTab = new("terminal-tab", "hint.terminal.tab");
     internal static readonly ShortcutHint NextPane = new("terminal-pane", "hint.terminal.pane");
+    internal static readonly ShortcutHint StepPane = new("terminal-pane-step", "hint.terminal.paneStep");
     internal static readonly ShortcutHint Maximize = new("terminal-maximize", "hint.terminal.maximize");
     internal static readonly ShortcutHint Restore = new("terminal-restore", "hint.terminal.restore");
     internal static readonly ShortcutHint Help = new("terminal-help", "hint.terminal.help");
@@ -37,7 +38,7 @@ internal sealed class ShortcutHints
         [.. hasTerminal ? new[] { Consoles } : [], fullScreen ? LeaveFullScreen : FullScreen, Zoom];
 
     internal static IReadOnlyList<ShortcutHint> TerminalPage(bool multi, bool maximized, bool fullScreen) =>
-        [CloseTerminal, multi ? NextPane : NextTab, .. multi ? new[] { maximized ? Restore : Maximize } : [], Help, fullScreen ? LeaveFullScreen : FullScreen, Zoom];
+        [CloseTerminal, multi ? NextPane : NextTab, .. multi ? new[] { StepPane, maximized ? Restore : Maximize } : [], Help, fullScreen ? LeaveFullScreen : FullScreen, Zoom];
 
     internal static IReadOnlyList<ShortcutHint> DetailPage(bool fullScreen) => [Back, fullScreen ? LeaveFullScreen : FullScreen];
 

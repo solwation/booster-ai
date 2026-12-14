@@ -387,17 +387,19 @@ public sealed class TerminalViewShortcutsTests : IDisposable
         });
 
         Assert.Contains(r.singleRows, row => row.Description == Loc.Get("terminal.shortcuts.link") && row.Keys.Any(k => k.Text == Loc.Get("terminal.shortcuts.link.keys")));
-        Assert.Equal(10, r.singleRows.Count);
+        Assert.Equal(11, r.singleRows.Count);
         Assert.Equal(Loc.Get("terminal.shortcuts.switchTab"), r.singleRows[0].Description);
-        Assert.Equal(Loc.Get("terminal.shortcuts.agent"), r.singleRows[4].Description);
+        Assert.Equal(Loc.Get("terminal.shortcuts.paneStep"), r.singleRows[1].Description);
+        Assert.Equal(Loc.Get("terminal.shortcuts.paneStep.multi"), r.multiRows[1].Description);
+        Assert.Equal(Loc.Get("terminal.shortcuts.agent"), r.singleRows[5].Description);
         Assert.Contains(r.singleRows, row => row.Keys.Any(k => k.Text == "F11") && row.Description == Loc.Get("terminal.shortcuts.fullscreen"));
         Assert.Contains(r.singleRows, row => row.Keys.Any(k => k.Text == "F1") && row.Description == Loc.Get("terminal.shortcuts.help"));
 
-        Assert.Equal(11, r.multiRows.Count);
+        Assert.Equal(12, r.multiRows.Count);
         Assert.Contains(r.multiRows, row => row.Keys.Any(k => k.Text == "Ctrl+Shift+Enter") && row.Description == Loc.Get("terminal.shortcuts.maximize"));
         Assert.DoesNotContain(r.singleRows, row => row.Keys.Any(k => k.Text == "Ctrl+Shift+Enter"));
         Assert.Equal(Loc.Get("terminal.shortcuts.switchPane"), r.multiRows[0].Description);
-        Assert.Equal(Loc.Get("terminal.shortcuts.agent.multi"), r.multiRows[4].Description);
+        Assert.Equal(Loc.Get("terminal.shortcuts.agent.multi"), r.multiRows[5].Description);
 
         Assert.True(r.Handled);
         Assert.True(r.zoomAfter > r.zoomBefore);

@@ -69,8 +69,8 @@ public partial class MainWindow
     {
         var maintenanceShells = new List<(int Index, TerminalViewModel Model)>();
         var maintenanceDistro = "";
-        _vm.MaintenanceRestart.ExternalIdle = () => !_panes.Any(m => m?.Shell == PaneShell.WSL);
-        _vm.MaintenanceRestart.ShellNames = () => _panes.Any(m => m?.Shell == PaneShell.WSL) ? Loc.Get("maintenanceRestart.shells") : "";
+        _vm.MaintenanceRestart.ExternalIdle = () => !OpenShells().Any(m => m.Shell == PaneShell.WSL);
+        _vm.MaintenanceRestart.ShellNames = () => OpenShells().Any(m => m.Shell == PaneShell.WSL) ? Loc.Get("maintenanceRestart.shells") : "";
         _vm.MaintenanceRestart.Persist = () =>
         {
             _vm.Save();
@@ -80,6 +80,12 @@ public partial class MainWindow
         };
         _vm.MaintenanceRestart.RestoreShells = () =>
         {
+            // WSL's restart ended the shells that were kept out of sight too.
+            foreach (var (index, model) in _keptShells.Where(p => p.Value.Shell == PaneShell.WSL).ToList())
+            {
+                model.Dispose();
+                _keptShells.Remove(index);
+            }
             var focused = _focusedPane;
             var failed = new List<(int Index, TerminalViewModel Model)>();
             foreach (var (index, model) in maintenanceShells)
@@ -101,9 +107,10 @@ public partial class MainWindow
         TerminalPage.BindZoom(_vm);
         TerminalPage.BackRequested += CloseTerminalView;
         TerminalPage.SwitchRequested += tab => SwitchPaneTab(0, tab);
-        TerminalPage.PaneSwitchRequested += SwitchPaneTab;
+        TerminalPage.PaneSwitchRequested += (index, tab) => SwitchPaneTab(index, tab);
         TerminalPage.ShellRequested += (index, shell, restart) => ShowPaneShell(index, shell, restart);
-        TerminalPage.PaneClearRequested += ClearPaneTab;
+        TerminalPage.PaneClearRequested += index => ClearPaneTab(index);
+        TerminalPage.PaneStepRequested += StepPane;
         TerminalPage.PaneStartInactiveRequested += StartInactiveTabInPane;
         TerminalPage.PaneTabsRefreshRequested += RefreshTerminalTabPickers;
         TerminalPage.StepRequested += StepTerminalView;
@@ -585,7 +592,7 @@ public partial class MainWindow
     /// swaps the two panes directly (preserving emulator state and resending sizes); otherwise replaces pane <paramref name="paneIndex"/>'s
     /// model (releasing the old tab's CLI size).
     /// </summary>
-    internal void SwitchPaneTab(int paneIndex, TabViewModel tab)
+    internal void SwitchPaneTab(int paneIndex, TabViewModel tab, bool keepShell = false)
     {
         if (!_terminalOpen || !_vm.Tabs.Contains(tab) || paneIndex < 0 || paneIndex >= _panes.Count) return;
         if (_panes[paneIndex]?.Tab == tab) return;
@@ -607,7 +614,7 @@ public partial class MainWindow
         }
 
         _hiddenPaneTabs.Remove(tab);
-        _panes[paneIndex]?.Dispose();
+        LeavePane(paneIndex, keepShell);
         _panes[paneIndex] = CreateTerminalModel(tab);
         _focusedPane = paneIndex;
         var allTabs = TerminalTabs(tab);
@@ -626,11 +633,52 @@ public partial class MainWindow
         PersistTerminalPaneTabs();
     }
 
+    /// <summary>Opens a pane's shell; tests replace it so none starts.</summary>
+    internal Func<PaneShell, string, TerminalViewModel> OpenPaneShell { get; set; } = (shell, distro) => TerminalViewModel.ForShell(shell, distro);
+
+    /// <summary>The shells the user stepped past (#543), by pane: alive until the pane shows them again or the view closes.</summary>
+    private readonly Dictionary<int, TerminalViewModel> _keptShells = [];
+
+    private IEnumerable<TerminalViewModel> OpenShells() => _panes.OfType<TerminalViewModel>().Where(m => m.IsShell).Concat(_keptShells.Values);
+
+    /// <summary>The pane's session ends, except a shell the user has typed in when <paramref name="keepShell"/>: what runs in it goes on.</summary>
+    private void LeavePane(int index, bool keepShell)
+    {
+        if (_panes[index] is not { } model) return;
+        if (!keepShell || model is not { IsShell: true, ShellUsed: true }) { model.Dispose(); return; }
+        if (_keptShells.Remove(index, out var older)) older.Dispose();
+        _keptShells[index] = model;
+    }
+
+    private TerminalViewModel? TakeKeptShell(int index)
+    {
+        // A layout with fewer panes can leave one without its pane: any pane takes it.
+        var from = _keptShells.ContainsKey(index) ? index : _keptShells.Keys.Where(i => i >= _panes.Count).DefaultIfEmpty(-1).First();
+        return _keptShells.Remove(from, out var kept) ? kept : null;
+    }
+
+    /// <summary>
+    /// #543: the focused pane shows the next or previous of the running tabs, the terminal and the empty pane (with several panes), with the
+    /// picker's own rules: a tab that another pane shows changes place with this pane's. Inactive tabs are passed over and never started.
+    /// </summary>
+    internal void StepPane(int step)
+    {
+        if (!_terminalOpen || step == 0 || _panes.Count == 0) return;
+        var index = _effectiveLayout.IsMulti ? Math.Clamp(_focusedPane, 0, _panes.Count - 1) : 0;
+        var choices = PaneTabChoice.BuildChoices(TerminalTabs(), [], includeEmpty: _effectiveLayout.IsMulti);
+        if (PaneTabChoice.Step(choices, _panes[index]?.Tab, _panes[index]?.IsShell == true, step) is not { } choice) return;
+        if (choice.Tab is { } tab) SwitchPaneTab(index, tab, keepShell: true);
+        else if (choice.IsEmpty) ClearPaneTab(index, keepShell: true);
+        else ShowPaneShell(index, PaneShellSession.Choices[0]);
+    }
+
     internal void ShowPaneShell(int index, PaneShell shell, bool restart = false, bool sample = false)
     {
         if (!_terminalOpen || index < 0 || index >= _panes.Count || (!restart && _panes[index]?.Shell == shell)) return;
+        // The terminal again, by the keys or the picker: the shell that was stepped past, with what runs in it.
+        var kept = restart || sample || _panes[index]?.IsShell == true ? null : TakeKeptShell(index);
         _panes[index]?.Dispose();
-        _panes[index] = TerminalViewModel.ForShell(shell, _vm.WslDistro, sample);
+        _panes[index] = kept ?? (sample ? TerminalViewModel.ForShell(shell, _vm.WslDistro, sample) : OpenPaneShell(shell, _vm.WslDistro));
         _focusedPane = index;
         var active = TerminalTabs();
         if (_effectiveLayout.IsMulti)
@@ -646,11 +694,11 @@ public partial class MainWindow
     }
 
     /// <summary>Clears pane <paramref name="paneIndex"/> to an empty pane without closing its tab (#416).</summary>
-    internal void ClearPaneTab(int paneIndex)
+    internal void ClearPaneTab(int paneIndex, bool keepShell = false)
     {
         if (!_terminalOpen || !_effectiveLayout.IsMulti || paneIndex < 0 || paneIndex >= _panes.Count) return;
         if (_panes[paneIndex] is null) return;
-        _panes[paneIndex]!.Dispose();
+        LeavePane(paneIndex, keepShell);
         _panes[paneIndex] = null;
         _focusedPane = paneIndex;
         var active = TerminalTabs();
@@ -702,10 +750,17 @@ public partial class MainWindow
         }, DispatcherPriority.Loaded);
     }
 
+    private void DropKeptShells()
+    {
+        foreach (var m in _keptShells.Values) m.Dispose();
+        _keptShells.Clear();
+    }
+
     private void DisposePanes()
     {
         foreach (var m in _panes) m?.Dispose();
         _panes.Clear();
+        DropKeptShells();
     }
 
     private void OnTerminalTabsChanged(object? sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs e)

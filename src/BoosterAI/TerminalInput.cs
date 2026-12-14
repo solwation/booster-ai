@@ -90,6 +90,13 @@ public static class TerminalInput
     };
 
     /// <summary>
+    /// The shortcut that changes what the focused pane shows (#543): -1 for Ctrl+Alt+Left, 1 for Ctrl+Alt+Right, else 0. Not Ctrl+Shift with
+    /// the arrows: AGY, Aider (prompt_toolkit) and OpenHands (Textual) select a word with them. None of the agents' CLIs nor bash binds these.
+    /// </summary>
+    public static int PaneStep(Key key, KeyModifiers modifiers) => (modifiers & ~KeyModifiers.Meta) != (KeyModifiers.Control | KeyModifiers.Alt) ? 0
+        : key switch { Key.Left => -1, Key.Right => 1, _ => 0 };
+
+    /// <summary>
     /// The cycle the tab shortcut walks (#380, #387): the main page, then the tabs in <paramref name="tabs"/> (the main list's order)
     /// that <paramref name="eligible"/> accepts, and round. Returns the tab <paramref name="step"/> places from
     /// <paramref name="current"/>, or null for the main page; null for <paramref name="current"/> is the main page too, as is a tab

@@ -1,4 +1,5 @@
 using Avalonia.Controls;
+using Avalonia.Headless;
 using Avalonia.Threading;
 using BoosterAI;
 using Xunit;
@@ -395,4 +396,121 @@ public sealed class TerminalPanePickerTests : IDisposable
         Assert.Equal("Boreal", r.shown);
         Assert.Equal(1, r.panes);
     }
+
+    [Fact]
+    public void ThePaneStepKeysAreCtrlAltWithTheArrowsOnly()
+    {
+        const Avalonia.Input.KeyModifiers ctrl = Avalonia.Input.KeyModifiers.Control, alt = Avalonia.Input.KeyModifiers.Alt, shift = Avalonia.Input.KeyModifiers.Shift;
+        Assert.Equal(1, TerminalInput.PaneStep(Avalonia.Input.Key.Right, ctrl | alt));
+        Assert.Equal(-1, TerminalInput.PaneStep(Avalonia.Input.Key.Left, ctrl | alt));
+        foreach (var mods in new[] { ctrl, alt, shift, ctrl | shift, alt | shift, ctrl | alt | shift, default }) // the agents' own keys
+            Assert.Equal(0, TerminalInput.PaneStep(Avalonia.Input.Key.Right, mods));
+        Assert.Equal(0, TerminalInput.PaneStep(Avalonia.Input.Key.Up, ctrl | alt));
+    }
+
+    /// <summary>#543: the keys take the focused pane round the running tabs, the terminal and the empty pane, and never start an inactive tab.</summary>
+    [Fact]
+    public void TheKeysStepTheFocusedPaneThroughRunningTabsTerminalAndEmptyPane() => UiSession.Run(() =>
+    {
+        var vm = CreateVm();
+        vm.TerminalLayout = TerminalLayout.SplitHId;
+        var window = new MainWindow(vm) { Width = 1600, Height = 960 };
+        var opened = new List<TerminalViewModel>();
+        window.OpenPaneShell = (shell, distro) => { var m = TerminalViewModel.ForShell(shell, distro, sample: true); opened.Add(m); return m; };
+        window.Show();
+        try
+        {
+            window.OpenTerminalView(vm.Tabs[0]);
+            Dispatcher.UIThread.RunJobs();
+            var starts = TestTerminal.For("Cirrus").Count;
+            string Shown(int pane) => window.TerminalPaneModels[pane] is not { } m ? "empty" : m.IsShell ? "terminal" : m.Tab!.Name;
+            void Press(Avalonia.Input.Key key, Avalonia.Input.PhysicalKey physical)
+            {
+                window.KeyPress(key, Avalonia.Input.RawInputModifiers.Control | Avalonia.Input.RawInputModifiers.Alt, physical, null);
+                Dispatcher.UIThread.RunJobs();
+            }
+            void Next() => Press(Avalonia.Input.Key.Right, Avalonia.Input.PhysicalKey.ArrowRight);
+            void Previous() => Press(Avalonia.Input.Key.Left, Avalonia.Input.PhysicalKey.ArrowLeft);
+
+            Assert.Equal(("Atlas", "Boreal"), (Shown(0), Shown(1)));
+            Next(); // a tab another pane shows changes place, as in the picker
+            Assert.Equal(("Boreal", "Atlas"), (Shown(0), Shown(1)));
+            Next();
+            Assert.Equal("terminal", Shown(0));
+            Next();
+            Assert.Equal("empty", Shown(0));
+            Next(); // round, past the inactive Cirrus
+            Assert.Equal(("Atlas", "empty"), (Shown(0), Shown(1)));
+            Previous();
+            Assert.Equal("empty", Shown(0));
+            Previous();
+            Assert.Equal("terminal", Shown(0));
+            Assert.Equal(2, opened.Count); // the untouched first shell was not kept
+
+            // One the user has typed in goes on and comes back, also by the picker.
+            var used = window.TerminalPaneModels[0]!;
+            used.Send("make\r");
+            Next();
+            Assert.Equal("empty", Shown(0));
+            Previous();
+            Assert.Same(used, window.TerminalPaneModels[0]);
+            Next();
+            var picker = window.TerminalViewControl.PaneViews[0].FindControl<ComboBox>("TabSwitch")!;
+            picker.SelectedItem = picker.ItemsSource!.Cast<PaneTabChoice>().Single(c => c.IsShell);
+            Dispatcher.UIThread.RunJobs();
+            Assert.Same(used, window.TerminalPaneModels[0]);
+            Assert.Equal(2, opened.Count);
+
+            Assert.False(vm.Tabs[2].Enabled);
+            Assert.Equal(starts, TestTerminal.For("Cirrus").Count);
+            Assert.Contains(window.TerminalViewControl.BuildShortcutRows(), r => r.AccessibleName.StartsWith("Ctrl+Alt+→ / Ctrl+Alt+←"));
+
+            // One pane: no empty pane in the round, as in its picker.
+            window.SetTerminalLayout(TerminalLayout.SingleId);
+            Dispatcher.UIThread.RunJobs();
+            window.SwitchPaneTab(0, vm.Tabs[1]);
+            Next();
+            Assert.Equal("terminal", Shown(0));
+            Next();
+            Assert.Equal("Atlas", Shown(0));
+        }
+        finally { window.Close(); }
+    });
+
+    /// <summary>#543: a shell that was stepped past ends with the view, so none is left behind.</summary>
+    [LinuxFact]
+    public void AShellThatWasSteppedPastEndsWithTheView() => UiSession.Run(() =>
+    {
+        var vm = CreateVm();
+        var window = new MainWindow(vm) { Width = 1600, Height = 960 };
+        System.Diagnostics.Process? shell = null;
+        window.Show();
+        try
+        {
+            window.OpenTerminalView(vm.Tabs[0]);
+            window.ShowPaneShell(0, PaneShellSession.Choices[0]);
+            var model = window.TerminalPaneModels[0]!;
+            model.Send(" unset HISTFILE; printf '\\nPANE_%d\\n' \"$$\"\r");
+            System.Text.RegularExpressions.Match match;
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            while (!(match = System.Text.RegularExpressions.Regex.Match(model.Emulator.ScreenText(), @"PANE_(\d+)")).Success)
+            {
+                Assert.True(clock.Elapsed < ShellWait, "no shell marker");
+                model.Poll();
+                Thread.Sleep(20);
+            }
+            shell = System.Diagnostics.Process.GetProcessById(int.Parse(match.Groups[1].Value));
+            window.StepPane(1);
+            Assert.Null(window.TerminalPaneModels[0]);
+            Assert.False(shell.WaitForExit(300));
+            window.CloseTerminalView();
+            Assert.True(shell.WaitForExit(ShellWait));
+        }
+        finally
+        {
+            window.Close();
+            if (shell is { HasExited: false }) shell.Kill(entireProcessTree: true);
+            shell?.Dispose();
+        }
+    });
 }

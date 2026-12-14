@@ -90,6 +90,8 @@ public partial class TerminalView : UserControl
     internal event Action<TabViewModel>? SwitchRequested;
     internal event Action<int, TabViewModel>? PaneSwitchRequested;
     internal event Action<int>? PaneClearRequested;
+    /// <summary>#543: the focused pane shows the next (1) or previous (-1) of the running tabs, the terminal and the empty pane.</summary>
+    internal event Action<int>? PaneStepRequested;
     internal event Action<int, PaneShell, bool>? ShellRequested;
     internal event Action<int, TabViewModel>? PaneStartInactiveRequested;
     internal event Action? PaneTabsRefreshRequested;
@@ -476,6 +478,7 @@ public partial class TerminalView : UserControl
         List<TerminalShortcutRow> rows =
         [
             new(["Ctrl+Tab", "Ctrl+Shift+Tab"], Loc.Get(multi ? "terminal.shortcuts.switchPane" : "terminal.shortcuts.switchTab"), ["Ctrl+PgDn", "Ctrl+PgUp"]),
+            new(["Ctrl+Alt+→", "Ctrl+Alt+←"], Loc.Get(multi ? "terminal.shortcuts.paneStep.multi" : "terminal.shortcuts.paneStep")),
             new(["Ctrl+Shift+C"], Loc.Get("terminal.shortcuts.copy")),
             new(SplitKeys("terminal.shortcuts.paste.keys"), Loc.Get("terminal.shortcuts.paste")),
             new(SplitKeys("terminal.shortcuts.scroll.keys"), Loc.Get("terminal.shortcuts.scroll")),
@@ -486,7 +489,7 @@ public partial class TerminalView : UserControl
             new(["F1"], Loc.Get("terminal.shortcuts.help")),
             new(SplitKeys("terminal.shortcuts.link.keys"), Loc.Get("terminal.shortcuts.link")),
         ];
-        if (multi) rows.Insert(5, new(["Ctrl+Shift+Enter"], Loc.Get("terminal.shortcuts.maximize")));
+        if (multi) rows.Insert(6, new(["Ctrl+Shift+Enter"], Loc.Get("terminal.shortcuts.maximize")));
         return rows;
     }
 
@@ -550,7 +553,7 @@ public partial class TerminalView : UserControl
     private void OnTabKey(object? sender, KeyEventArgs e) => HandleViewKey(e);
 
     /// <summary>
-    /// The view's own shortcuts (F1, Esc on the shortcuts, Ctrl+Shift+W, Ctrl+Shift+A, Ctrl+Shift+Enter, the tab step). #440: the main window also calls it
+    /// The view's own shortcuts (F1, Esc on the shortcuts, Ctrl+Shift+W, Ctrl+Shift+A, Ctrl+Shift+Enter, the pane step, the tab step). #440: the main window also calls it
     /// from its own tunnel handler, so the keys work wherever the keyboard is (also on nothing, or on a control outside the view, where
     /// Avalonia's focus traversal would otherwise take Ctrl+Tab as Tab).
     /// </summary>
@@ -589,6 +592,12 @@ public partial class TerminalView : UserControl
         {
             e.Handled = true;
             ToggleMaximizedPane();
+            return;
+        }
+        if (TerminalInput.PaneStep(e.Key, e.KeyModifiers) is not 0 and var paneStep)
+        {
+            e.Handled = true;
+            PaneStepRequested?.Invoke(paneStep);
             return;
         }
         if (TerminalInput.TabStep(e.Key, e.KeyModifiers) is not (not 0 and var step)) return;

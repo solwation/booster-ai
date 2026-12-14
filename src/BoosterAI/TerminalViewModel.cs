@@ -135,6 +135,9 @@ public sealed class TerminalViewModel : Observable, IDisposable
         return model;
     }
 
+    /// <summary>The user has typed in this shell, so stepping past it keeps it (#543).</summary>
+    internal bool ShellUsed { get; private set; }
+
     public TabViewModel? Tab { get; }
     public TerminalEmulator Emulator { get; }
 
@@ -491,6 +494,7 @@ public sealed class TerminalViewModel : Observable, IDisposable
         if (keys.Length == 0) return;
         if (IsShell)
         {
+            ShellUsed = true;
             if (_shellSession?.Send(keys) == true) Sent();
             return;
         }

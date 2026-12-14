@@ -487,6 +487,19 @@ public sealed class PaneTabChoice
     public double ItemOpacity => IsInactive ? 0.55 : 1.0;
     public double StripeOpacity => IsInactive ? 0.45 : 1.0;
 
+    /// <summary>
+    /// The entry <paramref name="step"/> places from what the pane shows (#543), round and round: the running tabs, the terminal and the empty
+    /// pane in the picker's order, never an inactive tab. <paramref name="tab"/> and <paramref name="shell"/> say what it shows; neither is an empty pane.
+    /// </summary>
+    public static PaneTabChoice? Step(IReadOnlyList<PaneTabChoice> choices, TabViewModel? tab, bool shell, int step)
+    {
+        var round = choices.Where(c => c.IsActive || c.IsSpecial).ToList();
+        if (round.Count == 0) return null;
+        var at = round.FindIndex(c => tab is not null ? c.Tab == tab : shell ? c.IsShell : c.IsEmpty);
+        if (at < 0) return step > 0 ? round[0] : round[^1];
+        return round[((at + step) % round.Count + round.Count) % round.Count];
+    }
+
     /// <summary>The picker's entries; <paramref name="includeEmpty"/> false (the 1-pane view, #438) leaves out *Empty pane*.</summary>
     public static IReadOnlyList<PaneTabChoice> BuildChoices(IReadOnlyList<TabViewModel> activeTabs, IReadOnlyList<TabViewModel> inactiveTabs, bool includeEmpty = true)
     {
