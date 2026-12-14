@@ -1,6 +1,67 @@
 {
   "releases": [
     {
+      "version": "0.103.0",
+      "date": "2026-12-14",
+      "previous": "0.102.1",
+      "summary": {
+        "sv": "Byt innehåll i en ruta med Ctrl+Alt+pil. Kvotvarningar visas bara för konton som en körande flik använder.",
+        "en": "Change what a pane shows with Ctrl+Alt+arrow. Quota warnings only show for accounts a running tab uses."
+      },
+      "features": [
+        {
+          "issue": 543,
+          "title": {
+            "sv": "Byt innehåll i en ruta med Ctrl+Alt+pil",
+            "en": "Change what a pane shows with Ctrl+Alt+arrow"
+          },
+          "howto": {
+            "sv": "Tryck Ctrl+Alt+högerpil i terminalvyn för nästa körande flik, terminalfönster eller tom ruta, och vänsterpil för föregående. Ett terminalfönster du har skrivit i fortsätter köra tills du stänger terminalvyn.",
+            "en": "Press Ctrl+Alt+Right in the terminal view for the next running tab, terminal or empty pane, and Ctrl+Alt+Left for the previous one. A terminal you have typed in keeps running until you close the terminal view."
+          },
+          "docs": "DETAILS.md#terminal-view-in-boosterai",
+          "topic": "terminal-view",
+          "image": {
+            "sv": "releases/0.103.0/pane-step-sv.png",
+            "en": "releases/0.103.0/pane-step-en.png"
+          }
+        },
+        {
+          "issue": 541,
+          "title": {
+            "sv": "Kvotvarningar bara för flikar som kör",
+            "en": "Quota warnings only for running tabs"
+          },
+          "howto": {
+            "sv": "Du får bara en varning när en körande flik använder kontot. Raden försvinner när den sista fliken på kontot stoppas. Välj gränsen under Inställningar, Allmänt.",
+            "en": "You only get a warning while a running tab uses the account. The bar goes away when the last tab on the account stops. Choose the limit under Settings, General."
+          },
+          "docs": "DETAILS.md#accounts-per-agent"
+        },
+        {
+          "issue": 542,
+          "title": {
+            "sv": "Mätarna centrerade i var sin ruta",
+            "en": "The gauges centred in boxes of their own"
+          },
+          "howto": {
+            "sv": "Klicka på en fliks statusprick för att se CPU, minne och GPU sida vid sida.",
+            "en": "Click a tab's status dot to see CPU, memory and GPU side by side."
+          },
+          "docs": "DETAILS.md#resource-history",
+          "image": {
+            "sv": "releases/0.103.0/gauges-sv.png",
+            "en": "releases/0.103.0/gauges-en.png"
+          }
+        }
+      ],
+      "changes": [
+        "Change what a pane shows with Ctrl+Alt+Right and Ctrl+Alt+Left (#543)",
+        "Centre each resource gauge in a box of its own (#542)",
+        "Show quota warnings only for accounts that a running tab uses (#541)"
+      ]
+    },
+    {
       "version": "0.102.1",
       "date": "2026-12-14",
       "previous": "0.101.0",

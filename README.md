@@ -24,7 +24,7 @@ Start your projects together and run AI agents in a shared workspace on Windows 
 
 ![Measured tokens per account, model and working-folder tab](docs/releases/0.98.0/statistics-en.png)
 
-![CPU, memory and GPU gauges above their recent readings](docs/releases/0.102.0/gauges-en.png)
+![CPU, memory and GPU gauges above their recent readings](docs/releases/0.103.0/gauges-en.png)
 
 ![A standalone shell beside a project agent pane](docs/releases/0.87.0/shell-en.png)
 
