@@ -1,6 +1,108 @@
 {
   "releases": [
     {
+      "version": "0.102.0",
+      "date": "2026-12-14",
+      "previous": "0.101.0",
+      "summary": {
+        "sv": "Maximera en ruta, tydligare mätare och tangentbordstips. Agenterna får veta hur mycket kvot de har kvar.",
+        "en": "Maximize a pane, clearer gauges and keyboard hints. The agents are told how much quota they have left."
+      },
+      "features": [
+        {
+          "issue": 532,
+          "title": {
+            "sv": "Maximera en ruta och gå tillbaka till alla",
+            "en": "Maximize one pane and go back to all"
+          },
+          "howto": {
+            "sv": "Välj Maximera i rutans meny med tre punkter, eller tryck Ctrl+Shift+Enter. Krysset längst upp till höger eller samma tangenter visar alla rutor igen, med samma flikar på samma platser.",
+            "en": "Choose Maximize in the pane's three-dot menu, or press Ctrl+Shift+Enter. The cross in the upper right corner or the same keys show all panes again, with the same tabs in the same places."
+          },
+          "docs": "DETAILS.md#terminal-view-in-boosterai",
+          "topic": "terminal-view",
+          "image": {
+            "sv": "releases/0.102.0/maximize-sv.png",
+            "en": "releases/0.102.0/maximize-en.png"
+          }
+        },
+        {
+          "issue": 534,
+          "title": {
+            "sv": "Mätare för CPU, minne och GPU som visar läget direkt",
+            "en": "CPU, memory and GPU gauges that show the load at once"
+          },
+          "howto": {
+            "sv": "Klicka på en fliks statusprick. Mätarna ligger nu överst och visar varje mätning som den är. Strecken utanför visar lägsta och högsta värdet de senaste 5 minuterna.",
+            "en": "Click a tab's status dot. The gauges are now at the top and show each reading as it is. The marks outside show the lowest and highest value of the last 5 minutes."
+          },
+          "docs": "DETAILS.md#resource-history",
+          "image": {
+            "sv": "releases/0.102.0/gauges-sv.png",
+            "en": "releases/0.102.0/gauges-en.png"
+          }
+        },
+        {
+          "issue": 535,
+          "title": {
+            "sv": "Agenterna vet hur mycket kvot och kontext de har",
+            "en": "The agents know how much quota and context they have"
+          },
+          "howto": {
+            "sv": "Claude, codex och agy får en kort rapport vid start och sedan var 15:e minut medan de arbetar. Ändra tiden eller stäng av den under Inställningar, Allmänt. Flikar som redan kör behöver inte startas om.",
+            "en": "Claude, codex and agy get a short report when they start and then every 15 minutes while they work. Change the time or turn it off under Settings, General. Tabs already running need no restart."
+          },
+          "docs": "DETAILS.md#accounts-per-agent"
+        },
+        {
+          "issue": 536,
+          "title": {
+            "sv": "Boost startar när processer får vänta på processorn",
+            "en": "A boost starts when processes wait for the processor"
+          },
+          "howto": {
+            "sv": "Välj Automatiskt för Boost under Inställningar, Allmänt. BoosterAI mäter nu om processer får vänta, i stället för hur upptagen hela datorn är. Håll pekaren över en tung fliks statusprick för att se varför den inte har boost. Bara en flik åt gången har boost, och blixten på statuspricken visar vilken. Kräver Windows med WSL.",
+            "en": "Choose Automatic for Boost under Settings, General. BoosterAI now measures whether processes have to wait, instead of how busy the whole computer is. Point at a hard-working tab's status dot to see why it has no boost. Only one tab at a time has the boost, and the bolt on its status dot shows which. Requires Windows with WSL."
+          },
+          "docs": "DETAILS.md#boost",
+          "topic": "boost",
+          "image": {
+            "sv": "releases/0.102.0/boost-sv.png",
+            "en": "releases/0.102.0/boost-en.png"
+          }
+        },
+        {
+          "issue": 537,
+          "title": {
+            "sv": "Tangentbordstips bredvid knapparna",
+            "en": "Keyboard hints beside the buttons"
+          },
+          "howto": {
+            "sv": "Varje sida visar ett kortkommando i taget nära knappen som gör samma sak, till exempel Ctrl+Tab för att se konsolerna. Stäng av tipsen under Inställningar, Utseende.",
+            "en": "Every page shows one keyboard shortcut at a time near the button that does the same, such as Ctrl+Tab to see the consoles. Turn the hints off under Settings, Appearance."
+          },
+          "docs": "DETAILS.md#the-agent-list",
+          "image": {
+            "sv": "releases/0.102.0/hint-sv.png",
+            "en": "releases/0.102.0/hint-en.png"
+          }
+        }
+      ],
+      "changes": [
+        "Show keyboard shortcut hints on every page, beside the button that does the same (#537)",
+        "Show the icon's bolt on the status dot of a boosted tab (#539)",
+        "Let only one tab have a boost at a time and let the user move it (#538)",
+        "Detect the need for a boost from processes that wait for a processor, and say why a tab has none (#536)",
+        "Stop asynchronous work given to UiSession.Run at compile time (#540)",
+        "Keep the UI thread's queue running while a test waits for asynchronous work, so the Windows tests stop hanging (#540)",
+        "Tell the agents how much quota and context they have, at start and while they work (#535)",
+        "Move the CPU, memory and GPU gauges above the graphs and show raw readings with the last five minutes' range (#534)",
+        "Let the hint test decide whether the window is visible, so it runs on Windows (#533)",
+        "Show keyboard shortcut hints with a colour sweep on the start page (#533)",
+        "Maximize one pane of a multi-pane layout and restore it with a cross or Ctrl+Shift+Enter (#532)"
+      ]
+    },
+    {
       "version": "0.101.0",
       "date": "2026-12-13",
       "previous": "0.100.1",

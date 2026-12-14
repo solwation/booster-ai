@@ -1,28 +1,44 @@
-version: 0.101.0
-previous: v0.100.1
-sv: Boost är på i minst 15 minuter och säger till när den startar själv. Ctrl+Enter fungerar i Claude Code.
-en: Boosts last at least 15 minutes and tell you when they start by themselves. Ctrl+Enter works in Claude Code.
-feature: 529
-title.sv: Boost i minst 15 minuter
-title.en: Boost for at least 15 minutes
-howto.sv: En boost är på i minst 15 minuter och fortsätter sedan så länge fliken arbetar hårt. Ändra tiden under Inställningar, Allmänt, Boosta i minst. Frågan om boost förklarar nu vad den gör och vad den kostar de andra flikarna. Kräver Windows med WSL.
-howto.en: A boost lasts at least 15 minutes and then goes on for as long as the tab works hard. Change the time under Settings, General, Boost for at least. The boost question now explains what it does and what it costs the other tabs. Requires Windows with WSL.
-image.sv: releases/0.101.0/boost-card-sv.png
-image.en: releases/0.101.0/boost-card-en.png
+version: 0.102.0
+previous: v0.101.0
+sv: Maximera en ruta, tydligare mätare och tangentbordstips. Agenterna får veta hur mycket kvot de har kvar.
+en: Maximize a pane, clearer gauges and keyboard hints. The agents are told how much quota they have left.
+feature: 532
+title.sv: Maximera en ruta och gå tillbaka till alla
+title.en: Maximize one pane and go back to all
+howto.sv: Välj Maximera i rutans meny med tre punkter, eller tryck Ctrl+Shift+Enter. Krysset längst upp till höger eller samma tangenter visar alla rutor igen, med samma flikar på samma platser.
+howto.en: Choose Maximize in the pane's three-dot menu, or press Ctrl+Shift+Enter. The cross in the upper right corner or the same keys show all panes again, with the same tabs in the same places.
+image.sv: releases/0.102.0/maximize-sv.png
+image.en: releases/0.102.0/maximize-en.png
+docs: DETAILS.md#terminal-view-in-boosterai
+topic: terminal-view
+feature: 534
+title.sv: Mätare för CPU, minne och GPU som visar läget direkt
+title.en: CPU, memory and GPU gauges that show the load at once
+howto.sv: Klicka på en fliks statusprick. Mätarna ligger nu överst och visar varje mätning som den är. Strecken utanför visar lägsta och högsta värdet de senaste 5 minuterna.
+howto.en: Click a tab's status dot. The gauges are now at the top and show each reading as it is. The marks outside show the lowest and highest value of the last 5 minutes.
+image.sv: releases/0.102.0/gauges-sv.png
+image.en: releases/0.102.0/gauges-en.png
+docs: DETAILS.md#resource-history
+feature: 535
+title.sv: Agenterna vet hur mycket kvot och kontext de har
+title.en: The agents know how much quota and context they have
+howto.sv: Claude, codex och agy får en kort rapport vid start och sedan var 15:e minut medan de arbetar. Ändra tiden eller stäng av den under Inställningar, Allmänt. Flikar som redan kör behöver inte startas om.
+howto.en: Claude, codex and agy get a short report when they start and then every 15 minutes while they work. Change the time or turn it off under Settings, General. Tabs already running need no restart.
+docs: DETAILS.md#accounts-per-agent
+feature: 536
+title.sv: Boost startar när processer får vänta på processorn
+title.en: A boost starts when processes wait for the processor
+howto.sv: Välj Automatiskt för Boost under Inställningar, Allmänt. BoosterAI mäter nu om processer får vänta, i stället för hur upptagen hela datorn är. Håll pekaren över en tung fliks statusprick för att se varför den inte har boost. Bara en flik åt gången har boost, och blixten på statuspricken visar vilken. Kräver Windows med WSL.
+howto.en: Choose Automatic for Boost under Settings, General. BoosterAI now measures whether processes have to wait, instead of how busy the whole computer is. Point at a hard-working tab's status dot to see why it has no boost. Only one tab at a time has the boost, and the bolt on its status dot shows which. Requires Windows with WSL.
+image.sv: releases/0.102.0/boost-sv.png
+image.en: releases/0.102.0/boost-en.png
 docs: DETAILS.md#boost
 topic: boost
-feature: 530
-title.sv: Notis när en boost startar automatiskt
-title.en: A notification when a boost starts by itself
-howto.sv: Välj Automatiskt för Boost under Inställningar, Allmänt. När en flik får en boost visas en Windows-notis och en rad längst ner i huvudfönstret. Notisen följer inställningen Aviseringar.
-howto.en: Choose Automatic for Boost under Settings, General. When a tab gets a boost, a Windows notification and a line at the bottom of the main window tell you. The Notifications setting turns the notification off.
-image.sv: releases/0.101.0/boost-setting-sv.png
-image.en: releases/0.101.0/boost-setting-en.png
-docs: DETAILS.md#boost
-topic: boost
-feature: 528
-title.sv: Ctrl+Enter skickar direkt i Claude Code
-title.en: Ctrl+Enter sends at once in Claude Code
-howto.sv: Skriv ett meddelande medan Claude arbetar och tryck Ctrl+Enter i terminalvyn, så avbryts arbetet och meddelandet skickas direkt. Flikar som startades i en äldre version kan behöva startas om.
-howto.en: Type a message while Claude is working and press Ctrl+Enter in the terminal view. Claude stops and takes the message at once. Tabs started in an older version may need a restart.
-docs: DETAILS.md
+feature: 537
+title.sv: Tangentbordstips bredvid knapparna
+title.en: Keyboard hints beside the buttons
+howto.sv: Varje sida visar ett kortkommando i taget nära knappen som gör samma sak, till exempel Ctrl+Tab för att se konsolerna. Stäng av tipsen under Inställningar, Utseende.
+howto.en: Every page shows one keyboard shortcut at a time near the button that does the same, such as Ctrl+Tab to see the consoles. Turn the hints off under Settings, Appearance.
+image.sv: releases/0.102.0/hint-sv.png
+image.en: releases/0.102.0/hint-en.png
+docs: DETAILS.md#the-agent-list
