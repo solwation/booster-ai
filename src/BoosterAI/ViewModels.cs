@@ -2399,7 +2399,7 @@ public sealed partial class MainViewModel : Observable, IDisposable
         foreach (var editor in _compactEditors.Values) editor.UpdateSettings(_cfg.AutoCompactSettings);
         RefreshCompactMode();
         foreach (var name in new[] { nameof(WslDistro), nameof(LinuxTerminal), nameof(ProjectSearchRoot), nameof(CanResetProjectSearchRoot), nameof(Theme), nameof(SelectedTheme), nameof(SelectedLanguage),
-            nameof(SelectedAppearance), nameof(SelectedAfterLaunch), nameof(SelectedHandoff), nameof(SelectedBoost), nameof(BoostMinutes), nameof(MinimizeToTray), nameof(Notifications), nameof(ApprovalNotifications), nameof(SoundEffects), nameof(QuotaWarn), nameof(QuotaWarnUsedPercent), nameof(QuotaSaveNotice), nameof(QuotaSaveNoticeUsedPercent), nameof(AutoModelSwitch), nameof(SelectedCurrency), nameof(CurrencyRateText), nameof(HasCurrencyRateText), nameof(CurrencyNoRate), nameof(SelectedZoom), nameof(AutoUpdateClis), nameof(ShowTabLogo), nameof(ShowModelGauges), nameof(HasModelGauges), nameof(ShowShortcutHints), nameof(MainZoomAuto), nameof(TabStatusChannel), nameof(AutoClearIdle), nameof(AutoClearMinutes), nameof(CheckForUpdates), nameof(ShowWsl), nameof(TerminalsHidden), nameof(TerminalPaneTabs) })
+            nameof(SelectedAppearance), nameof(SelectedAfterLaunch), nameof(SelectedHandoff), nameof(SelectedBoost), nameof(BoostMinutes), nameof(MinimizeToTray), nameof(Notifications), nameof(ApprovalNotifications), nameof(SoundEffects), nameof(QuotaWarn), nameof(QuotaWarnUsedPercent), nameof(QuotaSaveNotice), nameof(QuotaSaveNoticeUsedPercent), nameof(AgentUsageReport), nameof(AgentUsageReportMinutes), nameof(AutoModelSwitch), nameof(SelectedCurrency), nameof(CurrencyRateText), nameof(HasCurrencyRateText), nameof(CurrencyNoRate), nameof(SelectedZoom), nameof(AutoUpdateClis), nameof(ShowTabLogo), nameof(ShowModelGauges), nameof(HasModelGauges), nameof(ShowShortcutHints), nameof(MainZoomAuto), nameof(TabStatusChannel), nameof(AutoClearIdle), nameof(AutoClearMinutes), nameof(CheckForUpdates), nameof(ShowWsl), nameof(TerminalsHidden), nameof(TerminalPaneTabs) })
             Raise(name);
         foreach (var t in Tabs) t.RaiseColor();
         ClaudeAdvisorChanged();
@@ -3413,6 +3413,7 @@ public sealed partial class MainViewModel : Observable, IDisposable
             }
             foreach (var ((row, id, _, _, _, _, _, _, _, _, _), channel) in results.Zip(channels))
                 if (row.TrackId == id) UpdateChannel(row, channel);
+            UpdateUsageReports(results.Zip(watched).Where(p => p.First.Row.TrackId == p.First.Id && p.First.Row.Session == p.Second.Session).Select(p => (p.First.Row, p.First.Log)));
             // The active tab and the typing indicator (#302, TabFocus).
             UpdateFocus(focus, newerFastReading: focusRevision != FocusRevision);
             if (anyActivityChanged) _ = RefreshAccountLimitsAsync();

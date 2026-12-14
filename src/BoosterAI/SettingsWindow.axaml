@@ -182,6 +182,14 @@
                                  AutomationProperties.Name="{local:T settings.quotaSaveNotice.name}" Margin="0,0,8,0" />
                   <TextBlock Text="{local:T settings.quotaWarn.percent}" VerticalAlignment="Center" />
                 </WrapPanel>
+                <!-- Usage report to the agents: AppConfig.AgentUsageReport (#535); it travels on the tab status channel. -->
+                <WrapPanel Orientation="Horizontal" ToolTip.Tip="{local:T settings.usageReport.tip}">
+                  <CheckBox IsChecked="{Binding AgentUsageReport}" Content="{local:T settings.usageReport}" Margin="0,0,8,0" />
+                  <NumericUpDown Value="{Binding AgentUsageReportMinutes}" Minimum="5" Maximum="240" Increment="5" FormatString="0"
+                                 Width="110" IsEnabled="{Binding AgentUsageReport}" VerticalAlignment="Center"
+                                 AutomationProperties.Name="{local:T settings.usageReport.name}" Margin="0,0,8,0" />
+                  <TextBlock Text="{local:T settings.usageReport.minutes}" VerticalAlignment="Center" />
+                </WrapPanel>
                 <!-- Tab status channel: AppConfig.TabStatusChannel (#247). -->
                 <StackPanel Spacing="2">
                   <CheckBox IsChecked="{Binding TabStatusChannel}" Content="{local:T settings.tabStatusChannel}"

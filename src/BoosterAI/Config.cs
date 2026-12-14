@@ -124,6 +124,12 @@ public sealed class AppConfig
     /// <summary>The save-notice threshold as a used share (#369), migrated from <see cref="QuotaSaveNoticePercent"/> while unset.</summary>
     public int QuotaSaveNoticeUsed() => QuotaWarnings.NormalizeUsed(QuotaSaveNoticeUsedPercent ?? 100 - QuotaSaveNoticePercent);
     /// <summary>
+    /// Tell the running agents how much quota and context they have (#535): at start and every <see cref="AgentUsageReportMinutes"/> while
+    /// they work, through the tab status channel. On by default.
+    /// </summary>
+    public bool AgentUsageReport { get; set; } = true;
+    public int AgentUsageReportMinutes { get; set; } = UsageReports.DefaultMinutes;
+    /// <summary>
     /// Experimental (#279): when an account's quota is used up with no resets and a long wait, switch its running tabs to an equivalent
     /// model with quota left without asking, with a notification each time. Off by default; turning it on asks first.
     /// </summary>
@@ -417,6 +423,8 @@ public static class ConfigMerge
         S(c => c.QuotaWarn, (c, v) => c.QuotaWarn = v),
         S(c => c.QuotaWarnPercent, (c, v) => c.QuotaWarnPercent = v),
         S(c => c.QuotaSaveNotice, (c, v) => c.QuotaSaveNotice = v),
+        S(c => c.AgentUsageReport, (c, v) => c.AgentUsageReport = v),
+        S(c => c.AgentUsageReportMinutes, (c, v) => c.AgentUsageReportMinutes = v),
         S(c => c.QuotaSaveNoticePercent, (c, v) => c.QuotaSaveNoticePercent = v),
         S(c => c.QuotaWarnUsedPercent, (c, v) => c.QuotaWarnUsedPercent = v),
         S(c => c.QuotaSaveNoticeUsedPercent, (c, v) => c.QuotaSaveNoticeUsedPercent = v),

@@ -1889,6 +1889,9 @@ for line in sys.stdin:
     public bool SendNotice(string id, string noticeId, string text) =>
         TabChannel.WriteNotice(Path.Combine(Directory, TabChannel.NoticeFile(id)), noticeId, text, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
 
+    /// <summary>Whether a notice still waits for tab <paramref name="id"/>'s agent.</summary>
+    internal bool HasNotice(string id) => File.Exists(Path.Combine(Directory, TabChannel.NoticeFile(id)));
+
     /// <summary>Uses explicit CLI hooks when available, otherwise the last terminal output time.</summary>
     public Activity ReadActivity(string id, TabLog? log, DateTime nowUtc)
     {
