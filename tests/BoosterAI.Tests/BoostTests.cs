@@ -493,6 +493,14 @@ public sealed class BoostTests : IDisposable
     });
 
     [Fact]
+    public void TheBoltIsTheIconsOwn()
+    {
+        var root = AppContext.BaseDirectory;
+        while (!File.Exists(Path.Combine(root, "assets", "boosterai-small.svg"))) root = Path.GetDirectoryName(root) ?? throw new FileNotFoundException("assets");
+        Assert.Contains($"points=\"{BoostBolt.IconPoints}\"", File.ReadAllText(Path.Combine(root, "assets", "boosterai-small.svg")));
+    }
+
+    [Fact]
     public void TheDotThrowsSparksOnlyDuringABoost() => UiSession.Run(() =>
     {
         var (vm, _) = Session();
@@ -502,6 +510,8 @@ public sealed class BoostTests : IDisposable
         Dispatcher.UIThread.RunJobs();
         var sparks = view.GetVisualDescendants().OfType<BoostSparks>().Single();
         Assert.False(sparks.IsVisible);
+        var bolt = view.GetVisualDescendants().OfType<BoostBolt>().Single();
+        Assert.False(bolt.IsVisible);
         var size = view.Bounds.Size;
         TabViewModel.SpinAnimatesOverride = false;
         try
@@ -510,12 +520,20 @@ public sealed class BoostTests : IDisposable
             Dispatcher.UIThread.RunJobs();
             Assert.True(sparks.IsVisible);
             Assert.NotNull(sparks.Brush);
+            Assert.True(bolt.IsVisible); // #539
+            Assert.NotNull(bolt.Brush);
+            Assert.NotNull(bolt.EdgeBrush);
+            Assert.DoesNotContain("spark", bolt.Classes);
             Assert.Equal(size, view.Bounds.Size);
             Assert.DoesNotContain("spark", sparks.Classes); // animations off: the sparks stand still
             Assert.Equal(BoostSparks.Rest, sparks.Phase);
             TabViewModel.SpinAnimatesOverride = true;
             vm.Tabs[0].RaiseStatusSpins();
             Assert.Contains("spark", sparks.Classes);
+            Assert.Contains("spark", bolt.Classes);
+            vm.Tabs[0].IsBoosted = false;
+            Dispatcher.UIThread.RunJobs();
+            Assert.False(bolt.IsVisible);
         }
         finally { TabViewModel.SpinAnimatesOverride = null; }
         window.Close();

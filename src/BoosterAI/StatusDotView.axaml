@@ -30,5 +30,8 @@
     <Ellipse Width="{Binding StatusDotSize}" Height="{Binding StatusDotSize}" Fill="{Binding StatusBrush}" IsVisible="{Binding StatusDotFilled}" />
     <Ellipse Width="9" Height="9" Stroke="{Binding StatusBrush}" StrokeThickness="2" IsVisible="{Binding StatusDotRing}" />
     <Path Width="{Binding StatusDiamondSize}" Height="{Binding StatusDiamondSize}" Stretch="Fill" Data="M5,0 L10,5 L5,10 L0,5 Z" Fill="{Binding StatusBrush}" IsVisible="{Binding StatusDotDiamond}" />
+    <!-- #539: the bolt of BoosterAI's icon over the dot while the tab has a boost, inside the arc so its colours still show. -->
+    <local:BoostBolt Classes="boost-bolt" Classes.spark="{Binding BoostAnimates}" Brush="{DynamicResource BoostBoltBrush}" EdgeBrush="{DynamicResource BackgroundBrush}"
+                     IsVisible="{Binding IsBoosted}" />
   </Panel>
 </UserControl>

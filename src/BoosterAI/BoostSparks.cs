@@ -48,3 +48,41 @@ public sealed class BoostSparks : Control
         }
     }
 }
+
+/// <summary>
+/// The bolt of BoosterAI's icon on the status dot of a boosted tab (#539): the same shape as in assets/boosterai-small.svg, on a plate
+/// in the background's colour so it stands clear of the dot. It swells a little with <see cref="Phase"/>, in step with the sparks, and
+/// keeps still with animations off.
+/// </summary>
+public sealed class BoostBolt : Control
+{
+    /// <summary>The bolt's height in the dot's 16 px square; the arc runs outside it.</summary>
+    internal const double Height0 = 11.5;
+    /// <summary>The radius of the plate under it: over the dot, inside the arc.</summary>
+    private const double Plate = 5.4;
+
+    public static readonly StyledProperty<double> PhaseProperty = AvaloniaProperty.Register<BoostBolt, double>(nameof(Phase));
+    public static readonly StyledProperty<IBrush?> BrushProperty = AvaloniaProperty.Register<BoostBolt, IBrush?>(nameof(Brush));
+    public static readonly StyledProperty<IBrush?> EdgeBrushProperty = AvaloniaProperty.Register<BoostBolt, IBrush?>(nameof(EdgeBrush));
+
+    /// <summary>The polygon of assets/boosterai-small.svg; a test compares them.</summary>
+    internal const string IconPoints = "150,22 62,142 122,142 100,234 196,104 134,104 164,22";
+    private static readonly Point[] Shape = [.. IconPoints.Split(' ').Select(Point.Parse)];
+
+    static BoostBolt() => AffectsRender<BoostBolt>(PhaseProperty, BrushProperty, EdgeBrushProperty);
+
+    public double Phase { get => GetValue(PhaseProperty); set => SetValue(PhaseProperty, value); }
+    public IBrush? Brush { get => GetValue(BrushProperty); set => SetValue(BrushProperty, value); }
+    public IBrush? EdgeBrush { get => GetValue(EdgeBrushProperty); set => SetValue(EdgeBrushProperty, value); }
+
+    public override void Render(DrawingContext context)
+    {
+        if (Brush is not { } brush) return;
+        var (left, right, top, bottom) = (Shape.Min(p => p.X), Shape.Max(p => p.X), Shape.Min(p => p.Y), Shape.Max(p => p.Y));
+        var scale = Height0 / (bottom - top) * (1 + 0.12 * (0.5 - 0.5 * Math.Cos(Phase * 2 * Math.PI)));
+        var points = Shape.Select(p => new Point(Bounds.Width / 2 + (p.X - (left + right) / 2) * scale, Bounds.Height / 2 + (p.Y - (top + bottom) / 2) * scale)).ToArray();
+        var bolt = new PolylineGeometry(points, isFilled: true);
+        if (EdgeBrush is { } edge) context.DrawEllipse(edge, null, new Point(Bounds.Width / 2, Bounds.Height / 2), Plate, Plate);
+        context.DrawGeometry(brush, null, bolt);
+    }
+}

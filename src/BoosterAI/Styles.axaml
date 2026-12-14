@@ -319,6 +319,14 @@
       </Animation>
     </Style.Animations>
   </Style>
+  <Style Selector="local|BoostBolt.boost-bolt.spark">
+    <Style.Animations>
+      <Animation Duration="0:0:1.5" IterationCount="INFINITE">
+        <KeyFrame Cue="0%"><Setter Property="Phase" Value="0" /></KeyFrame>
+        <KeyFrame Cue="100%"><Setter Property="Phase" Value="1" /></KeyFrame>
+      </Animation>
+    </Style.Animations>
+  </Style>
   <Style Selector="Image.boost-icon.pulse">
     <Style.Animations>
       <Animation Duration="0:0:1.5" IterationCount="INFINITE" Easing="SineEaseInOut">
