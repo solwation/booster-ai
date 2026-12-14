@@ -28,6 +28,9 @@ internal interface IVoiceRuntime
     IVoiceCapture CreateCapture();
     IVoiceTranscriber CreateTranscriber(string wslDistro);
     Task PrepareAsync(string wslDistro, IProgress<string>? progress, CancellationToken cancellation);
+    Task PrepareDetailedAsync(string wslDistro, IProgress<VoicePreparationProgress>? progress, CancellationToken cancellation) =>
+        PrepareAsync(wslDistro, progress is null ? null : new VoiceProgressReporter<string>(text =>
+            progress.Report(new(VoicePreparationStage.Checking, Message: text))), cancellation);
 }
 
 /// <summary>The selected rewrite agent runs separately from the recipient's session.</summary>
