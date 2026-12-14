@@ -133,6 +133,9 @@ public sealed partial class MainViewModel
         }
         var index = Tabs.IndexOf(row) + 1;
         var name = row.Parent is { } parent ? $"{parent.Name} › {row.Name}" : row.Name;
-        return new($"{index}. {name} · {Loc.Display("llm", row.Llm)}", Valid, Send);
+        // Display the actual running agent/model, even if a different choice is queued on the row.
+        var agent = row.LaunchedAs?.Llm ?? row.Llm;
+        var model = row.LaunchedAs?.Model ?? row.Model;
+        return new($"{index}. {name}", Valid, Send, agent, model, (row.Parent ?? row).Color);
     }
 }

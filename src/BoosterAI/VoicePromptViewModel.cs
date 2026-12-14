@@ -3,7 +3,13 @@ namespace BoosterAI;
 internal enum VoicePromptState { Ready, Starting, Listening, Transcribing, Rewriting, Sending, Sent, Cancelled }
 
 /// <summary>A frozen recipient. Validity includes the exact CLI generation, not merely the tab's stable ID.</summary>
-internal sealed record VoiceRecipient(string Name, Func<bool> IsValid, Func<string, CancellationToken, Task<bool>> Send);
+internal sealed record VoiceRecipient(string Name, Func<bool> IsValid, Func<string, CancellationToken, Task<bool>> Send,
+    string Agent = "", string Model = "", string Color = "")
+{
+    public bool HasAgent => Agent.Length > 0;
+    public string DisplayName => Name + (HasAgent ? " · " + Loc.Display("llm", Agent) : "") + (Model.Length > 0 ? " · " + Model : "");
+    public Avalonia.Media.IBrush ColorBrush => Avalonia.Media.Color.TryParse(Color, out var color) ? new Avalonia.Media.SolidColorBrush(color) : Avalonia.Media.Brushes.Transparent;
+}
 
 internal sealed record VoicePromptOptions(string Device, string Distro, bool AutoRewrite, bool AutoSubmit,
     string Agent, string Model, string AccountDirectory, bool AccountAvailable = true, int AutoSubmitSeconds = VoiceAutoSubmitDelay.DefaultSeconds);

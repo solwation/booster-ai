@@ -1,6 +1,15 @@
 <Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="using:BoosterAI"
         x:Class="BoosterAI.VoicePromptWindow" x:DataType="local:VoicePromptViewModel" Title="{local:T voice.title}"
         Width="650" Height="530" MinWidth="500" MinHeight="450" WindowStartupLocation="CenterOwner">
+  <Window.Resources>
+    <DataTemplate x:Key="VoiceRecipientTemplate" x:DataType="local:VoiceRecipient">
+      <Grid ColumnDefinitions="Auto,Auto,*" ColumnSpacing="8" AutomationProperties.Name="{Binding DisplayName}" ToolTip.Tip="{Binding DisplayName}">
+        <Border Classes="voice-recipient-color" Width="4" Height="22" CornerRadius="2" Background="{Binding ColorBrush}" VerticalAlignment="Center" />
+        <local:AgentIcon Grid.Column="1" Cli="{Binding Agent}" IsVisible="{Binding HasAgent}" Width="18" Height="18" VerticalAlignment="Center" />
+        <TextBlock Grid.Column="2" Text="{Binding DisplayName}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+      </Grid>
+    </DataTemplate>
+  </Window.Resources>
   <Grid Margin="24" RowDefinitions="Auto,Auto,Auto,*,Auto,Auto,Auto" RowSpacing="14">
     <StackPanel Spacing="4">
       <TextBlock Classes="title" Text="{local:T voice.title}" />
@@ -8,9 +17,9 @@
     </StackPanel>
     <StackPanel Grid.Row="1" Spacing="5">
       <TextBlock Text="{local:T voice.recipient}" Classes="label" />
-      <ComboBox DropDownOpened="OnRecipientsOpened" IsEnabled="{Binding CanSelectRecipient}" ItemsSource="{Binding Recipients}" SelectedItem="{Binding Recipient}" HorizontalAlignment="Stretch" AutomationProperties.Name="{local:T voice.recipient}">
-        <ComboBox.ItemTemplate><DataTemplate x:DataType="local:VoiceRecipient"><TextBlock Text="{Binding Name}" /></DataTemplate></ComboBox.ItemTemplate>
-      </ComboBox>
+      <ComboBox x:Name="RecipientsBox" DropDownOpened="OnRecipientsOpened" IsEnabled="{Binding CanSelectRecipient}" ItemsSource="{Binding Recipients}" SelectedItem="{Binding Recipient}"
+                ItemTemplate="{StaticResource VoiceRecipientTemplate}" SelectionBoxItemTemplate="{StaticResource VoiceRecipientTemplate}"
+                HorizontalAlignment="Stretch" AutomationProperties.Name="{local:T voice.recipient}" AutomationProperties.HelpText="{Binding Recipient.DisplayName}" />
       <TextBlock Text="{Binding RecipientWarning}" Classes="error caption" TextWrapping="Wrap" />
     </StackPanel>
     <StackPanel Grid.Row="2" Spacing="6">
@@ -34,7 +43,7 @@
         <Button x:Name="AgainButton" Content="{local:T voice.again}" Click="OnAgain" IsVisible="{Binding !IsListening}" IsEnabled="{Binding CanEdit}" />
       </Panel>
       <Button Grid.Column="1" Content="{local:T voice.cancel}" Click="OnCancel" />
-      <Button x:Name="SendButton" Grid.Column="2" Content="{Binding SendText}" Click="OnSend" IsEnabled="{Binding CanSend}" Classes="primary"
+      <Button x:Name="SendButton" Grid.Column="2" MinWidth="140" Content="{Binding SendText}" Click="OnSend" IsEnabled="{Binding CanSend}" Classes="primary"
               AutomationProperties.Name="{Binding SendAccessibleText}" AutomationProperties.LiveSetting="Polite" ToolTip.Tip="{local:T voice.send.hint}" />
     </Grid>
   </Grid>

@@ -1,0 +1,91 @@
+using Avalonia;
+using Avalonia.Automation;
+using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
+using Avalonia.Headless;
+using Avalonia.Media.Imaging;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
+using BoosterAI;
+using BoosterAI.Tests;
+using Xunit;
+
+[Collection(ConfigFileCollection.Name)]
+public sealed class VoiceRecipientTests : IDisposable
+{
+    private readonly string _root = Directory.CreateTempSubdirectory("bs-voice-recipients-").FullName;
+    private readonly string _language = Loc.Language;
+    public VoiceRecipientTests() => ConfigStore.UseFile(Path.Combine(_root, "config.json"));
+    public void Dispose() { Loc.Use(_language); TestFolder.Delete(_root); }
+
+    [Fact]
+    public Task MetadataDescribesRunningSubtabAndCannotRetargetAfterRestart() => UiSession.RunAsync(async () =>
+    {
+        using var vm = new MainViewModel(new AppConfig { Tabs = [new() { Name = "Atlas", Llm = "claude", Color = "#3985FF", SubTabs = [new() { Name = "Review", Llm = "codex", Model = "gpt-test" }] }] });
+        var row = vm.Tabs[1]; row.LaunchedAs = row.ToConfig(forLaunch: true); row.Session = new TabSession(_root, DateTime.UtcNow); row.Track = row.Session.NewTrack();
+        var log = Path.Combine(row.Session.Directory, row.Track!.Id + ".log");
+        var screen = Path.Combine(row.Session.Directory, row.Track.Id + ".screen");
+        File.WriteAllText(log, "1 start pid=42 starttime=1\n2 cli-start\n3 mirror-ready protocol=1\n4 ready\n");
+        File.WriteAllText(screen, new MirrorHeader("first", 0, 80, 24, false, null, 0).Format());
+        row.SetState(TabState.Running, null); row.RefreshInputState(row.Session.ReadLog(row.Track.Id), DateTime.UtcNow);
+        row.Llm = "claude"; row.Model = "next-model"; // a pending choice must not label the running recipient
+        var recipient = vm.VoiceRecipientFor(row)!;
+        Assert.True(recipient.IsValid()); Assert.Equal("codex", recipient.Agent); Assert.Equal("gpt-test", recipient.Model);
+        Assert.Equal(vm.Tabs[0].Color, recipient.Color); Assert.Contains("Atlas › Review", recipient.DisplayName); Assert.Contains("gpt-test", recipient.DisplayName);
+        await using var model = new VoicePromptViewModel(null, null, new("", "Ubuntu", false, true, "claude", "standard", ""), [recipient]); model.ShowSample(false);
+        File.WriteAllText(screen, new MirrorHeader("replacement", 0, 80, 24, false, null, 0).Format());
+        var restarted = vm.VoiceRecipientFor(row)!; model.UpdateRecipients([restarted]); model.Tick();
+        Assert.Same(recipient, model.Recipient); Assert.False(model.CanSend); Assert.False(model.HasCountdown); Assert.False(recipient.IsValid()); Assert.True(restarted.IsValid());
+        Assert.False(await recipient.Send("must not send", CancellationToken.None));
+        Assert.False(File.Exists(Path.Combine(row.Session.Directory, row.Track.Id + ".term")));
+    });
+
+    [Theory]
+    [InlineData("sv", 650)][InlineData("en", 650)][InlineData("sv", 500)][InlineData("en", 500)]
+    public void SelectedAndOpenRecipientsShowTheirColorIconAndAccessibleName(string language, int width) => UiSession.Run(() =>
+    {
+        Loc.Use(language);
+        VoiceRecipient[] recipients = [
+            new("1. Atlas", () => true, (_, _) => Task.FromResult(true), "claude", "claude-opus-5-5", "#37B36B"),
+            new("2. Atlas › Review", () => true, (_, _) => Task.FromResult(true), "codex", "gpt-6-sol", "#37B36B"),
+            new("3. Boreal", () => true, (_, _) => Task.FromResult(true), "agy", "gemini-4-neon", "#4E8DEB")];
+        var model = new VoicePromptViewModel(null, null, new("", "Ubuntu", false, true, "claude", "standard", "", AutoSubmitSeconds: 12), recipients, recipients[1]);
+        model.ShowSample(false); var window = new VoicePromptWindow(model) { Sample = true, Width = width }; window.Show(); Settle(window);
+        try
+        {
+            var box = window.FindControl<ComboBox>("RecipientsBox")!;
+            var icon = Assert.Single(box.GetVisualDescendants().OfType<AgentIcon>()); Assert.Equal("codex", icon.Cli); Assert.NotNull(icon.Source);
+            var stripe = Assert.Single(box.GetVisualDescendants().OfType<Border>(), b => b.Classes.Contains("voice-recipient-color"));
+            Assert.Equal(recipients[1].ColorBrush.ToString(), stripe.Background!.ToString());
+            Assert.Equal(recipients[1].DisplayName, AutomationProperties.GetHelpText(box));
+            var send = window.FindControl<Button>("SendButton")!; var corner = send.TranslatePoint(new Point(send.Bounds.Width, send.Bounds.Height), window)!.Value;
+            Assert.True(corner.X <= window.ClientSize.Width); Assert.True(corner.Y <= window.ClientSize.Height);
+            Assert.Contains("12", send.Content!.ToString()); Save(window, $"voice-review-{language}-{width}.png");
+            box.IsDropDownOpen = true; Settle(window);
+            Assert.False(model.HasCountdown); Assert.Same(recipients[1], model.Recipient);
+            var popup = box.GetVisualDescendants().OfType<Popup>().Single().Child!; popup.UpdateLayout();
+            var icons = popup.GetVisualDescendants().OfType<AgentIcon>().ToList(); Assert.Equal(3, icons.Count);
+            Assert.Equal(recipients.Select(r => r.Agent), icons.Select(i => i.Cli)); Assert.All(icons, i => Assert.NotNull(i.Source));
+            foreach (var recipient in recipients)
+                Assert.Contains(popup.GetVisualDescendants().OfType<Grid>(), g => AutomationProperties.GetName(g) == recipient.DisplayName);
+            Save(window, $"voice-recipients-{language}-{width}.png", box, popup);
+            box.IsDropDownOpen = false;
+        }
+        finally { window.Close(); }
+    });
+
+    private static void Settle(Window window) { Dispatcher.UIThread.RunJobs(); window.UpdateLayout(); Dispatcher.UIThread.RunJobs(); AvaloniaHeadlessPlatform.ForceRenderTimerTick(1); }
+    private static void Save(Window window, string name, ComboBox? box = null, Control? popup = null)
+    {
+        if (Environment.GetEnvironmentVariable("BOOSTERAI_VOICE_FOLLOWUP_EVIDENCE") is not { Length: > 0 } directory) return;
+        Directory.CreateDirectory(directory); AvaloniaHeadlessPlatform.ForceRenderTimerTick(1);
+        using var frame = window.CaptureRenderedFrame(); Assert.NotNull(frame);
+        if (popup is null || box is null) { frame.Save(Path.Combine(directory, name)); return; }
+        var size = popup.Bounds.Size;
+        using var list = new RenderTargetBitmap(new PixelSize((int)Math.Ceiling(size.Width), (int)Math.Ceiling(size.Height)), frame.Dpi); list.Render(popup);
+        using var combined = new RenderTargetBitmap(frame.PixelSize, frame.Dpi);
+        var at = box.TranslatePoint(new Point(0, box.Bounds.Height + 2), window)!.Value;
+        using (var context = combined.CreateDrawingContext()) { context.DrawImage(frame, new Rect(frame.Size)); context.DrawImage(list, new Rect(at, size)); }
+        combined.Save(Path.Combine(directory, name));
+    }
+}
