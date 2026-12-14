@@ -40,14 +40,16 @@ public partial class MainWindow
             StrokeLineCap = PenLineCap.Round, StrokeJoin = PenLineJoin.Round,
         };
         microphone[!Avalonia.Controls.Shapes.Shape.StrokeProperty] = new DynamicResourceExtension("TextBrush");
-        TerminalPage.FindControl<StackPanel>("TopRightControls")?.Children.Insert(0, new Button
+        var microphoneButton = new Button
         {
             Content = microphone, Classes = { "main-action", "secondary" },
             Padding = new Avalonia.Thickness(10, 8), VerticalAlignment = VerticalAlignment.Center,
             [ToolTip.TipProperty] = Loc.Get("voice.button"),
             [Avalonia.Automation.AutomationProperties.NameProperty] = Loc.Get("voice.button")
-        });
-        if (TerminalPage.FindControl<StackPanel>("TopRightControls")?.Children.FirstOrDefault() is Button mic) mic.Click += OnVoice;
+        };
+        microphoneButton.Click += OnVoice;
+        if (TerminalPage.FindControl<StackPanel>("TopRightControls") is { } controls)
+            controls.Children.Insert(Math.Min(2, controls.Children.Count), microphoneButton);
     }
     private bool IsVoiceKey(KeyEventArgs e) => _vm.VoiceKeys.Contains(_vm.VoicePushToTalkKey) && Enum.TryParse<Key>(_vm.VoicePushToTalkKey, out var key) && e.Key == key;
     private void OnVoiceKeyDown(object? sender, KeyEventArgs e)
