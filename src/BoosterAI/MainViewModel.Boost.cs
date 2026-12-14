@@ -117,11 +117,11 @@ public sealed partial class MainViewModel
         }
         else tab.BoostCrowded = false;
         tab.NoBoost = !heavy || tab.IsBoosted || _boosted.ContainsKey(tab) || tab.HasBoostOffer ? NoBoost.None
-            : why != NoBoost.None ? why : tab.BoostPolicy.Paused(now) ? NoBoost.Paused : _boosted.Count >= BoostPolicy.MaxTabs ? NoBoost.Full : NoBoost.None;
+            : why != NoBoost.None ? why : tab.BoostPolicy.Paused(now) ? NoBoost.Paused : _boosted.Count > 0 ? NoBoost.Full : NoBoost.None;
         tab.BoostPolicy.Least = TimeSpan.FromMinutes(BoostPolicy.Minutes(_cfg.BoostMinutes));
         switch (tab.BoostPolicy.Update(new(heavy, tab.BoostCrowded), now))
         {
-            case BoostPolicy.Step.Offer when _boosted.Count >= BoostPolicy.MaxTabs: tab.BoostPolicy.Stop(now, pause: false); break;
+            case BoostPolicy.Step.Offer when _boosted.Count > 0: tab.BoostPolicy.Stop(now, pause: false); break;
             case BoostPolicy.Step.Offer when Boost == BoostMode.Auto: StartBoost(tab, automatic: true); break;
             case BoostPolicy.Step.Offer: tab.HasBoostOffer = true; break;
             case BoostPolicy.Step.Withdraw: tab.HasBoostOffer = false; break;
@@ -133,7 +133,7 @@ public sealed partial class MainViewModel
         tab.RaiseBoostChoices();
     }
 
-    /// <summary>For --screenshot --fake-boost: the first working AI tab asks, the next two have a boost.</summary>
+    /// <summary>For --screenshot --fake-boost: the first working AI tab asks, the next has the boost.</summary>
     internal void ShowSampleBoost()
     {
         BoostAvailable = true;
@@ -146,13 +146,14 @@ public sealed partial class MainViewModel
             tab.SetState(TabState.Running, null, activity: Activity.Working);
             tab.BoostShell = new(100 + i, 1);
             tab.HasBoostOffer = i == 0;
-            tab.IsBoosted = i is 1 or 2;
+            tab.IsBoosted = i == 1;
             tab.RaiseBoostChoices();
         }
     }
 
+    /// <summary>Only one tab has a boost at a time (#538), but the user can always move it: <see cref="StartBoost"/> ends the other tab's.</summary>
     internal bool CanStartBoost(TabViewModel tab) =>
-        BoostAvailable && !_boosted.ContainsKey(tab) && tab.BoostShell is not null && _boosted.Count < BoostPolicy.MaxTabs
+        BoostAvailable && !_boosted.ContainsKey(tab) && tab.BoostShell is not null
         // Boosts of another distribution are taken back there first.
         && (_boostDistro == _cfg.WslDistro || _boosted.Count + _boostEnded.Count == 0);
 
@@ -170,17 +171,18 @@ public sealed partial class MainViewModel
     internal void StartBoost(TabViewModel tab, bool always = false, bool automatic = false)
     {
         tab.HasBoostOffer = false;
-        if (CanStartBoost(tab) && tab.BoostShell is { } shell)
+        // One that starts by itself never takes over another tab's.
+        if (CanStartBoost(tab) && tab.BoostShell is { } shell && !(automatic && _boosted.Count > 0))
         {
+            foreach (var other in _boosted.Keys.ToList()) EndBoost(other, pause: false);
             tab.BoostPolicy.Start(DateTime.UtcNow);
             tab.AnnounceBoost = automatic;
             _boostDistro = _cfg.WslDistro;
             _boosted[tab] = shell;
             _boostEnded.Remove(shell);
             SyncBoosts();
-            // No room for more: a question that could only be answered with no goes away.
-            if (_boosted.Count >= BoostPolicy.MaxTabs)
-                foreach (var other in Tabs.Where(t => t.HasBoostOffer)) { other.HasBoostOffer = false; other.BoostPolicy.Stop(DateTime.UtcNow, pause: false); }
+            // The boost is taken: the other tabs' questions go away.
+            foreach (var other in Tabs.Where(t => t.HasBoostOffer)) { other.HasBoostOffer = false; other.BoostPolicy.Stop(DateTime.UtcNow, pause: false); }
         }
         else tab.BoostPolicy.Stop(DateTime.UtcNow, pause: false);
         if (always && Boost != BoostMode.Auto)
@@ -333,7 +335,7 @@ public sealed partial class TabViewModel
     public string BoostOfferTitle => Loc.Format("boost.offer", Name.Trim());
     public string BoostOfferText => BoostOfferTitle + " " + Loc.Get("boost.offer.detail") + " " + BoostExplanation;
     public string BoostExplanation => _owner.BoostExplanation;
-    public string BoostStartTip => BoostExplanation + " " + Loc.Get("boost.two");
+    public string BoostStartTip => BoostExplanation + " " + Loc.Get("boost.one");
     /// <summary>The sparks and the icon move; they stand still with the system's animations off.</summary>
     public bool BoostAnimates => IsBoosted && SpinAnimates;
     private string BoostLine => IsBoosted ? "\n" + Loc.Get("boost.status") : _noBoost switch

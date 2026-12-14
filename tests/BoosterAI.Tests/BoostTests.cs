@@ -200,7 +200,7 @@ public sealed class BoostTests : IDisposable
     [InlineData(nameof(NoBoost.ProcessorFree), "processorn har ledig tid")]
     [InlineData(nameof(NoBoost.Alone), "inget annat tävlar")]
     [InlineData(nameof(NoBoost.Paused), "pausad")]
-    [InlineData(nameof(NoBoost.Full), "två flikar har redan en")]
+    [InlineData(nameof(NoBoost.Full), "en annan flik har den")]
     public void TheStatusTipTellsWhyAHeavyTabHasNoBoost(string why, string text) => UiSession.Run(() =>
     {
         var (vm, _) = Session();
@@ -335,7 +335,8 @@ public sealed class BoostTests : IDisposable
         Assert.Equal(BoostMode.Auto, vm.Boost);
         Assert.Equal(BoostMode.Auto, ConfigStore.Load().Boost);
         Assert.True(vm.Tabs[0].IsBoosted);
-        Assert.True(vm.Tabs[1].IsBoosted); // its question is answered too
+        Assert.False(vm.Tabs[1].IsBoosted); // only one tab at a time (#538)
+        Assert.False(vm.Tabs[1].HasBoostOffer);
         window.Close();
     });
 
@@ -410,19 +411,28 @@ public sealed class BoostTests : IDisposable
     });
 
     [Fact]
-    public void AtMostTwoTabsAreBoosted() => UiSession.Run(() =>
+    public void OnlyOneTabIsBoostedAndTheUserMovesTheBoost() => UiSession.Run(() =>
     {
-        var (vm, _) = Session();
+        var (vm, priorities) = Session();
         vm.Tabs[2].HasBoostOffer = true;
-        foreach (var tab in vm.Tabs) tab.StartBoost();
+        vm.Tabs[0].StartBoost();
         Settle(vm);
-        Assert.Equal([true, true, false], vm.Tabs.Select(t => t.IsBoosted));
+        Assert.Equal([true, false, false], vm.Tabs.Select(t => t.IsBoosted));
         Assert.False(vm.Tabs[2].HasBoostOffer);
-        Assert.False(vm.Tabs[2].CanToggleBoost);
-        Assert.True(vm.Tabs[0].CanToggleBoost);
-        vm.Tabs[0].StopBoost();
-        Assert.True(vm.Tabs[2].CanStartBoost);
+        // One that starts by itself does not take it over.
+        vm.StartBoost(vm.Tabs[1], automatic: true);
         Settle(vm);
+        Assert.Equal([true, false, false], vm.Tabs.Select(t => t.IsBoosted));
+        // The user's choice does, and the first tab's priorities are taken back.
+        Assert.True(vm.Tabs[1].CanToggleBoost);
+        vm.Tabs[1].ToggleBoost();
+        Settle(vm);
+        Assert.Equal([false, true, false], vm.Tabs.Select(t => t.IsBoosted));
+        Assert.Contains(priorities.Calls, c => c.Ended.Contains(new(100, 7)));
+        Assert.Equal([new(101, 7)], priorities.Calls[^1].Boosted);
+        vm.Tabs[1].StopBoost();
+        Settle(vm);
+        Assert.DoesNotContain(vm.Tabs, t => t.IsBoosted);
     });
 
     [Fact]

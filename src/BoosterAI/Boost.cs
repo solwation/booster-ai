@@ -50,8 +50,6 @@ internal sealed class BoostPolicy
     public static int Minutes(int minutes) => Math.Clamp(minutes, MinMinutes, MaxMinutes);
     /// <summary>No new offer for this long after "Not now", a boost the user stopped, or one that failed.</summary>
     public static readonly TimeSpan Pause = TimeSpan.FromMinutes(30);
-    /// <summary>At most this many tabs at once: when everyone goes first, no one does.</summary>
-    public const int MaxTabs = 2;
     /// <summary>
     /// The share of time in which some process waited for a processor (PSI, #536) from which the machine is crowded, and below which it no
     /// longer is. A light machine measured 0–1 %, two test suites on 16 cores 5–76 % while its processors were on average under half busy.

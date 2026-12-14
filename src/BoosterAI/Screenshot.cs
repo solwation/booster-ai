@@ -453,7 +453,7 @@ internal static class Screenshot
             hintWindow.HintTick(DateTime.UtcNow);
             hintWindow.HintText.Phase = hintPhase;
         }
-        // --fake-boost (#525): heavy working rows; the first asks about a boost, the next two have one.
+        // --fake-boost (#525): heavy working rows; the first asks about a boost, the next has it.
         if (Environment.GetCommandLineArgs().Contains("--fake-boost")) vm.ShowSampleBoost();
         // --fake-resources (#322): working rows whose arc is coloured by the heavy resource: none, CPU, memory, both, both high, CPU high.
         if (o.FakeResources || o.FakeResourceHistory is not null) vm.ShowSampleResources();
