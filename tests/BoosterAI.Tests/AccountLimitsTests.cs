@@ -937,9 +937,9 @@ public class AccountLimitsTests
                         Assert.True(bar[0].Classes.Contains("unknown"));
                         var week = bar[1];
                         var closed = Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(main)
-                            .OfType<Avalonia.Controls.Panel>().First(p => p.Classes.Contains("limit-closed"));
+                            .OfType<Avalonia.Controls.Button>().Single(b => b.Classes.Contains("agent-model-choice"));
                         var warnIcon = Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(closed)
-                            .OfType<Avalonia.Controls.Border>().First();
+                            .OfType<Avalonia.Controls.Border>().Single(b => Avalonia.Controls.Grid.GetColumn(b) == 3);
                         return (panel.IsVisible, week.Value, week.Classes.Contains("warn"), warnIcon.IsVisible);
                     }
 
