@@ -68,6 +68,8 @@ public sealed class InstallWizardVoiceTests : IDisposable
             Assert.False(view.FindControl<CheckBox>("PrepareVoiceCheck")!.IsEffectivelyEnabled);
             Assert.Equal(50, view.FindControl<ProgressBar>("VoiceProgress")!.Value);
             Assert.False(view.FindControl<ProgressBar>("VoiceProgress")!.IsIndeterminate);
+            // Let the indeterminate-to-determinate theme transition settle in evidence captures.
+            if (Environment.GetEnvironmentVariable("BOOSTERAI_VOICE_FOLLOWUP_EVIDENCE") is { Length: > 0 }) await Task.Delay(300);
             Save(window, "setup-voice-progress-" + language + ".png");
             vm.PrepareVoiceInput = false; Assert.True(vm.PrepareVoiceInput);
             await vm.InstallAsync(Install); Assert.Equal(1, calls);
