@@ -24,6 +24,7 @@ public partial class InstallWizardView : UserControl
     private void OnSkip(object? sender, RoutedEventArgs e) => Vm.Skip();
     private void OnClose(object? sender, RoutedEventArgs e) => Owner?.Close();
     private async void OnInstall(object? sender, RoutedEventArgs e) { if (Owner is { } w) await w.InstallAsync(); }
+    private void OnSkipVoice(object? sender, RoutedEventArgs e) => Vm.CancelVoicePreparation();
     private void OnOpen(object? sender, RoutedEventArgs e) => Owner?.OpenInstalled();
     private async void OnFindProjects(object? sender, RoutedEventArgs e) { if (Owner is { } w) await w.FindProjectsAsync(); }
     private async void OnBrowseSearchRoot(object? sender, RoutedEventArgs e) { if (Owner is { } w) await w.BrowseSearchRootAsync(); }

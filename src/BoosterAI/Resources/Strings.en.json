@@ -1,4 +1,12 @@
 {
+  "setup.install.running": "Installing BoosterAI",
+  "setup.voice.choice": "Prepare voice input now",
+  "setup.voice.explain": "Optional: downloads a local speech model and its dependencies (about 670 MB on disk). Requires WSL and Node.js 22 or later. You can also prepare voice input later in Settings.",
+  "setup.voice.skip": "Skip voice preparation",
+  "setup.voice.ready": "Voice input is ready. Choose your microphone in Settings.",
+  "setup.voice.cancelled": "Voice preparation was cancelled. BoosterAI is installed. Continue from Settings → Voice input when convenient.",
+  "setup.voice.failed": "BoosterAI is installed, but voice input could not be prepared. Check WSL, Node.js and your internet connection, then retry in Settings → Voice input.",
+  "setup.voice.cancelling": "Cancelling voice preparation…",
   "main.subtitle": "Pick the agent and model for today's work and start.",
   "settings.button": "Settings",
   "settings.tip": "Which projects open, WSL and terminal",

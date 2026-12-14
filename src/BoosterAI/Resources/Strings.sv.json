@@ -1,4 +1,12 @@
 {
+  "setup.install.running": "Installerar BoosterAI",
+  "setup.voice.choice": "Förbered röstinmatning nu",
+  "setup.voice.explain": "Valfritt: hämtar en lokal talmodell och dess beroenden (cirka 670 MB på disk). Kräver WSL och Node.js 22 eller senare. Du kan också förbereda röstinmatning senare i Inställningar.",
+  "setup.voice.skip": "Hoppa över röstförberedelse",
+  "setup.voice.ready": "Röstinmatningen är förberedd. Välj mikrofon i Inställningar.",
+  "setup.voice.cancelled": "Röstförberedelsen avbröts. BoosterAI är installerat. Fortsätt från Inställningar → Röstinmatning när det passar.",
+  "setup.voice.failed": "BoosterAI är installerat, men röstinmatningen kunde inte förberedas. Kontrollera WSL, Node.js och internetanslutningen och försök igen i Inställningar → Röstinmatning.",
+  "setup.voice.cancelling": "Avbryter röstförberedelsen…",
   "main.subtitle": "Välj agent och modell för dagens arbete och starta.",
   "settings.button": "Inställningar",
   "settings.tip": "Vilka projekt som öppnas, WSL och terminal",
