@@ -448,6 +448,8 @@ On Windows, BoosterAI checks before WSL tabs start that the distribution answers
 - **Try again** repeats the blocked start with a new check.
 - **Copy diagnostics** copies a short report: the check, `wsl --status` and `wsl -l -v` (5 seconds each) and their times. The report can also be expanded in the banner.
 
+The initial environment check also shows this recovery banner if listing distributions times out or fails. If the login-shell/agent check fails, a separate trivial shell probe verifies WSL before offering a restart: a broken agent or login script alone is not a WSL failure. Missing WSL or distributions keep their setup guidance. Unverified agent status never becomes a missing-agent install offer. **Try again** in this startup banner only rechecks the environment; it starts no projects. Successful recovery updates setup status and clears the banner. Checks use bounded hidden processes off the UI thread, and results for a previous distribution or a closed app are ignored. `--screenshot --fake-wsl-down setup` shows this startup variant with invented diagnostics.
+
 Each start checks again, so BoosterAI does not need a restart after WSL recovers. Linux runs no check. `--screenshot --fake-wsl-down` shows the banner with an invented outcome.
 
 ### Agent versions and permission modes

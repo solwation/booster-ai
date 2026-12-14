@@ -27,6 +27,8 @@ public sealed record CliStatus(string Cli, string Kind, string? Path)
 /// <summary>What the setup check found: WSL (Windows), the CLIs and npm in the tab's login shell, and BoosterAI's alias block.</summary>
 public sealed record SetupStatus(WslState Wsl, IReadOnlyList<string> Distros, IReadOnlyList<CliStatus> Clis, bool NpmFound, bool HasAliasBlock)
 {
+    /// <summary>A verified WSL failure, distinct from an incomplete CLI check.</summary>
+    public WslProbeOutcome? WslProblem { get; init; }
     public static readonly SetupStatus Empty = new(WslState.Unknown, [], [], false, false);
     /// <summary>The shell check ran (false when WSL is missing or the check failed or timed out).</summary>
     public bool Checked => Clis.Count > 0;
@@ -145,14 +147,16 @@ true
         output.Replace("\0", "").Split('\n').Select(l => l.Trim().TrimStart('﻿')).Where(l => l != "").ToList();
 
     /// <summary>
-    /// The WSL state: no wsl.exe, a failing list or no distribution means WSL must be installed; another distribution
-    /// than the configured one means the setting is wrong, which an install would not fix.
+    /// The WSL state: no wsl.exe or no distribution means WSL must be installed; a failing list is unknown.
+    /// Another distribution than the configured one means the setting is wrong, which an install would not fix.
     /// </summary>
     public static WslState Wsl(bool exeFound, int exitCode, IReadOnlyList<string> distros, string configured)
     {
-        if (!exeFound || distros.Count == 0) return WslState.Missing;
+        if (!exeFound) return WslState.Missing;
+        if (exitCode != 0) return WslState.Unknown;
+        if (distros.Count == 0) return WslState.Missing;
         if (distros.Any(d => string.Equals(d, configured.Trim(), StringComparison.OrdinalIgnoreCase))) return WslState.Ok;
-        return exitCode == 0 ? WslState.DistroMissing : WslState.Missing;
+        return WslState.DistroMissing;
     }
 
     /// <summary>
@@ -162,7 +166,7 @@ true
     public static IReadOnlyList<string> MissingToOffer(SetupStatus s, IEnumerable<string> rowLlms)
     {
         if (!s.Checked) return [];
-        var missing = Clis.Where(c => s.Cli(c) is not { Installed: true }).ToList();
+        var missing = Clis.Where(c => s.Cli(c) is { Installed: false }).ToList();
         if (missing.Count == Clis.Count) return missing;
         var used = rowLlms.ToHashSet();
         return missing.Where(used.Contains).ToList();
@@ -253,26 +257,49 @@ true
     public static readonly (string Exe, string[] Args) WslInstall = ("powershell.exe", ["-NoExit", "-Command", "wsl.exe --install"]);
 
     /// <summary>Runs the whole check off the UI thread. Never shows a window; gives up after <paramref name="timeout"/>.</summary>
-    public static SetupStatus Detect(string distro, TimeSpan? timeout = null)
+    public static SetupStatus Detect(string distro, TimeSpan? timeout = null) =>
+        Detect(distro, OperatingSystem.IsWindows(), WslHealth.Run, timeout);
+
+    /// <summary>Injects the platform and bounded process runner; tests never touch a real WSL installation.</summary>
+    internal static SetupStatus Detect(string distro, bool windows, Func<ProcessStartInfo, TimeSpan, WslCommandResult> run, TimeSpan? timeout = null)
     {
         var limit = timeout ?? TimeSpan.FromSeconds(30);
-        var wsl = WslState.Ok;
         IReadOnlyList<string> distros = [];
-        ProcessStartInfo shell;
-        if (OperatingSystem.IsWindows())
+        SetupStatus Failed(WslProbeOutcome problem) => new(problem.Kind switch
         {
-            var list = Hidden("wsl.exe", ["-l", "-q"]);
-            list.Environment["WSL_UTF8"] = "1";
-            var (found, code, output) = Run(list, TimeSpan.FromSeconds(15));
-            distros = ParseDistros(output ?? "");
-            wsl = Wsl(found, code, distros, distro);
-            if (wsl != WslState.Ok) return new SetupStatus(wsl, distros, [], false, false);
+            WslProbeKind.NotFound => WslState.Missing,
+            WslProbeKind.DistroMissing => WslState.DistroMissing,
+            _ => WslState.Unknown,
+        }, distros, [], false, false) { WslProblem = problem };
+        ProcessStartInfo shell;
+        if (windows)
+        {
+            var list = WslHealth.RunWsl(["-l", "-q"], TimeSpan.FromSeconds(15), run);
+            if (!list.Started || list.TimedOut || list.ExitCode != 0)
+            {
+                var problem = WslHealth.Classify(list, distro) with { Command = "wsl.exe -l -q" };
+                return Failed(WslHealth.WithDiagnostics(problem, run, [("wsl -l -q", list)]));
+            }
+            distros = ParseDistros(list.Output);
+            var wsl = Wsl(true, 0, distros, distro);
+            if (wsl != WslState.Ok) return new(wsl, distros, [], false, false);
             shell = Hidden("wsl.exe", ["-d", distro, "--exec", "bash", "-lic", DetectScript]);
         }
         else shell = Hidden("bash", ["-lic", DetectScript]);
-        var (_, _, text) = Run(shell, limit);
-        var (clis, npm, block) = ParseDetect(text ?? "");
-        return new SetupStatus(wsl, distros, clis, npm, block);
+        var result = run(shell, limit);
+        var (clis, npm, block) = ParseDetect(result.Output);
+        if (!result.Started || result.TimedOut || result.ExitCode != 0 || clis.Count == 0)
+        {
+            // A login script or one CLI can fail while WSL itself is healthy. Only the independent shell probe
+            // may turn that failure into a WSL recovery offer; partial CLI output is not proof of missing agents.
+            if (windows)
+            {
+                var health = WslHealth.Check(distro, run);
+                if (!health.Ok) return Failed(health);
+            }
+            return new(WslState.Ok, distros, [], false, false);
+        }
+        return new(WslState.Ok, distros, clis, npm, block);
     }
 
     internal static ProcessStartInfo Hidden(string exe, IEnumerable<string> args)

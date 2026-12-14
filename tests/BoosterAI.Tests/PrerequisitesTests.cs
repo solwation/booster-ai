@@ -46,10 +46,10 @@ public class PrerequisitesTests
 
     [Theory]
     [InlineData(false, -1, "", "Ubuntu", WslState.Missing)]
-    [InlineData(true, -1, "", "Ubuntu", WslState.Missing)]
+    [InlineData(true, -1, "", "Ubuntu", WslState.Unknown)]
     [InlineData(true, 0, "Ubuntu,Debian", "ubuntu", WslState.Ok)]
     [InlineData(true, 0, "Debian", "Ubuntu", WslState.DistroMissing)]
-    [InlineData(true, 1, "Debian", "Ubuntu", WslState.Missing)]
+    [InlineData(true, 1, "Debian", "Ubuntu", WslState.Unknown)]
     public void WslStateFollowsTheList(bool exe, int code, string distros, string configured, WslState expected) =>
         Assert.Equal(expected, Prerequisites.Wsl(exe, code, distros.Split(',', StringSplitOptions.RemoveEmptyEntries), configured));
 
@@ -66,7 +66,7 @@ public class PrerequisitesTests
     [Fact]
     public void NewUserWithoutAnyCliIsOfferedEverySupportedCli()
     {
-        var s = Status(new CliStatus("claude", "none", null), new CliStatus("codex", "none", null), new CliStatus("agy", "none", null), new CliStatus("aider", "none", null));
+        var s = Status(Prerequisites.Clis.Select(c => new CliStatus(c, "none", null)).ToArray());
         Assert.Equal(Prerequisites.Clis, Prerequisites.MissingToOffer(s, []));
         Assert.Empty(Prerequisites.MissingToOffer(SetupStatus.Empty, ["claude"]));
     }

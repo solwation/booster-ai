@@ -27,6 +27,7 @@ public sealed record WslCommandResult(bool Started, bool TimedOut, int ExitCode,
 public sealed record WslProbeOutcome(WslProbeKind Kind, string Distro, TimeSpan Elapsed, int? ExitCode = null, string? Code = null)
 {
     public bool Ok => Kind == WslProbeKind.Ok;
+    public string? Command { get; init; }
 
     /// <summary>The short diagnostic: the check, <c>wsl --status</c>, <c>wsl -l -v</c> and the times; "" when none was collected.</summary>
     public string Diagnostics { get; init; } = "";
@@ -107,7 +108,7 @@ public static partial class WslHealth
         var b = new StringBuilder();
         b.Append(Loc.Format("wslDown.report.title", now.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture))).Append('\n');
         b.Append(Loc.Format("wslDown.report.distro", probe.Distro)).Append('\n');
-        b.Append(Loc.Format("wslDown.report.check", "wsl.exe " + string.Join(' ', ProbeArgs(probe.Distro)), probe.Cause, Seconds(probe.Elapsed))).Append('\n');
+        b.Append(Loc.Format("wslDown.report.check", probe.Command ?? "wsl.exe " + string.Join(' ', ProbeArgs(probe.Distro)), probe.Cause, Seconds(probe.Elapsed))).Append('\n');
         foreach (var (command, r) in commands)
         {
             b.Append('\n');
@@ -122,15 +123,22 @@ public static partial class WslHealth
     }
 
     /// <summary>The check with its diagnostic on failure (Windows; runs for seconds, so never on the UI thread).</summary>
-    public static WslProbeOutcome Check(string distro)
+    public static WslProbeOutcome Check(string distro) => Check(distro, Run);
+
+    internal static WslProbeOutcome Check(string distro, Func<ProcessStartInfo, TimeSpan, WslCommandResult> run)
     {
-        var probe = Classify(RunWsl(ProbeArgs(distro), ProbeLimit), distro);
-        if (probe.Ok) return probe;
-        var commands = new List<(string, WslCommandResult)>();
+        var probe = Classify(RunWsl(ProbeArgs(distro), ProbeLimit, run), distro);
+        return probe.Ok ? probe : WithDiagnostics(probe, run);
+    }
+
+    internal static WslProbeOutcome WithDiagnostics(WslProbeOutcome probe,
+        Func<ProcessStartInfo, TimeSpan, WslCommandResult> run, IEnumerable<(string, WslCommandResult)>? initial = null)
+    {
+        var commands = initial?.ToList() ?? [];
         if (probe.Kind != WslProbeKind.NotFound)
         {
-            commands.Add(("wsl --status", RunWsl(["--status"], DiagnosticLimit)));
-            commands.Add(("wsl -l -v", RunWsl(["-l", "-v"], DiagnosticLimit)));
+            commands.Add(("wsl --status", RunWsl(["--status"], DiagnosticLimit, run)));
+            commands.Add(("wsl -l -v", RunWsl(["-l", "-v"], DiagnosticLimit, run)));
         }
         return probe with { Diagnostics = Report(probe, commands, DateTime.Now) };
     }
@@ -146,12 +154,12 @@ public static partial class WslHealth
             : "";
     }
 
-    private static WslCommandResult RunWsl(string[] args, TimeSpan limit)
+    internal static WslCommandResult RunWsl(string[] args, TimeSpan limit, Func<ProcessStartInfo, TimeSpan, WslCommandResult>? run = null)
     {
         var psi = Prerequisites.Hidden("wsl.exe", args);
         psi.Environment["WSL_UTF8"] = "1";
         psi.StandardErrorEncoding = Encoding.UTF8;
-        return Run(psi, limit);
+        return (run ?? Run)(psi, limit);
     }
 
     /// <summary>Runs a hidden process with no input and collects stdout and stderr; at the limit it is killed with its whole tree.</summary>
@@ -228,11 +236,14 @@ public sealed class WslDownViewModel : Observable
     /// <summary>The outcome shown now; null when hidden.</summary>
     public WslProbeOutcome? Outcome { get; private set; }
 
-    internal void Show(WslProbeOutcome outcome, Action retry)
+    internal bool IsSetupCheck { get; private set; }
+
+    internal void Show(WslProbeOutcome outcome, Action retry, bool setupCheck = false)
     {
         Outcome = outcome;
+        IsSetupCheck = setupCheck;
         _retry = retry;
-        Text = Loc.Format("wslDown.text", outcome.Cause);
+        Text = Loc.Format(setupCheck ? "wslDown.setupText" : "wslDown.text", outcome.Cause);
         Diagnostics = outcome.Diagnostics;
         IsRestarting = false;
         Progress = "";
@@ -245,6 +256,7 @@ public sealed class WslDownViewModel : Observable
         IsRestarting = false;
         ShowDiagnostics = false;
         Outcome = null;
+        IsSetupCheck = false;
         _retry = null;
     }
 
@@ -254,7 +266,7 @@ public sealed class WslDownViewModel : Observable
         IsRestarting = true;
     }
 
-    /// <summary>"Försök igen": hides the banner and runs the blocked start again, which checks WSL first.</summary>
+    /// <summary>"Försök igen": hides the banner and repeats its environment check or blocked start.</summary>
     internal void Retry()
     {
         var retry = _retry;
@@ -334,9 +346,11 @@ public sealed partial class MainViewModel
     /// </summary>
     internal async Task RestartWslAsync(bool confirmed)
     {
-        if (MaintenanceRestart.IsBusy || Update.IsBusy || SystemUpdate.IsBusy) return;
+        if (_disposed || MaintenanceRestart.IsBusy || Update.IsBusy || SystemUpdate.IsBusy) return;
         if (!confirmed || !WslDown.IsVisible || WslDown.IsRestarting || IsStarting) return;
+        if (WslDown.Outcome?.Distro != _cfg.WslDistro) { WslDown.Hide(); CheckSetup(); return; }
         var retry = WslDown.RetryAction ?? (() => { });
+        var setupCheck = WslDown.IsSetupCheck;
         var distro = _cfg.WslDistro;
         var probe = ProbeWsl;
         var shutdown = ShutdownWsl;
@@ -359,16 +373,24 @@ public sealed partial class MainViewModel
             });
         }
         finally { IsStarting = false; }
+        if (_disposed) return;
+        if (_cfg.WslDistro != distro)
+        {
+            if (WslDown.Outcome?.Distro == distro) WslDown.Hide();
+            CheckSetup();
+            return;
+        }
         if (outcome.Ok)
         {
             WslDown.Hide();
             ShowStatus(Loc.Get("wslDown.recovered"));
+            if (setupCheck) { CheckSetup(); await SetupCheckTask; }
         }
-        else WslDown.Show(outcome, retry);
+        else WslDown.Show(outcome, retry, setupCheck);
     }
 
     /// <summary>For --screenshot --fake-wsl-down (#389): Start all blocked by a WSL that did not answer, with an invented diagnostic.</summary>
-    internal void ShowSampleWslDown()
+    internal void ShowSampleWslDown(bool setupCheck = false)
     {
         var probe = new WslProbeOutcome(WslProbeKind.Timeout, _cfg.WslDistro, WslHealth.ProbeLimit);
         var report = WslHealth.Report(probe,
@@ -376,7 +398,7 @@ public sealed partial class MainViewModel
             ("wsl --status", new WslCommandResult(true, true, -1, "", WslHealth.DiagnosticLimit)),
             ("wsl -l -v", new WslCommandResult(true, false, 0, "  NAME      STATE           VERSION\n* " + _cfg.WslDistro + "    Running         2", TimeSpan.FromSeconds(0.4))),
         ], new DateTime(2026, 12, 6, 10, 42, 7));
-        WslDown.Show(probe with { Diagnostics = report }, () => { });
+        WslDown.Show(probe with { Diagnostics = report }, () => { }, setupCheck);
         WslDown.ShowDiagnostics = true;
     }
 }

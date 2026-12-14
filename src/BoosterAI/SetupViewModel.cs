@@ -313,7 +313,7 @@ public sealed class SetupViewModel : Observable
 
     private void Refresh()
     {
-        Missing = Prerequisites.MissingToOffer(_status, _rowLlms)
+        Missing = (_checkFailed ? [] : Prerequisites.MissingToOffer(_status, _rowLlms))
             .Select(c => new CliOffer(c, Loc.Format("setup.cli.install", c), Loc.Format("setup.cli.install.tip", Prerequisites.InstallScript(c)))).ToList();
         if (Agents.Count == 0)
         {
@@ -323,7 +323,7 @@ public sealed class SetupViewModel : Observable
         foreach (var agent in Agents)
         {
             var status = _status.Cli(agent.Cli) ?? new CliStatus(agent.Cli, "none", null);
-            agent.RefreshDetection(status, _status.Checked);
+            agent.RefreshDetection(status, _status.Cli(agent.Cli) is not null && (!_checkFailed || status.Installed));
             agent.SetCodexConfigs(_codexConfigs);
             if (_compactFactory is not null) agent.Compact = _compactFactory(status);
             if (_accountsFactory is not null) agent.Accounts = _accountsFactory(agent.Cli);
@@ -388,7 +388,7 @@ public sealed partial class MainViewModel
 
     private void RequestSetupCheck(bool onlyIfStale, TimeSpan freshFor)
     {
-        if (!_setupEnabled) return;
+        if (!_setupEnabled || _disposed) return;
         // An explicit check during a running one must not be lost (#176): queue exactly one more; throttled calls are dropped.
         if (_setupRunning) { if (!onlyIfStale) _setupPending = true; return; }
         if (onlyIfStale && _lastSetupDistro == _cfg.WslDistro && SetupUtcNow() - _lastSetupCheck < freshFor) return;
@@ -405,7 +405,7 @@ public sealed partial class MainViewModel
         while (_setupPending)
         {
             _setupPending = false;
-            if (!_setupEnabled) break;
+            if (!_setupEnabled || _disposed) break;
             _setupRunning = true;
             _lastSetupCheck = SetupUtcNow();
             _lastSetupDistro = _cfg.WslDistro;
@@ -417,13 +417,16 @@ public sealed partial class MainViewModel
     private async Task RunSetupCheckAsync(string distro)
     {
         Setup.IsChecking = true;
+        if (WslDown.IsSetupCheck && WslDown.Outcome?.Distro != distro) WslDown.Hide();
         try
         {
             var result = await DetectSetupAsync(distro);
-            var codexConfigs = await Task.Run(ReadCodexConfigs);
-            if (_cfg.WslDistro != distro) return;
+            if (_disposed || _cfg.WslDistro != distro) return;
+            var codexConfigs = result.Checked ? await Task.Run(ReadCodexConfigs) : [];
+            if (_disposed || _cfg.WslDistro != distro) return;
             Setup.SetCodexConfigs(codexConfigs);
             Setup.Apply(result, distro);
+            ApplySetupWslResult(result);
             if (result.Cli("codex")?.Installed == true) _ = LoadCompactMetadataAsync(distro);
             SetupRowsChanged();
             var done = _installing.Where(c => result.Cli(c) is { Installed: true }).ToList();
@@ -435,15 +438,25 @@ public sealed partial class MainViewModel
         }
         catch (Exception)
         {
-            if (_cfg.WslDistro == distro) Setup.Apply(SetupStatus.Empty, distro);
+            if (!_disposed && _cfg.WslDistro == distro) Setup.Apply(SetupStatus.Empty, distro);
         }
         finally
         {
             _setupRunning = false;
             Setup.IsChecking = false;
             // A distribution changed while a check was running: discard that result and check the current environment.
-            if (_cfg.WslDistro != distro) _setupPending = true;
+            if (!_disposed && _cfg.WslDistro != distro) _setupPending = true;
         }
+    }
+
+    /// <summary>Startup recovery only rechecks setup; it never replays a project start.</summary>
+    internal void ApplySetupWslResult(SetupStatus result)
+    {
+        if (WslDown.IsRestarting || WslDown.IsVisible && !WslDown.IsSetupCheck) return;
+        if (result.WslProblem is { Kind: WslProbeKind.Timeout or WslProbeKind.Error } problem)
+            WslDown.Show(problem, CheckSetup, setupCheck: true);
+        else if (WslDown.IsSetupCheck && result.Wsl != WslState.Unknown)
+            WslDown.Hide();
     }
 
     /// <summary>Opens a visible tab that runs the CLI's official installer; the check repeats until it is found.</summary>

@@ -86,6 +86,7 @@
   "launch.waitingWsl": "Waiting for WSL to start…",
   "launch.waitingTerminal": "Opening the terminal…",
   "err.launchBusy": "Start all is still starting the tabs. Try again when it is done.",
+  "wslDown.setupText": "WSL did not answer the environment check. Agent status could not be checked. {0}",
   "wslDown.text": "WSL is not responding, so no tabs were started. {0}",
   "wslDown.cause.ok": "WSL responds.",
   "wslDown.cause.timeout": "wsl.exe did not respond within {0} s.",

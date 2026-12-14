@@ -355,7 +355,7 @@ internal static class Screenshot
         // --fake-starting (#383): Start all waiting for WSL, with its progress line and the button turned off; nothing starts.
         if (Environment.GetCommandLineArgs().Contains("--fake-starting")) vm.ShowSampleStarting();
         // --fake-wsl-down (#389): a start blocked because WSL did not answer, with the banner, its actions and an invented diagnostic.
-        if (Environment.GetCommandLineArgs().Contains("--fake-wsl-down")) vm.ShowSampleWslDown();
+        if (Environment.GetCommandLineArgs().Contains("--fake-wsl-down")) vm.ShowSampleWslDown(Value(Environment.GetCommandLineArgs(), "--fake-wsl-down") == "setup");
         // --fake-denied shows the first tab with a denied agy command and the allow-rule offer.
         if (o.FakeDenied) vm.ShowSampleDenial();
         // --fake-changed: the first AI tab runs a turn with another model than the chosen one (--window restart implies it).
