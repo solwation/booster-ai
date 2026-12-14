@@ -14,7 +14,17 @@ internal partial class AgentModelPickerWindow : ZoomableWindow
     internal AgentModelPickerWindow(AgentModelPickerViewModel model)
     {
         Model = model; DataContext = model; InitializeComponent();
-        Opened += (_, _) => { AgentCards.Focus(); _validity.Start(); };
+        Opened += (_, _) =>
+        {
+            _validity.Start();
+            Dispatcher.UIThread.Post(() =>
+            {
+                if (!IsVisible) return;
+                AgentCards.UpdateLayout();
+                if (AgentCards.SelectedItem is { } selected && AgentCards.ContainerFromItem(selected) is Control item) item.Focus(NavigationMethod.Tab);
+                else AgentCards.Focus(NavigationMethod.Tab);
+            });
+        };
         _validity.Tick += (_, _) => model.RefreshValidity();
         Closed += (_, _) => { _validity.Stop(); model.Dispose(); };
         Closing += (_, e) => { if (model.Busy && e.CloseReason == WindowCloseReason.WindowClosing) e.Cancel = true; };

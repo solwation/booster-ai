@@ -589,11 +589,14 @@ internal static class Screenshot
         foreach (var (boxRow, cls) in new[] { (o.FakeBoxHover, "hot"), (o.FakeBoxFocus, "kbd") })
             if (boxRow is { } n0)
             {
-                if (window.GetVisualDescendants().OfType<ComboBox>().Where(c => c.Classes.Contains("agent-choice") && c.IsEffectivelyVisible).ElementAtOrDefault(n0) is { } agentBox
+                if (window.GetVisualDescendants().OfType<Button>().Where(c => c.Classes.Contains("agent-model-choice") && c.IsEffectivelyVisible).ElementAtOrDefault(n0) is { } agentBox
                     && agentBox.GetVisualAncestors().OfType<Grid>().FirstOrDefault(g => g.Classes.Contains("project-columns")) is { } rowGrid)
+                {
+                    agentBox.Classes.Add(cls);
                     foreach (var box in rowGrid.GetVisualDescendants().OfType<ComboBox>().Where(c => c.Classes.Contains("quiet")
                         && (cls == "hot" || (!c.Classes.Contains("agent-choice") && !c.Classes.Contains("start-command")))))
                         box.Classes.Add(cls);
+                }
                 else if (window.GetVisualDescendants().OfType<TerminalPaneView>().Where(p => p.IsEffectivelyVisible).ElementAtOrDefault(n0) is { } pane)
                 {
                     if (cls == "hot" && pane.FindControl<ComboBox>("TabSwitch") is { } paneTab && paneTab.Classes.Contains("quiet"))
@@ -806,42 +809,33 @@ internal static class Screenshot
         return result;
     }
 
-    /// <summary>Opens the Agent box of row <paramref name="row"/> and draws its list onto the window frame below the box.</summary>
-    private static Bitmap WithAgentList(Window window, Bitmap frame, int row) =>
-        WithOpenList(window, frame, window.GetVisualDescendants().OfType<ComboBox>().Where(c => c.ItemsSource is IReadOnlyList<AgentChoice>).ElementAt(row), "agent list");
+    /// <summary>Render the same detached chooser opened by the main row or terminal header.</summary>
+    private static Bitmap WithAgentList(Window window, Bitmap frame, int row)
+    {
+        var main = (MainWindow)window;
+        var button = window.GetVisualDescendants().OfType<Button>().Where(b => b.Classes.Contains("agent-model-choice") && b.IsEffectivelyVisible).ElementAt(row);
+        _ = main.OpenAgentModelPickerAsync((TabViewModel)button.DataContext!, button);
+        return CapturePicker(main);
+    }
 
-    /// <summary>Opens the terminal view's agent and model menu (#394) and draws it onto the window frame below the header's button.</summary>
     private static Bitmap WithAgentMenu(Window window, Bitmap frame, TerminalView view)
     {
-        // A click on the button, not OpenAgentMenu: the click path is what #394 got wrong.
-        var pane = view.FocusedPaneView ?? throw new InvalidOperationException("The terminal view shows no pane");
-        var clicked = pane.FindControl<Button>("AgentButton") ?? throw new InvalidOperationException("The agent button is missing");
-        var at = clicked.TranslatePoint(new Point(clicked.Bounds.Width / 2, clicked.Bounds.Height / 2), window) ?? default;
-        window.MouseDown(at, Avalonia.Input.MouseButton.Left);
-        window.MouseUp(at, Avalonia.Input.MouseButton.Left);
+        view.OpenAgentMenu();
+        return CapturePicker((MainWindow)window);
+    }
+
+    private static Bitmap CapturePicker(MainWindow window)
+    {
         for (var i = 0; i < 5; i++)
         {
             Thread.Sleep(30);
             Dispatcher.UIThread.RunJobs();
             AvaloniaHeadlessPlatform.ForceRenderTimerTick();
         }
-        var button = pane.FindControl<Button>("AgentButton") ?? throw new InvalidOperationException("The agent button is missing");
-        var list = pane.FindControl<ListBox>("AgentList") ?? throw new InvalidOperationException("The agent list is missing");
-        var menu = list.GetVisualAncestors().OfType<Avalonia.Controls.FlyoutPresenter>().FirstOrDefault()
-            ?? throw new InvalidOperationException("The agent menu did not open");
-        menu.UpdateLayout();
-        var size = menu.Bounds.Size;
-        var menuFrame = new RenderTargetBitmap(new PixelSize((int)Math.Ceiling(size.Width * frame.Dpi.X / 96), (int)Math.Ceiling(size.Height * frame.Dpi.Y / 96)), frame.Dpi);
-        menuFrame.Render(menu);
-        var cell = button.TranslatePoint(new Point(0, button.Bounds.Height), window) ?? default;
-        var x = Math.Max(8, Math.Min(cell.X, window.ClientSize.Width - size.Width - 8));
-        var y = Math.Max(8, Math.Min(cell.Y + 2, window.ClientSize.Height - size.Height - 8));
-        var result = new RenderTargetBitmap(frame.PixelSize, frame.Dpi);
-        using (var ctx = result.CreateDrawingContext())
-        {
-            ctx.DrawImage(frame, new Rect(frame.Size));
-            ctx.DrawImage(menuFrame, new Rect(0, 0, menuFrame.PixelSize.Width, menuFrame.PixelSize.Height), new Rect(new Point(x, y), size));
-        }
+        var picker = window.OwnedWindows.OfType<AgentModelPickerWindow>().Single();
+        picker.UpdateLayout();
+        var result = picker.CaptureRenderedFrame() ?? throw new InvalidOperationException("The Agent and Model picker did not render");
+        picker.Close(false);
         return result;
     }
 

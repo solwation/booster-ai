@@ -104,7 +104,6 @@ public partial class TerminalPaneView : UserControl
     internal event Action<int, PaneShell, bool>? ShellRequested;
     internal event Action<TerminalPaneView, TabViewModel>? StartInactiveRequested;
     internal event Action<TerminalPaneView>? TabsRefreshRequested;
-    internal event Action<TerminalPaneView, TabViewModel>? ChangeRequested;
     internal event Action<TerminalPaneView, TabViewModel>? PickerRequested;
     internal event Action<TerminalPaneView, TabViewModel>? RestartRequested;
     /// <summary>#433: the ⋮ menu's Stäng av, handled as an untick of the tab's checkbox on the main page.</summary>
@@ -396,19 +395,6 @@ public partial class TerminalPaneView : UserControl
     {
         if (_model?.IsShell == true) { ShellSwitch.IsDropDownOpen = true; return; }
         if (_model?.Tab is { } tab) PickerRequested?.Invoke(this, tab);
-    }
-
-    internal bool Pick(AgentChoice? agent, string? model)
-    {
-        AgentButton.Flyout?.Hide();
-        if (_model?.Tab is not { } tab) return false;
-        if (agent is not null) tab.SelectedAgentChoice = agent;
-        else if (model is not null) tab.Model = model;
-        var changed = tab.IsChanged;
-        // The window restores terminal focus after its restart and handover questions close.
-        if (changed) ChangeRequested?.Invoke(this, tab);
-        else Dispatcher.UIThread.Post(FocusTerminal);
-        return changed;
     }
 
     private void OnShellPicked(object? sender, SelectionChangedEventArgs e)

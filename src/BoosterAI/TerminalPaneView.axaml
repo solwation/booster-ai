@@ -10,7 +10,7 @@
     <Grid RowDefinitions="Auto,*,Auto">
       <Border Grid.Row="0" Classes="pane-header">
         <StackPanel Spacing="3">
-          <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto,Auto,Auto,Auto">
+          <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto,Auto,Auto,Auto" RowDefinitions="Auto,Auto">
             <!-- #432: the shown tab's status dot with its working arc (CPU blue, memory orange, GPU purple, #322, #335), far left, as at the
                  tab's row in the main window: the same StatusDotView, readings, accessible name and status tooltip. Hidden in an empty pane.
                  #482: a click, Enter or Space opens the same usage detail page with resource history as the main page's status does. -->
@@ -90,9 +90,9 @@
               <Path Data="{StaticResource RestartIcon}" />
             </Button>
 
-            <!-- Mini usage meters with StatusPeekView tooltip on hover; hidden cleanly when narrow or without known meters.
+            <!-- Mini usage meters with StatusPeekView tooltip on hover; moved below the title when narrow, hidden without known meters.
                  #482: a click, Enter or Space opens the usage detail page at its quota part, as the main page's usage column does. -->
-            <Panel x:Name="UsageSlot" Grid.Column="5" Classes="pane-usage-slot">
+            <Panel x:Name="UsageSlot" Classes="pane-usage-slot">
               <local:StatusPeekButton x:Name="UsageCell" x:DataType="local:TabViewModel" DataContext="{Binding Tab}" Classes="status-peek usage-cell terminal-usage"
                       Width="96" Margin="4,-3,-2,-3" VerticalAlignment="Center" Cursor="Hand" Click="OnUsagePeek"
                       IsVisible="{Binding HasUsageMeters, FallbackValue=False}"

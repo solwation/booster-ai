@@ -610,8 +610,9 @@ public sealed class TerminalViewLayoutTests : IDisposable
                 // Ctrl+Shift+A opens the focused pane's agent menu.
                 window.KeyPress(Key.A, RawInputModifiers.Control | RawInputModifiers.Shift, PhysicalKey.A, null);
                 Settle(window);
-                var agentMenuOpen = view.PaneViews[1].FindControl<Button>("AgentButton")!.Flyout!.IsOpen;
-                view.PaneViews[1].FindControl<Button>("AgentButton")!.Flyout!.Hide();
+                var picker = window.OwnedWindows.OfType<AgentModelPickerWindow>().Single();
+                var agentMenuOpen = picker.IsVisible && picker.Model.Tab == window.TerminalViewTab;
+                picker.Close(false);
                 Settle(window);
 
                 // Ctrl+Shift+W closes the entire multi-pane view.
@@ -871,8 +872,14 @@ public sealed class TerminalViewLayoutTests : IDisposable
 
                 var otherModel = atlas.Models.First(m => m != atlas.Model);
                 var asked = 0;
-                window.TerminalViewControl.ChangeRequested += _ => asked++;
-                pane.Pick(null, otherModel);
+                pane.OpenAgentMenu();
+                Settle(window);
+                var picker = window.OwnedWindows.OfType<AgentModelPickerWindow>().Single();
+                picker.Model.Model = otherModel;
+                picker.ConfirmForTest = (_, _) => { asked++; return Task.FromResult(new PickerRestartAnswer(RestartChoice.WhenIdle, null)); };
+                Settle(window);
+                var apply = picker.GetVisualDescendants().OfType<Button>().Single(b => Equals(b.Content, Loc.Get("agentPicker.apply")));
+                apply.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
                 Settle(window);
                 return (click, queued, waiting, cancel, atlas.PendingContext, atlas.Model == otherModel, asked);
             }

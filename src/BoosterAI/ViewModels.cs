@@ -312,38 +312,37 @@ public sealed partial class TabViewModel : Observable
     /// order, all with the account shown; any other agent has one entry without it. A saved account that no longer exists
     /// keeps an entry of its own, so the choice stays visible instead of quietly switching login.
     /// </summary>
-    public IReadOnlyList<AgentChoice> AgentChoices
+    public IReadOnlyList<AgentChoice> AgentChoices => AgentChoicesForModel(_llm, _model);
+
+    internal IReadOnlyList<AgentChoice> AgentChoicesForModel(string agent, string model)
     {
-        get
+        var list = new List<AgentChoice>();
+        foreach (var llm in Llms)
         {
-            var list = new List<AgentChoice>();
-            foreach (var llm in Llms)
+            var accounts = _owner.AccountsFor(llm);
+            var includeFable = llm == "claude" && agent == "claude" && ClaudeFableUsage.IsFableModel(model);
+            var missing = llm == _llm && _account != "" && accounts.All(a => a.Id != _account);
+            var withLogin = Accounts.Supports(llm);
+            if (accounts.Count == 0 && !missing)
             {
-                var accounts = _owner.AccountsFor(llm);
-                var includeFable = llm == "claude" && UsesFableQuota;
-                var missing = llm == _llm && _account != "" && accounts.All(a => a.Id != _account);
-                var withLogin = Accounts.Supports(llm);
-                if (accounts.Count == 0 && !missing)
-                {
-                    list.Add(Roster(new(llm, "", "", false, null, _owner.LimitIndicatorOf(llm, "", includeFable), _owner.LimitNoteOf(llm, "")), "", "", true, withLogin));
-                    continue;
-                }
-                list.Add(Roster(new(llm, "", _owner.DefaultAccountName(llm), true, AccountTip(llm, _owner.DefaultAccountName(llm), Accounts.DefaultDirectory(llm), ""), _owner.LimitIndicatorOf(llm, "", includeFable), _owner.LimitNoteOf(llm, "")),
-                    "", "", true, withLogin));
-                list.AddRange(accounts.Select(a => Roster(new AgentChoice(llm, a.Id, a.Name, true, AccountTip(llm, a.Name, a.Directory, a.Directory),
-                    _owner.LimitIndicatorOf(llm, a.Directory, includeFable), _owner.LimitNoteOf(llm, a.Directory)), a.Id, a.Directory, false, withLogin)));
-                if (missing) list.Add(new(llm, _account, Loc.Format("account.missing", _account), true, Loc.Format("account.missing", _account)) { TabCount = _owner.TabsUsingAccount(llm, _account) });
+                list.Add(Roster(new(llm, "", "", false, null, _owner.LimitIndicatorOf(llm, "", includeFable), _owner.LimitNoteOf(llm, "")), "", "", true, withLogin));
+                continue;
             }
-            // #327: only installed agents are listed (Llms leaves out the others after the first setup check); a divider line
-            // separates each agent's group from the one before.
-            for (var i = 1; i < list.Count; i++)
-                if (list[i].GroupStart) list[i] = list[i] with { Divider = true };
-            // The marker on the entry with the most quota left, when there is a choice between known levels.
-            var known = list.Where(c => c.Limit is not null).ToList();
-            if (known.Count >= 2 && known.MinBy(c => c.Limit!.UsedPercent) is { } best && best.Limit!.UsedPercent < 100)
-                list[list.IndexOf(best)] = best with { Best = true };
-            return list;
+            list.Add(Roster(new(llm, "", _owner.DefaultAccountName(llm), true, AccountTip(llm, _owner.DefaultAccountName(llm), Accounts.DefaultDirectory(llm), ""), _owner.LimitIndicatorOf(llm, "", includeFable), _owner.LimitNoteOf(llm, "")),
+                "", "", true, withLogin));
+            list.AddRange(accounts.Select(a => Roster(new AgentChoice(llm, a.Id, a.Name, true, AccountTip(llm, a.Name, a.Directory, a.Directory),
+                _owner.LimitIndicatorOf(llm, a.Directory, includeFable), _owner.LimitNoteOf(llm, a.Directory)), a.Id, a.Directory, false, withLogin)));
+            if (missing) list.Add(new(llm, _account, Loc.Format("account.missing", _account), true, Loc.Format("account.missing", _account)) { TabCount = _owner.TabsUsingAccount(llm, _account) });
         }
+        // #327: only installed agents are listed (Llms leaves out the others after the first setup check); a divider line
+        // separates each agent's group from the one before.
+        for (var i = 1; i < list.Count; i++)
+            if (list[i].GroupStart) list[i] = list[i] with { Divider = true };
+        // The marker on the entry with the most quota left, when there is a choice between known levels.
+        var known = list.Where(c => c.Limit is not null).ToList();
+        if (known.Count >= 2 && known.MinBy(c => c.Limit!.UsedPercent) is { } best && best.Limit!.UsedPercent < 100)
+            list[list.IndexOf(best)] = best with { Best = true };
+        return list;
     }
 
     /// <summary>A roster entry (#326): the group header on an agent's first entry, login status, tabs using it and the monthly credit limit.</summary>

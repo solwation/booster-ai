@@ -17,10 +17,12 @@ public partial class MainWindow
         if (_agentModelPicker is { } current) { current.Activate(); return; }
         if (!_vm.Tabs.Contains(tab) || _vm.IsClosingAll || tab.IsClosing) return;
         var picker = _agentModelPicker = new AgentModelPickerWindow(new(tab)) { ZoomState = _vm.WindowZoom };
+        origin?.Classes.Add("open");
         try { await picker.ShowDialog<bool>(this); }
         finally
         {
             _agentModelPicker = null;
+            origin?.Classes.Remove("open");
             Dispatcher.UIThread.Post(() =>
             {
                 if (_terminalOpen && TerminalViewTab == tab) TerminalPage.FocusTerminal();

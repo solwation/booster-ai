@@ -1,16 +1,16 @@
 <Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="using:BoosterAI"
-        x:Class="BoosterAI.AgentModelPickerWindow" x:DataType="local:AgentModelPickerViewModel" Title="{local:T picker.title}"
+        x:Class="BoosterAI.AgentModelPickerWindow" x:DataType="local:AgentModelPickerViewModel" Title="{local:T agentPicker.title}"
         Width="1000" Height="720" MinWidth="760" MinHeight="500" WindowStartupLocation="CenterOwner">
   <Grid Margin="24" RowDefinitions="Auto,*,Auto,Auto" RowSpacing="16">
-    <StackPanel Spacing="5"><TextBlock Classes="title" Text="{Binding Heading}" /><TextBlock Text="{Binding CurrentText}" Classes="muted" /><TextBlock Text="{local:T picker.hint}" Classes="muted" TextWrapping="Wrap" /></StackPanel>
+    <StackPanel Spacing="5"><TextBlock Classes="title" Text="{Binding Heading}" /><TextBlock Text="{Binding CurrentText}" Classes="muted" /><TextBlock Text="{local:T agentPicker.hint}" Classes="muted" TextWrapping="Wrap" /></StackPanel>
     <Grid Grid.Row="1" ColumnDefinitions="1.5*,*" ColumnSpacing="20" IsEnabled="{Binding !Busy}">
       <Grid RowDefinitions="Auto,*" RowSpacing="8">
-        <TextBlock Classes="sectionhead" Text="{local:T picker.agents}" />
-        <ListBox x:Name="AgentCards" Grid.Row="1" ItemsSource="{Binding Agents}" SelectedItem="{Binding Agent}" AutomationProperties.Name="{local:T picker.agents}">
+        <TextBlock Classes="sectionhead" Text="{local:T agentPicker.agents}" />
+        <ListBox x:Name="AgentCards" Focusable="True" Grid.Row="1" ItemsSource="{Binding Agents}" SelectedItem="{Binding Agent}" AutomationProperties.Name="{local:T agentPicker.agents}">
           <ListBox.ItemsPanel><ItemsPanelTemplate><StackPanel /></ItemsPanelTemplate></ListBox.ItemsPanel>
           <ListBox.ItemTemplate><DataTemplate x:DataType="local:PickerAgent">
             <StackPanel Margin="5,8" Spacing="6">
-              <TextBlock Text="{local:T picker.currentBadge}" IsVisible="{Binding IsCurrent}" Classes="caption" FontWeight="SemiBold" />
+              <TextBlock Text="{local:T agentPicker.currentBadge}" IsVisible="{Binding IsCurrent}" Classes="caption" FontWeight="SemiBold" />
               <local:AgentRosterEntryView DataContext="{Binding Choice}" />
             </StackPanel>
           </DataTemplate></ListBox.ItemTemplate>
@@ -18,17 +18,17 @@
       </Grid>
       <Grid Grid.Column="1" RowDefinitions="Auto,*,Auto,Auto" RowSpacing="8">
         <TextBlock Classes="sectionhead" Text="{local:T col.model}" />
-        <ListBox x:Name="ModelCards" Grid.Row="1" ItemsSource="{Binding Models}" SelectedItem="{Binding SelectedModel}" IsEnabled="{Binding IsAi}" AutomationProperties.Name="{local:T col.model}">
-          <ListBox.ItemTemplate><DataTemplate x:DataType="local:PickerModel"><StackPanel Margin="4,8" Spacing="4"><TextBlock Text="{Binding Id}" TextWrapping="Wrap" /><TextBlock Text="{local:T picker.currentBadge}" IsVisible="{Binding IsCurrent}" Classes="caption muted" /></StackPanel></DataTemplate></ListBox.ItemTemplate>
+        <ListBox x:Name="ModelCards" Focusable="True" Grid.Row="1" ItemsSource="{Binding Models}" SelectedItem="{Binding SelectedModel}" IsEnabled="{Binding IsAi}" AutomationProperties.Name="{local:T col.model}">
+          <ListBox.ItemTemplate><DataTemplate x:DataType="local:PickerModel"><StackPanel Margin="4,8" Spacing="4"><TextBlock Text="{Binding Id}" TextWrapping="Wrap" /><TextBlock Text="{local:T agentPicker.currentBadge}" IsVisible="{Binding IsCurrent}" Classes="caption muted" /></StackPanel></DataTemplate></ListBox.ItemTemplate>
         </ListBox>
-        <TextBlock Grid.Row="2" Text="{local:T picker.custom}" Classes="muted caption" />
-        <TextBox x:Name="CustomModel" Grid.Row="3" Text="{Binding Model}" IsEnabled="{Binding IsAi}" AutomationProperties.Name="{local:T picker.custom}" />
+        <TextBlock Grid.Row="2" Text="{local:T agentPicker.custom}" Classes="muted caption" />
+        <TextBox x:Name="CustomModel" Grid.Row="3" Text="{Binding Model}" IsEnabled="{Binding IsAi}" AutomationProperties.Name="{local:T agentPicker.custom}" />
       </Grid>
     </Grid>
     <StackPanel Grid.Row="2" Spacing="6"><TextBlock Text="{Binding DraftText}" FontWeight="SemiBold" TextWrapping="Wrap" /><TextBlock Text="{Binding Error}" IsVisible="{Binding HasError}" Classes="error" TextWrapping="Wrap" /></StackPanel>
     <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="10">
       <Button Content="{local:T cancel}" Click="OnCancel" IsCancel="True" IsEnabled="{Binding !Busy}" />
-      <Button Content="{local:T picker.apply}" Click="OnApply" IsEnabled="{Binding CanApply}" Classes="primary" />
+      <Button Content="{local:T agentPicker.apply}" Click="OnApply" IsEnabled="{Binding CanApply}" Classes="primary" />
     </StackPanel>
   </Grid>
 </Window>

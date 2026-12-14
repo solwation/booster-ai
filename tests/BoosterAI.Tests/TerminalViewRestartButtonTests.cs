@@ -277,8 +277,10 @@ public sealed class TerminalViewRestartButtonTests : IDisposable
                 if (fromModelMenu)
                 {
                     PointerClick(pane.FindControl<Button>("AgentButton")!);
-                    var list = pane.FindControl<ListBox>("ModelList")!;
-                    PointerClick(Assert.IsType<ListBoxItem>(list.ContainerFromItem(model)));
+                    var picker = window.OwnedWindows.OfType<AgentModelPickerWindow>().Single();
+                    picker.Model.Model = model;
+                    Dispatcher.UIThread.RunJobs();
+                    PointerClick(picker.GetVisualDescendants().OfType<Button>().Single(b => Equals(b.Content, Loc.Get("agentPicker.apply"))));
                 }
                 else
                 {
@@ -286,7 +288,7 @@ public sealed class TerminalViewRestartButtonTests : IDisposable
                     Dispatcher.UIThread.RunJobs();
                     PointerClick(pane.FindControl<Button>("RestartButton")!);
                 }
-                var dialog = Assert.Single(window.OwnedWindows.OfType<ConfirmRestartWindow>());
+                var dialog = Assert.Single(window.OwnedWindows.OfType<ConfirmRestartWindow>().Concat(window.OwnedWindows.OfType<AgentModelPickerWindow>().SelectMany(p => p.OwnedWindows.OfType<ConfirmRestartWindow>())));
                 try
                 {
                     var wait = dialog.GetVisualDescendants().OfType<Button>().Single(b => Equals(b.Content, Loc.Get("restartConfirm.whenIdle")));

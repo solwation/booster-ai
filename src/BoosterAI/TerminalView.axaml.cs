@@ -16,7 +16,7 @@ namespace BoosterAI;
 /// Raises <see cref="BackRequested"/> for Back and Ctrl+Shift+W (Esc goes to the agent), <see cref="SwitchRequested"/> /
 /// <see cref="PaneSwitchRequested"/> when a tab switcher picks a tab, <see cref="StepRequested"/> in 1-pane mode (in multi-pane
 /// mode Ctrl+PgUp/PgDn and Ctrl+(Shift+)Tab move focus between panes without leaving the view), <see cref="LayoutChosen"/> when
-/// the user picks a layout, <see cref="ChangeRequested"/> when the agent/model menu changes a tab, and
+/// the user picks a layout, <see cref="PickerRequested"/> when the Agent and Model chooser is requested, and
 /// <see cref="OpenInTerminalRequested"/> for a tab without a mirror.
 /// </summary>
 public partial class TerminalView : UserControl
@@ -98,11 +98,6 @@ public partial class TerminalView : UserControl
     /// <summary>The previous (-1) or next (+1) tab with a terminal was asked for by its shortcut (1-pane mode).</summary>
     internal event Action<int>? StepRequested;
     internal event Action<TabViewModel>? OpenInTerminalRequested;
-    /// <summary>
-    /// The header's menu changed the tab's agent, account or model (#394), already set on the tab as the main window's boxes set it:
-    /// the owner restarts it as the row's restart button does (<c>MainWindow.RestartTabAsync</c>), then gives the keyboard back.
-    /// </summary>
-    internal event Action<TabViewModel>? ChangeRequested;
     internal event Action<TabViewModel>? PickerRequested;
     /// <summary>The header's ↻ restart button was clicked (#411): runs <c>MainWindow.RestartTabAsync</c> (restart, reload or cancel pending wait).</summary>
     internal event Action<TabViewModel>? RestartRequested;
@@ -302,7 +297,6 @@ public partial class TerminalView : UserControl
             pane.StartInactiveRequested += (p, tab) => PaneStartInactiveRequested?.Invoke(p.PaneIndex, tab);
             pane.TabsRefreshRequested += _ => PaneTabsRefreshRequested?.Invoke();
             pane.PickerRequested += (_, tab) => PickerRequested?.Invoke(tab);
-            pane.ChangeRequested += (_, tab) => ChangeRequested?.Invoke(tab);
             pane.RestartRequested += (_, tab) => RestartRequested?.Invoke(tab);
             pane.TurnOffRequested += (_, tab) => TurnOffRequested?.Invoke(tab);
             pane.OpenInTerminalRequested += (_, tab) => OpenInTerminalRequested?.Invoke(tab);
@@ -636,12 +630,6 @@ public partial class TerminalView : UserControl
 
     /// <summary>Shows the focused pane's agent and model menu (#394) as a click on its button does.</summary>
     internal void OpenAgentMenu() => FocusedPaneView?.OpenAgentMenu();
-
-    /// <summary>
-    /// A pick in the focused pane's agent and model menu (#394): sets what the main window's boxes set, then asks the owner to restart the
-    /// tab like the row's restart button and gives the keyboard back to the terminal. Returns whether the tab changed.
-    /// </summary>
-    internal bool Pick(AgentChoice? agent, string? model) => FocusedPaneView?.Pick(agent, model) ?? false;
 
     internal void BindZoom(MainViewModel vm)
     {

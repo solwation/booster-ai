@@ -114,7 +114,6 @@ public partial class MainWindow
         TerminalPage.PaneStartInactiveRequested += StartInactiveTabInPane;
         TerminalPage.PaneTabsRefreshRequested += RefreshTerminalTabPickers;
         TerminalPage.StepRequested += StepTerminalView;
-        TerminalPage.ChangeRequested += OnTerminalChangeRequested;
         TerminalPage.PickerRequested += tab => _ = OpenAgentModelPickerAsync(tab, TerminalPage.FocusedPaneView?.FindControl<Button>("AgentButton"));
         TerminalPage.RestartRequested += OnTerminalRestartRequested;
         TerminalPage.TurnOffRequested += OnTerminalTurnOffRequested;
@@ -132,18 +131,6 @@ public partial class MainWindow
             _vm.Tabs.CollectionChanged -= OnTerminalTabsChanged;
             CloseTerminalView();
         };
-    }
-
-    /// <summary>
-    /// The terminal view's agent or model menu (#394) set the tab's choice: the restart is the row's own (questions and waiting for an
-    /// idle CLI included), the view stays on the tab, and the keyboard goes back to the terminal once it is answered.
-    /// </summary>
-    private async void OnTerminalChangeRequested(TabViewModel tab)
-    {
-        // A restart already waits for an idle CLI: the new choice is on the tab and applies then. The row's restart button would read
-        // this call as its second click and cancel the wait, so the header leaves it be.
-        if (!tab.PendingRestart) await RestartTabAsync(tab);
-        if (_terminalOpen && TerminalViewTab == tab) Dispatcher.UIThread.Post(TerminalPage.FocusTerminal);
     }
 
     /// <summary>

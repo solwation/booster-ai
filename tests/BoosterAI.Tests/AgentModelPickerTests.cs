@@ -1,0 +1,238 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Input;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
+using BoosterAI;
+using Xunit;
+
+namespace BoosterAI.Tests;
+
+[Collection(ConfigFileCollection.Name)]
+public sealed class AgentModelPickerTests : IDisposable
+{
+    private readonly string _root = Directory.CreateTempSubdirectory("bs-picker-").FullName;
+    private readonly string _language = Loc.Language;
+    public AgentModelPickerTests() => ConfigStore.UseFile(Path.Combine(_root, "config.json"));
+    public void Dispose() { Loc.Use(_language); TestFolder.Delete(_root); }
+    private MainViewModel Create(bool running = true)
+    {
+        var vm = new MainViewModel(new AppConfig { Tabs = [new() { Name = "Atlas", Directory = _root, Llm = "claude", Model = "claude-opus-5-5" }, new() { Name = "Review", Directory = _root, Llm = "codex" }] });
+        vm.ShowSampleAgents();
+        var tab = vm.Tabs[0]; tab.LaunchedAs = tab.ToConfig(forLaunch: true);
+        if (running) tab.SetState(TabState.Running, null, activity: Activity.Idle);
+        return vm;
+    }
+    private static AgentModelSelection Choice(TabViewModel tab) => new(tab.Llm, tab.Account, tab.Model);
+    private static Task<PickerRestartAnswer> Cancel(TabConfig _, bool __) => Task.FromResult(new PickerRestartAnswer(RestartChoice.Cancel, null));
+
+    [Fact]
+    public Task BrowsingAgentAccountAndCustomModelNeverMutatesLiveChoiceAndCancelKeepsIt() => UiSession.RunAsync(async () =>
+    {
+        using var vm = Create(); var tab = vm.Tabs[0]; var original = Choice(tab);
+        using var picker = new AgentModelPickerViewModel(tab);
+        picker.Agent = picker.Agents.First(a => a.Choice.Llm == "codex"); picker.Model = "custom-model-123";
+        Assert.Equal(original, Choice(tab)); Assert.False(tab.IsChanged);
+        Assert.False(await picker.ApplyAsync(Cancel, _ => Assert.Fail("Cancelled pick restarted")));
+        Assert.Equal(original, Choice(tab)); Assert.False(tab.PendingRestart);
+    });
+
+    [Theory]
+    [InlineData(RestartChoice.Now, Activity.Idle)]
+    [InlineData(RestartChoice.Now, Activity.Busy)]
+    [InlineData(RestartChoice.WhenIdle, Activity.Busy)]
+    public Task EveryRunningChangeAsksOnceAndCommitsOneTuple(RestartChoice answer, Activity activity) => UiSession.RunAsync(async () =>
+    {
+        using var vm = Create(); var tab = vm.Tabs[0]; tab.SetState(TabState.Running, null, activity: activity);
+        var original = Choice(tab); using var picker = new AgentModelPickerViewModel(tab);
+        picker.Agent = picker.Agents.First(a => a.Choice.Llm == "codex"); picker.Model = "gpt-custom";
+        var expected = picker.Selection; var observations = new List<AgentModelSelection>(); var asked = 0; var restarted = 0;
+        tab.PropertyChanged += (_, e) => { if (e.PropertyName is "Llm" or "Account" or "Model") observations.Add(Choice(tab)); };
+        Assert.True(await picker.ApplyAsync((next, context) => { asked++; Assert.Equal(original, Choice(tab)); Assert.Equal(expected.Model, next.Model); return Task.FromResult(new PickerRestartAnswer(answer, false)); }, row => { Assert.Same(tab, row); restarted++; }));
+        Assert.Equal(1, asked); Assert.Equal(answer == RestartChoice.Now ? 1 : 0, restarted);
+        Assert.Equal(expected, Choice(tab)); Assert.NotEmpty(observations); Assert.All(observations, o => Assert.Equal(expected, o));
+        Assert.Equal(answer == RestartChoice.WhenIdle, tab.PendingRestart); Assert.False(await picker.ApplyAsync(Cancel));
+    });
+
+    [Fact]
+    public Task ExistingPendingRestartIsReplacedOnlyAfterAnswerWithoutToggleCancel() => UiSession.RunAsync(async () =>
+    {
+        using var vm = Create(); var tab = vm.Tabs[0]; tab.Model = "old-pending"; tab.PendingRestart = true;
+        using var picker = new AgentModelPickerViewModel(tab); picker.Model = "new-pending";
+        Assert.False(await picker.ApplyAsync(Cancel)); Assert.True(tab.PendingRestart); Assert.Equal("old-pending", tab.Model);
+        Assert.True(await picker.ApplyAsync((_, _) => Task.FromResult(new PickerRestartAnswer(RestartChoice.WhenIdle, null))));
+        Assert.True(tab.PendingRestart); Assert.Equal("new-pending", tab.Model);
+    });
+
+    [Theory]
+    [InlineData("close")][InlineData("replace")][InlineData("choice")][InlineData("pending")][InlineData("dispose")][InlineData("reentrant")][InlineData("context")]
+    public Task LateApprovalCannotApplyToChangedGeneration(string change) => UiSession.RunAsync(async () =>
+    {
+        using var vm = Create(); var tab = vm.Tabs[0]; using var picker = new AgentModelPickerViewModel(tab); picker.Model = "new-model";
+        var gate = new TaskCompletionSource<PickerRestartAnswer>(); var restarted = 0;
+        var apply = picker.ApplyAsync((_, _) => gate.Task, _ => restarted++); Assert.True(picker.Busy);
+        if (change == "close") vm.Tabs.Remove(tab);
+        if (change == "replace") tab.Track = new TabTrack("/s/lib", "/s", "replacement");
+        if (change == "choice") tab.Model = "external-choice";
+        if (change == "pending") tab.PendingRestart = true;
+        if (change == "dispose") picker.Dispose();
+        if (change == "context") tab.SendContext = true;
+        if (change == "reentrant") { Assert.False(await picker.ApplyAsync(Cancel)); tab.SwitchPrompt = "new automatic switch"; }
+        gate.SetResult(new(RestartChoice.Now, null)); Assert.False(await apply); Assert.Equal(0, restarted); Assert.NotEqual("new-model", tab.Model);
+    });
+
+    [Fact]
+    public Task LogGenerationIsCheckedEvenBeforeTheUiPollSeesAnInPlaceRestart() => UiSession.RunAsync(async () =>
+    {
+        using var vm = Create(); var tab = vm.Tabs[0]; tab.Session = new TabSession(_root, DateTime.UtcNow); tab.Track = tab.Session.NewTrack();
+        var log = Path.Combine(tab.Session.Directory, tab.Track!.Id + ".log");
+        File.WriteAllText(log, "1 start pid=42 starttime=1\n2 cli-start\n3 ready\n"); tab.RefreshInputState(tab.Session.ReadLog(tab.Track.Id), DateTime.UtcNow);
+        using var picker = new AgentModelPickerViewModel(tab); picker.Model = "new-model";
+        var gate = new TaskCompletionSource<PickerRestartAnswer>(); var apply = picker.ApplyAsync((_, _) => gate.Task, _ => Assert.Fail("Restarted stale CLI"));
+        File.AppendAllText(log, "5 cli-start\n"); gate.SetResult(new(RestartChoice.Now, null)); Assert.False(await apply); Assert.NotEqual("new-model", tab.Model);
+    });
+
+    [Fact]
+    public Task InactiveChoiceSavesWithoutQuestionAndSameChoiceDoesNothing() => UiSession.RunAsync(async () =>
+    {
+        using var vm = Create(false); var tab = vm.Tabs[0]; using var picker = new AgentModelPickerViewModel(tab); picker.Model = "my-custom-model";
+        Assert.True(await picker.ApplyAsync((_, _) => throw new Exception("Inactive choice asked"), _ => Assert.Fail("Inactive choice restarted")));
+        Assert.Equal("my-custom-model", tab.Model);
+        using var same = new AgentModelPickerViewModel(tab); Assert.True(await same.ApplyAsync((_, _) => throw new Exception("Same choice asked")));
+    });
+
+    [Theory]
+    [InlineData(true)][InlineData(false)]
+    public Task StartingAndRunningProjectShellRequireSafeSeparateAction(bool starting) => UiSession.RunAsync(async () =>
+    {
+        using var vm = Create(); var tab = vm.Tabs[0];
+        if (starting) tab.SetState(TabState.Starting, null); else tab.LaunchedAs!.Llm = Catalog.ShellOnly;
+        using var picker = new AgentModelPickerViewModel(tab); picker.Model = "new-model";
+        Assert.False(await picker.ApplyAsync((_, _) => throw new Exception("Unsafe restart asked"))); Assert.True(picker.HasError); Assert.NotEqual("new-model", tab.Model);
+    });
+
+    [Fact]
+    public Task UnsafeCustomModelCannotApply() => UiSession.RunAsync(async () =>
+    {
+        using var vm = Create(); using var picker = new AgentModelPickerViewModel(vm.Tabs[0]); picker.Model = "bad;command";
+        Assert.False(picker.CanApply); Assert.False(await picker.ApplyAsync(Cancel));
+    });
+
+    [Theory]
+    [InlineData(false)][InlineData(true)]
+    public void BothEntryPointsOpenSameWindowAndEscapeDiscards(bool terminal) => UiSession.Run(() =>
+    {
+        using var vm = Create(); var tab = vm.Tabs[0]; var original = Choice(tab); var window = new MainWindow(vm) { Width = 1400, Height = 880 }; window.Show();
+        try
+        {
+            if (terminal) window.OpenTerminalView(tab, t => new TerminalViewModel(t, () => null));
+            Dispatcher.UIThread.RunJobs(); window.UpdateLayout();
+            var button = terminal ? window.TerminalViewControl.PaneViews[0].FindControl<Button>("AgentButton")! : window.GetVisualDescendants().OfType<Button>().Single(b => b.Classes.Contains("agent-model-choice") && b.DataContext == tab);
+            var point = button.TranslatePoint(new Point(button.Bounds.Width / 2, button.Bounds.Height / 2), window)!.Value;
+            window.MouseDown(point, MouseButton.Left); window.MouseUp(point, MouseButton.Left); Dispatcher.UIThread.RunJobs();
+            var picker = Assert.Single(window.OwnedWindows.OfType<AgentModelPickerWindow>()); Assert.Same(tab, picker.Model.Tab);
+            picker.Model.Model = "draft-only"; picker.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null); Dispatcher.UIThread.RunJobs();
+            Assert.False(picker.IsVisible); Assert.Equal(original, Choice(tab));
+        }
+        finally { window.Close(); }
+    });
+    [Fact]
+    public Task ExtraAccountAndSubtabChoicesRemainIndependent() => UiSession.RunAsync(async () =>
+    {
+        using var vm = new MainViewModel(new AppConfig
+        {
+            Accounts = [new() { Id = "work", Agent = "claude", Name = "Work", Directory = "~/.claude-work" }],
+            Tabs = [new() { Name = "Atlas", Directory = _root, Llm = "claude", Model = "claude-opus-5-5", SubTabs = [new() { Name = "Review", Llm = "claude", Model = "claude-opus-5-5" }] }]
+        });
+        var main = Choice(vm.Tabs[0]); var child = vm.Tabs[1]; using var picker = new AgentModelPickerViewModel(child);
+        picker.Agent = picker.Agents.Single(a => a.Choice.AccountId == "work"); picker.Model = "claude-sonnet-5-5";
+        Assert.True(await picker.ApplyAsync(Cancel)); Assert.Equal(main, Choice(vm.Tabs[0])); Assert.Equal("work", child.Account);
+        Assert.Equal("claude-sonnet-5-5", child.Model); Assert.Contains("Work", child.AgentModelChoiceText);
+    });
+
+    [Fact]
+    public void MissingSavedAccountIsVisibleAndCannotFallBackToDefault() => UiSession.Run(() =>
+    {
+        using var vm = Create(false); vm.Tabs[0].Account = "removed"; using var picker = new AgentModelPickerViewModel(vm.Tabs[0]);
+        Assert.Equal("removed", picker.Agent!.Choice.AccountId); Assert.False(picker.CanApply); Assert.Equal("removed", vm.Tabs[0].Account);
+    });
+
+    [Fact]
+    public void DraftModelUsesItsOwnFableQuotaWithoutChangingTheLiveMeters() => UiSession.Run(() =>
+    {
+        using var vm = Create(); vm.ShowSampleLimitsForAll(); var tab = vm.Tabs[0]; using var picker = new AgentModelPickerViewModel(tab);
+        var current = tab.AgentChoices.First(a => a.Llm == "claude" && a.AccountId == "").RosterRows.Select(r => r.Label).ToArray();
+        picker.Model = "claude-fable-5-2";
+        Assert.Contains(picker.Agent!.Choice.RosterRows, r => r.Label.Contains("Fable"));
+        Assert.Equal(current, tab.AgentChoices.First(a => a.Llm == "claude" && a.AccountId == "").RosterRows.Select(r => r.Label));
+        Assert.Equal("claude-opus-5-5", tab.Model);
+        var draft = picker.Selection; tab.RaiseLlms(); Assert.Equal(draft, picker.Selection);
+    });
+
+    [Fact]
+    public Task ManualChoiceClearsOldAutomaticContinuationOnlyAfterConsent() => UiSession.RunAsync(async () =>
+    {
+        using var vm = Create(); var tab = vm.Tabs[0]; tab.SwitchedFrom = ("claude", "", "old-model"); tab.SwitchPrompt = "old continuation";
+        using var picker = new AgentModelPickerViewModel(tab); picker.Model = "manual-model";
+        Assert.False(await picker.ApplyAsync(Cancel)); Assert.Equal("old continuation", tab.SwitchPrompt); Assert.NotNull(tab.SwitchedFrom);
+        Assert.True(await picker.ApplyAsync((_, _) => Task.FromResult(new PickerRestartAnswer(RestartChoice.Now, null)), _ => { }));
+        Assert.Null(tab.SwitchPrompt); Assert.Null(tab.SwitchedFrom); Assert.Null(tab.PendingSwitch); Assert.Null(tab.AutoSwitch);
+    });
+
+    [Theory]
+    [InlineData("sv")][InlineData("en")]
+    public void ConfirmationAndNarrowPaneRemainReadable(string language) => UiSession.Run(() =>
+    {
+        Loc.Use(language); using var vm = Create(); vm.ShowSampleLimitsForAll(); var tab = vm.Tabs[0];
+        var host = new Window { Width = 460, Height = 400 }; var pane = new TerminalPaneView(); var terminal = new TerminalViewModel(tab, () => null);
+        pane.Show(terminal, vm.Tabs); host.Content = pane; host.Show();
+        try
+        {
+            Dispatcher.UIThread.RunJobs(); host.UpdateLayout();
+            var usage = pane.FindControl<Panel>("UsageSlot")!; Assert.True(usage.IsEffectivelyVisible); Assert.True(usage.Bounds.Height > 0);
+            Assert.Equal(1, Grid.GetRow(usage));
+            var next = tab.ToConfig(forLaunch: true); next.Model = "claude-sonnet-5-5";
+            var question = new ConfirmRestartWindow(tab, next, true); question.Show(host);
+            try
+            {
+                Dispatcher.UIThread.RunJobs(); question.UpdateLayout();
+                Assert.Contains(next.Model, question.Detail); Assert.True(question.ShowContext); Assert.False(question.CanWait);
+                if (Environment.GetEnvironmentVariable("BOOSTERAI_PICKER_EVIDENCE") is { Length: > 0 } folder)
+                {
+                    Directory.CreateDirectory(folder); AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+                    using var frame = question.CaptureRenderedFrame(); Assert.NotNull(frame); frame.Save(Path.Combine(folder, "restart-" + language + ".png"));
+                    using var narrow = host.CaptureRenderedFrame(); Assert.NotNull(narrow); narrow.Save(Path.Combine(folder, "narrow-" + language + ".png"));
+                }
+            }
+            finally { question.Close(); }
+        }
+        finally { host.Close(); terminal.Dispose(); }
+    });
+
+    [Fact]
+    public Task AppliedChoiceUsesExistingRestartPathAndTerminalHeaderFollows() => UiSession.RunAsync(async () =>
+    {
+        using var vm = Create(); var tab = vm.Tabs[0]; using var terminal = new TerminalViewModel(tab, () => null);
+        using var picker = new AgentModelPickerViewModel(tab); picker.Model = "claude-sonnet-5-5";
+        Assert.True(await picker.ApplyAsync((_, _) => Task.FromResult(new PickerRestartAnswer(RestartChoice.Now, null))));
+        Assert.Equal(ErrorKind.RestartUnavailable, vm.Error.Kind); // synthetic tab has no restartable real shell
+        Assert.Contains("claude-sonnet-5-5", terminal.AgentModelText); Assert.Equal("codex", vm.Tabs[1].Llm);
+    });
+
+    [Fact]
+    public Task ChangedMirrorStreamRejectsApprovalEvenWithIdenticalCliStartTime() => UiSession.RunAsync(async () =>
+    {
+        using var vm = Create(); var tab = vm.Tabs[0]; tab.Session = new TabSession(_root, DateTime.UtcNow); tab.Track = tab.Session.NewTrack();
+        var log = Path.Combine(tab.Session.Directory, tab.Track!.Id + ".log");
+        var screen = Path.Combine(tab.Session.Directory, tab.Track.Id + ".screen");
+        File.WriteAllText(log, "1 start pid=42 starttime=1\n2 cli-start\n3 mirror-ready protocol=1\n4 ready\n");
+        File.WriteAllText(screen, new MirrorHeader("first", 0, 80, 24, false, null, 0).Format());
+        tab.RefreshInputState(tab.Session.ReadLog(tab.Track.Id), DateTime.UtcNow);
+        using var picker = new AgentModelPickerViewModel(tab); picker.Model = "new-model";
+        var gate = new TaskCompletionSource<PickerRestartAnswer>(); var apply = picker.ApplyAsync((_, _) => gate.Task, _ => Assert.Fail("Restarted replaced stream"));
+        File.WriteAllText(screen, new MirrorHeader("replacement", 0, 80, 24, false, null, 0).Format());
+        gate.SetResult(new(RestartChoice.Now, null)); Assert.False(await apply); Assert.NotEqual("new-model", tab.Model);
+    });
+
+}

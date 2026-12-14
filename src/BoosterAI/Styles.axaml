@@ -1544,8 +1544,15 @@
     <Setter Property="Foreground" Value="{DynamicResource LinkBrush}" />
     <Setter Property="FontWeight" Value="SemiBold" />
   </Style>
+  <Style Selector="Panel.pane-usage-slot">
+    <Setter Property="Grid.Column" Value="5" />
+  </Style>
   <Style Selector="Border.terminal-pane.narrow Panel.pane-usage-slot">
-    <Setter Property="IsVisible" Value="False" />
+    <Setter Property="Grid.Row" Value="1" />
+    <Setter Property="Grid.Column" Value="2" />
+    <Setter Property="Grid.ColumnSpan" Value="4" />
+    <Setter Property="HorizontalAlignment" Value="Left" />
+    <Setter Property="Margin" Value="0,6,0,2" />
   </Style>
 
   <!-- #405: terminal view keyboard shortcuts flyout (F1 / ? button): subtle keycap pills in both themes. -->

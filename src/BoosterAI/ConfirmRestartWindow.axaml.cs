@@ -28,9 +28,9 @@ public partial class ConfirmRestartWindow : ZoomableWindow
     internal ConfirmRestartWindow(TabViewModel tab, TabConfig next, bool askContext)
     {
         CanWait = tab.Activity is Activity.Busy or Activity.Working && !StartCommands.RunsOnce(tab.LaunchedAs);
-        Heading = Loc.Format("picker.restart.heading", tab.Name.Trim());
-        Body = Loc.Get(tab.Activity == Activity.Idle ? "picker.restart.idle" : CanWait ? "restartConfirm.busy" : "restartConfirm.unknown");
-        Detail = Loc.Format("picker.draft", Loc.Display("llm", next.Llm) + (next.Account.Length > 0 ? " · " + (Accounts.Find(tab.Owner.AccountsFor(next.Llm), next.Llm, next.Account)?.Name ?? next.Account) : ""), next.Model);
+        Heading = Loc.Format("agentPicker.restart.heading", tab.Name.Trim());
+        Body = Loc.Get(tab.Activity == Activity.Idle ? "agentPicker.restart.idle" : CanWait ? "restartConfirm.busy" : "restartConfirm.unknown");
+        Detail = Loc.Format("agentPicker.draft", Loc.Display("llm", next.Llm) + (next.Account.Length > 0 ? " · " + (Accounts.Find(tab.Owner.AccountsFor(next.Llm), next.Llm, next.Account)?.Name ?? next.Account) : ""), next.Model);
         ShowContext = askContext;
         InitializeDialog();
     }
