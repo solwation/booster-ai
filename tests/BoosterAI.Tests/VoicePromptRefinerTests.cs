@@ -11,20 +11,37 @@ public sealed class VoicePromptRefinerTests : IDisposable
     private string Probe => Path.Combine(_root, "probe.json");
     public void Dispose() => TestFolder.Delete(_root);
 
-    private VoicePromptRefiner Refiner(string script)
+    private VoicePromptRefiner Refiner(string script, bool bootstrap = false, bool nvm = false)
     {
         var executable = Path.Combine(_root, "agent.py");
         File.WriteAllText(executable, "#!/usr/bin/python3\n" + script);
         if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(executable, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
-        foreach (var name in new[] { "claude", "codex" }) File.Copy(executable, Path.Combine(_root, name));
-        return new VoicePromptRefiner(_ =>
+        var home = Path.Combine(_root, "isolated home");
+        var nvmDirectory = Path.Combine(_root, "node manager");
+        var binaries = !bootstrap ? _root : nvm ? Path.Combine(nvmDirectory, "bin") : Path.Combine(home, ".local", "bin");
+        Directory.CreateDirectory(binaries);
+        foreach (var name in new[] { "claude", "codex" }) File.Copy(executable, Path.Combine(binaries, name));
+        if (nvm)
         {
-            var start = new ProcessStartInfo("python3")
+            File.WriteAllText(Path.Combine(nvmDirectory, "nvm.sh"), "export PATH=" + Launcher.Quote(binaries) + ":$PATH\n");
+            File.Copy(executable, Path.Combine(binaries, "node"));
+        }
+        return new VoicePromptRefiner(request =>
+        {
+            var start = bootstrap ? VoicePromptRefiner.BuildStartInfo(request, false) : new ProcessStartInfo("python3")
             {
                 UseShellExecute = false, RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
             };
-            start.ArgumentList.Add("-c"); start.ArgumentList.Add(VoicePromptRefiner.Supervisor);
-            start.Environment["PATH"] = _root + Path.PathSeparator + Environment.GetEnvironmentVariable("PATH");
+            if (!bootstrap) { start.ArgumentList.Add("-c"); start.ArgumentList.Add(VoicePromptRefiner.Supervisor); }
+            start.Environment["PATH"] = bootstrap ? "/usr/bin:/bin" : _root + Path.PathSeparator + Environment.GetEnvironmentVariable("PATH");
+            if (bootstrap)
+            {
+                start.Environment["HOME"] = home;
+                start.Environment["NVM_DIR"] = nvmDirectory;
+                start.Environment.Remove("BASH_ENV");
+            }
+            start.Environment["CODEX_HOME"] = Path.Combine(_root, "inherited account");
+            start.Environment["CLAUDE_CONFIG_DIR"] = Path.Combine(_root, "inherited account");
             start.Environment["VOICE_TEST_PROBE"] = Probe;
             return start;
         });
@@ -73,11 +90,58 @@ else: print(answer)
         }
     }
 
+    [LinuxTheory]
+    [InlineData("claude", false)]
+    [InlineData("codex", true)]
+    public async Task BootstrapFindsNativeAndNvmAgentsFromDesktopPath(string agent, bool nvm)
+    {
+        var refiner = Refiner("""
+import json, os, sys
+sys.stdin.read()
+with open(os.environ['VOICE_TEST_PROBE'], 'w') as f:
+    json.dump({'account': os.environ.get('CLAUDE_CONFIG_DIR' if 'claude' in sys.argv[0] else 'CODEX_HOME')}, f)
+if '--output-last-message' in sys.argv:
+    with open(sys.argv[sys.argv.index('--output-last-message') + 1], 'w') as f: f.write('Rewritten text')
+else: print('Rewritten text')
+""", bootstrap: true, nvm: nvm);
+        Assert.Equal("Rewritten text", await refiner.RewriteAsync(new("text", agent, "Standard", "", "Ubuntu"), CancellationToken.None));
+        using var probe = JsonDocument.Parse(File.ReadAllText(Probe));
+        Assert.Equal(JsonValueKind.Null, probe.RootElement.GetProperty("account").ValueKind);
+    }
+
+    [Fact]
+    public void WindowsBootstrapKeepsDistroAndUserTextOutsideShellCode()
+    {
+        var start = VoicePromptRefiner.BuildStartInfo(new("private dictated text", "codex", "gpt-test", "~/.codex-work", "Chosen distro"), true);
+        Assert.Equal("wsl.exe", start.FileName);
+        Assert.Equal(new[] { "--distribution", "Chosen distro", "--exec", "bash", "-c" }, start.ArgumentList.Take(5));
+        Assert.DoesNotContain("private dictated text", string.Join(" ", start.ArgumentList));
+        Assert.DoesNotContain("~/.codex-work", string.Join(" ", start.ArgumentList));
+        Assert.True(start.CreateNoWindow);
+    }
+
+    [LinuxTheory]
+    [InlineData("Error: unknown option --example", "voice.rewrite.cli")]
+    [InlineData("Error: Not logged in. Use login.", "voice.rewrite.authentication")]
+    [InlineData("The selected model does not exist", "voice.rewrite.model")]
+    [InlineData("Unexpected private diagnostic", "voice.rewrite.failed")]
+    public async Task KnownFailuresUseSafeActionableCodes(string diagnostic, string key)
+    {
+        var refiner = Refiner("import sys\nsys.stdin.read()\nprint(" + JsonSerializer.Serialize(diagnostic) + ", file=sys.stderr)\nsys.exit(1)\n");
+        var failure = await Assert.ThrowsAsync<VoiceRewriteException>(() => refiner.RewriteAsync(new("text", "codex", "Standard", "", "Ubuntu"), CancellationToken.None));
+        Assert.Equal(key, failure.MessageKey);
+        Assert.DoesNotContain(diagnostic, failure.Message);
+    }
+
+    [Fact]
+    public void UnexpectedSupervisorCodeCannotBecomeUserVisibleDiagnostic() =>
+        Assert.Equal("voice.rewrite.failed", VoicePromptRefiner.ErrorKey("private path and account details"));
+
     [LinuxFact]
     public async Task FailedAgentDoesNotExposeItsDiagnosticsAsRewrittenText()
     {
         var refiner = Refiner("import sys\nsys.stdin.read()\nprint('private diagnostic', file=sys.stderr)\nsys.exit(7)\n");
-        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => refiner.RewriteAsync(new("text", "claude", "Standard", "", "Ubuntu"), CancellationToken.None));
+        var error = await Assert.ThrowsAsync<VoiceRewriteException>(() => refiner.RewriteAsync(new("text", "claude", "Standard", "", "Ubuntu"), CancellationToken.None));
         Assert.Equal(Loc.Get("voice.rewrite.failed"), error.Message);
         Assert.DoesNotContain("private diagnostic", error.Message);
     }
@@ -137,8 +201,8 @@ time.sleep(30)
     {
         var starts = 0;
         var refiner = new VoicePromptRefiner(_ => { starts++; throw new Exception("must not start"); });
-        await Assert.ThrowsAsync<InvalidOperationException>(() => refiner.RewriteAsync(new("text", "unknown", "Standard", "", "Ubuntu"), CancellationToken.None));
-        await Assert.ThrowsAsync<InvalidOperationException>(() => refiner.RewriteAsync(new("text", "claude", "Standard", "relative/path", "Ubuntu"), CancellationToken.None));
+        await Assert.ThrowsAsync<VoiceRewriteException>(() => refiner.RewriteAsync(new("text", "unknown", "Standard", "", "Ubuntu"), CancellationToken.None));
+        await Assert.ThrowsAsync<VoiceRewriteException>(() => refiner.RewriteAsync(new("text", "claude", "Standard", "relative/path", "Ubuntu"), CancellationToken.None));
         Assert.Equal(0, starts);
     }
 }

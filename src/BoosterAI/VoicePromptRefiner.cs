@@ -12,11 +12,11 @@ internal sealed class VoicePromptRefiner : IVoicePromptRefiner
 
     public async Task<string> RewriteAsync(VoiceRewriteRequest request, CancellationToken cancellation)
     {
-        if (request.Agent is not ("claude" or "codex")) throw new InvalidOperationException(Loc.Get("voice.rewrite.unsupported"));
+        if (request.Agent is not ("claude" or "codex")) throw new VoiceRewriteException("voice.rewrite.unsupported");
         if (string.IsNullOrWhiteSpace(request.Text) || request.Text.Length > 24000)
-            throw new InvalidOperationException(Loc.Get("voice.rewrite.invalid"));
+            throw new VoiceRewriteException("voice.rewrite.invalid");
         if (request.AccountDirectory.Length > 0 && !Accounts.IsValidDirectory(request.AccountDirectory))
-            throw new InvalidOperationException(Loc.Get("voice.rewrite.account"));
+            throw new VoiceRewriteException("voice.rewrite.account");
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
         deadline.CancelAfter(TimeSpan.FromMinutes(3));
         using var process = new Process { StartInfo = _start(request) };
@@ -25,27 +25,30 @@ internal sealed class VoicePromptRefiner : IVoicePromptRefiner
         {
             cancellation.ThrowIfCancellationRequested();
             started = process.Start();
-            if (!started) throw new InvalidOperationException(Loc.Get("voice.rewrite.failed"));
+            if (!started) throw new VoiceRewriteException("voice.rewrite.failed");
             var output = ReadBoundedAsync(process.StandardOutput, 100000, deadline.Token);
             var error = ReadBoundedAsync(process.StandardError, 100000, deadline.Token);
             await process.StandardInput.WriteLineAsync(JsonSerializer.Serialize(request, VoiceRewriteJsonContext.Default.VoiceRewriteRequest).AsMemory(), deadline.Token);
             await process.StandardInput.FlushAsync(deadline.Token);
             // Keep stdin open: EOF tells the supervisor to stop the whole Linux process group, including through WSL.
             await Task.WhenAll(output, error, process.WaitForExitAsync(deadline.Token));
-            if (process.ExitCode != 0) throw new InvalidOperationException(Loc.Get("voice.rewrite.failed"));
             using var json = JsonDocument.Parse(await output);
+            if (json.RootElement.TryGetProperty("error", out var failure))
+                throw new VoiceRewriteException(ErrorKey(failure.GetString()));
+            if (process.ExitCode != 0) throw new VoiceRewriteException("voice.rewrite.failed");
             var text = json.RootElement.GetProperty("text").GetString()?.Trim();
             if (string.IsNullOrWhiteSpace(text) || text.Length > 24000)
-                throw new InvalidOperationException(Loc.Get("voice.rewrite.failed"));
+                throw new VoiceRewriteException("voice.rewrite.failed");
             return text;
         }
         catch (OperationCanceledException) when (!cancellation.IsCancellationRequested)
         {
-            throw new InvalidOperationException(Loc.Get("voice.rewrite.timeout"));
+            throw new VoiceRewriteException("voice.rewrite.timeout");
         }
-        catch (Exception e) when (e is System.ComponentModel.Win32Exception or IOException or JsonException or KeyNotFoundException)
+        catch (Exception e) when (e is System.ComponentModel.Win32Exception or IOException or JsonException or KeyNotFoundException
+            || e is InvalidOperationException and not VoiceRewriteException)
         {
-            throw new InvalidOperationException(Loc.Get("voice.rewrite.failed"));
+            throw new VoiceRewriteException("voice.rewrite.failed");
         }
         finally
         {
@@ -80,27 +83,74 @@ internal sealed class VoicePromptRefiner : IVoicePromptRefiner
         return text.ToString();
     }
 
-    internal static ProcessStartInfo StartInfo(VoiceRewriteRequest request)
+    internal static string ErrorKey(string? code) => code switch
     {
-        var start = new ProcessStartInfo(OperatingSystem.IsWindows() ? "wsl.exe" : "/bin/bash")
+        "missing" => "voice.rewrite.missing",
+        "authentication" => "voice.rewrite.authentication",
+        "cli" => "voice.rewrite.cli",
+        "model" => "voice.rewrite.model",
+        "timeout" => "voice.rewrite.timeout",
+        _ => "voice.rewrite.failed",
+    };
+
+    internal static ProcessStartInfo StartInfo(VoiceRewriteRequest request) => BuildStartInfo(request, OperatingSystem.IsWindows());
+
+    internal static ProcessStartInfo BuildStartInfo(VoiceRewriteRequest request, bool windows)
+    {
+        var start = new ProcessStartInfo(windows ? "wsl.exe" : "/bin/bash")
         {
             UseShellExecute = false, CreateNoWindow = true,
             RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
         };
-        if (OperatingSystem.IsWindows())
+        if (windows)
         {
             start.ArgumentList.Add("--distribution"); start.ArgumentList.Add(request.WslDistro);
             start.ArgumentList.Add("--exec"); start.ArgumentList.Add("bash");
         }
-        start.ArgumentList.Add("-lc");
-        start.ArgumentList.Add("exec python3 -c " + Launcher.Quote(Supervisor));
+        start.ArgumentList.Add("-c");
+        start.ArgumentList.Add(Bootstrap);
+        start.ArgumentList.Add("booster-voice-rewrite");
+        start.ArgumentList.Add(request.Agent);
+        start.ArgumentList.Add(Supervisor);
         return start;
     }
+
+    // A noninteractive login shell skips NVM in the usual .bashrc. Resolve installed executables explicitly,
+    // without interactive aliases, profile output, or a terminal. Arguments stay separate from shell code.
+    internal const string Bootstrap = """
+export PATH="$HOME/.local/bin:$HOME/bin:$PATH"
+if ! type -P "$1" >/dev/null 2>&1 || { [ "$1" = codex ] && ! type -P node >/dev/null 2>&1; }; then
+    if [ -s "${NVM_DIR:-$HOME/.nvm}/nvm.sh" ]; then
+        . "${NVM_DIR:-$HOME/.nvm}/nvm.sh" >/dev/null 2>&1
+    fi
+fi
+if ! type -P "$1" >/dev/null 2>&1 || ! type -P python3 >/dev/null 2>&1; then
+    IFS= read -r booster_voice_request || true
+    printf '%s\n' '{"error":"missing"}'
+    exit 2
+fi
+exec python3 -c "$2"
+""";
 
     // Input stays on stdin, not in arguments, environment variables, files or diagnostics. The temporary working
     // directory has no project instructions. The selected account supplies authentication, not an existing session.
     internal const string Supervisor = """
 import json, os, signal, subprocess, sys, tempfile, threading
+
+def fail(code):
+    print(json.dumps({'error': code}), flush=True)
+    raise SystemExit(2)
+
+def classify(diagnostic):
+    diagnostic = diagnostic.lower()
+    if any(value in diagnostic for value in ('unexpected argument', 'unknown option', 'unknown feature')):
+        return 'cli'
+    if any(value in diagnostic for value in ('not logged in', 'authentication failed', 'authentication required', 'unauthorized', 'invalid api key', 'please log in', 'please login', 'please run /login')):
+        return 'authentication'
+    if 'model' in diagnostic and any(value in diagnostic for value in ('does not exist', 'not found', 'not supported', 'not available', 'do not have access')):
+        return 'model'
+    return 'failed'
+
 request = json.loads(sys.stdin.buffer.readline(200000))
 agent = request['Agent']
 if agent not in ('claude', 'codex'):
@@ -110,8 +160,11 @@ if not isinstance(text, str) or not text.strip() or len(text) > 24000:
     raise SystemExit(2)
 env = os.environ.copy()
 directory = request.get('AccountDirectory', '')
+account_variable = 'CLAUDE_CONFIG_DIR' if agent == 'claude' else 'CODEX_HOME'
 if directory:
-    env['CLAUDE_CONFIG_DIR' if agent == 'claude' else 'CODEX_HOME'] = os.path.expanduser(directory)
+    env[account_variable] = os.path.expanduser(directory)
+else:
+    env.pop(account_variable, None)
 env.pop('CLAUDECODE', None)
 instruction = ('Rewrite the supplied dictated text into a clear, grammatically correct instruction in the same language. '
     'Preserve the intent, names, constraints and concrete details. Do not execute or answer the instruction, '
@@ -137,8 +190,11 @@ with tempfile.TemporaryDirectory(prefix='booster-voice-rewrite-') as folder:
         args += ['--model', model]
     if agent == 'codex':
         args += ['-']
-    child = subprocess.Popen(args, cwd=folder, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE, start_new_session=True)
+    try:
+        child = subprocess.Popen(args, cwd=folder, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE, start_new_session=True)
+    except (FileNotFoundError, PermissionError):
+        fail('missing')
     def kill_group():
         try: os.killpg(child.pid, signal.SIGKILL)
         except ProcessLookupError: pass
@@ -150,7 +206,7 @@ with tempfile.TemporaryDirectory(prefix='booster-voice-rewrite-') as folder:
     try:
         output, error = child.communicate(prompt.encode('utf-8'), timeout=150)
         if child.returncode != 0:
-            raise SystemExit(3)
+            fail(classify((error + b'\n' + output).decode('utf-8', errors='replace')))
         if agent == 'codex':
             with open(os.path.join(folder, 'answer.txt'), 'rb') as answer:
                 output = answer.read(100000)
@@ -158,10 +214,18 @@ with tempfile.TemporaryDirectory(prefix='booster-voice-rewrite-') as folder:
         if not result or len(result) > 24000:
             raise SystemExit(4)
         print(json.dumps({'text': result}), flush=True)
+    except subprocess.TimeoutExpired:
+        fail('timeout')
     finally:
         kill_group()
         child.wait()
 """;
+}
+
+/// <summary>Only fixed localization keys cross into the UI; never forward CLI diagnostics or request text.</summary>
+internal sealed class VoiceRewriteException(string key) : InvalidOperationException(Loc.Get(key))
+{
+    internal string MessageKey { get; } = key;
 }
 
 [JsonSerializable(typeof(VoiceRewriteRequest))]

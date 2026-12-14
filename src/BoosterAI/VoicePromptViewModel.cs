@@ -225,6 +225,7 @@ internal sealed class VoicePromptViewModel : Observable, IAsyncDisposable
             if (string.IsNullOrWhiteSpace(text)) _error = Loc.Get("voice.error.rewrite"); else SetText(text);
         }
         catch (OperationCanceledException) when (run.Cancel.IsCancellationRequested) { }
+        catch (VoiceRewriteException ex) { if (Current(run, generation)) _error = Loc.Get(ex.MessageKey); }
         catch { if (Current(run, generation)) _error = Loc.Get("voice.error.rewrite"); }
         finally { if (Current(run, generation)) { _state = VoicePromptState.Ready; Notify(); } }
     }
