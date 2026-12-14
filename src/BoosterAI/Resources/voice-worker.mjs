@@ -1,14 +1,24 @@
 // Only the supervisor owns this worker. Inference never reads recordings from disk.
 import { loadModel } from './voice-model.mjs';
+import { modelProgress } from './voice-prepare.mjs';
 import { LogitsProcessor, LogitsProcessorList } from '@huggingface/transformers';
 import { confidenceProbe } from './voice-confidence.mjs';
 if (!process.send) throw new Error('Owned IPC is required.');
 process.once('disconnect', () => process.exit(0));
 const prepare = process.argv[2] === 'prepare';
 try {
-  const model = await loadModel(prepare);
+  let lastProgress = 0;
+  const report = prepare ? event => {
+    const update = modelProgress(event);
+    if (!update) return;
+    if (event.status === 'progress' && Date.now() - lastProgress < 100) return;
+    lastProgress = Date.now();
+    process.send(update);
+  } : undefined;
+  const model = await loadModel(prepare, report);
   if (prepare) {
     await model.dispose();
+    process.send({ type: 'progress', stage: 'verifying' });
     const offline = await loadModel(false);
     await offline.dispose();
     process.send({ type: 'prepared' }, () => process.exit(0));

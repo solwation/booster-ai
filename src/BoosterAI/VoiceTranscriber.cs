@@ -115,6 +115,44 @@ internal sealed class VoiceTranscriberProcess(ProcessStartInfo startInfo) : IAsy
         if (line is null) throw LocalVoiceRuntime.Error("voice.error.transcribe");
         return Parse(line);
     }
+    internal static (string Type, VoicePreparationProgress? Progress) ParsePreparation(string line)
+    {
+        var reply = Parse(line);
+        if (reply.Type != "progress") return (reply.Type, null);
+        try
+        {
+            using var json = JsonDocument.Parse(line);
+            var root = json.RootElement;
+            var stage = reply.Text switch
+            {
+                "checking" => VoicePreparationStage.Checking,
+                "dependencies" => VoicePreparationStage.Dependencies,
+                "model" => VoicePreparationStage.Model,
+                "verifying" => VoicePreparationStage.Verifying,
+                _ => throw LocalVoiceRuntime.Error("voice.error.prepareFailed"),
+            };
+            var file = root.TryGetProperty("file", out var name) ? name.GetString() : null;
+            if (file is not null)
+            {
+                file = file.Replace('\\', '/').Split('/').Last();
+                if (file.Length > 160 || file.Any(char.IsControl)) throw new JsonException();
+            }
+            long? Number(string key) => root.TryGetProperty(key, out var value) && value.ValueKind != JsonValueKind.Null
+                ? value.GetInt64() : null;
+            var loaded = Number("loaded"); var total = Number("total");
+            if (loaded is < 0 || total is <= 0 || total < loaded) total = null;
+            if (loaded is < 0) loaded = null;
+            return (reply.Type, new(stage, file, loaded, total));
+        }
+        catch (Exception ex) when (ex is JsonException or InvalidOperationException or FormatException or OverflowException)
+        { throw LocalVoiceRuntime.Error("voice.error.prepareFailed"); }
+    }
+    internal async Task<(string Type, VoicePreparationProgress? Progress)> ReadPreparationAsync(CancellationToken cancellation)
+    {
+        var line = await process!.StandardOutput.ReadLineAsync(cancellation).ConfigureAwait(false);
+        if (line is null) throw LocalVoiceRuntime.Error("voice.error.prepareFailed");
+        return ParsePreparation(line);
+    }
     internal async Task WriteAudioAsync(float[] samples, CancellationToken cancellation)
     {
         var bytes = new byte[samples.Length * sizeof(float)];

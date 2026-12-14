@@ -17,12 +17,14 @@ internal sealed record VoicePreparationProgress(VoicePreparationStage Stage, str
         VoicePreparationStage.Verifying => "voice.prepare.verifying",
         _ => "voice.prepare.ready",
     });
+    private static string Bytes(long value) => value < 1024 ? $"{value} B" : value < 1048576
+        ? $"{value / 1024d:0.0} KiB" : $"{value / 1048576d:0.0} MiB";
     public string DetailText
     {
         get
         {
-            var bytes = DownloadedBytes is >= 0 ? $"{DownloadedBytes.Value / 1048576d:0.0} MiB" : "";
-            if (Percent is { } percent) bytes = $"{percent:0}% · {bytes} / {TotalBytes!.Value / 1048576d:0.0} MiB";
+            var bytes = DownloadedBytes is >= 0 ? Bytes(DownloadedBytes.Value) : "";
+            if (Percent is { } percent) bytes = $"{percent:0}% · {bytes} / {Bytes(TotalBytes!.Value)}";
             return string.Join(" · ", new[] { File, bytes }.Where(s => !string.IsNullOrEmpty(s)));
         }
     }

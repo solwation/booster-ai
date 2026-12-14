@@ -34,10 +34,20 @@ public sealed partial class MainViewModel
         ? Loc.Get("voice.error.deviceMissing") : "";
     private string? MissingDeviceId;
     private bool _voicePreparing;
-    public bool VoicePreparing { get => _voicePreparing; private set { Set(ref _voicePreparing, value); Raise(nameof(CanPrepareVoice)); } }
-    public bool CanPrepareVoice => !VoicePreparing;
+    public bool VoicePreparing { get => _voicePreparing; private set { Set(ref _voicePreparing, value); Raise(nameof(CanPrepareVoice)); Raise(nameof(CanCancelVoicePreparation)); } }
+    public bool CanPrepareVoice => !VoicePreparing && !_voicePreparationStopped;
     private string _voicePreparation = "";
     public string VoicePreparation { get => _voicePreparation; private set => Set(ref _voicePreparation, value); }
+    private VoicePreparationProgress? _voiceProgress;
+    private CancellationTokenSource? _voicePreparationCancel;
+    private Task _voicePreparationTask = Task.CompletedTask;
+    private bool _voicePreparationStopped;
+    private int _voicePreparationGeneration;
+    public double VoicePreparationPercent => _voiceProgress?.Percent ?? 0;
+    public bool VoicePreparationIndeterminate => _voiceProgress?.IsIndeterminate ?? true;
+    public string VoicePreparationDetail => _voiceProgress?.DetailText ?? "";
+    public bool CanCancelVoicePreparation => VoicePreparing && _voicePreparationCancel?.IsCancellationRequested == false;
+    internal Task VoicePreparationTask => _voicePreparationTask;
     private int _voiceDeviceRequest;
     public async Task RefreshVoiceDevicesAsync(CancellationToken cancellation = default)
     {
@@ -56,25 +66,71 @@ public sealed partial class MainViewModel
             }
             // No implicit OS-default mapping: recording requires an explicitly selected stable device ID.
             _voiceDevices = new[] { new VoiceChoice("", Loc.Get("voice.device.default")) }.Concat(_voiceDevices).ToList();
-            VoicePreparation = Loc.Get(VoiceServices.Runtime?.IsPrepared == true ? "voice.prepare.ready" : "voice.error.prepare");
+            if (!VoicePreparing && string.IsNullOrEmpty(VoicePreparation))
+                VoicePreparation = Loc.Get(VoiceServices.Runtime?.IsPrepared == true ? "voice.prepare.ready" : "voice.error.prepare");
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { return; }
-        catch { if (cancellation.IsCancellationRequested || request != _voiceDeviceRequest) return; VoicePreparation = Loc.Get("voice.error.capture"); }
+        catch { if (cancellation.IsCancellationRequested || request != _voiceDeviceRequest) return; if (!VoicePreparing && string.IsNullOrEmpty(VoicePreparation)) VoicePreparation = Loc.Get("voice.error.capture"); }
         Raise(nameof(VoiceDevices)); Raise(nameof(VoiceDevice)); Raise(nameof(VoiceDeviceError));
     }
-    public async Task PrepareVoiceAsync(CancellationToken cancellation)
+    public Task PrepareVoiceAsync(CancellationToken cancellation = default)
     {
-        if (VoicePreparing) return;
-        if (VoiceServices.Runtime is not { } runtime) { VoicePreparation = Loc.Get("voice.error.prepare"); return; }
+        if (VoicePreparing || _voicePreparationStopped) return _voicePreparationTask;
+        if (VoiceServices.Runtime is not { } runtime) { VoicePreparation = Loc.Get("voice.error.prepare"); return Task.CompletedTask; }
+        _voicePreparationCancel = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
+        var generation = ++_voicePreparationGeneration;
         VoicePreparing = true;
+        ApplyVoicePreparationProgress(new(VoicePreparationStage.Checking));
+        return _voicePreparationTask = RunVoicePreparationAsync(runtime, WslDistro, _voicePreparationCancel, generation);
+    }
+    private async Task RunVoicePreparationAsync(IVoiceRuntime runtime, string distro, CancellationTokenSource cancel, int generation)
+    {
         try
         {
-            await runtime.PrepareAsync(WslDistro, new Progress<string>(text => VoicePreparation = text), cancellation);
-            VoicePreparation = Loc.Get("voice.prepare.ready");
+            var progress = new Progress<VoicePreparationProgress>(value =>
+            {
+                if (generation == _voicePreparationGeneration && VoicePreparing && !cancel.IsCancellationRequested)
+                    ApplyVoicePreparationProgress(value);
+            });
+            await runtime.PrepareDetailedAsync(distro, progress, cancel.Token);
+            cancel.Token.ThrowIfCancellationRequested();
+            ApplyVoicePreparationProgress(new(VoicePreparationStage.Ready));
         }
-        catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { }
-        catch (Exception ex) { VoicePreparation = ex.Message; }
-        finally { VoicePreparing = false; }
+        catch (OperationCanceledException) when (cancel.IsCancellationRequested)
+        {
+            _voiceProgress = null; VoicePreparation = Loc.Get("voice.prepare.cancelled");
+        }
+        catch (Exception ex) { _voiceProgress = null; VoicePreparation = ex.Message; }
+        finally
+        {
+            _voicePreparationCancel = null;
+            VoicePreparing = false;
+            Raise(nameof(VoicePreparationPercent)); Raise(nameof(VoicePreparationIndeterminate)); Raise(nameof(VoicePreparationDetail));
+            cancel.Dispose();
+        }
+    }
+    internal void ApplyVoicePreparationProgress(VoicePreparationProgress value)
+    {
+        _voiceProgress = value; VoicePreparation = value.StatusText;
+        Raise(nameof(VoicePreparationPercent)); Raise(nameof(VoicePreparationIndeterminate)); Raise(nameof(VoicePreparationDetail));
+    }
+    public void CancelVoicePreparation()
+    {
+        if (!CanCancelVoicePreparation) return;
+        VoicePreparation = Loc.Get("voice.prepare.cancelling");
+        _voicePreparationCancel!.Cancel();
+        Raise(nameof(CanCancelVoicePreparation));
+    }
+    private void CancelVoicePreparationForDisposal()
+    {
+        _voicePreparationStopped = true;
+        CancelVoicePreparation();
+    }
+    internal async Task StopVoicePreparationAsync()
+    {
+        CancelVoicePreparationForDisposal();
+        await _voicePreparationTask;
+        Raise(nameof(CanPrepareVoice));
     }
     internal VoicePromptOptions VoiceOptions => new(_cfg.VoiceInputDevice, WslDistro, VoiceAutoRewrite, VoiceAutoSubmit,
         VoiceRewriteAgent, VoiceRewriteModel, AccountDirectory(VoiceRewriteAgent, _cfg.VoiceRewriteAccount) ?? "",

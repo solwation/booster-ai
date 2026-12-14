@@ -931,9 +931,14 @@
             <StackPanel Spacing="8">
               <TextBlock Text="{local:T voice.model.local}" Classes="sectionhead" />
               <TextBlock Text="{local:T voice.prepare.hint}" TextWrapping="Wrap" Classes="muted" />
-              <Button Content="{local:T voice.prepare}" Click="OnPrepareVoice" IsEnabled="{Binding CanPrepareVoice}" />
-              <ProgressBar IsIndeterminate="True" IsVisible="{Binding VoicePreparing}" Height="3" />
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <Button Content="{local:T voice.prepare}" Click="OnPrepareVoice" IsEnabled="{Binding CanPrepareVoice}" />
+                <Button Content="{local:T voice.prepare.cancel}" Click="OnCancelVoicePreparation" IsVisible="{Binding VoicePreparing}" IsEnabled="{Binding CanCancelVoicePreparation}" />
+              </StackPanel>
               <TextBlock Text="{Binding VoicePreparation}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+              <ProgressBar x:Name="VoicePreparationProgressBar" IsIndeterminate="{Binding VoicePreparationIndeterminate}" Value="{Binding VoicePreparationPercent}" Maximum="100" IsVisible="{Binding VoicePreparing}" Height="6" />
+              <TextBlock Text="{Binding VoicePreparationDetail}" TextWrapping="Wrap" Classes="muted" />
+              <TextBlock Text="{local:T voice.prepare.background}" IsVisible="{Binding VoicePreparing}" TextWrapping="Wrap" Classes="muted" />
             </StackPanel>
             <StackPanel Spacing="8">
               <CheckBox Content="{local:T voice.autoRewrite}" IsChecked="{Binding VoiceAutoRewrite}" />

@@ -4,6 +4,8 @@ import { fork, spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
+import fs from 'node:fs/promises';
+import { dependencyFingerprint, canReuseDependencies, recordDependencies } from './voice-prepare.mjs';
 const directory = path.dirname(fileURLToPath(import.meta.url));
 const prepare = process.argv[2] === 'prepare';
 const send = value => process.stdout.write(JSON.stringify(value) + '\n');
@@ -35,16 +37,36 @@ input.on('line', line => {
     child.send({ audio: job.audio });
   } catch { send({ type: 'error' }); }
 });
-async function install() {
-  send({ type: 'progress', stage: 'dependencies' });
+async function run(command, args) {
   await new Promise((resolve, reject) => {
-    child = spawn('npm', ['ci', '--no-audit', '--no-fund'], {
+    child = spawn(command, args, {
       cwd: directory, detached: true, stdio: ['ignore', 'ignore', 'ignore'],
       env: { ...process.env, npm_config_update_notifier: 'false', ONNXRUNTIME_NODE_INSTALL: 'skip' },
     });
     child.once('error', reject);
     child.once('close', code => code === 0 ? resolve() : reject(new Error()));
   });
+}
+async function verifyDependencies() {
+  await run(process.execPath, ['--input-type=module', '-e', "await import('@huggingface/transformers')"]);
+}
+async function install() {
+  send({ type: 'progress', stage: 'checking' });
+  const fingerprint = await dependencyFingerprint(directory);
+  let reusable = false;
+  if (await canReuseDependencies(directory, fingerprint)) {
+    try { await verifyDependencies(); reusable = true; await recordDependencies(directory, fingerprint); } catch { if (stopping) return; }
+  }
+  if (!reusable && !stopping) {
+    // Invalidate before npm modifies its tree. Only a successful import may create a new marker.
+    await fs.rm(path.join(directory, 'dependencies-ready'), { force: true });
+    send({ type: 'progress', stage: 'dependencies' });
+    await run('npm', ['ci', '--no-audit', '--no-fund']);
+    if (stopping) return;
+    await verifyDependencies();
+    if (stopping) return;
+    await recordDependencies(directory, fingerprint);
+  }
   if (stopping) return;
   send({ type: 'progress', stage: 'model' });
 }

@@ -9,6 +9,7 @@ internal sealed class LocalVoiceRuntime : IVoiceRuntime
     private const string PreparedVersion = Revision + ":transformers-4.3.2:1";
     private static readonly SemaphoreSlim preparation = new(1, 1);
     internal string DirectoryPath { get; }
+    private readonly Func<bool, ProcessStartInfo>? _startOverride;
     public string ModelName => "KB-Whisper base";
     public bool IsPrepared
     {
@@ -26,8 +27,11 @@ internal sealed class LocalVoiceRuntime : IVoiceRuntime
             catch (UnauthorizedAccessException) { return false; }
         }
     }
-    internal LocalVoiceRuntime(string? directory = null) => DirectoryPath = directory ?? Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "BoosterAI", "voice", "v1");
+    internal LocalVoiceRuntime(string? directory = null, Func<bool, ProcessStartInfo>? start = null)
+    {
+        DirectoryPath = directory ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "BoosterAI", "voice", "v1");
+        _startOverride = start;
+    }
     public IReadOnlyList<VoiceInputDevice> GetInputDevices() => OperatingSystem.IsWindows()
         ? VoiceAudioWindows.Devices() : VoiceAudioLinux.Devices();
     public IVoiceCapture CreateCapture() => OperatingSystem.IsWindows() ? new VoiceAudioWindows() : new VoiceAudioLinux();
@@ -37,8 +41,13 @@ internal sealed class LocalVoiceRuntime : IVoiceRuntime
         Extract();
         return new VoiceTranscriber(() => StartInfo(wslDistro, false));
     }
-    public async Task PrepareAsync(string wslDistro, IProgress<string>? progress, CancellationToken cancellation)
+    public Task PrepareAsync(string wslDistro, IProgress<string>? progress, CancellationToken cancellation) =>
+        PrepareDetailedAsync(wslDistro, progress is null ? null : new VoiceProgressReporter<VoicePreparationProgress>(value =>
+            progress.Report(value.StatusText)), cancellation);
+
+    public async Task PrepareDetailedAsync(string wslDistro, IProgress<VoicePreparationProgress>? progress, CancellationToken cancellation)
     {
+        progress?.Report(new(VoicePreparationStage.Checking));
         await preparation.WaitAsync(cancellation).ConfigureAwait(false);
         try
         {
@@ -53,18 +62,18 @@ internal sealed class LocalVoiceRuntime : IVoiceRuntime
                 await process.StartAsync(timeout.Token).ConfigureAwait(false);
                 while (true)
                 {
-                    var reply = await process.ReadAsync(timeout.Token).ConfigureAwait(false);
+                    var reply = await process.ReadPreparationAsync(timeout.Token).ConfigureAwait(false);
                     if (reply.Type == "prepared") break;
                     if (reply.Type == "node") throw Error("voice.error.node");
                     if (reply.Type != "progress") throw Error("voice.error.prepareFailed");
-                    progress?.Report(Loc.Get(reply.Text == "model" ? "voice.prepare.model" : "voice.prepare.dependencies"));
+                    if (reply.Progress is { } update) progress?.Report(update);
                 }
                 await process.WaitForExitAsync(timeout.Token).ConfigureAwait(false);
                 cancellation.ThrowIfCancellationRequested();
                 var marker = Path.Combine(DirectoryPath, "prepared.tmp");
                 await File.WriteAllTextAsync(marker, PreparedVersion, cancellation).ConfigureAwait(false);
                 File.Move(marker, Path.Combine(DirectoryPath, "prepared"), true);
-                progress?.Report(Loc.Get("voice.prepare.ready"));
+                progress?.Report(new(VoicePreparationStage.Ready));
             }
             catch (OperationCanceledException) when (!cancellation.IsCancellationRequested) { throw Error("voice.error.timeout"); }
             catch (System.ComponentModel.Win32Exception) { throw Error("voice.error.node"); }
@@ -76,7 +85,7 @@ internal sealed class LocalVoiceRuntime : IVoiceRuntime
     {
         Directory.CreateDirectory(DirectoryPath);
         var assembly = typeof(LocalVoiceRuntime).Assembly;
-        foreach (var resource in new[] { "voice-model.mjs", "voice-confidence.mjs", "voice-worker.mjs", "voice-supervisor.mjs", "voice-package.json", "voice-package-lock.json" })
+        foreach (var resource in new[] { "voice-model.mjs", "voice-prepare.mjs", "voice-confidence.mjs", "voice-worker.mjs", "voice-supervisor.mjs", "voice-package.json", "voice-package-lock.json" })
         {
             using var stream = assembly.GetManifestResourceStream(resource) ?? throw new InvalidOperationException(resource);
             using var reader = new StreamReader(stream);
@@ -88,6 +97,7 @@ internal sealed class LocalVoiceRuntime : IVoiceRuntime
     }
     internal ProcessStartInfo StartInfo(string distro, bool prepare)
     {
+        if (_startOverride is not null) return _startOverride(prepare);
         var windows = OperatingSystem.IsWindows();
         return BuildStartInfo(windows, distro, windows ? PathMapping.ToWslPath(DirectoryPath) : DirectoryPath, prepare);
     }

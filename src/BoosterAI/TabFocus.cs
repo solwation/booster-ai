@@ -228,6 +228,7 @@ public sealed partial class MainViewModel
     /// <summary>Stops polling and log watchers when the window closes.</summary>
     public void Dispose()
     {
+        CancelVoicePreparationForDisposal();
         MaintenanceRestart.Dispose();
         SystemUpdate.Dispose();
         // Flush and cancel their write timers (#496).
