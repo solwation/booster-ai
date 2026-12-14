@@ -1,4 +1,7 @@
+using Avalonia;
+using Avalonia.Input;
 using Avalonia.Automation;
+using Avalonia.Headless;
 using Avalonia.Controls;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
@@ -89,17 +92,45 @@ public sealed class VoiceCountdownTests : IDisposable
         finally { window.Close(); }
     });
 
-    [Fact]
-    public void SettingsExposeSecondsRangeWithoutEnablingAutomaticSend() => UiSession.Run(() =>
+    [Theory]
+    [InlineData("sv")][InlineData("en")]
+    public Task SettingsExposeSecondsRangeWithoutEnablingAutomaticSend(string language) => UiSession.RunAsync(async () =>
     {
-        using var vm = new MainViewModel(new AppConfig()); var window = new SettingsWindow(vm) { SelectedTabIndex = 5 }; window.Show();
+        Loc.Use(language); var previous = VoiceServices.Runtime; VoiceServices.Runtime = new Runtime();
+        using var vm = new MainViewModel(new AppConfig()); var window = new SettingsWindow(vm) { SelectedTabIndex = 5, Height = 820 }; window.Show();
+        await window.RefreshVoiceDevicesAsync();
         try
         {
             Dispatcher.UIThread.RunJobs(); var seconds = window.FindControl<NumericUpDown>("VoiceAutoSubmitSecondsBox")!;
             Assert.Equal(1, seconds.Minimum); Assert.Equal(60, seconds.Maximum); Assert.Equal(5, seconds.Value); Assert.False(seconds.IsEffectivelyEnabled);
             vm.VoiceAutoSubmit = true; Dispatcher.UIThread.RunJobs(); Assert.True(seconds.IsEffectivelyEnabled);
             seconds.Value = 19; Dispatcher.UIThread.RunJobs(); Assert.Equal(19, vm.VoiceAutoSubmitSeconds);
+            if (Environment.GetEnvironmentVariable("BOOSTERAI_VOICE_FOLLOWUP_EVIDENCE") is { Length: > 0 } directory)
+            {
+                Directory.CreateDirectory(directory); window.UpdateLayout(); AvaloniaHeadlessPlatform.ForceRenderTimerTick(1);
+                using var frame = window.CaptureRenderedFrame(); Assert.NotNull(frame); frame.Save(Path.Combine(directory, "voice-delay-settings-" + language + ".png"));
+            }
         }
-        finally { window.Close(); }
+        finally { window.Close(); VoiceServices.Runtime = previous; }
     });
+    [Theory]
+    [InlineData("sv")][InlineData("en")]
+    public Task ManualClickAtButtonEdgeDuringCountdownSendsExactlyOnce(string language) => UiSession.RunAsync(async () =>
+    {
+        Loc.Use(language); var sent = 0;
+        var model = new VoicePromptViewModel(new Runtime(), null, Options(60), [Recipient((_, _) => { sent++; return Task.FromResult(true); })]);
+        await model.StartAsync(); await model.StopAsync();
+        var window = new VoicePromptWindow(model) { Sample = true }; window.Show(); Dispatcher.UIThread.RunJobs(); window.UpdateLayout();
+        try
+        {
+            var button = window.FindControl<Button>("SendButton")!; var width = button.Bounds.Width;
+            var point = button.TranslatePoint(new Point(2, button.Bounds.Height / 2), window)!.Value;
+            window.MouseDown(point, MouseButton.Left); Dispatcher.UIThread.RunJobs(); window.UpdateLayout();
+            Assert.False(model.HasCountdown); Assert.Equal(width, button.Bounds.Width);
+            window.MouseUp(point, MouseButton.Left); Dispatcher.UIThread.RunJobs(); await window.Cleanup;
+            Assert.Equal(1, sent); Assert.False(window.IsVisible);
+        }
+        finally { if (window.IsVisible) window.Close(); await window.Cleanup; }
+    });
+
 }
