@@ -114,6 +114,7 @@ public partial class MainWindow
         TerminalPage.LayoutChosen += SetTerminalLayout;
         TerminalPage.FocusedPaneChanged += idx => _focusedPane = Math.Clamp(idx, 0, Math.Max(0, _panes.Count - 1));
         TerminalPage.ViewSizeChanged += OnTerminalViewSizeChanged;
+        TerminalPage.PaneRestored += () => OnTerminalViewSizeChanged(TerminalPage.AvailableSize());
         TerminalPage.UsageRequested += (tab, from, method, resources) => OpenUsageDetail(tab, from, method, showResourceHistory: resources);
         AddHandler(KeyDownEvent, OnMainPageTabKey, Avalonia.Interactivity.RoutingStrategies.Tunnel);
         Closed += (_, _) =>
@@ -376,6 +377,7 @@ public partial class MainWindow
         var normalized = TerminalLayout.Normalize(layoutId);
         // The user's pick replaces any automatic layout (#436).
         _autoLayoutId = null;
+        TerminalPage.RestoreMaximizedPane();
         _vm.TerminalLayout = normalized;
         if (_terminalOpen)
         {
@@ -399,7 +401,8 @@ public partial class MainWindow
 
     private void OnTerminalViewSizeChanged(Size size)
     {
-        if (!_terminalOpen) return;
+        // #532: a maximized pane keeps its hidden layout through a resize; the layout adapts once the pane is restored.
+        if (!_terminalOpen || TerminalPage.IsPaneMaximized) return;
         ReconcileTerminalLayout(size);
         // Only a change of the window's own size or zoom counts as a resize for the automatic layout (#436), not the view's first
         // layout pass; it looks once the size has been still for AutoLayoutDelay.
@@ -433,7 +436,7 @@ public partial class MainWindow
     {
         if (_autoLayoutTimer is not { IsEnabled: true }) return;
         _autoLayoutTimer.Stop();
-        if (!_terminalOpen) return;
+        if (!_terminalOpen || TerminalPage.IsPaneMaximized) return;
         _autoLayoutWindowSize = ZoomLayoutSize;
         var size = TerminalPage.AvailableSize();
         if (size is not { Width: > 0, Height: > 0 }) return;

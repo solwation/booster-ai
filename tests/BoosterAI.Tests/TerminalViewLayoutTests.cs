@@ -630,6 +630,117 @@ public sealed class TerminalViewLayoutTests : IDisposable
         Assert.True(r.closed);
     }
 
+    /// <summary>#532: a pane fills the pane grid until the cross, the menu or Ctrl+Shift+Enter brings the same layout back; nothing is saved.</summary>
+    [Fact]
+    public void MaximizedPaneFillsTheViewAndRestoresTheSameLayoutWithoutSaving()
+    {
+        string[] ids = ["tab1", "tab2", "tab3", "tab4"];
+        var session = FakeMirrors([.. ids.Select(id => (id, "hej " + id))]);
+        UiSession.Run(() =>
+        {
+            Loc.Use("sv");
+            var vm = MakeSession(session, runningCount: 4, layout: TerminalLayout.Grid2x2Id);
+            var window = new MainWindow(vm) { Width = 1500, Height = 960 };
+            window.Show();
+            try
+            {
+                window.OpenTerminalView(vm.Tabs[0]);
+                Settle(window);
+                var view = window.TerminalViewControl;
+                var grid = view.FindControl<Grid>("PaneGrid")!;
+                var models = window.TerminalPaneModels.ToArray();
+                var bounds = view.PaneViews.Select(p => p.Bounds).ToArray();
+                var saved = vm.TerminalPaneTabs.ToArray();
+                void Toggle()
+                {
+                    window.KeyPress(Key.Enter, RawInputModifiers.Control | RawInputModifiers.Shift, PhysicalKey.Enter, null);
+                    Settle(window);
+                }
+                void AssertMaximized(int index)
+                {
+                    Assert.True(view.IsPaneMaximized);
+                    Assert.Equal(index, view.FocusedPaneIndex);
+                    Assert.Equal([index], view.PaneViews.Where(p => p.IsVisible).Select(p => p.PaneIndex));
+                    Assert.Equal(grid.Bounds.Size, view.PaneViews[index].Bounds.Size);
+                    Assert.True(view.PaneViews[index].FindControl<Button>("RestoreLayoutButton")!.IsEffectivelyVisible);
+                    Assert.True(view.PaneViews[index].TerminalCanvas.IsFocused);
+                }
+                void AssertRestored()
+                {
+                    Assert.False(view.IsPaneMaximized);
+                    Assert.All(view.PaneViews, p => Assert.True(p.IsVisible && !p.IsMaximized));
+                    Assert.Equal(bounds, view.PaneViews.Select(p => p.Bounds));
+                    Assert.Equal(models, window.TerminalPaneModels);
+                    Assert.Equal(TerminalLayout.Grid2x2Id, vm.TerminalLayout);
+                    Assert.Equal(saved, vm.TerminalPaneTabs);
+                }
+
+                // The menu of pane 2 maximizes that pane, also when another pane had the focus; its cross restores the layout.
+                var item = ((MenuFlyout)view.PaneViews[2].FindControl<Button>("MoreButton")!.Flyout!).Items.OfType<MenuItem>().Single(i => i.Name == "MaximizeItem");
+                Assert.True(item.IsVisible);
+                Assert.Equal("Maximera", item.Header);
+                item.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(MenuItem.ClickEvent));
+                Settle(window);
+                AssertMaximized(2);
+                Assert.Equal("Återställ layouten", item.Header);
+                var cross = view.PaneViews[2].FindControl<Button>("RestoreLayoutButton")!;
+                var at = cross.TranslatePoint(new Point(cross.Bounds.Width / 2, cross.Bounds.Height / 2), window)!.Value;
+                window.MouseDown(at, MouseButton.Left);
+                window.MouseUp(at, MouseButton.Left);
+                Settle(window);
+                AssertRestored();
+
+                // The shortcut toggles the active pane, and moving the focus shows the next pane maximized.
+                Toggle();
+                AssertMaximized(2);
+                window.KeyPress(Key.Tab, RawInputModifiers.Control, PhysicalKey.Tab, null);
+                Settle(window);
+                AssertMaximized(3);
+
+                // A window too small for the layout keeps the hidden panes; back at its size the same layout returns.
+                window.Width = 900;
+                window.Height = 600;
+                Settle(window);
+                AssertMaximized(3);
+                Assert.Equal(models, window.TerminalPaneModels);
+                window.Width = 1500;
+                window.Height = 960;
+                Settle(window);
+                Toggle();
+                AssertRestored();
+
+                // Restored in a window that is too small, the layout adapts as after any resize.
+                Toggle();
+                window.Width = 900;
+                window.Height = 600;
+                Settle(window);
+                Toggle();
+                Assert.False(view.IsPaneMaximized);
+                Assert.True(view.EffectiveLayout.PaneCount < 4);
+                Assert.Equal(TerminalLayout.Grid2x2Id, vm.TerminalLayout);
+                Assert.Equal(saved, vm.TerminalPaneTabs);
+                window.Width = 1500;
+                window.Height = 960;
+                Settle(window);
+                Assert.Equal(4, view.PaneViews.Count);
+
+                // Picking a layout ends it, also the layout already shown, and one pane has nothing to maximize.
+                Toggle();
+                Assert.True(view.IsPaneMaximized);
+                window.SetTerminalLayout(TerminalLayout.Grid2x2Id);
+                Settle(window);
+                Assert.False(view.IsPaneMaximized);
+                Assert.All(view.PaneViews, p => Assert.True(p.IsVisible));
+                window.SetTerminalLayout(TerminalLayout.SingleId);
+                Settle(window);
+                Toggle();
+                Assert.False(view.IsPaneMaximized);
+                Assert.False(((MenuFlyout)view.PaneViews[0].FindControl<Button>("MoreButton")!.Flyout!).Items.OfType<MenuItem>().Single(i => i.Name == "MaximizeItem").IsVisible);
+            }
+            finally { window.Close(); }
+        });
+    }
+
     [Fact]
     public void PerPaneOwnsSizeSendsDistinctSizesAndReleasesOnShowWslOrCloseAndSharedTimerSpeedsUp()
     {

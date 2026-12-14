@@ -34,6 +34,7 @@ public partial class TerminalView : UserControl
     private string _preferredLayoutId = TerminalLayout.SingleId;
     private int _focusedPaneIndex;
     private bool _active;
+    private bool _maximized;
 
     public TerminalView()
     {
@@ -97,6 +98,8 @@ public partial class TerminalView : UserControl
     internal event Action<string>? LayoutChosen;
     internal event Action<int>? FocusedPaneChanged;
     internal event Action<Size>? ViewSizeChanged;
+    /// <summary>#532: the maximized pane went back to its place by the cross, the menu or the shortcut: the owner catches up with a window resize.</summary>
+    internal event Action? PaneRestored;
     /// <summary>#482: a pane header's status dot or usage meters asked for the usage detail page (tab, button, activation, resource history).</summary>
     internal event Action<TabViewModel, StatusPeekButton, NavigationMethod, bool>? UsageRequested;
 
@@ -104,6 +107,11 @@ public partial class TerminalView : UserControl
     internal string PreferredLayoutId => _preferredLayoutId;
     internal int FocusedPaneIndex => _focusedPaneIndex;
     internal IReadOnlyList<TerminalPaneView> PaneViews => _paneViews;
+    /// <summary>
+    /// #532: the focused pane of a multi-pane layout temporarily fills the whole pane grid. The layout, the panes' models and the saved
+    /// configuration are untouched: the other panes are only hidden (still read, not drawn), so restoring shows the same layout again.
+    /// </summary>
+    internal bool IsPaneMaximized => _maximized;
     /// <summary>The focused pane; in 1-pane mode the only pane (#438). Null while the view shows nothing.</summary>
     internal TerminalPaneView? FocusedPaneView =>
         _focusedPaneIndex >= 0 && _focusedPaneIndex < _paneViews.Count ? _paneViews[_focusedPaneIndex] : null;
@@ -154,6 +162,7 @@ public partial class TerminalView : UserControl
         // #438: 1-pane mode is a 1×1 grid with one TerminalPaneView, so it has the same pane header as a multi-pane layout.
         var single = !effective.IsMulti;
         EnsurePaneGrid(effective);
+        ApplyMaximized();
         for (var i = 0; i < _paneViews.Count; i++)
         {
             var m = i < models.Count ? models[i] : null;
@@ -195,9 +204,53 @@ public partial class TerminalView : UserControl
         _focusedPaneIndex = index;
         for (var i = 0; i < _paneViews.Count; i++)
             _paneViews[i].IsPaneFocused = i == index;
+        // #532: a maximized view follows the focus, so the keyboard never goes to a hidden pane.
+        if (changed && _maximized) ApplyMaximized();
         DataContext = _paneViews[index].Model;
         if (changed) FocusedPaneChanged?.Invoke(index);
         if (focusKeyboard) _paneViews[index].FocusTerminal();
+    }
+
+    /// <summary>#532: maximizes pane <paramref name="index"/> (the focused one when null), or puts the maximized pane back in the layout.</summary>
+    internal void ToggleMaximizedPane(int? index = null)
+    {
+        if (!_active || !_effectiveLayout.IsMulti || _paneViews.Count == 0) return;
+        if (_maximized)
+        {
+            RestoreMaximizedPane();
+            PaneRestored?.Invoke();
+        }
+        else
+        {
+            if (index is { } i) SetFocusedPane(i, focusKeyboard: false);
+            _maximized = true;
+            ApplyMaximized();
+        }
+        Dispatcher.UIThread.Post(FocusTerminal, DispatcherPriority.Loaded);
+    }
+
+    /// <summary>#532: shows every pane in its place again; does nothing while no pane is maximized.</summary>
+    internal void RestoreMaximizedPane()
+    {
+        if (!_maximized) return;
+        _maximized = false;
+        ApplyMaximized();
+    }
+
+    private void ApplyMaximized()
+    {
+        for (var i = 0; i < _paneViews.Count && i < _effectiveLayout.Slots.Count; i++)
+        {
+            var pane = _paneViews[i];
+            var maximized = _maximized && i == _focusedPaneIndex;
+            var slot = maximized ? new TerminalPaneSlot(0, 0, _effectiveLayout.Columns, _effectiveLayout.Rows) : _effectiveLayout.Slots[i];
+            Grid.SetColumn(pane, slot.Column);
+            Grid.SetRow(pane, slot.Row);
+            Grid.SetColumnSpan(pane, slot.ColumnSpan);
+            Grid.SetRowSpan(pane, slot.RowSpan);
+            pane.IsMaximized = maximized;
+            pane.IsVisible = maximized || !_maximized;
+        }
     }
 
     private void UpdateLayoutHeader()
@@ -224,7 +277,6 @@ public partial class TerminalView : UserControl
         for (var r = 0; r < layout.Rows; r++) PaneGrid.RowDefinitions.Add(new RowDefinition(1, GridUnitType.Star));
         for (var i = 0; i < layout.Slots.Count; i++)
         {
-            var slot = layout.Slots[i];
             var pane = new TerminalPaneView { PaneIndex = i };
             pane.FocusRequested += OnPaneFocusRequested;
             pane.SwitchRequested += (p, tab) =>
@@ -248,10 +300,7 @@ public partial class TerminalView : UserControl
                 UsageRequested?.Invoke(tab, from, method, resources);
             };
             pane.ShortcutsRequested += ToggleShortcuts;
-            Grid.SetColumn(pane, slot.Column);
-            Grid.SetRow(pane, slot.Row);
-            Grid.SetColumnSpan(pane, slot.ColumnSpan);
-            Grid.SetRowSpan(pane, slot.RowSpan);
+            pane.MaximizeRequested += p => ToggleMaximizedPane(p.PaneIndex);
             PaneGrid.Children.Add(pane);
             _paneViews.Add(pane);
         }
@@ -259,6 +308,7 @@ public partial class TerminalView : UserControl
 
     private void ClearPaneViews()
     {
+        _maximized = false;
         foreach (var pane in _paneViews) pane.Show(null, []);
         _paneViews.Clear();
         PaneGrid.Children.Clear();
@@ -331,7 +381,7 @@ public partial class TerminalView : UserControl
         {
             var pane = _paneViews[(_firstPane + i) % count];
             budget.Next(count - i);
-            if (!draw) pane.Model?.Poll(budget);
+            if (!draw || !pane.IsVisible) pane.Model?.Poll(budget);
             else
             {
                 pane.Tick(budget);
@@ -413,7 +463,7 @@ public partial class TerminalView : UserControl
         var multi = _effectiveLayout.IsMulti;
         static string[] SplitKeys(string key) =>
             Loc.Get(key).Split(" / ", StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        return
+        List<TerminalShortcutRow> rows =
         [
             new(["Ctrl+Tab", "Ctrl+Shift+Tab"], Loc.Get(multi ? "terminal.shortcuts.switchPane" : "terminal.shortcuts.switchTab"), ["Ctrl+PgDn", "Ctrl+PgUp"]),
             new(["Ctrl+Shift+C"], Loc.Get("terminal.shortcuts.copy")),
@@ -426,6 +476,8 @@ public partial class TerminalView : UserControl
             new(["F1"], Loc.Get("terminal.shortcuts.help")),
             new(SplitKeys("terminal.shortcuts.link.keys"), Loc.Get("terminal.shortcuts.link")),
         ];
+        if (multi) rows.Insert(5, new(["Ctrl+Shift+Enter"], Loc.Get("terminal.shortcuts.maximize")));
+        return rows;
     }
 
     private void OnShortcutsOpening(object? sender, EventArgs e)
@@ -468,6 +520,7 @@ public partial class TerminalView : UserControl
     {
         if (sender is not Button { DataContext: TerminalLayoutChoice { IsEnabled: true } choice }) return;
         LayoutButton.Flyout?.Hide();
+        RestoreMaximizedPane();
         LayoutChosen?.Invoke(choice.Id);
         Dispatcher.UIThread.Post(FocusTerminal);
     }
@@ -487,7 +540,7 @@ public partial class TerminalView : UserControl
     private void OnTabKey(object? sender, KeyEventArgs e) => HandleViewKey(e);
 
     /// <summary>
-    /// The view's own shortcuts (F1, Esc on the shortcuts, Ctrl+Shift+W, Ctrl+Shift+A, the tab step). #440: the main window also calls it
+    /// The view's own shortcuts (F1, Esc on the shortcuts, Ctrl+Shift+W, Ctrl+Shift+A, Ctrl+Shift+Enter, the tab step). #440: the main window also calls it
     /// from its own tunnel handler, so the keys work wherever the keyboard is (also on nothing, or on a control outside the view, where
     /// Avalonia's focus traversal would otherwise take Ctrl+Tab as Tab).
     /// </summary>
@@ -519,6 +572,13 @@ public partial class TerminalView : UserControl
         {
             e.Handled = true;
             OpenAgentMenu();
+            return;
+        }
+        // #532: Ctrl+Shift+Enter maximizes the active pane or restores the layout; with one pane it goes to the agent.
+        if (e.Key == Key.Enter && mods == (KeyModifiers.Control | KeyModifiers.Shift) && _effectiveLayout.IsMulti)
+        {
+            e.Handled = true;
+            ToggleMaximizedPane();
             return;
         }
         if (TerminalInput.TabStep(e.Key, e.KeyModifiers) is not (not 0 and var step)) return;

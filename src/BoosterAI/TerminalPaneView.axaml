@@ -10,7 +10,7 @@
     <Grid RowDefinitions="Auto,*,Auto">
       <Border Grid.Row="0" Classes="pane-header">
         <StackPanel Spacing="3">
-          <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto,Auto,Auto">
+          <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto,Auto,Auto,Auto">
             <!-- #432: the shown tab's status dot with its working arc (CPU blue, memory orange, GPU purple, #322, #335), far left, as at the
                  tab's row in the main window: the same StatusDotView, readings, accessible name and status tooltip. Hidden in an empty pane.
                  #482: a click, Enter or Space opens the same usage detail page with resource history as the main page's status does. -->
@@ -145,7 +145,10 @@
                   <MenuItem x:Name="BoostItem" Header="{Binding Tab.BoostMenu, FallbackValue=''}" IsEnabled="{Binding Tab.CanToggleBoost, FallbackValue=False}"
                             IsVisible="{Binding Tab.BoostOffered, FallbackValue=False}" Click="OnToggleBoost"
                             ToolTip.Tip="{Binding Tab.BoostStartTip, FallbackValue=''}" ToolTip.ShowOnDisabled="True" ToolTip.Placement="Left" />
-                  <Separator />
+                  <Separator x:Name="AgentSeparator" />
+                  <!-- #532: temporarily shows this pane alone in the view; Återställ layouten while it does. Multi-pane layouts only. -->
+                  <MenuItem x:Name="MaximizeItem" Click="OnMaximize" ToolTip.Placement="Left" />
+                  <Separator x:Name="MaximizeSeparator" />
                   <!-- #433: Stäng av unticks the tab exactly as its checkbox on the main page does (MainWindow.UntickAsync): same question, same close. -->
                   <MenuItem x:Name="TurnOffItem" Header="{local:T terminal.turnoff}" IsEnabled="{Binding Tab.Enabled, FallbackValue=False}" Click="OnTurnOff"
                             ToolTip.Tip="{local:T terminal.turnoff.tip}" ToolTip.ShowOnDisabled="True" ToolTip.Placement="Left"
@@ -165,6 +168,11 @@
                   </StackPanel>
                 </Flyout>
               </FlyoutBase.AttachedFlyout>
+            </Button>
+            <!-- #532: the maximized pane's cross, far right of its header: back to the multi-pane layout. -->
+            <Button x:Name="RestoreLayoutButton" Grid.Column="7" Margin="6,0,0,0" Classes="icon terminal-more pane-more" VerticalAlignment="Center" IsVisible="False"
+                    Click="OnMaximize" ToolTip.Tip="{local:T terminal.pane.restore.tip}" AutomationProperties.Name="{local:T terminal.pane.restore}">
+              <Path Data="{StaticResource CloseIcon}" />
             </Button>
           </Grid>
 

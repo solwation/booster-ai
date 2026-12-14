@@ -75,6 +75,22 @@ public partial class TerminalPaneView : UserControl
         }
     }
     private bool _single;
+
+    /// <summary>#532: this pane temporarily fills the whole pane grid: its header ends with a cross and its ⋮ menu offers to restore the layout.</summary>
+    internal bool IsMaximized
+    {
+        get => RestoreLayoutButton.IsVisible;
+        set
+        {
+            RestoreLayoutButton.IsVisible = value;
+            var text = Loc.Get(value ? "terminal.pane.restore" : "terminal.pane.maximize");
+            var tip = Loc.Get(value ? "terminal.pane.restore.tip" : "terminal.pane.maximize.tip");
+            MaximizeItem.Header = text;
+            AutomationProperties.SetName(MaximizeItem, text);
+            AutomationProperties.SetHelpText(MaximizeItem, tip);
+            ToolTip.SetTip(MaximizeItem, tip);
+        }
+    }
     internal TerminalViewModel? Model => _model;
     internal TerminalCanvas TerminalCanvas => Canvas;
 
@@ -102,6 +118,8 @@ public partial class TerminalPaneView : UserControl
     /// </summary>
     internal event Action<TerminalPaneView, TabViewModel, StatusPeekButton, NavigationMethod, bool>? UsageRequested;
     internal event Action? ShortcutsRequested;
+    /// <summary>#532: the ⋮ menu's Maximera / Återställ layouten, or the maximized pane's cross.</summary>
+    internal event Action<TerminalPaneView>? MaximizeRequested;
 
     /// <summary>Binds this pane to <paramref name="model"/> (or null for an empty pane) with active and optional inactive tabs in its picker.</summary>
     internal void Show(TerminalViewModel? model, IReadOnlyList<TabViewModel> tabs, IReadOnlyList<TabViewModel>? inactiveTabs = null)
@@ -114,7 +132,13 @@ public partial class TerminalPaneView : UserControl
         var hasModel = model is not null;
         TitleColor.IsVisible = model?.Tab is not null;
         AgentButton.IsVisible = model?.Tab is not null;
-        MoreButton.IsVisible = model?.Tab is not null;
+        // #532: a shell pane in a multi-pane layout has the ⋮ menu too, with Maximera only.
+        var hasTab = model?.Tab is not null;
+        MoreButton.IsVisible = hasTab || model?.IsShell == true && !_single;
+        ClearItem.IsVisible = CompactItem.IsVisible = TurnOffItem.IsVisible = hasTab;
+        MaximizeItem.IsVisible = !_single;
+        AgentSeparator.IsVisible = hasTab;
+        MaximizeSeparator.IsVisible = hasTab && !_single;
         UsageSlot.IsVisible = model?.Tab is not null;
         EmptyState.IsVisible = !hasModel;
         // #406: quiet at rest when a tab is shown (only its name appears beside the colour stripe); empty panes keep the frame visible so the picker stands out.
@@ -215,6 +239,7 @@ public partial class TerminalPaneView : UserControl
         || ReferenceEquals(v, ShellRestart) || ShellRestart.IsVisualAncestorOf(v)
         || ReferenceEquals(v, RestartButton) || RestartButton.IsVisualAncestorOf(v)
         || ReferenceEquals(v, MoreButton) || MoreButton.IsVisualAncestorOf(v)
+        || ReferenceEquals(v, RestoreLayoutButton) || RestoreLayoutButton.IsVisualAncestorOf(v)
         || ReferenceEquals(v, StatusDotHost) || StatusDotHost.IsVisualAncestorOf(v)
         || ReferenceEquals(v, UsageCell) || UsageCell.IsVisualAncestorOf(v)
         || ReferenceEquals(v, QuestionButton) || QuestionButton.IsVisualAncestorOf(v)
@@ -321,6 +346,8 @@ public partial class TerminalPaneView : UserControl
     {
         if (_model?.Tab is { } tab) TurnOffRequested?.Invoke(this, tab);
     }
+
+    private void OnMaximize(object? sender, RoutedEventArgs e) => MaximizeRequested?.Invoke(this);
 
     private void OnToggleBoost(object? sender, RoutedEventArgs e) => _model?.Tab?.ToggleBoost();
     private void OnClear(object? sender, RoutedEventArgs e) => ClickContext(ContextCommand.ClearKind);

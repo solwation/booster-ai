@@ -393,7 +393,9 @@ public sealed class TerminalViewShortcutsTests : IDisposable
         Assert.Contains(r.singleRows, row => row.Keys.Any(k => k.Text == "F11") && row.Description == Loc.Get("terminal.shortcuts.fullscreen"));
         Assert.Contains(r.singleRows, row => row.Keys.Any(k => k.Text == "F1") && row.Description == Loc.Get("terminal.shortcuts.help"));
 
-        Assert.Equal(10, r.multiRows.Count);
+        Assert.Equal(11, r.multiRows.Count);
+        Assert.Contains(r.multiRows, row => row.Keys.Any(k => k.Text == "Ctrl+Shift+Enter") && row.Description == Loc.Get("terminal.shortcuts.maximize"));
+        Assert.DoesNotContain(r.singleRows, row => row.Keys.Any(k => k.Text == "Ctrl+Shift+Enter"));
         Assert.Equal(Loc.Get("terminal.shortcuts.switchPane"), r.multiRows[0].Description);
         Assert.Equal(Loc.Get("terminal.shortcuts.agent.multi"), r.multiRows[4].Description);
 
