@@ -395,6 +395,7 @@ public sealed partial class MainViewModel
     /// <summary>For --screenshot --fake-wsl-down (#389): Start all blocked by a WSL that did not answer, with an invented diagnostic.</summary>
     internal void ShowSampleWslDown(bool setupCheck = false)
     {
+        if (setupCheck) foreach (var tab in Tabs) tab.ResetSampleState();
         var probe = new WslProbeOutcome(WslProbeKind.Timeout, _cfg.WslDistro, WslHealth.ProbeLimit);
         var report = WslHealth.Report(probe,
         [
