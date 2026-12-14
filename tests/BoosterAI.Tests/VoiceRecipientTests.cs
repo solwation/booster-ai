@@ -79,12 +79,21 @@ public sealed class VoiceRecipientTests : IDisposable
     {
         if (Environment.GetEnvironmentVariable("BOOSTERAI_VOICE_FOLLOWUP_EVIDENCE") is not { Length: > 0 } directory) return;
         Directory.CreateDirectory(directory); AvaloniaHeadlessPlatform.ForceRenderTimerTick(1);
-        using var frame = window.CaptureRenderedFrame(); Assert.NotNull(frame);
-        if (popup is null || box is null) { frame.Save(Path.Combine(directory, name)); return; }
+        if (popup is null || box is null)
+        {
+            using var closed = window.CaptureRenderedFrame(); Assert.NotNull(closed); closed.Save(Path.Combine(directory, name)); return;
+        }
         var size = popup.Bounds.Size;
-        using var list = new RenderTargetBitmap(new PixelSize((int)Math.Ceiling(size.Width), (int)Math.Ceiling(size.Height)), frame.Dpi); list.Render(popup);
-        using var combined = new RenderTargetBitmap(frame.PixelSize, frame.Dpi);
+        var scale = window.RenderScaling;
+        using var list = new RenderTargetBitmap(PixelSize.FromSize(size, scale), new Vector(96 * scale, 96 * scale)); list.Render(popup);
         var at = box.TranslatePoint(new Point(0, box.Bounds.Height + 2), window)!.Value;
+        // A popup has its own render root. Capture the underlying window only after closing the popup and
+        // repainting it, so headless compositor damage from the other root cannot clip unrelated controls.
+        // Opening the list already cancelled automatic sending; the clean base must retain the manual label.
+        box.IsDropDownOpen = false;
+        window.InvalidateVisual(); Settle(window);
+        using var frame = window.CaptureRenderedFrame(); Assert.NotNull(frame);
+        using var combined = new RenderTargetBitmap(frame.PixelSize, frame.Dpi);
         using (var context = combined.CreateDrawingContext()) { context.DrawImage(frame, new Rect(frame.Size)); context.DrawImage(list, new Rect(at, size)); }
         combined.Save(Path.Combine(directory, name));
     }

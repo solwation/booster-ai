@@ -19,8 +19,13 @@ dotnet build src/BoosterAI -c Release --no-restore --nologo
 ```
 
 Verification: 80 focused tests passed; Release build had no warnings or errors.
+The follow-up review correction passed 62 theme-token and recipient-image tests;
+the recipient stripe uses the shared `RadiusSmall` token.
 The screenshots are rerendered from the tests at 100% zoom. The open-list image
-uses the same headless popup composition method as the app's screenshot harness.
+renders the popup separately, then closes it and repaints the underlying window
+before composition. Opening the list has already cancelled the countdown, so
+that base retains the manual Send label. The dropdown naturally covers the
+status heading and the first transcript lines beneath it.
 
 Guide note for integration: Settings → Voice now offers **Delay (1–60 seconds)**
 (`VoiceAutoSubmitSeconds`, default 5). After final transcription and optional AI

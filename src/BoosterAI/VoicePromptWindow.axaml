@@ -4,7 +4,7 @@
   <Window.Resources>
     <DataTemplate x:Key="VoiceRecipientTemplate" x:DataType="local:VoiceRecipient">
       <Grid ColumnDefinitions="Auto,Auto,*" ColumnSpacing="8" AutomationProperties.Name="{Binding DisplayName}" ToolTip.Tip="{Binding DisplayName}">
-        <Border Classes="voice-recipient-color" Width="4" Height="22" CornerRadius="2" Background="{Binding ColorBrush}" VerticalAlignment="Center" />
+        <Border Classes="voice-recipient-color" Width="4" Height="22" CornerRadius="{StaticResource RadiusSmall}" Background="{Binding ColorBrush}" VerticalAlignment="Center" />
         <local:AgentIcon Grid.Column="1" Cli="{Binding Agent}" IsVisible="{Binding HasAgent}" Width="18" Height="18" VerticalAlignment="Center" />
         <TextBlock Grid.Column="2" Text="{Binding DisplayName}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
       </Grid>
