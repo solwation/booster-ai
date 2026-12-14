@@ -301,9 +301,10 @@ public sealed class UpdateProgressTests : IDisposable
         var steps = new FakeSteps(Path.Combine(_root, UpdateMarker.FileName));
         MainWindowSize? atLaunch = null;
         steps.Launched = () => atLaunch = MainWindowSize.Read(file);
+        steps.Stage = _ => Task.Delay(50); // never done at once: the rest of the install comes back through the UI thread's queue (#540)
         try
         {
-            Assert.True(await UiSession.Run<Task<bool>>(() =>
+            Assert.True(await UiSession.RunAsync(() =>
             {
                 var vm = new MainViewModel(new AppConfig { MinimizeToTray = false }, steps);
                 vm.Update.Offer(Release($"BoosterAI-9.1.0-{Rid}{(Rid.StartsWith("win-") ? ".zip" : ".tar.gz")}"), installedCopy: true);

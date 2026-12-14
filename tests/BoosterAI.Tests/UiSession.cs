@@ -1,6 +1,8 @@
+using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using Avalonia;
 using Avalonia.Headless;
+using Avalonia.Threading;
 using BoosterAI;
 
 namespace BoosterAI.Tests;
@@ -22,6 +24,26 @@ internal static class UiSession
     public static T Run<T>(Func<T> work) => Session.Value.Dispatch(work, CancellationToken.None).GetAwaiter().GetResult();
 
     public static void Run(Action work) => Session.Value.Dispatch(work, CancellationToken.None).GetAwaiter().GetResult();
+
+    /// <summary>
+    /// Asynchronous work on the UI thread: its queue keeps running until the task is done. With <see cref="Run{T}"/> the queue stands still
+    /// once the call has returned, so a continuation that comes later never runs and the test hangs, now and then, for ever (#540).
+    /// </summary>
+    public static Task RunAsync(Func<Task> work) => RunAsync(async () => { await work(); return true; });
+
+    public static Task<T> RunAsync<T>(Func<Task<T>> work) => Task.FromResult(Run(() =>
+    {
+        // The headless dispatcher has no nested loop (PushFrame) to wait in.
+        var task = work();
+        var limit = Stopwatch.StartNew();
+        while (!task.IsCompleted)
+        {
+            if (limit.Elapsed > TimeSpan.FromMinutes(2)) throw new TimeoutException("The work on the UI thread never finished.");
+            Dispatcher.UIThread.RunJobs();
+            Thread.Sleep(1);
+        }
+        return task.GetAwaiter().GetResult();
+    }));
 
     /// <summary>Every type of Avalonia and the app that can hold Avalonia properties; of the app's static classes none does.</summary>
     internal static IEnumerable<Type> AvaloniaTypes() =>

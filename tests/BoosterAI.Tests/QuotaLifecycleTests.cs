@@ -199,7 +199,7 @@ public sealed class QuotaLifecycleTests : IDisposable
                 },
             };
         });
-        await UiSession.Run(() => vm.RefreshPendingQuotaRecoveryAsync());
+        await UiSession.RunAsync(() => vm.RefreshPendingQuotaRecoveryAsync());
         UiSession.Run(() => Dispatcher.UIThread.RunJobs());
 
         Assert.Equal(work, Assert.Single(accountReads));

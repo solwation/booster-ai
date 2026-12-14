@@ -185,7 +185,7 @@ public sealed class TerminalLinkTests
     [InlineData(true)]
     public async Task RealPointerClicksOpenOnlyWithCtrlAndDraggingStillSelects(bool mouseReporting)
     {
-        await UiSession.Run(async () =>
+        await UiSession.RunAsync(async () =>
         {
             using var model = new TerminalViewModel(null, () => null);
             model.Emulator.Feed((mouseReporting ? "\u001b[?1003h\u001b[?1006h" : "") + "https://example.com/path");
@@ -237,7 +237,7 @@ public sealed class TerminalLinkTests
     [Fact]
     public async Task CtrlClickOnACodexLinkContinuationOpensTheWholeTargetAndDragStillSelects()
     {
-        await UiSession.Run(async () =>
+        await UiSession.RunAsync(async () =>
         {
             using var model = new TerminalViewModel(null, () => null);
             model.Emulator.Feed(CodexFrame);
@@ -371,7 +371,7 @@ public sealed class TerminalLinkTests
     [Fact]
     public async Task CtrlHeldWithAStillPointerMarksLinksAndAHandUntilReleasedOrLeft()
     {
-        await UiSession.Run(async () =>
+        await UiSession.RunAsync(async () =>
         {
             using var model = new TerminalViewModel(null, () => null);
             model.Emulator.Feed("see https://example.com/path and /srv/atlas\r\nhttps://two.example/");
