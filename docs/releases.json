@@ -62,6 +62,7 @@
         }
       ],
       "changes": [
+        "Capture final setup views from trimmed and isolated renders",
         "Refresh English voice preparation evidence after isolated render",
         "Let setup progress animation settle in evidence captures (#555)",
         "Document optional voice setup and persistent download progress",
