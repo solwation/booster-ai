@@ -40,6 +40,10 @@
         <Path x:Name="FullScreenIconPath" Width="16" Height="16" Stretch="None" StrokeThickness="1.5"
               StrokeLineCap="Round" StrokeJoin="Round" Stroke="{DynamicResource TextBrush}" />
       </Button>
+      <!-- #537: a keyboard shortcut hint beside the button it is about, in space nothing else uses (HintPlacer). -->
+      <Canvas x:Name="HintLayer" Grid.ColumnSpan="4" IsHitTestVisible="False">
+        <local:ShimmerText x:Name="HintLine" Classes="caption muted" IsVisible="False" />
+      </Canvas>
     </Grid>
 
     <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">

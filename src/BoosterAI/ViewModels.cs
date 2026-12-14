@@ -1757,7 +1757,7 @@ public sealed partial class MainViewModel : Observable, IDisposable
     public bool AutoUpdateClis { get => _cfg.AutoUpdateClis; set { _cfg.AutoUpdateClis = value; Raise(); } }
     public bool ShowTabLogo { get => _cfg.ShowTabLogo; set { _cfg.ShowTabLogo = value; Raise(); } }
     /// <summary>Settings → Appearance (#431): the start page's model gauges under the tab list.</summary>
-    /// <summary>The start page's keyboard shortcut hints (AppConfig.ShowShortcutHints, #533).</summary>
+    /// <summary>The keyboard shortcut hints (AppConfig.ShowShortcutHints, #533, #537).</summary>
     public bool ShowShortcutHints { get => _cfg.ShowShortcutHints; set { _cfg.ShowShortcutHints = value; Raise(); } }
     public bool ShowModelGauges { get => _cfg.ShowModelGauges; set { _cfg.ShowModelGauges = value; Raise(); Raise(nameof(HasModelGauges)); } }
     public bool TabStatusChannel { get => _cfg.TabStatusChannel; set { _cfg.TabStatusChannel = value; Raise(); RaiseChannels(); } }

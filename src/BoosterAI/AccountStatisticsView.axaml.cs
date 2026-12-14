@@ -14,6 +14,10 @@ public partial class AccountStatisticsView : UserControl
         AddHandler(KeyDownEvent, OnKey, RoutingStrategies.Bubble);
     }
 
+    /// <summary>#537: the shortcut hint's line in the header and the button each hint is about.</summary>
+    internal (Canvas Layer, ShimmerText Line, Func<ShortcutHint?, Control> Near) Hint =>
+        (HintLayer, HintLine, hint => hint == ShortcutHints.Back || !FullScreenButton.IsVisible ? BackButton : FullScreenButton);
+
     internal event Action? BackRequested;
     internal event Action? FullScreenRequested;
 

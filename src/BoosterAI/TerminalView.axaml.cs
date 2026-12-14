@@ -75,6 +75,16 @@ public partial class TerminalView : UserControl
         UpdateLayoutHeader();
     }
 
+    /// <summary>#537: the shortcut hint's line in the title row and the button each hint is about; pane hints stay by Layout.</summary>
+    internal (Canvas Layer, ShimmerText Line, Func<ShortcutHint?, Control> Near) Hint => (HintLayer, HintLine, hint => hint?.Id switch
+    {
+        "terminal-close" => BackButton,
+        "zoom" => TerminalZoomControl,
+        "terminal-help" => ShortcutsButton,
+        "fullscreen" or "fullscreen-exit" when FullScreenButton.IsVisible => FullScreenButton,
+        _ => LayoutButton,
+    });
+
     internal event Action? BackRequested;
     internal event Action? FullScreenRequested;
     internal event Action<TabViewModel>? SwitchRequested;

@@ -1,11 +1,14 @@
 using System.ComponentModel;
+using Avalonia.Controls;
 using Avalonia.Threading;
 
 namespace BoosterAI;
 
 /// <summary>
-/// The start page's keyboard shortcut hint (#533) under the tabs' names. It uses only space the list and the model gauges leave free
-/// (<see cref="GaugeDock"/>); while there is none it shows in the footer beside the version. Nothing moves or is counted while the window is hidden or another page shows.
+/// The keyboard shortcut hints (#533, #537): one at a time on the page that shows, beside the button that does the same where there is one
+/// (<see cref="HintPlacer"/>). The start page's hint about the consoles lies under the tabs' names, in space the list and the model gauges
+/// leave free (<see cref="GaugeDock"/>), else in the footer beside the version. A hint without room does not show. Nothing moves or is
+/// counted while the window is hidden.
 /// </summary>
 public partial class MainWindow
 {
@@ -16,14 +19,21 @@ public partial class MainWindow
     /// <summary>Whether the user can see the window; tests replace it, since a headless window has no handle for Windows to look at.</summary>
     internal Func<bool>? HintsVisible { get; set; }
 
-    /// <summary>The line in use: under the names, or in the footer.</summary>
-    internal ShimmerText HintText => FooterHint.IsVisible ? FooterHint : ShortcutHint;
+    private ShimmerText[] HintLines => [ShortcutHint, FooterHint, HeaderHint, TerminalPage.Hint.Line, UsageDetail.Hint.Line, AccountStatisticsPage.Hint.Line];
+
+    /// <summary>The line that shows the hint now; null while none has room or hints are off.</summary>
+    internal ShimmerText? HintText => HintLines.FirstOrDefault(l => l.IsEffectivelyVisible && l.Opacity > 0 && l.Text is { Length: > 0 }
+        && (!ReferenceEquals(l, ShortcutHint) || ListDock.HintShown));
+
+    private bool HintsOn => _vm.ShowShortcutHints;
 
     private void SetUpHints()
     {
         _hintTimer = new DispatcherTimer(HintPace, DispatcherPriority.Background, (_, _) => HintTick(DateTime.UtcNow));
         _vm.PropertyChanged += OnHintVmPropertyChanged;
         ListDock.HintShownChanged += () => Dispatcher.UIThread.Post(PlaceHint);
+        // A resize or a changed header moves what the hint keeps clear of.
+        LayoutUpdated += (_, _) => { if (HintsOn) PlaceHint(); };
         Closed += (_, _) =>
         {
             _hintTimer.Stop();
@@ -39,33 +49,79 @@ public partial class MainWindow
 
     private void ApplyHintSetting()
     {
-        var on = _vm.ShowShortcutHints && _vm.HasTabs;
-        ShortcutHint.IsVisible = on;
-        PlaceHint();
-        if (!on)
+        // The line under the names keeps its place in the layout while hints are on, so it is known whether there is room.
+        ShortcutHint.IsVisible = HintsOn && _vm.HasTabs;
+        if (HintsOn)
         {
-            _hintTimer?.Stop();
-            ShortcutHint.Stop();
-            FooterHint.Stop();
+            ShowHint(DateTime.UtcNow);
+            _hintTimer?.Start();
             return;
         }
-        ShowHint(DateTime.UtcNow);
-        _hintTimer?.Start();
+        _hintTimer?.Stop();
+        foreach (var line in HintLines) { line.Stop(); line.Text = ""; line.IsVisible = false; }
     }
 
-    /// <summary>The timer's tick (tests call it): nothing happens while the user cannot see the page.</summary>
+    /// <summary>The timer's tick (tests call it): nothing happens while the user cannot see the window.</summary>
     internal void HintTick(DateTime now)
     {
-        if (!ShortcutHint.IsVisible || !MainPage.IsVisible || !(HintsVisible ?? ProbeVisible)()) return;
+        if (!HintsOn || !(HintsVisible ?? ProbeVisible)()) return;
         ShowHint(now);
     }
 
-    private void PlaceHint() => FooterHint.IsVisible = ShortcutHint.IsVisible && !ListDock.HintShown;
+    /// <summary>The page that shows and the hints that work on it; none on an empty start page, whose buttons say what to do.</summary>
+    private (string Page, IReadOnlyList<ShortcutHint> Hints) HintPage() =>
+        TerminalPage.IsVisible ? ("terminal", ShortcutHints.TerminalPage(TerminalPage.EffectiveLayout.IsMulti, TerminalPage.IsPaneMaximized, IsFullScreen))
+        : UsageDetail.IsVisible ? ("usage", ShortcutHints.DetailPage(IsFullScreen))
+        : AccountStatisticsPage.IsVisible ? ("statistics", ShortcutHints.DetailPage(IsFullScreen))
+        : MainPage.IsVisible && _vm.HasTabs ? ("start", ShortcutHints.StartPage(_vm.Tabs.Any(t => t.HasOpenTerminal), IsFullScreen))
+        : ("", []);
 
     private void ShowHint(DateTime now)
     {
-        var sweep = _hints.Step(_vm.Tabs.Any(t => t.HasOpenTerminal), now);
-        ShortcutHint.Text = FooterHint.Text = _hints.Current?.Text;
-        if (sweep && TabViewModel.SpinAnimates) HintText.Sweep();
+        var (page, hints) = HintPage();
+        var sweep = hints.Count > 0 && _hints.Step(page, hints, now);
+        PlaceHint();
+        if (sweep && TabViewModel.SpinAnimates) HintText?.Sweep();
+    }
+
+    /// <summary>Screenshots and tests: the page's hint with <paramref name="id"/>, else its first, with the colours <paramref name="phase"/> across it.</summary>
+    internal void ShowSampleHint(string? id, double phase = ShimmerText.Rest)
+    {
+        var (page, hints) = HintPage();
+        if (hints.Count == 0) return;
+        _hints.Force(page, hints.FirstOrDefault(h => h.Id == id) ?? hints[0], DateTime.UtcNow);
+        PlaceHint();
+        if (HintText is { } line) line.Phase = phase;
+    }
+
+    private void PlaceHint()
+    {
+        if (!HintsOn) return;
+        var (page, hints) = HintPage();
+        var hint = _hints.Current is { } current && hints.Contains(current) ? current : null;
+        var text = hint?.Text ?? "";
+        var start = page == "start" ? hint : null;
+        Show(ShortcutHint, start == ShortcutHints.Consoles ? text : "");
+        Show(FooterHint, start == ShortcutHints.Zoom || start == ShortcutHints.Consoles && !ListDock.HintShown ? text : "");
+        FooterHint.IsVisible = FooterHint.Text is { Length: > 0 };
+        Beside(HeaderHintLayer, HeaderHint, start is not null && start != ShortcutHints.Consoles && start != ShortcutHints.Zoom ? text : "",
+            MainFullScreenButton.IsVisible ? MainFullScreenButton : SettingsButton);
+        foreach (var (name, view) in new (string, (Canvas Layer, ShimmerText Line, Func<ShortcutHint?, Control> Near))[]
+            { ("terminal", TerminalPage.Hint), ("usage", UsageDetail.Hint), ("statistics", AccountStatisticsPage.Hint) })
+            Beside(view.Layer, view.Line, page == name ? text : "", view.Near(hint));
+    }
+
+    private static void Show(ShimmerText line, string text)
+    {
+        if (line.Text == text) return;
+        line.Stop();
+        line.Text = text;
+    }
+
+    private static void Beside(Canvas layer, ShimmerText line, string text, Control near)
+    {
+        Show(line, text);
+        if (text.Length == 0) line.IsVisible = false;
+        else HintPlacer.Place(layer, line, near);
     }
 }

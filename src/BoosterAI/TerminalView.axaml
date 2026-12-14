@@ -11,7 +11,7 @@
        then the pane grid, where every pane (also the only one in 1-pane mode) is a TerminalPaneView with its own header. -->
   <Grid RowDefinitions="Auto,*">
     <Grid x:Name="TopRow" Grid.Row="0" ColumnDefinitions="*,Auto,*" Margin="0,0,0,10">
-      <!-- #442: keep the space after Back free; layout details live in the Layout picker and its tooltip. -->
+      <!-- #442: keep the space after Back free; layout details live in the Layout picker and its tooltip. Only a shortcut hint may show there (#537). -->
       <Grid x:Name="TopLeft" Grid.Column="0" ColumnDefinitions="Auto,*" VerticalAlignment="Top">
         <Button x:Name="BackButton" Grid.Column="0" Classes="main-action secondary" Padding="0" Width="32" Height="32" VerticalAlignment="Top" Margin="0,0,10,0"
                 HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
@@ -155,6 +155,10 @@
                 StrokeLineCap="Round" StrokeJoin="Round" Stroke="{DynamicResource TextBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
         </Button>
       </StackPanel>
+      <!-- #537: a keyboard shortcut hint beside the button it is about, in space nothing else uses (HintPlacer). -->
+      <Canvas x:Name="HintLayer" Grid.ColumnSpan="3" IsHitTestVisible="False">
+        <local:ShimmerText x:Name="HintLine" Classes="caption muted" IsVisible="False" />
+      </Canvas>
     </Grid>
 
     <!-- Terminal panes (#399, #438): 8 px spacing between panes; 1-pane mode is a 1×1 grid with one TerminalPaneView. -->

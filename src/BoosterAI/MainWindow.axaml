@@ -56,6 +56,10 @@
         <Path x:Name="MainFullScreenIcon" Width="16" Height="16" Stretch="None" StrokeThickness="1.5"
               StrokeLineCap="Round" StrokeJoin="Round" Stroke="{DynamicResource TextBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
       </Button>
+      <!-- #537: a keyboard shortcut hint beside the button it is about, in space nothing else uses (HintPlacer). -->
+      <Canvas x:Name="HeaderHintLayer" Grid.ColumnSpan="5" IsHitTestVisible="False">
+        <local:ShimmerText x:Name="HeaderHint" Classes="caption muted" IsVisible="False" />
+      </Canvas>
     </Grid>
 
     <!-- Banners. At most one action among them is primary (MainViewModel.PrimaryBanner); the rest are secondary. -->
@@ -787,7 +791,7 @@
                   ToolTip.Tip="{local:T version.tip}" AutomationProperties.Name="{Binding VersionName}">
             <TextBlock Classes="muted caption" Text="{Binding VersionText}" />
           </Button>
-          <!-- #533: the shortcut hint's second place, while the tab list leaves no room for it under the names. -->
+          <!-- #533, #537: the hint about the zoom, beside its buttons, and the one about the consoles while the tab list leaves no room for it. -->
           <local:ShimmerText x:Name="FooterHint" Classes="caption muted" Margin="24,0,0,0" HorizontalAlignment="Left" VerticalAlignment="Center"
                              IsVisible="False" IsHitTestVisible="False" TextTrimming="CharacterEllipsis" />
         </DockPanel>

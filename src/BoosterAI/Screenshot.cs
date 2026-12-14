@@ -446,13 +446,10 @@ internal static class Screenshot
         if (o.FakeLongStatus) vm.ShowSampleLongStatus();
         // --fake-dots: one row per status dot shape (#222): working at low/medium/high CPU (#286), busy, waiting, watching, starting, failed, closed.
         if (o.FakeDots) vm.ShowSampleDots();
-        // --fake-hint-phase <0-1> (#533): the start page's shortcut hint with the colours that far across it.
-        if (double.TryParse(Value(Environment.GetCommandLineArgs(), "--fake-hint-phase"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var hintPhase) && window is MainWindow hintWindow)
-        {
-            if (vm.Tabs.FirstOrDefault(t => t.IsRunning) is { } hintTab) hintTab.Track ??= new TabTrack("/sample/tab-lib.sh", "/sample", "sample-hint");
-            hintWindow.HintTick(DateTime.UtcNow);
-            hintWindow.HintText.Phase = hintPhase;
-        }
+        // --fake-hint [id] (#533, #537): the page's shortcut hint with that id (ShortcutHints; the first when left out), its colours
+        // --fake-hint-phase <0-1> across it. The first running sample tab counts as an open terminal.
+        if (Environment.GetCommandLineArgs().Contains("--fake-hint") && vm.Tabs.FirstOrDefault(t => t.IsRunning) is { } hintTab)
+            hintTab.Track ??= new TabTrack("/sample/tab-lib.sh", "/sample", "sample-hint");
         // --fake-boost (#525): heavy working rows; the first asks about a boost, the next has it.
         if (Environment.GetCommandLineArgs().Contains("--fake-boost")) vm.ShowSampleBoost();
         // --fake-resources (#322): working rows whose arc is coloured by the heavy resource: none, CPU, memory, both, both high, CPU high.
@@ -580,6 +577,9 @@ internal static class Screenshot
         try
         {
         Dispatcher.UIThread.RunJobs();
+        if (Environment.GetCommandLineArgs() is var hintArgs && hintArgs.Contains("--fake-hint") && window is MainWindow hintWindow)
+            hintWindow.ShowSampleHint(Value(hintArgs, "--fake-hint"), double.TryParse(Value(hintArgs, "--fake-hint-phase"), System.Globalization.NumberStyles.Float,
+                System.Globalization.CultureInfo.InvariantCulture, out var hintPhase) ? hintPhase : 0.5);
         if (thumbTab is not null)
             foreach (var hotRow in window.GetVisualDescendants().OfType<Border>().Where(b => b.Classes.Contains("row") && b.DataContext == thumbTab))
                 hotRow.Classes.Add("hot");

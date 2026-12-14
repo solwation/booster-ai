@@ -202,7 +202,7 @@ public sealed class AppConfig
     /// one with the most left highlighted. On by default; off hides the row.
     /// </summary>
     public bool ShowModelGauges { get; set; } = true;
-    /// <summary>The start page's keyboard shortcut hints under the tabs' names (#533). On by default.</summary>
+    /// <summary>The keyboard shortcut hints on every page (#533, #537). On by default.</summary>
     public bool ShowShortcutHints { get; set; } = true;
     /// <summary>
     /// Let the tabs' agents report status and questions to BoosterAI through files in the session directory (TabChannel, #246/#247).
