@@ -446,6 +446,13 @@ internal static class Screenshot
         if (o.FakeLongStatus) vm.ShowSampleLongStatus();
         // --fake-dots: one row per status dot shape (#222): working at low/medium/high CPU (#286), busy, waiting, watching, starting, failed, closed.
         if (o.FakeDots) vm.ShowSampleDots();
+        // --fake-hint-phase <0-1> (#533): the start page's shortcut hint with the colours that far across it.
+        if (double.TryParse(Value(Environment.GetCommandLineArgs(), "--fake-hint-phase"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var hintPhase) && window is MainWindow hintWindow)
+        {
+            if (vm.Tabs.FirstOrDefault(t => t.IsRunning) is { } hintTab) hintTab.Track ??= new TabTrack("/sample/tab-lib.sh", "/sample", "sample-hint");
+            hintWindow.HintTick(DateTime.UtcNow);
+            hintWindow.HintText.Phase = hintPhase;
+        }
         // --fake-boost (#525): heavy working rows; the first asks about a boost, the next two have one.
         if (Environment.GetCommandLineArgs().Contains("--fake-boost")) vm.ShowSampleBoost();
         // --fake-resources (#322): working rows whose arc is coloured by the heavy resource: none, CPU, memory, both, both high, CPU high.

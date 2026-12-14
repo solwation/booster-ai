@@ -747,6 +747,8 @@
         </DataTemplate>
       </ItemsControl.ItemTemplate>
     </ItemsControl>
+    <!-- #533: one keyboard shortcut at a time under the tabs' names, in line with them (MainWindow.Hints.cs). Settings → Appearance turns it off. -->
+    <local:ShimmerText x:Name="ShortcutHint" Classes="caption muted" Margin="75,0,0,0" HorizontalAlignment="Left" IsHitTestVisible="False" TextTrimming="CharacterEllipsis" />
     </local:GaugeDock>
 
     <Grid Grid.Row="4" ColumnDefinitions="*,Auto,Auto,Auto" Margin="0,16,0,0">
@@ -761,11 +763,11 @@
           <TextBlock Classes="muted" Text="{Binding StartingText}" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite" />
         </StackPanel>
         <TextBlock Classes="muted" Text="{Binding Status}" TextWrapping="Wrap" IsVisible="{Binding Status, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-        <StackPanel Orientation="Horizontal" Spacing="14" Height="{Binding #LaunchButton.Bounds.Height}">
+        <DockPanel Height="{Binding #LaunchButton.Bounds.Height}">
           <!-- #298: the window zoom, bottom left: − / the percentage (a click resets to 100 %) / +, also Ctrl −, Ctrl 0 and Ctrl +.
                #301: the percentage is the level shown, the user's own times the screen's automatic factor; its tip says when that applies.
                The icon buttons' own padding is pulled out on the left, so the − lines up with the content above. -->
-          <StackPanel x:Name="ZoomControl" Orientation="Horizontal" VerticalAlignment="Center" Margin="-7,0,0,0"
+          <StackPanel x:Name="ZoomControl" DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center" Margin="-7,0,14,0"
                       AutomationProperties.Name="{local:T windowZoom.name}">
             <Button Classes="icon" Width="28" Height="28" Click="OnZoomOut" IsEnabled="{Binding CanZoomOut}"
                     ToolTip.Tip="{local:T windowZoom.out.tip}" ToolTip.ShowOnDisabled="True" AutomationProperties.Name="{local:T windowZoom.out}">
@@ -781,11 +783,14 @@
             </Button>
           </StackPanel>
           <!-- #226: the version opens the same view as the update banner's "Show more" (#252: What's new in BoosterAI, since the previous version or up to the offered one). -->
-          <Button Classes="link version" HorizontalAlignment="Left" VerticalAlignment="Center" Padding="0" Click="OnUpdateMore"
+          <Button Classes="link version" DockPanel.Dock="Left" HorizontalAlignment="Left" VerticalAlignment="Center" Padding="0" Click="OnUpdateMore"
                   ToolTip.Tip="{local:T version.tip}" AutomationProperties.Name="{Binding VersionName}">
             <TextBlock Classes="muted caption" Text="{Binding VersionText}" />
           </Button>
-        </StackPanel>
+          <!-- #533: the shortcut hint's second place, while the tab list leaves no room for it under the names. -->
+          <local:ShimmerText x:Name="FooterHint" Classes="caption muted" Margin="24,0,0,0" HorizontalAlignment="Left" VerticalAlignment="Center"
+                             IsVisible="False" IsHitTestVisible="False" TextTrimming="CharacterEllipsis" />
+        </DockPanel>
       </StackPanel>
       <Button Grid.Column="1" Classes="main-action secondary" Height="{Binding #LaunchButton.Bounds.Height}" Content="{Binding RestartAllLabel}" Click="OnRestartAll" VerticalAlignment="Bottom"
               IsVisible="{Binding CanRestartAll}" ToolTip.Tip="{local:T restartAll.tip}" AutomationProperties.Name="{local:T restartAll.name}" Margin="0,0,12,0" Padding="16,8" />

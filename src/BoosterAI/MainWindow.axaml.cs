@@ -107,6 +107,7 @@ public partial class MainWindow : ZoomableWindow
         vm.TerminalNotFound += OpenStatusPeek;
         Closed += (_, _) => vm.TerminalNotFound -= OpenStatusPeek;
         SetUpTerminalView();
+        SetUpHints();
         SetUpFullScreen();
         SetUpSystemUpdateWindow();
         SetUpBoostCard();

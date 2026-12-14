@@ -622,6 +622,9 @@
               <!-- #431: the start page's model gauges under the tab list: AppConfig.ShowModelGauges, on by default. -->
               <CheckBox IsChecked="{Binding ShowModelGauges}" Content="{local:T settings.modelGauges}"
                         ToolTip.Tip="{local:T settings.modelGauges.tip}" />
+              <!-- #533: the start page's keyboard shortcut hints: AppConfig.ShowShortcutHints, on by default. -->
+              <CheckBox IsChecked="{Binding ShowShortcutHints}" Content="{local:T settings.shortcutHints}"
+                        ToolTip.Tip="{local:T settings.shortcutHints.tip}" />
               <!-- #301: the main window's automatic zoom on a sparser screen, on top of its own zoom (Ctrl +/−/0). -->
               <CheckBox IsChecked="{Binding MainZoomAuto}" Content="{local:T settings.mainZoomAuto}"
                         ToolTip.Tip="{local:T settings.mainZoomAuto.tip}" />

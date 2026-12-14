@@ -8,7 +8,8 @@ namespace BoosterAI;
 /// The tab list with the model gauges under it (#431): the first child is the list, the second the gauge row. The row gets its
 /// height only when <see cref="ModelGauges.Fits"/> says the list keeps enough room; otherwise it is laid out below the panel's edge
 /// and clipped, so a short window never squeezes the tabs. The rule looks at the list's full height and the room of both together,
-/// not at whether the row shows now, so resizing never makes it flicker.
+/// not at whether the row shows now, so resizing never makes it flicker. The third child, the shortcut hint (#533), lies right under the
+/// list's last row when the space left there holds it; it never takes room from the list or the gauges.
 /// </summary>
 public sealed class GaugeDock : Panel
 {
@@ -22,6 +23,16 @@ public sealed class GaugeDock : Panel
 
     private Control? List => Children.Count > 0 ? Children[0] : null;
     private Control? Gauges => Children.Count > 1 ? Children[1] : null;
+    private Control? Hint => Children.Count > 2 ? Children[2] : null;
+
+    /// <summary>The space above the shortcut hint (#533); below it the gauges keep their own <see cref="Gap"/>.</summary>
+    public const double HintGap = 6;
+
+    /// <summary>Whether the last layout had free space for the shortcut hint.</summary>
+    public bool HintShown { get; private set; }
+    /// <summary>The free space for the hint came or went; raised during layout.</summary>
+    internal event Action? HintShownChanged;
+    private double _listNeeds;
 
     protected override Size MeasureOverride(Size availableSize)
     {
@@ -31,7 +42,8 @@ public sealed class GaugeDock : Panel
         if (List is not { } list) return new Size(0, row);
         // The list's full height (a ScrollViewer measured without a limit asks for its whole content).
         list.Measure(new Size(width, double.PositiveInfinity));
-        var needs = list.DesiredSize.Height;
+        var needs = _listNeeds = list.DesiredSize.Height;
+        Hint?.Measure(new Size(width, double.PositiveInfinity));
         GaugesShown = !double.IsInfinity(availableSize.Height) ? ModelGauges.Fits(availableSize.Height, needs, row) : row > 0;
         var listRoom = double.IsInfinity(availableSize.Height) ? double.PositiveInfinity : Math.Max(0, availableSize.Height - (GaugesShown ? row : 0));
         list.Measure(new Size(width, listRoom));
@@ -54,6 +66,16 @@ public sealed class GaugeDock : Panel
             gauges.IsEnabled = shown;
         }
         Gauges?.Arrange(new Rect(0, shown ? listHeight + Gap : finalSize.Height + 1, finalSize.Width, Math.Max(0, row - Gap)));
+        if (Hint is { } hint)
+        {
+            var fits = hint.IsVisible && _listNeeds + HintGap + hint.DesiredSize.Height <= listHeight;
+            var changed = fits != HintShown;
+            HintShown = fits;
+            if (changed) HintShownChanged?.Invoke();
+            var view = HintShown ? AccessibilityView.Content : AccessibilityView.Raw;
+            if (AutomationProperties.GetAccessibilityView(hint) != view) AutomationProperties.SetAccessibilityView(hint, view);
+            hint.Arrange(new Rect(0, HintShown ? _listNeeds + HintGap : finalSize.Height + 1, finalSize.Width, hint.DesiredSize.Height));
+        }
         return finalSize;
     }
 }
