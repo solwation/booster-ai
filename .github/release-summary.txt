@@ -1,27 +1,11 @@
-version: 0.103.0
-previous: v0.102.1
-sv: Byt innehåll i en ruta med Ctrl+Alt+pil. Kvotvarningar visas bara för konton som en körande flik använder.
-en: Change what a pane shows with Ctrl+Alt+arrow. Quota warnings only show for accounts a running tab uses.
-feature: 543
-title.sv: Byt innehåll i en ruta med Ctrl+Alt+pil
-title.en: Change what a pane shows with Ctrl+Alt+arrow
-howto.sv: Tryck Ctrl+Alt+högerpil i terminalvyn för nästa körande flik, terminalfönster eller tom ruta, och vänsterpil för föregående. Ett terminalfönster du har skrivit i fortsätter köra tills du stänger terminalvyn.
-howto.en: Press Ctrl+Alt+Right in the terminal view for the next running tab, terminal or empty pane, and Ctrl+Alt+Left for the previous one. A terminal you have typed in keeps running until you close the terminal view.
-image.sv: releases/0.103.0/pane-step-sv.png
-image.en: releases/0.103.0/pane-step-en.png
-docs: DETAILS.md#terminal-view-in-boosterai
-topic: terminal-view
-feature: 541
-title.sv: Kvotvarningar bara för flikar som kör
-title.en: Quota warnings only for running tabs
-howto.sv: Du får bara en varning när en körande flik använder kontot. Raden försvinner när den sista fliken på kontot stoppas. Välj gränsen under Inställningar, Allmänt.
-howto.en: You only get a warning while a running tab uses the account. The bar goes away when the last tab on the account stops. Choose the limit under Settings, General.
-docs: DETAILS.md#accounts-per-agent
-feature: 542
-title.sv: Mätarna centrerade i var sin ruta
-title.en: The gauges centred in boxes of their own
-howto.sv: Klicka på en fliks statusprick för att se CPU, minne och GPU sida vid sida.
-howto.en: Click a tab's status dot to see CPU, memory and GPU side by side.
-image.sv: releases/0.103.0/gauges-sv.png
-image.en: releases/0.103.0/gauges-en.png
-docs: DETAILS.md#resource-history
+version: 0.103.1
+previous: v0.103.0
+sv: Boost fungerar efter byte av WSL-distribution även när den tidigare distributionen inte svarar.
+en: Boost works after switching WSL distributions even when the previous distribution no longer responds.
+feature: 544
+title.sv: Boost fungerar efter byte av WSL-distribution
+title.en: Boost works after switching WSL distributions
+howto.sv: Byt WSL-distribution i inställningarna och ge en flik en boost. Om den tidigare distributionen inte svarar går det att fortsätta när återtagandet av den gamla boosten har prövats.
+howto.en: Change the WSL distribution in Settings and give a tab a boost. If the previous distribution does not respond, you can continue once taking back its old boost has been attempted.
+docs: DETAILS.md#boost
+topic: boost

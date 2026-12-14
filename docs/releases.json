@@ -1,6 +1,35 @@
 {
   "releases": [
     {
+      "version": "0.103.1",
+      "date": "2026-12-14",
+      "previous": "0.103.0",
+      "summary": {
+        "sv": "Boost fungerar efter byte av WSL-distribution även när den tidigare distributionen inte svarar.",
+        "en": "Boost works after switching WSL distributions even when the previous distribution no longer responds."
+      },
+      "features": [
+        {
+          "issue": 544,
+          "title": {
+            "sv": "Boost fungerar efter byte av WSL-distribution",
+            "en": "Boost works after switching WSL distributions"
+          },
+          "howto": {
+            "sv": "Byt WSL-distribution i inställningarna och ge en flik en boost. Om den tidigare distributionen inte svarar går det att fortsätta när återtagandet av den gamla boosten har prövats.",
+            "en": "Change the WSL distribution in Settings and give a tab a boost. If the previous distribution does not respond, you can continue once taking back its old boost has been attempted."
+          },
+          "docs": "DETAILS.md#boost",
+          "topic": "boost"
+        }
+      ],
+      "changes": [
+        "Drain queued paste controls before asserting their contents (#545)",
+        "Let a boost start in the chosen WSL distribution when the previous one never answers (#544)",
+        "Correct what Claude Code does with Ctrl+Alt and the arrows (#543)"
+      ]
+    },
+    {
       "version": "0.103.0",
       "date": "2026-12-14",
       "previous": "0.102.1",
