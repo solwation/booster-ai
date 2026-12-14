@@ -302,7 +302,7 @@ public sealed class UsageDetailTests : IDisposable
             var resources = View(window);
             var heads = resources.GetVisualDescendants().OfType<TextBlock>()
                 .Where(t => t.Classes.Contains("sectionhead") && t.IsEffectivelyVisible).Select(t => t.Text).ToArray();
-            Assert.Equal(new[] { Loc.Get("resource.history.title"), Loc.Get("usage.detail.performance") }, heads);
+            Assert.Equal(new[] { Loc.Get("usage.detail.performance"), Loc.Get("resource.history.title") }, heads);
             Assert.Null(window.UsageDetailModel!.Tokens);
             Assert.Empty(requested);
             Press(window, Key.Escape, PhysicalKey.Escape);

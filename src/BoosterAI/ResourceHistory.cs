@@ -18,6 +18,12 @@ internal sealed class ResourceHistory
         _samples.Enqueue(sample);
     }
 
+    /// <summary>The newest reading; null before the first.</summary>
+    public ResourceSample? Latest => _samples.Count > 0 ? _samples.Last() : null;
+
+    /// <summary>The readings of the last <paramref name="span"/> up to <paramref name="now"/>, oldest first (#534).</summary>
+    public IReadOnlyList<ResourceSample> Recent(DateTime now, TimeSpan span) => [.. _samples.Where(s => s.At > now - span && s.At <= now)];
+
     private void Trim(DateTime now)
     {
         var cutoff = now - Retention;
