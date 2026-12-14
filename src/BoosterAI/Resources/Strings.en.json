@@ -1659,5 +1659,9 @@
   "boost.stop.name": "{0} has a boost. End the boost",
   "boost.stop.tip": "Boost is on: the tab goes ahead of others while they compete for the processor. Click to end it.",
   "boost.status": "Boost is on: ahead of other tabs for the processor.",
+  "boost.none.free": "No boost: the processor has time to spare.",
+  "boost.none.alone": "No boost: nothing else competes with the tab for the processor.",
+  "boost.none.paused": "No boost: paused for 30 minutes after it was ended or answered with Not now.",
+  "boost.none.full": "No boost: two tabs already have one.",
   "boost.failed": "Could not give {0} a boost. The tab keeps working as usual."
 }

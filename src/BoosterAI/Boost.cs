@@ -25,6 +25,9 @@ public sealed record BoostChoice(string Id)
 /// <param name="Crowded">Processor time is short and others than this tab use it too: see <see cref="BoostPolicy.Crowded"/>.</param>
 internal readonly record struct BoostReading(bool Heavy, bool Crowded);
 
+/// <summary>Why a tab that works hard has no boost (#536), for its status tooltip. None: it has one, gets one soon, or does not work hard.</summary>
+internal enum NoBoost { None, ProcessorFree, Alone, Paused, Full }
+
 /// <summary>
 /// When a boost is offered, starts and ends (#525). A higher priority only helps while processes compete, so an offer needs both a
 /// heavy tab and a crowded machine, for a while; a boost lasts for <see cref="Least"/> and then ends when the tab
@@ -33,8 +36,13 @@ internal readonly record struct BoostReading(bool Heavy, bool Crowded);
 /// </summary>
 internal sealed class BoostPolicy
 {
-    /// <summary>How long the tab must be heavy on a crowded machine before the offer.</summary>
-    public static readonly TimeSpan OfferAfter = TimeSpan.FromSeconds(20);
+    /// <summary>
+    /// How much time as heavy on a crowded machine brings the offer (#536). It adds up: other time takes half of itself off, so a short
+    /// dip does not start the count over (two test suites at once measured waits that come and go every few seconds).
+    /// </summary>
+    public static readonly TimeSpan OfferAfter = TimeSpan.FromSeconds(12);
+    /// <summary>One poll counts at most this much, so a poll that comes late after a sleep is not proof of anything.</summary>
+    private static readonly TimeSpan LongestPoll = TimeSpan.FromSeconds(8);
     /// <summary>How long the tab must be calm before its boost (once <see cref="Least"/> has passed) or an unanswered offer ends.</summary>
     public static readonly TimeSpan CalmAfter = TimeSpan.FromSeconds(45);
     /// <summary>The setting's default and limits (AppConfig.BoostMinutes, #529): how long a boost lasts at least, also for a calm tab.</summary>
@@ -44,14 +52,22 @@ internal sealed class BoostPolicy
     public static readonly TimeSpan Pause = TimeSpan.FromMinutes(30);
     /// <summary>At most this many tabs at once: when everyone goes first, no one does.</summary>
     public const int MaxTabs = 2;
-    /// <summary>The machine's busy share from which it is crowded, and below which it no longer is.</summary>
+    /// <summary>
+    /// The share of time in which some process waited for a processor (PSI, #536) from which the machine is crowded, and below which it no
+    /// longer is. A light machine measured 0–1 %, two test suites on 16 cores 5–76 % while its processors were on average under half busy.
+    /// </summary>
+    public const double WaitingUp = 0.05, WaitingDown = 0.02;
+    /// <summary>The same as a busy share of all processors, only for a kernel that does not measure waiting.</summary>
     public const double CrowdedUp = 0.75, CrowdedDown = 0.60;
-    /// <summary>The share of the machine that others than the tab must use: alone, it already has all it can get.</summary>
-    public const double OthersAtLeast = 0.10;
+    /// <summary>The cores that others than the tab must use: alone, it already has all it can get and only waits for itself.</summary>
+    public const double OthersAtLeast = 0.5;
+    /// <summary>The share of a core from which one busy program, such as a compiler with one thread, is hard work.</summary>
+    public const double BusyCore = 0.8;
 
     internal enum Step { None, Offer, Withdraw, End }
 
-    private DateTime? _heavySince, _calmSince, _startedAt;
+    private DateTime? _lastAt, _calmSince, _startedAt;
+    private TimeSpan _needed;
     private DateTime _pausedUntil = DateTime.MinValue;
     private bool _offered;
 
@@ -59,14 +75,26 @@ internal sealed class BoostPolicy
     public TimeSpan Least { get; set; } = TimeSpan.FromMinutes(DefaultMinutes);
 
     public bool Boosting => _startedAt is not null;
+    public bool Paused(DateTime now) => now < _pausedUntil;
 
-    /// <summary>Several cores (High), or a busy core together with a lot of memory.</summary>
-    public static bool Heavy(CpuLevel? level, bool memoryHigh) => level == CpuLevel.High || level == CpuLevel.Medium && memoryHigh;
+    /// <summary>Several cores (High), a whole busy core, or some work together with a lot of memory.</summary>
+    public static bool Heavy(CpuLevel? level, bool memoryHigh, double share = 0) =>
+        level == CpuLevel.High || level == CpuLevel.Medium && (memoryHigh || share >= BusyCore);
 
+    /// <param name="waiting">The smoothed share of time in which a process waited for a processor; null where it is not measured.</param>
     /// <param name="busy">The machine's smoothed busy share (0 to 1).</param>
+    public static bool Short(double? waiting, double busy, bool current) =>
+        waiting is { } w ? w >= (current ? WaitingDown : WaitingUp) : busy >= (current ? CrowdedDown : CrowdedUp);
+
     /// <param name="tabShare">The tab's share of one core.</param>
-    public static bool Crowded(double busy, double tabShare, int cores, bool current) =>
-        busy >= (current ? CrowdedDown : CrowdedUp) && busy - tabShare / Math.Max(1, cores) >= OthersAtLeast;
+    public static bool Others(double busy, double tabShare, int cores) => busy * Math.Max(1, cores) - tabShare >= OthersAtLeast;
+
+    public static bool Crowded(double? waiting, double busy, double tabShare, int cores, bool current) =>
+        Short(waiting, busy, current) && Others(busy, tabShare, cores);
+
+    /// <summary>The share of the time between two scans in which a process waited; null without two readings.</summary>
+    public static double? Waiting(CpuWait? before, CpuWait? now) =>
+        before is { } b && now is { } n && n.At > b.At && n.Micros >= b.Micros ? Math.Clamp((n.Micros - b.Micros) / (n.At - b.At).TotalMicroseconds, 0, 1) : null;
 
     /// <summary>The machine's busy share between two scans; null without two readings.</summary>
     public static double? Busy(MachineCpu? before, MachineCpu? now) =>
@@ -74,6 +102,9 @@ internal sealed class BoostPolicy
 
     public Step Update(BoostReading reading, DateTime now)
     {
+        var passed = _lastAt is { } last && now > last ? now - last : TimeSpan.Zero;
+        if (passed > LongestPoll) passed = LongestPoll;
+        _lastAt = now;
         _calmSince = reading.Heavy ? null : _calmSince ?? now;
         var calm = _calmSince is { } calmSince && now - calmSince >= CalmAfter;
         if (_startedAt is { } started)
@@ -87,16 +118,21 @@ internal sealed class BoostPolicy
             Reset();
             return Step.Withdraw;
         }
-        if (!reading.Heavy || !reading.Crowded || now < _pausedUntil) { _heavySince = null; return Step.None; }
-        _heavySince ??= now;
-        if (now - _heavySince < OfferAfter) return Step.None;
+        if (Paused(now)) { _needed = TimeSpan.Zero; return Step.None; }
+        if (!reading.Heavy || !reading.Crowded)
+        {
+            _needed = _needed > passed / 2 ? _needed - passed / 2 : TimeSpan.Zero;
+            return Step.None;
+        }
+        _needed += passed;
+        if (_needed < OfferAfter) return Step.None;
         _offered = true;
         return Step.Offer;
     }
 
     public void Start(DateTime now)
     {
-        (_startedAt, _offered, _heavySince, _calmSince) = (now, false, null, null);
+        (_startedAt, _offered, _needed, _calmSince) = (now, false, TimeSpan.Zero, null);
     }
 
     /// <summary>The boost or the offer ended; <paramref name="pause"/> keeps the next offer away for <see cref="Pause"/>.</summary>
@@ -106,7 +142,7 @@ internal sealed class BoostPolicy
         if (pause) _pausedUntil = now + Pause;
     }
 
-    private void Reset() => (_startedAt, _offered, _heavySince, _calmSince) = (null, false, null, null);
+    private void Reset() => (_startedAt, _offered, _needed, _calmSince) = (null, false, TimeSpan.Zero, null);
 }
 
 /// <summary>A tab's shell as the boost names it: its PID and start time, so a reused PID is never touched.</summary>

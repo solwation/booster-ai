@@ -45,13 +45,29 @@ public sealed class BoostTests : IDisposable
     [Fact]
     public void AnOfferNeedsAHeavyTabOnACrowdedMachineForAWhile()
     {
-        Assert.Equal([(20, Step.Offer)], Run(new(), 0, 40, Busy));
+        Assert.Equal([(12, Step.Offer)], Run(new(), 0, 40, Busy));
         Assert.Empty(Run(new(), 0, 600, new(true, false)));
         Assert.Empty(Run(new(), 0, 600, new(false, true)));
         var policy = new BoostPolicy();
-        Assert.Empty(Run(policy, 0, 18, Busy));
-        Assert.Empty(Run(policy, 20, 20, Calm)); // a pause starts the count over
-        Assert.Equal([(42, Step.Offer)], Run(policy, 22, 60, Busy));
+        Assert.Empty(Run(policy, 0, 10, Busy));
+        Assert.Empty(Run(policy, 12, 12, Calm)); // a dip takes back a little and does not start the count over (#536)
+        Assert.Equal([(16, Step.Offer)], Run(policy, 14, 60, Busy));
+        policy = new();
+        Assert.Empty(Run(policy, 0, 10, Busy));
+        Assert.Empty(Run(policy, 12, 40, Calm)); // a long one does
+        Assert.Equal([(52, Step.Offer)], Run(policy, 42, 60, Busy));
+        policy = new();
+        Assert.Equal(Step.None, policy.Update(Busy, At(0)));
+        Assert.Equal(Step.None, policy.Update(Busy, At(3600))); // the computer slept: not an hour of hard work
+    }
+
+    /// <summary>#536: every second poll crowded, as two test suites at once measured, is enough; the old rule never got past the first dip.</summary>
+    [Fact]
+    public void WaitingThatComesAndGoesStillBringsTheOffer()
+    {
+        var policy = new BoostPolicy();
+        var offered = Enumerable.Range(0, 60).Where(i => policy.Update(i % 3 == 2 ? new(true, false) : Busy, At(2 * i)) == Step.Offer).ToList();
+        Assert.InRange(Assert.Single(offered) * 2, 12, 30);
     }
 
     [Fact]
@@ -65,7 +81,7 @@ public sealed class BoostTests : IDisposable
         Assert.Empty(Run(policy, 142, 142, new(true, false))); // works on, so it keeps the boost also when the others are done
         Assert.Equal([(190, Step.End)], Run(policy, 144, 200, Calm));
         Assert.False(policy.Boosting);
-        Assert.Equal([(222, Step.Offer)], Run(policy, 202, 230, Busy));
+        Assert.Equal([(212, Step.Offer)], Run(policy, 202, 230, Busy));
     }
 
     [Fact]
@@ -126,7 +142,7 @@ public sealed class BoostTests : IDisposable
         Run(policy, 0, 20, Busy);
         policy.Stop(At(20), pause: true);
         Assert.Empty(Run(policy, 22, 1818, Busy));
-        Assert.Equal([(1840, Step.Offer)], Run(policy, 1820, 1900, Busy));
+        Assert.Equal([(1830, Step.Offer)], Run(policy, 1820, 1900, Busy));
     }
 
     [Fact]
@@ -146,13 +162,59 @@ public sealed class BoostTests : IDisposable
     public void HeavyIsManyCoresOrABusyCoreWithMuchMemory(CpuLevel? level, bool memoryHigh, bool heavy) =>
         Assert.Equal(heavy, BoostPolicy.Heavy(level, memoryHigh));
 
+    [Fact]
+    public void AWholeBusyCoreIsHeavyToo()
+    {
+        Assert.True(BoostPolicy.Heavy(CpuLevel.Medium, false, 0.95));
+        Assert.False(BoostPolicy.Heavy(CpuLevel.Medium, false, 0.5));
+        Assert.False(BoostPolicy.Heavy(CpuLevel.Low, false, 0.95));
+    }
+
     [Theory]
-    [InlineData(0.9, 2, 8, false, true)]
-    [InlineData(0.7, 2, 8, false, false)]
-    [InlineData(0.7, 2, 8, true, true)] // hysteresis
-    [InlineData(0.95, 7.5, 8, false, false)] // alone: nobody to go ahead of
-    public void CrowdedNeedsOthersToCompeteWith(double busy, double tab, int cores, bool current, bool crowded) =>
-        Assert.Equal(crowded, BoostPolicy.Crowded(busy, tab, cores, current));
+    [InlineData(0.31, 0.42, 2, 16, false, true)] // processes wait although the processors are on average under half busy (#536)
+    [InlineData(0.03, 0.42, 2, 16, false, false)]
+    [InlineData(0.03, 0.42, 2, 16, true, true)] // hysteresis
+    [InlineData(0.00, 0.90, 2, 16, false, false)] // busy, but nobody waits: a boost would change nothing
+    [InlineData(0.60, 0.95, 15.1, 16, false, false)] // alone: it only waits for itself
+    [InlineData(null, 0.9, 2, 8, false, true)] // a kernel without PSI: the busy share decides
+    [InlineData(null, 0.7, 2, 8, false, false)]
+    [InlineData(null, 0.7, 2, 8, true, true)]
+    [InlineData(null, 0.95, 7.5, 8, false, false)]
+    public void CrowdedIsWaitingWithOthersToCompeteWith(double? waiting, double busy, double tab, int cores, bool current, bool crowded) =>
+        Assert.Equal(crowded, BoostPolicy.Crowded(waiting, busy, tab, cores, current));
+
+    [Fact]
+    public void WaitingIsReadFromTheKernelsPressure()
+    {
+        Assert.Equal(47727841, ProcSnapshot.ParseWait("some avg10=0.00 avg60=0.01 avg300=0.98 total=47727841\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=0\n"));
+        Assert.Null(ProcSnapshot.ParseWait("garbage"));
+        Assert.Null(ProcSnapshot.ParseWait(""));
+        var before = new CpuWait(1_000_000, TimeSpan.FromSeconds(10));
+        Assert.Equal(0.25, BoostPolicy.Waiting(before, new(1_500_000, TimeSpan.FromSeconds(12))));
+        Assert.Null(BoostPolicy.Waiting(null, before));
+        Assert.Null(BoostPolicy.Waiting(before, before));
+        Assert.Null(BoostPolicy.Waiting(before, new(0, TimeSpan.FromSeconds(12)))); // WSL restarted
+    }
+
+    [Theory]
+    [InlineData(nameof(NoBoost.ProcessorFree), "processorn har ledig tid")]
+    [InlineData(nameof(NoBoost.Alone), "inget annat tävlar")]
+    [InlineData(nameof(NoBoost.Paused), "pausad")]
+    [InlineData(nameof(NoBoost.Full), "två flikar har redan en")]
+    public void TheStatusTipTellsWhyAHeavyTabHasNoBoost(string why, string text) => UiSession.Run(() =>
+    {
+        var (vm, _) = Session();
+        var tab = vm.Tabs[0];
+        Assert.DoesNotContain("Ingen boost", tab.StatusTip);
+        var raised = 0;
+        tab.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(tab.StatusTip)) raised++; };
+        tab.NoBoost = Enum.Parse<NoBoost>(why);
+        Assert.Equal(1, raised);
+        Assert.Contains("Ingen boost: ", tab.StatusTip);
+        Assert.Contains(text, tab.StatusTip);
+        tab.IsBoosted = true;
+        Assert.DoesNotContain("Ingen boost", tab.StatusTip);
+    });
 
     [Fact]
     public void TheMachinesLoadIsReadFromProcStat()

@@ -13,6 +13,9 @@ public readonly record struct ProcEntry(int PPid, string Name, long Ticks, long 
 /// <summary>The whole Linux system's processor time since boot (/proc/stat, #525), in clock ticks over all cores.</summary>
 public readonly record struct MachineCpu(long Busy, long Total, int Cores);
 
+/// <summary>How long processes have waited for a processor since boot (/proc/pressure/cpu, #536), in microseconds in which at least one waited, and when it was read.</summary>
+public readonly record struct CpuWait(long Micros, TimeSpan At);
+
 /// <summary>
 /// All processes of the tabs' Linux at one moment (#215): one scan of /proc per status poll, shared by every tab, with
 /// /proc/uptime as the scan's own clock. On Windows the scan reads <c>\\wsl.localhost\&lt;distro&gt;\proc</c>, as the Lost check does.
@@ -31,14 +34,20 @@ public sealed class ProcSnapshot
     /// <summary>The whole machine's processor time at the scan (#525); null when /proc/stat could not be read.</summary>
     public MachineCpu? Machine { get; }
 
+    /// <summary>The waiting for a processor at the scan (#536); null where the kernel does not measure it.</summary>
+    public CpuWait? Wait { get; }
+
     private Dictionary<int, List<int>>? _children;
 
-    public ProcSnapshot(IReadOnlyDictionary<int, ProcEntry> processes, long uptime, MachineCpu? machine = null)
+    public ProcSnapshot(IReadOnlyDictionary<int, ProcEntry> processes, long uptime, MachineCpu? machine = null, CpuWait? wait = null)
     {
         Machine = machine;
+        Wait = wait;
         Processes = processes;
         Uptime = uptime;
     }
+
+    private static readonly System.Diagnostics.Stopwatch Clock = System.Diagnostics.Stopwatch.StartNew();
 
     /// <summary>Where the tabs' /proc is: the distribution's share on Windows, the local one on Linux.</summary>
     public static string Root(string wslDistro) => OperatingSystem.IsWindows() ? $@"\\wsl.localhost\{wslDistro}\proc" : "/proc";
@@ -82,6 +91,14 @@ public sealed class ProcSnapshot
         return cores > 0 && total > 0 ? new MachineCpu(busy, total, cores) : null;
     }
 
+    /// <summary>The total of /proc/pressure/cpu's "some" line: "some avg10=0.00 avg60=0.01 avg300=0.98 total=47727841".</summary>
+    public static long? ParseWait(string text)
+    {
+        var line = text.Split('\n').FirstOrDefault(l => l.StartsWith("some ", StringComparison.Ordinal));
+        var total = line?.Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault(f => f.StartsWith("total=", StringComparison.Ordinal));
+        return total is not null && long.TryParse(total.AsSpan(6), NumberStyles.None, CultureInfo.InvariantCulture, out var micros) ? micros : null;
+    }
+
     /// <summary>The first number of /proc/uptime (seconds since boot) in clock ticks.</summary>
     public static long? ParseUptime(string text)
     {
@@ -116,7 +133,10 @@ public sealed class ProcSnapshot
             MachineCpu? machine = null;
             try { machine = ParseMachine(File.ReadAllText(Path.Combine(proc, "stat"))); }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { /* only the boost offer needs it */ }
-            return new ProcSnapshot(found, uptime, machine);
+            CpuWait? wait = null;
+            try { if (ParseWait(File.ReadAllText(Path.Combine(proc, "pressure", "cpu"))) is { } micros) wait = new(micros, Clock.Elapsed); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { /* a kernel without PSI */ }
+            return new ProcSnapshot(found, uptime, machine, wait);
         }
         catch (Exception) { return null; }
     }

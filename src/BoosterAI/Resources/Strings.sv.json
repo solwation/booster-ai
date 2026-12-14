@@ -1659,5 +1659,9 @@
   "boost.stop.name": "{0} har boost. Avsluta boost",
   "boost.stop.tip": "Boost är på: fliken går före andra när de tävlar om processorn. Klicka för att avsluta.",
   "boost.status": "Boost är på: går före andra flikar om processorn.",
+  "boost.none.free": "Ingen boost: processorn har ledig tid.",
+  "boost.none.alone": "Ingen boost: inget annat tävlar med fliken om processorn.",
+  "boost.none.paused": "Ingen boost: pausad i 30 minuter sedan den avslutades eller fick svaret Inte nu.",
+  "boost.none.full": "Ingen boost: två flikar har redan en.",
   "boost.failed": "Det gick inte att ge {0} en boost. Fliken arbetar vidare som vanligt."
 }

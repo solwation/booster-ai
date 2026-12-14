@@ -20,7 +20,7 @@ public sealed partial class MainViewModel
     private readonly Dictionary<TabViewModel, BoostShell> _boosted = [];
     private readonly HashSet<BoostShell> _boostEnded = [];
     private string? _boostDistro;
-    private double? _machineBusy;
+    private double? _machineBusy, _machineWaiting;
     private Task _boostWork = Task.CompletedTask;
     private bool _boostSyncing, _boostDirty, _boostClosed;
     private DateTime _boostSynced = DateTime.MinValue;
@@ -90,6 +90,9 @@ public sealed partial class MainViewModel
         if (BoostPolicy.Busy(before?.Machine, now?.Machine) is { } busy)
             _machineBusy = _machineBusy is { } last ? last + TabCpu.Smoothing * (busy - last) : busy;
         else if (now is null) _machineBusy = null;
+        if (BoostPolicy.Waiting(before?.Wait, now?.Wait) is { } waiting)
+            _machineWaiting = _machineWaiting is { } last ? last + TabCpu.Smoothing * (waiting - last) : waiting;
+        else if (now?.Wait is null) _machineWaiting = null;
     }
 
     /// <summary>One poll's reading of a tab: offers, starts or ends its boost.</summary>
@@ -101,12 +104,22 @@ public sealed partial class MainViewModel
         if (_boosted.TryGetValue(tab, out var boosted) && (shell != boosted || _boostDistro != _cfg.WslDistro)
             || shell is null && tab.HasBoostOffer)
             EndBoost(tab, pause: false);
-        if (shell is null || Boost == BoostMode.Off && !tab.IsBoosted) return;
+        if (shell is null || Boost == BoostMode.Off && !tab.IsBoosted) { tab.NoBoost = NoBoost.None; return; }
 
-        tab.BoostCrowded = _machineBusy is { } busy && procs?.Machine is { } machine
-            && BoostPolicy.Crowded(busy, tab.Cpu.Smoothed ?? 0, machine.Cores, tab.BoostCrowded);
+        var share = tab.Cpu.Smoothed ?? 0;
+        var heavy = BoostPolicy.Heavy(tab.Cpu.Level, tab.Cpu.MemoryHigh, share);
+        var why = NoBoost.None;
+        if (_machineBusy is { } busy && procs?.Machine is { } machine)
+        {
+            var isShort = BoostPolicy.Short(_machineWaiting, busy, tab.BoostCrowded);
+            tab.BoostCrowded = BoostPolicy.Crowded(_machineWaiting, busy, share, machine.Cores, tab.BoostCrowded);
+            why = !isShort ? NoBoost.ProcessorFree : !tab.BoostCrowded ? NoBoost.Alone : NoBoost.None;
+        }
+        else tab.BoostCrowded = false;
+        tab.NoBoost = !heavy || tab.IsBoosted || _boosted.ContainsKey(tab) || tab.HasBoostOffer ? NoBoost.None
+            : why != NoBoost.None ? why : tab.BoostPolicy.Paused(now) ? NoBoost.Paused : _boosted.Count >= BoostPolicy.MaxTabs ? NoBoost.Full : NoBoost.None;
         tab.BoostPolicy.Least = TimeSpan.FromMinutes(BoostPolicy.Minutes(_cfg.BoostMinutes));
-        switch (tab.BoostPolicy.Update(new(BoostPolicy.Heavy(tab.Cpu.Level, tab.Cpu.MemoryHigh), tab.BoostCrowded), now))
+        switch (tab.BoostPolicy.Update(new(heavy, tab.BoostCrowded), now))
         {
             case BoostPolicy.Step.Offer when _boosted.Count >= BoostPolicy.MaxTabs: tab.BoostPolicy.Stop(now, pause: false); break;
             case BoostPolicy.Step.Offer when Boost == BoostMode.Auto: StartBoost(tab, automatic: true); break;
@@ -289,6 +302,10 @@ public sealed partial class MainViewModel
 public sealed partial class TabViewModel
 {
     private bool _isBoosted, _hasBoostOffer;
+    private NoBoost _noBoost;
+
+    /// <summary>Why this hard-working tab has no boost (#536); told in the status tooltip.</summary>
+    internal NoBoost NoBoost { get => _noBoost; set { if (_noBoost == value) return; _noBoost = value; Raise(nameof(StatusTip)); } }
 
     internal BoostPolicy BoostPolicy { get; } = new();
     internal BoostShell? BoostShell { get; set; }
@@ -319,7 +336,14 @@ public sealed partial class TabViewModel
     public string BoostStartTip => BoostExplanation + " " + Loc.Get("boost.two");
     /// <summary>The sparks and the icon move; they stand still with the system's animations off.</summary>
     public bool BoostAnimates => IsBoosted && SpinAnimates;
-    private string BoostLine => IsBoosted ? "\n" + Loc.Get("boost.status") : "";
+    private string BoostLine => IsBoosted ? "\n" + Loc.Get("boost.status") : _noBoost switch
+    {
+        NoBoost.ProcessorFree => "\n" + Loc.Get("boost.none.free"),
+        NoBoost.Alone => "\n" + Loc.Get("boost.none.alone"),
+        NoBoost.Paused => "\n" + Loc.Get("boost.none.paused"),
+        NoBoost.Full => "\n" + Loc.Get("boost.none.full"),
+        _ => "",
+    };
     public string BoostStartName => Loc.Format("boost.start.name", Name.Trim());
     public string BoostStopName => Loc.Format("boost.stop.name", Name.Trim());
     public bool BoostOffered => _owner.BoostAvailable;
