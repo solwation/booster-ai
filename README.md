@@ -33,7 +33,7 @@ Start your projects together and run AI agents in a shared workspace on Windows 
 ## Highlights
 
 - **Project tabs.** Start your saved projects together. Group subtabs in the same folder and give each its own agent, model and account. [Project tab guide](docs/DETAILS.md#multiple-tabs-for-one-project)
-- **Embedded terminal.** Run agents and shells in up to six panes, and maximize one when you need the space. Switch tabs, answer agent questions and use images or full-screen terminal apps. [Terminal guide](docs/DETAILS.md#terminal-view-in-boosterai)
+- **Embedded terminal.** Run agents and shells in up to six panes, and maximize one when you need the space. Use Ctrl+Alt+Left/Right to cycle through tabs not shown in other panes, a terminal and (in multi-pane layouts) an empty pane. Answer agent questions and use images or full-screen terminal apps. [Terminal guide](docs/DETAILS.md#terminal-view-in-boosterai)
 - **Status and performance.** See which agents are working or waiting. Hover for CPU, memory and GPU history or open the full charts. [Resource history](docs/DETAILS.md#resource-history)
 - **Boost.** Let a hard-working tab go ahead of the others while the computer is under heavy load. BoosterAI can ask first or start by itself, and one tab has the boost at a time. A boost lasts at least 15 minutes, or the time you choose (Windows with WSL). [Boost guide](docs/DETAILS.md#boost)
 - **Usage statistics.** Compare input and output tokens as lines or stacked bars. Filter by model or tab and check the account’s quota history below. [Account statistics](docs/DETAILS.md#account-usage-statistics)
