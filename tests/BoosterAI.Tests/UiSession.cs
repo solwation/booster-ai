@@ -25,6 +25,13 @@ internal static class UiSession
 
     public static void Run(Action work) => Session.Value.Dispatch(work, CancellationToken.None).GetAwaiter().GetResult();
 
+    /// <summary>The compiler stops asynchronous work given to Run, which would hang now and then (#540).</summary>
+    [Obsolete("Use RunAsync: Run leaves the UI thread's queue standing, so the task may never finish.", error: true)]
+    public static Task Run(Func<Task> work) => RunAsync(work);
+
+    [Obsolete("Use RunAsync: Run leaves the UI thread's queue standing, so the task may never finish.", error: true)]
+    public static Task<T> Run<T>(Func<Task<T>> work) => RunAsync(work);
+
     /// <summary>
     /// Asynchronous work on the UI thread: its queue keeps running until the task is done. With <see cref="Run{T}"/> the queue stands still
     /// once the call has returned, so a continuation that comes later never runs and the test hangs, now and then, for ever (#540).
