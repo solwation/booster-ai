@@ -589,7 +589,8 @@ public sealed partial class TabViewModel : Observable
     private bool _pending;
     private IReadOnlyList<string> _denied = [];
     internal long MaintenanceCloseVersion { get; set; }
-    internal TabConfig? LaunchedAs { get; set; }
+    internal TabConfig? LaunchedAs { get => _launchedAs; set { _launchedAs = value; _owner.UpdateQuotaNotices(); } }
+    private TabConfig? _launchedAs;
     /// <summary>The session the tab's log is in; an earlier BoosterAI run's for a tab found running at start.</summary>
     internal TabSession? Session { get; set; }
     private TabTrack? _track;
@@ -1410,6 +1411,7 @@ public sealed partial class TabViewModel : Observable
         // A closed tab's questions turn stale and its agent status is hidden (#249).
         if (stateChanged) RaiseChannel();
         if (stateChanged) RaiseApproval();
+        if (stateChanged) _owner.UpdateQuotaNotices();
         if (stateChanged) _owner.RecoveredTabChanged(this);
         if (stateChanged) _owner.SessionTipsChanged();
         return stateChanged;
@@ -1512,7 +1514,7 @@ public sealed partial class MainViewModel : Observable, IDisposable
         _projects = Tabs.Where(t => t.IsProject).ToArray();
         _visibleTabs = ShownTabs();
         OrchestraColumnChanged();
-        Tabs.CollectionChanged += (_, _) => TabsChanged();
+        Tabs.CollectionChanged += (_, _) => { TabsChanged(); UpdateQuotaNotices(); };
         ApplyCurrency(); // #294: amounts follow the saved currency choice
         Update = new UpdateViewModel(cfg, Save, updateSteps);
         SystemUpdate = new SystemUpdateViewModel(cfg, Save);

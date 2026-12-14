@@ -829,19 +829,21 @@ public sealed partial class MainViewModel
         if (distro is not null && distro != _cfg.WslDistro) return;
         // The save notice to running agents (#275, CheckSaveNotice) has its own setting and threshold.
         CheckSaveNotice(cli, key, accountName, limits);
-        if (!QuotaWatched(cli, key)) return;
-        WarnQuota(cli, key, accountName, limits);
+        // #541: only an account that a running tab uses warns. One that a tab has only chosen can still report a recovery.
+        var running = HasRunningQuotaAccount(cli, key);
+        if (!running && !QuotaWatched(cli, key)) return;
+        WarnQuota(cli, key, accountName, limits, warn: running);
         CheckModelSwitch(cli, key, accountName, limits);
     }
 
     /// <summary>Sends a system notification (#239); tests replace it so no real notification is shown.</summary>
     internal Action<string, string> QuotaNotify { get; set; } = Notifier.Show;
 
-    private void WarnQuota(string cli, string key, string? accountName, AccountLimits limits, bool notify = true)
+    private void WarnQuota(string cli, string key, string? accountName, AccountLimits limits, bool notify = true, bool warn = true)
     {
         if (!_cfg.QuotaWarn) return;
         var now = LimitsClock();
-        var changes = _quotaWarnings.Evaluate(Loc.Display("llm", cli), cli + "\0" + key, accountName, limits, now, QuotaWarnings.RemainingThreshold(_cfg.QuotaWarnUsed()));
+        var changes = _quotaWarnings.Evaluate(Loc.Display("llm", cli), cli + "\0" + key, accountName, limits, now, QuotaWarnings.RemainingThreshold(_cfg.QuotaWarnUsed()), warn);
         if (notify)
         {
             // Same once-per-window rule as the in-app notice; a notification never takes focus (#239).
@@ -855,12 +857,23 @@ public sealed partial class MainViewModel
         }
         if (changes.Warnings.Count == 0) return;
         var fresh = changes.Warnings;
-        Dispatcher.UIThread.Post(() => { foreach (var w in fresh) Quota.Show(w, now); });
+        Dispatcher.UIThread.Post(() =>
+        {
+            foreach (var w in fresh) Quota.Show(w, now, notify ? (cli, key) : null);
+            UpdateQuotaNotices();
+        });
+    }
+
+    /// <summary>The warning bars follow the tabs (#541): hidden while none runs on the account, back when one does, unless the user closed them.</summary>
+    internal void UpdateQuotaNotices()
+    {
+        foreach (var notice in Quota.Items)
+            if (notice.Source is var (cli, key)) notice.IsShown = HasRunningQuotaAccount(cli, key);
     }
 
     /// <summary>
-    /// Whether a tab or subtab has chosen this agent and account now (#238). Agents and accounts no tab uses are still read for the
-    /// Agent list (#214) but never warn. Off the UI thread the tab list may change meanwhile; a snapshot that fails just skips this reading.
+    /// Whether a tab or subtab has chosen this agent and account now (#238), running or not. Agents and accounts no tab uses are still
+    /// read for the Agent list (#214) but never warn. Off the UI thread the tab list may change meanwhile; a snapshot that fails just skips this reading.
     /// </summary>
     private bool QuotaWatched(string cli, string key)
     {

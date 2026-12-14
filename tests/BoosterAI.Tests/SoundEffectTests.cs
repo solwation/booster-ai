@@ -35,6 +35,7 @@ public class SoundEffectTests : IDisposable
             Sound = sound,
             SoundClock = () => clock[0],
         };
+        QuotaWarningTests.Run(vm.Tabs[0]); // only a running tab's account warns (#541)
         return (vm, sound, toasts, clock);
     }
 

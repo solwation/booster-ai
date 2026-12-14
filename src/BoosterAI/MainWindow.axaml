@@ -127,7 +127,7 @@
       <ItemsControl.ItemTemplate>
         <DataTemplate x:DataType="local:QuotaNotice">
           <Border CornerRadius="{StaticResource RadiusLarge}" BorderThickness="1" BorderBrush="{DynamicResource WarningBrush}"
-                  Background="{DynamicResource SurfaceBrush}" Padding="14,8" Margin="0,0,0,14">
+                  Background="{DynamicResource SurfaceBrush}" Padding="14,8" Margin="0,0,0,14" IsVisible="{Binding IsShown}">
             <Grid ColumnDefinitions="Auto,*,Auto">
               <Path Grid.Column="0" Data="{StaticResource WarningIcon}" Width="15" Height="15" Stretch="Uniform" StrokeThickness="1.5"
                     StrokeLineCap="Round" StrokeJoin="Round" Stroke="{DynamicResource WarningBrush}" VerticalAlignment="Center" Margin="0,0,10,0" />

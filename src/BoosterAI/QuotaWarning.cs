@@ -84,8 +84,11 @@ public sealed class QuotaWarnings(bool atThreshold = false)
     public IReadOnlyList<QuotaWarning> Update(string agent, string accountKey, string? account, AccountLimits limits, DateTimeOffset now, int thresholdPercent) =>
         Evaluate(agent, accountKey, account, limits, now, thresholdPercent).Warnings;
 
-    /// <summary>Like <see cref="Update"/>, and also the windows that have recovered since they warned.</summary>
-    public QuotaChanges Evaluate(string agent, string accountKey, string? account, AccountLimits limits, DateTimeOffset now, int thresholdPercent)
+    /// <summary>
+    /// Like <see cref="Update"/>, and also the windows that have recovered since they warned. <paramref name="warn"/> false (#541: no tab runs
+    /// on the account): nothing warns and nothing counts as warned, so the warning comes with the first reading after a tab has started.
+    /// </summary>
+    public QuotaChanges Evaluate(string agent, string accountKey, string? account, AccountLimits limits, DateTimeOffset now, int thresholdPercent, bool warn = true)
     {
         limits = limits.AsOf(now);
         var threshold = Normalize(thresholdPercent);
@@ -93,12 +96,12 @@ public sealed class QuotaWarnings(bool atThreshold = false)
         var back = new List<QuotaRecovery>();
         var session = Loc.Format("account.limit.hours", Loc.Number((limits.Session?.Minutes ?? 300) / 60.0, "0.#"));
         var credits = limits.Credits?.Available == true;
-        Check(agent, accountKey, account, session, limits.Session, threshold, credits, result, back);
-        Check(agent, accountKey, account, Loc.Get("account.limit.week"), limits.Week, threshold, credits, result, back);
+        Check(agent, accountKey, account, session, limits.Session, threshold, credits, warn, result, back);
+        Check(agent, accountKey, account, Loc.Get("account.limit.week"), limits.Week, threshold, credits, warn, result, back);
         return new QuotaChanges(result, back);
     }
 
-    private void Check(string agent, string accountKey, string? account, string label, LimitWindow? window, int threshold, bool credits,
+    private void Check(string agent, string accountKey, string? account, string label, LimitWindow? window, int threshold, bool credits, bool warn,
         List<QuotaWarning> result, List<QuotaRecovery> back)
     {
         if (window?.ResetsAt is not { } resetsAt) return;
@@ -112,6 +115,7 @@ public sealed class QuotaWarnings(bool atThreshold = false)
                 if (_warned.Remove(key)) back.Add(new QuotaRecovery(agent, account, label, remaining));
                 return;
             }
+            if (!warn) return;
             if (_warned.TryGetValue(key, out var seen) && (resetsAt - seen).Duration() < SameWindow) return;
             _warned[key] = resetsAt;
         }
@@ -119,9 +123,15 @@ public sealed class QuotaWarnings(bool atThreshold = false)
     }
 }
 
-/// <summary>A quota warning shown in the main window's non-modal bar until it is closed (#211).</summary>
-public sealed class QuotaNotice(QuotaWarning warning, string text) : Observable
+/// <summary>
+/// A quota warning in the main window's non-modal bar until it is closed (#211). <paramref name="source"/>: its agent id and account key;
+/// the bar shows only while a tab runs on them (#541).
+/// </summary>
+public sealed class QuotaNotice(QuotaWarning warning, string text, (string Cli, string Key)? source = null) : Observable
 {
+    private bool _isShown = true;
+    public (string Cli, string Key)? Source { get; } = source;
+    public bool IsShown { get => _isShown; set { if (_isShown == value) return; _isShown = value; Raise(); } }
     public QuotaWarning Warning { get; } = warning;
     public string Text { get; } = text;
 }
@@ -132,12 +142,13 @@ public sealed class QuotaNotices
     public const int Max = 4;
     public ObservableCollection<QuotaNotice> Items { get; } = [];
 
-    public void Show(QuotaWarning warning, DateTimeOffset now)
+    public void Show(QuotaWarning warning, DateTimeOffset now, (string Cli, string Key)? source = null)
     {
         var old = Items.FirstOrDefault(n => n.Warning.Key == warning.Key);
         if (old is not null) Items.Remove(old);
-        Items.Add(new QuotaNotice(warning, warning.Text(now)));
-        while (Items.Count > Max) Items.RemoveAt(0);
+        Items.Add(new QuotaNotice(warning, warning.Text(now), source));
+        // A hidden one gives way first, so it never pushes out one the user sees.
+        while (Items.Count > Max) Items.Remove(Items.FirstOrDefault(n => !n.IsShown) ?? Items[0]);
     }
 
     public void Close(QuotaNotice notice) => Items.Remove(notice);
