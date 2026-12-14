@@ -91,6 +91,7 @@ public partial class MainWindow
         popup.RefreshRecipients = () => _vm.Tabs.Select(_vm.VoiceRecipientFor).OfType<VoiceRecipient>().ToList();
         popup.PushToTalkDown = e => OnVoiceKeyDown(popup, e);
         popup.PushToTalkUp = e => OnVoiceKeyUp(popup, e);
+        popup.PushToTalkLostFocus = () => _voiceKeyHeld = false;
         popup.Closed += (_, _) => { _voiceWindow = null; /* The held key is cleared by KeyUp, not repeat KeyDown. */ };
         popup.Show(this);
     }

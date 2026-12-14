@@ -97,6 +97,14 @@ public sealed class VoiceUiTests : IDisposable
             Assert.Equal(1, runtime.Captures);
             popup.KeyRelease(Key.F8, RawInputModifiers.None, PhysicalKey.F8, null); Settle(popup);
             Assert.Equal(VoicePromptState.Ready, popup.Model.State); Assert.Equal(1, runtime.Disposals);
+            popup.KeyPress(Key.F8, RawInputModifiers.None, PhysicalKey.F8, null);
+            for (var attempt = 0; attempt < 200 && runtime.Captures < 2; attempt++) await Task.Delay(5);
+            await popup.StopForFocusLossAsync(); // The release went to another application.
+            Assert.Equal(2, runtime.Disposals);
+            popup.KeyPress(Key.F8, RawInputModifiers.None, PhysicalKey.F8, null);
+            for (var attempt = 0; attempt < 200 && runtime.Captures < 3; attempt++) await Task.Delay(5);
+            Assert.Equal(3, runtime.Captures);
+            popup.KeyRelease(Key.F8, RawInputModifiers.None, PhysicalKey.F8, null);
             popup.Close(); await popup.Cleanup;
         }
         finally { main.Close(); }

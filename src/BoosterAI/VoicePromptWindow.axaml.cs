@@ -11,6 +11,7 @@ internal partial class VoicePromptWindow : ZoomableWindow
     internal VoicePromptViewModel Model { get; }
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromMilliseconds(100) };
     internal Action<KeyEventArgs>? PushToTalkDown, PushToTalkUp;
+    internal Action? PushToTalkLostFocus;
     internal bool Sample;
     internal Action<Key>? DismissKey;
     internal Func<IReadOnlyList<VoiceRecipient>>? RefreshRecipients;
@@ -31,7 +32,14 @@ internal partial class VoicePromptWindow : ZoomableWindow
             if (control == StopButton || control?.GetVisualAncestors().Contains(StopButton) == true) return;
             model.UserInteracted();
         }, RoutingStrategies.Tunnel, handledEventsToo: true);
-        Deactivated += (_, _) => { model.UserInteracted(); if (model.IsListening) _ = model.StopAsync(); };
+        Deactivated += (_, _) => _ = StopForFocusLossAsync();
+    }
+    internal Task StopForFocusLossAsync()
+    {
+        // KeyUp may go to another application after Alt+Tab. Do not retain a held key indefinitely.
+        PushToTalkLostFocus?.Invoke();
+        Model.UserInteracted();
+        return Model.StopAsync();
     }
     private void OnDialogKeyDown(object? sender, KeyEventArgs e)
     {
