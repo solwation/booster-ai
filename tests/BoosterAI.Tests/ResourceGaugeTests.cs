@@ -206,6 +206,35 @@ public sealed class ResourceGaugeTests : IDisposable
         Assert.Equal(405, ResourceRing.AngleOf(2));
     }
 
+    /// <summary>#542: three boxes of one size, with the ring in the middle of each, in a wide and in the narrowest window.</summary>
+    [Theory]
+    [InlineData(1800)]
+    [InlineData(844)]
+    public void Each_gauge_is_centred_in_a_box_of_its_own(int width) => UiSession.Run(() =>
+    {
+        var tab = Tab();
+        tab.SetCpuLevel(CpuLevel.High, 2.8, 5L << 30, memoryHigh: true, gpuShare: 0.7, gpuHigh: true, gpuWholeWsl: true);
+        using var model = new UsageDetailViewModel(new MainViewModel(new AppConfig { Tabs = [] }), tab, showResourceHistory: true);
+        var view = new UsageDetailView { DataContext = model };
+        var window = new Window { Width = width, Height = 900, Content = view };
+        window.Show();
+        Dispatcher.UIThread.RunJobs();
+        try
+        {
+            var boxes = view.GetVisualDescendants().OfType<Border>().Where(b => b.Classes.Contains("gauge-box")).ToList();
+            Assert.Equal(3, boxes.Count);
+            Assert.All(boxes, b => Assert.Equal(boxes[0].Bounds.Height, b.Bounds.Height, 1));
+            Assert.All(boxes, b => Assert.Equal(boxes[0].Bounds.Width, b.Bounds.Width, 1.5));
+            foreach (var box in boxes)
+            {
+                var ring = box.GetVisualDescendants().OfType<ResourceRing>().Single();
+                Assert.Equal(box.Bounds.Width / 2, ring.TranslatePoint(new(ring.Bounds.Width / 2, 0), box)!.Value.X, 1.0);
+            }
+            Assert.Single(boxes.Select(b => Math.Round(b.GetVisualDescendants().OfType<Sparkline>().Single().TranslatePoint(default, window)!.Value.Y)).Distinct());
+        }
+        finally { window.Close(); }
+    });
+
     [Fact]
     public void The_view_shows_three_rings_in_the_arc_colours()
     {

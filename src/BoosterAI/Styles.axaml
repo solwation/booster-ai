@@ -813,6 +813,14 @@
     <Setter Property="Background" Value="{DynamicResource SurfaceStrongBrush}" />
     <Setter Property="BorderBrush" Value="{DynamicResource PrimaryFillBrush}" />
   </Style>
+  <!-- #542: one resource gauge's box on the status page, inside the Performance card. -->
+  <Style Selector="Border.gauge-box">
+    <Setter Property="Background" Value="{DynamicResource BackgroundBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{StaticResource RadiusLarge}" />
+    <Setter Property="Padding" Value="14,12" />
+  </Style>
   <Style Selector="TextBlock.gauge-agent"><Setter Property="FontWeight" Value="SemiBold" /></Style>
   <Style Selector="ProgressBar.gauge-meter">
     <Setter Property="Height" Value="7" />

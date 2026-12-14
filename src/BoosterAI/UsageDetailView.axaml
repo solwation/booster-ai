@@ -66,23 +66,28 @@
             <TextBlock Classes="sectionhead" Text="{local:T usage.detail.performance}" />
             <ItemsControl ItemsSource="{Binding Gauges}" AutomationProperties.Name="{local:T usage.detail.performance}">
               <ItemsControl.ItemsPanel>
-                <ItemsPanelTemplate><UniformGrid Columns="3" /></ItemsPanelTemplate>
+                <ItemsPanelTemplate><UniformGrid Columns="3" ColumnSpacing="12" /></ItemsPanelTemplate>
               </ItemsControl.ItemsPanel>
               <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="local:ResourceGauge">
-                  <StackPanel Spacing="6" Margin="0,0,14,0" AutomationProperties.Name="{Binding AccessibleName}">
-                    <TextBlock Classes="muted caption" Text="{Binding Name}" />
-                    <Grid HorizontalAlignment="Left" Width="132" Height="132">
-                      <local:ResourceRing Fraction="{Binding Fraction}" Low="{Binding Low}" High="{Binding High}" ReadAt="{Binding ReadAt}" BrushKey="{Binding BrushKey}" />
-                      <TextBlock Classes="detail-value" Classes.muted="{Binding IsUnknown}" Text="{Binding Value}" FontSize="20"
-                                 HorizontalAlignment="Center" VerticalAlignment="Center" />
+                  <!-- #542: a box of its own for each, all as tall as the tallest, with the lines level at the bottom. -->
+                  <Border Classes="gauge-box" AutomationProperties.Name="{Binding AccessibleName}">
+                    <Grid RowDefinitions="Auto,Auto,*,Auto" RowSpacing="6">
+                      <TextBlock Classes="muted caption" Text="{Binding Name}" HorizontalAlignment="Center" />
+                      <Grid Grid.Row="1" HorizontalAlignment="Center" Width="132" Height="132">
+                        <local:ResourceRing Fraction="{Binding Fraction}" Low="{Binding Low}" High="{Binding High}" ReadAt="{Binding ReadAt}" BrushKey="{Binding BrushKey}" />
+                        <TextBlock Classes="detail-value" Classes.muted="{Binding IsUnknown}" Text="{Binding Value}" FontSize="20"
+                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
+                      </Grid>
+                      <StackPanel Grid.Row="2" Spacing="6" Margin="0,-14,0,0">
+                        <TextBlock Classes="caption" Text="{Binding RangeText}" TextWrapping="Wrap" TextAlignment="Center" />
+                        <TextBlock Classes="muted caption" Text="{Binding Note}" TextWrapping="Wrap" TextAlignment="Center" />
+                        <TextBlock Classes="caption" Text="{Binding Processes}" IsVisible="{Binding HasProcesses}" TextWrapping="Wrap" TextAlignment="Center" />
+                      </StackPanel>
+                      <local:Sparkline Grid.Row="3" Values="{Binding History}" Readings="{Binding HistoryReadings}" BrushKey="{Binding BrushKey}" Height="32"
+                                       AutomationProperties.Name="{Binding Name}" />
                     </Grid>
-                    <TextBlock Classes="caption" Text="{Binding RangeText}" TextWrapping="Wrap" Margin="0,-14,0,0" />
-                    <TextBlock Classes="muted caption" Text="{Binding Note}" TextWrapping="Wrap" />
-                    <local:Sparkline Values="{Binding History}" Readings="{Binding HistoryReadings}" BrushKey="{Binding BrushKey}" Height="32"
-                                     AutomationProperties.Name="{Binding Name}" />
-                    <TextBlock Classes="caption" Text="{Binding Processes}" IsVisible="{Binding HasProcesses}" TextWrapping="Wrap" />
-                  </StackPanel>
+                  </Border>
                 </DataTemplate>
               </ItemsControl.ItemTemplate>
             </ItemsControl>
