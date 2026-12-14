@@ -75,6 +75,7 @@
         }
       ],
       "changes": [
+        "Keep live quota-reset coverage on the combined Agent and Model button (#548)",
         "Verify row clicks and discovered models through the shared picker (#548)",
         "Keep main-window interaction and layout coverage for the shared picker (#548)",
         "Show unstarted sample projects in startup WSL screenshot (#549)",
