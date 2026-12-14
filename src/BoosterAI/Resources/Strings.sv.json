@@ -97,6 +97,7 @@
   "wslDown.restart": "Starta om WSL…",
   "wslDown.restart.tip": "Kör wsl --shutdown och kontrollerar WSL igen. Alla öppna WSL-flikar stängs.",
   "wslDown.retry": "Försök igen",
+  "wslDown.setupRetry.tip": "Kontrollerar WSL och installerade agenter igen utan att starta projekt.",
   "wslDown.retry.tip": "Kontrollerar WSL igen och startar flikarna om det svarar",
   "wslDown.copy": "Kopiera diagnostik",
   "wslDown.copied": "Diagnostiken är kopierad.",

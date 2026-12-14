@@ -97,6 +97,7 @@
   "wslDown.restart": "Restart WSL…",
   "wslDown.restart.tip": "Runs wsl --shutdown and checks WSL again. All open WSL tabs close.",
   "wslDown.retry": "Try again",
+  "wslDown.setupRetry.tip": "Checks WSL and installed agents again without starting projects.",
   "wslDown.retry.tip": "Checks WSL again and starts the tabs if it responds",
   "wslDown.copy": "Copy diagnostics",
   "wslDown.copied": "The diagnostics were copied.",

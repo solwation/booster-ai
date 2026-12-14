@@ -237,11 +237,13 @@ public sealed class WslDownViewModel : Observable
     public WslProbeOutcome? Outcome { get; private set; }
 
     internal bool IsSetupCheck { get; private set; }
+    public string RetryTip => Loc.Get(IsSetupCheck ? "wslDown.setupRetry.tip" : "wslDown.retry.tip");
 
     internal void Show(WslProbeOutcome outcome, Action retry, bool setupCheck = false)
     {
         Outcome = outcome;
         IsSetupCheck = setupCheck;
+        Raise(nameof(RetryTip));
         _retry = retry;
         Text = Loc.Format(setupCheck ? "wslDown.setupText" : "wslDown.text", outcome.Cause);
         Diagnostics = outcome.Diagnostics;
@@ -257,6 +259,7 @@ public sealed class WslDownViewModel : Observable
         ShowDiagnostics = false;
         Outcome = null;
         IsSetupCheck = false;
+        Raise(nameof(RetryTip));
         _retry = null;
     }
 

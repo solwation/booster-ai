@@ -91,7 +91,7 @@
         <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" Margin="16,0,0,0" VerticalAlignment="Center" IsEnabled="{Binding WslDown.CanAct}">
           <Button Classes.primary="{Binding WslDownPrimary}" Content="{local:T wslDown.restart}" Click="OnWslDownRestart" Padding="14,6"
                   ToolTip.Tip="{local:T wslDown.restart.tip}" />
-          <Button Content="{local:T wslDown.retry}" Click="OnWslDownRetry" Padding="14,6" ToolTip.Tip="{local:T wslDown.retry.tip}" />
+          <Button Content="{local:T wslDown.retry}" Click="OnWslDownRetry" Padding="14,6" ToolTip.Tip="{Binding WslDown.RetryTip}" />
           <Button Content="{local:T wslDown.copy}" Click="OnWslDownCopy" IsVisible="{Binding WslDown.HasDiagnostics}" Padding="14,6" />
         </StackPanel>
         <Button Grid.Column="3" Classes="icon" Click="OnWslDownClose" Margin="10,0,-4,0" VerticalAlignment="Center" IsEnabled="{Binding WslDown.CanAct}"

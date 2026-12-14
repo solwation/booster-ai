@@ -131,6 +131,7 @@ public sealed class SetupWslRecoveryTests : IDisposable
         await vm.SetupCheckTask;
         Assert.Equal(PrimaryBanner.WslDown, vm.PrimaryBanner);
         Assert.True(vm.WslDown.IsSetupCheck);
+        Assert.Equal(Loc.Get("wslDown.setupRetry.tip"), vm.WslDown.RetryTip);
         Assert.Equal("sample diagnostics", vm.WslDown.Diagnostics);
         Assert.Equal(Loc.Format("wslDown.setupText", vm.WslDown.Outcome!.Cause), vm.WslDown.Text);
         Assert.False(vm.Setup.MissingVisible);
@@ -139,6 +140,7 @@ public sealed class SetupWslRecoveryTests : IDisposable
         await vm.SetupCheckTask;
         Assert.Equal(2, calls);
         Assert.False(vm.WslDown.IsVisible);
+        Assert.Equal(Loc.Get("wslDown.retry.tip"), vm.WslDown.RetryTip);
         Assert.True(vm.Setup.Status.Checked);
         Assert.Empty(TestTerminal.For(name));
     }
