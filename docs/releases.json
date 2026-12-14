@@ -62,6 +62,7 @@
         }
       ],
       "changes": [
+        "Refresh English voice preparation evidence after isolated render",
         "Let setup progress animation settle in evidence captures (#555)",
         "Document optional voice setup and persistent download progress",
         "Await voice preparation cleanup before application exit (#554)",
