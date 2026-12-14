@@ -181,8 +181,8 @@
     <Setter Property="FontWeight" Value="Regular" />
     <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
     <Setter Property="MinHeight" Value="34" />
-    <Setter Property="Padding" Value="14,6" />
-    <Setter Property="Margin" Value="0,0,8,0" />
+    <Setter Property="Padding" Value="10,6" />
+    <Setter Property="Margin" Value="0,0,4,0" />
     <!-- #491: a SemiBold twin of the title, invisible, fixes the header's width so choosing another tab never moves its neighbours. -->
     <Setter Property="HeaderTemplate">
       <DataTemplate x:DataType="x:String">

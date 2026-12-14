@@ -31,7 +31,7 @@ internal partial class VoicePromptWindow : ZoomableWindow
             if (control == StopButton || control?.GetVisualAncestors().Contains(StopButton) == true) return;
             model.UserInteracted();
         }, RoutingStrategies.Tunnel, handledEventsToo: true);
-        Deactivated += (_, _) => { if (model.IsListening) _ = model.StopAsync(); };
+        Deactivated += (_, _) => { model.UserInteracted(); if (model.IsListening) _ = model.StopAsync(); };
     }
     private void OnDialogKeyDown(object? sender, KeyEventArgs e)
     {
@@ -44,6 +44,11 @@ internal partial class VoicePromptWindow : ZoomableWindow
             // Return is consumed even while loading; it must never reach the recipient terminal.
             e.Handled = true; DismissKey?.Invoke(e.Key); _ = Model.SendAsync();
         }
+    }
+    private void OnRecipientsOpened(object? sender, EventArgs e)
+    {
+        Model.UserInteracted();
+        if (RefreshRecipients is not null) Model.UpdateRecipients(RefreshRecipients());
     }
     private async void OnStop(object? sender, RoutedEventArgs e) => await Model.StopAsync();
     private async void OnAgain(object? sender, RoutedEventArgs e)

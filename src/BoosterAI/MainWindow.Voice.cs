@@ -28,6 +28,7 @@ public partial class MainWindow
             if (_voiceWindow?.IsActive == true) return;
             _voiceKeyHeld = false; if (_voiceWindow is { } popup) _ = popup.Model.StopAsync();
         });
+        Closing += (_, _) => _voiceWindow?.Close();
         Closed += (_, _) => { _voiceKeyHeld = false; _voiceWindow?.Close(); };
         TerminalPage.FindControl<StackPanel>("TopRightControls")?.Children.Insert(0, new Button
         {
@@ -36,7 +37,7 @@ public partial class MainWindow
         });
         if (TerminalPage.FindControl<StackPanel>("TopRightControls")?.Children.FirstOrDefault() is Button mic) mic.Click += OnVoice;
     }
-    private bool IsVoiceKey(KeyEventArgs e) => Enum.TryParse<Key>(_vm.VoicePushToTalkKey, out var key) && e.Key == key;
+    private bool IsVoiceKey(KeyEventArgs e) => _vm.VoiceKeys.Contains(_vm.VoicePushToTalkKey) && Enum.TryParse<Key>(_vm.VoicePushToTalkKey, out var key) && e.Key == key;
     private void OnVoiceKeyDown(object? sender, KeyEventArgs e)
     {
         if (_voiceDismissKey == e.Key) { e.Handled = true; return; }

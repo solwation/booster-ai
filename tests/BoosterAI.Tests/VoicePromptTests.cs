@@ -44,10 +44,11 @@ public sealed class VoicePromptTests
     private static VoicePromptOptions Options(bool auto = false, bool rewrite = false, string device = "mic") => new(device, "Ubuntu", rewrite, auto, "codex", "gpt-test", "~/.codex-work");
     private static VoiceRecipient Recipient(Func<bool>? valid = null, Func<string, CancellationToken, Task<bool>>? send = null) => new("Atlas › Review · codex", valid ?? (() => true), send ?? ((_, _) => Task.FromResult(true)));
 
-    [Fact]
-    public async Task MissingSavedDeviceNeverOpensAnotherMicrophone()
+    [Theory]
+    [InlineData("gone")][InlineData("")]
+    public async Task MissingOrUnselectedDeviceNeverOpensAnotherMicrophone(string device)
     {
-        var runtime = new Runtime(); await using var model = new VoicePromptViewModel(runtime, null, Options(device: "gone"), [Recipient()]);
+        var runtime = new Runtime(); await using var model = new VoicePromptViewModel(runtime, null, Options(device: device), [Recipient()]);
         await model.StartAsync(); Assert.Equal(0, runtime.Creates); Assert.True(model.HasError); Assert.False(model.IsBusy);
     }
     [Fact]
@@ -147,5 +148,34 @@ public sealed class VoicePromptTests
         var sends = 0;
         await using var model = new VoicePromptViewModel(new Runtime(), null, Options(), [Recipient(send: (_, _) => { sends++; return Task.FromResult(false); })]);
         await model.StartAsync(); await model.StopAsync(); Assert.False(await model.SendAsync()); Assert.False(await model.SendAsync()); model.Tick(); Assert.Equal(1, sends); Assert.True(model.HasError);
+    }
+
+    [Fact]
+    public async Task ReentrantStartWhileOldCaptureDisposesKeepsOnlyNewestRun()
+    {
+        var runtime = new Runtime(); var refiner = new Refiner();
+        await using var model = new VoicePromptViewModel(runtime, refiner, Options(rewrite: true), [Recipient()]);
+        await model.StartAsync(); var oldStop = model.StopAsync();
+        var firstRedo = model.StartAsync(); var secondRedo = model.StartAsync();
+        runtime.Capture = new(); runtime.Transcriber = new();
+        refiner.Result.SetResult("old result"); await Task.WhenAll(oldStop, firstRedo, secondRedo);
+        Assert.Equal(2, runtime.Creates); Assert.Equal(VoicePromptState.Listening, model.State); Assert.Equal("", model.Text);
+    }
+    [Fact]
+    public async Task SendCompletionAfterCloseCannotResurrectDialog()
+    {
+        var sent = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously); var events = 0;
+        var model = new VoicePromptViewModel(new Runtime(), null, Options(), [Recipient(send: (_, _) => sent.Task)]);
+        model.Sent += () => events++;
+        await model.StartAsync(); await model.StopAsync(); var sending = model.SendAsync();
+        Assert.False(model.CanSelectRecipient); var closing = model.DisposeAsync().AsTask(); sent.SetResult(true);
+        await Task.WhenAll(sending, closing); Assert.False(await sending); Assert.Equal(VoicePromptState.Cancelled, model.State); Assert.Equal(0, events);
+    }
+    [Fact]
+    public async Task MissingRewriteAccountNeverFallsBackToDefault()
+    {
+        var refiner = new Refiner();
+        await using var model = new VoicePromptViewModel(new Runtime(), refiner, Options(auto: true, rewrite: true) with { AccountAvailable = false }, [Recipient()]);
+        await model.StartAsync(); await model.StopAsync(); Assert.Null(refiner.Request); Assert.True(model.CanEdit); Assert.Equal("original", model.Text); Assert.False(model.HasCountdown); Assert.True(model.HasError);
     }
 }

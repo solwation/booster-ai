@@ -1,0 +1,138 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Input;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
+using BoosterAI;
+using BoosterAI.Tests;
+using Xunit;
+
+[Collection(ConfigFileCollection.Name)]
+public sealed class VoiceUiTests : IDisposable
+{
+    private readonly string _root = Directory.CreateTempSubdirectory("booster-voice-ui-").FullName;
+    private readonly string _language = Loc.Language;
+    private readonly IVoiceRuntime? _runtime = VoiceServices.Runtime;
+    private readonly IVoicePromptRefiner? _refiner = VoiceServices.Refiner;
+    public VoiceUiTests() { ConfigStore.UseFile(Path.Combine(_root, "config.json")); }
+    public void Dispose() { VoiceServices.Runtime = _runtime; VoiceServices.Refiner = _refiner; Loc.Use(_language); TestFolder.Delete(_root); }
+
+    private sealed class Runtime : IVoiceRuntime
+    {
+        public int Captures, Disposals;
+        public string ModelName => "Synthetic speech model";
+        public bool IsPrepared => true;
+        public IReadOnlyList<VoiceInputDevice> GetInputDevices() => [new("sample-mic", "USB Microphone")];
+        public IVoiceCapture CreateCapture() { Captures++; return new Capture(this); }
+        public IVoiceTranscriber CreateTranscriber(string distro) => new Transcriber();
+        public Task PrepareAsync(string distro, IProgress<string>? progress, CancellationToken cancellation) => Task.CompletedTask;
+        private sealed class Capture(Runtime owner) : IVoiceCapture
+        {
+            public double Level => .6;
+            public Task StartAsync(string deviceId, CancellationToken cancellation) => Task.CompletedTask;
+            public float[] Snapshot() => [0.2f];
+            public Task<float[]> StopAsync(CancellationToken cancellation) => Task.FromResult(Snapshot());
+            public ValueTask DisposeAsync() { owner.Disposals++; return ValueTask.CompletedTask; }
+        }
+        private sealed class Transcriber : IVoiceTranscriber
+        {
+            public Task<string> TranscribeAsync(float[] samples, CancellationToken cancellation) => Task.FromResult("Synthetic transcript");
+            public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+        }
+    }
+    private static MainViewModel MainVm() { var vm = new MainViewModel(new AppConfig { Tabs = [new() { Name = "Atlas", Directory = "/work/atlas" }], VoiceInputDevice = "sample-mic", CheckForUpdates = false, MinimizeToTray = false }); vm.ShowSampleAgents(); return vm; }
+    private static void Settle(Window window) { Dispatcher.UIThread.RunJobs(); window.UpdateLayout(); Dispatcher.UIThread.RunJobs(); }
+
+    [Fact]
+    public Task OpeningSettingsListsDevicesWithoutOpeningMicrophone() => UiSession.RunAsync(async () =>
+    {
+        var runtime = new Runtime(); VoiceServices.Runtime = runtime;
+        using var vm = MainVm(); var window = new SettingsWindow(vm) { SelectedTabIndex = 5 };
+        window.Show(); Settle(window); await window.RefreshVoiceDevicesAsync();
+        try
+        {
+            Assert.Equal(0, runtime.Captures); Assert.Contains(vm.VoiceDevices, d => d.Id == "sample-mic");
+            Assert.False(vm.VoiceAutoRewrite); Assert.False(vm.VoiceAutoSubmit); Assert.Equal("F8", vm.VoicePushToTalkKey);
+            vm.VoiceDevice = vm.VoiceDevices.Single(d => d.Id == "sample-mic"); vm.VoicePushToTalkKey = "F9";
+            vm.VoiceAutoSubmit = true; vm.VoiceAutoRewrite = true; vm.Save();
+            var saved = ConfigStore.Load(); Assert.Equal("sample-mic", saved.VoiceInputDevice); Assert.Equal("F9", saved.VoicePushToTalkKey); Assert.True(saved.VoiceAutoSubmit);
+        }
+        finally { window.Close(); }
+    });
+    [Fact]
+    public Task MissingSavedDeviceRemainsVisibleAndIsNeverReplaced() => UiSession.RunAsync(async () =>
+    {
+        VoiceServices.Runtime = new Runtime();
+        using var vm = new MainViewModel(new AppConfig { VoiceInputDevice = "disconnected" }); await vm.RefreshVoiceDevicesAsync();
+        Assert.Equal("disconnected", vm.VoiceDevice!.Id); Assert.NotEmpty(vm.VoiceDeviceError); Assert.Equal("disconnected", vm.VoiceOptions.Device);
+        vm.VoiceDevice = vm.VoiceDevices.Single(d => d.Id == "sample-mic"); Assert.Empty(vm.VoiceDeviceError);
+    });
+    [Fact]
+    public Task EscapeDiscardsAndReturnSendsOnceFromEditablePopup() => UiSession.RunAsync(async () =>
+    {
+        var sent = 0; var runtime = new Runtime();
+        var recipient = new VoiceRecipient("Atlas · Claude", () => true, (_, _) => { sent++; return Task.FromResult(true); });
+        var model = new VoicePromptViewModel(runtime, null, new("sample-mic", "Ubuntu", false, false, "claude", "standard", ""), [recipient]);
+        var window = new VoicePromptWindow(model); window.Show(); Settle(window); await model.StopAsync();
+        window.FindControl<TextBox>("PromptText")!.Focus();
+        window.KeyPress(Key.Return, RawInputModifiers.None, PhysicalKey.Enter, null); Settle(window); await window.Cleanup;
+        Assert.Equal(1, sent); Assert.False(window.IsVisible); Assert.Equal(1, runtime.Disposals);
+        var cancelled = new VoicePromptViewModel(runtime, null, new("sample-mic", "Ubuntu", false, false, "claude", "standard", ""), [recipient]);
+        var other = new VoicePromptWindow(cancelled); other.Show(); Settle(other);
+        other.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null); Settle(other); await other.Cleanup;
+        Assert.Equal(1, sent); Assert.False(other.IsVisible); Assert.Equal(2, runtime.Disposals);
+    });
+    [Fact]
+    public Task HoldRepeatAndReleaseAcrossPopupCaptureOnlyOnce() => UiSession.RunAsync(async () =>
+    {
+        var runtime = new Runtime(); VoiceServices.Runtime = runtime;
+        var main = new MainWindow(MainVm()); main.Show(); Settle(main);
+        try
+        {
+            main.KeyPress(Key.F8, RawInputModifiers.None, PhysicalKey.F8, null); Settle(main);
+            var popup = main.OwnedWindows.OfType<VoicePromptWindow>().Single();
+            popup.KeyPress(Key.F8, RawInputModifiers.None, PhysicalKey.F8, null); popup.KeyPress(Key.F8, RawInputModifiers.None, PhysicalKey.F8, null); Settle(popup);
+            for (var attempt = 0; attempt < 200 && runtime.Captures == 0; attempt++) await Task.Delay(5);
+            Assert.Equal(1, runtime.Captures);
+            popup.KeyRelease(Key.F8, RawInputModifiers.None, PhysicalKey.F8, null); Settle(popup);
+            Assert.Equal(VoicePromptState.Ready, popup.Model.State); Assert.Equal(1, runtime.Disposals);
+            popup.Close(); await popup.Cleanup;
+        }
+        finally { main.Close(); }
+    });
+
+    [Theory]
+    [InlineData("sv", true)][InlineData("sv", false)][InlineData("en", true)][InlineData("en", false)]
+    public void NeutralPopupStatesRenderWithoutCapturing(string language, bool listening) => UiSession.Run(() =>
+    {
+        Loc.Use(language); var runtime = new Runtime();
+        var recipient = new VoiceRecipient("Atlas › Review · Codex", () => true, (_, _) => Task.FromResult(true));
+        var model = new VoicePromptViewModel(runtime, null, new("sample-mic", "Ubuntu", false, true, "codex", "standard", ""), [recipient]);
+        model.ShowSample(listening);
+        var window = new VoicePromptWindow(model) { Sample = true }; window.Show(); Settle(window);
+        try
+        {
+            Assert.Equal(0, runtime.Captures); Assert.Equal(!listening, model.HasCountdown);
+            Assert.All(window.GetVisualDescendants().OfType<Button>().Where(b => b.IsEffectivelyVisible), b => Assert.True(b.Bounds.Width > 0));
+            SaveEvidence(window, $"voice-{(listening ? "listening" : "review")}-{language}.png");
+        }
+        finally { window.Close(); }
+    });
+    [Theory]
+    [InlineData("sv")][InlineData("en")]
+    public Task NeutralSettingsRenderWithoutCapturing(string language) => UiSession.RunAsync(async () =>
+    {
+        Loc.Use(language); var runtime = new Runtime(); VoiceServices.Runtime = runtime;
+        using var vm = MainVm(); var window = new SettingsWindow(vm) { SelectedTabIndex = 5, Height = 760 }; window.Show(); Settle(window); await window.RefreshVoiceDevicesAsync(); Settle(window);
+        try { Assert.Equal(0, runtime.Captures); SaveEvidence(window, $"voice-settings-{language}.png"); }
+        finally { window.Close(); }
+    });
+    private static void SaveEvidence(Window window, string name)
+    {
+        if (Environment.GetEnvironmentVariable("BOOSTERAI_VOICE_EVIDENCE") is not { Length: > 0 } directory) return;
+        Directory.CreateDirectory(directory);
+        AvaloniaHeadlessPlatform.ForceRenderTimerTick(1); Dispatcher.UIThread.RunJobs();
+        using var frame = window.CaptureRenderedFrame(); Assert.NotNull(frame); frame.Save(Path.Combine(directory, name));
+    }
+}

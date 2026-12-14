@@ -6,7 +6,7 @@ internal enum VoicePromptState { Ready, Starting, Listening, Transcribing, Rewri
 internal sealed record VoiceRecipient(string Name, Func<bool> IsValid, Func<string, CancellationToken, Task<bool>> Send);
 
 internal sealed record VoicePromptOptions(string Device, string Distro, bool AutoRewrite, bool AutoSubmit,
-    string Agent, string Model, string AccountDirectory);
+    string Agent, string Model, string AccountDirectory, bool AccountAvailable = true);
 
 /// <summary>One dialog owns capture, previews and rewrite. All state changes run on the UI context; inference is serial.</summary>
 internal sealed class VoicePromptViewModel : Observable, IAsyncDisposable
@@ -17,6 +17,7 @@ internal sealed class VoicePromptViewModel : Observable, IAsyncDisposable
     private readonly Func<DateTimeOffset> _clock;
     private Run? _run;
     private int _generation;
+    private readonly SemaphoreSlim _starts = new(1, 1);
     private bool _disposed, _sendAttempted, _autoCancelled;
     private DateTimeOffset? _deadline;
     private string _text = "", _original = "", _error = "";
@@ -56,10 +57,11 @@ internal sealed class VoicePromptViewModel : Observable, IAsyncDisposable
     public VoiceRecipient? Recipient { get => _recipient; set { if (Set(ref _recipient, value)) { UserInteracted(); Notify(); } } }
     public string Text { get => _text; set { if (Set(ref _text, value ?? "")) { UserInteracted(); Notify(); } } }
     public string Original => _original;
-    public bool AutoRewrite { get => _autoRewrite; set { if (Set(ref _autoRewrite, value)) UserInteracted(); } }
+    public bool AutoRewrite { get => _autoRewrite; set { if (Set(ref _autoRewrite, value)) { UserInteracted(); if (value && CanRewrite) _ = RewriteAsync(); } } }
     public VoicePromptState State => _state;
     public bool IsListening => State is VoicePromptState.Starting or VoicePromptState.Listening;
     public bool IsBusy => State is VoicePromptState.Starting or VoicePromptState.Listening or VoicePromptState.Transcribing or VoicePromptState.Rewriting or VoicePromptState.Sending;
+    public bool CanSelectRecipient => State is not (VoicePromptState.Sending or VoicePromptState.Sent or VoicePromptState.Cancelled);
     public bool CanEdit => !IsBusy && State == VoicePromptState.Ready;
     public bool CanRewrite => CanEdit && !string.IsNullOrWhiteSpace(Text);
     public bool CanRestore => CanEdit && Original.Length > 0 && Text != Original;
@@ -76,7 +78,7 @@ internal sealed class VoicePromptViewModel : Observable, IAsyncDisposable
 
     private void Notify()
     {
-        foreach (var name in new[] { nameof(State), nameof(IsListening), nameof(IsBusy), nameof(CanEdit), nameof(CanRewrite), nameof(CanRestore), nameof(CanSend), nameof(Level), nameof(Error), nameof(HasError), nameof(RecipientWarning), nameof(Status), nameof(CountdownText), nameof(HasCountdown), nameof(Text), nameof(Original) }) Raise(name);
+        foreach (var name in new[] { nameof(State), nameof(CanSelectRecipient), nameof(IsListening), nameof(IsBusy), nameof(CanEdit), nameof(CanRewrite), nameof(CanRestore), nameof(CanSend), nameof(Level), nameof(Error), nameof(HasError), nameof(RecipientWarning), nameof(Status), nameof(CountdownText), nameof(HasCountdown), nameof(Text), nameof(Original) }) Raise(name);
     }
     private bool Current(Run run, int generation) => !_disposed && _run == run && _generation == generation && !run.Cancel.IsCancellationRequested;
     private void SetText(string text) { _text = text; Raise(nameof(Text)); }
@@ -85,27 +87,35 @@ internal sealed class VoicePromptViewModel : Observable, IAsyncDisposable
     public async Task StartAsync()
     {
         if (_disposed) return;
-        await EndRunAsync();
-        if (_disposed) return;
-        _generation++;
-        _autoCancelled = false; _sendAttempted = false; _deadline = null; _countdown = 0;
-        _error = ""; _original = ""; SetText(""); _level = 0;
-        if (_runtime?.IsPrepared != true) { _run = new Run(); _error = Loc.Get("voice.error.prepare"); _state = VoicePromptState.Ready; Notify(); return; }
-        var run = _run = new Run(); var generation = _generation;
-        _state = VoicePromptState.Starting; Notify();
-        run.Start = StartCoreAsync(run, generation);
-        await run.Start;
+        var generation = ++_generation;
+        _run?.Cancel.Cancel(); _run?.PreviewCancel.Cancel();
+        await _starts.WaitAsync();
+        try
+        {
+            if (_disposed || generation != _generation) return;
+            await EndRunAsync();
+            if (_disposed || generation != _generation) return;
+            _autoCancelled = false; _sendAttempted = false; _deadline = null; _countdown = 0;
+            _error = ""; _original = ""; SetText(""); _level = 0;
+            if (_runtime?.IsPrepared != true) { _run = new Run(); _error = Loc.Get("voice.error.prepare"); _state = VoicePromptState.Ready; Notify(); return; }
+            var run = _run = new Run();
+            _state = VoicePromptState.Starting; Notify();
+            run.Start = StartCoreAsync(run, generation);
+            await run.Start;
+        }
+        finally { _starts.Release(); }
     }
 
     private async Task StartCoreAsync(Run run, int generation)
     {
         try
         {
-            var devices = _runtime!.GetInputDevices();
-            // Empty means the system default only until the user saves a specific device.
-            var device = string.IsNullOrEmpty(_options.Device) ? devices.FirstOrDefault() : devices.FirstOrDefault(d => d.Id == _options.Device);
+            if (string.IsNullOrEmpty(_options.Device)) throw new InvalidOperationException(Loc.Get("voice.error.selectDevice"));
+            var devices = await Task.Run(() => _runtime!.GetInputDevices(), run.Cancel.Token);
+            if (!Current(run, generation)) return;
+            var device = devices.FirstOrDefault(d => d.Id == _options.Device);
             if (device is null) throw new InvalidOperationException(Loc.Get("voice.error.deviceMissing"));
-            run.Transcriber = _runtime.CreateTranscriber(_options.Distro);
+            run.Transcriber = _runtime!.CreateTranscriber(_options.Distro);
             run.Capture = _runtime.CreateCapture();
             await run.Capture.StartAsync(device.Id, run.Cancel.Token);
             if (!Current(run, generation)) return;
@@ -187,6 +197,7 @@ internal sealed class VoicePromptViewModel : Observable, IAsyncDisposable
     }
     private async Task RewriteCoreAsync(Run run, int generation)
     {
+        if (!_options.AccountAvailable) { _error = Loc.Get("voice.rewrite.accountMissing"); return; }
         if (_refiner is null) { _error = Loc.Get("voice.error.rewrite"); return; }
         _state = VoicePromptState.Rewriting; _error = ""; Notify();
         try
@@ -208,20 +219,22 @@ internal sealed class VoicePromptViewModel : Observable, IAsyncDisposable
     public Task<bool> SendAsync()
     {
         if (!CanSend || _run is null) return Task.FromResult(false);
-        UserInteracted(); _sendAttempted = true;
-        var run = _run; _state = VoicePromptState.Sending; Notify();
-        var sending = SendCoreAsync(run); run.Sending = sending; return sending;
+        var recipient = Recipient!; var text = Text.Trim(); var generation = _generation; var run = _run;
+        UserInteracted(); _sendAttempted = true; _state = VoicePromptState.Sending; Notify();
+        var sending = SendCoreAsync(run, generation, recipient, text); run.Sending = sending; return sending;
     }
-    private async Task<bool> SendCoreAsync(Run run)
+    private async Task<bool> SendCoreAsync(Run run, int generation, VoiceRecipient recipient, string text)
     {
         try
         {
-            if (Recipient!.IsValid() && await Recipient.Send(Text.Trim(), run.Cancel.Token)) { _state = VoicePromptState.Sent; Notify(); Sent?.Invoke(); return true; }
+            var sent = recipient.IsValid() && await recipient.Send(text, run.Cancel.Token);
+            if (!Current(run, generation)) return false;
+            if (sent) { _state = VoicePromptState.Sent; Notify(); Sent?.Invoke(); return true; }
             _error = Loc.Get("voice.error.send");
         }
-        catch { _error = Loc.Get("voice.error.send"); }
+        catch { if (!Current(run, generation)) return false; _error = Loc.Get("voice.error.send"); }
         // A failed/uncertain transport must never be retried automatically or by a repeated Enter.
-        if (!_disposed) _state = VoicePromptState.Ready; Notify(); return false;
+        _state = VoicePromptState.Ready; Notify(); return false;
     }
     private static async Task ReleaseResourcesAsync(Run run)
     {

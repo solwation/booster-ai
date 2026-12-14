@@ -4,20 +4,27 @@ public sealed record VoiceChoice(string Id, string Name);
 
 public sealed partial class MainViewModel
 {
-    public string VoicePushToTalkKey { get => _cfg.VoicePushToTalkKey; set { _cfg.VoicePushToTalkKey = value; Raise(); } }
-    public IReadOnlyList<string> VoiceKeys { get; } = ["F8", "F9", "F10", "F11", "F12"];
+    public string VoicePushToTalkKey { get => _cfg.VoicePushToTalkKey; set { if (!VoiceKeys.Contains(value)) return; _cfg.VoicePushToTalkKey = value; Raise(); } }
+    public IReadOnlyList<string> VoiceKeys { get; } = ["F8", "F9", "F10", "F12"];
     public bool VoiceAutoRewrite { get => _cfg.VoiceAutoRewrite; set { _cfg.VoiceAutoRewrite = value; Raise(); } }
     public bool VoiceAutoSubmit { get => _cfg.VoiceAutoSubmit; set { _cfg.VoiceAutoSubmit = value; Raise(); } }
     public IReadOnlyList<string> VoiceAgents { get; } = ["claude", "codex"];
     public string VoiceRewriteAgent
     {
         get => _cfg.VoiceRewriteAgent;
-        set { if (_cfg.VoiceRewriteAgent == value) return; _cfg.VoiceRewriteAgent = value; _cfg.VoiceRewriteAccount = ""; _cfg.VoiceRewriteModel = Catalog.StandardModel; Raise(); Raise(nameof(VoiceModels)); Raise(nameof(VoiceRewriteModel)); Raise(nameof(VoiceAccounts)); Raise(nameof(VoiceAccount)); }
+        set { if (!VoiceAgents.Contains(value) || _cfg.VoiceRewriteAgent == value) return; _cfg.VoiceRewriteAgent = value; _cfg.VoiceRewriteAccount = ""; _cfg.VoiceRewriteModel = Catalog.StandardModel; Raise(); Raise(nameof(VoiceModels)); Raise(nameof(VoiceRewriteModel)); Raise(nameof(VoiceAccounts)); Raise(nameof(VoiceAccount)); }
     }
     public IReadOnlyList<string> VoiceModels => Catalog.ModelsFor(VoiceRewriteAgent);
-    public string VoiceRewriteModel { get => _cfg.VoiceRewriteModel; set { _cfg.VoiceRewriteModel = value; Raise(); } }
-    public IReadOnlyList<VoiceChoice> VoiceAccounts => new[] { new VoiceChoice("", DefaultAccountName(VoiceRewriteAgent)) }
-        .Concat(AccountsFor(VoiceRewriteAgent).Select(a => new VoiceChoice(a.Id, a.Name))).ToList();
+    public string VoiceRewriteModel { get => _cfg.VoiceRewriteModel; set { if (string.IsNullOrEmpty(value)) return; _cfg.VoiceRewriteModel = value; Raise(); } }
+    public IReadOnlyList<VoiceChoice> VoiceAccounts
+    {
+        get
+        {
+            var choices = new[] { new VoiceChoice("", DefaultAccountName(VoiceRewriteAgent)) }.Concat(AccountsFor(VoiceRewriteAgent).Select(a => new VoiceChoice(a.Id, a.Name))).ToList();
+            if (!choices.Any(a => a.Id == _cfg.VoiceRewriteAccount)) choices.Add(new(_cfg.VoiceRewriteAccount, Loc.Get("voice.account.missing")));
+            return choices;
+        }
+    }
     public VoiceChoice? VoiceAccount { get => VoiceAccounts.FirstOrDefault(a => a.Id == _cfg.VoiceRewriteAccount); set { if (value is null) return; _cfg.VoiceRewriteAccount = value.Id; Raise(); } }
     private IReadOnlyList<VoiceChoice> _voiceDevices = [];
     public IReadOnlyList<VoiceChoice> VoiceDevices => _voiceDevices;
@@ -30,22 +37,28 @@ public sealed partial class MainViewModel
     public bool CanPrepareVoice => !VoicePreparing;
     private string _voicePreparation = "";
     public string VoicePreparation { get => _voicePreparation; private set => Set(ref _voicePreparation, value); }
-    public void RefreshVoiceDevices()
+    private int _voiceDeviceRequest;
+    public async Task RefreshVoiceDevicesAsync(CancellationToken cancellation = default)
     {
+        var request = ++_voiceDeviceRequest;
         try
         {
-            _voiceDevices = VoiceServices.Runtime?.GetInputDevices().Select(d => new VoiceChoice(d.Id, d.Name)).ToList() ?? [];
+            var runtime = VoiceServices.Runtime;
+            var devices = await Task.Run(() => runtime?.GetInputDevices().Select(d => new VoiceChoice(d.Id, d.Name)).ToList() ?? [], cancellation);
+            if (cancellation.IsCancellationRequested || request != _voiceDeviceRequest) return;
+            _voiceDevices = devices;
             MissingDeviceId = null;
             if (_cfg.VoiceInputDevice.Length > 0 && !_voiceDevices.Any(d => d.Id == _cfg.VoiceInputDevice))
             {
                 MissingDeviceId = _cfg.VoiceInputDevice;
                 _voiceDevices = _voiceDevices.Append(new VoiceChoice(MissingDeviceId, Loc.Get("voice.device.missing"))).ToList();
             }
-            // Choosing a default here would silently replace a saved microphone. The empty choice remains explicit.
+            // No implicit OS-default mapping: recording requires an explicitly selected stable device ID.
             _voiceDevices = new[] { new VoiceChoice("", Loc.Get("voice.device.default")) }.Concat(_voiceDevices).ToList();
             VoicePreparation = Loc.Get(VoiceServices.Runtime?.IsPrepared == true ? "voice.prepare.ready" : "voice.error.prepare");
         }
-        catch { VoicePreparation = Loc.Get("voice.error.capture"); }
+        catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { return; }
+        catch { if (cancellation.IsCancellationRequested || request != _voiceDeviceRequest) return; VoicePreparation = Loc.Get("voice.error.capture"); }
         Raise(nameof(VoiceDevices)); Raise(nameof(VoiceDevice)); Raise(nameof(VoiceDeviceError));
     }
     public async Task PrepareVoiceAsync(CancellationToken cancellation)
@@ -63,36 +76,59 @@ public sealed partial class MainViewModel
         finally { VoicePreparing = false; }
     }
     internal VoicePromptOptions VoiceOptions => new(_cfg.VoiceInputDevice, WslDistro, VoiceAutoRewrite, VoiceAutoSubmit,
-        VoiceRewriteAgent, VoiceRewriteModel, AccountDirectory(VoiceRewriteAgent, _cfg.VoiceRewriteAccount) ?? "");
+        VoiceRewriteAgent, VoiceRewriteModel, AccountDirectory(VoiceRewriteAgent, _cfg.VoiceRewriteAccount) ?? "",
+        string.IsNullOrEmpty(_cfg.VoiceRewriteAccount) || !string.IsNullOrWhiteSpace(AccountDirectory(VoiceRewriteAgent, _cfg.VoiceRewriteAccount)));
 }
 
 public sealed partial class MainViewModel
 {
     internal VoiceRecipient? VoiceRecipientFor(TabViewModel row)
     {
-        if (!row.IsRunning || row.IsClosing || row.Restarting || row.Session is not { } session || row.TrackId is not { } id) return null;
+        if (row.Llm == Catalog.ShellOnly || StartCommands.RunsOnce(row.LaunchedAs) || !row.IsRunning || row.IsClosing || row.Restarting || row.Session is not { } session || row.TrackId is not { } id) return null;
         var cliStart = row.CliStartAt;
-        var stream = session.Mirror(id)?.ReadHeader()?.Stream;
+        string? ReadStream() { using var snapshot = session.Mirror(id); return snapshot?.ReadHeader()?.Stream; }
+        var stream = ReadStream();
         bool Valid()
         {
             if (!Tabs.Contains(row) || !row.IsRunning || IsClosingAll || row.IsClosing || row.Restarting || row.Session != session || row.TrackId != id || row.CliStartAt != cliStart) return false;
-            try { return stream is not null && session.Mirror(id)?.ReadHeader()?.Stream == stream && session.ReadLog(id) is { MirrorProtocol: TabMirror.Protocol, CliExit: null, Exited: false } log && log.CliStartAt == cliStart; }
+            try { return stream is not null && ReadStream() == stream && session.ReadLog(id) is { MirrorProtocol: TabMirror.Protocol, CliExit: null, Exited: false } log && log.CliStartAt == cliStart; }
             catch { return false; }
         }
         async Task<bool> Send(string text, CancellationToken cancellation)
         {
-            if (cancellation.IsCancellationRequested || !Valid()) return false;
-            using var model = TerminalViewModel.For(row);
-            model.Poll();
-            if (!model.IsLive || !Valid() || session.Mirror(id) is not { } mirror || stream is null) return false;
+            if (cancellation.IsCancellationRequested || !Valid() || stream is null) return false;
+            using var mirror = session.Mirror(id);
+            if (mirror is null) return false;
             mirror.BindInputToStream(stream);
+            using var model = new TerminalViewModel(row, () => mirror);
+            var until = DateTime.UtcNow + TerminalViewModel.RedrawWait + TimeSpan.FromSeconds(1);
+            // A late attachment may need one redraw before the emulator knows the CLI's bracketed-paste mode.
+            do
+            {
+                if (!Valid()) return false;
+                model.Poll();
+                if (model.IsLive && !model.Behind) break;
+                await Task.Delay(40, cancellation);
+            } while (DateTime.UtcNow < until);
+            if (!model.IsLive || model.Behind || !Valid()) return false;
+            async Task<bool> Flush()
+            {
+                var deadline = DateTime.UtcNow.AddSeconds(2);
+                while (Valid() && !cancellation.IsCancellationRequested)
+                {
+                    if (mirror.Flush()) return true;
+                    if (DateTime.UtcNow >= deadline) break;
+                    await Task.Delay(20, cancellation);
+                }
+                return false;
+            }
             try
             {
-                if (!Valid() || !mirror.Paste(text, model.Emulator.BracketedPaste)) return false;
+                if (!Valid() || !mirror.Paste(text, model.Emulator.BracketedPaste) || !await Flush()) return false;
                 await Task.Delay(ContextCommand.EnterDelay, cancellation);
-                return Valid() && mirror.SendText("\r");
+                return Valid() && mirror.SendText("\r") && await Flush();
             }
-            finally { if (cancellation.IsCancellationRequested || !Valid()) mirror.CancelPending(); }
+            finally { mirror.CancelPending(); }
         }
         var index = Tabs.IndexOf(row) + 1;
         var name = row.Parent is { } parent ? $"{parent.Name} › {row.Name}" : row.Name;

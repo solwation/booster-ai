@@ -4,11 +4,24 @@ namespace BoosterAI;
 public partial class SettingsWindow
 {
     private readonly CancellationTokenSource _voicePreparationCancel = new();
+    private readonly List<Task> _voiceSettingsTasks = [];
     private void ConfigureVoiceSettings()
     {
-        VoiceTab.PropertyChanged += (_, e) => { if (e.Property == Avalonia.Controls.TabItem.IsSelectedProperty && VoiceTab.IsSelected) _vm.RefreshVoiceDevices(); };
-        Closed += (_, _) => _voicePreparationCancel.Cancel();
+        VoiceTab.PropertyChanged += (_, e) => { if (e.Property == Avalonia.Controls.TabItem.IsSelectedProperty && VoiceTab.IsSelected) _ = RefreshVoiceDevicesAsync(); };
+        Closed += async (_, _) =>
+        {
+            _voicePreparationCancel.Cancel();
+            await Task.WhenAll(_voiceSettingsTasks);
+            _voicePreparationCancel.Dispose();
+        };
     }
-    private async void OnPrepareVoice(object? sender, RoutedEventArgs e) => await _vm.PrepareVoiceAsync(_voicePreparationCancel.Token);
-    private void OnRefreshVoiceDevices(object? sender, RoutedEventArgs e) => _vm.RefreshVoiceDevices();
+    internal Task RefreshVoiceDevicesAsync()
+    {
+        var task = _vm.RefreshVoiceDevicesAsync(_voicePreparationCancel.Token); _voiceSettingsTasks.Add(task); return task;
+    }
+    private async void OnPrepareVoice(object? sender, RoutedEventArgs e)
+    {
+        var task = _vm.PrepareVoiceAsync(_voicePreparationCancel.Token); _voiceSettingsTasks.Add(task); await task;
+    }
+    private void OnRefreshVoiceDevices(object? sender, RoutedEventArgs e) => _ = RefreshVoiceDevicesAsync();
 }

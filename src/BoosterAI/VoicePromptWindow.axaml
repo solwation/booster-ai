@@ -8,7 +8,7 @@
     </StackPanel>
     <StackPanel Grid.Row="1" Spacing="5">
       <TextBlock Text="{local:T voice.recipient}" Classes="label" />
-      <ComboBox ItemsSource="{Binding Recipients}" SelectedItem="{Binding Recipient}" HorizontalAlignment="Stretch" AutomationProperties.Name="{local:T voice.recipient}">
+      <ComboBox DropDownOpened="OnRecipientsOpened" IsEnabled="{Binding CanSelectRecipient}" ItemsSource="{Binding Recipients}" SelectedItem="{Binding Recipient}" HorizontalAlignment="Stretch" AutomationProperties.Name="{local:T voice.recipient}">
         <ComboBox.ItemTemplate><DataTemplate x:DataType="local:VoiceRecipient"><TextBlock Text="{Binding Name}" /></DataTemplate></ComboBox.ItemTemplate>
       </ComboBox>
       <TextBlock Text="{Binding RecipientWarning}" Classes="error caption" TextWrapping="Wrap" />
@@ -23,7 +23,7 @@
     <WrapPanel Grid.Row="4">
       <CheckBox Content="{local:T voice.autoRewrite}" IsChecked="{Binding AutoRewrite}" Margin="0,0,14,0" />
       <Button Content="{local:T voice.rewrite}" Click="OnRewrite" IsEnabled="{Binding CanRewrite}" Margin="0,0,8,0" />
-      <Button Content="ORIGINAL" Click="OnRestore" IsEnabled="{Binding CanRestore}" />
+      <Button Content="{local:T voice.original}" Click="OnRestore" IsEnabled="{Binding CanRestore}" />
     </WrapPanel>
     <StackPanel Grid.Row="5" Spacing="5">
       <TextBlock Text="{Binding Error}" IsVisible="{Binding HasError}" Classes="error" TextWrapping="Wrap" />
