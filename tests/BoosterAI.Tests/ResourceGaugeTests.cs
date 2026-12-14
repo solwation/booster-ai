@@ -132,7 +132,7 @@ public sealed class ResourceGaugeTests : IDisposable
     public void Gauges_show_the_raw_reading_and_the_range_of_the_last_five_minutes()
     {
         var tab = Tab();
-        var start = new DateTime(2026, 12, 14, 8, 0, 0, DateTimeKind.Utc);
+        var start = DateTime.UtcNow; // the view drops readings older than 30 minutes by the real clock
         void Poll(int seconds, double cpu, double gb, double? gpu) =>
             tab.ApplyResourcePoll(new(cpu, "dotnet", cpu, (long)(gb * (1L << 30)), gpu is { } g ? new GpuReading(g, false) : null), null, start.AddSeconds(seconds), start.AddSeconds(seconds));
         Poll(0, 4.0, 5, null); // older than five minutes at the end: not in the range
