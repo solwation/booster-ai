@@ -199,8 +199,8 @@ public sealed class TerminalViewStatusDotTests : IDisposable
                     var context = At("MoreButton");
                     if (dot.Width < 16 || dot.Height < 16) problems.Add($"{layout}: dot clipped to {dot.Size}");
                     if (dot.Right > stripe.Left) problems.Add($"{layout}: dot {dot} overlaps stripe {stripe}");
-                    if (Math.Abs(stripe.Center.Y - agent.Center.Y) < 10 && stripe.Right > agent.Left) problems.Add($"{layout}: stripe overlaps agent");
-                    if (Math.Abs(agent.Center.Y - context.Center.Y) < 10 && agent.Right > context.Left) problems.Add($"{layout}: agent overlaps the ⋮ button");
+                    if (stripe.Right > agent.Left) problems.Add($"{layout}: stripe overlaps agent");
+                    if (agent.Right > context.Left) problems.Add($"{layout}: agent overlaps the ⋮ button");
                     if (Math.Abs(dot.Center.Y - stripe.Center.Y) > 1) problems.Add($"{layout}: dot not centred on the stripe ({dot.Center.Y} vs {stripe.Center.Y})");
                     var frame = header;
                     var frameLeft = frame.TranslatePoint(default, window)!.Value.X;

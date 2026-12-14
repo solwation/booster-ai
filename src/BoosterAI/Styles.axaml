@@ -1544,7 +1544,9 @@
     <Setter Property="Foreground" Value="{DynamicResource LinkBrush}" />
     <Setter Property="FontWeight" Value="SemiBold" />
   </Style>
-  <!-- Compact terminal panes move selectors and quota to a second header row instead of hiding usage. -->
+  <Style Selector="Border.terminal-pane.narrow Panel.pane-usage-slot">
+    <Setter Property="IsVisible" Value="False" />
+  </Style>
 
   <!-- #405: terminal view keyboard shortcuts flyout (F1 / ? button): subtle keycap pills in both themes. -->
   <Style Selector="FlyoutPresenter.shortcuts-flyout">

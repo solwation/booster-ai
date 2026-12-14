@@ -11,6 +11,7 @@
     <TextBlock Classes="title" TextWrapping="Wrap" Text="{Binding Heading}" />
     <TextBlock TextWrapping="Wrap" LineHeight="21" Text="{Binding Body}" />
     <TextBlock Classes="muted" TextWrapping="Wrap" LineHeight="20" Text="{Binding Detail}" />
+    <CheckBox Content="{local:T handoff.check}" IsChecked="{Binding SendContext}" IsVisible="{Binding ShowContext}" />
     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="10" Margin="0,6,0,0">
       <Button x:Name="CancelRestart" Content="{local:T cancel}" Click="OnCancel" IsCancel="True" Padding="18,8" />
       <Button Content="{local:T restartConfirm.now}" Click="OnNow" Padding="18,8" />

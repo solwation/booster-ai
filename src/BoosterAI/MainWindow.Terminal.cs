@@ -115,6 +115,7 @@ public partial class MainWindow
         TerminalPage.PaneTabsRefreshRequested += RefreshTerminalTabPickers;
         TerminalPage.StepRequested += StepTerminalView;
         TerminalPage.ChangeRequested += OnTerminalChangeRequested;
+        TerminalPage.PickerRequested += tab => _ = OpenAgentModelPickerAsync(tab, TerminalPage.FocusedPaneView?.FindControl<Button>("AgentButton"));
         TerminalPage.RestartRequested += OnTerminalRestartRequested;
         TerminalPage.TurnOffRequested += OnTerminalTurnOffRequested;
         TerminalPage.OpenInTerminalRequested += OpenInWindowsTerminal;

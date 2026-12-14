@@ -276,7 +276,7 @@ public sealed class TerminalViewRestartButtonTests : IDisposable
                 var model = tab.Models.First(m => m != tab.Model);
                 if (fromModelMenu)
                 {
-                    PointerClick(pane.FindControl<Button>("ModelButton")!);
+                    PointerClick(pane.FindControl<Button>("AgentButton")!);
                     var list = pane.FindControl<ListBox>("ModelList")!;
                     PointerClick(Assert.IsType<ListBoxItem>(list.ContainerFromItem(model)));
                 }

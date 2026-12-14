@@ -128,6 +128,7 @@ public sealed partial class TabViewModel : Observable
             if (e.PropertyName is nameof(Name) or nameof(Llm) or nameof(StatusText) or nameof(Account)) Raise(nameof(PeekHeader));
             if (e.PropertyName is nameof(Llm) or nameof(Model) or nameof(Account) or nameof(SelectedAgentChoice) or nameof(AccountLabel))
             {
+                Raise(nameof(AgentModelChoiceText));
                 Raise(nameof(PeekAgentName));
                 Raise(nameof(PeekAccountText));
                 Raise(nameof(PeekHasAccount));

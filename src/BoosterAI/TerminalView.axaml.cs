@@ -103,6 +103,7 @@ public partial class TerminalView : UserControl
     /// the owner restarts it as the row's restart button does (<c>MainWindow.RestartTabAsync</c>), then gives the keyboard back.
     /// </summary>
     internal event Action<TabViewModel>? ChangeRequested;
+    internal event Action<TabViewModel>? PickerRequested;
     /// <summary>The header's ↻ restart button was clicked (#411): runs <c>MainWindow.RestartTabAsync</c> (restart, reload or cancel pending wait).</summary>
     internal event Action<TabViewModel>? RestartRequested;
     /// <summary>#433: the ⋮ menu's Stäng av, handled as an untick of the tab's checkbox on the main page.</summary>
@@ -300,6 +301,7 @@ public partial class TerminalView : UserControl
             pane.ClearRequested += p => PaneClearRequested?.Invoke(p.PaneIndex);
             pane.StartInactiveRequested += (p, tab) => PaneStartInactiveRequested?.Invoke(p.PaneIndex, tab);
             pane.TabsRefreshRequested += _ => PaneTabsRefreshRequested?.Invoke();
+            pane.PickerRequested += (_, tab) => PickerRequested?.Invoke(tab);
             pane.ChangeRequested += (_, tab) => ChangeRequested?.Invoke(tab);
             pane.RestartRequested += (_, tab) => RestartRequested?.Invoke(tab);
             pane.TurnOffRequested += (_, tab) => TurnOffRequested?.Invoke(tab);

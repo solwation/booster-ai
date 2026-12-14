@@ -25,6 +25,16 @@ public partial class ConfirmRestartWindow : ZoomableWindow
         InitializeDialog();
     }
 
+    internal ConfirmRestartWindow(TabViewModel tab, TabConfig next, bool askContext)
+    {
+        CanWait = tab.Activity is Activity.Busy or Activity.Working && !StartCommands.RunsOnce(tab.LaunchedAs);
+        Heading = Loc.Format("picker.restart.heading", tab.Name.Trim());
+        Body = Loc.Get(tab.Activity == Activity.Idle ? "picker.restart.idle" : CanWait ? "restartConfirm.busy" : "restartConfirm.unknown");
+        Detail = Loc.Format("picker.draft", Loc.Display("llm", next.Llm) + (next.Account.Length > 0 ? " · " + (Accounts.Find(tab.Owner.AccountsFor(next.Llm), next.Llm, next.Account)?.Name ?? next.Account) : ""), next.Model);
+        ShowContext = askContext;
+        InitializeDialog();
+    }
+
     /// <summary>One question for several busy changed tabs ("Restart all"); waiting is offered when each can wait.</summary>
     public ConfirmRestartWindow(IReadOnlyList<TabViewModel> tabs)
     {
@@ -46,6 +56,8 @@ public partial class ConfirmRestartWindow : ZoomableWindow
     public string Body { get; }
     public string Detail { get; }
     public bool CanWait { get; }
+    public bool ShowContext { get; }
+    public bool SendContext { get; set; } = true;
 
     private void OnNow(object? sender, RoutedEventArgs e) => Close(RestartChoice.Now);
     private void OnWhenIdle(object? sender, RoutedEventArgs e) => Close(RestartChoice.WhenIdle);

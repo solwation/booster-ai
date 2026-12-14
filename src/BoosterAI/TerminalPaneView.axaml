@@ -10,7 +10,7 @@
     <Grid RowDefinitions="Auto,*,Auto">
       <Border Grid.Row="0" Classes="pane-header">
         <StackPanel Spacing="3">
-          <Grid x:Name="HeaderGrid" ColumnDefinitions="Auto,Auto,*,Auto,Auto,Auto,Auto,Auto" RowDefinitions="Auto,Auto">
+          <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto,Auto,Auto,Auto">
             <!-- #432: the shown tab's status dot with its working arc (CPU blue, memory orange, GPU purple, #322, #335), far left, as at the
                  tab's row in the main window: the same StatusDotView, readings, accessible name and status tooltip. Hidden in an empty pane.
                  #482: a click, Enter or Space opens the same usage detail page with resource history as the main page's status does. -->
@@ -55,70 +55,24 @@
               </ComboBox.ItemTemplate>
             </ComboBox>
 
-            <!-- Separate selectors share the same row and account-specific quota as the main page. Compact panes put this strip on a second header line. -->
-            <Grid x:Name="ChoiceControls" Grid.Column="3" ColumnDefinitions="Auto,Auto,Auto" VerticalAlignment="Center">
-            <Button x:Name="AgentButton" Grid.Column="0" Classes="agent-info pane-agent quiet" Margin="0,0,8,0"
-                    ToolTip.Tip="{local:T terminal.agent.tip}" AutomationProperties.Name="{Binding AgentChoiceText, FallbackValue=''}">
+            <!-- Compact quiet agent / account / model dropdown button (#407: frame and chevron appear on hover, focus or while open). -->
+            <Button x:Name="AgentButton" Click="OnAgentPicker" Grid.Column="3" Classes="agent-info pane-agent quiet" Margin="0,0,6,0"
+                    ToolTip.Tip="{local:T terminal.agent.tip}" AutomationProperties.Name="{Binding AgentModelText, FallbackValue=''}">
               <StackPanel Orientation="Horizontal" Spacing="4">
                 <local:AgentIcon x:Name="AgentIconView" Cli="{Binding Tab.Llm, FallbackValue=''}" Width="14" Height="14" VerticalAlignment="Center"
                                  AutomationProperties.Name="{Binding AgentName, FallbackValue=''}" />
-                <TextBlock x:Name="AgentNameText" Classes="caption detail-value" Text="{Binding AgentName, FallbackValue=''}" MaxWidth="90"
-                           TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
                 <Border x:Name="AccountPill" Classes="account-pill" IsVisible="{Binding HasAccountText, FallbackValue=False}" ToolTip.Tip="{Binding AccountTip}">
                   <TextBlock x:Name="AccountTextBlock" Classes="caption" Text="{Binding AccountText, FallbackValue=''}" />
                 </Border>
+                <TextBlock x:Name="ModelTextBlock" Classes="caption detail-value" Text="{Binding ModelText, FallbackValue=''}" MaxWidth="136"
+                           TextTrimming="CharacterEllipsis" VerticalAlignment="Center" IsVisible="{Binding HasModel, FallbackValue=False}" />
+                <TextBlock x:Name="AgentNameText" Classes="caption detail-value" Text="{Binding AgentName, FallbackValue=''}" MaxWidth="100"
+                           TextTrimming="CharacterEllipsis" VerticalAlignment="Center" IsVisible="{Binding !HasModel, FallbackValue=False}" />
                 <Path x:Name="AgentChevron" Classes="agent-chevron" Data="M3,6 L8,11 L13,6" Width="9" Height="9" Stretch="Uniform" StrokeThickness="1.5" StrokeLineCap="Round" StrokeJoin="Round"
                       Stroke="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
               </StackPanel>
-              <Button.Flyout>
-                <Flyout Placement="BottomEdgeAlignedLeft" Opening="OnAgentMenuOpening" Opened="OnAgentMenuOpened" Closed="OnAgentMenuClosed">
-                  <StackPanel x:Name="AgentMenuPanel" Spacing="6" MinWidth="560" MaxWidth="600">
-                    <TextBlock Classes="muted caption" Text="{local:T col.llm}" />
-                    <ListBox x:Name="AgentList" ItemsSource="{Binding Tab.AgentChoices}" SelectedItem="{Binding Tab.SelectedAgentChoice, Mode=OneWay}" Classes="agent-menu" AutomationProperties.Name="{local:T col.llm}" MaxHeight="520">
-                      <ListBox.ItemsPanel><ItemsPanelTemplate><StackPanel /></ItemsPanelTemplate></ListBox.ItemsPanel>
-                      <ListBox.ItemTemplate><DataTemplate x:DataType="local:AgentChoice"><local:AgentRosterEntryView /></DataTemplate></ListBox.ItemTemplate>
-                    </ListBox>
-                  </StackPanel>
-                </Flyout>
-              </Button.Flyout>
-            </Button>
 
-            <Button x:Name="ModelButton" Grid.Column="1" Classes="agent-info pane-agent quiet" Margin="0,0,8,0"
-                    ToolTip.Tip="{local:T terminal.model.tip}" AutomationProperties.Name="{Binding ModelText, FallbackValue=''}" IsEnabled="{Binding Tab.IsAi, FallbackValue=False}">
-              <StackPanel Orientation="Horizontal" Spacing="5">
-                <TextBlock x:Name="ModelTextBlock" Classes="caption detail-value" Text="{Binding ModelText, FallbackValue=''}" MaxWidth="146" TextTrimming="CharacterEllipsis" />
-                <Path Classes="agent-chevron" Data="M3,6 L8,11 L13,6" Width="9" Height="9" Stretch="Uniform" StrokeThickness="1.5" StrokeLineCap="Round" StrokeJoin="Round"
-                      Stroke="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
-              </StackPanel>
-              <Button.Flyout>
-                <Flyout Placement="BottomEdgeAlignedLeft" Opening="OnModelMenuOpening" Opened="OnModelMenuOpened" Closed="OnModelMenuClosed">
-                  <StackPanel x:Name="ModelMenuPanel" Spacing="8" MinWidth="280" MaxWidth="420">
-                    <TextBlock Classes="muted caption" Text="{local:T col.model}" />
-                    <ListBox x:Name="ModelList" Classes="agent-menu" MaxHeight="320" AutomationProperties.Name="{local:T col.model}" />
-                    <TextBlock Text="{local:T terminal.model.custom}" Classes="muted caption" />
-                    <TextBox x:Name="CustomModel" Watermark="{local:T terminal.model.custom}" KeyDown="OnCustomModelKey" TextChanged="OnCustomModelChanged" AutomationProperties.Name="{local:T terminal.model.custom}" />
-                    <Button x:Name="ApplyModel" Content="{local:T terminal.model.apply}" Click="OnApplyModel" HorizontalAlignment="Right" />
-                  </StackPanel>
-                </Flyout>
-              </Button.Flyout>
             </Button>
-            <Panel x:Name="UsageSlot" Grid.Column="2" Classes="pane-usage-slot">
-              <local:StatusPeekButton x:Name="UsageCell" x:DataType="local:TabViewModel" DataContext="{Binding Tab}" Classes="status-peek usage-cell terminal-usage"
-                      Width="96" Margin="4,-3,-2,-3" VerticalAlignment="Center" Cursor="Hand" Click="OnUsagePeek"
-                      IsVisible="{Binding HasUsageMeters, FallbackValue=False}"
-                      AutomationProperties.Name="{Binding SelectedAgentChoice.MeterName, FallbackValue=''}"
-                      AutomationProperties.HelpText="{local:T usage.cell.help}"
-                      ToolTip.ToolTipOpening="OnUsageTipOpening">
-                <ToolTip.Tip>
-                  <ToolTip Classes="output"><local:StatusPeekView Part="Usage" /></ToolTip>
-                </ToolTip.Tip>
-                <local:QuotaMetersView />
-              </local:StatusPeekButton>
-              <TextBlock x:Name="QuotaNote" x:DataType="local:TabViewModel" DataContext="{Binding Tab}" Text="{Binding SelectedAgentChoice.RosterNote, FallbackValue=''}"
-                         IsVisible="{Binding SelectedAgentChoice.HasRosterNote, FallbackValue=False}" ToolTip.Tip="{Binding SelectedAgentChoice.LimitNoteTip}"
-                         Classes="muted caption" TextWrapping="Wrap" MaxWidth="115" VerticalAlignment="Center" />
-            </Panel>
-            </Grid>
 
             <ComboBox x:Name="ShellSwitch" Grid.Column="3" Classes="pane-tab-switch quiet" Margin="0,0,6,0"
                       IsVisible="{Binding IsShell, FallbackValue=False}" SelectionChanged="OnShellPicked"
@@ -136,6 +90,21 @@
               <Path Data="{StaticResource RestartIcon}" />
             </Button>
 
+            <!-- Mini usage meters with StatusPeekView tooltip on hover; hidden cleanly when narrow or without known meters.
+                 #482: a click, Enter or Space opens the usage detail page at its quota part, as the main page's usage column does. -->
+            <Panel x:Name="UsageSlot" Grid.Column="5" Classes="pane-usage-slot">
+              <local:StatusPeekButton x:Name="UsageCell" x:DataType="local:TabViewModel" DataContext="{Binding Tab}" Classes="status-peek usage-cell terminal-usage"
+                      Width="96" Margin="4,-3,-2,-3" VerticalAlignment="Center" Cursor="Hand" Click="OnUsagePeek"
+                      IsVisible="{Binding HasUsageMeters, FallbackValue=False}"
+                      AutomationProperties.Name="{Binding SelectedAgentChoice.MeterName, FallbackValue=''}"
+                      AutomationProperties.HelpText="{local:T usage.cell.help}"
+                      ToolTip.ToolTipOpening="OnUsageTipOpening">
+                <ToolTip.Tip>
+                  <ToolTip Classes="output"><local:StatusPeekView Part="Usage" /></ToolTip>
+                </ToolTip.Tip>
+                <local:QuotaMetersView />
+              </local:StatusPeekButton>
+            </Panel>
             <!-- #433: ⋮ More actions, far right of the header: a menu with Rensa and Sammanfatta (#390, #398, #422; same rules, tooltips and
                  wait-until-idle question as the former segmented control) and Stäng av. Enter, Space or Alt+Down opens it, arrows move, Esc closes it. -->
             <Button x:Name="MoreButton" Grid.Column="6" Margin="6,0,0,0" Classes="icon terminal-more pane-more" Classes.waiting="{Binding HasContextWaiting, FallbackValue=False}" VerticalAlignment="Center"

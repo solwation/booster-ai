@@ -303,8 +303,7 @@
       <TextBlock Grid.Column="3" Classes="colhead" Text="{local:T col.project}" />
       <TextBlock Grid.Column="4" Classes="colhead" Text="{local:T col.status}" />
       <TextBlock Grid.Column="5" Classes="colhead" Text="{local:T col.usage}" />
-      <TextBlock Grid.Column="6" Classes="colhead" Text="{local:T col.llm}" />
-      <TextBlock Grid.Column="7" Classes="colhead" Text="{local:T col.model}" />
+      <TextBlock Grid.Column="6" Grid.ColumnSpan="2" Classes="colhead" Text="{local:T picker.field}" />
       <TextBlock Grid.Column="8" Classes="colhead" Text="{local:T col.orkester}" IsVisible="{Binding ShowOrchestraColumn}" />
     </Grid>
 
@@ -491,61 +490,15 @@
                     <local:QuotaMetersView />
                   </local:StatusPeekButton>
 
-                  <!-- Agent and account in one choice (#194): an agent with accounts besides its default one lists one entry per
-                       account, each with the account as a small label after the agent; the others show only the agent. -->
-                  <!-- #221: hovering anywhere over the closed box previews the same status popup as the status column. Its usage meters moved to
-                       the status column (#309), now the usage column (#330), so the closed box holds only the agent, its account and the limit marker, centred. -->
-                  <Panel Grid.Column="6" Margin="0,0,12,0" VerticalAlignment="Center" Opacity="{Binding RowOpacity}"
-                         ToolTip.ToolTipOpening="OnStatusTipOpening">
-                    <ToolTip.Tip>
-                      <ToolTip Classes="output"><local:StatusPeekView Part="Usage" /></ToolTip>
-                    </ToolTip.Tip>
-                    <!-- #326: the open list is a roster: one wider entry per agent and account, grouped per agent, with each quota window, credits,
-                         login and tabs; #327: only installed agents, without a descriptive line, and a divider between agents. Its panel is a plain StackPanel: the default VirtualizingStackPanel measured the
-                         first entry, estimated the rest from it and corrected the estimate in the following layout passes, and each pass resized
-                         the open popup, so it visibly shrank to its final size. The closed box keeps its compact look (SelectionBoxItemTemplate). -->
-                    <ComboBox Classes="field quiet agent-choice" ItemsSource="{Binding AgentChoices}" SelectedItem="{Binding SelectedAgentChoice}"
-                              MaxDropDownHeight="600" AutomationProperties.Name="{Binding SelectedAgentChoice.Name}">
-                      <ComboBox.ItemsPanel>
-                        <ItemsPanelTemplate><StackPanel /></ItemsPanelTemplate>
-                      </ComboBox.ItemsPanel>
-                      <ComboBox.SelectionBoxItemTemplate>
-                        <DataTemplate x:DataType="local:AgentChoice">
-                          <!-- A CLI missing where the tabs run gets a warning marker after its name, not a text suffix (#152). -->
-                          <Grid ColumnDefinitions="Auto,Auto,Auto,*,Auto" AutomationProperties.Name="{Binding Name}">
-                            <local:AgentIcon Grid.Column="0" Cli="{Binding Llm}" Width="16" Height="16" />
-                            <TextBlock Grid.Column="1" Text="{Binding AgentName}" VerticalAlignment="Center" Margin="6,0,0,0" />
-                            <Border Grid.Column="2" Background="Transparent" VerticalAlignment="Center" Margin="6,0,0,0"
-                                    IsVisible="{Binding Llm, Converter={x:Static local:Converters.LlmMissing}}"
-                                    ToolTip.Tip="{Binding Llm, Converter={x:Static local:Converters.LlmMissingName}}"
-                                    AutomationProperties.Name="{Binding Llm, Converter={x:Static local:Converters.LlmMissingName}}">
-                              <Path Classes="missing" Data="{StaticResource WarningIcon}" />
-                            </Border>
-                            <!-- #300: the slot carries the compact-layout hiding (a style cannot override the pill's own IsVisible binding). -->
-                            <Panel Grid.Column="3" Classes="account-slot">
-                              <Border Classes="account-pill" Margin="4,0,0,0" IsVisible="{Binding ShowAccount}" ToolTip.Tip="{Binding Tip}">
-                                <TextBlock Classes="caption" Text="{Binding AccountName}" />
-                              </Border>
-                            </Panel>
-                            <!-- Plan limit (#200): the closed box shows only a small warning marker from 80 %, so the row stays calm. -->
-                            <Panel Grid.Column="4" Classes="limit-closed" Margin="4,0,0,0" VerticalAlignment="Center">
-                              <Border Background="Transparent" IsVisible="{Binding LimitWarn}" ToolTip.Tip="{Binding LimitTip}" AutomationProperties.Name="{Binding LimitName}">
-                                <Path Classes="missing" Width="11" Height="11" Data="{StaticResource WarningIcon}" />
-                              </Border>
-                            </Panel>
-                          </Grid>
-                        </DataTemplate>
-                      </ComboBox.SelectionBoxItemTemplate>
-                      <ComboBox.ItemTemplate>
-                        <DataTemplate x:DataType="local:AgentChoice">
-                          <local:AgentRosterEntryView />
-                        </DataTemplate>
-                      </ComboBox.ItemTemplate>
-                    </ComboBox>
-                  </Panel>
-                  <ComboBox Grid.Column="7" Classes="field quiet" IsEditable="True" ItemsSource="{Binding Models}"
-                            Text="{Binding Model}" IsEnabled="{Binding IsAi}" Opacity="{Binding RowOpacity}"
-                            Margin="0,0,12,0" ToolTip.Tip="{local:T model.tip}" />
+                  <Button Grid.Column="6" Grid.ColumnSpan="2" Classes="field quiet agent-model-choice" Click="OnAgentModelPicker"
+                          HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Margin="0,0,12,0" Opacity="{Binding RowOpacity}"
+                          ToolTip.Tip="{local:T picker.open}" AutomationProperties.Name="{Binding AgentModelChoiceText}">
+                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+                      <local:AgentIcon Cli="{Binding Llm}" Width="16" Height="16" VerticalAlignment="Center" />
+                      <TextBlock Grid.Column="1" Text="{Binding AgentModelChoiceText}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                      <Path Grid.Column="2" Data="M3,6 L8,11 L13,6" Width="9" Height="9" Stretch="Uniform" StrokeThickness="1.5" Stroke="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
+                    </Grid>
+                  </Button>
 
                   <!-- The start command (#255): no command, /orkester at the top, then the commands found for the agent and folder,
                        grouped by source. Without the orchestra the list offers its install and Read more (#267). -->

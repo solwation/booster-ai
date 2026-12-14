@@ -1,0 +1,140 @@
+using System.ComponentModel;
+
+namespace BoosterAI;
+
+internal sealed record AgentModelSelection(string Agent, string Account, string Model);
+internal sealed record PickerAgent(AgentChoice Choice, bool IsCurrent)
+{
+    public string Name => Choice.Name;
+}
+internal sealed record PickerModel(string Id, bool IsCurrent);
+internal sealed record PickerRestartAnswer(RestartChoice Choice, bool? SendContext);
+
+/// <summary>One draft for one exact tab/session generation. Browsing never mutates the tab.</summary>
+internal sealed class AgentModelPickerViewModel : Observable, IDisposable
+{
+    internal readonly TabViewModel Tab;
+    private readonly MainViewModel _owner;
+    private readonly TabSession? _session;
+    private readonly string? _track;
+    private readonly long? _cliStart;
+    private readonly bool _alive, _pending;
+    private readonly AgentModelSelection _original;
+    private PickerAgent? _agent;
+    private string _model;
+    private bool _busy, _applied, _disposed, _refreshing;
+    private string _error = "";
+    private readonly Dictionary<(string, string), string> _draftModels = [];
+
+    internal AgentModelPickerViewModel(TabViewModel tab)
+    {
+        Tab = tab; _owner = tab.Owner; _session = tab.Session; _track = tab.TrackId; _cliStart = tab.CliStartAt;
+        _alive = tab.IsAlive; _pending = tab.PendingRestart; _original = new(tab.Llm, tab.Account, tab.Model); _model = tab.Model;
+        RefreshChoices(); tab.PropertyChanged += OnTabChanged;
+    }
+    public string Heading => Loc.Format("picker.heading", Tab.Name);
+    public string CurrentText => Loc.Format("picker.current", Loc.Display("llm", _original.Agent), _original.Model);
+    public IReadOnlyList<PickerAgent> Agents { get; private set; } = [];
+    public PickerAgent? Agent
+    {
+        get => _agent;
+        set
+        {
+            if (value is null || _refreshing || _agent == value) return;
+            if (_agent is { } old) _draftModels[(old.Choice.Llm, old.Choice.AccountId)] = _model;
+            _agent = value;
+            _model = _draftModels.GetValueOrDefault((value.Choice.Llm, value.Choice.AccountId))
+                ?? Tab.PickerRememberedModel(value.Choice.Llm, value.Choice.AccountId);
+            Raise(nameof(Agent)); Raise(nameof(Models)); Raise(nameof(Model)); Raise(nameof(SelectedModel)); Raise(nameof(IsAi)); Changed();
+        }
+    }
+    public bool IsAi => Agent?.Choice.Llm != Catalog.ShellOnly;
+    public IReadOnlyList<PickerModel> Models => Catalog.ModelsFor(Agent?.Choice.Llm ?? _original.Agent)
+        .Select(id => new PickerModel(id, Agent?.Choice.Llm == _original.Agent && Agent?.Choice.AccountId == _original.Account && id == _original.Model)).ToList();
+    public PickerModel? SelectedModel { get => Models.FirstOrDefault(m => m.Id == _model); set { if (value is not null) Model = value.Id; } }
+    public string Model { get => _model; set { if (Set(ref _model, value ?? "")) { Raise(nameof(SelectedModel)); Changed(); } } }
+    public AgentModelSelection Selection => new(Agent?.Choice.Llm ?? _original.Agent, Agent?.Choice.AccountId ?? _original.Account, IsAi ? Model.Trim() : Catalog.StandardModel);
+    public bool Busy { get => _busy; private set { Set(ref _busy, value); Changed(); } }
+    public bool CanApply => !Busy && !_applied && IsCurrent && Agent is not null && (!IsAi || Catalog.IsSafeModel(Model.Trim())) && AccountExists;
+    public bool IsCurrent => !_disposed && _owner.Tabs.Contains(Tab) && !_owner.IsClosingAll && !Tab.IsClosing && !Tab.Restarting
+        && Tab.Session == _session && Tab.TrackId == _track && Tab.CliStartAt == _cliStart && Tab.IsAlive == _alive
+        && Tab.PendingRestart == _pending && new AgentModelSelection(Tab.Llm, Tab.Account, Tab.Model) == _original && CurrentLog();
+    private bool CurrentLog()
+    {
+        if (_session is null || _track is null || !_alive) return true;
+        return _session.ReadLog(_track) is { Exited: false } log && log.CliStartAt == _cliStart;
+    }
+    private bool AccountExists => Selection.Account.Length == 0 || !string.IsNullOrWhiteSpace(_owner.AccountDirectory(Selection.Agent, Selection.Account));
+    public string Error => !IsCurrent ? Loc.Get("picker.stale") : _error;
+    public bool HasError => Error.Length > 0;
+    public string DraftText => Loc.Format("picker.draft", Agent?.Name ?? "", IsAi ? Model : Loc.Get("picker.noModel"));
+    private void Changed() { foreach (var name in new[] { nameof(CanApply), nameof(Error), nameof(HasError), nameof(DraftText) }) Raise(name); }
+    private void OnTabChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(TabViewModel.AgentChoices)) RefreshChoices();
+        Changed();
+    }
+    public void RefreshValidity() => Changed();
+    private void RefreshChoices()
+    {
+        var selected = _agent?.Choice;
+        _refreshing = true;
+        try
+        {
+            Agents = Tab.AgentChoices.Select(a => new PickerAgent(a, a.Llm == _original.Agent && a.AccountId == _original.Account)).ToList();
+            _agent = Agents.FirstOrDefault(a => a.Choice.Llm == (selected?.Llm ?? _original.Agent) && a.Choice.AccountId == (selected?.AccountId ?? _original.Account));
+            Raise(nameof(Agents)); Raise(nameof(Agent));
+        }
+        finally { _refreshing = false; }
+    }
+    internal async Task<bool> ApplyAsync(Func<TabConfig, bool, Task<PickerRestartAnswer>> confirm, Action<TabViewModel>? restart = null)
+    {
+        if (!CanApply) return false;
+        var selection = Selection;
+        if (selection == _original) { _applied = true; return true; }
+        if (Tab.IsStarting) { _error = Loc.Get("picker.starting"); Changed(); return false; }
+        if (_alive && Tab.LaunchedAs?.Llm == Catalog.ShellOnly) { _error = Loc.Get("picker.shell"); Changed(); return false; }
+        var next = Tab.ToConfig(forLaunch: true); next.Llm = selection.Agent; next.Account = selection.Account; next.Model = selection.Model;
+        next.AccountDirectory = _owner.AccountDirectory(selection.Agent, selection.Account);
+        var validation = Launcher.Validate([next]);
+        if (validation.Length > 0) { _error = validation; Changed(); return false; }
+        Busy = true;
+        try
+        {
+            PickerRestartAnswer answer = new(RestartChoice.Cancel, null);
+            if (_alive)
+            {
+                var resumes = Tab.LaunchedAs is { } launched && Launcher.CanResume(launched, next) && !_owner.SharesConversationDirectory(Tab, launched.Llm);
+                var askContext = _owner.AsksSwitchHandoff && !resumes && Handoff.Applies(Tab.LaunchedAs, next);
+                answer = await confirm(next, askContext);
+                if (!IsCurrent || answer.Choice == RestartChoice.Cancel) return false;
+            }
+            if (!IsCurrent || !AccountExists) return false;
+            // Cancel an old automatic switch only after every approval, then apply one coherent manual choice.
+            if (Tab.PendingSwitch is not null) _owner.CancelSwitch(Tab);
+            Tab.ApplyPickerSelection(selection);
+            _applied = true;
+            Tab.SendContext = answer.SendContext;
+            Tab.PendingRestart = _alive && answer.Choice == RestartChoice.WhenIdle;
+            _owner.Save();
+            if (_alive && answer.Choice == RestartChoice.Now) (restart ?? (t => _owner.RestartChanged(t)))(Tab);
+            return true;
+        }
+        finally { Busy = false; }
+    }
+    public void Dispose() { if (_disposed) return; _disposed = true; Tab.PropertyChanged -= OnTabChanged; }
+}
+
+public sealed partial class TabViewModel
+{
+    internal string PickerRememberedModel(string agent, string account) => agent == Llm && account == Account ? Model
+        : RecalledModel(agent, account) ?? (Catalog.ModelsFor(agent).Contains(Model) ? Model : Catalog.StandardModel);
+    /// <summary>Every notification observes the final tuple; no transient default account/model can clear a queued restart.</summary>
+    internal void ApplyPickerSelection(AgentModelSelection choice)
+    {
+        RememberModel(); _llm = choice.Agent; _account = choice.Account; _model = choice.Model; RememberModel();
+        foreach (var name in new[] { nameof(Llm), nameof(Account), nameof(Model), nameof(Models), nameof(IsAi), nameof(CanOrkester), nameof(CanInstallOrkester) }) Raise(name);
+        AccountsChanged(); _owner.CheckCommands(this); StartCommandChanged(); _owner.OrchestraColumnChanged(); _owner.SetupRowsChanged(); ChoiceChanged();
+    }
+    public string AgentModelChoiceText => SelectedAgentChoice?.Name + (IsAi ? " · " + Model : "");
+}

@@ -1,7 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="using:BoosterAI"
              x:Class="BoosterAI.AgentRosterEntryView" x:DataType="local:AgentChoice">
   <!-- Shared account-specific quota, login and unknown states for the main page and terminal pane. -->
-                          <StackPanel Classes="roster-entry" Classes.group="{Binding GroupStart}" Classes.divided="{Binding Divider}"
+                          <StackPanel Width="NaN" Classes="roster-entry" Classes.group="{Binding GroupStart}" Classes.divided="{Binding Divider}"
                                       AutomationProperties.Name="{Binding RosterName}">
                             <!-- #327: a line between agents, so a further account clearly belongs to the agent above it. -->
                             <Border Classes="roster-divider" IsVisible="{Binding Divider}" />
