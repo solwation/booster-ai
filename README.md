@@ -48,6 +48,8 @@ Start your projects together and run AI agents in a shared workspace on Windows 
 
 Download from [Releases](https://github.com/solwation/booster-ai/releases/latest); everything is self-contained (no .NET runtime required).
 
+Optional local voice input needs Node.js 22+ and npm (in the selected WSL distribution on Windows). Prepare its speech model once in Settings → Voice.
+
 ### Windows 11
 
 1. Download `BoosterAI-Setup-<version>-win-x64.exe` from the [latest release](https://github.com/solwation/booster-ai/releases/latest) and run it. No administrator rights are needed.
