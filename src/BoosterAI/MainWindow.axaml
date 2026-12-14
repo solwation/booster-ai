@@ -40,7 +40,10 @@
           <TextBlock Text="{local:T hideUnchecked.button}" />
         </StackPanel>
       </ToggleButton>
-      <Button Grid.Column="4" Content="{local:T voice.button}" Click="OnVoice" Margin="10,0,0,0" Classes="main-action secondary" AutomationProperties.Name="{local:T voice.button}" />
+      <Button Grid.Column="4" Click="OnVoice" Margin="10,0,0,0" Padding="10,8" Classes="main-action secondary" AutomationProperties.Name="{local:T voice.button}" ToolTip.Tip="{local:T voice.button}" VerticalAlignment="Center">
+        <Path Data="{StaticResource MicrophoneIcon}" Width="16" Height="16" Stretch="None" StrokeThickness="1.5"
+              StrokeLineCap="Round" StrokeJoin="Round" Stroke="{DynamicResource TextBrush}" />
+      </Button>
       <Button x:Name="SettingsButton" Grid.Column="3" Classes="main-action secondary" Click="OnSettings" Padding="12,8" AutomationProperties.Name="{local:T settings.button}" VerticalAlignment="Center"
               ToolTip.Tip="{local:T settings.tip}">
         <StackPanel Orientation="Horizontal" Spacing="8">

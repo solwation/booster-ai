@@ -1,6 +1,9 @@
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Layout;
+using Avalonia.Markup.Xaml.MarkupExtensions;
+using Avalonia.Media;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 
@@ -30,9 +33,18 @@ public partial class MainWindow
         });
         Closing += (_, _) => _voiceWindow?.Close();
         Closed += (_, _) => { _voiceKeyHeld = false; _voiceWindow?.Close(); };
+        var microphone = new Avalonia.Controls.Shapes.Path
+        {
+            Data = this.FindResource("MicrophoneIcon") as Geometry,
+            Width = 16, Height = 16, Stretch = Stretch.None, StrokeThickness = 1.5,
+            StrokeLineCap = PenLineCap.Round, StrokeJoin = PenLineJoin.Round,
+        };
+        microphone[!Avalonia.Controls.Shapes.Shape.StrokeProperty] = new DynamicResourceExtension("TextBrush");
         TerminalPage.FindControl<StackPanel>("TopRightControls")?.Children.Insert(0, new Button
         {
-            Content = Loc.Get("voice.button"), Classes = { "main-action", "secondary" },
+            Content = microphone, Classes = { "main-action", "secondary" },
+            Padding = new Avalonia.Thickness(10, 8), VerticalAlignment = VerticalAlignment.Center,
+            [ToolTip.TipProperty] = Loc.Get("voice.button"),
             [Avalonia.Automation.AutomationProperties.NameProperty] = Loc.Get("voice.button")
         });
         if (TerminalPage.FindControl<StackPanel>("TopRightControls")?.Children.FirstOrDefault() is Button mic) mic.Click += OnVoice;
