@@ -1,11 +1,38 @@
-version: 0.103.1
-previous: v0.103.0
-sv: Boost fungerar efter byte av WSL-distribution även när den tidigare distributionen inte svarar.
-en: Boost works after switching WSL distributions even when the previous distribution no longer responds.
-feature: 544
-title.sv: Boost fungerar efter byte av WSL-distribution
-title.en: Boost works after switching WSL distributions
-howto.sv: Byt WSL-distribution i inställningarna och ge en flik en boost. Om den tidigare distributionen inte svarar går det att fortsätta när återtagandet av den gamla boosten har prövats.
-howto.en: Change the WSL distribution in Settings and give a tab a boost. If the previous distribution does not respond, you can continue once taking back its old boost has been attempted.
-docs: DETAILS.md#boost
-topic: boost
+version: 0.104.0
+previous: v0.103.1
+sv: Röstinmatning, gemensam Agent-/Modellväljare och WSL-felsökning. Rutväxling behåller övriga rutor.
+en: Local voice prompts, a shared agent/model picker, WSL recovery and pane switching that keeps other panes.
+feature: 546
+title.sv: Tala in en prompt och granska innan du skickar
+title.en: Dictate a prompt and review before sending
+howto.sv: Välj mikrofon och förbered talmodellen under Inställningar → Röst. Markera en flik eller ruta och håll F8, eller klicka på mikrofonen. Följ texten under inspelningen, redigera den och välj mottagare. Retur skickar, Escape slänger och Spela in igen börjar om. AI-rättning och automatisk sändning efter fem sekunder är separata tillval.
+howto.en: Select a microphone and prepare the speech model in Settings → Voice. Select a tab or pane and hold F8, or click the microphone. Watch the live transcript, edit it and choose a recipient. Enter sends, Escape discards, and Record again starts over. AI refinement and sending after five seconds are separate opt-in settings.
+image.sv: releases/0.104.0/voice-review-sv.png
+image.en: releases/0.104.0/voice-review-en.png
+docs: DETAILS.md#voice-prompts
+topic: voice-prompts
+feature: 547
+title.sv: Byt innehåll utan att tömma en annan ruta
+title.en: Cycle content without clearing another pane
+howto.sv: Använd Ctrl+Alt+vänster/höger i den aktiva rutan. Växlingen hoppar över flikar som redan visas i andra rutor och väljer bland övriga körande flikar, terminal och tom ruta.
+howto.en: Use Ctrl+Alt+Left/Right in the focused pane. Cycling skips tabs already visible in another pane and visits the other running tabs, a terminal and an empty pane.
+docs: DETAILS.md#terminal-view-in-boosterai
+topic: pane-content
+feature: 548
+title.sv: Välj Agent och Modell i samma fönster
+title.en: Choose Agent and Model in one window
+howto.sv: Klicka på Agent och Modell i huvudfönstret eller terminalrutan. Jämför konton och kvot, välj Modell och bekräfta valet. För en körande flik får du direkt frågan om att använda valet och starta om, med samma val för kontextöverföring. Att bläddra eller avbryta ändrar inte den körande fliken.
+howto.en: Click Agent and Model in the main window or a terminal pane. Compare accounts and quota, choose a model and confirm. A running tab immediately asks whether to apply the choice and restart, with the existing context handover options. Browsing or cancelling leaves the running tab unchanged.
+image.sv: releases/0.104.0/agent-picker-sv.png
+image.en: releases/0.104.0/agent-picker-en.png
+docs: DETAILS.md#the-agent-list
+topic: agent-model-picker
+feature: 549
+title.sv: Felsök WSL redan vid appstart
+title.en: Recover an unresponsive WSL at app startup
+howto.sv: Om appens startkontroll inte får svar från WSL visas omstart, nytt försök och diagnostik. Försök igen kontrollerar miljön utan att starta projekt. WSL startas om först efter din bekräftelse.
+howto.en: If the startup check cannot get a response from WSL, use restart, retry and diagnostic actions. Retry checks the environment without starting projects. WSL only restarts after your confirmation.
+image.sv: releases/0.104.0/wsl-startup-sv.png
+image.en: releases/0.104.0/wsl-startup-en.png
+docs: DETAILS.md#wsl-check-before-a-start
+topic: wsl-health

@@ -962,13 +962,13 @@
               </label>
               <label class="gallery-option">
                 <input type="radio" name="preview-workspace" value="terminal"
-                  data-src="terminal-cli.png?v=0.87.0" data-alt="Claude Code in BoosterAI&#x27;s embedded terminal with the More actions menu open"
+                  data-src="terminal-cli.png?v=0.104.0" data-alt="Claude Code in BoosterAI&#x27;s embedded terminal with the More actions menu open"
                   data-caption="Work in the embedded terminal and use its menu to clear or summarize a conversation.">
                 <span>Embedded terminal</span>
               </label>
               <label class="gallery-option">
                 <input type="radio" name="preview-workspace" value="layouts"
-                  data-src="terminal-layouts.png?v=0.90.0" data-alt="A two-by-two terminal layout showing four separate agent sessions"
+                  data-src="terminal-layouts.png?v=0.104.0" data-alt="A two-by-two terminal layout showing four separate agent sessions"
                   data-caption="Arrange multiple live sessions in one window and switch layouts as you work.">
                 <span>Multi-pane layouts</span>
               </label>
@@ -983,6 +983,12 @@
                   data-src="releases/0.104.0/voice-review-en.png?v=0.104.0" data-alt="Voice prompt popup with editable text, recipient selection and optional AI correction"
                   data-caption="Hold F8 to dictate locally, then edit the text and choose the receiving tab before sending.">
                 <span>Voice prompts</span>
+              </label>
+              <label class="gallery-option">
+                <input type="radio" name="preview-workspace" value="agent-picker"
+                  data-src="releases/0.104.0/agent-picker-en.png?v=0.104.0" data-alt="Shared Agent and Model picker with account quota cards and model choices"
+                  data-caption="Open the same picker from the dashboard or a terminal pane. Compare accounts, choose a model, then confirm whether to apply it and restart.">
+                <span>Agent and Model</span>
               </label>
               <label class="gallery-option">
                 <input type="radio" name="preview-workspace" value="light"
@@ -1132,8 +1138,8 @@
             <a class="detail-link" href="https://github.com/solwation/booster-ai/blob/main/docs/DETAILS.md#terminal-view-in-boosterai">Terminal guide</a>
           </div>
           <figure class="spotlight-shot">
-            <a href="terminal-cli.png?v=0.87.0" target="_blank" rel="noopener" aria-label="View the embedded CLI terminal view at full size">
-              <img src="terminal-cli.png?v=0.87.0" loading="lazy" alt="Claude Code shows a syntax-highlighted diff in the BoosterAI terminal">
+            <a href="terminal-cli.png?v=0.104.0" target="_blank" rel="noopener" aria-label="View the embedded CLI terminal view at full size">
+              <img src="terminal-cli.png?v=0.104.0" loading="lazy" alt="Claude Code shows a syntax-highlighted diff in the BoosterAI terminal">
             </a>
             <figcaption>A live Claude Code session. Click to enlarge.</figcaption>
           </figure>
@@ -1142,8 +1148,8 @@
         <!-- Spotlight 2: Multi-Pane Layouts -->
         <div class="spotlight-row reverse">
           <figure class="spotlight-shot">
-            <a href="terminal-layout-menu.png?v=0.90.0" target="_blank" rel="noopener" aria-label="View the multi-pane layout grid and layout selector at full size">
-              <img src="terminal-layout-menu.png?v=0.90.0" loading="lazy" alt="Four live sessions with the Layout menu open">
+            <a href="terminal-layout-menu.png?v=0.104.0" target="_blank" rel="noopener" aria-label="View the multi-pane layout grid and layout selector at full size">
+              <img src="terminal-layout-menu.png?v=0.104.0" loading="lazy" alt="Four live sessions with the Layout menu open">
             </a>
             <figcaption>Four agents in a 2&times;2 layout. Click to enlarge.</figcaption>
           </figure>
@@ -1190,8 +1196,8 @@
 
         <div class="bento-card">
           <h3>Models and context</h3>
-          <p>Choose a model per tab and carry context when switching agents. Set a context budget or explore local models with Ollama.</p>
-          <a class="detail-link" href="https://github.com/solwation/booster-ai/blob/main/docs/DETAILS.md#auto-compaction-budgets">Context settings</a>
+          <p>Open the same visual Agent and Model picker from the dashboard or a terminal pane. Compare accounts and quota, choose a model and confirm its restart directly. Carry context when switching agents.</p>
+          <a class="detail-link" href="https://github.com/solwation/booster-ai/blob/main/docs/DETAILS.md#the-agent-list">Agent and model picker</a>
         </div>
 
         <div class="bento-card">
@@ -1214,7 +1220,7 @@
 
         <div class="bento-card col-span-2">
           <h3>WSL on Windows</h3>
-          <p>Check WSL before starting, see memory use in Settings and track WSL and Linux package updates in one window.</p>
+          <p>If WSL does not answer during startup, retry, inspect diagnostics or confirm a restart. See memory use in Settings and track WSL and Linux package updates in one window.</p>
           <a class="detail-link" href="https://github.com/solwation/booster-ai/blob/main/docs/DETAILS.md#wsl-updates">WSL update guide</a>
         </div>
 
