@@ -1,4 +1,4 @@
-version: 0.102.0
+version: 0.102.1
 previous: v0.101.0
 sv: Maximera en ruta, tydligare mätare och tangentbordstips. Agenterna får veta hur mycket kvot de har kvar.
 en: Maximize a pane, clearer gauges and keyboard hints. The agents are told how much quota they have left.

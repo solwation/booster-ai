@@ -1,7 +1,7 @@
 {
   "releases": [
     {
-      "version": "0.102.0",
+      "version": "0.102.1",
       "date": "2026-12-14",
       "previous": "0.101.0",
       "summary": {
@@ -89,6 +89,7 @@
         }
       ],
       "changes": [
+        "Let the gauge range test follow the real clock, which the history is trimmed by (#534)",
         "Show keyboard shortcut hints on every page, beside the button that does the same (#537)",
         "Show the icon's bolt on the status dot of a boosted tab (#539)",
         "Let only one tab have a boost at a time and let the user move it (#538)",
