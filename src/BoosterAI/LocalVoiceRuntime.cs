@@ -1,0 +1,109 @@
+using System.Diagnostics;
+using System.Reflection;
+
+namespace BoosterAI;
+
+/// <summary>Explicit installation and host-native capture with a local-only, reusable ASR worker.</summary>
+internal sealed class LocalVoiceRuntime : IVoiceRuntime
+{
+    internal const string Revision = "1499d2d2f0c7ed545bd6f2eec85287cf8d8c8b38";
+    private const string PreparedVersion = Revision + ":transformers-4.3.2:1";
+    private static readonly SemaphoreSlim preparation = new(1, 1);
+    internal string DirectoryPath { get; }
+    public string ModelName => "KB-Whisper base (lokal, CPU)";
+    public bool IsPrepared
+    {
+        get
+        {
+            try
+            {
+                return File.ReadAllText(Path.Combine(DirectoryPath, "prepared")) == PreparedVersion
+                    && File.Exists(Path.Combine(DirectoryPath, "node_modules", "@huggingface", "transformers", "package.json"))
+                    && Directory.Exists(Path.Combine(DirectoryPath, "models", "KBLab", "kb-whisper-base", Revision));
+            }
+            catch (IOException) { return false; }
+            catch (UnauthorizedAccessException) { return false; }
+        }
+    }
+    internal LocalVoiceRuntime(string? directory = null) => DirectoryPath = directory ?? Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "BoosterAI", "voice", "v1");
+    public IReadOnlyList<VoiceInputDevice> GetInputDevices() => OperatingSystem.IsWindows()
+        ? VoiceAudioWindows.Devices() : VoiceAudioLinux.Devices();
+    public IVoiceCapture CreateCapture() => OperatingSystem.IsWindows() ? new VoiceAudioWindows() : new VoiceAudioLinux();
+    public IVoiceTranscriber CreateTranscriber(string wslDistro)
+    {
+        if (!IsPrepared) throw Error("voice.error.prepare");
+        Extract();
+        return new VoiceTranscriber(() => StartInfo(wslDistro, false));
+    }
+    public async Task PrepareAsync(string wslDistro, IProgress<string>? progress, CancellationToken cancellation)
+    {
+        await preparation.WaitAsync(cancellation).ConfigureAwait(false);
+        try
+        {
+            Directory.CreateDirectory(DirectoryPath);
+            File.Delete(Path.Combine(DirectoryPath, "prepared"));
+            Extract();
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
+            timeout.CancelAfter(TimeSpan.FromMinutes(15));
+            await using var process = new VoiceTranscriberProcess(StartInfo(wslDistro, true));
+            try
+            {
+                await process.StartAsync(timeout.Token).ConfigureAwait(false);
+                while (true)
+                {
+                    var reply = await process.ReadAsync(timeout.Token).ConfigureAwait(false);
+                    if (reply.Type == "prepared") break;
+                    if (reply.Type == "node") throw Error("voice.error.node");
+                    if (reply.Type != "progress") throw Error("voice.error.prepareFailed");
+                    progress?.Report(Loc.Get(reply.Text == "model" ? "voice.prepare.model" : "voice.prepare.dependencies"));
+                }
+                await process.WaitForExitAsync(timeout.Token).ConfigureAwait(false);
+                cancellation.ThrowIfCancellationRequested();
+                var marker = Path.Combine(DirectoryPath, "prepared.tmp");
+                await File.WriteAllTextAsync(marker, PreparedVersion, cancellation).ConfigureAwait(false);
+                File.Move(marker, Path.Combine(DirectoryPath, "prepared"), true);
+                progress?.Report(Loc.Get("voice.prepare.ready"));
+            }
+            catch (OperationCanceledException) when (!cancellation.IsCancellationRequested) { throw Error("voice.error.timeout"); }
+            catch (System.ComponentModel.Win32Exception) { throw Error("voice.error.node"); }
+        }
+        finally { preparation.Release(); }
+    }
+    internal void Extract()
+    {
+        Directory.CreateDirectory(DirectoryPath);
+        var assembly = typeof(LocalVoiceRuntime).Assembly;
+        foreach (var resource in new[] { "voice-model.mjs", "voice-worker.mjs", "voice-supervisor.mjs", "voice-package.json", "voice-package-lock.json" })
+        {
+            using var stream = assembly.GetManifestResourceStream(resource) ?? throw new InvalidOperationException(resource);
+            using var reader = new StreamReader(stream);
+            var content = reader.ReadToEnd();
+            var name = resource.StartsWith("voice-package", StringComparison.Ordinal) ? resource[6..] : resource;
+            var path = Path.Combine(DirectoryPath, name);
+            if (!File.Exists(path) || File.ReadAllText(path) != content) File.WriteAllText(path, content);
+        }
+    }
+    internal ProcessStartInfo StartInfo(string distro, bool prepare)
+    {
+        var windows = OperatingSystem.IsWindows();
+        return BuildStartInfo(windows, distro, windows ? PathMapping.ToWslPath(DirectoryPath) : DirectoryPath, prepare);
+    }
+    internal static ProcessStartInfo BuildStartInfo(bool windows, string distro, string directory, bool prepare)
+    {
+        if (windows && string.IsNullOrWhiteSpace(distro)) throw Error("voice.error.node");
+        var info = new ProcessStartInfo(windows ? "wsl.exe" : "bash")
+        {
+            UseShellExecute = false, CreateNoWindow = true,
+            RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
+        };
+        if (windows) foreach (var arg in new[] { "-d", distro, "--exec", "bash" }) info.ArgumentList.Add(arg);
+        // Positional parameters preserve spaces and shell metacharacters. NVM is commonly used by the CLI installer.
+        const string script = "if ! command -v node >/dev/null 2>&1 && [ -s \"$HOME/.nvm/nvm.sh\" ]; then . \"$HOME/.nvm/nvm.sh\" >/dev/null 2>&1; fi\n"
+            + "if ! command -v node >/dev/null 2>&1; then printf '%s\\n' '{\"type\":\"node\"}'; exit 1; fi\n"
+            + "exec node --max-old-space-size=128 \"$1/voice-supervisor.mjs\" \"$2\"";
+        foreach (var arg in new[] { "-lc", script, "booster-voice", directory, prepare ? "prepare" : "run" }) info.ArgumentList.Add(arg);
+        return info;
+    }
+    internal static InvalidOperationException Error(string key) => new(Loc.Get(key));
+}
