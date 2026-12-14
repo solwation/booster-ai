@@ -947,7 +947,15 @@
                 </ComboBox>
               </Grid>
             </StackPanel>
-            <StackPanel Spacing="5"><CheckBox Content="{local:T voice.autoSubmit}" IsChecked="{Binding VoiceAutoSubmit}" /><TextBlock Text="{local:T voice.autoSubmit.hint}" TextWrapping="Wrap" Classes="muted" /></StackPanel>
+            <StackPanel Spacing="8">
+              <CheckBox Content="{local:T voice.autoSubmit}" IsChecked="{Binding VoiceAutoSubmit}" />
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" IsEnabled="{Binding VoiceAutoSubmit}">
+                <TextBlock Text="{local:T voice.autoSubmit.seconds}" VerticalAlignment="Center" TextWrapping="Wrap" />
+                <NumericUpDown x:Name="VoiceAutoSubmitSecondsBox" Grid.Column="1" Value="{Binding VoiceAutoSubmitSeconds}" Minimum="1" Maximum="60" Increment="1" FormatString="0" Width="120"
+                               AutomationProperties.Name="{local:T voice.autoSubmit.seconds}" />
+              </Grid>
+              <TextBlock Text="{local:T voice.autoSubmit.hint}" TextWrapping="Wrap" Classes="muted" />
+            </StackPanel>
           </StackPanel>
         </ScrollViewer>
       </TabItem>

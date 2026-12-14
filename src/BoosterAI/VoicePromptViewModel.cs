@@ -6,7 +6,7 @@ internal enum VoicePromptState { Ready, Starting, Listening, Transcribing, Rewri
 internal sealed record VoiceRecipient(string Name, Func<bool> IsValid, Func<string, CancellationToken, Task<bool>> Send);
 
 internal sealed record VoicePromptOptions(string Device, string Distro, bool AutoRewrite, bool AutoSubmit,
-    string Agent, string Model, string AccountDirectory, bool AccountAvailable = true);
+    string Agent, string Model, string AccountDirectory, bool AccountAvailable = true, int AutoSubmitSeconds = VoiceAutoSubmitDelay.DefaultSeconds);
 
 /// <summary>One dialog owns capture, previews and rewrite. All state changes run on the UI context; inference is serial.</summary>
 internal sealed class VoicePromptViewModel : Observable, IAsyncDisposable
@@ -74,18 +74,19 @@ internal sealed class VoicePromptViewModel : Observable, IAsyncDisposable
     public bool HasError => Error.Length > 0;
     public string RecipientWarning => Recipient?.IsValid() == true ? "" : Loc.Get("voice.recipient.invalid");
     public string Status => Loc.Get(State switch { VoicePromptState.Starting => "voice.starting", VoicePromptState.Listening => "voice.listening", VoicePromptState.Transcribing => "voice.transcribing", VoicePromptState.Rewriting => "voice.rewriting", _ => "voice.review" });
-    public string CountdownText => _countdown > 0 ? Loc.FormatCount("voice.countdown", _countdown) : "";
+    public string SendText => _countdown > 0 ? Loc.Format("voice.sendCountdown", _countdown) : Loc.Get("voice.send");
+    public string SendAccessibleText => _countdown > 0 ? Loc.FormatCount("voice.sendCountdownAccessible", _countdown) : Loc.Get("voice.send");
     public bool HasCountdown => _countdown > 0;
     internal int Countdown => _countdown;
     internal event Action? Sent;
 
     private void Notify()
     {
-        foreach (var name in new[] { nameof(State), nameof(CanSelectRecipient), nameof(IsListening), nameof(IsBusy), nameof(CanEdit), nameof(CanRewrite), nameof(CanRestore), nameof(CanSend), nameof(Level), nameof(Error), nameof(HasError), nameof(RecipientWarning), nameof(Status), nameof(CountdownText), nameof(HasCountdown), nameof(Text), nameof(Original) }) Raise(name);
+        foreach (var name in new[] { nameof(State), nameof(CanSelectRecipient), nameof(IsListening), nameof(IsBusy), nameof(CanEdit), nameof(CanRewrite), nameof(CanRestore), nameof(CanSend), nameof(Level), nameof(Error), nameof(HasError), nameof(RecipientWarning), nameof(Status), nameof(SendText), nameof(SendAccessibleText), nameof(HasCountdown), nameof(Text), nameof(Original) }) Raise(name);
     }
     private bool Current(Run run, int generation) => !_disposed && _run == run && _generation == generation && !run.Cancel.IsCancellationRequested;
     private void SetText(string text) { _text = text; Raise(nameof(Text)); }
-    public void UserInteracted() { _autoCancelled = true; _deadline = null; _countdown = 0; Raise(nameof(CountdownText)); Raise(nameof(HasCountdown)); }
+    public void UserInteracted() { _autoCancelled = true; _deadline = null; _countdown = 0; Raise(nameof(SendText)); Raise(nameof(SendAccessibleText)); Raise(nameof(HasCountdown)); }
 
     public async Task StartAsync()
     {
@@ -233,7 +234,7 @@ internal sealed class VoicePromptViewModel : Observable, IAsyncDisposable
     private void ArmCountdown()
     {
         if (!_options.AutoSubmit || _autoCancelled || HasError || !CanSend) return;
-        _deadline = _clock().AddSeconds(5); _countdown = 5; Notify();
+        _countdown = VoiceAutoSubmitDelay.Normalize(_options.AutoSubmitSeconds); _deadline = _clock().AddSeconds(_countdown); Notify();
     }
     public Task<bool> SendAsync()
     {

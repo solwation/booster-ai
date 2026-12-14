@@ -27,7 +27,6 @@
     </WrapPanel>
     <StackPanel Grid.Row="5" Spacing="5">
       <TextBlock Text="{Binding Error}" IsVisible="{Binding HasError}" Classes="error" TextWrapping="Wrap" />
-      <TextBlock Text="{Binding CountdownText}" IsVisible="{Binding HasCountdown}" FontWeight="SemiBold" AutomationProperties.LiveSetting="Assertive" TextWrapping="Wrap" />
     </StackPanel>
     <Grid Grid.Row="6" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
       <Panel>
@@ -35,7 +34,8 @@
         <Button x:Name="AgainButton" Content="{local:T voice.again}" Click="OnAgain" IsVisible="{Binding !IsListening}" IsEnabled="{Binding CanEdit}" />
       </Panel>
       <Button Grid.Column="1" Content="{local:T voice.cancel}" Click="OnCancel" />
-      <Button Grid.Column="2" Content="{local:T voice.send}" Click="OnSend" IsEnabled="{Binding CanSend}" Classes="primary" />
+      <Button x:Name="SendButton" Grid.Column="2" Content="{Binding SendText}" Click="OnSend" IsEnabled="{Binding CanSend}" Classes="primary"
+              AutomationProperties.Name="{Binding SendAccessibleText}" AutomationProperties.LiveSetting="Polite" ToolTip.Tip="{local:T voice.send.hint}" />
     </Grid>
   </Grid>
 </Window>

@@ -80,6 +80,8 @@ public sealed class AppConfig
     public string VoiceRewriteModel { get; set; } = Catalog.StandardModel;
     public string VoiceRewriteAccount { get; set; } = "";
     public bool VoiceAutoSubmit { get; set; } = false;
+    private int _voiceAutoSubmitSeconds = VoiceAutoSubmitDelay.DefaultSeconds;
+    public int VoiceAutoSubmitSeconds { get => _voiceAutoSubmitSeconds; set => _voiceAutoSubmitSeconds = VoiceAutoSubmitDelay.Normalize(value); }
 
     public List<AutoCompactSetting> AutoCompactSettings { get; set; } = [];
     /// <summary>Off uses CLI defaults, Auto uses known capacity, Manual uses saved per-model values.</summary>
@@ -418,6 +420,7 @@ public static class ConfigMerge
         S(c => c.VoiceRewriteModel, (c, v) => c.VoiceRewriteModel = v),
         S(c => c.VoiceRewriteAccount, (c, v) => c.VoiceRewriteAccount = v),
         S(c => c.VoiceAutoSubmit, (c, v) => c.VoiceAutoSubmit = v),
+        S(c => c.VoiceAutoSubmitSeconds, (c, v) => c.VoiceAutoSubmitSeconds = v),
         S(c => c.AutoCompactMode, (c, v) => c.AutoCompactMode = v),
         S(c => JsonSerializer.Serialize(c.AutoCompactSettings, ConfigJsonContext.Default.ListAutoCompactSetting),
             (c, v) => c.AutoCompactSettings = JsonSerializer.Deserialize(v, ConfigJsonContext.Default.ListAutoCompactSetting) ?? []),

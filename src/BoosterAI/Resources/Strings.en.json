@@ -1696,8 +1696,6 @@
   "voice.again": "Record again",
   "voice.cancel": "Cancel",
   "voice.send": "OK · Send",
-  "voice.countdown.one": "Sending in {0} second · press a key or click to cancel",
-  "voice.countdown.other": "Sending in {0} seconds · press a key or click to cancel",
   "voice.error.empty": "No speech detected. Record again or type a message.",
   "voice.error.rewrite": "Could not refine the text. Your text is preserved and editable. Check the selected Agent, Model and account.",
   "voice.error.send": "Could not safely send the message. Check the recipient before trying again with a new recording.",
@@ -1717,7 +1715,7 @@
   "voice.model": "Model",
   "voice.account": "Account",
   "voice.autoSubmit": "Send automatically after review",
-  "voice.autoSubmit.hint": "Off by default. When text is ready, a five-second countdown appears. Any key, click or edit cancels automatic sending for that message.",
+  "voice.autoSubmit.hint": "Off by default. Once the final text and any AI refinement are ready, the send button shows the remaining time. Any key, click or edit cancels automatic sending for that message.",
   "voice.sample.text": "Add a search field above the project list and keep the selected filter when I open settings.",
   "voice.error.deviceMissing": "The selected microphone is unavailable. Select a microphone in settings.",
   "voice.error.capture": "The microphone could not be opened or was disconnected. Check microphone permissions.",
@@ -1755,5 +1753,10 @@
   "agentPicker.starting": "The tab is starting. Wait until it is ready, then reopen the picker.",
   "agentPicker.shell": "Close the running shell tab before choosing an Agent for its next start.",
   "agentPicker.restart.heading": "Use this selection and restart {0}?",
-  "agentPicker.restart.idle": "The tab is idle. Your selection takes effect when the CLI restarts."
+  "agentPicker.restart.idle": "The tab is idle. Your selection takes effect when the CLI restarts.",
+  "voice.sendCountdown": "Send ({0} s)",
+  "voice.sendCountdownAccessible.one": "Send now. Sends automatically in {0} second.",
+  "voice.sendCountdownAccessible.other": "Send now. Sends automatically in {0} seconds.",
+  "voice.send.hint": "Send the text now. Any key, click or edit cancels automatic sending.",
+  "voice.autoSubmit.seconds": "Delay (1–60 seconds)"
 }

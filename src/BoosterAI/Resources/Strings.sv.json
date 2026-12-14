@@ -1696,8 +1696,6 @@
   "voice.again": "Spela in igen",
   "voice.cancel": "Avbryt",
   "voice.send": "OK · Skicka",
-  "voice.countdown.one": "Skickar om {0} sekund · tryck eller klicka för att avbryta",
-  "voice.countdown.other": "Skickar om {0} sekunder · tryck eller klicka för att avbryta",
   "voice.error.empty": "Inget tal hittades. Spela in igen eller skriv ett meddelande.",
   "voice.error.rewrite": "Texten kunde inte förbättras. Din text finns kvar och kan redigeras. Kontrollera vald Agent, Modell och konto.",
   "voice.error.send": "Meddelandet kunde inte skickas säkert. Kontrollera mottagaren innan du försöker igen med en ny inspelning.",
@@ -1717,7 +1715,7 @@
   "voice.model": "Modell",
   "voice.account": "Konto",
   "voice.autoSubmit": "Skicka automatiskt efter granskning",
-  "voice.autoSubmit.hint": "Av som standard. När texten är klar visas en nedräkning på fem sekunder. En tangent, ett klick eller en ändring avbryter automatisk sändning för det meddelandet.",
+  "voice.autoSubmit.hint": "Av som standard. När sluttexten och eventuell AI-rättning är klara visas återstående tid på skicka-knappen. En tangent, ett klick eller en ändring avbryter automatisk sändning för det meddelandet.",
   "voice.sample.text": "Lägg till en sökruta ovanför projektlistan och behåll det valda filtret när jag öppnar inställningarna.",
   "voice.error.deviceMissing": "Den valda mikrofonen är inte ansluten. Välj en mikrofon i inställningarna.",
   "voice.error.capture": "Mikrofonen kunde inte öppnas eller kopplades från. Kontrollera mikrofonbehörigheten.",
@@ -1755,5 +1753,10 @@
   "agentPicker.starting": "Fliken håller på att starta. Vänta tills starten är klar och öppna väljaren igen.",
   "agentPicker.shell": "Stäng den körande skalfliken innan du väljer Agent för nästa start.",
   "agentPicker.restart.heading": "Använd valet och starta om {0}?",
-  "agentPicker.restart.idle": "Fliken är ledig. Ditt val används när CLI startas om."
+  "agentPicker.restart.idle": "Fliken är ledig. Ditt val används när CLI startas om.",
+  "voice.sendCountdown": "Skicka ({0} s)",
+  "voice.sendCountdownAccessible.one": "Skicka nu. Skickas automatiskt om {0} sekund.",
+  "voice.sendCountdownAccessible.other": "Skicka nu. Skickas automatiskt om {0} sekunder.",
+  "voice.send.hint": "Skicka texten nu. En tangent, ett klick eller en ändring avbryter automatisk sändning.",
+  "voice.autoSubmit.seconds": "Väntetid (1–60 sekunder)"
 }
