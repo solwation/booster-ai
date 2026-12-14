@@ -48,7 +48,7 @@ public sealed class InstallWizardVoiceTests : IDisposable
         Loc.Use(language); var vm = Wizard(); vm.PrepareVoiceInput = true;
         var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var finished = false; var calls = 0;
+        var finished = false; var calls = 0; var appStarted = false;
         vm.PrepareVoiceRuntime = async (distro, progress, token) =>
         {
             calls++; Assert.Equal("ExampleLinux", distro); Assert.Contains("Base install note", vm.DoneNote);
@@ -61,8 +61,8 @@ public sealed class InstallWizardVoiceTests : IDisposable
         try
         {
             Save(window, "setup-voice-choice-" + language + ".png");
-            var install = vm.InstallAsync(Install); await started.Task; Dispatcher.UIThread.RunJobs();
-            Assert.True(vm.IsWorking); Assert.True(vm.IsPreparingVoice); Assert.False(vm.IsVoiceIndeterminate); Assert.Equal(50, vm.VoicePercent);
+            var install = vm.InstallAsync(Install, () => { Assert.True(finished); appStarted = true; return null; }); await started.Task; Dispatcher.UIThread.RunJobs();
+            Assert.False(appStarted); Assert.True(vm.IsWorking); Assert.True(vm.IsPreparingVoice); Assert.False(vm.IsVoiceIndeterminate); Assert.Equal(50, vm.VoicePercent);
             Assert.Contains("50%", vm.VoiceDetail);
             var view = (InstallWizardView)window.Content!;
             Assert.False(view.FindControl<CheckBox>("PrepareVoiceCheck")!.IsEffectivelyEnabled);
@@ -74,7 +74,7 @@ public sealed class InstallWizardVoiceTests : IDisposable
             window.Close(); Assert.True(window.IsVisible);
             if (cancel) vm.CancelVoicePreparation(); else release.SetResult();
             await install;
-            Assert.True(finished); Assert.True(vm.IsDone); Assert.False(vm.IsWorking); Assert.False(vm.IsPreparingVoice);
+            Assert.True(finished); Assert.True(appStarted); Assert.True(vm.IsDone); Assert.False(vm.IsWorking); Assert.False(vm.IsPreparingVoice);
             Assert.Contains(Loc.Get(cancel ? "setup.voice.cancelled" : "setup.voice.ready"), vm.DoneNote);
         }
         finally { release.TrySetResult(); vm.CancelVoicePreparation(); window.Close(); }
@@ -82,7 +82,7 @@ public sealed class InstallWizardVoiceTests : IDisposable
 
     private static void Save(Window window, string name)
     {
-        Dispatcher.UIThread.RunJobs(); window.UpdateLayout(); AvaloniaHeadlessPlatform.ForceRenderTimerTick(1);
+        Dispatcher.UIThread.RunJobs(); window.UpdateLayout(); Dispatcher.UIThread.RunJobs(); AvaloniaHeadlessPlatform.ForceRenderTimerTick(1);
         if (Environment.GetEnvironmentVariable("BOOSTERAI_VOICE_FOLLOWUP_EVIDENCE") is not { Length: > 0 } directory) return;
         Directory.CreateDirectory(directory);
         using var frame = window.CaptureRenderedFrame(); Assert.NotNull(frame); frame.Save(Path.Combine(directory, name));

@@ -335,7 +335,7 @@ public sealed partial class InstallWizardViewModel : Observable, IProjectList
     }
 
     /// <summary>Runs the install off the UI thread; on success shows the done page, on failure the error (Install can be retried).</summary>
-    public async Task InstallAsync(Func<InstallPlan, SetupSettings?, IReadOnlyList<FoundProject>, string?, IProgress<string>, string?> install)
+    public async Task InstallAsync(Func<InstallPlan, SetupSettings?, IReadOnlyList<FoundProject>, string?, IProgress<string>, string?> install, Func<string?>? startInstalled = null)
     {
         if (_working) return;
         IsWorking = true;
@@ -350,6 +350,12 @@ public sealed partial class InstallWizardViewModel : Observable, IProjectList
             DoneNote = await Task.Run(() => install(Plan, settings, projects, searchRoot, progress)) ?? "";
             copying = false;
             if (PrepareVoiceInput) await PrepareOptionalVoiceAsync();
+            if (startInstalled is not null)
+            {
+                Status = Loc.Get("setup.progress.start");
+                var startNote = await Task.Run(startInstalled);
+                DoneNote = string.Join("\n\n", new[] { DoneNote, startNote }.Where(s => !string.IsNullOrEmpty(s)));
+            }
             Current = Step.Done;
         }
         catch (Exception e)

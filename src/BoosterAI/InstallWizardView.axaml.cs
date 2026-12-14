@@ -68,7 +68,7 @@ public sealed class InstallWizardWindow : Window
             _vm.Error = Loc.Get("setup.error.windowsOnly");
             return Task.CompletedTask;
         }
-        return _vm.InstallAsync(Installer.Install);
+        return _vm.InstallAsync(Installer.InstallFiles, () => OperatingSystem.IsWindows() ? Installer.StartInstalled(_vm.Plan) : null);
     }
 
     public void OpenInstalled()
