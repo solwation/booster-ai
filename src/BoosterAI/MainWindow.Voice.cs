@@ -84,10 +84,18 @@ public partial class MainWindow
     }
     private void OpenVoice()
     {
-        var selected = TerminalViewTab ?? _voiceSelected;
+        var selected = _terminalOpen ? TerminalViewTab : _voiceSelected;
         var pairs = _vm.Tabs.Select(t => (Tab: t, Recipient: _vm.VoiceRecipientFor(t))).Where(p => p.Recipient is not null).ToList();
+        var recipients = pairs.Select(p => p.Recipient!).ToList();
+        var recipient = pairs.FirstOrDefault(p => p.Tab == selected).Recipient;
+        if (recipient is null && (selected is not null || _terminalOpen))
+        {
+            // An inactive selection or standalone shell must not silently target another running agent.
+            recipient = new(selected?.Name ?? Loc.Get("voice.recipient.invalid"), () => false, (_, _) => Task.FromResult(false));
+            recipients.Insert(0, recipient);
+        }
         var model = new VoicePromptViewModel(VoiceServices.Runtime, VoiceServices.Refiner, _vm.VoiceOptions,
-            pairs.Select(p => p.Recipient!).ToList(), pairs.FirstOrDefault(p => p.Tab == selected).Recipient);
+            recipients, recipient);
         var popup = _voiceWindow = new VoicePromptWindow(model) { ZoomState = _vm.WindowZoom };
         popup.DismissKey = key => _voiceDismissKey = key;
         popup.RefreshRecipients = () => _vm.Tabs.Select(_vm.VoiceRecipientFor).OfType<VoiceRecipient>().ToList();

@@ -110,6 +110,27 @@ public sealed class VoiceUiTests : IDisposable
         finally { main.Close(); }
     });
 
+    [Fact]
+    public Task AnInactiveSelectedRowNeverFallsBackToAnotherRecipient() => UiSession.RunAsync(async () =>
+    {
+        VoiceServices.Runtime = new Runtime();
+        using var vm = new MainViewModel(new AppConfig { Tabs = [new() { Name = "Atlas" }, new() { Name = "Boreal" }], VoiceInputDevice = "sample-mic", VoiceAutoSubmit = true });
+        var main = new MainWindow(vm); main.Show(); Settle(main);
+        try
+        {
+            var first = main.GetVisualDescendants().OfType<Border>().First(b => b.Classes.Contains("row") && b.DataContext == vm.Tabs[0]);
+            first.Focus(); main.KeyPress(Key.Down, RawInputModifiers.None, PhysicalKey.ArrowDown, null); Settle(main);
+            Assert.Same(vm.Tabs[1], main.VoiceSelected);
+            main.KeyPress(Key.F8, RawInputModifiers.None, PhysicalKey.F8, null); Settle(main);
+            var popup = main.OwnedWindows.OfType<VoicePromptWindow>().Single();
+            await popup.Model.StopAsync();
+            Assert.Equal("Boreal", popup.Model.Recipient?.Name);
+            Assert.False(popup.Model.CanSend); Assert.False(popup.Model.HasCountdown);
+            popup.Close(); await popup.Cleanup;
+        }
+        finally { main.Close(); }
+    });
+
     [Theory]
     [InlineData("sv", true)][InlineData("sv", false)][InlineData("en", true)][InlineData("en", false)]
     public void NeutralPopupStatesRenderWithoutCapturing(string language, bool listening) => UiSession.Run(() =>
