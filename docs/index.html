@@ -979,6 +979,12 @@
                 <span>Standalone shells</span>
               </label>
               <label class="gallery-option">
+                <input type="radio" name="preview-workspace" value="voice"
+                  data-src="releases/0.104.0/voice-review-en.png?v=0.104.0" data-alt="Voice prompt popup with editable text, recipient selection and optional AI correction"
+                  data-caption="Hold F8 to dictate locally, then edit the text and choose the receiving tab before sending.">
+                <span>Voice prompts</span>
+              </label>
+              <label class="gallery-option">
                 <input type="radio" name="preview-workspace" value="light"
                   data-src="screenshot.png?v=520" data-alt="BoosterAI&#x27;s project dashboard in the light theme"
                   data-caption="Switch to the light theme for the same project list, status indicators and usage cards.">
@@ -1157,6 +1163,11 @@
       </div>
 
       <div class="bento-grid">
+        <div class="bento-card col-span-2">
+          <h3>Speak your prompt</h3>
+          <p>Hold F8 or click the microphone to dictate Swedish locally. Watch the transcript appear, edit it and choose the receiving tab. Optionally correct the text with your selected agent or enable sending after five seconds without interaction.</p>
+          <a class="detail-link" href="https://github.com/solwation/booster-ai/blob/main/docs/DETAILS.md#voice-prompts">Voice setup and controls</a>
+        </div>
         <div class="bento-card col-span-2">
           <h3>Project tabs</h3>
           <p>Start your selected projects together. Group subtabs in the same folder and give each its own agent, model and account.</p>
