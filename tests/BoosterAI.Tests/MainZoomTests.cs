@@ -396,12 +396,12 @@ public sealed class MainZoomWindowTests : IDisposable
         Assert.Equal(MainWindow.ProjectColumns(900, zoomed.Orchestra), zoomed.Columns);
     }
     [Theory]
-    [InlineData(100, true)]
-    [InlineData(150, false)]
-    public void TheAccountLabelInTheClosedAgentBoxIsReadableOrAbsentNeverAnEmptyPill(int zoom, bool shown)
+    [InlineData(100)]
+    [InlineData(150)]
+    public void TheCombinedChoiceKeepsTheAccountReadableAndAccessible(int zoom)
     {
         // #300: in the compact columns the star column squeezed the label to an empty pill beside the limit warning.
-        var (pills, warnings) = UiSession.Run(() =>
+        var result = UiSession.Run(() =>
         {
             Loc.Use("sv");
             var vm = new MainViewModel(new AppConfig
@@ -417,17 +417,14 @@ public sealed class MainZoomWindowTests : IDisposable
             Settle(window);
             try
             {
-                var box = window.GetVisualDescendants().OfType<ComboBox>().First(b => b.Classes.Contains("agent-choice") && b.IsEffectivelyVisible);
-                var pills = box.GetVisualDescendants().OfType<Border>().Where(b => b.Classes.Contains("account-pill") && b.IsEffectivelyVisible)
-                    .Select(b => (b.Bounds.Width, Needed: b.Child!.DesiredSize.Width)).ToList();
-                var warnings = box.GetVisualDescendants().OfType<Avalonia.Controls.Shapes.Path>()
-                    .Where(p => p.Classes.Contains("missing") && p.IsEffectivelyVisible).Select(p => p.Bounds.Width).ToList();
-                return (pills, warnings);
+                var box = window.GetVisualDescendants().OfType<Button>().First(b => b.Classes.Contains("agent-model-choice") && b.IsEffectivelyVisible);
+                var label = box.GetVisualDescendants().OfType<TextBlock>().Single(t => t.Text == vm.Tabs[0].AgentModelChoiceText);
+                return (Name: Avalonia.Automation.AutomationProperties.GetName(box), Text: label.Text, Width: label.Bounds.Width);
             }
             finally { window.Close(); }
         });
-        Assert.Equal(shown, pills.Count > 0);
-        Assert.All(pills, p => Assert.True(p.Width >= p.Needed + 10 - 0.5, $"pill {p.Width} px for text {p.Needed} px"));
-        Assert.All(warnings, w => Assert.True(w >= 10, $"warning icon {w} px"));
+        Assert.Contains("Privat", result.Name);
+        Assert.Contains("Privat", result.Text);
+        Assert.True(result.Width > 24, $"combined choice has {result.Width} px for its label at {zoom} %");
     }
 }

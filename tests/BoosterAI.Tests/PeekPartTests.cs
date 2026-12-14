@@ -130,9 +130,9 @@ public sealed class PeekPartTests : IDisposable
                 var usage = cells.Single(b => b.Classes.Contains("usage-cell"));
                 AssertUsageOnly(Open(usage));
                 ToolTip.SetIsOpen(usage, false);
-                var box = window.GetVisualDescendants().OfType<ComboBox>().Single(b => b.Classes.Contains("agent-choice") && b.DataContext == tab);
-                AssertUsageOnly(Open((Control)box.GetVisualParent()!));
-                ToolTip.SetIsOpen((Control)box.GetVisualParent()!, false);
+                var box = window.GetVisualDescendants().OfType<Button>().Single(b => b.Classes.Contains("agent-model-choice") && b.DataContext == tab);
+                AssertUsageOnly(Open(box));
+                ToolTip.SetIsOpen(box, false);
             }
         }
         finally { window.Close(); }

@@ -40,10 +40,8 @@ public sealed class ComboBoxWheelTests : IDisposable
         }
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void TheMouseWheelOverAProjectRowsAgentOrModelScrollsTheListInsteadOfChangingTheChoice(bool model)
+    [Fact]
+    public void TheMouseWheelOverTheAgentModelButtonScrollsWithoutChangingTheChoice()
     {
         var tabs = Enumerable.Range(0, 30).Select(i => new TabConfig { Name = "P" + i, Directory = "/srv/p" + i, Enabled = true, Llm = "claude", Model = "opus" }).ToList();
         var result = UiSession.Run(() =>
@@ -55,8 +53,8 @@ public sealed class ComboBoxWheelTests : IDisposable
             Settle(window);
             try
             {
-                var combo = window.GetVisualDescendants().OfType<ComboBox>()
-                    .Where(c => c.IsEffectivelyVisible && c.Bounds.Height > 0 && c.IsEditable == model && (model || c.Classes.Contains("agent-choice"))).ElementAt(3);
+                var combo = window.GetVisualDescendants().OfType<Button>()
+                    .Where(c => c.IsEffectivelyVisible && c.Bounds.Height > 0 && c.Classes.Contains("agent-model-choice")).ElementAt(3);
                 var list = combo.GetVisualAncestors().OfType<ScrollViewer>().First(s => s.Extent.Height > s.Viewport.Height);
                 combo.Focus();
                 Settle(window);
