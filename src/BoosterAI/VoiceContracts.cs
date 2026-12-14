@@ -1,0 +1,46 @@
+namespace BoosterAI;
+
+/// <summary>A host microphone. The stable ID is persisted; a missing selected device is never replaced silently.</summary>
+internal sealed record VoiceInputDevice(string Id, string Name);
+
+/// <summary>One recording at 16 kHz, mono, normalized Float32 PCM. Snapshots do not end capture.</summary>
+internal interface IVoiceCapture : IAsyncDisposable
+{
+    Task StartAsync(string deviceId, CancellationToken cancellation);
+    float[] Snapshot();
+    double Level { get; }
+    Task<float[]> StopAsync(CancellationToken cancellation);
+}
+
+/// <summary>One owned local model process; repeated calls provide previews, then a final transcript.</summary>
+internal interface IVoiceTranscriber : IAsyncDisposable
+{
+    Task<string> TranscribeAsync(float[] samples, CancellationToken cancellation);
+}
+
+/// <summary>Downloads are explicit. Inference uses only local model files and never opens a microphone itself.</summary>
+internal interface IVoiceRuntime
+{
+    string ModelName { get; }
+    bool IsPrepared { get; }
+    IReadOnlyList<VoiceInputDevice> GetInputDevices();
+    IVoiceCapture CreateCapture();
+    IVoiceTranscriber CreateTranscriber(string wslDistro);
+    Task PrepareAsync(string wslDistro, IProgress<string>? progress, CancellationToken cancellation);
+}
+
+/// <summary>The selected rewrite agent runs separately from the recipient's session.</summary>
+internal sealed record VoiceRewriteRequest(string Text, string Agent, string Model, string AccountDirectory, string WslDistro);
+
+internal interface IVoicePromptRefiner
+{
+    Task<string> RewriteAsync(VoiceRewriteRequest request, CancellationToken cancellation);
+}
+
+/// <summary>Composition point for the desktop runtime and deterministic UI tests.</summary>
+internal static class VoiceServices
+{
+    // The integrator installs the concrete services before delivery; UI tests supply their own services.
+    internal static IVoiceRuntime? Runtime { get; set; }
+    internal static IVoicePromptRefiner? Refiner { get; set; }
+}
