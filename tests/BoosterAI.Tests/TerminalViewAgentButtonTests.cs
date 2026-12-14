@@ -65,6 +65,10 @@ public sealed class TerminalViewAgentButtonTests : IDisposable
                 window.MouseUp(at, Avalonia.Input.MouseButton.Left);
                 Dispatcher.UIThread.RunJobs();
                 var agentList = view.PaneViews[0].FindControl<ListBox>("AgentList")!;
+                Assert.True(button.Flyout!.IsOpen);
+                Assert.False(view.PaneViews[0].FindControl<Button>("ModelButton")!.Flyout!.IsOpen);
+                view.PaneViews[0].OpenModelMenu();
+                Dispatcher.UIThread.RunJobs();
                 var modelList = view.PaneViews[0].FindControl<ListBox>("ModelList")!;
                 var asked = 0;
                 view.ChangeRequested += _ => asked++;
@@ -131,6 +135,6 @@ public sealed class TerminalViewAgentButtonTests : IDisposable
             finally { window.Close(); }
         });
         Assert.False(shown);
-        Assert.Equal("claude · claude-opus-5-5", name);
+        Assert.Equal("claude", name);
     }
 }

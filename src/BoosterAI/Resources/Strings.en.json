@@ -255,7 +255,7 @@
   "tab.preview.nomirror": "This tab's screen can't be shown here",
   "tab.show.unknown": "Could not find {0} in the terminal window, so no tab was shown. The tab may have another title right now or share its name with another tab; try again in a moment.",
   "tab.show.unknown.peek": "Could not show {0} in the terminal: BoosterAI did not find the tab for certain among the terminal window's tabs. It may show a title its agent set, or share its name with another tab, and a wrong tab is worse than none. Try again in a moment, or select the tab in the terminal yourself.",
-  "terminal.agent.tip": "Change agent or model",
+  "terminal.agent.tip": "Choose Agent",
   "terminal.back": "Back",
   "terminal.back.tip": "Back to the main page (Ctrl+Shift+W). Esc goes to the agent.",
   "terminal.clear": "Clear",
@@ -309,8 +309,8 @@
   "terminal.shortcuts.paste.keys": "Ctrl+V / Right click",
   "terminal.shortcuts.scroll": "Scroll back",
   "terminal.shortcuts.scroll.keys": "Shift+PgUp / PgDn / Wheel",
-  "terminal.shortcuts.agent": "Change agent or model",
-  "terminal.shortcuts.agent.multi": "Change agent or model in focused pane",
+  "terminal.shortcuts.agent": "Choose Agent",
+  "terminal.shortcuts.agent.multi": "Choose Agent in focused pane",
   "terminal.shortcuts.zoom": "Zoom window",
   "terminal.shortcuts.fullscreen": "Borderless full screen",
   "terminal.shortcuts.paneStep": "Next or previous running tab, or the terminal",
@@ -1736,5 +1736,8 @@
   "voice.original": "Original text",
   "voice.account.missing": "Saved account unavailable",
   "voice.rewrite.accountMissing": "The saved text refinement account is unavailable. Select an account under Settings → Voice. Your text is preserved.",
-  "voice.error.selectDevice": "Select a microphone under Settings → Voice before recording."
+  "voice.error.selectDevice": "Select a microphone under Settings → Voice before recording.",
+  "terminal.model.tip": "Choose model",
+  "terminal.model.custom": "Custom model",
+  "terminal.model.apply": "Choose model"
 }

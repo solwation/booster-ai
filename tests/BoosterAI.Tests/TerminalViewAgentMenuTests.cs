@@ -57,6 +57,8 @@ public sealed class TerminalViewAgentMenuTests : IDisposable
                 view.OpenAgentMenu();
                 Dispatcher.UIThread.RunJobs();
                 var button = view.PaneViews[0].FindControl<Button>("AgentButton")!;
+                view.PaneViews[0].OpenModelMenu();
+                Dispatcher.UIThread.RunJobs();
                 return (view.PaneViews[0].FindControl<ListBox>("AgentList")!.ItemsSource!.Cast<AgentChoice>().ToList(),
                     view.PaneViews[0].FindControl<ListBox>("ModelList")!.ItemsSource!.Cast<string>().ToList(),
                     view.PaneViews[0].FindControl<ListBox>("AgentList")!.SelectedItem, view.PaneViews[0].FindControl<ListBox>("ModelList")!.SelectedItem,
@@ -69,7 +71,7 @@ public sealed class TerminalViewAgentMenuTests : IDisposable
         Assert.Contains("claude-opus-5-5", models);
         Assert.Equal("claude", ((AgentChoice)chosenAgent!).Llm);
         Assert.Equal("claude-opus-5-5", chosenModel);
-        Assert.Equal("Byt agent eller modell", tip);
+        Assert.Equal(Loc.Get("terminal.agent.tip"), tip);
         Assert.True(name);
     }
 

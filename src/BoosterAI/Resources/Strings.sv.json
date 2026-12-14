@@ -255,7 +255,7 @@
   "tab.preview.nomirror": "Flikens skärm kan inte visas här",
   "tab.show.unknown": "Hittade inte {0} i terminalfönstret, så ingen flik visades. Fliken kan ha en annan titel just nu eller dela namn med en annan flik; försök igen om en stund.",
   "tab.show.unknown.peek": "Kunde inte visa {0} i terminalen: BoosterAI hittade inte fliken säkert bland terminalfönstrets flikar. Den kan visa en titel som agenten har satt eller dela namn med en annan flik, och fel flik är sämre än ingen. Försök igen om en stund, eller välj fliken i terminalen själv.",
-  "terminal.agent.tip": "Byt agent eller modell",
+  "terminal.agent.tip": "Välj Agent",
   "terminal.back": "Tillbaka",
   "terminal.back.tip": "Tillbaka till huvudsidan (Ctrl+Shift+W). Esc går till agenten.",
   "terminal.clear": "Rensa",
@@ -309,8 +309,8 @@
   "terminal.shortcuts.paste.keys": "Ctrl+V / Högerklick",
   "terminal.shortcuts.scroll": "Rulla bakåt",
   "terminal.shortcuts.scroll.keys": "Shift+PgUp / PgDn / Mushjul",
-  "terminal.shortcuts.agent": "Byt agent eller modell",
-  "terminal.shortcuts.agent.multi": "Byt agent eller modell i aktiv ruta",
+  "terminal.shortcuts.agent": "Välj Agent",
+  "terminal.shortcuts.agent.multi": "Välj Agent i aktiv ruta",
   "terminal.shortcuts.zoom": "Zooma fönstret",
   "terminal.shortcuts.fullscreen": "Helskärm utan titellist",
   "terminal.shortcuts.paneStep": "Nästa eller föregående körande flik, eller terminalen",
@@ -1736,5 +1736,8 @@
   "voice.original": "Ursprunglig text",
   "voice.account.missing": "Sparat konto saknas",
   "voice.rewrite.accountMissing": "Det sparade kontot för textförbättring saknas. Välj ett konto under Inställningar → Röst. Din text finns kvar.",
-  "voice.error.selectDevice": "Välj en mikrofon under Inställningar → Röst innan du spelar in."
+  "voice.error.selectDevice": "Välj en mikrofon under Inställningar → Röst innan du spelar in.",
+  "terminal.model.tip": "Välj modell",
+  "terminal.model.custom": "Egen modell",
+  "terminal.model.apply": "Välj modell"
 }

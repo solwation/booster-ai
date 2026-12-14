@@ -146,6 +146,7 @@ public sealed class TerminalViewModel : Observable, IDisposable
 
     /// <summary>The agent's name beside its icon in the header (#392); the same word as the main window's Agent list.</summary>
     public string AgentName => AgentText;
+    public string AgentChoiceText => Tab?.SelectedAgentChoice?.Name ?? AgentName;
     /// <summary>The tab's model as the main window's Modell column holds it (the "standard" choice included); empty without a model choice (#392).</summary>
     public string ModelText => ModelOf(Tab?.Llm, Tab?.Model);
     public bool HasModel => ModelText.Length > 0;
@@ -183,7 +184,7 @@ public sealed class TerminalViewModel : Observable, IDisposable
             return;
         }
         if (e.PropertyName is not (nameof(TabViewModel.Llm) or nameof(TabViewModel.Model) or nameof(TabViewModel.Account) or nameof(TabViewModel.SelectedAgentChoice) or nameof(TabViewModel.AccountLabel))) return;
-        foreach (var n in new[] { nameof(AgentText), nameof(AgentName), nameof(ModelText), nameof(HasModel), nameof(AgentModelText), nameof(AccountText), nameof(HasAccountText), nameof(AccountTip) }) Raise(n);
+        foreach (var n in new[] { nameof(AgentText), nameof(AgentName), nameof(AgentChoiceText), nameof(ModelText), nameof(HasModel), nameof(AgentModelText), nameof(AccountText), nameof(HasAccountText), nameof(AccountTip) }) Raise(n);
     }
 
     private bool IsRestarting => Tab is { Restarting: true } or { RestartQueued: true };

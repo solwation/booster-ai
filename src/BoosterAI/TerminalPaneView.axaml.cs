@@ -17,7 +17,7 @@ namespace BoosterAI;
 /// </summary>
 public partial class TerminalPaneView : UserControl
 {
-    private const double NarrowUsageCutoff = 560;
+    private const double CompactChoicesCutoff = 760;
     private TerminalViewModel? _model;
     private bool _switching;
     private bool _picking;
@@ -30,7 +30,7 @@ public partial class TerminalPaneView : UserControl
         Focusable = true;
         Canvas.CloseRequested += () => CloseRequested?.Invoke();
         ActualThemeVariantChanged += (_, _) => Canvas.RefreshPalette();
-        SizeChanged += (_, e) => PaneFrame.Classes.Set("narrow", e.NewSize.Width > 0 && e.NewSize.Width < NarrowUsageCutoff);
+        SizeChanged += (_, e) => ArrangeChoices(e.NewSize.Width);
         AddHandler(PointerPressedEvent, OnPanePointerPressed, RoutingStrategies.Tunnel);
         GotFocus += (_, _) => FocusRequested?.Invoke(this);
         Questions.Answered += () => { QuestionButton.Flyout?.Hide(); Dispatcher.UIThread.Post(FocusTerminal); };
@@ -38,6 +38,9 @@ public partial class TerminalPaneView : UserControl
         Messages.AddHandler(KeyDownEvent, OnMessagesKey, RoutingStrategies.Tunnel);
         ZoomableWindow? OwnerWindow() => TopLevel.GetTopLevel(this) as ZoomableWindow;
         ZoomableWindow.ForwardZoomKeys(AgentMenuPanel, OwnerWindow);
+        ZoomableWindow.ForwardZoomKeys(ModelMenuPanel, OwnerWindow);
+        WireChoiceList(AgentList, () => { if (AgentList.SelectedItem is AgentChoice choice) Pick(choice, null); });
+        WireChoiceList(ModelList, () => { if (ModelList.SelectedItem is string choice) Pick(null, choice); });
         ZoomableWindow.ForwardZoomKeys(ContextQuestion, OwnerWindow);
         ZoomableWindow.ForwardZoomKeys(Messages, OwnerWindow);
         void ForwardF1(InputElement popupContent, Action closeOther) =>
@@ -52,6 +55,7 @@ public partial class TerminalPaneView : UserControl
                 }
             }, RoutingStrategies.Tunnel);
         ForwardF1(AgentMenuPanel, () => AgentButton.Flyout?.Hide());
+        ForwardF1(ModelMenuPanel, () => ModelButton.Flyout?.Hide());
         ForwardF1(ContextQuestion, () => FlyoutBase.GetAttachedFlyout(MoreButton)?.Hide());
         ForwardF1(Messages, () => QuestionButton.Flyout?.Hide());
     }
@@ -124,6 +128,7 @@ public partial class TerminalPaneView : UserControl
     /// <summary>Binds this pane to <paramref name="model"/> (or null for an empty pane) with active and optional inactive tabs in its picker.</summary>
     internal void Show(TerminalViewModel? model, IReadOnlyList<TabViewModel> tabs, IReadOnlyList<TabViewModel>? inactiveTabs = null)
     {
+        AgentButton.Flyout?.Hide(); ModelButton.Flyout?.Hide();
         _model = model;
         QuestionButton.Flyout?.Hide();
         DataContext = model;
@@ -131,7 +136,8 @@ public partial class TerminalPaneView : UserControl
         _sized = default;
         var hasModel = model is not null;
         TitleColor.IsVisible = model?.Tab is not null;
-        AgentButton.IsVisible = model?.Tab is not null;
+        ChoiceControls.IsVisible = model?.Tab is not null;
+        AgentButton.IsVisible = ModelButton.IsVisible = model?.Tab is not null;
         // #532: a shell pane in a multi-pane layout has the ⋮ menu too, with Maximera only.
         var hasTab = model?.Tab is not null;
         MoreButton.IsVisible = hasTab || model?.IsShell == true && !_single;
@@ -400,6 +406,7 @@ public partial class TerminalPaneView : UserControl
             return;
         }
         if (_model?.Tab is null) return;
+        ModelButton.Flyout?.Hide();
         AgentButton.Flyout?.ShowAt(AgentButton);
     }
 
@@ -409,12 +416,7 @@ public partial class TerminalPaneView : UserControl
         _picking = true;
         try
         {
-            AgentList.ItemsSource = tab.AgentChoices;
-            AgentList.SelectedItem = tab.SelectedAgentChoice;
-            var models = tab.IsAi ? tab.Models : [];
-            ModelList.ItemsSource = models;
-            ModelList.SelectedItem = models.FirstOrDefault(m => string.Equals(m, tab.Model, StringComparison.OrdinalIgnoreCase));
-            ModelSection.IsVisible = models.Count > 0;
+            AgentList.SetCurrentValue(ListBox.SelectedItemProperty, tab.SelectedAgentChoice);
         }
         finally { _picking = false; }
         Dispatcher.UIThread.Post(() => (AgentList.SelectedItem is { } item ? AgentList.ContainerFromItem(item) as Control : null)?.Focus(NavigationMethod.Tab));
@@ -423,23 +425,79 @@ public partial class TerminalPaneView : UserControl
     private void OnAgentMenuOpened(object? sender, EventArgs e) => AgentButton.Classes.Set("open", true);
     private void OnAgentMenuClosed(object? sender, EventArgs e) => AgentButton.Classes.Set("open", false);
 
-    private void OnAgentPicked(object? sender, SelectionChangedEventArgs e)
+    private void ArrangeChoices(double width)
     {
-        if (!_picking && AgentList.SelectedItem is AgentChoice choice) Pick(choice, null);
+        var compact = width > 0 && width < CompactChoicesCutoff;
+        Grid.SetRow(ChoiceControls, compact ? 1 : 0);
+        Grid.SetColumn(ChoiceControls, compact ? 0 : 3);
+        Grid.SetColumnSpan(ChoiceControls, compact ? 8 : 1);
+        ChoiceControls.Margin = compact ? new Thickness(0, 5, 0, 0) : default;
+        ChoiceControls.ColumnDefinitions = new ColumnDefinitions(compact ? "*,*,Auto" : "Auto,Auto,Auto");
+        AgentButton.HorizontalAlignment = ModelButton.HorizontalAlignment = compact ? Avalonia.Layout.HorizontalAlignment.Stretch : Avalonia.Layout.HorizontalAlignment.Left;
+        AgentButton.MaxWidth = compact ? double.PositiveInfinity : 210;
+        ModelButton.MaxWidth = compact ? double.PositiveInfinity : 175;
     }
 
-    private void OnModelPicked(object? sender, SelectionChangedEventArgs e)
+    /// <summary>Arrow navigation is provisional. Only a pointer release on an item or Enter commits a change.</summary>
+    private void WireChoiceList(ListBox list, Action commit)
     {
-        if (!_picking && ModelList.SelectedItem is string model) Pick(null, model);
+        list.AddHandler(PointerReleasedEvent, (_, e) =>
+        {
+            if (_picking || e.InitialPressMouseButton != MouseButton.Left) return;
+            var source = e.Source as Visual;
+            var item = source as ListBoxItem ?? source?.GetVisualAncestors().OfType<ListBoxItem>().FirstOrDefault();
+            if (item is null || !list.GetVisualDescendants().Contains(item)) return;
+            e.Handled = true; commit();
+        }, RoutingStrategies.Bubble, handledEventsToo: true);
+        list.AddHandler(KeyDownEvent, (_, e) =>
+        {
+            if (e.Key != Key.Enter || e.KeyModifiers != KeyModifiers.None) return;
+            e.Handled = true; commit();
+        }, RoutingStrategies.Tunnel);
     }
+
+    internal void OpenModelMenu()
+    {
+        if (_model?.Tab is not { IsAi: true }) return;
+        AgentButton.Flyout?.Hide();
+        ModelButton.Flyout?.ShowAt(ModelButton);
+    }
+
+    private void OnModelMenuOpening(object? sender, EventArgs e)
+    {
+        if (_model?.Tab is not { } tab) return;
+        _picking = true;
+        try
+        {
+            var models = tab.IsAi ? tab.Models : [];
+            ModelList.ItemsSource = models;
+            ModelList.SelectedItem = models.FirstOrDefault(m => string.Equals(m, tab.Model, StringComparison.OrdinalIgnoreCase));
+            CustomModel.Text = tab.Model;
+        }
+        finally { _picking = false; }
+        Dispatcher.UIThread.Post(() => (ModelList.SelectedItem is { } item ? ModelList.ContainerFromItem(item) as Control : CustomModel)?.Focus(NavigationMethod.Tab));
+    }
+    private void OnModelMenuOpened(object? sender, EventArgs e) => ModelButton.Classes.Set("open", true);
+    private void OnModelMenuClosed(object? sender, EventArgs e) => ModelButton.Classes.Set("open", false);
+    private void OnCustomModelChanged(object? sender, TextChangedEventArgs e)
+    {
+        if (ApplyModel is not null) ApplyModel.IsEnabled = !string.IsNullOrWhiteSpace(CustomModel.Text);
+    }
+    private void OnCustomModelKey(object? sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter && e.KeyModifiers == KeyModifiers.None) { e.Handled = true; ApplyCustomModel(); }
+    }
+    private void OnApplyModel(object? sender, RoutedEventArgs e) => ApplyCustomModel();
+    internal bool ApplyCustomModel() => !string.IsNullOrWhiteSpace(CustomModel.Text) && Pick(null, CustomModel.Text.Trim());
 
     internal bool Pick(AgentChoice? agent, string? model)
     {
-        AgentButton.Flyout?.Hide();
+        AgentButton.Flyout?.Hide(); ModelButton.Flyout?.Hide();
         if (_model?.Tab is not { } tab) return false;
+        var before = (tab.Llm, tab.Account, tab.Model);
         if (agent is not null) tab.SelectedAgentChoice = agent;
         else if (model is not null) tab.Model = model;
-        var changed = tab.IsChanged;
+        var changed = before != (tab.Llm, tab.Account, tab.Model) && tab.IsChanged;
         // The window restores terminal focus after its restart and handover questions close.
         if (changed) ChangeRequested?.Invoke(this, tab);
         else Dispatcher.UIThread.Post(FocusTerminal);
