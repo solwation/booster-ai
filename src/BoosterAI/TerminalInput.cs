@@ -91,7 +91,8 @@ public static class TerminalInput
 
     /// <summary>
     /// The shortcut that changes what the focused pane shows (#543): -1 for Ctrl+Alt+Left, 1 for Ctrl+Alt+Right, else 0. Not Ctrl+Shift with
-    /// the arrows: AGY, Aider (prompt_toolkit) and OpenHands (Textual) select a word with them. None of the agents' CLIs nor bash binds these.
+    /// the arrows: AGY, Aider (prompt_toolkit) and OpenHands (Textual) select a word with them. Claude Code moves a word with
+    /// Ctrl+Alt and the arrows (measured in 2.1.346), as it also does with Ctrl alone, which still reaches it.
     /// </summary>
     public static int PaneStep(Key key, KeyModifiers modifiers) => (modifiers & ~KeyModifiers.Meta) != (KeyModifiers.Control | KeyModifiers.Alt) ? 0
         : key switch { Key.Left => -1, Key.Right => 1, _ => 0 };
