@@ -1758,5 +1758,9 @@
   "voice.sendCountdownAccessible.one": "Send now. Sends automatically in {0} second.",
   "voice.sendCountdownAccessible.other": "Send now. Sends automatically in {0} seconds.",
   "voice.send.hint": "Send the text now. Any key, click or edit cancels automatic sending.",
-  "voice.autoSubmit.seconds": "Delay (1–60 seconds)"
+  "voice.autoSubmit.seconds": "Delay (1–60 seconds)",
+  "voice.rewrite.missing": "The selected agent CLI was not found. Install it in the selected WSL distribution or check its installation. Your original text is preserved.",
+  "voice.rewrite.authentication": "The agent account needs to sign in again. Sign in with the selected account and retry. Your original text is preserved.",
+  "voice.rewrite.cli": "The agent CLI does not support this rewrite. Update the agent and retry. Your original text is preserved.",
+  "voice.rewrite.model": "The selected model is unavailable for this account. Select another model and retry. Your original text is preserved."
 }

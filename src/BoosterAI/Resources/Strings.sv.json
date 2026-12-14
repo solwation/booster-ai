@@ -1758,5 +1758,9 @@
   "voice.sendCountdownAccessible.one": "Skicka nu. Skickas automatiskt om {0} sekund.",
   "voice.sendCountdownAccessible.other": "Skicka nu. Skickas automatiskt om {0} sekunder.",
   "voice.send.hint": "Skicka texten nu. En tangent, ett klick eller en ändring avbryter automatisk sändning.",
-  "voice.autoSubmit.seconds": "Väntetid (1–60 sekunder)"
+  "voice.autoSubmit.seconds": "Väntetid (1–60 sekunder)",
+  "voice.rewrite.missing": "Den valda Agentens CLI hittades inte. Installera Agenten i vald WSL-distribution eller kontrollera installationen. Originaltexten finns kvar.",
+  "voice.rewrite.authentication": "Agentens konto behöver loggas in igen. Logga in med det valda kontot och försök igen. Originaltexten finns kvar.",
+  "voice.rewrite.cli": "Agentens CLI stöder inte den här rättningen. Uppdatera Agenten och försök igen. Originaltexten finns kvar.",
+  "voice.rewrite.model": "Den valda modellen kan inte användas med det här kontot. Välj en annan Modell och försök igen. Originaltexten finns kvar."
 }
