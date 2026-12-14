@@ -72,6 +72,15 @@ public sealed class TabConfig
 
 public sealed class AppConfig
 {
+    // Voice capture is explicit; automatic rewriting and submission are opt-in.
+    public string VoiceInputDevice { get; set; } = "";
+    public string VoicePushToTalkKey { get; set; } = "F8";
+    public bool VoiceAutoRewrite { get; set; } = false;
+    public string VoiceRewriteAgent { get; set; } = "claude";
+    public string VoiceRewriteModel { get; set; } = Catalog.StandardModel;
+    public string VoiceRewriteAccount { get; set; } = "";
+    public bool VoiceAutoSubmit { get; set; } = false;
+
     public List<AutoCompactSetting> AutoCompactSettings { get; set; } = [];
     /// <summary>Off uses CLI defaults, Auto uses known capacity, Manual uses saved per-model values.</summary>
     public string AutoCompactMode { get; set; } = AutoCompactPolicy.Off;
@@ -402,6 +411,13 @@ public static class ConfigMerge
 
     private static readonly Setting[] Settings =
     [
+        S(c => c.VoiceInputDevice, (c, v) => c.VoiceInputDevice = v),
+        S(c => c.VoicePushToTalkKey, (c, v) => c.VoicePushToTalkKey = v),
+        S(c => c.VoiceAutoRewrite, (c, v) => c.VoiceAutoRewrite = v),
+        S(c => c.VoiceRewriteAgent, (c, v) => c.VoiceRewriteAgent = v),
+        S(c => c.VoiceRewriteModel, (c, v) => c.VoiceRewriteModel = v),
+        S(c => c.VoiceRewriteAccount, (c, v) => c.VoiceRewriteAccount = v),
+        S(c => c.VoiceAutoSubmit, (c, v) => c.VoiceAutoSubmit = v),
         S(c => c.AutoCompactMode, (c, v) => c.AutoCompactMode = v),
         S(c => JsonSerializer.Serialize(c.AutoCompactSettings, ConfigJsonContext.Default.ListAutoCompactSetting),
             (c, v) => c.AutoCompactSettings = JsonSerializer.Deserialize(v, ConfigJsonContext.Default.ListAutoCompactSetting) ?? []),

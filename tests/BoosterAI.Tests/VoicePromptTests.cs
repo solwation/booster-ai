@@ -1,0 +1,151 @@
+using BoosterAI;
+using Xunit;
+
+public sealed class VoicePromptTests
+{
+    private sealed class Capture : IVoiceCapture
+    {
+        internal int Started, Stopped, Disposed;
+        internal TaskCompletionSource? StartGate;
+        public double Level => .4;
+        public async Task StartAsync(string deviceId, CancellationToken cancellation) { Started++; if (StartGate is not null) await StartGate.Task.WaitAsync(cancellation); }
+        public float[] Snapshot() => [0.2f, 0.4f];
+        public Task<float[]> StopAsync(CancellationToken cancellation) { Stopped++; return Task.FromResult(Snapshot()); }
+        public ValueTask DisposeAsync() { Disposed++; return ValueTask.CompletedTask; }
+    }
+    private sealed class Transcriber : IVoiceTranscriber
+    {
+        internal int Calls, Active, Peak, Disposed;
+        internal Func<int, CancellationToken, Task<string>> Response = (n, _) => Task.FromResult(n == 1 ? "original" : "final");
+        public async Task<string> TranscribeAsync(float[] samples, CancellationToken cancellation)
+        {
+            var call = ++Calls; Peak = Math.Max(Peak, ++Active);
+            try { return await Response(call, cancellation); } finally { Active--; }
+        }
+        public ValueTask DisposeAsync() { Disposed++; return ValueTask.CompletedTask; }
+    }
+    private sealed class Runtime : IVoiceRuntime
+    {
+        internal Capture Capture = new(); internal Transcriber Transcriber = new();
+        internal int Creates;
+        public string ModelName => "sample";
+        public bool IsPrepared { get; set; } = true;
+        public IReadOnlyList<VoiceInputDevice> GetInputDevices() => [new("mic", "Sample microphone")];
+        public IVoiceCapture CreateCapture() { Creates++; return Capture; }
+        public IVoiceTranscriber CreateTranscriber(string distro) => Transcriber;
+        public Task PrepareAsync(string distro, IProgress<string>? progress, CancellationToken cancellation) => Task.CompletedTask;
+    }
+    private sealed class Refiner : IVoicePromptRefiner
+    {
+        internal TaskCompletionSource<string> Result = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal VoiceRewriteRequest? Request;
+        public Task<string> RewriteAsync(VoiceRewriteRequest request, CancellationToken cancellation) { Request = request; return Result.Task; }
+    }
+    private static VoicePromptOptions Options(bool auto = false, bool rewrite = false, string device = "mic") => new(device, "Ubuntu", rewrite, auto, "codex", "gpt-test", "~/.codex-work");
+    private static VoiceRecipient Recipient(Func<bool>? valid = null, Func<string, CancellationToken, Task<bool>>? send = null) => new("Atlas › Review · codex", valid ?? (() => true), send ?? ((_, _) => Task.FromResult(true)));
+
+    [Fact]
+    public async Task MissingSavedDeviceNeverOpensAnotherMicrophone()
+    {
+        var runtime = new Runtime(); await using var model = new VoicePromptViewModel(runtime, null, Options(device: "gone"), [Recipient()]);
+        await model.StartAsync(); Assert.Equal(0, runtime.Creates); Assert.True(model.HasError); Assert.False(model.IsBusy);
+    }
+    [Fact]
+    public async Task UnpreparedRuntimeIsActionableAndNeverCaptures()
+    {
+        var runtime = new Runtime { IsPrepared = false }; await using var model = new VoicePromptViewModel(runtime, null, Options(), [Recipient()]);
+        await model.StartAsync(); Assert.Equal(0, runtime.Creates); Assert.Equal(Loc.Get("voice.error.prepare"), model.Error);
+    }
+    [Fact]
+    public async Task PreviewsAreSerialAndFinalWaitsForTheCancelledPreview()
+    {
+        var runtime = new Runtime(); var now = DateTimeOffset.UtcNow;
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        runtime.Transcriber.Response = async (n, token) => { if (n == 1) { entered.SetResult(); await Task.Delay(Timeout.Infinite, token); } return "settled final"; };
+        await using var model = new VoicePromptViewModel(runtime, null, Options(), [Recipient()], clock: () => now);
+        await model.StartAsync(); now = now.AddSeconds(3); model.Tick(); await entered.Task; model.Tick(); model.Tick();
+        await model.StopAsync(); Assert.Equal(2, runtime.Transcriber.Calls); Assert.Equal(1, runtime.Transcriber.Peak);
+        Assert.Equal("settled final", model.Text); Assert.Equal(model.Text, model.Original); Assert.True(model.CanEdit);
+        Assert.Equal(1, runtime.Capture.Stopped); Assert.Equal(1, runtime.Capture.Disposed); Assert.Equal(1, runtime.Transcriber.Disposed);
+    }
+    [Fact]
+    public async Task ReleaseWhileStartingStopsAfterCaptureStarts()
+    {
+        var runtime = new Runtime(); runtime.Capture.StartGate = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var model = new VoicePromptViewModel(runtime, null, Options(), [Recipient()]);
+        var starting = model.StartAsync(); var stopping = model.StopAsync(); runtime.Capture.StartGate.SetResult();
+        await Task.WhenAll(starting, stopping); Assert.Equal(1, runtime.Capture.Stopped); Assert.True(model.CanSend);
+    }
+    [Fact]
+    public async Task CountdownBeginsOnlyAfterAutomaticRewriteAndSendsExactlyOnce()
+    {
+        var runtime = new Runtime(); var refiner = new Refiner(); var now = DateTimeOffset.UtcNow; var sent = 0;
+        await using var model = new VoicePromptViewModel(runtime, refiner, Options(auto: true, rewrite: true), [Recipient(send: (_, _) => { sent++; return Task.FromResult(true); })], clock: () => now);
+        await model.StartAsync(); Assert.False(model.HasCountdown); var stopping = model.StopAsync();
+        Assert.Equal(VoicePromptState.Rewriting, model.State); now = now.AddSeconds(30); model.Tick(); Assert.Equal(0, sent); Assert.False(model.HasCountdown);
+        refiner.Result.SetResult("corrected"); await stopping; Assert.Equal(5, model.Countdown); Assert.Equal("~/.codex-work", refiner.Request!.AccountDirectory);
+        now = now.AddSeconds(4); model.Tick(); Assert.Equal(1, model.Countdown); Assert.Equal(0, sent);
+        now = now.AddSeconds(1); model.Tick(); await model.SendAsync(); model.Tick(); Assert.Equal(1, sent); Assert.Equal(VoicePromptState.Sent, model.State);
+    }
+    [Theory]
+    [InlineData("edit")][InlineData("key")][InlineData("recipient")]
+    public async Task InteractionCancelsCountdownForTheEntireMessage(string interaction)
+    {
+        var now = DateTimeOffset.UtcNow; var sent = 0; var runtime = new Runtime();
+        await using var model = new VoicePromptViewModel(runtime, null, Options(auto: true), [Recipient(send: (_, _) => { sent++; return Task.FromResult(true); })], clock: () => now);
+        await model.StartAsync(); await model.StopAsync(); Assert.True(model.HasCountdown);
+        if (interaction == "edit") model.Text = "edited"; else if (interaction == "recipient") model.Recipient = Recipient(); else model.UserInteracted();
+        now = now.AddMinutes(1); model.Tick(); Assert.False(model.HasCountdown); Assert.Equal(0, sent); Assert.True(model.CanSend);
+        model.Text = "more edits"; model.Tick(); Assert.False(model.HasCountdown);
+    }
+    [Fact]
+    public async Task InvalidRecipientStopsCountdownAndCannotReceiveOldMessage()
+    {
+        var valid = true; var sent = 0; var now = DateTimeOffset.UtcNow;
+        await using var model = new VoicePromptViewModel(new Runtime(), null, Options(auto: true), [Recipient(() => valid, (_, _) => { sent++; return Task.FromResult(true); })], clock: () => now);
+        await model.StartAsync(); await model.StopAsync(); valid = false; now = now.AddSeconds(6); model.Tick();
+        Assert.False(await model.SendAsync()); Assert.Equal(0, sent); Assert.False(model.HasCountdown);
+        valid = true; model.Tick(); Assert.False(model.HasCountdown);
+    }
+    [Fact]
+    public async Task RewriteFailurePreservesEditableOriginalAndDisablesCountdown()
+    {
+        var refiner = new Refiner(); refiner.Result.SetException(new IOException("synthetic failure"));
+        await using var model = new VoicePromptViewModel(new Runtime(), refiner, Options(auto: true, rewrite: true), [Recipient()]);
+        await model.StartAsync(); await model.StopAsync(); Assert.Equal("original", model.Text); Assert.True(model.HasError); Assert.True(model.CanEdit); Assert.False(model.HasCountdown);
+        model.Text = "edited"; model.Restore(); Assert.Equal("original", model.Text);
+    }
+    [Fact]
+    public async Task CancelledRewriteCannotReplaceTextOrSend()
+    {
+        var refiner = new Refiner(); var model = new VoicePromptViewModel(new Runtime(), refiner, Options(auto: true, rewrite: true), [Recipient()]);
+        await model.StartAsync(); var stop = model.StopAsync(); var dispose = model.DisposeAsync().AsTask();
+        refiner.Result.SetResult("late stale result"); await Task.WhenAll(stop, dispose);
+        Assert.Equal("original", model.Text); Assert.Equal(VoicePromptState.Cancelled, model.State); Assert.False(model.CanSend); Assert.False(model.HasCountdown);
+    }
+    [Fact]
+    public async Task RecordingCapFinalizesAndReleasesResources()
+    {
+        var now = DateTimeOffset.UtcNow; var runtime = new Runtime();
+        await using var model = new VoicePromptViewModel(runtime, null, Options(), [Recipient()], clock: () => now);
+        await model.StartAsync(); now = now.AddSeconds(120); model.Tick(); await model.StopAsync();
+        Assert.Equal(1, runtime.Capture.Stopped); Assert.Equal(1, runtime.Capture.Disposed); Assert.True(model.CanEdit);
+    }
+    [Fact]
+    public async Task RedoReplacesTextAndResetsCountdownOptIn()
+    {
+        var runtime = new Runtime(); var recipient = Recipient();
+        await using var model = new VoicePromptViewModel(runtime, null, Options(auto: true), [recipient]);
+        await model.StartAsync(); await model.StopAsync(); model.Text = "manual";
+        runtime.Capture = new(); runtime.Transcriber = new() { Response = (_, _) => Task.FromResult("replacement") };
+        await model.StartAsync(); Assert.Equal("", model.Text); Assert.Same(recipient, model.Recipient); await model.StopAsync();
+        Assert.Equal("replacement", model.Text); Assert.Equal(5, model.Countdown);
+    }
+    [Fact]
+    public async Task FailedTransportIsNotRepeatedByReturnOrTimer()
+    {
+        var sends = 0;
+        await using var model = new VoicePromptViewModel(new Runtime(), null, Options(), [Recipient(send: (_, _) => { sends++; return Task.FromResult(false); })]);
+        await model.StartAsync(); await model.StopAsync(); Assert.False(await model.SendAsync()); Assert.False(await model.SendAsync()); model.Tick(); Assert.Equal(1, sends); Assert.True(model.HasError);
+    }
+}

@@ -1,0 +1,250 @@
+namespace BoosterAI;
+
+internal enum VoicePromptState { Ready, Starting, Listening, Transcribing, Rewriting, Sending, Sent, Cancelled }
+
+/// <summary>A frozen recipient. Validity includes the exact CLI generation, not merely the tab's stable ID.</summary>
+internal sealed record VoiceRecipient(string Name, Func<bool> IsValid, Func<string, CancellationToken, Task<bool>> Send);
+
+internal sealed record VoicePromptOptions(string Device, string Distro, bool AutoRewrite, bool AutoSubmit,
+    string Agent, string Model, string AccountDirectory);
+
+/// <summary>One dialog owns capture, previews and rewrite. All state changes run on the UI context; inference is serial.</summary>
+internal sealed class VoicePromptViewModel : Observable, IAsyncDisposable
+{
+    private readonly IVoiceRuntime? _runtime;
+    private readonly IVoicePromptRefiner? _refiner;
+    private readonly VoicePromptOptions _options;
+    private readonly Func<DateTimeOffset> _clock;
+    private Run? _run;
+    private int _generation;
+    private bool _disposed, _sendAttempted, _autoCancelled;
+    private DateTimeOffset? _deadline;
+    private string _text = "", _original = "", _error = "";
+    private VoicePromptState _state = VoicePromptState.Ready;
+    private VoiceRecipient? _recipient;
+    private bool _autoRewrite;
+    private double _level;
+    private int _countdown;
+
+    private sealed class Run
+    {
+        internal readonly CancellationTokenSource Cancel = new();
+        internal readonly CancellationTokenSource PreviewCancel = new();
+        internal IVoiceCapture? Capture;
+        internal IVoiceTranscriber? Transcriber;
+        internal Task Sending = Task.CompletedTask;
+        internal Task Start = Task.CompletedTask, Preview = Task.CompletedTask, Finish = Task.CompletedTask, Rewrite = Task.CompletedTask;
+        internal DateTimeOffset Started, LastPreview;
+    }
+
+    internal VoicePromptViewModel(IVoiceRuntime? runtime, IVoicePromptRefiner? refiner, VoicePromptOptions options,
+        IReadOnlyList<VoiceRecipient> recipients, VoiceRecipient? selected = null, Func<DateTimeOffset>? clock = null)
+    {
+        _runtime = runtime; _refiner = refiner; _options = options; Recipients = recipients;
+        _recipient = selected ?? recipients.FirstOrDefault(); _autoRewrite = options.AutoRewrite;
+        _clock = clock ?? (() => DateTimeOffset.UtcNow);
+    }
+
+    public IReadOnlyList<VoiceRecipient> Recipients { get; private set; }
+    internal void UpdateRecipients(IReadOnlyList<VoiceRecipient> recipients)
+    {
+        var previous = Recipient;
+        // Keep the exact frozen selection. A restarted session appears as a separate choice.
+        Recipients = previous is null ? recipients : new[] { previous }.Concat(recipients.Where(r => r.Name != previous.Name || !previous.IsValid())).ToList();
+        Raise(nameof(Recipients)); Notify();
+    }
+    public VoiceRecipient? Recipient { get => _recipient; set { if (Set(ref _recipient, value)) { UserInteracted(); Notify(); } } }
+    public string Text { get => _text; set { if (Set(ref _text, value ?? "")) { UserInteracted(); Notify(); } } }
+    public string Original => _original;
+    public bool AutoRewrite { get => _autoRewrite; set { if (Set(ref _autoRewrite, value)) UserInteracted(); } }
+    public VoicePromptState State => _state;
+    public bool IsListening => State is VoicePromptState.Starting or VoicePromptState.Listening;
+    public bool IsBusy => State is VoicePromptState.Starting or VoicePromptState.Listening or VoicePromptState.Transcribing or VoicePromptState.Rewriting or VoicePromptState.Sending;
+    public bool CanEdit => !IsBusy && State == VoicePromptState.Ready;
+    public bool CanRewrite => CanEdit && !string.IsNullOrWhiteSpace(Text);
+    public bool CanRestore => CanEdit && Original.Length > 0 && Text != Original;
+    public bool CanSend => CanEdit && !_sendAttempted && !string.IsNullOrWhiteSpace(Text) && Recipient?.IsValid() == true;
+    public double Level => _level * 100;
+    public string Error => _error;
+    public bool HasError => Error.Length > 0;
+    public string RecipientWarning => Recipient?.IsValid() == true ? "" : Loc.Get("voice.recipient.invalid");
+    public string Status => Loc.Get(State switch { VoicePromptState.Starting => "voice.starting", VoicePromptState.Listening => "voice.listening", VoicePromptState.Transcribing => "voice.transcribing", VoicePromptState.Rewriting => "voice.rewriting", _ => "voice.review" });
+    public string CountdownText => _countdown > 0 ? Loc.FormatCount("voice.countdown", _countdown) : "";
+    public bool HasCountdown => _countdown > 0;
+    internal int Countdown => _countdown;
+    internal event Action? Sent;
+
+    private void Notify()
+    {
+        foreach (var name in new[] { nameof(State), nameof(IsListening), nameof(IsBusy), nameof(CanEdit), nameof(CanRewrite), nameof(CanRestore), nameof(CanSend), nameof(Level), nameof(Error), nameof(HasError), nameof(RecipientWarning), nameof(Status), nameof(CountdownText), nameof(HasCountdown), nameof(Text), nameof(Original) }) Raise(name);
+    }
+    private bool Current(Run run, int generation) => !_disposed && _run == run && _generation == generation && !run.Cancel.IsCancellationRequested;
+    private void SetText(string text) { _text = text; Raise(nameof(Text)); }
+    public void UserInteracted() { _autoCancelled = true; _deadline = null; _countdown = 0; Raise(nameof(CountdownText)); Raise(nameof(HasCountdown)); }
+
+    public async Task StartAsync()
+    {
+        if (_disposed) return;
+        await EndRunAsync();
+        if (_disposed) return;
+        _generation++;
+        _autoCancelled = false; _sendAttempted = false; _deadline = null; _countdown = 0;
+        _error = ""; _original = ""; SetText(""); _level = 0;
+        if (_runtime?.IsPrepared != true) { _run = new Run(); _error = Loc.Get("voice.error.prepare"); _state = VoicePromptState.Ready; Notify(); return; }
+        var run = _run = new Run(); var generation = _generation;
+        _state = VoicePromptState.Starting; Notify();
+        run.Start = StartCoreAsync(run, generation);
+        await run.Start;
+    }
+
+    private async Task StartCoreAsync(Run run, int generation)
+    {
+        try
+        {
+            var devices = _runtime!.GetInputDevices();
+            // Empty means the system default only until the user saves a specific device.
+            var device = string.IsNullOrEmpty(_options.Device) ? devices.FirstOrDefault() : devices.FirstOrDefault(d => d.Id == _options.Device);
+            if (device is null) throw new InvalidOperationException(Loc.Get("voice.error.deviceMissing"));
+            run.Transcriber = _runtime.CreateTranscriber(_options.Distro);
+            run.Capture = _runtime.CreateCapture();
+            await run.Capture.StartAsync(device.Id, run.Cancel.Token);
+            if (!Current(run, generation)) return;
+            run.Started = run.LastPreview = _clock(); _state = VoicePromptState.Listening; Notify();
+        }
+        catch (OperationCanceledException) when (run.Cancel.IsCancellationRequested) { }
+        catch (Exception ex) { if (Current(run, generation)) { _error = ex.Message; _state = VoicePromptState.Ready; Notify(); } await ReleaseResourcesAsync(run); }
+    }
+
+    /// <summary>Driven by a 100 ms UI timer. Previews never overlap and a stopped preview cannot overwrite the final text.</summary>
+    public void Tick()
+    {
+        if (_disposed) return;
+        if (_run is { } run && State == VoicePromptState.Listening)
+        {
+            _level = Math.Clamp(run.Capture?.Level ?? 0, 0, 1); Raise(nameof(Level));
+            if (_clock() - run.Started >= TimeSpan.FromSeconds(120)) { _ = StopAsync(); return; }
+            if (run.Preview.IsCompleted && _clock() - run.LastPreview >= TimeSpan.FromSeconds(2))
+            {
+                run.LastPreview = _clock(); run.Preview = PreviewAsync(run, _generation);
+            }
+        }
+        if (_deadline is { } deadline)
+        {
+            if (!CanSend || HasError) UserInteracted();
+            else { _countdown = Math.Max(0, (int)Math.Ceiling((deadline - _clock()).TotalSeconds)); if (_countdown == 0) _ = SendAsync(); }
+        }
+        Notify();
+    }
+
+    private async Task PreviewAsync(Run run, int generation)
+    {
+        try
+        {
+            var samples = run.Capture!.Snapshot();
+            if (samples.Length == 0) return;
+            var text = await run.Transcriber!.TranscribeAsync(samples, run.PreviewCancel.Token);
+            if (Current(run, generation) && State == VoicePromptState.Listening) SetText(text);
+        }
+        catch (OperationCanceledException) when (run.PreviewCancel.IsCancellationRequested) { }
+        catch { /* The final pass reports inference errors; transient preview failure must not stop recording. */ }
+    }
+
+    public Task StopAsync()
+    {
+        if (_run is not { } run || !IsListening) return _run?.Finish ?? Task.CompletedTask;
+        _state = VoicePromptState.Transcribing; Notify();
+        run.Finish = FinishAsync(run, _generation);
+        return run.Finish;
+    }
+
+    private async Task FinishAsync(Run run, int generation)
+    {
+        try
+        {
+            await run.Start;
+            if (!Current(run, generation) || run.Capture is null) return;
+            _state = VoicePromptState.Transcribing; Notify();
+            run.PreviewCancel.Cancel();
+            var samples = await run.Capture.StopAsync(run.Cancel.Token);
+            await run.Preview;
+            if (!Current(run, generation)) return;
+            var text = await run.Transcriber!.TranscribeAsync(samples, run.Cancel.Token);
+            if (!Current(run, generation)) return;
+            _original = text; SetText(text); _state = VoicePromptState.Ready;
+            if (string.IsNullOrWhiteSpace(text)) _error = Loc.Get("voice.error.empty");
+            else if (AutoRewrite) await RewriteCoreAsync(run, generation);
+            if (Current(run, generation)) ArmCountdown();
+        }
+        catch (OperationCanceledException) when (run.Cancel.IsCancellationRequested) { }
+        catch (Exception ex) { if (Current(run, generation)) { _error = ex.Message; _state = VoicePromptState.Ready; } }
+        finally { await ReleaseResourcesAsync(run); if (Current(run, generation)) { _level = 0; Notify(); } }
+    }
+
+    public Task RewriteAsync()
+    {
+        if (!CanRewrite || _run is not { } run) return Task.CompletedTask;
+        UserInteracted(); run.Rewrite = RewriteCoreAsync(run, _generation); return run.Rewrite;
+    }
+    private async Task RewriteCoreAsync(Run run, int generation)
+    {
+        if (_refiner is null) { _error = Loc.Get("voice.error.rewrite"); return; }
+        _state = VoicePromptState.Rewriting; _error = ""; Notify();
+        try
+        {
+            var text = await _refiner.RewriteAsync(new(Text, _options.Agent, _options.Model, _options.AccountDirectory, _options.Distro), run.Cancel.Token);
+            if (!Current(run, generation)) return;
+            if (string.IsNullOrWhiteSpace(text)) _error = Loc.Get("voice.error.rewrite"); else SetText(text);
+        }
+        catch (OperationCanceledException) when (run.Cancel.IsCancellationRequested) { }
+        catch { if (Current(run, generation)) _error = Loc.Get("voice.error.rewrite"); }
+        finally { if (Current(run, generation)) { _state = VoicePromptState.Ready; Notify(); } }
+    }
+    public void Restore() { if (!CanRestore) return; UserInteracted(); SetText(Original); _error = ""; Notify(); }
+    private void ArmCountdown()
+    {
+        if (!_options.AutoSubmit || _autoCancelled || HasError || !CanSend) return;
+        _deadline = _clock().AddSeconds(5); _countdown = 5; Notify();
+    }
+    public Task<bool> SendAsync()
+    {
+        if (!CanSend || _run is null) return Task.FromResult(false);
+        UserInteracted(); _sendAttempted = true;
+        var run = _run; _state = VoicePromptState.Sending; Notify();
+        var sending = SendCoreAsync(run); run.Sending = sending; return sending;
+    }
+    private async Task<bool> SendCoreAsync(Run run)
+    {
+        try
+        {
+            if (Recipient!.IsValid() && await Recipient.Send(Text.Trim(), run.Cancel.Token)) { _state = VoicePromptState.Sent; Notify(); Sent?.Invoke(); return true; }
+            _error = Loc.Get("voice.error.send");
+        }
+        catch { _error = Loc.Get("voice.error.send"); }
+        // A failed/uncertain transport must never be retried automatically or by a repeated Enter.
+        if (!_disposed) _state = VoicePromptState.Ready; Notify(); return false;
+    }
+    private static async Task ReleaseResourcesAsync(Run run)
+    {
+        if (run.Capture is { } capture) { run.Capture = null; try { await capture.DisposeAsync(); } catch { } }
+        if (run.Transcriber is { } transcriber) { run.Transcriber = null; try { await transcriber.DisposeAsync(); } catch { } }
+    }
+    private async Task EndRunAsync()
+    {
+        if (_run is not { } run) return;
+        _run = null; run.Cancel.Cancel(); run.PreviewCancel.Cancel();
+        await Task.WhenAll(run.Start, run.Preview, run.Finish, run.Rewrite, run.Sending);
+        await ReleaseResourcesAsync(run); run.Cancel.Dispose(); run.PreviewCancel.Dispose();
+    }
+    public async ValueTask DisposeAsync()
+    {
+        if (_disposed) return;
+        _disposed = true; _generation++; UserInteracted(); _state = VoicePromptState.Cancelled; Notify();
+        await EndRunAsync();
+    }
+
+    internal void ShowSample(bool listening)
+    {
+        _original = Loc.Get("voice.sample.text"); SetText(_original); _state = listening ? VoicePromptState.Listening : VoicePromptState.Ready;
+        _level = .58; if (!listening) ArmCountdown(); Notify();
+    }
+}

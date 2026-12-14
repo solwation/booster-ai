@@ -910,6 +910,47 @@
         </Grid>
       </TabItem>
 
+      <TabItem x:Name="VoiceTab" Header="{local:T voice.settings}">
+        <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+          <StackPanel Spacing="16" Margin="0,0,12,12">
+            <StackPanel Spacing="5"><TextBlock Classes="title" Text="{local:T voice.title}" /><TextBlock Text="{local:T voice.settings.intro}" TextWrapping="Wrap" Classes="muted" /></StackPanel>
+            <StackPanel Spacing="6">
+              <TextBlock Text="{local:T voice.device}" Classes="label" />
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                <ComboBox ItemsSource="{Binding VoiceDevices}" SelectedItem="{Binding VoiceDevice}" HorizontalAlignment="Stretch" AutomationProperties.Name="{local:T voice.device}">
+                  <ComboBox.ItemTemplate><DataTemplate x:DataType="local:VoiceChoice"><TextBlock Text="{Binding Name}" /></DataTemplate></ComboBox.ItemTemplate>
+                </ComboBox>
+                <Button Grid.Column="1" Content="{local:T voice.devices.refresh}" Click="OnRefreshVoiceDevices" />
+              </Grid>
+              <TextBlock Text="{Binding VoiceDeviceError}" Classes="error" TextWrapping="Wrap" />
+            </StackPanel>
+            <Grid ColumnDefinitions="*,180" ColumnSpacing="16">
+              <StackPanel Spacing="4"><TextBlock Text="{local:T voice.ptt}" FontWeight="SemiBold" /><TextBlock Text="{local:T voice.ptt.hint}" TextWrapping="Wrap" Classes="muted" /></StackPanel>
+              <ComboBox Grid.Column="1" ItemsSource="{Binding VoiceKeys}" SelectedItem="{Binding VoicePushToTalkKey}" HorizontalAlignment="Stretch" AutomationProperties.Name="{local:T voice.ptt}" />
+            </Grid>
+            <StackPanel Spacing="8">
+              <TextBlock Text="{local:T voice.model.local}" Classes="sectionhead" />
+              <TextBlock Text="{local:T voice.prepare.hint}" TextWrapping="Wrap" Classes="muted" />
+              <Button Content="{local:T voice.prepare}" Click="OnPrepareVoice" IsEnabled="{Binding CanPrepareVoice}" />
+              <ProgressBar IsIndeterminate="True" IsVisible="{Binding VoicePreparing}" Height="3" />
+              <TextBlock Text="{Binding VoicePreparation}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+            </StackPanel>
+            <StackPanel Spacing="8">
+              <CheckBox Content="{local:T voice.autoRewrite}" IsChecked="{Binding VoiceAutoRewrite}" />
+              <TextBlock Text="{local:T voice.rewrite.hint}" TextWrapping="Wrap" Classes="muted" />
+              <Grid ColumnDefinitions="*,*,*" ColumnSpacing="12" RowDefinitions="Auto,Auto" RowSpacing="5">
+                <TextBlock Text="{local:T voice.agent}" /><TextBlock Grid.Column="1" Text="{local:T voice.model}" /><TextBlock Grid.Column="2" Text="{local:T voice.account}" />
+                <ComboBox Grid.Row="1" ItemsSource="{Binding VoiceAgents}" SelectedItem="{Binding VoiceRewriteAgent}" HorizontalAlignment="Stretch" AutomationProperties.Name="{local:T voice.agent}" />
+                <ComboBox Grid.Row="1" Grid.Column="1" ItemsSource="{Binding VoiceModels}" SelectedItem="{Binding VoiceRewriteModel}" HorizontalAlignment="Stretch" AutomationProperties.Name="{local:T voice.model}" />
+                <ComboBox Grid.Row="1" Grid.Column="2" ItemsSource="{Binding VoiceAccounts}" SelectedItem="{Binding VoiceAccount}" HorizontalAlignment="Stretch" AutomationProperties.Name="{local:T voice.account}">
+                  <ComboBox.ItemTemplate><DataTemplate x:DataType="local:VoiceChoice"><TextBlock Text="{Binding Name}" /></DataTemplate></ComboBox.ItemTemplate>
+                </ComboBox>
+              </Grid>
+            </StackPanel>
+            <StackPanel Spacing="5"><CheckBox Content="{local:T voice.autoSubmit}" IsChecked="{Binding VoiceAutoSubmit}" /><TextBlock Text="{local:T voice.autoSubmit.hint}" TextWrapping="Wrap" Classes="muted" /></StackPanel>
+          </StackPanel>
+        </ScrollViewer>
+      </TabItem>
     </TabControl>
 
     <!-- Fönsterfot: endast Klar-knappen, högerställd -->

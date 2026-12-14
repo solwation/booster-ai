@@ -1,0 +1,41 @@
+<Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="using:BoosterAI"
+        x:Class="BoosterAI.VoicePromptWindow" x:DataType="local:VoicePromptViewModel" Title="{local:T voice.title}"
+        Width="650" Height="530" MinWidth="500" MinHeight="450" WindowStartupLocation="CenterOwner">
+  <Grid Margin="24" RowDefinitions="Auto,Auto,Auto,*,Auto,Auto,Auto" RowSpacing="14">
+    <StackPanel Spacing="4">
+      <TextBlock Classes="title" Text="{local:T voice.title}" />
+      <TextBlock Classes="muted" Text="{local:T voice.local}" TextWrapping="Wrap" />
+    </StackPanel>
+    <StackPanel Grid.Row="1" Spacing="5">
+      <TextBlock Text="{local:T voice.recipient}" Classes="label" />
+      <ComboBox ItemsSource="{Binding Recipients}" SelectedItem="{Binding Recipient}" HorizontalAlignment="Stretch" AutomationProperties.Name="{local:T voice.recipient}">
+        <ComboBox.ItemTemplate><DataTemplate x:DataType="local:VoiceRecipient"><TextBlock Text="{Binding Name}" /></DataTemplate></ComboBox.ItemTemplate>
+      </ComboBox>
+      <TextBlock Text="{Binding RecipientWarning}" Classes="error caption" TextWrapping="Wrap" />
+    </StackPanel>
+    <StackPanel Grid.Row="2" Spacing="6">
+      <TextBlock Text="{Binding Status}" FontWeight="SemiBold" AutomationProperties.LiveSetting="Polite" />
+      <ProgressBar Value="{Binding Level}" Maximum="100" Height="6" IsVisible="{Binding IsListening}" AutomationProperties.Name="{local:T voice.level}" />
+      <ProgressBar IsIndeterminate="True" Height="3" IsVisible="{Binding IsBusy}" />
+    </StackPanel>
+    <TextBox x:Name="PromptText" Grid.Row="3" Text="{Binding Text}" IsReadOnly="{Binding !CanEdit}" AcceptsReturn="True" TextWrapping="Wrap"
+             VerticalContentAlignment="Top" Watermark="{local:T voice.text.hint}" AutomationProperties.Name="{local:T voice.text}" />
+    <WrapPanel Grid.Row="4">
+      <CheckBox Content="{local:T voice.autoRewrite}" IsChecked="{Binding AutoRewrite}" Margin="0,0,14,0" />
+      <Button Content="{local:T voice.rewrite}" Click="OnRewrite" IsEnabled="{Binding CanRewrite}" Margin="0,0,8,0" />
+      <Button Content="ORIGINAL" Click="OnRestore" IsEnabled="{Binding CanRestore}" />
+    </WrapPanel>
+    <StackPanel Grid.Row="5" Spacing="5">
+      <TextBlock Text="{Binding Error}" IsVisible="{Binding HasError}" Classes="error" TextWrapping="Wrap" />
+      <TextBlock Text="{Binding CountdownText}" IsVisible="{Binding HasCountdown}" FontWeight="SemiBold" AutomationProperties.LiveSetting="Assertive" TextWrapping="Wrap" />
+    </StackPanel>
+    <Grid Grid.Row="6" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+      <Panel>
+        <Button x:Name="StopButton" Content="{local:T voice.stop}" Click="OnStop" IsVisible="{Binding IsListening}" />
+        <Button x:Name="AgainButton" Content="{local:T voice.again}" Click="OnAgain" IsVisible="{Binding !IsListening}" IsEnabled="{Binding CanEdit}" />
+      </Panel>
+      <Button Grid.Column="1" Content="{local:T voice.cancel}" Click="OnCancel" />
+      <Button Grid.Column="2" Content="{local:T voice.send}" Click="OnSend" IsEnabled="{Binding CanSend}" Classes="primary" />
+    </Grid>
+  </Grid>
+</Window>

@@ -37,6 +37,7 @@ public partial class SettingsWindow : ZoomableWindow
         OptimizationSections.SelectionChanged += (_, _) => ShowOptimizationPage();
         ShowOptimizationPage();
         ConfigureHardwareAdvice();
+        ConfigureVoiceSettings();
         Closing += OnClosing;
         // Bubbling: an open ComboBox list or popup that consumes Escape marks it handled first (#488).
         KeyDown += (_, e) => HandleEscape(e);

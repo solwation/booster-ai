@@ -24,7 +24,7 @@
   <Panel>
   <Grid x:Name="MainPage" RowDefinitions="Auto,Auto,Auto,*,Auto">
 
-    <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto,Auto,Auto" Margin="0,0,0,20">
+    <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto,Auto,Auto,Auto" Margin="0,0,0,20">
       <Image Grid.Column="0" Source="avares://BoosterAI/Assets/boosterai.png" Width="40" Height="40"
              VerticalAlignment="Center" Margin="0,0,14,0" />
       <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
@@ -40,6 +40,7 @@
           <TextBlock Text="{local:T hideUnchecked.button}" />
         </StackPanel>
       </ToggleButton>
+      <Button Grid.Column="4" Content="{local:T voice.button}" Click="OnVoice" Margin="10,0,0,0" Classes="main-action secondary" AutomationProperties.Name="{local:T voice.button}" />
       <Button x:Name="SettingsButton" Grid.Column="3" Classes="main-action secondary" Click="OnSettings" Padding="12,8" AutomationProperties.Name="{local:T settings.button}" VerticalAlignment="Center"
               ToolTip.Tip="{local:T settings.tip}">
         <StackPanel Orientation="Horizontal" Spacing="8">
@@ -49,7 +50,7 @@
         </StackPanel>
       </Button>
       <!-- #404: borderless fullscreen toggle (shown in fullscreen and when the window has no custom title-bar button). -->
-      <Button x:Name="MainFullScreenButton" Grid.Column="4" Classes="main-action secondary" Click="OnToggleFullScreen"
+      <Button x:Name="MainFullScreenButton" Grid.Column="5" Classes="main-action secondary" Click="OnToggleFullScreen"
               Padding="0" Width="36" Height="{Binding #SettingsButton.Bounds.Height}" MinHeight="36"
               Margin="10,0,0,0" VerticalAlignment="Center" HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
               IsVisible="False">
@@ -57,7 +58,7 @@
               StrokeLineCap="Round" StrokeJoin="Round" Stroke="{DynamicResource TextBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
       </Button>
       <!-- #537: a keyboard shortcut hint beside the button it is about, in space nothing else uses (HintPlacer). -->
-      <Canvas x:Name="HeaderHintLayer" Grid.ColumnSpan="5" IsHitTestVisible="False">
+      <Canvas x:Name="HeaderHintLayer" Grid.ColumnSpan="6" IsHitTestVisible="False">
         <local:ShimmerText x:Name="HeaderHint" Classes="caption muted" IsVisible="False" />
       </Canvas>
     </Grid>
@@ -326,7 +327,7 @@
                    click opens the CLI window. A tooltip, so it opens after the usual delay, closes when the pointer leaves the row and
                    gives way to the row's controls' own tips and the status popup (only one tooltip is ever open); the opening is
                    cancelled for a tab without a terminal (OnRowPreviewOpening). -->
-              <Border Classes="row" Classes.show-terminal="{Binding CanShowTerminal}" Classes.opens-terminal="{Binding OpensTerminal}" Classes.active-tab="{Binding IsActiveTab}" DragDrop.AllowDrop="True" DragDrop.DragOver="OnTabDragOver"
+              <Border Classes="row" Focusable="True" Classes.show-terminal="{Binding CanShowTerminal}" Classes.opens-terminal="{Binding OpensTerminal}" Classes.active-tab="{Binding IsActiveTab}" DragDrop.AllowDrop="True" DragDrop.DragOver="OnTabDragOver"
                       DragDrop.DragLeave="OnTabDragLeave" DragDrop.Drop="OnTabDrop" KeyDown="OnRowKeyDown"
                       PointerPressed="OnRowPointerPressed" PointerReleased="OnRowPointerReleased"
                       ToolTip.ToolTipOpening="OnRowPreviewOpening" ToolTip.ShowDelay="500">

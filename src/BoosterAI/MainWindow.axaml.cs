@@ -107,6 +107,7 @@ public partial class MainWindow : ZoomableWindow
         vm.TerminalNotFound += OpenStatusPeek;
         Closed += (_, _) => vm.TerminalNotFound -= OpenStatusPeek;
         SetUpTerminalView();
+        SetUpVoice();
         SetUpHints();
         SetUpFullScreen();
         SetUpSystemUpdateWindow();
@@ -401,6 +402,7 @@ public partial class MainWindow : ZoomableWindow
     private void OnRowKeyDown(object? sender, KeyEventArgs e)
     {
         if (e.Handled || (sender as Control)?.DataContext is not TabViewModel tab) return;
+        if (SelectVoiceRowWithKey(e, tab)) return;
         // F2 typed into a text box on the row (a subtab's name, the start command's arguments) stays there (#263).
         if (e.Key == Key.F2 && e.KeyModifiers == KeyModifiers.None && !tab.IsRenaming && e.Source is not TextBox)
         {
