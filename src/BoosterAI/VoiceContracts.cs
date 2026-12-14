@@ -40,7 +40,6 @@ internal interface IVoicePromptRefiner
 /// <summary>Composition point for the desktop runtime and deterministic UI tests.</summary>
 internal static class VoiceServices
 {
-    // The integrator installs the concrete services before delivery; UI tests supply their own services.
-    internal static IVoiceRuntime? Runtime { get; set; }
-    internal static IVoicePromptRefiner? Refiner { get; set; }
+    internal static IVoiceRuntime? Runtime { get; set; } = new LocalVoiceRuntime();
+    internal static IVoicePromptRefiner? Refiner { get; set; } = new VoicePromptRefiner();
 }
