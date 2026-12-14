@@ -101,9 +101,14 @@ internal sealed class LocalVoiceRuntime : IVoiceRuntime
         };
         if (windows) foreach (var arg in new[] { "-d", distro, "--exec", "bash" }) info.ArgumentList.Add(arg);
         // Positional parameters preserve spaces and shell metacharacters. NVM is commonly used by the CLI installer.
-        const string script = "if ! command -v node >/dev/null 2>&1 && [ -s \"$HOME/.nvm/nvm.sh\" ]; then . \"$HOME/.nvm/nvm.sh\" >/dev/null 2>&1; fi\n"
-            + "if ! command -v node >/dev/null 2>&1; then printf '%s\\n' '{\"type\":\"node\"}'; exit 1; fi\n"
-            + "exec node --max-old-space-size=128 \"$1/voice-supervisor.mjs\" \"$2\"";
+        const string script = """
+voice_node_ready() {
+  command -v node >/dev/null 2>&1 && node -e 'process.exit(Number(process.versions.node.split(".")[0]) >= 22 ? 0 : 1)' >/dev/null 2>&1
+}
+if ! voice_node_ready && [ -s "${NVM_DIR:-$HOME/.nvm}/nvm.sh" ]; then . "${NVM_DIR:-$HOME/.nvm}/nvm.sh" >/dev/null 2>&1; fi
+if ! voice_node_ready; then printf '%s\n' '{"type":"node"}'; exit 1; fi
+exec node --max-old-space-size=128 "$1/voice-supervisor.mjs" "$2"
+""";
         foreach (var arg in new[] { "-c", script, "booster-voice", directory, prepare ? "prepare" : "run" }) info.ArgumentList.Add(arg);
         return info;
     }

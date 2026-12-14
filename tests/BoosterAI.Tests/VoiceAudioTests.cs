@@ -155,6 +155,44 @@ public sealed class VoiceAudioTests
         finally { if (Directory.Exists(directory)) Directory.Delete(directory, true); }
     }
     [LinuxFact]
+    public async Task NewerNvmNodeIsUsedWhenTheSystemNodeIsTooOld()
+    {
+        var directory = Directory.CreateTempSubdirectory("booster-voice-node-").FullName;
+        Process? process = null;
+        try
+        {
+            var old = Directory.CreateDirectory(Path.Combine(directory, "old")).FullName;
+            var current = Directory.CreateDirectory(Path.Combine(directory, "current")).FullName;
+            foreach (var (folder, exit) in new[] { (old, 1), (current, 0) })
+            {
+                var executable = Path.Combine(folder, "node");
+                File.WriteAllText(executable, $"#!/bin/sh\nif [ \"$1\" = '-e' ]; then exit {exit}; fi\nprintf '%s\\n' '{{\"type\":\"ready\"}}'\n");
+                File.SetUnixFileMode(executable, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            }
+            File.WriteAllText(Path.Combine(directory, "nvm.sh"), "export PATH=" + Launcher.Quote(current) + ":\"$PATH\"\n");
+            var start = LocalVoiceRuntime.BuildStartInfo(false, "", directory, false);
+            start.Environment["PATH"] = old + ":/usr/bin:/bin";
+            start.Environment["NVM_DIR"] = directory;
+            process = Process.Start(start)!;
+            process.StandardInput.Close();
+            var output = process.StandardOutput.ReadToEndAsync();
+            var error = process.StandardError.ReadToEndAsync();
+            await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10));
+            Assert.Equal(0, process.ExitCode);
+            Assert.Equal("{\"type\":\"ready\"}", (await output).Trim());
+            Assert.Equal("", await error);
+        }
+        finally
+        {
+            if (process is not null)
+            {
+                if (!process.HasExited) process.Kill(entireProcessTree: true);
+                await process.WaitForExitAsync(); process.Dispose();
+            }
+            Directory.Delete(directory, true);
+        }
+    }
+    [LinuxFact]
     public async Task CancellationKillsAndReapsOwnedProcess()
     {
         var directory = Path.Combine(Path.GetTempPath(), "booster-voice-process-" + Guid.NewGuid().ToString("N"));
