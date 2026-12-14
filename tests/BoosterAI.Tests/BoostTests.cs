@@ -492,6 +492,43 @@ public sealed class BoostTests : IDisposable
         Assert.False(File.Exists(priorities.File));
     });
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)] // left by a crash and read at the start
+    public void ADistributionThatNeverAnswersDoesNotStopBoostsInAnother(bool recovered) => UiSession.Run(() =>
+    {
+        var (vm, priorities) = Session();
+        var chosen = vm.WslDistro;
+        BoostRecord.Write(priorities.File, "Gone", [new(55, 9)]);
+        using var answer = new ManualResetEventSlim();
+        vm.SetPriorities = (distro, boosted, ended) =>
+        {
+            if (distro == "Gone" && boosted.Count == 0) answer.Wait(TimeSpan.FromSeconds(10));
+            var done = priorities.Set(distro, boosted, ended);
+            return distro == "Gone" && boosted.Count == 0 ? null : done;
+        };
+        if (recovered) vm.RecoverBoosts();
+        else
+        {
+            vm.WslDistro = "Gone";
+            vm.Tabs[0].StartBoost();
+            Settle(vm);
+            Assert.True(vm.Tabs[0].IsBoosted);
+            vm.WslDistro = chosen;
+            vm.Tabs[0].StopBoost();
+        }
+        Assert.False(vm.Tabs[1].CanStartBoost); // the old distribution is still being asked
+        answer.Set();
+        Settle(vm);
+        Assert.True(vm.Tabs[1].CanStartBoost);
+        vm.Tabs[1].StartBoost();
+        Settle(vm);
+        Assert.True(vm.Tabs[1].IsBoosted);
+        Assert.Equal(chosen, priorities.Calls[^1].Distro);
+        Assert.Empty(priorities.Calls[^1].Ended); // the other distribution's processes are not named here
+        Assert.Equal(chosen, BoostRecord.Read(priorities.File)!.Value.Distro);
+    });
+
     [Fact]
     public void TheBoltIsTheIconsOwn()
     {

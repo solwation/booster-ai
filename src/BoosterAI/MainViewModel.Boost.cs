@@ -23,6 +23,8 @@ public sealed partial class MainViewModel
     private double? _machineBusy, _machineWaiting;
     private Task _boostWork = Task.CompletedTask;
     private bool _boostSyncing, _boostDirty, _boostClosed;
+    /// <summary>The last attempt to only take boosts back failed (#544), as it always does for a distribution that is gone.</summary>
+    private bool _boostStuck;
     private DateTime _boostSynced = DateTime.MinValue;
 
     /// <summary>The running priority change; tests wait for it.</summary>
@@ -154,8 +156,8 @@ public sealed partial class MainViewModel
     /// <summary>Only one tab has a boost at a time (#538), but the user can always move it: <see cref="StartBoost"/> ends the other tab's.</summary>
     internal bool CanStartBoost(TabViewModel tab) =>
         BoostAvailable && !_boosted.ContainsKey(tab) && tab.BoostShell is not null
-        // Boosts of another distribution are taken back there first.
-        && (_boostDistro == _cfg.WslDistro || _boosted.Count + _boostEnded.Count == 0);
+        // Boosts of another distribution are taken back there first; when that was tried and failed, it does not stop this one (#544).
+        && (_boostDistro == _cfg.WslDistro || _boosted.Count == 0 && (_boostEnded.Count == 0 || _boostStuck && !_boostSyncing));
 
     /// <summary>A tab that is no longer watched (closed, relaunched, removed) loses its boost and its question.</summary>
     private void EndLostBoosts()
@@ -177,6 +179,7 @@ public sealed partial class MainViewModel
             foreach (var other in _boosted.Keys.ToList()) EndBoost(other, pause: false);
             tab.BoostPolicy.Start(DateTime.UtcNow);
             tab.AnnounceBoost = automatic;
+            if (_boostDistro != _cfg.WslDistro) _boostEnded.Clear(); // given up (CanStartBoost); they mean nothing in this distribution
             _boostDistro = _cfg.WslDistro;
             _boosted[tab] = shell;
             _boostEnded.Remove(shell);
@@ -233,6 +236,7 @@ public sealed partial class MainViewModel
             if (_disposed || _boostClosed) return;
             var done = t.IsCompletedSuccessfully ? t.Result : null;
             if (done is not null) foreach (var shell in ended) _boostEnded.Remove(shell);
+            _boostStuck = done is null && boosted.Count == 0;
             foreach (var (tab, shell) in boosted)
             {
                 if (!_boosted.TryGetValue(tab, out var current) || current != shell) continue;
