@@ -658,14 +658,15 @@ public partial class MainWindow
     }
 
     /// <summary>
-    /// #543: the focused pane shows the next or previous of the running tabs, the terminal and the empty pane (with several panes), with the
-    /// picker's own rules: a tab that another pane shows changes place with this pane's. Inactive tabs are passed over and never started.
+    /// #543, #547: the focused pane shows the next or previous running tab not shown in another pane, the terminal or the empty pane
+    /// (with several panes), in the picker's order. Other panes stay untouched; inactive tabs are passed over and never started.
     /// </summary>
     internal void StepPane(int step)
     {
         if (!_terminalOpen || step == 0 || _panes.Count == 0) return;
         var index = _effectiveLayout.IsMulti ? Math.Clamp(_focusedPane, 0, _panes.Count - 1) : 0;
-        var choices = PaneTabChoice.BuildChoices(TerminalTabs(), [], includeEmpty: _effectiveLayout.IsMulti);
+        var shownElsewhere = _panes.Where((_, i) => i != index).Select(m => m?.Tab).OfType<TabViewModel>().ToHashSet();
+        var choices = PaneTabChoice.BuildChoices(TerminalTabs().Where(tab => !shownElsewhere.Contains(tab)).ToList(), [], includeEmpty: _effectiveLayout.IsMulti);
         if (PaneTabChoice.Step(choices, _panes[index]?.Tab, _panes[index]?.IsShell == true, step) is not { } choice) return;
         if (choice.Tab is { } tab) SwitchPaneTab(index, tab, keepShell: true);
         else if (choice.IsEmpty) ClearPaneTab(index, keepShell: true);

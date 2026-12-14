@@ -433,14 +433,13 @@ public sealed class TerminalPanePickerTests : IDisposable
             void Previous() => Press(Avalonia.Input.Key.Left, Avalonia.Input.PhysicalKey.ArrowLeft);
 
             Assert.Equal(("Atlas", "Boreal"), (Shown(0), Shown(1)));
-            Next(); // a tab another pane shows changes place, as in the picker
-            Assert.Equal(("Boreal", "Atlas"), (Shown(0), Shown(1)));
-            Next();
-            Assert.Equal("terminal", Shown(0));
+            var otherPane = window.TerminalPaneModels[1];
+            Next(); // Boreal is already shown: leave its pane alone (#547).
+            Assert.Equal(("terminal", "Boreal"), (Shown(0), Shown(1)));
             Next();
             Assert.Equal("empty", Shown(0));
             Next(); // round, past the inactive Cirrus
-            Assert.Equal(("Atlas", "empty"), (Shown(0), Shown(1)));
+            Assert.Equal(("Atlas", "Boreal"), (Shown(0), Shown(1)));
             Previous();
             Assert.Equal("empty", Shown(0));
             Previous();
@@ -460,6 +459,7 @@ public sealed class TerminalPanePickerTests : IDisposable
             Dispatcher.UIThread.RunJobs();
             Assert.Same(used, window.TerminalPaneModels[0]);
             Assert.Equal(2, opened.Count);
+            Assert.Same(otherPane, window.TerminalPaneModels[1]);
 
             Assert.False(vm.Tabs[2].Enabled);
             Assert.Equal(starts, TestTerminal.For("Cirrus").Count);
@@ -473,6 +473,53 @@ public sealed class TerminalPanePickerTests : IDisposable
             Assert.Equal("terminal", Shown(0));
             Next();
             Assert.Equal("Atlas", Shown(0));
+        }
+        finally { window.Close(); }
+    });
+
+    /// <summary>#547: both directions skip every other pane, while unused tabs and the special choices stay in the round.</summary>
+    [Theory]
+    [InlineData(1)]
+    [InlineData(-1)]
+    public void SteppingSkipsTabsShownInOtherPanesAndKeepsTheirModels(int step) => UiSession.Run(() =>
+    {
+        var vm = new MainViewModel(new AppConfig
+        {
+            TerminalLayout = TerminalLayout.ThreeId,
+            Tabs = [.. new[] { "Atlas", "Boreal", "Cirrus", "Delta", "Elara" }.Select(name =>
+                new TabConfig { Id = "t-" + name, Name = name, Directory = "/srv/" + name, Llm = "claude", Enabled = true })],
+        });
+        foreach (var tab in vm.Tabs)
+        {
+            tab.Track = new TabTrack("/s/tab-lib.sh", "/s", "tab" + tab.Name);
+            tab.LaunchedAs = tab.ToConfig(forLaunch: true);
+            tab.SetState(TabState.Running, null, activity: Activity.Idle);
+        }
+        var window = new MainWindow(vm) { Width = 1600, Height = 960 };
+        window.OpenPaneShell = (shell, distro) => TerminalViewModel.ForShell(shell, distro, sample: true);
+        window.Show();
+        try
+        {
+            window.OpenTerminalView(vm.Tabs[0]);
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(new[] { "Atlas", "Boreal", "Cirrus" }, window.TerminalPaneModels.Select(m => m!.Tab!.Name));
+            var first = window.TerminalPaneModels[0];
+            var third = window.TerminalPaneModels[2];
+            window.TerminalViewControl.SetFocusedPane(1, focusKeyboard: true);
+            var expected = step > 0 ? new[] { "Delta", "Elara", "terminal", "empty", "Boreal" }
+                : new[] { "empty", "terminal", "Elara", "Delta", "Boreal" };
+            foreach (var name in expected)
+            {
+                window.KeyPress(step > 0 ? Avalonia.Input.Key.Right : Avalonia.Input.Key.Left,
+                    Avalonia.Input.RawInputModifiers.Control | Avalonia.Input.RawInputModifiers.Alt,
+                    step > 0 ? Avalonia.Input.PhysicalKey.ArrowRight : Avalonia.Input.PhysicalKey.ArrowLeft, null);
+                Dispatcher.UIThread.RunJobs();
+                var shown = window.TerminalPaneModels[1];
+                Assert.Equal(name, shown is null ? "empty" : shown.IsShell ? "terminal" : shown.Tab!.Name);
+                Assert.Same(shown, window.TerminalModel); // focus stays in the pane being changed
+                Assert.Same(first, window.TerminalPaneModels[0]);
+                Assert.Same(third, window.TerminalPaneModels[2]);
+            }
         }
         finally { window.Close(); }
     });
