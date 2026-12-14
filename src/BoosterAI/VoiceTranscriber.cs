@@ -41,6 +41,11 @@ internal sealed class VoiceTranscriber(Func<ProcessStartInfo> startInfo) : IVoic
             await ResetAsync().ConfigureAwait(false);
             throw LocalVoiceRuntime.Error("voice.error.timeout");
         }
+        catch (Exception ex) when (ex is IOException or System.ComponentModel.Win32Exception)
+        {
+            await ResetAsync().ConfigureAwait(false);
+            throw LocalVoiceRuntime.Error(ex is System.ComponentModel.Win32Exception ? "voice.error.node" : "voice.error.transcribe");
+        }
         catch
         {
             await ResetAsync().ConfigureAwait(false);

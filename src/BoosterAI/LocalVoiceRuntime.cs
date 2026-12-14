@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using System.Reflection;
 
 namespace BoosterAI;
 
@@ -10,7 +9,7 @@ internal sealed class LocalVoiceRuntime : IVoiceRuntime
     private const string PreparedVersion = Revision + ":transformers-4.3.2:1";
     private static readonly SemaphoreSlim preparation = new(1, 1);
     internal string DirectoryPath { get; }
-    public string ModelName => "KB-Whisper base (lokal, CPU)";
+    public string ModelName => "KB-Whisper base";
     public bool IsPrepared
     {
         get
@@ -19,7 +18,9 @@ internal sealed class LocalVoiceRuntime : IVoiceRuntime
             {
                 return File.ReadAllText(Path.Combine(DirectoryPath, "prepared")) == PreparedVersion
                     && File.Exists(Path.Combine(DirectoryPath, "node_modules", "@huggingface", "transformers", "package.json"))
-                    && Directory.Exists(Path.Combine(DirectoryPath, "models", "KBLab", "kb-whisper-base", Revision));
+                    && new[] { "config.json", "tokenizer.json", "tokenizer_config.json", "preprocessor_config.json",
+                        "generation_config.json", "onnx/encoder_model_quantized.onnx", "onnx/decoder_model_merged_quantized.onnx" }
+                        .All(file => File.Exists(Path.Combine(DirectoryPath, "models", "KBLab", "kb-whisper-base", Revision, file)));
             }
             catch (IOException) { return false; }
             catch (UnauthorizedAccessException) { return false; }
@@ -68,13 +69,14 @@ internal sealed class LocalVoiceRuntime : IVoiceRuntime
             catch (OperationCanceledException) when (!cancellation.IsCancellationRequested) { throw Error("voice.error.timeout"); }
             catch (System.ComponentModel.Win32Exception) { throw Error("voice.error.node"); }
         }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { throw Error("voice.error.prepareFailed"); }
         finally { preparation.Release(); }
     }
     internal void Extract()
     {
         Directory.CreateDirectory(DirectoryPath);
         var assembly = typeof(LocalVoiceRuntime).Assembly;
-        foreach (var resource in new[] { "voice-model.mjs", "voice-worker.mjs", "voice-supervisor.mjs", "voice-package.json", "voice-package-lock.json" })
+        foreach (var resource in new[] { "voice-model.mjs", "voice-confidence.mjs", "voice-worker.mjs", "voice-supervisor.mjs", "voice-package.json", "voice-package-lock.json" })
         {
             using var stream = assembly.GetManifestResourceStream(resource) ?? throw new InvalidOperationException(resource);
             using var reader = new StreamReader(stream);
@@ -102,7 +104,7 @@ internal sealed class LocalVoiceRuntime : IVoiceRuntime
         const string script = "if ! command -v node >/dev/null 2>&1 && [ -s \"$HOME/.nvm/nvm.sh\" ]; then . \"$HOME/.nvm/nvm.sh\" >/dev/null 2>&1; fi\n"
             + "if ! command -v node >/dev/null 2>&1; then printf '%s\\n' '{\"type\":\"node\"}'; exit 1; fi\n"
             + "exec node --max-old-space-size=128 \"$1/voice-supervisor.mjs\" \"$2\"";
-        foreach (var arg in new[] { "-lc", script, "booster-voice", directory, prepare ? "prepare" : "run" }) info.ArgumentList.Add(arg);
+        foreach (var arg in new[] { "-c", script, "booster-voice", directory, prepare ? "prepare" : "run" }) info.ArgumentList.Add(arg);
         return info;
     }
     internal static InvalidOperationException Error(string key) => new(Loc.Get(key));

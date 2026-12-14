@@ -53,7 +53,7 @@ internal abstract class VoiceAudioCapture : IVoiceCapture
     private readonly CancellationTokenSource stop = new();
     private readonly TaskCompletionSource ready = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private Task? worker;
-    private Exception? failure;
+    private volatile Exception? failure;
     private bool disposed;
     public double Level => Audio.Level;
     public async Task StartAsync(string deviceId, CancellationToken cancellation)
@@ -64,6 +64,7 @@ internal abstract class VoiceAudioCapture : IVoiceCapture
         worker = Task.Run(() =>
         {
             using var linked = CancellationTokenSource.CreateLinkedTokenSource(stop.Token, cancellation);
+            linked.CancelAfter(TimeSpan.FromSeconds(VoiceAudioBuffer.MaxSeconds));
             try { Capture(deviceId, linked.Token); }
             catch (OperationCanceledException) when (linked.IsCancellationRequested) { ready.TrySetCanceled(linked.Token); }
             catch (Exception ex) { failure = ex; ready.TrySetException(ex); }

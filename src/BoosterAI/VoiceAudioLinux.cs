@@ -17,6 +17,8 @@ internal sealed class VoiceAudioLinux : VoiceAudioCapture
     }
     internal static IReadOnlyList<VoiceInputDevice> Devices()
     {
+        var pulse = VoiceAudioPulse.Devices();
+        if (pulse.Count > 0) return pulse;
         var result = new List<VoiceInputDevice>();
         try
         {
@@ -42,6 +44,11 @@ internal sealed class VoiceAudioLinux : VoiceAudioCapture
     }
     protected override void Capture(string deviceId, CancellationToken cancellation)
     {
+        if (deviceId.StartsWith("pulse:", StringComparison.Ordinal))
+        {
+            VoiceAudioPulse.Capture(deviceId, Audio, Started, cancellation);
+            return;
+        }
         var selected = VoiceAudioBuffer.Select(Devices(), deviceId);
         Check(snd_pcm_open(out var pcm, selected.Id[5..], 1, 1)); // CAPTURE, NONBLOCK
         try

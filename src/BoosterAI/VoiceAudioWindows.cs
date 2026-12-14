@@ -83,6 +83,9 @@ internal sealed class VoiceAudioWindows : VoiceAudioCapture
                 Check(waveInAddBuffer(handle, header, headerSize));
             }
             cancellation.ThrowIfCancellationRequested();
+            Check(waveInGetID(handle, out var openedIndex));
+            if (!Enumerate().Any(d => d.Index == openedIndex && d.Device.Id == deviceId))
+                throw LocalVoiceRuntime.Error("voice.error.deviceMissing");
             Check(waveInStart(handle));
             Started();
             while (!cancellation.IsCancellationRequested && !Audio.Full)
@@ -92,6 +95,8 @@ internal sealed class VoiceAudioWindows : VoiceAudioCapture
                     var header = Marshal.PtrToStructure<Header>(buffer.Header);
                     if ((header.Flags & 1) == 0) continue; // WHDR_DONE
                     Append(header, pcm);
+                    header.Recorded = 0;
+                    Marshal.StructureToPtr(header, buffer.Header, false);
                     Check(waveInAddBuffer(handle, buffer.Header, headerSize));
                 }
                 cancellation.WaitHandle.WaitOne(10);
@@ -131,6 +136,7 @@ internal sealed class VoiceAudioWindows : VoiceAudioCapture
     [DllImport("winmm.dll")] private static extern uint waveInPrepareHeader(IntPtr handle, IntPtr header, uint size);
     [DllImport("winmm.dll")] private static extern uint waveInUnprepareHeader(IntPtr handle, IntPtr header, uint size);
     [DllImport("winmm.dll")] private static extern uint waveInAddBuffer(IntPtr handle, IntPtr header, uint size);
+    [DllImport("winmm.dll")] private static extern uint waveInGetID(IntPtr handle, out uint id);
     [DllImport("winmm.dll")] private static extern uint waveInStart(IntPtr handle);
     [DllImport("winmm.dll")] private static extern uint waveInReset(IntPtr handle);
     [DllImport("winmm.dll")] private static extern uint waveInClose(IntPtr handle);

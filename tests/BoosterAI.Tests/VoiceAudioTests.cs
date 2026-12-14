@@ -75,6 +75,53 @@ public sealed class VoiceAudioTests
     [InlineData("{\"type\":\"result\",\"text\":{}}")]
     public void RejectsMalformedProtocol(string line) => Assert.Throws<InvalidOperationException>(() => VoiceTranscriberProcess.Parse(line));
     [Fact]
+    public void PulseKeepsStableSourcesAndSkipsOutputMonitors()
+    {
+        Assert.Null(VoiceAudioPulse.ParseSource("alsa_output.usb.monitor", "Output"));
+        Assert.Null(VoiceAudioPulse.ParseSource("", "Missing"));
+        var device = VoiceAudioPulse.ParseSource("alsa_input.usb-microphone", "USB microphone");
+        Assert.Equal("pulse:alsa_input.usb-microphone", device!.Id);
+        Assert.Equal("USB microphone", device.Name);
+    }
+    private sealed class SyntheticCapture : VoiceAudioCapture
+    {
+        internal bool Released;
+        protected override void Capture(string deviceId, CancellationToken cancellation)
+        {
+            try
+            {
+                Audio.Append(new short[] { 1000, -1000 });
+                Started();
+                cancellation.WaitHandle.WaitOne();
+            }
+            finally { Released = true; }
+        }
+    }
+    [Fact]
+    public async Task CaptureDisposalReleasesDeviceWithoutStoppingSnapshotsEarly()
+    {
+        var capture = new SyntheticCapture();
+        try
+        {
+            await capture.StartAsync("synthetic", CancellationToken.None);
+            Assert.False(capture.Released);
+            Assert.Equal(2, capture.Snapshot().Length);
+            Assert.False(capture.Released);
+            await capture.DisposeAsync();
+            Assert.True(capture.Released);
+            Assert.Equal(0, capture.Level);
+        }
+        finally { await capture.DisposeAsync(); }
+    }
+    [Fact]
+    public async Task CancelledStopStillReleasesCapture()
+    {
+        await using var capture = new SyntheticCapture();
+        await capture.StartAsync("synthetic", CancellationToken.None);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => capture.StopAsync(new CancellationToken(true)));
+        Assert.True(capture.Released);
+    }
+    [Fact]
     public void ReadsUnicodeTranscript() => Assert.Equal(("result", "Öppna nästa flik."), VoiceTranscriberProcess.Parse("{\"type\":\"result\",\"text\":\"Öppna nästa flik.\"}"));
     [Fact]
     public void WslLaunchPassesDistroAndPathsAsArguments()
@@ -108,7 +155,7 @@ public sealed class VoiceAudioTests
         finally { if (Directory.Exists(directory)) Directory.Delete(directory, true); }
     }
     [LinuxFact]
-    public async Task CancellationKillsAndReapsOwnedProcessTree()
+    public async Task CancellationKillsAndReapsOwnedProcess()
     {
         var directory = Path.Combine(Path.GetTempPath(), "booster-voice-process-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(directory);
@@ -119,7 +166,7 @@ public sealed class VoiceAudioTests
             // Deliberately ignores input EOF to exercise the bounded kill fallback.
             var info = new ProcessStartInfo("bash") { RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true };
             info.ArgumentList.Add("-c");
-            info.ArgumentList.Add("echo $$ > \"$1\"; printf '%s\\n' '{\"type\":\"ready\"}'; sleep 60");
+            info.ArgumentList.Add("echo $$ > \"$1\"; printf '%s\\n' '{\"type\":\"ready\"}'; exec sleep 60");
             info.ArgumentList.Add("fixture");
             info.ArgumentList.Add(pidPath);
             await using var transcriber = new VoiceTranscriber(() => info);
@@ -138,6 +185,25 @@ public sealed class VoiceAudioTests
             }
             Directory.Delete(directory, true);
         }
+    }
+    [LinuxFact]
+    public async Task CancelledPreviewCanBeFollowedByFinalTranscript()
+    {
+        var starts = 0;
+        await using var transcriber = new VoiceTranscriber(() =>
+        {
+            var info = new ProcessStartInfo("bash") { RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true };
+            info.ArgumentList.Add("-c");
+            info.ArgumentList.Add(++starts == 1
+                ? "printf '%s\\n' '{\"type\":\"ready\"}'; exec sleep 60"
+                : "printf '%s\\n' '{\"type\":\"ready\"}'; while IFS= read -r line; do printf '%s\\n' '{\"type\":\"result\",\"text\":\"Final text\"}'; done");
+            return info;
+        });
+        var samples = Enumerable.Repeat(.1f, 16000).ToArray();
+        using var cancel = new CancellationTokenSource(TimeSpan.FromMilliseconds(300));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => transcriber.TranscribeAsync(samples, cancel.Token));
+        Assert.Equal("Final text", await transcriber.TranscribeAsync(samples, CancellationToken.None));
+        Assert.Equal(2, starts);
     }
     [LinuxFact]
     public async Task ReusesOneProcessForSerialPreviews()

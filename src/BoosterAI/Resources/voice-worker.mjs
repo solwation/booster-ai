@@ -1,5 +1,7 @@
 // Only the supervisor owns this worker. Inference never reads recordings from disk.
 import { loadModel } from './voice-model.mjs';
+import { LogitsProcessor, LogitsProcessorList } from '@huggingface/transformers';
+import { confidenceProbe } from './voice-confidence.mjs';
 if (!process.send) throw new Error('Owned IPC is required.');
 process.once('disconnect', () => process.exit(0));
 const prepare = process.argv[2] === 'prepare';
@@ -11,6 +13,7 @@ try {
     await offline.dispose();
     process.send({ type: 'prepared' }, () => process.exit(0));
   } else {
+    const confidence = confidenceProbe(model.model, LogitsProcessor, LogitsProcessorList);
     process.send({ type: 'ready' });
     let busy = false;
     process.on('message', async job => {
@@ -29,9 +32,10 @@ try {
         if (audio.length < 3200 || energy / audio.length < 0.000001) {
           process.send({ type: 'result', text: '' });
         } else {
+          confidence.begin();
           const result = await model(audio, { language: 'swedish', task: 'transcribe',
-            chunk_length_s: 25, stride_length_s: 3, max_new_tokens: 160, return_timestamps: false });
-          process.send({ type: 'result', text: String(result.text ?? '').trim().slice(0, 32000) });
+            chunk_length_s: 25, stride_length_s: 3, logits_processor: confidence.processors(), max_new_tokens: 160, return_timestamps: false });
+          process.send({ type: 'result', text: confidence.keep() ? String(result.text ?? '').trim().slice(0, 32000) : '' });
         }
       } catch { process.send({ type: 'error' }); }
       finally { busy = false; }

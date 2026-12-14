@@ -40,7 +40,7 @@ async function install() {
   await new Promise((resolve, reject) => {
     child = spawn('npm', ['ci', '--no-audit', '--no-fund'], {
       cwd: directory, detached: true, stdio: ['ignore', 'ignore', 'ignore'],
-      env: { ...process.env, npm_config_update_notifier: 'false' },
+      env: { ...process.env, npm_config_update_notifier: 'false', ONNXRUNTIME_NODE_INSTALL: 'skip' },
     });
     child.once('error', reject);
     child.once('close', code => code === 0 ? resolve() : reject(new Error()));
@@ -63,4 +63,4 @@ try {
     child.once('error', () => { send({ type: 'error' }); stop(); });
     child.once('close', code => { if (!stopping) process.exit(code === 0 && prepare ? 0 : 1); });
   }
-} catch { if (!stopping) { send({ type: 'error' }); stop(); } }
+} catch (error) { if (!stopping) { send({ type: error?.code === 'ENOENT' ? 'node' : 'error' }); stop(); } }
