@@ -13,6 +13,9 @@ public partial class MainWindow
     private readonly ShortcutHints _hints = new();
     private DispatcherTimer? _hintTimer;
 
+    /// <summary>Whether the user can see the window; tests replace it, since a headless window has no handle for Windows to look at.</summary>
+    internal Func<bool>? HintsVisible { get; set; }
+
     /// <summary>The line in use: under the names, or in the footer.</summary>
     internal ShimmerText HintText => FooterHint.IsVisible ? FooterHint : ShortcutHint;
 
@@ -53,7 +56,7 @@ public partial class MainWindow
     /// <summary>The timer's tick (tests call it): nothing happens while the user cannot see the page.</summary>
     internal void HintTick(DateTime now)
     {
-        if (!ShortcutHint.IsVisible || !MainPage.IsVisible || !ProbeVisible()) return;
+        if (!ShortcutHint.IsVisible || !MainPage.IsVisible || !(HintsVisible ?? ProbeVisible)()) return;
         ShowHint(now);
     }
 

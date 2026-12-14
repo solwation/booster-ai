@@ -106,8 +106,12 @@ public sealed class ShortcutHintTests : IDisposable
             Settle(window);
             Assert.True(dock.HintShown);
 
-            // Nothing is counted behind another page.
+            // Nothing is counted in a hidden window or behind another page.
             var text = hint.Text;
+            window.HintsVisible = () => false;
+            window.HintTick(DateTime.UtcNow.AddHours(1));
+            Assert.Equal(text, hint.Text);
+            window.HintsVisible = () => true;
             window.MainPage.IsVisible = false;
             window.HintTick(DateTime.UtcNow.AddHours(1));
             Assert.Equal(text, hint.Text);
