@@ -47,8 +47,8 @@ public sealed class VoiceCountdownTests : IDisposable
         await using var model = new VoicePromptViewModel(new Runtime(), null, Options(seconds), [Recipient((_, _) => { sent++; return Task.FromResult(true); })], clock: () => now);
         await model.StartAsync(); Assert.False(model.HasCountdown); now = now.AddSeconds(35); await model.StopAsync();
         Assert.Equal(seconds, model.Countdown); Assert.Contains(seconds.ToString(), model.SendText);
-        now = now.AddSeconds(seconds - .01); model.Tick(); Assert.Equal(1, model.Countdown); Assert.Equal(0, sent);
-        now = now.AddSeconds(.01); model.Tick(); model.Tick(); Assert.Equal(1, sent); Assert.Equal(VoicePromptState.Sent, model.State);
+        var deadline = now.AddSeconds(seconds); now = deadline.AddTicks(-1); model.Tick(); Assert.Equal(1, model.Countdown); Assert.Equal(0, sent);
+        now = deadline; model.Tick(); model.Tick(); Assert.Equal(1, sent); Assert.Equal(VoicePromptState.Sent, model.State);
     }
 
     [Theory]
