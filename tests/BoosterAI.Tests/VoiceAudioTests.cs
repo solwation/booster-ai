@@ -251,6 +251,8 @@ public sealed class VoiceAudioTests
         info.ArgumentList.Add("printf '%s\\n' '{\"type\":\"ready\"}'; while IFS= read -r line; do printf '%s\\n' '{\"type\":\"result\",\"text\":\"Hej\"}'; done");
         var starts = 0;
         await using var transcriber = new VoiceTranscriber(() => { starts++; return info; });
+        await Task.WhenAll(transcriber.WarmAsync(CancellationToken.None), transcriber.WarmAsync(CancellationToken.None));
+        Assert.Equal(1, starts);
         var samples = Enumerable.Repeat(.1f, 16000).ToArray();
         var results = await Task.WhenAll(transcriber.TranscribeAsync(samples, CancellationToken.None), transcriber.TranscribeAsync(samples, CancellationToken.None));
         Assert.All(results, text => Assert.Equal("Hej", text));

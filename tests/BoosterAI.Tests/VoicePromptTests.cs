@@ -15,7 +15,9 @@ public sealed class VoicePromptTests
     }
     private sealed class Transcriber : IVoiceTranscriber
     {
-        internal int Calls, Active, Peak, Disposed;
+        internal int Calls, Active, Peak, Disposed, Warms;
+        internal TaskCompletionSource? WarmGate;
+        public async Task WarmAsync(CancellationToken cancellation) { Warms++; if (WarmGate is not null) await WarmGate.Task.WaitAsync(cancellation); }
         internal Func<int, CancellationToken, Task<string>> Response = (n, _) => Task.FromResult(n == 1 ? "original" : "final");
         public async Task<string> TranscribeAsync(float[] samples, CancellationToken cancellation)
         {
@@ -27,12 +29,12 @@ public sealed class VoicePromptTests
     private sealed class Runtime : IVoiceRuntime
     {
         internal Capture Capture = new(); internal Transcriber Transcriber = new();
-        internal int Creates;
+        internal int Creates, TranscriberCreates;
         public string ModelName => "sample";
         public bool IsPrepared { get; set; } = true;
         public IReadOnlyList<VoiceInputDevice> GetInputDevices() => [new("mic", "Sample microphone")];
         public IVoiceCapture CreateCapture() { Creates++; return Capture; }
-        public IVoiceTranscriber CreateTranscriber(string distro) => Transcriber;
+        public IVoiceTranscriber CreateTranscriber(string distro) { TranscriberCreates++; return Transcriber; }
         public Task PrepareAsync(string distro, IProgress<string>? progress, CancellationToken cancellation) => Task.CompletedTask;
     }
     private sealed class Refiner : IVoicePromptRefiner
@@ -67,7 +69,45 @@ public sealed class VoicePromptTests
         await model.StartAsync(); now = now.AddSeconds(3); model.Tick(); await entered.Task; model.Tick(); model.Tick();
         await model.StopAsync(); Assert.Equal(2, runtime.Transcriber.Calls); Assert.Equal(1, runtime.Transcriber.Peak);
         Assert.Equal("settled final", model.Text); Assert.Equal(model.Text, model.Original); Assert.True(model.CanEdit);
-        Assert.Equal(1, runtime.Capture.Stopped); Assert.Equal(1, runtime.Capture.Disposed); Assert.Equal(1, runtime.Transcriber.Disposed);
+        Assert.Equal(1, runtime.Capture.Stopped); Assert.Equal(1, runtime.Capture.Disposed); Assert.Equal(0, runtime.Transcriber.Disposed);
+        await model.DisposeAsync(); Assert.Equal(1, runtime.Transcriber.Disposed);
+    }
+    [Fact]
+    public async Task ModelWarmsWhileCaptureRunsAndStoppedWarmPreviewDoesNotDecodeOldAudio()
+    {
+        var runtime = new Runtime(); var now = DateTimeOffset.UtcNow;
+        runtime.Transcriber.WarmGate = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var model = new VoicePromptViewModel(runtime, null, Options(), [Recipient()], clock: () => now);
+        await model.StartAsync();
+        Assert.Equal(1, runtime.Transcriber.Warms); Assert.Equal(1, runtime.Capture.Started); Assert.True(model.IsListening);
+        now = now.AddSeconds(1); model.Tick(); Assert.Equal(0, runtime.Transcriber.Calls);
+        var stop = model.StopAsync(); Assert.Equal(1, runtime.Capture.Stopped);
+        runtime.Transcriber.WarmGate.SetResult(); await stop;
+        Assert.Equal(1, runtime.Transcriber.Calls); Assert.Equal("original", model.Text); Assert.True(model.CanEdit);
+    }
+    [Fact]
+    public async Task FastPreviewFinishesWithoutCancellingTheWarmModel()
+    {
+        var runtime = new Runtime(); var now = DateTimeOffset.UtcNow;
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var finish = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        CancellationToken previewToken = default;
+        runtime.Transcriber.Response = (n, token) => { if (n != 1) return Task.FromResult("full recording"); previewToken = token; entered.SetResult(); return finish.Task; };
+        await using var model = new VoicePromptViewModel(runtime, null, Options(), [Recipient()], clock: () => now);
+        await model.StartAsync(); now = now.AddSeconds(1); model.Tick(); await entered.Task;
+        var stop = model.StopAsync(); Assert.False(previewToken.IsCancellationRequested);
+        finish.SetResult("old preview"); await stop;
+        Assert.False(previewToken.IsCancellationRequested); Assert.Equal(2, runtime.Transcriber.Calls);
+        Assert.Equal(1, runtime.Transcriber.Peak); Assert.Equal("full recording", model.Text);
+    }
+    [Fact]
+    public async Task ClosingDuringWarmupCancelsAndDisposesTheWorker()
+    {
+        var runtime = new Runtime(); runtime.Transcriber.WarmGate = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        var model = new VoicePromptViewModel(runtime, null, Options(), [Recipient()]);
+        await model.StartAsync(); await model.DisposeAsync();
+        Assert.Equal(1, runtime.Transcriber.Disposed); Assert.Equal(1, runtime.Capture.Disposed);
+        Assert.Equal(0, runtime.Transcriber.Calls); Assert.Equal(VoicePromptState.Cancelled, model.State);
     }
     [Fact]
     public async Task ReleaseWhileStartingStopsAfterCaptureStarts()
@@ -138,9 +178,10 @@ public sealed class VoicePromptTests
         var runtime = new Runtime(); var recipient = Recipient();
         await using var model = new VoicePromptViewModel(runtime, null, Options(auto: true), [recipient]);
         await model.StartAsync(); await model.StopAsync(); model.Text = "manual";
-        runtime.Capture = new(); runtime.Transcriber = new() { Response = (_, _) => Task.FromResult("replacement") };
+        runtime.Capture = new(); runtime.Transcriber.Response = (_, _) => Task.FromResult("replacement");
         await model.StartAsync(); Assert.Equal("", model.Text); Assert.Same(recipient, model.Recipient); await model.StopAsync();
         Assert.Equal("replacement", model.Text); Assert.Equal(5, model.Countdown);
+        Assert.Equal(1, runtime.TranscriberCreates); Assert.Equal(0, runtime.Transcriber.Disposed);
     }
     [Fact]
     public async Task FailedTransportIsNotRepeatedByReturnOrTimer()

@@ -15,6 +15,7 @@ internal interface IVoiceCapture : IAsyncDisposable
 /// <summary>One owned local model process; repeated calls provide previews, then a final transcript.</summary>
 internal interface IVoiceTranscriber : IAsyncDisposable
 {
+    Task WarmAsync(CancellationToken cancellation) => Task.CompletedTask;
     Task<string> TranscribeAsync(float[] samples, CancellationToken cancellation);
 }
 

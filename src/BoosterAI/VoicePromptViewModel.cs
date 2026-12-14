@@ -16,6 +16,7 @@ internal sealed class VoicePromptViewModel : Observable, IAsyncDisposable
     private readonly VoicePromptOptions _options;
     private readonly Func<DateTimeOffset> _clock;
     private Run? _run;
+    private IVoiceTranscriber? _transcriber;
     private int _generation;
     private readonly SemaphoreSlim _starts = new(1, 1);
     private bool _disposed, _sendAttempted, _autoCancelled;
@@ -34,6 +35,8 @@ internal sealed class VoicePromptViewModel : Observable, IAsyncDisposable
         internal IVoiceCapture? Capture;
         internal IVoiceTranscriber? Transcriber;
         internal Task Sending = Task.CompletedTask;
+        internal Task Warm = Task.CompletedTask;
+        internal Exception? WarmError;
         internal Task Start = Task.CompletedTask, Preview = Task.CompletedTask, Finish = Task.CompletedTask, Rewrite = Task.CompletedTask;
         internal DateTimeOffset Started, LastPreview;
     }
@@ -115,14 +118,21 @@ internal sealed class VoicePromptViewModel : Observable, IAsyncDisposable
             if (!Current(run, generation)) return;
             var device = devices.FirstOrDefault(d => d.Id == _options.Device);
             if (device is null) throw new InvalidOperationException(Loc.Get("voice.error.deviceMissing"));
-            run.Transcriber = _runtime!.CreateTranscriber(_options.Distro);
-            run.Capture = _runtime.CreateCapture();
+            run.Transcriber = _transcriber ??= _runtime!.CreateTranscriber(_options.Distro);
+            run.Warm = WarmAsync(run);
+            run.Capture = _runtime!.CreateCapture();
             await run.Capture.StartAsync(device.Id, run.Cancel.Token);
             if (!Current(run, generation)) return;
             run.Started = run.LastPreview = _clock(); _state = VoicePromptState.Listening; Notify();
         }
         catch (OperationCanceledException) when (run.Cancel.IsCancellationRequested) { }
         catch (Exception ex) { if (Current(run, generation)) { _error = ex.Message; _state = VoicePromptState.Ready; Notify(); } await ReleaseResourcesAsync(run); }
+    }
+
+    private static async Task WarmAsync(Run run)
+    {
+        try { await run.Transcriber!.WarmAsync(run.Cancel.Token); }
+        catch (Exception ex) { run.WarmError = ex; }
     }
 
     /// <summary>Driven by a 100 ms UI timer. Previews never overlap and a stopped preview cannot overwrite the final text.</summary>
@@ -133,7 +143,7 @@ internal sealed class VoicePromptViewModel : Observable, IAsyncDisposable
         {
             _level = Math.Clamp(run.Capture?.Level ?? 0, 0, 1); Raise(nameof(Level));
             if (_clock() - run.Started >= TimeSpan.FromSeconds(120)) { _ = StopAsync(); return; }
-            if (run.Preview.IsCompleted && _clock() - run.LastPreview >= TimeSpan.FromSeconds(2))
+            if (run.Preview.IsCompleted && _clock() - run.LastPreview >= TimeSpan.FromSeconds(1))
             {
                 run.LastPreview = _clock(); run.Preview = PreviewAsync(run, _generation);
             }
@@ -150,6 +160,8 @@ internal sealed class VoicePromptViewModel : Observable, IAsyncDisposable
     {
         try
         {
+            await run.Warm;
+            if (!Current(run, generation) || State != VoicePromptState.Listening || run.WarmError is not null) return;
             var samples = run.Capture!.Snapshot();
             if (samples.Length == 0) return;
             var text = await run.Transcriber!.TranscribeAsync(samples, run.PreviewCancel.Token);
@@ -157,6 +169,7 @@ internal sealed class VoicePromptViewModel : Observable, IAsyncDisposable
         }
         catch (OperationCanceledException) when (run.PreviewCancel.IsCancellationRequested) { }
         catch { /* The final pass reports inference errors; transient preview failure must not stop recording. */ }
+        finally { run.LastPreview = _clock(); }
     }
 
     public Task StopAsync()
@@ -174,9 +187,14 @@ internal sealed class VoicePromptViewModel : Observable, IAsyncDisposable
             await run.Start;
             if (!Current(run, generation) || run.Capture is null) return;
             _state = VoicePromptState.Transcribing; Notify();
-            run.PreviewCancel.Cancel();
             var samples = await run.Capture.StopAsync(run.Cancel.Token);
-            await run.Preview;
+            await run.Warm;
+            if (!Current(run, generation)) return;
+            if (run.WarmError is not null) throw run.WarmError;
+            // Most previews finish quickly. Let them finish without destroying the warm model;
+            // a slow or stuck preview is still bounded and cancellation remains immediate.
+            try { await run.Preview.WaitAsync(TimeSpan.FromSeconds(2), run.Cancel.Token); }
+            catch (TimeoutException) { run.PreviewCancel.Cancel(); await run.Preview; }
             if (!Current(run, generation)) return;
             var text = await run.Transcriber!.TranscribeAsync(samples, run.Cancel.Token);
             if (!Current(run, generation)) return;
@@ -239,13 +257,12 @@ internal sealed class VoicePromptViewModel : Observable, IAsyncDisposable
     private static async Task ReleaseResourcesAsync(Run run)
     {
         if (run.Capture is { } capture) { run.Capture = null; try { await capture.DisposeAsync(); } catch { } }
-        if (run.Transcriber is { } transcriber) { run.Transcriber = null; try { await transcriber.DisposeAsync(); } catch { } }
     }
     private async Task EndRunAsync()
     {
         if (_run is not { } run) return;
         _run = null; run.Cancel.Cancel(); run.PreviewCancel.Cancel();
-        await Task.WhenAll(run.Start, run.Preview, run.Finish, run.Rewrite, run.Sending);
+        await Task.WhenAll(run.Start, run.Warm, run.Preview, run.Finish, run.Rewrite, run.Sending);
         await ReleaseResourcesAsync(run); run.Cancel.Dispose(); run.PreviewCancel.Dispose();
     }
     public async ValueTask DisposeAsync()
@@ -253,6 +270,7 @@ internal sealed class VoicePromptViewModel : Observable, IAsyncDisposable
         if (_disposed) return;
         _disposed = true; _generation++; UserInteracted(); _state = VoicePromptState.Cancelled; Notify();
         await EndRunAsync();
+        if (_transcriber is { } transcriber) { _transcriber = null; await transcriber.DisposeAsync(); }
     }
 
     internal void ShowSample(bool listening)

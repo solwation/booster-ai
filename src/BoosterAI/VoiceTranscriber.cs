@@ -11,12 +11,14 @@ internal sealed class VoiceTranscriber(Func<ProcessStartInfo> startInfo) : IVoic
     private readonly CancellationTokenSource lifetime = new();
     private VoiceTranscriberProcess? process;
     private bool disposed;
-    public async Task<string> TranscribeAsync(float[] samples, CancellationToken cancellation)
+    public async Task WarmAsync(CancellationToken cancellation) => await RunAsync(null, cancellation).ConfigureAwait(false);
+    public Task<string> TranscribeAsync(float[] samples, CancellationToken cancellation) => RunAsync(samples, cancellation);
+    private async Task<string> RunAsync(float[]? samples, CancellationToken cancellation)
     {
         ObjectDisposedException.ThrowIf(disposed, this);
         cancellation.ThrowIfCancellationRequested();
-        if (samples.Length > VoiceAudioBuffer.MaxSamples) throw LocalVoiceRuntime.Error("voice.error.audio");
-        if (VoiceAudioBuffer.IsSilent(samples)) return "";
+        if (samples is { Length: > VoiceAudioBuffer.MaxSamples }) throw LocalVoiceRuntime.Error("voice.error.audio");
+        if (samples is not null && VoiceAudioBuffer.IsSilent(samples)) return "";
         using var request = CancellationTokenSource.CreateLinkedTokenSource(cancellation, lifetime.Token);
         await gate.WaitAsync(request.Token).ConfigureAwait(false);
         try
@@ -31,6 +33,7 @@ internal sealed class VoiceTranscriber(Func<ProcessStartInfo> startInfo) : IVoic
                 if (ready.Type == "node") throw LocalVoiceRuntime.Error("voice.error.node");
                 if (ready.Type != "ready") throw LocalVoiceRuntime.Error("voice.error.transcribe");
             }
+            if (samples is null) return "";
             await process.WriteAudioAsync(samples, request.Token).ConfigureAwait(false);
             var result = await process.ReadAsync(request.Token).ConfigureAwait(false);
             if (result.Type != "result") throw LocalVoiceRuntime.Error("voice.error.transcribe");
