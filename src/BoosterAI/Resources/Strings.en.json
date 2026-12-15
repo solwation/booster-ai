@@ -1750,6 +1750,8 @@
   "voice.model.local": "Local speech model",
   "voice.prepare": "Prepare speech model",
   "voice.prepare.hint": "Downloads KB-Whisper and the speech runtime to this computer. Audio is then transcribed locally without uploading.",
+  "voice.rewrite.context": "Include context from the recipient tab",
+  "voice.rewrite.context.hint": "The Agent gets a short, trimmed background from the recipient tab (name, folder, Agent and Model, latest status and question, the last screen lines) to correct names and references. Secrets are masked and nothing is written to the tab.",
   "voice.rewrite.hint": "Optional: the selected Agent refines the text in a separate run. Text is sent to the Agent service; the recipient conversation is not used.",
   "voice.agent": "Agent",
   "voice.model": "Model",

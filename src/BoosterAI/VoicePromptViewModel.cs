@@ -2,9 +2,12 @@ namespace BoosterAI;
 
 internal enum VoicePromptState { Ready, Starting, Listening, Transcribing, Rewriting, Sending, Sent, Cancelled }
 
-/// <summary>A frozen recipient. Validity includes the exact CLI generation, not merely the tab's stable ID.</summary>
+/// <summary>
+/// A frozen recipient. Validity includes the exact CLI generation, not merely the tab's stable ID. <paramref name="Context"/>
+/// reads the tab's trimmed background for the AI rewrite (#567, <see cref="VoiceContext"/>); it never writes to the tab.
+/// </summary>
 internal sealed record VoiceRecipient(string Name, Func<bool> IsValid, Func<string, CancellationToken, Task<bool>> Send,
-    string Agent = "", string Model = "", string Color = "")
+    string Agent = "", string Model = "", string Color = "", Func<CancellationToken, Task<string?>>? Context = null)
 {
     public bool HasAgent => Agent.Length > 0;
     public string DisplayName => Name + (HasAgent ? " · " + Loc.Display("llm", Agent) : "") + (Model.Length > 0 ? " · " + Model : "");
@@ -12,7 +15,8 @@ internal sealed record VoiceRecipient(string Name, Func<bool> IsValid, Func<stri
 }
 
 internal sealed record VoicePromptOptions(string Device, string Distro, bool AutoRewrite, bool AutoSubmit,
-    string Agent, string Model, string AccountDirectory, bool AccountAvailable = true, int AutoSubmitSeconds = VoiceAutoSubmitDelay.DefaultSeconds);
+    string Agent, string Model, string AccountDirectory, bool AccountAvailable = true, int AutoSubmitSeconds = VoiceAutoSubmitDelay.DefaultSeconds,
+    bool SendContext = false);
 
 /// <summary>One dialog owns capture, previews and rewrite. All state changes run on the UI context; inference is serial.</summary>
 internal sealed class VoicePromptViewModel : Observable, IAsyncDisposable
@@ -33,6 +37,13 @@ internal sealed class VoicePromptViewModel : Observable, IAsyncDisposable
     private bool _autoRewrite;
     private double _level;
     private int _countdown;
+    // The recipient's context (#567): built in the background from the start of a recording, rebuilt for a new recipient.
+    private Task<string?>? _context;
+    private VoiceRecipient? _contextFor;
+    private CancellationTokenSource? _contextCancel;
+    private bool _contextWanted;
+    /// <summary>How long a rewrite waits at most for a context that is still being built; then it runs without one.</summary>
+    internal static TimeSpan ContextWait { get; set; } = TimeSpan.FromSeconds(2);
 
     private sealed class Run
     {
@@ -63,7 +74,7 @@ internal sealed class VoicePromptViewModel : Observable, IAsyncDisposable
         Recipients = previous is null ? recipients : new[] { previous }.Concat(recipients.Where(r => r.Name != previous.Name || !previous.IsValid())).ToList();
         Raise(nameof(Recipients)); Notify();
     }
-    public VoiceRecipient? Recipient { get => _recipient; set { if (Set(ref _recipient, value)) { UserInteracted(); Notify(); } } }
+    public VoiceRecipient? Recipient { get => _recipient; set { if (Set(ref _recipient, value)) { UserInteracted(); if (_contextWanted) PrepareContext(); Notify(); } } }
     public string Text { get => _text; set { if (Set(ref _text, value ?? "")) { UserInteracted(); Notify(); } } }
     public string Original => _original;
     public bool AutoRewrite { get => _autoRewrite; set { if (Set(ref _autoRewrite, value)) { UserInteracted(); if (value && CanRewrite) _ = RewriteAsync(); } } }
@@ -110,6 +121,8 @@ internal sealed class VoicePromptViewModel : Observable, IAsyncDisposable
             if (_runtime?.IsPrepared != true) { _run = new Run(); _error = Loc.Get("voice.error.prepare"); _state = VoicePromptState.Ready; Notify(); return; }
             var run = _run = new Run();
             _state = VoicePromptState.Starting; Notify();
+            // While the user speaks, so the rewrite seldom waits for it.
+            if (AutoRewrite) PrepareContext();
             run.Start = StartCoreAsync(run, generation);
             await run.Start;
         }
@@ -227,7 +240,10 @@ internal sealed class VoicePromptViewModel : Observable, IAsyncDisposable
         _state = VoicePromptState.Rewriting; _error = ""; Notify();
         try
         {
-            var text = await _refiner.RewriteAsync(new(Text, _options.Agent, _options.Model, _options.AccountDirectory, _options.Distro), run.Cancel.Token);
+            var text = Text;
+            var context = await ContextForRewriteAsync(run.Cancel.Token);
+            if (!Current(run, generation)) return;
+            text = await _refiner.RewriteAsync(new(text, _options.Agent, _options.Model, _options.AccountDirectory, _options.Distro, context ?? ""), run.Cancel.Token);
             if (!Current(run, generation)) return;
             if (string.IsNullOrWhiteSpace(text)) _error = Loc.Get("voice.error.rewrite"); else SetText(text);
         }
@@ -235,6 +251,36 @@ internal sealed class VoicePromptViewModel : Observable, IAsyncDisposable
         catch (VoiceRewriteException ex) { if (Current(run, generation)) _error = Loc.Get(ex.MessageKey); }
         catch { if (Current(run, generation)) _error = Loc.Get("voice.error.rewrite"); }
         finally { if (Current(run, generation)) { _state = VoicePromptState.Ready; Notify(); } }
+    }
+    /// <summary>Starts building the selected recipient's context, replacing one for an earlier choice. Never for an invalid recipient.</summary>
+    private void PrepareContext()
+    {
+        if (!_options.SendContext || _disposed) return;
+        _contextWanted = true;
+        _contextCancel?.Cancel();
+        _contextCancel = null; _context = null;
+        var recipient = _contextFor = Recipient;
+        if (recipient?.Context is not { } build || !recipient.IsValid()) return;
+        var cancel = _contextCancel = new CancellationTokenSource();
+        _context = BuildContextAsync(build, cancel.Token);
+    }
+    private static async Task<string?> BuildContextAsync(Func<CancellationToken, Task<string?>> build, CancellationToken cancellation)
+    {
+        try { return await Task.Run(() => build(cancellation), cancellation); }
+        catch { return null; /* Context is optional: a failed read rewrites as without it. */ }
+    }
+    /// <summary>The context for the current recipient, waited for at most <see cref="ContextWait"/>; null without one.</summary>
+    private async Task<string?> ContextForRewriteAsync(CancellationToken cancellation)
+    {
+        if (!_options.SendContext || Recipient?.IsValid() != true) return null;
+        if (_context is null || !ReferenceEquals(_contextFor, Recipient)) PrepareContext();
+        if (_context is not { } building) return null;
+        try
+        {
+            var context = await building.WaitAsync(ContextWait, cancellation);
+            return string.IsNullOrWhiteSpace(context) || context.Length > VoiceContext.Budget ? null : context;
+        }
+        catch (TimeoutException) { return null; }
     }
     public void Restore() { if (!CanRestore) return; UserInteracted(); SetText(Original); _error = ""; Notify(); }
     private void ArmCountdown()
@@ -277,6 +323,7 @@ internal sealed class VoicePromptViewModel : Observable, IAsyncDisposable
     {
         if (_disposed) return;
         _disposed = true; _generation++; UserInteracted(); _state = VoicePromptState.Cancelled; Notify();
+        _contextCancel?.Cancel(); _contextCancel = null;
         await EndRunAsync();
         if (_transcriber is { } transcriber) { _transcriber = null; await transcriber.DisposeAsync(); }
     }

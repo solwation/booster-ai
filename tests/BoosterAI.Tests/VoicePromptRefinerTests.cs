@@ -109,6 +109,32 @@ else: print('Rewritten text')
         Assert.Equal(JsonValueKind.Null, probe.RootElement.GetProperty("account").ValueKind);
     }
 
+    [LinuxTheory]
+    [InlineData("claude")]
+    [InlineData("codex")]
+    public async Task RecipientContextGoesOnStdinAsBackgroundNeverInArguments(string agent)
+    {
+        var refiner = Refiner("""
+import json, os, sys
+text = sys.stdin.read()
+with open(os.environ['VOICE_TEST_PROBE'], 'w') as f:
+    json.dump({'args': sys.argv[1:], 'text': text}, f)
+if '--output-last-message' in sys.argv:
+    with open(sys.argv[sys.argv.index('--output-last-message') + 1], 'w') as f: f.write('Fixed')
+else: print('Fixed')
+""");
+        const string context = "Tab: Atlas\nLast lines on the tab's screen:\nOrionPipeline ready";
+        Assert.Equal("Fixed", await refiner.RewriteAsync(new("run the orion pipe line", agent, "Standard", "", "Ubuntu", context), CancellationToken.None));
+        using var probe = JsonDocument.Parse(File.ReadAllText(Probe));
+        var args = string.Join("\n", probe.RootElement.GetProperty("args").EnumerateArray().Select(e => e.GetString()));
+        var stdin = probe.RootElement.GetProperty("text").GetString()!;
+        Assert.DoesNotContain("OrionPipeline", args);
+        Assert.Contains("only to correct names, terms and references", agent == "claude" ? args : stdin);
+        Assert.Contains("<background>\n" + context + "\n</background>", stdin);
+        Assert.True(stdin.IndexOf("<background>") < stdin.IndexOf("Dictated text to edit:\nrun the orion pipe line"));
+        await Assert.ThrowsAsync<VoiceRewriteException>(() => refiner.RewriteAsync(new("text", agent, "Standard", "", "Ubuntu", new string('x', VoiceContext.Budget + 1)), CancellationToken.None));
+    }
+
     [Fact]
     public void WindowsBootstrapKeepsDistroAndUserTextOutsideShellCode()
     {

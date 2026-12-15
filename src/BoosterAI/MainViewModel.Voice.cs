@@ -34,6 +34,7 @@ public sealed partial class MainViewModel
         catch { /* Optional early warmup is retried by the next recording, using its normal error UI. */ }
     }
     public bool VoiceAutoRewrite { get => _cfg.VoiceAutoRewrite; set { _cfg.VoiceAutoRewrite = value; Raise(); } }
+    public bool VoiceRewriteContext { get => _cfg.VoiceRewriteContext; set { _cfg.VoiceRewriteContext = value; Raise(); } }
     public bool VoiceAutoSubmit { get => _cfg.VoiceAutoSubmit; set { _cfg.VoiceAutoSubmit = value; Raise(); } }
     public int VoiceAutoSubmitSeconds { get => _cfg.VoiceAutoSubmitSeconds; set { _cfg.VoiceAutoSubmitSeconds = value; Raise(); } }
     public IReadOnlyList<string> VoiceAgents { get; } = ["claude", "codex"];
@@ -164,7 +165,8 @@ public sealed partial class MainViewModel
     }
     internal VoicePromptOptions VoiceOptions => new(_cfg.VoiceInputDevice, WslDistro, VoiceAutoRewrite, VoiceAutoSubmit,
         VoiceRewriteAgent, VoiceRewriteModel, AccountDirectory(VoiceRewriteAgent, _cfg.VoiceRewriteAccount) ?? "",
-        string.IsNullOrEmpty(_cfg.VoiceRewriteAccount) || !string.IsNullOrWhiteSpace(AccountDirectory(VoiceRewriteAgent, _cfg.VoiceRewriteAccount)), VoiceAutoSubmitSeconds);
+        string.IsNullOrEmpty(_cfg.VoiceRewriteAccount) || !string.IsNullOrWhiteSpace(AccountDirectory(VoiceRewriteAgent, _cfg.VoiceRewriteAccount)), VoiceAutoSubmitSeconds,
+        VoiceRewriteContext);
 }
 
 public sealed partial class MainViewModel
@@ -222,6 +224,13 @@ public sealed partial class MainViewModel
         // Display the actual running agent/model, even if a different choice is queued on the row.
         var agent = row.LaunchedAs?.Llm ?? row.Llm;
         var model = row.LaunchedAs?.Model ?? row.Model;
-        return new($"{index}. {name}", Valid, Send, agent, model, (row.Parent ?? row).Color);
+        // Read-only and off the UI thread: the dialog checks Valid() before it asks, and waits for it only briefly (#567).
+        var about = new VoiceContextTab(name, row.Directory, agent, model);
+        Task<string?> Context(CancellationToken cancellation) => Task.Run(() =>
+        {
+            using var mirror = session.Mirror(id);
+            return VoiceContext.Build(about, mirror, () => session.ReadChannel(id), cancellation);
+        }, cancellation);
+        return new($"{index}. {name}", Valid, Send, agent, model, (row.Parent ?? row).Color, Context);
     }
 }

@@ -219,4 +219,82 @@ public sealed class VoicePromptTests
         await using var model = new VoicePromptViewModel(new Runtime(), refiner, Options(auto: true, rewrite: true) with { AccountAvailable = false }, [Recipient()]);
         await model.StartAsync(); await model.StopAsync(); Assert.Null(refiner.Request); Assert.True(model.CanEdit); Assert.Equal("original", model.Text); Assert.False(model.HasCountdown); Assert.True(model.HasError);
     }
+
+    // #567: the recipient's context is built from the start of the recording, rebuilt for a new recipient, reaches the
+    // rewrite request, and a slow or invalid one never holds the rewrite back.
+    private static VoiceRecipient ContextRecipient(string name, Func<CancellationToken, Task<string?>> context, Func<bool>? valid = null) =>
+        new(name, valid ?? (() => true), (_, _) => Task.FromResult(true), "codex", "", "", context);
+
+    [Fact]
+    public async Task ContextIsBuiltWhenRecordingStartsAndReachesTheRewrite()
+    {
+        var builds = 0; var refiner = new Refiner(); var built = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var recipient = ContextRecipient("Atlas", _ => { builds++; built.TrySetResult(); return Task.FromResult<string?>("Tab: Atlas\nLast lines on the tab's screen:\nOrionPipeline ready"); });
+        await using var model = new VoicePromptViewModel(new Runtime(), refiner, Options(rewrite: true) with { SendContext = true }, [recipient]);
+        await model.StartAsync(); await built.Task.WaitAsync(TimeSpan.FromSeconds(5)); Assert.Equal(1, builds);
+        var stopping = model.StopAsync(); refiner.Result.SetResult("corrected"); await stopping;
+        Assert.Equal(1, builds); Assert.Contains("OrionPipeline", refiner.Request!.Context); Assert.Equal("original", refiner.Request.Text);
+    }
+    [Fact]
+    public async Task ChangingRecipientRebuildsTheContextForTheNewTab()
+    {
+        var refiner = new Refiner(); var calls = new List<string>();
+        VoiceRecipient Make(string name) => ContextRecipient(name, _ => { lock (calls) calls.Add(name); return Task.FromResult<string?>("Tab: " + name); });
+        var first = Make("First"); var second = Make("Second");
+        await using var model = new VoicePromptViewModel(new Runtime(), refiner, Options(rewrite: true) with { SendContext = true }, [first, second]);
+        await model.StartAsync(); model.Recipient = second;
+        var stopping = model.StopAsync(); refiner.Result.SetResult("corrected"); await stopping;
+        Assert.Equal(new[] { "First", "Second" }, calls); Assert.Equal("Tab: Second", refiner.Request!.Context);
+    }
+    [Fact]
+    public async Task NoContextForAnInvalidRecipientOrWhenTheSettingIsOff()
+    {
+        var builds = 0; Task<string?> Build(CancellationToken _) { builds++; return Task.FromResult<string?>("Tab: secretless"); }
+        var refiner = new Refiner();
+        await using (var model = new VoicePromptViewModel(new Runtime(), refiner, Options(rewrite: true) with { SendContext = true }, [ContextRecipient("Gone", Build, () => false)]))
+        {
+            await model.StartAsync(); var stopping = model.StopAsync(); refiner.Result.SetResult("corrected"); await stopping;
+            Assert.Equal("", refiner.Request!.Context);
+        }
+        refiner = new Refiner();
+        await using (var model = new VoicePromptViewModel(new Runtime(), refiner, Options(rewrite: true), [ContextRecipient("Atlas", Build)]))
+        {
+            await model.StartAsync(); var stopping = model.StopAsync(); refiner.Result.SetResult("corrected"); await stopping;
+            Assert.Equal("", refiner.Request!.Context);
+        }
+        Assert.Equal(0, builds);
+    }
+    [Fact]
+    public async Task ASlowOrFailingContextDoesNotHoldTheRewriteBack()
+    {
+        var wait = VoicePromptViewModel.ContextWait; VoicePromptViewModel.ContextWait = TimeSpan.FromMilliseconds(50);
+        try
+        {
+            var refiner = new Refiner(); var cancelled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            async Task<string?> Slow(CancellationToken token) { try { await Task.Delay(Timeout.Infinite, token); } catch (OperationCanceledException) { cancelled.TrySetResult(); throw; } return null; }
+            await using (var model = new VoicePromptViewModel(new Runtime(), refiner, Options(rewrite: true) with { SendContext = true }, [ContextRecipient("Slow", Slow)]))
+            {
+                await model.StartAsync(); var stopping = model.StopAsync(); refiner.Result.SetResult("corrected");
+                await stopping.WaitAsync(TimeSpan.FromSeconds(5)); Assert.Equal("", refiner.Request!.Context); Assert.Equal("corrected", model.Text);
+            }
+            await cancelled.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            refiner = new Refiner();
+            await using (var model = new VoicePromptViewModel(new Runtime(), refiner, Options(rewrite: true) with { SendContext = true }, [ContextRecipient("Broken", _ => throw new IOException("unreadable"))]))
+            {
+                await model.StartAsync(); var stopping = model.StopAsync(); refiner.Result.SetResult("corrected"); await stopping;
+                Assert.Equal("", refiner.Request!.Context); Assert.False(model.HasError);
+            }
+        }
+        finally { VoicePromptViewModel.ContextWait = wait; }
+    }
+    [Fact]
+    public async Task AManualRewriteBuildsTheContextWhenTheRecordingDidNot()
+    {
+        var refiner = new Refiner(); var builds = 0;
+        await using var model = new VoicePromptViewModel(new Runtime(), refiner, Options() with { SendContext = true },
+            [ContextRecipient("Atlas", _ => { builds++; return Task.FromResult<string?>("Tab: Atlas"); })]);
+        await model.StartAsync(); await model.StopAsync(); Assert.Equal(0, builds);
+        var rewriting = model.RewriteAsync(); refiner.Result.SetResult("corrected"); await rewriting;
+        Assert.Equal(1, builds); Assert.Equal("Tab: Atlas", refiner.Request!.Context);
+    }
 }

@@ -37,8 +37,11 @@ internal interface IVoiceRuntime
             progress.Report(new(VoicePreparationStage.Checking, Message: text))), cancellation);
 }
 
-/// <summary>The selected rewrite agent runs separately from the recipient's session.</summary>
-internal sealed record VoiceRewriteRequest(string Text, string Agent, string Model, string AccountDirectory, string WslDistro);
+/// <summary>
+/// The selected rewrite agent runs separately from the recipient's session. <paramref name="Context"/> is optional background
+/// about the recipient tab (#567, <see cref="VoiceContext"/>): only for names, terms and references, never something to answer.
+/// </summary>
+internal sealed record VoiceRewriteRequest(string Text, string Agent, string Model, string AccountDirectory, string WslDistro, string Context = "");
 
 internal interface IVoicePromptRefiner
 {

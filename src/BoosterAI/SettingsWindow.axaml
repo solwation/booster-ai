@@ -965,6 +965,8 @@
                   <ComboBox.ItemTemplate><DataTemplate x:DataType="local:VoiceChoice"><TextBlock Text="{Binding Name}" /></DataTemplate></ComboBox.ItemTemplate>
                 </ComboBox>
               </Grid>
+              <CheckBox x:Name="VoiceRewriteContextCheckBox" Content="{local:T voice.rewrite.context}" IsChecked="{Binding VoiceRewriteContext}" IsEnabled="{Binding VoiceAutoRewrite}" />
+              <TextBlock Text="{local:T voice.rewrite.context.hint}" TextWrapping="Wrap" Classes="muted" IsEnabled="{Binding VoiceAutoRewrite}" />
             </StackPanel>
             <StackPanel Spacing="8">
               <CheckBox Content="{local:T voice.autoSubmit}" IsChecked="{Binding VoiceAutoSubmit}" />

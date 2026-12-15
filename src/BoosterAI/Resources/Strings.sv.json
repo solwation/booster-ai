@@ -1750,6 +1750,8 @@
   "voice.model.local": "Lokal talmodell",
   "voice.prepare": "Förbered talmodell",
   "voice.prepare.hint": "Hämtar KB-Whisper och talmotorn till datorn. Därefter transkriberas ljudet lokalt utan uppladdning.",
+  "voice.rewrite.context": "Skicka med kontext från mottagarfliken",
+  "voice.rewrite.context.hint": "Agenten får en kort, bantad bakgrund från mottagarfliken (namn, mapp, Agent och Modell, senaste status och fråga, de sista skärmraderna) för att rätta namn och syftningar. Hemligheter maskas och inget skrivs till fliken.",
   "voice.rewrite.hint": "Valfritt: den valda Agenten förbättrar texten i en separat körning. Texten skickas till Agentens tjänst; mottagarens konversation används inte.",
   "voice.agent": "Agent",
   "voice.model": "Modell",

@@ -61,6 +61,25 @@ public sealed class VoiceUiTests : IDisposable
         finally { window.Close(); }
     });
     [Fact]
+    public Task RecipientContextSettingIsOnByDefaultSavedAndOnlyEnabledWithAiRewrite() => UiSession.RunAsync(() =>
+    {
+        VoiceServices.Runtime = new Runtime();
+        using var vm = MainVm(); var window = new SettingsWindow(vm) { SelectedTabIndex = 5 };
+        window.Show(); Settle(window);
+        try
+        {
+            var box = window.FindControl<CheckBox>("VoiceRewriteContextCheckBox")!;
+            Assert.True(vm.VoiceRewriteContext); Assert.True(vm.VoiceOptions.SendContext); Assert.True(box.IsChecked);
+            Assert.False(vm.VoiceAutoRewrite); Assert.False(box.IsEnabled);
+            vm.VoiceAutoRewrite = true; Settle(window); Assert.True(box.IsEnabled);
+            box.IsChecked = false; Settle(window); Assert.False(vm.VoiceRewriteContext); Assert.False(vm.VoiceOptions.SendContext);
+            vm.Save(); Assert.False(ConfigStore.Load().VoiceRewriteContext);
+            File.WriteAllText(ConfigStore.PathOnDisk, "{}"); Assert.True(ConfigStore.Load().VoiceRewriteContext);
+        }
+        finally { window.Close(); }
+        return Task.CompletedTask;
+    });
+    [Fact]
     public Task MissingSavedDeviceRemainsVisibleAndIsNeverReplaced() => UiSession.RunAsync(async () =>
     {
         VoiceServices.Runtime = new Runtime();

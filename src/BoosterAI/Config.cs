@@ -80,6 +80,8 @@ public sealed class AppConfig
     public string VoiceRewriteAgent { get; set; } = "claude";
     public string VoiceRewriteModel { get; set; } = Catalog.StandardModel;
     public string VoiceRewriteAccount { get; set; } = "";
+    // The rewrite gets trimmed background from the recipient tab (#567).
+    public bool VoiceRewriteContext { get; set; } = true;
     public bool VoiceAutoSubmit { get; set; } = false;
     private int _voiceAutoSubmitSeconds = VoiceAutoSubmitDelay.DefaultSeconds;
     public int VoiceAutoSubmitSeconds { get => _voiceAutoSubmitSeconds; set => _voiceAutoSubmitSeconds = VoiceAutoSubmitDelay.Normalize(value); }
@@ -425,6 +427,7 @@ public static class ConfigMerge
         S(c => c.VoiceRewriteAgent, (c, v) => c.VoiceRewriteAgent = v),
         S(c => c.VoiceRewriteModel, (c, v) => c.VoiceRewriteModel = v),
         S(c => c.VoiceRewriteAccount, (c, v) => c.VoiceRewriteAccount = v),
+        S(c => c.VoiceRewriteContext, (c, v) => c.VoiceRewriteContext = v),
         S(c => c.VoiceAutoSubmit, (c, v) => c.VoiceAutoSubmit = v),
         S(c => c.VoiceAutoSubmitSeconds, (c, v) => c.VoiceAutoSubmitSeconds = v),
         S(c => c.AutoCompactMode, (c, v) => c.AutoCompactMode = v),
