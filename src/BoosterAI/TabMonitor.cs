@@ -11,8 +11,9 @@ namespace BoosterAI;
 /// <paramref name="AutoClear"/>: an interactive claude runs under bs_pty so BoosterAI can type /clear into it (AppConfig.AutoClearIdle, #69).
 /// <paramref name="Logo"/>: an interactive start or restart first shows BoosterAI's logo (AppConfig.ShowTabLogo, tab-lib.sh's bs_logo, #242).
 /// <paramref name="StatusChannel"/>: the tab's agent may report status and questions in tabN.events (AppConfig.TabStatusChannel, TabChannel, #247).
+/// <paramref name="Headless"/>: on Linux, whether the tab was started in BoosterAI's windowless PTY host (#566, #576) rather than a terminal window; null on Windows or sessions from before #576.
 /// </summary>
-public sealed record TabTrack(string Lib, string Dir, string Id, bool UpdateClis = false, bool AutoClear = false, bool Logo = true, bool StatusChannel = false);
+public sealed record TabTrack(string Lib, string Dir, string Id, bool UpdateClis = false, bool AutoClear = false, bool Logo = true, bool StatusChannel = false, bool? Headless = null);
 
 public enum TabState { Starting, Running, CliExited, CliMissing, NotStarted, Closed, Lost, Denied }
 
@@ -1405,7 +1406,8 @@ for line in sys.stdin:
     internal static string FormatFlags(TabTrack track)
     {
         static string Bit(bool on) => on ? "1" : "0";
-        return $"update-clis={Bit(track.UpdateClis)} auto-clear={Bit(track.AutoClear)} logo={Bit(track.Logo)} status-channel={Bit(track.StatusChannel)}\n";
+        var headless = track.Headless is { } h ? $" headless={Bit(h)}" : "";
+        return $"update-clis={Bit(track.UpdateClis)} auto-clear={Bit(track.AutoClear)} logo={Bit(track.Logo)} status-channel={Bit(track.StatusChannel)}{headless}\n";
     }
 
     /// <summary><paramref name="track"/> with the flags in <paramref name="text"/>; null when it holds none of them (corrupt or empty).</summary>
@@ -1421,6 +1423,7 @@ for line in sys.stdin:
             AutoClear = values.GetValueOrDefault("auto-clear", track.AutoClear),
             Logo = values.GetValueOrDefault("logo", track.Logo),
             StatusChannel = values.GetValueOrDefault("status-channel", track.StatusChannel),
+            Headless = values.TryGetValue("headless", out var headless) ? headless : track.Headless,
         };
     }
 
@@ -1519,11 +1522,11 @@ for line in sys.stdin:
     /// A new log id and the paths the tab's shell uses; null when the path cannot go into a tab script.
     /// Also writes the claude settings whose hooks log busy (prompt sent) and idle (turn done).
     /// </summary>
-    public TabTrack? NewTrack(bool updateClis = false, bool autoClear = false, bool logo = true, bool statusChannel = false)
+    public TabTrack? NewTrack(bool updateClis = false, bool autoClear = false, bool logo = true, bool statusChannel = false, bool? headless = null)
     {
         var dir = OperatingSystem.IsWindows() ? PathMapping.ToWslPath(Directory) : Directory;
         if (dir.IndexOfAny([';', '\n', '\r']) >= 0) return null;
-        var track = new TabTrack(dir + "/tab-lib.sh", dir, "tab" + Interlocked.Increment(ref _next), updateClis, autoClear, logo, statusChannel);
+        var track = new TabTrack(dir + "/tab-lib.sh", dir, "tab" + Interlocked.Increment(ref _next), updateClis, autoClear, logo, statusChannel, headless);
         WriteSettings(track.Id, dir, onlyMissing: false, statusChannel);
         SaveFlags(track);
         return track;

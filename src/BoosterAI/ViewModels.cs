@@ -2956,7 +2956,7 @@ public sealed partial class MainViewModel : Observable, IDisposable
         }, Retry);
     }
 
-    /// <summary>An in-place restart starts the CLI with the current settings, like a new start (#291: recorded with SaveFlags).</summary>
+    /// <summary>An in-place restart starts the CLI with the current settings, like a new start (#291: recorded with SaveFlags); Headless stays as the tab's shell was started (#576).</summary>
     private TabTrack RestartTrack(TabTrack track) =>
         track with { UpdateClis = _cfg.AutoUpdateClis, AutoClear = _cfg.AutoClearIdle, Logo = _cfg.ShowTabLogo, StatusChannel = _cfg.TabStatusChannel };
 
@@ -3167,7 +3167,8 @@ public sealed partial class MainViewModel : Observable, IDisposable
         var session = plan.Session;
         try { session ??= new TabSession(TabSession.DefaultRoot, DateTime.Now, TabSession.Liveness(plan.Distro)); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { session = null; }
-        var tracks = plan.Rows.ToDictionary(r => r.Tab, r => session?.NewTrack(plan.UpdateClis, plan.AutoClear, plan.Logo, plan.StatusChannel));
+        var headless = OperatingSystem.IsWindows() ? (bool?)null : plan.Hidden && Launcher.CanRunHeadless();
+        var tracks = plan.Rows.ToDictionary(r => r.Tab, r => session?.NewTrack(plan.UpdateClis, plan.AutoClear, plan.Logo, plan.StatusChannel, headless));
         if (plan.Context is { } context && session is not null)
         {
             foreach (var (_, tab) in plan.Rows)
