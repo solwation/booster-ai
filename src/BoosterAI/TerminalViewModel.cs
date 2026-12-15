@@ -172,9 +172,12 @@ public sealed class TerminalViewModel : Observable, IDisposable
         return ModelOf(llm, model) is { Length: > 0 } m ? agent + " · " + m : agent;
     }
 
+    /// <summary>Raised when the tab's <see cref="TabViewModel.Track"/> changes (e.g. after a restart or start in a pane).</summary>
+    internal event Action? TrackChanged;
+
     private void OnTabChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(TabViewModel.Track)) { SyncTrack(); return; }
+        if (e.PropertyName == nameof(TabViewModel.Track)) { SyncTrack(); TrackChanged?.Invoke(); return; }
         if (e.PropertyName == nameof(TabViewModel.PendingContext)) { RefreshContext(); return; }
         if (e.PropertyName is nameof(TabViewModel.Restarting) or nameof(TabViewModel.IsStarting) or nameof(TabViewModel.IsRunning))
         {

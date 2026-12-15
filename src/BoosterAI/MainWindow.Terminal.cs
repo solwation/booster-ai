@@ -198,18 +198,35 @@ public partial class MainWindow
     private void OnEmbeddedTerminalRequested(TabViewModel tab) =>
         Dispatcher.UIThread.Post(() => OpenTerminalView(tab, (TerminalViewModel?)null));
 
-    /// <summary>The view sets the CLI's size while WSL is hidden, where it is the only surface the user sees.</summary>
-    private bool OwnsTerminalSize => _vm.TerminalsHidden && TerminalHider.Supported;
+    /// <summary>
+    /// Whether the embedded terminal view sets <paramref name="tab"/>'s CLI size (#368, #566, #582): on Windows while WSL is hidden
+    /// (where <see cref="TerminalHider"/> hides and shows existing Windows Terminal windows), on Linux when the tab was started
+    /// headless (<see cref="TabTrack.Headless"/>; legacy sessions without that flag fall back to <paramref name="terminalsHidden"/>).
+    /// </summary>
+    internal static bool OwnsTerminalSizeFor(TabViewModel? tab, bool terminalsHidden, bool hiderSupported, bool isWindows) =>
+        hiderSupported && (isWindows ? terminalsHidden : tab?.Track?.Headless ?? terminalsHidden);
+
+    /// <summary>Platform check for <see cref="OwnsTerminalSize(TabViewModel?)"/>; tests override it to exercise Windows behavior on Linux.</summary>
+    internal Func<bool> IsWindowsTerminalPlatform { get; set; } = OperatingSystem.IsWindows;
+
+    private bool OwnsTerminalSize(TabViewModel? tab) =>
+        OwnsTerminalSizeFor(tab, _vm.TerminalsHidden, TerminalHider.Supported, IsWindowsTerminalPlatform());
 
     private void OnTerminalVmPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (!_terminalOpen) return;
         if (e.PropertyName == nameof(MainViewModel.TerminalsHidden))
         {
-            var owns = OwnsTerminalSize;
+            var changed = false;
             foreach (var m in _panes)
-                if (m is { IsShell: false }) m.OwnsSize = owns;
-            TerminalPage.ResendSize();
+                if (m is { IsShell: false })
+                {
+                    var owns = OwnsTerminalSize(m.Tab);
+                    if (m.OwnsSize == owns) continue;
+                    m.OwnsSize = owns;
+                    changed = true;
+                }
+            if (changed) TerminalPage.ResendSize();
         }
         else if (e.PropertyName == nameof(MainViewModel.TerminalLayout))
         {
@@ -243,8 +260,19 @@ public partial class MainWindow
     private TerminalViewModel CreateTerminalModel(TabViewModel tab)
     {
         var model = _modelFactory?.Invoke(tab) ?? TerminalViewModel.For(tab);
-        model.OwnsSize = OwnsTerminalSize;
+        model.OwnsSize = OwnsTerminalSize(tab);
+        model.TrackChanged += () => SyncPaneOwnsSize(model);
         return model;
+    }
+
+    private void SyncPaneOwnsSize(TerminalViewModel model)
+    {
+        if (!_terminalOpen || model.IsShell) return;
+        var owns = OwnsTerminalSize(model.Tab);
+        if (model.OwnsSize == owns) return;
+        model.OwnsSize = owns;
+        var index = _panes.IndexOf(model);
+        if (index >= 0) TerminalPage.ResendPaneSize(index);
     }
 
     /// <summary>

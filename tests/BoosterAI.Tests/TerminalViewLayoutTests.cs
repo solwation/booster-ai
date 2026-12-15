@@ -787,6 +787,166 @@ public sealed class TerminalViewLayoutTests : IDisposable
     }
 
     [Fact]
+    public void OwnsTerminalSizeFollowsHeadlessOnLinuxAndGlobalSettingOnWindows()
+    {
+        using var vm = MakeSession(null, runningCount: 0);
+        var headlessTab = vm.Tabs[0];
+        headlessTab.Track = new TabTrack("lib", "/s", "tab1", Headless: true);
+        var windowedTab = vm.Tabs[1];
+        windowedTab.Track = new TabTrack("lib", "/s", "tab2", Headless: false);
+        var legacyTab = vm.Tabs[2];
+        legacyTab.Track = new TabTrack("lib", "/s", "tab3", Headless: null);
+        var untrackedTab = vm.Tabs[3];
+
+        // When hider is unsupported, no tab owns size on either platform.
+        Assert.False(MainWindow.OwnsTerminalSizeFor(headlessTab, terminalsHidden: true, hiderSupported: false, isWindows: false));
+        Assert.False(MainWindow.OwnsTerminalSizeFor(headlessTab, terminalsHidden: true, hiderSupported: false, isWindows: true));
+
+        // On Linux, Headless=true always owns size and Headless=false never does, regardless of global ShowWsl/TerminalsHidden.
+        Assert.True(MainWindow.OwnsTerminalSizeFor(headlessTab, terminalsHidden: true, hiderSupported: true, isWindows: false));
+        Assert.True(MainWindow.OwnsTerminalSizeFor(headlessTab, terminalsHidden: false, hiderSupported: true, isWindows: false));
+        Assert.False(MainWindow.OwnsTerminalSizeFor(windowedTab, terminalsHidden: true, hiderSupported: true, isWindows: false));
+        Assert.False(MainWindow.OwnsTerminalSizeFor(windowedTab, terminalsHidden: false, hiderSupported: true, isWindows: false));
+
+        // On Linux, legacy tracks (Headless=null) and untracked tabs fall back to global TerminalsHidden.
+        Assert.True(MainWindow.OwnsTerminalSizeFor(legacyTab, terminalsHidden: true, hiderSupported: true, isWindows: false));
+        Assert.False(MainWindow.OwnsTerminalSizeFor(legacyTab, terminalsHidden: false, hiderSupported: true, isWindows: false));
+        Assert.True(MainWindow.OwnsTerminalSizeFor(untrackedTab, terminalsHidden: true, hiderSupported: true, isWindows: false));
+        Assert.False(MainWindow.OwnsTerminalSizeFor(untrackedTab, terminalsHidden: false, hiderSupported: true, isWindows: false));
+
+        // On Windows, OwnsSize always follows global TerminalsHidden.
+        Assert.True(MainWindow.OwnsTerminalSizeFor(headlessTab, terminalsHidden: true, hiderSupported: true, isWindows: true));
+        Assert.False(MainWindow.OwnsTerminalSizeFor(headlessTab, terminalsHidden: false, hiderSupported: true, isWindows: true));
+        Assert.True(MainWindow.OwnsTerminalSizeFor(windowedTab, terminalsHidden: true, hiderSupported: true, isWindows: true));
+        Assert.False(MainWindow.OwnsTerminalSizeFor(windowedTab, terminalsHidden: false, hiderSupported: true, isWindows: true));
+        Assert.True(MainWindow.OwnsTerminalSizeFor(legacyTab, terminalsHidden: true, hiderSupported: true, isWindows: true));
+        Assert.False(MainWindow.OwnsTerminalSizeFor(legacyTab, terminalsHidden: false, hiderSupported: true, isWindows: true));
+    }
+
+    [Fact]
+    public void OnLinuxPaneSizeOwnershipFollowsEachTabsHeadlessStateAcrossShowWslToggleAndTrackChange()
+    {
+        static bool IsSize(string line) => line.StartsWith("size ", StringComparison.Ordinal) && line != "size release";
+
+        var session = FakeMirrors(("tab1", "atlas"), ("tab2", "boreal"), ("tab3", "atlas-restarted"), ("tab4", "boreal-restarted"));
+        var r = UiSession.Run(() =>
+        {
+            Loc.Use("sv");
+            var vm = MakeSession(session, runningCount: 2, layout: TerminalLayout.SplitHId, hidden: true);
+            vm.Tabs[0].Track = vm.Tabs[0].Track! with { Headless = true };
+            vm.Tabs[1].Track = vm.Tabs[1].Track! with { Headless = false };
+            var window = new MainWindow(vm) { Width = 1440, Height = 820, IsWindowsTerminalPlatform = () => false };
+            window.Show();
+            try
+            {
+                window.OpenTerminalView(vm.Tabs[0]);
+                Settle(window);
+                var p0InitialOwns = window.TerminalPaneModels[0]!.OwnsSize;
+                var p1InitialOwns = window.TerminalPaneModels[1]!.OwnsSize;
+                var p0InitialSizes = Drain(session, "tab1", 2000, lines => lines.Any(IsSize)).Where(IsSize).ToList();
+                var p1InitialLines = Drain(session, "tab2", 100);
+
+                // Toggling ShowWsl on Linux must not flip already-running tabs.
+                vm.ShowWsl = true;
+                Settle(window);
+                var p0AfterShowOn = window.TerminalPaneModels[0]!.OwnsSize;
+                var p1AfterShowOn = window.TerminalPaneModels[1]!.OwnsSize;
+                var p0AfterShowOnLines = Drain(session, "tab1", 100);
+                var p1AfterShowOnLines = Drain(session, "tab2", 100);
+
+                vm.ShowWsl = false;
+                Settle(window);
+                var p0AfterShowOff = window.TerminalPaneModels[0]!.OwnsSize;
+                var p1AfterShowOff = window.TerminalPaneModels[1]!.OwnsSize;
+                var p1AfterShowOffLines = Drain(session, "tab2", 100);
+
+                // Restarting each tab into the opposite mode updates Track and flips OwnsSize accordingly.
+                vm.Tabs[0].Track = new TabTrack(session.Directory + "/tab-lib.sh", session.Directory, "tab3", Headless: false);
+                vm.Tabs[1].Track = new TabTrack(session.Directory + "/tab-lib.sh", session.Directory, "tab4", Headless: true);
+                Settle(window);
+                var p0AfterRestart = window.TerminalPaneModels[0]!.OwnsSize;
+                var p1AfterRestart = window.TerminalPaneModels[1]!.OwnsSize;
+                var p0RestartedLines = Drain(session, "tab3", 100);
+                var p1RestartedSizes = Drain(session, "tab4", 2000, lines => lines.Any(IsSize)).Where(IsSize).ToList();
+
+                return (p0InitialOwns, p1InitialOwns, p0InitialSizes, p1InitialLines,
+                    p0AfterShowOn, p1AfterShowOn, p0AfterShowOnLines, p1AfterShowOnLines,
+                    p0AfterShowOff, p1AfterShowOff, p1AfterShowOffLines,
+                    p0AfterRestart, p1AfterRestart, p0RestartedLines, p1RestartedSizes);
+            }
+            finally { window.Close(); }
+        });
+
+        Assert.True(r.p0InitialOwns);
+        Assert.False(r.p1InitialOwns);
+        Assert.Single(r.p0InitialSizes);
+        Assert.DoesNotContain(r.p1InitialLines, l => l.StartsWith("size ", StringComparison.Ordinal));
+
+        Assert.True(r.p0AfterShowOn);
+        Assert.False(r.p1AfterShowOn);
+        Assert.DoesNotContain("size release", r.p0AfterShowOnLines);
+        Assert.DoesNotContain(r.p1AfterShowOnLines, l => l.StartsWith("size ", StringComparison.Ordinal));
+
+        Assert.True(r.p0AfterShowOff);
+        Assert.False(r.p1AfterShowOff);
+        Assert.DoesNotContain(r.p1AfterShowOffLines, l => l.StartsWith("size ", StringComparison.Ordinal));
+
+        Assert.False(r.p0AfterRestart);
+        Assert.True(r.p1AfterRestart);
+        Assert.DoesNotContain(r.p0RestartedLines, IsSize);
+        Assert.Single(r.p1RestartedSizes);
+    }
+
+    [Fact]
+    public void OnWindowsPaneSizeOwnershipFollowsGlobalShowWsl()
+    {
+        static bool IsSize(string line) => line.StartsWith("size ", StringComparison.Ordinal) && line != "size release";
+
+        var session = FakeMirrors(("tab1", "atlas"), ("tab2", "boreal"));
+        var r = UiSession.Run(() =>
+        {
+            Loc.Use("sv");
+            var vm = MakeSession(session, runningCount: 2, layout: TerminalLayout.SplitHId, hidden: true);
+            vm.Tabs[0].Track = vm.Tabs[0].Track! with { Headless = true };
+            vm.Tabs[1].Track = vm.Tabs[1].Track! with { Headless = false };
+            var window = new MainWindow(vm) { Width = 1440, Height = 820, IsWindowsTerminalPlatform = () => true };
+            window.Show();
+            try
+            {
+                window.OpenTerminalView(vm.Tabs[0]);
+                Settle(window);
+                var initial = (window.TerminalPaneModels[0]!.OwnsSize, window.TerminalPaneModels[1]!.OwnsSize);
+                var s0 = Drain(session, "tab1", 2000, lines => lines.Any(IsSize)).Where(IsSize).ToList();
+                var s1 = Drain(session, "tab2", 2000, lines => lines.Any(IsSize)).Where(IsSize).ToList();
+
+                vm.ShowWsl = true;
+                Settle(window);
+                var afterShowOn = (window.TerminalPaneModels[0]!.OwnsSize, window.TerminalPaneModels[1]!.OwnsSize);
+                var r0 = Drain(session, "tab1", 2000, lines => lines.Contains("size release"));
+                var r1 = Drain(session, "tab2", 2000, lines => lines.Contains("size release"));
+
+                vm.ShowWsl = false;
+                Settle(window);
+                var afterShowOff = (window.TerminalPaneModels[0]!.OwnsSize, window.TerminalPaneModels[1]!.OwnsSize);
+                var s0Again = Drain(session, "tab1", 2000, lines => lines.Any(IsSize)).Where(IsSize).ToList();
+                var s1Again = Drain(session, "tab2", 2000, lines => lines.Any(IsSize)).Where(IsSize).ToList();
+                return (initial, s0, s1, afterShowOn, r0, r1, afterShowOff, s0Again, s1Again);
+            }
+            finally { window.Close(); }
+        });
+
+        Assert.Equal((true, true), r.initial);
+        Assert.Single(r.s0);
+        Assert.Single(r.s1);
+        Assert.Equal((false, false), r.afterShowOn);
+        Assert.Contains("size release", r.r0);
+        Assert.Contains("size release", r.r1);
+        Assert.Equal((true, true), r.afterShowOff);
+        Assert.Single(r.s0Again);
+        Assert.Single(r.s1Again);
+    }
+
+    [Fact]
     public void QuestionNotificationInMultiPaneFocusesVisiblePaneOrSwitchesActivePane()
     {
         var r = UiSession.Run(() =>
