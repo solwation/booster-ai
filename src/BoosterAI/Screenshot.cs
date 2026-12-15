@@ -783,10 +783,8 @@ internal static class Screenshot
         }
         var panel = window.QuestionPanel ?? throw new InvalidOperationException("The question panel did not open");
         panel.UpdateLayout();
-        var size = panel.Bounds.Size;
+        var (panelFrame, size) = PopupFrame(panel, frame);
         if (size.Width <= 0) throw new InvalidOperationException("The question panel did not open");
-        var panelFrame = new RenderTargetBitmap(new PixelSize((int)Math.Ceiling(size.Width), (int)Math.Ceiling(size.Height)), frame.Dpi);
-        panelFrame.Render(panel);
         var corner = badge.TranslatePoint(new Point(0, badge.Bounds.Height), window) ?? default;
         // The panel's surface has a 16 px margin for its shadow; line its edge up with the badge.
         var x = Math.Max(8, Math.Min(corner.X - 16, window.ClientSize.Width - size.Width - 8));
@@ -798,6 +796,20 @@ internal static class Screenshot
             ctx.DrawImage(panelFrame, new Rect(new Point(x, y), size));
         }
         return result;
+    }
+
+    /// <summary>
+    /// Renders an open popup as it shows (#588): headless, a popup opens in the window's overlay layer, in a host that scales it to
+    /// the window zoom (<see cref="PopupZoom"/>); the host is rendered, so the composited popup has the zoomed size.
+    /// </summary>
+    private static (Bitmap Image, Size Size) PopupFrame(Control content, Bitmap frame)
+    {
+        var host = content.GetVisualAncestors().OfType<Avalonia.Controls.Primitives.OverlayPopupHost>().FirstOrDefault() as Control ?? content;
+        host.UpdateLayout();
+        var size = host.Bounds.Size;
+        var image = new RenderTargetBitmap(new PixelSize(Math.Max(1, (int)Math.Ceiling(size.Width * frame.Dpi.X / 96)), Math.Max(1, (int)Math.Ceiling(size.Height * frame.Dpi.Y / 96))), frame.Dpi);
+        image.Render(host);
+        return (image, size);
     }
 
     /// <summary>Opens row <paramref name="row"/>'s menu as its ⋯ does and draws it onto the window frame below the button.</summary>
@@ -815,10 +827,8 @@ internal static class Screenshot
             AvaloniaHeadlessPlatform.ForceRenderTimerTick();
         }
         menu.UpdateLayout();
-        var size = menu.Bounds.Size;
+        var (menuFrame, size) = PopupFrame(menu, frame);
         if (size.Width <= 0) throw new InvalidOperationException("The row menu did not open");
-        var menuFrame = new RenderTargetBitmap(new PixelSize((int)Math.Ceiling(size.Width), (int)Math.Ceiling(size.Height)), frame.Dpi);
-        menuFrame.Render(menu);
         var corner = more.TranslatePoint(new Point(more.Bounds.Width, more.Bounds.Height), window) ?? default;
         var x = Math.Max(8, Math.Min(corner.X - size.Width, window.ClientSize.Width - size.Width - 8));
         var y = Math.Max(8, Math.Min(corner.Y + 2, window.ClientSize.Height - size.Height - 8));
@@ -879,9 +889,7 @@ internal static class Screenshot
         var menu = panel.GetVisualAncestors().OfType<Avalonia.Controls.FlyoutPresenter>().FirstOrDefault()
             ?? throw new InvalidOperationException("The layout menu did not open");
         menu.UpdateLayout();
-        var size = menu.Bounds.Size;
-        var menuFrame = new RenderTargetBitmap(new PixelSize((int)Math.Ceiling(size.Width * frame.Dpi.X / 96), (int)Math.Ceiling(size.Height * frame.Dpi.Y / 96)), frame.Dpi);
-        menuFrame.Render(menu);
+        var (menuFrame, size) = PopupFrame(menu, frame);
         var corner = button.TranslatePoint(new Point(button.Bounds.Width, button.Bounds.Height), window) ?? default;
         var x = Math.Max(8, Math.Min(corner.X - size.Width, window.ClientSize.Width - size.Width - 8));
         var y = Math.Max(8, Math.Min(corner.Y + 2, window.ClientSize.Height - size.Height - 8));
@@ -913,9 +921,7 @@ internal static class Screenshot
         var menu = item.GetVisualAncestors().OfType<MenuFlyoutPresenter>().FirstOrDefault()
             ?? throw new InvalidOperationException("The ⋮ menu did not open");
         menu.UpdateLayout();
-        var size = menu.Bounds.Size;
-        var menuFrame = new RenderTargetBitmap(new PixelSize((int)Math.Ceiling(size.Width * frame.Dpi.X / 96), (int)Math.Ceiling(size.Height * frame.Dpi.Y / 96)), frame.Dpi);
-        menuFrame.Render(menu);
+        var (menuFrame, size) = PopupFrame(menu, frame);
         var corner = button.TranslatePoint(new Point(button.Bounds.Width, button.Bounds.Height), window) ?? default;
         var x = Math.Max(8, Math.Min(corner.X - size.Width, window.ClientSize.Width - size.Width - 8));
         var y = Math.Max(8, Math.Min(corner.Y + 2, window.ClientSize.Height - size.Height - 8));
@@ -946,9 +952,7 @@ internal static class Screenshot
             : null;
         if (presenter is null) throw new InvalidOperationException("The terminal question flyout did not open");
         presenter.UpdateLayout();
-        var size = presenter.Bounds.Size;
-        var flyoutFrame = new RenderTargetBitmap(new PixelSize((int)Math.Ceiling(size.Width * frame.Dpi.X / 96), (int)Math.Ceiling(size.Height * frame.Dpi.Y / 96)), frame.Dpi);
-        flyoutFrame.Render(presenter);
+        var (flyoutFrame, size) = PopupFrame(presenter, frame);
         var corner = button.TranslatePoint(new Point(0, button.Bounds.Height), window) ?? default;
         var x = Math.Max(8, Math.Min(corner.X, window.ClientSize.Width - size.Width - 8));
         var y = Math.Max(8, Math.Min(corner.Y + 4, window.ClientSize.Height - size.Height - 8));
@@ -978,9 +982,7 @@ internal static class Screenshot
         var presenter = panel.GetVisualAncestors().OfType<Avalonia.Controls.FlyoutPresenter>().FirstOrDefault()
             ?? throw new InvalidOperationException("The shortcuts flyout did not open");
         presenter.UpdateLayout();
-        var size = presenter.Bounds.Size;
-        var flyoutFrame = new RenderTargetBitmap(new PixelSize((int)Math.Ceiling(size.Width * frame.Dpi.X / 96), (int)Math.Ceiling(size.Height * frame.Dpi.Y / 96)), frame.Dpi);
-        flyoutFrame.Render(presenter);
+        var (flyoutFrame, size) = PopupFrame(presenter, frame);
         var corner = button.TranslatePoint(new Point(button.Bounds.Width, button.Bounds.Height), window) ?? default;
         var x = Math.Max(8, Math.Min(corner.X - size.Width, window.ClientSize.Width - size.Width - 8));
         var y = Math.Max(8, Math.Min(corner.Y + 2, window.ClientSize.Height - size.Height - 8));
@@ -1009,9 +1011,7 @@ internal static class Screenshot
         var presenter = question.GetVisualAncestors().OfType<Avalonia.Controls.FlyoutPresenter>().FirstOrDefault()
             ?? throw new InvalidOperationException("The context question did not open");
         presenter.UpdateLayout();
-        var size = presenter.Bounds.Size;
-        var bitmap = new RenderTargetBitmap(new PixelSize((int)Math.Ceiling(size.Width * frame.Dpi.X / 96), (int)Math.Ceiling(size.Height * frame.Dpi.Y / 96)), frame.Dpi);
-        bitmap.Render(presenter);
+        var (bitmap, size) = PopupFrame(presenter, frame);
         var corner = group.TranslatePoint(new Point(group.Bounds.Width, group.Bounds.Height), window) ?? default;
         var x = Math.Max(8, Math.Min(corner.X - size.Width, window.ClientSize.Width - size.Width - 8));
         var y = Math.Max(8, Math.Min(corner.Y + 2, window.ClientSize.Height - size.Height - 8));
@@ -1120,9 +1120,7 @@ internal static class Screenshot
         tip.Transitions = null;
         tip.Opacity = 1;
         tip.UpdateLayout();
-        var size = tip.Bounds.Size;
-        var popupFrame = new RenderTargetBitmap(new PixelSize((int)Math.Ceiling(size.Width), (int)Math.Ceiling(size.Height)), frame.Dpi);
-        popupFrame.Render(tip);
+        var (popupFrame, size) = PopupFrame(tip, frame);
         // Where a pointer over the row's name would open it: just below the pointer.
         var at = row.TranslatePoint(new Point(140, row.Bounds.Height - 6), window) ?? default;
         var x = Math.Max(8, Math.Min(at.X, window.ClientSize.Width - size.Width - 8));
@@ -1160,10 +1158,7 @@ internal static class Screenshot
         tip.UpdateLayout();
         // --fake-chart-hover F (#479): the popup's usage chart with its hover, as a pointer moved onto the popup shows it.
         if (FakeChartHoverArg() is { } hover && HoverCharts(tip, hover) > 0) Dispatcher.UIThread.RunJobs();
-        // The headless popup surface is window-sized, so render the tip itself.
-        var size = tip.Bounds.Size;
-        var popupFrame = new RenderTargetBitmap(new PixelSize((int)Math.Ceiling(size.Width), (int)Math.Ceiling(size.Height)), frame.Dpi);
-        popupFrame.Render(tip);
+        var (popupFrame, size) = PopupFrame(tip, frame);
         var cell = target.TranslatePoint(new Point(0, target.Bounds.Height), window) ?? default;
         var x = Math.Max(8, Math.Min(cell.X, window.ClientSize.Width - size.Width - 8));
         var y = Math.Max(8, Math.Min(cell.Y + 6, window.ClientSize.Height - size.Height - 8));
