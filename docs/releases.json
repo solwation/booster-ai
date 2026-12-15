@@ -5,8 +5,8 @@
       "date": "2026-12-15",
       "previous": "0.105.0",
       "summary": {
-        "sv": "Förbrukningsrutorna uppdateras utan öppna agentflikar. Talmodellen värms upp före första inspelningen.",
-        "en": "Quotas refresh without open agent tabs. The speech model warms up before your first recording."
+        "sv": "Aktuella kvoter utan agentflikar, snabbare första röstinspelning och boostperioder i prestandagraferna.",
+        "en": "Background quota refresh, prewarmed speech recognition and boost periods marked in performance charts."
       },
       "features": [
         {
@@ -42,9 +42,28 @@
             "sv": "releases/0.106.0/voice-warm-sv.png",
             "en": "releases/0.106.0/voice-warm-en.png"
           }
+        },
+        {
+          "issue": 559,
+          "title": {
+            "sv": "Se när fliken hade boost i prestandagraferna",
+            "en": "See boost periods in the tab’s performance charts"
+          },
+          "howto": {
+            "sv": "Öppna flikens status och prestanda. Tidsmarkeringar i CPU-, minnes- och GPU-graferna visar när boost faktiskt var aktiv, även efter att den stängts av. Jämför belastningen före, under och efter perioden; textförklaring och hover gör markeringarna begripliga. Historiken sparas i minnet under appens körning.",
+            "en": "Open a tab’s status and performance view. Timeline markers in the CPU, memory and GPU charts show when boost was actually active, including after it ends. Compare load before, during and after each period; a legend and hover text explain the markers. History is kept in memory while the app runs."
+          },
+          "docs": "DETAILS.md#boost",
+          "topic": "boost",
+          "image": {
+            "sv": "releases/0.106.0/boost-history-sv.png",
+            "en": "releases/0.106.0/boost-history-en.png"
+          }
         }
       ],
       "changes": [
+        "Record synthetic boost timeline verification (#559)",
+        "Show confirmed boost periods on resource timelines (#559)",
         "Include speech warmup in the settings merge fixture (#558)",
         "Warm prepared speech models at startup with a memory opt-out (#558)",
         "Reuse an app-owned local speech model across voice dialogs (#558)",

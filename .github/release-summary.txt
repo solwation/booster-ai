@@ -1,7 +1,7 @@
 version: 0.106.0
 previous: v0.105.0
-sv: Förbrukningsrutorna uppdateras utan öppna agentflikar. Talmodellen värms upp före första inspelningen.
-en: Quotas refresh without open agent tabs. The speech model warms up before your first recording.
+sv: Aktuella kvoter utan agentflikar, snabbare första röstinspelning och boostperioder i prestandagraferna.
+en: Background quota refresh, prewarmed speech recognition and boost periods marked in performance charts.
 feature: 556
 title.sv: Se aktuell förbrukning utan att starta en agent
 title.en: See fresh quotas without starting an agent
@@ -20,3 +20,12 @@ image.sv: releases/0.106.0/voice-warm-sv.png
 image.en: releases/0.106.0/voice-warm-en.png
 docs: DETAILS.md#voice-prompts
 topic: voice-prompts
+feature: 559
+title.sv: Se när fliken hade boost i prestandagraferna
+title.en: See boost periods in the tab’s performance charts
+howto.sv: Öppna flikens status och prestanda. Tidsmarkeringar i CPU-, minnes- och GPU-graferna visar när boost faktiskt var aktiv, även efter att den stängts av. Jämför belastningen före, under och efter perioden; textförklaring och hover gör markeringarna begripliga. Historiken sparas i minnet under appens körning.
+howto.en: Open a tab’s status and performance view. Timeline markers in the CPU, memory and GPU charts show when boost was actually active, including after it ends. Compare load before, during and after each period; a legend and hover text explain the markers. History is kept in memory while the app runs.
+image.sv: releases/0.106.0/boost-history-sv.png
+image.en: releases/0.106.0/boost-history-en.png
+docs: DETAILS.md#boost
+topic: boost
