@@ -1,6 +1,152 @@
 {
   "releases": [
     {
+      "version": "0.107.0",
+      "date": "2026-12-15",
+      "previous": "0.106.0",
+      "summary": {
+        "sv": "Dagens förbrukningsstaplar, röstkorrigering med motfrågor och rättelser, frågeljud och dolda Linux-flikar.",
+        "en": "Today's usage bars, voice correction with questions and spoken fixes, question sound and hidden Linux tabs."
+      },
+      "features": [
+        {
+          "issue": 562,
+          "title": {
+            "sv": "Dagens förbrukning som staplar i användningsvyn",
+            "en": "Today’s usage as bars in the usage view"
+          },
+          "howto": {
+            "sv": "Öppna en fliks användningssida för att se kortet Förbrukat i dag med en stapel per kvotfönster (även över återställningar) och dagens uppmätta tokens. Aktuella förbrukningsmätare använder nu hela radens bredd.",
+            "en": "Open a tab’s usage page to see the Used today card with one bar per quota window (counting across resets) and today’s measured tokens. Current usage meters now stretch across the row."
+          },
+          "docs": "DETAILS.md#usage-detail-view",
+          "topic": "usage-history",
+          "image": {
+            "sv": "releases/0.107.0/usage-today-sv.png",
+            "en": "releases/0.107.0/usage-today-en.png"
+          }
+        },
+        {
+          "issue": 563,
+          "title": {
+            "sv": "Perioden I dag och dagens staplar i kontostatistiken",
+            "en": "Today period and daily bars in account statistics"
+          },
+          "howto": {
+            "sv": "Öppna kontots statistiksida för att se kortet Förbrukat i dag högst upp (kvotfönster och totala tokens för kontot) och välj perioden I dag för timvis aktivitet sedan midnatt.",
+            "en": "Open the account statistics page to see the Used today card at the top (quota windows and total account tokens) and pick the Today period for hourly activity since midnight."
+          },
+          "docs": "DETAILS.md#account-usage-statistics",
+          "topic": "account-usage-statistics",
+          "image": {
+            "sv": "releases/0.107.0/statistics-today-sv.png",
+            "en": "releases/0.107.0/statistics-today-en.png"
+          }
+        },
+        {
+          "issue": 568,
+          "title": {
+            "sv": "Röstkorrigering med mottagarkontext och motfrågor",
+            "en": "Voice AI correction with recipient context and clarifying questions"
+          },
+          "howto": {
+            "sv": "Under Inställningar → Röst kan du skicka med en avkortad och maskerad bakgrund från mottagarfliken och låta korrigeringen ställa upp till tre korta motfrågor direkt i röstfönstret. Svara med rösten eller tangentbordet, eller skicka texten direkt.",
+            "en": "In Settings → Voice, include a trimmed, redacted background from the recipient tab and let the AI correction ask up to three short clarifying questions in the voice popup. Answer by voice or keyboard, or send the text as is."
+          },
+          "docs": "DETAILS.md#voice-prompts",
+          "topic": "voice-prompts",
+          "image": {
+            "sv": "releases/0.107.0/voice-question-sv.png",
+            "en": "releases/0.107.0/voice-question-en.png"
+          }
+        },
+        {
+          "issue": 572,
+          "title": {
+            "sv": "Talad rättelse med taltangenten och dämpad korrigerad text",
+            "en": "Spoken corrections with the talk key and muted corrected text"
+          },
+          "howto": {
+            "sv": "När röstfönstret redan har text startar ett nytt tryck på taltangenten (F8) en talad rättelse som tillämpas av AI:n utan att skriva över texten medan du talar. Korrigerad text visas dämpad tills du redigerar den eller trycker Ursprunglig.",
+            "en": "When the voice popup already contains text, pressing the talk key (F8) again records a spoken correction applied by AI without overwriting your text while speaking. AI-corrected text appears muted until you edit or restore it."
+          },
+          "docs": "DETAILS.md#voice-prompts",
+          "topic": "voice-prompts",
+          "image": {
+            "sv": "releases/0.107.0/voice-correction-sv.png",
+            "en": "releases/0.107.0/voice-correction-en.png"
+          }
+        },
+        {
+          "issue": 564,
+          "title": {
+            "sv": "Ljud för agentfrågor och ljudvolym",
+            "en": "Agent question sound and sound volume"
+          },
+          "howto": {
+            "sv": "Under Inställningar → Allmänt kan du nu slå på eller av ljud när en agent ställer en fråga och ställa in volymen (0–100 %) för alla ljudeffekter med förhandslyssning när reglaget släpps.",
+            "en": "In Settings → General, toggle the sound played when an agent asks a question and adjust the volume (0–100%) for all sound effects with a short preview on release."
+          },
+          "docs": "DETAILS.md#notifications",
+          "image": {
+            "sv": "releases/0.107.0/sounds-sv.png",
+            "en": "releases/0.107.0/sounds-en.png"
+          }
+        },
+        {
+          "issue": 570,
+          "title": {
+            "sv": "Kontomärke i huvudfönstret och centrerade kortkommandotips",
+            "en": "Account pills in the main window and centred shortcut hints"
+          },
+          "howto": {
+            "sv": "Huvudfönstrets Agent- och modellfält visar nu kontot som ett eget märke (samma som i terminalhuvudet), och kortkommandotips som inte ryms intill sin knapp visas centrerat högst upp.",
+            "en": "The main window’s Agent and Model field now shows the account as its own pill (matching the terminal header), and keyboard shortcut hints that do not fit beside their button appear centred at the top."
+          },
+          "docs": "DETAILS.md#the-agent-list",
+          "topic": "agent-model-picker",
+          "image": {
+            "sv": "releases/0.107.0/account-pill-sv.png",
+            "en": "releases/0.107.0/account-pill-en.png"
+          }
+        },
+        {
+          "issue": 566,
+          "title": {
+            "sv": "Fönsterlösa flikar på Linux när terminalen är dold",
+            "en": "Windowless tabs on Linux when the terminal is hidden"
+          },
+          "howto": {
+            "sv": "Med Öppna flikarna i ett terminalfönster avstängd (standard) startar Linux nu varje flik utan separat terminalfönster så att den inbäddade terminalvyn äger storleken på CLI:n. Inställningen finns under Inställningar → Minne och kontext → Miljö.",
+            "en": "With Open the tabs in a terminal window off (default), Linux now starts each tab without a separate terminal emulator so the embedded terminal view owns the CLI size. The setting lives under Settings → Memory and context → Environment."
+          },
+          "docs": "DETAILS.md#the-ghost-wsl-window",
+          "topic": "terminal-view"
+        }
+      ],
+      "changes": [
+        "Keep voice popup rewrite buttons on one row at default width (#577)",
+        "Show the voice popup's text muted once the AI correction replaced it (#571)",
+        "Let a new recording correct the dictated text through the AI rewrite (#572)",
+        "Open the landing page with a generated intro video (#573)",
+        "Track per-tab Linux headless state for exit prompt (#576)",
+        "Notify UI and refresh visible tabs for taken-over settings (#575)",
+        "Mark update bar busy while preparing install and recheck MayInstall (#574)",
+        "Start interactive agy in the tab's folder from the first turn (#569)",
+        "Let the voice AI correction ask up to three clarifying questions (#568)",
+        "Show the account as a pill in the main window's Agent and Model field (#570)",
+        "Start Linux tabs without a terminal window while the terminal is hidden (#566)",
+        "Give the voice AI rewrite trimmed context from the recipient tab (#567)",
+        "Show today's usage as bars and add the period Today on the account statistics page (#563)",
+        "Read the clock once in the withdrawn-question sound test (#564)",
+        "Replace a shown update offer with a newer release and check once more before Install (#565)",
+        "Show a keyboard hint beside its button only within reach, else centred at the top (#560)",
+        "Show today's usage as bars and let the usage meters use the row width (#562)",
+        "Add question sound, sound volume and per-effect switch (#564)",
+        "Leave withdrawn and expired questions out of the handover digest (#561)"
+      ]
+    },
+    {
       "version": "0.106.0",
       "date": "2026-12-15",
       "previous": "0.105.0",

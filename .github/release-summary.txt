@@ -1,31 +1,64 @@
-version: 0.106.0
-previous: v0.105.0
-sv: Aktuella kvoter utan agentflikar, snabbare första röstinspelning och boostperioder i prestandagraferna.
-en: Background quota refresh, prewarmed speech recognition and boost periods marked in performance charts.
-feature: 556
-title.sv: Se aktuell förbrukning utan att starta en agent
-title.en: See fresh quotas without starting an agent
-howto.sv: BoosterAI läser kontostatus för Claude Code, Codex och AGY i bakgrunden vid start och ungefär var femte minut, även när huvudfönstret är dolt. Läsningen förbrukar inga modelltokens. Rutorna delar samma värden med Inställningar; håll musen över en ruta för avläsningstid och eventuell felorsak. Äldre CLI-versioner kan behöva uppdateras.
-howto.en: BoosterAI reads account status for Claude Code, Codex and AGY at startup and about every five minutes, even with the main window hidden. Reads spend no model tokens. The cards share values with Settings; hover for the reading time and any refresh error. Older CLI versions may need updating.
-image.sv: releases/0.106.0/quotas-sv.png
-image.en: releases/0.106.0/quotas-en.png
-docs: DETAILS.md#accounts-per-agent
-topic: account-quotas
-feature: 558
-title.sv: Ha talmodellen redo före första inspelningen
-title.en: Keep the speech model ready for your first recording
-howto.sv: Under Inställningar → Röst kan du låta den redan förberedda talmodellen värmas upp när BoosterAI startar. Modellen återanvänds mellan inspelningar och röstfönster. Uppvärmningen använder mer minne men startar ingen mikrofon och laddar inte ned något. Stäng av inställningen om du hellre vill frigöra minnet efter varje röstfönster.
-howto.en: In Settings → Voice, keep the already prepared speech model warm when BoosterAI starts. It is reused between recordings and voice popups. Warmup uses more memory but opens no microphone and downloads nothing. Turn it off to release the model after each voice popup.
-image.sv: releases/0.106.0/voice-warm-sv.png
-image.en: releases/0.106.0/voice-warm-en.png
+version: 0.107.0
+previous: v0.106.0
+sv: Dagens förbrukningsstaplar, röstkorrigering med motfrågor och rättelser, frågeljud och dolda Linux-flikar.
+en: Today's usage bars, voice correction with questions and spoken fixes, question sound and hidden Linux tabs.
+feature: 562
+title.sv: Dagens förbrukning som staplar i användningsvyn
+title.en: Today’s usage as bars in the usage view
+howto.sv: Öppna en fliks användningssida för att se kortet Förbrukat i dag med en stapel per kvotfönster (även över återställningar) och dagens uppmätta tokens. Aktuella förbrukningsmätare använder nu hela radens bredd.
+howto.en: Open a tab’s usage page to see the Used today card with one bar per quota window (counting across resets) and today’s measured tokens. Current usage meters now stretch across the row.
+image.sv: releases/0.107.0/usage-today-sv.png
+image.en: releases/0.107.0/usage-today-en.png
+docs: DETAILS.md#usage-detail-view
+topic: usage-history
+feature: 563
+title.sv: Perioden I dag och dagens staplar i kontostatistiken
+title.en: Today period and daily bars in account statistics
+howto.sv: Öppna kontots statistiksida för att se kortet Förbrukat i dag högst upp (kvotfönster och totala tokens för kontot) och välj perioden I dag för timvis aktivitet sedan midnatt.
+howto.en: Open the account statistics page to see the Used today card at the top (quota windows and total account tokens) and pick the Today period for hourly activity since midnight.
+image.sv: releases/0.107.0/statistics-today-sv.png
+image.en: releases/0.107.0/statistics-today-en.png
+docs: DETAILS.md#account-usage-statistics
+topic: account-usage-statistics
+feature: 568
+title.sv: Röstkorrigering med mottagarkontext och motfrågor
+title.en: Voice AI correction with recipient context and clarifying questions
+howto.sv: Under Inställningar → Röst kan du skicka med en avkortad och maskerad bakgrund från mottagarfliken och låta korrigeringen ställa upp till tre korta motfrågor direkt i röstfönstret. Svara med rösten eller tangentbordet, eller skicka texten direkt.
+howto.en: In Settings → Voice, include a trimmed, redacted background from the recipient tab and let the AI correction ask up to three short clarifying questions in the voice popup. Answer by voice or keyboard, or send the text as is.
+image.sv: releases/0.107.0/voice-question-sv.png
+image.en: releases/0.107.0/voice-question-en.png
 docs: DETAILS.md#voice-prompts
 topic: voice-prompts
-feature: 559
-title.sv: Se när fliken hade boost i prestandagraferna
-title.en: See boost periods in the tab’s performance charts
-howto.sv: Öppna flikens status och prestanda. Tidsmarkeringar i CPU-, minnes- och GPU-graferna visar när boost faktiskt var aktiv, även efter att den stängts av. Jämför belastningen före, under och efter perioden; textförklaring och hover gör markeringarna begripliga. Historiken sparas i minnet under appens körning.
-howto.en: Open a tab’s status and performance view. Timeline markers in the CPU, memory and GPU charts show when boost was actually active, including after it ends. Compare load before, during and after each period; a legend and hover text explain the markers. History is kept in memory while the app runs.
-image.sv: releases/0.106.0/boost-history-sv.png
-image.en: releases/0.106.0/boost-history-en.png
-docs: DETAILS.md#boost
-topic: boost
+feature: 572
+title.sv: Talad rättelse med taltangenten och dämpad korrigerad text
+title.en: Spoken corrections with the talk key and muted corrected text
+howto.sv: När röstfönstret redan har text startar ett nytt tryck på taltangenten (F8) en talad rättelse som tillämpas av AI:n utan att skriva över texten medan du talar. Korrigerad text visas dämpad tills du redigerar den eller trycker Ursprunglig.
+howto.en: When the voice popup already contains text, pressing the talk key (F8) again records a spoken correction applied by AI without overwriting your text while speaking. AI-corrected text appears muted until you edit or restore it.
+image.sv: releases/0.107.0/voice-correction-sv.png
+image.en: releases/0.107.0/voice-correction-en.png
+docs: DETAILS.md#voice-prompts
+topic: voice-prompts
+feature: 564
+title.sv: Ljud för agentfrågor och ljudvolym
+title.en: Agent question sound and sound volume
+howto.sv: Under Inställningar → Allmänt kan du nu slå på eller av ljud när en agent ställer en fråga och ställa in volymen (0–100 %) för alla ljudeffekter med förhandslyssning när reglaget släpps.
+howto.en: In Settings → General, toggle the sound played when an agent asks a question and adjust the volume (0–100%) for all sound effects with a short preview on release.
+image.sv: releases/0.107.0/sounds-sv.png
+image.en: releases/0.107.0/sounds-en.png
+docs: DETAILS.md#notifications
+feature: 570
+title.sv: Kontomärke i huvudfönstret och centrerade kortkommandotips
+title.en: Account pills in the main window and centred shortcut hints
+howto.sv: Huvudfönstrets Agent- och modellfält visar nu kontot som ett eget märke (samma som i terminalhuvudet), och kortkommandotips som inte ryms intill sin knapp visas centrerat högst upp.
+howto.en: The main window’s Agent and Model field now shows the account as its own pill (matching the terminal header), and keyboard shortcut hints that do not fit beside their button appear centred at the top.
+image.sv: releases/0.107.0/account-pill-sv.png
+image.en: releases/0.107.0/account-pill-en.png
+docs: DETAILS.md#the-agent-list
+topic: agent-model-picker
+feature: 566
+title.sv: Fönsterlösa flikar på Linux när terminalen är dold
+title.en: Windowless tabs on Linux when the terminal is hidden
+howto.sv: Med Öppna flikarna i ett terminalfönster avstängd (standard) startar Linux nu varje flik utan separat terminalfönster så att den inbäddade terminalvyn äger storleken på CLI:n. Inställningen finns under Inställningar → Minne och kontext → Miljö.
+howto.en: With Open the tabs in a terminal window off (default), Linux now starts each tab without a separate terminal emulator so the embedded terminal view owns the CLI size. The setting lives under Settings → Memory and context → Environment.
+docs: DETAILS.md#the-ghost-wsl-window
+topic: terminal-view

@@ -23,7 +23,7 @@ Start your projects together and run AI agents in a shared workspace on Windows 
 <details>
 <summary>Preview account statistics, resource history and standalone shells</summary>
 
-![Measured tokens per account, model and working-folder tab](docs/releases/0.98.0/statistics-en.png)
+![Today's usage bars and measured tokens per account, model and working-folder tab](docs/releases/0.107.0/statistics-today-en.png)
 
 ![CPU, memory and GPU history with marked boost periods](docs/releases/0.106.0/boost-history-en.png)
 
@@ -34,11 +34,11 @@ Start your projects together and run AI agents in a shared workspace on Windows 
 ## Highlights
 
 - **Project tabs.** Start your saved projects together. Group subtabs in the same folder and give each its own agent, model and account. [Project tab guide](docs/DETAILS.md#multiple-tabs-for-one-project)
-- **Voice prompts.** Hold F8 or use the microphone to dictate Swedish locally. Review and edit the text, choose the receiving tab, and optionally improve it with your selected agent. Microphone selection and optional automatic sending after 1–60 seconds are in Settings → Voice. The prepared speech model warms up at startup for a quicker first recording; disable this in Settings to save memory. The send button shows the countdown, and recipient colours and agent icons help identify the target. [Voice guide](docs/DETAILS.md#voice-prompts)
+- **Voice prompts.** Hold F8 or use the microphone to dictate Swedish locally. Review and edit the text, choose the receiving tab, and optionally improve it with your selected agent using trimmed context from that tab. The correction can ask up to three clarifying questions, a second press on the talk key records a spoken correction, and AI-corrected text is shown muted until you edit or restore it. Microphone selection, startup warmup and optional automatic sending after 1–60 seconds are in Settings → Voice. [Voice guide](docs/DETAILS.md#voice-prompts)
 - **Embedded terminal.** Run agents and shells in up to six panes, and maximize one when you need the space. Use Ctrl+Alt+Left/Right to cycle through tabs not shown in other panes, a terminal and (in multi-pane layouts) an empty pane. Answer agent questions and use images or full-screen terminal apps. [Terminal guide](docs/DETAILS.md#terminal-view-in-boosterai)
 - **Status and performance.** See which agents are working or waiting. Hover for CPU, memory and GPU history or open the full charts. Boost periods are marked on the same timeline. [Resource history](docs/DETAILS.md#resource-history)
 - **Boost.** Let a hard-working tab go ahead of the others while the computer is under heavy load. BoosterAI can ask first or start by itself, and one tab has the boost at a time. A boost lasts at least 15 minutes, or the time you choose (Windows with WSL). [Boost guide](docs/DETAILS.md#boost)
-- **Usage statistics.** Compare input and output tokens as lines or stacked bars. Filter by model or tab and check the account’s quota history below. [Account statistics](docs/DETAILS.md#account-usage-statistics)
+- **Usage statistics.** Compare input and output tokens as lines or stacked bars, see today’s usage bars and the **Today** period, filter by model or tab and check the account’s quota history below. [Account statistics](docs/DETAILS.md#account-usage-statistics)
 - **Accounts and quotas.** Keep separate Claude Code and Codex accounts, refresh plan limits automatically even with no running tabs, and receive warnings before quotas run out. Claude Code, Codex and AGY use background account-status reads without spending model tokens. The agents are told how much is left while they work. [Account guide](docs/DETAILS.md#accounts-per-agent) · [Orchestra quota signals](docs/DETAILS.md#quota-lifecycle)
 - **Models and context.** Click Agent and Model in the dashboard or terminal for one visual picker with accounts and quota. Confirm a change to get the restart question immediately. Carry context between agents, set a context budget or find local models. [Agent and model picker](docs/DETAILS.md#the-agent-list) · [Context budgets](docs/DETAILS.md#auto-compaction-budgets)
 - **Start commands.** Run a saved command or skill when a tab starts. Use `/orkester` to work through a shared issue queue. [Start commands](docs/DETAILS.md#the-start-command) · [Orchestra](docs/DETAILS.md#the-orchestra-choice)
