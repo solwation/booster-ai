@@ -10,9 +10,10 @@ public sealed partial class MainViewModel
 
     /// <summary>
     /// Whether exiting asks first (#393): on Windows, while a tab has a terminal open. Exiting then also ends the tabs, since
-    /// their Windows Terminal window is hidden; on Linux the tabs keep running in their own visible terminal, as before.
+    /// their Windows Terminal window is hidden. On Linux only while the terminal is hidden (#566): the tabs then run without a
+    /// window; with "Open the tabs in a terminal window" on they keep running in their own visible terminal, as before.
     /// </summary>
-    internal bool AsksBeforeExit => TerminalHider.Supported && Tabs.Any(t => t.HasOpenTerminal);
+    internal bool AsksBeforeExit => TerminalHider.Supported && (OperatingSystem.IsWindows() || TerminalsHidden) && Tabs.Any(t => t.HasOpenTerminal);
 
     /// <summary>
     /// Exit (#393): the close button when it does not hide to the tray, or the tray's Quit. With tabs open it asks

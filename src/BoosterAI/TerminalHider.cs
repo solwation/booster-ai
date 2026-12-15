@@ -17,8 +17,12 @@ internal sealed class TerminalHider
     private bool _watching;
     private long _watchUntil;
 
-    /// <summary>Whether there are windows to hide: only Windows has them. Screenshots turn it on elsewhere.</summary>
-    internal static bool Supported { get; set; } = OperatingSystem.IsWindows();
+    /// <summary>
+    /// Whether the tabs' terminals can be kept out of sight: on Windows by hiding the Windows Terminal windows, on Linux by
+    /// starting the tabs without a terminal window at all (#566, <see cref="Launcher.HeadlessCommands"/>), where there is
+    /// no window to find and the window handling below does nothing. Screenshots turn it on elsewhere.
+    /// </summary>
+    internal static bool Supported { get; set; } = OperatingSystem.IsWindows() || OperatingSystem.IsLinux();
 
     /// <summary>The marked window of a session (0: none).</summary>
     internal Func<string, nint> Find { get; set; } = name => OperatingSystem.IsWindows() ? TerminalPlacement.FindOwnedWindow(name) : 0;

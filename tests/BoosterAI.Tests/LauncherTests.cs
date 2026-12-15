@@ -766,3 +766,80 @@ kill $PID 2>/dev/null || true
         Assert.StartsWith(Path.GetTempPath(), TabSession.DefaultRoot);
     }
 }
+
+/// <summary>#566: with the terminal hidden, Linux starts each tab in a windowless PTY host instead of a terminal emulator.</summary>
+public class HeadlessTabTests
+{
+    private static readonly TabConfig[] Tabs =
+    [
+        new() { Name = "Alfa", Directory = "~/alfa", Llm = Catalog.ShellOnly },
+        new() { Name = "Beta test", Directory = "~/beta", Llm = Catalog.ShellOnly },
+    ];
+    private static readonly TabTrack?[] NoTracks = [null, null];
+
+    [Theory]
+    [InlineData("ptyxis")]
+    [InlineData("gnome-terminal")]
+    [InlineData("konsole")]
+    [InlineData("xterm")]
+    public void HiddenStartsAndRestartsOpenNoTerminalButOneHostPerTab(string terminal)
+    {
+        foreach (var calls in new[]
+                 {
+                     Launcher.LinuxCommands(Tabs, terminal, null, NoTracks, 125, headless: true),
+                     Launcher.LinuxRestartCommands(Tabs, terminal, null, NoTracks, 125, headless: true),
+                 })
+        {
+            Assert.Equal(Tabs.Length, calls.Count);
+            for (var i = 0; i < Tabs.Length; i++)
+            {
+                var call = calls[i];
+                Assert.Equal("python3", call.Exe);
+                Assert.Equal(["-I", "-c"], call.Args.Take(2));
+                Assert.Equal(["bash", "-lic", Launcher.TabScript(Tabs[i], null, null)], call.Args.Skip(3));
+                Assert.Contains("pty.fork()", call.Args[2]);
+                Assert.Contains($"struct.pack(\"HHHH\", {Launcher.HeadlessRows}, {Launcher.HeadlessColumns}, 0, 0)", call.Args[2]);
+                Assert.DoesNotContain(call.Args, a => a == terminal || a.StartsWith("--", StringComparison.Ordinal));
+                Assert.False(call.SettleAfter);
+                Assert.Null(call.BusName);
+            }
+        }
+    }
+
+    [Fact]
+    public void VisibleStartsStillOpenTheTerminal()
+    {
+        var call = Launcher.LinuxCommands(Tabs, "ptyxis", null, NoTracks, 0)[0];
+        Assert.Equal("ptyxis", call.Exe);
+        Assert.Contains("--new-window", call.Args);
+    }
+
+    /// <summary>The real host: the tab's shell gets a terminal of the default size on its standard input, and the host ends with it.</summary>
+    [Fact]
+    public void TheHostGivesTheShellATerminalOfItsOwnAndEndsWithIt()
+    {
+        if (!OperatingSystem.IsLinux() || !Launcher.OnPath("python3")) return;
+        var dir = Path.Combine(Path.GetTempPath(), "bs-headless-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        var output = Path.Combine(dir, "out");
+        var call = Launcher.HeadlessCommands([new TabConfig { Name = "t", Directory = "/tmp" }], null, [null])[0];
+        var psi = new ProcessStartInfo(call.Exe) { UseShellExecute = false };
+        foreach (var a in call.Args.Take(3)) psi.ArgumentList.Add(a);
+        // The test's own script instead of a tab script: report the terminal, then end, which must end the host.
+        foreach (var a in new[] { "bash", "-c", $"{{ stty size; [ -t 0 ] && echo tty; }} > '{output}.tmp' && mv '{output}.tmp' '{output}'" })
+            psi.ArgumentList.Add(a);
+        using var host = Process.Start(psi)!;
+        try
+        {
+            var until = DateTime.UtcNow.AddSeconds(15);
+            while (!File.Exists(output) && DateTime.UtcNow < until) Thread.Sleep(50);
+            Assert.Equal($"{Launcher.HeadlessRows} {Launcher.HeadlessColumns}\ntty\n", File.ReadAllText(output));
+            Assert.True(host.WaitForExit(10_000), "the host ends when its shell ends");
+        }
+        finally
+        {
+            if (!host.HasExited) host.Kill(entireProcessTree: true);
+            Directory.Delete(dir, true);
+        }
+    }
+}

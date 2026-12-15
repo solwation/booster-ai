@@ -196,6 +196,12 @@ internal static class Program
             foreach (var term in Launcher.LinuxTerminals.Skip(1))
                 foreach (var call in Launcher.LinuxRestartCommands(tabs, term, null, tracks, cfg.ZoomPercent))
                     Console.WriteLine($"linux restart {term} (safe new-window fallback): {call.Exe} " + string.Join(' ', call.Args.Select(a => a.Contains(' ') ? $"\"{a}\"" : a)));
+            // #566: with the terminal hidden (ShowWsl off) Linux starts each tab in a windowless PTY host instead of a terminal.
+            Console.WriteLine("linux hidden terminal (ShowWsl " + (cfg.ShowWsl ? "on: not used, the terminal above opens" : "off: used for starts and restarts")
+                + (Launcher.CanRunHeadless() ? "" : "; python3 missing, so the terminal above opens") + "):");
+            foreach (var call in Launcher.HeadlessCommands(tabs, null, tracks))
+                Console.WriteLine($"linux hidden: {call.Exe} {call.Args[0]} {call.Args[1]} <host {Launcher.HeadlessColumns}x{Launcher.HeadlessRows}> "
+                    + string.Join(' ', call.Args.Skip(3).Select(a => a.Contains(' ') ? $"\"{a}\"" : a)));
             if (tabs.Count > 0)
                 Console.WriteLine("linux ptyxis cold start (no instance yet): restore-session is off until the tabs are open; if it cannot be, the first call uses --tab instead of --tab-with-profile=default --new-window");
             PrintSetup(cfg, tabs);

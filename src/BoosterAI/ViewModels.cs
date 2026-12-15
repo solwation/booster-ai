@@ -1521,6 +1521,12 @@ public sealed partial class MainViewModel : Observable, IDisposable
         CoordinateUpdates();
         Denial = new DenialViewModel();
         Optimization = new OptimizationViewModel(cfg);
+        Optimization.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName != nameof(OptimizationViewModel.IsLinux)) return;
+            Raise(nameof(ShowWslText));
+            Raise(nameof(ShowWslTip));
+        };
         if (!cfg.ShowWsl && TerminalHider.Supported) TerminalHider.Resume(); // the ghost window (#393): hidden from the start
         Converters.IsCliMissing = cli => Setup.Status.Checked && Setup.Status.Cli(cli)?.Installed == false;
         Setup.OnStatusChanged = () =>
@@ -2026,8 +2032,14 @@ public sealed partial class MainViewModel : Observable, IDisposable
     /// <summary>Hides and shows BoosterAI's Windows Terminal windows (#368); tests replace its window handling.</summary>
     internal TerminalHider TerminalHider { get; } = new();
 
-    /// <summary>Whether the setting "Show the WSL window behind BoosterAI" is offered (Windows only).</summary>
+    /// <summary>Whether the setting "Show the WSL window behind BoosterAI" is offered (Windows; on Linux "Open the tabs in a terminal window", #566).</summary>
     public static bool ShowWslSupported => TerminalHider.Supported;
+
+    /// <summary>The setting's text: on Linux there is no WSL window, the setting chooses whether tabs open a terminal window (#566).</summary>
+    public string ShowWslText => Loc.Get(Optimization.IsLinux ? "settings.showWsl.linux" : "settings.showWsl");
+
+    /// <summary>The setting's explanation, see <see cref="ShowWslText"/>.</summary>
+    public string ShowWslTip => Loc.Get(Optimization.IsLinux ? "settings.showWsl.linux.tip" : "settings.showWsl.tip");
 
     /// <summary>
     /// The setting "Show the WSL window behind BoosterAI" (#393), off by default and applied and saved at once: on shows

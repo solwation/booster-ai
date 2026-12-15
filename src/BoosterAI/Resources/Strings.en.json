@@ -426,6 +426,8 @@
   "settings.minimizeToTray.tip": "The close button and Minimize put BoosterAI in the system tray (Windows) instead of quitting or staying in the taskbar. Quit from the icon's menu",
   "settings.showWsl": "Show the WSL window behind BoosterAI",
   "settings.showWsl.tip": "Shows BoosterAI's Windows Terminal windows, where the tabs run. Off by default: the window stays hidden and you work with the tabs inside BoosterAI. The tabs keep running either way.",
+  "settings.showWsl.linux": "Open the tabs in a terminal window",
+  "settings.showWsl.linux.tip": "Starts the tabs in the chosen terminal. Off by default: the tabs run without a window and you work with them inside BoosterAI. Applies to tabs started or restarted after the change; tabs already running stay where they are.",
   "settings.notifications": "Notifications",
   "settings.notifications.tip": "Notify when a tab closes, does not start or its agent fails, and when quota runs low or returns",
   "settings.approvalNotifications": "Notify when an agent waits for approval",

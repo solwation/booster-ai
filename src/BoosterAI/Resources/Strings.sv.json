@@ -426,6 +426,8 @@
   "settings.minimizeToTray.tip": "Stäng-knappen och Minimera lägger BoosterAI i meddelandefältet (Windows) i stället för att avsluta eller ligga kvar i aktivitetsfältet. Avsluta via ikonens meny",
   "settings.showWsl": "Visa WSL-fönstret bakom BoosterAI",
   "settings.showWsl.tip": "Visar BoosterAI:s Windows Terminal-fönster där flikarna körs. Av som standard: fönstret är dolt och du arbetar med flikarna i BoosterAI. Flikarna fortsätter köra i båda lägena.",
+  "settings.showWsl.linux": "Öppna flikarna i ett terminalfönster",
+  "settings.showWsl.linux.tip": "Startar flikarna i den valda terminalen. Av som standard: flikarna körs utan fönster och du arbetar med dem i BoosterAI. Gäller flikar som startas eller startas om efter ändringen; de som redan kör stannar där de är.",
   "settings.notifications": "Aviseringar",
   "settings.notifications.tip": "Avisera när en flik stängs, inte startar eller dess agent fallerar, och när kvoten tar slut eller kommer tillbaka",
   "settings.approvalNotifications": "Avisera när en agent väntar på godkännande",

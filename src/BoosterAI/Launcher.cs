@@ -580,7 +580,7 @@ fi
     internal static void OpenRealTerminal(TerminalRequest r)
     {
         if (OperatingSystem.IsWindows()) LaunchWindowsTerminal(r.Tabs, r.Config.WslDistro, r.Prompt, r.Tracks, r.Window, r.Config.ZoomPercent, r.Resume, r.Hidden);
-        else LaunchLinux(r.Tabs, r.Config.LinuxTerminal, r.Prompt, r.Tracks, r.Config.ZoomPercent, r.Resume, r.Window != "new");
+        else LaunchLinux(r.Tabs, r.Config.LinuxTerminal, r.Prompt, r.Tracks, r.Config.ZoomPercent, r.Resume, r.Window != "new", r.Hidden);
     }
 
     internal static string Launch(AppConfig cfg, Action<TerminalRequest> open, string? prompt = null,
@@ -803,9 +803,11 @@ fi
     /// Konsole uses isolated instances; the remaining terminals also use one window per tab.
     /// <paramref name="ptyxisRestores"/> true means these calls start Ptyxis and it restores its saved session, see the ptyxis case.
     /// </summary>
+    /// <remarks><paramref name="headless"/> (#566): the terminal is hidden, so no terminal emulator opens; see <see cref="HeadlessCommands"/>.</remarks>
     public static List<TermCall> LinuxCommands(IReadOnlyList<TabConfig> tabs, string term, string? prompt,
-        IReadOnlyList<TabTrack?> tracks, int zoomPercent, bool ptyxisRestores = false, bool resume = false)
+        IReadOnlyList<TabTrack?> tracks, int zoomPercent, bool ptyxisRestores = false, bool resume = false, bool headless = false)
     {
+        if (headless) return HeadlessCommands(tabs, prompt, tracks, resume);
         var zoom = LinuxZoomArgs(term, zoomPercent);
         // --command / -e take ONE string that the terminal splits like a shell.
         string Cmd(int i) => "bash -lic " + Quote(TabScript(tabs[i], prompt, tracks[i], resume));
@@ -860,13 +862,83 @@ fi
     /// Konsole uses separate instances because --new-tab otherwise targets an unrelated instance.
     /// </summary>
     public static List<TermCall> LinuxRestartCommands(IReadOnlyList<TabConfig> tabs, string term, string? prompt,
-        IReadOnlyList<TabTrack?> tracks, int zoomPercent, bool resume = false) =>
+        IReadOnlyList<TabTrack?> tracks, int zoomPercent, bool resume = false, bool headless = false) =>
         // Restored Ptyxis windows are not verified session targets either: always request a fresh one.
-        LinuxCommands(tabs, term, prompt, tracks, zoomPercent, ptyxisRestores: false, resume: resume);
+        LinuxCommands(tabs, term, prompt, tracks, zoomPercent, ptyxisRestores: false, resume: resume, headless: headless);
+
+    /// <summary>The size a hidden tab's terminal has until the embedded terminal view holds one (#566): columns, rows.</summary>
+    public const int HeadlessColumns = 120, HeadlessRows = 40;
+
+    /// <summary>
+    /// The hidden tab's host (#566): Linux has no Windows Terminal window to hide, and Wayland lets no app hide another's window,
+    /// so with the terminal hidden a tab opens no terminal emulator at all. This Python program gives the tab script a terminal of
+    /// its own instead: a pseudo-terminal of <see cref="HeadlessColumns"/> × <see cref="HeadlessRows"/> in a new session, without
+    /// a window. Its output is read and dropped (the tab's PTY wrapper mirrors the CLI to tabN.screen, and the embedded terminal
+    /// view shows that, types through tabN.term and sets the size there). It ends when the tab's shell ends; a TERM hangs the
+    /// shell up, as closing a terminal window would. Its own standard streams go to /dev/null, so nothing ties it to BoosterAI:
+    /// the tab keeps running when BoosterAI exits for an update, like a hidden Windows Terminal window (#393).
+    /// </summary>
+    internal const string HeadlessHost = """
+        import os, sys, pty, fcntl, termios, struct, signal
+        null = os.open(os.devnull, os.O_RDWR)
+        for fd in (0, 1, 2):
+            os.dup2(null, fd)
+        try:
+            os.setsid()
+        except OSError:
+            if os.fork():
+                os._exit(0)
+            os.setsid()
+        pid, master = pty.fork()
+        if pid == 0:
+            fcntl.ioctl(0, termios.TIOCSWINSZ, struct.pack("HHHH", ROWS, COLS, 0, 0))
+            os.execvp(sys.argv[1], sys.argv[1:])
+        def stop(*_):
+            try:
+                os.kill(pid, signal.SIGHUP)
+            except OSError:
+                pass
+        signal.signal(signal.SIGTERM, stop)
+        signal.signal(signal.SIGHUP, stop)
+        while True:
+            try:
+                if not os.read(master, 65536):
+                    break
+            except InterruptedError:
+                continue
+            except OSError:
+                break
+        try:
+            os.waitpid(pid, 0)
+        except OSError:
+            pass
+        """;
+
+    /// <summary>One <see cref="HeadlessHost"/> per tab (#566): python3 -I -c host bash -lic script; no terminal, no window.</summary>
+    public static List<TermCall> HeadlessCommands(IReadOnlyList<TabConfig> tabs, string? prompt, IReadOnlyList<TabTrack?> tracks, bool resume = false)
+    {
+        var host = HeadlessHost.Replace("ROWS", HeadlessRows.ToString(CultureInfo.InvariantCulture))
+            .Replace("COLS", HeadlessColumns.ToString(CultureInfo.InvariantCulture));
+        return [.. tabs.Select((t, i) => new TermCall("python3", ["-I", "-c", host, "bash", "-lic", TabScript(t, prompt, tracks[i], resume)]))];
+    }
+
+    /// <summary>Whether a hidden start on Linux opens its tabs without a terminal (#566): it needs python3, which the tab script also uses.</summary>
+    internal static bool CanRunHeadless() => OnPath("python3");
 
     private static void LaunchLinux(IReadOnlyList<TabConfig> tabs, string preferred, string? prompt,
-        IReadOnlyList<TabTrack?> tracks, int zoomPercent, bool resume, bool joinExisting)
+        IReadOnlyList<TabTrack?> tracks, int zoomPercent, bool resume, bool joinExisting, bool hidden = false)
     {
+        if (hidden && CanRunHeadless())
+        {
+            foreach (var call in HeadlessCommands(tabs, prompt, tracks, resume))
+            {
+                var hpsi = new ProcessStartInfo(call.Exe) { UseShellExecute = false };
+                foreach (var a in call.Args) hpsi.ArgumentList.Add(a);
+                using var hproc = Process.Start(hpsi)
+                    ?? throw new InvalidOperationException(Loc.Format("err.processFailed", call.Exe));
+            }
+            return;
+        }
         var term = preferred != "auto" ? preferred
             : LinuxTerminals.Skip(1).FirstOrDefault(OnPath)
               ?? throw new InvalidOperationException(Loc.Get("err.noTerminal"));

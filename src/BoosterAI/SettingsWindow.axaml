@@ -496,9 +496,9 @@
                 </StackPanel>
                 <!-- The ghost WSL window (#393): AppConfig.ShowWsl, off by default; applied and saved at once. -->
                 <StackPanel Spacing="2" IsVisible="{Binding ShowWslSupported}">
-                  <CheckBox x:Name="ShowWslBox" IsChecked="{Binding ShowWsl}" Content="{local:T settings.showWsl}"
-                            AutomationProperties.HelpText="{local:T settings.showWsl.tip}" />
-                  <TextBlock Classes="muted caption" Text="{local:T settings.showWsl.tip}" TextWrapping="Wrap" Margin="28,0,0,0" />
+                  <CheckBox x:Name="ShowWslBox" IsChecked="{Binding ShowWsl}" Content="{Binding ShowWslText}"
+                            AutomationProperties.HelpText="{Binding ShowWslTip}" />
+                  <TextBlock Classes="muted caption" Text="{Binding ShowWslTip}" TextWrapping="Wrap" Margin="28,0,0,0" />
                 </StackPanel>
                 <StackPanel Spacing="12" IsVisible="{Binding Optimization.IsWindows}">
                   <StackPanel Spacing="4">

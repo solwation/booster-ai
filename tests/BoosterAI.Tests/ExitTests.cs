@@ -102,6 +102,17 @@ public sealed class ExitTests : IDisposable
         Assert.Equal(ExitOutcome.Exit, await vm.RequestExitAsync(_ => throw new InvalidOperationException("no question"), _ => throw new InvalidOperationException("no close")));
     }
 
+    [Fact]
+    public async Task OnLinuxWithTheTerminalWindowOnTheTabsKeepRunningThereSoNothingIsAsked()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        var (vm, _) = Running();
+        Assert.True(vm.AsksBeforeExit); // #566: hidden by default, the tabs run without a window
+        vm.ShowWsl = true;
+        Assert.False(vm.AsksBeforeExit);
+        Assert.Equal(ExitOutcome.Exit, await vm.RequestExitAsync(_ => throw new InvalidOperationException("no question"), _ => throw new InvalidOperationException("no close")));
+    }
+
     [Theory]
     [InlineData(ChoiceAnswer.Confirm, ExitOutcome.Minimize)]
     [InlineData(ChoiceAnswer.Cancel, ExitOutcome.Stay)]
