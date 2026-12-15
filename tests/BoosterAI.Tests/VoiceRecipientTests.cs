@@ -74,6 +74,30 @@ public sealed class VoiceRecipientTests : IDisposable
         finally { window.Close(); }
     });
 
+    [Fact]
+    public void ScreenshotVoiceWindowShowsTheSampleWithTheConfigsAgentTabsAsRecipients() => UiSession.Run(() =>
+    {
+        Loc.Use("en");
+        using var vm = new MainViewModel(new AppConfig { Tabs = [
+            new() { Name = "Atlas", Llm = "claude", Model = "claude-opus-5-5", SubTabs = [new() { Name = "Review", Llm = "codex" }] },
+            new() { Name = "Shell", Llm = Catalog.ShellOnly }, new() { Name = "Boreal", Llm = "agy" }, new() { Name = "Cirrus", Llm = "claude" }] });
+        foreach (var (section, listening) in new[] { ((string?)null, false), ("listening", true) })
+        {
+            var window = Assert.IsType<VoicePromptWindow>(Screenshot.Windows["voice"](new("voice.png", "voice", null, null, false, false, Section: section), vm, null!));
+            window.Show(); Settle(window);
+            try
+            {
+                var model = window.Model;
+                Assert.True(window.Sample); Assert.Equal(listening, model.IsListening); Assert.Equal(!listening, model.HasCountdown);
+                Assert.Equal(Loc.Get("voice.sample.text"), model.Text);
+                Assert.Equal(["1. Atlas", "2. Atlas › Review", "4. Boreal"], model.Recipients.Select(r => r.Name));
+                Assert.Same(model.Recipients[0], model.Recipient); Assert.Equal("claude-opus-5-5", model.Recipient!.Model);
+                Assert.Equal(vm.Tabs[0].Color, model.Recipients[1].Color);
+            }
+            finally { window.Close(); }
+        }
+    });
+
     private static void Settle(Window window) { Dispatcher.UIThread.RunJobs(); window.UpdateLayout(); Dispatcher.UIThread.RunJobs(); AvaloniaHeadlessPlatform.ForceRenderTimerTick(1); }
     private static void Save(Window window, string name, ComboBox? box = null, Control? popup = null)
     {

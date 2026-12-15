@@ -1,0 +1,45 @@
+WEBVTT
+
+1
+00:00:00.000 --> 00:00:03.700
+BoosterAI: starta alla projekt med ett klick
+
+2
+00:00:03.700 --> 00:00:07.300
+Lägg till ett projekt: hitta mappar med git eller agentinstruktioner
+
+3
+00:00:07.300 --> 00:00:10.700
+Varje projekt blir en flik med egen färg och underflikar
+
+4
+00:00:10.700 --> 00:00:14.900
+Välj Agent och Modell för varje flik
+
+5
+00:00:14.900 --> 00:00:17.900
+Starta: alla markerade flikar öppnas på en gång
+
+6
+00:00:17.900 --> 00:00:22.900
+Följ varje agents status och kvot i huvudfönstret
+
+7
+00:00:22.900 --> 00:00:27.500
+Se agenten arbeta i den inbyggda terminalvyn
+
+8
+00:00:27.500 --> 00:00:31.300
+Kör flera agenter sida vid sida
+
+9
+00:00:31.300 --> 00:00:34.700
+Tala in en prompt: den skrivs ut lokalt på datorn
+
+10
+00:00:34.700 --> 00:00:38.700
+Förbättra den med AI och skicka den till fliken
+
+11
+00:00:38.700 --> 00:00:42.700
+Öppna flikens användningssida: tokens, kvoter och historik
