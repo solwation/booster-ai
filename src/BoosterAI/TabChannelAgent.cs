@@ -29,7 +29,8 @@ public static class TabChannelAgent
     /// <summary>
     /// The session's AGY customization folder (#408): holds <c>.agents/mcp_config.json</c> and <c>AGENTS.md</c>.
     /// Passed to interactive <c>agy</c> via <c>--add-dir</c> through a symlink in <c>/var/tmp</c> (<see cref="AgyChannelVariable"/>)
-    /// so <c>agy</c> keeps the project folder first when sorting workspace paths and never splits spaces in the session path.
+    /// so the unquoted expansion never splits spaces in the session path. It comes after the launch's own <c>--add-dir</c> with
+    /// the tab's folder: agy works in the first one it is given (#569).
     /// </summary>
     public const string AgyChannelDirectory = "agy-channel";
     /// <summary>The environment variable <c>tab-lib.sh</c> exports with the <c>/var/tmp</c> symlink to <see cref="AgyChannelDirectory"/>.</summary>
@@ -55,12 +56,18 @@ public static class TabChannelAgent
         // #323: project rules such as "ask on the issue, never in chat" made agents skip the question panel, so it says it is not the chat.
         + "Ask every question only the user can answer with boosterai_ask, even if rules say issue or not in chat: it is not the chat.";
 
-    /// <summary>The always-on <c>AGENTS.md</c> rule AGY loads from <see cref="AgyChannelDirectory"/> (#408); tools are eager, so no ToolSearch note.</summary>
+    /// <summary>
+    /// The always-on <c>AGENTS.md</c> rule AGY loads from <see cref="AgyChannelDirectory"/> (#408); tools are eager, so no ToolSearch
+    /// note. agy 1.5 starts MCP servers in the background and runs a <c>-i</c> prompt at once, so the tools can be missing for the
+    /// first seconds of the first turn (#569): until then the rule points to the same command on PATH (<see cref="CommandName"/>).
+    /// </summary>
     public const string AgyRulesMarkdown =
         "# BoosterAI tab status channel\n\n"
         + "Before each new step call boosterai_status with state working and a short line "
         + "in the language of the user. Finish with done, or blocked with the reason. "
-        + "Ask every question only the user can answer with boosterai_ask, even if rules say issue or not in chat: it is not the chat.\n";
+        + "Ask every question only the user can answer with boosterai_ask, even if rules say issue or not in chat: it is not the chat.\n\n"
+        + "The boosterai tools can arrive a few seconds after the start. Until they are in your tool list, run the same thing as a "
+        + "shell command instead: " + CommandName + " status working 'short line' (or done, blocked) and " + CommandName + " ask 'question'.\n";
 
     /// <summary>
     /// How old the agent's latest channel event may get while its tab works before the agent is reminded to report (#288),
@@ -149,7 +156,8 @@ public static class TabChannelAgent
     /// -c mcp_servers.boosterai.* overrides that pass it the channel's variables, its calls
     /// approved and allowed to wait for an answer, and developer_instructions. AGY: --add-dir pointing to <see cref="AgyChannelVariable"/>
     /// (the private /var/tmp symlink tab-lib.sh creates to <see cref="AgyChannelDirectory"/>, which holds .agents/mcp_config.json
-    /// and AGENTS.md; --settings tabN.agy.json merges <see cref="AgyMcpAllowRule"/> with the user's own permissions). Nothing in
+    /// and AGENTS.md; --settings tabN.agy.json merges <see cref="AgyMcpAllowRule"/> with the user's own permissions), after the
+    /// launch's own --add-dir with the tab's folder (#569). Nothing in
     /// the user's own config files changes.
     /// </summary>
     public static string Arguments(string llm, TabTrack? track)

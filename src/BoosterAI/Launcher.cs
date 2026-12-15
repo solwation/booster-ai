@@ -144,7 +144,8 @@ public static class Launcher
 
     /// <summary>
     /// Every way BoosterAI starts an interactive agy in a tracked tab, for --dry-run and tests (#212): each one passes
-    /// --settings with <see cref="AgySettingsFile"/>. Run once (agy -p) is not listed: print mode never runs a statusLine.
+    /// --settings with <see cref="AgySettingsFile"/> and --add-dir with the tab's folder (#569). Run once (agy -p) is not listed:
+    /// print mode never runs a statusLine, and its one turn already works in the folder it starts in.
     /// </summary>
     public static IEnumerable<(string Path, string Script)> AgyLaunchPaths(TabConfig tab, TabTrack track)
     {
@@ -157,11 +158,14 @@ public static class Launcher
         yield return ("restart in place with conversation (bs_next, --continue)", RestartScript(interactive, track, resume: true, resumeCommand: true));
     }
 
-    private static string Cd(TabConfig tab) => tab.Directory.Trim() switch
+    private static string Cd(TabConfig tab) => "cd " + DirectoryWord(tab);
+
+    /// <summary>The tab's folder as one shell word (~ expands, the rest is a quoted literal, no raw '"'): what <see cref="Cd"/> enters.</summary>
+    private static string DirectoryWord(TabConfig tab) => tab.Directory.Trim() switch
     {
-        "" or "~" => "cd ~",
-        var d when d.StartsWith("~/") => "cd ~/" + Quote(d[2..]),
-        var d => "cd " + Quote(d),
+        "" or "~" => "~",
+        var d when d.StartsWith("~/") => "~/" + Quote(d[2..]),
+        var d => Quote(d),
     };
 
     private const string CodexOrkester = "$(test -d .agents/skills/orkester && echo '$orkester' || echo /orkester)";
@@ -277,6 +281,9 @@ public static class Launcher
         if (track is not null && tab.Llm == "claude" && !once) args.Add("--settings " + Quote(HooksFile(track)));
         // An interactive agy records quota usage through its statusLine (#206).
         if (track is not null && tab.Llm == "agy" && !once) args.Add("--settings " + Quote(AgySettingsFile(track)));
+        // agy -i runs its first turn before the folder it starts in joins its workspaces, and the first --add-dir becomes its
+        // working directory, so an interactive agy names the tab's folder first, before the status channel's folder (#569).
+        if (tab.Llm == "agy" && !once) args.Add("--add-dir " + DirectoryWord(InWsl(tab)));
         // The status channel's MCP server and instruction (#248), last so that no variadic option takes the prompt; never Run once.
         if (!once && TabChannelAgent.Arguments(tab.Llm, track) is { Length: > 0 } channel) args.Add(channel[1..]);
         var cli = string.Join(' ', new[] { tab.Llm }.Concat(args));

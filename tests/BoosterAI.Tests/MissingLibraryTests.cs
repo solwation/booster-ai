@@ -71,6 +71,8 @@ public class MissingLibraryTests
                         expected.Add(llm == "claude" ? "/orkester" : llm == "agy" ? StartCommands.OrkesterInstruction("") + " " + Launcher.ForegroundWatchNote
                             : "/orkester " + Launcher.ForegroundWatchNote);
                     }
+                    // An interactive agy names the tab's folder, quotes and space intact, as one --add-dir argument (#569).
+                    if (llm == "agy" && mode != "once") expected.AddRange(["--add-dir", project]);
                     Assert.Equal(mode == "resume" ? 2 : 1, File.ReadAllLines(Path.Combine(project, "cli-runs")).Length);
                     Assert.Equal(expected, File.ReadAllText(Path.Combine(project, "args.bin")).Split('\0')[..^1]);
                     Assert.Equal(project, File.ReadAllText(Path.Combine(project, "cli-pwd")).Trim());

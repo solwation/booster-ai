@@ -23,7 +23,7 @@ public class TabChannelAgentTests
     ];
 
     private static readonly string[] ChannelMarks =
-        ["BOOSTERAI_TAB", "boosterai-tab", "mcp", "append-system-prompt", "developer_instructions", "allowedTools", "BS_AGY_CHANNEL", "add-dir", "/s/bin"];
+        ["BOOSTERAI_TAB", "boosterai-tab", "mcp", "append-system-prompt", "developer_instructions", "allowedTools", "BS_AGY_CHANNEL", "/s/bin"];
 
     [Theory]
     [InlineData("claude")]
@@ -119,6 +119,16 @@ public class TabChannelAgentTests
         // After --settings and the prompt so no option swallows the prompt.
         var start = Launcher.TabScript(Tab("agy"), null, On);
         Assert.True(start.IndexOf("--settings ", StringComparison.Ordinal) < start.IndexOf("BS_AGY_CHANNEL", StringComparison.Ordinal));
+        // The tab's folder is the first --add-dir in every interactive start, so agy works there from the first turn (#569).
+        foreach (var script in Scripts(Tab("agy"), On).Concat(Launcher.AgyLaunchPaths(Tab("agy"), On).Select(p => p.Script)))
+        {
+            var project = script.IndexOf("--add-dir ~/'\\''example'\\''", StringComparison.Ordinal);
+            Assert.True(project >= 0, script);
+            Assert.True(project < script.IndexOf("--add-dir $BS_AGY_CHANNEL", StringComparison.Ordinal), script);
+        }
+        // Until agy has loaded the server, the rule points to the same command on PATH (#569).
+        Assert.Contains("boosterai-tab status working", TabChannelAgent.AgyRulesMarkdown);
+        Assert.Contains("boosterai-tab ask", TabChannelAgent.AgyRulesMarkdown);
 
         var config = JsonDocument.Parse(TabChannelAgent.AgyMcpConfigJson("/s")).RootElement.GetProperty("mcpServers").GetProperty("boosterai");
         Assert.Equal("python3", config.GetProperty("command").GetString());
@@ -619,8 +629,8 @@ json.dump(out, open(os.environ["BS_RESULT"], "w"))
 
     /// <summary>
     /// The real tracked tab script on a pseudo-terminal for AGY (#408): tab-lib.sh merges the user's own permissions and
-    /// replacing statusLine from settings.json into tabN.agy.json, creates a private /var/tmp symlink for --add-dir that sorts
-    /// after the project folder, the stand-in agy loads .agents/mcp_config.json and AGENTS.md from it, reports status and asks
+    /// replacing statusLine from settings.json into tabN.agy.json, creates a private /var/tmp symlink for the --add-dir after the
+    /// project folder's (#569), the stand-in agy loads .agents/mcp_config.json and AGENTS.md from it, reports status and asks
     /// through the real MCP server, and closing the tab removes the temporary symlink directory.
     /// </summary>
     [LinuxFact]
@@ -652,7 +662,8 @@ json.dump(out, open(os.environ["BS_RESULT"], "w"))
 import json, os, subprocess, sys
 args = sys.argv[1:]
 settings_path = args[args.index("--settings") + 1]
-add_dir = args[args.index("--add-dir") + 1]
+dirs = [args[i + 1] for i, a in enumerate(args) if a == "--add-dir"]
+add_dir = dirs[-1]
 settings = json.load(open(settings_path))
 mcp = json.load(open(os.path.join(add_dir, ".agents", "mcp_config.json")))["mcpServers"]["boosterai"]
 rules = open(os.path.join(add_dir, "AGENTS.md")).read()
@@ -669,6 +680,7 @@ server.wait()
 json.dump({
     "args": args,
     "add_dir": add_dir,
+    "dirs": dirs,
     "cwd": os.getcwd(),
     "settings": settings,
     "rules": rules,
@@ -716,8 +728,9 @@ json.dump({
             var addDir = r.GetProperty("add_dir").GetString()!;
             createdSymlinkParent = Path.GetDirectoryName(addDir);
             Assert.DoesNotContain(' ', addDir);
-            // The symlink sorts after the project folder (/tmp/... < /var/tmp/...) so AGY keeps project as CWD.
-            Assert.True(string.CompareOrdinal(project, addDir) < 0, $"expected {project} < {addDir}");
+            // The project folder comes first, the channel's symlink second: agy works in the first --add-dir (#569).
+            Assert.Equal([project, addDir], r.GetProperty("dirs").EnumerateArray().Select(e => e.GetString()));
+            Assert.Equal(project, r.GetProperty("cwd").GetString());
             // The EXIT trap removed the temporary symlink directory.
             Assert.False(Directory.Exists(createdSymlinkParent));
 

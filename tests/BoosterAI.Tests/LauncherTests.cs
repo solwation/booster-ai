@@ -132,6 +132,34 @@ public class LauncherTests
         "cd ~/'proj' && CLAUDE_CODE_ENABLE_AWAY_SUMMARY=0 CLAUDE_CODE_DISABLE_ADVISOR_TOOL=1 claude --model 'x' -p '/orkester' || true && exec bash",
         Launcher.TabScript(Once("claude")));
 
+    /// <summary>
+    /// agy -i runs its first turn before the folder it starts in joins its workspaces and works in the first --add-dir, so every
+    /// interactive agy names the tab's folder (as cd enters it) first, with the channel on or off and untracked too (#569).
+    /// </summary>
+    [Theory]
+    [InlineData("~/my proj", "~/'my proj'")]
+    [InlineData("~", "~")]
+    [InlineData("", "~")]
+    [InlineData("/srv/a \"b\" c", "'/srv/a '$'\\x22''b'$'\\x22'' c'")]
+    public void InteractiveAgyAddsTheTabFolderAsItsFirstWorkspace(string directory, string word)
+    {
+        var tab = new TabConfig { Directory = directory, Llm = "agy", Model = "x", Orkester = true };
+        Assert.Equal($"cd {word} && agy --model 'x' -i " + Launcher.Quote(StartCommands.OrkesterInstruction("")) + $" --add-dir {word} || true && exec bash",
+            Launcher.TabScript(tab));
+        Assert.Contains($"cd {word} && ", Launcher.TabScript(tab, "hej"));
+        Assert.Contains($"-i 'hej' --add-dir {word} || true", Launcher.TabScript(tab, "hej"));
+        Assert.Contains($" --add-dir {word} || {{", Launcher.TabScript(tab, null, resume: true));
+        var off = new TabTrack("/s/lib.sh", "/s", "tab1");
+        foreach (var script in new[] { Launcher.TabScript(tab, null, off), Launcher.RestartScript(tab, off, resume: false), Launcher.RestartScript(tab, off, resume: true) })
+        {
+            Assert.Contains(" --add-dir " + word.Replace("'", "'\\''"), script);
+            Assert.DoesNotContain("BS_AGY_CHANNEL", script);
+            Assert.DoesNotContain('"', script);
+        }
+        // Run once (agy -p) works in its folder already and gets no --add-dir.
+        Assert.DoesNotContain("--add-dir", Launcher.TabScript(new TabConfig { Directory = directory, Llm = "agy", Model = "x", Orkester = true, NonInteractive = true }, null, off));
+    }
+
     [Fact]
     public void OneShotAgyUsesPrintInsteadOfInteractive() => Assert.Equal(
         "cd ~/'proj' && agy --model 'x' -p " + Launcher.Quote(StartCommands.OrkesterInstruction("") + " " + Launcher.ForegroundWatchNote) + " || true && exec bash",
@@ -308,7 +336,9 @@ public class LauncherTests
             Assert.Equal(0, process.ExitCode);
             // The start command is the resumed conversation's first prompt (#319), one argument, after the model.
             var first = prompt is null ? "-i\n" + StartCommands.Text(tab) : prompt.Replace("\n", " ");
-            Assert.Equal(expected + "\n--model\nmodel's name\n" + first + "\n", output);
+            // An interactive agy adds the tab's folder as one argument (#569).
+            var after = llm == "agy" ? "--add-dir\n" + root + "\n" : "";
+            Assert.Equal(expected + "\n--model\nmodel's name\n" + first + "\n" + after, output);
         }
         finally { TestShell.StopLeftovers(root); Directory.Delete(root, true); }
     }
