@@ -54,6 +54,7 @@ public sealed partial class UsageDetailViewModel
 
     private void RefreshResourceHistory(DateTime now)
     {
+        RefreshGaugeBoosts(now);
         var charts = ResourceHistory.Build(Tab.ResourceHistory, now, SelectedResourceSpan.Span!.Value, OperatingSystem.IsWindows());
         var key = SelectedResourceSeries.Key;
         ResourceCharts = key is null ? charts : charts.Where(chart => chart.Key == key || key == "gpu" && chart.Key == "wsl").ToArray();

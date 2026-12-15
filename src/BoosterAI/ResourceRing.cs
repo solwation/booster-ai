@@ -158,6 +158,7 @@ public sealed class Sparkline : IndexedHoverChart
 {
     public static readonly StyledProperty<IReadOnlyList<double?>?> ValuesProperty = AvaloniaProperty.Register<Sparkline, IReadOnlyList<double?>?>(nameof(Values));
     public static readonly StyledProperty<IReadOnlyList<SparkReading>?> ReadingsProperty = AvaloniaProperty.Register<Sparkline, IReadOnlyList<SparkReading>?>(nameof(Readings));
+    public static readonly StyledProperty<IReadOnlyList<BoostPeriod>> BoostPeriodsProperty = AvaloniaProperty.Register<Sparkline, IReadOnlyList<BoostPeriod>>(nameof(BoostPeriods), []);
     public static readonly StyledProperty<string> BrushKeyProperty = AvaloniaProperty.Register<Sparkline, string>(nameof(BrushKey), "ResourceCpuBrush");
 
     /// <summary>How many readings fit the line's width; the history keeps this many.</summary>
@@ -170,12 +171,14 @@ public sealed class Sparkline : IndexedHoverChart
 
     public string BrushKey { get => GetValue(BrushKeyProperty); set => SetValue(BrushKeyProperty, value); }
 
-    static Sparkline() => AffectsRender<Sparkline>(ValuesProperty, ReadingsProperty, BrushKeyProperty);
+    public IReadOnlyList<BoostPeriod> BoostPeriods { get => GetValue(BoostPeriodsProperty); set => SetValue(BoostPeriodsProperty, value); }
+
+    static Sparkline() => AffectsRender<Sparkline>(ValuesProperty, ReadingsProperty, BrushKeyProperty, BoostPeriodsProperty);
 
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
         base.OnPropertyChanged(change);
-        if (change.Property == ValuesProperty || change.Property == ReadingsProperty) RefreshHover();
+        if (change.Property == ValuesProperty || change.Property == ReadingsProperty || change.Property == BoostPeriodsProperty) RefreshHover();
     }
 
     protected override Size MeasureOverride(Size availableSize) =>
@@ -185,7 +188,23 @@ public sealed class Sparkline : IndexedHoverChart
 
     protected override int PointCount => Values?.Count ?? 0;
 
-    protected override int? IndexAt(Point position) => ChartHover.NearestAt(position.X, Area.Right, Area.Width / (Capacity - 1), PointCount);
+    // Keep the existing occupied width, but locate irregularly spaced polls by their actual time.
+    // Legacy callers without matching/ordered timestamps retain the index-based layout and show no temporal bands.
+    private bool HasTimeAxis => Readings is { Count: > 1 } readings && readings.Count == PointCount
+        && readings[^1].At > readings[0].At && readings.Zip(readings.Skip(1), (a, b) => a.At <= b.At).All(ordered => ordered);
+    private Rect TimeArea => new(Area.Right - (PointCount - 1) * Area.Width / (Capacity - 1), Area.Top,
+        (PointCount - 1) * Area.Width / (Capacity - 1), Area.Height);
+    internal double ReadingX(int index) => ReadingX(index, HasTimeAxis);
+    private double ReadingX(int index, bool timeAxis) => timeAxis
+        ? BoostTimeline.X(Readings![index].At, Readings[0].At, Readings[^1].At, TimeArea)
+        : Area.Right - (PointCount - 1 - index) * Area.Width / (Capacity - 1);
+
+    protected override int? IndexAt(Point position)
+    {
+        if (!HasTimeAxis) return ChartHover.NearestAt(position.X, Area.Right, Area.Width / (Capacity - 1), PointCount);
+        if (position.X < TimeArea.Left - Area.Width / (Capacity - 1) / 2) return null;
+        return Enumerable.Range(0, PointCount).MinBy(i => Math.Abs(ReadingX(i, true) - position.X));
+    }
 
     protected override DateTimeOffset? TimeAt(int index, Point? pointer) =>
         Readings is { } readings && readings.Count == PointCount ? new DateTimeOffset(readings[index].At) : null;
@@ -222,7 +241,8 @@ public sealed class Sparkline : IndexedHoverChart
         var reading = Readings is { } r && index < r.Count && r.Count == PointCount ? r[index] : null;
         var value = Values![index] is not { } v ? ChartHover.NoReading
             : reading is { Value.Length: > 0 } ? reading.Value : ChartHover.Percent(v * 100, "0");
-        return reading is null ? value : ChartHover.Clock(reading.At) + " · " + value;
+        return reading is null ? value : ChartHover.Clock(reading.At) + " · " + value
+            + (BoostPeriods.Any(p => p.Contains(reading.At)) ? " · " + Loc.Get("resource.boost.active") : "");
     }
 
     public override void Render(DrawingContext context)
@@ -233,7 +253,9 @@ public sealed class Sparkline : IndexedHoverChart
         context.DrawLine(baseline, new Point(area.Left, area.Bottom + 0.5), new Point(area.Right, area.Bottom + 0.5));
         if (Values is not { Count: > 0 } values) return;
         var pen = new Pen(ThemeBrushes.Get(BrushKey), 1.75, lineJoin: PenLineJoin.Round, lineCap: PenLineCap.Round);
-        double X(int i) => area.Right - (values.Count - 1 - i) * (area.Width / (Capacity - 1));
+        var timeAxis = HasTimeAxis;
+        if (timeAxis) BoostTimeline.Draw(context, TimeArea, Readings![0].At, Readings[^1].At, BoostPeriods);
+        double X(int i) => ReadingX(i, timeAxis);
         double Y(double v) => area.Bottom - area.Height * Math.Clamp(v, 0, 1);
         var run = new List<Point>();
         void Flush()

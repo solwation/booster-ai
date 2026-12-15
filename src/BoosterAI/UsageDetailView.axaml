@@ -84,13 +84,14 @@
                         <TextBlock Classes="muted caption" Text="{Binding Note}" TextWrapping="Wrap" TextAlignment="Center" />
                         <TextBlock Classes="caption" Text="{Binding Processes}" IsVisible="{Binding HasProcesses}" TextWrapping="Wrap" TextAlignment="Center" />
                       </StackPanel>
-                      <local:Sparkline Grid.Row="3" Values="{Binding History}" Readings="{Binding HistoryReadings}" BrushKey="{Binding BrushKey}" Height="32"
+                      <local:Sparkline Grid.Row="3" Values="{Binding History}" Readings="{Binding HistoryReadings}" BoostPeriods="{Binding BoostPeriods}" BrushKey="{Binding BrushKey}" Height="32"
                                        AutomationProperties.Name="{Binding Name}" />
                     </Grid>
                   </Border>
                 </DataTemplate>
               </ItemsControl.ItemTemplate>
             </ItemsControl>
+            <TextBlock Classes="muted caption" Text="{local:T resource.boost.legend}" TextWrapping="Wrap" />
             <TextBlock Classes="muted caption" Text="{local:T usage.detail.performance.hint}" TextWrapping="Wrap" />
           </StackPanel>
         </Border>
@@ -130,6 +131,7 @@
                 </DataTemplate>
               </ItemsControl.ItemTemplate>
             </ItemsControl>
+            <TextBlock Classes="muted caption" Text="{local:T resource.boost.legend}" TextWrapping="Wrap" />
             <TextBlock Classes="muted caption" Text="{local:T resource.history.retention}" TextWrapping="Wrap" />
           </StackPanel>
         </Border>

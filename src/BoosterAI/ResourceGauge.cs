@@ -108,6 +108,7 @@ public sealed class ResourceGauge(string key, string name, string brushKey) : Ob
     private string _processes = "";
     private GaugeRange _range = new(null, null, "");
     private DateTime _readAt;
+    private IReadOnlyList<BoostPeriod> _boostPeriods = [];
 
     public double? Low => _range.Low;
     public double? High => _range.High;
@@ -126,6 +127,7 @@ public sealed class ResourceGauge(string key, string name, string brushKey) : Ob
 
     /// <summary>The time and value text of each <see cref="History"/> entry, in the same order (#479).</summary>
     public IReadOnlyList<SparkReading> HistoryReadings { get => _readings; private set => Set(ref _readings, value); }
+    public IReadOnlyList<BoostPeriod> BoostPeriods { get => _boostPeriods; internal set => Set(ref _boostPeriods, value); }
     public string Processes { get => _processes; private set { if (Set(ref _processes, value)) Raise(nameof(HasProcesses)); } }
     public bool HasProcesses => _processes.Length > 0;
     public string AccessibleName => Loc.Format("usage.detail.performance.name", Name, Value + (Note.Length > 0 ? ", " + Note : "") + (RangeText.Length > 0 ? ". " + RangeText : ""));

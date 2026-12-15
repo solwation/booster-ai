@@ -300,14 +300,18 @@ public sealed class BoostTests : IDisposable
         var (vm, priorities) = Session();
         var tab = vm.Tabs[0];
         tab.HasBoostOffer = true;
+        Assert.Null(tab.ResourceHistory); // an offer records no active boost period
         tab.StartBoost();
+        Assert.Null(tab.ResourceHistory); // nor does a request waiting for its priority acknowledgement
         Assert.False(tab.IsBoosted); // not before the priorities are set
         Settle(vm);
         Assert.True(tab.IsBoosted);
+        Assert.Null(Assert.Single(tab.ResourceHistory!.Boosts(DateTime.UtcNow.AddMilliseconds(1), ResourceHistory.Retention)).End);
         Assert.False(tab.HasBoostOffer);
         Assert.Contains("Boost är på", tab.StatusTip);
         tab.StopBoost();
         Assert.False(tab.IsBoosted);
+        Assert.NotNull(Assert.Single(tab.ResourceHistory.Boosts(DateTime.UtcNow.AddMilliseconds(1), ResourceHistory.Retention)).End);
         Settle(vm);
         Assert.Equal(2, priorities.Calls.Count);
         Assert.True(priorities.Calls[0].Recorded);
@@ -442,6 +446,7 @@ public sealed class BoostTests : IDisposable
         priorities.Works = false;
         vm.Tabs[0].StartBoost();
         Settle(vm);
+        Assert.Null(vm.Tabs[0].ResourceHistory); // failed priority changes must never enter the timeline
         Assert.False(vm.Tabs[0].IsBoosted);
         Assert.Contains("Atlas", vm.Status);
         Assert.True(File.Exists(priorities.File)); // nothing confirmed that the priorities are back
@@ -471,6 +476,7 @@ public sealed class BoostTests : IDisposable
         vm.Poll();
         Settle(vm);
         Assert.False(vm.Tabs[0].IsBoosted);
+        Assert.NotNull(Assert.Single(vm.Tabs[0].ResourceHistory!.Boosts(DateTime.UtcNow.AddMilliseconds(1), ResourceHistory.Retention)).End);
         Assert.Equal([new(100, 7)], priorities.Calls[^1].Ended);
     });
 

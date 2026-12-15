@@ -323,14 +323,20 @@ public sealed partial class TabViewModel
     public bool IsBoosted
     {
         get => _isBoosted;
-        internal set
-        {
-            if (!Set(ref _isBoosted, value)) return;
-            Raise(nameof(BoostAnimates));
-            Raise(nameof(StatusActionName));
-            Raise(nameof(StatusTip));
-            RaiseBoostChoices();
-        }
+        internal set => SetBoosted(value, DateTime.UtcNow);
+    }
+
+    /// <summary>Records the confirmed transition before notifying open performance views.</summary>
+    internal void SetBoosted(bool value, DateTime at)
+    {
+        if (_isBoosted == value) return;
+        (ResourceHistory ??= new()).SetBoosted(value, at);
+        _isBoosted = value;
+        Raise(nameof(IsBoosted));
+        Raise(nameof(BoostAnimates));
+        Raise(nameof(StatusActionName));
+        Raise(nameof(StatusTip));
+        RaiseBoostChoices();
     }
 
     /// <summary>The question "Give it a boost?" waits for an answer; <see cref="MainViewModel.BoostOffer"/> shows one tab's at a time.</summary>

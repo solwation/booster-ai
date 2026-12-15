@@ -10,6 +10,31 @@ internal sealed class ResourceHistory
     internal const int BucketCount = 30;
     private const double GiB = 1L << 30;
     private readonly Queue<ResourceSample> _samples = new();
+    private readonly List<BoostPeriod> _boosts = [];
+
+    /// <summary>Only confirmed priority transitions enter this history; offers and pending operations do not.</summary>
+    internal void SetBoosted(bool active, DateTime at)
+    {
+        Trim(at);
+        var open = _boosts.LastOrDefault() is { End: null };
+        if (active == open) return;
+        if (active)
+        {
+            if (_boosts.Count == Capacity) _boosts.RemoveAt(0);
+            _boosts.Add(new(at, null));
+        }
+        else if (_boosts.Count > 0)
+        {
+            var last = _boosts[^1];
+            _boosts[^1] = last with { End = at < last.Start ? last.Start : at };
+        }
+    }
+
+    internal IReadOnlyList<BoostPeriod> Boosts(DateTime now, TimeSpan span)
+    {
+        Trim(now);
+        return BoostPeriod.Clip(_boosts, now - span, now);
+    }
 
     public void Add(ResourceSample sample)
     {
@@ -28,6 +53,8 @@ internal sealed class ResourceHistory
     {
         var cutoff = now - Retention;
         while (_samples.TryPeek(out var oldest) && oldest.At <= cutoff) _samples.Dequeue();
+        _boosts.RemoveAll(p => p.End is { } end && end <= cutoff);
+        if (_boosts.Count > 0 && _boosts[0].Start < cutoff) _boosts[0] = _boosts[0] with { Start = cutoff };
     }
 
     public static IReadOnlyList<ResourceHistogramData> Build(ResourceHistory? history, DateTime now, TimeSpan span, bool expectWholeWsl = false)
@@ -59,7 +86,8 @@ internal sealed class ResourceHistory
         var showWsl = expectWholeWsl || wsl.Any(value => value.HasValue);
         if (!showWsl || gpu.Any(value => value.HasValue)) charts.Add(new(start, now, gpu, "gpu", "ResourceGpuBrush", 100, "%"));
         if (showWsl) charts.Add(new(start, now, wsl, "wsl", "ResourceGpuBrush", 100, "%"));
-        return charts;
+        var boosts = history?.Boosts(now, span) ?? [];
+        return charts.Select(chart => chart with { BoostPeriods = boosts }).ToArray();
     }
 
     private static void Peak(double?[] buckets, int index, double value) =>
@@ -71,8 +99,9 @@ internal sealed class ResourceHistory
 public sealed record ResourceHistogramData(DateTime Start, DateTime End, IReadOnlyList<double?> Peaks, string Key, string BrushKey,
     double Scale, string Unit)
 {
+    public IReadOnlyList<BoostPeriod> BoostPeriods { get; init; } = [];
     public string Name => Loc.Get("resource.history." + Key);
     public bool HasReadings => Peaks.Any(value => value.HasValue);
     public string AccessibleName => $"{Name} · {(HasReadings ? Loc.Format("resource.history.peak", Loc.Number(Peaks.Max()!.Value, "0.##"), Unit)
-        : Loc.Get("resource.history.empty"))}";
+        : Loc.Get("resource.history.empty"))}" + (BoostPeriods.Count > 0 ? ". " + Loc.Get("resource.boost.legend") : "");
 }

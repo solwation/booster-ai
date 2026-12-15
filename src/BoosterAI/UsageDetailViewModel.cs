@@ -110,6 +110,7 @@ public sealed partial class UsageDetailViewModel : Observable, IDisposable
         if (e.PropertyName is nameof(TabViewModel.CanPeekUseReset)) Raise(nameof(CanUseReset));
         switch (e.PropertyName)
         {
+            case nameof(TabViewModel.IsBoosted) when ShowResourceHistory: RefreshResourceHistory(DateTime.UtcNow); break;
             case nameof(TabViewModel.Name): Raise(nameof(Title)); break;
             case nameof(TabViewModel.Llm) or nameof(TabViewModel.AccountLabel) or nameof(TabViewModel.Model):
                 foreach (var n in new[] { nameof(AgentText), nameof(AccountText), nameof(ModelText), nameof(ReportsLimits), nameof(HasNoLimitsNote) }) Raise(n);

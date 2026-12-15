@@ -58,7 +58,23 @@ public sealed class ResourceHistogram : IndexedHoverChart
     }
 
     protected override string Readout(int index) => Data is { } data
-        ? ChartHover.Readout(Interval(data, index), [(Loc.Get("chart.value.peak"), Value(data, index))]) : "";
+        ? ChartHover.Readout(Interval(data, index), Rows(data, index).Select(r => (r.Label, r.Value))) : "";
+
+    private static IReadOnlyList<HoverRow> Rows(ResourceHistogramData data, int index)
+    {
+        var rows = new List<HoverRow> { new(Loc.Get("chart.value.peak"), Value(data, index), ThemeBrushes.Get(data.BrushKey)) };
+        var boost = BoostText(data, index);
+        if (boost.Length > 0) rows.Add(new(Loc.Get("resource.boost.label"), boost, ThemeBrushes.Get("BoostBrush")));
+        return rows;
+    }
+
+    /// <summary>Exact overlap with the interval, never a claim that its peak happened during boost.</summary>
+    internal static string BoostText(ResourceHistogramData data, int index)
+    {
+        var span = data.End - data.Start;
+        return BoostPeriod.Describe(data.BoostPeriods, data.Start + span * index / data.Peaks.Count,
+            data.Start + span * (index + 1) / data.Peaks.Count, showOngoing: index == data.Peaks.Count - 1);
+    }
 
     /// <summary>The interval bar <paramref name="index"/> covers.</summary>
     public static string Interval(ResourceHistogramData data, int index)
@@ -90,6 +106,7 @@ public sealed class ResourceHistogram : IndexedHoverChart
         FormattedText Text(string text) => this.Text(text, muted);
         var top = Text(Loc.Number(data.Scale, "0.#") + " " + data.Unit);
         var plot = Plot(top);
+        BoostTimeline.Draw(context, plot, data.Start, data.End, data.BoostPeriods);
         for (var i = 0; i <= 2; i++)
         {
             var y = plot.Top + plot.Height * i / 2;
@@ -132,7 +149,7 @@ public sealed class ResourceHistogram : IndexedHoverChart
         }
         if (HoverIndex is { } shown)
         {
-            var box = new HoverBox(this, Interval(data, shown), [new(Loc.Get("chart.value.peak"), Value(data, shown), bar)], fontSize: 11);
+            var box = new HoverBox(this, Interval(data, shown), Rows(data, shown), fontSize: 11);
             box.Draw(context, ChartHover.PlaceBox(box.Size, plot.Left + width * (shown + 0.45), new Rect(0, plot.Top, Bounds.Width, plot.Height + 4), width / 2 + 4));
         }
     }

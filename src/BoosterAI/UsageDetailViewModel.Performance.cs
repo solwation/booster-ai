@@ -56,6 +56,15 @@ public sealed partial class UsageDetailViewModel
         gauges[0].Update(ResourceGauges.Cpu(raw?.CpuShare ?? Tab.ResourceCpuShare, Cores), busiest, measuredAt, Range(s => ResourceGauges.Cpu(s.CpuShare, Cores)));
         gauges[1].Update(ResourceGauges.Memory(raw?.MemoryBytes ?? Tab.ResourceMemoryBytes, MemoryScaleInfo), "", measuredAt, Range(s => ResourceGauges.Memory(s.MemoryBytes, MemoryScaleInfo)));
         gauges[2].Update(Gpu(gpu), "", measuredAt, Range(s => Gpu(s.Gpu)));
+        var boosts = Tab.ResourceHistory?.Boosts(measuredAt, ResourceHistory.Retention) ?? [];
+        foreach (var gauge in gauges) gauge.BoostPeriods = boosts;
+    }
+
+    private void RefreshGaugeBoosts(DateTime now)
+    {
+        if (_gauges is not { } gauges) return;
+        var boosts = Tab.ResourceHistory?.Boosts(now, ResourceHistory.Retention) ?? [];
+        foreach (var gauge in gauges) gauge.BoostPeriods = boosts;
     }
 
     /// <summary>
