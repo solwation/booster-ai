@@ -571,4 +571,84 @@ public sealed class VoicePromptTests
         Assert.Equal("", model.Text); Assert.Equal("", model.Original); Assert.False(model.HasQuestion); Assert.Empty(model.History);
         Assert.False(model.CanClear); Assert.Equal(Loc.Get("voice.again"), model.AgainText);
     }
+
+    // #581: malformed or over-limit dialogue replies must not look refined, auto-submit, or discard a spoken correction.
+    [Theory]
+    [InlineData("Använd variant B.")]
+    [InlineData("PROMPT: Använd variant B.\nQUESTION: Eller A?")]
+    [InlineData("PROMPT:   ")]
+    public async Task MalformedDialogueReplyKeepsTextUnrefinedWithoutCountdown(string rawReply)
+    {
+        var now = DateTimeOffset.UtcNow; var sent = 0;
+        var refiner = new Refiner { Reply = r => VoicePromptRefiner.Parse(rawReply, r) };
+        await using var model = new VoicePromptViewModel(new Runtime(), refiner, Asking(auto: true),
+            [Recipient(send: (_, _) => { sent++; return Task.FromResult(true); })], clock: () => now);
+        await model.StartAsync(); await model.StopAsync();
+        Assert.Equal("original", model.Text); Assert.False(model.IsRefined); Assert.False(model.HasQuestion);
+        Assert.False(model.HasError); Assert.True(model.CanSend); Assert.True(model.CanEdit);
+        Assert.False(model.HasCountdown); now = now.AddMinutes(1); model.Tick(); Assert.Equal(0, sent);
+    }
+    [Theory]
+    [InlineData("Öppna Program.cs.")]
+    [InlineData("PROMPT: Öppna Program.cs.\nQUESTION: Eller A?")]
+    [InlineData("PROMPT:   ")]
+    public async Task MalformedDialogueReplyDuringCorrectionAppendsCorrectionWithoutCountdown(string rawReply)
+    {
+        var runtime = new Runtime(); var now = DateTimeOffset.UtcNow; var sent = 0;
+        var refiner = new Refiner
+        {
+            Reply = r => r.IsCorrection ? VoicePromptRefiner.Parse(rawReply, r) : VoiceRewriteResult.Prompt("Öppna programmet."),
+        };
+        var recipient = Recipient(send: (_, _) => { sent++; return Task.FromResult(true); });
+        await using var model = await Corrected(runtime, refiner, Asking(auto: true), () => now, recipient);
+        Assert.Equal("Öppna programmet.", model.Text); Assert.True(model.IsRefined);
+        runtime.Capture = new(); runtime.Transcriber.Response = (_, _) => Task.FromResult("nej, jag menade filen Program.cs");
+        await model.StartAsync(); await model.StopAsync();
+        Assert.Equal("Öppna programmet.\nnej, jag menade filen Program.cs", model.Text);
+        Assert.Equal("Öppna programmet.", model.Original); Assert.False(model.IsRefined);
+        Assert.Equal(Loc.Get("voice.correction.appended"), model.Notice);
+        Assert.Equal(Loc.Get("voice.correction.appended"), model.Status);
+        Assert.False(model.HasCorrection); Assert.False(model.HasQuestion); Assert.False(model.HasError);
+        Assert.False(model.HasCountdown); now = now.AddMinutes(1); model.Tick(); Assert.Equal(0, sent);
+        model.Restore(); Assert.Equal("Öppna programmet.", model.Text);
+    }
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task OverLimitQuestionParsedAsUnchangedNeverMarksRefinedAndPreservesCorrection(bool correcting)
+    {
+        var runtime = new Runtime(); var now = DateTimeOffset.UtcNow; var sent = 0;
+        var refiner = new Refiner
+        {
+            Reply = r => correcting && !r.IsCorrection
+                ? VoiceRewriteResult.Prompt("Ändra filen.")
+                : VoicePromptRefiner.Parse("QUESTION: Fråga " + ((r.History?.Count ?? 0) + 1) + "?", r),
+        };
+        var recipient = Recipient(send: (_, _) => { sent++; return Task.FromResult(true); });
+        await using var model = await Corrected(runtime, refiner, Asking(auto: true), () => now, recipient);
+        if (correcting)
+        {
+            runtime.Capture = new(); runtime.Transcriber.Response = (_, _) => Task.FromResult("nej, den andra filen");
+            await model.StartAsync(); await model.StopAsync();
+        }
+        for (var round = 1; round <= VoicePromptRefiner.MaxQuestions; round++)
+        {
+            Assert.True(model.HasQuestion);
+            model.Answer = "svar " + round; await model.AnswerAsync();
+        }
+        Assert.Equal(0, refiner.Requests[^1].QuestionsLeft);
+        Assert.False(model.HasQuestion); Assert.False(model.IsRefined); Assert.False(model.HasError);
+        Assert.False(model.HasCountdown); now = now.AddMinutes(1); model.Tick(); Assert.Equal(0, sent);
+        if (correcting)
+        {
+            Assert.Equal("Ändra filen.\nnej, den andra filen", model.Text);
+            Assert.Equal("Ändra filen.", model.Original);
+            Assert.Equal(Loc.Get("voice.correction.appended"), model.Notice);
+            Assert.False(model.HasCorrection);
+        }
+        else
+        {
+            Assert.Equal("original", model.Text);
+        }
+    }
 }

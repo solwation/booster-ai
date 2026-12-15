@@ -86,13 +86,14 @@ internal sealed class VoicePromptRefiner : IVoicePromptRefiner
     /// <summary>
     /// Reads the agent's answer (#568). Outside a dialogue it is the corrected prompt as before. In one, it must start with
     /// <c>PROMPT:</c> or <c>QUESTION:</c>; anything else, both at once, a question when none may be asked or an empty or overlong
-    /// part counts as a prompt with the request's text unchanged, so a malformed answer never replaces the user's words.
+    /// part returns <see cref="VoiceRewriteResult.Unchanged"/> with the request's text, so a malformed answer never replaces the
+    /// user's words or looks like a completed rewrite (#581).
     /// </summary>
     internal static VoiceRewriteResult Parse(string output, VoiceRewriteRequest request)
     {
         var text = output.Trim();
         if (!request.IsDialogue) return VoiceRewriteResult.Prompt(text);
-        var unchanged = VoiceRewriteResult.Prompt(request.Text);
+        var unchanged = VoiceRewriteResult.Unchanged(request.Text);
         if (Marked(text, "QUESTION:") is { } question)
             return request.QuestionsLeft > 0 && question.Length is > 0 and <= QuestionLimit && Marked(question, "PROMPT:", anyLine: true) is null
                 ? VoiceRewriteResult.Ask(question) : unchanged;

@@ -336,9 +336,9 @@ internal sealed class VoicePromptViewModel : Observable, IAsyncDisposable
                 questionsLeft, history.Length > 0 ? history : null, _correcting ? _correction : ""), run.Cancel.Token);
             if (!Current(run, generation)) return;
             if (result.IsQuestion && questionsLeft > 0) { AskQuestion(result.Question); return; }
-            // A prompt ends the dialogue. A question beyond the limit leaves the latest text as it is.
+            // A prompt ends the dialogue. A question beyond the limit or a malformed dialogue reply leaves the text unchanged (#581).
             EndDialogue();
-            if (result.IsQuestion) { AppendCorrection(); return; }
+            if (result.IsQuestion || result.IsUnchanged) { _resumeCountdown = false; UserInteracted(); AppendCorrection(); return; }
             if (string.IsNullOrWhiteSpace(result.Text)) { _error = Loc.Get("voice.error.rewrite"); AppendCorrection(); }
             else
             {

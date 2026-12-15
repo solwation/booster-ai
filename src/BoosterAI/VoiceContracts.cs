@@ -58,12 +58,16 @@ internal sealed record VoiceRewriteRequest(string Text, string Agent, string Mod
 /// <summary>One clarifying question from the correction and the user's answer to it (#568).</summary>
 internal sealed record VoiceExchange(string Question, string Answer);
 
-/// <summary>The correction's answer (#568): either the corrected prompt or one short question, never both.</summary>
-internal sealed record VoiceRewriteResult(string Text, string Question = "")
+/// <summary>
+/// The correction's answer (#568): a corrected prompt, one short question, or the request's text left unchanged when a
+/// dialogue reply was malformed or asked past the limit (#581).
+/// </summary>
+internal sealed record VoiceRewriteResult(string Text, string Question = "", bool IsUnchanged = false)
 {
     internal bool IsQuestion => Question.Length > 0;
     internal static VoiceRewriteResult Prompt(string text) => new(text);
     internal static VoiceRewriteResult Ask(string question) => new("", question);
+    internal static VoiceRewriteResult Unchanged(string text) => new(text, IsUnchanged: true);
 }
 
 internal interface IVoicePromptRefiner

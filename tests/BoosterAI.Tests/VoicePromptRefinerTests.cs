@@ -141,12 +141,14 @@ else: print('Fixed')
 
     [Theory]
     [InlineData("PROMPT: Använd variant B i ProjectList.axaml.", "Använd variant B i ProjectList.axaml.", "")]
+    [InlineData("PROMPT: ta den andra varianten", "ta den andra varianten", "")]
     [InlineData("prompt:\nAnvänd variant B.\nOch behåll filtret.", "Använd variant B.\nOch behåll filtret.", "")]
     [InlineData("QUESTION: Vilken fil menar du?", "", "Vilken fil menar du?")]
     [InlineData("  Question:\tVilken variant? ", "", "Vilken variant?")]
     public void AStructuredAnswerIsAPromptOrAQuestion(string output, string prompt, string question)
     {
         var result = VoicePromptRefiner.Parse(output, Dialogue());
+        Assert.False(result.IsUnchanged);
         Assert.Equal(question.Length > 0, result.IsQuestion);
         Assert.Equal(question, result.Question);
         Assert.Equal(prompt, result.Text);
@@ -160,19 +162,22 @@ else: print('Fixed')
     [InlineData("PROMPT:   ")]                                          // empty prompt
     [InlineData("QUESTION:")]                                           // empty question
     [InlineData("{\"prompt\": \"Använd variant B.\"}")]               // other structure
-    public void AnInvalidAnswerCountsAsAPromptWithTheTextUnchanged(string output)
+    public void AnInvalidAnswerReturnsUnchangedWithTheRequestText(string output)
     {
         var result = VoicePromptRefiner.Parse(output, Dialogue());
-        Assert.False(result.IsQuestion); Assert.Equal("ta den andra varianten", result.Text);
+        Assert.True(result.IsUnchanged); Assert.False(result.IsQuestion); Assert.Equal("ta den andra varianten", result.Text);
+        // Same during a spoken correction (#581): malformed output stays marked unchanged so the caller preserves the correction.
+        var correcting = VoicePromptRefiner.Parse(output, Dialogue() with { Correction = "nej, variant B" });
+        Assert.Equal(VoiceRewriteResult.Unchanged("ta den andra varianten"), correcting);
     }
 
     [Fact]
     public void AQuestionWhenNoneMayBeAskedOrAnOverlongOneKeepsTheText()
     {
         var history = new[] { new VoiceExchange("A?", "a"), new VoiceExchange("B?", "b"), new VoiceExchange("C?", "c") };
-        Assert.Equal(VoiceRewriteResult.Prompt("ta den andra varianten"), VoicePromptRefiner.Parse("QUESTION: D?", Dialogue(0, history)));
+        Assert.Equal(VoiceRewriteResult.Unchanged("ta den andra varianten"), VoicePromptRefiner.Parse("QUESTION: D?", Dialogue(0, history)));
         Assert.Equal(VoiceRewriteResult.Prompt("Klar."), VoicePromptRefiner.Parse("PROMPT: Klar.", Dialogue(0, history)));
-        Assert.Equal(VoiceRewriteResult.Prompt("ta den andra varianten"),
+        Assert.Equal(VoiceRewriteResult.Unchanged("ta den andra varianten"),
             VoicePromptRefiner.Parse("QUESTION: " + new string('x', VoicePromptRefiner.QuestionLimit + 1), Dialogue()));
     }
 
@@ -209,9 +214,9 @@ else: print(answer)
         Assert.Contains("Question 1: Vilken fil?\nAnswer 1: Projektlistan", stdin);
         Assert.True(stdin.IndexOf("Dictated text to edit:\nändra i filen") < stdin.IndexOf("Question 1:"));
 
-        // After the last question the agent is told not to ask, and a question then keeps the text.
+        // After the last question the agent is told not to ask, and a question then keeps the text unchanged (#581).
         result = await refiner.RewriteAsync(request with { QuestionsLeft = 0 }, CancellationToken.None);
-        Assert.Equal(VoiceRewriteResult.Prompt("ändra i filen"), result);
+        Assert.Equal(VoiceRewriteResult.Unchanged("ändra i filen"), result);
         using var last = JsonDocument.Parse(File.ReadAllText(Probe));
         var lastInstruction = agent == "claude" ? string.Join("\n", last.RootElement.GetProperty("args").EnumerateArray().Select(e => e.GetString()))
             : last.RootElement.GetProperty("text").GetString()!;
