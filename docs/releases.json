@@ -62,6 +62,7 @@
         }
       ],
       "changes": [
+        "Keep the actual boost stop after the latest reading (#559)",
         "Record synthetic boost timeline verification (#559)",
         "Show confirmed boost periods on resource timelines (#559)",
         "Include speech warmup in the settings merge fixture (#558)",
