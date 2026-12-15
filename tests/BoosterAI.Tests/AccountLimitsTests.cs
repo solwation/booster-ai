@@ -270,7 +270,7 @@ public class AccountLimitsTests
                 Assert.False(entry.HasLimit);
                 Assert.True(entry.HasLimitNote);
                 Assert.Equal("Okänd", entry.LimitNoteCaption);
-                Assert.Equal("Planens gränser: okända. " + Loc.Get("account.limit.tip." + entry.Llm), entry.LimitNoteTip);
+                Assert.StartsWith("Planens gränser: okända. " + Loc.Get("account.limit.tip." + entry.Llm), entry.LimitNoteTip);
             }
             Assert.All(choices.Where(c => c.Llm is not ("claude" or "codex" or "agy")), c => Assert.False(c.HasLimitNote));
 
@@ -322,9 +322,9 @@ public class AccountLimitsTests
             Assert.Null(limits.Credits); // Claude reports no credits
             Assert.Equal(Now - 60, limits.At!.Value.ToUnixTimeSeconds());
 
-            // The default account: CLAUDE_CONFIG_DIR as the tab would have it, else ~/.claude.
+            // The default account ignores inherited CLAUDE_CONFIG_DIR and reads only ~/.claude.
             var viaEnv = AccountLimitsProbe.Parse("claude", (await Bash(root, AccountLimitsProbe.Script("claude", null), env: new() { ["CLAUDE_CONFIG_DIR"] = home })).Out);
-            Assert.Equal(37, viaEnv.Session!.UsedPercent);
+            Assert.Equal(AccountLimits.Unknown, viaEnv);
 
             File.WriteAllText(snapshot, "{not json");
             Assert.Equal(AccountLimits.Unknown, AccountLimitsProbe.Parse("claude", (await Bash(root, AccountLimitsProbe.Script("claude", home))).Out));
@@ -577,11 +577,11 @@ public class AccountLimitsTests
             Assert.Equal("Ingen avläsning än", work.LimitsAge);
             Assert.Contains("Codex", work.LimitsTip);
 
-            // A failing read and an invalid directory are Unknown; the invalid one is never run.
+            // A failing refresh retains the last reading. An invalid directory is never run.
             vm.ReadAccountLimits = (_, _, dir) => { lock (calls) calls.Add(dir); throw new InvalidOperationException("boom"); };
             calls.Clear();
             await accounts.RefreshLimitsAsync();
-            Assert.Equal(AccountLimits.Unknown, accounts.Rows[0].Limits);
+            Assert.Equal(37, accounts.Rows[0].Limits.Session!.UsedPercent);
             Assert.Equal(AccountLimits.Unknown, await vm.ReadAccountLimitsAsync("codex", "relative; rm"));
             Assert.Equal(2, calls.Count);
 

@@ -101,7 +101,7 @@ public sealed class AccountRow : Observable
     public string MonthlyText => Monthly is { } m ? LimitText.MonthlyCredits(m, _owner.Now) : "";
     /// <summary>"avläst för 8 min sedan": when the agent reported the values; "Ingen avläsning än" before any.</summary>
     public string LimitsAge => Limits.At is { } at ? LimitText.Age(at, _owner.Now) : Loc.Get("account.limit.never");
-    public string LimitsTip => Loc.Get("account.limit.tip." + _owner.Cli);
+    public string LimitsTip => Loc.Get("account.limit.tip." + _owner.Cli) + Limits.RefreshNote;
 
     /// <summary>Codex's earned rate-limit resets (#274); null while unknown (not read yet, another agent, or the service did not say).</summary>
     public ResetCredits? Resets => _owner.ResetsOf(Key);
@@ -121,7 +121,7 @@ public sealed class AccountRow : Observable
     internal void RefreshLimits()
     {
         foreach (var name in new[] { nameof(Limits), nameof(SessionLabel), nameof(HasSession), nameof(HasWeek), nameof(ShowSession), nameof(ShowWeek), nameof(SessionPercent), nameof(WeekPercent),
-            nameof(SessionText), nameof(WeekText), nameof(CreditsText), nameof(HasCredits), nameof(HasFable), nameof(FablePercent), nameof(FableText), nameof(HasSpend), nameof(SpendPercent), nameof(SpendText), nameof(LimitsAge),
+            nameof(SessionText), nameof(WeekText), nameof(LimitsTip), nameof(CreditsText), nameof(HasCredits), nameof(HasFable), nameof(FablePercent), nameof(FableText), nameof(HasSpend), nameof(SpendPercent), nameof(SpendText), nameof(LimitsAge),
             nameof(Monthly), nameof(HasMonthly), nameof(MonthlyPercent), nameof(MonthlyText),
             nameof(Resets), nameof(ResetsText), nameof(HasResets), nameof(QuotaExhausted), nameof(CanUseReset),
             nameof(ResetMessage), nameof(HasResetMessage), nameof(ResetFailed) }) Raise(name);
@@ -192,6 +192,18 @@ public sealed class AgentAccountsViewModel : Observable
     }
 
     private readonly Dictionary<string, AccountLimits> _limits = [];
+    private int _quotaGeneration;
+
+    internal void ResetQuotaForDistro()
+    {
+        lock (_statusLock)
+        {
+            _quotaGeneration++;
+            _limits.Clear(); _reading.Clear(); _resets.Clear(); _monthly.Clear();
+            _resetsReadAt.Clear(); _resetReadFailures.Clear(); _resetsBusy.Clear(); _resetMessages.Clear();
+        }
+        foreach (var row in Rows) row.RefreshLimits();
+    }
     private readonly HashSet<string> _reading = [];
     internal AccountLimits LimitsOf(string key) { lock (_statusLock) return _limits.GetValueOrDefault(key) ?? AccountLimits.Unknown; }
 
@@ -227,6 +239,7 @@ public sealed class AgentAccountsViewModel : Observable
     private readonly Dictionary<string, ResetCredits?> _resets = [];
     private readonly Dictionary<string, MonthlyCredits?> _monthly = [];
     private readonly Dictionary<string, DateTimeOffset> _resetsReadAt = [];
+    private readonly Dictionary<string, int> _resetReadFailures = [];
     private readonly HashSet<string> _resetsBusy = [];
     private readonly HashSet<string> _redeeming = [];
     private readonly Dictionary<string, ResetMessage> _resetMessages = [];
@@ -252,7 +265,8 @@ public sealed class AgentAccountsViewModel : Observable
             lock (_statusLock)
             {
                 start = !_resetsBusy.Contains(row.Key) && !_redeeming.Contains(row.Key)
-                    && (force || !_resetsReadAt.TryGetValue(row.Key, out var at) || now - at >= CodexResets.Interval);
+                    && (force || !_resetsReadAt.TryGetValue(row.Key, out var at) || now - at >= QuotaRefresh.RetryInterval(_resetReadFailures.GetValueOrDefault(row.Key))
+                        || QuotaRefresh.CrossedReset(LimitsOf(row.Key), at, now));
                 if (start) { _resetsBusy.Add(row.Key); _resetsReadAt[row.Key] = now; }
             }
             if (start) started.Add(ReadResetsAsync(row.Account, row.Key));
@@ -264,17 +278,27 @@ public sealed class AgentAccountsViewModel : Observable
     {
         var distro = _owner.QuotaDistro;
         var started = Now;
+        var generation = _quotaGeneration;
         CodexAppRead result;
         try { result = await _owner.ReadCodexResetsAsync(account?.Directory) ?? CodexAppRead.None; }
         catch (Exception e) when (e is not OutOfMemoryException) { result = CodexAppRead.None; }
+        if (distro != _owner.QuotaDistro || generation != _quotaGeneration) return;
         var keep = key == "" || Rows.Any(r => r.Key == key);
         lock (_statusLock)
         {
             _resetsBusy.Remove(key);
-            if (keep) { _resets[key] = result.Resets; _monthly[key] = result.Monthly; }
+            if (keep)
+            {
+                _resets[key] = result.Resets; _monthly[key] = result.Monthly;
+                _resetReadFailures[key] = result.QuotaLimits is not null || result.Resets is not null || result.Monthly is not null
+                    ? 0 : _resetReadFailures.GetValueOrDefault(key) + 1;
+                StoreLimits(key, result.QuotaLimits is { } fresh ? fresh with { At = started, RefreshStatus = QuotaReadStatus.Current }
+                    : AccountLimits.Unknown with { RefreshStatus = result.Status });
+            }
         }
         foreach (var row in Rows) row.RefreshLimits();
         _owner.ResetsChanged(Cli);
+        _owner.AccountLimitsChanged(Cli);
         if (keep && result.QuotaLimits is { } limits)
             _owner.ObserveQuotaLifecycle(distro, Cli, key, limits with { At = started }, result.UsageBlocked);
     }
@@ -338,6 +362,7 @@ public sealed class AgentAccountsViewModel : Observable
     /// <summary>A /usage read started for Claude's credits (#428) answered: applies them to the stored reading and checks it again.</summary>
     private void CreditsArrived(AgentAccount? account, string key, string distro)
     {
+        if (distro != _owner.QuotaDistro) return;
         AccountLimits merged;
         lock (_statusLock)
         {
@@ -351,18 +376,47 @@ public sealed class AgentAccountsViewModel : Observable
         _owner.CheckQuota(Cli, key, Rows.Count > 1 ? account?.Name ?? DefaultName : null, merged, distro);
     }
 
+    /// <summary>A late disk snapshot cannot replace a newer status read, and a failed refresh keeps its last known values.</summary>
+    private void StoreLimits(string key, AccountLimits incoming)
+    {
+        var previous = _limits.GetValueOrDefault(key) ?? AccountLimits.Unknown;
+        if (incoming.At is null || previous.At > incoming.At)
+        {
+            _limits[key] = incoming.RefreshStatus == QuotaReadStatus.Unchecked ? previous
+                : previous with { RefreshStatus = incoming.RefreshStatus };
+            return;
+        }
+        _limits[key] = incoming;
+    }
+
+    internal void ApplyUsageReport(string key, ClaudeUsageReport? report, QuotaReadStatus status)
+    {
+        lock (_statusLock)
+        {
+            if (key != "" && !Rows.Any(r => r.Key == key)) return;
+            var previous = _limits.GetValueOrDefault(key) ?? AccountLimits.Unknown;
+            if (report is { Session: null, Week: null })
+                _limits[key] = previous with { Fable = report.Fable, Credits = report.Credits ?? previous.Credits, RefreshStatus = status };
+            else StoreLimits(key, report is null ? AccountLimits.Unknown with { RefreshStatus = status }
+                : new AccountLimits(report.Session, report.Week, report.Credits, report.At)
+                    { Fable = report.Fable, Spend = previous.Spend, RefreshStatus = status });
+        }
+    }
+
     private async Task ReadLimitsAsync(AgentAccount? account, string key)
     {
         var distro = _owner.QuotaDistro;
+        var generation = _quotaGeneration;
         AccountLimits result;
         try { result = await _owner.ReadAccountLimitsAsync(Cli, account?.Directory); }
         catch (Exception e) when (e is not OutOfMemoryException) { result = AccountLimits.Unknown; }
+        if (distro != _owner.QuotaDistro || generation != _quotaGeneration) return;
         if (Cli == "claude") result = _owner.WithClaudeCredits(account?.Directory, result, () => CreditsArrived(account, key, distro));
         var keep = key == "" || Rows.Any(r => r.Key == key);
         lock (_statusLock)
         {
             _reading.Remove(key);
-            if (keep) _limits[key] = result;
+            if (keep) StoreLimits(key, result);
         }
         foreach (var row in Rows) row.RefreshLimits();
         _owner.AccountLimitsChanged(Cli);
@@ -749,9 +803,13 @@ public sealed partial class MainViewModel
     {
         if (key != "" && !Accounts.IsValidDirectory(key)) return;
         var distro = _cfg.WslDistro;
+        var generation = _quotaGeneration;
         try
         {
-            if (await FableUsage.ReadReportAsync(distro, key == "" ? null : key, LimitsClock()) is { } report)
+            var report = await FableUsage.ReadReportAsync(distro, key == "" ? null : key, LimitsClock());
+            if (distro != _cfg.WslDistro || generation != _quotaGeneration) return;
+            AccountsEditor("claude")?.ApplyUsageReport(key, report, FableUsage.Status(distro, key == "" ? null : key));
+            if (report is not null)
             {
                 var limits = new AccountLimits(report.Session, report.Week, report.Credits, report.At) { Fable = report.Fable };
                 ObserveQuotaLifecycle(distro, "claude", key, limits);
@@ -803,9 +861,11 @@ public sealed partial class MainViewModel
         if (!AccountLimitsEnabled || !AccountLimitsProbe.Supports(cli)) return;
         lock (_agentLimitsLock) { if (!_readingAgents.Add(cli)) return; }
         var distro = _cfg.WslDistro;
+        var generation = _quotaGeneration;
         AccountLimits result;
         try { result = await ReadAccountLimitsAsync(cli, null); }
         catch (Exception e) when (e is not OutOfMemoryException) { result = AccountLimits.Unknown; }
+        if (distro != _cfg.WslDistro || generation != _quotaGeneration) return;
         lock (_agentLimitsLock)
         {
             _readingAgents.Remove(cli);
@@ -1084,6 +1144,17 @@ public sealed partial class MainViewModel
         Dispatcher.UIThread.Post(() => { foreach (var tab in Tabs) tab.RaiseLlms(); });
     }
 
+    private int _quotaGeneration;
+
+    internal void ResetAccountLimitsForDistro()
+    {
+        _quotaGeneration++;
+        _limitsRefreshed = _idleLimitsRefreshed = DateTimeOffset.MinValue;
+        foreach (var editor in _accountEditors.Values) editor.ResetQuotaForDistro();
+        lock (_agentLimitsLock) { _agentLimits.Clear(); _readingAgents.Clear(); }
+        ModelGaugesChanged();
+    }
+
     private DateTimeOffset _limitsRefreshed = DateTimeOffset.MinValue;
     private DateTimeOffset _idleLimitsRefreshed = DateTimeOffset.MinValue;
 
@@ -1119,6 +1190,10 @@ public sealed partial class MainViewModel
         var idle = Catalog.Llms.Where(c => AccountLimitsProbe.Supports(c) && !used.Contains(c) && (!status.Checked || status.Cli(c)?.Installed == true)).ToList();
         if (idle.Count > 0 && now - _idleLimitsRefreshed >= IdleLimitsInterval) _idleLimitsRefreshed = now;
         else idle.Clear();
+        // Network status reads have their own per-account cadence and reset checks, independent of disk snapshot polling.
+        var activeReads = new List<Task>();
+        if (!status.Checked || status.Cli("codex")?.Installed == true)
+            activeReads.Add(AccountsEditor("codex")!.RefreshResetsAsync());
         // #493: every account of every agent read now in one process.
         var reads = new List<Task>();
         _ = BatchLimitReads(() =>
@@ -1134,7 +1209,7 @@ public sealed partial class MainViewModel
                 _ = ReadFableQuotaAsync(row.Key);
         // Agents not read now still follow the clock: a window whose reset time passed shows "Troligen återställd".
         foreach (var cli in Catalog.Llms.Where(AccountLimitsProbe.Supports).Except(used).Except(idle)) AccountLimitsChanged(cli);
-        return Task.WhenAll(reads);
+        return Task.WhenAll(reads.Concat(activeReads));
     }
 
     /// <summary>An account's login status once a check in Settings has answered (#194); null while unknown to BoosterAI.</summary>

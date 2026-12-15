@@ -53,6 +53,10 @@ public sealed record AccountLimits(LimitWindow? Session, LimitWindow? Week, Limi
 
     public LimitWindow? Fable { get; init; }
 
+    internal QuotaReadStatus RefreshStatus { get; init; }
+    internal string RefreshNote => RefreshStatus is QuotaReadStatus.Unchecked or QuotaReadStatus.Current ? ""
+        : "\n" + Loc.Get("account.limit.refresh." + RefreshStatus.ToString().ToLowerInvariant());
+
     /// <summary>Claude's spend limit (#294); null when the account has none or it was not reported.</summary>
     public LimitSpend? Spend { get; init; }
 
@@ -63,8 +67,8 @@ public sealed record AccountLimits(LimitWindow? Session, LimitWindow? Week, Limi
     /// </summary>
     public AccountLimits AsOf(DateTimeOffset now) => this with
     {
-        Session = Session is { } s && s.ResetsAt > now ? s : null,
-        Week = Week is { } w && w.ResetsAt > now ? w : null,
+        Session = Session is { } s && !(s.ResetsAt <= now) ? s : null,
+        Week = Week is { } w && !(w.ResetsAt <= now) ? w : null,
         Fable = Fable?.ResetsAt <= now ? null : Fable,
         Spend = Spend?.ResetsAt <= now ? null : Spend,
         SessionReset = SessionReset || Session is { } rs && rs.ResetsAt <= now,
@@ -186,6 +190,7 @@ public sealed record LimitIndicator(string Caption, bool Warn, string Tip, strin
         if (limits.Spend is { } spend) lines.Add(Loc.Get("account.limit.spend") + ": " + LimitText.Spend(spend, now));
         if (credits) lines.Add(creditsText);
         if (limits.At is { } at) lines.Add(LimitText.Age(at, now));
+        if (limits.RefreshNote.Length > 0) lines.Add(limits.RefreshNote.Trim());
         var name = Loc.Format("account.limit.chip.name", number)
             + (credits ? ", " + creditsText : percent >= 100 ? ", " + Loc.Get("account.limit.full") : warn ? ", " + Loc.Get("account.limit.near") : "");
         var covered = limits.Credits?.Available == true;
@@ -221,11 +226,11 @@ public sealed record LimitIndicator(string Caption, bool Warn, string Tip, strin
     {
         var raw = limits;
         limits = limits.AsOf(now);
-        if (!limits.IsReset) return new(Loc.Get("account.limit.unknown"), Loc.Format("account.limit.note.unknown", reason), false);
+        if (!limits.IsReset) return new(Loc.Get("account.limit.unknown"), Loc.Format("account.limit.note.unknown", reason) + limits.RefreshNote, false);
         var last = new[] { raw.Session, raw.Week }.OfType<LimitWindow>().ToList();
         var level = last.Count == 0 ? "" : Loc.Format("account.limit.usedShort", LimitPercent.UsedText(last.Max(w => w.UsedPercent)));
         var age = limits.At is { } at ? LimitText.Age(at, now) : Loc.Get("account.limit.never");
-        return new(Loc.Get("account.limit.reset"), Loc.Format("account.limit.note.reset", level, age), true);
+        return new(Loc.Get("account.limit.reset"), Loc.Format("account.limit.note.reset", level, age) + limits.RefreshNote, true);
     }
 }
 
@@ -460,9 +465,9 @@ def snapshot(home):
     return out
 def read(agent, home, hint):
     try:
-        if agent == 'codex': return codex(home or os.environ.get('CODEX_HOME') or os.path.expanduser('~/.codex'), hint)
+        if agent == 'codex': return codex(home or os.path.expanduser('~/.codex'), hint)
         if agent == 'agy': return snapshot(home or os.environ.get('BOOSTERAI_AGY_HOME') or os.path.expanduser('~/.gemini/antigravity-cli'))
-        return snapshot(home or os.environ.get('CLAUDE_CONFIG_DIR') or os.path.expanduser('~/.claude'))
+        return snapshot(home or os.path.expanduser('~/.claude'))
     except Exception: return {}
 args = sys.argv[1:]
 if args and args[0] == '--many':

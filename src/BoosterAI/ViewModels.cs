@@ -1640,7 +1640,7 @@ public sealed partial class MainViewModel : Observable, IDisposable
     public string WslDistro
     {
         get => _cfg.WslDistro;
-        set { if (_cfg.WslDistro == value.Trim()) return; _cfg.WslDistro = value.Trim(); SystemUpdate.DistroChanged(); InvalidateCompactMetadata(); Raise(); InitTask = InitAsync(checkSetup: true); }
+        set { if (_cfg.WslDistro == value.Trim()) return; _cfg.WslDistro = value.Trim(); ResetAccountLimitsForDistro(); SystemUpdate.DistroChanged(); InvalidateCompactMetadata(); Raise(); InitTask = InitAsync(checkSetup: true); }
     }
 
     /// <summary>Folder "Find projects" searches; empty = the default (Documents, else home).</summary>

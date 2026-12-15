@@ -145,14 +145,13 @@ public partial class MainWindow : ZoomableWindow
         orchestraTimer.Tick += (_, _) => { if (IsVisible && WindowState != WindowState.Minimized) _vm.RefreshOrkester(); };
         orchestraTimer.Start();
         Closed += (_, _) => orchestraTimer.Stop();
-        // Plan limits of the Agent boxes (#200, #205): every 30 seconds while visible. Each refresh starts one login shell in WSL
-        // that reads every account's snapshot or rollout (#493); nothing goes over the network.
+        // Quota reads run in the background too. Each account caches status reads for five minutes and backs off on errors.
         var limitsTimer = new Avalonia.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(30) };
         // A paused launch can recover after its tab closes and while the window is hidden.
         limitsTimer.Tick += (_, _) =>
         {
-            if (IsVisible && WindowState != WindowState.Minimized) _ = _vm.RefreshAccountLimitsAsync(force: true);
-            else _ = _vm.RefreshPendingQuotaRecoveryAsync();
+            _ = _vm.RefreshAccountLimitsAsync();
+            if (!IsVisible || WindowState == WindowState.Minimized) _ = _vm.RefreshPendingQuotaRecoveryAsync();
         };
         limitsTimer.Start();
         Closed += (_, _) => limitsTimer.Stop();

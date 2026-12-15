@@ -158,7 +158,7 @@ public class ClaudeFableUsageTests
         Assert.Contains("export CLAUDE_CONFIG_DIR=~/", script);
         Assert.Contains("test -d \"$CLAUDE_CONFIG_DIR\"", script);
         Assert.Contains(" /usage", script);
-        Assert.DoesNotContain("CLAUDE_CONFIG_DIR", ClaudeFableUsage.Script(null));
+        Assert.Contains("unset CLAUDE_CONFIG_DIR", ClaudeFableUsage.Script(null));
         Assert.Throws<ArgumentException>(() => ClaudeFableUsage.Script("relative"));
         if (OperatingSystem.IsWindows())
         {

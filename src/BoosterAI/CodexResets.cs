@@ -23,6 +23,7 @@ public sealed record CodexAppRead(ResetCredits? Resets, MonthlyCredits? Monthly 
     public static readonly CodexAppRead None = new(null, null);
     internal AccountLimits? QuotaLimits { get; init; }
     internal bool? UsageBlocked { get; init; }
+    internal QuotaReadStatus Status { get; init; } = QuotaReadStatus.Failed;
 }
 
 /// <summary>The answer to one redemption (#274); <see cref="Failed"/> covers no answer, an error and an unknown outcome.</summary>
@@ -54,9 +55,15 @@ mode, home = sys.argv[1], sys.argv[2]
 key = sys.argv[3] if len(sys.argv) > 3 else ''
 env = dict(os.environ)
 if home: env['CODEX_HOME'] = os.path.expanduser(home)
+else: env.pop('CODEX_HOME', None)
+# Explicit account selection must not inherit another account's API authentication.
+for name in ('OPENAI_API_KEY', 'CODEX_API_KEY', 'CODEX_AUTH_TOKEN', 'CODEX_ACCESS_TOKEN'): env.pop(name, None)
 deadline = time.monotonic() + 20
 out = {'error': 'no answer'}
 proc = None
+def interrupted(signum, frame):
+    raise TimeoutError()
+signal.signal(signal.SIGTERM, interrupted)
 def send(msg):
     proc.stdin.write((json.dumps(msg) + '\n').encode())
     proc.stdin.flush()
@@ -68,6 +75,7 @@ def answer(want):
         chunk = os.read(proc.stdout.fileno(), 65536)
         if not chunk: return None
         buf += chunk
+        if len(buf) > 262144: return None
         while b'\n' in buf:
             line, buf = buf.split(b'\n', 1)
             try: msg = json.loads(line)
@@ -78,7 +86,8 @@ try:
     proc = subprocess.Popen(['codex', 'app-server'], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                             env=env, cwd='/tmp', start_new_session=True)
     send({'id': 1, 'method': 'initialize', 'params': {'clientInfo': {'name': 'boosterai', 'version': '1'}}})
-    if answer(1) is not None:
+    initialized = answer(1)
+    if initialized is not None and 'result' in initialized:
         send({'method': 'initialized'})
         if mode == 'consume': send({'id': 2, 'method': 'account/rateLimitResetCredit/consume', 'params': {'idempotencyKey': key}})
         else: send({'id': 2, 'method': 'account/rateLimits/read', 'params': {'excludeResetCreditDetails': True}})
@@ -88,10 +97,13 @@ try:
         else:
             err = msg.get('error')
             text = err.get('message') if isinstance(err, dict) else None
-            out = {'error': text[:300] if isinstance(text, str) else 'error'}
+            out = {'error': text[:300] if isinstance(text, str) else 'error', 'code': err.get('code') if isinstance(err, dict) else None}
+    elif initialized is not None:
+        out = {'error': 'initialize rejected', 'code': -32601}
 except Exception as e:
     out = {'error': type(e).__name__}
 finally:
+    signal.signal(signal.SIGTERM, signal.SIG_IGN)
     if proc is not None:
         try: os.killpg(proc.pid, signal.SIGTERM)
         except Exception: pass
@@ -101,6 +113,9 @@ finally:
             except Exception: pass
             try: proc.wait(timeout=2)
             except Exception: pass
+        # The server may exit before a child that ignores SIGTERM. Always finish the group.
+        try: os.killpg(proc.pid, signal.SIGKILL)
+        except ProcessLookupError: pass
 print('BOOSTER_RESETS=' + json.dumps(out))
 """;
 
@@ -135,7 +150,19 @@ print('BOOSTER_RESETS=' + json.dumps(out))
     {
         var read = new CodexAppRead(ParseRead(output), ParseMonthly(output));
         using var doc = Document(output);
-        if (Result(doc) is not { } result) return read;
+        if (Result(doc) is not { } result)
+        {
+            var status = QuotaReadStatus.Failed;
+            if (doc?.RootElement is { ValueKind: JsonValueKind.Object } error)
+            {
+                if (error.TryGetProperty("code", out var code) && code.ValueKind == JsonValueKind.Number && code.TryGetInt32(out var n) && n == -32601) status = QuotaReadStatus.Unavailable;
+                if (error.TryGetProperty("error", out var text) && text.ValueKind == JsonValueKind.String
+                    && new[] { "unauthorized", "not logged in", "not authenticated", "sign in", "401", "403" }.Any(word => text.GetString()!.Contains(word, StringComparison.OrdinalIgnoreCase)))
+                    status = QuotaReadStatus.Authentication;
+            }
+            return read with { Status = status };
+        }
+        read = read with { Status = QuotaReadStatus.Current };
         bool? blocked = result.TryGetProperty("ordinaryUsageAllowed", out var allowed) ? allowed.ValueKind switch
         {
             JsonValueKind.False => true,
@@ -155,7 +182,7 @@ print('BOOSTER_RESETS=' + json.dumps(out))
             if (item.ValueKind == JsonValueKind.Null) continue;
             if (item.ValueKind != JsonValueKind.Object
                 || !item.TryGetProperty("usedPercent", out var percent) || percent.ValueKind != JsonValueKind.Number
-                || !percent.TryGetDouble(out var used) || !double.IsFinite(used) || used < 0
+                || !percent.TryGetDouble(out var used) || !double.IsFinite(used) || used is < 0 or > 1000
                 || !item.TryGetProperty("windowDurationMins", out var span) || span.ValueKind != JsonValueKind.Number
                 || !span.TryGetInt32(out var minutes))
             {
@@ -171,7 +198,11 @@ print('BOOSTER_RESETS=' + json.dumps(out))
         }
         LimitCredits? credits = limits.TryGetProperty("credits", out var c) && c.ValueKind == JsonValueKind.Object
             ? new LimitCredits(c.TryGetProperty("hasCredits", out var has) && has.ValueKind == JsonValueKind.True,
-                c.TryGetProperty("unlimited", out var unlimited) && unlimited.ValueKind == JsonValueKind.True, null) : null;
+                c.TryGetProperty("unlimited", out var unlimited) && unlimited.ValueKind == JsonValueKind.True,
+                c.TryGetProperty("balance", out var balance) && balance.ValueKind == JsonValueKind.String && balance.GetString() is { Length: <= 40 } b
+                    && !b.Any(char.IsControl) ? b : null) : null;
+        if (session is null && week is null && credits is null)
+            return read with { Status = QuotaReadStatus.Unavailable, UsageBlocked = blocked };
         return read with
         {
             QuotaLimits = new AccountLimits(session, week, credits, null)
