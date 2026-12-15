@@ -1,6 +1,6 @@
 <Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="using:BoosterAI"
         x:Class="BoosterAI.VoicePromptWindow" x:DataType="local:VoicePromptViewModel" Title="{local:T voice.title}"
-        Width="650" Height="530" MinWidth="500" MinHeight="450" WindowStartupLocation="CenterOwner">
+        Width="710" Height="530" MinWidth="500" MinHeight="450" WindowStartupLocation="CenterOwner">
   <Window.Resources>
     <DataTemplate x:Key="VoiceRecipientTemplate" x:DataType="local:VoiceRecipient">
       <Grid ColumnDefinitions="Auto,Auto,*" ColumnSpacing="8" AutomationProperties.Name="{Binding DisplayName}" ToolTip.Tip="{Binding DisplayName}">
@@ -45,11 +45,11 @@
     <!-- The AI correction's result shows muted (#571), like the keyboard hints, until the user edits or restores the text. -->
     <TextBox x:Name="PromptText" Grid.Row="4" Text="{Binding Text}" IsReadOnly="{Binding !CanEdit}" AcceptsReturn="True" TextWrapping="Wrap" Classes.refined="{Binding IsRefined}"
              VerticalContentAlignment="Top" Watermark="{local:T voice.text.hint}" AutomationProperties.Name="{local:T voice.text}" AutomationProperties.HelpText="{Binding TextHelp}" />
-    <WrapPanel Grid.Row="5">
-      <CheckBox Content="{local:T voice.autoRewrite}" IsChecked="{Binding AutoRewrite}" Margin="0,0,14,0" />
-      <Button Content="{local:T voice.rewrite}" Click="OnRewrite" IsEnabled="{Binding CanRewrite}" Margin="0,0,8,0" />
-      <Button Content="{local:T voice.original}" Click="OnRestore" IsEnabled="{Binding CanRestore}" Margin="0,0,8,0" />
-      <Button x:Name="ClearButton" Content="{local:T voice.clear}" Click="OnClear" IsEnabled="{Binding CanClear}" ToolTip.Tip="{local:T voice.clear.hint}" />
+    <WrapPanel x:Name="RewriteActions" Grid.Row="5" Margin="0,0,0,-8">
+      <CheckBox x:Name="AutoRewriteCheckBox" Content="{local:T voice.autoRewrite}" IsChecked="{Binding AutoRewrite}" Margin="0,0,14,8" />
+      <Button Content="{local:T voice.rewrite}" Click="OnRewrite" IsEnabled="{Binding CanRewrite}" Margin="0,0,8,8" />
+      <Button Content="{local:T voice.original}" Click="OnRestore" IsEnabled="{Binding CanRestore}" Margin="0,0,8,8" />
+      <Button x:Name="ClearButton" Content="{local:T voice.clear}" Click="OnClear" IsEnabled="{Binding CanClear}" Margin="0,0,0,8" ToolTip.Tip="{local:T voice.clear.hint}" />
     </WrapPanel>
     <StackPanel Grid.Row="6" Spacing="5">
       <TextBlock Text="{Binding Error}" IsVisible="{Binding HasError}" Classes="error" TextWrapping="Wrap" />

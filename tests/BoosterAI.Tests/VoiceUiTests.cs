@@ -220,6 +220,30 @@ public sealed class VoiceUiTests : IDisposable
         try { Assert.Equal(0, runtime.Captures); SaveEvidence(window, $"voice-settings-{language}.png"); }
         finally { window.Close(); }
     });
+    [Theory]
+    [InlineData("sv")][InlineData("en")]
+    public void RewriteControlsFitOnOneRowAtDefaultWidthAndSpaceOutWhenNarrowed(string language) => UiSession.Run(() =>
+    {
+        Loc.Use(language);
+        var model = new VoicePromptViewModel(null, null, new("sample-mic", "Ubuntu", true, true, "claude", "standard", ""),
+            [new VoiceRecipient("Atlas", () => true, (_, _) => Task.FromResult(true))]);
+        model.ShowSample(false);
+        var window = new VoicePromptWindow(model) { Sample = true }; window.Show(); Settle(window);
+        try
+        {
+            var auto = window.FindControl<CheckBox>("AutoRewriteCheckBox")!;
+            var clear = window.FindControl<Button>("ClearButton")!;
+            var autoTop = auto.TranslatePoint(default, window)!.Value.Y;
+            var clearTop = clear.TranslatePoint(default, window)!.Value.Y;
+            Assert.True(Math.Abs(autoTop - clearTop) < 10, $"Expected ClearButton on the same row as AutoRewriteCheckBox for {language} (autoTop={autoTop}, clearTop={clearTop})");
+
+            window.Width = window.MinWidth; Settle(window);
+            var autoBottom = auto.TranslatePoint(new Point(0, auto.Bounds.Height), window)!.Value.Y;
+            var wrappedTop = clear.TranslatePoint(default, window)!.Value.Y;
+            Assert.True(wrappedTop >= autoBottom + 6, $"Expected vertical gap when ClearButton wraps for {language} (autoBottom={autoBottom}, wrappedTop={wrappedTop})");
+        }
+        finally { window.Close(); }
+    });
     private static void SaveEvidence(Window window, string name)
     {
         if (Environment.GetEnvironmentVariable("BOOSTERAI_VOICE_EVIDENCE") is not { Length: > 0 } directory) return;
