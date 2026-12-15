@@ -3806,17 +3806,17 @@ public sealed class UpdateViewModel : Observable
     public bool IsVisible { get => _visible; private set => Set(ref _visible, value); }
     public string Text { get => _text; private set => Set(ref _text, value); }
     public UpdateBarPhase Phase => _phase;
-    /// <summary>Downloading, installing or restarting: no buttons, a progress bar.</summary>
-    public bool IsBusy => _phase is UpdateBarPhase.Downloading or UpdateBarPhase.Installing or UpdateBarPhase.Restarting;
+    /// <summary>Preparing, downloading, installing or restarting: no buttons, a progress bar.</summary>
+    public bool IsBusy => _preparing || _phase is UpdateBarPhase.Downloading or UpdateBarPhase.Installing or UpdateBarPhase.Restarting;
     /// <summary>Whether this copy can replace itself; otherwise the bar links to the releases page.</summary>
     public bool CanInstall { get => _canInstall; private set { if (Set(ref _canInstall, value)) RaiseButtons(); } }
     /// <summary>An update failed here, or the restart did not bring the new version: the text is shown in the danger colour.</summary>
     public bool Failed => _phase is UpdateBarPhase.Failed or UpdateBarPhase.NotApplied;
     public bool IsUpdated => _phase == UpdateBarPhase.Updated;
     public bool ShowOfferIcon => !IsUpdated;
-    public bool ShowInstall => CanInstall && _phase == UpdateBarPhase.Offer;
+    public bool ShowInstall => !IsBusy && CanInstall && _phase == UpdateBarPhase.Offer;
     /// <summary>"Try again" after a failure, or after a restart that kept the old version once the release is known again.</summary>
-    public bool ShowRetry => CanInstall && Failed && _release is not null;
+    public bool ShowRetry => !IsBusy && CanInstall && Failed && _release is not null;
     public bool ShowPage => (!CanInstall || Failed) && !IsBusy && !IsUpdated;
     public bool ShowDismiss => !IsBusy && !IsUpdated && _release is not null;
     /// <summary>A close button for the notices that have no release to dismiss.</summary>
@@ -3955,7 +3955,7 @@ public sealed class UpdateViewModel : Observable
 
     /// <summary>Whether a check may run now: never while an update runs; while a plain offer shows it only looks for a newer release.</summary>
     private bool MayCheck =>
-        !_preparing && !IsBusy && (!IsVisible || (_phase == UpdateBarPhase.Offer && _release is not null)
+        !IsBusy && (!IsVisible || (_phase == UpdateBarPhase.Offer && _release is not null)
             // A restart that kept the old version may still learn the release, so Try again can show.
             || (_phase == UpdateBarPhase.NotApplied && _release is null));
 
@@ -4165,12 +4165,24 @@ public sealed class UpdateViewModel : Observable
     /// </summary>
     internal async Task<bool> InstallAsync(Action? beforeLaunch)
     {
-        if (!MayInstall() || _preparing || IsBusy || !CanInstall || _release is null || _asset is null || !_steps.IsInstalledCopy) return false;
+        if (!MayInstall() || IsBusy || !CanInstall || _release is null || _asset is null || !_steps.IsInstalledCopy) return false;
         _preparing = true;
-        try { await RefreshBeforeInstallAsync(); }
-        finally { _preparing = false; }
-        if (!CanInstall || _release is not { } release || _asset is not { } asset) return false;
-        BeginInstall(release);
+        RaiseButtons();
+        ReleaseInfo release;
+        ReleaseAsset asset;
+        try
+        {
+            await RefreshBeforeInstallAsync();
+            if (!MayInstall() || !CanInstall || _release is not { } r || _asset is not { } a) return false;
+            release = r;
+            asset = a;
+            BeginInstall(release);
+        }
+        finally
+        {
+            _preparing = false;
+            RaiseButtons();
+        }
         var ui = SynchronizationContext.Current;
         var marshal = Marshal ?? (ui is null ? a => a() : a => ui.Post(_ => a(), null));
         var progress = new CallbackProgress<UpdateProgress>(p => marshal(() => Apply(p)));

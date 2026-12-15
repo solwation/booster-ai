@@ -175,4 +175,125 @@ public sealed class UpdateReplaceTests : IDisposable
         Assert.Equal(UpdateBarPhase.NotApplied, vm.Phase);
         Assert.True(vm.ShowRetry);
     }
+
+    [Fact]
+    public async Task PreparingBeforeInstallIsBusyAndBlocksDismissAndSettingChange()
+    {
+        var (vm, steps, cfg, _) = Make("9.1.0");
+        var changed = new List<string?>();
+        vm.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+        var gate = new TaskCompletionSource<ReleaseInfo?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var calls = 0;
+        vm.LatestSource = _ => { calls++; return gate.Task; };
+
+        var install = vm.InstallAsync();
+        Assert.False(install.IsCompleted);
+        Assert.True(vm.IsBusy);
+        Assert.True(vm.ShowProgress);
+        Assert.False(vm.ShowInstall);
+        Assert.False(vm.ShowRetry);
+        Assert.False(vm.ShowDismiss);
+        Assert.Contains(nameof(UpdateViewModel.IsBusy), changed);
+        Assert.Contains(nameof(UpdateViewModel.ShowInstall), changed);
+        Assert.Contains(nameof(UpdateViewModel.ShowDismiss), changed);
+
+        // Dismissals, turning off CheckForUpdates, and a second Install click are ignored while preparing.
+        vm.Later();
+        vm.Skip();
+        cfg.CheckForUpdates = false;
+        vm.SettingChanged();
+        Assert.False(await vm.InstallAsync());
+        Assert.Equal(1, calls);
+        Assert.True(vm.IsVisible);
+        Assert.Null(cfg.SkippedVersion);
+        Assert.True(vm.IsBusy);
+
+        gate.SetResult(Rel("9.2.0", "Summary 9.2.0"));
+        Assert.True(await install);
+        Assert.Contains("9.2.0", Assert.Single(steps.Staged));
+        Assert.True(vm.IsVisible);
+        Assert.Null(cfg.SkippedVersion);
+    }
+
+    [Fact]
+    public async Task MayInstallTurningFalseDuringLastCheckAbortsAndRestoresOffer()
+    {
+        var (vm, steps, _, _) = Make("9.1.0");
+        var allow = true;
+        vm.MayInstall = () => allow;
+        var changed = new List<string?>();
+        vm.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+        var gate = new TaskCompletionSource<ReleaseInfo?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        vm.LatestSource = _ => gate.Task;
+
+        var install = vm.InstallAsync();
+        Assert.True(vm.IsBusy);
+        Assert.False(vm.ShowInstall);
+        Assert.False(vm.ShowDismiss);
+        // Later during pre-install check must not record a snooze.
+        vm.Later();
+
+        changed.Clear();
+        allow = false;
+        gate.SetResult(null);
+        Assert.False(await install);
+
+        Assert.Empty(steps.Staged);
+        Assert.False(vm.IsBusy);
+        Assert.False(vm.ShowProgress);
+        Assert.Equal(UpdateBarPhase.Offer, vm.Phase);
+        Assert.True(vm.IsVisible);
+        Assert.True(vm.ShowInstall);
+        Assert.True(vm.ShowDismiss);
+        Assert.Contains(nameof(UpdateViewModel.IsBusy), changed);
+        Assert.Contains(nameof(UpdateViewModel.ShowInstall), changed);
+        Assert.Contains(nameof(UpdateViewModel.ShowDismiss), changed);
+
+        // Bar remains usable: no snooze was recorded and Install succeeds once MayInstall is true again.
+        vm.Close();
+        Assert.False(vm.IsVisible);
+        vm.LatestSource = _ => Task.FromResult<ReleaseInfo?>(Rel("9.1.0"));
+        await vm.CheckAsync();
+        Assert.True(vm.IsVisible);
+        allow = true;
+        Assert.True(await vm.InstallAsync());
+        Assert.Contains("9.1.0", Assert.Single(steps.Staged));
+    }
+
+    [Fact]
+    public async Task RetryHidesButtonWhilePreparingAndRestoresWhenMayInstallTurnsFalse()
+    {
+        var steps = new Steps();
+        new UpdateMarker("9.0.0", "9.1.0", DateTime.UtcNow).Write(steps.MarkerFile);
+        var vm = new UpdateViewModel(new AppConfig { CheckForUpdates = true }, () => { }, steps) { Marshal = a => a() };
+        var allow = true;
+        vm.MayInstall = () => allow;
+        vm.LatestSource = _ => Task.FromResult<ReleaseInfo?>(Rel("9.1.0"));
+        Assert.Equal(RestartOutcome.NotApplied, vm.ShowRestartResult(AppVersion.Parse("9.0.0")!, DateTime.UtcNow));
+        await vm.CheckAsync();
+        Assert.True(vm.ShowRetry);
+
+        var changed = new List<string?>();
+        vm.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+        var gate = new TaskCompletionSource<ReleaseInfo?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        vm.LatestSource = _ => gate.Task;
+
+        var install = vm.InstallAsync();
+        Assert.True(vm.IsBusy);
+        Assert.False(vm.ShowRetry);
+        Assert.False(vm.ShowDismiss);
+        Assert.Contains(nameof(UpdateViewModel.ShowRetry), changed);
+
+        changed.Clear();
+        allow = false;
+        gate.SetResult(null);
+        Assert.False(await install);
+
+        Assert.Empty(steps.Staged);
+        Assert.False(vm.IsBusy);
+        Assert.Equal(UpdateBarPhase.NotApplied, vm.Phase);
+        Assert.True(vm.ShowRetry);
+        Assert.True(vm.ShowDismiss);
+        Assert.Contains(nameof(UpdateViewModel.ShowRetry), changed);
+    }
 }
