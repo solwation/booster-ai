@@ -406,7 +406,7 @@ public sealed class StatusDotTests : IDisposable
         Assert.False(tab.StatusArcSplit);
         Assert.Contains("CPU 90", tab.StatusTip);
         // #333: one load line, the level and the resources; a medium level is never called heavy.
-        Assert.Equal(1, tab.PeekLoad.Split('\n').Length);
+        Assert.Single(tab.PeekLoad.Split('\n'));
         Assert.DoesNotContain("Hög belastning", tab.StatusTip);
         Assert.DoesNotContain("Heavy", tab.StatusTip);
         Assert.Contains("90", tab.PeekLoad);

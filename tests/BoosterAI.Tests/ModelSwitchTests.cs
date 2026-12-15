@@ -214,7 +214,7 @@ public sealed class ModelSwitchTests : IDisposable
     }
 
     [Fact]
-    public void NoEquivalentOrResetsLeftMeansNoOffer()
+    public async Task NoEquivalentOrResetsLeftMeansNoOffer()
     {
         var (vm, _, candidates) = Setup();
         candidates.Codex = Used(100, 100);
@@ -227,11 +227,11 @@ public sealed class ModelSwitchTests : IDisposable
         codexVm.CodexResetsEnabled = codexVm.AccountLimitsEnabled = true;
         codexVm.ReadAccountLimits = (_, _, _) => Task.FromResult(AccountLimits.Unknown);
         codexVm.ReadCodexResets = (_, _) => Task.FromResult(new CodexAppRead(new ResetCredits(1, true)));
-        codexVm.AccountsEditor("codex")!.RefreshResetsAsync(force: true).GetAwaiter().GetResult();
+        await codexVm.AccountsEditor("codex")!.RefreshResetsAsync(force: true);
         Read(codexVm, "codex", "", Used(100, 100));
         Assert.Empty(codexVm.SwitchOffers);
         codexVm.ReadCodexResets = (_, _) => Task.FromResult(new CodexAppRead(new ResetCredits(0, true)));
-        codexVm.AccountsEditor("codex")!.RefreshResetsAsync(force: true).GetAwaiter().GetResult();
+        await codexVm.AccountsEditor("codex")!.RefreshResetsAsync(force: true);
         Read(codexVm, "codex", "", Used(100, 100));
         Assert.Equal("Beta", Assert.Single(codexVm.SwitchOffers).Tab.Name);
     }
@@ -394,7 +394,9 @@ public sealed class ModelSwitchTests : IDisposable
     public async Task TheSettingIsOffByDefaultAndTurningItOnAsksFirst()
     {
         Assert.False(new AppConfig().AutoModelSwitch);
-        Assert.False(ConfigStore.Parse("{}").AutoModelSwitch);
+        var parsed = ConfigStore.Parse("{}");
+        Assert.NotNull(parsed);
+        Assert.False(parsed.AutoModelSwitch);
         var vm = new MainViewModel(new AppConfig());
         Assert.False(vm.AutoModelSwitch);
         var asked = 0;

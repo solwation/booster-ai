@@ -15,10 +15,10 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 10.0.x
       - name: Release notes (fails without a current one-line summary)
@@ -32,7 +32,7 @@ jobs:
           VERSION="${GITHUB_REF_NAME#v}" tools/publish.sh win-x64 linux-x64
           cp tools/install-windows.ps1 dist/win-x64/
           mv release-notes.md dist/
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: binaries
           path: |
@@ -56,13 +56,13 @@ jobs:
     env:
       HAS_SECRET: ${{ secrets.AZURE_CLIENT_SECRET != '' }}
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: binaries
           path: dist
       - name: Azure login (OIDC, only without a client secret)
         if: env.HAS_SECRET != 'true'
-        uses: azure/login@v2
+        uses: azure/login@v3
         with:
           tenant-id: ${{ secrets.AZURE_TENANT_ID }}
           client-id: ${{ secrets.AZURE_CLIENT_ID }}
@@ -96,7 +96,7 @@ jobs:
             }
             "$f`n  signer: $($s.SignerCertificate.Subject) ($($s.SignerCertificate.Thumbprint))`n  timestamp: $($s.TimeStamperCertificate.Subject)"
           }
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: signed-windows
           path: |
@@ -111,14 +111,14 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
         with:
           name: binaries
           path: dist
       - name: Use the signed Windows files
         if: needs.sign.result == 'success'
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: signed-windows
           path: dist/win-x64

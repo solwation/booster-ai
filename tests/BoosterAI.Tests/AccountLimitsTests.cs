@@ -934,7 +934,7 @@ public class AccountLimitsTests
                         var bar = Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(panel)
                             .OfType<Avalonia.Controls.ProgressBar>().ToList();
                         Assert.Equal(2, bar.Count); // 5 h on top, the week below (#219); this reading has only the week
-                        Assert.True(bar[0].Classes.Contains("unknown"));
+                        Assert.Contains("unknown", bar[0].Classes);
                         var week = bar[1];
                         var closed = Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(main)
                             .OfType<Avalonia.Controls.Button>().Single(b => b.Classes.Contains("agent-model-choice"));

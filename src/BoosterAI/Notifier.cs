@@ -295,7 +295,13 @@ public static class Notifier
 
     private static string FileName(string? path) => string.IsNullOrEmpty(path) ? "" : path[(path.LastIndexOfAny(['/', '\\']) + 1)..];
 
-    private static string? EntryAssemblyPath() => System.Reflection.Assembly.GetEntryAssembly()?.Location;
+    private static string? EntryAssemblyPath()
+    {
+        var name = System.Reflection.Assembly.GetEntryAssembly()?.GetName().Name;
+        if (string.IsNullOrEmpty(name)) return null;
+        var path = Path.Combine(AppContext.BaseDirectory, name + ".dll");
+        return File.Exists(path) ? path : null;
+    }
 
     private static string? InstalledExe()
     {
@@ -312,7 +318,7 @@ public static class Notifier
         var exe = processPath[(processPath.LastIndexOfAny(['/', '\\']) + 1)..];
         if (exe.Equals("dotnet", StringComparison.OrdinalIgnoreCase) || exe.Equals("dotnet.exe", StringComparison.OrdinalIgnoreCase))
         {
-            entryAssembly ??= System.Reflection.Assembly.GetEntryAssembly()?.Location;
+            entryAssembly ??= EntryAssemblyPath();
             return string.IsNullOrEmpty(entryAssembly) ? null : $"\"{processPath}\" \"{entryAssembly}\" \"%1\"";
         }
         return $"\"{processPath}\" \"%1\"";

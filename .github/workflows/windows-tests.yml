@@ -21,15 +21,15 @@ jobs:
       # LF as in the repository: the embedded shell and Python scripts (C# raw strings) must not get CRLF from the runner's
       # default core.autocrlf=true; the release is built on Linux and the Windows clone keeps LF as well.
       - run: git config --global core.autocrlf false
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 10.0.x
       - name: Test
         run: dotnet test tests/BoosterAI.Tests -c Release --logger "console;verbosity=normal" --logger "trx;LogFileName=windows.trx" --results-directory TestResults
       - name: Test results
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: windows-test-results
           path: TestResults

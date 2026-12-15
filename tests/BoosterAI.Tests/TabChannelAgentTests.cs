@@ -562,7 +562,8 @@ server.stdin.close()
 server.wait()
 json.dump(out, open(os.environ["BS_RESULT"], "w"))
 """);
-            File.SetUnixFileMode(Path.Combine(bin, "claude"), UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            if (!OperatingSystem.IsWindows())
+                File.SetUnixFileMode(Path.Combine(bin, "claude"), UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
             var tab = new TabConfig { Name = "Example", Directory = project, Llm = "claude", Model = Catalog.StandardModel, Orkester = true };
             var script = Launcher.TabScript(tab, null, track);
             Assert.DoesNotContain(';', script);

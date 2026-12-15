@@ -276,8 +276,7 @@ public class TabLogoTests
             Assert.DoesNotContain(';', restart);
             // The tab's shell has no bs_logo, as after sourcing an older tab-lib.sh; the restart is eval'd like bs_next does.
             File.WriteAllText(Path.Combine(root, "next"), restart);
-            var older = await InPty(root, "unset -f bs_logo && eval \"$(cat next)\"")
-                .ConfigureAwait(false);
+            var older = await InPty(root, "unset -f bs_logo && eval \"$(cat next)\"");
             Assert.Contains("█", older);
             Assert.Contains("\e[?25h", older);
             // A shell that has bs_logo keeps its own and loads nothing.

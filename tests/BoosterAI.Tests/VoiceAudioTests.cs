@@ -167,7 +167,8 @@ public sealed class VoiceAudioTests
             {
                 var executable = Path.Combine(folder, "node");
                 File.WriteAllText(executable, $"#!/bin/sh\nif [ \"$1\" = '-e' ]; then exit {exit}; fi\nprintf '%s\\n' '{{\"type\":\"ready\"}}'\n");
-                File.SetUnixFileMode(executable, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+                if (!OperatingSystem.IsWindows())
+                    File.SetUnixFileMode(executable, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
             }
             File.WriteAllText(Path.Combine(directory, "nvm.sh"), "export PATH=" + Launcher.Quote(current) + ":\"$PATH\"\n");
             var start = LocalVoiceRuntime.BuildStartInfo(false, "", directory, false);

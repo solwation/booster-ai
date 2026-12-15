@@ -30,7 +30,7 @@ public class LocTests
     [InlineData("en")]
     public void NoKeyEndsWithMany(string lang)
     {
-        Assert.Empty(Loc.Table(lang).Keys.Where(k => k.EndsWith(".many", StringComparison.Ordinal)));
+        Assert.DoesNotContain(Loc.Table(lang).Keys, k => k.EndsWith(".many", StringComparison.Ordinal));
     }
 
     // #148: the confirmation before Close all is at most three points and under 50 words.

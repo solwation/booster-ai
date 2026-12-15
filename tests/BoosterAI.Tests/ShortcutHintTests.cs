@@ -284,6 +284,7 @@ public sealed class ShortcutHintTests : IDisposable
             Settle(window);
             var dock = window.GetVisualDescendants().OfType<GaugeDock>().Single();
             var hint = window.HintText;
+            Assert.NotNull(hint);
             Assert.True(dock.HintShown);
             Assert.Equal("Tryck Ctrl+Tab för att se konsolerna", hint.Text);
             var name = window.GetVisualDescendants().OfType<TextBlock>().Single(b => b.Classes.Contains("name") && b.Text == "Boreal" && b.IsEffectivelyVisible);

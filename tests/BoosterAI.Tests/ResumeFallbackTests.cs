@@ -60,7 +60,8 @@ public class ResumeFallbackTests
             var stub = Path.Combine(bin, llm);
             File.WriteAllText(stub, "#!/bin/bash\nprintf '%s ' \"$@\" >> " + Launcher.Quote(runs) + "\necho >> " + Launcher.Quote(runs) + "\n"
                 + "case \"$*\" in\n*--continue*|*resume*)\n" + (conversation ? "exit 0" : "echo 'No conversation found to continue'\nexit " + resumedExit) + "\n;;\nesac\nexit 0\n");
-            File.SetUnixFileMode(stub, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            if (!OperatingSystem.IsWindows())
+                File.SetUnixFileMode(stub, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
             var tab = new TabConfig { Directory = project, Llm = llm, Model = "x", Orkester = orkester };
             var script = Launcher.TabScript(tab, null, new TabTrack(Path.Combine(root, "tab-lib.sh"), root, "tab1"), resume: true);
             var psi = new ProcessStartInfo("script") { RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true };

@@ -113,7 +113,8 @@ public class CliUpdateTests
         private static void Write(string path, string body)
         {
             File.WriteAllText(path, "#!/bin/bash\n" + body.Replace("\r\n", "\n") + "\n");
-            File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            if (!OperatingSystem.IsWindows())
+                File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
         }
 
         public string[] ReadCalls() => File.Exists(Calls) ? File.ReadAllLines(Calls) : [];
@@ -331,7 +332,7 @@ public class CliUpdateTests
     }
 
     [Fact]
-    public void ConcurrentStartsInstallOnce()
+    public async Task ConcurrentStartsInstallOnce()
     {
         if (!CanRunBash) return;
         using var f = new Fakes();
@@ -342,10 +343,10 @@ public class CliUpdateTests
             .Select(_ => Task.Factory.StartNew(() => f.Run("FAKE_INSTALL_SECONDS=4 && export FAKE_INSTALL_SECONDS && bs_update codex && codex --version"),
                 TaskCreationOptions.LongRunning))
             .ToArray();
-        Task.WaitAll(runs);
+        var results = await Task.WhenAll(runs);
         Assert.Single(f.ReadCalls(), c => c.StartsWith("npm install"));
         // The tabs that waited start the updated CLI, not one being replaced.
-        Assert.All(runs, r => Assert.EndsWith("codex-cli 0.166.0\n", r.Result.Output));
-        Assert.Equal(2, runs.Count(r => r.Result.Output.Contains("waiting for another tab's codex update")));
+        Assert.All(results, r => Assert.EndsWith("codex-cli 0.166.0\n", r.Output));
+        Assert.Equal(2, results.Count(r => r.Output.Contains("waiting for another tab's codex update")));
     }
 }
