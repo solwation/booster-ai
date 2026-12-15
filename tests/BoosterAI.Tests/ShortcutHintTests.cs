@@ -84,11 +84,38 @@ public sealed class ShortcutHintTests : IDisposable
         // Back 0-32, zoom 500-600, the right-hand buttons 900-1000 in a row of 1000.
         (double, double)[] row = [(0, 32), (500, 600), (900, 1000)];
         Assert.Equal(48, HintPlacer.Left(200, 1000, (0, 32), row));
-        Assert.Equal(884 - 200, HintPlacer.Left(200, 1000, (950, 1000), row));
+        Assert.Equal(884 - 200, HintPlacer.Left(200, 1000, (900, 1000), row));
         Assert.Equal(484 - 200, HintPlacer.Left(200, 1000, (500, 600), row)); // both sides are as near: the first
-        Assert.Equal(616, HintPlacer.Left(260, 1000, (0, 32), [(0, 32), (300, 600), (900, 1000)])); // no room beside it: the next gap
         Assert.Null(HintPlacer.Left(200, 1000, (0, 32), [(0, 32), (200, 600), (700, 1000)]));
-        Assert.Equal(116, HintPlacer.Left(200, 1000, (0, 32), [(0, 32), (20, 100)])); // overlapping things count once
+        Assert.Equal(116, HintPlacer.Left(200, 1000, (20, 100), [(0, 32), (20, 100)])); // overlapping things count once
+        Assert.Equal(300, HintPlacer.Left(200, 1000, (300, 500), [(0, 32)])); // a target in a free stretch: over its own place
+    }
+
+    /// <summary>#560: a gap farther than <see cref="HintPlacer.Space"/> from the button is not beside it, however near it is otherwise.</summary>
+    [Fact]
+    public void AGapFartherThanTheLimitIsNotBesideTheButton()
+    {
+        // Back 0-100, then a title 118-300 and the model line up to 700: the first gap after Back is too narrow.
+        Assert.Null(HintPlacer.Left(200, 1000, (0, 100), [(0, 100), (118, 300), (300, 700)]));
+        Assert.Null(HintPlacer.Left(260, 1000, (0, 32), [(0, 32), (300, 600), (900, 1000)])); // the next gap is too far
+        Assert.Equal(116, HintPlacer.Left(200, 1000, (0, 100), [(0, 100), (332, 700)])); // exactly the limit away
+        Assert.Null(HintPlacer.Left(200, 1000, (0, 100), [(0, 100), (120, 130), (332, 700)]));
+    }
+
+    /// <summary>#560: the fixed place is the middle of the row, else the middle of its widest free gap, and never over anything.</summary>
+    [Fact]
+    public void TheFallbackIsCentredInTheFreeTopArea()
+    {
+        // The usage page's top band: Back 0-100 and a short title 118-180, the full-screen button at the right.
+        Assert.Equal(400, HintPlacer.Centred(200, 1000, [(0, 100), (118, 180), (964, 1000)]));
+        Assert.Equal(400, HintPlacer.Centred(200, 1000, []));
+        // The terminal view's: Back, the zoom in the middle and the buttons at the right; the widest gap is left of the zoom.
+        Assert.Equal(Math.Round((48 + 434 - 200) / 2.0), HintPlacer.Centred(200, 1000, [(0, 32), (450, 550), (800, 1000)]));
+        // A long title over the middle: the free stretch after it.
+        var left = HintPlacer.Centred(200, 1000, [(0, 100), (118, 640), (964, 1000)])!.Value;
+        Assert.Equal(Math.Round((656 + 948 - 200) / 2.0), left);
+        Assert.True(left >= 640 + HintPlacer.Space && left + 200 <= 964 - HintPlacer.Space);
+        Assert.Null(HintPlacer.Centred(200, 1000, [(0, 100), (118, 900), (964, 1000)]));
     }
 
     private static MainViewModel Sample(bool running = true, int more = 0)
@@ -151,9 +178,15 @@ public sealed class ShortcutHintTests : IDisposable
                 Assert.NotNull(window.HintText);
                 AssertClear(window, window.HintText);
             }
+            // #560: Layout lies between ? and the free stretch, so F1's hint has no room beside its button: it goes to the free top
+            // area's middle, clear of Back and the zoom, never by Layout, which it is not about.
             window.ShowSampleHint("terminal-help");
             Settle(window);
-            Assert.InRange(X(help) - X(window.HintText!) - window.HintText!.Bounds.Width, 8, 160);
+            var zoom = view.FindControl<Control>("TerminalZoomControl")!;
+            var line = window.HintText!;
+            Assert.Equal(0, Canvas.GetTop(line));
+            Assert.True(X(line) >= X(back) + back.Bounds.Width + HintPlacer.Space && X(line) + line.Bounds.Width <= X(zoom) - HintPlacer.Space);
+            Assert.InRange(X(line) + line.Bounds.Width / 2 - (X(back) + back.Bounds.Width + X(zoom)) / 2, -2, 2);
             Assert.Equal(places, (back.Bounds, help.TranslatePoint(default, window), view.PaneViews[0].Bounds));
 
             vm.ShowShortcutHints = false;
@@ -185,17 +218,34 @@ public sealed class ShortcutHintTests : IDisposable
             Settle(window);
             Assert.Equal("Tryck Esc för att gå tillbaka", window.HintText!.Text);
             AssertClear(window, window.HintText);
+            // #560: the title is beside Back, so the hint is centred at the top of the header, not after the model's name.
+            var layer = (Canvas)window.HintText.Parent!;
+            Assert.Equal(0, Canvas.GetTop(window.HintText));
+            Assert.InRange(Canvas.GetLeft(window.HintText) + window.HintText.Bounds.Width / 2 - layer.Bounds.Width / 2, -1, 1);
+            // The full-screen button has room beside it: its hint lies there.
+            var full = window.UsageDetail.FindControl<Button>("FullScreenButton")!;
+            Assert.True(full.IsVisible); // a headless window has no title bar of its own
+            window.ShowSampleHint("fullscreen");
+            Settle(window);
+            Assert.InRange(X(full) - X(window.HintText!) - window.HintText!.Bounds.Width, HintPlacer.Space - 1, HintPlacer.Space + 1);
+            AssertClear(window, window.HintText);
         }
         finally { window.Close(); }
     });
 
-    /// <summary>A hint without room stays hidden: a hidden control measures as nothing, which must not be taken for room.</summary>
+    /// <summary>
+    /// A hint without room, beside its button or at the top (#560), stays hidden: a hidden control measures as nothing, which must not be
+    /// taken for room.
+    /// </summary>
     [Fact]
     public void AHintWithoutRoomStaysHidden() => UiSession.Run(() =>
     {
         var line = new ShimmerText { Text = "Press Ctrl+Shift+W for the main page", IsVisible = false };
         var layer = new Canvas { Children = { line } };
-        var button = new Button { Width = 250, Height = 32, HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Left };
+        var button = new Button
+        {
+            Width = 250, Height = 32, HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Left, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Top,
+        };
         var window = new Window { Width = 300, Height = 100, Content = new Grid { Children = { button, layer } } };
         window.Show();
         try
@@ -301,6 +351,33 @@ public sealed class ShortcutHintTests : IDisposable
             Settle(window);
             Assert.True(dock.HintShown);
             Assert.False(footer.IsVisible);
+        }
+        finally { window.Close(); }
+    });
+
+    /// <summary>#560: a header hint with no room beside its button goes to the header's middle, and without room there to the footer.</summary>
+    [Fact]
+    public void AStartPageHintWithoutRoomInTheHeaderGoesToTheFooter() => UiSession.Run(() =>
+    {
+        Loc.Use("sv");
+        var window = new MainWindow(Sample(running: false)) { Width = 1200, Height = 760, HintsVisible = () => true };
+        window.Show();
+        try
+        {
+            Settle(window);
+            Assert.Equal("HeaderHint", window.HintText!.Name);
+            // Header texts that fill the row up to the buttons leave the hint no gap anywhere in it.
+            var header = (Grid)window.FindControl<Canvas>("HeaderHintLayer")!.Parent!;
+            var texts = header.Children.OfType<StackPanel>().First().Children.OfType<TextBlock>().ToList();
+            Assert.Equal(["BoosterAI", "Välj agent och modell för dagens arbete och starta."], texts.Select(t => t.Text));
+            foreach (var text in texts) text.Text = string.Concat(Enumerable.Repeat("Atlas Boreal Cirrus Delta ", 12));
+            window.ShowSampleHint("fullscreen");
+            Settle(window);
+            Settle(window);
+            var footer = window.FindControl<ShimmerText>("FooterHint")!;
+            Assert.Same(footer, window.HintText);
+            Assert.Equal("Tryck F11 för helskärm", footer.Text);
+            Assert.Equal(0, window.FindControl<ShimmerText>("HeaderHint")!.Opacity);
         }
         finally { window.Close(); }
     });

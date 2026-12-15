@@ -155,7 +155,7 @@
                 StrokeLineCap="Round" StrokeJoin="Round" Stroke="{DynamicResource TextBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
         </Button>
       </StackPanel>
-      <!-- #537: a keyboard shortcut hint beside the button it is about, in space nothing else uses (HintPlacer). -->
+      <!-- #537, #560: a keyboard shortcut hint beside the button it is about, else centred at the top, in space nothing else uses (HintPlacer). -->
       <Canvas x:Name="HintLayer" Grid.ColumnSpan="3" IsHitTestVisible="False">
         <local:ShimmerText x:Name="HintLine" Classes="caption muted" IsVisible="False" />
       </Canvas>

@@ -6,9 +6,10 @@ namespace BoosterAI;
 
 /// <summary>
 /// The keyboard shortcut hints (#533, #537): one at a time on the page that shows, beside the button that does the same where there is one
-/// (<see cref="HintPlacer"/>). The start page's hint about the consoles lies under the tabs' names, in space the list and the model gauges
-/// leave free (<see cref="GaugeDock"/>), else in the footer beside the version. A hint without room does not show. Nothing moves or is
-/// counted while the window is hidden.
+/// (<see cref="HintPlacer"/>). Without room beside it, a hint goes to the page's fixed place (#560): centred at the top of the header row,
+/// and on the start page, when the header has no room either, the footer beside the version. The start page's hint about the consoles lies
+/// under the tabs' names, in space the list and the model gauges leave free (<see cref="GaugeDock"/>), else in the footer. Nothing moves
+/// or is counted while the window is hidden.
 /// </summary>
 public partial class MainWindow
 {
@@ -102,10 +103,10 @@ public partial class MainWindow
         var text = hint?.Text ?? "";
         var start = page == "start" ? hint : null;
         Show(ShortcutHint, start == ShortcutHints.Consoles ? text : "");
-        Show(FooterHint, start == ShortcutHints.Zoom || start == ShortcutHints.Consoles && !ListDock.HintShown ? text : "");
+        var header = start is not null && start != ShortcutHints.Consoles && start != ShortcutHints.Zoom;
+        var inHeader = Beside(HeaderHintLayer, HeaderHint, header ? text : "", MainFullScreenButton.IsVisible ? MainFullScreenButton : SettingsButton);
+        Show(FooterHint, start == ShortcutHints.Zoom || start == ShortcutHints.Consoles && !ListDock.HintShown || header && !inHeader ? text : "");
         FooterHint.IsVisible = FooterHint.Text is { Length: > 0 };
-        Beside(HeaderHintLayer, HeaderHint, start is not null && start != ShortcutHints.Consoles && start != ShortcutHints.Zoom ? text : "",
-            MainFullScreenButton.IsVisible ? MainFullScreenButton : SettingsButton);
         foreach (var (name, view) in new (string, (Canvas Layer, ShimmerText Line, Func<ShortcutHint?, Control> Near))[]
             { ("terminal", TerminalPage.Hint), ("usage", UsageDetail.Hint), ("statistics", AccountStatisticsPage.Hint) })
             Beside(view.Layer, view.Line, page == name ? text : "", view.Near(hint));
@@ -118,10 +119,12 @@ public partial class MainWindow
         line.Text = text;
     }
 
-    private static void Beside(Canvas layer, ShimmerText line, string text, Control near)
+    /// <summary>Shows <paramref name="text"/> by <paramref name="near"/> or in the page's fixed place; returns whether it found room.</summary>
+    private static bool Beside(Canvas layer, ShimmerText line, string text, Control near)
     {
         Show(line, text);
-        if (text.Length == 0) line.IsVisible = false;
-        else HintPlacer.Place(layer, line, near);
+        if (text.Length > 0) return HintPlacer.Place(layer, line, near);
+        line.IsVisible = false;
+        return false;
     }
 }
