@@ -129,6 +129,7 @@ internal sealed class VoicePromptRefiner : IVoicePromptRefiner
     {
         "missing" => "voice.rewrite.missing",
         "authentication" => "voice.rewrite.authentication",
+        "quota" => "voice.rewrite.quota",
         "cli" => "voice.rewrite.cli",
         "model" => "voice.rewrite.model",
         "timeout" => "voice.rewrite.timeout",
@@ -177,7 +178,7 @@ exec python3 -c "$2"
     // Input stays on stdin, not in arguments, environment variables, files or diagnostics. The temporary working
     // directory has no project instructions. The selected account supplies authentication, not an existing session.
     internal const string Supervisor = """
-import json, os, signal, subprocess, sys, tempfile, threading
+import json, os, re, signal, subprocess, sys, tempfile, threading
 
 def fail(code):
     print(json.dumps({'error': code}), flush=True)
@@ -189,6 +190,10 @@ def classify(diagnostic):
         return 'cli'
     if any(value in diagnostic for value in ('not logged in', 'authentication failed', 'authentication required', 'unauthorized', 'invalid api key', 'please log in', 'please login', 'please run /login')):
         return 'authentication'
+    if (('hit your' in diagnostic and 'limit' in diagnostic)
+            or any(value in diagnostic for value in ('usage limit', 'usage_limit', 'rate limit', 'rate_limit', 'quota exceeded', 'exceeded your current quota', 'insufficient_quota', 'too many requests', 'out of extra usage'))
+            or re.search(r'\b429\b', diagnostic)):
+        return 'quota'
     if 'model' in diagnostic and any(value in diagnostic for value in ('does not exist', 'not found', 'not supported', 'not available', 'do not have access')):
         return 'model'
     return 'failed'

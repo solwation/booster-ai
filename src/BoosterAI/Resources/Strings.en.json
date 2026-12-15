@@ -1835,5 +1835,6 @@
   "voice.rewrite.missing": "The selected agent CLI was not found. Install it in the selected WSL distribution or check its installation. Your original text is preserved.",
   "voice.rewrite.authentication": "The agent account needs to sign in again. Sign in with the selected account and retry. Your original text is preserved.",
   "voice.rewrite.cli": "The agent CLI does not support this rewrite. Update the agent and retry. Your original text is preserved.",
-  "voice.rewrite.model": "The selected model is unavailable for this account. Select another model and retry. Your original text is preserved."
+  "voice.rewrite.model": "The selected model is unavailable for this account. Select another model and retry. Your original text is preserved.",
+  "voice.rewrite.quota": "The selected account has reached its quota limit. Switch account or Agent under Settings → Voice, or try again later. Your original text is preserved."
 }

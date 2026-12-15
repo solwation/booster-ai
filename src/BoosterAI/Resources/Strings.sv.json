@@ -1835,5 +1835,6 @@
   "voice.rewrite.missing": "Den valda Agentens CLI hittades inte. Installera Agenten i vald WSL-distribution eller kontrollera installationen. Originaltexten finns kvar.",
   "voice.rewrite.authentication": "Agentens konto behöver loggas in igen. Logga in med det valda kontot och försök igen. Originaltexten finns kvar.",
   "voice.rewrite.cli": "Agentens CLI stöder inte den här rättningen. Uppdatera Agenten och försök igen. Originaltexten finns kvar.",
-  "voice.rewrite.model": "Den valda modellen kan inte användas med det här kontot. Välj en annan Modell och försök igen. Originaltexten finns kvar."
+  "voice.rewrite.model": "Den valda modellen kan inte användas med det här kontot. Välj en annan Modell och försök igen. Originaltexten finns kvar.",
+  "voice.rewrite.quota": "Det valda kontot har slut på kvot. Byt konto eller Agent under Inställningar → Röst, eller försök igen senare. Originaltexten finns kvar."
 }

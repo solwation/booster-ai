@@ -293,19 +293,41 @@ else: print(answer)
     [LinuxTheory]
     [InlineData("Error: unknown option --example", "voice.rewrite.cli")]
     [InlineData("Error: Not logged in. Use login.", "voice.rewrite.authentication")]
+    [InlineData("You've hit your 5-hour limit · resets 3:20pm (Europe/Stockholm)", "voice.rewrite.quota")]
+    [InlineData("Error: You have reached your usage limit.", "voice.rewrite.quota")]
+    [InlineData("rate_limit_exceeded: Too many requests", "voice.rewrite.quota")]
+    [InlineData("HTTP 429: quota exceeded", "voice.rewrite.quota")]
+    [InlineData("You're out of extra usage", "voice.rewrite.quota")]
     [InlineData("The selected model does not exist", "voice.rewrite.model")]
+    [InlineData("Exceeded line limit while parsing output", "voice.rewrite.failed")]
     [InlineData("Unexpected private diagnostic", "voice.rewrite.failed")]
     public async Task KnownFailuresUseSafeActionableCodes(string diagnostic, string key)
     {
         var refiner = Refiner("import sys\nsys.stdin.read()\nprint(" + JsonSerializer.Serialize(diagnostic) + ", file=sys.stderr)\nsys.exit(1)\n");
         var failure = await Assert.ThrowsAsync<VoiceRewriteException>(() => refiner.RewriteAsync(new("text", "codex", "Standard", "", "Ubuntu"), CancellationToken.None));
         Assert.Equal(key, failure.MessageKey);
+        Assert.Equal(Loc.Get(key), failure.Message);
         Assert.DoesNotContain(diagnostic, failure.Message);
     }
 
+    [LinuxFact]
+    public async Task ClaudeQuotaErrorOnStdoutMapsToQuotaKeyWithoutLeakingDiagnostic()
+    {
+        const string diagnostic = "You've hit your 5-hour limit · resets 3:20pm (Europe/Stockholm)";
+        var refiner = Refiner("import sys\nsys.stdin.read()\nprint(" + JsonSerializer.Serialize(diagnostic) + ")\nsys.exit(1)\n");
+        var failure = await Assert.ThrowsAsync<VoiceRewriteException>(() => refiner.RewriteAsync(new("text", "claude", "Standard", "", "Ubuntu"), CancellationToken.None));
+        Assert.Equal("voice.rewrite.quota", failure.MessageKey);
+        Assert.Equal(Loc.Get("voice.rewrite.quota"), failure.Message);
+        Assert.DoesNotContain("3:20pm", failure.Message);
+        Assert.DoesNotContain("Europe/Stockholm", failure.Message);
+    }
+
     [Fact]
-    public void UnexpectedSupervisorCodeCannotBecomeUserVisibleDiagnostic() =>
+    public void UnexpectedSupervisorCodeCannotBecomeUserVisibleDiagnostic()
+    {
+        Assert.Equal("voice.rewrite.quota", VoicePromptRefiner.ErrorKey("quota"));
         Assert.Equal("voice.rewrite.failed", VoicePromptRefiner.ErrorKey("private path and account details"));
+    }
 
     [LinuxFact]
     public async Task FailedAgentDoesNotExposeItsDiagnosticsAsRewrittenText()

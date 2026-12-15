@@ -30,19 +30,20 @@ public sealed class VoiceRewriteErrorTests
         public Task<VoiceRewriteResult> RewriteAsync(VoiceRewriteRequest request, CancellationToken cancellation) => Task.FromException<VoiceRewriteResult>(error);
     }
     [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task KnownRewriteFailureIsActionableAndNeverSendsOrChangesOriginal(bool known)
+    [InlineData("voice.rewrite.missing")]
+    [InlineData("voice.rewrite.quota")]
+    [InlineData(null)]
+    public async Task KnownRewriteFailureIsActionableAndNeverSendsOrChangesOriginal(string? key)
     {
         var now = DateTimeOffset.UtcNow;
         var sent = 0;
-        Exception failure = known ? new VoiceRewriteException("voice.rewrite.missing") : new IOException("private path and account details");
+        Exception failure = key is not null ? new VoiceRewriteException(key) : new IOException("private path and account details");
         var options = new VoicePromptOptions("mic", "Ubuntu", true, true, "codex", "Standard", "");
         var recipient = new VoiceRecipient("Sample recipient", () => true, (_, _) => { sent++; return Task.FromResult(true); });
         await using var model = new VoicePromptViewModel(new Runtime(), new Failure(failure), options, [recipient], clock: () => now);
         await model.StartAsync();
         await model.StopAsync();
-        Assert.Equal(Loc.Get(known ? "voice.rewrite.missing" : "voice.error.rewrite"), model.Error);
+        Assert.Equal(Loc.Get(key ?? "voice.error.rewrite"), model.Error);
         Assert.DoesNotContain("private path", model.Error);
         Assert.Equal("Original text", model.Text);
         Assert.Equal("Original text", model.Original);
