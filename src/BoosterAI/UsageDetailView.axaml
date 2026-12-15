@@ -137,14 +137,15 @@
         </Border>
 
         <Border Classes="callout detail-card" IsVisible="{Binding !ShowResourceHistory}">
-          <StackPanel Spacing="10">
+          <!-- #562: every card has the same rhythm: heading (with its controls at the right), one line of explanation, then the content. -->
+          <StackPanel Spacing="8">
+            <Grid ColumnDefinitions="*,Auto" DataContext="{Binding Tokens}" x:DataType="local:AccountStatisticsViewModel">
+              <TextBlock Classes="sectionhead" Text="{local:T stats.chart.title}" VerticalAlignment="Center" />
+              <Button Grid.Column="1" Classes="main-action secondary" Content="{local:T stats.refresh}" Click="OnRefreshTokens"
+                      IsVisible="{Binding HasTokenSource}" IsEnabled="{Binding CanRefresh}" />
+            </Grid>
             <TextBlock Classes="muted caption" Text="{Binding TokenContextNote}" TextWrapping="Wrap" />
-            <StackPanel DataContext="{Binding Tokens}" x:DataType="local:AccountStatisticsViewModel" Spacing="10">
-              <Grid ColumnDefinitions="*,Auto">
-                <TextBlock Classes="sectionhead" Text="{local:T stats.chart.title}" VerticalAlignment="Center" />
-                <Button Grid.Column="1" Classes="main-action secondary" Content="{local:T stats.refresh}" Click="OnRefreshTokens"
-                        IsVisible="{Binding HasTokenSource}" IsEnabled="{Binding CanRefresh}" />
-              </Grid>
+            <StackPanel DataContext="{Binding Tokens}" x:DataType="local:AccountStatisticsViewModel" Spacing="8">
               <WrapPanel Orientation="Horizontal">
                 <ComboBox ItemsSource="{Binding Periods}" SelectedItem="{Binding SelectedPeriod}"
                           AutomationProperties.Name="{local:T usage.detail.span}" MinWidth="120" Margin="0,0,12,0" />
@@ -152,7 +153,6 @@
                           AutomationProperties.Name="{local:T stats.tokens.metric}" MinWidth="150" />
               </WrapPanel>
               <TextBlock Classes="caption muted" Text="{local:T stats.loading}" IsVisible="{Binding IsLoading}" AutomationProperties.LiveSetting="Polite" />
-              <TextBlock Classes="body-small muted" Text="{Binding DataNote}" IsVisible="{Binding HasDataNote}" TextWrapping="Wrap" />
               <TextBlock Classes="body-small muted" Text="{Binding Empty}" IsVisible="{Binding HasEmpty}" TextWrapping="Wrap" />
               <StackPanel Spacing="6" IsVisible="{Binding HasTokens}">
                 <TextBlock Classes="detail-value" FontSize="20" Text="{Binding Total}" />
@@ -160,6 +160,8 @@
                                       AutomationProperties.Name="{local:T stats.chart.title}" AutomationProperties.HelpText="{Binding #TokenChart.Selection}" />
                 <TextBlock Classes="muted caption" Text="{Binding #TokenChart.Selection}" AutomationProperties.LiveSetting="Polite" />
               </StackPanel>
+              <!-- #562: notes about the source go under the chart, as on the other cards, not between the heading and the total. -->
+              <TextBlock Classes="muted caption" Text="{Binding DataNote}" IsVisible="{Binding HasDataNote}" TextWrapping="Wrap" />
             </StackPanel>
           </StackPanel>
         </Border>
@@ -180,7 +182,7 @@
               <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="local:UsageQuotaRow">
                   <Grid ColumnDefinitions="*,Auto" AutomationProperties.Name="{Binding Name}">
-                    <ContentControl Content="{Binding Row}" ContentTemplate="{StaticResource LimitRowTemplate}" />
+                    <ContentControl Content="{Binding Row}" ContentTemplate="{StaticResource DetailLimitRowTemplate}" HorizontalContentAlignment="Stretch" />
                     <TextBlock Grid.Column="1" Classes="caption detail-value" Text="{Binding Remaining}" IsVisible="{Binding HasRemaining}"
                                VerticalAlignment="Center" Margin="12,0,0,0" />
                   </Grid>
@@ -203,6 +205,38 @@
                     AutomationProperties.Name="{Binding Tab.PeekUseResetName}" />
             <TextBlock Classes="muted caption" Text="{local:T usage.detail.unknown}" IsVisible="{Binding HasLimitsUnknown}" TextWrapping="Wrap" />
             <TextBlock Classes="muted caption" Text="{local:T usage.detail.nolimits}" IsVisible="{Binding HasNoLimitsNote}" TextWrapping="Wrap" />
+          </StackPanel>
+        </Border>
+
+        <!-- #562: what was used today: one bar per window with a reading today (percentage points since midnight, rises only, from the
+             same usage history as the chart, TodayUsage) and the model's measured tokens today; an explanation instead of empty bars. -->
+        <Border Classes="callout detail-card" IsVisible="{Binding ShowToday}">
+          <StackPanel Spacing="8" Grid.IsSharedSizeScope="True">
+            <TextBlock Classes="sectionhead" Text="{local:T usage.today.title}" />
+            <TextBlock Classes="muted caption" Text="{Binding TodaySince}" TextWrapping="Wrap" />
+            <ItemsControl ItemsSource="{Binding TodayRows}" IsVisible="{Binding HasTodayRows}" AutomationProperties.Name="{local:T usage.today.title}">
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate><StackPanel Spacing="7" /></ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="local:UsageTodayRow">
+                  <Grid AutomationProperties.Name="{Binding Name}">
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="Auto" SharedSizeGroup="TodayLabel" />
+                      <ColumnDefinition Width="*" MinWidth="72" />
+                      <ColumnDefinition Width="Auto" SharedSizeGroup="TodayValue" />
+                      <ColumnDefinition Width="Auto" SharedSizeGroup="TodayNote" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Classes="caption" Text="{Binding Label}" VerticalAlignment="Center" Margin="0,0,12,0" />
+                    <ProgressBar Grid.Column="1" Classes="limit-meter today-bar" Classes.tokens="{Binding IsTokens}" Minimum="0" Maximum="{Binding Maximum}"
+                                 Value="{Binding Value}" VerticalAlignment="Center" IsHitTestVisible="False" />
+                    <TextBlock Grid.Column="2" Classes="caption detail-value" Text="{Binding Text}" VerticalAlignment="Center" Margin="10,0,0,0" />
+                    <TextBlock Grid.Column="3" Classes="muted caption" Text="{Binding Note}" IsVisible="{Binding HasNote}" VerticalAlignment="Center" Margin="12,0,0,0" />
+                  </Grid>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <TextBlock Classes="muted caption" Text="{Binding TodayEmpty}" IsVisible="{Binding HasTodayEmpty}" TextWrapping="Wrap" />
           </StackPanel>
         </Border>
 

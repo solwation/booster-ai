@@ -631,9 +631,15 @@ public sealed partial class MainViewModel
     {
         if (!AccountLimitsProbe.Supports(cli)) return null;
         var now = LimitsClock();
-        var minutes = (Accounts.Supports(cli) && AccountsEditor(cli) is { } editor ? editor.LimitsOf(key) : AgentLimitsOf(cli)).Session?.Minutes ?? 300;
         return UsageChartModel.Build(UsageHistory.Series(cli, key), now, includeFable && cli == "claude",
-            Loc.Format("account.limit.hours", Loc.Number(minutes / 60.0, "0.#")), span is { } fixedSpan ? now - fixedSpan : null);
+            SessionLabelOf(cli, key), span is { } fixedSpan ? now - fixedSpan : null);
+    }
+
+    /// <summary>The account's short window as its rows name it ("5 h"), from the window's length when the agent reports it.</summary>
+    internal string SessionLabelOf(string cli, string key)
+    {
+        var minutes = (Accounts.Supports(cli) && AccountsEditor(cli) is { } editor ? editor.LimitsOf(key) : AgentLimitsOf(cli)).Session?.Minutes ?? 300;
+        return Loc.Format("account.limit.hours", Loc.Number(minutes / 60.0, "0.#"));
     }
 
     internal static string LimitAnimKey(string cli, string key, bool fable, string part) => $"{cli}|{key}|{(fable ? 1 : 0)}|{part}";

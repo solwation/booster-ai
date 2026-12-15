@@ -272,6 +272,27 @@
                    TextTrimming="CharacterEllipsis" />
       </Grid>
     </DataTemplate>
+    <!-- #562: the same row in the usage detail view's Current usage card: the meter takes the row's width (at least the popup's 72 px),
+         with the used share and the reset time right after it so the row reads as one unit; the card puts "x % kvar" at the right end.
+         The status popup keeps LimitRowTemplate's narrow meter. -->
+    <DataTemplate x:Key="DetailLimitRowTemplate" x:DataType="local:LimitRow">
+      <Grid AutomationProperties.Name="{Binding Name}">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="Auto" SharedSizeGroup="LimitLabel" />
+          <ColumnDefinition Width="*" MinWidth="72" />
+          <ColumnDefinition Width="Auto" SharedSizeGroup="LimitUsed" />
+          <ColumnDefinition Width="Auto" SharedSizeGroup="LimitReset" />
+        </Grid.ColumnDefinitions>
+        <TextBlock Grid.Column="0" Classes="caption" Text="{Binding Label}" VerticalAlignment="Center" Margin="0,0,12,0" />
+        <ProgressBar Grid.Column="1" Classes="limit-meter peek detail-meter" Classes.warn="{Binding Warn}" Classes.credits="{Binding Credits}" IsVisible="{Binding Known}"
+                     Value="{Binding Used}" Minimum="0" Maximum="100" VerticalAlignment="Center" IsHitTestVisible="False" />
+        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center" Margin="10,0,0,0">
+          <Path Classes="missing" Width="11" Height="11" Data="{StaticResource WarningIcon}" IsVisible="{Binding Warn}" VerticalAlignment="Center" />
+          <TextBlock Classes="caption limit-left" Classes.warn="{Binding Warn}" Classes.credits="{Binding Credits}" Classes.muted="{Binding !Known}" Text="{Binding Text}" />
+        </StackPanel>
+        <TextBlock Grid.Column="3" Classes="muted caption" Text="{Binding ResetText}" VerticalAlignment="Center" Margin="12,0,0,0" />
+      </Grid>
+    </DataTemplate>
       </ResourceDictionary>
   </Application.Resources>
   <Application.Styles>

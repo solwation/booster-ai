@@ -71,6 +71,8 @@ public sealed partial class AccountStatisticsViewModel : Observable
     public bool HasTokens => ModelBreakdown.Count > 0;
     public bool IsLoading { get; private set; }
     public bool HasTokenSource => TokenStatistics.Supports(Agent);
+    /// <summary>#562: the latest report as read (already filtered to the model for a tab's page), for today's tokens; raised on each read.</summary>
+    internal TokenReport? Report => _report;
     public bool CanRefresh => HasTokenSource && !IsLoading;
     public string Total { get; private set; } = "";
     public string Insight { get; private set; } = "";
@@ -145,7 +147,7 @@ public sealed partial class AccountStatisticsViewModel : Observable
             .Select(i => new StatisticsFilter<int>(i, TabLabel(i)))];
         _model = Models.Skip(1).FirstOrDefault(choice => _model != _allModels && choice.Value == _model.Value) ?? _allModels;
         _tab = Tabs.FirstOrDefault(choice => choice.Value == _tab.Value) ?? _allTabs;
-        foreach (var name in new[] { nameof(Models), nameof(Tabs), nameof(SelectedModel), nameof(SelectedTab), nameof(HasFilters), nameof(DataNote), nameof(HasDataNote) }) Raise(name);
+        foreach (var name in new[] { nameof(Models), nameof(Tabs), nameof(SelectedModel), nameof(SelectedTab), nameof(HasFilters), nameof(DataNote), nameof(HasDataNote), nameof(Report) }) Raise(name);
         Rebuild();
         RaiseQuota();
     }

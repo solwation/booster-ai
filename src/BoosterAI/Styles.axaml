@@ -899,6 +899,20 @@
     <Setter Property="MinWidth" Value="0" />
     <Setter Property="CornerRadius" Value="{StaticResource RadiusSmall}" />
   </Style>
+  <!-- #562: the usage detail view's meters are wider, so a little taller than the popup's; today's bars in the today colour of the
+       start page's gauges (#474), the tokens bar in the accent colour. -->
+  <Style Selector="ProgressBar.limit-meter.peek.detail-meter">
+    <Setter Property="Height" Value="8" />
+    <Setter Property="MinHeight" Value="8" />
+  </Style>
+  <Style Selector="ProgressBar.limit-meter.today-bar">
+    <Setter Property="Height" Value="10" />
+    <Setter Property="MinHeight" Value="10" />
+    <Setter Property="MinWidth" Value="0" />
+    <Setter Property="CornerRadius" Value="{StaticResource RadiusSmall}" />
+    <Setter Property="Foreground" Value="{DynamicResource UsageTodayBrush}" />
+  </Style>
+  <Style Selector="ProgressBar.limit-meter.today-bar.tokens"><Setter Property="Foreground" Value="{DynamicResource SystemAccentColor}" /></Style>
   <Style Selector="Border.peek-limits">
     <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
     <Setter Property="BorderThickness" Value="0,1,0,1" />

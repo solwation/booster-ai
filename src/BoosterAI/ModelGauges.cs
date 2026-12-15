@@ -160,41 +160,6 @@ public sealed record ModelGaugeLine(LimitRow Row, bool Candidate, double? Today 
 public sealed record ModelGaugeSource(string Agent, string Key, string Account, IReadOnlyList<LimitRow> Windows, IReadOnlyList<LimitRow> CreditLimits, LimitNote? Note = null,
     IReadOnlyDictionary<string, double>? Today = null, string ReadingTip = "");
 
-/// <summary>
-/// The share of a quota used today (#474), for the start page's model gauges: the rise since local midnight. The level at midnight is
-/// the history's (<see cref="UsageHistory"/>, #349) latest reading of that window at or before midnight. When the window reset since that
-/// reading (its reset time passed or the level fell, as the usage chart decides, <see cref="UsageChartModel.ResetBetween"/>), everything
-/// in the window was used today. Without such a reading, or one more than <see cref="MaxBaselineAge"/> before midnight (the app was not
-/// running, so nothing says what midnight looked like), there is no today share rather than a guess.
-/// </summary>
-public static class TodayUsage
-{
-    /// <summary>The oldest reading before midnight that still counts as the level at midnight.</summary>
-    public static readonly TimeSpan MaxBaselineAge = TimeSpan.FromDays(1);
-
-    /// <summary>The local midnight that began <paramref name="now"/>'s day.</summary>
-    public static DateTimeOffset Midnight(DateTimeOffset now)
-    {
-        var day = TimeZoneInfo.ConvertTime(now, TimeZoneInfo.Local).Date;
-        return new DateTimeOffset(day, TimeZoneInfo.Local.GetUtcOffset(day));
-    }
-
-    /// <summary>
-    /// The percentage points of the window used since <paramref name="midnight"/>, at most the displayed level; null without a reading of
-    /// the window from the day before. <paramref name="used"/> and <paramref name="resetsAt"/> (Unix seconds) are the current reading.
-    /// </summary>
-    public static double? Share(IEnumerable<UsageSample>? samples, UsageKind kind, double used, long? resetsAt, DateTimeOffset now, DateTimeOffset midnight)
-    {
-        if (samples is null) return null;
-        var start = midnight.ToUnixTimeSeconds();
-        var before = samples.LastOrDefault(s => s.T <= start && s.Of(kind).Used is not null);
-        if (before is null || before.T < start - (long)MaxBaselineAge.TotalSeconds || before.Of(kind) is not ({ } then, var thenReset)) return null;
-        var shown = Math.Min(LimitPercent.Used(used), 100);
-        if (UsageChartModel.ResetBetween(then, thenReset, before.T, used, resetsAt, now.ToUnixTimeSeconds()) is not null) return shown;
-        return Math.Clamp(Math.Round(shown - Math.Min(LimitPercent.Used(then), 100), 1), 0, shown);
-    }
-}
-
 /// <summary>The start page's model gauges (#431, #439): which boxes show, in what order, and which one is highlighted.</summary>
 public static class ModelGauges
 {

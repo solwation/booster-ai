@@ -9,7 +9,7 @@ public sealed record UsageSpanChoice(TimeSpan? Span, string Label, string Name);
 /// The full-window detail view of one tab: separate resource and token modes, with the selected agent, account and model,
 /// the applicable reported plan windows, and the account's usage history from
 /// the same persistent <see cref="UsageHistory"/> as the status popup (#349), over a chosen or fitted range, with tab start lines
-/// and the burn rate against the account's normal. It follows the tab: a new reading or another agent, account or model updates it.
+/// and the burn rate against the account's normal, and what was used today (#562, <see cref="TodayUsage"/>). It follows the tab: a new reading or another agent, account or model updates it.
 /// The popup's actions (↻ after an error, "Använd reset" #293) come from the tab itself (<see cref="Tab"/>).
 /// </summary>
 public sealed partial class UsageDetailViewModel : Observable, IDisposable
@@ -36,7 +36,11 @@ public sealed partial class UsageDetailViewModel : Observable, IDisposable
         _span = Spans[0];
         Tab.PropertyChanged += OnTabChanged;
         ShowResourceHistory = showResourceHistory;
-        if (!ShowResourceHistory) CreateTokens();
+        if (!ShowResourceHistory)
+        {
+            CreateTokens();
+            RefreshToday();
+        }
         if (ShowResourceHistory)
         {
             RefreshResourceHistory(DateTime.UtcNow);
@@ -118,10 +122,11 @@ public sealed partial class UsageDetailViewModel : Observable, IDisposable
                 Raise(nameof(ShowUsageChart));
                 RaiseLimits();
                 RaiseChart();
+                RefreshToday();
                 break;
             // The tab raises these on every new reading of the account's limits and history.
             case nameof(TabViewModel.PeekLimitRows) or nameof(TabViewModel.HasPeekResets): RaiseLimits(); break;
-            case nameof(TabViewModel.PeekUsage): RaiseChart(); break;
+            case nameof(TabViewModel.PeekUsage): RaiseChart(); RefreshToday(); break;
         }
     }
 
@@ -140,5 +145,6 @@ public sealed partial class UsageDetailViewModel : Observable, IDisposable
         Tab.PropertyChanged -= OnTabChanged;
         Tab.PropertyChanged -= OnResourcesChanged;
         _owner.ResourceHistoryTick -= RefreshResourceHistory;
+        StopToday();
     }
 }
