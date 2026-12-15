@@ -22,13 +22,15 @@ internal partial class VoicePromptWindow : ZoomableWindow
     {
         Model = model; DataContext = model; InitializeComponent();
         _timer.Tick += (_, _) => model.Tick();
-        model.Sent += Close;
+        model.Sent += CloseAfterReceipt;
+        model.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(VoicePromptViewModel.CountdownProgress)) SyncCountdownFill(); };
         model.ToneChanged += SyncVoiceArea;
         model.TextLanded += FlashText;
         model.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(VoicePromptViewModel.Level)) SyncLevelRing(); };
         SyncVoiceArea();
+        SyncCountdownFill();
         Opened += async (_, _) => { if (!Sample) { _timer.Start(); await model.StartAsync(); } };
-        Closed += (_, _) => { _timer.Stop(); model.Sent -= Close; model.ToneChanged -= SyncVoiceArea; model.TextLanded -= FlashText; Cleanup = model.DisposeAsync().AsTask(); };
+        Closed += (_, _) => { _timer.Stop(); model.Sent -= CloseAfterReceipt; model.ToneChanged -= SyncVoiceArea; model.TextLanded -= FlashText; Cleanup = model.DisposeAsync().AsTask(); };
         AddHandler(KeyDownEvent, OnDialogKeyDown, RoutingStrategies.Tunnel, handledEventsToo: true);
         AddHandler(KeyUpEvent, (_, e) => PushToTalkUp?.Invoke(e), RoutingStrategies.Tunnel, handledEventsToo: true);
         AddHandler(PointerPressedEvent, (_, e) =>
@@ -79,6 +81,21 @@ internal partial class VoicePromptWindow : ZoomableWindow
         var transitions = TextFlash.Transitions;
         TextFlash.Transitions = null; TextFlash.Opacity = 0.14;
         Dispatcher.UIThread.Post(() => { TextFlash.Transitions = transitions; TextFlash.Opacity = 0; }, DispatcherPriority.Background);
+    }
+    /// <summary>How long "Skickat till …" shows before the window closes after a successful send (#592).</summary>
+    internal TimeSpan SentReceiptTime { get; set; } = TimeSpan.FromMilliseconds(700);
+    private void CloseAfterReceipt()
+    {
+        if (SentReceiptTime <= TimeSpan.Zero) { Close(); return; }
+        _ = Task.Delay(SentReceiptTime).ContinueWith(_ => Dispatcher.UIThread.Post(Close), TaskScheduler.Default);
+    }
+    /// <summary>The countdown's fill on Skicka: a horizontal scale from the left, so the button's layout never changes.</summary>
+    private void SyncCountdownFill()
+    {
+        var progress = Model.CountdownProgress;
+        var text = FormattableString.Invariant($"scaleX({progress:0.###})");
+        if (CountdownFill.Tag as string == text) return;
+        CountdownFill.Tag = text; CountdownFill.RenderTransform = Avalonia.Media.Transformation.TransformOperations.Parse(text);
     }
     private void OnDialogKeyDown(object? sender, KeyEventArgs e)
     {

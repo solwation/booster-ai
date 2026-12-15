@@ -1717,6 +1717,7 @@
   <Style Selector="Button.voice-mic Path.voice-icon.shown, Button.voice-mic Rectangle.voice-stop.shown"><Setter Property="Opacity" Value="1" /></Style>
   <Style Selector="Button.voice-mic Path.voice-icon.done"><Setter Property="Stroke" Value="{DynamicResource SuccessBrush}" /><Setter Property="StrokeThickness" Value="1.8" /></Style>
   <Style Selector="Button.voice-mic:disabled Path.voice-icon"><Setter Property="Stroke" Value="{DynamicResource FaintBrush}" /></Style>
+  <Style Selector="Button.voice-mic:disabled Path.voice-icon.done"><Setter Property="Stroke" Value="{DynamicResource SuccessBrush}" /></Style>
   <Style Selector="Button.voice-mic Path.voice-spinner, Button.voice-mic:disabled Path.voice-spinner">
     <Setter Property="Stroke" Value="{DynamicResource LinkBrush}" />
     <Setter Property="StrokeThickness" Value="2" />
@@ -1927,4 +1928,57 @@
     <Setter Property="VerticalAlignment" Value="Center" />
   </Style>
   <Style Selector="Border.voice-receipt TextBlock"><Setter Property="Foreground" Value="{DynamicResource TextBrush}" /><Setter Property="VerticalAlignment" Value="Center" /></Style>
+  <!-- #592: the voice window's footer. Muted key hints, a discreet Avbryt, and Skicka: a primary button whose countdown fills it
+       from the left (a darker accent, a render transform set every 0.1 s tick), which looks clearly inactive when it cannot send, and which turns
+       into "Skickat" with a check (accent, white text) for the receipt after sending; the voice area carries the green. -->
+  <Style Selector="TextBlock.voice-hints"><Setter Property="Foreground" Value="{DynamicResource MutedBrush}" /></Style>
+  <Style Selector="TextBlock.voice-hints.countdown"><Setter Property="Foreground" Value="{DynamicResource TextBrush}" /></Style>
+  <Style Selector="Button.voice-cancel">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+    <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
+  </Style>
+  <Style Selector="Button.voice-cancel:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource ButtonBackground}" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+    <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+  </Style>
+  <Style Selector="Button.voice-send">
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="Height" Value="34" />
+    <Setter Property="CornerRadius" Value="{StaticResource RadiusSmall}" />
+    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    <Setter Property="VerticalContentAlignment" Value="Stretch" />
+    <Setter Property="FontWeight" Value="Medium" />
+  </Style>
+  <Style Selector="Button.voice-send Border.voice-send-clip">
+    <Setter Property="CornerRadius" Value="{StaticResource RadiusSmall}" />
+    <Setter Property="ClipToBounds" Value="True" />
+  </Style>
+  <Style Selector="Button.voice-send Border.voice-send-fill">
+    <Setter Property="Background" Value="{DynamicResource PrimaryFillPressedBrush}" />
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+    <Setter Property="RenderTransformOrigin" Value="0%,50%" />
+    <Setter Property="IsHitTestVisible" Value="False" />
+  </Style>
+  <Style Selector="Button.voice-send:disabled /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource SurfaceStrongBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource SurfaceStrongBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource FaintBrush}" />
+  </Style>
+  <Style Selector="Button.voice-send.sent:disabled /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource PrimaryFillBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource PrimaryFillBrush}" />
+    <Setter Property="Foreground" Value="White" />
+  </Style>
+  <Style Selector="Button.voice-send Path.voice-send-check">
+    <Setter Property="Width" Value="16" />
+    <Setter Property="Height" Value="16" />
+    <Setter Property="Stretch" Value="None" />
+    <Setter Property="Stroke" Value="White" />
+    <Setter Property="StrokeThickness" Value="1.8" />
+    <Setter Property="StrokeLineCap" Value="Round" />
+    <Setter Property="StrokeJoin" Value="Round" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
 </Styles>

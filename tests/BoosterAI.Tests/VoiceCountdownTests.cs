@@ -83,10 +83,10 @@ public sealed class VoiceCountdownTests : IDisposable
         try
         {
             var button = window.FindControl<Button>("SendButton")!;
-            Assert.Equal(model.SendText, button.Content); Assert.Contains("12", button.Content!.ToString());
+            var label = window.FindControl<TextBlock>("SendLabel")!; Assert.Equal(model.SendText, label.Text); Assert.Contains("12", label.Text);
             Assert.Equal(model.SendAccessibleText, AutomationProperties.GetName(button));
             Assert.DoesNotContain(window.GetVisualDescendants().OfType<TextBlock>(), text => text.Text == model.SendAccessibleText);
-            model.UserInteracted(); Dispatcher.UIThread.RunJobs(); Assert.Equal(Loc.Get("voice.send"), button.Content); Assert.False(model.HasCountdown);
+            model.UserInteracted(); Dispatcher.UIThread.RunJobs(); Assert.Equal(Loc.Get("voice.send"), label.Text); Assert.False(model.HasCountdown);
             model.Text = "edited"; model.Tick(); Assert.False(model.HasCountdown);
         }
         finally { window.Close(); }
@@ -120,7 +120,7 @@ public sealed class VoiceCountdownTests : IDisposable
         Loc.Use(language); var sent = 0;
         var model = new VoicePromptViewModel(new Runtime(), null, Options(60), [Recipient((_, _) => { sent++; return Task.FromResult(true); })]);
         await model.StartAsync(); await model.StopAsync();
-        var window = new VoicePromptWindow(model) { Sample = true }; window.Show(); Dispatcher.UIThread.RunJobs(); window.UpdateLayout();
+        var window = new VoicePromptWindow(model) { Sample = true, SentReceiptTime = TimeSpan.Zero }; window.Show(); Dispatcher.UIThread.RunJobs(); window.UpdateLayout();
         try
         {
             var button = window.FindControl<Button>("SendButton")!; var width = button.Bounds.Width;

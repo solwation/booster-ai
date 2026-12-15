@@ -894,4 +894,26 @@ public sealed class VoicePromptTests
         Assert.Equal(Loc.Get("voice.receipt.autoOn"), model.Receipt); Assert.Single(refiner.Requests); Assert.Equal("AI text", model.Text);
         model.AutoRewrite = false; Assert.Equal(Loc.Get("voice.receipt.autoOff"), model.Receipt);
     }
+
+    // #592: the footer's key hints follow the state and the key; the countdown fills Skicka; the receipt names the recipient.
+    [Fact]
+    public async Task TheFooterHintsTheCountdownFillAndTheSentReceiptFollowTheState()
+    {
+        var now = DateTimeOffset.UtcNow; var sent = 0;
+        await using var model = new VoicePromptViewModel(new Runtime(), null, Options(auto: true) with { PushToTalkKey = "F12", AutoSubmitSeconds = 4 },
+            [Recipient(send: (_, _) => { sent++; return Task.FromResult(true); })], clock: () => now);
+        Assert.Equal(Loc.Format("voice.hints.ready", "F12"), model.KeyHints); Assert.Equal(Loc.Get("voice.send"), model.SendText);
+        await model.StartAsync(); Assert.Equal(Loc.Format("voice.hints.listening", "F12"), model.KeyHints);
+        await model.StopAsync();
+        Assert.True(model.HasCountdown); Assert.Equal(Loc.Get("voice.hints.countdown"), model.KeyHints);
+        Assert.Equal(Loc.Format("voice.sendCountdown", 4), model.SendText); Assert.Equal(0, model.CountdownProgress);
+        Assert.Equal(Loc.FormatCount("voice.sendCountdownAccessible", 4), model.SendAccessibleText);
+        now = now.AddSeconds(1); model.Tick(); Assert.Equal(0.25, model.CountdownProgress, 3); Assert.Equal(Loc.Format("voice.sendCountdown", 3), model.SendText);
+        now = now.AddSeconds(1); model.Tick(); Assert.Equal(0.5, model.CountdownProgress, 3);
+        // Any key or click stops it: the fill and the hint go, the label is Skicka again.
+        model.UserInteracted(); Assert.Equal(0, model.CountdownProgress); Assert.Equal(Loc.Format("voice.hints.review", "F12"), model.KeyHints); Assert.Equal(Loc.Get("voice.send"), model.SendText);
+        Assert.True(await model.SendAsync()); Assert.Equal(1, sent);
+        Assert.True(model.IsSent); Assert.Equal(Loc.Format("voice.sent.to", "Atlas › Review · codex"), model.Status); Assert.Equal(Loc.Get("voice.sentButton"), model.SendText);
+        Assert.True(model.ShowsDoneMark); Assert.Equal(VoiceTone.Done, model.Tone); Assert.Equal("", model.KeyHints);
+    }
 }

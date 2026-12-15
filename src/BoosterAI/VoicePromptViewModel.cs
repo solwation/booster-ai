@@ -255,7 +255,7 @@ internal sealed class VoicePromptViewModel : Observable, IAsyncDisposable
         VoicePromptState.Transcribing => Loc.Get("voice.transcribing"),
         VoicePromptState.Rewriting => Loc.Get(_correcting ? "voice.correction.rewriting" : "voice.rewriting"),
         VoicePromptState.Sending => Loc.Get("voice.sending"),
-        VoicePromptState.Sent => Loc.Get("voice.sent"),
+        VoicePromptState.Sent => Loc.Format("voice.sent.to", Recipient?.Name ?? ""),
         _ when HasError => Loc.Get("voice.error.title." + (_errorKind.Length > 0 ? _errorKind : "record")),
         _ when HasQuestion => Loc.Get("voice.question.voice"),
         _ when _notice.Length > 0 => Loc.Get("voice.correction.appended.title"),
@@ -268,7 +268,8 @@ internal sealed class VoicePromptViewModel : Observable, IAsyncDisposable
         VoicePromptState.Starting or VoicePromptState.Listening => Loc.Format(IsEndingSoon ? "voice.listening.endingSoon" : "voice.listening.detail", PushToTalkKey, Clock((int)MaxRecording.TotalSeconds)),
         VoicePromptState.Transcribing => _correcting ? "" : Loc.Get("voice.transcribing.detail"),
         VoicePromptState.Rewriting => _correcting ? "" : Loc.Format("voice.rewriting.detail", Loc.Display("llm", _options.Agent)),
-        VoicePromptState.Sending or VoicePromptState.Sent => Recipient?.DisplayName ?? "",
+        VoicePromptState.Sending => Recipient?.DisplayName ?? "",
+        VoicePromptState.Sent => "",
         // A correction that could not be applied because of the error says so too (#572): its words are at the end of the text.
         _ when HasError => _notice.Length > 0 ? Error + " " + _notice : Error,
         _ when HasQuestion => Loc.Format("voice.question.detail", PushToTalkKey),
@@ -281,7 +282,23 @@ internal sealed class VoicePromptViewModel : Observable, IAsyncDisposable
     public bool HasQuote => _correcting && State is VoicePromptState.Starting or VoicePromptState.Listening or VoicePromptState.Transcribing or VoicePromptState.Rewriting;
     public string Quote => Loc.Format("voice.quote", _correction.Length > 0 ? _correction : "…");
     public bool HasRecipientWarning => RecipientWarning.Length > 0;
-    public string SendText => _countdown > 0 ? Loc.Format("voice.sendCountdown", _countdown) : Loc.Get("voice.send");
+    public string SendText => State == VoicePromptState.Sent ? Loc.Get("voice.sentButton") : _countdown > 0 ? Loc.Format("voice.sendCountdown", _countdown) : Loc.Get("voice.send");
+    public bool IsSent => State == VoicePromptState.Sent;
+    private int _countdownTotal;
+    /// <summary>How much of the automatic-send wait has passed, 0 to 1 (#592): the Skicka button fills from the left.</summary>
+    public double CountdownProgress => _deadline is { } deadline && _countdownTotal > 0
+        ? Math.Clamp(1 - (deadline - _clock()).TotalSeconds / _countdownTotal, 0, 1) : 0;
+    /// <summary>The footer's muted key hints (#592), after the state and the chosen push-to-talk key.</summary>
+    public string KeyHints => State switch
+    {
+        _ when HasCountdown => Loc.Get("voice.hints.countdown"),
+        VoicePromptState.Starting or VoicePromptState.Listening => Loc.Format("voice.hints.listening", PushToTalkKey),
+        VoicePromptState.Transcribing or VoicePromptState.Rewriting => Loc.Get("voice.hints.busy"),
+        VoicePromptState.Sending or VoicePromptState.Sent or VoicePromptState.Cancelled => "",
+        _ when HasQuestion => Loc.Format("voice.hints.question", PushToTalkKey),
+        _ when CanSend => Loc.Format("voice.hints.review", PushToTalkKey),
+        _ => Loc.Format("voice.hints.ready", PushToTalkKey),
+    };
     public string SendAccessibleText => _countdown > 0 ? Loc.FormatCount("voice.sendCountdownAccessible", _countdown) : Loc.Get("voice.send");
     public bool HasCountdown => _countdown > 0;
     internal int Countdown => _countdown;
@@ -291,7 +308,7 @@ internal sealed class VoicePromptViewModel : Observable, IAsyncDisposable
 
     private void Notify()
     {
-        foreach (var name in new[] { nameof(State), nameof(CanSelectRecipient), nameof(IsListening), nameof(IsBusy), nameof(CanEdit), nameof(CanRewrite), nameof(CanRestore), nameof(CanSend), nameof(Level), nameof(Error), nameof(HasError), nameof(RecipientWarning), nameof(Status), nameof(SendText), nameof(SendAccessibleText), nameof(HasCountdown), nameof(Text), nameof(Original), nameof(Question), nameof(HasQuestion), nameof(QuestionLabel), nameof(Answer), nameof(CanAnswer), nameof(CanSkipQuestion), nameof(HasCorrection), nameof(CanClear), nameof(IsRefined), nameof(TextHelp),
+        foreach (var name in new[] { nameof(State), nameof(CanSelectRecipient), nameof(IsListening), nameof(IsBusy), nameof(CanEdit), nameof(CanRewrite), nameof(CanRestore), nameof(CanSend), nameof(Level), nameof(Error), nameof(HasError), nameof(RecipientWarning), nameof(Status), nameof(SendText), nameof(SendAccessibleText), nameof(HasCountdown), nameof(IsSent), nameof(CountdownProgress), nameof(KeyHints), nameof(Text), nameof(Original), nameof(Question), nameof(HasQuestion), nameof(QuestionLabel), nameof(Answer), nameof(CanAnswer), nameof(CanSkipQuestion), nameof(HasCorrection), nameof(CanClear), nameof(IsRefined), nameof(TextHelp),
             nameof(StatusDetail), nameof(HasStatusDetail), nameof(Elapsed), nameof(ElapsedText), nameof(IsEndingSoon), nameof(IsDone), nameof(IsErrorTone), nameof(IsWarningTone),
             nameof(CanUseMic), nameof(ShowsStop), nameof(ShowsSpinner), nameof(ShowsDoneMark), nameof(ShowsErrorMark), nameof(ShowsMicrophone), nameof(IsMicProminent), nameof(MicName),
             nameof(HasQuote), nameof(Quote), nameof(HasRecipientWarning), nameof(HasVersions), nameof(ShowsOriginal), nameof(ShowsOther), nameof(OtherLabel),
@@ -301,7 +318,7 @@ internal sealed class VoicePromptViewModel : Observable, IAsyncDisposable
     private bool Current(Run run, int generation) => !_disposed && _run == run && _generation == generation && !run.Cancel.IsCancellationRequested;
     private void SetText(string text) { _text = text; Raise(nameof(Text)); }
     private void SetAnswer(string text) { _answer = text; Raise(nameof(Answer)); }
-    public void UserInteracted() { _autoCancelled = true; _deadline = null; _countdown = 0; Raise(nameof(SendText)); Raise(nameof(SendAccessibleText)); Raise(nameof(HasCountdown)); }
+    public void UserInteracted() { _autoCancelled = true; _deadline = null; _countdown = 0; Raise(nameof(SendText)); Raise(nameof(SendAccessibleText)); Raise(nameof(HasCountdown)); Raise(nameof(CountdownProgress)); Raise(nameof(KeyHints)); }
 
     public async Task StartAsync()
     {
@@ -628,7 +645,7 @@ internal sealed class VoicePromptViewModel : Observable, IAsyncDisposable
     private void ArmCountdown()
     {
         if (!_options.AutoSubmit || _autoCancelled || HasError || HasQuestion || _notice.Length > 0 || !CanSend) return;
-        _countdown = VoiceAutoSubmitDelay.Normalize(_options.AutoSubmitSeconds); _deadline = _clock().AddSeconds(_countdown); Notify();
+        _countdown = _countdownTotal = VoiceAutoSubmitDelay.Normalize(_options.AutoSubmitSeconds); _deadline = _clock().AddSeconds(_countdown); Notify();
     }
     public Task<bool> SendAsync()
     {
@@ -692,7 +709,7 @@ internal sealed class VoicePromptViewModel : Observable, IAsyncDisposable
         ShowSample(question ? "question" : correction ? "correction" : listening ? "listening" : "review");
 
     /// <summary>The sections of <c>--screenshot --window voice --section</c>; <c>review</c> is the default.</summary>
-    internal static readonly string[] SampleSections = ["review", "original", "ready", "text", "done", "listening", "ending", "correction", "transcribing", "rewriting", "applying", "question", "error"];
+    internal static readonly string[] SampleSections = ["review", "original", "countdown", "sent", "ready", "text", "done", "listening", "ending", "correction", "transcribing", "rewriting", "applying", "question", "error"];
 
     /// <summary>A neutral still of one voice-area state (#590) for screenshots and tests; no microphone, model or agent runs.</summary>
     internal void ShowSample(string section)
@@ -713,7 +730,7 @@ internal sealed class VoicePromptViewModel : Observable, IAsyncDisposable
             "rewriting" or "applying" => VoicePromptState.Rewriting,
             _ => VoicePromptState.Ready,
         };
-        _fresh = section is "review" or "done";
+        _fresh = section is "review" or "done" or "countdown";
         _doneAt = section == "done" ? _clock() : DateTimeOffset.MinValue;
         if (section is "correction" or "applying") { _correcting = true; _correction = Loc.Get("voice.sample.correction"); }
         if (question) { _run ??= new Run(); AskQuestion(Loc.Get("voice.sample.question")); SetAnswer(Loc.Get("voice.sample.answer")); }
@@ -724,6 +741,10 @@ internal sealed class VoicePromptViewModel : Observable, IAsyncDisposable
             for (var i = 0; i < LevelBarCount; i++) PushLevel(Math.Max(0, Math.Sin(i * 0.9) * 0.5 + Math.Sin(i * 0.37 + 1) * 0.35 + 0.15));
         }
         if (section == "error") Fail("rewrite", Loc.Get("voice.error.rewrite"));
-        _level = .58; if (section is "review" or "done") ArmCountdown(); Notify();
+        _level = .58; if (section is "review" or "done" or "countdown") ArmCountdown();
+        // The countdown still: about 40 % of the wait has passed.
+        if (section == "countdown" && _deadline is { } deadline) { _deadline = deadline.AddSeconds(-0.4 * _countdownTotal); _countdown = (int)Math.Ceiling((_deadline.Value - _clock()).TotalSeconds); }
+        if (section == "sent") { _run ??= new Run(); _state = VoicePromptState.Sent; _fresh = false; }
+        Notify();
     }
 }

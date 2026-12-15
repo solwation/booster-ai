@@ -255,8 +255,9 @@ class Composer:
         self.pt_mic_btn = to_canvas(TERM_SIZE, 1355, 41)
         self.pt_pane0_usage = to_canvas(TERM_SIZE, 625, 86)
         # Voice popup targets
-        self.pt_voice_stop = to_canvas(self.voice_size, 78, 490)
-        self.pt_voice_send = to_canvas(self.voice_size, 615, 490)
+        # The voice area's round microphone/stop button and the footer's Send button (#590, #592).
+        self.pt_voice_stop = to_canvas(self.voice_size, 64, 118)
+        self.pt_voice_send = to_canvas(self.voice_size, 612, 489)
         # Usage chart bar targets (1380x760)
         self.pt_usage_bars = [to_canvas(MAIN_SIZE, x, 312) for x in USAGE_BAR_XS]
 
@@ -319,9 +320,10 @@ class Composer:
         img = self.raw["voice-listening"]
         px = img.load()
         col_has = []
-        for x in range(30, min(620, img.width)):
+        # The first text line of the text card (#591): y 192..208, from x 30.
+        for x in range(30, min(680, img.width)):
             ink = False
-            for y in range(252, 275):
+            for y in range(192, 209):
                 r, g, b = px[x, y]
                 if (r + g + b) > 285:
                     ink = True
@@ -463,45 +465,45 @@ class Composer:
         return self._compose_card_frame(raw)
 
     def _voice_listening_raw(self, local_t, duration):
-        """Animate the real microphone audio level bar, recording timer bar, and word-by-word text reveal."""
+        """Animate the voice area's level meter (#590) and the word-by-word text reveal in the text card."""
         raw = self.raw["voice-listening"].copy()
         d = self.Draw.Draw(raw)
-        # Live speech level meter (y=203..208, x=24..685)
-        progress = clamp(local_t / max(0.01, duration))
-        talking = 0.05 <= progress <= 0.90
-        if talking:
+
+        def level_at(t):
+            u = clamp(t / max(0.01, duration))
+            if not 0.05 <= u <= 0.90:
+                return 0.06 + 0.03 * math.sin(t * 10.0)
             wave = (0.48
-                    + 0.24 * math.sin(local_t * 15.5)
-                    + 0.16 * math.sin(local_t * 26.3 + 0.9)
-                    + 0.12 * math.cos(local_t * 9.7))
+                    + 0.24 * math.sin(t * 15.5)
+                    + 0.16 * math.sin(t * 26.3 + 0.9)
+                    + 0.12 * math.cos(t * 9.7))
             # Natural brief breath pause mid-sentence
-            pause = 1.0 - 0.65 * math.exp(-((progress - 0.52) / 0.06) ** 2)
-            level = clamp(wave * pause, 0.10, 0.92)
-        else:
-            level = 0.06 + 0.03 * math.sin(local_t * 10.0)
-        track_x0, track_x1 = 24, 685
-        fill_x1 = track_x0 + round((track_x1 - track_x0) * level)
-        d.rounded_rectangle((track_x0, 203, track_x1, 208), 3, fill=(67, 68, 73))
-        d.rounded_rectangle((track_x0, 203, max(track_x0 + 6, fill_x1), 208), 3, fill=(91, 95, 242))
-        # Recording time progress bar (y=215..218, x=24..685)
-        rec_x1 = track_x0 + round((track_x1 - track_x0) * (0.06 + 0.34 * progress))
-        d.rounded_rectangle((track_x0, 215, track_x1, 218), 2, fill=(67, 68, 73))
-        d.rounded_rectangle((track_x0, 215, max(track_x0 + 4, rec_x1), 218), 2, fill=(91, 95, 242))
+            pause = 1.0 - 0.65 * math.exp(-((u - 0.52) / 0.06) ** 2)
+            return clamp(wave * pause, 0.10, 0.92)
+
+        # The level meter: 28 bars of 3 px with 2 px gaps at x=106..243, centred on y=129.5, 3..22 px high, newest on the right
+        # (one bar per 0.1 s, as the app's timer moves it), on the recording card's tint.
+        d.rectangle((104, 116, 246, 143), fill=(46, 36, 44))
+        for i in range(28):
+            level = level_at(local_t - (27 - i) * 0.1) if local_t - (27 - i) * 0.1 >= 0 else 0.0
+            h = 3 + math.sqrt(clamp(level)) * 19
+            x0 = 106 + i * 5
+            d.rounded_rectangle((x0, 129.5 - h / 2, x0 + 2, 129.5 + h / 2), 1, fill=(255, 107, 111))
         # Progressive word-by-word reveal of BoosterAI's rendered transcription inside the textbox
         words = self.voice_word_ends
         reveal_u = clamp((local_t - 0.15) / max(0.1, duration - 0.45))
         shown = min(len(words), int(reveal_u * len(words) + 0.35))
         bg = (20, 21, 27)
         if shown == 0:
-            reveal_x = 34
+            reveal_x = 39
         else:
             reveal_x = words[shown - 1]
-        if reveal_x < 640:
-            d.rectangle((reveal_x, 250, 645, 280), fill=bg)
+        if reveal_x < 675:
+            d.rectangle((reveal_x, 190, 675, 211), fill=bg)
         # Blinking typing caret while dictating
         if int(local_t * 4.5) % 2 == 0 or shown < len(words):
-            cx = min(610, reveal_x + 2)
-            d.rectangle((cx, 255, cx + 2, 272), fill=(196, 210, 255))
+            cx = min(670, reveal_x + 2)
+            d.rectangle((cx, 193, cx + 2, 208), fill=(196, 210, 255))
         return raw
 
     def _paste_modal(self, base_frame, modal_raw, alpha=1.0, scale_mul=1.0):

@@ -137,7 +137,7 @@ public sealed class VoiceUiTests : IDisposable
         var sent = 0; var runtime = new Runtime();
         var recipient = new VoiceRecipient("Atlas · Claude", () => true, (_, _) => { sent++; return Task.FromResult(true); });
         var model = new VoicePromptViewModel(runtime, null, new("sample-mic", "Ubuntu", false, false, "claude", "standard", ""), [recipient]);
-        var window = new VoicePromptWindow(model); window.Show(); Settle(window); await model.StopAsync();
+        var window = new VoicePromptWindow(model) { SentReceiptTime = TimeSpan.Zero }; window.Show(); Settle(window); await model.StopAsync();
         window.FindControl<TextBox>("PromptText")!.Focus();
         window.KeyPress(Key.Return, RawInputModifiers.None, PhysicalKey.Enter, null); Settle(window); await window.Cleanup;
         Assert.Equal(1, sent); Assert.False(window.IsVisible); Assert.Equal(1, runtime.Disposals);
@@ -355,6 +355,67 @@ public sealed class VoiceUiTests : IDisposable
         using var vm = MainVm(); Assert.Equal("F8", vm.VoiceOptions.PushToTalkKey);
         vm.VoicePushToTalkKey = "F10"; Assert.Equal("F10", vm.VoiceOptions.PushToTalkKey);
     }
+    // #592: after a successful send the window shows "Skickat till …" with a check for a moment, then closes; a failed send keeps it.
+    [Fact]
+    public Task ASuccessfulSendShowsAReceiptBeforeTheWindowClosesAndAFailureKeepsIt() => UiSession.RunAsync(async () =>
+    {
+        var ok = true; var runtime = new Runtime();
+        var recipient = new VoiceRecipient("Atlas", () => true, (_, _) => Task.FromResult(ok));
+        var model = new VoicePromptViewModel(runtime, null, new("sample-mic", "Ubuntu", false, false, "claude", "standard", ""), [recipient]);
+        var window = new VoicePromptWindow(model) { SentReceiptTime = TimeSpan.FromMilliseconds(400) }; window.Show(); Settle(window); await model.StopAsync(); Settle(window);
+        try
+        {
+            Assert.True(await model.SendAsync()); Settle(window);
+            Assert.True(window.IsVisible); Assert.Equal(VoicePromptState.Sent, model.State);
+            Assert.Equal(Loc.Format("voice.sent.to", "Atlas"), window.FindControl<TextBlock>("VoiceHeading")!.Text);
+            Assert.Equal(Loc.Get("voice.sentButton"), window.FindControl<TextBlock>("SendLabel")!.Text);
+            Assert.True(model.ShowsDoneMark); Assert.Contains("done", window.FindControl<Panel>("VoiceCard")!.Classes);
+            Assert.Contains("sent", window.FindControl<Button>("SendButton")!.Classes);
+            for (var attempt = 0; attempt < 300 && window.IsVisible; attempt++) { await Task.Delay(10); Dispatcher.UIThread.RunJobs(); }
+            Assert.False(window.IsVisible); await window.Cleanup;
+        }
+        finally { window.Close(); }
+        ok = false;
+        var failing = new VoicePromptViewModel(new Runtime(), null, new("sample-mic", "Ubuntu", false, false, "claude", "standard", ""), [recipient]);
+        var kept = new VoicePromptWindow(failing) { SentReceiptTime = TimeSpan.FromMilliseconds(10) }; kept.Show(); Settle(kept); await failing.StopAsync();
+        try
+        {
+            Assert.False(await failing.SendAsync()); await Task.Delay(50); Settle(kept);
+            Assert.True(kept.IsVisible); Assert.Contains("error", kept.FindControl<Panel>("VoiceCard")!.Classes);
+            Assert.Equal(Loc.Get("voice.error.title.send"), kept.FindControl<TextBlock>("VoiceHeading")!.Text);
+        }
+        finally { kept.Close(); await kept.Cleanup; }
+    });
+    [Theory]
+    [InlineData("sv")][InlineData("en")]
+    public void TheFooterHasKeyHintsADiscreetCancelAndOnePrimarySend(string language) => UiSession.Run(() =>
+    {
+        Loc.Use(language);
+        foreach (var section in new[] { "ready", "review", "countdown", "listening", "question" })
+        {
+            var model = new VoicePromptViewModel(null, null, new("sample-mic", "Ubuntu", true, true, "claude", "standard", "", AllowQuestions: true, PushToTalkKey: "F10"),
+                [new VoiceRecipient("Atlas", () => true, (_, _) => Task.FromResult(true))]);
+            model.ShowSample(section);
+            var window = new VoicePromptWindow(model) { Sample = true }; window.Show(); Settle(window);
+            try
+            {
+                var hints = window.FindControl<TextBlock>("KeyHintsText")!; var send = window.FindControl<Button>("SendButton")!;
+                Assert.Equal(model.KeyHints, hints.Text);
+                if (model.HasCountdown) Assert.Equal(Loc.Get("voice.hints.countdown"), hints.Text); else Assert.Contains("F10", hints.Text);
+                Assert.Single(window.GetVisualDescendants().OfType<Button>(), b => b.Classes.Contains("primary") && b.IsEffectivelyVisible);
+                Assert.Contains("voice-cancel", window.FindControl<Button>("CancelButton")!.Classes);
+                Assert.Equal(model.CanSend, send.IsEnabled);
+                if (section == "ready") Assert.Equal(Loc.Get("voice.send"), window.FindControl<TextBlock>("SendLabel")!.Text);
+                // The fill is a render transform: Skicka keeps its size whatever the countdown shows.
+                var fill = window.FindControl<Border>("CountdownFill")!;
+                Assert.Equal(model.HasCountdown, fill.IsEffectivelyVisible);
+                if (section == "countdown") Assert.InRange(model.CountdownProgress, 0.3, 0.5);
+                Assert.True(send.Bounds.Width >= 148);
+                SaveEvidence(window, $"voice-footer-{section}-{language}.png");
+            }
+            finally { window.Close(); }
+        }
+    });
     private static void SaveEvidence(Window window, string name)
     {
         if (Environment.GetEnvironmentVariable("BOOSTERAI_VOICE_EVIDENCE") is not { Length: > 0 } directory) return;

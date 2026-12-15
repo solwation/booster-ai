@@ -60,7 +60,7 @@ public sealed class VoiceRecipientTests : IDisposable
             Assert.Equal(recipients[1].DisplayName, AutomationProperties.GetHelpText(box));
             var send = window.FindControl<Button>("SendButton")!; var corner = send.TranslatePoint(new Point(send.Bounds.Width, send.Bounds.Height), window)!.Value;
             Assert.True(corner.X <= window.ClientSize.Width); Assert.True(corner.Y <= window.ClientSize.Height);
-            Assert.Contains("12", send.Content!.ToString()); Save(window, $"voice-review-{language}-{width}.png");
+            Assert.Contains("12", window.FindControl<TextBlock>("SendLabel")!.Text); Save(window, $"voice-review-{language}-{width}.png");
             box.IsDropDownOpen = true; Settle(window);
             Assert.False(model.HasCountdown); Assert.Same(recipients[1], model.Recipient);
             var popup = box.GetVisualDescendants().OfType<Popup>().Single().Child!; popup.UpdateLayout();
