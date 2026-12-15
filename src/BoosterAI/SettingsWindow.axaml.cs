@@ -38,6 +38,12 @@ public partial class SettingsWindow : ZoomableWindow
         ShowOptimizationPage();
         ConfigureHardwareAdvice();
         ConfigureVoiceSettings();
+        // A short sample after the volume is set: on pointer release or when a key changes it (#564).
+        SoundVolumeSlider.PointerCaptureLost += (_, _) => _vm.PlayVolumeSample();
+        SoundVolumeSlider.KeyUp += (_, e) =>
+        {
+            if (e.Key is Key.Left or Key.Right or Key.Up or Key.Down or Key.Home or Key.End or Key.PageUp or Key.PageDown) _vm.PlayVolumeSample();
+        };
         Closing += OnClosing;
         // Bubbling: an open ComboBox list or popup that consumes Escape marks it handled first (#488).
         KeyDown += (_, e) => HandleEscape(e);

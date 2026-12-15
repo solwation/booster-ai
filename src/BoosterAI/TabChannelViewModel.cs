@@ -428,6 +428,8 @@ public sealed partial class MainViewModel
             if (q.At < ChannelNotifyAfter || !_channelNotified.Add($"{key}/q/{q.Id}/{q.At}")) continue;
             _latestQuestionTab = row;
             QuestionNotified();
+            // A question needs the user, so like its notification the sound ignores window visibility (#325, #564).
+            PlaySound(SoundEffect.Question);
             if (_cfg.Notifications)
                 question.TrackNotification(ShowQuestionNotification(Loc.Format("notify.question", row.Name.Trim()), q.Text));
         }

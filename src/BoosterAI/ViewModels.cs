@@ -1723,6 +1723,20 @@ public sealed partial class MainViewModel : Observable, IDisposable
     /// <summary>Notify when an agent's permission prompt waits for approval (#295); only with <see cref="Notifications"/> on.</summary>
     public bool ApprovalNotifications { get => _cfg.ApprovalNotifications; set { _cfg.ApprovalNotifications = value; Raise(); } }
     public bool SoundEffects { get => _cfg.SoundEffects; set { _cfg.SoundEffects = value; Raise(); } }
+    /// <summary>Settings → General (#564): a sound when an agent asks a question; only with <see cref="SoundEffects"/> on.</summary>
+    public bool QuestionSound { get => _cfg.QuestionSound; set { _cfg.QuestionSound = value; Raise(); } }
+    /// <summary>Settings → General (#564): the volume of all sound effects, 0-100 percent.</summary>
+    public double SoundVolume
+    {
+        get => SoundCatalog.ClampVolume(_cfg.SoundVolume);
+        set { _cfg.SoundVolume = SoundCatalog.ClampVolume((int)Math.Round(value)); Raise(); }
+    }
+
+    /// <summary>The short sound after the volume slider is released (#564); silent while sound effects are off.</summary>
+    internal void PlayVolumeSample()
+    {
+        if (_cfg.SoundEffects) Sound.Play(SoundEffect.Finished, SoundCatalog.ClampVolume(_cfg.SoundVolume));
+    }
 
     /// <summary>Plays the sound effects (#240); silent by default so tests never make a sound, the app sets the real one at startup.</summary>
     internal ISoundPlayer Sound { get; set; } = new NoSoundPlayer();
@@ -1732,14 +1746,14 @@ public sealed partial class MainViewModel : Observable, IDisposable
     /// <summary>Plays an effect when Sound effects is on and the same effect has not played in the last few seconds. May run off the UI thread.</summary>
     internal void PlaySound(SoundEffect effect)
     {
-        if (!_cfg.SoundEffects) return;
+        if (!_cfg.SoundEffects || effect == SoundEffect.Question && !_cfg.QuestionSound) return;
         var now = SoundClock();
         lock (_soundPlayed)
         {
             if (_soundPlayed.TryGetValue(effect, out var last) && now - last < SoundCatalog.Throttle) return;
             _soundPlayed[effect] = now;
         }
-        Sound.Play(effect);
+        Sound.Play(effect, SoundCatalog.ClampVolume(_cfg.SoundVolume));
     }
     /// <summary>Settings → General (#211): warn in the main window when a plan window has little quota left.</summary>
     public bool QuotaWarn { get => _cfg.QuotaWarn; set { _cfg.QuotaWarn = value; Raise(); } }
@@ -2402,7 +2416,7 @@ public sealed partial class MainViewModel : Observable, IDisposable
         RefreshCompactMode();
         foreach (var voiceName in new[] { nameof(VoicePushToTalkKey), nameof(VoiceKeepModelWarm), nameof(VoiceAutoRewrite), nameof(VoiceAutoSubmit), nameof(VoiceAutoSubmitSeconds), nameof(VoiceRewriteAgent), nameof(VoiceRewriteModel), nameof(VoiceModels), nameof(VoiceAccounts), nameof(VoiceAccount), nameof(VoiceDevice), nameof(VoiceDeviceError) }) Raise(voiceName);
         foreach (var name in new[] { nameof(WslDistro), nameof(LinuxTerminal), nameof(ProjectSearchRoot), nameof(CanResetProjectSearchRoot), nameof(Theme), nameof(SelectedTheme), nameof(SelectedLanguage),
-            nameof(SelectedAppearance), nameof(SelectedAfterLaunch), nameof(SelectedHandoff), nameof(SelectedBoost), nameof(BoostMinutes), nameof(MinimizeToTray), nameof(Notifications), nameof(ApprovalNotifications), nameof(SoundEffects), nameof(QuotaWarn), nameof(QuotaWarnUsedPercent), nameof(QuotaSaveNotice), nameof(QuotaSaveNoticeUsedPercent), nameof(AgentUsageReport), nameof(AgentUsageReportMinutes), nameof(AutoModelSwitch), nameof(SelectedCurrency), nameof(CurrencyRateText), nameof(HasCurrencyRateText), nameof(CurrencyNoRate), nameof(SelectedZoom), nameof(AutoUpdateClis), nameof(ShowTabLogo), nameof(ShowModelGauges), nameof(HasModelGauges), nameof(ShowShortcutHints), nameof(MainZoomAuto), nameof(TabStatusChannel), nameof(AutoClearIdle), nameof(AutoClearMinutes), nameof(CheckForUpdates), nameof(ShowWsl), nameof(TerminalsHidden), nameof(TerminalPaneTabs) })
+            nameof(SelectedAppearance), nameof(SelectedAfterLaunch), nameof(SelectedHandoff), nameof(SelectedBoost), nameof(BoostMinutes), nameof(MinimizeToTray), nameof(Notifications), nameof(ApprovalNotifications), nameof(SoundEffects), nameof(QuestionSound), nameof(SoundVolume), nameof(QuotaWarn), nameof(QuotaWarnUsedPercent), nameof(QuotaSaveNotice), nameof(QuotaSaveNoticeUsedPercent), nameof(AgentUsageReport), nameof(AgentUsageReportMinutes), nameof(AutoModelSwitch), nameof(SelectedCurrency), nameof(CurrencyRateText), nameof(HasCurrencyRateText), nameof(CurrencyNoRate), nameof(SelectedZoom), nameof(AutoUpdateClis), nameof(ShowTabLogo), nameof(ShowModelGauges), nameof(HasModelGauges), nameof(ShowShortcutHints), nameof(MainZoomAuto), nameof(TabStatusChannel), nameof(AutoClearIdle), nameof(AutoClearMinutes), nameof(CheckForUpdates), nameof(ShowWsl), nameof(TerminalsHidden), nameof(TerminalPaneTabs) })
             Raise(name);
         foreach (var t in Tabs) t.RaiseColor();
         ClaudeAdvisorChanged();

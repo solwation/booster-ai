@@ -167,6 +167,17 @@
                           IsEnabled="{Binding Notifications}" ToolTip.Tip="{local:T settings.approvalNotifications.tip}" />
                 <CheckBox IsChecked="{Binding SoundEffects}" Content="{local:T settings.soundEffects}"
                           ToolTip.Tip="{local:T settings.soundEffects.tip}" />
+                <!-- Question sound and volume (#564): only with Sound effects on; the sample plays when the slider is released. -->
+                <CheckBox IsChecked="{Binding QuestionSound}" Content="{local:T settings.questionSound}" Margin="24,0,0,0"
+                          IsEnabled="{Binding SoundEffects}" ToolTip.Tip="{local:T settings.questionSound.tip}" />
+                <StackPanel Orientation="Horizontal" Spacing="8" Margin="24,0,0,0" IsEnabled="{Binding SoundEffects}"
+                            ToolTip.Tip="{local:T settings.soundVolume.tip}">
+                  <TextBlock Text="{local:T settings.soundVolume}" VerticalAlignment="Center" />
+                  <Slider x:Name="SoundVolumeSlider" Value="{Binding SoundVolume}" Minimum="0" Maximum="100" SmallChange="5" LargeChange="10"
+                          TickFrequency="5" IsSnapToTickEnabled="True" Width="200" VerticalAlignment="Center"
+                          AutomationProperties.Name="{local:T settings.soundVolume.name}" />
+                  <TextBlock Text="{Binding SoundVolume, StringFormat={}{0:0} %}" VerticalAlignment="Center" Width="48" />
+                </StackPanel>
                 <WrapPanel Orientation="Horizontal" ToolTip.Tip="{local:T settings.quotaWarn.tip}">
                   <CheckBox IsChecked="{Binding QuotaWarn}" Content="{local:T settings.quotaWarn}" Margin="0,0,8,0" />
                   <NumericUpDown Value="{Binding QuotaWarnUsedPercent}" Minimum="50" Maximum="99" Increment="1" FormatString="0"

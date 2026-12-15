@@ -113,6 +113,10 @@ public sealed class AppConfig
     public bool ApprovalNotifications { get; set; } = true;
     /// <summary>Short, quiet sound effects for finished/waiting and failed tabs and for low quota and quota back (#240). Independent of <see cref="Notifications"/>.</summary>
     public bool SoundEffects { get; set; } = true;
+    /// <summary>With <see cref="SoundEffects"/>: a sound when an agent asks a question through the status channel (#564). On by default.</summary>
+    public bool QuestionSound { get; set; } = true;
+    /// <summary>Volume of all sound effects in percent, 0 (silent) to 100 (#564).</summary>
+    public int SoundVolume { get; set; } = 100;
     /// <summary>Warn in the main window when a plan window (5 h or week) of an agent passes <see cref="QuotaWarnUsed"/> % used (#211, #369). On by default, like Notifications: a quiet, non-modal bar.</summary>
     public bool QuotaWarn { get; set; } = true;
     /// <summary>Legacy (#369): the remaining share (percent) under which <see cref="QuotaWarn"/> warned; still read while <see cref="QuotaWarnUsedPercent"/> is unset. Clamped to QuotaWarnings.MinPercent..MaxPercent.</summary>
@@ -441,6 +445,8 @@ public static class ConfigMerge
         S(c => c.Notifications, (c, v) => c.Notifications = v),
         S(c => c.ApprovalNotifications, (c, v) => c.ApprovalNotifications = v),
         S(c => c.SoundEffects, (c, v) => c.SoundEffects = v),
+        S(c => c.QuestionSound, (c, v) => c.QuestionSound = v),
+        S(c => c.SoundVolume, (c, v) => c.SoundVolume = v),
         S(c => c.QuotaWarn, (c, v) => c.QuotaWarn = v),
         S(c => c.QuotaWarnPercent, (c, v) => c.QuotaWarnPercent = v),
         S(c => c.QuotaSaveNotice, (c, v) => c.QuotaSaveNotice = v),

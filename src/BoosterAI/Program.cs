@@ -19,7 +19,7 @@ internal static class Program
             TerminalPlacement.Watch(requestFile);
             return;
         }
-        // --play-sound <finished|error|quota-low|quota-back> plays one sound effect and exits (manual check, #240).
+        // --play-sound <finished|error|quota-low|quota-back|question> plays one sound effect and exits (manual check, #240).
         if (args is ["--play-sound", var soundName])
         {
             if (SoundCatalog.Parse(soundName) is not { } effect) { Console.Error.WriteLine("unknown sound: " + soundName); Environment.Exit(2); return; }

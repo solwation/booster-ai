@@ -57,6 +57,66 @@ public sealed class TabChannelUiTests : IDisposable
     private static string AnswerFile(TabSession session, TabViewModel row, string id) =>
         Path.Combine(session.Directory, TabChannel.AnswersDirectory(row.TrackId!), id);
 
+    private sealed class CaptureSound : ISoundPlayer
+    {
+        public List<SoundEffect> Played { get; } = [];
+        public void Play(SoundEffect effect) => Played.Add(effect);
+    }
+
+    [Fact]
+    public void ANewQuestionPlaysTheQuestionSoundOnceAndNotOnReread()
+    {
+        var (vm, _, sub, session) = Setup();
+        var sound = new CaptureSound();
+        vm.Sound = sound;
+        Write(session, sub, Question(Now - 1000, "q1", "Which branch?", ["main"], false));
+        Poll(vm, session, sub);
+        Poll(vm, session, sub);
+        Assert.Equal([SoundEffect.Question], sound.Played);
+    }
+
+    [Fact]
+    public void QuestionsKnownBeforeAnsweredOrCancelledPlayNoSound()
+    {
+        var (vm, _, sub, session) = Setup();
+        var sound = new CaptureSound();
+        vm.Sound = sound;
+        var asked = Now - 3000;
+        // Known when read (older than the start of the reading), and one that is already withdrawn.
+        vm.ChannelNotifyAfter = Now - 2000;
+        Write(session, sub, Question(asked, "old", "Old?", [], true));
+        Write(session, sub, Question(Now - 1500, "gone", "Gone?", [], true));
+        Write(session, sub, JsonSerializer.Serialize(new { v = 1, at = Now - 1000, kind = "question-cancelled", id = "gone", question_at = Now - 1500 }) + "\n");
+        Poll(vm, session, sub);
+        Assert.Empty(sound.Played);
+    }
+
+    [Fact]
+    public void TheQuestionSoundFollowsItsOwnSwitchAndTheMainOne()
+    {
+        foreach (var (effects, question) in new[] { (true, false), (false, true) })
+        {
+            var (vm, _, sub, session) = Setup();
+            vm.Sound = new CaptureSound();
+            vm.SoundEffects = effects;
+            vm.QuestionSound = question;
+            Write(session, sub, Question(Now - 1000, "q1", "Which branch?", [], true));
+            Poll(vm, session, sub);
+            Assert.Empty(((CaptureSound)vm.Sound).Played);
+        }
+    }
+
+    [Fact]
+    public void TheQuestionSoundDoesNotDependOnNotifications()
+    {
+        var (vm, _, sub, session) = Setup(notifications: false);
+        var sound = new CaptureSound();
+        vm.Sound = sound;
+        Write(session, sub, Question(Now - 1000, "q1", "Which branch?", [], true));
+        Poll(vm, session, sub);
+        Assert.Equal([SoundEffect.Question], sound.Played);
+    }
+
     [Fact]
     public void StatusAndQuestionAreShownOnTheTabAndItsProject()
     {
