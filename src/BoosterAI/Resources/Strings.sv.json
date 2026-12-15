@@ -1727,6 +1727,7 @@
   "voice.transcribing": "Slutför transkriberingen…",
   "voice.rewriting": "Agenten förbättrar texten…",
   "voice.review": "Granska och redigera innan du skickar",
+  "voice.refined": "Korrigerad av AI",
   "voice.text": "Meddelande",
   "voice.text.hint": "Din transkribering visas här medan du talar…",
   "voice.keepWarm": "Håll talmodellen redo i bakgrunden",

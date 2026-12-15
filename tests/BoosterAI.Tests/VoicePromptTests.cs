@@ -156,6 +156,20 @@ public sealed class VoicePromptTests
         valid = true; model.Tick(); Assert.False(model.HasCountdown);
     }
     [Fact]
+    public async Task TheRefinedTextShowsMutedUntilEditedRestoredOrReplaced()
+    {
+        var refiner = new Refiner(); await using var model = new VoicePromptViewModel(new Runtime(), refiner, Options(auto: false, rewrite: true), [Recipient()]);
+        await model.StartAsync(); Assert.False(model.IsRefined);
+        var stopping = model.StopAsync(); Assert.False(model.IsRefined); refiner.Result.SetResult("corrected"); await stopping;
+        Assert.True(model.IsRefined); Assert.Equal(Loc.Get("voice.refined"), model.Status); Assert.Equal(Loc.Get("voice.refined"), model.TextHelp);
+        model.Text = "corrected by hand"; Assert.False(model.IsRefined); Assert.Equal("", model.TextHelp); Assert.NotEqual(Loc.Get("voice.refined"), model.Status);
+        model.Text = "corrected"; Assert.False(model.IsRefined);
+        refiner.Result = new(TaskCreationOptions.RunContinuationsAsynchronously); var again = model.RewriteAsync(); refiner.Result.SetResult("corrected twice"); await again;
+        Assert.True(model.IsRefined); model.Restore(); Assert.False(model.IsRefined); Assert.Equal("original", model.Text);
+        var third = model.RewriteAsync(); refiner.Result = new(TaskCreationOptions.RunContinuationsAsynchronously); await third;
+        model.Clear(); Assert.False(model.IsRefined); Assert.Equal("", model.Text);
+    }
+    [Fact]
     public async Task RewriteFailurePreservesEditableOriginalAndDisablesCountdown()
     {
         var refiner = new Refiner(); refiner.Result.SetException(new IOException("synthetic failure"));

@@ -654,6 +654,10 @@
   <Style Selector="TextBox.inline.invalid /template/ Border#PART_BorderElement">
     <Setter Property="BorderBrush" Value="{DynamicResource DangerBrush}" />
   </Style>
+  <!-- The voice popup's text after the AI correction (#571): the muted colour of the keyboard hints. -->
+  <Style Selector="TextBox.refined">
+    <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
+  </Style>
   <Style Selector="TextBox.name">
     <Setter Property="FontSize" Value="16" />
     <Setter Property="FontWeight" Value="SemiBold" />

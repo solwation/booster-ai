@@ -1727,6 +1727,7 @@
   "voice.transcribing": "Finalizing transcript…",
   "voice.rewriting": "Agent is refining the text…",
   "voice.review": "Review and edit before sending",
+  "voice.refined": "Refined by AI",
   "voice.text": "Message",
   "voice.text.hint": "Your transcript appears here as you speak…",
   "voice.keepWarm": "Keep the speech model ready in the background",
