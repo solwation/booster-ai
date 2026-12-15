@@ -185,8 +185,10 @@ public sealed class VoicePromptTests
         var runtime = new Runtime(); var recipient = Recipient();
         await using var model = new VoicePromptViewModel(runtime, null, Options(auto: true), [recipient]);
         await model.StartAsync(); await model.StopAsync(); model.Text = "manual";
+        // With text in the box the next recording is a correction (#572); Start over empties it for a new prompt.
+        model.Clear(); Assert.Equal("", model.Text); Assert.False(model.CanRestore);
         runtime.Capture = new(); runtime.Transcriber.Response = (_, _) => Task.FromResult("replacement");
-        await model.StartAsync(); Assert.Equal("", model.Text); Assert.Same(recipient, model.Recipient); await model.StopAsync();
+        await model.StartAsync(); Assert.Equal("", model.Text); Assert.False(model.HasCorrection); Assert.Same(recipient, model.Recipient); await model.StopAsync();
         Assert.Equal("replacement", model.Text); Assert.Equal(5, model.Countdown);
         Assert.Equal(1, runtime.TranscriberCreates); Assert.Equal(0, runtime.Transcriber.Disposed);
     }
@@ -327,7 +329,7 @@ public sealed class VoicePromptTests
         Assert.Equal("original", refiner.Requests[1].Text); Assert.Equal(2, refiner.Requests[1].QuestionsLeft);
         Assert.Equal([new VoiceExchange("Vilken fil?", "Projektlistan")], refiner.Requests[1].History!);
         Assert.False(model.HasQuestion); Assert.Equal("Ändra ProjectList.axaml.", model.Text); Assert.Empty(model.History);
-        Assert.Equal(Loc.Get("voice.again"), model.AgainText); Assert.True(model.CanRewrite);
+        Assert.Equal(Loc.Get("voice.correction.again"), model.AgainText); Assert.True(model.CanRewrite);
     }
     [Fact]
     public async Task WhileAQuestionWaitsTheNextRecordingIsTheAnswerAndKeepsTheText()
@@ -344,10 +346,13 @@ public sealed class VoicePromptTests
         Assert.Equal([new VoiceExchange("Vilken variant?", "final")], refiner.Requests[1].History!);
         Assert.Equal("original", refiner.Requests[1].Text);
         Assert.Equal("Ta variant B.", model.Text); Assert.False(model.HasQuestion);
-        // The dialogue is over: the next recording is a new prompt again.
-        refiner.Reply = _ => VoiceRewriteResult.Prompt("Ny prompt.");
-        await model.StartAsync(); Assert.Equal("", model.Text); await model.StopAsync();
-        Assert.Null(refiner.Requests[^1].History); Assert.Equal(3, refiner.Requests[^1].QuestionsLeft);
+        // The dialogue is over: the next recording corrects the text (#572), and after Start over it is a new prompt again.
+        refiner.Reply = _ => VoiceRewriteResult.Prompt("Ta variant C.");
+        await model.StartAsync(); Assert.True(model.HasCorrection); Assert.Equal("Ta variant B.", model.Text); await model.StopAsync();
+        Assert.Equal("Ta variant B.", refiner.Requests[^1].Text); Assert.Equal("final", refiner.Requests[^1].Correction); Assert.Equal("Ta variant C.", model.Text);
+        model.Clear(); refiner.Reply = _ => VoiceRewriteResult.Prompt("Ny prompt.");
+        await model.StartAsync(); Assert.Equal("", model.Text); Assert.False(model.HasCorrection); await model.StopAsync();
+        Assert.Null(refiner.Requests[^1].History); Assert.Equal(3, refiner.Requests[^1].QuestionsLeft); Assert.Equal("", refiner.Requests[^1].Correction);
     }
     [Fact]
     public async Task TheDialogueStopsAfterThreeQuestionsAndKeepsTheLatestText()
@@ -419,5 +424,137 @@ public sealed class VoicePromptTests
         model.Text = "original, ändrad"; model.Answer = "Projektlistan"; await model.AnswerAsync();
         Assert.Equal("original, ändrad", refiner.Requests[1].Text);
         Assert.Equal("Klar prompt.", model.Text); Assert.False(model.HasCountdown); Assert.True(model.CanSend);
+    }
+
+    // Spoken correction (#572): with text in the box the next recording corrects it instead of replacing it.
+    private static async Task<VoicePromptViewModel> Corrected(Runtime runtime, Refiner refiner, VoicePromptOptions options,
+        Func<DateTimeOffset>? clock = null, VoiceRecipient? recipient = null)
+    {
+        var model = new VoicePromptViewModel(runtime, refiner, options, [recipient ?? Recipient()], clock: clock);
+        await model.StartAsync(); await model.StopAsync();
+        return model;
+    }
+    [Fact]
+    public async Task ARecordingWithTextInTheBoxIsACorrectionThatKeepsTheTextAndReachesTheRefiner()
+    {
+        var runtime = new Runtime(); var now = DateTimeOffset.UtcNow;
+        var refiner = new Refiner { Reply = r => VoiceRewriteResult.Prompt(r.IsCorrection ? "Öppna Program.cs." : "Öppna programmet.") };
+        await using var model = await Corrected(runtime, refiner, Options(rewrite: true), () => now);
+        Assert.Equal("Öppna programmet.", model.Text); Assert.Equal("original", model.Original);
+        Assert.Equal(Loc.Get("voice.correction.again"), model.AgainText);
+        runtime.Capture = new();
+        runtime.Transcriber.Response = (n, _) => Task.FromResult(n == 2 ? "nej, jag menade" : "nej, jag menade filen Program.cs");
+        await model.StartAsync();
+        Assert.True(model.IsListening); Assert.True(model.HasCorrection); Assert.Equal("Öppna programmet.", model.Text);
+        Assert.Equal(Loc.Get("voice.correction.listening"), model.Status); Assert.Equal(Loc.Format("voice.correction.line", "…"), model.CorrectionLine);
+        // The live preview goes to the correction line, never into the text.
+        now = now.AddSeconds(2); model.Tick();
+        Assert.Equal("nej, jag menade", model.CorrectionText); Assert.Equal("Öppna programmet.", model.Text);
+        await model.StopAsync();
+        var request = refiner.Requests[^1];
+        Assert.Equal("Öppna programmet.", request.Text); Assert.Equal("nej, jag menade filen Program.cs", request.Correction); Assert.True(request.IsCorrection);
+        Assert.Equal("codex", request.Agent); Assert.Equal("~/.codex-work", request.AccountDirectory);
+        Assert.Equal("Öppna Program.cs.", model.Text); Assert.False(model.HasCorrection); Assert.False(model.HasError); Assert.Equal("", model.Notice);
+        Assert.Equal(2, runtime.Creates); Assert.Equal(1, runtime.Capture.Stopped); Assert.Equal(1, runtime.TranscriberCreates);
+    }
+    [Fact]
+    public async Task OriginalRestoresTheTextFromBeforeTheCorrection()
+    {
+        var runtime = new Runtime(); var refiner = new Refiner { Reply = r => VoiceRewriteResult.Prompt(r.IsCorrection ? "efter" : "före") };
+        await using var model = await Corrected(runtime, refiner, Options(rewrite: true));
+        runtime.Capture = new(); await model.StartAsync(); await model.StopAsync();
+        Assert.Equal("efter", model.Text); Assert.Equal("före", model.Original); Assert.True(model.CanRestore);
+        model.Restore(); Assert.Equal("före", model.Text);
+    }
+    [Theory]
+    [InlineData("off")][InlineData("refiner")][InlineData("account")][InlineData("failure")]
+    public async Task WithoutTheAiCorrectionTheCorrectionIsAppendedWithAStatus(string reason)
+    {
+        var runtime = new Runtime(); var refiner = new Refiner(); var now = DateTimeOffset.UtcNow; var sent = 0;
+        var options = Options(auto: true, rewrite: reason != "off") with { AccountAvailable = reason != "account" };
+        if (reason == "failure") refiner.Reply = r => r.IsCorrection ? throw new VoiceRewriteException("voice.rewrite.failed") : VoiceRewriteResult.Prompt("original");
+        else refiner.Reply = _ => VoiceRewriteResult.Prompt("original");
+        var recipient = Recipient(send: (_, _) => { sent++; return Task.FromResult(true); });
+        await using var model = reason == "refiner"
+            ? new VoicePromptViewModel(runtime, null, options, [recipient], clock: () => now)
+            : new VoicePromptViewModel(runtime, refiner, options, [recipient], clock: () => now);
+        await model.StartAsync(); await model.StopAsync(); Assert.Equal("original", model.Text);
+        runtime.Capture = new(); runtime.Transcriber.Response = (_, _) => Task.FromResult(" menade filen Program.cs ");
+        var before = refiner.Requests.Count;
+        await model.StartAsync(); await model.StopAsync();
+        Assert.Equal("original\nmenade filen Program.cs", model.Text); Assert.Equal("original", model.Original);
+        Assert.Equal(Loc.Get("voice.correction.appended"), model.Status); Assert.False(model.HasCorrection); Assert.True(model.CanEdit);
+        Assert.Equal(reason == "failure" ? before + 1 : before, refiner.Requests.Count);
+        // An unapplied correction never sends itself.
+        Assert.False(model.HasCountdown); now = now.AddMinutes(1); model.Tick(); Assert.Equal(0, sent);
+        model.Restore(); Assert.Equal("original", model.Text);
+    }
+    [Fact]
+    public async Task AnEmptyBoxRecordsANewPromptAsBefore()
+    {
+        var runtime = new Runtime(); var refiner = new Refiner { Reply = _ => VoiceRewriteResult.Prompt("rättad") };
+        await using var model = new VoicePromptViewModel(runtime, refiner, Options(rewrite: true), [Recipient()]);
+        Assert.Equal(Loc.Get("voice.again"), model.AgainText);
+        await model.StartAsync(); Assert.False(model.HasCorrection); Assert.Equal(Loc.Get("voice.listening"), model.Status); await model.StopAsync();
+        Assert.Equal("", refiner.Request!.Correction); Assert.Equal("original", refiner.Request.Text); Assert.Equal("rättad", model.Text);
+        // Emptying the box by hand works like Start over.
+        model.Text = "  "; runtime.Capture = new(); await model.StartAsync();
+        Assert.False(model.HasCorrection); Assert.Equal("", model.Text); await model.StopAsync(); Assert.Equal("", refiner.Request!.Correction);
+    }
+    [Fact]
+    public async Task TheCountdownStopsDuringTheCorrectionAndStartsAgainOnceApplied()
+    {
+        var runtime = new Runtime(); var now = DateTimeOffset.UtcNow; var sent = new List<string>();
+        var refiner = new Refiner { Reply = r => VoiceRewriteResult.Prompt(r.IsCorrection ? "rättad text" : "text") };
+        await using var model = await Corrected(runtime, refiner, Options(auto: true, rewrite: true), () => now,
+            Recipient(send: (text, _) => { sent.Add(text); return Task.FromResult(true); }));
+        Assert.True(model.HasCountdown);
+        runtime.Capture = new(); await model.StartAsync();
+        Assert.True(model.HasCorrection); Assert.False(model.HasCountdown);
+        now = now.AddMinutes(1); model.Tick(); Assert.Empty(sent);
+        await model.StopAsync();
+        Assert.Equal("rättad text", model.Text); Assert.True(model.HasCountdown); Assert.Equal(VoiceAutoSubmitDelay.DefaultSeconds, model.Countdown);
+        now = now.AddSeconds(VoiceAutoSubmitDelay.DefaultSeconds); model.Tick(); await Task.Yield();
+        Assert.Equal(["rättad text"], sent);
+    }
+    [Fact]
+    public async Task APendingQuestionStillTakesTheRecordingAsItsAnswer()
+    {
+        var runtime = new Runtime();
+        var refiner = new Refiner { Reply = AskThen(VoiceRewriteResult.Prompt("Ändra filen."), VoiceRewriteResult.Ask("Vilken fil?"), VoiceRewriteResult.Prompt("Ändra Program.cs.")) };
+        await using var model = await Corrected(runtime, refiner, Asking());
+        Assert.Equal("Ändra filen.", model.Text);
+        // A correction that the agent asks about: the question waits, and the correction stays pending on its line.
+        runtime.Capture = new(); runtime.Transcriber.Response = (_, _) => Task.FromResult("nej, den andra filen");
+        await model.StartAsync(); await model.StopAsync();
+        Assert.True(model.HasQuestion); Assert.True(model.HasCorrection); Assert.Equal("Ändra filen.", model.Text);
+        runtime.Capture = new(); runtime.Transcriber.Response = (_, _) => Task.FromResult("Program.cs");
+        await model.StartAsync(); Assert.Equal(Loc.Get("voice.question.listening"), model.Status); await model.StopAsync();
+        var last = refiner.Requests[^1];
+        Assert.Equal("Ändra filen.", last.Text); Assert.Equal("nej, den andra filen", last.Correction);
+        Assert.Equal([new VoiceExchange("Vilken fil?", "Program.cs")], last.History!);
+        Assert.Equal("Ändra Program.cs.", model.Text); Assert.Equal("Ändra filen.", model.Original); Assert.False(model.HasQuestion); Assert.False(model.HasCorrection);
+    }
+    [Fact]
+    public async Task SkippingAQuestionAboutACorrectionKeepsItsWordsAtTheEnd()
+    {
+        var runtime = new Runtime();
+        var refiner = new Refiner { Reply = AskThen(VoiceRewriteResult.Prompt("Ändra filen."), VoiceRewriteResult.Ask("Vilken fil?")) };
+        await using var model = await Corrected(runtime, refiner, Asking());
+        runtime.Capture = new(); runtime.Transcriber.Response = (_, _) => Task.FromResult("den andra");
+        await model.StartAsync(); await model.StopAsync(); Assert.True(model.HasQuestion);
+        model.SkipQuestion();
+        Assert.Equal("Ändra filen.\nden andra", model.Text); Assert.Equal(Loc.Get("voice.correction.appended"), model.Status); Assert.False(model.HasCorrection);
+    }
+    [Fact]
+    public async Task StartOverEmptiesTheBoxAndEndsADialogue()
+    {
+        var refiner = new Refiner { Reply = _ => VoiceRewriteResult.Ask("Vilken fil?") };
+        await using var model = new VoicePromptViewModel(new Runtime(), refiner, Asking(), [Recipient()]);
+        Assert.False(model.CanClear);
+        await model.StartAsync(); await model.StopAsync(); Assert.True(model.HasQuestion); Assert.True(model.CanClear);
+        model.Clear();
+        Assert.Equal("", model.Text); Assert.Equal("", model.Original); Assert.False(model.HasQuestion); Assert.Empty(model.History);
+        Assert.False(model.CanClear); Assert.Equal(Loc.Get("voice.again"), model.AgainText);
     }
 }

@@ -218,6 +218,53 @@ else: print(answer)
         Assert.Contains("Do not ask any more questions.", lastInstruction);
     }
 
+    // Spoken correction (#572): the earlier prompt and the correction go on stdin with the instruction to apply it.
+    [LinuxTheory]
+    [InlineData("claude")]
+    [InlineData("codex")]
+    public async Task ACorrectionGoesOnStdinWithTheEarlierPromptNeverInArguments(string agent)
+    {
+        var refiner = Refiner("""
+import json, os, sys
+text = sys.stdin.read()
+with open(os.environ['VOICE_TEST_PROBE'], 'w') as f:
+    json.dump({'args': sys.argv[1:], 'text': text}, f)
+answer = 'Öppna Program.cs och kör testerna.'
+if '--output-last-message' in sys.argv:
+    with open(sys.argv[sys.argv.index('--output-last-message') + 1], 'w') as f: f.write(answer)
+else: print(answer)
+""");
+        const string context = "Tab: Atlas\nLast lines on the tab's screen:\nProgram.cs";
+        var request = new VoiceRewriteRequest("Öppna programmet och kör testerna.", agent, "Standard", "", "Ubuntu", context, Correction: "nej, jag menade filen Program.cs");
+        Assert.Equal("Öppna Program.cs och kör testerna.", (await refiner.RewriteAsync(request, CancellationToken.None)).Text);
+        using var probe = JsonDocument.Parse(File.ReadAllText(Probe));
+        var args = string.Join("\n", probe.RootElement.GetProperty("args").EnumerateArray().Select(e => e.GetString()));
+        var stdin = probe.RootElement.GetProperty("text").GetString()!;
+        Assert.DoesNotContain("jag menade", args); Assert.DoesNotContain("programmet", args);
+        var instruction = agent == "claude" ? args : stdin;
+        Assert.Contains("Apply the correction to the earlier instruction: change only what the correction concerns", instruction);
+        Assert.Contains("Return only the full corrected instruction.", instruction);
+        Assert.Contains("only to correct names, terms and references", instruction);
+        Assert.DoesNotContain("Dictated text to edit:", stdin);
+        var earlier = stdin.IndexOf("Earlier instruction to correct:\nÖppna programmet och kör testerna.");
+        var correction = stdin.IndexOf("Spoken correction to apply:\nnej, jag menade filen Program.cs");
+        Assert.True(stdin.IndexOf("<background>") < earlier && earlier < correction, stdin);
+
+        // Without a correction the request is the plain rewrite as before.
+        await refiner.RewriteAsync(request with { Correction = "" }, CancellationToken.None);
+        using var plain = JsonDocument.Parse(File.ReadAllText(Probe));
+        Assert.DoesNotContain("Spoken correction", plain.RootElement.GetProperty("text").GetString());
+        Assert.Contains("Dictated text to edit:", plain.RootElement.GetProperty("text").GetString());
+    }
+    [Fact]
+    public async Task AnInvalidCorrectionIsRejectedBeforeAnythingStarts()
+    {
+        var refiner = new VoicePromptRefiner(_ => throw new InvalidOperationException("must not start"));
+        foreach (var correction in new[] { "   ", new string('x', VoicePromptRefiner.CorrectionLimit + 1) })
+            Assert.Equal("voice.rewrite.invalid", (await Assert.ThrowsAsync<VoiceRewriteException>(() =>
+                refiner.RewriteAsync(new("text", "claude", "Standard", "", "Ubuntu", Correction: correction), CancellationToken.None))).MessageKey);
+    }
+
     [Fact]
     public async Task AnInvalidDialogueIsRejectedBeforeAnythingStarts()
     {

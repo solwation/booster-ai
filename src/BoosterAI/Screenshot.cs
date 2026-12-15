@@ -241,21 +241,21 @@ internal static class Screenshot
     }
 
     /// <summary>
-    /// The voice popup (#568, #573) with a neutral sample text: <c>review</c> (default, with the send countdown), <c>listening</c>,
-    /// or <c>question</c> with a fake clarifying question and a typed answer. The recipients are the config's first three AI tabs
+    /// The voice popup (#568, #572, #573) with a neutral sample text: <c>review</c> (default, with the send countdown), <c>listening</c>,
+    /// <c>question</c> with a fake clarifying question and a typed answer, or <c>correction</c> with a spoken correction being recorded. The recipients are the config's first three AI tabs
     /// with invented validity (a subtab as "Parent › Name"); no microphone, model, agent or tab is used, and Send does nothing.
     /// </summary>
     private static VoicePromptWindow SampleVoice(MainViewModel vm, string? section)
     {
-        if (section is not (null or "review" or "listening" or "question"))
-            throw new ArgumentException($"Unknown --section '{section}' for --window voice (review, listening or question)");
+        if (section is not (null or "review" or "listening" or "question" or "correction"))
+            throw new ArgumentException($"Unknown --section '{section}' for --window voice (review, listening, question or correction)");
         var recipients = vm.Tabs.Where(t => t.Llm.Length > 0 && t.Llm != Catalog.ShellOnly).Take(3).Select(t => new VoiceRecipient(
             $"{vm.Tabs.IndexOf(t) + 1}. {(t.Parent is { } parent ? $"{parent.Name} › {t.Name}" : t.Name)}", () => true,
             (_, _) => Task.FromResult(false), t.Llm, t.Model, (t.Parent ?? t).Color)).ToList();
         if (recipients.Count == 0) recipients.Add(new VoiceRecipient("Atlas", () => true, (_, _) => Task.FromResult(false), "claude", "", ""));
         var options = new VoicePromptOptions("", "Ubuntu", true, true, recipients[0].Agent, "standard", "", AutoSubmitSeconds: 4) with { AllowQuestions = true };
         var model = new VoicePromptViewModel(null, null, options, recipients, recipients[0]);
-        model.ShowSample(section == "listening", question: section == "question");
+        model.ShowSample(section == "listening", question: section == "question", correction: section == "correction");
         return new VoicePromptWindow(model) { Sample = true };
     }
 

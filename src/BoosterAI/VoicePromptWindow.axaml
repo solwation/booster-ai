@@ -26,6 +26,8 @@
       <TextBlock Text="{Binding Status}" FontWeight="SemiBold" AutomationProperties.LiveSetting="Polite" />
       <ProgressBar Value="{Binding Level}" Maximum="100" Height="6" IsVisible="{Binding IsListening}" AutomationProperties.Name="{local:T voice.level}" />
       <ProgressBar IsIndeterminate="True" Height="3" IsVisible="{Binding IsBusy}" />
+      <SelectableTextBlock x:Name="CorrectionText" Text="{Binding CorrectionLine}" IsVisible="{Binding HasCorrection}" Classes="muted" FontStyle="Italic"
+                           TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
     </StackPanel>
     <Border x:Name="QuestionPanel" Grid.Row="3" Classes="callout" IsVisible="{Binding HasQuestion}">
       <StackPanel Spacing="8">
@@ -45,7 +47,8 @@
     <WrapPanel Grid.Row="5">
       <CheckBox Content="{local:T voice.autoRewrite}" IsChecked="{Binding AutoRewrite}" Margin="0,0,14,0" />
       <Button Content="{local:T voice.rewrite}" Click="OnRewrite" IsEnabled="{Binding CanRewrite}" Margin="0,0,8,0" />
-      <Button Content="{local:T voice.original}" Click="OnRestore" IsEnabled="{Binding CanRestore}" />
+      <Button Content="{local:T voice.original}" Click="OnRestore" IsEnabled="{Binding CanRestore}" Margin="0,0,8,0" />
+      <Button x:Name="ClearButton" Content="{local:T voice.clear}" Click="OnClear" IsEnabled="{Binding CanClear}" ToolTip.Tip="{local:T voice.clear.hint}" />
     </WrapPanel>
     <StackPanel Grid.Row="6" Spacing="5">
       <TextBlock Text="{Binding Error}" IsVisible="{Binding HasError}" Classes="error" TextWrapping="Wrap" />

@@ -45,10 +45,13 @@ internal interface IVoiceRuntime
 /// The clarifying dialogue (#568): <paramref name="QuestionsLeft"/> is how many more questions the correction may ask (0: none),
 /// and <paramref name="History"/> holds the questions it asked earlier with the user's answers, oldest first. With either, the
 /// agent answers in the structured form that <see cref="VoicePromptRefiner.Parse"/> reads.
+/// A spoken correction (#572): with <paramref name="Correction"/>, <paramref name="Text"/> is the earlier prompt and the agent
+/// applies the correction to it, changing only what the correction concerns, and returns the full corrected prompt.
 /// </remarks>
 internal sealed record VoiceRewriteRequest(string Text, string Agent, string Model, string AccountDirectory, string WslDistro, string Context = "",
-    int QuestionsLeft = 0, IReadOnlyList<VoiceExchange>? History = null)
+    int QuestionsLeft = 0, IReadOnlyList<VoiceExchange>? History = null, string Correction = "")
 {
+    internal bool IsCorrection => Correction.Length > 0;
     internal bool IsDialogue => QuestionsLeft > 0 || History is { Count: > 0 };
 }
 
