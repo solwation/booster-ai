@@ -101,12 +101,9 @@ public sealed class ClipboardPasteTests : IDisposable
         var end = Environment.TickCount64 + (mirror is null ? 150 : 5000);
         while (Environment.TickCount64 < end)
         {
-            if (File.Exists(path))
-            {
-                foreach (var l in File.ReadAllLines(path).Where(l => l.StartsWith("keys ", StringComparison.Ordinal)))
+            if (ControlFileTaker.Take(path) is { } taken)
+                foreach (var l in taken.Where(l => l.StartsWith("keys ", StringComparison.Ordinal)))
                     keys.Append(Encoding.UTF8.GetString(Convert.FromBase64String(l[5..])));
-                File.Delete(path);
-            }
             // A model test owns its mirror: drain queued keys after taking the preceding control file,
             // without relying on the retry timer getting a thread within 150 ms (#545).
             if (mirror?.Flush() == true && !File.Exists(path)) return keys.ToString();

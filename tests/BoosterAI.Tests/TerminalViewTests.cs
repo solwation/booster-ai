@@ -156,10 +156,9 @@ public sealed class TerminalViewTests : IDisposable
         var end = Environment.TickCount64 + ms;
         while (Environment.TickCount64 < end)
         {
-            if (File.Exists(path))
+            if (ControlFileTaker.Take(path) is { } taken)
             {
-                lines.AddRange(File.ReadAllLines(path));
-                File.Delete(path);
+                lines.AddRange(taken);
                 if (complete?.Invoke(lines) == true) break;
             }
             Thread.Sleep(5);
@@ -521,10 +520,7 @@ public sealed class TerminalViewTests : IDisposable
     private static List<string> Take(TabSession session)
     {
         var path = Path.Combine(session.Directory, TabMirror.ControlFile("tab1"));
-        if (!File.Exists(path)) return [];
-        var lines = File.ReadAllLines(path).ToList();
-        File.Delete(path);
-        return lines;
+        return ControlFileTaker.Take(path) ?? [];
     }
 
     /// <summary>

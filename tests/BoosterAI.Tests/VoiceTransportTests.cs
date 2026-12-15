@@ -25,8 +25,7 @@ public sealed class VoiceTransportTests
         internal void WriteScreen(string stream) => File.WriteAllText(Screen, new MirrorHeader(stream, 0, 80, 24, false, null, 0).Format() + "\u001b[?2004hReady");
         internal string TakeKeys()
         {
-            if (!File.Exists(Input)) return "";
-            var lines = File.ReadAllLines(Input); File.Delete(Input);
+            var lines = ControlFileTaker.Take(Input); if (lines is null) return "";
             return string.Concat(lines.Where(l => l.StartsWith("keys ")).Select(l => Encoding.UTF8.GetString(Convert.FromBase64String(l[5..]))));
         }
         public void Dispose() { Vm.Dispose(); TestFolder.Delete(Root); }

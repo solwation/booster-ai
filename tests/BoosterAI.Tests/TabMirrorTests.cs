@@ -249,9 +249,8 @@ public sealed class TabMirrorTests(Xunit.Abstractions.ITestOutputHelper output) 
             {
                 try
                 {
-                    var text = File.ReadAllText(control);
-                    File.Delete(control);
-                    foreach (var line in text.Split('\n', StringSplitOptions.RemoveEmptyEntries))
+                    var text = ControlFileTaker.Take(control);
+                    foreach (var line in (text ?? []).Where(l => l.Length > 0))
                         taken.Append(Encoding.ASCII.GetString(Convert.FromBase64String(line[5..])));
                 }
                 // Gone (FileNotFoundException), or on Windows still open by the mirror that writes it (a sharing violation): read it
