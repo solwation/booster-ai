@@ -494,17 +494,23 @@
                           HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Margin="0,0,12,0" Opacity="{Binding RowOpacity}"
                           ToolTip.ToolTipOpening="OnStatusTipOpening" AutomationProperties.Name="{Binding AgentModelChoiceText}" AutomationProperties.HelpText="{local:T agentPicker.open}">
                     <ToolTip.Tip><ToolTip Classes="output"><local:StatusPeekView Part="Usage" /></ToolTip></ToolTip.Tip>
-                    <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto" ColumnSpacing="8">
+                    <!-- Icon, account pill, model (or the agent's name without one), warnings, chevron, as in the terminal pane's header (#570). The spacing
+                         is in margins, so a hidden pill or warning leaves no gap. -->
+                    <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto,Auto">
                       <local:AgentIcon Cli="{Binding Llm}" Width="16" Height="16" VerticalAlignment="Center" />
-                      <TextBlock Grid.Column="1" Text="{Binding AgentModelChoiceText}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-                      <Border Grid.Column="2" VerticalAlignment="Center" IsVisible="{Binding Llm, Converter={x:Static local:Converters.LlmMissing}}"
+                      <Border Grid.Column="1" Classes="account-pill" Margin="8,0,0,0" IsVisible="{Binding PeekHasAccount}" ToolTip.Tip="{Binding PeekAccountTip}">
+                        <TextBlock Classes="caption" Text="{Binding PeekAccountText}" />
+                      </Border>
+                      <TextBlock Grid.Column="2" Margin="8,0,0,0" Text="{Binding PeekModelText}" IsVisible="{Binding PeekHasModel}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                      <TextBlock Grid.Column="2" Margin="8,0,0,0" Text="{Binding PeekAgentName}" IsVisible="{Binding !PeekHasModel}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                      <Border Grid.Column="3" Margin="8,0,0,0" VerticalAlignment="Center" IsVisible="{Binding Llm, Converter={x:Static local:Converters.LlmMissing}}"
                               AutomationProperties.Name="{Binding Llm, Converter={x:Static local:Converters.LlmMissingName}}">
                         <Path Classes="missing" Data="{StaticResource WarningIcon}" />
                       </Border>
-                      <Border Grid.Column="3" VerticalAlignment="Center" IsVisible="{Binding SelectedAgentChoice.LimitWarn}" AutomationProperties.Name="{Binding SelectedAgentChoice.LimitName}">
+                      <Border Grid.Column="4" Margin="8,0,0,0" VerticalAlignment="Center" IsVisible="{Binding SelectedAgentChoice.LimitWarn}" AutomationProperties.Name="{Binding SelectedAgentChoice.LimitName}">
                         <Path Classes="missing" Width="11" Height="11" Data="{StaticResource WarningIcon}" />
                       </Border>
-                      <Path Grid.Column="4" Classes="agent-chevron" Data="M3,6 L8,11 L13,6" Width="9" Height="9" Stretch="Uniform" StrokeThickness="1.5" Stroke="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
+                      <Path Grid.Column="5" Margin="8,0,0,0" Classes="agent-chevron" Data="M3,6 L8,11 L13,6" Width="9" Height="9" Stretch="Uniform" StrokeThickness="1.5" Stroke="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
                     </Grid>
                   </Button>
 

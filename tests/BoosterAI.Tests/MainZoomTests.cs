@@ -418,13 +418,45 @@ public sealed class MainZoomWindowTests : IDisposable
             try
             {
                 var box = window.GetVisualDescendants().OfType<Button>().First(b => b.Classes.Contains("agent-model-choice") && b.IsEffectivelyVisible);
-                var label = box.GetVisualDescendants().OfType<TextBlock>().Single(t => t.Text == vm.Tabs[0].AgentModelChoiceText);
+                var label = box.GetVisualDescendants().OfType<TextBlock>().Single(t => t.Text == vm.Tabs[0].PeekModelText);
                 return (Name: Avalonia.Automation.AutomationProperties.GetName(box), Text: label.Text, Width: label.Bounds.Width);
             }
             finally { window.Close(); }
         });
         Assert.Contains("Privat", result.Name);
-        Assert.Contains("Privat", result.Text);
+        Assert.Equal("standard", result.Text); // the model; the account is its own pill (#570)
         Assert.True(result.Width > 24, $"combined choice has {result.Width} px for its label at {zoom} %");
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void TheMainRowShowsTheAccountPillOnlyWithAnAccountToShow(bool withAccounts)
+    {
+        // #570: icon, account pill, model like the pane header; no pill (and no gap) without a displayable account.
+        var result = UiSession.Run(() =>
+        {
+            Loc.Use("sv");
+            var vm = new MainViewModel(withAccounts
+                ? new AppConfig
+                {
+                    DefaultAccountNames = new() { ["claude"] = "Privat" },
+                    Accounts = [new AgentAccount { Id = "claude-work", Agent = "claude", Name = "Work", Directory = "~/.claude-work" }],
+                    Tabs = [new TabConfig { Name = "Atlas", Directory = "/srv/atlas", Enabled = true, Llm = "claude" }],
+                }
+                : new AppConfig { Tabs = [new TabConfig { Name = "Atlas", Directory = "/srv/atlas", Enabled = true, Llm = "claude" }] });
+            var window = new MainWindow(vm) { Width = 1100, Height = 560 };
+            window.Show();
+            Settle(window);
+            try
+            {
+                var box = window.GetVisualDescendants().OfType<Button>().First(b => b.Classes.Contains("agent-model-choice") && b.IsEffectivelyVisible);
+                var pill = box.GetVisualDescendants().OfType<Border>().Single(b => b.Classes.Contains("account-pill"));
+                return (Visible: pill.IsEffectivelyVisible, Text: pill.GetVisualDescendants().OfType<TextBlock>().Single().Text, Name: Avalonia.Automation.AutomationProperties.GetName(box));
+            }
+            finally { window.Close(); }
+        });
+        Assert.Equal(withAccounts, result.Visible);
+        if (withAccounts) { Assert.Equal("Privat", result.Text); Assert.Contains("Privat", result.Name); }
     }
 }

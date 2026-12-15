@@ -939,7 +939,7 @@ public class AccountLimitsTests
                         var closed = Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(main)
                             .OfType<Avalonia.Controls.Button>().Single(b => b.Classes.Contains("agent-model-choice"));
                         var warnIcon = Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(closed)
-                            .OfType<Avalonia.Controls.Border>().Single(b => Avalonia.Controls.Grid.GetColumn(b) == 3);
+                            .OfType<Avalonia.Controls.Border>().Single(b => Avalonia.Controls.Grid.GetColumn(b) == 4); // the limit warning (#570: the account pill took column 1)
                         return (panel.IsVisible, week.Value, week.Classes.Contains("warn"), warnIcon.IsVisible);
                     }
 
