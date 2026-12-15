@@ -1,31 +1,22 @@
-version: 0.105.0
-previous: v0.104.0
-sv: Snabbare röstinmatning, rättad AI-bearbetning och tydlig valfri modellinstallation med förlopp.
-en: Faster voice input, working AI refinement and clearer optional model setup with download progress.
-feature: 551
-title.sv: Styr väntetiden och se vilken flik som får rösttexten
-title.en: Set the delay and recognize the recipient of your voice prompt
-howto.sv: Välj 1–60 sekunder under Inställningar → Röst när automatisk sändning är på. Nedräkningen visas direkt på skicka-knappen. Mottagarlistan visar flikens färg, Agent-ikon och Modell. Talmodellen börjar laddas medan du spelar in och återanvänds vid Spela in igen. AI-rättning hittar nu också agenter installerade via NVM och visar begripligare fel.
-howto.en: Choose 1–60 seconds in Settings → Voice when automatic sending is enabled. The countdown appears on the send button. The recipient list shows each tab’s colour, Agent icon and model. The speech model starts loading during recording and is reused for Record again. AI refinement also finds NVM-installed agents and shows clearer errors.
-image.sv: releases/0.105.0/voice-review-sv.png
-image.en: releases/0.105.0/voice-review-en.png
+version: 0.106.0
+previous: v0.105.0
+sv: Förbrukningsrutorna uppdateras utan öppna agentflikar. Talmodellen värms upp före första inspelningen.
+en: Quotas refresh without open agent tabs. The speech model warms up before your first recording.
+feature: 556
+title.sv: Se aktuell förbrukning utan att starta en agent
+title.en: See fresh quotas without starting an agent
+howto.sv: BoosterAI läser kontostatus för Claude Code, Codex och AGY i bakgrunden vid start och ungefär var femte minut, även när huvudfönstret är dolt. Läsningen förbrukar inga modelltokens. Rutorna delar samma värden med Inställningar; håll musen över en ruta för avläsningstid och eventuell felorsak. Äldre CLI-versioner kan behöva uppdateras.
+howto.en: BoosterAI reads account status for Claude Code, Codex and AGY at startup and about every five minutes, even with the main window hidden. Reads spend no model tokens. The cards share values with Settings; hover for the reading time and any refresh error. Older CLI versions may need updating.
+image.sv: releases/0.106.0/quotas-sv.png
+image.en: releases/0.106.0/quotas-en.png
+docs: DETAILS.md#accounts-per-agent
+topic: account-quotas
+feature: 558
+title.sv: Ha talmodellen redo före första inspelningen
+title.en: Keep the speech model ready for your first recording
+howto.sv: Under Inställningar → Röst kan du låta den redan förberedda talmodellen värmas upp när BoosterAI startar. Modellen återanvänds mellan inspelningar och röstfönster. Uppvärmningen använder mer minne men startar ingen mikrofon och laddar inte ned något. Stäng av inställningen om du hellre vill frigöra minnet efter varje röstfönster.
+howto.en: In Settings → Voice, keep the already prepared speech model warm when BoosterAI starts. It is reused between recordings and voice popups. Warmup uses more memory but opens no microphone and downloads nothing. Turn it off to release the model after each voice popup.
+image.sv: releases/0.106.0/voice-warm-sv.png
+image.en: releases/0.106.0/voice-warm-en.png
 docs: DETAILS.md#voice-prompts
 topic: voice-prompts
-feature: 554
-title.sv: Följ röstinstallationen och fortsätt arbeta
-title.en: Follow voice setup and keep working
-howto.sv: Förbered röstmodellen under Inställningar → Röst. Där visas aktuellt steg, fil och procent när storleken är känd. Stäng inställningarna och arbetet fortsätter; öppna dem igen för samma förlopp. Avbryt med den separata knappen. Redan färdiga nedladdningar och beroenden återanvänds vid nytt försök.
-howto.en: Prepare the speech model in Settings → Voice. See the current stage, file and percentage when its size is known. Close Settings while preparation continues, then reopen to see the same job. Cancel with the separate button. Completed downloads and dependencies are reused on retry.
-image.sv: releases/0.105.0/voice-prepare-sv.png
-image.en: releases/0.105.0/voice-prepare-en.png
-docs: DETAILS.md#voice-prompts
-topic: voice-preparation
-feature: 555
-title.sv: Förbered röstinmatning redan vid installation
-title.en: Prepare voice input during installation
-howto.sv: Kryssa i Förbered röstinmatning nu på installationsguidens sista steg. Det är valfritt och använder cirka 670 MB på disk; WSL och Node.js behöver redan finnas. Du kan hoppa över röstförberedelsen utan att avbryta själva BoosterAI-installationen och fortsätta senare i Inställningar.
-howto.en: Select Prepare voice input now on the setup guide’s Install step. It is optional and uses about 670 MB on disk; WSL and Node.js must already be available. Skip voice preparation without cancelling the BoosterAI installation, then continue later in Settings.
-image.sv: releases/0.105.0/setup-voice-choice-sv.png
-image.en: releases/0.105.0/setup-voice-choice-en.png
-docs: DETAILS.md#voice-prompts
-topic: voice-setup

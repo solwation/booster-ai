@@ -1,6 +1,61 @@
 {
   "releases": [
     {
+      "version": "0.106.0",
+      "date": "2026-12-15",
+      "previous": "0.105.0",
+      "summary": {
+        "sv": "Förbrukningsrutorna uppdateras utan öppna agentflikar. Talmodellen värms upp före första inspelningen.",
+        "en": "Quotas refresh without open agent tabs. The speech model warms up before your first recording."
+      },
+      "features": [
+        {
+          "issue": 556,
+          "title": {
+            "sv": "Se aktuell förbrukning utan att starta en agent",
+            "en": "See fresh quotas without starting an agent"
+          },
+          "howto": {
+            "sv": "BoosterAI läser kontostatus för Claude Code, Codex och AGY i bakgrunden vid start och ungefär var femte minut, även när huvudfönstret är dolt. Läsningen förbrukar inga modelltokens. Rutorna delar samma värden med Inställningar; håll musen över en ruta för avläsningstid och eventuell felorsak. Äldre CLI-versioner kan behöva uppdateras.",
+            "en": "BoosterAI reads account status for Claude Code, Codex and AGY at startup and about every five minutes, even with the main window hidden. Reads spend no model tokens. The cards share values with Settings; hover for the reading time and any refresh error. Older CLI versions may need updating."
+          },
+          "docs": "DETAILS.md#accounts-per-agent",
+          "topic": "account-quotas",
+          "image": {
+            "sv": "releases/0.106.0/quotas-sv.png",
+            "en": "releases/0.106.0/quotas-en.png"
+          }
+        },
+        {
+          "issue": 558,
+          "title": {
+            "sv": "Ha talmodellen redo före första inspelningen",
+            "en": "Keep the speech model ready for your first recording"
+          },
+          "howto": {
+            "sv": "Under Inställningar → Röst kan du låta den redan förberedda talmodellen värmas upp när BoosterAI startar. Modellen återanvänds mellan inspelningar och röstfönster. Uppvärmningen använder mer minne men startar ingen mikrofon och laddar inte ned något. Stäng av inställningen om du hellre vill frigöra minnet efter varje röstfönster.",
+            "en": "In Settings → Voice, keep the already prepared speech model warm when BoosterAI starts. It is reused between recordings and voice popups. Warmup uses more memory but opens no microphone and downloads nothing. Turn it off to release the model after each voice popup."
+          },
+          "docs": "DETAILS.md#voice-prompts",
+          "topic": "voice-prompts",
+          "image": {
+            "sv": "releases/0.106.0/voice-warm-sv.png",
+            "en": "releases/0.106.0/voice-warm-en.png"
+          }
+        }
+      ],
+      "changes": [
+        "Warm prepared speech models at startup with a memory opt-out (#558)",
+        "Reuse an app-owned local speech model across voice dialogs (#558)",
+        "Clear account quotas when external settings change distribution (#556)",
+        "Complete quota refresh isolation, AGY scheduling and status evidence (#556)",
+        "Read AGY account quotas without a conversation (#556)",
+        "Refresh account quotas from safe status reads without agent tabs (#556)",
+        "Document automatic quota refresh and speech warmup (#556, #558)",
+        "Update Orchestra pin to v0.18.1 (#557)"
+      ]
+    },
+    {
       "version": "0.105.0",
       "date": "2026-12-14",
       "previous": "0.104.0",
