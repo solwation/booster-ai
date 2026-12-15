@@ -33,7 +33,9 @@ internal sealed class ResourceHistory
     internal IReadOnlyList<BoostPeriod> Boosts(DateTime now, TimeSpan span)
     {
         Trim(now);
-        return BoostPeriod.Clip(_boosts, now - span, now);
+        // Keep a real stop after the latest reading: clipping it to that reading would make
+        // the half-open interval incorrectly classify that final point as unboosted. Drawing clips its own bounds.
+        return BoostPeriod.Clip(_boosts, now - span, now, clipEnd: false);
     }
 
     public void Add(ResourceSample sample)

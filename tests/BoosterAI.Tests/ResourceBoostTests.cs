@@ -44,6 +44,22 @@ public sealed class ResourceBoostTests : IDisposable
     }
 
     [Fact]
+    public void AStopAfterTheLatestReadingDoesNotEraseThatReadingsConfirmedBoost()
+    {
+        var history = new ResourceHistory();
+        history.SetBoosted(true, Now.AddSeconds(-50));
+        history.SetBoosted(false, Now.AddSeconds(-1));
+        var measuredAt = Now.AddSeconds(-2);
+        var periods = history.Boosts(measuredAt, TimeSpan.FromMinutes(1));
+        var period = Assert.Single(periods);
+        Assert.Equal(Now.AddSeconds(-1), period.End);
+        Assert.True(period.Contains(measuredAt));
+        Assert.False(period.Contains(Now));
+        // The metadata keeps the actual stop; the drawn band still ends at the plot boundary.
+        Assert.Equal(measuredAt, Assert.Single(BoostPeriod.Clip(periods, Now.AddMinutes(-1), measuredAt)).End);
+    }
+
+    [Fact]
     public void PeriodsFollowWindowClippingRetentionAndTheHardCap()
     {
         var history = new ResourceHistory();

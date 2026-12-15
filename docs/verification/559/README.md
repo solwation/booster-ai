@@ -19,7 +19,7 @@ BOOSTERAI_BOOST_EVIDENCE=/tmp/booster-559-evidence setsid --wait dotnet test tes
 dotnet build src/BoosterAI -c Release --no-restore --nologo
 ```
 
-Verification: 179 focused tests passed, zero failures or skips. The application
+Verification: 180 focused tests passed, zero failures or skips. The application
 Release build passed with zero warnings and errors. The test project reports
 pre-existing analyzer warnings in unrelated files. Full Linux and Windows suites
 are the integration owner's gate.

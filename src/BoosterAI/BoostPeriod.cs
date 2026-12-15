@@ -8,9 +8,9 @@ public sealed record BoostPeriod(DateTime Start, DateTime? End)
 {
     public bool Contains(DateTime at) => at >= Start && (End is null || at < End);
 
-    internal static IReadOnlyList<BoostPeriod> Clip(IEnumerable<BoostPeriod> periods, DateTime start, DateTime end) =>
+    internal static IReadOnlyList<BoostPeriod> Clip(IEnumerable<BoostPeriod> periods, DateTime start, DateTime end, bool clipEnd = true) =>
         [.. periods.Where(p => p.Start < end && (p.End ?? end) > start && (p.End ?? end) > p.Start)
-            .Select(p => new BoostPeriod(p.Start < start ? start : p.Start, p.End is { } stop ? (stop > end ? end : stop) : null))];
+            .Select(p => new BoostPeriod(p.Start < start ? start : p.Start, p.End is { } stop ? (clipEnd && stop > end ? end : stop) : null))];
 
     internal static string Describe(IEnumerable<BoostPeriod> periods, DateTime start, DateTime end, bool showOngoing = false) =>
         string.Join(", ", Clip(periods, start, end).Select(p => ChartHover.Clock(p.Start) + "–" +
