@@ -81,12 +81,14 @@ public sealed class TabChannelUiTests : IDisposable
         var (vm, _, sub, session) = Setup();
         var sound = new CaptureSound();
         vm.Sound = sound;
-        var asked = Now - 3000;
+        // One clock reading: Now moves between reads, and the cancellation must name the question's exact time.
+        var now = Now;
+        var asked = now - 3000;
         // Known when read (older than the start of the reading), and one that is already withdrawn.
-        vm.ChannelNotifyAfter = Now - 2000;
+        vm.ChannelNotifyAfter = now - 2000;
         Write(session, sub, Question(asked, "old", "Old?", [], true));
-        Write(session, sub, Question(Now - 1500, "gone", "Gone?", [], true));
-        Write(session, sub, JsonSerializer.Serialize(new { v = 1, at = Now - 1000, kind = "question-cancelled", id = "gone", question_at = Now - 1500 }) + "\n");
+        Write(session, sub, Question(now - 1500, "gone", "Gone?", [], true));
+        Write(session, sub, JsonSerializer.Serialize(new { v = 1, at = now - 1000, kind = "question-cancelled", id = "gone", question_at = now - 1500 }) + "\n");
         Poll(vm, session, sub);
         Assert.Empty(sound.Played);
     }
