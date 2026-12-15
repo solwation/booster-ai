@@ -27,6 +27,8 @@ internal interface IVoiceRuntime
     IReadOnlyList<VoiceInputDevice> GetInputDevices();
     IVoiceCapture CreateCapture();
     IVoiceTranscriber CreateTranscriber(string wslDistro);
+    Task ConfigureWarmupAsync(string wslDistro, bool enabled) => Task.CompletedTask;
+    Task StopWarmupAsync() => Task.CompletedTask;
     Task PrepareAsync(string wslDistro, IProgress<string>? progress, CancellationToken cancellation);
     Task PrepareDetailedAsync(string wslDistro, IProgress<VoicePreparationProgress>? progress, CancellationToken cancellation) =>
         PrepareAsync(wslDistro, progress is null ? null : new VoiceProgressReporter<string>(text =>

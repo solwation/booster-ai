@@ -258,4 +258,36 @@ public sealed class VoiceAudioTests
         Assert.All(results, text => Assert.Equal("Hej", text));
         Assert.Equal(1, starts);
     }
+    [Fact]
+    public async Task UnpreparedRuntimeWarmupDoesNotExtractDownloadOrStartAProcess()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "booster-voice-unprepared-" + Guid.NewGuid().ToString("N"));
+        var runtime = new LocalVoiceRuntime(directory, _ => throw new Exception("must not start"));
+        try
+        {
+            await runtime.ConfigureWarmupAsync("test", true);
+            Assert.False(Directory.Exists(directory)); Assert.False(runtime.IsPrepared);
+        }
+        finally { await runtime.StopWarmupAsync(); if (Directory.Exists(directory)) Directory.Delete(directory, true); }
+    }
+    [LinuxFact]
+    public async Task ProcessThatDiesAfterWarmupIsRecreatedForTheFirstRecording()
+    {
+        var starts = 0;
+        await using var transcriber = new VoiceTranscriber(() =>
+        {
+            var info = new ProcessStartInfo("bash") { RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true };
+            info.ArgumentList.Add("-c");
+            info.ArgumentList.Add(++starts == 1
+                ? "printf '%s\\n' '{\"type\":\"ready\"}'; exit 0"
+                : "printf '%s\\n' '{\"type\":\"ready\"}'; while IFS= read -r line; do printf '%s\\n' '{\"type\":\"result\",\"text\":\"Recovered\"}'; done");
+            return info;
+        });
+        await transcriber.WarmAsync(default);
+        // The first short-lived shell has no child; let its exit notification reach Process.
+        await Task.Delay(100);
+        Assert.Equal("Recovered", await transcriber.TranscribeAsync(Enumerable.Repeat(.1f, 16000).ToArray(), default));
+        Assert.Equal(2, starts);
+    }
+
 }

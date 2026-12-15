@@ -10,6 +10,7 @@ internal sealed class LocalVoiceRuntime : IVoiceRuntime
     private static readonly SemaphoreSlim preparation = new(1, 1);
     internal string DirectoryPath { get; }
     private readonly Func<bool, ProcessStartInfo>? _startOverride;
+    private readonly VoiceModelHost _models;
     public string ModelName => "KB-Whisper base";
     public bool IsPrepared
     {
@@ -31,6 +32,11 @@ internal sealed class LocalVoiceRuntime : IVoiceRuntime
     {
         DirectoryPath = directory ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "BoosterAI", "voice", "v1");
         _startOverride = start;
+        _models = new VoiceModelHost(() => IsPrepared, distro =>
+        {
+            Extract();
+            return new VoiceTranscriber(() => StartInfo(distro, false));
+        });
     }
     public IReadOnlyList<VoiceInputDevice> GetInputDevices() => OperatingSystem.IsWindows()
         ? VoiceAudioWindows.Devices() : VoiceAudioLinux.Devices();
@@ -38,9 +44,10 @@ internal sealed class LocalVoiceRuntime : IVoiceRuntime
     public IVoiceTranscriber CreateTranscriber(string wslDistro)
     {
         if (!IsPrepared) throw Error("voice.error.prepare");
-        Extract();
-        return new VoiceTranscriber(() => StartInfo(wslDistro, false));
+        return _models.Lease(wslDistro);
     }
+    public Task ConfigureWarmupAsync(string wslDistro, bool enabled) => _models.ConfigureAsync(wslDistro, enabled);
+    public Task StopWarmupAsync() => _models.StopAsync();
     public Task PrepareAsync(string wslDistro, IProgress<string>? progress, CancellationToken cancellation) =>
         PrepareDetailedAsync(wslDistro, progress is null ? null : new VoiceProgressReporter<VoicePreparationProgress>(value =>
             progress.Report(value.StatusText)), cancellation);
@@ -51,6 +58,8 @@ internal sealed class LocalVoiceRuntime : IVoiceRuntime
         await preparation.WaitAsync(cancellation).ConfigureAwait(false);
         try
         {
+            await _models.SuspendAsync().ConfigureAwait(false);
+            cancellation.ThrowIfCancellationRequested();
             Directory.CreateDirectory(DirectoryPath);
             File.Delete(Path.Combine(DirectoryPath, "prepared"));
             Extract();
@@ -79,7 +88,7 @@ internal sealed class LocalVoiceRuntime : IVoiceRuntime
             catch (System.ComponentModel.Win32Exception) { throw Error("voice.error.node"); }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { throw Error("voice.error.prepareFailed"); }
-        finally { preparation.Release(); }
+        finally { preparation.Release(); _models.Resume(); }
     }
     internal void Extract()
     {

@@ -25,6 +25,7 @@ internal sealed class VoiceTranscriber(Func<ProcessStartInfo> startInfo) : IVoic
         {
             ObjectDisposedException.ThrowIf(disposed, this);
             request.CancelAfter(TimeSpan.FromMinutes(3));
+            if (process is not null && !process.IsRunning) await ResetAsync().ConfigureAwait(false);
             if (process is null)
             {
                 process = new VoiceTranscriberProcess(startInfo());
@@ -76,6 +77,7 @@ internal sealed class VoiceTranscriberProcess(ProcessStartInfo startInfo) : IAsy
 {
     private Process? process;
     private Task? stderr;
+    internal bool IsRunning => process is { HasExited: false };
     internal Task StartAsync(CancellationToken cancellation)
     {
         cancellation.ThrowIfCancellationRequested();
