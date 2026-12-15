@@ -3773,7 +3773,7 @@ public sealed class UpdateViewModel : Observable
     private AppVersion? _laterVersion;
     private DateTime? _laterUtc;
     private bool _active;
-    private bool _visible, _checking, _canInstall, _stalled;
+    private bool _visible, _checking, _preparing, _canInstall, _stalled;
     private UpdateBarPhase _phase = UpdateBarPhase.Offer;
     private string _text = "", _progressText = "";
     private double? _percent;
@@ -3927,20 +3927,41 @@ public sealed class UpdateViewModel : Observable
         if (_timer is not null && UpdateLogic.IsDue(_cfg.LastUpdateCheck, DateTime.UtcNow)) _ = CheckAsync();
     }
 
-    private async Task CheckAsync()
+    /// <summary>How the latest release is fetched; tests replace it, the default asks GitHub through <see cref="UpdateClient"/>.</summary>
+    internal Func<CancellationToken, Task<ReleaseInfo?>>? LatestSource { get; set; }
+
+    /// <summary>How long Install waits for its last check before it installs the offered release.</summary>
+    internal TimeSpan LastCheckTimeout { get; set; } = TimeSpan.FromSeconds(5);
+
+    private Task<ReleaseInfo?> FetchLatestAsync(CancellationToken ct)
     {
-        // A restart that kept the old version may still learn the release, so Try again can show.
-        if (_checking || IsBusy || (IsVisible && !(_phase == UpdateBarPhase.NotApplied && _release is null))) return;
+        if (LatestSource is { } source) return source(ct);
+        _client ??= new UpdateClient(UpdateClient.CreateHttp());
+        var client = _client;
+        return Task.Run(() => client.LatestAsync(ct));
+    }
+
+    /// <summary>Whether a check may run now: never while an update runs; while a plain offer shows it only looks for a newer release.</summary>
+    private bool MayCheck =>
+        !_preparing && !IsBusy && (!IsVisible || (_phase == UpdateBarPhase.Offer && _release is not null)
+            // A restart that kept the old version may still learn the release, so Try again can show.
+            || (_phase == UpdateBarPhase.NotApplied && _release is null));
+
+    internal async Task CheckAsync()
+    {
+        if (_checking || !MayCheck) return;
         _checking = true;
         try
         {
-            _client ??= new UpdateClient(UpdateClient.CreateHttp());
-            var client = _client;
-            var latest = await Task.Run(() => client.LatestAsync());
+            var latest = await FetchLatestAsync(CancellationToken.None);
             // A failed request is retried at the next tick or activation, not counted as a check.
             if (latest is null) return;
             _cfg.LastUpdateCheck = DateTime.UtcNow;
             _save();
+            // The state may have moved on while the request ran: an update started, or the bar changed.
+            if (!MayCheck) return;
+            // A shown offer is only replaced by a newer release; the same or an older one changes nothing.
+            if (IsVisible && _release is { } shown && latest.Version.CompareTo(shown.Version) <= 0) return;
             if (_cfg.CheckForUpdates && UpdateLogic.ShouldOffer(latest, UpdateLogic.Current, _cfg.SkippedVersion)
                 && !UpdateLogic.IsSnoozed(latest.Version, _laterVersion, _laterUtc, DateTime.UtcNow))
                 Offer(latest, _steps.IsInstalledCopy);
@@ -3952,20 +3973,48 @@ public sealed class UpdateViewModel : Observable
     /// <summary>Shows <paramref name="release"/>; after a restart that kept the old version the notice stays, now with Try again.</summary>
     internal void Offer(ReleaseInfo release, bool installedCopy)
     {
-        _release = release;
-        _asset = UpdateLogic.SelectAsset(release.Assets, release.Version, UpdateLogic.RuntimeId(_windows, RuntimeInformation.OSArchitecture));
-        CanInstall = installedCopy && _asset is not null;
+        SetRelease(release, installedCopy);
         if (_phase != UpdateBarPhase.NotApplied)
         {
             SetPhase(UpdateBarPhase.Offer);
             Text = Loc.Format(CanInstall ? "update.available" : "update.manual", release.Version);
         }
+        RaiseButtons();
+        IsVisible = true;
+    }
+
+    /// <summary>Makes <paramref name="release"/> the one Install, the summary, the link and Show more point at, without touching the phase.</summary>
+    private void SetRelease(ReleaseInfo release, bool installedCopy)
+    {
+        _release = release;
+        _asset = UpdateLogic.SelectAsset(release.Assets, release.Version, UpdateLogic.RuntimeId(_windows, RuntimeInformation.OSArchitecture));
+        CanInstall = installedCopy && _asset is not null;
         Raise(nameof(PageUrl));
         Raise(nameof(InstallTip));
         Raise(nameof(Summary));
         Raise(nameof(MoreUrl));
-        RaiseButtons();
-        IsVisible = true;
+        Raise(nameof(MoreRange));
+        Raise(nameof(OfferedRelease));
+    }
+
+    /// <summary>
+    /// The last quick check before Install downloads (#565): when GitHub has a newer installable release than the
+    /// offered one, that one is installed instead. A failure or timeout keeps the offered release.
+    /// </summary>
+    private async Task RefreshBeforeInstallAsync()
+    {
+        try
+        {
+            using var cts = new CancellationTokenSource(LastCheckTimeout);
+            var latest = await FetchLatestAsync(cts.Token);
+            if (latest is null || _release is not { } shown || latest.Version.CompareTo(shown.Version) <= 0) return;
+            if (!UpdateLogic.ShouldOffer(latest, UpdateLogic.Current, null)) return;
+            var asset = UpdateLogic.SelectAsset(latest.Assets, latest.Version, UpdateLogic.RuntimeId(_windows, RuntimeInformation.OSArchitecture));
+            if (asset is null) return;
+            SetRelease(latest, _steps.IsInstalledCopy);
+            if (_phase == UpdateBarPhase.Offer) Text = Loc.Format("update.available", latest.Version);
+        }
+        catch (Exception) { /* the offered release is installed as before */ }
     }
 
     private static ReleaseInfo FakeRelease(string version, bool plain)
@@ -4104,7 +4153,11 @@ public sealed class UpdateViewModel : Observable
     /// </summary>
     internal async Task<bool> InstallAsync(Action? beforeLaunch)
     {
-        if (!MayInstall() || IsBusy || !CanInstall || _release is not { } release || _asset is not { } asset || !_steps.IsInstalledCopy) return false;
+        if (!MayInstall() || _preparing || IsBusy || !CanInstall || _release is null || _asset is null || !_steps.IsInstalledCopy) return false;
+        _preparing = true;
+        try { await RefreshBeforeInstallAsync(); }
+        finally { _preparing = false; }
+        if (!CanInstall || _release is not { } release || _asset is not { } asset) return false;
         BeginInstall(release);
         var ui = SynchronizationContext.Current;
         var marshal = Marshal ?? (ui is null ? a => a() : a => ui.Post(_ => a(), null));
