@@ -4,7 +4,7 @@
 
 Start your projects together and run AI agents in a shared workspace on Windows or Linux. BoosterAI supports Claude Code, Codex, AGY, Aider, Open Interpreter and OpenHands.
 
-🎬 **Intro video:** **[Watch the 43-second tour](https://solwation.github.io/booster-ai/)** ([WebM](docs/intro.webm))<br>
+🎬 **Intro video:** **[Watch the 37-second tour](https://solwation.github.io/booster-ai/)** ([WebM](docs/intro.webm))<br>
 🌐 **Website & Interactive Previews:** **[Browse screenshots](https://solwation.github.io/booster-ai/#screenshots)**<br>
 📦 **Download:** **[Latest Release (Windows & Linux)](https://github.com/solwation/booster-ai/releases/latest)**  
 ✨ **What's new:** **[Release history with screenshots](https://solwation.github.io/booster-ai/releases.html)**
