@@ -333,7 +333,7 @@
   "terminal.waiting": "Getting the tab's screen …",
   "terminal.loading.starting": "Starting tab …",
   "terminal.loading.restarting": "Restarting tab …",
-  "terminal.loading.updating": "Updating agent …",
+  "terminal.loading.updating": "Updating agent … {0} – at most {1} min",
   "terminal.question.indicator.one": "There is a question",
   "terminal.question.indicator.other": "There are {0} questions",
   "terminal.question.indicator.tip": "Click to view and answer the question",

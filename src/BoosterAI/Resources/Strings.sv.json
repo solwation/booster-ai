@@ -333,7 +333,7 @@
   "terminal.waiting": "Hämtar flikens skärm …",
   "terminal.loading.starting": "Startar fliken …",
   "terminal.loading.restarting": "Startar om fliken …",
-  "terminal.loading.updating": "Uppdaterar agenten …",
+  "terminal.loading.updating": "Uppdaterar agenten … {0} – högst {1} min",
   "terminal.question.indicator.one": "Det finns en fråga",
   "terminal.question.indicator.other": "Det finns {0} frågor",
   "terminal.question.indicator.tip": "Klicka för att visa och besvara frågan",

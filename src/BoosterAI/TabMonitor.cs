@@ -171,6 +171,13 @@ public static class TabStatus
     /// <summary>tab-lib.sh's bs_update: how long it waits for another tab's update (flock -w) and how long an update may run (bs_up_limit).</summary>
     public const int UpdateLockSeconds = 45, UpdateLimitSeconds = 300;
 
+    /// <summary>
+    /// The longest a tab's update-start can honestly stay open (#586): the wait for another tab's update, the update with timeout's
+    /// kill grace (bs_up_kill), and a margin for the version and registry checks around it. Past it the tab is no longer shown as
+    /// updating; a restart waiting for the update gives up (<see cref="TabViewModel.RestartUpdateLimit"/>).
+    /// </summary>
+    public static readonly TimeSpan UpdateDeadline = TimeSpan.FromSeconds(UpdateLockSeconds + UpdateLimitSeconds + 60);
+
     /// <summary>How long terminal output can be quiet before a live CLI without hooks (codex, agy, ...) is shown as idle (#421).</summary>
     public static readonly TimeSpan OutputIdleTimeout = TimeSpan.FromSeconds(15);
 
@@ -1083,10 +1090,12 @@ bs_shell() {
 # for it (TabStatus.UpdateLockSeconds, UpdateLimitSeconds), and a restart is never queued before the CLI has started.
 bs_up_dir="$HOME/.local/share/BoosterAI/cli-update"
 bs_up_every=21600
-# Seconds a registry query and an update may take.
+# Seconds a registry query and an update may take, and how long timeout waits after its TERM before it kills the command's
+# whole process group (#586: an updater that ignores TERM must not keep the tab on "Updating agent" past the limit).
 bs_up_net=20
 bs_up_limit=300
-bs_up_ver() { "$@" --version </dev/null 2>/dev/null | grep -oE '[0-9]+(\.[0-9]+)+([-+][0-9A-Za-z.]+)?' | head -n 1; }
+bs_up_kill=10
+bs_up_ver() { timeout -k 2 10 "$@" --version </dev/null 2>/dev/null | grep -oE '[0-9]+(\.[0-9]+)+([-+][0-9A-Za-z.]+)?' | head -n 1; }
 # A stamp more than bs_up_skew seconds ahead of the clock means the clock was reset, so a check is due; a smaller lead is
 # WSL stepping its clock back a few seconds (#190, #229) and keeps the stamp fresh. The wall clock on purpose (#280): the
 # stamp is shared by all tabs and outlives a reboot, and a step of a few seconds hardly matters against hours.
@@ -1097,9 +1106,9 @@ bs_up_due() {
   n=$(date +%s)
   [ $((n - t)) -ge "$bs_up_every" ] || [ "$t" -gt $((n + bs_up_skew)) ]
 }
-# The reason a command failed: timeout's 124, or the last line it logged.
+# The reason a command failed: timeout's 124 (or 137 after its KILL), or the last line it logged.
 bs_up_why() {
-  if [ "$1" = 124 ]; then echo "timed out"; return; fi
+  case $1 in 124|137) echo "timed out"; return ;; esac
   local l
   l=$(grep -v '^[[:space:]]*$' "$2" 2>/dev/null | tail -n 1 | tr -s ' \t' ' ')
   echo "${l:0:120}" | grep . || echo "exit code $1"
@@ -1141,9 +1150,9 @@ bs_update() (
     # codex installed with npm: compare with the registry and install only a newer version. Everything else uses the
     # CLI's own updater, which checks first (claude update also handles package-manager installs).
     root=
-    [ "$cli" != codex ] || ! command -v npm >/dev/null 2>&1 || root=$(timeout 10 npm root -g 2>/dev/null </dev/null) || root=
+    [ "$cli" != codex ] || ! command -v npm >/dev/null 2>&1 || root=$(timeout -k "$bs_up_kill" 10 npm root -g 2>/dev/null </dev/null) || root=
     if [ -n "$root" ] && [[ $(readlink -f "$exe") == "$root"/* ]]; then
-      latest=$(timeout "$bs_up_net" npm view @openai/codex version 2>>"$log" </dev/null)
+      latest=$(timeout -k "$bs_up_kill" "$bs_up_net" npm view @openai/codex version 2>>"$log" </dev/null)
       rc=$?
       if [ $rc != 0 ] || [ -z "$latest" ]; then echo "skipped: npm view @openai/codex failed ($(bs_up_why $rc "$log"))"; exit 0; fi
       if [ -n "$cur" ] && [ "$(printf '%s\n%s\n' "$cur" "$latest" | sort -V | tail -n 1)" = "$cur" ]; then echo "up to date"; exit 0; fi
@@ -1154,7 +1163,7 @@ bs_update() (
       set -- "$exe" update
     fi
   fi
-  timeout "$bs_up_limit" "$@" </dev/null >>"$log" 2>&1 &
+  timeout -k "$bs_up_kill" "$bs_up_limit" "$@" </dev/null >>"$log" 2>&1 &
   pid=$!
   wait "$pid"
   rc=$?

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Diagnostics;
 
 namespace BoosterAI;
@@ -409,12 +410,29 @@ public sealed class TerminalViewModel : Observable, IDisposable
     /// <summary>The status message under the BoosterAI logo while the tab starts, restarts, updates or fetches its screen (#412).</summary>
     public string LoadingText =>
         _sampleLoading == "restarting" || Tab is { Restarting: true } or { RestartQueued: true } || (_graceUntil is not null && _graceRestarting)
-            ? Loc.Get(Tab is { IsUpdatingCli: true } ? "terminal.loading.updating" : "terminal.loading.restarting")
-        : _sampleLoading == "updating" || Tab is { IsUpdatingCli: true }
-            ? Loc.Get("terminal.loading.updating")
+            ? UpdatingText() ?? Loc.Get("terminal.loading.restarting")
+        : _sampleLoading == "updating" ? UpdatingText(SampleUpdateElapsed)!
+        : UpdatingText() is { } updating ? updating
         : _sampleLoading == "starting" || Tab is { IsStarting: true } || _graceUntil is not null
             ? Loc.Get("terminal.loading.starting")
         : Loc.Get("terminal.waiting");
+    /// <summary>The invented time the updating splash of a screenshot shows (--fake-terminal-view updating).</summary>
+    private static readonly TimeSpan SampleUpdateElapsed = TimeSpan.FromSeconds(67);
+
+    /// <summary>
+    /// "Updating agent … 1:07 – at most 7 min" while the tab's shell updates its CLI (#586): the time it has taken, so a slow
+    /// download is told from a hang, and the limit after which the installed version starts anyway. Null: no update runs.
+    /// </summary>
+    private string? UpdatingText(TimeSpan? sample = null) =>
+        (sample ?? Tab?.UpdateElapsed(DateTime.UtcNow)) is { } elapsed
+            ? Loc.Format("terminal.loading.updating", FormatElapsed(elapsed), (int)Math.Ceiling(TabStatus.UpdateDeadline.TotalMinutes))
+            : null;
+
+    internal static string FormatElapsed(TimeSpan elapsed) =>
+        ((int)elapsed.TotalMinutes).ToString(CultureInfo.InvariantCulture) + ":" + elapsed.Seconds.ToString("00", CultureInfo.InvariantCulture);
+
+    private string? _shownLoadingText;
+
     /// <summary>The view looked and the tab has no mirror (suppressed while starting/restarting so the error never flashes, #412).</summary>
     public bool NoMirror => _looked && !HasMirror && !IsLoading;
     private bool _looked;
@@ -612,6 +630,12 @@ public sealed class TerminalViewModel : Observable, IDisposable
             RaiseLoadingState();
         }
         if (PasteNotice is not null && now - _noticeSince >= NoticeTime.TotalMilliseconds) ShowNotice(null);
+        // The updating splash counts its seconds (#586) without an event of its own.
+        if (IsLoading && LoadingText is var text && text != _shownLoadingText)
+        {
+            _shownLoadingText = text;
+            Raise(nameof(LoadingText));
+        }
         var version = Emulator.Version;
         var lookEvery = IsLoading || _mirror is not null && _mirrorMissingSince is not null ? FastLookInterval : LookInterval;
         if (now - _lastLook >= lookEvery.TotalMilliseconds)

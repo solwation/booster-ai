@@ -102,6 +102,7 @@ public class CliUpdateTests
                     [ "$1" = --version ] && { echo "$(cat {{Root}}/{{cli}}) ({{cli}})"; exit 0; }
                     echo "{{cli}} $*" >> {{Calls}}
                     [ -f {{Root}}/{{cli}}-sleep ] && sleep 5
+                    [ -f {{Root}}/{{cli}}-hang ] && { trap '' TERM; sleep 30; }
                     [ -f {{Root}}/{{cli}}-fail ] && { echo "Error: permission denied" >&2; exit 1; }
                     [ ! -f {{Root}}/{{cli}}-latest ] || cp {{Root}}/{{cli}}-latest {{Root}}/{{cli}}
                     """);
@@ -244,6 +245,22 @@ public class CliUpdateTests
         Assert.Equal("started", lines[1]);
         // A failure is not retried on every start either.
         Assert.True(File.Exists(Path.Combine(f.StateDir, cli + ".checked")));
+    }
+
+    [Fact]
+    public void AnUpdateThatIgnoresTermIsKilledAndTheInstalledVersionStarts()
+    {
+        // #586: timeout's TERM alone left an updater that ignores it running, and the tab on "Updating agent", for good.
+        if (!CanRunBash) return;
+        using var f = new Fakes();
+        f.Set("claude-hang", "");
+        var watch = Stopwatch.StartNew();
+        var (output, code) = f.Run("bs_up_limit=1 && bs_up_kill=1 && bs_update claude && echo started");
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(15), $"took {watch.Elapsed}");
+        Assert.Equal(0, code);
+        Assert.Equal("BoosterAI: checking for a newer claude 2.1.312... skipped: claude update failed (timed out)\nstarted\n", output);
+        // The update's end is logged, so BoosterAI stops showing the tab as updating.
+        Assert.Equal(["update-start cli=claude", "update-end"], Events(f));
     }
 
     /// <summary>The events the lib logged in tab1.log, without their times.</summary>

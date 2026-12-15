@@ -723,7 +723,7 @@ public sealed partial class TabViewModel : Observable
     /// How long a restart waits while the tab updates its CLI first (#364): bs_update's wait for another tab's update and the
     /// update itself, plus a margin for its version checks. Counted from the poll that first sees the update, not the request.
     /// </summary>
-    internal static readonly TimeSpan RestartUpdateLimit = TimeSpan.FromSeconds(TabStatus.UpdateLockSeconds + TabStatus.UpdateLimitSeconds + 60);
+    internal static readonly TimeSpan RestartUpdateLimit = TabStatus.UpdateDeadline;
 
     private DateTime? _restartingSince;
     private DateTime? _restartUpdateSeen;
@@ -799,8 +799,23 @@ public sealed partial class TabViewModel : Observable
         Restarting && log.CliStartAt == _restartBaseline || _restartQueued && log.CliStartAt == _restartQueuedBaseline;
     /// <summary>The tab is starting up (before its shell or CLI has logged cli-start) (#412).</summary>
     internal bool IsStarting => _state == TabState.Starting || BeforeCli(_inputLog);
-    /// <summary>The tab's shell is currently running an automatic CLI update before starting the agent (#412).</summary>
-    internal bool IsUpdatingCli => _inputLog?.UpdatingSince is not null;
+    /// <summary>
+    /// The tab's shell is currently running an automatic CLI update before starting the agent (#412): its update-start is not yet
+    /// followed by update-end, the CLI's start or exit, or the shell's exit, the shell is not gone (an earlier CLI's exit is not the
+    /// end: an in-place restart updates after it, <see cref="CheckRestart"/>), and the update has not outlived
+    /// <see cref="TabStatus.UpdateDeadline"/> (#586: a lost update-end never keeps the tab on "Updating agent" for good).
+    /// </summary>
+    internal bool IsUpdatingCli => UpdatingAt(DateTime.UtcNow);
+    internal bool UpdatingAt(DateTime nowUtc) => _inputLog?.UpdatingSince is not null && _updateSeen is { } seen
+        && _state is not (TabState.Closed or TabState.Lost)
+        && nowUtc - seen < TabStatus.UpdateDeadline;
+    /// <summary>How long the running CLI update has been seen (#586: the loading splash shows it), or null when none runs.</summary>
+    internal TimeSpan? UpdateElapsed(DateTime nowUtc) =>
+        UpdatingAt(nowUtc) && _updateSeen is { } seen ? nowUtc - seen < TimeSpan.Zero ? TimeSpan.Zero : nowUtc - seen : null;
+    // The poll that first saw the current update-start, on this machine's clock (the log's time is the tab's Linux clock, #190),
+    // like the restart verdict's _restartUpdateSeen.
+    private DateTime? _updateSeen;
+    private long? _updateSeenFor;
     /// <summary>The tab reached a stopped/failed state where no mirror is expected unless a restart is under way (#412).</summary>
     internal bool IsTerminalFailure => _state is TabState.CliExited or TabState.CliMissing or TabState.Closed or TabState.Lost or TabState.Denied or TabState.NotStarted;
     internal bool IsShellLost => _state == TabState.Lost;
@@ -876,15 +891,21 @@ public sealed partial class TabViewModel : Observable
     private string ContinueText(string withCommand, string without) =>
         ContinueCommandLabel is { } command ? Loc.Format(withCommand, Name, command) : Loc.Format(without, Name);
 
-    internal void RefreshInputState(TabLog? log, DateTime? lastOutput)
+    internal void RefreshInputState(TabLog? log, DateTime? lastOutput, DateTime? nowUtc = null)
     {
+        var now = nowUtc ?? DateTime.UtcNow;
         var wasStarting = IsStarting;
-        var wasUpdating = IsUpdatingCli;
+        var wasUpdating = UpdatingAt(now);
         var wasQueued = _restartQueued;
         _inputLog = log;
+        if (log?.UpdatingSince != _updateSeenFor)
+        {
+            _updateSeenFor = log?.UpdatingSince;
+            _updateSeen = _updateSeenFor is null ? null : now;
+        }
         if (_restartQueued && log?.CliStartAt is { } started && started != _restartQueuedBaseline) _restartQueued = false;
         _lastInputOutput = lastOutput;
-        if (wasStarting != IsStarting || wasUpdating != IsUpdatingCli) Raise(nameof(IsStarting));
+        if (wasStarting != IsStarting || wasUpdating != UpdatingAt(now)) Raise(nameof(IsStarting));
         if (wasQueued != _restartQueued) Raise(nameof(Restarting));
         RaiseRestart();
     }
