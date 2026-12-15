@@ -29,6 +29,7 @@ internal sealed class VoicePromptViewModel : Observable, IAsyncDisposable
     private IVoiceTranscriber? _transcriber;
     private int _generation;
     private readonly SemaphoreSlim _starts = new(1, 1);
+    private Task? _dispose;
     private bool _disposed, _sendAttempted, _autoCancelled;
     private DateTimeOffset? _deadline;
     private string _text = "", _original = "", _error = "";
@@ -156,7 +157,7 @@ internal sealed class VoicePromptViewModel : Observable, IAsyncDisposable
         // Decided from the state the user saw when pressing: a start that interrupts busy work records a new prompt.
         var correctable = State == VoicePromptState.Ready && WillCorrect;
         var generation = ++_generation;
-        _run?.Cancel.Cancel(); _run?.PreviewCancel.Cancel();
+        Cancel(_run);
         await _starts.WaitAsync();
         try
         {
@@ -464,20 +465,38 @@ internal sealed class VoicePromptViewModel : Observable, IAsyncDisposable
     {
         if (run.Capture is { } capture) { run.Capture = null; try { await capture.DisposeAsync(); } catch { } }
     }
+    private static void Cancel(Run? run)
+    {
+        if (run is null) return;
+        try { run.Cancel.Cancel(); } catch (ObjectDisposedException) { }
+        try { run.PreviewCancel.Cancel(); } catch (ObjectDisposedException) { }
+    }
     private async Task EndRunAsync()
     {
         if (_run is not { } run) return;
-        _run = null; run.Cancel.Cancel(); run.PreviewCancel.Cancel();
+        _run = null; Cancel(run);
         await Task.WhenAll(run.Start, run.Warm, run.Preview, run.Finish, run.Rewrite, run.Sending);
         await ReleaseResourcesAsync(run); run.Cancel.Dispose(); run.PreviewCancel.Dispose();
     }
-    public async ValueTask DisposeAsync()
+    public ValueTask DisposeAsync()
     {
-        if (_disposed) return;
-        _disposed = true; _generation++; UserInteracted(); _state = VoicePromptState.Cancelled; Notify();
+        if (_dispose is { } disposing) return new(disposing);
+        _disposed = true; _generation++; _autoCancelled = true; _deadline = null; _countdown = 0; _state = VoicePromptState.Cancelled;
         _contextCancel?.Cancel(); _contextCancel = null;
-        await EndRunAsync();
-        if (_transcriber is { } transcriber) { _transcriber = null; await transcriber.DisposeAsync(); }
+        Cancel(_run);
+        _dispose = DisposeCoreAsync();
+        Notify();
+        return new(_dispose);
+    }
+    private async Task DisposeCoreAsync()
+    {
+        await _starts.WaitAsync();
+        try
+        {
+            await EndRunAsync();
+            if (_transcriber is { } transcriber) { _transcriber = null; await transcriber.DisposeAsync(); }
+        }
+        finally { _starts.Release(); }
     }
 
     internal void ShowSample(bool listening, bool question = false, bool correction = false)

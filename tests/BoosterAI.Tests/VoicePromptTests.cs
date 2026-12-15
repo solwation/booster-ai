@@ -6,9 +6,9 @@ public sealed class VoicePromptTests
     private sealed class Capture : IVoiceCapture
     {
         internal int Started, Stopped, Disposed;
-        internal TaskCompletionSource? StartGate;
+        internal TaskCompletionSource? StartGate, StartEntered;
         public double Level => .4;
-        public async Task StartAsync(string deviceId, CancellationToken cancellation) { Started++; if (StartGate is not null) await StartGate.Task.WaitAsync(cancellation); }
+        public async Task StartAsync(string deviceId, CancellationToken cancellation) { Started++; StartEntered?.TrySetResult(); if (StartGate is not null) await StartGate.Task.WaitAsync(cancellation); }
         public float[] Snapshot() => [0.2f, 0.4f];
         public Task<float[]> StopAsync(CancellationToken cancellation) { Stopped++; return Task.FromResult(Snapshot()); }
         public ValueTask DisposeAsync() { Disposed++; return ValueTask.CompletedTask; }
@@ -650,5 +650,45 @@ public sealed class VoicePromptTests
         {
             Assert.Equal("original", model.Text);
         }
+    }
+    // #583: DisposeAsync waits for any in-flight StartAsync / EndRunAsync before disposing the transcriber, and never deadlocks.
+    [Fact]
+    public async Task DisposeDuringInFlightEndRunWaitsBeforeDisposingTranscriber()
+    {
+        var runtime = new Runtime();
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        runtime.Transcriber.Response = async (_, _) => { entered.TrySetResult(); return await release.Task; };
+        var model = new VoicePromptViewModel(runtime, null, Options(), [Recipient()]);
+        await model.StartAsync();
+        var stop = model.StopAsync();
+        await entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        // StartAsync acquires _starts and moves _run into EndRunAsync while TranscribeAsync is still active.
+        var redo = model.StartAsync();
+        var dispose = model.DisposeAsync().AsTask();
+        var disposeAgain = model.DisposeAsync().AsTask();
+        Assert.False(dispose.IsCompleted); Assert.False(disposeAgain.IsCompleted);
+        Assert.Equal(0, runtime.Transcriber.Disposed); Assert.Equal(1, runtime.Transcriber.Active);
+        release.SetResult("late");
+        await Task.WhenAll(stop, redo, dispose, disposeAgain).WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal(0, runtime.Transcriber.Active); Assert.Equal(1, runtime.Transcriber.Disposed);
+        Assert.Equal(1, runtime.Creates); Assert.Equal(VoicePromptState.Cancelled, model.State);
+        // Repeated disposal after completion is idempotent.
+        await model.DisposeAsync();
+        Assert.Equal(1, runtime.Transcriber.Disposed);
+    }
+    [Fact]
+    public async Task DisposeDuringStartCancelsPromptlyWithoutDeadlock()
+    {
+        var runtime = new Runtime();
+        runtime.Capture.StartGate = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        runtime.Capture.StartEntered = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        var model = new VoicePromptViewModel(runtime, null, Options(), [Recipient()]);
+        var starting = model.StartAsync();
+        await runtime.Capture.StartEntered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        var disposing = model.DisposeAsync().AsTask();
+        await Task.WhenAll(starting, disposing).WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal(1, runtime.Capture.Disposed); Assert.Equal(1, runtime.Transcriber.Disposed);
+        Assert.Equal(VoicePromptState.Cancelled, model.State);
     }
 }
