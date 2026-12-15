@@ -323,8 +323,8 @@ internal sealed class VoicePromptViewModel : Observable, IAsyncDisposable
     }
     private async Task RewriteCoreAsync(Run run, int generation)
     {
-        if (!_options.AccountAvailable) { _error = Loc.Get("voice.rewrite.accountMissing"); EndDialogue(); AppendCorrection(); return; }
-        if (_refiner is null) { _error = Loc.Get("voice.error.rewrite"); EndDialogue(); AppendCorrection(); return; }
+        if (!_options.AccountAvailable) { _error = Loc.Get("voice.rewrite.accountMissing"); EndDialogue(); AppendCorrection(); Notify(); return; }
+        if (_refiner is null) { _error = Loc.Get("voice.error.rewrite"); EndDialogue(); AppendCorrection(); Notify(); return; }
         _state = VoicePromptState.Rewriting; _error = ""; _notice = ""; Notify();
         var text = Text;
         try
@@ -428,7 +428,7 @@ internal sealed class VoicePromptViewModel : Observable, IAsyncDisposable
         }
         catch (TimeoutException) { return null; }
     }
-    public void Restore() { if (!CanRestore) return; UserInteracted(); SetText(Original); _refined = false; _error = ""; _notice = ""; Notify(); }
+    public void Restore() { if (!CanRestore) return; UserInteracted(); SetText(Original); _refined = false; _resumeCountdown = false; _error = ""; _notice = ""; Notify(); }
     /// <summary>Start over (#572): empties the box so the next recording is a new prompt instead of a correction.</summary>
     public void Clear()
     {

@@ -236,6 +236,32 @@ public sealed class VoicePromptTests
         await Task.WhenAll(sending, closing); Assert.False(await sending); Assert.Equal(VoicePromptState.Cancelled, model.State); Assert.Equal(0, events);
     }
     [Fact]
+    public async Task RestoreWhileAQuestionWaitsClearsThePendingCountdownResume()
+    {
+        var refiner = new Refiner { Reply = r => r.IsCorrection ? VoiceRewriteResult.Ask("Vilken fil?") : VoiceRewriteResult.Prompt("Klar prompt.") };
+        var runtime = new Runtime();
+        await using var model = new VoicePromptViewModel(runtime, refiner, Asking(auto: true), [Recipient()]);
+        await model.StartAsync(); await model.StopAsync(); Assert.Equal("Klar prompt.", model.Text);
+        runtime.Capture = new(); runtime.Transcriber.Response = (_, _) => Task.FromResult("menade filen Program.cs");
+        await model.StartAsync(); await model.StopAsync();
+        Assert.True(model.HasQuestion); Assert.True(model.CanRestore);
+        // The flag is private and the notice of an unapplied correction hides its effect, so read it directly.
+        var flag = typeof(VoicePromptViewModel).GetField("_resumeCountdown", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+        Assert.True((bool)flag.GetValue(model)!);
+        model.Restore(); Assert.Equal("original", model.Text); Assert.False((bool)flag.GetValue(model)!);
+    }
+    [Theory]
+    [InlineData(true)][InlineData(false)]
+    public async Task ARewriteThatCannotStartRaisesChangeNotifications(bool account)
+    {
+        var options = Options(auto: true, rewrite: true) with { AccountAvailable = account };
+        await using var model = new VoicePromptViewModel(new Runtime(), account ? null : new Refiner(), options, [Recipient()]);
+        await model.StartAsync(); await model.StopAsync();
+        var raised = new List<string?>(); model.PropertyChanged += (_, e) => raised.Add(e.PropertyName);
+        await model.RewriteAsync();
+        Assert.True(model.HasError); Assert.Contains(nameof(VoicePromptViewModel.HasError), raised); Assert.Contains(nameof(VoicePromptViewModel.Error), raised);
+    }
+    [Fact]
     public async Task MissingRewriteAccountNeverFallsBackToDefault()
     {
         var refiner = new Refiner();
