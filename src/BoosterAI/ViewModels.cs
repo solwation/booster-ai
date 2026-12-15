@@ -2431,6 +2431,7 @@ public sealed partial class MainViewModel : Observable, IDisposable
             nameof(SelectedAppearance), nameof(SelectedAfterLaunch), nameof(SelectedHandoff), nameof(SelectedBoost), nameof(BoostMinutes), nameof(MinimizeToTray), nameof(Notifications), nameof(ApprovalNotifications), nameof(SoundEffects), nameof(QuestionSound), nameof(SoundVolume), nameof(QuotaWarn), nameof(QuotaWarnUsedPercent), nameof(QuotaSaveNotice), nameof(QuotaSaveNoticeUsedPercent), nameof(AgentUsageReport), nameof(AgentUsageReportMinutes), nameof(AutoModelSwitch), nameof(SelectedCurrency), nameof(CurrencyRateText), nameof(HasCurrencyRateText), nameof(CurrencyNoRate), nameof(SelectedZoom), nameof(AutoUpdateClis), nameof(ShowTabLogo), nameof(ShowModelGauges), nameof(HasModelGauges), nameof(ShowShortcutHints), nameof(MainZoomAuto), nameof(TabStatusChannel), nameof(AutoClearIdle), nameof(AutoClearMinutes), nameof(CheckForUpdates), nameof(HideUnchecked), nameof(ShowWsl), nameof(TerminalsHidden), nameof(TerminalLayout), nameof(TerminalPaneTabs) })
             Raise(name);
         if (_saved.HideUnchecked != _cfg.HideUnchecked) TabsChanged();
+        if (_saved.ShowWsl != _cfg.ShowWsl) ApplyTerminalHide();
         foreach (var t in Tabs) t.RaiseColor();
         ClaudeAdvisorChanged();
         RaiseChannels();

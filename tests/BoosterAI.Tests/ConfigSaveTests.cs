@@ -212,4 +212,67 @@ public class ConfigSaveMergeTests : IDisposable
         Assert.DoesNotContain(nameof(MainViewModel.VisibleTabs), changed);
         Assert.Equal(["Alpha", "Beta"], mine.VisibleTabs.Select(t => t.Name));
     }
+
+    [Fact]
+    public async Task TakenOverShowWslAppliesTerminalHider()
+    {
+        var supported = TerminalHider.Supported;
+        TerminalHider.Supported = true;
+        try
+        {
+            var mine = new MainViewModel(ConfigStore.Load());
+            var other = new MainViewModel(ConfigStore.Load());
+            mine.TerminalHider.Find = _ => 0;
+            other.TerminalHider.Find = _ => 0;
+
+            Assert.False(mine.ShowWsl);
+            Assert.True(mine.TerminalsHidden);
+            Assert.True(mine.TerminalHider.On);
+
+            var changed = new List<string?>();
+            mine.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+
+            other.ShowWsl = true;
+            await other.HideTask;
+
+            var before = mine.HideTask;
+            mine.Save();
+            Assert.NotSame(before, mine.HideTask);
+            await mine.HideTask;
+
+            Assert.True(mine.ShowWsl);
+            Assert.False(mine.TerminalsHidden);
+            Assert.False(mine.TerminalHider.On);
+            Assert.Contains(nameof(MainViewModel.ShowWsl), changed);
+            Assert.Contains(nameof(MainViewModel.TerminalsHidden), changed);
+
+            // An unrelated taken-over setting does not re-apply TerminalHider.
+            before = mine.HideTask;
+            other.VoiceRewriteQuestions = true;
+            other.Save();
+            mine.Save();
+            Assert.Same(before, mine.HideTask);
+            Assert.False(mine.TerminalHider.On);
+
+            // Toggling ShowWsl back off re-enables TerminalHider.
+            changed.Clear();
+            other.ShowWsl = false;
+            await other.HideTask;
+
+            before = mine.HideTask;
+            mine.Save();
+            Assert.NotSame(before, mine.HideTask);
+            await mine.HideTask;
+
+            Assert.False(mine.ShowWsl);
+            Assert.True(mine.TerminalsHidden);
+            Assert.True(mine.TerminalHider.On);
+            Assert.Contains(nameof(MainViewModel.ShowWsl), changed);
+            Assert.Contains(nameof(MainViewModel.TerminalsHidden), changed);
+        }
+        finally
+        {
+            TerminalHider.Supported = supported;
+        }
+    }
 }
