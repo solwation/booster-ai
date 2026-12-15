@@ -187,6 +187,30 @@ public sealed class HandoffTests : IDisposable
     }
 
     [LinuxFact]
+    public void ClaudeDigestLeavesOutCancelledAndExpiredQuestionsButKeepsLiveOnes()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        var project = Project();
+        ClaudeTranscript(project, "current", -8);
+        var events = Path.Combine(_root, "tab1.events");
+        var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        Events(events,
+            new { v = 1, at = Since + 1000, kind = "question", id = "cancelled", text = "Withdrawn question?", options = new[] { "a" } },
+            new { v = 1, at = Since + 1500, kind = "question-cancelled", id = "cancelled", question_at = Since + 1000 },
+            new { v = 1, at = Since + 2000, kind = "question", id = "stale", text = "Stale cancel target?", options = new[] { "a" } },
+            new { v = 1, at = Since + 2500, kind = "question-cancelled", id = "stale", question_at = Since + 1 },
+            new { v = 1, at = Since + 3000, kind = "question", id = "expired", text = "Expired question?", options = new[] { "a" }, expires_at = now - 1000 },
+            new { v = 1, at = Since + 4000, kind = "question", id = "future", text = "Future question?", options = new[] { "a" }, expires_at = now + 600000 });
+        var (code, text) = Digest("claude", project, events);
+        Assert.Equal(0, code);
+        Assert.NotNull(text);
+        Assert.DoesNotContain("Withdrawn question?", text);
+        Assert.DoesNotContain("Expired question?", text);
+        Assert.Contains("Open question: Stale cancel target?", text);
+        Assert.Contains("Open question: Future question?", text);
+    }
+
+    [LinuxFact]
     public void ClaudeDigestPrefersTheTranscriptItsHookRecorded()
     {
         if (OperatingSystem.IsWindows()) return;
