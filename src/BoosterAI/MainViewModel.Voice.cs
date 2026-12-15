@@ -167,7 +167,7 @@ public sealed partial class MainViewModel
     internal VoicePromptOptions VoiceOptions => new(_cfg.VoiceInputDevice, WslDistro, VoiceAutoRewrite, VoiceAutoSubmit,
         VoiceRewriteAgent, VoiceRewriteModel, AccountDirectory(VoiceRewriteAgent, _cfg.VoiceRewriteAccount) ?? "",
         string.IsNullOrEmpty(_cfg.VoiceRewriteAccount) || !string.IsNullOrWhiteSpace(AccountDirectory(VoiceRewriteAgent, _cfg.VoiceRewriteAccount)), VoiceAutoSubmitSeconds,
-        VoiceRewriteContext, VoiceRewriteQuestions);
+        VoiceRewriteContext, VoiceRewriteQuestions, VoiceKeys.Contains(VoicePushToTalkKey) ? VoicePushToTalkKey : VoiceKeys[0]);
 }
 
 public sealed partial class MainViewModel

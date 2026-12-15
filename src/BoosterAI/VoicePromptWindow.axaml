@@ -10,55 +10,111 @@
       </Grid>
     </DataTemplate>
   </Window.Resources>
-  <Grid Margin="24" RowDefinitions="Auto,Auto,Auto,Auto,*,Auto,Auto,Auto" RowSpacing="14">
-    <StackPanel Spacing="4">
-      <TextBlock Classes="title" Text="{local:T voice.title}" />
-      <TextBlock Classes="muted" Text="{local:T voice.local}" TextWrapping="Wrap" />
+  <Grid Margin="24" RowDefinitions="Auto,Auto,*,Auto,Auto" RowSpacing="14">
+    <!-- #590: the title and the recipient as a compact picker on one row; the warning for a closed recipient under it. -->
+    <StackPanel Spacing="6">
+      <Grid x:Name="HeaderRow" ColumnDefinitions="*,Auto" ColumnSpacing="16">
+        <TextBlock Classes="title" Text="{local:T voice.title}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+          <TextBlock Classes="label voice-to" Text="{local:T voice.to}" />
+          <ComboBox x:Name="RecipientsBox" Classes="voice-recipient" DropDownOpened="OnRecipientsOpened" IsEnabled="{Binding CanSelectRecipient}" ItemsSource="{Binding Recipients}" SelectedItem="{Binding Recipient}"
+                    ItemTemplate="{StaticResource VoiceRecipientTemplate}" SelectionBoxItemTemplate="{StaticResource VoiceRecipientTemplate}"
+                    MinWidth="200" MaxWidth="340" AutomationProperties.Name="{local:T voice.recipient}" AutomationProperties.HelpText="{Binding Recipient.DisplayName}" />
+        </StackPanel>
+      </Grid>
+      <TextBlock x:Name="RecipientWarningText" Text="{Binding RecipientWarning}" IsVisible="{Binding HasRecipientWarning}" Classes="error caption" TextWrapping="Wrap" HorizontalAlignment="Right" TextAlignment="Right" />
     </StackPanel>
-    <StackPanel Grid.Row="1" Spacing="5">
-      <TextBlock Text="{local:T voice.recipient}" Classes="label" />
-      <ComboBox x:Name="RecipientsBox" DropDownOpened="OnRecipientsOpened" IsEnabled="{Binding CanSelectRecipient}" ItemsSource="{Binding Recipients}" SelectedItem="{Binding Recipient}"
-                ItemTemplate="{StaticResource VoiceRecipientTemplate}" SelectionBoxItemTemplate="{StaticResource VoiceRecipientTemplate}"
-                HorizontalAlignment="Stretch" AutomationProperties.Name="{local:T voice.recipient}" AutomationProperties.HelpText="{Binding Recipient.DisplayName}" />
-      <TextBlock Text="{Binding RecipientWarning}" Classes="error caption" TextWrapping="Wrap" />
-    </StackPanel>
-    <StackPanel Grid.Row="2" Spacing="6">
-      <TextBlock Text="{Binding Status}" FontWeight="SemiBold" AutomationProperties.LiveSetting="Polite" />
-      <ProgressBar Value="{Binding Level}" Maximum="100" Height="6" IsVisible="{Binding IsListening}" AutomationProperties.Name="{local:T voice.level}" />
-      <ProgressBar IsIndeterminate="True" Height="3" IsVisible="{Binding IsBusy}" />
-      <SelectableTextBlock x:Name="CorrectionText" Text="{Binding CorrectionLine}" IsVisible="{Binding HasCorrection}" Classes="muted" FontStyle="Italic"
-                           TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
-    </StackPanel>
-    <Border x:Name="QuestionPanel" Grid.Row="3" Classes="callout" IsVisible="{Binding HasQuestion}">
-      <StackPanel Spacing="8">
-        <TextBlock Text="{Binding QuestionLabel}" Classes="muted caption" />
-        <SelectableTextBlock x:Name="QuestionText" Text="{Binding Question}" FontWeight="SemiBold" TextWrapping="Wrap" AutomationProperties.LiveSetting="Assertive" />
-        <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
-          <TextBox x:Name="AnswerText" Text="{Binding Answer}" IsReadOnly="{Binding !CanEdit}" TextWrapping="Wrap" MaxLength="4000"
-                   Watermark="{local:T voice.question.answer.hint}" AutomationProperties.Name="{local:T voice.question.answer}" />
-          <Button x:Name="AnswerButton" Grid.Column="1" Content="{local:T voice.question.reply}" Click="OnAnswer" IsEnabled="{Binding CanAnswer}" VerticalAlignment="Top" />
-          <Button x:Name="SkipQuestionButton" Grid.Column="2" Content="{local:T voice.question.skip}" Click="OnSkipQuestion" IsEnabled="{Binding CanSkipQuestion}"
-                  VerticalAlignment="Top" ToolTip.Tip="{local:T voice.question.skip.hint}" />
+    <StackPanel Grid.Row="1" Spacing="14">
+      <!-- #590: the voice area. One card, the same height in every state; its tone class (set in code) follows the state. -->
+      <Panel x:Name="VoiceCard" Classes="voice-card">
+        <Border Classes="voice-card-fill" />
+        <Border Classes="voice-card-tint" />
+        <Border Classes="voice-card-edge" />
+        <Grid Margin="14,12" MinHeight="68" ColumnDefinitions="Auto,*" ColumnSpacing="16">
+          <Panel Width="52" Height="52" VerticalAlignment="Center">
+            <Ellipse x:Name="LevelRing" Classes="voice-ring" IsVisible="{Binding ShowsStop}" />
+            <Button x:Name="MicButton" Classes="voice-mic" Classes.prominent="{Binding IsMicProminent}" Classes.recording="{Binding ShowsStop}"
+                    Click="OnMic" IsEnabled="{Binding CanUseMic}" AutomationProperties.Name="{Binding MicName}" AutomationProperties.HelpText="{local:T voice.local}">
+              <ToolTip.Tip>
+                <StackPanel Spacing="2" MaxWidth="320">
+                  <TextBlock Text="{Binding MicName}" FontWeight="SemiBold" />
+                  <TextBlock Text="{local:T voice.local}" Classes="muted caption" TextWrapping="Wrap" />
+                </StackPanel>
+              </ToolTip.Tip>
+              <Viewbox Width="22" Height="22">
+                <Panel Width="16" Height="16">
+                  <Path Classes="voice-icon" Classes.shown="{Binding ShowsMicrophone}" Data="{StaticResource MicrophoneIcon}" />
+                  <Path Classes="voice-icon done" Classes.shown="{Binding ShowsDoneMark}" Data="{StaticResource CheckIcon}" />
+                  <Rectangle Classes="voice-stop" Classes.shown="{Binding ShowsStop}" Width="9" Height="9" RadiusX="2" RadiusY="2" />
+                  <Path x:Name="BusySpinner" Classes="voice-icon voice-spinner" Classes.shown="{Binding ShowsSpinner}" Data="M8,2 A6,6 0 1 1 2,8" />
+                </Panel>
+              </Viewbox>
+            </Button>
+            <!-- An error keeps the microphone (it records again) and adds a badge, so the button never reads as a dead end. -->
+            <Border Classes="voice-badge" IsVisible="{Binding ShowsErrorMark}">
+              <Path Data="M5,2.5 L5,6 M5,8 L5,8.01" />
+            </Border>
+          </Panel>
+          <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="4">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+              <TextBlock x:Name="VoiceHeading" Classes="voice-heading" Text="{Binding Status}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
+                         AutomationProperties.LiveSetting="Polite" />
+              <Border x:Name="RecordingTimer" Grid.Column="1" Classes="voice-timer" Classes.ending="{Binding IsEndingSoon}" IsVisible="{Binding IsListening}"
+                      AutomationProperties.Name="{Binding ElapsedText}">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <Ellipse Classes="voice-rec-dot" IsVisible="{Binding !IsEndingSoon}" />
+                  <Path Classes="voice-timer-warning" IsVisible="{Binding IsEndingSoon}" Data="{StaticResource WarningIcon}" />
+                  <TextBlock Classes="caption voice-timer-text" Text="{Binding ElapsedText}" />
+                </StackPanel>
+              </Border>
+            </Grid>
+            <DockPanel IsVisible="{Binding HasStatusDetail}">
+              <ItemsControl x:Name="LevelMeter" DockPanel.Dock="Left" Margin="0,0,12,0" ItemsSource="{Binding LevelBars}" IsVisible="{Binding IsListening}" Height="22" VerticalAlignment="Center"
+                            AutomationProperties.Name="{local:T voice.level}">
+                <ItemsControl.ItemsPanel>
+                  <ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="2" /></ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="local:VoiceLevelBar">
+                    <Border Classes="voice-level-bar" Height="{Binding Height}" />
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+              <TextBlock x:Name="VoiceDetail" Classes="caption voice-detail" Classes.ending="{Binding IsEndingSoon}" Text="{Binding StatusDetail}" TextWrapping="Wrap" MaxLines="3"
+                         TextTrimming="CharacterEllipsis" VerticalAlignment="Center" ToolTip.Tip="{Binding StatusDetail}" AutomationProperties.LiveSetting="Polite" />
+            </DockPanel>
+            <!-- The spoken correction's words (#572) as a quote, while it is recorded and applied. -->
+            <Border x:Name="CorrectionQuote" Classes="voice-quote" IsVisible="{Binding HasQuote}">
+              <TextBlock x:Name="CorrectionText" Classes="caption" Text="{Binding Quote}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Quote}"
+                         AutomationProperties.LiveSetting="Polite" />
+            </Border>
+          </StackPanel>
         </Grid>
-      </StackPanel>
-    </Border>
+      </Panel>
+      <Border x:Name="QuestionPanel" Classes="callout" IsVisible="{Binding HasQuestion}">
+        <StackPanel Spacing="8">
+          <TextBlock Text="{Binding QuestionLabel}" Classes="muted caption" />
+          <SelectableTextBlock x:Name="QuestionText" Text="{Binding Question}" FontWeight="SemiBold" TextWrapping="Wrap" AutomationProperties.LiveSetting="Assertive" />
+          <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+            <TextBox x:Name="AnswerText" Text="{Binding Answer}" IsReadOnly="{Binding !CanEdit}" TextWrapping="Wrap" MaxLength="4000"
+                     Watermark="{local:T voice.question.answer.hint}" AutomationProperties.Name="{local:T voice.question.answer}" />
+            <Button x:Name="AnswerButton" Grid.Column="1" Content="{local:T voice.question.reply}" Click="OnAnswer" IsEnabled="{Binding CanAnswer}" VerticalAlignment="Top" />
+            <Button x:Name="SkipQuestionButton" Grid.Column="2" Content="{local:T voice.question.skip}" Click="OnSkipQuestion" IsEnabled="{Binding CanSkipQuestion}"
+                    VerticalAlignment="Top" ToolTip.Tip="{local:T voice.question.skip.hint}" />
+          </Grid>
+        </StackPanel>
+      </Border>
+    </StackPanel>
     <!-- The AI correction's result shows muted (#571), like the keyboard hints, until the user edits or restores the text. -->
-    <TextBox x:Name="PromptText" Grid.Row="4" Text="{Binding Text}" IsReadOnly="{Binding !CanEdit}" AcceptsReturn="True" TextWrapping="Wrap" Classes.refined="{Binding IsRefined}"
+    <TextBox x:Name="PromptText" Grid.Row="2" Text="{Binding Text}" IsReadOnly="{Binding !CanEdit}" AcceptsReturn="True" TextWrapping="Wrap" Classes.refined="{Binding IsRefined}"
              VerticalContentAlignment="Top" Watermark="{local:T voice.text.hint}" AutomationProperties.Name="{local:T voice.text}" AutomationProperties.HelpText="{Binding TextHelp}" />
-    <WrapPanel x:Name="RewriteActions" Grid.Row="5" Margin="0,0,0,-8">
+    <WrapPanel x:Name="RewriteActions" Grid.Row="3" Margin="0,0,0,-8">
       <CheckBox x:Name="AutoRewriteCheckBox" Content="{local:T voice.autoRewrite}" IsChecked="{Binding AutoRewrite}" Margin="0,0,14,8" />
       <Button Content="{local:T voice.rewrite}" Click="OnRewrite" IsEnabled="{Binding CanRewrite}" Margin="0,0,8,8" />
       <Button Content="{local:T voice.original}" Click="OnRestore" IsEnabled="{Binding CanRestore}" Margin="0,0,8,8" />
       <Button x:Name="ClearButton" Content="{local:T voice.clear}" Click="OnClear" IsEnabled="{Binding CanClear}" Margin="0,0,0,8" ToolTip.Tip="{local:T voice.clear.hint}" />
     </WrapPanel>
-    <StackPanel Grid.Row="6" Spacing="5">
-      <TextBlock Text="{Binding Error}" IsVisible="{Binding HasError}" Classes="error" TextWrapping="Wrap" />
-    </StackPanel>
-    <Grid Grid.Row="7" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
-      <Panel>
-        <Button x:Name="StopButton" Content="{local:T voice.stop}" Click="OnStop" IsVisible="{Binding IsListening}" />
-        <Button x:Name="AgainButton" Content="{Binding AgainText}" Click="OnAgain" IsVisible="{Binding !IsListening}" IsEnabled="{Binding CanEdit}" />
-      </Panel>
+    <Grid Grid.Row="4" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
       <Button Grid.Column="1" Content="{local:T voice.cancel}" Click="OnCancel" />
       <Button x:Name="SendButton" Grid.Column="2" MinWidth="140" Content="{Binding SendText}" Click="OnSend" IsEnabled="{Binding CanSend}" Classes="primary"
               AutomationProperties.Name="{Binding SendAccessibleText}" AutomationProperties.LiveSetting="Polite" ToolTip.Tip="{local:T voice.send.hint}" />

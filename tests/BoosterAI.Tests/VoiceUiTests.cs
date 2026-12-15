@@ -95,7 +95,7 @@ public sealed class VoiceUiTests : IDisposable
             Assert.Equal(Loc.Get("voice.sample.question"), window.FindControl<SelectableTextBlock>("QuestionText")!.Text);
             Assert.True(window.FindControl<Button>("SendButton")!.IsEnabled); Assert.False(model.HasCountdown);
             Assert.True(window.FindControl<Button>("AnswerButton")!.IsEnabled);
-            Assert.Equal(Loc.Get("voice.question.voice"), window.FindControl<Button>("AgainButton")!.Content);
+            Assert.Equal(Loc.Get("voice.question.voice"), Avalonia.Automation.AutomationProperties.GetName(window.FindControl<Button>("MicButton")!));
             SaveEvidence(window, $"voice-question-{language}.png");
             var answer = window.FindControl<TextBox>("AnswerText")!; answer.Focus(); Settle(window);
             window.KeyPress(Key.Return, RawInputModifiers.None, PhysicalKey.Enter, null); Settle(window);
@@ -244,6 +244,75 @@ public sealed class VoiceUiTests : IDisposable
         }
         finally { window.Close(); }
     });
+    // #590: every voice-area state renders in one card of the same height, with the tone class, the button's name and no clipping.
+    [Theory]
+    [InlineData("sv")][InlineData("en")]
+    public void EveryVoiceAreaStateKeepsTheCardHeightAndNamesTheButton(string language) => UiSession.Run(() =>
+    {
+        Loc.Use(language);
+        var heights = new Dictionary<string, double>();
+        foreach (var section in VoicePromptViewModel.SampleSections)
+        {
+            var model = new VoicePromptViewModel(null, null, new("sample-mic", "Ubuntu", true, true, "claude", "standard", "", AllowQuestions: true, PushToTalkKey: "F9"),
+                [new VoiceRecipient("Atlas", () => true, (_, _) => Task.FromResult(true), "claude")]);
+            model.ShowSample(section);
+            var window = new VoicePromptWindow(model) { Sample = true }; window.Show(); Settle(window);
+            try
+            {
+                var card = window.FindControl<Panel>("VoiceCard")!; var mic = window.FindControl<Button>("MicButton")!;
+                heights[section] = card.Bounds.Height;
+                Assert.Contains(model.Tone.ToString().ToLowerInvariant(), card.Classes);
+                Assert.Equal(model.MicName, Avalonia.Automation.AutomationProperties.GetName(mic));
+                Assert.Equal(Loc.Get("voice.local"), Avalonia.Automation.AutomationProperties.GetHelpText(mic));
+                Assert.Equal(model.CanUseMic, mic.IsEnabled);
+                Assert.Equal(model.Status, window.FindControl<TextBlock>("VoiceHeading")!.Text);
+                Assert.Equal(Avalonia.Automation.AutomationLiveSetting.Polite, Avalonia.Automation.AutomationProperties.GetLiveSetting(window.FindControl<TextBlock>("VoiceHeading")!));
+                Assert.Equal(model.IsListening, window.FindControl<Border>("RecordingTimer")!.IsEffectivelyVisible);
+                Assert.Equal(model.HasQuote, window.FindControl<Border>("CorrectionQuote")!.IsEffectivelyVisible);
+                // The detail line names the chosen push-to-talk key wherever the key does something.
+                if (section is "ready" or "text" or "done" or "review" or "listening" or "correction" or "question")
+                    Assert.Contains("F9", window.FindControl<TextBlock>("VoiceDetail")!.Text);
+                // The title and the compact recipient share the first row; the old subtitle and status line are gone.
+                var header = window.FindControl<Grid>("HeaderRow")!; var recipients = window.FindControl<ComboBox>("RecipientsBox")!;
+                Assert.True(recipients.TranslatePoint(default, header)!.Value.Y < header.Bounds.Height);
+                Assert.DoesNotContain(window.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == Loc.Get("voice.local"));
+                Assert.True(card.Bounds.Bottom <= window.FindControl<TextBox>("PromptText")!.TranslatePoint(default, card.Parent as Visual ?? card)!.Value.Y + 1);
+                SaveEvidence(window, $"voice-area-{section}-{language}.png");
+            }
+            finally { window.Close(); }
+        }
+        var normal = heights["ready"];
+        Assert.All(heights.Where(h => h.Key != "error"), h => Assert.True(Math.Abs(h.Value - normal) < 0.5, $"{h.Key}: {h.Value} vs {normal}"));
+        Assert.InRange(heights["error"], normal - 0.5, normal + 20);
+    });
+    [Fact]
+    public Task TheMicrophoneButtonStopsTheRecordingThatOpeningStarted() => UiSession.RunAsync(async () =>
+    {
+        var runtime = new Runtime();
+        var model = new VoicePromptViewModel(runtime, null, new("sample-mic", "Ubuntu", false, false, "claude", "standard", ""), [new VoiceRecipient("Atlas", () => true, (_, _) => Task.FromResult(true))]);
+        var window = new VoicePromptWindow(model); window.Show(); Settle(window);
+        try
+        {
+            for (var attempt = 0; attempt < 200 && !model.IsListening; attempt++) { await Task.Delay(5); Settle(window); }
+            var mic = window.FindControl<Button>("MicButton")!;
+            Assert.True(model.IsListening); Assert.Equal(Loc.Get("voice.stop"), Avalonia.Automation.AutomationProperties.GetName(mic));
+            Assert.Contains("recording", window.FindControl<Panel>("VoiceCard")!.Classes);
+            mic.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)); await model.StopAsync(); Settle(window);
+            Assert.Equal(VoicePromptState.Ready, model.State); Assert.Equal("Synthetic transcript", model.Text);
+            Assert.Equal(Loc.Get("voice.correction.again"), Avalonia.Automation.AutomationProperties.GetName(mic));
+            Assert.Contains("done", window.FindControl<Panel>("VoiceCard")!.Classes);
+            mic.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+            for (var attempt = 0; attempt < 200 && runtime.Captures < 2; attempt++) await Task.Delay(5);
+            Assert.Equal(2, runtime.Captures); Assert.True(model.HasCorrection);
+        }
+        finally { window.Close(); await window.Cleanup; }
+    });
+    [Fact]
+    public void ThePushToTalkKeyReachesTheVoiceWindow()
+    {
+        using var vm = MainVm(); Assert.Equal("F8", vm.VoiceOptions.PushToTalkKey);
+        vm.VoicePushToTalkKey = "F10"; Assert.Equal("F10", vm.VoiceOptions.PushToTalkKey);
+    }
     private static void SaveEvidence(Window window, string name)
     {
         if (Environment.GetEnvironmentVariable("BOOSTERAI_VOICE_EVIDENCE") is not { Length: > 0 } directory) return;

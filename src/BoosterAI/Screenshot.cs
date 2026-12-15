@@ -241,21 +241,24 @@ internal static class Screenshot
     }
 
     /// <summary>
-    /// The voice popup (#568, #572, #573) with a neutral sample text: <c>review</c> (default, with the send countdown), <c>listening</c>,
-    /// <c>question</c> with a fake clarifying question and a typed answer, or <c>correction</c> with a spoken correction being recorded. The recipients are the config's first three AI tabs
+    /// The voice popup (#568, #572, #573, #590) with a neutral sample text, one voice-area state per section (<see cref="VoicePromptViewModel.SampleSections"/>):
+    /// <c>review</c> (default: AI-refined, with the send countdown), <c>ready</c> (empty box), <c>text</c> (edited text), <c>done</c> (a fresh
+    /// transcript with the check), <c>listening</c> (0:12), <c>ending</c> (the last 15 s), <c>correction</c> (a spoken correction being recorded),
+    /// <c>transcribing</c>, <c>rewriting</c>, <c>applying</c> (a correction being applied), <c>question</c> with a fake clarifying question and a
+    /// typed answer, or <c>error</c> (a failed AI correction). The recipients are the config's first three AI tabs
     /// with invented validity (a subtab as "Parent › Name"); no microphone, model, agent or tab is used, and Send does nothing.
     /// </summary>
     private static VoicePromptWindow SampleVoice(MainViewModel vm, string? section)
     {
-        if (section is not (null or "review" or "listening" or "question" or "correction"))
-            throw new ArgumentException($"Unknown --section '{section}' for --window voice (review, listening, question or correction)");
+        if (section is not null && !VoicePromptViewModel.SampleSections.Contains(section))
+            throw new ArgumentException($"Unknown --section '{section}' for --window voice ({string.Join(", ", VoicePromptViewModel.SampleSections)})");
         var recipients = vm.Tabs.Where(t => t.Llm.Length > 0 && t.Llm != Catalog.ShellOnly).Take(3).Select(t => new VoiceRecipient(
             $"{vm.Tabs.IndexOf(t) + 1}. {(t.Parent is { } parent ? $"{parent.Name} › {t.Name}" : t.Name)}", () => true,
             (_, _) => Task.FromResult(false), t.Llm, t.Model, (t.Parent ?? t).Color)).ToList();
         if (recipients.Count == 0) recipients.Add(new VoiceRecipient("Atlas", () => true, (_, _) => Task.FromResult(false), "claude", "", ""));
-        var options = new VoicePromptOptions("", "Ubuntu", true, true, recipients[0].Agent, "standard", "", AutoSubmitSeconds: 4) with { AllowQuestions = true };
+        var options = new VoicePromptOptions("", "Ubuntu", true, true, recipients[0].Agent, "standard", "", AutoSubmitSeconds: 4) with { AllowQuestions = true, PushToTalkKey = vm.VoicePushToTalkKey };
         var model = new VoicePromptViewModel(null, null, options, recipients, recipients[0]);
-        model.ShowSample(section == "listening", question: section == "question", correction: section == "correction");
+        model.ShowSample(section ?? "review");
         return new VoicePromptWindow(model) { Sample = true };
     }
 

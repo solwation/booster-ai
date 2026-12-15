@@ -1,6 +1,7 @@
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Media.Transformation;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 
@@ -22,14 +23,18 @@ internal partial class VoicePromptWindow : ZoomableWindow
         Model = model; DataContext = model; InitializeComponent();
         _timer.Tick += (_, _) => model.Tick();
         model.Sent += Close;
+        model.ToneChanged += SyncVoiceArea;
+        model.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(VoicePromptViewModel.Level)) SyncLevelRing(); };
+        SyncVoiceArea();
         Opened += async (_, _) => { if (!Sample) { _timer.Start(); await model.StartAsync(); } };
-        Closed += (_, _) => { _timer.Stop(); model.Sent -= Close; Cleanup = model.DisposeAsync().AsTask(); };
+        Closed += (_, _) => { _timer.Stop(); model.Sent -= Close; model.ToneChanged -= SyncVoiceArea; Cleanup = model.DisposeAsync().AsTask(); };
         AddHandler(KeyDownEvent, OnDialogKeyDown, RoutingStrategies.Tunnel, handledEventsToo: true);
         AddHandler(KeyUpEvent, (_, e) => PushToTalkUp?.Invoke(e), RoutingStrategies.Tunnel, handledEventsToo: true);
         AddHandler(PointerPressedEvent, (_, e) =>
         {
             var control = e.Source as Control;
-            if (control == StopButton || control?.GetVisualAncestors().Contains(StopButton) == true) return;
+            // Stopping a recording with the microphone button is not an interaction that cancels automatic sending.
+            if (model.IsListening && (control == MicButton || control?.GetVisualAncestors().Contains(MicButton) == true)) return;
             model.UserInteracted();
         }, RoutingStrategies.Tunnel, handledEventsToo: true);
         Deactivated += (_, _) => _ = StopForFocusLossAsync();
@@ -40,6 +45,28 @@ internal partial class VoicePromptWindow : ZoomableWindow
         PushToTalkLostFocus?.Invoke();
         Model.UserInteracted();
         return Model.StopAsync();
+    }
+    private static readonly string[] Tones = Enum.GetNames<VoiceTone>().Select(t => t.ToLowerInvariant()).ToArray();
+    private string _tone = "";
+    /// <summary>The voice area's tone class (#590) and whether its spinner turns (still with animations off and in still screenshots).</summary>
+    private void SyncVoiceArea()
+    {
+        var tone = Model.Tone.ToString().ToLowerInvariant();
+        if (tone != _tone)
+        {
+            _tone = tone;
+            foreach (var name in Tones) VoiceCard.Classes.Set(name, name == tone);
+        }
+        BusySpinner.Classes.Set("spin", Model.ShowsSpinner && TabViewModel.SpinAnimates);
+        SyncLevelRing();
+    }
+    /// <summary>The ring around the stop button swells with the microphone level; a render transform, so nothing moves in the layout.</summary>
+    private void SyncLevelRing()
+    {
+        var scale = Model.IsListening ? 1 + 0.32 * Math.Sqrt(Math.Clamp(Model.Level / 100, 0, 1)) : 1;
+        var text = FormattableString.Invariant($"scale({scale:0.###})");
+        if (LevelRing.Tag as string == text) return;
+        LevelRing.Tag = text; LevelRing.RenderTransform = TransformOperations.Parse(text);
     }
     private void OnDialogKeyDown(object? sender, KeyEventArgs e)
     {
@@ -63,11 +90,11 @@ internal partial class VoicePromptWindow : ZoomableWindow
         Model.UserInteracted();
         if (RefreshRecipients is not null) Model.UpdateRecipients(RefreshRecipients());
     }
-    private async void OnStop(object? sender, RoutedEventArgs e) => await Model.StopAsync();
-    private async void OnAgain(object? sender, RoutedEventArgs e)
+    /// <summary>The microphone button (#590): stops a recording, or starts one after refreshing the recipients.</summary>
+    private async void OnMic(object? sender, RoutedEventArgs e)
     {
-        if (RefreshRecipients is not null) Model.UpdateRecipients(RefreshRecipients());
-        await Model.StartAsync();
+        if (Model.MicAction is not (VoiceMicAction.Stop or VoiceMicAction.None) && RefreshRecipients is not null) Model.UpdateRecipients(RefreshRecipients());
+        await Model.ToggleRecordingAsync();
     }
     private async void OnRewrite(object? sender, RoutedEventArgs e) => await Model.RewriteAsync();
     private async void OnAnswer(object? sender, RoutedEventArgs e) => await Model.AnswerAsync();

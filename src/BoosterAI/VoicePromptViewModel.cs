@@ -1,6 +1,17 @@
 namespace BoosterAI;
 
 internal enum VoicePromptState { Ready, Starting, Listening, Transcribing, Rewriting, Sending, Sent, Cancelled }
+/// <summary>The voice area's tone (#590): the card's colour follows it, from the theme's tokens.</summary>
+internal enum VoiceTone { Neutral, Question, Recording, Busy, Done, Warning, Error }
+/// <summary>What the voice area's round microphone button does now (#590).</summary>
+internal enum VoiceMicAction { Record, Correct, Answer, Stop, None }
+
+/// <summary>One bar of the voice area's level meter (#590); <see cref="Height"/> in pixels, at most <see cref="VoicePromptViewModel.LevelBarMax"/>.</summary>
+internal sealed class VoiceLevelBar : Observable
+{
+    private double _height = VoicePromptViewModel.LevelBarMin;
+    public double Height { get => _height; set => Set(ref _height, value); }
+}
 
 /// <summary>
 /// A frozen recipient. Validity includes the exact CLI generation, not merely the tab's stable ID. <paramref name="Context"/>
@@ -16,7 +27,7 @@ internal sealed record VoiceRecipient(string Name, Func<bool> IsValid, Func<stri
 
 internal sealed record VoicePromptOptions(string Device, string Distro, bool AutoRewrite, bool AutoSubmit,
     string Agent, string Model, string AccountDirectory, bool AccountAvailable = true, int AutoSubmitSeconds = VoiceAutoSubmitDelay.DefaultSeconds,
-    bool SendContext = false, bool AllowQuestions = false);
+    bool SendContext = false, bool AllowQuestions = false, string PushToTalkKey = "F8");
 
 /// <summary>One dialog owns capture, previews and rewrite. All state changes run on the UI context; inference is serial.</summary>
 internal sealed class VoicePromptViewModel : Observable, IAsyncDisposable
@@ -33,6 +44,12 @@ internal sealed class VoicePromptViewModel : Observable, IAsyncDisposable
     private bool _disposed, _sendAttempted, _autoCancelled;
     private DateTimeOffset? _deadline;
     private string _text = "", _original = "", _error = "";
+    // Which step failed (record, empty, rewrite, send): the voice area's heading for the error (#590).
+    private string _errorKind = "";
+    // The text in the box is a result that just landed (a transcription or an AI correction) and is unchanged since (#590):
+    // the voice area says it is ready to send, and shows a check for a moment from _doneAt.
+    private bool _fresh;
+    private DateTimeOffset _doneAt = DateTimeOffset.MinValue;
     // The text in the box is the AI correction's result (#571): shown muted until the user changes or restores it.
     private bool _refined;
     private VoicePromptState _state = VoicePromptState.Ready;
@@ -90,7 +107,7 @@ internal sealed class VoicePromptViewModel : Observable, IAsyncDisposable
         Raise(nameof(Recipients)); Notify();
     }
     public VoiceRecipient? Recipient { get => _recipient; set { if (Set(ref _recipient, value)) { UserInteracted(); _resumeCountdown = false; if (_contextWanted) PrepareContext(); Notify(); } } }
-    public string Text { get => _text; set { if (Set(ref _text, value ?? "")) { UserInteracted(); _resumeCountdown = false; _refined = false; Notify(); } } }
+    public string Text { get => _text; set { if (Set(ref _text, value ?? "")) { UserInteracted(); _resumeCountdown = false; _refined = false; _fresh = false; Notify(); } } }
     /// <summary>The box holds the AI correction's result as it came (#571): the text shows in the muted colour until it is edited or restored.</summary>
     public bool IsRefined => _refined && State == VoicePromptState.Ready && !HasQuestion;
     /// <summary>Said in words beside the colour (#571): the box's accessible help text while the text is the correction's.</summary>
@@ -103,12 +120,10 @@ internal sealed class VoicePromptViewModel : Observable, IAsyncDisposable
     public string Answer { get => _answer; set { if (Set(ref _answer, value ?? "")) Raise(nameof(CanAnswer)); } }
     public bool CanAnswer => HasQuestion && CanEdit && !string.IsNullOrWhiteSpace(Answer) && _run is not null;
     public bool CanSkipQuestion => HasQuestion && CanEdit;
-    public string AgainText => Loc.Get(HasQuestion ? "voice.question.voice" : WillCorrect ? "voice.correction.again" : "voice.again");
     /// <summary>The next recording corrects the text (#572): it is not empty and no question waits for an answer.</summary>
     private bool WillCorrect => !HasQuestion && !string.IsNullOrWhiteSpace(Text);
-    /// <summary>A spoken correction is being recorded or applied (#572); <see cref="CorrectionLine"/> shows its words.</summary>
+    /// <summary>A spoken correction is being recorded or applied (#572); <see cref="Quote"/> shows its words.</summary>
     public bool HasCorrection => _correcting;
-    public string CorrectionLine => Loc.Format("voice.correction.line", _correction.Length > 0 ? _correction : "…");
     internal string CorrectionText => _correction;
     /// <summary>A neutral note for the status line, e.g. that a correction was appended instead of applied (#572).</summary>
     internal string Notice => _notice;
@@ -127,24 +142,112 @@ internal sealed class VoicePromptViewModel : Observable, IAsyncDisposable
     public double Level => _level * 100;
     public string Error => _error;
     public bool HasError => Error.Length > 0;
+    private void Fail(string kind, string message) { _error = message; _errorKind = kind; _fresh = false; }
     public string RecipientWarning => Recipient?.IsValid() == true ? "" : Loc.Get("voice.recipient.invalid");
-    public string Status => State == VoicePromptState.Ready && !HasQuestion && _notice.Length > 0 ? _notice : IsRefined ? Loc.Get("voice.refined") : Loc.Get(State switch
+    /// <summary>How long a recording may run (#590 shows it as <c>m:ss / 2:00</c>); the capture enforces the same limit.</summary>
+    internal static TimeSpan MaxRecording => TimeSpan.FromSeconds(VoiceAudioBuffer.MaxSeconds);
+    /// <summary>The last seconds of a recording in which the voice area warns that it is about to stop.</summary>
+    internal const int EndingSoonSeconds = 15;
+    internal const double LevelBarMin = 3, LevelBarMax = 22;
+    internal const int LevelBarCount = 28;
+    /// <summary>How long the check shows on the microphone button after a result lands, before it turns back into the microphone.</summary>
+    internal static readonly TimeSpan DoneMarkTime = TimeSpan.FromSeconds(1.6);
+    private readonly VoiceLevelBar[] _bars = Enumerable.Range(0, LevelBarCount).Select(_ => new VoiceLevelBar()).ToArray();
+    /// <summary>The level meter's recent history, oldest first; it moves left by one bar per timer tick while listening.</summary>
+    public IReadOnlyList<VoiceLevelBar> LevelBars => _bars;
+    public string PushToTalkKey => _options.PushToTalkKey;
+    /// <summary>Seconds recorded so far; 0 unless listening.</summary>
+    public int Elapsed => State == VoicePromptState.Listening && _run is { } run && run.Started != default
+        ? (int)Math.Clamp((_clock() - run.Started).TotalSeconds, 0, MaxRecording.TotalSeconds) : 0;
+    public string ElapsedText => $"{Clock(Elapsed)} / {Clock((int)MaxRecording.TotalSeconds)}";
+    private static string Clock(int seconds) => $"{seconds / 60}:{seconds % 60:00}";
+    public bool IsEndingSoon => State == VoicePromptState.Listening && MaxRecording.TotalSeconds - Elapsed <= EndingSoonSeconds;
+    /// <summary>The voice area's tone: an error, recording, busy, a warning note, a question, a fresh result or neutral.</summary>
+    internal VoiceTone Tone => State switch
     {
-        VoicePromptState.Starting => "voice.starting",
-        VoicePromptState.Listening => HasQuestion ? "voice.question.listening" : _correcting ? "voice.correction.listening" : "voice.listening",
-        VoicePromptState.Transcribing => "voice.transcribing",
-        VoicePromptState.Rewriting => _correcting ? "voice.correction.rewriting" : "voice.rewriting",
-        _ => HasQuestion ? "voice.question.status" : "voice.review",
-    });
+        VoicePromptState.Starting or VoicePromptState.Listening => VoiceTone.Recording,
+        VoicePromptState.Transcribing or VoicePromptState.Rewriting or VoicePromptState.Sending => VoiceTone.Busy,
+        VoicePromptState.Sent => VoiceTone.Done,
+        _ when HasError => VoiceTone.Error,
+        _ when HasQuestion => VoiceTone.Question,
+        _ when _notice.Length > 0 => VoiceTone.Warning,
+        _ when _fresh => VoiceTone.Done,
+        _ => VoiceTone.Neutral,
+    };
+    public bool IsDone => Tone == VoiceTone.Done;
+    public bool IsErrorTone => Tone == VoiceTone.Error;
+    public bool IsWarningTone => Tone is VoiceTone.Warning or VoiceTone.Error;
+    /// <summary>What the microphone button does: stop while listening, otherwise record a prompt, a correction or an answer.</summary>
+    internal VoiceMicAction MicAction => IsListening ? VoiceMicAction.Stop : !CanEdit ? VoiceMicAction.None
+        : HasQuestion ? VoiceMicAction.Answer : WillCorrect ? VoiceMicAction.Correct : VoiceMicAction.Record;
+    public bool CanUseMic => MicAction != VoiceMicAction.None;
+    public bool ShowsStop => MicAction == VoiceMicAction.Stop;
+    public bool ShowsSpinner => State is VoicePromptState.Transcribing or VoicePromptState.Rewriting or VoicePromptState.Sending;
+    /// <summary>The check on the button, for a moment after a result lands (the timer turns it back into the microphone).</summary>
+    public bool ShowsDoneMark => State == VoicePromptState.Sent || IsDone && State == VoicePromptState.Ready && _clock() - _doneAt < DoneMarkTime;
+    /// <summary>An error adds a badge to the button; the microphone stays, since a click records again.</summary>
+    public bool ShowsErrorMark => IsErrorTone && State == VoicePromptState.Ready;
+    public bool ShowsMicrophone => !ShowsStop && !ShowsSpinner && !ShowsDoneMark;
+    /// <summary>An empty box: the button is the window's main action (filled with the accent) until there is text to review.</summary>
+    public bool IsMicProminent => MicAction == VoiceMicAction.Record && string.IsNullOrWhiteSpace(Text) && !HasError;
+    /// <summary>The button's accessible name and tooltip, after what it does now.</summary>
+    public string MicName => MicAction switch
+    {
+        VoiceMicAction.Stop => Loc.Get("voice.stop"),
+        VoiceMicAction.Answer => Loc.Get("voice.question.voice"),
+        VoiceMicAction.Correct => Loc.Get("voice.correction.again"),
+        VoiceMicAction.Record => Loc.Get("voice.record"),
+        _ => Status,
+    };
+    /// <summary>The voice area's heading (a live region); see the state table in #589.</summary>
+    public string Status => State switch
+    {
+        VoicePromptState.Starting => Loc.Get("voice.starting"),
+        VoicePromptState.Listening => Loc.Get(HasQuestion ? "voice.question.listening" : _correcting ? "voice.correction.listening" : "voice.listening"),
+        VoicePromptState.Transcribing => Loc.Get("voice.transcribing"),
+        VoicePromptState.Rewriting => Loc.Get(_correcting ? "voice.correction.rewriting" : "voice.rewriting"),
+        VoicePromptState.Sending => Loc.Get("voice.sending"),
+        VoicePromptState.Sent => Loc.Get("voice.sent"),
+        _ when HasError => Loc.Get("voice.error.title." + (_errorKind.Length > 0 ? _errorKind : "record")),
+        _ when HasQuestion => Loc.Get("voice.question.voice"),
+        _ when _notice.Length > 0 => Loc.Get("voice.correction.appended.title"),
+        _ when _fresh => Loc.Get(IsRefined ? "voice.refined" : "voice.done"),
+        _ => Loc.Get(WillCorrect ? "voice.correction.again" : "voice.ready"),
+    };
+    /// <summary>The line under the heading: the push-to-talk key, the error or note in full, or what happens now.</summary>
+    public string StatusDetail => State switch
+    {
+        VoicePromptState.Starting or VoicePromptState.Listening => Loc.Format(IsEndingSoon ? "voice.listening.endingSoon" : "voice.listening.detail", PushToTalkKey, Clock((int)MaxRecording.TotalSeconds)),
+        VoicePromptState.Transcribing => _correcting ? "" : Loc.Get("voice.transcribing.detail"),
+        VoicePromptState.Rewriting => _correcting ? "" : Loc.Format("voice.rewriting.detail", Loc.Display("llm", _options.Agent)),
+        VoicePromptState.Sending or VoicePromptState.Sent => Recipient?.DisplayName ?? "",
+        // A correction that could not be applied because of the error says so too (#572): its words are at the end of the text.
+        _ when HasError => _notice.Length > 0 ? Error + " " + _notice : Error,
+        _ when HasQuestion => Loc.Format("voice.question.detail", PushToTalkKey),
+        _ when _notice.Length > 0 => _notice,
+        _ when _fresh => Loc.Format("voice.done.detail", PushToTalkKey),
+        _ => Loc.Format(WillCorrect ? "voice.correction.detail" : "voice.ready.detail", PushToTalkKey),
+    };
+    public bool HasStatusDetail => StatusDetail.Length > 0;
+    /// <summary>The spoken correction's words as a quote in the voice area while it is recorded or applied (#572, #590).</summary>
+    public bool HasQuote => _correcting && State is VoicePromptState.Starting or VoicePromptState.Listening or VoicePromptState.Transcribing or VoicePromptState.Rewriting;
+    public string Quote => Loc.Format("voice.quote", _correction.Length > 0 ? _correction : "…");
+    public bool HasRecipientWarning => RecipientWarning.Length > 0;
     public string SendText => _countdown > 0 ? Loc.Format("voice.sendCountdown", _countdown) : Loc.Get("voice.send");
     public string SendAccessibleText => _countdown > 0 ? Loc.FormatCount("voice.sendCountdownAccessible", _countdown) : Loc.Get("voice.send");
     public bool HasCountdown => _countdown > 0;
     internal int Countdown => _countdown;
     internal event Action? Sent;
+    /// <summary>Raised with every state notification, so the window can set the voice area's tone class.</summary>
+    internal event Action? ToneChanged;
 
     private void Notify()
     {
-        foreach (var name in new[] { nameof(State), nameof(CanSelectRecipient), nameof(IsListening), nameof(IsBusy), nameof(CanEdit), nameof(CanRewrite), nameof(CanRestore), nameof(CanSend), nameof(Level), nameof(Error), nameof(HasError), nameof(RecipientWarning), nameof(Status), nameof(SendText), nameof(SendAccessibleText), nameof(HasCountdown), nameof(Text), nameof(Original), nameof(Question), nameof(HasQuestion), nameof(QuestionLabel), nameof(Answer), nameof(CanAnswer), nameof(CanSkipQuestion), nameof(AgainText), nameof(HasCorrection), nameof(CorrectionLine), nameof(CanClear), nameof(IsRefined), nameof(TextHelp) }) Raise(name);
+        foreach (var name in new[] { nameof(State), nameof(CanSelectRecipient), nameof(IsListening), nameof(IsBusy), nameof(CanEdit), nameof(CanRewrite), nameof(CanRestore), nameof(CanSend), nameof(Level), nameof(Error), nameof(HasError), nameof(RecipientWarning), nameof(Status), nameof(SendText), nameof(SendAccessibleText), nameof(HasCountdown), nameof(Text), nameof(Original), nameof(Question), nameof(HasQuestion), nameof(QuestionLabel), nameof(Answer), nameof(CanAnswer), nameof(CanSkipQuestion), nameof(HasCorrection), nameof(CanClear), nameof(IsRefined), nameof(TextHelp),
+            nameof(StatusDetail), nameof(HasStatusDetail), nameof(Elapsed), nameof(ElapsedText), nameof(IsEndingSoon), nameof(IsDone), nameof(IsErrorTone), nameof(IsWarningTone),
+            nameof(CanUseMic), nameof(ShowsStop), nameof(ShowsSpinner), nameof(ShowsDoneMark), nameof(ShowsErrorMark), nameof(ShowsMicrophone), nameof(IsMicProminent), nameof(MicName),
+            nameof(HasQuote), nameof(Quote), nameof(HasRecipientWarning) }) Raise(name);
+        ToneChanged?.Invoke();
     }
     private bool Current(Run run, int generation) => !_disposed && _run == run && _generation == generation && !run.Cancel.IsCancellationRequested;
     private void SetText(string text) { _text = text; Raise(nameof(Text)); }
@@ -169,14 +272,14 @@ internal sealed class VoicePromptViewModel : Observable, IAsyncDisposable
             // replaces the text while the user speaks. An empty box (or a start while busy) records a new prompt.
             var answering = HasQuestion;
             var correcting = !answering && correctable;
-            _sendAttempted = false; _deadline = null; _countdown = 0; _error = ""; _notice = ""; _level = 0;
+            _sendAttempted = false; _deadline = null; _countdown = 0; _error = ""; _notice = ""; _level = 0; _fresh = false; ResetLevelBars();
             // An answer keeps a correction the question is about (#568, #572); anything else starts afresh.
             if (!answering) EndCorrection();
             if (answering) SetAnswer("");
             // A correction cancels a running countdown like any interaction, and arms a new one once it is applied.
             else if (correcting) { _autoCancelled = false; EndDialogue(); }
             else { _autoCancelled = false; _original = ""; SetText(""); EndDialogue(); }
-            if (_runtime?.IsPrepared != true) { _run = new Run { Answer = answering }; _error = Loc.Get("voice.error.prepare"); _state = VoicePromptState.Ready; Notify(); return; }
+            if (_runtime?.IsPrepared != true) { _run = new Run { Answer = answering }; Fail("record", Loc.Get("voice.error.prepare")); _state = VoicePromptState.Ready; Notify(); return; }
             var run = _run = new Run { Answer = answering, Correction = correcting };
             if (correcting) _correcting = true;
             _state = VoicePromptState.Starting; Notify();
@@ -205,7 +308,7 @@ internal sealed class VoicePromptViewModel : Observable, IAsyncDisposable
             run.Started = run.LastPreview = _clock(); _state = VoicePromptState.Listening; Notify();
         }
         catch (OperationCanceledException) when (run.Cancel.IsCancellationRequested) { }
-        catch (Exception ex) { if (Current(run, generation)) { _error = ex.Message; _state = VoicePromptState.Ready; if (run.Correction) EndCorrection(); Notify(); } await ReleaseResourcesAsync(run); }
+        catch (Exception ex) { if (Current(run, generation)) { Fail("record", ex.Message); _state = VoicePromptState.Ready; if (run.Correction) EndCorrection(); Notify(); } await ReleaseResourcesAsync(run); }
     }
 
     private static async Task WarmAsync(Run run)
@@ -221,7 +324,8 @@ internal sealed class VoicePromptViewModel : Observable, IAsyncDisposable
         if (_run is { } run && State == VoicePromptState.Listening)
         {
             _level = Math.Clamp(run.Capture?.Level ?? 0, 0, 1); Raise(nameof(Level));
-            if (_clock() - run.Started >= TimeSpan.FromSeconds(120)) { _ = StopAsync(); return; }
+            PushLevel(_level);
+            if (_clock() - run.Started >= MaxRecording) { _ = StopAsync(); return; }
             if (run.Preview.IsCompleted && _clock() - run.LastPreview >= TimeSpan.FromSeconds(1))
             {
                 run.LastPreview = _clock(); run.Preview = PreviewAsync(run, _generation);
@@ -247,7 +351,7 @@ internal sealed class VoicePromptViewModel : Observable, IAsyncDisposable
             if (Current(run, generation) && State == VoicePromptState.Listening)
             {
                 if (run.Answer) SetAnswer(text);
-                else if (run.Correction) { _correction = text.Trim(); Raise(nameof(CorrectionLine)); }
+                else if (run.Correction) { _correction = text.Trim(); Raise(nameof(Quote)); }
                 else SetText(text);
             }
         }
@@ -255,6 +359,23 @@ internal sealed class VoicePromptViewModel : Observable, IAsyncDisposable
         catch { /* The final pass reports inference errors; transient preview failure must not stop recording. */ }
         finally { run.LastPreview = _clock(); }
     }
+
+    /// <summary>Moves the level meter one bar to the left and adds the newest level at the right end.</summary>
+    private void PushLevel(double level)
+    {
+        for (var i = 0; i < _bars.Length - 1; i++) _bars[i].Height = _bars[i + 1].Height;
+        // The square root lifts quiet speech into view; the loudest level fills the bar.
+        _bars[^1].Height = LevelBarMin + Math.Sqrt(Math.Clamp(level, 0, 1)) * (LevelBarMax - LevelBarMin);
+    }
+    private void ResetLevelBars() { foreach (var bar in _bars) bar.Height = LevelBarMin; }
+
+    /// <summary>The microphone button (#590): stops a recording, or starts one (a prompt, a correction or an answer); nothing while busy.</summary>
+    public Task ToggleRecordingAsync() => MicAction switch
+    {
+        VoiceMicAction.Stop => StopAsync(),
+        VoiceMicAction.None => Task.CompletedTask,
+        _ => StartAsync(),
+    };
 
     public Task StopAsync()
     {
@@ -285,7 +406,7 @@ internal sealed class VoicePromptViewModel : Observable, IAsyncDisposable
             if (run.Answer)
             {
                 SetAnswer(text); _state = VoicePromptState.Ready;
-                if (string.IsNullOrWhiteSpace(text)) _error = Loc.Get("voice.error.empty");
+                if (string.IsNullOrWhiteSpace(text)) Fail("empty", Loc.Get("voice.error.empty"));
                 else if (HasQuestion) await ContinueDialogueAsync(run, generation, text.Trim());
                 return;
             }
@@ -294,7 +415,7 @@ internal sealed class VoicePromptViewModel : Observable, IAsyncDisposable
                 _state = VoicePromptState.Ready;
                 var spoken = text.Trim();
                 if (spoken.Length > VoicePromptRefiner.CorrectionLimit) spoken = spoken[..VoicePromptRefiner.CorrectionLimit];
-                if (spoken.Length == 0) { EndCorrection(); _error = Loc.Get("voice.error.empty"); }
+                if (spoken.Length == 0) { EndCorrection(); Fail("empty", Loc.Get("voice.error.empty")); }
                 else
                 {
                     _correction = spoken;
@@ -306,13 +427,14 @@ internal sealed class VoicePromptViewModel : Observable, IAsyncDisposable
                 return;
             }
             _original = text; SetText(text); _refined = false; _state = VoicePromptState.Ready;
-            if (string.IsNullOrWhiteSpace(text)) _error = Loc.Get("voice.error.empty");
-            else if (AutoRewrite) await RewriteCoreAsync(run, generation);
+            if (string.IsNullOrWhiteSpace(text)) Fail("empty", Loc.Get("voice.error.empty"));
+            else { _fresh = true; _doneAt = _clock(); }
+            if (!HasError && AutoRewrite) await RewriteCoreAsync(run, generation);
             if (Current(run, generation)) ArmCountdown();
         }
         catch (OperationCanceledException) when (run.Cancel.IsCancellationRequested) { }
         // A failed correction recording leaves the text as it was; there are no words to keep.
-        catch (Exception ex) { if (Current(run, generation)) { _error = ex.Message; _state = VoicePromptState.Ready; if (run.Correction && !HasQuestion) EndCorrection(); } }
+        catch (Exception ex) { if (Current(run, generation)) { Fail("record", ex.Message); _state = VoicePromptState.Ready; if (run.Correction && !HasQuestion) EndCorrection(); } }
         finally { await ReleaseResourcesAsync(run); if (Current(run, generation)) { _level = 0; Notify(); } }
     }
 
@@ -323,8 +445,8 @@ internal sealed class VoicePromptViewModel : Observable, IAsyncDisposable
     }
     private async Task RewriteCoreAsync(Run run, int generation)
     {
-        if (!_options.AccountAvailable) { _error = Loc.Get("voice.rewrite.accountMissing"); EndDialogue(); AppendCorrection(); Notify(); return; }
-        if (_refiner is null) { _error = Loc.Get("voice.error.rewrite"); EndDialogue(); AppendCorrection(); Notify(); return; }
+        if (!_options.AccountAvailable) { Fail("rewrite", Loc.Get("voice.rewrite.accountMissing")); EndDialogue(); AppendCorrection(); Notify(); return; }
+        if (_refiner is null) { Fail("rewrite", Loc.Get("voice.error.rewrite")); EndDialogue(); AppendCorrection(); Notify(); return; }
         _state = VoicePromptState.Rewriting; _error = ""; _notice = ""; Notify();
         var text = Text;
         try
@@ -340,17 +462,17 @@ internal sealed class VoicePromptViewModel : Observable, IAsyncDisposable
             // A prompt ends the dialogue. A question beyond the limit or a malformed dialogue reply leaves the text unchanged (#581).
             EndDialogue();
             if (result.IsQuestion || result.IsUnchanged) { _resumeCountdown = false; UserInteracted(); AppendCorrection(); return; }
-            if (string.IsNullOrWhiteSpace(result.Text)) { _error = Loc.Get("voice.error.rewrite"); AppendCorrection(); }
+            if (string.IsNullOrWhiteSpace(result.Text)) { Fail("rewrite", Loc.Get("voice.error.rewrite")); AppendCorrection(); }
             else
             {
                 // An applied correction (#572): Original restores the text as it was before the correction.
                 if (_correcting) { _original = text; EndCorrection(); }
-                SetText(result.Text); _refined = true;
+                SetText(result.Text); _refined = true; _fresh = true; _doneAt = _clock();
             }
         }
         catch (OperationCanceledException) when (run.Cancel.IsCancellationRequested) { }
-        catch (VoiceRewriteException ex) { if (Current(run, generation)) { _error = Loc.Get(ex.MessageKey); AppendCorrection(); } }
-        catch { if (Current(run, generation)) { _error = Loc.Get("voice.error.rewrite"); AppendCorrection(); } }
+        catch (VoiceRewriteException ex) { if (Current(run, generation)) { Fail("rewrite", Loc.Get(ex.MessageKey)); AppendCorrection(); } }
+        catch { if (Current(run, generation)) { Fail("rewrite", Loc.Get("voice.error.rewrite")); AppendCorrection(); } }
         // A failed round ends the dialogue too; the text stays as it was (with an unapplied correction kept at its end).
         finally { if (Current(run, generation)) { if (!HasQuestion) { _history.Clear(); if (_correcting) AppendCorrection(); } _state = VoicePromptState.Ready; Notify(); } }
     }
@@ -363,7 +485,7 @@ internal sealed class VoicePromptViewModel : Observable, IAsyncDisposable
         if (!_correcting) return;
         var correction = _correction; EndCorrection();
         if (correction.Length == 0) return;
-        _original = Text; SetText(Text.TrimEnd() + "\n" + correction); _refined = false; _notice = Loc.Get("voice.correction.appended");
+        _original = Text; SetText(Text.TrimEnd() + "\n" + correction); _refined = false; _fresh = false; _notice = Loc.Get("voice.correction.appended");
     }
     private void EndCorrection() { _correcting = false; _correction = ""; }
     /// <summary>Shows a clarifying question and pauses automatic sending until the dialogue ends (#568).</summary>
@@ -428,13 +550,13 @@ internal sealed class VoicePromptViewModel : Observable, IAsyncDisposable
         }
         catch (TimeoutException) { return null; }
     }
-    public void Restore() { if (!CanRestore) return; UserInteracted(); SetText(Original); _refined = false; _resumeCountdown = false; _error = ""; _notice = ""; Notify(); }
+    public void Restore() { if (!CanRestore) return; UserInteracted(); SetText(Original); _refined = false; _fresh = false; _resumeCountdown = false; _error = ""; _notice = ""; Notify(); }
     /// <summary>Start over (#572): empties the box so the next recording is a new prompt instead of a correction.</summary>
     public void Clear()
     {
         if (!CanClear) return;
         UserInteracted(); _resumeCountdown = false; EndDialogue(); EndCorrection();
-        _original = ""; SetText(""); _refined = false; _error = ""; _notice = ""; Notify();
+        _original = ""; SetText(""); _refined = false; _fresh = false; _error = ""; _notice = ""; Notify();
     }
     private void ArmCountdown()
     {
@@ -455,9 +577,9 @@ internal sealed class VoicePromptViewModel : Observable, IAsyncDisposable
             var sent = recipient.IsValid() && await recipient.Send(text, run.Cancel.Token);
             if (!Current(run, generation)) return false;
             if (sent) { _state = VoicePromptState.Sent; Notify(); Sent?.Invoke(); return true; }
-            _error = Loc.Get("voice.error.send");
+            Fail("send", Loc.Get("voice.error.send"));
         }
-        catch { if (!Current(run, generation)) return false; _error = Loc.Get("voice.error.send"); }
+        catch { if (!Current(run, generation)) return false; Fail("send", Loc.Get("voice.error.send")); }
         // A failed/uncertain transport must never be retried automatically or by a repeated Enter.
         _state = VoicePromptState.Ready; Notify(); return false;
     }
@@ -499,11 +621,36 @@ internal sealed class VoicePromptViewModel : Observable, IAsyncDisposable
         finally { _starts.Release(); }
     }
 
-    internal void ShowSample(bool listening, bool question = false, bool correction = false)
+    internal void ShowSample(bool listening, bool question = false, bool correction = false) =>
+        ShowSample(question ? "question" : correction ? "correction" : listening ? "listening" : "review");
+
+    /// <summary>The sections of <c>--screenshot --window voice --section</c>; <c>review</c> is the default.</summary>
+    internal static readonly string[] SampleSections = ["review", "ready", "text", "done", "listening", "ending", "correction", "transcribing", "rewriting", "applying", "question", "error"];
+
+    /// <summary>A neutral still of one voice-area state (#590) for screenshots and tests; no microphone, model or agent runs.</summary>
+    internal void ShowSample(string section)
     {
-        _original = Loc.Get(question ? "voice.sample.ambiguous" : "voice.sample.text"); SetText(_original); _refined = !listening && !question && !correction; _state = listening || correction ? VoicePromptState.Listening : VoicePromptState.Ready;
-        if (correction) { _correcting = true; _correction = Loc.Get("voice.sample.correction"); }
+        if (!SampleSections.Contains(section)) throw new ArgumentException($"Unknown voice sample '{section}'", nameof(section));
+        var question = section == "question";
+        _original = section == "ready" ? "" : Loc.Get(question ? "voice.sample.ambiguous" : "voice.sample.text"); SetText(_original);
+        _state = section switch
+        {
+            "listening" or "ending" or "correction" => VoicePromptState.Listening,
+            "transcribing" => VoicePromptState.Transcribing,
+            "rewriting" or "applying" => VoicePromptState.Rewriting,
+            _ => VoicePromptState.Ready,
+        };
+        _refined = section == "review"; _fresh = section is "review" or "done";
+        _doneAt = section == "done" ? _clock() : DateTimeOffset.MinValue;
+        if (section is "correction" or "applying") { _correcting = true; _correction = Loc.Get("voice.sample.correction"); }
         if (question) { _run ??= new Run(); AskQuestion(Loc.Get("voice.sample.question")); SetAnswer(Loc.Get("voice.sample.answer")); }
-        _level = .58; if (!listening) ArmCountdown(); Notify();
+        if (State == VoicePromptState.Listening)
+        {
+            (_run ??= new Run()).Started = _clock() - TimeSpan.FromSeconds(section == "ending" ? 108 : 12);
+            // A speech-like still: syllables of varying strength with short pauses.
+            for (var i = 0; i < LevelBarCount; i++) PushLevel(Math.Max(0, Math.Sin(i * 0.9) * 0.5 + Math.Sin(i * 0.37 + 1) * 0.35 + 0.15));
+        }
+        if (section == "error") Fail("rewrite", Loc.Get("voice.error.rewrite"));
+        _level = .58; if (section is "review" or "done") ArmCountdown(); Notify();
     }
 }
