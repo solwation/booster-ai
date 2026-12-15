@@ -941,6 +941,9 @@
               <TextBlock Text="{local:T voice.prepare.background}" IsVisible="{Binding VoicePreparing}" TextWrapping="Wrap" Classes="muted" />
             </StackPanel>
             <StackPanel Spacing="8">
+              <CheckBox x:Name="VoiceKeepModelWarmCheckBox" Content="{local:T voice.keepWarm}" IsChecked="{Binding VoiceKeepModelWarm}" />
+              <TextBlock Text="{local:T voice.keepWarm.hint}" TextWrapping="Wrap" Classes="muted" />
+
               <CheckBox Content="{local:T voice.autoRewrite}" IsChecked="{Binding VoiceAutoRewrite}" />
               <TextBlock Text="{local:T voice.rewrite.hint}" TextWrapping="Wrap" Classes="muted" />
               <Grid ColumnDefinitions="*,*,*" ColumnSpacing="12" RowDefinitions="Auto,Auto" RowSpacing="5">

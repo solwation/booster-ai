@@ -75,6 +75,7 @@ public sealed class AppConfig
     // Voice capture is explicit; automatic rewriting and submission are opt-in.
     public string VoiceInputDevice { get; set; } = "";
     public string VoicePushToTalkKey { get; set; } = "F8";
+    public bool VoiceKeepModelWarm { get; set; } = true;
     public bool VoiceAutoRewrite { get; set; } = false;
     public string VoiceRewriteAgent { get; set; } = "claude";
     public string VoiceRewriteModel { get; set; } = Catalog.StandardModel;
@@ -415,6 +416,7 @@ public static class ConfigMerge
     [
         S(c => c.VoiceInputDevice, (c, v) => c.VoiceInputDevice = v),
         S(c => c.VoicePushToTalkKey, (c, v) => c.VoicePushToTalkKey = v),
+        S(c => c.VoiceKeepModelWarm, (c, v) => c.VoiceKeepModelWarm = v),
         S(c => c.VoiceAutoRewrite, (c, v) => c.VoiceAutoRewrite = v),
         S(c => c.VoiceRewriteAgent, (c, v) => c.VoiceRewriteAgent = v),
         S(c => c.VoiceRewriteModel, (c, v) => c.VoiceRewriteModel = v),

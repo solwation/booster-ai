@@ -6,6 +6,33 @@ public sealed partial class MainViewModel
 {
     public string VoicePushToTalkKey { get => _cfg.VoicePushToTalkKey; set { if (!VoiceKeys.Contains(value)) return; _cfg.VoicePushToTalkKey = value; Raise(); } }
     public IReadOnlyList<string> VoiceKeys { get; } = ["F8", "F9", "F10", "F12"];
+    public bool VoiceKeepModelWarm
+    {
+        get => _cfg.VoiceKeepModelWarm;
+        set { if (_cfg.VoiceKeepModelWarm == value) return; _cfg.VoiceKeepModelWarm = value; Raise(); }
+    }
+    private IVoiceRuntime? _voiceWarmupRuntime;
+    private Task? _voiceWarmupCleanup;
+    internal Task StartVoiceWarmupAsync()
+    {
+        if (_voicePreparationStopped) return Task.CompletedTask;
+        if (_voiceWarmupRuntime is null)
+        {
+            _voiceWarmupRuntime = VoiceServices.Runtime;
+            PropertyChanged += VoiceWarmupPropertyChanged;
+        }
+        return RefreshVoiceWarmupAsync();
+    }
+    private void VoiceWarmupPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
+    {
+        if (args.PropertyName is nameof(WslDistro) or nameof(VoiceKeepModelWarm)) _ = RefreshVoiceWarmupAsync();
+    }
+    private async Task RefreshVoiceWarmupAsync()
+    {
+        if (_voicePreparationStopped || _voiceWarmupRuntime is not { } runtime) return;
+        try { await runtime.ConfigureWarmupAsync(WslDistro, VoiceKeepModelWarm); }
+        catch { /* Optional early warmup is retried by the next recording, using its normal error UI. */ }
+    }
     public bool VoiceAutoRewrite { get => _cfg.VoiceAutoRewrite; set { _cfg.VoiceAutoRewrite = value; Raise(); } }
     public bool VoiceAutoSubmit { get => _cfg.VoiceAutoSubmit; set { _cfg.VoiceAutoSubmit = value; Raise(); } }
     public int VoiceAutoSubmitSeconds { get => _cfg.VoiceAutoSubmitSeconds; set { _cfg.VoiceAutoSubmitSeconds = value; Raise(); } }
@@ -124,12 +151,15 @@ public sealed partial class MainViewModel
     private void CancelVoicePreparationForDisposal()
     {
         _voicePreparationStopped = true;
+        PropertyChanged -= VoiceWarmupPropertyChanged;
         CancelVoicePreparation();
+        _voiceWarmupCleanup ??= _voiceWarmupRuntime?.StopWarmupAsync() ?? Task.CompletedTask;
     }
     internal async Task StopVoicePreparationAsync()
     {
         CancelVoicePreparationForDisposal();
         await _voicePreparationTask;
+        await _voiceWarmupCleanup!;
         Raise(nameof(CanPrepareVoice));
     }
     internal VoicePromptOptions VoiceOptions => new(_cfg.VoiceInputDevice, WslDistro, VoiceAutoRewrite, VoiceAutoSubmit,

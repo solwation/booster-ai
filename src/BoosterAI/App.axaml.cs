@@ -70,6 +70,7 @@ public partial class App : Application
             modelTimer.Start();
             var main = new MainWindow(vm, background: desktop.Args?.Contains("--background") == true);
             AttachVoicePreparationShutdown(main, vm);
+            _ = vm.StartVoiceWarmupAsync();
             main.RememberSize();
             if (OperatingSystem.IsWindows())
                 Win32Properties.AddWndProcHookCallback(main, (nint hwnd, uint message, nint command, nint lParam, ref bool handled) =>

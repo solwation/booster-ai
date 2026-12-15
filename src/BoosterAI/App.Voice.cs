@@ -4,7 +4,7 @@ namespace BoosterAI;
 
 public partial class App
 {
-    /// <summary>Keep the dispatcher alive until the owned installer process has been cancelled and reaped.</summary>
+    /// <summary>Keep the dispatcher alive until the owned preparation and model processes have been cancelled and reaped.</summary>
     internal static void AttachVoicePreparationShutdown(Window main, MainViewModel vm)
     {
         var waiting = false;

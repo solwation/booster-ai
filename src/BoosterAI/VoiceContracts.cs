@@ -12,7 +12,7 @@ internal interface IVoiceCapture : IAsyncDisposable
     Task<float[]> StopAsync(CancellationToken cancellation);
 }
 
-/// <summary>One owned local model process; repeated calls provide previews, then a final transcript.</summary>
+/// <summary>A lease on the local model; disposal releases this caller without evicting an app-owned warm model.</summary>
 internal interface IVoiceTranscriber : IAsyncDisposable
 {
     Task WarmAsync(CancellationToken cancellation) => Task.CompletedTask;
@@ -27,7 +27,9 @@ internal interface IVoiceRuntime
     IReadOnlyList<VoiceInputDevice> GetInputDevices();
     IVoiceCapture CreateCapture();
     IVoiceTranscriber CreateTranscriber(string wslDistro);
+    /// <summary>Optional local-only warmup. Disabling releases the model after its last foreground lease.</summary>
     Task ConfigureWarmupAsync(string wslDistro, bool enabled) => Task.CompletedTask;
+    /// <summary>End the app lifetime, cancel all leases and await process cleanup.</summary>
     Task StopWarmupAsync() => Task.CompletedTask;
     Task PrepareAsync(string wslDistro, IProgress<string>? progress, CancellationToken cancellation);
     Task PrepareDetailedAsync(string wslDistro, IProgress<VoicePreparationProgress>? progress, CancellationToken cancellation) =>

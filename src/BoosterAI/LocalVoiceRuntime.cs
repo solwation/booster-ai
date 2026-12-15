@@ -88,7 +88,7 @@ internal sealed class LocalVoiceRuntime : IVoiceRuntime
             catch (System.ComponentModel.Win32Exception) { throw Error("voice.error.node"); }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { throw Error("voice.error.prepareFailed"); }
-        finally { preparation.Release(); _models.Resume(); }
+        finally { _models.Resume(); preparation.Release(); }
     }
     internal void Extract()
     {
