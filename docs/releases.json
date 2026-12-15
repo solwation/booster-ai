@@ -1,6 +1,44 @@
 {
   "releases": [
     {
+      "version": "0.108.0",
+      "date": "2026-12-15",
+      "previous": "0.107.1",
+      "summary": {
+        "sv": "Agentuppdateringen visar hur länge den pågått och avbryts säkert om den hänger; fixar i röstfönstret.",
+        "en": "The agent update shows how long it has run and is safely stopped if it hangs; voice popup fixes."
+      },
+      "features": [
+        {
+          "issue": 586,
+          "title": {
+            "sv": "Agentuppdatering visar tid och tidsgräns",
+            "en": "Agent update shows its time and limit"
+          },
+          "howto": {
+            "sv": "När en flik uppdaterar sin agent innan den startar visar laddningsskärmen hur länge det pågått och den längsta väntan, till exempel \"Uppdaterar agenten … 1:07 – högst 7 min\". En uppdatering som hänger avbryts och den installerade versionen startar.",
+            "en": "When a tab updates its agent before starting, the loading screen shows how long it has taken and the longest wait, such as \"Updating agent … 1:07 – at most 7 min\". An update that hangs is stopped and the installed version starts."
+          },
+          "docs": "DETAILS.md#ai-cli-updates",
+          "topic": "tab-splash",
+          "image": {
+            "sv": "releases/0.108.0/agent-update-sv.png",
+            "en": "releases/0.108.0/agent-update-en.png"
+          }
+        }
+      ],
+      "changes": [
+        "Document the agent update's elapsed-time splash and kill grace (#586)",
+        "Take tabN.term in tests tolerating Windows sharing violations (#587)",
+        "Show how long a tab's agent update has run and bound a hung one (#586)",
+        "Clear the pending countdown resume at Restore and notify on early rewrite errors (#585)",
+        "Serialize VoicePromptViewModel.DisposeAsync with in-flight StartAsync/EndRunAsync (#583)",
+        "Drive Linux embedded terminal size ownership from per-tab headless state (#582)",
+        "Preserve spoken corrections on malformed dialogue replies (#581)",
+        "Apply TerminalHider when ShowWsl is taken over on save (#584)"
+      ]
+    },
+    {
       "version": "0.107.1",
       "date": "2026-12-15",
       "previous": "0.107.0",
