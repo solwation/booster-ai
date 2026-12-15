@@ -220,10 +220,10 @@ public sealed class TokenStatisticsTests : IDisposable
         Assert.Equal(495, model.ModelBreakdown.Sum(b => b.Tokens));
         Assert.Equal(495, model.TabBreakdown.Sum(b => b.Tokens));
         Assert.Contains("lyra", model.Insight);
-        model.SelectedPeriod = model.Periods[2];
+        model.SelectedPeriod = model.Periods.Single(p => p.Days == 14);
         Assert.Equal(1205, model.Bars.Sum(b => b.Tokens));
         Assert.Contains("orion", model.Insight);
-        model.SelectedPeriod = model.Periods[0];
+        model.SelectedPeriod = model.Periods.Single(p => p.Days == 1);
         model.SelectedModel = model.Models.Single(m => m.Value == "lyra");
         model.SelectedTab = model.Tabs.Single(t => t.Value == -1);
         model.SelectedMetric = model.Metrics.Single(m => m.Metric == TokenMetric.Output);
@@ -376,7 +376,7 @@ public sealed class TokenStatisticsTests : IDisposable
             ChooseWithKeyboard(bars);
             Assert.False(chart.ShowLines);
             Assert.False(lines.IsChecked);
-            model.SelectedPeriod = model.Periods[0];
+            model.SelectedPeriod = model.Periods.Single(p => p.Days == 1);
             model.SelectedModel = model.Models.Single(m => m.Value == "gpt-atlas");
             model.SelectedTab = model.Tabs.Single(t => t.Value == 0);
             model.SelectedMetric = model.Metrics.Single(m => m.Metric == TokenMetric.Output);
@@ -444,7 +444,7 @@ public sealed class TokenStatisticsTests : IDisposable
                 Samples = [new(T: Now.AddHours(-2).ToUnixTimeSeconds(), S: 15, W: 35),
                     new(T: Now.AddHours(-1).ToUnixTimeSeconds(), S: 20, W: 40)],
             });
-            model.SelectedPeriod = model.Periods[0];
+            model.SelectedPeriod = model.Periods.Single(p => p.Days == 1);
             Dispatcher.UIThread.RunJobs();
             Assert.True(section.IsVisible);
             Assert.False(empty.IsVisible);

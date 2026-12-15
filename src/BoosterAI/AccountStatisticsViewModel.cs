@@ -4,7 +4,12 @@ namespace BoosterAI;
 
 // The statistics dropdowns show these choices through ToString (the ComboBox's default item template), not a reflection
 // DisplayMemberBinding: published builds are trimmed (TrimMode=full) and a reflection binding can lose its property (#470).
-public sealed record StatisticsPeriod(int Days, string Label) { public override string ToString() => Label; }
+/// <summary>A period of the statistics: <see cref="Days"/> calendar days or 24 hours (1), or today since local midnight (0, #563).</summary>
+public sealed record StatisticsPeriod(int Days, string Label)
+{
+    public bool IsToday => Days == 0;
+    public override string ToString() => Label;
+}
 public sealed record StatisticsMetric(TokenMetric Metric, string Label) { public override string ToString() => Label; }
 public sealed record StatisticsFilter<T>(T Value, string Label) { public override string ToString() => Label; }
 public enum TokenMetric { Total, Input, Output }
@@ -47,14 +52,15 @@ public sealed partial class AccountStatisticsViewModel : Observable
         _read = read;
         _now = owner.LimitsClock();
         Account = accountName;
-        Periods = [new(1, Loc.Get("stats.period.hours")), new(7, Loc.FormatCount("usage.detail.span.days", 7)), new(14, Loc.FormatCount("usage.detail.span.days", 14))];
+        Periods = [new(0, Loc.Get("stats.period.today")), new(1, Loc.Get("stats.period.hours")), new(7, Loc.FormatCount("usage.detail.span.days", 7)), new(14, Loc.FormatCount("usage.detail.span.days", 14))];
         Metrics = [new(TokenMetric.Total, Loc.Get("stats.tokens.total")), new(TokenMetric.Input, Loc.Get("stats.tokens.input")), new(TokenMetric.Output, Loc.Get("stats.tokens.output"))];
-        _period = Periods[1];
+        _period = Periods[2];
         _metric = Metrics[0];
         _model = _allModels;
         _tab = _allTabs;
         Models = [_allModels];
         Tabs = [_allTabs];
+        RefreshToday();
     }
 
     public string Agent => _card.Agent;
@@ -109,7 +115,10 @@ public sealed partial class AccountStatisticsViewModel : Observable
         get => _tab;
         set { if (value is not null && Set(ref _tab, value)) Rebuild(); }
     }
-    public UsageChartData? Quota => _owner.UsageChartOf(Agent, _card.Key, includeFable: true, TimeSpan.FromDays(_period.Days));
+    public UsageChartData? Quota => _owner.UsageChartOf(Agent, _card.Key, includeFable: true, Span(_owner.LimitsClock()));
+
+    /// <summary>The selected period ending at <paramref name="now"/>: since local midnight for today (#563), else its days.</summary>
+    private TimeSpan Span(DateTimeOffset now) => _period.IsToday ? now - TodayUsage.Midnight(now, Zone) : TimeSpan.FromDays(_period.Days);
     public bool HasQuota => Quota is not null;
 
     internal async Task RefreshAsync()
@@ -150,6 +159,7 @@ public sealed partial class AccountStatisticsViewModel : Observable
         foreach (var name in new[] { nameof(Models), nameof(Tabs), nameof(SelectedModel), nameof(SelectedTab), nameof(HasFilters), nameof(DataNote), nameof(HasDataNote), nameof(Report) }) Raise(name);
         Rebuild();
         RaiseQuota();
+        RefreshToday();
     }
 
     internal static string FormatTokens(long count) => Loc.Language == "sv" ? count.ToString("N0", CultureInfo.InvariantCulture).Replace(',', '\u00a0')
@@ -159,7 +169,7 @@ public sealed partial class AccountStatisticsViewModel : Observable
 
     private void Rebuild()
     {
-        var period = new TokenPeriod(_now, _period.Days);
+        var period = new TokenPeriod(_now, _period.Days, Zone);
         var recent = _report?.Readings ?? [];
         var readings = recent.Where(r => r.At <= _now && (_model == _allModels || r.Model == _model.Value)
             && (_tab == _allTabs || (r.Tab ?? -1) == _tab.Value))
@@ -215,15 +225,16 @@ public sealed partial class AccountStatisticsViewModel : Observable
         {
             _zone = zone ?? TimeZoneInfo.Local;
             var local = TimeZoneInfo.ConvertTime(now, _zone);
-            _hourly = days == 1;
-            Count = _hourly ? 24 : days;
-            _firstHour = now.AddHours(-24);
+            _hourly = days <= 1;
+            // #563: today counts hours from local midnight (TodayUsage's rule) up to the current one; 24 hours ends now.
+            _firstHour = days == 0 ? TodayUsage.Midnight(now, _zone) : now.AddHours(-24);
+            Count = days == 0 ? Math.Max(1, (int)Math.Floor((now - _firstHour).TotalHours) + 1) : _hourly ? 24 : days;
             _firstDay = DateOnly.FromDateTime(local.Date).AddDays(1 - days);
         }
 
         public int Count { get; }
 
-        public int Index(DateTimeOffset at) => _hourly ? Math.Min(23, (int)Math.Floor((at - _firstHour).TotalHours))
+        public int Index(DateTimeOffset at) => _hourly ? Math.Min(Count - 1, (int)Math.Floor((at - _firstHour).TotalHours))
             : DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(at, _zone).Date).DayNumber - _firstDay.DayNumber;
 
         private DateTimeOffset Midnight(DateOnly date)

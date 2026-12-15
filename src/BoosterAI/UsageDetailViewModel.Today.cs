@@ -12,6 +12,50 @@ namespace BoosterAI;
 public sealed record UsageTodayRow(string Label, double Value, double Maximum, string Text, string Note, string Name, bool IsTokens = false)
 {
     public bool HasNote => Note.Length > 0;
+
+    /// <summary>
+    /// The bars of "Förbrukat i dag" from <see cref="TodayUsage"/>'s results, shared by the usage detail view (#562) and the account statistics
+    /// page (#563): a bar per window (named by <paramref name="label"/>), then the tokens of <paramref name="report"/> measured today when the
+    /// report could be read. <paramref name="split"/> adds input and output to the tokens bar's note.
+    /// </summary>
+    internal static IReadOnlyList<UsageTodayRow> Build(IReadOnlyList<TodayWindow> windows, Func<UsageKind, string> label, TokenReport? report,
+        DateTimeOffset now, TimeZoneInfo zone, bool split = false)
+    {
+        string Clock(DateTimeOffset at) => TimeZoneInfo.ConvertTime(at, zone).ToString("HH:mm", CultureInfo.InvariantCulture);
+        var rows = new List<UsageTodayRow>();
+        var max = Math.Max(100, windows.Select(w => w.Points).DefaultIfEmpty(0).Max());
+        foreach (var w in windows)
+        {
+            var name = label(w.Kind);
+            var number = LimitPercent.Text(w.Points);
+            var note = w.FromMidnight ? "" : Loc.Format("usage.today.from", Clock(w.Since));
+            var spoken = Loc.Format("usage.today.points.name", name, number) + (note.Length > 0 ? ", " + note : "");
+            rows.Add(new(name, w.Points, max, Loc.Format("usage.today.points", number), note, spoken));
+        }
+        if (report is { State: TokenReportState.Available or TokenReportState.Partial } && TodayUsage.Tokens(report.Readings, now, zone) is { } tokens)
+        {
+            var name = Loc.Get("usage.today.tokens");
+            var count = AccountStatisticsViewModel.FormatTokens(tokens.Total);
+            var text = Loc.Format(report.State == TokenReportState.Partial ? "usage.today.tokens.atleast" : "usage.today.tokens.value", count);
+            var note = Loc.Format("usage.today.tokens.peak", AccountStatisticsViewModel.FormatTokens(tokens.Peak));
+            if (split) note = Loc.Format("usage.today.tokens.split", AccountStatisticsViewModel.FormatTokens(tokens.Input),
+                AccountStatisticsViewModel.FormatTokens(tokens.Output)) + ", " + note;
+            rows.Add(new(name, tokens.Total, Math.Max(1, tokens.Peak), text, note, name + ": " + text + ", " + note, IsTokens: true));
+        }
+        return rows;
+    }
+
+    /// <summary>A window's name in today's bars: the account's short window as its rows name it, then the fixed windows.</summary>
+    internal static string LabelOf(UsageKind kind, string session) => kind switch
+    {
+        UsageKind.Session => session,
+        UsageKind.Week => Loc.Get("account.limit.week"),
+        UsageKind.Fable => Loc.Get("account.limit.fable"),
+        UsageKind.Spend => Loc.Get("account.limit.spend"),
+        UsageKind.Credits => Loc.Get("account.limit.credits.short"),
+        UsageKind.Monthly => Loc.Get("account.limit.monthly.short"),
+        _ => kind.ToString(),
+    };
 }
 
 public sealed partial class UsageDetailViewModel
@@ -45,42 +89,13 @@ public sealed partial class UsageDetailViewModel
         if (ShowResourceHistory) return;
         WatchTokens();
         var now = _owner.LimitsClock();
-        var rows = new List<UsageTodayRow>();
         var kinds = TodayUsage.AllKinds.Where(k => k != UsageKind.Fable || IncludeFable);
         var windows = ReportsLimits ? TodayUsage.Windows(_owner.UsageHistory.Series(Tab.Llm, Key)?.Samples, kinds, now, Zone) : [];
-        var max = Math.Max(100, windows.Select(w => w.Points).DefaultIfEmpty(0).Max());
-        foreach (var w in windows)
-        {
-            var label = Label(w.Kind);
-            var number = LimitPercent.Text(w.Points);
-            var note = w.FromMidnight ? "" : Loc.Format("usage.today.from", Clock(w.Since));
-            var name = Loc.Format("usage.today.points.name", label, number) + (note.Length > 0 ? ", " + note : "");
-            rows.Add(new(label, w.Points, max, Loc.Format("usage.today.points", number), note, name));
-        }
         _todayWindows = windows.Count > 0;
-        if (Tokens?.Report is { State: TokenReportState.Available or TokenReportState.Partial } report
-            && TodayUsage.Tokens(report.Readings, now, Zone) is { } tokens)
-        {
-            var label = Loc.Get("usage.today.tokens");
-            var count = AccountStatisticsViewModel.FormatTokens(tokens.Total);
-            var text = Loc.Format(report.State == TokenReportState.Partial ? "usage.today.tokens.atleast" : "usage.today.tokens.value", count);
-            var note = Loc.Format("usage.today.tokens.peak", AccountStatisticsViewModel.FormatTokens(tokens.Peak));
-            rows.Add(new(label, tokens.Total, Math.Max(1, tokens.Peak), text, note, label + ": " + text + ", " + note, IsTokens: true));
-        }
+        var rows = UsageTodayRow.Build(windows, kind => UsageTodayRow.LabelOf(kind, _owner.SessionLabelOf(Tab.Llm, Key)), Tokens?.Report, now, Zone);
         _todayRows = rows;
         foreach (var n in new[] { nameof(TodayRows), nameof(HasTodayRows), nameof(ShowToday), nameof(TodaySince), nameof(HasTodayEmpty), nameof(TodayEmpty) }) Raise(n);
     }
-
-    private string Label(UsageKind kind) => kind switch
-    {
-        UsageKind.Session => _owner.SessionLabelOf(Tab.Llm, Key),
-        UsageKind.Week => Loc.Get("account.limit.week"),
-        UsageKind.Fable => Loc.Get("account.limit.fable"),
-        UsageKind.Spend => Loc.Get("account.limit.spend"),
-        UsageKind.Credits => Loc.Get("account.limit.credits.short"),
-        UsageKind.Monthly => Loc.Get("account.limit.monthly.short"),
-        _ => kind.ToString(),
-    };
 
     private string Clock(DateTimeOffset at) => TimeZoneInfo.ConvertTime(at, Zone).ToString("HH:mm", CultureInfo.InvariantCulture);
 
