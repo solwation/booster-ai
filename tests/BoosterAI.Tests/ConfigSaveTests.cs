@@ -128,3 +128,88 @@ public class ConfigMergeTests
         Assert.False(ConfigMerge.TakeOthers(mine, ConfigStore.Copy(mine), ConfigStore.Copy(mine)));
     }
 }
+
+[Collection(ConfigFileCollection.Name)]
+public class ConfigSaveMergeTests : IDisposable
+{
+    private readonly string _root = Path.Combine(Path.GetTempPath(), "bs-merge-" + Guid.NewGuid().ToString("N"));
+
+    public ConfigSaveMergeTests()
+    {
+        Directory.CreateDirectory(_root);
+        ConfigStore.UseFile(Path.Combine(_root, "config.json"));
+        ConfigStore.Save(new AppConfig
+        {
+            Tabs =
+            [
+                new TabConfig { Name = "Alpha", Enabled = true },
+                new TabConfig { Name = "Beta", Enabled = false },
+            ],
+        });
+    }
+
+    public void Dispose() => TestFolder.Delete(_root);
+
+    [Fact]
+    public void TakenOverSettingsRaisePropertyChangedAndRefreshVisibleTabs()
+    {
+        var mine = new MainViewModel(ConfigStore.Load());
+        var other = new MainViewModel(ConfigStore.Load());
+
+        Assert.True(mine.VoiceRewriteContext);
+        Assert.False(mine.VoiceRewriteQuestions);
+        Assert.False(mine.HideUnchecked);
+        Assert.Equal(TerminalLayout.SingleId, mine.TerminalLayout);
+        Assert.Equal(["Alpha", "Beta"], mine.VisibleTabs.Select(t => t.Name));
+
+        var changed = new List<string?>();
+        mine.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+
+        other.VoiceRewriteContext = false;
+        other.VoiceRewriteQuestions = true;
+        other.HideUnchecked = true;
+        other.TerminalLayout = TerminalLayout.Grid2x2Id;
+        other.Save();
+
+        mine.Save();
+
+        Assert.False(mine.VoiceRewriteContext);
+        Assert.True(mine.VoiceRewriteQuestions);
+        Assert.True(mine.HideUnchecked);
+        Assert.Equal(TerminalLayout.Grid2x2Id, mine.TerminalLayout);
+        Assert.Contains(nameof(MainViewModel.VoiceRewriteContext), changed);
+        Assert.Contains(nameof(MainViewModel.VoiceRewriteQuestions), changed);
+        Assert.Contains(nameof(MainViewModel.HideUnchecked), changed);
+        Assert.Contains(nameof(MainViewModel.TerminalLayout), changed);
+        Assert.Contains(nameof(MainViewModel.VisibleTabs), changed);
+        Assert.Equal(["Alpha"], mine.VisibleTabs.Select(t => t.Name));
+
+        changed.Clear();
+        other.HideUnchecked = false;
+        mine.Save();
+
+        Assert.False(mine.HideUnchecked);
+        Assert.Contains(nameof(MainViewModel.HideUnchecked), changed);
+        Assert.Contains(nameof(MainViewModel.VisibleTabs), changed);
+        Assert.Equal(["Alpha", "Beta"], mine.VisibleTabs.Select(t => t.Name));
+    }
+
+    [Fact]
+    public void TakenOverSettingsKeepVisibleTabsWhenHideUncheckedDidNotChange()
+    {
+        var mine = new MainViewModel(ConfigStore.Load());
+        var other = new MainViewModel(ConfigStore.Load());
+        var changed = new List<string?>();
+        mine.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+
+        other.VoiceRewriteQuestions = true;
+        other.Save();
+
+        mine.Save();
+
+        Assert.True(mine.VoiceRewriteQuestions);
+        Assert.Contains(nameof(MainViewModel.VoiceRewriteQuestions), changed);
+        Assert.DoesNotContain(nameof(MainViewModel.VisibleTabs), changed);
+        Assert.Equal(["Alpha", "Beta"], mine.VisibleTabs.Select(t => t.Name));
+    }
+}
