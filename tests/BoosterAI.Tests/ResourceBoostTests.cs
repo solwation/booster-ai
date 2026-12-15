@@ -165,7 +165,11 @@ public sealed class ResourceBoostTests : IDisposable
         {
             var sparks = view.GetVisualDescendants().OfType<Sparkline>().ToArray();
             var histograms = view.GetVisualDescendants().OfType<ResourceHistogram>().ToArray();
-            Assert.Equal(3, sparks.Length); Assert.Equal(3, histograms.Length);
+            Assert.Equal(3, sparks.Length);
+            // Windows retains its separate whole-WSL GPU chart even when this synthetic history has only per-tab GPU readings.
+            Assert.Equal(OperatingSystem.IsWindows() ? ["cpu", "memory", "gpu", "wsl"] : new[] { "cpu", "memory", "gpu" },
+                histograms.Select(histogram => histogram.Data!.Key));
+            if (OperatingSystem.IsWindows()) Assert.False(histograms[^1].Data!.HasReadings);
             Assert.All(sparks, spark => { Assert.Equal(3, spark.BoostPeriods.Count); Assert.Equal(90, spark.Values!.Count); });
             Assert.All(histograms, histogram => Assert.Equal(3, histogram.Data!.BoostPeriods.Count));
             Assert.Equal(2, view.GetVisualDescendants().OfType<TextBlock>().Count(t => t.Text == Loc.Get("resource.boost.legend")));
