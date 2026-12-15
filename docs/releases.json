@@ -45,6 +45,7 @@
         }
       ],
       "changes": [
+        "Include speech warmup in the settings merge fixture (#558)",
         "Warm prepared speech models at startup with a memory opt-out (#558)",
         "Reuse an app-owned local speech model across voice dialogs (#558)",
         "Clear account quotas when external settings change distribution (#556)",
