@@ -66,7 +66,7 @@ else: print(answer)
         const string text = "Rätta svenska åäö; $(echo never-run) och 'citat'\nmed två rader.";
         var account = Path.Combine(_root, "account with spaces");
         var result = await refiner.RewriteAsync(new(text, agent, "chosen-model", account, "Ubuntu"), CancellationToken.None);
-        Assert.Equal("En tydligare instruktion.", result);
+        Assert.Equal("En tydligare instruktion.", result.Text);
         using var probe = JsonDocument.Parse(File.ReadAllText(Probe));
         var args = probe.RootElement.GetProperty("args").EnumerateArray().Select(e => e.GetString()).ToArray();
         Assert.DoesNotContain(text, args);
@@ -104,7 +104,7 @@ if '--output-last-message' in sys.argv:
     with open(sys.argv[sys.argv.index('--output-last-message') + 1], 'w') as f: f.write('Rewritten text')
 else: print('Rewritten text')
 """, bootstrap: true, nvm: nvm);
-        Assert.Equal("Rewritten text", await refiner.RewriteAsync(new("text", agent, "Standard", "", "Ubuntu"), CancellationToken.None));
+        Assert.Equal("Rewritten text", (await refiner.RewriteAsync(new("text", agent, "Standard", "", "Ubuntu"), CancellationToken.None)).Text);
         using var probe = JsonDocument.Parse(File.ReadAllText(Probe));
         Assert.Equal(JsonValueKind.Null, probe.RootElement.GetProperty("account").ValueKind);
     }
@@ -124,7 +124,7 @@ if '--output-last-message' in sys.argv:
 else: print('Fixed')
 """);
         const string context = "Tab: Atlas\nLast lines on the tab's screen:\nOrionPipeline ready";
-        Assert.Equal("Fixed", await refiner.RewriteAsync(new("run the orion pipe line", agent, "Standard", "", "Ubuntu", context), CancellationToken.None));
+        Assert.Equal("Fixed", (await refiner.RewriteAsync(new("run the orion pipe line", agent, "Standard", "", "Ubuntu", context), CancellationToken.None)).Text);
         using var probe = JsonDocument.Parse(File.ReadAllText(Probe));
         var args = string.Join("\n", probe.RootElement.GetProperty("args").EnumerateArray().Select(e => e.GetString()));
         var stdin = probe.RootElement.GetProperty("text").GetString()!;
@@ -133,6 +133,103 @@ else: print('Fixed')
         Assert.Contains("<background>\n" + context + "\n</background>", stdin);
         Assert.True(stdin.IndexOf("<background>") < stdin.IndexOf("Dictated text to edit:\nrun the orion pipe line"));
         await Assert.ThrowsAsync<VoiceRewriteException>(() => refiner.RewriteAsync(new("text", agent, "Standard", "", "Ubuntu", new string('x', VoiceContext.Budget + 1)), CancellationToken.None));
+    }
+
+    // Clarifying questions (#568): the agent's answer is a prompt or one question; anything else keeps the text.
+    private static VoiceRewriteRequest Dialogue(int left = 3, params VoiceExchange[] history) =>
+        new("ta den andra varianten", "claude", "Standard", "", "Ubuntu", "", left, history.Length > 0 ? history : null);
+
+    [Theory]
+    [InlineData("PROMPT: Använd variant B i ProjectList.axaml.", "Använd variant B i ProjectList.axaml.", "")]
+    [InlineData("prompt:\nAnvänd variant B.\nOch behåll filtret.", "Använd variant B.\nOch behåll filtret.", "")]
+    [InlineData("QUESTION: Vilken fil menar du?", "", "Vilken fil menar du?")]
+    [InlineData("  Question:\tVilken variant? ", "", "Vilken variant?")]
+    public void AStructuredAnswerIsAPromptOrAQuestion(string output, string prompt, string question)
+    {
+        var result = VoicePromptRefiner.Parse(output, Dialogue());
+        Assert.Equal(question.Length > 0, result.IsQuestion);
+        Assert.Equal(question, result.Question);
+        Assert.Equal(prompt, result.Text);
+    }
+
+    [Theory]
+    [InlineData("Använd variant B.")]                                  // no marker
+    [InlineData("Här är prompten: PROMPT: Använd variant B.")]          // marker not first
+    [InlineData("PROMPT: Använd variant B.\nQUESTION: Eller A?")]      // both
+    [InlineData("QUESTION: Vilken fil?\nPROMPT: Ändra filen.")]        // both, question first
+    [InlineData("PROMPT:   ")]                                          // empty prompt
+    [InlineData("QUESTION:")]                                           // empty question
+    [InlineData("{\"prompt\": \"Använd variant B.\"}")]               // other structure
+    public void AnInvalidAnswerCountsAsAPromptWithTheTextUnchanged(string output)
+    {
+        var result = VoicePromptRefiner.Parse(output, Dialogue());
+        Assert.False(result.IsQuestion); Assert.Equal("ta den andra varianten", result.Text);
+    }
+
+    [Fact]
+    public void AQuestionWhenNoneMayBeAskedOrAnOverlongOneKeepsTheText()
+    {
+        var history = new[] { new VoiceExchange("A?", "a"), new VoiceExchange("B?", "b"), new VoiceExchange("C?", "c") };
+        Assert.Equal(VoiceRewriteResult.Prompt("ta den andra varianten"), VoicePromptRefiner.Parse("QUESTION: D?", Dialogue(0, history)));
+        Assert.Equal(VoiceRewriteResult.Prompt("Klar."), VoicePromptRefiner.Parse("PROMPT: Klar.", Dialogue(0, history)));
+        Assert.Equal(VoiceRewriteResult.Prompt("ta den andra varianten"),
+            VoicePromptRefiner.Parse("QUESTION: " + new string('x', VoicePromptRefiner.QuestionLimit + 1), Dialogue()));
+    }
+
+    [Fact]
+    public void OutsideADialogueTheAnswerIsThePromptAsBefore()
+    {
+        var plain = new VoiceRewriteRequest("text", "claude", "Standard", "", "Ubuntu");
+        Assert.Equal(VoiceRewriteResult.Prompt("QUESTION: not parsed"), VoicePromptRefiner.Parse("  QUESTION: not parsed ", plain));
+    }
+
+    [LinuxTheory]
+    [InlineData("claude")]
+    [InlineData("codex")]
+    public async Task TheDialogueHistoryGoesOnStdinAndAQuestionComesBack(string agent)
+    {
+        var refiner = Refiner("""
+import json, os, sys
+text = sys.stdin.read()
+with open(os.environ['VOICE_TEST_PROBE'], 'w') as f:
+    json.dump({'args': sys.argv[1:], 'text': text}, f)
+answer = 'QUESTION: Menar du ProjectList.axaml?'
+if '--output-last-message' in sys.argv:
+    with open(sys.argv[sys.argv.index('--output-last-message') + 1], 'w') as f: f.write(answer)
+else: print(answer)
+""");
+        var request = new VoiceRewriteRequest("ändra i filen", agent, "Standard", "", "Ubuntu", "", 2, [new("Vilken fil?", "Projektlistan")]);
+        var result = await refiner.RewriteAsync(request, CancellationToken.None);
+        Assert.True(result.IsQuestion); Assert.Equal("Menar du ProjectList.axaml?", result.Question);
+        using var probe = JsonDocument.Parse(File.ReadAllText(Probe));
+        var args = string.Join("\n", probe.RootElement.GetProperty("args").EnumerateArray().Select(e => e.GetString()));
+        var stdin = probe.RootElement.GetProperty("text").GetString()!;
+        Assert.DoesNotContain("Projektlistan", args);
+        Assert.Contains("\"QUESTION:\"", agent == "claude" ? args : stdin);
+        Assert.Contains("Question 1: Vilken fil?\nAnswer 1: Projektlistan", stdin);
+        Assert.True(stdin.IndexOf("Dictated text to edit:\nändra i filen") < stdin.IndexOf("Question 1:"));
+
+        // After the last question the agent is told not to ask, and a question then keeps the text.
+        result = await refiner.RewriteAsync(request with { QuestionsLeft = 0 }, CancellationToken.None);
+        Assert.Equal(VoiceRewriteResult.Prompt("ändra i filen"), result);
+        using var last = JsonDocument.Parse(File.ReadAllText(Probe));
+        var lastInstruction = agent == "claude" ? string.Join("\n", last.RootElement.GetProperty("args").EnumerateArray().Select(e => e.GetString()))
+            : last.RootElement.GetProperty("text").GetString()!;
+        Assert.Contains("Do not ask any more questions.", lastInstruction);
+    }
+
+    [Fact]
+    public async Task AnInvalidDialogueIsRejectedBeforeAnythingStarts()
+    {
+        var refiner = new VoicePromptRefiner(_ => throw new InvalidOperationException("must not start"));
+        var exchange = new VoiceExchange("Vilken fil?", "Projektlistan");
+        foreach (var request in new[]
+        {
+            Dialogue(4), Dialogue(-1), Dialogue(0, exchange, exchange, exchange, exchange),
+            Dialogue(2, new VoiceExchange("", "svar")), Dialogue(2, new VoiceExchange("Fråga?", " ")),
+            Dialogue(2, new VoiceExchange("Fråga?", new string('x', VoicePromptRefiner.AnswerLimit + 1))),
+        })
+            Assert.Equal("voice.rewrite.invalid", (await Assert.ThrowsAsync<VoiceRewriteException>(() => refiner.RewriteAsync(request, CancellationToken.None))).MessageKey);
     }
 
     [Fact]

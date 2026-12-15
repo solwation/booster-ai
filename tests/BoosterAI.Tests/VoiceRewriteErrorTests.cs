@@ -27,7 +27,7 @@ public sealed class VoiceRewriteErrorTests
     }
     private sealed class Failure(Exception error) : IVoicePromptRefiner
     {
-        public Task<string> RewriteAsync(VoiceRewriteRequest request, CancellationToken cancellation) => Task.FromException<string>(error);
+        public Task<VoiceRewriteResult> RewriteAsync(VoiceRewriteRequest request, CancellationToken cancellation) => Task.FromException<VoiceRewriteResult>(error);
     }
     [Theory]
     [InlineData(true)]

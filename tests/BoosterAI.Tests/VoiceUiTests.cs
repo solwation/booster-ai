@@ -61,6 +61,50 @@ public sealed class VoiceUiTests : IDisposable
         finally { window.Close(); }
     });
     [Fact]
+    public Task QuestionSettingIsOffByDefaultSavedAndOnlyEnabledWithAiRewrite() => UiSession.RunAsync(() =>
+    {
+        VoiceServices.Runtime = new Runtime();
+        using var vm = MainVm(); var window = new SettingsWindow(vm) { SelectedTabIndex = 5 };
+        window.Show(); Settle(window);
+        try
+        {
+            var box = window.FindControl<CheckBox>("VoiceRewriteQuestionsCheckBox")!;
+            Assert.False(vm.VoiceRewriteQuestions); Assert.False(vm.VoiceOptions.AllowQuestions); Assert.False(box.IsChecked);
+            Assert.False(vm.VoiceAutoRewrite); Assert.False(box.IsEnabled);
+            vm.VoiceAutoRewrite = true; Settle(window); Assert.True(box.IsEnabled);
+            box.IsChecked = true; Settle(window); Assert.True(vm.VoiceRewriteQuestions); Assert.True(vm.VoiceOptions.AllowQuestions);
+            vm.Save(); Assert.True(ConfigStore.Load().VoiceRewriteQuestions);
+            File.WriteAllText(ConfigStore.PathOnDisk, "{}"); Assert.False(ConfigStore.Load().VoiceRewriteQuestions);
+        }
+        finally { window.Close(); }
+        return Task.CompletedTask;
+    });
+    [Theory]
+    [InlineData("sv")][InlineData("en")]
+    public void TheQuestionRowShowsAboveTheTextAndEnterInTheAnswerFieldAnswers(string language) => UiSession.Run(() =>
+    {
+        Loc.Use(language);
+        var model = new VoicePromptViewModel(null, null, new("sample-mic", "Ubuntu", true, true, "claude", "standard", "", AllowQuestions: true),
+            [new VoiceRecipient("Atlas", () => true, (_, _) => Task.FromResult(true))]);
+        model.ShowSample(false, question: true);
+        var window = new VoicePromptWindow(model) { Sample = true }; window.Show(); Settle(window);
+        try
+        {
+            var panel = window.FindControl<Border>("QuestionPanel")!; var text = window.FindControl<TextBox>("PromptText")!;
+            Assert.True(panel.IsEffectivelyVisible); Assert.True(panel.Bounds.Bottom <= text.Bounds.Top);
+            Assert.Equal(Loc.Get("voice.sample.question"), window.FindControl<SelectableTextBlock>("QuestionText")!.Text);
+            Assert.True(window.FindControl<Button>("SendButton")!.IsEnabled); Assert.False(model.HasCountdown);
+            Assert.True(window.FindControl<Button>("AnswerButton")!.IsEnabled);
+            Assert.Equal(Loc.Get("voice.question.voice"), window.FindControl<Button>("AgainButton")!.Content);
+            SaveEvidence(window, $"voice-question-{language}.png");
+            var answer = window.FindControl<TextBox>("AnswerText")!; answer.Focus(); Settle(window);
+            window.KeyPress(Key.Return, RawInputModifiers.None, PhysicalKey.Enter, null); Settle(window);
+            Assert.NotEqual(VoicePromptState.Sending, model.State); Assert.NotEqual(VoicePromptState.Sent, model.State);
+            Assert.False(model.HasQuestion); // answered (this sample has no refiner, so the round ends with an error)
+        }
+        finally { window.Close(); }
+    });
+    [Fact]
     public Task RecipientContextSettingIsOnByDefaultSavedAndOnlyEnabledWithAiRewrite() => UiSession.RunAsync(() =>
     {
         VoiceServices.Runtime = new Runtime();

@@ -16,7 +16,7 @@ internal sealed record VoiceRecipient(string Name, Func<bool> IsValid, Func<stri
 
 internal sealed record VoicePromptOptions(string Device, string Distro, bool AutoRewrite, bool AutoSubmit,
     string Agent, string Model, string AccountDirectory, bool AccountAvailable = true, int AutoSubmitSeconds = VoiceAutoSubmitDelay.DefaultSeconds,
-    bool SendContext = false);
+    bool SendContext = false, bool AllowQuestions = false);
 
 /// <summary>One dialog owns capture, previews and rewrite. All state changes run on the UI context; inference is serial.</summary>
 internal sealed class VoicePromptViewModel : Observable, IAsyncDisposable
@@ -42,6 +42,11 @@ internal sealed class VoicePromptViewModel : Observable, IAsyncDisposable
     private VoiceRecipient? _contextFor;
     private CancellationTokenSource? _contextCancel;
     private bool _contextWanted;
+    // The clarifying dialogue (#568): the pending question, the answer being typed or recorded, and the earlier exchanges.
+    private string _question = "", _answer = "";
+    private readonly List<VoiceExchange> _history = [];
+    // Whether automatic sending was still live when the first question paused it; answering resumes it.
+    private bool _resumeCountdown;
     /// <summary>How long a rewrite waits at most for a context that is still being built; then it runs without one.</summary>
     internal static TimeSpan ContextWait { get; set; } = TimeSpan.FromSeconds(2);
 
@@ -56,6 +61,8 @@ internal sealed class VoicePromptViewModel : Observable, IAsyncDisposable
         internal Exception? WarmError;
         internal Task Start = Task.CompletedTask, Preview = Task.CompletedTask, Finish = Task.CompletedTask, Rewrite = Task.CompletedTask;
         internal DateTimeOffset Started, LastPreview;
+        /// <summary>This recording answers the pending question (#568); it never replaces the prompt text.</summary>
+        internal bool Answer;
     }
 
     internal VoicePromptViewModel(IVoiceRuntime? runtime, IVoicePromptRefiner? refiner, VoicePromptOptions options,
@@ -74,8 +81,18 @@ internal sealed class VoicePromptViewModel : Observable, IAsyncDisposable
         Recipients = previous is null ? recipients : new[] { previous }.Concat(recipients.Where(r => r.Name != previous.Name || !previous.IsValid())).ToList();
         Raise(nameof(Recipients)); Notify();
     }
-    public VoiceRecipient? Recipient { get => _recipient; set { if (Set(ref _recipient, value)) { UserInteracted(); if (_contextWanted) PrepareContext(); Notify(); } } }
-    public string Text { get => _text; set { if (Set(ref _text, value ?? "")) { UserInteracted(); Notify(); } } }
+    public VoiceRecipient? Recipient { get => _recipient; set { if (Set(ref _recipient, value)) { UserInteracted(); _resumeCountdown = false; if (_contextWanted) PrepareContext(); Notify(); } } }
+    public string Text { get => _text; set { if (Set(ref _text, value ?? "")) { UserInteracted(); _resumeCountdown = false; Notify(); } } }
+    /// <summary>The correction's pending clarifying question (#568), empty without one.</summary>
+    public string Question => _question;
+    public bool HasQuestion => _question.Length > 0;
+    public string QuestionLabel => Loc.Format("voice.question.label", _history.Count + 1, VoicePromptRefiner.MaxQuestions);
+    /// <summary>The typed answer, or the preview of a recorded one. Typing here does not edit the prompt.</summary>
+    public string Answer { get => _answer; set { if (Set(ref _answer, value ?? "")) Raise(nameof(CanAnswer)); } }
+    public bool CanAnswer => HasQuestion && CanEdit && !string.IsNullOrWhiteSpace(Answer) && _run is not null;
+    public bool CanSkipQuestion => HasQuestion && CanEdit;
+    public string AgainText => Loc.Get(HasQuestion ? "voice.question.voice" : "voice.again");
+    internal IReadOnlyList<VoiceExchange> History => _history;
     public string Original => _original;
     public bool AutoRewrite { get => _autoRewrite; set { if (Set(ref _autoRewrite, value)) { UserInteracted(); if (value && CanRewrite) _ = RewriteAsync(); } } }
     public VoicePromptState State => _state;
@@ -83,14 +100,14 @@ internal sealed class VoicePromptViewModel : Observable, IAsyncDisposable
     public bool IsBusy => State is VoicePromptState.Starting or VoicePromptState.Listening or VoicePromptState.Transcribing or VoicePromptState.Rewriting or VoicePromptState.Sending;
     public bool CanSelectRecipient => State is not (VoicePromptState.Sending or VoicePromptState.Sent or VoicePromptState.Cancelled);
     public bool CanEdit => !IsBusy && State == VoicePromptState.Ready;
-    public bool CanRewrite => CanEdit && !string.IsNullOrWhiteSpace(Text);
+    public bool CanRewrite => CanEdit && !HasQuestion && !string.IsNullOrWhiteSpace(Text);
     public bool CanRestore => CanEdit && Original.Length > 0 && Text != Original;
     public bool CanSend => CanEdit && !_sendAttempted && !string.IsNullOrWhiteSpace(Text) && Recipient?.IsValid() == true;
     public double Level => _level * 100;
     public string Error => _error;
     public bool HasError => Error.Length > 0;
     public string RecipientWarning => Recipient?.IsValid() == true ? "" : Loc.Get("voice.recipient.invalid");
-    public string Status => Loc.Get(State switch { VoicePromptState.Starting => "voice.starting", VoicePromptState.Listening => "voice.listening", VoicePromptState.Transcribing => "voice.transcribing", VoicePromptState.Rewriting => "voice.rewriting", _ => "voice.review" });
+    public string Status => Loc.Get(State switch { VoicePromptState.Starting => "voice.starting", VoicePromptState.Listening => HasQuestion ? "voice.question.listening" : "voice.listening", VoicePromptState.Transcribing => "voice.transcribing", VoicePromptState.Rewriting => "voice.rewriting", _ => HasQuestion ? "voice.question.status" : "voice.review" });
     public string SendText => _countdown > 0 ? Loc.Format("voice.sendCountdown", _countdown) : Loc.Get("voice.send");
     public string SendAccessibleText => _countdown > 0 ? Loc.FormatCount("voice.sendCountdownAccessible", _countdown) : Loc.Get("voice.send");
     public bool HasCountdown => _countdown > 0;
@@ -99,10 +116,11 @@ internal sealed class VoicePromptViewModel : Observable, IAsyncDisposable
 
     private void Notify()
     {
-        foreach (var name in new[] { nameof(State), nameof(CanSelectRecipient), nameof(IsListening), nameof(IsBusy), nameof(CanEdit), nameof(CanRewrite), nameof(CanRestore), nameof(CanSend), nameof(Level), nameof(Error), nameof(HasError), nameof(RecipientWarning), nameof(Status), nameof(SendText), nameof(SendAccessibleText), nameof(HasCountdown), nameof(Text), nameof(Original) }) Raise(name);
+        foreach (var name in new[] { nameof(State), nameof(CanSelectRecipient), nameof(IsListening), nameof(IsBusy), nameof(CanEdit), nameof(CanRewrite), nameof(CanRestore), nameof(CanSend), nameof(Level), nameof(Error), nameof(HasError), nameof(RecipientWarning), nameof(Status), nameof(SendText), nameof(SendAccessibleText), nameof(HasCountdown), nameof(Text), nameof(Original), nameof(Question), nameof(HasQuestion), nameof(QuestionLabel), nameof(Answer), nameof(CanAnswer), nameof(CanSkipQuestion), nameof(AgainText) }) Raise(name);
     }
     private bool Current(Run run, int generation) => !_disposed && _run == run && _generation == generation && !run.Cancel.IsCancellationRequested;
     private void SetText(string text) { _text = text; Raise(nameof(Text)); }
+    private void SetAnswer(string text) { _answer = text; Raise(nameof(Answer)); }
     public void UserInteracted() { _autoCancelled = true; _deadline = null; _countdown = 0; Raise(nameof(SendText)); Raise(nameof(SendAccessibleText)); Raise(nameof(HasCountdown)); }
 
     public async Task StartAsync()
@@ -116,13 +134,16 @@ internal sealed class VoicePromptViewModel : Observable, IAsyncDisposable
             if (_disposed || generation != _generation) return;
             await EndRunAsync();
             if (_disposed || generation != _generation) return;
-            _autoCancelled = false; _sendAttempted = false; _deadline = null; _countdown = 0;
-            _error = ""; _original = ""; SetText(""); _level = 0;
-            if (_runtime?.IsPrepared != true) { _run = new Run(); _error = Loc.Get("voice.error.prepare"); _state = VoicePromptState.Ready; Notify(); return; }
-            var run = _run = new Run();
+            // While a question waits, the next recording is its answer (#568): the prompt text and the dialogue stay.
+            var answering = HasQuestion;
+            _sendAttempted = false; _deadline = null; _countdown = 0; _error = ""; _level = 0;
+            if (answering) SetAnswer("");
+            else { _autoCancelled = false; _original = ""; SetText(""); EndDialogue(); }
+            if (_runtime?.IsPrepared != true) { _run = new Run { Answer = answering }; _error = Loc.Get("voice.error.prepare"); _state = VoicePromptState.Ready; Notify(); return; }
+            var run = _run = new Run { Answer = answering };
             _state = VoicePromptState.Starting; Notify();
             // While the user speaks, so the rewrite seldom waits for it.
-            if (AutoRewrite) PrepareContext();
+            if (AutoRewrite && !answering) PrepareContext();
             run.Start = StartCoreAsync(run, generation);
             await run.Start;
         }
@@ -185,7 +206,7 @@ internal sealed class VoicePromptViewModel : Observable, IAsyncDisposable
             var samples = run.Capture!.Snapshot();
             if (samples.Length == 0) return;
             var text = await run.Transcriber!.TranscribeAsync(samples, run.PreviewCancel.Token);
-            if (Current(run, generation) && State == VoicePromptState.Listening) SetText(text);
+            if (Current(run, generation) && State == VoicePromptState.Listening) { if (run.Answer) SetAnswer(text); else SetText(text); }
         }
         catch (OperationCanceledException) when (run.PreviewCancel.IsCancellationRequested) { }
         catch { /* The final pass reports inference errors; transient preview failure must not stop recording. */ }
@@ -218,6 +239,13 @@ internal sealed class VoicePromptViewModel : Observable, IAsyncDisposable
             if (!Current(run, generation)) return;
             var text = await run.Transcriber!.TranscribeAsync(samples, run.Cancel.Token);
             if (!Current(run, generation)) return;
+            if (run.Answer)
+            {
+                SetAnswer(text); _state = VoicePromptState.Ready;
+                if (string.IsNullOrWhiteSpace(text)) _error = Loc.Get("voice.error.empty");
+                else if (HasQuestion) await ContinueDialogueAsync(run, generation, text.Trim());
+                return;
+            }
             _original = text; SetText(text); _state = VoicePromptState.Ready;
             if (string.IsNullOrWhiteSpace(text)) _error = Loc.Get("voice.error.empty");
             else if (AutoRewrite) await RewriteCoreAsync(run, generation);
@@ -235,22 +263,61 @@ internal sealed class VoicePromptViewModel : Observable, IAsyncDisposable
     }
     private async Task RewriteCoreAsync(Run run, int generation)
     {
-        if (!_options.AccountAvailable) { _error = Loc.Get("voice.rewrite.accountMissing"); return; }
-        if (_refiner is null) { _error = Loc.Get("voice.error.rewrite"); return; }
+        if (!_options.AccountAvailable) { _error = Loc.Get("voice.rewrite.accountMissing"); EndDialogue(); return; }
+        if (_refiner is null) { _error = Loc.Get("voice.error.rewrite"); EndDialogue(); return; }
         _state = VoicePromptState.Rewriting; _error = ""; Notify();
         try
         {
             var text = Text;
+            var questionsLeft = _options.AllowQuestions ? Math.Max(0, VoicePromptRefiner.MaxQuestions - _history.Count) : 0;
+            var history = _history.ToArray();
             var context = await ContextForRewriteAsync(run.Cancel.Token);
             if (!Current(run, generation)) return;
-            text = await _refiner.RewriteAsync(new(text, _options.Agent, _options.Model, _options.AccountDirectory, _options.Distro, context ?? ""), run.Cancel.Token);
+            var result = await _refiner.RewriteAsync(new(text, _options.Agent, _options.Model, _options.AccountDirectory, _options.Distro, context ?? "",
+                questionsLeft, history.Length > 0 ? history : null), run.Cancel.Token);
             if (!Current(run, generation)) return;
-            if (string.IsNullOrWhiteSpace(text)) _error = Loc.Get("voice.error.rewrite"); else SetText(text);
+            if (result.IsQuestion && questionsLeft > 0) { AskQuestion(result.Question); return; }
+            // A prompt ends the dialogue. A question beyond the limit leaves the latest text as it is.
+            EndDialogue();
+            if (result.IsQuestion) return;
+            if (string.IsNullOrWhiteSpace(result.Text)) _error = Loc.Get("voice.error.rewrite"); else SetText(result.Text);
         }
         catch (OperationCanceledException) when (run.Cancel.IsCancellationRequested) { }
         catch (VoiceRewriteException ex) { if (Current(run, generation)) _error = Loc.Get(ex.MessageKey); }
         catch { if (Current(run, generation)) _error = Loc.Get("voice.error.rewrite"); }
-        finally { if (Current(run, generation)) { _state = VoicePromptState.Ready; Notify(); } }
+        // A failed round ends the dialogue too; the text stays as it was.
+        finally { if (Current(run, generation)) { if (!HasQuestion) _history.Clear(); _state = VoicePromptState.Ready; Notify(); } }
+    }
+    /// <summary>Shows a clarifying question and pauses automatic sending until the dialogue ends (#568).</summary>
+    private void AskQuestion(string question)
+    {
+        if (_history.Count == 0) _resumeCountdown = _options.AutoSubmit && !_autoCancelled;
+        _question = question.Trim(); SetAnswer(""); _deadline = null; _countdown = 0;
+    }
+    private void EndDialogue() { _question = ""; _answer = ""; _history.Clear(); }
+    /// <summary>Sends a typed answer back to the correction with the earlier exchanges.</summary>
+    public Task AnswerAsync()
+    {
+        if (!CanAnswer || _run is not { } run) return Task.CompletedTask;
+        run.Rewrite = ContinueDialogueAsync(run, _generation, Answer.Trim()); return run.Rewrite;
+    }
+    private async Task ContinueDialogueAsync(Run run, int generation, string answer)
+    {
+        _history.Add(new(_question, answer.Length > VoicePromptRefiner.AnswerLimit ? answer[..VoicePromptRefiner.AnswerLimit] : answer));
+        _question = ""; SetAnswer("");
+        await RewriteCoreAsync(run, generation);
+        if (Current(run, generation) && !HasQuestion) ResumeCountdown();
+    }
+    /// <summary>Drops the pending question and keeps the text as it is; Send was available all along.</summary>
+    public void SkipQuestion()
+    {
+        if (!CanSkipQuestion) return;
+        EndDialogue(); _error = ""; ResumeCountdown(); Notify();
+    }
+    private void ResumeCountdown()
+    {
+        if (!_resumeCountdown) return;
+        _resumeCountdown = false; _autoCancelled = false; ArmCountdown();
     }
     /// <summary>Starts building the selected recipient's context, replacing one for an earlier choice. Never for an invalid recipient.</summary>
     private void PrepareContext()
@@ -285,7 +352,7 @@ internal sealed class VoicePromptViewModel : Observable, IAsyncDisposable
     public void Restore() { if (!CanRestore) return; UserInteracted(); SetText(Original); _error = ""; Notify(); }
     private void ArmCountdown()
     {
-        if (!_options.AutoSubmit || _autoCancelled || HasError || !CanSend) return;
+        if (!_options.AutoSubmit || _autoCancelled || HasError || HasQuestion || !CanSend) return;
         _countdown = VoiceAutoSubmitDelay.Normalize(_options.AutoSubmitSeconds); _deadline = _clock().AddSeconds(_countdown); Notify();
     }
     public Task<bool> SendAsync()
@@ -328,9 +395,10 @@ internal sealed class VoicePromptViewModel : Observable, IAsyncDisposable
         if (_transcriber is { } transcriber) { _transcriber = null; await transcriber.DisposeAsync(); }
     }
 
-    internal void ShowSample(bool listening)
+    internal void ShowSample(bool listening, bool question = false)
     {
-        _original = Loc.Get("voice.sample.text"); SetText(_original); _state = listening ? VoicePromptState.Listening : VoicePromptState.Ready;
+        _original = Loc.Get(question ? "voice.sample.ambiguous" : "voice.sample.text"); SetText(_original); _state = listening ? VoicePromptState.Listening : VoicePromptState.Ready;
+        if (question) { _run ??= new Run(); AskQuestion(Loc.Get("voice.sample.question")); SetAnswer(Loc.Get("voice.sample.answer")); }
         _level = .58; if (!listening) ArmCountdown(); Notify();
     }
 }

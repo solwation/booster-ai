@@ -35,6 +35,7 @@ public sealed partial class MainViewModel
     }
     public bool VoiceAutoRewrite { get => _cfg.VoiceAutoRewrite; set { _cfg.VoiceAutoRewrite = value; Raise(); } }
     public bool VoiceRewriteContext { get => _cfg.VoiceRewriteContext; set { _cfg.VoiceRewriteContext = value; Raise(); } }
+    public bool VoiceRewriteQuestions { get => _cfg.VoiceRewriteQuestions; set { _cfg.VoiceRewriteQuestions = value; Raise(); } }
     public bool VoiceAutoSubmit { get => _cfg.VoiceAutoSubmit; set { _cfg.VoiceAutoSubmit = value; Raise(); } }
     public int VoiceAutoSubmitSeconds { get => _cfg.VoiceAutoSubmitSeconds; set { _cfg.VoiceAutoSubmitSeconds = value; Raise(); } }
     public IReadOnlyList<string> VoiceAgents { get; } = ["claude", "codex"];
@@ -166,7 +167,7 @@ public sealed partial class MainViewModel
     internal VoicePromptOptions VoiceOptions => new(_cfg.VoiceInputDevice, WslDistro, VoiceAutoRewrite, VoiceAutoSubmit,
         VoiceRewriteAgent, VoiceRewriteModel, AccountDirectory(VoiceRewriteAgent, _cfg.VoiceRewriteAccount) ?? "",
         string.IsNullOrEmpty(_cfg.VoiceRewriteAccount) || !string.IsNullOrWhiteSpace(AccountDirectory(VoiceRewriteAgent, _cfg.VoiceRewriteAccount)), VoiceAutoSubmitSeconds,
-        VoiceRewriteContext);
+        VoiceRewriteContext, VoiceRewriteQuestions);
 }
 
 public sealed partial class MainViewModel

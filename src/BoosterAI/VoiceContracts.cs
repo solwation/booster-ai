@@ -41,11 +41,31 @@ internal interface IVoiceRuntime
 /// The selected rewrite agent runs separately from the recipient's session. <paramref name="Context"/> is optional background
 /// about the recipient tab (#567, <see cref="VoiceContext"/>): only for names, terms and references, never something to answer.
 /// </summary>
-internal sealed record VoiceRewriteRequest(string Text, string Agent, string Model, string AccountDirectory, string WslDistro, string Context = "");
+/// <remarks>
+/// The clarifying dialogue (#568): <paramref name="QuestionsLeft"/> is how many more questions the correction may ask (0: none),
+/// and <paramref name="History"/> holds the questions it asked earlier with the user's answers, oldest first. With either, the
+/// agent answers in the structured form that <see cref="VoicePromptRefiner.Parse"/> reads.
+/// </remarks>
+internal sealed record VoiceRewriteRequest(string Text, string Agent, string Model, string AccountDirectory, string WslDistro, string Context = "",
+    int QuestionsLeft = 0, IReadOnlyList<VoiceExchange>? History = null)
+{
+    internal bool IsDialogue => QuestionsLeft > 0 || History is { Count: > 0 };
+}
+
+/// <summary>One clarifying question from the correction and the user's answer to it (#568).</summary>
+internal sealed record VoiceExchange(string Question, string Answer);
+
+/// <summary>The correction's answer (#568): either the corrected prompt or one short question, never both.</summary>
+internal sealed record VoiceRewriteResult(string Text, string Question = "")
+{
+    internal bool IsQuestion => Question.Length > 0;
+    internal static VoiceRewriteResult Prompt(string text) => new(text);
+    internal static VoiceRewriteResult Ask(string question) => new("", question);
+}
 
 internal interface IVoicePromptRefiner
 {
-    Task<string> RewriteAsync(VoiceRewriteRequest request, CancellationToken cancellation);
+    Task<VoiceRewriteResult> RewriteAsync(VoiceRewriteRequest request, CancellationToken cancellation);
 }
 
 /// <summary>Composition point for the desktop runtime and deterministic UI tests.</summary>

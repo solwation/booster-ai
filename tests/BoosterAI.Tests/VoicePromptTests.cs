@@ -41,7 +41,14 @@ public sealed class VoicePromptTests
     {
         internal TaskCompletionSource<string> Result = new(TaskCreationOptions.RunContinuationsAsynchronously);
         internal VoiceRewriteRequest? Request;
-        public Task<string> RewriteAsync(VoiceRewriteRequest request, CancellationToken cancellation) { Request = request; return Result.Task; }
+        internal readonly List<VoiceRewriteRequest> Requests = [];
+        /// <summary>Answers at once when set (#568), e.g. with a question; otherwise the prompt from <see cref="Result"/>.</summary>
+        internal Func<VoiceRewriteRequest, VoiceRewriteResult>? Reply;
+        public async Task<VoiceRewriteResult> RewriteAsync(VoiceRewriteRequest request, CancellationToken cancellation)
+        {
+            Request = request; Requests.Add(request);
+            return Reply is { } reply ? reply(request) : VoiceRewriteResult.Prompt(await Result.Task);
+        }
     }
     private static VoicePromptOptions Options(bool auto = false, bool rewrite = false, string device = "mic") => new(device, "Ubuntu", rewrite, auto, "codex", "gpt-test", "~/.codex-work");
     private static VoiceRecipient Recipient(Func<bool>? valid = null, Func<string, CancellationToken, Task<bool>>? send = null) => new("Atlas › Review · codex", valid ?? (() => true), send ?? ((_, _) => Task.FromResult(true)));
@@ -296,5 +303,121 @@ public sealed class VoicePromptTests
         await model.StartAsync(); await model.StopAsync(); Assert.Equal(0, builds);
         var rewriting = model.RewriteAsync(); refiner.Result.SetResult("corrected"); await rewriting;
         Assert.Equal(1, builds); Assert.Equal("Tab: Atlas", refiner.Request!.Context);
+    }
+
+    // Clarifying questions (#568).
+    private static VoicePromptOptions Asking(bool auto = false) => Options(auto: auto, rewrite: true) with { AllowQuestions = true };
+    private static Func<VoiceRewriteRequest, VoiceRewriteResult> AskThen(params VoiceRewriteResult[] replies)
+    {
+        var next = 0; return _ => replies[Math.Min(next++, replies.Length - 1)];
+    }
+    [Fact]
+    public async Task AQuestionShowsAndATypedAnswerRerunsTheCorrectionWithTheHistory()
+    {
+        var refiner = new Refiner { Reply = AskThen(VoiceRewriteResult.Ask("Vilken fil?"), VoiceRewriteResult.Prompt("Ändra ProjectList.axaml.")) };
+        await using var model = new VoicePromptViewModel(new Runtime(), refiner, Asking(), [Recipient()]);
+        await model.StartAsync(); await model.StopAsync();
+        Assert.True(model.HasQuestion); Assert.Equal("Vilken fil?", model.Question); Assert.Equal("original", model.Text);
+        Assert.Equal(VoicePromptRefiner.MaxQuestions, refiner.Requests[0].QuestionsLeft); Assert.Null(refiner.Requests[0].History);
+        Assert.Equal(Loc.Format("voice.question.label", 1, 3), model.QuestionLabel); Assert.Equal(Loc.Get("voice.question.voice"), model.AgainText);
+        Assert.False(model.CanRewrite); Assert.False(model.CanAnswer);
+        model.Answer = "Projektlistan"; Assert.True(model.CanAnswer);
+        await model.AnswerAsync();
+        Assert.Equal(2, refiner.Requests.Count);
+        Assert.Equal("original", refiner.Requests[1].Text); Assert.Equal(2, refiner.Requests[1].QuestionsLeft);
+        Assert.Equal([new VoiceExchange("Vilken fil?", "Projektlistan")], refiner.Requests[1].History!);
+        Assert.False(model.HasQuestion); Assert.Equal("Ändra ProjectList.axaml.", model.Text); Assert.Empty(model.History);
+        Assert.Equal(Loc.Get("voice.again"), model.AgainText); Assert.True(model.CanRewrite);
+    }
+    [Fact]
+    public async Task WhileAQuestionWaitsTheNextRecordingIsTheAnswerAndKeepsTheText()
+    {
+        var runtime = new Runtime();
+        var refiner = new Refiner { Reply = AskThen(VoiceRewriteResult.Ask("Vilken variant?"), VoiceRewriteResult.Prompt("Ta variant B.")) };
+        await using var model = new VoicePromptViewModel(runtime, refiner, Asking(), [Recipient()]);
+        await model.StartAsync(); await model.StopAsync(); Assert.True(model.HasQuestion);
+        await model.StartAsync();
+        Assert.True(model.IsListening); Assert.True(model.HasQuestion); Assert.Equal("original", model.Text);
+        Assert.Equal(Loc.Get("voice.question.listening"), model.Status);
+        await model.StopAsync();
+        Assert.Equal("original", model.Original);
+        Assert.Equal([new VoiceExchange("Vilken variant?", "final")], refiner.Requests[1].History!);
+        Assert.Equal("original", refiner.Requests[1].Text);
+        Assert.Equal("Ta variant B.", model.Text); Assert.False(model.HasQuestion);
+        // The dialogue is over: the next recording is a new prompt again.
+        refiner.Reply = _ => VoiceRewriteResult.Prompt("Ny prompt.");
+        await model.StartAsync(); Assert.Equal("", model.Text); await model.StopAsync();
+        Assert.Null(refiner.Requests[^1].History); Assert.Equal(3, refiner.Requests[^1].QuestionsLeft);
+    }
+    [Fact]
+    public async Task TheDialogueStopsAfterThreeQuestionsAndKeepsTheLatestText()
+    {
+        var refiner = new Refiner { Reply = request => VoiceRewriteResult.Ask("Fråga " + ((request.History?.Count ?? 0) + 1)) };
+        await using var model = new VoicePromptViewModel(new Runtime(), refiner, Asking(), [Recipient()]);
+        await model.StartAsync(); await model.StopAsync();
+        for (var round = 1; round <= 3; round++)
+        {
+            Assert.True(model.HasQuestion); Assert.Equal("Fråga " + round, model.Question);
+            Assert.Equal(Loc.Format("voice.question.label", round, 3), model.QuestionLabel);
+            model.Answer = "svar " + round; await model.AnswerAsync();
+        }
+        Assert.Equal(4, refiner.Requests.Count);
+        Assert.Equal(0, refiner.Requests[3].QuestionsLeft); Assert.Equal(3, refiner.Requests[3].History!.Count);
+        Assert.False(model.HasQuestion); Assert.Equal("original", model.Text); Assert.False(model.HasError); Assert.True(model.CanSend);
+    }
+    [Fact]
+    public async Task WithQuestionsOffTheCorrectionMayNotAskAndAQuestionIsIgnored()
+    {
+        var refiner = new Refiner { Reply = _ => VoiceRewriteResult.Ask("Vilken fil?") };
+        await using var model = new VoicePromptViewModel(new Runtime(), refiner, Options(rewrite: true), [Recipient()]);
+        await model.StartAsync(); await model.StopAsync();
+        Assert.Equal(0, refiner.Request!.QuestionsLeft); Assert.Null(refiner.Request.History); Assert.False(refiner.Request.IsDialogue);
+        Assert.False(model.HasQuestion); Assert.Equal("original", model.Text);
+    }
+    [Fact]
+    public async Task SendWorksWhileAQuestionWaits()
+    {
+        string? sent = null;
+        var refiner = new Refiner { Reply = _ => VoiceRewriteResult.Ask("Vilken fil?") };
+        await using var model = new VoicePromptViewModel(new Runtime(), refiner, Asking(), [Recipient(send: (text, _) => { sent = text; return Task.FromResult(true); })]);
+        await model.StartAsync(); await model.StopAsync();
+        Assert.True(model.HasQuestion); Assert.True(model.CanSend);
+        Assert.True(await model.SendAsync()); Assert.Equal("original", sent); Assert.Equal(VoicePromptState.Sent, model.State);
+    }
+    [Fact]
+    public async Task TheCountdownPausesWhileAQuestionWaitsAndResumesAfterTheAnswer()
+    {
+        var now = DateTimeOffset.UtcNow; string? sent = null;
+        var refiner = new Refiner { Reply = AskThen(VoiceRewriteResult.Ask("Vilken fil?"), VoiceRewriteResult.Prompt("Klar prompt.")) };
+        await using var model = new VoicePromptViewModel(new Runtime(), refiner, Asking(auto: true),
+            [Recipient(send: (text, _) => { sent = text; return Task.FromResult(true); })], clock: () => now);
+        await model.StartAsync(); await model.StopAsync();
+        Assert.True(model.HasQuestion); Assert.False(model.HasCountdown);
+        now = now.AddSeconds(30); model.Tick(); Assert.Null(sent); Assert.False(model.HasCountdown);
+        // Typing the answer is part of the dialogue, not a cancellation of automatic sending.
+        model.UserInteracted(); model.Answer = "Projektlistan"; await model.AnswerAsync();
+        Assert.Equal("Klar prompt.", model.Text); Assert.True(model.HasCountdown); Assert.Equal(VoiceAutoSubmitDelay.DefaultSeconds, model.Countdown);
+        now = now.AddSeconds(VoiceAutoSubmitDelay.DefaultSeconds); model.Tick(); await Task.Yield();
+        Assert.Equal("Klar prompt.", sent);
+    }
+    [Fact]
+    public async Task SkippingTheQuestionKeepsTheTextAndResumesTheCountdown()
+    {
+        var refiner = new Refiner { Reply = _ => VoiceRewriteResult.Ask("Vilken fil?") };
+        await using var model = new VoicePromptViewModel(new Runtime(), refiner, Asking(auto: true), [Recipient()]);
+        await model.StartAsync(); await model.StopAsync();
+        Assert.True(model.CanSkipQuestion); Assert.False(model.HasCountdown);
+        model.SkipQuestion();
+        Assert.False(model.HasQuestion); Assert.Empty(model.History); Assert.Equal("original", model.Text); Assert.True(model.HasCountdown);
+    }
+    [Fact]
+    public async Task EditingTheTextWhileAQuestionWaitsKeepsAutomaticSendingCancelled()
+    {
+        var refiner = new Refiner { Reply = AskThen(VoiceRewriteResult.Ask("Vilken fil?"), VoiceRewriteResult.Prompt("Klar prompt.")) };
+        await using var model = new VoicePromptViewModel(new Runtime(), refiner, Asking(auto: true), [Recipient()]);
+        await model.StartAsync(); await model.StopAsync();
+        model.Text = "original, ändrad"; model.Answer = "Projektlistan"; await model.AnswerAsync();
+        Assert.Equal("original, ändrad", refiner.Requests[1].Text);
+        Assert.Equal("Klar prompt.", model.Text); Assert.False(model.HasCountdown); Assert.True(model.CanSend);
     }
 }

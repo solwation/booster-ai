@@ -82,6 +82,8 @@ public sealed class AppConfig
     public string VoiceRewriteAccount { get; set; } = "";
     // The rewrite gets trimmed background from the recipient tab (#567).
     public bool VoiceRewriteContext { get; set; } = true;
+    // The rewrite may ask one clarifying question at a time, at most three (#568). Off keeps one plain rewrite.
+    public bool VoiceRewriteQuestions { get; set; } = false;
     public bool VoiceAutoSubmit { get; set; } = false;
     private int _voiceAutoSubmitSeconds = VoiceAutoSubmitDelay.DefaultSeconds;
     public int VoiceAutoSubmitSeconds { get => _voiceAutoSubmitSeconds; set => _voiceAutoSubmitSeconds = VoiceAutoSubmitDelay.Normalize(value); }
@@ -428,6 +430,7 @@ public static class ConfigMerge
         S(c => c.VoiceRewriteModel, (c, v) => c.VoiceRewriteModel = v),
         S(c => c.VoiceRewriteAccount, (c, v) => c.VoiceRewriteAccount = v),
         S(c => c.VoiceRewriteContext, (c, v) => c.VoiceRewriteContext = v),
+        S(c => c.VoiceRewriteQuestions, (c, v) => c.VoiceRewriteQuestions = v),
         S(c => c.VoiceAutoSubmit, (c, v) => c.VoiceAutoSubmit = v),
         S(c => c.VoiceAutoSubmitSeconds, (c, v) => c.VoiceAutoSubmitSeconds = v),
         S(c => c.AutoCompactMode, (c, v) => c.AutoCompactMode = v),

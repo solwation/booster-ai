@@ -47,6 +47,11 @@ internal partial class VoicePromptWindow : ZoomableWindow
         if (e.Handled) return;
         Model.UserInteracted();
         if (e.Key == Key.Escape) { e.Handled = true; DismissKey?.Invoke(e.Key); Close(); }
+        else if (e.Key == Key.Return && e.KeyModifiers == KeyModifiers.None && AnswerText.IsKeyboardFocusWithin)
+        {
+            // Enter in the answer field answers the question (#568); it never sends.
+            e.Handled = true; _ = Model.AnswerAsync();
+        }
         else if (e.Key == Key.Return && e.KeyModifiers == KeyModifiers.None)
         {
             // Return is consumed even while loading; it must never reach the recipient terminal.
@@ -65,6 +70,8 @@ internal partial class VoicePromptWindow : ZoomableWindow
         await Model.StartAsync();
     }
     private async void OnRewrite(object? sender, RoutedEventArgs e) => await Model.RewriteAsync();
+    private async void OnAnswer(object? sender, RoutedEventArgs e) => await Model.AnswerAsync();
+    private void OnSkipQuestion(object? sender, RoutedEventArgs e) => Model.SkipQuestion();
     private void OnRestore(object? sender, RoutedEventArgs e) => Model.Restore();
     private void OnSend(object? sender, RoutedEventArgs e) => _ = Model.SendAsync();
     private void OnCancel(object? sender, RoutedEventArgs e) => Close();
