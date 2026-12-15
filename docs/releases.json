@@ -1,6 +1,57 @@
 {
   "releases": [
     {
+      "version": "0.109.0",
+      "date": "2026-12-15",
+      "previous": "0.108.0",
+      "summary": {
+        "sv": "Nytt röstfönster med mikrofonknapp, tid, Original/AI-växel och kvitton – och menyer som följer zoomen.",
+        "en": "A redesigned voice window with a mic button, timer, Original/AI toggle and receipts – and menus that follow zoom."
+      },
+      "features": [
+        {
+          "issue": 589,
+          "title": {
+            "sv": "Omgjort röstfönster",
+            "en": "Redesigned voice window"
+          },
+          "howto": {
+            "sv": "Tryck på mikrofonen eller håll ned taltangenten. Röstytan visar läge, nivå och tid (högst 2:00), textkortet har växeln Original | AI och Förbättra-knappen, och Skicka fylls under nedräkningen. Efter skick visas \"Skickat till …\".",
+            "en": "Click the microphone or hold your push-to-talk key. The voice area shows the state, level and time (2:00 at most), the text card has the Original | AI toggle and Refine, and Send fills during the countdown. After sending you see \"Sent to …\"."
+          },
+          "docs": "DETAILS.md#voice-prompts",
+          "topic": "voice-prompts",
+          "image": {
+            "sv": "releases/0.109.0/voice-redesign-sv.png",
+            "en": "releases/0.109.0/voice-redesign-en.png"
+          }
+        },
+        {
+          "issue": 588,
+          "title": {
+            "sv": "Menyer och popupar följer zoomen",
+            "en": "Menus and popups follow the zoom"
+          },
+          "howto": {
+            "sv": "Zooma med Ctrl + / − eller zoomkontrollen: menyer som ⋮-menyn, flyouts, tooltips och statuspopupen får samma storlek som resten av fönstret. Ctrl + / − / 0 fungerar även när en meny är öppen.",
+            "en": "Zoom with Ctrl + / − or the zoom control: menus such as the ⋮ menu, flyouts, tooltips and the status popup now match the rest of the window. Ctrl + / − / 0 also works while a menu is open."
+          },
+          "docs": "DETAILS.md#window-zoom",
+          "topic": "window-zoom",
+          "image": {
+            "sv": "releases/0.109.0/menu-zoom.png",
+            "en": "releases/0.109.0/menu-zoom.png"
+          }
+        }
+      ],
+      "changes": [
+        "Give the voice window a calm footer with key hints, a filling send countdown and a sent receipt (#592)",
+        "Make the voice window's text a card with a toolbar, an Original | AI toggle and clear AI feedback (#591)",
+        "Give the voice window a voice area with a microphone button, status, time and compact recipient (#590)",
+        "Let menus and popups follow the window zoom (#588)"
+      ]
+    },
+    {
       "version": "0.108.0",
       "date": "2026-12-15",
       "previous": "0.107.1",

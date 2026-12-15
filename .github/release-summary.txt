@@ -1,13 +1,21 @@
-version: 0.108.0
-previous: v0.107.1
-sv: Agentuppdateringen visar hur länge den pågått och avbryts säkert om den hänger; fixar i röstfönstret.
-en: The agent update shows how long it has run and is safely stopped if it hangs; voice popup fixes.
-feature: 586
-title.sv: Agentuppdatering visar tid och tidsgräns
-title.en: Agent update shows its time and limit
-howto.sv: När en flik uppdaterar sin agent innan den startar visar laddningsskärmen hur länge det pågått och den längsta väntan, till exempel "Uppdaterar agenten … 1:07 – högst 7 min". En uppdatering som hänger avbryts och den installerade versionen startar.
-howto.en: When a tab updates its agent before starting, the loading screen shows how long it has taken and the longest wait, such as "Updating agent … 1:07 – at most 7 min". An update that hangs is stopped and the installed version starts.
-image.sv: releases/0.108.0/agent-update-sv.png
-image.en: releases/0.108.0/agent-update-en.png
-docs: DETAILS.md#ai-cli-updates
-topic: tab-splash
+version: 0.109.0
+previous: v0.108.0
+sv: Nytt röstfönster med mikrofonknapp, tid, Original/AI-växel och kvitton – och menyer som följer zoomen.
+en: A redesigned voice window with a mic button, timer, Original/AI toggle and receipts – and menus that follow zoom.
+feature: 589
+title.sv: Omgjort röstfönster
+title.en: Redesigned voice window
+howto.sv: Tryck på mikrofonen eller håll ned taltangenten. Röstytan visar läge, nivå och tid (högst 2:00), textkortet har växeln Original | AI och Förbättra-knappen, och Skicka fylls under nedräkningen. Efter skick visas "Skickat till …".
+howto.en: Click the microphone or hold your push-to-talk key. The voice area shows the state, level and time (2:00 at most), the text card has the Original | AI toggle and Refine, and Send fills during the countdown. After sending you see "Sent to …".
+image.sv: releases/0.109.0/voice-redesign-sv.png
+image.en: releases/0.109.0/voice-redesign-en.png
+docs: DETAILS.md#voice-prompts
+topic: voice-prompts
+feature: 588
+title.sv: Menyer och popupar följer zoomen
+title.en: Menus and popups follow the zoom
+howto.sv: Zooma med Ctrl + / − eller zoomkontrollen: menyer som ⋮-menyn, flyouts, tooltips och statuspopupen får samma storlek som resten av fönstret. Ctrl + / − / 0 fungerar även när en meny är öppen.
+howto.en: Zoom with Ctrl + / − or the zoom control: menus such as the ⋮ menu, flyouts, tooltips and the status popup now match the rest of the window. Ctrl + / − / 0 also works while a menu is open.
+image: releases/0.109.0/menu-zoom.png
+docs: DETAILS.md#window-zoom
+topic: window-zoom
