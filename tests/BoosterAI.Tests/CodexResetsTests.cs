@@ -88,6 +88,9 @@ public class CodexResetsTests
 import json, os, sys, time, subprocess
 root = os.environ['FAKE_ROOT']
 behavior = os.environ.get('FAKE_BEHAVIOR', '')
+if sys.argv[1:] == ['--help']:
+    print('Commands:\n  app-server  Run the app server' if behavior != 'unsupported' else 'Commands:\n  login  Sign in')
+    sys.exit(0)
 if behavior == 'child':
     child = subprocess.Popen([sys.executable, '-c', 'import signal,time; signal.signal(signal.SIGTERM, signal.SIG_IGN); time.sleep(600)'], cwd=root)
     open(os.path.join(root, 'child.pid'), 'w').write(str(child.pid))
@@ -168,6 +171,15 @@ time.sleep(600)
         Assert.Contains("\"excludeResetCreditDetails\": true", log);
         Assert.DoesNotContain("consume", log);
         AssertGone(pid);
+    }
+
+    [LinuxFact]
+    public async Task AnOldCodexWithoutAppServerReceivesNoPositionalPrompt()
+    {
+        var (output, log, pid) = await RunDriver("read", null, behavior: "unsupported");
+        Assert.Null(pid);
+        Assert.Empty(log);
+        Assert.Equal(QuotaReadStatus.Unavailable, CodexResets.ParseApp(output).Status);
     }
 
     [LinuxTheory]

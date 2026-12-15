@@ -152,4 +152,31 @@ public class QuotaRefreshTests
         }
     }
 
+    [Fact]
+    public async Task AgyStatusRefreshesWithoutTabsAndKeepsItsValueOnFailure()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var start = now;
+        var calls = 0;
+        var vm = new MainViewModel(new AppConfig { Tabs = [] })
+        { AccountLimitsEnabled = true, AgyQuotaEnabled = true, LimitsClock = () => now };
+        vm.ReadAgyQuota = _ => Task.FromResult(++calls == 1
+            ? new AccountLimits(new(32, null, 300), new(48, now.AddDays(1), 10080), null, now) { RefreshStatus = QuotaReadStatus.Current }
+            : AccountLimits.Unknown with { RefreshStatus = QuotaReadStatus.Authentication });
+        vm.ReadAccountLimits = (_, _, _) => Task.FromResult(AccountLimits.Unknown);
+        vm.FableUsage = new ClaudeFableUsage((_, _) => (ClaudeUsageReport?)null);
+        await vm.RefreshAccountLimitsAsync(force: true);
+        var box = ModelGauges.Build(vm.ModelGaugeSources()).Single(b => b.Agent == "agy");
+        Assert.Equal(32, box.Lines[0].Used);
+        Assert.Contains(LimitText.Age(start, now), box.Lines[0].Tip);
+        await vm.RefreshAccountLimitsAsync(force: true);
+        Assert.Equal(1, calls);
+        now += TimeSpan.FromMinutes(5);
+        await vm.RefreshAccountLimitsAsync(force: true);
+        box = ModelGauges.Build(vm.ModelGaugeSources()).Single(b => b.Agent == "agy");
+        Assert.Equal(32, box.Lines[0].Used);
+        Assert.Contains(Loc.Get("account.limit.refresh.authentication"), box.Lines[0].Tip);
+        Assert.Contains(LimitText.Age(start, now), box.Lines[0].Tip);
+    }
+
 }

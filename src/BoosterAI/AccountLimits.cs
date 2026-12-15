@@ -63,7 +63,7 @@ public sealed record AccountLimits(LimitWindow? Session, LimitWindow? Week, Limi
     /// <summary>
     /// Drops the windows whose reset time has passed: their old percentage says nothing about the new window. A dropped window is
     /// remembered as reset (<see cref="SessionReset"/>, <see cref="WeekReset"/>). A window still running keeps its last known level,
-    /// however old the reading (#214): the level can only have risen since, until the window resets.
+    /// however old the reading (#214). A known percentage without a reported reset time stays known; no reset time is invented.
     /// </summary>
     public AccountLimits AsOf(DateTimeOffset now) => this with
     {

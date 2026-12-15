@@ -356,6 +356,7 @@ public sealed partial class MainViewModel
         AccountStatusEnabled = true;
         AccountLimitsEnabled = true;
         CodexResetsEnabled = true;
+        AgyQuotaEnabled = true;
         // #294: the cached exchange rates, fetched again at most daily and only while a currency other than USD is chosen.
         Rates = ExchangeRateService.ForApp();
         ApplyCurrency();

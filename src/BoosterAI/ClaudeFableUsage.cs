@@ -128,6 +128,9 @@ printf '%s\n' BOOSTER_USAGE_UNAVAILABLE
         var report = started && code == 0 ? ParseReport(output) : null;
         if (report is { Session: null, Week: null, Fable: null, Credits: null })
             throw new QuotaReadException(QuotaReadStatus.Unavailable);
+        if (report is null && output is not null && new[] { "/login", "not logged in", "authentication", "unauthorized" }
+            .Any(word => output.Contains(word, StringComparison.OrdinalIgnoreCase)))
+            throw new QuotaReadException(QuotaReadStatus.Authentication);
         return report;
     }
 

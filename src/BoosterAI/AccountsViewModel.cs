@@ -292,8 +292,10 @@ public sealed class AgentAccountsViewModel : Observable
                 _resets[key] = result.Resets; _monthly[key] = result.Monthly;
                 _resetReadFailures[key] = result.QuotaLimits is not null || result.Resets is not null || result.Monthly is not null
                     ? 0 : _resetReadFailures.GetValueOrDefault(key) + 1;
-                StoreLimits(key, result.QuotaLimits is { } fresh ? fresh with { At = started, RefreshStatus = QuotaReadStatus.Current }
-                    : AccountLimits.Unknown with { RefreshStatus = result.Status });
+                var fresh = result.QuotaLimits;
+                var hasQuota = fresh is not null && (fresh.Session is not null || fresh.Week is not null || fresh.Credits is not null);
+                StoreLimits(key, hasQuota ? fresh! with { At = started, RefreshStatus = QuotaReadStatus.Current }
+                    : AccountLimits.Unknown with { RefreshStatus = result.Status == QuotaReadStatus.Current && result.Monthly is null ? QuotaReadStatus.Unavailable : result.Status });
             }
         }
         foreach (var row in Rows) row.RefreshLimits();
@@ -845,6 +847,48 @@ public sealed partial class MainViewModel
     /// <summary>The used share from which a Claude reading also asks /usage for the account's credits (#428).</summary>
     internal const double CreditsReadAt = 90;
 
+    internal bool AgyQuotaEnabled { get; set; }
+    internal Func<string, Task<AccountLimits>> ReadAgyQuota { get; set; } =
+        distro => Task.Run(() => AgyQuotaReader.Read(distro));
+    private DateTimeOffset _agyAttemptedAt = DateTimeOffset.MinValue;
+    private int _agyReadFailures;
+    private bool _agyReading;
+
+    internal async Task RefreshAgyQuotaAsync()
+    {
+        if (!AccountLimitsEnabled || !AgyQuotaEnabled) return;
+        var now = LimitsClock();
+        var distro = _cfg.WslDistro;
+        var generation = _quotaGeneration;
+        lock (_agentLimitsLock)
+        {
+            if (_agyReading || now - _agyAttemptedAt < QuotaRefresh.RetryInterval(_agyReadFailures)
+                && !QuotaRefresh.CrossedReset(AgentLimitsOf("agy"), _agyAttemptedAt, now)) return;
+            _agyReading = true;
+            _agyAttemptedAt = now;
+        }
+        AccountLimits result;
+        try { result = await ReadAgyQuota(distro); }
+        catch (Exception e) when (e is not OutOfMemoryException) { result = AccountLimits.Unknown with { RefreshStatus = QuotaReadStatus.Failed }; }
+        if (distro != _cfg.WslDistro || generation != _quotaGeneration) return;
+        lock (_agentLimitsLock)
+        {
+            _agyReading = false;
+            _agyReadFailures = result.RefreshStatus == QuotaReadStatus.Current ? 0 : _agyReadFailures + 1;
+            StoreAgentLimits("agy", result.RefreshStatus == QuotaReadStatus.Current ? result with { At = now } : result);
+        }
+        AccountLimitsChanged("agy");
+        CheckQuota("agy", "", null, AgentLimitsOf("agy"), distro);
+    }
+
+    private void StoreAgentLimits(string cli, AccountLimits incoming)
+    {
+        var previous = _agentLimits.GetValueOrDefault(cli) ?? AccountLimits.Unknown;
+        _agentLimits[cli] = incoming.At is null || previous.At > incoming.At
+            ? incoming.RefreshStatus == QuotaReadStatus.Unchecked ? previous : previous with { RefreshStatus = incoming.RefreshStatus }
+            : incoming;
+    }
+
     private readonly Dictionary<string, AccountLimits> _agentLimits = [];
     private readonly HashSet<string> _readingAgents = [];
     private readonly object _agentLimitsLock = new();
@@ -869,7 +913,7 @@ public sealed partial class MainViewModel
         lock (_agentLimitsLock)
         {
             _readingAgents.Remove(cli);
-            _agentLimits[cli] = result;
+            StoreAgentLimits(cli, result);
         }
         AccountLimitsChanged(cli);
         CheckQuota(cli, "", null, result, distro);
@@ -1149,7 +1193,8 @@ public sealed partial class MainViewModel
     internal void ResetAccountLimitsForDistro()
     {
         _quotaGeneration++;
-        _limitsRefreshed = _idleLimitsRefreshed = DateTimeOffset.MinValue;
+        _limitsRefreshed = _idleLimitsRefreshed = _agyAttemptedAt = DateTimeOffset.MinValue;
+        _agyReading = false; _agyReadFailures = 0;
         foreach (var editor in _accountEditors.Values) editor.ResetQuotaForDistro();
         lock (_agentLimitsLock) { _agentLimits.Clear(); _readingAgents.Clear(); }
         ModelGaugesChanged();
@@ -1159,8 +1204,8 @@ public sealed partial class MainViewModel
     private DateTimeOffset _idleLimitsRefreshed = DateTimeOffset.MinValue;
 
     /// <summary>
-    /// The least time between two refreshes asked for by tab activity or window activation (#493); the visible window's own
-    /// 30-second refresh is forced. Each refresh reads every account in one process.
+    /// The least time between refreshes requested by tab activity, activation or the background timer. Disk snapshots batch into
+    /// one process; network status readers have their own per-account cadence.
     /// </summary>
     internal static readonly TimeSpan LimitsRefreshInterval = TimeSpan.FromSeconds(30);
 
@@ -1175,7 +1220,8 @@ public sealed partial class MainViewModel
     /// other installed limit-capable agents with all their accounts every <see cref="IdleLimitsInterval"/> (#214), so the Agent list
     /// also knows accounts no tab uses. Before the first setup check every limit-capable agent counts as installed (a missing one
     /// reads as Unknown). The main window asks on activation and when monitored tab activity changes (at most every
-    /// <see cref="LimitsRefreshInterval"/>), and every 30 seconds while visible; <paramref name="force"/> skips that wait, not the idle interval.
+    /// <see cref="LimitsRefreshInterval"/>), and every 30 seconds even while hidden. <paramref name="force"/> skips that wait,
+    /// not the idle interval or the status readers' own cadence.
     /// </summary>
     internal Task RefreshAccountLimitsAsync(bool force = false)
     {
@@ -1194,6 +1240,7 @@ public sealed partial class MainViewModel
         var activeReads = new List<Task>();
         if (!status.Checked || status.Cli("codex")?.Installed == true)
             activeReads.Add(AccountsEditor("codex")!.RefreshResetsAsync());
+        if (!status.Checked || status.Cli("agy")?.Installed == true) activeReads.Add(RefreshAgyQuotaAsync());
         // #493: every account of every agent read now in one process.
         var reads = new List<Task>();
         _ = BatchLimitReads(() =>

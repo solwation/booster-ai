@@ -11,6 +11,7 @@ public class ClaudeUsageProtocolTests
     [InlineData("2.1.346 (Claude Code)", true)]
     public async Task OnlyVerifiedCliVersionsReceiveTheLocalUsageCommand(string version, bool supported)
     {
+        if (!OperatingSystem.IsLinux()) return;
         var root = Directory.CreateTempSubdirectory("booster-usage-protocol-").FullName;
         using var process = new Process { StartInfo = new ProcessStartInfo("bash")
         { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false } };

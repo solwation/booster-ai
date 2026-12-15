@@ -50,7 +50,7 @@ public static class CodexResets
     /// Prints the marker with {"result": ...} or {"error": "..."}; never the server's other output.
     /// </summary>
     internal const string Driver = """
-import json, os, select, signal, subprocess, sys, time
+import json, os, re, select, signal, subprocess, sys, time
 mode, home = sys.argv[1], sys.argv[2]
 key = sys.argv[3] if len(sys.argv) > 3 else ''
 env = dict(os.environ)
@@ -83,6 +83,19 @@ def answer(want):
             if isinstance(msg, dict) and msg.get('id') == want and ('result' in msg or 'error' in msg): return msg
     return None
 try:
+    # Unknown positional arguments can be prompts in older CLIs. Confirm the subcommand using help only.
+    probe = None
+    try:
+        probe = subprocess.Popen(['codex', '--help'], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                 stderr=subprocess.DEVNULL, env=env, cwd='/tmp', start_new_session=True)
+        help_output, _ = probe.communicate(timeout=4)
+        supported = probe.returncode == 0 and re.search(rb'^\s+app-server(?:\s|$)', help_output, re.MULTILINE)
+    finally:
+        if probe is not None:
+            try: os.killpg(probe.pid, signal.SIGKILL)
+            except ProcessLookupError: pass
+            probe.wait(timeout=2)
+    if not supported: raise NotImplementedError()
     proc = subprocess.Popen(['codex', 'app-server'], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                             env=env, cwd='/tmp', start_new_session=True)
     send({'id': 1, 'method': 'initialize', 'params': {'clientInfo': {'name': 'boosterai', 'version': '1'}}})
@@ -100,6 +113,8 @@ try:
             out = {'error': text[:300] if isinstance(text, str) else 'error', 'code': err.get('code') if isinstance(err, dict) else None}
     elif initialized is not None:
         out = {'error': 'initialize rejected', 'code': -32601}
+except NotImplementedError:
+    out = {'error': 'app-server unavailable', 'code': -32601}
 except Exception as e:
     out = {'error': type(e).__name__}
 finally:
@@ -202,7 +217,7 @@ print('BOOSTER_RESETS=' + json.dumps(out))
                 c.TryGetProperty("balance", out var balance) && balance.ValueKind == JsonValueKind.String && balance.GetString() is { Length: <= 40 } b
                     && !b.Any(char.IsControl) ? b : null) : null;
         if (session is null && week is null && credits is null)
-            return read with { Status = QuotaReadStatus.Unavailable, UsageBlocked = blocked };
+            return read with { Status = read.Monthly is not null ? QuotaReadStatus.Current : QuotaReadStatus.Unavailable, UsageBlocked = blocked };
         return read with
         {
             QuotaLimits = new AccountLimits(session, week, credits, null)
