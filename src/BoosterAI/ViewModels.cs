@@ -2397,7 +2397,7 @@ public sealed partial class MainViewModel : Observable, IDisposable
     /// <summary>Shows the settings another instance saved (ConfigMerge) in this one's windows.</summary>
     private void SettingsTakenOver()
     {
-        if (_saved.WslDistro != _cfg.WslDistro) { InvalidateCompactMetadata(); SystemUpdate.DistroChanged(); }
+        if (_saved.WslDistro != _cfg.WslDistro) { ResetAccountLimitsForDistro(); InvalidateCompactMetadata(); SystemUpdate.DistroChanged(); }
         foreach (var editor in _compactEditors.Values) editor.UpdateSettings(_cfg.AutoCompactSettings);
         RefreshCompactMode();
         foreach (var voiceName in new[] { nameof(VoicePushToTalkKey), nameof(VoiceAutoRewrite), nameof(VoiceAutoSubmit), nameof(VoiceAutoSubmitSeconds), nameof(VoiceRewriteAgent), nameof(VoiceRewriteModel), nameof(VoiceModels), nameof(VoiceAccounts), nameof(VoiceAccount), nameof(VoiceDevice), nameof(VoiceDeviceError) }) Raise(voiceName);

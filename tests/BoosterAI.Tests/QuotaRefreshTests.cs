@@ -179,4 +179,48 @@ public class QuotaRefreshTests
         Assert.Contains(LimitText.Age(start, now), box.Lines[0].Tip);
     }
 
+    [Fact]
+    public async Task ExternallySavedDistributionClearsQuotasAndRejectsTheOldPendingRead()
+    {
+        var root = Directory.CreateTempSubdirectory("booster-quota-merge-").FullName;
+        var previousConfig = ConfigStore.PathOnDisk;
+        var pending = new TaskCompletionSource<CodexAppRead>();
+        Task oldRead = Task.CompletedTask;
+        try
+        {
+            ConfigStore.UseFile(Path.Combine(root, "config.json"));
+            ConfigStore.Save(new AppConfig { Tabs = [], WslDistro = "ExampleA" });
+            using var vm = new MainViewModel(ConfigStore.Load()) { AccountLimitsEnabled = true, CodexResetsEnabled = true };
+            var reads = 0;
+            vm.ReadCodexResets = (distro, _) => distro == "ExampleA" && ++reads > 1 ? pending.Task
+                : Task.FromResult(new CodexAppRead(null) { QuotaLimits = new(new(distro == "ExampleA" ? 55 : 22, null, 300), null, null, null) });
+            var accounts = vm.AccountsEditor("codex")!;
+            await accounts.RefreshResetsAsync();
+            Assert.Equal(55, accounts.Rows[0].SessionPercent);
+            oldRead = accounts.RefreshResetsAsync(force: true);
+
+            // Another app instance saves a distro choice while this instance has a status call in flight.
+            var external = ConfigStore.Load();
+            external.WslDistro = "ExampleB";
+            ConfigStore.Save(external);
+            vm.Save();
+            Assert.Equal("ExampleB", vm.WslDistro);
+            Assert.Null(accounts.Rows[0].Limits.At);
+            Assert.False(accounts.Rows[0].HasSession);
+
+            pending.SetResult(new CodexAppRead(null) { QuotaLimits = new(new(99, null, 300), null, null, null) });
+            await oldRead;
+            Assert.Null(accounts.Rows[0].Limits.At);
+            await accounts.RefreshResetsAsync();
+            Assert.Equal(22, accounts.Rows[0].SessionPercent);
+        }
+        finally
+        {
+            pending.TrySetResult(CodexAppRead.None);
+            await oldRead;
+            ConfigStore.UseFile(previousConfig);
+            TestFolder.Delete(root);
+        }
+    }
+
 }
