@@ -1,6 +1,51 @@
 {
   "releases": [
     {
+      "version": "0.107.1",
+      "date": "2026-12-15",
+      "previous": "0.107.0",
+      "summary": {
+        "sv": "Tydligt kvotfel vid röstkorrigering, animerad introduktionsfilm på webben och renare CI utan varningar.",
+        "en": "Clear quota errors in voice correction, an animated landing-page intro video and warning-free CI builds."
+      },
+      "features": [
+        {
+          "issue": 580,
+          "title": {
+            "sv": "Tydligt kvotfel vid röstkorrigering",
+            "en": "Clear quota errors during voice correction"
+          },
+          "howto": {
+            "sv": "När kontot som valts för AI-rättning av röstinmatning når sin kvot- eller rate-limit-gräns visar röstfönstret nu ett tydligt kvotfel med tips om att byta konto eller stänga av automatisk förbättring.",
+            "en": "When the account selected for voice AI refinement hits its quota or rate limit, the voice popup now shows a clear quota error suggesting another account or disabling automatic refinement."
+          },
+          "docs": "DETAILS.md#voice-prompts",
+          "topic": "voice-prompts"
+        },
+        {
+          "issue": 578,
+          "title": {
+            "sv": "Animerad introduktionsfilm med muspekare och interaktion",
+            "en": "Animated intro video with pointer motion and real interactions"
+          },
+          "howto": {
+            "sv": "Besök startsidan på GitHub Pages för att se den nya 37-sekundersfilmen (30 fps) som visar muspekare, klick, Agent- och modellval, 4-panelslayout, röstinmatning och interaktiva grafer.",
+            "en": "Visit the GitHub Pages landing page to watch the new 37-second, 30 fps tour showing cursor movement, clicks, Agent and Model selection, 4-pane layouts, voice input and interactive chart hover."
+          },
+          "docs": "DEVELOPMENT.md#website-and-readme",
+          "image": {
+            "sv": "intro-poster.png",
+            "en": "intro-poster.png"
+          }
+        }
+      ],
+      "changes": [
+        "Animate landing-page intro video with real UI interactions (#578)",
+        "Eliminate CI annotations: IL3000, Node 24 actions and test warnings (#579)",
+        "Show clear quota error when voice refinement account hits its limit (#580)"
+      ]
+    },
+    {
       "version": "0.107.0",
       "date": "2026-12-15",
       "previous": "0.106.0",

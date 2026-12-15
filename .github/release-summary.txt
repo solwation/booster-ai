@@ -1,64 +1,18 @@
-version: 0.107.0
-previous: v0.106.0
-sv: Dagens förbrukningsstaplar, röstkorrigering med motfrågor och rättelser, frågeljud och dolda Linux-flikar.
-en: Today's usage bars, voice correction with questions and spoken fixes, question sound and hidden Linux tabs.
-feature: 562
-title.sv: Dagens förbrukning som staplar i användningsvyn
-title.en: Today’s usage as bars in the usage view
-howto.sv: Öppna en fliks användningssida för att se kortet Förbrukat i dag med en stapel per kvotfönster (även över återställningar) och dagens uppmätta tokens. Aktuella förbrukningsmätare använder nu hela radens bredd.
-howto.en: Open a tab’s usage page to see the Used today card with one bar per quota window (counting across resets) and today’s measured tokens. Current usage meters now stretch across the row.
-image.sv: releases/0.107.0/usage-today-sv.png
-image.en: releases/0.107.0/usage-today-en.png
-docs: DETAILS.md#usage-detail-view
-topic: usage-history
-feature: 563
-title.sv: Perioden I dag och dagens staplar i kontostatistiken
-title.en: Today period and daily bars in account statistics
-howto.sv: Öppna kontots statistiksida för att se kortet Förbrukat i dag högst upp (kvotfönster och totala tokens för kontot) och välj perioden I dag för timvis aktivitet sedan midnatt.
-howto.en: Open the account statistics page to see the Used today card at the top (quota windows and total account tokens) and pick the Today period for hourly activity since midnight.
-image.sv: releases/0.107.0/statistics-today-sv.png
-image.en: releases/0.107.0/statistics-today-en.png
-docs: DETAILS.md#account-usage-statistics
-topic: account-usage-statistics
-feature: 568
-title.sv: Röstkorrigering med mottagarkontext och motfrågor
-title.en: Voice AI correction with recipient context and clarifying questions
-howto.sv: Under Inställningar → Röst kan du skicka med en avkortad och maskerad bakgrund från mottagarfliken och låta korrigeringen ställa upp till tre korta motfrågor direkt i röstfönstret. Svara med rösten eller tangentbordet, eller skicka texten direkt.
-howto.en: In Settings → Voice, include a trimmed, redacted background from the recipient tab and let the AI correction ask up to three short clarifying questions in the voice popup. Answer by voice or keyboard, or send the text as is.
-image.sv: releases/0.107.0/voice-question-sv.png
-image.en: releases/0.107.0/voice-question-en.png
+version: 0.107.1
+previous: v0.107.0
+sv: Tydligt kvotfel vid röstkorrigering, animerad introduktionsfilm på webben och renare CI utan varningar.
+en: Clear quota errors in voice correction, an animated landing-page intro video and warning-free CI builds.
+feature: 580
+title.sv: Tydligt kvotfel vid röstkorrigering
+title.en: Clear quota errors during voice correction
+howto.sv: När kontot som valts för AI-rättning av röstinmatning når sin kvot- eller rate-limit-gräns visar röstfönstret nu ett tydligt kvotfel med tips om att byta konto eller stänga av automatisk förbättring.
+howto.en: When the account selected for voice AI refinement hits its quota or rate limit, the voice popup now shows a clear quota error suggesting another account or disabling automatic refinement.
 docs: DETAILS.md#voice-prompts
 topic: voice-prompts
-feature: 572
-title.sv: Talad rättelse med taltangenten och dämpad korrigerad text
-title.en: Spoken corrections with the talk key and muted corrected text
-howto.sv: När röstfönstret redan har text startar ett nytt tryck på taltangenten (F8) en talad rättelse som tillämpas av AI:n utan att skriva över texten medan du talar. Korrigerad text visas dämpad tills du redigerar den eller trycker Ursprunglig.
-howto.en: When the voice popup already contains text, pressing the talk key (F8) again records a spoken correction applied by AI without overwriting your text while speaking. AI-corrected text appears muted until you edit or restore it.
-image.sv: releases/0.107.0/voice-correction-sv.png
-image.en: releases/0.107.0/voice-correction-en.png
-docs: DETAILS.md#voice-prompts
-topic: voice-prompts
-feature: 564
-title.sv: Ljud för agentfrågor och ljudvolym
-title.en: Agent question sound and sound volume
-howto.sv: Under Inställningar → Allmänt kan du nu slå på eller av ljud när en agent ställer en fråga och ställa in volymen (0–100 %) för alla ljudeffekter med förhandslyssning när reglaget släpps.
-howto.en: In Settings → General, toggle the sound played when an agent asks a question and adjust the volume (0–100%) for all sound effects with a short preview on release.
-image.sv: releases/0.107.0/sounds-sv.png
-image.en: releases/0.107.0/sounds-en.png
-docs: DETAILS.md#notifications
-feature: 570
-title.sv: Kontomärke i huvudfönstret och centrerade kortkommandotips
-title.en: Account pills in the main window and centred shortcut hints
-howto.sv: Huvudfönstrets Agent- och modellfält visar nu kontot som ett eget märke (samma som i terminalhuvudet), och kortkommandotips som inte ryms intill sin knapp visas centrerat högst upp.
-howto.en: The main window’s Agent and Model field now shows the account as its own pill (matching the terminal header), and keyboard shortcut hints that do not fit beside their button appear centred at the top.
-image.sv: releases/0.107.0/account-pill-sv.png
-image.en: releases/0.107.0/account-pill-en.png
-docs: DETAILS.md#the-agent-list
-topic: agent-model-picker
-feature: 566
-title.sv: Fönsterlösa flikar på Linux när terminalen är dold
-title.en: Windowless tabs on Linux when the terminal is hidden
-howto.sv: Med Öppna flikarna i ett terminalfönster avstängd (standard) startar Linux nu varje flik utan separat terminalfönster så att den inbäddade terminalvyn äger storleken på CLI:n. Inställningen finns under Inställningar → Minne och kontext → Miljö.
-howto.en: With Open the tabs in a terminal window off (default), Linux now starts each tab without a separate terminal emulator so the embedded terminal view owns the CLI size. The setting lives under Settings → Memory and context → Environment.
-docs: DETAILS.md#the-ghost-wsl-window
-topic: terminal-view
+feature: 578
+title.sv: Animerad introduktionsfilm med muspekare och interaktion
+title.en: Animated intro video with pointer motion and real interactions
+howto.sv: Besök startsidan på GitHub Pages för att se den nya 37-sekundersfilmen (30 fps) som visar muspekare, klick, Agent- och modellval, 4-panelslayout, röstinmatning och interaktiva grafer.
+howto.en: Visit the GitHub Pages landing page to watch the new 37-second, 30 fps tour showing cursor movement, clicks, Agent and Model selection, 4-pane layouts, voice input and interactive chart hover.
+image: intro-poster.png
+docs: DEVELOPMENT.md#website-and-readme
