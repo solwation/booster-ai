@@ -50,8 +50,16 @@ internal sealed class VoicePromptViewModel : Observable, IAsyncDisposable
     // the voice area says it is ready to send, and shows a check for a moment from _doneAt.
     private bool _fresh;
     private DateTimeOffset _doneAt = DateTimeOffset.MinValue;
-    // The text in the box is the AI correction's result (#571): shown muted until the user changes or restores it.
-    private bool _refined;
+    // The two versions of the text that the Original | AI toggle switches between (#591): _original (the transcript, or the text
+    // before an applied correction) and _other (the AI correction's result, or the user's own change). _otherIsAi: _other is the
+    // AI result as it came. _showingOriginal: the box shows _original. Switching never loses either text: an edit updates the
+    // version on show (an edit of the original becomes the other version, so the original stays as it came).
+    private string _other = "";
+    private bool _otherIsAi, _showingOriginal = true;
+    // A short receipt in the voice area (#591), e.g. "Tömd" or "Original visas", until _receiptUntil.
+    private string _receipt = "";
+    private DateTimeOffset _receiptUntil;
+    internal static readonly TimeSpan ReceiptTime = TimeSpan.FromSeconds(2.5);
     private VoicePromptState _state = VoicePromptState.Ready;
     private VoiceRecipient? _recipient;
     private bool _autoRewrite;
@@ -107,9 +115,36 @@ internal sealed class VoicePromptViewModel : Observable, IAsyncDisposable
         Raise(nameof(Recipients)); Notify();
     }
     public VoiceRecipient? Recipient { get => _recipient; set { if (Set(ref _recipient, value)) { UserInteracted(); _resumeCountdown = false; if (_contextWanted) PrepareContext(); Notify(); } } }
-    public string Text { get => _text; set { if (Set(ref _text, value ?? "")) { UserInteracted(); _resumeCountdown = false; _refined = false; _fresh = false; Notify(); } } }
-    /// <summary>The box holds the AI correction's result as it came (#571): the text shows in the muted colour until it is edited or restored.</summary>
-    public bool IsRefined => _refined && State == VoicePromptState.Ready && !HasQuestion;
+    public string Text
+    {
+        get => _text;
+        set
+        {
+            if (!Set(ref _text, value ?? "")) return;
+            UserInteracted(); _resumeCountdown = false; _fresh = false;
+            // The edited text becomes the current version (#591); the original stays as it came.
+            if (_showingOriginal && _original.Length > 0) { _showingOriginal = false; }
+            if (!_showingOriginal) { _other = _text; _otherIsAi = false; }
+            Notify();
+        }
+    }
+    /// <summary>The box shows the AI correction's result as it came (#571, #591): the toolbar's badge says so.</summary>
+    public bool IsRefined => !_showingOriginal && _otherIsAi && State == VoicePromptState.Ready && !HasQuestion;
+    /// <summary>Two versions to switch between (#591): the original and the AI result or a change; hidden while busy or with one version.</summary>
+    public bool HasVersions => CanEdit && _original.Length > 0 && _other.Length > 0 && _other != _original;
+    /// <summary>The toggle's Original side. Setting it true shows the original, false the other version.</summary>
+    public bool ShowsOriginal { get => _showingOriginal; set { if (value) Restore(); else ShowOther(); } }
+    public bool ShowsOther { get => !_showingOriginal; set { if (value) ShowOther(); else Restore(); } }
+    /// <summary>The toggle's second side: "AI" for the correction's result as it came, otherwise "Ändrad".</summary>
+    public string OtherLabel => Loc.Get(_otherIsAi ? "voice.version.ai" : "voice.version.changed");
+    public string Receipt => _receipt;
+    public bool HasReceipt => _receipt.Length > 0 && !IsListening;
+    /// <summary>Raised when new text lands in the box (a transcript, an AI result, a switched version, an appended correction); the card flashes.</summary>
+    internal event Action? TextLanded;
+    private void Landed() => TextLanded?.Invoke();
+    private void ShowReceipt(string key) { _receipt = Loc.Get(key); _receiptUntil = _clock() + ReceiptTime; }
+    /// <summary>Starts a new text: the given transcript is the original and the only version.</summary>
+    private void ResetVersions(string original) { _original = original; _other = ""; _otherIsAi = false; _showingOriginal = true; }
     /// <summary>Said in words beside the colour (#571): the box's accessible help text while the text is the correction's.</summary>
     public string TextHelp => IsRefined ? Loc.Get("voice.refined") : "";
     /// <summary>The correction's pending clarifying question (#568), empty without one.</summary>
@@ -130,14 +165,27 @@ internal sealed class VoicePromptViewModel : Observable, IAsyncDisposable
     public bool CanClear => CanEdit && (Text.Length > 0 || Original.Length > 0 || HasQuestion);
     internal IReadOnlyList<VoiceExchange> History => _history;
     public string Original => _original;
-    public bool AutoRewrite { get => _autoRewrite; set { if (Set(ref _autoRewrite, value)) { UserInteracted(); if (value && CanRewrite) _ = RewriteAsync(); } } }
+    public bool AutoRewrite
+    {
+        get => _autoRewrite;
+        set
+        {
+            if (!Set(ref _autoRewrite, value)) return;
+            UserInteracted(); ShowReceipt(value ? "voice.receipt.autoOn" : "voice.receipt.autoOff"); Notify();
+            if (value && CanRewrite) _ = RewriteAsync();
+        }
+    }
     public VoicePromptState State => _state;
     public bool IsListening => State is VoicePromptState.Starting or VoicePromptState.Listening;
     public bool IsBusy => State is VoicePromptState.Starting or VoicePromptState.Listening or VoicePromptState.Transcribing or VoicePromptState.Rewriting or VoicePromptState.Sending;
     public bool CanSelectRecipient => State is not (VoicePromptState.Sending or VoicePromptState.Sent or VoicePromptState.Cancelled);
     public bool CanEdit => !IsBusy && State == VoicePromptState.Ready;
     public bool CanRewrite => CanEdit && !HasQuestion && !string.IsNullOrWhiteSpace(Text);
-    public bool CanRestore => CanEdit && Original.Length > 0 && Text != Original;
+    /// <summary>Original can be shown: there are two versions and the other one is on show.</summary>
+    public bool CanRestore => HasVersions && !_showingOriginal;
+    public bool CanShowOther => HasVersions && _showingOriginal;
+    /// <summary>The split Förbättra button shows with text to refine; without, only its menu (the automatic setting) shows.</summary>
+    public bool ShowsRewriteMenuOnly => CanEdit && !CanRewrite;
     public bool CanSend => CanEdit && !_sendAttempted && !string.IsNullOrWhiteSpace(Text) && Recipient?.IsValid() == true;
     public double Level => _level * 100;
     public string Error => _error;
@@ -246,7 +294,8 @@ internal sealed class VoicePromptViewModel : Observable, IAsyncDisposable
         foreach (var name in new[] { nameof(State), nameof(CanSelectRecipient), nameof(IsListening), nameof(IsBusy), nameof(CanEdit), nameof(CanRewrite), nameof(CanRestore), nameof(CanSend), nameof(Level), nameof(Error), nameof(HasError), nameof(RecipientWarning), nameof(Status), nameof(SendText), nameof(SendAccessibleText), nameof(HasCountdown), nameof(Text), nameof(Original), nameof(Question), nameof(HasQuestion), nameof(QuestionLabel), nameof(Answer), nameof(CanAnswer), nameof(CanSkipQuestion), nameof(HasCorrection), nameof(CanClear), nameof(IsRefined), nameof(TextHelp),
             nameof(StatusDetail), nameof(HasStatusDetail), nameof(Elapsed), nameof(ElapsedText), nameof(IsEndingSoon), nameof(IsDone), nameof(IsErrorTone), nameof(IsWarningTone),
             nameof(CanUseMic), nameof(ShowsStop), nameof(ShowsSpinner), nameof(ShowsDoneMark), nameof(ShowsErrorMark), nameof(ShowsMicrophone), nameof(IsMicProminent), nameof(MicName),
-            nameof(HasQuote), nameof(Quote), nameof(HasRecipientWarning) }) Raise(name);
+            nameof(HasQuote), nameof(Quote), nameof(HasRecipientWarning), nameof(HasVersions), nameof(ShowsOriginal), nameof(ShowsOther), nameof(OtherLabel),
+            nameof(Receipt), nameof(HasReceipt), nameof(CanShowOther), nameof(ShowsRewriteMenuOnly), nameof(AutoRewrite) }) Raise(name);
         ToneChanged?.Invoke();
     }
     private bool Current(Run run, int generation) => !_disposed && _run == run && _generation == generation && !run.Cancel.IsCancellationRequested;
@@ -272,13 +321,13 @@ internal sealed class VoicePromptViewModel : Observable, IAsyncDisposable
             // replaces the text while the user speaks. An empty box (or a start while busy) records a new prompt.
             var answering = HasQuestion;
             var correcting = !answering && correctable;
-            _sendAttempted = false; _deadline = null; _countdown = 0; _error = ""; _notice = ""; _level = 0; _fresh = false; ResetLevelBars();
+            _sendAttempted = false; _deadline = null; _countdown = 0; _error = ""; _notice = ""; _level = 0; _fresh = false; _receipt = ""; ResetLevelBars();
             // An answer keeps a correction the question is about (#568, #572); anything else starts afresh.
             if (!answering) EndCorrection();
             if (answering) SetAnswer("");
             // A correction cancels a running countdown like any interaction, and arms a new one once it is applied.
             else if (correcting) { _autoCancelled = false; EndDialogue(); }
-            else { _autoCancelled = false; _original = ""; SetText(""); EndDialogue(); }
+            else { _autoCancelled = false; ResetVersions(""); SetText(""); EndDialogue(); }
             if (_runtime?.IsPrepared != true) { _run = new Run { Answer = answering }; Fail("record", Loc.Get("voice.error.prepare")); _state = VoicePromptState.Ready; Notify(); return; }
             var run = _run = new Run { Answer = answering, Correction = correcting };
             if (correcting) _correcting = true;
@@ -331,6 +380,7 @@ internal sealed class VoicePromptViewModel : Observable, IAsyncDisposable
                 run.LastPreview = _clock(); run.Preview = PreviewAsync(run, _generation);
             }
         }
+        if (_receipt.Length > 0 && _clock() >= _receiptUntil) _receipt = "";
         if (_deadline is { } deadline)
         {
             if (!CanSend || HasError) UserInteracted();
@@ -426,9 +476,9 @@ internal sealed class VoicePromptViewModel : Observable, IAsyncDisposable
                 if (Current(run, generation)) ArmCountdown();
                 return;
             }
-            _original = text; SetText(text); _refined = false; _state = VoicePromptState.Ready;
+            ResetVersions(text); SetText(text); _state = VoicePromptState.Ready;
             if (string.IsNullOrWhiteSpace(text)) Fail("empty", Loc.Get("voice.error.empty"));
-            else { _fresh = true; _doneAt = _clock(); }
+            else { _fresh = true; _doneAt = _clock(); Landed(); }
             if (!HasError && AutoRewrite) await RewriteCoreAsync(run, generation);
             if (Current(run, generation)) ArmCountdown();
         }
@@ -467,7 +517,10 @@ internal sealed class VoicePromptViewModel : Observable, IAsyncDisposable
             {
                 // An applied correction (#572): Original restores the text as it was before the correction.
                 if (_correcting) { _original = text; EndCorrection(); }
-                SetText(result.Text); _refined = true; _fresh = true; _doneAt = _clock();
+                // The rewrite of the text on show; the original stays the transcript (or the text before the correction).
+                else if (_original.Length == 0) _original = text;
+                _other = result.Text; _otherIsAi = true; _showingOriginal = false;
+                SetText(result.Text); _fresh = true; _doneAt = _clock(); Landed();
             }
         }
         catch (OperationCanceledException) when (run.Cancel.IsCancellationRequested) { }
@@ -485,7 +538,8 @@ internal sealed class VoicePromptViewModel : Observable, IAsyncDisposable
         if (!_correcting) return;
         var correction = _correction; EndCorrection();
         if (correction.Length == 0) return;
-        _original = Text; SetText(Text.TrimEnd() + "\n" + correction); _refined = false; _fresh = false; _notice = Loc.Get("voice.correction.appended");
+        _original = Text; _other = Text.TrimEnd() + "\n" + correction; _otherIsAi = false; _showingOriginal = false;
+        SetText(_other); _fresh = false; _notice = Loc.Get("voice.correction.appended"); Landed();
     }
     private void EndCorrection() { _correcting = false; _correction = ""; }
     /// <summary>Shows a clarifying question and pauses automatic sending until the dialogue ends (#568).</summary>
@@ -550,13 +604,26 @@ internal sealed class VoicePromptViewModel : Observable, IAsyncDisposable
         }
         catch (TimeoutException) { return null; }
     }
-    public void Restore() { if (!CanRestore) return; UserInteracted(); SetText(Original); _refined = false; _fresh = false; _resumeCountdown = false; _error = ""; _notice = ""; Notify(); }
+    /// <summary>Shows the original (#591, the toggle's Original side); the other version stays for switching back.</summary>
+    public void Restore()
+    {
+        if (!CanRestore) return;
+        UserInteracted(); _showingOriginal = true; SetText(_original); _fresh = false; _resumeCountdown = false; _error = ""; _notice = "";
+        ShowReceipt("voice.receipt.original"); Landed(); Notify();
+    }
+    /// <summary>Shows the other version again: the AI result as it came, or the user's change (#591).</summary>
+    public void ShowOther()
+    {
+        if (!CanShowOther) return;
+        UserInteracted(); _showingOriginal = false; SetText(_other); _fresh = false; _resumeCountdown = false; _error = ""; _notice = "";
+        ShowReceipt(_otherIsAi ? "voice.receipt.ai" : "voice.receipt.changed"); Landed(); Notify();
+    }
     /// <summary>Start over (#572): empties the box so the next recording is a new prompt instead of a correction.</summary>
     public void Clear()
     {
         if (!CanClear) return;
         UserInteracted(); _resumeCountdown = false; EndDialogue(); EndCorrection();
-        _original = ""; SetText(""); _refined = false; _fresh = false; _error = ""; _notice = ""; Notify();
+        ResetVersions(""); SetText(""); _fresh = false; _error = ""; _notice = ""; ShowReceipt("voice.receipt.cleared"); Notify();
     }
     private void ArmCountdown()
     {
@@ -625,14 +692,20 @@ internal sealed class VoicePromptViewModel : Observable, IAsyncDisposable
         ShowSample(question ? "question" : correction ? "correction" : listening ? "listening" : "review");
 
     /// <summary>The sections of <c>--screenshot --window voice --section</c>; <c>review</c> is the default.</summary>
-    internal static readonly string[] SampleSections = ["review", "ready", "text", "done", "listening", "ending", "correction", "transcribing", "rewriting", "applying", "question", "error"];
+    internal static readonly string[] SampleSections = ["review", "original", "ready", "text", "done", "listening", "ending", "correction", "transcribing", "rewriting", "applying", "question", "error"];
 
     /// <summary>A neutral still of one voice-area state (#590) for screenshots and tests; no microphone, model or agent runs.</summary>
     internal void ShowSample(string section)
     {
         if (!SampleSections.Contains(section)) throw new ArgumentException($"Unknown voice sample '{section}'", nameof(section));
         var question = section == "question";
-        _original = section == "ready" ? "" : Loc.Get(question ? "voice.sample.ambiguous" : "voice.sample.text"); SetText(_original);
+        ResetVersions(section == "ready" ? "" : Loc.Get(question ? "voice.sample.ambiguous" : "voice.sample.text")); SetText(_original);
+        if (section is "review" or "original")
+        {
+            // The AI version differs from the transcript, so the Original | AI toggle has two texts to show.
+            _other = Loc.Get("voice.sample.refined"); _otherIsAi = true; _showingOriginal = section == "original"; SetText(_showingOriginal ? _original : _other);
+            if (_showingOriginal) ShowReceipt("voice.receipt.original");
+        }
         _state = section switch
         {
             "listening" or "ending" or "correction" => VoicePromptState.Listening,
@@ -640,7 +713,7 @@ internal sealed class VoicePromptViewModel : Observable, IAsyncDisposable
             "rewriting" or "applying" => VoicePromptState.Rewriting,
             _ => VoicePromptState.Ready,
         };
-        _refined = section == "review"; _fresh = section is "review" or "done";
+        _fresh = section is "review" or "done";
         _doneAt = section == "done" ? _clock() : DateTimeOffset.MinValue;
         if (section is "correction" or "applying") { _correcting = true; _correction = Loc.Get("voice.sample.correction"); }
         if (question) { _run ??= new Run(); AskQuestion(Loc.Get("voice.sample.question")); SetAnswer(Loc.Get("voice.sample.answer")); }

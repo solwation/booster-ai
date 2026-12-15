@@ -24,10 +24,11 @@ internal partial class VoicePromptWindow : ZoomableWindow
         _timer.Tick += (_, _) => model.Tick();
         model.Sent += Close;
         model.ToneChanged += SyncVoiceArea;
+        model.TextLanded += FlashText;
         model.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(VoicePromptViewModel.Level)) SyncLevelRing(); };
         SyncVoiceArea();
         Opened += async (_, _) => { if (!Sample) { _timer.Start(); await model.StartAsync(); } };
-        Closed += (_, _) => { _timer.Stop(); model.Sent -= Close; model.ToneChanged -= SyncVoiceArea; Cleanup = model.DisposeAsync().AsTask(); };
+        Closed += (_, _) => { _timer.Stop(); model.Sent -= Close; model.ToneChanged -= SyncVoiceArea; model.TextLanded -= FlashText; Cleanup = model.DisposeAsync().AsTask(); };
         AddHandler(KeyDownEvent, OnDialogKeyDown, RoutingStrategies.Tunnel, handledEventsToo: true);
         AddHandler(KeyUpEvent, (_, e) => PushToTalkUp?.Invoke(e), RoutingStrategies.Tunnel, handledEventsToo: true);
         AddHandler(PointerPressedEvent, (_, e) =>
@@ -68,6 +69,17 @@ internal partial class VoicePromptWindow : ZoomableWindow
         if (LevelRing.Tag as string == text) return;
         LevelRing.Tag = text; LevelRing.RenderTransform = TransformOperations.Parse(text);
     }
+    /// <summary>
+    /// New text landed (#591): the text card's tint shows at once and fades over 0.7 s (opacity only, nothing moves).
+    /// Off with the system's animations off and in still screenshots.
+    /// </summary>
+    private void FlashText()
+    {
+        if (!TabViewModel.SpinAnimates) return;
+        var transitions = TextFlash.Transitions;
+        TextFlash.Transitions = null; TextFlash.Opacity = 0.14;
+        Dispatcher.UIThread.Post(() => { TextFlash.Transitions = transitions; TextFlash.Opacity = 0; }, DispatcherPriority.Background);
+    }
     private void OnDialogKeyDown(object? sender, KeyEventArgs e)
     {
         PushToTalkDown?.Invoke(e);
@@ -99,7 +111,6 @@ internal partial class VoicePromptWindow : ZoomableWindow
     private async void OnRewrite(object? sender, RoutedEventArgs e) => await Model.RewriteAsync();
     private async void OnAnswer(object? sender, RoutedEventArgs e) => await Model.AnswerAsync();
     private void OnSkipQuestion(object? sender, RoutedEventArgs e) => Model.SkipQuestion();
-    private void OnRestore(object? sender, RoutedEventArgs e) => Model.Restore();
     private void OnClear(object? sender, RoutedEventArgs e) => Model.Clear();
     private void OnSend(object? sender, RoutedEventArgs e) => _ = Model.SendAsync();
     private void OnCancel(object? sender, RoutedEventArgs e) => Close();

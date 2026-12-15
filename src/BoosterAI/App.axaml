@@ -249,6 +249,8 @@
     <!-- Borderless fullscreen toggle (#404), 16 px box, 1.5 px stroke: outward corners to enter, inward corners to exit. -->
     <StreamGeometry x:Key="FullScreenIcon">M2.5,6 L2.5,2.5 L6,2.5 M10,2.5 L13.5,2.5 L13.5,6 M13.5,10 L13.5,13.5 L10,13.5 M6,13.5 L2.5,13.5 L2.5,10</StreamGeometry>
     <StreamGeometry x:Key="ExitFullScreenIcon">M2.5,6 L6,6 L6,2.5 M10,2.5 L10,6 L13.5,6 M13.5,10 L10,10 L10,13.5 M6,13.5 L6,10 L2.5,10</StreamGeometry>
+    <!-- #591: the AI mark (✦) of the voice window's text card, a four-point sparkle in the 16 px box, filled. -->
+    <StreamGeometry x:Key="SparkleIcon">M8,1.5 C8.6,5.2 10.8,7.4 14.5,8 C10.8,8.6 8.6,10.8 8,14.5 C7.4,10.8 5.2,8.6 1.5,8 C5.2,7.4 7.4,5.2 8,1.5 Z</StreamGeometry>
     <StreamGeometry x:Key="CheckIcon">M3,8.5 L6.5,12 L13,4.5</StreamGeometry>
     <StreamGeometry x:Key="ErrorIcon">M8,1.5 A6.5,6.5 0 1 1 8,14.5 A6.5,6.5 0 1 1 8,1.5 Z M5.6,5.6 L10.4,10.4 M10.4,5.6 L5.6,10.4</StreamGeometry>
     <!-- One plan-limit window (#210): label, a meter of the used share, "62 % använt" and the reset time (#369).

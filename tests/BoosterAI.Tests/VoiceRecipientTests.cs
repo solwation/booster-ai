@@ -89,7 +89,7 @@ public sealed class VoiceRecipientTests : IDisposable
             {
                 var model = window.Model;
                 Assert.True(window.Sample); Assert.Equal(listening, model.IsListening); Assert.Equal(!listening, model.HasCountdown);
-                Assert.Equal(Loc.Get("voice.sample.text"), model.Text);
+                Assert.Equal(Loc.Get(listening ? "voice.sample.text" : "voice.sample.refined"), model.Text); Assert.Equal(Loc.Get("voice.sample.text"), model.Original); Assert.Equal(!listening, model.IsRefined);
                 Assert.Equal(["1. Atlas", "2. Atlas › Review", "4. Boreal"], model.Recipients.Select(r => r.Name));
                 Assert.Same(model.Recipients[0], model.Recipient); Assert.Equal("claude-opus-5-5", model.Recipient!.Model);
                 Assert.Equal(vm.Tabs[0].Color, model.Recipients[1].Color);

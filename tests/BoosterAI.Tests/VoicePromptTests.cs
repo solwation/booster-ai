@@ -828,4 +828,70 @@ public sealed class VoicePromptTests
         Assert.Equal(TimeSpan.FromSeconds(VoiceAudioBuffer.MaxSeconds), VoicePromptViewModel.MaxRecording);
         Assert.Equal(TimeSpan.FromMinutes(2), VoicePromptViewModel.MaxRecording);
     }
+
+    // #591: Original | AI switches both ways; an edit becomes the current version and nothing is lost.
+    [Fact]
+    public async Task TheVersionToggleSwitchesBothWaysAndKeepsEdits()
+    {
+        var refiner = new Refiner { Reply = _ => VoiceRewriteResult.Prompt("AI text") }; var now = DateTimeOffset.UtcNow; var landed = 0;
+        await using var model = new VoicePromptViewModel(new Runtime(), refiner, Options(rewrite: true), [Recipient()], clock: () => now);
+        model.TextLanded += () => landed++;
+        await model.StartAsync(); Assert.False(model.HasVersions); await model.StopAsync();
+        Assert.Equal("AI text", model.Text); Assert.Equal("original", model.Original); Assert.True(model.HasVersions); Assert.True(model.IsRefined);
+        Assert.True(model.ShowsOther); Assert.Equal(Loc.Get("voice.version.ai"), model.OtherLabel); Assert.True(landed >= 2); // the transcript, then the AI text
+        landed = 0;
+        model.ShowsOriginal = true;
+        Assert.Equal("original", model.Text); Assert.True(model.ShowsOriginal); Assert.False(model.IsRefined); Assert.True(model.HasVersions);
+        Assert.Equal(Loc.Get("voice.receipt.original"), model.Receipt); Assert.True(model.HasReceipt); Assert.Equal(1, landed);
+        model.ShowsOther = true;
+        Assert.Equal("AI text", model.Text); Assert.True(model.IsRefined); Assert.Equal(Loc.Get("voice.receipt.ai"), model.Receipt); Assert.Equal(2, landed);
+        // The receipt is short.
+        now += VoicePromptViewModel.ReceiptTime; model.Tick(); Assert.False(model.HasReceipt);
+        // An edit of the AI text becomes the current version; switching away and back keeps it.
+        model.Text = "AI text, edited"; Assert.False(model.IsRefined); Assert.Equal(Loc.Get("voice.version.changed"), model.OtherLabel);
+        model.Restore(); Assert.Equal("original", model.Text);
+        model.ShowOther(); Assert.Equal("AI text, edited", model.Text); Assert.Equal(Loc.Get("voice.receipt.changed"), model.Receipt);
+        // An edit of the original becomes the current version too; the original stays as it came.
+        model.Restore(); model.Text = "original, edited";
+        Assert.False(model.ShowsOriginal); Assert.Equal("original", model.Original);
+        model.Restore(); Assert.Equal("original", model.Text); model.ShowOther(); Assert.Equal("original, edited", model.Text);
+        // Editing back to the original leaves one version: the toggle hides.
+        model.Text = "original"; Assert.False(model.HasVersions); Assert.False(model.CanRestore); Assert.False(model.CanShowOther);
+    }
+    [Fact]
+    public async Task SwitchingVersionsStopsTheCountdownAndAPendingResume()
+    {
+        var now = DateTimeOffset.UtcNow; var refiner = new Refiner { Reply = _ => VoiceRewriteResult.Prompt("AI text") };
+        await using var model = new VoicePromptViewModel(new Runtime(), refiner, Options(auto: true, rewrite: true), [Recipient()], clock: () => now);
+        await model.StartAsync(); await model.StopAsync(); Assert.True(model.HasCountdown);
+        model.Restore(); Assert.False(model.HasCountdown);
+        now = now.AddMinutes(1); model.Tick(); Assert.NotEqual(VoicePromptState.Sent, model.State);
+        var flag = typeof(VoicePromptViewModel).GetField("_resumeCountdown", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+        flag.SetValue(model, true); model.ShowOther(); Assert.False((bool)flag.GetValue(model)!);
+    }
+    [Fact]
+    public async Task ActionsThatCannotBeDoneAreHidden()
+    {
+        var refiner = new Refiner { Reply = _ => VoiceRewriteResult.Prompt("AI text") };
+        await using var model = new VoicePromptViewModel(new Runtime(), refiner, Options(rewrite: true), [Recipient()]);
+        // An empty box: only the menu of the Förbättra button (the automatic setting) shows.
+        Assert.False(model.CanRewrite); Assert.True(model.ShowsRewriteMenuOnly); Assert.False(model.CanClear); Assert.False(model.HasVersions); Assert.False(model.IsRefined);
+        await model.StartAsync();
+        Assert.False(model.CanRewrite); Assert.False(model.ShowsRewriteMenuOnly); Assert.False(model.CanClear); Assert.False(model.HasVersions);
+        await model.StopAsync();
+        Assert.True(model.CanRewrite); Assert.False(model.ShowsRewriteMenuOnly); Assert.True(model.CanClear); Assert.True(model.HasVersions);
+        model.Clear();
+        Assert.Equal("", model.Text); Assert.False(model.HasVersions); Assert.False(model.CanClear); Assert.True(model.ShowsRewriteMenuOnly);
+        Assert.Equal(Loc.Get("voice.receipt.cleared"), model.Receipt);
+    }
+    [Fact]
+    public async Task TheAutomaticSettingFromTheMenuGivesAReceiptAndRefinesTheText()
+    {
+        var refiner = new Refiner { Reply = _ => VoiceRewriteResult.Prompt("AI text") };
+        await using var model = new VoicePromptViewModel(new Runtime(), refiner, Options(rewrite: false), [Recipient()]);
+        await model.StartAsync(); await model.StopAsync(); Assert.Equal("original", model.Text); Assert.Empty(refiner.Requests);
+        model.AutoRewrite = true; await Task.Yield();
+        Assert.Equal(Loc.Get("voice.receipt.autoOn"), model.Receipt); Assert.Single(refiner.Requests); Assert.Equal("AI text", model.Text);
+        model.AutoRewrite = false; Assert.Equal(Loc.Get("voice.receipt.autoOff"), model.Receipt);
+    }
 }

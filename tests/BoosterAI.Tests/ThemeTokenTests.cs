@@ -65,8 +65,9 @@ public class ThemeTokenTests
     }
 
     // Circles and capsules keep a radius of half their size: the numbered step circles (11) and, in the voice area (#590), the
-    // microphone button (26), its error badge (9), the recording-time pill (10) and the level meter's bars (1.5). Everything else is on the 4/6/8 scale.
-    private static readonly string[] Circles = ["Styles.axaml: 11", "Styles.axaml: 26", "Styles.axaml: 9", "Styles.axaml: 10", "Styles.axaml: 1.5"];
+    // microphone button (26), its error badge (9), the recording-time pill (10) and the level meter's bars (1.5), and the text card's "AI" avatar (12, #591).
+    // Everything else is on the 4/6/8 scale.
+    private static readonly string[] Circles = ["Styles.axaml: 11", "Styles.axaml: 26", "Styles.axaml: 9", "Styles.axaml: 10", "Styles.axaml: 1.5", "Styles.axaml: 12"];
 
     [Fact]
     public void CornerRadiiAreFourSixOrEight()

@@ -220,29 +220,71 @@ public sealed class VoiceUiTests : IDisposable
         try { Assert.Equal(0, runtime.Captures); SaveEvidence(window, $"voice-settings-{language}.png"); }
         finally { window.Close(); }
     });
+    // #591: the text card's toolbar shows only what can be done now, on one row, and the toggle and split button work from the window.
     [Theory]
     [InlineData("sv")][InlineData("en")]
-    public void RewriteControlsFitOnOneRowAtDefaultWidthAndSpaceOutWhenNarrowed(string language) => UiSession.Run(() =>
+    public void TheTextToolbarShowsOnlyPossibleActionsOnOneRow(string language) => UiSession.Run(() =>
     {
         Loc.Use(language);
-        var model = new VoicePromptViewModel(null, null, new("sample-mic", "Ubuntu", true, true, "claude", "standard", ""),
-            [new VoiceRecipient("Atlas", () => true, (_, _) => Task.FromResult(true))]);
-        model.ShowSample(false);
-        var window = new VoicePromptWindow(model) { Sample = true }; window.Show(); Settle(window);
+        VoicePromptWindow Open(string section, out VoicePromptViewModel model)
+        {
+            model = new VoicePromptViewModel(null, null, new("sample-mic", "Ubuntu", false, true, "claude", "standard", "", AllowQuestions: true),
+                [new VoiceRecipient("Atlas", () => true, (_, _) => Task.FromResult(true))]);
+            model.ShowSample(section);
+            var window = new VoicePromptWindow(model) { Sample = true }; window.Show(); Settle(window); return window;
+        }
+        bool Shown(Window w, string name) => w.FindControl<Control>(name)!.IsEffectivelyVisible;
+        var review = Open("review", out var reviewed);
         try
         {
-            var auto = window.FindControl<CheckBox>("AutoRewriteCheckBox")!;
-            var clear = window.FindControl<Button>("ClearButton")!;
-            var autoTop = auto.TranslatePoint(default, window)!.Value.Y;
-            var clearTop = clear.TranslatePoint(default, window)!.Value.Y;
-            Assert.True(Math.Abs(autoTop - clearTop) < 10, $"Expected ClearButton on the same row as AutoRewriteCheckBox for {language} (autoTop={autoTop}, clearTop={clearTop})");
-
-            window.Width = window.MinWidth; Settle(window);
-            var autoBottom = auto.TranslatePoint(new Point(0, auto.Bounds.Height), window)!.Value.Y;
-            var wrappedTop = clear.TranslatePoint(default, window)!.Value.Y;
-            Assert.True(wrappedTop >= autoBottom + 6, $"Expected vertical gap when ClearButton wraps for {language} (autoBottom={autoBottom}, wrappedTop={wrappedTop})");
+            Assert.True(Shown(review, "RefinedBadge")); Assert.True(Shown(review, "VersionToggle")); Assert.True(Shown(review, "RewriteButton"));
+            Assert.False(Shown(review, "RewriteMenuButton")); Assert.True(Shown(review, "ClearButton"));
+            Assert.Null(review.FindControl<CheckBox>("AutoRewriteCheckBox"));
+            Assert.Equal(Loc.Get("voice.clear"), Avalonia.Automation.AutomationProperties.GetName(review.FindControl<Button>("ClearButton")!));
+            // Normal text colour after AI (#571's muted colour is gone): the box uses the theme's text colour.
+            var text = review.FindControl<TextBox>("PromptText")!;
+            Assert.DoesNotContain("refined", text.Classes);
+            var tops = new[] { "RefinedBadge", "VersionToggle", "RewriteButton", "ClearButton" }
+                .Select(n => review.FindControl<Control>(n)!).Select(c => c.TranslatePoint(new Point(0, c.Bounds.Height / 2), review)!.Value.Y).ToList();
+            Assert.True(tops.Max() - tops.Min() < 2, string.Join(", ", tops));
+            // The toggle goes both ways from the window.
+            review.FindControl<RadioButton>("OriginalVersion")!.IsChecked = true; Settle(review);
+            Assert.Equal(Loc.Get("voice.sample.text"), reviewed.Text); Assert.True(reviewed.ShowsOriginal); Assert.False(Shown(review, "RefinedBadge"));
+            Assert.Equal(Loc.Get("voice.receipt.original"), review.FindControl<TextBlock>("ReceiptText")!.Text); Assert.True(Shown(review, "ReceiptChip"));
+            review.FindControl<RadioButton>("OtherVersion")!.IsChecked = true; Settle(review);
+            Assert.Equal(Loc.Get("voice.sample.refined"), reviewed.Text); Assert.True(reviewed.IsRefined); Assert.True(Shown(review, "RefinedBadge"));
+            // The split button's menu holds the automatic setting, the same AutoRewrite as the old checkbox.
+            Assert.False(reviewed.AutoRewrite);
+            var flyout = (MenuFlyout)review.FindControl<SplitButton>("RewriteButton")!.Flyout!;
+            var auto = flyout.Items.OfType<MenuItem>().Single();
+            Assert.Equal(Loc.Get("voice.autoRewrite.menu"), auto.Header); Assert.Equal(MenuItemToggleType.CheckBox, auto.ToggleType);
+            reviewed.AutoRewrite = true; Assert.True(reviewed.AutoRewrite); Assert.Equal(Loc.Get("voice.receipt.autoOn"), reviewed.Receipt);
+            SaveEvidence(review, $"voice-toolbar-{language}.png");
         }
-        finally { window.Close(); }
+        finally { review.Close(); }
+        var ready = Open("ready", out _);
+        try
+        {
+            Assert.False(Shown(ready, "RefinedBadge")); Assert.False(Shown(ready, "VersionToggle")); Assert.False(Shown(ready, "RewriteButton"));
+            Assert.True(Shown(ready, "RewriteMenuButton")); Assert.False(Shown(ready, "ClearButton"));
+        }
+        finally { ready.Close(); }
+        var listening = Open("listening", out _);
+        try
+        {
+            foreach (var name in new[] { "RefinedBadge", "VersionToggle", "RewriteButton", "RewriteMenuButton", "ClearButton" }) Assert.False(Shown(listening, name), name);
+        }
+        finally { listening.Close(); }
+        var question = Open("question", out var asked);
+        try
+        {
+            // The question is a bubble at the top of the text card, above the text.
+            var panel = question.FindControl<Border>("QuestionPanel")!; var card = question.FindControl<Border>("TextCard")!;
+            Assert.Contains(card, panel.GetVisualAncestors()); Assert.True(Shown(question, "SkipQuestionButton"));
+            Assert.Contains("link", question.FindControl<Button>("SkipQuestionButton")!.Classes);
+            Assert.False(Shown(question, "RewriteButton")); Assert.True(Shown(question, "RewriteMenuButton"));
+        }
+        finally { question.Close(); }
     });
     // #590: every voice-area state renders in one card of the same height, with the tone class, the button's name and no clipping.
     [Theory]

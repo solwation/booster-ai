@@ -655,9 +655,6 @@
     <Setter Property="BorderBrush" Value="{DynamicResource DangerBrush}" />
   </Style>
   <!-- The voice popup's text after the AI correction (#571): the muted colour of the keyboard hints. -->
-  <Style Selector="TextBox.refined">
-    <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
-  </Style>
   <Style Selector="TextBox.name">
     <Setter Property="FontSize" Value="16" />
     <Setter Property="FontWeight" Value="SemiBold" />
@@ -1800,4 +1797,134 @@
     <Setter Property="VerticalAlignment" Value="Center" />
     <Setter Property="Background" Value="{DynamicResource DangerBrush}" />
   </Style>
+  <!-- #591: the voice window's text card. The box sits borderless in a card whose edge takes the focus colour; the toolbar under
+       it holds the AI badge, the Original | AI toggle, the split Förbättra button and Börja om. -->
+  <Style Selector="Border.voice-text-card">
+    <Setter Property="Background" Value="{DynamicResource TextControlBackground}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource FieldBorderBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{StaticResource RadiusLarge}" />
+    <Setter Property="ClipToBounds" Value="True" />
+  </Style>
+  <Style Selector="Border.voice-text-card:focus-within"><Setter Property="BorderBrush" Value="{DynamicResource PaneFocusBorderBrush}" /></Style>
+  <Style Selector="Border.voice-text-flash">
+    <Setter Property="Background" Value="{DynamicResource PrimaryFillBrush}" />
+    <Setter Property="Opacity" Value="0" />
+    <Setter Property="IsHitTestVisible" Value="False" />
+    <Setter Property="Transitions"><Transitions><DoubleTransition Property="Opacity" Duration="0:0:0.7" Easing="CubicEaseOut" /></Transitions></Setter>
+  </Style>
+  <Style Selector="TextBox.voice-text">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Padding" Value="14,12" />
+  </Style>
+  <Style Selector="TextBox.voice-text /template/ Border#PART_BorderElement, TextBox.voice-text:pointerover /template/ Border#PART_BorderElement,
+                   TextBox.voice-text:focus /template/ Border#PART_BorderElement">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+  </Style>
+  <Style Selector="Border.voice-toolbar">
+    <Setter Property="BorderThickness" Value="0,1,0,0" />
+    <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+    <Setter Property="Padding" Value="12,6" />
+    <Setter Property="MinHeight" Value="46" />
+  </Style>
+  <Style Selector="StackPanel.voice-badge-ai Path">
+    <Setter Property="Width" Value="12" />
+    <Setter Property="Height" Value="12" />
+    <Setter Property="Stretch" Value="Uniform" />
+    <Setter Property="Fill" Value="{DynamicResource LinkBrush}" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="StackPanel.voice-badge-ai TextBlock">
+    <Setter Property="Foreground" Value="{DynamicResource LinkBrush}" />
+    <Setter Property="FontWeight" Value="Medium" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Path.voice-sparkle">
+    <Setter Property="Width" Value="13" />
+    <Setter Property="Height" Value="13" />
+    <Setter Property="Stretch" Value="Uniform" />
+    <Setter Property="Fill" Value="{DynamicResource LinkBrush}" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <!-- Original | AI: a segmented control of two radio buttons on the strong surface; the chosen side is raised on the field colour. -->
+  <Style Selector="Border.voice-segments">
+    <Setter Property="Background" Value="{DynamicResource SurfaceStrongBrush}" />
+    <Setter Property="CornerRadius" Value="{StaticResource RadiusMedium}" />
+    <Setter Property="Padding" Value="2" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="RadioButton.voice-segment">
+    <Setter Property="Template">
+      <ControlTemplate>
+        <Border Name="Segment" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1"
+                CornerRadius="{StaticResource RadiusSmall}" Padding="10,3">
+          <ContentPresenter Content="{TemplateBinding Content}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+        </Border>
+      </ControlTemplate>
+    </Setter>
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+    <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="FontWeight" Value="Medium" />
+    <Setter Property="Cursor" Value="Hand" />
+    <Setter Property="MinWidth" Value="0" />
+  </Style>
+  <Style Selector="RadioButton.voice-segment:pointerover"><Setter Property="Foreground" Value="{DynamicResource TextBrush}" /></Style>
+  <Style Selector="RadioButton.voice-segment:checked">
+    <Setter Property="Background" Value="{DynamicResource TextControlBackground}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+  </Style>
+  <Style Selector="RadioButton.voice-segment:focus-visible"><Setter Property="BorderBrush" Value="{DynamicResource PaneFocusBorderBrush}" /></Style>
+  <Style Selector="SplitButton.voice-tool, DropDownButton.voice-tool">
+    <Setter Property="Height" Value="32" />
+    <Setter Property="Background" Value="{DynamicResource ButtonBackground}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource ButtonBorderBrush}" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Button.icon.voice-tool"><Setter Property="VerticalAlignment" Value="Center" /></Style>
+  <!-- The AI's question: a speech bubble with an "AI" avatar at the top of the text card. -->
+  <Style Selector="Border.voice-bubble">
+    <Setter Property="Margin" Value="12,12,12,0" />
+    <Setter Property="Padding" Value="12,10" />
+    <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="4,8,8,8" />
+  </Style>
+  <Style Selector="Border.voice-avatar">
+    <Setter Property="Width" Value="24" />
+    <Setter Property="Height" Value="24" />
+    <Setter Property="CornerRadius" Value="12" />
+    <Setter Property="Background" Value="{DynamicResource PrimaryFillBrush}" />
+  </Style>
+  <Style Selector="Border.voice-avatar TextBlock">
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Foreground" Value="White" />
+    <Setter Property="HorizontalAlignment" Value="Center" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <!-- The receipt chip in the voice area's heading row. -->
+  <Style Selector="Border.voice-receipt">
+    <Setter Property="CornerRadius" Value="10" />
+    <Setter Property="Padding" Value="8,2" />
+    <Setter Property="Background" Value="{DynamicResource SurfaceStrongBrush}" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Border.voice-receipt Path">
+    <Setter Property="Width" Value="16" />
+    <Setter Property="Height" Value="16" />
+    <Setter Property="Margin" Value="0,-2" />
+    <Setter Property="Stretch" Value="None" />
+    <Setter Property="Stroke" Value="{DynamicResource SuccessBrush}" />
+    <Setter Property="StrokeThickness" Value="1.8" />
+    <Setter Property="StrokeLineCap" Value="Round" />
+    <Setter Property="StrokeJoin" Value="Round" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Border.voice-receipt TextBlock"><Setter Property="Foreground" Value="{DynamicResource TextBrush}" /><Setter Property="VerticalAlignment" Value="Center" /></Style>
 </Styles>

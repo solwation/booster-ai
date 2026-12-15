@@ -10,7 +10,7 @@
       </Grid>
     </DataTemplate>
   </Window.Resources>
-  <Grid Margin="24" RowDefinitions="Auto,Auto,*,Auto,Auto" RowSpacing="14">
+  <Grid Margin="24" RowDefinitions="Auto,Auto,*,Auto" RowSpacing="14">
     <!-- #590: the title and the recipient as a compact picker on one row; the warning for a closed recipient under it. -->
     <StackPanel Spacing="6">
       <Grid x:Name="HeaderRow" ColumnDefinitions="*,Auto" ColumnSpacing="16">
@@ -59,6 +59,13 @@
             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
               <TextBlock x:Name="VoiceHeading" Classes="voice-heading" Text="{Binding Status}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
                          AutomationProperties.LiveSetting="Polite" />
+              <!-- #591: a short receipt for an action (Tömd, Original visas) where the timer shows while recording. -->
+              <Border x:Name="ReceiptChip" Grid.Column="1" Classes="voice-receipt" IsVisible="{Binding HasReceipt}">
+                <StackPanel Orientation="Horizontal" Spacing="5">
+                  <Path Data="{StaticResource CheckIcon}" />
+                  <TextBlock x:Name="ReceiptText" Classes="caption" Text="{Binding Receipt}" AutomationProperties.LiveSetting="Polite" />
+                </StackPanel>
+              </Border>
               <Border x:Name="RecordingTimer" Grid.Column="1" Classes="voice-timer" Classes.ending="{Binding IsEndingSoon}" IsVisible="{Binding IsListening}"
                       AutomationProperties.Name="{Binding ElapsedText}">
                 <StackPanel Orientation="Horizontal" Spacing="6">
@@ -91,30 +98,81 @@
           </StackPanel>
         </Grid>
       </Panel>
-      <Border x:Name="QuestionPanel" Classes="callout" IsVisible="{Binding HasQuestion}">
-        <StackPanel Spacing="8">
-          <TextBlock Text="{Binding QuestionLabel}" Classes="muted caption" />
-          <SelectableTextBlock x:Name="QuestionText" Text="{Binding Question}" FontWeight="SemiBold" TextWrapping="Wrap" AutomationProperties.LiveSetting="Assertive" />
-          <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
-            <TextBox x:Name="AnswerText" Text="{Binding Answer}" IsReadOnly="{Binding !CanEdit}" TextWrapping="Wrap" MaxLength="4000"
-                     Watermark="{local:T voice.question.answer.hint}" AutomationProperties.Name="{local:T voice.question.answer}" />
-            <Button x:Name="AnswerButton" Grid.Column="1" Content="{local:T voice.question.reply}" Click="OnAnswer" IsEnabled="{Binding CanAnswer}" VerticalAlignment="Top" />
-            <Button x:Name="SkipQuestionButton" Grid.Column="2" Content="{local:T voice.question.skip}" Click="OnSkipQuestion" IsEnabled="{Binding CanSkipQuestion}"
-                    VerticalAlignment="Top" ToolTip.Tip="{local:T voice.question.skip.hint}" />
-          </Grid>
-        </StackPanel>
-      </Border>
     </StackPanel>
-    <!-- The AI correction's result shows muted (#571), like the keyboard hints, until the user edits or restores the text. -->
-    <TextBox x:Name="PromptText" Grid.Row="2" Text="{Binding Text}" IsReadOnly="{Binding !CanEdit}" AcceptsReturn="True" TextWrapping="Wrap" Classes.refined="{Binding IsRefined}"
-             VerticalContentAlignment="Top" Watermark="{local:T voice.text.hint}" AutomationProperties.Name="{local:T voice.text}" AutomationProperties.HelpText="{Binding TextHelp}" />
-    <WrapPanel x:Name="RewriteActions" Grid.Row="3" Margin="0,0,0,-8">
-      <CheckBox x:Name="AutoRewriteCheckBox" Content="{local:T voice.autoRewrite}" IsChecked="{Binding AutoRewrite}" Margin="0,0,14,8" />
-      <Button Content="{local:T voice.rewrite}" Click="OnRewrite" IsEnabled="{Binding CanRewrite}" Margin="0,0,8,8" />
-      <Button Content="{local:T voice.original}" Click="OnRestore" IsEnabled="{Binding CanRestore}" Margin="0,0,8,8" />
-      <Button x:Name="ClearButton" Content="{local:T voice.clear}" Click="OnClear" IsEnabled="{Binding CanClear}" Margin="0,0,0,8" ToolTip.Tip="{local:T voice.clear.hint}" />
-    </WrapPanel>
-    <Grid Grid.Row="4" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+    <!-- #591: the text card, the window's workspace: the AI's question as a speech bubble at its top, the text, and a toolbar with
+         only the actions that can be done now (AI badge, Original | AI, the split Förbättra button with its automatic setting, Börja om). -->
+    <Border x:Name="TextCard" Grid.Row="2" Classes="voice-text-card">
+      <Panel>
+        <Border x:Name="TextFlash" Classes="voice-text-flash" />
+        <Grid x:Name="TextCardGrid" RowDefinitions="Auto,*,Auto">
+          <Border x:Name="QuestionPanel" Classes="voice-bubble" IsVisible="{Binding HasQuestion}">
+            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
+              <Border Classes="voice-avatar" VerticalAlignment="Top">
+                <TextBlock Text="{local:T voice.question.sender}" />
+              </Border>
+              <StackPanel Grid.Column="1" Spacing="6">
+                <TextBlock Text="{Binding QuestionLabel}" Classes="muted caption" />
+                <SelectableTextBlock x:Name="QuestionText" Text="{Binding Question}" FontWeight="SemiBold" TextWrapping="Wrap" AutomationProperties.LiveSetting="Assertive" />
+                <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                  <TextBox x:Name="AnswerText" Text="{Binding Answer}" IsReadOnly="{Binding !CanEdit}" TextWrapping="Wrap" MaxLength="4000"
+                           Watermark="{local:T voice.question.answer.hint}" AutomationProperties.Name="{local:T voice.question.answer}" />
+                  <Button x:Name="AnswerButton" Grid.Column="1" Content="{local:T voice.question.reply}" Click="OnAnswer" IsEnabled="{Binding CanAnswer}" VerticalAlignment="Top" />
+                  <Button x:Name="SkipQuestionButton" Grid.Column="2" Classes="link" Click="OnSkipQuestion" IsVisible="{Binding CanSkipQuestion}" VerticalAlignment="Center"
+                          Margin="4,0,0,0" ToolTip.Tip="{local:T voice.question.skip.hint}" AutomationProperties.Name="{local:T voice.question.skip}">
+                    <TextBlock Text="{local:T voice.question.skip}" />
+                  </Button>
+                </Grid>
+              </StackPanel>
+            </Grid>
+          </Border>
+          <TextBox x:Name="PromptText" Grid.Row="1" Classes="voice-text" Text="{Binding Text}" IsReadOnly="{Binding !CanEdit}" AcceptsReturn="True" TextWrapping="Wrap"
+                   VerticalContentAlignment="Top" Watermark="{local:T voice.text.hint}" AutomationProperties.Name="{local:T voice.text}" AutomationProperties.HelpText="{Binding TextHelp}" />
+          <Border Grid.Row="2" Classes="voice-toolbar">
+            <Grid x:Name="TextToolbar" ColumnDefinitions="Auto,Auto,*,Auto,Auto" ColumnSpacing="10">
+              <StackPanel x:Name="RefinedBadge" Classes="voice-badge-ai" Orientation="Horizontal" Spacing="5" IsVisible="{Binding IsRefined}" VerticalAlignment="Center">
+                <Path Data="{StaticResource SparkleIcon}" />
+                <TextBlock Classes="caption" Text="{local:T voice.refined}" />
+              </StackPanel>
+              <Border x:Name="VersionToggle" Grid.Column="1" Classes="voice-segments" IsVisible="{Binding HasVersions}" AutomationProperties.Name="{local:T voice.version.name}">
+                <StackPanel Orientation="Horizontal" Spacing="2">
+                  <RadioButton x:Name="OriginalVersion" Classes="voice-segment" GroupName="voice-version" Content="{local:T voice.version.original}"
+                               IsChecked="{Binding ShowsOriginal, Mode=TwoWay}" AutomationProperties.Name="{local:T voice.version.original}" />
+                  <RadioButton x:Name="OtherVersion" Classes="voice-segment" GroupName="voice-version" Content="{Binding OtherLabel}"
+                               IsChecked="{Binding ShowsOther, Mode=TwoWay}" AutomationProperties.Name="{Binding OtherLabel}" />
+                </StackPanel>
+              </Border>
+              <SplitButton x:Name="RewriteButton" Grid.Column="3" Classes="voice-tool" Click="OnRewrite" IsVisible="{Binding CanRewrite}"
+                           AutomationProperties.Name="{local:T voice.rewrite}" ToolTip.Tip="{local:T voice.rewrite}">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <Path Classes="voice-sparkle" Data="{StaticResource SparkleIcon}" />
+                  <TextBlock Text="{local:T voice.rewrite.short}" VerticalAlignment="Center" />
+                </StackPanel>
+                <SplitButton.Flyout>
+                  <MenuFlyout Placement="BottomEdgeAlignedRight">
+                    <MenuItem x:Name="AutoRewriteItem" Header="{local:T voice.autoRewrite.menu}" ToggleType="CheckBox" IsChecked="{Binding AutoRewrite, Mode=TwoWay}" />
+                  </MenuFlyout>
+                </SplitButton.Flyout>
+              </SplitButton>
+              <!-- Without text to refine only the menu shows, so the automatic setting stays reachable before the first recording. -->
+              <DropDownButton x:Name="RewriteMenuButton" Grid.Column="3" Classes="voice-tool" IsVisible="{Binding ShowsRewriteMenuOnly}"
+                              AutomationProperties.Name="{local:T voice.rewrite.options}" ToolTip.Tip="{local:T voice.rewrite.options}">
+                <Path Classes="voice-sparkle" Data="{StaticResource SparkleIcon}" />
+                <DropDownButton.Flyout>
+                  <MenuFlyout Placement="BottomEdgeAlignedRight">
+                    <MenuItem x:Name="AutoRewriteMenuItem" Header="{local:T voice.autoRewrite.menu}" ToggleType="CheckBox" IsChecked="{Binding AutoRewrite, Mode=TwoWay}" />
+                  </MenuFlyout>
+                </DropDownButton.Flyout>
+              </DropDownButton>
+              <Button x:Name="ClearButton" Grid.Column="4" Classes="icon voice-tool" Click="OnClear" IsVisible="{Binding CanClear}"
+                      ToolTip.Tip="{local:T voice.clear.hint}" AutomationProperties.Name="{local:T voice.clear}" AutomationProperties.HelpText="{local:T voice.clear.hint}">
+                <Path Data="{StaticResource RestartIcon}" />
+              </Button>
+            </Grid>
+          </Border>
+        </Grid>
+      </Panel>
+    </Border>
+    <Grid Grid.Row="3" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
       <Button Grid.Column="1" Content="{local:T voice.cancel}" Click="OnCancel" />
       <Button x:Name="SendButton" Grid.Column="2" MinWidth="140" Content="{Binding SendText}" Click="OnSend" IsEnabled="{Binding CanSend}" Classes="primary"
               AutomationProperties.Name="{Binding SendAccessibleText}" AutomationProperties.LiveSetting="Polite" ToolTip.Tip="{local:T voice.send.hint}" />
