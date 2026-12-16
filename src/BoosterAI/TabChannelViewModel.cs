@@ -493,13 +493,17 @@ public sealed partial class MainViewModel
         {
             ["v"] = 1, ["at"] = at, ["kind"] = "question", ["id"] = id, ["text"] = text,
             ["options"] = new JsonArray(options.Select(option => (JsonNode?)option).ToArray()),
-            ["free"] = free,
+            ["free"] = free, ["format"] = "markdown",
         }.ToJsonString() + "\n";
         (TabState State, Activity Activity, string Events)[] samples =
         [
             (TabState.Running, Activity.Idle, Status(Ago(6), "done", sv ? "Klar med versionsanteckningarna, inget kvar att göra" : "Finished the release notes, nothing left to do")),
             (TabState.Running, Activity.Idle, Status(Ago(3), "blocked", sv ? "Behöver veta vilken gren rättelsen ska till" : "Need to know which branch the fix goes into")
-                + (stage == "status" ? "" : Question(Ago(3), "q1", sv ? "Vilken gren ska rättelsen slås ihop med?" : "Which branch should the fix be merged into?", ["main", "release/2.4"], true))),
+                + (stage == "status" ? "" : Question(Ago(3), "q1", sv
+                    ? "**Var ska rättelsen landa?**\n\nTesterna är gröna. Jag rekommenderar att vi börjar med `main` och tar med rättelsen i nästa ordinarie version.\n\n- `main` får ändringen i nästa version.\n- `release/2.4` behöver en separat testkörning före publicering."
+                    : "**Where should the fix land?**\n\nTests passed. I recommend starting with `main` and including the fix in the next regular release.\n\n- `main` gets the change in the next release.\n- `release/2.4` needs a separate test run before publication.",
+                    sv ? ["Bara main (rekommenderas)", "Båda grenarna\nKör även testerna för release/2.4 och vänta med publicering tills de är klara."]
+                       : ["Only main (recommended)", "Both branches\nRun the release/2.4 tests too and wait for them before publishing."], true))),
             (TabState.Running, Activity.Working, Status(Ago(1), "working", sv ? "Kör integrationstesterna (steg 3 av 5), sedan hela testsviten mot testdatabasen och till sist checklistan inför versionen, som tar en stund"
                 : "Running the integration tests (step 3 of 5), then the end-to-end suite against the test database and finally the release checklist, which takes a while")),
             (TabState.Closed, Activity.Unknown, stage == "status" ? "" : Question(Ago(40), "q1", sv ? "Ska den gamla byggcachen tas bort?" : "Delete the old build cache?", [sv ? "Ja" : "Yes", sv ? "Nej" : "No"], false)),

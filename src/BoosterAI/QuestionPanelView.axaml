@@ -21,7 +21,7 @@
               <TextBlock Grid.Column="1" Classes="peek-header" Text="{Binding Header}" TextTrimming="CharacterEllipsis"
                          VerticalAlignment="Center" Margin="7,0,0,0" />
             </Grid>
-            <SelectableTextBlock Text="{Binding Text}" TextWrapping="Wrap" />
+            <local:QuestionTextBlock TextWrapping="Wrap" />
             <ItemsControl ItemsSource="{Binding Options}" IsVisible="{Binding HasOptions}">
               <ItemsControl.ItemsPanel>
                 <ItemsPanelTemplate><WrapPanel ItemSpacing="6" LineSpacing="6" /></ItemsPanelTemplate>

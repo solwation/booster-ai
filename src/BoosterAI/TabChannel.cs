@@ -14,7 +14,10 @@ public sealed record AgentStatus(AgentState State, string Text, long At);
 /// A "question" event: <paramref name="Free"/> allows a free-text answer besides <paramref name="Options"/>;
 /// <paramref name="ExpiresAt"/> (optional "expires_at", epoch-ms) is when the asker stops waiting for the answer (#249).
 /// </summary>
-public sealed record TabQuestion(string Id, string Text, IReadOnlyList<string> Options, bool Free, long At, long? ExpiresAt = null);
+public sealed record TabQuestion(string Id, string Text, IReadOnlyList<string> Options, bool Free, long At, long? ExpiresAt = null)
+{
+    public bool Markdown { get; init; }
+}
 
 /// <summary>An answer file in tabN.answers/: the question (by id and its event's epoch-ms) it answers, and the answer.</summary>
 public sealed record TabAnswer(string Id, long QuestionAt, string Text, long At);
@@ -121,7 +124,10 @@ public static class TabChannel
                         // A question nobody can answer is not a question.
                         if (options.Count == 0 && !free) continue;
                         questions.Remove(id);
-                        questions[id] = new TabQuestion(id, Cap(q, MaxTextLength), options, free, at, Long(e, "expires_at") is { } exp && exp > at ? exp : null);
+                        questions[id] = new TabQuestion(id, Cap(q, MaxTextLength), options, free, at, Long(e, "expires_at") is { } exp && exp > at ? exp : null)
+                        {
+                            Markdown = Str(e, "format") == "markdown",
+                        };
                         break;
                     case "question-cancelled" when Str(e, "id") is { } cancelledId
                         && questions.TryGetValue(cancelledId, out var pending)
@@ -326,7 +332,7 @@ public static class TabChannel
         _ => null,
     };
 
-    private static string Cap(string s, int max) => s.Length <= max ? s : s[..max];
+    private static string Cap(string s, int max) => s.Length <= max ? s : s[..(char.IsHighSurrogate(s[max - 1]) ? max - 1 : max)];
 
     private static string? Str(JsonElement e, string name) =>
         e.TryGetProperty(name, out var p) && p.ValueKind == JsonValueKind.String ? p.GetString() : null;

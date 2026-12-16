@@ -50,11 +50,13 @@ public static class TabChannelAgent
     /// The agent's instruction (at most about 60 words, it is sent with every request): Claude gets it with
     /// --append-system-prompt, Codex as developer_instructions. No ';' (Windows Terminal), no quote (TOML literal string).
     /// </summary>
-    public const string Instruction =
-        "First load boosterai_status with ToolSearch if deferred. Before each new step call it with state working and a short line "
-        + "in the language of the user. Finish with done, or blocked with the reason. "
-        // #323: project rules such as "ask on the issue, never in chat" made agents skip the question panel, so it says it is not the chat.
-        + "Ask every question only the user can answer with boosterai_ask, even if rules say issue or not in chat: it is not the chat.";
+    public const string Instruction = "Load boosterai_status via ToolSearch if deferred. " + ChannelRules;
+
+    // Share question and receipt guidance with AGY, where the tools are eager (#323, #598, #599).
+    private const string ChannelRules =
+        "Before each step call boosterai_status with state working and a short update in the language of the user. Finish with done or blocked with reason. "
+        + "Use boosterai_ask for every user-only question despite issue-only or no-chat rules. Supports format=markdown. "
+        + "Immediately acknowledge each answer briefly in the CLI.";
 
     /// <summary>
     /// The always-on <c>AGENTS.md</c> rule AGY loads from <see cref="AgyChannelDirectory"/> (#408); tools are eager, so no ToolSearch
@@ -63,11 +65,9 @@ public static class TabChannelAgent
     /// </summary>
     public const string AgyRulesMarkdown =
         "# BoosterAI tab status channel\n\n"
-        + "Before each new step call boosterai_status with state working and a short line "
-        + "in the language of the user. Finish with done, or blocked with the reason. "
-        + "Ask every question only the user can answer with boosterai_ask, even if rules say issue or not in chat: it is not the chat.\n\n"
+        + ChannelRules + "\n\n"
         + "The boosterai tools can arrive a few seconds after the start. Until they are in your tool list, run the same thing as a "
-        + "shell command instead: " + CommandName + " status working 'short line' (or done, blocked) and " + CommandName + " ask 'question'.\n";
+        + "shell command instead: " + CommandName + " status working 'short line' (or done, blocked) and " + CommandName + " ask --format markdown 'question'.\n";
 
     /// <summary>
     /// How old the agent's latest channel event may get while its tab works before the agent is reminded to report (#288),
@@ -293,7 +293,9 @@ def clean(text, limit, lines=False):
         text = "\n".join("".join(c for c in l if c >= " " or c == "\t").rstrip() for l in text.replace("\r\n", "\n").split("\n")).strip()
     else:
         text = " ".join(text.split())
-    return text[:limit]
+    # Match the UTF-16 limit in the desktop reader. A cut before a newline or within a pair
+    # must still produce an option that survives answer trimming and exact comparison.
+    return text[:limit].encode("utf-16-le")[:2 * limit].decode("utf-16-le", errors="ignore").rstrip()
 
 
 def status(state, text=""):
@@ -318,14 +320,16 @@ def read_answer(path, qid, at):
     return a["text"]
 
 
-def ask(question, options=None, allow_free_text=None, timeout=None, cancelled=None):
+def ask(question, options=None, allow_free_text=None, timeout=None, cancelled=None, question_format="plain"):
+    if question_format not in ("plain", "markdown"):
+        raise ChannelError("format must be plain or markdown")
     _, answers = channel()
     question = clean(question, MAX_TEXT, lines=True)
     if not question:
         raise ChannelError("question must not be empty")
     opts = []
     for o in options or []:
-        o = clean(o, MAX_OPTION)
+        o = clean(o, MAX_OPTION, lines=True)
         if o and o not in opts and len(opts) < MAX_OPTIONS:
             opts.append(o)
     free = (not opts) if allow_free_text is None else bool(allow_free_text)
@@ -340,7 +344,10 @@ def ask(question, options=None, allow_free_text=None, timeout=None, cancelled=No
         return False, "The question was cancelled."
     # expires_at lets BoosterAI stop showing the question even if the agent process dies abruptly.
     at = now_ms()
-    append({"kind": "question", "id": qid, "text": question, "options": opts, "free": free, "expires_at": at + timeout * 1000}, at)
+    event = {"kind": "question", "id": qid, "text": question, "options": opts, "free": free, "expires_at": at + timeout * 1000}
+    if question_format == "markdown":
+        event["format"] = question_format
+    append(event, at)
     path = os.path.join(answers, qid)
     # The wait is timed on the monotonic clock, which a step of the wall clock does not move (#280); expires_at above stays
     # wall-clock epoch-ms, since BoosterAI compares it with its own clock.
@@ -427,13 +434,16 @@ TOOLS = [
         "description": "Ask the user a question in BoosterAI's window and wait for the answer (up to 15 minutes by default). "
                        "Only for questions that only the user can answer, and for every such question, also when project rules "
                        "route questions to an issue or forbid asking in chat: this window is not the chat. "
-                       "Returns the answer text, or says that no answer came.",
+                       "Briefly confirm the answer in the CLI as soon as it arrives. No confirmation on timeout.",
         "inputSchema": {
             "type": "object",
             "properties": {
-                "question": {"type": "string"},
-                "options": {"type": "array", "items": {"type": "string"}, "maxItems": MAX_OPTIONS,
-                            "description": "Answers the user can pick with one click."},
+                "question": {"type": "string", "maxLength": MAX_TEXT,
+                             "description": "Lead with the decision. Separate context and trade-offs with blank lines."},
+                "format": {"type": "string", "enum": ["plain", "markdown"], "default": "plain",
+                           "description": "Question only. Markdown supports **bold**, `code` and lines starting with - for bullets."},
+                "options": {"type": "array", "items": {"type": "string", "maxLength": MAX_OPTION}, "maxItems": MAX_OPTIONS,
+                            "description": "Distinct plain answers. Put a short explanation on a second line if useful. The full option is returned."},
                 "allow_free_text": {"type": "boolean", "description": "Allow a typed answer. Default: true without options, false with them."},
                 "timeout_seconds": {"type": "integer", "minimum": 1, "maximum": ASK_MAX, "description": "How long to wait (default %d)." % ASK_DEFAULT},
             },
@@ -478,7 +488,7 @@ class Server:
                 options = args.get("options")
                 if options is not None and not isinstance(options, list):
                     raise ChannelError("options must be a list of strings")
-                ok, text = ask(args.get("question"), options, args.get("allow_free_text"), args.get("timeout_seconds"), cancelled)
+                ok, text = ask(args.get("question"), options, args.get("allow_free_text"), args.get("timeout_seconds"), cancelled, args.get("format", "plain"))
                 if ok:
                     text = "The user answered: " + text
                 if cancelled.is_set():
@@ -571,6 +581,8 @@ def main(argv):
     s.add_argument("state", choices=STATES)
     s.add_argument("text", nargs="*")
     a = sub.add_parser("ask", help="ask the user and print the answer (exit 2 when none came)")
+    a.add_argument("--format", choices=("plain", "markdown"), default="plain",
+                   help="question format (markdown supports **bold**, `code` and - bullets)")
     a.add_argument("--option", action="append", default=[], help="an answer to pick (repeatable)")
     a.add_argument("--free", dest="free", action="store_true", default=None, help="allow a typed answer")
     a.add_argument("--no-free", dest="free", action="store_false", help="only the options")
@@ -583,7 +595,7 @@ def main(argv):
             print(status(args.state, " ".join(args.text)))
             return 0
         if args.command == "ask":
-            ok, text = ask(" ".join(args.question), args.option, args.free, args.timeout)
+            ok, text = ask(" ".join(args.question), args.option, args.free, args.timeout, question_format=args.format)
             if ok:
                 print(text)
                 return 0

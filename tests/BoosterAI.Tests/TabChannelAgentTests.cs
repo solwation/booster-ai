@@ -191,6 +191,11 @@ public class TabChannelAgentTests
         Assert.DoesNotContain('\'', TabChannelAgent.Instruction);
         Assert.Contains("boosterai_status", TabChannelAgent.Instruction);
         Assert.Contains("boosterai_ask", TabChannelAgent.Instruction);
+        foreach (var instruction in new[] { TabChannelAgent.Instruction, TabChannelAgent.AgyRulesMarkdown })
+        {
+            Assert.Contains("format=markdown", instruction);
+            Assert.Contains("acknowledge each answer", instruction);
+        }
     }
 
     [Fact]
@@ -366,6 +371,20 @@ public class TabChannelAgentTests
             Assert.Equal("The user answered: dev", ToolText(reply));
             Assert.Empty(session.ReadChannel(track.Id).Open);
 
+            Assert.False(question.Markdown);
+            var formats = tools[1].GetProperty("inputSchema").GetProperty("properties").GetProperty("format");
+            Assert.Equal("plain", formats.GetProperty("default").GetString());
+            client.Request("tools/call", """{"name":"boosterai_ask","arguments":{"question":"**Which?**\n\n- `main`","format":"markdown","options":["Main\nRun tests first","Later"]}}""");
+            Assert.True(SpinWait.SpinUntil(() => (question = session.ReadChannel(track.Id).Open.FirstOrDefault()) is not null, 10000));
+            Assert.True(question!.Markdown);
+            Assert.Equal("**Which?**\n\n- `main`", question.Text);
+            Assert.Equal("Main\nRun tests first", question.Options[0]);
+            Assert.Equal(AnswerResult.Answered, session.Answer(track.Id, question.Id, question.Options[0]));
+            Assert.Equal("The user answered: Main\nRun tests first", ToolText(client.Read()));
+            client.Request("tools/call", """{"name":"boosterai_ask","arguments":{"question":"Which?","format":"html"}}""");
+            Assert.True(client.Read().GetProperty("result").GetProperty("isError").GetBoolean());
+            Assert.Empty(session.ReadChannel(track.Id).Open);
+
             // No answer within the time: a clear result, not an error, so the agent can go on.
             client.Request("tools/call", """{"name":"boosterai_ask","arguments":{"question":"Anyone there?","timeout_seconds":1}}""");
             Assert.StartsWith("No answer from the user within 1 s.", ToolText(client.Read()));
@@ -500,13 +519,14 @@ public class TabChannelAgentTests
             var r = RunCommand(session, track, root, "status", "done", "All", "tests", "pass");
             Assert.Equal(0, r.Code);
             Assert.Equal((AgentState.Done, "All tests pass"), (session.ReadChannel(track.Id).Status!.State, session.ReadChannel(track.Id).Status!.Text));
-            r = RunCommand(session, track, root, "ask", "--option", "yes", "--option", "no", "--timeout", "1", "Deploy now?");
+            r = RunCommand(session, track, root, "ask", "--format", "markdown", "--option", "yes\nnow", "--option", new string('a', 199) + "\n🌳", "--timeout", "1", "Deploy now?");
             Assert.Equal(2, r.Code);
             Assert.StartsWith("No answer from the user within 1 s.", r.Err);
             Assert.Empty(session.ReadChannel(track.Id).Open);
             var events = File.ReadLines(Path.Combine(session.Directory, TabChannel.EventsFile(track.Id)));
             var posted = TabChannel.Parse(events.Single(line => line.Contains("\"kind\":\"question\"", StringComparison.Ordinal)) + "\n", null);
-            Assert.Equal(["yes", "no"], Assert.Single(posted.Open).Options);
+            Assert.True(Assert.Single(posted.Open).Markdown);
+            Assert.Equal(["yes\nnow", new string('a', 199)], posted.Open[0].Options);
             r = RunCommand(session, null, root, "status", "done");
             Assert.Equal(1, r.Code);
             Assert.Contains("BOOSTERAI_TAB_EVENTS", r.Err);
