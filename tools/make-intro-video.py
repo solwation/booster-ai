@@ -41,10 +41,10 @@ BUDGET = 4 * 1024 * 1024  # all committed video files together (webm, optional m
 CONFIG = {
     "Language": "en",
     "ProjectSearchRoot": "/home/me/Projects",
-    "DefaultAccountNames": {"claude": "Privat"},
+    "DefaultAccountNames": {"claude": "Private"},
     "Accounts": [{"Id": "claude-work", "Agent": "claude", "Name": "Work", "Directory": "~/.claude-work"}],
     "Tabs": [
-        {"Name": "Atlas", "Directory": "/srv/atlas", "Llm": "claude", "Model": "claude-opus-5-5", "Orkester": True, "Enabled": True,
+        {"Name": "Atlas", "Directory": "/srv/atlas", "Llm": "claude", "Model": "claude-opus-5-5", "Effort": "high", "Orkester": True, "Enabled": True,
          "SubTabs": [{"Name": "Atlas-api", "Llm": "codex", "Command": "/review", "CommandArgs": "main"},
                      {"Name": "Atlas-tests", "Llm": "agy"}]},
         {"Name": "Boreal", "Directory": "/srv/boreal", "Llm": "codex", "Enabled": True},
@@ -89,8 +89,8 @@ SHOTS = {
 # Chapters in order: (start_s, end_s, English caption, Swedish caption for intro.sv.vtt).
 CHAPTERS = [
     (0.0, 7.2,
-     "BoosterAI: pick Agent and Model for every project",
-     "BoosterAI: välj Agent och Modell för varje projekt"),
+     "BoosterAI: pick Agent, Model and Effort for every project",
+     "BoosterAI: välj Agent, Modell och ansträngningsnivå för varje projekt"),
     (7.2, 14.8,
      "Start every tab together and follow live status",
      "Starta alla flikar tillsammans och följ status i realtid"),
@@ -245,8 +245,9 @@ class Composer:
         self.pt_picker_codex = to_canvas(self.agent_size, 250, 445)
         self.pt_picker_claude = to_canvas(self.agent_size, 250, 210)
         self.pt_picker_sonnet = to_canvas(self.agent_size, 725, 300)
-        self.pt_picker_opus = to_canvas(self.agent_size, 725, 232)
-        self.pt_picker_confirm = to_canvas(self.agent_size, 924, 680)
+        self.pt_picker_opus = to_canvas(self.agent_size, 725, 235)
+        self.pt_picker_effort = to_canvas(self.agent_size, 824, 592)
+        self.pt_picker_confirm = to_canvas(self.agent_size, 913, 679)
         # Terminal & Layout targets (1440x860)
         self.pt_term_center = to_canvas(TERM_SIZE, 640, 420)
         self.pt_layout_btn = to_canvas(TERM_SIZE, 1236, 41)
@@ -591,22 +592,26 @@ class Composer:
                 # Keep click ripple finishing cleanly during opening
                 if t - 1.72 < 0.44:
                     ripples.append((self.pt_atlas_agent, t - 1.72))
-                # Cursor choreography inside the Agent & Model picker
-                if t < 2.30:
+                # Cursor choreography inside the Agent, Model & Effort picker
+                if t < 2.25:
                     cursor = self.pt_atlas_agent
-                elif t < 3.10:
-                    cursor = quad_bezier(self.pt_atlas_agent, self.pt_picker_codex, (t - 2.30) / 0.80, arc=0.10)
-                elif t < 3.85:
-                    cursor = quad_bezier(self.pt_picker_codex, self.pt_picker_sonnet, (t - 3.10) / 0.75, arc=-0.12)
-                elif t < 4.55:
-                    cursor = quad_bezier(self.pt_picker_sonnet, self.pt_picker_opus, (t - 3.85) / 0.70, arc=0.06)
-                elif t < 5.35:
-                    cursor = quad_bezier(self.pt_picker_opus, self.pt_picker_confirm, (t - 4.55) / 0.80, arc=-0.10)
+                elif t < 2.90:
+                    cursor = quad_bezier(self.pt_atlas_agent, self.pt_picker_codex, (t - 2.25) / 0.65, arc=0.10)
+                elif t < 3.50:
+                    cursor = quad_bezier(self.pt_picker_codex, self.pt_picker_sonnet, (t - 2.90) / 0.60, arc=-0.12)
+                elif t < 4.05:
+                    cursor = quad_bezier(self.pt_picker_sonnet, self.pt_picker_opus, (t - 3.50) / 0.55, arc=0.06)
+                elif t < 4.70:
+                    cursor = quad_bezier(self.pt_picker_opus, self.pt_picker_effort, (t - 4.05) / 0.65, arc=-0.08)
+                elif t < 5.38:
+                    cursor = quad_bezier(self.pt_picker_effort, self.pt_picker_confirm, (t - 4.70) / 0.68, arc=-0.06)
                 else:
                     cursor = self.pt_picker_confirm
-                # Subtle hover highlight when passing over claude-sonnet-5-5
-                if 3.60 <= t < 4.25:
+                # Subtle hover highlights when passing over claude-sonnet-5-5 and Effort level "high"
+                if 3.30 <= t < 3.80:
                     self._draw_menu_highlight(frame, self.agent_size, (604, 274, 974, 326), alpha=0.08)
+                elif 4.45 <= t < 5.00:
+                    self._draw_menu_highlight(frame, self.agent_size, (802, 579, 846, 606), alpha=0.14)
                 if 5.48 <= t < 5.62:
                     pressed = True
                 if t >= 5.48:
