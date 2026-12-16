@@ -12,7 +12,7 @@ public enum WslProbeKind
     Ok,
     /// <summary>wsl.exe did not answer within the limit (a hung or crashed WSL).</summary>
     Timeout,
-    /// <summary>wsl.exe could not be started at all.</summary>
+    /// <summary>The executable was not found.</summary>
     NotFound,
     /// <summary>WSL answered, but the configured distribution does not exist.</summary>
     DistroMissing,
@@ -21,7 +21,10 @@ public enum WslProbeKind
 }
 
 /// <summary>One finished command: whether it started, whether it ran past its limit, its exit code, output and time.</summary>
-public sealed record WslCommandResult(bool Started, bool TimedOut, int ExitCode, string Output, TimeSpan Elapsed);
+public sealed record WslCommandResult(bool Started, bool TimedOut, int ExitCode, string Output, TimeSpan Elapsed)
+{
+    public int? StartError { get; init; }
+}
 
 /// <summary>The outcome of the WSL check (#389); <see cref="Diagnostics"/> is the copyable report a failed check collects.</summary>
 public sealed record WslProbeOutcome(WslProbeKind Kind, string Distro, TimeSpan Elapsed, int? ExitCode = null, string? Code = null)
@@ -73,13 +76,22 @@ public static partial class WslHealth
     private static partial Regex ErrorCodeToken();
 
     /// <summary>
-    /// Classifies a finished check: not started is a missing wsl.exe, past the limit a timeout, exit 0 an answer. Otherwise the
+    /// Classifies a finished check: file or path not found, other launch failure, timeout, or exit 0 for an answer. Otherwise the
     /// error code wsl.exe printed (its "Error code:" line, or a WSL_E_/0x token), with WSL_E_DISTRO_NOT_FOUND as a missing
     /// distribution; without one, the exit code.
     /// </summary>
     public static WslProbeOutcome Classify(WslCommandResult result, string distro)
     {
-        if (!result.Started) return new(WslProbeKind.NotFound, distro, result.Elapsed);
+        if (!result.Started)
+        {
+            // Access denied and resource failures are not evidence that WSL is missing (#601).
+            if (result.StartError is int error and not (2 or 3)) // ERROR_FILE_NOT_FOUND, ERROR_PATH_NOT_FOUND
+                return new(WslProbeKind.Error, distro, result.Elapsed, Code: $"Win32 {error}")
+                {
+                    Reason = $"wsl.exe (Win32 {error}) {new System.ComponentModel.Win32Exception(error).Message}",
+                };
+            return new(WslProbeKind.NotFound, distro, result.Elapsed);
+        }
         if (result.TimedOut) return new(WslProbeKind.Timeout, distro, result.Elapsed);
         if (result.ExitCode == 0) return WslProbeOutcome.Answered(distro, result.Elapsed);
         var text = Clean(result.Output);
@@ -171,7 +183,10 @@ public static partial class WslHealth
         try
         {
             try { p = Process.Start(psi); }
-            catch (System.ComponentModel.Win32Exception) { return new(false, false, -1, "", clock.Elapsed); }
+            catch (System.ComponentModel.Win32Exception e)
+            {
+                return new(false, false, -1, "", clock.Elapsed) { StartError = e.NativeErrorCode };
+            }
             if (p is null) return new(false, false, -1, "", clock.Elapsed);
             p.StandardInput.Close();
             async Task Read(StreamReader reader)

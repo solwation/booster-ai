@@ -44,16 +44,81 @@ public sealed class SetupWslRecoveryTests : IDisposable
     }
 
     [Theory]
+    [InlineData("")]
+    [InlineData("\0\r\n")]
+    [InlineData("Debian\r\n")]
+    public void AnsweringDistributionOverridesAnIncompleteList(string output)
+    {
+        var calls = 0;
+        var result = Prerequisites.Detect("Ubuntu", true, (psi, limit) =>
+        {
+            switch (++calls)
+            {
+                case 1:
+                    Assert.Equal(["-l", "-q"], psi.ArgumentList);
+                    return Done(output);
+                case 2:
+                    Assert.Equal(WslHealth.ProbeArgs("Ubuntu"), psi.ArgumentList);
+                    Assert.Equal(WslHealth.ProbeLimit, limit);
+                    return Done();
+                default:
+                    Assert.Equal("bash", psi.ArgumentList[3]);
+                    return Done("bsdetect codex file /sample/codex\n");
+            }
+        });
+        Assert.Equal(WslState.Ok, result.Wsl);
+        Assert.Equal(3, calls);
+        Assert.Null(result.WslProblem);
+        Assert.True(result.Cli("codex")!.Installed);
+        Assert.Contains("Ubuntu", result.Distros);
+        if (output.Contains("Debian")) Assert.Contains("Debian", result.Distros);
+        var setup = new SetupViewModel();
+        setup.Apply(result, "Ubuntu");
+        Assert.False(setup.WslVisible);
+        Assert.False(setup.CanInstallWsl);
+    }
+
+    [Fact]
+    public void TimeoutAfterEmptyListOffersDiagnosticsInsteadOfInstallation()
+    {
+        var calls = 0;
+        var result = Prerequisites.Detect("Ubuntu", true, (_, _) => ++calls == 2 ? Timeout() : Done());
+        Assert.Equal(WslState.Unknown, result.Wsl);
+        Assert.Equal(WslProbeKind.Timeout, result.WslProblem!.Kind);
+        Assert.Contains("wsl --status", result.WslProblem.Diagnostics);
+        Assert.Equal(4, calls);
+    }
+
+    [Theory]
+    [InlineData(2, WslState.Missing)]
+    [InlineData(3, WslState.Missing)]
+    [InlineData(5, WslState.Unknown)]
+    [InlineData(1450, WslState.Unknown)]
+    public void OnlyMissingFilesOrPathsWarrantInstallOnLaunchFailure(int error, WslState expected)
+    {
+        var result = Prerequisites.Detect("Ubuntu", true, (_, _) =>
+            new(false, false, -1, "", TimeSpan.Zero) { StartError = error });
+        Assert.Equal(expected, result.Wsl);
+        if (expected == WslState.Unknown)
+        {
+            Assert.Equal(WslProbeKind.Error, result.WslProblem!.Kind);
+            Assert.Contains($"Win32 {error}", result.WslProblem.Diagnostics);
+        }
+    }
+
+    [Theory]
     [InlineData(false, "", WslState.Missing)]
     [InlineData(true, "", WslState.Missing)]
     [InlineData(true, "Debian", WslState.DistroMissing)]
     public void MissingWslOrDistributionKeepsSetupGuidance(bool started, string output, WslState expected)
     {
         var calls = 0;
-        var result = Prerequisites.Detect("Ubuntu", true, (_, _) => { calls++; return Done(output) with { Started = started }; });
+        var result = Prerequisites.Detect("Ubuntu", true, (_, _) => ++calls == 1
+            ? Done(output) with { Started = started }
+            : Done("Error code: Wsl/Service/WSL_E_DISTRO_NOT_FOUND", -1));
         Assert.Equal(expected, result.Wsl);
         Assert.False(result.Checked);
-        Assert.Equal(1, calls);
+        Assert.Equal(started ? 2 : 1, calls);
         using var vm = new MainViewModel(new AppConfig { Tabs = [] });
         vm.Setup.Apply(result, "Ubuntu");
         vm.ApplySetupWslResult(result);

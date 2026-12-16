@@ -147,7 +147,7 @@ true
         output.Replace("\0", "").Split('\n').Select(l => l.Trim().TrimStart('﻿')).Where(l => l != "").ToList();
 
     /// <summary>
-    /// The WSL state: no wsl.exe or no distribution means WSL must be installed; a failing list is unknown.
+    /// Initial assessment only. Detect confirms an absent distribution before offering installation (#601).
     /// Another distribution than the configured one means the setting is wrong, which an install would not fix.
     /// </summary>
     public static WslState Wsl(bool exeFound, int exitCode, IReadOnlyList<string> distros, string configured)
@@ -282,7 +282,15 @@ true
             }
             distros = ParseDistros(list.Output);
             var wsl = Wsl(true, 0, distros, distro);
-            if (wsl != WslState.Ok) return new(wsl, distros, [], false, false);
+            if (wsl != WslState.Ok)
+            {
+                // Even a successful list can arrive empty or incomplete at startup (#601).
+                // Ask the configured distribution directly before suggesting an elevated install.
+                var probe = WslHealth.Classify(WslHealth.RunWsl(WslHealth.ProbeArgs(distro), WslHealth.ProbeLimit, run), distro);
+                if (probe.Kind == WslProbeKind.DistroMissing) return new(wsl, distros, [], false, false);
+                if (!probe.Ok) return Failed(WslHealth.WithDiagnostics(probe, run, [("wsl -l -q", list)]));
+                distros = [.. distros, distro.Trim()];
+            }
             shell = Hidden("wsl.exe", ["-d", distro, "--exec", "bash", "-lic", DetectScript]);
         }
         else shell = Hidden("bash", ["-lic", DetectScript]);
