@@ -81,6 +81,9 @@ internal sealed class VoiceTranscriberProcess(ProcessStartInfo startInfo) : IAsy
     internal Task StartAsync(CancellationToken cancellation)
     {
         cancellation.ThrowIfCancellationRequested();
+        if (startInfo.RedirectStandardInput) startInfo.StandardInputEncoding ??= LocalVoiceRuntime.Utf8NoBom;
+        if (startInfo.RedirectStandardOutput) startInfo.StandardOutputEncoding ??= Encoding.UTF8;
+        if (startInfo.RedirectStandardError) startInfo.StandardErrorEncoding ??= Encoding.UTF8;
         process = new Process { StartInfo = startInfo };
         if (!process.Start()) throw LocalVoiceRuntime.Error("voice.error.node");
         stderr = DrainAsync(process.StandardError);

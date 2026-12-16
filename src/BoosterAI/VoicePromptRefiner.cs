@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -32,7 +33,11 @@ internal sealed class VoicePromptRefiner : IVoicePromptRefiner
             throw new VoiceRewriteException("voice.rewrite.account");
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
         deadline.CancelAfter(TimeSpan.FromMinutes(3));
-        using var process = new Process { StartInfo = _start(request) };
+        var startInfo = _start(request);
+        if (startInfo.RedirectStandardInput) startInfo.StandardInputEncoding ??= LocalVoiceRuntime.Utf8NoBom;
+        if (startInfo.RedirectStandardOutput) startInfo.StandardOutputEncoding ??= Encoding.UTF8;
+        if (startInfo.RedirectStandardError) startInfo.StandardErrorEncoding ??= Encoding.UTF8;
+        using var process = new Process { StartInfo = startInfo };
         var started = false;
         try
         {
@@ -145,6 +150,7 @@ internal sealed class VoicePromptRefiner : IVoicePromptRefiner
         {
             UseShellExecute = false, CreateNoWindow = true,
             RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
+            StandardInputEncoding = LocalVoiceRuntime.Utf8NoBom, StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8,
         };
         if (windows)
         {
@@ -227,6 +233,8 @@ if not isinstance(correction, str) or len(correction) > 4000:
     raise SystemExit(2)
 correction = correction.strip()
 env = os.environ.copy()
+if not env.get('LC_ALL') and env.get('LANG', '') in ('', 'C', 'POSIX'):
+    env['LANG'] = 'C.UTF-8'
 directory = request.get('AccountDirectory', '')
 account_variable = 'CLAUDE_CONFIG_DIR' if agent == 'claude' else 'CODEX_HOME'
 if directory:

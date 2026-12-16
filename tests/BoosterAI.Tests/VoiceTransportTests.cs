@@ -42,6 +42,17 @@ public sealed class VoiceTransportTests
         Assert.DoesNotContain("\u0015", string.Concat(keys), StringComparison.Ordinal);
     });
     [Fact]
+    public Task TransportPreservesSwedishCharactersThroughBase64ControlFile() => UiSession.RunAsync(async () =>
+    {
+        const string text = "Å, Ä och Ö\nå, ä och ö";
+        using var f = new Fixture(); var recipient = f.Vm.VoiceRecipientFor(f.Row)!;
+        var send = recipient.Send(text, CancellationToken.None); var keys = new List<string>();
+        for (var n = 0; n < 300 && !send.IsCompleted; n++) { var read = f.TakeKeys(); if (read.Length > 0) keys.Add(read); await Task.Delay(10); }
+        var last = f.TakeKeys(); if (last.Length > 0) keys.Add(last);
+        Assert.True(await send.WaitAsync(TimeSpan.FromSeconds(5)));
+        Assert.Equal([TerminalKeys.PasteStart + "Å, Ä och Ö\rå, ä och ö" + TerminalKeys.PasteEnd, "\r"], keys);
+    });
+    [Fact]
     public Task RestartAfterPasteCannotReceiveEnter() => UiSession.RunAsync(async () =>
     {
         using var f = new Fixture(); var recipient = f.Vm.VoiceRecipientFor(f.Row)!;

@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Text;
 using System.Text.Json;
 using BoosterAI;
 using Xunit;
@@ -293,6 +294,51 @@ else: print(answer)
         Assert.DoesNotContain("private dictated text", string.Join(" ", start.ArgumentList));
         Assert.DoesNotContain("~/.codex-work", string.Join(" ", start.ArgumentList));
         Assert.True(start.CreateNoWindow);
+        Assert.Equal(Encoding.UTF8, start.StandardOutputEncoding);
+        Assert.Equal(Encoding.UTF8, start.StandardErrorEncoding);
+        Assert.NotNull(start.StandardInputEncoding);
+        Assert.Equal(Encoding.UTF8.CodePage, start.StandardInputEncoding!.CodePage);
+        Assert.Empty(start.StandardInputEncoding.GetPreamble());
+    }
+
+    [LinuxTheory]
+    [InlineData("claude")]
+    [InlineData("codex")]
+    public async Task PreservesSwedishCharactersUnderMinimalWslLocale(string agent)
+    {
+        const string input = "Öppna nästa flik och åtgärda Å, Ä och Ö.";
+        const string context = "Flik: Återställning — Ändringar";
+        const string expected = "Öppna nästa flik och åtgärda Å, Ä samt Ö.";
+        _ = Refiner($$"""
+import json, os, sys
+raw = sys.stdin.buffer.read().decode('utf-8')
+with open(os.environ['VOICE_TEST_PROBE'], 'w', encoding='utf-8') as f:
+    json.dump({'text': raw, 'lang': os.environ.get('LANG', '')}, f, ensure_ascii=False)
+answer = {{JsonSerializer.Serialize(expected)}}
+if '--output-last-message' in sys.argv:
+    with open(sys.argv[sys.argv.index('--output-last-message') + 1], 'wb') as f: f.write(answer.encode('utf-8'))
+else:
+    sys.stdout.buffer.write((answer + '\n').encode('utf-8'))
+""", bootstrap: true);
+        var isolated = new VoicePromptRefiner(request =>
+        {
+            var start = VoicePromptRefiner.BuildStartInfo(request, false);
+            var home = Path.Combine(_root, "isolated home");
+            start.Environment["PATH"] = "/usr/bin:/bin";
+            start.Environment["HOME"] = home;
+            start.Environment["NVM_DIR"] = Path.Combine(_root, "node manager");
+            start.Environment.Remove("BASH_ENV");
+            start.Environment.Remove("LC_ALL");
+            start.Environment.Remove("LANG");
+            start.Environment["VOICE_TEST_PROBE"] = Probe;
+            return start;
+        });
+        var result = await isolated.RewriteAsync(new(input, agent, "Standard", "", "Ubuntu", context), CancellationToken.None);
+        Assert.Equal(VoiceRewriteResult.Prompt(expected), result);
+        using var probe = JsonDocument.Parse(await File.ReadAllTextAsync(Probe));
+        Assert.Contains(input, probe.RootElement.GetProperty("text").GetString());
+        Assert.Contains(context, probe.RootElement.GetProperty("text").GetString());
+        Assert.Equal("C.UTF-8", probe.RootElement.GetProperty("lang").GetString());
     }
 
     [LinuxTheory]

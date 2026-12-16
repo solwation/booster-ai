@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Text;
 
 namespace BoosterAI;
 
@@ -6,6 +7,7 @@ namespace BoosterAI;
 internal sealed class LocalVoiceRuntime : IVoiceRuntime
 {
     internal const string Revision = "1499d2d2f0c7ed545bd6f2eec85287cf8d8c8b38";
+    internal static readonly Encoding Utf8NoBom = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
     private const string PreparedVersion = Revision + ":transformers-4.3.2:1";
     private static readonly SemaphoreSlim preparation = new(1, 1);
     internal string DirectoryPath { get; }
@@ -117,6 +119,7 @@ internal sealed class LocalVoiceRuntime : IVoiceRuntime
         {
             UseShellExecute = false, CreateNoWindow = true,
             RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
+            StandardInputEncoding = Utf8NoBom, StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8,
         };
         if (windows) foreach (var arg in new[] { "-d", distro, "--exec", "bash" }) info.ArgumentList.Add(arg);
         // Positional parameters preserve spaces and shell metacharacters. NVM is commonly used by the CLI installer.

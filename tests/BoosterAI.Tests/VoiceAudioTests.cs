@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Text;
 using BoosterAI;
 using Xunit;
 
@@ -132,6 +133,66 @@ public sealed class VoiceAudioTests
         Assert.Contains("/mnt/c/Voice's folder/$(bad)", info.ArgumentList);
         Assert.DoesNotContain("$(bad)", info.ArgumentList[5]);
         Assert.True(info.CreateNoWindow);
+    }
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    public void BuildStartInfoUsesUtf8PipesWithoutInputBom(bool windows, bool prepare)
+    {
+        var info = LocalVoiceRuntime.BuildStartInfo(windows, "Ubuntu", "/tmp/voice", prepare);
+        Assert.Equal(Encoding.UTF8, info.StandardOutputEncoding);
+        Assert.Equal(Encoding.UTF8, info.StandardErrorEncoding);
+        Assert.NotNull(info.StandardInputEncoding);
+        Assert.Equal(Encoding.UTF8.CodePage, info.StandardInputEncoding!.CodePage);
+        Assert.Empty(info.StandardInputEncoding.GetPreamble());
+    }
+    [LinuxFact]
+    public async Task TranscriberPreservesSwedishCharactersWithoutInputBom()
+    {
+        const string expected = "Å, Ä och Ö: öppna nästa flik och ändra återställningen.";
+        var samples = Enumerable.Repeat(.1f, 16000).ToArray();
+        // Emits raw UTF-8 JSON (like Node.js JSON.stringify in voice-supervisor.mjs) and fails if stdin starts with a UTF-8 BOM.
+        const string script = """
+            import json, sys
+            sys.stdout.buffer.write(b'{"type":"ready"}\n')
+            sys.stdout.buffer.flush()
+            raw = sys.stdin.buffer.readline()
+            if raw.startswith(b'\xef\xbb\xbf'):
+                sys.stdout.buffer.write(b'{"type":"error"}\n')
+            else:
+                json.loads(raw)
+                payload = ('{"type":"result","text":"' + sys.argv[1] + '"}\n').encode('utf-8')
+                sys.stdout.buffer.write(payload)
+            sys.stdout.buffer.flush()
+            """;
+        ProcessStartInfo MakeStart(Encoding? outputEncoding)
+        {
+            var info = new ProcessStartInfo("python3")
+            {
+                UseShellExecute = false, RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
+                StandardOutputEncoding = outputEncoding,
+            };
+            info.Environment["LC_ALL"] = "C";
+            info.Environment.Remove("LANG");
+            info.ArgumentList.Add("-c");
+            info.ArgumentList.Add(script);
+            info.ArgumentList.Add(expected);
+            return info;
+        }
+        // Without UTF-8 output decoding (simulating a non-UTF-8 Windows OEM/ANSI codepage), raw UTF-8 JSON becomes mojibake.
+        await using (var garbled = new VoiceTranscriber(() => MakeStart(Encoding.Latin1)))
+        {
+            var mojibake = await garbled.TranscribeAsync(samples, CancellationToken.None);
+            Assert.NotEqual(expected, mojibake);
+            Assert.Contains("Ã\u0085", mojibake, StringComparison.Ordinal);
+        }
+        // With VoiceTranscriber's UTF-8 pipe defaults, Swedish letters round-trip intact and stdin carries no BOM.
+        await using (var transcriber = new VoiceTranscriber(() => MakeStart(null)))
+        {
+            Assert.Equal(expected, await transcriber.TranscribeAsync(samples, CancellationToken.None));
+        }
     }
     [Fact]
     public void MissingMarkerAndInterruptedPreparationAreNotReady()
