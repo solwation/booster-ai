@@ -12,7 +12,12 @@ namespace BoosterAI;
 /// </summary>
 public partial class QuestionPanelView : UserControl
 {
-    public QuestionPanelView() => InitializeComponent();
+    public QuestionPanelView()
+    {
+        InitializeComponent();
+        // Handle Enter before the multiline TextBox inserts a line break. Shift+Enter stays native.
+        AddHandler(KeyDownEvent, OnFreeTextKeyDown, RoutingStrategies.Tunnel);
+    }
 
     private TabViewModel? _tab;
     private bool _embedded;
@@ -70,7 +75,17 @@ public partial class QuestionPanelView : UserControl
 
     private void OnTabChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(TabViewModel.TerminalQuestions)) ShowTerminalQuestions();
+        if (_embedded && e.PropertyName == nameof(TabViewModel.TerminalQuestions))
+        {
+            ShowTerminalQuestions();
+            // The old answer control can disappear while the agent replaces its question.
+            // Keep the keyboard in the panel without preselecting a new answer.
+            if (_tab is { HasTerminalQuestions: true } && IsEffectivelyVisible && !IsKeyboardFocusWithin)
+            {
+                QuestionScroll.ScrollToHome();
+                QuestionScroll.Focus(NavigationMethod.Tab);
+            }
+        }
         if (e.PropertyName == (_embedded ? nameof(TabViewModel.HasTerminalQuestions) : nameof(TabViewModel.HasQuestionBadge)))
             Avalonia.Threading.Dispatcher.UIThread.Post(CheckEmpty);
     }
@@ -95,7 +110,7 @@ public partial class QuestionPanelView : UserControl
 
     private void OnFreeTextKeyDown(object? sender, KeyEventArgs e)
     {
-        if (e.Key != Key.Enter || sender is not TextBox { DataContext: QuestionViewModel question }) return;
+        if (e.Key != Key.Enter || e.KeyModifiers != KeyModifiers.None || e.Source is not TextBox { DataContext: QuestionViewModel question }) return;
         e.Handled = true;
         Done(question.SendFreeText());
         CheckEmpty();
@@ -111,12 +126,15 @@ public partial class QuestionPanelView : UserControl
         if (DataContext is TabViewModel tab && !(_embedded ? tab.HasTerminalQuestions : tab.HasQuestionBadge)) Emptied?.Invoke();
     }
 
-    /// <summary>Keyboard focus goes to the first answer control (an option or the free text), else the panel.</summary>
+    /// <summary>Focus a visible answer control. Never scroll past the question to reach one.</summary>
     internal void FocusContent()
     {
+        QuestionScroll.ScrollToHome();
+        UpdateLayout();
         var first = this.GetVisualDescendants().OfType<Control>()
             .FirstOrDefault(c => c is Button or TextBox && c.IsEffectivelyVisible && c.IsEffectivelyEnabled);
-        if (first is not null) first.Focus(NavigationMethod.Tab);
+        if (first is not null && first.TranslatePoint(new Point(0, first.Bounds.Height), QuestionScroll) is { } bottom
+            && bottom.Y <= QuestionScroll.Bounds.Height) first.Focus(NavigationMethod.Tab);
         else QuestionScroll.Focus(NavigationMethod.Tab);
     }
 }

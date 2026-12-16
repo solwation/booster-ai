@@ -265,8 +265,16 @@
     <Setter Property="CornerRadius" Value="{StaticResource RadiusSmall}" />
     <Setter Property="Padding" Value="8,4" />
   </Style>
-  <!-- The question panel in place in the terminal view (#386): a card under the terminal, not a popup. -->
+  <!-- The terminal dialog supplies the panel surface and question mark (#597). -->
+  <Style Selector="Border.peek-surface.embedded Border.question-mark">
+    <Setter Property="IsVisible" Value="False" />
+  </Style>
+  <Style Selector="Border.peek-surface.embedded TextBlock.peek-header">
+    <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
+  </Style>
   <Style Selector="Border.peek-surface.embedded">
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="BorderThickness" Value="0" />
     <Setter Property="Margin" Value="0" />
     <Setter Property="BoxShadow" Value="none" />
   </Style>
@@ -432,8 +440,9 @@
     <Setter Property="VerticalAlignment" Value="Center" />
   </Style>
   <Style Selector="Button.question-option">
-    <Setter Property="Padding" Value="12,5" />
-    <Setter Property="MaxWidth" Value="420" />
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    <Setter Property="Padding" Value="12,9" />
   </Style>
   <!-- #394, #407: the terminal view header's agent and model (1-pane and multi-pane), a quiet dropdown button matching ComboBox.quiet
        (#317, #406): only the agent icon, optional account pill and model/agent name show at rest; the dropdown frame, background and

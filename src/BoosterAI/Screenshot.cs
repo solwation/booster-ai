@@ -519,7 +519,7 @@ internal static class Screenshot
         // in place of the main page, showing an invented agent screen through the real emulator; nomirror shows the first such tab's
         // message for a tab without a mirror. No tab is read or typed into. --fake-terminal-file <file> plays that recorded terminal output
         // (raw bytes, e.g. a tab's tabN.screen without its 128-byte header) at 100 x 30 instead of the invented screen. With
-        // --fake-channel status|question the tab's channel status and open question show under its terminal (#386).
+        // --fake-channel status|question the terminal shows the tab's channel status and open question (#386, #597).
         if (Environment.GetCommandLineArgs() is var termArgs && (termArgs.Contains("--fake-terminal-view") || termArgs.Contains("--fake-terminal-layout")) && window is MainWindow termWindow)
         {
             var which = Value(termArgs, "--fake-terminal-view");
@@ -544,7 +544,7 @@ internal static class Screenshot
                     runningCount++;
                 }
             }
-            if (vm.ShowSamplePeek(int.TryParse(which, out var termRow) ? termRow : 0) is { } termTab)
+            if ((questionRow ?? vm.ShowSamplePeek(int.TryParse(which, out var termRow) ? termRow : 0)) is { } termTab)
             {
                 // --fake-context waiting|question|confirm (#398): the tab busy with Rensa waiting for it to become idle, the question a click
                 // on Rensa asks on a busy tab, or an idle tab's Rensa confirmation (drawn below the group at the capture).
@@ -570,7 +570,9 @@ internal static class Screenshot
             }
             // --fake-paste-notice (#396): the notice of a paste that sent nothing, as for an image pasted into an aider tab.
             if (termArgs.Contains("--fake-paste-notice")) termWindow.TerminalModel?.ShowSampleNotice(Loc.Format("terminal.paste.unsupported", Loc.Display("llm", "aider")));
-            // With --fake-channel (#386) the view shows the tab's status and its question in place: no question popup over it.
+            // Render the live question layer in place, including the dimmed panes around it.
+            if (o.FakeChannel == "question" && questionRow is not null)
+                termWindow.OpenQuestionInTerminalView(questionRow);
             questionRow = null;
             // --fake-pane-usage [N|quota] (#482): pane N's (0: the first) status dot clicked, so the usage detail page with the tab's
             // invented resource history shows over the terminal view, which waits behind it; quota: the first pane's usage meters instead.
@@ -694,9 +696,6 @@ internal static class Screenshot
         // --fake-shortcuts (#405, with --fake-terminal-view or --fake-terminal-layout): the keyboard shortcuts flyout open.
         else if (Environment.GetCommandLineArgs().Contains("--fake-shortcuts") && window is MainWindow { TerminalViewControl: { IsEffectivelyVisible: true } shortcutsView })
             WithShortcuts(window, frame, shortcutsView).Save(o.File);
-        // --fake-channel question with --fake-terminal-view or --fake-terminal-layout (#417): open the question flyout below [?] Det finns en fråga.
-        else if (o.FakeChannel == "question" && window is MainWindow { TerminalViewControl: { IsEffectivelyVisible: true } qView })
-            WithTerminalQuestion(window, frame, qView).Save(o.File);
         // --fake-open-list N (#470, e.g. with --fake-account-statistics or --fake-usage-view): the Nth visible dropdown's list open.
         else if (Value(Environment.GetCommandLineArgs(), "--fake-open-list") is { } openList && int.TryParse(openList, out var openIndex))
             WithOpenList(window, frame, window.GetVisualDescendants().OfType<ComboBox>().Where(c => c.IsEffectivelyVisible).ElementAt(openIndex), "dropdown list").Save(o.File);
@@ -934,36 +933,6 @@ internal static class Screenshot
         {
             ctx.DrawImage(openFrame, new Rect(openFrame.Size));
             ctx.DrawImage(menuFrame, new Rect(0, 0, menuFrame.PixelSize.Width, menuFrame.PixelSize.Height), new Rect(new Point(x, y), size));
-        }
-        return result;
-    }
-
-    /// <summary>Opens the terminal view's compact question flyout (#417) below the first visible QuestionButton and draws it onto the frame.</summary>
-    private static Bitmap WithTerminalQuestion(Window window, Bitmap frame, TerminalView view)
-    {
-        var button = view.GetVisualDescendants().OfType<Button>().FirstOrDefault(b => b.Name == "QuestionButton" && b.IsEffectivelyVisible)
-            ?? throw new InvalidOperationException("No visible terminal question indicator button");
-        button.Flyout?.ShowAt(button);
-        for (var i = 0; i < 5; i++)
-        {
-            Thread.Sleep(30);
-            Dispatcher.UIThread.RunJobs();
-            AvaloniaHeadlessPlatform.ForceRenderTimerTick();
-        }
-        var presenter = (button.Flyout as Avalonia.Controls.Flyout)?.Content is Control content
-            ? content.GetVisualAncestors().OfType<Avalonia.Controls.FlyoutPresenter>().FirstOrDefault()
-            : null;
-        if (presenter is null) throw new InvalidOperationException("The terminal question flyout did not open");
-        presenter.UpdateLayout();
-        var (flyoutFrame, size) = PopupFrame(presenter, frame);
-        var corner = button.TranslatePoint(new Point(0, button.Bounds.Height), window) ?? default;
-        var x = Math.Max(8, Math.Min(corner.X, window.ClientSize.Width - size.Width - 8));
-        var y = Math.Max(8, Math.Min(corner.Y + 4, window.ClientSize.Height - size.Height - 8));
-        var result = new RenderTargetBitmap(frame.PixelSize, frame.Dpi);
-        using (var ctx = result.CreateDrawingContext())
-        {
-            ctx.DrawImage(frame, new Rect(frame.Size));
-            ctx.DrawImage(flyoutFrame, new Rect(0, 0, flyoutFrame.PixelSize.Width, flyoutFrame.PixelSize.Height), new Rect(new Point(x, y), size));
         }
         return result;
     }

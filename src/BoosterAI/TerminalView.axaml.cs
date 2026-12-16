@@ -39,6 +39,19 @@ public partial class TerminalView : UserControl
     public TerminalView()
     {
         InitializeComponent();
+        // At high zoom the window can scroll over a layout wider than the screen. Centre
+        // the card in the visible area, including when that area moves within the layout.
+        QuestionLayer.EffectiveViewportChanged += (_, e) =>
+        {
+            var bounds = new Rect(QuestionLayer.Bounds.Size);
+            var area = bounds.Intersect(e.EffectiveViewport);
+            if (area.Width <= 0 || area.Height <= 0) return;
+            const double gap = 16;
+            QuestionCard.Margin = new Thickness(area.Left + gap, area.Top + gap,
+                bounds.Right - area.Right + gap, bounds.Bottom - area.Bottom + gap);
+        };
+        Questions.Answered += DismissQuestion;
+        Questions.Emptied += DismissQuestion;
         _timer.Tick += (_, _) => Tick();
         ActualThemeVariantChanged += (_, _) =>
         {
@@ -145,6 +158,8 @@ public partial class TerminalView : UserControl
     /// <summary>Shows <paramref name="models"/> arranged in <paramref name="effective"/> layout; empty stops the view.</summary>
     internal void ShowLayout(TerminalLayoutSpec effective, string preferredId, IReadOnlyList<TerminalViewModel?> models, int focusedIndex, IReadOnlyList<TabViewModel> tabs, IReadOnlyList<TabViewModel>? inactiveTabs = null)
     {
+        if (Questions.DataContext is TabViewModel asking && models.ElementAtOrDefault(focusedIndex)?.Tab != asking)
+            DismissQuestion();
         ClearInputSubscriptions();
         _preferredLayoutId = TerminalLayout.Normalize(preferredId);
         _effectiveLayout = effective;
@@ -197,6 +212,7 @@ public partial class TerminalView : UserControl
     {
         if (!_effectiveLayout.IsMulti || index < 0 || index >= _paneViews.Count) return;
         var old = _paneViews[index].Model;
+        if (index == _focusedPaneIndex && old?.Tab != model?.Tab) DismissQuestion();
         _paneViews[index].Show(model, tabs, inactiveTabs);
         if (old is not null && !_paneViews.Any(p => ReferenceEquals(p.Model, old))) UntrackInput(old);
         TrackInput(model);
@@ -209,6 +225,7 @@ public partial class TerminalView : UserControl
         if (!_effectiveLayout.IsMulti || _paneViews.Count == 0) return;
         index = Math.Clamp(index, 0, _paneViews.Count - 1);
         var changed = index != _focusedPaneIndex;
+        if (changed) DismissQuestion();
         _focusedPaneIndex = index;
         for (var i = 0; i < _paneViews.Count; i++)
             _paneViews[i].IsPaneFocused = i == index;
@@ -216,7 +233,7 @@ public partial class TerminalView : UserControl
         if (changed && _maximized) ApplyMaximized();
         DataContext = _paneViews[index].Model;
         if (changed) FocusedPaneChanged?.Invoke(index);
-        if (focusKeyboard) _paneViews[index].FocusTerminal();
+        if (focusKeyboard) FocusTerminal();
     }
 
     /// <summary>#532: maximizes pane <paramref name="index"/> (the focused one when null), or puts the maximized pane back in the layout.</summary>
@@ -308,6 +325,11 @@ public partial class TerminalView : UserControl
                 UsageRequested?.Invoke(tab, from, method, resources);
             };
             pane.ShortcutsRequested += ToggleShortcuts;
+            pane.QuestionRequested += p =>
+            {
+                SetFocusedPane(p.PaneIndex, focusKeyboard: false);
+                FocusQuestion();
+            };
             pane.MaximizeRequested += p => ToggleMaximizedPane(p.PaneIndex);
             PaneGrid.Children.Add(pane);
             _paneViews.Add(pane);
@@ -557,6 +579,16 @@ public partial class TerminalView : UserControl
     {
         if (!_active || e.Handled) return;
         var mods = e.KeyModifiers & ~KeyModifiers.Meta;
+        if (QuestionLayer.IsVisible)
+        {
+            if (mods == KeyModifiers.None && e.Key is Key.Escape or Key.F1)
+            {
+                e.Handled = true;
+                DismissQuestion();
+                if (e.Key == Key.F1) OpenShortcuts();
+            }
+            return;
+        }
         // #405: F1 toggles the keyboard shortcuts flyout; Esc closes it while open (otherwise Esc goes to the agent).
         if (e.Key == Key.F1 && mods == KeyModifiers.None)
         {
@@ -607,10 +639,31 @@ public partial class TerminalView : UserControl
         StepRequested?.Invoke(step);
     }
 
-    /// <summary>Opens the focused pane's question flyout and puts keyboard focus in its first answer control (#386, #417).</summary>
-    internal void FocusQuestion() => FocusedPaneView?.FocusQuestion();
+    /// <summary>Bind only to the asking tab, including when a notification chooses a different pane.</summary>
+    internal void FocusQuestion()
+    {
+        if (FocusedPaneView?.Model?.Tab is not { HasTerminalQuestions: true } tab) return;
+        Questions.DataContext = tab;
+        QuestionLayer.IsVisible = true;
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (QuestionLayer.IsVisible && Questions.DataContext == tab) Questions.FocusContent();
+        }, DispatcherPriority.Loaded);
+    }
 
-    internal void OpenQuestion() => FocusQuestion();
+    private void OnDismissQuestion(object? sender, RoutedEventArgs e)
+    {
+        e.Handled = true;
+        DismissQuestion();
+    }
+
+    private void DismissQuestion()
+    {
+        if (!QuestionLayer.IsVisible) return;
+        QuestionLayer.IsVisible = false;
+        Questions.DataContext = null;
+        FocusTerminal();
+    }
 
     /// <summary>#433: opens the focused pane's ⋮ More actions menu (Rensa, Sammanfatta, Stäng av).</summary>
     internal void OpenMoreMenu() => FocusedPaneView?.OpenMoreMenu();
@@ -661,6 +714,7 @@ public partial class TerminalView : UserControl
     /// </summary>
     internal void FocusTerminal()
     {
+        if (QuestionLayer.IsVisible) return;
         if (FocusedPaneView is { } pane) pane.FocusTerminal();
         else Focus(NavigationMethod.Pointer);
     }

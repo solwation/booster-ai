@@ -158,7 +158,7 @@
           <!-- #391, #417: compact clickable question indicator ([?] Det finns en fråga) + 1-line channel status. -->
           <Grid x:Name="StatusArea" x:DataType="local:TabViewModel" DataContext="{Binding Tab}" ColumnDefinitions="Auto,*"
                 Margin="0,1,0,0" IsVisible="{Binding ShowTerminalStatusRow, FallbackValue=False}">
-            <Button x:Name="QuestionButton" Grid.Column="0" Classes="terminal-question-btn" Margin="-4,0,8,0"
+            <Button x:Name="QuestionButton" Click="OnQuestion" Grid.Column="0" Classes="terminal-question-btn" Margin="-4,0,8,0"
                     IsVisible="{Binding HasTerminalQuestions, FallbackValue=False}"
                     ToolTip.Tip="{Binding TerminalQuestionTip}"
                     AutomationProperties.Name="{Binding TerminalQuestionIndicatorText}">
@@ -169,14 +169,6 @@
                 <TextBlock x:Name="QuestionButtonText" Classes="caption terminal-question-label"
                            Text="{Binding TerminalQuestionIndicatorText}" VerticalAlignment="Center" />
               </StackPanel>
-              <Button.Flyout>
-                <Flyout Placement="BottomEdgeAlignedLeft" Opening="OnQuestionFlyoutOpening"
-                        Opened="OnQuestionFlyoutOpened" Closed="OnQuestionFlyoutClosed">
-                  <StackPanel x:Name="Messages" MinWidth="300" MaxWidth="440">
-                    <local:QuestionPanelView x:Name="Questions" Embedded="True" MaxHeight="280" />
-                  </StackPanel>
-                </Flyout>
-              </Button.Flyout>
             </Button>
             <Grid x:Name="StatusLine" Grid.Column="1" ColumnDefinitions="Auto,*"
                   Classes="agent-status terminal-status" Background="Transparent"
