@@ -121,9 +121,10 @@ public sealed class TerminalViewLayoutTests : IDisposable
     /// (before, 512 KiB per pane: 11 to 21 ms each), every pane gets its turn in every tick, and each pane's lines arrive in order.
     /// </summary>
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void FourStreamingPanesShareEachTicksTimeAndKeepTheirOutputInOrder(bool countedClock)
+    [InlineData(0)] // real clock
+    [InlineData(1)]
+    [InlineData(8)] // a fast machine can play more than one pane's byte cap across four panes (#600)
+    public void FourStreamingPanesShareEachTicksTimeAndKeepTheirOutputInOrder(int checksPerMs)
     {
         string[] ids = ["tab1", "tab2", "tab3", "tab4"];
         var session = FakeMirrors([.. ids.Select(id => (id, ""))]);
@@ -144,9 +145,10 @@ public sealed class TerminalViewLayoutTests : IDisposable
                 var models = view.PaneViews.Select(p => p.Model!).ToArray();
                 Assert.Equal(4, models.Length);
                 Assert.All(models, m => Assert.True(m.IsLive));
-                // A clock that counts work instead of time makes the tick's limit exact on any machine: every look at it is 1 ms later.
+                // A clock that counts work instead of time makes the tick's limit exact on any machine: each look advances it by a fixed fraction of a millisecond.
                 var looks = 0L;
-                if (countedClock) view.Budget = new PlayBudget(clock: () => looks++ * System.Diagnostics.Stopwatch.Frequency / 1000);
+                if (checksPerMs > 0)
+                    view.Budget = new PlayBudget(clock: () => looks++ * System.Diagnostics.Stopwatch.Frequency / (1000 * checksPerMs));
                 foreach (var id in ids)
                     File.AppendAllText(Path.Combine(session.Directory, TabMirror.ScreenFile(id)), string.Concat(Enumerable.Range(0, lines).Select(i => Line(id, i))));
 
@@ -183,7 +185,9 @@ public sealed class TerminalViewLayoutTests : IDisposable
                         var now = Played(models[i], ids[i]);
                         // No pane waits for another: each plays at least a piece per tick until it is done.
                         Assert.True(now == lines || (now - played[i]) * lineLength >= PlayBudget.Piece - lineLength, $"tick {tick}: pane {i} played {now - played[i]} lines");
-                        total += (now - played[i]) * lineLength;
+                        var bytes = (now - played[i]) * lineLength;
+                        Assert.InRange(bytes, 0, TerminalViewModel.MaxPerPoll);
+                        total += bytes;
                         played[i] = now;
                     }
                     most = Math.Max(most, total);
@@ -194,17 +198,16 @@ public sealed class TerminalViewLayoutTests : IDisposable
             finally { window.Close(); }
         });
         _output.WriteLine($"{r.ticks} ticks, median {r.median:F1} ms, worst {r.worst:F1} ms, most played in a tick {r.most / 1024} KiB");
-        if (countedClock)
+        if (checksPerMs > 0)
         {
-            // 6 ms of pieces at 1 ms each, and at most one more per pane: never the 2 MiB (4 x 512 KiB) a tick played before.
-            Assert.True(r.most <= (6 + 4) * PlayBudget.Piece + 4 * lineLength, $"{r.most / 1024} KiB played in one tick");
+            // 6 ms of work across all panes, and at most one more per pane: never the 2 MiB (4 x 512 KiB) a tick played before.
+            Assert.True(r.most <= (6 * checksPerMs + 4) * PlayBudget.Piece + 4 * lineLength, $"{r.most / 1024} KiB played in one tick");
         }
         else
         {
             // The real clock: a tick's playing ends after 6 ms plus a piece. It was 135 ms per tick before; the margin is for a machine
             // busy with other tests, where a piece alone takes many times longer (the counted clock above is the exact limit).
             Assert.True(r.median < 80, $"median tick {r.median:F1} ms");
-            Assert.True(r.most <= TerminalViewModel.MaxPerPoll, $"{r.most / 1024} KiB played in one tick");
         }
     }
 
