@@ -147,6 +147,38 @@ public sealed class VoiceUiTests : IDisposable
         Assert.Equal(1, sent); Assert.False(other.IsVisible); Assert.Equal(2, runtime.Disposals);
     });
     [Fact]
+    public void BothMicrophoneButtonsFollowTheRecordingKey() => UiSession.Run(() =>
+    {
+        VoiceServices.Runtime = new Runtime();
+        using var vm = MainVm();
+        var main = new MainWindow(vm);
+        main.Show();
+        try
+        {
+            void Check(string key)
+            {
+                Settle(main);
+                var button = Assert.Single(main.GetVisualDescendants().OfType<Button>(), b =>
+                    b.IsEffectivelyVisible && Avalonia.Automation.AutomationProperties.GetName(b) == Loc.Get("voice.button"));
+                Assert.Single(button.GetVisualDescendants().OfType<Avalonia.Controls.Shapes.Path>());
+                Assert.Equal(key, Assert.Single(button.GetVisualDescendants().OfType<TextBlock>()).Text);
+            }
+            Check("F8");
+            vm.VoicePushToTalkKey = "F12";
+            Check("F12");
+            var tab = vm.Tabs[0];
+            tab.Track = new TabTrack("/s/tab-lib.sh", "/s", "tab1");
+            tab.LaunchedAs = tab.ToConfig(forLaunch: true);
+            tab.SetState(TabState.Running, null, activity: Activity.Idle);
+            main.OpenTerminalView(tab);
+            Check("F12");
+            vm.VoicePushToTalkKey = "F10";
+            Check("F10");
+        }
+        finally { main.Close(); }
+    });
+
+    [Fact]
     public Task HoldRepeatAndReleaseAcrossPopupCaptureOnlyOnce() => UiSession.RunAsync(async () =>
     {
         var runtime = new Runtime(); VoiceServices.Runtime = runtime;

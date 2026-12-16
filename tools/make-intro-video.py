@@ -250,10 +250,10 @@ class Composer:
         self.pt_picker_confirm = to_canvas(self.agent_size, 913, 679)
         # Terminal & Layout targets (1440x860)
         self.pt_term_center = to_canvas(TERM_SIZE, 640, 420)
-        self.pt_layout_btn = to_canvas(TERM_SIZE, 1236, 41)
+        self.pt_layout_btn = to_canvas(TERM_SIZE, 1211, 41)
         self.pt_layout_opt_2 = to_canvas(TERM_SIZE, 1020, 138)
         self.pt_layout_opt_4 = to_canvas(TERM_SIZE, 1020, 228)
-        self.pt_mic_btn = to_canvas(TERM_SIZE, 1355, 41)
+        self.pt_mic_btn = to_canvas(TERM_SIZE, 1343, 41)
         self.pt_pane0_usage = to_canvas(TERM_SIZE, 625, 86)
         # Voice popup targets
         # The voice area's round microphone/stop button and the footer's Send button (#590, #592).
