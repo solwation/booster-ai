@@ -22,7 +22,7 @@ public sealed class QuestionTextTests
         view.Show(Parse(source, "markdown"));
         var runs = view.Inlines!.Cast<Run>().ToArray();
         Assert.Equal("Pick one\n\n• main\n• <img src='file:///test'>\n**unfinished", string.Concat(runs.Select(r => r.Text)));
-        Assert.Equal(FontWeight.Bold, runs[0].FontWeight);
+        Assert.Equal(FontWeight.SemiBold, runs[0].FontWeight);
         Assert.NotEqual(view.FontFamily, runs.Single(r => r.Text == "main").FontFamily);
         view.Show(Parse(source, "html"));
         Assert.Equal(source, view.Text);

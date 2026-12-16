@@ -40,7 +40,7 @@ public sealed partial class QuestionTextBlock : SelectableTextBlock
             Inlines.Add(token[0] switch
             {
                 '-' => new Run("• "),
-                '*' => new Run(token[2..^2]) { FontWeight = FontWeight.Bold },
+                '*' => new Run(token[2..^2]) { FontWeight = FontWeight.SemiBold },
                 _ => new Run(token[1..^1])
                 {
                     FontFamily = Application.Current?.TryGetResource("MonoFont", null, out var font) == true && font is FontFamily mono
