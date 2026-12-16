@@ -1,6 +1,60 @@
 {
   "releases": [
     {
+      "version": "0.111.0",
+      "date": "2026-12-16",
+      "previous": "0.110.0",
+      "summary": {
+        "sv": "Läs långa frågor i ett större, centrerat fönster och se när CLI-verktyget har läst ditt svar.",
+        "en": "Read long questions in a larger, centered panel and see when the CLI tool has read your reply."
+      },
+      "features": [
+        {
+          "issue": 597,
+          "title": {
+            "sv": "Läs hela frågan och jämför alternativen",
+            "en": "Read the full question and compare options"
+          },
+          "howto": {
+            "sv": "Klicka på frågan i terminalrutans rubrik. Frågan öppnas mitt i CLI-vyn med plats för stycken, punktlistor och kod. Långa svarsalternativ radbryts. Skriv ett eget svar med Skift+Enter för ny rad och Enter för att skicka.",
+            "en": "Click the question in a pane header. The panel opens in the center of the terminal view with room for paragraphs, lists and code. Long choices wrap. When writing a reply, use Shift+Enter for a new line and Enter to send."
+          },
+          "docs": "DETAILS.md#tab-status-channel",
+          "topic": "status-channel",
+          "image": {
+            "sv": "releases/0.111.0/questions-sv.png",
+            "en": "releases/0.111.0/questions-en.png"
+          }
+        },
+        {
+          "issue": 599,
+          "title": {
+            "sv": "Se när CLI-verktyget har läst ditt svar",
+            "en": "See when the CLI tool has read your reply"
+          },
+          "howto": {
+            "sv": "Starta en ny session efter uppdateringen. När du svarar stängs frågan och en kvittens visas högst upp. Där ser du också om läskvittensen uteblir. Agenten uppmanas att direkt bekräfta ditt svar i terminalen.",
+            "en": "Start a new session after updating. When you reply, the panel closes and a notice at the top shows whether the CLI tool has read your answer or the receipt is missing. The agent is also asked to acknowledge your answer in the terminal right away."
+          },
+          "docs": "DETAILS.md#tab-status-channel",
+          "topic": "answer-receipts",
+          "image": {
+            "sv": "releases/0.111.0/receipts-sv.png",
+            "en": "releases/0.111.0/receipts-en.png"
+          }
+        }
+      ],
+      "changes": [
+        "Show formatted agent questions and read receipts in the preview gallery and release images (#597–599)",
+        "Document the centered question panel and scope of read receipts (#597, #599)",
+        "Center CLI questions across terminal panes and wrap long answers (#597)",
+        "Check the terminal byte cap per pane and the time budget across panes (#600)",
+        "Show a nonblocking receipt when the CLI tool reads an answer (#599)",
+        "Use the shared emphasis weight for question text (#598)",
+        "Support opt-in formatted questions, multiline choices and reply guidance (#598, #599)"
+      ]
+    },
+    {
       "version": "0.110.0",
       "date": "2026-12-16",
       "previous": "0.109.0",

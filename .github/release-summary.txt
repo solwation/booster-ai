@@ -1,13 +1,22 @@
-version: 0.110.0
-previous: v0.109.0
-sv: Välj ansträngningsnivå (effort) i agent- och modellväljaren, plus UTF-8-fix och stabil skicka-nedräkning för röst.
-en: Pick reasoning effort in the agent and model picker, plus UTF-8 and countdown fixes for voice input.
-feature: 594
-title.sv: Välj ansträngningsnivå (effort) per flik
-title.en: Pick effort level per tab
-howto.sv: Öppna agent- och modellväljaren för en flik och välj Standard, low, medium, high, xhigh eller max (samt none för agy). Valet sparas per agent och konto, visas bredvid modellen och skickas som CLI-flagga vid start.
-howto.en: Open the agent and model picker for a tab and choose Standard, low, medium, high, xhigh or max (plus none for agy). The choice is remembered per agent and account, shown beside the model and passed as a CLI flag on launch.
-image.sv: releases/0.110.0/effort-picker-sv.png
-image.en: releases/0.110.0/effort-picker-en.png
-docs: DETAILS.md#agent-and-model-picker
-topic: agent-model-picker
+version: 0.111.0
+previous: v0.110.0
+sv: Läs långa frågor i ett större, centrerat fönster och se när CLI-verktyget har läst ditt svar.
+en: Read long questions in a larger, centered panel and see when the CLI tool has read your reply.
+feature: 597
+title.sv: Läs hela frågan och jämför alternativen
+title.en: Read the full question and compare options
+howto.sv: Klicka på frågan i terminalrutans rubrik. Frågan öppnas mitt i CLI-vyn med plats för stycken, punktlistor och kod. Långa svarsalternativ radbryts. Skriv ett eget svar med Skift+Enter för ny rad och Enter för att skicka.
+howto.en: Click the question in a pane header. The panel opens in the center of the terminal view with room for paragraphs, lists and code. Long choices wrap. When writing a reply, use Shift+Enter for a new line and Enter to send.
+image.sv: releases/0.111.0/questions-sv.png
+image.en: releases/0.111.0/questions-en.png
+docs: DETAILS.md#tab-status-channel
+topic: status-channel
+feature: 599
+title.sv: Se när CLI-verktyget har läst ditt svar
+title.en: See when the CLI tool has read your reply
+howto.sv: Starta en ny session efter uppdateringen. När du svarar stängs frågan och en kvittens visas högst upp. Där ser du också om läskvittensen uteblir. Agenten uppmanas att direkt bekräfta ditt svar i terminalen.
+howto.en: Start a new session after updating. When you reply, the panel closes and a notice at the top shows whether the CLI tool has read your answer or the receipt is missing. The agent is also asked to acknowledge your answer in the terminal right away.
+image.sv: releases/0.111.0/receipts-sv.png
+image.en: releases/0.111.0/receipts-en.png
+docs: DETAILS.md#tab-status-channel
+topic: answer-receipts
