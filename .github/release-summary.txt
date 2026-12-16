@@ -1,21 +1,13 @@
-version: 0.109.0
-previous: v0.108.0
-sv: Nytt röstfönster med mikrofonknapp, tid, Original/AI-växel och kvitton – och menyer som följer zoomen.
-en: A redesigned voice window with a mic button, timer, Original/AI toggle and receipts – and menus that follow zoom.
-feature: 589
-title.sv: Omgjort röstfönster
-title.en: Redesigned voice window
-howto.sv: Tryck på mikrofonen eller håll ned taltangenten. Röstytan visar läge, nivå och tid (högst 2:00), textkortet har växeln Original | AI och Förbättra-knappen, och Skicka fylls under nedräkningen. Efter skick visas "Skickat till …".
-howto.en: Click the microphone or hold your push-to-talk key. The voice area shows the state, level and time (2:00 at most), the text card has the Original | AI toggle and Refine, and Send fills during the countdown. After sending you see "Sent to …".
-image.sv: releases/0.109.0/voice-redesign-sv.png
-image.en: releases/0.109.0/voice-redesign-en.png
-docs: DETAILS.md#voice-prompts
-topic: voice-prompts
-feature: 588
-title.sv: Menyer och popupar följer zoomen
-title.en: Menus and popups follow the zoom
-howto.sv: Zooma med Ctrl + / − eller zoomkontrollen: menyer som ⋮-menyn, flyouts, tooltips och statuspopupen får samma storlek som resten av fönstret. Ctrl + / − / 0 fungerar även när en meny är öppen.
-howto.en: Zoom with Ctrl + / − or the zoom control: menus such as the ⋮ menu, flyouts, tooltips and the status popup now match the rest of the window. Ctrl + / − / 0 also works while a menu is open.
-image: releases/0.109.0/menu-zoom.png
-docs: DETAILS.md#window-zoom
-topic: window-zoom
+version: 0.110.0
+previous: v0.109.0
+sv: Välj ansträngningsnivå (effort) i agent- och modellväljaren, plus UTF-8-fix och stabil skicka-nedräkning för röst.
+en: Pick reasoning effort in the agent and model picker, plus UTF-8 and countdown fixes for voice input.
+feature: 594
+title.sv: Välj ansträngningsnivå (effort) per flik
+title.en: Pick effort level per tab
+howto.sv: Öppna agent- och modellväljaren för en flik och välj Standard, low, medium, high, xhigh eller max (samt none för agy). Valet sparas per agent och konto, visas bredvid modellen och skickas som CLI-flagga vid start.
+howto.en: Open the agent and model picker for a tab and choose Standard, low, medium, high, xhigh or max (plus none for agy). The choice is remembered per agent and account, shown beside the model and passed as a CLI flag on launch.
+image.sv: releases/0.110.0/effort-picker-sv.png
+image.en: releases/0.110.0/effort-picker-en.png
+docs: DETAILS.md#agent-and-model-picker
+topic: agent-model-picker

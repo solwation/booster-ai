@@ -1,6 +1,40 @@
 {
   "releases": [
     {
+      "version": "0.110.0",
+      "date": "2026-12-16",
+      "previous": "0.109.0",
+      "summary": {
+        "sv": "Välj ansträngningsnivå (effort) i agent- och modellväljaren, plus UTF-8-fix och stabil skicka-nedräkning för röst.",
+        "en": "Pick reasoning effort in the agent and model picker, plus UTF-8 and countdown fixes for voice input."
+      },
+      "features": [
+        {
+          "issue": 594,
+          "title": {
+            "sv": "Välj ansträngningsnivå (effort) per flik",
+            "en": "Pick effort level per tab"
+          },
+          "howto": {
+            "sv": "Öppna agent- och modellväljaren för en flik och välj Standard, low, medium, high, xhigh eller max (samt none för agy). Valet sparas per agent och konto, visas bredvid modellen och skickas som CLI-flagga vid start.",
+            "en": "Open the agent and model picker for a tab and choose Standard, low, medium, high, xhigh or max (plus none for agy). The choice is remembered per agent and account, shown beside the model and passed as a CLI flag on launch."
+          },
+          "docs": "DETAILS.md#agent-and-model-picker",
+          "topic": "agent-model-picker",
+          "image": {
+            "sv": "releases/0.110.0/effort-picker-sv.png",
+            "en": "releases/0.110.0/effort-picker-en.png"
+          }
+        }
+      ],
+      "changes": [
+        "Keep voice send countdown across repeated recordings (#596)",
+        "Update GitHub Pages, screenshots and intro video with latest features (#595)",
+        "Use UTF-8 pipes for voice transcription and prompt rewrite (#593)",
+        "Add effort level selection to agent and model picker (#594)"
+      ]
+    },
+    {
       "version": "0.109.0",
       "date": "2026-12-15",
       "previous": "0.108.0",
