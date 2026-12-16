@@ -100,7 +100,7 @@ public sealed partial class TabViewModel : Observable
         Raise(nameof(RemoveSubTabMenu));
     }
 
-    private string _name, _directory, _llm, _model;
+    private string _name, _directory, _llm, _model, _effort;
     private int _colorIndex;
     private string _account = "";
     private bool _enabled, _orkester, _nonInteractive;
@@ -117,16 +117,18 @@ public sealed partial class TabViewModel : Observable
         _colorIndex = c.ColorIndex >= 0 ? c.ColorIndex : LegacyIndex(c.Color, index);
         _llm = Catalog.Llms.Contains(c.Llm) ? c.Llm : Catalog.DefaultLlm;
         _model = string.IsNullOrWhiteSpace(c.Model) ? Catalog.StandardModel : c.Model;
+        _effort = string.IsNullOrWhiteSpace(c.Effort) ? Catalog.StandardEffort : c.Effort.Trim();
         _orkester = c.Orkester;
         _command = StartCommands.OneLine(c.Command);
         _commandArgs = StartCommands.OneLine(c.CommandArgs);
         _nonInteractive = c.NonInteractive;
         _account = c.Account ?? "";
         _modelMemory = c.ModelMemory is null ? [] : new Dictionary<string, string>(c.ModelMemory);
+        _effortMemory = c.EffortMemory is null ? [] : new Dictionary<string, string>(c.EffortMemory);
         PropertyChanged += (_, e) =>
         {
             if (e.PropertyName is nameof(Name) or nameof(Llm) or nameof(StatusText) or nameof(Account)) Raise(nameof(PeekHeader));
-            if (e.PropertyName is nameof(Llm) or nameof(Model) or nameof(Account) or nameof(SelectedAgentChoice) or nameof(AccountLabel))
+            if (e.PropertyName is nameof(Llm) or nameof(Model) or nameof(Effort) or nameof(Account) or nameof(SelectedAgentChoice) or nameof(AccountLabel))
             {
                 Raise(nameof(AgentModelChoiceText));
                 Raise(nameof(PeekAgentName));
@@ -236,8 +238,9 @@ public sealed partial class TabViewModel : Observable
 
     /// <summary>The global Claude advisor changed (#303): a running Claude tab whose launch would now differ shows as changed.</summary>
     internal void AdvisorChanged() { if (_llm == "claude") ChoiceChanged(); }
-    // The model last used per agent and account on this tab (#257); see TabConfig.ModelMemory.
+    // The model and effort last used per agent and account on this tab (#257, #594); see TabConfig.ModelMemory / EffortMemory.
     private readonly Dictionary<string, string> _modelMemory;
+    private readonly Dictionary<string, string> _effortMemory;
     private bool _applyingMemory;
 
     private static string MemoryKey(string llm, string account) => account == "" || !Accounts.Supports(llm) ? llm : llm + "/" + account;
@@ -257,6 +260,35 @@ public sealed partial class TabViewModel : Observable
         _applyingMemory = true;
         try { Model = model; }
         finally { _applyingMemory = false; }
+    }
+
+    /// <summary>Remembers the current effort for the current agent and account when the agent supports it (#594).</summary>
+    private void RememberEffort()
+    {
+        if (Catalog.SupportsEffort(_llm) && Catalog.EffortsFor(_llm).Contains(_effort)) _effortMemory[MemoryKey(_llm, _account)] = _effort;
+    }
+
+    /// <summary>The effort remembered for the agent and account when the agent still offers it; otherwise null.</summary>
+    private string? RecalledEffort(string llm, string account) =>
+        Catalog.SupportsEffort(llm) && _effortMemory.TryGetValue(MemoryKey(llm, account), out var e) && Catalog.EffortsFor(llm).Contains(e) ? e : null;
+
+    private void ApplyRecalledEffort(string effort)
+    {
+        _applyingMemory = true;
+        try { Effort = effort; }
+        finally { _applyingMemory = false; }
+    }
+
+    public string Effort
+    {
+        get => _effort;
+        set
+        {
+            var next = string.IsNullOrWhiteSpace(value) ? Catalog.StandardEffort : value.Trim();
+            if (!Set(ref _effort, next)) return;
+            if (!_applyingMemory) RememberEffort();
+            ChoiceChanged();
+        }
     }
 
     public string Model
@@ -293,8 +325,10 @@ public sealed partial class TabViewModel : Observable
         set
         {
             RememberModel();
+            RememberEffort();
             if (!Set(ref _account, value ?? "")) return;
             if (RecalledModel(_llm, _account) is { } recalled) ApplyRecalledModel(recalled);
+            if (RecalledEffort(_llm, _account) is { } recalledEffort) ApplyRecalledEffort(recalledEffort);
             Raise(nameof(SelectedAgentChoice));
             Raise(nameof(AccountLabel));
             Raise(nameof(HasAccount));
@@ -548,6 +582,7 @@ public sealed partial class TabViewModel : Observable
         {
             if (value is null || value == _llm) return;
             RememberModel();
+            RememberEffort();
             if (!Set(ref _llm, value)) return;
             // Replacing ItemsSource during ComboBox selection re-enters its binding and restores the old item.
             // Refresh after the selection commits, including removal of a previously selected missing CLI.
@@ -565,6 +600,8 @@ public sealed partial class TabViewModel : Observable
             if (_account != "" && _owner.AccountsFor(value).All(a => a.Id != _account)) Account = "";
             if (RecalledModel(value, _account) is { } recalled) ApplyRecalledModel(recalled);
             else if (!Catalog.ModelsFor(value).Contains(Model)) ApplyRecalledModel(Catalog.StandardModel);
+            if (RecalledEffort(value, _account) is { } recalledEffort) ApplyRecalledEffort(recalledEffort);
+            else if (!Catalog.EffortsFor(value).Contains(Effort)) ApplyRecalledEffort(Catalog.StandardEffort);
             AccountsChanged();
             ChoiceChanged();
         }
@@ -695,9 +732,10 @@ public sealed partial class TabViewModel : Observable
     public Activity Activity => StartCommands.RunsOnce(LaunchedAs) && IsRunning && _activity != Activity.Watching
         ? Activity.Busy : _activity;
 
-    /// <summary>The LLM or model differs from what the running tab was started with.</summary>
+    /// <summary>The LLM, model or effort differs from what the running tab was started with.</summary>
     public bool IsChanged => IsRunning && LaunchedAs is { } l && l.Llm != Catalog.ShellOnly
         && (l.Llm != Llm || l.Model != (string.IsNullOrWhiteSpace(Model) ? Catalog.StandardModel : Model)
+            || Catalog.DisplayEffort(l.Llm, l.Effort) != Catalog.DisplayEffort(Llm, Effort)
             || (Llm == "claude" && AdvisorDiffers(l))
             || l.AccountDirectory != AccountDirectory
             || l.CompactTokens != _owner.CompactTokens(Llm, Model, Orkester && CanOrkester, AccountDirectory));
@@ -863,7 +901,8 @@ public sealed partial class TabViewModel : Observable
             : LaunchedAs is { Llm: Catalog.ShellOnly } ? "restart.shell.tip" : "restart.tip");
 
     /// <summary>The chosen model, or "standardmodell" for the agent's default (the restart tip, the usage detail view #350).</summary>
-    internal string ModelLabel => string.IsNullOrWhiteSpace(Model) || Model == Catalog.StandardModel ? Loc.Get("restart.standardModel") : Model;
+    internal string ModelLabel => (string.IsNullOrWhiteSpace(Model) || Model == Catalog.StandardModel ? Loc.Get("restart.standardModel") : Model)
+        + (Catalog.DisplayEffort(Llm, Effort) is { Length: > 0 } e ? " · " + e : "");
 
     public bool CanRestart => !Restarting && !IsClosing && (IsChanged || _state is TabState.Closed or TabState.CliExited or TabState.CliMissing
         or TabState.NotStarted or TabState.Lost or TabState.Denied);
@@ -1011,7 +1050,7 @@ public sealed partial class TabViewModel : Observable
     public bool PeekHasAccount => PeekAccountText.Length > 0;
     public string? PeekAccountTip => SelectedAgentChoice is { ShowAccount: true } choice ? choice.Tip : null;
     /// <summary>The tab's model in the status popup header, matching the CLI view title bar (#392, #420); empty for shell tabs.</summary>
-    public string PeekModelText => TerminalViewModel.ModelOf(_llm, _model);
+    public string PeekModelText => TerminalViewModel.ModelOf(_llm, _model, _effort);
     public bool PeekHasModel => PeekModelText.Length > 0;
     public bool HasStatusText => StatusText.Length > 0;
     /// <summary>The longer explanation under the header, when the tooltip says more than the status itself.</summary>
@@ -1442,6 +1481,7 @@ public sealed partial class TabViewModel : Observable
     {
         Id = Id, Expanded = Expanded, Name = Name.Trim(), Color = Color, ColorIndex = _colorIndex, Directory = Directory.Trim(), Enabled = Enabled,
         Llm = Llm, Model = string.IsNullOrWhiteSpace(Model) ? Catalog.StandardModel : Model,
+        Effort = string.IsNullOrWhiteSpace(Effort) ? Catalog.StandardEffort : Effort,
         // The global advisor (#303) for every Claude launch, whatever the account; never saved per tab.
         Advisor = forLaunch && Llm == "claude" ? _owner.ClaudeAdvisor : null,
         Orkester = forLaunch ? Orkester && CanOrkester : Orkester,
@@ -1451,6 +1491,7 @@ public sealed partial class TabViewModel : Observable
         NonInteractive = NonInteractive && (Orkester || _command.Length > 0),
         Account = Accounts.Supports(Llm) ? _account : "",
         ModelMemory = _modelMemory.Count == 0 ? null : new Dictionary<string, string>(_modelMemory),
+        EffortMemory = _effortMemory.Count == 0 ? null : new Dictionary<string, string>(_effortMemory),
         AccountDirectory = forLaunch ? AccountDirectory : null,
         CompactTokens = forLaunch ? _owner.CompactTokens(Llm, Model, Orkester && CanOrkester, AccountDirectory) : null,
     };

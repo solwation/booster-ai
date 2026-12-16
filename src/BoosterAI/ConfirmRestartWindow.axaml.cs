@@ -30,7 +30,8 @@ public partial class ConfirmRestartWindow : ZoomableWindow
         CanWait = tab.Activity is Activity.Busy or Activity.Working && !StartCommands.RunsOnce(tab.LaunchedAs);
         Heading = Loc.Format("agentPicker.restart.heading", tab.Name.Trim());
         Body = Loc.Get(tab.Activity == Activity.Idle ? "agentPicker.restart.idle" : CanWait ? "restartConfirm.busy" : "restartConfirm.unknown");
-        Detail = Loc.Format("agentPicker.draft", Loc.Display("llm", next.Llm) + (next.Account.Length > 0 ? " · " + (Accounts.Find(tab.Owner.AccountsFor(next.Llm), next.Llm, next.Account)?.Name ?? next.Account) : ""), next.Model);
+        var modelText = TerminalViewModel.ModelOf(next.Llm, next.Model, next.Effort);
+        Detail = Loc.Format("agentPicker.draft", Loc.Display("llm", next.Llm) + (next.Account.Length > 0 ? " · " + (Accounts.Find(tab.Owner.AccountsFor(next.Llm), next.Llm, next.Account)?.Name ?? next.Account) : ""), modelText.Length > 0 ? modelText : next.Model);
         ShowContext = askContext;
         InitializeDialog();
     }

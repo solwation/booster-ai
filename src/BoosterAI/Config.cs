@@ -22,6 +22,8 @@ public sealed class TabConfig
     public bool Enabled { get; set; } = true;
     public string Llm { get; set; } = Catalog.DefaultLlm;
     public string Model { get; set; } = Catalog.StandardModel;
+    /// <summary>Reasoning/effort level for agents that support it (#594); "standard" omits the CLI flag.</summary>
+    public string Effort { get; set; } = Catalog.StandardEffort;
     /// <summary>
     /// The Claude advisor a launch passes, resolved per launch from <see cref="AppConfig.ClaudeAdvisor"/> (#303) like
     /// <see cref="CompactTokens"/>; null (Off) in config.json, where an old per-project value (#170) is only read by the one-time
@@ -58,6 +60,12 @@ public sealed class TabConfig
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public Dictionary<string, string>? ModelMemory { get; set; }
+    /// <summary>
+    /// The effort level last used on this tab per agent and account (#594), keyed like <see cref="ModelMemory"/>.
+    /// Null until the tab has changed effort or switched agent/account.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Dictionary<string, string>? EffortMemory { get; set; }
     /// <summary>
     /// The account's configuration directory, resolved per launch like <see cref="CompactTokens"/>; null for the default
     /// account. Never written to config.json (the project's copy is null), only into a launched tab's session metadata,
@@ -372,6 +380,7 @@ public static class ConfigStore
         foreach (var tab in TabGroups.All(cfg.Tabs))
         {
             tab.Advisor = null;
+            if (string.IsNullOrWhiteSpace(tab.Effort)) tab.Effort = Catalog.StandardEffort;
             tab.Command = StartCommands.OneLine(tab.Command);
             tab.CommandArgs = StartCommands.OneLine(tab.CommandArgs);
             if (!StartCommands.Has(tab)) tab.NonInteractive = false;

@@ -147,11 +147,11 @@ public sealed class TerminalViewModel : Observable, IDisposable
 
     /// <summary>The agent's name beside its icon in the header (#392); the same word as the main window's Agent list.</summary>
     public string AgentName => AgentText;
-    /// <summary>The tab's model as the main window's Modell column holds it (the "standard" choice included); empty without a model choice (#392).</summary>
-    public string ModelText => ModelOf(Tab?.Llm, Tab?.Model);
+    /// <summary>The tab's model (and non-standard effort, #594) as the main window holds it; empty without a model choice (#392).</summary>
+    public string ModelText => ModelOf(Tab?.Llm, Tab?.Model, Tab?.Effort);
     public bool HasModel => ModelText.Length > 0;
-    /// <summary>"claude · opus", or just "claude" without a model: no dangling separator (#392).</summary>
-    public string AgentModelText => AgentModel(Tab?.Llm, Tab?.Model, AccountText);
+    /// <summary>"claude · opus" or "claude · opus · high", or just "claude" without a model: no dangling separator (#392, #594).</summary>
+    public string AgentModelText => AgentModel(Tab?.Llm, Tab?.Model, AccountText, Tab?.Effort);
 
     /// <summary>
     /// The tab's account beside the agent (#397), the label of the main window's Agent box (<see cref="AgentChoice.AccountName"/>, shown when the
@@ -161,16 +161,21 @@ public sealed class TerminalViewModel : Observable, IDisposable
     public bool HasAccountText => AccountText.Length > 0;
     public string? AccountTip => Tab?.SelectedAgentChoice is { ShowAccount: true } choice ? choice.Tip : null;
 
-    /// <summary>The model to show: none for a shell tab (the Modell box is disabled there) or a blank model.</summary>
-    internal static string ModelOf(string? llm, string? model) =>
-        llm is null || llm == Catalog.ShellOnly || string.IsNullOrWhiteSpace(model) ? "" : model.Trim();
+    /// <summary>The model (and non-standard effort, #594) to show: none for a shell tab or a blank model.</summary>
+    internal static string ModelOf(string? llm, string? model, string? effort = null)
+    {
+        if (llm is null || llm == Catalog.ShellOnly || string.IsNullOrWhiteSpace(model)) return "";
+        var text = model.Trim();
+        var eff = Catalog.DisplayEffort(llm, effort);
+        return eff.Length > 0 ? text + " · " + eff : text;
+    }
 
-    /// <summary>The agent's name, then " · " and the model when there is one (the separator of the switch text, "codex · gpt-6.2-sol").</summary>
-    internal static string AgentModel(string? llm, string? model, string? account = null)
+    /// <summary>The agent's name, then " · " and the model (and non-standard effort) when there is one.</summary>
+    internal static string AgentModel(string? llm, string? model, string? account = null, string? effort = null)
     {
         if (llm is null) return "";
         var agent = string.IsNullOrEmpty(account) ? Loc.Display("llm", llm) : Loc.Format("agent.account.name", Loc.Display("llm", llm), account);
-        return ModelOf(llm, model) is { Length: > 0 } m ? agent + " · " + m : agent;
+        return ModelOf(llm, model, effort) is { Length: > 0 } m ? agent + " · " + m : agent;
     }
 
     /// <summary>Raised when the tab's <see cref="TabViewModel.Track"/> changes (e.g. after a restart or start in a pane).</summary>
@@ -186,7 +191,7 @@ public sealed class TerminalViewModel : Observable, IDisposable
             RefreshContext();
             return;
         }
-        if (e.PropertyName is not (nameof(TabViewModel.Llm) or nameof(TabViewModel.Model) or nameof(TabViewModel.Account) or nameof(TabViewModel.SelectedAgentChoice) or nameof(TabViewModel.AccountLabel))) return;
+        if (e.PropertyName is not (nameof(TabViewModel.Llm) or nameof(TabViewModel.Model) or nameof(TabViewModel.Effort) or nameof(TabViewModel.Account) or nameof(TabViewModel.SelectedAgentChoice) or nameof(TabViewModel.AccountLabel))) return;
         foreach (var n in new[] { nameof(AgentText), nameof(AgentName), nameof(ModelText), nameof(HasModel), nameof(AgentModelText), nameof(AccountText), nameof(HasAccountText), nameof(AccountTip) }) Raise(n);
     }
 

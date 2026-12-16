@@ -1234,6 +1234,10 @@
   <Style Selector="ListBox.span-picker ListBoxItem:selected /template/ ContentPresenter">
     <Setter Property="Background" Value="{DynamicResource RowHoverBrush}" />
   </Style>
+  <Style Selector="ListBox.effort-picker ListBoxItem">
+    <Setter Property="Margin" Value="0,0,6,6" />
+    <Setter Property="Padding" Value="10,5" />
+  </Style>
   <Style Selector="Border.detail-card">
     <Setter Property="BorderThickness" Value="1" />
     <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />

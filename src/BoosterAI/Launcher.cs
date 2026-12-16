@@ -246,6 +246,7 @@ public static class Launcher
         if (resume && tab.Llm is "claude" or "agy") args.Add(tab.ResumeSession is { } id && tab.Llm == "claude" ? "--resume " + Quote(id) : "--continue");
         if (resume && tab.Llm == "aider") args.Add("--restore-chat-history");
         if (tab.Model != Catalog.StandardModel) args.Add("--model " + Quote(tab.Model));
+        if (EffortArgument(tab.Llm, tab.Effort) is { Length: > 0 } effortArg) args.Add(effortArg);
         if (AdvisorPolicy.Evaluate(tab.Llm, tab.Model, tab.Advisor) == AdvisorPolicy.Verdict.Ok)
             args.Add("--advisor " + Quote(tab.Advisor!));
         // One-shot mode applies to the start command only; a given prompt (the install) stays interactive.
@@ -295,6 +296,19 @@ public static class Launcher
         if (once && track is not null && tab.Llm != "codex" && tab.Llm != "aider")
             cli = "bs_stream " + cli + (tab.Llm == "claude" ? " --output-format stream-json --verbose" : " --output-format stream-json");
         return cli;
+    }
+
+    /// <summary>The CLI flag for a non-standard effort level (#594), or "" for standard or unsupported agents.</summary>
+    internal static string EffortArgument(string llm, string? effort)
+    {
+        var level = Catalog.DisplayEffort(llm, effort);
+        if (level.Length == 0) return "";
+        return llm switch
+        {
+            "claude" or "agy" => "--effort " + Quote(level),
+            "codex" => "-c " + Quote($"model_reasoning_effort=\"{level}\""),
+            _ => "",
+        };
     }
 
     private static string OpenHandsCommand(TabConfig tab, string? prompt)
@@ -554,6 +568,7 @@ fi
         foreach (var t in tabs.Where(t => t.Enabled))
         {
             if (!Catalog.IsSafeModel(t.Model)) return Loc.Format("err.model", t.Name, t.Model);
+            if (!string.IsNullOrWhiteSpace(t.Effort) && !Catalog.IsSafeEffort(t.Effort)) return Loc.Format("err.effort", t.Name, t.Effort);
             if (t.Directory.IndexOfAny([';', '\n', '\r']) >= 0) return Loc.Format("err.directory", t.Name);
             if (t.Name.Contains(';')) return Loc.Format("err.name", t.Name);
             if (Accounts.IsMissing(t)) return Loc.Format("err.account", t.Name, Loc.Display("llm", t.Llm));

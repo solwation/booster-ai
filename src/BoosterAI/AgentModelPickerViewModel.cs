@@ -2,12 +2,13 @@ using System.ComponentModel;
 
 namespace BoosterAI;
 
-internal sealed record AgentModelSelection(string Agent, string Account, string Model);
+internal sealed record AgentModelSelection(string Agent, string Account, string Model, string Effort = Catalog.StandardEffort);
 internal sealed record PickerAgent(AgentChoice Choice, bool IsCurrent)
 {
     public string Name => Choice.Name;
 }
 internal sealed record PickerModel(string Id, bool IsCurrent);
+internal sealed record PickerEffort(string Id, string Label, bool IsCurrent);
 internal sealed record PickerRestartAnswer(RestartChoice Choice, bool? SendContext);
 
 /// <summary>One draft for one exact tab/session generation. Browsing never mutates the tab.</summary>
@@ -28,9 +29,11 @@ internal sealed class AgentModelPickerViewModel : Observable, IDisposable
     private readonly string _originalName;
     private PickerAgent? _agent;
     private string _model;
+    private string _effort;
     private bool _busy, _applied, _disposed, _refreshing;
     private string _error = "";
     private readonly Dictionary<(string, string), string> _draftModels = [];
+    private readonly Dictionary<(string, string), string> _draftEfforts = [];
 
     internal AgentModelPickerViewModel(TabViewModel tab)
     {
@@ -38,11 +41,14 @@ internal sealed class AgentModelPickerViewModel : Observable, IDisposable
         _sendContext = tab.SendContext; _pendingSwitch = tab.PendingSwitch; _autoSwitch = tab.AutoSwitch; _switchPrompt = tab.SwitchPrompt; _switchedFrom = tab.SwitchedFrom;
         _originalName = tab.SelectedAgentChoice?.Name ?? Loc.Display("llm", tab.Llm);
         _stream = ReadStream();
-        _alive = tab.IsAlive; _pending = tab.PendingRestart; _original = new(tab.Llm, tab.Account, tab.Model); _model = tab.Model;
+        _alive = tab.IsAlive; _pending = tab.PendingRestart;
+        _original = new(tab.Llm, tab.Account, tab.Model, Catalog.SupportsEffort(tab.Llm) ? tab.Effort : Catalog.StandardEffort);
+        _model = tab.Model;
+        _effort = _original.Effort;
         RefreshChoices(); tab.PropertyChanged += OnTabChanged;
     }
     public string Heading => Loc.Format("agentPicker.heading", Tab.Name);
-    public string CurrentText => Loc.Format("agentPicker.current", _originalName, _original.Model);
+    public string CurrentText => Loc.Format("agentPicker.current", _originalName, WithEffort(_original.Agent, _original.Model, _original.Effort));
     public IReadOnlyList<PickerAgent> Agents { get; private set; } = [];
     public PickerAgent? Agent
     {
@@ -50,25 +56,49 @@ internal sealed class AgentModelPickerViewModel : Observable, IDisposable
         set
         {
             if (value is null || _refreshing || _agent == value) return;
-            if (_agent is { } old) _draftModels[(old.Choice.Llm, old.Choice.AccountId)] = _model;
+            if (_agent is { } old)
+            {
+                _draftModels[(old.Choice.Llm, old.Choice.AccountId)] = _model;
+                if (Catalog.SupportsEffort(old.Choice.Llm)) _draftEfforts[(old.Choice.Llm, old.Choice.AccountId)] = _effort;
+            }
             _agent = value;
             _model = _draftModels.GetValueOrDefault((value.Choice.Llm, value.Choice.AccountId))
                 ?? Tab.PickerRememberedModel(value.Choice.Llm, value.Choice.AccountId);
-            Raise(nameof(Agent)); Raise(nameof(Models)); Raise(nameof(Model)); Raise(nameof(SelectedModel)); Raise(nameof(IsAi)); RefreshChoices(); Changed();
+            _effort = Catalog.SupportsEffort(value.Choice.Llm)
+                ? (_draftEfforts.GetValueOrDefault((value.Choice.Llm, value.Choice.AccountId))
+                    ?? Tab.PickerRememberedEffort(value.Choice.Llm, value.Choice.AccountId))
+                : Catalog.StandardEffort;
+            Raise(nameof(Agent)); Raise(nameof(Models)); Raise(nameof(Model)); Raise(nameof(SelectedModel)); Raise(nameof(IsAi));
+            Raise(nameof(SupportsEffort)); Raise(nameof(Efforts)); Raise(nameof(Effort)); Raise(nameof(SelectedEffort));
+            RefreshChoices(); Changed();
         }
     }
     public bool IsAi => Agent?.Choice.Llm != Catalog.ShellOnly;
+    public bool SupportsEffort => Catalog.SupportsEffort(Agent?.Choice.Llm ?? _original.Agent);
     public IReadOnlyList<PickerModel> Models => Catalog.ModelsFor(Agent?.Choice.Llm ?? _original.Agent)
         .Select(id => new PickerModel(id, Agent?.Choice.Llm == _original.Agent && Agent?.Choice.AccountId == _original.Account && id == _original.Model)).ToList();
     public PickerModel? SelectedModel { get => Models.FirstOrDefault(m => m.Id == _model); set { if (value is not null) Model = value.Id; } }
     public string Model { get => _model; set { if (Set(ref _model, value ?? "")) { Raise(nameof(SelectedModel)); RefreshChoices(); Changed(); } } }
-    public AgentModelSelection Selection => new(Agent?.Choice.Llm ?? _original.Agent, Agent?.Choice.AccountId ?? _original.Account, IsAi ? Model.Trim() : Catalog.StandardModel);
+    public IReadOnlyList<PickerEffort> Efforts => Catalog.EffortsFor(Agent?.Choice.Llm ?? _original.Agent)
+        .Select(id => new PickerEffort(id, Loc.Display("effort", id), Agent?.Choice.Llm == _original.Agent && Agent?.Choice.AccountId == _original.Account && id == _original.Effort)).ToList();
+    public PickerEffort? SelectedEffort { get => Efforts.FirstOrDefault(e => e.Id == _effort) ?? Efforts.FirstOrDefault(); set { if (value is not null) Effort = value.Id; } }
+    public string Effort
+    {
+        get => _effort;
+        set
+        {
+            var next = string.IsNullOrWhiteSpace(value) ? Catalog.StandardEffort : value.Trim();
+            if (Set(ref _effort, next)) { Raise(nameof(SelectedEffort)); Changed(); }
+        }
+    }
+    public AgentModelSelection Selection => new(Agent?.Choice.Llm ?? _original.Agent, Agent?.Choice.AccountId ?? _original.Account, IsAi ? Model.Trim() : Catalog.StandardModel, SupportsEffort ? _effort : Catalog.StandardEffort);
     public bool Busy { get => _busy; private set { Set(ref _busy, value); Changed(); } }
-    public bool CanApply => !Busy && !_applied && IsCurrent && Agent is not null && (!IsAi || Catalog.IsSafeModel(Model.Trim())) && AccountExists;
+    public bool CanApply => !Busy && !_applied && IsCurrent && Agent is not null && (!IsAi || Catalog.IsSafeModel(Model.Trim())) && (!SupportsEffort || Catalog.IsSafeEffort(_effort)) && AccountExists;
     public bool IsCurrent => !_disposed && _owner.Tabs.Contains(Tab) && !_owner.IsClosingAll && !Tab.IsClosing && !Tab.Restarting
         && Tab.Session == _session && Tab.TrackId == _track && Tab.CliStartAt == _cliStart && Tab.IsAlive == _alive
         && Tab.PendingRestart == _pending && Tab.PendingSwitch == _pendingSwitch && Tab.AutoSwitch == _autoSwitch
-        && Tab.SendContext == _sendContext && Tab.SwitchPrompt == _switchPrompt && Tab.SwitchedFrom == _switchedFrom && new AgentModelSelection(Tab.Llm, Tab.Account, Tab.Model) == _original && CurrentLog();
+        && Tab.SendContext == _sendContext && Tab.SwitchPrompt == _switchPrompt && Tab.SwitchedFrom == _switchedFrom
+        && new AgentModelSelection(Tab.Llm, Tab.Account, Tab.Model, Catalog.SupportsEffort(Tab.Llm) ? Tab.Effort : Catalog.StandardEffort) == _original && CurrentLog();
     private bool CurrentLog()
     {
         if (_session is null || _track is null || !_alive) return true;
@@ -84,7 +114,9 @@ internal sealed class AgentModelPickerViewModel : Observable, IDisposable
     private bool AccountExists => Selection.Account.Length == 0 || !string.IsNullOrWhiteSpace(_owner.AccountDirectory(Selection.Agent, Selection.Account));
     public string Error => !IsCurrent ? Loc.Get("agentPicker.stale") : _error;
     public bool HasError => Error.Length > 0;
-    public string DraftText => Loc.Format("agentPicker.draft", Agent?.Name ?? "", IsAi ? Model : Loc.Get("agentPicker.noModel"));
+    private static string WithEffort(string llm, string model, string effort) =>
+        Catalog.DisplayEffort(llm, effort) is { Length: > 0 } e ? model + " · " + e : model;
+    public string DraftText => Loc.Format("agentPicker.draft", Agent?.Name ?? "", IsAi ? WithEffort(Agent?.Choice.Llm ?? _original.Agent, Model, _effort) : Loc.Get("agentPicker.noModel"));
     private void Changed() { foreach (var name in new[] { nameof(CanApply), nameof(Error), nameof(HasError), nameof(DraftText) }) Raise(name); }
     private void OnTabChanged(object? sender, PropertyChangedEventArgs e)
     {
@@ -112,7 +144,7 @@ internal sealed class AgentModelPickerViewModel : Observable, IDisposable
         if (selection == _original) { _applied = true; return true; }
         if (Tab.IsStarting) { _error = Loc.Get("agentPicker.starting"); Changed(); return false; }
         if (_alive && Tab.LaunchedAs?.Llm == Catalog.ShellOnly) { _error = Loc.Get("agentPicker.shell"); Changed(); return false; }
-        var next = Tab.ToConfig(forLaunch: true); next.Llm = selection.Agent; next.Account = selection.Account; next.Model = selection.Model;
+        var next = Tab.ToConfig(forLaunch: true); next.Llm = selection.Agent; next.Account = selection.Account; next.Model = selection.Model; next.Effort = selection.Effort;
         next.AccountDirectory = _owner.AccountDirectory(selection.Agent, selection.Account);
         var validation = Launcher.Validate([next]);
         if (validation.Length > 0) { _error = validation; Changed(); return false; }
@@ -147,12 +179,24 @@ public sealed partial class TabViewModel
 {
     internal string PickerRememberedModel(string agent, string account) => agent == Llm && account == Account ? Model
         : RecalledModel(agent, account) ?? (Catalog.ModelsFor(agent).Contains(Model) ? Model : Catalog.StandardModel);
+    internal string PickerRememberedEffort(string agent, string account) => agent == Llm && account == Account ? Effort
+        : RecalledEffort(agent, account) ?? (Catalog.EffortsFor(agent).Contains(Effort) ? Effort : Catalog.StandardEffort);
     /// <summary>Every notification observes the final tuple; no transient default account/model can clear a queued restart.</summary>
     internal void ApplyPickerSelection(AgentModelSelection choice)
     {
-        RememberModel(); _llm = choice.Agent; _account = choice.Account; _model = choice.Model; RememberModel();
-        foreach (var name in new[] { nameof(Llm), nameof(Account), nameof(Model), nameof(Models), nameof(IsAi), nameof(CanOrkester), nameof(CanInstallOrkester) }) Raise(name);
+        RememberModel(); RememberEffort();
+        _llm = choice.Agent; _account = choice.Account; _model = choice.Model; _effort = choice.Effort;
+        RememberModel(); RememberEffort();
+        foreach (var name in new[] { nameof(Llm), nameof(Account), nameof(Model), nameof(Effort), nameof(Models), nameof(IsAi), nameof(CanOrkester), nameof(CanInstallOrkester) }) Raise(name);
         AccountsChanged(); _owner.CheckCommands(this); StartCommandChanged(); _owner.OrchestraColumnChanged(); _owner.SetupRowsChanged(); ChoiceChanged();
     }
-    public string AgentModelChoiceText => SelectedAgentChoice?.Name + (IsAi ? " · " + Model : "");
+    public string AgentModelChoiceText
+    {
+        get
+        {
+            if (!IsAi) return SelectedAgentChoice?.Name ?? "";
+            var detail = TerminalViewModel.ModelOf(Llm, Model, Effort);
+            return SelectedAgentChoice?.Name + " · " + (detail.Length > 0 ? detail : Model);
+        }
+    }
 }

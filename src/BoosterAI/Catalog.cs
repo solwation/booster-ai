@@ -6,6 +6,8 @@ public static class Catalog
     public const string DefaultLlm = "claude";
     /// <summary>Start without --model, using the CLI's own default.</summary>
     public const string StandardModel = "standard";
+    /// <summary>Start without an effort flag, using the CLI's own default.</summary>
+    public const string StandardEffort = "standard";
     /// <summary>No AI CLI, just a shell in the directory.</summary>
     public const string ShellOnly = "skal";
 
@@ -82,9 +84,37 @@ public static class Catalog
 
     public static ColorTheme Theme(string name) => Themes.FirstOrDefault(t => t.Name == name) ?? Themes[0];
 
+    // Supported effort levels per agent CLI (#594). Agents not listed here have no effort flag.
+    private static readonly Dictionary<string, string[]> Efforts = new()
+    {
+        ["claude"] = [StandardEffort, "low", "medium", "high", "xhigh", "max"],
+        ["codex"] = [StandardEffort, "low", "medium", "high", "xhigh", "max"],
+        ["agy"] = [StandardEffort, "none", "low", "medium", "high", "xhigh", "max"],
+    };
+
+    private static readonly HashSet<string> KnownEfforts = new(Efforts.Values.SelectMany(v => v), StringComparer.Ordinal);
+
+    /// <summary>Standard first, then the effort levels the agent CLI supports; just Standard when unsupported.</summary>
+    public static IReadOnlyList<string> EffortsFor(string llm) =>
+        Efforts.TryGetValue(llm, out var list) ? list : [StandardEffort];
+
+    /// <summary>Whether the agent CLI accepts a reasoning/effort flag.</summary>
+    public static bool SupportsEffort(string llm) => Efforts.ContainsKey(llm);
+
+    /// <summary>The non-standard effort level to display beside the model, or "" when standard or unsupported.</summary>
+    public static string DisplayEffort(string? llm, string? effort)
+    {
+        if (llm is null || string.IsNullOrWhiteSpace(effort)) return "";
+        var level = effort.Trim();
+        return level != StandardEffort && Efforts.TryGetValue(llm, out var list) && list.Contains(level) ? level : "";
+    }
+
     /// <summary>Model ids and directories end up in a shell command, so only plain characters pass.</summary>
     public static bool IsSafeModel(string s) =>
         s.Length is > 0 and < 100 && s.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '_' or '-' or ':' or '/');
+
+    /// <summary>Only known lowercase effort levels may enter a launch command.</summary>
+    public static bool IsSafeEffort(string? s) => s is not null && KnownEfforts.Contains(s);
 }
 
 public sealed record ColorTheme(string Name, IReadOnlyList<string> Colors)
