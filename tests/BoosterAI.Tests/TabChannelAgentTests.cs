@@ -369,7 +369,13 @@ public class TabChannelAgentTests
             reply = client.Read();
             Assert.Equal(ask, reply.GetProperty("id").GetInt32());
             Assert.Equal("The user answered: dev", ToolText(reply));
-            Assert.Empty(session.ReadChannel(track.Id).Open);
+            Assert.True(question.Receipt);
+            var received = session.ReadChannel(track.Id);
+            Assert.Empty(received.Open);
+            Assert.True(Assert.Single(received.Answered).Read);
+            var receipt = File.ReadLines(Path.Combine(session.Directory, TabChannel.EventsFile(track.Id)))
+                .Single(line => line.Contains("answer-read", StringComparison.Ordinal));
+            Assert.DoesNotContain("dev", receipt);
 
             Assert.False(question.Markdown);
             var formats = tools[1].GetProperty("inputSchema").GetProperty("properties").GetProperty("format");
@@ -377,10 +383,12 @@ public class TabChannelAgentTests
             client.Request("tools/call", """{"name":"boosterai_ask","arguments":{"question":"**Which?**\n\n- `main`","format":"markdown","options":["Main\nRun tests first","Later"]}}""");
             Assert.True(SpinWait.SpinUntil(() => (question = session.ReadChannel(track.Id).Open.FirstOrDefault()) is not null, 10000));
             Assert.True(question!.Markdown);
+            Assert.True(question.Receipt);
             Assert.Equal("**Which?**\n\n- `main`", question.Text);
             Assert.Equal("Main\nRun tests first", question.Options[0]);
             Assert.Equal(AnswerResult.Answered, session.Answer(track.Id, question.Id, question.Options[0]));
             Assert.Equal("The user answered: Main\nRun tests first", ToolText(client.Read()));
+            Assert.True(session.ReadChannel(track.Id).Answered.Single(a => a.Question.Id == question.Id).Read);
             client.Request("tools/call", """{"name":"boosterai_ask","arguments":{"question":"Which?","format":"html"}}""");
             Assert.True(client.Read().GetProperty("result").GetProperty("isError").GetBoolean());
             Assert.Empty(session.ReadChannel(track.Id).Open);
@@ -394,6 +402,29 @@ public class TabChannelAgentTests
             Assert.Equal(-32602, client.Read().GetProperty("error").GetProperty("code").GetInt32());
             client.Request("resources/list");
             Assert.Equal(-32601, client.Read().GetProperty("error").GetProperty("code").GetInt32());
+        }
+        finally { TestShell.StopLeftovers(root); Directory.Delete(root, recursive: true); }
+    }
+
+    [LinuxFact]
+    public void TheToolStillReturnsTheAnswerWhenItCannotWriteTheReceipt()
+    {
+        if (!Available) return;
+        var root = Directory.CreateTempSubdirectory("bs-receipt").FullName;
+        try
+        {
+            var session = TabSession.Open(Path.Combine(root, "s"));
+            var track = session.NewTrack(statusChannel: true)!;
+            using var client = new McpClient(session, track, root);
+            client.Request("tools/call", """{"name":"boosterai_ask","arguments":{"question":"Continue?"}}""");
+            TabQuestion? question = null;
+            Assert.True(SpinWait.SpinUntil(() => (question = session.ReadChannel(track.Id).Open.FirstOrDefault()) != null, 10000));
+            var events = Path.Combine(session.Directory, TabChannel.EventsFile(track.Id));
+            File.Delete(events);
+            Directory.CreateDirectory(events); // Appending now fails even for a privileged test runner.
+            Assert.Equal(AnswerResult.Answered, TabChannel.WriteAnswer(Path.Combine(session.Directory, TabChannel.AnswersDirectory(track.Id)),
+                question!, "yes", DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()));
+            Assert.Equal("The user answered: yes", ToolText(client.Read()));
         }
         finally { TestShell.StopLeftovers(root); Directory.Delete(root, recursive: true); }
     }
@@ -639,11 +670,14 @@ json.dump(out, open(os.environ["BS_RESULT"], "w"))
             Assert.Equal("/orkester", args[0]);
             Assert.Equal(TabChannelAgent.Instruction, args[args.IndexOf("--append-system-prompt") + 1]);
             Assert.Equal("mcp__boosterai", args[args.IndexOf("--allowedTools") + 1]);
-            // The events file as the tab wrote it: the command's status, the server's status and the question, all version 1.
-            var lines = File.ReadAllLines(Path.Combine(session.Directory, TabChannel.EventsFile(track.Id)));
-            Assert.Equal(3, lines.Length);
-            Assert.All(lines, l => Assert.Equal(1, JsonDocument.Parse(l).RootElement.GetProperty("v").GetInt32()));
-            Assert.Empty(session.ReadChannel(track.Id).Open);
+            // The command and server report status, then the server asks and acknowledges the answer.
+            var events = File.ReadLines(Path.Combine(session.Directory, TabChannel.EventsFile(track.Id)))
+                .Select(line => JsonSerializer.Deserialize<JsonElement>(line)).ToArray();
+            Assert.Equal(["status", "status", "question", "answer-read"], events.Select(e => e.GetProperty("kind").GetString()));
+            Assert.All(events, e => Assert.Equal(1, e.GetProperty("v").GetInt32()));
+            var channel = session.ReadChannel(track.Id);
+            Assert.Empty(channel.Open);
+            Assert.True(Assert.Single(channel.Answered).Read);
         }
         finally { TestShell.StopLeftovers(root); Directory.Delete(root, recursive: true); }
     }
