@@ -41,7 +41,7 @@ internal sealed class VoicePromptViewModel : Observable, IAsyncDisposable
     private int _generation;
     private readonly SemaphoreSlim _starts = new(1, 1);
     private Task? _dispose;
-    private bool _disposed, _sendAttempted, _autoCancelled;
+    private bool _disposed, _sendAttempted, _autoCancelled, _updatingRecipients;
     private DateTimeOffset? _deadline;
     private string _text = "", _original = "", _error = "";
     // Which step failed (record, empty, rewrite, send): the voice area's heading for the error (#590).
@@ -111,10 +111,26 @@ internal sealed class VoicePromptViewModel : Observable, IAsyncDisposable
     {
         var previous = Recipient;
         // Keep the exact frozen selection. A restarted session appears as a separate choice.
-        Recipients = previous is null ? recipients : new[] { previous }.Concat(recipients.Where(r => r.Name != previous.Name || !previous.IsValid())).ToList();
-        Raise(nameof(Recipients)); Notify();
+        _updatingRecipients = true;
+        try
+        {
+            Recipients = previous is null ? recipients : new[] { previous }.Concat(recipients.Where(r => r.Name != previous.Name || !previous.IsValid())).ToList();
+            Raise(nameof(Recipients));
+            // Replacing ItemsSource can make ComboBox transiently clear SelectedItem; restore the frozen selection without counting it as user interaction.
+            if (!ReferenceEquals(_recipient, previous)) { _recipient = previous; Raise(nameof(Recipient)); }
+        }
+        finally { _updatingRecipients = false; }
+        Notify();
     }
-    public VoiceRecipient? Recipient { get => _recipient; set { if (Set(ref _recipient, value)) { UserInteracted(); _resumeCountdown = false; if (_contextWanted) PrepareContext(); Notify(); } } }
+    public VoiceRecipient? Recipient
+    {
+        get => _recipient;
+        set
+        {
+            if (!Set(ref _recipient, value) || _updatingRecipients) return;
+            UserInteracted(); _resumeCountdown = false; if (_contextWanted) PrepareContext(); Notify();
+        }
+    }
     public string Text
     {
         get => _text;

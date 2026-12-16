@@ -133,4 +133,181 @@ public sealed class VoiceCountdownTests : IDisposable
         finally { if (window.IsVisible) window.Close(); await window.Cleanup; }
     });
 
+    [Fact]
+    public Task CountdownArmsAndDisplaysAcrossConsecutiveVoiceWindows() => UiSession.RunAsync(async () =>
+    {
+        var previousRuntime = VoiceServices.Runtime;
+        var previousRefiner = VoiceServices.Refiner;
+        try
+        {
+            VoiceServices.Runtime = new Runtime();
+            VoiceServices.Refiner = new Refiner(r => VoiceRewriteResult.Prompt("Refined: " + r.Text));
+            using var vm = new MainViewModel(new AppConfig
+            {
+                Tabs = [new() { Name = "Atlas", Directory = "/work/atlas" }],
+                VoiceInputDevice = "fake",
+                VoiceAutoSubmit = true,
+                VoiceAutoSubmitSeconds = 5,
+                VoiceAutoRewrite = true,
+                CheckForUpdates = false,
+                MinimizeToTray = false
+            });
+            var tab = vm.Tabs[0];
+            tab.LaunchedAs = tab.ToConfig(forLaunch: true);
+            tab.Session = new TabSession(_root, DateTime.UtcNow);
+            tab.Track = tab.Session.NewTrack();
+            File.WriteAllText(Path.Combine(tab.Session.Directory, tab.Track!.Id + ".log"),
+                "1 start pid=42 starttime=1\n2 cli-start\n3 mirror-ready protocol=1\n4 ready\n");
+            File.WriteAllText(Path.Combine(tab.Session.Directory, TabMirror.ScreenFile(tab.Track.Id)),
+                new MirrorHeader("stream-1", 0, 80, 24, false, null, 0).Format());
+            tab.SetState(TabState.Running, null);
+            tab.RefreshInputState(tab.Session.ReadLog(tab.Track.Id), DateTime.UtcNow);
+
+            var main = new MainWindow(vm);
+            main.Show(); Dispatcher.UIThread.RunJobs(); main.UpdateLayout();
+            try
+            {
+                for (var round = 1; round <= 4; round++)
+                {
+                    main.KeyPress(Key.F8, RawInputModifiers.None, PhysicalKey.F8, null);
+                    Dispatcher.UIThread.RunJobs();
+                    var popup = main.OwnedWindows.OfType<VoicePromptWindow>().Single();
+                    popup.SentReceiptTime = TimeSpan.Zero;
+                    for (var i = 0; i < 200 && !popup.Model.IsListening; i++) { await Task.Delay(5); Dispatcher.UIThread.RunJobs(); }
+                    popup.KeyRelease(Key.F8, RawInputModifiers.None, PhysicalKey.F8, null);
+                    Dispatcher.UIThread.RunJobs();
+                    for (var i = 0; i < 200 && popup.Model.State != VoicePromptState.Ready; i++) { await Task.Delay(5); Dispatcher.UIThread.RunJobs(); }
+                    Dispatcher.UIThread.RunJobs(); popup.UpdateLayout();
+
+                    Assert.True(popup.Model.HasCountdown, $"Round {round}: countdown did not arm");
+                    Assert.Equal(5, popup.Model.Countdown);
+                    Assert.Equal(popup.Model.SendText, popup.FindControl<TextBlock>("SendLabel")!.Text);
+                    Assert.Contains("5", popup.FindControl<TextBlock>("SendLabel")!.Text);
+                    Assert.True(popup.FindControl<Border>("CountdownFill")!.IsVisible, $"Round {round}: countdown fill not visible");
+
+                    popup.Close(); Dispatcher.UIThread.RunJobs(); await popup.Cleanup;
+                }
+            }
+            finally { main.Close(); }
+        }
+        finally { VoiceServices.Runtime = previousRuntime; VoiceServices.Refiner = previousRefiner; }
+    });
+
+    [Fact]
+    public Task CountdownArmsAndDisplaysAcrossRepeatedRecordingsAndAnswersInSameWindow() => UiSession.RunAsync(async () =>
+    {
+        var round = 0;
+        var refiner = new Refiner(r =>
+        {
+            if (r.History is { Count: > 0 }) return VoiceRewriteResult.Prompt("Final after answer");
+            round++;
+            if (round == 3) return VoiceRewriteResult.Ask("Which file?");
+            return VoiceRewriteResult.Prompt($"Prompt {round}");
+        });
+        var first = Recipient();
+        var second = new VoiceRecipient("Boreal · claude", () => true, (_, _) => Task.FromResult(true));
+        var model = new VoicePromptViewModel(new Runtime(), refiner,
+            new("fake", "Ubuntu", AutoRewrite: true, AutoSubmit: true, "codex", "standard", "", AutoSubmitSeconds: 5, AllowQuestions: true),
+            [first, second], second);
+        var window = new VoicePromptWindow(model)
+        {
+            SentReceiptTime = TimeSpan.Zero,
+            RefreshRecipients = () => [Recipient(), new VoiceRecipient("Boreal · claude", () => true, (_, _) => Task.FromResult(true))]
+        };
+        window.Show(); Dispatcher.UIThread.RunJobs(); window.UpdateLayout();
+        try
+        {
+            var mic = window.FindControl<Button>("MicButton")!;
+            var sendLabel = window.FindControl<TextBlock>("SendLabel")!;
+            var fill = window.FindControl<Border>("CountdownFill")!;
+            void ClickMic()
+            {
+                var pt = mic.TranslatePoint(new Point(mic.Bounds.Width / 2, mic.Bounds.Height / 2), window)!.Value;
+                window.MouseDown(pt, MouseButton.Left); Dispatcher.UIThread.RunJobs();
+                window.MouseUp(pt, MouseButton.Left); Dispatcher.UIThread.RunJobs();
+            }
+
+            // Recording 1 (initial)
+            for (var i = 0; i < 200 && !model.IsListening; i++) { await Task.Delay(5); Dispatcher.UIThread.RunJobs(); }
+            ClickMic();
+            for (var i = 0; i < 200 && model.State != VoicePromptState.Ready; i++) { await Task.Delay(5); Dispatcher.UIThread.RunJobs(); }
+            Dispatcher.UIThread.RunJobs(); window.UpdateLayout();
+            Assert.True(model.HasCountdown); Assert.Equal(5, model.Countdown); Assert.Contains("5", sendLabel.Text); Assert.True(fill.IsVisible);
+
+            // Recording 2 (spoken correction via MicButton with RefreshRecipients)
+            ClickMic();
+            for (var i = 0; i < 200 && !model.IsListening; i++) { await Task.Delay(5); Dispatcher.UIThread.RunJobs(); }
+            ClickMic();
+            for (var i = 0; i < 200 && model.State != VoicePromptState.Ready; i++) { await Task.Delay(5); Dispatcher.UIThread.RunJobs(); }
+            Dispatcher.UIThread.RunJobs(); window.UpdateLayout();
+            Assert.True(model.HasCountdown); Assert.Equal(5, model.Countdown); Assert.Contains("5", sendLabel.Text); Assert.True(fill.IsVisible);
+
+            // Recording 3 triggers a clarifying question, then recording 4 answers it via MicButton (with RefreshRecipients)
+            ClickMic();
+            for (var i = 0; i < 200 && !model.IsListening; i++) { await Task.Delay(5); Dispatcher.UIThread.RunJobs(); }
+            ClickMic();
+            for (var i = 0; i < 200 && model.State != VoicePromptState.Ready; i++) { await Task.Delay(5); Dispatcher.UIThread.RunJobs(); }
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(model.HasQuestion); Assert.False(model.HasCountdown);
+
+            ClickMic();
+            for (var i = 0; i < 200 && !model.IsListening; i++) { await Task.Delay(5); Dispatcher.UIThread.RunJobs(); }
+            ClickMic();
+            for (var i = 0; i < 200 && model.State != VoicePromptState.Ready; i++) { await Task.Delay(5); Dispatcher.UIThread.RunJobs(); }
+            Dispatcher.UIThread.RunJobs(); window.UpdateLayout();
+            Assert.False(model.HasQuestion);
+            Assert.Same(second, model.Recipient);
+            Assert.True(model.HasCountdown); Assert.Equal(5, model.Countdown); Assert.Contains("5", sendLabel.Text); Assert.True(fill.IsVisible);
+        }
+        finally { if (window.IsVisible) window.Close(); await window.Cleanup; }
+    });
+
+    [Fact]
+    public Task TransientScreenCutbackDuringCountdownDoesNotCancelAutoSubmit() => UiSession.RunAsync(async () =>
+    {
+        using var vm = new MainViewModel(new AppConfig { Tabs = [new() { Name = "Atlas", Llm = "codex" }] });
+        var row = vm.Tabs[0];
+        row.LaunchedAs = row.ToConfig(forLaunch: true);
+        row.Session = new TabSession(_root, DateTime.UtcNow);
+        row.Track = row.Session.NewTrack();
+        var logPath = Path.Combine(row.Session.Directory, row.Track!.Id + ".log");
+        var screenPath = Path.Combine(row.Session.Directory, TabMirror.ScreenFile(row.Track.Id));
+        File.WriteAllText(logPath, "1 start pid=42 starttime=1\n2 cli-start\n3 mirror-ready protocol=1\n4 ready\n");
+        var header = new MirrorHeader("stream-1", 0, 80, 24, false, null, 0).Format();
+        File.WriteAllText(screenPath, header);
+        row.SetState(TabState.Running, null);
+        row.RefreshInputState(row.Session.ReadLog(row.Track.Id), DateTime.UtcNow);
+
+        var recipient = vm.VoiceRecipientFor(row)!;
+        var now = DateTimeOffset.UtcNow;
+        await using var model = new VoicePromptViewModel(new Runtime(), null, Options(5), [recipient], clock: () => now);
+        await model.StartAsync(); await model.StopAsync();
+        Assert.True(model.HasCountdown);
+
+        // Simulate a brief screen cutback (file exists but header is momentarily empty) during a countdown tick.
+        File.WriteAllText(screenPath, "");
+        now = now.AddMilliseconds(100);
+        model.Tick();
+        Assert.True(model.HasCountdown);
+
+        // Once the cutback completes with the same stream, countdown continues normally.
+        File.WriteAllText(screenPath, header);
+        now = now.AddSeconds(1);
+        model.Tick();
+        Assert.True(model.HasCountdown);
+        Assert.Equal(4, model.Countdown);
+
+        // A genuine restart (different stream) still cancels the countdown immediately.
+        File.WriteAllText(screenPath, new MirrorHeader("stream-2", 0, 80, 24, false, null, 0).Format());
+        now = now.AddMilliseconds(100);
+        model.Tick();
+        Assert.False(model.HasCountdown);
+        Assert.False(model.CanSend);
+    });
+
+    private sealed class Refiner(Func<VoiceRewriteRequest, VoiceRewriteResult> reply) : IVoicePromptRefiner
+    {
+        public Task<VoiceRewriteResult> RewriteAsync(VoiceRewriteRequest request, CancellationToken cancellation) => Task.FromResult(reply(request));
+    }
+
 }

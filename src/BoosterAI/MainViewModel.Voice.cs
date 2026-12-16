@@ -176,12 +176,39 @@ public sealed partial class MainViewModel
     {
         if (row.Llm == Catalog.ShellOnly || StartCommands.RunsOnce(row.LaunchedAs) || !row.IsRunning || row.IsClosing || row.Restarting || row.Session is not { } session || row.TrackId is not { } id) return null;
         var cliStart = row.CliStartAt;
+        var logPath = Path.Combine(session.Directory, id + ".log");
+        var screenPath = Path.Combine(session.Directory, TabMirror.ScreenFile(id));
         string? ReadStream() { using var snapshot = session.Mirror(id); return snapshot?.ReadHeader()?.Stream; }
-        var stream = ReadStream();
+        string? stream = null;
+        for (var attempt = 0; attempt < 3 && stream is null; attempt++)
+        {
+            stream = ReadStream();
+            if (stream is null && attempt < 2 && File.Exists(screenPath)) Thread.Sleep(5);
+        }
+        DateTime? transientSince = null;
+        bool TransientReadFailure(string path)
+        {
+            if (!File.Exists(path)) { transientSince = null; return false; }
+            var now = DateTime.UtcNow;
+            transientSince ??= now;
+            return now - transientSince.Value < TimeSpan.FromMilliseconds(500);
+        }
         bool Valid()
         {
-            if (!Tabs.Contains(row) || !row.IsRunning || IsClosingAll || row.IsClosing || row.Restarting || row.Session != session || row.TrackId != id || row.CliStartAt != cliStart) return false;
-            try { return stream is not null && ReadStream() == stream && session.ReadLog(id) is { MirrorProtocol: TabMirror.Protocol, CliExit: null, Exited: false } log && log.CliStartAt == cliStart; }
+            if (!Tabs.Contains(row) || !row.IsRunning || IsClosingAll || row.IsClosing || row.Restarting || row.Session != session || row.TrackId != id || row.CliStartAt != cliStart || stream is null) return false;
+            try
+            {
+                var (mirror, log) = session.ReadMirror(id);
+                using (mirror)
+                {
+                    if (log is null) return TransientReadFailure(logPath);
+                    if (log is not { MirrorProtocol: TabMirror.Protocol, CliExit: null, Exited: false } || log.CliStartAt != cliStart) return false;
+                    var header = mirror?.ReadHeader();
+                    if (header is null) return TransientReadFailure(screenPath);
+                    transientSince = null;
+                    return header.Stream == stream;
+                }
+            }
             catch { return false; }
         }
         async Task<bool> Send(string text, CancellationToken cancellation)
