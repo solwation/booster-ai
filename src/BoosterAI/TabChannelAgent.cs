@@ -315,7 +315,7 @@ def read_answer(path, qid, at):
         return None
     if a.get("id") != qid or a.get("question_at") != at or not isinstance(a.get("text"), str):
         return None
-    return a["text"]
+    return a
 
 
 def ask(question, options=None, allow_free_text=None, timeout=None, cancelled=None):
@@ -340,15 +340,20 @@ def ask(question, options=None, allow_free_text=None, timeout=None, cancelled=No
         return False, "The question was cancelled."
     # expires_at lets BoosterAI stop showing the question even if the agent process dies abruptly.
     at = now_ms()
-    append({"kind": "question", "id": qid, "text": question, "options": opts, "free": free, "expires_at": at + timeout * 1000}, at)
+    append({"kind": "question", "id": qid, "text": question, "options": opts, "free": free, "receipt": True, "expires_at": at + timeout * 1000}, at)
     path = os.path.join(answers, qid)
     # The wait is timed on the monotonic clock, which a step of the wall clock does not move (#280); expires_at above stays
     # wall-clock epoch-ms, since BoosterAI compares it with its own clock.
     until = time.monotonic() + timeout
     while True:
-        text = read_answer(path, qid, at)
-        if text is not None:
-            return True, text
+        answer = read_answer(path, qid, at)
+        if answer is not None:
+            if type(answer.get("at")) is int:
+                try:
+                    append({"kind": "answer-read", "id": qid, "question_at": at, "answer_at": answer["at"]})
+                except ChannelError:
+                    pass  # A failed receipt must never lose an answer.
+            return True, answer["text"]
         if cancelled is not None and cancelled.is_set():
             append({"kind": "question-cancelled", "id": qid, "question_at": at})
             return False, "The question was cancelled."

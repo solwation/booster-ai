@@ -3306,6 +3306,7 @@ public sealed partial class MainViewModel : Observable, IDisposable
     /// <summary>The timer's tick: every tick while the window is visible, one in four (at most every 8 s) while it is not.</summary>
     internal void PollTick()
     {
+        AdvanceAnswerReceipts(Environment.TickCount64);
         var now = PollClock();
         // A second of slack: a tick a little early must not push the next poll out to 10 s.
         if (!Visible() && now - _lastPollAt < HiddenPollInterval - TimeSpan.FromSeconds(1)) return;
@@ -3505,8 +3506,8 @@ public sealed partial class MainViewModel : Observable, IDisposable
                     }
                 }
             }
-            foreach (var ((row, id, _, _, _, _, _, _, _, _, _), channel) in results.Zip(channels))
-                if (row.TrackId == id) UpdateChannel(row, channel);
+            foreach (var (watch, channel) in watched.Zip(channels))
+                if (watch.Row.TrackId == watch.Id && watch.Row.Session == watch.Session) UpdateChannel(watch.Row, channel);
             UpdateUsageReports(results.Zip(watched).Where(p => p.First.Row.TrackId == p.First.Id && p.First.Row.Session == p.Second.Session).Select(p => (p.First.Row, p.First.Log)));
             // The active tab and the typing indicator (#302, TabFocus).
             UpdateFocus(focus, newerFastReading: focusRevision != FocusRevision);

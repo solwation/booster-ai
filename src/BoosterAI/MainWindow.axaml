@@ -729,6 +729,24 @@
   <local:AccountStatisticsView x:Name="AccountStatisticsPage" IsVisible="False" />
   <!-- #367: a click on a running tab's Project cell (or any show-terminal path while WSL is hidden, #368) shows its terminal here. -->
   <local:TerminalView x:Name="TerminalPage" IsVisible="False" />
+  <!-- #599: visible on both pages without taking the keyboard or intercepting terminal clicks. -->
+  <ItemsControl x:Name="Receipts" ItemsSource="{Binding AnswerReceipts}" IsHitTestVisible="False"
+                HorizontalAlignment="Center" VerticalAlignment="Top" MaxWidth="520">
+    <ItemsControl.ItemTemplate>
+      <DataTemplate x:DataType="local:AnswerReceipt">
+        <Border Classes="callout" Classes.success="{Binding Read}" Classes.warning="{Binding Unconfirmed}"
+                BoxShadow="{StaticResource PopupShadow}" Margin="20,0,20,6" Padding="14,8">
+          <Grid ColumnDefinitions="Auto,Auto,*">
+            <Path Data="{StaticResource CheckIcon}" Width="14" Height="14" Stretch="Uniform" StrokeThickness="1.75"
+                  Stroke="{DynamicResource SuccessBrush}" IsVisible="{Binding Read}" Margin="0,0,9,0" VerticalAlignment="Center" />
+            <TextBlock Grid.Column="1" Text="{Binding Name}" FontWeight="SemiBold" MaxWidth="150" TextTrimming="CharacterEllipsis"
+                       VerticalAlignment="Center" Margin="0,0,10,0" />
+            <TextBlock Grid.Column="2" Text="{Binding Message}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+          </Grid>
+        </Border>
+      </DataTemplate>
+    </ItemsControl.ItemTemplate>
+  </ItemsControl>
   <!-- #527: the boost question floats over every page, above the main page's buttons and a CLI's input line at the bottom. -->
   <local:BoostOfferView x:Name="BoostCard" DataContext="{Binding BoostOffer}" IsVisible="{Binding $self.DataContext, Converter={x:Static ObjectConverters.IsNotNull}}"
                         HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,-12,64" />

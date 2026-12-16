@@ -14,13 +14,21 @@ public sealed record AgentStatus(AgentState State, string Text, long At);
 /// A "question" event: <paramref name="Free"/> allows a free-text answer besides <paramref name="Options"/>;
 /// <paramref name="ExpiresAt"/> (optional "expires_at", epoch-ms) is when the asker stops waiting for the answer (#249).
 /// </summary>
-public sealed record TabQuestion(string Id, string Text, IReadOnlyList<string> Options, bool Free, long At, long? ExpiresAt = null);
+public sealed record TabQuestion(string Id, string Text, IReadOnlyList<string> Options, bool Free, long At, long? ExpiresAt = null)
+{
+    /// <summary>The asking tool supports answer-read receipts (#599). Older tools do not report reads.</summary>
+    public bool Receipt { get; init; }
+}
 
 /// <summary>An answer file in tabN.answers/: the question (by id and its event's epoch-ms) it answers, and the answer.</summary>
 public sealed record TabAnswer(string Id, long QuestionAt, string Text, long At);
 
-/// <summary>A question together with its answer (null while it is open).</summary>
-public sealed record AnsweredQuestion(TabQuestion Question, TabAnswer Answer);
+/// <summary>A question together with its saved answer.</summary>
+public sealed record AnsweredQuestion(TabQuestion Question, TabAnswer Answer)
+{
+    /// <summary>The asking tool read this answer file. This does not imply the model acted on it.</summary>
+    public bool Read { get; init; }
+}
 
 public enum AnswerResult { Answered, AlreadyAnswered, UnknownQuestion, Invalid, Failed }
 
@@ -93,6 +101,7 @@ public static class TabChannel
         string? noticeRead = null;
         long? noticeReadAt = null;
         var questions = new Dictionary<string, TabQuestion>(StringComparer.Ordinal);
+        var receipts = new Dictionary<string, long>(StringComparer.Ordinal);
         var end = text.LastIndexOf('\n');
         if (end < 0) return TabChannelState.Empty;
         foreach (var raw in text[..end].Split('\n'))
@@ -121,7 +130,17 @@ public static class TabChannel
                         // A question nobody can answer is not a question.
                         if (options.Count == 0 && !free) continue;
                         questions.Remove(id);
-                        questions[id] = new TabQuestion(id, Cap(q, MaxTextLength), options, free, at, Long(e, "expires_at") is { } exp && exp > at ? exp : null);
+                        receipts.Remove(id);
+                        questions[id] = new TabQuestion(id, Cap(q, MaxTextLength), options, free, at, Long(e, "expires_at") is { } exp && exp > at ? exp : null)
+                        {
+                            Receipt = e.TryGetProperty("receipt", out var receipt) && receipt.ValueKind == JsonValueKind.True,
+                        };
+                        break;
+                    case "answer-read" when Str(e, "id") is { } readId
+                        && questions.TryGetValue(readId, out var asked) && asked.Receipt
+                        && Long(e, "question_at") == asked.At && Long(e, "answer_at") is { } answerAt:
+                        // Match the exact answer below. The two sides' clocks can differ, so don't compare event times.
+                        receipts[readId] = answerAt;
                         break;
                     case "question-cancelled" when Str(e, "id") is { } cancelledId
                         && questions.TryGetValue(cancelledId, out var pending)
@@ -139,7 +158,8 @@ public static class TabChannel
         var answered = new List<AnsweredQuestion>();
         foreach (var q in questions.Values)
         {
-            if (answer?.Invoke(q.Id) is { } a && a.QuestionAt == q.At) answered.Add(new AnsweredQuestion(q, a));
+            if (answer?.Invoke(q.Id) is { } a && a.Id == q.Id && a.QuestionAt == q.At)
+                answered.Add(new AnsweredQuestion(q, a) { Read = receipts.TryGetValue(q.Id, out var ack) && ack == a.At });
             else if (nowMs is null || q.ExpiresAt is null || nowMs < q.ExpiresAt) open.Add(q);
         }
         return new TabChannelState(status, open, answered, noticeRead, noticeReadAt);

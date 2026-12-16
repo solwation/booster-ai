@@ -1885,13 +1885,18 @@ for line in sys.stdin:
     /// Answers the open question <paramref name="questionId"/> of tab <paramref name="id"/> (#247): once, atomically
     /// (TabChannel.WriteAnswer). A question that is not open since the latest cli-start is unknown or already answered.
     /// </summary>
-    public AnswerResult Answer(string id, string questionId, string text)
+    public AnswerResult Answer(string id, string questionId, string text) => Answer(id, questionId, text, null, out _);
+
+    internal AnswerResult Answer(string id, string questionId, string text, long? questionAt, out long answerAt)
     {
+        answerAt = 0;
         var state = ReadChannel(id);
         if (state.Answered.Any(a => a.Question.Id == questionId)) return AnswerResult.AlreadyAnswered;
-        if (state.Open.FirstOrDefault(q => q.Id == questionId) is not { } question) return AnswerResult.UnknownQuestion;
-        return TabChannel.WriteAnswer(Path.Combine(Directory, TabChannel.AnswersDirectory(id)), question, text,
-            DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+        // An id can be reused between the last poll and the click. A stale panel cannot answer its replacement.
+        if (state.Open.FirstOrDefault(q => q.Id == questionId) is not { } question
+            || questionAt is { } expected && question.At != expected) return AnswerResult.UnknownQuestion;
+        answerAt = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        return TabChannel.WriteAnswer(Path.Combine(Directory, TabChannel.AnswersDirectory(id)), question, text, answerAt);
     }
 
     /// <summary>

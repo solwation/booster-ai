@@ -1,5 +1,9 @@
 using System.Text.Json;
+using Avalonia.Controls;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
 using BoosterAI;
+using BoosterAI.Tests;
 using Xunit;
 
 /// <summary>The tab status channel in the main window (#249): status line, question badge, answers once, stale questions, notifications.</summary>
@@ -175,6 +179,9 @@ public sealed class TabChannelUiTests : IDisposable
         Assert.False(project.HasQuestionBadge);
         Assert.Empty(project.GroupQuestions);
         Assert.Contains("Atlas-api", vm.Status);
+        Assert.Equal(Loc.Get("question.receipt.saved"), Assert.Single(vm.AnswerReceipts).Message);
+        vm.AdvanceAnswerReceipts(Environment.TickCount64 + 4000);
+        Assert.Empty(vm.AnswerReceipts);
 
         // A second click, Enter or another answer does not write again.
         Assert.Null(option.Choose());
@@ -185,6 +192,86 @@ public sealed class TabChannelUiTests : IDisposable
         Poll(vm, session, sub);
         Assert.False(sub.HasQuestionBadge);
     }
+
+    private static string WithReceipt(string id, long at) =>
+        JsonSerializer.Serialize(new { v = 1, at, kind = "question", id, text = "Continue?", receipt = true }) + "\n";
+
+    private static string Receipt(TabAnswer a) =>
+        JsonSerializer.Serialize(new { v = 1, at = Now, kind = "answer-read", id = a.Id, question_at = a.QuestionAt, answer_at = a.At }) + "\n";
+
+    [Fact]
+    public void ReadReceiptMatchesBothTimestampsAndDoesNotConfirmAnotherReply()
+    {
+        var (vm, _, sub, session) = Setup();
+        var at = Now - 1000;
+        Write(session, sub, WithReceipt("q", at) + WithReceipt("r", at));
+        Poll(vm, session, sub);
+        foreach (var q in sub.GroupQuestions.ToArray()) Assert.Equal(AnswerResult.Answered, q.Answer("yes"));
+        Assert.Equal(2, vm.AnswerReceipts.Count);
+        var a = TabChannel.ReadAnswer(AnswerFile(session, sub, "q"))!;
+        Write(session, sub, Receipt(a with { QuestionAt = at - 1 }) + Receipt(a with { At = a.At - 1 }));
+        Poll(vm, session, sub);
+        Assert.All(vm.AnswerReceipts, r => Assert.Equal(Loc.Get("question.receipt.waiting"), r.Message));
+        Write(session, sub, Receipt(a));
+        Poll(vm, session, sub);
+        Assert.True(vm.AnswerReceipts[0].Read);
+        Assert.False(vm.AnswerReceipts[1].Read);
+
+        var later = Environment.TickCount64 + 7000;
+        vm.AdvanceAnswerReceipts(later);
+        Assert.True(Assert.Single(vm.AnswerReceipts).Unconfirmed);
+        vm.AdvanceAnswerReceipts(later + 4000);
+        Assert.Empty(vm.AnswerReceipts);
+        Poll(vm, session, sub);
+        Assert.Empty(vm.AnswerReceipts);
+    }
+
+    [Fact]
+    public void AnOldPanelCannotAnswerAReplacementQuestionWithTheSameId()
+    {
+        var (vm, _, sub, session) = Setup();
+        var at = Now - 1000;
+        Write(session, sub, WithReceipt("q", at));
+        Poll(vm, session, sub);
+        var old = Assert.Single(sub.GroupQuestions);
+        Write(session, sub, WithReceipt("q", at + 1));
+        Assert.Equal(AnswerResult.UnknownQuestion, old.Answer("yes"));
+        Assert.False(File.Exists(AnswerFile(session, sub, "q")));
+        Assert.Empty(vm.AnswerReceipts);
+        Assert.Equal(at + 1, Assert.Single(sub.GroupQuestions).Question.At);
+    }
+
+    [Fact]
+    public void TheReceiptShowsOverEitherPageWithoutTakingTheKeyboard() => UiSession.Run(() =>
+    {
+        var (vm, _, sub, session) = Setup(notifications: false);
+        var window = new MainWindow(vm);
+        window.Show();
+        try
+        {
+            var receipts = window.FindControl<ItemsControl>("Receipts")!;
+            void Check(string key)
+            {
+                Dispatcher.UIThread.RunJobs();
+                window.UpdateLayout();
+                Assert.False(receipts.IsHitTestVisible);
+                Assert.Contains(receipts.GetVisualDescendants().OfType<TextBlock>(),
+                    t => t.Text == Loc.Get(key) && t.IsEffectivelyVisible && t.Bounds.Width > 0);
+            }
+            Write(session, sub, WithReceipt("q", Now - 1000));
+            Poll(vm, session, sub);
+            Assert.Equal(AnswerResult.Answered, Assert.Single(sub.GroupQuestions).Answer("yes"));
+            Check("question.receipt.waiting");
+            window.OpenTerminalView(sub);
+            Check("question.receipt.waiting");
+            var focus = window.FocusManager!.GetFocusedElement();
+            Write(session, sub, Receipt(TabChannel.ReadAnswer(AnswerFile(session, sub, "q"))!));
+            Poll(vm, session, sub);
+            Check("question.receipt.read");
+            Assert.Same(focus, window.FocusManager.GetFocusedElement());
+        }
+        finally { window.Close(); }
+    });
 
     [Fact]
     public void FreeTextIsSentOnceAndRejectedWhenEmpty()

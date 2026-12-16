@@ -420,6 +420,7 @@ public sealed partial class MainViewModel
     {
         row.SetChannel(state);
         if (!_cfg.TabStatusChannel || row.TrackId is not { } id) return;
+        foreach (var receipt in AnswerReceipts) receipt.Observe(row, Environment.TickCount64);
         var key = (row.Session?.Directory ?? "") + "/" + id;
         NotifyStatusText(row, key, state.Status);
         foreach (var question in row.OwnQuestions)
@@ -457,11 +458,16 @@ public sealed partial class MainViewModel
         var tab = question.Tab;
         if (tab.Session is not { } session || tab.TrackId is not { } id) return AnswerResult.Failed;
         AnswerResult result;
-        try { result = session.Answer(id, question.Question.Id, text); }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { result = AnswerResult.Failed; }
+        long answerAt;
+        try { result = session.Answer(id, question.Question.Id, text, question.Question.At, out answerAt); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return AnswerResult.Failed; }
         if (result is AnswerResult.Answered or AnswerResult.AlreadyAnswered or AnswerResult.UnknownQuestion)
             tab.SetChannel(session.ReadChannel(id));
-        if (result == AnswerResult.Answered) ShowStatus(Loc.Format("question.result.sent", tab.Name.Trim(), OneLine(text)));
+        if (result == AnswerResult.Answered)
+        {
+            ShowStatus(Loc.Format("question.result.sent", tab.Name.Trim(), OneLine(text)));
+            AnswerSaved(tab, question.Question, answerAt);
+        }
         return result;
     }
 
@@ -493,7 +499,7 @@ public sealed partial class MainViewModel
         {
             ["v"] = 1, ["at"] = at, ["kind"] = "question", ["id"] = id, ["text"] = text,
             ["options"] = new JsonArray(options.Select(option => (JsonNode?)option).ToArray()),
-            ["free"] = free,
+            ["free"] = free, ["receipt"] = true,
         }.ToJsonString() + "\n";
         (TabState State, Activity Activity, string Events)[] samples =
         [
@@ -527,16 +533,20 @@ public sealed partial class MainViewModel
         }
         if (questionRow?.OwnQuestions.FirstOrDefault() is { } question)
         {
-            if (stage == "answered") question.Options[^1].Choose();
-            if (stage == "cancelled")
+            if (stage is "answered" or "cancelled")
             {
-                var withdrawn = new JsonObject
+                var response = new JsonObject
                 {
-                    ["v"] = 1, ["at"] = Ago(0), ["kind"] = "question-cancelled",
+                    ["v"] = 1, ["at"] = Ago(0), ["kind"] = stage == "answered" ? "answer-read" : "question-cancelled",
                     ["id"] = question.Question.Id, ["question_at"] = question.Question.At,
-                }.ToJsonString() + "\n";
+                };
+                if (stage == "answered")
+                {
+                    question.Options[^1].Choose();
+                    response["answer_at"] = questionRow.Channel.Answered.Single().Answer.At;
+                }
                 var track = questionRow.TrackId!;
-                File.AppendAllText(Path.Combine(session.Directory, TabChannel.EventsFile(track)), withdrawn);
+                File.AppendAllText(Path.Combine(session.Directory, TabChannel.EventsFile(track)), response.ToJsonString() + "\n");
                 UpdateChannel(questionRow, session.ReadChannel(track));
             }
         }
