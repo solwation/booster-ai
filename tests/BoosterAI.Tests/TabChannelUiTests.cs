@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
@@ -255,8 +256,8 @@ public sealed class TabChannelUiTests : IDisposable
                 Dispatcher.UIThread.RunJobs();
                 window.UpdateLayout();
                 Assert.False(receipts.IsHitTestVisible);
-                Assert.Contains(receipts.GetVisualDescendants().OfType<TextBlock>(),
-                    t => t.Text == Loc.Get(key) && t.IsEffectivelyVisible && t.Bounds.Width > 0);
+                Assert.Contains(receipts.GetVisualDescendants().OfType<ShimmerText>(),
+                    t => t.SweepOnChange && t.Text == Loc.Get(key) && t.IsEffectivelyVisible && t.Bounds.Width > 0);
             }
             Write(session, sub, WithReceipt("q", Now - 1000));
             Poll(vm, session, sub);
@@ -269,6 +270,145 @@ public sealed class TabChannelUiTests : IDisposable
             Poll(vm, session, sub);
             Check("question.receipt.read");
             Assert.Same(focus, window.FocusManager.GetFocusedElement());
+        }
+        finally { window.Close(); }
+    });
+
+    [Fact]
+    public void OnlyNewStatusInTheOpenTerminalSweepsAndTheHeaderRemainsAfterExpiry() => UiSession.Run(() =>
+    {
+        var (vm, _, sub, session) = Setup(notifications: false);
+        var now = DateTimeOffset.UtcNow;
+        vm.Clock = () => now;
+        var window = new MainWindow(vm);
+        window.Show();
+        try
+        {
+            var notice = window.FindControl<Border>("StatusNotice")!;
+            void Report(long at, string text)
+            {
+                Write(session, sub, Status(at, "working", text));
+                Poll(vm, session, sub);
+            }
+            Report(now.ToUnixTimeMilliseconds() - 2000, "Outside");
+            window.OpenTerminalView(sub);
+            Assert.False(notice.IsVisible);
+            Report(now.ToUnixTimeMilliseconds() - 1000, "Before the view opened");
+            Assert.False(notice.IsVisible);
+            Report(now.ToUnixTimeMilliseconds(), "Running tests");
+            Assert.True(notice.IsVisible);
+            Assert.Equal(sub.AgentStatusText, window.FindControl<ShimmerText>("StatusMessage")!.Text);
+            vm.AdvanceAnswerReceipts(Environment.TickCount64 + 4000);
+            Assert.False(notice.IsVisible);
+            Assert.True(sub.ShowTerminalStatus);
+            Poll(vm, session, sub);
+            now = now.AddSeconds(1);
+            Report(now.ToUnixTimeMilliseconds(), "Running tests");
+            Assert.False(notice.IsVisible);
+            vm.SetMainWindowFocused(true);
+            now += TabViewModel.StatusSeenHideAfter;
+            Poll(vm, session, sub);
+            Assert.False(sub.ShowTerminalStatus);
+            Report(now.ToUnixTimeMilliseconds(), "Packaging");
+            Assert.True(notice.IsVisible);
+            window.CloseTerminalView();
+            Assert.False(notice.IsVisible);
+            window.OpenTerminalView(sub);
+            Poll(vm, session, sub);
+            Assert.False(notice.IsVisible);
+        }
+        finally { window.Close(); }
+    });
+
+    [Fact]
+    public void OnlyTheLatestFreshStatusCanFollowReceiptsAndHiddenPanesNeverReplay() => UiSession.Run(() =>
+    {
+        var (vm, project, sub, session) = Setup(notifications: false);
+        var now = DateTimeOffset.UtcNow;
+        vm.Clock = () => now;
+        project.LaunchedAs = project.ToConfig(forLaunch: true);
+        project.Session = session;
+        project.Track = session.NewTrack(statusChannel: true);
+        project.SetState(TabState.Running, null, activity: Activity.Working);
+        vm.SetSampleTerminalLayout("split-h");
+        var window = new MainWindow(vm) { Width = 1600, Height = 920 };
+        window.Show();
+        try
+        {
+            window.OpenTerminalView(project);
+            var view = window.TerminalViewControl;
+            Assert.Equal(2, view.PaneViews.Count);
+            var notice = window.FindControl<Border>("StatusNotice")!;
+            void Report(TabViewModel tab, string text, long offset = 0)
+            {
+                now = now.AddMilliseconds(10);
+                Write(session, tab, Status(now.ToUnixTimeMilliseconds() + offset, "working", text));
+                Poll(vm, session, tab);
+            }
+            void Answer(string id)
+            {
+                Write(session, sub, Question(Now - 1000, id, "Continue?", [], true));
+                Poll(vm, session, sub);
+                Assert.Equal(AnswerResult.Answered, Assert.Single(sub.GroupQuestions).Answer("yes"));
+                Assert.False(notice.IsVisible);
+            }
+            Report(project, "Building");
+            Assert.True(notice.IsVisible);
+            Answer("q1");
+            Report(project, "Testing");
+            Report(sub, "Packaging");
+            Report(project, "Late older report", -15);
+            Assert.False(notice.IsVisible);
+            vm.AdvanceAnswerReceipts(Environment.TickCount64 + 4000);
+            Assert.True(notice.IsVisible);
+            Assert.Equal(sub.Name, window.FindControl<TextBlock>("StatusSource")!.Text);
+            Assert.Equal(sub.AgentStatusText, window.FindControl<ShimmerText>("StatusMessage")!.Text);
+            view.ToggleMaximizedPane();
+            Assert.False(notice.IsVisible);
+            Report(sub, "Hidden");
+            view.RestoreMaximizedPane();
+            Poll(vm, session, sub);
+            Assert.False(notice.IsVisible);
+            Answer("q2");
+            Report(sub, "Too late");
+            now = now.AddSeconds(20);
+            vm.AdvanceAnswerReceipts(Environment.TickCount64 + 4000);
+            Assert.False(notice.IsVisible);
+        }
+        finally { window.Close(); }
+    });
+
+    [Fact]
+    public void ThreeReceiptsFitAboveTheHeaderAndTheHintAtMinimumWidth() => UiSession.Run(() =>
+    {
+        var (vm, _, sub, session) = Setup(notifications: false);
+        var window = new MainWindow(vm) { Width = 900, Height = 600 };
+        window.Show();
+        try
+        {
+            sub.Name = "A very long project name that needs an ellipsis";
+            window.OpenTerminalView(sub);
+            window.ShowSampleHint(null);
+            var at = Now - 1000;
+            Write(session, sub, WithReceipt("q1", at) + WithReceipt("q2", at) + WithReceipt("q3", at));
+            Poll(vm, session, sub);
+            foreach (var question in sub.GroupQuestions.ToArray()) Assert.Equal(AnswerResult.Answered, question.Answer("yes"));
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+            var receipts = window.FindControl<ItemsControl>("Receipts")!;
+            var messages = receipts.GetVisualDescendants().OfType<ShimmerText>().ToList();
+            Assert.Equal(3, messages.Count);
+            Rect Bounds(Control c) => new(c.TranslatePoint(default, window)!.Value, c.Bounds.Size);
+            var zoom = Bounds(window.TerminalViewControl.FindControl<StackPanel>("TerminalZoomControl")!);
+            var hint = Bounds(Assert.IsType<ShimmerText>(window.HintText));
+            foreach (var message in messages)
+            {
+                var bounds = Bounds(message);
+                Assert.Equal(Loc.Get("question.receipt.waiting.short"), message.Text);
+                Assert.DoesNotContain(message.TextLayout.TextLines, l => l.HasCollapsed);
+                Assert.True(bounds.Width > 100 && bounds.Left >= 0 && bounds.Right <= window.Bounds.Width);
+                Assert.True(bounds.Top >= 0 && bounds.Bottom <= zoom.Top && bounds.Bottom <= hint.Top, $"Receipt {bounds}, zoom {zoom}, hint {hint}");
+            }
         }
         finally { window.Close(); }
     });

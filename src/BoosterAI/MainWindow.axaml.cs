@@ -109,6 +109,7 @@ public partial class MainWindow : ZoomableWindow
         SetUpTerminalView();
         SetUpVoice();
         SetUpHints();
+        SetUpChannelNotices();
         SetUpFullScreen();
         SetUpSystemUpdateWindow();
         SetUpBoostCard();

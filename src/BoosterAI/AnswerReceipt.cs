@@ -28,13 +28,17 @@ public sealed class AnswerReceipt : Observable
     public string Name { get; }
     public bool Read => _state == State.Read;
     public bool Unconfirmed => _state == State.Unconfirmed;
-    public string Message => Loc.Get(_state switch
+    private string MessageKey => _state switch
     {
         State.Waiting => "question.receipt.waiting",
         State.Read => "question.receipt.read",
         State.Unconfirmed => "question.receipt.unconfirmed",
         _ => "question.receipt.saved",
-    });
+    };
+
+    public string Message => Loc.Get(MessageKey);
+    public string DisplayMessage => _tab.Owner.AnswerReceipts.Count > 1 ? Loc.Get(MessageKey + ".short") : Message;
+    internal void RefreshLength() => Raise(nameof(DisplayMessage));
 
     internal void Observe(TabViewModel tab, long now)
     {
@@ -58,12 +62,15 @@ public sealed class AnswerReceipt : Observable
         Raise(nameof(Read));
         Raise(nameof(Unconfirmed));
         Raise(nameof(Message));
+        Raise(nameof(DisplayMessage));
     }
 }
 
 public sealed partial class MainViewModel
 {
     public ObservableCollection<AnswerReceipt> AnswerReceipts { get; } = [];
+
+    internal event Action<long>? ChannelNoticeTick;
 
     private void AnswerSaved(TabViewModel tab, TabQuestion question, long answerAt)
     {
@@ -72,12 +79,16 @@ public sealed partial class MainViewModel
         receipt.Observe(tab, now); // It may already have been read between writing and refreshing the channel.
         if (AnswerReceipts.Count >= 3) AnswerReceipts.RemoveAt(0);
         AnswerReceipts.Add(receipt);
+        if (AnswerReceipts.Count == 2) AnswerReceipts[0].RefreshLength();
     }
 
     /// <summary>Use the existing two-second tick even when a poll stalls or the tab has closed.</summary>
     internal void AdvanceAnswerReceipts(long now)
     {
+        ChannelNoticeTick?.Invoke(now);
+        var multiple = AnswerReceipts.Count > 1;
         for (var i = AnswerReceipts.Count - 1; i >= 0; i--)
             if (AnswerReceipts[i].Expired(now)) AnswerReceipts.RemoveAt(i);
+        if (multiple && AnswerReceipts.Count == 1) AnswerReceipts[0].RefreshLength();
     }
 }

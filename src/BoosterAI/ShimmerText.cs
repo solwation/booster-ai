@@ -3,6 +3,7 @@ using Avalonia.Animation;
 using Avalonia.Controls;
 using Avalonia.Media;
 using Avalonia.Styling;
+using Avalonia.VisualTree;
 
 namespace BoosterAI;
 
@@ -22,11 +23,26 @@ public sealed class ShimmerText : TextBlock
 
     private CancellationTokenSource? _sweep;
 
+    /// <summary>For data-bound receipts, sweep once on arrival and again when the acknowledgement changes.</summary>
+    public bool SweepOnChange { get; set; }
+
+    private void SweepIfRequested()
+    {
+        if (SweepOnChange && !string.IsNullOrEmpty(Text) && TabViewModel.SpinAnimates) Sweep();
+    }
+
+    protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnAttachedToVisualTree(e);
+        SweepIfRequested();
+    }
+
     protected override Type StyleKeyOverride => typeof(TextBlock);
 
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
         base.OnPropertyChanged(change);
+        if (change.Property == TextProperty && this.IsAttachedToVisualTree()) SweepIfRequested();
         if (change.Property != PhaseProperty) return;
         if (Phase < 0) ClearValue(ForegroundProperty);
         else SetCurrentValue(ForegroundProperty, BandAt(Phase));

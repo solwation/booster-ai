@@ -8,7 +8,7 @@ using Avalonia.Threading;
 namespace BoosterAI;
 
 /// <summary>
-/// <c>--screenshot file.png [--window main|local-model|local-models|close|settings|install|import|restart|remove-project|close-tab|exit|alias|wsl-shutdown|wsl-restart|maintenance-restart|limit-reset|switch|handoff|resume|switch-unknown|auto-switch|memory-reclaim|agent-yolo|wsl|unsaved|setup|releases|voice|uninstall] [--theme light|dark] [--config file.json] [--fake-wsl-update offer|updating|failed|done] [--fake-system-update-window confirm|run] [--fake-update [manual:]0.3.0] [--fake-update-phase downloading|unknown-size|stalled|installing|restarting|failed|network|done|not-applied] [--fake-status [error:]text] [--fake-denied] [--fake-changed] [--fake-restartable N] [--fake-peek [N]] [--fake-peek-usage] [--fake-peek-pinned] [--fake-show-unknown] [--fake-setup [cli|wsl|alias]] [--fake-long-status] [--check-clipping] [--fake-agent-list [N]] [--fake-command-list [N]] [--fake-open-list N] [--fake-new-subtab] [--fake-row-menu [N]] [--fake-rename [N]] [--fake-memory-reclaim gradual|dropcache|disabled|other|old|unknown] [--fake-limits] [--read-limits] [--fake-limit-change [seconds]] [--fake-quota] [--fake-dots] [--fake-resources] [--fake-boost] [--fake-channel status|question|answered|cancelled|stale-status] [--fake-save-notice] [--fake-credits [reset]] [--fake-balance] [--fake-approval] [--fake-focus] [--fake-restarting] [--fake-wsl-down] [--fake-usage-history] [--fake-usage-today] [--fake-usage-view [N]] [--fake-resource-history [linux|wsl|unknown]] [--fake-account-statistics [claude|codex|agy|empty|quota]] [--fake-period-today] [--fake-token-bars] [--fake-chart-hover F] [--fake-terminal-switch] [--fake-paste-notice] [--fake-agent-menu] [--fake-context waiting|question|confirm] [--fake-terminal-layout id] [--fake-auto-layout id] [--fake-layout-menu] [--fake-more-menu [N]] [--fake-turned-off [N]] [--fake-pane-usage [N|quota]] [--fake-shortcuts] [--fake-ctrl-links] [--fake-fullscreen] [--fake-titlebar] [--fake-thumbnail [N]] [--fake-thumbnail-state starting|empty|nomirror] [--anim-time ms]</c>:
+/// <c>--screenshot file.png [--window main|local-model|local-models|close|settings|install|import|restart|remove-project|close-tab|exit|alias|wsl-shutdown|wsl-restart|maintenance-restart|limit-reset|switch|handoff|resume|switch-unknown|auto-switch|memory-reclaim|agent-yolo|wsl|unsaved|setup|releases|voice|uninstall] [--theme light|dark] [--config file.json] [--fake-wsl-update offer|updating|failed|done] [--fake-system-update-window confirm|run] [--fake-update [manual:]0.3.0] [--fake-update-phase downloading|unknown-size|stalled|installing|restarting|failed|network|done|not-applied] [--fake-status [error:]text] [--fake-denied] [--fake-changed] [--fake-restartable N] [--fake-peek [N]] [--fake-peek-usage] [--fake-peek-pinned] [--fake-show-unknown] [--fake-setup [cli|wsl|alias]] [--fake-long-status] [--check-clipping] [--fake-agent-list [N]] [--fake-command-list [N]] [--fake-open-list N] [--fake-new-subtab] [--fake-row-menu [N]] [--fake-rename [N]] [--fake-memory-reclaim gradual|dropcache|disabled|other|old|unknown] [--fake-limits] [--read-limits] [--fake-limit-change [seconds]] [--fake-quota] [--fake-dots] [--fake-resources] [--fake-boost] [--fake-channel status|question|answered|cancelled|stale-status|new-status|receipt] [--fake-save-notice] [--fake-credits [reset]] [--fake-balance] [--fake-approval] [--fake-focus] [--fake-restarting] [--fake-wsl-down] [--fake-usage-history] [--fake-usage-today] [--fake-usage-view [N]] [--fake-resource-history [linux|wsl|unknown]] [--fake-account-statistics [claude|codex|agy|empty|quota]] [--fake-period-today] [--fake-token-bars] [--fake-chart-hover F] [--fake-terminal-switch] [--fake-paste-notice] [--fake-agent-menu] [--fake-context waiting|question|confirm] [--fake-terminal-layout id] [--fake-auto-layout id] [--fake-layout-menu] [--fake-more-menu [N]] [--fake-turned-off [N]] [--fake-pane-usage [N|quota]] [--fake-shortcuts] [--fake-ctrl-links] [--fake-fullscreen] [--fake-titlebar] [--fake-thumbnail [N]] [--fake-thumbnail-state starting|empty|nomirror] [--anim-time ms]</c>:
 /// renders a window with Avalonia's headless Skia platform. Nothing is shown on the desktop and no
 /// focus changes. The window frame (title bar) is not drawn; only the client area.
 /// </summary>
@@ -56,7 +56,7 @@ internal static class Screenshot
             !args.Contains("--fake-row-menu") ? null : int.TryParse(Value(args, "--fake-row-menu"), out var menu) ? menu : -1,
             args.Contains("--fake-limits"), args.Contains("--fake-quota"), args.Contains("--fake-dots"), args.Contains("--fake-limit-change"),
             !args.Contains("--fake-channel") ? args.Contains("--fake-save-notice") ? "status" : null
-                : Value(args, "--fake-channel") is "question" or "answered" or "cancelled" or "stale-status" ? Value(args, "--fake-channel") : "status",
+                : Value(args, "--fake-channel") is "question" or "answered" or "cancelled" or "stale-status" or "new-status" or "receipt" ? Value(args, "--fake-channel") : "status",
             !args.Contains("--fake-rename") ? null : int.TryParse(Value(args, "--fake-rename"), out var rename) ? rename : 0,
             args.Contains("--fake-save-notice"),
             !args.Contains("--fake-credits") ? null : Value(args, "--fake-credits") == "reset" ? "reset" : "",
@@ -496,7 +496,10 @@ internal static class Screenshot
         // describe their tabs (stale-status, #288). A closed tab's question is removed as stale (#328), so it shows no badge.
         string? channelRoot = null;
         TabViewModel? questionRow = null;
-        if (o.FakeChannel is { } channel) (channelRoot, questionRow) = vm.ShowSampleChannel(channel);
+        if (o.FakeChannel is { } channel) (channelRoot, questionRow) = vm.ShowSampleChannel(channel switch
+        {
+            "new-status" => "status", "receipt" => "answered", _ => channel,
+        });
         // --fake-save-notice (#275, implies --fake-channel status): codex's 5 h window falls to 0.8 % left; the running codex tabs get
         // the save notice through the real path, and the first one's agent has read it.
         if (o.FakeSaveNotice) vm.ShowSampleSaveNotice();
@@ -560,6 +563,12 @@ internal static class Screenshot
                 var variant = 0;
                 var sampleLoading = which is "loading" or "starting" ? "starting" : which is "restarting" or "updating" ? which : null;
                 termWindow.OpenTerminalView(termTab, t => TerminalViewModel.Sample(t, noMirror: which == "nomirror", recordedBytes, sampleVariant: variant++, cols: sampleCols, loading: sampleLoading));
+                if (o.FakeChannel == "new-status")
+                {
+                    var message = Loc.Language == "sv" ? "Kör integrationstesterna (steg 3 av 5)" : "Running integration tests (step 3 of 5)";
+                    var status = new AgentStatus(AgentState.Working, message, vm.Clock().ToUnixTimeMilliseconds());
+                    termTab.SetChannel(termTab.Channel with { Status = status });
+                }
                 if (which == "shell") termWindow.ShowPaneShell(0, PaneShellSession.Choices[0], sample: true);
                 if (Value(termArgs, "--fake-auto-layout") is { } autoLayout) termWindow.ShowSampleAutoLayout(autoLayout);
                 // --fake-maximized [N] (#532): pane N (default the focused one) of the multi-pane layout is maximized.
@@ -608,6 +617,14 @@ internal static class Screenshot
         if (Environment.GetCommandLineArgs() is var hintArgs && hintArgs.Contains("--fake-hint") && window is MainWindow hintWindow)
             hintWindow.ShowSampleHint(Value(hintArgs, "--fake-hint"), double.TryParse(Value(hintArgs, "--fake-hint-phase"), System.Globalization.NumberStyles.Float,
                 System.Globalization.CultureInfo.InvariantCulture, out var hintPhase) ? hintPhase : 0.5);
+        // #604: freeze one pass of the attention effect without changing the existing channel samples.
+        if (o.FakeChannel is "new-status" or "receipt" && window is MainWindow notices)
+        {
+            notices.UpdateLayout();
+            notices.FindControl<ShimmerText>("StatusMessage")!.Phase = 0.5;
+            foreach (var line in notices.FindControl<ItemsControl>("Receipts")!.GetVisualDescendants().OfType<ShimmerText>())
+                line.Phase = 0.5;
+        }
         if (thumbTab is not null)
             foreach (var hotRow in window.GetVisualDescendants().OfType<Border>().Where(b => b.Classes.Contains("row") && b.DataContext == thumbTab))
                 hotRow.Classes.Add("hot");

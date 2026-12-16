@@ -39,10 +39,10 @@ public sealed partial class TabViewModel
         if (changed)
             foreach (var removed in _questions.Except(open)) removed.Retire();
         _questions = open;
+        UpdateStatusSeen(); // Clear the previous status's expiry before announcing its replacement.
         if (statusChanged) RaiseAgentStatus();
         if (noticeChanged && SaveNotice is not null) RaiseStatusTexts();
         if (changed) RaiseQuestions();
-        UpdateStatusSeen();
         RaiseStatusStale();
     }
 

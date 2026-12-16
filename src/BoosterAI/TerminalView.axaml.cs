@@ -121,6 +121,7 @@ public partial class TerminalView : UserControl
     internal event Action<Size>? ViewSizeChanged;
     /// <summary>#532: the maximized pane went back to its place by the cross, the menu or the shortcut: the owner catches up with a window resize.</summary>
     internal event Action? PaneRestored;
+    internal event Action? VisiblePanesChanged;
     /// <summary>#482: a pane header's status dot or usage meters asked for the usage detail page (tab, button, activation, resource history).</summary>
     internal event Action<TabViewModel, StatusPeekButton, NavigationMethod, bool>? UsageRequested;
 
@@ -174,6 +175,7 @@ public partial class TerminalView : UserControl
             CloseShortcuts();
             DataContext = null;
             ClearPaneViews();
+            VisiblePanesChanged?.Invoke();
             UpdateLayoutHeader();
             return;
         }
@@ -185,7 +187,6 @@ public partial class TerminalView : UserControl
         // #438: 1-pane mode is a 1×1 grid with one TerminalPaneView, so it has the same pane header as a multi-pane layout.
         var single = !effective.IsMulti;
         EnsurePaneGrid(effective);
-        ApplyMaximized();
         for (var i = 0; i < _paneViews.Count; i++)
         {
             var m = i < models.Count ? models[i] : null;
@@ -194,6 +195,7 @@ public partial class TerminalView : UserControl
             _paneViews[i].Show(m, tabs, single ? null : inactiveTabs);
             _paneViews[i].IsPaneFocused = i == _focusedPaneIndex;
         }
+        ApplyMaximized();
         DataContext = _focusedPaneIndex < models.Count ? models[_focusedPaneIndex] : null;
         UpdateLayoutHeader();
         if (IsShortcutsOpen) ShortcutsList.ItemsSource = BuildShortcutRows();
@@ -217,6 +219,7 @@ public partial class TerminalView : UserControl
         if (old is not null && !_paneViews.Any(p => ReferenceEquals(p.Model, old))) UntrackInput(old);
         TrackInput(model);
         if (index == _focusedPaneIndex) DataContext = model;
+        VisiblePanesChanged?.Invoke();
     }
 
     /// <summary>Moves active pane focus to <paramref name="index"/> in multi-pane mode without changing tabs.</summary>
@@ -276,6 +279,7 @@ public partial class TerminalView : UserControl
             pane.IsMaximized = maximized;
             pane.IsVisible = maximized || !_maximized;
         }
+        VisiblePanesChanged?.Invoke();
     }
 
     private void UpdateLayoutHeader()
