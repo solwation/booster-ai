@@ -981,7 +981,7 @@ public sealed class TerminalViewLayoutTests : IDisposable
                 var visibleFocusedPane = view.FocusedPaneIndex;
                 var visibleTabs = window.TerminalPaneModels.Select(m => m?.Tab?.Name).ToArray();
                 var inPane1Question = window.FocusManager?.GetFocusedElement() is Visual v1
-                    && view.PaneViews[1].FindControl<QuestionPanelView>("Questions")!.IsVisualAncestorOf(v1);
+                    && view.FindControl<QuestionPanelView>("Questions")!.IsVisualAncestorOf(v1);
 
                 // Newer question on Cirrus (not currently visible in either pane) -> switches focused pane (1) to Cirrus and focuses its question.
                 File.AppendAllText(Path.Combine(session.Directory, TabChannel.EventsFile(vm.Tabs[2].TrackId!)),
@@ -991,7 +991,7 @@ public sealed class TerminalViewLayoutTests : IDisposable
                 Settle(window);
                 var switchedTabs = window.TerminalPaneModels.Select(m => m?.Tab?.Name).ToArray();
                 var inCirrusQuestion = window.FocusManager?.GetFocusedElement() is Visual v2
-                    && view.PaneViews[1].FindControl<QuestionPanelView>("Questions")!.IsVisualAncestorOf(v2);
+                    && view.FindControl<QuestionPanelView>("Questions")!.IsVisualAncestorOf(v2);
 
                 return (visibleFocusedPane, visibleTabs, inPane1Question, switchedTabs, inCirrusQuestion);
             }

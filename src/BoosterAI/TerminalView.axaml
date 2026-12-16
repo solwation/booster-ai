@@ -1,7 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:local="using:BoosterAI"
-             x:Class="BoosterAI.TerminalView" x:DataType="local:TerminalViewModel">
+             ClipToBounds="False" x:Class="BoosterAI.TerminalView" x:DataType="local:TerminalViewModel">
   <!-- The embedded terminal view (#367, #399): replaces the main page's content in the main window, like the usage detail view, and
        shows one tab (1-pane default) or multiple running tabs side by side in a multi-pane grid, live from each tab's mirror (#366).
        Every key goes to the focused terminal except the view's own shortcuts: in 1-pane mode Ctrl+PgUp/PgDn and Ctrl+(Shift+)Tab switch
@@ -163,5 +163,26 @@
 
     <!-- Terminal panes (#399, #438): 8 px spacing between panes; 1-pane mode is a 1×1 grid with one TerminalPaneView. -->
     <Grid x:Name="PaneGrid" Grid.Row="1" ColumnSpacing="8" RowSpacing="8" />
+
+    <!-- One question surface across all panes. The scroll area follows window size and zoom. -->
+    <Grid x:Name="QuestionLayer" Grid.RowSpan="2" Margin="-28,-22,-28,-20" IsVisible="False"
+          KeyboardNavigation.TabNavigation="Cycle">
+      <Border Background="{DynamicResource ScrimBrush}" PointerPressed="OnDismissQuestion" />
+      <Border x:Name="QuestionCard" Classes="modal-card" MaxWidth="760" MaxHeight="780" VerticalAlignment="Center"
+              Margin="16" Padding="22,16,22,22" AutomationProperties.Name="{local:T question.title}">
+        <Grid RowDefinitions="Auto,*">
+          <Grid ColumnDefinitions="Auto,*,Auto" Margin="0,0,0,12">
+            <Border Classes="question-mark" VerticalAlignment="Center"><TextBlock Text="?" /></Border>
+            <TextBlock Grid.Column="1" Classes="subtitle" Text="{local:T question.title}"
+                       Margin="9,0" VerticalAlignment="Center" TextWrapping="Wrap" />
+            <Button Grid.Column="2" Classes="icon" Click="OnDismissQuestion" ToolTip.Tip="{local:T question.close}"
+                    AutomationProperties.Name="{local:T question.close}">
+              <Path Data="{StaticResource CloseIcon}" />
+            </Button>
+          </Grid>
+          <local:QuestionPanelView x:Name="Questions" Grid.Row="1" Embedded="True" />
+        </Grid>
+      </Border>
+    </Grid>
   </Grid>
 </UserControl>

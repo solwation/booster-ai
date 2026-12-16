@@ -6,38 +6,47 @@
        allows it. Stale questions (closed tab, or the agent stopped waiting) are removed by the tab itself (#328). The embedded
        terminal view (#386) shows it in place with the tab's own questions (Embedded: no popup shadow, the view's width). -->
   <Border x:Name="Surface" Classes="peek-surface">
-  <ScrollViewer x:Name="QuestionScroll" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+  <ScrollViewer x:Name="QuestionScroll" Focusable="True" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
     <ItemsControl x:Name="QuestionList" ItemsSource="{Binding GroupQuestions}" Width="430">
       <ItemsControl.ItemsPanel>
         <ItemsPanelTemplate><StackPanel Spacing="16" /></ItemsPanelTemplate>
       </ItemsControl.ItemsPanel>
       <ItemsControl.ItemTemplate>
         <DataTemplate x:DataType="local:QuestionViewModel">
-          <StackPanel Spacing="8" AutomationProperties.Name="{Binding PanelName}">
+          <StackPanel Spacing="12" Margin="3" AutomationProperties.Name="{Binding PanelName}">
             <Grid ColumnDefinitions="Auto,*">
-              <Border Classes="question-mark" VerticalAlignment="Center">
+              <Border Classes="question-mark" VerticalAlignment="Center" Margin="0,0,7,0">
                 <TextBlock Text="?" />
               </Border>
               <TextBlock Grid.Column="1" Classes="peek-header" Text="{Binding Header}" TextTrimming="CharacterEllipsis"
-                         VerticalAlignment="Center" Margin="7,0,0,0" />
+                         VerticalAlignment="Center" />
             </Grid>
-            <local:QuestionTextBlock TextWrapping="Wrap" />
+            <local:QuestionTextBlock TextWrapping="Wrap" FontSize="16" LineHeight="22" />
             <ItemsControl ItemsSource="{Binding Options}" IsVisible="{Binding HasOptions}">
               <ItemsControl.ItemsPanel>
-                <ItemsPanelTemplate><WrapPanel ItemSpacing="6" LineSpacing="6" /></ItemsPanelTemplate>
+                <ItemsPanelTemplate><StackPanel Spacing="6" /></ItemsPanelTemplate>
               </ItemsControl.ItemsPanel>
               <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="local:QuestionOption">
                   <Button Classes="question-option" Content="{Binding Text}" Click="OnOption" IsEnabled="{Binding CanAnswer}"
-                          AutomationProperties.Name="{Binding Name}" ToolTip.Tip="{Binding Text}" />
+                          AutomationProperties.Name="{Binding Name}">
+                    <Button.ContentTemplate>
+                      <DataTemplate x:DataType="x:String">
+                        <TextBlock Text="{Binding}" TextWrapping="Wrap" />
+                      </DataTemplate>
+                    </Button.ContentTemplate>
+                  </Button>
                 </DataTemplate>
               </ItemsControl.ItemTemplate>
             </ItemsControl>
-            <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding Free}">
+            <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" IsVisible="{Binding Free}">
               <TextBox Grid.Column="0" Text="{Binding FreeText}" Watermark="{local:T question.free.watermark}" IsEnabled="{Binding CanAnswer}"
-                       MaxLength="4000" KeyDown="OnFreeTextKeyDown" AutomationProperties.Name="{Binding FreeTextName}" />
+                       MaxLength="4000" AcceptsReturn="True" MaxHeight="132" TextWrapping="Wrap"
+                       ScrollViewer.VerticalScrollBarVisibility="Auto" AutomationProperties.Name="{Binding FreeTextName}" />
               <Button Grid.Column="1" Classes="primary" Content="{local:T question.send}" Click="OnSend" IsEnabled="{Binding CanSend}"
                       Margin="8,0,0,0" Padding="12,6" VerticalAlignment="Center" AutomationProperties.Name="{Binding SendName}" />
+              <TextBlock Grid.Row="1" Grid.ColumnSpan="2" Classes="caption muted" Margin="0,5,0,0" TextWrapping="Wrap"
+                         Text="{local:T question.free.hint}" />
             </Grid>
             <TextBlock Classes="caption error" Text="{Binding Message}" IsVisible="{Binding HasMessage}" TextWrapping="Wrap" />
           </StackPanel>

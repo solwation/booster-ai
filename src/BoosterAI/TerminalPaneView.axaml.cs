@@ -33,25 +33,15 @@ public partial class TerminalPaneView : UserControl
         SizeChanged += (_, e) => PaneFrame.Classes.Set("narrow", e.NewSize.Width > 0 && e.NewSize.Width < NarrowUsageCutoff);
         AddHandler(PointerPressedEvent, OnPanePointerPressed, RoutingStrategies.Tunnel);
         GotFocus += (_, _) => FocusRequested?.Invoke(this);
-        Questions.Answered += () => { QuestionButton.Flyout?.Hide(); Dispatcher.UIThread.Post(FocusTerminal); };
-        Questions.Emptied += () => { QuestionButton.Flyout?.Hide(); if (KeyboardInMessagesOrNowhere()) FocusTerminal(); };
-        Messages.AddHandler(KeyDownEvent, OnMessagesKey, RoutingStrategies.Tunnel);
         ZoomableWindow? OwnerWindow() => TopLevel.GetTopLevel(this) as ZoomableWindow;
         ZoomableWindow.ForwardZoomKeys(ContextQuestion, OwnerWindow);
-        ZoomableWindow.ForwardZoomKeys(Messages, OwnerWindow);
-        void ForwardF1(InputElement popupContent, Action closeOther) =>
-            popupContent.AddHandler(KeyDownEvent, (_, e) =>
-            {
-                if (e.Handled) return;
-                if (e.Key == Key.F1 && (e.KeyModifiers & ~KeyModifiers.Meta) == KeyModifiers.None)
-                {
-                    e.Handled = true;
-                    closeOther();
-                    ShortcutsRequested?.Invoke();
-                }
-            }, RoutingStrategies.Tunnel);
-        ForwardF1(ContextQuestion, () => FlyoutBase.GetAttachedFlyout(MoreButton)?.Hide());
-        ForwardF1(Messages, () => QuestionButton.Flyout?.Hide());
+        ContextQuestion.AddHandler(KeyDownEvent, (_, e) =>
+        {
+            if (e.Handled || e.Key != Key.F1 || (e.KeyModifiers & ~KeyModifiers.Meta) != KeyModifiers.None) return;
+            e.Handled = true;
+            FlyoutBase.GetAttachedFlyout(MoreButton)?.Hide();
+            ShortcutsRequested?.Invoke();
+        }, RoutingStrategies.Tunnel);
     }
 
     internal int PaneIndex { get; set; }
@@ -123,7 +113,6 @@ public partial class TerminalPaneView : UserControl
     internal void Show(TerminalViewModel? model, IReadOnlyList<TabViewModel> tabs, IReadOnlyList<TabViewModel>? inactiveTabs = null)
     {
         _model = model;
-        QuestionButton.Flyout?.Hide();
         DataContext = model;
         Canvas.Model = model;
         _sized = default;
@@ -192,34 +181,9 @@ public partial class TerminalPaneView : UserControl
         if (!(Canvas.IsEffectivelyVisible && Canvas.Focus(NavigationMethod.Pointer))) Focus(NavigationMethod.Pointer);
     }
 
-    internal void FocusQuestion()
-    {
-        if (_model?.Tab is not { HasTerminalQuestions: true } || QuestionButton.Flyout is not { } flyout) return;
-        if (flyout.IsOpen) QueueQuestionFocus();
-        else flyout.ShowAt(QuestionButton);
-    }
+    internal event Action<TerminalPaneView>? QuestionRequested;
 
-    private void OnQuestionFlyoutOpening(object? sender, EventArgs e)
-    {
-        // A flyout can have a separate popup root. Use the pane's tab even when the host does not inherit it.
-        Questions.DataContext = _model?.Tab;
-    }
-
-    private void OnQuestionFlyoutOpened(object? sender, EventArgs e) => QueueQuestionFocus();
-
-    private void QueueQuestionFocus() => Dispatcher.UIThread.Post(() =>
-    {
-        if (QuestionButton.Flyout is { IsOpen: true }) Questions.FocusContent();
-    }, DispatcherPriority.Loaded);
-
-    private void OnQuestionFlyoutClosed(object? sender, EventArgs e)
-    {
-        Questions.DataContext = null;
-        Dispatcher.UIThread.Post(() =>
-        {
-            if (QuestionButton.Flyout is not { IsOpen: true }) FocusTerminal();
-        });
-    }
+    private void OnQuestion(object? sender, RoutedEventArgs e) => QuestionRequested?.Invoke(this);
 
     private void OnPanePointerPressed(object? sender, PointerPressedEventArgs e)
     {
@@ -294,22 +258,6 @@ public partial class TerminalPaneView : UserControl
         UsageRequested?.Invoke(this, tab, target, target.ActivatedByKeyboard ? NavigationMethod.Tab : NavigationMethod.Pointer,
             !target.Classes.Contains("usage-cell"));
     }
-
-    private void OnMessagesKey(object? sender, KeyEventArgs e)
-    {
-        if (e.Key != Key.Escape || e.KeyModifiers != KeyModifiers.None) return;
-        e.Handled = true;
-        QuestionButton.Flyout?.Hide();
-        FocusTerminal();
-    }
-
-    private bool KeyboardInMessagesOrNowhere() =>
-        TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement() switch
-        {
-            null => true,
-            Visual focused => ReferenceEquals(focused, Messages) || Messages.IsVisualAncestorOf(focused) || focused is Control { IsEffectivelyVisible: false },
-            _ => false,
-        };
 
     /// <summary>
     /// #433: the ⋮ menu's items are not in the visual tree until the menu opens, so they would only get the view model then; they carry
