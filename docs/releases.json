@@ -1,6 +1,74 @@
 {
   "releases": [
     {
+      "version": "0.112.0",
+      "date": "2026-12-16",
+      "previous": "0.111.0",
+      "summary": {
+        "sv": "Se nya statusrader och svarskvittenser högst upp i CLI-vyn samt inspelningstangenten på mikrofonknappen.",
+        "en": "See status updates and read receipts at the top of the CLI view and your recording key on the microphone."
+      },
+      "features": [
+        {
+          "issue": 602,
+          "title": {
+            "sv": "Se inspelningstangenten på mikrofonknappen",
+            "en": "See the recording key on the microphone button"
+          },
+          "howto": {
+            "sv": "Håll nere tangenten som visas bredvid mikrofonen uppe till höger på startsidan eller i CLI-vyn. Släpp för att avsluta inspelningen. F8 är förvalt. Du kan byta tangent under Inställningar → Röst.",
+            "en": "Hold the key shown next to the microphone at the top right of the main page or CLI view. Release it to finish recording. The default is F8. Change it in Settings → Voice."
+          },
+          "docs": "DETAILS.md#voice-prompts",
+          "topic": "voice-prompts",
+          "image": {
+            "sv": "releases/0.112.0/mic-sv.png",
+            "en": "releases/0.112.0/mic-en.png"
+          }
+        },
+        {
+          "issue": 604,
+          "title": {
+            "sv": "Följ agentens arbete högst upp i CLI-vyn",
+            "en": "Follow progress at the top of the CLI view"
+          },
+          "howto": {
+            "sv": "När en synlig flik får en ny status visas flikens namn och status kort högst upp med samma skimmer som genvägstipsen. Statusraden finns kvar i respektive ruta.",
+            "en": "When a visible tab reports a new status, its name and status appear briefly at the top with the same shimmer as a shortcut hint. Each pane keeps its own status."
+          },
+          "docs": "DETAILS.md#tab-status-channel",
+          "topic": "status-channel",
+          "image": {
+            "sv": "releases/0.112.0/status-sv.png",
+            "en": "releases/0.112.0/status-en.png"
+          }
+        },
+        {
+          "issue": 604,
+          "title": {
+            "sv": "Se när CLI-verktyget har läst ditt svar",
+            "en": "See when the CLI tool reads your answer"
+          },
+          "howto": {
+            "sv": "När du svarar på en fråga skimrar kvittensen högst upp. En grön bock visar att CLI-verktyget har läst svaret. Nya statusmeddelanden får vänta tills kvittensen försvinner.",
+            "en": "After you answer a question, a receipt shimmers at the top. A green check mark means the CLI tool has read your answer. New status messages wait until the receipt disappears."
+          },
+          "docs": "DETAILS.md#tab-status-channel",
+          "topic": "answer-receipts",
+          "image": {
+            "sv": "releases/0.112.0/receipt-sv.png",
+            "en": "releases/0.112.0/receipt-en.png"
+          }
+        }
+      ],
+      "changes": [
+        "Show agent updates and answer receipts in the CLI gallery (#604)",
+        "Show new pane statuses and shimmering answer receipts above the terminal controls (#604)",
+        "Show the configured recording key beside both microphone icons (#602)",
+        "Confirm a missing WSL distribution before offering installation (#601)"
+      ]
+    },
+    {
       "version": "0.111.0",
       "date": "2026-12-16",
       "previous": "0.110.0",
