@@ -89,6 +89,7 @@ public partial class MainWindow
         }
         var model = new VoicePromptViewModel(VoiceServices.Runtime, VoiceServices.Refiner, _vm.VoiceOptions,
             recipients, recipient);
+        model.ModelChosen = id => _vm.VoiceSpeechModel = id;
         var popup = _voiceWindow = new VoicePromptWindow(model) { ZoomState = _vm.WindowZoom };
         popup.DismissKey = key => _voiceDismissKey = key;
         popup.RefreshRecipients = () => _vm.Tabs.Select(_vm.VoiceRecipientFor).OfType<VoiceRecipient>().ToList();

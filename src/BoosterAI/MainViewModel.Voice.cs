@@ -72,16 +72,20 @@ public sealed partial class MainViewModel
     public IReadOnlyList<string> VoiceKeys { get; } = ["F8", "F9", "F10", "F12"];
     public string VoiceSpeechModel
     {
-        get => VoiceSpeechModels.Normalize(_cfg.VoiceSpeechModel);
+        get => VoiceSpeechModels.Resolve(_cfg.VoiceSpeechModel, id => GetVoiceModelStatus(id).IsPrepared);
         set
         {
-            var next = VoiceSpeechModels.Normalize(value);
-            if (VoicePreparing || VoiceSpeechModel == next) return;
+            var next = VoiceSpeechModels.NormalizeChoice(value);
+            // An explicit choice is stored even when it equals the resolved model, so later installs never change it (#611).
+            if (next.Length == 0 || VoicePreparing || _cfg.VoiceSpeechModel == next) return;
             _cfg.VoiceSpeechModel = next;
             Raise();
+            Raise(nameof(VoiceOffersSmall));
             RefreshVoiceModelStatuses(updateStatusText: true);
         }
     }
+    /// <summary>An existing Base-only install without a choice keeps Base; Settings → Voice then mentions Small as an option (#611).</summary>
+    public bool VoiceOffersSmall => VoiceSpeechModels.NormalizeChoice(_cfg.VoiceSpeechModel).Length == 0 && VoiceSpeechModel == VoiceSpeechModels.BaseId;
     private IReadOnlyList<VoiceSpeechModelOption>? _voiceSpeechModelOptions;
     public IReadOnlyList<VoiceSpeechModelOption> VoiceSpeechModelOptions
     {
@@ -144,6 +148,7 @@ public sealed partial class MainViewModel
         Raise(nameof(VoicePrepareButtonText));
         Raise(nameof(VoiceSelectedModelNeedsDownload));
         Raise(nameof(CanUseInstalledBase));
+        Raise(nameof(VoiceOffersSmall));
         if (updateStatusText && !VoicePreparing)
         {
             var spec = VoiceSpeechModels.Find(selected);

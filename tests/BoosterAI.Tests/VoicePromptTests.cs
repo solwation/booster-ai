@@ -64,7 +64,7 @@ public sealed class VoicePromptTests
     public async Task UnpreparedRuntimeIsActionableAndNeverCaptures()
     {
         var runtime = new Runtime { IsPrepared = false }; await using var model = new VoicePromptViewModel(runtime, null, Options(), [Recipient()]);
-        await model.StartAsync(); Assert.Equal(0, runtime.Creates); Assert.Equal(Loc.Get("voice.error.prepare"), model.Error);
+        await model.StartAsync(); Assert.Equal(0, runtime.Creates); Assert.Equal(Loc.Format("voice.error.prepareNamed", VoiceSpeechModels.Small.DisplayName), model.Error);
     }
     [Fact]
     public async Task PreviewsAreSerialAndFinalWaitsForTheCancelledPreview()
@@ -794,8 +794,8 @@ public sealed class VoicePromptTests
         await using (unprepared)
         {
             await unprepared.StartAsync();
-            Assert.Equal(VoiceTone.Error, unprepared.Tone); Assert.Equal(Loc.Get("voice.error.title.record"), unprepared.Status);
-            Assert.Equal(Loc.Get("voice.error.prepare"), unprepared.StatusDetail); Assert.True(unprepared.ShowsErrorMark); Assert.True(unprepared.ShowsMicrophone);
+            Assert.Equal(VoiceTone.Error, unprepared.Tone); Assert.Equal(Loc.Get("voice.error.title.model"), unprepared.Status);
+            Assert.Equal(Loc.Format("voice.error.prepareNamed", VoiceSpeechModels.Small.DisplayName), unprepared.StatusDetail); Assert.True(unprepared.ShowsErrorMark); Assert.True(unprepared.ShowsMicrophone);
             Assert.Equal(VoiceMicAction.Record, unprepared.MicAction);
         }
         var runtime = new Runtime(); runtime.Transcriber.Response = (_, _) => Task.FromResult(" ");

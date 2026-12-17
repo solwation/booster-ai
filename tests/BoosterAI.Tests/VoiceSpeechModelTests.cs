@@ -137,14 +137,21 @@ public sealed class VoiceSpeechModelTests : IDisposable
     [Fact]
     public void ConfigDefaultsToSmallAndPersistsExplicitChoiceAcrossRestartsAndMerge()
     {
-        // Legacy config without VoiceSpeechModel defaults to Small.
+        // Legacy config without VoiceSpeechModel records no explicit choice (#611); the effective model is resolved at runtime.
         var parsedLegacy = ConfigStore.Parse("{\"Language\":\"sv\"}");
         Assert.NotNull(parsedLegacy);
-        Assert.Equal(VoiceSpeechModels.SmallId, parsedLegacy!.VoiceSpeechModel);
+        Assert.Equal("", parsedLegacy!.VoiceSpeechModel);
 
-        // Unknown values normalize safely to Small.
+        // Unknown values count as no choice.
         var parsedUnknown = ConfigStore.Parse("{\"VoiceSpeechModel\":\"unknown-model\"}");
-        Assert.Equal(VoiceSpeechModels.SmallId, parsedUnknown!.VoiceSpeechModel);
+        Assert.Equal("", parsedUnknown!.VoiceSpeechModel);
+
+        // Resolution: explicit wins; no choice keeps an installed Base unless Small is there; new installs get Small.
+        Assert.Equal(VoiceSpeechModels.BaseId, VoiceSpeechModels.Resolve("", id => id == VoiceSpeechModels.BaseId));
+        Assert.Equal(VoiceSpeechModels.SmallId, VoiceSpeechModels.Resolve("small", id => id == VoiceSpeechModels.BaseId));
+        Assert.Equal(VoiceSpeechModels.SmallId, VoiceSpeechModels.Resolve("", _ => true));
+        Assert.Equal(VoiceSpeechModels.SmallId, VoiceSpeechModels.Resolve("", _ => false));
+        Assert.Equal(VoiceSpeechModels.MediumId, VoiceSpeechModels.Resolve("medium", _ => false));
 
         // Explicit choice survives save, load, copy and ConfigMerge.
         foreach (var choice in new[] { VoiceSpeechModels.BaseId, VoiceSpeechModels.SmallId, VoiceSpeechModels.MediumId })
@@ -156,6 +163,7 @@ public sealed class VoiceSpeechModelTests : IDisposable
         }
 
         var baseline = new AppConfig { VoiceSpeechModel = VoiceSpeechModels.SmallId };
+        Assert.Equal("", new AppConfig().VoiceSpeechModel);
         var mine = ConfigStore.Copy(baseline);
         var fromDisk = new AppConfig { VoiceSpeechModel = VoiceSpeechModels.MediumId };
         Assert.True(ConfigMerge.TakeOthers(mine, baseline, fromDisk));
@@ -269,7 +277,8 @@ public sealed class VoiceSpeechModelTests : IDisposable
         runtime.Prepared.Add(VoiceSpeechModels.BaseId);
         VoiceServices.Runtime = runtime;
 
-        using var vm = MainVm();
+        // An explicit Small choice with only Base installed: Small stays selected and nothing is downloaded (#611).
+        using var vm = MainVm(new AppConfig { Tabs = [], CheckForUpdates = false, MinimizeToTray = false, VoiceSpeechModel = VoiceSpeechModels.SmallId });
         await vm.StartVoiceWarmupAsync();
         var window = new SettingsWindow(vm) { SelectedTabIndex = 5, Width = 920, Height = 1040 };
         window.Show();
@@ -278,7 +287,7 @@ public sealed class VoiceSpeechModelTests : IDisposable
 
         try
         {
-            // Default selection is Small; no download started automatically!
+            // The explicit selection is Small; no download started automatically!
             Assert.Equal(VoiceSpeechModels.SmallId, vm.VoiceSpeechModel);
             Assert.Empty(runtime.PreparedCalls);
             Assert.True(vm.CanUseInstalledBase);
@@ -345,6 +354,95 @@ public sealed class VoiceSpeechModelTests : IDisposable
             await vm.StopVoicePreparationAsync();
         }
     });
+
+    [Fact]
+    public async Task LegacyBaseWithoutChoiceKeepsBaseWithoutDownloadAndOffersSmall()
+    {
+        var runtime = new MultiModelRuntime();
+        runtime.Prepared.Add(VoiceSpeechModels.BaseId);
+        VoiceServices.Runtime = runtime;
+        using var vm = MainVm();
+
+        Assert.Equal(VoiceSpeechModels.BaseId, vm.VoiceSpeechModel);
+        Assert.Equal(VoiceSpeechModels.BaseId, vm.VoiceOptions.SpeechModel);
+        Assert.True(vm.VoiceOffersSmall);
+        Assert.False(vm.CanUseInstalledBase);
+        Assert.False(vm.VoiceSelectedModelNeedsDownload);
+        await vm.StartVoiceWarmupAsync();
+        Assert.Equal(VoiceSpeechModels.BaseId, runtime.WarmupCalls[^1].ModelId);
+        Assert.Empty(runtime.PreparedCalls);
+        vm.Save();
+        Assert.Equal("", ConfigStore.Load().VoiceSpeechModel); // still no explicit choice
+
+        // Dictation works right away with Base.
+        await using var prompt = new VoicePromptViewModel(runtime, null, vm.VoiceOptions with { Device = "mic-1" }, [new("Atlas", () => true, (_, _) => Task.FromResult(true))]);
+        await prompt.StartAsync();
+        Assert.False(prompt.HasError);
+        Assert.Contains(runtime.TranscriberCalls, c => c.ModelId == VoiceSpeechModels.BaseId);
+        await prompt.StopAsync();
+
+        // Explicitly approving Small stores the choice; the download still needs its own approval.
+        vm.VoiceSpeechModel = VoiceSpeechModels.SmallId;
+        Assert.Equal(VoiceSpeechModels.SmallId, vm.VoiceSpeechModel);
+        Assert.False(vm.VoiceOffersSmall);
+        Assert.Empty(runtime.PreparedCalls);
+        vm.Save();
+        Assert.Equal(VoiceSpeechModels.SmallId, ConfigStore.Load().VoiceSpeechModel);
+    }
+
+    [Fact]
+    public void ExplicitBaseChoiceAndNewInstallResolveAsExpected()
+    {
+        var runtime = new MultiModelRuntime();
+        VoiceServices.Runtime = runtime;
+        using (var fresh = MainVm()) // new install: nothing prepared, no choice
+        {
+            Assert.Equal(VoiceSpeechModels.SmallId, fresh.VoiceSpeechModel);
+            Assert.False(fresh.VoiceOffersSmall);
+            Assert.True(fresh.VoiceSelectedModelNeedsDownload);
+        }
+        runtime.Prepared.Add(VoiceSpeechModels.BaseId);
+        runtime.Prepared.Add(VoiceSpeechModels.SmallId);
+        using (var both = MainVm()) Assert.Equal(VoiceSpeechModels.SmallId, both.VoiceSpeechModel); // Small present, no choice
+        using var chosen = MainVm(new AppConfig { Tabs = [], CheckForUpdates = false, MinimizeToTray = false });
+        chosen.VoiceSpeechModel = VoiceSpeechModels.BaseId; // explicit Base is stored even if it equals the default resolution
+        Assert.Equal(VoiceSpeechModels.BaseId, chosen.VoiceSpeechModel);
+        chosen.Save();
+        Assert.Equal(VoiceSpeechModels.BaseId, ConfigStore.Load().VoiceSpeechModel);
+    }
+
+    [Fact]
+    public async Task ContinueWithInstalledBaseFromTheVoiceWindowSavesTheChoiceAndRecords()
+    {
+        var runtime = new MultiModelRuntime();
+        runtime.Prepared.Add(VoiceSpeechModels.BaseId);
+        var chosen = new List<string>();
+        var options = new VoicePromptOptions("mic-1", "Ubuntu", false, false, "claude", "standard", "", SpeechModel: VoiceSpeechModels.SmallId);
+        await using var prompt = new VoicePromptViewModel(runtime, null, options, [new("Atlas", () => true, (_, _) => Task.FromResult(true))]) { ModelChosen = chosen.Add };
+        await prompt.StartAsync();
+        Assert.True(prompt.CanUseBase);
+        Assert.Equal(Loc.Get("voice.error.title.model"), prompt.Status);
+        Assert.Contains(VoiceSpeechModels.Small.DisplayName, prompt.StatusDetail);
+
+        await prompt.UseInstalledBaseAsync();
+        Assert.Equal([VoiceSpeechModels.BaseId], chosen);
+        Assert.False(prompt.HasError);
+        Assert.True(prompt.IsListening);
+        Assert.Contains(runtime.TranscriberCalls, c => c.ModelId == VoiceSpeechModels.BaseId);
+        Assert.Empty(runtime.PreparedCalls);
+        await prompt.StopAsync();
+    }
+
+    [Fact]
+    public async Task MissingModelWithoutBasePointsToSettingsAndOffersNoFallback()
+    {
+        var runtime = new MultiModelRuntime();
+        var options = new VoicePromptOptions("mic-1", "Ubuntu", false, false, "claude", "standard", "", SpeechModel: VoiceSpeechModels.MediumId);
+        await using var prompt = new VoicePromptViewModel(runtime, null, options, [new("Atlas", () => true, (_, _) => Task.FromResult(true))]);
+        await prompt.StartAsync();
+        Assert.False(prompt.CanUseBase);
+        Assert.Equal(Loc.Format("voice.error.prepareNamed", VoiceSpeechModels.Medium.DisplayName), prompt.StatusDetail);
+    }
 
     [Fact]
     public async Task SelectedModelIsUsedForBothPreviewAndFinalAndPacingMatchesModelSize()

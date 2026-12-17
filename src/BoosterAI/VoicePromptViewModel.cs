@@ -34,7 +34,7 @@ internal sealed class VoicePromptViewModel : Observable, IAsyncDisposable
 {
     private readonly IVoiceRuntime? _runtime;
     private readonly IVoicePromptRefiner? _refiner;
-    private readonly VoicePromptOptions _options;
+    private VoicePromptOptions _options;
     private readonly Func<DateTimeOffset> _clock;
     private Run? _run;
     private IVoiceTranscriber? _transcriber;
@@ -208,6 +208,21 @@ internal sealed class VoicePromptViewModel : Observable, IAsyncDisposable
     public double Level => _level * 100;
     public string Error => _error;
     public bool HasError => Error.Length > 0;
+    /// <summary>Called with "base" when the user continues with the installed Base after the chosen model was missing (#611).</summary>
+    internal Action<string>? ModelChosen { get; set; }
+    private bool CanUseInstalledBase(string missingModelId) =>
+        missingModelId != VoiceSpeechModels.BaseId && _runtime?.IsModelPrepared(VoiceSpeechModels.BaseId) == true;
+    /// <summary>The missing-model error offers the installed Base (#611); never a silent fallback.</summary>
+    private bool _sampleBase;
+    public bool CanUseBase => _sampleBase || HasError && _errorKind == "model" && State == VoicePromptState.Ready && CanUseInstalledBase(VoiceSpeechModels.Normalize(_options.SpeechModel));
+    public async Task UseInstalledBaseAsync()
+    {
+        if (!CanUseBase) return;
+        _options = _options with { SpeechModel = VoiceSpeechModels.BaseId };
+        ModelChosen?.Invoke(VoiceSpeechModels.BaseId);
+        _error = ""; _errorKind = ""; Notify();
+        await StartAsync();
+    }
     private void Fail(string kind, string message) { _error = message; _errorKind = kind; _fresh = false; }
     public string RecipientWarning => Recipient?.IsValid() == true ? "" : Loc.Get("voice.recipient.invalid");
     /// <summary>How long a recording may run (#590 shows it as <c>m:ss / 2:00</c>); the capture enforces the same limit.</summary>
@@ -331,7 +346,7 @@ internal sealed class VoicePromptViewModel : Observable, IAsyncDisposable
     private void Notify()
     {
         foreach (var name in new[] { nameof(State), nameof(CanSelectRecipient), nameof(IsListening), nameof(IsBusy), nameof(CanEdit), nameof(CanRewrite), nameof(CanRestore), nameof(CanSend), nameof(Level), nameof(Error), nameof(HasError), nameof(RecipientWarning), nameof(Status), nameof(SendText), nameof(SendAccessibleText), nameof(HasCountdown), nameof(IsSent), nameof(CountdownProgress), nameof(KeyHints), nameof(Text), nameof(Original), nameof(Question), nameof(HasQuestion), nameof(QuestionLabel), nameof(Answer), nameof(CanAnswer), nameof(CanSkipQuestion), nameof(HasCorrection), nameof(CanClear), nameof(IsRefined), nameof(TextHelp),
-            nameof(StatusDetail), nameof(HasStatusDetail), nameof(Elapsed), nameof(ElapsedText), nameof(IsEndingSoon), nameof(IsDone), nameof(IsErrorTone), nameof(IsWarningTone),
+            nameof(StatusDetail), nameof(HasStatusDetail), nameof(CanUseBase), nameof(Elapsed), nameof(ElapsedText), nameof(IsEndingSoon), nameof(IsDone), nameof(IsErrorTone), nameof(IsWarningTone),
             nameof(CanUseMic), nameof(ShowsStop), nameof(ShowsSpinner), nameof(ShowsDoneMark), nameof(ShowsErrorMark), nameof(ShowsMicrophone), nameof(IsMicProminent), nameof(MicName),
             nameof(HasQuote), nameof(Quote), nameof(HasRecipientWarning), nameof(HasVersions), nameof(ShowsOriginal), nameof(ShowsOther), nameof(OtherLabel),
             nameof(Receipt), nameof(HasReceipt), nameof(CanShowOther), nameof(ShowsRewriteMenuOnly), nameof(AutoRewrite) }) Raise(name);
@@ -374,10 +389,10 @@ internal sealed class VoicePromptViewModel : Observable, IAsyncDisposable
             if (_runtime?.IsModelPrepared(speechModel.Id) != true)
             {
                 _run = new Run { Answer = answering };
-                var message = _runtime is not null && speechModel.Id != VoiceSpeechModels.BaseId && _runtime.IsModelPrepared(VoiceSpeechModels.BaseId)
+                var message = _runtime is not null && CanUseInstalledBase(speechModel.Id)
                     ? Loc.Format("voice.error.prepareWithBase", speechModel.DisplayName)
-                    : Loc.Get("voice.error.prepare");
-                Fail("record", message); _state = VoicePromptState.Ready; Notify(); return;
+                    : Loc.Format("voice.error.prepareNamed", speechModel.DisplayName);
+                Fail("model", message); _state = VoicePromptState.Ready; Notify(); return;
             }
             var run = _run = new Run { Answer = answering, Correction = correcting };
             if (correcting) _correcting = true;
@@ -744,7 +759,7 @@ internal sealed class VoicePromptViewModel : Observable, IAsyncDisposable
         ShowSample(question ? "question" : correction ? "correction" : listening ? "listening" : "review");
 
     /// <summary>The sections of <c>--screenshot --window voice --section</c>; <c>review</c> is the default.</summary>
-    internal static readonly string[] SampleSections = ["review", "original", "stopped", "countdown", "sent", "ready", "text", "done", "listening", "ending", "correction", "transcribing", "rewriting", "applying", "question", "error"];
+    internal static readonly string[] SampleSections = ["review", "original", "stopped", "countdown", "sent", "ready", "text", "done", "listening", "ending", "correction", "transcribing", "rewriting", "applying", "question", "error", "model", "model-base"];
 
     /// <summary>A neutral still of one voice-area state (#590) for screenshots and tests; no microphone, model or agent runs.</summary>
     internal void ShowSample(string section)
@@ -776,6 +791,8 @@ internal sealed class VoicePromptViewModel : Observable, IAsyncDisposable
             for (var i = 0; i < LevelBarCount; i++) PushLevel(Math.Max(0, Math.Sin(i * 0.9) * 0.5 + Math.Sin(i * 0.37 + 1) * 0.35 + 0.15));
         }
         if (section == "error") Fail("rewrite", Loc.Get("voice.error.rewrite"));
+        if (section is "model" or "model-base") Fail("model", Loc.Format(section == "model" ? "voice.error.prepareNamed" : "voice.error.prepareWithBase", VoiceSpeechModels.Small.DisplayName));
+        _sampleBase = section == "model-base";
         _level = .58; if (section is "review" or "done" or "countdown") ArmCountdown();
         // The countdown still: about 40 % of the wait has passed.
         if (section == "countdown" && _deadline is { } deadline) { _deadline = deadline.AddSeconds(-0.4 * _countdownTotal); _countdown = (int)Math.Ceiling((_deadline.Value - _clock()).TotalSeconds); }

@@ -973,6 +973,7 @@
                   </DataTemplate>
                 </ItemsControl.ItemTemplate>
               </ItemsControl>
+              <TextBlock x:Name="VoiceSmallOffer" Text="{local:T voice.model.offerSmall}" IsVisible="{Binding VoiceOffersSmall}" TextWrapping="Wrap" Classes="muted" FontSize="12" />
               <WrapPanel Orientation="Horizontal">
                 <Button x:Name="VoicePrepareButton"
                         Content="{Binding VoicePrepareButtonText}"

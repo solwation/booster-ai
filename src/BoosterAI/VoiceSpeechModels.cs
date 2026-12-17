@@ -96,6 +96,24 @@ internal static class VoiceSpeechModels
         };
     }
 
+    /// <summary>The stored explicit choice: a known id, or "" when the user has not chosen (#611).</summary>
+    internal static string NormalizeChoice(string? id)
+    {
+        var value = (id ?? "").Trim().ToLowerInvariant();
+        return value is BaseId or SmallId or MediumId ? value : "";
+    }
+
+    /// <summary>
+    /// The model dictation uses. An explicit choice always wins. Without one, an existing install that only has Base keeps
+    /// using it (no download without approval); everything else, including new installs, gets the default (#605, #611).
+    /// </summary>
+    internal static string Resolve(string? choice, Func<string, bool> isPrepared)
+    {
+        var explicitId = NormalizeChoice(choice);
+        if (explicitId.Length > 0) return explicitId;
+        return !isPrepared(DefaultId) && isPrepared(BaseId) ? BaseId : DefaultId;
+    }
+
     internal static VoiceSpeechModelInfo Find(string? id) => Normalize(id) switch
     {
         BaseId => Base,

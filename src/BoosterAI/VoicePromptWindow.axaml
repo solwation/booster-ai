@@ -87,6 +87,7 @@
                   </DataTemplate>
                 </ItemsControl.ItemTemplate>
               </ItemsControl>
+            <Button x:Name="UseBaseButton" Classes="link" Content="{local:T voice.model.useBase}" Click="OnUseBase" IsVisible="{Binding CanUseBase}" DockPanel.Dock="Right" Margin="8,0,0,0" VerticalAlignment="Center" />
               <TextBlock x:Name="VoiceDetail" Classes="caption voice-detail" Classes.ending="{Binding IsEndingSoon}" Text="{Binding StatusDetail}" TextWrapping="Wrap" MaxLines="3"
                          TextTrimming="CharacterEllipsis" VerticalAlignment="Center" ToolTip.Tip="{Binding StatusDetail}" AutomationProperties.LiveSetting="Polite" />
             </DockPanel>

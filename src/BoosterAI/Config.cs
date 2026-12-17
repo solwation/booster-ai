@@ -83,8 +83,11 @@ public sealed class AppConfig
     // Voice capture is explicit; automatic rewriting and submission are opt-in.
     public string VoiceInputDevice { get; set; } = "";
     public string VoicePushToTalkKey { get; set; } = "F8";
-    /// <summary>Selected local Swedish speech model: "base", "small" (default) or "medium" (#605).</summary>
-    public string VoiceSpeechModel { get; set; } = VoiceSpeechModels.DefaultId;
+    /// <summary>
+    /// Explicit local Swedish speech model choice: "base", "small" or "medium" (#605). Empty means never chosen (#611):
+    /// the effective model is then resolved at runtime (installed Base for legacy installs, otherwise Small).
+    /// </summary>
+    public string VoiceSpeechModel { get; set; } = "";
     public bool VoiceKeepModelWarm { get; set; } = true;
     public bool VoiceAutoRewrite { get; set; } = false;
     public string VoiceRewriteAgent { get; set; } = "claude";
@@ -370,7 +373,7 @@ public static class ConfigStore
             && root.TryGetProperty("CloseAfterLaunch", out var old) && old.ValueKind == JsonValueKind.True)
             cfg.AfterLaunch = AfterLaunchPolicy.Close;
         cfg.AfterLaunch = AfterLaunchPolicy.Normalize(cfg.AfterLaunch);
-        cfg.VoiceSpeechModel = VoiceSpeechModels.Normalize(cfg.VoiceSpeechModel);
+        cfg.VoiceSpeechModel = VoiceSpeechModels.NormalizeChoice(cfg.VoiceSpeechModel);
         cfg.ContextHandoff = Handoff.Normalize(cfg.ContextHandoff);
         cfg.Boost = BoostMode.Normalize(cfg.Boost);
         if (!root.TryGetProperty(nameof(AppConfig.AutoCompactMode), out _))

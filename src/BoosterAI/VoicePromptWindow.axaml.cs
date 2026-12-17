@@ -129,6 +129,7 @@ internal partial class VoicePromptWindow : ZoomableWindow
     }
     private async void OnRewrite(object? sender, RoutedEventArgs e) => await Model.RewriteAsync();
     private async void OnAnswer(object? sender, RoutedEventArgs e) => await Model.AnswerAsync();
+    private async void OnUseBase(object? sender, RoutedEventArgs e) => await Model.UseInstalledBaseAsync();
     private void OnSkipQuestion(object? sender, RoutedEventArgs e) => Model.SkipQuestion();
     private void OnClear(object? sender, RoutedEventArgs e) => Model.Clear();
     private void OnSend(object? sender, RoutedEventArgs e) => _ = Model.SendAsync();
