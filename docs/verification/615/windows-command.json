@@ -1,0 +1,10 @@
+{
+  "passed": true,
+  "privateDesktop": true,
+  "foregroundUnchanged": true,
+  "scriptHasSemicolon": false,
+  "claudeEffortLevel": "auto",
+  "claudeArguments": "--dangerously-skip-permissions --model default --settings <session>/tab1.claude.json",
+  "terminalWindowFound": true,
+  "terminalClosed": true
+}
