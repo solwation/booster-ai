@@ -53,7 +53,7 @@ internal sealed class SingleInstance : IDisposable
         return Encoding.UTF8.GetByteCount(Path.Combine(tempPath, "CoreFxPipe_" + hash)) <= MacSocketPathLimit ? hash : "/tmp/" + hash;
     }
 
-    private static string PipeName(string name) => PipeName(name, OperatingSystem.IsMacOS(), Path.GetTempPath());
+    internal static string PipeName(string name) => PipeName(name, OperatingSystem.IsMacOS(), Path.GetTempPath());
 
     private SingleInstance(Mutex mutex, string name)
     {

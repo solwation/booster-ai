@@ -262,10 +262,16 @@ public sealed class StatusDotTests : IDisposable
             double Angle() => ((Avalonia.Media.RotateTransform)arc.RenderTransform!).Angle;
             // Headless, a render pass that changes nothing else stalls the animation clock (no steady frames as on a real
             // screen); invalidating the window each frame keeps the passes coming, as the screenshot's --anim-time does.
-            (double From, double To, bool Visible) Watch(int ms)
+            // The spin follows the wall clock, and a slow runner (macOS CI, #618) overruns the window, so the turn is
+            // summed step by step (each step far below 180°, no wrap ambiguity) and given as a rate in degrees a second.
+            (double From, double To, bool Visible, double DegreesPerSecond) Watch(int ms)
             {
-                var from = Angle();
+                // The first pass may (re)start the animation from another angle, so the measurement starts after it.
                 var clock = System.Diagnostics.Stopwatch.StartNew();
+                var from = Angle();
+                var previous = from;
+                var turned = 0.0;
+                System.Diagnostics.Stopwatch? measured = null;
                 while (clock.ElapsedMilliseconds < ms)
                 {
                     window.InvalidateVisual();
@@ -273,8 +279,13 @@ public sealed class StatusDotTests : IDisposable
                     Avalonia.Headless.AvaloniaHeadlessPlatform.ForceRenderTimerTick(1);
                     Avalonia.Threading.Dispatcher.UIThread.RunJobs();
                     Thread.Sleep(10);
+                    var now = Angle();
+                    if (measured is null) measured = System.Diagnostics.Stopwatch.StartNew();
+                    else turned += (now - previous + 360) % 360;
+                    previous = now;
                 }
-                return (from, Angle(), arc.IsEffectivelyVisible);
+                var seconds = measured?.Elapsed.TotalSeconds ?? 0;
+                return (from, previous, arc.IsEffectivelyVisible, seconds > 0 ? turned / seconds : 0);
             }
             try
             {
@@ -294,10 +305,10 @@ public sealed class StatusDotTests : IDisposable
         Assert.False(log.idle.Visible);
         Assert.Equal(log.idle.From, log.idle.To);
         Assert.True(log.low.Visible);
-        Assert.InRange(log.low.To - log.low.From, 15, 80);    // Low: about 39° in 300 ms
+        Assert.InRange(log.low.DegreesPerSecond, 50, 270);     // Low: about 130°/s (39° in 300 ms)
         Assert.True(log.high.Visible);
-        var highMoved = (log.high.To - log.high.From + 360) % 360;
-        Assert.InRange(highMoved, 60, 220);                     // High: about 135° in 300 ms
+        Assert.InRange(log.high.DegreesPerSecond, 200, 730);   // High: about 450°/s (135° in 300 ms)
+        Assert.True(log.high.DegreesPerSecond > log.low.DegreesPerSecond * 2);
         Assert.Same(DotSpin.High.Arc, log.highData);
         Assert.False(log.stopped.Visible);
     }

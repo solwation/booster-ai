@@ -174,7 +174,7 @@ public sealed class ViewZoomTests : IDisposable
         return vm;
     }
 
-    [Fact]
+    [EmbeddedTerminalFact]
     public void OnePaneTerminalViewZoomsOnAllZoomKeysWithoutSendingToAgentAndUpdatesCliSize()
     {
         var session = FakeMirrors(("tab1", "atlas ready"));
@@ -312,7 +312,7 @@ public sealed class ViewZoomTests : IDisposable
         Assert.Equal("", r.Text);
     }
 
-    [Fact]
+    [EmbeddedTerminalFact]
     public void MultiPaneTerminalViewZoomsWithoutSendingToAgentsAdaptsLayoutAndUpdatesCliSizes()
     {
         var session = FakeMirrors(("tab1", "atlas"), ("tab2", "boreal"), ("tab3", "cirrus"), ("tab4", "delta"));

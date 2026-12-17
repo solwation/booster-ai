@@ -46,3 +46,13 @@ public sealed class VoiceTheoryAttribute : TheoryAttribute
 {
     public VoiceTheoryAttribute() => Skip = VoicePlatform.SkipReason(OperatingSystem.IsMacOS());
 }
+
+/// <summary>
+/// The embedded terminal does not size the CLI on macOS (#618): its tabs run in visible Terminal windows, which own the
+/// size, and hidden (headless) tabs are not supported there yet. Tests of the CLI size it sends are skipped on macOS.
+/// </summary>
+public sealed class EmbeddedTerminalFactAttribute : FactAttribute
+{
+    public const string Reason = "Not on macOS: tabs run in Terminal windows that own the CLI size, and the embedded terminal does not size them there yet (#618). The Windows and Linux test runs cover it.";
+    public EmbeddedTerminalFactAttribute() => Skip = OperatingSystem.IsMacOS() ? Reason : null;
+}

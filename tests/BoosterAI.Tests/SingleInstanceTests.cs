@@ -97,7 +97,7 @@ public sealed class SingleInstanceTests
     public void SilentClientIsTimedOutAndNextLaunchCanActivate()
     {
         using var owner = new Owner();
-        using var silent = new NamedPipeClientStream(".", "BoosterAI.GUI." + owner.Key, PipeDirection.InOut,
+        using var silent = new NamedPipeClientStream(".", SingleInstance.PipeName("BoosterAI.GUI." + owner.Key), PipeDirection.InOut,
             PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
         silent.Connect(3000);
         var pid = new byte[4];
