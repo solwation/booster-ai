@@ -291,16 +291,27 @@ public sealed class IdleNoticeTests : IDisposable
             window.UpdateLayout();
 
             // First click handles Boreal's done notification and consumes it.
+            // On Windows (TerminalFocus.Supported with default hidden WSL), GoToApproval opens the embedded terminal view on Boreal;
+            // on Linux/macOS it stays on the main page with Boreal's status peek.
             window.OpenLatestQuestion();
             Dispatcher.UIThread.RunJobs();
             Assert.Null(vm.DoneClickTarget());
             Assert.Null(window.QuestionPanel);
+            if (window.TerminalViewTab is not null)
+                Assert.Same(boreal, window.TerminalViewTab);
 
             // Second click handles Atlas's earlier unanswered question notification instead of jumping back to Boreal.
             window.OpenLatestQuestion();
             Dispatcher.UIThread.RunJobs();
-            Assert.NotNull(window.QuestionPanel);
-            Assert.Same(atlas, window.QuestionPanel!.DataContext);
+            if (window.TerminalViewTab is not null)
+            {
+                Assert.Same(atlas, window.TerminalViewTab);
+            }
+            else
+            {
+                Assert.NotNull(window.QuestionPanel);
+                Assert.Same(atlas, window.QuestionPanel!.DataContext);
+            }
         }
         finally { window.Close(); }
     });
