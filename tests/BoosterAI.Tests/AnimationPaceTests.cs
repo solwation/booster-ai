@@ -74,6 +74,55 @@ public sealed class AnimationPaceTests : IDisposable
     }
 
     [Fact]
+    public void AnIdleSettingsWindowHasNoAnimatingProgressBarOnAnyPage()
+    {
+        // #625: the Voice page's preparation bar was indeterminate while hidden whenever no preparation ran.
+        var r = UiSession.Run(() =>
+        {
+            var vm = new MainViewModel(new AppConfig { Tabs = [new TabConfig { Name = "Atlas", Directory = "/srv/atlas", Enabled = true }], CheckForUpdates = false });
+            var window = new SettingsWindow(vm) { Width = 920, Height = 880 };
+            window.Show();
+            try
+            {
+                var animating = new List<string>();
+                for (var page = 0; page < 6; page++)
+                {
+                    window.SelectedTabIndex = page;
+                    Dispatcher.UIThread.RunJobs();
+                    window.UpdateLayout();
+                    animating.AddRange(window.GetLogicalDescendants().OfType<ProgressBar>().Where(p => p.IsIndeterminate).Select(p => $"{page}:{p.Name}"));
+                }
+                return (animating, voiceBar: window.FindControl<ProgressBar>("VoicePreparationProgressBar") is not null);
+            }
+            finally { window.Close(); vm.Dispose(); }
+        });
+        Assert.True(r.voiceBar);
+        Assert.Empty(r.animating);
+    }
+
+    [Fact]
+    public void AnIdleInstallWizardHasNoAnimatingProgressBar()
+    {
+        var r = UiSession.Run(() =>
+        {
+            var vm = new InstallWizardViewModel(Installer.SamplePlan(), new AppConfig { WslDistro = "ExampleLinux" }, false, _ => { }) { Current = InstallWizardViewModel.Step.Install };
+            var window = new InstallWizardWindow(vm);
+            window.Show();
+            try
+            {
+                Dispatcher.UIThread.RunJobs();
+                var bars = window.GetLogicalDescendants().OfType<ProgressBar>().ToList();
+                return (vm.IsWorking, vm.IsVoiceIndeterminate, voiceBar: bars.Any(b => b.Name == "VoiceProgress"), animating: bars.Where(b => b.IsIndeterminate).Select(b => b.Name).ToList());
+            }
+            finally { window.Close(); }
+        });
+        Assert.False(r.IsWorking);
+        Assert.False(r.IsVoiceIndeterminate);
+        Assert.True(r.voiceBar);
+        Assert.Empty(r.animating);
+    }
+
+    [Fact]
     public void TheTimerRunsFastOnlyWhileSomethingShows()
     {
         Assert.Null(AnimationPace.NextInterval(0, anyVisible: false));

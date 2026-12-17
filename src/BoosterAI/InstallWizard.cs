@@ -121,7 +121,7 @@ public sealed partial class InstallWizardViewModel : Observable, IProjectList
 
     public string StepText => Loc.Format("setup.step", Math.Min((int)_step + 1, StepCount), StepCount);
 
-    public bool IsWorking { get => _working; private set { if (Set(ref _working, value)) { Raise(nameof(CanBack)); Raise(nameof(CanSkip)); Raise(nameof(CanInstall)); Raise(nameof(InstallHeading)); } } }
+    public bool IsWorking { get => _working; private set { if (Set(ref _working, value)) { Raise(nameof(CanBack)); Raise(nameof(CanSkip)); Raise(nameof(CanInstall)); Raise(nameof(InstallHeading)); Raise(nameof(IsVoiceIndeterminate)); } } }
     public bool CanBack => _step is Step.Settings or Step.Projects or Step.Install && !_working;
     public bool CanSkip => _step is Step.Welcome or Step.Settings or Step.Projects && !_working;
     public bool ShowNext => _step is Step.Welcome or Step.Settings or Step.Projects;

@@ -224,7 +224,7 @@ public sealed partial class MainViewModel
         ? Loc.Get("voice.error.deviceMissing") : "";
     private string? MissingDeviceId;
     private bool _voicePreparing;
-    public bool VoicePreparing { get => _voicePreparing; private set { Set(ref _voicePreparing, value); Raise(nameof(CanPrepareVoice)); Raise(nameof(CanCancelVoicePreparation)); RefreshVoiceModelStatuses(updateStatusText: false); } }
+    public bool VoicePreparing { get => _voicePreparing; private set { Set(ref _voicePreparing, value); Raise(nameof(CanPrepareVoice)); Raise(nameof(CanCancelVoicePreparation)); Raise(nameof(VoicePreparationIndeterminate)); RefreshVoiceModelStatuses(updateStatusText: false); } }
     public bool CanPrepareVoice => !VoicePreparing && !_voicePreparationStopped;
     private string _voicePreparation = "";
     public string VoicePreparation { get => _voicePreparation; private set => Set(ref _voicePreparation, value); }
@@ -234,7 +234,8 @@ public sealed partial class MainViewModel
     private bool _voicePreparationStopped;
     private int _voicePreparationGeneration;
     public double VoicePreparationPercent => _voiceProgress?.Percent ?? 0;
-    public bool VoicePreparationIndeterminate => _voiceProgress?.IsIndeterminate ?? true;
+    // #625: indeterminate only while the bar shows; Avalonia keeps animating a hidden indeterminate bar and redraws the window.
+    public bool VoicePreparationIndeterminate => VoicePreparing && (_voiceProgress?.IsIndeterminate ?? true);
     public string VoicePreparationDetail => _voiceProgress?.DetailText ?? "";
     public bool HasVoicePreparationDetail => VoicePreparationDetail.Length > 0;
     public bool CanCancelVoicePreparation => VoicePreparing && _voicePreparationCancel?.IsCancellationRequested == false;

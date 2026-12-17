@@ -84,6 +84,24 @@ public sealed class VoicePreparationTests : IDisposable
     });
 
     [Fact]
+    public Task TheBarIsIndeterminateOnlyWhileItShows() => UiSession.RunAsync(async () =>
+    {
+        // #625: Avalonia keeps animating a hidden indeterminate bar, and the window draws a frame for every step.
+        var runtime = new Runtime(); VoiceServices.Runtime = runtime;
+        using var vm = MainVm(); var window = Open(vm);
+        var bar = window.FindControl<ProgressBar>("VoicePreparationProgressBar")!;
+        try
+        {
+            Assert.False(vm.VoicePreparing); Assert.False(vm.VoicePreparationIndeterminate); Assert.False(bar.IsIndeterminate);
+            var task = vm.PrepareVoiceAsync(); Settle(window);
+            Assert.True(bar.IsVisible); Assert.True(vm.VoicePreparationIndeterminate); Assert.True(bar.IsIndeterminate);
+            runtime.Completion.SetResult(); await task; Settle(window);
+            Assert.False(bar.IsVisible); Assert.False(vm.VoicePreparationIndeterminate); Assert.False(bar.IsIndeterminate);
+        }
+        finally { window.Close(); await vm.StopVoicePreparationAsync(); }
+    });
+
+    [Fact]
     public Task DisposeCancelsOwnedJobAndShutdownCanAwaitItsCleanup() => UiSession.RunAsync(async () =>
     {
         var runtime = new Runtime(); VoiceServices.Runtime = runtime;

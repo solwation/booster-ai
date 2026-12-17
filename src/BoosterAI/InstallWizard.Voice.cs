@@ -16,7 +16,8 @@ public sealed partial class InstallWizardViewModel
     public bool IsPreparingVoice { get => _isPreparingVoice; private set => Set(ref _isPreparingVoice, value); }
     public bool IsVoiceCancelling { get => _isVoiceCancelling; private set => Set(ref _isVoiceCancelling, value); }
     public double VoicePercent => _voiceProgress?.Percent ?? 0;
-    public bool IsVoiceIndeterminate => _voiceProgress?.IsIndeterminate ?? true;
+    // #625: the bar shows only while IsWorking; a hidden indeterminate bar keeps animating and redrawing the window.
+    public bool IsVoiceIndeterminate => IsWorking && (_voiceProgress?.IsIndeterminate ?? true);
     public string VoiceDetail => _voiceProgress?.DetailText ?? "";
 
     // The setup process owns this operation independently of the installed app's Settings window.
