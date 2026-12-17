@@ -2940,7 +2940,7 @@ public sealed partial class MainViewModel : Observable, IDisposable
         // One WSL check for both (#389), so the second does not find the first one's check still running.
         ReopenWhenWslAnswers([(closed, false), (continued, true)]);
         foreach (var t in plan.Busy)
-            if (busy == RestartChoice.WhenIdle) t.PendingRestart = true; else RestartChanged(t);
+            RestartChanged(t);
     }
 
     /// <summary>For --screenshot --fake-restartable: the first AI tabs have ended, so the tab buttons offer a restart.</summary>

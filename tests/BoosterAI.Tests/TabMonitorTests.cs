@@ -828,7 +828,7 @@ public class InPlaceRestartTests
         }
         var plan = vm.PlanRestartAll();
         Assert.Equal(2, plan.Now.Count);
-        vm.RestartAll(plan, RestartChoice.WhenIdle);
+        vm.RestartAll(plan, RestartChoice.Now);
         // One terminal start with both tabs (one window), not one start (and window) per tab.
         var start = Assert.Single(TestTerminal.For(names[0]));
         Assert.Equal(names, start.Tabs.Select(t => t.Name));
@@ -836,15 +836,15 @@ public class InPlaceRestartTests
     }
 
     [Fact]
-    public void RestartAllQueuesOrCancelsTheBusyTabs()
+    public void RestartAllRestartsOrCancelsTheBusyTabs()
     {
         var vm = Rows(TabState.Running, TabState.CliExited, TabState.CliExited);
         vm.Tabs[0].Model = "claude-sonnet-5-5";
         var plan = vm.PlanRestartAll();
         vm.RestartAll(plan, RestartChoice.Cancel);
         Assert.False(vm.Tabs[0].PendingRestart);
-        vm.RestartAll(plan, RestartChoice.WhenIdle);
-        Assert.True(vm.Tabs[0].PendingRestart);
+        vm.RestartAll(plan, RestartChoice.Now);
+        Assert.False(vm.Tabs[0].PendingRestart);
     }
 
     [Fact]
@@ -1113,7 +1113,7 @@ public class FindRunningTabsTests
             var plan = vm.PlanRestartAll();
             Assert.Equal([vm.Tabs[0], vm.Tabs[1]], plan.Now);
             Assert.Empty(plan.Busy);
-            vm.RestartAll(plan, RestartChoice.WhenIdle);
+            vm.RestartAll(plan, RestartChoice.Now);
             var request = Assert.Single(TestTerminal.For(plain.Name));
             Assert.Equal([plain.Name, orchestra.Name], request.Tabs.Select(t => t.Name));
             Assert.False(request.Tabs[0].Orkester);

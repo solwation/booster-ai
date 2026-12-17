@@ -19,6 +19,21 @@ public sealed class RestartingTests : IDisposable
 
     public void Dispose() => TestFolder.Delete(_root);
 
+    /// <summary>#619: a wait for idle was never saved, and an older config that names one restarts nothing and shows no wait.</summary>
+    [Fact]
+    public void AnOldSavedPendingRestartIsIgnoredAndNothingRestarts()
+    {
+        var cfg = ConfigStore.Parse("{\"PendingRestart\": true, \"Tabs\": [{\"Name\": \"Atlas\", \"Llm\": \"claude\", \"Model\": \"claude-opus-5-5\", \"PendingRestart\": true, \"Enabled\": true}]}")!;
+        var vm = new MainViewModel(cfg) { StopTabForeground = (pid, _) => { lock (_stopped) _stopped.Add(pid); } };
+        var row = vm.Tabs[0];
+        Assert.False(row.PendingRestart);
+        row.SetState(TabState.Running, null, activity: Activity.Idle);
+        vm.RestartWhenIdle(row, TabState.Running, Activity.Idle);
+        Assert.Empty(_stopped);
+        Assert.False(row.Restarting);
+        Assert.DoesNotContain("PendingRestart", System.Text.Json.JsonSerializer.Serialize(cfg, ConfigJsonContext.Default.AppConfig));
+    }
+
     private (MainViewModel Vm, TabViewModel Row, TabSession Session) Changed()
     {
         var vm = new MainViewModel(new AppConfig { Tabs = [new TabConfig { Name = "Atlas", Llm = "claude", Model = "claude-opus-5-5", Directory = "~/atlas", Enabled = true }] })

@@ -777,7 +777,7 @@ public partial class MainWindow : ZoomableWindow
 
     /// <summary>
     /// The row's restart button: reloads the orchestra, restarts, or, for a changed running tab, asks the same questions and restarts
-    /// now or when idle. The terminal view's agent and model menu (#394) uses it as is.
+    /// now. The terminal view's agent and model menu (#394) uses it as is.
     /// </summary>
     internal async Task RestartTabAsync(TabViewModel tab)
     {
@@ -798,7 +798,6 @@ public partial class MainWindow : ZoomableWindow
         switch (await new ConfirmRestartWindow(tab).ShowDialog<RestartChoice>(this))
         {
             case RestartChoice.Now: _vm.RestartChanged(tab); break;
-            case RestartChoice.WhenIdle: tab.PendingRestart = true; break;
             default: tab.SendContext = null; break;
         }
     }

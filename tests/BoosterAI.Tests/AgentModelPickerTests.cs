@@ -41,7 +41,6 @@ public sealed class AgentModelPickerTests : IDisposable
     [Theory]
     [InlineData(RestartChoice.Now, Activity.Idle)]
     [InlineData(RestartChoice.Now, Activity.Busy)]
-    [InlineData(RestartChoice.WhenIdle, Activity.Busy)]
     public Task EveryRunningChangeAsksOnceAndCommitsOneTuple(RestartChoice answer, Activity activity) => UiSession.RunAsync(async () =>
     {
         using var vm = Create(); var tab = vm.Tabs[0]; tab.SetState(TabState.Running, null, activity: activity);
@@ -52,7 +51,7 @@ public sealed class AgentModelPickerTests : IDisposable
         Assert.True(await picker.ApplyAsync((next, context) => { asked++; Assert.Equal(original, Choice(tab)); Assert.Equal(expected.Model, next.Model); return Task.FromResult(new PickerRestartAnswer(answer, false)); }, row => { Assert.Same(tab, row); restarted++; }));
         Assert.Equal(1, asked); Assert.Equal(answer == RestartChoice.Now ? 1 : 0, restarted);
         Assert.Equal(expected, Choice(tab)); Assert.NotEmpty(observations); Assert.All(observations, o => Assert.Equal(expected, o));
-        Assert.Equal(answer == RestartChoice.WhenIdle, tab.PendingRestart); Assert.False(await picker.ApplyAsync(Cancel));
+        Assert.False(tab.PendingRestart); Assert.False(await picker.ApplyAsync(Cancel));
     });
 
     [Fact]
@@ -61,8 +60,8 @@ public sealed class AgentModelPickerTests : IDisposable
         using var vm = Create(); var tab = vm.Tabs[0]; tab.Model = "old-pending"; tab.PendingRestart = true;
         using var picker = new AgentModelPickerViewModel(tab); picker.Model = "new-pending";
         Assert.False(await picker.ApplyAsync(Cancel)); Assert.True(tab.PendingRestart); Assert.Equal("old-pending", tab.Model);
-        Assert.True(await picker.ApplyAsync((_, _) => Task.FromResult(new PickerRestartAnswer(RestartChoice.WhenIdle, null))));
-        Assert.True(tab.PendingRestart); Assert.Equal("new-pending", tab.Model);
+        Assert.True(await picker.ApplyAsync((_, _) => Task.FromResult(new PickerRestartAnswer(RestartChoice.Later, null))));
+        Assert.False(tab.PendingRestart); Assert.Equal("new-pending", tab.Model);
     });
 
     [Theory]
@@ -121,7 +120,6 @@ public sealed class AgentModelPickerTests : IDisposable
 
     [Theory]
     [InlineData(RestartChoice.Now, true)]
-    [InlineData(RestartChoice.WhenIdle, true)]
     [InlineData(RestartChoice.Later, false)]
     public Task SelectionDuringStartupIsSavedAndAsked(RestartChoice choice, bool queued) => UiSession.RunAsync(async () =>
     {
@@ -246,7 +244,7 @@ public sealed class AgentModelPickerTests : IDisposable
             try
             {
                 Dispatcher.UIThread.RunJobs(); question.UpdateLayout();
-                Assert.Contains(next.Model, question.Detail); Assert.True(question.ShowContext); Assert.False(question.CanWait);
+                Assert.Contains(next.Model, question.Detail); Assert.True(question.ShowContext);
                 if (Environment.GetEnvironmentVariable("BOOSTERAI_PICKER_EVIDENCE") is { Length: > 0 } folder)
                 {
                     Directory.CreateDirectory(folder); AvaloniaHeadlessPlatform.ForceRenderTimerTick();

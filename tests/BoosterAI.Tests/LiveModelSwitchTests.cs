@@ -214,9 +214,9 @@ public sealed class LiveModelSwitchTests : IDisposable
         if (!OperatingSystem.IsLinux()) return;
         var tab = new LiveTab(_root, "claude", "claude-opus-5-5", Catalog.StandardEffort, $"{Idle} busy\n");
         tab.Replies.Enqueue("Set model to Sonnet 5.5");
-        var (saved, asked) = await Pick(tab, "claude-sonnet-5-5", answer: RestartChoice.WhenIdle);
+        var (saved, asked) = await Pick(tab, "claude-sonnet-5-5", answer: RestartChoice.Later);
         Assert.True(saved); Assert.Equal(1, asked); Assert.Empty(tab.Keys);
-        Assert.True(tab.Row.PendingRestart); Assert.Equal("claude-opus-5-5", tab.Row.LaunchedAs!.Model);
+        Assert.False(tab.Row.PendingRestart); Assert.Equal("claude-opus-5-5", tab.Row.LaunchedAs!.Model);
     });
 
     [LinuxFact(LinuxOnly.FileSystem)]
@@ -239,12 +239,12 @@ public sealed class LiveModelSwitchTests : IDisposable
         tab.Replies.Enqueue("⎿  Tip: Use /statusline to add your own status line");
         string? statusWhenAsked = null;
         using var picker = new AgentModelPickerViewModel(tab.Row); picker.Model = "claude-sonnet-5-5";
-        Assert.True(await picker.ApplyAsync((_, _) => { statusWhenAsked = tab.Vm.Status; return Task.FromResult(new PickerRestartAnswer(RestartChoice.WhenIdle, null)); }));
+        Assert.True(await picker.ApplyAsync((_, _) => { statusWhenAsked = tab.Vm.Status; return Task.FromResult(new PickerRestartAnswer(RestartChoice.Later, null)); }));
         Assert.Equal([ContextCommand.EmptyInput + "/model claude-sonnet-5-5", "\r"], tab.Keys);
         Assert.Equal((int)(LiveModelSwitch.ConfirmTimeout / LiveModelSwitch.ConfirmPoll), waits);
         Assert.Equal(Loc.Format("agentPicker.live.failed", "Atlas"), statusWhenAsked);
         // The restart question's answer applies as before; the running CLI's launch is unchanged.
-        Assert.Equal("claude-sonnet-5-5", tab.Row.Model); Assert.True(tab.Row.PendingRestart);
+        Assert.Equal("claude-sonnet-5-5", tab.Row.Model); Assert.False(tab.Row.PendingRestart);
         Assert.Equal("claude-opus-5-5", tab.Row.LaunchedAs!.Model);
     });
 

@@ -1039,7 +1039,7 @@ public sealed class TerminalViewLayoutTests : IDisposable
                 Settle(window);
                 var picker = window.OwnedWindows.OfType<AgentModelPickerWindow>().Single();
                 picker.Model.Model = otherModel;
-                picker.ConfirmForTest = (_, _) => { asked++; return Task.FromResult(new PickerRestartAnswer(RestartChoice.WhenIdle, null)); };
+                picker.ConfirmForTest = (_, _) => { asked++; return Task.FromResult(new PickerRestartAnswer(RestartChoice.Later, null)); };
                 Settle(window);
                 var apply = picker.GetVisualDescendants().OfType<Button>().Single(b => Equals(b.Content, Loc.Get("agentPicker.apply")));
                 apply.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));

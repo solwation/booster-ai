@@ -259,7 +259,7 @@ public sealed class TerminalViewRestartButtonTests : IDisposable
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void TheFirstClickInTheRestartDialogQueuesOnceAfterTabUpdates(bool fromModelMenu)
+    public void TheFirstClickInTheRestartDialogAnswersOnceAfterTabUpdates(bool fromModelMenu)
     {
         UiSession.Run(() =>
         {
@@ -291,7 +291,8 @@ public sealed class TerminalViewRestartButtonTests : IDisposable
                 var dialog = Assert.Single(window.OwnedWindows.OfType<ConfirmRestartWindow>().Concat(window.OwnedWindows.OfType<AgentModelPickerWindow>().SelectMany(p => p.OwnedWindows.OfType<ConfirmRestartWindow>())));
                 try
                 {
-                    var wait = dialog.GetVisualDescendants().OfType<Button>().Single(b => Equals(b.Content, Loc.Get("restartConfirm.whenIdle")));
+                    Assert.DoesNotContain(dialog.GetVisualDescendants().OfType<Button>(), b => b.IsVisible && (b.Content as string)?.Contains("idle", StringComparison.OrdinalIgnoreCase) == true);
+                    var wait = dialog.GetVisualDescendants().OfType<Button>().Single(b => Equals(b.Content, Loc.Get("restartConfirm.now")));
                     var focused = Assert.IsAssignableFrom<Control>(dialog.FocusManager?.GetFocusedElement());
                     Assert.Same(dialog, TopLevel.GetTopLevel(focused));
                     var clicks = 0;
@@ -304,7 +305,6 @@ public sealed class TerminalViewRestartButtonTests : IDisposable
                     });
                     Assert.False(dialog.IsVisible);
                     Assert.Equal(1, clicks);
-                    Assert.True(tab.PendingRestart);
                     var returned = Assert.IsAssignableFrom<Visual>(window.FocusManager?.GetFocusedElement());
                     Assert.True(ReferenceEquals(returned, pane) || pane.IsVisualAncestorOf(returned));
                 }

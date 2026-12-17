@@ -196,7 +196,7 @@ internal sealed class AgentModelPickerViewModel : Observable, IDisposable
         return true;
     }
     /// <summary>
-    /// The saved-selection step: asks (for a live or starting tab) whether to restart now, when idle or later, then commits the
+    /// The saved-selection step: asks (for a live or starting tab) whether to restart now or later, then commits the
     /// selection to the tab in one go. Kept separate from <see cref="ApplyAsync"/> so a live switch can be tried before it.
     /// </summary>
     private async Task<bool> AskAndCommitAsync(AgentModelSelection selection, TabConfig next, Func<TabConfig, bool, Task<PickerRestartAnswer>> confirm, Action<TabViewModel>? restart)
@@ -217,7 +217,7 @@ internal sealed class AgentModelPickerViewModel : Observable, IDisposable
         Tab.SendContext = answer.SendContext;
         // While the tab still starts, "now" cannot interrupt its logo or CLI update safely: it is queued to run once the CLI is up.
         var startingNow = _alive && Tab.IsStarting;
-        var queue = _alive && (answer.Choice == RestartChoice.WhenIdle || answer.Choice == RestartChoice.Now && startingNow);
+        var queue = _alive && (answer.Choice == RestartChoice.Now && startingNow);
         Tab.PendingRestart = queue;
         _owner.Save();
         if (_alive && answer.Choice == RestartChoice.Now)
