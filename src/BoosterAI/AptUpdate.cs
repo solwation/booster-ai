@@ -14,6 +14,13 @@ internal static class AptUpdateLogic
     internal static bool TimedOut(WslCommandResult result) => result.TimedOut || result.ExitCode is 124 or 137;
     internal static bool Complete(WslCommandResult result) => Ok(result)
         && !System.Text.RegularExpressions.Regex.IsMatch(result.Output, @"(?im)^(W:|E:|Err:)");
+    /// <summary>A probe whose result can be trusted to describe the packages; anything else is a failed check.</summary>
+    internal static bool Recognized(WslCommandResult result) => Complete(result) && HasSummary(result.Output) && !result.Output.Contains(MaintenanceOutput.Truncated);
+    /// <summary>A failed check or update is checked again after <see cref="FailedCheckInterval"/>, a trusted result after a day (#608).</summary>
+    internal static readonly TimeSpan FailedCheckInterval = TimeSpan.FromMinutes(30);
+    internal static bool CheckDue(string? status, DateTime? last, DateTime now) => status is "failed" or "checkfailed" or "checktimeout"
+        ? last is null || now - last >= FailedCheckInterval || last > now + TimeSpan.FromMinutes(5)
+        : WslUpdateLogic.Due(last, now);
     internal static bool Ok(WslCommandResult result) => result.Started && !result.TimedOut && result.ExitCode == 0;
     internal static DateTime? FreshAt(string output, DateTime now, DateTime? refreshed)
     {

@@ -260,6 +260,8 @@ public sealed class AppConfig
     public DateTime? AptRefreshed { get; set; }
     public DateTime? AptLater { get; set; }
     public string? AptStatus { get; set; }
+    /// <summary>Output that explains the last failed check or update, kept across restarts (#608).</summary>
+    public string? AptDetails { get; set; }
     public int AptCount { get; set; }
 
     /// <summary>The version that ran last; a newer start moves it to <see cref="UpdatedFromVersion"/> (#245).</summary>
@@ -505,6 +507,7 @@ public static class ConfigMerge
         S(c => c.AptRefreshed, (c, v) => c.AptRefreshed = v),
         S(c => c.AptLater, (c, v) => c.AptLater = v),
         S(c => c.AptStatus, (c, v) => c.AptStatus = v),
+        S(c => c.AptDetails, (c, v) => c.AptDetails = v),
         S(c => c.AptCount, (c, v) => c.AptCount = v),
 
         S(c => c.LastRunVersion, (c, v) => c.LastRunVersion = v),

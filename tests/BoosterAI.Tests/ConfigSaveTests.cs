@@ -92,7 +92,7 @@ public class ConfigMergeTests
             LastWslUpdateCheck = new DateTime(2026, 12, 10, 9, 0, 0, DateTimeKind.Utc),
             WslUpdateInstalled = "2.5.0.0", WslUpdateLatest = "2.6.1.0",
             WslUpdateLater = new DateTime(2026, 12, 10, 9, 15, 0, DateTimeKind.Utc),
-            AptDistro = "Example", AptStatus = "available", AptCount = 5,
+            AptDistro = "Example", AptStatus = "available", AptCount = 5, AptDetails = "E: example",
             LastAptCheck = new DateTime(2026, 12, 10, 9, 0, 0, DateTimeKind.Utc),
             AptRefreshed = new DateTime(2026, 12, 10, 8, 0, 0, DateTimeKind.Utc),
             AptLater = new DateTime(2026, 12, 10, 9, 15, 0, DateTimeKind.Utc),
