@@ -1457,7 +1457,8 @@ public sealed partial class TabViewModel : Observable
         _activity = activity;
         _watchingSince = watchingSince;
         _clearedAt = clearedAt;
-        if (state != TabState.Running) PendingRestart = false;
+        // A restart queued during startup (#614) survives Starting; every other non-running state drops it.
+        if (state is not (TabState.Running or TabState.Starting)) PendingRestart = false;
         // The tab is gone: the images pasted into it through the terminal view go with it (#396).
         if (stateChanged && state is TabState.Closed or TabState.Lost && Session is { } session && TrackId is { } trackId)
             ClipboardPaste.Delete(session.Directory, trackId);

@@ -3,7 +3,8 @@ using Avalonia.Interactivity;
 
 namespace BoosterAI;
 
-public enum RestartChoice { Cancel, Now, WhenIdle }
+/// <summary><see cref="Later"/> saves a choice without restarting; only the Agent and Model picker offers it, for a tab that still starts.</summary>
+public enum RestartChoice { Cancel, Now, WhenIdle, Later }
 
 /// <summary>
 /// Asks before a changed tab is restarted while its CLI works on a turn (or when that cannot be told):
@@ -27,9 +28,10 @@ public partial class ConfirmRestartWindow : ZoomableWindow
 
     internal ConfirmRestartWindow(TabViewModel tab, TabConfig next, bool askContext)
     {
-        CanWait = tab.Activity is Activity.Busy or Activity.Working && !StartCommands.RunsOnce(tab.LaunchedAs);
-        Heading = Loc.Format("agentPicker.restart.heading", tab.Name.Trim());
-        Body = Loc.Get(tab.Activity == Activity.Idle ? "agentPicker.restart.idle" : CanWait ? "restartConfirm.busy" : "restartConfirm.unknown");
+        ShowLater = tab.IsStarting;
+        CanWait = ShowLater || tab.Activity is Activity.Busy or Activity.Working && !StartCommands.RunsOnce(tab.LaunchedAs);
+        Heading = Loc.Format(ShowLater ? "agentPicker.restart.startingHeading" : "agentPicker.restart.heading", tab.Name.Trim());
+        Body = Loc.Get(ShowLater ? "agentPicker.restart.starting" : tab.Activity == Activity.Idle ? "agentPicker.restart.idle" : CanWait ? "restartConfirm.busy" : "restartConfirm.unknown");
         var modelText = TerminalViewModel.ModelOf(next.Llm, next.Model, next.Effort);
         Detail = Loc.Format("agentPicker.draft", Loc.Display("llm", next.Llm) + (next.Account.Length > 0 ? " · " + (Accounts.Find(tab.Owner.AccountsFor(next.Llm), next.Llm, next.Account)?.Name ?? next.Account) : ""), modelText.Length > 0 ? modelText : next.Model);
         ShowContext = askContext;
@@ -58,9 +60,11 @@ public partial class ConfirmRestartWindow : ZoomableWindow
     public string Detail { get; }
     public bool CanWait { get; }
     public bool ShowContext { get; }
+    public bool ShowLater { get; }
     public bool SendContext { get; set; } = true;
 
     private void OnNow(object? sender, RoutedEventArgs e) => Close(RestartChoice.Now);
     private void OnWhenIdle(object? sender, RoutedEventArgs e) => Close(RestartChoice.WhenIdle);
+    private void OnLater(object? sender, RoutedEventArgs e) => Close(RestartChoice.Later);
     private void OnCancel(object? sender, RoutedEventArgs e) => Close(RestartChoice.Cancel);
 }

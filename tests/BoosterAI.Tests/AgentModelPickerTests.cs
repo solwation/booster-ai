@@ -102,14 +102,63 @@ public sealed class AgentModelPickerTests : IDisposable
         using var same = new AgentModelPickerViewModel(tab); Assert.True(await same.ApplyAsync((_, _) => throw new Exception("Same choice asked")));
     });
 
-    [Theory]
-    [InlineData(true)][InlineData(false)]
-    public Task StartingAndRunningProjectShellRequireSafeSeparateAction(bool starting) => UiSession.RunAsync(async () =>
+    [Fact]
+    public Task RunningProjectShellRequiresSafeSeparateAction() => UiSession.RunAsync(async () =>
     {
-        using var vm = Create(); var tab = vm.Tabs[0];
-        if (starting) tab.SetState(TabState.Starting, null); else tab.LaunchedAs!.Llm = Catalog.ShellOnly;
+        using var vm = Create(); var tab = vm.Tabs[0]; tab.LaunchedAs!.Llm = Catalog.ShellOnly;
         using var picker = new AgentModelPickerViewModel(tab); picker.Model = "new-model";
         Assert.False(await picker.ApplyAsync((_, _) => throw new Exception("Unsafe restart asked"))); Assert.True(picker.HasError); Assert.NotEqual("new-model", tab.Model);
+    });
+
+    private static async Task<(bool Saved, int Asked, int Restarted, TabViewModel Tab)> ApplyWhileStarting(MainViewModel vm, RestartChoice choice, Action<TabViewModel>? during = null)
+    {
+        var tab = vm.Tabs[0]; tab.SetState(TabState.Starting, null);
+        using var picker = new AgentModelPickerViewModel(tab); picker.Model = "new-model"; Assert.True(picker.CanApply);
+        int asked = 0, restarted = 0;
+        var saved = await picker.ApplyAsync((_, _) => { asked++; during?.Invoke(tab); return Task.FromResult(new PickerRestartAnswer(choice, null)); }, _ => restarted++);
+        return (saved, asked, restarted, tab);
+    }
+
+    [Theory]
+    [InlineData(RestartChoice.Now, true)]
+    [InlineData(RestartChoice.WhenIdle, true)]
+    [InlineData(RestartChoice.Later, false)]
+    public Task SelectionDuringStartupIsSavedAndAsked(RestartChoice choice, bool queued) => UiSession.RunAsync(async () =>
+    {
+        using var vm = Create(false);
+        var (saved, asked, restarted, tab) = await ApplyWhileStarting(vm, choice);
+        Assert.True(saved); Assert.Equal(1, asked); Assert.Equal("new-model", tab.Model);
+        // Starting cannot be interrupted safely: "now" queues behind startup, it never restarts a half-started tab.
+        Assert.Equal(0, restarted); Assert.Equal(queued, tab.PendingRestart);
+        if (queued) { tab.SetState(TabState.Starting, null, activity: Activity.Unknown); Assert.True(tab.PendingRestart); tab.SetState(TabState.Running, null, activity: Activity.Idle); Assert.True(tab.PendingRestart); }
+    });
+
+    [Fact]
+    public Task NowAfterStartupFinishedDuringQuestionRestartsOnce() => UiSession.RunAsync(async () =>
+    {
+        using var vm = Create(false);
+        var (saved, _, restarted, tab) = await ApplyWhileStarting(vm, RestartChoice.Now, t => t.SetState(TabState.Running, null, activity: Activity.Idle));
+        Assert.True(saved); Assert.Equal(1, restarted); Assert.False(tab.PendingRestart);
+    });
+
+    [Fact]
+    public Task StartupProgressKeepsPickerCurrentButCloseMakesItStale() => UiSession.RunAsync(async () =>
+    {
+        using var vm = Create(false); var tab = vm.Tabs[0]; tab.SetState(TabState.Starting, null);
+        using var picker = new AgentModelPickerViewModel(tab); picker.Model = "new-model";
+        tab.SetState(TabState.Running, null, activity: Activity.Unknown);
+        Assert.True(picker.IsCurrent); Assert.True(picker.CanApply);
+        tab.SetState(TabState.Closed, 0);
+        Assert.False(picker.IsCurrent); Assert.False(picker.CanApply); Assert.True(picker.HasError);
+        Assert.False(await picker.ApplyAsync((_, _) => throw new Exception("Stale asked"))); Assert.NotEqual("new-model", tab.Model);
+    });
+
+    [Fact]
+    public Task ClosingMeanwhileMakesStartingPickerStaleBeforeCommit() => UiSession.RunAsync(async () =>
+    {
+        using var vm = Create(false);
+        var (saved, _, _, tab) = await ApplyWhileStarting(vm, RestartChoice.Later, t => t.SetState(TabState.Closed, 0));
+        Assert.False(saved); Assert.NotEqual("new-model", tab.Model);
     });
 
     [Fact]

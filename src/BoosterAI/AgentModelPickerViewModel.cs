@@ -20,7 +20,7 @@ internal sealed class AgentModelPickerViewModel : Observable, IDisposable
     private readonly string? _track;
     private readonly long? _cliStart;
     private readonly string? _stream;
-    private readonly bool _alive, _pending;
+    private readonly bool _alive, _pending, _starting;
     private readonly SwitchPlan? _pendingSwitch, _autoSwitch;
     private readonly string? _switchPrompt;
     private readonly bool? _sendContext;
@@ -41,7 +41,7 @@ internal sealed class AgentModelPickerViewModel : Observable, IDisposable
         _sendContext = tab.SendContext; _pendingSwitch = tab.PendingSwitch; _autoSwitch = tab.AutoSwitch; _switchPrompt = tab.SwitchPrompt; _switchedFrom = tab.SwitchedFrom;
         _originalName = tab.SelectedAgentChoice?.Name ?? Loc.Display("llm", tab.Llm);
         _stream = ReadStream();
-        _alive = tab.IsAlive; _pending = tab.PendingRestart;
+        _alive = tab.IsAlive; _pending = tab.PendingRestart; _starting = tab.IsStarting;
         _original = new(tab.Llm, tab.Account, tab.Model, Catalog.SupportsEffort(tab.Llm) ? tab.Effort : Catalog.StandardEffort);
         _model = tab.Model;
         _effort = _original.Effort;
@@ -94,11 +94,17 @@ internal sealed class AgentModelPickerViewModel : Observable, IDisposable
     public AgentModelSelection Selection => new(Agent?.Choice.Llm ?? _original.Agent, Agent?.Choice.AccountId ?? _original.Account, IsAi ? Model.Trim() : Catalog.StandardModel, SupportsEffort ? _effort : Catalog.StandardEffort);
     public bool Busy { get => _busy; private set { Set(ref _busy, value); Changed(); } }
     public bool CanApply => !Busy && !_applied && IsCurrent && Agent is not null && (!IsAi || Catalog.IsSafeModel(Model.Trim())) && (!SupportsEffort || Catalog.IsSafeEffort(_effort)) && AccountExists;
+    /// <summary>
+    /// Whether the draft still belongs to this tab. A picker opened while the tab starts survives the ordinary progress of that
+    /// start (cli-start, alive, track) as long as it is the same session and the tab is alive; closing, removing, Close all, another
+    /// restart or a different session still make it stale.
+    /// </summary>
     public bool IsCurrent => !_disposed && _owner.Tabs.Contains(Tab) && !_owner.IsClosingAll && !Tab.IsClosing && !Tab.Restarting
-        && Tab.Session == _session && Tab.TrackId == _track && Tab.CliStartAt == _cliStart && Tab.IsAlive == _alive
+        && (_starting ? StartupContinues : Tab.Session == _session && Tab.TrackId == _track && Tab.CliStartAt == _cliStart && Tab.IsAlive == _alive)
         && Tab.PendingRestart == _pending && Tab.PendingSwitch == _pendingSwitch && Tab.AutoSwitch == _autoSwitch
         && Tab.SendContext == _sendContext && Tab.SwitchPrompt == _switchPrompt && Tab.SwitchedFrom == _switchedFrom
-        && new AgentModelSelection(Tab.Llm, Tab.Account, Tab.Model, Catalog.SupportsEffort(Tab.Llm) ? Tab.Effort : Catalog.StandardEffort) == _original && CurrentLog();
+        && new AgentModelSelection(Tab.Llm, Tab.Account, Tab.Model, Catalog.SupportsEffort(Tab.Llm) ? Tab.Effort : Catalog.StandardEffort) == _original && (_starting || CurrentLog());
+    private bool StartupContinues => Tab.IsAlive && !Tab.RestartQueued && (_session is null || Tab.Session == _session);
     private bool CurrentLog()
     {
         if (_session is null || _track is null || !_alive) return true;
@@ -142,7 +148,6 @@ internal sealed class AgentModelPickerViewModel : Observable, IDisposable
         if (!CanApply) return false;
         var selection = Selection;
         if (selection == _original) { _applied = true; return true; }
-        if (Tab.IsStarting) { _error = Loc.Get("agentPicker.starting"); Changed(); return false; }
         if (_alive && Tab.LaunchedAs?.Llm == Catalog.ShellOnly) { _error = Loc.Get("agentPicker.shell"); Changed(); return false; }
         var next = Tab.ToConfig(forLaunch: true); next.Llm = selection.Agent; next.Account = selection.Account; next.Model = selection.Model; next.Effort = selection.Effort;
         next.AccountDirectory = _owner.AccountDirectory(selection.Agent, selection.Account);
@@ -151,26 +156,41 @@ internal sealed class AgentModelPickerViewModel : Observable, IDisposable
         Busy = true;
         try
         {
-            PickerRestartAnswer answer = new(RestartChoice.Cancel, null);
-            if (_alive)
-            {
-                var resumes = Tab.LaunchedAs is { } launched && Launcher.CanResume(launched, next) && !_owner.SharesConversationDirectory(Tab, launched.Llm);
-                var askContext = _owner.AsksSwitchHandoff && !resumes && Handoff.Applies(Tab.LaunchedAs, next);
-                answer = await confirm(next, askContext);
-                if (!IsCurrent || answer.Choice == RestartChoice.Cancel) return false;
-            }
-            if (!IsCurrent || !AccountExists) return false;
-            // Replace old automatic-switch metadata only after approval. No intermediate choice or save.
-            Tab.PendingSwitch = null; Tab.AutoSwitch = null; Tab.SwitchPrompt = null; Tab.SwitchedFrom = null;
-            Tab.ApplyPickerSelection(selection);
-            _applied = true;
-            Tab.SendContext = answer.SendContext;
-            Tab.PendingRestart = _alive && answer.Choice == RestartChoice.WhenIdle;
-            _owner.Save();
-            if (_alive && answer.Choice == RestartChoice.Now) (restart ?? (t => _owner.RestartChanged(t)))(Tab);
-            return true;
+            return await AskAndCommitAsync(selection, next, confirm, restart);
         }
         finally { Busy = false; }
+    }
+    /// <summary>
+    /// The saved-selection step: asks (for a live or starting tab) whether to restart now, when idle or later, then commits the
+    /// selection to the tab in one go. Kept separate from <see cref="ApplyAsync"/> so a live switch can be tried before it.
+    /// </summary>
+    private async Task<bool> AskAndCommitAsync(AgentModelSelection selection, TabConfig next, Func<TabConfig, bool, Task<PickerRestartAnswer>> confirm, Action<TabViewModel>? restart)
+    {
+        PickerRestartAnswer answer = new(RestartChoice.Cancel, null);
+        if (_alive)
+        {
+            var resumes = Tab.LaunchedAs is { } launched && Launcher.CanResume(launched, next) && !_owner.SharesConversationDirectory(Tab, launched.Llm);
+            var askContext = _owner.AsksSwitchHandoff && !resumes && Handoff.Applies(Tab.LaunchedAs, next);
+            answer = await confirm(next, askContext);
+            if (!IsCurrent || answer.Choice == RestartChoice.Cancel) return false;
+        }
+        if (!IsCurrent || !AccountExists) return false;
+        // Replace old automatic-switch metadata only after approval. No intermediate choice or save.
+        Tab.PendingSwitch = null; Tab.AutoSwitch = null; Tab.SwitchPrompt = null; Tab.SwitchedFrom = null;
+        Tab.ApplyPickerSelection(selection);
+        _applied = true;
+        Tab.SendContext = answer.SendContext;
+        // While the tab still starts, "now" cannot interrupt its logo or CLI update safely: it is queued to run once the CLI is up.
+        var startingNow = _alive && Tab.IsStarting;
+        var queue = _alive && (answer.Choice == RestartChoice.WhenIdle || answer.Choice == RestartChoice.Now && startingNow);
+        Tab.PendingRestart = queue;
+        _owner.Save();
+        if (_alive && answer.Choice == RestartChoice.Now)
+        {
+            if (startingNow) _owner.ShowStatus(Loc.Format("agentPicker.restart.queued", Tab.Name.Trim()));
+            else (restart ?? (t => _owner.RestartChanged(t)))(Tab);
+        }
+        return true;
     }
     public void Dispose() { if (_disposed) return; _disposed = true; Tab.PropertyChanged -= OnTabChanged; }
 }
