@@ -282,4 +282,39 @@ public sealed class AgentModelPickerTests : IDisposable
         gate.SetResult(new(RestartChoice.Now, null)); Assert.False(await apply); Assert.NotEqual("new-model", tab.Model);
     });
 
+    [Fact]
+    public void UpdatingLaunchedAsNotifiesChangedStatusAndReloadControls() => UiSession.Run(() =>
+    {
+        Loc.Use("en");
+        using var vm = Create(); var tab = vm.Tabs[0];
+        var window = new MainWindow(vm) { Width = 1400, Height = 860 }; window.Show();
+        try
+        {
+            window.OpenTerminalView(tab, t => new TerminalViewModel(t, () => null));
+            Dispatcher.UIThread.RunJobs();
+            var paneBtn = window.TerminalViewControl.PaneViews[0].FindControl<Button>("RestartButton")!;
+            var rowBtn = window.GetVisualDescendants().OfType<Button>().Single(b => b.Classes.Contains("reload") && b.DataContext == tab);
+            Assert.False(paneBtn.IsVisible); Assert.False(rowBtn.IsVisible);
+
+            var notified = new HashSet<string>();
+            tab.PropertyChanged += (_, e) => { if (e.PropertyName is { } name) notified.Add(name); };
+            var running = LiveModelSwitch.Switched(tab.LaunchedAs!, "claude-sonnet-5-5", null);
+            tab.LaunchedAs = running;
+            Dispatcher.UIThread.RunJobs();
+
+            Assert.True(tab.IsChanged); Assert.True(tab.ShowReload);
+            Assert.Equal(Loc.Get("tabstate.changed"), tab.StatusText);
+            Assert.Contains(nameof(TabViewModel.IsChanged), notified);
+            Assert.Contains(nameof(TabViewModel.ShowReload), notified);
+            Assert.Contains(nameof(TabViewModel.StatusText), notified);
+            Assert.Contains(nameof(TabViewModel.RestartTip), notified);
+            Assert.Contains(nameof(TabViewModel.CanRestart), notified);
+            Assert.Contains(nameof(TabViewModel.ReloadName), notified);
+            Assert.False(tab.SetState(TabState.Running, null, activity: Activity.Idle));
+            Assert.True(paneBtn.IsVisible); Assert.Contains("changed", paneBtn.Classes);
+            Assert.True(rowBtn.IsVisible);
+        }
+        finally { window.Close(); }
+    });
+
 }

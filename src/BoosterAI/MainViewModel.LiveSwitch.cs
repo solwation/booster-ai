@@ -15,9 +15,9 @@ public sealed partial class MainViewModel
 
     /// <summary>
     /// Types <paramref name="steps"/> one by one into <paramref name="row"/>'s CLI, each after the previous one was confirmed. Nothing is
-    /// typed unless the tab is idle as its row shows it (no turn, no permission prompt, no restart waiting), its CLI takes typed
+    /// typed unless the tab is idle as its row shows it (no turn, no permission prompt or open question, no restart waiting), its CLI takes typed
     /// commands (not a shell, not a run-once tab) and its output can be read. Stops at the first step that is refused, not confirmed
-    /// within <see cref="LiveModelSwitch.ConfirmTimeout"/>, or whose CLI ended, restarted or began closing meanwhile.
+    /// within <see cref="LiveModelSwitch.ConfirmTimeout"/>, or whose CLI ended, restarted, opened a question or began closing meanwhile.
     /// </summary>
     internal async Task<LiveSwitchResult> SwitchModelLiveAsync(TabViewModel row, IReadOnlyList<LiveModelSwitch.Step> steps)
     {
@@ -32,7 +32,7 @@ public sealed partial class MainViewModel
                 if (log is null || live is null || !TabSession.IsAlive(log, live)) return default;
                 var state = TabStatus.Evaluate(log, DateTime.UtcNow - row.LaunchedAt, live);
                 if (ContextCommand.Check(row.LaunchedAs, state, IsClosingAll || row.IsClosing || row.Restarting, log) != ContextCommand.Block.None) return default;
-                if (!row.ContextIdle || log.ApprovalAt is not null) return default;
+                if (!row.ContextIdle || log.ApprovalAt is not null || HasOpenQuestion(row, session, id)) return default;
                 agent = ContextCommand.AgentOf(row.LaunchedAs?.Llm, log.InterpreterGeneration);
                 cliStart = log.CliStartAt;
                 if (agent is null || (keys = ContextKeys(row)) is null || (output = SwitchOutput(row)) is null) return default;
@@ -45,7 +45,8 @@ public sealed partial class MainViewModel
             try
             {
                 return session.ReadLog(id) is { MirrorProtocol: TabMirror.Protocol, CliExit: null, Exited: false, ApprovalAt: null } current
-                    && current.CliStartAt == cliStart;
+                    && current.CliStartAt == cliStart
+                    && !HasOpenQuestion(row, session, id);
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
         }
@@ -68,5 +69,17 @@ public sealed partial class MainViewModel
             confirmed++;
         }
         return new(true, confirmed);
+    }
+
+    /// <summary>
+    /// True while the tab has an unanswered, non-expired channel question — either already shown on the row or freshly written to
+    /// its events file before the next poll (including when channel display is off while a running CLI still waits on boosterai_ask).
+    /// </summary>
+    private static bool HasOpenQuestion(TabViewModel row, TabSession session, string id)
+    {
+        if (row.HasTerminalQuestions) return true;
+        var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        if (row.Channel.Open.Any(q => q.ExpiresAt is null || now < q.ExpiresAt)) return true;
+        return session.ReadChannel(id).Open.Count > 0;
     }
 }

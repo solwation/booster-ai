@@ -1,3 +1,7 @@
+using System.Text.Json.Nodes;
+using Avalonia.Controls;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
 using BoosterAI;
 using Xunit;
 using Activity = BoosterAI.Activity;
@@ -259,6 +263,136 @@ public sealed class LiveModelSwitchTests : IDisposable
         Assert.False(saved); Assert.Equal(1, asked); Assert.Equal(4, tab.Keys.Count);
         Assert.Equal("claude-opus-5-5", tab.Row.Model);
         Assert.Equal("claude-sonnet-5-5", tab.Row.LaunchedAs!.Model); Assert.True(tab.Row.IsChanged);
+    });
+
+    [LinuxFact(LinuxOnly.FileSystem)]
+    public Task APartlyConfirmedSwitchNotifiesRowAndPaneHeaderEvenWhenRestartIsCancelled() => UiSession.RunAsync(async () =>
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        Loc.Use("en");
+        var tab = new LiveTab(_root, "claude", "claude-opus-5-5", "high", IdleEvents);
+        var window = new MainWindow(tab.Vm) { Width = 1400, Height = 860 };
+        window.Show();
+        try
+        {
+            window.OpenTerminalView(tab.Row, t => new TerminalViewModel(t, () => null));
+            Dispatcher.UIThread.RunJobs();
+            var paneBtn = window.TerminalViewControl.PaneViews[0].FindControl<Button>("RestartButton")!;
+            var rowBtn = window.GetVisualDescendants().OfType<Button>().Single(b => b.Classes.Contains("reload") && b.DataContext == tab.Row);
+            Assert.False(paneBtn.IsVisible);
+            Assert.False(rowBtn.IsVisible);
+
+            var notified = new HashSet<string>();
+            tab.Row.PropertyChanged += (_, e) => { if (e.PropertyName is { } name) notified.Add(name); };
+            tab.Replies.Enqueue("Set model to Sonnet 5.5");
+            tab.Replies.Enqueue("Couldn't set effort level: managed by your organization");
+
+            var (saved, asked) = await Pick(tab, "claude-sonnet-5-5", "max", RestartChoice.Cancel);
+            Dispatcher.UIThread.RunJobs();
+
+            Assert.False(saved); Assert.Equal(1, asked);
+            Assert.True(tab.Row.IsChanged);
+            Assert.True(tab.Row.ShowReload);
+            Assert.Equal(Loc.Get("tabstate.changed"), tab.Row.StatusText);
+            Assert.Contains(nameof(TabViewModel.IsChanged), notified);
+            Assert.Contains(nameof(TabViewModel.ShowReload), notified);
+            Assert.Contains(nameof(TabViewModel.StatusText), notified);
+            Assert.Contains(nameof(TabViewModel.RestartTip), notified);
+            Assert.Contains(nameof(TabViewModel.CanRestart), notified);
+            Assert.Contains(nameof(TabViewModel.ReloadName), notified);
+            // Subsequent poll with unchanged state short-circuits SetState, yet both UI surfaces already reflect the partial switch.
+            Assert.False(tab.Row.SetState(TabState.Running, null, activity: Activity.Idle));
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(paneBtn.IsVisible);
+            Assert.Contains("changed", paneBtn.Classes);
+            Assert.Equal(tab.Row.RestartTip, ToolTip.GetTip(paneBtn));
+            Assert.True(rowBtn.IsVisible);
+            Assert.Equal(tab.Row.RestartTip, ToolTip.GetTip(rowBtn));
+        }
+        finally { window.Close(); tab.Vm.Dispose(); }
+    });
+
+    private static string QuestionEvent(string id, long at, string text = "Pick a branch") => new JsonObject
+    {
+        ["v"] = 1, ["at"] = at, ["kind"] = "question", ["id"] = id, ["text"] = text,
+        ["options"] = new JsonArray("main", "release"), ["free"] = false,
+    }.ToJsonString() + "\n";
+
+    [LinuxFact(LinuxOnly.FileSystem)]
+    public Task AnOpenChannelQuestionOnTheRowGetsNoText() => UiSession.RunAsync(async () =>
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        var tab = new LiveTab(_root, "codex", "gpt-6.2-sol", Catalog.StandardEffort, IdleEvents);
+        tab.Row.SetChannel(new TabChannelState(null, [new TabQuestion("q1", "Continue?", ["Yes", "No"], false, Idle + 10)], []));
+        Assert.True(tab.Row.HasTerminalQuestions);
+        tab.Replies.Enqueue("• Model changed to gpt-6.2-sol high for this session only");
+
+        var (saved, asked) = await Pick(tab, "gpt-6.2-sol", "high", RestartChoice.Later);
+        Assert.True(saved); Assert.Equal(1, asked); Assert.Empty(tab.Keys);
+        Assert.Equal(Catalog.StandardEffort, tab.Row.LaunchedAs!.Effort);
+        tab.Vm.Dispose();
+    });
+
+    [LinuxTheory(LinuxOnly.FileSystem)]
+    [InlineData(true)]
+    [InlineData(false)]
+    public Task AnUnpolledChannelQuestionInEventsFileGetsNoTextUntilCancelled(bool channelDisplayOn) => UiSession.RunAsync(async () =>
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        var tab = new LiveTab(_root, "codex", "gpt-6.2-sol", Catalog.StandardEffort, IdleEvents);
+        tab.Vm.TabStatusChannel = channelDisplayOn;
+        var eventsPath = Path.Combine(tab.Row.Session!.Directory, TabChannel.EventsFile(tab.Row.TrackId!));
+        var questionAt = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        File.WriteAllText(eventsPath, QuestionEvent("q1", questionAt));
+        // Even before the status poll reads tabN.events (or when channel display is off), live switch guards against the open question.
+        Assert.False(tab.Row.HasTerminalQuestions);
+        tab.Replies.Enqueue("• Model changed to gpt-6.2-sol high for this session only");
+
+        var steps = LiveModelSwitch.Plan(tab.Row.LaunchedAs, Launch("codex", "gpt-6.2-sol", "high"))!;
+        Assert.Equal(default, await tab.Vm.SwitchModelLiveAsync(tab.Row, steps));
+        Assert.Empty(tab.Keys);
+
+        // Once the question is cancelled, live switch proceeds normally.
+        var cancel = new JsonObject
+        {
+            ["v"] = 1, ["at"] = questionAt + 1, ["kind"] = "question-cancelled", ["id"] = "q1", ["question_at"] = questionAt,
+        }.ToJsonString() + "\n";
+        File.AppendAllText(eventsPath, cancel);
+        var (saved, asked) = await Pick(tab, "gpt-6.2-sol", "high");
+        Assert.True(saved); Assert.Equal(0, asked);
+        Assert.Equal("high", tab.Row.LaunchedAs!.Effort);
+        tab.Vm.Dispose();
+    });
+
+    [LinuxFact(LinuxOnly.FileSystem)]
+    public Task AChannelQuestionOpeningBetweenStepsStopsBeforeStepTwo() => UiSession.RunAsync(async () =>
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        var tab = new LiveTab(_root, "claude", "claude-opus-5-5", "high", IdleEvents);
+        var eventsPath = Path.Combine(tab.Row.Session!.Directory, TabChannel.EventsFile(tab.Row.TrackId!));
+        var pending = "";
+        tab.Vm.ContextKeys = _ => text =>
+        {
+            tab.Keys.Add(text);
+            if (text == "\r") pending += "Set model to Sonnet 5.5";
+        };
+        tab.Vm.SwitchOutput = _ => () =>
+        {
+            var s = pending;
+            pending = "";
+            if (s.Length > 0) File.WriteAllText(eventsPath, QuestionEvent("q-mid", DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()));
+            return s;
+        };
+
+        var (saved, asked) = await Pick(tab, "claude-sonnet-5-5", "low", RestartChoice.Cancel);
+        Assert.False(saved); Assert.Equal(1, asked);
+        // Step 1 (/model) confirmed and updated LaunchedAs; step 2 (/effort) was aborted when the open question appeared.
+        Assert.Equal([ContextCommand.EmptyInput + "/model claude-sonnet-5-5", "\r"], tab.Keys);
+        Assert.Equal("claude-sonnet-5-5", tab.Row.LaunchedAs!.Model);
+        Assert.Equal("high", tab.Row.LaunchedAs.Effort);
+        Assert.True(tab.Row.IsChanged);
+        Assert.True(tab.Row.ShowReload);
+        tab.Vm.Dispose();
     });
 
     [LinuxFact(LinuxOnly.FileSystem)]

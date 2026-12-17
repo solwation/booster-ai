@@ -626,7 +626,23 @@ public sealed partial class TabViewModel : Observable
     private bool _pending;
     private IReadOnlyList<string> _denied = [];
     internal long MaintenanceCloseVersion { get; set; }
-    internal TabConfig? LaunchedAs { get => _launchedAs; set { _launchedAs = value; _owner.UpdateQuotaNotices(); } }
+    internal TabConfig? LaunchedAs
+    {
+        get => _launchedAs;
+        set
+        {
+            if (ReferenceEquals(_launchedAs, value)) return;
+            var llmChanged = _launchedAs?.Llm != value?.Llm;
+            _launchedAs = value;
+            Raise(nameof(Activity));
+            Raise(nameof(StatusText));
+            Raise(nameof(PeekLimitMissing));
+            Raise(nameof(HasPeekLimitMissing));
+            RaiseRestart();
+            if (llmChanged) _owner.RefreshConversationChoices();
+            _owner.UpdateQuotaNotices();
+        }
+    }
     private TabConfig? _launchedAs;
     /// <summary>The session the tab's log is in; an earlier BoosterAI run's for a tab found running at start.</summary>
     internal TabSession? Session { get; set; }
@@ -1018,7 +1034,7 @@ public sealed partial class TabViewModel : Observable
 
     private void RaiseRestart()
     {
-        foreach (var n in new[] { nameof(IsChanged), nameof(CanRestart), nameof(RestartTip), nameof(PendingRestart), nameof(StatusActionName), nameof(CanContinueClosed), nameof(ContinuesOnRestart), nameof(CanReloadOrchestra), nameof(ShowReload), nameof(ReloadName), nameof(CanStart), nameof(ShowStatusColumn) }) Raise(n);
+        foreach (var n in new[] { nameof(IsChanged), nameof(CanRestart), nameof(RestartResumes), nameof(RestartTip), nameof(PendingRestart), nameof(StatusActionName), nameof(CanContinueClosed), nameof(ContinuesOnRestart), nameof(CanReloadOrchestra), nameof(ShowReload), nameof(ReloadName), nameof(CanStart), nameof(ShowStatusColumn) }) Raise(n);
         RaiseStatusIndicator();
         _owner.RestartableChanged();
     }
