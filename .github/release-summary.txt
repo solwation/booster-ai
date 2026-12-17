@@ -1,17 +1,17 @@
-version: 0.114.1
-previous: v0.114.0
-sv: Lägre CPU-last när fönstret är synligt, bättre långa dikteringar i pauser samt rättelser i notiser och livebyte.
-en: Lower idle CPU usage when visible, pause-split long dictations, and fixes for done notices and live switching.
-feature: 623
-title.sv: Lägre CPU-belastning när fönstret är synligt
-title.en: Lower CPU usage while the window is visible
-howto.sv: Dolda förloppsindikatorer och animerade dekorationer ritar inte längre om fönstret i 60 fps i vila, och snurrande statusbågar delar en lugnare bildtakt. Även röstberedningens indikatorer står stilla när de är dolda (#625).
-howto.en: Hidden progress bars and animated decorations no longer redraw the window at 60 fps while idle, and spinning status arcs share a calmer frame rate. Voice preparation bars also stay still while hidden (#625).
+version: 0.114.2
+previous: v0.114.1
+sv: Stäng alla och statistiksidan ritar inte om i onödan, mörka temat markerar aktiv rad rätt och draghandtaget behåller fokus.
+en: Close all and statistics no longer redraw needlessly, the dark theme marks the active row right and the drag handle keeps focus.
+feature: 630
+title.sv: Ännu färre onödiga omritningar
+title.en: Even fewer needless redraws
+howto.sv: Snurran i Stäng alla går i samma lugna takt som statusprickarna, bara för rader som sparar eller stänger och aldrig med reducerad rörelse. Statistikens laddningsindikator animerar bara medan sidan visas.
+howto.en: The Close all spinner turns at the same calm pace as the status dots, only for rows that save or close and never with reduced motion. The statistics loading bar animates only while the page shows.
 docs: DETAILS.md#cpu-activity
-feature: 621
-title.sv: Bättre långa dikteringar delade i pauser
-title.en: Better long dictations split in pauses
-howto.sv: Dikteringar över 28 sekunder delas nu i talpauser i stället för fasta block, med tystnads- och konfidensskydd per segment och högre tokenutrymme (#629) för färre ordfel i långa svenska inspelningar.
-howto.en: Dictations over 28 seconds are now split in speech pauses instead of fixed-stride chunks, with per-segment silence and confidence guards and extra token headroom (#629) for fewer word errors in long Swedish recordings.
-docs: DETAILS.md#voice-prompts
-topic: voice-prompts
+feature: 631
+title.sv: Aktiv rad och draghandtag i mörkt tema
+title.en: Active row and drag handle in the dark theme
+howto.sv: I mörkt tema blir den aktiva raden tydligare när du hovrar, inte svagare. Klickar du på en rutas draghandtag behåller det fokus, så Alt+Vänster och Alt+Höger flyttar rutan.
+howto.en: In the dark theme the active row gets clearer when you hover, not fainter. Clicking a pane's drag handle keeps focus on it, so Alt+Left and Alt+Right move the pane.
+docs: DETAILS.md#terminal-view-in-boosterai
+topic: terminal-view

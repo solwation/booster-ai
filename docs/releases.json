@@ -1,6 +1,48 @@
 {
   "releases": [
     {
+      "version": "0.114.2",
+      "date": "2026-12-17",
+      "previous": "0.114.1",
+      "summary": {
+        "sv": "Stäng alla och statistiksidan ritar inte om i onödan, mörka temat markerar aktiv rad rätt och draghandtaget behåller fokus.",
+        "en": "Close all and statistics no longer redraw needlessly, the dark theme marks the active row right and the drag handle keeps focus."
+      },
+      "features": [
+        {
+          "issue": 630,
+          "title": {
+            "sv": "Ännu färre onödiga omritningar",
+            "en": "Even fewer needless redraws"
+          },
+          "howto": {
+            "sv": "Snurran i Stäng alla går i samma lugna takt som statusprickarna, bara för rader som sparar eller stänger och aldrig med reducerad rörelse. Statistikens laddningsindikator animerar bara medan sidan visas.",
+            "en": "The Close all spinner turns at the same calm pace as the status dots, only for rows that save or close and never with reduced motion. The statistics loading bar animates only while the page shows."
+          },
+          "docs": "DETAILS.md#cpu-activity"
+        },
+        {
+          "issue": 631,
+          "title": {
+            "sv": "Aktiv rad och draghandtag i mörkt tema",
+            "en": "Active row and drag handle in the dark theme"
+          },
+          "howto": {
+            "sv": "I mörkt tema blir den aktiva raden tydligare när du hovrar, inte svagare. Klickar du på en rutas draghandtag behåller det fokus, så Alt+Vänster och Alt+Höger flyttar rutan.",
+            "en": "In the dark theme the active row gets clearer when you hover, not fainter. Clicking a pane's drag handle keeps focus on it, so Alt+Left and Alt+Right move the pane."
+          },
+          "docs": "DETAILS.md#terminal-view-in-boosterai",
+          "topic": "terminal-view"
+        }
+      ],
+      "changes": [
+        "Arm the shell's exit before the flood and check CloseAll's kill directly (#633)",
+        "Wait for the idle shell and take the best render round in two load-sensitive tests (#626)",
+        "Restore the dark active-row tint and keep focus on the pane drag handle (#631)",
+        "Stop the Close all spinner and hidden statistics bar from animating unseen (#630)"
+      ]
+    },
+    {
       "version": "0.114.1",
       "date": "2026-12-17",
       "previous": "0.114.0",
