@@ -73,7 +73,10 @@ public class ResumeFallbackTests
             try
             {
                 Assert.True(SpinWait.SpinUntil(() => File.Exists(runs), 30000));
-                Thread.Sleep(1500); // time for a second run if there were one; the idle shell then waits for input
+                // The idle shell records itself in tabN.next.idle once every run has ended (#626). A fixed wait was a race: a line
+                // written while a CLI still runs goes to that CLI (bs_pty forwards it and flushes the rest), so the shell never exited.
+                var idle = Path.Combine(root, "tab1.next.idle");
+                Assert.True(SpinWait.SpinUntil(() => File.Exists(idle), 60000), "the idle shell never started");
                 process.StandardInput.WriteLine("exit 3");
                 process.StandardInput.Flush();
                 Assert.True(process.WaitForExit(30000));

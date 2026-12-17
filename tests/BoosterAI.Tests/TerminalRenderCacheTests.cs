@@ -50,7 +50,7 @@ public sealed class TerminalRenderCacheTests
     {
         var (bytes, ms) = UiSession.Run(() =>
         {
-            const int cols = 160, rows = 50, frames = 40;
+            const int cols = 160, rows = 50, frames = 40, perRound = 5;
             using var model = new TerminalViewModel(null, () => null);
             model.Emulator.Resize(cols, rows);
             model.Emulator.Feed(ColouredScreen(cols, rows));
@@ -64,11 +64,17 @@ public sealed class TerminalRenderCacheTests
             }
             for (var i = 0; i < 5; i++) Frame(i);
             var before = GC.GetAllocatedBytesForCurrentThread();
-            var watch = Stopwatch.StartNew();
-            for (var i = 0; i < frames; i++) Frame(i);
-            return ((GC.GetAllocatedBytesForCurrentThread() - before) / frames, watch.Elapsed.TotalMilliseconds / frames);
+            // The fastest of several rounds (#626): a loaded machine, a GC or a page-in stalls some rounds, a hang stalls them all.
+            var best = double.MaxValue;
+            for (var round = 0; round < frames / perRound; round++)
+            {
+                var watch = Stopwatch.StartNew();
+                for (var i = 0; i < perRound; i++) Frame(round * perRound + i);
+                best = Math.Min(best, watch.Elapsed.TotalMilliseconds / perRound);
+            }
+            return ((GC.GetAllocatedBytesForCurrentThread() - before) / frames, best);
         });
-        // Before #500 a frame allocated 8 MiB and took 18 ms. The time is only a ceiling against a hang: a loaded machine is slow.
+        // Before #500 a frame allocated 8 MiB and took 18 ms. The time is only a ceiling against a hang, so it takes the best round.
         Assert.True(bytes < 300 * 1024, $"{bytes / 1024.0:F0} KiB per frame");
         Assert.True(ms < 250, $"{ms:F1} ms per frame");
     }
