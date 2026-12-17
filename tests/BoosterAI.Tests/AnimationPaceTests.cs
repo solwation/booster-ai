@@ -268,4 +268,103 @@ public sealed class AnimationPaceTests : IDisposable
         Assert.Equal(0.86, BoostIcon.ScaleAt(0), 6);
         Assert.Equal(1.1, BoostIcon.ScaleAt(1), 6);
     }
+
+    [Fact]
+    public void TheCloseAllSpinnerHasNoStyleAnimation() =>
+        Assert.DoesNotContain("<Style.Animations>", File.ReadAllText(System.IO.Path.Combine(Src(), "CloseAllWindow.axaml")));
+
+    private static List<(string Name, bool Shown, bool Running)> Spinners(CloseAllWindow window) =>
+        window.GetVisualDescendants().OfType<SpinnerArc>()
+            .Select(a => (((ClosingTab)a.DataContext!).Name, a.IsVisible, AnimationPace.IsRunning(a))).ToList();
+
+    private static MainViewModel ThreeWorkingTabs()
+    {
+        var vm = new MainViewModel(new AppConfig { Tabs = [.. new[] { "Atlas", "Boreal", "Cirrus" }.Select(n => new TabConfig { Name = n, Directory = "/srv/" + n.ToLowerInvariant(), Enabled = true })] });
+        foreach (var tab in vm.Tabs) tab.SetState(TabState.Running, null, activity: Activity.Working);
+        return vm;
+    }
+
+    [Fact]
+    public void CloseAllTurnsOnlyTheVisibleBusyRowsSpinner()
+    {
+        // #630: the spinner was a 60 frames/s style animation on every row, hidden or not, and ignored reduced motion.
+        var r = UiSession.Run(() =>
+        {
+            TabViewModel.SpinAnimatesOverride = true;
+            var vm = ThreeWorkingTabs();
+            var confirm = new CloseAllWindow(vm.PrepareCloseAll(sample: true, confirm: true));
+            var op = vm.PrepareCloseAll(sample: true);
+            var window = new CloseAllWindow(op);
+            try
+            {
+                confirm.Show();
+                Dispatcher.UIThread.RunJobs();
+                var onConfirm = Spinners(confirm);
+                confirm.Close();
+                window.Show();
+                Dispatcher.UIThread.RunJobs();
+                // The sample saves the first row, closed the second and failed the third.
+                var busy = Spinners(window);
+                op.Tabs[0].Phase = ClosePhase.Closed;
+                Dispatcher.UIThread.RunJobs();
+                var done = Spinners(window);
+                op.Tabs[0].Phase = ClosePhase.Closing;
+                TabViewModel.SpinAnimatesOverride = false;
+                op.Tabs[1].Phase = ClosePhase.Saving;
+                Dispatcher.UIThread.RunJobs();
+                var reduced = Spinners(window);
+                return (onConfirm, busy, done, reduced);
+            }
+            finally { window.Close(); vm.Dispose(); TabViewModel.SpinAnimatesOverride = null; }
+        });
+        Assert.Equal(3, r.onConfirm.Count);
+        Assert.DoesNotContain(r.onConfirm, s => s.Running);
+        Assert.Equal([("Atlas", true, true), ("Boreal", false, false), ("Cirrus", false, false)], r.busy);
+        Assert.DoesNotContain(r.done, s => s.Running);
+        // With reduced motion a newly busy row's spinner shows but stands still.
+        Assert.Equal(("Boreal", true, false), r.reduced[1]);
+    }
+
+    [Theory]
+    [InlineData(0.0, 0)]
+    [InlineData(10.25, 90)]
+    [InlineData(3.5, 180)]
+    public void TheCloseAllSpinnerTurnsOnceASecond(double seconds, double angle) => Assert.Equal(angle, SpinnerArc.AngleAt(seconds), 6);
+
+    [Fact]
+    public void AHiddenStatisticsPageThatStillLoadsHasNoIndeterminateBar()
+    {
+        // #630: the page hides while its token history still loads; its bar must not keep the window drawing.
+        var r = UiSession.Run(() =>
+        {
+            using var owner = new MainViewModel(new AppConfig());
+            var pending = new TaskCompletionSource<TokenReport>();
+            var model = new AccountStatisticsViewModel(owner, new ModelGaugeBox("codex", "", "", []), "Standard", [], _ => pending.Task);
+            var page = new AccountStatisticsView { DataContext = model };
+            var window = new Window { Content = page, Width = 900, Height = 700 };
+            window.Show();
+            try
+            {
+                _ = model.RefreshAsync();
+                Dispatcher.UIThread.RunJobs();
+                var bar = page.FindControl<ProgressBar>("LoadingBar")!;
+                var shown = bar.IsIndeterminate;
+                page.IsVisible = false;
+                Dispatcher.UIThread.RunJobs();
+                var hidden = bar.IsIndeterminate;
+                page.IsVisible = true;
+                Dispatcher.UIThread.RunJobs();
+                var again = bar.IsIndeterminate;
+                pending.SetResult(TokenReport.Without(TokenReportState.Available));
+                Dispatcher.UIThread.RunJobs();
+                return (model.IsLoading, shown, hidden, again, loaded: bar.IsIndeterminate);
+            }
+            finally { window.Close(); }
+        });
+        Assert.False(r.IsLoading);
+        Assert.True(r.shown);
+        Assert.False(r.hidden);
+        Assert.True(r.again);
+        Assert.False(r.loaded);
+    }
 }

@@ -14,6 +14,8 @@
     <Style Selector="Ellipse.status.failed">
       <Setter Property="Fill" Value="{DynamicResource DangerDotBrush}" />
     </Style>
+    <!-- #630: the spinner turns on BoosterAI's shared animation pace (SpinnerArc), only on a busy row that can be seen and
+         never with reduced motion, instead of a 60 frames/s style animation that ran on every hidden row. -->
     <Style Selector="Arc.spinner">
       <Setter Property="Width" Value="12" />
       <Setter Property="Height" Value="12" />
@@ -22,12 +24,6 @@
       <Setter Property="Stroke" Value="{DynamicResource InfoDotBrush}" />
       <Setter Property="StrokeThickness" Value="2" />
       <Setter Property="StrokeLineCap" Value="Round" />
-      <Style.Animations>
-        <Animation Duration="0:0:1" IterationCount="INFINITE">
-          <KeyFrame Cue="0%"><Setter Property="RotateTransform.Angle" Value="0" /></KeyFrame>
-          <KeyFrame Cue="100%"><Setter Property="RotateTransform.Angle" Value="360" /></KeyFrame>
-        </Animation>
-      </Style.Animations>
     </Style>
   </Window.Styles>
   <Grid Margin="28,24,28,22" RowDefinitions="Auto,Auto,*,Auto">
@@ -39,9 +35,7 @@
           <DataTemplate x:DataType="local:ClosingTab">
             <Grid ColumnDefinitions="22,*,2*" Margin="0,7">
               <Panel Width="12" Height="12" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="0,4,0,0">
-                <Arc Classes="spinner" IsVisible="{Binding IsBusy}">
-                  <Arc.RenderTransform><RotateTransform /></Arc.RenderTransform>
-                </Arc>
+                <local:SpinnerArc Classes="spinner" Classes.spin="{Binding Spins}" IsVisible="{Binding IsBusy}" />
                 <Ellipse Classes="status" Classes.failed="{Binding IsFailed}" IsVisible="{Binding !IsBusy}"
                          HorizontalAlignment="Center" VerticalAlignment="Center" />
               </Panel>

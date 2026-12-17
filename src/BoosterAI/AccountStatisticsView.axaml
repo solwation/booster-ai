@@ -130,7 +130,15 @@
             </Grid>
             <TextBlock Classes="muted caption" Text="{local:T stats.chart.scope}" TextWrapping="Wrap" />
             <StackPanel Orientation="Horizontal" Spacing="10" IsVisible="{Binding IsLoading}">
-              <ProgressBar IsIndeterminate="{Binding IsLoading}" Width="72" MinWidth="0" Height="4" MinHeight="4" VerticalAlignment="Center" />
+              <!-- #630: indeterminate only while the page shows; a hidden page that still loads must not keep the window drawing. -->
+              <ProgressBar x:Name="LoadingBar" Width="72" MinWidth="0" Height="4" MinHeight="4" VerticalAlignment="Center">
+                <ProgressBar.IsIndeterminate>
+                  <MultiBinding Converter="{x:Static BoolConverters.And}">
+                    <Binding Path="IsLoading" />
+                    <Binding Path="IsVisible" RelativeSource="{RelativeSource AncestorType=local:AccountStatisticsView}" />
+                  </MultiBinding>
+                </ProgressBar.IsIndeterminate>
+              </ProgressBar>
               <TextBlock Classes="caption muted" Text="{local:T stats.loading}" AutomationProperties.LiveSetting="Polite" />
             </StackPanel>
             <TextBlock Classes="body-small muted" Text="{Binding Empty}" IsVisible="{Binding HasEmpty}" TextWrapping="Wrap" />

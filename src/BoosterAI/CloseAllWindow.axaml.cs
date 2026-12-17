@@ -29,3 +29,22 @@ public partial class CloseAllWindow : ZoomableWindow
     private void OnForce(object? sender, RoutedEventArgs e) => _operation.Force();
     private void OnCancel(object? sender, RoutedEventArgs e) { _operation.Cancel(); Close(); }
 }
+
+/// <summary>
+/// The Close all row's spinner (#630): with the "spin" class it turns once a second on BoosterAI's shared animation pace
+/// (<see cref="AnimationPace"/>), so it steps only while its row can be seen; without it, it rests at twelve o'clock.
+/// </summary>
+public sealed class SpinnerArc : Avalonia.Controls.Shapes.Arc
+{
+    protected override Type StyleKeyOverride => typeof(Avalonia.Controls.Shapes.Arc);
+
+    public SpinnerArc()
+    {
+        var rotate = new Avalonia.Media.RotateTransform();
+        RenderTransform = rotate;
+        AnimationPace.Loop(this, "spin", s => rotate.Angle = AngleAt(s), () => rotate.Angle = 0);
+    }
+
+    /// <summary>The spinner's angle <paramref name="seconds"/> into the shared time: one turn a second.</summary>
+    internal static double AngleAt(double seconds) => seconds % 1 * 360;
+}

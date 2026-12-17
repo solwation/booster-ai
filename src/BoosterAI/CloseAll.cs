@@ -69,6 +69,7 @@ public sealed class ClosingTab : Observable
             if (value != ClosePhase.Failed) _error = null;
             Raise(nameof(Text));
             Raise(nameof(IsBusy));
+            Raise(nameof(Spins));
             Raise(nameof(IsFailed));
             Raise(nameof(IsIdle));
             Tab.SetCloseProgress(value == ClosePhase.Closed ? null : Text);
@@ -78,6 +79,8 @@ public sealed class ClosingTab : Observable
     public string Text => _error ?? Loc.Get("close.phase." + Phase + (Phase == ClosePhase.Closed && ContextSaved ? ".context" : ""));
     /// <summary>Saving or closing: an info spinner. Failed: a danger dot. Otherwise (waiting, closed): a neutral dot.</summary>
     public bool IsBusy => Phase is ClosePhase.Saving or ClosePhase.Closing;
+    /// <summary>The busy row's spinner turns (#630); with reduced motion and in still screenshots it stands still.</summary>
+    public bool Spins => IsBusy && TabViewModel.SpinAnimates;
     public bool IsFailed => Phase == ClosePhase.Failed;
     public bool IsIdle => !IsBusy && !IsFailed;
     internal void Fail(string message) { _error = message; Phase = ClosePhase.Failed; Tab.SetCloseProgress(Text); Raise(nameof(Text)); }
