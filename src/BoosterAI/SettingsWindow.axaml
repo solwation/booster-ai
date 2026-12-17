@@ -165,6 +165,9 @@
                 <!-- Approval notifications: AppConfig.ApprovalNotifications (#295), under Notifications and only with it on. -->
                 <CheckBox IsChecked="{Binding ApprovalNotifications}" Content="{local:T settings.approvalNotifications}" Margin="24,0,0,0"
                           IsEnabled="{Binding Notifications}" ToolTip.Tip="{local:T settings.approvalNotifications.tip}" />
+                <!-- Idle notifications: AppConfig.IdleNotifications (#620), under Notifications and only with it on. -->
+                <CheckBox IsChecked="{Binding IdleNotifications}" Content="{local:T settings.idleNotifications}" Margin="24,0,0,0"
+                          IsEnabled="{Binding Notifications}" ToolTip.Tip="{local:T settings.idleNotifications.tip}" />
                 <CheckBox IsChecked="{Binding SoundEffects}" Content="{local:T settings.soundEffects}"
                           ToolTip.Tip="{local:T settings.soundEffects.tip}" />
                 <!-- Question sound and volume (#564): only with Sound effects on; the sample plays when the slider is released. -->

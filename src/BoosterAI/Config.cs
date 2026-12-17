@@ -133,6 +133,8 @@ public sealed class AppConfig
     public bool Notifications { get; set; } = true;
     /// <summary>With <see cref="Notifications"/>: notify once per permission prompt an agent waits on (#295). On by default.</summary>
     public bool ApprovalNotifications { get; set; } = true;
+    /// <summary>With <see cref="Notifications"/>: notify when a tab went from working to idle with nothing left to do (#620). On by default.</summary>
+    public bool IdleNotifications { get; set; } = true;
     /// <summary>Short, quiet sound effects for finished/waiting and failed tabs and for low quota and quota back (#240). Independent of <see cref="Notifications"/>.</summary>
     public bool SoundEffects { get; set; } = true;
     /// <summary>With <see cref="SoundEffects"/>: a sound when an agent asks a question through the status channel (#564). On by default.</summary>
@@ -478,6 +480,7 @@ public static class ConfigMerge
         S(c => c.MinimizeToTray, (c, v) => c.MinimizeToTray = v),
         S(c => c.Notifications, (c, v) => c.Notifications = v),
         S(c => c.ApprovalNotifications, (c, v) => c.ApprovalNotifications = v),
+        S(c => c.IdleNotifications, (c, v) => c.IdleNotifications = v),
         S(c => c.SoundEffects, (c, v) => c.SoundEffects = v),
         S(c => c.QuestionSound, (c, v) => c.QuestionSound = v),
         S(c => c.SoundVolume, (c, v) => c.SoundVolume = v),

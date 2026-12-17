@@ -439,7 +439,7 @@ public sealed partial class MainViewModel
             var question = row.OwnQuestions.FirstOrDefault();
             if (question is not null) { _latestQuestionTab = row; QuestionNotified(); }
             // Done/blocked with an open question opens it; without one it is plain information (#325).
-            if (!_cfg.Notifications) return;
+            if (!_cfg.Notifications || s.State == AgentState.Done && question is null && IdleNoticeJustSent(row, Clock())) return;
             var title = Loc.Format(s.State == AgentState.Done ? "notify.agent.done" : "notify.agent.blocked", row.Name.Trim());
             var body = s.Text.Trim().Length > 0 ? s.Text.Trim() : Loc.Get("agent.state." + s.State.ToString().ToLowerInvariant());
             if (question is not null) question.TrackNotification(ShowQuestionNotification(title, body));

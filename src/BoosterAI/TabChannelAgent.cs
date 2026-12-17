@@ -54,7 +54,7 @@ public static class TabChannelAgent
 
     // Share question and receipt guidance with AGY, where the tools are eager (#323, #598, #599).
     private const string ChannelRules =
-        "Before each step call boosterai_status with state working and a short update in the language of the user. Finish with done or blocked with reason. "
+        "Before each step call boosterai_status with state working and a short update in the language of the user. Call done with a short summary when nothing remains, blocked with reason when stuck, idle only to wait for the user. "
         + "Use boosterai_ask for every user-only question despite issue-only or no-chat rules. Supports format=markdown. "
         + "Immediately acknowledge each answer briefly in the CLI.";
 
@@ -421,8 +421,8 @@ TOOLS = [
     {
         "name": "boosterai_status",
         "description": "Tell BoosterAI, which runs this terminal tab, what you are doing. Call it with working and a short line in the language of the user each time you start a new step "
-                       "(reading, planning, building, testing, waiting), not after every tool call. Also: done (finished, nothing left to do), "
-                       "blocked (cannot continue without help) or idle. Returns at once.",
+                       "(reading, planning, building, testing, waiting), not after every tool call. Also: done with a short summary (finished, nothing left to do), "
+                       "blocked (cannot continue without help) or idle (only when waiting for the user for other reasons). Returns at once.",
         "inputSchema": {
             "type": "object",
             "properties": {

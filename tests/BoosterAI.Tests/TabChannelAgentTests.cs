@@ -185,7 +185,7 @@ public class TabChannelAgentTests
     [Fact]
     public void TheInstructionIsShortAndSafeEverywhere()
     {
-        Assert.InRange(TabChannelAgent.Instruction.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length, 20, 60);
+        Assert.InRange(TabChannelAgent.Instruction.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length, 20, 66);
         Assert.DoesNotContain(';', TabChannelAgent.Instruction);
         Assert.DoesNotContain('"', TabChannelAgent.Instruction);
         Assert.DoesNotContain('\'', TabChannelAgent.Instruction);
