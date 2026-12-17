@@ -147,11 +147,11 @@ public sealed class VoiceSpeechModelTests : IDisposable
         Assert.Equal("", parsedUnknown!.VoiceSpeechModel);
 
         // Resolution: explicit wins; no choice keeps an installed Base unless Small is there; new installs get Small.
-        Assert.Equal(VoiceSpeechModels.BaseId, VoiceSpeechModels.Resolve("", id => id == VoiceSpeechModels.BaseId));
-        Assert.Equal(VoiceSpeechModels.SmallId, VoiceSpeechModels.Resolve("small", id => id == VoiceSpeechModels.BaseId));
-        Assert.Equal(VoiceSpeechModels.SmallId, VoiceSpeechModels.Resolve("", _ => true));
-        Assert.Equal(VoiceSpeechModels.SmallId, VoiceSpeechModels.Resolve("", _ => false));
-        Assert.Equal(VoiceSpeechModels.MediumId, VoiceSpeechModels.Resolve("medium", _ => false));
+        Assert.Equal(VoiceSpeechModels.BaseId, VoiceSpeechModels.Resolve("", false, id => id == VoiceSpeechModels.BaseId));
+        Assert.Equal(VoiceSpeechModels.SmallId, VoiceSpeechModels.Resolve("small", true, id => id == VoiceSpeechModels.BaseId));
+        Assert.Equal(VoiceSpeechModels.SmallId, VoiceSpeechModels.Resolve("", false, _ => true));
+        Assert.Equal(VoiceSpeechModels.SmallId, VoiceSpeechModels.Resolve("", false, _ => false));
+        Assert.Equal(VoiceSpeechModels.MediumId, VoiceSpeechModels.Resolve("medium", true, _ => false));
 
         // Explicit choice survives save, load, copy and ConfigMerge.
         foreach (var choice in new[] { VoiceSpeechModels.BaseId, VoiceSpeechModels.SmallId, VoiceSpeechModels.MediumId })
@@ -164,6 +164,7 @@ public sealed class VoiceSpeechModelTests : IDisposable
 
         var baseline = new AppConfig { VoiceSpeechModel = VoiceSpeechModels.SmallId };
         Assert.Equal("", new AppConfig().VoiceSpeechModel);
+        Assert.False(new AppConfig().VoiceSpeechModelChosen);
         var mine = ConfigStore.Copy(baseline);
         var fromDisk = new AppConfig { VoiceSpeechModel = VoiceSpeechModels.MediumId };
         Assert.True(ConfigMerge.TakeOthers(mine, baseline, fromDisk));
@@ -278,7 +279,7 @@ public sealed class VoiceSpeechModelTests : IDisposable
         VoiceServices.Runtime = runtime;
 
         // An explicit Small choice with only Base installed: Small stays selected and nothing is downloaded (#611).
-        using var vm = MainVm(new AppConfig { Tabs = [], CheckForUpdates = false, MinimizeToTray = false, VoiceSpeechModel = VoiceSpeechModels.SmallId });
+        using var vm = MainVm(new AppConfig { Tabs = [], CheckForUpdates = false, MinimizeToTray = false, VoiceSpeechModel = VoiceSpeechModels.SmallId, VoiceSpeechModelChosen = true });
         await vm.StartVoiceWarmupAsync();
         var window = new SettingsWindow(vm) { SelectedTabIndex = 5, Width = 920, Height = 1040 };
         window.Show();
@@ -356,6 +357,36 @@ public sealed class VoiceSpeechModelTests : IDisposable
     });
 
     [Fact]
+    public async Task Release0113ConfigWithStoredSmallAndInstalledBaseKeepsBaseWithoutDownload()
+    {
+        var parsed = ConfigStore.Parse("{\"VoiceSpeechModel\":\"small\"}")!;
+        Assert.False(parsed.VoiceSpeechModelChosen);
+        Assert.True(ConfigStore.Parse("{\"VoiceSpeechModel\":\"base\"}")!.VoiceSpeechModelChosen);
+        Assert.True(ConfigStore.Parse("{\"VoiceSpeechModel\":\"medium\"}")!.VoiceSpeechModelChosen);
+        Assert.False(ConfigStore.Parse("{\"VoiceSpeechModel\":\"small\",\"VoiceSpeechModelChosen\":false}")!.VoiceSpeechModelChosen);
+        Assert.True(ConfigStore.Parse("{\"VoiceSpeechModel\":\"small\",\"VoiceSpeechModelChosen\":true}")!.VoiceSpeechModelChosen);
+
+        var runtime = new MultiModelRuntime();
+        runtime.Prepared.Add(VoiceSpeechModels.BaseId);
+        VoiceServices.Runtime = runtime;
+        parsed.Tabs = []; parsed.CheckForUpdates = false; parsed.MinimizeToTray = false;
+        using var vm = MainVm(parsed);
+        Assert.Equal(VoiceSpeechModels.BaseId, vm.VoiceSpeechModel);
+        Assert.True(vm.VoiceOffersSmall);
+        await vm.StartVoiceWarmupAsync();
+        Assert.Empty(runtime.PreparedCalls);
+
+        // Approving a download makes that model the explicit choice.
+        vm.VoiceSpeechModel = VoiceSpeechModels.SmallId;
+        await vm.PrepareVoiceAsync();
+        Assert.Single(runtime.PreparedCalls);
+        vm.Save();
+        var saved = ConfigStore.Load();
+        Assert.True(saved.VoiceSpeechModelChosen);
+        Assert.Equal(VoiceSpeechModels.SmallId, saved.VoiceSpeechModel);
+    }
+
+    [Fact]
     public async Task LegacyBaseWithoutChoiceKeepsBaseWithoutDownloadAndOffersSmall()
     {
         var runtime = new MultiModelRuntime();
@@ -372,7 +403,7 @@ public sealed class VoiceSpeechModelTests : IDisposable
         Assert.Equal(VoiceSpeechModels.BaseId, runtime.WarmupCalls[^1].ModelId);
         Assert.Empty(runtime.PreparedCalls);
         vm.Save();
-        Assert.Equal("", ConfigStore.Load().VoiceSpeechModel); // still no explicit choice
+        Assert.False(ConfigStore.Load().VoiceSpeechModelChosen); // still no explicit choice
 
         // Dictation works right away with Base.
         await using var prompt = new VoicePromptViewModel(runtime, null, vm.VoiceOptions with { Device = "mic-1" }, [new("Atlas", () => true, (_, _) => Task.FromResult(true))]);

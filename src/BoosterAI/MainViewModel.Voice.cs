@@ -72,20 +72,21 @@ public sealed partial class MainViewModel
     public IReadOnlyList<string> VoiceKeys { get; } = ["F8", "F9", "F10", "F12"];
     public string VoiceSpeechModel
     {
-        get => VoiceSpeechModels.Resolve(_cfg.VoiceSpeechModel, id => GetVoiceModelStatus(id).IsPrepared);
+        get => VoiceSpeechModels.Resolve(_cfg.VoiceSpeechModel, _cfg.VoiceSpeechModelChosen, id => GetVoiceModelStatus(id).IsPrepared);
         set
         {
             var next = VoiceSpeechModels.NormalizeChoice(value);
             // An explicit choice is stored even when it equals the resolved model, so later installs never change it (#611).
-            if (next.Length == 0 || VoicePreparing || _cfg.VoiceSpeechModel == next) return;
+            if (next.Length == 0 || VoicePreparing || (_cfg.VoiceSpeechModelChosen && _cfg.VoiceSpeechModel == next)) return;
             _cfg.VoiceSpeechModel = next;
+            _cfg.VoiceSpeechModelChosen = true;
             Raise();
             Raise(nameof(VoiceOffersSmall));
             RefreshVoiceModelStatuses(updateStatusText: true);
         }
     }
     /// <summary>An existing Base-only install without a choice keeps Base; Settings → Voice then mentions Small as an option (#611).</summary>
-    public bool VoiceOffersSmall => VoiceSpeechModels.NormalizeChoice(_cfg.VoiceSpeechModel).Length == 0 && VoiceSpeechModel == VoiceSpeechModels.BaseId;
+    public bool VoiceOffersSmall => !_cfg.VoiceSpeechModelChosen && VoiceSpeechModel == VoiceSpeechModels.BaseId;
     private IReadOnlyList<VoiceSpeechModelOption>? _voiceSpeechModelOptions;
     public IReadOnlyList<VoiceSpeechModelOption> VoiceSpeechModelOptions
     {
@@ -267,6 +268,8 @@ public sealed partial class MainViewModel
         if (VoicePreparing || _voicePreparationStopped) return _voicePreparationTask;
         if (VoiceServices.Runtime is not { } runtime) { VoicePreparation = Loc.Get("voice.error.prepare"); return Task.CompletedTask; }
         _voicePreparationCancel = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
+        // Approving a download is an explicit choice of that model (#611).
+        if (!_cfg.VoiceSpeechModelChosen) { _cfg.VoiceSpeechModel = VoiceSpeechModel; _cfg.VoiceSpeechModelChosen = true; }
         var generation = ++_voicePreparationGeneration;
         VoicePreparing = true;
         ApplyVoicePreparationProgress(new(VoicePreparationStage.Checking));

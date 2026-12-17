@@ -88,6 +88,11 @@ public sealed class AppConfig
     /// the effective model is then resolved at runtime (installed Base for legacy installs, otherwise Small).
     /// </summary>
     public string VoiceSpeechModel { get; set; } = "";
+    /// <summary>
+    /// True once the user picked or approved a speech model (#611). v0.113.0 stored "small" for everyone, so the id alone
+    /// proves nothing; only this flag makes it an explicit choice.
+    /// </summary>
+    public bool VoiceSpeechModelChosen { get; set; } = false;
     public bool VoiceKeepModelWarm { get; set; } = true;
     public bool VoiceAutoRewrite { get; set; } = false;
     public string VoiceRewriteAgent { get; set; } = "claude";
@@ -374,6 +379,10 @@ public static class ConfigStore
             cfg.AfterLaunch = AfterLaunchPolicy.Close;
         cfg.AfterLaunch = AfterLaunchPolicy.Normalize(cfg.AfterLaunch);
         cfg.VoiceSpeechModel = VoiceSpeechModels.NormalizeChoice(cfg.VoiceSpeechModel);
+        // v0.113.0 always wrote its default "small"; base or medium there can only come from the explicit UI (#611).
+        if (!root.TryGetProperty(nameof(AppConfig.VoiceSpeechModelChosen), out _))
+            cfg.VoiceSpeechModelChosen = cfg.VoiceSpeechModel is VoiceSpeechModels.BaseId or VoiceSpeechModels.MediumId;
+        if (cfg.VoiceSpeechModel.Length == 0) cfg.VoiceSpeechModelChosen = false;
         cfg.ContextHandoff = Handoff.Normalize(cfg.ContextHandoff);
         cfg.Boost = BoostMode.Normalize(cfg.Boost);
         if (!root.TryGetProperty(nameof(AppConfig.AutoCompactMode), out _))
@@ -442,6 +451,7 @@ public static class ConfigMerge
         S(c => c.VoiceInputDevice, (c, v) => c.VoiceInputDevice = v),
         S(c => c.VoicePushToTalkKey, (c, v) => c.VoicePushToTalkKey = v),
         S(c => c.VoiceSpeechModel, (c, v) => c.VoiceSpeechModel = v),
+        S(c => c.VoiceSpeechModelChosen, (c, v) => c.VoiceSpeechModelChosen = v),
         S(c => c.VoiceKeepModelWarm, (c, v) => c.VoiceKeepModelWarm = v),
         S(c => c.VoiceAutoRewrite, (c, v) => c.VoiceAutoRewrite = v),
         S(c => c.VoiceRewriteAgent, (c, v) => c.VoiceRewriteAgent = v),

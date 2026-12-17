@@ -104,12 +104,12 @@ internal static class VoiceSpeechModels
     }
 
     /// <summary>
-    /// The model dictation uses. An explicit choice always wins. Without one, an existing install that only has Base keeps
+    /// The model dictation uses. An explicit choice (the Chosen flag) always wins. Without one, an existing install that only has Base keeps
     /// using it (no download without approval); everything else, including new installs, gets the default (#605, #611).
     /// </summary>
-    internal static string Resolve(string? choice, Func<string, bool> isPrepared)
+    internal static string Resolve(string? choice, bool chosen, Func<string, bool> isPrepared)
     {
-        var explicitId = NormalizeChoice(choice);
+        var explicitId = chosen ? NormalizeChoice(choice) : "";
         if (explicitId.Length > 0) return explicitId;
         return !isPrepared(DefaultId) && isPrepared(BaseId) ? BaseId : DefaultId;
     }
