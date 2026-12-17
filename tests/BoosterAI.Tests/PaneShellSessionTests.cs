@@ -100,6 +100,24 @@ public sealed class PaneShellSessionTests
         }
     }
 
+    // Gone, a zombie, exiting (PF_EXITING) or with SIGKILL pending: a kill has been sent and nothing can undo it.
+    private static bool Killed(int pid)
+    {
+        string stat, status;
+        try
+        {
+            stat = File.ReadAllText($"/proc/{pid}/stat");
+            status = File.ReadAllText($"/proc/{pid}/status");
+        }
+        catch (IOException) { return true; }
+        // Fields after the command name, which may contain spaces: state, ppid, pgrp, session, tty, tpgid, flags.
+        var fields = stat[(stat.LastIndexOf(')') + 2)..].Split(' ');
+        if (fields[0] is "Z" or "X" or "x" || (uint.Parse(fields[6]) & 0x4) != 0) return true;
+        const ulong sigkill = 1UL << 8;
+        return status.Split('\n').Any(line => (line.StartsWith("SigPnd:") || line.StartsWith("ShdPnd:"))
+            && (Convert.ToUInt64(line[7..].Trim(), 16) & sigkill) != 0);
+    }
+
     [LinuxFact]
     public void ClosingAPaneDoesNotWaitForARelayThatIgnoresEof()
     {
@@ -137,14 +155,17 @@ public sealed class PaneShellSessionTests
             try
             {
                 // One pane is already closing and the other is still open.
-                closing.Dispose();
                 var clock = Stopwatch.StartNew();
+                closing.Dispose();
                 PaneShellSession.CloseAll([closing, open], TimeSpan.FromMilliseconds(200));
-                // After the tree kill, recording completion can take longer than the short exit wait.
-                // Both closes must still beat the normal timeout that would kill the relays without app exit.
-                await Task.WhenAll(closing.Closed, open.Closed).WaitAsync(Limit);
                 clock.Stop();
-                Assert.True(clock.Elapsed < PaneShellSession.CloseWait, $"The exit closes took {clock.ElapsedMilliseconds} ms.");
+                // CloseAll itself must have killed both trees: check that before the close fallback (CloseWait after each
+                // Dispose) could have. Only this synchronous call is timed; the closes' bookkeeping runs on the thread pool,
+                // which a loaded full run can starve for seconds (#633), so it gets the general bound below instead.
+                Assert.True(clock.Elapsed < PaneShellSession.CloseWait, $"CloseAll took {clock.ElapsedMilliseconds} ms.");
+                foreach (var pid in new[] { closingOwner.Id, closingChild, openOwner.Id, openChild })
+                    Assert.True(Killed(pid), $"Process {pid} was neither killed nor gone when CloseAll returned.");
+                await Task.WhenAll(closing.Closed, open.Closed).WaitAsync(Limit);
                 Assert.True(closingOwner.HasExited, "The closing relay survived app exit.");
                 Assert.True(openOwner.HasExited, "The open relay survived app exit.");
                 Eventually(() => !Directory.Exists("/proc/" + closingChild) && !Directory.Exists("/proc/" + openChild), "relay children after exit");
@@ -174,6 +195,7 @@ public sealed class PaneShellSessionTests
         var screen = new TerminalEmulator(95, 31);
         var gateRoot = Directory.CreateTempSubdirectory("booster-pane-gate").FullName;
         var gate = Path.Combine(gateRoot, "flood");
+        var exitFile = Path.Combine(gateRoot, "exit");
         var job = 0;
         try
         {
@@ -188,13 +210,23 @@ public sealed class PaneShellSessionTests
             job = int.Parse(Regex.Match(screen.ScreenText(), @"JOB_(\d+)").Groups[1].Value);
             Assert.True(screen.ScrollbackCount > 0);
             Assert.True(IsJobAlive(shell, job));
+            if (exitShell)
+            {
+                // Arm the shell's exit before the flood. Typed during the flood, every echoed key and the login shell's
+                // "logout" would wait for room in a PTY the job keeps full, so the exit's timing depended on how fast the
+                // test drains output (about 15 s on a loaded machine, #633). Waiting on a file and then replacing the
+                // shell writes nothing to the terminal, so the shell ends as soon as the gate opens.
+                var exitGate = shell == PaneShell.WSL ? PathMapping.ToWslPath(exitFile) : exitFile;
+                session.Send(" printf '\\nEXIT_%s\\n' armed; while [ ! -e " + Launcher.Quote(exitGate) + " ]; do sleep 0.02; done; exec true\r");
+                Until(session, screen, () => screen.ScreenText().Contains("EXIT_armed"), "shell waiting to exit");
+            }
             // A slow poll must not lose the PID marker behind the continuous output.
             File.WriteAllText(gate, "go");
             Until(session, screen, () => screen.ScreenText().Contains("FLOODING\nFLOODING"), "detached job output");
             if (exitShell)
             {
-                session.Send("exit\r");
-                Until(session, screen, () => session.Ended, "session end after exit");
+                File.WriteAllText(exitFile, "go");
+                Until(session, screen, () => session.Ended, "session end after the shell exited");
             }
             if (exitShell) session.Dispose();
             else
