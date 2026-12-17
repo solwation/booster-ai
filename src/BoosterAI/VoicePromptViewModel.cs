@@ -42,6 +42,8 @@ internal sealed class VoicePromptViewModel : Observable, IAsyncDisposable
     private readonly SemaphoreSlim _starts = new(1, 1);
     private Task? _dispose;
     private bool _disposed, _sendAttempted, _autoCancelled, _updatingRecipients;
+    /// <summary>What first stopped automatic sending for the current text (#610), shown in the footer so it never just fails to start.</summary>
+    private VoiceAutoStop _autoStop;
     private DateTimeOffset? _deadline;
     private string _text = "", _original = "", _error = "";
     // Which step failed (record, empty, rewrite, send): the voice area's heading for the error (#590).
@@ -128,7 +130,7 @@ internal sealed class VoicePromptViewModel : Observable, IAsyncDisposable
         set
         {
             if (!Set(ref _recipient, value) || _updatingRecipients) return;
-            UserInteracted(); _resumeCountdown = false; if (_contextWanted) PrepareContext(); Notify();
+            UserInteracted(VoiceAutoStop.Recipient); _resumeCountdown = false; if (_contextWanted) PrepareContext(); Notify();
         }
     }
     public string Text
@@ -137,7 +139,7 @@ internal sealed class VoicePromptViewModel : Observable, IAsyncDisposable
         set
         {
             if (!Set(ref _text, value ?? "")) return;
-            UserInteracted(); _resumeCountdown = false; _fresh = false;
+            UserInteracted(VoiceAutoStop.Edit); _resumeCountdown = false; _fresh = false;
             // The edited text becomes the current version (#591); the original stays as it came.
             if (_showingOriginal && _original.Length > 0) { _showingOriginal = false; }
             if (!_showingOriginal) { _other = _text; _otherIsAi = false; }
@@ -312,11 +314,15 @@ internal sealed class VoicePromptViewModel : Observable, IAsyncDisposable
         VoicePromptState.Transcribing or VoicePromptState.Rewriting => Loc.Get("voice.hints.busy"),
         VoicePromptState.Sending or VoicePromptState.Sent or VoicePromptState.Cancelled => "",
         _ when HasQuestion => Loc.Format("voice.hints.question", PushToTalkKey),
+        _ when CanSend && AutoSubmitStopped => Loc.Format("voice.hints.reviewStopped", PushToTalkKey, Loc.Get("voice.autoStop." + _autoStop.ToString().ToLowerInvariant())),
         _ when CanSend => Loc.Format("voice.hints.review", PushToTalkKey),
         _ => Loc.Format("voice.hints.ready", PushToTalkKey),
     };
     public string SendAccessibleText => _countdown > 0 ? Loc.FormatCount("voice.sendCountdownAccessible", _countdown) : Loc.Get("voice.send");
     public bool HasCountdown => _countdown > 0;
+    /// <summary>Automatic sending is on but was stopped for this text (#610): the footer says why instead of staying silent.</summary>
+    internal bool AutoSubmitStopped => _options.AutoSubmit && _autoCancelled && _autoStop != VoiceAutoStop.None && !_sendAttempted;
+    internal VoiceAutoStop AutoStop => _autoStop;
     internal int Countdown => _countdown;
     internal event Action? Sent;
     /// <summary>Raised with every state notification, so the window can set the voice area's tone class.</summary>
@@ -334,7 +340,10 @@ internal sealed class VoicePromptViewModel : Observable, IAsyncDisposable
     private bool Current(Run run, int generation) => !_disposed && _run == run && _generation == generation && !run.Cancel.IsCancellationRequested;
     private void SetText(string text) { _text = text; Raise(nameof(Text)); }
     private void SetAnswer(string text) { _answer = text; Raise(nameof(Answer)); }
-    public void UserInteracted() { _autoCancelled = true; _deadline = null; _countdown = 0; Raise(nameof(SendText)); Raise(nameof(SendAccessibleText)); Raise(nameof(HasCountdown)); Raise(nameof(CountdownProgress)); Raise(nameof(KeyHints)); }
+    public void UserInteracted() => UserInteracted(VoiceAutoStop.Other);
+    internal void UserInteracted(VoiceAutoStop reason)
+    { if (!_autoCancelled) _autoStop = reason; _autoCancelled = true; _deadline = null; _countdown = 0; Raise(nameof(SendText)); Raise(nameof(SendAccessibleText)); Raise(nameof(HasCountdown)); Raise(nameof(CountdownProgress)); Raise(nameof(KeyHints)); }
+    private void ResetAutoStop() { _autoCancelled = false; _autoStop = VoiceAutoStop.None; }
 
     public async Task StartAsync()
     {
@@ -359,8 +368,8 @@ internal sealed class VoicePromptViewModel : Observable, IAsyncDisposable
             if (!answering) EndCorrection();
             if (answering) SetAnswer("");
             // A correction cancels a running countdown like any interaction, and arms a new one once it is applied.
-            else if (correcting) { _autoCancelled = false; EndDialogue(); }
-            else { _autoCancelled = false; ResetVersions(""); SetText(""); EndDialogue(); }
+            else if (correcting) { ResetAutoStop(); EndDialogue(); }
+            else { ResetAutoStop(); ResetVersions(""); SetText(""); EndDialogue(); }
             var speechModel = VoiceSpeechModels.Find(_options.SpeechModel);
             if (_runtime?.IsModelPrepared(speechModel.Id) != true)
             {
@@ -425,7 +434,7 @@ internal sealed class VoicePromptViewModel : Observable, IAsyncDisposable
         if (_receipt.Length > 0 && _clock() >= _receiptUntil) _receipt = "";
         if (_deadline is { } deadline)
         {
-            if (!CanSend || HasError) UserInteracted();
+            if (!CanSend || HasError) UserInteracted(HasError ? VoiceAutoStop.Other : VoiceAutoStop.Recipient);
             else { _countdown = Math.Max(0, (int)Math.Ceiling((deadline - _clock()).TotalSeconds)); if (_countdown == 0) _ = SendAsync(); }
         }
         Notify();
@@ -615,7 +624,7 @@ internal sealed class VoicePromptViewModel : Observable, IAsyncDisposable
     private void ResumeCountdown()
     {
         if (!_resumeCountdown) return;
-        _resumeCountdown = false; _autoCancelled = false; ArmCountdown();
+        _resumeCountdown = false; ResetAutoStop(); ArmCountdown();
     }
     /// <summary>Starts building the selected recipient's context, replacing one for an earlier choice. Never for an invalid recipient.</summary>
     private void PrepareContext()
@@ -735,7 +744,7 @@ internal sealed class VoicePromptViewModel : Observable, IAsyncDisposable
         ShowSample(question ? "question" : correction ? "correction" : listening ? "listening" : "review");
 
     /// <summary>The sections of <c>--screenshot --window voice --section</c>; <c>review</c> is the default.</summary>
-    internal static readonly string[] SampleSections = ["review", "original", "countdown", "sent", "ready", "text", "done", "listening", "ending", "correction", "transcribing", "rewriting", "applying", "question", "error"];
+    internal static readonly string[] SampleSections = ["review", "original", "stopped", "countdown", "sent", "ready", "text", "done", "listening", "ending", "correction", "transcribing", "rewriting", "applying", "question", "error"];
 
     /// <summary>A neutral still of one voice-area state (#590) for screenshots and tests; no microphone, model or agent runs.</summary>
     internal void ShowSample(string section)
@@ -743,7 +752,7 @@ internal sealed class VoicePromptViewModel : Observable, IAsyncDisposable
         if (!SampleSections.Contains(section)) throw new ArgumentException($"Unknown voice sample '{section}'", nameof(section));
         var question = section == "question";
         ResetVersions(section == "ready" ? "" : Loc.Get(question ? "voice.sample.ambiguous" : "voice.sample.text")); SetText(_original);
-        if (section is "review" or "original")
+        if (section is "review" or "original" or "stopped")
         {
             // The AI version differs from the transcript, so the Original | AI toggle has two texts to show.
             _other = Loc.Get("voice.sample.refined"); _otherIsAi = true; _showingOriginal = section == "original"; SetText(_showingOriginal ? _original : _other);
@@ -771,6 +780,11 @@ internal sealed class VoicePromptViewModel : Observable, IAsyncDisposable
         // The countdown still: about 40 % of the wait has passed.
         if (section == "countdown" && _deadline is { } deadline) { _deadline = deadline.AddSeconds(-0.4 * _countdownTotal); _countdown = (int)Math.Ceiling((_deadline.Value - _clock()).TotalSeconds); }
         if (section == "sent") { _run ??= new Run(); _state = VoicePromptState.Sent; _fresh = false; }
+        // #610: automatic sending was stopped by a key while the AI refined; the footer says so.
+        if (section == "stopped") { _run ??= new Run(); UserInteracted(VoiceAutoStop.Key); }
         Notify();
     }
 }
+
+/// <summary>Why automatic sending stopped for the current text (#610).</summary>
+internal enum VoiceAutoStop { None, Key, Pointer, Focus, Edit, Recipient, Other }

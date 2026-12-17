@@ -38,7 +38,7 @@ internal partial class VoicePromptWindow : ZoomableWindow
             var control = e.Source as Control;
             // Stopping a recording with the microphone button is not an interaction that cancels automatic sending.
             if (model.IsListening && (control == MicButton || control?.GetVisualAncestors().Contains(MicButton) == true)) return;
-            model.UserInteracted();
+            model.UserInteracted(VoiceAutoStop.Pointer);
         }, RoutingStrategies.Tunnel, handledEventsToo: true);
         Deactivated += (_, _) => _ = StopForFocusLossAsync();
     }
@@ -46,7 +46,9 @@ internal partial class VoicePromptWindow : ZoomableWindow
     {
         // KeyUp may go to another application after Alt+Tab. Do not retain a held key indefinitely.
         PushToTalkLostFocus?.Invoke();
-        Model.UserInteracted();
+        // Only a recording cut short by focus loss stops automatic sending: its text was never reviewed. Once the
+        // recording is over, looking at another window (or a terminal taking focus) must not silently stop it (#610).
+        if (Model.IsListening) Model.UserInteracted(VoiceAutoStop.Focus);
         return Model.StopAsync();
     }
     private static readonly string[] Tones = Enum.GetNames<VoiceTone>().Select(t => t.ToLowerInvariant()).ToArray();
@@ -101,7 +103,7 @@ internal partial class VoicePromptWindow : ZoomableWindow
     {
         PushToTalkDown?.Invoke(e);
         if (e.Handled) return;
-        Model.UserInteracted();
+        Model.UserInteracted(VoiceAutoStop.Key);
         if (e.Key == Key.Escape) { e.Handled = true; DismissKey?.Invoke(e.Key); Close(); }
         else if (e.Key == Key.Return && e.KeyModifiers == KeyModifiers.None && AnswerText.IsKeyboardFocusWithin)
         {

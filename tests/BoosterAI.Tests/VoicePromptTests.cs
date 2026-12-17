@@ -911,7 +911,8 @@ public sealed class VoicePromptTests
         now = now.AddSeconds(1); model.Tick(); Assert.Equal(0.25, model.CountdownProgress, 3); Assert.Equal(Loc.Format("voice.sendCountdown", 3), model.SendText);
         now = now.AddSeconds(1); model.Tick(); Assert.Equal(0.5, model.CountdownProgress, 3);
         // Any key or click stops it: the fill and the hint go, the label is Skicka again.
-        model.UserInteracted(); Assert.Equal(0, model.CountdownProgress); Assert.Equal(Loc.Format("voice.hints.review", "F12"), model.KeyHints); Assert.Equal(Loc.Get("voice.send"), model.SendText);
+        model.UserInteracted(VoiceAutoStop.Key); Assert.Equal(0, model.CountdownProgress);
+        Assert.Equal(Loc.Format("voice.hints.reviewStopped", "F12", Loc.Get("voice.autoStop.key")), model.KeyHints); Assert.Equal(Loc.Get("voice.send"), model.SendText);
         Assert.True(await model.SendAsync()); Assert.Equal(1, sent);
         Assert.True(model.IsSent); Assert.Equal(Loc.Format("voice.sent.to", "Atlas › Review · codex"), model.Status); Assert.Equal(Loc.Get("voice.sentButton"), model.SendText);
         Assert.True(model.ShowsDoneMark); Assert.Equal(VoiceTone.Done, model.Tone); Assert.Equal("", model.KeyHints);

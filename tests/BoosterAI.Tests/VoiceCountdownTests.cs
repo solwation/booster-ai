@@ -305,6 +305,65 @@ public sealed class VoiceCountdownTests : IDisposable
         Assert.False(model.CanSend);
     });
 
+    private sealed class SlowRefiner : IVoicePromptRefiner
+    {
+        internal readonly TaskCompletionSource<VoiceRewriteResult> Result = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal readonly TaskCompletionSource Entered = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public Task<VoiceRewriteResult> RewriteAsync(VoiceRewriteRequest request, CancellationToken cancellation) { Entered.TrySetResult(); return Result.Task; }
+    }
+    private static VoicePromptOptions RewriteOptions(int seconds) => new("fake", "Ubuntu", true, true, "codex", "standard", "", AutoSubmitSeconds: seconds);
+
+    [Fact]
+    public Task FocusLossWhileTheAiRefinesNoLongerSilentlyStopsAutomaticSending() => UiSession.RunAsync(async () =>
+    {
+        // #610: the window lost focus (another window, or the terminal taking it back) after the recording ended.
+        var refiner = new SlowRefiner();
+        var model = new VoicePromptViewModel(new Runtime(), refiner, RewriteOptions(5), [Recipient()]);
+        var window = new VoicePromptWindow(model) { Sample = true }; window.Show(); Dispatcher.UIThread.RunJobs();
+        try
+        {
+            await model.StartAsync(); var stop = model.StopAsync(); await refiner.Entered.Task;
+            Assert.Equal(VoicePromptState.Rewriting, model.State);
+            var focusLoss = window.StopForFocusLossAsync(); // returns the running finish, which waits for the refinement
+            refiner.Result.SetResult(VoiceRewriteResult.Prompt("Refined prompt")); await stop; await focusLoss;
+            Assert.True(model.IsRefined); Assert.True(model.HasCountdown); Assert.Equal(5, model.Countdown);
+            Assert.False(model.AutoSubmitStopped);
+        }
+        finally { window.Close(); await window.Cleanup; }
+    });
+
+    [Theory]
+    [InlineData("sv")][InlineData("en")]
+    public Task AnInteractionWhileTheAiRefinesSaysThatAutomaticSendingStopped(string language) => UiSession.RunAsync(async () =>
+    {
+        Loc.Use(language);
+        var refiner = new SlowRefiner();
+        var model = new VoicePromptViewModel(new Runtime(), refiner, RewriteOptions(5), [Recipient()]);
+        var window = new VoicePromptWindow(model) { Sample = true }; window.Show(); Dispatcher.UIThread.RunJobs();
+        try
+        {
+            await model.StartAsync(); var stop = model.StopAsync(); await refiner.Entered.Task;
+            window.KeyPress(Key.A, RawInputModifiers.None, PhysicalKey.A, "a"); Dispatcher.UIThread.RunJobs();
+            refiner.Result.SetResult(VoiceRewriteResult.Prompt("Refined prompt")); await stop;
+            Assert.False(model.HasCountdown); Assert.True(model.AutoSubmitStopped); Assert.Equal(VoiceAutoStop.Key, model.AutoStop);
+            Assert.Equal(Loc.Format("voice.hints.reviewStopped", "F8", Loc.Get("voice.autoStop.key")), model.KeyHints);
+        }
+        finally { window.Close(); await window.Cleanup; }
+    });
+
+    [Fact]
+    public async Task FocusLossDuringTheRecordingStillStopsItAndSaysWhy()
+    {
+        await using var model = new VoicePromptViewModel(new Runtime(), null, Options(5), [Recipient()]);
+        await model.StartAsync(); Assert.True(model.IsListening);
+        model.UserInteracted(VoiceAutoStop.Focus); await model.StopAsync();
+        Assert.False(model.HasCountdown); Assert.True(model.AutoSubmitStopped); Assert.Equal(VoiceAutoStop.Focus, model.AutoStop);
+        // A later interaction does not overwrite the first reason; a new recording clears it.
+        model.UserInteracted(VoiceAutoStop.Key); Assert.Equal(VoiceAutoStop.Focus, model.AutoStop);
+        model.Clear(); await model.StartAsync(); await model.StopAsync();
+        Assert.True(model.HasCountdown); Assert.False(model.AutoSubmitStopped);
+    }
+
     private sealed class Refiner(Func<VoiceRewriteRequest, VoiceRewriteResult> reply) : IVoicePromptRefiner
     {
         public Task<VoiceRewriteResult> RewriteAsync(VoiceRewriteRequest request, CancellationToken cancellation) => Task.FromResult(reply(request));
