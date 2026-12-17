@@ -1,22 +1,10 @@
-version: 0.113.1
-previous: v0.113.0
-sv: Automatisk sändning i röstfönstret stoppas inte längre tyst, och installerad Base fortsätter fungera efter uppdateringen.
-en: Voice auto-send no longer stops silently, and an installed Base speech model keeps working after the update.
-feature: 610
-title.sv: Automatisk sändning som inte tystnar
-title.en: Automatic sending that never stops silently
-howto.sv: Röstfönstret skickar automatiskt även om du byter fönster medan AI förbättrar texten. Stoppas sändningen ändå, av en tangent, ett klick eller en ändring, står det i sidfoten varför.
-howto.en: The voice window sends automatically even if you switch windows while AI refines the text. If sending stops anyway, after a key, a click or an edit, the footer says why.
-image.sv: releases/0.113.1/voice-stopped-sv.png
-image.en: releases/0.113.1/voice-stopped-en.png
-docs: DETAILS.md#voice-prompts
-topic: voice-prompts
-feature: 611
-title.sv: Installerad Base fortsätter fungera
-title.en: Installed Base keeps working
-howto.sv: Har du bara Base installerad används den tills du själv väljer en annan talmodell under Inställningar → Röst. Saknas vald modell erbjuder röstfönstret att fortsätta med Base.
-howto.en: If only Base is installed, it is used until you choose another speech model in Settings → Voice. If the chosen model is missing, the voice window offers to continue with Base.
-image.sv: releases/0.113.1/voice-model-base-sv.png
-image.en: releases/0.113.1/voice-model-base-en.png
-docs: DETAILS.md#voice-prompts
-topic: voice-prompts
+version: 0.113.2
+previous: v0.113.1
+sv: Färre frysningar: WSL-anrop flyttas bort från fönstrets tråd, och en ny logg visar var appen hänger sig.
+en: Fewer freezes: WSL reads move off the window's thread, and a new log shows where the app hangs.
+feature: 612
+title.sv: Färre frysningar och en logg över dem
+title.en: Fewer freezes, and a log of them
+howto.sv: BoosterAI läser inte längre Linux-processlistan från fönstrets tråd när en köad Rensa eller Komprimera skickas. Fryser appen ändå skrivs det i ui-responsiveness.log bredvid config.json. Bifoga filen när du rapporterar en frysning.
+howto.en: BoosterAI no longer reads the Linux process list on the window's thread when a queued Clear or Compact is sent. If the app still freezes, it is written to ui-responsiveness.log next to config.json. Attach the file when you report a freeze.
+docs: DETAILS.md#responsiveness-log
