@@ -473,7 +473,22 @@ exit {{WakeUndelivered}}
         return true;
     }
 
-    /// <summary>Only the recorded shell and its descendants are closed, never the terminal server or another tab.</summary>
+    /// <summary>How long a clean close lets the tab's commands end after TERM before they are killed (#617).</summary>
+    internal const int CloseChildMilliseconds = 2000;
+
+    /// <summary>How long a clean close lets the tab's shell run its exit trap after HUP before it is killed (#617).</summary>
+    internal const int CloseShellMilliseconds = 3000;
+
+    /// <summary>The bounds of a close without a clean-exit handler: the shell is stopped, not asked.</summary>
+    internal const int ForcedCloseMilliseconds = 200;
+
+    /// <summary>
+    /// Only the recorded shell and its descendants are closed, never the terminal server or another tab. Each step polls
+    /// until its processes are gone (a zombie counts as gone) and escalates to KILL only at its bound, so a loaded
+    /// machine does not turn a clean close into a SIGKILL (#617). A clean close allows
+    /// <see cref="CloseChildMilliseconds"/> + <see cref="CloseShellMilliseconds"/>, well inside
+    /// <see cref="WaitTabControl"/>'s limit.
+    /// </summary>
     public static string CloseTabScript(int shellPid, long startTime, bool exitCleanly = false, string? idleFile = null) => $$"""
 bs_close_ids=()
 bs_start() {
@@ -537,8 +552,41 @@ bs_signal() {
     fi
   done
 }
+# bs_alive <pid> <start>: the process still runs (an exited zombie or a reused PID does not).
+bs_alive() {
+  local stat
+  local -a fields
+  stat=$(cat /proc/$1/stat 2>/dev/null) || return 1
+  stat=${stat##*) }
+  read -ra fields <<< "$stat"
+  [ "${fields[19]}" = "$2" ] && [ "${fields[0]}" != Z ] && [ "${fields[0]}" != X ]
+}
+bs_any_alive() {
+  local item
+  for item in "${bs_close_ids[@]}"
+  do
+    bs_alive "${item%:*}" "${item#*:}" && return 0
+  done
+  return 1
+}
+# bs_wait <ms> <command...>: poll until the command fails (what it waits for is gone); 1 when the bound passed first.
+# The wall clock bounds the wait; without EPOCHREALTIME the step count does (at least <ms>, sleeps alone).
+bs_wait() {
+  local ms=$1 i now end
+  shift
+  now=${EPOCHREALTIME/[.,]/}
+  end=$(( ${now:-0} / 1000 + ms ))
+  for ((i=0; i<ms/25; i++))
+  do
+    "$@" || return 0
+    now=${EPOCHREALTIME/[.,]/}
+    [ -z "$now" ] || (( now / 1000 < end )) || break
+    sleep 0.05
+  done
+  ! "$@"
+}
 [ -n "$bs_idle_hung_up" ] || bs_signal TERM
-sleep 0.2
+bs_wait {{(exitCleanly ? CloseChildMilliseconds : ForcedCloseMilliseconds)}} bs_any_alive || true
 bs_signal KILL
 # A completed CLI may create its idle shell after the first collection. Wake that
 # verified descendant too, so the parent's pending clean-close trap can run.
@@ -554,10 +602,13 @@ if [ "$(bs_start {{shellPid}})" = {{startTime}} ]
 then
   kill -HUP {{shellPid}} 2>/dev/null || true
 fi
-sleep 0.2
-if [ "$(bs_start {{shellPid}})" = {{startTime}} ]
+if ! bs_wait {{(exitCleanly ? CloseShellMilliseconds : ForcedCloseMilliseconds)}} bs_alive {{shellPid}} {{startTime}}
 then
-  kill -KILL {{shellPid}} 2>/dev/null || true
+  bs_signal KILL
+  if [ "$(bs_start {{shellPid}})" = {{startTime}} ]
+  then
+    kill -KILL {{shellPid}} 2>/dev/null || true
+  fi
 fi
 """;
 

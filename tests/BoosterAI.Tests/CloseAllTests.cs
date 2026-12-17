@@ -250,6 +250,52 @@ public class CloseAllTests
             Directory.Delete(root, true);
         }
     }
+    /// <summary>
+    /// A loaded machine makes the shell's clean-exit trap slow (#617): the close waits for it instead of killing the shell
+    /// after a fixed pause, yet a shell that ignores every close signal is still killed within the bound.
+    /// </summary>
+    [LinuxTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void RealCleanCloseWaitsForASlowExitTrapButStillKillsAStuckShell(bool stuck)
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        var root = Directory.CreateTempSubdirectory("booster-close-wait-").FullName;
+        // The trap busy-waits 0.8 s without child processes, as a starved shell would, then leaves a marker.
+        var body = stuck
+            ? "trap '' TERM HUP USR1; : > ready; while :; do sleep 0.05; done"
+            : "trap 'e=$((${EPOCHREALTIME/[.,]/} + 800000)); while ((${EPOCHREALTIME/[.,]/} < e)); do :; done; : > cleaned; exit 0' HUP USR1; "
+              + ": > ready; while :; do sleep 0.05; done";
+        var psi = new ProcessStartInfo("bash") { ArgumentList = { "-c", body }, WorkingDirectory = root };
+        TestShell.Configure(psi, root);
+        using var shell = Process.Start(psi)!;
+        try
+        {
+            Assert.True(SpinWait.SpinUntil(() => File.Exists(Path.Combine(root, "ready")), 10000));
+            var start = TabStatus.ParseProcStartTime(File.ReadAllText($"/proc/{shell.Id}/stat"))!.Value;
+            var clock = Stopwatch.StartNew();
+            Launcher.RunTabControl(Launcher.CloseTabScript(shell.Id, start, exitCleanly: true), "Ubuntu");
+            Assert.True(shell.WaitForExit(5000));
+            if (stuck)
+            {
+                Assert.Equal(137, shell.ExitCode);
+                Assert.InRange(clock.ElapsedMilliseconds, Launcher.CloseShellMilliseconds, 9000);
+            }
+            else
+            {
+                Assert.Equal(0, shell.ExitCode);
+                Assert.True(File.Exists(Path.Combine(root, "cleaned")));
+            }
+        }
+        finally
+        {
+            if (!shell.HasExited) shell.Kill(entireProcessTree: true);
+            shell.WaitForExit(5000);
+            TestShell.StopLeftovers(root);
+            Directory.Delete(root, true);
+        }
+    }
+
     [LinuxTheory]
     [InlineData(false)]
     [InlineData(true)]
