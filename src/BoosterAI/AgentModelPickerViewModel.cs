@@ -156,9 +156,44 @@ internal sealed class AgentModelPickerViewModel : Observable, IDisposable
         Busy = true;
         try
         {
+            if (await TrySwitchLiveAsync(selection, next)) return true;
             return await AskAndCommitAsync(selection, next, confirm, restart);
         }
         finally { Busy = false; }
+    }
+    /// <summary>
+    /// #615: a change of only Modell and/or effort on an idle, running tab of a supported Agent is typed into its CLI
+    /// (<see cref="LiveModelSwitch"/>) instead of restarting it. The tab takes the selection only once the CLI confirmed every command;
+    /// anything less returns false and the caller asks the restart question as before. A confirmed part still updates what the
+    /// running CLI is known to use (LaunchedAs), so quotas and automatic switches follow it.
+    /// </summary>
+    private async Task<bool> TrySwitchLiveAsync(AgentModelSelection selection, TabConfig next)
+    {
+        if (!_alive || _starting || Tab.IsStarting || Tab.LaunchedAs is not { } launched) return false;
+        if (selection.Agent != _original.Agent || selection.Account != _original.Account) return false;
+        var target = LiveModelSwitch.Switched(next, null, null);
+        target.CompactTokens = _owner.CompactTokens(selection.Agent, selection.Model, Tab.Orkester && Tab.CanOrkester, next.AccountDirectory);
+        if (LiveModelSwitch.Plan(launched, target) is not { Count: > 0 } steps) return false;
+        var result = await _owner.SwitchModelLiveAsync(Tab, steps);
+        if (!result.Sent) return false;
+        var done = steps.Take(result.Confirmed).ToList();
+        if (done.Count > 0 && Tab.LaunchedAs == launched)
+        {
+            var running = LiveModelSwitch.Switched(launched, done.LastOrDefault(s => s.Model is not null)?.Model, done.LastOrDefault(s => s.Effort is not null)?.Effort);
+            Tab.LaunchedAs = running;
+            if (Tab.Session is { } session && Tab.TrackId is { } id) session.SaveTab(id, running);
+        }
+        if (done.Count < steps.Count || !IsCurrent)
+        {
+            _owner.ShowStatus(Loc.Format("agentPicker.live.failed", Tab.Name.Trim()));
+            return false;
+        }
+        Tab.PendingSwitch = null; Tab.AutoSwitch = null; Tab.SwitchPrompt = null; Tab.SwitchedFrom = null;
+        Tab.ApplyPickerSelection(selection);
+        _applied = true;
+        _owner.Save();
+        _owner.ShowStatus(Loc.Format("agentPicker.live.done", Tab.Name.Trim(), WithEffort(selection.Agent, selection.Model, selection.Effort)));
+        return true;
     }
     /// <summary>
     /// The saved-selection step: asks (for a live or starting tab) whether to restart now, when idle or later, then commits the

@@ -1935,6 +1935,8 @@
   "agentPicker.restart.starting": "Fliken startar fortfarande. Valet sparas på fliken och gäller när CLI-panelen startas om. Vill du starta om nu?",
   "agentPicker.restart.later": "Senare",
   "agentPicker.restart.queued": "Valet för {0} är sparat. Omstarten körs så fort starten är klar.",
+  "agentPicker.live.done": "{0} bytte till {1} utan omstart: samtalet fortsätter.",
+  "agentPicker.live.failed": "Kunde inte bekräfta bytet i {0} utan omstart. Välj om fliken ska startas om.",
   "voice.sendCountdown": "Skickar om {0} s",
   "voice.sendCountdownAccessible.one": "Skicka nu. Skickas automatiskt om {0} sekund.",
   "voice.sendCountdownAccessible.other": "Skicka nu. Skickas automatiskt om {0} sekunder.",

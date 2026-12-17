@@ -1935,6 +1935,8 @@
   "agentPicker.restart.starting": "The tab is still starting. The selection is saved on the tab and takes effect when the CLI pane restarts. Restart now?",
   "agentPicker.restart.later": "Later",
   "agentPicker.restart.queued": "The selection for {0} is saved. The restart runs as soon as startup is done.",
+  "agentPicker.live.done": "Switched {0} to {1} without restarting: the conversation continues.",
+  "agentPicker.live.failed": "Could not confirm the switch in {0} without a restart. Choose whether to restart.",
   "voice.sendCountdown": "Sending in {0} s",
   "voice.sendCountdownAccessible.one": "Send now. Sends automatically in {0} second.",
   "voice.sendCountdownAccessible.other": "Send now. Sends automatically in {0} seconds.",
