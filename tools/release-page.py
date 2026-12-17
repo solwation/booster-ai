@@ -164,11 +164,53 @@ def save(releases):
         f.write("\n")
 
 
+def _doc_anchors(path):
+    anchors = set()
+    counts = {}
+    with open(path, encoding="utf-8") as f:
+        text = f.read()
+    for aid in re.findall(r'\bid="([^"]+)"', text):
+        anchors.add(aid)
+    if path.endswith(".md"):
+        for line in text.splitlines():
+            m = re.match(r"^#{1,6}\s+(.*)$", line)
+            if not m:
+                continue
+            raw = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", m.group(1).strip()).replace("`", "")
+            slug = re.sub(r"[^\w\s-]", "", raw.lower()).strip()
+            slug = re.sub(r"\s+", "-", slug)
+            n = counts.get(slug, 0)
+            counts[slug] = n + 1
+            anchors.add(slug if n == 0 else f"{slug}-{n}")
+    return anchors
+
+
+_ANCHOR_CACHE = {}
+
+
+def check_docs(entry):
+    for feat in entry.get("features", []):
+        doc = feat.get("docs")
+        if not doc:
+            continue
+        file_part, _, anchor = doc.partition("#")
+        path = os.path.join(ROOT, "docs", file_part)
+        if not os.path.isfile(path):
+            fail(f"v{entry['version']}: feature docs/{file_part} is missing")
+        if anchor:
+            anchors = _ANCHOR_CACHE.get(path)
+            if anchors is None:
+                anchors = _ANCHOR_CACHE[path] = _doc_anchors(path)
+            if anchor not in anchors:
+                fail(f"v{entry['version']}: feature docs/{doc} anchor '#{anchor}' not found")
+
+
 def check_images(entry):
     for feat in entry.get("features", []):
         for path in set((feat.get("image") or {}).values()):
             if path and not os.path.isfile(os.path.join(ROOT, "docs", path)):
                 fail(f"v{entry['version']}: feature image docs/{path} is missing")
+    check_docs(entry)
 
 
 def read_summary():

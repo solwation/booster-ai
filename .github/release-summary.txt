@@ -7,7 +7,7 @@ title.sv: Byt Modell och ansträngningsnivå utan omstart
 title.en: Switch Model and effort without a restart
 howto.sv: Välj en annan Modell eller ansträngningsnivå för en ledig claude- eller codex-flik. BoosterAI skickar /model eller /effort och samtalet fortsätter. Standard gäller nu varje flik för sig, och valet sparas till nästa start.
 howto.en: Pick another Model or effort for an idle claude or codex tab. BoosterAI sends /model or /effort and the conversation continues. Standard now belongs to each tab, and the choice is kept for the next start.
-docs: DETAILS.md#agent-and-model-picker
+docs: DETAILS.md#the-agent-list
 topic: agent-model-picker
 feature: 614
 title.sv: Byt Agent medan fliken startar
@@ -16,7 +16,7 @@ howto.sv: Väljaren fungerar även under uppstart. Valet sparas och du väljer S
 howto.en: The picker works during startup too. The choice is saved and you pick Later or Restart now; a restart waits until startup is done. Restart when idle is gone (#619).
 image.sv: releases/0.114.0/agent-starting-sv.png
 image.en: releases/0.114.0/agent-starting-en.png
-docs: DETAILS.md#agent-and-model-picker
+docs: DETAILS.md#the-agent-list
 topic: agent-model-picker
 feature: 616
 title.sv: Dra rutor till en ny plats
@@ -33,7 +33,7 @@ title.en: A notice when a tab is done
 howto.sv: När en flik har arbetat och blivit ledig visas "Atlas är klar". Klicka på notisen för att öppna fliken. Stäng av under Inställningar → Allmänt.
 howto.en: When a tab has worked and gone idle, "Atlas is done" appears. Click the notice to open the tab. Turn it off in Settings → General.
 image.sv: releases/0.114.0/settings-idle-notify-sv.png
-image.en: releases/0.114.0/settings-idle-notify-sv.png
+image.en: releases/0.114.0/settings-idle-notify-en.png
 docs: DETAILS.md#notification-when-a-tab-is-done-620
 topic: status-channel
 feature: 613

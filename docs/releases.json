@@ -19,7 +19,7 @@
             "sv": "Välj en annan Modell eller ansträngningsnivå för en ledig claude- eller codex-flik. BoosterAI skickar /model eller /effort och samtalet fortsätter. Standard gäller nu varje flik för sig, och valet sparas till nästa start.",
             "en": "Pick another Model or effort for an idle claude or codex tab. BoosterAI sends /model or /effort and the conversation continues. Standard now belongs to each tab, and the choice is kept for the next start."
           },
-          "docs": "DETAILS.md#agent-and-model-picker",
+          "docs": "DETAILS.md#the-agent-list",
           "topic": "agent-model-picker"
         },
         {
@@ -32,7 +32,7 @@
             "sv": "Väljaren fungerar även under uppstart. Valet sparas och du väljer Senare eller Starta om nu; en omstart väntar tills uppstarten är klar. Starta om när den är ledig finns inte längre (#619).",
             "en": "The picker works during startup too. The choice is saved and you pick Later or Restart now; a restart waits until startup is done. Restart when idle is gone (#619)."
           },
-          "docs": "DETAILS.md#agent-and-model-picker",
+          "docs": "DETAILS.md#the-agent-list",
           "topic": "agent-model-picker",
           "image": {
             "sv": "releases/0.114.0/agent-starting-sv.png",
@@ -70,7 +70,7 @@
           "topic": "status-channel",
           "image": {
             "sv": "releases/0.114.0/settings-idle-notify-sv.png",
-            "en": "releases/0.114.0/settings-idle-notify-sv.png"
+            "en": "releases/0.114.0/settings-idle-notify-en.png"
           }
         },
         {
@@ -440,7 +440,7 @@
             "sv": "Öppna agent- och modellväljaren för en flik och välj Standard, low, medium, high, xhigh eller max (samt none för agy). Valet sparas per agent och konto, visas bredvid modellen och skickas som CLI-flagga vid start.",
             "en": "Open the agent and model picker for a tab and choose Standard, low, medium, high, xhigh or max (plus none for agy). The choice is remembered per agent and account, shown beside the model and passed as a CLI flag on launch."
           },
-          "docs": "DETAILS.md#agent-and-model-picker",
+          "docs": "DETAILS.md#the-agent-list",
           "topic": "agent-model-picker",
           "image": {
             "sv": "releases/0.110.0/effort-picker-sv.png",
@@ -676,7 +676,7 @@
             "sv": "Under Inställningar → Allmänt kan du nu slå på eller av ljud när en agent ställer en fråga och ställa in volymen (0–100 %) för alla ljudeffekter med förhandslyssning när reglaget släpps.",
             "en": "In Settings → General, toggle the sound played when an agent asks a question and adjust the volume (0–100%) for all sound effects with a short preview on release."
           },
-          "docs": "DETAILS.md#notifications",
+          "docs": "DETAILS.md#watching-the-tabs",
           "image": {
             "sv": "releases/0.107.0/sounds-sv.png",
             "en": "releases/0.107.0/sounds-en.png"
