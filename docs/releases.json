@@ -1,6 +1,38 @@
 {
   "releases": [
     {
+      "version": "0.112.1",
+      "date": "2026-12-17",
+      "previous": "0.112.0",
+      "summary": {
+        "sv": "Kontrollen av Linux-paketen i WSL ger inte längre falsklarm vid uppstart; den försöker igen och visar orsaken.",
+        "en": "The WSL Linux package check no longer raises false alarms at startup; it retries and shows the reason."
+      },
+      "features": [
+        {
+          "issue": 608,
+          "title": {
+            "sv": "Färre falsklarm från kontrollen av Linux-paket",
+            "en": "Fewer false alarms from the Linux package check"
+          },
+          "howto": {
+            "sv": "Startar WSL samtidigt som BoosterAI försöker appen igen innan något fel visas. Kvarstår felet visas orsaken under meddelandet, även efter omstart, och kontrollen görs om efter en halvtimme.",
+            "en": "When WSL is still starting with BoosterAI, the app retries before showing an error. If the error remains, its reason appears below the message, also after a restart, and the check runs again after half an hour."
+          },
+          "docs": "DETAILS.md#linux-packages-in-the-selected-wsl-distribution",
+          "topic": "wsl-maintenance",
+          "image": {
+            "sv": "releases/0.112.1/apt-check-sv.png",
+            "en": "releases/0.112.1/apt-check-en.png"
+          }
+        }
+      ],
+      "changes": [
+        "Document the apt check retry (#608)",
+        "Retry the apt check across a cold WSL start and keep its details (#608)"
+      ]
+    },
+    {
       "version": "0.112.0",
       "date": "2026-12-16",
       "previous": "0.111.0",
