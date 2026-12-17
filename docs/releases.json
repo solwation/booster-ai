@@ -1,6 +1,33 @@
 {
   "releases": [
     {
+      "version": "0.113.2",
+      "date": "2026-12-17",
+      "previous": "0.113.1",
+      "summary": {
+        "sv": "Färre frysningar: WSL-anrop flyttas bort från fönstrets tråd, och en ny logg visar var appen hänger sig.",
+        "en": "Fewer freezes: WSL reads move off the window's thread, and a new log shows where the app hangs."
+      },
+      "features": [
+        {
+          "issue": 612,
+          "title": {
+            "sv": "Färre frysningar och en logg över dem",
+            "en": "Fewer freezes, and a log of them"
+          },
+          "howto": {
+            "sv": "BoosterAI läser inte längre Linux-processlistan från fönstrets tråd när en köad Rensa eller Komprimera skickas. Fryser appen ändå skrivs det i ui-responsiveness.log bredvid config.json. Bifoga filen när du rapporterar en frysning.",
+            "en": "BoosterAI no longer reads the Linux process list on the window's thread when a queued Clear or Compact is sent. If the app still freezes, it is written to ui-responsiveness.log next to config.json. Attach the file when you report a freeze."
+          },
+          "docs": "DETAILS.md#responsiveness-log"
+        }
+      ],
+      "changes": [
+        "Add v0.113.2 release notes",
+        "Add a UI-thread watchdog and take WSL and file reads off the UI ticks (#612)"
+      ]
+    },
+    {
       "version": "0.113.1",
       "date": "2026-12-17",
       "previous": "0.113.0",
