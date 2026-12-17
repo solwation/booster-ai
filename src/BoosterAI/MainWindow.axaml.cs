@@ -140,10 +140,10 @@ public partial class MainWindow : ZoomableWindow
         // whether other windows cover this one, too much for every tick, and a covered window must be up to date when it is uncovered.
         TerminalPage.WindowVisible = () => WindowVisibility.IsVisibleSimple(IsVisible, WindowState == WindowState.Minimized);
         PropertyChanged += (_, e) => { if (e.Property == IsVisibleProperty || e.Property == WindowStateProperty) TerminalPage.WindowVisibilityChanged(); };
-        Activated += (_, _) => { _vm.SetMainWindowFocused(true); _vm.Update.WindowActive(true); _vm.SetupWindowActive(); _vm.RefreshOrkester(); _vm.RefreshCommands(); _vm.ArmLimitAnimations(); _ = _vm.RefreshAccountLimitsAsync(); _vm.PollNowIfStale(); TerminalPage.WindowVisibilityChanged(); };
+        Activated += (_, _) => { using var uiActivity = UiActivity.Enter("window-activated"); _vm.SetMainWindowFocused(true); _vm.Update.WindowActive(true); _vm.SetupWindowActive(); _vm.RefreshOrkester(); _vm.RefreshCommands(); _vm.ArmLimitAnimations(); _ = _vm.RefreshAccountLimitsAsync(); _vm.PollNowIfStale(); TerminalPage.WindowVisibilityChanged(); };
         // Pick up an orchestra installed or removed outside the app (#189); idle while hidden or minimized.
         var orchestraTimer = new Avalonia.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(45) };
-        orchestraTimer.Tick += (_, _) => { if (IsVisible && WindowState != WindowState.Minimized) _vm.RefreshOrkester(); };
+        orchestraTimer.Tick += (_, _) => { using var uiActivity = UiActivity.Enter("orchestra-check"); if (IsVisible && WindowState != WindowState.Minimized) _vm.RefreshOrkester(); };
         orchestraTimer.Start();
         Closed += (_, _) => orchestraTimer.Stop();
         // Quota reads run in the background too. Each account caches status reads for five minutes and backs off on errors.
@@ -151,6 +151,7 @@ public partial class MainWindow : ZoomableWindow
         // A paused launch can recover after its tab closes and while the window is hidden.
         limitsTimer.Tick += (_, _) =>
         {
+            using var uiActivity = UiActivity.Enter("limits-refresh");
             _ = _vm.RefreshAccountLimitsAsync();
             if (!IsVisible || WindowState == WindowState.Minimized) _ = _vm.RefreshPendingQuotaRecoveryAsync();
         };

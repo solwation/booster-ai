@@ -985,6 +985,22 @@ Pressing **F11** (unmodified) toggles borderless full screen (`WindowState.FullS
 
 **Mouse toggle.** On Windows in normal and maximized states, the main window uses an unscaled 32 px extended title bar (outside the window zoom transform so it stays aligned with Windows' native caption buttons at every zoom level, preserving native drag-to-move, double-click maximize and Snap Layouts) with a **Full screen (F11)** icon button immediately left of the native Minimize/Maximize/Close buttons. Entering full screen hides that title bar completely so full screen is truly borderless. In full screen on every platform — and in normal/maximized mode on Linux, where the OS title bar is not extended — a compact icon button (expand to enter, compress to exit) appears at the top right of the main page header (beside *Settings*), the terminal view top bar (beside *Layout*) and the usage detail view top bar.
 
+## Responsiveness log
+
+If the BoosterAI window freezes, Windows says it is not responding, or typing lags, attach the file `ui-responsiveness.log` to the report (#612). It sits next to `config.json`: `%APPDATA%\BoosterAI\ui-responsiveness.log` on Windows and `~/.config/BoosterAI/ui-responsiveness.log` on Linux.
+
+A background thread asks the window's UI thread for a reply every half second. When the reply takes longer than 250 ms, it appends one line: the UTC time, the delay in milliseconds and, when known, the name of the work the UI thread was doing then (for example `status-poll-apply`, `voice-tick`, `terminal-tick`, `tab-preview`, `terminal-input`, `config-save`, `context-command`, `orchestra-reload`, `limits-refresh`, `window-activated`; `-` when the work is not one of the tracked ones). A block that still lasts after 3 seconds is written at once, marked `ongoing`, so the line is kept even when Windows closes the hung app. The first line of each run gives the app version, the operating system and the threshold:
+
+```
+2026-12-17T07:40:21.004Z run version=0.113.0 os=windows threshold-ms=250
+2026-12-17T07:40:24.123Z ui-delay-ms=3104 ongoing activity=status-poll-apply
+2026-12-17T07:40:26.870Z ui-delay-ms=5851 activity=status-poll-apply
+```
+
+The file holds no names, paths, prompts or other text from your projects. It is capped at 256 KB; the older part is kept once as `ui-responsiveness.log.1`. Nothing is written while the window answers in time, and the screenshot mode does not run the watchdog.
+
+What the UI thread no longer waits for (#612): the voice window's 100 ms tick reads the selected tab's log and screen once per tick, not once for each of the four places that show whether it can send; context commands (also the one sent when a tab turns idle) and the orchestra reload use the latest status poll's reading of the tab's shell instead of reading `\\wsl.localhost\<distro>\proc` on the UI thread, which can stall for seconds while WSL is busy or starting. A shell the poll has not seen yet is still checked directly.
+
 ## Auto-compaction budgets
 
 Start with **Settings → Memory and context → Context**, section *Summarize (auto-compact)*. The page illustrates a growing conversation → agent summary → room for more work, with a visible reminder that summaries can lose details. A second static diagram explains known model capacity minus a work reserve → suggested compaction threshold, with code/orchestra examples and a labeled legend. These are scalable theme-aware illustrations, not live conversation meters or promises of exact summary size, cost, speed or quality.

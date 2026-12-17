@@ -525,7 +525,8 @@ public sealed class TerminalViewModel : Observable, IDisposable
             return;
         }
         if (!IsLive || WritableMirror is not { } mirror) return;
-        mirror.SendText(keys);
+        // The keys are written to the tab's control file on this thread (#612: named in the responsiveness log if that is slow).
+        using (UiActivity.Enter("terminal-input")) mirror.SendText(keys);
         Sent();
     }
 

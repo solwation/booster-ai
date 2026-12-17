@@ -80,8 +80,11 @@ public partial class App : Application
                 });
             desktop.MainWindow = main;
             // Queue early requests until the window has opened, including the initial background hide.
+            UiWatchdog? watchdog = null;
             main.Opened += (_, _) =>
             {
+                // #612: from the first shown frame on, UI-thread delays over 250 ms go to ui-responsiveness.log next to config.json.
+                watchdog ??= UiWatchdog.StartForApp();
                 Program.Instance?.RegisterActivation(() => Avalonia.Threading.Dispatcher.UIThread.Post(() => Restore(main)));
                 // A status channel notification's click (#249) opens the question after the window is shown.
                 Program.Instance?.RegisterQuestion(() => Avalonia.Threading.Dispatcher.UIThread.Post(main.OpenLatestQuestion));
@@ -97,7 +100,7 @@ public partial class App : Application
             // The ghost window (#393): exiting never shows a terminal window. An update restart leaves the running tabs' windows hidden
             // for the next instance, which takes them over; Exit closed the tabs and their windows before getting here.
             // Closed panes end their shells in the background (#506); exit joins them and kills what is left.
-            desktop.Exit += (_, _) => { vm.ReleaseBoosts(); vm.Optimization.StopMemoryMonitoring(); vm.TerminalHider.Release(); vm.UsageHistory.Flush(); vm.LimitAnim.Flush(); PaneShellSession.CloseAll(); };
+            desktop.Exit += (_, _) => { watchdog?.Dispose(); vm.ReleaseBoosts(); vm.Optimization.StopMemoryMonitoring(); vm.TerminalHider.Release(); vm.UsageHistory.Flush(); vm.LimitAnim.Flush(); PaneShellSession.CloseAll(); };
         }
         base.OnFrameworkInitializationCompleted();
     }

@@ -2472,6 +2472,7 @@ public sealed partial class MainViewModel : Observable, IDisposable
 
     public void Save()
     {
+        using var uiActivity = UiActivity.Enter("config-save");
         try
         {
             if (ConfigStore.TryRead() is { } disk && ConfigMerge.TakeOthers(_cfg, _saved, disk)) SettingsTakenOver();
@@ -3096,6 +3097,29 @@ public sealed partial class MainViewModel : Observable, IDisposable
     internal Func<string, Func<int, long?>?> TabLiveness { get; set; } = TabSession.Liveness;
 
     /// <summary>
+    /// What the latest status poll read off the UI thread about the watched shells (#612): each shell PID's start time (null: not
+    /// alive), and whether /proc could be read at all. Null until a poll has answered or after the distribution changed.
+    /// </summary>
+    private sealed record PolledLiveness(string Distro, bool ProcReadable, IReadOnlyDictionary<int, long?> Starts);
+    private PolledLiveness? _polledLiveness;
+
+    /// <summary>
+    /// Liveness for checks that run on the UI thread (#612): the context commands, also those the poll's own application sends when a tab
+    /// turns idle, and the orchestra reload. <see cref="TabSession.Liveness"/> reads <c>\\wsl.localhost\&lt;distro&gt;\proc</c> on
+    /// Windows, a 9P round trip that can stall for seconds while WSL is busy or starting and froze the window. The latest poll's reading
+    /// answers instead (at most one poll interval old); only a shell the poll has not seen yet falls back to <see cref="TabLiveness"/>.
+    /// </summary>
+    internal Func<int, long?>? UiLiveness(int? shellPid)
+    {
+        if (_polledLiveness is { } polled && polled.Distro == _cfg.WslDistro)
+        {
+            if (!polled.ProcReadable) return null;
+            if (shellPid is { } pid && polled.Starts.ContainsKey(pid)) return p => polled.Starts.GetValueOrDefault(p);
+        }
+        return TabLiveness(_cfg.WslDistro);
+    }
+
+    /// <summary>
     /// ↻ or "Try again" on a row whose shell still lives but cannot take a restart in its idle shell (#364): the row never opens in
     /// a second tab then. A restart the shell already runs (one BoosterAI queued, the steps before its CLI, its CLI update) is waited
     /// for again, and a queued one whose CLI was never stopped gets the stop again. A running CLI is restarted in place when its
@@ -3307,6 +3331,7 @@ public sealed partial class MainViewModel : Observable, IDisposable
     /// <summary>The timer's tick: every tick while the window is visible, one in four (at most every 8 s) while it is not.</summary>
     internal void PollTick()
     {
+        using var uiActivity = UiActivity.Enter("status-poll");
         AdvanceAnswerReceipts(Environment.TickCount64);
         var now = PollClock();
         // A second of slack: a tick a little early must not push the next poll out to 10 s.
@@ -3453,9 +3478,13 @@ public sealed partial class MainViewModel : Observable, IDisposable
                 ? sample with { Gpu = TabGpu.Measure(previousGpu, gpu, procs, shell) } : null).ToList();
             // The status channel (#249): what each tab's agent reported; nothing is read while the setting is off.
             var channels = watched.Select(w => channelOn ? w.Session.ReadChannel(w.Id) : TabChannelState.Empty).ToList();
-            return (results, settings, measuredAt, procs, gpu, cpu, channels);
+            var starts = new Dictionary<int, long?>();
+            if (live is not null) foreach (var r in results) if (r.Log?.Pid is { } shell) starts[shell] = live(shell);
+            var liveness = new PolledLiveness(distro, live is not null, starts);
+            return (results, settings, measuredAt, procs, gpu, cpu, channels, liveness);
         }).ContinueWith(t =>
         {
+            using var uiActivity = UiActivity.Enter("status-poll-apply");
             _polling = false;
             if (_disposed) return;
             var pollNow = DateTime.UtcNow;
@@ -3464,7 +3493,8 @@ public sealed partial class MainViewModel : Observable, IDisposable
                 ResourceHistoryTick?.Invoke(pollNow);
                 return;
             }
-            var (results, settings, measuredAt, procs, gpu, cpu, channels) = t.Result;
+            var (results, settings, measuredAt, procs, gpu, cpu, channels, liveness) = t.Result;
+            _polledLiveness = liveness;
             UpdateMachineLoad(_procs, procs);
             _procs = procs;
             _gpu = gpu;
@@ -3523,11 +3553,12 @@ public sealed partial class MainViewModel : Observable, IDisposable
     /// <summary>Queues one prompt to the existing PTY; it never calls Start, Restart or process-control methods.</summary>
     public bool ReloadOrchestra(TabViewModel row)
     {
+        using var uiActivity = UiActivity.Enter("orchestra-reload");
         if (!row.CanReloadOrchestra || row.Session is not { } session || row.TrackId is not { } id) return false;
         try
         {
             var log = session.ReadLog(id);
-            var live = TabSession.Liveness(_cfg.WslDistro);
+            var live = log is null ? null : UiLiveness(log.Pid);
             if (log is null || live is null || !TabSession.IsAlive(log, live)) return false;
             var due = OrchestraReload.Due(row.LaunchedAs, TabStatus.Evaluate(log, DateTime.UtcNow - row.LaunchedAt, live),
                 TabCpu.Combine(session.ReadActivity(id, log, DateTime.UtcNow), row.Cpu.Active), row.PendingRestart, IsClosingAll || row.IsClosing,
@@ -3558,11 +3589,12 @@ public sealed partial class MainViewModel : Observable, IDisposable
     /// </summary>
     internal bool SendContextCommand(TabViewModel row, string kind, bool interrupt)
     {
+        using var uiActivity = UiActivity.Enter("context-command");
         if (row.Session is not { } session || row.TrackId is not { } id) return false;
         try
         {
             var log = session.ReadLog(id);
-            var live = TabSession.Liveness(_cfg.WslDistro);
+            var live = log is null ? null : UiLiveness(log.Pid);
             if (log is null || live is null || !TabSession.IsAlive(log, live)) return false;
             var state = TabStatus.Evaluate(log, DateTime.UtcNow - row.LaunchedAt, live);
             if (ContextCommand.Check(row.LaunchedAs, state, IsClosingAll || row.IsClosing || row.Restarting, log) != ContextCommand.Block.None) return false;

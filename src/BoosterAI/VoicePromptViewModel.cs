@@ -112,6 +112,7 @@ internal sealed class VoicePromptViewModel : Observable, IAsyncDisposable
     internal void UpdateRecipients(IReadOnlyList<VoiceRecipient> recipients)
     {
         var previous = Recipient;
+        ForgetValidity();
         // Keep the exact frozen selection. A restarted session appears as a separate choice.
         _updatingRecipients = true;
         try
@@ -130,6 +131,7 @@ internal sealed class VoicePromptViewModel : Observable, IAsyncDisposable
         set
         {
             if (!Set(ref _recipient, value) || _updatingRecipients) return;
+            ForgetValidity();
             UserInteracted(VoiceAutoStop.Recipient); _resumeCountdown = false; if (_contextWanted) PrepareContext(); Notify();
         }
     }
@@ -204,7 +206,7 @@ internal sealed class VoicePromptViewModel : Observable, IAsyncDisposable
     public bool CanShowOther => HasVersions && _showingOriginal;
     /// <summary>The split Förbättra button shows with text to refine; without, only its menu (the automatic setting) shows.</summary>
     public bool ShowsRewriteMenuOnly => CanEdit && !CanRewrite;
-    public bool CanSend => CanEdit && !_sendAttempted && !string.IsNullOrWhiteSpace(Text) && Recipient?.IsValid() == true;
+    public bool CanSend => CanEdit && !_sendAttempted && !string.IsNullOrWhiteSpace(Text) && RecipientValid();
     public double Level => _level * 100;
     public string Error => _error;
     public bool HasError => Error.Length > 0;
@@ -224,7 +226,30 @@ internal sealed class VoicePromptViewModel : Observable, IAsyncDisposable
         await StartAsync();
     }
     private void Fail(string kind, string message) { _error = message; _errorKind = kind; _fresh = false; }
-    public string RecipientWarning => Recipient?.IsValid() == true ? "" : Loc.Get("voice.recipient.invalid");
+    public string RecipientWarning => RecipientValid() ? "" : Loc.Get("voice.recipient.invalid");
+    private VoiceRecipient? _validityFor;
+    private bool _validity;
+    /// <summary>How often the selected recipient's files were read for its validity (#612); tests count it.</summary>
+    internal int ValidityReads { get; private set; }
+    /// <summary>
+    /// Whether the selected recipient can still be sent to (#612). A real recipient reads its tab's log and screen files, and the getters
+    /// bound to this (Send's state, the warning and its visibility) plus the tick's own check asked it four times every 100 ms tick on
+    /// the UI thread. Now it is read once per tick (or once after the recipient changes) and the getters share that reading; sending
+    /// itself still checks afresh.
+    /// </summary>
+    private bool RecipientValid()
+    {
+        var recipient = Recipient;
+        if (recipient is null) return false;
+        if (!ReferenceEquals(_validityFor, recipient))
+        {
+            ValidityReads++;
+            _validity = recipient.IsValid();
+            _validityFor = recipient;
+        }
+        return _validity;
+    }
+    private void ForgetValidity() => _validityFor = null;
     /// <summary>How long a recording may run (#590 shows it as <c>m:ss / 2:00</c>); the capture enforces the same limit.</summary>
     internal static TimeSpan MaxRecording => TimeSpan.FromSeconds(VoiceAudioBuffer.MaxSeconds);
     /// <summary>The last seconds of a recording in which the voice area warns that it is about to stop.</summary>
@@ -435,6 +460,8 @@ internal sealed class VoicePromptViewModel : Observable, IAsyncDisposable
     public void Tick()
     {
         if (_disposed) return;
+        using var uiActivity = UiActivity.Enter("voice-tick");
+        ForgetValidity();
         if (_run is { } run && State == VoicePromptState.Listening)
         {
             _level = Math.Clamp(run.Capture?.Level ?? 0, 0, 1); Raise(nameof(Level));

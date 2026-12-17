@@ -402,6 +402,7 @@ public partial class TerminalView : UserControl
     internal void Tick()
     {
         if (!_active) return;
+        using var uiActivity = UiActivity.Enter("terminal-tick");
         var visible = WindowIsVisible();
         if (!visible && !_suspended && _timer.IsEnabled && _timer.Interval != Hidden) _timer.Interval = Hidden;
         else if (visible && _timer.Interval == Hidden) _timer.Interval = Normal;
