@@ -1,6 +1,57 @@
 {
   "releases": [
     {
+      "version": "0.113.1",
+      "date": "2026-12-17",
+      "previous": "0.113.0",
+      "summary": {
+        "sv": "Automatisk sändning i röstfönstret stoppas inte längre tyst, och installerad Base fortsätter fungera efter uppdateringen.",
+        "en": "Voice auto-send no longer stops silently, and an installed Base speech model keeps working after the update."
+      },
+      "features": [
+        {
+          "issue": 610,
+          "title": {
+            "sv": "Automatisk sändning som inte tystnar",
+            "en": "Automatic sending that never stops silently"
+          },
+          "howto": {
+            "sv": "Röstfönstret skickar automatiskt även om du byter fönster medan AI förbättrar texten. Stoppas sändningen ändå, av en tangent, ett klick eller en ändring, står det i sidfoten varför.",
+            "en": "The voice window sends automatically even if you switch windows while AI refines the text. If sending stops anyway, after a key, a click or an edit, the footer says why."
+          },
+          "docs": "DETAILS.md#voice-prompts",
+          "topic": "voice-prompts",
+          "image": {
+            "sv": "releases/0.113.1/voice-stopped-sv.png",
+            "en": "releases/0.113.1/voice-stopped-en.png"
+          }
+        },
+        {
+          "issue": 611,
+          "title": {
+            "sv": "Installerad Base fortsätter fungera",
+            "en": "Installed Base keeps working"
+          },
+          "howto": {
+            "sv": "Har du bara Base installerad används den tills du själv väljer en annan talmodell under Inställningar → Röst. Saknas vald modell erbjuder röstfönstret att fortsätta med Base.",
+            "en": "If only Base is installed, it is used until you choose another speech model in Settings → Voice. If the chosen model is missing, the voice window offers to continue with Base."
+          },
+          "docs": "DETAILS.md#voice-prompts",
+          "topic": "voice-prompts",
+          "image": {
+            "sv": "releases/0.113.1/voice-model-base-sv.png",
+            "en": "releases/0.113.1/voice-model-base-en.png"
+          }
+        }
+      ],
+      "changes": [
+        "Add v0.113.1 release notes and screenshots",
+        "Store speech-model explicitness separately so v0.113.0's stored small is not a choice (#611)",
+        "Keep installed Base for legacy installs until a speech model is chosen (#611)",
+        "Keep automatic sending after focus loss and say why it stopped (#610)"
+      ]
+    },
+    {
       "version": "0.113.0",
       "date": "2026-12-17",
       "previous": "0.112.1",
