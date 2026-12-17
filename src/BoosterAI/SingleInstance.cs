@@ -37,10 +37,28 @@ internal sealed class SingleInstance : IDisposable
 
     internal static string MutexName(string name) => OperatingSystem.IsWindows() ? @"Global\" + name : name;
 
+    /// <summary>macOS allows a Unix socket path of at most 104 bytes (sun_path), including the terminating NUL.</summary>
+    internal const int MacSocketPathLimit = 103;
+
+    /// <summary>
+    /// The pipe for <paramref name="name"/>. .NET puts a Unix pipe at $TMPDIR/CoreFxPipe_&lt;name&gt;; macOS' $TMPDIR
+    /// (/var/folders/…/T/, about 49 characters) and the 64-character user key exceed the macOS socket path limit (#618),
+    /// so there the name becomes a short hash of it, and a rooted path under /tmp when even that is too long. Linux and
+    /// Windows keep the name, so a running older version still hears a new launch.
+    /// </summary>
+    internal static string PipeName(string name, bool macOS, string tempPath)
+    {
+        if (!macOS) return name;
+        var hash = "BoosterAI." + Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(name)))[..24];
+        return Encoding.UTF8.GetByteCount(Path.Combine(tempPath, "CoreFxPipe_" + hash)) <= MacSocketPathLimit ? hash : "/tmp/" + hash;
+    }
+
+    private static string PipeName(string name) => PipeName(name, OperatingSystem.IsMacOS(), Path.GetTempPath());
+
     private SingleInstance(Mutex mutex, string name)
     {
         _mutex = mutex;
-        _pipeName = name;
+        _pipeName = PipeName(name);
         // Start listening before constructing Avalonia so a simultaneous launch can already contact us.
         _listener = Task.Run(Listen);
     }
@@ -158,7 +176,7 @@ internal sealed class SingleInstance : IDisposable
             var sent = false;
             try
             {
-                using var pipe = new NamedPipeClientStream(".", name, PipeDirection.InOut,
+                using var pipe = new NamedPipeClientStream(".", PipeName(name), PipeDirection.InOut,
                     PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
                 await pipe.ConnectAsync(timeout.Token);
                 var pid = new byte[4];

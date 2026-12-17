@@ -268,7 +268,7 @@ public sealed class VoiceSpeechModelTests : IDisposable
         public ValueTask DisposeAsync() { onDispose(); return ValueTask.CompletedTask; }
     }
 
-    [Theory]
+    [VoiceTheory]
     [InlineData("sv")]
     [InlineData("en")]
     public Task SettingsUiShowsAllThreeModelsComparisonsLocalStatusAndBaseContinuation(string locale) => UiSession.RunAsync(async () =>
@@ -386,7 +386,7 @@ public sealed class VoiceSpeechModelTests : IDisposable
         Assert.Equal(VoiceSpeechModels.SmallId, saved.VoiceSpeechModel);
     }
 
-    [Fact]
+    [VoiceFact]
     public async Task LegacyBaseWithoutChoiceKeepsBaseWithoutDownloadAndOffersSmall()
     {
         var runtime = new MultiModelRuntime();

@@ -26,3 +26,23 @@ public sealed class LinuxTheoryAttribute : TheoryAttribute
 {
     public LinuxTheoryAttribute(string reason = LinuxOnly.Shell) => Skip = LinuxOnly.SkipReason(OperatingSystem.IsLinux(), reason);
 }
+
+/// <summary>
+/// Voice input is off on macOS until it has CoreAudio capture and the microphone permission (#618, PlatformSupport.Voice):
+/// no button, key, settings page or warmup there. Tests of that UI and warmup are skipped on macOS with this reason.
+/// </summary>
+internal static class VoicePlatform
+{
+    public const string Reason = "Not on macOS: voice input is off there until it has CoreAudio capture (#618). The Windows and Linux test runs cover it.";
+    public static string? SkipReason(bool macOS) => macOS ? Reason : null;
+}
+
+public sealed class VoiceFactAttribute : FactAttribute
+{
+    public VoiceFactAttribute() => Skip = VoicePlatform.SkipReason(OperatingSystem.IsMacOS());
+}
+
+public sealed class VoiceTheoryAttribute : TheoryAttribute
+{
+    public VoiceTheoryAttribute() => Skip = VoicePlatform.SkipReason(OperatingSystem.IsMacOS());
+}

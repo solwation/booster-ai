@@ -109,8 +109,8 @@ public sealed class MacOSTests : IDisposable
         var tabsOut = Launcher.MacCommands(tabs, null, [track, null], "/tmp/fallback");
         Assert.Equal(2, tabsOut.Count);
         // The tracked tab's file lives in its session directory; an untracked one in the fallback directory.
-        Assert.StartsWith("/s/session/tab1-", tabsOut[0].File);
-        Assert.StartsWith("/tmp/fallback/tab2-", tabsOut[1].File);
+        Assert.StartsWith(Path.Combine("/s/session", "tab1-"), tabsOut[0].File); // Path.Combine: the files are written on macOS only
+        Assert.StartsWith(Path.Combine("/tmp/fallback", "tab2-"), tabsOut[1].File);
         Assert.NotEqual(tabsOut[0].File, Launcher.MacCommands(tabs, null, [track, null], "/tmp/fallback")[0].File);
         foreach (var (tab, i) in tabsOut.Select((t, i) => (t, i)))
         {
@@ -157,6 +157,28 @@ public sealed class MacOSTests : IDisposable
         for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
             if (File.Exists(Path.Combine(dir.FullName, "BoosterAI.slnx"))) return dir.FullName;
         throw new InvalidOperationException("Repository root not found.");
+    }
+
+    [Theory]
+    [InlineData("/Users/me/x", false, "BoosterAI.GUI.0123")]
+    public void PipeNameStaysOutsideMacOS(string temp, bool macOS, string name) =>
+        Assert.Equal(name, SingleInstance.PipeName(name, macOS, temp));
+
+    [Fact]
+    public void MacPipePathFitsTheSocketLimit()
+    {
+        var name = "BoosterAI.GUI." + SingleInstance.UserKey;
+        // The runner's $TMPDIR: the plain name gave a 138-character socket path, over macOS' 104-byte limit.
+        const string runnerTemp = "/var/folders/jn/h2s6tv791h76hrvb66f711gm0000gn/T/";
+        var pipe = SingleInstance.PipeName(name, macOS: true, runnerTemp);
+        Assert.False(Path.IsPathRooted(pipe));
+        Assert.True((runnerTemp + "CoreFxPipe_" + pipe).Length <= SingleInstance.MacSocketPathLimit);
+        Assert.Equal(pipe, SingleInstance.PipeName(name, macOS: true, runnerTemp)); // stable: a second launch finds the owner
+        Assert.NotEqual(pipe, SingleInstance.PipeName("BoosterAI.GUI.other", macOS: true, runnerTemp));
+        // An unusually long $TMPDIR falls back to a rooted path that is short on its own.
+        var rooted = SingleInstance.PipeName(name, macOS: true, "/" + new string('t', 120) + "/");
+        Assert.StartsWith("/tmp/BoosterAI.", rooted);
+        Assert.True(rooted.Length <= SingleInstance.MacSocketPathLimit);
     }
 
     [Fact]

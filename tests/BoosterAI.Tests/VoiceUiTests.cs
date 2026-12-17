@@ -146,7 +146,7 @@ public sealed class VoiceUiTests : IDisposable
         other.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null); Settle(other); await other.Cleanup;
         Assert.Equal(1, sent); Assert.False(other.IsVisible); Assert.Equal(2, runtime.Disposals);
     });
-    [Fact]
+    [VoiceFact]
     public void BothMicrophoneButtonsFollowTheRecordingKey() => UiSession.Run(() =>
     {
         VoiceServices.Runtime = new Runtime();
@@ -179,7 +179,7 @@ public sealed class VoiceUiTests : IDisposable
     });
 
     // #606: both header microphone+key buttons match their row neighbours in height, alignment, padding and centering across zoom levels and key widths.
-    [Theory]
+    [VoiceTheory]
     [InlineData(100)]
     [InlineData(75)]
     public void MicrophoneButtonMatchesNeighboursInBothHeadersAt75And100PercentZoom(int zoomPercent) => UiSession.Run(() =>
@@ -298,7 +298,7 @@ public sealed class VoiceUiTests : IDisposable
         finally { main.Close(); }
     });
 
-    [Fact]
+    [VoiceFact]
     public Task MicrophoneButtonsOpenVoiceByClickAndKeyInBothViews() => UiSession.RunAsync(async () =>
     {
         VoiceServices.Runtime = new Runtime();
@@ -349,7 +349,7 @@ public sealed class VoiceUiTests : IDisposable
         finally { main.Close(); }
     });
 
-    [Fact]
+    [VoiceFact]
     public Task HoldRepeatAndReleaseAcrossPopupCaptureOnlyOnce() => UiSession.RunAsync(async () =>
     {
         var runtime = new Runtime(); VoiceServices.Runtime = runtime;
@@ -376,7 +376,7 @@ public sealed class VoiceUiTests : IDisposable
         finally { main.Close(); }
     });
 
-    [Fact]
+    [VoiceFact]
     public Task AnInactiveSelectedRowNeverFallsBackToAnotherRecipient() => UiSession.RunAsync(async () =>
     {
         VoiceServices.Runtime = new Runtime();

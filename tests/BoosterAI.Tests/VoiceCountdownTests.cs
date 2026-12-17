@@ -133,7 +133,7 @@ public sealed class VoiceCountdownTests : IDisposable
         finally { if (window.IsVisible) window.Close(); await window.Cleanup; }
     });
 
-    [Fact]
+    [VoiceFact]
     public Task CountdownArmsAndDisplaysAcrossConsecutiveVoiceWindows() => UiSession.RunAsync(async () =>
     {
         var previousRuntime = VoiceServices.Runtime;

@@ -34,7 +34,7 @@ public sealed class VoiceWarmupUiTests : IDisposable
         var vm = new MainViewModel(config ?? new AppConfig { Tabs = [], CheckForUpdates = false, MinimizeToTray = false });
         vm.ShowSampleAgents(); return vm;
     }
-    [Fact]
+    [VoiceFact]
     public Task AppStartupIsNonblockingAndOwnsWarmupUntilShutdownCompletes() => UiSession.RunAsync(async () =>
     {
         var runtime = new Runtime(); VoiceServices.Runtime = runtime;
@@ -52,7 +52,7 @@ public sealed class VoiceWarmupUiTests : IDisposable
         var count = runtime.Configurations.Count; vm.VoiceKeepModelWarm = true; await vm.StartVoiceWarmupAsync();
         Assert.Equal(count, runtime.Configurations.Count);
     });
-    [Fact]
+    [VoiceFact]
     public Task DisabledPreferenceSurvivesConfigCopyAndPreventsEarlyWarmup() => UiSession.RunAsync(async () =>
     {
         var runtime = new Runtime(); runtime.Warm.SetResult(); runtime.Cleaned.SetResult(); VoiceServices.Runtime = runtime;
