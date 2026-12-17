@@ -267,13 +267,14 @@ public partial class TerminalPaneView : UserControl
     private void OnPanePointerPressed(object? sender, PointerPressedEventArgs e)
     {
         FocusRequested?.Invoke(this);
-        // Clicking non-interactive pane chrome (empty placeholder, padding) focuses this pane's terminal; header buttons and questions keep their own focus.
+        // Clicking non-interactive pane chrome (empty placeholder, padding) focuses this pane's terminal; header buttons, the drag handle (#631) and questions keep their own focus.
         if (e.Source is Visual v && !IsInteractiveSubtree(v))
             Dispatcher.UIThread.Post(FocusTerminal);
     }
 
     private bool IsInteractiveSubtree(Visual v) =>
         ReferenceEquals(v, Canvas) || Canvas.IsVisualAncestorOf(v)
+        || ReferenceEquals(v, PaneGrip) || PaneGrip.IsVisualAncestorOf(v)
         || ReferenceEquals(v, TabSwitch) || TabSwitch.IsVisualAncestorOf(v)
         || ReferenceEquals(v, AgentButton) || AgentButton.IsVisualAncestorOf(v)
         || ReferenceEquals(v, ShellSwitch) || ShellSwitch.IsVisualAncestorOf(v)

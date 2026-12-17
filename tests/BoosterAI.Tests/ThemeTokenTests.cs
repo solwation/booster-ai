@@ -224,6 +224,20 @@ public class ThemeTokenTests
         Assert.Equal(t["FieldBorderBrush"], t["TextControlBorderBrush"]);
     }
 
+    // #631: hovering the active row makes it stronger, never weaker; the pane drop frame (#616) has its own token.
+    [Theory]
+    [InlineData("Light", "#245B5FF2", "#325B5FF2")]
+    [InlineData("Dark", "#337477F5", "#427477F5")]
+    public void ActiveRowHoverIsStrongerThanTheActiveRow(string variant, string active, string hover)
+    {
+        var t = Theme(variant);
+        Assert.Equal(active, t["ActiveRowBrush"]);
+        Assert.Equal(hover, t["ActiveRowHoverBrush"]);
+        static int Alpha(string c) => c.Length == 9 ? Convert.ToInt32(c[1..3], 16) : 255;
+        Assert.True(Alpha(t["ActiveRowBrush"]) < Alpha(t["ActiveRowHoverBrush"]), $"{variant}: {t["ActiveRowBrush"]} vs {t["ActiveRowHoverBrush"]}");
+        Assert.Equal(variant == "Dark" ? "#667477F5" : "#445B5FF2", t["PaneDropBrush"]);
+    }
+
     [Fact]
     public void BothThemesDefineTheSameKeys() =>
         Assert.Equal(Theme("Light").Keys.Order(), Theme("Dark").Keys.Order());

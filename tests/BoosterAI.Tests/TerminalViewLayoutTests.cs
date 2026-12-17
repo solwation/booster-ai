@@ -1798,6 +1798,44 @@ public sealed class TerminalViewLayoutTests : IDisposable
     }
 
     [Fact]
+    public void ClickingThePaneHandleKeepsKeyboardFocusOnItSoAltArrowsMoveThePane()
+    {
+        // #631: the pane's tunnel pointer handler must not post FocusTerminal for a click on the handle.
+        var session = FakeMirrors(("tab1", "atlas"), ("tab2", "boreal"), ("tab3", "cirrus"), ("tab4", "delta"));
+        var r = UiSession.Run(() =>
+        {
+            Loc.Use("sv");
+            var vm = MakeSession(session, runningCount: 4, layout: TerminalLayout.Grid2x2Id, hidden: true);
+            var window = new MainWindow(vm) { Width = 1500, Height = 960 };
+            window.Show();
+            try
+            {
+                window.OpenTerminalView(vm.Tabs[0]);
+                Settle(window);
+                var view = window.TerminalViewControl;
+                var pane = view.PaneViews[1];
+                var grip = pane.GripControl;
+                var before = PaneNames(window);
+                var at = grip.TranslatePoint(new(grip.Bounds.Width / 2, grip.Bounds.Height / 2), window)!.Value;
+                window.MouseDown(at, MouseButton.Left);
+                window.MouseUp(at, MouseButton.Left);
+                Settle(window);
+                var focused = (grip.IsFocused, pane.FindControl<TerminalCanvas>("Canvas")!.IsKeyboardFocusWithin, view.FocusedPaneIndex);
+                window.KeyPress(Key.Right, RawInputModifiers.Alt, PhysicalKey.ArrowRight, null);
+                Settle(window);
+                return (focused, before, PaneNames(window), view.PaneViews.Any(p => p.IsDragSource || p.IsDropTargetShown));
+            }
+            finally { window.Close(); }
+        });
+
+        Assert.True(r.focused.Item1);
+        Assert.False(r.focused.Item2);
+        Assert.Equal(1, r.focused.Item3);
+        Assert.Equal(new[] { r.before[0], r.before[2], r.before[1], r.before[3] }, r.Item3);
+        Assert.False(r.Item4);
+    }
+
+    [Fact]
     public void CancellingADragLeavesTheOrderAndEveryPaneUntouchedAndTheTargetIsHighlightedWhileDragging()
     {
         var session = FakeMirrors(("tab1", "atlas"), ("tab2", "boreal"), ("tab3", "cirrus"), ("tab4", "delta"));
