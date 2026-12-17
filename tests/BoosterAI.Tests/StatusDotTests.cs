@@ -84,8 +84,9 @@ public sealed class StatusDotTests : IDisposable
     }
 
     /// <summary>
-    /// #308: the working arc's style really turns, and each CPU level has its own pace: the axaml style's period equals DotSpin's
-    /// for that level, it turns a full circle, and the measured angular speed matches that period.
+    /// #308: the working arc really turns, and each CPU level has its own pace: the arc's level class picks DotSpin's period for that
+    /// level, and the measured angular speed matches it. #623: it turns on BoosterAI's shared animation pace (AnimationPace), whose
+    /// timer the headless loop stands in for by stepping it each pass.
     /// </summary>
     [Theory]
     [InlineData(CpuLevel.Low)]
@@ -94,62 +95,41 @@ public sealed class StatusDotTests : IDisposable
     public void EachLevelTurnsAtItsOwnPace(CpuLevel level)
     {
         var expected = DotSpin.For(level);
-        var cls = level.ToString().ToLowerInvariant();
-        var (samples, style) = UiSession.Run(() =>
+        var (samples, pace) = UiSession.Run(() =>
         {
-            var arc = new Avalonia.Controls.Shapes.Path { Data = expected.Arc, Stroke = Avalonia.Media.Brushes.Green, RenderTransform = new Avalonia.Media.RotateTransform() };
-            arc.Classes.AddRange(["status-spin", "spin", cls]);
-            var window = new Avalonia.Controls.Window { Content = arc, Width = 50, Height = 50 };
+            TabViewModel.SpinAnimatesOverride = true;
+            var tab = Tab();
+            tab.SetCpuLevel(level, level == CpuLevel.High ? 2.8 : level == CpuLevel.Low ? 0.15 : 0.9);
+            tab.SetState(TabState.Running, null, activity: Activity.Working);
+            var view = new StatusDotView { DataContext = tab };
+            var window = new Avalonia.Controls.Window { Content = view, Width = 50, Height = 50 };
             window.Show();
             try
             {
-                // The headless animation clock follows real time: watch the arc for a moment.
+                Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+                var arc = view.GetVisualDescendants().OfType<Avalonia.Controls.Shapes.Path>().First(p => p.Classes.Contains("status-spin"));
+                // The shared pace follows real time: watch the arc for a moment.
                 var seen = new List<(double Ms, double Angle)>();
                 var clock = System.Diagnostics.Stopwatch.StartNew();
                 while (clock.ElapsedMilliseconds < 400)
                 {
-                    Avalonia.Headless.AvaloniaHeadlessPlatform.ForceRenderTimerTick(1);
+                    AnimationPace.Tick();
                     Avalonia.Threading.Dispatcher.UIThread.RunJobs();
                     seen.Add((clock.Elapsed.TotalMilliseconds, ((Avalonia.Media.RotateTransform)arc.RenderTransform!).Angle));
                     Thread.Sleep(10);
                 }
-                return (seen, SpinStyle(Avalonia.Application.Current!.Styles, $"Path.status-spin.spin.{cls}"));
+                return (seen, StatusDotView.PaceOf(arc.Classes));
             }
-            finally { window.Close(); }
+            finally { window.Close(); TabViewModel.SpinAnimatesOverride = null; }
         });
-        Assert.NotNull(style);
-        Assert.Equal(expected.Seconds, style.Value.Seconds, 3);
-        Assert.Equal(0, style.Value.Start, 3);
-        Assert.Equal(360, style.Value.End, 3);
+        Assert.Equal(expected, pace);
         // The angle grows at 360° per period: compare the angle travelled (unwrapping the turn at 360°) with the time it took.
         var moved = samples.Skip(1).Select((s, i) => s.Angle - samples[i].Angle).Select(d => d < -180 ? d + 360 : d).ToList();
         Assert.True(moved.Count(d => d > 0) >= moved.Count / 2, string.Join(", ", samples));
         Assert.All(moved, d => Assert.True(d >= -0.001, string.Join(", ", samples)));
-        var elapsed = samples[^1].Ms - samples.First(s => s.Angle > 0).Ms;
-        var speed = moved.SkipWhile(d => d <= 0).Skip(1).Sum() / elapsed * 1000;
+        var elapsed = samples[^1].Ms - samples[0].Ms;
+        var speed = moved.Sum() / elapsed * 1000;
         Assert.InRange(speed, 360 / expected.Seconds * 0.6, 360 / expected.Seconds * 1.4);
-    }
-
-    /// <summary>The duration and the first and last key frames' angle of the named arc style.</summary>
-    private static (double Seconds, double Start, double End)? SpinStyle(Avalonia.Styling.Styles styles, string selector)
-    {
-        foreach (var item in styles)
-        {
-            var found = item switch
-            {
-                Avalonia.Styling.Styles nested => SpinStyle(nested, selector),
-                Avalonia.Markup.Xaml.Styling.StyleInclude { Loaded: Avalonia.Styling.Styles loaded } => SpinStyle(loaded, selector),
-                Avalonia.Styling.Style style when style.Selector?.ToString() == selector
-                    && style.Animations.OfType<Avalonia.Animation.Animation>().FirstOrDefault() is { } a => (a.Duration.TotalSeconds,
-                        Value(a.Children[0], Avalonia.Media.RotateTransform.AngleProperty), Value(a.Children[^1], Avalonia.Media.RotateTransform.AngleProperty)),
-                _ => ((double, double, double)?)null,
-            };
-            if (found is not null) return found;
-        }
-        return null;
-
-        static double Value(Avalonia.Animation.KeyFrame frame, Avalonia.AvaloniaProperty property) =>
-            Convert.ToDouble(frame.Setters.OfType<Avalonia.Styling.Setter>().Single(s => s.Property == property).Value, System.Globalization.CultureInfo.InvariantCulture);
     }
 
     [Fact]
@@ -228,6 +208,7 @@ public sealed class StatusDotTests : IDisposable
                 byte[] Frame()
                 {
                     Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+                    AnimationPace.Tick();
                     Avalonia.Headless.AvaloniaHeadlessPlatform.ForceRenderTimerTick(1);
                     Avalonia.Threading.Dispatcher.UIThread.RunJobs();
                     using var png = new MemoryStream();
@@ -260,8 +241,8 @@ public sealed class StatusDotTests : IDisposable
             window.Show();
             var arc = view.GetVisualDescendants().OfType<Avalonia.Controls.Shapes.Path>().First(p => p.Classes.Contains("status-spin"));
             double Angle() => ((Avalonia.Media.RotateTransform)arc.RenderTransform!).Angle;
-            // Headless, a render pass that changes nothing else stalls the animation clock (no steady frames as on a real
-            // screen); invalidating the window each frame keeps the passes coming, as the screenshot's --anim-time does.
+            // Headless, nothing runs the shared animation pace's timer (#623) or steady render passes; each pass steps the pace and
+            // invalidates the window, as the screenshot's --anim-time does.
             // The spin follows the wall clock, and a slow runner (macOS CI, #618) overruns the window, so the turn is
             // summed step by step (each step far below 180°, no wrap ambiguity) and given as a rate in degrees a second.
             (double From, double To, bool Visible, double DegreesPerSecond) Watch(int ms)
@@ -276,6 +257,7 @@ public sealed class StatusDotTests : IDisposable
                 {
                     window.InvalidateVisual();
                     Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+                    AnimationPace.Tick();
                     Avalonia.Headless.AvaloniaHeadlessPlatform.ForceRenderTimerTick(1);
                     Avalonia.Threading.Dispatcher.UIThread.RunJobs();
                     Thread.Sleep(10);

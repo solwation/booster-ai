@@ -7,7 +7,26 @@ namespace BoosterAI;
 /// <summary>The tab's status dot (#227): one drawing for the status column and the status popup.</summary>
 public partial class StatusDotView : UserControl
 {
-    public StatusDotView() => InitializeComponent();
+    public StatusDotView()
+    {
+        InitializeComponent();
+        // #623: the working arc turns on BoosterAI's shared animation pace, not on a 60 frames/s style animation.
+        foreach (var arc in ((Panel)Content!).Children.OfType<Avalonia.Controls.Shapes.Path>().Where(p => p.Classes.Contains("status-spin")))
+            AnimationPace.Loop(arc, "spin", seconds => Turn(arc, seconds), () => Turn(arc, null));
+    }
+
+    /// <summary>The arc's angle <paramref name="seconds"/> into the shared time at its level's pace; null puts it back at twelve o'clock.</summary>
+    internal static void Turn(Avalonia.Controls.Shapes.Path arc, double? seconds)
+    {
+        if (arc.RenderTransform is not RotateTransform rotate) return;
+        rotate.Angle = seconds is { } s ? AngleAt(s, PaceOf(arc.Classes)) : 0;
+    }
+
+    internal static DotSpin PaceOf(Classes classes) =>
+        classes.Contains("high") ? DotSpin.High : classes.Contains("low") ? DotSpin.Low : DotSpin.Medium;
+
+    /// <summary>The arc's angle after <paramref name="seconds"/> at <paramref name="spin"/>'s pace: one turn every <see cref="DotSpin.Seconds"/>.</summary>
+    internal static double AngleAt(double seconds, DotSpin spin) => seconds / spin.Seconds % 1 * 360;
 }
 
 /// <summary>

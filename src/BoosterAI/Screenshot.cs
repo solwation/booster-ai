@@ -774,6 +774,7 @@ internal static class Screenshot
     private static void RunAnimationsUntil(MainViewModel vm, Window window, double ms)
     {
         AnimRunning = true;
+        AnimationPace.Restart();
         foreach (var tab in vm.Tabs) tab.RaiseStatusSpins();
         // Headless, a render pass that changes nothing else waits for the compositor forever and the animation clock stalls;
         // invalidating the window each frame keeps the passes coming, as a real render loop's steady frames do.
@@ -781,6 +782,7 @@ internal static class Screenshot
         {
             window.InvalidateVisual();
             Dispatcher.UIThread.RunJobs();
+            AnimationPace.Tick();
             AvaloniaHeadlessPlatform.ForceRenderTimerTick();
             Dispatcher.UIThread.RunJobs();
         }

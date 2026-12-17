@@ -284,7 +284,7 @@
   </Style>
 
   <!-- #222, #286, #308: a working tab's dot sits inside an arc that turns; how hard the tab works sets its length (StatusArc) and
-       pace, a slow quarter for little CPU, a fast three quarters for a build. Keep the periods equal to DotSpin.Low/Medium/High.
+       pace, a slow quarter for little CPU, a fast three quarters for a build (DotSpin.Low/Medium/High, turned by StatusDotView).
        The spin class is off when the system has animations off: the arc then stands still and its length shows the level. -->
   <Style Selector="Path.status-spin">
     <Setter Property="IsHitTestVisible" Value="False" />
@@ -294,56 +294,9 @@
     <Setter Property="StrokeThickness" Value="2" />
     <Setter Property="StrokeLineCap" Value="Round" />
   </Style>
-  <Style Selector="Path.status-spin.spin.low">
-    <Style.Animations>
-      <Animation Duration="0:0:2.8" IterationCount="INFINITE">
-        <KeyFrame Cue="0%"><Setter Property="RotateTransform.Angle" Value="0" /></KeyFrame>
-        <KeyFrame Cue="100%"><Setter Property="RotateTransform.Angle" Value="360" /></KeyFrame>
-      </Animation>
-    </Style.Animations>
-  </Style>
-  <Style Selector="Path.status-spin.spin.medium">
-    <Style.Animations>
-      <Animation Duration="0:0:1.6" IterationCount="INFINITE">
-        <KeyFrame Cue="0%"><Setter Property="RotateTransform.Angle" Value="0" /></KeyFrame>
-        <KeyFrame Cue="100%"><Setter Property="RotateTransform.Angle" Value="360" /></KeyFrame>
-      </Animation>
-    </Style.Animations>
-  </Style>
-  <Style Selector="Path.status-spin.spin.high">
-    <Style.Animations>
-      <Animation Duration="0:0:0.8" IterationCount="INFINITE">
-        <KeyFrame Cue="0%"><Setter Property="RotateTransform.Angle" Value="0" /></KeyFrame>
-        <KeyFrame Cue="100%"><Setter Property="RotateTransform.Angle" Value="360" /></KeyFrame>
-      </Animation>
-    </Style.Animations>
-  </Style>
-  <!-- The boost (#525): the sparks' round on the status dot, and the calm pulse of the BoosterAI icon at the tab's name. -->
-  <Style Selector="local|BoostSparks.boost-sparks.spark">
-    <Style.Animations>
-      <Animation Duration="0:0:1.5" IterationCount="INFINITE">
-        <KeyFrame Cue="0%"><Setter Property="Phase" Value="0" /></KeyFrame>
-        <KeyFrame Cue="100%"><Setter Property="Phase" Value="1" /></KeyFrame>
-      </Animation>
-    </Style.Animations>
-  </Style>
-  <Style Selector="local|BoostBolt.boost-bolt.spark">
-    <Style.Animations>
-      <Animation Duration="0:0:1.5" IterationCount="INFINITE">
-        <KeyFrame Cue="0%"><Setter Property="Phase" Value="0" /></KeyFrame>
-        <KeyFrame Cue="100%"><Setter Property="Phase" Value="1" /></KeyFrame>
-      </Animation>
-    </Style.Animations>
-  </Style>
-  <Style Selector="Image.boost-icon.pulse">
-    <Style.Animations>
-      <Animation Duration="0:0:1.5" IterationCount="INFINITE" Easing="SineEaseInOut">
-        <KeyFrame Cue="0%"><Setter Property="ScaleTransform.ScaleX" Value="0.86" /><Setter Property="ScaleTransform.ScaleY" Value="0.86" /><Setter Property="Opacity" Value="0.7" /></KeyFrame>
-        <KeyFrame Cue="50%"><Setter Property="ScaleTransform.ScaleX" Value="1.1" /><Setter Property="ScaleTransform.ScaleY" Value="1.1" /><Setter Property="Opacity" Value="1" /></KeyFrame>
-        <KeyFrame Cue="100%"><Setter Property="ScaleTransform.ScaleX" Value="0.86" /><Setter Property="ScaleTransform.ScaleY" Value="0.86" /><Setter Property="Opacity" Value="0.7" /></KeyFrame>
-      </Animation>
-    </Style.Animations>
-  </Style>
+  <!-- #623: the arc's turn (Path.status-spin.spin with low/medium/high), the boost's sparks and bolt (.spark) and the pulsing icon
+       (BoostIcon.pulse) are no style animations: those step every frame of Avalonia's render loop, 60 a second, and each step makes
+       the window present a whole new frame. They run on BoosterAI's shared, slower pace instead (AnimationPace), only while seen. -->
   <Style Selector="Button.status-peek">
     <Setter Property="ClipToBounds" Value="False" />
     <Setter Property="Background" Value="Transparent" />

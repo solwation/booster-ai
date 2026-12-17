@@ -88,7 +88,7 @@
           <SelectableTextBlock Classes="body-small" Text="{Binding WslDown.Text}" TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}"
                                AutomationProperties.LiveSetting="Assertive" />
           <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding WslDown.IsRestarting}" Margin="0,4,0,0">
-            <ProgressBar IsIndeterminate="True" Width="80" Height="4" MinHeight="4" MinWidth="0" VerticalAlignment="Center"
+            <ProgressBar IsIndeterminate="{Binding WslDown.IsRestarting}" Width="80" Height="4" MinHeight="4" MinWidth="0" VerticalAlignment="Center"
                          AutomationProperties.Name="{Binding WslDown.Progress}" />
             <TextBlock Classes="caption" Text="{Binding WslDown.Progress}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"
                        AutomationProperties.LiveSetting="Polite" />
@@ -170,8 +170,15 @@
                      AutomationProperties.LiveSetting="Polite" />
           <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding Update.ShowProgress}" Margin="0,4,0,2">
             <ProgressBar Grid.Column="0" Minimum="0" Maximum="100" Height="4" MinHeight="4" MinWidth="0" VerticalAlignment="Center"
-                         Value="{Binding Update.ProgressValue}" IsIndeterminate="{Binding Update.ProgressIndeterminate}"
-                         AutomationProperties.Name="{local:T update.progress.name}" AutomationProperties.HelpText="{Binding Update.ProgressText}" />
+                         Value="{Binding Update.ProgressValue}"
+                         AutomationProperties.Name="{local:T update.progress.name}" AutomationProperties.HelpText="{Binding Update.ProgressText}">
+              <ProgressBar.IsIndeterminate>
+                <MultiBinding Converter="{x:Static BoolConverters.And}">
+                  <Binding Path="Update.ShowProgress" />
+                  <Binding Path="Update.ProgressIndeterminate" />
+                </MultiBinding>
+              </ProgressBar.IsIndeterminate>
+            </ProgressBar>
             <TextBlock Grid.Column="1" Classes="caption" Text="{Binding Update.ProgressText}" IsVisible="{Binding Update.HasProgressText}"
                        Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="10,0,0,0" />
           </Grid>
@@ -416,10 +423,8 @@
                     <!-- #525: the pulsing BoosterAI icon while the tab has a boost; a click ends the boost. -->
                     <Button Classes="icon" Click="OnStopBoost" IsVisible="{Binding IsBoosted}" Margin="6,-6,0,-6"
                             ToolTip.Tip="{local:T boost.stop.tip}" AutomationProperties.Name="{Binding BoostStopName}">
-                      <Image Classes="boost-icon" Classes.pulse="{Binding BoostAnimates}" Source="avares://BoosterAI/Assets/boosterai-small.png"
-                             Width="18" Height="18">
-                        <Image.RenderTransform><ScaleTransform /></Image.RenderTransform>
-                      </Image>
+                      <local:BoostIcon Classes="boost-icon" Classes.pulse="{Binding BoostAnimates}" Source="avares://BoosterAI/Assets/boosterai-small.png"
+                                       Width="18" Height="18" />
                     </Button>
                     <TextBlock Classes="caption typing" Text="{Binding TypingText}" IsVisible="{Binding IsTyping}" Margin="8,0,0,0"
                                ToolTip.Tip="{Binding TypingTip}" />
@@ -688,7 +693,7 @@
       <StackPanel Grid.Column="0" VerticalAlignment="Bottom" Margin="0,0,20,0" Spacing="4">
         <!-- #383: while Start all waits for WSL (or the terminal), a progress line instead of a window that seems frozen. -->
         <StackPanel x:Name="StartingProgress" Orientation="Horizontal" Spacing="10" IsVisible="{Binding IsStarting}">
-          <ProgressBar IsIndeterminate="True" Width="96" MinWidth="0" Height="4" MinHeight="4" VerticalAlignment="Center" />
+          <ProgressBar IsIndeterminate="{Binding IsStarting}" Width="96" MinWidth="0" Height="4" MinHeight="4" VerticalAlignment="Center" />
           <TextBlock Classes="muted" Text="{Binding StartingText}" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite" />
         </StackPanel>
         <TextBlock Classes="muted" Text="{Binding Status}" TextWrapping="Wrap" IsVisible="{Binding Status, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />

@@ -22,6 +22,15 @@ public sealed class BoostSparks : Control
 
     static BoostSparks() => AffectsRender<BoostSparks>(PhaseProperty, BrushProperty);
 
+    /// <summary>One round of the sparks and the bolt's swell, in seconds.</summary>
+    internal const double Round = 1.5;
+
+    /// <summary>The phase 0 to 1 of the round <paramref name="seconds"/> into the shared animation time (#623).</summary>
+    internal static double PhaseAt(double seconds) => seconds / Round % 1;
+
+    // #623: the round runs on BoosterAI's shared animation pace while the "spark" class is set.
+    public BoostSparks() => AnimationPace.Loop(this, "spark", s => Phase = PhaseAt(s), () => ClearValue(PhaseProperty));
+
     public double Phase { get => GetValue(PhaseProperty); set => SetValue(PhaseProperty, value); }
     public IBrush? Brush { get => GetValue(BrushProperty); set => SetValue(BrushProperty, value); }
 
@@ -70,6 +79,8 @@ public sealed class BoostBolt : Control
     private static readonly Point[] Shape = [.. IconPoints.Split(' ').Select(Point.Parse)];
 
     static BoostBolt() => AffectsRender<BoostBolt>(PhaseProperty, BrushProperty, EdgeBrushProperty);
+
+    public BoostBolt() => AnimationPace.Loop(this, "spark", s => Phase = BoostSparks.PhaseAt(s), () => ClearValue(PhaseProperty));
 
     public double Phase { get => GetValue(PhaseProperty); set => SetValue(PhaseProperty, value); }
     public IBrush? Brush { get => GetValue(BrushProperty); set => SetValue(BrushProperty, value); }

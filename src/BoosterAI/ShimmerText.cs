@@ -1,5 +1,4 @@
 using Avalonia;
-using Avalonia.Animation;
 using Avalonia.Controls;
 using Avalonia.Media;
 using Avalonia.Styling;
@@ -21,7 +20,7 @@ public sealed class ShimmerText : TextBlock
     public static readonly StyledProperty<double> PhaseProperty = AvaloniaProperty.Register<ShimmerText, double>(nameof(Phase), Rest);
     public double Phase { get => GetValue(PhaseProperty); set => SetValue(PhaseProperty, value); }
 
-    private CancellationTokenSource? _sweep;
+    private IDisposable? _sweep;
 
     /// <summary>For data-bound receipts, sweep once on arrival and again when the acknowledgement changes.</summary>
     public bool SweepOnChange { get; set; }
@@ -62,28 +61,19 @@ public sealed class ShimmerText : TextBlock
         };
     }
 
-    /// <summary>Sweeps once and rests; a sweep under way starts over.</summary>
-    internal async void Sweep()
+    /// <summary>Sweeps once and rests; a sweep under way starts over. Steps on BoosterAI's shared animation pace (#623).</summary>
+    internal void Sweep()
     {
         Stop();
-        var sweep = _sweep = new CancellationTokenSource();
-        var animation = new Animation
-        {
-            Duration = SweepTime,
-            Children =
-            {
-                new KeyFrame { Cue = new Cue(0), Setters = { new Setter(PhaseProperty, 0d) } },
-                new KeyFrame { Cue = new Cue(1), Setters = { new Setter(PhaseProperty, 1d) } },
-            },
-        };
-        try { await animation.RunAsync(this, sweep.Token); }
-        catch (OperationCanceledException) { }
+        _sweep = AnimationPace.Once(this, SweepTime, progress => Phase = progress, () => { _sweep = null; Phase = Rest; });
     }
 
     internal void Stop()
     {
-        _sweep?.Cancel();
+        if (_sweep is null) return;
+        _sweep.Dispose();
         _sweep = null;
+        Phase = Rest;
     }
 
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
