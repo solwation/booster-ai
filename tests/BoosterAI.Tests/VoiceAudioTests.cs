@@ -212,12 +212,19 @@ public sealed class VoiceAudioTests
             Assert.Contains("local_files_only: !download", model);
             Assert.Contains("globalThis.fetch = () =>", model);
             Assert.Contains("resolveVoiceModel", model);
-            // #621: long dictations are split in pauses by voice-segment.mjs, not by the pipeline's fixed-stride chunks.
+            // #621, #629: long dictations are split in pauses and transcribed per segment by voice-segment.mjs,
+            // not by the pipeline's fixed-stride chunks.
             var worker = File.ReadAllText(Path.Combine(directory, "voice-worker.mjs"));
-            Assert.Contains("export function speechSegments", File.ReadAllText(Path.Combine(directory, "voice-segment.mjs")));
+            var segment = File.ReadAllText(Path.Combine(directory, "voice-segment.mjs"));
+            Assert.Contains("export function speechSegments", segment);
+            Assert.Contains("export async function transcribeSegments", segment);
+            Assert.Contains("MAX_NEW_TOKENS = 256", segment);
             Assert.Contains("speechSegments(audio, 16000)", worker);
+            Assert.Contains("transcribeSegments(audio", worker);
             Assert.DoesNotContain("chunk_length_s", worker);
             Assert.DoesNotContain("stride_length_s", worker);
+            Assert.DoesNotContain("chunk_length_s", segment);
+            Assert.DoesNotContain("stride_length_s", segment);
             foreach (var spec in VoiceSpeechModels.All)
             {
                 Assert.Contains(spec.Repo, prepare);

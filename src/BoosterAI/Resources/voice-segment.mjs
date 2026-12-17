@@ -42,3 +42,48 @@ export function speechSegments(audio, sampleRate, options = {}) {
   segments.push([start, length]);
   return segments;
 }
+
+// Minimum segment length (0.2 s at 16 kHz) and mean-square energy for speech; matches VoiceAudioBuffer.IsSilent (#629).
+export const MIN_SEGMENT_SAMPLES = 3200;
+export const MIN_SEGMENT_ENERGY = 0.000001;
+// Whisper's decoder window is 448 tokens; 256 leaves room for brisk 24–28 s Swedish segments without truncation (#629).
+export const MAX_NEW_TOKENS = 256;
+
+export function isSilentSegment(segment) {
+  if (!segment || segment.length < MIN_SEGMENT_SAMPLES) return true;
+  let energy = 0;
+  for (let i = 0; i < segment.length; i++) energy += segment[i] * segment[i];
+  return energy / segment.length < MIN_SEGMENT_ENERGY;
+}
+
+// Transcribes each spoken segment with its own silence and confidence guard (#629).
+export async function transcribeSegments(audio, {
+  segments = speechSegments(audio, 16000),
+  model,
+  confidence,
+  cancelProcessor,
+  isCancelled = () => false,
+}) {
+  const texts = [];
+  for (const [start, end] of segments) {
+    if (isCancelled()) return { type: 'cancelled' };
+    const segment = audio.subarray(start, end);
+    if (isSilentSegment(segment)) continue;
+    confidence.begin();
+    const processors = confidence.processors();
+    if (cancelProcessor) processors.push(cancelProcessor);
+    const result = await model(segment, {
+      language: 'swedish',
+      task: 'transcribe',
+      logits_processor: processors,
+      max_new_tokens: MAX_NEW_TOKENS,
+      return_timestamps: false,
+    });
+    if (isCancelled()) return { type: 'cancelled' };
+    if (!confidence.keep()) continue;
+    const text = String(result?.text ?? '').trim();
+    if (text) texts.push(text);
+  }
+  if (isCancelled()) return { type: 'cancelled' };
+  return { type: 'result', text: texts.join(' ').slice(0, 32000) };
+}

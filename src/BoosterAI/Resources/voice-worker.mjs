@@ -3,7 +3,7 @@ import { CACHE_DIR, loadModel } from './voice-model.mjs';
 import { DEFAULT_MODEL, modelProgress, resolveVoiceModel, verifyModelFiles } from './voice-prepare.mjs';
 import { LogitsProcessor, LogitsProcessorList } from '@huggingface/transformers';
 import { confidenceProbe } from './voice-confidence.mjs';
-import { speechSegments } from './voice-segment.mjs';
+import { MIN_SEGMENT_ENERGY, MIN_SEGMENT_SAMPLES, speechSegments, transcribeSegments } from './voice-segment.mjs';
 if (!process.send) throw new Error('Owned IPC is required.');
 process.once('disconnect', () => process.exit(0));
 const prepare = process.argv[2] === 'prepare';
@@ -49,23 +49,19 @@ try {
           if (!Number.isFinite(sample) || Math.abs(sample) > 1) throw new Error('Invalid sample');
           energy += sample * sample;
         }
-        if (audio.length < 3200 || energy / audio.length < 0.000001) {
+        if (audio.length < MIN_SEGMENT_SAMPLES || energy / audio.length < MIN_SEGMENT_ENERGY) {
           process.send({ type: 'result', text: '' });
         } else {
-          confidence.begin();
-          const processors = confidence.processors();
-          processors.push(new Cancel());
           // Long dictations are cut in pauses into segments that fit one Whisper window, instead of the
           // pipeline's fixed 25 s chunks with 3 s stride, which added word errors at chunk seams (#621).
-          const texts = [];
-          for (const [start, end] of speechSegments(audio, 16000)) {
-            if (cancelled) break;
-            const result = await model(audio.subarray(start, end), { language: 'swedish', task: 'transcribe',
-              logits_processor: processors, max_new_tokens: 160, return_timestamps: false });
-            texts.push(String(result.text ?? '').trim());
-          }
-          const text = texts.filter(Boolean).join(' ');
-          process.send(cancelled ? { type: 'cancelled' } : { type: 'result', text: confidence.keep() ? text.slice(0, 32000) : '' });
+          const reply = await transcribeSegments(audio, {
+            segments: speechSegments(audio, 16000),
+            model,
+            confidence,
+            cancelProcessor: new Cancel(),
+            isCancelled: () => cancelled,
+          });
+          process.send(reply);
         }
       } catch (error) { process.send({ type: error instanceof CancelledError ? 'cancelled' : 'error' }); }
       finally { busy = false; }
