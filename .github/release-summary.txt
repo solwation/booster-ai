@@ -1,10 +1,52 @@
-version: 0.113.2
-previous: v0.113.1
-sv: Färre frysningar: WSL-anrop flyttas bort från fönstrets tråd, och en ny logg visar var appen hänger sig.
-en: Fewer freezes: WSL reads move off the window's thread, and a new log shows where the app hangs.
-feature: 612
-title.sv: Färre frysningar och en logg över dem
-title.en: Fewer freezes, and a log of them
-howto.sv: BoosterAI läser inte längre Linux-processlistan från fönstrets tråd när en köad Rensa eller Komprimera skickas. Fryser appen ändå skrivs det i ui-responsiveness.log bredvid config.json. Bifoga filen när du rapporterar en frysning.
-howto.en: BoosterAI no longer reads the Linux process list on the window's thread when a queued Clear or Compact is sent. If the app still freezes, it is written to ui-responsiveness.log next to config.json. Attach the file when you report a freeze.
-docs: DETAILS.md#responsiveness-log
+version: 0.114.0
+previous: v0.113.2
+sv: Byt modell utan omstart, dra rutor mellan platser, notis när en flik är klar, snabbare Small och en första macOS-förhandsversion.
+en: Switch models without a restart, drag panes to new places, done notices, faster Small and a first macOS preview.
+feature: 615
+title.sv: Byt Modell och ansträngningsnivå utan omstart
+title.en: Switch Model and effort without a restart
+howto.sv: Välj en annan Modell eller ansträngningsnivå för en ledig claude- eller codex-flik. BoosterAI skickar /model eller /effort och samtalet fortsätter. Standard gäller nu varje flik för sig, och valet sparas till nästa start.
+howto.en: Pick another Model or effort for an idle claude or codex tab. BoosterAI sends /model or /effort and the conversation continues. Standard now belongs to each tab, and the choice is kept for the next start.
+docs: DETAILS.md#agent-and-model-picker
+topic: agent-model-picker
+feature: 614
+title.sv: Byt Agent medan fliken startar
+title.en: Change the Agent while the tab starts
+howto.sv: Väljaren fungerar även under uppstart. Valet sparas och du väljer Senare eller Starta om nu; en omstart väntar tills uppstarten är klar. Starta om när den är ledig finns inte längre (#619).
+howto.en: The picker works during startup too. The choice is saved and you pick Later or Restart now; a restart waits until startup is done. Restart when idle is gone (#619).
+image.sv: releases/0.114.0/agent-starting-sv.png
+image.en: releases/0.114.0/agent-starting-en.png
+docs: DETAILS.md#agent-and-model-picker
+topic: agent-model-picker
+feature: 616
+title.sv: Dra rutor till en ny plats
+title.en: Drag panes to a new place
+howto.sv: Dra i handtaget i en rutas huvud och släpp på en annan ruta så byter de plats. Flikarna fortsätter köra. Med tangentbordet: ⋮ → Flytta till.
+howto.en: Drag the handle in a pane's header onto another pane to swap them. The tabs keep running. With the keyboard: ⋮ → Move to.
+image.sv: releases/0.114.0/pane-drag-sv.png
+image.en: releases/0.114.0/pane-drag-en.png
+docs: DETAILS.md#terminal-view-in-boosterai
+topic: terminal-view
+feature: 620
+title.sv: Notis när en flik är klar
+title.en: A notice when a tab is done
+howto.sv: När en flik har arbetat och blivit ledig visas "Atlas är klar". Klicka på notisen för att öppna fliken. Stäng av under Inställningar → Allmänt.
+howto.en: When a tab has worked and gone idle, "Atlas is done" appears. Click the notice to open the tab. Turn it off in Settings → General.
+image.sv: releases/0.114.0/settings-idle-notify-sv.png
+image.en: releases/0.114.0/settings-idle-notify-sv.png
+docs: DETAILS.md#notification-when-a-tab-is-done-620
+topic: status-channel
+feature: 613
+title.sv: Snabbare diktering med Small
+title.en: Faster dictation with Small
+howto.sv: KB-Whisper Small använder fler processorkärnor och avbryter förhandsvisningen när du släpper tangenten, så texten är klar snabbare.
+howto.en: KB-Whisper Small uses more processor cores and stops the preview when you release the key, so the text is ready sooner.
+docs: DETAILS.md#voice-prompts
+topic: voice-prompts
+feature: 618
+title.sv: macOS-förhandsversion (osignerad)
+title.en: macOS preview (unsigned)
+howto.sv: Ladda ned BoosterAI-…-osx-arm64.zip (Apple Silicon) eller -osx-x64.zip, packa upp och öppna med Ctrl-klick → Öppna. Flikar öppnas i Terminal; WSL och röst finns inte på macOS än.
+howto.en: Download BoosterAI-…-osx-arm64.zip (Apple Silicon) or -osx-x64.zip, unzip and open with Control-click → Open. Tabs open in Terminal; WSL and voice are not on macOS yet.
+image: releases/0.114.0/main-macos.png
+docs: DEVELOPMENT.md#macos-preview-unsigned
