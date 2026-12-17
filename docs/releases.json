@@ -1,6 +1,131 @@
 {
   "releases": [
     {
+      "version": "0.114.0",
+      "date": "2026-12-17",
+      "previous": "0.113.2",
+      "summary": {
+        "sv": "Byt modell utan omstart, dra rutor mellan platser, notis när en flik är klar, snabbare Small och en första macOS-förhandsversion.",
+        "en": "Switch models without a restart, drag panes to new places, done notices, faster Small and a first macOS preview."
+      },
+      "features": [
+        {
+          "issue": 615,
+          "title": {
+            "sv": "Byt Modell och ansträngningsnivå utan omstart",
+            "en": "Switch Model and effort without a restart"
+          },
+          "howto": {
+            "sv": "Välj en annan Modell eller ansträngningsnivå för en ledig claude- eller codex-flik. BoosterAI skickar /model eller /effort och samtalet fortsätter. Standard gäller nu varje flik för sig, och valet sparas till nästa start.",
+            "en": "Pick another Model or effort for an idle claude or codex tab. BoosterAI sends /model or /effort and the conversation continues. Standard now belongs to each tab, and the choice is kept for the next start."
+          },
+          "docs": "DETAILS.md#agent-and-model-picker",
+          "topic": "agent-model-picker"
+        },
+        {
+          "issue": 614,
+          "title": {
+            "sv": "Byt Agent medan fliken startar",
+            "en": "Change the Agent while the tab starts"
+          },
+          "howto": {
+            "sv": "Väljaren fungerar även under uppstart. Valet sparas och du väljer Senare eller Starta om nu; en omstart väntar tills uppstarten är klar. Starta om när den är ledig finns inte längre (#619).",
+            "en": "The picker works during startup too. The choice is saved and you pick Later or Restart now; a restart waits until startup is done. Restart when idle is gone (#619)."
+          },
+          "docs": "DETAILS.md#agent-and-model-picker",
+          "topic": "agent-model-picker",
+          "image": {
+            "sv": "releases/0.114.0/agent-starting-sv.png",
+            "en": "releases/0.114.0/agent-starting-en.png"
+          }
+        },
+        {
+          "issue": 616,
+          "title": {
+            "sv": "Dra rutor till en ny plats",
+            "en": "Drag panes to a new place"
+          },
+          "howto": {
+            "sv": "Dra i handtaget i en rutas huvud och släpp på en annan ruta så byter de plats. Flikarna fortsätter köra. Med tangentbordet: ⋮ → Flytta till.",
+            "en": "Drag the handle in a pane's header onto another pane to swap them. The tabs keep running. With the keyboard: ⋮ → Move to."
+          },
+          "docs": "DETAILS.md#terminal-view-in-boosterai",
+          "topic": "terminal-view",
+          "image": {
+            "sv": "releases/0.114.0/pane-drag-sv.png",
+            "en": "releases/0.114.0/pane-drag-en.png"
+          }
+        },
+        {
+          "issue": 620,
+          "title": {
+            "sv": "Notis när en flik är klar",
+            "en": "A notice when a tab is done"
+          },
+          "howto": {
+            "sv": "När en flik har arbetat och blivit ledig visas \"Atlas är klar\". Klicka på notisen för att öppna fliken. Stäng av under Inställningar → Allmänt.",
+            "en": "When a tab has worked and gone idle, \"Atlas is done\" appears. Click the notice to open the tab. Turn it off in Settings → General."
+          },
+          "docs": "DETAILS.md#notification-when-a-tab-is-done-620",
+          "topic": "status-channel",
+          "image": {
+            "sv": "releases/0.114.0/settings-idle-notify-sv.png",
+            "en": "releases/0.114.0/settings-idle-notify-sv.png"
+          }
+        },
+        {
+          "issue": 613,
+          "title": {
+            "sv": "Snabbare diktering med Small",
+            "en": "Faster dictation with Small"
+          },
+          "howto": {
+            "sv": "KB-Whisper Small använder fler processorkärnor och avbryter förhandsvisningen när du släpper tangenten, så texten är klar snabbare.",
+            "en": "KB-Whisper Small uses more processor cores and stops the preview when you release the key, so the text is ready sooner."
+          },
+          "docs": "DETAILS.md#voice-prompts",
+          "topic": "voice-prompts"
+        },
+        {
+          "issue": 618,
+          "title": {
+            "sv": "macOS-förhandsversion (osignerad)",
+            "en": "macOS preview (unsigned)"
+          },
+          "howto": {
+            "sv": "Ladda ned BoosterAI-…-osx-arm64.zip (Apple Silicon) eller -osx-x64.zip, packa upp och öppna med Ctrl-klick → Öppna. Flikar öppnas i Terminal; WSL och röst finns inte på macOS än.",
+            "en": "Download BoosterAI-…-osx-arm64.zip (Apple Silicon) or -osx-x64.zip, unzip and open with Control-click → Open. Tabs open in Terminal; WSL and voice are not on macOS yet."
+          },
+          "docs": "DEVELOPMENT.md#macos-preview-unsigned",
+          "image": {
+            "sv": "releases/0.114.0/main-macos.png",
+            "en": "releases/0.114.0/main-macos.png"
+          }
+        }
+      ],
+      "changes": [
+        "Add v0.114.0 release notes and screenshots",
+        "Record the Windows Terminal command check for #615",
+        "Bound the status-dot spin test by turning and ratio on slow runners (#618)",
+        "Update restart question screenshots after #619",
+        "Remove the Restart when idle option from the restart questions (#619)",
+        "Make the remaining macOS CI tests platform-correct (#618)",
+        "Pin claude's Standard Modell and effort per tab (#615)",
+        "Switch Modell or effort in a running tab without a restart (#615)",
+        "Add #620 screenshot for the next release",
+        "Open the tab on a click on the done notification (#620)",
+        "Notify when a tab is done: working to idle fallback beside the channel done (#620)",
+        "Fit the macOS single-instance socket and skip voice UI tests on macOS (#618)",
+        "Make KB-Whisper Small faster from key release to text (#613)",
+        "Package an unsigned macOS preview and keep the app safe on macOS (#618)",
+        "Add #616 screenshots for the next release",
+        "Drag and swap panes in multi-pane terminal layouts (#616)",
+        "Wait for the shell to exit before killing it on a clean tab close (#617)",
+        "Add #614 screenshots for the next release",
+        "Keep the Agent and Model picker usable while a tab starts (#614)"
+      ]
+    },
+    {
       "version": "0.113.2",
       "date": "2026-12-17",
       "previous": "0.113.1",
