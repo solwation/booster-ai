@@ -8,11 +8,12 @@ internal static class InterpreterCli
     private const string Help = "command timeout --kill-after=1s 5s interpreter --help 2>/dev/null";
     private const string UpgradeMessage = "BoosterAI: this feature requires the current Open Interpreter CLI. Install it from https://www.openinterpreter.com/install, or start without orchestra and continuation.";
 
-    public static string Command(TabConfig tab, string? prompt, TabTrack? track = null)
+    public static string Command(TabConfig tab, string? prompt, TabTrack? track = null, bool includeOrkester = false)
     {
         var once = Launcher.IsOneShot(tab, prompt, false);
         var verb = once ? " exec" : "";
-        var firstPrompt = prompt ?? (StartCommands.Text(tab) is { } start ? start + (once && tab.Orkester ? " " + Launcher.ForegroundWatchNote : "") : null);
+        var firstPrompt = Launcher.CombineOrkesterPrompt(tab, prompt, includeOrkester)
+            ?? (StartCommands.Text(tab) is { } start ? start + (once && tab.Orkester ? " " + Launcher.ForegroundWatchNote : "") : null);
         var compact = AutoCompact.Arguments("interpreter", tab.CompactTokens);
         var command = "interpreter" + verb + (compact.Length > 0 ? " " + compact : "") + Model(tab.Model, current: true)
             + (firstPrompt is null ? "" : " " + Launcher.Quote(firstPrompt));

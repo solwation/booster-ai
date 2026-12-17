@@ -20,21 +20,23 @@ public static class Launcher
     public static string TabScript(TabConfig tab, string? prompt = null, TabTrack? track = null, bool resume = false)
     {
         if (tab.Script is { } script) return script;
-        prompt ??= tab.Prompt;
+        // TabConfig.Prompt holds saved context (Close all / WSL maintenance, #378); an explicit prompt argument (e.g. InstallOrkesterPrompt) replaces the start command.
+        var includeOrkester = prompt is null && tab.Prompt is not null;
+        var effectivePrompt = prompt ?? tab.Prompt;
         var cd = Cd(tab);
         // A chosen account (#186) is exported before everything else, so the update, the CLI and the shell left after it use it.
         var account = Accounts.ExportCommand(tab);
         if (track is null)
         {
             if (tab.Llm == Catalog.ShellOnly) return $"{cd} || true && exec bash";
-            return $"{account}{cd} && {LaunchCommand(tab, prompt, null, resume && CanContinue(tab), true)} || true && exec bash";
+            return $"{account}{cd} && {LaunchCommand(tab, effectivePrompt, null, resume && CanContinue(tab), true, includeOrkester)} || true && exec bash";
         }
-        var cli = LaunchCommand(tab, prompt, track, resume && CanContinue(tab), true);
+        var cli = LaunchCommand(tab, effectivePrompt, track, resume && CanContinue(tab), true, includeOrkester);
         // The status channel's variables and boosterai-tab on PATH (#248), "" when the setting is off.
         var channel = TabChannelAgent.ExportCommand(track);
         var tracked = tab.Llm == Catalog.ShellOnly
-            ? $"{channel}{cd} || true && {Hook("bs_reset")} && {LogoHook(tab, prompt, false, track)}{Hook("bs_cli")} && bs_run {Quote("bash")}"
-            : $"{account}{channel}{cd} && {Hook("bs_reset")} && {LogoHook(tab, prompt, resume && CanContinue(tab), track)}{UpdateHook(tab, track)}{Hook("bs_cli")} && {cli} && {Hook("bs_done 0")} || {Hook("bs_done $?")} && {Next} && (type bs_shell >/dev/null 2>&1) && bs_shell || bash";
+            ? $"{channel}{cd} || true && {Hook("bs_reset")} && {LogoHook(tab, effectivePrompt, false, track)}{Hook("bs_cli")} && bs_run {Quote("bash")}"
+            : $"{account}{channel}{cd} && {Hook("bs_reset")} && {LogoHook(tab, effectivePrompt, resume && CanContinue(tab), track)}{UpdateHook(tab, track)}{Hook("bs_cli")} && {cli} && {Hook("bs_done 0")} || {Hook("bs_done $?")} && {Next} && (type bs_shell >/dev/null 2>&1) && bs_shell || bash";
         // Select before executing: an unsuccessful CLI or a shell's exit code must never run the fallback a second
         // time. if/then/else runs the chosen body in the tab's own shell (the tracked PID) and, unlike the earlier
         // eval "$bs_command", needs no double quotes, which Windows Terminal drops from the command (#124, see Quote).
@@ -82,8 +84,8 @@ public static class Launcher
                 + $"{Accounts.ResetCommand} && {Hook("bs_cli")} && {{ bs_run {Quote("bash")} || true\n}} && {Hook("bs_done 0")}"
                 + $" && {{ [ -f {Quote(track.Dir + "/" + track.Id + ".next")} ] || exit 0\n}}";
         if (resume) handoff = null;
-        var launch = handoff is null ? LaunchCommand(tab, resume ? null : prompt, track, resume, resumeCommand)
-            : $"if [ -s {Quote(handoff.File)} ]\nthen {LaunchCommand(tab, handoff.Prompt, track, false)}\nelse {LaunchCommand(tab, prompt, track, false)}\nfi";
+        var launch = handoff is null ? LaunchCommand(tab, resume ? null : prompt, track, resume, resumeCommand, includeOrkester: !resume && prompt is not null)
+            : $"if [ -s {Quote(handoff.File)} ]\nthen {LaunchCommand(tab, handoff.Prompt, track, false, includeOrkester: true)}\nelse {LaunchCommand(tab, prompt, track, false, includeOrkester: prompt is not null)}\nfi";
         var step = handoff is null ? "" : handoff.Step + " && ";
         return $"{TabChannelAgent.ExportCommand(track)}{Cd(InWsl(tab))} && {Hook("bs_reset")} && {RestartLogoHook(tab, resume, track)}{step}{UpdateHook(tab, track)}{Accounts.ResetCommand} && {Accounts.ExportCommand(InWsl(tab))}{Hook("bs_cli")} && {launch} && {Hook("bs_done 0")} || {Hook("bs_done $?")}";
     }
@@ -195,23 +197,23 @@ public static class Launcher
     /// the CLI with TERM) never counts, so a session that ran is not relaunched. The fresh start is not guarded again, so it
     /// cannot loop. Plain shell (no ';', see TabScript), runs in the tab's own shell, so it needs nothing from tab-lib.sh.
     /// </summary>
-    private static string LaunchCommand(TabConfig tab, string? prompt, TabTrack? track, bool resume, bool resumeCommand = false)
+    private static string LaunchCommand(TabConfig tab, string? prompt, TabTrack? track, bool resume, bool resumeCommand = false, bool includeOrkester = false)
     {
-        if (tab.ResumeSession is not null) return LaunchOnce(tab, prompt, track, resume, resumeCommand);
-        if (!resume || tab.Llm is not ("claude" or "codex" or "agy" or "aider")) return LaunchOnce(tab, prompt, track, resume);
+        if (tab.ResumeSession is not null) return LaunchOnce(tab, prompt, track, resume, resumeCommand, includeOrkester);
+        if (!resume || tab.Llm is not ("claude" or "codex" or "agy" or "aider")) return LaunchOnce(tab, prompt, track, resume, includeOrkester: includeOrkester);
         var again = track is null ? "" : Hook("bs_reset") + " && " + Hook("bs_cli") + " && ";
         // Timed on /proc/uptime, not bash's SECONDS: that follows the wall clock, which WSL steps by about 13 s every few
         // seconds on some machines (#278, #280), so a quick failure could look slow or a session that ran look quick.
-        return "{ bs_t=$(cut -d. -f1 /proc/uptime)\n" + LaunchOnce(tab, prompt, track, true, resumeCommand) + " || {\nbs_rc=$?\n"
+        return "{ bs_t=$(cut -d. -f1 /proc/uptime)\n" + LaunchOnce(tab, prompt, track, true, resumeCommand, includeOrkester) + " || {\nbs_rc=$?\n"
             + "if [ $bs_rc -lt 128 ] && [ $(($(cut -d. -f1 /proc/uptime) - bs_t)) -lt " + ResumeGraceSeconds + " ]\nthen "
-            + again + LaunchOnce(tab, prompt, track, false) + "\nelse (exit $bs_rc)\nfi\n}\n}";
+            + again + LaunchOnce(tab, prompt, track, false, includeOrkester: includeOrkester) + "\nelse (exit $bs_rc)\nfi\n}\n}";
     }
 
-    private static string LaunchOnce(TabConfig tab, string? prompt, TabTrack? track, bool resume, bool resumeCommand = false)
+    private static string LaunchOnce(TabConfig tab, string? prompt, TabTrack? track, bool resume, bool resumeCommand = false, bool includeOrkester = false)
     {
         string Build(bool compact)
         {
-            var cli = CliCommand(tab, prompt, track, resume, compact, resumeCommand);
+            var cli = CliCommand(tab, prompt, track, resume, compact, resumeCommand, includeOrkester);
             return ClaudeEnvironment(tab) + (track is null ? cli : TrackedCommand(cli, tab, track, IsOneShot(tab, prompt, resume)));
         }
         var selected = Build(true);
@@ -235,11 +237,23 @@ public static class Launcher
         : RecapOptOut + " " + (AdvisorPolicy.Evaluate(tab.Llm, tab.Model, tab.Advisor) != AdvisorPolicy.Verdict.Ok
             ? "CLAUDE_CODE_DISABLE_ADVISOR_TOOL=1 " : "");
 
-    private static string CliCommand(TabConfig tab, string? prompt, TabTrack? track, bool resume, bool compact = true, bool resumeCommand = false)
+    /// <summary>
+    /// Combines a context handover or saved-context prompt with the tab's orchestra start command when the tab is an
+    /// interactive orchestra tab (#609): <c>/orkester [args] &lt;prompt&gt;</c> for claude, <see cref="StartCommands.OrkesterInstruction"/>
+    /// followed by the prompt for agents without the command, and the prompt unchanged when the orchestra is off.
+    /// Codex uses <see cref="CodexOrkester"/> directly in <see cref="CliCommand"/> so the skill check runs in bash.
+    /// </summary>
+    internal static string? CombineOrkesterPrompt(TabConfig tab, string? prompt, bool includeOrkester) =>
+        prompt is null ? null
+        : includeOrkester && tab.Orkester && !tab.NonInteractive && StartCommands.Text(tab) is { } start
+            ? start + " " + prompt
+            : prompt;
+
+    private static string CliCommand(TabConfig tab, string? prompt, TabTrack? track, bool resume, bool compact = true, bool resumeCommand = false, bool includeOrkester = false)
     {
         // OpenHands has no --model and its --last conversation is global, not scoped to cwd.
-        if (tab.Llm == "openhands") return OpenHandsCommand(tab, prompt);
-        if (tab.Llm == "interpreter") return InterpreterCli.Command(tab, prompt, track);
+        if (tab.Llm == "openhands") return OpenHandsCommand(tab, prompt, includeOrkester);
+        if (tab.Llm == "interpreter") return InterpreterCli.Command(tab, prompt, track, includeOrkester);
         var args = new List<string>();
         if (compact && AutoCompact.Arguments(tab.Llm, tab.CompactTokens) is { Length: > 0 } compactArgs) args.Add(compactArgs);
         if (tab.Llm == "codex") args.Add(CodexRecapOptOut);
@@ -256,9 +270,18 @@ public static class Launcher
         if (resume && !resumeCommand) { }
         else if (prompt is not null && !resume)
         {
-            if (tab.Llm == "agy") args.Add("-i " + Quote(prompt));
-            else if (tab.Llm == "aider") args.Add("-m " + Quote(prompt));
-            else args.Add(Quote(prompt));
+            if (includeOrkester && tab.Orkester && !tab.NonInteractive && tab.Llm == "codex")
+            {
+                var after = StartCommands.Arguments(tab) is { Length: > 0 } extra ? " " + extra + " " + prompt : " " + prompt;
+                args.Add(CodexOrkester + Quote(after));
+            }
+            else
+            {
+                var combined = CombineOrkesterPrompt(tab, prompt, includeOrkester)!;
+                if (tab.Llm == "agy") args.Add("-i " + Quote(combined));
+                else if (tab.Llm == "aider") args.Add("-m " + Quote(combined));
+                else args.Add(Quote(combined));
+            }
         }
         else if (StartCommands.Text(tab) is { } start)
         {
@@ -311,12 +334,12 @@ public static class Launcher
         };
     }
 
-    private static string OpenHandsCommand(TabConfig tab, string? prompt)
+    private static string OpenHandsCommand(TabConfig tab, string? prompt, bool includeOrkester = false)
     {
         var command = tab.Model == Catalog.StandardModel ? "openhands"
             : "LLM_MODEL=" + Quote(tab.Model) + " openhands --override-with-envs";
         // Restart starts fresh: choosing --resume --last could resume another project's work.
-        var task = prompt ?? StartCommands.Text(tab);
+        var task = CombineOrkesterPrompt(tab, prompt, includeOrkester) ?? StartCommands.Text(tab);
         if (IsOneShot(tab, prompt, false))
             command += " --headless --task " + Quote(task + (tab.Orkester ? " " + ForegroundWatchNote : ""));
         else if (task is not null)
