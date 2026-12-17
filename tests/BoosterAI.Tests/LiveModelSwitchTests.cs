@@ -24,7 +24,11 @@ public sealed class LiveModelSwitchTests : IDisposable
         var from = Launch("claude", "claude-opus-5-5", "high");
         Assert.Equal(["/model claude-sonnet-5-5"], LiveModelSwitch.Plan(from, Launch("claude", "claude-sonnet-5-5", "high"))!.Select(s => s.Command));
         Assert.Equal(["/effort low"], LiveModelSwitch.Plan(from, Launch("claude", "claude-opus-5-5", "low"))!.Select(s => s.Command));
-        Assert.Equal(["/model default", "/effort auto"], LiveModelSwitch.Plan(from, Launch("claude"))!.Select(s => s.Command));
+        Assert.Equal(["/model default"], LiveModelSwitch.Plan(from, Launch("claude", Catalog.StandardModel, "high"))!.Select(s => s.Command));
+        // Standard effort is pinned by CLAUDE_CODE_EFFORT_LEVEL at launch, which /effort cannot change: to or from it restarts.
+        Assert.Null(LiveModelSwitch.Plan(from, Launch("claude")));
+        Assert.Null(LiveModelSwitch.Plan(Launch("claude", "claude-opus-5-5"), Launch("claude", "claude-opus-5-5", "high")));
+        Assert.Equal(["/model claude-sonnet-5-5"], LiveModelSwitch.Plan(Launch("claude", "claude-opus-5-5"), Launch("claude", "claude-sonnet-5-5"))!.Select(s => s.Command));
         Assert.Null(LiveModelSwitch.Plan(from, Launch("claude", "claude-opus-5-5", "high")));
     }
 
@@ -57,10 +61,32 @@ public sealed class LiveModelSwitchTests : IDisposable
         Assert.Null(LiveModelSwitch.Plan(from, Launch("claude", "bad;model")));
     }
 
+    [Theory]
+    [InlineData(Catalog.StandardModel, Catalog.StandardEffort, "--model default", true)]
+    [InlineData(Catalog.StandardModel, "high", "--model default", false)]
+    [InlineData("claude-opus-5-5", Catalog.StandardEffort, "--model 'claude-opus-5-5'", true)]
+    [InlineData("claude-opus-5-5", "high", "--model 'claude-opus-5-5'", false)]
+    public void AStandardClaudeTabPinsClaudesOwnDefaultsNotTheAccountsSavedOnes(string model, string effort, string modelArg, bool pinnedEffort)
+    {
+        // claude's /model and /effort save their pick in the account's settings.json; a Standard tab must not inherit it (#615).
+        var script = Launcher.TabScript(new TabConfig { Name = "T", Directory = "~/proj", Llm = "claude", Model = model, Effort = effort });
+        Assert.Contains(modelArg, script);
+        Assert.Equal(pinnedEffort, script.Contains(Launcher.ClaudeStandardEffort + " "));
+        Assert.Equal(!pinnedEffort, script.Contains("--effort " + Launcher.Quote(effort)));
+    }
+
+    [Fact]
+    public void CodexStandardLaunchIsUnchangedSinceItsModelCommandSavesNothing()
+    {
+        var script = Launcher.TabScript(new TabConfig { Name = "T", Directory = "~/proj", Llm = "codex" });
+        Assert.DoesNotContain("--model", script); Assert.DoesNotContain("-m ", script);
+        Assert.DoesNotContain("model_reasoning_effort", script); Assert.DoesNotContain("CLAUDE_CODE_EFFORT_LEVEL", script);
+    }
+
     [Fact]
     public void ConfirmationIsReadThroughEscapesAndPiecesAndRefusalsEndTheWait()
     {
-        var claude = LiveModelSwitch.Plan(Launch("claude", "claude-opus-5-5"), Launch("claude", "claude-sonnet-5-5", "xhigh"))!;
+        var claude = LiveModelSwitch.Plan(Launch("claude", "claude-opus-5-5", "high"), Launch("claude", "claude-sonnet-5-5", "xhigh"))!;
         // As claude 2.1.351 drew it in a pty (docs/DETAILS.md).
         Assert.Equal(LiveModelSwitch.Outcome.Confirmed, LiveModelSwitch.Check(claude[0], "\u001b[2K  ⎿  \u001b[1mSet model to\u001b[22m Sonnet 5.5 and saved as your default"));
         Assert.Equal(LiveModelSwitch.Outcome.Pending, LiveModelSwitch.Check(claude[0], "❯ /model claude-sonnet-5-5"));
@@ -141,6 +167,26 @@ public sealed class LiveModelSwitchTests : IDisposable
     });
 
     [LinuxFact(LinuxOnly.FileSystem)]
+    public Task ALiveSwitchIsSavedAndTheNextStartLaunchesWithIt() => UiSession.RunAsync(async () =>
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        var tab = new LiveTab(_root, "claude", "claude-opus-5-5", "high", IdleEvents);
+        tab.Replies.Enqueue("Set model to Sonnet 5.5 and saved as your default for new sessions");
+        tab.Replies.Enqueue("Set effort level to low (saved as your default for new sessions)");
+        Assert.True((await Pick(tab, "claude-sonnet-5-5", "low")).Saved);
+        tab.Vm.Dispose();
+
+        // A new BoosterAI reads the saved config: the tab remembers its own choice and its next start passes it.
+        var saved = ConfigStore.Load().Tabs.Single(t => t.Name == "Atlas");
+        Assert.Equal(("claude-sonnet-5-5", "low"), (saved.Model, saved.Effort));
+        using var reloaded = new MainViewModel(ConfigStore.Load());
+        var script = Launcher.TabScript(reloaded.Tabs.Single(t => t.Name == "Atlas").ToConfig(forLaunch: true));
+        Assert.Contains("--model " + Launcher.Quote("claude-sonnet-5-5"), script);
+        Assert.Contains("--effort " + Launcher.Quote("low"), script);
+        Assert.DoesNotContain(Launcher.ClaudeStandardEffort, script);
+    });
+
+    [LinuxFact(LinuxOnly.FileSystem)]
     public Task CodexSwitchesWithOneCommand() => UiSession.RunAsync(async () =>
     {
         if (!OperatingSystem.IsLinux()) return;
@@ -206,7 +252,7 @@ public sealed class LiveModelSwitchTests : IDisposable
     public Task APartlyConfirmedSwitchRecordsWhatTheCliRunsAndAsks() => UiSession.RunAsync(async () =>
     {
         if (!OperatingSystem.IsLinux()) return;
-        var tab = new LiveTab(_root, "claude", "claude-opus-5-5", Catalog.StandardEffort, IdleEvents);
+        var tab = new LiveTab(_root, "claude", "claude-opus-5-5", "high", IdleEvents);
         tab.Replies.Enqueue("Set model to Sonnet 5.5");
         tab.Replies.Enqueue("Couldn't set effort level: managed by your organization");
         var (saved, asked) = await Pick(tab, "claude-sonnet-5-5", "max", RestartChoice.Cancel);

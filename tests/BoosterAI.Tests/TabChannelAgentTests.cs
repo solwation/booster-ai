@@ -667,7 +667,7 @@ json.dump(out, open(os.environ["BS_RESULT"], "w"))
             Assert.Equal($"{track.Dir}/{track.Id}.events", r.GetProperty("env").GetProperty("BOOSTERAI_TAB_EVENTS").GetString());
             Assert.Equal("1", r.GetProperty("env").GetProperty("BOOSTERAI_TAB_PROTOCOL").GetString());
             var args = r.GetProperty("args").EnumerateArray().Select(a => a.GetString()).ToList();
-            Assert.Equal("/orkester", args[0]);
+            Assert.Equal(["--model", "default", "/orkester"], args.Take(3));
             Assert.Equal(TabChannelAgent.Instruction, args[args.IndexOf("--append-system-prompt") + 1]);
             Assert.Equal("mcp__boosterai", args[args.IndexOf("--allowedTools") + 1]);
             // The command and server report status, then the server asks and acknowledges the answer.

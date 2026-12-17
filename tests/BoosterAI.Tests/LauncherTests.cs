@@ -6,7 +6,7 @@ public class LauncherTests
 {
     [Fact]
     public void ClaudeWithModelAndOrkester() => Assert.Equal(
-        "cd ~/'proj' && CLAUDE_CODE_ENABLE_AWAY_SUMMARY=0 CLAUDE_CODE_DISABLE_ADVISOR_TOOL=1 claude --model 'claude-opus-5-5' '/orkester' || true && exec bash",
+        "cd ~/'proj' && CLAUDE_CODE_ENABLE_AWAY_SUMMARY=0 CLAUDE_CODE_DISABLE_ADVISOR_TOOL=1 CLAUDE_CODE_EFFORT_LEVEL=auto claude --model 'claude-opus-5-5' '/orkester' || true && exec bash",
         Launcher.TabScript(new TabConfig { Directory = "~/proj", Llm = "claude", Model = "claude-opus-5-5", Orkester = true }));
 
     [Fact]
@@ -26,7 +26,7 @@ public class LauncherTests
     {
         Assert.DoesNotContain(';', Launcher.InstallOrkesterPrompt);
         Assert.Contains("-i '", Launcher.TabScript(new TabConfig { Llm = "agy" }, "hej"));
-        Assert.EndsWith("claude 'hej' || true && exec bash", Launcher.TabScript(new TabConfig { Llm = "claude", Orkester = true }, "hej"));
+        Assert.EndsWith("claude --model default 'hej' || true && exec bash", Launcher.TabScript(new TabConfig { Llm = "claude", Orkester = true }, "hej"));
     }
 
     private static TabConfig Once(string llm, bool orkester = true, string model = "x") =>
@@ -94,9 +94,9 @@ public class LauncherTests
     {
         string Script(string advisor, string llm = "claude", bool once = false, string model = "claude-sonnet-5-5") => Launcher.TabScript(
             new TabConfig { Directory = "~/proj", Llm = llm, Model = model, Advisor = advisor, Orkester = once, NonInteractive = once });
-        Assert.Equal("cd ~/'proj' && CLAUDE_CODE_ENABLE_AWAY_SUMMARY=0 CLAUDE_CODE_DISABLE_ADVISOR_TOOL=1 claude --model 'claude-sonnet-5-5' || true && exec bash", Script(Catalog.StandardModel));
-        Assert.Equal("cd ~/'proj' && CLAUDE_CODE_ENABLE_AWAY_SUMMARY=0 claude --model 'claude-sonnet-5-5' --advisor 'fable' || true && exec bash", Script("fable"));
-        Assert.Equal("cd ~/'proj' && CLAUDE_CODE_ENABLE_AWAY_SUMMARY=0 claude --model 'claude-sonnet-5-5' --advisor 'claude-fable-5-2' -p '/orkester' || true && exec bash", Script("claude-fable-5-2", once: true));
+        Assert.Equal("cd ~/'proj' && CLAUDE_CODE_ENABLE_AWAY_SUMMARY=0 CLAUDE_CODE_DISABLE_ADVISOR_TOOL=1 CLAUDE_CODE_EFFORT_LEVEL=auto claude --model 'claude-sonnet-5-5' || true && exec bash", Script(Catalog.StandardModel));
+        Assert.Equal("cd ~/'proj' && CLAUDE_CODE_ENABLE_AWAY_SUMMARY=0 CLAUDE_CODE_EFFORT_LEVEL=auto claude --model 'claude-sonnet-5-5' --advisor 'fable' || true && exec bash", Script("fable"));
+        Assert.Equal("cd ~/'proj' && CLAUDE_CODE_ENABLE_AWAY_SUMMARY=0 CLAUDE_CODE_EFFORT_LEVEL=auto claude --model 'claude-sonnet-5-5' --advisor 'claude-fable-5-2' -p '/orkester' || true && exec bash", Script("claude-fable-5-2", once: true));
         Assert.DoesNotContain("--advisor", Script("fable", "codex"));
         Assert.DoesNotContain("--advisor", Script("bad;rm -rf"));
     }
@@ -129,7 +129,7 @@ public class LauncherTests
 
     [Fact]
     public void OneShotClaudeUsesPrint() => Assert.Equal(
-        "cd ~/'proj' && CLAUDE_CODE_ENABLE_AWAY_SUMMARY=0 CLAUDE_CODE_DISABLE_ADVISOR_TOOL=1 claude --model 'x' -p '/orkester' || true && exec bash",
+        "cd ~/'proj' && CLAUDE_CODE_ENABLE_AWAY_SUMMARY=0 CLAUDE_CODE_DISABLE_ADVISOR_TOOL=1 CLAUDE_CODE_EFFORT_LEVEL=auto claude --model 'x' -p '/orkester' || true && exec bash",
         Launcher.TabScript(Once("claude")));
 
     /// <summary>
@@ -505,7 +505,7 @@ public class PathMappingTests
     public void WindowsTerminalTabCdsIntoTheWslForm()
     {
         var args = Launcher.WindowsTerminalArgs([new TabConfig { Directory = @"C:\Users\me\Documents\web shop", Llm = "claude" }], "Ubuntu");
-        Assert.StartsWith("cd '/mnt/c/Users/me/Documents/web shop' && CLAUDE_CODE_ENABLE_AWAY_SUMMARY=0 CLAUDE_CODE_DISABLE_ADVISOR_TOOL=1 claude", args[^5]);
+        Assert.StartsWith("cd '/mnt/c/Users/me/Documents/web shop' && CLAUDE_CODE_ENABLE_AWAY_SUMMARY=0 CLAUDE_CODE_DISABLE_ADVISOR_TOOL=1 CLAUDE_CODE_EFFORT_LEVEL=auto claude --model default", args[^5]);
     }
 
     [Fact]

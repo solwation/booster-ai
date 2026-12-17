@@ -51,16 +51,17 @@ public static partial class LiveModelSwitch
                 if (launched.Advisor?.Trim().Equals(Catalog.StandardModel, StringComparison.OrdinalIgnoreCase) == true
                     || AdvisorPolicy.Effective("claude", fromModel, launched.Advisor) != AdvisorPolicy.Effective("claude", toModel, next.Advisor))
                     return null;
+                // A Standard-effort tab runs with CLAUDE_CODE_EFFORT_LEVEL=auto (Launcher.ClaudeStandardEffort), which /effort cannot
+                // change, and /effort auto would leave the session open to the per-model effort another tab saved: both restart.
+                if (effortChanged && (fromEffort.Length == 0 || toEffort.Length == 0)) return null;
                 var steps = new List<Step>();
-                // "default" clears the saved model, as a launch without --model uses the account's default.
+                // "default" is claude's own default model, as a Standard tab launches with --model default (Launcher.ClaudeDefaultModel).
                 if (modelChanged)
                     steps.Add(new("/model " + (toModel == Catalog.StandardModel ? "default" : toModel), ["Setmodelto"],
                         ["Authenticationfailed", "Modelswitchblocked", "wasblockedbyaPreModelSwitchhook"], toModel, null));
                 if (effortChanged)
-                    steps.Add(toEffort.Length == 0
-                        ? new("/effort auto", ["Effortlevelsettoauto", "Seteffortleveltoauto"], ["Couldn'tseteffort", "Notapplied", "Unknownoption"], null, level)
-                        : new("/effort " + toEffort, ["Seteffortlevelto" + toEffort, "Effortlevelsetto" + toEffort],
-                            ["Couldn'tseteffort", "Notapplied", "Unknownoption", "Effortisn'tused"], null, level));
+                    steps.Add(new("/effort " + toEffort, ["Seteffortlevelto" + toEffort, "Effortlevelsetto" + toEffort],
+                        ["Couldn'tseteffort", "Notapplied", "Unknownoption", "Effortisn'tused", "overridesthissession"], null, level));
                 return steps;
             }
             case "codex":

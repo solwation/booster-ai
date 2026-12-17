@@ -314,7 +314,7 @@ public sealed class OrkesterHandoverTests : IDisposable
 
         // 2. Claude: starts with /orkester + CommandArgs + resume prompt, special chars preserved verbatim.
         var claudeArgs = RunTab(new TabConfig { Llm = "claude", Directory = project, Orkester = true, CommandArgs = args, Prompt = resume });
-        Assert.Equal(["/orkester " + args + " " + resume], claudeArgs);
+        Assert.Equal(["--model", "default", "/orkester " + args + " " + resume], claudeArgs);
 
         // 3. Codex without .agents/skills/orkester -> falls back to /orkester.
         var codexFallback = RunTab(new TabConfig { Llm = "codex", Directory = project, Orkester = true, CommandArgs = args, Prompt = resume });
@@ -363,7 +363,7 @@ public sealed class OrkesterHandoverTests : IDisposable
 
         // 7. Orkester: false passes only the resume prompt.
         var claudeOff = RunTab(new TabConfig { Llm = "claude", Directory = project, Orkester = false, CommandArgs = args, Prompt = resume });
-        Assert.Equal([resume], claudeOff);
+        Assert.Equal(["--model", "default", resume], claudeOff);
     }
 
     [Fact]

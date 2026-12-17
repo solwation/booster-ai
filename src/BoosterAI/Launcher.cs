@@ -235,7 +235,19 @@ public static class Launcher
     // Invalid cost-policy choices must not fall back to a saved advisor either. Never change user settings.
     private static string ClaudeEnvironment(TabConfig tab) => tab.Llm != "claude" ? ""
         : RecapOptOut + " " + (AdvisorPolicy.Evaluate(tab.Llm, tab.Model, tab.Advisor) != AdvisorPolicy.Verdict.Ok
-            ? "CLAUDE_CODE_DISABLE_ADVISOR_TOOL=1 " : "");
+            ? "CLAUDE_CODE_DISABLE_ADVISOR_TOOL=1 " : "")
+            + (Catalog.DisplayEffort(tab.Llm, tab.Effort).Length == 0 ? ClaudeStandardEffort + " " : "");
+
+    /// <summary>The name claude's --model and /model take for its own default model, ignoring the account's saved one (#615).</summary>
+    public const string ClaudeDefaultModel = "default";
+
+    /// <summary>
+    /// A Standard-effort claude tab's effort (#615). claude 2.1.351 keeps /effort's pick per model in the account's settings.json
+    /// (modelSettings.&lt;id&gt;.effortLevel) and applies it to any launch without --effort; neither --effort auto nor --settings
+    /// override it, only this variable does. It also makes /effort refuse for that session, so a live effort change from
+    /// Standard restarts (<see cref="LiveModelSwitch"/>).
+    /// </summary>
+    public const string ClaudeStandardEffort = "CLAUDE_CODE_EFFORT_LEVEL=auto";
 
     /// <summary>
     /// Combines a context handover or saved-context prompt with the tab's orchestra start command when the tab is an
@@ -260,6 +272,9 @@ public static class Launcher
         if (resume && tab.Llm is "claude" or "agy") args.Add(tab.ResumeSession is { } id && tab.Llm == "claude" ? "--resume " + Quote(id) : "--continue");
         if (resume && tab.Llm == "aider") args.Add("--restore-chat-history");
         if (tab.Model != Catalog.StandardModel) args.Add("--model " + Quote(tab.Model));
+        // Standard belongs to the tab, not the account (#615): claude's /model saves its pick as the account's default, so a
+        // Standard tab names claude's own default rather than inheriting another tab's saved model.
+        else if (tab.Llm == "claude") args.Add("--model " + ClaudeDefaultModel);
         if (EffortArgument(tab.Llm, tab.Effort) is { Length: > 0 } effortArg) args.Add(effortArg);
         if (AdvisorPolicy.Evaluate(tab.Llm, tab.Model, tab.Advisor) == AdvisorPolicy.Verdict.Ok)
             args.Add("--advisor " + Quote(tab.Advisor!));
