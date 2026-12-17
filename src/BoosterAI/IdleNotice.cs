@@ -31,6 +31,7 @@ public sealed partial class MainViewModel
     /// </summary>
     internal void NoticeIdle(TabViewModel row, TabState state, Activity activity, TabChannelState channel, DateTimeOffset now)
     {
+        ObserveDoneTarget(row, state, activity, now);
         if (!_idleNotice.TryGetValue(row, out var st) || st.LaunchedAt != row.LaunchedAt)
             _idleNotice[row] = st = new() { LaunchedAt = row.LaunchedAt };
         if (state != TabState.Running || !row.IsAi || IsClosingAll || row.IsClosing || row.Restarting || row.PendingRestart
@@ -57,12 +58,12 @@ public sealed partial class MainViewModel
         if (now - st.IdleSince.Value < IdleNoticeDelay) return;
         st.Armed = false;
         st.IdleSince = null;
-        st.NoticedAt = now;
         if (!_cfg.IdleNotifications || !AllowInfoNotification()) return;
         if (_cfg.Notifications)
         {
+            st.NoticedAt = now;
             var text = status is { State: AgentState.Idle } ? status.Text.Trim() : null;
-            DoneNotified(row);
+            DoneNotified(row, now, sawIdle: true);
             ShowNotification(Loc.Format("notify.agent.done", row.Name.Trim()), string.IsNullOrEmpty(text) ? Loc.Get("notify.agent.done.idle") : text, true);
         }
         PlaySound(SoundEffect.Finished);

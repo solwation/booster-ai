@@ -1,9 +1,11 @@
+using Avalonia.Threading;
 using BoosterAI;
 using Xunit;
 
 namespace BoosterAI.Tests;
 
 /// <summary>The "{tab} is done" notification of a tab that stopped working with nothing left to do (#620).</summary>
+[Collection(ConfigFileCollection.Name)]
 public sealed class IdleNoticeTests : IDisposable
 {
     private readonly string _root = Directory.CreateTempSubdirectory("bs-idle").FullName;
@@ -178,5 +180,191 @@ public sealed class IdleNoticeTests : IDisposable
         Poll(vm, tab, Activity.Idle, 1);
         Poll(vm, tab, Activity.Idle, 10);
         Assert.Empty(_notified);
+    }
+
+    [Fact]
+    public void ChannelDoneWithoutOpenQuestionFollowsIdleNotificationsWhileQuestionAndBlockedStayOn()
+    {
+        var (vm, tab) = Setup(notifications: true, idleNotifications: false);
+        vm.ShowQuestionNotification = (title, body) => { _notified.Add((title, body, true)); return null; };
+        vm.Clock = () => T0.AddSeconds(5);
+
+        // Channel done without an open question is disabled when IdleNotifications is off (#627).
+        vm.UpdateChannel(tab, new TabChannelState(new AgentStatus(AgentState.Done, "Finished", T0.AddSeconds(1).ToUnixTimeMilliseconds()), [], []));
+        Assert.Empty(_notified);
+        Assert.Null(vm.DoneClickTarget());
+
+        // Channel blocked without an open question is unaffected.
+        vm.UpdateChannel(tab, new TabChannelState(new AgentStatus(AgentState.Blocked, "Need input", T0.AddSeconds(2).ToUnixTimeMilliseconds()), [], []));
+        var blocked = Assert.Single(_notified);
+        Assert.Equal(("Atlas is blocked", "Need input", false), blocked);
+
+        // Channel done with an open question is unaffected.
+        var q = new TabQuestion("q1", "Ship it?", ["Yes"], false, T0.AddSeconds(3).ToUnixTimeMilliseconds());
+        vm.UpdateChannel(tab, new TabChannelState(new AgentStatus(AgentState.Done, "Ready to ship", T0.AddSeconds(4).ToUnixTimeMilliseconds()), [q], []));
+        Assert.Contains(_notified, n => n == ("Atlas is done", "Ready to ship", true));
+    }
+
+    [Fact]
+    public void SuppressedFallbackNoticeDoesNotBlockALaterChannelDoneWithinTheDuplicateWindow()
+    {
+        // Suppressed because the window is visible, then minimized before channel done arrives (#627).
+        var visible = true;
+        var (vm1, tab1) = Setup(notifications: true, idleNotifications: true);
+        vm1.WindowVisible = () => visible;
+        Poll(vm1, tab1, Activity.Busy, 0);
+        Poll(vm1, tab1, Activity.Idle, 1);
+        Poll(vm1, tab1, Activity.Idle, 7);
+        Assert.Empty(_notified);
+
+        visible = false;
+        vm1.Clock = () => T0.AddSeconds(10);
+        vm1.UpdateChannel(tab1, new TabChannelState(new AgentStatus(AgentState.Done, "Finished", T0.AddSeconds(9).ToUnixTimeMilliseconds()), [], []));
+        var note1 = Assert.Single(_notified);
+        Assert.Equal(("Atlas is done", "Finished", true), note1);
+
+        // Suppressed because IdleNotifications was off, then turned on before channel done arrives.
+        _notified.Clear();
+        var (vm2, tab2) = Setup(notifications: true, idleNotifications: false);
+        Poll(vm2, tab2, Activity.Busy, 0);
+        Poll(vm2, tab2, Activity.Idle, 1);
+        Poll(vm2, tab2, Activity.Idle, 7);
+        Assert.Empty(_notified);
+
+        vm2.IdleNotifications = true;
+        vm2.Clock = () => T0.AddSeconds(10);
+        vm2.UpdateChannel(tab2, new TabChannelState(new AgentStatus(AgentState.Done, "Finished", T0.AddSeconds(9).ToUnixTimeMilliseconds()), [], []));
+        var note2 = Assert.Single(_notified);
+        Assert.Equal(("Atlas is done", "Finished", true), note2);
+
+        // Suppressed because Notifications was off, then turned on before channel done arrives.
+        _notified.Clear();
+        var (vm3, tab3) = Setup(notifications: false, idleNotifications: true);
+        Poll(vm3, tab3, Activity.Busy, 0);
+        Poll(vm3, tab3, Activity.Idle, 1);
+        Poll(vm3, tab3, Activity.Idle, 7);
+        Assert.Empty(_notified);
+
+        vm3.Notifications = true;
+        vm3.Clock = () => T0.AddSeconds(10);
+        vm3.UpdateChannel(tab3, new TabChannelState(new AgentStatus(AgentState.Done, "Finished", T0.AddSeconds(9).ToUnixTimeMilliseconds()), [], []));
+        var note3 = Assert.Single(_notified);
+        Assert.Equal(("Atlas is done", "Finished", true), note3);
+    }
+
+    [Fact]
+    public void ClickingADoneNotificationConsumesItSoAnEarlierQuestionNotificationStillOpens() => UiSession.Run(() =>
+    {
+        var vm = new MainViewModel(new AppConfig
+        {
+            Notifications = true, IdleNotifications = true, TabStatusChannel = true,
+            Tabs = [new() { Name = "Atlas", Llm = "claude" }, new() { Name = "Boreal", Llm = "codex" }],
+        });
+        vm.ShowNotification = (title, body, open) => _notified.Add((title, body, open));
+        vm.ShowQuestionNotification = (title, body) => { _notified.Add((title, body, true)); return null; };
+        vm.ChannelNotifyAfter = 0;
+        var session = new TabSession(Path.Combine(_root, "sessions-click"), DateTime.Now);
+        var atlas = vm.Tabs[0];
+        var boreal = vm.Tabs[1];
+        foreach (var t in new[] { atlas, boreal })
+        {
+            t.LaunchedAs = t.ToConfig(forLaunch: true);
+            t.Session = session;
+            t.Track = session.NewTrack(statusChannel: true);
+            t.SetState(TabState.Running, null, activity: Activity.Idle);
+        }
+
+        // Atlas asks a question first, then Boreal finishes (#627).
+        var q = new TabQuestion("q1", "Which branch?", ["main"], false, T0.AddSeconds(1).ToUnixTimeMilliseconds());
+        vm.UpdateChannel(atlas, new TabChannelState(null, [q], []));
+        Poll(vm, boreal, Activity.Busy, 0);
+        Poll(vm, boreal, Activity.Idle, 1);
+        Poll(vm, boreal, Activity.Idle, 7);
+        Assert.Same(boreal, vm.DoneClickTarget());
+        Assert.Same(atlas, vm.QuestionTarget());
+
+        var window = new MainWindow(vm);
+        window.Show();
+        try
+        {
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+
+            // First click handles Boreal's done notification and consumes it.
+            window.OpenLatestQuestion();
+            Dispatcher.UIThread.RunJobs();
+            Assert.Null(vm.DoneClickTarget());
+            Assert.Null(window.QuestionPanel);
+
+            // Second click handles Atlas's earlier unanswered question notification instead of jumping back to Boreal.
+            window.OpenLatestQuestion();
+            Dispatcher.UIThread.RunJobs();
+            Assert.NotNull(window.QuestionPanel);
+            Assert.Same(atlas, window.QuestionPanel!.DataContext);
+        }
+        finally { window.Close(); }
+    });
+
+    [Fact]
+    public void DoneClickTargetClearsWhenTheTabResumesWorkingOrCloses()
+    {
+        // Resumes working via NoticeIdle poll and does not resurrect when idle again.
+        var (vm1, tab1) = Setup();
+        Poll(vm1, tab1, Activity.Busy, 0);
+        Poll(vm1, tab1, Activity.Idle, 1);
+        Poll(vm1, tab1, Activity.Idle, 7);
+        Assert.Same(tab1, vm1.DoneClickTarget());
+        Poll(vm1, tab1, Activity.Busy, 10);
+        Assert.Null(vm1.DoneClickTarget());
+        Poll(vm1, tab1, Activity.Idle, 11);
+        Assert.Null(vm1.DoneClickTarget());
+
+        // Resumes working via SetState (CPU Working) and does not resurrect when idle again.
+        var (vm2, tab2) = Setup();
+        vm2.Clock = () => T0.AddSeconds(5);
+        vm2.UpdateChannel(tab2, new TabChannelState(new AgentStatus(AgentState.Done, "Done", T0.AddSeconds(4).ToUnixTimeMilliseconds()), [], []));
+        Assert.Same(tab2, vm2.DoneClickTarget());
+        tab2.SetState(TabState.Running, null, activity: Activity.Working);
+        Assert.Null(vm2.DoneClickTarget());
+        tab2.SetState(TabState.Running, null, activity: Activity.Idle);
+        Assert.Null(vm2.DoneClickTarget());
+
+        // Resumes working via channel status Working.
+        var (vm3, tab3) = Setup();
+        vm3.Clock = () => T0.AddSeconds(5);
+        vm3.UpdateChannel(tab3, new TabChannelState(new AgentStatus(AgentState.Done, "Done", T0.AddSeconds(4).ToUnixTimeMilliseconds()), [], []));
+        Assert.Same(tab3, vm3.DoneClickTarget());
+        vm3.UpdateChannel(tab3, new TabChannelState(new AgentStatus(AgentState.Working, "Next task", T0.AddSeconds(6).ToUnixTimeMilliseconds()), [], []));
+        Assert.Null(vm3.DoneClickTarget());
+
+        // Tab closes.
+        var (vm4, tab4) = Setup();
+        Poll(vm4, tab4, Activity.Busy, 0);
+        Poll(vm4, tab4, Activity.Idle, 1);
+        Poll(vm4, tab4, Activity.Idle, 7);
+        Assert.Same(tab4, vm4.DoneClickTarget());
+        tab4.SetState(TabState.Closed, null);
+        Assert.Null(vm4.DoneClickTarget());
+
+        // Tab CLI exits.
+        var (vm5, tab5) = Setup();
+        Poll(vm5, tab5, Activity.Busy, 0);
+        Poll(vm5, tab5, Activity.Idle, 1);
+        Poll(vm5, tab5, Activity.Idle, 7);
+        Assert.Same(tab5, vm5.DoneClickTarget());
+        tab5.SetState(TabState.CliExited, 0);
+        Assert.Null(vm5.DoneClickTarget());
+
+        // Channel done reported just before the turn finishes (still Busy) stays clickable briefly, then clears on next work.
+        var (vm6, tab6) = Setup();
+        tab6.SetState(TabState.Running, null, activity: Activity.Busy);
+        var now = T0.AddSeconds(5);
+        vm6.Clock = () => now;
+        vm6.UpdateChannel(tab6, new TabChannelState(new AgentStatus(AgentState.Done, "Done", now.ToUnixTimeMilliseconds()), [], []));
+        Assert.Same(tab6, vm6.DoneClickTarget());
+        tab6.SetState(TabState.Running, null, activity: Activity.Idle);
+        Assert.Same(tab6, vm6.DoneClickTarget());
+        tab6.SetState(TabState.Running, null, activity: Activity.Busy);
+        Assert.Null(vm6.DoneClickTarget());
     }
 }

@@ -419,6 +419,7 @@ public sealed partial class MainViewModel
     internal void UpdateChannel(TabViewModel row, TabChannelState state)
     {
         row.SetChannel(state);
+        ObserveDoneTargetChannel(row, state);
         if (!_cfg.TabStatusChannel || row.TrackId is not { } id) return;
         foreach (var receipt in AnswerReceipts) receipt.Observe(row, Environment.TickCount64);
         var key = (row.Session?.Directory ?? "") + "/" + id;
@@ -438,8 +439,8 @@ public sealed partial class MainViewModel
         {
             var question = row.OwnQuestions.FirstOrDefault();
             if (question is not null) { _latestQuestionTab = row; QuestionNotified(); }
-            // Done/blocked with an open question opens it; without one it is plain information (#325).
-            if (!_cfg.Notifications || s.State == AgentState.Done && question is null && IdleNoticeJustSent(row, Clock())) return;
+            // Done/blocked with an open question opens it; without one it is plain information (#325, #627).
+            if (!_cfg.Notifications || s.State == AgentState.Done && question is null && (!_cfg.IdleNotifications || IdleNoticeJustSent(row, Clock()))) return;
             var title = Loc.Format(s.State == AgentState.Done ? "notify.agent.done" : "notify.agent.blocked", row.Name.Trim());
             var body = s.Text.Trim().Length > 0 ? s.Text.Trim() : Loc.Get("agent.state." + s.State.ToString().ToLowerInvariant());
             if (question is not null) question.TrackNotification(ShowQuestionNotification(title, body));
