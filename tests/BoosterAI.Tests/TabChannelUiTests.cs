@@ -614,7 +614,8 @@ public sealed class TabChannelUiTests : IDisposable
         Assert.Equal(AnswerResult.Answered, sub.GroupQuestions[0].Options[0].Choose());
         Write(session, sub, Status(Now, "done", ""));
         Poll(vm, session, sub);
-        Assert.Equal(("Atlas-api is done", "Done", false), _notified[^1]);
+        Assert.Equal(("Atlas-api is done", "Done", true), _notified[^1]);
+        Assert.Same(sub, vm.DoneClickTarget());
         Assert.Equal(3, _notified.Count);
     }
 

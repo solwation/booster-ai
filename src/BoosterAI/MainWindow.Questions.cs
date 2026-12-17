@@ -27,6 +27,8 @@ public partial class MainWindow
     {
         // A permission prompt notified after the latest question (#295): its click goes to that tab instead.
         if (_vm.ApprovalClickTarget() is { } waiting) { Dispatcher.UIThread.Post(() => GoToApproval(waiting), DispatcherPriority.Loaded); return; }
+        // A done notification (#620): its click shows the tab's terminal.
+        if (_vm.DoneClickTarget() is { } done) { Dispatcher.UIThread.Post(() => GoToApproval(done), DispatcherPriority.Loaded); return; }
         if (_vm.QuestionTarget() is not { } tab) return;
         // The terminal view hides the main page and its badges (#386): it shows the asking tab (focusing its pane or switching the active pane)
         // with the keyboard in its question, which the view shows in place.

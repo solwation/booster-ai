@@ -62,7 +62,8 @@ public sealed partial class MainViewModel
         if (_cfg.Notifications)
         {
             var text = status is { State: AgentState.Idle } ? status.Text.Trim() : null;
-            ShowNotification(Loc.Format("notify.agent.done", row.Name.Trim()), string.IsNullOrEmpty(text) ? Loc.Get("notify.agent.done.idle") : text, false);
+            DoneNotified(row);
+            ShowNotification(Loc.Format("notify.agent.done", row.Name.Trim()), string.IsNullOrEmpty(text) ? Loc.Get("notify.agent.done.idle") : text, true);
         }
         PlaySound(SoundEffect.Finished);
     }

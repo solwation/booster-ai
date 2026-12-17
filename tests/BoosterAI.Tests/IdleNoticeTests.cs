@@ -7,7 +7,7 @@ namespace BoosterAI.Tests;
 public sealed class IdleNoticeTests : IDisposable
 {
     private readonly string _root = Directory.CreateTempSubdirectory("bs-idle").FullName;
-    private readonly List<(string Title, string Body)> _notified = [];
+    private readonly List<(string Title, string Body, bool Open)> _notified = [];
     private static readonly DateTimeOffset T0 = new(2026, 12, 17, 10, 0, 0, TimeSpan.Zero);
 
     public IdleNoticeTests() => ConfigStore.UseFile(Path.Combine(_root, "config.json"));
@@ -20,7 +20,7 @@ public sealed class IdleNoticeTests : IDisposable
             Notifications = notifications, IdleNotifications = idleNotifications,
             Tabs = [new() { Name = "Atlas", Llm = llm }],
         });
-        vm.ShowNotification = (title, body, _) => _notified.Add((title, body));
+        vm.ShowNotification = (title, body, open) => _notified.Add((title, body, open));
         vm.ChannelNotifyAfter = 0;
         var tab = vm.Tabs[0];
         tab.LaunchedAs = tab.ToConfig(forLaunch: true);
@@ -44,6 +44,8 @@ public sealed class IdleNoticeTests : IDisposable
         Poll(vm, tab, Activity.Idle, 16);
         var note = Assert.Single(_notified);
         Assert.Equal("Atlas is done", note.Title);
+        Assert.True(note.Open);
+        Assert.Same(tab, vm.DoneClickTarget());
         Poll(vm, tab, Activity.Idle, 60);
         Assert.Single(_notified);
     }
@@ -85,7 +87,23 @@ public sealed class IdleNoticeTests : IDisposable
         // The channel's own notice still shows (UpdateChannel), once.
         vm.Clock = () => T0.AddSeconds(21);
         vm.UpdateChannel(tab, done);
-        Assert.Equal("Atlas is done", Assert.Single(_notified).Title);
+        var note = Assert.Single(_notified);
+        Assert.Equal("Atlas is done", note.Title);
+        Assert.True(note.Open);
+        Assert.Same(tab, vm.DoneClickTarget());
+    }
+
+    [Fact]
+    public void ALaterApprovalNotificationTakesTheClickAwayFromTheDoneTab()
+    {
+        var (vm, tab) = Setup();
+        Poll(vm, tab, Activity.Busy, 0);
+        Poll(vm, tab, Activity.Idle, 1);
+        Poll(vm, tab, Activity.Idle, 7);
+        Assert.Same(tab, vm.DoneClickTarget());
+        vm.UpdateApproval(tab, tab.TrackId!, TabState.Running, TabLog.Parse("100 cli-start\n200 busy\n300 approval\n"));
+        Assert.Null(vm.DoneClickTarget());
+        Assert.Same(tab, vm.ApprovalClickTarget());
     }
 
     [Fact]

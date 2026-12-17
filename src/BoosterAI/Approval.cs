@@ -76,12 +76,22 @@ public sealed partial class MainViewModel
         if (!_approvalNotified.Add((row.Session?.Directory ?? "") + "/" + id + "/" + approvalAt.ToString(CultureInfo.InvariantCulture))) return;
         _latestApprovalTab = row;
         _latestAttentionIsApproval = true;
+        _latestDoneTab = null;
         if (_cfg.Notifications && _cfg.ApprovalNotifications)
             ShowNotification(Loc.Format("notify.approval", row.Name.Trim()), log?.ApprovalMessage ?? Loc.Get("tabstate.approval.tip"), true);
     }
 
     /// <summary>A question was notified after the latest permission prompt: a notification's click opens it.</summary>
-    private void QuestionNotified() => _latestAttentionIsApproval = false;
+    private void QuestionNotified() { _latestAttentionIsApproval = false; _latestDoneTab = null; }
+
+    /// <summary>The tab of the latest "is done" notification (#620), while it is the latest thing a click should open; null otherwise.</summary>
+    private TabViewModel? _latestDoneTab;
+
+    /// <summary>Records <paramref name="tab"/> as the click target of a done notification; it replaces an earlier approval or question target.</summary>
+    private void DoneNotified(TabViewModel tab) { _latestDoneTab = tab; _latestAttentionIsApproval = false; }
+
+    /// <summary>The tab a click on the latest done notification opens; null when something else was notified after it.</summary>
+    internal TabViewModel? DoneClickTarget() => _latestDoneTab is { } tab && Tabs.Contains(tab) ? tab : null;
 
     /// <summary>The tab a notification's click goes to: the latest notified permission prompt while it still waits; else null.</summary>
     internal TabViewModel? ApprovalClickTarget() =>

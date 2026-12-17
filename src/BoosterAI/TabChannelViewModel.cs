@@ -443,7 +443,12 @@ public sealed partial class MainViewModel
             var title = Loc.Format(s.State == AgentState.Done ? "notify.agent.done" : "notify.agent.blocked", row.Name.Trim());
             var body = s.Text.Trim().Length > 0 ? s.Text.Trim() : Loc.Get("agent.state." + s.State.ToString().ToLowerInvariant());
             if (question is not null) question.TrackNotification(ShowQuestionNotification(title, body));
-            else if (AllowInfoNotification()) ShowNotification(title, body, false);
+            else if (AllowInfoNotification())
+            {
+                var isDone = s.State == AgentState.Done;
+                if (isDone) DoneNotified(row);
+                ShowNotification(title, body, isDone);
+            }
         }
     }
 
