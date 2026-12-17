@@ -5,7 +5,7 @@ import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import fs from 'node:fs/promises';
-import { dependencyFingerprint, canReuseDependencies, recordDependencies } from './voice-prepare.mjs';
+import { DEFAULT_MODEL, dependencyFingerprint, canReuseDependencies, recordDependencies, resolveVoiceModel } from './voice-prepare.mjs';
 const directory = path.dirname(fileURLToPath(import.meta.url));
 const prepare = process.argv[2] === 'prepare';
 const send = value => process.stdout.write(JSON.stringify(value) + '\n');
@@ -72,11 +72,14 @@ async function install() {
 }
 try {
   if (Number(process.versions.node.split('.')[0]) < 22) { send({ type: 'node' }); process.exit(1); }
+  const modelId = resolveVoiceModel(process.argv[3] || DEFAULT_MODEL).id;
   if (prepare) await install();
   if (!stopping) {
-    child = fork(path.join(directory, 'voice-worker.mjs'), prepare ? ['prepare'] : [], {
+    const workerArgs = [prepare ? 'prepare' : 'run', modelId];
+    const heapMb = modelId === 'medium' ? 2048 : 1024;
+    child = fork(path.join(directory, 'voice-worker.mjs'), workerArgs, {
       cwd: directory, detached: true, stdio: ['ignore', 'ignore', 'ignore', 'ipc'],
-      execArgv: ['--max-old-space-size=768'],
+      execArgv: [`--max-old-space-size=${heapMb}`],
     });
     child.on('message', message => {
       if (message.type === 'result' || message.type === 'error') busy = false;

@@ -20,9 +20,14 @@ public sealed partial class InstallWizardViewModel
     public string VoiceDetail => _voiceProgress?.DetailText ?? "";
 
     // The setup process owns this operation independently of the installed app's Settings window.
-    internal Func<string, IProgress<VoicePreparationProgress>, CancellationToken, Task> PrepareVoiceRuntime { get; set; } =
-        (distro, progress, token) => (VoiceServices.Runtime ?? throw new InvalidOperationException("Voice runtime unavailable"))
-            .PrepareDetailedAsync(distro, progress, token);
+    internal Func<string, IProgress<VoicePreparationProgress>, CancellationToken, Task>? PrepareVoiceRuntime { get; set; }
+
+    private Task RunVoicePreparationAsync(string distro, IProgress<VoicePreparationProgress> progress, CancellationToken token)
+    {
+        if (PrepareVoiceRuntime is { } custom) return custom(distro, progress, token);
+        var runtime = VoiceServices.Runtime ?? throw new InvalidOperationException("Voice runtime unavailable");
+        return runtime.PrepareDetailedAsync(distro, VoiceSpeechModels.Normalize(_existing?.VoiceSpeechModel), progress, token);
+    }
 
     private async Task PrepareOptionalVoiceAsync()
     {
@@ -40,7 +45,7 @@ public sealed partial class InstallWizardViewModel
         string note;
         try
         {
-            await PrepareVoiceRuntime(_existing?.WslDistro ?? new AppConfig().WslDistro, progress, cancel.Token);
+            await RunVoicePreparationAsync(_existing?.WslDistro ?? new AppConfig().WslDistro, progress, cancel.Token);
             cancel.Token.ThrowIfCancellationRequested();
             note = Loc.Get("setup.voice.ready");
         }

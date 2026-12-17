@@ -27,7 +27,7 @@ internal sealed record VoiceRecipient(string Name, Func<bool> IsValid, Func<stri
 
 internal sealed record VoicePromptOptions(string Device, string Distro, bool AutoRewrite, bool AutoSubmit,
     string Agent, string Model, string AccountDirectory, bool AccountAvailable = true, int AutoSubmitSeconds = VoiceAutoSubmitDelay.DefaultSeconds,
-    bool SendContext = false, bool AllowQuestions = false, string PushToTalkKey = "F8");
+    bool SendContext = false, bool AllowQuestions = false, string PushToTalkKey = "F8", string SpeechModel = VoiceSpeechModels.DefaultId);
 
 /// <summary>One dialog owns capture, previews and rewrite. All state changes run on the UI context; inference is serial.</summary>
 internal sealed class VoicePromptViewModel : Observable, IAsyncDisposable
@@ -361,7 +361,15 @@ internal sealed class VoicePromptViewModel : Observable, IAsyncDisposable
             // A correction cancels a running countdown like any interaction, and arms a new one once it is applied.
             else if (correcting) { _autoCancelled = false; EndDialogue(); }
             else { _autoCancelled = false; ResetVersions(""); SetText(""); EndDialogue(); }
-            if (_runtime?.IsPrepared != true) { _run = new Run { Answer = answering }; Fail("record", Loc.Get("voice.error.prepare")); _state = VoicePromptState.Ready; Notify(); return; }
+            var speechModel = VoiceSpeechModels.Find(_options.SpeechModel);
+            if (_runtime?.IsModelPrepared(speechModel.Id) != true)
+            {
+                _run = new Run { Answer = answering };
+                var message = _runtime is not null && speechModel.Id != VoiceSpeechModels.BaseId && _runtime.IsModelPrepared(VoiceSpeechModels.BaseId)
+                    ? Loc.Format("voice.error.prepareWithBase", speechModel.DisplayName)
+                    : Loc.Get("voice.error.prepare");
+                Fail("record", message); _state = VoicePromptState.Ready; Notify(); return;
+            }
             var run = _run = new Run { Answer = answering, Correction = correcting };
             if (correcting) _correcting = true;
             _state = VoicePromptState.Starting; Notify();
@@ -382,7 +390,7 @@ internal sealed class VoicePromptViewModel : Observable, IAsyncDisposable
             if (!Current(run, generation)) return;
             var device = devices.FirstOrDefault(d => d.Id == _options.Device);
             if (device is null) throw new InvalidOperationException(Loc.Get("voice.error.deviceMissing"));
-            run.Transcriber = _transcriber ??= _runtime!.CreateTranscriber(_options.Distro);
+            run.Transcriber = _transcriber ??= _runtime!.CreateTranscriber(_options.Distro, _options.SpeechModel);
             run.Warm = WarmAsync(run);
             run.Capture = _runtime!.CreateCapture();
             await run.Capture.StartAsync(device.Id, run.Cancel.Token);
@@ -408,7 +416,8 @@ internal sealed class VoicePromptViewModel : Observable, IAsyncDisposable
             _level = Math.Clamp(run.Capture?.Level ?? 0, 0, 1); Raise(nameof(Level));
             PushLevel(_level);
             if (_clock() - run.Started >= MaxRecording) { _ = StopAsync(); return; }
-            if (run.Preview.IsCompleted && _clock() - run.LastPreview >= TimeSpan.FromSeconds(1))
+            var previewInterval = VoiceSpeechModels.Find(_options.SpeechModel).PreviewInterval;
+            if (run.Preview.IsCompleted && _clock() - run.LastPreview >= previewInterval)
             {
                 run.LastPreview = _clock(); run.Preview = PreviewAsync(run, _generation);
             }
@@ -481,7 +490,8 @@ internal sealed class VoicePromptViewModel : Observable, IAsyncDisposable
             if (run.WarmError is not null) throw run.WarmError;
             // Most previews finish quickly. Let them finish without destroying the warm model;
             // a slow or stuck preview is still bounded and cancellation remains immediate.
-            try { await run.Preview.WaitAsync(TimeSpan.FromSeconds(2), run.Cancel.Token); }
+            var previewWait = VoiceSpeechModels.Find(_options.SpeechModel).PreviewFinishWait;
+            try { await run.Preview.WaitAsync(previewWait, run.Cancel.Token); }
             catch (TimeoutException) { run.PreviewCancel.Cancel(); await run.Preview; }
             if (!Current(run, generation)) return;
             var text = await run.Transcriber!.TranscribeAsync(samples, run.Cancel.Token);

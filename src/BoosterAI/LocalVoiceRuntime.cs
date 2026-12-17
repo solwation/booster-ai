@@ -6,68 +6,128 @@ namespace BoosterAI;
 /// <summary>Explicit installation and host-native capture with a local-only, reusable ASR worker.</summary>
 internal sealed class LocalVoiceRuntime : IVoiceRuntime
 {
-    internal const string Revision = "1499d2d2f0c7ed545bd6f2eec85287cf8d8c8b38";
+    internal const string LegacyBaseRevision = "1499d2d2f0c7ed545bd6f2eec85287cf8d8c8b38";
     internal static readonly Encoding Utf8NoBom = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
-    private const string PreparedVersion = Revision + ":transformers-4.3.2:1";
     private static readonly SemaphoreSlim preparation = new(1, 1);
     internal string DirectoryPath { get; }
-    private readonly Func<bool, ProcessStartInfo>? _startOverride;
+    private readonly Func<bool, string, ProcessStartInfo>? _startOverride;
     private readonly VoiceModelHost _models;
-    public string ModelName => "KB-Whisper base";
-    public bool IsPrepared
-    {
-        get
-        {
-            try
-            {
-                return File.ReadAllText(Path.Combine(DirectoryPath, "prepared")) == PreparedVersion
-                    && File.Exists(Path.Combine(DirectoryPath, "node_modules", "@huggingface", "transformers", "package.json"))
-                    && new[] { "config.json", "tokenizer.json", "tokenizer_config.json", "preprocessor_config.json",
-                        "generation_config.json", "onnx/encoder_model_quantized.onnx", "onnx/decoder_model_merged_quantized.onnx" }
-                        .All(file => File.Exists(Path.Combine(DirectoryPath, "models", "KBLab", "kb-whisper-base", Revision, file)));
-            }
-            catch (IOException) { return false; }
-            catch (UnauthorizedAccessException) { return false; }
-        }
-    }
+    private string _selectedModelId = VoiceSpeechModels.DefaultId;
+
+    public string SelectedModelId => Volatile.Read(ref _selectedModelId);
+    public string ModelName => VoiceSpeechModels.Find(SelectedModelId).DisplayName;
+    public bool IsPrepared => IsModelPrepared(SelectedModelId);
+
     internal LocalVoiceRuntime(string? directory = null, Func<bool, ProcessStartInfo>? start = null)
+        : this(directory, start is null ? null : (prepare, _) => start(prepare)) { }
+
+    internal LocalVoiceRuntime(string? directory, Func<bool, string, ProcessStartInfo>? startWithModel)
     {
         DirectoryPath = directory ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "BoosterAI", "voice", "v1");
-        _startOverride = start;
-        _models = new VoiceModelHost(() => IsPrepared, distro =>
+        _startOverride = startWithModel;
+        _models = new VoiceModelHost(IsModelPrepared, (distro, modelId) =>
         {
             Extract();
-            return new VoiceTranscriber(() => StartInfo(distro, false));
+            return new VoiceTranscriber(() => StartInfo(distro, false, modelId));
         });
     }
+
+    private bool DependenciesReady() => File.Exists(Path.Combine(DirectoryPath, "node_modules", "@huggingface", "transformers", "package.json"));
+
+    internal string ModelFilePath(VoiceSpeechModelInfo spec, string relativePath) =>
+        Path.Combine(new[] { DirectoryPath, "models" }.Concat(spec.Repo.Split('/')).Append(spec.Revision).Concat(relativePath.Split('/')).ToArray());
+
+    private bool HasPreparedMarker(VoiceSpeechModelInfo spec)
+    {
+        var marker = Path.Combine(DirectoryPath, spec.PreparedMarkerName);
+        if (File.Exists(marker) && File.ReadAllText(marker) == spec.PreparedVersion) return true;
+        // Pre-#605 installs wrote a single "prepared" marker for KB-Whisper Base; keep recognizing it without re-downloading.
+        if (spec.Id == VoiceSpeechModels.BaseId)
+        {
+            var legacy = Path.Combine(DirectoryPath, "prepared");
+            if (File.Exists(legacy) && File.ReadAllText(legacy) == spec.PreparedVersion) return true;
+        }
+        return false;
+    }
+
+    public bool IsModelPrepared(string modelId)
+    {
+        var spec = VoiceSpeechModels.Find(modelId);
+        try
+        {
+            return HasPreparedMarker(spec)
+                && DependenciesReady()
+                && spec.Files.All(file => File.Exists(ModelFilePath(spec, file.RelativePath)));
+        }
+        catch (IOException) { return false; }
+        catch (UnauthorizedAccessException) { return false; }
+    }
+
+    public VoiceModelStatus GetModelStatus(string modelId)
+    {
+        var spec = VoiceSpeechModels.Find(modelId);
+        var prepared = IsModelPrepared(spec.Id);
+        var dependencies = false;
+        long remaining = 0;
+        try
+        {
+            dependencies = DependenciesReady();
+            if (!prepared)
+            {
+                foreach (var file in spec.Files)
+                {
+                    var info = new FileInfo(ModelFilePath(spec, file.RelativePath));
+                    if (!info.Exists || info.Length != file.Bytes) remaining += file.Bytes;
+                }
+            }
+        }
+        catch (IOException) { remaining = spec.TotalBytes; }
+        catch (UnauthorizedAccessException) { remaining = spec.TotalBytes; }
+        return new(spec.Id, prepared, dependencies, remaining, spec.TotalBytes);
+    }
+
     public IReadOnlyList<VoiceInputDevice> GetInputDevices() => OperatingSystem.IsWindows()
         ? VoiceAudioWindows.Devices() : VoiceAudioLinux.Devices();
     public IVoiceCapture CreateCapture() => OperatingSystem.IsWindows() ? new VoiceAudioWindows() : new VoiceAudioLinux();
-    public IVoiceTranscriber CreateTranscriber(string wslDistro)
+    public IVoiceTranscriber CreateTranscriber(string wslDistro) => CreateTranscriber(wslDistro, SelectedModelId);
+    public IVoiceTranscriber CreateTranscriber(string wslDistro, string modelId)
     {
-        if (!IsPrepared) throw Error("voice.error.prepare");
-        return _models.Lease(wslDistro);
+        var spec = VoiceSpeechModels.Find(modelId);
+        if (!IsModelPrepared(spec.Id)) throw Error("voice.error.prepare");
+        return _models.Lease(wslDistro, spec.Id);
     }
-    public Task ConfigureWarmupAsync(string wslDistro, bool enabled) => _models.ConfigureAsync(wslDistro, enabled);
+    public Task ConfigureWarmupAsync(string wslDistro, bool enabled) => ConfigureWarmupAsync(wslDistro, enabled, SelectedModelId);
+    public Task ConfigureWarmupAsync(string wslDistro, bool enabled, string modelId)
+    {
+        var spec = VoiceSpeechModels.Find(modelId);
+        Volatile.Write(ref _selectedModelId, spec.Id);
+        return _models.ConfigureAsync(wslDistro, enabled, spec.Id);
+    }
     public Task StopWarmupAsync() => _models.StopAsync();
     public Task PrepareAsync(string wslDistro, IProgress<string>? progress, CancellationToken cancellation) =>
-        PrepareDetailedAsync(wslDistro, progress is null ? null : new VoiceProgressReporter<VoicePreparationProgress>(value =>
+        PrepareDetailedAsync(wslDistro, SelectedModelId, progress is null ? null : new VoiceProgressReporter<VoicePreparationProgress>(value =>
             progress.Report(value.StatusText)), cancellation);
+    public Task PrepareDetailedAsync(string wslDistro, IProgress<VoicePreparationProgress>? progress, CancellationToken cancellation) =>
+        PrepareDetailedAsync(wslDistro, SelectedModelId, progress, cancellation);
 
-    public async Task PrepareDetailedAsync(string wslDistro, IProgress<VoicePreparationProgress>? progress, CancellationToken cancellation)
+    public async Task PrepareDetailedAsync(string wslDistro, string modelId, IProgress<VoicePreparationProgress>? progress, CancellationToken cancellation)
     {
+        var spec = VoiceSpeechModels.Find(modelId);
         progress?.Report(new(VoicePreparationStage.Checking));
         await preparation.WaitAsync(cancellation).ConfigureAwait(false);
         try
         {
+            Volatile.Write(ref _selectedModelId, spec.Id);
             await _models.SuspendAsync().ConfigureAwait(false);
             cancellation.ThrowIfCancellationRequested();
             Directory.CreateDirectory(DirectoryPath);
-            File.Delete(Path.Combine(DirectoryPath, "prepared"));
+            var markerPath = Path.Combine(DirectoryPath, spec.PreparedMarkerName);
+            File.Delete(markerPath);
+            if (spec.Id == VoiceSpeechModels.BaseId) File.Delete(Path.Combine(DirectoryPath, "prepared"));
             Extract();
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
-            timeout.CancelAfter(TimeSpan.FromMinutes(15));
-            await using var process = new VoiceTranscriberProcess(StartInfo(wslDistro, true));
+            timeout.CancelAfter(TimeSpan.FromMinutes(25));
+            await using var process = new VoiceTranscriberProcess(StartInfo(wslDistro, true, spec.Id));
             try
             {
                 await process.StartAsync(timeout.Token).ConfigureAwait(false);
@@ -81,9 +141,9 @@ internal sealed class LocalVoiceRuntime : IVoiceRuntime
                 }
                 await process.WaitForExitAsync(timeout.Token).ConfigureAwait(false);
                 cancellation.ThrowIfCancellationRequested();
-                var marker = Path.Combine(DirectoryPath, "prepared.tmp");
-                await File.WriteAllTextAsync(marker, PreparedVersion, cancellation).ConfigureAwait(false);
-                File.Move(marker, Path.Combine(DirectoryPath, "prepared"), true);
+                var tempMarker = markerPath + ".tmp";
+                await File.WriteAllTextAsync(tempMarker, spec.PreparedVersion, cancellation).ConfigureAwait(false);
+                File.Move(tempMarker, markerPath, true);
                 progress?.Report(new(VoicePreparationStage.Ready));
             }
             catch (OperationCanceledException) when (!cancellation.IsCancellationRequested) { throw Error("voice.error.timeout"); }
@@ -92,6 +152,7 @@ internal sealed class LocalVoiceRuntime : IVoiceRuntime
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { throw Error("voice.error.prepareFailed"); }
         finally { _models.Resume(); preparation.Release(); }
     }
+
     internal void Extract()
     {
         Directory.CreateDirectory(DirectoryPath);
@@ -106,15 +167,19 @@ internal sealed class LocalVoiceRuntime : IVoiceRuntime
             if (!File.Exists(path) || File.ReadAllText(path) != content) File.WriteAllText(path, content);
         }
     }
-    internal ProcessStartInfo StartInfo(string distro, bool prepare)
+
+    internal ProcessStartInfo StartInfo(string distro, bool prepare, string modelId = VoiceSpeechModels.DefaultId)
     {
-        if (_startOverride is not null) return _startOverride(prepare);
+        var spec = VoiceSpeechModels.Find(modelId);
+        if (_startOverride is not null) return _startOverride(prepare, spec.Id);
         var windows = OperatingSystem.IsWindows();
-        return BuildStartInfo(windows, distro, windows ? PathMapping.ToWslPath(DirectoryPath) : DirectoryPath, prepare);
+        return BuildStartInfo(windows, distro, windows ? PathMapping.ToWslPath(DirectoryPath) : DirectoryPath, prepare, spec.Id);
     }
-    internal static ProcessStartInfo BuildStartInfo(bool windows, string distro, string directory, bool prepare)
+
+    internal static ProcessStartInfo BuildStartInfo(bool windows, string distro, string directory, bool prepare, string modelId = VoiceSpeechModels.DefaultId)
     {
         if (windows && string.IsNullOrWhiteSpace(distro)) throw Error("voice.error.node");
+        var spec = VoiceSpeechModels.Find(modelId);
         var info = new ProcessStartInfo(windows ? "wsl.exe" : "bash")
         {
             UseShellExecute = false, CreateNoWindow = true,
@@ -129,10 +194,11 @@ voice_node_ready() {
 }
 if ! voice_node_ready && [ -s "${NVM_DIR:-$HOME/.nvm}/nvm.sh" ]; then . "${NVM_DIR:-$HOME/.nvm}/nvm.sh" >/dev/null 2>&1; fi
 if ! voice_node_ready; then printf '%s\n' '{"type":"node"}'; exit 1; fi
-exec node --max-old-space-size=128 "$1/voice-supervisor.mjs" "$2"
+exec node --max-old-space-size=128 "$1/voice-supervisor.mjs" "$2" "$3"
 """;
-        foreach (var arg in new[] { "-c", script, "booster-voice", directory, prepare ? "prepare" : "run" }) info.ArgumentList.Add(arg);
+        foreach (var arg in new[] { "-c", script, "booster-voice", directory, prepare ? "prepare" : "run", spec.Id }) info.ArgumentList.Add(arg);
         return info;
     }
+
     internal static InvalidOperationException Error(string key) => new(Loc.Get(key));
 }

@@ -19,22 +19,41 @@ internal interface IVoiceTranscriber : IAsyncDisposable
     Task<string> TranscribeAsync(float[] samples, CancellationToken cancellation);
 }
 
+/// <summary>Local availability and remaining download size for one selectable speech model (#605).</summary>
+internal sealed record VoiceModelStatus(string ModelId, bool IsPrepared, bool DependenciesReady, long RemainingModelBytes, long TotalModelBytes)
+{
+    internal bool NeedsModelDownload => RemainingModelBytes > 0;
+    internal bool NeedsDownload => !IsPrepared;
+}
+
 /// <summary>Downloads are explicit. Inference uses only local model files and never opens a microphone itself.</summary>
 internal interface IVoiceRuntime
 {
     string ModelName { get; }
     bool IsPrepared { get; }
+    string SelectedModelId => VoiceSpeechModels.DefaultId;
+    bool IsModelPrepared(string modelId) => IsPrepared;
+    VoiceModelStatus GetModelStatus(string modelId)
+    {
+        var spec = VoiceSpeechModels.Find(modelId);
+        var prepared = IsModelPrepared(spec.Id);
+        return new(spec.Id, prepared, prepared, prepared ? 0 : spec.TotalBytes, spec.TotalBytes);
+    }
     IReadOnlyList<VoiceInputDevice> GetInputDevices();
     IVoiceCapture CreateCapture();
     IVoiceTranscriber CreateTranscriber(string wslDistro);
+    IVoiceTranscriber CreateTranscriber(string wslDistro, string modelId) => CreateTranscriber(wslDistro);
     /// <summary>Optional local-only warmup. Disabling releases the model after its last foreground lease.</summary>
     Task ConfigureWarmupAsync(string wslDistro, bool enabled) => Task.CompletedTask;
+    Task ConfigureWarmupAsync(string wslDistro, bool enabled, string modelId) => ConfigureWarmupAsync(wslDistro, enabled);
     /// <summary>End the app lifetime, cancel all leases and await process cleanup.</summary>
     Task StopWarmupAsync() => Task.CompletedTask;
     Task PrepareAsync(string wslDistro, IProgress<string>? progress, CancellationToken cancellation);
     Task PrepareDetailedAsync(string wslDistro, IProgress<VoicePreparationProgress>? progress, CancellationToken cancellation) =>
         PrepareAsync(wslDistro, progress is null ? null : new VoiceProgressReporter<string>(text =>
             progress.Report(new(VoicePreparationStage.Checking, Message: text))), cancellation);
+    Task PrepareDetailedAsync(string wslDistro, string modelId, IProgress<VoicePreparationProgress>? progress, CancellationToken cancellation) =>
+        PrepareDetailedAsync(wslDistro, progress, cancellation);
 }
 
 /// <summary>

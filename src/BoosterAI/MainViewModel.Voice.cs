@@ -2,10 +2,165 @@ namespace BoosterAI;
 
 public sealed record VoiceChoice(string Id, string Name);
 
+/// <summary>One selectable local Swedish KB-Whisper model option in Settings → Voice (#605).</summary>
+public sealed class VoiceSpeechModelOption : Observable
+{
+    private readonly Action<string> _select;
+    private bool _isSelected, _canSelect, _isLocallyAvailable;
+    private string _title = "", _description = "", _availabilityText = "", _sizeDetail = "";
+
+    internal VoiceSpeechModelOption(string id, Action<string> select)
+    {
+        Id = id;
+        _select = select;
+    }
+
+    public string Id { get; }
+    public string Title => _title;
+    public string Description => _description;
+    public string AvailabilityText => _availabilityText;
+    public string SizeDetail => _sizeDetail;
+    public bool IsLocallyAvailable => _isLocallyAvailable;
+    public bool CanSelect => _canSelect;
+    public string AccessibleName => $"{Title} {AvailabilityText}";
+    public bool IsSelected
+    {
+        get => _isSelected;
+        set { if (value) _select(Id); }
+    }
+
+    internal void Update(bool selected, bool canSelect, VoiceModelStatus status)
+    {
+        var spec = VoiceSpeechModels.Find(Id);
+        var title = Loc.Get($"voice.model.choice.{Id}.title");
+        var description = Loc.Get($"voice.model.choice.{Id}.desc");
+        var remaining = VoiceSpeechModels.FormatApproxSize(status.RemainingModelBytes);
+        string availability;
+        string sizeDetail;
+        if (status.IsPrepared)
+        {
+            availability = Loc.Get("voice.model.status.local");
+            sizeDetail = Loc.Format("voice.model.size.local", spec.ApproxDownloadMb);
+        }
+        else if (status.NeedsModelDownload)
+        {
+            availability = Loc.Format("voice.model.status.download", remaining);
+            sizeDetail = Loc.Format(status.DependenciesReady ? "voice.model.size.download" : "voice.model.size.downloadDeps",
+                spec.ApproxDownloadMb, remaining);
+        }
+        else
+        {
+            availability = Loc.Get("voice.model.status.verify");
+            sizeDetail = Loc.Format("voice.model.size.verify", spec.ApproxDownloadMb);
+        }
+
+        var changed = false;
+        if (Set(ref _isSelected, selected, nameof(IsSelected))) changed = true;
+        if (Set(ref _canSelect, canSelect, nameof(CanSelect))) changed = true;
+        if (Set(ref _isLocallyAvailable, status.IsPrepared, nameof(IsLocallyAvailable))) changed = true;
+        if (Set(ref _title, title, nameof(Title))) changed = true;
+        if (Set(ref _description, description, nameof(Description))) changed = true;
+        if (Set(ref _availabilityText, availability, nameof(AvailabilityText))) changed = true;
+        if (Set(ref _sizeDetail, sizeDetail, nameof(SizeDetail))) changed = true;
+        if (changed) Raise(nameof(AccessibleName));
+    }
+}
+
 public sealed partial class MainViewModel
 {
     public string VoicePushToTalkKey { get => _cfg.VoicePushToTalkKey; set { if (!VoiceKeys.Contains(value)) return; _cfg.VoicePushToTalkKey = value; Raise(); } }
     public IReadOnlyList<string> VoiceKeys { get; } = ["F8", "F9", "F10", "F12"];
+    public string VoiceSpeechModel
+    {
+        get => VoiceSpeechModels.Normalize(_cfg.VoiceSpeechModel);
+        set
+        {
+            var next = VoiceSpeechModels.Normalize(value);
+            if (VoicePreparing || VoiceSpeechModel == next) return;
+            _cfg.VoiceSpeechModel = next;
+            Raise();
+            RefreshVoiceModelStatuses(updateStatusText: true);
+        }
+    }
+    private IReadOnlyList<VoiceSpeechModelOption>? _voiceSpeechModelOptions;
+    public IReadOnlyList<VoiceSpeechModelOption> VoiceSpeechModelOptions
+    {
+        get
+        {
+            if (_voiceSpeechModelOptions is null)
+            {
+                _voiceSpeechModelOptions = VoiceSpeechModels.All
+                    .Select(spec => new VoiceSpeechModelOption(spec.Id, id => VoiceSpeechModel = id))
+                    .ToList();
+                RefreshVoiceModelStatuses(updateStatusText: false);
+            }
+            return _voiceSpeechModelOptions;
+        }
+    }
+    public string VoicePrepareButtonText
+    {
+        get
+        {
+            var spec = VoiceSpeechModels.Find(VoiceSpeechModel);
+            var status = GetVoiceModelStatus(spec.Id);
+            return status.IsPrepared || !status.NeedsModelDownload
+                ? Loc.Format("voice.prepare.verify", spec.ShortName)
+                : Loc.Format("voice.prepare.download", spec.ShortName, VoiceSpeechModels.FormatApproxSize(status.RemainingModelBytes));
+        }
+    }
+    public bool VoiceSelectedModelNeedsDownload => !GetVoiceModelStatus(VoiceSpeechModel).IsPrepared;
+    public bool CanUseInstalledBase => !VoicePreparing && !_voicePreparationStopped
+        && VoiceSpeechModel != VoiceSpeechModels.BaseId
+        && GetVoiceModelStatus(VoiceSpeechModels.BaseId).IsPrepared;
+
+    public void UseInstalledBaseVoiceModel()
+    {
+        if (CanUseInstalledBase) VoiceSpeechModel = VoiceSpeechModels.BaseId;
+    }
+
+    private static VoiceModelStatus GetVoiceModelStatus(string modelId)
+    {
+        var spec = VoiceSpeechModels.Find(modelId);
+        return VoiceServices.Runtime?.GetModelStatus(spec.Id)
+            ?? new VoiceModelStatus(spec.Id, false, false, spec.TotalBytes, spec.TotalBytes);
+    }
+
+    internal void RefreshVoiceModelStatuses(bool updateStatusText = false)
+    {
+        var selected = VoiceSpeechModel;
+        var canSelect = !VoicePreparing && !_voicePreparationStopped;
+        var baseStatus = GetVoiceModelStatus(VoiceSpeechModels.BaseId);
+        VoiceModelStatus? selectedStatus = null;
+        if (_voiceSpeechModelOptions is { } options)
+        {
+            foreach (var option in options)
+            {
+                var status = option.Id == VoiceSpeechModels.BaseId ? baseStatus : GetVoiceModelStatus(option.Id);
+                if (option.Id == selected) selectedStatus = status;
+                option.Update(option.Id == selected, canSelect, status);
+            }
+        }
+        selectedStatus ??= selected == VoiceSpeechModels.BaseId ? baseStatus : GetVoiceModelStatus(selected);
+        Raise(nameof(VoicePrepareButtonText));
+        Raise(nameof(VoiceSelectedModelNeedsDownload));
+        Raise(nameof(CanUseInstalledBase));
+        if (updateStatusText && !VoicePreparing)
+        {
+            var spec = VoiceSpeechModels.Find(selected);
+            if (selectedStatus.IsPrepared)
+                VoicePreparation = Loc.Format("voice.model.status.ready", spec.DisplayName);
+            else if (selectedStatus.NeedsModelDownload)
+            {
+                var remaining = VoiceSpeechModels.FormatApproxSize(selectedStatus.RemainingModelBytes);
+                VoicePreparation = spec.Id != VoiceSpeechModels.BaseId && baseStatus.IsPrepared
+                    ? Loc.Format("voice.model.status.needsDownloadWithBase", spec.DisplayName, remaining)
+                    : Loc.Format("voice.model.status.needsDownload", spec.DisplayName, remaining);
+            }
+            else
+                VoicePreparation = Loc.Format("voice.model.status.needsVerify", spec.DisplayName);
+        }
+    }
+
     public bool VoiceKeepModelWarm
     {
         get => _cfg.VoiceKeepModelWarm;
@@ -25,12 +180,12 @@ public sealed partial class MainViewModel
     }
     private void VoiceWarmupPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
     {
-        if (args.PropertyName is nameof(WslDistro) or nameof(VoiceKeepModelWarm)) _ = RefreshVoiceWarmupAsync();
+        if (args.PropertyName is nameof(WslDistro) or nameof(VoiceKeepModelWarm) or nameof(VoiceSpeechModel)) _ = RefreshVoiceWarmupAsync();
     }
     private async Task RefreshVoiceWarmupAsync()
     {
         if (_voicePreparationStopped || _voiceWarmupRuntime is not { } runtime) return;
-        try { await runtime.ConfigureWarmupAsync(WslDistro, VoiceKeepModelWarm); }
+        try { await runtime.ConfigureWarmupAsync(WslDistro, VoiceKeepModelWarm, VoiceSpeechModel); }
         catch { /* Optional early warmup is retried by the next recording, using its normal error UI. */ }
     }
     public bool VoiceAutoRewrite { get => _cfg.VoiceAutoRewrite; set { _cfg.VoiceAutoRewrite = value; Raise(); } }
@@ -63,7 +218,7 @@ public sealed partial class MainViewModel
         ? Loc.Get("voice.error.deviceMissing") : "";
     private string? MissingDeviceId;
     private bool _voicePreparing;
-    public bool VoicePreparing { get => _voicePreparing; private set { Set(ref _voicePreparing, value); Raise(nameof(CanPrepareVoice)); Raise(nameof(CanCancelVoicePreparation)); } }
+    public bool VoicePreparing { get => _voicePreparing; private set { Set(ref _voicePreparing, value); Raise(nameof(CanPrepareVoice)); Raise(nameof(CanCancelVoicePreparation)); RefreshVoiceModelStatuses(updateStatusText: false); } }
     public bool CanPrepareVoice => !VoicePreparing && !_voicePreparationStopped;
     private string _voicePreparation = "";
     public string VoicePreparation { get => _voicePreparation; private set => Set(ref _voicePreparation, value); }
@@ -75,6 +230,7 @@ public sealed partial class MainViewModel
     public double VoicePreparationPercent => _voiceProgress?.Percent ?? 0;
     public bool VoicePreparationIndeterminate => _voiceProgress?.IsIndeterminate ?? true;
     public string VoicePreparationDetail => _voiceProgress?.DetailText ?? "";
+    public bool HasVoicePreparationDetail => VoicePreparationDetail.Length > 0;
     public bool CanCancelVoicePreparation => VoicePreparing && _voicePreparationCancel?.IsCancellationRequested == false;
     internal Task VoicePreparationTask => _voicePreparationTask;
     private int _voiceDeviceRequest;
@@ -95,8 +251,7 @@ public sealed partial class MainViewModel
             }
             // No implicit OS-default mapping: recording requires an explicitly selected stable device ID.
             _voiceDevices = new[] { new VoiceChoice("", Loc.Get("voice.device.default")) }.Concat(_voiceDevices).ToList();
-            if (!VoicePreparing && string.IsNullOrEmpty(VoicePreparation))
-                VoicePreparation = Loc.Get(VoiceServices.Runtime?.IsPrepared == true ? "voice.prepare.ready" : "voice.error.prepare");
+            RefreshVoiceModelStatuses(updateStatusText: !VoicePreparing && string.IsNullOrEmpty(VoicePreparation));
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { return; }
         catch { if (cancellation.IsCancellationRequested || request != _voiceDeviceRequest) return; if (!VoicePreparing && string.IsNullOrEmpty(VoicePreparation)) VoicePreparation = Loc.Get("voice.error.capture"); }
@@ -110,9 +265,9 @@ public sealed partial class MainViewModel
         var generation = ++_voicePreparationGeneration;
         VoicePreparing = true;
         ApplyVoicePreparationProgress(new(VoicePreparationStage.Checking));
-        return _voicePreparationTask = RunVoicePreparationAsync(runtime, WslDistro, _voicePreparationCancel, generation);
+        return _voicePreparationTask = RunVoicePreparationAsync(runtime, WslDistro, VoiceSpeechModel, _voicePreparationCancel, generation);
     }
-    private async Task RunVoicePreparationAsync(IVoiceRuntime runtime, string distro, CancellationTokenSource cancel, int generation)
+    private async Task RunVoicePreparationAsync(IVoiceRuntime runtime, string distro, string modelId, CancellationTokenSource cancel, int generation)
     {
         try
         {
@@ -121,7 +276,7 @@ public sealed partial class MainViewModel
                 if (generation == _voicePreparationGeneration && VoicePreparing && !cancel.IsCancellationRequested)
                     ApplyVoicePreparationProgress(value);
             });
-            await runtime.PrepareDetailedAsync(distro, progress, cancel.Token);
+            await runtime.PrepareDetailedAsync(distro, modelId, progress, cancel.Token);
             cancel.Token.ThrowIfCancellationRequested();
             ApplyVoicePreparationProgress(new(VoicePreparationStage.Ready));
         }
@@ -134,14 +289,14 @@ public sealed partial class MainViewModel
         {
             _voicePreparationCancel = null;
             VoicePreparing = false;
-            Raise(nameof(VoicePreparationPercent)); Raise(nameof(VoicePreparationIndeterminate)); Raise(nameof(VoicePreparationDetail));
+            Raise(nameof(VoicePreparationPercent)); Raise(nameof(VoicePreparationIndeterminate)); Raise(nameof(VoicePreparationDetail)); Raise(nameof(HasVoicePreparationDetail));
             cancel.Dispose();
         }
     }
     internal void ApplyVoicePreparationProgress(VoicePreparationProgress value)
     {
         _voiceProgress = value; VoicePreparation = value.StatusText;
-        Raise(nameof(VoicePreparationPercent)); Raise(nameof(VoicePreparationIndeterminate)); Raise(nameof(VoicePreparationDetail));
+        Raise(nameof(VoicePreparationPercent)); Raise(nameof(VoicePreparationIndeterminate)); Raise(nameof(VoicePreparationDetail)); Raise(nameof(HasVoicePreparationDetail));
     }
     public void CancelVoicePreparation()
     {
@@ -167,7 +322,7 @@ public sealed partial class MainViewModel
     internal VoicePromptOptions VoiceOptions => new(_cfg.VoiceInputDevice, WslDistro, VoiceAutoRewrite, VoiceAutoSubmit,
         VoiceRewriteAgent, VoiceRewriteModel, AccountDirectory(VoiceRewriteAgent, _cfg.VoiceRewriteAccount) ?? "",
         string.IsNullOrEmpty(_cfg.VoiceRewriteAccount) || !string.IsNullOrWhiteSpace(AccountDirectory(VoiceRewriteAgent, _cfg.VoiceRewriteAccount)), VoiceAutoSubmitSeconds,
-        VoiceRewriteContext, VoiceRewriteQuestions, VoiceKeys.Contains(VoicePushToTalkKey) ? VoicePushToTalkKey : VoiceKeys[0]);
+        VoiceRewriteContext, VoiceRewriteQuestions, VoiceKeys.Contains(VoicePushToTalkKey) ? VoicePushToTalkKey : VoiceKeys[0], VoiceSpeechModel);
 }
 
 public sealed partial class MainViewModel

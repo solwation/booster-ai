@@ -87,7 +87,7 @@ public sealed class VoicePromptTests
         await using var model = new VoicePromptViewModel(runtime, null, Options(), [Recipient()], clock: () => now);
         await model.StartAsync();
         Assert.Equal(1, runtime.Transcriber.Warms); Assert.Equal(1, runtime.Capture.Started); Assert.True(model.IsListening);
-        now = now.AddSeconds(1); model.Tick(); Assert.Equal(0, runtime.Transcriber.Calls);
+        now = now.Add(VoiceSpeechModels.Default.PreviewInterval); model.Tick(); Assert.Equal(0, runtime.Transcriber.Calls);
         var stop = model.StopAsync(); Assert.Equal(1, runtime.Capture.Stopped);
         runtime.Transcriber.WarmGate.SetResult(); await stop;
         Assert.Equal(1, runtime.Transcriber.Calls); Assert.Equal("original", model.Text); Assert.True(model.CanEdit);
@@ -101,7 +101,7 @@ public sealed class VoicePromptTests
         CancellationToken previewToken = default;
         runtime.Transcriber.Response = (n, token) => { if (n != 1) return Task.FromResult("full recording"); previewToken = token; entered.SetResult(); return finish.Task; };
         await using var model = new VoicePromptViewModel(runtime, null, Options(), [Recipient()], clock: () => now);
-        await model.StartAsync(); now = now.AddSeconds(1); model.Tick(); await entered.Task;
+        await model.StartAsync(); now = now.Add(VoiceSpeechModels.Default.PreviewInterval); model.Tick(); await entered.Task;
         var stop = model.StopAsync(); Assert.False(previewToken.IsCancellationRequested);
         finish.SetResult("old preview"); await stop;
         Assert.False(previewToken.IsCancellationRequested); Assert.Equal(2, runtime.Transcriber.Calls);
@@ -488,7 +488,7 @@ public sealed class VoicePromptTests
         Assert.True(model.IsListening); Assert.True(model.HasCorrection); Assert.Equal("Öppna programmet.", model.Text);
         Assert.Equal(Loc.Get("voice.correction.listening"), model.Status); Assert.Equal(Loc.Format("voice.quote", "…"), model.Quote); Assert.True(model.HasQuote);
         // The live preview goes to the correction line, never into the text.
-        now = now.AddSeconds(2); model.Tick();
+        now = now.Add(VoiceSpeechModels.Default.PreviewInterval); model.Tick();
         Assert.Equal("nej, jag menade", model.CorrectionText); Assert.Equal("Öppna programmet.", model.Text);
         await model.StopAsync();
         var request = refiner.Requests[^1];

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { dependencyFingerprint, dependenciesRecorded, canReuseDependencies, recordDependencies, modelProgress } from '../../src/BoosterAI/Resources/voice-prepare.mjs';
+import { dependencyFingerprint, dependenciesRecorded, canReuseDependencies, recordDependencies, modelProgress, DEFAULT_MODEL, VOICE_MODELS, resolveVoiceModel, verifyModelFiles } from '../../src/BoosterAI/Resources/voice-prepare.mjs';
 
 test('progress reports real transfer bytes and keeps unknown totals unknown', () => {
   assert.deepEqual(modelProgress({status:'progress',file:'onnx/encoder.onnx',loaded:10,total:20}),
@@ -125,4 +125,99 @@ test('cancelled npm stage is reaped and never marked ready', {skip:process.platf
     assert.throws(()=>process.kill(pid,0),{code:'ESRCH'});
     assert.equal(await dependenciesRecorded(directory,await dependencyFingerprint(directory)),false);
   } finally { await fs.rm(directory,{recursive:true,force:true}); }
+});
+
+test('voice model catalog defaults to small, pins all revisions and verifies checksums', async () => {
+  assert.equal(DEFAULT_MODEL, 'small');
+  assert.equal(resolveVoiceModel(undefined).id, 'small');
+  assert.equal(resolveVoiceModel('').id, 'small');
+  assert.equal(resolveVoiceModel('base').repo, 'KBLab/kb-whisper-base');
+  assert.equal(resolveVoiceModel('base').revision, '1499d2d2f0c7ed545bd6f2eec85287cf8d8c8b38');
+  assert.equal(resolveVoiceModel('small').repo, 'KBLab/kb-whisper-small');
+  assert.equal(resolveVoiceModel('small').revision, '3564d61a42fc210ceaa55a22a96dd64478959c78');
+  assert.equal(resolveVoiceModel('medium').repo, 'KBLab/kb-whisper-medium');
+  assert.equal(resolveVoiceModel('medium').revision, '0abe10b9d7f75d0902656e5c06c5c4d549604dc5');
+  assert.throws(() => resolveVoiceModel('large-v3'));
+  for (const id of ['base', 'small', 'medium']) {
+    assert.equal(Object.keys(VOICE_MODELS[id].files).length, 7);
+    for (const meta of Object.values(VOICE_MODELS[id].files)) {
+      assert.match(meta.sha256, /^[0-9a-f]{64}$/);
+      assert.ok(meta.size > 0);
+    }
+  }
+
+  const { createHash } = await import('node:crypto');
+  const cacheDir = await fs.mkdtemp(path.join(os.tmpdir(), 'booster-voice-verify-'));
+  try {
+    const content = Buffer.from('synthetic-pinned-model-file');
+    const sha256 = createHash('sha256').update(content).digest('hex');
+    const syntheticModels = {
+      small: {
+        id: 'small',
+        repo: 'KBLab/kb-whisper-small',
+        revision: 'testrev',
+        files: {
+          'config.json': { size: content.length, sha256 },
+          'onnx/encoder_model_quantized.onnx': { size: content.length, sha256 },
+        },
+      },
+    };
+    const root = path.join(cacheDir, 'KBLab', 'kb-whisper-small', 'testrev');
+    await fs.mkdir(path.join(root, 'onnx'), { recursive: true });
+    await fs.writeFile(path.join(root, 'config.json'), content);
+    await fs.writeFile(path.join(root, 'onnx', 'encoder_model_quantized.onnx'), content);
+    await verifyModelFiles(cacheDir, 'small', syntheticModels);
+
+    // Corrupting a file fails verification and removes the corrupt file for clean retry.
+    const corrupt = Buffer.from('synthetic-corrupted-XX-file');
+    await fs.writeFile(path.join(root, 'onnx', 'encoder_model_quantized.onnx'), corrupt);
+    await assert.rejects(() => verifyModelFiles(cacheDir, 'small', syntheticModels), /Checksum mismatch/);
+    await assert.rejects(() => fs.access(path.join(root, 'onnx', 'encoder_model_quantized.onnx')));
+  } finally {
+    await fs.rm(cacheDir, { recursive: true, force: true });
+  }
+});
+
+test('supervisor forwards selected model id to worker in prepare and run modes', {skip:process.platform==='win32'}, async () => {
+  const directory = await supervisorFixture();
+  try {
+    await fs.writeFile(path.join(directory, 'voice-worker.mjs'), `
+      const fs = await import('node:fs/promises');
+      await fs.writeFile('worker-argv.json', JSON.stringify(process.argv.slice(2)));
+      if (process.argv[2] === 'prepare') {
+        process.send({ type: 'prepared' }, () => process.exit(0));
+      } else {
+        process.send({ type: 'ready' });
+        process.on('message', () => process.send({ type: 'result', text: 'model:' + process.argv[3] }));
+      }
+    `);
+    const prepChild = spawn(process.execPath, [path.join(directory, 'voice-supervisor.mjs'), 'prepare', 'medium'], {
+      cwd: directory, env: { ...process.env, PATH: directory + path.delimiter + process.env.PATH }, stdio: ['pipe', 'pipe', 'pipe'],
+    });
+    const prepCode = await new Promise(resolve => prepChild.once('close', resolve));
+    assert.equal(prepCode, 0);
+    assert.deepEqual(JSON.parse(await fs.readFile(path.join(directory, 'worker-argv.json'), 'utf8')), ['prepare', 'medium']);
+
+    const runChild = spawn(process.execPath, [path.join(directory, 'voice-supervisor.mjs'), 'run', 'base'], {
+      cwd: directory, env: { ...process.env, PATH: directory + path.delimiter + process.env.PATH }, stdio: ['pipe', 'pipe', 'pipe'],
+    });
+    try {
+      const firstLine = await new Promise((resolve, reject) => {
+        let buf = '';
+        runChild.stdout.on('data', chunk => {
+          buf += chunk;
+          const idx = buf.indexOf('\n');
+          if (idx >= 0) resolve(buf.slice(0, idx));
+        });
+        runChild.once('error', reject);
+      });
+      assert.deepEqual(JSON.parse(firstLine), { type: 'ready' });
+      assert.deepEqual(JSON.parse(await fs.readFile(path.join(directory, 'worker-argv.json'), 'utf8')), ['run', 'base']);
+    } finally {
+      runChild.stdin.end();
+      await new Promise(resolve => runChild.once('close', resolve));
+    }
+  } finally {
+    await fs.rm(directory, { recursive: true, force: true });
+  }
 });

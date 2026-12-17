@@ -138,7 +138,8 @@ public sealed class VoicePreparationTests : IDisposable
         var cache = Directory.CreateDirectory(Path.Combine(_folder, "model-cache")).FullName;
         var completed = Path.Combine(cache, "completed-model-file");
         await File.WriteAllTextAsync(completed, "synthetic completed download");
-        await File.WriteAllTextAsync(Path.Combine(cache, "prepared"), "previous marker");
+        await File.WriteAllTextAsync(Path.Combine(cache, VoiceSpeechModels.Small.PreparedMarkerName), "previous marker");
+        await File.WriteAllTextAsync(Path.Combine(cache, VoiceSpeechModels.Base.PreparedMarkerName), VoiceSpeechModels.Base.PreparedVersion);
         var runtime = new LocalVoiceRuntime(cache, _ =>
         {
             var info = new ProcessStartInfo("bash") { RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true };
@@ -160,7 +161,8 @@ public sealed class VoicePreparationTests : IDisposable
                 await Assert.ThrowsAnyAsync<OperationCanceledException>(() => job);
             }
             else await Assert.ThrowsAsync<InvalidOperationException>(() => job);
-            Assert.False(File.Exists(Path.Combine(cache, "prepared")));
+            Assert.False(File.Exists(Path.Combine(cache, VoiceSpeechModels.Small.PreparedMarkerName)));
+            Assert.True(File.Exists(Path.Combine(cache, VoiceSpeechModels.Base.PreparedMarkerName)));
             Assert.False(runtime.IsPrepared);
             Assert.Equal("synthetic completed download", await File.ReadAllTextAsync(completed));
         }

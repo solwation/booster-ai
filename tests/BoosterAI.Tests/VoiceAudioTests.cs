@@ -207,10 +207,17 @@ public sealed class VoiceAudioTests
             Assert.False(runtime.IsPrepared);
             Assert.Throws<InvalidOperationException>(() => runtime.CreateTranscriber(""));
             var model = File.ReadAllText(Path.Combine(directory, "voice-model.mjs"));
+            var prepare = File.ReadAllText(Path.Combine(directory, "voice-prepare.mjs"));
             Assert.Contains("env.allowRemoteModels = download", model);
             Assert.Contains("local_files_only: !download", model);
             Assert.Contains("globalThis.fetch = () =>", model);
-            Assert.Contains(LocalVoiceRuntime.Revision, model);
+            Assert.Contains("resolveVoiceModel", model);
+            foreach (var spec in VoiceSpeechModels.All)
+            {
+                Assert.Contains(spec.Repo, prepare);
+                Assert.Contains(spec.Revision, prepare);
+                foreach (var file in spec.Files) Assert.Contains(file.Sha256, prepare);
+            }
             Assert.Contains("\"@huggingface/transformers\": \"4.3.2\"", File.ReadAllText(Path.Combine(directory, "package.json")));
         }
         finally { if (Directory.Exists(directory)) Directory.Delete(directory, true); }

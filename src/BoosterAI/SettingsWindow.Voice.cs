@@ -1,3 +1,5 @@
+using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Interactivity;
 namespace BoosterAI;
 
@@ -7,7 +9,19 @@ public partial class SettingsWindow
     private readonly List<Task> _voiceSettingsTasks = [];
     private void ConfigureVoiceSettings()
     {
-        VoiceTab.PropertyChanged += (_, e) => { if (e.Property == Avalonia.Controls.TabItem.IsSelectedProperty && VoiceTab.IsSelected) _ = RefreshVoiceDevicesAsync(); };
+        VoiceTab.PropertyChanged += (_, e) =>
+        {
+            if (e.Property == TabItem.IsSelectedProperty && VoiceTab.IsSelected)
+            {
+                _vm.RefreshVoiceModelStatuses(updateStatusText: false);
+                _ = RefreshVoiceDevicesAsync();
+            }
+        };
+        Opened += (_, _) =>
+        {
+            if (VoiceTab.IsSelected)
+                _vm.RefreshVoiceModelStatuses(updateStatusText: string.IsNullOrEmpty(_vm.VoicePreparation));
+        };
         Closed += async (_, _) =>
         {
             _voiceDeviceRefreshCancel.Cancel();
@@ -24,5 +38,11 @@ public partial class SettingsWindow
         await _vm.PrepareVoiceAsync();
     }
     private void OnCancelVoicePreparation(object? sender, RoutedEventArgs e) => _vm.CancelVoicePreparation();
+    private void OnUseInstalledBase(object? sender, RoutedEventArgs e) => _vm.UseInstalledBaseVoiceModel();
+    private void OnVoiceModelCardPressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (sender is Control { DataContext: VoiceSpeechModelOption option } && option.CanSelect)
+            _vm.VoiceSpeechModel = option.Id;
+    }
     private void OnRefreshVoiceDevices(object? sender, RoutedEventArgs e) => _ = RefreshVoiceDevicesAsync();
 }

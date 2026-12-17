@@ -50,7 +50,7 @@ Start your projects together and run AI agents in a shared workspace on Windows 
 
 Download from [Releases](https://github.com/solwation/booster-ai/releases/latest); everything is self-contained (no .NET runtime required).
 
-Optional local voice input needs Node.js 22+ and npm (in the selected WSL distribution on Windows). Prepare its speech model once in Settings → Voice, or select the optional voice preparation step in Windows setup. Preparation shows download progress and continues when Settings closes; completed downloads are reused. The model and runtime need about 670 MB on disk.
+Optional local voice input needs Node.js 22+ and npm (in the selected WSL distribution on Windows). Choose between KB-Whisper Base (~186 MB), Small (~411 MB, default) and Medium (~990 MB) in Settings → Voice, or select the optional voice preparation step in Windows setup. Preparation shows download progress and continues when Settings closes; completed downloads and already installed models are reused. The default Small model and runtime need about 900 MB on disk.
 
 ### Windows 11
 
