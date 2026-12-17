@@ -1,27 +1,22 @@
-version: 0.113.0
-previous: v0.112.1
-sv: Välj svensk talmodell (KB-Whisper Small standard), Tvångsstäng vid X, /orkester vid kontextbyte och jämn mikrofonknapp.
-en: Choose Swedish speech model (KB-Whisper Small default), Force close from X, /orkester on handover and aligned mic button.
-feature: 605
-title.sv: Välj svensk talmodell (KB-Whisper Small som standard)
-title.en: Choose Swedish speech model (KB-Whisper Small default)
-howto.sv: Öppna Inställningar → Röst och välj mellan Base (~186 MB), Small (~411 MB, standard) och Medium (~990 MB). Se vilka modeller som redan finns lokalt, godkänn nya nedladdningar uttryckligen eller fortsätt med installerad Base.
-howto.en: Open Settings → Voice to choose between Base (~186 MB), Small (~411 MB, default) and Medium (~990 MB). See which models are already cached locally, explicitly approve new downloads or continue with an installed Base model.
-image.sv: releases/0.113.0/voice-model-sv.png
-image.en: releases/0.113.0/voice-model-en.png
+version: 0.113.1
+previous: v0.113.0
+sv: Automatisk sändning i röstfönstret stoppas inte längre tyst, och installerad Base fortsätter fungera efter uppdateringen.
+en: Voice auto-send no longer stops silently, and an installed Base speech model keeps working after the update.
+feature: 610
+title.sv: Automatisk sändning som inte tystnar
+title.en: Automatic sending that never stops silently
+howto.sv: Röstfönstret skickar automatiskt även om du byter fönster medan AI förbättrar texten. Stoppas sändningen ändå, av en tangent, ett klick eller en ändring, står det i sidfoten varför.
+howto.en: The voice window sends automatically even if you switch windows while AI refines the text. If sending stops anyway, after a key, a click or an edit, the footer says why.
+image.sv: releases/0.113.1/voice-stopped-sv.png
+image.en: releases/0.113.1/voice-stopped-en.png
 docs: DETAILS.md#voice-prompts
-topic: voice-preparation
-feature: 607
-title.sv: Spara och avsluta med X, eller Tvångsstäng direkt
-title.en: Save and quit from X, or Force close directly
-howto.sv: När du stänger huvudfönstret med X och har aktiva flikar visar dialogen tydligt att Spara och avsluta kör sparflödet från Stäng alla, med Tvångsstäng som tydligt avskilt och icke-förvalt snabbval när du inte vill vänta.
-howto.en: When closing the main window with X while tabs are active, the dialog makes clear that Save and quit runs the Close all save flow, with Force close as a visibly separated, non-default quick option when you do not want to wait.
-image.sv: releases/0.113.0/exit-force-sv.png
-image.en: releases/0.113.0/exit-force-en.png
-docs: DETAILS.md#watching-the-tabs
-feature: 609
-title.sv: /orkester följer med även vid kontextöverlämning
-title.en: /orkester carries over with context handovers
-howto.sv: När en flik har /orkester aktiverat skickas orkesterkommandot nu med även efter agentbyte med kontextöverlämning och efter återstart med sparad kontext, utan att du behöver skriva /orkester manuellt.
-howto.en: When a tab has /orkester enabled, the orchestra start command is now included automatically after agent switches with context handover and after restarts with saved context, without manual input.
-docs: DETAILS.md#quota-lifecycle
+topic: voice-prompts
+feature: 611
+title.sv: Installerad Base fortsätter fungera
+title.en: Installed Base keeps working
+howto.sv: Har du bara Base installerad används den tills du själv väljer en annan talmodell under Inställningar → Röst. Saknas vald modell erbjuder röstfönstret att fortsätta med Base.
+howto.en: If only Base is installed, it is used until you choose another speech model in Settings → Voice. If the chosen model is missing, the voice window offers to continue with Base.
+image.sv: releases/0.113.1/voice-model-base-sv.png
+image.en: releases/0.113.1/voice-model-base-en.png
+docs: DETAILS.md#voice-prompts
+topic: voice-prompts
