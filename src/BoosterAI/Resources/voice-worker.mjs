@@ -3,6 +3,7 @@ import { CACHE_DIR, loadModel } from './voice-model.mjs';
 import { DEFAULT_MODEL, modelProgress, resolveVoiceModel, verifyModelFiles } from './voice-prepare.mjs';
 import { LogitsProcessor, LogitsProcessorList } from '@huggingface/transformers';
 import { confidenceProbe } from './voice-confidence.mjs';
+import { speechSegments } from './voice-segment.mjs';
 if (!process.send) throw new Error('Owned IPC is required.');
 process.once('disconnect', () => process.exit(0));
 const prepare = process.argv[2] === 'prepare';
@@ -54,9 +55,17 @@ try {
           confidence.begin();
           const processors = confidence.processors();
           processors.push(new Cancel());
-          const result = await model(audio, { language: 'swedish', task: 'transcribe',
-            chunk_length_s: 25, stride_length_s: 3, logits_processor: processors, max_new_tokens: 160, return_timestamps: false });
-          process.send(cancelled ? { type: 'cancelled' } : { type: 'result', text: confidence.keep() ? String(result.text ?? '').trim().slice(0, 32000) : '' });
+          // Long dictations are cut in pauses into segments that fit one Whisper window, instead of the
+          // pipeline's fixed 25 s chunks with 3 s stride, which added word errors at chunk seams (#621).
+          const texts = [];
+          for (const [start, end] of speechSegments(audio, 16000)) {
+            if (cancelled) break;
+            const result = await model(audio.subarray(start, end), { language: 'swedish', task: 'transcribe',
+              logits_processor: processors, max_new_tokens: 160, return_timestamps: false });
+            texts.push(String(result.text ?? '').trim());
+          }
+          const text = texts.filter(Boolean).join(' ');
+          process.send(cancelled ? { type: 'cancelled' } : { type: 'result', text: confidence.keep() ? text.slice(0, 32000) : '' });
         }
       } catch (error) { process.send({ type: error instanceof CancelledError ? 'cancelled' : 'error' }); }
       finally { busy = false; }

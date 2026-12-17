@@ -157,7 +157,7 @@ internal sealed class LocalVoiceRuntime : IVoiceRuntime
     {
         Directory.CreateDirectory(DirectoryPath);
         var assembly = typeof(LocalVoiceRuntime).Assembly;
-        foreach (var resource in new[] { "voice-model.mjs", "voice-prepare.mjs", "voice-confidence.mjs", "voice-worker.mjs", "voice-supervisor.mjs", "voice-package.json", "voice-package-lock.json" })
+        foreach (var resource in new[] { "voice-model.mjs", "voice-prepare.mjs", "voice-confidence.mjs", "voice-segment.mjs", "voice-worker.mjs", "voice-supervisor.mjs", "voice-package.json", "voice-package-lock.json" })
         {
             using var stream = assembly.GetManifestResourceStream(resource) ?? throw new InvalidOperationException(resource);
             using var reader = new StreamReader(stream);
