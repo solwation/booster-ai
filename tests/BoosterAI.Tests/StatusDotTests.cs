@@ -305,10 +305,12 @@ public sealed class StatusDotTests : IDisposable
         Assert.False(log.idle.Visible);
         Assert.Equal(log.idle.From, log.idle.To);
         Assert.True(log.low.Visible);
-        Assert.InRange(log.low.DegreesPerSecond, 50, 270);     // Low: about 130°/s (39° in 300 ms)
+        // Low turns about 130°/s and High about 450°/s on a steady clock. A loaded headless runner (macOS CI, #618) delivers
+        // fewer animation frames, so the absolute bounds only prove that each turns; the ratio proves High is faster.
+        Assert.InRange(log.low.DegreesPerSecond, 20, 270);
         Assert.True(log.high.Visible);
-        Assert.InRange(log.high.DegreesPerSecond, 200, 730);   // High: about 450°/s (135° in 300 ms)
-        Assert.True(log.high.DegreesPerSecond > log.low.DegreesPerSecond * 2);
+        Assert.InRange(log.high.DegreesPerSecond, 80, 730);
+        Assert.True(log.high.DegreesPerSecond > log.low.DegreesPerSecond * 1.8);
         Assert.Same(DotSpin.High.Arc, log.highData);
         Assert.False(log.stopped.Visible);
     }
