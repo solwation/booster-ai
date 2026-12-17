@@ -343,9 +343,11 @@ internal sealed class VoicePromptViewModel : Observable, IAsyncDisposable
     public string SendText => State == VoicePromptState.Sent ? Loc.Get("voice.sentButton") : _countdown > 0 ? Loc.Format("voice.sendCountdown", _countdown) : Loc.Get("voice.send");
     public bool IsSent => State == VoicePromptState.Sent;
     private int _countdownTotal;
+    /// <summary>A sample still's fixed countdown progress (#624): a still does not tick, so it must not follow real time.</summary>
+    private double? _sampleProgress;
     /// <summary>How much of the automatic-send wait has passed, 0 to 1 (#592): the Skicka button fills from the left.</summary>
     public double CountdownProgress => _deadline is { } deadline && _countdownTotal > 0
-        ? Math.Clamp(1 - (deadline - _clock()).TotalSeconds / _countdownTotal, 0, 1) : 0;
+        ? _sampleProgress ?? Math.Clamp(1 - (deadline - _clock()).TotalSeconds / _countdownTotal, 0, 1) : 0;
     /// <summary>The footer's muted key hints (#592), after the state and the chosen push-to-talk key.</summary>
     public string KeyHints => State switch
     {
@@ -721,7 +723,7 @@ internal sealed class VoicePromptViewModel : Observable, IAsyncDisposable
     private void ArmCountdown()
     {
         if (!_options.AutoSubmit || _autoCancelled || HasError || HasQuestion || _notice.Length > 0 || !CanSend) return;
-        _countdown = _countdownTotal = VoiceAutoSubmitDelay.Normalize(_options.AutoSubmitSeconds); _deadline = _clock().AddSeconds(_countdown); Notify();
+        _sampleProgress = null; _countdown = _countdownTotal = VoiceAutoSubmitDelay.Normalize(_options.AutoSubmitSeconds); _deadline = _clock().AddSeconds(_countdown); Notify();
     }
     public Task<bool> SendAsync()
     {
@@ -820,8 +822,12 @@ internal sealed class VoicePromptViewModel : Observable, IAsyncDisposable
         if (section is "model" or "model-base") Fail("model", Loc.Format(section == "model" ? "voice.error.prepareNamed" : "voice.error.prepareWithBase", VoiceSpeechModels.Small.DisplayName));
         _sampleBase = section == "model-base";
         _level = .58; if (section is "review" or "done" or "countdown") ArmCountdown();
-        // The countdown still: about 40 % of the wait has passed.
-        if (section == "countdown" && _deadline is { } deadline) { _deadline = deadline.AddSeconds(-0.4 * _countdownTotal); _countdown = (int)Math.Ceiling((_deadline.Value - _clock()).TotalSeconds); }
+        // A still's countdown is frozen (#624); the countdown still shows 40 % of the wait passed, the others none.
+        if (_deadline is { } deadline)
+        {
+            _sampleProgress = section == "countdown" ? 0.4 : 0;
+            _deadline = deadline.AddSeconds(-_sampleProgress.Value * _countdownTotal); _countdown = (int)Math.Ceiling(Math.Round((1 - _sampleProgress.Value) * _countdownTotal, 6));
+        }
         if (section == "sent") { _run ??= new Run(); _state = VoicePromptState.Sent; _fresh = false; }
         // #610: automatic sending was stopped by a key while the AI refined; the footer says so.
         if (section == "stopped") { _run ??= new Run(); UserInteracted(VoiceAutoStop.Key); }

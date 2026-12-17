@@ -55,6 +55,21 @@ public sealed class VoiceCountdownTests : IDisposable
     }
 
     [Theory]
+    [InlineData("countdown", 5, 0.4, 3)][InlineData("countdown", 17, 0.4, 11)][InlineData("review", 5, 0.0, 5)]
+    public async Task ASampleStillsCountdownDoesNotFollowRealTime(string section, int seconds, double progress, int left)
+    {
+        // #624: a still is never ticked, so however long rendering takes, its fill and number stay put.
+        var now = DateTimeOffset.UtcNow;
+        await using var model = new VoicePromptViewModel(null, null, Options(seconds), [Recipient()], clock: () => now);
+        model.ShowSample(section);
+        foreach (var later in new[] { 0, 1, 2, 30 })
+        {
+            now = now.AddSeconds(later);
+            Assert.Equal(progress, model.CountdownProgress); Assert.Equal(left, model.Countdown); Assert.True(model.HasCountdown);
+        }
+    }
+
+    [Theory]
     [InlineData(-5, 1)][InlineData(0, 1)][InlineData(90, 60)]
     public async Task InvalidStoredAndInjectedValuesAreBounded(int requested, int expected)
     {

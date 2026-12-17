@@ -612,7 +612,7 @@ public sealed class VoiceUiTests : IDisposable
                 // The fill is a render transform: Skicka keeps its size whatever the countdown shows.
                 var fill = window.FindControl<Border>("CountdownFill")!;
                 Assert.Equal(model.HasCountdown, fill.IsEffectivelyVisible);
-                if (section == "countdown") Assert.InRange(model.CountdownProgress, 0.3, 0.5);
+                if (section == "countdown") Assert.Equal(0.4, model.CountdownProgress);
                 Assert.True(send.Bounds.Width >= 148);
                 SaveEvidence(window, $"voice-footer-{section}-{language}.png");
             }
