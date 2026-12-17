@@ -539,11 +539,10 @@ internal sealed class VoicePromptViewModel : Observable, IAsyncDisposable
             await run.Warm;
             if (!Current(run, generation)) return;
             if (run.WarmError is not null) throw run.WarmError;
-            // Most previews finish quickly. Let them finish without destroying the warm model;
-            // a slow or stuck preview is still bounded and cancellation remains immediate.
-            var previewWait = VoiceSpeechModels.Find(_options.SpeechModel).PreviewFinishWait;
-            try { await run.Preview.WaitAsync(previewWait, run.Cancel.Token); }
-            catch (TimeoutException) { run.PreviewCancel.Cancel(); await run.Preview; }
+            // The preview's text is replaced by the final pass anyway: stop it at release instead of waiting for it (#613).
+            // The worker stops at its next decoder step and keeps the warm model; a worker that does not answer is reaped.
+            run.PreviewCancel.Cancel();
+            await run.Preview;
             if (!Current(run, generation)) return;
             var text = await run.Transcriber!.TranscribeAsync(samples, run.Cancel.Token);
             if (!Current(run, generation)) return;

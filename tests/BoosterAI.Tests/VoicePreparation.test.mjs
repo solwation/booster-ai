@@ -221,3 +221,16 @@ test('supervisor forwards selected model id to worker in prepare and run modes',
     await fs.rm(directory, { recursive: true, force: true });
   }
 });
+test('voice inference threads follow the physical cores with a floor of 2 and a cap (#613)', async () => {
+  const { voiceThreads, VOICE_THREAD_CAP } = await import('../../src/BoosterAI/Resources/voice-prepare.mjs');
+  assert.equal(voiceThreads(1), 2);
+  assert.equal(voiceThreads(2), 2);
+  assert.equal(voiceThreads(4), 2);
+  assert.equal(voiceThreads(8), 4);
+  assert.equal(voiceThreads(12), 6);
+  assert.equal(voiceThreads(16), Math.min(8, VOICE_THREAD_CAP));
+  assert.equal(voiceThreads(64), VOICE_THREAD_CAP);
+  assert.equal(voiceThreads(undefined), 2);
+  assert.equal(voiceThreads(NaN), 2);
+  assert.ok(VOICE_THREAD_CAP >= 2);
+});

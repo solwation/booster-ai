@@ -1,8 +1,9 @@
 // Public Swedish KB-Whisper models, Apache-2.0. All model components use the same immutable revision.
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { AutoTokenizer, AutoProcessor, WhisperForConditionalGeneration, AutomaticSpeechRecognitionPipeline, env } from '@huggingface/transformers';
-import { DEFAULT_MODEL, VOICE_MODELS, resolveVoiceModel } from './voice-prepare.mjs';
+import { DEFAULT_MODEL, VOICE_MODELS, resolveVoiceModel, voiceThreads } from './voice-prepare.mjs';
 export { DEFAULT_MODEL, VOICE_MODELS, resolveVoiceModel };
 export const MODEL = VOICE_MODELS[DEFAULT_MODEL].repo;
 export const REVISION = VOICE_MODELS[DEFAULT_MODEL].revision;
@@ -16,7 +17,7 @@ export async function loadModel(download = false, progress_callback = undefined,
   // Explicit components avoid pipeline auto-discovery consulting remote file lists.
   const source = download ? spec.repo : path.join(env.cacheDir, ...spec.repo.split('/'), spec.revision);
   const options = { progress_callback, revision: spec.revision, dtype: 'q8', device: 'cpu', local_files_only: !download,
-    session_options: { intraOpNumThreads: 2, interOpNumThreads: 1 } };
+    session_options: { intraOpNumThreads: voiceThreads(os.availableParallelism()), interOpNumThreads: 1 } };
   const tokenizer = await AutoTokenizer.from_pretrained(source, options);
   const processor = await AutoProcessor.from_pretrained(source, options);
   const model = await WhisperForConditionalGeneration.from_pretrained(source, options);

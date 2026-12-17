@@ -12,7 +12,6 @@ internal sealed record VoiceSpeechModelInfo(
     string Revision,
     int ApproxDownloadMb,
     TimeSpan PreviewInterval,
-    TimeSpan PreviewFinishWait,
     IReadOnlyList<VoiceSpeechModelFile> Files)
 {
     internal long TotalBytes { get; } = Files.Sum(f => f.Bytes);
@@ -37,7 +36,6 @@ internal static class VoiceSpeechModels
         BaseId, "Base", "KB-Whisper Base", "KBLab/kb-whisper-base", "1499d2d2f0c7ed545bd6f2eec85287cf8d8c8b38",
         ApproxDownloadMb: 186,
         PreviewInterval: TimeSpan.FromSeconds(1),
-        PreviewFinishWait: TimeSpan.FromSeconds(2),
         Files:
         [
             new("config.json", 3622, "a405d001093c14cfabce8eaf303321d7ab848c13f16ff52ab138ab9788220bf7"),
@@ -53,7 +51,6 @@ internal static class VoiceSpeechModels
         SmallId, "Small", "KB-Whisper Small", "KBLab/kb-whisper-small", "3564d61a42fc210ceaa55a22a96dd64478959c78",
         ApproxDownloadMb: 411,
         PreviewInterval: TimeSpan.FromSeconds(2.5),
-        PreviewFinishWait: TimeSpan.FromSeconds(3.5),
         Files:
         [
             new("config.json", 3690, "140db3a6a718f234e0b6ddbd12841fde9180b97b8689840601d4f4acc8c1d4e1"),
@@ -69,7 +66,6 @@ internal static class VoiceSpeechModels
         MediumId, "Medium", "KB-Whisper Medium", "KBLab/kb-whisper-medium", "0abe10b9d7f75d0902656e5c06c5c4d549604dc5",
         ApproxDownloadMb: 990,
         PreviewInterval: TimeSpan.FromSeconds(4.5),
-        PreviewFinishWait: TimeSpan.FromSeconds(5),
         Files:
         [
             new("config.json", 3592, "11dcf5ae76605d0870db8e1cbb5edcb2d150d61adec08160800bdd17240572c4"),

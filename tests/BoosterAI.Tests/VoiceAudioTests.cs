@@ -276,7 +276,8 @@ public sealed class VoiceAudioTests
             info.ArgumentList.Add("echo $$ > \"$1\"; printf '%s\\n' '{\"type\":\"ready\"}'; exec sleep 60");
             info.ArgumentList.Add("fixture");
             info.ArgumentList.Add(pidPath);
-            await using var transcriber = new VoiceTranscriber(() => info);
+            // A worker that never answers the cancel line is reaped after the grace period.
+            await using var transcriber = new VoiceTranscriber(() => info, cancelGrace: TimeSpan.FromMilliseconds(200));
             using var cancel = new CancellationTokenSource(TimeSpan.FromMilliseconds(300));
             await Assert.ThrowsAnyAsync<OperationCanceledException>(() => transcriber.TranscribeAsync(Enumerable.Repeat(.1f, 16000).ToArray(), cancel.Token));
             pid = int.Parse(await File.ReadAllTextAsync(pidPath));
@@ -305,13 +306,48 @@ public sealed class VoiceAudioTests
                 ? "printf '%s\\n' '{\"type\":\"ready\"}'; exec sleep 60"
                 : "printf '%s\\n' '{\"type\":\"ready\"}'; while IFS= read -r line; do printf '%s\\n' '{\"type\":\"result\",\"text\":\"Final text\"}'; done");
             return info;
-        });
+        }, cancelGrace: TimeSpan.FromMilliseconds(200));
         var samples = Enumerable.Repeat(.1f, 16000).ToArray();
         using var cancel = new CancellationTokenSource(TimeSpan.FromMilliseconds(300));
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => transcriber.TranscribeAsync(samples, cancel.Token));
         Assert.Equal("Final text", await transcriber.TranscribeAsync(samples, CancellationToken.None));
         Assert.Equal(2, starts);
     }
+    [LinuxTheory]
+    [InlineData("cancelled")]
+    [InlineData("result")]
+    public async Task CancelledPreviewKeepsTheWarmProcessAndThePipeInSync(string reply)
+    {
+        // #613: the first job answers only after the cancel line, with 'cancelled' or with a result that was already on its way.
+        // Either way the reply is consumed, the caller sees a cancellation and the next job reads its own answer from the same process.
+        var script = """
+printf '%s\n' '{"type":"ready"}'; n=0
+while IFS= read -r line; do
+  case "$line" in
+    *'"cancel"'*) if [ "$1" = cancelled ]; then printf '%s\n' '{"type":"cancelled"}'; else printf '%s\n' '{"type":"result","text":"stale"}'; fi ;;
+    *) n=$((n+1)); if [ $n -gt 1 ]; then printf '%s\n' "{\"type\":\"result\",\"text\":\"Final $n\"}"; fi ;;
+  esac
+done
+""";
+        var starts = 0;
+        await using var transcriber = new VoiceTranscriber(() =>
+        {
+            starts++;
+            var info = new ProcessStartInfo("bash") { RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true };
+            foreach (var arg in new[] { "-c", script, "fixture", reply }) info.ArgumentList.Add(arg);
+            return info;
+        }, cancelGrace: TimeSpan.FromSeconds(30));
+        var samples = Enumerable.Repeat(.1f, 16000).ToArray();
+        using var cancel = new CancellationTokenSource(TimeSpan.FromMilliseconds(300));
+        var watch = Stopwatch.StartNew();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => transcriber.TranscribeAsync(samples, cancel.Token));
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(10), "the cancel line must be answered, not the grace period awaited");
+        Assert.Equal("Final 2", await transcriber.TranscribeAsync(samples, CancellationToken.None));
+        Assert.Equal(1, starts);
+    }
+    [Fact]
+    public void CancelledReplyIsAValidWorkerMessage() =>
+        Assert.Equal(("cancelled", ""), VoiceTranscriberProcess.Parse("{\"type\":\"cancelled\"}"));
     [LinuxFact]
     public async Task ReusesOneProcessForSerialPreviews()
     {

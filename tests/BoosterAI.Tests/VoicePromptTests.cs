@@ -93,19 +93,25 @@ public sealed class VoicePromptTests
         Assert.Equal(1, runtime.Transcriber.Calls); Assert.Equal("original", model.Text); Assert.True(model.CanEdit);
     }
     [Fact]
-    public async Task FastPreviewFinishesWithoutCancellingTheWarmModel()
+    public async Task ReleaseCancelsTheRunningPreviewAtOnceAndKeepsTheWarmModel()
     {
+        // #613: the preview's text is replaced by the final pass, so release stops it instead of waiting for it.
         var runtime = new Runtime(); var now = DateTimeOffset.UtcNow;
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var finish = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
         CancellationToken previewToken = default;
-        runtime.Transcriber.Response = (n, token) => { if (n != 1) return Task.FromResult("full recording"); previewToken = token; entered.SetResult(); return finish.Task; };
+        runtime.Transcriber.Response = async (n, token) =>
+        {
+            if (n != 1) return "full recording";
+            previewToken = token; entered.SetResult();
+            await Task.Delay(Timeout.Infinite, token); return "old preview";
+        };
         await using var model = new VoicePromptViewModel(runtime, null, Options(), [Recipient()], clock: () => now);
         await model.StartAsync(); now = now.Add(VoiceSpeechModels.Default.PreviewInterval); model.Tick(); await entered.Task;
-        var stop = model.StopAsync(); Assert.False(previewToken.IsCancellationRequested);
-        finish.SetResult("old preview"); await stop;
-        Assert.False(previewToken.IsCancellationRequested); Assert.Equal(2, runtime.Transcriber.Calls);
+        // The stuck preview would never finish by itself: the final text arrives only because release cancelled it.
+        await model.StopAsync().WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.True(previewToken.IsCancellationRequested); Assert.Equal(2, runtime.Transcriber.Calls);
         Assert.Equal(1, runtime.Transcriber.Peak); Assert.Equal("full recording", model.Text);
+        Assert.Equal(0, runtime.Transcriber.Disposed);
     }
     [Fact]
     public async Task ClosingDuringWarmupCancelsAndDisposesTheWorker()

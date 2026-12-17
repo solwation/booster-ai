@@ -32,6 +32,8 @@ input.on('line', line => {
   try {
     const job = JSON.parse(line);
     if (job.type === 'quit') return stop();
+    // Cancels the running job only; the job still answers once, with 'cancelled' or its result (#613).
+    if (job.type === 'cancel') { if (busy && child?.connected) child.send({ type: 'cancel' }); return; }
     if (prepare || busy || !child?.connected || job.type !== 'transcribe') throw new Error();
     busy = true;
     child.send({ audio: job.audio });
@@ -82,7 +84,7 @@ try {
       execArgv: [`--max-old-space-size=${heapMb}`],
     });
     child.on('message', message => {
-      if (message.type === 'result' || message.type === 'error') busy = false;
+      if (message.type === 'result' || message.type === 'cancelled' || message.type === 'error') busy = false;
       send(message);
     });
     child.once('error', () => { send({ type: 'error' }); stop(); });

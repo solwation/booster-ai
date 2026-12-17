@@ -26,11 +26,18 @@ try {
     process.send({ type: 'prepared' }, () => process.exit(0));
   } else {
     const confidence = confidenceProbe(model.model, LogitsProcessor, LogitsProcessorList);
+    // A released push-to-talk key cancels a running preview without unloading the model (#613).
+    // The check runs before every decoder step; the encoder pass itself cannot be interrupted.
+    let busy = false, cancelled = false;
+    class CancelledError extends Error {}
+    class Cancel extends LogitsProcessor {
+      _call(ids, logits) { if (cancelled) throw new CancelledError(); return logits; }
+    }
     process.send({ type: 'ready' });
-    let busy = false;
     process.on('message', async job => {
+      if (job?.type === 'cancel') { if (busy) cancelled = true; return; }
       if (busy) return process.send({ type: 'error' });
-      busy = true;
+      busy = true; cancelled = false;
       try {
         if (typeof job.audio !== 'string' || job.audio.length > 10240000) throw new Error('Invalid audio');
         const bytes = Buffer.from(job.audio, 'base64');
@@ -45,11 +52,13 @@ try {
           process.send({ type: 'result', text: '' });
         } else {
           confidence.begin();
+          const processors = confidence.processors();
+          processors.push(new Cancel());
           const result = await model(audio, { language: 'swedish', task: 'transcribe',
-            chunk_length_s: 25, stride_length_s: 3, logits_processor: confidence.processors(), max_new_tokens: 160, return_timestamps: false });
-          process.send({ type: 'result', text: confidence.keep() ? String(result.text ?? '').trim().slice(0, 32000) : '' });
+            chunk_length_s: 25, stride_length_s: 3, logits_processor: processors, max_new_tokens: 160, return_timestamps: false });
+          process.send(cancelled ? { type: 'cancelled' } : { type: 'result', text: confidence.keep() ? String(result.text ?? '').trim().slice(0, 32000) : '' });
         }
-      } catch { process.send({ type: 'error' }); }
+      } catch (error) { process.send({ type: error instanceof CancelledError ? 'cancelled' : 'error' }); }
       finally { busy = false; }
     });
   }

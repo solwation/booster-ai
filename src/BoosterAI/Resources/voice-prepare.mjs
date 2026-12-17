@@ -61,6 +61,14 @@ export function resolveVoiceModel(modelId) {
   return VOICE_MODELS[key];
 }
 
+// ONNX Runtime threads for one inference (#613): about one per physical core (half the logical CPUs on SMT machines),
+// at least 2 and at most VOICE_THREAD_CAP. Beyond the cap Whisper Small gains little and starves the rest of the desktop.
+export const VOICE_THREAD_CAP = 8;
+export function voiceThreads(logicalCpus) {
+  const cpus = Number.isFinite(logicalCpus) ? Math.floor(logicalCpus) : 0;
+  return Math.min(VOICE_THREAD_CAP, Math.max(2, Math.floor(cpus / 2)));
+}
+
 function hashFile(filePath) {
   return new Promise((resolve, reject) => {
     const hash = createHash('sha256');
