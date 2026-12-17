@@ -33,6 +33,11 @@ public partial class TerminalPaneView : UserControl
         SizeChanged += (_, e) => PaneFrame.Classes.Set("narrow", e.NewSize.Width > 0 && e.NewSize.Width < NarrowUsageCutoff);
         AddHandler(PointerPressedEvent, OnPanePointerPressed, RoutingStrategies.Tunnel);
         GotFocus += (_, _) => FocusRequested?.Invoke(this);
+        if (MoreButton.Flyout is MenuFlyout moreMenu) moreMenu.Opening += (_, _) => FillMoveItem();
+        DragDrop.SetAllowDrop(this, true);
+        AddHandler(DragDrop.DragOverEvent, (_, e) => DragOver?.Invoke(this, e));
+        AddHandler(DragDrop.DragLeaveEvent, (_, e) => DragLeave?.Invoke(this, e));
+        AddHandler(DragDrop.DropEvent, (_, e) => Dropped?.Invoke(this, e));
         ZoomableWindow? OwnerWindow() => TopLevel.GetTopLevel(this) as ZoomableWindow;
         ZoomableWindow.ForwardZoomKeys(ContextQuestion, OwnerWindow);
         ContextQuestion.AddHandler(KeyDownEvent, (_, e) =>
@@ -108,6 +113,80 @@ public partial class TerminalPaneView : UserControl
     internal event Action? ShortcutsRequested;
     /// <summary>#532: the ⋮ menu's Maximera / Återställ layouten, or the maximized pane's cross.</summary>
     internal event Action<TerminalPaneView>? MaximizeRequested;
+
+    /// <summary>#616: the drag handle was pressed with the left button: the view starts the drag with the pointer event.</summary>
+    internal event Action<TerminalPaneView, PointerPressedEventArgs>? DragRequested;
+    internal event Action<TerminalPaneView, DragEventArgs>? DragOver;
+    internal event Action<TerminalPaneView, DragEventArgs>? DragLeave;
+    internal event Action<TerminalPaneView, DragEventArgs>? Dropped;
+    /// <summary>#616: the pane asks to swap places with pane <c>target</c> (the Flytta till menu, or Alt+Left/Right on the handle).</summary>
+    internal event Action<TerminalPaneView, int>? MoveRequested;
+    /// <summary>#616: the other panes a move can go to, as (pane index, label); set by the view, read when the ⋮ menu opens.</summary>
+    internal Func<TerminalPaneView, IReadOnlyList<(int Index, string Label)>>? MoveTargets { get; set; }
+
+    /// <summary>#616: the drag handle shown (multi-pane layouts), also deciding whether the Flytta till entry exists.</summary>
+    internal bool CanMove
+    {
+        get => PaneGrip.IsVisible;
+        set
+        {
+            PaneGrip.IsVisible = value;
+            MoveItem.IsVisible = value;
+        }
+    }
+
+    /// <summary>#616: this pane is being dragged (dimmed).</summary>
+    internal bool IsDragSource
+    {
+        get => PaneFrame.Classes.Contains("drag-source");
+        set
+        {
+            PaneFrame.Classes.Set("drag-source", value);
+            DragShade.IsVisible = value;
+        }
+    }
+
+    /// <summary>#616: another pane is dragged over this one: it is framed, with the label saying what the drop does. Null hides it.</summary>
+    internal void ShowDropTarget(string? text)
+    {
+        DropOverlay.IsVisible = text is not null;
+        DropText.Text = text;
+    }
+
+    internal bool IsDropTargetShown => DropOverlay.IsVisible;
+    internal Border GripControl => PaneGrip;
+    internal MenuItem MoveMenuItem => MoveItem;
+
+    private void OnGripPressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (!e.GetCurrentPoint(PaneGrip).Properties.IsLeftButtonPressed) return;
+        e.Handled = true;
+        FocusRequested?.Invoke(this);
+        DragRequested?.Invoke(this, e);
+    }
+
+    private void OnGripKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (e.KeyModifiers != KeyModifiers.Alt || e.Key is not (Key.Left or Key.Right)) return;
+        e.Handled = true;
+        MoveRequested?.Invoke(this, PaneIndex + (e.Key == Key.Right ? 1 : -1));
+    }
+
+    /// <summary>Builds the Flytta till entries: one per other pane, naming what it shows.</summary>
+    private void FillMoveItem()
+    {
+        var items = new List<MenuItem>();
+        foreach (var (index, label) in MoveTargets?.Invoke(this) ?? [])
+        {
+            var item = new MenuItem { Header = label };
+            AutomationProperties.SetName(item, label);
+            var target = index;
+            item.Click += (_, _) => MoveRequested?.Invoke(this, target);
+            items.Add(item);
+        }
+        MoveItem.ItemsSource = items;
+        MoveItem.IsEnabled = items.Count > 0;
+    }
 
     /// <summary>Binds this pane to <paramref name="model"/> (or null for an empty pane) with active and optional inactive tabs in its picker.</summary>
     internal void Show(TerminalViewModel? model, IReadOnlyList<TabViewModel> tabs, IReadOnlyList<TabViewModel>? inactiveTabs = null)

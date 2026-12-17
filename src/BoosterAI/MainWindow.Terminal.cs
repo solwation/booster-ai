@@ -110,6 +110,7 @@ public partial class MainWindow
         TerminalPage.PaneSwitchRequested += (index, tab) => SwitchPaneTab(index, tab);
         TerminalPage.ShellRequested += (index, shell, restart) => ShowPaneShell(index, shell, restart);
         TerminalPage.PaneClearRequested += index => ClearPaneTab(index);
+        TerminalPage.PaneMoveRequested += (from, to) => SwapPanes(from, to);
         TerminalPage.PaneStepRequested += StepPane;
         TerminalPage.PaneStartInactiveRequested += StartInactiveTabInPane;
         TerminalPage.PaneTabsRefreshRequested += RefreshTerminalTabPickers;
@@ -410,7 +411,7 @@ public partial class MainWindow
         }
     }
 
-    private void PersistTerminalPaneTabs(int? clearedSlot = null)
+    private void PersistTerminalPaneTabs(int? clearedSlot = null, (int, int)? swappedSlots = null)
     {
         if (!_effectiveLayout.IsMulti) return;
         var current = _panes.Select(m => m?.Tab?.Id).ToList();
@@ -418,6 +419,8 @@ public partial class MainWindow
         var preferredCount = TerminalLayout.Get(_vm.TerminalLayout).PaneCount;
         var previous = _vm.TerminalPaneTabs.ToList();
         if (clearedSlot is { } idx && idx >= 0 && idx < previous.Count) previous[idx] = "";
+        // #616: a swap carries a remembered (stopped) tab's slot along with the pane, so it is not left behind.
+        if (swappedSlots is var (a, b) && a >= 0 && b >= 0 && a < previous.Count && b < previous.Count) (previous[a], previous[b]) = (previous[b], previous[a]);
         var merged = TerminalLayout.MergeSavedPaneTabs(current, previous, known, preferredCount);
         _vm.SetTerminalPaneTabs(merged);
     }
@@ -647,6 +650,33 @@ public partial class MainWindow
         TerminalPage.ResendPaneSize(paneIndex);
         TerminalPage.SetFocusedPane(paneIndex, focusKeyboard: true);
         PersistTerminalPaneTabs();
+    }
+
+    /// <summary>
+    /// #616: pane <paramref name="from"/> and pane <paramref name="to"/> swap places (the drag handle's drop, Flytta till, Alt+Left/Right on
+    /// the handle). Only the pane list changes: both models move as they are, so their sessions, emulator state and tab processes keep running,
+    /// and each pane view just shows the other model (no model is created, disposed or restarted, no native window is touched). Either pane
+    /// may be empty or a terminal. The new order is saved in <see cref="AppConfig.TerminalPaneTabs"/>; the focus follows the moved pane.
+    /// </summary>
+    internal bool SwapPanes(int from, int to)
+    {
+        if (!_terminalOpen || !_effectiveLayout.IsMulti || from == to || from < 0 || to < 0 || from >= _panes.Count || to >= _panes.Count) return false;
+        (_panes[from], _panes[to]) = (_panes[to], _panes[from]);
+        // A shell the user stepped past stays with its pane too.
+        var hadFrom = _keptShells.Remove(from, out var keptFrom);
+        var hadTo = _keptShells.Remove(to, out var keptTo);
+        if (hadFrom) _keptShells[to] = keptFrom!;
+        if (hadTo) _keptShells[from] = keptTo!;
+        var tabs = TerminalTabs();
+        var inactive = InactiveTerminalTabs(tabs);
+        TerminalPage.UpdatePane(from, _panes[from], tabs, inactive);
+        TerminalPage.UpdatePane(to, _panes[to], tabs, inactive);
+        TerminalPage.ResendPaneSize(from);
+        TerminalPage.ResendPaneSize(to);
+        _focusedPane = to;
+        TerminalPage.SetFocusedPane(to, focusKeyboard: true);
+        PersistTerminalPaneTabs(swappedSlots: (from, to));
+        return true;
     }
 
     /// <summary>Opens a pane's shell; tests replace it so none starts.</summary>

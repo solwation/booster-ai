@@ -192,6 +192,7 @@ public partial class TerminalView : UserControl
             var m = i < models.Count ? models[i] : null;
             TrackInput(m);
             _paneViews[i].IsSingle = single;
+            _paneViews[i].CanMove = !single;
             _paneViews[i].Show(m, tabs, single ? null : inactiveTabs);
             _paneViews[i].IsPaneFocused = i == _focusedPaneIndex;
         }
@@ -335,13 +336,108 @@ public partial class TerminalView : UserControl
                 FocusQuestion();
             };
             pane.MaximizeRequested += p => ToggleMaximizedPane(p.PaneIndex);
+            pane.DragRequested += OnPaneDragRequested;
+            pane.DragOver += OnPaneDragOver;
+            pane.DragLeave += (_, _) => HoverPane(null);
+            pane.Dropped += OnPaneDropped;
+            pane.MoveRequested += (p, target) => PaneMoveRequested?.Invoke(p.PaneIndex, target);
+            pane.MoveTargets = MoveTargetsFor;
             PaneGrid.Children.Add(pane);
             _paneViews.Add(pane);
         }
     }
 
+    // #616: dragging a pane by its handle onto another swaps the two (the owner moves the models; the panes only follow).
+    private static readonly DataFormat<string> PaneDragFormat = DataFormat.CreateStringApplicationFormat("boosterai-pane-index");
+    private TerminalPaneView? _dragSource;
+
+    /// <summary>#616: pane <c>from</c> and pane <c>to</c> swap places (a drop on a pane, the Flytta till menu or Alt+Left/Right on the handle).</summary>
+    internal event Action<int, int>? PaneMoveRequested;
+
+    /// <summary>The pane being dragged, null when none is.</summary>
+    internal int? DraggedPaneIndex => _dragSource?.PaneIndex;
+
+    private async void OnPaneDragRequested(TerminalPaneView pane, PointerPressedEventArgs e)
+    {
+        if (!BeginPaneDrag(pane.PaneIndex)) return;
+        var data = new DataTransfer();
+        data.Add(DataTransferItem.Create(PaneDragFormat, pane.PaneIndex.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+        // Esc, or a drop outside any pane, ends the drag with no effect: only a drop on another pane raises PaneMoveRequested.
+        try { await DragDrop.DoDragDropAsync(e, data, DragDropEffects.Move); }
+        finally { EndPaneDrag(); }
+    }
+
+    /// <summary>Starts dragging pane <paramref name="index"/> (dimmed); false in 1-pane mode or while a drag is already going.</summary>
+    internal bool BeginPaneDrag(int index)
+    {
+        if (!_effectiveLayout.IsMulti || _dragSource is not null || index < 0 || index >= _paneViews.Count) return false;
+        _dragSource = _paneViews[index];
+        SetDragState(index, null);
+        return true;
+    }
+
+    /// <summary>The drag is over (dropped, cancelled with Esc or released outside): every pane looks as before.</summary>
+    internal void EndPaneDrag()
+    {
+        _dragSource = null;
+        SetDragState(null, null);
+    }
+
+    /// <summary>The dragged pane is over pane <paramref name="index"/> (null: over none or itself): frames it; true if a drop there would swap.</summary>
+    internal bool HoverPane(int? index)
+    {
+        if (_dragSource is not { } source || index is not { } i || i == source.PaneIndex || i < 0 || i >= _paneViews.Count)
+        {
+            SetDragState(_dragSource?.PaneIndex, null);
+            return false;
+        }
+        SetDragState(source.PaneIndex, i);
+        return true;
+    }
+
+    /// <summary>The dragged pane is dropped on pane <paramref name="index"/>: the two swap; dropping on itself does nothing.</summary>
+    internal bool DropOnPane(int index)
+    {
+        if (_dragSource is not { } source || index == source.PaneIndex || index < 0 || index >= _paneViews.Count) return false;
+        var from = source.PaneIndex;
+        EndPaneDrag();
+        PaneMoveRequested?.Invoke(from, index);
+        return true;
+    }
+
+    private void OnPaneDragOver(TerminalPaneView pane, DragEventArgs e)
+    {
+        var ok = e.DataTransfer.Contains(PaneDragFormat) && HoverPane(pane.PaneIndex);
+        e.DragEffects = ok ? DragDropEffects.Move : DragDropEffects.None;
+        e.Handled = ok;
+    }
+
+    private void OnPaneDropped(TerminalPaneView pane, DragEventArgs e)
+    {
+        if (!e.DataTransfer.Contains(PaneDragFormat)) return;
+        e.Handled = DropOnPane(pane.PaneIndex);
+    }
+
+    /// <summary>The drag's look: <paramref name="source"/> dimmed, <paramref name="target"/> framed with what the drop does. Both null clears it.</summary>
+    internal void SetDragState(int? source, int? target)
+    {
+        for (var i = 0; i < _paneViews.Count; i++)
+        {
+            _paneViews[i].IsDragSource = i == source;
+            _paneViews[i].ShowDropTarget(i == target && source is { } from && from >= 0 && from < _paneViews.Count
+                ? Loc.Format("terminal.pane.dropHere", PaneLabel(from)) : null);
+        }
+    }
+
+    private string PaneLabel(int index) =>
+        _paneViews[index].Model is { } model && model.Title.Length > 0 ? model.Title : Loc.Get("terminal.pane.empty.pick");
+
+    private IReadOnlyList<(int, string)> MoveTargetsFor(TerminalPaneView pane) =>
+        _paneViews.Where(p => p != pane).Select(p => (p.PaneIndex, Loc.Format("terminal.pane.moveTarget", p.PaneIndex + 1, PaneLabel(p.PaneIndex)))).ToList();
+
     private void ClearPaneViews()
     {
+        _dragSource = null;
         _maximized = false;
         foreach (var pane in _paneViews) pane.Show(null, []);
         _paneViews.Clear();

@@ -24,8 +24,16 @@
               </ToolTip.Tip>
               <local:StatusDotView x:Name="StatusDot" />
             </local:StatusPeekButton>
-            <Border x:Name="TitleColor" Grid.Column="1" Width="4" Height="20" Margin="0,0,6,0" VerticalAlignment="Center"
-                    CornerRadius="{StaticResource RadiusSmall}" Background="{Binding Tab.GroupColorBrush, FallbackValue=Transparent}" />
+            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+              <!-- #616: the pane's drag handle (multi-pane layouts only): drop it on another pane to swap the two. Alt+Left/Right moves it one pane too. -->
+              <Border x:Name="PaneGrip" Classes="grip pane-grip" IsVisible="False" Margin="0,0,2,0" PointerPressed="OnGripPressed" KeyDown="OnGripKeyDown"
+                      ToolTip.Tip="{local:T terminal.pane.grip.tip}" AutomationProperties.Name="{local:T terminal.pane.grip}"
+                      AutomationProperties.HelpText="{local:T terminal.pane.grip.tip}">
+                <Path Data="{StaticResource GripIcon}" />
+              </Border>
+              <Border x:Name="TitleColor" Width="4" Height="20" Margin="0,0,6,0" VerticalAlignment="Center"
+                      CornerRadius="{StaticResource RadiusSmall}" Background="{Binding Tab.GroupColorBrush, FallbackValue=Transparent}" />
+            </StackPanel>
             <ComboBox x:Name="TabSwitch" Grid.Column="2" Classes="pane-tab-switch quiet" Margin="0,0,6,0"
                       PlaceholderText="{local:T terminal.pane.pick}" SelectionChanged="OnSwitch" DropDownOpened="OnTabSwitchOpened"
                       ToolTip.Tip="{local:T terminal.pane.switch.tip}" AutomationProperties.Name="{local:T terminal.switch}">
@@ -127,6 +135,9 @@
                   <Separator x:Name="AgentSeparator" />
                   <!-- #532: temporarily shows this pane alone in the view; Återställ layouten while it does. Multi-pane layouts only. -->
                   <MenuItem x:Name="MaximizeItem" Click="OnMaximize" ToolTip.Placement="Left" />
+                  <!-- #616: Flytta till: swaps this pane with the chosen one (the keyboard path of the drag handle); the entries are built when the menu opens. -->
+                  <MenuItem x:Name="MoveItem" Header="{local:T terminal.pane.move}" ToolTip.Tip="{local:T terminal.pane.move.tip}" ToolTip.Placement="Left"
+                            AutomationProperties.HelpText="{local:T terminal.pane.move.tip}" />
                   <Separator x:Name="MaximizeSeparator" />
                   <!-- #433: Stäng av unticks the tab exactly as its checkbox on the main page does (MainWindow.UntickAsync): same question, same close. -->
                   <MenuItem x:Name="TurnOffItem" Header="{local:T terminal.turnoff}" IsEnabled="{Binding Tab.Enabled, FallbackValue=False}" Click="OnTurnOff"
@@ -218,6 +229,13 @@
                  TextWrapping="Wrap" Margin="8,2,8,4" IsVisible="{Binding HasPasteNotice, FallbackValue=False}" />
     </Grid>
     <Border x:Name="FocusRing" Classes="pane-focus-ring" IsHitTestVisible="False" />
+    <!-- #616: while a pane is dragged, the pane under the pointer shows this frame and label (the drop swaps the two); the dragged pane dims. -->
+    <Border x:Name="DragShade" Classes="pane-drag-shade" IsHitTestVisible="False" IsVisible="False" AutomationProperties.AccessibilityView="Raw" />
+    <Border x:Name="DropOverlay" Classes="pane-drop-overlay" IsHitTestVisible="False" IsVisible="False" AutomationProperties.AccessibilityView="Raw">
+      <Border Classes="pane-drop-label" HorizontalAlignment="Center" VerticalAlignment="Center">
+        <TextBlock x:Name="DropText" Classes="body-small" TextTrimming="CharacterEllipsis" />
+      </Border>
+    </Border>
     </Panel>
   </Border>
 </UserControl>

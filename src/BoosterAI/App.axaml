@@ -36,11 +36,12 @@
         <SolidColorBrush x:Key="FaintBrush" Color="#8A8EA0" />
         <SolidColorBrush x:Key="RowHoverBrush" Color="#14FFFFFF" />
         <!-- The active tab's row (#302, #320): an accent tint, a 1 px inset outline and an 8 px accent bar (the project colour bar covers its first 4 px) on the left edge (no layout shift). -->
-        <SolidColorBrush x:Key="ActiveRowBrush" Color="#337477F5" />
+        <SolidColorBrush x:Key="ActiveRowBrush" Color="#667477F5" />
         <SolidColorBrush x:Key="ActiveRowHoverBrush" Color="#427477F5" />
         <BoxShadows x:Key="ActiveRowOutline">inset 8 0 0 0 #7477F5, inset 0 0 0 1 #B07477F5</BoxShadows>
         <!-- Focused pane in multi-pane terminal view (#399): accent border + inner focus ring, so focus never shifts layout. -->
         <SolidColorBrush x:Key="PaneFocusBorderBrush" Color="#7477F5" />
+        <SolidColorBrush x:Key="PaneDropBrush" Color="#667477F5" />
         <SolidColorBrush x:Key="LinkBrush" Color="#9A9DFF" />
         <SolidColorBrush x:Key="HintShimmerStartBrush" Color="#7FB0FF" />
         <SolidColorBrush x:Key="HintShimmerEndBrush" Color="#C9A2FF" />
@@ -132,6 +133,7 @@
         <SolidColorBrush x:Key="ActiveRowHoverBrush" Color="#325B5FF2" />
         <BoxShadows x:Key="ActiveRowOutline">inset 8 0 0 0 #5B5FF2, inset 0 0 0 1 #B35B5FF2</BoxShadows>
         <SolidColorBrush x:Key="PaneFocusBorderBrush" Color="#5B5FF2" />
+        <SolidColorBrush x:Key="PaneDropBrush" Color="#445B5FF2" />
         <SolidColorBrush x:Key="LinkBrush" Color="#3B3FCF" />
         <SolidColorBrush x:Key="HintShimmerStartBrush" Color="#1E66F5" />
         <SolidColorBrush x:Key="HintShimmerEndBrush" Color="#8839EF" />

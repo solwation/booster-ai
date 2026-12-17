@@ -1547,4 +1547,330 @@ public sealed class TerminalViewLayoutTests : IDisposable
             }
         }
     }
+
+    // #616: the pane drag handle, Flytta till and the swap of two panes.
+
+    private static string?[] PaneNames(MainWindow window) => window.TerminalPaneModels.Select(m => m?.Tab?.Name).ToArray();
+
+    /// <summary>Drags pane <paramref name="from"/> over <paramref name="to"/> and drops it: the view's drag path without the OS's drag loop.</summary>
+    private static bool DragPane(MainWindow window, int from, int to)
+    {
+        var view = window.TerminalViewControl;
+        if (!view.BeginPaneDrag(from)) return false;
+        view.HoverPane(to);
+        var dropped = view.DropOnPane(to);
+        view.EndPaneDrag();
+        Settle(window);
+        return dropped;
+    }
+
+    [Theory]
+    [InlineData(TerminalLayout.Grid2x2Id, 4, 0, 3)]
+    [InlineData(TerminalLayout.Grid2x2Id, 4, 1, 2)]
+    [InlineData(TerminalLayout.SplitHId, 2, 0, 1)]
+    [InlineData(TerminalLayout.SplitVId, 2, 1, 0)]
+    [InlineData(TerminalLayout.Stack4Id, 4, 3, 1)]
+    [InlineData(TerminalLayout.ThreeId, 3, 0, 2)]
+    public void DroppingAPaneOnAnotherSwapsThemKeepingTheSameModelsAndSavesTheOrder(string layout, int panes, int from, int to)
+    {
+        var session = FakeMirrors(("tab1", "atlas"), ("tab2", "boreal"), ("tab3", "cirrus"), ("tab4", "delta"));
+        var r = UiSession.Run(() =>
+        {
+            Loc.Use("sv");
+            var vm = MakeSession(session, runningCount: 4, layout: layout, hidden: true);
+            var window = new MainWindow(vm) { Width = 1600, Height = 960 };
+            window.Show();
+            try
+            {
+                window.OpenTerminalView(vm.Tabs[0]);
+                Settle(window);
+                var view = window.TerminalViewControl;
+                var before = window.TerminalPaneModels.ToArray();
+                var namesBefore = PaneNames(window);
+                var gripShown = view.PaneViews.All(p => p.GripControl.IsVisible);
+                var dropped = DragPane(window, from, to);
+                var after = window.TerminalPaneModels.ToArray();
+                var expected = before.ToArray();
+                (expected[from], expected[to]) = (expected[to], expected[from]);
+                var sameModels = after.Zip(expected).All(p => ReferenceEquals(p.First, p.Second));
+                var paneViewsFollow = view.PaneViews.Select(p => p.Model).Zip(after).All(p => ReferenceEquals(p.First, p.Second));
+                var disposed = after.Any(m => m is null);
+                var saved = ConfigStore.Load().TerminalPaneTabs.ToArray();
+                var expectedIds = expected.Select(m => m?.Tab?.Id ?? "").ToArray();
+                return (gripShown, dropped, sameModels, paneViewsFollow, namesBefore, PaneNames(window), saved, expectedIds, view.FocusedPaneIndex, view.PaneViews.Any(p => p.IsDropTargetShown || p.IsDragSource));
+            }
+            finally { window.Close(); }
+        });
+
+        Assert.True(r.gripShown);
+        Assert.True(r.dropped);
+        Assert.True(r.sameModels);
+        Assert.True(r.paneViewsFollow);
+        Assert.Equal(panes, r.Item5.Length);
+        Assert.Equal(r.Item5.Length, r.Item6.Length);
+        Assert.Equal(r.Item8, r.saved.Take(panes).ToArray());
+        Assert.Equal(to, r.Item9);
+        Assert.False(r.Item10);
+    }
+
+    [Fact]
+    public void ASwapKeepsTheTabsRunningWithoutAnyRestartOrSizeReleaseAndOnePaneViewPerModel()
+    {
+        var session = FakeMirrors(("tab1", "atlas"), ("tab2", "boreal"));
+        var r = UiSession.Run(() =>
+        {
+            Loc.Use("sv");
+            var vm = MakeSession(session, runningCount: 2, layout: TerminalLayout.SplitHId, hidden: true);
+            var window = new MainWindow(vm) { Width = 1440, Height = 820 };
+            window.Show();
+            try
+            {
+                window.OpenTerminalView(vm.Tabs[0]);
+                Settle(window);
+                Drain(session, "tab1", 60);
+                Drain(session, "tab2", 60);
+                var states = vm.Tabs.Take(2).Select(t => t.IsRunning).ToArray();
+                DragPane(window, 0, 1);
+                var log1 = Drain(session, "tab1", 100);
+                var log2 = Drain(session, "tab2", 100);
+                var stillRunning = vm.Tabs.Take(2).Select(t => t.IsRunning).SequenceEqual(states);
+                var models = window.TerminalPaneModels;
+                // Each model shows in exactly one pane; the focused model (what receives typing) is the one now in the target pane.
+                return (stillRunning, log1, log2, models.Select(m => m?.Tab?.Name).ToArray(), window.TerminalModel?.Tab?.Name, window.TerminalViewControl.PaneViews.Select(p => p.Model).Distinct().Count());
+            }
+            finally { window.Close(); }
+        });
+
+        Assert.True(r.stillRunning);
+        // Only a pane that went away releases its size; a swap sends no restart and no release.
+        Assert.DoesNotContain(r.log1, l => l.Contains("size release") || l.Contains("restart"));
+        Assert.DoesNotContain(r.log2, l => l.Contains("size release") || l.Contains("restart"));
+        Assert.Equal(new string?[] { "Boreal", "Atlas" }, r.Item4);
+        Assert.Equal("Atlas", r.Item5);
+        Assert.Equal(2, r.Item6);
+    }
+
+    [Fact]
+    public void ADraggedPaneMovesToAnEmptyPaneAndAnEmptyPaneCanBeTheDraggedOne()
+    {
+        var session = FakeMirrors(("tab1", "atlas"), ("tab2", "boreal"));
+        var r = UiSession.Run(() =>
+        {
+            Loc.Use("sv");
+            var vm = MakeSession(session, runningCount: 2, layout: TerminalLayout.Grid2x2Id, hidden: true);
+            var window = new MainWindow(vm) { Width = 1500, Height = 960 };
+            window.Show();
+            try
+            {
+                window.OpenTerminalView(vm.Tabs[0]);
+                Settle(window);
+                var initial = PaneNames(window);
+                DragPane(window, 0, 3); // a tab onto an empty pane
+                var afterTabToEmpty = PaneNames(window);
+                var emptyShown = window.TerminalViewControl.PaneViews[0].FindControl<StackPanel>("EmptyState")!.IsVisible;
+                var savedA = ConfigStore.Load().TerminalPaneTabs.ToArray();
+                DragPane(window, 2, 1); // an empty pane onto Boreal
+                var afterEmptyOnTab = PaneNames(window);
+                var savedB = ConfigStore.Load().TerminalPaneTabs.ToArray();
+                var droppedOnSelf = DragPane(window, 1, 1);
+                return (initial, afterTabToEmpty, emptyShown, savedA, afterEmptyOnTab, savedB, droppedOnSelf, PaneNames(window), vm.Tabs.Take(2).All(t => t.IsRunning), ids: vm.Tabs.Select(t => t.Id).ToArray());
+            }
+            finally { window.Close(); }
+        });
+
+        Assert.Equal(new string?[] { "Atlas", "Boreal", null, null }, r.initial);
+        Assert.Equal(new string?[] { null, "Boreal", null, "Atlas" }, r.afterTabToEmpty);
+        Assert.True(r.emptyShown);
+        Assert.Equal(r.ids[1], r.savedA[1]);
+        Assert.Equal(r.ids[0], r.savedA[3]);
+        Assert.NotEqual(r.ids[0], r.savedA[0]);
+        Assert.Equal(new string?[] { null, null, "Boreal", "Atlas" }, r.afterEmptyOnTab);
+        Assert.False(r.droppedOnSelf);
+        Assert.Equal(r.afterEmptyOnTab, r.Item8);
+        Assert.True(r.Item9);
+    }
+
+    [Fact]
+    public void ASwappedOrderSurvivesRestartAndALayoutSwitchBackAndForth()
+    {
+        var session = FakeMirrors(("tab1", "atlas"), ("tab2", "boreal"), ("tab3", "cirrus"), ("tab4", "delta"));
+        var r = UiSession.Run(() =>
+        {
+            Loc.Use("sv");
+            var cfg = new AppConfig
+            {
+                ShowWsl = true,
+                TerminalLayout = TerminalLayout.Grid2x2Id,
+                Notifications = false,
+                Tabs = new List<TabConfig>(new[] { "Atlas", "Boreal", "Cirrus", "Delta" }.Select(n => new TabConfig { Id = "q-" + n.ToLowerInvariant(), Name = n, Directory = "/srv/" + n.ToLowerInvariant(), Llm = "claude", Enabled = true })),
+            };
+            ConfigStore.Save(cfg);
+            var vm = new MainViewModel(ConfigStore.Load());
+            vm.ShowNotification = (_, _, _) => { };
+            MarkRunning(vm, session, vm.Tabs.ToArray());
+            var window = new MainWindow(vm) { Width = 1500, Height = 960 };
+            window.Show();
+            string?[] afterSwitch, backAgain;
+            try
+            {
+                window.OpenTerminalView(vm.Tabs[0]);
+                Settle(window);
+                DragPane(window, 0, 3); // [Delta, Boreal, Cirrus, Atlas]
+                DragPane(window, 1, 2); // [Delta, Cirrus, Boreal, Atlas]
+                window.SetTerminalLayout(TerminalLayout.Grid3x2Id);
+                Settle(window);
+                afterSwitch = PaneNames(window);
+                window.SetTerminalLayout(TerminalLayout.Grid2x2Id);
+                Settle(window);
+                backAgain = PaneNames(window);
+            }
+            finally { window.Close(); }
+            var saved = ConfigStore.Load().TerminalPaneTabs.ToArray();
+
+            var vm2 = new MainViewModel(ConfigStore.Load());
+            vm2.ShowNotification = (_, _, _) => { };
+            MarkRunning(vm2, session, vm2.Tabs.ToArray());
+            var window2 = new MainWindow(vm2) { Width = 1500, Height = 960 };
+            window2.Show();
+            try
+            {
+                window2.OpenTerminalView(vm2.Tabs[0]);
+                Settle(window2);
+                return (afterSwitch, backAgain, saved, PaneNames(window2));
+            }
+            finally { window2.Close(); }
+        });
+
+        // Picking another layout keeps the swapped order (the view may adapt it to the window, here back to the 4 slots that fit).
+        Assert.Equal(new string?[] { "Delta", "Cirrus", "Boreal", "Atlas" }, r.afterSwitch.Take(4).ToArray());
+        Assert.Equal(new string?[] { "Delta", "Cirrus", "Boreal", "Atlas" }, r.backAgain);
+        Assert.Equal(["q-delta", "q-cirrus", "q-boreal", "q-atlas"], r.saved);
+        Assert.Equal(new string?[] { "Delta", "Cirrus", "Boreal", "Atlas" }, r.Item4);
+    }
+
+    [Fact]
+    public void FlyttaTillInThePaneMenuAndAltArrowsOnTheHandleSwapPanesFromTheKeyboard()
+    {
+        var session = FakeMirrors(("tab1", "atlas"), ("tab2", "boreal"), ("tab3", "cirrus"));
+        var r = UiSession.Run(() =>
+        {
+            Loc.Use("sv");
+            var vm = MakeSession(session, runningCount: 3, layout: TerminalLayout.Grid2x2Id, hidden: true);
+            var window = new MainWindow(vm) { Width = 1500, Height = 960 };
+            window.Show();
+            try
+            {
+                window.OpenTerminalView(vm.Tabs[0]);
+                Settle(window);
+                var view = window.TerminalViewControl;
+                var pane = view.PaneViews[0];
+                var flyout = (MenuFlyout)pane.FindControl<Button>("MoreButton")!.Flyout!;
+                pane.OpenMoreMenu();
+                Settle(window);
+                var move = pane.MoveMenuItem;
+                var header = move.Header as string;
+                var entries = move.Items.OfType<MenuItem>().Select(i => i.Header as string).ToArray();
+                move.Items.OfType<MenuItem>().First(i => (i.Header as string)!.Contains("Cirrus")).RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(MenuItem.ClickEvent));
+                Settle(window);
+                var afterMenu = PaneNames(window);
+                flyout.Hide();
+                // Alt+Right on the moved pane's handle moves it one pane on; at the edge nothing happens.
+                var grip = view.PaneViews[2].GripControl;
+                grip.Focus();
+                window.KeyPress(Key.Right, RawInputModifiers.Alt, PhysicalKey.ArrowRight, null);
+                Settle(window);
+                var afterKey = PaneNames(window);
+                view.PaneViews[3].GripControl.Focus();
+                window.KeyPress(Key.Right, RawInputModifiers.Alt, PhysicalKey.ArrowRight, null);
+                Settle(window);
+                return (header, entries, afterMenu, afterKey, PaneNames(window), move.IsVisible);
+            }
+            finally { window.Close(); }
+        });
+
+        Assert.Equal("Flytta till", r.header);
+        Assert.Equal(3, r.entries.Length);
+        Assert.Contains("Ruta 2: Boreal", r.entries);
+        Assert.Contains("Ruta 3: Cirrus", r.entries);
+        Assert.Equal(new string?[] { "Cirrus", "Boreal", "Atlas", null }, r.afterMenu);
+        Assert.Equal(new string?[] { "Cirrus", "Boreal", null, "Atlas" }, r.afterKey);
+        Assert.Equal(r.afterKey, r.Item5);
+    }
+
+    [Fact]
+    public void CancellingADragLeavesTheOrderAndEveryPaneUntouchedAndTheTargetIsHighlightedWhileDragging()
+    {
+        var session = FakeMirrors(("tab1", "atlas"), ("tab2", "boreal"), ("tab3", "cirrus"), ("tab4", "delta"));
+        var r = UiSession.Run(() =>
+        {
+            Loc.Use("sv");
+            var vm = MakeSession(session, runningCount: 4, layout: TerminalLayout.Grid2x2Id, hidden: true);
+            var window = new MainWindow(vm) { Width = 1500, Height = 960 };
+            window.Show();
+            try
+            {
+                window.OpenTerminalView(vm.Tabs[0]);
+                Settle(window);
+                var view = window.TerminalViewControl;
+                var before = PaneNames(window);
+                var savedBefore = ConfigStore.Load().TerminalPaneTabs.ToArray();
+                Assert.True(view.BeginPaneDrag(0));
+                var secondDrag = view.BeginPaneDrag(1);
+                var overOther = view.HoverPane(2);
+                var shown = view.PaneViews.Select(p => p.IsDropTargetShown).ToArray();
+                var sources = view.PaneViews.Select(p => p.IsDragSource).ToArray();
+                var overSelf = view.HoverPane(0);
+                var shownOnSelf = view.PaneViews.Any(p => p.IsDropTargetShown);
+                view.HoverPane(1);
+                var droppedAfterLeaving = false;
+                view.HoverPane(null); // the pointer left every pane: a drop there does nothing
+                // Esc / a drop outside ends the drag without a drop.
+                view.EndPaneDrag();
+                droppedAfterLeaving = view.DropOnPane(1);
+                Settle(window);
+                return (before, secondDrag, overOther, shown, sources, overSelf, shownOnSelf, droppedAfterLeaving, PaneNames(window), ConfigStore.Load().TerminalPaneTabs.ToArray(), savedBefore,
+                    view.PaneViews.Any(p => p.IsDropTargetShown || p.IsDragSource), window.TerminalPaneModels.All(m => m is not null));
+            }
+            finally { window.Close(); }
+        });
+
+        Assert.False(r.secondDrag);
+        Assert.True(r.overOther);
+        Assert.Equal([false, false, true, false], r.shown);
+        Assert.Equal([true, false, false, false], r.sources);
+        Assert.False(r.overSelf);
+        Assert.False(r.shownOnSelf);
+        Assert.False(r.droppedAfterLeaving);
+        Assert.Equal(r.before, r.Item9);
+        Assert.Equal(r.savedBefore, r.Item10);
+        Assert.False(r.Item12);
+        Assert.True(r.Item13);
+    }
+
+    [Fact]
+    public void TheHandleAndFlyttaTillExistOnlyInMultiPaneLayouts()
+    {
+        var session = FakeMirrors(("tab1", "atlas"), ("tab2", "boreal"));
+        var r = UiSession.Run(() =>
+        {
+            Loc.Use("sv");
+            var vm = MakeSession(session, runningCount: 2, layout: TerminalLayout.SingleId, hidden: true);
+            var window = new MainWindow(vm) { Width = 1440, Height = 820 };
+            window.Show();
+            try
+            {
+                window.OpenTerminalView(vm.Tabs[0]);
+                Settle(window);
+                var view = window.TerminalViewControl;
+                var single = (view.PaneViews[0].GripControl.IsVisible, view.PaneViews[0].MoveMenuItem.IsVisible, view.BeginPaneDrag(0), window.SwapPanes(0, 1));
+                return single;
+            }
+            finally { window.Close(); }
+        });
+
+        Assert.False(r.Item1);
+        Assert.False(r.Item2);
+        Assert.False(r.Item3);
+        Assert.False(r.Item4);
+    }
 }
