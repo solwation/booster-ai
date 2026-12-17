@@ -31,7 +31,7 @@ public sealed class UpdateProgressTests : IDisposable
         Directory.Delete(_root, recursive: true);
     }
 
-    private static readonly string Rid = UpdateLogic.RuntimeId(OperatingSystem.IsWindows(), RuntimeInformation.OSArchitecture) ?? "linux-x64";
+    private static readonly string Rid = OperatingSystem.IsWindows() ? "win-x64" : "linux-x64"; // UpdateViewModel.Platform is x64 in tests (#618)
     private static readonly AppVersion Next = new(9, 1, 0, "");
 
     private static ReleaseInfo Release(string archiveName = "BoosterAI-9.1.0-linux-x64.tar.gz") => new("v9.1.0", Next, false, UpdateLogic.ReleasesPage,

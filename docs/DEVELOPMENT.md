@@ -22,6 +22,7 @@ Open a new PowerShell window after installation so it picks up the user PATH. Th
 
 ```sh
 tools/publish.sh    # dist/win-x64/BoosterAI.exe and dist/linux-x64/BoosterAI
+tools/publish.sh osx-arm64 osx-x64    # dist/osx-*/BoosterAI, cross-published from Linux (#618)
 ```
 
 Normal delivery publishes a verified release and uses the app's automatic update; a manual installation is not required after every change. Install a local build only when explicitly requested or needed to verify installation/update changes, using `tools/install-linux.sh` or `tools\install-windows.ps1` from the checkout. The Windows installer stops only installed copies, replaces the executable and starts one new installed copy with `--background` and hidden process startup. A manual installation must leave that app running, with no focus change and its saved zoom restored. If a portable copy already owns the single-instance guard, a clean secondary exit acknowledges it without failing installation; the installer reports that the existing copy must be restarted to use the new version. `-NoStart` is only for packaging/test automation, never a normal user delivery.
@@ -56,7 +57,7 @@ The update tests (`tests/BoosterAI.Tests/UpdateTests.cs`) run the real bash help
 
 ## Icon
 
-The app icon is drawn in `assets/boosterai.svg` (with a bolt-only variant for 16–24 px in `assets/boosterai-small.svg`, also rendered to `assets/boosterai-small.png` for in-app images of 32 px or less such as the setup guide's header). After editing either, regenerate the PNG and the multi-size ICO:
+The app icon is drawn in `assets/boosterai.svg` (with a bolt-only variant for 16–24 px in `assets/boosterai-small.svg`, also rendered to `assets/boosterai-small.png` for in-app images of 32 px or less such as the setup guide's header). After editing either, regenerate the PNG, the multi-size ICO and the macOS `assets/boosterai.icns` (PNG entries from 16 to 1024 px, used by `BoosterAI.app`):
 
 ```sh
 dotnet run --project tools/IconRender
@@ -64,7 +65,19 @@ dotnet run --project tools/IconRender
 
 ## Releases
 
-Pushing a tag `vX.Y.Z` runs `.github/workflows/release.yml`: the [Windows tests](#build-from-source) on `windows-latest`, `dotnet test` and `tools/publish.sh` on Linux, then (when [code signing](#code-signing) is enabled) Authenticode signing of the Windows files on a Windows runner, then `SKIP_PUBLISH=1 tools/package.sh` (win-x64 setup exe and zip, linux-x64 tar.gz, `SHA256SUMS` of the final, signed files), then a GitHub Release with generated notes (a tag with a `-suffix` becomes a pre-release). The tag sets the version; the `<Version>` in `BoosterAI.csproj` is only the default for local builds, so bump it afterwards. Try it locally with `tools/package.sh v0.0.0-test` (output in `dist/release/`).
+Pushing a tag `vX.Y.Z` runs `.github/workflows/release.yml`: the [Windows tests](#build-from-source) on `windows-latest`, the macOS tests (`.github/workflows/macos-tests.yml` on `macos-latest`: the suite, then `--dry-run` and screenshots of the osx-arm64 build cross-published from Linux), `dotnet test` and `tools/publish.sh` on Linux, then (when [code signing](#code-signing) is enabled) Authenticode signing of the Windows files on a Windows runner, then `SKIP_PUBLISH=1 tools/package.sh` (win-x64 setup exe and zip, linux-x64 tar.gz, the unsigned [macOS preview](#macos-preview-unsigned) zips, `SHA256SUMS` of the final, signed files), then a GitHub Release with generated notes (a tag with a `-suffix` becomes a pre-release). The tag sets the version; the `<Version>` in `BoosterAI.csproj` is only the default for local builds, so bump it afterwards. Try it locally with `tools/package.sh v0.0.0-test` (output in `dist/release/`).
+
+### macOS preview (unsigned)
+
+Each release has `BoosterAI-<version>-osx-arm64.zip` (Apple Silicon) and `BoosterAI-<version>-osx-x64.zip` (Intel Macs), each holding `BoosterAI.app` (#618). `tools/package.sh` builds the bundle on Linux: the single-file executable in `Contents/MacOS` (the .NET SDK gives it the ad-hoc signature that Apple Silicon requires), `Contents/Info.plist` from `tools/macos/Info.plist` and the icon `assets/boosterai.icns`. The app is not signed with a Developer ID or notarized yet; that will come behind a CI flag like `SIGNING_ENABLED` once an Apple Developer account is available.
+
+Install it:
+
+1. Download the zip for your Mac from the [latest release](https://github.com/solwation/booster-ai/releases/latest), open it and move `BoosterAI.app` to *Applications*.
+2. The first time, Control-click (or right-click) `BoosterAI.app` and choose **Open**, then **Open** again. On macOS 15 and later, open it once, then go to **System Settings → Privacy & Security**, scroll to *Security* and choose **Open Anyway** for BoosterAI.
+3. If macOS says the app "is damaged" (the download's quarantine flag on an unsigned app), remove the flag once: `xattr -dr com.apple.quarantine /Applications/BoosterAI.app`.
+
+What the preview does on macOS: projects, settings, status and usage work as on Linux; each tab opens in its own Terminal window (an executable `.command` file run with `open -a Terminal`). Not yet on macOS: hidden tabs and the embedded terminal, voice input (hidden), the WSL features (hidden, as on Linux), notifications and sounds, and self-update: the update bar names the new zip and links to the release; replace `BoosterAI.app` with the new one. Uninstall by moving `BoosterAI.app` to the Trash; settings stay in `~/.config/BoosterAI`.
 
 ### Release page
 

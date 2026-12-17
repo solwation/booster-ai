@@ -176,7 +176,7 @@ public sealed partial class MainViewModel
     private Task? _voiceWarmupCleanup;
     internal Task StartVoiceWarmupAsync()
     {
-        if (_voicePreparationStopped) return Task.CompletedTask;
+        if (_voicePreparationStopped || !PlatformSupport.Voice) return Task.CompletedTask;
         if (_voiceWarmupRuntime is null)
         {
             _voiceWarmupRuntime = VoiceServices.Runtime;

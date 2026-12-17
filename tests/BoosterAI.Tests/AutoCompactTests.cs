@@ -139,7 +139,7 @@ public class AutoCompactTests
     [InlineData(true, true)]
     public async Task ClaudeProbesInstalledHelpAndWarnsAboutEnvironment(bool supported, bool overridden)
     {
-        if (OperatingSystem.IsWindows()) return;
+        if (!OperatingSystem.IsLinux()) return;
         var dir = Path.Combine(Path.GetTempPath(), "booster-compact-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(dir);
         try
@@ -265,7 +265,7 @@ public class AutoCompactTests
     [LinuxFact]
     public async Task MetadataProbeProjectsOnlyContextFieldsAndIgnoresLoginBanners()
     {
-        if (OperatingSystem.IsWindows()) return;
+        if (!OperatingSystem.IsLinux()) return;
         var dir = Directory.CreateTempSubdirectory("booster-compact-metadata-").FullName;
         using var process = new Process { StartInfo = new ProcessStartInfo("bash")
         { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false } };

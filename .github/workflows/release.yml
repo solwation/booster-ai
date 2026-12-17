@@ -12,6 +12,10 @@ jobs:
   windows-test:
     uses: ./.github/workflows/windows-tests.yml
 
+  # The test suite and a smoke test of the cross-published app on macOS (#618).
+  macos-test:
+    uses: ./.github/workflows/macos-tests.yml
+
   build:
     runs-on: ubuntu-latest
     steps:
@@ -27,9 +31,9 @@ jobs:
         run: python3 tools/release-page.py check "$GITHUB_REF_NAME"
       - name: Test
         run: dotnet test tests/BoosterAI.Tests -c Release
-      - name: Publish binaries (win-x64 cross-published from Linux, linux-x64)
+      - name: Publish binaries (win-x64 and osx-arm64/osx-x64 cross-published from Linux, linux-x64)
         run: |
-          VERSION="${GITHUB_REF_NAME#v}" tools/publish.sh win-x64 linux-x64
+          VERSION="${GITHUB_REF_NAME#v}" tools/publish.sh win-x64 linux-x64 osx-arm64 osx-x64
           cp tools/install-windows.ps1 dist/win-x64/
           mv release-notes.md dist/
       - uses: actions/upload-artifact@v7
@@ -39,6 +43,8 @@ jobs:
             dist/win-x64/BoosterAI.exe
             dist/win-x64/install-windows.ps1
             dist/linux-x64/BoosterAI
+            dist/osx-arm64/BoosterAI
+            dist/osx-x64/BoosterAI
             dist/release-notes.md
           if-no-files-found: error
 
@@ -105,8 +111,8 @@ jobs:
           if-no-files-found: error
 
   release:
-    needs: [windows-test, build, sign]
-    if: always() && needs.windows-test.result == 'success' && needs.build.result == 'success' && (needs.sign.result == 'success' || needs.sign.result == 'skipped')
+    needs: [windows-test, macos-test, build, sign]
+    if: always() && needs.windows-test.result == 'success' && needs.macos-test.result == 'success' && needs.build.result == 'success' && (needs.sign.result == 'success' || needs.sign.result == 'skipped')
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -122,7 +128,7 @@ jobs:
         with:
           name: signed-windows
           path: dist/win-x64
-      - name: Package (zip, tar.gz, SHA256SUMS of the final files)
+      - name: Package (zip, tar.gz, macOS .app zips, SHA256SUMS of the final files)
         run: SKIP_PUBLISH=1 tools/package.sh "$GITHUB_REF_NAME"
       - name: Publish release
         env:

@@ -258,7 +258,7 @@ public sealed class OrkesterHandoverTests : IDisposable
     [LinuxFact]
     public void GeneratedScriptsPassBashSyntaxCheckAndDeliverExactArgumentsInBash()
     {
-        if (OperatingSystem.IsWindows()) return;
+        if (!OperatingSystem.IsLinux()) return;
         var project = Path.Combine(_root, "proj");
         Directory.CreateDirectory(project);
         var track = Track(_root, "tab1");

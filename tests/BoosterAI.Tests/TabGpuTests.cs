@@ -177,7 +177,7 @@ public sealed class TabGpuTests : IDisposable
     [LinuxFact(LinuxOnly.FileSystem)]
     public void DrmScanReadsTheTabsDescriptorsOnly()
     {
-        if (OperatingSystem.IsWindows()) return; // symbolic links to device paths need a Linux file system
+        if (!OperatingSystem.IsLinux()) return; // symbolic links to device paths need a Linux file system
         Proc(10, null, ("0", "/dev/pts/3", null));
         Proc(11, null, ("0", "/dev/null", null), ("5", "/dev/dri/renderD128", "drm-pdev:\t0000:01:00.0\ndrm-client-id:\t4\ndrm-engine-gfx:\t1000000000 ns\n"),
             ("6", "/dev/dri/renderD128", "drm-pdev:\t0000:01:00.0\ndrm-client-id:\t4\ndrm-engine-gfx:\t1000000000 ns\n"));

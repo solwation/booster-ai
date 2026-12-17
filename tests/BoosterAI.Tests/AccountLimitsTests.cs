@@ -47,7 +47,7 @@ public class AccountLimitsTests
     [LinuxFact]
     public async Task CodexReadsTheLastTokenCountOfTheNewestRolloutAndProjectsOnlyLimits()
     {
-        if (OperatingSystem.IsWindows()) return;
+        if (!OperatingSystem.IsLinux()) return;
         var root = Temp("codex");
         try
         {
@@ -103,7 +103,7 @@ public class AccountLimitsTests
     {
         // #469: Codex 0.17x logs the plan's own bucket ("codex") on every turn, then often ends a session with another bucket
         // ("premium", both windows null, a reached type); reading that last event made every start show "Plangräns: Okänd".
-        if (OperatingSystem.IsWindows()) return;
+        if (!OperatingSystem.IsLinux()) return;
         var root = Temp("codex-bucket");
         try
         {
@@ -305,7 +305,7 @@ public class AccountLimitsTests
     [LinuxFact]
     public async Task ClaudeReadsOnlyTheSnapshotFieldsFromTheAccountDirectory()
     {
-        if (OperatingSystem.IsWindows()) return;
+        if (!OperatingSystem.IsLinux()) return;
         var root = Temp("claude");
         try
         {
@@ -347,7 +347,7 @@ public class AccountLimitsTests
     [LinuxFact]
     public async Task TheStatusLineSavesTheLimitsAndChainsToTheUsersOwnStatusLine()
     {
-        if (OperatingSystem.IsWindows()) return;
+        if (!OperatingSystem.IsLinux()) return;
         var root = Temp("statusline");
         try
         {
@@ -421,7 +421,7 @@ public class AccountLimitsTests
     [LinuxFact]
     public async Task TheStatusLineSavesTheSpendLimitAndTheReaderReadsIt()
     {
-        if (OperatingSystem.IsWindows()) return;
+        if (!OperatingSystem.IsLinux()) return;
         var root = Temp("spend");
         try
         {
@@ -484,7 +484,7 @@ public class AccountLimitsTests
     [LinuxFact]
     public async Task WithoutPython3TheTabUsesTheSettingsWithoutTheStatusLine()
     {
-        if (OperatingSystem.IsWindows()) return;
+        if (!OperatingSystem.IsLinux()) return;
         foreach (var python in new[] { true, false })
         {
             var root = Temp("nopython");
@@ -967,7 +967,7 @@ public class AccountLimitsTests
     [LinuxFact]
     public async Task AgyStatusLineSavesQuotaBucketsAndChainsOwnStatusLine()
     {
-        if (OperatingSystem.IsWindows()) return;
+        if (!OperatingSystem.IsLinux()) return;
         var root = Temp("agy-statusline");
         try
         {
@@ -1051,7 +1051,7 @@ public class AccountLimitsTests
             var once = Launcher.TabScript(new TabConfig { Name = "Cirrus", Directory = "~", Llm = "agy", Orkester = true, NonInteractive = true }, null, track);
             Assert.DoesNotContain("--settings", once);
 
-            if (OperatingSystem.IsWindows()) return;
+            if (!OperatingSystem.IsLinux()) return;
             // Without python3, tab-lib.sh replaces tabN.agy.json with empty plain settings.
             var bin = Path.Combine(root, "bin");
             Directory.CreateDirectory(bin);
@@ -1362,7 +1362,7 @@ public class AccountLimitsTests
     [LinuxFact]
     public async Task ReaderKeepsANullWindowNullAndAnUnreadableOneAnObject()
     {
-        if (OperatingSystem.IsWindows()) return; // the reader runs in WSL bash; Windows temp paths do not reach it
+        if (!OperatingSystem.IsLinux()) return; // the reader runs in WSL bash; Windows temp paths do not reach it
         var root = Path.Combine(Path.GetTempPath(), "bai-231-" + Guid.NewGuid().ToString("N"));
         var dir = Path.Combine(root, "sessions", "2026", "11", "25");
         Directory.CreateDirectory(dir);
@@ -1489,7 +1489,7 @@ public class AccountLimitsTests
     [LinuxFact]
     public async Task BatchedReaderReadsEveryAccountInOneProcessAndSkipsUnchangedCodexRollouts()
     {
-        if (OperatingSystem.IsWindows()) return;
+        if (!OperatingSystem.IsLinux()) return;
         var root = Temp("many");
         try
         {

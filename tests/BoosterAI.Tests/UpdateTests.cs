@@ -179,7 +179,7 @@ public class UpdateTests
     [InlineData("", false)]
     public void OnlyTheInstalledLinuxCopyUpdatesItself(string path, bool expected)
     {
-        if (OperatingSystem.IsWindows()) return;
+        if (!OperatingSystem.IsLinux()) return;
         Assert.Equal(expected, UpdateLogic.IsInstalledCopy(path, false, "/unused", "/home/u"));
     }
 
@@ -301,7 +301,7 @@ public class UpdateTests
     [LinuxFact]
     public void LinuxHelperSwapsAfterTheProcessExits()
     {
-        if (OperatingSystem.IsWindows()) return;
+        if (!OperatingSystem.IsLinux()) return;
         var dir = TempDir();
         var target = Path.Combine(dir, "Booster AI's bin");
         var staged = target + ".new";
@@ -397,7 +397,7 @@ public class UpdateTests
     public async Task EndToEndLinuxUpdateFromGitHub()
     {
         var scratch = Environment.GetEnvironmentVariable("BOOSTERAI_UPDATE_E2E");
-        if (string.IsNullOrEmpty(scratch) || OperatingSystem.IsWindows()) return;
+        if (string.IsNullOrEmpty(scratch) || !OperatingSystem.IsLinux()) return;
         var client = new UpdateClient(UpdateClient.CreateHttp());
         var latest = await client.LatestAsync();
         Assert.NotNull(latest);

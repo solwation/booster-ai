@@ -68,7 +68,7 @@ public class AgyQuotaReaderTests
         Assert.Equal(QuotaReadStatus.Unavailable, AgyQuotaReader.Parse(Report(""), Now).RefreshStatus);
     }
 
-    [Theory]
+    [LinuxTheory]
     [InlineData("1.5.30", false)]
     [InlineData("unknown", false)]
     [InlineData("2.0.0", false)]
@@ -76,7 +76,7 @@ public class AgyQuotaReaderTests
     [InlineData("1.6.0", true)]
     public void UnsupportedVersionsNeverReceiveAUsageArgument(string version, bool supported)
     {
-        if (OperatingSystem.IsWindows()) return;
+        if (!OperatingSystem.IsLinux()) return;
         var dir = Path.Combine(Path.GetTempPath(), "booster-agy-test-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(dir);
         Process? process = null;

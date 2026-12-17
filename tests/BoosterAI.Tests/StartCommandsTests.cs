@@ -105,7 +105,7 @@ public class StartCommandsTests
     [LinuxFact]
     public void ScriptFindsTheFilesOfEachAgent()
     {
-        if (OperatingSystem.IsWindows()) return;
+        if (!OperatingSystem.IsLinux()) return;
         var root = Path.Combine(Path.GetTempPath(), "bs-cmds-" + Guid.NewGuid().ToString("N"));
         try
         {

@@ -676,6 +676,7 @@ fi
     internal static void OpenRealTerminal(TerminalRequest r)
     {
         if (OperatingSystem.IsWindows()) LaunchWindowsTerminal(r.Tabs, r.Config.WslDistro, r.Prompt, r.Tracks, r.Window, r.Config.ZoomPercent, r.Resume, r.Hidden);
+        else if (OperatingSystem.IsMacOS()) LaunchMac(r.Tabs, r.Prompt, r.Tracks, r.Resume);
         else LaunchLinux(r.Tabs, r.Config.LinuxTerminal, r.Prompt, r.Tracks, r.Config.ZoomPercent, r.Resume, r.Window != "new", r.Hidden);
     }
 
@@ -1063,6 +1064,48 @@ fi
         }
         // The new instance reads the setting while it handles the first call; a single call is not waited for that long.
         if (restore is not null) Thread.Sleep(1000);
+    }
+
+    /// <summary>One macOS tab (#618): the .command file to write and the call that opens it in Terminal.</summary>
+    public sealed record MacTab(string File, string Content, TermCall Open);
+
+    /// <summary>
+    /// The macOS preview's tabs (#618): each tab's script goes into an executable .command file, which
+    /// <c>open -a Terminal</c> opens in a new Terminal window (Terminal has no command-line option for a command or a
+    /// title). The file runs the same <c>bash -lic</c> tab script as Linux, in the tab's session directory when it has
+    /// one, else in <paramref name="fallbackDir"/>. Used by Start and --dry-run.
+    /// </summary>
+    public static List<MacTab> MacCommands(IReadOnlyList<TabConfig> tabs, string? prompt, IReadOnlyList<TabTrack?> tracks,
+        string fallbackDir, bool resume = false)
+    {
+        var result = new List<MacTab>();
+        for (var i = 0; i < tabs.Count; i++)
+        {
+            var dir = tracks[i]?.Dir ?? fallbackDir;
+            var name = (tracks[i]?.Id ?? "tab" + (i + 1)) + "-" + Guid.NewGuid().ToString("N")[..8] + ".command";
+            var file = Path.Combine(dir, name);
+            var content = "#!/bin/bash\n# " + tabs[i].Name.Replace('\n', ' ').Replace('\r', ' ') + " (BoosterAI)\nrm -f -- " + Quote(file)
+                + "\nexec bash -lic " + Quote(TabScript(tabs[i], prompt, tracks[i], resume)) + "\n";
+            result.Add(new MacTab(file, content, new TermCall("open", ["-a", "Terminal", file])));
+        }
+        return result;
+    }
+
+    private static void LaunchMac(IReadOnlyList<TabConfig> tabs, string? prompt, IReadOnlyList<TabTrack?> tracks, bool resume)
+    {
+        var fallback = Path.Combine(Path.GetTempPath(), "BoosterAI-tabs");
+        foreach (var tab in MacCommands(tabs, prompt, tracks, fallback, resume))
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(tab.File)!);
+            File.WriteAllText(tab.File, tab.Content);
+            if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(tab.File, (UnixFileMode)0b111_000_000);
+            var psi = new ProcessStartInfo(tab.Open.Exe) { UseShellExecute = false };
+            foreach (var a in tab.Open.Args) psi.ArgumentList.Add(a);
+            using var proc = Process.Start(psi) ?? throw new InvalidOperationException(Loc.Format("err.processFailed", tab.Open.Exe));
+            // Terminal opens the windows in the order it gets the files; open returns once it has handed one over.
+            if (!proc.WaitForExit(10000)) throw new InvalidOperationException(Loc.Format("err.terminalTimeout", tab.Open.Exe));
+            if (proc.ExitCode != 0) throw new InvalidOperationException(Loc.Format("err.tabFailed", tab.Open.Exe, proc.ExitCode));
+        }
     }
 
     /// <summary>

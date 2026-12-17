@@ -139,7 +139,7 @@ public class WslMemoryUsageTests
     [LinuxFact(LinuxOnly.Behaviour)]
     public void NativeLinuxDoesNotTryToReadOrStartWsl()
     {
-        if (OperatingSystem.IsWindows()) return;
+        if (!OperatingSystem.IsLinux()) return;
         Assert.Equal(WslMemoryState.Unavailable, WslMemorySource.Read().State);
     }
 }

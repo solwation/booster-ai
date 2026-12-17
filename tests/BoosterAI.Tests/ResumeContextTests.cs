@@ -83,7 +83,7 @@ public sealed class ResumeContextTests : IDisposable
         var script = Launcher.SaveAndCloseScript(tab, "tok", step);
         Assert.DoesNotContain(';', script);
         Assert.Contains("bs_ev close-save token='tok'", script);
-        if (OperatingSystem.IsWindows()) return;
+        if (!OperatingSystem.IsLinux()) return;
         // bs_next evals the queued file: the save turn fails with 3, the step still runs, then cli-exit names the turn's code.
         var log = Path.Combine(_root, "log");
         var stubs = $"bs_cli() {{ :\n}}\nbs_ev() {{ :\n}}\nbs_stream() {{ return 3\n}}\nbs_done() {{ [ -e {Launcher.Quote(Path.Combine(_root, "digest"))} ] && echo \"digest rc=$1\" > {Launcher.Quote(log)}\n}}\n";
@@ -160,7 +160,7 @@ public sealed class ResumeContextTests : IDisposable
     [LinuxFact]
     public void TheDigestSaysCloseAllSavedIt()
     {
-        if (OperatingSystem.IsWindows()) return;
+        if (!OperatingSystem.IsLinux()) return;
         var script = Path.Combine(_root, Handoff.ScriptFile);
         File.WriteAllText(script, Handoff.Script);
         var events = Path.Combine(_root, "tab1.events");

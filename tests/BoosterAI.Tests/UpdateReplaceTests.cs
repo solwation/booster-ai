@@ -13,7 +13,7 @@ public sealed class UpdateReplaceTests : IDisposable
 
     public void Dispose() => Loc.Use(_language);
 
-    private static readonly string Rid = UpdateLogic.RuntimeId(OperatingSystem.IsWindows(), System.Runtime.InteropServices.RuntimeInformation.OSArchitecture) ?? "linux-x64";
+    private static readonly string Rid = OperatingSystem.IsWindows() ? "win-x64" : "linux-x64"; // UpdateViewModel.Platform is x64 in tests (#618)
 
     private sealed class Steps : IUpdateSteps
     {

@@ -187,7 +187,10 @@ internal static class Program
             Console.WriteLine("terminal order: Windows only; reads the window's tab titles by UI Automation (hidden powershell.exe) when BoosterAI owns the window, "
                 + "else uses <session>/window-order; off when Windows Terminal's newTabPosition is afterCurrentTab; decisions in <session>/terminal-order.log; "
                 + "Linux terminals keep their own order");
-            if (!OperatingSystem.IsWindows())
+            // macOS preview (#618): one executable .command file per tab, opened in Terminal.
+            foreach (var mac in Launcher.MacCommands(tabs, null, tracks, "<tmp>/BoosterAI-tabs"))
+                Console.WriteLine($"macos: write {mac.File} (mode 700): {mac.Content.Replace("\n", " ⏎ ")}; then {mac.Open.Exe} {string.Join(' ', mac.Open.Args)}");
+            if (OperatingSystem.IsLinux())
                 Console.WriteLine($"linux terminal: {cfg.LinuxTerminal} -> " + (cfg.LinuxTerminal != "auto" ? cfg.LinuxTerminal
                     : Launcher.LinuxTerminals.Skip(1).FirstOrDefault(Launcher.OnPath) ?? "(none found)"));
             foreach (var term in new[] { "gnome-terminal", "ptyxis" })

@@ -168,10 +168,10 @@ public sealed class EffortTests : IDisposable
         Assert.All(wtArgs, a => Assert.DoesNotContain('"', a));
     }
 
-    [Fact]
+    [LinuxFact]
     public void CodexEffortArgumentEvaluatesToExactTomlStringInBash()
     {
-        if (OperatingSystem.IsWindows()) return;
+        if (!OperatingSystem.IsLinux()) return;
         var arg = Launcher.EffortArgument("codex", "xhigh");
         using var p = Process.Start(new ProcessStartInfo("bash")
         {

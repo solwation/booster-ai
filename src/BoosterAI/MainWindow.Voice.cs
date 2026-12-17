@@ -17,6 +17,8 @@ public partial class MainWindow
 
     private void SetUpVoice()
     {
+        // macOS preview (#618): no capture there yet, so no button, key or popup (the main button hides by binding).
+        if (!PlatformSupport.Voice) return;
         AddHandler(KeyDownEvent, OnVoiceKeyDown, RoutingStrategies.Tunnel);
         AddHandler(KeyUpEvent, OnVoiceKeyUp, RoutingStrategies.Tunnel, handledEventsToo: true);
         AddHandler(PointerPressedEvent, (_, e) =>
@@ -77,6 +79,7 @@ public partial class MainWindow
     }
     private void OpenVoice()
     {
+        if (!PlatformSupport.Voice) return;
         var selected = _terminalOpen ? TerminalViewTab : _voiceSelected;
         var pairs = _vm.Tabs.Select(t => (Tab: t, Recipient: _vm.VoiceRecipientFor(t))).Where(p => p.Recipient is not null).ToList();
         var recipients = pairs.Select(p => p.Recipient!).ToList();

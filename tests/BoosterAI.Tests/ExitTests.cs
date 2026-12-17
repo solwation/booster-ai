@@ -135,10 +135,10 @@ public sealed class ExitTests : IDisposable
         Assert.Equal(ExitOutcome.Exit, await vm.RequestExitAsync(_ => throw new InvalidOperationException("no question"), _ => throw new InvalidOperationException("no close")));
     }
 
-    [Fact]
+    [LinuxFact]
     public async Task OnLinuxWithTheTerminalWindowOnTheTabsKeepRunningThereSoNothingIsAsked()
     {
-        if (OperatingSystem.IsWindows()) return;
+        if (!OperatingSystem.IsLinux()) return;
         var (vm, _) = Running();
         Assert.True(vm.AsksBeforeExit); // #566: hidden by default, the tabs run without a window (legacy track without Headless falls back to TerminalsHidden)
         vm.ShowWsl = true;
@@ -146,10 +146,10 @@ public sealed class ExitTests : IDisposable
         Assert.Equal(ExitOutcome.Exit, await vm.RequestExitAsync(_ => throw new InvalidOperationException("no question"), _ => throw new InvalidOperationException("no close")));
     }
 
-    [Fact]
+    [LinuxFact]
     public async Task OnLinuxAHeadlessTabStillAsksBeforeExitAfterTurningShowWslOn()
     {
-        if (OperatingSystem.IsWindows()) return;
+        if (!OperatingSystem.IsLinux()) return;
         var (vm, _) = Running(headless: true);
         Assert.True(vm.AsksBeforeExit);
         vm.ShowWsl = true;
@@ -159,10 +159,10 @@ public sealed class ExitTests : IDisposable
         Assert.Single(asked);
     }
 
-    [Fact]
+    [LinuxFact]
     public async Task OnLinuxATerminalWindowTabDoesNotAskBeforeExitAfterTurningShowWslOff()
     {
-        if (OperatingSystem.IsWindows()) return;
+        if (!OperatingSystem.IsLinux()) return;
         var (vm, _) = Running(headless: false);
         vm.ShowWsl = true;
         Assert.False(vm.AsksBeforeExit);
@@ -171,10 +171,10 @@ public sealed class ExitTests : IDisposable
         Assert.Equal(ExitOutcome.Exit, await vm.RequestExitAsync(_ => throw new InvalidOperationException("no question"), _ => throw new InvalidOperationException("no close")));
     }
 
-    [Fact]
+    [LinuxFact]
     public async Task OnLinuxMixedTabsAskBeforeExitOnlyWhileAHeadlessTabIsOpen()
     {
-        if (OperatingSystem.IsWindows()) return;
+        if (!OperatingSystem.IsLinux()) return;
         var (vm, _) = Running(headless: false);
         vm.Tabs[0].Track = vm.Tabs[0].Track! with { Headless = true };
         vm.ShowWsl = true;
@@ -212,10 +212,10 @@ public sealed class ExitTests : IDisposable
         Assert.Null(reopened.Track(t3.Id).Headless);
     }
 
-    [Fact]
+    [LinuxFact]
     public void OnLinuxALegacySessionWithoutHeadlessFlagFallsBackToTerminalsHidden()
     {
-        if (OperatingSystem.IsWindows()) return;
+        if (!OperatingSystem.IsLinux()) return;
         var sessionsRoot = Path.Combine(_root, "legacy-sessions");
         var atlas = new TabConfig { Id = "atlas", Name = "Atlas", Directory = "~/atlas", Llm = "claude", Enabled = true };
         var session = new TabSession(sessionsRoot, new DateTime(2026, 12, 15, 10, 0, 0));
@@ -234,7 +234,7 @@ public sealed class ExitTests : IDisposable
     [Fact]
     public void OnLinuxStartedTabsPersistHeadlessPerTabAcrossRejoinAndInPlaceRestart()
     {
-        if (OperatingSystem.IsWindows() || !Launcher.CanRunHeadless()) return;
+        if (!OperatingSystem.IsLinux() || !Launcher.CanRunHeadless()) return;
         var atlas = new TabConfig { Id = "atlas-576", Name = "Atlas", Directory = "~/atlas", Llm = "claude", Enabled = true };
         var boreal = new TabConfig { Id = "boreal-576", Name = "Boreal", Directory = "~/boreal", Llm = Catalog.ShellOnly, Enabled = true };
         using var vm = new MainViewModel(new AppConfig { Notifications = false, ShowWsl = false, Tabs = [atlas, boreal] })

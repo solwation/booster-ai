@@ -65,7 +65,7 @@ public class LauncherTests
     [LinuxFact]
     public void DoubleQuotesSurviveTabScriptQuoting()
     {
-        if (OperatingSystem.IsWindows()) return; // The actual scripts run in Linux/WSL.
+        if (!OperatingSystem.IsLinux()) return; // The actual scripts run in Linux/WSL.
         var psi = new ProcessStartInfo("bash")
         {
             RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
@@ -315,7 +315,7 @@ public class LauncherTests
     [InlineData("agy", "--continue", "", null)]
     public void ContinuationArgumentsSurviveBashQuoting(string llm, string expected, string args, string? prompt)
     {
-        if (OperatingSystem.IsWindows()) return; // The actual scripts run in Linux/WSL.
+        if (!OperatingSystem.IsLinux()) return; // The actual scripts run in Linux/WSL.
         var psi = new ProcessStartInfo("bash")
         {
             RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
@@ -533,7 +533,7 @@ public class PathMappingTests
     [LinuxFact(LinuxOnly.Behaviour)]
     public void LinuxHomeBecomesTilde()
     {
-        if (OperatingSystem.IsWindows()) return;
+        if (!OperatingSystem.IsLinux()) return;
         var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         Assert.Equal("~/proj", PathMapping.ToTabPath(home + "/proj"));
         Assert.Equal("~", PathMapping.ToTabPath(home));
@@ -772,7 +772,7 @@ kill $PID 2>/dev/null || true
     [LinuxFact(LinuxOnly.Behaviour)]
     public void LaunchFailsGracefullyWhenTerminalCannotBeStarted()
     {
-        if (OperatingSystem.IsWindows()) return;
+        if (!OperatingSystem.IsLinux()) return;
         var cfg = new AppConfig
         {
             LinuxTerminal = "nonexistent-terminal-xyz",

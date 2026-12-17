@@ -1,0 +1,66 @@
+name: macOS tests
+
+# The test suite on macOS (#618), and a smoke test of the osx-arm64 build that the release cross-publishes from Linux:
+# its ad-hoc signature, --dry-run (tabs open in Terminal) and a headless screenshot of the main and settings windows.
+# Runs on every push to main, by hand, and from release.yml before anything is published.
+# Tests that need Linux (/proc, script(1), tab-lib.sh) are reported as skipped (LinuxFact/LinuxTheory in
+# tests/BoosterAI.Tests/LinuxOnly.cs); the Linux test run covers them.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  cross-publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+      - name: Publish osx-arm64 from Linux, as the release does
+        run: tools/publish.sh osx-arm64
+      - uses: actions/upload-artifact@v7
+        with:
+          name: macos-binary
+          path: dist/osx-arm64/BoosterAI
+          if-no-files-found: error
+
+  test:
+    needs: cross-publish
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+      - name: Test
+        run: dotnet test tests/BoosterAI.Tests -c Release --logger "console;verbosity=normal" --logger "trx;LogFileName=macos.trx" --results-directory TestResults
+      - uses: actions/download-artifact@v8
+        with:
+          name: macos-binary
+          path: dist/osx-arm64
+      - name: Smoke test the cross-published app
+        run: |
+          app=dist/osx-arm64/BoosterAI
+          chmod 755 "$app"
+          codesign --verify --verbose=2 "$app"
+          mkdir -p TestResults
+          cp docs/verification/230/neutral-en.json "$RUNNER_TEMP/neutral.json"
+          "$app" --dry-run --config "$RUNNER_TEMP/neutral.json" > TestResults/dry-run.txt
+          grep -q '^macos: write ' TestResults/dry-run.txt
+          "$app" --screenshot TestResults/main-macos.png --window main --theme dark --config "$RUNNER_TEMP/neutral.json"
+          "$app" --screenshot TestResults/settings-macos.png --window settings --theme dark --config "$RUNNER_TEMP/neutral.json"
+          test -s TestResults/main-macos.png && test -s TestResults/settings-macos.png
+      - name: Test results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: macos-test-results
+          path: TestResults
+          if-no-files-found: ignore

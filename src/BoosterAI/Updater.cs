@@ -104,18 +104,37 @@ public static class UpdateLogic
         latest is { PreRelease: false } && !latest.Version.IsPreRelease && latest.Version.CompareTo(current) > 0
         && !(AppVersion.Parse(skipped) is { } s && s.CompareTo(latest.Version) == 0);
 
-    /// <summary>The runtime id of a published build for this OS and CPU, or null where none is published.</summary>
-    public static string? RuntimeId(bool windows, Architecture arch) => arch switch
+    /// <summary>
+    /// The runtime id of a published build for this OS and CPU, or null where none is published. <paramref name="macOS"/>
+    /// (#618) gets osx-arm64 or osx-x64, never the Linux build that "not Windows" used to mean.
+    /// </summary>
+    public static string? RuntimeId(bool windows, Architecture arch, bool macOS = false) => (macOS, arch) switch
     {
-        Architecture.X64 => windows ? "win-x64" : "linux-x64",
+        (true, Architecture.Arm64) => "osx-arm64",
+        (true, Architecture.X64) => "osx-x64",
+        (true, _) => null,
+        (false, Architecture.X64) => windows ? "win-x64" : "linux-x64",
         _ => null,
     };
 
-    /// <summary>The archive for <paramref name="rid"/> as tools/package.sh names it (BoosterAI-&lt;ver&gt;-&lt;rid&gt;.zip|.tar.gz).</summary>
+    /// <summary>The running build's runtime id, as <see cref="RuntimeId(bool, Architecture, bool)"/> gives it for this machine.</summary>
+    public static string? CurrentRuntimeId =>
+        RuntimeId(OperatingSystem.IsWindows(), RuntimeInformation.OSArchitecture, OperatingSystem.IsMacOS());
+
+    /// <summary>
+    /// Whether this platform replaces itself from the release (#618): not macOS yet, where the asset is a zipped .app that
+    /// the user moves to Applications and allows once in Gatekeeper; the update bar links to the release instead.
+    /// </summary>
+    public static bool SelfUpdates(bool macOS) => !macOS;
+
+    /// <summary>
+    /// The archive for <paramref name="rid"/> as tools/package.sh names it: BoosterAI-&lt;ver&gt;-&lt;rid&gt;.zip for Windows and
+    /// macOS (a zipped BoosterAI.app), .tar.gz for Linux.
+    /// </summary>
     public static ReleaseAsset? SelectAsset(IEnumerable<ReleaseAsset> assets, AppVersion version, string? rid)
     {
         if (rid is null) return null;
-        var ext = rid.StartsWith("win-", StringComparison.Ordinal) ? ".zip" : ".tar.gz";
+        var ext = rid.StartsWith("win-", StringComparison.Ordinal) || rid.StartsWith("osx-", StringComparison.Ordinal) ? ".zip" : ".tar.gz";
         return assets.FirstOrDefault(a => a.Name == $"BoosterAI-{version}-{rid}{ext}");
     }
 

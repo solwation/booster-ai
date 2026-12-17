@@ -252,6 +252,13 @@
               </StackPanel>
             </StackPanel>
 
+            <!-- Miljö och terminal (macOS preview, #618): tabs open in Terminal; nothing to choose yet. -->
+            <StackPanel Spacing="8" IsVisible="{Binding IsMacOS}">
+              <TextBlock Classes="sectionhead" Text="{local:T settings.section.environment}" />
+              <TextBlock Classes="muted" Text="{local:T settings.macTerminal}" TextWrapping="Wrap" />
+              <TextBlock Classes="muted" Text="{local:T settings.macVoice}" TextWrapping="Wrap" />
+            </StackPanel>
+
             <!-- Miljö och terminal (Linux) -->
             <StackPanel Spacing="8" IsVisible="{Binding IsLinux}">
               <TextBlock Classes="sectionhead" Text="{local:T settings.section.environment}" />
@@ -393,6 +400,7 @@
                   <Button Content="{local:T settings.optimization.editCap}" Click="OnShowMemoryLimit" HorizontalAlignment="Left" Padding="14,8" />
                 </StackPanel>
                 <TextBlock Text="{local:T settings.optimization.linuxNote}" IsVisible="{Binding Optimization.IsLinux}" Classes="muted" TextWrapping="Wrap" />
+                <TextBlock Text="{local:T settings.optimization.macNote}" IsVisible="{Binding Optimization.IsMacOS}" Classes="muted" TextWrapping="Wrap" />
               </StackPanel>
             </ScrollViewer>
 
@@ -482,6 +490,7 @@
 
                 <Button Classes="link" Content="{local:T settings.optimization.showUsage}" Click="OnShowMemoryUsage" HorizontalAlignment="Left" />
                 <TextBlock Classes="muted" Text="{local:T settings.optimization.linuxNote}" IsVisible="{Binding Optimization.IsLinux}" TextWrapping="Wrap" />
+                <TextBlock Classes="muted" Text="{local:T settings.optimization.macNote}" IsVisible="{Binding Optimization.IsMacOS}" TextWrapping="Wrap" />
               </StackPanel>
             </ScrollViewer>
 
@@ -516,8 +525,10 @@
                 </StackPanel>
                 <TextBlock Classes="muted" Text="{local:T setup.environment.windows}" IsVisible="{Binding Optimization.IsWindows}" TextWrapping="Wrap" />
                 <TextBlock Text="{local:T setup.environment.linux}" IsVisible="{Binding Optimization.IsLinux}" TextWrapping="Wrap" />
+                <TextBlock Text="{local:T setup.environment.mac}" IsVisible="{Binding Optimization.IsMacOS}" TextWrapping="Wrap" />
                 <Button Classes="link" Content="{local:T setup.environment.agents}" Click="OnShowEnvironmentAgents" HorizontalAlignment="Left" />
                 <TextBlock Classes="muted" Text="{local:T settings.optimization.linuxNote}" IsVisible="{Binding Optimization.IsLinux}" TextWrapping="Wrap" />
+                <TextBlock Classes="muted" Text="{local:T settings.optimization.macNote}" IsVisible="{Binding Optimization.IsMacOS}" TextWrapping="Wrap" />
               </StackPanel>
             </ScrollViewer>
             <!-- Context has one main choice; older configurations combining clear and summary are retained until
@@ -921,7 +932,7 @@
         </Grid>
       </TabItem>
 
-      <TabItem x:Name="VoiceTab" Header="{local:T voice.settings}">
+      <TabItem x:Name="VoiceTab" Header="{local:T voice.settings}" IsVisible="{Binding VoiceSupported}">
         <ScrollViewer HorizontalScrollBarVisibility="Disabled">
           <StackPanel Spacing="16" Margin="0,0,12,12">
             <StackPanel Spacing="5"><TextBlock Classes="title" Text="{local:T voice.title}" /><TextBlock Text="{local:T voice.settings.intro}" TextWrapping="Wrap" Classes="muted" /></StackPanel>

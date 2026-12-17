@@ -41,6 +41,7 @@
         </StackPanel>
       </ToggleButton>
       <Button x:Name="MainVoiceButton" Grid.Column="4" Click="OnVoice" Margin="10,0,0,0" Padding="12,8" Classes="main-action secondary"
+              IsVisible="{Binding VoiceSupported}"
               HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
               AutomationProperties.Name="{local:T voice.button}" ToolTip.Tip="{local:T voice.button}" VerticalAlignment="Center" Content="{Binding}">
         <Button.ContentTemplate>

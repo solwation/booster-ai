@@ -82,6 +82,9 @@ tar -xzf BoosterAI-*-linux-x64.tar.gz
 BoosterAI-*-linux-x64/install-linux.sh
 ```
 
+### macOS (preview, unsigned)
+Download `BoosterAI-<version>-osx-arm64.zip` (Apple Silicon) or `BoosterAI-<version>-osx-x64.zip` (Intel), move `BoosterAI.app` to *Applications*, then Control-click it and choose **Open** the first time (on macOS 15+: **System Settings → Privacy & Security → Open Anyway**). Tabs open in Terminal; voice input, the embedded terminal and self-update are not available on macOS yet. See [macOS preview](docs/DEVELOPMENT.md#macos-preview-unsigned).
+
 ## Documentation & More
 
 - **[Website](https://solwation.github.io/booster-ai/)**: Features overview, screenshots, and visual tour.

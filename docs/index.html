@@ -1308,7 +1308,7 @@
         <p>Guided Windows setup or a Linux install script. No separate .NET runtime needed.</p>
       </div>
 
-      <p class="platform-requirements">Windows uses WSL and Windows Terminal. Linux needs a supported terminal. Install your AI agents and sign in where required. <a href="https://github.com/solwation/booster-ai/blob/main/docs/DETAILS.md#how-it-works-per-platform" style="color:var(--cyan);text-decoration:underline;">Platform details</a>.</p>
+      <p class="platform-requirements">Windows uses WSL and Windows Terminal. Linux needs a supported terminal. macOS has an unsigned preview (<code>BoosterAI-*-osx-arm64.zip</code>, install notes under Linux). Install your AI agents and sign in where required. <a href="https://github.com/solwation/booster-ai/blob/main/docs/DETAILS.md#how-it-works-per-platform" style="color:var(--cyan);text-decoration:underline;">Platform details</a>.</p>
 
       <div class="install-box">
         <div class="install-tabs">
@@ -1377,6 +1377,9 @@
             </div>
             <p class="install-note">
               Installs binary to <code>~/.local/bin</code> and adds desktop menu entries with native desktop icons.
+            </p>
+            <p class="install-note">
+              <strong>macOS (preview, unsigned):</strong> download <code>BoosterAI-*-osx-arm64.zip</code> (Apple Silicon) or <code>BoosterAI-*-osx-x64.zip</code> (Intel), move <code>BoosterAI.app</code> to Applications and Control-click it, then choose <em>Open</em> the first time (macOS 15+: <em>System Settings &rarr; Privacy &amp; Security &rarr; Open Anyway</em>). Tabs open in Terminal; voice input, the embedded terminal and self-update are not available on macOS yet. <a href="https://github.com/solwation/booster-ai/blob/main/docs/DEVELOPMENT.md#macos-preview-unsigned" style="color:var(--cyan);text-decoration:underline;">macOS preview</a>.
             </p>
           </div>
         </div>

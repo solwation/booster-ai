@@ -1616,7 +1616,11 @@ public sealed partial class MainViewModel : Observable, IDisposable
     private IReadOnlyList<TabViewModel> _visibleTabs = [];
     public IReadOnlyList<TabViewModel> VisibleTabs => _visibleTabs;
     public bool IsWindows => OperatingSystem.IsWindows();
-    public bool IsLinux => !OperatingSystem.IsWindows();
+    /// <summary>Linux proper: the terminal picker; macOS (#618) has its own note and opens tabs in Terminal.</summary>
+    public bool IsLinux => OperatingSystem.IsLinux();
+    public bool IsMacOS => OperatingSystem.IsMacOS();
+    /// <summary>The voice button and the Voice settings page; hidden on macOS until capture works there (#618).</summary>
+    public bool VoiceSupported => PlatformSupport.Voice;
     public IReadOnlyList<string> LinuxTerminals => Launcher.LinuxTerminals;
     /// <summary>The window title and the bottom-left label name the running build, so any report says which version it was.</summary>
     public string AppTitle => "BoosterAI " + UpdateLogic.Current;
@@ -2099,10 +2103,10 @@ public sealed partial class MainViewModel : Observable, IDisposable
     public static bool ShowWslSupported => TerminalHider.Supported;
 
     /// <summary>The setting's text: on Linux there is no WSL window, the setting chooses whether tabs open a terminal window (#566).</summary>
-    public string ShowWslText => Loc.Get(Optimization.IsLinux ? "settings.showWsl.linux" : "settings.showWsl");
+    public string ShowWslText => Loc.Get(!Optimization.IsWindows ? "settings.showWsl.linux" : "settings.showWsl");
 
     /// <summary>The setting's explanation, see <see cref="ShowWslText"/>.</summary>
-    public string ShowWslTip => Loc.Get(Optimization.IsLinux ? "settings.showWsl.linux.tip" : "settings.showWsl.tip");
+    public string ShowWslTip => Loc.Get(!Optimization.IsWindows ? "settings.showWsl.linux.tip" : "settings.showWsl.tip");
 
     /// <summary>
     /// The setting "Show the WSL window behind BoosterAI" (#393), off by default and applied and saved at once: on shows
@@ -3880,6 +3884,13 @@ public sealed class UpdateViewModel : Observable
     private readonly IUpdateSteps _steps;
     private UpdateClient? _client;
     private DispatcherTimer? _timer;
+    /// <summary>
+    /// The platform the bar offers a release for: this machine's. The test assembly pins it to x64 without macOS, so the
+    /// update tests behave alike on every runner, including Apple Silicon (#618).
+    /// </summary>
+    internal static (bool MacOS, Architecture Arch) Platform { get; set; } = (OperatingSystem.IsMacOS(), RuntimeInformation.OSArchitecture);
+    /// <summary>macOS (#618) offers its own .app zip but never installs it itself; tests set it to check that on Linux.</summary>
+    internal bool MacOS { get; set; } = Platform.MacOS;
     private ReleaseInfo? _release;
     private ReleaseAsset? _asset;
     private AppVersion? _laterVersion;
@@ -4089,7 +4100,9 @@ public sealed class UpdateViewModel : Observable
         if (_phase != UpdateBarPhase.NotApplied)
         {
             SetPhase(UpdateBarPhase.Offer);
-            Text = Loc.Format(CanInstall ? "update.available" : "update.manual", release.Version);
+            Text = CanInstall ? Loc.Format("update.available", release.Version)
+                : MacOS ? Loc.Format("update.manual.mac", release.Version, _asset?.Name ?? $"BoosterAI-{release.Version}-osx-arm64.zip")
+                : Loc.Format("update.manual", release.Version);
         }
         RaiseButtons();
         IsVisible = true;
@@ -4099,8 +4112,8 @@ public sealed class UpdateViewModel : Observable
     private void SetRelease(ReleaseInfo release, bool installedCopy)
     {
         _release = release;
-        _asset = UpdateLogic.SelectAsset(release.Assets, release.Version, UpdateLogic.RuntimeId(_windows, RuntimeInformation.OSArchitecture));
-        CanInstall = installedCopy && _asset is not null;
+        _asset = UpdateLogic.SelectAsset(release.Assets, release.Version, UpdateLogic.RuntimeId(_windows, Platform.Arch, MacOS));
+        CanInstall = installedCopy && _asset is not null && UpdateLogic.SelfUpdates(MacOS);
         Raise(nameof(PageUrl));
         Raise(nameof(InstallTip));
         Raise(nameof(Summary));
@@ -4121,7 +4134,7 @@ public sealed class UpdateViewModel : Observable
             var latest = await FetchLatestAsync(cts.Token);
             if (latest is null || _release is not { } shown || latest.Version.CompareTo(shown.Version) <= 0) return;
             if (!UpdateLogic.ShouldOffer(latest, UpdateLogic.Current, null)) return;
-            var asset = UpdateLogic.SelectAsset(latest.Assets, latest.Version, UpdateLogic.RuntimeId(_windows, RuntimeInformation.OSArchitecture));
+            var asset = UpdateLogic.SelectAsset(latest.Assets, latest.Version, UpdateLogic.RuntimeId(_windows, Platform.Arch, MacOS));
             if (asset is null) return;
             SetRelease(latest, _steps.IsInstalledCopy);
             if (_phase == UpdateBarPhase.Offer) Text = Loc.Format("update.available", latest.Version);
@@ -4132,8 +4145,8 @@ public sealed class UpdateViewModel : Observable
     private static ReleaseInfo FakeRelease(string version, bool plain)
     {
         var v = AppVersion.Parse(version) ?? new AppVersion(9, 9, 9, "");
-        var rid = UpdateLogic.RuntimeId(OperatingSystem.IsWindows(), RuntimeInformation.OSArchitecture) ?? "linux-x64";
-        var name = $"BoosterAI-{v}-{rid}{(rid.StartsWith("win-") ? ".zip" : ".tar.gz")}";
+        var rid = UpdateLogic.CurrentRuntimeId ?? "linux-x64";
+        var name = $"BoosterAI-{v}-{rid}{(rid.StartsWith("win-") || rid.StartsWith("osx-") ? ".zip" : ".tar.gz")}";
         return new ReleaseInfo("v" + v, v, false, UpdateLogic.ReleasesPage, [new(name, ""), new(UpdateLogic.SumsName, "")],
             plain ? null : "Nya flikar behåller sitt namn och en omstartad CLI ritas om rätt.",
             plain ? null : "Tabs keep their names and a restarted CLI redraws correctly.");
