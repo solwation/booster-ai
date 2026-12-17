@@ -33,9 +33,10 @@ public partial class MainWindow
         Closed += (_, _) => { _voiceKeyHeld = false; _voiceWindow?.Close(); };
         var microphoneButton = new Button
         {
+            Name = "TerminalVoiceButton",
             // The terminal has its own data context. Both buttons follow the main window's talk key.
-            Content = _vm, ContentTemplate = MainVoiceButton.ContentTemplate, Classes = { "main-action", "secondary" },
-            Padding = new Avalonia.Thickness(10, 8), VerticalAlignment = VerticalAlignment.Center,
+            Content = _vm, ContentTemplate = MainVoiceButton.ContentTemplate, Classes = { "main-action", "secondary", "terminal-voice" },
+            VerticalAlignment = VerticalAlignment.Center,
             [ToolTip.TipProperty] = Loc.Get("voice.button"),
             [Avalonia.Automation.AutomationProperties.NameProperty] = Loc.Get("voice.button")
         };

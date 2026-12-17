@@ -178,6 +178,177 @@ public sealed class VoiceUiTests : IDisposable
         finally { main.Close(); }
     });
 
+    // #606: both header microphone+key buttons match their row neighbours in height, alignment, padding and centering across zoom levels and key widths.
+    [Theory]
+    [InlineData(100)]
+    [InlineData(75)]
+    public void MicrophoneButtonMatchesNeighboursInBothHeadersAt75And100PercentZoom(int zoomPercent) => UiSession.Run(() =>
+    {
+        VoiceServices.Runtime = new Runtime();
+        using var vm = new MainViewModel(new AppConfig
+        {
+            Tabs = [new() { Name = "Atlas", Directory = "/work/atlas" }],
+            VoiceInputDevice = "sample-mic",
+            MainZoomPercent = zoomPercent,
+            MainZoomAuto = false,
+            CheckForUpdates = false,
+            MinimizeToTray = false,
+        });
+        vm.ShowSampleAgents();
+        var main = new MainWindow(vm) { Width = 1200, Height = 700 };
+        main.Show();
+        try
+        {
+            static Rect InWindow(Control c, Window w)
+            {
+                var origin = c.TranslatePoint(default, w)!.Value;
+                var end = c.TranslatePoint(new Point(c.Bounds.Width, c.Bounds.Height), w)!.Value;
+                return new Rect(origin, end);
+            }
+            static void AssertSameRow(Control target, Control neighbour, Window w, string label)
+            {
+                Assert.True(neighbour.IsEffectivelyVisible, $"{label} should be visible");
+                Assert.True(Math.Abs(target.Bounds.Height - neighbour.Bounds.Height) < 0.5,
+                    $"{label} logical height mismatch: mic={target.Bounds.Height:F2} vs {neighbour.Bounds.Height:F2}");
+                var a = InWindow(target, w);
+                var b = InWindow(neighbour, w);
+                Assert.True(Math.Abs(a.Height - b.Height) < 0.75, $"{label} rendered height mismatch: mic={a.Height:F2} vs {b.Height:F2}");
+                Assert.True(Math.Abs(a.Top - b.Top) < 0.75, $"{label} top mismatch: mic={a.Top:F2} vs {b.Top:F2}");
+                Assert.True(Math.Abs(a.Bottom - b.Bottom) < 0.75, $"{label} bottom mismatch: mic={a.Bottom:F2} vs {b.Bottom:F2}");
+            }
+            static void AssertCenteredContent(Button button, string expectedKey)
+            {
+                var panel = Assert.Single(button.GetVisualDescendants().OfType<StackPanel>());
+                var icon = Assert.Single(panel.GetVisualDescendants().OfType<Avalonia.Controls.Shapes.Path>());
+                var label = Assert.Single(panel.GetVisualDescendants().OfType<TextBlock>());
+                Assert.Equal(expectedKey, label.Text);
+                Assert.True(icon.Bounds.Width > 0 && icon.Bounds.Height > 0);
+                Assert.True(label.Bounds.Width > 0 && label.Bounds.Height > 0);
+                var origin = panel.TranslatePoint(default, button)!.Value;
+                var leftGap = origin.X;
+                var rightGap = button.Bounds.Width - (origin.X + panel.Bounds.Width);
+                var topGap = origin.Y;
+                var bottomGap = button.Bounds.Height - (origin.Y + panel.Bounds.Height);
+                Assert.True(leftGap >= button.Padding.Left - 0.5 && rightGap >= button.Padding.Right - 0.5,
+                    $"Content clipped horizontally for {expectedKey}: left={leftGap:F2}, right={rightGap:F2}, padding={button.Padding}");
+                Assert.True(topGap >= 0 && bottomGap >= 0,
+                    $"Content clipped vertically for {expectedKey}: top={topGap:F2}, bottom={bottomGap:F2}");
+                Assert.True(Math.Abs(leftGap - rightGap) <= 1.0,
+                    $"Content not horizontally centered for {expectedKey}: left={leftGap:F2}, right={rightGap:F2}");
+                Assert.True(Math.Abs(topGap - bottomGap) <= 1.0,
+                    $"Content not vertically centered for {expectedKey}: top={topGap:F2}, bottom={bottomGap:F2}");
+            }
+
+            // Start page header
+            var mainMic = main.FindControl<Button>("MainVoiceButton")!;
+            var settings = main.FindControl<Button>("SettingsButton")!;
+            var hideToggle = main.GetVisualDescendants().OfType<Avalonia.Controls.Primitives.ToggleButton>()
+                .Single(b => b.Classes.Contains("hide-toggle"));
+            var mainFs = main.MainFullScreenToggle;
+            mainFs.IsVisible = true;
+
+            double mainWidthF8 = 0, mainWidthF12 = 0;
+            foreach (var key in new[] { "F8", "F12" })
+            {
+                vm.VoicePushToTalkKey = key;
+                Settle(main);
+                Assert.Equal(settings.Padding.Left, mainMic.Padding.Left);
+                Assert.Equal(settings.Padding.Right, mainMic.Padding.Right);
+                AssertSameRow(mainMic, settings, main, $"main/{zoomPercent}%/{key}/settings");
+                AssertSameRow(mainMic, hideToggle, main, $"main/{zoomPercent}%/{key}/hide");
+                AssertSameRow(mainMic, mainFs, main, $"main/{zoomPercent}%/{key}/fullscreen");
+                AssertCenteredContent(mainMic, key);
+                if (key == "F8") mainWidthF8 = mainMic.Bounds.Width; else mainWidthF12 = mainMic.Bounds.Width;
+            }
+            Assert.True(mainWidthF12 > mainWidthF8, $"Expected F12 ({mainWidthF12:F2}) to be wider than F8 ({mainWidthF8:F2}) on start page");
+
+            // CLI / terminal view header
+            var tab = vm.Tabs[0];
+            tab.Track = new TabTrack("/s/tab-lib.sh", "/s", "tab1");
+            tab.LaunchedAs = tab.ToConfig(forLaunch: true);
+            tab.SetState(TabState.Running, null, activity: Activity.Idle);
+            main.OpenTerminalView(tab);
+            Settle(main);
+
+            var view = main.TerminalViewControl;
+            var termMic = view.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "TerminalVoiceButton");
+            var layout = view.FindControl<Button>("LayoutButton")!;
+            var shortcuts = view.FindControl<Button>("ShortcutsButton")!;
+            var termFs = view.FindControl<Button>("FullScreenButton")!;
+            var back = view.FindControl<Button>("BackButton")!;
+            termFs.IsVisible = true;
+
+            double termWidthF8 = 0, termWidthF12 = 0;
+            foreach (var key in new[] { "F8", "F12" })
+            {
+                vm.VoicePushToTalkKey = key;
+                Settle(main);
+                Assert.Equal(32, termMic.Bounds.Height, 1);
+                Assert.Equal(layout.Padding.Left, termMic.Padding.Left);
+                Assert.Equal(layout.Padding.Right, termMic.Padding.Right);
+                AssertSameRow(termMic, layout, main, $"terminal/{zoomPercent}%/{key}/layout");
+                AssertSameRow(termMic, shortcuts, main, $"terminal/{zoomPercent}%/{key}/shortcuts");
+                AssertSameRow(termMic, termFs, main, $"terminal/{zoomPercent}%/{key}/fullscreen");
+                AssertSameRow(termMic, back, main, $"terminal/{zoomPercent}%/{key}/back");
+                AssertCenteredContent(termMic, key);
+                if (key == "F8") termWidthF8 = termMic.Bounds.Width; else termWidthF12 = termMic.Bounds.Width;
+            }
+            Assert.True(termWidthF12 > termWidthF8, $"Expected F12 ({termWidthF12:F2}) to be wider than F8 ({termWidthF8:F2}) in terminal view");
+        }
+        finally { main.Close(); }
+    });
+
+    [Fact]
+    public Task MicrophoneButtonsOpenVoiceByClickAndKeyInBothViews() => UiSession.RunAsync(async () =>
+    {
+        VoiceServices.Runtime = new Runtime();
+        using var vm = MainVm();
+        vm.VoicePushToTalkKey = "F12";
+        var main = new MainWindow(vm);
+        main.Show();
+        Settle(main);
+        try
+        {
+            async Task VerifyOpenAndClose(Action trigger)
+            {
+                trigger();
+                Settle(main);
+                var popup = Assert.Single(main.OwnedWindows.OfType<VoicePromptWindow>());
+                Assert.True(popup.IsVisible);
+                popup.Close();
+                await popup.Cleanup;
+                Settle(main);
+                Assert.Empty(main.OwnedWindows.OfType<VoicePromptWindow>());
+            }
+
+            // Start page: click + keyboard
+            var mainMic = main.FindControl<Button>("MainVoiceButton")!;
+            await VerifyOpenAndClose(() => mainMic.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)));
+            await VerifyOpenAndClose(() =>
+            {
+                main.KeyPress(Key.F12, RawInputModifiers.None, PhysicalKey.F12, null);
+                main.KeyRelease(Key.F12, RawInputModifiers.None, PhysicalKey.F12, null);
+            });
+
+            // Terminal view: click + keyboard
+            var tab = vm.Tabs[0];
+            tab.Track = new TabTrack("/s/tab-lib.sh", "/s", "tab1");
+            tab.LaunchedAs = tab.ToConfig(forLaunch: true);
+            tab.SetState(TabState.Running, null, activity: Activity.Idle);
+            main.OpenTerminalView(tab);
+            Settle(main);
+
+            var termMic = main.TerminalViewControl.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "TerminalVoiceButton");
+            await VerifyOpenAndClose(() => termMic.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)));
+            await VerifyOpenAndClose(() =>
+            {
+                main.KeyPress(Key.F12, RawInputModifiers.None, PhysicalKey.F12, null);
+                main.KeyRelease(Key.F12, RawInputModifiers.None, PhysicalKey.F12, null);
+            });
+        }
+        finally { main.Close(); }
+    });
+
     [Fact]
     public Task HoldRepeatAndReleaseAcrossPopupCaptureOnlyOnce() => UiSession.RunAsync(async () =>
     {

@@ -40,11 +40,12 @@
           <TextBlock Text="{local:T hideUnchecked.button}" />
         </StackPanel>
       </ToggleButton>
-      <Button x:Name="MainVoiceButton" Grid.Column="4" Click="OnVoice" Margin="10,0,0,0" Padding="10,8" Classes="main-action secondary"
+      <Button x:Name="MainVoiceButton" Grid.Column="4" Click="OnVoice" Margin="10,0,0,0" Padding="12,8" Classes="main-action secondary"
+              HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
               AutomationProperties.Name="{local:T voice.button}" ToolTip.Tip="{local:T voice.button}" VerticalAlignment="Center" Content="{Binding}">
         <Button.ContentTemplate>
           <DataTemplate x:DataType="local:MainViewModel">
-            <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+            <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Center" VerticalAlignment="Center">
               <Path Data="{StaticResource MicrophoneIcon}" Width="16" Height="16" Stretch="None" StrokeThickness="1.5"
                     StrokeLineCap="Round" StrokeJoin="Round" Stroke="{DynamicResource TextBrush}" VerticalAlignment="Center" />
               <TextBlock Text="{Binding VoicePushToTalkKey}" VerticalAlignment="Center" />

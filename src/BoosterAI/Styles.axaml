@@ -1263,6 +1263,17 @@
   <Style Selector="Button.main-action">
     <Setter Property="VerticalContentAlignment" Value="Center" />
   </Style>
+  <!-- #606: keep the terminal header's microphone+key button at the same 32 px height, horizontal padding and body-small scale as its neighbours. -->
+  <Style Selector="Button.terminal-voice">
+    <Setter Property="Height" Value="32" />
+    <Setter Property="Padding" Value="10,0" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Button.terminal-voice TextBlock">
+    <Setter Property="FontSize" Value="13" />
+    <Setter Property="LineHeight" Value="18" />
+  </Style>
 
   <Style Selector="Button.secondary">
     <Setter Property="Background" Value="{DynamicResource SurfaceStrongBrush}" />
