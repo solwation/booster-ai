@@ -91,6 +91,7 @@ public sealed class CloseAllOperation : Observable
     private readonly Func<Func<int, long?>?> _liveness;
     private readonly Func<TabViewModel, IEnumerable<TabConfig>>? _others;
     private readonly Func<TabViewModel, TabConfig, ResumeContext.Plan?>? _resume;
+    private readonly Action<string>? _runControl;
     private bool _active, _started, _timedOut, _force, _busy, _sample, _attention;
     private DateTime _began;
     private readonly object _controlGate = new();
@@ -112,10 +113,11 @@ public sealed class CloseAllOperation : Observable
     /// <param name="others">The launch configs of the other open tabs (not in this operation) that a save turn must not be confused with.</param>
     internal CloseAllOperation(IEnumerable<TabViewModel> tabs, string distro, Action changed, string? wslHome = null, Func<Func<int, long?>?>? liveness = null,
         Func<TabViewModel, IEnumerable<TabConfig>>? others = null, bool single = false,
-        Func<TabViewModel, TabConfig, ResumeContext.Plan?>? resume = null, bool force = false)
+        Func<TabViewModel, TabConfig, ResumeContext.Plan?>? resume = null, bool force = false, Action<string>? runControl = null)
     {
         _others = others;
         _resume = resume;
+        _runControl = runControl;
         _force = force;
         Single = single;
         Tabs = new(tabs.Select(t => new ClosingTab(t)));
@@ -296,12 +298,23 @@ public sealed class CloseAllOperation : Observable
             item.Resume = _resume?.Invoke(item.Tab, tab);
             await Task.Run(() =>
             {
+                var script = Launcher.StopTrackedForegroundScript(pid, start, queuedSave: (track, item.Token));
+                if (_runControl is { } run)
+                {
+                    lock (_controlGate)
+                    {
+                        if (!Active) return;
+                        session.QueueNext(id, Launcher.SaveAndCloseScript(tab, item.Token, item.Resume?.Step));
+                    }
+                    run(script);
+                    return;
+                }
                 System.Diagnostics.Process control;
                 lock (_controlGate)
                 {
                     if (!Active) return;
                     session.QueueNext(id, Launcher.SaveAndCloseScript(tab, item.Token, item.Resume?.Step));
-                    control = Launcher.StartTabControl(Launcher.StopTrackedForegroundScript(pid, start, queuedSave: (track, item.Token)), _distro);
+                    control = Launcher.StartTabControl(script, _distro);
                 }
                 using (control) Launcher.WaitTabControl(control);
             });
@@ -333,12 +346,23 @@ public sealed class CloseAllOperation : Observable
             ? track.Dir + "/" + track.Id + ".next.idle" : null;
         await Task.Run(() =>
         {
+            var script = Launcher.CloseTabScript(pid, start, log.CanCloseCleanly, idleFile);
+            if (_runControl is { } run)
+            {
+                lock (_controlGate)
+                {
+                    if (!Active) return;
+                    session.CancelNext(track.Id);
+                }
+                run(script);
+                return;
+            }
             System.Diagnostics.Process control;
             lock (_controlGate)
             {
                 if (!Active) return;
                 session.CancelNext(track.Id);
-                control = Launcher.StartTabControl(Launcher.CloseTabScript(pid, start, log.CanCloseCleanly, idleFile), _distro);
+                control = Launcher.StartTabControl(script, _distro);
             }
             using (control) Launcher.WaitTabControl(control);
         });

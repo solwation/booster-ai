@@ -428,8 +428,10 @@ public class CloseAllTests
             // Use a non-existent PID (liveness reports alive only in mock, CloseTabScript exits 0 safely because /proc/<pid>/stat doesn't match).
             File.WriteAllText(logPath, "1 start pid=99999999 starttime=500\n2 cli-start\n");
 
+            var scripts = new List<string>();
             operation = new CloseAllOperation([row], "Ubuntu", () => { },
-                liveness: () => pid => pid == 99999999 ? 500L : null, force: true);
+                liveness: () => pid => pid == 99999999 ? 500L : null, force: true,
+                runControl: s => scripts.Add(s));
             Assert.True(operation.Forced);
             Assert.False(operation.CanForce);
 
@@ -437,6 +439,8 @@ public class CloseAllTests
             var item = operation.Tabs[0];
             Assert.False(item.Requested);
             Assert.False(File.Exists(nextPath));
+            Assert.Single(scripts);
+            Assert.Contains("99999999", scripts[0]);
             Assert.Equal(ClosePhase.Closing, item.Phase);
             Assert.Equal(Loc.Get("close.forcing"), operation.Message);
         }
