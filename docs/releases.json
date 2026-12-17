@@ -1,6 +1,55 @@
 {
   "releases": [
     {
+      "version": "0.114.1",
+      "date": "2026-12-17",
+      "previous": "0.114.0",
+      "summary": {
+        "sv": "Lägre CPU-last när fönstret är synligt, bättre långa dikteringar i pauser samt rättelser i notiser och livebyte.",
+        "en": "Lower idle CPU usage when visible, pause-split long dictations, and fixes for done notices and live switching."
+      },
+      "features": [
+        {
+          "issue": 623,
+          "title": {
+            "sv": "Lägre CPU-belastning när fönstret är synligt",
+            "en": "Lower CPU usage while the window is visible"
+          },
+          "howto": {
+            "sv": "Dolda förloppsindikatorer och animerade dekorationer ritar inte längre om fönstret i 60 fps i vila, och snurrande statusbågar delar en lugnare bildtakt. Även röstberedningens indikatorer står stilla när de är dolda (#625).",
+            "en": "Hidden progress bars and animated decorations no longer redraw the window at 60 fps while idle, and spinning status arcs share a calmer frame rate. Voice preparation bars also stay still while hidden (#625)."
+          },
+          "docs": "DETAILS.md#cpu-activity"
+        },
+        {
+          "issue": 621,
+          "title": {
+            "sv": "Bättre långa dikteringar delade i pauser",
+            "en": "Better long dictations split in pauses"
+          },
+          "howto": {
+            "sv": "Dikteringar över 28 sekunder delas nu i talpauser i stället för fasta block, med tystnads- och konfidensskydd per segment och högre tokenutrymme (#629) för färre ordfel i långa svenska inspelningar.",
+            "en": "Dictations over 28 seconds are now split in speech pauses instead of fixed-stride chunks, with per-segment silence and confidence guards and extra token headroom (#629) for fewer word errors in long Swedish recordings."
+          },
+          "docs": "DETAILS.md#voice-prompts",
+          "topic": "voice-prompts"
+        }
+      ],
+      "changes": [
+        "Fix release-page docs anchors, English #620 image and docs drift (#632)",
+        "Check terminal view target on Windows in done-click test (#627)",
+        "Notify UI on LaunchedAs update and guard live switch against open questions (#628)",
+        "Fix done notification setting, suppression window, and click target (#627)",
+        "Guard each voice segment for silence, confidence and token headroom (#629)",
+        "Keep the voice preparation bars still while hidden (#625)",
+        "Describe the shared animation pace of the working arc (#623)",
+        "Stop hidden progress bars and 60 fps decorations from redrawing the window (#623)",
+        "Freeze the voice sample's countdown progress (#624)",
+        "Document the long-dictation measurement (#621)",
+        "Split long dictations in pauses instead of fixed-stride chunks (#621)"
+      ]
+    },
+    {
       "version": "0.114.0",
       "date": "2026-12-17",
       "previous": "0.113.2",
