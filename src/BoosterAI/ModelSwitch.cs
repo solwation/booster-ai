@@ -379,20 +379,25 @@ public sealed partial class MainViewModel
     }
 }
 
-/// <summary>The answer of a question window: its action, the alternative (a third button, #375) or Cancel.</summary>
-public enum ChoiceAnswer { Cancel, Confirm, Alternative }
+/// <summary>The answer of a question window: its action, the alternative (a third button, #375), an explicit danger action (#607) or Cancel.</summary>
+public enum ChoiceAnswer { Cancel, Confirm, Alternative, Danger }
 
 /// <summary>
-/// The texts of a question window (#279): the switch question, its unknown-activity check and the setting's confirmation, and the
-/// context handover question (#375). <paramref name="Alternative"/> adds a third button, <paramref name="CheckText"/> a checkbox
-/// (checked by default, <see cref="Checked"/>); <paramref name="ConfirmIsDefault"/> makes the action the default instead of Cancel.
+/// The texts of a question window (#279): the switch question, its unknown-activity check and the setting's confirmation, the
+/// context handover question (#375) and the exit question (#393, #607). <paramref name="Alternative"/> adds a third button,
+/// <paramref name="CheckText"/> a checkbox (checked by default, <see cref="Checked"/>), <paramref name="ConfirmIsDefault"/> makes
+/// the action the default instead of Cancel, and <paramref name="Danger"/> adds an explicit, non-default danger section with a risk note.
 /// </summary>
 public sealed record ChoiceQuestion(string Title, string Heading, string Body, string Confirm, string Cancel, string? Alternative = null,
-    string? CheckText = null, bool ConfirmIsDefault = false)
+    string? CheckText = null, bool ConfirmIsDefault = false,
+    string? Danger = null, string? DangerHeading = null, string? DangerBody = null)
 {
     public bool HasBody => Body != "";
     public bool HasAlternative => Alternative is not null;
     public bool HasCheck => CheckText is not null;
+    public bool HasDanger => Danger is not null;
+    public bool HasDangerHeading => !string.IsNullOrEmpty(DangerHeading);
+    public bool HasDangerBody => !string.IsNullOrEmpty(DangerBody);
     public bool CancelIsDefault => !ConfirmIsDefault;
     /// <summary>The checkbox's state when the window closes.</summary>
     public bool Checked { get; set; } = true;
@@ -423,12 +428,14 @@ public sealed record ChoiceQuestion(string Title, string Heading, string Body, s
         new(Loc.Get("switch.title"), Loc.Get("switch.unknown"), Loc.Format("switch.unknown.body", offer.Tab.Name.Trim()), Loc.Get("switch.confirm"), Loc.Get("cancel"));
 
     /// <summary>
-    /// Exit with tabs open (#393): Minimera till meddelandefältet (the default; the agents keep working), Avsluta (closes the
-    /// tabs, see <see cref="MainViewModel.RequestExitAsync"/>) and Avbryt.
+    /// Exit with tabs open (#393, #607): Minimera till meddelandefältet (the default; the agents keep working), Spara och avsluta
+    /// (asks active CLIs to save and exit through Close all, see <see cref="MainViewModel.RequestExitAsync"/>), Avbryt, and an
+    /// explicit, non-default Tvångsstäng quick option with a clear risk warning.
     /// </summary>
     public static ChoiceQuestion Exit() =>
         new(Loc.Get("exit.title"), Loc.Get("exit.question"), Loc.Get("exit.body"), Loc.Get("exit.minimize"), Loc.Get("cancel"),
-            Loc.Get("exit.quit"), ConfirmIsDefault: true);
+            Loc.Get("exit.quit"), ConfirmIsDefault: true,
+            Danger: Loc.Get("close.force"), DangerHeading: Loc.Get("exit.force.heading"), DangerBody: Loc.Get("exit.force.body"));
 
     public static ChoiceQuestion EnableAutoSwitch() =>
         new(Loc.Get("settings.autoSwitch.confirm.title"), Loc.Get("settings.autoSwitch.confirm.heading"), Loc.Get("settings.autoSwitch.confirm.body"),

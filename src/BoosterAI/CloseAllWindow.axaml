@@ -53,12 +53,12 @@
         </ItemsControl.ItemTemplate>
       </ItemsControl>
     </ScrollViewer>
-    <!-- No primary while closing: waiting is the safe choice. The dangerous path stands apart, on the left. -->
+    <!-- No primary while closing: waiting is the safe choice. The dangerous path stands apart, on the left, and is never the default. -->
     <Grid Grid.Row="3" ColumnDefinitions="Auto,*,Auto" Margin="0,18,0,0">
-      <Button Grid.Column="0" Classes="danger" Content="{local:T close.force}" Click="OnForce" IsVisible="{Binding CanForce}" Padding="18,8" />
+      <Button x:Name="ForceButton" Grid.Column="0" Classes="danger" Content="{local:T close.force}" Click="OnForce" IsVisible="{Binding CanForce}" IsDefault="False" Padding="18,8" />
       <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="10">
-        <Button Classes="secondary" Content="{local:T cancel}" Click="OnCancel" IsCancel="True" Padding="18,8" />
-        <Button Classes="primary" Content="{local:T close.start}" Click="OnStart" IsVisible="{Binding NotStarted}" Padding="18,8" />
+        <Button x:Name="CancelButton" Classes="secondary" Content="{local:T cancel}" Click="OnCancel" IsCancel="True" Padding="18,8" />
+        <Button x:Name="StartButton" Classes="primary" Content="{local:T close.start}" Click="OnStart" IsVisible="{Binding NotStarted}" Padding="18,8" />
       </StackPanel>
     </Grid>
   </Grid>

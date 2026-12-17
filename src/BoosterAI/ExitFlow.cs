@@ -19,11 +19,13 @@ public sealed partial class MainViewModel
         t.HasOpenTerminal && (OperatingSystem.IsWindows() || (t.Track?.Headless ?? TerminalsHidden)));
 
     /// <summary>
-    /// Exit (#393): the close button when it does not hide to the tray, or the tray's Quit. With tabs open it asks
-    /// "Vill du verkligen avsluta? Dina agenter slutar då att arbeta." with Minimize to the tray (the default), Exit and Cancel.
-    /// Exit closes the tabs through Close all's flow (<paramref name="close"/> starts the operation and shows its progress
-    /// dialog; agents save, commit and push, shells close) and, once every tab has closed, BoosterAI's Windows Terminal windows.
-    /// A close that is cancelled or does not finish keeps BoosterAI open. Never shows a terminal window.
+    /// Exit (#393, #607): the close button when it does not hide to the tray, or the tray's Quit. With tabs open it asks
+    /// "Vill du verkligen avsluta? Dina agenter slutar då att arbeta." with Minimize to the tray (the default), Save and quit,
+    /// Cancel, and an explicit non-default Force close quick option. Save and quit closes the tabs through Close all's save flow
+    /// (<paramref name="close"/> starts the operation and shows its progress dialog; agents save, commit and push, shells close);
+    /// Force close skips save turns and closes the tabs immediately through the same progress dialog. Once every tab has closed,
+    /// BoosterAI's Windows Terminal windows close too. A close that is cancelled or fails keeps BoosterAI open and never forces
+    /// automatically. Never shows a terminal window.
     /// </summary>
     internal async Task<ExitOutcome> RequestExitAsync(Func<ChoiceQuestion, Task<ChoiceAnswer>> ask, Func<CloseAllOperation, Task> close)
     {
@@ -31,13 +33,16 @@ public sealed partial class MainViewModel
         if (SystemUpdate.DeferExit()) return ExitOutcome.Stay;
         if (IsClosingAll) return ExitOutcome.Stay; // its own dialog is open; finishing or cancelling it comes first
         if (!AsksBeforeExit) return ExitOutcome.Exit;
+        var force = false;
         switch (await ask(ChoiceQuestion.Exit()))
         {
             case ChoiceAnswer.Confirm: return ExitOutcome.Minimize;
-            case ChoiceAnswer.Cancel: return ExitOutcome.Stay;
+            case ChoiceAnswer.Alternative: break;
+            case ChoiceAnswer.Danger: force = true; break;
+            default: return ExitOutcome.Stay;
         }
         var windows = TerminalWindowNames(); // before the tabs close: a closed tab still knows its session
-        var operation = PrepareCloseAll();
+        var operation = PrepareCloseAll(force: force);
         await close(operation);
         if (!operation.Started || operation.Active || operation.Tabs.Any(t => t.Phase != ClosePhase.Closed)) return ExitOutcome.Stay;
         await TerminalHider.CloseWindowsAsync(windows, ExitWindowGrace);

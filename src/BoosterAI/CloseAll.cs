@@ -99,23 +99,24 @@ public sealed class CloseAllOperation : Observable
     public bool Started { get => _started; private set { Set(ref _started, value); Raise(nameof(NotStarted)); } }
     public bool NotStarted => !Started;
     public bool Active { get => _active; private set { Set(ref _active, value); Raise(nameof(CanForce)); } }
-    public bool CanForce => Active;
+    public bool CanForce => Active && !_force;
     /// <summary>Closing one unticked tab (#272) rather than all of them.</summary>
     public bool Single { get; }
     public string Title => Loc.Get(Single ? "closeTab.title" : "close.title");
     internal bool Forced => _force;
     /// <summary>Raised once when a tab fails to close or the timeout passes, so a background single close can show its dialog.</summary>
     internal event Action? Attention;
-    public string Message => _timedOut ? Loc.Get("close.timeout") : Active ? Loc.Get("close.waiting") : Started ? Loc.Get("close.finished")
+    public string Message => _timedOut ? Loc.Get("close.timeout") : Active ? Loc.Get(_force ? "close.forcing" : "close.waiting") : Started ? Loc.Get("close.finished")
         : Loc.Get("close.confirm") + (_resume is null || Single ? "" : "\n" + Loc.Get("close.confirm.context"));
 
     /// <param name="others">The launch configs of the other open tabs (not in this operation) that a save turn must not be confused with.</param>
     internal CloseAllOperation(IEnumerable<TabViewModel> tabs, string distro, Action changed, string? wslHome = null, Func<Func<int, long?>?>? liveness = null,
         Func<TabViewModel, IEnumerable<TabConfig>>? others = null, bool single = false,
-        Func<TabViewModel, TabConfig, ResumeContext.Plan?>? resume = null)
+        Func<TabViewModel, TabConfig, ResumeContext.Plan?>? resume = null, bool force = false)
     {
         _others = others;
         _resume = resume;
+        _force = force;
         Single = single;
         Tabs = new(tabs.Select(t => new ClosingTab(t)));
         _distro = distro;
@@ -131,7 +132,11 @@ public sealed class CloseAllOperation : Observable
     /// <summary>Starts closing without a save turn, as Force close does (#272: the confirmation's Force close).</summary>
     internal Task StartForcedAsync()
     {
-        _force = true;
+        if (!_force)
+        {
+            _force = true;
+            Raise(nameof(CanForce));
+        }
         return StartAsync();
     }
 
@@ -176,7 +181,12 @@ public sealed class CloseAllOperation : Observable
     public void Force()
     {
         if (!Active) return;
-        _force = true;
+        if (!_force)
+        {
+            _force = true;
+            Raise(nameof(CanForce));
+            Raise(nameof(Message));
+        }
         _ = TickAsync();
     }
 
@@ -243,7 +253,7 @@ public sealed class CloseAllOperation : Observable
         var snapshot = await Task.Run(() =>
         {
             var log = session.ReadLog(id);
-            var live = TabSession.Liveness(_distro);
+            var live = _liveness();
             var state = TabStatus.Evaluate(log, DateTime.UtcNow - item.Tab.LaunchedAt, live);
             var alive = log?.Pid is { } pid && live is not null && live(pid) == log.StartTime;
             return (log, state, alive);
@@ -359,16 +369,17 @@ public sealed partial class MainViewModel
     /// <summary>Why Close all is inactive when no tab is open; no tip otherwise.</summary>
     public string? CloseAllTip => Tabs.Any(t => t.HasOpenTerminal) ? null : Loc.Get("close.none");
     /// <param name="sample">Screenshots: the sample tabs, shown mid-closing unless <paramref name="confirm"/> keeps the confirmation step.</param>
-    public CloseAllOperation PrepareCloseAll(bool sample = false, bool confirm = false)
+    /// <param name="force">When true (#607), skips save turns and resume context digests so tabs close immediately.</param>
+    public CloseAllOperation PrepareCloseAll(bool sample = false, bool confirm = false, bool force = false)
     {
-        // The context for the next start (#378), unless the handover setting is Never.
-        Func<TabViewModel, TabConfig, ResumeContext.Plan?>? resume = Handoff.Normalize(_cfg.ContextHandoff) == Handoff.Never ? null
+        // The context for the next start (#378), unless force-closing or the handover setting is Never.
+        Func<TabViewModel, TabConfig, ResumeContext.Plan?>? resume = force || Handoff.Normalize(_cfg.ContextHandoff) == Handoff.Never ? null
             : (row, tab) => row is { Session: { } s, Track: { } t } ? ResumeContext.Prepare(s, t, tab, row.CliStartAt) : null;
         // A tab an untick is already closing (#272) stays with that operation; another save turn would repeat its work.
         var closing = _tabCloses.Where(o => o.Active || !o.Started).SelectMany(o => o.Tabs).Select(t => t.Tab).ToHashSet();
         ClosingAll = new CloseAllOperation(Tabs.Where(t => sample ? t.HasStatus : t.HasOpenTerminal && !closing.Contains(t)), _cfg.WslDistro,
             () => { Raise(nameof(IsClosingAll)); TabsChanged(); }, _wslHome,
-            others: _ => closing.Where(t => t.HasOpenTerminal).Select(t => t.LaunchedAs).OfType<TabConfig>(), resume: resume);
+            others: _ => closing.Where(t => t.HasOpenTerminal).Select(t => t.LaunchedAs).OfType<TabConfig>(), resume: resume, force: force);
         if (sample && !confirm) ClosingAll.ShowSample();
         return ClosingAll;
     }

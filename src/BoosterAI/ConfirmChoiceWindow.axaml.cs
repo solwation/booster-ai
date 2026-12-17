@@ -16,10 +16,12 @@ public partial class ConfirmChoiceWindow : ZoomableWindow
     {
         DataContext = question;
         InitializeComponent();
+        if (question.HasDanger) Width = 580;
         Opened += (_, _) => (question.ConfirmIsDefault ? ConfirmChoice : CancelChoice).Focus();
     }
 
     private void OnCancel(object? sender, RoutedEventArgs e) => Close(ChoiceAnswer.Cancel);
     private void OnAlternative(object? sender, RoutedEventArgs e) => Close(ChoiceAnswer.Alternative);
     private void OnConfirm(object? sender, RoutedEventArgs e) => Close(ChoiceAnswer.Confirm);
+    private void OnDanger(object? sender, RoutedEventArgs e) => Close(ChoiceAnswer.Danger);
 }

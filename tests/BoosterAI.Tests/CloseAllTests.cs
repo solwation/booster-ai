@@ -370,4 +370,77 @@ public class CloseAllTests
         }
     }
 
+    [Theory]
+    [InlineData("5 cli-exit rc=1\n")]
+    [InlineData("5 denied tool=Bash\n6 cli-exit rc=0\n")]
+    public async Task SaveFailureStaysFailedAndNeverForcesAutomatically(string outcomeLines)
+    {
+        var root = Directory.CreateTempSubdirectory("booster-close-savefail-").FullName;
+        CloseAllOperation? operation = null;
+        try
+        {
+            var vm = new MainViewModel(new AppConfig { Tabs = [new TabConfig { Llm = "claude", Directory = root }] });
+            var row = vm.Tabs[0];
+            row.Session = new TabSession(root, DateTime.UtcNow);
+            row.Track = row.Session.NewTrack()!;
+            row.LaunchedAs = new TabConfig { Llm = "claude", Directory = root };
+            row.LaunchedAt = DateTime.UtcNow;
+            var logPath = Path.Combine(row.Session.Directory, row.Track.Id + ".log");
+            operation = new CloseAllOperation([row], "Ubuntu", () => { }, liveness: () => pid => pid == 424242 ? 500L : null);
+            var item = operation.Tabs[0];
+            // Simulate a save turn that already started and finished with an error or denial.
+            item.Requested = true;
+            item.Phase = ClosePhase.Saving;
+            File.WriteAllText(logPath,
+                $"1 start pid=424242 starttime=500\n2 cli-start\n3 close-save token={item.Token}\n{outcomeLines}");
+
+            await operation.StartAsync();
+            Assert.Equal(ClosePhase.Failed, item.Phase);
+            Assert.Equal(Loc.Get("close.saveFailed"), item.Text);
+            Assert.False(operation.Forced);
+            Assert.True(operation.Active);
+            Assert.True(operation.CanForce);
+
+            // Subsequent polls never auto-force or close the failed tab.
+            await operation.TickAsync();
+            Assert.Equal(ClosePhase.Failed, item.Phase);
+            Assert.False(operation.Forced);
+            Assert.True(operation.Active);
+        }
+        finally { operation?.Cancel(); Directory.Delete(root, true); }
+    }
+
+    [Fact]
+    public async Task ForcedCloseSkipsSaveTurnAndNeverQueuesSaveScript()
+    {
+        var root = Directory.CreateTempSubdirectory("booster-close-forced-").FullName;
+        CloseAllOperation? operation = null;
+        try
+        {
+            var vm = new MainViewModel(new AppConfig { Tabs = [new TabConfig { Llm = "claude", Directory = root }] });
+            var row = vm.Tabs[0];
+            row.Session = new TabSession(root, DateTime.UtcNow);
+            row.Track = row.Session.NewTrack()!;
+            row.LaunchedAs = new TabConfig { Llm = "claude", Directory = root };
+            row.LaunchedAt = DateTime.UtcNow;
+            var logPath = Path.Combine(row.Session.Directory, row.Track.Id + ".log");
+            var nextPath = Path.Combine(row.Session.Directory, row.Track.Id + ".next");
+            // Use a non-existent PID (liveness reports alive only in mock, CloseTabScript exits 0 safely because /proc/<pid>/stat doesn't match).
+            File.WriteAllText(logPath, "1 start pid=99999999 starttime=500\n2 cli-start\n");
+
+            operation = new CloseAllOperation([row], "Ubuntu", () => { },
+                liveness: () => pid => pid == 99999999 ? 500L : null, force: true);
+            Assert.True(operation.Forced);
+            Assert.False(operation.CanForce);
+
+            await operation.StartAsync();
+            var item = operation.Tabs[0];
+            Assert.False(item.Requested);
+            Assert.False(File.Exists(nextPath));
+            Assert.Equal(ClosePhase.Closing, item.Phase);
+            Assert.Equal(Loc.Get("close.forcing"), operation.Message);
+        }
+        finally { operation?.Cancel(); Directory.Delete(root, true); }
+    }
+
 }

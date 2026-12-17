@@ -1,4 +1,9 @@
 using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Input;
+using Avalonia.Interactivity;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
 using BoosterAI;
 using Xunit;
 
@@ -59,28 +64,56 @@ public sealed class ExitTests : IDisposable
     }
 
     [Fact]
-    public void TheQuestionOffersMinimizeAsTheDefaultThenQuitAndCancel()
+    public void TheQuestionOffersMinimizeAsTheDefaultSaveAndQuitCancelAndNonDefaultForceClose()
     {
         var q = ChoiceQuestion.Exit();
         Assert.Equal(Loc.Get("exit.question"), q.Heading);
         Assert.Equal(Loc.Get("exit.body"), q.Body);
         Assert.Equal(Loc.Get("exit.minimize"), q.Confirm); // the primary button, and the default
         Assert.True(q.ConfirmIsDefault);
+        Assert.False(q.CancelIsDefault);
         Assert.Equal(Loc.Get("exit.quit"), q.Alternative);
         Assert.Equal(Loc.Get("cancel"), q.Cancel);
+        Assert.True(q.HasDanger);
+        Assert.Equal(Loc.Get("close.force"), q.Danger);
+        Assert.Equal(Loc.Get("exit.force.heading"), q.DangerHeading);
+        Assert.Equal(Loc.Get("exit.force.body"), q.DangerBody);
     }
 
     [Fact]
-    public void TheSwedishQuestionSaysTheAgentsStopWorking()
+    public void TheSwedishAndEnglishQuestionsExplainSaveAndQuitAndForceCloseRisk()
     {
-        var sv = System.Text.Json.JsonDocument.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..",
-            "src", "BoosterAI", "Resources", "Strings.sv.json"))).RootElement;
+        var resources = Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "src", "BoosterAI", "Resources");
+        var sv = System.Text.Json.JsonDocument.Parse(File.ReadAllText(Path.Combine(resources, "Strings.sv.json"))).RootElement;
         Assert.Equal("Vill du verkligen avsluta?", sv.GetProperty("exit.question").GetString());
-        Assert.StartsWith("Dina agenter slutar då att arbeta.", sv.GetProperty("exit.body").GetString());
+        var svBody = sv.GetProperty("exit.body").GetString()!;
+        Assert.StartsWith("Dina agenter slutar då att arbeta.", svBody);
+        Assert.Contains("Spara och avsluta", svBody);
+        Assert.Contains("Stäng alla", svBody);
         Assert.Equal("Minimera till meddelandefältet", sv.GetProperty("exit.minimize").GetString());
-        Assert.Equal("Avsluta", sv.GetProperty("exit.quit").GetString());
+        Assert.Equal("Spara och avsluta", sv.GetProperty("exit.quit").GetString());
+        Assert.Equal("Vill du inte vänta?", sv.GetProperty("exit.force.heading").GetString());
+        var svForceBody = sv.GetProperty("exit.force.body").GetString()!;
+        Assert.Contains("Tvångsstäng", svForceBody);
+        Assert.Contains("Osparat arbete", svForceBody);
+        Assert.Contains("Tvångsstäng", sv.GetProperty("close.force").GetString());
+        Assert.Contains("utan att spara", sv.GetProperty("close.forcing").GetString());
         Assert.Equal("Visa WSL-fönstret bakom BoosterAI", sv.GetProperty("settings.showWsl").GetString());
         Assert.False(sv.TryGetProperty("hideWsl.button", out _));
+
+        var en = System.Text.Json.JsonDocument.Parse(File.ReadAllText(Path.Combine(resources, "Strings.en.json"))).RootElement;
+        Assert.Equal("Do you really want to quit?", en.GetProperty("exit.question").GetString());
+        var enBody = en.GetProperty("exit.body").GetString()!;
+        Assert.StartsWith("Your agents will then stop working.", enBody);
+        Assert.Contains("Save and quit", enBody);
+        Assert.Contains("Close all", enBody);
+        Assert.Equal("Minimize to the system tray", en.GetProperty("exit.minimize").GetString());
+        Assert.Equal("Save and quit", en.GetProperty("exit.quit").GetString());
+        Assert.Equal("Don't want to wait?", en.GetProperty("exit.force.heading").GetString());
+        var enForceBody = en.GetProperty("exit.force.body").GetString()!;
+        Assert.Contains("Force close", enForceBody);
+        Assert.Contains("Unsaved work", enForceBody);
+        Assert.Contains("without saving", en.GetProperty("close.forcing").GetString());
     }
 
     [Fact]
@@ -295,6 +328,7 @@ public sealed class ExitTests : IDisposable
         var outcome = await vm.RequestExitAsync(q => Task.FromResult(ChoiceAnswer.Alternative), operation =>
         {
             closing = operation;
+            Assert.False(operation.Forced);
             operation.ShowSample(); // started, without process control
             foreach (var t in operation.Tabs) t.Phase = ClosePhase.Closed;
             operation.Cancel(); // ends it as the last closed tab does: not active any more
@@ -302,18 +336,62 @@ public sealed class ExitTests : IDisposable
         });
         Assert.Equal(ExitOutcome.Exit, outcome);
         Assert.NotNull(closing);
-        Assert.Equal(["Atlas", "Boreal"], closing!.Tabs.Select(t => t.Name));
+        Assert.False(closing!.Forced);
+        Assert.Equal(["Atlas", "Boreal"], closing.Tabs.Select(t => t.Name));
         Assert.Equal(["close 5"], calls); // the hidden window that was still there is closed, never shown
     }
 
     [Fact]
-    public async Task ACancelledOrUnfinishedCloseKeepsBoosterAIOpenWithItsWindowHidden()
+    public async Task ForceCloseQuickOptionStartsForcedCloseAndExitsOnceTabsClose()
     {
         var (vm, calls) = Running();
+        CloseAllOperation? closing = null;
+        var outcome = await vm.RequestExitAsync(q => Task.FromResult(ChoiceAnswer.Danger), operation =>
+        {
+            closing = operation;
+            Assert.True(operation.Forced);
+            Assert.False(operation.CanForce);
+            operation.ShowSample();
+            foreach (var t in operation.Tabs) t.Phase = ClosePhase.Closed;
+            operation.Cancel();
+            return Task.CompletedTask;
+        });
+        Assert.Equal(ExitOutcome.Exit, outcome);
+        Assert.NotNull(closing);
+        Assert.True(closing!.Forced);
+        Assert.Equal(["Atlas", "Boreal"], closing.Tabs.Select(t => t.Name));
+        Assert.Equal(["close 5"], calls);
+    }
+
+    [Fact]
+    public async Task ACancelledOrFailedSaveCloseKeepsBoosterAIOpenAndNeverForcesAutomatically()
+    {
+        var (vm, calls) = Running();
+        CloseAllOperation? closing = null;
         var outcome = await vm.RequestExitAsync(q => Task.FromResult(ChoiceAnswer.Alternative), operation =>
         {
-            operation.ShowSample(); // one tab saving, one failed
+            closing = operation;
+            operation.ShowSample(); // one tab saving, one closed, one failed
+            operation.Tabs[0].Fail(Loc.Get("close.saveFailed"));
+            Assert.False(operation.Forced);
+            Assert.True(operation.Active);
             operation.Cancel(); // Cancel in the progress dialog
+            return Task.CompletedTask;
+        });
+        Assert.Equal(ExitOutcome.Stay, outcome);
+        Assert.False(closing!.Forced);
+        Assert.Empty(calls);
+    }
+
+    [Fact]
+    public async Task ACancelledForceCloseKeepsBoosterAIOpen()
+    {
+        var (vm, calls) = Running();
+        var outcome = await vm.RequestExitAsync(q => Task.FromResult(ChoiceAnswer.Danger), operation =>
+        {
+            Assert.True(operation.Forced);
+            operation.ShowSample();
+            operation.Cancel(); // still unclosed tabs remain
             return Task.CompletedTask;
         });
         Assert.Equal(ExitOutcome.Stay, outcome);
@@ -328,4 +406,288 @@ public sealed class ExitTests : IDisposable
     [InlineData(WindowCloseReason.WindowClosing, false, true, false)] // already confirmed
     public void OnlyTheUsersOwnCloseAsks(WindowCloseReason reason, bool programmatic, bool quit, bool expected) =>
         Assert.Equal(expected, TrayPolicy.AsksOnClose(reason, programmatic, quit));
+
+    [Fact]
+    public async Task ExitDialogMakesMinimizeDefaultNeverDefaultsForceCloseAndReturnsEachChoice()
+    {
+        await UiSession.RunAsync(async () =>
+        {
+            var owner = new Window { Width = 300, Height = 200 };
+            owner.Show();
+            try
+            {
+                async Task<ChoiceAnswer> ShowAndAct(Action<ConfirmChoiceWindow> act)
+                {
+                    var dialog = new ConfirmChoiceWindow(ChoiceQuestion.Exit());
+                    var task = dialog.ShowDialog<ChoiceAnswer>(owner);
+                    Dispatcher.UIThread.RunJobs();
+                    act(dialog);
+                    Dispatcher.UIThread.RunJobs();
+                    return await task;
+                }
+
+                // Inspect button hierarchy, risk card visibility, default flags and initial focus.
+                var clickedDanger = await ShowAndAct(dialog =>
+                {
+                    var dangerCard = dialog.FindControl<Border>("DangerCard")!;
+                    var danger = dialog.FindControl<Button>("DangerChoice")!;
+                    var cancel = dialog.FindControl<Button>("CancelChoice")!;
+                    var saveQuit = dialog.FindControl<Button>("AlternativeChoice")!;
+                    var minimize = dialog.FindControl<Button>("ConfirmChoice")!;
+
+                    Assert.True(dangerCard.IsVisible);
+                    Assert.True(danger.IsVisible);
+                    Assert.Contains("danger", danger.Classes);
+                    Assert.False(danger.IsDefault);
+                    Assert.False(danger.IsFocused);
+                    Assert.Equal(Loc.Get("close.force"), danger.Content);
+
+                    Assert.Contains("primary", minimize.Classes);
+                    Assert.True(minimize.IsDefault);
+                    Assert.True(minimize.IsFocused);
+
+                    Assert.Contains("secondary", saveQuit.Classes);
+                    Assert.False(saveQuit.IsDefault);
+                    Assert.Equal(Loc.Get("exit.quit"), saveQuit.Content);
+
+                    Assert.Contains("secondary", cancel.Classes);
+                    Assert.True(cancel.IsCancel);
+                    Assert.False(cancel.IsDefault);
+
+                    danger.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                });
+                Assert.Equal(ChoiceAnswer.Danger, clickedDanger);
+
+                // Save and quit button returns Alternative.
+                var clickedSaveQuit = await ShowAndAct(d => d.FindControl<Button>("AlternativeChoice")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)));
+                Assert.Equal(ChoiceAnswer.Alternative, clickedSaveQuit);
+
+                // Minimize button returns Confirm.
+                var clickedMinimize = await ShowAndAct(d => d.FindControl<Button>("ConfirmChoice")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)));
+                Assert.Equal(ChoiceAnswer.Confirm, clickedMinimize);
+
+                // Cancel button returns Cancel.
+                var clickedCancel = await ShowAndAct(d => d.FindControl<Button>("CancelChoice")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)));
+                Assert.Equal(ChoiceAnswer.Cancel, clickedCancel);
+
+                // Pressing Enter activates the safe default (Minimize), never Force close.
+                var enterAnswer = await ShowAndAct(d => d.KeyPressQwerty(PhysicalKey.Enter, RawInputModifiers.None));
+                Assert.Equal(ChoiceAnswer.Confirm, enterAnswer);
+
+                // Pressing Escape cancels.
+                var escapeAnswer = await ShowAndAct(d => d.KeyPressQwerty(PhysicalKey.Escape, RawInputModifiers.None));
+                Assert.Equal(ChoiceAnswer.Cancel, escapeAnswer);
+
+                // Closing the dialog window directly cancels.
+                var closedAnswer = await ShowAndAct(d => d.Close());
+                Assert.Equal(ChoiceAnswer.Cancel, closedAnswer);
+            }
+            finally { owner.Close(); }
+        });
+    }
+
+    [Fact]
+    public void CloseAllWindowNeverDefaultsOrFocusesForceCloseAndUpdatesOnForce() => UiSession.Run(() =>
+    {
+        var (vm, _) = Running();
+        var op = vm.PrepareCloseAll(sample: true);
+        var window = new CloseAllWindow(op);
+        try
+        {
+            window.Show();
+            Dispatcher.UIThread.RunJobs();
+
+            var force = window.FindControl<Button>("ForceButton")!;
+            var cancel = window.FindControl<Button>("CancelButton")!;
+            Assert.True(force.IsVisible);
+            Assert.Contains("danger", force.Classes);
+            Assert.False(force.IsDefault);
+            Assert.False(force.IsFocused);
+            Assert.True(cancel.IsFocused);
+            Assert.Equal(Loc.Get("close.waiting"), op.Message);
+
+            // Clicking Force close switches to forced mode, hides ForceButton and updates the message.
+            force.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(op.Forced);
+            Assert.False(op.CanForce);
+            Assert.False(force.IsVisible);
+            Assert.Equal(Loc.Get("close.forcing"), op.Message);
+        }
+        finally { window.Close(); }
+
+        // Direct forced close from the Exit dialog opens with ForceButton hidden and forcing message.
+        var forcedOp = vm.PrepareCloseAll(force: true);
+        forcedOp.ShowSample();
+        var forcedWindow = new CloseAllWindow(forcedOp);
+        try
+        {
+            forcedWindow.Show();
+            Dispatcher.UIThread.RunJobs();
+            var force = forcedWindow.FindControl<Button>("ForceButton")!;
+            var cancel = forcedWindow.FindControl<Button>("CancelButton")!;
+            Assert.True(forcedOp.Forced);
+            Assert.False(force.IsVisible);
+            Assert.True(cancel.IsFocused);
+            Assert.Equal(Loc.Get("close.forcing"), forcedOp.Message);
+        }
+        finally { forcedWindow.Close(); }
+    });
+
+    [Fact]
+    public void MainWindowCloseWithTraySettingOnHidesAndKeepsAgentsWorking() => UiSession.Run(() =>
+    {
+        var (vm, calls) = Running();
+        vm.MinimizeToTray = true;
+        var asked = false;
+        var shutdowns = 0;
+        var window = new MainWindow(vm)
+        {
+            TrayAvailableOverride = () => true,
+            AskExitOverride = _ => { asked = true; return Task.FromResult(ChoiceAnswer.Cancel); },
+            ShutdownOverride = () => shutdowns++,
+        };
+        try
+        {
+            window.Show();
+            Dispatcher.UIThread.RunJobs();
+            var cancelled = window.HandleClosing(WindowCloseReason.WindowClosing, isProgrammatic: false);
+            Dispatcher.UIThread.RunJobs();
+
+            Assert.True(cancelled);
+            Assert.False(window.IsVisible); // hidden to the tray
+            Assert.False(asked);
+            Assert.Equal(0, shutdowns);
+            Assert.Empty(calls);
+            Assert.All(vm.Tabs, t => Assert.True(t.IsRunning));
+        }
+        finally { window.Close(); }
+    });
+
+    [Fact]
+    public void MainWindowCloseWithoutActiveTabsDoesNotAsk() => UiSession.Run(() =>
+    {
+        var vm = new MainViewModel(new AppConfig { MinimizeToTray = false, Notifications = false, Tabs = [new() { Name = "Atlas", Enabled = true }] });
+        var asked = false;
+        var window = new MainWindow(vm)
+        {
+            TrayAvailableOverride = () => false,
+            AskExitOverride = _ => { asked = true; return Task.FromResult(ChoiceAnswer.Cancel); },
+        };
+        try
+        {
+            window.Show();
+            Dispatcher.UIThread.RunJobs();
+            var cancelled = window.HandleClosing(WindowCloseReason.WindowClosing, isProgrammatic: false);
+            Dispatcher.UIThread.RunJobs();
+
+            Assert.False(cancelled); // closes immediately without prompting
+            Assert.False(asked);
+        }
+        finally { window.Close(); }
+    });
+
+    [Theory]
+    [InlineData(false, false)] // tray setting off
+    [InlineData(true, false)]  // tray setting on, but tray unavailable (must not hide invisibly)
+    public void MainWindowCloseWithActiveTabsAsksAndHandlesMinimizeCancelSaveFailedAndForce(bool minimizeToTray, bool trayAvailable) => UiSession.Run(() =>
+    {
+        var (vm, calls) = Running();
+        vm.MinimizeToTray = minimizeToTray;
+        var nextAnswer = ChoiceAnswer.Cancel;
+        Action<CloseAllOperation>? onClose = null;
+        var askedCount = 0;
+        var shutdowns = 0;
+        var window = new MainWindow(vm)
+        {
+            TrayAvailableOverride = () => trayAvailable,
+            AskExitOverride = _ => { askedCount++; return Task.FromResult(nextAnswer); },
+            CloseExitOverride = op => { onClose?.Invoke(op); return Task.CompletedTask; },
+            ShutdownOverride = () => shutdowns++,
+        };
+        try
+        {
+            window.Show();
+            Dispatcher.UIThread.RunJobs();
+
+            void ClickX()
+            {
+                Assert.True(window.HandleClosing(WindowCloseReason.WindowClosing, isProgrammatic: false));
+                var limit = System.Diagnostics.Stopwatch.StartNew();
+                do
+                {
+                    Dispatcher.UIThread.RunJobs();
+                    if (!window.IsAskingExit) break;
+                    Thread.Sleep(2);
+                } while (limit.Elapsed < TimeSpan.FromSeconds(5));
+                Assert.False(window.IsAskingExit);
+            }
+
+            // 1. Cancel keeps BoosterAI open and agents running.
+            nextAnswer = ChoiceAnswer.Cancel;
+            ClickX();
+            Assert.Equal(1, askedCount);
+            Assert.Equal(0, shutdowns);
+            Assert.True(window.IsVisible);
+            Assert.All(vm.Tabs, t => Assert.True(t.IsRunning));
+
+            // 2. Minimize minimizes the window and keeps agents running.
+            nextAnswer = ChoiceAnswer.Confirm;
+            ClickX();
+            Assert.Equal(2, askedCount);
+            Assert.Equal(0, shutdowns);
+            Assert.Equal(WindowState.Minimized, window.WindowState);
+            Assert.All(vm.Tabs, t => Assert.True(t.IsRunning));
+            window.WindowState = WindowState.Normal;
+
+            // 3. Save and quit with a failed save keeps BoosterAI open and never auto-forces.
+            nextAnswer = ChoiceAnswer.Alternative;
+            CloseAllOperation? failedOp = null;
+            onClose = op =>
+            {
+                failedOp = op;
+                op.ShowSample();
+                op.Tabs[0].Fail(Loc.Get("close.saveFailed"));
+                op.Cancel();
+            };
+            ClickX();
+            Assert.Equal(3, askedCount);
+            Assert.False(failedOp!.Forced);
+            Assert.Equal(0, shutdowns);
+            Assert.Empty(calls);
+
+            // 4. Save and quit where every tab closes shuts down BoosterAI.
+            nextAnswer = ChoiceAnswer.Alternative;
+            CloseAllOperation? saveOp = null;
+            onClose = op =>
+            {
+                saveOp = op;
+                op.ShowSample();
+                foreach (var t in op.Tabs) t.Phase = ClosePhase.Closed;
+                op.Cancel();
+            };
+            ClickX();
+            Assert.Equal(4, askedCount);
+            Assert.False(saveOp!.Forced);
+            Assert.Equal(1, shutdowns);
+            Assert.Equal(["close 5"], calls);
+
+            // 5. Explicit Force close skips save turns and shuts down BoosterAI once tabs close.
+            calls.Clear();
+            nextAnswer = ChoiceAnswer.Danger;
+            CloseAllOperation? forceOp = null;
+            onClose = op =>
+            {
+                forceOp = op;
+                op.ShowSample();
+                foreach (var t in op.Tabs) t.Phase = ClosePhase.Closed;
+                op.Cancel();
+            };
+            ClickX();
+            Assert.Equal(5, askedCount);
+            Assert.True(forceOp!.Forced);
+            Assert.Equal(2, shutdowns);
+        }
+        finally { window.Close(); }
+    });
 }

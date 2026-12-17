@@ -18,7 +18,12 @@ public partial class CloseAllWindow : ZoomableWindow
             if (e.PropertyName == nameof(CloseAllOperation.Active) && operation.Started && !operation.Active) Close();
         };
         // Exit (#393) starts the operation before the dialog opens; one that already finished closes the dialog at once.
-        Opened += (_, _) => { if (operation.Started && !operation.Active) Close(); };
+        // Never give initial focus to Force close (#607).
+        Opened += (_, _) =>
+        {
+            if (operation.Started && !operation.Active) { Close(); return; }
+            (operation.NotStarted ? StartButton : CancelButton).Focus();
+        };
     }
     private void OnStart(object? sender, RoutedEventArgs e) => _operation.Start();
     private void OnForce(object? sender, RoutedEventArgs e) => _operation.Force();

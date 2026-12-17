@@ -204,36 +204,50 @@ public partial class MainWindow : ZoomableWindow
         return WindowVisibility.IsVisibleWindows(TryGetPlatformHandle()?.Handle ?? IntPtr.Zero);
     }
 
+    /// <summary>Optional test overrides for headless close/exit verification (#607).</summary>
+    internal Func<bool>? TrayAvailableOverride { get; set; }
+    internal Func<ChoiceQuestion, Task<ChoiceAnswer>>? AskExitOverride { get; set; }
+    internal Func<CloseAllOperation, Task>? CloseExitOverride { get; set; }
+    internal Action? ShutdownOverride { get; set; }
+
     /// <summary>Windows only (Linux trays need a StatusNotifierItem host, missing on plain GNOME); shows the tray icon as a side effect.</summary>
-    private bool TrayAvailable() => OperatingSystem.IsWindows() && Application.Current is App app && app.ShowTray(this);
+    private bool TrayAvailable() => TrayAvailableOverride?.Invoke()
+        ?? (OperatingSystem.IsWindows() && Application.Current is App app && app.ShowTray(this));
 
     private void OnClosing(object? sender, WindowClosingEventArgs e)
     {
+        if (HandleClosing(e.CloseReason, e.IsProgrammatic)) e.Cancel = true;
+    }
+
+    internal bool HandleClosing(WindowCloseReason closeReason, bool isProgrammatic)
+    {
         _vm.Save();
         // Only the user's own close can hide; probe the tray only then, so no icon appears for a real exit.
-        if (_vm.MinimizeToTray && !e.IsProgrammatic && e.CloseReason == WindowCloseReason.WindowClosing
-            && TrayPolicy.HideOnClose(_vm.MinimizeToTray, TrayAvailable(), e.CloseReason, e.IsProgrammatic, App.QuitRequested))
+        if (_vm.MinimizeToTray && !isProgrammatic && closeReason == WindowCloseReason.WindowClosing
+            && TrayPolicy.HideOnClose(_vm.MinimizeToTray, TrayAvailable(), closeReason, isProgrammatic, App.QuitRequested))
         {
-            e.Cancel = true;
             Hide();
-            return;
+            return true;
         }
-        if (_vm.MaintenanceRestart.IsBusy) { e.Cancel = true; return; }
-        if (_vm.SystemUpdate.DeferClose(e.CloseReason, e.IsProgrammatic, App.QuitRequested)) { e.Cancel = true; return; }
-        // The close button that exits (#393): with tabs open it asks first, and Exit closes them. An update restart, After Start's
+        if (_vm.MaintenanceRestart.IsBusy) return true;
+        if (_vm.SystemUpdate.DeferClose(closeReason, isProgrammatic, App.QuitRequested)) return true;
+        // The close button that exits (#393, #607): with tabs open it asks first, and Exit closes them. An update restart, After Start's
         // Close and an OS shutdown are programmatic or not the user's close, so they never ask.
-        if (TrayPolicy.AsksOnClose(e.CloseReason, e.IsProgrammatic, App.QuitRequested) && _vm.AsksBeforeExit)
+        if (TrayPolicy.AsksOnClose(closeReason, isProgrammatic, App.QuitRequested) && _vm.AsksBeforeExit)
         {
-            e.Cancel = true;
             Dispatcher.UIThread.Post(RequestExit);
+            return true;
         }
+        return false;
     }
 
     private bool _askingExit;
+    internal bool IsAskingExit => _askingExit;
 
     /// <summary>
-    /// Exit (#393), from the close button or the tray's Quit: asks while tabs are open (Minimize to the tray, Exit or Cancel),
-    /// closes the tabs and their Windows Terminal windows on Exit (<see cref="MainViewModel.RequestExitAsync"/>), then ends BoosterAI.
+    /// Exit (#393, #607), from the close button or the tray's Quit: asks while tabs are open (Minimize to the tray, Save and quit,
+    /// Cancel, or explicit non-default Force close), closes the tabs and their Windows Terminal windows through Close all's flow
+    /// (<see cref="MainViewModel.RequestExitAsync"/>), then ends BoosterAI.
     /// </summary>
     internal async void RequestExit()
     {
@@ -243,16 +257,18 @@ public partial class MainWindow : ZoomableWindow
         {
             if ((_vm.AsksBeforeExit || _vm.SystemUpdate.IsBusy) && !IsVisible) App.Restore(this); // the question needs a visible owner (Quit from the tray)
             var outcome = await _vm.RequestExitAsync(
-                question => new ConfirmChoiceWindow(question).ShowDialog<ChoiceAnswer>(this),
+                question => AskExitOverride is { } ask ? ask(question) : new ConfirmChoiceWindow(question).ShowDialog<ChoiceAnswer>(this),
                 operation =>
                 {
+                    if (CloseExitOverride is { } close) return close(operation);
                     operation.Start();
                     return new CloseAllWindow(operation).ShowDialog(this);
                 });
             switch (outcome)
             {
                 case ExitOutcome.Exit:
-                    if (Application.Current is App app) app.Shutdown();
+                    if (ShutdownOverride is { } shutdown) shutdown();
+                    else if (Application.Current is App app) app.Shutdown();
                     break;
                 case ExitOutcome.Minimize:
                     if (TrayAvailable()) Hide();
