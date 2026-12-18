@@ -333,30 +333,48 @@ public sealed class VoiceAudioTests
     {
         // #613: the first job answers only after the cancel line, with 'cancelled' or with a result that was already on its way.
         // Either way the reply is consumed, the caller sees a cancellation and the next job reads its own answer from the same process.
+        // #642: the cancel must hit a job the worker has already read. A cancel during startup reaps the process by design, and the
+        // next job would then be the first job of a fresh worker, which never answers; so the test waits for the worker's receipt marker
+        // instead of assuming that bash is up within a fixed delay (which fails when the machine is loaded).
+        var directory = Directory.CreateTempSubdirectory("booster-voice-cancel-").FullName;
+        var received = Path.Combine(directory, "received");
         var script = """
 printf '%s\n' '{"type":"ready"}'; n=0
 while IFS= read -r line; do
   case "$line" in
     *'"cancel"'*) if [ "$1" = cancelled ]; then printf '%s\n' '{"type":"cancelled"}'; else printf '%s\n' '{"type":"result","text":"stale"}'; fi ;;
-    *) n=$((n+1)); if [ $n -gt 1 ]; then printf '%s\n' "{\"type\":\"result\",\"text\":\"Final $n\"}"; fi ;;
+    *) n=$((n+1)); if [ $n -gt 1 ]; then printf '%s\n' "{\"type\":\"result\",\"text\":\"Final $n\"}"; else : > "$2"; fi ;;
   esac
 done
 """;
         var starts = 0;
-        await using var transcriber = new VoiceTranscriber(() =>
+        try
         {
-            starts++;
-            var info = new ProcessStartInfo("bash") { RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true };
-            foreach (var arg in new[] { "-c", script, "fixture", reply }) info.ArgumentList.Add(arg);
-            return info;
-        }, cancelGrace: TimeSpan.FromSeconds(30));
-        var samples = Enumerable.Repeat(.1f, 16000).ToArray();
-        using var cancel = new CancellationTokenSource(TimeSpan.FromMilliseconds(300));
-        var watch = Stopwatch.StartNew();
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => transcriber.TranscribeAsync(samples, cancel.Token));
-        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(10), "the cancel line must be answered, not the grace period awaited");
-        Assert.Equal("Final 2", await transcriber.TranscribeAsync(samples, CancellationToken.None));
-        Assert.Equal(1, starts);
+            await using var transcriber = new VoiceTranscriber(() =>
+            {
+                starts++;
+                var info = new ProcessStartInfo("bash") { RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true };
+                foreach (var arg in new[] { "-c", script, "fixture", reply, received }) info.ArgumentList.Add(arg);
+                return info;
+            }, cancelGrace: TimeSpan.FromSeconds(30));
+            var samples = Enumerable.Repeat(.1f, 16000).ToArray();
+            using var cancel = new CancellationTokenSource();
+            var first = transcriber.TranscribeAsync(samples, cancel.Token);
+            var wait = Stopwatch.StartNew();
+            while (!File.Exists(received))
+            {
+                Assert.False(first.IsCompleted, "the first job must stay pending until it is cancelled");
+                Assert.True(wait.Elapsed < TimeSpan.FromSeconds(60), "the worker never received the first job");
+                await Task.Delay(10);
+            }
+            var watch = Stopwatch.StartNew();
+            await cancel.CancelAsync();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => first);
+            Assert.True(watch.Elapsed < TimeSpan.FromSeconds(20), "the cancel line must be answered, not the grace period awaited");
+            Assert.Equal("Final 2", await transcriber.TranscribeAsync(samples, CancellationToken.None));
+            Assert.Equal(1, starts);
+        }
+        finally { Directory.Delete(directory, true); }
     }
     [Fact]
     public void CancelledReplyIsAValidWorkerMessage() =>
