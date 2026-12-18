@@ -499,12 +499,15 @@ public sealed class UpdateClient(HttpClient http)
                     await Task.WhenAny(read, Task.Delay(StallPoll, ct));
                     ct.ThrowIfCancellationRequested();
                     if (read.IsCompleted) break;
-                    if (waited.Elapsed >= GiveUpAfter) { stop.Cancel(); throw new TimeoutException(); }
-                    if (!stalled && waited.Elapsed >= StallAfter)
+                    // Stall before give-up, on one reading of the clock: a poll that wakes late (busy machine) past both
+                    // limits still reports the stall before the network error (#668).
+                    var elapsed = waited.Elapsed;
+                    if (!stalled && elapsed >= StallAfter)
                     {
                         stalled = true;
                         progress?.Report(new UpdateProgress(UpdatePhase.Downloading, received, total, true));
                     }
+                    if (elapsed >= GiveUpAfter) { stop.Cancel(); throw new TimeoutException(); }
                 }
                 var n = await read;
                 if (n == 0) break;

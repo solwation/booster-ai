@@ -59,8 +59,8 @@ public sealed class UpdateProgressTests : IDisposable
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct) => Task.FromResult(handle(request));
     }
 
-    /// <summary>A stream that cannot seek, so StreamContent sends no Content-Length; optional delays per read.</summary>
-    private sealed class SlowStream(byte[] data, Func<int, TimeSpan>? delay = null, int chunk = 16384) : Stream
+    /// <summary>A stream that cannot seek, so StreamContent sends no Content-Length; optional delays or gates per read.</summary>
+    private sealed class SlowStream(byte[] data, Func<int, TimeSpan>? delay = null, int chunk = 16384, Func<int, Task?>? gate = null) : Stream
     {
         private int _pos, _reads;
         public override bool CanRead => true;
@@ -72,7 +72,9 @@ public sealed class UpdateProgressTests : IDisposable
         public override int Read(byte[] buffer, int offset, int count) => ReadAsync(buffer, offset, count).GetAwaiter().GetResult();
         public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken ct = default)
         {
-            if (delay?.Invoke(_reads++) is { } d && d > TimeSpan.Zero) await Task.Delay(d, ct);
+            var read = _reads++;
+            if (delay?.Invoke(read) is { } d && d > TimeSpan.Zero) await Task.Delay(d, ct);
+            if (gate?.Invoke(read) is { } g) await g.WaitAsync(ct);
             var n = Math.Min(Math.Min(buffer.Length, chunk), data.Length - _pos);
             data.AsMemory(_pos, n).CopyTo(buffer);
             _pos += n;
@@ -86,7 +88,12 @@ public sealed class UpdateProgressTests : IDisposable
     private sealed class Recorder : IProgress<UpdateProgress>
     {
         public readonly List<UpdateProgress> Reports = [];
-        public void Report(UpdateProgress value) { lock (Reports) Reports.Add(value); }
+        public readonly TaskCompletionSource StalledSeen = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public void Report(UpdateProgress value)
+        {
+            lock (Reports) Reports.Add(value);
+            if (value.Stalled) StalledSeen.TrySetResult();
+        }
     }
 
     private static UpdateClient Client(byte[] archive, bool contentLength, string? sumsOverride = null, Func<int, TimeSpan>? delay = null) =>
@@ -143,7 +150,10 @@ public sealed class UpdateProgressTests : IDisposable
         var progress = new Recorder();
         var client = new UpdateClient(new HttpClient()) { StallAfter = TimeSpan.FromMilliseconds(100), StallPoll = TimeSpan.FromMilliseconds(20) };
 
-        await client.CopyWithProgressAsync(new SlowStream(archive, i => i == 1 ? TimeSpan.FromMilliseconds(400) : TimeSpan.Zero), Stream.Null, null, progress);
+        // The second read waits until the stall is reported (at most 30 s) instead of a fixed time, so on a busy machine
+        // its bytes cannot arrive before the first poll after StallAfter (#668).
+        await client.CopyWithProgressAsync(new SlowStream(archive, gate: i => i == 1 ? Task.WhenAny(progress.StalledSeen.Task, Task.Delay(TimeSpan.FromSeconds(30))) : null),
+            Stream.Null, null, progress);
 
         var stalled = progress.Reports.FindIndex(r => r.Stalled);
         Assert.True(stalled > 0, "no stalled report");
@@ -161,6 +171,18 @@ public sealed class UpdateProgressTests : IDisposable
             client.CopyWithProgressAsync(new SlowStream(new byte[100], i => i == 1 ? TimeSpan.FromHours(1) : TimeSpan.Zero, chunk: 10), Stream.Null, 100, progress));
         Assert.Equal(Loc.Format("update.error.network", Loc.Get("update.error.timeout")), e.Message);
         Assert.Contains(progress.Reports, r => r.Stalled);
+    }
+
+    [Fact]
+    public async Task AGiveUpReportsTheStallFirstEvenWhenThePollWakesLate()
+    {
+        // The first poll wakes only after GiveUpAfter, as on a busy machine (#668): the stall is still reported before the error.
+        var client = new UpdateClient(new HttpClient()) { StallAfter = TimeSpan.FromMilliseconds(50), GiveUpAfter = TimeSpan.FromMilliseconds(100), StallPoll = TimeSpan.FromMilliseconds(300) };
+        var progress = new Recorder();
+        await Assert.ThrowsAsync<UpdateException>(() =>
+            client.CopyWithProgressAsync(new SlowStream(new byte[100], i => i == 1 ? TimeSpan.FromHours(1) : TimeSpan.Zero, chunk: 10), Stream.Null, 100, progress));
+        Assert.True(progress.Reports[^1].Stalled, "no stalled report before the error");
+        Assert.Equal(10, progress.Reports[^1].Received);
     }
 
     [Fact]
