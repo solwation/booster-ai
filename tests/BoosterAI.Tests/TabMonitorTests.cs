@@ -740,7 +740,9 @@ public class InPlaceRestartTests
     public void StopsOnlyAForegroundGroupThatIsNotTheShell()
     {
         var script = Launcher.StopForegroundScript(42);
-        Assert.Contains("/proc/42/stat", script);
+        // The group is read through bs_pstat (#635): /proc on Linux, ps on macOS.
+        Assert.StartsWith(Launcher.ProcShell, script);
+        Assert.Contains("$(bs_pstat 42 | cut -d' ' -f8)", script);
         Assert.Contains("[ \"$g\" != 42 ]", script);
         Assert.EndsWith("kill -TERM -- -$g", script);
     }
