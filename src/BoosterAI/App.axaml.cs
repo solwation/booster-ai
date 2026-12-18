@@ -94,6 +94,7 @@ public partial class App : Application
             vm.Update.Start();
             vm.SystemUpdate.Start();
             vm.FindRunningTabs();
+            MacShellPath.Warm();
             vm.StartSetupChecks();
             vm.RecoverBoosts();
             vm.Optimization.StartMemoryMonitoring();

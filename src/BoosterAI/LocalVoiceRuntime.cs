@@ -190,12 +190,12 @@ internal sealed class LocalVoiceRuntime : IVoiceRuntime
         if (windows) foreach (var arg in new[] { "-d", distro, "--exec", "bash" }) info.ArgumentList.Add(arg);
         // Positional parameters preserve spaces and shell metacharacters. NVM is commonly used by the CLI installer. A macOS app
         // started from Finder gets only the system PATH, so Homebrew's node is the last resort (#636).
-        const string script = """
+        var script = $$"""
 voice_node_ready() {
   command -v node >/dev/null 2>&1 && node -e 'process.exit(Number(process.versions.node.split(".")[0]) >= 22 ? 0 : 1)' >/dev/null 2>&1
 }
 if ! voice_node_ready && [ -s "${NVM_DIR:-$HOME/.nvm}/nvm.sh" ]; then . "${NVM_DIR:-$HOME/.nvm}/nvm.sh" >/dev/null 2>&1; fi
-if ! voice_node_ready; then PATH="$PATH:/opt/homebrew/bin:/usr/local/bin"; fi
+if ! voice_node_ready; then PATH="$PATH:{{string.Join(':', MacShellPath.HomebrewDirs)}}"; fi
 if ! voice_node_ready; then printf '%s\n' '{"type":"node"}'; exit 1; fi
 exec node --max-old-space-size=128 "$1/voice-supervisor.mjs" "$2" "$3"
 """;

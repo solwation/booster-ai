@@ -319,7 +319,8 @@ true
             StandardOutputEncoding = Encoding.UTF8,
         };
         foreach (var a in args) psi.ArgumentList.Add(a);
-        return psi;
+        // macOS (#653): a bash -lic check sees the login shell's PATH, like a tab's script; elsewhere nothing changes.
+        return exe == "bash" ? MacShellPath.Apply(psi) : psi;
     }
 
     /// <summary>

@@ -1084,11 +1084,21 @@ fi
     {
         foreach (var call in HeadlessCommands(tabs, prompt, tracks, resume))
         {
-            var hpsi = new ProcessStartInfo(call.Exe) { UseShellExecute = false };
-            foreach (var a in call.Args) hpsi.ArgumentList.Add(a);
-            using var hproc = Process.Start(hpsi)
+            using var hproc = Process.Start(HeadlessStartInfo(call))
                 ?? throw new InvalidOperationException(Loc.Format("err.processFailed", call.Exe));
         }
+    }
+
+    /// <summary>
+    /// The process of one <see cref="HeadlessCommands"/> call. On macOS its environment carries the login shell's PATH
+    /// (#653, <see cref="MacShellPath"/>): an app started from Dock or Finder has only launchd's PATH, and bash -l never
+    /// reads the zsh files that add Homebrew or ~/.local/bin. python3 -I passes the environment on to the tab's shell.
+    /// </summary>
+    internal static ProcessStartInfo HeadlessStartInfo(TermCall call)
+    {
+        var psi = new ProcessStartInfo(call.Exe) { UseShellExecute = false };
+        foreach (var a in call.Args) psi.ArgumentList.Add(a);
+        return MacShellPath.Apply(psi);
     }
 
     private static void LaunchLinux(IReadOnlyList<TabConfig> tabs, string preferred, string? prompt,
@@ -1136,7 +1146,8 @@ fi
     /// The macOS preview's tabs (#618): each tab's script goes into an executable .command file, which
     /// <c>open -a Terminal</c> opens in a new Terminal window (Terminal has no command-line option for a command or a
     /// title). The file runs the same <c>bash -lic</c> tab script as Linux, in the tab's session directory when it has
-    /// one, else in <paramref name="fallbackDir"/>. Used by Start and --dry-run.
+    /// one, else in <paramref name="fallbackDir"/>. Used by Start and --dry-run. Terminal runs the file from the user's
+    /// login shell (zsh by default, with .zprofile and .zshrc), so the tab already gets that shell's PATH (#653).
     /// </summary>
     public static List<MacTab> MacCommands(IReadOnlyList<TabConfig> tabs, string? prompt, IReadOnlyList<TabTrack?> tracks,
         string fallbackDir, bool resume = false)

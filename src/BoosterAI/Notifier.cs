@@ -145,7 +145,7 @@ public static class Notifier
         MacToolDirs(Environment.GetEnvironmentVariable("PATH")).Select(d => Path.Combine(d, name)).FirstOrDefault(File.Exists);
 
     internal static IEnumerable<string> MacToolDirs(string? path) =>
-        (path ?? "").Split(':').Concat(["/usr/bin", "/opt/homebrew/bin", "/usr/local/bin"]).Where(d => d != "").Distinct();
+        (path ?? "").Split(':').Concat(["/usr/bin", .. MacShellPath.HomebrewDirs]).Where(d => d != "").Distinct();
 
     /// <summary>The powershell.exe arguments that show the toast (the script is passed encoded).</summary>
     public static string[] ToastArgs(string title, string body, bool openQuestion = false) =>
