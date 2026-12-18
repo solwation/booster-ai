@@ -1058,21 +1058,26 @@
         </ScrollViewer>
       </TabItem>
 
-      <!-- AI assistance (#665): one agent, model and account for the shared assistant (AssistantService) and the switches of the
+      <!-- AI assistance (#665): one agent, model, account and effort for the shared assistant (AssistantService) and the switches of the
            functions that use it. Both are off by default and each warns that it may use extra tokens. -->
       <TabItem x:Name="AssistantTab" Header="{local:T settings.tab.assistant}">
         <ScrollViewer HorizontalScrollBarVisibility="Disabled">
           <StackPanel Spacing="16" Margin="0,0,12,12">
             <StackPanel Spacing="5"><TextBlock Classes="title" Text="{local:T assistant.title}" /><TextBlock Text="{local:T assistant.intro}" TextWrapping="Wrap" Classes="muted" /></StackPanel>
             <StackPanel Spacing="8">
-              <Grid ColumnDefinitions="*,*,*" ColumnSpacing="12" RowDefinitions="Auto,Auto" RowSpacing="5">
-                <TextBlock Text="{local:T assistant.agent}" Classes="label" /><TextBlock Grid.Column="1" Text="{local:T assistant.model}" Classes="label" /><TextBlock Grid.Column="2" Text="{local:T assistant.account}" Classes="label" />
-                <ComboBox x:Name="AssistantAgentBox" Grid.Row="1" ItemsSource="{Binding AssistantAgents}" SelectedItem="{Binding AssistantAgent}" HorizontalAlignment="Stretch" AutomationProperties.Name="{local:T assistant.agent}" />
-                <ComboBox x:Name="AssistantModelBox" Grid.Row="1" Grid.Column="1" ItemsSource="{Binding AssistantModels}" SelectedItem="{Binding AssistantModel}" HorizontalAlignment="Stretch" AutomationProperties.Name="{local:T assistant.model}" />
-                <ComboBox x:Name="AssistantAccountBox" Grid.Row="1" Grid.Column="2" ItemsSource="{Binding AssistantAccounts}" SelectedItem="{Binding AssistantAccount}" HorizontalAlignment="Stretch" AutomationProperties.Name="{local:T assistant.account}">
-                  <ComboBox.ItemTemplate><DataTemplate x:DataType="local:VoiceChoice"><TextBlock Text="{Binding Name}" /></DataTemplate></ComboBox.ItemTemplate>
-                </ComboBox>
-              </Grid>
+              <!-- #670: one button, shown like a tab's agent button, opens the tabs' Agent and Model picker for the assistant's selection. -->
+              <TextBlock Text="{local:T assistant.choice}" Classes="label" />
+              <Button x:Name="AssistantChoiceButton" Classes="agent-info framed" Height="34" Padding="10,5" Click="OnAssistantChoice" HorizontalAlignment="Left" MinWidth="320"
+                      HorizontalContentAlignment="Stretch" AutomationProperties.Name="{Binding AssistantChoiceText}" AutomationProperties.HelpText="{local:T agentPicker.open}">
+                <Grid ColumnDefinitions="Auto,Auto,*,Auto">
+                  <local:AgentIcon Cli="{Binding AssistantAgent}" Width="16" Height="16" VerticalAlignment="Center" />
+                  <Border Grid.Column="1" Classes="account-pill" Margin="8,0,0,0" IsVisible="{Binding AssistantHasAccount}" ToolTip.Tip="{Binding AssistantChoice.Tip}">
+                    <TextBlock Classes="caption" Text="{Binding AssistantAccountText}" />
+                  </Border>
+                  <TextBlock Grid.Column="2" Margin="8,0,0,0" Text="{Binding AssistantModelText}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                  <Path Grid.Column="3" Margin="12,0,0,0" Classes="agent-chevron" Data="M3,6 L8,11 L13,6" Width="9" Height="9" Stretch="Uniform" StrokeThickness="1.5" Stroke="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
+                </Grid>
+              </Button>
               <TextBlock Text="{local:T assistant.privacy}" TextWrapping="Wrap" Classes="muted caption" />
             </StackPanel>
             <StackPanel Spacing="12">

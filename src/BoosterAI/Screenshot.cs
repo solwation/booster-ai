@@ -711,7 +711,9 @@ internal static class Screenshot
             (o.FakePeekPinned && window is MainWindow pinnedOwner ? WithPinnedStatusPopup(pinnedOwner, frame, tab) : WithStatusPopup(window, frame, tab)).Save(o.File);
         }
         else if (questionRow is not null && window is MainWindow main) WithQuestionPanel(main, frame, questionRow).Save(o.File);
-        // --fake-agent-list [N]: the Nth row's Agent box open, with its agent and account entries (#194).
+        // --fake-agent-list [N]: the Nth row's Agent box open, with its agent and account entries (#194); in Settings (--tab assistant)
+        // the AI assistant's picker (#670).
+        else if (o.FakeAgentList is not null && window is SettingsWindow settingsWindow) WithAssistantPicker(settingsWindow).Save(o.File);
         else if (o.FakeAgentList is { } row) WithAgentList(window, frame, row).Save(o.File);
         // --fake-terminal-switch (#395, #416, with --fake-terminal-view or --fake-terminal-layout): the terminal view's tab switcher list open.
         else if (Environment.GetCommandLineArgs().Contains("--fake-terminal-switch") && window.GetVisualDescendants().OfType<ComboBox>().FirstOrDefault(c => c.Name == "TabSwitch" && c.IsEffectivelyVisible) is { } switchBox)
@@ -902,7 +904,14 @@ internal static class Screenshot
         return CapturePicker((MainWindow)window);
     }
 
-    private static Bitmap CapturePicker(MainWindow window)
+    /// <summary>The picker Settings → AI assistance opens (#670), in its assistant mode.</summary>
+    private static Bitmap WithAssistantPicker(SettingsWindow window)
+    {
+        _ = window.OpenAssistantPickerAsync();
+        return CapturePicker(window);
+    }
+
+    private static Bitmap CapturePicker(Window window)
     {
         for (var i = 0; i < 5; i++)
         {

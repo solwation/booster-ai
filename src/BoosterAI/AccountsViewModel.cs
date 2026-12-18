@@ -1303,6 +1303,7 @@ public sealed partial class MainViewModel
     {
         ModelGaugesChanged();
         foreach (var tab in Tabs) tab.AccountsChanged();
+        AssistantChoiceChanged();
         if (_accountEditors.TryGetValue(cli, out var editor)) editor.RefreshUsage();
         Save();
         if (cli == "codex" && _setupEnabled && Setup.Status.Cli("codex")?.Installed == true) _ = LoadCompactMetadataAsync(_cfg.WslDistro);

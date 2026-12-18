@@ -494,6 +494,10 @@
     <Setter Property="BorderBrush" Value="{DynamicResource SystemAccentColor}" />
     <Setter Property="BorderThickness" Value="2" />
   </Style>
+  <!-- #670: Settings → AI assistance shows the same agent button with its frame and chevron at rest, as a field among fields. -->
+  <Style Selector="Button.agent-info.framed /template/ Border#Background, Button.agent-info.framed Path.agent-chevron">
+    <Setter Property="Opacity" Value="1" />
+  </Style>
   <!-- #419: Layout dropdown shares Button.agent-info's quiet frame/chevron behaviour with medium corner radius to match Back and ? buttons. -->
   <Style Selector="Button.agent-info.layout-btn">
     <Setter Property="CornerRadius" Value="{StaticResource RadiusMedium}" />

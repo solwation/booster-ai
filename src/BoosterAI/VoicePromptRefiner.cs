@@ -35,7 +35,7 @@ internal sealed class VoicePromptRefiner : IVoicePromptRefiner
         string text;
         try
         {
-            text = await _assistant.AskAsync(new(request.Agent, request.Model, request.AccountDirectory, request.WslDistro, instruction, input), cancellation);
+            text = await _assistant.AskAsync(new(request.Agent, request.Model, request.AccountDirectory, request.WslDistro, instruction, input, request.Effort), cancellation);
         }
         catch (AssistantException e) { throw new VoiceRewriteException(ErrorKey(e.Code)); }
         if (string.IsNullOrWhiteSpace(text) || text.Length > TextLimit) throw new VoiceRewriteException("voice.rewrite.failed");

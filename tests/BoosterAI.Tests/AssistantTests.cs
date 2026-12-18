@@ -1,7 +1,12 @@
 using System.Diagnostics;
 using System.Text.Json;
+using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using BoosterAI;
 using BoosterAI.Tests;
 using Xunit;
@@ -72,6 +77,27 @@ time.sleep(30)
         else Assert.Equal("Summarize the input.\n\nFliken Atlas väntar på svar.", stdin);
     }
 
+    /// <summary>#670: the saved effort reaches the agent; standard leaves Claude's default and keeps Codex at its low level.</summary>
+    [LinuxTheory]
+    [InlineData("claude", Catalog.StandardEffort, null)]
+    [InlineData("claude", "high", "high")]
+    [InlineData("codex", Catalog.StandardEffort, "low")]
+    [InlineData("codex", "xhigh", "xhigh")]
+    public async Task TheEffortReachesTheAgentAndCodexStaysLowOnStandard(string agent, string effort, string? expected)
+    {
+        await Service(Echo).AskAsync(Request(agent) with { Effort = effort }, CancellationToken.None);
+        using var probe = JsonDocument.Parse(File.ReadAllText(Probe));
+        var args = probe.RootElement.GetProperty("args").EnumerateArray().Select(e => e.GetString()!).ToList();
+        if (agent == "claude")
+            Assert.Equal(expected, args.IndexOf("--effort") is var at and >= 0 ? args[at + 1] : null);
+        else
+        {
+            Assert.DoesNotContain("--effort", args);
+            Assert.Single(args, a => a.StartsWith("model_reasoning_effort=", StringComparison.Ordinal));
+            Assert.Contains($"model_reasoning_effort=\"{expected}\"", args);
+        }
+    }
+
     [Fact]
     public async Task InvalidRequestsNeverStartAProcess()
     {
@@ -85,6 +111,8 @@ time.sleep(30)
             (Request(input: ""), "invalid"),
             (Request(input: new string('x', AssistantService.InputLimit + 1)), "invalid"),
             (Request() with { AccountDirectory = "relative/path" }, "account"),
+            (Request() with { Effort = "none" }, "invalid"),
+            (Request() with { Effort = "high; rm -rf" }, "invalid"),
         })
             Assert.Equal(code, (await Assert.ThrowsAsync<AssistantException>(() => service.AskAsync(request, CancellationToken.None))).Code);
         Assert.Equal(0, starts);
@@ -292,8 +320,21 @@ public sealed class AssistantSettingsTests : IDisposable
         foreach (var cfg in new[] { new AppConfig(), ConfigStore.Parse("{}")! })
         {
             Assert.False(cfg.AssistantVoice); Assert.False(cfg.AssistantMonitor);
-            Assert.Equal(("claude", Catalog.StandardModel, ""), (cfg.AssistantAgent, cfg.AssistantModel, cfg.AssistantAccount));
+            Assert.Equal(("claude", Catalog.StandardModel, "", Catalog.StandardEffort), (cfg.AssistantAgent, cfg.AssistantModel, cfg.AssistantAccount, cfg.AssistantEffort));
         }
+    }
+
+    /// <summary>#670: a config from before AssistantEffort loads unchanged with standard; a saved effort survives; an unknown one falls back.</summary>
+    [Fact]
+    public void TheEffortIsSavedAndAnOldConfigGetsStandard()
+    {
+        var old = ConfigStore.Parse("""{ "AssistantVoice": true, "AssistantAgent": "codex", "AssistantModel": "gpt-example", "AssistantAccount": "work" }""")!;
+        Assert.Equal(("codex", "gpt-example", "work", Catalog.StandardEffort), (old.AssistantAgent, old.AssistantModel, old.AssistantAccount, old.AssistantEffort));
+        Assert.Equal(Catalog.StandardEffort, ConfigStore.Parse("""{ "AssistantVoice": true, "AssistantEffort": "none" }""")!.AssistantEffort);
+        old.AssistantEffort = "high";
+        ConfigStore.Save(old);
+        Assert.Contains("\"AssistantEffort\": \"high\"", File.ReadAllText(ConfigStore.PathOnDisk));
+        Assert.Equal("high", ConfigStore.Load().AssistantEffort);
     }
 
     [Fact]
@@ -344,9 +385,9 @@ public sealed class AssistantSettingsTests : IDisposable
     public void AnotherInstancesAssistantSettingsAreTakenOver()
     {
         var baseline = new AppConfig(); var mine = new AppConfig();
-        var disk = new AppConfig { AssistantAgent = "codex", AssistantModel = "gpt-example", AssistantAccount = "work", AssistantVoice = true, AssistantMonitor = true };
+        var disk = new AppConfig { AssistantAgent = "codex", AssistantModel = "gpt-example", AssistantAccount = "work", AssistantEffort = "high", AssistantVoice = true, AssistantMonitor = true };
         Assert.True(ConfigMerge.TakeOthers(mine, baseline, disk));
-        Assert.Equal(("codex", "gpt-example", "work", true, true), (mine.AssistantAgent, mine.AssistantModel, mine.AssistantAccount, mine.AssistantVoice, mine.AssistantMonitor));
+        Assert.Equal(("codex", "gpt-example", "work", "high", true, true), (mine.AssistantAgent, mine.AssistantModel, mine.AssistantAccount, mine.AssistantEffort, mine.AssistantVoice, mine.AssistantMonitor));
     }
 
     private static MainViewModel MainVm() => new(new AppConfig { Tabs = [new() { Name = "Atlas", Directory = "/work/atlas" }], CheckForUpdates = false, CloseButton = CloseButtonPolicy.Exit });
@@ -373,16 +414,94 @@ public sealed class AssistantSettingsTests : IDisposable
 
             voice.IsChecked = true; Settle(window);
             Assert.True(vm.AssistantVoice); Assert.True(vm.VoiceOptions.Rewrite);
-            vm.AssistantAgent = "codex"; vm.AssistantModel = vm.AssistantModels.Last();
-            Assert.Equal(("codex", vm.AssistantModels.Last()), (vm.VoiceOptions.Agent, vm.VoiceOptions.Model));
-            Assert.Equal(("codex", "Ubuntu", "Instruction", "Input"), (vm.AssistantRequestFor("Instruction", "Input").Agent, vm.AssistantRequestFor("Instruction", "Input").WslDistro,
-                vm.AssistantRequestFor("Instruction", "Input").Instruction, vm.AssistantRequestFor("Instruction", "Input").Input));
-            // Changing the agent resets the model and the account, as the voice settings did.
-            vm.AssistantAgent = "claude";
-            Assert.Equal((Catalog.StandardModel, ""), (vm.AssistantModel, vm.AssistantAccount!.Id));
+            // #670: no Agent, Model or Konto lists; one agent button shows the choice.
+            Assert.Empty(window.FindControl<TabItem>("AssistantTab")!.GetVisualDescendants().OfType<ComboBox>().Where(c => c.Name is "AssistantAgentBox" or "AssistantModelBox" or "AssistantAccountBox"));
+            Assert.True(window.FindControl<Button>("AssistantChoiceButton")!.IsEffectivelyVisible);
+            vm.SetAssistantSelection(new("codex", "", Catalog.ModelsFor("codex").Last(), "high"));
+            Assert.Equal(("codex", Catalog.ModelsFor("codex").Last(), "high"), (vm.VoiceOptions.Agent, vm.VoiceOptions.Model, vm.VoiceOptions.Effort));
+            var request = vm.AssistantRequestFor("Instruction", "Input");
+            Assert.Equal(("codex", "Ubuntu", "Instruction", "Input", "high"), (request.Agent, request.WslDistro, request.Instruction, request.Input, request.Effort));
             vm.Save();
             var saved = ConfigStore.Load();
-            Assert.True(saved.AssistantVoice); Assert.False(saved.AssistantMonitor); Assert.Equal("claude", saved.AssistantAgent);
+            Assert.True(saved.AssistantVoice); Assert.False(saved.AssistantMonitor); Assert.Equal(("codex", "high"), (saved.AssistantAgent, saved.AssistantEffort));
+        }
+        finally { window.Close(); }
+    });
+
+    private static MainViewModel AccountsVm() => new(new AppConfig
+    {
+        Accounts = [new() { Id = "work", Agent = "codex", Name = "Work", Directory = "~/.codex-work" }],
+        Tabs = [new() { Name = "Atlas", Directory = "/work/atlas", Llm = "claude", Model = "claude-opus-5-5" }], CheckForUpdates = false, CloseButton = CloseButtonPolicy.Exit,
+    });
+
+    private static AgentModelPickerWindow OpenPicker(SettingsWindow window)
+    {
+        var button = window.FindControl<Button>("AssistantChoiceButton")!;
+        var point = button.TranslatePoint(new Point(button.Bounds.Width / 2, button.Bounds.Height / 2), window)!.Value;
+        window.MouseDown(point, MouseButton.Left); window.MouseUp(point, MouseButton.Left); Dispatcher.UIThread.RunJobs();
+        return Assert.Single(window.OwnedWindows.OfType<AgentModelPickerWindow>());
+    }
+
+    /// <summary>
+    /// #670: the agent button opens the tabs' picker in its assistant mode: Claude and Codex with their accounts, the assistant's
+    /// heading and no tab. Confirming saves agent, account, model and effort for the next question and leaves every tab alone.
+    /// </summary>
+    [Theory]
+    [InlineData("sv")][InlineData("en")]
+    public void TheButtonOpensTheTabsPickerAndConfirmingSavesTheAssistantsChoice(string language) => UiSession.Run(() =>
+    {
+        Loc.Use(language);
+        using var vm = AccountsVm();
+        var tab = vm.Tabs[0]; var tabChoice = (tab.Llm, tab.Account, tab.Model, tab.Effort);
+        var window = new SettingsWindow(vm) { SelectedTabIndex = SettingsWindow.AssistantTabIndex, Width = 900, Height = 700 };
+        window.Show(); Settle(window);
+        try
+        {
+            var picker = OpenPicker(window);
+            var model = picker.Model;
+            Assert.True(model.ForAssistant); Assert.Throws<InvalidOperationException>(() => model.Tab);
+            Assert.Equal(Loc.Get("agentPicker.assistant.heading"), model.Heading);
+            Assert.All(model.Agents, a => Assert.Contains(a.Choice.Llm, MainViewModel.AssistantAgents));
+            Assert.Equal(("claude", ""), (model.Agent!.Choice.Llm, model.Agent.Choice.AccountId)); Assert.True(model.Agent.IsCurrent);
+            Assert.True(model.SupportsEffort); Assert.Equal(Catalog.StandardEffort, model.Effort);
+
+            model.Agent = model.Agents.Single(a => a.Choice.Llm == "codex" && a.Choice.AccountId == "work");
+            model.Model = "gpt-example"; model.Effort = "high";
+            Assert.Equal(("claude", Catalog.StandardEffort), (vm.AssistantAgent, vm.AssistantEffort));
+            Assert.True(model.CanApply);
+            picker.GetVisualDescendants().OfType<Button>().Single(b => b.Classes.Contains("primary")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Dispatcher.UIThread.RunJobs();
+
+            Assert.False(picker.IsVisible); Assert.Empty(window.OwnedWindows.OfType<Window>().Where(w => w.IsVisible));
+            Assert.Equal(new AgentModelSelection("codex", "work", "gpt-example", "high"), vm.AssistantSelection);
+            var request = vm.AssistantRequestFor("Instruction", "Input");
+            Assert.Equal(("codex", "gpt-example", "high"), (request.Agent, request.Model, request.Effort));
+            Assert.EndsWith(".codex-work", request.AccountDirectory);
+            var saved = ConfigStore.Load();
+            Assert.Equal(("codex", "work", "gpt-example", "high"), (saved.AssistantAgent, saved.AssistantAccount, saved.AssistantModel, saved.AssistantEffort));
+            Assert.Equal(tabChoice, (tab.Llm, tab.Account, tab.Model, tab.Effort)); Assert.False(tab.PendingRestart); Assert.False(tab.IsChanged);
+            // The button shows the new choice the way a tab's agent button does: account pill, then model and effort.
+            Assert.Equal("Work", vm.AssistantAccountText); Assert.Equal("gpt-example · high", vm.AssistantModelText);
+        }
+        finally { window.Close(); }
+    });
+
+    [Fact]
+    public void CancellingThePickerDiscardsTheDraft() => UiSession.Run(() =>
+    {
+        using var vm = AccountsVm();
+        vm.SetAssistantSelection(new("claude", "", Catalog.StandardModel, "medium"));
+        var window = new SettingsWindow(vm) { SelectedTabIndex = SettingsWindow.AssistantTabIndex, Width = 900, Height = 700 };
+        window.Show(); Settle(window);
+        try
+        {
+            var picker = OpenPicker(window);
+            Assert.Equal("medium", picker.Model.Effort);
+            picker.Model.Agent = picker.Model.Agents.First(a => a.Choice.Llm == "codex"); picker.Model.Effort = "max";
+            picker.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null); Dispatcher.UIThread.RunJobs();
+            Assert.False(picker.IsVisible);
+            Assert.Equal(new AgentModelSelection("claude", "", Catalog.StandardModel, "medium"), vm.AssistantSelection);
+            Assert.Equal(("claude", "medium"), (ConfigStore.Load().AssistantAgent, ConfigStore.Load().AssistantEffort));
         }
         finally { window.Close(); }
     });

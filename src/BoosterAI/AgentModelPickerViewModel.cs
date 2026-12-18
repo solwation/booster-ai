@@ -11,10 +11,17 @@ internal sealed record PickerModel(string Id, bool IsCurrent);
 internal sealed record PickerEffort(string Id, string Label, bool IsCurrent);
 internal sealed record PickerRestartAnswer(RestartChoice Choice, bool? SendContext);
 
-/// <summary>One draft for one exact tab/session generation. Browsing never mutates the tab.</summary>
+/// <summary>
+/// One draft for one exact tab/session generation. Browsing never mutates the tab. The same picker also edits the AI assistant's
+/// plain selection (#670, <see cref="AgentModelPickerViewModel(MainViewModel)"/>): no tab, session, restart or context, and
+/// confirming only saves the selection.
+/// </summary>
 internal sealed class AgentModelPickerViewModel : Observable, IDisposable
 {
-    internal readonly TabViewModel Tab;
+    private readonly TabViewModel? _tab;
+    /// <summary>The tab the draft belongs to; only the tab picker has one (<see cref="ForAssistant"/> is false).</summary>
+    internal TabViewModel Tab => _tab ?? throw new InvalidOperationException("The AI assistant's picker has no tab.");
+    internal bool ForAssistant => _tab is null;
     private readonly MainViewModel _owner;
     private readonly TabSession? _session;
     private readonly string? _track;
@@ -37,7 +44,7 @@ internal sealed class AgentModelPickerViewModel : Observable, IDisposable
 
     internal AgentModelPickerViewModel(TabViewModel tab)
     {
-        Tab = tab; _owner = tab.Owner; _session = tab.Session; _track = tab.TrackId; _cliStart = tab.CliStartAt;
+        _tab = tab; _owner = tab.Owner; _session = tab.Session; _track = tab.TrackId; _cliStart = tab.CliStartAt;
         _sendContext = tab.SendContext; _pendingSwitch = tab.PendingSwitch; _autoSwitch = tab.AutoSwitch; _switchPrompt = tab.SwitchPrompt; _switchedFrom = tab.SwitchedFrom;
         _originalName = tab.SelectedAgentChoice?.Name ?? Loc.Display("llm", tab.Llm);
         _stream = ReadStream();
@@ -47,7 +54,16 @@ internal sealed class AgentModelPickerViewModel : Observable, IDisposable
         _effort = _original.Effort;
         RefreshChoices(); tab.PropertyChanged += OnTabChanged;
     }
-    public string Heading => Loc.Format("agentPicker.heading", Tab.Name);
+    /// <summary>The AI assistant's selection (#670, Settings → AI assistance): Claude or Codex with their accounts, model and effort.</summary>
+    internal AgentModelPickerViewModel(MainViewModel owner)
+    {
+        _owner = owner;
+        _original = owner.AssistantSelection;
+        _model = _original.Model; _effort = _original.Effort;
+        RefreshChoices();
+        _originalName = _agent?.Name ?? Loc.Display("llm", _original.Agent);
+    }
+    public string Heading => _tab is null ? Loc.Get("agentPicker.assistant.heading") : Loc.Format("agentPicker.heading", Tab.Name);
     public string CurrentText => Loc.Format("agentPicker.current", _originalName, WithEffort(_original.Agent, _original.Model, _original.Effort));
     public IReadOnlyList<PickerAgent> Agents { get; private set; } = [];
     public PickerAgent? Agent
@@ -63,16 +79,21 @@ internal sealed class AgentModelPickerViewModel : Observable, IDisposable
             }
             _agent = value;
             _model = _draftModels.GetValueOrDefault((value.Choice.Llm, value.Choice.AccountId))
-                ?? Tab.PickerRememberedModel(value.Choice.Llm, value.Choice.AccountId);
+                ?? RememberedModel(value.Choice.Llm, value.Choice.AccountId);
             _effort = Catalog.SupportsEffort(value.Choice.Llm)
                 ? (_draftEfforts.GetValueOrDefault((value.Choice.Llm, value.Choice.AccountId))
-                    ?? Tab.PickerRememberedEffort(value.Choice.Llm, value.Choice.AccountId))
+                    ?? RememberedEffort(value.Choice.Llm, value.Choice.AccountId))
                 : Catalog.StandardEffort;
             Raise(nameof(Agent)); Raise(nameof(Models)); Raise(nameof(Model)); Raise(nameof(SelectedModel)); Raise(nameof(IsAi));
             Raise(nameof(SupportsEffort)); Raise(nameof(Efforts)); Raise(nameof(Effort)); Raise(nameof(SelectedEffort));
             RefreshChoices(); Changed();
         }
     }
+    /// <summary>A tab recalls its earlier choices per agent; the assistant returns to its saved one, or keeps what still fits.</summary>
+    private string RememberedModel(string agent, string account) => _tab?.PickerRememberedModel(agent, account)
+        ?? (agent == _original.Agent && account == _original.Account ? _original.Model : Catalog.ModelsFor(agent).Contains(_model) ? _model : Catalog.StandardModel);
+    private string RememberedEffort(string agent, string account) => _tab?.PickerRememberedEffort(agent, account)
+        ?? (agent == _original.Agent && account == _original.Account ? _original.Effort : Catalog.EffortsFor(agent).Contains(_effort) ? _effort : Catalog.StandardEffort);
     public bool IsAi => Agent?.Choice.Llm != Catalog.ShellOnly;
     public bool SupportsEffort => Catalog.SupportsEffort(Agent?.Choice.Llm ?? _original.Agent);
     public IReadOnlyList<PickerModel> Models => Catalog.ModelsFor(Agent?.Choice.Llm ?? _original.Agent)
@@ -97,9 +118,10 @@ internal sealed class AgentModelPickerViewModel : Observable, IDisposable
     /// <summary>
     /// Whether the draft still belongs to this tab. A picker opened while the tab starts survives the ordinary progress of that
     /// start (cli-start, alive, track) as long as it is the same session and the tab is alive; closing, removing, Close all, another
-    /// restart or a different session still make it stale.
+    /// restart or a different session still make it stale. The assistant's draft (#670) belongs to no tab and stays current while open.
     /// </summary>
-    public bool IsCurrent => !_disposed && _owner.Tabs.Contains(Tab) && !_owner.IsClosingAll && !Tab.IsClosing && !Tab.Restarting
+    public bool IsCurrent => _tab is null ? !_disposed : TabIsCurrent;
+    private bool TabIsCurrent => !_disposed && _owner.Tabs.Contains(Tab) && !_owner.IsClosingAll && !Tab.IsClosing && !Tab.Restarting
         && (_starting ? StartupContinues : Tab.Session == _session && Tab.TrackId == _track && Tab.CliStartAt == _cliStart && Tab.IsAlive == _alive)
         && Tab.PendingRestart == _pending && Tab.PendingSwitch == _pendingSwitch && Tab.AutoSwitch == _autoSwitch
         && Tab.SendContext == _sendContext && Tab.SwitchPrompt == _switchPrompt && Tab.SwitchedFrom == _switchedFrom
@@ -137,7 +159,8 @@ internal sealed class AgentModelPickerViewModel : Observable, IDisposable
         _refreshing = true;
         try
         {
-            Agents = Tab.AgentChoicesForModel(_agent?.Choice.Llm ?? _original.Agent, _model).Select(a => new PickerAgent(a, a.Llm == _original.Agent && a.AccountId == _original.Account)).ToList();
+            var choices = _tab is null ? _owner.AssistantChoices(_agent?.Choice.Llm ?? _original.Agent, _model) : Tab.AgentChoicesForModel(_agent?.Choice.Llm ?? _original.Agent, _model);
+            Agents = choices.Select(a => new PickerAgent(a, a.Llm == _original.Agent && a.AccountId == _original.Account)).ToList();
             _agent = Agents.FirstOrDefault(a => a.Choice.Llm == (selected?.Llm ?? _original.Agent) && a.Choice.AccountId == (selected?.AccountId ?? _original.Account));
             Raise(nameof(Agents)); Raise(nameof(Agent));
         }
@@ -148,6 +171,7 @@ internal sealed class AgentModelPickerViewModel : Observable, IDisposable
         if (!CanApply) return false;
         var selection = Selection;
         if (selection == _original) { _applied = true; return true; }
+        if (_tab is null) { _owner.SetAssistantSelection(selection); _applied = true; return true; }
         if (_alive && Tab.LaunchedAs?.Llm == Catalog.ShellOnly) { _error = Loc.Get("agentPicker.shell"); Changed(); return false; }
         var next = Tab.ToConfig(forLaunch: true); next.Llm = selection.Agent; next.Account = selection.Account; next.Model = selection.Model; next.Effort = selection.Effort;
         next.AccountDirectory = _owner.AccountDirectory(selection.Agent, selection.Account);
@@ -227,7 +251,7 @@ internal sealed class AgentModelPickerViewModel : Observable, IDisposable
         }
         return true;
     }
-    public void Dispose() { if (_disposed) return; _disposed = true; Tab.PropertyChanged -= OnTabChanged; }
+    public void Dispose() { if (_disposed) return; _disposed = true; if (_tab is not null) _tab.PropertyChanged -= OnTabChanged; }
 }
 
 public sealed partial class TabViewModel

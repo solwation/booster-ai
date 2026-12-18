@@ -109,6 +109,8 @@ public sealed class AppConfig
     public string AssistantModel { get; set; } = Catalog.StandardModel;
     /// <summary>The assistant's account (<see cref="AgentAccount.Id"/>); empty for the agent's default account.</summary>
     public string AssistantAccount { get; set; } = "";
+    /// <summary>The assistant's effort level (#670) for an agent that supports one; "standard" keeps each agent's own default.</summary>
+    public string AssistantEffort { get; set; } = Catalog.StandardEffort;
     /// <summary>Röstförbättring: dictated text can be improved by the assistant in the voice popup. Off by default.</summary>
     public bool AssistantVoice { get; set; } = false;
     /// <summary>AI-övervakning (#666): the assistant summarizes the open tabs and flags what needs the user. Off by default.</summary>
@@ -430,6 +432,7 @@ public static class ConfigStore
             MigrateVoiceRewrite(cfg, root);
         cfg.AssistantAgent = cfg.AssistantAgent is "claude" or "codex" ? cfg.AssistantAgent : "claude";
         if (string.IsNullOrWhiteSpace(cfg.AssistantModel)) cfg.AssistantModel = Catalog.StandardModel;
+        if (!Catalog.EffortsFor(cfg.AssistantAgent).Contains(cfg.AssistantEffort ?? "")) cfg.AssistantEffort = Catalog.StandardEffort;
         cfg.ContextHandoff = Handoff.Normalize(cfg.ContextHandoff);
         cfg.Boost = BoostMode.Normalize(cfg.Boost);
         if (!root.TryGetProperty(nameof(AppConfig.AutoCompactMode), out _))
@@ -533,6 +536,7 @@ public static class ConfigMerge
         S(c => c.AssistantAgent, (c, v) => c.AssistantAgent = v),
         S(c => c.AssistantModel, (c, v) => c.AssistantModel = v),
         S(c => c.AssistantAccount, (c, v) => c.AssistantAccount = v),
+        S(c => c.AssistantEffort, (c, v) => c.AssistantEffort = v),
         S(c => c.AssistantVoice, (c, v) => c.AssistantVoice = v),
         S(c => c.AssistantMonitor, (c, v) => c.AssistantMonitor = v),
         S(c => c.AssistantMonitorLine, (c, v) => c.AssistantMonitorLine = v),

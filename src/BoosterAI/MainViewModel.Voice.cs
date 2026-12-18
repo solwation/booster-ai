@@ -317,7 +317,7 @@ public sealed partial class MainViewModel
     internal VoicePromptOptions VoiceOptions => new(_cfg.VoiceInputDevice, WslDistro, VoiceAutoRewriteActive, VoiceAutoSubmit,
         AssistantAgent, AssistantModel, AccountDirectory(AssistantAgent, _cfg.AssistantAccount) ?? "", AssistantAccountAvailable, VoiceAutoSubmitSeconds,
         VoiceRewriteContext, VoiceRewriteQuestions, VoiceKeys.Contains(VoicePushToTalkKey) ? VoicePushToTalkKey : VoiceKeys[0], VoiceSpeechModel,
-        Rewrite: AssistantVoice);
+        Rewrite: AssistantVoice, Effort: AssistantEffort);
 }
 
 public sealed partial class MainViewModel

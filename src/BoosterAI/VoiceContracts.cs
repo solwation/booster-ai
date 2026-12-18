@@ -68,7 +68,7 @@ internal interface IVoiceRuntime
 /// applies the correction to it, changing only what the correction concerns, and returns the full corrected prompt.
 /// </remarks>
 internal sealed record VoiceRewriteRequest(string Text, string Agent, string Model, string AccountDirectory, string WslDistro, string Context = "",
-    int QuestionsLeft = 0, IReadOnlyList<VoiceExchange>? History = null, string Correction = "")
+    int QuestionsLeft = 0, IReadOnlyList<VoiceExchange>? History = null, string Correction = "", string Effort = Catalog.StandardEffort)
 {
     internal bool IsCorrection => Correction.Length > 0;
     internal bool IsDialogue => QuestionsLeft > 0 || History is { Count: > 0 };

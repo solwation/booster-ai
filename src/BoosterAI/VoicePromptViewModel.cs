@@ -32,7 +32,7 @@ internal sealed record VoiceRecipient(string Name, Func<bool> IsValid, Func<stri
 internal sealed record VoicePromptOptions(string Device, string Distro, bool AutoRewrite, bool AutoSubmit,
     string Agent, string Model, string AccountDirectory, bool AccountAvailable = true, int AutoSubmitSeconds = VoiceAutoSubmitDelay.DefaultSeconds,
     bool SendContext = false, bool AllowQuestions = false, string PushToTalkKey = "F8", string SpeechModel = VoiceSpeechModels.DefaultId,
-    bool Rewrite = true);
+    bool Rewrite = true, string Effort = Catalog.StandardEffort);
 
 /// <summary>One dialog owns capture, previews and rewrite. All state changes run on the UI context; inference is serial.</summary>
 internal sealed class VoicePromptViewModel : Observable, IAsyncDisposable
@@ -608,7 +608,7 @@ internal sealed class VoicePromptViewModel : Observable, IAsyncDisposable
             var context = await ContextForRewriteAsync(run.Cancel.Token);
             if (!Current(run, generation)) return;
             var result = await _refiner.RewriteAsync(new(text, _options.Agent, _options.Model, _options.AccountDirectory, _options.Distro, context ?? "",
-                questionsLeft, history.Length > 0 ? history : null, _correcting ? _correction : ""), run.Cancel.Token);
+                questionsLeft, history.Length > 0 ? history : null, _correcting ? _correction : "", _options.Effort), run.Cancel.Token);
             if (!Current(run, generation)) return;
             if (result.IsQuestion && questionsLeft > 0) { AskQuestion(result.Question); return; }
             // A prompt ends the dialogue. A question beyond the limit or a malformed dialogue reply leaves the text unchanged (#581).

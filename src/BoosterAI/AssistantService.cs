@@ -6,12 +6,14 @@ using System.Text.Json.Serialization;
 namespace BoosterAI;
 
 /// <summary>
-/// One question to the AI assistant (#665): the agent (Claude or Codex), model and account chosen under Settings → AI assistance,
+/// One question to the AI assistant (#665): the agent (Claude or Codex), model, account and effort (#670) chosen under Settings → AI assistance,
 /// a fixed <paramref name="Instruction"/> written by BoosterAI and the <paramref name="Input"/> it applies to. The instruction may
 /// reach the agent's arguments (Claude's system prompt), so it must never hold user or tab text; the input travels only on
 /// standard input. Voice improvement uses it (<see cref="VoicePromptRefiner"/>) and AI monitoring (#666) can reuse it.
+/// <paramref name="Effort"/> is one of the agent's <see cref="Catalog.EffortsFor"/>; standard leaves Claude's default and keeps Codex low.
 /// </summary>
-internal sealed record AssistantRequest(string Agent, string Model, string AccountDirectory, string WslDistro, string Instruction, string Input);
+internal sealed record AssistantRequest(string Agent, string Model, string AccountDirectory, string WslDistro, string Instruction, string Input,
+    string Effort = Catalog.StandardEffort);
 
 /// <summary>Prompt in, text out, in a separate CLI run that never touches a tab's conversation (#665).</summary>
 internal interface IAssistant
@@ -67,7 +69,8 @@ internal sealed class AssistantService : IAssistant
     {
         if (request.Agent is not ("claude" or "codex")) throw new AssistantException("unsupported");
         if (string.IsNullOrWhiteSpace(request.Instruction) || request.Instruction.Length > InstructionLimit
-            || string.IsNullOrWhiteSpace(request.Input) || request.Input.Length > InputLimit)
+            || string.IsNullOrWhiteSpace(request.Input) || request.Input.Length > InputLimit
+            || !Catalog.EffortsFor(request.Agent).Contains(request.Effort))
             throw new AssistantException("invalid");
         if (request.AccountDirectory.Length > 0 && !Accounts.IsValidDirectory(request.AccountDirectory))
             throw new AssistantException("account");
@@ -86,7 +89,7 @@ internal sealed class AssistantService : IAssistant
             if (!started) throw new AssistantException("failed");
             var output = ReadBoundedAsync(process.StandardOutput, 100000, deadline.Token);
             var error = ReadBoundedAsync(process.StandardError, 100000, deadline.Token);
-            var payload = new AssistantPayload(request.Agent, request.Model, request.AccountDirectory, request.Instruction, request.Input, AgentSeconds);
+            var payload = new AssistantPayload(request.Agent, request.Model, request.AccountDirectory, request.Instruction, request.Input, AgentSeconds, request.Effort);
             await process.StandardInput.WriteLineAsync(JsonSerializer.Serialize(payload, AssistantJsonContext.Default.AssistantPayload).AsMemory(), deadline.Token);
             await process.StandardInput.FlushAsync(deadline.Token);
             // Keep stdin open: EOF tells the supervisor to stop the whole Linux process group, including through WSL.
@@ -217,6 +220,9 @@ if not isinstance(instruction, str) or not instruction.strip() or len(instructio
 text = request['Input']
 if not isinstance(text, str) or not text.strip() or len(text) > 64000:
     raise SystemExit(2)
+effort = request.get('Effort', 'standard')
+if effort not in ('standard', 'low', 'medium', 'high', 'xhigh', 'max'):
+    raise SystemExit(2)
 seconds = request.get('Timeout', 150)
 if not isinstance(seconds, int) or isinstance(seconds, bool) or not 1 <= seconds <= 3600:
     raise SystemExit(2)
@@ -236,12 +242,14 @@ with tempfile.TemporaryDirectory(prefix='booster-assistant-') as folder:
             '--mcp-config', '{"mcpServers":{}}', '--disable-slash-commands', '--setting-sources', '',
             '--settings', '{"disableAllHooks":true}', '--no-session-persistence', '--max-turns', '1',
             '--system-prompt', instruction]
+        if effort != 'standard':
+            args += ['--effort', effort]
         prompt = text
     else:
         args = ['codex', 'exec', '--ignore-user-config', '--ignore-rules', '--ephemeral', '--skip-git-repo-check',
             '--sandbox', 'read-only', '--color', 'never', '--disable', 'apps', '--disable', 'shell_tool',
             '--disable', 'unified_exec', '--disable', 'multi_agent', '--disable', 'hooks', '--disable', 'memories',
-            '-c', 'web_search="disabled"', '-c', 'model_reasoning_effort="low"',
+            '-c', 'web_search="disabled"', '-c', 'model_reasoning_effort="%s"' % ('low' if effort == 'standard' else effort),
             '--output-last-message', os.path.join(folder, 'answer.txt')]
         prompt = instruction + '\n\n' + text
     model = request.get('Model', '')
@@ -282,7 +290,8 @@ with tempfile.TemporaryDirectory(prefix='booster-assistant-') as folder:
 }
 
 /// <summary>What the supervisor reads from its standard input, one JSON line.</summary>
-internal sealed record AssistantPayload(string Agent, string Model, string AccountDirectory, string Instruction, string Input, int Timeout);
+internal sealed record AssistantPayload(string Agent, string Model, string AccountDirectory, string Instruction, string Input, int Timeout,
+    string Effort = Catalog.StandardEffort);
 
 [JsonSerializable(typeof(AssistantPayload))]
 internal partial class AssistantJsonContext : JsonSerializerContext;

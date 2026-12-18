@@ -348,25 +348,32 @@ public sealed partial class TabViewModel : Observable
     /// </summary>
     public IReadOnlyList<AgentChoice> AgentChoices => AgentChoicesForModel(_llm, _model);
 
-    internal IReadOnlyList<AgentChoice> AgentChoicesForModel(string agent, string model)
+    internal IReadOnlyList<AgentChoice> AgentChoicesForModel(string agent, string model) => AgentChoicesFor(_owner, Llms, agent, model, _llm, _account);
+
+    /// <summary>
+    /// The roster for <paramref name="llms"/> with <paramref name="agent"/>'s draft <paramref name="model"/>; a saved
+    /// <paramref name="currentAccount"/> of <paramref name="current"/> that no longer exists keeps an entry. Shared by the tabs and
+    /// the AI assistant's picker (#670).
+    /// </summary>
+    internal static IReadOnlyList<AgentChoice> AgentChoicesFor(MainViewModel owner, IEnumerable<string> llms, string agent, string model, string current, string currentAccount)
     {
         var list = new List<AgentChoice>();
-        foreach (var llm in Llms)
+        foreach (var llm in llms)
         {
-            var accounts = _owner.AccountsFor(llm);
+            var accounts = owner.AccountsFor(llm);
             var includeFable = llm == "claude" && agent == "claude" && ClaudeFableUsage.IsFableModel(model);
-            var missing = llm == _llm && _account != "" && accounts.All(a => a.Id != _account);
+            var missing = llm == current && currentAccount != "" && accounts.All(a => a.Id != currentAccount);
             var withLogin = Accounts.Supports(llm);
             if (accounts.Count == 0 && !missing)
             {
-                list.Add(Roster(new(llm, "", "", false, null, _owner.LimitIndicatorOf(llm, "", includeFable), _owner.LimitNoteOf(llm, "")), "", "", true, withLogin));
+                list.Add(Roster(owner, new(llm, "", "", false, null, owner.LimitIndicatorOf(llm, "", includeFable), owner.LimitNoteOf(llm, "")), "", "", true, withLogin));
                 continue;
             }
-            list.Add(Roster(new(llm, "", _owner.DefaultAccountName(llm), true, AccountTip(llm, _owner.DefaultAccountName(llm), Accounts.DefaultDirectory(llm), ""), _owner.LimitIndicatorOf(llm, "", includeFable), _owner.LimitNoteOf(llm, "")),
+            list.Add(Roster(owner, new(llm, "", owner.DefaultAccountName(llm), true, AccountTip(owner, llm, owner.DefaultAccountName(llm), Accounts.DefaultDirectory(llm), ""), owner.LimitIndicatorOf(llm, "", includeFable), owner.LimitNoteOf(llm, "")),
                 "", "", true, withLogin));
-            list.AddRange(accounts.Select(a => Roster(new AgentChoice(llm, a.Id, a.Name, true, AccountTip(llm, a.Name, a.Directory, a.Directory),
-                _owner.LimitIndicatorOf(llm, a.Directory, includeFable), _owner.LimitNoteOf(llm, a.Directory)), a.Id, a.Directory, false, withLogin)));
-            if (missing) list.Add(new(llm, _account, Loc.Format("account.missing", _account), true, Loc.Format("account.missing", _account)) { TabCount = _owner.TabsUsingAccount(llm, _account) });
+            list.AddRange(accounts.Select(a => Roster(owner, new AgentChoice(llm, a.Id, a.Name, true, AccountTip(owner, llm, a.Name, a.Directory, a.Directory),
+                owner.LimitIndicatorOf(llm, a.Directory, includeFable), owner.LimitNoteOf(llm, a.Directory)), a.Id, a.Directory, false, withLogin)));
+            if (missing) list.Add(new(llm, currentAccount, Loc.Format("account.missing", currentAccount), true, Loc.Format("account.missing", currentAccount)) { TabCount = owner.TabsUsingAccount(llm, currentAccount) });
         }
         // #327: only installed agents are listed (Llms leaves out the others after the first setup check); a divider line
         // separates each agent's group from the one before.
@@ -380,19 +387,19 @@ public sealed partial class TabViewModel : Observable
     }
 
     /// <summary>A roster entry (#326): the group header on an agent's first entry, login status, tabs using it and the monthly credit limit.</summary>
-    private AgentChoice Roster(AgentChoice choice, string accountId, string key, bool groupStart, bool withLogin) => choice with
+    private static AgentChoice Roster(MainViewModel owner, AgentChoice choice, string accountId, string key, bool groupStart, bool withLogin) => choice with
     {
         GroupStart = groupStart,
-        Login = withLogin ? _owner.KnownLoginStatus(choice.Llm, key) ?? AccountLoginStatus.Unknown : null,
-        TabCount = _owner.TabsUsingAccount(choice.Llm, accountId),
-        Monthly = _owner.MonthlyCreditsOf(choice.Llm, key) is { } m ? LimitText.MonthlyCreditsLine(m, _owner.LimitsClock()) : "",
+        Login = withLogin ? owner.KnownLoginStatus(choice.Llm, key) ?? AccountLoginStatus.Unknown : null,
+        TabCount = owner.TabsUsingAccount(choice.Llm, accountId),
+        Monthly = owner.MonthlyCreditsOf(choice.Llm, key) is { } m ? LimitText.MonthlyCreditsLine(m, owner.LimitsClock()) : "",
     };
 
     /// <summary>The account's name, directory and, when a check in Settings has answered, its login status.</summary>
-    private string AccountTip(string llm, string name, string directory, string statusKey)
+    private static string AccountTip(MainViewModel owner, string llm, string name, string directory, string statusKey)
     {
         var tip = Loc.Format("agent.account.tip", name, directory);
-        return _owner.KnownLoginStatus(llm, statusKey) is { } status ? tip + "\n" + status.Text : tip;
+        return owner.KnownLoginStatus(llm, statusKey) is { } status ? tip + "\n" + status.Text : tip;
     }
 
     /// <summary>The entry for the tab's agent and account; choosing one sets <see cref="Llm"/> and then <see cref="Account"/>.</summary>
@@ -2547,7 +2554,8 @@ public sealed partial class MainViewModel : Observable, IDisposable
         if (_saved.WslDistro != _cfg.WslDistro) { ResetAccountLimitsForDistro(); InvalidateCompactMetadata(); SystemUpdate.DistroChanged(); }
         foreach (var editor in _compactEditors.Values) editor.UpdateSettings(_cfg.AutoCompactSettings);
         RefreshCompactMode();
-        foreach (var voiceName in new[] { nameof(VoicePushToTalkKey), nameof(VoiceSpeechModel), nameof(VoiceKeepModelWarm), nameof(VoiceAutoRewrite), nameof(VoiceAutoRewriteActive), nameof(VoiceRewriteContext), nameof(VoiceRewriteQuestions), nameof(VoiceAutoSubmit), nameof(VoiceAutoSubmitSeconds), nameof(AssistantAgent), nameof(AssistantModel), nameof(AssistantModels), nameof(AssistantAccounts), nameof(AssistantAccount), nameof(AssistantVoice), nameof(AssistantMonitor), nameof(VoiceDevice), nameof(VoiceDeviceError) }) Raise(voiceName);
+        foreach (var voiceName in new[] { nameof(VoicePushToTalkKey), nameof(VoiceSpeechModel), nameof(VoiceKeepModelWarm), nameof(VoiceAutoRewrite), nameof(VoiceAutoRewriteActive), nameof(VoiceRewriteContext), nameof(VoiceRewriteQuestions), nameof(VoiceAutoSubmit), nameof(VoiceAutoSubmitSeconds), nameof(AssistantVoice), nameof(AssistantMonitor), nameof(VoiceDevice), nameof(VoiceDeviceError) }) Raise(voiceName);
+        AssistantChoiceChanged();
         RefreshVoiceModelStatuses(updateStatusText: false);
         foreach (var name in new[] { nameof(WslDistro), nameof(LinuxTerminal), nameof(ProjectSearchRoot), nameof(CanResetProjectSearchRoot), nameof(Theme), nameof(SelectedTheme), nameof(SelectedLanguage),
             nameof(SelectedAppearance), nameof(SelectedAfterLaunch), nameof(SelectedHandoff), nameof(SelectedBoost), nameof(BoostMinutes), nameof(SelectedCloseButton), nameof(Notifications), nameof(ApprovalNotifications), nameof(IdleNotifications), nameof(SoundEffects), nameof(QuestionSound), nameof(SoundVolume), nameof(QuotaWarn), nameof(QuotaWarnUsedPercent), nameof(QuotaSaveNotice), nameof(QuotaSaveNoticeUsedPercent), nameof(AgentUsageReport), nameof(AgentUsageReportMinutes), nameof(AutoModelSwitch), nameof(SelectedCurrency), nameof(CurrencyRateText), nameof(HasCurrencyRateText), nameof(CurrencyNoRate), nameof(SelectedZoom), nameof(AutoUpdateClis), nameof(ShowTabLogo), nameof(ShowModelGauges), nameof(HasModelGauges), nameof(ShowShortcutHints), nameof(MainZoomAuto), nameof(TabStatusChannel), nameof(AutoClearIdle), nameof(AutoClearMinutes), nameof(CheckForUpdates), nameof(HideUnchecked), nameof(ShowWsl), nameof(TerminalsHidden), nameof(TerminalLayout), nameof(TerminalPaneTabs) })
