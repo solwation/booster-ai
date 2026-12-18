@@ -406,7 +406,6 @@
     <Setter Property="Foreground" Value="{DynamicResource WarningBrush}" />
     <Setter Property="BorderBrush" Value="{DynamicResource WarningBrush}" />
     <Setter Property="BorderThickness" Value="1" />
-    <Setter Property="FontSize" Value="11" />
   </Style>
   <Style Selector="Button.question-badge.monitor-badge:pointerover /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Background" Value="{DynamicResource WarningSurfaceBrush}" />
