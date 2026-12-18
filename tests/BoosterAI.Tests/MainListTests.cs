@@ -27,7 +27,7 @@ public sealed class MainListTests : IDisposable
     public void StartCommandReadsTheOldOrchestraSettings(bool orkester, bool nonInteractive, StartChoiceKind kind, bool once)
     {
         // #255: the old Off/On/Run once (#152) is the list's no command, /orkester and Run once.
-        var vm = new MainViewModel(new AppConfig { Tabs = [new() { Name = "A", Orkester = orkester, NonInteractive = nonInteractive }] });
+        var vm = new MainViewModel(new AppConfig { Tabs = [new() { Name = "A", Orkester = orkester, NonInteractive = nonInteractive }] }, null, checkOrkester: false);
         var tab = vm.Tabs[0];
         tab.HasOrkester = true;
         Assert.Equal(kind, tab.SelectedStartChoice!.Kind);
@@ -39,7 +39,7 @@ public sealed class MainListTests : IDisposable
     [Fact]
     public void ChoosingEntriesWritesTheSettingsAndSurvivesTheRoundTrip()
     {
-        var vm = new MainViewModel(new AppConfig { Tabs = [new() { Name = "A", Orkester = true, NonInteractive = true }] });
+        var vm = new MainViewModel(new AppConfig { Tabs = [new() { Name = "A", Orkester = true, NonInteractive = true }] }, null, checkOrkester: false);
         var tab = vm.Tabs[0];
         tab.HasOrkester = true;
         tab.SelectedStartChoice = new(StartChoiceKind.Command, "/deploy", "/deploy");
@@ -80,7 +80,7 @@ public sealed class MainListTests : IDisposable
     [Fact]
     public void HeadersAndTheInstallEntryDoNotChangeTheChoice()
     {
-        var vm = new MainViewModel(new AppConfig { Tabs = [new() { Name = "A", Command = "/review" }] });
+        var vm = new MainViewModel(new AppConfig { Tabs = [new() { Name = "A", Command = "/review" }] }, null, checkOrkester: false);
         var tab = vm.Tabs[0];
         TabViewModel? asked = null;
         vm.InstallOrkesterRequested += t => asked = t;
@@ -96,7 +96,7 @@ public sealed class MainListTests : IDisposable
     [Fact]
     public void WithoutTheOrchestraTheListOffersInstallAndReadMoreAndKeepsTheChoice()
     {
-        var vm = new MainViewModel(new AppConfig { Tabs = [new() { Name = "A", Llm = "claude", Directory = "~/proj" }] });
+        var vm = new MainViewModel(new AppConfig { Tabs = [new() { Name = "A", Llm = "claude", Directory = "~/proj" }] }, null, checkOrkester: false);
         var tab = vm.Tabs[0];
         tab.HasOrkester = false;
         TabViewModel? asked = null;
@@ -127,7 +127,7 @@ public sealed class MainListTests : IDisposable
         Loc.Use("sv");
         try
         {
-            var vm = new MainViewModel(new AppConfig { Tabs = [new() { Name = "A", Llm = "claude", Directory = "~/proj" }] });
+            var vm = new MainViewModel(new AppConfig { Tabs = [new() { Name = "A", Llm = "claude", Directory = "~/proj" }] }, null, checkOrkester: false);
             var tab = vm.Tabs[0];
             tab.HasOrkester = true;
             vm.ShowSampleCommands();
@@ -164,7 +164,7 @@ public sealed class MainListTests : IDisposable
     [Fact]
     public void OrchestraColumnShowsOnlyWhileAVisibleRowCanUseOrInstallIt()
     {
-        var vm = new MainViewModel(new AppConfig { Tabs = [new() { Name = "A" }, new() { Name = "B", Llm = Catalog.ShellOnly }] });
+        var vm = new MainViewModel(new AppConfig { Tabs = [new() { Name = "A" }, new() { Name = "B", Llm = Catalog.ShellOnly }] }, null, checkOrkester: false);
         Assert.False(vm.ShowOrchestraColumn);
         var changes = 0;
         vm.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(vm.ShowOrchestraColumn)) changes++; };

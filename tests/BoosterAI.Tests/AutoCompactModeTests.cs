@@ -168,7 +168,7 @@ public class AutoCompactModeTests : IDisposable
     public void AutoOrchestraProfileFollowsTheActualLaunchChoiceAndNotifiesRestart()
     {
         var vm = new MainViewModel(new AppConfig { AutoCompactMode = AutoCompactPolicy.Auto,
-            Tabs = [new TabConfig { Llm = "claude", Model = "claude-sonnet-5-5", Orkester = true }] });
+            Tabs = [new TabConfig { Llm = "claude", Model = "claude-sonnet-5-5", Orkester = true }] }, null, checkOrkester: false);
         var row = Assert.Single(vm.Tabs);
         row.HasOrkester = false;
         row.LaunchedAs = row.ToConfig(true);

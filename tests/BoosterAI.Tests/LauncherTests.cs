@@ -547,7 +547,7 @@ public class RunOnceToggleTests
 {
     private static TabViewModel Tab(bool orkester, bool once, bool? hasOrkester)
     {
-        var vm = new MainViewModel(new AppConfig { Tabs = [new TabConfig { Llm = "claude", Orkester = orkester, NonInteractive = once }] });
+        var vm = new MainViewModel(new AppConfig { Tabs = [new TabConfig { Llm = "claude", Orkester = orkester, NonInteractive = once }] }, null, checkOrkester: false);
         var tab = vm.Tabs[0];
         tab.HasOrkester = hasOrkester;
         return tab;

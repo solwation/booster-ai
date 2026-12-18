@@ -80,4 +80,29 @@ public class OrchestraRefreshTests
         }
         finally { Directory.Delete(dir, true); }
     }
+
+    [Fact]
+    public void WithoutTheCheckTheValueSetByTheCallerStays()
+    {
+        // Tests that set HasOrkester themselves turn the check off, so a result finishing in the background cannot overwrite theirs (#669).
+        var dir = Directory.CreateTempSubdirectory("booster-orch-off").FullName;
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(dir, ".orchestra"));
+            var result = UiSession.Run(() =>
+            {
+                using var vm = new MainViewModel(new AppConfig { Tabs = [new TabConfig { Directory = dir }] }, null, checkOrkester: false);
+                var tab = vm.Tabs[0];
+                tab.HasOrkester = false;
+                vm.RefreshOrkester();
+                tab.Directory = dir + "/";
+                var inFlight = vm.OrkesterChecksInFlight;
+                Settle(vm);
+                return (inFlight, tab.HasOrkester);
+            });
+            Assert.Equal(0, result.inFlight);
+            Assert.False(result.HasOrkester);
+        }
+        finally { Directory.Delete(dir, true); }
+    }
 }

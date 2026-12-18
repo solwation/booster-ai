@@ -17,7 +17,7 @@ public sealed class SubTabTests : IDisposable
     [Fact]
     public void OnlyTheProjectRowOffersToInstallTheOrchestra()
     {
-        var vm = new MainViewModel(new AppConfig { Tabs = [new() { Name = "A", Llm = "claude" }] });
+        var vm = new MainViewModel(new AppConfig { Tabs = [new() { Name = "A", Llm = "claude" }] }, null, checkOrkester: false);
         var project = vm.Tabs[0];
         var child = vm.AddSubTab(project);
         project.HasOrkester = child.HasOrkester = false;

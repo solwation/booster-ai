@@ -1575,8 +1575,11 @@ public sealed partial class MainViewModel : Observable, IDisposable
 
     public MainViewModel(AppConfig cfg) : this(cfg, null) { }
 
-    internal MainViewModel(AppConfig cfg, IUpdateSteps? updateSteps)
+    /// <param name="checkOrkester">False leaves <see cref="TabViewModel.HasOrkester"/> to the caller: no directory check runs, so a
+    /// test that sets the value cannot have it overwritten by a check finishing in the background (#669).</param>
+    internal MainViewModel(AppConfig cfg, IUpdateSteps? updateSteps, bool checkOrkester = true)
     {
+        _checkOrkester = checkOrkester;
         _cfg = cfg;
         _saved = ConfigStore.Copy(cfg);
         Tabs = [];
@@ -2475,6 +2478,7 @@ public sealed partial class MainViewModel : Observable, IDisposable
     }
 
     private readonly HashSet<string> _orkesterInFlight = [];
+    private readonly bool _checkOrkester;
 
     /// <summary>Number of directory checks currently running (UI thread only).</summary>
     public int OrkesterChecksInFlight => _orkesterInFlight.Count;
@@ -2487,6 +2491,7 @@ public sealed partial class MainViewModel : Observable, IDisposable
 
     public void CheckOrkester(TabViewModel tab)
     {
+        if (!_checkOrkester) return;
         var local = PathMapping.ToLocalPath(tab.Directory, _cfg.WslDistro, _wslHome);
         if (local is null) { tab.HasOrkester = null; return; }
         // One check per directory at a time: tabs sharing a directory pick up the result of the first request.
