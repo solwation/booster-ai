@@ -591,7 +591,8 @@ public sealed class ExitTests : IDisposable
     public void MainWindowCloseInTheTaskbarModeMinimizesAndCloseWhileMinimizedQuits() => UiSession.Run(() =>
     {
         var (vm, calls) = Running();
-        Assert.Equal(CloseButtonPolicy.Minimize, vm.CloseButton); // the default (#657)
+        vm.SelectedCloseButton = new CloseButtonChoice(CloseButtonPolicy.Minimize); // the Windows default (#657), a choice elsewhere
+        Assert.Equal(CloseButtonPolicy.Minimize, vm.CloseButton);
         var notices = new List<string>();
         vm.ShowNotification = (title, _, _) => notices.Add(title);
         var askedCount = 0;

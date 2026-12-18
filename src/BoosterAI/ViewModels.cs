@@ -1810,8 +1810,8 @@ public sealed partial class MainViewModel : Observable, IDisposable
     /// <summary>The close button setting (#657): exit, minimize to the taskbar or hide in the tray (offered on Windows only).</summary>
     public IReadOnlyList<CloseButtonChoice> CloseButtonChoices { get; } =
         [.. CloseButtonPolicy.Offered(CloseButtonPolicy.TrayPlatform).Select(m => new CloseButtonChoice(m))];
-    /// <summary>The stored mode; the window falls back from the tray to Minimize itself when no tray icon can be shown.</summary>
-    public string CloseButton => CloseButtonPolicy.Normalize(_cfg.CloseButton);
+    /// <summary>The chosen mode or the platform default; the window falls back from the tray to Minimize itself when no tray icon can be shown.</summary>
+    public string CloseButton => CloseButtonPolicy.Resolve(_cfg.CloseButton, CloseButtonPolicy.TrayPlatform);
 
     /// <summary>The picker shows the mode in effect: a tray choice carried over to a platform without a tray shows as Minimize.</summary>
     public CloseButtonChoice SelectedCloseButton
@@ -1823,8 +1823,8 @@ public sealed partial class MainViewModel : Observable, IDisposable
         }
         set
         {
-            if (value is null || value.Id == CloseButton) return;
-            _cfg.CloseButton = CloseButtonPolicy.Normalize(value.Id);
+            if (value is null || value.Id == CloseButton || CloseButtonPolicy.Normalize(value.Id).Length == 0) return;
+            _cfg.CloseButton = value.Id;
             Raise();
         }
     }

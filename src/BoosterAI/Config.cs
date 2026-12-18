@@ -128,11 +128,13 @@ public sealed class AppConfig
     /// An old config with <c>"CloseAfterLaunch": true</c> and no value here reads as "close" (<see cref="ConfigStore.Parse"/>).</summary>
     public string AfterLaunch { get; set; } = AfterLaunchPolicy.Keep;
     /// <summary>
-    /// What the user's close (X, Alt+F4) does (#657): "exit", "minimize" (to the taskbar, the default) or "tray" (hide in the
-    /// notification area, Windows; Minimize hides there too), see <see cref="CloseButtonPolicy"/>. An old config with the
-    /// checkbox <c>"MinimizeToTray"</c> and no value here reads true as "minimize" and false as "exit" (<see cref="ConfigStore.Parse"/>).
+    /// What the user's close (X, Alt+F4) does (#657): "exit", "minimize" (to the taskbar) or "tray" (hide in the notification
+    /// area, Windows; Minimize hides there too), see <see cref="CloseButtonPolicy"/>. Empty (the default, also for an unknown
+    /// value) means the platform default, resolved when used: "minimize" on Windows, "exit" on Linux and macOS. So a config
+    /// never stores a platform's default by itself. An old config with the checkbox <c>"MinimizeToTray"</c> and no value here
+    /// reads true as "minimize" on Windows and everything else as "exit" (<see cref="ConfigStore.Parse"/>).
     /// </summary>
-    public string CloseButton { get; set; } = CloseButtonPolicy.Minimize;
+    public string CloseButton { get; set; } = "";
     /// <summary>True once the one-time notification "BoosterAI körs i meddelandefältet" was shown after the window first hid in the tray (#657).</summary>
     public bool TrayNoticeShown { get; set; }
     /// <summary>System notification when a watched tab closes, fails to start or its CLI fails.</summary>
@@ -377,7 +379,7 @@ public static class ConfigStore
 
     /// <summary>
     /// Deserializes a config file and migrates old settings: no "AfterLaunch" but <c>"CloseAfterLaunch": true</c> means close.
-    /// No "CloseButton" but the old checkbox <c>"MinimizeToTray"</c> means minimize to the taskbar when on and exit when off (#657).
+    /// No "CloseButton" but the old checkbox <c>"MinimizeToTray"</c> means minimize to the taskbar when on (Windows) and exit otherwise (#657).
     /// The orchestra's Off/On/Run once (#152) keeps its meaning in the start command list (#255): On is the /orkester entry
     /// and Run once stays with it; a Run once stored while the orchestra was off (ignored then) is cleared, so choosing a
     /// command later does not silently run it once. A config without <see cref="AppConfig.ClaudeAdvisor"/> gets it from the old
@@ -398,7 +400,7 @@ public static class ConfigStore
         // The close button setting (#657) replaces the checkbox "MinimizeToTray", which is read here and dropped at the next save.
         if (root.ValueKind == JsonValueKind.Object && !root.TryGetProperty(nameof(AppConfig.CloseButton), out _)
             && root.TryGetProperty("MinimizeToTray", out var tray) && tray.ValueKind is JsonValueKind.True or JsonValueKind.False)
-            cfg.CloseButton = CloseButtonPolicy.Migrate(tray.ValueKind == JsonValueKind.True);
+            cfg.CloseButton = CloseButtonPolicy.Migrate(tray.ValueKind == JsonValueKind.True, CloseButtonPolicy.TrayPlatform);
         cfg.CloseButton = CloseButtonPolicy.Normalize(cfg.CloseButton);
         cfg.VoiceSpeechModel = VoiceSpeechModels.NormalizeChoice(cfg.VoiceSpeechModel);
         // v0.113.0 always wrote its default "small"; base or medium there can only come from the explicit UI (#611).

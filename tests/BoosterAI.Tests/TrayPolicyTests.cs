@@ -13,14 +13,35 @@ public class TrayPolicyTests
     private static Func<bool> NotProbed => () => throw new InvalidOperationException("the tray must not be probed");
 
     [Fact]
-    public void TheCloseButtonMinimizesToTheTaskbarByDefault() => Assert.Equal(CloseButtonPolicy.Minimize, new AppConfig().CloseButton);
+    public void TheDefaultDependsOnThePlatformAndIsNeverStored()
+    {
+        Assert.Equal("", new AppConfig().CloseButton); // the platform default, resolved when used
+        Assert.Equal(CloseButtonPolicy.Minimize, CloseButtonPolicy.Default(trayPlatform: true)); // Windows (#657)
+        Assert.Equal(CloseButtonPolicy.Exit, CloseButtonPolicy.Default(trayPlatform: false));    // Linux, macOS: X quits as before
+        Assert.Equal(CloseButtonPolicy.Minimize, CloseButtonPolicy.Resolve("", trayPlatform: true));
+        Assert.Equal(CloseButtonPolicy.Exit, CloseButtonPolicy.Resolve(null, trayPlatform: false));
+        Assert.Equal(CloseButtonPolicy.Exit, CloseButtonPolicy.Resolve("bogus", trayPlatform: false));
+        Assert.Equal(CloseButtonPolicy.Minimize, CloseButtonPolicy.Resolve(CloseButtonPolicy.Minimize, trayPlatform: false)); // chosen explicitly
+        Assert.Equal(CloseButtonPolicy.Tray, CloseButtonPolicy.Resolve(CloseButtonPolicy.Tray, trayPlatform: true));
+        using var vm = new MainViewModel(new AppConfig { Tabs = [], CheckForUpdates = false });
+        Assert.Equal(CloseButtonPolicy.Default(CloseButtonPolicy.TrayPlatform), vm.CloseButton);
+        Assert.Equal(vm.CloseButton, vm.SelectedCloseButton.Id);
+    }
+
+    [Theory]
+    [InlineData(true, true, CloseButtonPolicy.Minimize)]  // Windows, the old default and the user's report (#657)
+    [InlineData(false, true, CloseButtonPolicy.Exit)]
+    [InlineData(true, false, CloseButtonPolicy.Exit)]     // Linux, macOS: the old checkbox never acted, X quit
+    [InlineData(false, false, CloseButtonPolicy.Exit)]
+    public void TheOldCheckboxMigratesPerPlatform(bool minimizeToTray, bool trayPlatform, string expected) =>
+        Assert.Equal(expected, CloseButtonPolicy.Migrate(minimizeToTray, trayPlatform));
 
     [Theory]
     [InlineData(CloseButtonPolicy.Exit, true, CloseAction.Close)]       // quits, asking first while tabs are open
     [InlineData(CloseButtonPolicy.Minimize, true, CloseAction.Minimize)] // stays in the taskbar
     [InlineData(CloseButtonPolicy.Tray, true, CloseAction.Hide)]         // today's tray behaviour
     [InlineData(CloseButtonPolicy.Tray, false, CloseAction.Minimize)]    // no tray: never an invisible app
-    [InlineData("bogus", true, CloseAction.Minimize)]                    // an unknown value reads as the default
+    [InlineData("", true, CloseAction.Close)]                            // unresolved or unknown: quits as before #657
     public void TheUsersCloseFollowsTheCloseButtonSetting(string mode, bool tray, CloseAction expected) =>
         Assert.Equal(expected, TrayPolicy.OnClose(mode, Tray(tray), WindowCloseReason.WindowClosing, false, false, minimized: false));
 
@@ -66,16 +87,24 @@ public class TrayPolicyTests
         Assert.Equal(CloseButtonPolicy.Minimize, CloseButtonPolicy.Effective(CloseButtonPolicy.Tray, trayPlatform: false));
         Assert.Equal(CloseButtonPolicy.Exit, CloseButtonPolicy.Effective(CloseButtonPolicy.Exit, trayPlatform: false));
         Assert.Equal(CloseButtonPolicy.Minimize, CloseButtonPolicy.Effective(null, trayPlatform: true));
+        Assert.Equal(CloseButtonPolicy.Exit, CloseButtonPolicy.Effective(null, trayPlatform: false));
+    }
+
+    [Fact]
+    public void AConfigReadsTheOldCheckboxForThisPlatform()
+    {
+        var windows = CloseButtonPolicy.TrayPlatform;
+        Assert.Equal(windows ? CloseButtonPolicy.Minimize : CloseButtonPolicy.Exit, ConfigStore.Parse("{\"MinimizeToTray\": true}")!.CloseButton);
+        Assert.Equal(CloseButtonPolicy.Exit, ConfigStore.Parse("{\"MinimizeToTray\": false}")!.CloseButton);
     }
 
     [Theory]
-    [InlineData("{\"MinimizeToTray\": true}", CloseButtonPolicy.Minimize)]  // the old default and the user's report (#657)
-    [InlineData("{\"MinimizeToTray\": false}", CloseButtonPolicy.Exit)]
-    [InlineData("{}", CloseButtonPolicy.Minimize)]
+    [InlineData("{}", "")] // no choice: the platform default
     [InlineData("{\"MinimizeToTray\": false, \"CloseButton\": \"tray\"}", CloseButtonPolicy.Tray)] // the new key wins
     [InlineData("{\"MinimizeToTray\": true, \"CloseButton\": \"exit\"}", CloseButtonPolicy.Exit)]
-    [InlineData("{\"CloseButton\": \"bogus\"}", CloseButtonPolicy.Minimize)]
-    public void TheOldCheckboxMigratesToTheCloseButtonSetting(string json, string expected) =>
+    [InlineData("{\"CloseButton\": \"minimize\"}", CloseButtonPolicy.Minimize)] // chosen on Linux or macOS too
+    [InlineData("{\"CloseButton\": \"bogus\"}", "")]
+    public void TheNewKeyIsKeptAndAnUnknownValueMeansThePlatformDefault(string json, string expected) =>
         Assert.Equal(expected, ConfigStore.Parse(json)!.CloseButton);
 
     [Fact]
