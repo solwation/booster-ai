@@ -98,7 +98,7 @@ public sealed class MacPtyTests : IDisposable
     [UnixFact]
     public void BsPstatReadsAProcessWithoutProc()
     {
-        var (output, _) = Bash(Launcher.ProcShell + "sleep 30 &\nk=$!\nbs_pstat $$\ncat /proc/$$/stat 2>/dev/null || echo none\necho $k\nbs_kids $$\nkill $k", ps: true);
+        var (output, _) = Bash(Launcher.ProcShell + "sleep 30 &\nk=$!\nbs_pstat $$\ncat /proc/$$/stat 2>/dev/null || echo none\necho $k\nbs_kids $$\nbs_pstat $PPID\nkill $k", ps: true);
         var lines = output.Split('\n', StringSplitOptions.RemoveEmptyEntries);
         var f = lines[0].Split(' ');
         Assert.Equal(22, f.Length);
@@ -114,8 +114,14 @@ public sealed class MacPtyTests : IDisposable
             // No foreground group: /proc says -1 and BSD ps 0; the scripts only act on one above 0.
             Assert.Equal(int.Parse(proc[5], CultureInfo.InvariantCulture) > 0, int.Parse(f[7], CultureInfo.InvariantCulture) > 0);
         }
-        else Assert.Equal(start, MacProcess.StartTime(int.Parse(f[0], CultureInfo.InvariantCulture)));
-        Assert.Contains(lines[2], lines[3..]);
+        else
+        {
+            // The bash above has exited by now; its parent, this test host, is still alive for libproc to read (#635).
+            var host = lines[^1].Split(' ');
+            Assert.Equal(Environment.ProcessId.ToString(CultureInfo.InvariantCulture), host[0]);
+            Assert.Equal(long.Parse(host[21], CultureInfo.InvariantCulture), MacProcess.StartTime(Environment.ProcessId));
+        }
+        Assert.Contains(lines[2], lines[3..^1]);
     }
 
     /// <summary>
