@@ -1035,7 +1035,10 @@
               <TextBlock Text="{local:T voice.rewrite.section}" Classes="sectionhead" />
               <TextBlock x:Name="VoiceRewriteOffNotice" Text="{local:T voice.rewrite.off}" TextWrapping="Wrap" Classes="muted" IsVisible="{Binding !AssistantVoice}" />
               <TextBlock Text="{local:T voice.rewrite.on}" TextWrapping="Wrap" Classes="muted" IsVisible="{Binding AssistantVoice}" />
-              <Button x:Name="OpenAssistantButton" Classes="link" Content="{local:T voice.rewrite.openAssistant}" Click="OnOpenAssistant" Padding="0" />
+              <Button x:Name="OpenAssistantButton" Classes="link" Click="OnOpenAssistant" HorizontalAlignment="Left" Padding="0,0,0,4"
+                      AutomationProperties.Name="{local:T voice.rewrite.openAssistant}">
+                <TextBlock Text="{local:T voice.rewrite.openAssistant}" />
+              </Button>
               <CheckBox x:Name="VoiceAutoRewriteCheckBox" Content="{local:T voice.autoRewrite}" IsChecked="{Binding VoiceAutoRewrite}" IsEnabled="{Binding AssistantVoice}" />
               <CheckBox x:Name="VoiceRewriteContextCheckBox" Content="{local:T voice.rewrite.context}" IsChecked="{Binding VoiceRewriteContext}" IsEnabled="{Binding VoiceAutoRewriteActive}" />
               <TextBlock Text="{local:T voice.rewrite.context.hint}" TextWrapping="Wrap" Classes="muted" IsEnabled="{Binding VoiceAutoRewriteActive}" />
