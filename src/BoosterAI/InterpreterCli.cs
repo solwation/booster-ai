@@ -45,6 +45,6 @@ internal static class InterpreterCli
 
     // Inside bs_run's shell, where the parent tab-lib functions are unavailable.
     private static string RecordGeneration(TabTrack track, string generation) =>
-        "(printf '%s interpreter-cli generation=" + generation + "\\n' $(date +%s%3N) >> "
+        "(printf '%s interpreter-cli generation=" + generation + "\\n' " + TabSession.NowMs + " >> "
         + Launcher.Quote(track.Dir + "/" + track.Id + ".log") + " || true) 2>/dev/null && ";
 }

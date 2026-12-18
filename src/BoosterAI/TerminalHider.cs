@@ -21,8 +21,10 @@ internal sealed class TerminalHider
     /// Whether the tabs' terminals can be kept out of sight: on Windows by hiding the Windows Terminal windows, on Linux by
     /// starting the tabs without a terminal window at all (#566, <see cref="Launcher.HeadlessCommands"/>), where there is
     /// no window to find and the window handling below does nothing. Screenshots turn it on elsewhere.
+    /// On macOS likewise (#635), when python3 can run the windowless host; without it the tabs keep opening in Terminal windows.
     /// </summary>
-    internal static bool Supported { get; set; } = OperatingSystem.IsWindows() || OperatingSystem.IsLinux();
+    internal static bool Supported { get; set; } = OperatingSystem.IsWindows() || OperatingSystem.IsLinux()
+        || OperatingSystem.IsMacOS() && Launcher.CanRunHeadless();
 
     /// <summary>The marked window of a session (0: none).</summary>
     internal Func<string, nint> Find { get; set; } = name => OperatingSystem.IsWindows() ? TerminalPlacement.FindOwnedWindow(name) : 0;

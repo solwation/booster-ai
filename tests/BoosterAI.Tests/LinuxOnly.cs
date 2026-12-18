@@ -49,11 +49,11 @@ public sealed class VoiceTheoryAttribute : TheoryAttribute
 }
 
 /// <summary>
-/// The embedded terminal does not size the CLI on macOS (#618): its tabs run in visible Terminal windows, which own the
-/// size, and hidden (headless) tabs are not supported there yet. Tests of the CLI size it sends are skipped on macOS.
+/// The embedded terminal sizes the CLI of hidden (headless) tabs, which macOS has since #635 when python3 can run the host.
+/// Without it macOS tabs run in visible Terminal windows, which own the size: tests of the CLI size it sends are skipped then.
 /// </summary>
 public sealed class EmbeddedTerminalFactAttribute : FactAttribute
 {
-    public const string Reason = "Not on macOS: tabs run in Terminal windows that own the CLI size, and the embedded terminal does not size them there yet (#618). The Windows and Linux test runs cover it.";
-    public EmbeddedTerminalFactAttribute() => Skip = OperatingSystem.IsMacOS() ? Reason : null;
+    public const string Reason = "Not on this macOS: without a usable python3 tabs run in Terminal windows that own the CLI size (#618, #635). The Windows and Linux test runs cover it.";
+    public EmbeddedTerminalFactAttribute() => Skip = OperatingSystem.IsMacOS() && !BoosterAI.Launcher.CanRunHeadless() ? Reason : null;
 }

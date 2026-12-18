@@ -190,6 +190,10 @@ internal static class Program
             // macOS preview (#618): one executable .command file per tab, opened in Terminal.
             foreach (var mac in Launcher.MacCommands(tabs, null, tracks, "<tmp>/BoosterAI-tabs"))
                 Console.WriteLine($"macos: write {mac.File} (mode 700): {mac.Content.Replace("\n", " ⏎ ")}; then {mac.Open.Exe} {string.Join(' ', mac.Open.Args)}");
+            // #635: with the terminal hidden (ShowWsl off) macOS starts each tab in the same windowless PTY host as Linux (below).
+            Console.WriteLine("macos hidden terminal (ShowWsl " + (cfg.ShowWsl ? "on: not used, the Terminal windows above open" : "off: used for starts and restarts")
+                + "; needs python3 from the Command Line Tools or on PATH, else the Terminal windows above open"
+                + (OperatingSystem.IsMacOS() ? Launcher.CanRunHeadless() ? ", found" : ", missing here" : "") + "): the linux hidden calls below");
             if (OperatingSystem.IsLinux())
                 Console.WriteLine($"linux terminal: {cfg.LinuxTerminal} -> " + (cfg.LinuxTerminal != "auto" ? cfg.LinuxTerminal
                     : Launcher.LinuxTerminals.Skip(1).FirstOrDefault(Launcher.OnPath) ?? "(none found)"));

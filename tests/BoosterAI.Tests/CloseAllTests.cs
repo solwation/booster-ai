@@ -210,11 +210,13 @@ public class CloseAllTests
     public void CloseScriptChecksTheShellIdentityAndNeverTargetsTheTerminalServer()
     {
         var script = Launcher.CloseTabScript(4242, 12345);
-        Assert.Contains("/proc/4242/stat", script);
+        // The process reads go through bs_pstat / bs_kids (#635): /proc on Linux, ps and pgrep on macOS.
+        Assert.StartsWith(Launcher.ProcShell, script);
+        Assert.Contains("bs_start 4242)\" = 12345 ] || exit 0", script);
+        Assert.Contains("bs_pstat 4242)", script);
         Assert.DoesNotContain("cut -d", script);
-        Assert.Contains("= 12345 ] || exit 0", script);
         Assert.Contains("kill -TERM -- -$g", script);
-        Assert.Contains("/proc/4242/task/4242/children", script);
+        Assert.Contains("$(bs_kids 4242)", script);
         Assert.Contains("kill -HUP 4242", script);
         Assert.Contains("bs_signal KILL", script);
         Assert.DoesNotContain("pkill", script);
@@ -317,10 +319,11 @@ public class CloseAllTests
     trap : TERM
   fi
 """;
-            const string beforeChild = "  bs_me=$BASHPID\n  bs_hup_watch";
+            const string me = "  bs_me=${BASHPID:-$(exec sh -c 'echo \"$PPID\"')}\n";
+            const string beforeChild = me + "  bs_hup_watch";
             var lib = File.ReadAllText(track.Lib);
             Assert.Contains(beforeChild, lib);
-            File.WriteAllText(track.Lib, lib.Replace(beforeChild, $"  bs_me=$BASHPID\n{gate}\n  bs_hup_watch"));
+            File.WriteAllText(track.Lib, lib.Replace(beforeChild, $"{me}{gate}\n  bs_hup_watch"));
         }
         // Keep the save alive long enough to catch a stop retry that wrongly targets the new foreground group.
         var body = "codex() { if [ \"$1\" = exec ]; then printf '%s\\n' \"$@\" > saved-args; sleep 0.5; else : > original-started; sleep 60; fi; }\nexport -f codex\n"

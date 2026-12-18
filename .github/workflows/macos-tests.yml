@@ -3,9 +3,12 @@ name: macOS tests
 # The test suite on macOS (#618), and a smoke test of the osx-arm64 build that the release cross-publishes from Linux:
 # its ad-hoc signature, --dry-run (tabs open in Terminal) and a headless screenshot of the main and settings windows.
 # Runs on every push to main, by hand, and from release.yml before anything is published.
-# Tests that need Linux (/proc, script(1), tab-lib.sh) are reported as skipped (LinuxFact/LinuxTheory in
+# Tests that need Linux (/proc, util-linux script(1)) are reported as skipped (LinuxFact/LinuxTheory in
 # tests/BoosterAI.Tests/LinuxOnly.cs); the Linux test run covers them. MacFact tests run only here, e.g. the dry
-# self-update flow (#634: unzip a BoosterAI.app, clear quarantine and swap it in a temp folder).
+# self-update flow (#634: unzip a BoosterAI.app, clear quarantine and swap it in a temp folder). The pseudo-terminal tests
+# of the embedded terminal and hidden tabs (#635: the windowless host, tab-lib.sh on bash 3.2 with BSD tools, bs_pty's
+# mirror, the close script without /proc and libproc's start time) run here first as their own step (UnixFact in
+# MacPtyTests.cs and HeadlessTabTests).
 on:
   push:
     branches: [main]
@@ -40,6 +43,8 @@ jobs:
       - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 10.0.x
+      - name: Pty tests (embedded terminal and hidden tabs)
+        run: dotnet test tests/BoosterAI.Tests -c Release --filter "FullyQualifiedName~MacPtyTests|FullyQualifiedName~HeadlessTabTests" --logger "console;verbosity=normal"
       - name: Test
         run: dotnet test tests/BoosterAI.Tests -c Release --logger "console;verbosity=normal" --logger "trx;LogFileName=macos.trx" --results-directory TestResults
       - uses: actions/download-artifact@v8

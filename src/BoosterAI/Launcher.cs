@@ -204,8 +204,9 @@ public static class Launcher
         var again = track is null ? "" : Hook("bs_reset") + " && " + Hook("bs_cli") + " && ";
         // Timed on /proc/uptime, not bash's SECONDS: that follows the wall clock, which WSL steps by about 13 s every few
         // seconds on some machines (#278, #280), so a quick failure could look slow or a session that ran look quick.
-        return "{ bs_t=$(cut -d. -f1 /proc/uptime)\n" + LaunchOnce(tab, prompt, track, true, resumeCommand, includeOrkester) + " || {\nbs_rc=$?\n"
-            + "if [ $bs_rc -lt 128 ] && [ $(($(cut -d. -f1 /proc/uptime) - bs_t)) -lt " + ResumeGraceSeconds + " ]\nthen "
+        // macOS has no /proc/uptime (#635): there SECONDS times it, as its clock is not stepped like WSL's.
+        return "{ bs_t=$(cut -d. -f1 /proc/uptime 2>/dev/null || echo $SECONDS)\n" + LaunchOnce(tab, prompt, track, true, resumeCommand, includeOrkester) + " || {\nbs_rc=$?\n"
+            + "if [ $bs_rc -lt 128 ] && [ $(($(cut -d. -f1 /proc/uptime 2>/dev/null || echo $SECONDS) - bs_t)) -lt " + ResumeGraceSeconds + " ]\nthen "
             + again + LaunchOnce(tab, prompt, track, false, includeOrkester: includeOrkester) + "\nelse (exit $bs_rc)\nfi\n}\n}";
     }
 
@@ -370,7 +371,32 @@ public static class Launcher
     /// group, found through the tty's foreground group), never the shell itself; its chain then runs bs_next.
     /// </summary>
     public static string StopForegroundScript(int shellPid) =>
-        $"g=$(cut -d' ' -f8 /proc/{shellPid}/stat) && [ \"$g\" -gt 0 ] && [ \"$g\" != {shellPid} ] && kill -TERM -- -$g";
+        ProcShell + $"g=$(bs_pstat {shellPid} | cut -d' ' -f8) && [ \"$g\" -gt 0 ] && [ \"$g\" != {shellPid} ] && kill -TERM -- -$g";
+
+    /// <summary>
+    /// Shell functions that read a process alike on Linux and macOS (#635), for the tab-control scripts and tab-lib.sh.
+    /// <c>bs_pstat &lt;pid&gt;</c> prints /proc/&lt;pid&gt;/stat where /proc exists (Linux, WSL). Elsewhere (macOS) it prints a line of
+    /// the same shape from ps: "&lt;pid&gt; (p) &lt;state&gt; &lt;ppid&gt; &lt;pgrp&gt; 0 0 &lt;tpgid&gt;", thirteen zeros and the start time in field 22,
+    /// there in epoch seconds (ps lstart), which the tab log records and <see cref="TabSession.Liveness"/> reads with libproc.
+    /// <c>bs_kids &lt;pid&gt;</c> prints the children's PIDs (/proc's children list, else pgrep -P). BS_PROC_PS=1 takes the ps path on
+    /// Linux too, so tests check it where /proc exists (GNU date -d stands in for BSD date -j there).
+    /// </summary>
+    internal const string ProcShell = """
+bs_pstat() {
+  if [ -z "$BS_PROC_PS" ] && [ -e /proc/self/stat ]; then cat "/proc/$1/stat" 2>/dev/null; return; fi
+  local l t
+  l=$(LC_ALL=C ps -o state= -o ppid= -o pgid= -o tpgid= -o lstart= -p "$1" 2>/dev/null) || return 1
+  set -- "$1" $l
+  [ $# -ge 10 ] || return 1
+  t=$(LC_ALL=C date -j -f '%b %d %T %Y' "$7 $8 $9 ${10}" +%s 2>/dev/null || LC_ALL=C date -d "$7 $8 $9 ${10}" +%s 2>/dev/null) || return 1
+  printf '%s (p) %s %s %s 0 0 %s 0 0 0 0 0 0 0 0 0 0 0 0 0 %s\n' "$1" "${2:0:1}" "$3" "$4" "$5" "$t"
+}
+bs_kids() {
+  if [ -z "$BS_PROC_PS" ] && [ -e /proc/self/stat ]; then cat "/proc/$1/task/$1/children" 2>/dev/null; return; fi
+  pgrep -P "$1" 2>/dev/null || true
+}
+
+""";
 
     public static void StopForeground(int shellPid, string wslDistro)
     {
@@ -416,12 +442,12 @@ public static class Launcher
     /// the CLI (#363). Check the queue after reading the group: the save consumes it before taking the foreground.
     /// </summary>
     internal static string StopTrackedForegroundScript(int pid, long startTime, int waitTenths = 20,
-        (TabTrack Track, string Token)? queuedSave = null) => $$"""
+        (TabTrack Track, string Token)? queuedSave = null) => ProcShell + $$"""
 bs_stop_next={{Quote(queuedSave is { } save ? $"{save.Track.Dir}/{save.Track.Id}.next" : "")}}
 bs_stop_marker={{Quote(queuedSave is { } turn ? SaveTurnMarker(turn.Token) : "")}}
 bs_stop_fg() {
   local bs_stat bs_fields g
-  bs_stat=$(cat /proc/{{pid}}/stat 2>/dev/null) || return 0
+  bs_stat=$(bs_pstat {{pid}}) || return 0
   bs_stat=${bs_stat##*) }
   read -ra bs_fields <<< "$bs_stat"
   [ "${bs_fields[19]}" = {{startTime}} ] || return 0
@@ -455,7 +481,7 @@ bs_stop_fg || true
     /// it then waits at its prompt as if nothing happened. So the HUP is repeated until the child is gone or the
     /// queue was consumed; a HUP after readline is waiting ends the child at once.
     /// </summary>
-    internal static string WakeIdleShellScript(TabTrack track, int seconds = WakeIdleSeconds) => $$"""
+    internal static string WakeIdleShellScript(TabTrack track, int seconds = WakeIdleSeconds) => ProcShell + $$"""
 bs_next_f={{Quote(track.Dir + "/" + track.Id + ".next")}}
 bs_idle_pid=
 for ((i=0; i<{{seconds * 20}}; i++))
@@ -465,7 +491,7 @@ do
   [ -n "$bs_idle_pid" ] || { read -r bs_p bs_s 2>/dev/null < "$bs_next_f.idle" && bs_idle_pid=$bs_p bs_idle_start=$bs_s; }
   if [ -n "$bs_idle_pid" ]
   then
-    bs_stat=$(cat /proc/$bs_idle_pid/stat 2>/dev/null) || exit 0
+    bs_stat=$(bs_pstat $bs_idle_pid) || exit 0
     bs_stat=${bs_stat##*) }
     read -ra bs_fields <<< "$bs_stat"
     [ "${bs_fields[19]}" = "$bs_idle_start" ] || exit 0
@@ -504,12 +530,12 @@ exit {{WakeUndelivered}}
     /// <see cref="CloseChildMilliseconds"/> + <see cref="CloseShellMilliseconds"/>, well inside
     /// <see cref="WaitTabControl"/>'s limit.
     /// </summary>
-    public static string CloseTabScript(int shellPid, long startTime, bool exitCleanly = false, string? idleFile = null) => $$"""
+    public static string CloseTabScript(int shellPid, long startTime, bool exitCleanly = false, string? idleFile = null) => ProcShell + $$"""
 bs_close_ids=()
 bs_start() {
   local stat
   local -a fields
-  stat=$(cat /proc/$1/stat 2>/dev/null) || return 1
+  stat=$(bs_pstat $1) || return 1
   stat=${stat##*) }
   read -ra fields <<< "$stat"
   printf '%s' "${fields[19]}"
@@ -517,14 +543,14 @@ bs_start() {
 [ "$(bs_start {{shellPid}})" = {{startTime}} ] || exit 0
 bs_collect() {
   local c st
-  for c in $(cat /proc/$1/task/$1/children 2>/dev/null)
+  for c in $(bs_kids $1)
   do
     bs_collect "$c"
   done
   st=$(bs_start "$1")
   [ -z "$st" ] || bs_close_ids+=("$1:$st")
 }
-for c in $(cat /proc/{{shellPid}}/task/{{shellPid}}/children 2>/dev/null)
+for c in $(bs_kids {{shellPid}})
 do
   bs_collect "$c"
 done
@@ -571,7 +597,7 @@ bs_signal() {
 bs_alive() {
   local stat
   local -a fields
-  stat=$(cat /proc/$1/stat 2>/dev/null) || return 1
+  stat=$(bs_pstat $1) || return 1
   stat=${stat##*) }
   read -ra fields <<< "$stat"
   [ "${fields[19]}" = "$2" ] && [ "${fields[0]}" != Z ] && [ "${fields[0]}" != X ]
@@ -607,7 +633,7 @@ bs_signal KILL
 # verified descendant too, so the parent's pending clean-close trap can run.
 if [ "$(bs_start {{shellPid}})" = {{startTime}} ]
 then
-  for c in $(cat /proc/{{shellPid}}/task/{{shellPid}}/children 2>/dev/null)
+  for c in $(bs_kids {{shellPid}})
   do
     bs_collect "$c"
   done
@@ -691,7 +717,7 @@ fi
     internal static void OpenRealTerminal(TerminalRequest r)
     {
         if (OperatingSystem.IsWindows()) LaunchWindowsTerminal(r.Tabs, r.Config.WslDistro, r.Prompt, r.Tracks, r.Window, r.Config.ZoomPercent, r.Resume, r.Hidden);
-        else if (OperatingSystem.IsMacOS()) LaunchMac(r.Tabs, r.Prompt, r.Tracks, r.Resume);
+        else if (OperatingSystem.IsMacOS()) LaunchMac(r.Tabs, r.Prompt, r.Tracks, r.Resume, r.Hidden);
         else LaunchLinux(r.Tabs, r.Config.LinuxTerminal, r.Prompt, r.Tracks, r.Config.ZoomPercent, r.Resume, r.Window != "new", r.Hidden);
     }
 
@@ -1034,21 +1060,43 @@ fi
         return [.. tabs.Select((t, i) => new TermCall("python3", ["-I", "-c", host, "bash", "-lic", TabScript(t, prompt, tracks[i], resume)]))];
     }
 
-    /// <summary>Whether a hidden start on Linux opens its tabs without a terminal (#566): it needs python3, which the tab script also uses.</summary>
-    internal static bool CanRunHeadless() => OnPath("python3");
+    /// <summary>
+    /// Whether a hidden start opens its tabs without a terminal (#566 on Linux, #635 on macOS): it needs python3, which the tab
+    /// script also uses. On macOS /usr/bin/python3 is only a stub until the Command Line Tools are installed (it offers to
+    /// install them instead of running), so there it counts only with the tools or with another python3 earlier on PATH.
+    /// </summary>
+    internal static bool CanRunHeadless() =>
+        HeadlessPythonUsable(OperatingSystem.IsMacOS(), WhichOnPath("python3"), OperatingSystem.IsMacOS() && MacDeveloperToolsInstalled());
+
+    /// <summary>The pure part of <see cref="CanRunHeadless"/>: <paramref name="python3"/> is the first python3 on PATH (null: none).</summary>
+    internal static bool HeadlessPythonUsable(bool macOS, string? python3, bool developerTools) =>
+        python3 is not null && (!macOS || python3 != MacPythonStub || developerTools);
+
+    /// <summary>macOS's python3 shim, which runs the Command Line Tools' python3 once they are installed.</summary>
+    internal const string MacPythonStub = "/usr/bin/python3";
+
+    private static bool MacDeveloperToolsInstalled() =>
+        File.Exists("/Library/Developer/CommandLineTools/usr/bin/python3")
+        || File.Exists("/Applications/Xcode.app/Contents/Developer/usr/bin/python3");
+
+    /// <summary>Starts one windowless PTY host per tab (<see cref="HeadlessCommands"/>), on Linux and macOS.</summary>
+    private static void StartHeadless(IReadOnlyList<TabConfig> tabs, string? prompt, IReadOnlyList<TabTrack?> tracks, bool resume)
+    {
+        foreach (var call in HeadlessCommands(tabs, prompt, tracks, resume))
+        {
+            var hpsi = new ProcessStartInfo(call.Exe) { UseShellExecute = false };
+            foreach (var a in call.Args) hpsi.ArgumentList.Add(a);
+            using var hproc = Process.Start(hpsi)
+                ?? throw new InvalidOperationException(Loc.Format("err.processFailed", call.Exe));
+        }
+    }
 
     private static void LaunchLinux(IReadOnlyList<TabConfig> tabs, string preferred, string? prompt,
         IReadOnlyList<TabTrack?> tracks, int zoomPercent, bool resume, bool joinExisting, bool hidden = false)
     {
         if (hidden && CanRunHeadless())
         {
-            foreach (var call in HeadlessCommands(tabs, prompt, tracks, resume))
-            {
-                var hpsi = new ProcessStartInfo(call.Exe) { UseShellExecute = false };
-                foreach (var a in call.Args) hpsi.ArgumentList.Add(a);
-                using var hproc = Process.Start(hpsi)
-                    ?? throw new InvalidOperationException(Loc.Format("err.processFailed", call.Exe));
-            }
+            StartHeadless(tabs, prompt, tracks, resume);
             return;
         }
         var term = preferred != "auto" ? preferred
@@ -1106,8 +1154,19 @@ fi
         return result;
     }
 
-    private static void LaunchMac(IReadOnlyList<TabConfig> tabs, string? prompt, IReadOnlyList<TabTrack?> tracks, bool resume)
+    /// <summary>
+    /// macOS: with the terminal hidden (#635) each tab runs in the same windowless PTY host as on Linux and BoosterAI's embedded
+    /// terminal shows it; otherwise, or without a usable python3, each tab opens in a Terminal window (<see cref="MacCommands"/>).
+    /// </summary>
+    internal static bool MacStartsHeadless(bool hidden, bool canRunHeadless) => hidden && canRunHeadless;
+
+    private static void LaunchMac(IReadOnlyList<TabConfig> tabs, string? prompt, IReadOnlyList<TabTrack?> tracks, bool resume, bool hidden)
     {
+        if (MacStartsHeadless(hidden, CanRunHeadless()))
+        {
+            StartHeadless(tabs, prompt, tracks, resume);
+            return;
+        }
         var fallback = Path.Combine(Path.GetTempPath(), "BoosterAI-tabs");
         foreach (var tab in MacCommands(tabs, prompt, tracks, fallback, resume))
         {
@@ -1191,9 +1250,12 @@ fi
         catch (Exception) { return null; }
     }
 
-    public static bool OnPath(string exe) =>
+    public static bool OnPath(string exe) => WhichOnPath(exe) is not null;
+
+    /// <summary>The first <paramref name="exe"/> on PATH, or null.</summary>
+    internal static string? WhichOnPath(string exe) =>
         (Environment.GetEnvironmentVariable("PATH") ?? "").Split(':')
-            .Any(dir => dir != "" && File.Exists(Path.Combine(dir, exe)));
+            .Where(dir => dir != "").Select(dir => Path.Combine(dir, exe)).FirstOrDefault(File.Exists);
 
     /// <summary>
     /// A bash single-quoted literal. A double quote is written as the ANSI-C literal $'\x22' between the single-quoted

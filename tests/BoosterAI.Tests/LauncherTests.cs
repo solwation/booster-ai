@@ -844,11 +844,11 @@ public class HeadlessTabTests
         Assert.Contains("--new-window", call.Args);
     }
 
-    /// <summary>The real host: the tab's shell gets a terminal of the default size on its standard input, and the host ends with it.</summary>
-    [Fact]
+    /// <summary>The real host: the tab's shell gets a terminal of the default size on its standard input, and the host ends with it (Linux and macOS, #635).</summary>
+    [BoosterAI.Tests.UnixFact]
     public void TheHostGivesTheShellATerminalOfItsOwnAndEndsWithIt()
     {
-        if (!OperatingSystem.IsLinux() || !Launcher.OnPath("python3")) return;
+        if (OperatingSystem.IsWindows() || !Launcher.OnPath("python3")) return;
         var dir = Path.Combine(Path.GetTempPath(), "bs-headless-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(dir);
         var output = Path.Combine(dir, "out");

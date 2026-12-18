@@ -2120,11 +2120,14 @@ public sealed partial class MainViewModel : Observable, IDisposable
     /// <summary>Whether the setting "Show the WSL window behind BoosterAI" is offered (Windows; on Linux "Open the tabs in a terminal window", #566).</summary>
     public static bool ShowWslSupported => TerminalHider.Supported;
 
-    /// <summary>The setting's text: on Linux there is no WSL window, the setting chooses whether tabs open a terminal window (#566).</summary>
-    public string ShowWslText => Loc.Get(!Optimization.IsWindows ? "settings.showWsl.linux" : "settings.showWsl");
+    /// <summary>The setting's text: on Linux there is no WSL window, the setting chooses whether tabs open a terminal window (#566),
+    /// on macOS (#635) whether they open in Terminal windows.</summary>
+    public string ShowWslText => Loc.Get(ShowWslKey);
 
     /// <summary>The setting's explanation, see <see cref="ShowWslText"/>.</summary>
-    public string ShowWslTip => Loc.Get(!Optimization.IsWindows ? "settings.showWsl.linux.tip" : "settings.showWsl.tip");
+    public string ShowWslTip => Loc.Get(ShowWslKey + ".tip");
+
+    private string ShowWslKey => Optimization.IsWindows ? "settings.showWsl" : Optimization.IsMacOS ? "settings.showWsl.mac" : "settings.showWsl.linux";
 
     /// <summary>
     /// The setting "Show the WSL window behind BoosterAI" (#393), off by default and applied and saved at once: on shows

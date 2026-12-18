@@ -450,6 +450,8 @@
   "settings.showWsl.tip": "Visar BoosterAI:s Windows Terminal-fönster där flikarna körs. Av som standard: fönstret är dolt och du arbetar med flikarna i BoosterAI. Flikarna fortsätter köra i båda lägena.",
   "settings.showWsl.linux": "Öppna flikarna i ett terminalfönster",
   "settings.showWsl.linux.tip": "Startar flikarna i den valda terminalen. Av som standard: flikarna körs utan fönster och du arbetar med dem i BoosterAI. Gäller flikar som startas eller startas om efter ändringen; de som redan kör stannar där de är.",
+  "settings.showWsl.mac": "Öppna flikarna i Terminal-fönster",
+  "settings.showWsl.mac.tip": "Startar varje flik i ett eget Terminal-fönster. Av som standard: flikarna körs utan fönster och du arbetar med dem i BoosterAI. Gäller flikar som startas eller startas om efter ändringen; de som redan kör stannar där de är.",
   "settings.notifications": "Aviseringar",
   "settings.notifications.tip": "Avisera när en flik stängs, inte startar eller dess agent fallerar, och när kvoten tar slut eller kommer tillbaka",
   "settings.approvalNotifications": "Avisera när en agent väntar på godkännande",
