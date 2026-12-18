@@ -242,11 +242,11 @@ public sealed class AssistantMonitorTests : IDisposable
         }
     }
 
-    private (MainViewModel Vm, FakeAssistant Assistant) Setup(bool monitor = true, bool notifications = true, AgentAccount? account = null)
+    private (MainViewModel Vm, FakeAssistant Assistant) Setup(bool monitor = true, bool notifications = true, AgentAccount? account = null, int minutes = 10)
     {
         var vm = new MainViewModel(new AppConfig
         {
-            Notifications = notifications, AssistantMonitor = monitor, AssistantAgent = "codex", CheckForUpdates = false,
+            Notifications = notifications, AssistantMonitor = monitor, AssistantMonitorMinutes = minutes, AssistantAgent = "codex", CheckForUpdates = false,
             Accounts = account is null ? [] : [account], AssistantAccount = account?.Id ?? "",
             Tabs = [new() { Name = "Atlas", Directory = "/srv/atlas", Llm = "claude" }, new() { Name = "Boreal", Directory = "/srv/boreal", Llm = "codex" }],
         });
@@ -543,6 +543,90 @@ public sealed class AssistantMonitorTests : IDisposable
         Assert.Equal((30, false), (saved.AssistantMonitorMinutes, saved.AssistantMonitorLine));
         Assert.Equal(10, ConfigStore.Parse("{\"AssistantMonitorMinutes\": 7}")!.AssistantMonitorMinutes);
         Assert.True(new AppConfig().AssistantMonitorLine);
+    }
+
+    [Fact]
+    public async Task TheSavedIntervalAppliesFromTheStart()
+    {
+        // #674: a restart with 60 minutes saved runs every 60 minutes, not at the 10-minute default.
+        var (vm, assistant) = Setup(minutes: 60);
+        Assert.Equal(TimeSpan.FromMinutes(60), vm.MonitorScheduleState.Interval);
+        Assert.Equal(60, vm.MonitorInterval!.Minutes);
+        await TickAsync(vm);
+        await TickAsync(vm, 10);
+        await TickAsync(vm, 49);
+        Assert.Empty(assistant.Requests);
+        await TickAsync(vm, 1);
+        Assert.Single(assistant.Requests);
+    }
+
+    [Fact]
+    public async Task AnotherInstanceSwitchingOffClearsTheSummaryAndMarkersAndSwitchingOnRunsAgain()
+    {
+        var (vm, assistant) = Setup();
+        vm.Save();
+        assistant.Answer = (_, _) => Task.FromResult("{\"summary\": \"S\", \"flags\": [{\"tab\": 1, \"kind\": \"problem\", \"reason\": \"Fel.\"}]}");
+        vm.MonitorEvent();
+        await TickAsync(vm);
+        Assert.True(vm.ShowMonitorSummary);
+        Assert.True(vm.Tabs[0].HasMonitorFlag);
+        var changed = new List<string?>();
+        vm.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+
+        // #674: another instance switches monitoring off; this one takes it over at its next save, as if switched off here.
+        var disk = ConfigStore.Load();
+        disk.AssistantMonitor = false;
+        ConfigStore.Save(disk);
+        vm.Save();
+        Assert.False(vm.AssistantMonitor);
+        Assert.Null(vm.MonitorSummary);
+        Assert.False(vm.ShowMonitorSummary);
+        Assert.False(vm.Tabs[0].HasMonitorFlag);
+        Assert.Equal(Loc.Get("monitor.status.off"), vm.MonitorStatusText);
+        Assert.Contains(nameof(MainViewModel.AssistantMonitor), changed);
+        Assert.Contains(nameof(MainViewModel.ShowMonitorSummary), changed);
+        Assert.Contains(nameof(MainViewModel.MonitorStatusText), changed);
+        vm.MonitorEvent();
+        for (var i = 0; i < 3; i++) await TickAsync(vm, 10);
+        Assert.Single(assistant.Requests);
+
+        // Switched on again elsewhere: a first run soon, as when switched on here.
+        disk = ConfigStore.Load();
+        disk.AssistantMonitor = true;
+        ConfigStore.Save(disk);
+        vm.Save();
+        Assert.True(vm.MonitorScheduleState.Pending);
+        await TickAsync(vm);
+        Assert.Equal(2, assistant.Requests.Count);
+        Assert.True(vm.ShowMonitorSummary);
+    }
+
+    [Fact]
+    public async Task AnotherInstancesIntervalAndLineAreAppliedAndShown()
+    {
+        var (vm, assistant) = Setup();
+        vm.Save();
+        vm.MonitorEvent();
+        await TickAsync(vm);
+        Assert.True(vm.ShowMonitorSummary);
+        var changed = new List<string?>();
+        vm.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+
+        // #674: another instance changes the interval and hides the line; monitoring stays on and keeps its summary.
+        var disk = ConfigStore.Load();
+        disk.AssistantMonitorMinutes = 60;
+        disk.AssistantMonitorLine = false;
+        ConfigStore.Save(disk);
+        vm.Save();
+        Assert.Equal(TimeSpan.FromMinutes(60), vm.MonitorScheduleState.Interval);
+        Assert.Equal(60, vm.MonitorInterval!.Minutes);
+        Assert.False(vm.AssistantMonitorLine);
+        Assert.False(vm.ShowMonitorSummary);
+        Assert.Equal("Allt går bra.", vm.MonitorSummary);
+        Assert.False(vm.MonitorScheduleState.Pending);
+        foreach (var name in new[] { nameof(MainViewModel.MonitorInterval), nameof(MainViewModel.AssistantMonitorLine), nameof(MainViewModel.ShowMonitorSummary), nameof(MainViewModel.MonitorStatusText) })
+            Assert.Contains(name, changed);
+        Assert.Single(assistant.Requests);
     }
 
     [Fact]

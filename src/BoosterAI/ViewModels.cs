@@ -1582,6 +1582,7 @@ public sealed partial class MainViewModel : Observable, IDisposable
         _checkOrkester = checkOrkester;
         _cfg = cfg;
         _saved = ConfigStore.Copy(cfg);
+        ApplyMonitorInterval();
         Tabs = [];
         var ids = new HashSet<string>(StringComparer.Ordinal);
         foreach (var project in cfg.Tabs)
@@ -2545,7 +2546,8 @@ public sealed partial class MainViewModel : Observable, IDisposable
         using var uiActivity = UiActivity.Enter("config-save");
         try
         {
-            if (ConfigStore.TryRead() is { } disk && ConfigMerge.TakeOthers(_cfg, _saved, disk)) SettingsTakenOver();
+            var monitorWasOn = _cfg.AssistantMonitor;
+            if (ConfigStore.TryRead() is { } disk && ConfigMerge.TakeOthers(_cfg, _saved, disk)) SettingsTakenOver(monitorWasOn);
             var cfg = Snapshot(forLaunch: false);
             ConfigStore.Save(cfg);
             _saved = ConfigStore.Copy(cfg);
@@ -2554,13 +2556,15 @@ public sealed partial class MainViewModel : Observable, IDisposable
     }
 
     /// <summary>Shows the settings another instance saved (ConfigMerge) in this one's windows.</summary>
-    private void SettingsTakenOver()
+    /// <param name="monitorWasOn">AI monitoring before the merge, so only a switch the merge made runs its switch logic (#674).</param>
+    private void SettingsTakenOver(bool monitorWasOn)
     {
         if (_saved.WslDistro != _cfg.WslDistro) { ResetAccountLimitsForDistro(); InvalidateCompactMetadata(); SystemUpdate.DistroChanged(); }
         foreach (var editor in _compactEditors.Values) editor.UpdateSettings(_cfg.AutoCompactSettings);
         RefreshCompactMode();
         foreach (var voiceName in new[] { nameof(VoicePushToTalkKey), nameof(VoiceSpeechModel), nameof(VoiceKeepModelWarm), nameof(VoiceAutoRewrite), nameof(VoiceAutoRewriteActive), nameof(VoiceRewriteContext), nameof(VoiceRewriteQuestions), nameof(VoiceAutoSubmit), nameof(VoiceAutoSubmitSeconds), nameof(AssistantVoice), nameof(AssistantMonitor), nameof(VoiceDevice), nameof(VoiceDeviceError) }) Raise(voiceName);
         AssistantChoiceChanged();
+        MonitorSettingsTakenOver(monitorWasOn);
         RefreshVoiceModelStatuses(updateStatusText: false);
         foreach (var name in new[] { nameof(WslDistro), nameof(LinuxTerminal), nameof(ProjectSearchRoot), nameof(CanResetProjectSearchRoot), nameof(Theme), nameof(SelectedTheme), nameof(SelectedLanguage),
             nameof(SelectedAppearance), nameof(SelectedAfterLaunch), nameof(SelectedHandoff), nameof(SelectedBoost), nameof(BoostMinutes), nameof(SelectedCloseButton), nameof(Notifications), nameof(ApprovalNotifications), nameof(IdleNotifications), nameof(SoundEffects), nameof(QuestionSound), nameof(SoundVolume), nameof(QuotaWarn), nameof(QuotaWarnUsedPercent), nameof(QuotaSaveNotice), nameof(QuotaSaveNoticeUsedPercent), nameof(AgentUsageReport), nameof(AgentUsageReportMinutes), nameof(AutoModelSwitch), nameof(SelectedCurrency), nameof(CurrencyRateText), nameof(HasCurrencyRateText), nameof(CurrencyNoRate), nameof(SelectedZoom), nameof(AutoUpdateClis), nameof(ShowTabLogo), nameof(ShowModelGauges), nameof(HasModelGauges), nameof(ShowShortcutHints), nameof(MainZoomAuto), nameof(TabStatusChannel), nameof(AutoClearIdle), nameof(AutoClearMinutes), nameof(CheckForUpdates), nameof(HideUnchecked), nameof(ShowWsl), nameof(TerminalsHidden), nameof(TerminalLayout), nameof(TerminalPaneTabs) })

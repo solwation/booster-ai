@@ -67,7 +67,7 @@ public sealed partial class MainViewModel
         {
             if (value is null || value.Minutes == _cfg.AssistantMonitorMinutes) return;
             _cfg.AssistantMonitorMinutes = value.Minutes;
-            _monitorSchedule.Interval = TimeSpan.FromMinutes(_cfg.AssistantMonitorMinutes);
+            ApplyMonitorInterval();
             Raise(); Raise(nameof(MonitorStatusText));
         }
     }
@@ -85,10 +85,26 @@ public sealed partial class MainViewModel
     /// <summary>Switched on: a first run soon. Switched off: the run under way stops and the summary and markers go.</summary>
     private void MonitorSwitched()
     {
-        _monitorSchedule.Interval = TimeSpan.FromMinutes(_cfg.AssistantMonitorMinutes);
+        ApplyMonitorInterval();
         if (_cfg.AssistantMonitor) _monitorSchedule.Request();
         else StopMonitor();
         RaiseMonitor();
+    }
+
+    /// <summary>The schedule follows the saved interval: from the start, and after a change here or in another instance (#674).</summary>
+    private void ApplyMonitorInterval() => _monitorSchedule.Interval = TimeSpan.FromMinutes(_cfg.AssistantMonitorMinutes);
+
+    /// <summary>
+    /// Monitoring settings another instance saved (#674) take effect as if changed here: switching on or off runs
+    /// <see cref="MonitorSwitched"/> (off clears the summary and markers), the interval reaches the schedule and the
+    /// interval, line and summary bindings update. <paramref name="wasOn"/> is <see cref="AppConfig.AssistantMonitor"/> before the merge.
+    /// </summary>
+    private void MonitorSettingsTakenOver(bool wasOn)
+    {
+        if (_cfg.AssistantMonitor != wasOn) MonitorSwitched();
+        else { ApplyMonitorInterval(); RaiseMonitor(); }
+        Raise(nameof(MonitorInterval));
+        Raise(nameof(AssistantMonitorLine));
     }
 
     private void StopMonitor()
