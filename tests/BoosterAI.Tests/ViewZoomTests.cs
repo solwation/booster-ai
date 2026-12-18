@@ -9,6 +9,7 @@ using Avalonia.Threading;
 using Avalonia.VisualTree;
 using BoosterAI;
 using Xunit;
+using static BoosterAI.Tests.MirrorControl;
 
 namespace BoosterAI.Tests;
 
@@ -56,6 +57,8 @@ public sealed class ViewZoomTests : IDisposable
     /// <see cref="TabMirror.GiveUp"/> has passed since the start (the mirror drops what it could not write by then). A line queued behind
     /// a file not yet taken only follows on the mirror's retry timer, which a loaded runner can hold back for hundreds of milliseconds
     /// (#648, the macOS runner), so a message the test expects is waited for instead of looked for within a fixed short time.
+    /// Unlike <see cref="MirrorControl.Drain"/> it reports a file a Windows writer keeps busy once <paramref name="ms"/> is up (#461),
+    /// which the two tests below check.
     /// </summary>
     private static List<string> Drain(TabSession session, string id, int ms = 80, Func<List<string>, bool>? expected = null)
     {
@@ -120,30 +123,6 @@ public sealed class ViewZoomTests : IDisposable
     private static string KeyBytes(IEnumerable<string> lines) =>
         string.Concat(lines.Where(l => l.StartsWith("keys ", StringComparison.Ordinal))
             .Select(l => Encoding.UTF8.GetString(Convert.FromBase64String(l[5..]))));
-
-    private static (int Cols, int Rows)? LastSize(IEnumerable<string> lines)
-    {
-        (int, int)? last = null;
-        foreach (var line in lines)
-        {
-            if (!line.StartsWith("size ", StringComparison.Ordinal) || line == "size release") continue;
-            var parts = line.Split(' ');
-            if (parts.Length == 3 && int.TryParse(parts[1], out var c) && int.TryParse(parts[2], out var r))
-                last = (c, r);
-        }
-        return last;
-    }
-
-    /// <summary>
-    /// Whether the last size sent to tab <paramref name="id"/>'s CLI is the grid its pane asks for now (#648): what a drain after a
-    /// zoom waits for. The grid is measured when this is called, on the UI thread.
-    /// </summary>
-    private static Func<List<string>, bool> SizedToItsPane(MainWindow window, string id)
-    {
-        var canvas = window.TerminalViewControl.PaneViews.Single(p => p.Model?.Tab?.TrackId == id).TerminalCanvas;
-        var grid = canvas.GridSize(canvas.Bounds.Size);
-        return lines => LastSize(lines) == grid;
-    }
 
     private static void Settle(MainWindow window)
     {

@@ -8,6 +8,7 @@ using Avalonia.Threading;
 using Avalonia.VisualTree;
 using BoosterAI;
 using Xunit;
+using static BoosterAI.Tests.MirrorControl;
 
 namespace BoosterAI.Tests;
 
@@ -148,26 +149,6 @@ public sealed class TerminalViewTests : IDisposable
         Assert.Equal("Atlas", viewTab);
     }
 
-    /// <summary>
-    /// Reads and deletes tabN.term as bs_pty does: for <paramref name="ms"/>, and then on until <paramref name="expected"/> holds or
-    /// <see cref="TabMirror.GiveUp"/> has passed since the start (the mirror drops what it could not write by then). A line queued behind
-    /// a file not yet taken only follows on the mirror's retry timer, which a loaded runner can hold back for hundreds of milliseconds
-    /// (#648, the macOS runner), so a message the test expects is waited for instead of looked for within a fixed short time.
-    /// </summary>
-    private static List<string> Drain(TabSession session, int ms, Func<List<string>, bool>? expected = null)
-    {
-        var lines = new List<string>();
-        var path = Path.Combine(session.Directory, TabMirror.ControlFile("tab1"));
-        var start = Environment.TickCount64;
-        while (true)
-        {
-            if (ControlFileTaker.Take(path) is { } taken) lines.AddRange(taken);
-            var elapsed = Environment.TickCount64 - start;
-            if (elapsed >= ms && (expected is null || expected(lines) || elapsed >= TabMirror.GiveUp.TotalMilliseconds)) return lines;
-            Thread.Sleep(5);
-        }
-    }
-
     private static bool IsSize(string line) => line.StartsWith("size", StringComparison.Ordinal);
 
     private static string KeyBytes(IEnumerable<string> lines) =>
@@ -236,7 +217,7 @@ public sealed class TerminalViewTests : IDisposable
             var screen = window.TerminalModel!.Emulator.ScreenText();
             // On opening: "alive" (bs_pty polls quickly from now on) and, since WSL is hidden, the size that fits the view. The size
             // waits on the mirror's retry timer until "alive" has been taken; then the full 150 ms still shows a second size if one came.
-            var opening = Drain(session, 150, lines => lines.Any(IsSize));
+            var opening = Drain(session, "tab1", 150, lines => lines.Any(IsSize));
             window.TerminalViewControl.TerminalCanvas.Focus();
             var idlePace = window.TerminalViewControl.FastPace;
             window.KeyTextInput("hi");
@@ -248,10 +229,10 @@ public sealed class TerminalViewTests : IDisposable
             Dispatcher.UIThread.RunJobs();
             var still = window.TerminalViewTab is not null; // Esc went to the agent; it does not close the view
             // Later keys wait on the mirror's retry timer until the first control file has been consumed.
-            var typed = Drain(session, 0, lines => KeyBytes(lines).Length >= expectedKeys.Length);
+            var typed = Drain(session, "tab1", 0, lines => KeyBytes(lines).Length >= expectedKeys.Length);
             window.KeyPress(Key.W, RawInputModifiers.Control | RawInputModifiers.Shift, PhysicalKey.W, null);
             Dispatcher.UIThread.RunJobs();
-            return (screen, opening, typed, still, window.TerminalViewTab is null, Drain(session, 150, lines => lines.Contains("size release")), pace);
+            return (screen, opening, typed, still, window.TerminalViewTab is null, Drain(session, "tab1", 150, Released), pace);
         }, hidden: true, session: session);
         Assert.Equal((false, true), pace);
         Assert.StartsWith("hello from the agent", screen);
@@ -370,7 +351,7 @@ public sealed class TerminalViewTests : IDisposable
                 foreach (var (key, physical) in new[] { (Key.Left, PhysicalKey.ArrowLeft), (Key.Right, PhysicalKey.ArrowRight), (Key.Up, PhysicalKey.ArrowUp) })
                     window.KeyPress(key, RawInputModifiers.Alt, physical, null);
                 Dispatcher.UIThread.RunJobs();
-                return (steps, focused, Drain(session, 0, lines => KeyBytes(lines).Length >= expectedKeys.Length));
+                return (steps, focused, Drain(session, "tab1", 0, lines => KeyBytes(lines).Length >= expectedKeys.Length));
             }
             finally { window.Close(); }
         });
@@ -516,7 +497,7 @@ public sealed class TerminalViewTests : IDisposable
             Settle(window);
             var canvas = window.TerminalViewControl.TerminalCanvas;
             var grid = canvas.GridSize(canvas.Bounds.Size);
-            return (Drain(session, 150, lines => lines.Any(IsSize)).Where(IsSize).ToList(), grid);
+            return (Drain(session, "tab1", 150, lines => lines.Any(IsSize)).Where(IsSize).ToList(), grid);
         }, hidden: true, session: session);
         Assert.Equal([$"size {grid.Cols} {grid.Rows}"], sizes);
     }

@@ -10,6 +10,7 @@ using Avalonia.Threading;
 using Avalonia.VisualTree;
 using BoosterAI;
 using Xunit;
+using static BoosterAI.Tests.MirrorControl;
 
 namespace BoosterAI.Tests;
 
@@ -54,24 +55,6 @@ public sealed class TerminalViewLayoutTests : IDisposable
                 new MirrorHeader("s-" + id, 0, 80, 24, false, null, 0).Format() + output);
         }
         return session;
-    }
-
-    private static List<string> Drain(TabSession session, string id, int ms, Func<List<string>, bool>? complete = null)
-    {
-        var lines = new List<string>();
-        var path = Path.Combine(session.Directory, TabMirror.ControlFile(id));
-        var end = Environment.TickCount64 + ms;
-        while (Environment.TickCount64 < end)
-        {
-            if (File.Exists(path))
-            {
-                lines.AddRange(File.ReadAllLines(path));
-                File.Delete(path);
-                if (complete?.Invoke(lines) == true) break;
-            }
-            Thread.Sleep(5);
-        }
-        return lines;
     }
 
     private static void Settle(MainWindow window)
@@ -440,7 +423,7 @@ public sealed class TerminalViewLayoutTests : IDisposable
                 Settle(window);
                 var initialTabs = window.TerminalPaneModels.Select(m => m?.Tab?.Name).ToArray();
                 // Drain initial alive/size commands.
-                foreach (var id in new[] { "tab1", "tab2", "tab3", "tab4" }) Drain(session, id, 60);
+                foreach (var id in new[] { "tab1", "tab2", "tab3", "tab4" }) Drain(session, id, 60, SizedToItsPane(window, id));
 
                 // Focus pane 2 (Cirrus), then shrink to 2-pane width (too short for 2 rows).
                 window.TerminalViewControl.SetFocusedPane(2);
@@ -451,7 +434,7 @@ public sealed class TerminalViewLayoutTests : IDisposable
                 var afterShrink2Layout = window.EffectiveTerminalLayout.Id;
                 var afterShrink2Tabs = window.TerminalPaneModels.Select(m => m?.Tab?.Name).ToArray();
                 var afterShrink2Focused = window.TerminalViewTab?.Name;
-                var releasedOn2 = (Boreal: Drain(session, "tab2", 80), Delta: Drain(session, "tab4", 80));
+                var releasedOn2 = (Boreal: Drain(session, "tab2", 80, Released), Delta: Drain(session, "tab4", 80, Released));
 
                 // Shrink further to default 1100x560 -> adapts to 1 pane showing Cirrus; Atlas releases size.
                 window.Width = 1100;
@@ -459,7 +442,7 @@ public sealed class TerminalViewLayoutTests : IDisposable
                 Settle(window);
                 var afterShrink1Layout = window.EffectiveTerminalLayout.Id;
                 var afterShrink1Tab = window.TerminalViewTab?.Name;
-                var releasedOn1 = Drain(session, "tab1", 80);
+                var releasedOn1 = Drain(session, "tab1", 80, Released);
                 var savedStill = vm.TerminalLayout;
 
                 // Grow back to 1500x960 -> automatically restores 2x2 with all 4 remembered tabs and no duplicates.
@@ -508,8 +491,8 @@ public sealed class TerminalViewLayoutTests : IDisposable
                 Settle(window);
                 var m0Before = window.TerminalPaneModels[0];
                 var m1Before = window.TerminalPaneModels[1];
-                Drain(session, "tab1", 60);
-                Drain(session, "tab2", 60);
+                Drain(session, "tab1", 60, SizedToItsPane(window, "tab1"));
+                Drain(session, "tab2", 60, SizedToItsPane(window, "tab2"));
 
                 // Pick Boreal (currently in pane 1) in pane 0 -> swap!
                 window.SwitchPaneTab(0, vm.Tabs[1]);
@@ -522,7 +505,7 @@ public sealed class TerminalViewLayoutTests : IDisposable
                 window.SwitchPaneTab(1, vm.Tabs[2]);
                 Settle(window);
                 var afterReplace = window.TerminalPaneModels.Select(m => m?.Tab?.Name).ToArray();
-                var atlasReleased = Drain(session, "tab1", 100);
+                var atlasReleased = Drain(session, "tab1", 100, Released);
                 return (swappedSameObjects, m0After?.Tab?.Name, m1After?.Tab?.Name, afterReplace, atlasReleased);
             }
             finally { window.Close(); }
@@ -761,8 +744,8 @@ public sealed class TerminalViewLayoutTests : IDisposable
             {
                 window.OpenTerminalView(vm.Tabs[0]);
                 Settle(window);
-                var p0Sizes = Drain(session, "tab1", 2000, lines => lines.Any(IsSize)).Where(IsSize).ToList();
-                var p1Sizes = Drain(session, "tab2", 2000, lines => lines.Any(IsSize)).Where(IsSize).ToList();
+                var p0Sizes = Drain(session, "tab1", 0, lines => lines.Any(IsSize)).Where(IsSize).ToList();
+                var p1Sizes = Drain(session, "tab2", 0, lines => lines.Any(IsSize)).Where(IsSize).ToList();
 
                 // Typing in pane 1 speeds up the single shared timer.
                 var idlePace = window.TerminalViewControl.FastPace;
@@ -772,8 +755,8 @@ public sealed class TerminalViewLayoutTests : IDisposable
                 // Turning ShowWsl on (TerminalsHidden = false) releases size on BOTH panes.
                 vm.ShowWsl = true;
                 Settle(window);
-                var r0 = Drain(session, "tab1", 2000, lines => lines.Contains("size release"));
-                var r1 = Drain(session, "tab2", 2000, lines => lines.Contains("size release"));
+                var r0 = Drain(session, "tab1", 0, Released);
+                var r1 = Drain(session, "tab2", 0, Released);
                 return (p0Sizes, p1Sizes, idlePace, fastPace, r0, r1);
             }
             finally { window.Close(); }
@@ -846,7 +829,7 @@ public sealed class TerminalViewLayoutTests : IDisposable
                 Settle(window);
                 var p0InitialOwns = window.TerminalPaneModels[0]!.OwnsSize;
                 var p1InitialOwns = window.TerminalPaneModels[1]!.OwnsSize;
-                var p0InitialSizes = Drain(session, "tab1", 2000, lines => lines.Any(IsSize)).Where(IsSize).ToList();
+                var p0InitialSizes = Drain(session, "tab1", 0, lines => lines.Any(IsSize)).Where(IsSize).ToList();
                 var p1InitialLines = Drain(session, "tab2", 100);
 
                 // Toggling ShowWsl on Linux must not flip already-running tabs.
@@ -870,7 +853,7 @@ public sealed class TerminalViewLayoutTests : IDisposable
                 var p0AfterRestart = window.TerminalPaneModels[0]!.OwnsSize;
                 var p1AfterRestart = window.TerminalPaneModels[1]!.OwnsSize;
                 var p0RestartedLines = Drain(session, "tab3", 100);
-                var p1RestartedSizes = Drain(session, "tab4", 2000, lines => lines.Any(IsSize)).Where(IsSize).ToList();
+                var p1RestartedSizes = Drain(session, "tab4", 0, lines => lines.Any(IsSize)).Where(IsSize).ToList();
 
                 return (p0InitialOwns, p1InitialOwns, p0InitialSizes, p1InitialLines,
                     p0AfterShowOn, p1AfterShowOn, p0AfterShowOnLines, p1AfterShowOnLines,
@@ -919,20 +902,20 @@ public sealed class TerminalViewLayoutTests : IDisposable
                 window.OpenTerminalView(vm.Tabs[0]);
                 Settle(window);
                 var initial = (window.TerminalPaneModels[0]!.OwnsSize, window.TerminalPaneModels[1]!.OwnsSize);
-                var s0 = Drain(session, "tab1", 2000, lines => lines.Any(IsSize)).Where(IsSize).ToList();
-                var s1 = Drain(session, "tab2", 2000, lines => lines.Any(IsSize)).Where(IsSize).ToList();
+                var s0 = Drain(session, "tab1", 0, lines => lines.Any(IsSize)).Where(IsSize).ToList();
+                var s1 = Drain(session, "tab2", 0, lines => lines.Any(IsSize)).Where(IsSize).ToList();
 
                 vm.ShowWsl = true;
                 Settle(window);
                 var afterShowOn = (window.TerminalPaneModels[0]!.OwnsSize, window.TerminalPaneModels[1]!.OwnsSize);
-                var r0 = Drain(session, "tab1", 2000, lines => lines.Contains("size release"));
-                var r1 = Drain(session, "tab2", 2000, lines => lines.Contains("size release"));
+                var r0 = Drain(session, "tab1", 0, Released);
+                var r1 = Drain(session, "tab2", 0, Released);
 
                 vm.ShowWsl = false;
                 Settle(window);
                 var afterShowOff = (window.TerminalPaneModels[0]!.OwnsSize, window.TerminalPaneModels[1]!.OwnsSize);
-                var s0Again = Drain(session, "tab1", 2000, lines => lines.Any(IsSize)).Where(IsSize).ToList();
-                var s1Again = Drain(session, "tab2", 2000, lines => lines.Any(IsSize)).Where(IsSize).ToList();
+                var s0Again = Drain(session, "tab1", 0, lines => lines.Any(IsSize)).Where(IsSize).ToList();
+                var s1Again = Drain(session, "tab2", 0, lines => lines.Any(IsSize)).Where(IsSize).ToList();
                 return (initial, s0, s1, afterShowOn, r0, r1, afterShowOff, s0Again, s1Again);
             }
             finally { window.Close(); }
@@ -1627,8 +1610,8 @@ public sealed class TerminalViewLayoutTests : IDisposable
             {
                 window.OpenTerminalView(vm.Tabs[0]);
                 Settle(window);
-                Drain(session, "tab1", 60);
-                Drain(session, "tab2", 60);
+                Drain(session, "tab1", 60, SizedToItsPane(window, "tab1"));
+                Drain(session, "tab2", 60, SizedToItsPane(window, "tab2"));
                 var states = vm.Tabs.Take(2).Select(t => t.IsRunning).ToArray();
                 DragPane(window, 0, 1);
                 var log1 = Drain(session, "tab1", 100);

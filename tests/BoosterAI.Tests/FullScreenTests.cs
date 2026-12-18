@@ -12,6 +12,7 @@ using Avalonia.Threading;
 using Avalonia.VisualTree;
 using BoosterAI;
 using Xunit;
+using static BoosterAI.Tests.MirrorControl;
 using PathShape = Avalonia.Controls.Shapes.Path;
 
 namespace BoosterAI.Tests;
@@ -82,39 +83,9 @@ public sealed class FullScreenUiTests : IDisposable
         return session;
     }
 
-    private static List<string> Drain(TabSession session, string id, int ms = 80)
-    {
-        var lines = new List<string>();
-        var path = Path.Combine(session.Directory, TabMirror.ControlFile(id));
-        var end = Environment.TickCount64 + ms;
-        while (Environment.TickCount64 < end)
-        {
-            if (File.Exists(path))
-            {
-                lines.AddRange(File.ReadAllLines(path));
-                File.Delete(path);
-            }
-            Thread.Sleep(5);
-        }
-        return lines;
-    }
-
     private static string KeyBytes(IEnumerable<string> lines) =>
         string.Concat(lines.Where(l => l.StartsWith("keys ", StringComparison.Ordinal))
             .Select(l => Encoding.UTF8.GetString(Convert.FromBase64String(l[5..]))));
-
-    private static (int Cols, int Rows)? LastSize(IEnumerable<string> lines)
-    {
-        (int, int)? last = null;
-        foreach (var line in lines)
-        {
-            if (!line.StartsWith("size ", StringComparison.Ordinal) || line == "size release") continue;
-            var parts = line.Split(' ');
-            if (parts.Length == 3 && int.TryParse(parts[1], out var c) && int.TryParse(parts[2], out var r))
-                last = (c, r);
-        }
-        return last;
-    }
 
     private static (int Cols, int Rows)? WaitForSize(MainWindow window, TabSession session, string id,
         Func<(int Cols, int Rows), bool>? expected = null)
@@ -244,7 +215,7 @@ public sealed class FullScreenUiTests : IDisposable
             {
                 window.OpenTerminalView(vm.Tabs[0]);
                 Settle(window);
-                Drain(session, "tab1", 80);
+                Drain(session, "tab1", 80, SizedToItsPane(window, "tab1"));
 
                 var canvas = window.TerminalViewControl.TerminalCanvas;
                 canvas.Focus();
@@ -265,9 +236,7 @@ public sealed class FullScreenUiTests : IDisposable
                 Settle(window);
                 var stateAfterModified = window.WindowState;
                 // The second key follows when the first file has been taken, which a loaded machine may do late (#531).
-                var sentOnModified = "";
-                for (var until = Environment.TickCount64 + 5000; !sentOnModified.EndsWith("\u001b[15~", StringComparison.Ordinal) && Environment.TickCount64 < until;)
-                    sentOnModified += KeyBytes(Drain(session, "tab1", 50));
+                var sentOnModified = KeyBytes(Drain(session, "tab1", 50, lines => KeyBytes(lines).EndsWith("\u001b[15~", StringComparison.Ordinal)));
 
                 // Defense-in-depth directly on a standalone TerminalCanvas (without MainWindow's tunnel handler):
                 // unmodified F11 is never encoded/sent to the agent.
@@ -287,8 +256,8 @@ public sealed class FullScreenUiTests : IDisposable
                 window.Height = 960;
                 window.SetTerminalLayout(TerminalLayout.SplitHId);
                 Settle(window);
-                Drain(session, "tab1", 60);
-                Drain(session, "tab2", 60);
+                Drain(session, "tab1", 60, SizedToItsPane(window, "tab1"));
+                Drain(session, "tab2", 60, SizedToItsPane(window, "tab2"));
 
                 window.TerminalViewControl.PaneViews[1].TerminalCanvas.Focus();
                 window.KeyPress(Key.F11, RawInputModifiers.None, PhysicalKey.F11, null);
