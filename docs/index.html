@@ -1353,7 +1353,7 @@
               <p>Alternatively, extract <code>BoosterAI-*-win-x64.zip</code> from the <a href="https://github.com/solwation/booster-ai/releases/latest" style="color:var(--cyan);text-decoration:underline;">latest release</a> and run the installer script in PowerShell:</p>
               <div class="code-block">
                 <code>powershell -ExecutionPolicy Bypass -File install-windows.ps1</code>
-                <button class="copy-btn" onclick="copyCode('powershell -ExecutionPolicy Bypass -File install-windows.ps1')">Copy</button>
+                <button class="copy-btn" onclick="copyCode('powershell -ExecutionPolicy Bypass -File install-windows.ps1', this)">Copy</button>
               </div>
               <p>Add <code>--quiet</code> to install without a window and keep the existing configuration. <a href="https://github.com/solwation/booster-ai/blob/main/docs/DEVELOPMENT.md#setup-mode-windows" style="color:var(--cyan);text-decoration:underline;">Setup command reference</a>.</p>
             </details>
@@ -1373,7 +1373,7 @@
             <p style="margin-bottom:12px;color:var(--text-muted);font-size:0.95rem;">Extract the release tarball and run the install script:</p>
             <div class="code-block">
               <code>tar -xzf BoosterAI-*-linux-x64.tar.gz && ./BoosterAI-*-linux-x64/install-linux.sh</code>
-              <button class="copy-btn" onclick="copyCode('tar -xzf BoosterAI-*-linux-x64.tar.gz && ./BoosterAI-*-linux-x64/install-linux.sh')">Copy</button>
+              <button class="copy-btn" onclick="copyCode('tar -xzf BoosterAI-*-linux-x64.tar.gz && ./BoosterAI-*-linux-x64/install-linux.sh', this)">Copy</button>
             </div>
             <p class="install-note">
               Installs binary to <code>~/.local/bin</code> and adds desktop menu entries with native desktop icons.
@@ -1465,10 +1465,11 @@
       document.getElementById('pane-' + os).classList.add('active');
     }
 
-    function copyCode(text) {
+    function copyCode(text, btn) {
       navigator.clipboard.writeText(text);
-      event.target.innerText = 'Copied!';
-      setTimeout(() => { event.target.innerText = 'Copy'; }, 2000);
+      if (!btn) return;
+      btn.innerText = 'Copied!';
+      setTimeout(() => { btn.innerText = 'Copy'; }, 2000);
     }
   </script>
 </body>
