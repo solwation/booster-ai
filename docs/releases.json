@@ -1,6 +1,74 @@
 {
   "releases": [
     {
+      "version": "0.115.0",
+      "date": "2026-12-18",
+      "previous": "0.114.2",
+      "summary": {
+        "sv": "Självuppdatering och röstinmatning på macOS, klart-ljud via statuskanalen och stopp för dolda animeringar.",
+        "en": "Self-update and voice input on macOS, finished sound on channel done and no hidden progress animations."
+      },
+      "features": [
+        {
+          "issue": 634,
+          "title": {
+            "sv": "Självuppdatering på macOS",
+            "en": "Self-update on macOS"
+          },
+          "howto": {
+            "sv": "På macOS laddar BoosterAI ner osx-zip-paketet från senaste releasen, rensar karantänflaggan, byter ut BoosterAI.app och startar om sig själv.",
+            "en": "On macOS, BoosterAI downloads the release osx zip, clears the quarantine flag, swaps BoosterAI.app and restarts itself."
+          },
+          "docs": "DETAILS.md#updates"
+        },
+        {
+          "issue": 636,
+          "title": {
+            "sv": "Röstinmatning på macOS (CoreAudio)",
+            "en": "Voice input on macOS (CoreAudio)"
+          },
+          "howto": {
+            "sv": "På Apple Silicon-Mac spelar röstinmatningen in mikrofonljud via CoreAudio och frågar om mikrofontillstånd direkt i appen.",
+            "en": "On Apple Silicon Macs, voice input records from the microphone through CoreAudio and requests microphone permission directly in the app."
+          },
+          "docs": "DETAILS.md#voice-prompts",
+          "topic": "voice-prompts"
+        },
+        {
+          "issue": 639,
+          "title": {
+            "sv": "Klart-ljud även via statuskanalen",
+            "en": "Finished sound on status-channel done"
+          },
+          "howto": {
+            "sv": "När en agent rapporterar klart via statuskanalen spelas nu samma klarsignal under Ljudeffekter som vid ledig-fallback, även om Aviseringar är avstängt.",
+            "en": "When an agent reports done through the status channel, the finished sound under Sound effects now plays just like the idle fallback, even with Notifications off."
+          },
+          "docs": "DETAILS.md#notification-when-a-tab-is-done-620",
+          "topic": "status-channel"
+        },
+        {
+          "issue": 640,
+          "title": {
+            "sv": "Stopp för dolda förloppsindikatorer och 60 fps-spinner",
+            "en": "Stop hidden progress bars and 60 fps spinner"
+          },
+          "howto": {
+            "sv": "Förloppsindikatorerna i systemuppdateringen och dolda vyer slutar animera när de inte syns, och röstfönstrets snurra följer samma lugna takt som övriga snurror.",
+            "en": "Progress bars in system updates and hidden views stop animating when out of sight, and the voice window spinner follows the same calm pace as other spinners."
+          },
+          "docs": "DETAILS.md#cpu-activity"
+        }
+      ],
+      "changes": [
+        "Record voice on Apple Silicon Macs through CoreAudio (#636)",
+        "Pass button element to copyCode on docs/index.html (#641)",
+        "Stop hidden progress bars and move voice spinner to AnimationPace (#640)",
+        "Self-update BoosterAI.app on macOS from the release's osx zip (#634)",
+        "Play finished sound on channel done and update idle notification tooltip (#639)"
+      ]
+    },
+    {
       "version": "0.114.2",
       "date": "2026-12-17",
       "previous": "0.114.1",

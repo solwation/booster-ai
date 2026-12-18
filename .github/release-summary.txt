@@ -1,17 +1,30 @@
-version: 0.114.2
-previous: v0.114.1
-sv: Stäng alla och statistiksidan ritar inte om i onödan, mörka temat markerar aktiv rad rätt och draghandtaget behåller fokus.
-en: Close all and statistics no longer redraw needlessly, the dark theme marks the active row right and the drag handle keeps focus.
-feature: 630
-title.sv: Ännu färre onödiga omritningar
-title.en: Even fewer needless redraws
-howto.sv: Snurran i Stäng alla går i samma lugna takt som statusprickarna, bara för rader som sparar eller stänger och aldrig med reducerad rörelse. Statistikens laddningsindikator animerar bara medan sidan visas.
-howto.en: The Close all spinner turns at the same calm pace as the status dots, only for rows that save or close and never with reduced motion. The statistics loading bar animates only while the page shows.
+version: 0.115.0
+previous: v0.114.2
+sv: Självuppdatering och röstinmatning på macOS, klart-ljud via statuskanalen och stopp för dolda animeringar.
+en: Self-update and voice input on macOS, finished sound on channel done and no hidden progress animations.
+feature: 634
+title.sv: Självuppdatering på macOS
+title.en: Self-update on macOS
+howto.sv: På macOS laddar BoosterAI ner osx-zip-paketet från senaste releasen, rensar karantänflaggan, byter ut BoosterAI.app och startar om sig själv.
+howto.en: On macOS, BoosterAI downloads the release osx zip, clears the quarantine flag, swaps BoosterAI.app and restarts itself.
+docs: DETAILS.md#updates
+feature: 636
+title.sv: Röstinmatning på macOS (CoreAudio)
+title.en: Voice input on macOS (CoreAudio)
+howto.sv: På Apple Silicon-Mac spelar röstinmatningen in mikrofonljud via CoreAudio och frågar om mikrofontillstånd direkt i appen.
+howto.en: On Apple Silicon Macs, voice input records from the microphone through CoreAudio and requests microphone permission directly in the app.
+docs: DETAILS.md#voice-prompts
+topic: voice-prompts
+feature: 639
+title.sv: Klart-ljud även via statuskanalen
+title.en: Finished sound on status-channel done
+howto.sv: När en agent rapporterar klart via statuskanalen spelas nu samma klarsignal under Ljudeffekter som vid ledig-fallback, även om Aviseringar är avstängt.
+howto.en: When an agent reports done through the status channel, the finished sound under Sound effects now plays just like the idle fallback, even with Notifications off.
+docs: DETAILS.md#notification-when-a-tab-is-done-620
+topic: status-channel
+feature: 640
+title.sv: Stopp för dolda förloppsindikatorer och 60 fps-spinner
+title.en: Stop hidden progress bars and 60 fps spinner
+howto.sv: Förloppsindikatorerna i systemuppdateringen och dolda vyer slutar animera när de inte syns, och röstfönstrets snurra följer samma lugna takt som övriga snurror.
+howto.en: Progress bars in system updates and hidden views stop animating when out of sight, and the voice window spinner follows the same calm pace as other spinners.
 docs: DETAILS.md#cpu-activity
-feature: 631
-title.sv: Aktiv rad och draghandtag i mörkt tema
-title.en: Active row and drag handle in the dark theme
-howto.sv: I mörkt tema blir den aktiva raden tydligare när du hovrar, inte svagare. Klickar du på en rutas draghandtag behåller det fokus, så Alt+Vänster och Alt+Höger flyttar rutan.
-howto.en: In the dark theme the active row gets clearer when you hover, not fainter. Clicking a pane's drag handle keeps focus on it, so Alt+Left and Alt+Right move the pane.
-docs: DETAILS.md#terminal-view-in-boosterai
-topic: terminal-view
