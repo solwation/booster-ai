@@ -2,11 +2,11 @@
 
 # BoosterAI
 
-Start your projects together and run AI agents in a shared workspace on Windows or Linux. BoosterAI supports Claude Code, Codex, AGY, Aider, Open Interpreter and OpenHands.
+Start your projects together and run AI agents in a shared workspace on Windows or Linux, with an unsigned macOS preview. BoosterAI supports Claude Code, Codex, AGY, Aider, Open Interpreter and OpenHands.
 
 🎬 **Intro video:** **[Watch the 37-second tour](https://solwation.github.io/booster-ai/)** ([WebM](docs/intro.webm))<br>
 🌐 **Website & Interactive Previews:** **[Browse screenshots](https://solwation.github.io/booster-ai/#screenshots)**<br>
-📦 **Download:** **[Latest Release (Windows & Linux)](https://github.com/solwation/booster-ai/releases/latest)**  
+📦 **Download:** **[Latest Release (Windows, Linux & macOS preview)](https://github.com/solwation/booster-ai/releases/latest)**  
 ✨ **What's new:** **[Release history with screenshots](https://solwation.github.io/booster-ai/releases.html)**
 
 ![The BoosterAI start window](docs/screenshot-dark.png)
@@ -84,6 +84,8 @@ BoosterAI-*-linux-x64/install-linux.sh
 
 ### macOS (preview, unsigned)
 Download `BoosterAI-<version>-osx-arm64.zip` (Apple Silicon) or `BoosterAI-<version>-osx-x64.zip` (Intel), move `BoosterAI.app` to *Applications*, then Control-click it and choose **Open** the first time (on macOS 15+: **System Settings → Privacy & Security → Open Anyway**). Tabs open in Terminal; voice input works on Apple Silicon (not on Intel Macs), the embedded terminal is not available on macOS yet. The update bar updates `BoosterAI.app` in place and restarts it. See [macOS preview](docs/DEVELOPMENT.md#macos-preview-unsigned).
+
+![BoosterAI's main window on macOS, rendered in CI](docs/screenshot-macos.png)
 
 ## Documentation & More
 
