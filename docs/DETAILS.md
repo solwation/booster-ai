@@ -983,13 +983,30 @@ too, with the bounds, working area and scaling of its screen (#318), as extra fi
 older files without them load and keep the OS-chosen position. Maximized windows reopen
 on the monitor of the saved normal rectangle and still restore to it. Moving a
 maximized window to another display does not update that normal rectangle. A saved
-full-screen window also opens on the normal rectangle's monitor. A snapped window
-comes back as the same rectangle. The placement is decided by the pure
+full-screen window also opens on the normal rectangle's monitor. The placement is decided by the pure
 `WindowPlacement.Decide`: the screen is matched by its bounds; if it is gone the window is
 centred on the primary screen; the offset follows a changed scaling; a frame reaching
 more than 16 px outside the working area is pulled inside it, so the title bar is
-reachable. It uses Avalonia's `Position`/`Screens` on every platform (no Win32
-placement calls), since the normal rectangle is tracked while the window is normal.
+reachable. It uses Avalonia's `Position`/`Screens` on every platform,
+since the normal rectangle is tracked while the window is normal.
+
+**Snapped window (Windows, #643).** Avalonia reports a window snapped with Windows Snap
+(an edge, a corner, a Snap layout zone, or vertical maximize) as normal with the snapped
+bounds. BoosterAI asks Windows whether it is snapped (`IsWindowArranged` where user32
+exports it; on older Windows 10 builds, a frame covering a zone of the working area while
+`GetWindowPlacement`'s restore rectangle differs) and then saves the snapped frame as
+`Snap` (screen, visible frame, `Position` and client size) beside the normal placement,
+which comes from the restore rectangle, so it stays the size before snapping. On the next
+start the window opens with the snapped frame on the same screen, and also when the
+working area or scaling changed (the zone keeps its share of the working area); if that
+screen is gone the snap is dropped and the normal placement applies. Windows offers no
+public API to make a window snapped, so Windows itself treats the restored window as an
+ordinary one. BoosterAI emulates the part that matters: dragging it loose (title bar or
+Alt+Space Move) releases it to the saved normal size under the cursor, and resizing it
+makes the new size the normal one. Not recreated: Snap groups and the taskbar's group
+thumbnail, Snap Assist, Win+Down restoring (it minimizes, as for a normal window), and
+FancyZones layouts. Snapping again with Win+arrow from a restored snap keeps the saved
+normal size. Linux and macOS are unchanged.
 Minimizing never replaces the last placement. Preview/screenshot
 windows do not load or save this state; a custom config keeps its own adjacent file.
 
