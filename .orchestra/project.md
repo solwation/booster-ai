@@ -33,7 +33,7 @@ an explicit `/orkester` or `$orkester` starts the queue session configured below
 | Questions | Comment on the affected issue with options and a recommendation, add `user question`, remove both work labels and release the claim, continue other work; never ask in chat. When the runtime offers BoosterAI's `boosterai_ask` (its question panel is not the chat), also ask there with the same options; record the answer on the issue with the date and remove `user question` (#323). This channel overrides any general instruction to ask in chat (e.g. a user-level CLAUDE.md/AGENTS.md rule to end hand-backs with a question): in this repository decide what the policy authorizes, and when nothing needs the user, say so in one line instead of asking |
 | Publishing | Commit and push directly to `main`; no branches, PRs or force push |
 | Delivery mode | Direct to `main` (see Publishing) |
-| Release | Mandatory when the backlog drains: tag a new version without asking (see [When to release](#releasing)); never end a session or enter the idle watch with user-facing commits after the latest tag |
+| Release | Only when the backlog is empty (see [When to release](#releasing)): no open issue in the repository except #1, pull requests and issues open only for a user action after delivery, whoever owns it. Then it is mandatory: tag a new version without asking. A session whose own queue drains while other issues are still open does not release; it enters the idle watch |
 
 New issues carry acceptance criteria and a one-line priority rationale. Unrelated defects found on the way become their own issues.
 
@@ -47,9 +47,10 @@ New issues carry acceptance criteria and a one-line priority rationale. Unrelate
 5. When nothing is startable, no worker is active and no owned handoff can be integrated now, run the session review.
 6. Review findings become issues.
 7. If eligible issues exist or were created, continue at 1.
-8. Otherwise **release** (see [When to release](#releasing)) if `git log <latest tag>..main`
-   has user-facing commits; this step is never skipped, and installed apps only get fixes
-   through a release.
+8. Otherwise, **only if the backlog is empty** (`gh issue list --state open` shows nothing but
+   #1, counting issues claimed by other sessions), **release** (see [When to release](#releasing))
+   when `git log <latest tag>..main` has user-facing commits; installed apps only get fixes through
+   a release. With other issues still open, skip the release: whoever closes the last one releases.
 9. Then run the idle watch with queue polls; new issues or owned handoffs ready for integration resume the loop. A handoff does not restart the idle deadline; only a delivered and closed issue does.
 
 ## Integration handoffs
@@ -139,12 +140,15 @@ Pushing a tag `vX.Y.Z` runs `.github/workflows/release.yml`; the full pipeline (
 
 **Before tagging**, update `.github/release-summary.txt` (`version:` equal to the new version, plus one `sv:` and one `en:` line of about 100 characters on what is new for the user) and commit it; the workflow fails clearly when it is missing, stale or empty (a pre-release may omit it). The notes get the summary as `<!-- summary:sv|en: … -->` markers that the app's update bar shows, a list of the commit subjects since the previous release tag (the "Version X after the vX release" bumps left out) and the compare link. Try it with `tools/release-notes.sh vX.Y.Z [previous-tag]` against an existing tag. In the same commit (or an earlier commit in the release), describe each notable feature for the [release page](../docs/DEVELOPMENT.md#release-page) in the summary file (`feature:` blocks with sv/en title and how-to, a screenshot under `docs/releases/<version>/`, a docs link and, when it continues a feature of an earlier release, the same `topic:` so the page merges them into one card), run `tools/release-page.py update vX.Y.Z` and commit `docs/releases.json`; the workflow fails when that entry is missing or stale. **Also review and update the GitHub Pages landing page (`docs/index.html`, including its preview tabs, screenshots and `?v=` cache-busters) and `README.md`** for every release that adds, changes or removes user-facing features, workflows or key views (such as the main window, embedded terminal/CLI view, multi-pane layouts or settings), so both stay current with the release ([Website and README](../docs/DEVELOPMENT.md#website-and-readme)).
 
-**When to release:** whoever empties the backlog releases, without asking. That is the
-conductor after the session review, and equally any other agent or chat session that
-closes the last open work issue: never assume another orchestra is waiting to release.
-Release when no eligible startable issue remains, no owned handoff can be integrated
-now and something user-facing was delivered since the last release tag (check `git log <latest tag>..main`). Bump minor for new features, patch
+**When to release:** only when the backlog is empty, and then whoever empties it releases,
+without asking. The backlog is empty when no issue in the repository is open except #1 and
+pull requests, regardless of owner, claim or work label (`in-progress`, `integration-ready`,
+`user question`): an issue another orchestra or session holds still counts. Your own queue
+draining is not enough. The one who closes the last open work issue releases, whether that is
+the conductor after the session review or any other agent or chat session: never assume another
+orchestra is waiting to release. Check with `gh issue list --state open` right before tagging,
+and release only if something user-facing was delivered since the last release tag (check `git log <latest tag>..main`). Bump minor for new features, patch
 for fixes only. Wait for the workflow, check `sha256sum -c SHA256SUMS` and that
 `releases/latest` points at the tag, then bump `<Version>` in `BoosterAI.csproj` and record
-the release in the #1 status comment. Issues still open only for a user action (e.g. a
-device check) do not hold a release back.
+the release in the #1 status comment. The one exception: issues still open only for a user action after delivery
+(e.g. a device check) do not hold a release back; an unanswered `user question` before the work is done does.
