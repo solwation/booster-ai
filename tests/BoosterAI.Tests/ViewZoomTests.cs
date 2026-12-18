@@ -51,13 +51,20 @@ public sealed class ViewZoomTests : IDisposable
         return session;
     }
 
-    private static List<string> Drain(TabSession session, string id, int ms = 80)
+    /// <summary>
+    /// Reads and deletes tabN.term as bs_pty does: for <paramref name="ms"/>, and then on until <paramref name="expected"/> holds or
+    /// <see cref="TabMirror.GiveUp"/> has passed since the start (the mirror drops what it could not write by then). A line queued behind
+    /// a file not yet taken only follows on the mirror's retry timer, which a loaded runner can hold back for hundreds of milliseconds
+    /// (#648, the macOS runner), so a message the test expects is waited for instead of looked for within a fixed short time.
+    /// </summary>
+    private static List<string> Drain(TabSession session, string id, int ms = 80, Func<List<string>, bool>? expected = null)
     {
         var lines = new List<string>();
         var path = Path.Combine(session.Directory, TabMirror.ControlFile(id));
-        var end = Environment.TickCount64 + ms;
+        var start = Environment.TickCount64;
         IOException? busy = null;
-        while (Environment.TickCount64 < end)
+        while (Environment.TickCount64 - start is var elapsed
+            && (elapsed < ms || expected is not null && !expected(lines) && elapsed < TabMirror.GiveUp.TotalMilliseconds))
         {
             try
             {
@@ -127,6 +134,17 @@ public sealed class ViewZoomTests : IDisposable
         return last;
     }
 
+    /// <summary>
+    /// Whether the last size sent to tab <paramref name="id"/>'s CLI is the grid its pane asks for now (#648): what a drain after a
+    /// zoom waits for. The grid is measured when this is called, on the UI thread.
+    /// </summary>
+    private static Func<List<string>, bool> SizedToItsPane(MainWindow window, string id)
+    {
+        var canvas = window.TerminalViewControl.PaneViews.Single(p => p.Model?.Tab?.TrackId == id).TerminalCanvas;
+        var grid = canvas.GridSize(canvas.Bounds.Size);
+        return lines => LastSize(lines) == grid;
+    }
+
     private static void Settle(MainWindow window)
     {
         for (var i = 0; i < 4; i++)
@@ -188,7 +206,7 @@ public sealed class ViewZoomTests : IDisposable
             {
                 window.OpenTerminalView(vm.Tabs[0]);
                 Settle(window);
-                var initialSize = LastSize(Drain(session, "tab1", 100));
+                var initialSize = LastSize(Drain(session, "tab1", 100, SizedToItsPane(window, "tab1")));
                 var canvas = window.TerminalViewControl.TerminalCanvas;
                 canvas.Focus();
 
@@ -214,12 +232,12 @@ public sealed class ViewZoomTests : IDisposable
                 // Zoom out to 75 % -> logical area grows -> owned CLI grid size grows.
                 vm.MainZoomPercent = 75;
                 Settle(window);
-                var zoomedOutSize = LastSize(Drain(session, "tab1", 100));
+                var zoomedOutSize = LastSize(Drain(session, "tab1", 100, SizedToItsPane(window, "tab1")));
 
                 // Reset back to 100 % via Ctrl+0 -> CLI grid size returns to initial.
                 window.KeyPress(Key.D0, RawInputModifiers.Control, PhysicalKey.Digit0, "0");
                 Settle(window);
-                var resetSize = LastSize(Drain(session, "tab1", 100));
+                var resetSize = LastSize(Drain(session, "tab1", 100, SizedToItsPane(window, "tab1")));
 
                 // At the 50 % limit, Ctrl+- still sends nothing to the agent.
                 vm.MainZoomPercent = 50;
@@ -238,7 +256,7 @@ public sealed class ViewZoomTests : IDisposable
                 var afterAltGr = vm.MainZoomPercent;
                 window.KeyPress(Key.OemMinus, RawInputModifiers.Control | RawInputModifiers.Shift, PhysicalKey.Minus, "_");
                 Settle(window);
-                var ctrlUnderscoreSent = KeyBytes(Drain(session, "tab1", 100));
+                var ctrlUnderscoreSent = KeyBytes(Drain(session, "tab1", 100, lines => KeyBytes(lines).Length > 0));
                 var afterCtrlUnderscore = vm.MainZoomPercent;
 
                 // Header button focus also zooms.
@@ -327,8 +345,8 @@ public sealed class ViewZoomTests : IDisposable
                 window.OpenTerminalView(vm.Tabs[0]);
                 Settle(window);
                 var initialLayout = window.EffectiveTerminalLayout.Id;
-                var initialPane0Size = LastSize(Drain(session, "tab1", 100));
-                foreach (var id in new[] { "tab2", "tab3", "tab4" }) Drain(session, id, 60);
+                var initialPane0Size = LastSize(Drain(session, "tab1", 100, SizedToItsPane(window, "tab1")));
+                foreach (var id in new[] { "tab2", "tab3", "tab4" }) Drain(session, id, 60, SizedToItsPane(window, id));
 
                 // Focus pane 0's TerminalCanvas and zoom in twice (100 % -> 110 % -> 125 %, logical 1200x768 -> adapts down from grid-2x2).
                 window.TerminalViewControl.PaneViews[0].TerminalCanvas.Focus();
@@ -341,9 +359,9 @@ public sealed class ViewZoomTests : IDisposable
                 var layoutAfterIn = window.EffectiveTerminalLayout.Id;
                 var savedStill = vm.TerminalLayout;
                 var tab1AfterIn = Drain(session, "tab1", 100);
-                var tab2AfterIn = Drain(session, "tab2", 100);
+                var tab2AfterIn = Drain(session, "tab2", 100, lines => lines.Contains("size release"));
                 var tab3AfterIn = Drain(session, "tab3", 100);
-                var tab4AfterIn = Drain(session, "tab4", 100);
+                var tab4AfterIn = Drain(session, "tab4", 100, lines => lines.Contains("size release"));
                 var keysAfterIn = KeyBytes(tab1AfterIn) + KeyBytes(tab2AfterIn) + KeyBytes(tab3AfterIn) + KeyBytes(tab4AfterIn);
 
                 // Ctrl+0 resets zoom to 100 % -> restores grid-2x2 with all 4 panes and sends fresh sizes.
@@ -352,10 +370,10 @@ public sealed class ViewZoomTests : IDisposable
                 var zoomAfterReset = vm.MainZoomPercent;
                 var layoutAfterReset = window.EffectiveTerminalLayout.Id;
                 var restoredTabs = window.TerminalPaneModels.Select(m => m?.Tab?.Name).OrderBy(x => x).ToArray();
-                var tab1AfterReset = Drain(session, "tab1", 100);
-                var tab2AfterReset = Drain(session, "tab2", 100);
-                var tab3AfterReset = Drain(session, "tab3", 100);
-                var tab4AfterReset = Drain(session, "tab4", 100);
+                var tab1AfterReset = Drain(session, "tab1", 100, SizedToItsPane(window, "tab1"));
+                var tab2AfterReset = Drain(session, "tab2", 100, SizedToItsPane(window, "tab2"));
+                var tab3AfterReset = Drain(session, "tab3", 100, SizedToItsPane(window, "tab3"));
+                var tab4AfterReset = Drain(session, "tab4", 100, SizedToItsPane(window, "tab4"));
                 var keysAfterReset = KeyBytes(tab1AfterReset) + KeyBytes(tab2AfterReset) + KeyBytes(tab3AfterReset) + KeyBytes(tab4AfterReset);
 
                 // Ctrl+- zooms out to 90 % -> logical area grows -> each visible pane sends a larger CLI grid size and zero keys.
@@ -363,8 +381,8 @@ public sealed class ViewZoomTests : IDisposable
                 window.KeyPress(Key.OemMinus, RawInputModifiers.Control, PhysicalKey.Minus, "-");
                 Settle(window);
                 var zoomAfterOut = vm.MainZoomPercent;
-                var tab1AfterOut = Drain(session, "tab1", 100);
-                var tab2AfterOut = Drain(session, "tab2", 100);
+                var tab1AfterOut = Drain(session, "tab1", 100, SizedToItsPane(window, "tab1"));
+                var tab2AfterOut = Drain(session, "tab2", 100, SizedToItsPane(window, "tab2"));
                 var keysAfterOut = KeyBytes(tab1AfterOut) + KeyBytes(tab2AfterOut);
 
                 return (initialLayout, initialPane0Size, zoomAfterIn, layoutAfterIn, savedStill, keysAfterIn,
