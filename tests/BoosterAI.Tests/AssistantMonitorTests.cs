@@ -1,0 +1,548 @@
+using Avalonia.Controls;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
+using BoosterAI;
+using Xunit;
+
+namespace BoosterAI.Tests;
+
+/// <summary>When AI monitoring runs (#666): events, the interval, the two-minute limit and no overlap, on a test clock.</summary>
+public sealed class MonitorScheduleTests
+{
+    private static readonly DateTimeOffset T0 = new(2026, 12, 18, 10, 0, 0, TimeSpan.Zero);
+    private static DateTimeOffset At(double minutes) => T0.AddMinutes(minutes);
+
+    [Fact]
+    public void NothingIsDueWithoutAnEventOrAWorkingTab()
+    {
+        var schedule = new MonitorSchedule();
+        Assert.False(schedule.Due(At(0), anyTabs: true, anyWorking: false));
+        Assert.False(schedule.Due(At(60), anyTabs: true, anyWorking: false));
+    }
+
+    [Fact]
+    public void AnEventRunsAtOnceAndTheNextRunWaitsTwoMinutes()
+    {
+        var schedule = new MonitorSchedule();
+        schedule.Request();
+        Assert.True(schedule.Due(At(0), true, false));
+        schedule.Started(At(0));
+        schedule.Finished();
+        schedule.Request();
+        Assert.False(schedule.Due(At(0.5), true, false));
+        Assert.False(schedule.Due(At(1.99), true, false));
+        Assert.True(schedule.Due(At(2), true, false));
+    }
+
+    [Fact]
+    public void RunsNeverOverlapAndEventsDuringARunBecomeOneNextRun()
+    {
+        var schedule = new MonitorSchedule();
+        schedule.Request();
+        schedule.Started(At(0));
+        schedule.Request(); schedule.Request(); schedule.Request();
+        // Still running five minutes later: never a second run at the same time.
+        Assert.False(schedule.Due(At(5), true, true));
+        schedule.Finished();
+        Assert.True(schedule.Due(At(5), true, true));
+        schedule.Started(At(5));
+        schedule.Finished();
+        // The three events were one pending run, now done.
+        Assert.False(schedule.Due(At(8), true, false));
+    }
+
+    [Fact]
+    public void WhileATabWorksItRunsEveryIntervalAndNotWhenEverythingIsIdle()
+    {
+        var schedule = new MonitorSchedule();
+        Assert.Equal(TimeSpan.FromMinutes(10), schedule.Interval);
+        Assert.False(schedule.Due(At(0), true, anyWorking: true));
+        Assert.False(schedule.Due(At(9.9), true, true));
+        Assert.True(schedule.Due(At(10), true, true));
+        schedule.Started(At(10)); schedule.Finished();
+        Assert.False(schedule.Due(At(19.9), true, true));
+        Assert.True(schedule.Due(At(20), true, true));
+        schedule.Started(At(20)); schedule.Finished();
+        // Idle tabs: no interval run, and work that starts again counts from then.
+        Assert.False(schedule.Due(At(45), true, false));
+        Assert.False(schedule.Due(At(46), true, true));
+        Assert.False(schedule.Due(At(55.9), true, true));
+        Assert.True(schedule.Due(At(56), true, true));
+    }
+
+    [Fact]
+    public void WithoutTabsNothingRunsAndTheEventWaits()
+    {
+        var schedule = new MonitorSchedule();
+        schedule.Request();
+        Assert.False(schedule.Due(At(0), anyTabs: false, anyWorking: false));
+        Assert.True(schedule.Due(At(1), anyTabs: true, anyWorking: false));
+    }
+
+    [Fact]
+    public void ResetDropsThePendingRun()
+    {
+        var schedule = new MonitorSchedule();
+        schedule.Request();
+        schedule.Started(At(0));
+        schedule.Request();
+        schedule.Reset();
+        Assert.False(schedule.Running);
+        Assert.False(schedule.Due(At(30), true, false));
+    }
+}
+
+/// <summary>The context AI monitoring sends (#666): every tab's facts, bounded, with secrets masked as for voice improvement.</summary>
+public sealed class MonitorContextTests
+{
+    private static MonitorTab Tab(int number, string name = "Atlas", string state = "working", TabChannelState? channel = null) =>
+        new(number, name, "/srv/" + name.ToLowerInvariant(), "claude", "opus", state, channel ?? TabChannelState.Empty);
+
+    [Fact]
+    public void EachTabHasItsNumberLabelsStateStatusQuestionAndLastScreenLines()
+    {
+        var channel = new TabChannelState(new AgentStatus(AgentState.Blocked, "Behöver veta vilken gren", 1),
+            [new TabQuestion("q1", "Vilken gren?", ["main", "release"], true, 2)], [], null, null);
+        var text = MonitorContext.Compose(
+        [
+            (Tab(1, state: "idle, waiting for input", channel: channel), ["$ dotnet test", "Passed: 12"]),
+            (Tab(2, "Boreal", "waiting for the user's approval in the terminal: Allow rm?"), []),
+        ], []);
+        Assert.Contains("### Tab 1\nTab: Atlas\nDirectory: /srv/atlas\nAgent: claude · opus\nState: idle, waiting for input", text);
+        Assert.Contains("Status (blocked): Behöver veta vilken gren", text);
+        Assert.Contains("Open question: Vilken gren? [main | release]", text);
+        Assert.Contains("Last lines on the tab's screen:\n$ dotnet test\nPassed: 12", text);
+        Assert.Contains("### Tab 2\nTab: Boreal", text);
+        Assert.Contains("State: waiting for the user's approval in the terminal: Allow rm?", text);
+    }
+
+    [Fact]
+    public void SecretsAreMaskedInLabelsStatusAndScreen()
+    {
+        const string known = "hemligt-varde-123456";
+        var channel = new TabChannelState(new AgentStatus(AgentState.Working, "Token ghp_abcdefghijklmnopqrstuvwxyz0123", 1), [], [], null, null);
+        var text = MonitorContext.Compose(
+        [
+            (Tab(1, "Atlas " + known, channel: channel), ["export KEY=sk-ABCDEFGHIJKLMNOPQRSTUV", "-----BEGIN RSA PRIVATE KEY-----", "MIIEabc", "-----END RSA PRIVATE KEY-----", "echo " + known]),
+        ], [known]);
+        Assert.DoesNotContain(known, text);
+        Assert.DoesNotContain("ghp_", text);
+        Assert.DoesNotContain("sk-ABC", text);
+        Assert.DoesNotContain("MIIEabc", text);
+        Assert.Contains(VoiceContext.Redacted, text);
+    }
+
+    [Fact]
+    public void TheContextStaysWithinItsBudgetAndKeepsTheNewestScreenLines()
+    {
+        var screen = Enumerable.Range(1, MonitorContext.ScreenLines).Select(i => $"line {i:00} " + new string('x', 300)).ToList();
+        var tabs = Enumerable.Range(1, 20).Select(i => (Tab(i, "Tab" + i), (IReadOnlyList<string>)screen)).ToList();
+        var text = MonitorContext.Compose(tabs, []);
+        Assert.True(text.Length <= MonitorContext.Budget, text.Length.ToString());
+        Assert.Contains("### Tab " + MonitorContext.MaxTabs + "\n", text);
+        Assert.DoesNotContain("### Tab " + (MonitorContext.MaxTabs + 1) + "\n", text);
+        Assert.Contains("(8 more tabs not included)", text);
+        // Each tab keeps its newest lines; the oldest go first.
+        Assert.Contains("line 30", text);
+        Assert.DoesNotContain("line 01", text);
+        // One tab alone gets at most its own share, however long its screen.
+        Assert.True(MonitorContext.Compose([(Tab(1), screen)], []).Length <= MonitorContext.TabBudget + 20);
+    }
+
+    [Fact]
+    public void TheInstructionHoldsNoTabTextAndNamesTheLanguage()
+    {
+        var instruction = MonitorContext.Instruction("Swedish");
+        Assert.Contains("written in Swedish", instruction);
+        Assert.Contains("\"flags\"", instruction);
+        Assert.True(instruction.Length < AssistantService.InstructionLimit);
+    }
+}
+
+/// <summary>Reading the assistant's answer (#666): the agreed JSON object, robustly; anything else is ignored.</summary>
+public sealed class MonitorAnswerTests
+{
+    [Fact]
+    public void AValidAnswerGivesTheSummaryAndTheFlags()
+    {
+        var answer = MonitorAnswer.Parse("""{"summary": "Allt går bra.\nTvå flikar arbetar.", "flags": [{"tab": 2, "kind": "question", "reason": "Väntar på svar."}, {"tab": "3", "kind": "Problem", "reason": "Bygget misslyckas om och om igen."}]}""", 3);
+        Assert.NotNull(answer);
+        Assert.Equal("Allt går bra. Två flikar arbetar.", answer.Summary);
+        Assert.Equal([new MonitorFlag(2, MonitorFlagKind.Question, "Väntar på svar."), new MonitorFlag(3, MonitorFlagKind.Problem, "Bygget misslyckas om och om igen.")], answer.Flags);
+    }
+
+    [Fact]
+    public void FencesAndTextAroundTheObjectAreIgnored()
+    {
+        var answer = MonitorAnswer.Parse("Here it is:\n```json\n{\"summary\": \"OK\", \"flags\": []}\n```\nDone.", 1);
+        Assert.Equal(new MonitorAnswer("OK", []).Summary, answer?.Summary);
+        Assert.Empty(answer!.Flags);
+        Assert.Equal("OK", MonitorAnswer.Parse("{\"summary\": \"OK\"}", 1)?.Summary);
+    }
+
+    [Fact]
+    public void BadFlagsAreDroppedAndTheRestKept()
+    {
+        var answer = MonitorAnswer.Parse("""
+            {"summary": "S", "flags": [
+              {"tab": 0, "kind": "question", "reason": "a"}, {"tab": 4, "kind": "question", "reason": "b"},
+              {"tab": 1, "kind": "panic", "reason": "c"}, {"tab": 1, "kind": "problem"}, {"tab": 1.5, "kind": "problem", "reason": "d"},
+              "text", {"tab": 2, "kind": "problem", "reason": "first"}, {"tab": 2, "kind": "question", "reason": "second"}]}
+            """, 3);
+        Assert.Equal([new MonitorFlag(2, MonitorFlagKind.Problem, "first")], answer!.Flags);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("Everything is fine.")]
+    [InlineData("{not json}")]
+    [InlineData("{\"summary\": [\"S\"]}")]
+    [InlineData("{\"flags\": []}")]
+    [InlineData("{\"summary\": 5}")]
+    [InlineData("{\"summary\": \"   \"}")]
+    [InlineData("{\"summary\": \"S\", \"x\": [[[[[[[[[[1]]]]]]]]]]}")]
+    [InlineData("} {")]
+    public void AnInvalidAnswerIsNullWithoutAnException(string? text) => Assert.Null(MonitorAnswer.Parse(text, 2));
+
+    [Fact]
+    public void LongTextIsCut()
+    {
+        var answer = MonitorAnswer.Parse("{\"summary\": \"" + new string('s', 2000) + "\", \"flags\": [{\"tab\": 1, \"kind\": \"problem\", \"reason\": \"" + new string('r', 2000) + "\"}]}", 1)!;
+        Assert.Equal(MonitorAnswer.SummaryLimit, answer.Summary.Length);
+        Assert.Equal(MonitorAnswer.ReasonLimit, answer.Flags[0].Reason.Length);
+    }
+}
+
+/// <summary>AI monitoring in the app (#666): off means off, runs, flags, notifications and errors, with a fake assistant and clock.</summary>
+[Collection(ConfigFileCollection.Name)]
+public sealed class AssistantMonitorTests : IDisposable
+{
+    private readonly string _root = Directory.CreateTempSubdirectory("bs-monitor").FullName;
+    private readonly string _language = Loc.Language;
+    private readonly List<(string Title, string Body)> _notified = [];
+    private DateTimeOffset _now = new(2026, 12, 18, 10, 0, 0, TimeSpan.Zero);
+
+    public AssistantMonitorTests()
+    {
+        ConfigStore.UseFile(Path.Combine(_root, "config.json"));
+        Loc.Use("sv");
+    }
+
+    public void Dispose() { Loc.Use(_language); TestFolder.Delete(_root); }
+
+    private sealed class FakeAssistant : IAssistant
+    {
+        public readonly List<AssistantRequest> Requests = [];
+        public Func<AssistantRequest, CancellationToken, Task<string>> Answer = (_, _) => Task.FromResult("{\"summary\": \"Allt går bra.\", \"flags\": []}");
+        public Task<string> AskAsync(AssistantRequest request, CancellationToken cancellation)
+        {
+            lock (Requests) Requests.Add(request);
+            return Answer(request, cancellation);
+        }
+    }
+
+    private (MainViewModel Vm, FakeAssistant Assistant) Setup(bool monitor = true, bool notifications = true)
+    {
+        var vm = new MainViewModel(new AppConfig
+        {
+            Notifications = notifications, AssistantMonitor = monitor, AssistantAgent = "codex", CheckForUpdates = false,
+            Tabs = [new() { Name = "Atlas", Directory = "/srv/atlas", Llm = "claude" }, new() { Name = "Boreal", Directory = "/srv/boreal", Llm = "codex" }],
+        });
+        var assistant = new FakeAssistant();
+        vm.MonitorAssistant = assistant;
+        vm.MonitorScreen = (_, id) => ["screen of " + id, "token sk-ABCDEFGHIJKLMNOPQRSTUV"];
+        vm.Clock = () => _now;
+        vm.ShowNotification = (title, body, _) => _notified.Add((title, body));
+        vm.ChannelNotifyAfter = 0;
+        var session = new TabSession(Path.Combine(_root, "sessions"), DateTime.Now);
+        foreach (var tab in vm.Tabs)
+        {
+            tab.LaunchedAs = tab.ToConfig(forLaunch: true);
+            tab.Session = session;
+            tab.Track = session.NewTrack(statusChannel: true);
+            tab.SetState(TabState.Running, null, activity: Activity.Working);
+        }
+        return (vm, assistant);
+    }
+
+    private async Task TickAsync(MainViewModel vm, double minutes = 0)
+    {
+        _now = _now.AddMinutes(minutes);
+        vm.MonitorTick();
+        await vm.MonitorRun;
+    }
+
+    private static TabChannelState Question(long at) =>
+        new(new AgentStatus(AgentState.Blocked, "Väntar", at), [new TabQuestion("q" + at, "Vilken gren?", ["main"], true, at)], [], null, null);
+
+    [Fact]
+    public async Task OffMeansNoRunNoContextAndNoAssistantCall()
+    {
+        var (vm, assistant) = Setup(monitor: false);
+        var read = 0;
+        vm.MonitorScreen = (_, _) => { read++; return []; };
+        var atlas = vm.Tabs[0];
+        // Every kind of event, and two hours of working tabs.
+        vm.UpdateChannel(atlas, Question(1));
+        vm.NoticeIdle(atlas, TabState.Running, Activity.Busy, TabChannelState.Empty, _now);
+        vm.NoticeIdle(atlas, TabState.Running, Activity.Idle, TabChannelState.Empty, _now.AddSeconds(1));
+        vm.NoticeIdle(atlas, TabState.Running, Activity.Idle, TabChannelState.Empty, _now.AddSeconds(30));
+        vm.MonitorEvent();
+        for (var i = 0; i < 24; i++) await TickAsync(vm, 5);
+        Assert.Empty(assistant.Requests);
+        Assert.Equal(0, read);
+        Assert.False(vm.MonitorScheduleState.Pending);
+        Assert.False(vm.ShowMonitorSummary);
+        Assert.Equal(Loc.Get("monitor.status.off"), vm.MonitorStatusText);
+    }
+
+    [Fact]
+    public async Task SwitchingOnRunsOnceWithTheChosenAgentAndAMaskedContext()
+    {
+        var (vm, assistant) = Setup(monitor: false);
+        vm.AssistantMonitor = true;
+        await TickAsync(vm);
+        var request = Assert.Single(assistant.Requests);
+        Assert.Equal("codex", request.Agent);
+        Assert.Contains("### Tab 1\nTab: Atlas", request.Input);
+        Assert.Contains("### Tab 2\nTab: Boreal", request.Input);
+        Assert.Contains("State: working", request.Input);
+        Assert.DoesNotContain("sk-ABC", request.Input);
+        Assert.DoesNotContain("Atlas", request.Instruction);
+        Assert.Contains("Swedish", request.Instruction);
+        Assert.True(vm.ShowMonitorSummary);
+        Assert.Equal("Allt går bra.", vm.MonitorSummary);
+        Assert.Equal("kl. " + _now.ToLocalTime().ToString("HH:mm"), vm.MonitorSummaryTime);
+        Assert.Equal(Loc.Format("monitor.status.last", _now.ToLocalTime().ToString("HH:mm")), vm.MonitorStatusText);
+    }
+
+    [Fact]
+    public async Task EventsAreThrottledToOneRunPerTwoMinutes()
+    {
+        var (vm, assistant) = Setup();
+        vm.UpdateChannel(vm.Tabs[0], Question(1));
+        await TickAsync(vm);
+        Assert.Single(assistant.Requests);
+        vm.UpdateChannel(vm.Tabs[1], Question(2));
+        await TickAsync(vm, 0.5);
+        await TickAsync(vm, 1);
+        Assert.Single(assistant.Requests);
+        await TickAsync(vm, 0.5);
+        Assert.Equal(2, assistant.Requests.Count);
+        await TickAsync(vm, 5);
+        Assert.Equal(2, assistant.Requests.Count);
+        // Ten minutes after the last run, with tabs still working: the interval run.
+        await TickAsync(vm, 5);
+        Assert.Equal(3, assistant.Requests.Count);
+    }
+
+    [Fact]
+    public async Task ARunNeverStartsWhileAnotherIsUnderWay()
+    {
+        var (vm, assistant) = Setup();
+        var gate = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        assistant.Answer = (_, _) => gate.Task;
+        vm.MonitorEvent();
+        vm.MonitorTick();
+        var first = vm.MonitorRun;
+        for (var i = 0; i < 5; i++) { vm.MonitorEvent(); _now = _now.AddMinutes(3); vm.MonitorTick(); }
+        Assert.Same(first, vm.MonitorRun);
+        Assert.Equal(Loc.Get("monitor.status.running"), vm.MonitorStatusText);
+        gate.SetResult("{\"summary\": \"Klart.\"}");
+        await first;
+        Assert.Single(assistant.Requests);
+        // The events during the run became one more run.
+        assistant.Answer = (_, _) => Task.FromResult("{\"summary\": \"Igen.\"}");
+        await TickAsync(vm);
+        await TickAsync(vm, 3);
+        Assert.Equal(2, assistant.Requests.Count);
+        Assert.Equal("Igen.", vm.MonitorSummary);
+    }
+
+    [Fact]
+    public async Task AFlagMarksTheTabAndNotifiesOnceNotTwiceInARow()
+    {
+        var (vm, assistant) = Setup();
+        string Flag(string kind) => "{\"summary\": \"S\", \"flags\": [{\"tab\": 2, \"kind\": \"" + kind + "\", \"reason\": \"Väntar på besked om grenen.\"}]}";
+        assistant.Answer = (_, _) => Task.FromResult(Flag("question"));
+        vm.MonitorEvent();
+        await TickAsync(vm);
+        var boreal = vm.Tabs[1];
+        Assert.False(vm.Tabs[0].HasMonitorFlag);
+        Assert.True(boreal.HasMonitorFlag);
+        Assert.Contains("Väntar på besked om grenen.", boreal.MonitorFlagTip);
+        Assert.Equal([("Boreal behöver ditt svar", "Väntar på besked om grenen.")], _notified);
+        // The same flag in the next run: the marker stays, no second notification.
+        vm.MonitorEvent();
+        await TickAsync(vm, 2);
+        Assert.True(boreal.HasMonitorFlag);
+        Assert.Single(_notified);
+        // A different kind is a new thing to flag.
+        assistant.Answer = (_, _) => Task.FromResult(Flag("problem"));
+        vm.MonitorEvent();
+        await TickAsync(vm, 2);
+        Assert.Equal(2, _notified.Count);
+        Assert.Equal("Något verkar fel i Boreal", _notified[^1].Title);
+        // No flag: the marker goes; flagged again later notifies again.
+        assistant.Answer = (_, _) => Task.FromResult("{\"summary\": \"S\", \"flags\": []}");
+        vm.MonitorEvent();
+        await TickAsync(vm, 2);
+        Assert.False(boreal.HasMonitorFlag);
+        assistant.Answer = (_, _) => Task.FromResult(Flag("problem"));
+        vm.MonitorEvent();
+        await TickAsync(vm, 2);
+        Assert.Equal(3, _notified.Count);
+    }
+
+    [Fact]
+    public async Task NotificationsOffStillMarksTheTabButShowsNothing()
+    {
+        var (vm, assistant) = Setup(notifications: false);
+        assistant.Answer = (_, _) => Task.FromResult("{\"summary\": \"S\", \"flags\": [{\"tab\": 1, \"kind\": \"problem\", \"reason\": \"Fel.\"}]}");
+        vm.MonitorEvent();
+        await TickAsync(vm);
+        Assert.True(vm.Tabs[0].HasMonitorFlag);
+        Assert.Empty(_notified);
+    }
+
+    [Fact]
+    public async Task AnInvalidAnswerIsIgnoredAndTheStatusSaysSo()
+    {
+        var (vm, assistant) = Setup();
+        vm.MonitorEvent();
+        await TickAsync(vm);
+        assistant.Answer = (_, _) => Task.FromResult("I could not do that, sorry.");
+        vm.MonitorEvent();
+        await TickAsync(vm, 2);
+        Assert.Equal("Allt går bra.", vm.MonitorSummary);
+        Assert.True(vm.MonitorHasError);
+        Assert.EndsWith(Loc.Get("monitor.error.answer"), vm.MonitorStatusText);
+    }
+
+    [Fact]
+    public async Task AMissingCliIsShownInTheStatusAndTheNextRunCanSucceed()
+    {
+        var (vm, assistant) = Setup();
+        assistant.Answer = (_, _) => throw new AssistantException("missing");
+        vm.MonitorEvent();
+        await TickAsync(vm);
+        Assert.Null(vm.MonitorSummary);
+        Assert.False(vm.ShowMonitorSummary);
+        Assert.Equal(Loc.Format("monitor.status.failed", _now.ToLocalTime().ToString("HH:mm"), Loc.Get("monitor.error.missing")), vm.MonitorStatusText);
+        assistant.Answer = (_, _) => Task.FromResult("{\"summary\": \"OK\"}");
+        vm.MonitorEvent();
+        await TickAsync(vm, 2);
+        Assert.False(vm.MonitorHasError);
+        Assert.Equal("OK", vm.MonitorSummary);
+    }
+
+    [Fact]
+    public async Task SwitchingOffStopsTheRunAndClearsTheSummaryAndMarkers()
+    {
+        var (vm, assistant) = Setup();
+        assistant.Answer = (_, _) => Task.FromResult("{\"summary\": \"S\", \"flags\": [{\"tab\": 1, \"kind\": \"problem\", \"reason\": \"Fel.\"}]}");
+        vm.MonitorEvent();
+        await TickAsync(vm);
+        Assert.True(vm.Tabs[0].HasMonitorFlag);
+        var cancelled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        assistant.Answer = async (_, token) => { using var _r = token.Register(() => cancelled.TrySetResult()); await Task.Delay(Timeout.Infinite, token); return ""; };
+        vm.MonitorEvent();
+        _now = _now.AddMinutes(2);
+        vm.MonitorTick();
+        vm.AssistantMonitor = false;
+        await cancelled.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await vm.MonitorRun;
+        Assert.False(vm.ShowMonitorSummary);
+        Assert.Null(vm.MonitorSummary);
+        Assert.False(vm.Tabs[0].HasMonitorFlag);
+        // Off: nothing more runs, whatever happens.
+        vm.MonitorEvent();
+        for (var i = 0; i < 6; i++) await TickAsync(vm, 10);
+        Assert.Equal(2, assistant.Requests.Count);
+    }
+
+    [Fact]
+    public async Task OnlyRunningAiTabsAreDescribed()
+    {
+        var (vm, assistant) = Setup();
+        vm.Tabs[1].SetState(TabState.Closed, null);
+        vm.MonitorEvent();
+        await TickAsync(vm);
+        Assert.DoesNotContain("Boreal", Assert.Single(assistant.Requests).Input);
+        // No tab to describe: the event waits, nothing is asked.
+        vm.Tabs[0].SetState(TabState.Closed, null);
+        vm.MonitorEvent();
+        await TickAsync(vm, 5);
+        Assert.Single(assistant.Requests);
+    }
+
+    [Fact]
+    public void TheIntervalAndTheLineAreSettingsThatAreSaved()
+    {
+        var (vm, _) = Setup();
+        Assert.Equal(10, vm.MonitorInterval!.Minutes);
+        Assert.Equal(TimeSpan.FromMinutes(10), vm.MonitorScheduleState.Interval);
+        vm.MonitorInterval = vm.MonitorIntervals.Single(c => c.Minutes == 30);
+        Assert.Equal(TimeSpan.FromMinutes(30), vm.MonitorScheduleState.Interval);
+        Assert.Equal("30 minuter", vm.MonitorInterval.Name);
+        vm.AssistantMonitorLine = false;
+        vm.Save();
+        var saved = ConfigStore.Load();
+        Assert.Equal((30, false), (saved.AssistantMonitorMinutes, saved.AssistantMonitorLine));
+        Assert.Equal(10, ConfigStore.Parse("{\"AssistantMonitorMinutes\": 7}")!.AssistantMonitorMinutes);
+        Assert.True(new AppConfig().AssistantMonitorLine);
+    }
+
+    [Fact]
+    public void TheLineShowsOnTheMainPageTheTerminalViewAndTheUsageViewsAndHidesEverywhere() => UiSession.Run(() =>
+    {
+        Loc.Use("sv");
+        var vm = new MainViewModel(new AppConfig
+        {
+            CheckForUpdates = false,
+            Tabs = [new() { Name = "Atlas", Directory = "/srv/atlas", Enabled = true }, new() { Name = "Boreal", Directory = "/srv/boreal", Enabled = true }],
+        });
+        var atlas = vm.Tabs[0];
+        atlas.Track = new TabTrack("/s/tab-lib.sh", "/s", "tab1");
+        atlas.SetState(TabState.Running, null);
+        var window = new MainWindow(vm);
+        window.Show();
+        Dispatcher.UIThread.RunJobs();
+        try
+        {
+            var main = window.FindControl<MonitorSummaryView>("MonitorLine")!;
+            Assert.False(main.IsVisible);
+            vm.ShowSampleMonitor();
+            Dispatcher.UIThread.RunJobs(); window.UpdateLayout();
+            Assert.True(main.IsVisible);
+            Assert.Equal(vm.MonitorSummary, main.Summary.Text);
+            Assert.Equal(2, main.Summary.MaxLines);
+            var badge = window.GetVisualDescendants().OfType<Button>().Single(b => b.Classes.Contains("monitor-badge") && b.DataContext == vm.Tabs[1]);
+            Assert.True(badge.IsEffectivelyVisible);
+            Assert.False(window.GetVisualDescendants().OfType<Button>().Single(b => b.Classes.Contains("monitor-badge") && b.DataContext == atlas).IsVisible);
+
+            window.OpenTerminalView(atlas);
+            Dispatcher.UIThread.RunJobs(); window.UpdateLayout();
+            var terminal = window.TerminalViewControl.Monitor;
+            Assert.True(terminal.IsEffectivelyVisible);
+            Assert.Equal(1, terminal.Summary.MaxLines);
+            Assert.Equal(vm.MonitorSummary, terminal.Summary.Text);
+            var usage = window.FindControl<UsageDetailView>("UsageDetail")!.Monitor;
+            var statistics = window.FindControl<AccountStatisticsView>("AccountStatisticsPage")!.Monitor;
+            Assert.True(usage.IsVisible);
+            Assert.True(statistics.IsVisible);
+
+            vm.HideMonitorSummary();
+            Dispatcher.UIThread.RunJobs();
+            Assert.False(vm.AssistantMonitorLine);
+            Assert.False(terminal.IsVisible);
+            Assert.False(main.IsVisible);
+            Assert.False(usage.IsVisible);
+            Assert.False(statistics.IsVisible);
+            // The marker stays: hiding the line does not stop the flags.
+            Assert.True(vm.Tabs[1].HasMonitorFlag);
+        }
+        finally { window.Close(); }
+    });
+}
