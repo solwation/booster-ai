@@ -3,7 +3,11 @@ namespace BoosterAI;
 /// <summary>One pinned file inside a local KB-Whisper model revision.</summary>
 internal sealed record VoiceSpeechModelFile(string RelativePath, long Bytes, string Sha256);
 
-/// <summary>Metadata, pinned files and preview pacing for a selectable local Swedish speech model (#605).</summary>
+/// <summary>
+/// Metadata, pinned files and per-model timing for a selectable local Swedish speech model (#605). PreviewInterval is the pause
+/// between previews while recording; CancelGrace is how long a preview cancelled at key release may take to stop before its
+/// worker is reaped and the model reloaded (#613): it must cover one uninterruptible encoder pass of this model (#646).
+/// </summary>
 internal sealed record VoiceSpeechModelInfo(
     string Id,
     string ShortName,
@@ -12,6 +16,7 @@ internal sealed record VoiceSpeechModelInfo(
     string Revision,
     int ApproxDownloadMb,
     TimeSpan PreviewInterval,
+    TimeSpan CancelGrace,
     IReadOnlyList<VoiceSpeechModelFile> Files)
 {
     internal long TotalBytes { get; } = Files.Sum(f => f.Bytes);
@@ -36,6 +41,7 @@ internal static class VoiceSpeechModels
         BaseId, "Base", "KB-Whisper Base", "KBLab/kb-whisper-base", "1499d2d2f0c7ed545bd6f2eec85287cf8d8c8b38",
         ApproxDownloadMb: 186,
         PreviewInterval: TimeSpan.FromSeconds(1),
+        CancelGrace: VoiceTranscriber.CancelGrace,
         Files:
         [
             new("config.json", 3622, "a405d001093c14cfabce8eaf303321d7ab848c13f16ff52ab138ab9788220bf7"),
@@ -51,6 +57,7 @@ internal static class VoiceSpeechModels
         SmallId, "Small", "KB-Whisper Small", "KBLab/kb-whisper-small", "3564d61a42fc210ceaa55a22a96dd64478959c78",
         ApproxDownloadMb: 411,
         PreviewInterval: TimeSpan.FromSeconds(2.5),
+        CancelGrace: VoiceTranscriber.CancelGrace,
         Files:
         [
             new("config.json", 3690, "140db3a6a718f234e0b6ddbd12841fde9180b97b8689840601d4f4acc8c1d4e1"),
@@ -66,6 +73,9 @@ internal static class VoiceSpeechModels
         MediumId, "Medium", "KB-Whisper Medium", "KBLab/kb-whisper-medium", "0abe10b9d7f75d0902656e5c06c5c4d549604dc5",
         ApproxDownloadMb: 990,
         PreviewInterval: TimeSpan.FromSeconds(4.5),
+        // A preview cancelled at key release first finishes its encoder pass: up to 15 s for Medium on a loaded 6-core laptop.
+        // Reaping it after the 5 s default reloaded the model at release in 11 of 32 dictations (#646).
+        CancelGrace: TimeSpan.FromSeconds(20),
         Files:
         [
             new("config.json", 3592, "11dcf5ae76605d0870db8e1cbb5edcb2d150d61adec08160800bdd17240572c4"),

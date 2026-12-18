@@ -10,10 +10,11 @@ namespace BoosterAI;
 /// </summary>
 internal sealed class VoiceTranscriber(Func<ProcessStartInfo> startInfo, TimeSpan? cancelGrace = null) : IVoiceTranscriber
 {
-    /// <summary>How long a cancelled job may take to stop: the encoder pass in progress cannot be interrupted.</summary>
+    /// <summary>Default for how long a cancelled job may take to stop: the encoder pass in progress cannot be interrupted. Per model: <see cref="VoiceSpeechModelInfo.CancelGrace"/>.</summary>
     internal static readonly TimeSpan CancelGrace = TimeSpan.FromSeconds(5);
     private static readonly TimeSpan Timeout = TimeSpan.FromMinutes(3);
     private readonly TimeSpan grace = cancelGrace ?? CancelGrace;
+    internal TimeSpan Grace => grace;
     private readonly SemaphoreSlim gate = new(1, 1);
     private readonly CancellationTokenSource lifetime = new();
     private VoiceTranscriberProcess? process;

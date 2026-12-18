@@ -172,6 +172,21 @@ public sealed class VoiceSpeechModelTests : IDisposable
     }
 
     [Fact]
+    public async Task EachModelsTranscriberWaitsItsOwnCancelGrace()
+    {
+        // #646: a preview cancelled at key release first finishes its encoder pass, up to 15 s for Medium under load.
+        // Reaping it after the 5 s default reloaded the model at release, so Medium waits longer than Base and Small.
+        Assert.Equal(VoiceTranscriber.CancelGrace, VoiceSpeechModels.Base.CancelGrace);
+        Assert.Equal(VoiceTranscriber.CancelGrace, VoiceSpeechModels.Small.CancelGrace);
+        Assert.Equal(TimeSpan.FromSeconds(20), VoiceSpeechModels.Medium.CancelGrace);
+        foreach (var spec in VoiceSpeechModels.All)
+        {
+            await using var transcriber = LocalVoiceRuntime.CreateModelTranscriber(() => new ProcessStartInfo("true"), spec.Id);
+            Assert.Equal(spec.CancelGrace, transcriber.Grace);
+        }
+    }
+
+    [Fact]
     public void LocalRuntimeRecognizesLegacyBaseInstallAndCalculatesPerModelRemainingBytes()
     {
         var cache = Path.Combine(_folder, "voice-cache");

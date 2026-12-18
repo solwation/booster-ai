@@ -28,9 +28,13 @@ internal sealed class LocalVoiceRuntime : IVoiceRuntime
         _models = new VoiceModelHost(IsModelPrepared, (distro, modelId) =>
         {
             Extract();
-            return new VoiceTranscriber(() => StartInfo(distro, false, modelId));
+            return CreateModelTranscriber(() => StartInfo(distro, false, modelId), modelId);
         });
     }
+
+    /// <summary>A transcriber that waits the model's own <see cref="VoiceSpeechModelInfo.CancelGrace"/> for a cancelled preview (#646).</summary>
+    internal static VoiceTranscriber CreateModelTranscriber(Func<ProcessStartInfo> startInfo, string modelId) =>
+        new(startInfo, VoiceSpeechModels.Find(modelId).CancelGrace);
 
     private bool DependenciesReady() => File.Exists(Path.Combine(DirectoryPath, "node_modules", "@huggingface", "transformers", "package.json"));
 
