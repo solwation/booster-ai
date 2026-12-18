@@ -64,9 +64,22 @@ public sealed class ExitTests : IDisposable
     }
 
     [Fact]
+    public void TheQuestionsMinimizeFollowsTheCloseButtonSetting()
+    {
+        var taskbar = ChoiceQuestion.Exit(toTray: false); // #657: Exit and Minimize to the taskbar minimize to the taskbar
+        Assert.Equal(Loc.Get("exit.minimize.taskbar"), taskbar.Confirm);
+        Assert.Equal(Loc.Get("exit.body.taskbar"), taskbar.Body);
+        Assert.True(taskbar.ConfirmIsDefault);
+        using var vm = new MainViewModel(new AppConfig { Tabs = [], CheckForUpdates = false, CloseButton = CloseButtonPolicy.Tray });
+        Assert.Equal(CloseButtonPolicy.TrayPlatform, vm.ExitMinimizesToTray); // the tray only where one exists
+        vm.SelectedCloseButton = new CloseButtonChoice(CloseButtonPolicy.Minimize);
+        Assert.False(vm.ExitMinimizesToTray);
+    }
+
+    [Fact]
     public void TheQuestionOffersMinimizeAsTheDefaultSaveAndQuitCancelAndNonDefaultForceClose()
     {
-        var q = ChoiceQuestion.Exit();
+        var q = ChoiceQuestion.Exit(toTray: true);
         Assert.Equal(Loc.Get("exit.question"), q.Heading);
         Assert.Equal(Loc.Get("exit.body"), q.Body);
         Assert.Equal(Loc.Get("exit.minimize"), q.Confirm); // the primary button, and the default
@@ -418,7 +431,7 @@ public sealed class ExitTests : IDisposable
             {
                 async Task<ChoiceAnswer> ShowAndAct(Action<ConfirmChoiceWindow> act)
                 {
-                    var dialog = new ConfirmChoiceWindow(ChoiceQuestion.Exit());
+                    var dialog = new ConfirmChoiceWindow(ChoiceQuestion.Exit(toTray: true));
                     var task = dialog.ShowDialog<ChoiceAnswer>(owner);
                     Dispatcher.UIThread.RunJobs();
                     act(dialog);
@@ -538,7 +551,9 @@ public sealed class ExitTests : IDisposable
     public void MainWindowCloseWithTraySettingOnHidesAndKeepsAgentsWorking() => UiSession.Run(() =>
     {
         var (vm, calls) = Running();
-        vm.MinimizeToTray = true;
+        vm.SelectedCloseButton = new CloseButtonChoice(CloseButtonPolicy.Tray);
+        var notices = new List<string>();
+        vm.ShowNotification = (title, _, _) => notices.Add(title);
         var asked = false;
         var shutdowns = 0;
         var window = new MainWindow(vm)
@@ -560,6 +575,114 @@ public sealed class ExitTests : IDisposable
             Assert.Equal(0, shutdowns);
             Assert.Empty(calls);
             Assert.All(vm.Tabs, t => Assert.True(t.IsRunning));
+            Assert.Equal([Loc.Get("notify.tray.title")], notices); // the one-time notice (#657)
+
+            // Shown again and minimized with the Minimize button: hidden to the tray as before, without a second notice.
+            window.Show();
+            window.WindowState = WindowState.Minimized;
+            Dispatcher.UIThread.RunJobs();
+            Assert.False(window.IsVisible);
+            Assert.Single(notices);
+        }
+        finally { window.Close(); }
+    });
+
+    [Fact]
+    public void MainWindowCloseInTheTaskbarModeMinimizesAndCloseWhileMinimizedQuits() => UiSession.Run(() =>
+    {
+        var (vm, calls) = Running();
+        Assert.Equal(CloseButtonPolicy.Minimize, vm.CloseButton); // the default (#657)
+        var notices = new List<string>();
+        vm.ShowNotification = (title, _, _) => notices.Add(title);
+        var askedCount = 0;
+        var shutdowns = 0;
+        var window = new MainWindow(vm)
+        {
+            TrayAvailableOverride = () => throw new InvalidOperationException("the taskbar mode never probes the tray"),
+            AskExitOverride = _ => { askedCount++; return Task.FromResult(ChoiceAnswer.Cancel); },
+            ShutdownOverride = () => shutdowns++,
+        };
+        try
+        {
+            window.Show();
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(window.HandleClosing(WindowCloseReason.WindowClosing, isProgrammatic: false));
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(WindowState.Minimized, window.WindowState);
+            Assert.True(window.IsVisible); // still in the taskbar
+            Assert.Equal(0, askedCount);
+            Assert.Empty(notices);
+            Assert.All(vm.Tabs, t => Assert.True(t.IsRunning));
+
+            // The taskbar's Close window on the minimized window goes to the exit flow: it asks with tabs open, over a restored window.
+            Assert.True(window.HandleClosing(WindowCloseReason.WindowClosing, isProgrammatic: false));
+            var limit = System.Diagnostics.Stopwatch.StartNew();
+            do { Dispatcher.UIThread.RunJobs(); Thread.Sleep(2); } while (window.IsAskingExit && limit.Elapsed < TimeSpan.FromSeconds(5));
+            Assert.Equal(1, askedCount);
+            Assert.NotEqual(WindowState.Minimized, window.WindowState);
+            Assert.Equal(0, shutdowns);
+            Assert.Empty(calls);
+
+            // A programmatic close (an update restart, After Start's Close) and a confirmed quit are not turned into a minimize.
+            window.WindowState = WindowState.Normal;
+            Assert.False(window.HandleClosing(WindowCloseReason.ApplicationShutdown, isProgrammatic: true));
+        }
+        finally { window.Close(); }
+    });
+
+    [Fact]
+    public void MainWindowCloseInTheTrayModeWithoutATrayMinimizesInsteadOfHiding() => UiSession.Run(() =>
+    {
+        var (vm, _) = Running();
+        vm.SelectedCloseButton = new CloseButtonChoice(CloseButtonPolicy.Tray);
+        var notices = new List<string>();
+        vm.ShowNotification = (title, _, _) => notices.Add(title);
+        var window = new MainWindow(vm)
+        {
+            TrayAvailableOverride = () => false,
+            AskExitOverride = _ => throw new InvalidOperationException("no question"),
+        };
+        try
+        {
+            window.Show();
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(window.HandleClosing(WindowCloseReason.WindowClosing, isProgrammatic: false));
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(window.IsVisible);
+            Assert.Equal(WindowState.Minimized, window.WindowState);
+            Assert.Empty(notices);
+        }
+        finally { window.Close(); }
+    });
+
+    [Theory]
+    [InlineData(CloseButtonPolicy.Tray, true, false)]      // the tray's Quit, then Minimize: back to the tray
+    [InlineData(CloseButtonPolicy.Minimize, true, true)]   // to the taskbar, though a tray icon exists
+    [InlineData(CloseButtonPolicy.Exit, true, true)]
+    [InlineData(CloseButtonPolicy.Tray, false, true)]
+    public void TheExitQuestionsMinimizeFollowsTheCloseButtonSetting(string mode, bool trayAvailable, bool visible) => UiSession.Run(() =>
+    {
+        var (vm, _) = Running();
+        vm.SelectedCloseButton = new CloseButtonChoice(mode);
+        vm.ShowNotification = (_, _, _) => { };
+        var shutdowns = 0;
+        var window = new MainWindow(vm)
+        {
+            TrayAvailableOverride = () => trayAvailable,
+            AskExitOverride = _ => Task.FromResult(ChoiceAnswer.Confirm),
+            ShutdownOverride = () => shutdowns++,
+        };
+        try
+        {
+            window.Show();
+            Dispatcher.UIThread.RunJobs();
+            window.RequestExit();
+            var limit = System.Diagnostics.Stopwatch.StartNew();
+            do { Dispatcher.UIThread.RunJobs(); Thread.Sleep(2); } while (window.IsAskingExit && limit.Elapsed < TimeSpan.FromSeconds(5));
+            Assert.Equal(visible, window.IsVisible);
+            if (visible) Assert.Equal(WindowState.Minimized, window.WindowState);
+            Assert.Equal(0, shutdowns);
+            Assert.All(vm.Tabs, t => Assert.True(t.IsRunning));
         }
         finally { window.Close(); }
     });
@@ -567,7 +690,7 @@ public sealed class ExitTests : IDisposable
     [Fact]
     public void MainWindowCloseWithoutActiveTabsDoesNotAsk() => UiSession.Run(() =>
     {
-        var vm = new MainViewModel(new AppConfig { MinimizeToTray = false, Notifications = false, Tabs = [new() { Name = "Atlas", Enabled = true }] });
+        var vm = new MainViewModel(new AppConfig { CloseButton = CloseButtonPolicy.Exit, Notifications = false, Tabs = [new() { Name = "Atlas", Enabled = true }] });
         var asked = false;
         var window = new MainWindow(vm)
         {
@@ -588,12 +711,12 @@ public sealed class ExitTests : IDisposable
     });
 
     [Theory]
-    [InlineData(false, false)] // tray setting off
-    [InlineData(true, false)]  // tray setting on, but tray unavailable (must not hide invisibly)
-    public void MainWindowCloseWithActiveTabsAsksAndHandlesMinimizeCancelSaveFailedAndForce(bool minimizeToTray, bool trayAvailable) => UiSession.Run(() =>
+    [InlineData(CloseButtonPolicy.Exit, false)]
+    [InlineData(CloseButtonPolicy.Exit, true)] // a tray icon does not turn the question's Minimize into a hide (#657)
+    public void MainWindowCloseWithActiveTabsAsksAndHandlesMinimizeCancelSaveFailedAndForce(string mode, bool trayAvailable) => UiSession.Run(() =>
     {
         var (vm, calls) = Running();
-        vm.MinimizeToTray = minimizeToTray;
+        vm.SelectedCloseButton = new CloseButtonChoice(mode);
         var nextAnswer = ChoiceAnswer.Cancel;
         Action<CloseAllOperation>? onClose = null;
         var askedCount = 0;

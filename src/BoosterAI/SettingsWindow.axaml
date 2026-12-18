@@ -157,9 +157,22 @@
                            TextWrapping="Wrap" Margin="14,0,0,0" />
               </Grid>
 
+              <!-- The close button (X, Alt+F4): AppConfig.CloseButton (#657), minimize to the taskbar by default; the tray choice only on Windows. -->
+              <Grid ColumnDefinitions="140,Auto,*" Margin="0,4,0,0" ToolTip.Tip="{local:T settings.closeButton.tip}">
+                <TextBlock Grid.Column="0" Classes="label" Text="{local:T settings.closeButton}" VerticalAlignment="Center" Margin="0,0,14,0" TextWrapping="Wrap" />
+                <ComboBox Grid.Column="1" ItemsSource="{Binding CloseButtonChoices}" SelectedItem="{Binding SelectedCloseButton}" MinWidth="170"
+                          AutomationProperties.Name="{local:T settings.closeButton}">
+                  <ComboBox.ItemTemplate>
+                    <DataTemplate x:DataType="local:CloseButtonChoice">
+                      <TextBlock Text="{Binding Label}" />
+                    </DataTemplate>
+                  </ComboBox.ItemTemplate>
+                </ComboBox>
+                <TextBlock Grid.Column="2" Classes="hint" Text="{local:T settings.closeButton.hint}" VerticalAlignment="Center"
+                           TextWrapping="Wrap" Margin="14,0,0,0" />
+              </Grid>
+
               <StackPanel Spacing="6" Margin="0,4,0,0">
-                <CheckBox IsChecked="{Binding MinimizeToTray}" Content="{local:T settings.minimizeToTray}"
-                          ToolTip.Tip="{local:T settings.minimizeToTray.tip}" />
                 <CheckBox IsChecked="{Binding Notifications}" Content="{local:T settings.notifications}"
                           ToolTip.Tip="{local:T settings.notifications.tip}" />
                 <!-- Approval notifications: AppConfig.ApprovalNotifications (#295), under Notifications and only with it on. -->

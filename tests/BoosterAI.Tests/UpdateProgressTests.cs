@@ -306,7 +306,7 @@ public sealed class UpdateProgressTests : IDisposable
         {
             Assert.True(await UiSession.RunAsync(() =>
             {
-                var vm = new MainViewModel(new AppConfig { MinimizeToTray = false }, steps);
+                var vm = new MainViewModel(new AppConfig { CloseButton = CloseButtonPolicy.Exit }, steps);
                 vm.Update.Offer(Release($"BoosterAI-9.1.0-{Rid}{(Rid.StartsWith("win-") ? ".zip" : ".tar.gz")}"), installedCopy: true);
                 window = new MainWindow(vm);
                 window.RememberSize(file);

@@ -318,7 +318,7 @@ public sealed class HideWslTests : IDisposable
         Assert.False(cfg.ShowWsl); // the old toggle, on or off, gives way to the new default: hidden (#393)
         Assert.True(new MainViewModel(cfg).TerminalsHidden);
         Assert.True(cfg.HideUnchecked);
-        Assert.False(cfg.MinimizeToTray);
+        Assert.Equal(CloseButtonPolicy.Exit, cfg.CloseButton); // the old checkbox off (#657)
         Assert.Equal(80, cfg.ZoomPercent);
         Assert.Equal("en", cfg.Language);
         Assert.Equal("Debian", cfg.WslDistro);

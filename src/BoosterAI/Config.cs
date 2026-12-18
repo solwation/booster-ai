@@ -127,8 +127,14 @@ public sealed class AppConfig
     /// <summary>What the window does after Start: "keep" (stays open, default), "minimize" or "close", see <see cref="AfterLaunchPolicy"/>.
     /// An old config with <c>"CloseAfterLaunch": true</c> and no value here reads as "close" (<see cref="ConfigStore.Parse"/>).</summary>
     public string AfterLaunch { get; set; } = AfterLaunchPolicy.Keep;
-    /// <summary>Windows: the close button and Minimize hide the window to the tray icon, where the tabs stay watched. Needs a working tray; "close after Start" closes the app regardless.</summary>
-    public bool MinimizeToTray { get; set; } = true;
+    /// <summary>
+    /// What the user's close (X, Alt+F4) does (#657): "exit", "minimize" (to the taskbar, the default) or "tray" (hide in the
+    /// notification area, Windows; Minimize hides there too), see <see cref="CloseButtonPolicy"/>. An old config with the
+    /// checkbox <c>"MinimizeToTray"</c> and no value here reads true as "minimize" and false as "exit" (<see cref="ConfigStore.Parse"/>).
+    /// </summary>
+    public string CloseButton { get; set; } = CloseButtonPolicy.Minimize;
+    /// <summary>True once the one-time notification "BoosterAI körs i meddelandefältet" was shown after the window first hid in the tray (#657).</summary>
+    public bool TrayNoticeShown { get; set; }
     /// <summary>System notification when a watched tab closes, fails to start or its CLI fails.</summary>
     public bool Notifications { get; set; } = true;
     /// <summary>With <see cref="Notifications"/>: notify once per permission prompt an agent waits on (#295). On by default.</summary>
@@ -371,6 +377,7 @@ public static class ConfigStore
 
     /// <summary>
     /// Deserializes a config file and migrates old settings: no "AfterLaunch" but <c>"CloseAfterLaunch": true</c> means close.
+    /// No "CloseButton" but the old checkbox <c>"MinimizeToTray"</c> means minimize to the taskbar when on and exit when off (#657).
     /// The orchestra's Off/On/Run once (#152) keeps its meaning in the start command list (#255): On is the /orkester entry
     /// and Run once stays with it; a Run once stored while the orchestra was off (ignored then) is cleared, so choosing a
     /// command later does not silently run it once. A config without <see cref="AppConfig.ClaudeAdvisor"/> gets it from the old
@@ -388,6 +395,11 @@ public static class ConfigStore
             && root.TryGetProperty("CloseAfterLaunch", out var old) && old.ValueKind == JsonValueKind.True)
             cfg.AfterLaunch = AfterLaunchPolicy.Close;
         cfg.AfterLaunch = AfterLaunchPolicy.Normalize(cfg.AfterLaunch);
+        // The close button setting (#657) replaces the checkbox "MinimizeToTray", which is read here and dropped at the next save.
+        if (root.ValueKind == JsonValueKind.Object && !root.TryGetProperty(nameof(AppConfig.CloseButton), out _)
+            && root.TryGetProperty("MinimizeToTray", out var tray) && tray.ValueKind is JsonValueKind.True or JsonValueKind.False)
+            cfg.CloseButton = CloseButtonPolicy.Migrate(tray.ValueKind == JsonValueKind.True);
+        cfg.CloseButton = CloseButtonPolicy.Normalize(cfg.CloseButton);
         cfg.VoiceSpeechModel = VoiceSpeechModels.NormalizeChoice(cfg.VoiceSpeechModel);
         // v0.113.0 always wrote its default "small"; base or medium there can only come from the explicit UI (#611).
         if (!root.TryGetProperty(nameof(AppConfig.VoiceSpeechModelChosen), out _))
@@ -485,7 +497,8 @@ public static class ConfigMerge
         S(c => c.Language, (c, v) => c.Language = v),
         S(c => c.AppTheme, (c, v) => c.AppTheme = v),
         S(c => c.AfterLaunch, (c, v) => c.AfterLaunch = v),
-        S(c => c.MinimizeToTray, (c, v) => c.MinimizeToTray = v),
+        S(c => c.CloseButton, (c, v) => c.CloseButton = v),
+        S(c => c.TrayNoticeShown, (c, v) => c.TrayNoticeShown = v),
         S(c => c.Notifications, (c, v) => c.Notifications = v),
         S(c => c.ApprovalNotifications, (c, v) => c.ApprovalNotifications = v),
         S(c => c.IdleNotifications, (c, v) => c.IdleNotifications = v),

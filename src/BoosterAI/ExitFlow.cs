@@ -1,6 +1,6 @@
 namespace BoosterAI;
 
-/// <summary>What exiting BoosterAI does after its question (#393): exit, hide to the tray instead, or nothing.</summary>
+/// <summary>What exiting BoosterAI does after its question (#393): exit, minimize instead (to the taskbar or the tray, #657), or nothing.</summary>
 public enum ExitOutcome { Exit, Minimize, Stay }
 
 public sealed partial class MainViewModel
@@ -20,13 +20,16 @@ public sealed partial class MainViewModel
 
     /// <summary>
     /// Exit (#393, #607): the close button when it does not hide to the tray, or the tray's Quit. With tabs open it asks
-    /// "Vill du verkligen avsluta? Dina agenter slutar då att arbeta." with Minimize to the tray (the default), Save and quit,
+    /// "Vill du verkligen avsluta? Dina agenter slutar då att arbeta." with Minimize (the default; to the taskbar or the tray, #657), Save and quit,
     /// Cancel, and an explicit non-default Force close quick option. Save and quit closes the tabs through Close all's save flow
     /// (<paramref name="close"/> starts the operation and shows its progress dialog; agents save, commit and push, shells close);
     /// Force close skips save turns and closes the tabs immediately through the same progress dialog. Once every tab has closed,
     /// BoosterAI's Windows Terminal windows close too. A close that is cancelled or fails keeps BoosterAI open and never forces
     /// automatically. Never shows a terminal window.
     /// </summary>
+    /// <summary>The exit question's Minimize hides in the tray only with the close button set to the tray where one exists (#657).</summary>
+    internal bool ExitMinimizesToTray => CloseButtonPolicy.Effective(CloseButton, CloseButtonPolicy.TrayPlatform) == CloseButtonPolicy.Tray;
+
     internal async Task<ExitOutcome> RequestExitAsync(Func<ChoiceQuestion, Task<ChoiceAnswer>> ask, Func<CloseAllOperation, Task> close)
     {
         if (MaintenanceRestart.IsBusy) return ExitOutcome.Stay;
@@ -34,7 +37,7 @@ public sealed partial class MainViewModel
         if (IsClosingAll) return ExitOutcome.Stay; // its own dialog is open; finishing or cancelling it comes first
         if (!AsksBeforeExit) return ExitOutcome.Exit;
         var force = false;
-        switch (await ask(ChoiceQuestion.Exit()))
+        switch (await ask(ChoiceQuestion.Exit(ExitMinimizesToTray)))
         {
             case ChoiceAnswer.Confirm: return ExitOutcome.Minimize;
             case ChoiceAnswer.Alternative: break;

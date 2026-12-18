@@ -133,7 +133,7 @@ public partial class MainWindow : ZoomableWindow
         PropertyChanged += (_, e) =>
         {
             if (e.Property == WindowStateProperty && WindowState == WindowState.Minimized
-                && TrayPolicy.HideOnMinimize(_vm.MinimizeToTray, TrayAvailable())) Hide();
+                && TrayPolicy.HideOnMinimize(_vm.CloseButton, TrayAvailable)) HideToTray();
         };
         _vm.WindowVisible = ProbeVisible;
         // #505: the terminal view's timer slows down while the window is hidden or minimized. Not ProbeVisible: that also asks Windows
@@ -193,7 +193,7 @@ public partial class MainWindow : ZoomableWindow
         // Opened fires again when a tray-hidden window is shown. Only startup may hide it automatically.
         Opened -= OnBackgroundOpened;
         if (WindowState != WindowState.Minimized) WindowState = WindowState.Minimized;
-        if (IsVisible && _vm.MinimizeToTray && TrayAvailable()) Hide();
+        if (IsVisible && TrayPolicy.HideOnMinimize(_vm.CloseButton, TrayAvailable)) HideToTray();
     }
 
     /// <summary>Is this window visible to the user (#325, <see cref="WindowVisibility"/>); marshalled to the UI thread when needed.</summary>
@@ -215,6 +215,13 @@ public partial class MainWindow : ZoomableWindow
     private bool TrayAvailable() => TrayAvailableOverride?.Invoke()
         ?? (OperatingSystem.IsWindows() && Application.Current is App app && app.ShowTray(this));
 
+    /// <summary>Hides the window in the tray icon; the first time ever a notification says where BoosterAI went (#657).</summary>
+    private void HideToTray()
+    {
+        Hide();
+        _vm.NoteHiddenInTray();
+    }
+
     private void OnClosing(object? sender, WindowClosingEventArgs e)
     {
         if (HandleClosing(e.CloseReason, e.IsProgrammatic)) e.Cancel = true;
@@ -223,12 +230,16 @@ public partial class MainWindow : ZoomableWindow
     internal bool HandleClosing(WindowCloseReason closeReason, bool isProgrammatic)
     {
         _vm.Save();
-        // Only the user's own close can hide; probe the tray only then, so no icon appears for a real exit.
-        if (_vm.MinimizeToTray && !isProgrammatic && closeReason == WindowCloseReason.WindowClosing
-            && TrayPolicy.HideOnClose(_vm.MinimizeToTray, TrayAvailable(), closeReason, isProgrammatic, App.QuitRequested))
+        // The close button setting (#657): only the user's own close minimizes or hides; the tray is probed only for the tray
+        // mode, so no icon appears for a real exit or a minimize to the taskbar.
+        switch (TrayPolicy.OnClose(_vm.CloseButton, TrayAvailable, closeReason, isProgrammatic, App.QuitRequested, WindowState == WindowState.Minimized))
         {
-            Hide();
-            return true;
+            case CloseAction.Hide:
+                HideToTray();
+                return true;
+            case CloseAction.Minimize:
+                WindowState = WindowState.Minimized;
+                return true;
         }
         if (_vm.MaintenanceRestart.IsBusy) return true;
         if (_vm.SystemUpdate.DeferClose(closeReason, isProgrammatic, App.QuitRequested)) return true;
@@ -246,7 +257,7 @@ public partial class MainWindow : ZoomableWindow
     internal bool IsAskingExit => _askingExit;
 
     /// <summary>
-    /// Exit (#393, #607), from the close button or the tray's Quit: asks while tabs are open (Minimize to the tray, Save and quit,
+    /// Exit (#393, #607), from the close button or the tray's Quit: asks while tabs are open (Minimize, Save and quit,
     /// Cancel, or explicit non-default Force close), closes the tabs and their Windows Terminal windows through Close all's flow
     /// (<see cref="MainViewModel.RequestExitAsync"/>), then ends BoosterAI.
     /// </summary>
@@ -256,7 +267,8 @@ public partial class MainWindow : ZoomableWindow
         _askingExit = true;
         try
         {
-            if ((_vm.AsksBeforeExit || _vm.SystemUpdate.IsBusy) && !IsVisible) App.Restore(this); // the question needs a visible owner (Quit from the tray)
+            // The question needs a visible owner (Quit from the tray, or the taskbar's Close window on a minimized window).
+            if ((_vm.AsksBeforeExit || _vm.SystemUpdate.IsBusy) && (!IsVisible || WindowState == WindowState.Minimized)) App.Restore(this);
             var outcome = await _vm.RequestExitAsync(
                 question => AskExitOverride is { } ask ? ask(question) : new ConfirmChoiceWindow(question).ShowDialog<ChoiceAnswer>(this),
                 operation =>
@@ -271,8 +283,8 @@ public partial class MainWindow : ZoomableWindow
                     if (ShutdownOverride is { } shutdown) shutdown();
                     else if (Application.Current is App app) app.Shutdown();
                     break;
-                case ExitOutcome.Minimize:
-                    if (TrayAvailable()) Hide();
+                case ExitOutcome.Minimize: // where the close button setting sends the window (#657)
+                    if (TrayPolicy.HideOnMinimize(_vm.CloseButton, TrayAvailable)) HideToTray();
                     else WindowState = WindowState.Minimized;
                     break;
             }
@@ -645,7 +657,7 @@ public partial class MainWindow : ZoomableWindow
         if (!await _vm.LaunchAsync(withContext)) return;
         var (close, showTray, minimize) = AfterLaunchPolicy.Decide(_vm.AfterLaunch, OperatingSystem.IsWindows());
         // The ghost window (#393): closing would leave the tabs running where nobody can see them, so BoosterAI goes to the tray.
-        if (close && _vm.TerminalsHidden && TerminalHider.Supported) { if (TrayAvailable()) Hide(); else WindowState = WindowState.Minimized; return; }
+        if (close && _vm.TerminalsHidden && TerminalHider.Supported) { if (TrayAvailable()) HideToTray(); else WindowState = WindowState.Minimized; return; }
         if (close) { Close(); return; }
         // Windows gets the tray icon whether the window stays open or is minimized. With the tray setting on (and a
         // tray), minimizing hides the window to the tray icon; otherwise the taskbar button stays.

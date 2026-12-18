@@ -41,7 +41,7 @@ public sealed class VoiceUiTests : IDisposable
             public ValueTask DisposeAsync() => ValueTask.CompletedTask;
         }
     }
-    private static MainViewModel MainVm() { var vm = new MainViewModel(new AppConfig { Tabs = [new() { Name = "Atlas", Directory = "/work/atlas" }], VoiceInputDevice = "sample-mic", CheckForUpdates = false, MinimizeToTray = false }); vm.ShowSampleAgents(); return vm; }
+    private static MainViewModel MainVm() { var vm = new MainViewModel(new AppConfig { Tabs = [new() { Name = "Atlas", Directory = "/work/atlas" }], VoiceInputDevice = "sample-mic", CheckForUpdates = false, CloseButton = CloseButtonPolicy.Exit }); vm.ShowSampleAgents(); return vm; }
     private static void Settle(Window window) { Dispatcher.UIThread.RunJobs(); window.UpdateLayout(); Dispatcher.UIThread.RunJobs(); }
 
     [Fact]
@@ -192,7 +192,7 @@ public sealed class VoiceUiTests : IDisposable
             MainZoomPercent = zoomPercent,
             MainZoomAuto = false,
             CheckForUpdates = false,
-            MinimizeToTray = false,
+            CloseButton = CloseButtonPolicy.Exit,
         });
         vm.ShowSampleAgents();
         var main = new MainWindow(vm) { Width = 1200, Height = 700 };

@@ -165,7 +165,7 @@ public sealed class VoiceCountdownTests : IDisposable
                 VoiceAutoSubmitSeconds = 5,
                 VoiceAutoRewrite = true,
                 CheckForUpdates = false,
-                MinimizeToTray = false
+                CloseButton = CloseButtonPolicy.Exit
             });
             var tab = vm.Tabs[0];
             tab.LaunchedAs = tab.ToConfig(forLaunch: true);

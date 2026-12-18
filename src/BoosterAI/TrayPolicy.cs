@@ -2,15 +2,63 @@ using Avalonia.Controls;
 
 namespace BoosterAI;
 
-/// <summary>Decides when the main window goes to the tray instead of closing or minimizing to the taskbar.</summary>
+/// <summary>
+/// The close button setting (#657, <see cref="AppConfig.CloseButton"/>): what the user's own close (X, Alt+F4) does.
+/// <see cref="Exit"/> quits (asking first while tabs are open, #393/#607), <see cref="Minimize"/> (the default) minimizes the
+/// window to the taskbar, <see cref="Tray"/> hides it in the notification area (Windows only; elsewhere it minimizes).
+/// </summary>
+public static class CloseButtonPolicy
+{
+    public const string Exit = "exit", Minimize = "minimize", Tray = "tray";
+    public static readonly string[] All = [Exit, Minimize, Tray];
+
+    /// <summary>Windows is the only platform with a tray icon (Linux trays need a StatusNotifierItem host, missing on plain GNOME).</summary>
+    public static bool TrayPlatform => OperatingSystem.IsWindows();
+
+    /// <summary>An unknown or missing value reads as <see cref="Minimize"/>.</summary>
+    public static string Normalize(string? mode) => mode is Exit or Tray ? mode : Minimize;
+
+    /// <summary>The choices Settings offers: the tray only where a tray icon exists.</summary>
+    public static string[] Offered(bool trayPlatform) => trayPlatform ? All : [Exit, Minimize];
+
+    /// <summary>The mode in effect: <see cref="Tray"/> without a tray falls back to <see cref="Minimize"/>, so the window never disappears.</summary>
+    public static string Effective(string? mode, bool trayPlatform) =>
+        Normalize(mode) is var m && m == Tray && !trayPlatform ? Minimize : Normalize(mode);
+
+    /// <summary>The old checkbox <c>"MinimizeToTray"</c> (before #657): on (the old default) minimizes to the taskbar, off quits.</summary>
+    public static string Migrate(bool minimizeToTray) => minimizeToTray ? Minimize : Exit;
+}
+
+/// <summary>What the main window does with a close request (#657).</summary>
+public enum CloseAction
+{
+    /// <summary>Goes on to the exit flow: closes, or asks first while tabs are open (<see cref="TrayPolicy.AsksOnClose"/>).</summary>
+    Close,
+    /// <summary>Minimizes the window to the taskbar.</summary>
+    Minimize,
+    /// <summary>Hides the window in the tray icon.</summary>
+    Hide,
+}
+
+/// <summary>Decides when the main window minimizes or goes to the tray instead of closing.</summary>
 public static class TrayPolicy
 {
     /// <summary>
-    /// True when a close request should hide the window: only the user's own close (X, Alt+F4), never a
-    /// programmatic Close (Close after Start), an application or OS shutdown, or a requested real quit.
+    /// What a close request does (#657). Only the user's own close (X, Alt+F4) follows the close button setting, never a
+    /// programmatic Close (Close after Start, an update restart), an application or OS shutdown, or a requested real quit.
+    /// A close of a window that is already minimized (the taskbar's Close window) quits, so the Minimize mode keeps a way out
+    /// where no tray icon offers Quit. <paramref name="trayAvailable"/> is probed only for the tray mode, since probing shows the icon.
     /// </summary>
-    public static bool HideOnClose(bool minimizeToTray, bool trayAvailable, WindowCloseReason reason, bool programmatic, bool quitRequested) =>
-        minimizeToTray && trayAvailable && !quitRequested && !programmatic && reason == WindowCloseReason.WindowClosing;
+    public static CloseAction OnClose(string? mode, Func<bool> trayAvailable, WindowCloseReason reason, bool programmatic, bool quitRequested, bool minimized)
+    {
+        if (!AsksOnClose(reason, programmatic, quitRequested) || minimized) return CloseAction.Close;
+        return CloseButtonPolicy.Normalize(mode) switch
+        {
+            CloseButtonPolicy.Exit => CloseAction.Close,
+            CloseButtonPolicy.Tray when trayAvailable() => CloseAction.Hide,
+            _ => CloseAction.Minimize, // the tray mode without a tray never leaves an invisible app
+        };
+    }
 
     /// <summary>
     /// True when a close that does not hide to the tray asks before exiting while tabs are open (#393): only the user's own close
@@ -19,8 +67,12 @@ public static class TrayPolicy
     public static bool AsksOnClose(WindowCloseReason reason, bool programmatic, bool quitRequested) =>
         !quitRequested && !programmatic && reason == WindowCloseReason.WindowClosing;
 
-    /// <summary>True when minimizing should hide the window from the taskbar and leave only the tray icon.</summary>
-    public static bool HideOnMinimize(bool minimizeToTray, bool trayAvailable) => minimizeToTray && trayAvailable;
+    /// <summary>
+    /// True when minimizing (the Minimize button, After Start's Minimize, the exit question's Minimize) should hide the window
+    /// from the taskbar and leave only the tray icon: only in the tray mode with a tray. The tray is probed only then.
+    /// </summary>
+    public static bool HideOnMinimize(string? mode, Func<bool> trayAvailable) =>
+        CloseButtonPolicy.Normalize(mode) == CloseButtonPolicy.Tray && trayAvailable();
 }
 
 /// <summary>The "After Start" setting: what the main window does once Start has opened the tabs.</summary>

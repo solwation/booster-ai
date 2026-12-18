@@ -283,7 +283,7 @@ internal static class Screenshot
             },
             ["remove-project"] = (o, vm, app) => new ConfirmRemoveProjectWindow(new(vm.Projects.First().Name, vm.Tabs.Count(t => t.Parent == vm.Projects.First()))),
             ["close-tab"] = (o, vm, app) => new ConfirmCloseTabWindow(CloseTabQuestion.For(vm.Tabs.First(t => t.IsActiveForClose), vm.Tabs)),
-            ["exit"] = (o, vm, app) => new ConfirmChoiceWindow(ChoiceQuestion.Exit()),
+            ["exit"] = (o, vm, app) => new ConfirmChoiceWindow(ChoiceQuestion.Exit(vm.ExitMinimizesToTray)),
             ["alias"] = (o, vm, app) => ConfirmSetupWindow.Aliases(["claude", "codex"]),
             ["wsl-shutdown"] = (o, vm, app) => ConfirmSetupWindow.ShutdownWsl(),
             ["wsl-restart"] = (o, vm, app) => ConfirmSetupWindow.ShutdownWsl(rescue: true),

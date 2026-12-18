@@ -6,32 +6,116 @@ using Xunit;
 
 namespace BoosterAI.Tests;
 
+[Collection(ConfigFileCollection.Name)]
 public class TrayPolicyTests
 {
-    [Fact]
-    public void MinimizeToTrayIsOnByDefault() => Assert.True(new AppConfig().MinimizeToTray);
+    private static Func<bool> Tray(bool available) => () => available;
+    private static Func<bool> NotProbed => () => throw new InvalidOperationException("the tray must not be probed");
 
     [Fact]
-    public void UsersCloseHidesWhenSettingAndTrayAreOn() =>
-        Assert.True(TrayPolicy.HideOnClose(true, true, WindowCloseReason.WindowClosing, false, false));
+    public void TheCloseButtonMinimizesToTheTaskbarByDefault() => Assert.Equal(CloseButtonPolicy.Minimize, new AppConfig().CloseButton);
 
     [Theory]
-    [InlineData(false, true, WindowCloseReason.WindowClosing, false, false)] // setting off: today's behaviour
-    [InlineData(true, false, WindowCloseReason.WindowClosing, false, false)] // no tray: never an invisible app
-    [InlineData(true, true, WindowCloseReason.WindowClosing, true, false)]   // Close() after Start
-    [InlineData(true, true, WindowCloseReason.ApplicationShutdown, false, false)] // update install, Shutdown()
-    [InlineData(true, true, WindowCloseReason.OSShutdown, false, false)]
-    [InlineData(true, true, WindowCloseReason.WindowClosing, false, true)]   // tray Quit
-    public void OtherClosesReallyClose(bool setting, bool tray, WindowCloseReason reason, bool programmatic, bool quit) =>
-        Assert.False(TrayPolicy.HideOnClose(setting, tray, reason, programmatic, quit));
+    [InlineData(CloseButtonPolicy.Exit, true, CloseAction.Close)]       // quits, asking first while tabs are open
+    [InlineData(CloseButtonPolicy.Minimize, true, CloseAction.Minimize)] // stays in the taskbar
+    [InlineData(CloseButtonPolicy.Tray, true, CloseAction.Hide)]         // today's tray behaviour
+    [InlineData(CloseButtonPolicy.Tray, false, CloseAction.Minimize)]    // no tray: never an invisible app
+    [InlineData("bogus", true, CloseAction.Minimize)]                    // an unknown value reads as the default
+    public void TheUsersCloseFollowsTheCloseButtonSetting(string mode, bool tray, CloseAction expected) =>
+        Assert.Equal(expected, TrayPolicy.OnClose(mode, Tray(tray), WindowCloseReason.WindowClosing, false, false, minimized: false));
 
     [Theory]
-    [InlineData(true, true, true)]
-    [InlineData(true, false, false)]
-    [InlineData(false, true, false)]
-    [InlineData(false, false, false)]
-    public void MinimizeHidesOnlyWithSettingAndTray(bool setting, bool tray, bool expected) =>
-        Assert.Equal(expected, TrayPolicy.HideOnMinimize(setting, tray));
+    [InlineData(CloseButtonPolicy.Exit)]
+    [InlineData(CloseButtonPolicy.Minimize)]
+    public void OnlyTheTrayModeProbesTheTray(string mode) =>
+        TrayPolicy.OnClose(mode, NotProbed, WindowCloseReason.WindowClosing, false, false, minimized: false);
+
+    [Theory]
+    [InlineData(WindowCloseReason.WindowClosing, true, false, false)]   // Close() after Start, an update restart
+    [InlineData(WindowCloseReason.ApplicationShutdown, false, false, false)] // Shutdown()
+    [InlineData(WindowCloseReason.OSShutdown, false, false, false)]
+    [InlineData(WindowCloseReason.WindowClosing, false, true, false)]   // tray Quit, already confirmed
+    [InlineData(WindowCloseReason.WindowClosing, false, false, true)]   // the taskbar's Close window on a minimized window
+    public void OtherClosesReallyCloseInEveryMode(WindowCloseReason reason, bool programmatic, bool quit, bool minimized)
+    {
+        foreach (var mode in CloseButtonPolicy.All)
+            Assert.Equal(CloseAction.Close, TrayPolicy.OnClose(mode, NotProbed, reason, programmatic, quit, minimized));
+    }
+
+    [Theory]
+    [InlineData(CloseButtonPolicy.Tray, true, true)]
+    [InlineData(CloseButtonPolicy.Tray, false, false)]
+    [InlineData(CloseButtonPolicy.Minimize, true, false)] // a normal minimize in the taskbar mode
+    [InlineData(CloseButtonPolicy.Exit, true, false)]
+    public void MinimizeHidesOnlyInTheTrayModeWithATray(string mode, bool tray, bool expected) =>
+        Assert.Equal(expected, TrayPolicy.HideOnMinimize(mode, Tray(tray)));
+
+    [Fact]
+    public void MinimizeProbesTheTrayOnlyInTheTrayMode()
+    {
+        Assert.False(TrayPolicy.HideOnMinimize(CloseButtonPolicy.Minimize, NotProbed));
+        Assert.False(TrayPolicy.HideOnMinimize(CloseButtonPolicy.Exit, NotProbed));
+    }
+
+    [Fact]
+    public void TheTrayChoiceIsOfferedOnlyWhereATrayExistsAndFallsBackToMinimizeElsewhere()
+    {
+        Assert.Equal([CloseButtonPolicy.Exit, CloseButtonPolicy.Minimize, CloseButtonPolicy.Tray], CloseButtonPolicy.Offered(trayPlatform: true));
+        Assert.Equal([CloseButtonPolicy.Exit, CloseButtonPolicy.Minimize], CloseButtonPolicy.Offered(trayPlatform: false));
+        Assert.Equal(CloseButtonPolicy.Tray, CloseButtonPolicy.Effective(CloseButtonPolicy.Tray, trayPlatform: true));
+        Assert.Equal(CloseButtonPolicy.Minimize, CloseButtonPolicy.Effective(CloseButtonPolicy.Tray, trayPlatform: false));
+        Assert.Equal(CloseButtonPolicy.Exit, CloseButtonPolicy.Effective(CloseButtonPolicy.Exit, trayPlatform: false));
+        Assert.Equal(CloseButtonPolicy.Minimize, CloseButtonPolicy.Effective(null, trayPlatform: true));
+    }
+
+    [Theory]
+    [InlineData("{\"MinimizeToTray\": true}", CloseButtonPolicy.Minimize)]  // the old default and the user's report (#657)
+    [InlineData("{\"MinimizeToTray\": false}", CloseButtonPolicy.Exit)]
+    [InlineData("{}", CloseButtonPolicy.Minimize)]
+    [InlineData("{\"MinimizeToTray\": false, \"CloseButton\": \"tray\"}", CloseButtonPolicy.Tray)] // the new key wins
+    [InlineData("{\"MinimizeToTray\": true, \"CloseButton\": \"exit\"}", CloseButtonPolicy.Exit)]
+    [InlineData("{\"CloseButton\": \"bogus\"}", CloseButtonPolicy.Minimize)]
+    public void TheOldCheckboxMigratesToTheCloseButtonSetting(string json, string expected) =>
+        Assert.Equal(expected, ConfigStore.Parse(json)!.CloseButton);
+
+    [Fact]
+    public void ASavedConfigWritesTheNewSettingAndDropsTheOldKey()
+    {
+        var cfg = ConfigStore.Parse("{\"MinimizeToTray\": false}")!;
+        var json = System.Text.Json.JsonSerializer.Serialize(cfg, ConfigJsonContext.Default.AppConfig);
+        Assert.DoesNotContain("MinimizeToTray", json);
+        Assert.Contains("\"CloseButton\": \"exit\"", json.Replace("\":\"", "\": \""));
+        Assert.Equal(CloseButtonPolicy.Exit, ConfigStore.Parse(json)!.CloseButton); // read back without the old key
+    }
+
+    [Fact]
+    public void TheTrayNoticeIsShownOnceAndRemembered()
+    {
+        var root = Directory.CreateTempSubdirectory("bs-tray-notice").FullName;
+        var previous = ConfigStore.PathOnDisk;
+        ConfigStore.UseFile(Path.Combine(root, "config.json"));
+        try
+        {
+            var shown = new List<string>();
+            using var vm = new MainViewModel(new AppConfig { Tabs = [], CheckForUpdates = false, Notifications = false, CloseButton = CloseButtonPolicy.Tray })
+            {
+                ShowNotification = (title, body, _) => shown.Add(title + "|" + body),
+            };
+            vm.NoteHiddenInTray();
+            vm.NoteHiddenInTray();
+            Assert.Equal(Loc.Get("notify.tray.title") + "|" + Loc.Get("notify.tray.body"), Assert.Single(shown)); // even with Notifications off
+            Assert.True(ConfigStore.Load().TrayNoticeShown); // saved at once, so a later run never shows it again
+
+            using var later = new MainViewModel(ConfigStore.Load()) { ShowNotification = (title, _, _) => shown.Add(title) };
+            later.NoteHiddenInTray();
+            Assert.Single(shown);
+        }
+        finally
+        {
+            ConfigStore.UseFile(previous);
+            TestFolder.Delete(root);
+        }
+    }
 }
 
 [Collection(ConfigFileCollection.Name)]
@@ -280,7 +364,7 @@ public sealed class TrayRestoreTests : IDisposable
     });
 
     private static MainWindow CreateWindow(bool background = false) =>
-        new(new MainViewModel(new AppConfig { MinimizeToTray = false }), background);
+        new(new MainViewModel(new AppConfig { CloseButton = CloseButtonPolicy.Exit }), background);
 
     private static MainWindowSize SavedPlacement(MainWindow window, bool maximized)
     {

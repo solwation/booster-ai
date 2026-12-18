@@ -428,12 +428,14 @@ public sealed record ChoiceQuestion(string Title, string Heading, string Body, s
         new(Loc.Get("switch.title"), Loc.Get("switch.unknown"), Loc.Format("switch.unknown.body", offer.Tab.Name.Trim()), Loc.Get("switch.confirm"), Loc.Get("cancel"));
 
     /// <summary>
-    /// Exit with tabs open (#393, #607): Minimera till meddelandefältet (the default; the agents keep working), Spara och avsluta
+    /// Exit with tabs open (#393, #607): Minimera (the default; the agents keep working), Spara och avsluta
     /// (asks active CLIs to save and exit through Close all, see <see cref="MainViewModel.RequestExitAsync"/>), Avbryt, and an
-    /// explicit, non-default Tvångsstäng quick option with a clear risk warning.
+    /// explicit, non-default Tvångsstäng quick option with a clear risk warning. Minimize goes where the close button setting
+    /// sends the window (#657): to the notification area with <paramref name="toTray"/>, otherwise to the taskbar.
     /// </summary>
-    public static ChoiceQuestion Exit() =>
-        new(Loc.Get("exit.title"), Loc.Get("exit.question"), Loc.Get("exit.body"), Loc.Get("exit.minimize"), Loc.Get("cancel"),
+    public static ChoiceQuestion Exit(bool toTray) =>
+        new(Loc.Get("exit.title"), Loc.Get("exit.question"), Loc.Get(toTray ? "exit.body" : "exit.body.taskbar"),
+            Loc.Get(toTray ? "exit.minimize" : "exit.minimize.taskbar"), Loc.Get("cancel"),
             Loc.Get("exit.quit"), ConfirmIsDefault: true,
             Danger: Loc.Get("close.force"), DangerHeading: Loc.Get("exit.force.heading"), DangerBody: Loc.Get("exit.force.body"));
 

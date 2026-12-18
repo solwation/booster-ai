@@ -35,7 +35,7 @@ public sealed class VoicePreparationTests : IDisposable
     }
     private static MainViewModel MainVm()
     {
-        var vm = new MainViewModel(new AppConfig { Tabs = [], CheckForUpdates = false, MinimizeToTray = false });
+        var vm = new MainViewModel(new AppConfig { Tabs = [], CheckForUpdates = false, CloseButton = CloseButtonPolicy.Exit });
         vm.ShowSampleAgents(); return vm;
     }
     private static SettingsWindow Open(MainViewModel vm)

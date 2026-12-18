@@ -209,7 +209,7 @@ public sealed class TerminalViewTests : IDisposable
         var session = FakeMirror("hello from the agent");
         var (shown, minimized, restored, hidden) = Run((window, vm, _) =>
         {
-            vm.MinimizeToTray = false; // on Windows minimizing would hide the window too
+            vm.SelectedCloseButton = new CloseButtonChoice(CloseButtonPolicy.Exit); // the tray mode would hide the window on Windows
             window.OpenTerminalView(vm.Tabs[0]);
             Settle(window);
             var probe = window.TerminalViewControl.WindowVisible;

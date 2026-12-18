@@ -31,7 +31,7 @@ public sealed class VoiceWarmupUiTests : IDisposable
     }
     private static MainViewModel MainVm(AppConfig? config = null)
     {
-        var vm = new MainViewModel(config ?? new AppConfig { Tabs = [], CheckForUpdates = false, MinimizeToTray = false });
+        var vm = new MainViewModel(config ?? new AppConfig { Tabs = [], CheckForUpdates = false, CloseButton = CloseButtonPolicy.Exit });
         vm.ShowSampleAgents(); return vm;
     }
     [VoiceFact]

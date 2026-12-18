@@ -26,7 +26,7 @@ public sealed class VoiceSpeechModelTests : IDisposable
 
     private static MainViewModel MainVm(AppConfig? config = null)
     {
-        var vm = new MainViewModel(config ?? new AppConfig { Tabs = [], CheckForUpdates = false, MinimizeToTray = false });
+        var vm = new MainViewModel(config ?? new AppConfig { Tabs = [], CheckForUpdates = false, CloseButton = CloseButtonPolicy.Exit });
         vm.ShowSampleAgents();
         return vm;
     }
@@ -294,7 +294,7 @@ public sealed class VoiceSpeechModelTests : IDisposable
         VoiceServices.Runtime = runtime;
 
         // An explicit Small choice with only Base installed: Small stays selected and nothing is downloaded (#611).
-        using var vm = MainVm(new AppConfig { Tabs = [], CheckForUpdates = false, MinimizeToTray = false, VoiceSpeechModel = VoiceSpeechModels.SmallId, VoiceSpeechModelChosen = true });
+        using var vm = MainVm(new AppConfig { Tabs = [], CheckForUpdates = false, CloseButton = CloseButtonPolicy.Exit, VoiceSpeechModel = VoiceSpeechModels.SmallId, VoiceSpeechModelChosen = true });
         await vm.StartVoiceWarmupAsync();
         var window = new SettingsWindow(vm) { SelectedTabIndex = 5, Width = 920, Height = 1040 };
         window.Show();
@@ -384,7 +384,7 @@ public sealed class VoiceSpeechModelTests : IDisposable
         var runtime = new MultiModelRuntime();
         runtime.Prepared.Add(VoiceSpeechModels.BaseId);
         VoiceServices.Runtime = runtime;
-        parsed.Tabs = []; parsed.CheckForUpdates = false; parsed.MinimizeToTray = false;
+        parsed.Tabs = []; parsed.CheckForUpdates = false; parsed.CloseButton = CloseButtonPolicy.Exit;
         using var vm = MainVm(parsed);
         Assert.Equal(VoiceSpeechModels.BaseId, vm.VoiceSpeechModel);
         Assert.True(vm.VoiceOffersSmall);
@@ -450,7 +450,7 @@ public sealed class VoiceSpeechModelTests : IDisposable
         runtime.Prepared.Add(VoiceSpeechModels.BaseId);
         runtime.Prepared.Add(VoiceSpeechModels.SmallId);
         using (var both = MainVm()) Assert.Equal(VoiceSpeechModels.SmallId, both.VoiceSpeechModel); // Small present, no choice
-        using var chosen = MainVm(new AppConfig { Tabs = [], CheckForUpdates = false, MinimizeToTray = false });
+        using var chosen = MainVm(new AppConfig { Tabs = [], CheckForUpdates = false, CloseButton = CloseButtonPolicy.Exit });
         chosen.VoiceSpeechModel = VoiceSpeechModels.BaseId; // explicit Base is stored even if it equals the default resolution
         Assert.Equal(VoiceSpeechModels.BaseId, chosen.VoiceSpeechModel);
         chosen.Save();

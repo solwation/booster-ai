@@ -1807,7 +1807,39 @@ public sealed partial class MainViewModel : Observable, IDisposable
             Raise();
         }
     }
-    public bool MinimizeToTray { get => _cfg.MinimizeToTray; set { _cfg.MinimizeToTray = value; Raise(); } }
+    /// <summary>The close button setting (#657): exit, minimize to the taskbar or hide in the tray (offered on Windows only).</summary>
+    public IReadOnlyList<CloseButtonChoice> CloseButtonChoices { get; } =
+        [.. CloseButtonPolicy.Offered(CloseButtonPolicy.TrayPlatform).Select(m => new CloseButtonChoice(m))];
+    /// <summary>The stored mode; the window falls back from the tray to Minimize itself when no tray icon can be shown.</summary>
+    public string CloseButton => CloseButtonPolicy.Normalize(_cfg.CloseButton);
+
+    /// <summary>The picker shows the mode in effect: a tray choice carried over to a platform without a tray shows as Minimize.</summary>
+    public CloseButtonChoice SelectedCloseButton
+    {
+        get
+        {
+            var id = CloseButtonPolicy.Effective(_cfg.CloseButton, CloseButtonPolicy.TrayPlatform);
+            return CloseButtonChoices.FirstOrDefault(c => c.Id == id) ?? new CloseButtonChoice(id);
+        }
+        set
+        {
+            if (value is null || value.Id == CloseButton) return;
+            _cfg.CloseButton = CloseButtonPolicy.Normalize(value.Id);
+            Raise();
+        }
+    }
+
+    /// <summary>
+    /// The window hid in the tray icon (#657): the first time ever, a notification says where BoosterAI went and how to get it
+    /// back or quit. Remembered in the config, so it is shown once, whatever the Notifications setting.
+    /// </summary>
+    internal void NoteHiddenInTray()
+    {
+        if (_cfg.TrayNoticeShown) return;
+        _cfg.TrayNoticeShown = true;
+        Save();
+        ShowNotification(Loc.Get("notify.tray.title"), Loc.Get("notify.tray.body"), false);
+    }
     public bool Notifications { get => _cfg.Notifications; set { _cfg.Notifications = value; Raise(); } }
     /// <summary>Notify when an agent's permission prompt waits for approval (#295); only with <see cref="Notifications"/> on.</summary>
     public bool ApprovalNotifications { get => _cfg.ApprovalNotifications; set { _cfg.ApprovalNotifications = value; Raise(); } }
@@ -2518,7 +2550,7 @@ public sealed partial class MainViewModel : Observable, IDisposable
         foreach (var voiceName in new[] { nameof(VoicePushToTalkKey), nameof(VoiceSpeechModel), nameof(VoiceKeepModelWarm), nameof(VoiceAutoRewrite), nameof(VoiceRewriteContext), nameof(VoiceRewriteQuestions), nameof(VoiceAutoSubmit), nameof(VoiceAutoSubmitSeconds), nameof(VoiceRewriteAgent), nameof(VoiceRewriteModel), nameof(VoiceModels), nameof(VoiceAccounts), nameof(VoiceAccount), nameof(VoiceDevice), nameof(VoiceDeviceError) }) Raise(voiceName);
         RefreshVoiceModelStatuses(updateStatusText: false);
         foreach (var name in new[] { nameof(WslDistro), nameof(LinuxTerminal), nameof(ProjectSearchRoot), nameof(CanResetProjectSearchRoot), nameof(Theme), nameof(SelectedTheme), nameof(SelectedLanguage),
-            nameof(SelectedAppearance), nameof(SelectedAfterLaunch), nameof(SelectedHandoff), nameof(SelectedBoost), nameof(BoostMinutes), nameof(MinimizeToTray), nameof(Notifications), nameof(ApprovalNotifications), nameof(IdleNotifications), nameof(SoundEffects), nameof(QuestionSound), nameof(SoundVolume), nameof(QuotaWarn), nameof(QuotaWarnUsedPercent), nameof(QuotaSaveNotice), nameof(QuotaSaveNoticeUsedPercent), nameof(AgentUsageReport), nameof(AgentUsageReportMinutes), nameof(AutoModelSwitch), nameof(SelectedCurrency), nameof(CurrencyRateText), nameof(HasCurrencyRateText), nameof(CurrencyNoRate), nameof(SelectedZoom), nameof(AutoUpdateClis), nameof(ShowTabLogo), nameof(ShowModelGauges), nameof(HasModelGauges), nameof(ShowShortcutHints), nameof(MainZoomAuto), nameof(TabStatusChannel), nameof(AutoClearIdle), nameof(AutoClearMinutes), nameof(CheckForUpdates), nameof(HideUnchecked), nameof(ShowWsl), nameof(TerminalsHidden), nameof(TerminalLayout), nameof(TerminalPaneTabs) })
+            nameof(SelectedAppearance), nameof(SelectedAfterLaunch), nameof(SelectedHandoff), nameof(SelectedBoost), nameof(BoostMinutes), nameof(SelectedCloseButton), nameof(Notifications), nameof(ApprovalNotifications), nameof(IdleNotifications), nameof(SoundEffects), nameof(QuestionSound), nameof(SoundVolume), nameof(QuotaWarn), nameof(QuotaWarnUsedPercent), nameof(QuotaSaveNotice), nameof(QuotaSaveNoticeUsedPercent), nameof(AgentUsageReport), nameof(AgentUsageReportMinutes), nameof(AutoModelSwitch), nameof(SelectedCurrency), nameof(CurrencyRateText), nameof(HasCurrencyRateText), nameof(CurrencyNoRate), nameof(SelectedZoom), nameof(AutoUpdateClis), nameof(ShowTabLogo), nameof(ShowModelGauges), nameof(HasModelGauges), nameof(ShowShortcutHints), nameof(MainZoomAuto), nameof(TabStatusChannel), nameof(AutoClearIdle), nameof(AutoClearMinutes), nameof(CheckForUpdates), nameof(HideUnchecked), nameof(ShowWsl), nameof(TerminalsHidden), nameof(TerminalLayout), nameof(TerminalPaneTabs) })
             Raise(name);
         if (_saved.HideUnchecked != _cfg.HideUnchecked) TabsChanged();
         if (_saved.ShowWsl != _cfg.ShowWsl) ApplyTerminalHide();
@@ -3831,6 +3863,12 @@ public sealed record ThemeChoice(string Id)
 public sealed record HandoffChoice(string Id)
 {
     public string Label => Loc.Get("handoff.mode." + Id);
+}
+
+/// <summary>One entry of the close button picker (#657): "exit", "minimize" or "tray".</summary>
+public sealed record CloseButtonChoice(string Id)
+{
+    public string Label => Loc.Get("closeButton." + Id);
 }
 
 /// <summary>One entry of the "After Start" picker: "keep", "minimize" or "close".</summary>
