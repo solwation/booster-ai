@@ -17,7 +17,7 @@ export async function loadModel(download = false, progress_callback = undefined,
   // Explicit components avoid pipeline auto-discovery consulting remote file lists.
   const source = download ? spec.repo : path.join(env.cacheDir, ...spec.repo.split('/'), spec.revision);
   const options = { progress_callback, revision: spec.revision, dtype: 'q8', device: 'cpu', local_files_only: !download,
-    session_options: { intraOpNumThreads: voiceThreads(os.availableParallelism()), interOpNumThreads: 1 } };
+    session_options: { intraOpNumThreads: voiceThreads(os.availableParallelism(), spec.id), interOpNumThreads: 1 } };
   const tokenizer = await AutoTokenizer.from_pretrained(source, options);
   const processor = await AutoProcessor.from_pretrained(source, options);
   const model = await WhisperForConditionalGeneration.from_pretrained(source, options);

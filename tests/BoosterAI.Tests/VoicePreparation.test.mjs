@@ -234,3 +234,23 @@ test('voice inference threads follow the physical cores with a floor of 2 and a 
   assert.equal(voiceThreads(NaN), 2);
   assert.ok(VOICE_THREAD_CAP >= 2);
 });
+test('each voice model has its own thread cap: Base 4, Small and Medium 8 (#647)', async () => {
+  const { voiceThreads, VOICE_THREAD_CAP } = await import('../../src/BoosterAI/Resources/voice-prepare.mjs');
+  assert.deepEqual(Object.fromEntries(Object.entries(VOICE_MODELS).map(([id, spec]) => [id, spec.threadCap])), { base: 4, small: 8, medium: 8 });
+  assert.equal(voiceThreads(4, 'base'), 2);
+  assert.equal(voiceThreads(8, 'base'), 4);
+  assert.equal(voiceThreads(12, 'base'), 4);
+  assert.equal(voiceThreads(20, 'base'), 4);
+  assert.equal(voiceThreads(undefined, 'base'), 2);
+  for (const id of ['small', 'medium']) {
+    assert.equal(voiceThreads(12, id), 6);
+    assert.equal(voiceThreads(20, id), 8);
+  }
+  // The default model, and an unknown id, keep the shared cap.
+  assert.equal(voiceThreads(20), voiceThreads(20, DEFAULT_MODEL));
+  assert.equal(voiceThreads(64, 'unknown'), VOICE_THREAD_CAP);
+});
+test('the loader passes the resolved model to voiceThreads (#647)', async () => {
+  const source = await fs.readFile(new URL('../../src/BoosterAI/Resources/voice-model.mjs', import.meta.url), 'utf8');
+  assert.match(source, /intraOpNumThreads: voiceThreads\(os\.availableParallelism\(\), spec\.id\)/);
+});

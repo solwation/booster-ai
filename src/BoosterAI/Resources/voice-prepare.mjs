@@ -15,6 +15,8 @@ export const VOICE_MODELS = Object.freeze({
     id: 'base',
     repo: 'KBLab/kb-whisper-base',
     revision: '1499d2d2f0c7ed545bd6f2eec85287cf8d8c8b38',
+    // Most ONNX Runtime threads for one inference: Base is fastest with 4 (#647), Small and Medium with 8 (#613, #646).
+    threadCap: 4,
     files: Object.freeze({
       'config.json': Object.freeze({ size: 3622, sha256: 'a405d001093c14cfabce8eaf303321d7ab848c13f16ff52ab138ab9788220bf7' }),
       'generation_config.json': Object.freeze({ size: 3753, sha256: '92e8ce35806d0760959690be2ae4ec1d3b9db8a43f3b55d01035e8f720b394b8' }),
@@ -29,6 +31,7 @@ export const VOICE_MODELS = Object.freeze({
     id: 'small',
     repo: 'KBLab/kb-whisper-small',
     revision: '3564d61a42fc210ceaa55a22a96dd64478959c78',
+    threadCap: 8,
     files: Object.freeze({
       'config.json': Object.freeze({ size: 3690, sha256: '140db3a6a718f234e0b6ddbd12841fde9180b97b8689840601d4f4acc8c1d4e1' }),
       'generation_config.json': Object.freeze({ size: 3911, sha256: '90d06484338974d48edd3c047c304e139e978d1b2b8fd6eef129f4261f52f12f' }),
@@ -43,6 +46,7 @@ export const VOICE_MODELS = Object.freeze({
     id: 'medium',
     repo: 'KBLab/kb-whisper-medium',
     revision: '0abe10b9d7f75d0902656e5c06c5c4d549604dc5',
+    threadCap: 8,
     files: Object.freeze({
       'config.json': Object.freeze({ size: 3592, sha256: '11dcf5ae76605d0870db8e1cbb5edcb2d150d61adec08160800bdd17240572c4' }),
       'generation_config.json': Object.freeze({ size: 3700, sha256: 'b6c99c4eb9645b4229d6d7ec6d662babdf16aafa6acee286897111077cd26bd8' }),
@@ -62,11 +66,14 @@ export function resolveVoiceModel(modelId) {
 }
 
 // ONNX Runtime threads for one inference (#613): about one per physical core (half the logical CPUs on SMT machines),
-// at least 2 and at most VOICE_THREAD_CAP. Beyond the cap Whisper Small gains little and starves the rest of the desktop.
+// at least 2 and at most the model's threadCap (VOICE_THREAD_CAP when it has none). Beyond 8 Whisper Small gains little and
+// starves the rest of the desktop; Base is fastest with 4, more threads only add synchronisation overhead (#647).
 export const VOICE_THREAD_CAP = 8;
-export function voiceThreads(logicalCpus) {
+export function voiceThreads(logicalCpus, modelId = DEFAULT_MODEL) {
   const cpus = Number.isFinite(logicalCpus) ? Math.floor(logicalCpus) : 0;
-  return Math.min(VOICE_THREAD_CAP, Math.max(2, Math.floor(cpus / 2)));
+  const key = String(modelId ?? '').trim().toLowerCase();
+  const cap = Object.hasOwn(VOICE_MODELS, key) ? VOICE_MODELS[key].threadCap ?? VOICE_THREAD_CAP : VOICE_THREAD_CAP;
+  return Math.min(cap, Math.max(2, Math.floor(cpus / 2)));
 }
 
 function hashFile(filePath) {
