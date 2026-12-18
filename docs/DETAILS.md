@@ -8,8 +8,9 @@ How BoosterAI works, per platform and per feature. For the overview see the [REA
 |---|---|---|
 | Windows | Windows Terminal (`wt.exe`), a main tab and optional subtabs per project with colour and title | The WSL distribution you choose (default `Ubuntu`), in your Windows folder (`C:\…` opens as `/mnt/c/…`) |
 | Linux | `ptyxis`, `gnome-terminal`, `konsole`, `xfce4-terminal`, `kitty`, `wezterm` or `xterm` (chosen or auto-detected) | Locally |
+| macOS (preview) | BoosterAI's embedded terminal (hidden tabs through python3 from the Command Line Tools), or Terminal windows when python3 is missing or *Open the tabs in Terminal windows* is on ([macOS preview](DEVELOPMENT.md#macos-preview-unsigned)) | Locally |
 
-Settings are stored in `%APPDATA%\BoosterAI\config.json` on Windows and `~/.config/BoosterAI/config.json` on Linux. A project entry is just a name and a directory, for example `C:\Projects\webshop` or `~/webshop`.
+Settings are stored in `%APPDATA%\BoosterAI\config.json` on Windows and `~/.config/BoosterAI/config.json` on Linux and macOS. A project entry is just a name and a directory, for example `C:\Projects\webshop` or `~/webshop`.
 
 `BoosterAI --dry-run` prints the commands that Start would run, without opening anything.
 The app follows the system's light or dark theme; `--theme light` or `--theme dark` overrides it.
