@@ -515,6 +515,59 @@ public sealed class MacOSTests : IDisposable
         Assert.Contains("needs.macos-test.result == 'success'", release);
         Assert.Contains("uses: ./.github/workflows/macos-tests.yml", release);
     }
+
+    [Fact]
+    public void OsascriptGetsTitleAndBodyAsArgumentsNeverAsScriptText()
+    {
+        const string title = "Atlas \"done\"";
+        const string body = "it's \\ ok\nsecond line; do shell script \"rm -rf ~\"";
+        var args = Notifier.MacNotificationArgs(title, body);
+
+        Assert.Equal(["-e", "on run argv", "-e", "display notification (item 2 of argv) with title (item 1 of argv)", "-e", "end run", "--", title, body], args);
+        // Only the fixed script lines follow -e; the user's text sits after "--" and is never part of the script.
+        for (var i = 0; i < args.Length; i++)
+            if (args[i] == "-e") Assert.DoesNotContain("rm -rf", args[i + 1]);
+    }
+
+    [Fact]
+    public void TerminalNotifierClickActivatesTheAppByItsBundleId()
+    {
+        var args = Notifier.MacTerminalNotifierArgs("T", "B");
+
+        Assert.Equal(["-title", "T", "-message", "B", "-group", Notifier.MacBundleId, "-activate", Notifier.MacBundleId], args);
+    }
+
+    [Fact]
+    public void TheNotificationBundleIdIsTheOneInInfoPlist()
+    {
+        var plist = XDocument.Load(Path.Combine(RepoRoot(), "tools", "macos", "Info.plist"), LoadOptions.None);
+        var keys = plist.Root!.Element("dict")!.Elements().ToList();
+        var id = (string)keys[keys.FindIndex(e => e.Name == "key" && e.Value == "CFBundleIdentifier") + 1];
+
+        Assert.Equal(id, Notifier.MacBundleId);
+    }
+
+    [Fact]
+    public void MacToolsAreAlsoLookedUpWhereAGuiAppsMinimalPathLacksThem()
+    {
+        Assert.Equal(["/a", "/b", "/usr/bin", "/opt/homebrew/bin", "/usr/local/bin"], Notifier.MacToolDirs("/a::/b:/usr/bin"));
+        Assert.Equal(["/usr/bin", "/opt/homebrew/bin", "/usr/local/bin"], Notifier.MacToolDirs(null));
+    }
+
+    [Theory]
+    [InlineData(100, "1")]
+    [InlineData(50, "0.5")]
+    [InlineData(35, "0.35")]
+    [InlineData(1, "0.01")]
+    [InlineData(250, "1")]
+    [InlineData(-5, "0")]
+    public void AfplayTakesTheVolumeAsAGainWithAnInvariantDecimalPoint(int volume, string gain)
+    {
+        var language = System.Globalization.CultureInfo.CurrentCulture;
+        System.Globalization.CultureInfo.CurrentCulture = new System.Globalization.CultureInfo("sv-SE");
+        try { Assert.Equal(["-v", gain, "/tmp/x.wav"], SystemSoundPlayer.MacPlayArgs("/tmp/x.wav", volume)); }
+        finally { System.Globalization.CultureInfo.CurrentCulture = language; }
+    }
 }
 
 /// <summary>A test of real macOS behaviour (#634): skipped elsewhere with the reason; macos-tests.yml runs it.</summary>

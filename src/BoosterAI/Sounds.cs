@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.Runtime.InteropServices;
 
 namespace BoosterAI;
@@ -84,7 +85,7 @@ public sealed class NoSoundPlayer : ISoundPlayer
 
 /// <summary>
 /// The real player, no extra dependencies: winmm <c>PlaySound</c> from memory on Windows; <c>paplay</c> or <c>aplay</c> on Linux when
-/// on PATH (one short child process that is waited for); otherwise silent.
+/// on PATH and <c>afplay</c> on macOS (#637), one short child process that is waited for; otherwise silent.
 /// </summary>
 public sealed class SystemSoundPlayer : ISoundPlayer
 {
@@ -105,6 +106,7 @@ public sealed class SystemSoundPlayer : ISoundPlayer
         try
         {
             if (OperatingSystem.IsWindows()) PlayWindows(effect, volume);
+            else if (OperatingSystem.IsMacOS()) PlayMac(effect, volume);
             else PlayLinux(effect, volume);
         }
         catch (Exception)
@@ -130,26 +132,45 @@ public sealed class SystemSoundPlayer : ISoundPlayer
         PlaySound(p, IntPtr.Zero, SndMemory | SndAsync | SndNoDefault);
     }
 
+    /// <summary>The afplay arguments (#637): <c>-v</c> takes a linear gain, 1 being the file's own volume.</summary>
+    public static string[] MacPlayArgs(string file, int volume) =>
+        ["-v", (SoundCatalog.ClampVolume(volume) / (double)SoundCatalog.MaxVolume).ToString("0.##", CultureInfo.InvariantCulture), file];
+
+    private void PlayMac(SoundEffect effect, int volume)
+    {
+        var tool = Notifier.MacTool("afplay");
+        if (tool is null) return;
+        StartPlayer(tool, MacPlayArgs(SoundFile(effect, SoundCatalog.MaxVolume), volume));
+    }
+
     private void PlayLinux(SoundEffect effect, int volume)
     {
         var tool = new[] { "paplay", "aplay" }.FirstOrDefault(Launcher.OnPath);
         if (tool is null) return;
-        string file;
+        // paplay scales with --volume; aplay has no such option, so its file holds the scaled data.
+        var file = SoundFile(effect, tool == "aplay" ? volume : SoundCatalog.MaxVolume);
+        StartPlayer(tool, tool == "aplay" ? ["-q", file] : ["--volume=" + (volume * 65536 / SoundCatalog.MaxVolume), file]);
+    }
+
+    /// <summary>The temp WAV of an effect at the given volume, written once and rewritten if the system cleaned it away.</summary>
+    private string SoundFile(SoundEffect effect, int scaled)
+    {
         lock (_files)
         {
-            // paplay scales with --volume; aplay has no such option, so its file holds the scaled data.
-            var scaled = tool == "aplay" ? volume : SoundCatalog.MaxVolume;
-            if (!_files.TryGetValue((effect, scaled), out file!) || !File.Exists(file))
+            if (!_files.TryGetValue((effect, scaled), out var file) || !File.Exists(file))
             {
                 file = Path.Combine(Path.GetTempPath(), $"boosterai-{Environment.UserName}-{scaled}-{SoundCatalog.FileName(effect)}");
                 File.WriteAllBytes(file, SoundCatalog.Scale(SoundCatalog.Bytes(effect), scaled));
                 _files[(effect, scaled)] = file;
             }
+            return file;
         }
+    }
+
+    private static void StartPlayer(string tool, IEnumerable<string> args)
+    {
         var psi = new ProcessStartInfo(tool) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardError = true, RedirectStandardOutput = true };
-        if (tool == "aplay") psi.ArgumentList.Add("-q");
-        else psi.ArgumentList.Add("--volume=" + (volume * 65536 / SoundCatalog.MaxVolume));
-        psi.ArgumentList.Add(file);
+        foreach (var a in args) psi.ArgumentList.Add(a);
         var proc = Process.Start(psi);
         if (proc is null) return;
         // Reap the short process so none is left behind.
