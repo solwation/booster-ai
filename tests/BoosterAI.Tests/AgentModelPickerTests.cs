@@ -227,6 +227,17 @@ public sealed class AgentModelPickerTests : IDisposable
         Assert.Null(tab.SwitchPrompt); Assert.Null(tab.SwitchedFrom); Assert.Null(tab.PendingSwitch); Assert.Null(tab.AutoSwitch);
     });
 
+    // #650: the Restart all question counts its busy tabs in the singular for one.
+    [Fact]
+    public void RestartAllHeadingCountsOneAndSeveralTabs() => UiSession.Run(() =>
+    {
+        Loc.Use("sv"); using var vm = Create();
+        Assert.Equal("Starta om 1 flik som arbetar?", new ConfirmRestartWindow([vm.Tabs[0]]).Heading);
+        Assert.Equal("Starta om 2 flikar som arbetar?", new ConfirmRestartWindow(vm.Tabs.Take(2).ToList()).Heading);
+        Loc.Use("en");
+        Assert.Equal("Restart 1 busy tab?", new ConfirmRestartWindow([vm.Tabs[0]]).Heading);
+    });
+
     [Theory]
     [InlineData("sv")][InlineData("en")]
     public void ConfirmationAndNarrowPaneRemainReadable(string language) => UiSession.Run(() =>

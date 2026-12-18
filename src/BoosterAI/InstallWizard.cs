@@ -277,7 +277,7 @@ public sealed partial class InstallWizardViewModel : Observable, IProjectList
             // The agent the new projects start with: the chosen one, or the default when the settings step was skipped.
             var agent = _settingsSkipped ? LlmChoices.First(c => c.Id == Catalog.DefaultLlm) : _llm;
             lines.Add(new(added > 0
-                ? Loc.Format("setup.install.projects", added, agent.Label)
+                ? Loc.FormatCount("setup.install.projects", added, agent.Label)
                 : Loc.Get("setup.install.noProjects")));
             if (_detected)
             {

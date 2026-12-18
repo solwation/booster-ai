@@ -88,9 +88,12 @@ public static class Loc
         return Language == "sv" ? text.Replace('.', ',') : text;
     }
 
-    /// <summary>Formats a counted noun: uses key + ".one" when count is 1, otherwise key + ".other"; {0} is the count.</summary>
-    public static string FormatCount(string key, int count) =>
-        Format(key + (count == 1 ? ".one" : ".other"), count);
+    /// <summary>
+    /// Formats a counted noun: uses key + ".one" when count is 1, otherwise key + ".other"; {0} is the count and
+    /// any further arguments are {1}, {2} ...
+    /// </summary>
+    public static string FormatCount(string key, int count, params object[] args) =>
+        Format(key + (count == 1 ? ".one" : ".other"), [count, .. args]);
 
     /// <summary>All keys of a language, for the completeness tests.</summary>
     public static IReadOnlyDictionary<string, string> Table(string language) => Load(language);
