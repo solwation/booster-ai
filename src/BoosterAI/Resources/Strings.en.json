@@ -1967,7 +1967,7 @@
   "voice.rewrite.quota": "The selected account has reached its quota limit. Switch account or Agent under Settings → AI assistance, or try again later. Your original text is preserved.",
   "settings.tab.assistant": "AI assistance",
   "assistant.title": "AI assistance",
-  "assistant.intro": "Choose once which Agent, Model and account help BoosterAI. The assistant runs separately from the tabs' conversations, without tools or sessions. Claude and Codex are supported.",
+  "assistant.intro": "Choose once which Agent, account, Model and effort level help BoosterAI. The assistant runs separately from the tabs' conversations, without tools or sessions. Claude and Codex are supported.",
   "assistant.choice": "Agent, account and Model",
   "assistant.privacy": "What the assistant works on is sent to the Agent's service and counts against the selected account's quota.",
   "assistant.functions": "Functions",

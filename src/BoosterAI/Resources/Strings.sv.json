@@ -1967,7 +1967,7 @@
   "voice.rewrite.quota": "Det valda kontot har slut på kvot. Byt konto eller Agent under Inställningar → AI-assistans, eller försök igen senare. Originaltexten finns kvar.",
   "settings.tab.assistant": "AI-assistans",
   "assistant.title": "AI-assistans",
-  "assistant.intro": "Välj en gång vilken Agent, Modell och vilket konto som hjälper BoosterAI. Assistenten körs separat från flikarnas konversationer, utan verktyg och utan sessioner. Claude och Codex stöds.",
+  "assistant.intro": "Välj en gång vilken Agent, vilket konto, vilken Modell och vilken ansträngningsnivå som hjälper BoosterAI. Assistenten körs separat från flikarnas konversationer, utan verktyg och utan sessioner. Claude och Codex stöds.",
   "assistant.choice": "Agent, konto och Modell",
   "assistant.privacy": "Det som assistenten ska arbeta med skickas till Agentens tjänst och räknas mot det valda kontots kvot.",
   "assistant.functions": "Funktioner",
