@@ -988,7 +988,30 @@
   <!-- #616: the pane drag handle sits in the pane header, and a dragged pane's drop target is framed in the focus colour. -->
   <Style Selector="Border.grip.pane-grip">
     <Setter Property="Height" Value="24" />
-    <Setter Property="Width" Value="20" />
+    <Setter Property="Width" Value="22" />
+  </Style>
+  <!-- #649: the pane handle's fill carries the tab colour (bound in TerminalPaneView), 1 px inside the focus ring so the ring stays
+       visible on any colour. On a colour the dots are white or dark by contrast (Converters.WantsLightGripDots), slightly softened at
+       rest; hover shows them fully and a faint ring, and keyboard focus keeps its link-coloured ring. -->
+  <Style Selector="Border.grip.pane-grip Border.grip-fill">
+    <Setter Property="Margin" Value="1" />
+    <Setter Property="CornerRadius" Value="{StaticResource RadiusSmall}" />
+  </Style>
+  <Style Selector="Border.grip.pane-grip.colored Path">
+    <Setter Property="Stroke" Value="{DynamicResource GripDotDarkBrush}" />
+    <Setter Property="Opacity" Value="0.8" />
+  </Style>
+  <Style Selector="Border.grip.pane-grip.colored.light-dots Path">
+    <Setter Property="Stroke" Value="{DynamicResource GripDotLightBrush}" />
+  </Style>
+  <Style Selector="Border.grip.pane-grip.colored:pointerover Path, Border.grip.pane-grip.colored:focus-visible Path">
+    <Setter Property="Opacity" Value="1" />
+  </Style>
+  <Style Selector="Border.grip.pane-grip.colored:pointerover">
+    <Setter Property="BorderBrush" Value="{DynamicResource FaintBrush}" />
+  </Style>
+  <Style Selector="Border.grip.pane-grip.colored:focus-visible">
+    <Setter Property="BorderBrush" Value="{DynamicResource LinkBrush}" />
   </Style>
   <Style Selector="Border.pane-drag-shade">
     <Setter Property="Background" Value="{DynamicResource BackgroundBrush}" />

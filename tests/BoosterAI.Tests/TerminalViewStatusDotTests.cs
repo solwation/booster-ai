@@ -194,7 +194,8 @@ public sealed class TerminalViewStatusDotTests : IDisposable
                         return new Rect(p, c.Bounds.Size);
                     }
                     var dot = At("StatusDotHost");
-                    var stripe = At("TitleColor");
+                    // #649: in multi-pane layouts the drag handle carries the tab colour in place of the stripe.
+                    var stripe = At(header.FindControl<Control>("TitleColor")!.IsVisible ? "TitleColor" : "PaneGrip");
                     var agent = At("AgentButton");
                     var context = At("MoreButton");
                     if (dot.Width < 16 || dot.Height < 16) problems.Add($"{layout}: dot clipped to {dot.Size}");

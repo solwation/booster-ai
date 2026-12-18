@@ -21,6 +21,11 @@
     <Color x:Key="SystemAccentColorLight2">#9093F7</Color>
     <Color x:Key="SystemAccentColorLight3">#ABAEFA</Color>
 
+    <!-- #649: the dots on a pane drag handle filled with the tab colour. Tab colours are the same in both themes, so these are too;
+         Converters.WantsLightGripDots picks the one with more contrast against the colour. -->
+    <SolidColorBrush x:Key="GripDotLightBrush" Color="#FFFFFF" />
+    <SolidColorBrush x:Key="GripDotDarkBrush" Color="#1C1D24" />
+
     <!-- Design tokens for both themes (Avalonia's Fluent has no WinUI text-fill brushes). Status and error
          colours live only here: text tokens reach 4.5:1 on BackgroundBrush and SurfaceBrush, *Dot tokens are for
          status dots. BorderBrush is for decorative edges only; field edges use FieldBorderBrush (>= 3:1). -->

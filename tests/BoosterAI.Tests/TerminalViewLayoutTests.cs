@@ -1900,7 +1900,8 @@ public sealed class TerminalViewLayoutTests : IDisposable
                 window.OpenTerminalView(vm.Tabs[0]);
                 Settle(window);
                 var view = window.TerminalViewControl;
-                var single = (view.PaneViews[0].GripControl.IsVisible, view.PaneViews[0].MoveMenuItem.IsVisible, view.BeginPaneDrag(0), window.SwapPanes(0, 1));
+                var single = (view.PaneViews[0].GripControl.IsVisible, view.PaneViews[0].MoveMenuItem.IsVisible, view.BeginPaneDrag(0), window.SwapPanes(0, 1),
+                    view.PaneViews[0].TitleColorControl.IsVisible);
                 return single;
             }
             finally { window.Close(); }
@@ -1910,5 +1911,68 @@ public sealed class TerminalViewLayoutTests : IDisposable
         Assert.False(r.Item2);
         Assert.False(r.Item3);
         Assert.False(r.Item4);
+        // #649: without the handle the tab's colour stays as the stripe.
+        Assert.True(r.Item5);
+    }
+
+    [Fact]
+    public void InMultiPaneLayoutsTheHandleCarriesTheTabColourInsteadOfTheStripeAndKeepsHoverAndFocusRings()
+    {
+        // #649: a pane showing a tab fills its handle with the tab's colour (dots by contrast) and hides the stripe; an empty pane's
+        // handle stays plain; hover and keyboard focus still show their rings around the colour.
+        var session = FakeMirrors(("tab1", "atlas"), ("tab2", "boreal"), ("tab3", "cirrus"));
+        var r = UiSession.Run(() =>
+        {
+            Loc.Use("sv");
+            var vm = MakeSession(session, runningCount: 3, layout: TerminalLayout.Grid2x2Id, hidden: true);
+            var window = new MainWindow(vm) { Width = 1500, Height = 960 };
+            window.Show();
+            try
+            {
+                window.OpenTerminalView(vm.Tabs[0]);
+                Settle(window);
+                var view = window.TerminalViewControl;
+                static Avalonia.Media.Color? ColorOf(Avalonia.Media.IBrush? b) => (b as Avalonia.Media.ISolidColorBrush)?.Color;
+                var panes = view.PaneViews.Select(p => (
+                    tab: p.Model?.Tab,
+                    grip: p.GripControl.IsVisible,
+                    stripe: p.TitleColorControl.IsVisible,
+                    fill: ColorOf(p.GripFillControl.Background),
+                    colored: p.GripControl.Classes.Contains("colored"),
+                    light: p.GripControl.Classes.Contains("light-dots"))).ToArray();
+                var expected = panes.Select(p => p.tab is null ? (Avalonia.Media.Color?)null : ColorOf(p.tab.GroupColorBrush)).ToArray();
+                Avalonia.Media.Color Res(string key) =>
+                    ((Avalonia.Media.ISolidColorBrush)Application.Current!.FindResource(window.ActualThemeVariant, key)!).Color;
+                var grip = view.PaneViews[1].GripControl;
+                var rest = ColorOf(grip.BorderBrush);
+                window.MouseMove(grip.TranslatePoint(new(grip.Bounds.Width / 2, grip.Bounds.Height / 2), window)!.Value);
+                Settle(window);
+                var hover = ColorOf(grip.BorderBrush);
+                window.MouseMove(new(5, 5));
+                grip.Focus(NavigationMethod.Tab);
+                Settle(window);
+                var focus = ColorOf(grip.BorderBrush);
+                return (panes, expected, rest, hover, focus, faint: Res("FaintBrush"), link: Res("LinkBrush"));
+            }
+            finally { window.Close(); }
+        });
+
+        Assert.Equal(4, r.panes.Length);
+        Assert.All(r.panes, p => Assert.True(p.grip));
+        Assert.All(r.panes, p => Assert.False(p.stripe));
+        var shown = r.panes.Select((p, i) => (p, i)).Where(x => x.p.tab is not null).ToArray();
+        Assert.Equal(3, shown.Length);
+        foreach (var (p, i) in shown)
+        {
+            Assert.True(p.colored);
+            Assert.Equal(r.expected[i], p.fill);
+            Assert.Equal(Converters.WantsLightGripDots(r.expected[i]!.Value), p.light);
+        }
+        var empty = r.panes.Single(p => p.tab is null);
+        Assert.False(empty.colored);
+        Assert.Equal((byte)0, empty.fill?.A ?? 0);
+        Assert.Equal((byte)0, r.rest?.A);
+        Assert.Equal(r.faint, r.hover);
+        Assert.Equal(r.link, r.focus);
     }
 }

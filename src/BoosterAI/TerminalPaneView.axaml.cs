@@ -132,8 +132,14 @@ public partial class TerminalPaneView : UserControl
         {
             PaneGrip.IsVisible = value;
             MoveItem.IsVisible = value;
+            UpdateTitleColor();
         }
     }
+
+    /// <summary>#649: the colour stripe shows for a tab only without the drag handle, which then carries the tab's colour itself.</summary>
+    internal static bool ShowsColorStripe(bool hasTab, bool gripShown) => hasTab && !gripShown;
+
+    private void UpdateTitleColor() => TitleColor.IsVisible = ShowsColorStripe(_model?.Tab is not null, PaneGrip.IsVisible);
 
     /// <summary>#616: this pane is being dragged (dimmed).</summary>
     internal bool IsDragSource
@@ -155,6 +161,8 @@ public partial class TerminalPaneView : UserControl
 
     internal bool IsDropTargetShown => DropOverlay.IsVisible;
     internal Border GripControl => PaneGrip;
+    internal Border GripFillControl => GripFill;
+    internal Border TitleColorControl => TitleColor;
     internal MenuItem MoveMenuItem => MoveItem;
 
     private void OnGripPressed(object? sender, PointerPressedEventArgs e)
@@ -196,7 +204,7 @@ public partial class TerminalPaneView : UserControl
         Canvas.Model = model;
         _sized = default;
         var hasModel = model is not null;
-        TitleColor.IsVisible = model?.Tab is not null;
+        UpdateTitleColor();
         AgentButton.IsVisible = model?.Tab is not null;
         // #532: a shell pane in a multi-pane layout has the ⋮ menu too, with Maximera only.
         var hasTab = model?.Tab is not null;
