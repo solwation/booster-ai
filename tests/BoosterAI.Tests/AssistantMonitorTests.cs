@@ -242,13 +242,14 @@ public sealed class AssistantMonitorTests : IDisposable
         }
     }
 
-    private (MainViewModel Vm, FakeAssistant Assistant) Setup(bool monitor = true, bool notifications = true, AgentAccount? account = null, int minutes = 10)
+    private (MainViewModel Vm, FakeAssistant Assistant) Setup(bool monitor = true, bool notifications = true, AgentAccount? account = null, int minutes = 10, int tabs = 2)
     {
         var vm = new MainViewModel(new AppConfig
         {
             Notifications = notifications, AssistantMonitor = monitor, AssistantMonitorMinutes = minutes, AssistantAgent = "codex", CheckForUpdates = false,
             Accounts = account is null ? [] : [account], AssistantAccount = account?.Id ?? "",
-            Tabs = [new() { Name = "Atlas", Directory = "/srv/atlas", Llm = "claude" }, new() { Name = "Boreal", Directory = "/srv/boreal", Llm = "codex" }],
+            Tabs = [new() { Name = "Atlas", Directory = "/srv/atlas", Llm = "claude" }, new() { Name = "Boreal", Directory = "/srv/boreal", Llm = "codex" },
+                .. Enumerable.Range(3, Math.Max(0, tabs - 2)).Select(i => new TabConfig { Name = "Tab" + i, Directory = "/srv/tab" + i, Llm = "claude" })],
         });
         var assistant = new FakeAssistant();
         vm.MonitorAssistant = assistant;
@@ -394,6 +395,97 @@ public sealed class AssistantMonitorTests : IDisposable
         vm.MonitorEvent();
         await TickAsync(vm, 2);
         Assert.Equal(3, _notified.Count);
+    }
+
+    /// <summary>
+    /// #675: a run takes minutes. A tab restarted (a new session or track, or an in-place restart's new cli-start) or whose CLI ended
+    /// while the assistant was asked is not the tab the answer describes: no marker and no notification, and its old marker goes.
+    /// </summary>
+    [Theory]
+    [InlineData("session")]
+    [InlineData("track")]
+    [InlineData("cli-start")]
+    [InlineData("exit")]
+    [InlineData("exit-error")]
+    public async Task ATabRestartedOrEndedDuringTheRunIsNotFlagged(string change)
+    {
+        var (vm, assistant) = Setup();
+        var (atlas, boreal) = (vm.Tabs[0], vm.Tabs[1]);
+        foreach (var tab in vm.Tabs) tab.RefreshInputState(TabLog.Parse("100 start pid=100 starttime=2\n1000 cli-start\n"), null);
+        assistant.Answer = (_, _) => Task.FromResult("{\"summary\": \"S\", \"flags\": [{\"tab\": 1, \"kind\": \"problem\", \"reason\": \"Fel.\"}]}");
+        vm.MonitorEvent();
+        await TickAsync(vm);
+        Assert.True(atlas.HasMonitorFlag);
+        Assert.Single(_notified);
+
+        var asked = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var gate = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        assistant.Answer = (_, _) => { asked.TrySetResult(); return gate.Task; };
+        vm.MonitorEvent();
+        _now = _now.AddMinutes(2);
+        vm.MonitorTick();
+        var run = vm.MonitorRun;
+        await asked.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        switch (change)
+        {
+            case "session":
+                // A relaunch in a new session: its track may well get the same id as before.
+                var session = new TabSession(Path.Combine(_root, "sessions2"), DateTime.Now);
+                atlas.Session = session;
+                atlas.Track = session.NewTrack(statusChannel: true);
+                break;
+            case "track": atlas.Track = atlas.Session!.NewTrack(statusChannel: true); break;
+            case "cli-start": atlas.RefreshInputState(TabLog.Parse("100 start pid=100 starttime=2\n1000 cli-start\n2000 cli-start\n"), null); break;
+            case "exit": atlas.SetState(TabState.CliExited, 0); break;
+            case "exit-error": atlas.SetState(TabState.CliExited, 1); break;
+        }
+        gate.SetResult("{\"summary\": \"Två frågor.\", \"flags\": [{\"tab\": 1, \"kind\": \"question\", \"reason\": \"Väntar på svar.\"}, {\"tab\": 2, \"kind\": \"question\", \"reason\": \"Vilken gren?\"}]}");
+        await run;
+        Assert.Equal("Två frågor.", vm.MonitorSummary);
+        Assert.False(atlas.HasMonitorFlag);
+        Assert.True(boreal.HasMonitorFlag);
+        Assert.Equal(2, _notified.Count);
+        Assert.Equal(("Boreal behöver ditt svar", "Vilken gren?"), _notified[^1]);
+        Assert.DoesNotContain(_notified, n => n.Title.Contains("Atlas") && n.Body == "Väntar på svar.");
+    }
+
+    [Fact]
+    public async Task AnUnchangedTabIsStillFlaggedAfterARunThatTookMinutes()
+    {
+        var (vm, assistant) = Setup();
+        foreach (var tab in vm.Tabs) tab.RefreshInputState(TabLog.Parse("100 start pid=100 starttime=2\n1000 cli-start\n"), null);
+        var asked = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var gate = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        assistant.Answer = (_, _) => { asked.TrySetResult(); return gate.Task; };
+        vm.MonitorEvent();
+        vm.MonitorTick();
+        var run = vm.MonitorRun;
+        await asked.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        // The poll goes on meanwhile: the same CLI's log, read again, and its activity changing are not a restart.
+        vm.Tabs[0].RefreshInputState(TabLog.Parse("100 start pid=100 starttime=2\n1000 cli-start\n1500 idle\n"), null);
+        vm.Tabs[0].SetState(TabState.Running, null, activity: Activity.Idle);
+        _now = _now.AddMinutes(3);
+        gate.SetResult("{\"summary\": \"S\", \"flags\": [{\"tab\": 1, \"kind\": \"question\", \"reason\": \"Väntar på svar.\"}]}");
+        await run;
+        Assert.True(vm.Tabs[0].HasMonitorFlag);
+        Assert.Equal([("Atlas behöver ditt svar", "Väntar på svar.")], _notified);
+    }
+
+    /// <summary>#675: the context describes at most MaxTabs tabs; a flag on a later tab number is ignored, not put on a tab never described.</summary>
+    [Fact]
+    public async Task AFlagOnATabBeyondTheContextIsIgnored()
+    {
+        var (vm, assistant) = Setup(tabs: MonitorContext.MaxTabs + 2);
+        assistant.Answer = (_, _) => Task.FromResult("{\"summary\": \"S\", \"flags\": [{\"tab\": " + MonitorContext.MaxTabs + ", \"kind\": \"problem\", \"reason\": \"Fel.\"}, "
+            + "{\"tab\": " + (MonitorContext.MaxTabs + 1) + ", \"kind\": \"problem\", \"reason\": \"Fel.\"}, {\"tab\": " + (MonitorContext.MaxTabs + 2) + ", \"kind\": \"question\", \"reason\": \"Svar?\"}]}");
+        vm.MonitorEvent();
+        await TickAsync(vm);
+        var input = Assert.Single(assistant.Requests).Input;
+        Assert.Contains("### Tab " + MonitorContext.MaxTabs + "\n", input);
+        Assert.DoesNotContain("### Tab " + (MonitorContext.MaxTabs + 1) + "\n", input);
+        Assert.True(vm.Tabs[MonitorContext.MaxTabs - 1].HasMonitorFlag);
+        Assert.Equal([MonitorContext.MaxTabs - 1], vm.Tabs.Select((t, i) => (t, i)).Where(x => x.t.HasMonitorFlag).Select(x => x.i));
+        Assert.Single(_notified);
     }
 
     [Fact]

@@ -148,8 +148,8 @@ public sealed partial class MainViewModel
     private void StartMonitorRun(IReadOnlyList<TabViewModel> tabs, DateTimeOffset now)
     {
         var channelOn = _cfg.TabStatusChannel;
-        var snapshot = tabs.Select((row, i) => (Row: row, Session: row.Session!, Id: row.TrackId!, Tab: new MonitorTab(i + 1,
-            row.Parent is { } parent ? $"{parent.Name.Trim()} › {row.Name.Trim()}" : row.Name.Trim(), row.Directory,
+        var snapshot = tabs.Select((row, i) => (Row: row, Session: row.Session!, Id: row.TrackId!, CliStart: row.CliStartAt, Running: row.IsRunning,
+            Tab: new MonitorTab(i + 1, row.Parent is { } parent ? $"{parent.Name.Trim()} › {row.Name.Trim()}" : row.Name.Trim(), row.Directory,
             row.LaunchedAs?.Llm ?? row.Llm, row.LaunchedAs?.Model ?? row.Model, MonitorState(row),
             channelOn ? row.Channel : TabChannelState.Empty))).ToList();
         var instruction = MonitorContext.Instruction(Loc.Language == "sv" ? "Swedish" : "English");
@@ -177,7 +177,8 @@ public sealed partial class MainViewModel
                     return (s.Tab, lines);
                 }).ToList(), VoiceContext.KnownSecrets()), cancel.Token);
                 var text = await assistant.AskAsync(request with { Input = input }, cancel.Token);
-                answer = MonitorAnswer.Parse(text, snapshot.Count);
+                // Only the tabs the context described can be flagged: it holds at most MaxTabs of them (#675).
+                answer = MonitorAnswer.Parse(text, Math.Min(snapshot.Count, MonitorContext.MaxTabs));
                 if (answer is null) error = "answer";
             }
             catch (AssistantException e) { error = AssistantService.Codes.Contains(e.Code) ? e.Code : "failed"; }
@@ -191,7 +192,14 @@ public sealed partial class MainViewModel
             if (!_cfg.AssistantMonitor || _disposed) return;
             _monitorLastRun = Clock();
             _monitorError = error;
-            if (answer is not null) ApplyMonitorAnswer(answer, snapshot.Select(s => s.Row).ToList());
+            if (answer is not null)
+            {
+                // A tab whose session, track or CLI changed during the run (restarted, ended, closing) is not the one described (#675):
+                // it gets no flag or notification, and a flag left from an earlier run goes.
+                var monitored = MonitoredTabs();
+                ApplyMonitorAnswer(answer, snapshot.Select(s => ReferenceEquals(s.Row.Session, s.Session) && s.Row.TrackId == s.Id
+                    && s.Row.CliStartAt == s.CliStart && s.Row.IsRunning == s.Running && monitored.Contains(s.Row) ? s.Row : null).ToList());
+            }
             RaiseMonitor();
         }
     }
@@ -211,8 +219,9 @@ public sealed partial class MainViewModel
     /// <summary>
     /// Shows a run's answer: the summary, and a marker on each flagged tab of the run. A tab flagged as in the previous run (the same
     /// kind) keeps its marker without a new notification; a new or changed flag notifies once, through the usual settings.
+    /// A null row is a tab of the run that is no longer the one described (#675): it is skipped, and so loses any marker.
     /// </summary>
-    internal void ApplyMonitorAnswer(MonitorAnswer answer, IReadOnlyList<TabViewModel> rows)
+    internal void ApplyMonitorAnswer(MonitorAnswer answer, IReadOnlyList<TabViewModel?> rows)
     {
         _monitorSummary = answer.Summary;
         _monitorSummaryAt = Clock();
@@ -220,7 +229,7 @@ public sealed partial class MainViewModel
         for (var i = 0; i < rows.Count; i++)
         {
             var row = rows[i];
-            if (!Tabs.Contains(row)) continue;
+            if (row is null || !Tabs.Contains(row)) continue;
             var flag = answer.Flags.FirstOrDefault(f => f.Tab == i + 1);
             var before = row.MonitorFlag;
             row.SetMonitorFlag(flag);
