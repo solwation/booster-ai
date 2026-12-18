@@ -1,30 +1,36 @@
-version: 0.115.0
-previous: v0.114.2
-sv: Självuppdatering och röstinmatning på macOS, klart-ljud via statuskanalen och stopp för dolda animeringar.
-en: Self-update and voice input on macOS, finished sound on channel done and no hidden progress animations.
-feature: 634
-title.sv: Självuppdatering på macOS
-title.en: Self-update on macOS
-howto.sv: På macOS laddar BoosterAI ner osx-zip-paketet från senaste releasen, rensar karantänflaggan, byter ut BoosterAI.app och startar om sig själv.
-howto.en: On macOS, BoosterAI downloads the release osx zip, clears the quarantine flag, swaps BoosterAI.app and restarts itself.
-docs: DETAILS.md#updates
-feature: 636
-title.sv: Röstinmatning på macOS (CoreAudio)
-title.en: Voice input on macOS (CoreAudio)
-howto.sv: På Apple Silicon-Mac spelar röstinmatningen in mikrofonljud via CoreAudio och frågar om mikrofontillstånd direkt i appen.
-howto.en: On Apple Silicon Macs, voice input records from the microphone through CoreAudio and requests microphone permission directly in the app.
-docs: DETAILS.md#voice-prompts
-topic: voice-prompts
-feature: 639
-title.sv: Klart-ljud även via statuskanalen
-title.en: Finished sound on status-channel done
-howto.sv: När en agent rapporterar klart via statuskanalen spelas nu samma klarsignal under Ljudeffekter som vid ledig-fallback, även om Aviseringar är avstängt.
-howto.en: When an agent reports done through the status channel, the finished sound under Sound effects now plays just like the idle fallback, even with Notifications off.
-docs: DETAILS.md#notification-when-a-tab-is-done-620
+version: 0.116.0
+previous: v0.115.0
+sv: Inbäddad terminal, aviseringar och egen installationsflik för macOS, Ctrl+Alt+PgUp/PgDn i rutor och fäst fönster sparas.
+en: Embedded terminal, notifications and an install tab for macOS, Ctrl+Alt+PgUp/PgDn for panes and a remembered snapped window.
+feature: 635
+title.sv: Inbäddad terminal på macOS
+title.en: Embedded terminal on macOS
+howto.sv: På macOS körs flikarna dolda i BoosterAI:s inbäddade terminal när python3 finns (Command Line Tools). Utan python3, eller med Öppna flikarna i Terminal-fönster, öppnas de i Terminal.
+howto.en: On macOS, tabs run hidden in BoosterAI's embedded terminal when python3 is available (Command Line Tools). Without it, or with Open the tabs in Terminal windows, they open in Terminal.
+image: releases/0.116.0/macos.png
+docs: DEVELOPMENT.md#macos-preview-unsigned
+feature: 637
+title.sv: Aviseringar och ljud på macOS
+title.en: Notifications and sounds on macOS
+howto.sv: Klar-aviseringar visas som macOS-banderoller utan att ta fokus, och ljudeffekterna spelas upp. Med terminal-notifier installerat tar ett klick fram BoosterAI.
+howto.en: Done notifications show as macOS banners without taking focus, and sound effects play. With terminal-notifier installed, a click brings BoosterAI forward.
+docs: DEVELOPMENT.md#macos-preview-unsigned
 topic: status-channel
-feature: 640
-title.sv: Stopp för dolda förloppsindikatorer och 60 fps-spinner
-title.en: Stop hidden progress bars and 60 fps spinner
-howto.sv: Förloppsindikatorerna i systemuppdateringen och dolda vyer slutar animera när de inte syns, och röstfönstrets snurra följer samma lugna takt som övriga snurror.
-howto.en: Progress bars in system updates and hidden views stop animating when out of sight, and the voice window spinner follows the same calm pace as other spinners.
-docs: DETAILS.md#cpu-activity
+feature: 638
+title.sv: macOS-flik på webbplatsen
+title.en: macOS tab on the website
+howto.sv: Webbplatsens installationsdel har en egen macOS-flik med nedladdning för Apple Silicon och Intel och en skärmbild från macOS.
+howto.en: The website's install section has its own macOS tab with downloads for Apple Silicon and Intel and a screenshot from macOS.
+docs: DETAILS.md#how-it-works-per-platform
+feature: 644
+title.sv: Ctrl+Alt+PgUp/PgDn byter vad rutan visar
+title.en: Ctrl+Alt+PgUp/PgDn changes what a pane shows
+howto.sv: I terminalvyn byter Ctrl+Alt+PgDn och Ctrl+Alt+PgUp innehåll i den fokuserade rutan, även på Ubuntu där GNOME tar Ctrl+Alt+pilarna.
+howto.en: In the terminal view, Ctrl+Alt+PgDn and Ctrl+Alt+PgUp change what the focused pane shows, also on Ubuntu where GNOME takes Ctrl+Alt+arrows.
+docs: DETAILS.md#terminal-view-in-boosterai
+feature: 643
+title.sv: Fäst fönster sparas
+title.en: Snapped window is remembered
+howto.sv: Fäster du BoosterAI mot en skärmkant eller ett hörn i Windows öppnas fönstret där igen efter omstart, och drar du loss det får det tillbaka sin tidigare storlek.
+howto.en: Snap BoosterAI to a screen edge or corner on Windows and it opens there again after a restart; drag it loose and it returns to its earlier size.
+docs: DETAILS.md#boosterai-window-size

@@ -1,6 +1,95 @@
 {
   "releases": [
     {
+      "version": "0.116.0",
+      "date": "2026-12-18",
+      "previous": "0.115.0",
+      "summary": {
+        "sv": "Inbäddad terminal, aviseringar och egen installationsflik för macOS, Ctrl+Alt+PgUp/PgDn i rutor och fäst fönster sparas.",
+        "en": "Embedded terminal, notifications and an install tab for macOS, Ctrl+Alt+PgUp/PgDn for panes and a remembered snapped window."
+      },
+      "features": [
+        {
+          "issue": 635,
+          "title": {
+            "sv": "Inbäddad terminal på macOS",
+            "en": "Embedded terminal on macOS"
+          },
+          "howto": {
+            "sv": "På macOS körs flikarna dolda i BoosterAI:s inbäddade terminal när python3 finns (Command Line Tools). Utan python3, eller med Öppna flikarna i Terminal-fönster, öppnas de i Terminal.",
+            "en": "On macOS, tabs run hidden in BoosterAI's embedded terminal when python3 is available (Command Line Tools). Without it, or with Open the tabs in Terminal windows, they open in Terminal."
+          },
+          "docs": "DEVELOPMENT.md#macos-preview-unsigned",
+          "image": {
+            "sv": "releases/0.116.0/macos.png",
+            "en": "releases/0.116.0/macos.png"
+          }
+        },
+        {
+          "issue": 637,
+          "title": {
+            "sv": "Aviseringar och ljud på macOS",
+            "en": "Notifications and sounds on macOS"
+          },
+          "howto": {
+            "sv": "Klar-aviseringar visas som macOS-banderoller utan att ta fokus, och ljudeffekterna spelas upp. Med terminal-notifier installerat tar ett klick fram BoosterAI.",
+            "en": "Done notifications show as macOS banners without taking focus, and sound effects play. With terminal-notifier installed, a click brings BoosterAI forward."
+          },
+          "docs": "DEVELOPMENT.md#macos-preview-unsigned",
+          "topic": "status-channel"
+        },
+        {
+          "issue": 638,
+          "title": {
+            "sv": "macOS-flik på webbplatsen",
+            "en": "macOS tab on the website"
+          },
+          "howto": {
+            "sv": "Webbplatsens installationsdel har en egen macOS-flik med nedladdning för Apple Silicon och Intel och en skärmbild från macOS.",
+            "en": "The website's install section has its own macOS tab with downloads for Apple Silicon and Intel and a screenshot from macOS."
+          },
+          "docs": "DETAILS.md#how-it-works-per-platform"
+        },
+        {
+          "issue": 644,
+          "title": {
+            "sv": "Ctrl+Alt+PgUp/PgDn byter vad rutan visar",
+            "en": "Ctrl+Alt+PgUp/PgDn changes what a pane shows"
+          },
+          "howto": {
+            "sv": "I terminalvyn byter Ctrl+Alt+PgDn och Ctrl+Alt+PgUp innehåll i den fokuserade rutan, även på Ubuntu där GNOME tar Ctrl+Alt+pilarna.",
+            "en": "In the terminal view, Ctrl+Alt+PgDn and Ctrl+Alt+PgUp change what the focused pane shows, also on Ubuntu where GNOME takes Ctrl+Alt+arrows."
+          },
+          "docs": "DETAILS.md#terminal-view-in-boosterai"
+        },
+        {
+          "issue": 643,
+          "title": {
+            "sv": "Fäst fönster sparas",
+            "en": "Snapped window is remembered"
+          },
+          "howto": {
+            "sv": "Fäster du BoosterAI mot en skärmkant eller ett hörn i Windows öppnas fönstret där igen efter omstart, och drar du loss det får det tillbaka sin tidigare storlek.",
+            "en": "Snap BoosterAI to a screen edge or corner on Windows and it opens there again after a restart; drag it loose and it returns to its earlier size."
+          },
+          "docs": "DETAILS.md#boosterai-window-size"
+        }
+      ],
+      "changes": [
+        "Add macOS to DETAILS.md's per-platform table (#645)",
+        "Restore the main window's Windows Snap state across restarts (#643)",
+        "Add Ctrl+Alt+PageUp/PageDown as a second key for changing what a pane shows (#644)",
+        "Make the cancelled-preview test wait for the worker to receive the job before cancelling (#642)",
+        "Read the live test host's start time in the libproc check (#635)",
+        "Load proc_pidinfo from libSystem on macOS (#635)",
+        "Describe the macOS embedded terminal in README, site and PlatformSupport (#635)",
+        "Check StopForegroundScript through bs_pstat (#635)",
+        "macOS: hidden tabs and the embedded terminal through the PTY host (#635)",
+        "macOS: notifications through osascript/terminal-notifier and sounds through afplay (#637)",
+        "Add a macOS install tab and a macOS CI screenshot to the site and README (#638)"
+      ]
+    },
+    {
       "version": "0.115.0",
       "date": "2026-12-18",
       "previous": "0.114.2",
