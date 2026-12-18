@@ -428,6 +428,7 @@ public sealed partial class MainViewModel
         {
             var q = question.Question;
             if (q.At < ChannelNotifyAfter || !_channelNotified.Add($"{key}/q/{q.Id}/{q.At}")) continue;
+            MonitorEvent();
             _latestQuestionTab = row;
             QuestionNotified();
             // A question needs the user, so like its notification the sound ignores window visibility (#325, #564).
@@ -437,6 +438,7 @@ public sealed partial class MainViewModel
         }
         if (state.Status is { State: AgentState.Done or AgentState.Blocked } s && s.At >= ChannelNotifyAfter && _channelNotified.Add($"{key}/s/{s.At}"))
         {
+            MonitorEvent();
             var question = row.OwnQuestions.FirstOrDefault();
             if (question is not null) { _latestQuestionTab = row; QuestionNotified(); }
             var isDone = s.State == AgentState.Done;

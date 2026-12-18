@@ -19,6 +19,9 @@
           <Path Data="{StaticResource BackIcon}" Width="16" Height="16" Stretch="None" StrokeThickness="1.5"
                 StrokeLineCap="Round" StrokeJoin="Round" Stroke="{DynamicResource TextBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
         </Button>
+        <!-- #666: AI monitoring's summary on one line after Back (MainWindow binds it to the MainViewModel); hidden while off. -->
+        <local:MonitorSummaryView x:Name="MonitorLine" Grid.Column="1" Compact="True" HorizontalAlignment="Left" VerticalAlignment="Center"
+                                  Margin="0,0,12,0" />
       </Grid>
 
       <!-- Top bar center (#413, #418, #438): window zoom control (− 100 % +) centred horizontally across TopRow. -->

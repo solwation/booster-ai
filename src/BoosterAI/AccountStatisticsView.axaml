@@ -20,7 +20,7 @@
     </DataTemplate>
     <ItemsPanelTemplate x:Key="BreakdownPanel"><StackPanel Spacing="8" /></ItemsPanelTemplate>
   </UserControl.Resources>
-  <Grid RowDefinitions="Auto,*">
+  <Grid RowDefinitions="Auto,Auto,*">
     <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12" Margin="0,0,0,18">
       <Button x:Name="BackButton" Classes="main-action secondary" Padding="12,8" VerticalAlignment="Center"
               Click="OnBack" ToolTip.Tip="{local:T usage.detail.back.tip}" AutomationProperties.Name="{local:T usage.detail.back}">
@@ -52,7 +52,10 @@
       </Canvas>
     </Grid>
 
-    <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+    <!-- #666: AI monitoring's summary of the tabs under the header (MainWindow binds it to the MainViewModel); hidden while off. -->
+    <local:MonitorSummaryView x:Name="MonitorLine" Grid.Row="1" Margin="0,-6,0,14" />
+
+    <ScrollViewer Grid.Row="2" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
       <StackPanel Spacing="14" Margin="0,0,0,4">
         <!-- #563: what the account used today, before the filters (they do not apply): a bar per quota window with a reading today
              (percentage points since local midnight, TodayUsage as on the usage detail view, #562) and the tokens measured today. -->

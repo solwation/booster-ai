@@ -72,8 +72,9 @@ internal static class VoiceContext
     /// The context text: labels first, then status and open questions, then the screen lines oldest to newest. Over
     /// <paramref name="budget"/>, screen lines are dropped from the oldest; the labels and channel lines are cut last.
     /// </summary>
+    /// <param name="facts">Further lines after the agent (AI monitoring's state line, #666); masked and cut like the rest, and they count as something to tell.</param>
     internal static string? Compose(VoiceContextTab tab, IReadOnlyList<string> screen, TabChannelState channel,
-        IReadOnlyList<string> secrets, int budget = Budget)
+        IReadOnlyList<string> secrets, int budget = Budget, IReadOnlyList<string>? facts = null)
     {
         string Clean(string text) => Cut(Redact(OneLine(text), secrets));
         var head = new List<string>();
@@ -81,26 +82,28 @@ internal static class VoiceContext
         if (tab.Directory.Length > 0) head.Add("Directory: " + Clean(tab.Directory));
         if (tab.Agent.Length > 0)
             head.Add("Agent: " + Clean(tab.Model.Length > 0 && tab.Model != Catalog.StandardModel ? tab.Agent + " · " + tab.Model : tab.Agent));
-        var facts = 0;
+        var known = 0;
+        foreach (var fact in facts ?? [])
+            if (fact.Length > 0) { head.Add(Clean(fact)); known++; }
         if (channel.Status is { } status)
         {
-            head.Add("Status (" + status.State.ToString().ToLowerInvariant() + "): " + Clean(status.Text)); facts++;
+            head.Add("Status (" + status.State.ToString().ToLowerInvariant() + "): " + Clean(status.Text)); known++;
         }
         foreach (var question in channel.Open.OrderBy(q => q.At).TakeLast(2))
         {
             head.Add("Open question: " + Clean(question.Text)
-                + (question.Options.Count > 0 ? " [" + Clean(string.Join(" | ", question.Options)) + "]" : "")); facts++;
+                + (question.Options.Count > 0 ? " [" + Clean(string.Join(" | ", question.Options)) + "]" : "")); known++;
         }
         // Redacted as one block, so a private key spread over several lines is masked to its end.
         var lines = screen.Count == 0 ? [] : Redact(string.Join("\n", screen.Select(l => l.TrimEnd())), secrets).Split('\n').Select(Cut).ToList();
         var text = new StringBuilder(string.Join("\n", head));
-        if (text.Length >= budget) return facts == 0 && lines.Count == 0 ? null : text.ToString(0, budget);
+        if (text.Length >= budget) return known == 0 && lines.Count == 0 ? null : text.ToString(0, budget);
         var room = budget - text.Length - ScreenTitle.Length - 1;
         var kept = new List<string>();
         for (var i = lines.Count - 1; i >= 0 && room >= lines[i].Length + 1; i--) { kept.Add(lines[i]); room -= lines[i].Length + 1; }
         kept.Reverse();
         while (kept.Count > 0 && kept[0].Length == 0) kept.RemoveAt(0);
-        if (facts == 0 && kept.Count == 0) return null;
+        if (known == 0 && kept.Count == 0) return null;
         if (kept.Count > 0) text.Append('\n').Append(ScreenTitle).Append('\n').AppendJoin('\n', kept);
         return text.ToString();
     }

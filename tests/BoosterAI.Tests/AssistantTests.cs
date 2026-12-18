@@ -366,8 +366,9 @@ public sealed class AssistantSettingsTests : IDisposable
             Assert.True(window.FindControl<TabItem>("AssistantTab")!.IsSelected);
             var voice = window.FindControl<CheckBox>("AssistantVoiceCheckBox")!; var monitor = window.FindControl<CheckBox>("AssistantMonitorCheckBox")!;
             Assert.False(voice.IsChecked); Assert.False(monitor.IsChecked);
-            // AI monitoring is only a setting until #666: disabled and marked as coming.
-            Assert.False(monitor.IsEnabled); Assert.True(window.FindControl<Border>("AssistantMonitorSoon")!.IsVisible);
+            // AI monitoring (#666) can be switched on; its options show only while it is on, and off says that nothing runs.
+            Assert.True(monitor.IsEnabled); Assert.False(window.FindControl<StackPanel>("AssistantMonitorOptions")!.IsVisible);
+            Assert.Equal(Loc.Get("monitor.status.off"), window.FindControl<TextBlock>("AssistantMonitorStatus")!.Text);
             Assert.False(vm.VoiceOptions.Rewrite);
 
             voice.IsChecked = true; Settle(window);

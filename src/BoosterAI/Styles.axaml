@@ -385,6 +385,37 @@
   <Style Selector="Button.question-badge.approval-badge:pressed /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Background" Value="{DynamicResource ApprovalFillPressedBrush}" />
   </Style>
+  <!-- AI monitoring (#666): the summary line under the tabs, in the terminal view's top row and in the usage views, and the
+       "AI" marker of a tab it flagged (the question badge's size, in the warning colours, so it never reads as "?" or "!"). -->
+  <Style Selector="Border.monitor-line">
+    <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{StaticResource RadiusLarge}" />
+    <Setter Property="Padding" Value="12,8,8,8" />
+  </Style>
+  <Style Selector="Border.monitor-line.compact"><Setter Property="Padding" Value="10,4,6,4" /><Setter Property="MinHeight" Value="32" /></Style>
+  <Style Selector="TextBlock.monitor-label">
+    <Setter Property="Foreground" Value="{DynamicResource LinkBrush}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+  <Style Selector="Button.icon.monitor-hide"><Setter Property="Width" Value="28" /><Setter Property="Height" Value="28" /></Style>
+  <Style Selector="TextBlock.monitor-error"><Setter Property="Foreground" Value="{DynamicResource DangerBrush}" /></Style>
+  <Style Selector="Button.question-badge.monitor-badge">
+    <Setter Property="Background" Value="{DynamicResource WarningSurfaceBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource WarningBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource WarningBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="FontSize" Value="11" />
+  </Style>
+  <Style Selector="Button.question-badge.monitor-badge:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource WarningSurfaceBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+  </Style>
+  <Style Selector="Button.question-badge.monitor-badge:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource WarningSurfaceBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+  </Style>
   <Style Selector="Border.question-mark">
     <Setter Property="Background" Value="{DynamicResource PrimaryFillBrush}" />
     <Setter Property="CornerRadius" Value="11" />

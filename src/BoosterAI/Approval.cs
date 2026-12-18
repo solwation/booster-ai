@@ -17,6 +17,8 @@ public sealed partial class TabViewModel
 
     /// <summary>When the open permission prompt was reported (epoch-ms); null: none, or the CLI does not run.</summary>
     internal long? ApprovalAt => _approvalAt;
+    /// <summary>Claude's own words about the open prompt, if it gave any (AI monitoring's context, #666).</summary>
+    internal string? ApprovalMessage => _approvalMessage;
 
     /// <summary>The tab's CLI runs and its permission prompt waits for the user.</summary>
     public bool AwaitingApproval => _state is TabState.Running && _approvalAt is not null && _closeProgress is null;
@@ -75,6 +77,7 @@ public sealed partial class MainViewModel
         row.SetApproval(at, log?.ApprovalMessage);
         if (at is not { } approvalAt || approvalAt < ChannelNotifyAfter) return;
         if (!_approvalNotified.Add((row.Session?.Directory ?? "") + "/" + id + "/" + approvalAt.ToString(CultureInfo.InvariantCulture))) return;
+        MonitorEvent();
         _latestApprovalTab = row;
         _latestAttentionIsApproval = true;
         ClearDoneTarget();

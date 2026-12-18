@@ -84,4 +84,7 @@ public partial class UsageDetailView : UserControl
     /// <summary>#482: Tillbaka's tooltip names where it goes: the terminal view when the page was opened over it, else the main page.</summary>
     internal void SetBackTarget(bool terminalView) =>
         ToolTip.SetTip(BackButton, Loc.Get(terminalView ? "usage.detail.back.terminal.tip" : "usage.detail.back.tip"));
+
+    /// <summary>#666: AI monitoring's summary line; MainWindow gives it the MainViewModel.</summary>
+    internal MonitorSummaryView Monitor => MonitorLine;
 }

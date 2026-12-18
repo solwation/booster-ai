@@ -1082,15 +1082,23 @@
                 <TextBlock Text="{local:T assistant.voice.hint}" TextWrapping="Wrap" Classes="muted" Margin="28,0,0,0" />
                 <TextBlock Text="{local:T assistant.tokens}" TextWrapping="Wrap" Classes="caption" Foreground="{DynamicResource WarningBrush}" Margin="28,2,0,0" />
               </StackPanel>
+              <!-- AI monitoring (#666, MainViewModel.Monitor.cs): its interval while a tab works, the summary line's switch and the last run. -->
               <StackPanel Spacing="2">
-                <WrapPanel Orientation="Horizontal">
-                  <CheckBox x:Name="AssistantMonitorCheckBox" Content="{local:T assistant.monitor}" IsChecked="{Binding AssistantMonitor}" IsEnabled="{Binding AssistantMonitorAvailable}" Margin="0,0,8,0" />
-                  <Border x:Name="AssistantMonitorSoon" IsVisible="{Binding !AssistantMonitorAvailable}" Background="{DynamicResource WarningSurfaceBrush}" CornerRadius="4" Padding="6,1" VerticalAlignment="Center">
-                    <TextBlock Text="{local:T assistant.monitor.soon}" Classes="caption" Foreground="{DynamicResource WarningBrush}" FontWeight="SemiBold" />
-                  </Border>
-                </WrapPanel>
+                <CheckBox x:Name="AssistantMonitorCheckBox" Content="{local:T assistant.monitor}" IsChecked="{Binding AssistantMonitor}" />
                 <TextBlock Text="{local:T assistant.monitor.hint}" TextWrapping="Wrap" Classes="muted" Margin="28,0,0,0" />
                 <TextBlock Text="{local:T assistant.tokens}" TextWrapping="Wrap" Classes="caption" Foreground="{DynamicResource WarningBrush}" Margin="28,2,0,0" />
+                <StackPanel x:Name="AssistantMonitorOptions" Spacing="8" Margin="28,10,0,0" IsVisible="{Binding AssistantMonitor}">
+                  <StackPanel Orientation="Horizontal" Spacing="10">
+                    <TextBlock Text="{local:T monitor.interval}" VerticalAlignment="Center" />
+                    <ComboBox x:Name="AssistantMonitorIntervalBox" ItemsSource="{Binding MonitorIntervals}" SelectedItem="{Binding MonitorInterval}" MinWidth="150"
+                              AutomationProperties.Name="{local:T monitor.interval}">
+                      <ComboBox.ItemTemplate><DataTemplate x:DataType="local:MonitorIntervalChoice"><TextBlock Text="{Binding Name}" /></DataTemplate></ComboBox.ItemTemplate>
+                    </ComboBox>
+                  </StackPanel>
+                  <CheckBox x:Name="AssistantMonitorLineCheckBox" Content="{local:T monitor.line.show}" IsChecked="{Binding AssistantMonitorLine}" />
+                </StackPanel>
+                <TextBlock x:Name="AssistantMonitorStatus" Text="{Binding MonitorStatusText}" TextWrapping="Wrap" Classes="caption muted" Classes.monitor-error="{Binding MonitorHasError}"
+                           Margin="28,6,0,0" AutomationProperties.LiveSetting="Polite" />
               </StackPanel>
             </StackPanel>
           </StackPanel>

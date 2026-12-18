@@ -111,8 +111,15 @@ public sealed class AppConfig
     public string AssistantAccount { get; set; } = "";
     /// <summary>Röstförbättring: dictated text can be improved by the assistant in the voice popup. Off by default.</summary>
     public bool AssistantVoice { get; set; } = false;
-    /// <summary>AI-övervakning (#666): the assistant summarizes the open tabs. Off by default; only a setting until #666 lands.</summary>
+    /// <summary>AI-övervakning (#666): the assistant summarizes the open tabs and flags what needs the user. Off by default.</summary>
     public bool AssistantMonitor { get; set; } = false;
+    /// <summary>AI monitoring's summary line shows (main page, terminal view, usage views); its × turns it off.</summary>
+    public bool AssistantMonitorLine { get; set; } = true;
+    /// <summary>The interval choices of <see cref="AssistantMonitorMinutes"/>.</summary>
+    public static readonly int[] MonitorMinuteChoices = [5, 10, 15, 30, 60];
+    private int _assistantMonitorMinutes = 10;
+    /// <summary>How often AI monitoring runs while some tab works, in minutes (10 by default); other values become the default.</summary>
+    public int AssistantMonitorMinutes { get => _assistantMonitorMinutes; set => _assistantMonitorMinutes = MonitorMinuteChoices.Contains(value) ? value : 10; }
     private int _voiceAutoSubmitSeconds = VoiceAutoSubmitDelay.DefaultSeconds;
     public int VoiceAutoSubmitSeconds { get => _voiceAutoSubmitSeconds; set => _voiceAutoSubmitSeconds = VoiceAutoSubmitDelay.Normalize(value); }
 
@@ -528,6 +535,8 @@ public static class ConfigMerge
         S(c => c.AssistantAccount, (c, v) => c.AssistantAccount = v),
         S(c => c.AssistantVoice, (c, v) => c.AssistantVoice = v),
         S(c => c.AssistantMonitor, (c, v) => c.AssistantMonitor = v),
+        S(c => c.AssistantMonitorLine, (c, v) => c.AssistantMonitorLine = v),
+        S(c => c.AssistantMonitorMinutes, (c, v) => c.AssistantMonitorMinutes = v),
         S(c => c.AutoCompactMode, (c, v) => c.AutoCompactMode = v),
         S(c => JsonSerializer.Serialize(c.AutoCompactSettings, ConfigJsonContext.Default.ListAutoCompactSetting),
             (c, v) => c.AutoCompactSettings = JsonSerializer.Deserialize(v, ConfigJsonContext.Default.ListAutoCompactSetting) ?? []),

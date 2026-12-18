@@ -59,6 +59,8 @@ public sealed partial class MainViewModel
         if (now - st.IdleSince.Value < IdleNoticeDelay) return;
         st.Armed = false;
         st.IdleSince = null;
+        // Idle detection fired: AI monitoring (#666) covers it in its next run, whatever the notification settings.
+        MonitorEvent();
         if (!_cfg.IdleNotifications || !AllowInfoNotification()) return;
         if (_cfg.Notifications)
         {

@@ -37,10 +37,12 @@ public sealed partial class MainViewModel
 
     /// <summary>Röstförbättring: the voice popup can improve dictated text with the assistant. Off: no AI improvement is shown.</summary>
     public bool AssistantVoice { get => _cfg.AssistantVoice; set { _cfg.AssistantVoice = value; Raise(); Raise(nameof(VoiceAutoRewriteActive)); } }
-    /// <summary>AI-övervakning (#666). Only a setting until #666 lands: the checkbox stays disabled while <see cref="AssistantMonitorAvailable"/> is false.</summary>
-    public bool AssistantMonitor { get => _cfg.AssistantMonitor; set { _cfg.AssistantMonitor = value; Raise(); } }
-    /// <summary>Whether AI monitoring exists yet; #666 turns it on.</summary>
-    public bool AssistantMonitorAvailable => false;
+    /// <summary>AI-övervakning (#666, MainViewModel.Monitor.cs): summarizes the open tabs and flags what needs the user.</summary>
+    public bool AssistantMonitor
+    {
+        get => _cfg.AssistantMonitor;
+        set { if (_cfg.AssistantMonitor == value) return; _cfg.AssistantMonitor = value; Raise(); MonitorSwitched(); }
+    }
 
     /// <summary>A question to the assistant with the chosen agent, model and account, for a function that is on (#666 reuses it).</summary>
     internal AssistantRequest AssistantRequestFor(string instruction, string input) =>

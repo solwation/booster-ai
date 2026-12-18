@@ -235,6 +235,8 @@ public sealed partial class MainViewModel
         UsageHistory.Dispose();
         LimitAnim.Dispose();
         _disposed = true;
+        // AI monitoring (#666): a run under way stops its agent.
+        _monitorCancel?.Cancel();
         _poll?.Stop();
         _typingTimer?.Stop();
         foreach (var watcher in _logWatchers.Values) watcher.Dispose();

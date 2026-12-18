@@ -77,6 +77,12 @@ public partial class MainWindow
         if (sender is Button { DataContext: TabViewModel { ApprovalTarget: { } tab } }) GoToApproval(tab);
     }
 
+    /// <summary>#666: AI monitoring's marker goes to the tab, as the approval badge does.</summary>
+    private void OnMonitorBadge(object? sender, RoutedEventArgs e)
+    {
+        if (sender is Button { DataContext: TabViewModel tab }) GoToApproval(tab);
+    }
+
     /// <summary>Shows the tab's terminal tab (#253); where that cannot be done, its status popup with the explanation.</summary>
     internal void GoToApproval(TabViewModel tab)
     {

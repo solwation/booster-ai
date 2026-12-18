@@ -789,7 +789,11 @@ public partial class TerminalView : UserControl
     {
         TerminalZoomControl.DataContext = vm;
         TerminalZoomControl.IsVisible = true;
+        // #666: the summary line shows the main view model's summary; its own binding decides whether it shows.
+        MonitorLine.Model = vm;
     }
+
+    internal MonitorSummaryView Monitor => MonitorLine;
 
     private void OnZoomOut(object? sender, RoutedEventArgs e)
     {

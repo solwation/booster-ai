@@ -3604,6 +3604,8 @@ public sealed partial class MainViewModel : Observable, IDisposable
             if (anyActivityChanged) _ = RefreshAccountLimitsAsync();
             // A tab that closed can be started again: the Start button counts it. An idle poll changes none of it (#498).
             TabsChangedIfNeeded();
+            // AI monitoring (#666): a run when one is due; nothing while it is off.
+            MonitorTick();
             OfferRules(settings);
             ResourceHistoryTick?.Invoke(pollNow);
         }, SynchronizationContext.Current is not null ? TaskScheduler.FromCurrentSynchronizationContext() : TaskScheduler.Default);
