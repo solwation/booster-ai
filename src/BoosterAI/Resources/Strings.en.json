@@ -1868,6 +1868,7 @@
   "voice.autoSubmit.hint": "Off by default. Once the final text and any AI refinement are ready, the send button shows the remaining time. Any key, click or edit cancels automatic sending for that message.",
   "voice.sample.text": "Add a search field above the project list and keep the selected filter when I open settings.",
   "voice.error.deviceMissing": "The selected microphone is unavailable. Select a microphone in settings.",
+  "voice.error.microphoneDenied": "BoosterAI has no access to the microphone. Allow it in System Settings → Privacy & Security → Microphone and try again.",
   "voice.error.capture": "The microphone could not be opened or was disconnected. Check microphone permissions.",
   "voice.error.audio": "The recording is invalid or longer than two minutes.",
   "voice.error.prepare": "Prepare the local speech model under Settings → Voice first.",

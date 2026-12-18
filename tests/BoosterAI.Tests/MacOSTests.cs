@@ -374,10 +374,13 @@ public sealed class MacOSTests : IDisposable
     }
 
     [Fact]
-    public void VoiceIsHiddenOnMacOSOnly()
+    public void VoiceIsHiddenOnIntelMacsOnly()
     {
-        Assert.False(PlatformSupport.VoiceSupported(macOS: true));
-        Assert.True(PlatformSupport.VoiceSupported(macOS: false));
+        // onnxruntime-node ships no darwin-x64 binary, so the local speech model cannot run on an Intel Mac (#636).
+        Assert.False(PlatformSupport.VoiceSupported(macOS: true, Architecture.X64));
+        Assert.True(PlatformSupport.VoiceSupported(macOS: true, Architecture.Arm64));
+        Assert.True(PlatformSupport.VoiceSupported(macOS: false, Architecture.X64));
+        Assert.True(PlatformSupport.VoiceSupported(macOS: false, Architecture.Arm64));
     }
 
     [Fact]
@@ -475,6 +478,8 @@ public sealed class MacOSTests : IDisposable
         Assert.Equal("APPL", Value("CFBundlePackageType"));
         Assert.Equal("@VERSION@", Value("CFBundleShortVersionString"));
         Assert.True(File.Exists(Path.Combine(root, "assets", Value("CFBundleIconFile"))));
+        // Without it macOS terminates the app on its first microphone access (#636).
+        Assert.Contains("lokalt", Value("NSMicrophoneUsageDescription"));
     }
 
     [Fact]
@@ -515,6 +520,6 @@ public sealed class MacOSTests : IDisposable
 /// <summary>A test of real macOS behaviour (#634): skipped elsewhere with the reason; macos-tests.yml runs it.</summary>
 public sealed class MacFactAttribute : FactAttribute
 {
-    public const string Reason = "macOS only: it checks real macOS behaviour (xattr, quarantine). macos-tests.yml runs it.";
+    public const string Reason = "macOS only: it checks real macOS behaviour (xattr, quarantine, CoreAudio, AVFoundation). macos-tests.yml runs it.";
     public MacFactAttribute() => Skip = OperatingSystem.IsMacOS() ? null : Reason;
 }

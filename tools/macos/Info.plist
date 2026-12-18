@@ -27,6 +27,8 @@
   <string>public.app-category.developer-tools</string>
   <key>LSMinimumSystemVersion</key>
   <string>14.0</string>
+  <key>NSMicrophoneUsageDescription</key>
+  <string>BoosterAI spelar bara in medan du dikterar ett meddelande, och talet skrivs ut lokalt på den här datorn.</string>
   <key>NSHighResolutionCapable</key>
   <true/>
   <key>NSPrincipalClass</key>

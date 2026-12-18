@@ -1,3 +1,4 @@
+using BoosterAI;
 using Xunit;
 
 /// <summary>
@@ -28,23 +29,23 @@ public sealed class LinuxTheoryAttribute : TheoryAttribute
 }
 
 /// <summary>
-/// Voice input is off on macOS until it has CoreAudio capture and the microphone permission (#618, PlatformSupport.Voice):
-/// no button, key, settings page or warmup there. Tests of that UI and warmup are skipped on macOS with this reason.
+/// Voice input is off on Intel Macs (PlatformSupport.Voice, #636): onnxruntime-node has no darwin-x64 binary, so there is
+/// no button, key, settings page or warmup. Tests of that UI and warmup are skipped there with this reason.
 /// </summary>
 internal static class VoicePlatform
 {
-    public const string Reason = "Not on macOS: voice input is off there until it has CoreAudio capture (#618). The Windows and Linux test runs cover it.";
-    public static string? SkipReason(bool macOS) => macOS ? Reason : null;
+    public const string Reason = "Not on an Intel Mac: voice input is off there because onnxruntime-node ships no darwin-x64 binary (#636). The other test runs cover it.";
+    public static string? SkipReason(bool supported) => supported ? null : Reason;
 }
 
 public sealed class VoiceFactAttribute : FactAttribute
 {
-    public VoiceFactAttribute() => Skip = VoicePlatform.SkipReason(OperatingSystem.IsMacOS());
+    public VoiceFactAttribute() => Skip = VoicePlatform.SkipReason(PlatformSupport.Voice);
 }
 
 public sealed class VoiceTheoryAttribute : TheoryAttribute
 {
-    public VoiceTheoryAttribute() => Skip = VoicePlatform.SkipReason(OperatingSystem.IsMacOS());
+    public VoiceTheoryAttribute() => Skip = VoicePlatform.SkipReason(PlatformSupport.Voice);
 }
 
 /// <summary>

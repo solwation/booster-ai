@@ -1868,6 +1868,7 @@
   "voice.autoSubmit.hint": "Av som standard. När sluttexten och eventuell AI-rättning är klara visas återstående tid på skicka-knappen. En tangent, ett klick eller en ändring avbryter automatisk sändning för det meddelandet.",
   "voice.sample.text": "Lägg till en sökruta ovanför projektlistan och behåll det valda filtret när jag öppnar inställningarna.",
   "voice.error.deviceMissing": "Den valda mikrofonen är inte ansluten. Välj en mikrofon i inställningarna.",
+  "voice.error.microphoneDenied": "BoosterAI har inte tillgång till mikrofonen. Tillåt den under Systeminställningar → Integritet och säkerhet → Mikrofon och försök igen.",
   "voice.error.capture": "Mikrofonen kunde inte öppnas eller kopplades från. Kontrollera mikrofonbehörigheten.",
   "voice.error.audio": "Inspelningen är ogiltig eller längre än två minuter.",
   "voice.error.prepare": "Förbered den lokala talmodellen under Inställningar → Röst först.",

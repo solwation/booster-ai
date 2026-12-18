@@ -83,7 +83,7 @@ BoosterAI-*-linux-x64/install-linux.sh
 ```
 
 ### macOS (preview, unsigned)
-Download `BoosterAI-<version>-osx-arm64.zip` (Apple Silicon) or `BoosterAI-<version>-osx-x64.zip` (Intel), move `BoosterAI.app` to *Applications*, then Control-click it and choose **Open** the first time (on macOS 15+: **System Settings → Privacy & Security → Open Anyway**). Tabs open in Terminal; voice input and the embedded terminal are not available on macOS yet. The update bar updates `BoosterAI.app` in place and restarts it. See [macOS preview](docs/DEVELOPMENT.md#macos-preview-unsigned).
+Download `BoosterAI-<version>-osx-arm64.zip` (Apple Silicon) or `BoosterAI-<version>-osx-x64.zip` (Intel), move `BoosterAI.app` to *Applications*, then Control-click it and choose **Open** the first time (on macOS 15+: **System Settings → Privacy & Security → Open Anyway**). Tabs open in Terminal; voice input works on Apple Silicon (not on Intel Macs), the embedded terminal is not available on macOS yet. The update bar updates `BoosterAI.app` in place and restarts it. See [macOS preview](docs/DEVELOPMENT.md#macos-preview-unsigned).
 
 ## Documentation & More
 
