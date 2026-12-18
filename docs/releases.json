@@ -1,6 +1,75 @@
 {
   "releases": [
     {
+      "version": "0.118.1",
+      "date": "2026-12-18",
+      "previous": "0.118.0",
+      "summary": {
+        "sv": "AI-övervakningen följer sparat konto, intervall och flikar rätt, och fältnotisen förklarar Efter Starta.",
+        "en": "AI monitoring follows the saved account, interval and tabs right, and the tray notice explains After Start."
+      },
+      "features": [
+        {
+          "issue": 673,
+          "title": {
+            "sv": "AI-övervakning med borttaget konto",
+            "en": "AI monitoring with a removed account"
+          },
+          "howto": {
+            "sv": "Har du tagit bort kontot som assistenten använder stoppas övervakningen innan någon flik läses, och Inställningar → AI-assistans visar kontofelet. Välj ett annat konto där.",
+            "en": "If you removed the account the assistant uses, monitoring stops before any tab is read and Settings → AI assistance shows the account error. Pick another account there."
+          },
+          "docs": "DETAILS.md#ai-monitoring",
+          "topic": "ai-assistance"
+        },
+        {
+          "issue": 674,
+          "title": {
+            "sv": "Övervakningen följer det sparade intervallet",
+            "en": "Monitoring follows the saved interval"
+          },
+          "howto": {
+            "sv": "Övervakningen startar med intervallet du sparat i stället för tio minuter, och ändrar du övervakningen i en annan BoosterAI tar den här över av- eller påslag och intervall direkt.",
+            "en": "Monitoring starts at the interval you saved instead of ten minutes, and when another BoosterAI changes monitoring, this one takes over the switch and the interval at once."
+          },
+          "docs": "DETAILS.md#ai-monitoring",
+          "topic": "ai-assistance"
+        },
+        {
+          "issue": 675,
+          "title": {
+            "sv": "Markeringar bara på oförändrade flikar",
+            "en": "Flags only on unchanged tabs"
+          },
+          "howto": {
+            "sv": "En övervakningskörning tar några minuter. Har en flik startats om, avslutats eller stängts under tiden får den ingen markering eller notis från den körningen.",
+            "en": "A monitoring run takes a few minutes. A tab restarted, ended or closed meanwhile gets no flag or notification from that run."
+          },
+          "docs": "DETAILS.md#ai-monitoring",
+          "topic": "ai-assistance"
+        },
+        {
+          "issue": 677,
+          "title": {
+            "sv": "Fältnotisen och Stäng-knappen",
+            "en": "The tray notice and the close button"
+          },
+          "howto": {
+            "sv": "Döljer Efter Starta = Stäng fönstret i fältet förklarar notisen det i stället för att råda dig att ändra Stäng-knappen (X). Den gamla kryssrutan flyttas till Stäng-knappen utan att låsa plattformens standard.",
+            "en": "When After Start = Close hides the window in the tray, the notice explains that instead of advising the Close button (X). The old checkbox moves to Close button without locking in the platform default."
+          },
+          "docs": "DETAILS.md#watching-the-tabs"
+        }
+      ],
+      "changes": [
+        "Flag only tabs whose session and CLI are unchanged when a monitor run ends (#675)",
+        "Explain After Start in the tray notice when After Start's Close hid the window (#677)",
+        "Follow the saved monitoring interval at start and take over another instance's monitoring settings (#674)",
+        "Store no default when migrating MinimizeToTray to CloseButton (#676)",
+        "Stop AI monitoring when the saved assistant account was removed (#673)"
+      ]
+    },
+    {
       "version": "0.118.0",
       "date": "2026-12-18",
       "previous": "0.117.0",

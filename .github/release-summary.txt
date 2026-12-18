@@ -1,54 +1,31 @@
-version: 0.118.0
-previous: v0.117.0
-sv: AI-assistans och AI-övervakning, X-knappen kan minimera, 3 h resurshistorik och draghandtaget först.
-en: AI assistance and AI monitoring, X can minimize, 3 h resource history and the drag handle comes first.
-feature: 666
-title.sv: AI-övervakning av flikarna
-title.en: AI monitoring of the tabs
-howto.sv: Slå på AI-övervakning under Inställningar → AI-assistans. En rad under fliklistan sammanfattar hur flikarna går, och en flik som behöver dig får en AI-markering och en avisering. Av som standard.
-howto.en: Turn on AI monitoring under Settings → AI assistance. A line under the tab list sums up how the tabs are going, and a tab that needs you gets an AI marker and a notification. Off by default.
-image.sv: releases/0.118.0/ai-monitoring-sv.png
-image.en: releases/0.118.0/ai-monitoring-en.png
+version: 0.118.1
+previous: v0.118.0
+sv: AI-övervakningen följer sparat konto, intervall och flikar rätt, och fältnotisen förklarar Efter Starta.
+en: AI monitoring follows the saved account, interval and tabs right, and the tray notice explains After Start.
+feature: 673
+title.sv: AI-övervakning med borttaget konto
+title.en: AI monitoring with a removed account
+howto.sv: Har du tagit bort kontot som assistenten använder stoppas övervakningen innan någon flik läses, och Inställningar → AI-assistans visar kontofelet. Välj ett annat konto där.
+howto.en: If you removed the account the assistant uses, monitoring stops before any tab is read and Settings → AI assistance shows the account error. Pick another account there.
 docs: DETAILS.md#ai-monitoring
 topic: ai-assistance
-topictitle.sv: AI-assistans
-topictitle.en: AI assistance
-feature: 665
-title.sv: AI-assistans med egen Agent, Modell och ansträngning
-title.en: AI assistance with its own Agent, Model and effort
-howto.sv: Under Inställningar → AI-assistans väljer du en gång vilken Agent, vilket konto, vilken Modell och vilken ansträngning som hjälper BoosterAI, i samma popup som flikarna använder. Där slår du också på röstförbättring och AI-övervakning.
-howto.en: Under Settings → AI assistance you choose once which Agent, account, Model and effort help BoosterAI, in the same picker the tabs use. Voice improvement and AI monitoring are switched on there.
-image: releases/0.118.0/ai-assistance.png
-docs: DETAILS.md#ai-assistance
+feature: 674
+title.sv: Övervakningen följer det sparade intervallet
+title.en: Monitoring follows the saved interval
+howto.sv: Övervakningen startar med intervallet du sparat i stället för tio minuter, och ändrar du övervakningen i en annan BoosterAI tar den här över av- eller påslag och intervall direkt.
+howto.en: Monitoring starts at the interval you saved instead of ten minutes, and when another BoosterAI changes monitoring, this one takes over the switch and the interval at once.
+docs: DETAILS.md#ai-monitoring
 topic: ai-assistance
-feature: 657
-title.sv: X-knappen minimerar, gömmer eller avslutar
-title.en: The X button minimizes, hides or quits
-howto.sv: Välj vad Stäng-knappen (X) gör under Inställningar → Allmänt: minimera till aktivitetsfältet (standard på Windows), göm i meddelandefältet eller avsluta.
-howto.en: Choose what the close button (X) does under Settings → General: minimize to the taskbar (the default on Windows), hide in the system tray or quit.
-image.sv: releases/0.118.0/close-button-sv.png
-image.en: releases/0.118.0/close-button-en.png
+feature: 675
+title.sv: Markeringar bara på oförändrade flikar
+title.en: Flags only on unchanged tabs
+howto.sv: En övervakningskörning tar några minuter. Har en flik startats om, avslutats eller stängts under tiden får den ingen markering eller notis från den körningen.
+howto.en: A monitoring run takes a few minutes. A tab restarted, ended or closed meanwhile gets no flag or notification from that run.
+docs: DETAILS.md#ai-monitoring
+topic: ai-assistance
+feature: 677
+title.sv: Fältnotisen och Stäng-knappen
+title.en: The tray notice and the close button
+howto.sv: Döljer Efter Starta = Stäng fönstret i fältet förklarar notisen det i stället för att råda dig att ändra Stäng-knappen (X). Den gamla kryssrutan flyttas till Stäng-knappen utan att låsa plattformens standard.
+howto.en: When After Start = Close hides the window in the tray, the notice explains that instead of advising the Close button (X). The old checkbox moves to Close button without locking in the platform default.
 docs: DETAILS.md#watching-the-tabs
-feature: 659
-title.sv: Tre timmars resurshistorik som minns ditt val
-title.en: Three hours of resource history that remembers your choice
-howto.sv: Resurshistoriken visar 1, 5, 15 eller 30 minuter, 1 timme eller 3 timmar. Det spann du väljer gäller alla flikar och finns kvar efter en omstart.
-howto.en: The resource history shows 1, 5, 15 or 30 minutes, 1 hour or 3 hours. The span you choose applies to all tabs and stays after a restart.
-image.sv: releases/0.118.0/resource-history-sv.png
-image.en: releases/0.118.0/resource-history-en.png
-docs: DETAILS.md#resource-history
-feature: 662
-title.sv: Draghandtaget står först
-title.en: The drag handle comes first
-howto.sv: I terminalvyn med flera rutor står draghandtaget längst till vänster i rutans huvud, före statusprickens prestandasnurra och fliknamnet.
-howto.en: In the multi-pane terminal view, the drag handle sits at the far left of the pane header, before the status dot's performance arc and the tab name.
-image: releases/0.118.0/pane-handle.png
-docs: DETAILS.md#terminal-view-in-boosterai
-topic: terminal-view
-feature: 671
-title.sv: Popupen behåller den markerade agenten
-title.en: The picker keeps the selected agent
-howto.sv: När du väljer modell eller ansträngning i popupen för Agent och Modell ligger den markerade agenten och listans scrolläge kvar, även när en kvotavläsning kommer in.
-howto.en: When you choose a model or effort in the Agent and Model picker, the selected agent and the list's scroll position stay put, even when a quota reading arrives.
-docs: DETAILS.md#the-agent-list
-topic: agent-model-picker
