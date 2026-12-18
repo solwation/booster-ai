@@ -1043,6 +1043,12 @@
                 <span>Agent updates</span>
               </label>
               <label class="gallery-option">
+                <input type="radio" name="preview-workspace" value="monitor"
+                  data-src="showcase/monitor-en.png?v=672" data-alt="The dark main window with an AI marker on a waiting tab and an AI monitoring summary line under the tab list"
+                  data-caption="Turn on AI monitoring under Settings → AI assistance to get a short summary of how the tabs are going and an AI marker on a tab that needs you. It is off by default, as it may cause additional token usage.">
+                <span>AI monitoring</span>
+              </label>
+              <label class="gallery-option">
                 <input type="radio" name="preview-workspace" value="layouts"
                   data-src="terminal-layouts.png?v=662" data-alt="A two-by-two terminal layout showing four separate agent sessions"
                   data-caption="Arrange multiple live sessions in one window, drag pane handles to swap places, and switch layouts as you work.">
@@ -1256,6 +1262,11 @@
           <h3>Speak your prompt</h3>
           <p>Click the microphone or hold the key shown beside it (F8 by default) to dictate Swedish locally, choosing between KB-Whisper Base, Small (default) and Medium with explicit download approval. The voice window shows recording time, level and every step in one voice area, with a compact recipient picker and key hints in its footer. Review and edit the text, optionally refine it with your selected agent using trimmed context from the receiving tab, switch between the transcript and AI version with <strong>Original | AI</strong>, answer up to three clarifying questions or press the talk key again to record a spoken correction. Optional automatic sending fills the <strong>Send</strong> button while counting down and confirms with a sent receipt.</p>
           <a class="detail-link" href="https://github.com/solwation/booster-ai/blob/main/docs/DETAILS.md#voice-prompts">Voice setup and controls</a>
+        </div>
+        <div class="bento-card">
+          <h3>AI monitoring</h3>
+          <p>Turn on <strong>AI monitoring</strong> under Settings → AI assistance (off by default, as it may cause additional token usage) and your chosen Claude Code or Codex assistant summarizes how the open tabs are going from a trimmed context with secrets masked. The summary line appears under the tab list, in the terminal view and in the usage views. A tab that needs your answer or seems to have a problem gets an <strong>AI</strong> marker and a notification.</p>
+          <a class="detail-link" href="https://github.com/solwation/booster-ai/blob/main/docs/DETAILS.md#ai-monitoring">AI monitoring guide</a>
         </div>
         <div class="bento-card col-span-2">
           <h3>Project tabs</h3>
