@@ -242,11 +242,12 @@ public sealed class AssistantMonitorTests : IDisposable
         }
     }
 
-    private (MainViewModel Vm, FakeAssistant Assistant) Setup(bool monitor = true, bool notifications = true)
+    private (MainViewModel Vm, FakeAssistant Assistant) Setup(bool monitor = true, bool notifications = true, AgentAccount? account = null)
     {
         var vm = new MainViewModel(new AppConfig
         {
             Notifications = notifications, AssistantMonitor = monitor, AssistantAgent = "codex", CheckForUpdates = false,
+            Accounts = account is null ? [] : [account], AssistantAccount = account?.Id ?? "",
             Tabs = [new() { Name = "Atlas", Directory = "/srv/atlas", Llm = "claude" }, new() { Name = "Boreal", Directory = "/srv/boreal", Llm = "codex" }],
         });
         var assistant = new FakeAssistant();
@@ -435,6 +436,47 @@ public sealed class AssistantMonitorTests : IDisposable
         await TickAsync(vm, 2);
         Assert.False(vm.MonitorHasError);
         Assert.Equal("OK", vm.MonitorSummary);
+    }
+
+    /// <summary>
+    /// #673: the saved assistant account was removed under Konton. Monitoring must not fall back to the agent's default account:
+    /// no tab is read, the assistant is not asked and the status in Settings → AI assistance shows the account error.
+    /// </summary>
+    [Fact]
+    public async Task ARemovedAssistantAccountStopsTheRunAndTheStatusShowsTheAccountError()
+    {
+        var work = new AgentAccount { Id = "work", Agent = "codex", Name = "Work", Directory = "~/.codex-work" };
+        var (vm, assistant) = Setup(account: work);
+        var read = 0;
+        var screen = vm.MonitorScreen;
+        vm.MonitorScreen = (session, id) => { read++; return screen(session, id); };
+        vm.MonitorEvent();
+        await TickAsync(vm);
+        Assert.EndsWith(".codex-work", Assert.Single(assistant.Requests).AccountDirectory);
+        Assert.Equal(2, read);
+
+        vm.RemoveAccount(work);
+        Assert.False(vm.AssistantAccountAvailable);
+        Assert.Throws<AssistantException>(() => vm.AssistantRequestFor("Instruction", "Input"));
+        vm.MonitorEvent();
+        await TickAsync(vm, 2);
+        Assert.Single(assistant.Requests);
+        Assert.Equal(2, read);
+        Assert.True(vm.MonitorHasError);
+        Assert.Equal(Loc.Format("monitor.status.failed", _now.ToLocalTime().ToString("HH:mm"), Loc.Get("monitor.error.account")), vm.MonitorStatusText);
+        // The earlier summary stays, as after any failed run; later runs keep failing without asking the assistant.
+        Assert.Equal("Allt går bra.", vm.MonitorSummary);
+        await TickAsync(vm, 10);
+        Assert.Single(assistant.Requests);
+        Assert.True(vm.MonitorHasError);
+
+        // The default account chosen again in the picker: the next run asks the assistant with no account directory.
+        vm.SetAssistantSelection(new("codex", "", Catalog.StandardModel, Catalog.StandardEffort));
+        vm.MonitorEvent();
+        await TickAsync(vm, 2);
+        Assert.Equal("", assistant.Requests[^1].AccountDirectory);
+        Assert.Equal(2, assistant.Requests.Count);
+        Assert.False(vm.MonitorHasError);
     }
 
     [Fact]

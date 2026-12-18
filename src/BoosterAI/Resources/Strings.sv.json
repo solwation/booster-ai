@@ -1992,7 +1992,7 @@
   "monitor.status.failed": "Senaste körningen kl. {0} misslyckades: {1}",
   "monitor.error.unsupported": "Den valda Agenten stöds inte. Välj Claude eller Codex.",
   "monitor.error.invalid": "Flikarnas kontext kunde inte skickas.",
-  "monitor.error.account": "Kontomappen är ogiltig. Välj ett konto ovan.",
+  "monitor.error.account": "Det valda kontot saknas eller har en ogiltig kontomapp. Välj ett konto ovan.",
   "monitor.error.missing": "Den valda Agentens CLI hittades inte. Installera Agenten i vald WSL-distribution eller kontrollera installationen.",
   "monitor.error.authentication": "Agentens konto behöver loggas in igen.",
   "monitor.error.quota": "Det valda kontot har slut på kvot. Byt konto eller Agent ovan, eller vänta.",

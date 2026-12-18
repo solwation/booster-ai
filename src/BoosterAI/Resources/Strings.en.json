@@ -1992,7 +1992,7 @@
   "monitor.status.failed": "The last run at {0} failed: {1}",
   "monitor.error.unsupported": "The selected Agent is not supported. Choose Claude or Codex.",
   "monitor.error.invalid": "The tabs' context could not be sent.",
-  "monitor.error.account": "The account directory is invalid. Select an account above.",
+  "monitor.error.account": "The selected account is missing or its account directory is invalid. Select an account above.",
   "monitor.error.missing": "The selected Agent's CLI was not found. Install the Agent in the selected WSL distribution or check its installation.",
   "monitor.error.authentication": "The Agent's account needs to sign in again.",
   "monitor.error.quota": "The selected account has reached its quota. Switch account or Agent above, or wait.",

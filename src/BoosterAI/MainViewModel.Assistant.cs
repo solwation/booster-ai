@@ -55,7 +55,13 @@ public sealed partial class MainViewModel
         set { if (_cfg.AssistantMonitor == value) return; _cfg.AssistantMonitor = value; Raise(); MonitorSwitched(); }
     }
 
-    /// <summary>A question to the assistant with the chosen agent, model, account and effort, for a function that is on (#666 reuses it).</summary>
+    /// <summary>
+    /// A question to the assistant with the chosen agent, model, account and effort, for a function that is on (#666 reuses it).
+    /// Throws <see cref="AssistantException"/> with the code "account" when the saved account no longer exists (#673): an empty
+    /// directory means the agent's default account, so no function may silently run on that account instead of the chosen one.
+    /// </summary>
     internal AssistantRequest AssistantRequestFor(string instruction, string input) =>
-        new(AssistantAgent, AssistantModel, AccountDirectory(AssistantAgent, _cfg.AssistantAccount) ?? "", WslDistro, instruction, input, AssistantEffort);
+        AssistantAccountAvailable
+            ? new(AssistantAgent, AssistantModel, AccountDirectory(AssistantAgent, _cfg.AssistantAccount) ?? "", WslDistro, instruction, input, AssistantEffort)
+            : throw new AssistantException("account");
 }

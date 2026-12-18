@@ -136,7 +136,7 @@ public sealed partial class MainViewModel
             row.Parent is { } parent ? $"{parent.Name.Trim()} › {row.Name.Trim()}" : row.Name.Trim(), row.Directory,
             row.LaunchedAs?.Llm ?? row.Llm, row.LaunchedAs?.Model ?? row.Model, MonitorState(row),
             channelOn ? row.Channel : TabChannelState.Empty))).ToList();
-        var request = AssistantRequestFor(MonitorContext.Instruction(Loc.Language == "sv" ? "Swedish" : "English"), "-");
+        var instruction = MonitorContext.Instruction(Loc.Language == "sv" ? "Swedish" : "English");
         var cancel = _monitorCancel = new CancellationTokenSource();
         var screen = MonitorScreen;
         var assistant = MonitorAssistant;
@@ -150,6 +150,8 @@ public sealed partial class MainViewModel
             string? error = null;
             try
             {
+                // Built before the first await, on the UI thread: a removed saved account fails here, before any tab is read (#673).
+                var request = AssistantRequestFor(instruction, "-");
                 var input = await Task.Run(() => MonitorContext.Compose(snapshot.Select(s =>
                 {
                     cancel.Token.ThrowIfCancellationRequested();
