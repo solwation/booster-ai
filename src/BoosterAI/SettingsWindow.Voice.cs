@@ -38,6 +38,9 @@ public partial class SettingsWindow
         await _vm.PrepareVoiceAsync();
     }
     private void OnCancelVoicePreparation(object? sender, RoutedEventArgs e) => _vm.CancelVoicePreparation();
+    /// <summary>The AI assistance tab (#665), where Röstförbättring and the agent, model and account are chosen.</summary>
+    internal const int AssistantTabIndex = 6;
+    private void OnOpenAssistant(object? sender, RoutedEventArgs e) => SelectedTabIndex = AssistantTabIndex;
     private void OnUseInstalledBase(object? sender, RoutedEventArgs e) => _vm.UseInstalledBaseVoiceModel();
     private void OnVoiceModelCardPressed(object? sender, PointerPressedEventArgs e)
     {

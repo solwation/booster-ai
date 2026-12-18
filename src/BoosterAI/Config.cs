@@ -94,15 +94,25 @@ public sealed class AppConfig
     /// </summary>
     public bool VoiceSpeechModelChosen { get; set; } = false;
     public bool VoiceKeepModelWarm { get; set; } = true;
+    /// <summary>Voice improvement (<see cref="AssistantVoice"/>) runs on its own after each recording, not only with Förbättra.</summary>
     public bool VoiceAutoRewrite { get; set; } = false;
-    public string VoiceRewriteAgent { get; set; } = "claude";
-    public string VoiceRewriteModel { get; set; } = Catalog.StandardModel;
-    public string VoiceRewriteAccount { get; set; } = "";
     // The rewrite gets trimmed background from the recipient tab (#567).
     public bool VoiceRewriteContext { get; set; } = true;
     // The rewrite may ask one clarifying question at a time, at most three (#568). Off keeps one plain rewrite.
     public bool VoiceRewriteQuestions { get; set; } = false;
     public bool VoiceAutoSubmit { get; set; } = false;
+
+    // The AI assistant (#665): one agent, model and account (Settings → AI assistance) for the functions that use it.
+    // Before #665 they were VoiceRewriteAgent/-Model/-Account, read once by ConfigStore.Parse and dropped at the next save.
+    /// <summary>The assistant's agent: "claude" or "codex".</summary>
+    public string AssistantAgent { get; set; } = "claude";
+    public string AssistantModel { get; set; } = Catalog.StandardModel;
+    /// <summary>The assistant's account (<see cref="AgentAccount.Id"/>); empty for the agent's default account.</summary>
+    public string AssistantAccount { get; set; } = "";
+    /// <summary>Röstförbättring: dictated text can be improved by the assistant in the voice popup. Off by default.</summary>
+    public bool AssistantVoice { get; set; } = false;
+    /// <summary>AI-övervakning (#666): the assistant summarizes the open tabs. Off by default; only a setting until #666 lands.</summary>
+    public bool AssistantMonitor { get; set; } = false;
     private int _voiceAutoSubmitSeconds = VoiceAutoSubmitDelay.DefaultSeconds;
     public int VoiceAutoSubmitSeconds { get => _voiceAutoSubmitSeconds; set => _voiceAutoSubmitSeconds = VoiceAutoSubmitDelay.Normalize(value); }
 
@@ -386,6 +396,8 @@ public static class ConfigStore
     /// per-project advisors once (#303, <see cref="AdvisorPolicy.Migrate"/>); per-project values are never kept after reading.
     /// The old "Hide WSL" toggle's <c>HideWsl</c> (#368) is ignored and dropped at the next save: <see cref="AppConfig.ShowWsl"/>
     /// (#393) starts off, so the windows are hidden for everyone after the upgrade, whatever the toggle was.
+    /// A config without <see cref="AppConfig.AssistantVoice"/> takes the AI assistant's agent, model and account from the voice
+    /// rewrite's old keys (#665, <see cref="MigrateVoiceRewrite"/>).
     /// </summary>
     public static AppConfig? Parse(string json)
     {
@@ -407,6 +419,10 @@ public static class ConfigStore
         if (!root.TryGetProperty(nameof(AppConfig.VoiceSpeechModelChosen), out _))
             cfg.VoiceSpeechModelChosen = cfg.VoiceSpeechModel is VoiceSpeechModels.BaseId or VoiceSpeechModels.MediumId;
         if (cfg.VoiceSpeechModel.Length == 0) cfg.VoiceSpeechModelChosen = false;
+        if (root.ValueKind == JsonValueKind.Object && !root.TryGetProperty(nameof(AppConfig.AssistantVoice), out _))
+            MigrateVoiceRewrite(cfg, root);
+        cfg.AssistantAgent = cfg.AssistantAgent is "claude" or "codex" ? cfg.AssistantAgent : "claude";
+        if (string.IsNullOrWhiteSpace(cfg.AssistantModel)) cfg.AssistantModel = Catalog.StandardModel;
         cfg.ContextHandoff = Handoff.Normalize(cfg.ContextHandoff);
         cfg.Boost = BoostMode.Normalize(cfg.Boost);
         if (!root.TryGetProperty(nameof(AppConfig.AutoCompactMode), out _))
@@ -427,6 +443,31 @@ public static class ConfigStore
             if (!StartCommands.Has(tab)) tab.NonInteractive = false;
         }
         return cfg;
+    }
+
+    /// <summary>
+    /// Moves the voice rewrite's own agent, model and account (before #665) to the AI assistant's. Röstförbättring is on for
+    /// whoever used the improvement: automatic improvement was on, or the rewrite's agent, model, account, context or questions
+    /// had been changed from their defaults. Everyone else starts with it off, like a new install. Runs only for a config
+    /// without <see cref="AppConfig.AssistantVoice"/>; the old keys are dropped at the next save.
+    /// </summary>
+    private static void MigrateVoiceRewrite(AppConfig cfg, JsonElement root)
+    {
+        static string? Text(JsonElement root, string name) =>
+            root.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
+        var agent = Text(root, "VoiceRewriteAgent");
+        var model = Text(root, "VoiceRewriteModel");
+        var account = Text(root, "VoiceRewriteAccount");
+        if (agent is "claude" or "codex") cfg.AssistantAgent = agent;
+        if (!string.IsNullOrWhiteSpace(model)) cfg.AssistantModel = model;
+        if (account is not null) cfg.AssistantAccount = account;
+        var defaults = new AppConfig();
+        cfg.AssistantVoice = cfg.VoiceAutoRewrite
+            || agent is not null && agent != defaults.AssistantAgent
+            || !string.IsNullOrWhiteSpace(model) && !string.Equals(model, defaults.AssistantModel, StringComparison.OrdinalIgnoreCase)
+            || !string.IsNullOrEmpty(account)
+            || cfg.VoiceRewriteContext != defaults.VoiceRewriteContext
+            || cfg.VoiceRewriteQuestions != defaults.VoiceRewriteQuestions;
     }
 
     /// <summary>The config as it is on disk now, or null when there is none or it cannot be read; never migrates.</summary>
@@ -478,13 +519,15 @@ public static class ConfigMerge
         S(c => c.VoiceSpeechModelChosen, (c, v) => c.VoiceSpeechModelChosen = v),
         S(c => c.VoiceKeepModelWarm, (c, v) => c.VoiceKeepModelWarm = v),
         S(c => c.VoiceAutoRewrite, (c, v) => c.VoiceAutoRewrite = v),
-        S(c => c.VoiceRewriteAgent, (c, v) => c.VoiceRewriteAgent = v),
-        S(c => c.VoiceRewriteModel, (c, v) => c.VoiceRewriteModel = v),
-        S(c => c.VoiceRewriteAccount, (c, v) => c.VoiceRewriteAccount = v),
         S(c => c.VoiceRewriteContext, (c, v) => c.VoiceRewriteContext = v),
         S(c => c.VoiceRewriteQuestions, (c, v) => c.VoiceRewriteQuestions = v),
         S(c => c.VoiceAutoSubmit, (c, v) => c.VoiceAutoSubmit = v),
         S(c => c.VoiceAutoSubmitSeconds, (c, v) => c.VoiceAutoSubmitSeconds = v),
+        S(c => c.AssistantAgent, (c, v) => c.AssistantAgent = v),
+        S(c => c.AssistantModel, (c, v) => c.AssistantModel = v),
+        S(c => c.AssistantAccount, (c, v) => c.AssistantAccount = v),
+        S(c => c.AssistantVoice, (c, v) => c.AssistantVoice = v),
+        S(c => c.AssistantMonitor, (c, v) => c.AssistantMonitor = v),
         S(c => c.AutoCompactMode, (c, v) => c.AutoCompactMode = v),
         S(c => JsonSerializer.Serialize(c.AutoCompactSettings, ConfigJsonContext.Default.ListAutoCompactSetting),
             (c, v) => c.AutoCompactSettings = JsonSerializer.Deserialize(v, ConfigJsonContext.Default.ListAutoCompactSetting) ?? []),

@@ -164,6 +164,7 @@ public sealed class VoiceCountdownTests : IDisposable
                 VoiceAutoSubmit = true,
                 VoiceAutoSubmitSeconds = 5,
                 VoiceAutoRewrite = true,
+                AssistantVoice = true,
                 CheckForUpdates = false,
                 CloseButton = CloseButtonPolicy.Exit
             });

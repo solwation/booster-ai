@@ -194,29 +194,14 @@ public sealed partial class MainViewModel
         try { await runtime.ConfigureWarmupAsync(WslDistro, VoiceKeepModelWarm, VoiceSpeechModel); }
         catch { /* Optional early warmup is retried by the next recording, using its normal error UI. */ }
     }
-    public bool VoiceAutoRewrite { get => _cfg.VoiceAutoRewrite; set { _cfg.VoiceAutoRewrite = value; Raise(); } }
+    /// <summary>Automatic improvement after each recording (#557); only with Röstförbättring on (#665).</summary>
+    public bool VoiceAutoRewrite { get => _cfg.VoiceAutoRewrite; set { _cfg.VoiceAutoRewrite = value; Raise(); Raise(nameof(VoiceAutoRewriteActive)); } }
+    /// <summary>Röstförbättring and automatic improvement are both on: the context and questions options apply.</summary>
+    public bool VoiceAutoRewriteActive => AssistantVoice && VoiceAutoRewrite;
     public bool VoiceRewriteContext { get => _cfg.VoiceRewriteContext; set { _cfg.VoiceRewriteContext = value; Raise(); } }
     public bool VoiceRewriteQuestions { get => _cfg.VoiceRewriteQuestions; set { _cfg.VoiceRewriteQuestions = value; Raise(); } }
     public bool VoiceAutoSubmit { get => _cfg.VoiceAutoSubmit; set { _cfg.VoiceAutoSubmit = value; Raise(); } }
     public int VoiceAutoSubmitSeconds { get => _cfg.VoiceAutoSubmitSeconds; set { _cfg.VoiceAutoSubmitSeconds = value; Raise(); } }
-    public IReadOnlyList<string> VoiceAgents { get; } = ["claude", "codex"];
-    public string VoiceRewriteAgent
-    {
-        get => _cfg.VoiceRewriteAgent;
-        set { if (!VoiceAgents.Contains(value) || _cfg.VoiceRewriteAgent == value) return; _cfg.VoiceRewriteAgent = value; _cfg.VoiceRewriteAccount = ""; _cfg.VoiceRewriteModel = Catalog.StandardModel; Raise(); Raise(nameof(VoiceModels)); Raise(nameof(VoiceRewriteModel)); Raise(nameof(VoiceAccounts)); Raise(nameof(VoiceAccount)); }
-    }
-    public IReadOnlyList<string> VoiceModels => Catalog.ModelsFor(VoiceRewriteAgent);
-    public string VoiceRewriteModel { get => _cfg.VoiceRewriteModel; set { if (string.IsNullOrEmpty(value)) return; _cfg.VoiceRewriteModel = value; Raise(); } }
-    public IReadOnlyList<VoiceChoice> VoiceAccounts
-    {
-        get
-        {
-            var choices = new[] { new VoiceChoice("", DefaultAccountName(VoiceRewriteAgent)) }.Concat(AccountsFor(VoiceRewriteAgent).Select(a => new VoiceChoice(a.Id, a.Name))).ToList();
-            if (!choices.Any(a => a.Id == _cfg.VoiceRewriteAccount)) choices.Add(new(_cfg.VoiceRewriteAccount, Loc.Get("voice.account.missing")));
-            return choices;
-        }
-    }
-    public VoiceChoice? VoiceAccount { get => VoiceAccounts.FirstOrDefault(a => a.Id == _cfg.VoiceRewriteAccount); set { if (value is null) return; _cfg.VoiceRewriteAccount = value.Id; Raise(); } }
     private IReadOnlyList<VoiceChoice> _voiceDevices = [];
     public IReadOnlyList<VoiceChoice> VoiceDevices => _voiceDevices;
     public VoiceChoice? VoiceDevice { get => _voiceDevices.FirstOrDefault(d => d.Id == _cfg.VoiceInputDevice); set { if (value is null) return; _cfg.VoiceInputDevice = value.Id; Raise(); Raise(nameof(VoiceDeviceError)); } }
@@ -328,10 +313,11 @@ public sealed partial class MainViewModel
         await _voiceWarmupCleanup!;
         Raise(nameof(CanPrepareVoice));
     }
-    internal VoicePromptOptions VoiceOptions => new(_cfg.VoiceInputDevice, WslDistro, VoiceAutoRewrite, VoiceAutoSubmit,
-        VoiceRewriteAgent, VoiceRewriteModel, AccountDirectory(VoiceRewriteAgent, _cfg.VoiceRewriteAccount) ?? "",
-        string.IsNullOrEmpty(_cfg.VoiceRewriteAccount) || !string.IsNullOrWhiteSpace(AccountDirectory(VoiceRewriteAgent, _cfg.VoiceRewriteAccount)), VoiceAutoSubmitSeconds,
-        VoiceRewriteContext, VoiceRewriteQuestions, VoiceKeys.Contains(VoicePushToTalkKey) ? VoicePushToTalkKey : VoiceKeys[0], VoiceSpeechModel);
+    /// <summary>The voice popup's options; without Röstförbättring (#665) it offers no AI improvement at all.</summary>
+    internal VoicePromptOptions VoiceOptions => new(_cfg.VoiceInputDevice, WslDistro, VoiceAutoRewriteActive, VoiceAutoSubmit,
+        AssistantAgent, AssistantModel, AccountDirectory(AssistantAgent, _cfg.AssistantAccount) ?? "", AssistantAccountAvailable, VoiceAutoSubmitSeconds,
+        VoiceRewriteContext, VoiceRewriteQuestions, VoiceKeys.Contains(VoicePushToTalkKey) ? VoicePushToTalkKey : VoiceKeys[0], VoiceSpeechModel,
+        Rewrite: AssistantVoice);
 }
 
 public sealed partial class MainViewModel

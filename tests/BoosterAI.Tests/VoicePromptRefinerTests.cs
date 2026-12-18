@@ -27,13 +27,13 @@ public sealed class VoicePromptRefinerTests : IDisposable
             File.WriteAllText(Path.Combine(nvmDirectory, "nvm.sh"), "export PATH=" + Launcher.Quote(binaries) + ":$PATH\n");
             File.Copy(executable, Path.Combine(binaries, "node"));
         }
-        return new VoicePromptRefiner(request =>
+        return new VoicePromptRefiner(new AssistantService(request =>
         {
-            var start = bootstrap ? VoicePromptRefiner.BuildStartInfo(request, false) : new ProcessStartInfo("python3")
+            var start = bootstrap ? AssistantService.BuildStartInfo(request, false) : new ProcessStartInfo("python3")
             {
                 UseShellExecute = false, RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
             };
-            if (!bootstrap) { start.ArgumentList.Add("-c"); start.ArgumentList.Add(VoicePromptRefiner.Supervisor); }
+            if (!bootstrap) { start.ArgumentList.Add("-c"); start.ArgumentList.Add(AssistantService.Supervisor); }
             start.Environment["PATH"] = bootstrap ? "/usr/bin:/bin" : _root + Path.PathSeparator + Environment.GetEnvironmentVariable("PATH");
             if (bootstrap)
             {
@@ -45,7 +45,7 @@ public sealed class VoicePromptRefinerTests : IDisposable
             start.Environment["CLAUDE_CONFIG_DIR"] = Path.Combine(_root, "inherited account");
             start.Environment["VOICE_TEST_PROBE"] = Probe;
             return start;
-        });
+        }));
     }
 
     [LinuxTheory]
@@ -265,7 +265,7 @@ else: print(answer)
     [Fact]
     public async Task AnInvalidCorrectionIsRejectedBeforeAnythingStarts()
     {
-        var refiner = new VoicePromptRefiner(_ => throw new InvalidOperationException("must not start"));
+        var refiner = new VoicePromptRefiner(new AssistantService(_ => throw new InvalidOperationException("must not start")));
         foreach (var correction in new[] { "   ", new string('x', VoicePromptRefiner.CorrectionLimit + 1) })
             Assert.Equal("voice.rewrite.invalid", (await Assert.ThrowsAsync<VoiceRewriteException>(() =>
                 refiner.RewriteAsync(new("text", "claude", "Standard", "", "Ubuntu", Correction: correction), CancellationToken.None))).MessageKey);
@@ -274,7 +274,7 @@ else: print(answer)
     [Fact]
     public async Task AnInvalidDialogueIsRejectedBeforeAnythingStarts()
     {
-        var refiner = new VoicePromptRefiner(_ => throw new InvalidOperationException("must not start"));
+        var refiner = new VoicePromptRefiner(new AssistantService(_ => throw new InvalidOperationException("must not start")));
         var exchange = new VoiceExchange("Vilken fil?", "Projektlistan");
         foreach (var request in new[]
         {
@@ -288,7 +288,7 @@ else: print(answer)
     [Fact]
     public void WindowsBootstrapKeepsDistroAndUserTextOutsideShellCode()
     {
-        var start = VoicePromptRefiner.BuildStartInfo(new("private dictated text", "codex", "gpt-test", "~/.codex-work", "Chosen distro"), true);
+        var start = AssistantService.BuildStartInfo(new("codex", "gpt-test", "~/.codex-work", "Chosen distro", "Fixed instruction", "private dictated text"), true);
         Assert.Equal("wsl.exe", start.FileName);
         Assert.Equal(new[] { "--distribution", "Chosen distro", "--exec", "bash", "-c" }, start.ArgumentList.Take(5));
         Assert.DoesNotContain("private dictated text", string.Join(" ", start.ArgumentList));
@@ -320,9 +320,9 @@ if '--output-last-message' in sys.argv:
 else:
     sys.stdout.buffer.write((answer + '\n').encode('utf-8'))
 """, bootstrap: true);
-        var isolated = new VoicePromptRefiner(request =>
+        var isolated = new VoicePromptRefiner(new AssistantService(request =>
         {
-            var start = VoicePromptRefiner.BuildStartInfo(request, false);
+            var start = AssistantService.BuildStartInfo(request, false);
             var home = Path.Combine(_root, "isolated home");
             start.Environment["PATH"] = "/usr/bin:/bin";
             start.Environment["HOME"] = home;
@@ -332,7 +332,7 @@ else:
             start.Environment.Remove("LANG");
             start.Environment["VOICE_TEST_PROBE"] = Probe;
             return start;
-        });
+        }));
         var result = await isolated.RewriteAsync(new(input, agent, "Standard", "", "Ubuntu", context), CancellationToken.None);
         Assert.Equal(VoiceRewriteResult.Prompt(expected), result);
         using var probe = JsonDocument.Parse(await File.ReadAllTextAsync(Probe));
@@ -443,7 +443,7 @@ time.sleep(30)
     public async Task UnsupportedAgentAndInvalidAccountNeverStartAProcess()
     {
         var starts = 0;
-        var refiner = new VoicePromptRefiner(_ => { starts++; throw new Exception("must not start"); });
+        var refiner = new VoicePromptRefiner(new AssistantService(_ => { starts++; throw new Exception("must not start"); }));
         await Assert.ThrowsAsync<VoiceRewriteException>(() => refiner.RewriteAsync(new("text", "unknown", "Standard", "", "Ubuntu"), CancellationToken.None));
         await Assert.ThrowsAsync<VoiceRewriteException>(() => refiner.RewriteAsync(new("text", "claude", "Standard", "relative/path", "Ubuntu"), CancellationToken.None));
         Assert.Equal(0, starts);

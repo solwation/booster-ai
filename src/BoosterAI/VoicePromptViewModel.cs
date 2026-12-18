@@ -25,9 +25,14 @@ internal sealed record VoiceRecipient(string Name, Func<bool> IsValid, Func<stri
     public Avalonia.Media.IBrush ColorBrush => Avalonia.Media.Color.TryParse(Color, out var color) ? new Avalonia.Media.SolidColorBrush(color) : Avalonia.Media.Brushes.Transparent;
 }
 
+/// <summary>
+/// The popup's settings. <paramref name="Rewrite"/> is Röstförbättring (#665): off, the popup offers no AI improvement at all
+/// (no Förbättra button or menu, no automatic improvement, and a spoken correction is kept at the end of the text).
+/// </summary>
 internal sealed record VoicePromptOptions(string Device, string Distro, bool AutoRewrite, bool AutoSubmit,
     string Agent, string Model, string AccountDirectory, bool AccountAvailable = true, int AutoSubmitSeconds = VoiceAutoSubmitDelay.DefaultSeconds,
-    bool SendContext = false, bool AllowQuestions = false, string PushToTalkKey = "F8", string SpeechModel = VoiceSpeechModels.DefaultId);
+    bool SendContext = false, bool AllowQuestions = false, string PushToTalkKey = "F8", string SpeechModel = VoiceSpeechModels.DefaultId,
+    bool Rewrite = true);
 
 /// <summary>One dialog owns capture, previews and rewrite. All state changes run on the UI context; inference is serial.</summary>
 internal sealed class VoicePromptViewModel : Observable, IAsyncDisposable
@@ -104,7 +109,7 @@ internal sealed class VoicePromptViewModel : Observable, IAsyncDisposable
         IReadOnlyList<VoiceRecipient> recipients, VoiceRecipient? selected = null, Func<DateTimeOffset>? clock = null)
     {
         _runtime = runtime; _refiner = refiner; _options = options; Recipients = recipients;
-        _recipient = selected ?? recipients.FirstOrDefault(); _autoRewrite = options.AutoRewrite;
+        _recipient = selected ?? recipients.FirstOrDefault(); _autoRewrite = options.Rewrite && options.AutoRewrite;
         _clock = clock ?? (() => DateTimeOffset.UtcNow);
     }
 
@@ -190,7 +195,7 @@ internal sealed class VoicePromptViewModel : Observable, IAsyncDisposable
         get => _autoRewrite;
         set
         {
-            if (!Set(ref _autoRewrite, value)) return;
+            if (!_options.Rewrite || !Set(ref _autoRewrite, value)) return;
             UserInteracted(); ShowReceipt(value ? "voice.receipt.autoOn" : "voice.receipt.autoOff"); Notify();
             if (value && CanRewrite) _ = RewriteAsync();
         }
@@ -200,12 +205,14 @@ internal sealed class VoicePromptViewModel : Observable, IAsyncDisposable
     public bool IsBusy => State is VoicePromptState.Starting or VoicePromptState.Listening or VoicePromptState.Transcribing or VoicePromptState.Rewriting or VoicePromptState.Sending;
     public bool CanSelectRecipient => State is not (VoicePromptState.Sending or VoicePromptState.Sent or VoicePromptState.Cancelled);
     public bool CanEdit => !IsBusy && State == VoicePromptState.Ready;
-    public bool CanRewrite => CanEdit && !HasQuestion && !string.IsNullOrWhiteSpace(Text);
+    /// <summary>Röstförbättring is on (#665): the popup shows the AI improvement at all.</summary>
+    public bool RewriteEnabled => _options.Rewrite;
+    public bool CanRewrite => RewriteEnabled && CanEdit && !HasQuestion && !string.IsNullOrWhiteSpace(Text);
     /// <summary>Original can be shown: there are two versions and the other one is on show.</summary>
     public bool CanRestore => HasVersions && !_showingOriginal;
     public bool CanShowOther => HasVersions && _showingOriginal;
     /// <summary>The split Förbättra button shows with text to refine; without, only its menu (the automatic setting) shows.</summary>
-    public bool ShowsRewriteMenuOnly => CanEdit && !CanRewrite;
+    public bool ShowsRewriteMenuOnly => RewriteEnabled && CanEdit && !CanRewrite;
     public bool CanSend => CanEdit && !_sendAttempted && !string.IsNullOrWhiteSpace(Text) && RecipientValid();
     public double Level => _level * 100;
     public string Error => _error;

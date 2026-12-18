@@ -468,6 +468,7 @@ internal static class Screenshot
             else if (o.Tab is "appearance" or "utseende") sw.SelectedTabIndex = 3;
             else if (o.Tab is "projects" or "projekt") sw.SelectedTabIndex = 0;
             else if (o.Tab is "voice" or "rost") sw.SelectedTabIndex = 5;
+            else if (o.Tab is "assistant" or "ai-assistans") sw.SelectedTabIndex = SettingsWindow.AssistantTabIndex;
             else if (o.FakeSetup is not null && o.Tab is null) sw.SelectedTabIndex = 1;
         }
         // Room below the first rows for the status popup.

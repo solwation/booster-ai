@@ -71,7 +71,8 @@ public sealed class VoiceUiTests : IDisposable
             var box = window.FindControl<CheckBox>("VoiceRewriteQuestionsCheckBox")!;
             Assert.False(vm.VoiceRewriteQuestions); Assert.False(vm.VoiceOptions.AllowQuestions); Assert.False(box.IsChecked);
             Assert.False(vm.VoiceAutoRewrite); Assert.False(box.IsEnabled);
-            vm.VoiceAutoRewrite = true; Settle(window); Assert.True(box.IsEnabled);
+            vm.VoiceAutoRewrite = true; Settle(window); Assert.False(box.IsEnabled); // Röstförbättring is still off (#665)
+            vm.AssistantVoice = true; Settle(window); Assert.True(box.IsEnabled);
             box.IsChecked = true; Settle(window); Assert.True(vm.VoiceRewriteQuestions); Assert.True(vm.VoiceOptions.AllowQuestions);
             vm.Save(); Assert.True(ConfigStore.Load().VoiceRewriteQuestions);
             File.WriteAllText(ConfigStore.PathOnDisk, "{}"); Assert.False(ConfigStore.Load().VoiceRewriteQuestions);
@@ -115,7 +116,8 @@ public sealed class VoiceUiTests : IDisposable
             var box = window.FindControl<CheckBox>("VoiceRewriteContextCheckBox")!;
             Assert.True(vm.VoiceRewriteContext); Assert.True(vm.VoiceOptions.SendContext); Assert.True(box.IsChecked);
             Assert.False(vm.VoiceAutoRewrite); Assert.False(box.IsEnabled);
-            vm.VoiceAutoRewrite = true; Settle(window); Assert.True(box.IsEnabled);
+            vm.VoiceAutoRewrite = true; Settle(window); Assert.False(box.IsEnabled); // Röstförbättring is still off (#665)
+            vm.AssistantVoice = true; Settle(window); Assert.True(box.IsEnabled);
             box.IsChecked = false; Settle(window); Assert.False(vm.VoiceRewriteContext); Assert.False(vm.VoiceOptions.SendContext);
             vm.Save(); Assert.False(ConfigStore.Load().VoiceRewriteContext);
             File.WriteAllText(ConfigStore.PathOnDisk, "{}"); Assert.True(ConfigStore.Load().VoiceRewriteContext);

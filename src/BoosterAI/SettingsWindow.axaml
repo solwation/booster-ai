@@ -1028,21 +1028,19 @@
             <StackPanel Spacing="8">
               <CheckBox x:Name="VoiceKeepModelWarmCheckBox" Content="{local:T voice.keepWarm}" IsChecked="{Binding VoiceKeepModelWarm}" />
               <TextBlock Text="{local:T voice.keepWarm.hint}" TextWrapping="Wrap" Classes="muted" />
-
-              <CheckBox Content="{local:T voice.autoRewrite}" IsChecked="{Binding VoiceAutoRewrite}" />
-              <TextBlock Text="{local:T voice.rewrite.hint}" TextWrapping="Wrap" Classes="muted" />
-              <Grid ColumnDefinitions="*,*,*" ColumnSpacing="12" RowDefinitions="Auto,Auto" RowSpacing="5">
-                <TextBlock Text="{local:T voice.agent}" /><TextBlock Grid.Column="1" Text="{local:T voice.model}" /><TextBlock Grid.Column="2" Text="{local:T voice.account}" />
-                <ComboBox Grid.Row="1" ItemsSource="{Binding VoiceAgents}" SelectedItem="{Binding VoiceRewriteAgent}" HorizontalAlignment="Stretch" AutomationProperties.Name="{local:T voice.agent}" />
-                <ComboBox Grid.Row="1" Grid.Column="1" ItemsSource="{Binding VoiceModels}" SelectedItem="{Binding VoiceRewriteModel}" HorizontalAlignment="Stretch" AutomationProperties.Name="{local:T voice.model}" />
-                <ComboBox Grid.Row="1" Grid.Column="2" ItemsSource="{Binding VoiceAccounts}" SelectedItem="{Binding VoiceAccount}" HorizontalAlignment="Stretch" AutomationProperties.Name="{local:T voice.account}">
-                  <ComboBox.ItemTemplate><DataTemplate x:DataType="local:VoiceChoice"><TextBlock Text="{Binding Name}" /></DataTemplate></ComboBox.ItemTemplate>
-                </ComboBox>
-              </Grid>
-              <CheckBox x:Name="VoiceRewriteContextCheckBox" Content="{local:T voice.rewrite.context}" IsChecked="{Binding VoiceRewriteContext}" IsEnabled="{Binding VoiceAutoRewrite}" />
-              <TextBlock Text="{local:T voice.rewrite.context.hint}" TextWrapping="Wrap" Classes="muted" IsEnabled="{Binding VoiceAutoRewrite}" />
-              <CheckBox x:Name="VoiceRewriteQuestionsCheckBox" Content="{local:T voice.rewrite.questions}" IsChecked="{Binding VoiceRewriteQuestions}" IsEnabled="{Binding VoiceAutoRewrite}" />
-              <TextBlock Text="{local:T voice.rewrite.questions.hint}" TextWrapping="Wrap" Classes="muted" IsEnabled="{Binding VoiceAutoRewrite}" />
+            </StackPanel>
+            <!-- AI refinement (#665): the agent, model and account and the on/off switch Röstförbättring live under AI assistance;
+                 the popup's own options stay here and apply only while it is on. -->
+            <StackPanel x:Name="VoiceRewriteSection" Spacing="8">
+              <TextBlock Text="{local:T voice.rewrite.section}" Classes="sectionhead" />
+              <TextBlock x:Name="VoiceRewriteOffNotice" Text="{local:T voice.rewrite.off}" TextWrapping="Wrap" Classes="muted" IsVisible="{Binding !AssistantVoice}" />
+              <TextBlock Text="{local:T voice.rewrite.on}" TextWrapping="Wrap" Classes="muted" IsVisible="{Binding AssistantVoice}" />
+              <Button x:Name="OpenAssistantButton" Classes="link" Content="{local:T voice.rewrite.openAssistant}" Click="OnOpenAssistant" Padding="0" />
+              <CheckBox x:Name="VoiceAutoRewriteCheckBox" Content="{local:T voice.autoRewrite}" IsChecked="{Binding VoiceAutoRewrite}" IsEnabled="{Binding AssistantVoice}" />
+              <CheckBox x:Name="VoiceRewriteContextCheckBox" Content="{local:T voice.rewrite.context}" IsChecked="{Binding VoiceRewriteContext}" IsEnabled="{Binding VoiceAutoRewriteActive}" />
+              <TextBlock Text="{local:T voice.rewrite.context.hint}" TextWrapping="Wrap" Classes="muted" IsEnabled="{Binding VoiceAutoRewriteActive}" />
+              <CheckBox x:Name="VoiceRewriteQuestionsCheckBox" Content="{local:T voice.rewrite.questions}" IsChecked="{Binding VoiceRewriteQuestions}" IsEnabled="{Binding VoiceAutoRewriteActive}" />
+              <TextBlock Text="{local:T voice.rewrite.questions.hint}" TextWrapping="Wrap" Classes="muted" IsEnabled="{Binding VoiceAutoRewriteActive}" />
             </StackPanel>
             <StackPanel Spacing="8">
               <CheckBox Content="{local:T voice.autoSubmit}" IsChecked="{Binding VoiceAutoSubmit}" />
@@ -1052,6 +1050,45 @@
                                AutomationProperties.Name="{local:T voice.autoSubmit.seconds}" />
               </Grid>
               <TextBlock Text="{local:T voice.autoSubmit.hint}" TextWrapping="Wrap" Classes="muted" />
+            </StackPanel>
+          </StackPanel>
+        </ScrollViewer>
+      </TabItem>
+
+      <!-- AI assistance (#665): one agent, model and account for the shared assistant (AssistantService) and the switches of the
+           functions that use it. Both are off by default and each warns that it may use extra tokens. -->
+      <TabItem x:Name="AssistantTab" Header="{local:T settings.tab.assistant}">
+        <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+          <StackPanel Spacing="16" Margin="0,0,12,12">
+            <StackPanel Spacing="5"><TextBlock Classes="title" Text="{local:T assistant.title}" /><TextBlock Text="{local:T assistant.intro}" TextWrapping="Wrap" Classes="muted" /></StackPanel>
+            <StackPanel Spacing="8">
+              <Grid ColumnDefinitions="*,*,*" ColumnSpacing="12" RowDefinitions="Auto,Auto" RowSpacing="5">
+                <TextBlock Text="{local:T assistant.agent}" Classes="label" /><TextBlock Grid.Column="1" Text="{local:T assistant.model}" Classes="label" /><TextBlock Grid.Column="2" Text="{local:T assistant.account}" Classes="label" />
+                <ComboBox x:Name="AssistantAgentBox" Grid.Row="1" ItemsSource="{Binding AssistantAgents}" SelectedItem="{Binding AssistantAgent}" HorizontalAlignment="Stretch" AutomationProperties.Name="{local:T assistant.agent}" />
+                <ComboBox x:Name="AssistantModelBox" Grid.Row="1" Grid.Column="1" ItemsSource="{Binding AssistantModels}" SelectedItem="{Binding AssistantModel}" HorizontalAlignment="Stretch" AutomationProperties.Name="{local:T assistant.model}" />
+                <ComboBox x:Name="AssistantAccountBox" Grid.Row="1" Grid.Column="2" ItemsSource="{Binding AssistantAccounts}" SelectedItem="{Binding AssistantAccount}" HorizontalAlignment="Stretch" AutomationProperties.Name="{local:T assistant.account}">
+                  <ComboBox.ItemTemplate><DataTemplate x:DataType="local:VoiceChoice"><TextBlock Text="{Binding Name}" /></DataTemplate></ComboBox.ItemTemplate>
+                </ComboBox>
+              </Grid>
+              <TextBlock Text="{local:T assistant.privacy}" TextWrapping="Wrap" Classes="muted caption" />
+            </StackPanel>
+            <StackPanel Spacing="12">
+              <TextBlock Text="{local:T assistant.functions}" Classes="sectionhead" />
+              <StackPanel Spacing="2" IsVisible="{Binding VoiceSupported}">
+                <CheckBox x:Name="AssistantVoiceCheckBox" Content="{local:T assistant.voice}" IsChecked="{Binding AssistantVoice}" />
+                <TextBlock Text="{local:T assistant.voice.hint}" TextWrapping="Wrap" Classes="muted" Margin="28,0,0,0" />
+                <TextBlock Text="{local:T assistant.tokens}" TextWrapping="Wrap" Classes="caption" Foreground="{DynamicResource WarningBrush}" Margin="28,2,0,0" />
+              </StackPanel>
+              <StackPanel Spacing="2">
+                <WrapPanel Orientation="Horizontal">
+                  <CheckBox x:Name="AssistantMonitorCheckBox" Content="{local:T assistant.monitor}" IsChecked="{Binding AssistantMonitor}" IsEnabled="{Binding AssistantMonitorAvailable}" Margin="0,0,8,0" />
+                  <Border x:Name="AssistantMonitorSoon" IsVisible="{Binding !AssistantMonitorAvailable}" Background="{DynamicResource WarningSurfaceBrush}" CornerRadius="4" Padding="6,1" VerticalAlignment="Center">
+                    <TextBlock Text="{local:T assistant.monitor.soon}" Classes="caption" Foreground="{DynamicResource WarningBrush}" FontWeight="SemiBold" />
+                  </Border>
+                </WrapPanel>
+                <TextBlock Text="{local:T assistant.monitor.hint}" TextWrapping="Wrap" Classes="muted" Margin="28,0,0,0" />
+                <TextBlock Text="{local:T assistant.tokens}" TextWrapping="Wrap" Classes="caption" Foreground="{DynamicResource WarningBrush}" Margin="28,2,0,0" />
+              </StackPanel>
             </StackPanel>
           </StackPanel>
         </ScrollViewer>
