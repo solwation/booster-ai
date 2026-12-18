@@ -1,6 +1,152 @@
 {
   "releases": [
     {
+      "version": "0.118.0",
+      "date": "2026-12-18",
+      "previous": "0.117.0",
+      "summary": {
+        "sv": "AI-assistans och AI-övervakning, X-knappen kan minimera, 3 h resurshistorik och draghandtaget först.",
+        "en": "AI assistance and AI monitoring, X can minimize, 3 h resource history and the drag handle comes first."
+      },
+      "features": [
+        {
+          "issue": 666,
+          "title": {
+            "sv": "AI-övervakning av flikarna",
+            "en": "AI monitoring of the tabs"
+          },
+          "howto": {
+            "sv": "Slå på AI-övervakning under Inställningar → AI-assistans. En rad under fliklistan sammanfattar hur flikarna går, och en flik som behöver dig får en AI-markering och en avisering. Av som standard.",
+            "en": "Turn on AI monitoring under Settings → AI assistance. A line under the tab list sums up how the tabs are going, and a tab that needs you gets an AI marker and a notification. Off by default."
+          },
+          "docs": "DETAILS.md#ai-monitoring",
+          "topic": "ai-assistance",
+          "image": {
+            "sv": "releases/0.118.0/ai-monitoring-sv.png",
+            "en": "releases/0.118.0/ai-monitoring-en.png"
+          },
+          "topicTitle": {
+            "sv": "AI-assistans",
+            "en": "AI assistance"
+          }
+        },
+        {
+          "issue": 665,
+          "title": {
+            "sv": "AI-assistans med egen Agent, Modell och ansträngning",
+            "en": "AI assistance with its own Agent, Model and effort"
+          },
+          "howto": {
+            "sv": "Under Inställningar → AI-assistans väljer du en gång vilken Agent, vilket konto, vilken Modell och vilken ansträngning som hjälper BoosterAI, i samma popup som flikarna använder. Där slår du också på röstförbättring och AI-övervakning.",
+            "en": "Under Settings → AI assistance you choose once which Agent, account, Model and effort help BoosterAI, in the same picker the tabs use. Voice improvement and AI monitoring are switched on there."
+          },
+          "docs": "DETAILS.md#ai-assistance",
+          "topic": "ai-assistance",
+          "image": {
+            "sv": "releases/0.118.0/ai-assistance.png",
+            "en": "releases/0.118.0/ai-assistance.png"
+          }
+        },
+        {
+          "issue": 657,
+          "title": {
+            "sv": "X-knappen minimerar, gömmer eller avslutar",
+            "en": "The X button minimizes, hides or quits"
+          },
+          "howto": {
+            "sv": "Välj vad Stäng-knappen (X) gör under Inställningar → Allmänt: minimera till aktivitetsfältet (standard på Windows), göm i meddelandefältet eller avsluta.",
+            "en": "Choose what the close button (X) does under Settings → General: minimize to the taskbar (the default on Windows), hide in the system tray or quit."
+          },
+          "docs": "DETAILS.md#watching-the-tabs",
+          "image": {
+            "sv": "releases/0.118.0/close-button-sv.png",
+            "en": "releases/0.118.0/close-button-en.png"
+          }
+        },
+        {
+          "issue": 659,
+          "title": {
+            "sv": "Tre timmars resurshistorik som minns ditt val",
+            "en": "Three hours of resource history that remembers your choice"
+          },
+          "howto": {
+            "sv": "Resurshistoriken visar 1, 5, 15 eller 30 minuter, 1 timme eller 3 timmar. Det spann du väljer gäller alla flikar och finns kvar efter en omstart.",
+            "en": "The resource history shows 1, 5, 15 or 30 minutes, 1 hour or 3 hours. The span you choose applies to all tabs and stays after a restart."
+          },
+          "docs": "DETAILS.md#resource-history",
+          "image": {
+            "sv": "releases/0.118.0/resource-history-sv.png",
+            "en": "releases/0.118.0/resource-history-en.png"
+          }
+        },
+        {
+          "issue": 662,
+          "title": {
+            "sv": "Draghandtaget står först",
+            "en": "The drag handle comes first"
+          },
+          "howto": {
+            "sv": "I terminalvyn med flera rutor står draghandtaget längst till vänster i rutans huvud, före statusprickens prestandasnurra och fliknamnet.",
+            "en": "In the multi-pane terminal view, the drag handle sits at the far left of the pane header, before the status dot's performance arc and the tab name."
+          },
+          "docs": "DETAILS.md#terminal-view-in-boosterai",
+          "topic": "terminal-view",
+          "image": {
+            "sv": "releases/0.118.0/pane-handle.png",
+            "en": "releases/0.118.0/pane-handle.png"
+          }
+        },
+        {
+          "issue": 671,
+          "title": {
+            "sv": "Popupen behåller den markerade agenten",
+            "en": "The picker keeps the selected agent"
+          },
+          "howto": {
+            "sv": "När du väljer modell eller ansträngning i popupen för Agent och Modell ligger den markerade agenten och listans scrolläge kvar, även när en kvotavläsning kommer in.",
+            "en": "When you choose a model or effort in the Agent and Model picker, the selected agent and the list's scroll position stay put, even when a quota reading arrives."
+          },
+          "docs": "DETAILS.md#the-agent-list",
+          "topic": "agent-model-picker"
+        }
+      ],
+      "changes": [
+        "Name the effort level where the voice guide describes the assistant (#670)",
+        "Keep the picker's selected agent and scroll position when the list refreshes (#671)",
+        "Keep the orchestra check from overwriting HasOrkester in view-model tests (#669)",
+        "Add verification screenshots of the AI assistant's picker (#670)",
+        "Mention the effort level in the AI assistance intro (#670)",
+        "Describe the AI assistant's picker and effort level in the docs (#670)",
+        "Choose the AI assistant's Agent, Model and effort in the tabs' picker (#670)",
+        "Describe AI monitoring in the README and on the website (#672)",
+        "Report a download stall before giving up on it (#668)",
+        "Wait for expected mirror lines in the layout and fullscreen terminal tests (#667)",
+        "Switch monitoring off only after the assistant is asked in the cancel test (#666)",
+        "Verification screenshots of AI monitoring (#666)",
+        "Keep the AI marker's font size on the type scale (#666)",
+        "Describe AI monitoring in the docs (#666)",
+        "Test AI monitoring's schedule, context, answer parsing and off state (#666)",
+        "Summarize the open tabs with AI monitoring and flag what needs the user (#666)",
+        "Verification screenshots of the AI assistance settings tab (#665)",
+        "Keep the seven settings tab headers on one row in a narrow window (#665)",
+        "Describe AI assistance and the voice improvement switch in the docs (#665)",
+        "Style the voice tab's link to AI assistance as a link (#665)",
+        "Add the AI assistance settings tab and a shared assistant service (#665)",
+        "Cap KB-Whisper Base at four inference threads (#647)",
+        "Drive the pane dimming transitions on a test clock (#661)",
+        "Describe the longer resource history and the close button setting on the website (#663)",
+        "Put the pane drag handle left of the status dot (#662)",
+        "Offer 15 min, 1 h and 3 h in the resource history and keep three hours of readings (#659)",
+        "Keep the close button quitting by default on Linux and macOS (#657)",
+        "Give the close button picker a fixed width (#657)",
+        "Describe the close button modes and add their screenshots (#657)",
+        "Let the close button minimize to the taskbar, hide in the tray or exit (#657)",
+        "Remember the chosen chart spans for all tabs (#658)",
+        "Release only when no open work issue remains, whoever holds it (#660)",
+        "Speak of one agent when Restart all asks about one tab (#655)"
+      ]
+    },
+    {
       "version": "0.117.0",
       "date": "2026-12-18",
       "previous": "0.116.0",

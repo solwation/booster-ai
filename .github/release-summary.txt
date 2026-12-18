@@ -1,25 +1,54 @@
-version: 0.117.0
-previous: v0.116.0
-sv: Draghandtaget får flikens färg, Medium laddas inte om, rätt PATH på macOS och färdigljudet spelas en gång.
-en: Drag handle in the tab colour, Medium no longer reloads, right PATH on macOS, finished sound plays once.
-feature: 649
-title.sv: Draghandtaget får flikens färg
-title.en: The drag handle takes the tab colour
-howto.sv: I terminalvyn med flera rutor har varje rutas draghandtag flikens färg som bakgrund i stället för ett separat färgstreck bredvid.
-howto.en: In the multi-pane terminal view, each pane's drag handle has the tab colour as its background instead of a separate colour stripe beside it.
-image: releases/0.117.0/pane-grip.png
+version: 0.118.0
+previous: v0.117.0
+sv: AI-assistans och AI-övervakning, X-knappen kan minimera, 3 h resurshistorik och draghandtaget först.
+en: AI assistance and AI monitoring, X can minimize, 3 h resource history and the drag handle comes first.
+feature: 666
+title.sv: AI-övervakning av flikarna
+title.en: AI monitoring of the tabs
+howto.sv: Slå på AI-övervakning under Inställningar → AI-assistans. En rad under fliklistan sammanfattar hur flikarna går, och en flik som behöver dig får en AI-markering och en avisering. Av som standard.
+howto.en: Turn on AI monitoring under Settings → AI assistance. A line under the tab list sums up how the tabs are going, and a tab that needs you gets an AI marker and a notification. Off by default.
+image.sv: releases/0.118.0/ai-monitoring-sv.png
+image.en: releases/0.118.0/ai-monitoring-en.png
+docs: DETAILS.md#ai-monitoring
+topic: ai-assistance
+topictitle.sv: AI-assistans
+topictitle.en: AI assistance
+feature: 665
+title.sv: AI-assistans med egen Agent, Modell och ansträngning
+title.en: AI assistance with its own Agent, Model and effort
+howto.sv: Under Inställningar → AI-assistans väljer du en gång vilken Agent, vilket konto, vilken Modell och vilken ansträngning som hjälper BoosterAI, i samma popup som flikarna använder. Där slår du också på röstförbättring och AI-övervakning.
+howto.en: Under Settings → AI assistance you choose once which Agent, account, Model and effort help BoosterAI, in the same picker the tabs use. Voice improvement and AI monitoring are switched on there.
+image: releases/0.118.0/ai-assistance.png
+docs: DETAILS.md#ai-assistance
+topic: ai-assistance
+feature: 657
+title.sv: X-knappen minimerar, gömmer eller avslutar
+title.en: The X button minimizes, hides or quits
+howto.sv: Välj vad Stäng-knappen (X) gör under Inställningar → Allmänt: minimera till aktivitetsfältet (standard på Windows), göm i meddelandefältet eller avsluta.
+howto.en: Choose what the close button (X) does under Settings → General: minimize to the taskbar (the default on Windows), hide in the system tray or quit.
+image.sv: releases/0.118.0/close-button-sv.png
+image.en: releases/0.118.0/close-button-en.png
+docs: DETAILS.md#watching-the-tabs
+feature: 659
+title.sv: Tre timmars resurshistorik som minns ditt val
+title.en: Three hours of resource history that remembers your choice
+howto.sv: Resurshistoriken visar 1, 5, 15 eller 30 minuter, 1 timme eller 3 timmar. Det spann du väljer gäller alla flikar och finns kvar efter en omstart.
+howto.en: The resource history shows 1, 5, 15 or 30 minutes, 1 hour or 3 hours. The span you choose applies to all tabs and stays after a restart.
+image.sv: releases/0.118.0/resource-history-sv.png
+image.en: releases/0.118.0/resource-history-en.png
+docs: DETAILS.md#resource-history
+feature: 662
+title.sv: Draghandtaget står först
+title.en: The drag handle comes first
+howto.sv: I terminalvyn med flera rutor står draghandtaget längst till vänster i rutans huvud, före statusprickens prestandasnurra och fliknamnet.
+howto.en: In the multi-pane terminal view, the drag handle sits at the far left of the pane header, before the status dot's performance arc and the tab name.
+image: releases/0.118.0/pane-handle.png
 docs: DETAILS.md#terminal-view-in-boosterai
 topic: terminal-view
-feature: 646
-title.sv: Snabbare diktering med Medium
-title.en: Faster dictation with Medium
-howto.sv: Släpper du inspelningstangenten medan KB-Whisper Medium förhandsvisar väntar appen in den i stället för att ladda om modellen, så texten kommer fortare.
-howto.en: Release the recording key while KB-Whisper Medium shows a preview and the app waits for it instead of reloading the model, so the text arrives sooner.
-docs: DETAILS.md#voice-prompts
-topic: voice-prompts
-feature: 653
-title.sv: Agenter hittas på macOS
-title.en: Agents are found on macOS
-howto.sv: Startad från Dock eller Finder hämtar BoosterAI din inloggningsskals PATH, så agenter som bara finns där via ~/.zprofile eller ~/.zshrc hittas och startar i dolda flikar.
-howto.en: Started from Dock or Finder, BoosterAI reads your login shell's PATH, so agents that only your ~/.zprofile or ~/.zshrc put on PATH are found and start in hidden tabs.
-docs: DEVELOPMENT.md#macos-preview-unsigned
+feature: 671
+title.sv: Popupen behåller den markerade agenten
+title.en: The picker keeps the selected agent
+howto.sv: När du väljer modell eller ansträngning i popupen för Agent och Modell ligger den markerade agenten och listans scrolläge kvar, även när en kvotavläsning kommer in.
+howto.en: When you choose a model or effort in the Agent and Model picker, the selected agent and the list's scroll position stay put, even when a quota reading arrives.
+docs: DETAILS.md#the-agent-list
+topic: agent-model-picker
