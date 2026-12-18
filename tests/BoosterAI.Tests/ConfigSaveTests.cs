@@ -87,6 +87,7 @@ public class ConfigMergeTests
             WslDistro = "Debian", Boost = BoostMode.Auto, BoostMinutes = 40, LinuxTerminal = "kitty", ColorTheme = "Other", Language = "en", AppTheme = "dark",
             AfterLaunch = "close", MinimizeToTray = false, Notifications = false, ApprovalNotifications = false, IdleNotifications = false, SoundEffects = false, QuestionSound = false, SoundVolume = 40, QuotaWarn = false, QuotaWarnPercent = 9, QuotaWarnUsedPercent = 91, QuotaSaveNotice = false, QuotaSaveNoticePercent = 3, QuotaSaveNoticeUsedPercent = 97, AgentUsageReport = false, AgentUsageReportMinutes = 45, AutoModelSwitch = true, ContextHandoff = "never", Currency = "SEK", ClaudeAdvisor = "fable", ZoomPercent = 80, MainZoomPercent = 150, MainZoomAuto = false, HideUnchecked = true, ShowWsl = true, TerminalLayout = TerminalLayout.Grid2x2Id, TerminalPaneTabs = ["tab-a", "tab-b"], AutoUpdateClis = false, ShowTabLogo = false, ShowModelGauges = false, ShowShortcutHints = false, TabStatusChannel = false, CheckForUpdates = false,
             AutoClearIdle = true, AutoClearMinutes = 10, AutoCompactMode = AutoCompactPolicy.Auto,
+            ResourceHistoryMinutes = 30, UsageChartHours = 24, StatisticsPeriodDays = 0,
             SkippedVersion = "9.9.9", LastUpdateCheck = new DateTime(2026, 10, 29, 9, 18, 39, DateTimeKind.Utc),
             LastRunVersion = "9.9.8", UpdatedFromVersion = "9.9.7",
             LastWslUpdateCheck = new DateTime(2026, 12, 10, 9, 0, 0, DateTimeKind.Utc),

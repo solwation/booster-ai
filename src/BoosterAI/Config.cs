@@ -242,6 +242,14 @@ public sealed class AppConfig
     /// one with the most left highlighted. On by default; off hides the row.
     /// </summary>
     public bool ShowModelGauges { get; set; } = true;
+    /// <summary>
+    /// The last chosen chart ranges (#658), shared by every tab and account: the resource history in minutes, the usage chart's
+    /// period in hours (0 fitted) and the token statistics' period in days (0 today). Null until chosen; a value no chart offers
+    /// reads as the default (<see cref="ChartSpans"/>).
+    /// </summary>
+    public int? ResourceHistoryMinutes { get; set; }
+    public int? UsageChartHours { get; set; }
+    public int? StatisticsPeriodDays { get; set; }
     /// <summary>The keyboard shortcut hints on every page (#533, #537). On by default.</summary>
     public bool ShowShortcutHints { get; set; } = true;
     /// <summary>
@@ -511,6 +519,9 @@ public static class ConfigMerge
         S(c => c.AutoUpdateClis, (c, v) => c.AutoUpdateClis = v),
         S(c => c.ShowTabLogo, (c, v) => c.ShowTabLogo = v),
         S(c => c.ShowModelGauges, (c, v) => c.ShowModelGauges = v),
+        S(c => c.ResourceHistoryMinutes, (c, v) => c.ResourceHistoryMinutes = v),
+        S(c => c.UsageChartHours, (c, v) => c.UsageChartHours = v),
+        S(c => c.StatisticsPeriodDays, (c, v) => c.StatisticsPeriodDays = v),
         S(c => c.ShowShortcutHints, (c, v) => c.ShowShortcutHints = v),
         S(c => c.TabStatusChannel, (c, v) => c.TabStatusChannel = v),
         S(c => c.AutoClearIdle, (c, v) => c.AutoClearIdle = v),

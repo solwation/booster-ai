@@ -26,14 +26,18 @@ public sealed partial class UsageDetailViewModel : Observable, IDisposable
         Spans =
         [
             new(null, Loc.Get("usage.detail.span.auto"), Loc.Get("usage.detail.span.auto.name")),
-            .. new[] { 6, 24, 72, 168, 336 }.Select(h =>
+            .. ChartSpans.UsageHours.Where(h => h > 0).Select(h =>
             {
                 var span = TimeSpan.FromHours(h);
                 var label = h < 24 ? Loc.Format("usage.detail.span.hours", h) : Loc.FormatCount("usage.detail.span.days", h / 24);
                 return new UsageSpanChoice(span, label, UsageChartModel.SpanText(span));
             }),
         ];
-        _span = Spans[0];
+        // #658: the period and the resource range last chosen in any tab.
+        var hours = owner.UsageChartHours;
+        _span = Spans.First(span => (span.Span?.TotalHours ?? 0) == hours);
+        var minutes = owner.ResourceHistoryMinutes;
+        _resourceSpan = ResourceSpans.First(span => span.Span!.Value.TotalMinutes == minutes);
         Tab.PropertyChanged += OnTabChanged;
         ShowResourceHistory = showResourceHistory;
         if (!ShowResourceHistory)
@@ -59,6 +63,7 @@ public sealed partial class UsageDetailViewModel : Observable, IDisposable
         {
             if (value is null || !Set(ref _span, value)) return;
             RaiseChart();
+            if (!_sample) _owner.RememberUsageChartHours((int)(value.Span?.TotalHours ?? 0));
         }
     }
 

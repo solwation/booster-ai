@@ -4,6 +4,9 @@ public sealed partial class TabViewModel
 {
     internal ResourceHistory? ResourceHistory { get; private set; }
 
+    /// <summary>The resource history range last chosen in any tab (#658), in minutes.</summary>
+    internal int ResourceHistoryMinutes => _owner.ResourceHistoryMinutes;
+
     internal bool ApplyResourcePoll(CpuSample? sample, GpuReading? wholeWsl, DateTime measuredAt, DateTime now)
     {
         if (sample is not null && !Restarting)

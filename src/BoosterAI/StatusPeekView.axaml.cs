@@ -19,7 +19,6 @@ public enum PeekPart
 /// <summary>Compact status details (header, explanation, load, plan limits) for the pointer previews and the clickable popup.</summary>
 public partial class StatusPeekView : UserControl
 {
-    private const int ResourceMinutes = 5;
     private bool _showsActions;
     private PeekResourceChart[] _resourceCharts = [];
 
@@ -85,8 +84,10 @@ public partial class StatusPeekView : UserControl
 
     private void UpdateResourceCharts()
     {
+        // #658: the range last chosen in the resource history, which the popup names.
+        var minutes = _watched?.ResourceHistoryMinutes ?? ChartSpans.DefaultResourceMinutes;
         ResourceHistogramData[] charts = _part == PeekPart.Performance && this.IsAttachedToVisualTree() && _watched?.ResourceHistory is { } history
-            ? ResourceHistory.Build(history, DateTime.UtcNow, TimeSpan.FromMinutes(ResourceMinutes)).Where(chart => chart.HasReadings).ToArray()
+            ? ResourceHistory.Build(history, DateTime.UtcNow, TimeSpan.FromMinutes(minutes)).Where(chart => chart.HasReadings).ToArray()
             : [];
         if (!_resourceCharts.Select(chart => chart.Data.Key).SequenceEqual(charts.Select(chart => chart.Key)))
         {
@@ -97,7 +98,7 @@ public partial class StatusPeekView : UserControl
         {
             for (var i = 0; i < charts.Length; i++) _resourceCharts[i].Data = charts[i];
         }
-        PeekResourceSpan.Text = Loc.FormatCount("resource.history.span", ResourceMinutes);
+        PeekResourceSpan.Text = Loc.FormatCount("resource.history.span", minutes);
         PeekResourceBlock.IsVisible = charts.Length > 0;
     }
 

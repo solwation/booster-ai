@@ -42,19 +42,28 @@ public sealed partial class AccountStatisticsViewModel : Observable
     private StatisticsMetric _metric;
     private DateTimeOffset _now;
     private TokenReport? _report;
+    private readonly bool _sample;
 
     internal AccountStatisticsViewModel(MainViewModel owner, ModelGaugeBox card, string accountName,
-        IReadOnlyList<TokenTab> tabs, Func<DateTimeOffset, Task<TokenReport>>? read)
+        IReadOnlyList<TokenTab> tabs, Func<DateTimeOffset, Task<TokenReport>>? read, bool sample = false)
     {
         _owner = owner;
+        _sample = sample;
         _card = card;
         _tabs = tabs;
         _read = read;
         _now = owner.LimitsClock();
         Account = accountName;
-        Periods = [new(0, Loc.Get("stats.period.today")), new(1, Loc.Get("stats.period.hours")), new(7, Loc.FormatCount("usage.detail.span.days", 7)), new(14, Loc.FormatCount("usage.detail.span.days", 14))];
+        Periods = ChartSpans.StatisticsDays.Select(days => new StatisticsPeriod(days, days switch
+        {
+            0 => Loc.Get("stats.period.today"),
+            1 => Loc.Get("stats.period.hours"),
+            _ => Loc.FormatCount("usage.detail.span.days", days),
+        })).ToArray();
         Metrics = [new(TokenMetric.Total, Loc.Get("stats.tokens.total")), new(TokenMetric.Input, Loc.Get("stats.tokens.input")), new(TokenMetric.Output, Loc.Get("stats.tokens.output"))];
-        _period = Periods[2];
+        // #658: the period last chosen on any account's or tab's statistics.
+        var days = owner.StatisticsPeriodDays;
+        _period = Periods.First(period => period.Days == days);
         _metric = Metrics[0];
         _model = _allModels;
         _tab = _allTabs;
@@ -98,7 +107,13 @@ public sealed partial class AccountStatisticsViewModel : Observable
     public StatisticsPeriod SelectedPeriod
     {
         get => _period;
-        set { if (value is not null && Set(ref _period, value)) { Rebuild(); RaiseQuota(); } }
+        set
+        {
+            if (value is null || !Set(ref _period, value)) return;
+            Rebuild();
+            RaiseQuota();
+            if (!_sample) _owner.RememberStatisticsPeriodDays(value.Days);
+        }
     }
     public StatisticsMetric SelectedMetric
     {
@@ -290,6 +305,6 @@ public sealed partial class MainViewModel
         var tabs = Tabs.Where(tab => tab.Llm == card.Agent && tab.QuotaAccountKey == card.Key)
             .Select(tab => new TokenTab(tab.Name.Trim(), PathMapping.ToWslPath(tab.Directory))).ToArray();
         var distro = _cfg.WslDistro;
-        return new(this, card, name, tabs, sample ? null : now => ReadTokenStatistics(distro, card.Agent, card.Key, others, tabs, now));
+        return new(this, card, name, tabs, sample ? null : now => ReadTokenStatistics(distro, card.Agent, card.Key, others, tabs, now), sample);
     }
 }

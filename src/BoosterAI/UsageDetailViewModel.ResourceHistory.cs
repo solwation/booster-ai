@@ -7,12 +7,12 @@ public sealed record ResourceSeriesChoice(string? Key, string Label)
 
 public sealed partial class UsageDetailViewModel
 {
-    private UsageSpanChoice? _resourceSpan;
+    private UsageSpanChoice _resourceSpan;
     private ResourceSeriesChoice? _resourceSeries;
     private IReadOnlyList<ResourceHistogramData> _resourceCharts = [];
 
     public bool ShowResourceHistory { get; }
-    public IReadOnlyList<UsageSpanChoice> ResourceSpans { get; } = new[] { 1, 5, 30 }.Select(minutes =>
+    public IReadOnlyList<UsageSpanChoice> ResourceSpans { get; } = ChartSpans.ResourceMinutes.Select(minutes =>
         new UsageSpanChoice(TimeSpan.FromMinutes(minutes), Loc.Format("resource.history.span.short", minutes),
             Loc.FormatCount("resource.history.span", minutes))).ToArray();
     public IReadOnlyList<ResourceSeriesChoice> ResourceSeriesChoices { get; } =
@@ -34,12 +34,13 @@ public sealed partial class UsageDetailViewModel
 
     public UsageSpanChoice SelectedResourceSpan
     {
-        get => _resourceSpan ?? ResourceSpans[1];
+        get => _resourceSpan;
         set
         {
             if (value is null || !Set(ref _resourceSpan, value)) return;
             RefreshResourceHistory(DateTime.UtcNow);
             Raise(nameof(ResourceInterval));
+            if (!_sample) _owner.RememberResourceHistoryMinutes((int)value.Span!.Value.TotalMinutes);
         }
     }
 
