@@ -8,12 +8,20 @@ namespace BoosterAI;
 /// </summary>
 internal static class ChartSpans
 {
-    public static readonly IReadOnlyList<int> ResourceMinutes = [1, 5, 30];
+    public static readonly IReadOnlyList<int> ResourceMinutes = [1, 5, 15, 30, 60, 180];
     public const int DefaultResourceMinutes = 5;
     public static readonly IReadOnlyList<int> UsageHours = [0, 6, 24, 72, 168, 336];
     public const int DefaultUsageHours = 0;
     public static readonly IReadOnlyList<int> StatisticsDays = [0, 1, 7, 14];
     public const int DefaultStatisticsDays = 7;
+
+    /// <summary>A resource range's button text (#659): whole hours as hours, *1 h*, else minutes, *15 min*.</summary>
+    public static string ResourceLabel(int minutes) => minutes % 60 == 0
+        ? Loc.Format("resource.history.span.hours.short", minutes / 60) : Loc.Format("resource.history.span.short", minutes);
+
+    /// <summary>A resource range's full name (#659), *Senaste timmen*, *Senaste 15 minuterna*.</summary>
+    public static string ResourceName(int minutes) => minutes % 60 == 0
+        ? Loc.FormatCount("resource.history.span.hours", minutes / 60) : Loc.FormatCount("resource.history.span", minutes);
 
     public static int Resource(int? saved) => Offered(saved, ResourceMinutes, DefaultResourceMinutes);
     public static int Usage(int? saved) => Offered(saved, UsageHours, DefaultUsageHours);

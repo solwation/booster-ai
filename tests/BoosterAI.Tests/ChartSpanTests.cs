@@ -54,6 +54,60 @@ public sealed class ChartSpanTests : IDisposable
     }
 
     [Fact]
+    public void TheResourceHistoryOffersMinutesAndHours()
+    {
+        var language = Loc.Language;
+        try
+        {
+            Loc.Use("sv");
+            using var vm = Main();
+            using var resources = new UsageDetailViewModel(vm, vm.Tabs[0], showResourceHistory: true);
+            Assert.Equal([1, 5, 15, 30, 60, 180], resources.ResourceSpans.Select(s => (int)s.Span!.Value.TotalMinutes));
+            Assert.Equal(["1 min", "5 min", "15 min", "30 min", "1 h", "3 h"], resources.ResourceSpans.Select(s => s.Label));
+            Assert.Equal(["Senaste minuten", "Senaste 5 minuterna", "Senaste 15 minuterna", "Senaste 30 minuterna", "Senaste timmen", "Senaste 3 timmarna"],
+                resources.ResourceSpans.Select(s => s.Name));
+            // #659: a bar of a minute or more is said in minutes, never "360 s".
+            string Interval(int minutes)
+            {
+                resources.SelectedResourceSpan = resources.ResourceSpans.Single(s => s.Span == TimeSpan.FromMinutes(minutes));
+                return resources.ResourceInterval;
+            }
+            Assert.StartsWith("Varje stapel visar det högsta mätvärdet under 2 s.", Interval(1));
+            Assert.StartsWith("Varje stapel visar det högsta mätvärdet under 30 s.", Interval(15));
+            Assert.StartsWith("Varje stapel visar det högsta mätvärdet under 1 minut.", Interval(30));
+            Assert.StartsWith("Varje stapel visar det högsta mätvärdet under 6 minuter.", Interval(180));
+            Assert.Equal("Senaste 3 timmarna", ChartSpans.ResourceName(vm.Tabs[1].ResourceHistoryMinutes));
+            Loc.Use("en");
+            Assert.Equal(["Last hour", "Last 3 hours"], new[] { 60, 180 }.Select(ChartSpans.ResourceName));
+            Assert.Equal("1 h", ChartSpans.ResourceLabel(60));
+            using var english = new UsageDetailViewModel(vm, vm.Tabs[0], showResourceHistory: true);
+            Assert.StartsWith("Each bar shows the highest reading in 6 minutes.", english.ResourceInterval);
+        }
+        finally { Loc.Use(language); }
+    }
+
+    [Theory]
+    [InlineData(15)]
+    [InlineData(60)]
+    [InlineData(180)]
+    public void ANewResourceRangeIsSavedAndReadBack(int minutes)
+    {
+        using (var vm = Main())
+        {
+            using var view = new UsageDetailViewModel(vm, vm.Tabs[0], showResourceHistory: true);
+            view.SelectedResourceSpan = view.ResourceSpans.Single(s => s.Span == TimeSpan.FromMinutes(minutes));
+            Assert.Equal(minutes, ConfigStore.TryRead()!.ResourceHistoryMinutes);
+        }
+        File.WriteAllText(ConfigStore.PathOnDisk, $$"""{ "ResourceHistoryMinutes": {{minutes}} }""");
+        var cfg = ConfigStore.Load();
+        cfg.Tabs = [new() { Id = "a", Name = "Atlas" }];
+        using var restarted = Main(cfg);
+        Assert.Equal(minutes, restarted.ResourceHistoryMinutes);
+        using var again = new UsageDetailViewModel(restarted, restarted.Tabs[0], showResourceHistory: true);
+        Assert.Equal(TimeSpan.FromMinutes(minutes), again.SelectedResourceSpan.Span);
+    }
+
+    [Fact]
     public void TheUsagePeriodIsSavedAndSharedByEveryTab()
     {
         using (var vm = Main())

@@ -63,13 +63,15 @@ public sealed class ResourceBoostTests : IDisposable
     public void PeriodsFollowWindowClippingRetentionAndTheHardCap()
     {
         var history = new ResourceHistory();
-        history.SetBoosted(true, Now.AddMinutes(-40));
-        history.SetBoosted(false, Now.AddMinutes(-35));
-        history.SetBoosted(true, Now.AddMinutes(-32));
-        Assert.Equal(new BoostPeriod(Now.AddMinutes(-30), null), Assert.Single(history.Boosts(Now, ResourceHistory.Retention)));
+        // #659: boost periods are kept as long as the readings, three hours.
+        history.SetBoosted(true, Now.AddMinutes(-190));
+        history.SetBoosted(false, Now.AddMinutes(-185));
+        history.SetBoosted(true, Now.AddMinutes(-182));
+        Assert.Equal(new BoostPeriod(Now.AddHours(-3), null), Assert.Single(history.Boosts(Now, ResourceHistory.Retention)));
         Assert.Equal(new BoostPeriod(Now.AddMinutes(-1), null), Assert.Single(history.Boosts(Now, TimeSpan.FromMinutes(1))));
         history.SetBoosted(false, Now.AddSeconds(1));
-        Assert.Empty(history.Boosts(Now.AddMinutes(31), ResourceHistory.Retention));
+        Assert.Single(history.Boosts(Now.AddMinutes(179), ResourceHistory.Retention));
+        Assert.Empty(history.Boosts(Now.AddMinutes(181), ResourceHistory.Retention));
 
         for (var i = 0; i <= ResourceHistory.Capacity; i++)
         {

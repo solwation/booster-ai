@@ -98,7 +98,7 @@ public partial class StatusPeekView : UserControl
         {
             for (var i = 0; i < charts.Length; i++) _resourceCharts[i].Data = charts[i];
         }
-        PeekResourceSpan.Text = Loc.FormatCount("resource.history.span", minutes);
+        PeekResourceSpan.Text = ChartSpans.ResourceName(minutes);
         PeekResourceBlock.IsVisible = charts.Length > 0;
     }
 

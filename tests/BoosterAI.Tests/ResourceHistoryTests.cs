@@ -30,18 +30,70 @@ public sealed class ResourceHistoryTests
     }
 
     [Fact]
-    public void TheRetentionAndHardCapRemoveOldReadings()
+    public void TheRetentionRemovesReadingsOlderThanThreeHours()
     {
         var history = new ResourceHistory();
-        history.Add(new(Now.AddMinutes(-31), 10, 10 * GiB, null));
-        history.Add(new(Now.AddMinutes(-28), 5, 5 * GiB, null));
+        history.Add(new(Now.AddMinutes(-181), 10, 10 * GiB, null));
+        history.Add(new(Now.AddMinutes(-178), 5, 5 * GiB, null));
+        history.Add(new(Now.AddMinutes(-28), 2, 2 * GiB, null));
+        Assert.Equal(TimeSpan.FromHours(3), ResourceHistory.Retention);
         var retained = ResourceHistory.Build(history, Now, ResourceHistory.Retention);
         Assert.Equal(500, retained[0].Peaks.Max());
+        Assert.Equal(5, retained[1].Peaks.Max());
+        Assert.Equal((1, 1), history.Count);
+        Assert.Equal(200, ResourceHistory.Build(history, Now.AddMinutes(4), ResourceHistory.Retention)[0].Peaks.Max());
+        Assert.Equal((0, 1), history.Count);
+        Assert.All(ResourceHistory.Build(history, Now.AddMinutes(153), ResourceHistory.Retention), chart => Assert.False(chart.HasReadings));
+        Assert.Equal((0, 0), history.Count);
+    }
 
-        for (var i = 0; i < ResourceHistory.Capacity; i++)
-            history.Add(new(Now.AddSeconds(-2).AddTicks(i), 0.5, 1 * GiB, null));
-        Assert.Equal(50, ResourceHistory.Build(history, Now, ResourceHistory.Retention)[0].Peaks.Max());
-        Assert.All(ResourceHistory.Build(history, Now.AddMinutes(31), ResourceHistory.Retention), chart => Assert.False(chart.HasReadings));
+    [Fact]
+    public void ReadingsOlderThanHalfAnHourKeepTheirPeaksAndGaps()
+    {
+        var history = new ResourceHistory();
+        // Three readings in one 20 s slot two hours ago, each value peaking at a different one; the GPU's own and WSL's apart.
+        var slot = new DateTime(Now.AddHours(-2).Ticks / ResourceHistory.FoldWidth.Ticks * ResourceHistory.FoldWidth.Ticks, DateTimeKind.Utc);
+        history.Add(new(slot.AddSeconds(2), 3, 1 * GiB, new(0.2, false)));
+        history.Add(new(slot.AddSeconds(4), 0.5, 6 * GiB, new(0.9, true)));
+        history.Add(new(slot.AddSeconds(6), 1, 2 * GiB, null));
+        // A run an hour later after a pause, then the recent readings.
+        history.Add(new(Now.AddMinutes(-60), 0.4, 3 * GiB, null));
+        history.Add(new(Now.AddMinutes(-5), 0.1, 1 * GiB, new(0.1, false)));
+        history.Add(new(Now, 0.2, 1 * GiB, null));
+        Assert.Equal((2, 2), history.Count);
+        Assert.Equal(2, history.Recent(Now, ResourceHistory.Retention).Count);
+
+        var charts = ResourceHistory.Build(history, Now, TimeSpan.FromHours(3), expectWholeWsl: true);
+        var (cpu, memory, gpu, wsl) = (charts[0], charts[1], charts[2], charts[3]);
+        var twoHoursAgo = (int)((slot.AddSeconds(6) - Now.AddHours(-3)).Ticks * ResourceHistory.BucketCount / TimeSpan.FromHours(3).Ticks);
+        Assert.Equal(300, cpu.Peaks[twoHoursAgo]);
+        Assert.Equal(6, memory.Peaks[twoHoursAgo]);
+        Assert.Equal(20, gpu.Peaks[twoHoursAgo]);
+        Assert.Equal(90, wsl.Peaks[twoHoursAgo]);
+        // Every 6-minute bar between the slot and the run an hour ago stays empty.
+        Assert.All(cpu.Peaks.Skip(twoHoursAgo + 1).Take(8), Assert.Null);
+        Assert.Equal(40, cpu.Peaks[19]);
+        Assert.All(cpu.Peaks.Skip(20).Take(9), Assert.Null);
+        Assert.Equal(20, cpu.Peaks[^1]);
+        Assert.Equal(10, gpu.Peaks[^1]);
+        // The last hour starts with the reading an hour ago left out, as the intervals are open on the left.
+        Assert.Equal(20, ResourceHistory.Build(history, Now, TimeSpan.FromHours(1))[0].Peaks.Max());
+    }
+
+    [Fact]
+    public void ATabKeepsABoundedNumberOfReadings()
+    {
+        var history = new ResourceHistory();
+        // A reading every second for four hours, twice the poll's pace: the raw readings and the folded slots each stop at their cap.
+        var start = Now.AddHours(-4);
+        for (var i = 0; i <= 4 * 3600; i++) history.Add(new(start.AddSeconds(i), i % 97 / 10.0, GiB, null));
+        var (raw, folded) = history.Count;
+        Assert.Equal(ResourceHistory.Capacity, raw);
+        Assert.True(folded <= ResourceHistory.FoldCapacity, $"{folded} slots");
+        Assert.True(ResourceHistory.FoldCapacity < 600);
+        // The cap folds the oldest raw readings instead of losing them, so no bar is lost.
+        var charts = ResourceHistory.Build(history, Now, ResourceHistory.Retention);
+        Assert.All(charts[0].Peaks, peak => Assert.Equal(960, peak));
     }
 
     [Fact]

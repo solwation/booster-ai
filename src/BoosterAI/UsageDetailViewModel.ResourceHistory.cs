@@ -13,8 +13,7 @@ public sealed partial class UsageDetailViewModel
 
     public bool ShowResourceHistory { get; }
     public IReadOnlyList<UsageSpanChoice> ResourceSpans { get; } = ChartSpans.ResourceMinutes.Select(minutes =>
-        new UsageSpanChoice(TimeSpan.FromMinutes(minutes), Loc.Format("resource.history.span.short", minutes),
-            Loc.FormatCount("resource.history.span", minutes))).ToArray();
+        new UsageSpanChoice(TimeSpan.FromMinutes(minutes), ChartSpans.ResourceLabel(minutes), ChartSpans.ResourceName(minutes))).ToArray();
     public IReadOnlyList<ResourceSeriesChoice> ResourceSeriesChoices { get; } =
     [
         new(null, Loc.Get("resource.history.series.all")),
@@ -50,8 +49,16 @@ public sealed partial class UsageDetailViewModel
         private set => Set(ref _resourceCharts, value);
     }
 
-    public string ResourceInterval => Loc.Format("resource.history.interval",
-        SelectedResourceSpan.Span!.Value.TotalSeconds / ResourceHistory.BucketCount);
+    /// <summary>How long each bar is: in seconds below a minute, else in whole minutes (#659: 3 h has 6-minute bars).</summary>
+    public string ResourceInterval
+    {
+        get
+        {
+            var seconds = SelectedResourceSpan.Span!.Value.TotalSeconds / ResourceHistory.BucketCount;
+            return seconds < 60 ? Loc.Format("resource.history.interval", seconds)
+                : Loc.FormatCount("resource.history.interval.minutes", (int)Math.Round(seconds / 60));
+        }
+    }
 
     private void RefreshResourceHistory(DateTime now)
     {

@@ -78,6 +78,16 @@ internal static class Screenshot
     {
         var now = DateTime.UtcNow;
         const long gib = 1L << 30;
+        // #659: sparser earlier readings back to three hours, with a pause between runs, for the longer ranges.
+        for (var i = 0; i < 520; i++)
+        {
+            if (i is >= 190 and <= 250) continue;
+            var at = now.AddSeconds(-20 * (540 - i));
+            var cpu = 0.12 + 1.6 * Math.Pow(Math.Sin(i / 40.0), 4) + 0.3 * Math.Sin(i * 0.9);
+            var memory = (long)((1.4 + 0.9 * Math.Sin(i / 90.0) * Math.Sin(i / 90.0)) * gib);
+            var gpu = gpuMode == "unknown" || i < 60 ? null : new GpuReading(Math.Max(0, 0.4 * Math.Sin(i / 33.0)), gpuMode == "wsl");
+            tab.ApplyResourcePoll(new(Math.Max(0.02, cpu), "compiler", cpu * 0.3, memory, gpu), gpu is { WholeWsl: true } ? gpu : null, at, at);
+        }
         for (var i = 0; i <= 146; i++)
         {
             // Invented build bursts, rising RSS and a break between runs.
