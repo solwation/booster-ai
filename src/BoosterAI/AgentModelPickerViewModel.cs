@@ -1,11 +1,25 @@
+using System.Collections.ObjectModel;
 using System.ComponentModel;
 
 namespace BoosterAI;
 
 internal sealed record AgentModelSelection(string Agent, string Account, string Model, string Effort = Catalog.StandardEffort);
-internal sealed record PickerAgent(AgentChoice Choice, bool IsCurrent)
+/// <summary>
+/// One entry of the picker's agent list, kept as the same object for its agent and account while the picker is open (#671):
+/// a new model's quota or a refreshed list updates <see cref="Choice"/> in place, so the open list keeps its selection and
+/// scroll position instead of getting new items.
+/// </summary>
+internal sealed class PickerAgent(AgentChoice choice, bool isCurrent) : Observable
 {
+    private AgentChoice _choice = choice;
+    private bool _unavailable;
+    public AgentChoice Choice { get => _choice; internal set { if (Set(ref _choice, value)) Raise(nameof(Name)); } }
+    public bool IsCurrent { get; } = isCurrent;
+    /// <summary>The selected entry is no longer in the agent list (agent or account removed meanwhile); it stays selected and flagged.</summary>
+    public bool Unavailable { get => _unavailable; internal set => Set(ref _unavailable, value); }
     public string Name => Choice.Name;
+    internal bool Is(string agent, string account) => Choice.Llm == agent && Choice.AccountId == account;
+    public override string ToString() => Name;
 }
 internal sealed record PickerModel(string Id, bool IsCurrent);
 internal sealed record PickerEffort(string Id, string Label, bool IsCurrent);
@@ -65,7 +79,9 @@ internal sealed class AgentModelPickerViewModel : Observable, IDisposable
     }
     public string Heading => _tab is null ? Loc.Get("agentPicker.assistant.heading") : Loc.Format("agentPicker.heading", Tab.Name);
     public string CurrentText => Loc.Format("agentPicker.current", _originalName, WithEffort(_original.Agent, _original.Model, _original.Effort));
-    public IReadOnlyList<PickerAgent> Agents { get; private set; } = [];
+    private readonly ObservableCollection<PickerAgent> _agents = [];
+    /// <summary>Updated in place (#671): the list's items keep their identity, so a refresh never replaces the bound list.</summary>
+    public IReadOnlyList<PickerAgent> Agents => _agents;
     public PickerAgent? Agent
     {
         get => _agent;
@@ -114,7 +130,7 @@ internal sealed class AgentModelPickerViewModel : Observable, IDisposable
     }
     public AgentModelSelection Selection => new(Agent?.Choice.Llm ?? _original.Agent, Agent?.Choice.AccountId ?? _original.Account, IsAi ? Model.Trim() : Catalog.StandardModel, SupportsEffort ? _effort : Catalog.StandardEffort);
     public bool Busy { get => _busy; private set { Set(ref _busy, value); Changed(); } }
-    public bool CanApply => !Busy && !_applied && IsCurrent && Agent is not null && (!IsAi || Catalog.IsSafeModel(Model.Trim())) && (!SupportsEffort || Catalog.IsSafeEffort(_effort)) && AccountExists;
+    public bool CanApply => !Busy && !_applied && IsCurrent && Agent is { Unavailable: false } && (!IsAi || Catalog.IsSafeModel(Model.Trim())) && (!SupportsEffort || Catalog.IsSafeEffort(_effort)) && AccountExists;
     /// <summary>
     /// Whether the draft still belongs to this tab. A picker opened while the tab starts survives the ordinary progress of that
     /// start (cli-start, alive, track) as long as it is the same session and the tab is alive; closing, removing, Close all, another
@@ -140,7 +156,7 @@ internal sealed class AgentModelPickerViewModel : Observable, IDisposable
         catch (UnauthorizedAccessException) { return null; }
     }
     private bool AccountExists => Selection.Account.Length == 0 || !string.IsNullOrWhiteSpace(_owner.AccountDirectory(Selection.Agent, Selection.Account));
-    public string Error => !IsCurrent ? Loc.Get("agentPicker.stale") : _error;
+    public string Error => !IsCurrent ? Loc.Get("agentPicker.stale") : Agent is { Unavailable: true } a ? Loc.Format("agentPicker.unavailable", a.Name) : _error;
     public bool HasError => Error.Length > 0;
     private static string WithEffort(string llm, string model, string effort) =>
         Catalog.DisplayEffort(llm, effort) is { Length: > 0 } e ? model + " · " + e : model;
@@ -153,18 +169,49 @@ internal sealed class AgentModelPickerViewModel : Observable, IDisposable
         Changed();
     }
     public void RefreshValidity() => Changed();
+    /// <summary>
+    /// Brings the agent list up to date for the draft's model (its Fable quota) and the current agents and quotas of the tab or,
+    /// for the AI assistant (#670), its choices. #671: a new list object made the open window's list drop its selected agent and
+    /// jump to another scroll position, so entries are updated in place and only added or removed ones change the list. A selected
+    /// entry that left the list stays, flagged as unavailable, instead of being deselected without a word.
+    /// </summary>
     private void RefreshChoices()
     {
-        var selected = _agent?.Choice;
         _refreshing = true;
         try
         {
+            var existing = _agents.ToList();
+            var next = new List<PickerAgent>();
             var choices = _tab is null ? _owner.AssistantChoices(_agent?.Choice.Llm ?? _original.Agent, _model) : Tab.AgentChoicesForModel(_agent?.Choice.Llm ?? _original.Agent, _model);
-            Agents = choices.Select(a => new PickerAgent(a, a.Llm == _original.Agent && a.AccountId == _original.Account)).ToList();
-            _agent = Agents.FirstOrDefault(a => a.Choice.Llm == (selected?.Llm ?? _original.Agent) && a.Choice.AccountId == (selected?.AccountId ?? _original.Account));
-            Raise(nameof(Agents)); Raise(nameof(Agent));
+            foreach (var choice in choices)
+            {
+                var item = existing.FirstOrDefault(a => a.Is(choice.Llm, choice.AccountId));
+                if (item is null) item = new PickerAgent(choice, choice.Llm == _original.Agent && choice.AccountId == _original.Account);
+                else { existing.Remove(item); item.Choice = choice; item.Unavailable = false; }
+                next.Add(item);
+            }
+            if (_agent is { } kept && !next.Contains(kept))
+            {
+                kept.Unavailable = true;
+                next.Insert(Math.Clamp(_agents.IndexOf(kept), 0, next.Count), kept);
+            }
+            Sync(next);
+            var agent = _agent ?? next.FirstOrDefault(a => a.Is(_original.Agent, _original.Account));
+            if (!ReferenceEquals(agent, _agent)) { _agent = agent; Raise(nameof(Agent)); }
         }
         finally { _refreshing = false; }
+    }
+    /// <summary>Removes, moves and inserts only what differs, so the selected entry is never removed and re-added.</summary>
+    private void Sync(List<PickerAgent> next)
+    {
+        for (var i = _agents.Count - 1; i >= 0; i--)
+            if (!next.Contains(_agents[i])) _agents.RemoveAt(i);
+        for (var i = 0; i < next.Count; i++)
+        {
+            if (i < _agents.Count && ReferenceEquals(_agents[i], next[i])) continue;
+            var at = _agents.IndexOf(next[i]);
+            if (at >= 0) _agents.Move(at, i); else _agents.Insert(i, next[i]);
+        }
     }
     internal async Task<bool> ApplyAsync(Func<TabConfig, bool, Task<PickerRestartAnswer>> confirm, Action<TabViewModel>? restart = null)
     {

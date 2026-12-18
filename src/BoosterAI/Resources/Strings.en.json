@@ -1946,6 +1946,7 @@
   "agentPicker.draft": "Your selection: {0} · {1}",
   "agentPicker.noModel": "No model",
   "agentPicker.stale": "The tab or its session changed. Close the picker and open it again.",
+  "agentPicker.unavailable": "{0} is no longer in the list of agents. Choose another Agent.",
   "agentPicker.shell": "Close the running shell tab before choosing an Agent for its next start.",
   "agentPicker.restart.heading": "Use this selection and restart {0}?",
   "agentPicker.restart.idle": "The tab is idle. Your selection takes effect when the CLI restarts.",

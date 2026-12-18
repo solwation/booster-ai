@@ -346,4 +346,81 @@ public sealed class AgentModelPickerTests : IDisposable
         finally { window.Close(); }
     });
 
+    // #671: the view model keeps the same list and entries through a model, effort or agent-list change; only their content follows.
+    [Fact]
+    public void ModelEffortAndListRefreshKeepTheSameAgentEntries() => UiSession.Run(() =>
+    {
+        using var vm = Create(); vm.ShowSampleLimitsForAll(); var tab = vm.Tabs[0]; using var picker = new AgentModelPickerViewModel(tab);
+        var list = picker.Agents; var codex = picker.Agents.First(a => a.Choice.Llm == "codex"); picker.Agent = codex;
+        var entries = picker.Agents.ToList(); var raised = new List<string?>(); picker.PropertyChanged += (_, e) => raised.Add(e.PropertyName);
+        picker.Model = picker.Models.Last().Id; picker.Effort = picker.Efforts.Last().Id; tab.RaiseLlms(); vm.ShowSampleLimitsForAll();
+        Assert.Same(list, picker.Agents); Assert.Equal(entries, picker.Agents); Assert.Same(codex, picker.Agent);
+        Assert.DoesNotContain(nameof(AgentModelPickerViewModel.Agents), raised); Assert.DoesNotContain(nameof(AgentModelPickerViewModel.Agent), raised);
+        // The AI assistant's picker (#670) refreshes the same way.
+        using var assistant = new AgentModelPickerViewModel(vm); var other = assistant.Agents.First(a => !ReferenceEquals(a, assistant.Agent));
+        assistant.Agent = other; var assistantList = assistant.Agents; var assistantEntries = assistant.Agents.ToList();
+        assistant.Model = assistant.Models.Last().Id; assistant.Effort = assistant.Efforts.Last().Id;
+        Assert.Same(assistantList, assistant.Agents); Assert.Equal(assistantEntries, assistant.Agents); Assert.Same(other, assistant.Agent);
+    });
+
+    // #671: choosing a Modell (or effort), or a refreshed agent/quota list, gave the open window's agent list new items, so it dropped
+    // the selected agent (and selected the tab's current one instead) and jumped to another scroll position.
+    [Fact]
+    public void ModelEffortAndListRefreshKeepTheSelectedAgentAndScrollPosition() => UiSession.Run(() =>
+    {
+        using var vm = new MainViewModel(new AppConfig
+        {
+            Accounts = [.. new[] { "Work", "Private", "Lab", "Night" }.Select(n => new AgentAccount { Id = n.ToLowerInvariant(), Agent = "claude", Name = n, Directory = "~/.claude-" + n.ToLowerInvariant() }),
+                new() { Id = "team", Agent = "codex", Name = "Team", Directory = "~/.codex-team" }],
+            Tabs = [new() { Name = "Atlas", Directory = _root, Llm = "codex", Model = "gpt-5.5" }]
+        });
+        vm.ShowSampleAgents(); vm.ShowSampleLimitsForAll(); var tab = vm.Tabs[0];
+        var window = new AgentModelPickerWindow(new AgentModelPickerViewModel(tab)) { Width = 1000, Height = 600 }; window.Show();
+        try
+        {
+            var picker = window.Model; var list = window.FindControl<ListBox>("AgentCards")!;
+            Dispatcher.UIThread.RunJobs(); window.UpdateLayout();
+            var scroller = list.GetVisualDescendants().OfType<ScrollViewer>().First();
+            Assert.True(scroller.Extent.Height > scroller.Viewport.Height, "The agent list must scroll for this test");
+            // A real click on an entry further down, the way a user picks it.
+            var target = picker.Agents.Single(a => a.Is("claude", "night"));
+            list.ScrollIntoView(target); Dispatcher.UIThread.RunJobs(); window.UpdateLayout();
+            var card = (Control)list.ContainerFromItem(target)!;
+            var at = card.TranslatePoint(new Point(card.Bounds.Width / 2, card.Bounds.Height / 2), window)!.Value;
+            window.MouseDown(at, MouseButton.Left); window.MouseUp(at, MouseButton.Left);
+            var items = list.ItemsSource; var offset = scroller.Offset;
+            void Kept(string step)
+            {
+                Dispatcher.UIThread.RunJobs(); window.UpdateLayout();
+                Assert.True(picker.Agent?.Is("claude", "night") == true, step + ": the draft's agent is " + picker.Agent?.Name);
+                Assert.True(ReferenceEquals(picker.Agent, list.SelectedItem), step + ": the list selects " + list.SelectedItem);
+                Assert.Same(items, list.ItemsSource);
+                Assert.True(offset == scroller.Offset, step + ": the list scrolled from " + offset + " to " + scroller.Offset);
+            }
+            Kept("agent click"); Assert.True(offset.Y > 0);
+            var models = window.FindControl<ListBox>("ModelCards")!;
+            models.SelectedItem = picker.Models.First(m => m.Id != picker.Model); Kept("model");
+            picker.Model = "claude-fable-5-2"; Kept("Fable model");
+            Assert.Contains(picker.Agent!.Choice.RosterRows, r => r.Label.Contains("Fable"));
+            var efforts = window.FindControl<ListBox>("EffortCards")!;
+            efforts.SelectedItem = picker.Efforts.First(e => e.Id != picker.Effort); Kept("effort");
+            tab.RaiseLlms(); Kept("agent list refresh");
+            vm.ShowSampleLimitsForAll(); Kept("quota reading");
+            Assert.True(picker.CanApply); Assert.False(picker.HasError);
+            // An account added meanwhile joins the list without replacing it; the selected one is kept.
+            var added = vm.AddAccount("codex", "Extra"); Kept("account added");
+            Assert.Contains(picker.Agents, a => a.Is("codex", added.Id));
+            // The selected account removed meanwhile: it stays selected and says why it cannot be used, instead of vanishing.
+            vm.RemoveAccount(vm.AccountsFor("claude").Single(a => a.Id == "night"));
+            Dispatcher.UIThread.RunJobs(); window.UpdateLayout();
+            Assert.True(picker.Agent is { Unavailable: true } && picker.Agent.Is("claude", "night"));
+            Assert.Same(picker.Agent, list.SelectedItem); Assert.False(picker.CanApply);
+            Assert.True(picker.HasError); Assert.Contains("Night", picker.Error);
+            // Choosing another agent drops the unavailable entry from the list.
+            picker.Agent = picker.Agents.Single(a => a.Is("claude", "work")); Dispatcher.UIThread.RunJobs();
+            Assert.DoesNotContain(picker.Agents, a => a.Is("claude", "night")); Assert.Same(picker.Agent, list.SelectedItem);
+            Assert.True(picker.CanApply); Assert.False(picker.HasError);
+        }
+        finally { window.Close(); }
+    });
 }

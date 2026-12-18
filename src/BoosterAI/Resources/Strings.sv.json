@@ -1946,6 +1946,7 @@
   "agentPicker.draft": "Ditt val: {0} · {1}",
   "agentPicker.noModel": "Ingen modell",
   "agentPicker.stale": "Fliken eller dess session har ändrats. Stäng väljaren och öppna den igen.",
+  "agentPicker.unavailable": "{0} finns inte längre i listan över agenter. Välj en annan Agent.",
   "agentPicker.shell": "Stäng den körande skalfliken innan du väljer Agent för nästa start.",
   "agentPicker.restart.heading": "Använd valet och starta om {0}?",
   "agentPicker.restart.idle": "Fliken är ledig. Ditt val används när CLI startas om.",
