@@ -151,7 +151,7 @@ public sealed class AppConfig
     /// area, Windows; Minimize hides there too), see <see cref="CloseButtonPolicy"/>. Empty (the default, also for an unknown
     /// value) means the platform default, resolved when used: "minimize" on Windows, "exit" on Linux and macOS. So a config
     /// never stores a platform's default by itself. An old config with the checkbox <c>"MinimizeToTray"</c> and no value here
-    /// reads true as "minimize" on Windows and everything else as "exit" (<see cref="ConfigStore.Parse"/>).
+    /// reads false on Windows as "exit" and everything else as empty (<see cref="CloseButtonPolicy.Migrate"/>).
     /// </summary>
     public string CloseButton { get; set; } = "";
     /// <summary>True once the one-time notification "BoosterAI körs i meddelandefältet" was shown after the window first hid in the tray (#657).</summary>
@@ -398,7 +398,7 @@ public static class ConfigStore
 
     /// <summary>
     /// Deserializes a config file and migrates old settings: no "AfterLaunch" but <c>"CloseAfterLaunch": true</c> means close.
-    /// No "CloseButton" but the old checkbox <c>"MinimizeToTray"</c> means minimize to the taskbar when on (Windows) and exit otherwise (#657).
+    /// No "CloseButton" but the old checkbox <c>"MinimizeToTray"</c> means exit when off on Windows and the platform default otherwise (#657).
     /// The orchestra's Off/On/Run once (#152) keeps its meaning in the start command list (#255): On is the /orkester entry
     /// and Run once stays with it; a Run once stored while the orchestra was off (ignored then) is cleared, so choosing a
     /// command later does not silently run it once. A config without <see cref="AppConfig.ClaudeAdvisor"/> gets it from the old

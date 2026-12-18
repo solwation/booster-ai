@@ -29,10 +29,10 @@ public class TrayPolicyTests
     }
 
     [Theory]
-    [InlineData(true, true, CloseButtonPolicy.Minimize)]  // Windows, the old default and the user's report (#657)
-    [InlineData(false, true, CloseButtonPolicy.Exit)]
-    [InlineData(true, false, CloseButtonPolicy.Exit)]     // Linux, macOS: the old checkbox never acted, X quit
-    [InlineData(false, false, CloseButtonPolicy.Exit)]
+    [InlineData(true, true, "")]                     // Windows, the old default (the tray): the taskbar default, the user's choice (#657)
+    [InlineData(false, true, CloseButtonPolicy.Exit)] // the only migrated value that differs from the platform default
+    [InlineData(true, false, "")]                    // Linux, macOS: the old checkbox never acted, X quit, as the default does
+    [InlineData(false, false, "")]
     public void TheOldCheckboxMigratesPerPlatform(bool minimizeToTray, bool trayPlatform, string expected) =>
         Assert.Equal(expected, CloseButtonPolicy.Migrate(minimizeToTray, trayPlatform));
 
@@ -94,8 +94,11 @@ public class TrayPolicyTests
     public void AConfigReadsTheOldCheckboxForThisPlatform()
     {
         var windows = CloseButtonPolicy.TrayPlatform;
-        Assert.Equal(windows ? CloseButtonPolicy.Minimize : CloseButtonPolicy.Exit, ConfigStore.Parse("{\"MinimizeToTray\": true}")!.CloseButton);
-        Assert.Equal(CloseButtonPolicy.Exit, ConfigStore.Parse("{\"MinimizeToTray\": false}")!.CloseButton);
+        Assert.Equal("", ConfigStore.Parse("{\"MinimizeToTray\": true}")!.CloseButton); // never a default stored as a choice
+        Assert.Equal(windows ? CloseButtonPolicy.Exit : "", ConfigStore.Parse("{\"MinimizeToTray\": false}")!.CloseButton);
+        Assert.Equal(windows ? CloseButtonPolicy.Minimize : CloseButtonPolicy.Exit,
+            CloseButtonPolicy.Resolve(ConfigStore.Parse("{\"MinimizeToTray\": true}")!.CloseButton, windows));
+        Assert.Equal(CloseButtonPolicy.Exit, CloseButtonPolicy.Resolve(ConfigStore.Parse("{\"MinimizeToTray\": false}")!.CloseButton, windows));
     }
 
     [Theory]
@@ -110,11 +113,12 @@ public class TrayPolicyTests
     [Fact]
     public void ASavedConfigWritesTheNewSettingAndDropsTheOldKey()
     {
+        var expected = CloseButtonPolicy.TrayPlatform ? CloseButtonPolicy.Exit : ""; // Windows off quit; elsewhere the default quits
         var cfg = ConfigStore.Parse("{\"MinimizeToTray\": false}")!;
         var json = System.Text.Json.JsonSerializer.Serialize(cfg, ConfigJsonContext.Default.AppConfig);
         Assert.DoesNotContain("MinimizeToTray", json);
-        Assert.Contains("\"CloseButton\": \"exit\"", json.Replace("\":\"", "\": \""));
-        Assert.Equal(CloseButtonPolicy.Exit, ConfigStore.Parse(json)!.CloseButton); // read back without the old key
+        Assert.Contains("\"CloseButton\": \"" + expected + "\"", json.Replace("\":\"", "\": \""));
+        Assert.Equal(expected, ConfigStore.Parse(json)!.CloseButton); // read back without the old key
     }
 
     [Fact]

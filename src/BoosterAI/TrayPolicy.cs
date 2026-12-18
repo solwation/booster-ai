@@ -33,10 +33,13 @@ public static class CloseButtonPolicy
         Resolve(mode, trayPlatform) is var m && m == Tray && !trayPlatform ? Minimize : m;
 
     /// <summary>
-    /// The old checkbox <c>"MinimizeToTray"</c> (before #657), which acted only where a tray existed: on Windows on (the old
-    /// default) minimizes to the taskbar and off quits; on Linux and macOS X always quit, so either value keeps quitting.
+    /// The stored value for the old checkbox <c>"MinimizeToTray"</c> (before #657), which acted only where a tray existed. On
+    /// Windows on (the old default, which hid the window in the tray) becomes empty, the platform default, so these users now
+    /// get the taskbar instead of the tray: intentional, the user's choice in #657. Only Windows off, which quit, is stored as
+    /// <see cref="Exit"/>. On Linux and macOS X always quit, so either value becomes empty, whose default quits as before.
+    /// A value equal to the platform default is never stored, so a config copied between platforms follows each default.
     /// </summary>
-    public static string Migrate(bool minimizeToTray, bool trayPlatform) => minimizeToTray && trayPlatform ? Minimize : Exit;
+    public static string Migrate(bool minimizeToTray, bool trayPlatform) => trayPlatform && !minimizeToTray ? Exit : "";
 }
 
 /// <summary>What the main window does with a close request (#657).</summary>
