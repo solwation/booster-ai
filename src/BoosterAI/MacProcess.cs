@@ -19,7 +19,11 @@ internal static partial class MacProcess
     /// <summary>pbi_status of a zombie (SZOMB), which counts as gone, as /proc's Z does.</summary>
     internal const uint Zombie = 5;
 
-    [LibraryImport("libproc", EntryPoint = "proc_pidinfo")]
+    /// <summary>
+    /// proc_pidinfo lives in libSystem: modern macOS has no libproc.dylib file on disk (only in the dyld shared cache, under
+    /// libSystem's umbrella), so loading "libproc" fails and every start time read as gone (#635, macOS CI).
+    /// </summary>
+    [LibraryImport("/usr/lib/libSystem.B.dylib", EntryPoint = "proc_pidinfo")]
     private static partial int ProcPidInfo(int pid, int flavor, ulong arg, Span<byte> buffer, int size);
 
     /// <summary>The start time (epoch seconds) of a live process, or null when there is none or it is a zombie.</summary>
