@@ -34,6 +34,11 @@ public partial class SettingsWindow : ZoomableWindow
             // A login in the tab BoosterAI opened shows when the user comes back (#192).
             if (_vm.Setup.SelectedAgent is { IsAccounts: true, Accounts: { } accounts }) _ = accounts.RefreshStatusAsync();
         };
+        // #665: a narrow window tightens the seven tab headers so they stay on one row (the minimum 640 included, #157).
+        TabsControl.PropertyChanged += (_, e) =>
+        {
+            if (e.Property == BoundsProperty) TabsControl.Classes.Set("compact", TabsControl.Bounds.Width < CompactTabsWidth);
+        };
         OptimizationSections.SelectionChanged += (_, _) => ShowOptimizationPage();
         ShowOptimizationPage();
         ConfigureHardwareAdvice();
@@ -98,6 +103,9 @@ public partial class SettingsWindow : ZoomableWindow
         else Close();
         return true;
     }
+
+    /// <summary>Below this width of the tab strip the headers use the compact style; the seven English headers need about 672.</summary>
+    internal const double CompactTabsWidth = 690;
 
     public int SelectedTabIndex
     {

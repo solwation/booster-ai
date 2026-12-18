@@ -193,6 +193,12 @@
       </DataTemplate>
     </Setter>
   </Style>
+  <!-- #665: a narrow Settings window (SettingsWindow.CompactTabsWidth) keeps all seven headers on one row. -->
+  <Style Selector="TabControl.settings-tabs.compact > TabItem">
+    <Setter Property="FontSize" Value="13" />
+    <Setter Property="Padding" Value="5,6" />
+    <Setter Property="Margin" Value="0" />
+  </Style>
   <Style Selector="TabControl.settings-tabs > TabItem /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
   </Style>

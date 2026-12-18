@@ -386,6 +386,24 @@ public sealed class AssistantSettingsTests : IDisposable
         finally { window.Close(); }
     });
 
+    [Theory]
+    [InlineData("sv", 640, true)][InlineData("en", 640, true)][InlineData("en", 920, false)]
+    public void TheSevenTabHeadersStayOnOneRow(string language, double width, bool compact) => UiSession.Run(() =>
+    {
+        Loc.Use(language);
+        using var vm = MainVm();
+        var window = new SettingsWindow(vm) { Width = width, Height = 400 };
+        window.Show(); Settle(window);
+        try
+        {
+            var tabs = window.FindControl<TabControl>("TabsControl")!;
+            Assert.Equal(compact, tabs.Classes.Contains("compact"));
+            var rows = tabs.Items.OfType<TabItem>().Where(t => t.IsVisible).Select(t => t.Bounds.Y).Distinct().ToList();
+            Assert.Single(rows);
+        }
+        finally { window.Close(); }
+    });
+
     [Fact]
     public void TheVoiceTabKeepsItsOptionsAndPointsToAiAssistance() => UiSession.Run(() =>
     {
