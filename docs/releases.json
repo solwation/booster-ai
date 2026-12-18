@@ -1,6 +1,72 @@
 {
   "releases": [
     {
+      "version": "0.117.0",
+      "date": "2026-12-18",
+      "previous": "0.116.0",
+      "summary": {
+        "sv": "Draghandtaget får flikens färg, Medium laddas inte om, rätt PATH på macOS och färdigljudet spelas en gång.",
+        "en": "Drag handle in the tab colour, Medium no longer reloads, right PATH on macOS, finished sound plays once."
+      },
+      "features": [
+        {
+          "issue": 649,
+          "title": {
+            "sv": "Draghandtaget får flikens färg",
+            "en": "The drag handle takes the tab colour"
+          },
+          "howto": {
+            "sv": "I terminalvyn med flera rutor har varje rutas draghandtag flikens färg som bakgrund i stället för ett separat färgstreck bredvid.",
+            "en": "In the multi-pane terminal view, each pane's drag handle has the tab colour as its background instead of a separate colour stripe beside it."
+          },
+          "docs": "DETAILS.md#terminal-view-in-boosterai",
+          "topic": "terminal-view",
+          "image": {
+            "sv": "releases/0.117.0/pane-grip.png",
+            "en": "releases/0.117.0/pane-grip.png"
+          }
+        },
+        {
+          "issue": 646,
+          "title": {
+            "sv": "Snabbare diktering med Medium",
+            "en": "Faster dictation with Medium"
+          },
+          "howto": {
+            "sv": "Släpper du inspelningstangenten medan KB-Whisper Medium förhandsvisar väntar appen in den i stället för att ladda om modellen, så texten kommer fortare.",
+            "en": "Release the recording key while KB-Whisper Medium shows a preview and the app waits for it instead of reloading the model, so the text arrives sooner."
+          },
+          "docs": "DETAILS.md#voice-prompts",
+          "topic": "voice-prompts"
+        },
+        {
+          "issue": 653,
+          "title": {
+            "sv": "Agenter hittas på macOS",
+            "en": "Agents are found on macOS"
+          },
+          "howto": {
+            "sv": "Startad från Dock eller Finder hämtar BoosterAI din inloggningsskals PATH, så agenter som bara finns där via ~/.zprofile eller ~/.zshrc hittas och startar i dolda flikar.",
+            "en": "Started from Dock or Finder, BoosterAI reads your login shell's PATH, so agents that only your ~/.zprofile or ~/.zshrc put on PATH are found and start in hidden tabs."
+          },
+          "docs": "DEVELOPMENT.md#macos-preview-unsigned"
+        }
+      ],
+      "changes": [
+        "Release summary for v0.117.0 and refreshed terminal layout screenshots",
+        "Note that the finished sound is not repeated within the duplicate window (#656)",
+        "Mark the idle notice time when only the finished sound plays (#654)",
+        "Count busy tabs and added projects with singular forms (#650)",
+        "Describe the macOS tests and preview packages in the project policy and AGENTS.md (#652)",
+        "Let KB-Whisper Medium wait for its cancelled preview instead of reloading (#646)",
+        "Describe macOS self-update and the macOS preview on the website (#651)",
+        "Verification screenshots of the coloured pane drag handle (#649)",
+        "Fill the pane drag handle with the tab colour instead of a stripe (#649)",
+        "Give hidden macOS tabs and shell checks the login shell's PATH (#653)",
+        "Wait for expected mirror sizes and releases in the zoom and terminal view tests (#648)"
+      ]
+    },
+    {
       "version": "0.116.0",
       "date": "2026-12-18",
       "previous": "0.115.0",

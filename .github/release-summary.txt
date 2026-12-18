@@ -1,36 +1,25 @@
-version: 0.116.0
-previous: v0.115.0
-sv: Inbäddad terminal, aviseringar och egen installationsflik för macOS, Ctrl+Alt+PgUp/PgDn i rutor och fäst fönster sparas.
-en: Embedded terminal, notifications and an install tab for macOS, Ctrl+Alt+PgUp/PgDn for panes and a remembered snapped window.
-feature: 635
-title.sv: Inbäddad terminal på macOS
-title.en: Embedded terminal on macOS
-howto.sv: På macOS körs flikarna dolda i BoosterAI:s inbäddade terminal när python3 finns (Command Line Tools). Utan python3, eller med Öppna flikarna i Terminal-fönster, öppnas de i Terminal.
-howto.en: On macOS, tabs run hidden in BoosterAI's embedded terminal when python3 is available (Command Line Tools). Without it, or with Open the tabs in Terminal windows, they open in Terminal.
-image: releases/0.116.0/macos.png
-docs: DEVELOPMENT.md#macos-preview-unsigned
-feature: 637
-title.sv: Aviseringar och ljud på macOS
-title.en: Notifications and sounds on macOS
-howto.sv: Klar-aviseringar visas som macOS-banderoller utan att ta fokus, och ljudeffekterna spelas upp. Med terminal-notifier installerat tar ett klick fram BoosterAI.
-howto.en: Done notifications show as macOS banners without taking focus, and sound effects play. With terminal-notifier installed, a click brings BoosterAI forward.
-docs: DEVELOPMENT.md#macos-preview-unsigned
-topic: status-channel
-feature: 638
-title.sv: macOS-flik på webbplatsen
-title.en: macOS tab on the website
-howto.sv: Webbplatsens installationsdel har en egen macOS-flik med nedladdning för Apple Silicon och Intel och en skärmbild från macOS.
-howto.en: The website's install section has its own macOS tab with downloads for Apple Silicon and Intel and a screenshot from macOS.
-docs: DETAILS.md#how-it-works-per-platform
-feature: 644
-title.sv: Ctrl+Alt+PgUp/PgDn byter vad rutan visar
-title.en: Ctrl+Alt+PgUp/PgDn changes what a pane shows
-howto.sv: I terminalvyn byter Ctrl+Alt+PgDn och Ctrl+Alt+PgUp innehåll i den fokuserade rutan, även på Ubuntu där GNOME tar Ctrl+Alt+pilarna.
-howto.en: In the terminal view, Ctrl+Alt+PgDn and Ctrl+Alt+PgUp change what the focused pane shows, also on Ubuntu where GNOME takes Ctrl+Alt+arrows.
+version: 0.117.0
+previous: v0.116.0
+sv: Draghandtaget får flikens färg, Medium laddas inte om, rätt PATH på macOS och färdigljudet spelas en gång.
+en: Drag handle in the tab colour, Medium no longer reloads, right PATH on macOS, finished sound plays once.
+feature: 649
+title.sv: Draghandtaget får flikens färg
+title.en: The drag handle takes the tab colour
+howto.sv: I terminalvyn med flera rutor har varje rutas draghandtag flikens färg som bakgrund i stället för ett separat färgstreck bredvid.
+howto.en: In the multi-pane terminal view, each pane's drag handle has the tab colour as its background instead of a separate colour stripe beside it.
+image: releases/0.117.0/pane-grip.png
 docs: DETAILS.md#terminal-view-in-boosterai
-feature: 643
-title.sv: Fäst fönster sparas
-title.en: Snapped window is remembered
-howto.sv: Fäster du BoosterAI mot en skärmkant eller ett hörn i Windows öppnas fönstret där igen efter omstart, och drar du loss det får det tillbaka sin tidigare storlek.
-howto.en: Snap BoosterAI to a screen edge or corner on Windows and it opens there again after a restart; drag it loose and it returns to its earlier size.
-docs: DETAILS.md#boosterai-window-size
+topic: terminal-view
+feature: 646
+title.sv: Snabbare diktering med Medium
+title.en: Faster dictation with Medium
+howto.sv: Släpper du inspelningstangenten medan KB-Whisper Medium förhandsvisar väntar appen in den i stället för att ladda om modellen, så texten kommer fortare.
+howto.en: Release the recording key while KB-Whisper Medium shows a preview and the app waits for it instead of reloading the model, so the text arrives sooner.
+docs: DETAILS.md#voice-prompts
+topic: voice-prompts
+feature: 653
+title.sv: Agenter hittas på macOS
+title.en: Agents are found on macOS
+howto.sv: Startad från Dock eller Finder hämtar BoosterAI din inloggningsskals PATH, så agenter som bara finns där via ~/.zprofile eller ~/.zshrc hittas och startar i dolda flikar.
+howto.en: Started from Dock or Finder, BoosterAI reads your login shell's PATH, so agents that only your ~/.zprofile or ~/.zshrc put on PATH are found and start in hidden tabs.
+docs: DEVELOPMENT.md#macos-preview-unsigned
