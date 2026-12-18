@@ -9,6 +9,9 @@ namespace BoosterAI;
 /// </summary>
 internal sealed record ClaudeUsageReport(LimitWindow? Fable, LimitCredits? Credits)
 {
+    public LimitWindow? Session { get; init; }
+    public LimitWindow? Week { get; init; }
+
     /// <summary>When BoosterAI started the read (#430), so an old value can say how old it is.</summary>
     public DateTimeOffset? At { get; init; }
 }
@@ -20,8 +23,16 @@ internal sealed record ClaudeUsageReport(LimitWindow? Fable, LimitCredits? Credi
 internal sealed class ClaudeFableUsage(Func<string, string?, ClaudeUsageReport?> read)
 {
     internal static readonly TimeSpan Interval = TimeSpan.FromMinutes(5);
-    private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(17);
-    private readonly Dictionary<(string Distro, string? Directory), (DateTimeOffset At, Task<ClaudeUsageReport?> Read, ClaudeUsageReport? Previous)> _cache = [];
+    private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(25);
+    private sealed class Entry
+    {
+        internal DateTimeOffset At;
+        internal Task<ClaudeUsageReport?> Read = Task.FromResult<ClaudeUsageReport?>(null);
+        internal ClaudeUsageReport? Previous;
+        internal int Failures;
+        internal QuotaReadStatus Status;
+    }
+    private readonly Dictionary<(string Distro, string? Directory), Entry> _cache = [];
     private readonly object _lock = new();
 
     internal ClaudeFableUsage() : this((distro, directory) => DefaultRead(distro, directory)) { }
@@ -40,27 +51,48 @@ internal sealed class ClaudeFableUsage(Func<string, string?, ClaudeUsageReport?>
         lock (_lock)
         {
             var key = (distro, directory);
-            if (_cache.TryGetValue(key, out var cached) &&
-                (!cached.Read.IsCompleted || now - cached.At < Interval))
-                return cached.Read;
-
-            var previous = cached.Read is { IsCompletedSuccessfully: true } ? cached.Read.Result : null;
-            var task = Task.Run(() => read(distro, directory) is { } report ? report with { At = now } : null);
-            _cache[key] = (now, task, previous);
-            return task;
+            if (!_cache.TryGetValue(key, out var cached)) _cache[key] = cached = new Entry();
+            var previousLimits = cached.Previous is { } p ? new AccountLimits(p.Session, p.Week, p.Credits, p.At) { Fable = p.Fable } : AccountLimits.Unknown;
+            if (!cached.Read.IsCompleted || cached.At != default && now - cached.At < QuotaRefresh.RetryInterval(cached.Failures)
+                && !QuotaRefresh.CrossedReset(previousLimits, cached.At, now)) return cached.Read;
+            cached.At = now;
+            cached.Read = Task.Run(() =>
+            {
+                ClaudeUsageReport? report;
+                var failure = QuotaReadStatus.Failed;
+                try { report = read(distro, directory); }
+                catch (QuotaReadException e) { report = null; failure = e.Status; }
+                catch (Exception e) when (e is not OutOfMemoryException) { report = null; }
+                lock (_lock)
+                {
+                    if (report is not null)
+                    {
+                        cached.Previous = report with { At = now };
+                        cached.Failures = 0;
+                        cached.Status = QuotaReadStatus.Current;
+                    }
+                    else
+                    {
+                        cached.Failures++;
+                        cached.Status = failure;
+                    }
+                    return cached.Previous;
+                }
+            });
+            return cached.Read;
         }
+    }
+
+    internal QuotaReadStatus Status(string distro, string? directory)
+    {
+        lock (_lock) return _cache.GetValueOrDefault((distro, directory))?.Status ?? QuotaReadStatus.Unchecked;
     }
 
     internal LimitWindow? LastRead(string distro, string? directory) => LastReport(distro, directory)?.Fable;
 
     internal ClaudeUsageReport? LastReport(string distro, string? directory)
     {
-        lock (_lock)
-        {
-            if (!_cache.TryGetValue((distro, directory), out var cached)) return null;
-            if (!cached.Read.IsCompleted) return cached.Previous;
-            return cached.Read.IsCompletedSuccessfully ? cached.Read.Result : null;
-        }
+        lock (_lock) return _cache.GetValueOrDefault((distro, directory))?.Previous;
     }
 
     internal static string Script(string? directory)
@@ -68,8 +100,19 @@ internal sealed class ClaudeFableUsage(Func<string, string?, ClaudeUsageReport?>
         if (directory is not null && !Accounts.IsValidDirectory(directory))
             throw new ArgumentException("Invalid Claude account directory.", nameof(directory));
 
-        var home = directory is null ? "" : $"export CLAUDE_CONFIG_DIR={Accounts.ShellPath(directory)} && test -d \"$CLAUDE_CONFIG_DIR\" && ";
-        return $"cd /tmp && {home}exec timeout -k 2 12 claude --safe-mode --no-session-persistence --tools '' -p --output-format stream-json --verbose /usage";
+        var home = directory is null ? "unset CLAUDE_CONFIG_DIR\n" : $"export CLAUDE_CONFIG_DIR={Accounts.ShellPath(directory)}\ntest -d \"$CLAUDE_CONFIG_DIR\" || exit 1\n";
+        // /usage is a local command only in sufficiently recent Claude Code releases. An older print CLI could send it as a
+        // model prompt. Never try it there; --max-turns 0 does NOT prevent a first model request.
+        return "cd /tmp || exit 1\n" + home + """
+for name in ${!ANTHROPIC_@} ${!CLAUDE_@}; do [[ "$name" == CLAUDE_CONFIG_DIR ]] || unset "$name"; done
+unset CLAUDECODE
+""" + "\n" + """
+version=$(timeout -k 1 4 claude --version 2>/dev/null)
+if [[ "$version" =~ ^2\.([0-9]+)\.([0-9]+)([[:space:]]|$) ]] && (( 10#${BASH_REMATCH[1]} > 1 || (10#${BASH_REMATCH[1]} == 1 && 10#${BASH_REMATCH[2]} >= 346) )); then
+    exec timeout -k 2 12 claude --safe-mode --no-session-persistence --tools '' -p --output-format stream-json --verbose /usage
+fi
+printf '%s\n' BOOSTER_USAGE_UNAVAILABLE
+""";
     }
 
     internal static ProcessStartInfo Command(string distro, string? directory) =>
@@ -80,7 +123,15 @@ internal sealed class ClaudeFableUsage(Func<string, string?, ClaudeUsageReport?>
     private static ClaudeUsageReport? Read(string distro, string? directory)
     {
         var (started, code, output) = Prerequisites.Run(Command(distro, directory), Timeout);
-        return started && code == 0 ? ParseReport(output) : null;
+        if (output?.Contains("BOOSTER_USAGE_UNAVAILABLE", StringComparison.Ordinal) == true)
+            throw new QuotaReadException(QuotaReadStatus.Unavailable);
+        var report = started && code == 0 ? ParseReport(output) : null;
+        if (report is { Session: null, Week: null, Fable: null, Credits: null })
+            throw new QuotaReadException(QuotaReadStatus.Unavailable);
+        if (report is null && output is not null && new[] { "/login", "not logged in", "authentication", "unauthorized" }
+            .Any(word => output.Contains(word, StringComparison.OrdinalIgnoreCase)))
+            throw new QuotaReadException(QuotaReadStatus.Authentication);
+        return report;
     }
 
     internal static LimitWindow? Parse(string? output) => ParseReport(output)?.Fable;
@@ -88,7 +139,7 @@ internal sealed class ClaudeFableUsage(Func<string, string?, ClaudeUsageReport?>
     internal static ClaudeUsageReport? ParseReport(string? output)
     {
         if (output is null || output.Length > 256 * 1024) return null;
-        LimitWindow? fable = null;
+        LimitWindow? session = null, week = null, fable = null;
         LimitCredits? credits = null;
         foreach (var line in output.Split('\n', StringSplitOptions.TrimEntries))
         {
@@ -101,7 +152,7 @@ internal sealed class ClaudeFableUsage(Func<string, string?, ClaudeUsageReport?>
                     Property(root, "is_error").ValueKind == JsonValueKind.False &&
                     Property(root, "num_turns") is { ValueKind: JsonValueKind.Number } turns &&
                     turns.TryGetInt32(out var count) && count == 0)
-                    return new ClaudeUsageReport(fable, credits);
+                    return new ClaudeUsageReport(fable, credits) { Session = session, Week = week };
 
                 var rateLimits = Property(Property(root, "usage_report"), "rate_limits");
                 var limits = Property(rateLimits, "limits");
@@ -109,9 +160,6 @@ internal sealed class ClaudeFableUsage(Func<string, string?, ClaudeUsageReport?>
                 credits = Credits(Property(rateLimits, "extra_usage")) ?? credits;
                 foreach (var row in limits.EnumerateArray())
                 {
-                    if (String(row, "kind") != "weekly_scoped") continue;
-                    var model = String(Property(Property(row, "scope"), "model"), "display_name")?.Trim();
-                    if (model is null || !IsFableModel(model)) continue;
                     var percent = Property(row, "percent");
                     if (percent.ValueKind != JsonValueKind.Number || !percent.TryGetDouble(out var used) ||
                         !double.IsFinite(used) || used is < 0 or > 100) continue;
@@ -120,8 +168,21 @@ internal sealed class ClaudeFableUsage(Func<string, string?, ClaudeUsageReport?>
                     DateTimeOffset? resetsAt = reset.ValueKind == JsonValueKind.String && reset.TryGetDateTimeOffset(out var parsed)
                         ? parsed : null;
 
-                    // If several Fable windows are reported, display the tightest one with its own reset time.
-                    if (fable is null || used > fable.UsedPercent) fable = new(used, resetsAt);
+                    var window = new LimitWindow(used, resetsAt);
+                    switch (String(row, "kind"))
+                    {
+                        case "session":
+                            if (session is null || used > session.UsedPercent) session = window;
+                            break;
+                        case "weekly_all":
+                            if (week is null || used > week.UsedPercent) week = window;
+                            break;
+                        case "weekly_scoped":
+                            var model = String(Property(Property(row, "scope"), "model"), "display_name")?.Trim();
+                            if (model is not null && IsFableModel(model) && (fable is null || used > fable.UsedPercent))
+                                fable = window;
+                            break;
+                    }
                 }
             }
             catch (JsonException) { /* Login-shell banners may include text that starts with a brace. */ }

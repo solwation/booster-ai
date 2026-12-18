@@ -49,6 +49,7 @@ public partial class TabPreviewView : UserControl
     internal void Refresh()
     {
         if (_model is not { } model) return;
+        using var uiActivity = UiActivity.Enter("tab-preview");
         // The same time per look as a pane's tick (#502); a screen with more to play (a long mirror at the first hover) is looked at
         // again at a pane's pace until it is played.
         _budget.Restart(PlayBudget.PerTick);

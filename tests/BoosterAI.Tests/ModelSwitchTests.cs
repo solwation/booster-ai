@@ -182,8 +182,39 @@ public sealed class ModelSwitchTests : IDisposable
         Assert.Single(vm.SwitchOffers);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AutomaticQuotaSwitchRequiresTheOldLaunchPauseToBeDurable(bool writableJournal)
+    {
+        var (vm, session, _) = Setup(auto: true);
+        vm.AccountLimitsEnabled = true;
+        var atlas = Row(vm, "Atlas");
+        atlas.RefreshInputState(new TabLog(atlas.ShellPid, 1, true, null, false)
+            { CliStartAt = Now.AddMinutes(-3).ToUnixTimeMilliseconds() }, null);
+        var directory = ConfigStore.FileNextToConfig(QuotaLifecycleStore.DirectoryName);
+        if (!writableJournal)
+            File.WriteAllText(directory, "A normal file prevents the journal directory from being created.");
+
+        Read(vm, "claude", "", Used(30, 100));
+
+        if (writableJournal)
+        {
+            Assert.Empty(vm.SwitchOffers);
+            Assert.Equal("codex", atlas.LaunchedAs!.Llm);
+            Assert.NotNull(Next(session, atlas));
+            Assert.Contains("quota-paused", File.ReadAllText(Assert.Single(Directory.GetFiles(directory, "*.json"))));
+        }
+        else
+        {
+            Assert.Same(atlas, Assert.Single(vm.SwitchOffers).Tab);
+            Assert.Equal("claude", atlas.LaunchedAs!.Llm);
+            Assert.Null(Next(session, atlas));
+        }
+    }
+
     [Fact]
-    public void NoEquivalentOrResetsLeftMeansNoOffer()
+    public async Task NoEquivalentOrResetsLeftMeansNoOffer()
     {
         var (vm, _, candidates) = Setup();
         candidates.Codex = Used(100, 100);
@@ -196,11 +227,11 @@ public sealed class ModelSwitchTests : IDisposable
         codexVm.CodexResetsEnabled = codexVm.AccountLimitsEnabled = true;
         codexVm.ReadAccountLimits = (_, _, _) => Task.FromResult(AccountLimits.Unknown);
         codexVm.ReadCodexResets = (_, _) => Task.FromResult(new CodexAppRead(new ResetCredits(1, true)));
-        codexVm.AccountsEditor("codex")!.RefreshResetsAsync(force: true).GetAwaiter().GetResult();
+        await codexVm.AccountsEditor("codex")!.RefreshResetsAsync(force: true);
         Read(codexVm, "codex", "", Used(100, 100));
         Assert.Empty(codexVm.SwitchOffers);
         codexVm.ReadCodexResets = (_, _) => Task.FromResult(new CodexAppRead(new ResetCredits(0, true)));
-        codexVm.AccountsEditor("codex")!.RefreshResetsAsync(force: true).GetAwaiter().GetResult();
+        await codexVm.AccountsEditor("codex")!.RefreshResetsAsync(force: true);
         Read(codexVm, "codex", "", Used(100, 100));
         Assert.Equal("Beta", Assert.Single(codexVm.SwitchOffers).Tab.Name);
     }
@@ -363,7 +394,9 @@ public sealed class ModelSwitchTests : IDisposable
     public async Task TheSettingIsOffByDefaultAndTurningItOnAsksFirst()
     {
         Assert.False(new AppConfig().AutoModelSwitch);
-        Assert.False(ConfigStore.Parse("{}").AutoModelSwitch);
+        var parsed = ConfigStore.Parse("{}");
+        Assert.NotNull(parsed);
+        Assert.False(parsed.AutoModelSwitch);
         var vm = new MainViewModel(new AppConfig());
         Assert.False(vm.AutoModelSwitch);
         var asked = 0;

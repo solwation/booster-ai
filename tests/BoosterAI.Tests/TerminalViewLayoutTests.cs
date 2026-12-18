@@ -10,6 +10,7 @@ using Avalonia.Threading;
 using Avalonia.VisualTree;
 using BoosterAI;
 using Xunit;
+using static BoosterAI.Tests.MirrorControl;
 
 namespace BoosterAI.Tests;
 
@@ -54,24 +55,6 @@ public sealed class TerminalViewLayoutTests : IDisposable
                 new MirrorHeader("s-" + id, 0, 80, 24, false, null, 0).Format() + output);
         }
         return session;
-    }
-
-    private static List<string> Drain(TabSession session, string id, int ms, Func<List<string>, bool>? complete = null)
-    {
-        var lines = new List<string>();
-        var path = Path.Combine(session.Directory, TabMirror.ControlFile(id));
-        var end = Environment.TickCount64 + ms;
-        while (Environment.TickCount64 < end)
-        {
-            if (File.Exists(path))
-            {
-                lines.AddRange(File.ReadAllLines(path));
-                File.Delete(path);
-                if (complete?.Invoke(lines) == true) break;
-            }
-            Thread.Sleep(5);
-        }
-        return lines;
     }
 
     private static void Settle(MainWindow window)
@@ -121,9 +104,10 @@ public sealed class TerminalViewLayoutTests : IDisposable
     /// (before, 512 KiB per pane: 11 to 21 ms each), every pane gets its turn in every tick, and each pane's lines arrive in order.
     /// </summary>
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void FourStreamingPanesShareEachTicksTimeAndKeepTheirOutputInOrder(bool countedClock)
+    [InlineData(0)] // real clock
+    [InlineData(1)]
+    [InlineData(8)] // a fast machine can play more than one pane's byte cap across four panes (#600)
+    public void FourStreamingPanesShareEachTicksTimeAndKeepTheirOutputInOrder(int checksPerMs)
     {
         string[] ids = ["tab1", "tab2", "tab3", "tab4"];
         var session = FakeMirrors([.. ids.Select(id => (id, ""))]);
@@ -144,9 +128,10 @@ public sealed class TerminalViewLayoutTests : IDisposable
                 var models = view.PaneViews.Select(p => p.Model!).ToArray();
                 Assert.Equal(4, models.Length);
                 Assert.All(models, m => Assert.True(m.IsLive));
-                // A clock that counts work instead of time makes the tick's limit exact on any machine: every look at it is 1 ms later.
+                // A clock that counts work instead of time makes the tick's limit exact on any machine: each look advances it by a fixed fraction of a millisecond.
                 var looks = 0L;
-                if (countedClock) view.Budget = new PlayBudget(clock: () => looks++ * System.Diagnostics.Stopwatch.Frequency / 1000);
+                if (checksPerMs > 0)
+                    view.Budget = new PlayBudget(clock: () => looks++ * System.Diagnostics.Stopwatch.Frequency / (1000 * checksPerMs));
                 foreach (var id in ids)
                     File.AppendAllText(Path.Combine(session.Directory, TabMirror.ScreenFile(id)), string.Concat(Enumerable.Range(0, lines).Select(i => Line(id, i))));
 
@@ -183,7 +168,9 @@ public sealed class TerminalViewLayoutTests : IDisposable
                         var now = Played(models[i], ids[i]);
                         // No pane waits for another: each plays at least a piece per tick until it is done.
                         Assert.True(now == lines || (now - played[i]) * lineLength >= PlayBudget.Piece - lineLength, $"tick {tick}: pane {i} played {now - played[i]} lines");
-                        total += (now - played[i]) * lineLength;
+                        var bytes = (now - played[i]) * lineLength;
+                        Assert.InRange(bytes, 0, TerminalViewModel.MaxPerPoll);
+                        total += bytes;
                         played[i] = now;
                     }
                     most = Math.Max(most, total);
@@ -194,17 +181,16 @@ public sealed class TerminalViewLayoutTests : IDisposable
             finally { window.Close(); }
         });
         _output.WriteLine($"{r.ticks} ticks, median {r.median:F1} ms, worst {r.worst:F1} ms, most played in a tick {r.most / 1024} KiB");
-        if (countedClock)
+        if (checksPerMs > 0)
         {
-            // 6 ms of pieces at 1 ms each, and at most one more per pane: never the 2 MiB (4 x 512 KiB) a tick played before.
-            Assert.True(r.most <= (6 + 4) * PlayBudget.Piece + 4 * lineLength, $"{r.most / 1024} KiB played in one tick");
+            // 6 ms of work across all panes, and at most one more per pane: never the 2 MiB (4 x 512 KiB) a tick played before.
+            Assert.True(r.most <= (6 * checksPerMs + 4) * PlayBudget.Piece + 4 * lineLength, $"{r.most / 1024} KiB played in one tick");
         }
         else
         {
             // The real clock: a tick's playing ends after 6 ms plus a piece. It was 135 ms per tick before; the margin is for a machine
             // busy with other tests, where a piece alone takes many times longer (the counted clock above is the exact limit).
             Assert.True(r.median < 80, $"median tick {r.median:F1} ms");
-            Assert.True(r.most <= TerminalViewModel.MaxPerPoll, $"{r.most / 1024} KiB played in one tick");
         }
     }
 
@@ -437,7 +423,7 @@ public sealed class TerminalViewLayoutTests : IDisposable
                 Settle(window);
                 var initialTabs = window.TerminalPaneModels.Select(m => m?.Tab?.Name).ToArray();
                 // Drain initial alive/size commands.
-                foreach (var id in new[] { "tab1", "tab2", "tab3", "tab4" }) Drain(session, id, 60);
+                foreach (var id in new[] { "tab1", "tab2", "tab3", "tab4" }) Drain(session, id, 60, SizedToItsPane(window, id));
 
                 // Focus pane 2 (Cirrus), then shrink to 2-pane width (too short for 2 rows).
                 window.TerminalViewControl.SetFocusedPane(2);
@@ -448,7 +434,7 @@ public sealed class TerminalViewLayoutTests : IDisposable
                 var afterShrink2Layout = window.EffectiveTerminalLayout.Id;
                 var afterShrink2Tabs = window.TerminalPaneModels.Select(m => m?.Tab?.Name).ToArray();
                 var afterShrink2Focused = window.TerminalViewTab?.Name;
-                var releasedOn2 = (Boreal: Drain(session, "tab2", 80), Delta: Drain(session, "tab4", 80));
+                var releasedOn2 = (Boreal: Drain(session, "tab2", 80, Released), Delta: Drain(session, "tab4", 80, Released));
 
                 // Shrink further to default 1100x560 -> adapts to 1 pane showing Cirrus; Atlas releases size.
                 window.Width = 1100;
@@ -456,7 +442,7 @@ public sealed class TerminalViewLayoutTests : IDisposable
                 Settle(window);
                 var afterShrink1Layout = window.EffectiveTerminalLayout.Id;
                 var afterShrink1Tab = window.TerminalViewTab?.Name;
-                var releasedOn1 = Drain(session, "tab1", 80);
+                var releasedOn1 = Drain(session, "tab1", 80, Released);
                 var savedStill = vm.TerminalLayout;
 
                 // Grow back to 1500x960 -> automatically restores 2x2 with all 4 remembered tabs and no duplicates.
@@ -505,8 +491,8 @@ public sealed class TerminalViewLayoutTests : IDisposable
                 Settle(window);
                 var m0Before = window.TerminalPaneModels[0];
                 var m1Before = window.TerminalPaneModels[1];
-                Drain(session, "tab1", 60);
-                Drain(session, "tab2", 60);
+                Drain(session, "tab1", 60, SizedToItsPane(window, "tab1"));
+                Drain(session, "tab2", 60, SizedToItsPane(window, "tab2"));
 
                 // Pick Boreal (currently in pane 1) in pane 0 -> swap!
                 window.SwitchPaneTab(0, vm.Tabs[1]);
@@ -519,7 +505,7 @@ public sealed class TerminalViewLayoutTests : IDisposable
                 window.SwitchPaneTab(1, vm.Tabs[2]);
                 Settle(window);
                 var afterReplace = window.TerminalPaneModels.Select(m => m?.Tab?.Name).ToArray();
-                var atlasReleased = Drain(session, "tab1", 100);
+                var atlasReleased = Drain(session, "tab1", 100, Released);
                 return (swappedSameObjects, m0After?.Tab?.Name, m1After?.Tab?.Name, afterReplace, atlasReleased);
             }
             finally { window.Close(); }
@@ -610,8 +596,9 @@ public sealed class TerminalViewLayoutTests : IDisposable
                 // Ctrl+Shift+A opens the focused pane's agent menu.
                 window.KeyPress(Key.A, RawInputModifiers.Control | RawInputModifiers.Shift, PhysicalKey.A, null);
                 Settle(window);
-                var agentMenuOpen = view.PaneViews[1].FindControl<Button>("AgentButton")!.Flyout!.IsOpen;
-                view.PaneViews[1].FindControl<Button>("AgentButton")!.Flyout!.Hide();
+                var picker = window.OwnedWindows.OfType<AgentModelPickerWindow>().Single();
+                var agentMenuOpen = picker.IsVisible && picker.Model.Tab == window.TerminalViewTab;
+                picker.Close(false);
                 Settle(window);
 
                 // Ctrl+Shift+W closes the entire multi-pane view.
@@ -630,6 +617,117 @@ public sealed class TerminalViewLayoutTests : IDisposable
         Assert.True(r.closed);
     }
 
+    /// <summary>#532: a pane fills the pane grid until the cross, the menu or Ctrl+Shift+Enter brings the same layout back; nothing is saved.</summary>
+    [Fact]
+    public void MaximizedPaneFillsTheViewAndRestoresTheSameLayoutWithoutSaving()
+    {
+        string[] ids = ["tab1", "tab2", "tab3", "tab4"];
+        var session = FakeMirrors([.. ids.Select(id => (id, "hej " + id))]);
+        UiSession.Run(() =>
+        {
+            Loc.Use("sv");
+            var vm = MakeSession(session, runningCount: 4, layout: TerminalLayout.Grid2x2Id);
+            var window = new MainWindow(vm) { Width = 1500, Height = 960 };
+            window.Show();
+            try
+            {
+                window.OpenTerminalView(vm.Tabs[0]);
+                Settle(window);
+                var view = window.TerminalViewControl;
+                var grid = view.FindControl<Grid>("PaneGrid")!;
+                var models = window.TerminalPaneModels.ToArray();
+                var bounds = view.PaneViews.Select(p => p.Bounds).ToArray();
+                var saved = vm.TerminalPaneTabs.ToArray();
+                void Toggle()
+                {
+                    window.KeyPress(Key.Enter, RawInputModifiers.Control | RawInputModifiers.Shift, PhysicalKey.Enter, null);
+                    Settle(window);
+                }
+                void AssertMaximized(int index)
+                {
+                    Assert.True(view.IsPaneMaximized);
+                    Assert.Equal(index, view.FocusedPaneIndex);
+                    Assert.Equal([index], view.PaneViews.Where(p => p.IsVisible).Select(p => p.PaneIndex));
+                    Assert.Equal(grid.Bounds.Size, view.PaneViews[index].Bounds.Size);
+                    Assert.True(view.PaneViews[index].FindControl<Button>("RestoreLayoutButton")!.IsEffectivelyVisible);
+                    Assert.True(view.PaneViews[index].TerminalCanvas.IsFocused);
+                }
+                void AssertRestored()
+                {
+                    Assert.False(view.IsPaneMaximized);
+                    Assert.All(view.PaneViews, p => Assert.True(p.IsVisible && !p.IsMaximized));
+                    Assert.Equal(bounds, view.PaneViews.Select(p => p.Bounds));
+                    Assert.Equal(models, window.TerminalPaneModels);
+                    Assert.Equal(TerminalLayout.Grid2x2Id, vm.TerminalLayout);
+                    Assert.Equal(saved, vm.TerminalPaneTabs);
+                }
+
+                // The menu of pane 2 maximizes that pane, also when another pane had the focus; its cross restores the layout.
+                var item = ((MenuFlyout)view.PaneViews[2].FindControl<Button>("MoreButton")!.Flyout!).Items.OfType<MenuItem>().Single(i => i.Name == "MaximizeItem");
+                Assert.True(item.IsVisible);
+                Assert.Equal("Maximera", item.Header);
+                item.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(MenuItem.ClickEvent));
+                Settle(window);
+                AssertMaximized(2);
+                Assert.Equal("Återställ layouten", item.Header);
+                var cross = view.PaneViews[2].FindControl<Button>("RestoreLayoutButton")!;
+                var at = cross.TranslatePoint(new Point(cross.Bounds.Width / 2, cross.Bounds.Height / 2), window)!.Value;
+                window.MouseDown(at, MouseButton.Left);
+                window.MouseUp(at, MouseButton.Left);
+                Settle(window);
+                AssertRestored();
+
+                // The shortcut toggles the active pane, and moving the focus shows the next pane maximized.
+                Toggle();
+                AssertMaximized(2);
+                window.KeyPress(Key.Tab, RawInputModifiers.Control, PhysicalKey.Tab, null);
+                Settle(window);
+                AssertMaximized(3);
+
+                // A window too small for the layout keeps the hidden panes; back at its size the same layout returns.
+                window.Width = 900;
+                window.Height = 600;
+                Settle(window);
+                AssertMaximized(3);
+                Assert.Equal(models, window.TerminalPaneModels);
+                window.Width = 1500;
+                window.Height = 960;
+                Settle(window);
+                Toggle();
+                AssertRestored();
+
+                // Restored in a window that is too small, the layout adapts as after any resize.
+                Toggle();
+                window.Width = 900;
+                window.Height = 600;
+                Settle(window);
+                Toggle();
+                Assert.False(view.IsPaneMaximized);
+                Assert.True(view.EffectiveLayout.PaneCount < 4);
+                Assert.Equal(TerminalLayout.Grid2x2Id, vm.TerminalLayout);
+                Assert.Equal(saved, vm.TerminalPaneTabs);
+                window.Width = 1500;
+                window.Height = 960;
+                Settle(window);
+                Assert.Equal(4, view.PaneViews.Count);
+
+                // Picking a layout ends it, also the layout already shown, and one pane has nothing to maximize.
+                Toggle();
+                Assert.True(view.IsPaneMaximized);
+                window.SetTerminalLayout(TerminalLayout.Grid2x2Id);
+                Settle(window);
+                Assert.False(view.IsPaneMaximized);
+                Assert.All(view.PaneViews, p => Assert.True(p.IsVisible));
+                window.SetTerminalLayout(TerminalLayout.SingleId);
+                Settle(window);
+                Toggle();
+                Assert.False(view.IsPaneMaximized);
+                Assert.False(((MenuFlyout)view.PaneViews[0].FindControl<Button>("MoreButton")!.Flyout!).Items.OfType<MenuItem>().Single(i => i.Name == "MaximizeItem").IsVisible);
+            }
+            finally { window.Close(); }
+        });
+    }
+
     [Fact]
     public void PerPaneOwnsSizeSendsDistinctSizesAndReleasesOnShowWslOrCloseAndSharedTimerSpeedsUp()
     {
@@ -646,8 +744,8 @@ public sealed class TerminalViewLayoutTests : IDisposable
             {
                 window.OpenTerminalView(vm.Tabs[0]);
                 Settle(window);
-                var p0Sizes = Drain(session, "tab1", 2000, lines => lines.Any(IsSize)).Where(IsSize).ToList();
-                var p1Sizes = Drain(session, "tab2", 2000, lines => lines.Any(IsSize)).Where(IsSize).ToList();
+                var p0Sizes = Drain(session, "tab1", 0, lines => lines.Any(IsSize)).Where(IsSize).ToList();
+                var p1Sizes = Drain(session, "tab2", 0, lines => lines.Any(IsSize)).Where(IsSize).ToList();
 
                 // Typing in pane 1 speeds up the single shared timer.
                 var idlePace = window.TerminalViewControl.FastPace;
@@ -657,8 +755,8 @@ public sealed class TerminalViewLayoutTests : IDisposable
                 // Turning ShowWsl on (TerminalsHidden = false) releases size on BOTH panes.
                 vm.ShowWsl = true;
                 Settle(window);
-                var r0 = Drain(session, "tab1", 2000, lines => lines.Contains("size release"));
-                var r1 = Drain(session, "tab2", 2000, lines => lines.Contains("size release"));
+                var r0 = Drain(session, "tab1", 0, Released);
+                var r1 = Drain(session, "tab2", 0, Released);
                 return (p0Sizes, p1Sizes, idlePace, fastPace, r0, r1);
             }
             finally { window.Close(); }
@@ -672,6 +770,166 @@ public sealed class TerminalViewLayoutTests : IDisposable
         Assert.True(r.fastPace);
         Assert.Contains("size release", r.r0);
         Assert.Contains("size release", r.r1);
+    }
+
+    [Fact]
+    public void OwnsTerminalSizeFollowsHeadlessOnLinuxAndGlobalSettingOnWindows()
+    {
+        using var vm = MakeSession(null, runningCount: 0);
+        var headlessTab = vm.Tabs[0];
+        headlessTab.Track = new TabTrack("lib", "/s", "tab1", Headless: true);
+        var windowedTab = vm.Tabs[1];
+        windowedTab.Track = new TabTrack("lib", "/s", "tab2", Headless: false);
+        var legacyTab = vm.Tabs[2];
+        legacyTab.Track = new TabTrack("lib", "/s", "tab3", Headless: null);
+        var untrackedTab = vm.Tabs[3];
+
+        // When hider is unsupported, no tab owns size on either platform.
+        Assert.False(MainWindow.OwnsTerminalSizeFor(headlessTab, terminalsHidden: true, hiderSupported: false, isWindows: false));
+        Assert.False(MainWindow.OwnsTerminalSizeFor(headlessTab, terminalsHidden: true, hiderSupported: false, isWindows: true));
+
+        // On Linux, Headless=true always owns size and Headless=false never does, regardless of global ShowWsl/TerminalsHidden.
+        Assert.True(MainWindow.OwnsTerminalSizeFor(headlessTab, terminalsHidden: true, hiderSupported: true, isWindows: false));
+        Assert.True(MainWindow.OwnsTerminalSizeFor(headlessTab, terminalsHidden: false, hiderSupported: true, isWindows: false));
+        Assert.False(MainWindow.OwnsTerminalSizeFor(windowedTab, terminalsHidden: true, hiderSupported: true, isWindows: false));
+        Assert.False(MainWindow.OwnsTerminalSizeFor(windowedTab, terminalsHidden: false, hiderSupported: true, isWindows: false));
+
+        // On Linux, legacy tracks (Headless=null) and untracked tabs fall back to global TerminalsHidden.
+        Assert.True(MainWindow.OwnsTerminalSizeFor(legacyTab, terminalsHidden: true, hiderSupported: true, isWindows: false));
+        Assert.False(MainWindow.OwnsTerminalSizeFor(legacyTab, terminalsHidden: false, hiderSupported: true, isWindows: false));
+        Assert.True(MainWindow.OwnsTerminalSizeFor(untrackedTab, terminalsHidden: true, hiderSupported: true, isWindows: false));
+        Assert.False(MainWindow.OwnsTerminalSizeFor(untrackedTab, terminalsHidden: false, hiderSupported: true, isWindows: false));
+
+        // On Windows, OwnsSize always follows global TerminalsHidden.
+        Assert.True(MainWindow.OwnsTerminalSizeFor(headlessTab, terminalsHidden: true, hiderSupported: true, isWindows: true));
+        Assert.False(MainWindow.OwnsTerminalSizeFor(headlessTab, terminalsHidden: false, hiderSupported: true, isWindows: true));
+        Assert.True(MainWindow.OwnsTerminalSizeFor(windowedTab, terminalsHidden: true, hiderSupported: true, isWindows: true));
+        Assert.False(MainWindow.OwnsTerminalSizeFor(windowedTab, terminalsHidden: false, hiderSupported: true, isWindows: true));
+        Assert.True(MainWindow.OwnsTerminalSizeFor(legacyTab, terminalsHidden: true, hiderSupported: true, isWindows: true));
+        Assert.False(MainWindow.OwnsTerminalSizeFor(legacyTab, terminalsHidden: false, hiderSupported: true, isWindows: true));
+    }
+
+    [Fact]
+    public void OnLinuxPaneSizeOwnershipFollowsEachTabsHeadlessStateAcrossShowWslToggleAndTrackChange()
+    {
+        static bool IsSize(string line) => line.StartsWith("size ", StringComparison.Ordinal) && line != "size release";
+
+        var session = FakeMirrors(("tab1", "atlas"), ("tab2", "boreal"), ("tab3", "atlas-restarted"), ("tab4", "boreal-restarted"));
+        var r = UiSession.Run(() =>
+        {
+            Loc.Use("sv");
+            var vm = MakeSession(session, runningCount: 2, layout: TerminalLayout.SplitHId, hidden: true);
+            vm.Tabs[0].Track = vm.Tabs[0].Track! with { Headless = true };
+            vm.Tabs[1].Track = vm.Tabs[1].Track! with { Headless = false };
+            var window = new MainWindow(vm) { Width = 1440, Height = 820, IsWindowsTerminalPlatform = () => false };
+            window.Show();
+            try
+            {
+                window.OpenTerminalView(vm.Tabs[0]);
+                Settle(window);
+                var p0InitialOwns = window.TerminalPaneModels[0]!.OwnsSize;
+                var p1InitialOwns = window.TerminalPaneModels[1]!.OwnsSize;
+                var p0InitialSizes = Drain(session, "tab1", 0, lines => lines.Any(IsSize)).Where(IsSize).ToList();
+                var p1InitialLines = Drain(session, "tab2", 100);
+
+                // Toggling ShowWsl on Linux must not flip already-running tabs.
+                vm.ShowWsl = true;
+                Settle(window);
+                var p0AfterShowOn = window.TerminalPaneModels[0]!.OwnsSize;
+                var p1AfterShowOn = window.TerminalPaneModels[1]!.OwnsSize;
+                var p0AfterShowOnLines = Drain(session, "tab1", 100);
+                var p1AfterShowOnLines = Drain(session, "tab2", 100);
+
+                vm.ShowWsl = false;
+                Settle(window);
+                var p0AfterShowOff = window.TerminalPaneModels[0]!.OwnsSize;
+                var p1AfterShowOff = window.TerminalPaneModels[1]!.OwnsSize;
+                var p1AfterShowOffLines = Drain(session, "tab2", 100);
+
+                // Restarting each tab into the opposite mode updates Track and flips OwnsSize accordingly.
+                vm.Tabs[0].Track = new TabTrack(session.Directory + "/tab-lib.sh", session.Directory, "tab3", Headless: false);
+                vm.Tabs[1].Track = new TabTrack(session.Directory + "/tab-lib.sh", session.Directory, "tab4", Headless: true);
+                Settle(window);
+                var p0AfterRestart = window.TerminalPaneModels[0]!.OwnsSize;
+                var p1AfterRestart = window.TerminalPaneModels[1]!.OwnsSize;
+                var p0RestartedLines = Drain(session, "tab3", 100);
+                var p1RestartedSizes = Drain(session, "tab4", 0, lines => lines.Any(IsSize)).Where(IsSize).ToList();
+
+                return (p0InitialOwns, p1InitialOwns, p0InitialSizes, p1InitialLines,
+                    p0AfterShowOn, p1AfterShowOn, p0AfterShowOnLines, p1AfterShowOnLines,
+                    p0AfterShowOff, p1AfterShowOff, p1AfterShowOffLines,
+                    p0AfterRestart, p1AfterRestart, p0RestartedLines, p1RestartedSizes);
+            }
+            finally { window.Close(); }
+        });
+
+        Assert.True(r.p0InitialOwns);
+        Assert.False(r.p1InitialOwns);
+        Assert.Single(r.p0InitialSizes);
+        Assert.DoesNotContain(r.p1InitialLines, l => l.StartsWith("size ", StringComparison.Ordinal));
+
+        Assert.True(r.p0AfterShowOn);
+        Assert.False(r.p1AfterShowOn);
+        Assert.DoesNotContain("size release", r.p0AfterShowOnLines);
+        Assert.DoesNotContain(r.p1AfterShowOnLines, l => l.StartsWith("size ", StringComparison.Ordinal));
+
+        Assert.True(r.p0AfterShowOff);
+        Assert.False(r.p1AfterShowOff);
+        Assert.DoesNotContain(r.p1AfterShowOffLines, l => l.StartsWith("size ", StringComparison.Ordinal));
+
+        Assert.False(r.p0AfterRestart);
+        Assert.True(r.p1AfterRestart);
+        Assert.DoesNotContain(r.p0RestartedLines, IsSize);
+        Assert.Single(r.p1RestartedSizes);
+    }
+
+    [Fact]
+    public void OnWindowsPaneSizeOwnershipFollowsGlobalShowWsl()
+    {
+        static bool IsSize(string line) => line.StartsWith("size ", StringComparison.Ordinal) && line != "size release";
+
+        var session = FakeMirrors(("tab1", "atlas"), ("tab2", "boreal"));
+        var r = UiSession.Run(() =>
+        {
+            Loc.Use("sv");
+            var vm = MakeSession(session, runningCount: 2, layout: TerminalLayout.SplitHId, hidden: true);
+            vm.Tabs[0].Track = vm.Tabs[0].Track! with { Headless = true };
+            vm.Tabs[1].Track = vm.Tabs[1].Track! with { Headless = false };
+            var window = new MainWindow(vm) { Width = 1440, Height = 820, IsWindowsTerminalPlatform = () => true };
+            window.Show();
+            try
+            {
+                window.OpenTerminalView(vm.Tabs[0]);
+                Settle(window);
+                var initial = (window.TerminalPaneModels[0]!.OwnsSize, window.TerminalPaneModels[1]!.OwnsSize);
+                var s0 = Drain(session, "tab1", 0, lines => lines.Any(IsSize)).Where(IsSize).ToList();
+                var s1 = Drain(session, "tab2", 0, lines => lines.Any(IsSize)).Where(IsSize).ToList();
+
+                vm.ShowWsl = true;
+                Settle(window);
+                var afterShowOn = (window.TerminalPaneModels[0]!.OwnsSize, window.TerminalPaneModels[1]!.OwnsSize);
+                var r0 = Drain(session, "tab1", 0, Released);
+                var r1 = Drain(session, "tab2", 0, Released);
+
+                vm.ShowWsl = false;
+                Settle(window);
+                var afterShowOff = (window.TerminalPaneModels[0]!.OwnsSize, window.TerminalPaneModels[1]!.OwnsSize);
+                var s0Again = Drain(session, "tab1", 0, lines => lines.Any(IsSize)).Where(IsSize).ToList();
+                var s1Again = Drain(session, "tab2", 0, lines => lines.Any(IsSize)).Where(IsSize).ToList();
+                return (initial, s0, s1, afterShowOn, r0, r1, afterShowOff, s0Again, s1Again);
+            }
+            finally { window.Close(); }
+        });
+
+        Assert.Equal((true, true), r.initial);
+        Assert.Single(r.s0);
+        Assert.Single(r.s1);
+        Assert.Equal((false, false), r.afterShowOn);
+        Assert.Contains("size release", r.r0);
+        Assert.Contains("size release", r.r1);
+        Assert.Equal((true, true), r.afterShowOff);
+        Assert.Single(r.s0Again);
+        Assert.Single(r.s1Again);
     }
 
     [Fact]
@@ -709,7 +967,7 @@ public sealed class TerminalViewLayoutTests : IDisposable
                 var visibleFocusedPane = view.FocusedPaneIndex;
                 var visibleTabs = window.TerminalPaneModels.Select(m => m?.Tab?.Name).ToArray();
                 var inPane1Question = window.FocusManager?.GetFocusedElement() is Visual v1
-                    && view.PaneViews[1].FindControl<QuestionPanelView>("Questions")!.IsVisualAncestorOf(v1);
+                    && view.FindControl<QuestionPanelView>("Questions")!.IsVisualAncestorOf(v1);
 
                 // Newer question on Cirrus (not currently visible in either pane) -> switches focused pane (1) to Cirrus and focuses its question.
                 File.AppendAllText(Path.Combine(session.Directory, TabChannel.EventsFile(vm.Tabs[2].TrackId!)),
@@ -719,7 +977,7 @@ public sealed class TerminalViewLayoutTests : IDisposable
                 Settle(window);
                 var switchedTabs = window.TerminalPaneModels.Select(m => m?.Tab?.Name).ToArray();
                 var inCirrusQuestion = window.FocusManager?.GetFocusedElement() is Visual v2
-                    && view.PaneViews[1].FindControl<QuestionPanelView>("Questions")!.IsVisualAncestorOf(v2);
+                    && view.FindControl<QuestionPanelView>("Questions")!.IsVisualAncestorOf(v2);
 
                 return (visibleFocusedPane, visibleTabs, inPane1Question, switchedTabs, inCirrusQuestion);
             }
@@ -760,8 +1018,14 @@ public sealed class TerminalViewLayoutTests : IDisposable
 
                 var otherModel = atlas.Models.First(m => m != atlas.Model);
                 var asked = 0;
-                window.TerminalViewControl.ChangeRequested += _ => asked++;
-                pane.Pick(null, otherModel);
+                pane.OpenAgentMenu();
+                Settle(window);
+                var picker = window.OwnedWindows.OfType<AgentModelPickerWindow>().Single();
+                picker.Model.Model = otherModel;
+                picker.ConfirmForTest = (_, _) => { asked++; return Task.FromResult(new PickerRestartAnswer(RestartChoice.Later, null)); };
+                Settle(window);
+                var apply = picker.GetVisualDescendants().OfType<Button>().Single(b => Equals(b.Content, Loc.Get("agentPicker.apply")));
+                apply.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
                 Settle(window);
                 return (click, queued, waiting, cancel, atlas.PendingContext, atlas.Model == otherModel, asked);
             }
@@ -1265,5 +1529,433 @@ public sealed class TerminalViewLayoutTests : IDisposable
                 p.Dispose();
             }
         }
+    }
+
+    // #616: the pane drag handle, Flytta till and the swap of two panes.
+
+    private static string?[] PaneNames(MainWindow window) => window.TerminalPaneModels.Select(m => m?.Tab?.Name).ToArray();
+
+    /// <summary>Drags pane <paramref name="from"/> over <paramref name="to"/> and drops it: the view's drag path without the OS's drag loop.</summary>
+    private static bool DragPane(MainWindow window, int from, int to)
+    {
+        var view = window.TerminalViewControl;
+        if (!view.BeginPaneDrag(from)) return false;
+        view.HoverPane(to);
+        var dropped = view.DropOnPane(to);
+        view.EndPaneDrag();
+        Settle(window);
+        return dropped;
+    }
+
+    [Theory]
+    [InlineData(TerminalLayout.Grid2x2Id, 4, 0, 3)]
+    [InlineData(TerminalLayout.Grid2x2Id, 4, 1, 2)]
+    [InlineData(TerminalLayout.SplitHId, 2, 0, 1)]
+    [InlineData(TerminalLayout.SplitVId, 2, 1, 0)]
+    [InlineData(TerminalLayout.Stack4Id, 4, 3, 1)]
+    [InlineData(TerminalLayout.ThreeId, 3, 0, 2)]
+    public void DroppingAPaneOnAnotherSwapsThemKeepingTheSameModelsAndSavesTheOrder(string layout, int panes, int from, int to)
+    {
+        var session = FakeMirrors(("tab1", "atlas"), ("tab2", "boreal"), ("tab3", "cirrus"), ("tab4", "delta"));
+        var r = UiSession.Run(() =>
+        {
+            Loc.Use("sv");
+            var vm = MakeSession(session, runningCount: 4, layout: layout, hidden: true);
+            var window = new MainWindow(vm) { Width = 1600, Height = 960 };
+            window.Show();
+            try
+            {
+                window.OpenTerminalView(vm.Tabs[0]);
+                Settle(window);
+                var view = window.TerminalViewControl;
+                var before = window.TerminalPaneModels.ToArray();
+                var namesBefore = PaneNames(window);
+                var gripShown = view.PaneViews.All(p => p.GripControl.IsVisible);
+                var dropped = DragPane(window, from, to);
+                var after = window.TerminalPaneModels.ToArray();
+                var expected = before.ToArray();
+                (expected[from], expected[to]) = (expected[to], expected[from]);
+                var sameModels = after.Zip(expected).All(p => ReferenceEquals(p.First, p.Second));
+                var paneViewsFollow = view.PaneViews.Select(p => p.Model).Zip(after).All(p => ReferenceEquals(p.First, p.Second));
+                var disposed = after.Any(m => m is null);
+                var saved = ConfigStore.Load().TerminalPaneTabs.ToArray();
+                var expectedIds = expected.Select(m => m?.Tab?.Id ?? "").ToArray();
+                return (gripShown, dropped, sameModels, paneViewsFollow, namesBefore, PaneNames(window), saved, expectedIds, view.FocusedPaneIndex, view.PaneViews.Any(p => p.IsDropTargetShown || p.IsDragSource));
+            }
+            finally { window.Close(); }
+        });
+
+        Assert.True(r.gripShown);
+        Assert.True(r.dropped);
+        Assert.True(r.sameModels);
+        Assert.True(r.paneViewsFollow);
+        Assert.Equal(panes, r.Item5.Length);
+        Assert.Equal(r.Item5.Length, r.Item6.Length);
+        Assert.Equal(r.Item8, r.saved.Take(panes).ToArray());
+        Assert.Equal(to, r.Item9);
+        Assert.False(r.Item10);
+    }
+
+    [Fact]
+    public void ASwapKeepsTheTabsRunningWithoutAnyRestartOrSizeReleaseAndOnePaneViewPerModel()
+    {
+        var session = FakeMirrors(("tab1", "atlas"), ("tab2", "boreal"));
+        var r = UiSession.Run(() =>
+        {
+            Loc.Use("sv");
+            var vm = MakeSession(session, runningCount: 2, layout: TerminalLayout.SplitHId, hidden: true);
+            var window = new MainWindow(vm) { Width = 1440, Height = 820 };
+            window.Show();
+            try
+            {
+                window.OpenTerminalView(vm.Tabs[0]);
+                Settle(window);
+                Drain(session, "tab1", 60, SizedToItsPane(window, "tab1"));
+                Drain(session, "tab2", 60, SizedToItsPane(window, "tab2"));
+                var states = vm.Tabs.Take(2).Select(t => t.IsRunning).ToArray();
+                DragPane(window, 0, 1);
+                var log1 = Drain(session, "tab1", 100);
+                var log2 = Drain(session, "tab2", 100);
+                var stillRunning = vm.Tabs.Take(2).Select(t => t.IsRunning).SequenceEqual(states);
+                var models = window.TerminalPaneModels;
+                // Each model shows in exactly one pane; the focused model (what receives typing) is the one now in the target pane.
+                return (stillRunning, log1, log2, models.Select(m => m?.Tab?.Name).ToArray(), window.TerminalModel?.Tab?.Name, window.TerminalViewControl.PaneViews.Select(p => p.Model).Distinct().Count());
+            }
+            finally { window.Close(); }
+        });
+
+        Assert.True(r.stillRunning);
+        // Only a pane that went away releases its size; a swap sends no restart and no release.
+        Assert.DoesNotContain(r.log1, l => l.Contains("size release") || l.Contains("restart"));
+        Assert.DoesNotContain(r.log2, l => l.Contains("size release") || l.Contains("restart"));
+        Assert.Equal(new string?[] { "Boreal", "Atlas" }, r.Item4);
+        Assert.Equal("Atlas", r.Item5);
+        Assert.Equal(2, r.Item6);
+    }
+
+    [Fact]
+    public void ADraggedPaneMovesToAnEmptyPaneAndAnEmptyPaneCanBeTheDraggedOne()
+    {
+        var session = FakeMirrors(("tab1", "atlas"), ("tab2", "boreal"));
+        var r = UiSession.Run(() =>
+        {
+            Loc.Use("sv");
+            var vm = MakeSession(session, runningCount: 2, layout: TerminalLayout.Grid2x2Id, hidden: true);
+            var window = new MainWindow(vm) { Width = 1500, Height = 960 };
+            window.Show();
+            try
+            {
+                window.OpenTerminalView(vm.Tabs[0]);
+                Settle(window);
+                var initial = PaneNames(window);
+                DragPane(window, 0, 3); // a tab onto an empty pane
+                var afterTabToEmpty = PaneNames(window);
+                var emptyShown = window.TerminalViewControl.PaneViews[0].FindControl<StackPanel>("EmptyState")!.IsVisible;
+                var savedA = ConfigStore.Load().TerminalPaneTabs.ToArray();
+                DragPane(window, 2, 1); // an empty pane onto Boreal
+                var afterEmptyOnTab = PaneNames(window);
+                var savedB = ConfigStore.Load().TerminalPaneTabs.ToArray();
+                var droppedOnSelf = DragPane(window, 1, 1);
+                return (initial, afterTabToEmpty, emptyShown, savedA, afterEmptyOnTab, savedB, droppedOnSelf, PaneNames(window), vm.Tabs.Take(2).All(t => t.IsRunning), ids: vm.Tabs.Select(t => t.Id).ToArray());
+            }
+            finally { window.Close(); }
+        });
+
+        Assert.Equal(new string?[] { "Atlas", "Boreal", null, null }, r.initial);
+        Assert.Equal(new string?[] { null, "Boreal", null, "Atlas" }, r.afterTabToEmpty);
+        Assert.True(r.emptyShown);
+        Assert.Equal(r.ids[1], r.savedA[1]);
+        Assert.Equal(r.ids[0], r.savedA[3]);
+        Assert.NotEqual(r.ids[0], r.savedA[0]);
+        Assert.Equal(new string?[] { null, null, "Boreal", "Atlas" }, r.afterEmptyOnTab);
+        Assert.False(r.droppedOnSelf);
+        Assert.Equal(r.afterEmptyOnTab, r.Item8);
+        Assert.True(r.Item9);
+    }
+
+    [Fact]
+    public void ASwappedOrderSurvivesRestartAndALayoutSwitchBackAndForth()
+    {
+        var session = FakeMirrors(("tab1", "atlas"), ("tab2", "boreal"), ("tab3", "cirrus"), ("tab4", "delta"));
+        var r = UiSession.Run(() =>
+        {
+            Loc.Use("sv");
+            var cfg = new AppConfig
+            {
+                ShowWsl = true,
+                TerminalLayout = TerminalLayout.Grid2x2Id,
+                Notifications = false,
+                Tabs = new List<TabConfig>(new[] { "Atlas", "Boreal", "Cirrus", "Delta" }.Select(n => new TabConfig { Id = "q-" + n.ToLowerInvariant(), Name = n, Directory = "/srv/" + n.ToLowerInvariant(), Llm = "claude", Enabled = true })),
+            };
+            ConfigStore.Save(cfg);
+            var vm = new MainViewModel(ConfigStore.Load());
+            vm.ShowNotification = (_, _, _) => { };
+            MarkRunning(vm, session, vm.Tabs.ToArray());
+            var window = new MainWindow(vm) { Width = 1500, Height = 960 };
+            window.Show();
+            string?[] afterSwitch, backAgain;
+            try
+            {
+                window.OpenTerminalView(vm.Tabs[0]);
+                Settle(window);
+                DragPane(window, 0, 3); // [Delta, Boreal, Cirrus, Atlas]
+                DragPane(window, 1, 2); // [Delta, Cirrus, Boreal, Atlas]
+                window.SetTerminalLayout(TerminalLayout.Grid3x2Id);
+                Settle(window);
+                afterSwitch = PaneNames(window);
+                window.SetTerminalLayout(TerminalLayout.Grid2x2Id);
+                Settle(window);
+                backAgain = PaneNames(window);
+            }
+            finally { window.Close(); }
+            var saved = ConfigStore.Load().TerminalPaneTabs.ToArray();
+
+            var vm2 = new MainViewModel(ConfigStore.Load());
+            vm2.ShowNotification = (_, _, _) => { };
+            MarkRunning(vm2, session, vm2.Tabs.ToArray());
+            var window2 = new MainWindow(vm2) { Width = 1500, Height = 960 };
+            window2.Show();
+            try
+            {
+                window2.OpenTerminalView(vm2.Tabs[0]);
+                Settle(window2);
+                return (afterSwitch, backAgain, saved, PaneNames(window2));
+            }
+            finally { window2.Close(); }
+        });
+
+        // Picking another layout keeps the swapped order (the view may adapt it to the window, here back to the 4 slots that fit).
+        Assert.Equal(new string?[] { "Delta", "Cirrus", "Boreal", "Atlas" }, r.afterSwitch.Take(4).ToArray());
+        Assert.Equal(new string?[] { "Delta", "Cirrus", "Boreal", "Atlas" }, r.backAgain);
+        Assert.Equal(["q-delta", "q-cirrus", "q-boreal", "q-atlas"], r.saved);
+        Assert.Equal(new string?[] { "Delta", "Cirrus", "Boreal", "Atlas" }, r.Item4);
+    }
+
+    [Fact]
+    public void FlyttaTillInThePaneMenuAndAltArrowsOnTheHandleSwapPanesFromTheKeyboard()
+    {
+        var session = FakeMirrors(("tab1", "atlas"), ("tab2", "boreal"), ("tab3", "cirrus"));
+        var r = UiSession.Run(() =>
+        {
+            Loc.Use("sv");
+            var vm = MakeSession(session, runningCount: 3, layout: TerminalLayout.Grid2x2Id, hidden: true);
+            var window = new MainWindow(vm) { Width = 1500, Height = 960 };
+            window.Show();
+            try
+            {
+                window.OpenTerminalView(vm.Tabs[0]);
+                Settle(window);
+                var view = window.TerminalViewControl;
+                var pane = view.PaneViews[0];
+                var flyout = (MenuFlyout)pane.FindControl<Button>("MoreButton")!.Flyout!;
+                pane.OpenMoreMenu();
+                Settle(window);
+                var move = pane.MoveMenuItem;
+                var header = move.Header as string;
+                var entries = move.Items.OfType<MenuItem>().Select(i => i.Header as string).ToArray();
+                move.Items.OfType<MenuItem>().First(i => (i.Header as string)!.Contains("Cirrus")).RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(MenuItem.ClickEvent));
+                Settle(window);
+                var afterMenu = PaneNames(window);
+                flyout.Hide();
+                // Alt+Right on the moved pane's handle moves it one pane on; at the edge nothing happens.
+                var grip = view.PaneViews[2].GripControl;
+                grip.Focus();
+                window.KeyPress(Key.Right, RawInputModifiers.Alt, PhysicalKey.ArrowRight, null);
+                Settle(window);
+                var afterKey = PaneNames(window);
+                view.PaneViews[3].GripControl.Focus();
+                window.KeyPress(Key.Right, RawInputModifiers.Alt, PhysicalKey.ArrowRight, null);
+                Settle(window);
+                return (header, entries, afterMenu, afterKey, PaneNames(window), move.IsVisible);
+            }
+            finally { window.Close(); }
+        });
+
+        Assert.Equal("Flytta till", r.header);
+        Assert.Equal(3, r.entries.Length);
+        Assert.Contains("Ruta 2: Boreal", r.entries);
+        Assert.Contains("Ruta 3: Cirrus", r.entries);
+        Assert.Equal(new string?[] { "Cirrus", "Boreal", "Atlas", null }, r.afterMenu);
+        Assert.Equal(new string?[] { "Cirrus", "Boreal", null, "Atlas" }, r.afterKey);
+        Assert.Equal(r.afterKey, r.Item5);
+    }
+
+    [Fact]
+    public void ClickingThePaneHandleKeepsKeyboardFocusOnItSoAltArrowsMoveThePane()
+    {
+        // #631: the pane's tunnel pointer handler must not post FocusTerminal for a click on the handle.
+        var session = FakeMirrors(("tab1", "atlas"), ("tab2", "boreal"), ("tab3", "cirrus"), ("tab4", "delta"));
+        var r = UiSession.Run(() =>
+        {
+            Loc.Use("sv");
+            var vm = MakeSession(session, runningCount: 4, layout: TerminalLayout.Grid2x2Id, hidden: true);
+            var window = new MainWindow(vm) { Width = 1500, Height = 960 };
+            window.Show();
+            try
+            {
+                window.OpenTerminalView(vm.Tabs[0]);
+                Settle(window);
+                var view = window.TerminalViewControl;
+                var pane = view.PaneViews[1];
+                var grip = pane.GripControl;
+                var before = PaneNames(window);
+                var at = grip.TranslatePoint(new(grip.Bounds.Width / 2, grip.Bounds.Height / 2), window)!.Value;
+                window.MouseDown(at, MouseButton.Left);
+                window.MouseUp(at, MouseButton.Left);
+                Settle(window);
+                var focused = (grip.IsFocused, pane.FindControl<TerminalCanvas>("Canvas")!.IsKeyboardFocusWithin, view.FocusedPaneIndex);
+                window.KeyPress(Key.Right, RawInputModifiers.Alt, PhysicalKey.ArrowRight, null);
+                Settle(window);
+                return (focused, before, PaneNames(window), view.PaneViews.Any(p => p.IsDragSource || p.IsDropTargetShown));
+            }
+            finally { window.Close(); }
+        });
+
+        Assert.True(r.focused.Item1);
+        Assert.False(r.focused.Item2);
+        Assert.Equal(1, r.focused.Item3);
+        Assert.Equal(new[] { r.before[0], r.before[2], r.before[1], r.before[3] }, r.Item3);
+        Assert.False(r.Item4);
+    }
+
+    [Fact]
+    public void CancellingADragLeavesTheOrderAndEveryPaneUntouchedAndTheTargetIsHighlightedWhileDragging()
+    {
+        var session = FakeMirrors(("tab1", "atlas"), ("tab2", "boreal"), ("tab3", "cirrus"), ("tab4", "delta"));
+        var r = UiSession.Run(() =>
+        {
+            Loc.Use("sv");
+            var vm = MakeSession(session, runningCount: 4, layout: TerminalLayout.Grid2x2Id, hidden: true);
+            var window = new MainWindow(vm) { Width = 1500, Height = 960 };
+            window.Show();
+            try
+            {
+                window.OpenTerminalView(vm.Tabs[0]);
+                Settle(window);
+                var view = window.TerminalViewControl;
+                var before = PaneNames(window);
+                var savedBefore = ConfigStore.Load().TerminalPaneTabs.ToArray();
+                Assert.True(view.BeginPaneDrag(0));
+                var secondDrag = view.BeginPaneDrag(1);
+                var overOther = view.HoverPane(2);
+                var shown = view.PaneViews.Select(p => p.IsDropTargetShown).ToArray();
+                var sources = view.PaneViews.Select(p => p.IsDragSource).ToArray();
+                var overSelf = view.HoverPane(0);
+                var shownOnSelf = view.PaneViews.Any(p => p.IsDropTargetShown);
+                view.HoverPane(1);
+                var droppedAfterLeaving = false;
+                view.HoverPane(null); // the pointer left every pane: a drop there does nothing
+                // Esc / a drop outside ends the drag without a drop.
+                view.EndPaneDrag();
+                droppedAfterLeaving = view.DropOnPane(1);
+                Settle(window);
+                return (before, secondDrag, overOther, shown, sources, overSelf, shownOnSelf, droppedAfterLeaving, PaneNames(window), ConfigStore.Load().TerminalPaneTabs.ToArray(), savedBefore,
+                    view.PaneViews.Any(p => p.IsDropTargetShown || p.IsDragSource), window.TerminalPaneModels.All(m => m is not null));
+            }
+            finally { window.Close(); }
+        });
+
+        Assert.False(r.secondDrag);
+        Assert.True(r.overOther);
+        Assert.Equal([false, false, true, false], r.shown);
+        Assert.Equal([true, false, false, false], r.sources);
+        Assert.False(r.overSelf);
+        Assert.False(r.shownOnSelf);
+        Assert.False(r.droppedAfterLeaving);
+        Assert.Equal(r.before, r.Item9);
+        Assert.Equal(r.savedBefore, r.Item10);
+        Assert.False(r.Item12);
+        Assert.True(r.Item13);
+    }
+
+    [Fact]
+    public void TheHandleAndFlyttaTillExistOnlyInMultiPaneLayouts()
+    {
+        var session = FakeMirrors(("tab1", "atlas"), ("tab2", "boreal"));
+        var r = UiSession.Run(() =>
+        {
+            Loc.Use("sv");
+            var vm = MakeSession(session, runningCount: 2, layout: TerminalLayout.SingleId, hidden: true);
+            var window = new MainWindow(vm) { Width = 1440, Height = 820 };
+            window.Show();
+            try
+            {
+                window.OpenTerminalView(vm.Tabs[0]);
+                Settle(window);
+                var view = window.TerminalViewControl;
+                var single = (view.PaneViews[0].GripControl.IsVisible, view.PaneViews[0].MoveMenuItem.IsVisible, view.BeginPaneDrag(0), window.SwapPanes(0, 1),
+                    view.PaneViews[0].TitleColorControl.IsVisible);
+                return single;
+            }
+            finally { window.Close(); }
+        });
+
+        Assert.False(r.Item1);
+        Assert.False(r.Item2);
+        Assert.False(r.Item3);
+        Assert.False(r.Item4);
+        // #649: without the handle the tab's colour stays as the stripe.
+        Assert.True(r.Item5);
+    }
+
+    [Fact]
+    public void InMultiPaneLayoutsTheHandleCarriesTheTabColourInsteadOfTheStripeAndKeepsHoverAndFocusRings()
+    {
+        // #649: a pane showing a tab fills its handle with the tab's colour (dots by contrast) and hides the stripe; an empty pane's
+        // handle stays plain; hover and keyboard focus still show their rings around the colour.
+        var session = FakeMirrors(("tab1", "atlas"), ("tab2", "boreal"), ("tab3", "cirrus"));
+        var r = UiSession.Run(() =>
+        {
+            Loc.Use("sv");
+            var vm = MakeSession(session, runningCount: 3, layout: TerminalLayout.Grid2x2Id, hidden: true);
+            var window = new MainWindow(vm) { Width = 1500, Height = 960 };
+            window.Show();
+            try
+            {
+                window.OpenTerminalView(vm.Tabs[0]);
+                Settle(window);
+                var view = window.TerminalViewControl;
+                static Avalonia.Media.Color? ColorOf(Avalonia.Media.IBrush? b) => (b as Avalonia.Media.ISolidColorBrush)?.Color;
+                var panes = view.PaneViews.Select(p => (
+                    tab: p.Model?.Tab,
+                    grip: p.GripControl.IsVisible,
+                    stripe: p.TitleColorControl.IsVisible,
+                    fill: ColorOf(p.GripFillControl.Background),
+                    colored: p.GripControl.Classes.Contains("colored"),
+                    light: p.GripControl.Classes.Contains("light-dots"))).ToArray();
+                var expected = panes.Select(p => p.tab is null ? (Avalonia.Media.Color?)null : ColorOf(p.tab.GroupColorBrush)).ToArray();
+                Avalonia.Media.Color Res(string key) =>
+                    ((Avalonia.Media.ISolidColorBrush)Application.Current!.FindResource(window.ActualThemeVariant, key)!).Color;
+                var grip = view.PaneViews[1].GripControl;
+                var rest = ColorOf(grip.BorderBrush);
+                window.MouseMove(grip.TranslatePoint(new(grip.Bounds.Width / 2, grip.Bounds.Height / 2), window)!.Value);
+                Settle(window);
+                var hover = ColorOf(grip.BorderBrush);
+                window.MouseMove(new(5, 5));
+                grip.Focus(NavigationMethod.Tab);
+                Settle(window);
+                var focus = ColorOf(grip.BorderBrush);
+                return (panes, expected, rest, hover, focus, faint: Res("FaintBrush"), link: Res("LinkBrush"));
+            }
+            finally { window.Close(); }
+        });
+
+        Assert.Equal(4, r.panes.Length);
+        Assert.All(r.panes, p => Assert.True(p.grip));
+        Assert.All(r.panes, p => Assert.False(p.stripe));
+        var shown = r.panes.Select((p, i) => (p, i)).Where(x => x.p.tab is not null).ToArray();
+        Assert.Equal(3, shown.Length);
+        foreach (var (p, i) in shown)
+        {
+            Assert.True(p.colored);
+            Assert.Equal(r.expected[i], p.fill);
+            Assert.Equal(Converters.WantsLightGripDots(r.expected[i]!.Value), p.light);
+        }
+        var empty = r.panes.Single(p => p.tab is null);
+        Assert.False(empty.colored);
+        Assert.Equal((byte)0, empty.fill?.A ?? 0);
+        Assert.Equal((byte)0, r.rest?.A);
+        Assert.Equal(r.faint, r.hover);
+        Assert.Equal(r.link, r.focus);
     }
 }

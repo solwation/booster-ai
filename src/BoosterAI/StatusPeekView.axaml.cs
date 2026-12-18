@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
+using Avalonia.VisualTree;
 
 namespace BoosterAI;
 
@@ -19,9 +20,11 @@ public enum PeekPart
 public partial class StatusPeekView : UserControl
 {
     private bool _showsActions;
+    private PeekResourceChart[] _resourceCharts = [];
 
     public StatusPeekView()
     {
+        ChartTimeLink.Enable(this);
         InitializeComponent();
         DataContextChanged += (_, _) => Watch();
     }
@@ -32,7 +35,12 @@ public partial class StatusPeekView : UserControl
     public PeekPart Part
     {
         get => _part;
-        set { _part = value; UpdateParts(); }
+        set
+        {
+            _part = value;
+            UpdateResourceCharts();
+            UpdateParts();
+        }
     }
 
     /// <summary>The clickable popup (not the hover preview) offers ↻ after the CLI exited with an error.</summary>
@@ -59,13 +67,39 @@ public partial class StatusPeekView : UserControl
         _watched = DataContext as TabViewModel;
         if (_watched is not null) _watched.PropertyChanged += OnTabChanged;
         UpdateRestart();
+        UpdateResourceCharts();
         UpdateParts();
     }
 
     private void OnTabChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
         if (e.PropertyName is nameof(TabViewModel.IsExitError) or nameof(TabViewModel.ShowReload) or nameof(TabViewModel.CanPeekUseReset)) UpdateRestart();
+        if (e.PropertyName == TabViewModel.ResourceReading && _part == PeekPart.Performance && this.IsAttachedToVisualTree())
+        {
+            UpdateResourceCharts();
+            UpdateParts();
+        }
         if (e.PropertyName is null or "" || PartProperties.Contains(e.PropertyName)) UpdateParts();
+    }
+
+    private void UpdateResourceCharts()
+    {
+        // #658: the range last chosen in the resource history, which the popup names.
+        var minutes = _watched?.ResourceHistoryMinutes ?? ChartSpans.DefaultResourceMinutes;
+        ResourceHistogramData[] charts = _part == PeekPart.Performance && this.IsAttachedToVisualTree() && _watched?.ResourceHistory is { } history
+            ? ResourceHistory.Build(history, DateTime.UtcNow, TimeSpan.FromMinutes(minutes)).Where(chart => chart.HasReadings).ToArray()
+            : [];
+        if (!_resourceCharts.Select(chart => chart.Data.Key).SequenceEqual(charts.Select(chart => chart.Key)))
+        {
+            _resourceCharts = charts.Select(chart => new PeekResourceChart(chart)).ToArray();
+            PeekResourceCharts.ItemsSource = _resourceCharts;
+        }
+        else
+        {
+            for (var i = 0; i < charts.Length; i++) _resourceCharts[i].Data = charts[i];
+        }
+        PeekResourceSpan.Text = ChartSpans.ResourceName(minutes);
+        PeekResourceBlock.IsVisible = charts.Length > 0;
     }
 
     private static readonly HashSet<string> PartProperties =
@@ -112,7 +146,7 @@ public partial class StatusPeekView : UserControl
         PeekLimitMissingText.IsVisible = usage && tab.HasPeekLimitMissing;
         var missing = _part switch
         {
-            PeekPart.Performance when load.Length == 0 => Loc.Get("peek.performance.missing"),
+            PeekPart.Performance when load.Length == 0 && !PeekResourceBlock.IsVisible => Loc.Get("peek.performance.missing"),
             PeekPart.Usage when !(tab.HasPeekBlock || tab.HasPeekUsage || tab.HasPeekUsagePending || tab.HasPeekLimitMissing) => Loc.Get("peek.usage.missing"),
             _ => "",
         };
@@ -125,6 +159,7 @@ public partial class StatusPeekView : UserControl
         base.OnDetachedFromVisualTree(e);
         if (_watched is not null) _watched.PropertyChanged -= OnTabChanged;
         _watched = null;
+        UpdateResourceCharts();
     }
 
     protected override void OnAttachedToVisualTree(Avalonia.VisualTreeAttachmentEventArgs e)
@@ -175,4 +210,11 @@ public partial class StatusPeekView : UserControl
     }
 
     internal void FocusContent() => OutputScroll.Focus(Avalonia.Input.NavigationMethod.Tab);
+}
+
+// Keep the chart controls while new readings arrive, so the active hover readout can refresh in place.
+internal sealed class PeekResourceChart(ResourceHistogramData data) : Observable
+{
+    private ResourceHistogramData _data = data;
+    public ResourceHistogramData Data { get => _data; set => Set(ref _data, value); }
 }

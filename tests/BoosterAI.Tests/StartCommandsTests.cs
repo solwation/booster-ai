@@ -105,7 +105,7 @@ public class StartCommandsTests
     [LinuxFact]
     public void ScriptFindsTheFilesOfEachAgent()
     {
-        if (OperatingSystem.IsWindows()) return;
+        if (!OperatingSystem.IsLinux()) return;
         var root = Path.Combine(Path.GetTempPath(), "bs-cmds-" + Guid.NewGuid().ToString("N"));
         try
         {
@@ -165,12 +165,12 @@ public class StartCommandsTests
     public void CommandLineCarriesTheCommandAndItsArguments()
     {
         var tab = new TabConfig { Directory = "~/proj", Llm = "claude", Command = "/deploy", CommandArgs = "staging --fast" };
-        Assert.EndsWith("claude '/deploy staging --fast' || true && exec bash", Launcher.TabScript(tab));
+        Assert.EndsWith("claude --model default '/deploy staging --fast' || true && exec bash", Launcher.TabScript(tab));
         Assert.True(Launcher.CanContinue(tab));
 
         tab.NonInteractive = true;
         var once = Launcher.TabScript(tab);
-        Assert.Contains("claude -p '/deploy staging --fast'", once);
+        Assert.Contains("claude --model default -p '/deploy staging --fast'", once);
         Assert.DoesNotContain(Launcher.ForegroundWatchNote, once);
         Assert.False(Launcher.CanContinue(tab));
         Assert.True(StartCommands.RunsOnce(tab));

@@ -53,18 +53,22 @@ public sealed record AccountLimits(LimitWindow? Session, LimitWindow? Week, Limi
 
     public LimitWindow? Fable { get; init; }
 
+    internal QuotaReadStatus RefreshStatus { get; init; }
+    internal string RefreshNote => RefreshStatus is QuotaReadStatus.Unchecked or QuotaReadStatus.Current ? ""
+        : "\n" + Loc.Get("account.limit.refresh." + RefreshStatus.ToString().ToLowerInvariant());
+
     /// <summary>Claude's spend limit (#294); null when the account has none or it was not reported.</summary>
     public LimitSpend? Spend { get; init; }
 
     /// <summary>
     /// Drops the windows whose reset time has passed: their old percentage says nothing about the new window. A dropped window is
     /// remembered as reset (<see cref="SessionReset"/>, <see cref="WeekReset"/>). A window still running keeps its last known level,
-    /// however old the reading (#214): the level can only have risen since, until the window resets.
+    /// however old the reading (#214). A known percentage without a reported reset time stays known; no reset time is invented.
     /// </summary>
     public AccountLimits AsOf(DateTimeOffset now) => this with
     {
-        Session = Session is { } s && s.ResetsAt > now ? s : null,
-        Week = Week is { } w && w.ResetsAt > now ? w : null,
+        Session = Session is { } s && !(s.ResetsAt <= now) ? s : null,
+        Week = Week is { } w && !(w.ResetsAt <= now) ? w : null,
         Fable = Fable?.ResetsAt <= now ? null : Fable,
         Spend = Spend?.ResetsAt <= now ? null : Spend,
         SessionReset = SessionReset || Session is { } rs && rs.ResetsAt <= now,
@@ -186,6 +190,7 @@ public sealed record LimitIndicator(string Caption, bool Warn, string Tip, strin
         if (limits.Spend is { } spend) lines.Add(Loc.Get("account.limit.spend") + ": " + LimitText.Spend(spend, now));
         if (credits) lines.Add(creditsText);
         if (limits.At is { } at) lines.Add(LimitText.Age(at, now));
+        if (limits.RefreshNote.Length > 0) lines.Add(limits.RefreshNote.Trim());
         var name = Loc.Format("account.limit.chip.name", number)
             + (credits ? ", " + creditsText : percent >= 100 ? ", " + Loc.Get("account.limit.full") : warn ? ", " + Loc.Get("account.limit.near") : "");
         var covered = limits.Credits?.Available == true;
@@ -221,11 +226,11 @@ public sealed record LimitIndicator(string Caption, bool Warn, string Tip, strin
     {
         var raw = limits;
         limits = limits.AsOf(now);
-        if (!limits.IsReset) return new(Loc.Get("account.limit.unknown"), Loc.Format("account.limit.note.unknown", reason), false);
+        if (!limits.IsReset) return new(Loc.Get("account.limit.unknown"), Loc.Format("account.limit.note.unknown", reason) + limits.RefreshNote, false);
         var last = new[] { raw.Session, raw.Week }.OfType<LimitWindow>().ToList();
         var level = last.Count == 0 ? "" : Loc.Format("account.limit.usedShort", LimitPercent.UsedText(last.Max(w => w.UsedPercent)));
         var age = limits.At is { } at ? LimitText.Age(at, now) : Loc.Get("account.limit.never");
-        return new(Loc.Get("account.limit.reset"), Loc.Format("account.limit.note.reset", level, age), true);
+        return new(Loc.Get("account.limit.reset"), Loc.Format("account.limit.note.reset", level, age) + limits.RefreshNote, true);
     }
 }
 
@@ -390,7 +395,7 @@ def window(w, used, minutes):
     if not isinstance(w, dict): return {}
     out = {'used': num(w.get(used)), 'resets_at': num(w.get('resets_at'))}
     if minutes: out['minutes'] = num(w.get(minutes))
-    return out if out['used'] is not None and out['resets_at'] is not None else {}
+    return out if out['used'] is not None else {}
 def last_count(path):
     with open(path, 'rb') as f:
         f.seek(0, 2)
@@ -460,9 +465,9 @@ def snapshot(home):
     return out
 def read(agent, home, hint):
     try:
-        if agent == 'codex': return codex(home or os.environ.get('CODEX_HOME') or os.path.expanduser('~/.codex'), hint)
+        if agent == 'codex': return codex(home or os.path.expanduser('~/.codex'), hint)
         if agent == 'agy': return snapshot(home or os.environ.get('BOOSTERAI_AGY_HOME') or os.path.expanduser('~/.gemini/antigravity-cli'))
-        return snapshot(home or os.environ.get('CLAUDE_CONFIG_DIR') or os.path.expanduser('~/.claude'))
+        return snapshot(home or os.path.expanduser('~/.claude'))
     except Exception: return {}
 args = sys.argv[1:]
 if args and args[0] == '--many':
@@ -642,9 +647,12 @@ else:
     private static LimitWindow? Window(JsonElement root, string name)
     {
         if (!root.TryGetProperty(name, out var w) || w.ValueKind != JsonValueKind.Object) return null;
-        if (Number(w, "used") is not { } used || used < 0 || used > 1000 || Number(w, "resets_at") is not { } resets || resets <= 0) return null;
+        if (Number(w, "used") is not { } used || used < 0 || used > 1000) return null;
+        if (!w.TryGetProperty("resets_at", out var rawReset)) return null;
         var minutes = Number(w, "minutes") is { } m && m > 0 && m < int.MaxValue ? (int?)m : null;
-        return FromSeconds(resets) is { } at ? new LimitWindow(used, at, minutes) : null;
+        var reset = Number(w, "resets_at") is { } seconds ? FromSeconds(seconds) : null;
+        if (reset is null && rawReset.ValueKind != JsonValueKind.Null) return null;
+        return new LimitWindow(used, reset, minutes);
     }
 
     private static DateTimeOffset? FromSeconds(double seconds) =>
@@ -699,8 +707,8 @@ def save():
     snap = {}
     for key in ('five_hour', 'seven_day'):
         w = limits.get(key)
-        if isinstance(w, dict) and num(w.get('used_percentage')) is not None and num(w.get('resets_at')) is not None:
-            snap[key] = {'used_percentage': w['used_percentage'], 'resets_at': w['resets_at']}
+        if isinstance(w, dict) and num(w.get('used_percentage')) is not None:
+            snap[key] = {'used_percentage': w['used_percentage'], 'resets_at': num(w.get('resets_at'))}
     # #294: a spend cap (Claude sends it on a gateway sign-in): its share and, for a USD cap, the amounts; nothing else.
     w = limits.get('spend_limit')
     if isinstance(w, dict) and num(w.get('used_percentage')) is not None:
@@ -806,14 +814,17 @@ def save():
         rem = num(b.get('remaining_fraction'))
         if rem is None or rem < 0 or rem > 1: continue
         resets_at = parse_reset(b, now)
-        if resets_at is None: continue
         used = round(max(0.0, min(100.0, (1.0 - rem) * 100.0)), 2)
         low = bid.lower()
         rsec = num(b.get('reset_in_seconds'))
-        is_week = ('week' in low or '7d' in low) or (not any(k in low for k in ('5h', 'hour', 'session')) and ((rsec is not None and rsec > 86400) or (resets_at - now > 86400)))
+        named_short = any(k in low for k in ('5h', 'hour', 'session'))
+        named_week = 'week' in low or '7d' in low
+        if resets_at is None and not (named_short or named_week): continue
+        is_week = named_week or (not named_short and ((rsec is not None and rsec > 86400) or (resets_at is not None and resets_at - now > 86400)))
         key = 'seven_day' if is_week else 'five_hour'
         prev = snap.get(key)
-        if prev is None or used > prev['used_percentage'] or (used == prev['used_percentage'] and resets_at < prev['resets_at']):
+        earlier = resets_at is not None and prev is not None and (prev['resets_at'] is None or resets_at < prev['resets_at'])
+        if prev is None or used > prev['used_percentage'] or (used == prev['used_percentage'] and earlier):
             snap[key] = {'used_percentage': used, 'resets_at': resets_at}
     if not snap: return
     path = os.path.join(home, 'boosterai-limits.json')

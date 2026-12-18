@@ -44,12 +44,12 @@ public sealed class QuietBoxTests : IDisposable
             Pump();
             try
             {
-                var boxes = window.GetVisualDescendants().OfType<ComboBox>().Where(b => b.IsEffectivelyVisible && b.Classes.Contains("field")).ToList();
+                var boxes = window.GetVisualDescendants().OfType<Control>().Where(b => b.IsEffectivelyVisible && (b is ComboBox && b.Classes.Contains("field") || b.Classes.Contains("agent-model-choice"))).ToList();
                 var quiet = boxes.Select(b => b.Classes.Contains("quiet")).ToList();
-                var box = boxes.First(b => b.Classes.Contains("agent-choice"));
-                var content = box.GetVisualDescendants().OfType<ContentControl>().Single(c => c.Name == "ContentPresenter");
+                var box = (Button)boxes.First(b => b.Classes.Contains("agent-model-choice"));
+                var content = (Control)box.Content!;
                 var frame = box.GetVisualDescendants().OfType<Border>().Single(b => b.Name == "Background");
-                var glyph = box.GetVisualDescendants().OfType<Avalonia.Controls.Primitives.TemplatedControl>().Single(g => g.Name == "DropDownGlyph");
+                var glyph = box.GetVisualDescendants().OfType<Avalonia.Controls.Shapes.Path>().Single(g => g.Classes.Contains("agent-chevron"));
                 double X() => content.TranslatePoint(new Point(0, 0), window)!.Value.X;
                 var (x0, f0, g0) = (X(), frame.Opacity, glyph.Opacity);
                 box.Classes.Add("hot");
@@ -61,7 +61,7 @@ public sealed class QuietBoxTests : IDisposable
             }
             finally { window.Close(); }
         });
-        Assert.Equal(3, r.quiet.Count);
+        Assert.Equal(2, r.quiet.Count);
         Assert.All(r.quiet, Assert.True);
         Assert.Equal(0, r.f0);
         Assert.Equal(0, r.g0);
@@ -197,11 +197,12 @@ public sealed class QuietBoxTests : IDisposable
             pump();
             openMenu();
             pump();
-            var (openClass, xOpen, fOpen, cOpen) = (button.Classes.Contains("open"), X(), frame.Opacity, chevron.Opacity);
+            var picker = Assert.Single(window.OwnedWindows.OfType<AgentModelPickerWindow>());
+            var (openClass, xOpen, fOpen, cOpen) = (picker.IsVisible, X(), frame.Opacity, chevron.Opacity);
 
-            button.Flyout?.Hide();
+            picker.Close(false);
             pump();
-            var closedClass = button.Classes.Contains("open");
+            var closedClass = window.OwnedWindows.OfType<AgentModelPickerWindow>().Any();
 
             return (quiet, x0, f0, c0, xHover, fHover, cHover, xFocus, fFocus, cFocus, focusBorder, openClass, xOpen, fOpen, cOpen, closedClass);
         }
@@ -271,11 +272,9 @@ public sealed class QuietBoxTests : IDisposable
             Assert.True(r.cFocus > 0, $"{mode}: chevron appears on keyboard focus");
             Assert.Equal(new Thickness(2), r.focusBorder);
             Assert.Equal(r.x0, r.xFocus, 0.01);
-            Assert.True(r.openClass, $"{mode}: open class set while menu is open");
-            Assert.True(r.fOpen > 0, $"{mode}: frame stays visible while menu is open");
-            Assert.True(r.cOpen > 0, $"{mode}: chevron stays visible while menu is open");
+            Assert.True(r.openClass, $"{mode}: shared picker window is open");
             Assert.Equal(r.x0, r.xOpen, 0.01);
-            Assert.False(r.closedClass, $"{mode}: open class cleared when menu closes");
+            Assert.False(r.closedClass, $"{mode}: shared picker window closes");
         }
     }
 }

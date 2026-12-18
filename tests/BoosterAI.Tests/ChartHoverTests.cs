@@ -1,5 +1,9 @@
 using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Headless;
 using Avalonia.Input;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
 using Xunit;
 
 namespace BoosterAI.Tests;
@@ -162,11 +166,13 @@ public class ChartHoverTests
                 bars.Data = new(at, at.AddMinutes(1), [1.5], "cpu", "ResourceCpuBrush", 50, "%");
                 var afterShrink = bars.HoverIndex; // the shown bar no longer exists
 
-                var tokens = new TokenHistogram { Bars = [new("1 Dec", "Monday 1 Dec", 0), new("2 Dec", "Tuesday 2 Dec", 12_345)] };
+                var tokens = new TokenHistogram { Bars = [new("1 Dec", "Monday 1 Dec", null, null), new("2 Dec", "Tuesday 2 Dec", 12_345, 0)] };
+                tokens.SetHover(0);
+                var tokenGap = tokens.HoverText;
                 tokens.SetHover(1);
                 var tokenText = (tokens.HoverText, tokens.Selection);
                 tokens.SetHover(null);
-                return (gap, last, lastIndex, hidden, single.HoverText, barGap, afterShrink, tokenText, tokens.Selection);
+                return (gap, last, lastIndex, hidden, single.HoverText, barGap, afterShrink, tokenText, tokens.Selection, tokenGap);
             });
             var local = new DateTime(2026, 12, 11, 12, 0, 0, DateTimeKind.Utc).ToLocalTime();
             Assert.Equal($"{local:HH:mm:ss} · No reading", texts.gap);
@@ -176,7 +182,9 @@ public class ChartHoverTests
             Assert.Equal("40%", texts.Item5); // no readings: the line's own percentage
             Assert.EndsWith("Peak No reading", texts.barGap);
             Assert.Null(texts.afterShrink);
-            Assert.Equal(("Tuesday 2 Dec · 12,345 tokens", "Tuesday 2 Dec · 12,345 tokens"), texts.tokenText);
+            var tokenReadout = "Tuesday 2 Dec · Input 12,345 tokens · Output 0 tokens · All tokens 12,345 tokens";
+            Assert.Equal((tokenReadout, tokenReadout), texts.tokenText);
+            Assert.Equal("Monday 1 Dec · No reading", texts.tokenGap);
             Assert.Equal(Loc.Table("en")["stats.chart.hint"], texts.Item9);
         }
         finally { Loc.Use(previous); }
@@ -196,4 +204,37 @@ public class ChartHoverTests
         }
         finally { Loc.Use(previous); }
     }
+
+    [Fact]
+    public void Quota_filters_apply_to_the_readout_and_survive_a_period_change() => UiSession.Run(() =>
+    {
+        var start = DateTimeOffset.UtcNow.AddDays(-1);
+        var data = new UsageChartData(start, start.AddDays(1),
+            [new(UsageKind.Session, "5 h", [new(start, 10)]), new(UsageKind.Week, "7 d", [new(start, 50)])], [], null);
+        var panel = new QuotaHistoryChart { Data = data };
+        var window = new Window { Content = panel };
+        window.Show();
+        try
+        {
+            Dispatcher.UIThread.RunJobs();
+            var choices = panel.GetVisualDescendants().OfType<CheckBox>().ToArray();
+            Assert.Equal(2, choices.Length);
+            Assert.True(choices[0].Focus());
+            window.KeyPress(Key.Space, RawInputModifiers.None, PhysicalKey.Space, null);
+            window.KeyRelease(Key.Space, RawInputModifiers.None, PhysicalKey.Space, null);
+            Dispatcher.UIThread.RunJobs();
+            var chart = panel.FindControl<UsageChart>("FilteredChart")!;
+            chart.SetHover(1);
+            Assert.Contains("7 d", chart.HoverText);
+            Assert.DoesNotContain("5 h", chart.HoverText);
+            panel.Data = data with { From = start.AddHours(-2) };
+            Assert.Equal(UsageKind.Week, Assert.Single(chart.Data!.Lines).Kind);
+            Assert.False(choices[0].IsChecked);
+            choices[1].IsChecked = false;
+            Assert.True(panel.FindControl<TextBlock>("NoSeries")!.IsVisible);
+            choices[0].IsChecked = true;
+            Assert.Equal(UsageKind.Session, Assert.Single(chart.Data!.Lines).Kind);
+        }
+        finally { window.Close(); }
+    });
 }

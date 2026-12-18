@@ -1,10 +1,11 @@
 # Agent entry point
 
 BoosterAI is an Avalonia (.NET 10) desktop app that opens working tabs with an AI CLI
-in each, on Windows (Windows Terminal + WSL) and Linux. See [README.md](README.md).
+in each, on Windows (Windows Terminal + WSL) and Linux, with an unsigned macOS preview
+([macOS preview](docs/DEVELOPMENT.md#macos-preview-unsigned)). See [README.md](README.md).
 
-The icon's source is `assets/boosterai*.svg`; regenerate `assets/boosterai.png` and
-`.ico` with `dotnet run --project tools/IconRender`, never by editing them directly.
+The icon's source is `assets/boosterai*.svg`; regenerate `assets/boosterai.png`,
+`.ico` and `.icns` with `dotnet run --project tools/IconRender`, never by editing them directly.
 
 Read and follow [.orchestra/project.md](.orchestra/project.md): issues, labels,
 verification, Windows install and delivery to `main`. For Windows SDK setup and
@@ -30,7 +31,8 @@ Finished worker handoffs follow the shared
 keep their owner and evidence while waiting, without an active worker slot.
 Reading or maintaining these files does not start an unattended queue session.
 
-**Release when you drain the backlog**, in or outside an orchestra session: if your work
-closes the last open work issue and user-facing commits exist after the latest tag, tag the
-next version yourself per [Releasing](.orchestra/project.md#releasing). No one else is
-guaranteed to be waiting to do it.
+**Release only when the backlog is empty**, in or outside an orchestra session: if your work
+closes the last open work issue (nothing open but #1, counting issues other sessions hold) and
+user-facing commits exist after the latest tag, tag the next version yourself per
+[Releasing](.orchestra/project.md#releasing). No one else is guaranteed to be waiting to do it.
+While any other work issue is open, do not release, even when your own queue is empty.

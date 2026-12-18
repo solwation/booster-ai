@@ -69,17 +69,22 @@ public partial class App : Application
             modelTimer.Tick += (_, _) => RefreshModels();
             modelTimer.Start();
             var main = new MainWindow(vm, background: desktop.Args?.Contains("--background") == true);
+            AttachVoicePreparationShutdown(main, vm);
+            _ = vm.StartVoiceWarmupAsync();
             main.RememberSize();
             if (OperatingSystem.IsWindows())
                 Win32Properties.AddWndProcHookCallback(main, (nint hwnd, uint message, nint command, nint lParam, ref bool handled) =>
                 {
-                    handled = RestoreHiddenWindowFromSystemCommand(main, message, command);
+                    handled = RestoreWindowFromSystemCommand(main, message, command);
                     return 0;
                 });
             desktop.MainWindow = main;
             // Queue early requests until the window has opened, including the initial background hide.
+            UiWatchdog? watchdog = null;
             main.Opened += (_, _) =>
             {
+                // #612: from the first shown frame on, UI-thread delays over 250 ms go to ui-responsiveness.log next to config.json.
+                watchdog ??= UiWatchdog.StartForApp();
                 Program.Instance?.RegisterActivation(() => Avalonia.Threading.Dispatcher.UIThread.Post(() => Restore(main)));
                 // A status channel notification's click (#249) opens the question after the window is shown.
                 Program.Instance?.RegisterQuestion(() => Avalonia.Threading.Dispatcher.UIThread.Post(main.OpenLatestQuestion));
@@ -89,12 +94,14 @@ public partial class App : Application
             vm.Update.Start();
             vm.SystemUpdate.Start();
             vm.FindRunningTabs();
+            MacShellPath.Warm();
             vm.StartSetupChecks();
+            vm.RecoverBoosts();
             vm.Optimization.StartMemoryMonitoring();
             // The ghost window (#393): exiting never shows a terminal window. An update restart leaves the running tabs' windows hidden
             // for the next instance, which takes them over; Exit closed the tabs and their windows before getting here.
             // Closed panes end their shells in the background (#506); exit joins them and kills what is left.
-            desktop.Exit += (_, _) => { vm.Optimization.StopMemoryMonitoring(); vm.TerminalHider.Release(); vm.UsageHistory.Flush(); vm.LimitAnim.Flush(); PaneShellSession.CloseAll(); };
+            desktop.Exit += (_, _) => { watchdog?.Dispose(); vm.ReleaseBoosts(); vm.Optimization.StopMemoryMonitoring(); vm.TerminalHider.Release(); vm.UsageHistory.Flush(); vm.LimitAnim.Flush(); PaneShellSession.CloseAll(); };
         }
         base.OnFrameworkInitializationCompleted();
     }
@@ -173,18 +180,20 @@ public partial class App : Application
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop) desktop.Shutdown();
     }
 
-    internal static bool RestoreHiddenWindowFromSystemCommand(MainWindow window, uint message, nint command)
+    internal static bool RestoreWindowFromSystemCommand(MainWindow window, uint message, nint command)
     {
         const uint wmSysCommand = 0x0112;
         const int commandMask = 0xFFF0;
         const int scRestore = 0xF120;
-        if (message != wmSysCommand || (command & commandMask) != scRestore || window.IsVisible) return false;
+        if (message != wmSysCommand || (command & commandMask) != scRestore
+            || window.IsVisible && window.WindowState != WindowState.Minimized) return false;
 
-        // Native restore alone can show a tray-hidden HWND while Avalonia still considers it hidden.
-        // Open it through Avalonia after the window procedure returns.
+        // Native restore can show an HWND without applying the app's saved mode.
+        // Restore through Avalonia after the window procedure returns.
         Avalonia.Threading.Dispatcher.UIThread.Post(() =>
         {
-            if (window.PlatformImpl is not null && !window.IsVisible) Restore(window);
+            if (window.PlatformImpl is not null && (!window.IsVisible || window.WindowState == WindowState.Minimized))
+                Restore(window);
         });
         return true;
     }
@@ -192,12 +201,12 @@ public partial class App : Application
     internal static void Restore(Window window)
     {
         window.ShowActivated = true;
-        if (window.WindowState == WindowState.Minimized)
+        if (window is MainWindow main) main.ShowRestored();
+        else
         {
-            if (window is MainWindow main) main.RestoreSizeState();
-            else window.WindowState = WindowState.Normal;
+            if (window.WindowState == WindowState.Minimized) window.WindowState = WindowState.Normal;
+            window.Show();
         }
-        window.Show();
         window.Activate();
     }
 }

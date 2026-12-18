@@ -21,6 +21,11 @@
     <Color x:Key="SystemAccentColorLight2">#9093F7</Color>
     <Color x:Key="SystemAccentColorLight3">#ABAEFA</Color>
 
+    <!-- #649: the dots on a pane drag handle filled with the tab colour. Tab colours are the same in both themes, so these are too;
+         Converters.WantsLightGripDots picks the one with more contrast against the colour. -->
+    <SolidColorBrush x:Key="GripDotLightBrush" Color="#FFFFFF" />
+    <SolidColorBrush x:Key="GripDotDarkBrush" Color="#1C1D24" />
+
     <!-- Design tokens for both themes (Avalonia's Fluent has no WinUI text-fill brushes). Status and error
          colours live only here: text tokens reach 4.5:1 on BackgroundBrush and SurfaceBrush, *Dot tokens are for
          status dots. BorderBrush is for decorative edges only; field edges use FieldBorderBrush (>= 3:1). -->
@@ -41,7 +46,10 @@
         <BoxShadows x:Key="ActiveRowOutline">inset 8 0 0 0 #7477F5, inset 0 0 0 1 #B07477F5</BoxShadows>
         <!-- Focused pane in multi-pane terminal view (#399): accent border + inner focus ring, so focus never shifts layout. -->
         <SolidColorBrush x:Key="PaneFocusBorderBrush" Color="#7477F5" />
+        <SolidColorBrush x:Key="PaneDropBrush" Color="#667477F5" />
         <SolidColorBrush x:Key="LinkBrush" Color="#9A9DFF" />
+        <SolidColorBrush x:Key="HintShimmerStartBrush" Color="#7FB0FF" />
+        <SolidColorBrush x:Key="HintShimmerEndBrush" Color="#C9A2FF" />
         <SolidColorBrush x:Key="LinkHoverBrush" Color="#BDBFFF" />
         <SolidColorBrush x:Key="RecommendedBrush" Color="#5BC26E" />
 
@@ -66,6 +74,8 @@
         <SolidColorBrush x:Key="InfoDotBrush" Color="#3B7DD8" />
         <!-- Working arc by resource (#322), Okabe-Ito colours that stay apart for the common colour blindness types and from the green working dot: CPU blue, memory orange, GPU reddish purple (#335). -->
         <SolidColorBrush x:Key="ResourceCpuBrush" Color="#56B4E9" />
+        <SolidColorBrush x:Key="BoostSparkBrush" Color="#FFC857" />
+        <SolidColorBrush x:Key="BoostBoltBrush" Color="#B79BFF" />
         <SolidColorBrush x:Key="ResourceMemoryBrush" Color="#E69F00" />
         <SolidColorBrush x:Key="ResourceGpuBrush" Color="#CC79A7" />
         <SolidColorBrush x:Key="NeutralStatusBrush" Color="#8A8FA0" />
@@ -128,7 +138,10 @@
         <SolidColorBrush x:Key="ActiveRowHoverBrush" Color="#325B5FF2" />
         <BoxShadows x:Key="ActiveRowOutline">inset 8 0 0 0 #5B5FF2, inset 0 0 0 1 #B35B5FF2</BoxShadows>
         <SolidColorBrush x:Key="PaneFocusBorderBrush" Color="#5B5FF2" />
+        <SolidColorBrush x:Key="PaneDropBrush" Color="#445B5FF2" />
         <SolidColorBrush x:Key="LinkBrush" Color="#3B3FCF" />
+        <SolidColorBrush x:Key="HintShimmerStartBrush" Color="#1E66F5" />
+        <SolidColorBrush x:Key="HintShimmerEndBrush" Color="#8839EF" />
         <SolidColorBrush x:Key="LinkHoverBrush" Color="#2A2DA8" />
         <SolidColorBrush x:Key="RecommendedBrush" Color="#27773A" />
 
@@ -151,6 +164,8 @@
         <SolidColorBrush x:Key="UsageTodayWarnBrush" Color="#D9541E" />
         <SolidColorBrush x:Key="InfoDotBrush" Color="#3B7DD8" />
         <SolidColorBrush x:Key="ResourceCpuBrush" Color="#0072B2" />
+        <SolidColorBrush x:Key="BoostSparkBrush" Color="#C77700" />
+        <SolidColorBrush x:Key="BoostBoltBrush" Color="#6A2BE0" />
         <SolidColorBrush x:Key="ResourceMemoryBrush" Color="#D55E00" />
         <!-- Okabe-Ito reddish purple, a little darker so it keeps 3:1 against the light surfaces. -->
         <SolidColorBrush x:Key="ResourceGpuBrush" Color="#C0619A" />
@@ -218,6 +233,7 @@
     <StreamGeometry x:Key="ClockIcon">M14,8 A6,6 0 1 1 2,8 A6,6 0 1 1 14,8 Z M8,4.5 L8,8 L10.5,9.5</StreamGeometry>
     <StreamGeometry x:Key="CalendarIcon">M3.5,3 L12.5,3 C13.05,3 13.5,3.45 13.5,4 L13.5,12.5 C13.5,13.05 13.05,13.5 12.5,13.5 L3.5,13.5 C2.95,13.5 2.5,13.05 2.5,12.5 L2.5,4 C2.5,3.45 2.95,3 3.5,3 Z M2.5,6.5 L13.5,6.5 M5.5,1.5 L5.5,4 M10.5,1.5 L10.5,4</StreamGeometry>
     <StreamGeometry x:Key="CloseIcon">M4,4 L12,12 M12,4 L4,12</StreamGeometry>
+    <StreamGeometry x:Key="MicrophoneIcon">M5,4 A3,3 0 0 1 11,4 V8 A3,3 0 0 1 5,8 Z M3,7 V8 A5,5 0 0 0 13,8 V7 M8,13 V15 M5,15 H11</StreamGeometry>
     <StreamGeometry x:Key="PlusIcon">M8,3 L8,13 M3,8 L13,8</StreamGeometry>
     <StreamGeometry x:Key="MinusIcon">M3,8 L13,8</StreamGeometry>
     <!-- Lucide "settings" (ISC licence), scaled from its 24 px box to 16 px: a gear with teeth, not a sun. -->
@@ -240,6 +256,8 @@
     <!-- Borderless fullscreen toggle (#404), 16 px box, 1.5 px stroke: outward corners to enter, inward corners to exit. -->
     <StreamGeometry x:Key="FullScreenIcon">M2.5,6 L2.5,2.5 L6,2.5 M10,2.5 L13.5,2.5 L13.5,6 M13.5,10 L13.5,13.5 L10,13.5 M6,13.5 L2.5,13.5 L2.5,10</StreamGeometry>
     <StreamGeometry x:Key="ExitFullScreenIcon">M2.5,6 L6,6 L6,2.5 M10,2.5 L10,6 L13.5,6 M13.5,10 L10,10 L10,13.5 M6,13.5 L6,10 L2.5,10</StreamGeometry>
+    <!-- #591: the AI mark (✦) of the voice window's text card, a four-point sparkle in the 16 px box, filled. -->
+    <StreamGeometry x:Key="SparkleIcon">M8,1.5 C8.6,5.2 10.8,7.4 14.5,8 C10.8,8.6 8.6,10.8 8,14.5 C7.4,10.8 5.2,8.6 1.5,8 C5.2,7.4 7.4,5.2 8,1.5 Z</StreamGeometry>
     <StreamGeometry x:Key="CheckIcon">M3,8.5 L6.5,12 L13,4.5</StreamGeometry>
     <StreamGeometry x:Key="ErrorIcon">M8,1.5 A6.5,6.5 0 1 1 8,14.5 A6.5,6.5 0 1 1 8,1.5 Z M5.6,5.6 L10.4,10.4 M10.4,5.6 L5.6,10.4</StreamGeometry>
     <!-- One plan-limit window (#210): label, a meter of the used share, "62 % använt" and the reset time (#369).
@@ -261,6 +279,27 @@
         </StackPanel>
         <TextBlock Grid.Column="3" Classes="muted caption" Text="{Binding ResetText}" VerticalAlignment="Center" Margin="12,0,0,0"
                    TextTrimming="CharacterEllipsis" />
+      </Grid>
+    </DataTemplate>
+    <!-- #562: the same row in the usage detail view's Current usage card: the meter takes the row's width (at least the popup's 72 px),
+         with the used share and the reset time right after it so the row reads as one unit; the card puts "x % kvar" at the right end.
+         The status popup keeps LimitRowTemplate's narrow meter. -->
+    <DataTemplate x:Key="DetailLimitRowTemplate" x:DataType="local:LimitRow">
+      <Grid AutomationProperties.Name="{Binding Name}">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="Auto" SharedSizeGroup="LimitLabel" />
+          <ColumnDefinition Width="*" MinWidth="72" />
+          <ColumnDefinition Width="Auto" SharedSizeGroup="LimitUsed" />
+          <ColumnDefinition Width="Auto" SharedSizeGroup="LimitReset" />
+        </Grid.ColumnDefinitions>
+        <TextBlock Grid.Column="0" Classes="caption" Text="{Binding Label}" VerticalAlignment="Center" Margin="0,0,12,0" />
+        <ProgressBar Grid.Column="1" Classes="limit-meter peek detail-meter" Classes.warn="{Binding Warn}" Classes.credits="{Binding Credits}" IsVisible="{Binding Known}"
+                     Value="{Binding Used}" Minimum="0" Maximum="100" VerticalAlignment="Center" IsHitTestVisible="False" />
+        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center" Margin="10,0,0,0">
+          <Path Classes="missing" Width="11" Height="11" Data="{StaticResource WarningIcon}" IsVisible="{Binding Warn}" VerticalAlignment="Center" />
+          <TextBlock Classes="caption limit-left" Classes.warn="{Binding Warn}" Classes.credits="{Binding Credits}" Classes.muted="{Binding !Known}" Text="{Binding Text}" />
+        </StackPanel>
+        <TextBlock Grid.Column="3" Classes="muted caption" Text="{Binding ResetText}" VerticalAlignment="Center" Margin="12,0,0,0" />
       </Grid>
     </DataTemplate>
       </ResourceDictionary>

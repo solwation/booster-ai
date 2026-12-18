@@ -23,7 +23,7 @@ public class TabChannelAgentTests
     ];
 
     private static readonly string[] ChannelMarks =
-        ["BOOSTERAI_TAB", "boosterai-tab", "mcp", "append-system-prompt", "developer_instructions", "allowedTools", "BS_AGY_CHANNEL", "add-dir", "/s/bin"];
+        ["BOOSTERAI_TAB", "boosterai-tab", "mcp", "append-system-prompt", "developer_instructions", "allowedTools", "BS_AGY_CHANNEL", "/s/bin"];
 
     [Theory]
     [InlineData("claude")]
@@ -119,6 +119,16 @@ public class TabChannelAgentTests
         // After --settings and the prompt so no option swallows the prompt.
         var start = Launcher.TabScript(Tab("agy"), null, On);
         Assert.True(start.IndexOf("--settings ", StringComparison.Ordinal) < start.IndexOf("BS_AGY_CHANNEL", StringComparison.Ordinal));
+        // The tab's folder is the first --add-dir in every interactive start, so agy works there from the first turn (#569).
+        foreach (var script in Scripts(Tab("agy"), On).Concat(Launcher.AgyLaunchPaths(Tab("agy"), On).Select(p => p.Script)))
+        {
+            var project = script.IndexOf("--add-dir ~/'\\''example'\\''", StringComparison.Ordinal);
+            Assert.True(project >= 0, script);
+            Assert.True(project < script.IndexOf("--add-dir $BS_AGY_CHANNEL", StringComparison.Ordinal), script);
+        }
+        // Until agy has loaded the server, the rule points to the same command on PATH (#569).
+        Assert.Contains("boosterai-tab status working", TabChannelAgent.AgyRulesMarkdown);
+        Assert.Contains("boosterai-tab ask", TabChannelAgent.AgyRulesMarkdown);
 
         var config = JsonDocument.Parse(TabChannelAgent.AgyMcpConfigJson("/s")).RootElement.GetProperty("mcpServers").GetProperty("boosterai");
         Assert.Equal("python3", config.GetProperty("command").GetString());
@@ -175,12 +185,17 @@ public class TabChannelAgentTests
     [Fact]
     public void TheInstructionIsShortAndSafeEverywhere()
     {
-        Assert.InRange(TabChannelAgent.Instruction.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length, 20, 60);
+        Assert.InRange(TabChannelAgent.Instruction.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length, 20, 66);
         Assert.DoesNotContain(';', TabChannelAgent.Instruction);
         Assert.DoesNotContain('"', TabChannelAgent.Instruction);
         Assert.DoesNotContain('\'', TabChannelAgent.Instruction);
         Assert.Contains("boosterai_status", TabChannelAgent.Instruction);
         Assert.Contains("boosterai_ask", TabChannelAgent.Instruction);
+        foreach (var instruction in new[] { TabChannelAgent.Instruction, TabChannelAgent.AgyRulesMarkdown })
+        {
+            Assert.Contains("format=markdown", instruction);
+            Assert.Contains("acknowledge each answer", instruction);
+        }
     }
 
     [Fact]
@@ -354,6 +369,28 @@ public class TabChannelAgentTests
             reply = client.Read();
             Assert.Equal(ask, reply.GetProperty("id").GetInt32());
             Assert.Equal("The user answered: dev", ToolText(reply));
+            Assert.True(question.Receipt);
+            var received = session.ReadChannel(track.Id);
+            Assert.Empty(received.Open);
+            Assert.True(Assert.Single(received.Answered).Read);
+            var receipt = File.ReadLines(Path.Combine(session.Directory, TabChannel.EventsFile(track.Id)))
+                .Single(line => line.Contains("answer-read", StringComparison.Ordinal));
+            Assert.DoesNotContain("dev", receipt);
+
+            Assert.False(question.Markdown);
+            var formats = tools[1].GetProperty("inputSchema").GetProperty("properties").GetProperty("format");
+            Assert.Equal("plain", formats.GetProperty("default").GetString());
+            client.Request("tools/call", """{"name":"boosterai_ask","arguments":{"question":"**Which?**\n\n- `main`","format":"markdown","options":["Main\nRun tests first","Later"]}}""");
+            Assert.True(SpinWait.SpinUntil(() => (question = session.ReadChannel(track.Id).Open.FirstOrDefault()) is not null, 10000));
+            Assert.True(question!.Markdown);
+            Assert.True(question.Receipt);
+            Assert.Equal("**Which?**\n\n- `main`", question.Text);
+            Assert.Equal("Main\nRun tests first", question.Options[0]);
+            Assert.Equal(AnswerResult.Answered, session.Answer(track.Id, question.Id, question.Options[0]));
+            Assert.Equal("The user answered: Main\nRun tests first", ToolText(client.Read()));
+            Assert.True(session.ReadChannel(track.Id).Answered.Single(a => a.Question.Id == question.Id).Read);
+            client.Request("tools/call", """{"name":"boosterai_ask","arguments":{"question":"Which?","format":"html"}}""");
+            Assert.True(client.Read().GetProperty("result").GetProperty("isError").GetBoolean());
             Assert.Empty(session.ReadChannel(track.Id).Open);
 
             // No answer within the time: a clear result, not an error, so the agent can go on.
@@ -365,6 +402,29 @@ public class TabChannelAgentTests
             Assert.Equal(-32602, client.Read().GetProperty("error").GetProperty("code").GetInt32());
             client.Request("resources/list");
             Assert.Equal(-32601, client.Read().GetProperty("error").GetProperty("code").GetInt32());
+        }
+        finally { TestShell.StopLeftovers(root); Directory.Delete(root, recursive: true); }
+    }
+
+    [LinuxFact]
+    public void TheToolStillReturnsTheAnswerWhenItCannotWriteTheReceipt()
+    {
+        if (!Available) return;
+        var root = Directory.CreateTempSubdirectory("bs-receipt").FullName;
+        try
+        {
+            var session = TabSession.Open(Path.Combine(root, "s"));
+            var track = session.NewTrack(statusChannel: true)!;
+            using var client = new McpClient(session, track, root);
+            client.Request("tools/call", """{"name":"boosterai_ask","arguments":{"question":"Continue?"}}""");
+            TabQuestion? question = null;
+            Assert.True(SpinWait.SpinUntil(() => (question = session.ReadChannel(track.Id).Open.FirstOrDefault()) != null, 10000));
+            var events = Path.Combine(session.Directory, TabChannel.EventsFile(track.Id));
+            File.Delete(events);
+            Directory.CreateDirectory(events); // Appending now fails even for a privileged test runner.
+            Assert.Equal(AnswerResult.Answered, TabChannel.WriteAnswer(Path.Combine(session.Directory, TabChannel.AnswersDirectory(track.Id)),
+                question!, "yes", DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()));
+            Assert.Equal("The user answered: yes", ToolText(client.Read()));
         }
         finally { TestShell.StopLeftovers(root); Directory.Delete(root, recursive: true); }
     }
@@ -490,13 +550,14 @@ public class TabChannelAgentTests
             var r = RunCommand(session, track, root, "status", "done", "All", "tests", "pass");
             Assert.Equal(0, r.Code);
             Assert.Equal((AgentState.Done, "All tests pass"), (session.ReadChannel(track.Id).Status!.State, session.ReadChannel(track.Id).Status!.Text));
-            r = RunCommand(session, track, root, "ask", "--option", "yes", "--option", "no", "--timeout", "1", "Deploy now?");
+            r = RunCommand(session, track, root, "ask", "--format", "markdown", "--option", "yes\nnow", "--option", new string('a', 199) + "\n🌳", "--timeout", "1", "Deploy now?");
             Assert.Equal(2, r.Code);
             Assert.StartsWith("No answer from the user within 1 s.", r.Err);
             Assert.Empty(session.ReadChannel(track.Id).Open);
             var events = File.ReadLines(Path.Combine(session.Directory, TabChannel.EventsFile(track.Id)));
             var posted = TabChannel.Parse(events.Single(line => line.Contains("\"kind\":\"question\"", StringComparison.Ordinal)) + "\n", null);
-            Assert.Equal(["yes", "no"], Assert.Single(posted.Open).Options);
+            Assert.True(Assert.Single(posted.Open).Markdown);
+            Assert.Equal(["yes\nnow", new string('a', 199)], posted.Open[0].Options);
             r = RunCommand(session, null, root, "status", "done");
             Assert.Equal(1, r.Code);
             Assert.Contains("BOOSTERAI_TAB_EVENTS", r.Err);
@@ -552,7 +613,8 @@ server.stdin.close()
 server.wait()
 json.dump(out, open(os.environ["BS_RESULT"], "w"))
 """);
-            File.SetUnixFileMode(Path.Combine(bin, "claude"), UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            if (!OperatingSystem.IsWindows())
+                File.SetUnixFileMode(Path.Combine(bin, "claude"), UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
             var tab = new TabConfig { Name = "Example", Directory = project, Llm = "claude", Model = Catalog.StandardModel, Orkester = true };
             var script = Launcher.TabScript(tab, null, track);
             Assert.DoesNotContain(';', script);
@@ -605,22 +667,25 @@ json.dump(out, open(os.environ["BS_RESULT"], "w"))
             Assert.Equal($"{track.Dir}/{track.Id}.events", r.GetProperty("env").GetProperty("BOOSTERAI_TAB_EVENTS").GetString());
             Assert.Equal("1", r.GetProperty("env").GetProperty("BOOSTERAI_TAB_PROTOCOL").GetString());
             var args = r.GetProperty("args").EnumerateArray().Select(a => a.GetString()).ToList();
-            Assert.Equal("/orkester", args[0]);
+            Assert.Equal(["--model", "default", "/orkester"], args.Take(3));
             Assert.Equal(TabChannelAgent.Instruction, args[args.IndexOf("--append-system-prompt") + 1]);
             Assert.Equal("mcp__boosterai", args[args.IndexOf("--allowedTools") + 1]);
-            // The events file as the tab wrote it: the command's status, the server's status and the question, all version 1.
-            var lines = File.ReadAllLines(Path.Combine(session.Directory, TabChannel.EventsFile(track.Id)));
-            Assert.Equal(3, lines.Length);
-            Assert.All(lines, l => Assert.Equal(1, JsonDocument.Parse(l).RootElement.GetProperty("v").GetInt32()));
-            Assert.Empty(session.ReadChannel(track.Id).Open);
+            // The command and server report status, then the server asks and acknowledges the answer.
+            var events = File.ReadLines(Path.Combine(session.Directory, TabChannel.EventsFile(track.Id)))
+                .Select(line => JsonSerializer.Deserialize<JsonElement>(line)).ToArray();
+            Assert.Equal(["status", "status", "question", "answer-read"], events.Select(e => e.GetProperty("kind").GetString()));
+            Assert.All(events, e => Assert.Equal(1, e.GetProperty("v").GetInt32()));
+            var channel = session.ReadChannel(track.Id);
+            Assert.Empty(channel.Open);
+            Assert.True(Assert.Single(channel.Answered).Read);
         }
         finally { TestShell.StopLeftovers(root); Directory.Delete(root, recursive: true); }
     }
 
     /// <summary>
     /// The real tracked tab script on a pseudo-terminal for AGY (#408): tab-lib.sh merges the user's own permissions and
-    /// replacing statusLine from settings.json into tabN.agy.json, creates a private /var/tmp symlink for --add-dir that sorts
-    /// after the project folder, the stand-in agy loads .agents/mcp_config.json and AGENTS.md from it, reports status and asks
+    /// replacing statusLine from settings.json into tabN.agy.json, creates a private /var/tmp symlink for the --add-dir after the
+    /// project folder's (#569), the stand-in agy loads .agents/mcp_config.json and AGENTS.md from it, reports status and asks
     /// through the real MCP server, and closing the tab removes the temporary symlink directory.
     /// </summary>
     [LinuxFact]
@@ -652,7 +717,8 @@ json.dump(out, open(os.environ["BS_RESULT"], "w"))
 import json, os, subprocess, sys
 args = sys.argv[1:]
 settings_path = args[args.index("--settings") + 1]
-add_dir = args[args.index("--add-dir") + 1]
+dirs = [args[i + 1] for i, a in enumerate(args) if a == "--add-dir"]
+add_dir = dirs[-1]
 settings = json.load(open(settings_path))
 mcp = json.load(open(os.path.join(add_dir, ".agents", "mcp_config.json")))["mcpServers"]["boosterai"]
 rules = open(os.path.join(add_dir, "AGENTS.md")).read()
@@ -669,6 +735,7 @@ server.wait()
 json.dump({
     "args": args,
     "add_dir": add_dir,
+    "dirs": dirs,
     "cwd": os.getcwd(),
     "settings": settings,
     "rules": rules,
@@ -716,8 +783,9 @@ json.dump({
             var addDir = r.GetProperty("add_dir").GetString()!;
             createdSymlinkParent = Path.GetDirectoryName(addDir);
             Assert.DoesNotContain(' ', addDir);
-            // The symlink sorts after the project folder (/tmp/... < /var/tmp/...) so AGY keeps project as CWD.
-            Assert.True(string.CompareOrdinal(project, addDir) < 0, $"expected {project} < {addDir}");
+            // The project folder comes first, the channel's symlink second: agy works in the first --add-dir (#569).
+            Assert.Equal([project, addDir], r.GetProperty("dirs").EnumerateArray().Select(e => e.GetString()));
+            Assert.Equal(project, r.GetProperty("cwd").GetString());
             // The EXIT trap removed the temporary symlink directory.
             Assert.False(Directory.Exists(createdSymlinkParent));
 

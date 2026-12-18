@@ -204,7 +204,8 @@ public sealed class AccountTests : IDisposable
         Directory.CreateDirectory(bin);
         var stub = Path.Combine(bin, agent);
         File.WriteAllText(stub, $"#!/bin/sh\nprintf 'stub {agent} %s\\n' \"$*\"\nexit {agentCode}\n");
-        File.SetUnixFileMode(stub, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        if (!OperatingSystem.IsWindows())
+            File.SetUnixFileMode(stub, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
         var marker = Path.Combine(root, "login", "m.done");
         Directory.CreateDirectory(Path.GetDirectoryName(marker)!);
         var start = new ProcessStartInfo("bash") { RedirectStandardOutput = true, RedirectStandardError = true, RedirectStandardInput = true, UseShellExecute = false };

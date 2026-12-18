@@ -66,7 +66,7 @@ public sealed class RecapTests : IDisposable
     [LinuxFact]
     public async Task OptOutReachesTheCliThroughAShellAliasAndDoesNotLeakToTheShell()
     {
-        if (OperatingSystem.IsWindows()) return; // The generated bash command runs in Linux/WSL.
+        if (!OperatingSystem.IsLinux()) return; // The generated bash command runs in Linux/WSL.
         var psi = new ProcessStartInfo("bash")
         {
             RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,

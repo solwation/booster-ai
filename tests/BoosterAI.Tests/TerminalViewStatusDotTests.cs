@@ -170,7 +170,7 @@ public sealed class TerminalViewStatusDotTests : IDisposable
     [InlineData(TerminalLayout.SingleId, 1400, 860)]
     [InlineData(TerminalLayout.SplitHId, 1400, 860)]
     [InlineData(TerminalLayout.Grid3x2Id, 1900, 1100)]
-    public void DotSitsLeftOfTheStripeWithoutOverlappingOrClippingTheHeader(string layout, int width, int height)
+    public void DotSitsBetweenHandleAndTitleOrLeftOfTheStripeWithoutOverlappingOrClippingTheHeader(string layout, int width, int height)
     {
         var failures = UiSession.Run(() =>
         {
@@ -194,18 +194,25 @@ public sealed class TerminalViewStatusDotTests : IDisposable
                         return new Rect(p, c.Bounds.Size);
                     }
                     var dot = At("StatusDotHost");
-                    var stripe = At("TitleColor");
+                    var title = At("TabSwitch");
                     var agent = At("AgentButton");
                     var context = At("MoreButton");
                     if (dot.Width < 16 || dot.Height < 16) problems.Add($"{layout}: dot clipped to {dot.Size}");
-                    if (dot.Right > stripe.Left) problems.Add($"{layout}: dot {dot} overlaps stripe {stripe}");
-                    if (stripe.Right > agent.Left) problems.Add($"{layout}: stripe overlaps agent");
+                    // 1 pane: dot, then the colour stripe. #649, #662: in multi-pane layouts the drag handle carries the tab colour
+                    // in place of the stripe and comes first: handle, dot, tab name.
+                    var gripShown = header.FindControl<Control>("PaneGrip")!.IsVisible;
+                    if (gripShown == header.FindControl<Control>("TitleColor")!.IsVisible) problems.Add($"{layout}: handle and stripe both {(gripShown ? "shown" : "hidden")}");
+                    var first = gripShown ? At("PaneGrip") : dot;
+                    var second = gripShown ? dot : At("TitleColor");
+                    if (first.Right > second.Left) problems.Add($"{layout}: {first} overlaps {second}");
+                    if (second.Right > title.Left) problems.Add($"{layout}: {second} overlaps the tab name");
+                    if (title.Right > agent.Left) problems.Add($"{layout}: tab name overlaps agent");
                     if (agent.Right > context.Left) problems.Add($"{layout}: agent overlaps the ⋮ button");
-                    if (Math.Abs(dot.Center.Y - stripe.Center.Y) > 1) problems.Add($"{layout}: dot not centred on the stripe ({dot.Center.Y} vs {stripe.Center.Y})");
+                    if (Math.Abs(first.Center.Y - second.Center.Y) > 1) problems.Add($"{layout}: dot and colour not centred ({first.Center.Y} vs {second.Center.Y})");
                     var frame = header;
                     var frameLeft = frame.TranslatePoint(default, window)!.Value.X;
                     var frameRight = frameLeft + frame.Bounds.Width;
-                    if (dot.Left < frameLeft - 0.5) problems.Add($"{layout}: dot left of its header");
+                    if (first.Left < frameLeft - 0.5) problems.Add($"{layout}: header content left of its header");
                     if (context.Right > frameRight + 0.5) problems.Add($"{layout}: ⋮ button pushed out of the header");
                 }
                 return problems;
@@ -213,5 +220,42 @@ public sealed class TerminalViewStatusDotTests : IDisposable
             finally { window.Close(); }
         });
         Assert.Empty(failures);
+    }
+
+    /// <summary>#662: in a multi-pane layout the drag handle comes before the status dot, in its grid column and in the Tab order; with
+    /// one pane the handle is hidden and the dot leads the header.</summary>
+    [Fact]
+    public void HandleComesBeforeTheStatusDotInColumnAndTabOrder()
+    {
+        var r = UiSession.Run(() =>
+        {
+            var vm = Session(TerminalLayout.SplitHId);
+            var window = new MainWindow(vm) { Width = 1400, Height = 860 };
+            window.Show();
+            try
+            {
+                window.OpenTerminalView(vm.Tabs[0]);
+                Dispatcher.UIThread.RunJobs();
+                var pane = window.TerminalViewControl.PaneViews[0];
+                var grip = pane.GripControl;
+                var dot = pane.FindControl<Control>("StatusDotHost")!;
+                static int Column(Control c) => Grid.GetColumn(c.Parent is StackPanel s ? s : c);
+                var afterGrip = Avalonia.Input.KeyboardNavigationHandler.GetNext(grip, Avalonia.Input.NavigationDirection.Next);
+                var beforeDot = Avalonia.Input.KeyboardNavigationHandler.GetNext(dot, Avalonia.Input.NavigationDirection.Previous);
+                var multi = (grip.IsVisible, dot.IsVisible, gripColumn: Column(grip), dotColumn: Column(dot), afterGrip, beforeDot, grip, dot);
+                window.SetTerminalLayout(TerminalLayout.SingleId);
+                Dispatcher.UIThread.RunJobs();
+                var single = window.TerminalViewControl.PaneViews[0];
+                return (multi, singleGrip: single.GripControl.IsVisible, singleDot: single.FindControl<Control>("StatusDotHost")!.IsVisible);
+            }
+            finally { window.Close(); }
+        });
+        Assert.True(r.multi.Item1);
+        Assert.True(r.multi.Item2);
+        Assert.True(r.multi.gripColumn < r.multi.dotColumn, $"handle column {r.multi.gripColumn} not before dot column {r.multi.dotColumn}");
+        Assert.Same(r.multi.dot, r.multi.afterGrip);
+        Assert.Same(r.multi.grip, r.multi.beforeDot);
+        Assert.False(r.singleGrip);
+        Assert.True(r.singleDot);
     }
 }

@@ -201,7 +201,7 @@ public class TrackedScriptTests
     public void LogsAroundTheCliAndKeepsTheShellAsAChild()
     {
         var script = Launcher.TabScript(new TabConfig { Directory = "~/proj", Llm = "claude", Model = "claude-opus-5-5", Orkester = true }, null, Track);
-        Assert.Contains("(bs_cli 2>/dev/null || true) && CLAUDE_CODE_ENABLE_AWAY_SUMMARY=0 CLAUDE_CODE_DISABLE_ADVISOR_TOOL=1 bs_run ", script);
+        Assert.Contains("(bs_cli 2>/dev/null || true) && CLAUDE_CODE_ENABLE_AWAY_SUMMARY=0 CLAUDE_CODE_DISABLE_ADVISOR_TOOL=1 CLAUDE_CODE_EFFORT_LEVEL=auto bs_run ", script);
         Assert.Contains("claude --model", script);
         Assert.Contains("/orkester", script);
         Assert.Contains("(bs_done 0 2>/dev/null || true) || (bs_done $? 2>/dev/null || true)", script);
@@ -563,7 +563,7 @@ public class InPlaceRestartTests
     public void ModelChangeOnClaudeContinuesTheConversation()
     {
         var script = Launcher.RestartScript(Tab("claude", "y"), Track, resume: true);
-        Assert.Contains("\nCLAUDE_CODE_ENABLE_AWAY_SUMMARY=0 CLAUDE_CODE_DISABLE_ADVISOR_TOOL=1 bs_run 'claude --continue --model", script);
+        Assert.Contains("\nCLAUDE_CODE_ENABLE_AWAY_SUMMARY=0 CLAUDE_CODE_DISABLE_ADVISOR_TOOL=1 CLAUDE_CODE_EFFORT_LEVEL=auto bs_run 'claude --continue --model", script);
         Assert.Contains("--settings", script);
         Assert.Contains("(bs_done 0 2>/dev/null || true) || (bs_done $? 2>/dev/null || true)", script);
     }
@@ -740,7 +740,9 @@ public class InPlaceRestartTests
     public void StopsOnlyAForegroundGroupThatIsNotTheShell()
     {
         var script = Launcher.StopForegroundScript(42);
-        Assert.Contains("/proc/42/stat", script);
+        // The group is read through bs_pstat (#635): /proc on Linux, ps on macOS.
+        Assert.StartsWith(Launcher.ProcShell, script);
+        Assert.Contains("$(bs_pstat 42 | cut -d' ' -f8)", script);
         Assert.Contains("[ \"$g\" != 42 ]", script);
         Assert.EndsWith("kill -TERM -- -$g", script);
     }
@@ -828,7 +830,7 @@ public class InPlaceRestartTests
         }
         var plan = vm.PlanRestartAll();
         Assert.Equal(2, plan.Now.Count);
-        vm.RestartAll(plan, RestartChoice.WhenIdle);
+        vm.RestartAll(plan, RestartChoice.Now);
         // One terminal start with both tabs (one window), not one start (and window) per tab.
         var start = Assert.Single(TestTerminal.For(names[0]));
         Assert.Equal(names, start.Tabs.Select(t => t.Name));
@@ -836,15 +838,15 @@ public class InPlaceRestartTests
     }
 
     [Fact]
-    public void RestartAllQueuesOrCancelsTheBusyTabs()
+    public void RestartAllRestartsOrCancelsTheBusyTabs()
     {
         var vm = Rows(TabState.Running, TabState.CliExited, TabState.CliExited);
         vm.Tabs[0].Model = "claude-sonnet-5-5";
         var plan = vm.PlanRestartAll();
         vm.RestartAll(plan, RestartChoice.Cancel);
         Assert.False(vm.Tabs[0].PendingRestart);
-        vm.RestartAll(plan, RestartChoice.WhenIdle);
-        Assert.True(vm.Tabs[0].PendingRestart);
+        vm.RestartAll(plan, RestartChoice.Now);
+        Assert.False(vm.Tabs[0].PendingRestart);
     }
 
     [Fact]
@@ -1113,7 +1115,7 @@ public class FindRunningTabsTests
             var plan = vm.PlanRestartAll();
             Assert.Equal([vm.Tabs[0], vm.Tabs[1]], plan.Now);
             Assert.Empty(plan.Busy);
-            vm.RestartAll(plan, RestartChoice.WhenIdle);
+            vm.RestartAll(plan, RestartChoice.Now);
             var request = Assert.Single(TestTerminal.For(plain.Name));
             Assert.Equal([plain.Name, orchestra.Name], request.Tabs.Select(t => t.Name));
             Assert.False(request.Tabs[0].Orkester);

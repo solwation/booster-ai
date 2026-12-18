@@ -16,7 +16,7 @@ namespace BoosterAI;
 /// Raises <see cref="BackRequested"/> for Back and Ctrl+Shift+W (Esc goes to the agent), <see cref="SwitchRequested"/> /
 /// <see cref="PaneSwitchRequested"/> when a tab switcher picks a tab, <see cref="StepRequested"/> in 1-pane mode (in multi-pane
 /// mode Ctrl+PgUp/PgDn and Ctrl+(Shift+)Tab move focus between panes without leaving the view), <see cref="LayoutChosen"/> when
-/// the user picks a layout, <see cref="ChangeRequested"/> when the agent/model menu changes a tab, and
+/// the user picks a layout, <see cref="PickerRequested"/> when the Agent and Model chooser is requested, and
 /// <see cref="OpenInTerminalRequested"/> for a tab without a mirror.
 /// </summary>
 public partial class TerminalView : UserControl
@@ -34,10 +34,24 @@ public partial class TerminalView : UserControl
     private string _preferredLayoutId = TerminalLayout.SingleId;
     private int _focusedPaneIndex;
     private bool _active;
+    private bool _maximized;
 
     public TerminalView()
     {
         InitializeComponent();
+        // At high zoom the window can scroll over a layout wider than the screen. Centre
+        // the card in the visible area, including when that area moves within the layout.
+        QuestionLayer.EffectiveViewportChanged += (_, e) =>
+        {
+            var bounds = new Rect(QuestionLayer.Bounds.Size);
+            var area = bounds.Intersect(e.EffectiveViewport);
+            if (area.Width <= 0 || area.Height <= 0) return;
+            const double gap = 16;
+            QuestionCard.Margin = new Thickness(area.Left + gap, area.Top + gap,
+                bounds.Right - area.Right + gap, bounds.Bottom - area.Bottom + gap);
+        };
+        Questions.Answered += DismissQuestion;
+        Questions.Emptied += DismissQuestion;
         _timer.Tick += (_, _) => Tick();
         ActualThemeVariantChanged += (_, _) =>
         {
@@ -74,22 +88,30 @@ public partial class TerminalView : UserControl
         UpdateLayoutHeader();
     }
 
+    /// <summary>#537: the shortcut hint's line in the title row and the button each hint is about; pane hints stay by Layout.</summary>
+    internal (Canvas Layer, ShimmerText Line, Func<ShortcutHint?, Control> Near) Hint => (HintLayer, HintLine, hint => hint?.Id switch
+    {
+        "terminal-close" => BackButton,
+        "zoom" => TerminalZoomControl,
+        "terminal-help" => ShortcutsButton,
+        "fullscreen" or "fullscreen-exit" when FullScreenButton.IsVisible => FullScreenButton,
+        _ => LayoutButton,
+    });
+
     internal event Action? BackRequested;
     internal event Action? FullScreenRequested;
     internal event Action<TabViewModel>? SwitchRequested;
     internal event Action<int, TabViewModel>? PaneSwitchRequested;
     internal event Action<int>? PaneClearRequested;
+    /// <summary>#543: the focused pane shows the next (1) or previous (-1) of the running tabs, the terminal and the empty pane.</summary>
+    internal event Action<int>? PaneStepRequested;
     internal event Action<int, PaneShell, bool>? ShellRequested;
     internal event Action<int, TabViewModel>? PaneStartInactiveRequested;
     internal event Action? PaneTabsRefreshRequested;
     /// <summary>The previous (-1) or next (+1) tab with a terminal was asked for by its shortcut (1-pane mode).</summary>
     internal event Action<int>? StepRequested;
     internal event Action<TabViewModel>? OpenInTerminalRequested;
-    /// <summary>
-    /// The header's menu changed the tab's agent, account or model (#394), already set on the tab as the main window's boxes set it:
-    /// the owner restarts it as the row's restart button does (<c>MainWindow.RestartTabAsync</c>), then gives the keyboard back.
-    /// </summary>
-    internal event Action<TabViewModel>? ChangeRequested;
+    internal event Action<TabViewModel>? PickerRequested;
     /// <summary>The header's ↻ restart button was clicked (#411): runs <c>MainWindow.RestartTabAsync</c> (restart, reload or cancel pending wait).</summary>
     internal event Action<TabViewModel>? RestartRequested;
     /// <summary>#433: the ⋮ menu's Stäng av, handled as an untick of the tab's checkbox on the main page.</summary>
@@ -97,6 +119,9 @@ public partial class TerminalView : UserControl
     internal event Action<string>? LayoutChosen;
     internal event Action<int>? FocusedPaneChanged;
     internal event Action<Size>? ViewSizeChanged;
+    /// <summary>#532: the maximized pane went back to its place by the cross, the menu or the shortcut: the owner catches up with a window resize.</summary>
+    internal event Action? PaneRestored;
+    internal event Action? VisiblePanesChanged;
     /// <summary>#482: a pane header's status dot or usage meters asked for the usage detail page (tab, button, activation, resource history).</summary>
     internal event Action<TabViewModel, StatusPeekButton, NavigationMethod, bool>? UsageRequested;
 
@@ -104,6 +129,11 @@ public partial class TerminalView : UserControl
     internal string PreferredLayoutId => _preferredLayoutId;
     internal int FocusedPaneIndex => _focusedPaneIndex;
     internal IReadOnlyList<TerminalPaneView> PaneViews => _paneViews;
+    /// <summary>
+    /// #532: the focused pane of a multi-pane layout temporarily fills the whole pane grid. The layout, the panes' models and the saved
+    /// configuration are untouched: the other panes are only hidden (still read, not drawn), so restoring shows the same layout again.
+    /// </summary>
+    internal bool IsPaneMaximized => _maximized;
     /// <summary>The focused pane; in 1-pane mode the only pane (#438). Null while the view shows nothing.</summary>
     internal TerminalPaneView? FocusedPaneView =>
         _focusedPaneIndex >= 0 && _focusedPaneIndex < _paneViews.Count ? _paneViews[_focusedPaneIndex] : null;
@@ -129,6 +159,8 @@ public partial class TerminalView : UserControl
     /// <summary>Shows <paramref name="models"/> arranged in <paramref name="effective"/> layout; empty stops the view.</summary>
     internal void ShowLayout(TerminalLayoutSpec effective, string preferredId, IReadOnlyList<TerminalViewModel?> models, int focusedIndex, IReadOnlyList<TabViewModel> tabs, IReadOnlyList<TabViewModel>? inactiveTabs = null)
     {
+        if (Questions.DataContext is TabViewModel asking && models.ElementAtOrDefault(focusedIndex)?.Tab != asking)
+            DismissQuestion();
         ClearInputSubscriptions();
         _preferredLayoutId = TerminalLayout.Normalize(preferredId);
         _effectiveLayout = effective;
@@ -143,6 +175,7 @@ public partial class TerminalView : UserControl
             CloseShortcuts();
             DataContext = null;
             ClearPaneViews();
+            VisiblePanesChanged?.Invoke();
             UpdateLayoutHeader();
             return;
         }
@@ -159,9 +192,11 @@ public partial class TerminalView : UserControl
             var m = i < models.Count ? models[i] : null;
             TrackInput(m);
             _paneViews[i].IsSingle = single;
+            _paneViews[i].CanMove = !single;
             _paneViews[i].Show(m, tabs, single ? null : inactiveTabs);
             _paneViews[i].IsPaneFocused = i == _focusedPaneIndex;
         }
+        ApplyMaximized();
         DataContext = _focusedPaneIndex < models.Count ? models[_focusedPaneIndex] : null;
         UpdateLayoutHeader();
         if (IsShortcutsOpen) ShortcutsList.ItemsSource = BuildShortcutRows();
@@ -180,10 +215,12 @@ public partial class TerminalView : UserControl
     {
         if (!_effectiveLayout.IsMulti || index < 0 || index >= _paneViews.Count) return;
         var old = _paneViews[index].Model;
+        if (index == _focusedPaneIndex && old?.Tab != model?.Tab) DismissQuestion();
         _paneViews[index].Show(model, tabs, inactiveTabs);
         if (old is not null && !_paneViews.Any(p => ReferenceEquals(p.Model, old))) UntrackInput(old);
         TrackInput(model);
         if (index == _focusedPaneIndex) DataContext = model;
+        VisiblePanesChanged?.Invoke();
     }
 
     /// <summary>Moves active pane focus to <paramref name="index"/> in multi-pane mode without changing tabs.</summary>
@@ -192,12 +229,58 @@ public partial class TerminalView : UserControl
         if (!_effectiveLayout.IsMulti || _paneViews.Count == 0) return;
         index = Math.Clamp(index, 0, _paneViews.Count - 1);
         var changed = index != _focusedPaneIndex;
+        if (changed) DismissQuestion();
         _focusedPaneIndex = index;
         for (var i = 0; i < _paneViews.Count; i++)
             _paneViews[i].IsPaneFocused = i == index;
+        // #532: a maximized view follows the focus, so the keyboard never goes to a hidden pane.
+        if (changed && _maximized) ApplyMaximized();
         DataContext = _paneViews[index].Model;
         if (changed) FocusedPaneChanged?.Invoke(index);
-        if (focusKeyboard) _paneViews[index].FocusTerminal();
+        if (focusKeyboard) FocusTerminal();
+    }
+
+    /// <summary>#532: maximizes pane <paramref name="index"/> (the focused one when null), or puts the maximized pane back in the layout.</summary>
+    internal void ToggleMaximizedPane(int? index = null)
+    {
+        if (!_active || !_effectiveLayout.IsMulti || _paneViews.Count == 0) return;
+        if (_maximized)
+        {
+            RestoreMaximizedPane();
+            PaneRestored?.Invoke();
+        }
+        else
+        {
+            if (index is { } i) SetFocusedPane(i, focusKeyboard: false);
+            _maximized = true;
+            ApplyMaximized();
+        }
+        Dispatcher.UIThread.Post(FocusTerminal, DispatcherPriority.Loaded);
+    }
+
+    /// <summary>#532: shows every pane in its place again; does nothing while no pane is maximized.</summary>
+    internal void RestoreMaximizedPane()
+    {
+        if (!_maximized) return;
+        _maximized = false;
+        ApplyMaximized();
+    }
+
+    private void ApplyMaximized()
+    {
+        for (var i = 0; i < _paneViews.Count && i < _effectiveLayout.Slots.Count; i++)
+        {
+            var pane = _paneViews[i];
+            var maximized = _maximized && i == _focusedPaneIndex;
+            var slot = maximized ? new TerminalPaneSlot(0, 0, _effectiveLayout.Columns, _effectiveLayout.Rows) : _effectiveLayout.Slots[i];
+            Grid.SetColumn(pane, slot.Column);
+            Grid.SetRow(pane, slot.Row);
+            Grid.SetColumnSpan(pane, slot.ColumnSpan);
+            Grid.SetRowSpan(pane, slot.RowSpan);
+            pane.IsMaximized = maximized;
+            pane.IsVisible = maximized || !_maximized;
+        }
+        VisiblePanesChanged?.Invoke();
     }
 
     private void UpdateLayoutHeader()
@@ -224,7 +307,6 @@ public partial class TerminalView : UserControl
         for (var r = 0; r < layout.Rows; r++) PaneGrid.RowDefinitions.Add(new RowDefinition(1, GridUnitType.Star));
         for (var i = 0; i < layout.Slots.Count; i++)
         {
-            var slot = layout.Slots[i];
             var pane = new TerminalPaneView { PaneIndex = i };
             pane.FocusRequested += OnPaneFocusRequested;
             pane.SwitchRequested += (p, tab) =>
@@ -236,7 +318,7 @@ public partial class TerminalView : UserControl
             pane.ClearRequested += p => PaneClearRequested?.Invoke(p.PaneIndex);
             pane.StartInactiveRequested += (p, tab) => PaneStartInactiveRequested?.Invoke(p.PaneIndex, tab);
             pane.TabsRefreshRequested += _ => PaneTabsRefreshRequested?.Invoke();
-            pane.ChangeRequested += (_, tab) => ChangeRequested?.Invoke(tab);
+            pane.PickerRequested += (_, tab) => PickerRequested?.Invoke(tab);
             pane.RestartRequested += (_, tab) => RestartRequested?.Invoke(tab);
             pane.TurnOffRequested += (_, tab) => TurnOffRequested?.Invoke(tab);
             pane.OpenInTerminalRequested += (_, tab) => OpenInTerminalRequested?.Invoke(tab);
@@ -248,17 +330,115 @@ public partial class TerminalView : UserControl
                 UsageRequested?.Invoke(tab, from, method, resources);
             };
             pane.ShortcutsRequested += ToggleShortcuts;
-            Grid.SetColumn(pane, slot.Column);
-            Grid.SetRow(pane, slot.Row);
-            Grid.SetColumnSpan(pane, slot.ColumnSpan);
-            Grid.SetRowSpan(pane, slot.RowSpan);
+            pane.QuestionRequested += p =>
+            {
+                SetFocusedPane(p.PaneIndex, focusKeyboard: false);
+                FocusQuestion();
+            };
+            pane.MaximizeRequested += p => ToggleMaximizedPane(p.PaneIndex);
+            pane.DragRequested += OnPaneDragRequested;
+            pane.DragOver += OnPaneDragOver;
+            pane.DragLeave += (_, _) => HoverPane(null);
+            pane.Dropped += OnPaneDropped;
+            pane.MoveRequested += (p, target) => PaneMoveRequested?.Invoke(p.PaneIndex, target);
+            pane.MoveTargets = MoveTargetsFor;
             PaneGrid.Children.Add(pane);
             _paneViews.Add(pane);
         }
     }
 
+    // #616: dragging a pane by its handle onto another swaps the two (the owner moves the models; the panes only follow).
+    private static readonly DataFormat<string> PaneDragFormat = DataFormat.CreateStringApplicationFormat("boosterai-pane-index");
+    private TerminalPaneView? _dragSource;
+
+    /// <summary>#616: pane <c>from</c> and pane <c>to</c> swap places (a drop on a pane, the Flytta till menu or Alt+Left/Right on the handle).</summary>
+    internal event Action<int, int>? PaneMoveRequested;
+
+    /// <summary>The pane being dragged, null when none is.</summary>
+    internal int? DraggedPaneIndex => _dragSource?.PaneIndex;
+
+    private async void OnPaneDragRequested(TerminalPaneView pane, PointerPressedEventArgs e)
+    {
+        if (!BeginPaneDrag(pane.PaneIndex)) return;
+        var data = new DataTransfer();
+        data.Add(DataTransferItem.Create(PaneDragFormat, pane.PaneIndex.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+        // Esc, or a drop outside any pane, ends the drag with no effect: only a drop on another pane raises PaneMoveRequested.
+        try { await DragDrop.DoDragDropAsync(e, data, DragDropEffects.Move); }
+        finally { EndPaneDrag(); }
+    }
+
+    /// <summary>Starts dragging pane <paramref name="index"/> (dimmed); false in 1-pane mode or while a drag is already going.</summary>
+    internal bool BeginPaneDrag(int index)
+    {
+        if (!_effectiveLayout.IsMulti || _dragSource is not null || index < 0 || index >= _paneViews.Count) return false;
+        _dragSource = _paneViews[index];
+        SetDragState(index, null);
+        return true;
+    }
+
+    /// <summary>The drag is over (dropped, cancelled with Esc or released outside): every pane looks as before.</summary>
+    internal void EndPaneDrag()
+    {
+        _dragSource = null;
+        SetDragState(null, null);
+    }
+
+    /// <summary>The dragged pane is over pane <paramref name="index"/> (null: over none or itself): frames it; true if a drop there would swap.</summary>
+    internal bool HoverPane(int? index)
+    {
+        if (_dragSource is not { } source || index is not { } i || i == source.PaneIndex || i < 0 || i >= _paneViews.Count)
+        {
+            SetDragState(_dragSource?.PaneIndex, null);
+            return false;
+        }
+        SetDragState(source.PaneIndex, i);
+        return true;
+    }
+
+    /// <summary>The dragged pane is dropped on pane <paramref name="index"/>: the two swap; dropping on itself does nothing.</summary>
+    internal bool DropOnPane(int index)
+    {
+        if (_dragSource is not { } source || index == source.PaneIndex || index < 0 || index >= _paneViews.Count) return false;
+        var from = source.PaneIndex;
+        EndPaneDrag();
+        PaneMoveRequested?.Invoke(from, index);
+        return true;
+    }
+
+    private void OnPaneDragOver(TerminalPaneView pane, DragEventArgs e)
+    {
+        var ok = e.DataTransfer.Contains(PaneDragFormat) && HoverPane(pane.PaneIndex);
+        e.DragEffects = ok ? DragDropEffects.Move : DragDropEffects.None;
+        e.Handled = ok;
+    }
+
+    private void OnPaneDropped(TerminalPaneView pane, DragEventArgs e)
+    {
+        if (!e.DataTransfer.Contains(PaneDragFormat)) return;
+        e.Handled = DropOnPane(pane.PaneIndex);
+    }
+
+    /// <summary>The drag's look: <paramref name="source"/> dimmed, <paramref name="target"/> framed with what the drop does. Both null clears it.</summary>
+    internal void SetDragState(int? source, int? target)
+    {
+        for (var i = 0; i < _paneViews.Count; i++)
+        {
+            _paneViews[i].IsDragSource = i == source;
+            _paneViews[i].ShowDropTarget(i == target && source is { } from && from >= 0 && from < _paneViews.Count
+                ? Loc.Format("terminal.pane.dropHere", PaneLabel(from)) : null);
+        }
+    }
+
+    private string PaneLabel(int index) =>
+        _paneViews[index].Model is { } model && model.Title.Length > 0 ? model.Title : Loc.Get("terminal.pane.empty.pick");
+
+    private IReadOnlyList<(int, string)> MoveTargetsFor(TerminalPaneView pane) =>
+        _paneViews.Where(p => p != pane).Select(p => (p.PaneIndex, Loc.Format("terminal.pane.moveTarget", p.PaneIndex + 1, PaneLabel(p.PaneIndex)))).ToList();
+
     private void ClearPaneViews()
     {
+        _dragSource = null;
+        _maximized = false;
         foreach (var pane in _paneViews) pane.Show(null, []);
         _paneViews.Clear();
         PaneGrid.Children.Clear();
@@ -318,6 +498,7 @@ public partial class TerminalView : UserControl
     internal void Tick()
     {
         if (!_active) return;
+        using var uiActivity = UiActivity.Enter("terminal-tick");
         var visible = WindowIsVisible();
         if (!visible && !_suspended && _timer.IsEnabled && _timer.Interval != Hidden) _timer.Interval = Hidden;
         else if (visible && _timer.Interval == Hidden) _timer.Interval = Normal;
@@ -331,7 +512,7 @@ public partial class TerminalView : UserControl
         {
             var pane = _paneViews[(_firstPane + i) % count];
             budget.Next(count - i);
-            if (!draw) pane.Model?.Poll(budget);
+            if (!draw || !pane.IsVisible) pane.Model?.Poll(budget);
             else
             {
                 pane.Tick(budget);
@@ -413,9 +594,10 @@ public partial class TerminalView : UserControl
         var multi = _effectiveLayout.IsMulti;
         static string[] SplitKeys(string key) =>
             Loc.Get(key).Split(" / ", StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        return
+        List<TerminalShortcutRow> rows =
         [
             new(["Ctrl+Tab", "Ctrl+Shift+Tab"], Loc.Get(multi ? "terminal.shortcuts.switchPane" : "terminal.shortcuts.switchTab"), ["Ctrl+PgDn", "Ctrl+PgUp"]),
+            new(["Ctrl+Alt+PgDn", "Ctrl+Alt+PgUp"], Loc.Get(multi ? "terminal.shortcuts.paneStep.multi" : "terminal.shortcuts.paneStep"), ["Ctrl+Alt+→", "Ctrl+Alt+←"]),
             new(["Ctrl+Shift+C"], Loc.Get("terminal.shortcuts.copy")),
             new(SplitKeys("terminal.shortcuts.paste.keys"), Loc.Get("terminal.shortcuts.paste")),
             new(SplitKeys("terminal.shortcuts.scroll.keys"), Loc.Get("terminal.shortcuts.scroll")),
@@ -426,6 +608,8 @@ public partial class TerminalView : UserControl
             new(["F1"], Loc.Get("terminal.shortcuts.help")),
             new(SplitKeys("terminal.shortcuts.link.keys"), Loc.Get("terminal.shortcuts.link")),
         ];
+        if (multi) rows.Insert(6, new(["Ctrl+Shift+Enter"], Loc.Get("terminal.shortcuts.maximize")));
+        return rows;
     }
 
     private void OnShortcutsOpening(object? sender, EventArgs e)
@@ -468,6 +652,7 @@ public partial class TerminalView : UserControl
     {
         if (sender is not Button { DataContext: TerminalLayoutChoice { IsEnabled: true } choice }) return;
         LayoutButton.Flyout?.Hide();
+        RestoreMaximizedPane();
         LayoutChosen?.Invoke(choice.Id);
         Dispatcher.UIThread.Post(FocusTerminal);
     }
@@ -487,7 +672,7 @@ public partial class TerminalView : UserControl
     private void OnTabKey(object? sender, KeyEventArgs e) => HandleViewKey(e);
 
     /// <summary>
-    /// The view's own shortcuts (F1, Esc on the shortcuts, Ctrl+Shift+W, Ctrl+Shift+A, the tab step). #440: the main window also calls it
+    /// The view's own shortcuts (F1, Esc on the shortcuts, Ctrl+Shift+W, Ctrl+Shift+A, Ctrl+Shift+Enter, the pane step, the tab step). #440: the main window also calls it
     /// from its own tunnel handler, so the keys work wherever the keyboard is (also on nothing, or on a control outside the view, where
     /// Avalonia's focus traversal would otherwise take Ctrl+Tab as Tab).
     /// </summary>
@@ -495,6 +680,16 @@ public partial class TerminalView : UserControl
     {
         if (!_active || e.Handled) return;
         var mods = e.KeyModifiers & ~KeyModifiers.Meta;
+        if (QuestionLayer.IsVisible)
+        {
+            if (mods == KeyModifiers.None && e.Key is Key.Escape or Key.F1)
+            {
+                e.Handled = true;
+                DismissQuestion();
+                if (e.Key == Key.F1) OpenShortcuts();
+            }
+            return;
+        }
         // #405: F1 toggles the keyboard shortcuts flyout; Esc closes it while open (otherwise Esc goes to the agent).
         if (e.Key == Key.F1 && mods == KeyModifiers.None)
         {
@@ -521,6 +716,19 @@ public partial class TerminalView : UserControl
             OpenAgentMenu();
             return;
         }
+        // #532: Ctrl+Shift+Enter maximizes the active pane or restores the layout; with one pane it goes to the agent.
+        if (e.Key == Key.Enter && mods == (KeyModifiers.Control | KeyModifiers.Shift) && _effectiveLayout.IsMulti)
+        {
+            e.Handled = true;
+            ToggleMaximizedPane();
+            return;
+        }
+        if (TerminalInput.PaneStep(e.Key, e.KeyModifiers) is not 0 and var paneStep)
+        {
+            e.Handled = true;
+            PaneStepRequested?.Invoke(paneStep);
+            return;
+        }
         if (TerminalInput.TabStep(e.Key, e.KeyModifiers) is not (not 0 and var step)) return;
         e.Handled = true;
         if (_effectiveLayout.IsMulti && _paneViews.Count > 0)
@@ -532,10 +740,31 @@ public partial class TerminalView : UserControl
         StepRequested?.Invoke(step);
     }
 
-    /// <summary>Opens the focused pane's question flyout and puts keyboard focus in its first answer control (#386, #417).</summary>
-    internal void FocusQuestion() => FocusedPaneView?.FocusQuestion();
+    /// <summary>Bind only to the asking tab, including when a notification chooses a different pane.</summary>
+    internal void FocusQuestion()
+    {
+        if (FocusedPaneView?.Model?.Tab is not { HasTerminalQuestions: true } tab) return;
+        Questions.DataContext = tab;
+        QuestionLayer.IsVisible = true;
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (QuestionLayer.IsVisible && Questions.DataContext == tab) Questions.FocusContent();
+        }, DispatcherPriority.Loaded);
+    }
 
-    internal void OpenQuestion() => FocusQuestion();
+    private void OnDismissQuestion(object? sender, RoutedEventArgs e)
+    {
+        e.Handled = true;
+        DismissQuestion();
+    }
+
+    private void DismissQuestion()
+    {
+        if (!QuestionLayer.IsVisible) return;
+        QuestionLayer.IsVisible = false;
+        Questions.DataContext = null;
+        FocusTerminal();
+    }
 
     /// <summary>#433: opens the focused pane's ⋮ More actions menu (Rensa, Sammanfatta, Stäng av).</summary>
     internal void OpenMoreMenu() => FocusedPaneView?.OpenMoreMenu();
@@ -556,17 +785,15 @@ public partial class TerminalView : UserControl
     /// <summary>Shows the focused pane's agent and model menu (#394) as a click on its button does.</summary>
     internal void OpenAgentMenu() => FocusedPaneView?.OpenAgentMenu();
 
-    /// <summary>
-    /// A pick in the focused pane's agent and model menu (#394): sets what the main window's boxes set, then asks the owner to restart the
-    /// tab like the row's restart button and gives the keyboard back to the terminal. Returns whether the tab changed.
-    /// </summary>
-    internal bool Pick(AgentChoice? agent, string? model) => FocusedPaneView?.Pick(agent, model) ?? false;
-
     internal void BindZoom(MainViewModel vm)
     {
         TerminalZoomControl.DataContext = vm;
         TerminalZoomControl.IsVisible = true;
+        // #666: the summary line shows the main view model's summary; its own binding decides whether it shows.
+        MonitorLine.Model = vm;
     }
+
+    internal MonitorSummaryView Monitor => MonitorLine;
 
     private void OnZoomOut(object? sender, RoutedEventArgs e)
     {
@@ -592,6 +819,7 @@ public partial class TerminalView : UserControl
     /// </summary>
     internal void FocusTerminal()
     {
+        if (QuestionLayer.IsVisible) return;
         if (FocusedPaneView is { } pane) pane.FocusTerminal();
         else Focus(NavigationMethod.Pointer);
     }

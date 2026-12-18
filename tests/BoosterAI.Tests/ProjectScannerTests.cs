@@ -347,7 +347,7 @@ public sealed class ProjectScannerTests : IDisposable
         Assert.True(found[0].Orchestra);
         Assert.Equal("0.9.0", found[0].OrchestraVersion);
 
-        if (OperatingSystem.IsWindows()) return;
+        if (!OperatingSystem.IsLinux()) return;
         var pin = Path.Combine(_root, "locked", ".orchestra", "project.md");
         Directory.Delete(pin, recursive: true);
         File.WriteAllText(pin, "Shared release: **v0.9.0**\n");

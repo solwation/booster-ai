@@ -214,17 +214,22 @@ public sealed class TokenStatisticsTests : IDisposable
             new(At(-30), "lyra", null, 50, 10), new(At(-60), null, null, 30, 20), new(At(-8 * 24 * 60), "orion", 0, 700, 10)]), Now);
 
         Assert.Equal(495, model.Bars.Sum(b => b.Tokens));
+        Assert.Equal(350, model.Bars.Sum(b => b.Input));
+        Assert.Equal(145, model.Bars.Sum(b => b.Output));
+        Assert.Contains(model.Bars, bar => bar.Input is null && bar.Output is null);
         Assert.Equal(495, model.ModelBreakdown.Sum(b => b.Tokens));
         Assert.Equal(495, model.TabBreakdown.Sum(b => b.Tokens));
         Assert.Contains("lyra", model.Insight);
-        model.SelectedPeriod = model.Periods[2];
+        model.SelectedPeriod = model.Periods.Single(p => p.Days == 14);
         Assert.Equal(1205, model.Bars.Sum(b => b.Tokens));
         Assert.Contains("orion", model.Insight);
-        model.SelectedPeriod = model.Periods[0];
+        model.SelectedPeriod = model.Periods.Single(p => p.Days == 1);
         model.SelectedModel = model.Models.Single(m => m.Value == "lyra");
         model.SelectedTab = model.Tabs.Single(t => t.Value == -1);
         model.SelectedMetric = model.Metrics.Single(m => m.Metric == TokenMetric.Output);
         Assert.Equal(10, model.Bars.Sum(b => b.Tokens));
+        Assert.All(model.Bars, bar => Assert.Null(bar.Input));
+        Assert.Equal(10, Assert.Single(model.Bars, b => b.Output.HasValue).Output);
         Assert.Equal(24, model.Bars.Count);
         Assert.Equal("No unique tab match", Assert.Single(model.TabBreakdown).Label);
         Assert.Equal("lyra", Assert.Single(model.ModelBreakdown).Label);
@@ -315,6 +320,140 @@ public sealed class TokenStatisticsTests : IDisposable
         Assert.True(model.HasDataNote);
         Assert.Contains("Could not read", model.DataNote);
     }
+
+    [Fact]
+    public void AccountChartStartsAsLinesAndTheKeyboardCanSwitchModesWithoutChangingFiltersOrLinkedTime() => UiSession.Run(() =>
+    {
+        Loc.Use("en");
+        var now = new DateTimeOffset(DateTime.Today.AddHours(12));
+        DateTimeOffset AtMinute(int minutes) => now.AddMinutes(minutes);
+        using var vm = new MainViewModel(new AppConfig
+        {
+            Tabs = [new TabConfig { Name = "Atlas", Llm = "codex", Directory = "/atlas", Model = "gpt-atlas" }],
+        }) { LimitsClock = () => now };
+        var card = new ModelGaugeBox("codex", "", "", []);
+        var report = new TokenReport(TokenReportState.Available,
+            [new(AtMinute(-210), "gpt-atlas", 0, 30, 4), new(AtMinute(-50), "gpt-atlas", 0, 40, 7), new(AtMinute(-10), "gpt-other", null, 100, 20)]);
+        vm.UsageHistory.Set("codex", "", new UsageSeries
+        {
+            Samples = [new(T: AtMinute(-90).ToUnixTimeSeconds(), S: 15, W: 35), new(T: AtMinute(-20).ToUnixTimeSeconds(), S: 20, W: 40)],
+        });
+        var window = new MainWindow(vm) { Width = 1200, Height = 920 };
+        window.Show();
+        try
+        {
+            var model = window.OpenAccountStatistics(card, sample: true);
+            model.SetReport(report, now);
+            Dispatcher.UIThread.RunJobs();
+            var view = window.AccountStatisticsPage;
+            var chart = view.FindControl<TokenHistogram>("Histogram")!;
+            var lines = view.FindControl<RadioButton>("TokenLinesMode")!;
+            var bars = view.FindControl<RadioButton>("TokenBarsMode")!;
+            var quota = view.GetVisualDescendants().OfType<UsageChart>().Single();
+
+            void ChooseWithKeyboard(RadioButton option)
+            {
+                Assert.True(option.IsEffectivelyVisible);
+                Assert.True(option.Focus(NavigationMethod.Tab));
+                window.KeyPress(Key.Space, RawInputModifiers.None, PhysicalKey.Space, null);
+                window.KeyRelease(Key.Space, RawInputModifiers.None, PhysicalKey.Space, null);
+                Dispatcher.UIThread.RunJobs();
+                Assert.True(option.IsChecked);
+                Assert.Same(option, window.FocusManager?.GetFocusedElement());
+            }
+
+            Assert.Equal("Lines", lines.Content);
+            Assert.Equal("Bars", bars.Content);
+            Assert.True(lines.IsChecked);
+            Assert.False(bars.IsChecked ?? false);
+            Assert.True(chart.ShowLines);
+            Assert.Contains(chart.Bars, b => b.Input.HasValue && b.Output.HasValue);
+            chart.SetHover(1);
+            Assert.Contains("Input", chart.HoverText);
+            Assert.Contains("Output", chart.HoverText);
+            Assert.Contains("All tokens", chart.HoverText);
+
+            ChooseWithKeyboard(bars);
+            Assert.False(chart.ShowLines);
+            Assert.False(lines.IsChecked);
+            model.SelectedPeriod = model.Periods.Single(p => p.Days == 1);
+            model.SelectedModel = model.Models.Single(m => m.Value == "gpt-atlas");
+            model.SelectedTab = model.Tabs.Single(t => t.Value == 0);
+            model.SelectedMetric = model.Metrics.Single(m => m.Metric == TokenMetric.Output);
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(bars.IsChecked);
+            Assert.False(chart.ShowLines);
+            Assert.Same(model.Bars, chart.Bars);
+            Assert.Equal(24, chart.Bars.Count);
+            Assert.All(chart.Bars, b => Assert.Null(b.Input));
+            Assert.Equal(11, chart.Bars.Sum(b => b.Output));
+            Assert.Contains(chart.Bars, b => !b.HasReading);
+
+            quota.SetHover(23.5 / 24);
+            Assert.Equal(23, chart.LinkedBucket);
+            Assert.Empty(chart.HoverText);
+            ChooseWithKeyboard(lines);
+            Assert.True(chart.ShowLines);
+            Assert.Equal(23, chart.LinkedBucket);
+            Assert.Empty(chart.HoverText);
+            Assert.Equal(TokenMetric.Output, model.SelectedMetric.Metric);
+            Assert.Equal("gpt-atlas", model.SelectedModel.Value);
+            Assert.Equal(0, model.SelectedTab.Value);
+
+            ChooseWithKeyboard(bars);
+            window.CloseAccountStatistics();
+            window.OpenAccountStatistics(card, sample: true).SetReport(report, now);
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(lines.IsChecked);
+            Assert.True(chart.ShowLines);
+
+            window.OpenUsageDetail(vm.Tabs[0], sample: true);
+            window.UsageDetailModel!.ShowSampleTokens();
+            Dispatcher.UIThread.RunJobs();
+            var detail = window.GetVisualDescendants().OfType<UsageDetailView>().Single();
+            var tabChart = detail.FindControl<TokenHistogram>("TokenChart")!;
+            Assert.True(tabChart.IsEffectivelyVisible);
+            Assert.False(tabChart.ShowLines);
+        }
+        finally { window.Close(); }
+    });
+
+    [Fact]
+    public void AccountQuotaHistoryHasItsOwnSectionEvenWithoutTokenStatistics() => UiSession.Run(() =>
+    {
+        Loc.Use("en");
+        using var vm = new MainViewModel(new AppConfig { Tabs = [] }) { LimitsClock = () => Now };
+        var window = new MainWindow(vm) { Width = 1200, Height = 820 };
+        window.Show();
+        try
+        {
+            var model = window.OpenAccountStatistics(new ModelGaugeBox("agy", "", "", []), sample: true);
+            model.SetReport(TokenReport.Without(TokenReportState.Unsupported), Now);
+            Dispatcher.UIThread.RunJobs();
+            var page = window.GetVisualDescendants().OfType<AccountStatisticsView>().Single();
+            var section = page.FindControl<Border>("AccountQuotaSection")!;
+            var empty = page.FindControl<TextBlock>("AccountQuotaEmpty")!;
+            var chart = section.GetVisualDescendants().OfType<QuotaHistoryChart>().Single();
+            Assert.False(model.HasTokenSource);
+            Assert.True(section.IsVisible);
+            Assert.True(empty.IsVisible);
+            Assert.False(chart.IsVisible);
+
+            vm.UsageHistory.Set("agy", "", new UsageSeries
+            {
+                Samples = [new(T: Now.AddHours(-2).ToUnixTimeSeconds(), S: 15, W: 35),
+                    new(T: Now.AddHours(-1).ToUnixTimeSeconds(), S: 20, W: 40)],
+            });
+            model.SelectedPeriod = model.Periods.Single(p => p.Days == 1);
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(section.IsVisible);
+            Assert.False(empty.IsVisible);
+            Assert.True(chart.IsVisible);
+            Assert.Equal(TimeSpan.FromDays(1), chart.Data!.Span);
+            Assert.Equal(2, chart.Data.Lines.Count);
+        }
+        finally { window.Close(); }
+    });
 
     [Fact]
     public void CardsOpenForTheSelectedAccountWithNoTabsAndEscapeRestoresKeyboardFocus()

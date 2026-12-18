@@ -1,0 +1,24 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="using:BoosterAI"
+             x:Class="BoosterAI.QuotaHistoryChart">
+  <StackPanel Spacing="6">
+    <ItemsControl x:Name="SeriesChoices" AutomationProperties.Name="{local:T usage.series.filter}">
+      <ItemsControl.ItemsPanel>
+        <ItemsPanelTemplate><WrapPanel Orientation="Horizontal" ItemSpacing="12" /></ItemsPanelTemplate>
+      </ItemsControl.ItemsPanel>
+      <ItemsControl.ItemTemplate>
+        <DataTemplate x:DataType="local:QuotaSeriesChoice">
+          <CheckBox IsChecked="{Binding Included}" AutomationProperties.Name="{Binding Label}">
+            <StackPanel Orientation="Horizontal" Spacing="5">
+              <Rectangle Width="10" Height="3" Fill="{Binding Brush}" VerticalAlignment="Center" />
+              <TextBlock Classes="caption" Text="{Binding Label}" VerticalAlignment="Center" />
+            </StackPanel>
+          </CheckBox>
+        </DataTemplate>
+      </ItemsControl.ItemTemplate>
+    </ItemsControl>
+    <local:UsageChart x:Name="FilteredChart" ShowHover="True" AutomationProperties.Name="{local:T usage.title}" />
+    <TextBlock x:Name="NoSeries" Classes="muted caption" Text="{local:T usage.series.empty}" IsVisible="False" />
+  </StackPanel>
+</UserControl>

@@ -1,0 +1,61 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="using:BoosterAI"
+             x:Class="BoosterAI.AgentRosterEntryView" x:DataType="local:AgentChoice">
+  <!-- Shared account-specific quota, login and unknown states for the main page and terminal pane. -->
+                          <StackPanel Width="NaN" Classes="roster-entry" Classes.group="{Binding GroupStart}" Classes.divided="{Binding Divider}"
+                                      AutomationProperties.Name="{Binding RosterName}">
+                            <!-- #327: a line between agents, so a further account clearly belongs to the agent above it. -->
+                            <Border Classes="roster-divider" IsVisible="{Binding Divider}" />
+                            <!-- The agent's header on its first entry: icon and name (and the missing marker for the tab's own uninstalled agent). -->
+                            <StackPanel Orientation="Horizontal" IsVisible="{Binding GroupStart}">
+                              <local:AgentIcon Cli="{Binding Llm}" Width="18" Height="18" VerticalAlignment="Center" />
+                              <TextBlock Classes="roster-agent" Text="{Binding AgentName}" Margin="8,0,0,0" VerticalAlignment="Center" />
+                              <Border Background="Transparent" VerticalAlignment="Center" Margin="6,0,0,0"
+                                      IsVisible="{Binding Llm, Converter={x:Static local:Converters.LlmMissing}}"
+                                      ToolTip.Tip="{Binding Llm, Converter={x:Static local:Converters.LlmMissingName}}">
+                                <Path Classes="missing" Data="{StaticResource WarningIcon}" />
+                              </Border>
+                            </StackPanel>
+                            <!-- The account line: account, login status, tabs; the marker on the entry with the least quota used. -->
+                            <Grid ColumnDefinitions="Auto,Auto,*,Auto" Margin="26,4,0,0">
+                              <Border Grid.Column="0" Classes="account-pill" Margin="0,0,8,0" IsVisible="{Binding ShowAccount}" ToolTip.Tip="{Binding Tip}">
+                                <TextBlock Classes="caption" Text="{Binding AccountName}" />
+                              </Border>
+                              <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="5" VerticalAlignment="Center" IsVisible="{Binding HasLogin}"
+                                          Background="Transparent" ToolTip.Tip="{Binding LoginTip}" Margin="0,0,10,0">
+                                <Ellipse Classes="login-dot" Classes.in="{Binding LoggedIn}" Classes.out="{Binding LoggedOut}" />
+                                <TextBlock Classes="caption" Classes.muted="{Binding !LoggedIn}" Text="{Binding LoginText}" VerticalAlignment="Center" />
+                              </StackPanel>
+                              <TextBlock Grid.Column="2" Classes="caption muted" Text="{Binding TabsText}" VerticalAlignment="Center" />
+                              <Border Grid.Column="3" Classes="roster-best" IsVisible="{Binding Best}" Margin="8,0,0,0">
+                                <TextBlock Classes="caption" Text="{local:T roster.best}" />
+                              </Border>
+                            </Grid>
+                            <!-- Every quota window: label, meter, used share and reset time. -->
+                            <ItemsControl ItemsSource="{Binding RosterRows}" IsVisible="{Binding HasRosterRows}" Margin="26,4,0,0"
+                                          Background="Transparent" ToolTip.Tip="{Binding MeterTip}">
+                              <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="local:RosterRow">
+                                  <Grid ColumnDefinitions="92,96,Auto,*" Margin="0,1" AutomationProperties.Name="{Binding Name}">
+                                    <TextBlock Grid.Column="0" Classes="caption muted" Text="{Binding Label}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                    <ProgressBar Grid.Column="1" Classes="limit-meter roster-meter" Classes.warn="{Binding Warn}" Classes.credits="{Binding Credits}" Classes.unknown="{Binding Unknown}"
+                                                 Value="{Binding Percent}" Minimum="0" Maximum="100" VerticalAlignment="Center" />
+                                    <TextBlock Grid.Column="2" Classes="caption roster-pct" Classes.warn="{Binding Warn}" Classes.muted="{Binding Unknown}" Text="{Binding Text}" VerticalAlignment="Center" />
+                                    <TextBlock Grid.Column="3" Classes="caption muted" Text="{Binding Reset}" IsVisible="{Binding HasReset}" Margin="8,0,0,0"
+                                               VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                  </Grid>
+                                </DataTemplate>
+                              </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <!-- #214: a limit-capable entry without a known level says so; the tooltip says why. -->
+                            <TextBlock Classes="caption muted" Text="{Binding RosterNote}" IsVisible="{Binding HasRosterNote}" Margin="26,4,0,0"
+                                       Background="Transparent" ToolTip.Tip="{Binding LimitNoteTip}" />
+                            <!-- Credits, spend limit, monthly credits and an old reading's time, where known. -->
+                            <ItemsControl ItemsSource="{Binding RosterExtras}" IsVisible="{Binding HasRosterExtras}" Margin="26,2,0,0">
+                              <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="x:String">
+                                  <TextBlock Classes="caption muted" Text="{Binding}" TextWrapping="Wrap" />
+                                </DataTemplate>
+                              </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                          </StackPanel>
+</UserControl>

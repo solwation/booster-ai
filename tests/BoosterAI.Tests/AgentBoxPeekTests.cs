@@ -51,15 +51,14 @@ public sealed class AgentBoxPeekTests : IDisposable
             Dispatcher.UIThread.RunJobs();
             try
             {
-                return window.GetVisualDescendants().OfType<ComboBox>().Where(b => b.Classes.Contains("agent-choice") && b.IsEffectivelyVisible)
+                return window.GetVisualDescendants().OfType<Button>().Where(b => b.Classes.Contains("agent-model-choice") && b.IsEffectivelyVisible)
                     .Select(box =>
                     {
-                        var host = (Panel)box.GetVisualParent()!;
+                        var host = box;
                         // Any reachable control inside the box or its meters with a tip of its own would win over the host's popup.
                         var competing = host.GetVisualDescendants().OfType<Control>()
                             .Where(c => ToolTip.GetTip(c) is not null && Reachable(c, host)).Select(c => c.GetType().Name).ToList();
-                        var presenter = box.GetVisualDescendants().OfType<ContentControl>().Single(c => c.Name == "ContentPresenter");
-                        return (Tip: ToolTip.GetTip(host), Competing: competing, ContentHittable: presenter.IsHitTestVisible,
+                        return (Tip: ToolTip.GetTip(host), Competing: competing, Accessible: !string.IsNullOrEmpty(AutomationProperties.GetName(box)),
                             Context: host.DataContext == box.DataContext && host.DataContext is TabViewModel);
                     }).ToList();
             }
@@ -70,7 +69,7 @@ public sealed class AgentBoxPeekTests : IDisposable
         {
             Assert.IsType<StatusPeekView>(Assert.IsType<ToolTip>(r.Tip).Content);
             Assert.Empty(r.Competing);
-            Assert.False(r.ContentHittable);
+            Assert.True(r.Accessible);
             Assert.True(r.Context);
         });
     }
@@ -117,12 +116,11 @@ public sealed class AgentBoxPeekTests : IDisposable
                 return window.GetVisualDescendants().OfType<Border>().Where(b => b.Classes.Contains("row") && b.IsEffectivelyVisible).Select(row =>
                 {
                     var tab = (TabViewModel)row.DataContext!;
-                    var box = row.GetVisualDescendants().OfType<ComboBox>().Single(b => b.Classes.Contains("agent-choice"));
-                    var host = (Panel)box.GetVisualParent()!;
+                    var box = row.GetVisualDescendants().OfType<Button>().Single(b => b.Classes.Contains("agent-model-choice"));
+                    var host = box;
                     var boxBars = host.GetVisualDescendants().OfType<ProgressBar>().Count(p => p.IsEffectivelyVisible);
                     // The closed box's content: its item's grid, measured against the box's own outline.
-                    var content = box.GetVisualDescendants().OfType<ContentControl>().Single(c => c.Name == "ContentPresenter")
-                        .GetVisualDescendants().OfType<Grid>().First();
+                    var content = (Grid)box.Content!;
                     var contentTop = content.TranslatePoint(new Point(0, 0), box)!.Value.Y;
                     var gapAbove = contentTop;
                     var gapBelow = box.Bounds.Height - contentTop - content.Bounds.Height;

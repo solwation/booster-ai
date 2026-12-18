@@ -30,7 +30,7 @@ public sealed record AccountLoginStatus(LoginState State, string? Who = null, st
 
 /// <summary>
 /// Asks an agent whether an account is logged in (#192): <c>claude auth status --json</c> and <c>codex login status</c> in the tab's
-/// login shell (WSL on Windows), with the account's variable set for a non-default account and nothing set for the default one.
+/// login shell (WSL on Windows), with the account's variable set for a non-default account and explicitly cleared for the default one.
 /// </summary>
 public static class AccountStatusProbe
 {
@@ -41,10 +41,10 @@ public static class AccountStatusProbe
     /// <summary>The bash that runs the status command; the inner timeout keeps a hung agent from outliving the check.</summary>
     public static string Script(string llm, string? directory)
     {
-        var export = "";
+        var name = Accounts.EnvVar(llm) ?? throw new ArgumentException("The agent has no separate accounts.", nameof(llm));
+        var export = $"unset {name}; ";
         if (directory is not null)
         {
-            var name = Accounts.EnvVar(llm) ?? throw new ArgumentException("The agent has no separate accounts.", nameof(llm));
             export = $"export {name}={Accounts.ShellPath(directory)}; [ -d \"${name}\" ] || exit {NoDirectory}; ";
         }
         var command = llm switch

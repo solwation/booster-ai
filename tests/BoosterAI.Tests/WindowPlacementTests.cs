@@ -26,10 +26,12 @@ public class WindowPlacementTests
         Assert.Equal(0, p.Y);
     }
 
-    [Fact]
-    public void MissingScreenFallsBackToCenteredOnPrimary()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void MissingScreenFallsBackToCenteredOnPrimary(bool fullScreen)
     {
-        var p = Decide(new(1200, 700, true, 2100, 200, Second), Main);
+        var p = Decide(new(1200, 700, true, 2100, 200, Second, FullScreen: fullScreen), Main);
         Assert.Equal(new WindowPlacement(360, 170, 1200, 700, true), p);
     }
 
@@ -41,11 +43,13 @@ public class WindowPlacementTests
         Assert.Equal(0, p.Y);
     }
 
-    [Fact]
-    public void ChangedScalingScalesOffsetAndFitsSize()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ChangedScalingScalesOffsetAndFitsSize(bool fullScreen)
     {
         var was = Second with { Scaling = 1.0 };
-        var p = Decide(new(1200, 700, false, 2020, 100, was), Main, Second);
+        var p = Decide(new(1200, 700, false, 2020, 100, was, FullScreen: fullScreen), Main, Second);
         Assert.Equal(1920 + 150, p.X);
         Assert.Equal(150, p.Y);
         // 3000 DIP at 1.5x would not fit the 2560 px work area.

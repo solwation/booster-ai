@@ -14,9 +14,14 @@ public partial class UsageDetailView : UserControl
 {
     public UsageDetailView()
     {
+        ChartTimeLink.Enable(this);
         InitializeComponent();
         AddHandler(KeyDownEvent, OnKey, RoutingStrategies.Bubble);
     }
+
+    /// <summary>#537: the shortcut hint's line in the header and the button each hint is about.</summary>
+    internal (Canvas Layer, ShimmerText Line, Func<ShortcutHint?, Control> Near) Hint =>
+        (HintLayer, HintLine, hint => hint == ShortcutHints.Back || !FullScreenButton.IsVisible ? BackButton : FullScreenButton);
 
     internal event Action? BackRequested;
     internal event Action? FullScreenRequested;
@@ -79,4 +84,7 @@ public partial class UsageDetailView : UserControl
     /// <summary>#482: Tillbaka's tooltip names where it goes: the terminal view when the page was opened over it, else the main page.</summary>
     internal void SetBackTarget(bool terminalView) =>
         ToolTip.SetTip(BackButton, Loc.Get(terminalView ? "usage.detail.back.terminal.tip" : "usage.detail.back.tip"));
+
+    /// <summary>#666: AI monitoring's summary line; MainWindow gives it the MainViewModel.</summary>
+    internal MonitorSummaryView Monitor => MonitorLine;
 }

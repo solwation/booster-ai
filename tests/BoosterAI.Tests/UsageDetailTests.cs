@@ -140,6 +140,14 @@ public sealed class UsageDetailTests : IDisposable
                 Assert.Equal(3, charts.Count);
                 Assert.Equal(150, detail.ResourceCharts[0].Peaks.Max());
                 Assert.All(detail.ResourceCharts[2].Peaks, peak => Assert.Null(peak));
+                var series = View(window).FindControl<ComboBox>("ResourceSeriesPicker")!;
+                series.SelectedItem = detail.ResourceSeriesChoices.Single(choice => choice.Key == "memory");
+                Dispatcher.UIThread.RunJobs();
+                var memory = Assert.Single(detail.ResourceCharts);
+                Assert.Equal("memory", memory.Key);
+                Assert.Equal(3, memory.Peaks.Max());
+                series.SelectedItem = detail.ResourceSeriesChoices.Single(choice => choice.Key is null);
+                Dispatcher.UIThread.RunJobs();
                 detail.SelectedResourceSpan = detail.ResourceSpans[0];
                 Assert.False(detail.ResourceCharts[0].HasReadings);
 
@@ -271,7 +279,7 @@ public sealed class UsageDetailTests : IDisposable
             Assert.Contains("38 % kvar", texts);
             return heads;
         }, setup: vm => vm.ShowSampleUsageHistory());
-        Assert.Equal(new[] { "stats.chart.title", "usage.detail.current", "usage.title" }.Select(Loc.Get), heads);
+        Assert.Equal(new[] { "stats.chart.title", "usage.detail.current", "usage.today.title", "usage.title" }.Select(Loc.Get), heads);
     }
 
     [Fact]
@@ -294,7 +302,7 @@ public sealed class UsageDetailTests : IDisposable
             var resources = View(window);
             var heads = resources.GetVisualDescendants().OfType<TextBlock>()
                 .Where(t => t.Classes.Contains("sectionhead") && t.IsEffectivelyVisible).Select(t => t.Text).ToArray();
-            Assert.Equal(new[] { Loc.Get("resource.history.title"), Loc.Get("usage.detail.performance") }, heads);
+            Assert.Equal(new[] { Loc.Get("usage.detail.performance"), Loc.Get("resource.history.title") }, heads);
             Assert.Null(window.UsageDetailModel!.Tokens);
             Assert.Empty(requested);
             Press(window, Key.Escape, PhysicalKey.Escape);
@@ -353,6 +361,48 @@ public sealed class UsageDetailTests : IDisposable
             tab.Model = Catalog.StandardModel;
             Assert.False(detail.Tokens!.HasTokens);
             Assert.Equal(Loc.Get("usage.detail.tokens.standard"), detail.TokenContextNote);
+        });
+    }
+
+    [Fact]
+    public void TodayBarsCountFromTheJournalSinceMidnightAndExplainAnEmptyOne()
+    {
+        UiSession.Run(() =>
+        {
+            Loc.Use("sv");
+            using var vm = Build();
+            var now = vm.LimitsClock();
+            vm.LimitsClock = () => now;
+            var tab = vm.Tabs[0];
+            var midnight = TodayUsage.Midnight(now, TimeZoneInfo.Utc);
+            long T(DateTimeOffset at) => at.ToUnixTimeSeconds();
+            var weekReset = T(now.AddDays(3));
+            using var empty = new UsageDetailViewModel(vm, tab) { Zone = TimeZoneInfo.Utc };
+            empty.RefreshToday();
+            Assert.True(empty.ShowToday);
+            Assert.False(empty.HasTodayRows);
+            Assert.True(empty.HasTodayEmpty);
+            Assert.Equal(Loc.Get("usage.today.empty"), empty.TodayEmpty);
+
+            vm.UsageHistory.Set("claude", tab.QuotaAccountKey!, new UsageSeries
+            {
+                Samples =
+                [
+                    new(T(midnight.AddHours(-1)), W: 40, Wr: weekReset),
+                    new(T(midnight + (now - midnight) / 2), W: 47, Wr: weekReset),
+                    new(T(now.AddSeconds(-30)), W: 52.5, Wr: weekReset),
+                ],
+            });
+            using var detail = new UsageDetailViewModel(vm, tab) { Zone = TimeZoneInfo.Utc };
+            detail.RefreshToday();
+            var week = Assert.Single(detail.TodayRows);
+            Assert.Equal(Loc.Get("account.limit.week"), week.Label);
+            Assert.Equal(12.5, week.Value);
+            Assert.Equal(100, week.Maximum);
+            Assert.Equal("+12,5 %", week.Text);
+            Assert.False(week.HasNote);
+            Assert.False(detail.HasTodayEmpty);
+            Assert.Contains("00:00", detail.TodaySince);
         });
     }
 

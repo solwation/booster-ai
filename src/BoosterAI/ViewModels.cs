@@ -100,7 +100,7 @@ public sealed partial class TabViewModel : Observable
         Raise(nameof(RemoveSubTabMenu));
     }
 
-    private string _name, _directory, _llm, _model;
+    private string _name, _directory, _llm, _model, _effort;
     private int _colorIndex;
     private string _account = "";
     private bool _enabled, _orkester, _nonInteractive;
@@ -117,17 +117,20 @@ public sealed partial class TabViewModel : Observable
         _colorIndex = c.ColorIndex >= 0 ? c.ColorIndex : LegacyIndex(c.Color, index);
         _llm = Catalog.Llms.Contains(c.Llm) ? c.Llm : Catalog.DefaultLlm;
         _model = string.IsNullOrWhiteSpace(c.Model) ? Catalog.StandardModel : c.Model;
+        _effort = string.IsNullOrWhiteSpace(c.Effort) ? Catalog.StandardEffort : c.Effort.Trim();
         _orkester = c.Orkester;
         _command = StartCommands.OneLine(c.Command);
         _commandArgs = StartCommands.OneLine(c.CommandArgs);
         _nonInteractive = c.NonInteractive;
         _account = c.Account ?? "";
         _modelMemory = c.ModelMemory is null ? [] : new Dictionary<string, string>(c.ModelMemory);
+        _effortMemory = c.EffortMemory is null ? [] : new Dictionary<string, string>(c.EffortMemory);
         PropertyChanged += (_, e) =>
         {
             if (e.PropertyName is nameof(Name) or nameof(Llm) or nameof(StatusText) or nameof(Account)) Raise(nameof(PeekHeader));
-            if (e.PropertyName is nameof(Llm) or nameof(Model) or nameof(Account) or nameof(SelectedAgentChoice) or nameof(AccountLabel))
+            if (e.PropertyName is nameof(Llm) or nameof(Model) or nameof(Effort) or nameof(Account) or nameof(SelectedAgentChoice) or nameof(AccountLabel))
             {
+                Raise(nameof(AgentModelChoiceText));
                 Raise(nameof(PeekAgentName));
                 Raise(nameof(PeekAccountText));
                 Raise(nameof(PeekHasAccount));
@@ -235,8 +238,9 @@ public sealed partial class TabViewModel : Observable
 
     /// <summary>The global Claude advisor changed (#303): a running Claude tab whose launch would now differ shows as changed.</summary>
     internal void AdvisorChanged() { if (_llm == "claude") ChoiceChanged(); }
-    // The model last used per agent and account on this tab (#257); see TabConfig.ModelMemory.
+    // The model and effort last used per agent and account on this tab (#257, #594); see TabConfig.ModelMemory / EffortMemory.
     private readonly Dictionary<string, string> _modelMemory;
+    private readonly Dictionary<string, string> _effortMemory;
     private bool _applyingMemory;
 
     private static string MemoryKey(string llm, string account) => account == "" || !Accounts.Supports(llm) ? llm : llm + "/" + account;
@@ -256,6 +260,35 @@ public sealed partial class TabViewModel : Observable
         _applyingMemory = true;
         try { Model = model; }
         finally { _applyingMemory = false; }
+    }
+
+    /// <summary>Remembers the current effort for the current agent and account when the agent supports it (#594).</summary>
+    private void RememberEffort()
+    {
+        if (Catalog.SupportsEffort(_llm) && Catalog.EffortsFor(_llm).Contains(_effort)) _effortMemory[MemoryKey(_llm, _account)] = _effort;
+    }
+
+    /// <summary>The effort remembered for the agent and account when the agent still offers it; otherwise null.</summary>
+    private string? RecalledEffort(string llm, string account) =>
+        Catalog.SupportsEffort(llm) && _effortMemory.TryGetValue(MemoryKey(llm, account), out var e) && Catalog.EffortsFor(llm).Contains(e) ? e : null;
+
+    private void ApplyRecalledEffort(string effort)
+    {
+        _applyingMemory = true;
+        try { Effort = effort; }
+        finally { _applyingMemory = false; }
+    }
+
+    public string Effort
+    {
+        get => _effort;
+        set
+        {
+            var next = string.IsNullOrWhiteSpace(value) ? Catalog.StandardEffort : value.Trim();
+            if (!Set(ref _effort, next)) return;
+            if (!_applyingMemory) RememberEffort();
+            ChoiceChanged();
+        }
     }
 
     public string Model
@@ -292,8 +325,10 @@ public sealed partial class TabViewModel : Observable
         set
         {
             RememberModel();
+            RememberEffort();
             if (!Set(ref _account, value ?? "")) return;
             if (RecalledModel(_llm, _account) is { } recalled) ApplyRecalledModel(recalled);
+            if (RecalledEffort(_llm, _account) is { } recalledEffort) ApplyRecalledEffort(recalledEffort);
             Raise(nameof(SelectedAgentChoice));
             Raise(nameof(AccountLabel));
             Raise(nameof(HasAccount));
@@ -311,54 +346,60 @@ public sealed partial class TabViewModel : Observable
     /// order, all with the account shown; any other agent has one entry without it. A saved account that no longer exists
     /// keeps an entry of its own, so the choice stays visible instead of quietly switching login.
     /// </summary>
-    public IReadOnlyList<AgentChoice> AgentChoices
+    public IReadOnlyList<AgentChoice> AgentChoices => AgentChoicesForModel(_llm, _model);
+
+    internal IReadOnlyList<AgentChoice> AgentChoicesForModel(string agent, string model) => AgentChoicesFor(_owner, Llms, agent, model, _llm, _account);
+
+    /// <summary>
+    /// The roster for <paramref name="llms"/> with <paramref name="agent"/>'s draft <paramref name="model"/>; a saved
+    /// <paramref name="currentAccount"/> of <paramref name="current"/> that no longer exists keeps an entry. Shared by the tabs and
+    /// the AI assistant's picker (#670).
+    /// </summary>
+    internal static IReadOnlyList<AgentChoice> AgentChoicesFor(MainViewModel owner, IEnumerable<string> llms, string agent, string model, string current, string currentAccount)
     {
-        get
+        var list = new List<AgentChoice>();
+        foreach (var llm in llms)
         {
-            var list = new List<AgentChoice>();
-            foreach (var llm in Llms)
+            var accounts = owner.AccountsFor(llm);
+            var includeFable = llm == "claude" && agent == "claude" && ClaudeFableUsage.IsFableModel(model);
+            var missing = llm == current && currentAccount != "" && accounts.All(a => a.Id != currentAccount);
+            var withLogin = Accounts.Supports(llm);
+            if (accounts.Count == 0 && !missing)
             {
-                var accounts = _owner.AccountsFor(llm);
-                var includeFable = llm == "claude" && UsesFableQuota;
-                var missing = llm == _llm && _account != "" && accounts.All(a => a.Id != _account);
-                var withLogin = Accounts.Supports(llm);
-                if (accounts.Count == 0 && !missing)
-                {
-                    list.Add(Roster(new(llm, "", "", false, null, _owner.LimitIndicatorOf(llm, "", includeFable), _owner.LimitNoteOf(llm, "")), "", "", true, withLogin));
-                    continue;
-                }
-                list.Add(Roster(new(llm, "", _owner.DefaultAccountName(llm), true, AccountTip(llm, _owner.DefaultAccountName(llm), Accounts.DefaultDirectory(llm), ""), _owner.LimitIndicatorOf(llm, "", includeFable), _owner.LimitNoteOf(llm, "")),
-                    "", "", true, withLogin));
-                list.AddRange(accounts.Select(a => Roster(new AgentChoice(llm, a.Id, a.Name, true, AccountTip(llm, a.Name, a.Directory, a.Directory),
-                    _owner.LimitIndicatorOf(llm, a.Directory, includeFable), _owner.LimitNoteOf(llm, a.Directory)), a.Id, a.Directory, false, withLogin)));
-                if (missing) list.Add(new(llm, _account, Loc.Format("account.missing", _account), true, Loc.Format("account.missing", _account)) { TabCount = _owner.TabsUsingAccount(llm, _account) });
+                list.Add(Roster(owner, new(llm, "", "", false, null, owner.LimitIndicatorOf(llm, "", includeFable), owner.LimitNoteOf(llm, "")), "", "", true, withLogin));
+                continue;
             }
-            // #327: only installed agents are listed (Llms leaves out the others after the first setup check); a divider line
-            // separates each agent's group from the one before.
-            for (var i = 1; i < list.Count; i++)
-                if (list[i].GroupStart) list[i] = list[i] with { Divider = true };
-            // The marker on the entry with the most quota left, when there is a choice between known levels.
-            var known = list.Where(c => c.Limit is not null).ToList();
-            if (known.Count >= 2 && known.MinBy(c => c.Limit!.UsedPercent) is { } best && best.Limit!.UsedPercent < 100)
-                list[list.IndexOf(best)] = best with { Best = true };
-            return list;
+            list.Add(Roster(owner, new(llm, "", owner.DefaultAccountName(llm), true, AccountTip(owner, llm, owner.DefaultAccountName(llm), Accounts.DefaultDirectory(llm), ""), owner.LimitIndicatorOf(llm, "", includeFable), owner.LimitNoteOf(llm, "")),
+                "", "", true, withLogin));
+            list.AddRange(accounts.Select(a => Roster(owner, new AgentChoice(llm, a.Id, a.Name, true, AccountTip(owner, llm, a.Name, a.Directory, a.Directory),
+                owner.LimitIndicatorOf(llm, a.Directory, includeFable), owner.LimitNoteOf(llm, a.Directory)), a.Id, a.Directory, false, withLogin)));
+            if (missing) list.Add(new(llm, currentAccount, Loc.Format("account.missing", currentAccount), true, Loc.Format("account.missing", currentAccount)) { TabCount = owner.TabsUsingAccount(llm, currentAccount) });
         }
+        // #327: only installed agents are listed (Llms leaves out the others after the first setup check); a divider line
+        // separates each agent's group from the one before.
+        for (var i = 1; i < list.Count; i++)
+            if (list[i].GroupStart) list[i] = list[i] with { Divider = true };
+        // The marker on the entry with the most quota left, when there is a choice between known levels.
+        var known = list.Where(c => c.Limit is not null).ToList();
+        if (known.Count >= 2 && known.MinBy(c => c.Limit!.UsedPercent) is { } best && best.Limit!.UsedPercent < 100)
+            list[list.IndexOf(best)] = best with { Best = true };
+        return list;
     }
 
     /// <summary>A roster entry (#326): the group header on an agent's first entry, login status, tabs using it and the monthly credit limit.</summary>
-    private AgentChoice Roster(AgentChoice choice, string accountId, string key, bool groupStart, bool withLogin) => choice with
+    private static AgentChoice Roster(MainViewModel owner, AgentChoice choice, string accountId, string key, bool groupStart, bool withLogin) => choice with
     {
         GroupStart = groupStart,
-        Login = withLogin ? _owner.KnownLoginStatus(choice.Llm, key) ?? AccountLoginStatus.Unknown : null,
-        TabCount = _owner.TabsUsingAccount(choice.Llm, accountId),
-        Monthly = _owner.MonthlyCreditsOf(choice.Llm, key) is { } m ? LimitText.MonthlyCreditsLine(m, _owner.LimitsClock()) : "",
+        Login = withLogin ? owner.KnownLoginStatus(choice.Llm, key) ?? AccountLoginStatus.Unknown : null,
+        TabCount = owner.TabsUsingAccount(choice.Llm, accountId),
+        Monthly = owner.MonthlyCreditsOf(choice.Llm, key) is { } m ? LimitText.MonthlyCreditsLine(m, owner.LimitsClock()) : "",
     };
 
     /// <summary>The account's name, directory and, when a check in Settings has answered, its login status.</summary>
-    private string AccountTip(string llm, string name, string directory, string statusKey)
+    private static string AccountTip(MainViewModel owner, string llm, string name, string directory, string statusKey)
     {
         var tip = Loc.Format("agent.account.tip", name, directory);
-        return _owner.KnownLoginStatus(llm, statusKey) is { } status ? tip + "\n" + status.Text : tip;
+        return owner.KnownLoginStatus(llm, statusKey) is { } status ? tip + "\n" + status.Text : tip;
     }
 
     /// <summary>The entry for the tab's agent and account; choosing one sets <see cref="Llm"/> and then <see cref="Account"/>.</summary>
@@ -548,6 +589,7 @@ public sealed partial class TabViewModel : Observable
         {
             if (value is null || value == _llm) return;
             RememberModel();
+            RememberEffort();
             if (!Set(ref _llm, value)) return;
             // Replacing ItemsSource during ComboBox selection re-enters its binding and restores the old item.
             // Refresh after the selection commits, including removal of a previously selected missing CLI.
@@ -565,6 +607,8 @@ public sealed partial class TabViewModel : Observable
             if (_account != "" && _owner.AccountsFor(value).All(a => a.Id != _account)) Account = "";
             if (RecalledModel(value, _account) is { } recalled) ApplyRecalledModel(recalled);
             else if (!Catalog.ModelsFor(value).Contains(Model)) ApplyRecalledModel(Catalog.StandardModel);
+            if (RecalledEffort(value, _account) is { } recalledEffort) ApplyRecalledEffort(recalledEffort);
+            else if (!Catalog.EffortsFor(value).Contains(Effort)) ApplyRecalledEffort(Catalog.StandardEffort);
             AccountsChanged();
             ChoiceChanged();
         }
@@ -589,7 +633,24 @@ public sealed partial class TabViewModel : Observable
     private bool _pending;
     private IReadOnlyList<string> _denied = [];
     internal long MaintenanceCloseVersion { get; set; }
-    internal TabConfig? LaunchedAs { get; set; }
+    internal TabConfig? LaunchedAs
+    {
+        get => _launchedAs;
+        set
+        {
+            if (ReferenceEquals(_launchedAs, value)) return;
+            var llmChanged = _launchedAs?.Llm != value?.Llm;
+            _launchedAs = value;
+            Raise(nameof(Activity));
+            Raise(nameof(StatusText));
+            Raise(nameof(PeekLimitMissing));
+            Raise(nameof(HasPeekLimitMissing));
+            RaiseRestart();
+            if (llmChanged) _owner.RefreshConversationChoices();
+            _owner.UpdateQuotaNotices();
+        }
+    }
+    private TabConfig? _launchedAs;
     /// <summary>The session the tab's log is in; an earlier BoosterAI run's for a tab found running at start.</summary>
     internal TabSession? Session { get; set; }
     private TabTrack? _track;
@@ -694,9 +755,10 @@ public sealed partial class TabViewModel : Observable
     public Activity Activity => StartCommands.RunsOnce(LaunchedAs) && IsRunning && _activity != Activity.Watching
         ? Activity.Busy : _activity;
 
-    /// <summary>The LLM or model differs from what the running tab was started with.</summary>
+    /// <summary>The LLM, model or effort differs from what the running tab was started with.</summary>
     public bool IsChanged => IsRunning && LaunchedAs is { } l && l.Llm != Catalog.ShellOnly
         && (l.Llm != Llm || l.Model != (string.IsNullOrWhiteSpace(Model) ? Catalog.StandardModel : Model)
+            || Catalog.DisplayEffort(l.Llm, l.Effort) != Catalog.DisplayEffort(Llm, Effort)
             || (Llm == "claude" && AdvisorDiffers(l))
             || l.AccountDirectory != AccountDirectory
             || l.CompactTokens != _owner.CompactTokens(Llm, Model, Orkester && CanOrkester, AccountDirectory));
@@ -722,7 +784,7 @@ public sealed partial class TabViewModel : Observable
     /// How long a restart waits while the tab updates its CLI first (#364): bs_update's wait for another tab's update and the
     /// update itself, plus a margin for its version checks. Counted from the poll that first sees the update, not the request.
     /// </summary>
-    internal static readonly TimeSpan RestartUpdateLimit = TimeSpan.FromSeconds(TabStatus.UpdateLockSeconds + TabStatus.UpdateLimitSeconds + 60);
+    internal static readonly TimeSpan RestartUpdateLimit = TabStatus.UpdateDeadline;
 
     private DateTime? _restartingSince;
     private DateTime? _restartUpdateSeen;
@@ -798,8 +860,23 @@ public sealed partial class TabViewModel : Observable
         Restarting && log.CliStartAt == _restartBaseline || _restartQueued && log.CliStartAt == _restartQueuedBaseline;
     /// <summary>The tab is starting up (before its shell or CLI has logged cli-start) (#412).</summary>
     internal bool IsStarting => _state == TabState.Starting || BeforeCli(_inputLog);
-    /// <summary>The tab's shell is currently running an automatic CLI update before starting the agent (#412).</summary>
-    internal bool IsUpdatingCli => _inputLog?.UpdatingSince is not null;
+    /// <summary>
+    /// The tab's shell is currently running an automatic CLI update before starting the agent (#412): its update-start is not yet
+    /// followed by update-end, the CLI's start or exit, or the shell's exit, the shell is not gone (an earlier CLI's exit is not the
+    /// end: an in-place restart updates after it, <see cref="CheckRestart"/>), and the update has not outlived
+    /// <see cref="TabStatus.UpdateDeadline"/> (#586: a lost update-end never keeps the tab on "Updating agent" for good).
+    /// </summary>
+    internal bool IsUpdatingCli => UpdatingAt(DateTime.UtcNow);
+    internal bool UpdatingAt(DateTime nowUtc) => _inputLog?.UpdatingSince is not null && _updateSeen is { } seen
+        && _state is not (TabState.Closed or TabState.Lost)
+        && nowUtc - seen < TabStatus.UpdateDeadline;
+    /// <summary>How long the running CLI update has been seen (#586: the loading splash shows it), or null when none runs.</summary>
+    internal TimeSpan? UpdateElapsed(DateTime nowUtc) =>
+        UpdatingAt(nowUtc) && _updateSeen is { } seen ? nowUtc - seen < TimeSpan.Zero ? TimeSpan.Zero : nowUtc - seen : null;
+    // The poll that first saw the current update-start, on this machine's clock (the log's time is the tab's Linux clock, #190),
+    // like the restart verdict's _restartUpdateSeen.
+    private DateTime? _updateSeen;
+    private long? _updateSeenFor;
     /// <summary>The tab reached a stopped/failed state where no mirror is expected unless a restart is under way (#412).</summary>
     internal bool IsTerminalFailure => _state is TabState.CliExited or TabState.CliMissing or TabState.Closed or TabState.Lost or TabState.Denied or TabState.NotStarted;
     internal bool IsShellLost => _state == TabState.Lost;
@@ -847,7 +924,8 @@ public sealed partial class TabViewModel : Observable
             : LaunchedAs is { Llm: Catalog.ShellOnly } ? "restart.shell.tip" : "restart.tip");
 
     /// <summary>The chosen model, or "standardmodell" for the agent's default (the restart tip, the usage detail view #350).</summary>
-    internal string ModelLabel => string.IsNullOrWhiteSpace(Model) || Model == Catalog.StandardModel ? Loc.Get("restart.standardModel") : Model;
+    internal string ModelLabel => (string.IsNullOrWhiteSpace(Model) || Model == Catalog.StandardModel ? Loc.Get("restart.standardModel") : Model)
+        + (Catalog.DisplayEffort(Llm, Effort) is { Length: > 0 } e ? " · " + e : "");
 
     public bool CanRestart => !Restarting && !IsClosing && (IsChanged || _state is TabState.Closed or TabState.CliExited or TabState.CliMissing
         or TabState.NotStarted or TabState.Lost or TabState.Denied);
@@ -875,15 +953,21 @@ public sealed partial class TabViewModel : Observable
     private string ContinueText(string withCommand, string without) =>
         ContinueCommandLabel is { } command ? Loc.Format(withCommand, Name, command) : Loc.Format(without, Name);
 
-    internal void RefreshInputState(TabLog? log, DateTime? lastOutput)
+    internal void RefreshInputState(TabLog? log, DateTime? lastOutput, DateTime? nowUtc = null)
     {
+        var now = nowUtc ?? DateTime.UtcNow;
         var wasStarting = IsStarting;
-        var wasUpdating = IsUpdatingCli;
+        var wasUpdating = UpdatingAt(now);
         var wasQueued = _restartQueued;
         _inputLog = log;
+        if (log?.UpdatingSince != _updateSeenFor)
+        {
+            _updateSeenFor = log?.UpdatingSince;
+            _updateSeen = _updateSeenFor is null ? null : now;
+        }
         if (_restartQueued && log?.CliStartAt is { } started && started != _restartQueuedBaseline) _restartQueued = false;
         _lastInputOutput = lastOutput;
-        if (wasStarting != IsStarting || wasUpdating != IsUpdatingCli) Raise(nameof(IsStarting));
+        if (wasStarting != IsStarting || wasUpdating != UpdatingAt(now)) Raise(nameof(IsStarting));
         if (wasQueued != _restartQueued) Raise(nameof(Restarting));
         RaiseRestart();
     }
@@ -957,7 +1041,7 @@ public sealed partial class TabViewModel : Observable
 
     private void RaiseRestart()
     {
-        foreach (var n in new[] { nameof(IsChanged), nameof(CanRestart), nameof(RestartTip), nameof(PendingRestart), nameof(StatusActionName), nameof(CanContinueClosed), nameof(ContinuesOnRestart), nameof(CanReloadOrchestra), nameof(ShowReload), nameof(ReloadName), nameof(CanStart), nameof(ShowStatusColumn) }) Raise(n);
+        foreach (var n in new[] { nameof(IsChanged), nameof(CanRestart), nameof(RestartResumes), nameof(RestartTip), nameof(PendingRestart), nameof(StatusActionName), nameof(CanContinueClosed), nameof(ContinuesOnRestart), nameof(CanReloadOrchestra), nameof(ShowReload), nameof(ReloadName), nameof(CanStart), nameof(ShowStatusColumn) }) Raise(n);
         RaiseStatusIndicator();
         _owner.RestartableChanged();
     }
@@ -989,7 +1073,7 @@ public sealed partial class TabViewModel : Observable
     public bool PeekHasAccount => PeekAccountText.Length > 0;
     public string? PeekAccountTip => SelectedAgentChoice is { ShowAccount: true } choice ? choice.Tip : null;
     /// <summary>The tab's model in the status popup header, matching the CLI view title bar (#392, #420); empty for shell tabs.</summary>
-    public string PeekModelText => TerminalViewModel.ModelOf(_llm, _model);
+    public string PeekModelText => TerminalViewModel.ModelOf(_llm, _model, _effort);
     public bool PeekHasModel => PeekModelText.Length > 0;
     public bool HasStatusText => StatusText.Length > 0;
     /// <summary>The longer explanation under the header, when the tooltip says more than the status itself.</summary>
@@ -1282,7 +1366,7 @@ public sealed partial class TabViewModel : Observable
     /// no reading.
     /// </summary>
     internal void SetCpuLevel(CpuLevel? level, double? share, long? memoryBytes = null, bool memoryHigh = false,
-        double? gpuShare = null, bool gpuHigh = false, bool gpuWholeWsl = false)
+        double? gpuShare = null, bool gpuHigh = false, bool gpuWholeWsl = false, DateTime? measuredAt = null)
     {
         var levelChanged = _cpuLevel != level || _memoryHigh != memoryHigh || _gpuHigh != gpuHigh || _gpuWholeWsl != gpuWholeWsl;
         static bool Percent(double? x, double? y) => x is { } a && y is { } b ? Math.Round(a * 100) != Math.Round(b * 100) : x != y;
@@ -1297,6 +1381,7 @@ public sealed partial class TabViewModel : Observable
         _gpuWholeWsl = gpuWholeWsl;
         if (levelChanged) RaiseStatusIndicator();
         else if (shareChanged || memoryChanged) { Raise(nameof(PeekLoad)); Raise(nameof(HasPeekLoad)); Raise(nameof(StatusTip)); }
+        ResourceReadingAt = measuredAt ?? DateTime.UtcNow;
         Raise(ResourceReading);
     }
 
@@ -1310,7 +1395,7 @@ public sealed partial class TabViewModel : Observable
     internal static bool? SpinAnimatesOverride { get; set; }
 
     /// <summary>For --anim-time: the screenshot starts the arcs turning at a known moment.</summary>
-    internal void RaiseStatusSpins() => Raise(nameof(StatusSpins));
+    internal void RaiseStatusSpins() { Raise(nameof(StatusSpins)); Raise(nameof(BoostAnimates)); }
 
     private bool ShowStatusRemaining => _closeProgress is null && (Restarting || _state switch
     {
@@ -1340,7 +1425,7 @@ public sealed partial class TabViewModel : Observable
     /// <summary>The status tooltip: what Watching means and when the last turn ended; otherwise the status itself. A save notice (#275) adds its line.</summary>
     public string StatusTip => StatusTipWithoutResources
         + (PeekLoad is { Length: > 0 } load && !Restarting && !AwaitingApproval ? "\n" + load : "");
-    private string StatusTipWithoutResources => SaveNoticeLine is { Length: > 0 } notice ? BaseStatusTip + "\n" + notice : BaseStatusTip;
+    private string StatusTipWithoutResources => SaveNoticeLine is { Length: > 0 } notice ? BaseStatusTip + BoostLine + "\n" + notice : BaseStatusTip + BoostLine;
     private string BaseStatusTip => Restarting ? Loc.Get("tabstate.restarting.tip") : AwaitingApproval
         ? ApprovalDetail + "\n" + Loc.Get(CanShowTerminal ? "approval.badge.go" : "approval.badge.peek")
         : _state is TabState.Running && Activity == Activity.Watching && _watchingSince is { } since
@@ -1395,7 +1480,8 @@ public sealed partial class TabViewModel : Observable
         _activity = activity;
         _watchingSince = watchingSince;
         _clearedAt = clearedAt;
-        if (state != TabState.Running) PendingRestart = false;
+        // A restart queued during startup (#614) survives Starting; every other non-running state drops it.
+        if (state is not (TabState.Running or TabState.Starting)) PendingRestart = false;
         // The tab is gone: the images pasted into it through the terminal view go with it (#396).
         if (stateChanged && state is TabState.Closed or TabState.Lost && Session is { } session && TrackId is { } trackId)
             ClipboardPaste.Delete(session.Directory, trackId);
@@ -1409,6 +1495,7 @@ public sealed partial class TabViewModel : Observable
         // A closed tab's questions turn stale and its agent status is hidden (#249).
         if (stateChanged) RaiseChannel();
         if (stateChanged) RaiseApproval();
+        if (stateChanged) _owner.UpdateQuotaNotices();
         if (stateChanged) _owner.RecoveredTabChanged(this);
         if (stateChanged) _owner.SessionTipsChanged();
         return stateChanged;
@@ -1418,6 +1505,7 @@ public sealed partial class TabViewModel : Observable
     {
         Id = Id, Expanded = Expanded, Name = Name.Trim(), Color = Color, ColorIndex = _colorIndex, Directory = Directory.Trim(), Enabled = Enabled,
         Llm = Llm, Model = string.IsNullOrWhiteSpace(Model) ? Catalog.StandardModel : Model,
+        Effort = string.IsNullOrWhiteSpace(Effort) ? Catalog.StandardEffort : Effort,
         // The global advisor (#303) for every Claude launch, whatever the account; never saved per tab.
         Advisor = forLaunch && Llm == "claude" ? _owner.ClaudeAdvisor : null,
         Orkester = forLaunch ? Orkester && CanOrkester : Orkester,
@@ -1427,6 +1515,7 @@ public sealed partial class TabViewModel : Observable
         NonInteractive = NonInteractive && (Orkester || _command.Length > 0),
         Account = Accounts.Supports(Llm) ? _account : "",
         ModelMemory = _modelMemory.Count == 0 ? null : new Dictionary<string, string>(_modelMemory),
+        EffortMemory = _effortMemory.Count == 0 ? null : new Dictionary<string, string>(_effortMemory),
         AccountDirectory = forLaunch ? AccountDirectory : null,
         CompactTokens = forLaunch ? _owner.CompactTokens(Llm, Model, Orkester && CanOrkester, AccountDirectory) : null,
     };
@@ -1484,10 +1573,16 @@ public sealed partial class MainViewModel : Observable, IDisposable
     private string _status = "";
     private string? _wslHome;
 
-    public MainViewModel(AppConfig cfg)
+    public MainViewModel(AppConfig cfg) : this(cfg, null) { }
+
+    /// <param name="checkOrkester">False leaves <see cref="TabViewModel.HasOrkester"/> to the caller: no directory check runs, so a
+    /// test that sets the value cannot have it overwritten by a check finishing in the background (#669).</param>
+    internal MainViewModel(AppConfig cfg, IUpdateSteps? updateSteps, bool checkOrkester = true)
     {
+        _checkOrkester = checkOrkester;
         _cfg = cfg;
         _saved = ConfigStore.Copy(cfg);
+        ApplyMonitorInterval();
         Tabs = [];
         var ids = new HashSet<string>(StringComparer.Ordinal);
         foreach (var project in cfg.Tabs)
@@ -1509,13 +1604,19 @@ public sealed partial class MainViewModel : Observable, IDisposable
         _projects = Tabs.Where(t => t.IsProject).ToArray();
         _visibleTabs = ShownTabs();
         OrchestraColumnChanged();
-        Tabs.CollectionChanged += (_, _) => TabsChanged();
+        Tabs.CollectionChanged += (_, _) => { TabsChanged(); UpdateQuotaNotices(); };
         ApplyCurrency(); // #294: amounts follow the saved currency choice
-        Update = new UpdateViewModel(cfg, Save);
+        Update = new UpdateViewModel(cfg, Save, updateSteps);
         SystemUpdate = new SystemUpdateViewModel(cfg, Save);
         CoordinateUpdates();
         Denial = new DenialViewModel();
         Optimization = new OptimizationViewModel(cfg);
+        Optimization.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName != nameof(OptimizationViewModel.IsLinux)) return;
+            Raise(nameof(ShowWslText));
+            Raise(nameof(ShowWslTip));
+        };
         if (!cfg.ShowWsl && TerminalHider.Supported) TerminalHider.Resume(); // the ghost window (#393): hidden from the start
         Converters.IsCliMissing = cli => Setup.Status.Checked && Setup.Status.Cli(cli)?.Installed == false;
         Setup.OnStatusChanged = () =>
@@ -1542,7 +1643,11 @@ public sealed partial class MainViewModel : Observable, IDisposable
     private IReadOnlyList<TabViewModel> _visibleTabs = [];
     public IReadOnlyList<TabViewModel> VisibleTabs => _visibleTabs;
     public bool IsWindows => OperatingSystem.IsWindows();
-    public bool IsLinux => !OperatingSystem.IsWindows();
+    /// <summary>Linux proper: the terminal picker; macOS (#618) has its own note and opens tabs in Terminal.</summary>
+    public bool IsLinux => OperatingSystem.IsLinux();
+    public bool IsMacOS => OperatingSystem.IsMacOS();
+    /// <summary>The voice button and the Voice settings page; hidden on macOS until capture works there (#618).</summary>
+    public bool VoiceSupported => PlatformSupport.Voice;
     public IReadOnlyList<string> LinuxTerminals => Launcher.LinuxTerminals;
     /// <summary>The window title and the bottom-left label name the running build, so any report says which version it was.</summary>
     public string AppTitle => "BoosterAI " + UpdateLogic.Current;
@@ -1635,7 +1740,7 @@ public sealed partial class MainViewModel : Observable, IDisposable
     public string WslDistro
     {
         get => _cfg.WslDistro;
-        set { if (_cfg.WslDistro == value.Trim()) return; _cfg.WslDistro = value.Trim(); SystemUpdate.DistroChanged(); InvalidateCompactMetadata(); Raise(); InitTask = InitAsync(checkSetup: true); }
+        set { if (_cfg.WslDistro == value.Trim()) return; _cfg.WslDistro = value.Trim(); ResetAccountLimitsForDistro(); SystemUpdate.DistroChanged(); InvalidateCompactMetadata(); Raise(); InitTask = InitAsync(checkSetup: true); }
     }
 
     /// <summary>Folder "Find projects" searches; empty = the default (Documents, else home).</summary>
@@ -1713,11 +1818,61 @@ public sealed partial class MainViewModel : Observable, IDisposable
             Raise();
         }
     }
-    public bool MinimizeToTray { get => _cfg.MinimizeToTray; set { _cfg.MinimizeToTray = value; Raise(); } }
+    /// <summary>The close button setting (#657): exit, minimize to the taskbar or hide in the tray (offered on Windows only).</summary>
+    public IReadOnlyList<CloseButtonChoice> CloseButtonChoices { get; } =
+        [.. CloseButtonPolicy.Offered(CloseButtonPolicy.TrayPlatform).Select(m => new CloseButtonChoice(m))];
+    /// <summary>The chosen mode or the platform default; the window falls back from the tray to Minimize itself when no tray icon can be shown.</summary>
+    public string CloseButton => CloseButtonPolicy.Resolve(_cfg.CloseButton, CloseButtonPolicy.TrayPlatform);
+
+    /// <summary>The picker shows the mode in effect: a tray choice carried over to a platform without a tray shows as Minimize.</summary>
+    public CloseButtonChoice SelectedCloseButton
+    {
+        get
+        {
+            var id = CloseButtonPolicy.Effective(_cfg.CloseButton, CloseButtonPolicy.TrayPlatform);
+            return CloseButtonChoices.FirstOrDefault(c => c.Id == id) ?? new CloseButtonChoice(id);
+        }
+        set
+        {
+            if (value is null || value.Id == CloseButton || CloseButtonPolicy.Normalize(value.Id).Length == 0) return;
+            _cfg.CloseButton = value.Id;
+            Raise();
+        }
+    }
+
+    /// <summary>
+    /// The window hid in the tray icon (#657): the first time ever, a notification says where BoosterAI went and how to get it
+    /// back or quit. Remembered in the config, so it is shown once, whatever the Notifications setting. After Start's Close hides
+    /// the window whatever the close button setting (#677), so that path explains After Start rather than advising a close
+    /// button choice that does not apply to it.
+    /// </summary>
+    internal void NoteHiddenInTray(bool afterStart = false)
+    {
+        if (_cfg.TrayNoticeShown) return;
+        _cfg.TrayNoticeShown = true;
+        Save();
+        ShowNotification(Loc.Get("notify.tray.title"), Loc.Get(afterStart ? "notify.tray.body.afterStart" : "notify.tray.body"), false);
+    }
     public bool Notifications { get => _cfg.Notifications; set { _cfg.Notifications = value; Raise(); } }
     /// <summary>Notify when an agent's permission prompt waits for approval (#295); only with <see cref="Notifications"/> on.</summary>
     public bool ApprovalNotifications { get => _cfg.ApprovalNotifications; set { _cfg.ApprovalNotifications = value; Raise(); } }
+    /// <summary>Notify when a tab goes from working to idle with nothing left to do (#620); only with <see cref="Notifications"/> on.</summary>
+    public bool IdleNotifications { get => _cfg.IdleNotifications; set { _cfg.IdleNotifications = value; Raise(); } }
     public bool SoundEffects { get => _cfg.SoundEffects; set { _cfg.SoundEffects = value; Raise(); } }
+    /// <summary>Settings → General (#564): a sound when an agent asks a question; only with <see cref="SoundEffects"/> on.</summary>
+    public bool QuestionSound { get => _cfg.QuestionSound; set { _cfg.QuestionSound = value; Raise(); } }
+    /// <summary>Settings → General (#564): the volume of all sound effects, 0-100 percent.</summary>
+    public double SoundVolume
+    {
+        get => SoundCatalog.ClampVolume(_cfg.SoundVolume);
+        set { _cfg.SoundVolume = SoundCatalog.ClampVolume((int)Math.Round(value)); Raise(); }
+    }
+
+    /// <summary>The short sound after the volume slider is released (#564); silent while sound effects are off.</summary>
+    internal void PlayVolumeSample()
+    {
+        if (_cfg.SoundEffects) Sound.Play(SoundEffect.Finished, SoundCatalog.ClampVolume(_cfg.SoundVolume));
+    }
 
     /// <summary>Plays the sound effects (#240); silent by default so tests never make a sound, the app sets the real one at startup.</summary>
     internal ISoundPlayer Sound { get; set; } = new NoSoundPlayer();
@@ -1727,14 +1882,14 @@ public sealed partial class MainViewModel : Observable, IDisposable
     /// <summary>Plays an effect when Sound effects is on and the same effect has not played in the last few seconds. May run off the UI thread.</summary>
     internal void PlaySound(SoundEffect effect)
     {
-        if (!_cfg.SoundEffects) return;
+        if (!_cfg.SoundEffects || effect == SoundEffect.Question && !_cfg.QuestionSound) return;
         var now = SoundClock();
         lock (_soundPlayed)
         {
             if (_soundPlayed.TryGetValue(effect, out var last) && now - last < SoundCatalog.Throttle) return;
             _soundPlayed[effect] = now;
         }
-        Sound.Play(effect);
+        Sound.Play(effect, SoundCatalog.ClampVolume(_cfg.SoundVolume));
     }
     /// <summary>Settings → General (#211): warn in the main window when a plan window has little quota left.</summary>
     public bool QuotaWarn { get => _cfg.QuotaWarn; set { _cfg.QuotaWarn = value; Raise(); } }
@@ -1754,6 +1909,8 @@ public sealed partial class MainViewModel : Observable, IDisposable
     public bool AutoUpdateClis { get => _cfg.AutoUpdateClis; set { _cfg.AutoUpdateClis = value; Raise(); } }
     public bool ShowTabLogo { get => _cfg.ShowTabLogo; set { _cfg.ShowTabLogo = value; Raise(); } }
     /// <summary>Settings → Appearance (#431): the start page's model gauges under the tab list.</summary>
+    /// <summary>The keyboard shortcut hints (AppConfig.ShowShortcutHints, #533, #537).</summary>
+    public bool ShowShortcutHints { get => _cfg.ShowShortcutHints; set { _cfg.ShowShortcutHints = value; Raise(); } }
     public bool ShowModelGauges { get => _cfg.ShowModelGauges; set { _cfg.ShowModelGauges = value; Raise(); Raise(nameof(HasModelGauges)); } }
     public bool TabStatusChannel { get => _cfg.TabStatusChannel; set { _cfg.TabStatusChannel = value; Raise(); RaiseChannels(); } }
     public bool AutoClearIdle { get => _cfg.AutoClearIdle; set { _cfg.AutoClearIdle = value; Raise(); RefreshContextMode(); } }
@@ -2005,8 +2162,17 @@ public sealed partial class MainViewModel : Observable, IDisposable
     /// <summary>Hides and shows BoosterAI's Windows Terminal windows (#368); tests replace its window handling.</summary>
     internal TerminalHider TerminalHider { get; } = new();
 
-    /// <summary>Whether the setting "Show the WSL window behind BoosterAI" is offered (Windows only).</summary>
+    /// <summary>Whether the setting "Show the WSL window behind BoosterAI" is offered (Windows; on Linux "Open the tabs in a terminal window", #566).</summary>
     public static bool ShowWslSupported => TerminalHider.Supported;
+
+    /// <summary>The setting's text: on Linux there is no WSL window, the setting chooses whether tabs open a terminal window (#566),
+    /// on macOS (#635) whether they open in Terminal windows.</summary>
+    public string ShowWslText => Loc.Get(ShowWslKey);
+
+    /// <summary>The setting's explanation, see <see cref="ShowWslText"/>.</summary>
+    public string ShowWslTip => Loc.Get(ShowWslKey + ".tip");
+
+    private string ShowWslKey => Optimization.IsWindows ? "settings.showWsl" : Optimization.IsMacOS ? "settings.showWsl.mac" : "settings.showWsl.linux";
 
     /// <summary>
     /// The setting "Show the WSL window behind BoosterAI" (#393), off by default and applied and saved at once: on shows
@@ -2315,6 +2481,7 @@ public sealed partial class MainViewModel : Observable, IDisposable
     }
 
     private readonly HashSet<string> _orkesterInFlight = [];
+    private readonly bool _checkOrkester;
 
     /// <summary>Number of directory checks currently running (UI thread only).</summary>
     public int OrkesterChecksInFlight => _orkesterInFlight.Count;
@@ -2327,6 +2494,7 @@ public sealed partial class MainViewModel : Observable, IDisposable
 
     public void CheckOrkester(TabViewModel tab)
     {
+        if (!_checkOrkester) return;
         var local = PathMapping.ToLocalPath(tab.Directory, _cfg.WslDistro, _wslHome);
         if (local is null) { tab.HasOrkester = null; return; }
         // One check per directory at a time: tabs sharing a directory pick up the result of the first request.
@@ -2377,9 +2545,11 @@ public sealed partial class MainViewModel : Observable, IDisposable
 
     public void Save()
     {
+        using var uiActivity = UiActivity.Enter("config-save");
         try
         {
-            if (ConfigStore.TryRead() is { } disk && ConfigMerge.TakeOthers(_cfg, _saved, disk)) SettingsTakenOver();
+            var monitorWasOn = _cfg.AssistantMonitor;
+            if (ConfigStore.TryRead() is { } disk && ConfigMerge.TakeOthers(_cfg, _saved, disk)) SettingsTakenOver(monitorWasOn);
             var cfg = Snapshot(forLaunch: false);
             ConfigStore.Save(cfg);
             _saved = ConfigStore.Copy(cfg);
@@ -2388,14 +2558,21 @@ public sealed partial class MainViewModel : Observable, IDisposable
     }
 
     /// <summary>Shows the settings another instance saved (ConfigMerge) in this one's windows.</summary>
-    private void SettingsTakenOver()
+    /// <param name="monitorWasOn">AI monitoring before the merge, so only a switch the merge made runs its switch logic (#674).</param>
+    private void SettingsTakenOver(bool monitorWasOn)
     {
-        if (_saved.WslDistro != _cfg.WslDistro) { InvalidateCompactMetadata(); SystemUpdate.DistroChanged(); }
+        if (_saved.WslDistro != _cfg.WslDistro) { ResetAccountLimitsForDistro(); InvalidateCompactMetadata(); SystemUpdate.DistroChanged(); }
         foreach (var editor in _compactEditors.Values) editor.UpdateSettings(_cfg.AutoCompactSettings);
         RefreshCompactMode();
+        foreach (var voiceName in new[] { nameof(VoicePushToTalkKey), nameof(VoiceSpeechModel), nameof(VoiceKeepModelWarm), nameof(VoiceAutoRewrite), nameof(VoiceAutoRewriteActive), nameof(VoiceRewriteContext), nameof(VoiceRewriteQuestions), nameof(VoiceAutoSubmit), nameof(VoiceAutoSubmitSeconds), nameof(AssistantVoice), nameof(AssistantMonitor), nameof(VoiceDevice), nameof(VoiceDeviceError) }) Raise(voiceName);
+        AssistantChoiceChanged();
+        MonitorSettingsTakenOver(monitorWasOn);
+        RefreshVoiceModelStatuses(updateStatusText: false);
         foreach (var name in new[] { nameof(WslDistro), nameof(LinuxTerminal), nameof(ProjectSearchRoot), nameof(CanResetProjectSearchRoot), nameof(Theme), nameof(SelectedTheme), nameof(SelectedLanguage),
-            nameof(SelectedAppearance), nameof(SelectedAfterLaunch), nameof(SelectedHandoff), nameof(MinimizeToTray), nameof(Notifications), nameof(ApprovalNotifications), nameof(SoundEffects), nameof(QuotaWarn), nameof(QuotaWarnUsedPercent), nameof(QuotaSaveNotice), nameof(QuotaSaveNoticeUsedPercent), nameof(AutoModelSwitch), nameof(SelectedCurrency), nameof(CurrencyRateText), nameof(HasCurrencyRateText), nameof(CurrencyNoRate), nameof(SelectedZoom), nameof(AutoUpdateClis), nameof(ShowTabLogo), nameof(ShowModelGauges), nameof(HasModelGauges), nameof(MainZoomAuto), nameof(TabStatusChannel), nameof(AutoClearIdle), nameof(AutoClearMinutes), nameof(CheckForUpdates), nameof(ShowWsl), nameof(TerminalsHidden), nameof(TerminalPaneTabs) })
+            nameof(SelectedAppearance), nameof(SelectedAfterLaunch), nameof(SelectedHandoff), nameof(SelectedBoost), nameof(BoostMinutes), nameof(SelectedCloseButton), nameof(Notifications), nameof(ApprovalNotifications), nameof(IdleNotifications), nameof(SoundEffects), nameof(QuestionSound), nameof(SoundVolume), nameof(QuotaWarn), nameof(QuotaWarnUsedPercent), nameof(QuotaSaveNotice), nameof(QuotaSaveNoticeUsedPercent), nameof(AgentUsageReport), nameof(AgentUsageReportMinutes), nameof(AutoModelSwitch), nameof(SelectedCurrency), nameof(CurrencyRateText), nameof(HasCurrencyRateText), nameof(CurrencyNoRate), nameof(SelectedZoom), nameof(AutoUpdateClis), nameof(ShowTabLogo), nameof(ShowModelGauges), nameof(HasModelGauges), nameof(ShowShortcutHints), nameof(MainZoomAuto), nameof(TabStatusChannel), nameof(AutoClearIdle), nameof(AutoClearMinutes), nameof(CheckForUpdates), nameof(HideUnchecked), nameof(ShowWsl), nameof(TerminalsHidden), nameof(TerminalLayout), nameof(TerminalPaneTabs) })
             Raise(name);
+        if (_saved.HideUnchecked != _cfg.HideUnchecked) TabsChanged();
+        if (_saved.ShowWsl != _cfg.ShowWsl) ApplyTerminalHide();
         foreach (var t in Tabs) t.RaiseColor();
         ClaudeAdvisorChanged();
         RaiseChannels();
@@ -2833,7 +3010,7 @@ public sealed partial class MainViewModel : Observable, IDisposable
         // One WSL check for both (#389), so the second does not find the first one's check still running.
         ReopenWhenWslAnswers([(closed, false), (continued, true)]);
         foreach (var t in plan.Busy)
-            if (busy == RestartChoice.WhenIdle) t.PendingRestart = true; else RestartChanged(t);
+            RestartChanged(t);
     }
 
     /// <summary>For --screenshot --fake-restartable: the first AI tabs have ended, so the tab buttons offer a restart.</summary>
@@ -2921,7 +3098,7 @@ public sealed partial class MainViewModel : Observable, IDisposable
         }, Retry);
     }
 
-    /// <summary>An in-place restart starts the CLI with the current settings, like a new start (#291: recorded with SaveFlags).</summary>
+    /// <summary>An in-place restart starts the CLI with the current settings, like a new start (#291: recorded with SaveFlags); Headless stays as the tab's shell was started (#576).</summary>
     private TabTrack RestartTrack(TabTrack track) =>
         track with { UpdateClis = _cfg.AutoUpdateClis, AutoClear = _cfg.AutoClearIdle, Logo = _cfg.ShowTabLogo, StatusChannel = _cfg.TabStatusChannel };
 
@@ -2995,6 +3172,29 @@ public sealed partial class MainViewModel : Observable, IDisposable
 
     /// <summary>Reads which processes live in the tabs' Linux (TabSession.Liveness); tests replace it with a fake /proc.</summary>
     internal Func<string, Func<int, long?>?> TabLiveness { get; set; } = TabSession.Liveness;
+
+    /// <summary>
+    /// What the latest status poll read off the UI thread about the watched shells (#612): each shell PID's start time (null: not
+    /// alive), and whether /proc could be read at all. Null until a poll has answered or after the distribution changed.
+    /// </summary>
+    private sealed record PolledLiveness(string Distro, bool ProcReadable, IReadOnlyDictionary<int, long?> Starts);
+    private PolledLiveness? _polledLiveness;
+
+    /// <summary>
+    /// Liveness for checks that run on the UI thread (#612): the context commands, also those the poll's own application sends when a tab
+    /// turns idle, and the orchestra reload. <see cref="TabSession.Liveness"/> reads <c>\\wsl.localhost\&lt;distro&gt;\proc</c> on
+    /// Windows, a 9P round trip that can stall for seconds while WSL is busy or starting and froze the window. The latest poll's reading
+    /// answers instead (at most one poll interval old); only a shell the poll has not seen yet falls back to <see cref="TabLiveness"/>.
+    /// </summary>
+    internal Func<int, long?>? UiLiveness(int? shellPid)
+    {
+        if (_polledLiveness is { } polled && polled.Distro == _cfg.WslDistro)
+        {
+            if (!polled.ProcReadable) return null;
+            if (shellPid is { } pid && polled.Starts.ContainsKey(pid)) return p => polled.Starts.GetValueOrDefault(p);
+        }
+        return TabLiveness(_cfg.WslDistro);
+    }
 
     /// <summary>
     /// ↻ or "Try again" on a row whose shell still lives but cannot take a restart in its idle shell (#364): the row never opens in
@@ -3132,7 +3332,8 @@ public sealed partial class MainViewModel : Observable, IDisposable
         var session = plan.Session;
         try { session ??= new TabSession(TabSession.DefaultRoot, DateTime.Now, TabSession.Liveness(plan.Distro)); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { session = null; }
-        var tracks = plan.Rows.ToDictionary(r => r.Tab, r => session?.NewTrack(plan.UpdateClis, plan.AutoClear, plan.Logo, plan.StatusChannel));
+        var headless = OperatingSystem.IsWindows() ? (bool?)null : plan.Hidden && Launcher.CanRunHeadless();
+        var tracks = plan.Rows.ToDictionary(r => r.Tab, r => session?.NewTrack(plan.UpdateClis, plan.AutoClear, plan.Logo, plan.StatusChannel, headless));
         if (plan.Context is { } context && session is not null)
         {
             foreach (var (_, tab) in plan.Rows)
@@ -3207,6 +3408,8 @@ public sealed partial class MainViewModel : Observable, IDisposable
     /// <summary>The timer's tick: every tick while the window is visible, one in four (at most every 8 s) while it is not.</summary>
     internal void PollTick()
     {
+        using var uiActivity = UiActivity.Enter("status-poll");
+        AdvanceAnswerReceipts(Environment.TickCount64);
         var now = PollClock();
         // A second of slack: a tick a little early must not push the next poll out to 10 s.
         if (!Visible() && now - _lastPollAt < HiddenPollInterval - TimeSpan.FromSeconds(1)) return;
@@ -3298,6 +3501,7 @@ public sealed partial class MainViewModel : Observable, IDisposable
         var watched = Tabs.Where(t => t.TrackId is not null && t.Session is not null)
             .Select(t => (Row: t, Id: t.TrackId!, t.LaunchedAt, Session: t.Session!, Name: t.Name)).ToList();
         if (watched.Count == 0) foreach (var tab in Tabs) tab.SetFocused(false);
+        EndLostBoosts();
         if (_polling || watched.Count == 0)
         {
             ResourceHistoryTick?.Invoke(DateTime.UtcNow);
@@ -3351,9 +3555,13 @@ public sealed partial class MainViewModel : Observable, IDisposable
                 ? sample with { Gpu = TabGpu.Measure(previousGpu, gpu, procs, shell) } : null).ToList();
             // The status channel (#249): what each tab's agent reported; nothing is read while the setting is off.
             var channels = watched.Select(w => channelOn ? w.Session.ReadChannel(w.Id) : TabChannelState.Empty).ToList();
-            return (results, settings, measuredAt, procs, gpu, cpu, channels);
+            var starts = new Dictionary<int, long?>();
+            if (live is not null) foreach (var r in results) if (r.Log?.Pid is { } shell) starts[shell] = live(shell);
+            var liveness = new PolledLiveness(distro, live is not null, starts);
+            return (results, settings, measuredAt, procs, gpu, cpu, channels, liveness);
         }).ContinueWith(t =>
         {
+            using var uiActivity = UiActivity.Enter("status-poll-apply");
             _polling = false;
             if (_disposed) return;
             var pollNow = DateTime.UtcNow;
@@ -3362,7 +3570,9 @@ public sealed partial class MainViewModel : Observable, IDisposable
                 ResourceHistoryTick?.Invoke(pollNow);
                 return;
             }
-            var (results, settings, measuredAt, procs, gpu, cpu, channels) = t.Result;
+            var (results, settings, measuredAt, procs, gpu, cpu, channels, liveness) = t.Result;
+            _polledLiveness = liveness;
+            UpdateMachineLoad(_procs, procs);
             _procs = procs;
             _gpu = gpu;
             // The archive uses the counter's whole-WSL value. The status indicator still uses its tab-device heuristic.
@@ -3389,8 +3599,10 @@ public sealed partial class MainViewModel : Observable, IDisposable
                 ClearRowError(row, state, log);
                 var changed = row.SetState(state, rc, denied, activity, activity == Activity.Watching ? watchingSince : null, AutoClear.ClearedAt(log));
                 if (changed || row.Activity != previousActivity) anyActivityChanged = true;
+                UpdateBoost(row, state, log, procs, pollNow);
                 row.RefreshInputState(log, lastOutput);
                 RequestAutoClear(row, id, state, log, lastOutput);
+                NoticeIdle(row, state, activity, channel, Clock());
                 SendContextWhenIdle(row, state, activity, log);
                 focus.Add((row, state, log));
                 if (!changed) continue;
@@ -3403,13 +3615,16 @@ public sealed partial class MainViewModel : Observable, IDisposable
                     }
                 }
             }
-            foreach (var ((row, id, _, _, _, _, _, _, _, _, _), channel) in results.Zip(channels))
-                if (row.TrackId == id) UpdateChannel(row, channel);
+            foreach (var (watch, channel) in watched.Zip(channels))
+                if (watch.Row.TrackId == watch.Id && watch.Row.Session == watch.Session) UpdateChannel(watch.Row, channel);
+            UpdateUsageReports(results.Zip(watched).Where(p => p.First.Row.TrackId == p.First.Id && p.First.Row.Session == p.Second.Session).Select(p => (p.First.Row, p.First.Log)));
             // The active tab and the typing indicator (#302, TabFocus).
             UpdateFocus(focus, newerFastReading: focusRevision != FocusRevision);
             if (anyActivityChanged) _ = RefreshAccountLimitsAsync();
             // A tab that closed can be started again: the Start button counts it. An idle poll changes none of it (#498).
             TabsChangedIfNeeded();
+            // AI monitoring (#666): a run when one is due; nothing while it is off.
+            MonitorTick();
             OfferRules(settings);
             ResourceHistoryTick?.Invoke(pollNow);
         }, SynchronizationContext.Current is not null ? TaskScheduler.FromCurrentSynchronizationContext() : TaskScheduler.Default);
@@ -3418,11 +3633,12 @@ public sealed partial class MainViewModel : Observable, IDisposable
     /// <summary>Queues one prompt to the existing PTY; it never calls Start, Restart or process-control methods.</summary>
     public bool ReloadOrchestra(TabViewModel row)
     {
+        using var uiActivity = UiActivity.Enter("orchestra-reload");
         if (!row.CanReloadOrchestra || row.Session is not { } session || row.TrackId is not { } id) return false;
         try
         {
             var log = session.ReadLog(id);
-            var live = TabSession.Liveness(_cfg.WslDistro);
+            var live = log is null ? null : UiLiveness(log.Pid);
             if (log is null || live is null || !TabSession.IsAlive(log, live)) return false;
             var due = OrchestraReload.Due(row.LaunchedAs, TabStatus.Evaluate(log, DateTime.UtcNow - row.LaunchedAt, live),
                 TabCpu.Combine(session.ReadActivity(id, log, DateTime.UtcNow), row.Cpu.Active), row.PendingRestart, IsClosingAll || row.IsClosing,
@@ -3453,11 +3669,12 @@ public sealed partial class MainViewModel : Observable, IDisposable
     /// </summary>
     internal bool SendContextCommand(TabViewModel row, string kind, bool interrupt)
     {
+        using var uiActivity = UiActivity.Enter("context-command");
         if (row.Session is not { } session || row.TrackId is not { } id) return false;
         try
         {
             var log = session.ReadLog(id);
-            var live = TabSession.Liveness(_cfg.WslDistro);
+            var live = log is null ? null : UiLiveness(log.Pid);
             if (log is null || live is null || !TabSession.IsAlive(log, live)) return false;
             var state = TabStatus.Evaluate(log, DateTime.UtcNow - row.LaunchedAt, live);
             if (ContextCommand.Check(row.LaunchedAs, state, IsClosingAll || row.IsClosing || row.Restarting, log) != ContextCommand.Block.None) return false;
@@ -3669,6 +3886,12 @@ public sealed record HandoffChoice(string Id)
     public string Label => Loc.Get("handoff.mode." + Id);
 }
 
+/// <summary>One entry of the close button picker (#657): "exit", "minimize" or "tray".</summary>
+public sealed record CloseButtonChoice(string Id)
+{
+    public string Label => Loc.Get("closeButton." + Id);
+}
+
 /// <summary>One entry of the "After Start" picker: "keep", "minimize" or "close".</summary>
 public sealed record AfterLaunchChoice(string Id)
 {
@@ -3700,8 +3923,9 @@ public interface IUpdateSteps
     void Launch(ReleaseInfo release);
 }
 
-/// <summary>The real steps: GitHub download into %TEMP%, staging next to the installed executable, the helper script.</summary>
-public sealed class AppUpdateSteps(bool windows) : IUpdateSteps
+/// <summary>The real steps: GitHub download into %TEMP%, staging next to the installed executable (on macOS next to the
+/// BoosterAI.app bundle the process runs from, #634), the helper script.</summary>
+public sealed class AppUpdateSteps(bool windows, bool macOS = false) : IUpdateSteps
 {
     private UpdateClient? _client;
 
@@ -3709,25 +3933,32 @@ public sealed class AppUpdateSteps(bool windows) : IUpdateSteps
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
 
-    public bool IsInstalledCopy => UpdateLogic.IsInstalledCopy(Environment.ProcessPath, windows,
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-        Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
+    /// <summary>What an update replaces: the installed executable, or on macOS the running BoosterAI.app (null outside one).</summary>
+    public static string? TargetPath(bool windows, bool macOS) =>
+        macOS ? UpdateLogic.MacAppBundle(Environment.ProcessPath) : InstalledPath(windows);
+
+    public bool IsInstalledCopy => macOS ? TargetPath(windows, macOS) is not null
+        : UpdateLogic.IsInstalledCopy(Environment.ProcessPath, windows,
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
 
     public string MarkerFile => ConfigStore.FileNextToConfig(UpdateMarker.FileName);
 
     private static string WorkDir(ReleaseInfo release) => Path.Combine(Path.GetTempPath(), "BoosterAI-update-" + release.Version);
 
+    private string Target => TargetPath(windows, macOS) ?? throw new UpdateException(Loc.Get("update.error.noBundle"));
+
     public Task StageAsync(ReleaseInfo release, ReleaseAsset asset, IProgress<UpdateProgress> progress)
     {
         _client ??= new UpdateClient(UpdateClient.CreateHttp());
-        return _client.StageAsync(release, asset, windows, WorkDir(release), InstalledPath(windows) + ".new", progress);
+        return _client.StageAsync(release, asset, windows, WorkDir(release), Target + ".new", progress);
     }
 
     public void Launch(ReleaseInfo release)
     {
-        var target = InstalledPath(windows);
+        var target = Target;
         UpdateClient.LaunchHelper(windows, Environment.ProcessId, target, target + ".new", WorkDir(release),
-            ConfigStore.FileNextToConfig("update.log"));
+            ConfigStore.FileNextToConfig("update.log"), macOS: macOS);
     }
 }
 
@@ -3742,12 +3973,20 @@ public sealed class UpdateViewModel : Observable
     private readonly IUpdateSteps _steps;
     private UpdateClient? _client;
     private DispatcherTimer? _timer;
+    /// <summary>
+    /// The platform the bar offers a release for: this machine's. The test assembly pins it to x64 without macOS, so the
+    /// update tests behave alike on every runner, including Apple Silicon (#618).
+    /// </summary>
+    internal static (bool MacOS, Architecture Arch) Platform { get; set; } = (OperatingSystem.IsMacOS(), RuntimeInformation.OSArchitecture);
+    /// <summary>macOS (#618) offers its own .app zip; a copy that cannot replace itself (outside a .app bundle, or
+    /// translocated by Gatekeeper) names that zip. Tests set it to check that on Linux.</summary>
+    internal bool MacOS { get; set; } = Platform.MacOS;
     private ReleaseInfo? _release;
     private ReleaseAsset? _asset;
     private AppVersion? _laterVersion;
     private DateTime? _laterUtc;
     private bool _active;
-    private bool _visible, _checking, _canInstall, _stalled;
+    private bool _visible, _checking, _preparing, _canInstall, _stalled;
     private UpdateBarPhase _phase = UpdateBarPhase.Offer;
     private string _text = "", _progressText = "";
     private double? _percent;
@@ -3756,7 +3995,7 @@ public sealed class UpdateViewModel : Observable
     {
         _cfg = cfg;
         _save = save;
-        _steps = steps ?? new AppUpdateSteps(_windows);
+        _steps = steps ?? new AppUpdateSteps(_windows, Platform.MacOS);
     }
 
     /// <summary>How progress reports reach the view model; by default posted to the UI thread that clicked Update. Tests apply them inline.</summary>
@@ -3768,17 +4007,17 @@ public sealed class UpdateViewModel : Observable
     public bool IsVisible { get => _visible; private set => Set(ref _visible, value); }
     public string Text { get => _text; private set => Set(ref _text, value); }
     public UpdateBarPhase Phase => _phase;
-    /// <summary>Downloading, installing or restarting: no buttons, a progress bar.</summary>
-    public bool IsBusy => _phase is UpdateBarPhase.Downloading or UpdateBarPhase.Installing or UpdateBarPhase.Restarting;
+    /// <summary>Preparing, downloading, installing or restarting: no buttons, a progress bar.</summary>
+    public bool IsBusy => _preparing || _phase is UpdateBarPhase.Downloading or UpdateBarPhase.Installing or UpdateBarPhase.Restarting;
     /// <summary>Whether this copy can replace itself; otherwise the bar links to the releases page.</summary>
     public bool CanInstall { get => _canInstall; private set { if (Set(ref _canInstall, value)) RaiseButtons(); } }
     /// <summary>An update failed here, or the restart did not bring the new version: the text is shown in the danger colour.</summary>
     public bool Failed => _phase is UpdateBarPhase.Failed or UpdateBarPhase.NotApplied;
     public bool IsUpdated => _phase == UpdateBarPhase.Updated;
     public bool ShowOfferIcon => !IsUpdated;
-    public bool ShowInstall => CanInstall && _phase == UpdateBarPhase.Offer;
+    public bool ShowInstall => !IsBusy && CanInstall && _phase == UpdateBarPhase.Offer;
     /// <summary>"Try again" after a failure, or after a restart that kept the old version once the release is known again.</summary>
-    public bool ShowRetry => CanInstall && Failed && _release is not null;
+    public bool ShowRetry => !IsBusy && CanInstall && Failed && _release is not null;
     public bool ShowPage => (!CanInstall || Failed) && !IsBusy && !IsUpdated;
     public bool ShowDismiss => !IsBusy && !IsUpdated && _release is not null;
     /// <summary>A close button for the notices that have no release to dismiss.</summary>
@@ -3824,16 +4063,16 @@ public sealed class UpdateViewModel : Observable
         RaiseButtons();
     }
 
-    private string InstalledPath => AppUpdateSteps.InstalledPath(_windows);
+    private string? InstalledPath => AppUpdateSteps.TargetPath(_windows, MacOS);
 
     /// <summary>Called once the main window exists: says how a previous update went, tidies it, checks now and then each minute while the window is active.</summary>
     public void Start()
     {
         if (UpdateLogic.NoteRun(_cfg, UpdateLogic.Current)) { _save(); Raise(nameof(MoreUrl)); }
         try { ShowRestartResult(UpdateLogic.Current, DateTime.UtcNow); } catch (Exception) { /* the notice is a courtesy */ }
-        if (_steps.IsInstalledCopy)
-            foreach (var leftover in new[] { InstalledPath + ".new", InstalledPath + ".new.part", InstalledPath + ".old" })
-                try { File.Delete(leftover); } catch (Exception) { /* still locked; the next start tries again */ }
+        if (_steps.IsInstalledCopy && InstalledPath is { } installed)
+            foreach (var leftover in UpdateLogic.StagingPaths(installed))
+                try { UpdateClient.DeleteTree(leftover); } catch (Exception) { /* still locked; the next start tries again */ }
         if (_cfg.CheckForUpdates) _ = CheckAsync();
         _timer = new DispatcherTimer(TimeSpan.FromMinutes(1), DispatcherPriority.Background, (_, _) =>
         {
@@ -3901,20 +4140,41 @@ public sealed class UpdateViewModel : Observable
         if (_timer is not null && UpdateLogic.IsDue(_cfg.LastUpdateCheck, DateTime.UtcNow)) _ = CheckAsync();
     }
 
-    private async Task CheckAsync()
+    /// <summary>How the latest release is fetched; tests replace it, the default asks GitHub through <see cref="UpdateClient"/>.</summary>
+    internal Func<CancellationToken, Task<ReleaseInfo?>>? LatestSource { get; set; }
+
+    /// <summary>How long Install waits for its last check before it installs the offered release.</summary>
+    internal TimeSpan LastCheckTimeout { get; set; } = TimeSpan.FromSeconds(5);
+
+    private Task<ReleaseInfo?> FetchLatestAsync(CancellationToken ct)
     {
-        // A restart that kept the old version may still learn the release, so Try again can show.
-        if (_checking || IsBusy || (IsVisible && !(_phase == UpdateBarPhase.NotApplied && _release is null))) return;
+        if (LatestSource is { } source) return source(ct);
+        _client ??= new UpdateClient(UpdateClient.CreateHttp());
+        var client = _client;
+        return Task.Run(() => client.LatestAsync(ct));
+    }
+
+    /// <summary>Whether a check may run now: never while an update runs; while a plain offer shows it only looks for a newer release.</summary>
+    private bool MayCheck =>
+        !IsBusy && (!IsVisible || (_phase == UpdateBarPhase.Offer && _release is not null)
+            // A restart that kept the old version may still learn the release, so Try again can show.
+            || (_phase == UpdateBarPhase.NotApplied && _release is null));
+
+    internal async Task CheckAsync()
+    {
+        if (_checking || !MayCheck) return;
         _checking = true;
         try
         {
-            _client ??= new UpdateClient(UpdateClient.CreateHttp());
-            var client = _client;
-            var latest = await Task.Run(() => client.LatestAsync());
+            var latest = await FetchLatestAsync(CancellationToken.None);
             // A failed request is retried at the next tick or activation, not counted as a check.
             if (latest is null) return;
             _cfg.LastUpdateCheck = DateTime.UtcNow;
             _save();
+            // The state may have moved on while the request ran: an update started, or the bar changed.
+            if (!MayCheck) return;
+            // A shown offer is only replaced by a newer release; the same or an older one changes nothing.
+            if (IsVisible && _release is { } shown && latest.Version.CompareTo(shown.Version) <= 0) return;
             if (_cfg.CheckForUpdates && UpdateLogic.ShouldOffer(latest, UpdateLogic.Current, _cfg.SkippedVersion)
                 && !UpdateLogic.IsSnoozed(latest.Version, _laterVersion, _laterUtc, DateTime.UtcNow))
                 Offer(latest, _steps.IsInstalledCopy);
@@ -3926,27 +4186,57 @@ public sealed class UpdateViewModel : Observable
     /// <summary>Shows <paramref name="release"/>; after a restart that kept the old version the notice stays, now with Try again.</summary>
     internal void Offer(ReleaseInfo release, bool installedCopy)
     {
-        _release = release;
-        _asset = UpdateLogic.SelectAsset(release.Assets, release.Version, UpdateLogic.RuntimeId(_windows, RuntimeInformation.OSArchitecture));
-        CanInstall = installedCopy && _asset is not null;
+        SetRelease(release, installedCopy);
         if (_phase != UpdateBarPhase.NotApplied)
         {
             SetPhase(UpdateBarPhase.Offer);
-            Text = Loc.Format(CanInstall ? "update.available" : "update.manual", release.Version);
+            Text = CanInstall ? Loc.Format("update.available", release.Version)
+                : MacOS ? Loc.Format("update.manual.mac", release.Version, _asset?.Name ?? $"BoosterAI-{release.Version}-osx-arm64.zip")
+                : Loc.Format("update.manual", release.Version);
         }
+        RaiseButtons();
+        IsVisible = true;
+    }
+
+    /// <summary>Makes <paramref name="release"/> the one Install, the summary, the link and Show more point at, without touching the phase.</summary>
+    private void SetRelease(ReleaseInfo release, bool installedCopy)
+    {
+        _release = release;
+        _asset = UpdateLogic.SelectAsset(release.Assets, release.Version, UpdateLogic.RuntimeId(_windows, Platform.Arch, MacOS));
+        CanInstall = installedCopy && _asset is not null;
         Raise(nameof(PageUrl));
         Raise(nameof(InstallTip));
         Raise(nameof(Summary));
         Raise(nameof(MoreUrl));
-        RaiseButtons();
-        IsVisible = true;
+        Raise(nameof(MoreRange));
+        Raise(nameof(OfferedRelease));
+    }
+
+    /// <summary>
+    /// The last quick check before Install downloads (#565): when GitHub has a newer installable release than the
+    /// offered one, that one is installed instead. A failure or timeout keeps the offered release.
+    /// </summary>
+    private async Task RefreshBeforeInstallAsync()
+    {
+        try
+        {
+            using var cts = new CancellationTokenSource(LastCheckTimeout);
+            var latest = await FetchLatestAsync(cts.Token);
+            if (latest is null || _release is not { } shown || latest.Version.CompareTo(shown.Version) <= 0) return;
+            if (!UpdateLogic.ShouldOffer(latest, UpdateLogic.Current, null)) return;
+            var asset = UpdateLogic.SelectAsset(latest.Assets, latest.Version, UpdateLogic.RuntimeId(_windows, Platform.Arch, MacOS));
+            if (asset is null) return;
+            SetRelease(latest, _steps.IsInstalledCopy);
+            if (_phase == UpdateBarPhase.Offer) Text = Loc.Format("update.available", latest.Version);
+        }
+        catch (Exception) { /* the offered release is installed as before */ }
     }
 
     private static ReleaseInfo FakeRelease(string version, bool plain)
     {
         var v = AppVersion.Parse(version) ?? new AppVersion(9, 9, 9, "");
-        var rid = UpdateLogic.RuntimeId(OperatingSystem.IsWindows(), RuntimeInformation.OSArchitecture) ?? "linux-x64";
-        var name = $"BoosterAI-{v}-{rid}{(rid.StartsWith("win-") ? ".zip" : ".tar.gz")}";
+        var rid = UpdateLogic.CurrentRuntimeId ?? "linux-x64";
+        var name = $"BoosterAI-{v}-{rid}{(rid.StartsWith("win-") || rid.StartsWith("osx-") ? ".zip" : ".tar.gz")}";
         return new ReleaseInfo("v" + v, v, false, UpdateLogic.ReleasesPage, [new(name, ""), new(UpdateLogic.SumsName, "")],
             plain ? null : "Nya flikar behåller sitt namn och en omstartad CLI ritas om rätt.",
             plain ? null : "Tabs keep their names and a restarted CLI redraws correctly.");
@@ -4070,14 +4360,32 @@ public sealed class UpdateViewModel : Observable
     /// <summary>Another approved installation may temporarily prevent staging and restarting this app (#451).</summary>
     internal Func<bool> MayInstall { get; set; } = () => true;
 
+    public Task<bool> InstallAsync() => InstallAsync(beforeLaunch: null);
+
     /// <summary>
     /// Update and Try again: downloads (with progress), verifies and stages the new version, writes the restart marker
     /// and starts the helper; true when the app should now exit. "Restarting …" stays until it does.
     /// </summary>
-    public async Task<bool> InstallAsync()
+    internal async Task<bool> InstallAsync(Action? beforeLaunch)
     {
-        if (!MayInstall() || IsBusy || !CanInstall || _release is not { } release || _asset is not { } asset || !_steps.IsInstalledCopy) return false;
-        BeginInstall(release);
+        if (!MayInstall() || IsBusy || !CanInstall || _release is null || _asset is null || !_steps.IsInstalledCopy) return false;
+        _preparing = true;
+        RaiseButtons();
+        ReleaseInfo release;
+        ReleaseAsset asset;
+        try
+        {
+            await RefreshBeforeInstallAsync();
+            if (!MayInstall() || !CanInstall || _release is not { } r || _asset is not { } a) return false;
+            release = r;
+            asset = a;
+            BeginInstall(release);
+        }
+        finally
+        {
+            _preparing = false;
+            RaiseButtons();
+        }
         var ui = SynchronizationContext.Current;
         var marshal = Marshal ?? (ui is null ? a => a() : a => ui.Post(_ => a(), null));
         var progress = new CallbackProgress<UpdateProgress>(p => marshal(() => Apply(p)));
@@ -4088,6 +4396,7 @@ public sealed class UpdateViewModel : Observable
             await Task.Run(() => steps.StageAsync(release, asset, progress));
             marker = steps.MarkerFile;
             new UpdateMarker(UpdateLogic.Current.ToString(), release.Version.ToString(), DateTime.UtcNow).Write(marker);
+            beforeLaunch?.Invoke();
             steps.Launch(release);
             Restarting(release);
             return true;

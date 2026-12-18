@@ -247,6 +247,47 @@ public sealed class TerminalEmulatorTests
     public void KeysAreEncodedAsXtermSendsThem(Key key, KeyModifiers modifiers, bool appCursor, string? expected) =>
         Assert.Equal(expected, TerminalInput.Encode(key, modifiers, appCursor));
 
+    /// <summary>#528: with extended keys on, only Ctrl+Enter changes; every other key keeps what it sent before.</summary>
+    [Theory]
+    [InlineData(Key.Enter, KeyModifiers.Control, "\u001b[13;5u")]
+    [InlineData(Key.Enter, KeyModifiers.Control | KeyModifiers.Shift, "\u001b[13;6u")]
+    [InlineData(Key.Enter, KeyModifiers.None, "\r")]
+    [InlineData(Key.Enter, KeyModifiers.Shift, "\u001b\r")]
+    [InlineData(Key.Enter, KeyModifiers.Alt, "\u001b\r")]
+    [InlineData(Key.J, KeyModifiers.Control, "\n")]
+    [InlineData(Key.Escape, KeyModifiers.None, "\u001b")]
+    public void ExtendedKeysTellCtrlEnterFromCtrlJ(Key key, KeyModifiers modifiers, string expected) =>
+        Assert.Equal(expected, TerminalInput.Encode(key, modifiers, extendedKeys: true));
+
+    [Fact]
+    public void TheCliTurnsExtendedKeysOnAndOff()
+    {
+        var t = new TerminalEmulator(20, 5);
+        var replies = new List<string>();
+        t.Reply += replies.Add;
+        bool After(string output) { t.Feed(output); return t.ExtendedKeys; }
+        Assert.False(After("\u001b[?u"));
+        // As Claude Code starts and exits.
+        Assert.True(After("\u001b[<u\u001b[>5u\u001b[>4;2m\u001b[?u"));
+        Assert.False(After("\u001b[>4m\u001b[<u"));
+        Assert.Equal(["\u001b[?0u", "\u001b[?1u"], replies);
+        // Nested programs: each takes back its own; a pop too many is harmless.
+        Assert.True(After("\u001b[>1u\u001b[>0u\u001b[<u"));
+        Assert.False(After("\u001b[<9u"));
+        // Set, add and remove flags.
+        Assert.True(After("\u001b[=1u"));
+        Assert.True(After("\u001b[=4;2u"));
+        Assert.False(After("\u001b[=1;3u"));
+        // The alternate screen has its own, and a reset clears both.
+        Assert.True(After("\u001b[=1u"));
+        Assert.False(After("\u001b[?1049h"));
+        Assert.True(After("\u001b[?1049l"));
+        Assert.False(After("\u001bc"));
+        // The cursor position restore, the same letter without a prefix, is untouched.
+        t.Feed("\u001b[2;3H\u001b[s\u001b[H\u001b[u");
+        Assert.Equal((2, 1), (t.CursorX, t.CursorY));
+    }
+
     [Theory]
     [InlineData(Key.PageUp, KeyModifiers.Control, -1)]
     [InlineData(Key.PageDown, KeyModifiers.Control, 1)]
@@ -261,6 +302,7 @@ public sealed class TerminalEmulatorTests
     [InlineData(Key.PageUp, KeyModifiers.Shift, 0)]
     [InlineData(Key.PageDown, KeyModifiers.Control | KeyModifiers.Shift, 0)]
     [InlineData(Key.PageDown, KeyModifiers.Control | KeyModifiers.Alt, 0)]
+    [InlineData(Key.PageUp, KeyModifiers.Control | KeyModifiers.Alt, 0)] // #644: the pane step's keys
     [InlineData(Key.Tab, KeyModifiers.None, 0)]
     [InlineData(Key.Tab, KeyModifiers.Shift, 0)]
     [InlineData(Key.F4, KeyModifiers.Alt, 0)]
@@ -571,5 +613,53 @@ public sealed class TerminalEmulatorTests
         Assert.Equal((0, TermColor.Rgb(255, 254, 253), TermColor.Default, CellFlags.Hidden), (cell.Width, cell.Fg, cell.Bg, cell.Flags));
         foreach (var flag in Enum.GetValues<CellFlags>())
             Assert.Equal(flag, new TermCell { Flags = flag, Fg = TermColor.Rgb(255, 255, 255), Bg = TermColor.Rgb(255, 255, 255), Width = 3 }.Flags);
+    }
+
+    [Theory]
+    [InlineData("漢b", 2, "[@", "   b")] // between the halves: both go
+    [InlineData("漢b", 2, "[2@", "    b")]
+    [InlineData("漢b", 1, "[@", " 漢b")] // before it, and after it: it stays whole
+    [InlineData("漢b", 3, "[@", "漢 b")]
+    [InlineData("漢b", 2, "[4hx", " x b")] // insert mode
+    public void InsertingInsideAWideCharacterLeavesNoHalf(string text, int column, string insert, string expected)
+    {
+        var t = Term(text + E + $"[{column}G" + E + insert, cols: 8, rows: 2);
+        Assert.Equal(expected, t.Line(0).Text());
+        AssertWholeWideCharacters(t, insert);
+    }
+
+    [Fact]
+    public void NoSequenceLeavesHalfAWideCharacter()
+    {
+        string[] pieces = ["a", "bc ", "漢", "👩", "\r", "\n", "\b", "\t", E + "[4h", E + "[4l", E + "[?7l", E + "[?7h", E + "[K", E + "[1K", E + "[J", E + "[1J", E + "[?1049h", E + "[?1049l", E + "M"];
+        for (var seed = 0; seed < 300; seed++)
+        {
+            var random = new Random(seed);
+            var t = new TerminalEmulator(random.Next(2, 30), random.Next(2, 8), 10);
+            for (var i = 0; i < 80; i++)
+            {
+                var pick = random.Next(10);
+                if (pick == 0) t.Resize(random.Next(1, 40), random.Next(1, 12));
+                else if (pick < 4) t.Feed(E + $"[{random.Next(1, 30)}{"@PXGLMST"[random.Next(8)]}");
+                else t.Feed(pieces[random.Next(pieces.Length)]);
+                AssertWholeWideCharacters(t, $"seed {seed}, step {i}");
+            }
+        }
+    }
+
+    private static void AssertWholeWideCharacters(TerminalEmulator t, string context)
+    {
+        for (var y = -t.ScrollbackCount; y < t.Rows; y++)
+            for (var x = 0; x < t.Cols; x++)
+            {
+                var row = t.Line(y);
+                var whole = row.Cell(x).Width switch
+                {
+                    2 => x + 1 < t.Cols && row.Cell(x + 1).Width == 0,
+                    0 => x > 0 && row.Cell(x - 1).Width == 2,
+                    _ => true,
+                };
+                Assert.True(whole, $"Half a wide character at line {y}, column {x} ({context})");
+            }
     }
 }

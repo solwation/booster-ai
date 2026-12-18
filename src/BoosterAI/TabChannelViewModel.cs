@@ -39,10 +39,10 @@ public sealed partial class TabViewModel
         if (changed)
             foreach (var removed in _questions.Except(open)) removed.Retire();
         _questions = open;
+        UpdateStatusSeen(); // Clear the previous status's expiry before announcing its replacement.
         if (statusChanged) RaiseAgentStatus();
         if (noticeChanged && SaveNotice is not null) RaiseStatusTexts();
         if (changed) RaiseQuestions();
-        UpdateStatusSeen();
         RaiseStatusStale();
     }
 
@@ -419,28 +419,46 @@ public sealed partial class MainViewModel
     internal void UpdateChannel(TabViewModel row, TabChannelState state)
     {
         row.SetChannel(state);
+        ObserveDoneTargetChannel(row, state);
         if (!_cfg.TabStatusChannel || row.TrackId is not { } id) return;
+        foreach (var receipt in AnswerReceipts) receipt.Observe(row, Environment.TickCount64);
         var key = (row.Session?.Directory ?? "") + "/" + id;
         NotifyStatusText(row, key, state.Status);
         foreach (var question in row.OwnQuestions)
         {
             var q = question.Question;
             if (q.At < ChannelNotifyAfter || !_channelNotified.Add($"{key}/q/{q.Id}/{q.At}")) continue;
+            MonitorEvent();
             _latestQuestionTab = row;
             QuestionNotified();
+            // A question needs the user, so like its notification the sound ignores window visibility (#325, #564).
+            PlaySound(SoundEffect.Question);
             if (_cfg.Notifications)
                 question.TrackNotification(ShowQuestionNotification(Loc.Format("notify.question", row.Name.Trim()), q.Text));
         }
         if (state.Status is { State: AgentState.Done or AgentState.Blocked } s && s.At >= ChannelNotifyAfter && _channelNotified.Add($"{key}/s/{s.At}"))
         {
+            MonitorEvent();
             var question = row.OwnQuestions.FirstOrDefault();
             if (question is not null) { _latestQuestionTab = row; QuestionNotified(); }
-            // Done/blocked with an open question opens it; without one it is plain information (#325).
-            if (!_cfg.Notifications) return;
-            var title = Loc.Format(s.State == AgentState.Done ? "notify.agent.done" : "notify.agent.blocked", row.Name.Trim());
+            var isDone = s.State == AgentState.Done;
+            // Done/blocked with an open question opens it; without one it is plain information (#325, #627, #639).
+            if (isDone && question is null && (!_cfg.IdleNotifications || IdleNoticeJustSent(row, Clock()))) return;
+            var title = Loc.Format(isDone ? "notify.agent.done" : "notify.agent.blocked", row.Name.Trim());
             var body = s.Text.Trim().Length > 0 ? s.Text.Trim() : Loc.Get("agent.state." + s.State.ToString().ToLowerInvariant());
-            if (question is not null) question.TrackNotification(ShowQuestionNotification(title, body));
-            else if (AllowInfoNotification()) ShowNotification(title, body, false);
+            if (question is not null)
+            {
+                if (_cfg.Notifications) question.TrackNotification(ShowQuestionNotification(title, body));
+            }
+            else if (AllowInfoNotification())
+            {
+                if (_cfg.Notifications)
+                {
+                    if (isDone) DoneNotified(row);
+                    ShowNotification(title, body, isDone);
+                }
+                if (isDone && !IdleSoundJustPlayed(row, Clock())) PlaySound(SoundEffect.Finished);
+            }
         }
     }
 
@@ -455,11 +473,16 @@ public sealed partial class MainViewModel
         var tab = question.Tab;
         if (tab.Session is not { } session || tab.TrackId is not { } id) return AnswerResult.Failed;
         AnswerResult result;
-        try { result = session.Answer(id, question.Question.Id, text); }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { result = AnswerResult.Failed; }
+        long answerAt;
+        try { result = session.Answer(id, question.Question.Id, text, question.Question.At, out answerAt); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return AnswerResult.Failed; }
         if (result is AnswerResult.Answered or AnswerResult.AlreadyAnswered or AnswerResult.UnknownQuestion)
             tab.SetChannel(session.ReadChannel(id));
-        if (result == AnswerResult.Answered) ShowStatus(Loc.Format("question.result.sent", tab.Name.Trim(), OneLine(text)));
+        if (result == AnswerResult.Answered)
+        {
+            ShowStatus(Loc.Format("question.result.sent", tab.Name.Trim(), OneLine(text)));
+            AnswerSaved(tab, question.Question, answerAt);
+        }
         return result;
     }
 
@@ -491,13 +514,17 @@ public sealed partial class MainViewModel
         {
             ["v"] = 1, ["at"] = at, ["kind"] = "question", ["id"] = id, ["text"] = text,
             ["options"] = new JsonArray(options.Select(option => (JsonNode?)option).ToArray()),
-            ["free"] = free,
+            ["free"] = free, ["receipt"] = true, ["format"] = "markdown",
         }.ToJsonString() + "\n";
         (TabState State, Activity Activity, string Events)[] samples =
         [
             (TabState.Running, Activity.Idle, Status(Ago(6), "done", sv ? "Klar med versionsanteckningarna, inget kvar att göra" : "Finished the release notes, nothing left to do")),
             (TabState.Running, Activity.Idle, Status(Ago(3), "blocked", sv ? "Behöver veta vilken gren rättelsen ska till" : "Need to know which branch the fix goes into")
-                + (stage == "status" ? "" : Question(Ago(3), "q1", sv ? "Vilken gren ska rättelsen slås ihop med?" : "Which branch should the fix be merged into?", ["main", "release/2.4"], true))),
+                + (stage == "status" ? "" : Question(Ago(3), "q1", sv
+                    ? "**Var ska rättelsen landa?**\n\nTesterna är gröna. Jag rekommenderar att vi börjar med `main` och tar med rättelsen i nästa ordinarie version.\n\n- `main` får ändringen i nästa version.\n- `release/2.4` behöver en separat testkörning före publicering."
+                    : "**Where should the fix land?**\n\nTests passed. I recommend starting with `main` and including the fix in the next regular release.\n\n- `main` gets the change in the next release.\n- `release/2.4` needs a separate test run before publication.",
+                    sv ? ["Bara main (rekommenderas)", "Båda grenarna\nKör även testerna för release/2.4 och vänta med publicering tills de är klara."]
+                       : ["Only main (recommended)", "Both branches\nRun the release/2.4 tests too and wait for them before publishing."], true))),
             (TabState.Running, Activity.Working, Status(Ago(1), "working", sv ? "Kör integrationstesterna (steg 3 av 5), sedan hela testsviten mot testdatabasen och till sist checklistan inför versionen, som tar en stund"
                 : "Running the integration tests (step 3 of 5), then the end-to-end suite against the test database and finally the release checklist, which takes a while")),
             (TabState.Closed, Activity.Unknown, stage == "status" ? "" : Question(Ago(40), "q1", sv ? "Ska den gamla byggcachen tas bort?" : "Delete the old build cache?", [sv ? "Ja" : "Yes", sv ? "Nej" : "No"], false)),
@@ -525,16 +552,23 @@ public sealed partial class MainViewModel
         }
         if (questionRow?.OwnQuestions.FirstOrDefault() is { } question)
         {
-            if (stage == "answered") question.Options[^1].Choose();
-            if (stage == "cancelled")
+            if (stage is "answered" or "cancelled")
             {
-                var withdrawn = new JsonObject
+                var response = new JsonObject
                 {
-                    ["v"] = 1, ["at"] = Ago(0), ["kind"] = "question-cancelled",
+                    ["v"] = 1, ["at"] = Ago(0), ["kind"] = stage == "answered" ? "answer-read" : "question-cancelled",
                     ["id"] = question.Question.Id, ["question_at"] = question.Question.At,
-                }.ToJsonString() + "\n";
+                };
+                if (stage == "answered")
+                {
+                    question.Options[^1].Choose();
+                    response["answer_at"] = questionRow.Channel.Answered.Single().Answer.At;
+                }
                 var track = questionRow.TrackId!;
-                File.AppendAllText(Path.Combine(session.Directory, TabChannel.EventsFile(track)), withdrawn);
+                File.AppendAllText(Path.Combine(session.Directory, TabChannel.EventsFile(track)), response.ToJsonString() + "\n");
+                if (stage == "answered")
+                    File.AppendAllText(Path.Combine(session.Directory, TabChannel.EventsFile(track)),
+                        Status(Ago(0), "working", sv ? "Kör tester på båda grenarna" : "Testing both branches"));
                 UpdateChannel(questionRow, session.ReadChannel(track));
             }
         }

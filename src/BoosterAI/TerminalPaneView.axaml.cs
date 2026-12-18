@@ -33,27 +33,20 @@ public partial class TerminalPaneView : UserControl
         SizeChanged += (_, e) => PaneFrame.Classes.Set("narrow", e.NewSize.Width > 0 && e.NewSize.Width < NarrowUsageCutoff);
         AddHandler(PointerPressedEvent, OnPanePointerPressed, RoutingStrategies.Tunnel);
         GotFocus += (_, _) => FocusRequested?.Invoke(this);
-        Questions.Answered += () => { QuestionButton.Flyout?.Hide(); Dispatcher.UIThread.Post(FocusTerminal); };
-        Questions.Emptied += () => { QuestionButton.Flyout?.Hide(); if (KeyboardInMessagesOrNowhere()) FocusTerminal(); };
-        Messages.AddHandler(KeyDownEvent, OnMessagesKey, RoutingStrategies.Tunnel);
+        if (MoreButton.Flyout is MenuFlyout moreMenu) moreMenu.Opening += (_, _) => FillMoveItem();
+        DragDrop.SetAllowDrop(this, true);
+        AddHandler(DragDrop.DragOverEvent, (_, e) => DragOver?.Invoke(this, e));
+        AddHandler(DragDrop.DragLeaveEvent, (_, e) => DragLeave?.Invoke(this, e));
+        AddHandler(DragDrop.DropEvent, (_, e) => Dropped?.Invoke(this, e));
         ZoomableWindow? OwnerWindow() => TopLevel.GetTopLevel(this) as ZoomableWindow;
-        ZoomableWindow.ForwardZoomKeys(AgentMenuPanel, OwnerWindow);
         ZoomableWindow.ForwardZoomKeys(ContextQuestion, OwnerWindow);
-        ZoomableWindow.ForwardZoomKeys(Messages, OwnerWindow);
-        void ForwardF1(InputElement popupContent, Action closeOther) =>
-            popupContent.AddHandler(KeyDownEvent, (_, e) =>
-            {
-                if (e.Handled) return;
-                if (e.Key == Key.F1 && (e.KeyModifiers & ~KeyModifiers.Meta) == KeyModifiers.None)
-                {
-                    e.Handled = true;
-                    closeOther();
-                    ShortcutsRequested?.Invoke();
-                }
-            }, RoutingStrategies.Tunnel);
-        ForwardF1(AgentMenuPanel, () => AgentButton.Flyout?.Hide());
-        ForwardF1(ContextQuestion, () => FlyoutBase.GetAttachedFlyout(MoreButton)?.Hide());
-        ForwardF1(Messages, () => QuestionButton.Flyout?.Hide());
+        ContextQuestion.AddHandler(KeyDownEvent, (_, e) =>
+        {
+            if (e.Handled || e.Key != Key.F1 || (e.KeyModifiers & ~KeyModifiers.Meta) != KeyModifiers.None) return;
+            e.Handled = true;
+            FlyoutBase.GetAttachedFlyout(MoreButton)?.Hide();
+            ShortcutsRequested?.Invoke();
+        }, RoutingStrategies.Tunnel);
     }
 
     internal int PaneIndex { get; set; }
@@ -75,6 +68,22 @@ public partial class TerminalPaneView : UserControl
         }
     }
     private bool _single;
+
+    /// <summary>#532: this pane temporarily fills the whole pane grid: its header ends with a cross and its ⋮ menu offers to restore the layout.</summary>
+    internal bool IsMaximized
+    {
+        get => RestoreLayoutButton.IsVisible;
+        set
+        {
+            RestoreLayoutButton.IsVisible = value;
+            var text = Loc.Get(value ? "terminal.pane.restore" : "terminal.pane.maximize");
+            var tip = Loc.Get(value ? "terminal.pane.restore.tip" : "terminal.pane.maximize.tip");
+            MaximizeItem.Header = text;
+            AutomationProperties.SetName(MaximizeItem, text);
+            AutomationProperties.SetHelpText(MaximizeItem, tip);
+            ToolTip.SetTip(MaximizeItem, tip);
+        }
+    }
     internal TerminalViewModel? Model => _model;
     internal TerminalCanvas TerminalCanvas => Canvas;
 
@@ -90,7 +99,7 @@ public partial class TerminalPaneView : UserControl
     internal event Action<int, PaneShell, bool>? ShellRequested;
     internal event Action<TerminalPaneView, TabViewModel>? StartInactiveRequested;
     internal event Action<TerminalPaneView>? TabsRefreshRequested;
-    internal event Action<TerminalPaneView, TabViewModel>? ChangeRequested;
+    internal event Action<TerminalPaneView, TabViewModel>? PickerRequested;
     internal event Action<TerminalPaneView, TabViewModel>? RestartRequested;
     /// <summary>#433: the ⋮ menu's Stäng av, handled as an untick of the tab's checkbox on the main page.</summary>
     internal event Action<TerminalPaneView, TabViewModel>? TurnOffRequested;
@@ -102,19 +111,108 @@ public partial class TerminalPaneView : UserControl
     /// </summary>
     internal event Action<TerminalPaneView, TabViewModel, StatusPeekButton, NavigationMethod, bool>? UsageRequested;
     internal event Action? ShortcutsRequested;
+    /// <summary>#532: the ⋮ menu's Maximera / Återställ layouten, or the maximized pane's cross.</summary>
+    internal event Action<TerminalPaneView>? MaximizeRequested;
+
+    /// <summary>#616: the drag handle was pressed with the left button: the view starts the drag with the pointer event.</summary>
+    internal event Action<TerminalPaneView, PointerPressedEventArgs>? DragRequested;
+    internal event Action<TerminalPaneView, DragEventArgs>? DragOver;
+    internal event Action<TerminalPaneView, DragEventArgs>? DragLeave;
+    internal event Action<TerminalPaneView, DragEventArgs>? Dropped;
+    /// <summary>#616: the pane asks to swap places with pane <c>target</c> (the Flytta till menu, or Alt+Left/Right on the handle).</summary>
+    internal event Action<TerminalPaneView, int>? MoveRequested;
+    /// <summary>#616: the other panes a move can go to, as (pane index, label); set by the view, read when the ⋮ menu opens.</summary>
+    internal Func<TerminalPaneView, IReadOnlyList<(int Index, string Label)>>? MoveTargets { get; set; }
+
+    /// <summary>#616: the drag handle shown (multi-pane layouts), also deciding whether the Flytta till entry exists.</summary>
+    internal bool CanMove
+    {
+        get => PaneGrip.IsVisible;
+        set
+        {
+            PaneGrip.IsVisible = value;
+            MoveItem.IsVisible = value;
+            UpdateTitleColor();
+        }
+    }
+
+    /// <summary>#649: the colour stripe shows for a tab only without the drag handle, which then carries the tab's colour itself.</summary>
+    internal static bool ShowsColorStripe(bool hasTab, bool gripShown) => hasTab && !gripShown;
+
+    private void UpdateTitleColor() => TitleColor.IsVisible = ShowsColorStripe(_model?.Tab is not null, PaneGrip.IsVisible);
+
+    /// <summary>#616: this pane is being dragged (dimmed).</summary>
+    internal bool IsDragSource
+    {
+        get => PaneFrame.Classes.Contains("drag-source");
+        set
+        {
+            PaneFrame.Classes.Set("drag-source", value);
+            DragShade.IsVisible = value;
+        }
+    }
+
+    /// <summary>#616: another pane is dragged over this one: it is framed, with the label saying what the drop does. Null hides it.</summary>
+    internal void ShowDropTarget(string? text)
+    {
+        DropOverlay.IsVisible = text is not null;
+        DropText.Text = text;
+    }
+
+    internal bool IsDropTargetShown => DropOverlay.IsVisible;
+    internal Border GripControl => PaneGrip;
+    internal Border GripFillControl => GripFill;
+    internal Border TitleColorControl => TitleColor;
+    internal MenuItem MoveMenuItem => MoveItem;
+
+    private void OnGripPressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (!e.GetCurrentPoint(PaneGrip).Properties.IsLeftButtonPressed) return;
+        e.Handled = true;
+        FocusRequested?.Invoke(this);
+        DragRequested?.Invoke(this, e);
+    }
+
+    private void OnGripKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (e.KeyModifiers != KeyModifiers.Alt || e.Key is not (Key.Left or Key.Right)) return;
+        e.Handled = true;
+        MoveRequested?.Invoke(this, PaneIndex + (e.Key == Key.Right ? 1 : -1));
+    }
+
+    /// <summary>Builds the Flytta till entries: one per other pane, naming what it shows.</summary>
+    private void FillMoveItem()
+    {
+        var items = new List<MenuItem>();
+        foreach (var (index, label) in MoveTargets?.Invoke(this) ?? [])
+        {
+            var item = new MenuItem { Header = label };
+            AutomationProperties.SetName(item, label);
+            var target = index;
+            item.Click += (_, _) => MoveRequested?.Invoke(this, target);
+            items.Add(item);
+        }
+        MoveItem.ItemsSource = items;
+        MoveItem.IsEnabled = items.Count > 0;
+    }
 
     /// <summary>Binds this pane to <paramref name="model"/> (or null for an empty pane) with active and optional inactive tabs in its picker.</summary>
     internal void Show(TerminalViewModel? model, IReadOnlyList<TabViewModel> tabs, IReadOnlyList<TabViewModel>? inactiveTabs = null)
     {
         _model = model;
-        QuestionButton.Flyout?.Hide();
         DataContext = model;
         Canvas.Model = model;
         _sized = default;
         var hasModel = model is not null;
-        TitleColor.IsVisible = model?.Tab is not null;
+        UpdateTitleColor();
         AgentButton.IsVisible = model?.Tab is not null;
-        MoreButton.IsVisible = model?.Tab is not null;
+        // #532: a shell pane in a multi-pane layout has the ⋮ menu too, with Maximera only.
+        var hasTab = model?.Tab is not null;
+        MoreButton.IsVisible = hasTab || model?.IsShell == true && !_single;
+        ClearItem.IsVisible = CompactItem.IsVisible = TurnOffItem.IsVisible = hasTab;
+        MaximizeItem.IsVisible = !_single;
+        AgentSeparator.IsVisible = hasTab;
+        MaximizeSeparator.IsVisible = hasTab && !_single;
         UsageSlot.IsVisible = model?.Tab is not null;
         EmptyState.IsVisible = !hasModel;
         // #406: quiet at rest when a tab is shown (only its name appears beside the colour stripe); empty panes keep the frame visible so the picker stands out.
@@ -170,51 +268,28 @@ public partial class TerminalPaneView : UserControl
         if (!(Canvas.IsEffectivelyVisible && Canvas.Focus(NavigationMethod.Pointer))) Focus(NavigationMethod.Pointer);
     }
 
-    internal void FocusQuestion()
-    {
-        if (_model?.Tab is not { HasTerminalQuestions: true } || QuestionButton.Flyout is not { } flyout) return;
-        if (flyout.IsOpen) QueueQuestionFocus();
-        else flyout.ShowAt(QuestionButton);
-    }
+    internal event Action<TerminalPaneView>? QuestionRequested;
 
-    private void OnQuestionFlyoutOpening(object? sender, EventArgs e)
-    {
-        // A flyout can have a separate popup root. Use the pane's tab even when the host does not inherit it.
-        Questions.DataContext = _model?.Tab;
-    }
-
-    private void OnQuestionFlyoutOpened(object? sender, EventArgs e) => QueueQuestionFocus();
-
-    private void QueueQuestionFocus() => Dispatcher.UIThread.Post(() =>
-    {
-        if (QuestionButton.Flyout is { IsOpen: true }) Questions.FocusContent();
-    }, DispatcherPriority.Loaded);
-
-    private void OnQuestionFlyoutClosed(object? sender, EventArgs e)
-    {
-        Questions.DataContext = null;
-        Dispatcher.UIThread.Post(() =>
-        {
-            if (QuestionButton.Flyout is not { IsOpen: true }) FocusTerminal();
-        });
-    }
+    private void OnQuestion(object? sender, RoutedEventArgs e) => QuestionRequested?.Invoke(this);
 
     private void OnPanePointerPressed(object? sender, PointerPressedEventArgs e)
     {
         FocusRequested?.Invoke(this);
-        // Clicking non-interactive pane chrome (empty placeholder, padding) focuses this pane's terminal; header buttons and questions keep their own focus.
+        // Clicking non-interactive pane chrome (empty placeholder, padding) focuses this pane's terminal; header buttons, the drag handle (#631) and questions keep their own focus.
         if (e.Source is Visual v && !IsInteractiveSubtree(v))
             Dispatcher.UIThread.Post(FocusTerminal);
     }
 
     private bool IsInteractiveSubtree(Visual v) =>
         ReferenceEquals(v, Canvas) || Canvas.IsVisualAncestorOf(v)
+        || ReferenceEquals(v, PaneGrip) || PaneGrip.IsVisualAncestorOf(v)
         || ReferenceEquals(v, TabSwitch) || TabSwitch.IsVisualAncestorOf(v)
         || ReferenceEquals(v, AgentButton) || AgentButton.IsVisualAncestorOf(v)
         || ReferenceEquals(v, ShellSwitch) || ShellSwitch.IsVisualAncestorOf(v)
         || ReferenceEquals(v, ShellRestart) || ShellRestart.IsVisualAncestorOf(v)
         || ReferenceEquals(v, RestartButton) || RestartButton.IsVisualAncestorOf(v)
         || ReferenceEquals(v, MoreButton) || MoreButton.IsVisualAncestorOf(v)
+        || ReferenceEquals(v, RestoreLayoutButton) || RestoreLayoutButton.IsVisualAncestorOf(v)
         || ReferenceEquals(v, StatusDotHost) || StatusDotHost.IsVisualAncestorOf(v)
         || ReferenceEquals(v, UsageCell) || UsageCell.IsVisualAncestorOf(v)
         || ReferenceEquals(v, QuestionButton) || QuestionButton.IsVisualAncestorOf(v)
@@ -272,22 +347,6 @@ public partial class TerminalPaneView : UserControl
             !target.Classes.Contains("usage-cell"));
     }
 
-    private void OnMessagesKey(object? sender, KeyEventArgs e)
-    {
-        if (e.Key != Key.Escape || e.KeyModifiers != KeyModifiers.None) return;
-        e.Handled = true;
-        QuestionButton.Flyout?.Hide();
-        FocusTerminal();
-    }
-
-    private bool KeyboardInMessagesOrNowhere() =>
-        TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement() switch
-        {
-            null => true,
-            Visual focused => ReferenceEquals(focused, Messages) || Messages.IsVisualAncestorOf(focused) || focused is Control { IsEffectivelyVisible: false },
-            _ => false,
-        };
-
     /// <summary>
     /// #433: the ⋮ menu's items are not in the visual tree until the menu opens, so they would only get the view model then; they carry
     /// it all the time (enable state, labels, tooltips and names stay current for automation and tests).
@@ -322,6 +381,9 @@ public partial class TerminalPaneView : UserControl
         if (_model?.Tab is { } tab) TurnOffRequested?.Invoke(this, tab);
     }
 
+    private void OnMaximize(object? sender, RoutedEventArgs e) => MaximizeRequested?.Invoke(this);
+
+    private void OnToggleBoost(object? sender, RoutedEventArgs e) => _model?.Tab?.ToggleBoost();
     private void OnClear(object? sender, RoutedEventArgs e) => ClickContext(ContextCommand.ClearKind);
     private void OnCompact(object? sender, RoutedEventArgs e) => ClickContext(ContextCommand.CompactKind);
 
@@ -364,58 +426,11 @@ public partial class TerminalPaneView : UserControl
         return done;
     }
 
+    private void OnAgentPicker(object? sender, RoutedEventArgs e) => OpenAgentMenu();
     internal void OpenAgentMenu()
     {
-        if (_model?.IsShell == true)
-        {
-            ShellSwitch.IsDropDownOpen = true;
-            return;
-        }
-        if (_model?.Tab is null) return;
-        AgentButton.Flyout?.ShowAt(AgentButton);
-    }
-
-    private void OnAgentMenuOpening(object? sender, EventArgs e)
-    {
-        if (_model?.Tab is not { } tab) return;
-        _picking = true;
-        try
-        {
-            AgentList.ItemsSource = tab.AgentChoices;
-            AgentList.SelectedItem = tab.SelectedAgentChoice;
-            var models = tab.IsAi ? tab.Models : [];
-            ModelList.ItemsSource = models;
-            ModelList.SelectedItem = models.FirstOrDefault(m => string.Equals(m, tab.Model, StringComparison.OrdinalIgnoreCase));
-            ModelSection.IsVisible = models.Count > 0;
-        }
-        finally { _picking = false; }
-        Dispatcher.UIThread.Post(() => (AgentList.SelectedItem is { } item ? AgentList.ContainerFromItem(item) as Control : null)?.Focus(NavigationMethod.Tab));
-    }
-
-    private void OnAgentMenuOpened(object? sender, EventArgs e) => AgentButton.Classes.Set("open", true);
-    private void OnAgentMenuClosed(object? sender, EventArgs e) => AgentButton.Classes.Set("open", false);
-
-    private void OnAgentPicked(object? sender, SelectionChangedEventArgs e)
-    {
-        if (!_picking && AgentList.SelectedItem is AgentChoice choice) Pick(choice, null);
-    }
-
-    private void OnModelPicked(object? sender, SelectionChangedEventArgs e)
-    {
-        if (!_picking && ModelList.SelectedItem is string model) Pick(null, model);
-    }
-
-    internal bool Pick(AgentChoice? agent, string? model)
-    {
-        AgentButton.Flyout?.Hide();
-        if (_model?.Tab is not { } tab) return false;
-        if (agent is not null) tab.SelectedAgentChoice = agent;
-        else if (model is not null) tab.Model = model;
-        var changed = tab.IsChanged;
-        // The window restores terminal focus after its restart and handover questions close.
-        if (changed) ChangeRequested?.Invoke(this, tab);
-        else Dispatcher.UIThread.Post(FocusTerminal);
-        return changed;
+        if (_model?.IsShell == true) { ShellSwitch.IsDropDownOpen = true; return; }
+        if (_model?.Tab is { } tab) PickerRequested?.Invoke(this, tab);
     }
 
     private void OnShellPicked(object? sender, SelectionChangedEventArgs e)
@@ -458,6 +473,19 @@ public sealed class PaneTabChoice
     public bool IsSelectable => ItemKind != Kind.Divider;
     public double ItemOpacity => IsInactive ? 0.55 : 1.0;
     public double StripeOpacity => IsInactive ? 0.45 : 1.0;
+
+    /// <summary>
+    /// The entry <paramref name="step"/> places from what the pane shows (#543), round and round: the running tabs, the terminal and the empty
+    /// pane in the picker's order, never an inactive tab. <paramref name="tab"/> and <paramref name="shell"/> say what it shows; neither is an empty pane.
+    /// </summary>
+    public static PaneTabChoice? Step(IReadOnlyList<PaneTabChoice> choices, TabViewModel? tab, bool shell, int step)
+    {
+        var round = choices.Where(c => c.IsActive || c.IsSpecial).ToList();
+        if (round.Count == 0) return null;
+        var at = round.FindIndex(c => tab is not null ? c.Tab == tab : shell ? c.IsShell : c.IsEmpty);
+        if (at < 0) return step > 0 ? round[0] : round[^1];
+        return round[((at + step) % round.Count + round.Count) % round.Count];
+    }
 
     /// <summary>The picker's entries; <paramref name="includeEmpty"/> false (the 1-pane view, #438) leaves out *Empty pane*.</summary>
     public static IReadOnlyList<PaneTabChoice> BuildChoices(IReadOnlyList<TabViewModel> activeTabs, IReadOnlyList<TabViewModel> inactiveTabs, bool includeEmpty = true)

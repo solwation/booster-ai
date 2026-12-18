@@ -30,11 +30,51 @@ public sealed class ResourceHistogram : IndexedHoverChart
     {
         if (Data is not { } data || Bounds.Width < 100 || Bounds.Height < 40) return null;
         var plot = Plot(Text(Loc.Number(data.Scale, "0.#") + " " + data.Unit, Brushes.Transparent));
-        return position.Y < plot.Top || position.Y > plot.Bottom ? null : ChartHover.BucketAt(position.X, plot.Left, plot.Width, data.Peaks.Count);
+        if (position.Y < plot.Top || position.Y > plot.Bottom || position.X < plot.Left || position.X > plot.Right) return null;
+        if (data.Peaks.Count == 0) return null;
+        return Math.Max(0, (int)Math.Ceiling((position.X - plot.Left) / plot.Width * data.Peaks.Count) - 1);
+    }
+
+    protected override DateTimeOffset? TimeAt(int index, Point? pointer)
+    {
+        if (Data is not { } data || data.End <= data.Start) return null;
+        var plot = Plot(Text(Loc.Number(data.Scale, "0.#") + " " + data.Unit, Brushes.Transparent));
+        return new DateTimeOffset(data.Start) + (data.End - data.Start) *
+            ((index + ChartHover.BucketFraction(pointer, plot, index, data.Peaks.Count)) / data.Peaks.Count);
+    }
+
+    internal int? LinkedBucket
+    {
+        get
+        {
+            if (LinkedTime is not { } at || Data is not { Peaks.Count: > 0 } data) return null;
+            var start = new DateTimeOffset(data.Start);
+            var end = new DateTimeOffset(data.End);
+            if (at < start || at > end || start >= end) return null;
+            // Peaks are aggregated into intervals closed on the right, matching the samples used to build the chart.
+            var index = Math.Max(0, (int)(((at - start).Ticks * (decimal)data.Peaks.Count - 1) / (end - start).Ticks));
+            return data.Peaks[index].HasValue ? index : null;
+        }
     }
 
     protected override string Readout(int index) => Data is { } data
-        ? ChartHover.Readout(Interval(data, index), [(Loc.Get("chart.value.peak"), Value(data, index))]) : "";
+        ? ChartHover.Readout(Interval(data, index), Rows(data, index).Select(r => (r.Label, r.Value))) : "";
+
+    private static IReadOnlyList<HoverRow> Rows(ResourceHistogramData data, int index)
+    {
+        var rows = new List<HoverRow> { new(Loc.Get("chart.value.peak"), Value(data, index), ThemeBrushes.Get(data.BrushKey)) };
+        var boost = BoostText(data, index);
+        if (boost.Length > 0) rows.Add(new(Loc.Get("resource.boost.label"), boost, ThemeBrushes.Get("BoostBrush")));
+        return rows;
+    }
+
+    /// <summary>Exact overlap with the interval, never a claim that its peak happened during boost.</summary>
+    internal static string BoostText(ResourceHistogramData data, int index)
+    {
+        var span = data.End - data.Start;
+        return BoostPeriod.Describe(data.BoostPeriods, data.Start + span * index / data.Peaks.Count,
+            data.Start + span * (index + 1) / data.Peaks.Count, showOngoing: index == data.Peaks.Count - 1);
+    }
 
     /// <summary>The interval bar <paramref name="index"/> covers.</summary>
     public static string Interval(ResourceHistogramData data, int index)
@@ -58,6 +98,7 @@ public sealed class ResourceHistogram : IndexedHoverChart
 
     public override void Render(DrawingContext context)
     {
+        base.Render(context);
         if (Data is not { } data || Bounds.Width < 100 || Bounds.Height < 40) return;
         var muted = ThemeBrushes.Get("MutedBrush");
         var grid = new Pen(ThemeBrushes.Get("BorderBrush"), 1);
@@ -65,6 +106,7 @@ public sealed class ResourceHistogram : IndexedHoverChart
         FormattedText Text(string text) => this.Text(text, muted);
         var top = Text(Loc.Number(data.Scale, "0.#") + " " + data.Unit);
         var plot = Plot(top);
+        BoostTimeline.Draw(context, plot, data.Start, data.End, data.BoostPeriods);
         for (var i = 0; i <= 2; i++)
         {
             var y = plot.Top + plot.Height * i / 2;
@@ -82,7 +124,7 @@ public sealed class ResourceHistogram : IndexedHoverChart
             context.FillRectangle(bar, new Rect(plot.Left + width * i, plot.Bottom - height, width * 0.9, height));
         }
         // The marked bar: a guide through its interval and an outline in the text colour, also round a gap's empty interval.
-        if (HoverIndex is { } hover)
+        if ((HoverIndex ?? LinkedBucket) is { } hover)
         {
             var x = plot.Left + width * hover;
             var height = data.Peaks[hover] is { } peak ? Math.Max(2, plot.Height * peak / data.Scale) : 0;
@@ -107,7 +149,7 @@ public sealed class ResourceHistogram : IndexedHoverChart
         }
         if (HoverIndex is { } shown)
         {
-            var box = new HoverBox(this, Interval(data, shown), [new(Loc.Get("chart.value.peak"), Value(data, shown), bar)], fontSize: 11);
+            var box = new HoverBox(this, Interval(data, shown), Rows(data, shown), fontSize: 11);
             box.Draw(context, ChartHover.PlaceBox(box.Size, plot.Left + width * (shown + 0.45), new Rect(0, plot.Top, Bounds.Width, plot.Height + 4), width / 2 + 4));
         }
     }

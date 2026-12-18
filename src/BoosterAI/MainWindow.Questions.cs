@@ -27,6 +27,8 @@ public partial class MainWindow
     {
         // A permission prompt notified after the latest question (#295): its click goes to that tab instead.
         if (_vm.ApprovalClickTarget() is { } waiting) { Dispatcher.UIThread.Post(() => GoToApproval(waiting), DispatcherPriority.Loaded); return; }
+        // A done notification (#620): its click shows the tab's terminal, once (#627).
+        if (_vm.TakeDoneClickTarget() is { } done) { Dispatcher.UIThread.Post(() => GoToApproval(done), DispatcherPriority.Loaded); return; }
         if (_vm.QuestionTarget() is not { } tab) return;
         // The terminal view hides the main page and its badges (#386): it shows the asking tab (focusing its pane or switching the active pane)
         // with the keyboard in its question, which the view shows in place.
@@ -73,6 +75,12 @@ public partial class MainWindow
     private void OnApprovalBadge(object? sender, RoutedEventArgs e)
     {
         if (sender is Button { DataContext: TabViewModel { ApprovalTarget: { } tab } }) GoToApproval(tab);
+    }
+
+    /// <summary>#666: AI monitoring's marker goes to the tab, as the approval badge does.</summary>
+    private void OnMonitorBadge(object? sender, RoutedEventArgs e)
+    {
+        if (sender is Button { DataContext: TabViewModel tab }) GoToApproval(tab);
     }
 
     /// <summary>Shows the tab's terminal tab (#253); where that cannot be done, its status popup with the explanation.</summary>

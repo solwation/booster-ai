@@ -66,7 +66,8 @@ public sealed class WindowZoomState
 /// level (<see cref="WindowZoomState"/>), and every open window follows. The automatic factor (#301) is this window's own,
 /// from the screen it is on. A dialog's start and minimum size are its XAML sizes times the zoom, within the screen's working
 /// area, so it does not open clipped; the main window keeps its remembered size instead (<see cref="ScalesWindowSize"/>).
-/// Popups (menus, dropdowns, tooltips, the status popup) are separate top levels and keep their normal size.
+/// Popups (menus, flyouts, dropdowns, tooltips, the status popup) are separate top levels outside this wrapper; they follow the
+/// same zoom through <see cref="PopupZoom"/> (#588), which scales each popup root to its window's <see cref="ZoomScale"/>.
 /// </summary>
 public class ZoomableWindow : Window
 {
@@ -81,6 +82,8 @@ public class ZoomableWindow : Window
     private Size _baseSize = new(double.NaN, double.NaN);
     private Size _baseMin;
     private bool _baseCaptured;
+
+    static ZoomableWindow() => PopupZoom.Install();
 
     public ZoomableWindow()
     {
@@ -113,8 +116,11 @@ public class ZoomableWindow : Window
     /// <summary>The automatic factor of the screen this window is on (#301): below 1 on a screen sparser than the densest one.</summary>
     public double ScreenZoomFactor { get; private set; } = 1;
 
-    /// <summary>The scale the content is drawn at now.</summary>
+    /// <summary>The scale the content is drawn at now; popups opened from this window take it too (<see cref="PopupZoom"/>).</summary>
     public double ZoomScale { get; private set; } = 1;
+
+    /// <summary>Raised after <see cref="ZoomScale"/> changed, so open popups follow (#588).</summary>
+    public event EventHandler? ZoomScaleChanged;
 
     /// <summary>The content as set in XAML or code, inside the zoom wrapper.</summary>
     public Control? ZoomContent => _root.Child;
@@ -217,6 +223,7 @@ public class ZoomableWindow : Window
     private void ApplyZoom(bool start)
     {
         var scale = ComputeZoomScale();
+        var changed = scale != ZoomScale;
         ZoomScale = scale;
         if (_host.LayoutTransform is not ScaleTransform { ScaleX: var x, ScaleY: var y } || x != scale || y != scale)
             _host.LayoutTransform = new ScaleTransform(scale, scale);
@@ -225,6 +232,7 @@ public class ZoomableWindow : Window
             ? (c.Bounds.Height > 0 ? c.Bounds.Height : double.IsNaN(c.Height) ? 0 : c.Height) : 0;
         var viewport = _scroll.Bounds.Size;
         ApplyZoomLayout(start || viewport.Width <= 0 ? new Size(Width, Math.Max(0, Height - chromeHeight)) : viewport);
+        if (changed) ZoomScaleChanged?.Invoke(this, EventArgs.Empty);
     }
 
     /// <summary>

@@ -30,7 +30,38 @@ public class LocTests
     [InlineData("en")]
     public void NoKeyEndsWithMany(string lang)
     {
-        Assert.Empty(Loc.Table(lang).Keys.Where(k => k.EndsWith(".many", StringComparison.Ordinal)));
+        Assert.DoesNotContain(Loc.Table(lang).Keys, k => k.EndsWith(".many", StringComparison.Ordinal));
+    }
+
+    // #650: counted headings say "1 tab"/"1 project" for one and the plural for several.
+    [Theory]
+    [InlineData("sv", "Starta om 1 flik som arbetar?", "Starta om 2 flikar som arbetar?", "1 projekt läggs till med claude.", "2 projekt läggs till med claude.")]
+    [InlineData("en", "Restart 1 busy tab?", "Restart 2 busy tabs?", "1 project is added with claude.", "2 projects are added with claude.")]
+    public void CountedRestartAndInstallTextsAgreeWithTheCount(string lang, string restartOne, string restartTwo, string projectsOne, string projectsTwo)
+    {
+        try
+        {
+            Loc.Use(lang);
+            Assert.Equal(restartOne, Loc.FormatCount("restartConfirm.headingMany", 1));
+            Assert.Equal(restartTwo, Loc.FormatCount("restartConfirm.headingMany", 2));
+            Assert.Equal(projectsOne, Loc.FormatCount("setup.install.projects", 1, "claude"));
+            Assert.Equal(projectsTwo, Loc.FormatCount("setup.install.projects", 2, "claude"));
+        }
+        finally { Loc.Use("en"); }
+    }
+
+    // #650: a key with .one/.other variants is only reached through Loc.FormatCount, never Loc.Format or Loc.Get.
+    [Fact]
+    public void CountedKeysAreNotFormattedWithoutTheirCount()
+    {
+        var root = new DirectoryInfo(AppContext.BaseDirectory);
+        while (!File.Exists(Path.Combine(root.FullName, "BoosterAI.slnx"))) root = root.Parent ?? throw new InvalidOperationException("Repository root not found.");
+        var counted = Loc.Table("en").Keys.Where(k => k.EndsWith(".one", StringComparison.Ordinal)).Select(k => k[..^4]).ToHashSet();
+        var call = new System.Text.RegularExpressions.Regex(@"Loc\.(?:Format|Get)\(""([^""]+)""");
+        var wrong = Directory.EnumerateFiles(Path.Combine(root.FullName, "src", "BoosterAI"), "*.cs", SearchOption.AllDirectories)
+            .SelectMany(f => call.Matches(File.ReadAllText(f)).Select(m => (File: Path.GetFileName(f), Key: m.Groups[1].Value)))
+            .Where(c => counted.Contains(c.Key)).Select(c => c.File + ": " + c.Key).ToList();
+        Assert.Empty(wrong);
     }
 
     // #148: the confirmation before Close all is at most three points and under 50 words.

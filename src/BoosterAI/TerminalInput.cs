@@ -14,7 +14,7 @@ public static class TerminalInput
     private const string Esc = "\u001b";
 
     /// <summary>The bytes for a key press, or null when the key is text (or nothing) and the text input event carries it.</summary>
-    public static string? Encode(Key key, KeyModifiers modifiers, bool appCursor = false)
+    public static string? Encode(Key key, KeyModifiers modifiers, bool appCursor = false, bool extendedKeys = false)
     {
         var shift = (modifiers & KeyModifiers.Shift) != 0;
         var alt = (modifiers & KeyModifiers.Alt) != 0;
@@ -41,7 +41,9 @@ public static class TerminalInput
             case Key.F3: return Ss3('R');
             case Key.F4: return Ss3('S');
             case >= Key.F5 and <= Key.F12: return Tilde(new[] { 15, 17, 18, 19, 20, 21, 23, 24 }[key - Key.F5]);
-            // Shift+Enter and Alt+Enter: ESC CR, which Claude Code and most line editors take as a new line; Ctrl+Enter: LF (Ctrl+J).
+            // Shift+Enter and Alt+Enter: ESC CR, which Claude Code and most line editors take as a new line. Ctrl+Enter: LF, the same as
+            // Ctrl+J, unless the CLI asked to tell them apart (#528): Claude Code sends the message at once on Ctrl+Enter.
+            case Key.Enter when ctrl && extendedKeys: return $"{Esc}[13;{m}u";
             case Key.Enter: return ctrl ? "\n" : shift || alt ? Esc + "\r" : "\r";
             case Key.Tab: return shift ? Esc + "[Z" : prefix + "\t";
             case Key.Back: return ctrl ? prefix + "\b" : prefix + "\u007f";
@@ -86,6 +88,18 @@ public static class TerminalInput
         (Key.Tab, KeyModifiers.Control) => 1,
         _ => 0,
     };
+
+    /// <summary>
+    /// The shortcut that changes what the focused pane shows (#543, #644): -1 for Ctrl+Alt+Left or Ctrl+Alt+PageUp, 1 for Ctrl+Alt+Right or
+    /// Ctrl+Alt+PageDown, else 0. Not Ctrl+Shift with the arrows: AGY, Aider (prompt_toolkit) and OpenHands (Textual) select a word with them.
+    /// Claude Code moves a word with Ctrl+Alt and the arrows (measured in 2.1.346), as it also does with Ctrl alone, which still reaches it.
+    /// The arrows stay for where they work, but GNOME (Ubuntu's default) takes Ctrl+Alt+Left/Right to switch workspace, so they never reach
+    /// the window there. Ctrl+Alt+PageUp/PageDown is the sibling of <see cref="TabStep"/>'s Ctrl+PageUp/PageDown (the same direction for the
+    /// same key) and is bound by neither GNOME, KDE nor Windows by default, nor by any of the agents. <see cref="TabStep"/> matches plain Ctrl
+    /// only, so it never takes these.
+    /// </summary>
+    public static int PaneStep(Key key, KeyModifiers modifiers) => (modifiers & ~KeyModifiers.Meta) != (KeyModifiers.Control | KeyModifiers.Alt) ? 0
+        : key switch { Key.Left or Key.PageUp => -1, Key.Right or Key.PageDown => 1, _ => 0 };
 
     /// <summary>
     /// The cycle the tab shortcut walks (#380, #387): the main page, then the tabs in <paramref name="tabs"/> (the main list's order)

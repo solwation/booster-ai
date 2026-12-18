@@ -3,17 +3,25 @@
              xmlns:local="using:BoosterAI"
              x:Class="BoosterAI.AccountStatisticsView" x:DataType="local:AccountStatisticsViewModel">
   <UserControl.Resources>
+    <!-- #563: the label at a fixed width shared by the card's rows (longer names are trimmed), the meter takes the rest of the column up to
+         the number on the right, so the differences between models and tabs show. The share stays a share of the selected period. -->
     <DataTemplate x:Key="BreakdownRow" x:DataType="local:TokenBreakdown">
-      <Grid ColumnDefinitions="2*,*,Auto" ColumnSpacing="12" AutomationProperties.Name="{Binding Summary}">
-        <TextBlock Classes="body-small" Text="{Binding Label}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Label}" VerticalAlignment="Center" />
-        <ProgressBar Grid.Column="1" Classes="limit-meter gauge-meter" Maximum="100" Value="{Binding Share}" VerticalAlignment="Center" />
-        <TextBlock Grid.Column="2" Classes="body-small detail-value" Text="{Binding Count}" TextAlignment="Right" MinWidth="80" />
+      <Grid ColumnSpacing="12" AutomationProperties.Name="{Binding Summary}">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="Auto" SharedSizeGroup="BreakdownLabel" />
+          <ColumnDefinition Width="*" MinWidth="72" />
+          <ColumnDefinition Width="Auto" SharedSizeGroup="BreakdownCount" />
+        </Grid.ColumnDefinitions>
+        <TextBlock Classes="body-small" Text="{Binding Label}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Label}" VerticalAlignment="Center"
+                   MinWidth="120" MaxWidth="200" />
+        <ProgressBar Grid.Column="1" Classes="limit-meter peek detail-meter" Maximum="100" Value="{Binding Share}" VerticalAlignment="Center" />
+        <TextBlock Grid.Column="2" Classes="body-small detail-value" Text="{Binding Count}" TextAlignment="Right" MinWidth="80" VerticalAlignment="Center" />
       </Grid>
     </DataTemplate>
     <ItemsPanelTemplate x:Key="BreakdownPanel"><StackPanel Spacing="8" /></ItemsPanelTemplate>
   </UserControl.Resources>
-  <Grid RowDefinitions="Auto,*">
-    <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="12" Margin="0,0,0,18">
+  <Grid RowDefinitions="Auto,Auto,*">
+    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12" Margin="0,0,0,18">
       <Button x:Name="BackButton" Classes="main-action secondary" Padding="12,8" VerticalAlignment="Center"
               Click="OnBack" ToolTip.Tip="{local:T usage.detail.back.tip}" AutomationProperties.Name="{local:T usage.detail.back}">
         <StackPanel Orientation="Horizontal" Spacing="8">
@@ -32,22 +40,61 @@
           </Border>
         </StackPanel>
       </StackPanel>
-      <Button Grid.Column="2" Classes="main-action secondary" Padding="12,8" VerticalAlignment="Center"
-              Content="{local:T stats.refresh}" Click="OnRefresh" IsVisible="{Binding HasTokenSource}" IsEnabled="{Binding CanRefresh}" />
-      <Button x:Name="FullScreenButton" Grid.Column="3" Classes="main-action secondary" Width="36" MinHeight="36"
+      <Button x:Name="FullScreenButton" Grid.Column="2" Classes="main-action secondary" Width="36" MinHeight="36"
               Height="{Binding #BackButton.Bounds.Height}" Padding="0" VerticalAlignment="Center" HorizontalContentAlignment="Center"
               VerticalContentAlignment="Center" Click="OnFullScreen" IsVisible="False">
         <Path x:Name="FullScreenIconPath" Width="16" Height="16" Stretch="None" StrokeThickness="1.5"
               StrokeLineCap="Round" StrokeJoin="Round" Stroke="{DynamicResource TextBrush}" />
       </Button>
+      <!-- #537, #560: a keyboard shortcut hint beside the button it is about, else centred at the top, in space nothing else uses (HintPlacer). -->
+      <Canvas x:Name="HintLayer" Grid.ColumnSpan="3" IsHitTestVisible="False">
+        <local:ShimmerText x:Name="HintLine" Classes="caption muted" IsVisible="False" />
+      </Canvas>
     </Grid>
 
-    <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+    <!-- #666: AI monitoring's summary of the tabs under the header (MainWindow binds it to the MainViewModel); hidden while off. -->
+    <local:MonitorSummaryView x:Name="MonitorLine" Grid.Row="1" Margin="0,-6,0,14" />
+
+    <ScrollViewer Grid.Row="2" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
       <StackPanel Spacing="14" Margin="0,0,0,4">
+        <!-- #563: what the account used today, before the filters (they do not apply): a bar per quota window with a reading today
+             (percentage points since local midnight, TodayUsage as on the usage detail view, #562) and the tokens measured today. -->
+        <Border x:Name="TodaySection" Classes="callout detail-card" IsVisible="{Binding ShowToday}">
+          <StackPanel Spacing="8" Grid.IsSharedSizeScope="True">
+            <TextBlock Classes="sectionhead" Text="{local:T usage.today.title}" />
+            <TextBlock Classes="muted caption" Text="{Binding TodaySince}" TextWrapping="Wrap" />
+            <ItemsControl ItemsSource="{Binding TodayRows}" IsVisible="{Binding HasTodayRows}" AutomationProperties.Name="{local:T usage.today.title}">
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate><StackPanel Spacing="7" /></ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="local:UsageTodayRow">
+                  <Grid AutomationProperties.Name="{Binding Name}">
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="Auto" SharedSizeGroup="TodayLabel" />
+                      <ColumnDefinition Width="*" MinWidth="72" />
+                      <ColumnDefinition Width="Auto" SharedSizeGroup="TodayValue" />
+                      <ColumnDefinition Width="Auto" SharedSizeGroup="TodayNote" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Classes="caption" Text="{Binding Label}" VerticalAlignment="Center" Margin="0,0,12,0" />
+                    <ProgressBar Grid.Column="1" Classes="limit-meter today-bar" Classes.tokens="{Binding IsTokens}" Minimum="0" Maximum="{Binding Maximum}"
+                                 Value="{Binding Value}" VerticalAlignment="Center" IsHitTestVisible="False" />
+                    <TextBlock Grid.Column="2" Classes="caption detail-value" Text="{Binding Text}" VerticalAlignment="Center" Margin="10,0,0,0" />
+                    <TextBlock Grid.Column="3" Classes="muted caption" Text="{Binding Note}" IsVisible="{Binding HasNote}" VerticalAlignment="Center" Margin="12,0,0,0" />
+                  </Grid>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <TextBlock x:Name="TodayEmptyText" Classes="muted caption" Text="{Binding TodayEmpty}" IsVisible="{Binding HasTodayEmpty}" TextWrapping="Wrap" />
+          </StackPanel>
+        </Border>
+
+        <!-- #563: Refresh at the end of the filter row, its bottom on the dropdowns' line. -->
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
         <WrapPanel Orientation="Horizontal">
           <StackPanel Spacing="4" Margin="0,0,12,4">
             <TextBlock Classes="muted caption" Text="{local:T usage.detail.span}" />
-            <ComboBox MinWidth="112" ItemsSource="{Binding Periods}" SelectedItem="{Binding SelectedPeriod}"
+            <ComboBox x:Name="PeriodBox" MinWidth="112" ItemsSource="{Binding Periods}" SelectedItem="{Binding SelectedPeriod}"
                       AutomationProperties.Name="{local:T usage.detail.span}" />
           </StackPanel>
           <StackPanel Spacing="4" Margin="0,0,12,4" IsVisible="{Binding HasFilters}">
@@ -66,57 +113,78 @@
                       AutomationProperties.Name="{local:T stats.filter.tab}" />
           </StackPanel>
         </WrapPanel>
+        <Button x:Name="RefreshButton" Grid.Column="1" Classes="main-action secondary" Padding="12,6" VerticalAlignment="Bottom" Margin="0,0,0,4"
+                MinHeight="{Binding #PeriodBox.Bounds.Height}" VerticalContentAlignment="Center"
+                Content="{local:T stats.refresh}" Click="OnRefresh" IsVisible="{Binding HasTokenSource}" IsEnabled="{Binding CanRefresh}" />
+        </Grid>
 
         <Border Classes="callout detail-card">
           <StackPanel Spacing="8">
-            <Grid ColumnDefinitions="*,Auto">
-              <TextBlock Classes="sectionhead" Text="{local:T stats.chart.title}" VerticalAlignment="Center" />
-              <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="5" IsVisible="{Binding HasTokens}" VerticalAlignment="Center">
+            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="14">
+              <TextBlock Classes="sectionhead" Text="{local:T stats.chart.title}" VerticalAlignment="Center" TextWrapping="Wrap" />
+              <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10" IsVisible="{Binding HasTokens}" VerticalAlignment="Center">
+                <RadioButton x:Name="TokenLinesMode" GroupName="TokenChartMode" Content="{local:T stats.chart.lines}" IsChecked="True" />
+                <RadioButton x:Name="TokenBarsMode" GroupName="TokenChartMode" Content="{local:T stats.chart.bars}" />
+              </StackPanel>
+              <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="5" IsVisible="{Binding HasTokens}" VerticalAlignment="Center">
                 <TextBlock Classes="detail-value" FontSize="20" Text="{Binding Total}" VerticalAlignment="Center" />
                 <TextBlock Classes="body-small muted" Text="{local:T stats.tokens.unit}" VerticalAlignment="Center" />
               </StackPanel>
             </Grid>
+            <TextBlock Classes="muted caption" Text="{local:T stats.chart.scope}" TextWrapping="Wrap" />
             <StackPanel Orientation="Horizontal" Spacing="10" IsVisible="{Binding IsLoading}">
-              <ProgressBar IsIndeterminate="True" Width="72" MinWidth="0" Height="4" MinHeight="4" VerticalAlignment="Center" />
+              <!-- #630: indeterminate only while the page shows; a hidden page that still loads must not keep the window drawing. -->
+              <ProgressBar x:Name="LoadingBar" Width="72" MinWidth="0" Height="4" MinHeight="4" VerticalAlignment="Center">
+                <ProgressBar.IsIndeterminate>
+                  <MultiBinding Converter="{x:Static BoolConverters.And}">
+                    <Binding Path="IsLoading" />
+                    <Binding Path="IsVisible" RelativeSource="{RelativeSource AncestorType=local:AccountStatisticsView}" />
+                  </MultiBinding>
+                </ProgressBar.IsIndeterminate>
+              </ProgressBar>
               <TextBlock Classes="caption muted" Text="{local:T stats.loading}" AutomationProperties.LiveSetting="Polite" />
             </StackPanel>
-            <TextBlock Classes="body-small muted" Text="{Binding DataNote}" IsVisible="{Binding HasDataNote}" TextWrapping="Wrap" />
             <TextBlock Classes="body-small muted" Text="{Binding Empty}" IsVisible="{Binding HasEmpty}" TextWrapping="Wrap" />
             <StackPanel IsVisible="{Binding HasTokens}" Spacing="4">
               <local:TokenHistogram x:Name="Histogram" Height="164" Bars="{Binding Bars}" Focusable="True"
+                                    ShowLines="{Binding #TokenLinesMode.IsChecked, TargetNullValue=False}"
                                     AutomationProperties.Name="{local:T stats.chart.title}" AutomationProperties.HelpText="{Binding #Histogram.Selection}" />
               <TextBlock Classes="muted caption" Text="{Binding #Histogram.Selection}" Margin="4,0,0,0" AutomationProperties.LiveSetting="Polite" />
             </StackPanel>
             <TextBlock Classes="body-small detail-value" Text="{Binding Insight}" IsVisible="{Binding HasInsight}" TextWrapping="Wrap" Margin="4,0,0,0" />
+            <!-- #563: notes about the source under the chart, as on the usage detail view (#562). -->
+            <TextBlock Classes="muted caption" Text="{Binding DataNote}" IsVisible="{Binding HasDataNote}" TextWrapping="Wrap" />
+          </StackPanel>
+        </Border>
+
+        <Border x:Name="AccountQuotaSection" Classes="callout detail-card">
+          <StackPanel Spacing="8">
+            <TextBlock Classes="sectionhead" Text="{local:T stats.quota.title}" />
+            <TextBlock Classes="muted caption" Text="{local:T stats.quota.hint}" TextWrapping="Wrap" />
+            <TextBlock Classes="muted caption" Text="{local:T stats.quota.filters}" IsVisible="{Binding HasFilters}" TextWrapping="Wrap" />
+            <local:QuotaHistoryChart Data="{Binding Quota}" IsVisible="{Binding HasQuota}" />
+            <TextBlock x:Name="AccountQuotaEmpty" Classes="muted caption" Text="{local:T stats.quota.empty}" IsVisible="{Binding !HasQuota}" TextWrapping="Wrap" />
           </StackPanel>
         </Border>
 
         <Grid ColumnDefinitions="*,*" ColumnSpacing="14" IsVisible="{Binding HasTokens}">
           <Border Classes="callout detail-card">
-            <StackPanel Spacing="9">
+            <StackPanel Spacing="9" Grid.IsSharedSizeScope="True">
               <TextBlock Classes="sectionhead" Text="{local:T stats.models.title}" />
+              <TextBlock Classes="muted caption" Text="{local:T stats.models.hint}" TextWrapping="Wrap" />
               <ItemsControl ItemsSource="{Binding ModelBreakdown}" ItemTemplate="{StaticResource BreakdownRow}" ItemsPanel="{StaticResource BreakdownPanel}" />
             </StackPanel>
           </Border>
           <Border Grid.Column="1" Classes="callout detail-card">
-            <StackPanel Spacing="9">
+            <StackPanel Spacing="9" Grid.IsSharedSizeScope="True">
               <TextBlock Classes="sectionhead" Text="{local:T stats.tabs.title}" />
-              <ItemsControl ItemsSource="{Binding TabBreakdown}" ItemTemplate="{StaticResource BreakdownRow}" ItemsPanel="{StaticResource BreakdownPanel}" />
               <TextBlock Classes="muted caption" Text="{local:T stats.tabs.hint}" TextWrapping="Wrap" />
+              <ItemsControl ItemsSource="{Binding TabBreakdown}" ItemTemplate="{StaticResource BreakdownRow}" ItemsPanel="{StaticResource BreakdownPanel}" />
             </StackPanel>
           </Border>
         </Grid>
         <TextBlock Classes="muted caption" Text="{local:T stats.source.hint}" IsVisible="{Binding HasTokenSource}" TextWrapping="Wrap" />
 
-        <CheckBox Content="{local:T stats.quota.toggle}" IsChecked="{Binding ShowQuota}" />
-        <Border Classes="callout detail-card" IsVisible="{Binding ShowQuota}">
-          <StackPanel Spacing="8">
-            <TextBlock Classes="sectionhead" Text="{local:T stats.quota.title}" />
-            <TextBlock Classes="muted caption" Text="{local:T stats.quota.hint}" TextWrapping="Wrap" />
-            <local:UsageChart Height="210" ShowHover="True" Data="{Binding Quota}" IsVisible="{Binding HasQuota}" AutomationProperties.Name="{local:T stats.quota.title}" />
-            <TextBlock Classes="muted caption" Text="{local:T usage.pending}" IsVisible="{Binding QuotaPending}" TextWrapping="Wrap" />
-          </StackPanel>
-        </Border>
       </StackPanel>
     </ScrollViewer>
   </Grid>

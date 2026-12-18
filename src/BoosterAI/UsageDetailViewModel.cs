@@ -9,7 +9,7 @@ public sealed record UsageSpanChoice(TimeSpan? Span, string Label, string Name);
 /// The full-window detail view of one tab: separate resource and token modes, with the selected agent, account and model,
 /// the applicable reported plan windows, and the account's usage history from
 /// the same persistent <see cref="UsageHistory"/> as the status popup (#349), over a chosen or fitted range, with tab start lines
-/// and the burn rate against the account's normal. It follows the tab: a new reading or another agent, account or model updates it.
+/// and the burn rate against the account's normal, and what was used today (#562, <see cref="TodayUsage"/>). It follows the tab: a new reading or another agent, account or model updates it.
 /// The popup's actions (↻ after an error, "Använd reset" #293) come from the tab itself (<see cref="Tab"/>).
 /// </summary>
 public sealed partial class UsageDetailViewModel : Observable, IDisposable
@@ -26,17 +26,25 @@ public sealed partial class UsageDetailViewModel : Observable, IDisposable
         Spans =
         [
             new(null, Loc.Get("usage.detail.span.auto"), Loc.Get("usage.detail.span.auto.name")),
-            .. new[] { 6, 24, 72, 168, 336 }.Select(h =>
+            .. ChartSpans.UsageHours.Where(h => h > 0).Select(h =>
             {
                 var span = TimeSpan.FromHours(h);
                 var label = h < 24 ? Loc.Format("usage.detail.span.hours", h) : Loc.FormatCount("usage.detail.span.days", h / 24);
                 return new UsageSpanChoice(span, label, UsageChartModel.SpanText(span));
             }),
         ];
-        _span = Spans[0];
+        // #658: the period and the resource range last chosen in any tab.
+        var hours = owner.UsageChartHours;
+        _span = Spans.First(span => (span.Span?.TotalHours ?? 0) == hours);
+        var minutes = owner.ResourceHistoryMinutes;
+        _resourceSpan = ResourceSpans.First(span => span.Span!.Value.TotalMinutes == minutes);
         Tab.PropertyChanged += OnTabChanged;
         ShowResourceHistory = showResourceHistory;
-        if (!ShowResourceHistory) CreateTokens();
+        if (!ShowResourceHistory)
+        {
+            CreateTokens();
+            RefreshToday();
+        }
         if (ShowResourceHistory)
         {
             RefreshResourceHistory(DateTime.UtcNow);
@@ -55,6 +63,7 @@ public sealed partial class UsageDetailViewModel : Observable, IDisposable
         {
             if (value is null || !Set(ref _span, value)) return;
             RaiseChart();
+            if (!_sample) _owner.RememberUsageChartHours((int)(value.Span?.TotalHours ?? 0));
         }
     }
 
@@ -110,6 +119,7 @@ public sealed partial class UsageDetailViewModel : Observable, IDisposable
         if (e.PropertyName is nameof(TabViewModel.CanPeekUseReset)) Raise(nameof(CanUseReset));
         switch (e.PropertyName)
         {
+            case nameof(TabViewModel.IsBoosted) when ShowResourceHistory: RefreshResourceHistory(DateTime.UtcNow); break;
             case nameof(TabViewModel.Name): Raise(nameof(Title)); break;
             case nameof(TabViewModel.Llm) or nameof(TabViewModel.AccountLabel) or nameof(TabViewModel.Model):
                 foreach (var n in new[] { nameof(AgentText), nameof(AccountText), nameof(ModelText), nameof(ReportsLimits), nameof(HasNoLimitsNote) }) Raise(n);
@@ -117,10 +127,11 @@ public sealed partial class UsageDetailViewModel : Observable, IDisposable
                 Raise(nameof(ShowUsageChart));
                 RaiseLimits();
                 RaiseChart();
+                RefreshToday();
                 break;
             // The tab raises these on every new reading of the account's limits and history.
             case nameof(TabViewModel.PeekLimitRows) or nameof(TabViewModel.HasPeekResets): RaiseLimits(); break;
-            case nameof(TabViewModel.PeekUsage): RaiseChart(); break;
+            case nameof(TabViewModel.PeekUsage): RaiseChart(); RefreshToday(); break;
         }
     }
 
@@ -139,5 +150,6 @@ public sealed partial class UsageDetailViewModel : Observable, IDisposable
         Tab.PropertyChanged -= OnTabChanged;
         Tab.PropertyChanged -= OnResourcesChanged;
         _owner.ResourceHistoryTick -= RefreshResourceHistory;
+        StopToday();
     }
 }

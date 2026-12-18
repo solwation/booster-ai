@@ -151,7 +151,7 @@ public sealed class HandoffTests : IDisposable
     [LinuxFact]
     public void ClaudeDigestHoldsPromptsRepliesStatusAndGitWithoutSecrets()
     {
-        if (OperatingSystem.IsWindows()) return; // the digest runs in the tab's Linux
+        if (!OperatingSystem.IsLinux()) return; // the digest runs in the tab's Linux
         var project = Project();
         var old = ClaudeTranscript(project, "older", -3000);
         File.SetLastWriteTimeUtc(old, DateTime.UtcNow.AddDays(-2));
@@ -187,9 +187,33 @@ public sealed class HandoffTests : IDisposable
     }
 
     [LinuxFact]
+    public void ClaudeDigestLeavesOutCancelledAndExpiredQuestionsButKeepsLiveOnes()
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        var project = Project();
+        ClaudeTranscript(project, "current", -8);
+        var events = Path.Combine(_root, "tab1.events");
+        var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        Events(events,
+            new { v = 1, at = Since + 1000, kind = "question", id = "cancelled", text = "Withdrawn question?", options = new[] { "a" } },
+            new { v = 1, at = Since + 1500, kind = "question-cancelled", id = "cancelled", question_at = Since + 1000 },
+            new { v = 1, at = Since + 2000, kind = "question", id = "stale", text = "Stale cancel target?", options = new[] { "a" } },
+            new { v = 1, at = Since + 2500, kind = "question-cancelled", id = "stale", question_at = Since + 1 },
+            new { v = 1, at = Since + 3000, kind = "question", id = "expired", text = "Expired question?", options = new[] { "a" }, expires_at = now - 1000 },
+            new { v = 1, at = Since + 4000, kind = "question", id = "future", text = "Future question?", options = new[] { "a" }, expires_at = now + 600000 });
+        var (code, text) = Digest("claude", project, events);
+        Assert.Equal(0, code);
+        Assert.NotNull(text);
+        Assert.DoesNotContain("Withdrawn question?", text);
+        Assert.DoesNotContain("Expired question?", text);
+        Assert.Contains("Open question: Stale cancel target?", text);
+        Assert.Contains("Open question: Future question?", text);
+    }
+
+    [LinuxFact]
     public void ClaudeDigestPrefersTheTranscriptItsHookRecorded()
     {
-        if (OperatingSystem.IsWindows()) return;
+        if (!OperatingSystem.IsLinux()) return;
         var project = Project();
         ClaudeTranscript(project, "cleared", -9);
         var mine = ClaudeTranscript(project, "mine", -8);
@@ -207,7 +231,7 @@ public sealed class HandoffTests : IDisposable
     [LinuxFact]
     public void TheSessionStartHookRecordsTheTranscriptPath()
     {
-        if (OperatingSystem.IsWindows()) return;
+        if (!OperatingSystem.IsLinux()) return;
         var log = Path.Combine(_root, "tab1.log");
         var settings = JsonDocument.Parse(TabSession.HooksJson(log));
         var command = settings.RootElement.GetProperty("hooks").GetProperty("SessionStart")[0].GetProperty("hooks")[0].GetProperty("command").GetString()!;
@@ -222,7 +246,7 @@ public sealed class HandoffTests : IDisposable
     [LinuxFact]
     public void CodexDigestMatchesTheRolloutOfTheTabsDirectory()
     {
-        if (OperatingSystem.IsWindows()) return;
+        if (!OperatingSystem.IsLinux()) return;
         var project = Project();
         var day = DateTime.Now.ToString("yyyy/MM/dd");
         CodexRollout(project, day, "mine", "atlas");
@@ -242,7 +266,7 @@ public sealed class HandoffTests : IDisposable
     [LinuxFact]
     public void TheDigestStaysUnderItsSizeLimitAndKeepsTheLatestTurns()
     {
-        if (OperatingSystem.IsWindows()) return;
+        if (!OperatingSystem.IsLinux()) return;
         var project = Project();
         var folder = Path.Combine(Home, ".claude", "projects", System.Text.RegularExpressions.Regex.Replace(project, "[^A-Za-z0-9]", "-"));
         Directory.CreateDirectory(folder);
@@ -266,7 +290,7 @@ public sealed class HandoffTests : IDisposable
     [LinuxFact]
     public void NoTranscriptWritesNothingAndOtherAgentsGetStatusAndGit()
     {
-        if (OperatingSystem.IsWindows()) return;
+        if (!OperatingSystem.IsLinux()) return;
         var project = Project();
         var events = Path.Combine(_root, "tab1.events");
         Events(events, new { v = 1, at = Since + 1000, kind = "status", state = "done", text = "Pushed the fix" });
@@ -300,7 +324,7 @@ public sealed class HandoffTests : IDisposable
     [LinuxFact]
     public void TheRestartSendsTheHandoverPromptOnlyWhenTheDigestCame()
     {
-        if (OperatingSystem.IsWindows()) return;
+        if (!OperatingSystem.IsLinux()) return;
         var project = Project();
         var session = new TabSession(Path.Combine(_root, "sessions"), DateTime.Now);
         var track = session.NewTrack()!;
@@ -555,7 +579,7 @@ public sealed class HandoffTests : IDisposable
     [LinuxFact]
     public void DigestDocumentIncludesSwitchAgentModelAndQuotaEstimate()
     {
-        if (OperatingSystem.IsWindows()) return;
+        if (!OperatingSystem.IsLinux()) return;
         var project = Project();
         ClaudeTranscript(project, "quota-switch", -8);
         var events = Path.Combine(_root, "tab-q.events");

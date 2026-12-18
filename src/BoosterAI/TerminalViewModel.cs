@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Diagnostics;
 
 namespace BoosterAI;
@@ -135,6 +136,9 @@ public sealed class TerminalViewModel : Observable, IDisposable
         return model;
     }
 
+    /// <summary>The user has typed in this shell, so stepping past it keeps it (#543).</summary>
+    internal bool ShellUsed { get; private set; }
+
     public TabViewModel? Tab { get; }
     public TerminalEmulator Emulator { get; }
 
@@ -143,11 +147,11 @@ public sealed class TerminalViewModel : Observable, IDisposable
 
     /// <summary>The agent's name beside its icon in the header (#392); the same word as the main window's Agent list.</summary>
     public string AgentName => AgentText;
-    /// <summary>The tab's model as the main window's Modell column holds it (the "standard" choice included); empty without a model choice (#392).</summary>
-    public string ModelText => ModelOf(Tab?.Llm, Tab?.Model);
+    /// <summary>The tab's model (and non-standard effort, #594) as the main window holds it; empty without a model choice (#392).</summary>
+    public string ModelText => ModelOf(Tab?.Llm, Tab?.Model, Tab?.Effort);
     public bool HasModel => ModelText.Length > 0;
-    /// <summary>"claude · opus", or just "claude" without a model: no dangling separator (#392).</summary>
-    public string AgentModelText => AgentModel(Tab?.Llm, Tab?.Model, AccountText);
+    /// <summary>"claude · opus" or "claude · opus · high", or just "claude" without a model: no dangling separator (#392, #594).</summary>
+    public string AgentModelText => AgentModel(Tab?.Llm, Tab?.Model, AccountText, Tab?.Effort);
 
     /// <summary>
     /// The tab's account beside the agent (#397), the label of the main window's Agent box (<see cref="AgentChoice.AccountName"/>, shown when the
@@ -157,21 +161,29 @@ public sealed class TerminalViewModel : Observable, IDisposable
     public bool HasAccountText => AccountText.Length > 0;
     public string? AccountTip => Tab?.SelectedAgentChoice is { ShowAccount: true } choice ? choice.Tip : null;
 
-    /// <summary>The model to show: none for a shell tab (the Modell box is disabled there) or a blank model.</summary>
-    internal static string ModelOf(string? llm, string? model) =>
-        llm is null || llm == Catalog.ShellOnly || string.IsNullOrWhiteSpace(model) ? "" : model.Trim();
+    /// <summary>The model (and non-standard effort, #594) to show: none for a shell tab or a blank model.</summary>
+    internal static string ModelOf(string? llm, string? model, string? effort = null)
+    {
+        if (llm is null || llm == Catalog.ShellOnly || string.IsNullOrWhiteSpace(model)) return "";
+        var text = model.Trim();
+        var eff = Catalog.DisplayEffort(llm, effort);
+        return eff.Length > 0 ? text + " · " + eff : text;
+    }
 
-    /// <summary>The agent's name, then " · " and the model when there is one (the separator of the switch text, "codex · gpt-6.2-sol").</summary>
-    internal static string AgentModel(string? llm, string? model, string? account = null)
+    /// <summary>The agent's name, then " · " and the model (and non-standard effort) when there is one.</summary>
+    internal static string AgentModel(string? llm, string? model, string? account = null, string? effort = null)
     {
         if (llm is null) return "";
         var agent = string.IsNullOrEmpty(account) ? Loc.Display("llm", llm) : Loc.Format("agent.account.name", Loc.Display("llm", llm), account);
-        return ModelOf(llm, model) is { Length: > 0 } m ? agent + " · " + m : agent;
+        return ModelOf(llm, model, effort) is { Length: > 0 } m ? agent + " · " + m : agent;
     }
+
+    /// <summary>Raised when the tab's <see cref="TabViewModel.Track"/> changes (e.g. after a restart or start in a pane).</summary>
+    internal event Action? TrackChanged;
 
     private void OnTabChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(TabViewModel.Track)) { SyncTrack(); return; }
+        if (e.PropertyName == nameof(TabViewModel.Track)) { SyncTrack(); TrackChanged?.Invoke(); return; }
         if (e.PropertyName == nameof(TabViewModel.PendingContext)) { RefreshContext(); return; }
         if (e.PropertyName is nameof(TabViewModel.Restarting) or nameof(TabViewModel.IsStarting) or nameof(TabViewModel.IsRunning))
         {
@@ -179,7 +191,7 @@ public sealed class TerminalViewModel : Observable, IDisposable
             RefreshContext();
             return;
         }
-        if (e.PropertyName is not (nameof(TabViewModel.Llm) or nameof(TabViewModel.Model) or nameof(TabViewModel.Account) or nameof(TabViewModel.SelectedAgentChoice) or nameof(TabViewModel.AccountLabel))) return;
+        if (e.PropertyName is not (nameof(TabViewModel.Llm) or nameof(TabViewModel.Model) or nameof(TabViewModel.Effort) or nameof(TabViewModel.Account) or nameof(TabViewModel.SelectedAgentChoice) or nameof(TabViewModel.AccountLabel))) return;
         foreach (var n in new[] { nameof(AgentText), nameof(AgentName), nameof(ModelText), nameof(HasModel), nameof(AgentModelText), nameof(AccountText), nameof(HasAccountText), nameof(AccountTip) }) Raise(n);
     }
 
@@ -403,12 +415,29 @@ public sealed class TerminalViewModel : Observable, IDisposable
     /// <summary>The status message under the BoosterAI logo while the tab starts, restarts, updates or fetches its screen (#412).</summary>
     public string LoadingText =>
         _sampleLoading == "restarting" || Tab is { Restarting: true } or { RestartQueued: true } || (_graceUntil is not null && _graceRestarting)
-            ? Loc.Get(Tab is { IsUpdatingCli: true } ? "terminal.loading.updating" : "terminal.loading.restarting")
-        : _sampleLoading == "updating" || Tab is { IsUpdatingCli: true }
-            ? Loc.Get("terminal.loading.updating")
+            ? UpdatingText() ?? Loc.Get("terminal.loading.restarting")
+        : _sampleLoading == "updating" ? UpdatingText(SampleUpdateElapsed)!
+        : UpdatingText() is { } updating ? updating
         : _sampleLoading == "starting" || Tab is { IsStarting: true } || _graceUntil is not null
             ? Loc.Get("terminal.loading.starting")
         : Loc.Get("terminal.waiting");
+    /// <summary>The invented time the updating splash of a screenshot shows (--fake-terminal-view updating).</summary>
+    private static readonly TimeSpan SampleUpdateElapsed = TimeSpan.FromSeconds(67);
+
+    /// <summary>
+    /// "Updating agent … 1:07 – at most 7 min" while the tab's shell updates its CLI (#586): the time it has taken, so a slow
+    /// download is told from a hang, and the limit after which the installed version starts anyway. Null: no update runs.
+    /// </summary>
+    private string? UpdatingText(TimeSpan? sample = null) =>
+        (sample ?? Tab?.UpdateElapsed(DateTime.UtcNow)) is { } elapsed
+            ? Loc.Format("terminal.loading.updating", FormatElapsed(elapsed), (int)Math.Ceiling(TabStatus.UpdateDeadline.TotalMinutes))
+            : null;
+
+    internal static string FormatElapsed(TimeSpan elapsed) =>
+        ((int)elapsed.TotalMinutes).ToString(CultureInfo.InvariantCulture) + ":" + elapsed.Seconds.ToString("00", CultureInfo.InvariantCulture);
+
+    private string? _shownLoadingText;
+
     /// <summary>The view looked and the tab has no mirror (suppressed while starting/restarting so the error never flashes, #412).</summary>
     public bool NoMirror => _looked && !HasMirror && !IsLoading;
     private bool _looked;
@@ -491,11 +520,13 @@ public sealed class TerminalViewModel : Observable, IDisposable
         if (keys.Length == 0) return;
         if (IsShell)
         {
+            ShellUsed = true;
             if (_shellSession?.Send(keys) == true) Sent();
             return;
         }
         if (!IsLive || WritableMirror is not { } mirror) return;
-        mirror.SendText(keys);
+        // The keys are written to the tab's control file on this thread (#612: named in the responsiveness log if that is slow).
+        using (UiActivity.Enter("terminal-input")) mirror.SendText(keys);
         Sent();
     }
 
@@ -605,6 +636,12 @@ public sealed class TerminalViewModel : Observable, IDisposable
             RaiseLoadingState();
         }
         if (PasteNotice is not null && now - _noticeSince >= NoticeTime.TotalMilliseconds) ShowNotice(null);
+        // The updating splash counts its seconds (#586) without an event of its own.
+        if (IsLoading && LoadingText is var text && text != _shownLoadingText)
+        {
+            _shownLoadingText = text;
+            Raise(nameof(LoadingText));
+        }
         var version = Emulator.Version;
         var lookEvery = IsLoading || _mirror is not null && _mirrorMissingSince is not null ? FastLookInterval : LookInterval;
         if (now - _lastLook >= lookEvery.TotalMilliseconds)

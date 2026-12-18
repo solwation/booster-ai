@@ -6,7 +6,7 @@ public class LauncherTests
 {
     [Fact]
     public void ClaudeWithModelAndOrkester() => Assert.Equal(
-        "cd ~/'proj' && CLAUDE_CODE_ENABLE_AWAY_SUMMARY=0 CLAUDE_CODE_DISABLE_ADVISOR_TOOL=1 claude --model 'claude-opus-5-5' '/orkester' || true && exec bash",
+        "cd ~/'proj' && CLAUDE_CODE_ENABLE_AWAY_SUMMARY=0 CLAUDE_CODE_DISABLE_ADVISOR_TOOL=1 CLAUDE_CODE_EFFORT_LEVEL=auto claude --model 'claude-opus-5-5' '/orkester' || true && exec bash",
         Launcher.TabScript(new TabConfig { Directory = "~/proj", Llm = "claude", Model = "claude-opus-5-5", Orkester = true }));
 
     [Fact]
@@ -26,7 +26,7 @@ public class LauncherTests
     {
         Assert.DoesNotContain(';', Launcher.InstallOrkesterPrompt);
         Assert.Contains("-i '", Launcher.TabScript(new TabConfig { Llm = "agy" }, "hej"));
-        Assert.EndsWith("claude 'hej' || true && exec bash", Launcher.TabScript(new TabConfig { Llm = "claude", Orkester = true }, "hej"));
+        Assert.EndsWith("claude --model default 'hej' || true && exec bash", Launcher.TabScript(new TabConfig { Llm = "claude", Orkester = true }, "hej"));
     }
 
     private static TabConfig Once(string llm, bool orkester = true, string model = "x") =>
@@ -65,7 +65,7 @@ public class LauncherTests
     [LinuxFact]
     public void DoubleQuotesSurviveTabScriptQuoting()
     {
-        if (OperatingSystem.IsWindows()) return; // The actual scripts run in Linux/WSL.
+        if (!OperatingSystem.IsLinux()) return; // The actual scripts run in Linux/WSL.
         var psi = new ProcessStartInfo("bash")
         {
             RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
@@ -94,9 +94,9 @@ public class LauncherTests
     {
         string Script(string advisor, string llm = "claude", bool once = false, string model = "claude-sonnet-5-5") => Launcher.TabScript(
             new TabConfig { Directory = "~/proj", Llm = llm, Model = model, Advisor = advisor, Orkester = once, NonInteractive = once });
-        Assert.Equal("cd ~/'proj' && CLAUDE_CODE_ENABLE_AWAY_SUMMARY=0 CLAUDE_CODE_DISABLE_ADVISOR_TOOL=1 claude --model 'claude-sonnet-5-5' || true && exec bash", Script(Catalog.StandardModel));
-        Assert.Equal("cd ~/'proj' && CLAUDE_CODE_ENABLE_AWAY_SUMMARY=0 claude --model 'claude-sonnet-5-5' --advisor 'fable' || true && exec bash", Script("fable"));
-        Assert.Equal("cd ~/'proj' && CLAUDE_CODE_ENABLE_AWAY_SUMMARY=0 claude --model 'claude-sonnet-5-5' --advisor 'claude-fable-5-2' -p '/orkester' || true && exec bash", Script("claude-fable-5-2", once: true));
+        Assert.Equal("cd ~/'proj' && CLAUDE_CODE_ENABLE_AWAY_SUMMARY=0 CLAUDE_CODE_DISABLE_ADVISOR_TOOL=1 CLAUDE_CODE_EFFORT_LEVEL=auto claude --model 'claude-sonnet-5-5' || true && exec bash", Script(Catalog.StandardModel));
+        Assert.Equal("cd ~/'proj' && CLAUDE_CODE_ENABLE_AWAY_SUMMARY=0 CLAUDE_CODE_EFFORT_LEVEL=auto claude --model 'claude-sonnet-5-5' --advisor 'fable' || true && exec bash", Script("fable"));
+        Assert.Equal("cd ~/'proj' && CLAUDE_CODE_ENABLE_AWAY_SUMMARY=0 CLAUDE_CODE_EFFORT_LEVEL=auto claude --model 'claude-sonnet-5-5' --advisor 'claude-fable-5-2' -p '/orkester' || true && exec bash", Script("claude-fable-5-2", once: true));
         Assert.DoesNotContain("--advisor", Script("fable", "codex"));
         Assert.DoesNotContain("--advisor", Script("bad;rm -rf"));
     }
@@ -129,8 +129,36 @@ public class LauncherTests
 
     [Fact]
     public void OneShotClaudeUsesPrint() => Assert.Equal(
-        "cd ~/'proj' && CLAUDE_CODE_ENABLE_AWAY_SUMMARY=0 CLAUDE_CODE_DISABLE_ADVISOR_TOOL=1 claude --model 'x' -p '/orkester' || true && exec bash",
+        "cd ~/'proj' && CLAUDE_CODE_ENABLE_AWAY_SUMMARY=0 CLAUDE_CODE_DISABLE_ADVISOR_TOOL=1 CLAUDE_CODE_EFFORT_LEVEL=auto claude --model 'x' -p '/orkester' || true && exec bash",
         Launcher.TabScript(Once("claude")));
+
+    /// <summary>
+    /// agy -i runs its first turn before the folder it starts in joins its workspaces and works in the first --add-dir, so every
+    /// interactive agy names the tab's folder (as cd enters it) first, with the channel on or off and untracked too (#569).
+    /// </summary>
+    [Theory]
+    [InlineData("~/my proj", "~/'my proj'")]
+    [InlineData("~", "~")]
+    [InlineData("", "~")]
+    [InlineData("/srv/a \"b\" c", "'/srv/a '$'\\x22''b'$'\\x22'' c'")]
+    public void InteractiveAgyAddsTheTabFolderAsItsFirstWorkspace(string directory, string word)
+    {
+        var tab = new TabConfig { Directory = directory, Llm = "agy", Model = "x", Orkester = true };
+        Assert.Equal($"cd {word} && agy --model 'x' -i " + Launcher.Quote(StartCommands.OrkesterInstruction("")) + $" --add-dir {word} || true && exec bash",
+            Launcher.TabScript(tab));
+        Assert.Contains($"cd {word} && ", Launcher.TabScript(tab, "hej"));
+        Assert.Contains($"-i 'hej' --add-dir {word} || true", Launcher.TabScript(tab, "hej"));
+        Assert.Contains($" --add-dir {word} || {{", Launcher.TabScript(tab, null, resume: true));
+        var off = new TabTrack("/s/lib.sh", "/s", "tab1");
+        foreach (var script in new[] { Launcher.TabScript(tab, null, off), Launcher.RestartScript(tab, off, resume: false), Launcher.RestartScript(tab, off, resume: true) })
+        {
+            Assert.Contains(" --add-dir " + word.Replace("'", "'\\''"), script);
+            Assert.DoesNotContain("BS_AGY_CHANNEL", script);
+            Assert.DoesNotContain('"', script);
+        }
+        // Run once (agy -p) works in its folder already and gets no --add-dir.
+        Assert.DoesNotContain("--add-dir", Launcher.TabScript(new TabConfig { Directory = directory, Llm = "agy", Model = "x", Orkester = true, NonInteractive = true }, null, off));
+    }
 
     [Fact]
     public void OneShotAgyUsesPrintInsteadOfInteractive() => Assert.Equal(
@@ -287,7 +315,7 @@ public class LauncherTests
     [InlineData("agy", "--continue", "", null)]
     public void ContinuationArgumentsSurviveBashQuoting(string llm, string expected, string args, string? prompt)
     {
-        if (OperatingSystem.IsWindows()) return; // The actual scripts run in Linux/WSL.
+        if (!OperatingSystem.IsLinux()) return; // The actual scripts run in Linux/WSL.
         var psi = new ProcessStartInfo("bash")
         {
             RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
@@ -308,7 +336,9 @@ public class LauncherTests
             Assert.Equal(0, process.ExitCode);
             // The start command is the resumed conversation's first prompt (#319), one argument, after the model.
             var first = prompt is null ? "-i\n" + StartCommands.Text(tab) : prompt.Replace("\n", " ");
-            Assert.Equal(expected + "\n--model\nmodel's name\n" + first + "\n", output);
+            // An interactive agy adds the tab's folder as one argument (#569).
+            var after = llm == "agy" ? "--add-dir\n" + root + "\n" : "";
+            Assert.Equal(expected + "\n--model\nmodel's name\n" + first + "\n" + after, output);
         }
         finally { TestShell.StopLeftovers(root); Directory.Delete(root, true); }
     }
@@ -475,7 +505,7 @@ public class PathMappingTests
     public void WindowsTerminalTabCdsIntoTheWslForm()
     {
         var args = Launcher.WindowsTerminalArgs([new TabConfig { Directory = @"C:\Users\me\Documents\web shop", Llm = "claude" }], "Ubuntu");
-        Assert.StartsWith("cd '/mnt/c/Users/me/Documents/web shop' && CLAUDE_CODE_ENABLE_AWAY_SUMMARY=0 CLAUDE_CODE_DISABLE_ADVISOR_TOOL=1 claude", args[^5]);
+        Assert.StartsWith("cd '/mnt/c/Users/me/Documents/web shop' && CLAUDE_CODE_ENABLE_AWAY_SUMMARY=0 CLAUDE_CODE_DISABLE_ADVISOR_TOOL=1 CLAUDE_CODE_EFFORT_LEVEL=auto claude --model default", args[^5]);
     }
 
     [Fact]
@@ -503,7 +533,7 @@ public class PathMappingTests
     [LinuxFact(LinuxOnly.Behaviour)]
     public void LinuxHomeBecomesTilde()
     {
-        if (OperatingSystem.IsWindows()) return;
+        if (!OperatingSystem.IsLinux()) return;
         var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         Assert.Equal("~/proj", PathMapping.ToTabPath(home + "/proj"));
         Assert.Equal("~", PathMapping.ToTabPath(home));
@@ -517,7 +547,7 @@ public class RunOnceToggleTests
 {
     private static TabViewModel Tab(bool orkester, bool once, bool? hasOrkester)
     {
-        var vm = new MainViewModel(new AppConfig { Tabs = [new TabConfig { Llm = "claude", Orkester = orkester, NonInteractive = once }] });
+        var vm = new MainViewModel(new AppConfig { Tabs = [new TabConfig { Llm = "claude", Orkester = orkester, NonInteractive = once }] }, null, checkOrkester: false);
         var tab = vm.Tabs[0];
         tab.HasOrkester = hasOrkester;
         return tab;
@@ -742,7 +772,7 @@ kill $PID 2>/dev/null || true
     [LinuxFact(LinuxOnly.Behaviour)]
     public void LaunchFailsGracefullyWhenTerminalCannotBeStarted()
     {
-        if (OperatingSystem.IsWindows()) return;
+        if (!OperatingSystem.IsLinux()) return;
         var cfg = new AppConfig
         {
             LinuxTerminal = "nonexistent-terminal-xyz",
@@ -764,5 +794,82 @@ kill $PID 2>/dev/null || true
         Assert.Equal("", err);
         Assert.Equal([name], Assert.Single(TestTerminal.For(name)).Tabs.Select(t => t.Name));
         Assert.StartsWith(Path.GetTempPath(), TabSession.DefaultRoot);
+    }
+}
+
+/// <summary>#566: with the terminal hidden, Linux starts each tab in a windowless PTY host instead of a terminal emulator.</summary>
+public class HeadlessTabTests
+{
+    private static readonly TabConfig[] Tabs =
+    [
+        new() { Name = "Alfa", Directory = "~/alfa", Llm = Catalog.ShellOnly },
+        new() { Name = "Beta test", Directory = "~/beta", Llm = Catalog.ShellOnly },
+    ];
+    private static readonly TabTrack?[] NoTracks = [null, null];
+
+    [Theory]
+    [InlineData("ptyxis")]
+    [InlineData("gnome-terminal")]
+    [InlineData("konsole")]
+    [InlineData("xterm")]
+    public void HiddenStartsAndRestartsOpenNoTerminalButOneHostPerTab(string terminal)
+    {
+        foreach (var calls in new[]
+                 {
+                     Launcher.LinuxCommands(Tabs, terminal, null, NoTracks, 125, headless: true),
+                     Launcher.LinuxRestartCommands(Tabs, terminal, null, NoTracks, 125, headless: true),
+                 })
+        {
+            Assert.Equal(Tabs.Length, calls.Count);
+            for (var i = 0; i < Tabs.Length; i++)
+            {
+                var call = calls[i];
+                Assert.Equal("python3", call.Exe);
+                Assert.Equal(["-I", "-c"], call.Args.Take(2));
+                Assert.Equal(["bash", "-lic", Launcher.TabScript(Tabs[i], null, null)], call.Args.Skip(3));
+                Assert.Contains("pty.fork()", call.Args[2]);
+                Assert.Contains($"struct.pack(\"HHHH\", {Launcher.HeadlessRows}, {Launcher.HeadlessColumns}, 0, 0)", call.Args[2]);
+                Assert.DoesNotContain(call.Args, a => a == terminal || a.StartsWith("--", StringComparison.Ordinal));
+                Assert.False(call.SettleAfter);
+                Assert.Null(call.BusName);
+            }
+        }
+    }
+
+    [Fact]
+    public void VisibleStartsStillOpenTheTerminal()
+    {
+        var call = Launcher.LinuxCommands(Tabs, "ptyxis", null, NoTracks, 0)[0];
+        Assert.Equal("ptyxis", call.Exe);
+        Assert.Contains("--new-window", call.Args);
+    }
+
+    /// <summary>The real host: the tab's shell gets a terminal of the default size on its standard input, and the host ends with it (Linux and macOS, #635).</summary>
+    [BoosterAI.Tests.UnixFact]
+    public void TheHostGivesTheShellATerminalOfItsOwnAndEndsWithIt()
+    {
+        if (OperatingSystem.IsWindows() || !Launcher.OnPath("python3")) return;
+        var dir = Path.Combine(Path.GetTempPath(), "bs-headless-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        var output = Path.Combine(dir, "out");
+        var call = Launcher.HeadlessCommands([new TabConfig { Name = "t", Directory = "/tmp" }], null, [null])[0];
+        var psi = new ProcessStartInfo(call.Exe) { UseShellExecute = false };
+        foreach (var a in call.Args.Take(3)) psi.ArgumentList.Add(a);
+        // The test's own script instead of a tab script: report the terminal, then end, which must end the host.
+        foreach (var a in new[] { "bash", "-c", $"{{ stty size; [ -t 0 ] && echo tty; }} > '{output}.tmp' && mv '{output}.tmp' '{output}'" })
+            psi.ArgumentList.Add(a);
+        using var host = Process.Start(psi)!;
+        try
+        {
+            var until = DateTime.UtcNow.AddSeconds(15);
+            while (!File.Exists(output) && DateTime.UtcNow < until) Thread.Sleep(50);
+            Assert.Equal($"{Launcher.HeadlessRows} {Launcher.HeadlessColumns}\ntty\n", File.ReadAllText(output));
+            Assert.True(host.WaitForExit(10_000), "the host ends when its shell ends");
+        }
+        finally
+        {
+            if (!host.HasExited) host.Kill(entireProcessTree: true);
+            Directory.Delete(dir, true);
+        }
     }
 }

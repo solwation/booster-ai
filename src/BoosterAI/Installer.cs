@@ -268,6 +268,15 @@ public static partial class Installer
     [SupportedOSPlatform("windows")]
     public static string? Install(InstallPlan p, SetupSettings? settings, IReadOnlyList<FoundProject> projects, string? searchRoot, IProgress<string> progress)
     {
+        InstallFiles(p, settings, projects, searchRoot, progress);
+        progress.Report(Loc.Get("setup.progress.start"));
+        return StartInstalled(p);
+    }
+
+    /// <summary>The setup wizard prepares optional voice files before starting the installed copy.</summary>
+    [SupportedOSPlatform("windows")]
+    internal static string? InstallFiles(InstallPlan p, SetupSettings? settings, IReadOnlyList<FoundProject> projects, string? searchRoot, IProgress<string> progress)
+    {
         progress.Report(Loc.Get("setup.progress.legacy"));
         RemoveLegacy(p);
 
@@ -285,9 +294,7 @@ public static partial class Installer
 
         progress.Report(Loc.Get("setup.progress.config"));
         WriteConfig(p.ConfigPath, settings, projects, searchRoot);
-
-        progress.Report(Loc.Get("setup.progress.start"));
-        return StartInstalled(p);
+        return null;
     }
 
     /// <summary>Stops processes named <paramref name="name"/> whose executable lies at <paramref name="match"/>; never this process.</summary>
@@ -390,7 +397,7 @@ public static partial class Installer
 
     /// <summary>Starts the installed copy hidden with --background, as the script does.</summary>
     [SupportedOSPlatform("windows")]
-    private static string? StartInstalled(InstallPlan p)
+    internal static string? StartInstalled(InstallPlan p)
     {
         var psi = new ProcessStartInfo(p.Exe) { UseShellExecute = false, WorkingDirectory = p.InstallDir, WindowStyle = ProcessWindowStyle.Hidden };
         psi.ArgumentList.Add("--background");

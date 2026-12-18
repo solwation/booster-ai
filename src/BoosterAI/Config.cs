@@ -22,6 +22,8 @@ public sealed class TabConfig
     public bool Enabled { get; set; } = true;
     public string Llm { get; set; } = Catalog.DefaultLlm;
     public string Model { get; set; } = Catalog.StandardModel;
+    /// <summary>Reasoning/effort level for agents that support it (#594); "standard" omits the CLI flag.</summary>
+    public string Effort { get; set; } = Catalog.StandardEffort;
     /// <summary>
     /// The Claude advisor a launch passes, resolved per launch from <see cref="AppConfig.ClaudeAdvisor"/> (#303) like
     /// <see cref="CompactTokens"/>; null (Off) in config.json, where an old per-project value (#170) is only read by the one-time
@@ -59,6 +61,12 @@ public sealed class TabConfig
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public Dictionary<string, string>? ModelMemory { get; set; }
     /// <summary>
+    /// The effort level last used on this tab per agent and account (#594), keyed like <see cref="ModelMemory"/>.
+    /// Null until the tab has changed effort or switched agent/account.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Dictionary<string, string>? EffortMemory { get; set; }
+    /// <summary>
     /// The account's configuration directory, resolved per launch like <see cref="CompactTokens"/>; null for the default
     /// account. Never written to config.json (the project's copy is null), only into a launched tab's session metadata,
     /// so a recovered tab restarts with the directory it ran with.
@@ -72,6 +80,51 @@ public sealed class TabConfig
 
 public sealed class AppConfig
 {
+    // Voice capture is explicit; automatic rewriting and submission are opt-in.
+    public string VoiceInputDevice { get; set; } = "";
+    public string VoicePushToTalkKey { get; set; } = "F8";
+    /// <summary>
+    /// Explicit local Swedish speech model choice: "base", "small" or "medium" (#605). Empty means never chosen (#611):
+    /// the effective model is then resolved at runtime (installed Base for legacy installs, otherwise Small).
+    /// </summary>
+    public string VoiceSpeechModel { get; set; } = "";
+    /// <summary>
+    /// True once the user picked or approved a speech model (#611). v0.113.0 stored "small" for everyone, so the id alone
+    /// proves nothing; only this flag makes it an explicit choice.
+    /// </summary>
+    public bool VoiceSpeechModelChosen { get; set; } = false;
+    public bool VoiceKeepModelWarm { get; set; } = true;
+    /// <summary>Voice improvement (<see cref="AssistantVoice"/>) runs on its own after each recording, not only with Förbättra.</summary>
+    public bool VoiceAutoRewrite { get; set; } = false;
+    // The rewrite gets trimmed background from the recipient tab (#567).
+    public bool VoiceRewriteContext { get; set; } = true;
+    // The rewrite may ask one clarifying question at a time, at most three (#568). Off keeps one plain rewrite.
+    public bool VoiceRewriteQuestions { get; set; } = false;
+    public bool VoiceAutoSubmit { get; set; } = false;
+
+    // The AI assistant (#665): one agent, model and account (Settings → AI assistance) for the functions that use it.
+    // Before #665 they were VoiceRewriteAgent/-Model/-Account, read once by ConfigStore.Parse and dropped at the next save.
+    /// <summary>The assistant's agent: "claude" or "codex".</summary>
+    public string AssistantAgent { get; set; } = "claude";
+    public string AssistantModel { get; set; } = Catalog.StandardModel;
+    /// <summary>The assistant's account (<see cref="AgentAccount.Id"/>); empty for the agent's default account.</summary>
+    public string AssistantAccount { get; set; } = "";
+    /// <summary>The assistant's effort level (#670) for an agent that supports one; "standard" keeps each agent's own default.</summary>
+    public string AssistantEffort { get; set; } = Catalog.StandardEffort;
+    /// <summary>Röstförbättring: dictated text can be improved by the assistant in the voice popup. Off by default.</summary>
+    public bool AssistantVoice { get; set; } = false;
+    /// <summary>AI-övervakning (#666): the assistant summarizes the open tabs and flags what needs the user. Off by default.</summary>
+    public bool AssistantMonitor { get; set; } = false;
+    /// <summary>AI monitoring's summary line shows (main page, terminal view, usage views); its × turns it off.</summary>
+    public bool AssistantMonitorLine { get; set; } = true;
+    /// <summary>The interval choices of <see cref="AssistantMonitorMinutes"/>.</summary>
+    public static readonly int[] MonitorMinuteChoices = [5, 10, 15, 30, 60];
+    private int _assistantMonitorMinutes = 10;
+    /// <summary>How often AI monitoring runs while some tab works, in minutes (10 by default); other values become the default.</summary>
+    public int AssistantMonitorMinutes { get => _assistantMonitorMinutes; set => _assistantMonitorMinutes = MonitorMinuteChoices.Contains(value) ? value : 10; }
+    private int _voiceAutoSubmitSeconds = VoiceAutoSubmitDelay.DefaultSeconds;
+    public int VoiceAutoSubmitSeconds { get => _voiceAutoSubmitSeconds; set => _voiceAutoSubmitSeconds = VoiceAutoSubmitDelay.Normalize(value); }
+
     public List<AutoCompactSetting> AutoCompactSettings { get; set; } = [];
     /// <summary>Off uses CLI defaults, Auto uses known capacity, Manual uses saved per-model values.</summary>
     public string AutoCompactMode { get; set; } = AutoCompactPolicy.Off;
@@ -93,14 +146,28 @@ public sealed class AppConfig
     /// <summary>What the window does after Start: "keep" (stays open, default), "minimize" or "close", see <see cref="AfterLaunchPolicy"/>.
     /// An old config with <c>"CloseAfterLaunch": true</c> and no value here reads as "close" (<see cref="ConfigStore.Parse"/>).</summary>
     public string AfterLaunch { get; set; } = AfterLaunchPolicy.Keep;
-    /// <summary>Windows: the close button and Minimize hide the window to the tray icon, where the tabs stay watched. Needs a working tray; "close after Start" closes the app regardless.</summary>
-    public bool MinimizeToTray { get; set; } = true;
+    /// <summary>
+    /// What the user's close (X, Alt+F4) does (#657): "exit", "minimize" (to the taskbar) or "tray" (hide in the notification
+    /// area, Windows; Minimize hides there too), see <see cref="CloseButtonPolicy"/>. Empty (the default, also for an unknown
+    /// value) means the platform default, resolved when used: "minimize" on Windows, "exit" on Linux and macOS. So a config
+    /// never stores a platform's default by itself. An old config with the checkbox <c>"MinimizeToTray"</c> and no value here
+    /// reads false on Windows as "exit" and everything else as empty (<see cref="CloseButtonPolicy.Migrate"/>).
+    /// </summary>
+    public string CloseButton { get; set; } = "";
+    /// <summary>True once the one-time notification "BoosterAI körs i meddelandefältet" was shown after the window first hid in the tray (#657).</summary>
+    public bool TrayNoticeShown { get; set; }
     /// <summary>System notification when a watched tab closes, fails to start or its CLI fails.</summary>
     public bool Notifications { get; set; } = true;
     /// <summary>With <see cref="Notifications"/>: notify once per permission prompt an agent waits on (#295). On by default.</summary>
     public bool ApprovalNotifications { get; set; } = true;
+    /// <summary>With <see cref="Notifications"/>: notify when a tab went from working to idle with nothing left to do (#620). On by default.</summary>
+    public bool IdleNotifications { get; set; } = true;
     /// <summary>Short, quiet sound effects for finished/waiting and failed tabs and for low quota and quota back (#240). Independent of <see cref="Notifications"/>.</summary>
     public bool SoundEffects { get; set; } = true;
+    /// <summary>With <see cref="SoundEffects"/>: a sound when an agent asks a question through the status channel (#564). On by default.</summary>
+    public bool QuestionSound { get; set; } = true;
+    /// <summary>Volume of all sound effects in percent, 0 (silent) to 100 (#564).</summary>
+    public int SoundVolume { get; set; } = 100;
     /// <summary>Warn in the main window when a plan window (5 h or week) of an agent passes <see cref="QuotaWarnUsed"/> % used (#211, #369). On by default, like Notifications: a quiet, non-modal bar.</summary>
     public bool QuotaWarn { get; set; } = true;
     /// <summary>Legacy (#369): the remaining share (percent) under which <see cref="QuotaWarn"/> warned; still read while <see cref="QuotaWarnUsedPercent"/> is unset. Clamped to QuotaWarnings.MinPercent..MaxPercent.</summary>
@@ -124,6 +191,12 @@ public sealed class AppConfig
     /// <summary>The save-notice threshold as a used share (#369), migrated from <see cref="QuotaSaveNoticePercent"/> while unset.</summary>
     public int QuotaSaveNoticeUsed() => QuotaWarnings.NormalizeUsed(QuotaSaveNoticeUsedPercent ?? 100 - QuotaSaveNoticePercent);
     /// <summary>
+    /// Tell the running agents how much quota and context they have (#535): at start and every <see cref="AgentUsageReportMinutes"/> while
+    /// they work, through the tab status channel. On by default.
+    /// </summary>
+    public bool AgentUsageReport { get; set; } = true;
+    public int AgentUsageReportMinutes { get; set; } = UsageReports.DefaultMinutes;
+    /// <summary>
     /// Experimental (#279): when an account's quota is used up with no resets and a long wait, switch its running tabs to an equivalent
     /// model with quota left without asking, with a notification each time. Off by default; turning it on asks first.
     /// </summary>
@@ -133,6 +206,10 @@ public sealed class AppConfig
     /// default: a manual change asks, the switch question has a checkbox, an automatic switch hands over), "always" or "never".
     /// </summary>
     public string ContextHandoff { get; set; } = Handoff.Ask;
+    /// <summary>The boost on a heavy tab (#525): "off", "suggest" (the default: a question at the tab) or "auto".</summary>
+    public string Boost { get; set; } = BoostMode.Suggest;
+    /// <summary>How long a boost lasts at least, in minutes (#529); after that it goes on for as long as the tab works hard.</summary>
+    public int BoostMinutes { get; set; } = BoostPolicy.DefaultMinutes;
     /// <summary>
     /// The currency money amounts are also shown in (#294), as an approximation at the ECB reference rate: "USD" (the default) converts
     /// nothing and fetches no rate; otherwise one of <see cref="Currencies.All"/>.
@@ -193,6 +270,16 @@ public sealed class AppConfig
     /// </summary>
     public bool ShowModelGauges { get; set; } = true;
     /// <summary>
+    /// The last chosen chart ranges (#658), shared by every tab and account: the resource history in minutes, the usage chart's
+    /// period in hours (0 fitted) and the token statistics' period in days (0 today). Null until chosen; a value no chart offers
+    /// reads as the default (<see cref="ChartSpans"/>).
+    /// </summary>
+    public int? ResourceHistoryMinutes { get; set; }
+    public int? UsageChartHours { get; set; }
+    public int? StatisticsPeriodDays { get; set; }
+    /// <summary>The keyboard shortcut hints on every page (#533, #537). On by default.</summary>
+    public bool ShowShortcutHints { get; set; } = true;
+    /// <summary>
     /// Let the tabs' agents report status and questions to BoosterAI through files in the session directory (TabChannel, #246/#247).
     /// On by default; read when a tab starts or restarts. Off: nothing of the channel is created and tabs start as without it.
     /// </summary>
@@ -220,6 +307,8 @@ public sealed class AppConfig
     public DateTime? AptRefreshed { get; set; }
     public DateTime? AptLater { get; set; }
     public string? AptStatus { get; set; }
+    /// <summary>Output that explains the last failed check or update, kept across restarts (#608).</summary>
+    public string? AptDetails { get; set; }
     public int AptCount { get; set; }
 
     /// <summary>The version that ran last; a newer start moves it to <see cref="UpdatedFromVersion"/> (#245).</summary>
@@ -309,12 +398,15 @@ public static class ConfigStore
 
     /// <summary>
     /// Deserializes a config file and migrates old settings: no "AfterLaunch" but <c>"CloseAfterLaunch": true</c> means close.
+    /// No "CloseButton" but the old checkbox <c>"MinimizeToTray"</c> means exit when off on Windows and the platform default otherwise (#657).
     /// The orchestra's Off/On/Run once (#152) keeps its meaning in the start command list (#255): On is the /orkester entry
     /// and Run once stays with it; a Run once stored while the orchestra was off (ignored then) is cleared, so choosing a
     /// command later does not silently run it once. A config without <see cref="AppConfig.ClaudeAdvisor"/> gets it from the old
     /// per-project advisors once (#303, <see cref="AdvisorPolicy.Migrate"/>); per-project values are never kept after reading.
     /// The old "Hide WSL" toggle's <c>HideWsl</c> (#368) is ignored and dropped at the next save: <see cref="AppConfig.ShowWsl"/>
     /// (#393) starts off, so the windows are hidden for everyone after the upgrade, whatever the toggle was.
+    /// A config without <see cref="AppConfig.AssistantVoice"/> takes the AI assistant's agent, model and account from the voice
+    /// rewrite's old keys (#665, <see cref="MigrateVoiceRewrite"/>).
     /// </summary>
     public static AppConfig? Parse(string json)
     {
@@ -326,7 +418,23 @@ public static class ConfigStore
             && root.TryGetProperty("CloseAfterLaunch", out var old) && old.ValueKind == JsonValueKind.True)
             cfg.AfterLaunch = AfterLaunchPolicy.Close;
         cfg.AfterLaunch = AfterLaunchPolicy.Normalize(cfg.AfterLaunch);
+        // The close button setting (#657) replaces the checkbox "MinimizeToTray", which is read here and dropped at the next save.
+        if (root.ValueKind == JsonValueKind.Object && !root.TryGetProperty(nameof(AppConfig.CloseButton), out _)
+            && root.TryGetProperty("MinimizeToTray", out var tray) && tray.ValueKind is JsonValueKind.True or JsonValueKind.False)
+            cfg.CloseButton = CloseButtonPolicy.Migrate(tray.ValueKind == JsonValueKind.True, CloseButtonPolicy.TrayPlatform);
+        cfg.CloseButton = CloseButtonPolicy.Normalize(cfg.CloseButton);
+        cfg.VoiceSpeechModel = VoiceSpeechModels.NormalizeChoice(cfg.VoiceSpeechModel);
+        // v0.113.0 always wrote its default "small"; base or medium there can only come from the explicit UI (#611).
+        if (!root.TryGetProperty(nameof(AppConfig.VoiceSpeechModelChosen), out _))
+            cfg.VoiceSpeechModelChosen = cfg.VoiceSpeechModel is VoiceSpeechModels.BaseId or VoiceSpeechModels.MediumId;
+        if (cfg.VoiceSpeechModel.Length == 0) cfg.VoiceSpeechModelChosen = false;
+        if (root.ValueKind == JsonValueKind.Object && !root.TryGetProperty(nameof(AppConfig.AssistantVoice), out _))
+            MigrateVoiceRewrite(cfg, root);
+        cfg.AssistantAgent = cfg.AssistantAgent is "claude" or "codex" ? cfg.AssistantAgent : "claude";
+        if (string.IsNullOrWhiteSpace(cfg.AssistantModel)) cfg.AssistantModel = Catalog.StandardModel;
+        if (!Catalog.EffortsFor(cfg.AssistantAgent).Contains(cfg.AssistantEffort ?? "")) cfg.AssistantEffort = Catalog.StandardEffort;
         cfg.ContextHandoff = Handoff.Normalize(cfg.ContextHandoff);
+        cfg.Boost = BoostMode.Normalize(cfg.Boost);
         if (!root.TryGetProperty(nameof(AppConfig.AutoCompactMode), out _))
             cfg.AutoCompactMode = cfg.AutoCompactSettings.Any(s => AutoCompact.Resolve(s) is not null)
                 ? AutoCompactPolicy.Manual : AutoCompactPolicy.Off;
@@ -339,11 +447,37 @@ public static class ConfigStore
         foreach (var tab in TabGroups.All(cfg.Tabs))
         {
             tab.Advisor = null;
+            if (string.IsNullOrWhiteSpace(tab.Effort)) tab.Effort = Catalog.StandardEffort;
             tab.Command = StartCommands.OneLine(tab.Command);
             tab.CommandArgs = StartCommands.OneLine(tab.CommandArgs);
             if (!StartCommands.Has(tab)) tab.NonInteractive = false;
         }
         return cfg;
+    }
+
+    /// <summary>
+    /// Moves the voice rewrite's own agent, model and account (before #665) to the AI assistant's. Röstförbättring is on for
+    /// whoever used the improvement: automatic improvement was on, or the rewrite's agent, model, account, context or questions
+    /// had been changed from their defaults. Everyone else starts with it off, like a new install. Runs only for a config
+    /// without <see cref="AppConfig.AssistantVoice"/>; the old keys are dropped at the next save.
+    /// </summary>
+    private static void MigrateVoiceRewrite(AppConfig cfg, JsonElement root)
+    {
+        static string? Text(JsonElement root, string name) =>
+            root.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
+        var agent = Text(root, "VoiceRewriteAgent");
+        var model = Text(root, "VoiceRewriteModel");
+        var account = Text(root, "VoiceRewriteAccount");
+        if (agent is "claude" or "codex") cfg.AssistantAgent = agent;
+        if (!string.IsNullOrWhiteSpace(model)) cfg.AssistantModel = model;
+        if (account is not null) cfg.AssistantAccount = account;
+        var defaults = new AppConfig();
+        cfg.AssistantVoice = cfg.VoiceAutoRewrite
+            || agent is not null && agent != defaults.AssistantAgent
+            || !string.IsNullOrWhiteSpace(model) && !string.Equals(model, defaults.AssistantModel, StringComparison.OrdinalIgnoreCase)
+            || !string.IsNullOrEmpty(account)
+            || cfg.VoiceRewriteContext != defaults.VoiceRewriteContext
+            || cfg.VoiceRewriteQuestions != defaults.VoiceRewriteQuestions;
     }
 
     /// <summary>The config as it is on disk now, or null when there is none or it cannot be read; never migrates.</summary>
@@ -389,6 +523,24 @@ public static class ConfigMerge
 
     private static readonly Setting[] Settings =
     [
+        S(c => c.VoiceInputDevice, (c, v) => c.VoiceInputDevice = v),
+        S(c => c.VoicePushToTalkKey, (c, v) => c.VoicePushToTalkKey = v),
+        S(c => c.VoiceSpeechModel, (c, v) => c.VoiceSpeechModel = v),
+        S(c => c.VoiceSpeechModelChosen, (c, v) => c.VoiceSpeechModelChosen = v),
+        S(c => c.VoiceKeepModelWarm, (c, v) => c.VoiceKeepModelWarm = v),
+        S(c => c.VoiceAutoRewrite, (c, v) => c.VoiceAutoRewrite = v),
+        S(c => c.VoiceRewriteContext, (c, v) => c.VoiceRewriteContext = v),
+        S(c => c.VoiceRewriteQuestions, (c, v) => c.VoiceRewriteQuestions = v),
+        S(c => c.VoiceAutoSubmit, (c, v) => c.VoiceAutoSubmit = v),
+        S(c => c.VoiceAutoSubmitSeconds, (c, v) => c.VoiceAutoSubmitSeconds = v),
+        S(c => c.AssistantAgent, (c, v) => c.AssistantAgent = v),
+        S(c => c.AssistantModel, (c, v) => c.AssistantModel = v),
+        S(c => c.AssistantAccount, (c, v) => c.AssistantAccount = v),
+        S(c => c.AssistantEffort, (c, v) => c.AssistantEffort = v),
+        S(c => c.AssistantVoice, (c, v) => c.AssistantVoice = v),
+        S(c => c.AssistantMonitor, (c, v) => c.AssistantMonitor = v),
+        S(c => c.AssistantMonitorLine, (c, v) => c.AssistantMonitorLine = v),
+        S(c => c.AssistantMonitorMinutes, (c, v) => c.AssistantMonitorMinutes = v),
         S(c => c.AutoCompactMode, (c, v) => c.AutoCompactMode = v),
         S(c => JsonSerializer.Serialize(c.AutoCompactSettings, ConfigJsonContext.Default.ListAutoCompactSetting),
             (c, v) => c.AutoCompactSettings = JsonSerializer.Deserialize(v, ConfigJsonContext.Default.ListAutoCompactSetting) ?? []),
@@ -403,18 +555,26 @@ public static class ConfigMerge
         S(c => c.Language, (c, v) => c.Language = v),
         S(c => c.AppTheme, (c, v) => c.AppTheme = v),
         S(c => c.AfterLaunch, (c, v) => c.AfterLaunch = v),
-        S(c => c.MinimizeToTray, (c, v) => c.MinimizeToTray = v),
+        S(c => c.CloseButton, (c, v) => c.CloseButton = v),
+        S(c => c.TrayNoticeShown, (c, v) => c.TrayNoticeShown = v),
         S(c => c.Notifications, (c, v) => c.Notifications = v),
         S(c => c.ApprovalNotifications, (c, v) => c.ApprovalNotifications = v),
+        S(c => c.IdleNotifications, (c, v) => c.IdleNotifications = v),
         S(c => c.SoundEffects, (c, v) => c.SoundEffects = v),
+        S(c => c.QuestionSound, (c, v) => c.QuestionSound = v),
+        S(c => c.SoundVolume, (c, v) => c.SoundVolume = v),
         S(c => c.QuotaWarn, (c, v) => c.QuotaWarn = v),
         S(c => c.QuotaWarnPercent, (c, v) => c.QuotaWarnPercent = v),
         S(c => c.QuotaSaveNotice, (c, v) => c.QuotaSaveNotice = v),
+        S(c => c.AgentUsageReport, (c, v) => c.AgentUsageReport = v),
+        S(c => c.AgentUsageReportMinutes, (c, v) => c.AgentUsageReportMinutes = v),
         S(c => c.QuotaSaveNoticePercent, (c, v) => c.QuotaSaveNoticePercent = v),
         S(c => c.QuotaWarnUsedPercent, (c, v) => c.QuotaWarnUsedPercent = v),
         S(c => c.QuotaSaveNoticeUsedPercent, (c, v) => c.QuotaSaveNoticeUsedPercent = v),
         S(c => c.AutoModelSwitch, (c, v) => c.AutoModelSwitch = v),
         S(c => c.ContextHandoff, (c, v) => c.ContextHandoff = v),
+        S(c => c.Boost, (c, v) => c.Boost = v),
+        S(c => c.BoostMinutes, (c, v) => c.BoostMinutes = v),
         S(c => c.Currency, (c, v) => c.Currency = v),
         S(c => c.ClaudeAdvisor, (c, v) => c.ClaudeAdvisor = v),
         S(c => c.ZoomPercent, (c, v) => c.ZoomPercent = v),
@@ -430,6 +590,10 @@ public static class ConfigMerge
         S(c => c.AutoUpdateClis, (c, v) => c.AutoUpdateClis = v),
         S(c => c.ShowTabLogo, (c, v) => c.ShowTabLogo = v),
         S(c => c.ShowModelGauges, (c, v) => c.ShowModelGauges = v),
+        S(c => c.ResourceHistoryMinutes, (c, v) => c.ResourceHistoryMinutes = v),
+        S(c => c.UsageChartHours, (c, v) => c.UsageChartHours = v),
+        S(c => c.StatisticsPeriodDays, (c, v) => c.StatisticsPeriodDays = v),
+        S(c => c.ShowShortcutHints, (c, v) => c.ShowShortcutHints = v),
         S(c => c.TabStatusChannel, (c, v) => c.TabStatusChannel = v),
         S(c => c.AutoClearIdle, (c, v) => c.AutoClearIdle = v),
         S(c => c.AutoClearMinutes, (c, v) => c.AutoClearMinutes = v),
@@ -445,6 +609,7 @@ public static class ConfigMerge
         S(c => c.AptRefreshed, (c, v) => c.AptRefreshed = v),
         S(c => c.AptLater, (c, v) => c.AptLater = v),
         S(c => c.AptStatus, (c, v) => c.AptStatus = v),
+        S(c => c.AptDetails, (c, v) => c.AptDetails = v),
         S(c => c.AptCount, (c, v) => c.AptCount = v),
 
         S(c => c.LastRunVersion, (c, v) => c.LastRunVersion = v),

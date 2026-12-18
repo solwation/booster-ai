@@ -192,16 +192,22 @@ public partial class MainWindow
     internal void SetFullScreen(bool fullScreen)
     {
         if (fullScreen == IsFullScreen) return;
-        if (fullScreen)
+        var returnMode = WindowState is WindowState.Normal or WindowState.Maximized ? WindowState : _stateBeforeFullScreen;
+        if (fullScreen) CaptureNormalPlacement();
+        _placingWindow = true;
+        try
         {
-            if (WindowState is WindowState.Normal or WindowState.Maximized)
-                _stateBeforeFullScreen = WindowState;
-            WindowState = WindowState.FullScreen;
+            WindowState = fullScreen ? WindowState.FullScreen : returnMode;
+            _stateBeforeFullScreen = returnMode;
+            if (!fullScreen && returnMode == WindowState.Normal && WindowState == WindowState.Normal && _rememberedSize is not null)
+            {
+                ApplyRememberedBounds();
+                UpdateLayout();
+            }
         }
-        else
-        {
-            WindowState = _stateBeforeFullScreen == WindowState.Maximized ? WindowState.Maximized : WindowState.Normal;
-        }
+        finally { _placingWindow = false; }
+
+        RememberVisibleMode();
         if (_terminalOpen) Dispatcher.UIThread.Post(TerminalPage.FocusTerminal);
     }
 

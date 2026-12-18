@@ -41,14 +41,30 @@ public sealed partial class UsageDetailViewModel
         if (e.PropertyName == nameof(TabViewModel.ResourceReading) && _gauges is { } gauges) TakeReading(gauges);
     }
 
-    /// <summary>The tab's latest poll: the busiest process is the only per-process figure there is (CPU); memory and GPU are the tab's tree.</summary>
+    /// <summary>The tab's latest poll. #534: the reading as it was measured, not the smoothed one that steadies the status dot. The busiest process is the only per-process figure there is (CPU); memory and GPU are the tab's tree.</summary>
     private void TakeReading(ResourceGauge[] gauges, DateTime? at = null)
     {
         var busiest = Tab.ResourceBusiest is { Busiest: { } name } b
             ? Loc.Format("usage.detail.performance.busiest", name, Math.Round(b.BusiestShare * 100)) : "";
-        gauges[0].Update(ResourceGauges.Cpu(Tab.ResourceCpuShare, Cores), busiest, at);
-        gauges[1].Update(ResourceGauges.Memory(Tab.ResourceMemoryBytes, MemoryScaleInfo), "", at);
-        gauges[2].Update(ResourceGauges.Gpu(Tab.ResourceGpuShare, Tab.ResourceGpuWholeWsl), "", at);
+        var measuredAt = at ?? Tab.ResourceReadingAt ?? DateTime.UtcNow;
+        var raw = Tab.ResourceCpuShare is not null && Tab.ResourceHistory?.Latest is { } latest && latest.At == measuredAt ? latest : (ResourceSample?)null;
+        var recent = Tab.ResourceHistory?.Recent(measuredAt, GaugeRange.Span) ?? [];
+        GaugeRange Range(Func<ResourceSample, GaugeReading> read) =>
+            GaugeRange.Of([.. recent.Select(read)], recent.Count > 0 ? recent[0].At : measuredAt, measuredAt);
+        var gpu = raw is { } r ? r.Gpu : Tab.ResourceGpuShare is { } share ? new GpuReading(share, Tab.ResourceGpuWholeWsl) : null;
+        GaugeReading Gpu(GpuReading? g) => ResourceGauges.Gpu(g?.Share, g?.WholeWsl ?? false);
+        gauges[0].Update(ResourceGauges.Cpu(raw?.CpuShare ?? Tab.ResourceCpuShare, Cores), busiest, measuredAt, Range(s => ResourceGauges.Cpu(s.CpuShare, Cores)));
+        gauges[1].Update(ResourceGauges.Memory(raw?.MemoryBytes ?? Tab.ResourceMemoryBytes, MemoryScaleInfo), "", measuredAt, Range(s => ResourceGauges.Memory(s.MemoryBytes, MemoryScaleInfo)));
+        gauges[2].Update(Gpu(gpu), "", measuredAt, Range(s => Gpu(s.Gpu)));
+        var boosts = Tab.ResourceHistory?.Boosts(measuredAt, ResourceHistory.Retention) ?? [];
+        foreach (var gauge in gauges) gauge.BoostPeriods = boosts;
+    }
+
+    private void RefreshGaugeBoosts(DateTime now)
+    {
+        if (_gauges is not { } gauges) return;
+        var boosts = Tab.ResourceHistory?.Boosts(now, ResourceHistory.Retention) ?? [];
+        foreach (var gauge in gauges) gauge.BoostPeriods = boosts;
     }
 
     /// <summary>
@@ -72,6 +88,6 @@ public sealed partial class UsageDetailViewModel
             gauges[1].Update(ResourceGauges.Memory(now[1] is { } m ? (long)(m * MemoryScaleInfo!.Bytes * (0.6 + 0.4 * i / 59.0)) : null, MemoryScaleInfo), "", at);
             gauges[2].Update(ResourceGauges.Gpu(now[2] is { } g && i >= 10 ? g * wave : null, false), "", at);
         }
-        TakeReading(gauges, end);
+        TakeReading(gauges, Tab.ResourceHistory?.Latest?.At ?? end);
     }
 }

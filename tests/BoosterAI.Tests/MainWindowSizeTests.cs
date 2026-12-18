@@ -43,6 +43,22 @@ public class MainWindowSizeTests
         });
     }
 
+    [Fact]
+    public void OlderFilesUseTheirReturnModeAndTheFullScreenFlagRoundTripsSeparately()
+    {
+        WithFile(file =>
+        {
+            File.WriteAllText(file, """{"Width":1280,"Height":740,"Maximized":true}""");
+            var maximized = MainWindowSize.Read(file);
+            Assert.Equal(new MainWindowSize(1280, 740, true), maximized);
+
+            var screen = new ScreenArea(-1920, 0, 1920, 1080, -1920, 0, 1920, 1040, 1.25);
+            var fullScreen = maximized.AtPosition(-1800, 80, screen) with { FullScreen = true };
+            fullScreen.Save(file);
+            Assert.Equal(fullScreen, MainWindowSize.Read(file));
+        });
+    }
+
     private static void WithFile(Action<string> action)
     {
         var dir = Path.Combine(Path.GetTempPath(), "booster-window-size-" + Guid.NewGuid().ToString("N"));

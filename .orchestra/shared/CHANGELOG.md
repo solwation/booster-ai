@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+## 0.18.1 — 2026-12-14
+
+- A low model quota is no longer a reason to pause: COORDINATION.md *Pause and resume
+  when model quota runs out* says to keep working while quota is usable, to pick smaller
+  work near the end, to pause only at about 3 % or confirmed exhaustion, and to schedule
+  the session's own wake-up after the reset. A conductor had stopped with 15 % left and
+  waited for the user to start it again. **Consumer hosts:** no action needed.
+
+## 0.18.0 — 2026-12-12
+
+- Record model quota warnings, confirmed pauses and verified recovery. Hosts
+  can keep soon-resuming work reserved or opt into a verified handover to a
+  session with quota (#98).
+
 ## 0.17.1 — 2026-12-08
 
 - COORDINATION.md: the conductor reconciles a parent's work label at fixed moments (closing, pausing,

@@ -6,7 +6,9 @@ internal static class AgentAliasRuntime
     public static string Script => "\n" + """
 # Permission aliases are refreshed only at an explicit CLI start/restart, never mid-turn.
 # No text from .bashrc is evaluated: only the exact reviewed cases below become alias values.
-declare -A bs_owned_aliases
+# bash 3.2 (macOS, #635) has no associative arrays: there the aliases are left as the login shell made them.
+bs_owned_ok=
+[ "${BASH_VERSINFO[0]}" -lt 4 ] || { declare -A bs_owned_aliases && bs_owned_ok=1; }
 bs_alias_known() {
   bs_alias_line= bs_alias_value=
   case "$1:$2" in
@@ -67,6 +69,7 @@ bs_alias_read() {
   [ "$starts" -le 1 ] && [ "$starts" = "$ends" ] && [ "$in_block" = 0 ]
 }
 bs_alias_capture() {
+  [ -n "$bs_owned_ok" ] || return 0
   local cli actual
   for cli in claude codex agy aider interpreter openhands
   do
@@ -76,6 +79,7 @@ bs_alias_capture() {
   done
 }
 bs_refresh_aliases() {
+  [ -n "$bs_owned_ok" ] || return 0
   local cli actual
   for cli in "$@"
   do

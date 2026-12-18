@@ -26,6 +26,20 @@ public class CodexResetsTests
     }
 
     [Fact]
+    public void ReadsExplicitUsagePermissionApartFromTheDisplayWindowsAndResetCredits()
+    {
+        var blocked = CodexResets.ParseApp(Read("""{"ordinaryUsageAllowed":false,"rateLimits":{"primary":{"usedPercent":100,"windowDurationMins":10080,"resetsAt":null},"secondary":null}}"""));
+        Assert.True(blocked.UsageBlocked);
+        Assert.Null(blocked.Resets);
+        Assert.Equal(100, blocked.QuotaLimits!.Week!.UsedPercent);
+        Assert.Null(blocked.QuotaLimits.Week.ResetsAt);
+        Assert.True(blocked.QuotaLimits.SessionAbsent);
+        var allowed = CodexResets.ParseApp(Read("""{"ordinaryUsageAllowed":true,"rateLimits":{"rateLimitReachedType":"rate_limit_reached"}}"""));
+        Assert.False(allowed.UsageBlocked);
+        Assert.Null(CodexResets.ParseApp(Read("""{"ordinaryUsageAllowed":null,"rateLimits":{}}""")).UsageBlocked);
+    }
+
+    [Fact]
     public void AnUnknownCountIsNullNeverZero()
     {
         Assert.Null(CodexResets.ParseRead(null));
@@ -71,15 +85,28 @@ public class CodexResetsTests
     /// <summary>A fake codex app-server: answers initialize and the request, logs what it got and its pid, and then waits (never exits by itself).</summary>
     private const string FakeCodex = """
 #!/usr/bin/env python3
-import json, os, sys, time
+import json, os, sys, time, subprocess
 root = os.environ['FAKE_ROOT']
+behavior = os.environ.get('FAKE_BEHAVIOR', '')
+if sys.argv[1:] == ['--help']:
+    print('Commands:\n  app-server  Run the app server' if behavior != 'unsupported' else 'Commands:\n  login  Sign in')
+    sys.exit(0)
+if behavior == 'child':
+    child = subprocess.Popen([sys.executable, '-c', 'import signal,time; signal.signal(signal.SIGTERM, signal.SIG_IGN); time.sleep(600)'], cwd=root)
+    open(os.path.join(root, 'child.pid'), 'w').write(str(child.pid))
+    time.sleep(0.1)
 open(os.path.join(root, 'codex.pid'), 'w').write(str(os.getpid()))
 log = open(os.path.join(root, 'codex.log'), 'a')
 log.write('home=' + os.environ.get('CODEX_HOME', '') + ' args=' + ' '.join(sys.argv[1:]) + '\n'); log.flush()
+if 'CODEX_ACCESS_TOKEN' in os.environ: raise RuntimeError('inherited token')
 for line in sys.stdin:
     msg = json.loads(line)
     log.write(json.dumps(msg) + '\n'); log.flush()
     if msg.get('method') == 'initialize':
+        if behavior == 'hang': time.sleep(600)
+        if behavior == 'reject':
+            print(json.dumps({'id': msg['id'], 'error': {'code': -32601, 'message': 'unsupported'}}), flush=True)
+            continue
         print(json.dumps({'id': msg['id'], 'result': {'userAgent': 'fake'}}), flush=True)
     elif msg.get('method') == 'account/rateLimits/read':
         print(json.dumps({'method': 'account/rateLimits/updated', 'params': {}}), flush=True)
@@ -89,7 +116,7 @@ for line in sys.stdin:
 time.sleep(600)
 """;
 
-    private static async Task<(string Output, string Log, int? Pid)> RunDriver(string mode, string? directory, string? key = null)
+    private static async Task<(string Output, string Log, int? Pid)> RunDriver(string mode, string? directory, string? key = null, string behavior = "")
     {
         var root = Directory.CreateTempSubdirectory("booster-resets-").FullName;
         using var process = new Process { StartInfo = new ProcessStartInfo("bash") { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false } };
@@ -100,8 +127,11 @@ time.sleep(600)
         if (OperatingSystem.IsLinux()) File.SetUnixFileMode(codex, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
         TestShell.Configure(process.StartInfo, root, bin);
         process.StartInfo.Environment["FAKE_ROOT"] = root;
+        process.StartInfo.Environment["FAKE_BEHAVIOR"] = behavior;
+        process.StartInfo.Environment["CODEX_HOME"] = "/wrong/account";
+        process.StartInfo.Environment["CODEX_ACCESS_TOKEN"] = "synthetic-token";
         process.StartInfo.ArgumentList.Add("-c");
-        process.StartInfo.ArgumentList.Add(CodexResets.Script(mode, directory, key));
+        process.StartInfo.ArgumentList.Add(CodexResets.Script(mode, directory, key).Replace("time.monotonic() + 20", "time.monotonic() + 2"));
         try
         {
             process.Start();
@@ -110,6 +140,7 @@ time.sleep(600)
             await process.WaitForExitAsync(timeout.Token);
             var log = File.Exists(Path.Combine(root, "codex.log")) ? File.ReadAllText(Path.Combine(root, "codex.log")) : "";
             int? pid = int.TryParse(File.Exists(Path.Combine(root, "codex.pid")) ? File.ReadAllText(Path.Combine(root, "codex.pid")) : "", out var p) ? p : null;
+            if (File.Exists(Path.Combine(root, "child.pid"))) AssertGone(int.Parse(File.ReadAllText(Path.Combine(root, "child.pid"))));
             return (await output, log, pid);
         }
         finally
@@ -139,6 +170,29 @@ time.sleep(600)
         Assert.Contains("/shell-home/.codex-work args=", log);
         Assert.Contains("\"excludeResetCreditDetails\": true", log);
         Assert.DoesNotContain("consume", log);
+        AssertGone(pid);
+    }
+
+    [LinuxFact]
+    public async Task AnOldCodexWithoutAppServerReceivesNoPositionalPrompt()
+    {
+        var (output, log, pid) = await RunDriver("read", null, behavior: "unsupported");
+        Assert.Null(pid);
+        Assert.Empty(log);
+        Assert.Equal(QuotaReadStatus.Unavailable, CodexResets.ParseApp(output).Status);
+    }
+
+    [LinuxTheory]
+    [InlineData("reject")]
+    [InlineData("hang")]
+    [InlineData("child")]
+    public async Task TheDriverCleansUpFailuresAndDescendantsWithoutCreatingTurns(string behavior)
+    {
+        var (output, log, pid) = await RunDriver("read", null, behavior: behavior);
+        Assert.DoesNotContain("thread/", log);
+        Assert.DoesNotContain("turn/", log);
+        Assert.DoesNotContain("consume", log);
+        if (behavior is "reject" or "hang") Assert.DoesNotContain("account/rateLimits/read", log);
         AssertGone(pid);
     }
 

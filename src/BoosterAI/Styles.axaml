@@ -1,5 +1,6 @@
 <Styles xmlns="https://github.com/avaloniaui"
-        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="using:BoosterAI">
   <!-- Shared by the start and settings windows. -->
   <Style Selector="Window">
     <Setter Property="Background" Value="{DynamicResource BackgroundBrush}" />
@@ -180,8 +181,8 @@
     <Setter Property="FontWeight" Value="Regular" />
     <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
     <Setter Property="MinHeight" Value="34" />
-    <Setter Property="Padding" Value="14,6" />
-    <Setter Property="Margin" Value="0,0,8,0" />
+    <Setter Property="Padding" Value="10,6" />
+    <Setter Property="Margin" Value="0,0,4,0" />
     <!-- #491: a SemiBold twin of the title, invisible, fixes the header's width so choosing another tab never moves its neighbours. -->
     <Setter Property="HeaderTemplate">
       <DataTemplate x:DataType="x:String">
@@ -191,6 +192,12 @@
         </Grid>
       </DataTemplate>
     </Setter>
+  </Style>
+  <!-- #665: a narrow Settings window (SettingsWindow.CompactTabsWidth) keeps all seven headers on one row. -->
+  <Style Selector="TabControl.settings-tabs.compact > TabItem">
+    <Setter Property="FontSize" Value="13" />
+    <Setter Property="Padding" Value="5,6" />
+    <Setter Property="Margin" Value="0" />
   </Style>
   <Style Selector="TabControl.settings-tabs > TabItem /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
@@ -264,8 +271,16 @@
     <Setter Property="CornerRadius" Value="{StaticResource RadiusSmall}" />
     <Setter Property="Padding" Value="8,4" />
   </Style>
-  <!-- The question panel in place in the terminal view (#386): a card under the terminal, not a popup. -->
+  <!-- The terminal dialog supplies the panel surface and question mark (#597). -->
+  <Style Selector="Border.peek-surface.embedded Border.question-mark">
+    <Setter Property="IsVisible" Value="False" />
+  </Style>
+  <Style Selector="Border.peek-surface.embedded TextBlock.peek-header">
+    <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
+  </Style>
   <Style Selector="Border.peek-surface.embedded">
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="BorderThickness" Value="0" />
     <Setter Property="Margin" Value="0" />
     <Setter Property="BoxShadow" Value="none" />
   </Style>
@@ -275,7 +290,7 @@
   </Style>
 
   <!-- #222, #286, #308: a working tab's dot sits inside an arc that turns; how hard the tab works sets its length (StatusArc) and
-       pace, a slow quarter for little CPU, a fast three quarters for a build. Keep the periods equal to DotSpin.Low/Medium/High.
+       pace, a slow quarter for little CPU, a fast three quarters for a build (DotSpin.Low/Medium/High, turned by StatusDotView).
        The spin class is off when the system has animations off: the arc then stands still and its length shows the level. -->
   <Style Selector="Path.status-spin">
     <Setter Property="IsHitTestVisible" Value="False" />
@@ -285,31 +300,11 @@
     <Setter Property="StrokeThickness" Value="2" />
     <Setter Property="StrokeLineCap" Value="Round" />
   </Style>
-  <Style Selector="Path.status-spin.spin.low">
-    <Style.Animations>
-      <Animation Duration="0:0:2.8" IterationCount="INFINITE">
-        <KeyFrame Cue="0%"><Setter Property="RotateTransform.Angle" Value="0" /></KeyFrame>
-        <KeyFrame Cue="100%"><Setter Property="RotateTransform.Angle" Value="360" /></KeyFrame>
-      </Animation>
-    </Style.Animations>
-  </Style>
-  <Style Selector="Path.status-spin.spin.medium">
-    <Style.Animations>
-      <Animation Duration="0:0:1.6" IterationCount="INFINITE">
-        <KeyFrame Cue="0%"><Setter Property="RotateTransform.Angle" Value="0" /></KeyFrame>
-        <KeyFrame Cue="100%"><Setter Property="RotateTransform.Angle" Value="360" /></KeyFrame>
-      </Animation>
-    </Style.Animations>
-  </Style>
-  <Style Selector="Path.status-spin.spin.high">
-    <Style.Animations>
-      <Animation Duration="0:0:0.8" IterationCount="INFINITE">
-        <KeyFrame Cue="0%"><Setter Property="RotateTransform.Angle" Value="0" /></KeyFrame>
-        <KeyFrame Cue="100%"><Setter Property="RotateTransform.Angle" Value="360" /></KeyFrame>
-      </Animation>
-    </Style.Animations>
-  </Style>
+  <!-- #623: the arc's turn (Path.status-spin.spin with low/medium/high), the boost's sparks and bolt (.spark) and the pulsing icon
+       (BoostIcon.pulse) are no style animations: those step every frame of Avalonia's render loop, 60 a second, and each step makes
+       the window present a whole new frame. They run on BoosterAI's shared, slower pace instead (AnimationPace), only while seen. -->
   <Style Selector="Button.status-peek">
+    <Setter Property="ClipToBounds" Value="False" />
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="BorderBrush" Value="Transparent" />
     <Setter Property="BorderThickness" Value="2" />
@@ -390,6 +385,36 @@
   <Style Selector="Button.question-badge.approval-badge:pressed /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Background" Value="{DynamicResource ApprovalFillPressedBrush}" />
   </Style>
+  <!-- AI monitoring (#666): the summary line under the tabs, in the terminal view's top row and in the usage views, and the
+       "AI" marker of a tab it flagged (the question badge's size, in the warning colours, so it never reads as "?" or "!"). -->
+  <Style Selector="Border.monitor-line">
+    <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{StaticResource RadiusLarge}" />
+    <Setter Property="Padding" Value="12,8,8,8" />
+  </Style>
+  <Style Selector="Border.monitor-line.compact"><Setter Property="Padding" Value="10,4,6,4" /><Setter Property="MinHeight" Value="32" /></Style>
+  <Style Selector="TextBlock.monitor-label">
+    <Setter Property="Foreground" Value="{DynamicResource LinkBrush}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+  <Style Selector="Button.icon.monitor-hide"><Setter Property="Width" Value="28" /><Setter Property="Height" Value="28" /></Style>
+  <Style Selector="TextBlock.monitor-error"><Setter Property="Foreground" Value="{DynamicResource DangerBrush}" /></Style>
+  <Style Selector="Button.question-badge.monitor-badge">
+    <Setter Property="Background" Value="{DynamicResource WarningSurfaceBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource WarningBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource WarningBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+  </Style>
+  <Style Selector="Button.question-badge.monitor-badge:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource WarningSurfaceBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+  </Style>
+  <Style Selector="Button.question-badge.monitor-badge:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource WarningSurfaceBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+  </Style>
   <Style Selector="Border.question-mark">
     <Setter Property="Background" Value="{DynamicResource PrimaryFillBrush}" />
     <Setter Property="CornerRadius" Value="11" />
@@ -404,8 +429,9 @@
     <Setter Property="VerticalAlignment" Value="Center" />
   </Style>
   <Style Selector="Button.question-option">
-    <Setter Property="Padding" Value="12,5" />
-    <Setter Property="MaxWidth" Value="420" />
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    <Setter Property="Padding" Value="12,9" />
   </Style>
   <!-- #394, #407: the terminal view header's agent and model (1-pane and multi-pane), a quiet dropdown button matching ComboBox.quiet
        (#317, #406): only the agent icon, optional account pill and model/agent name show at rest; the dropdown frame, background and
@@ -467,6 +493,10 @@
   <Style Selector="Button.agent-info:focus-visible /template/ Border#Background, Button.agent-info.kbd /template/ Border#Background">
     <Setter Property="BorderBrush" Value="{DynamicResource SystemAccentColor}" />
     <Setter Property="BorderThickness" Value="2" />
+  </Style>
+  <!-- #670: Settings → AI assistance shows the same agent button with its frame and chevron at rest, as a field among fields. -->
+  <Style Selector="Button.agent-info.framed /template/ Border#Background, Button.agent-info.framed Path.agent-chevron">
+    <Setter Property="Opacity" Value="1" />
   </Style>
   <!-- #419: Layout dropdown shares Button.agent-info's quiet frame/chevron behaviour with medium corner radius to match Back and ? buttons. -->
   <Style Selector="Button.agent-info.layout-btn">
@@ -567,6 +597,9 @@
   </Style>
   <!-- The active tab (#302, #320): the row whose terminal tab has the keyboard focus gets an accent tint, a thin inset
        outline and an accent bar on its left edge; hover deepens the tint. Defined before the drop markers, which win while dragging. -->
+  <Style Selector="Border.row.voice-selected">
+    <Setter Property="BoxShadow" Value="{DynamicResource ActiveRowOutline}" />
+  </Style>
   <Style Selector="Border.row.active-tab">
     <Setter Property="Background" Value="{DynamicResource ActiveRowBrush}" />
     <Setter Property="BoxShadow" Value="{DynamicResource ActiveRowOutline}" />
@@ -623,6 +656,7 @@
   <Style Selector="TextBox.inline.invalid /template/ Border#PART_BorderElement">
     <Setter Property="BorderBrush" Value="{DynamicResource DangerBrush}" />
   </Style>
+  <!-- The voice popup's text after the AI correction (#571): the muted colour of the keyboard hints. -->
   <Style Selector="TextBox.name">
     <Setter Property="FontSize" Value="16" />
     <Setter Property="FontWeight" Value="SemiBold" />
@@ -785,6 +819,14 @@
     <Setter Property="Background" Value="{DynamicResource SurfaceStrongBrush}" />
     <Setter Property="BorderBrush" Value="{DynamicResource PrimaryFillBrush}" />
   </Style>
+  <!-- #542: one resource gauge's box on the status page, inside the Performance card. -->
+  <Style Selector="Border.gauge-box">
+    <Setter Property="Background" Value="{DynamicResource BackgroundBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{StaticResource RadiusLarge}" />
+    <Setter Property="Padding" Value="14,12" />
+  </Style>
   <Style Selector="TextBlock.gauge-agent"><Setter Property="FontWeight" Value="SemiBold" /></Style>
   <Style Selector="ProgressBar.gauge-meter">
     <Setter Property="Height" Value="7" />
@@ -860,6 +902,20 @@
     <Setter Property="MinWidth" Value="0" />
     <Setter Property="CornerRadius" Value="{StaticResource RadiusSmall}" />
   </Style>
+  <!-- #562: the usage detail view's meters are wider, so a little taller than the popup's; today's bars in the today colour of the
+       start page's gauges (#474), the tokens bar in the accent colour. -->
+  <Style Selector="ProgressBar.limit-meter.peek.detail-meter">
+    <Setter Property="Height" Value="8" />
+    <Setter Property="MinHeight" Value="8" />
+  </Style>
+  <Style Selector="ProgressBar.limit-meter.today-bar">
+    <Setter Property="Height" Value="10" />
+    <Setter Property="MinHeight" Value="10" />
+    <Setter Property="MinWidth" Value="0" />
+    <Setter Property="CornerRadius" Value="{StaticResource RadiusSmall}" />
+    <Setter Property="Foreground" Value="{DynamicResource UsageTodayBrush}" />
+  </Style>
+  <Style Selector="ProgressBar.limit-meter.today-bar.tokens"><Setter Property="Foreground" Value="{DynamicResource SystemAccentColor}" /></Style>
   <Style Selector="Border.peek-limits">
     <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
     <Setter Property="BorderThickness" Value="0,1,0,1" />
@@ -969,6 +1025,53 @@
     <Setter Property="Stroke" Value="{DynamicResource TextBrush}" />
   </Style>
 
+  <!-- #616: the pane drag handle sits in the pane header, and a dragged pane's drop target is framed in the focus colour. -->
+  <Style Selector="Border.grip.pane-grip">
+    <Setter Property="Height" Value="24" />
+    <Setter Property="Width" Value="22" />
+  </Style>
+  <!-- #649: the pane handle's fill carries the tab colour (bound in TerminalPaneView), 1 px inside the focus ring so the ring stays
+       visible on any colour. On a colour the dots are white or dark by contrast (Converters.WantsLightGripDots), slightly softened at
+       rest; hover shows them fully and a faint ring, and keyboard focus keeps its link-coloured ring. -->
+  <Style Selector="Border.grip.pane-grip Border.grip-fill">
+    <Setter Property="Margin" Value="1" />
+    <Setter Property="CornerRadius" Value="{StaticResource RadiusSmall}" />
+  </Style>
+  <Style Selector="Border.grip.pane-grip.colored Path">
+    <Setter Property="Stroke" Value="{DynamicResource GripDotDarkBrush}" />
+    <Setter Property="Opacity" Value="0.8" />
+  </Style>
+  <Style Selector="Border.grip.pane-grip.colored.light-dots Path">
+    <Setter Property="Stroke" Value="{DynamicResource GripDotLightBrush}" />
+  </Style>
+  <Style Selector="Border.grip.pane-grip.colored:pointerover Path, Border.grip.pane-grip.colored:focus-visible Path">
+    <Setter Property="Opacity" Value="1" />
+  </Style>
+  <Style Selector="Border.grip.pane-grip.colored:pointerover">
+    <Setter Property="BorderBrush" Value="{DynamicResource FaintBrush}" />
+  </Style>
+  <Style Selector="Border.grip.pane-grip.colored:focus-visible">
+    <Setter Property="BorderBrush" Value="{DynamicResource LinkBrush}" />
+  </Style>
+  <Style Selector="Border.pane-drag-shade">
+    <Setter Property="Background" Value="{DynamicResource BackgroundBrush}" />
+    <Setter Property="Opacity" Value="0.6" />
+    <Setter Property="CornerRadius" Value="{StaticResource RadiusMedium}" />
+  </Style>
+  <Style Selector="Border.pane-drop-overlay">
+    <Setter Property="BorderBrush" Value="{DynamicResource LinkBrush}" />
+    <Setter Property="BorderThickness" Value="4" />
+    <Setter Property="Background" Value="{DynamicResource PaneDropBrush}" />
+    <Setter Property="CornerRadius" Value="{StaticResource RadiusMedium}" />
+  </Style>
+  <Style Selector="Border.pane-drop-label">
+    <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource LinkBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{StaticResource RadiusSmall}" />
+    <Setter Property="Padding" Value="10,5" />
+  </Style>
+
   <!-- The subtab group card (#196). Each main-list row sits in a segment; a project with subtabs and its subtabs are the
        segments of one card: the project colour as a tint and a 1 px outline (opacities per theme in App.axaml) and one
        continuous 4 px stripe. Segments butt with no margin, so the outline and stripe run unbroken. Every row is inset
@@ -1076,6 +1179,14 @@
     <Setter Property="BoxShadow" Value="{StaticResource PopupShadow}" />
     <Setter Property="Padding" Value="28,24,28,22" />
   </Style>
+  <Style Selector="Border.boost-card">
+    <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{StaticResource RadiusLarge}" />
+    <Setter Property="BoxShadow" Value="{StaticResource PopupShadow}" />
+    <Setter Property="Padding" Value="16,14" />
+  </Style>
   <!-- The live output lines up with the window's text instead of floating as a popup. -->
   <Style Selector="Border.modal-card Border.peek-surface">
     <Setter Property="Margin" Value="0" />
@@ -1172,6 +1283,10 @@
   <Style Selector="ListBox.span-picker ListBoxItem:selected /template/ ContentPresenter">
     <Setter Property="Background" Value="{DynamicResource RowHoverBrush}" />
   </Style>
+  <Style Selector="ListBox.effort-picker ListBoxItem">
+    <Setter Property="Margin" Value="0,0,6,6" />
+    <Setter Property="Padding" Value="10,5" />
+  </Style>
   <Style Selector="Border.detail-card">
     <Setter Property="BorderThickness" Value="1" />
     <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
@@ -1187,6 +1302,17 @@
   </Style>
   <Style Selector="Button.main-action">
     <Setter Property="VerticalContentAlignment" Value="Center" />
+  </Style>
+  <!-- #606: keep the terminal header's microphone+key button at the same 32 px height, horizontal padding and body-small scale as its neighbours. -->
+  <Style Selector="Button.terminal-voice">
+    <Setter Property="Height" Value="32" />
+    <Setter Property="Padding" Value="10,0" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Button.terminal-voice TextBlock">
+    <Setter Property="FontSize" Value="13" />
+    <Setter Property="LineHeight" Value="18" />
   </Style>
 
   <Style Selector="Button.secondary">
@@ -1497,8 +1623,15 @@
     <Setter Property="Foreground" Value="{DynamicResource LinkBrush}" />
     <Setter Property="FontWeight" Value="SemiBold" />
   </Style>
+  <Style Selector="Panel.pane-usage-slot">
+    <Setter Property="Grid.Column" Value="5" />
+  </Style>
   <Style Selector="Border.terminal-pane.narrow Panel.pane-usage-slot">
-    <Setter Property="IsVisible" Value="False" />
+    <Setter Property="Grid.Row" Value="1" />
+    <Setter Property="Grid.Column" Value="2" />
+    <Setter Property="Grid.ColumnSpan" Value="4" />
+    <Setter Property="HorizontalAlignment" Value="Left" />
+    <Setter Property="Margin" Value="0,6,0,2" />
   </Style>
 
   <!-- #405: terminal view keyboard shortcuts flyout (F1 / ? button): subtle keycap pills in both themes. -->
@@ -1520,5 +1653,394 @@
     <Setter Property="LineHeight" Value="16" />
     <Setter Property="FontWeight" Value="Medium" />
     <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+  </Style>
+  <!-- The voice window's voice area (#590): a card whose tone follows the state (classes neutral, question, recording, busy, done,
+       warning, error, set in VoicePromptWindow), a round microphone button, the recording timer and the level meter. Theme tokens
+       only; the tint and edge fade between tones, and nothing that moves changes the layout (render transforms and opacity). -->
+  <Style Selector="Panel.voice-card Border.voice-card-fill">
+    <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+    <Setter Property="CornerRadius" Value="{StaticResource RadiusLarge}" />
+  </Style>
+  <Style Selector="Panel.voice-card Border.voice-card-tint">
+    <Setter Property="CornerRadius" Value="{StaticResource RadiusLarge}" />
+    <Setter Property="Background" Value="{DynamicResource PrimaryFillBrush}" />
+    <Setter Property="Opacity" Value="0" />
+    <Setter Property="Transitions"><Transitions><DoubleTransition Property="Opacity" Duration="0:0:0.2" /></Transitions></Setter>
+  </Style>
+  <Style Selector="Panel.voice-card Border.voice-card-edge">
+    <Setter Property="CornerRadius" Value="{StaticResource RadiusLarge}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+  </Style>
+  <Style Selector="Panel.voice-card:not(.neutral):not(.busy) Border.voice-card-edge"><Setter Property="Opacity" Value="0.6" /></Style>
+  <Style Selector="Panel.voice-card.question Border.voice-card-tint"><Setter Property="Opacity" Value="0.08" /></Style>
+  <Style Selector="Panel.voice-card.question Border.voice-card-edge"><Setter Property="BorderBrush" Value="{DynamicResource PaneFocusBorderBrush}" /></Style>
+  <Style Selector="Panel.voice-card.busy Border.voice-card-tint"><Setter Property="Opacity" Value="0.05" /></Style>
+  <Style Selector="Panel.voice-card.recording Border.voice-card-tint, Panel.voice-card.error Border.voice-card-tint">
+    <Setter Property="Background" Value="{DynamicResource DangerBrush}" /><Setter Property="Opacity" Value="0.08" />
+  </Style>
+  <Style Selector="Panel.voice-card.recording Border.voice-card-edge, Panel.voice-card.error Border.voice-card-edge">
+    <Setter Property="BorderBrush" Value="{DynamicResource DangerBrush}" />
+  </Style>
+  <Style Selector="Panel.voice-card.done Border.voice-card-tint"><Setter Property="Background" Value="{DynamicResource SuccessBrush}" /><Setter Property="Opacity" Value="0.08" /></Style>
+  <Style Selector="Panel.voice-card.done Border.voice-card-edge"><Setter Property="BorderBrush" Value="{DynamicResource SuccessBrush}" /></Style>
+  <Style Selector="Panel.voice-card.warning Border.voice-card-tint"><Setter Property="Background" Value="{DynamicResource WarningBrush}" /><Setter Property="Opacity" Value="0.09" /></Style>
+  <Style Selector="Panel.voice-card.warning Border.voice-card-edge"><Setter Property="BorderBrush" Value="{DynamicResource WarningBrush}" /></Style>
+  <Style Selector="TextBlock.voice-heading">
+    <Setter Property="FontSize" Value="14" />
+    <Setter Property="LineHeight" Value="20" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+  </Style>
+  <Style Selector="Panel.voice-card.error TextBlock.voice-heading"><Setter Property="Foreground" Value="{DynamicResource DangerBrush}" /></Style>
+  <Style Selector="Panel.voice-card.warning TextBlock.voice-heading"><Setter Property="Foreground" Value="{DynamicResource WarningBrush}" /></Style>
+  <Style Selector="Panel.voice-card.done TextBlock.voice-heading"><Setter Property="Foreground" Value="{DynamicResource SuccessBrush}" /></Style>
+  <Style Selector="TextBlock.voice-detail"><Setter Property="Foreground" Value="{DynamicResource MutedBrush}" /></Style>
+  <Style Selector="TextBlock.voice-detail.ending"><Setter Property="Foreground" Value="{DynamicResource WarningBrush}" /></Style>
+  <Style Selector="Panel.voice-card.error TextBlock.voice-detail"><Setter Property="Foreground" Value="{DynamicResource TextBrush}" /></Style>
+  <Style Selector="TextBlock.voice-to">
+    <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
+    <Setter Property="FontWeight" Value="Regular" />
+  </Style>
+  <!-- The spoken correction's words: a quote with an accent bar, like the callouts' edge. -->
+  <Style Selector="Border.voice-quote">
+    <Setter Property="BorderThickness" Value="2,0,0,0" />
+    <Setter Property="BorderBrush" Value="{DynamicResource PaneFocusBorderBrush}" />
+    <Setter Property="Padding" Value="8,0,0,0" />
+  </Style>
+  <Style Selector="Border.voice-quote TextBlock"><Setter Property="Foreground" Value="{DynamicResource TextBrush}" /></Style>
+
+  <!-- The microphone button: a 52 px circle. Calm (accent icon on the field colour) beside text to review, filled with the
+       accent while the box is empty and voice is the next step, red with a stop square while recording. -->
+  <Style Selector="Button.voice-mic">
+    <Setter Property="Width" Value="52" />
+    <Setter Property="Height" Value="52" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="CornerRadius" Value="26" />
+    <Setter Property="HorizontalAlignment" Value="Center" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+    <Setter Property="Background" Value="{DynamicResource BackgroundBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource FieldBorderBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="FocusAdorner" Value="{x:Null}" />
+  </Style>
+  <Style Selector="Button.voice-mic:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource SurfaceStrongBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource FieldBorderBrush}" />
+  </Style>
+  <Style Selector="Button.voice-mic:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+  </Style>
+  <Style Selector="Button.voice-mic:disabled /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource BackgroundBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource DisabledBorderBrush}" />
+  </Style>
+  <Style Selector="Button.voice-mic:focus-visible /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="BorderBrush" Value="{DynamicResource PaneFocusBorderBrush}" />
+    <Setter Property="BorderThickness" Value="2" />
+  </Style>
+  <Style Selector="Button.voice-mic.prominent">
+    <Setter Property="Background" Value="{DynamicResource PrimaryFillBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource PrimaryFillBrush}" />
+  </Style>
+  <Style Selector="Button.voice-mic.prominent:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource PrimaryFillHoverBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource PrimaryFillHoverBrush}" />
+  </Style>
+  <Style Selector="Button.voice-mic.prominent:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource PrimaryFillPressedBrush}" />
+  </Style>
+  <Style Selector="Button.voice-mic.recording">
+    <Setter Property="Background" Value="{DynamicResource DangerFillBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource DangerFillBrush}" />
+  </Style>
+  <Style Selector="Button.voice-mic.recording:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource DangerFillHoverBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource DangerFillHoverBrush}" />
+  </Style>
+  <Style Selector="Button.voice-mic.recording:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource DangerFillPressedBrush}" />
+  </Style>
+  <Style Selector="Button.voice-mic.prominent:focus-visible /template/ ContentPresenter#PART_ContentPresenter, Button.voice-mic.recording:focus-visible /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="BorderBrush" Value="{DynamicResource TextBrush}" />
+  </Style>
+  <!-- The button's marks cross-fade: microphone, a short check when a result lands, the stop square and the busy arc. -->
+  <Style Selector="Button.voice-mic Path.voice-icon">
+    <Setter Property="Stretch" Value="None" />
+    <Setter Property="StrokeThickness" Value="1.5" />
+    <Setter Property="StrokeLineCap" Value="Round" />
+    <Setter Property="StrokeJoin" Value="Round" />
+    <Setter Property="Stroke" Value="{DynamicResource LinkBrush}" />
+  </Style>
+  <Style Selector="Button.voice-mic Path.voice-icon, Button.voice-mic Rectangle.voice-stop, Button.voice-mic Arc.voice-spinner">
+    <Setter Property="Opacity" Value="0" />
+    <Setter Property="Transitions"><Transitions><DoubleTransition Property="Opacity" Duration="0:0:0.15" /></Transitions></Setter>
+  </Style>
+  <Style Selector="Button.voice-mic Path.voice-icon.shown, Button.voice-mic Rectangle.voice-stop.shown, Button.voice-mic Arc.voice-spinner.shown"><Setter Property="Opacity" Value="1" /></Style>
+  <Style Selector="Button.voice-mic Path.voice-icon.done"><Setter Property="Stroke" Value="{DynamicResource SuccessBrush}" /><Setter Property="StrokeThickness" Value="1.8" /></Style>
+  <Style Selector="Button.voice-mic:disabled Path.voice-icon"><Setter Property="Stroke" Value="{DynamicResource FaintBrush}" /></Style>
+  <Style Selector="Button.voice-mic:disabled Path.voice-icon.done"><Setter Property="Stroke" Value="{DynamicResource SuccessBrush}" /></Style>
+  <!-- #640: the voice spinner turns on BoosterAI's shared animation pace (SpinnerArc), pausing when hidden or minimized. -->
+  <Style Selector="Button.voice-mic Arc.voice-spinner, Button.voice-mic:disabled Arc.voice-spinner">
+    <Setter Property="Width" Value="14" />
+    <Setter Property="Height" Value="14" />
+    <Setter Property="StartAngle" Value="-90" />
+    <Setter Property="SweepAngle" Value="270" />
+    <Setter Property="Stroke" Value="{DynamicResource LinkBrush}" />
+    <Setter Property="StrokeThickness" Value="2" />
+    <Setter Property="StrokeLineCap" Value="Round" />
+  </Style>
+  <Style Selector="Button.voice-mic.prominent Path.voice-icon"><Setter Property="Stroke" Value="White" /></Style>
+  <Style Selector="Button.voice-mic Rectangle.voice-stop"><Setter Property="Fill" Value="White" /></Style>
+  <!-- The level ring behind the stop button: scaled with the microphone level in code (render transform, no layout). -->
+  <Style Selector="Ellipse.voice-ring">
+    <Setter Property="Fill" Value="{DynamicResource DangerBrush}" />
+    <Setter Property="Opacity" Value="0.22" />
+    <Setter Property="IsHitTestVisible" Value="False" />
+    <Setter Property="Transitions"><Transitions><TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.1" /></Transitions></Setter>
+  </Style>
+  <Style Selector="Border.voice-badge">
+    <Setter Property="Width" Value="18" />
+    <Setter Property="Height" Value="18" />
+    <Setter Property="CornerRadius" Value="9" />
+    <Setter Property="Margin" Value="0,-3,-3,0" />
+    <Setter Property="HorizontalAlignment" Value="Right" />
+    <Setter Property="VerticalAlignment" Value="Top" />
+    <Setter Property="Background" Value="{DynamicResource DangerFillBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource SurfaceBrush}" />
+    <Setter Property="BorderThickness" Value="2" />
+    <Setter Property="IsHitTestVisible" Value="False" />
+  </Style>
+  <Style Selector="Border.voice-badge Path">
+    <Setter Property="Width" Value="10" />
+    <Setter Property="Height" Value="10" />
+    <Setter Property="Stretch" Value="None" />
+    <Setter Property="Stroke" Value="White" />
+    <Setter Property="StrokeThickness" Value="1.8" />
+    <Setter Property="StrokeLineCap" Value="Round" />
+    <Setter Property="HorizontalAlignment" Value="Center" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <!-- The recording time, m:ss / 2:00, as a pill with a recording dot; amber with a warning mark in the last 15 s. -->
+  <Style Selector="Border.voice-timer">
+    <Setter Property="CornerRadius" Value="10" />
+    <Setter Property="Padding" Value="8,2" />
+    <Setter Property="Background" Value="{DynamicResource SurfaceStrongBrush}" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Border.voice-timer.ending"><Setter Property="Background" Value="{DynamicResource WarningSurfaceBrush}" /></Style>
+  <Style Selector="TextBlock.voice-timer-text">
+    <Setter Property="FontFamily" Value="{StaticResource MonoFont}" />
+    <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Border.voice-timer.ending TextBlock.voice-timer-text"><Setter Property="Foreground" Value="{DynamicResource WarningBrush}" /></Style>
+  <Style Selector="Ellipse.voice-rec-dot">
+    <Setter Property="Width" Value="7" />
+    <Setter Property="Height" Value="7" />
+    <Setter Property="Fill" Value="{DynamicResource DangerDotBrush}" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Path.voice-timer-warning">
+    <Setter Property="Width" Value="16" />
+    <Setter Property="Height" Value="16" />
+    <Setter Property="Margin" Value="0,-2" />
+    <Setter Property="Stretch" Value="None" />
+    <Setter Property="Stroke" Value="{DynamicResource WarningBrush}" />
+    <Setter Property="StrokeThickness" Value="1.5" />
+    <Setter Property="StrokeLineCap" Value="Round" />
+    <Setter Property="StrokeJoin" Value="Round" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Border.voice-level-bar">
+    <Setter Property="Width" Value="3" />
+    <Setter Property="CornerRadius" Value="1.5" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="Background" Value="{DynamicResource DangerBrush}" />
+  </Style>
+  <!-- #591: the voice window's text card. The box sits borderless in a card whose edge takes the focus colour; the toolbar under
+       it holds the AI badge, the Original | AI toggle, the split Förbättra button and Börja om. -->
+  <Style Selector="Border.voice-text-card">
+    <Setter Property="Background" Value="{DynamicResource TextControlBackground}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource FieldBorderBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{StaticResource RadiusLarge}" />
+    <Setter Property="ClipToBounds" Value="True" />
+  </Style>
+  <Style Selector="Border.voice-text-card:focus-within"><Setter Property="BorderBrush" Value="{DynamicResource PaneFocusBorderBrush}" /></Style>
+  <Style Selector="Border.voice-text-flash">
+    <Setter Property="Background" Value="{DynamicResource PrimaryFillBrush}" />
+    <Setter Property="Opacity" Value="0" />
+    <Setter Property="IsHitTestVisible" Value="False" />
+    <Setter Property="Transitions"><Transitions><DoubleTransition Property="Opacity" Duration="0:0:0.7" Easing="CubicEaseOut" /></Transitions></Setter>
+  </Style>
+  <Style Selector="TextBox.voice-text">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Padding" Value="14,12" />
+  </Style>
+  <Style Selector="TextBox.voice-text /template/ Border#PART_BorderElement, TextBox.voice-text:pointerover /template/ Border#PART_BorderElement,
+                   TextBox.voice-text:focus /template/ Border#PART_BorderElement">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+  </Style>
+  <Style Selector="Border.voice-toolbar">
+    <Setter Property="BorderThickness" Value="0,1,0,0" />
+    <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+    <Setter Property="Padding" Value="12,6" />
+    <Setter Property="MinHeight" Value="46" />
+  </Style>
+  <Style Selector="StackPanel.voice-badge-ai Path">
+    <Setter Property="Width" Value="12" />
+    <Setter Property="Height" Value="12" />
+    <Setter Property="Stretch" Value="Uniform" />
+    <Setter Property="Fill" Value="{DynamicResource LinkBrush}" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="StackPanel.voice-badge-ai TextBlock">
+    <Setter Property="Foreground" Value="{DynamicResource LinkBrush}" />
+    <Setter Property="FontWeight" Value="Medium" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Path.voice-sparkle">
+    <Setter Property="Width" Value="13" />
+    <Setter Property="Height" Value="13" />
+    <Setter Property="Stretch" Value="Uniform" />
+    <Setter Property="Fill" Value="{DynamicResource LinkBrush}" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <!-- Original | AI: a segmented control of two radio buttons on the strong surface; the chosen side is raised on the field colour. -->
+  <Style Selector="Border.voice-segments">
+    <Setter Property="Background" Value="{DynamicResource SurfaceStrongBrush}" />
+    <Setter Property="CornerRadius" Value="{StaticResource RadiusMedium}" />
+    <Setter Property="Padding" Value="2" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="RadioButton.voice-segment">
+    <Setter Property="Template">
+      <ControlTemplate>
+        <Border Name="Segment" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1"
+                CornerRadius="{StaticResource RadiusSmall}" Padding="10,3">
+          <ContentPresenter Content="{TemplateBinding Content}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+        </Border>
+      </ControlTemplate>
+    </Setter>
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+    <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="FontWeight" Value="Medium" />
+    <Setter Property="Cursor" Value="Hand" />
+    <Setter Property="MinWidth" Value="0" />
+  </Style>
+  <Style Selector="RadioButton.voice-segment:pointerover"><Setter Property="Foreground" Value="{DynamicResource TextBrush}" /></Style>
+  <Style Selector="RadioButton.voice-segment:checked">
+    <Setter Property="Background" Value="{DynamicResource TextControlBackground}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+  </Style>
+  <Style Selector="RadioButton.voice-segment:focus-visible"><Setter Property="BorderBrush" Value="{DynamicResource PaneFocusBorderBrush}" /></Style>
+  <Style Selector="SplitButton.voice-tool, DropDownButton.voice-tool">
+    <Setter Property="Height" Value="32" />
+    <Setter Property="Background" Value="{DynamicResource ButtonBackground}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource ButtonBorderBrush}" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Button.icon.voice-tool"><Setter Property="VerticalAlignment" Value="Center" /></Style>
+  <!-- The AI's question: a speech bubble with an "AI" avatar at the top of the text card. -->
+  <Style Selector="Border.voice-bubble">
+    <Setter Property="Margin" Value="12,12,12,0" />
+    <Setter Property="Padding" Value="12,10" />
+    <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="4,8,8,8" />
+  </Style>
+  <Style Selector="Border.voice-avatar">
+    <Setter Property="Width" Value="24" />
+    <Setter Property="Height" Value="24" />
+    <Setter Property="CornerRadius" Value="12" />
+    <Setter Property="Background" Value="{DynamicResource PrimaryFillBrush}" />
+  </Style>
+  <Style Selector="Border.voice-avatar TextBlock">
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Foreground" Value="White" />
+    <Setter Property="HorizontalAlignment" Value="Center" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <!-- The receipt chip in the voice area's heading row. -->
+  <Style Selector="Border.voice-receipt">
+    <Setter Property="CornerRadius" Value="10" />
+    <Setter Property="Padding" Value="8,2" />
+    <Setter Property="Background" Value="{DynamicResource SurfaceStrongBrush}" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Border.voice-receipt Path">
+    <Setter Property="Width" Value="16" />
+    <Setter Property="Height" Value="16" />
+    <Setter Property="Margin" Value="0,-2" />
+    <Setter Property="Stretch" Value="None" />
+    <Setter Property="Stroke" Value="{DynamicResource SuccessBrush}" />
+    <Setter Property="StrokeThickness" Value="1.8" />
+    <Setter Property="StrokeLineCap" Value="Round" />
+    <Setter Property="StrokeJoin" Value="Round" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Border.voice-receipt TextBlock"><Setter Property="Foreground" Value="{DynamicResource TextBrush}" /><Setter Property="VerticalAlignment" Value="Center" /></Style>
+  <!-- #592: the voice window's footer. Muted key hints, a discreet Avbryt, and Skicka: a primary button whose countdown fills it
+       from the left (a darker accent, a render transform set every 0.1 s tick), which looks clearly inactive when it cannot send, and which turns
+       into "Skickat" with a check (accent, white text) for the receipt after sending; the voice area carries the green. -->
+  <Style Selector="TextBlock.voice-hints"><Setter Property="Foreground" Value="{DynamicResource MutedBrush}" /></Style>
+  <Style Selector="TextBlock.voice-hints.countdown"><Setter Property="Foreground" Value="{DynamicResource TextBrush}" /></Style>
+  <Style Selector="Button.voice-cancel">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+    <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
+  </Style>
+  <Style Selector="Button.voice-cancel:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource ButtonBackground}" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+    <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+  </Style>
+  <Style Selector="Button.voice-send">
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="Height" Value="34" />
+    <Setter Property="CornerRadius" Value="{StaticResource RadiusSmall}" />
+    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    <Setter Property="VerticalContentAlignment" Value="Stretch" />
+    <Setter Property="FontWeight" Value="Medium" />
+  </Style>
+  <Style Selector="Button.voice-send Border.voice-send-clip">
+    <Setter Property="CornerRadius" Value="{StaticResource RadiusSmall}" />
+    <Setter Property="ClipToBounds" Value="True" />
+  </Style>
+  <Style Selector="Button.voice-send Border.voice-send-fill">
+    <Setter Property="Background" Value="{DynamicResource PrimaryFillPressedBrush}" />
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+    <Setter Property="RenderTransformOrigin" Value="0%,50%" />
+    <Setter Property="IsHitTestVisible" Value="False" />
+  </Style>
+  <Style Selector="Button.voice-send:disabled /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource SurfaceStrongBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource SurfaceStrongBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource FaintBrush}" />
+  </Style>
+  <Style Selector="Button.voice-send.sent:disabled /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource PrimaryFillBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource PrimaryFillBrush}" />
+    <Setter Property="Foreground" Value="White" />
+  </Style>
+  <Style Selector="Button.voice-send Path.voice-send-check">
+    <Setter Property="Width" Value="16" />
+    <Setter Property="Height" Value="16" />
+    <Setter Property="Stretch" Value="None" />
+    <Setter Property="Stroke" Value="White" />
+    <Setter Property="StrokeThickness" Value="1.8" />
+    <Setter Property="StrokeLineCap" Value="Round" />
+    <Setter Property="StrokeJoin" Value="Round" />
+    <Setter Property="VerticalAlignment" Value="Center" />
   </Style>
 </Styles>

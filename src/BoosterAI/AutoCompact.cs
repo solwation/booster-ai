@@ -146,6 +146,7 @@ public static class AutoCompactModels
         { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true } };
         foreach (var arg in OperatingSystem.IsWindows() ? new[] { "-d", distro, "--exec", "bash", "-lic", probe } : new[] { "-lic", probe })
             process.StartInfo.ArgumentList.Add(arg);
+        if (!OperatingSystem.IsWindows()) MacShellPath.Apply(process.StartInfo); // the login shell's PATH on macOS (#653)
         try
         {
             process.Start();

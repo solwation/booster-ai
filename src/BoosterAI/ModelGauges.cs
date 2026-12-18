@@ -87,12 +87,13 @@ public sealed record ModelGaugeBox(string Agent, string Key, string Account, IRe
 /// in place (<see cref="Take"/>), so its tooltip and the card's focus survive the countdown. #474: the part used today (<see cref="Today"/>)
 /// is the meter's last segment in its own colour; #485: only the tooltip and accessible name spell it out, not the line under the meter.
 /// </summary>
-public sealed record ModelGaugeLine(LimitRow Row, bool Candidate, double? Today = null) : INotifyPropertyChanged
+public sealed record ModelGaugeLine(LimitRow Row, bool Candidate, double? Today = null, string ReadingTip = "") : INotifyPropertyChanged
 {
     public event PropertyChangedEventHandler? PropertyChanged;
 
     public LimitRow Row { get; private set; } = Row;
     public bool Candidate { get; private set; } = Candidate;
+    public string ReadingTip { get; private set; } = ReadingTip;
 
     /// <summary>
     /// #474: the percentage points of <see cref="Used"/> used today (since local midnight, <see cref="TodayUsage"/>), drawn as the meter's
@@ -106,6 +107,7 @@ public sealed record ModelGaugeLine(LimitRow Row, bool Candidate, double? Today 
         if (Equals(fresh)) return;
         Row = fresh.Row;
         Candidate = fresh.Candidate;
+        ReadingTip = fresh.ReadingTip;
         Today = fresh.Today;
         foreach (var name in (string[])[nameof(Row), nameof(Candidate), nameof(Today), nameof(Label), nameof(Used), nameof(PercentText), nameof(Warn),
                      nameof(Credits), nameof(Name), nameof(ResetText), nameof(HasReset), nameof(Tip), nameof(HasToday), nameof(Before), nameof(TodayText)])
@@ -113,7 +115,7 @@ public sealed record ModelGaugeLine(LimitRow Row, bool Candidate, double? Today 
     }
 
     // Value equality on the reading only; the event is no part of it.
-    public bool Equals(ModelGaugeLine? other) => other is not null && Row == other.Row && Candidate == other.Candidate && Today == other.Today;
+    public bool Equals(ModelGaugeLine? other) => other is not null && Row == other.Row && Candidate == other.Candidate && Today == other.Today && ReadingTip == other.ReadingTip;
     public override int GetHashCode() => Label.GetHashCode();
     public string Label => Row.Label;
     public double Used => Row.Used;
@@ -122,7 +124,8 @@ public sealed record ModelGaugeLine(LimitRow Row, bool Candidate, double? Today 
     public bool Credits => Row.Credits;
 
     /// <summary>The used share and, with a today share, "idag +18 %" (#474), so it is not only in the colour.</summary>
-    public string Name => Today is { } today ? Row.Name + ", " + Loc.Format("modelGauges.today", LimitPercent.Text(today)) : Row.Name;
+    public string Name => (Today is { } today ? Row.Name + ", " + Loc.Format("modelGauges.today", LimitPercent.Text(today)) : Row.Name)
+        + (ReadingTip.Length > 0 ? "\n" + ReadingTip : "");
 
     /// <summary>#474: whether the meter has a today segment.</summary>
     public bool HasToday => Today is not null;
@@ -144,7 +147,7 @@ public sealed record ModelGaugeLine(LimitRow Row, bool Candidate, double? Today 
         {
             var used = Today is null ? Row.Text : Row.Text + " " + TodayText;
             var line = Row.Label + ": " + (Row.ResetText.Length > 0 ? used + " · " + Row.ResetText : used);
-            return Credits ? line + "\n" + Loc.Get("account.limit.credits.using") : line;
+            return (Credits ? line + "\n" + Loc.Get("account.limit.credits.using") : line) + (ReadingTip.Length > 0 ? "\n" + ReadingTip : "");
         }
     }
 }
@@ -155,42 +158,7 @@ public sealed record ModelGaugeLine(LimitRow Row, bool Candidate, double? Today 
 /// </summary>
 /// <remarks><paramref name="Today"/> (#474): each quota's today share by its row's label; a quota without one has no today segment.</remarks>
 public sealed record ModelGaugeSource(string Agent, string Key, string Account, IReadOnlyList<LimitRow> Windows, IReadOnlyList<LimitRow> CreditLimits, LimitNote? Note = null,
-    IReadOnlyDictionary<string, double>? Today = null);
-
-/// <summary>
-/// The share of a quota used today (#474), for the start page's model gauges: the rise since local midnight. The level at midnight is
-/// the history's (<see cref="UsageHistory"/>, #349) latest reading of that window at or before midnight. When the window reset since that
-/// reading (its reset time passed or the level fell, as the usage chart decides, <see cref="UsageChartModel.ResetBetween"/>), everything
-/// in the window was used today. Without such a reading, or one more than <see cref="MaxBaselineAge"/> before midnight (the app was not
-/// running, so nothing says what midnight looked like), there is no today share rather than a guess.
-/// </summary>
-public static class TodayUsage
-{
-    /// <summary>The oldest reading before midnight that still counts as the level at midnight.</summary>
-    public static readonly TimeSpan MaxBaselineAge = TimeSpan.FromDays(1);
-
-    /// <summary>The local midnight that began <paramref name="now"/>'s day.</summary>
-    public static DateTimeOffset Midnight(DateTimeOffset now)
-    {
-        var day = TimeZoneInfo.ConvertTime(now, TimeZoneInfo.Local).Date;
-        return new DateTimeOffset(day, TimeZoneInfo.Local.GetUtcOffset(day));
-    }
-
-    /// <summary>
-    /// The percentage points of the window used since <paramref name="midnight"/>, at most the displayed level; null without a reading of
-    /// the window from the day before. <paramref name="used"/> and <paramref name="resetsAt"/> (Unix seconds) are the current reading.
-    /// </summary>
-    public static double? Share(IEnumerable<UsageSample>? samples, UsageKind kind, double used, long? resetsAt, DateTimeOffset now, DateTimeOffset midnight)
-    {
-        if (samples is null) return null;
-        var start = midnight.ToUnixTimeSeconds();
-        var before = samples.LastOrDefault(s => s.T <= start && s.Of(kind).Used is not null);
-        if (before is null || before.T < start - (long)MaxBaselineAge.TotalSeconds || before.Of(kind) is not ({ } then, var thenReset)) return null;
-        var shown = Math.Min(LimitPercent.Used(used), 100);
-        if (UsageChartModel.ResetBetween(then, thenReset, before.T, used, resetsAt, now.ToUnixTimeSeconds()) is not null) return shown;
-        return Math.Clamp(Math.Round(shown - Math.Min(LimitPercent.Used(then), 100), 1), 0, shown);
-    }
-}
+    IReadOnlyDictionary<string, double>? Today = null, string ReadingTip = "");
 
 /// <summary>The start page's model gauges (#431, #439): which boxes show, in what order, and which one is highlighted.</summary>
 public static class ModelGauges
@@ -211,8 +179,8 @@ public static class ModelGauges
         {
             var named = list.Count(s => s.Agent == source.Agent) > 1;
             double? Today(LimitRow r) => source.Today is { } shares && shares.TryGetValue(r.Label, out var share) ? share : null;
-            var lines = source.Windows.Where(r => r.Known && !r.Absent).Select(r => new ModelGaugeLine(r, Candidate: !r.Credits, Today(r)))
-                .Concat(source.CreditLimits.Where(r => r.Known && !r.Absent).Select(r => new ModelGaugeLine(r, Candidate: false, Today(r)))).ToList();
+            var lines = source.Windows.Where(r => r.Known && !r.Absent).Select(r => new ModelGaugeLine(r, Candidate: !r.Credits, Today(r), source.ReadingTip))
+                .Concat(source.CreditLimits.Where(r => r.Known && !r.Absent).Select(r => new ModelGaugeLine(r, Candidate: false, Today(r), source.ReadingTip))).ToList();
             if (lines.Count == 0 && source.Note is null) continue;
             var note = source.Note is { } n ? Loc.Format("roster.limit.note", n.Caption) : "";
             boxes.Add(new(source.Agent, source.Key, named ? source.Account : "", lines, note, source.Note?.Tip ?? ""));
@@ -296,15 +264,16 @@ public sealed partial class MainViewModel
             var accounts = editor?.Rows.Select(r => (r.Key, r.Name)).ToList() ?? [("", "")];
             foreach (var (key, account) in accounts)
             {
-                var limits = editor is not null ? SelectedLimits(editor, cli, key, includeFable: cli == "claude").AsOf(now) : null;
+                var limits = editor is not null ? SelectedLimits(editor, cli, key, includeFable: cli == "claude").AsOf(now) : AgentLimitsOf(cli).AsOf(now);
                 IReadOnlyList<LimitRow> windows = LimitIndicatorOf(cli, key, fableInfo: true)?.Rows
-                    ?? (limits?.Fable is { } fable ? [LimitRow.For(Loc.Get("account.limit.fable"), fable, now)] : []);
+                    ?? (limits.Fable is { } fable ? [LimitRow.For(Loc.Get("account.limit.fable"), fable, now)] : []);
                 var credits = new List<LimitRow>();
                 if (MonthlyCreditsOf(cli, key) is { } monthly)
                     credits.Add(LimitRow.For(Loc.Get("account.limit.monthly.short"), new LimitWindow(monthly.UsedPercent, monthly.ResetsAt), now));
-                if (UsageSample.CreditsShare(limits?.Credits) is { } share)
+                if (UsageSample.CreditsShare(limits.Credits) is { } share)
                     credits.Add(LimitRow.For(Loc.Get("account.limit.credits.short"), new LimitWindow(share, null), now));
-                sources.Add(new(cli, key, account, windows, credits, LimitNoteOf(cli, key), TodayShares(cli, key, now)));
+                var readingTip = (limits.At is { } at ? LimitText.Age(at, now) : "") + limits.RefreshNote;
+                sources.Add(new(cli, key, account, windows, credits, LimitNoteOf(cli, key), TodayShares(cli, key, now), readingTip.Trim()));
             }
         }
         return sources;

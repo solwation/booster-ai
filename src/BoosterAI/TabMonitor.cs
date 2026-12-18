@@ -11,8 +11,9 @@ namespace BoosterAI;
 /// <paramref name="AutoClear"/>: an interactive claude runs under bs_pty so BoosterAI can type /clear into it (AppConfig.AutoClearIdle, #69).
 /// <paramref name="Logo"/>: an interactive start or restart first shows BoosterAI's logo (AppConfig.ShowTabLogo, tab-lib.sh's bs_logo, #242).
 /// <paramref name="StatusChannel"/>: the tab's agent may report status and questions in tabN.events (AppConfig.TabStatusChannel, TabChannel, #247).
+/// <paramref name="Headless"/>: on Linux, whether the tab was started in BoosterAI's windowless PTY host (#566, #576) rather than a terminal window; null on Windows or sessions from before #576.
 /// </summary>
-public sealed record TabTrack(string Lib, string Dir, string Id, bool UpdateClis = false, bool AutoClear = false, bool Logo = true, bool StatusChannel = false);
+public sealed record TabTrack(string Lib, string Dir, string Id, bool UpdateClis = false, bool AutoClear = false, bool Logo = true, bool StatusChannel = false, bool? Headless = null);
 
 public enum TabState { Starting, Running, CliExited, CliMissing, NotStarted, Closed, Lost, Denied }
 
@@ -169,6 +170,13 @@ public static class TabStatus
 
     /// <summary>tab-lib.sh's bs_update: how long it waits for another tab's update (flock -w) and how long an update may run (bs_up_limit).</summary>
     public const int UpdateLockSeconds = 45, UpdateLimitSeconds = 300;
+
+    /// <summary>
+    /// The longest a tab's update-start can honestly stay open (#586): the wait for another tab's update, the update with timeout's
+    /// kill grace (bs_up_kill), and a margin for the version and registry checks around it. Past it the tab is no longer shown as
+    /// updating; a restart waiting for the update gives up (<see cref="TabViewModel.RestartUpdateLimit"/>).
+    /// </summary>
+    public static readonly TimeSpan UpdateDeadline = TimeSpan.FromSeconds(UpdateLockSeconds + UpdateLimitSeconds + 60);
 
     /// <summary>How long terminal output can be quiet before a live CLI without hooks (codex, agy, ...) is shown as idle (#421).</summary>
     public static readonly TimeSpan OutputIdleTimeout = TimeSpan.FromSeconds(15);
@@ -384,14 +392,20 @@ bs_log="$1/$2.log"
 bs_timing="$1/$2.timing"
 # Log times are wall-clock epoch-ms (also a step of it, #280): BoosterAI and the CLI's hooks read and compare them across
 # processes (and on Windows across the WSL boundary), which no monotonic clock spans. Intervals use bs_uptime (#280).
-bs_ev() { printf '%s %s\n' "$(date +%s%3N)" "$*" >> "$bs_log" 2>/dev/null; }
+# bs_ms: epoch-ms. GNU date has %3N; macOS's BSD date does not (#635), so there perl's Time::HiRes gives it, else whole seconds.
+case $(date +%3N 2>/dev/null) in
+  [0-9][0-9][0-9]) bs_ms() { date +%s%3N; } ;;
+  *) bs_ms() { perl -MTime::HiRes=time -e 'printf q(%d), time*1000' 2>/dev/null || date +%s000; } ;;
+esac
+bs_ev() { printf '%s %s\n' "$(bs_ms)" "$*" >> "$bs_log" 2>/dev/null; }
 bs_input="$1/$2.input"
 # The mirror channel (#366): bs_pty copies the CLI's output to tabN.screen and takes keys, a size and redraws from tabN.term.
 bs_screen="$1/$2.screen"
 bs_term="$1/$2.term"
 bs_events="$1/$2.events"
 bs_agy_ch_dir=
-bs_ev start pid=$$ starttime=$(cut -d' ' -f22 /proc/$$/stat)
+""" + "\n" + Launcher.ProcShell + """
+bs_ev start pid=$$ starttime=$(bs_pstat $$ | cut -d' ' -f22)
 # BoosterAI's claude status line (#199) runs python3; without it claude gets the settings without it, keeping the user's own.
 command -v python3 >/dev/null 2>&1 || { [ -f "$1/$2.claude-plain.json" ] && cp -f "$1/$2.claude-plain.json" "$1/$2.claude.json"; } 2>/dev/null || true
 # BoosterAI's agy status line (#206) and tab status channel MCP permissions (#408) run python3:
@@ -528,7 +542,7 @@ bs_cli() {
   local n=0
   : > "$bs_timing" 2>/dev/null || true
   bs_rm_out
-  if [ -e "$bs_events" ]; then n=$(stat -c %s -- "$bs_events" 2>/dev/null) || n=; fi
+  if [ -e "$bs_events" ]; then n=$(stat -c %s -- "$bs_events" 2>/dev/null || stat -f %z -- "$bs_events" 2>/dev/null) || n=; fi
   bs_ev cli-start ${n:+"events=$n"}
   bs_title
 }
@@ -539,7 +553,8 @@ bs_done() { bs_ev cli-exit rc=$1; bs_title; }
 # command itself gets the default signal handling again. bs_hup_watch stops the command when the tab hangs up.
 bs_fg() (
   trap : INT TERM
-  bs_me=$BASHPID
+  # bash 3.2 (macOS, #635) has no BASHPID: the PID of the sh exec'd from a command substitution's fork has this subshell as its parent.
+  bs_me=${BASHPID:-$(exec sh -c 'echo "$PPID"')}
   bs_hup_watch "$bs_me" &
   bs_w=$!
   "$@"
@@ -555,7 +570,7 @@ bs_fg() (
 bs_hup_watch() {
   local s
   { : </dev/tty; } 2>/dev/null || return 0
-  s=$(cat "/proc/$1/stat" 2>/dev/null) || return 0
+  s=$(bs_pstat "$1") || return 0
   s=${s##*) }
   s=${s#* * }
   [ "${s%% *}" = "$1" ] || return 0
@@ -572,6 +587,22 @@ bs_reset() {
   stty sane 2>/dev/null || true
   printf '\033[?1049l\033[?1000l\033[?1002l\033[?1003l\033[?1006l\033[?2004l\033[?25h\033[!p\033[0m\033[H\033[2J\033[3J'
 }
+# bs_ulscript: util-linux script is here (its long options below); BSD script (macOS) has none of them (#635).
+bs_ulscript=
+case $(script --version 2>/dev/null) in *util-linux*) bs_ulscript=1 ;; esac
+# bs_alias_of <name>: the alias's value in bs_alias_of, or false when there is none. BASH_ALIASES needs bash 4; bash 3.2 (macOS,
+# #635) reads it from the alias builtin's output instead, which quotes it for eval.
+bs_alias_of() {
+  bs_alias_of=
+  if [ "${BASH_VERSINFO[0]}" -ge 4 ]; then
+    [ -n "${BASH_ALIASES[$1]+x}" ] || return 1
+    bs_alias_of=${BASH_ALIASES[$1]}
+    return 0
+  fi
+  local a
+  a=$(alias "$1" 2>/dev/null) || return 1
+  eval "bs_alias_of=${a#alias "$1"=}"
+}
 # Run interactive commands under a nested PTY so util-linux script can record output timing (tabN.timing, the
 # activity fallback and auto-clear's output check read it). The output itself is not kept: without --log-out, script would
 # write a `typescript` file in the current directory (the project folder, #299), so it goes to /dev/null. Keep aliases and shell functions from the user's login shell.
@@ -587,17 +618,31 @@ bs_run() {
     LLM_MODEL=*) bs_refresh_aliases openhands ;;
     *) bs_refresh_aliases "$name" ;;
   esac
-  if [ -n "${BASH_ALIASES[$name]+x}" ]; then cmd="${BASH_ALIASES[$name]}${cmd#"$name"}"; fi
+  if bs_alias_of "$name"; then cmd="$bs_alias_of${cmd#"$name"}"; fi
   if declare -F "$name" >/dev/null; then export -f "$name"; fi
   if [ "$name" = '{' ] || [[ $name = LLM_MODEL=* ]]; then
     local aliases
     aliases=$(alias -p)
     cmd=$'shopt -s expand_aliases\n'"$aliases"$'\n'"$cmd"
   fi
-  if ! command -v script >/dev/null 2>&1; then rm -f "$bs_timing"; bs_fg eval "$cmd"; return $?; fi
   # input: bs_pty with input requests (auto-clear, orchestra reload); focus (#307): bs_pty only logs focus and typing. Without a
   # terminal or python3 both run as before, directly under script.
-  if { [ "$2" = input ] || [ "$2" = focus ]; } && [ -t 0 ] && command -v python3 >/dev/null 2>&1; then
+  local pty=
+  { [ "$2" = input ] || [ "$2" = focus ]; } && [ -t 0 ] && command -v python3 >/dev/null 2>&1 && pty=1
+  if [ -z "$bs_ulscript" ]; then
+    # No util-linux script (macOS has BSD script, #635): no output timing (tabN.timing); bs_pty, which mirrors the CLI for
+    # BoosterAI's embedded terminal, then runs the command in a bash of its own, as script would.
+    rm -f "$bs_timing"
+    if [ -n "$pty" ]; then
+      local requests=0
+      [ "$2" = input ] && requests=1
+      BS_COMMAND="$cmd" BS_REQUESTS=$requests bs_fg bs_pty bash -c 'eval "$BS_COMMAND"'
+      return $?
+    fi
+    bs_fg eval "$cmd"
+    return $?
+  fi
+  if [ -n "$pty" ]; then
     local requests=0
     [ "$2" = input ] && requests=1
     BS_COMMAND="$cmd" BS_REQUESTS=$requests bs_fg bs_pty script --quiet --flush --return --log-timing "$bs_timing" --log-out /dev/null --command 'eval "$BS_COMMAND"'
@@ -634,7 +679,7 @@ bs_run() {
 # writes atomically when it is absent: lines "keys <base64>" (written to the CLI at once, and counted as typed), "size <cols>
 # <rows>" (held: the tab's own size changes then wait), "size release" (back to the tab's size) and "redraw <token>" (the CLI's
 # width is bumped by one column for 0.2 s, so it draws its whole screen again; the header names the token and the mirror offset
-# the new drawing starts at). It reads the file, applies the lines in order, then deletes it (#385); unknown lines are ignored. Logs
+# the new drawing starts at, which is preceded by the modes the CLI has on, #528). It reads the file, applies the lines in order, then deletes it (#385); unknown lines are ignored. Logs
 # mirror-ready protocol=1 once tabN.screen is written; a tab without that line has no mirror. The batch, poll and bump times
 # are monotonic too.
 bs_pty() {
@@ -787,6 +832,39 @@ def mflush():
         except OSError:
             moff("write")
     del mbuf[:]
+# The modes the CLI has turned on (#528), so a view that starts at a redraw knows them: a CLI sets them once, not at each redraw.
+# on: the private modes a view follows; kitty: the extended key flags pushed on the main and the alternate screen; tail: a sequence
+# cut off at the end of a read.
+MODE = re.compile(rb"\x1b(?:\[\?([0-9;]+)([hl])|\[([<=>])([0-9;]*)u|(c))")
+CUT = re.compile(rb"\x1b(?:\[(?:[<=>?][0-9;]{0,32})?)?\Z")
+VIEWED = (b"1049", b"1", b"1000", b"1002", b"1003", b"1006", b"2004")
+on, kitty, tail = set(), ([], []), b""
+def modes(b):
+    global tail
+    b = tail + b
+    cut = CUT.search(b)
+    tail = cut.group() if cut else b""
+    for private, hl, op, args, reset in MODE.findall(b):
+        keys = kitty[b"1049" in on]
+        n = [int(a or 0) for a in args[:32].split(b";")] if op else []
+        if reset:
+            on.clear()
+            del kitty[0][:], kitty[1][:]
+        elif private:
+            for m in private.split(b";"):
+                if m in VIEWED:
+                    (on.add if hl == b"h" else on.discard)(m)
+        elif op == b">":
+            keys.append(n[0])
+            del keys[:-32]
+        elif op == b"<":
+            del keys[max(0, len(keys) - (n[0] or 1)):]
+        else:
+            now, how = keys.pop() if keys else 0, n[1] if len(n) > 1 else 1
+            keys.append(n[0] if how == 1 else now | n[0] if how == 2 else now & ~n[0] if how == 3 else now)
+def prelude():
+    keys = kitty[b"1049" in on]
+    return b"".join(b"\x1b[?" + m + b"h" for m in VIEWED if m in on) + (b"\x1b[=%d;1u" % keys[-1] if keys else b"")
 def resize(ws):
     try:
         fcntl.ioctl(master, termios.TIOCSWINSZ, ws)
@@ -838,6 +916,7 @@ def apply(data):
                 resize(target)
             elif len(w) == 2 and w[0] == b"redraw" and re.fullmatch(rb"[0-9a-f]{1,16}", w[1]):
                 redraw, dirty = (w[1].decode(), pos + len(mbuf)), True
+                mbuf.extend(prelude())
                 r, c = struct.unpack("HHHH", target)[:2]
                 resize(struct.pack("HHHH", r, c - 1 if c > 1 else c + 1, 0, 0))
                 bump = time.monotonic() + 0.2
@@ -900,6 +979,7 @@ try:
             out_at = time.monotonic()
             if mirror:
                 mbuf += b
+                modes(b)
             o = memoryview(b)
             try:
                 while o:
@@ -1034,7 +1114,7 @@ bs_shell() {
   while true; do
     rm -f "$bs_next_f.idle"
     bs_next
-    BS_IDLE_FILE="$bs_next_f.idle" bash --rcfile <(printf '%s\n' '[ ! -f ~/.bashrc ] || . ~/.bashrc' '[ -z "$BS_PS1_TITLE" ] || PS1="$PS1$BS_PS1_TITLE"' 'printf "%s %s\n" "$$" "$(cut -d" " -f22 /proc/$$/stat)" > "$BS_IDLE_FILE"' '[ ! -f "${BS_IDLE_FILE%.idle}" ] || exit 0')
+    BS_IDLE_FILE="$bs_next_f.idle" bash --rcfile <(printf '%s\n' '[ ! -f ~/.bashrc ] || . ~/.bashrc' '[ -z "$BS_PS1_TITLE" ] || PS1="$PS1$BS_PS1_TITLE"' "$(declare -f bs_pstat)" 'printf "%s %s\n" "$$" "$(bs_pstat $$ | cut -d" " -f22)" > "$BS_IDLE_FILE"' '[ ! -f "${BS_IDLE_FILE%.idle}" ] || exit 0')
     rm -f "$bs_next_f.idle"
     [ -f "$bs_next_f" ] || break
   done
@@ -1047,23 +1127,25 @@ bs_shell() {
 # for it (TabStatus.UpdateLockSeconds, UpdateLimitSeconds), and a restart is never queued before the CLI has started.
 bs_up_dir="$HOME/.local/share/BoosterAI/cli-update"
 bs_up_every=21600
-# Seconds a registry query and an update may take.
+# Seconds a registry query and an update may take, and how long timeout waits after its TERM before it kills the command's
+# whole process group (#586: an updater that ignores TERM must not keep the tab on "Updating agent" past the limit).
 bs_up_net=20
 bs_up_limit=300
-bs_up_ver() { "$@" --version </dev/null 2>/dev/null | grep -oE '[0-9]+(\.[0-9]+)+([-+][0-9A-Za-z.]+)?' | head -n 1; }
+bs_up_kill=10
+bs_up_ver() { timeout -k 2 10 "$@" --version </dev/null 2>/dev/null | grep -oE '[0-9]+(\.[0-9]+)+([-+][0-9A-Za-z.]+)?' | head -n 1; }
 # A stamp more than bs_up_skew seconds ahead of the clock means the clock was reset, so a check is due; a smaller lead is
 # WSL stepping its clock back a few seconds (#190, #229) and keeps the stamp fresh. The wall clock on purpose (#280): the
 # stamp is shared by all tabs and outlives a reboot, and a step of a few seconds hardly matters against hours.
 bs_up_skew=300
 bs_up_due() {
   local t n
-  t=$(stat -c %Y "$1" 2>/dev/null) || return 0
+  t=$(stat -c %Y "$1" 2>/dev/null || stat -f %m "$1" 2>/dev/null) || return 0
   n=$(date +%s)
   [ $((n - t)) -ge "$bs_up_every" ] || [ "$t" -gt $((n + bs_up_skew)) ]
 }
-# The reason a command failed: timeout's 124, or the last line it logged.
+# The reason a command failed: timeout's 124 (or 137 after its KILL), or the last line it logged.
 bs_up_why() {
-  if [ "$1" = 124 ]; then echo "timed out"; return; fi
+  case $1 in 124|137) echo "timed out"; return ;; esac
   local l
   l=$(grep -v '^[[:space:]]*$' "$2" 2>/dev/null | tail -n 1 | tr -s ' \t' ' ')
   echo "${l:0:120}" | grep . || echo "exit code $1"
@@ -1105,9 +1187,9 @@ bs_update() (
     # codex installed with npm: compare with the registry and install only a newer version. Everything else uses the
     # CLI's own updater, which checks first (claude update also handles package-manager installs).
     root=
-    [ "$cli" != codex ] || ! command -v npm >/dev/null 2>&1 || root=$(timeout 10 npm root -g 2>/dev/null </dev/null) || root=
+    [ "$cli" != codex ] || ! command -v npm >/dev/null 2>&1 || root=$(timeout -k "$bs_up_kill" 10 npm root -g 2>/dev/null </dev/null) || root=
     if [ -n "$root" ] && [[ $(readlink -f "$exe") == "$root"/* ]]; then
-      latest=$(timeout "$bs_up_net" npm view @openai/codex version 2>>"$log" </dev/null)
+      latest=$(timeout -k "$bs_up_kill" "$bs_up_net" npm view @openai/codex version 2>>"$log" </dev/null)
       rc=$?
       if [ $rc != 0 ] || [ -z "$latest" ]; then echo "skipped: npm view @openai/codex failed ($(bs_up_why $rc "$log"))"; exit 0; fi
       if [ -n "$cur" ] && [ "$(printf '%s\n%s\n' "$cur" "$latest" | sort -V | tail -n 1)" = "$cur" ]; then echo "up to date"; exit 0; fi
@@ -1118,7 +1200,7 @@ bs_update() (
       set -- "$exe" update
     fi
   fi
-  timeout "$bs_up_limit" "$@" </dev/null >>"$log" 2>&1 &
+  timeout -k "$bs_up_kill" "$bs_up_limit" "$@" </dev/null >>"$log" 2>&1 &
   pid=$!
   wait "$pid"
   rc=$?
@@ -1137,7 +1219,7 @@ bs_uptime() { local u _; read -r u _ 2>/dev/null </proc/uptime && echo "${u%.*}"
 bs_dur() { local d=$(($(bs_uptime) - $1)); [ "$d" -lt 0 ] && d=0; echo "$d"; }
 bs_stream() {
   bs_refresh_aliases "$1"
-  if [ -n "${BASH_ALIASES[$1]+x}" ]; then eval "set -- ${BASH_ALIASES[$1]}"' "${@:2}"'; fi
+  if bs_alias_of "$1"; then eval "set -- $bs_alias_of"' "${@:2}"'; fi
   local t0 rc
   t0=$(bs_uptime)
   # The group runs in this shell (rc stays set). bs_fg: see there.
@@ -1370,7 +1452,8 @@ for line in sys.stdin:
     internal static string FormatFlags(TabTrack track)
     {
         static string Bit(bool on) => on ? "1" : "0";
-        return $"update-clis={Bit(track.UpdateClis)} auto-clear={Bit(track.AutoClear)} logo={Bit(track.Logo)} status-channel={Bit(track.StatusChannel)}\n";
+        var headless = track.Headless is { } h ? $" headless={Bit(h)}" : "";
+        return $"update-clis={Bit(track.UpdateClis)} auto-clear={Bit(track.AutoClear)} logo={Bit(track.Logo)} status-channel={Bit(track.StatusChannel)}{headless}\n";
     }
 
     /// <summary><paramref name="track"/> with the flags in <paramref name="text"/>; null when it holds none of them (corrupt or empty).</summary>
@@ -1386,6 +1469,7 @@ for line in sys.stdin:
             AutoClear = values.GetValueOrDefault("auto-clear", track.AutoClear),
             Logo = values.GetValueOrDefault("logo", track.Logo),
             StatusChannel = values.GetValueOrDefault("status-channel", track.StatusChannel),
+            Headless = values.TryGetValue("headless", out var headless) ? headless : track.Headless,
         };
     }
 
@@ -1484,11 +1568,11 @@ for line in sys.stdin:
     /// A new log id and the paths the tab's shell uses; null when the path cannot go into a tab script.
     /// Also writes the claude settings whose hooks log busy (prompt sent) and idle (turn done).
     /// </summary>
-    public TabTrack? NewTrack(bool updateClis = false, bool autoClear = false, bool logo = true, bool statusChannel = false)
+    public TabTrack? NewTrack(bool updateClis = false, bool autoClear = false, bool logo = true, bool statusChannel = false, bool? headless = null)
     {
         var dir = OperatingSystem.IsWindows() ? PathMapping.ToWslPath(Directory) : Directory;
         if (dir.IndexOfAny([';', '\n', '\r']) >= 0) return null;
-        var track = new TabTrack(dir + "/tab-lib.sh", dir, "tab" + Interlocked.Increment(ref _next), updateClis, autoClear, logo, statusChannel);
+        var track = new TabTrack(dir + "/tab-lib.sh", dir, "tab" + Interlocked.Increment(ref _next), updateClis, autoClear, logo, statusChannel, headless);
         WriteSettings(track.Id, dir, onlyMissing: false, statusChannel);
         SaveFlags(track);
         return track;
@@ -1551,6 +1635,19 @@ for line in sys.stdin:
     /// <paramref name="statusReminder"/> (the tab status channel on, #288) a PostToolUse hook reminds a silent agent to report.
     /// A permission prompt logs "approval" and its answer "resumed" (#295, TabLog.ApprovalAt).
     /// </summary>
+    /// <summary>
+    /// The shell's wall-clock epoch-ms for a hook's log line (#280): GNU date's %3N. macOS's BSD date has no %N (#635), so a
+    /// macOS BoosterAI writes perl's Time::HiRes there, else whole seconds. Windows writes hooks for WSL: GNU.
+    /// </summary>
+    internal static string NowMsCommand(bool macOS) =>
+        macOS ? "$(perl -MTime::HiRes=time -e 'printf q(%d), time*1000' 2>/dev/null || date +%s000)" : "$(date +%s%3N)";
+
+    /// <summary>base64 on one line: GNU's -w0; macOS's base64 has no -w (#635), so its line breaks are removed.</summary>
+    internal static string Base64LineCommand(bool macOS) => macOS ? "base64 | tr -d '\\n'" : "base64 -w0";
+
+    internal static string NowMs => NowMsCommand(OperatingSystem.IsMacOS());
+    private static string Base64Line => Base64LineCommand(OperatingSystem.IsMacOS());
+
     public static string HooksJson(string log, string? statusLine = null, bool statusReminder = false)
     {
         var to = "'" + log.Replace("'", "'\\''") + "'";
@@ -1569,11 +1666,11 @@ for line in sys.stdin:
         // fail: Claude feeds a Stop hook's error back to the agent, which then starts turn after turn.
         // The hooks date their lines with the wall clock (date +%s%3N), like every tab log line: BoosterAI and bs_pty compare
         // these times across processes, which no monotonic clock spans (#280).
-        var resumed = $"if [ -e {flag} ]; then {{ rm -f {flag}; printf '%s resumed\\n' \"$(date +%s%3N)\" >> {to}; }} 2>/dev/null; fi; exit 0";
+        var resumed = $"if [ -e {flag} ]; then {{ rm -f {flag}; printf '%s resumed\\n' \"{NowMs}\" >> {to}; }} 2>/dev/null; fi; exit 0";
         var hooks = new JsonObject
         {
             // UserPromptSubmit also fires for the turns that task notifications and wakeups start, without anyone typing.
-            ["UserPromptSubmit"] = Hook($"{{ rm -f {flag}; printf '%s busy\\n' \"$(date +%s%3N)\" >> {to}; }} 2>/dev/null; exit 0"),
+            ["UserPromptSubmit"] = Hook($"{{ rm -f {flag}; printf '%s busy\\n' \"{NowMs}\" >> {to}; }} 2>/dev/null; exit 0"),
             // Stop comes when the main turn ends, also while background agents, background commands, Monitor or a
             // scheduled wakeup/loop still run and will start the next turn (#71). Parse JSON with python3 when available
             // so completed/stopped background tasks never keep the tab stuck in "waiting" (#421); fall back to grep without python3.
@@ -1585,14 +1682,14 @@ for line in sys.stdin:
                 + "def live(xs):\n return any(not(isinstance(x,dict) and str(x.get(\"status\",x.get(\"state\",\"\"))).lower() in done) for x in (xs or []))\n"
                 + "print(\"waiting\" if isinstance(d,dict) and (live(d.get(\"background_tasks\")) or live(d.get(\"session_crons\"))) else \"idle\")' 2>/dev/null); [ -n \"$e\" ] || e=idle; "
                 + "else if grep -Eq '\"(background_tasks|session_crons)\" *: *\\[ *[^] ]'; then e=waiting; else e=idle; fi; fi; "
-                + $"{{ printf '%s %s\\n' \"$(date +%s%3N)\" \"$e\" >> {to}; }} 2>/dev/null; exit 0"),
+                + $"{{ printf '%s %s\\n' \"{NowMs}\" \"$e\" >> {to}; }} 2>/dev/null; exit 0"),
             // A session that starts, resumes or is cleared has no turn yet (#315, #421). Not compact: that can come in the middle of a turn.
             // Logs "ready source=clear" on /clear so an interrupted or waiting session always resets to Idle, while startup/resume still
             // yields to a start prompt's busy. Also keeps the session's transcript path (tabN.transcript) for context handover (#375).
-            ["SessionStart"] = Hook($"{{ bs_in=$(cat 2>/dev/null); case \"$bs_in\" in *'\"source\"'*:*'\"clear\"'*) bs_ev='ready source=clear' ;; *) bs_ev=ready ;; esac; printf '%s %s\\n' \"$(date +%s%3N)\" \"$bs_ev\" >> {to}; printf '%s\\n' \"$bs_in\" | sed -n 's/.*\"transcript_path\" *: *\"\\([^\"]*\\)\".*/\\1/p' | head -n 1 > {hint}; }} 2>/dev/null; exit 0", "startup|resume|clear"),
+            ["SessionStart"] = Hook($"{{ bs_in=$(cat 2>/dev/null); case \"$bs_in\" in *'\"source\"'*:*'\"clear\"'*) bs_ev='ready source=clear' ;; *) bs_ev=ready ;; esac; printf '%s %s\\n' \"{NowMs}\" \"$bs_ev\" >> {to}; printf '%s\\n' \"$bs_in\" | sed -n 's/.*\"transcript_path\" *: *\"\\([^\"]*\\)\".*/\\1/p' | head -n 1 > {hint}; }} 2>/dev/null; exit 0", "startup|resume|clear"),
             // A permission prompt waits for the user (#295); only that notification type, not idle_prompt and the others. Claude
             // Code reports it a few seconds after the prompt shows. The hook input (JSON with the prompt's message) goes along as base64.
-            ["Notification"] = Hook($"{{ : > {flag}; printf '%s approval msg=%s\\n' \"$(date +%s%3N)\" \"$(head -c 16384 | base64 -w0)\" >> {to}; }} 2>/dev/null; exit 0", "permission_prompt"),
+            ["Notification"] = Hook($"{{ : > {flag}; printf '%s approval msg=%s\\n' \"{NowMs}\" \"$(head -c 16384 | {Base64Line})\" >> {to}; }} 2>/dev/null; exit 0", "permission_prompt"),
             // The prompt was answered: the tool ran (or failed), or the user (or auto mode) denied it.
             ["PostToolUseFailure"] = Hook(resumed),
             ["PermissionDenied"] = Hook(resumed),
@@ -1838,13 +1935,18 @@ for line in sys.stdin:
     /// Answers the open question <paramref name="questionId"/> of tab <paramref name="id"/> (#247): once, atomically
     /// (TabChannel.WriteAnswer). A question that is not open since the latest cli-start is unknown or already answered.
     /// </summary>
-    public AnswerResult Answer(string id, string questionId, string text)
+    public AnswerResult Answer(string id, string questionId, string text) => Answer(id, questionId, text, null, out _);
+
+    internal AnswerResult Answer(string id, string questionId, string text, long? questionAt, out long answerAt)
     {
+        answerAt = 0;
         var state = ReadChannel(id);
         if (state.Answered.Any(a => a.Question.Id == questionId)) return AnswerResult.AlreadyAnswered;
-        if (state.Open.FirstOrDefault(q => q.Id == questionId) is not { } question) return AnswerResult.UnknownQuestion;
-        return TabChannel.WriteAnswer(Path.Combine(Directory, TabChannel.AnswersDirectory(id)), question, text,
-            DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+        // An id can be reused between the last poll and the click. A stale panel cannot answer its replacement.
+        if (state.Open.FirstOrDefault(q => q.Id == questionId) is not { } question
+            || questionAt is { } expected && question.At != expected) return AnswerResult.UnknownQuestion;
+        answerAt = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        return TabChannel.WriteAnswer(Path.Combine(Directory, TabChannel.AnswersDirectory(id)), question, text, answerAt);
     }
 
     /// <summary>
@@ -1853,6 +1955,9 @@ for line in sys.stdin:
     /// </summary>
     public bool SendNotice(string id, string noticeId, string text) =>
         TabChannel.WriteNotice(Path.Combine(Directory, TabChannel.NoticeFile(id)), noticeId, text, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+
+    /// <summary>Whether a notice still waits for tab <paramref name="id"/>'s agent.</summary>
+    internal bool HasNotice(string id) => File.Exists(Path.Combine(Directory, TabChannel.NoticeFile(id)));
 
     /// <summary>Uses explicit CLI hooks when available, otherwise the last terminal output time.</summary>
     public Activity ReadActivity(string id, TabLog? log, DateTime nowUtc)
@@ -1909,10 +2014,12 @@ for line in sys.stdin:
 
     /// <summary>
     /// Start time of a live process in the tab's Linux, or null when there is none. Returns
-    /// null as a whole when /proc cannot be read at all (then liveness is not judged).
+    /// null as a whole when /proc cannot be read at all (then liveness is not judged). On macOS (#635), which has no /proc,
+    /// the start time comes from libproc (<see cref="MacProcess"/>) in epoch seconds, as the tab log's starttime there.
     /// </summary>
     public static Func<int, long?>? Liveness(string wslDistro)
     {
+        if (OperatingSystem.IsMacOS()) return MacProcess.StartTime;
         var proc = OperatingSystem.IsWindows() ? $@"\\wsl.localhost\{wslDistro}\proc" : "/proc";
         try { if (!File.Exists(Path.Combine(proc, "1", "stat"))) return null; }
         catch (Exception) { return null; }

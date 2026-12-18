@@ -453,7 +453,7 @@ public sealed class TerminalCanvas : Control
         if (e.Key == Key.F1 && mods == KeyModifiers.None) return;
         if (MainZoom.Command(e.Key, e.KeyModifiers, e.KeySymbol) != ZoomKey.None) return;
         if (e.Key == Key.F11 && mods == KeyModifiers.None) return;
-        if (TerminalInput.Encode(e.Key, mods, model.Emulator.AppCursorKeys) is { } keys)
+        if (TerminalInput.Encode(e.Key, mods, model.Emulator.AppCursorKeys, model.Emulator.ExtendedKeys) is { } keys)
         {
             Type(keys);
             e.Handled = true;

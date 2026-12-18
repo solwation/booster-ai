@@ -79,9 +79,8 @@ public sealed class AccountStatusTests
         {
             var def = AccountStatusProbe.Script(llm, null);
             Assert.DoesNotContain("export", def);
-            Assert.DoesNotContain("CLAUDE_CONFIG_DIR", def);
-            Assert.DoesNotContain("CODEX_HOME", def);
-            Assert.StartsWith("timeout ", def);
+            Assert.Contains("unset " + Accounts.EnvVar(llm) + "; ", def);
+            Assert.Contains("; timeout ", def);
         }
         Assert.Throws<ArgumentException>(() => AccountStatusProbe.Script("agy", null));
         var psi = AccountStatusProbe.Command("Ubuntu", "claude", "~/.claude-work");

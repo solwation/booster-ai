@@ -34,9 +34,21 @@ public partial class SettingsWindow : ZoomableWindow
             // A login in the tab BoosterAI opened shows when the user comes back (#192).
             if (_vm.Setup.SelectedAgent is { IsAccounts: true, Accounts: { } accounts }) _ = accounts.RefreshStatusAsync();
         };
+        // #665: a narrow window tightens the seven tab headers so they stay on one row (the minimum 640 included, #157).
+        TabsControl.PropertyChanged += (_, e) =>
+        {
+            if (e.Property == BoundsProperty) TabsControl.Classes.Set("compact", TabsControl.Bounds.Width < CompactTabsWidth);
+        };
         OptimizationSections.SelectionChanged += (_, _) => ShowOptimizationPage();
         ShowOptimizationPage();
         ConfigureHardwareAdvice();
+        ConfigureVoiceSettings();
+        // A short sample after the volume is set: on pointer release or when a key changes it (#564).
+        SoundVolumeSlider.PointerCaptureLost += (_, _) => _vm.PlayVolumeSample();
+        SoundVolumeSlider.KeyUp += (_, e) =>
+        {
+            if (e.Key is Key.Left or Key.Right or Key.Up or Key.Down or Key.Home or Key.End or Key.PageUp or Key.PageDown) _vm.PlayVolumeSample();
+        };
         Closing += OnClosing;
         // Bubbling: an open ComboBox list or popup that consumes Escape marks it handled first (#488).
         KeyDown += (_, e) => HandleEscape(e);
@@ -91,6 +103,9 @@ public partial class SettingsWindow : ZoomableWindow
         else Close();
         return true;
     }
+
+    /// <summary>Below this width of the tab strip the headers use the compact style; the seven English headers need about 672.</summary>
+    internal const double CompactTabsWidth = 690;
 
     public int SelectedTabIndex
     {

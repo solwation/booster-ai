@@ -7,10 +7,13 @@ namespace BoosterAI;
 
 /// <summary>
 /// System notifications without extra dependencies: a Windows toast through Windows PowerShell's
-/// WinRT access (hidden, no console window), or notify-send on Linux when it is installed.
+/// WinRT access (hidden, no console window), notify-send on Linux when it is installed, or <c>osascript</c>
+/// (<c>display notification</c>) on macOS (#637).
 /// Clicking a notification shows the main window: on Windows the toast launches the <c>boosterai:</c>
 /// protocol, whose new process hands the request to the running GUI through <see cref="SingleInstance"/>;
-/// on Linux a notify-send with actions reports the click back to this process.
+/// on Linux a notify-send with actions reports the click back to this process. On macOS a notification from
+/// osascript has no click action of its own; when the optional <c>terminal-notifier</c> is installed it is used
+/// instead and a click activates BoosterAI by its bundle id (the window comes forward, but not a particular tab or question).
 /// </summary>
 public static class Notifier
 {
@@ -27,6 +30,9 @@ public static class Notifier
     public const string QuestionUri = Protocol + ":question";
 
     private const string QuestionToastGroup = "Questions";
+    /// <summary>The bundle identifier in <c>tools/macos/Info.plist</c>; terminal-notifier activates the app by it on a click (#637).</summary>
+    public const string MacBundleId = "io.github.solwation.boosterai";
+
     private const string LoadToastManager = "[Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime] > $null";
     private static string? _linuxNotifyHelp;
     private static bool? _linuxNotifySend;
@@ -96,11 +102,50 @@ public static class Notifier
             Run("powershell.exe", ToastArgs(title, body, openQuestion));
             return true;
         }
+        if (OperatingSystem.IsMacOS()) return ShowOnMac(title, body);
         if (!LinuxNotifySend) return false;
         if (LinuxNotifyHelp.Contains("--action", StringComparison.Ordinal)) ShowLinuxClickable(title, body, openQuestion);
         else Run("notify-send", ["-a", "BoosterAI", title, body]);
         return true;
     }
+
+    /// <summary>
+    /// The macOS notification (#637): terminal-notifier when installed (its click activates BoosterAI), else osascript, which
+    /// shows the banner without taking focus but has no click action. False when neither tool exists.
+    /// </summary>
+    private static bool ShowOnMac(string title, string body)
+    {
+        if (MacTool("terminal-notifier") is { } notifier) Run(notifier, MacTerminalNotifierArgs(title, body));
+        else if (MacTool("osascript") is { } osascript) Run(osascript, MacNotificationArgs(title, body));
+        else return false;
+        return true;
+    }
+
+    /// <summary>
+    /// The osascript arguments for <c>display notification</c>. Title and body travel as script arguments (<c>argv</c>), so
+    /// quotes, backslashes and newlines in them need no escaping and cannot become AppleScript code.
+    /// </summary>
+    public static string[] MacNotificationArgs(string title, string body) =>
+    [
+        "-e", "on run argv",
+        "-e", "display notification (item 2 of argv) with title (item 1 of argv)",
+        "-e", "end run",
+        "--", title, body,
+    ];
+
+    /// <summary>The terminal-notifier arguments: the group replaces an earlier BoosterAI banner of the same kind, a click activates the app.</summary>
+    public static string[] MacTerminalNotifierArgs(string title, string body) =>
+        ["-title", title, "-message", body, "-group", MacBundleId, "-activate", MacBundleId];
+
+    /// <summary>
+    /// The full path of a macOS tool, or null. A GUI app inherits only a minimal PATH (no Homebrew), so the usual
+    /// Homebrew directories are searched too.
+    /// </summary>
+    internal static string? MacTool(string name) =>
+        MacToolDirs(Environment.GetEnvironmentVariable("PATH")).Select(d => Path.Combine(d, name)).FirstOrDefault(File.Exists);
+
+    internal static IEnumerable<string> MacToolDirs(string? path) =>
+        (path ?? "").Split(':').Concat(["/usr/bin", .. MacShellPath.HomebrewDirs]).Where(d => d != "").Distinct();
 
     /// <summary>The powershell.exe arguments that show the toast (the script is passed encoded).</summary>
     public static string[] ToastArgs(string title, string body, bool openQuestion = false) =>
@@ -295,7 +340,13 @@ public static class Notifier
 
     private static string FileName(string? path) => string.IsNullOrEmpty(path) ? "" : path[(path.LastIndexOfAny(['/', '\\']) + 1)..];
 
-    private static string? EntryAssemblyPath() => System.Reflection.Assembly.GetEntryAssembly()?.Location;
+    private static string? EntryAssemblyPath()
+    {
+        var name = System.Reflection.Assembly.GetEntryAssembly()?.GetName().Name;
+        if (string.IsNullOrEmpty(name)) return null;
+        var path = Path.Combine(AppContext.BaseDirectory, name + ".dll");
+        return File.Exists(path) ? path : null;
+    }
 
     private static string? InstalledExe()
     {
@@ -312,7 +363,7 @@ public static class Notifier
         var exe = processPath[(processPath.LastIndexOfAny(['/', '\\']) + 1)..];
         if (exe.Equals("dotnet", StringComparison.OrdinalIgnoreCase) || exe.Equals("dotnet.exe", StringComparison.OrdinalIgnoreCase))
         {
-            entryAssembly ??= System.Reflection.Assembly.GetEntryAssembly()?.Location;
+            entryAssembly ??= EntryAssemblyPath();
             return string.IsNullOrEmpty(entryAssembly) ? null : $"\"{processPath}\" \"{entryAssembly}\" \"%1\"";
         }
         return $"\"{processPath}\" \"%1\"";

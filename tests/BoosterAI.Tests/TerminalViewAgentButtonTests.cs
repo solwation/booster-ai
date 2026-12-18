@@ -64,11 +64,10 @@ public sealed class TerminalViewAgentButtonTests : IDisposable
                 window.MouseDown(at, Avalonia.Input.MouseButton.Left);
                 window.MouseUp(at, Avalonia.Input.MouseButton.Left);
                 Dispatcher.UIThread.RunJobs();
-                var agentList = view.PaneViews[0].FindControl<ListBox>("AgentList")!;
-                var modelList = view.PaneViews[0].FindControl<ListBox>("ModelList")!;
+                var agentList = window.OwnedWindows.OfType<AgentModelPickerWindow>().Single().FindControl<ListBox>("AgentCards")!;
+                var modelList = window.OwnedWindows.OfType<AgentModelPickerWindow>().Single().FindControl<ListBox>("ModelCards")!;
                 var asked = 0;
-                view.ChangeRequested += _ => asked++;
-                return (agentList.ItemsSource!.Cast<AgentChoice>().ToList(), modelList.ItemsSource!.Cast<string>().ToList(),
+                return (agentList.ItemsSource!.Cast<PickerAgent>().Select(a => a.Choice).ToList(), modelList.ItemsSource!.Cast<PickerModel>().Select(m => m.Id).ToList(),
                     agentList.SelectedItem, modelList.SelectedItem, asked, vm.Tabs[0].Model);
             }
             finally { window.Close(); }
@@ -76,8 +75,8 @@ public sealed class TerminalViewAgentButtonTests : IDisposable
         Assert.True(agents.Count >= 2);
         Assert.Contains(agents, a => a.AccountName == "Work");
         Assert.NotEmpty(models);
-        Assert.Equal("claude-work", ((AgentChoice)chosenAgent!).AccountId);
-        Assert.Equal("claude-opus-5-5", chosenModel);
+        Assert.Equal("claude-work", ((PickerAgent)chosenAgent!).Choice.AccountId);
+        Assert.Equal("claude-opus-5-5", ((PickerModel)chosenModel!).Id);
         Assert.Equal(0, picks); // filling the lists is no pick
         Assert.Equal("claude-opus-5-5", tabModel);
     }

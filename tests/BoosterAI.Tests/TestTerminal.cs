@@ -27,6 +27,8 @@ internal static class TestTerminal
     internal static void Install()
     {
         TestConfig.Install();
+        // #618: the update bar's tests expect the win-x64/linux-x64 asset, also on an Apple Silicon macOS runner.
+        UpdateViewModel.Platform = (false, System.Runtime.InteropServices.Architecture.X64);
         // #389: no test reaches the real WSL check or wsl --shutdown (which would end every WSL session on the host).
         MainViewModel.DefaultProbeWsl = null;
         // #460: generic UI tests never scan the developer's token logs; reader fixtures inject their own source.

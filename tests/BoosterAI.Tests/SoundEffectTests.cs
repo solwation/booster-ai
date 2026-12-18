@@ -15,7 +15,9 @@ public class SoundEffectTests : IDisposable
     private sealed class Capture : ISoundPlayer
     {
         public List<SoundEffect> Played { get; } = [];
+        public List<int> Volumes { get; } = [];
         public void Play(SoundEffect effect) => Played.Add(effect);
+        public void Play(SoundEffect effect, int volume) { Played.Add(effect); Volumes.Add(volume); }
     }
 
     private static readonly DateTimeOffset Now = new(2026, 11, 25, 10, 0, 0, TimeSpan.Zero);
@@ -35,6 +37,7 @@ public class SoundEffectTests : IDisposable
             Sound = sound,
             SoundClock = () => clock[0],
         };
+        QuotaWarningTests.Run(vm.Tabs[0]); // only a running tab's account warns (#541)
         return (vm, sound, toasts, clock);
     }
 
@@ -86,6 +89,21 @@ public class SoundEffectTests : IDisposable
         vm.CheckQuota("claude", "", null, Limits(20));
         Assert.Empty(toasts);
         Assert.Equal([SoundEffect.QuotaLow, SoundEffect.QuotaBack], sound.Played);
+    }
+
+    [Fact]
+    public void TheConfiguredVolumeIsPassedToThePlayerAndASampleFollowsTheMainSwitch()
+    {
+        var (vm, sound, _, _) = Make();
+        vm.SoundVolume = 35;
+        vm.PlaySound(SoundEffect.Error);
+        vm.PlayVolumeSample();
+        Assert.Equal([35, 35], sound.Volumes);
+        vm.SoundVolume = 500;
+        Assert.Equal(100, vm.SoundVolume);
+        vm.SoundEffects = false;
+        vm.PlayVolumeSample();
+        Assert.Equal(2, sound.Volumes.Count);
     }
 
     [Fact]

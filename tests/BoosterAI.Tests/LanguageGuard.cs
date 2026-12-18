@@ -24,6 +24,8 @@ public sealed class LanguageGuardFramework(IMessageSink sink) : XunitTestFramewo
     {
         protected override async void RunTestCases(IEnumerable<IXunitTestCase> testCases, IMessageSink executionMessageSink, ITestFrameworkExecutionOptions executionOptions)
         {
+            // Before any test, on no test's thread (#526); creating the App here sets the language, which no test asked for.
+            using (TestLanguage.Use(Loc.Language)) UiSession.RegisterProperties();
             using var runner = new AssemblyRunner(TestAssembly, testCases, DiagnosticMessageSink, executionMessageSink, executionOptions);
             await runner.RunAsync();
         }

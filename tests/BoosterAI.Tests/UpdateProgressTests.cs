@@ -31,7 +31,7 @@ public sealed class UpdateProgressTests : IDisposable
         Directory.Delete(_root, recursive: true);
     }
 
-    private static readonly string Rid = UpdateLogic.RuntimeId(OperatingSystem.IsWindows(), RuntimeInformation.OSArchitecture) ?? "linux-x64";
+    private static readonly string Rid = OperatingSystem.IsWindows() ? "win-x64" : "linux-x64"; // UpdateViewModel.Platform is x64 in tests (#618)
     private static readonly AppVersion Next = new(9, 1, 0, "");
 
     private static ReleaseInfo Release(string archiveName = "BoosterAI-9.1.0-linux-x64.tar.gz") => new("v9.1.0", Next, false, UpdateLogic.ReleasesPage,
@@ -59,8 +59,8 @@ public sealed class UpdateProgressTests : IDisposable
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct) => Task.FromResult(handle(request));
     }
 
-    /// <summary>A stream that cannot seek, so StreamContent sends no Content-Length; optional delays per read.</summary>
-    private sealed class SlowStream(byte[] data, Func<int, TimeSpan>? delay = null, int chunk = 16384) : Stream
+    /// <summary>A stream that cannot seek, so StreamContent sends no Content-Length; optional delays or gates per read.</summary>
+    private sealed class SlowStream(byte[] data, Func<int, TimeSpan>? delay = null, int chunk = 16384, Func<int, Task?>? gate = null) : Stream
     {
         private int _pos, _reads;
         public override bool CanRead => true;
@@ -72,7 +72,9 @@ public sealed class UpdateProgressTests : IDisposable
         public override int Read(byte[] buffer, int offset, int count) => ReadAsync(buffer, offset, count).GetAwaiter().GetResult();
         public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken ct = default)
         {
-            if (delay?.Invoke(_reads++) is { } d && d > TimeSpan.Zero) await Task.Delay(d, ct);
+            var read = _reads++;
+            if (delay?.Invoke(read) is { } d && d > TimeSpan.Zero) await Task.Delay(d, ct);
+            if (gate?.Invoke(read) is { } g) await g.WaitAsync(ct);
             var n = Math.Min(Math.Min(buffer.Length, chunk), data.Length - _pos);
             data.AsMemory(_pos, n).CopyTo(buffer);
             _pos += n;
@@ -86,7 +88,12 @@ public sealed class UpdateProgressTests : IDisposable
     private sealed class Recorder : IProgress<UpdateProgress>
     {
         public readonly List<UpdateProgress> Reports = [];
-        public void Report(UpdateProgress value) { lock (Reports) Reports.Add(value); }
+        public readonly TaskCompletionSource StalledSeen = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public void Report(UpdateProgress value)
+        {
+            lock (Reports) Reports.Add(value);
+            if (value.Stalled) StalledSeen.TrySetResult();
+        }
     }
 
     private static UpdateClient Client(byte[] archive, bool contentLength, string? sumsOverride = null, Func<int, TimeSpan>? delay = null) =>
@@ -143,7 +150,10 @@ public sealed class UpdateProgressTests : IDisposable
         var progress = new Recorder();
         var client = new UpdateClient(new HttpClient()) { StallAfter = TimeSpan.FromMilliseconds(100), StallPoll = TimeSpan.FromMilliseconds(20) };
 
-        await client.CopyWithProgressAsync(new SlowStream(archive, i => i == 1 ? TimeSpan.FromMilliseconds(400) : TimeSpan.Zero), Stream.Null, null, progress);
+        // The second read waits until the stall is reported (at most 30 s) instead of a fixed time, so on a busy machine
+        // its bytes cannot arrive before the first poll after StallAfter (#668).
+        await client.CopyWithProgressAsync(new SlowStream(archive, gate: i => i == 1 ? Task.WhenAny(progress.StalledSeen.Task, Task.Delay(TimeSpan.FromSeconds(30))) : null),
+            Stream.Null, null, progress);
 
         var stalled = progress.Reports.FindIndex(r => r.Stalled);
         Assert.True(stalled > 0, "no stalled report");
@@ -161,6 +171,18 @@ public sealed class UpdateProgressTests : IDisposable
             client.CopyWithProgressAsync(new SlowStream(new byte[100], i => i == 1 ? TimeSpan.FromHours(1) : TimeSpan.Zero, chunk: 10), Stream.Null, 100, progress));
         Assert.Equal(Loc.Format("update.error.network", Loc.Get("update.error.timeout")), e.Message);
         Assert.Contains(progress.Reports, r => r.Stalled);
+    }
+
+    [Fact]
+    public async Task AGiveUpReportsTheStallFirstEvenWhenThePollWakesLate()
+    {
+        // The first poll wakes only after GiveUpAfter, as on a busy machine (#668): the stall is still reported before the error.
+        var client = new UpdateClient(new HttpClient()) { StallAfter = TimeSpan.FromMilliseconds(50), GiveUpAfter = TimeSpan.FromMilliseconds(100), StallPoll = TimeSpan.FromMilliseconds(300) };
+        var progress = new Recorder();
+        await Assert.ThrowsAsync<UpdateException>(() =>
+            client.CopyWithProgressAsync(new SlowStream(new byte[100], i => i == 1 ? TimeSpan.FromHours(1) : TimeSpan.Zero, chunk: 10), Stream.Null, 100, progress));
+        Assert.True(progress.Reports[^1].Stalled, "no stalled report before the error");
+        Assert.Equal(10, progress.Reports[^1].Received);
     }
 
     [Fact]
@@ -207,7 +229,8 @@ public sealed class UpdateProgressTests : IDisposable
     private sealed class FakeSteps(string marker) : IUpdateSteps
     {
         public bool IsInstalledCopy => true;
-        public string MarkerFile { get; } = marker;
+        public Func<string> GetMarkerFile { get; set; } = () => marker;
+        public string MarkerFile => GetMarkerFile();
         public Func<IProgress<UpdateProgress>, Task> Stage { get; set; } = _ => Task.CompletedTask;
         public Action Launched { get; set; } = () => { };
         public int Stages;
@@ -283,6 +306,55 @@ public sealed class UpdateProgressTests : IDisposable
         Assert.True(vm.ShowProgress && vm.ProgressIndeterminate);
         Assert.False(Take(vm).AnyButton);
         Assert.False(await vm.InstallAsync()); // busy: a second click does nothing
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task MainWindowUpdateFlushesPlacementBeforeStartingHelper(bool fullScreen, bool minimized)
+    {
+        var config = ConfigStore.PathOnDisk;
+        ConfigStore.UseFile(Path.Combine(_root, "config.json"));
+        var file = Path.Combine(_root, "main-window.json");
+        var saved = new MainWindowSize();
+        saved.Save(file);
+        MainWindow? window = null;
+        var steps = new FakeSteps(Path.Combine(_root, UpdateMarker.FileName));
+        MainWindowSize? atLaunch = null;
+        steps.Launched = () => atLaunch = MainWindowSize.Read(file);
+        steps.Stage = _ => Task.Delay(50); // never done at once: the rest of the install comes back through the UI thread's queue (#540)
+        try
+        {
+            Assert.True(await UiSession.RunAsync(() =>
+            {
+                var vm = new MainViewModel(new AppConfig { CloseButton = CloseButtonPolicy.Exit }, steps);
+                vm.Update.Offer(Release($"BoosterAI-9.1.0-{Rid}{(Rid.StartsWith("win-") ? ".zip" : ".tar.gz")}"), installedCopy: true);
+                window = new MainWindow(vm);
+                window.RememberSize(file);
+                window.Show();
+                // Change mode in the same dispatcher callback that launches the helper.
+                // The deferred placement timer cannot write until that callback returns.
+                steps.GetMarkerFile = () =>
+                {
+                    window.WindowState = Avalonia.Controls.WindowState.Maximized;
+                    if (fullScreen) window.ToggleFullScreen();
+                    if (minimized) window.WindowState = Avalonia.Controls.WindowState.Minimized;
+                    return Path.Combine(_root, UpdateMarker.FileName);
+                };
+                return window.InstallAvailableAppUpdateAsync();
+            }));
+            Assert.NotNull(atLaunch);
+            Assert.True(atLaunch.Maximized);
+            Assert.Equal(fullScreen, atLaunch.FullScreen);
+            Assert.Equal(saved.Width, atLaunch.Width);
+            Assert.Equal(saved.Height, atLaunch.Height);
+        }
+        finally
+        {
+            if (window is not null) UiSession.Run(window.Close);
+            ConfigStore.UseFile(config);
+        }
     }
 
     [Fact]

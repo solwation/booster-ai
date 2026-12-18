@@ -88,61 +88,6 @@ public partial class MainWindow : ZoomableWindow
 
     private static readonly DataFormat<string> TabDragFormat = DataFormat.CreateStringApplicationFormat("boosterai-tab-index");
     private readonly MainViewModel _vm;
-    private MainWindowSize? _rememberedSize;
-
-    /// <summary>Enabled only for the real GUI; screenshots and preview windows never touch the user's size file.</summary>
-    internal void RememberSize(string? file = null)
-    {
-        file ??= MainWindowSize.StateFile;
-        _rememberedSize = MainWindowSize.Read(file);
-        var placement = WindowPlacement.Decide(_rememberedSize, ScreenAreas(), MinWidth, MinHeight);
-        Width = placement.Width;
-        Height = placement.Height;
-        if (placement is { X: { } x, Y: { } y })
-        {
-            WindowStartupLocation = WindowStartupLocation.Manual;
-            Position = new PixelPoint(x, y);
-        }
-        if (WindowState != WindowState.Minimized && _rememberedSize.Maximized) WindowState = WindowState.Maximized;
-        var opened = false;
-        var save = new Avalonia.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
-        void Persist()
-        {
-            save.Stop();
-            _rememberedSize.Save(file);
-        }
-        save.Tick += (_, _) => Persist();
-        void Changed()
-        {
-            if (!opened || !IsVisible || WindowState is WindowState.Minimized or WindowState.FullScreen) return;
-            var normal = WindowState == WindowState.Normal;
-            _rememberedSize = _rememberedSize.Observe(ClientSize.Width, ClientSize.Height, normal, WindowState == WindowState.Maximized);
-            if (normal && Screens.ScreenFromWindow(this) is { } screen)
-                _rememberedSize = _rememberedSize.AtPosition(Position.X, Position.Y, ToArea(screen));
-            save.Stop();
-            save.Start();
-        }
-        Opened += (_, _) => opened = true;
-        Resized += (_, _) => Changed();
-        PositionChanged += (_, _) => Changed();
-        PropertyChanged += (_, e) =>
-        {
-            if (e.Property != WindowStateProperty) return;
-            if (WindowState == WindowState.Minimized) Persist();
-            else if (WindowState != WindowState.FullScreen) Changed();
-        };
-        Closing += (_, _) => Persist();
-        Closed += (_, _) => save.Stop();
-    }
-
-    private static ScreenArea ToArea(Avalonia.Platform.Screen s) =>
-        new(s.Bounds.X, s.Bounds.Y, s.Bounds.Width, s.Bounds.Height,
-            s.WorkingArea.X, s.WorkingArea.Y, s.WorkingArea.Width, s.WorkingArea.Height, s.Scaling, s.IsPrimary);
-
-    private List<ScreenArea> ScreenAreas() => Screens.All.Select(ToArea).ToList();
-
-    internal void RestoreSizeState() => WindowState = _wasFullScreenBeforeMinimize ? WindowState.FullScreen
-        : _rememberedSize?.Maximized == true ? WindowState.Maximized : WindowState.Normal;
 
     // Required by the XAML previewer.
     public MainWindow() : this(new MainViewModel(new AppConfig())) { }
@@ -150,6 +95,7 @@ public partial class MainWindow : ZoomableWindow
     public MainWindow(MainViewModel vm, bool background = false)
     {
         _vm = vm;
+        _startInBackground = background;
         DataContext = vm;
         InitializeComponent();
         Closed += (_, _) => StopStatusPeek();
@@ -161,8 +107,16 @@ public partial class MainWindow : ZoomableWindow
         vm.TerminalNotFound += OpenStatusPeek;
         Closed += (_, _) => vm.TerminalNotFound -= OpenStatusPeek;
         SetUpTerminalView();
+        // #666: AI monitoring's summary line on the main page and the usage views (the terminal view's in SetUpTerminalView).
+        MonitorLine.Model = _vm;
+        UsageDetail.Monitor.Model = _vm;
+        AccountStatisticsPage.Monitor.Model = _vm;
+        SetUpVoice();
+        SetUpHints();
+        SetUpChannelNotices();
         SetUpFullScreen();
         SetUpSystemUpdateWindow();
+        SetUpBoostCard();
         Closed += (_, _) => vm.TabCloseNeedsAttention -= ShowTabClose;
         ActualThemeVariantChanged += (_, _) => _vm.RaiseThemeBrushes();
         PropertyChanged += OnStatusWindowVisibilityChanged;
@@ -183,23 +137,28 @@ public partial class MainWindow : ZoomableWindow
         PropertyChanged += (_, e) =>
         {
             if (e.Property == WindowStateProperty && WindowState == WindowState.Minimized
-                && TrayPolicy.HideOnMinimize(_vm.MinimizeToTray, TrayAvailable())) Hide();
+                && TrayPolicy.HideOnMinimize(_vm.CloseButton, TrayAvailable)) HideToTray();
         };
         _vm.WindowVisible = ProbeVisible;
         // #505: the terminal view's timer slows down while the window is hidden or minimized. Not ProbeVisible: that also asks Windows
         // whether other windows cover this one, too much for every tick, and a covered window must be up to date when it is uncovered.
         TerminalPage.WindowVisible = () => WindowVisibility.IsVisibleSimple(IsVisible, WindowState == WindowState.Minimized);
         PropertyChanged += (_, e) => { if (e.Property == IsVisibleProperty || e.Property == WindowStateProperty) TerminalPage.WindowVisibilityChanged(); };
-        Activated += (_, _) => { _vm.SetMainWindowFocused(true); _vm.Update.WindowActive(true); _vm.SetupWindowActive(); _vm.RefreshOrkester(); _vm.RefreshCommands(); _vm.ArmLimitAnimations(); _ = _vm.RefreshAccountLimitsAsync(); _vm.PollNowIfStale(); TerminalPage.WindowVisibilityChanged(); };
+        Activated += (_, _) => { using var uiActivity = UiActivity.Enter("window-activated"); _vm.SetMainWindowFocused(true); _vm.Update.WindowActive(true); _vm.SetupWindowActive(); _vm.RefreshOrkester(); _vm.RefreshCommands(); _vm.ArmLimitAnimations(); _ = _vm.RefreshAccountLimitsAsync(); _vm.PollNowIfStale(); TerminalPage.WindowVisibilityChanged(); };
         // Pick up an orchestra installed or removed outside the app (#189); idle while hidden or minimized.
         var orchestraTimer = new Avalonia.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(45) };
-        orchestraTimer.Tick += (_, _) => { if (IsVisible && WindowState != WindowState.Minimized) _vm.RefreshOrkester(); };
+        orchestraTimer.Tick += (_, _) => { using var uiActivity = UiActivity.Enter("orchestra-check"); if (IsVisible && WindowState != WindowState.Minimized) _vm.RefreshOrkester(); };
         orchestraTimer.Start();
         Closed += (_, _) => orchestraTimer.Stop();
-        // Plan limits of the Agent boxes (#200, #205): every 30 seconds while visible. Each refresh starts one login shell in WSL
-        // that reads every account's snapshot or rollout (#493); nothing goes over the network.
+        // Quota reads run in the background too. Each account caches status reads for five minutes and backs off on errors.
         var limitsTimer = new Avalonia.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(30) };
-        limitsTimer.Tick += (_, _) => { if (IsVisible && WindowState != WindowState.Minimized) _ = _vm.RefreshAccountLimitsAsync(force: true); };
+        // A paused launch can recover after its tab closes and while the window is hidden.
+        limitsTimer.Tick += (_, _) =>
+        {
+            using var uiActivity = UiActivity.Enter("limits-refresh");
+            _ = _vm.RefreshAccountLimitsAsync();
+            if (!IsVisible || WindowState == WindowState.Minimized) _ = _vm.RefreshPendingQuotaRecoveryAsync();
+        };
         limitsTimer.Start();
         Closed += (_, _) => limitsTimer.Stop();
         Deactivated += (_, _) => { _vm.SetMainWindowFocused(false); _vm.Update.WindowActive(false); };
@@ -237,7 +196,8 @@ public partial class MainWindow : ZoomableWindow
     {
         // Opened fires again when a tray-hidden window is shown. Only startup may hide it automatically.
         Opened -= OnBackgroundOpened;
-        if (_vm.MinimizeToTray && TrayAvailable()) Hide();
+        if (WindowState != WindowState.Minimized) WindowState = WindowState.Minimized;
+        if (IsVisible && TrayPolicy.HideOnMinimize(_vm.CloseButton, TrayAvailable)) HideToTray();
     }
 
     /// <summary>Is this window visible to the user (#325, <see cref="WindowVisibility"/>); marshalled to the UI thread when needed.</summary>
@@ -249,36 +209,64 @@ public partial class MainWindow : ZoomableWindow
         return WindowVisibility.IsVisibleWindows(TryGetPlatformHandle()?.Handle ?? IntPtr.Zero);
     }
 
+    /// <summary>Optional test overrides for headless close/exit verification (#607).</summary>
+    internal Func<bool>? TrayAvailableOverride { get; set; }
+    internal Func<ChoiceQuestion, Task<ChoiceAnswer>>? AskExitOverride { get; set; }
+    internal Func<CloseAllOperation, Task>? CloseExitOverride { get; set; }
+    internal Action? ShutdownOverride { get; set; }
+
     /// <summary>Windows only (Linux trays need a StatusNotifierItem host, missing on plain GNOME); shows the tray icon as a side effect.</summary>
-    private bool TrayAvailable() => OperatingSystem.IsWindows() && Application.Current is App app && app.ShowTray(this);
+    private bool TrayAvailable() => TrayAvailableOverride?.Invoke()
+        ?? (OperatingSystem.IsWindows() && Application.Current is App app && app.ShowTray(this));
+
+    /// <summary>
+    /// Hides the window in the tray icon; the first time ever a notification says where BoosterAI went (#657). After Start's
+    /// Close hides it whatever the close button setting, so that notice names After Start instead (#677).
+    /// </summary>
+    private void HideToTray(bool afterStart = false)
+    {
+        Hide();
+        _vm.NoteHiddenInTray(afterStart);
+    }
 
     private void OnClosing(object? sender, WindowClosingEventArgs e)
     {
+        if (HandleClosing(e.CloseReason, e.IsProgrammatic)) e.Cancel = true;
+    }
+
+    internal bool HandleClosing(WindowCloseReason closeReason, bool isProgrammatic)
+    {
         _vm.Save();
-        // Only the user's own close can hide; probe the tray only then, so no icon appears for a real exit.
-        if (_vm.MinimizeToTray && !e.IsProgrammatic && e.CloseReason == WindowCloseReason.WindowClosing
-            && TrayPolicy.HideOnClose(_vm.MinimizeToTray, TrayAvailable(), e.CloseReason, e.IsProgrammatic, App.QuitRequested))
+        // The close button setting (#657): only the user's own close minimizes or hides; the tray is probed only for the tray
+        // mode, so no icon appears for a real exit or a minimize to the taskbar.
+        switch (TrayPolicy.OnClose(_vm.CloseButton, TrayAvailable, closeReason, isProgrammatic, App.QuitRequested, WindowState == WindowState.Minimized))
         {
-            e.Cancel = true;
-            Hide();
-            return;
+            case CloseAction.Hide:
+                HideToTray();
+                return true;
+            case CloseAction.Minimize:
+                WindowState = WindowState.Minimized;
+                return true;
         }
-        if (_vm.MaintenanceRestart.IsBusy) { e.Cancel = true; return; }
-        if (_vm.SystemUpdate.DeferClose(e.CloseReason, e.IsProgrammatic, App.QuitRequested)) { e.Cancel = true; return; }
-        // The close button that exits (#393): with tabs open it asks first, and Exit closes them. An update restart, After Start's
+        if (_vm.MaintenanceRestart.IsBusy) return true;
+        if (_vm.SystemUpdate.DeferClose(closeReason, isProgrammatic, App.QuitRequested)) return true;
+        // The close button that exits (#393, #607): with tabs open it asks first, and Exit closes them. An update restart, After Start's
         // Close and an OS shutdown are programmatic or not the user's close, so they never ask.
-        if (TrayPolicy.AsksOnClose(e.CloseReason, e.IsProgrammatic, App.QuitRequested) && _vm.AsksBeforeExit)
+        if (TrayPolicy.AsksOnClose(closeReason, isProgrammatic, App.QuitRequested) && _vm.AsksBeforeExit)
         {
-            e.Cancel = true;
             Dispatcher.UIThread.Post(RequestExit);
+            return true;
         }
+        return false;
     }
 
     private bool _askingExit;
+    internal bool IsAskingExit => _askingExit;
 
     /// <summary>
-    /// Exit (#393), from the close button or the tray's Quit: asks while tabs are open (Minimize to the tray, Exit or Cancel),
-    /// closes the tabs and their Windows Terminal windows on Exit (<see cref="MainViewModel.RequestExitAsync"/>), then ends BoosterAI.
+    /// Exit (#393, #607), from the close button or the tray's Quit: asks while tabs are open (Minimize, Save and quit,
+    /// Cancel, or explicit non-default Force close), closes the tabs and their Windows Terminal windows through Close all's flow
+    /// (<see cref="MainViewModel.RequestExitAsync"/>), then ends BoosterAI.
     /// </summary>
     internal async void RequestExit()
     {
@@ -286,21 +274,24 @@ public partial class MainWindow : ZoomableWindow
         _askingExit = true;
         try
         {
-            if ((_vm.AsksBeforeExit || _vm.SystemUpdate.IsBusy) && !IsVisible) App.Restore(this); // the question needs a visible owner (Quit from the tray)
+            // The question needs a visible owner (Quit from the tray, or the taskbar's Close window on a minimized window).
+            if ((_vm.AsksBeforeExit || _vm.SystemUpdate.IsBusy) && (!IsVisible || WindowState == WindowState.Minimized)) App.Restore(this);
             var outcome = await _vm.RequestExitAsync(
-                question => new ConfirmChoiceWindow(question).ShowDialog<ChoiceAnswer>(this),
+                question => AskExitOverride is { } ask ? ask(question) : new ConfirmChoiceWindow(question).ShowDialog<ChoiceAnswer>(this),
                 operation =>
                 {
+                    if (CloseExitOverride is { } close) return close(operation);
                     operation.Start();
                     return new CloseAllWindow(operation).ShowDialog(this);
                 });
             switch (outcome)
             {
                 case ExitOutcome.Exit:
-                    if (Application.Current is App app) app.Shutdown();
+                    if (ShutdownOverride is { } shutdown) shutdown();
+                    else if (Application.Current is App app) app.Shutdown();
                     break;
-                case ExitOutcome.Minimize:
-                    if (TrayAvailable()) Hide();
+                case ExitOutcome.Minimize: // where the close button setting sends the window (#657)
+                    if (TrayPolicy.HideOnMinimize(_vm.CloseButton, TrayAvailable)) HideToTray();
                     else WindowState = WindowState.Minimized;
                     break;
             }
@@ -447,6 +438,7 @@ public partial class MainWindow : ZoomableWindow
     private void OnRowKeyDown(object? sender, KeyEventArgs e)
     {
         if (e.Handled || (sender as Control)?.DataContext is not TabViewModel tab) return;
+        if (SelectVoiceRowWithKey(e, tab)) return;
         // F2 typed into a text box on the row (a subtab's name, the start command's arguments) stays there (#263).
         if (e.Key == Key.F2 && e.KeyModifiers == KeyModifiers.None && !tab.IsRenaming && e.Source is not TextBox)
         {
@@ -672,7 +664,7 @@ public partial class MainWindow : ZoomableWindow
         if (!await _vm.LaunchAsync(withContext)) return;
         var (close, showTray, minimize) = AfterLaunchPolicy.Decide(_vm.AfterLaunch, OperatingSystem.IsWindows());
         // The ghost window (#393): closing would leave the tabs running where nobody can see them, so BoosterAI goes to the tray.
-        if (close && _vm.TerminalsHidden && TerminalHider.Supported) { if (TrayAvailable()) Hide(); else WindowState = WindowState.Minimized; return; }
+        if (close && _vm.TerminalsHidden && TerminalHider.Supported) { if (TrayAvailable()) HideToTray(afterStart: true); else WindowState = WindowState.Minimized; return; }
         if (close) { Close(); return; }
         // Windows gets the tray icon whether the window stays open or is minimized. With the tray setting on (and a
         // tray), minimizing hides the window to the tray icon; otherwise the taskbar button stays.
@@ -682,10 +674,9 @@ public partial class MainWindow : ZoomableWindow
 
     private async void OnUpdateInstall(object? sender, RoutedEventArgs e)
     {
-        if (!_vm.CanInstallAppUpdate) return;
         // The prompt is the confirmation: open tabs keep running but are no longer watched. Also Try again (#331);
         // "Restarting …" stays in the bar until the process exits.
-        if (await _vm.Update.InstallAsync()
+        if (await InstallAvailableAppUpdateAsync()
             && Application.Current?.ApplicationLifetime is Avalonia.Controls.ApplicationLifetimes.IClassicDesktopStyleApplicationLifetime life)
             life.Shutdown();
     }
@@ -805,7 +796,7 @@ public partial class MainWindow : ZoomableWindow
 
     /// <summary>
     /// The row's restart button: reloads the orchestra, restarts, or, for a changed running tab, asks the same questions and restarts
-    /// now or when idle. The terminal view's agent and model menu (#394) uses it as is.
+    /// now. The terminal view's agent and model menu (#394) uses it as is.
     /// </summary>
     internal async Task RestartTabAsync(TabViewModel tab)
     {
@@ -826,7 +817,6 @@ public partial class MainWindow : ZoomableWindow
         switch (await new ConfirmRestartWindow(tab).ShowDialog<RestartChoice>(this))
         {
             case RestartChoice.Now: _vm.RestartChanged(tab); break;
-            case RestartChoice.WhenIdle: tab.PendingRestart = true; break;
             default: tab.SendContext = null; break;
         }
     }

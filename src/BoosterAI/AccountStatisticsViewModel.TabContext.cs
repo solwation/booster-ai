@@ -10,7 +10,7 @@ public sealed partial class AccountStatisticsViewModel
         {
             var report = await _read(now);
             return report with { Readings = report.Readings.Where(r => MatchesModel(r.Model, model)).ToArray() };
-        });
+        }, _sample);
     }
 
     internal static bool MatchesModel(string? observed, string selected) => observed is not null

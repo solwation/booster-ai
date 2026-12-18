@@ -1,3 +1,4 @@
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
@@ -91,7 +92,7 @@ public sealed class ResourceGaugeTests : IDisposable
         {
             Loc.Use(lang);
             foreach (var key in new[] { "", ".cpu", ".memory", ".gpu", ".percent", ".gb", ".unknown", ".unknown.note", ".cpu.note", ".cpu.note.single", ".memory.note", ".memory.note.cap", ".memory.note.default", ".memory.note.machine", ".gpu.wsl",
-                ".gpu.own", ".gpu.unknown", ".busiest", ".name", ".hint" })
+                ".gpu.own", ".gpu.unknown", ".busiest", ".name", ".hint", ".range", ".range.none" })
                 Assert.NotEqual("usage.detail.performance" + key, Loc.Get("usage.detail.performance" + key));
         }
     }
@@ -126,6 +127,114 @@ public sealed class ResourceGaugeTests : IDisposable
         Assert.Equal(Sparkline.Capacity, g.History.Count);
     }
 
+    /// <summary>#534: the gauge shows the reading itself, not the status dot's smoothed share, with the last five minutes' low and high.</summary>
+    [Fact]
+    public void Gauges_show_the_raw_reading_and_the_range_of_the_last_five_minutes()
+    {
+        var tab = Tab();
+        var start = DateTime.UtcNow; // the view drops readings older than 30 minutes by the real clock
+        void Poll(int seconds, double cpu, double gb, double? gpu) =>
+            tab.ApplyResourcePoll(new(cpu, "dotnet", cpu, (long)(gb * (1L << 30)), gpu is { } g ? new GpuReading(g, false) : null), null, start.AddSeconds(seconds), start.AddSeconds(seconds));
+        Poll(0, 4.0, 5, null); // older than five minutes at the end: not in the range
+        using var model = new UsageDetailViewModel(new MainViewModel(new AppConfig { Tabs = [] }), tab, showResourceHistory: true) { Cores = 4, MemoryScaleInfo = new(8L << 30, ResourceGauges.MemorySource.WslCap) };
+        var (cpu, memory, gpu) = (model.Gauges[0], model.Gauges[1], model.Gauges[2]);
+        Assert.Equal("Last 1 min: low 100%, high 100%", cpu.RangeText);
+        Assert.Equal("No readings in the last 5 minutes", gpu.RangeText);
+        Assert.Null(gpu.Low);
+        Poll(100, 0.4, 1, 0.2);
+        Poll(220, 3.2, 3, 0.6);
+        Poll(310, 1.0, 2, null);
+        Assert.Equal("25%", cpu.Value); // smoothed it would still be well above half
+        Assert.Equal((0.1, 0.8), (Math.Round(cpu.Low!.Value, 6), Math.Round(cpu.High!.Value, 6)));
+        Assert.Equal("Last 4 min: low 10%, high 80%", cpu.RangeText);
+        Assert.Equal("2.0 GB", memory.Value);
+        Assert.Equal("Last 4 min: low 1.0 GB, high 3.0 GB", memory.RangeText);
+        Assert.True(gpu.IsUnknown);
+        Assert.Equal((0.2, 0.6), (gpu.Low, gpu.High));
+        Assert.Contains(cpu.RangeText, cpu.AccessibleName);
+        Assert.Equal(start.AddSeconds(310), cpu.ReadAt);
+        // The tab stopped: unknown at once, never the last value.
+        tab.ApplyResourcePoll(null, null, start.AddSeconds(312), start.AddSeconds(312));
+        Assert.True(cpu.IsUnknown);
+    }
+
+    [Fact]
+    public void The_arc_glides_to_a_new_reading_and_then_rests()
+    {
+        var was = ResourceRing.Animate;
+        try
+        {
+            UiSession.Run(() =>
+            {
+                ResourceRing.Animate = true;
+                var now = TimeSpan.Zero;
+                var ring = new ResourceRing { Now = () => now, Fraction = 0.2 };
+                var window = new Window { Width = 200, Height = 200, Content = ring };
+                window.Show();
+                try
+                {
+                    Assert.Equal(0, ring.Shown); // runs up from zero when the page opens
+                    now = ResourceRing.Glide;
+                    Assert.Equal(0.2, ring.Shown, 6);
+                    Assert.False(ring.Moving);
+                    ring.Fraction = 0.8;
+                    ring.ReadAt = DateTime.UtcNow;
+                    Assert.True(ring.Moving);
+                    Assert.Equal(0.2, ring.Shown, 6);
+                    now += ResourceRing.Glide / 2;
+                    Assert.InRange(ring.Shown, 0.5, 0.79);
+                    now += ResourceRing.Ripple;
+                    Assert.Equal(0.8, ring.Shown, 6);
+                    Assert.False(ring.Moving);
+                    ResourceRing.Animate = false;
+                    ring.Fraction = 0.3;
+                    ring.ReadAt = DateTime.UtcNow.AddSeconds(2);
+                    Assert.Equal(0.3, ring.Shown, 6);
+                    Assert.False(ring.Moving);
+                    ResourceRing.Animate = true;
+                    ring.IsVisible = false;
+                    ring.Fraction = 0.9;
+                    Assert.Equal(0.9, ring.Shown, 6);
+                    Assert.False(ring.Moving);
+                }
+                finally { window.Close(); }
+            });
+        }
+        finally { ResourceRing.Animate = was; }
+        Assert.Equal(135, ResourceRing.AngleOf(-1));
+        Assert.Equal(270, ResourceRing.AngleOf(0.5));
+        Assert.Equal(405, ResourceRing.AngleOf(2));
+    }
+
+    /// <summary>#542: three boxes of one size, with the ring in the middle of each, in a wide and in the narrowest window.</summary>
+    [Theory]
+    [InlineData(1800)]
+    [InlineData(844)]
+    public void Each_gauge_is_centred_in_a_box_of_its_own(int width) => UiSession.Run(() =>
+    {
+        var tab = Tab();
+        tab.SetCpuLevel(CpuLevel.High, 2.8, 5L << 30, memoryHigh: true, gpuShare: 0.7, gpuHigh: true, gpuWholeWsl: true);
+        using var model = new UsageDetailViewModel(new MainViewModel(new AppConfig { Tabs = [] }), tab, showResourceHistory: true);
+        var view = new UsageDetailView { DataContext = model };
+        var window = new Window { Width = width, Height = 900, Content = view };
+        window.Show();
+        Dispatcher.UIThread.RunJobs();
+        try
+        {
+            var boxes = view.GetVisualDescendants().OfType<Border>().Where(b => b.Classes.Contains("gauge-box")).ToList();
+            Assert.Equal(3, boxes.Count);
+            Assert.All(boxes, b => Assert.Equal(boxes[0].Bounds.Height, b.Bounds.Height, 1));
+            Assert.All(boxes, b => Assert.Equal(boxes[0].Bounds.Width, b.Bounds.Width, 1.5));
+            foreach (var box in boxes)
+            {
+                var ring = box.GetVisualDescendants().OfType<ResourceRing>().Single();
+                Assert.Equal(box.Bounds.Width / 2, ring.TranslatePoint(new(ring.Bounds.Width / 2, 0), box)!.Value.X, 1.0);
+            }
+            Assert.Single(boxes.Select(b => Math.Round(b.GetVisualDescendants().OfType<Sparkline>().Single().TranslatePoint(default, window)!.Value.Y)).Distinct());
+        }
+        finally { window.Close(); }
+    });
+
     [Fact]
     public void The_view_shows_three_rings_in_the_arc_colours()
     {
@@ -142,11 +251,16 @@ public sealed class ResourceGaugeTests : IDisposable
             try
             {
                 return (view.GetVisualDescendants().OfType<ResourceRing>().Select(r => r.BrushKey).ToList(),
-                    view.GetVisualDescendants().OfType<Sparkline>().Count());
+                    view.GetVisualDescendants().OfType<Sparkline>().Count(),
+                    // #534: above the graphs and in view without scrolling.
+                    view.GetVisualDescendants().OfType<ResourceRing>().Max(r => r.TranslatePoint(new(0, r.Bounds.Height), window)!.Value.Y),
+                    view.GetVisualDescendants().OfType<ResourceHistogram>().Min(h => h.TranslatePoint(default, window)!.Value.Y));
             }
             finally { window.Close(); }
         });
         Assert.Equal(["ResourceCpuBrush", "ResourceMemoryBrush", "ResourceGpuBrush"], found.Item1);
         Assert.Equal(3, found.Item2);
+        Assert.True(found.Item3 < found.Item4);
+        Assert.True(found.Item3 < 500);
     }
 }

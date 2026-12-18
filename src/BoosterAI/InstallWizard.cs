@@ -46,7 +46,7 @@ public sealed record InstallLine(string Text, string? Path = null)
 /// The setup wizard (#131): welcome, basic settings, "Hitta projekt", install, done. Every step but
 /// Install can be skipped; a skipped settings step changes nothing, a skipped project step adds nothing.
 /// </summary>
-public sealed class InstallWizardViewModel : Observable, IProjectList
+public sealed partial class InstallWizardViewModel : Observable, IProjectList
 {
     public enum Step { Welcome, Settings, Projects, Install, Done }
 
@@ -121,7 +121,7 @@ public sealed class InstallWizardViewModel : Observable, IProjectList
 
     public string StepText => Loc.Format("setup.step", Math.Min((int)_step + 1, StepCount), StepCount);
 
-    public bool IsWorking { get => _working; private set { if (Set(ref _working, value)) { Raise(nameof(CanBack)); Raise(nameof(CanSkip)); Raise(nameof(CanInstall)); } } }
+    public bool IsWorking { get => _working; private set { if (Set(ref _working, value)) { Raise(nameof(CanBack)); Raise(nameof(CanSkip)); Raise(nameof(CanInstall)); Raise(nameof(InstallHeading)); Raise(nameof(IsVoiceIndeterminate)); } } }
     public bool CanBack => _step is Step.Settings or Step.Projects or Step.Install && !_working;
     public bool CanSkip => _step is Step.Welcome or Step.Settings or Step.Projects && !_working;
     public bool ShowNext => _step is Step.Welcome or Step.Settings or Step.Projects;
@@ -277,7 +277,7 @@ public sealed class InstallWizardViewModel : Observable, IProjectList
             // The agent the new projects start with: the chosen one, or the default when the settings step was skipped.
             var agent = _settingsSkipped ? LlmChoices.First(c => c.Id == Catalog.DefaultLlm) : _llm;
             lines.Add(new(added > 0
-                ? Loc.Format("setup.install.projects", added, agent.Label)
+                ? Loc.FormatCount("setup.install.projects", added, agent.Label)
                 : Loc.Get("setup.install.noProjects")));
             if (_detected)
             {
@@ -335,18 +335,27 @@ public sealed class InstallWizardViewModel : Observable, IProjectList
     }
 
     /// <summary>Runs the install off the UI thread; on success shows the done page, on failure the error (Install can be retried).</summary>
-    public async Task InstallAsync(Func<InstallPlan, SetupSettings?, IReadOnlyList<FoundProject>, string?, IProgress<string>, string?> install)
+    public async Task InstallAsync(Func<InstallPlan, SetupSettings?, IReadOnlyList<FoundProject>, string?, IProgress<string>, string?> install, Func<string?>? startInstalled = null)
     {
         if (_working) return;
         IsWorking = true;
         Error = "";
-        var progress = new Progress<string>(s => Status = s);
+        var copying = true;
+        var progress = new Progress<string>(s => { if (copying) Status = s; });
         var settings = Settings;
         var projects = Projects;
         var searchRoot = SearchRootToSave;
         try
         {
             DoneNote = await Task.Run(() => install(Plan, settings, projects, searchRoot, progress)) ?? "";
+            copying = false;
+            if (PrepareVoiceInput) await PrepareOptionalVoiceAsync();
+            if (startInstalled is not null)
+            {
+                Status = Loc.Get("setup.progress.start");
+                var startNote = await Task.Run(startInstalled);
+                DoneNote = string.Join("\n\n", new[] { DoneNote, startNote }.Where(s => !string.IsNullOrEmpty(s)));
+            }
             Current = Step.Done;
         }
         catch (Exception e)
@@ -355,6 +364,7 @@ public sealed class InstallWizardViewModel : Observable, IProjectList
         }
         finally
         {
+            copying = false;
             Status = "";
             IsWorking = false;
         }

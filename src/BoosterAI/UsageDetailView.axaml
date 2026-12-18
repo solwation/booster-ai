@@ -4,7 +4,7 @@
              x:Class="BoosterAI.UsageDetailView" x:DataType="local:UsageDetailViewModel">
   <!-- The usage detail view (#350): replaces the main page's content in the main window for one tab's agent and account.
        Tillbaka, Backspace (outside a text field) and Esc return to the main page (UsageDetailView.axaml.cs, MainWindow.UsageDetail.cs). -->
-  <Grid RowDefinitions="Auto,*">
+  <Grid RowDefinitions="Auto,Auto,*">
     <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto" Margin="0,0,0,18">
       <Button x:Name="BackButton" Grid.Column="0" Classes="main-action secondary" Padding="12,8" VerticalAlignment="Center" Margin="0,0,18,0"
               Click="OnBack" ToolTip.Tip="{local:T usage.detail.back.tip}" AutomationProperties.Name="{local:T usage.detail.back}">
@@ -32,9 +32,16 @@
         <Path x:Name="FullScreenIconPath" Width="16" Height="16" Stretch="None" StrokeThickness="1.5"
               StrokeLineCap="Round" StrokeJoin="Round" Stroke="{DynamicResource TextBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
       </Button>
+      <!-- #537, #560: a keyboard shortcut hint beside the button it is about, else centred at the top, in space nothing else uses (HintPlacer). -->
+      <Canvas x:Name="HintLayer" Grid.ColumnSpan="3" IsHitTestVisible="False">
+        <local:ShimmerText x:Name="HintLine" Classes="caption muted" IsVisible="False" />
+      </Canvas>
     </Grid>
 
-    <ScrollViewer x:Name="Scroll" Grid.Row="1" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+    <!-- #666: AI monitoring's summary of the tabs under the header (MainWindow binds it to the MainViewModel); hidden while off. -->
+    <local:MonitorSummaryView x:Name="MonitorLine" Grid.Row="1" Margin="0,-6,0,14" />
+
+    <ScrollViewer x:Name="Scroll" Grid.Row="2" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
       <StackPanel x:Name="Body" Spacing="16" Margin="0,0,0,4">
         <!-- The tab's status and what it means, as in the status popup, with its actions (↻ after an error, Använd reset #293). -->
         <StackPanel IsVisible="{Binding ShowResourceHistory}">
@@ -56,6 +63,42 @@
           </Button>
         </StackPanel>
 
+        <!-- Prestanda (#352): first on the page (#534), one gauge per resource in the working arc's colours (CPU blue, memory orange, GPU purple), the plain value, a live history while the view is open and the processes that load it. -->
+        <Border Classes="callout detail-card" IsVisible="{Binding ShowResourceHistory}">
+          <StackPanel Spacing="10">
+            <TextBlock Classes="sectionhead" Text="{local:T usage.detail.performance}" />
+            <ItemsControl ItemsSource="{Binding Gauges}" AutomationProperties.Name="{local:T usage.detail.performance}">
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate><UniformGrid Columns="3" ColumnSpacing="12" /></ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="local:ResourceGauge">
+                  <!-- #542: a box of its own for each, all as tall as the tallest, with the lines level at the bottom. -->
+                  <Border Classes="gauge-box" AutomationProperties.Name="{Binding AccessibleName}">
+                    <Grid RowDefinitions="Auto,Auto,*,Auto" RowSpacing="6">
+                      <TextBlock Classes="muted caption" Text="{Binding Name}" HorizontalAlignment="Center" />
+                      <Grid Grid.Row="1" HorizontalAlignment="Center" Width="132" Height="132">
+                        <local:ResourceRing Fraction="{Binding Fraction}" Low="{Binding Low}" High="{Binding High}" ReadAt="{Binding ReadAt}" BrushKey="{Binding BrushKey}" />
+                        <TextBlock Classes="detail-value" Classes.muted="{Binding IsUnknown}" Text="{Binding Value}" FontSize="20"
+                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
+                      </Grid>
+                      <StackPanel Grid.Row="2" Spacing="6" Margin="0,-14,0,0">
+                        <TextBlock Classes="caption" Text="{Binding RangeText}" TextWrapping="Wrap" TextAlignment="Center" />
+                        <TextBlock Classes="muted caption" Text="{Binding Note}" TextWrapping="Wrap" TextAlignment="Center" />
+                        <TextBlock Classes="caption" Text="{Binding Processes}" IsVisible="{Binding HasProcesses}" TextWrapping="Wrap" TextAlignment="Center" />
+                      </StackPanel>
+                      <local:Sparkline Grid.Row="3" Values="{Binding History}" Readings="{Binding HistoryReadings}" BoostPeriods="{Binding BoostPeriods}" BrushKey="{Binding BrushKey}" Height="32"
+                                       AutomationProperties.Name="{Binding Name}" />
+                    </Grid>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <TextBlock Classes="muted caption" Text="{local:T resource.boost.legend}" TextWrapping="Wrap" />
+            <TextBlock Classes="muted caption" Text="{local:T usage.detail.performance.hint}" TextWrapping="Wrap" />
+          </StackPanel>
+        </Border>
+
         <Border Classes="callout detail-card" IsVisible="{Binding ShowResourceHistory}">
           <StackPanel Spacing="8">
             <Grid ColumnDefinitions="*,Auto">
@@ -73,7 +116,11 @@
                 </ListBox.ItemTemplate>
               </ListBox>
             </Grid>
-            <TextBlock Classes="muted caption" Text="{Binding ResourceInterval}" TextWrapping="Wrap" />
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+              <TextBlock Classes="muted caption" Text="{Binding ResourceInterval}" TextWrapping="Wrap" VerticalAlignment="Center" />
+              <ComboBox x:Name="ResourceSeriesPicker" Grid.Column="1" ItemsSource="{Binding ResourceSeriesChoices}"
+                        SelectedItem="{Binding SelectedResourceSeries}" AutomationProperties.Name="{local:T resource.history.series}" />
+            </Grid>
             <ItemsControl ItemsSource="{Binding ResourceCharts}">
               <ItemsControl.ItemsPanel>
                 <ItemsPanelTemplate><StackPanel Spacing="8" /></ItemsPanelTemplate>
@@ -87,48 +134,21 @@
                 </DataTemplate>
               </ItemsControl.ItemTemplate>
             </ItemsControl>
+            <TextBlock Classes="muted caption" Text="{local:T resource.boost.legend}" TextWrapping="Wrap" />
             <TextBlock Classes="muted caption" Text="{local:T resource.history.retention}" TextWrapping="Wrap" />
           </StackPanel>
         </Border>
 
-        <!-- Prestanda (#352): one ring per resource in the working arc's colours (CPU blue, memory orange, GPU purple), the plain value, a live history while the view is open and the processes that load it. -->
-        <Border Classes="callout detail-card" IsVisible="{Binding ShowResourceHistory}">
-          <StackPanel Spacing="10">
-            <TextBlock Classes="sectionhead" Text="{local:T usage.detail.performance}" />
-            <ItemsControl ItemsSource="{Binding Gauges}" AutomationProperties.Name="{local:T usage.detail.performance}">
-              <ItemsControl.ItemsPanel>
-                <ItemsPanelTemplate><UniformGrid Columns="3" /></ItemsPanelTemplate>
-              </ItemsControl.ItemsPanel>
-              <ItemsControl.ItemTemplate>
-                <DataTemplate x:DataType="local:ResourceGauge">
-                  <StackPanel Spacing="6" Margin="0,0,14,0" AutomationProperties.Name="{Binding AccessibleName}">
-                    <TextBlock Classes="muted caption" Text="{Binding Name}" />
-                    <Grid HorizontalAlignment="Left" Width="88" Height="88">
-                      <local:ResourceRing Fraction="{Binding Fraction}" BrushKey="{Binding BrushKey}" />
-                      <TextBlock Classes="detail-value" Classes.muted="{Binding IsUnknown}" Text="{Binding Value}" FontSize="16"
-                                 HorizontalAlignment="Center" VerticalAlignment="Center" />
-                    </Grid>
-                    <TextBlock Classes="muted caption" Text="{Binding Note}" TextWrapping="Wrap" />
-                    <local:Sparkline Values="{Binding History}" Readings="{Binding HistoryReadings}" BrushKey="{Binding BrushKey}" Height="32"
-                                     AutomationProperties.Name="{Binding Name}" />
-                    <TextBlock Classes="caption" Text="{Binding Processes}" IsVisible="{Binding HasProcesses}" TextWrapping="Wrap" />
-                  </StackPanel>
-                </DataTemplate>
-              </ItemsControl.ItemTemplate>
-            </ItemsControl>
-            <TextBlock Classes="muted caption" Text="{local:T usage.detail.performance.hint}" TextWrapping="Wrap" />
-          </StackPanel>
-        </Border>
-
         <Border Classes="callout detail-card" IsVisible="{Binding !ShowResourceHistory}">
-          <StackPanel Spacing="10">
+          <!-- #562: every card has the same rhythm: heading (with its controls at the right), one line of explanation, then the content. -->
+          <StackPanel Spacing="8">
+            <Grid ColumnDefinitions="*,Auto" DataContext="{Binding Tokens}" x:DataType="local:AccountStatisticsViewModel">
+              <TextBlock Classes="sectionhead" Text="{local:T stats.chart.title}" VerticalAlignment="Center" />
+              <Button Grid.Column="1" Classes="main-action secondary" Content="{local:T stats.refresh}" Click="OnRefreshTokens"
+                      IsVisible="{Binding HasTokenSource}" IsEnabled="{Binding CanRefresh}" />
+            </Grid>
             <TextBlock Classes="muted caption" Text="{Binding TokenContextNote}" TextWrapping="Wrap" />
-            <StackPanel DataContext="{Binding Tokens}" x:DataType="local:AccountStatisticsViewModel" Spacing="10">
-              <Grid ColumnDefinitions="*,Auto">
-                <TextBlock Classes="sectionhead" Text="{local:T stats.chart.title}" VerticalAlignment="Center" />
-                <Button Grid.Column="1" Classes="main-action secondary" Content="{local:T stats.refresh}" Click="OnRefreshTokens"
-                        IsVisible="{Binding HasTokenSource}" IsEnabled="{Binding CanRefresh}" />
-              </Grid>
+            <StackPanel DataContext="{Binding Tokens}" x:DataType="local:AccountStatisticsViewModel" Spacing="8">
               <WrapPanel Orientation="Horizontal">
                 <ComboBox ItemsSource="{Binding Periods}" SelectedItem="{Binding SelectedPeriod}"
                           AutomationProperties.Name="{local:T usage.detail.span}" MinWidth="120" Margin="0,0,12,0" />
@@ -136,7 +156,6 @@
                           AutomationProperties.Name="{local:T stats.tokens.metric}" MinWidth="150" />
               </WrapPanel>
               <TextBlock Classes="caption muted" Text="{local:T stats.loading}" IsVisible="{Binding IsLoading}" AutomationProperties.LiveSetting="Polite" />
-              <TextBlock Classes="body-small muted" Text="{Binding DataNote}" IsVisible="{Binding HasDataNote}" TextWrapping="Wrap" />
               <TextBlock Classes="body-small muted" Text="{Binding Empty}" IsVisible="{Binding HasEmpty}" TextWrapping="Wrap" />
               <StackPanel Spacing="6" IsVisible="{Binding HasTokens}">
                 <TextBlock Classes="detail-value" FontSize="20" Text="{Binding Total}" />
@@ -144,6 +163,8 @@
                                       AutomationProperties.Name="{local:T stats.chart.title}" AutomationProperties.HelpText="{Binding #TokenChart.Selection}" />
                 <TextBlock Classes="muted caption" Text="{Binding #TokenChart.Selection}" AutomationProperties.LiveSetting="Polite" />
               </StackPanel>
+              <!-- #562: notes about the source go under the chart, as on the other cards, not between the heading and the total. -->
+              <TextBlock Classes="muted caption" Text="{Binding DataNote}" IsVisible="{Binding HasDataNote}" TextWrapping="Wrap" />
             </StackPanel>
           </StackPanel>
         </Border>
@@ -164,7 +185,7 @@
               <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="local:UsageQuotaRow">
                   <Grid ColumnDefinitions="*,Auto" AutomationProperties.Name="{Binding Name}">
-                    <ContentControl Content="{Binding Row}" ContentTemplate="{StaticResource LimitRowTemplate}" />
+                    <ContentControl Content="{Binding Row}" ContentTemplate="{StaticResource DetailLimitRowTemplate}" HorizontalContentAlignment="Stretch" />
                     <TextBlock Grid.Column="1" Classes="caption detail-value" Text="{Binding Remaining}" IsVisible="{Binding HasRemaining}"
                                VerticalAlignment="Center" Margin="12,0,0,0" />
                   </Grid>
@@ -190,6 +211,38 @@
           </StackPanel>
         </Border>
 
+        <!-- #562: what was used today: one bar per window with a reading today (percentage points since midnight, rises only, from the
+             same usage history as the chart, TodayUsage) and the model's measured tokens today; an explanation instead of empty bars. -->
+        <Border Classes="callout detail-card" IsVisible="{Binding ShowToday}">
+          <StackPanel Spacing="8" Grid.IsSharedSizeScope="True">
+            <TextBlock Classes="sectionhead" Text="{local:T usage.today.title}" />
+            <TextBlock Classes="muted caption" Text="{Binding TodaySince}" TextWrapping="Wrap" />
+            <ItemsControl ItemsSource="{Binding TodayRows}" IsVisible="{Binding HasTodayRows}" AutomationProperties.Name="{local:T usage.today.title}">
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate><StackPanel Spacing="7" /></ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="local:UsageTodayRow">
+                  <Grid AutomationProperties.Name="{Binding Name}">
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="Auto" SharedSizeGroup="TodayLabel" />
+                      <ColumnDefinition Width="*" MinWidth="72" />
+                      <ColumnDefinition Width="Auto" SharedSizeGroup="TodayValue" />
+                      <ColumnDefinition Width="Auto" SharedSizeGroup="TodayNote" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Classes="caption" Text="{Binding Label}" VerticalAlignment="Center" Margin="0,0,12,0" />
+                    <ProgressBar Grid.Column="1" Classes="limit-meter today-bar" Classes.tokens="{Binding IsTokens}" Minimum="0" Maximum="{Binding Maximum}"
+                                 Value="{Binding Value}" VerticalAlignment="Center" IsHitTestVisible="False" />
+                    <TextBlock Grid.Column="2" Classes="caption detail-value" Text="{Binding Text}" VerticalAlignment="Center" Margin="10,0,0,0" />
+                    <TextBlock Grid.Column="3" Classes="muted caption" Text="{Binding Note}" IsVisible="{Binding HasNote}" VerticalAlignment="Center" Margin="12,0,0,0" />
+                  </Grid>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <TextBlock Classes="muted caption" Text="{Binding TodayEmpty}" IsVisible="{Binding HasTodayEmpty}" TextWrapping="Wrap" />
+          </StackPanel>
+        </Border>
+
         <!-- The account's usage over a chosen range (#349's chart, larger): one line per window, dashed tab start lines, and the pace. -->
         <Border Classes="callout detail-card" IsVisible="{Binding ShowUsageChart}">
           <StackPanel Spacing="10">
@@ -208,7 +261,7 @@
               </ListBox>
             </Grid>
             <TextBlock Classes="muted caption" Text="{Binding SpanText}" IsVisible="{Binding HasChart}" />
-            <local:UsageChart x:Name="Chart" Height="300" ShowHover="True" Data="{Binding Chart}" IsVisible="{Binding HasChart}" AutomationProperties.Name="{local:T usage.title}" />
+            <local:QuotaHistoryChart ChartHeight="300" Data="{Binding Chart}" IsVisible="{Binding HasChart}" />
             <StackPanel Orientation="Horizontal" Spacing="6" IsVisible="{Binding HasBurn}">
               <Path Classes="missing" Width="11" Height="11" Data="{StaticResource WarningIcon}" IsVisible="{Binding Unusual}" VerticalAlignment="Center" />
               <TextBlock Classes="muted caption" Text="{local:T usage.detail.burn}" VerticalAlignment="Center" />

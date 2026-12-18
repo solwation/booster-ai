@@ -172,7 +172,9 @@ public sealed class OptimizationViewModel : Observable
     }
 
     public bool IsWindows => _fakeWindows || OperatingSystem.IsWindows();
-    public bool IsLinux => !_fakeWindows && !OperatingSystem.IsWindows();
+    public bool IsLinux => !_fakeWindows && !OperatingSystem.IsWindows() && !OperatingSystem.IsMacOS();
+    /// <summary>macOS (#618): no WSL and no Linux notes, a macOS note instead.</summary>
+    public bool IsMacOS => !_fakeWindows && OperatingSystem.IsMacOS();
 
     public bool BannerVisible
     {

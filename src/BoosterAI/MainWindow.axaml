@@ -22,9 +22,9 @@
   <Border Padding="28,22,28,20">
   <!-- #350: a click on a row's status or usage meters shows the usage detail view in place of the main page (MainWindow.UsageDetail.cs). -->
   <Panel>
-  <Grid x:Name="MainPage" RowDefinitions="Auto,Auto,Auto,*,Auto">
+  <Grid x:Name="MainPage" RowDefinitions="Auto,Auto,Auto,*,Auto,Auto">
 
-    <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto,Auto,Auto" Margin="0,0,0,20">
+    <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto,Auto,Auto,Auto" Margin="0,0,0,20">
       <Image Grid.Column="0" Source="avares://BoosterAI/Assets/boosterai.png" Width="40" Height="40"
              VerticalAlignment="Center" Margin="0,0,14,0" />
       <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
@@ -40,6 +40,20 @@
           <TextBlock Text="{local:T hideUnchecked.button}" />
         </StackPanel>
       </ToggleButton>
+      <Button x:Name="MainVoiceButton" Grid.Column="4" Click="OnVoice" Margin="10,0,0,0" Padding="12,8" Classes="main-action secondary"
+              IsVisible="{Binding VoiceSupported}"
+              HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
+              AutomationProperties.Name="{local:T voice.button}" ToolTip.Tip="{local:T voice.button}" VerticalAlignment="Center" Content="{Binding}">
+        <Button.ContentTemplate>
+          <DataTemplate x:DataType="local:MainViewModel">
+            <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Center" VerticalAlignment="Center">
+              <Path Data="{StaticResource MicrophoneIcon}" Width="16" Height="16" Stretch="None" StrokeThickness="1.5"
+                    StrokeLineCap="Round" StrokeJoin="Round" Stroke="{DynamicResource TextBrush}" VerticalAlignment="Center" />
+              <TextBlock Text="{Binding VoicePushToTalkKey}" VerticalAlignment="Center" />
+            </StackPanel>
+          </DataTemplate>
+        </Button.ContentTemplate>
+      </Button>
       <Button x:Name="SettingsButton" Grid.Column="3" Classes="main-action secondary" Click="OnSettings" Padding="12,8" AutomationProperties.Name="{local:T settings.button}" VerticalAlignment="Center"
               ToolTip.Tip="{local:T settings.tip}">
         <StackPanel Orientation="Horizontal" Spacing="8">
@@ -49,13 +63,17 @@
         </StackPanel>
       </Button>
       <!-- #404: borderless fullscreen toggle (shown in fullscreen and when the window has no custom title-bar button). -->
-      <Button x:Name="MainFullScreenButton" Grid.Column="4" Classes="main-action secondary" Click="OnToggleFullScreen"
+      <Button x:Name="MainFullScreenButton" Grid.Column="5" Classes="main-action secondary" Click="OnToggleFullScreen"
               Padding="0" Width="36" Height="{Binding #SettingsButton.Bounds.Height}" MinHeight="36"
               Margin="10,0,0,0" VerticalAlignment="Center" HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
               IsVisible="False">
         <Path x:Name="MainFullScreenIcon" Width="16" Height="16" Stretch="None" StrokeThickness="1.5"
               StrokeLineCap="Round" StrokeJoin="Round" Stroke="{DynamicResource TextBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
       </Button>
+      <!-- #537, #560: a keyboard shortcut hint beside the button it is about, else centred at the top, in space nothing else uses (HintPlacer). -->
+      <Canvas x:Name="HeaderHintLayer" Grid.ColumnSpan="6" IsHitTestVisible="False">
+        <local:ShimmerText x:Name="HeaderHint" Classes="caption muted" IsVisible="False" />
+      </Canvas>
     </Grid>
 
     <!-- Banners. At most one action among them is primary (MainViewModel.PrimaryBanner); the rest are secondary. -->
@@ -70,8 +88,17 @@
           <SelectableTextBlock Classes="body-small" Text="{Binding WslDown.Text}" TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}"
                                AutomationProperties.LiveSetting="Assertive" />
           <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding WslDown.IsRestarting}" Margin="0,4,0,0">
-            <ProgressBar IsIndeterminate="True" Width="80" Height="4" MinHeight="4" MinWidth="0" VerticalAlignment="Center"
-                         AutomationProperties.Name="{Binding WslDown.Progress}" />
+            <!-- #640: indeterminate only while the banner and MainPage are shown; a hidden page must not keep the window drawing. -->
+            <ProgressBar x:Name="WslRestartProgressBar" Width="80" Height="4" MinHeight="4" MinWidth="0" VerticalAlignment="Center"
+                         AutomationProperties.Name="{Binding WslDown.Progress}">
+              <ProgressBar.IsIndeterminate>
+                <MultiBinding Converter="{x:Static BoolConverters.And}">
+                  <Binding Path="WslDown.IsVisible" />
+                  <Binding Path="WslDown.IsRestarting" />
+                  <Binding ElementName="MainPage" Path="IsVisible" />
+                </MultiBinding>
+              </ProgressBar.IsIndeterminate>
+            </ProgressBar>
             <TextBlock Classes="caption" Text="{Binding WslDown.Progress}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"
                        AutomationProperties.LiveSetting="Polite" />
           </StackPanel>
@@ -83,7 +110,7 @@
         <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" Margin="16,0,0,0" VerticalAlignment="Center" IsEnabled="{Binding WslDown.CanAct}">
           <Button Classes.primary="{Binding WslDownPrimary}" Content="{local:T wslDown.restart}" Click="OnWslDownRestart" Padding="14,6"
                   ToolTip.Tip="{local:T wslDown.restart.tip}" />
-          <Button Content="{local:T wslDown.retry}" Click="OnWslDownRetry" Padding="14,6" ToolTip.Tip="{local:T wslDown.retry.tip}" />
+          <Button Content="{local:T wslDown.retry}" Click="OnWslDownRetry" Padding="14,6" ToolTip.Tip="{Binding WslDown.RetryTip}" />
           <Button Content="{local:T wslDown.copy}" Click="OnWslDownCopy" IsVisible="{Binding WslDown.HasDiagnostics}" Padding="14,6" />
         </StackPanel>
         <Button Grid.Column="3" Classes="icon" Click="OnWslDownClose" Margin="10,0,-4,0" VerticalAlignment="Center" IsEnabled="{Binding WslDown.CanAct}"
@@ -123,7 +150,7 @@
       <ItemsControl.ItemTemplate>
         <DataTemplate x:DataType="local:QuotaNotice">
           <Border CornerRadius="{StaticResource RadiusLarge}" BorderThickness="1" BorderBrush="{DynamicResource WarningBrush}"
-                  Background="{DynamicResource SurfaceBrush}" Padding="14,8" Margin="0,0,0,14">
+                  Background="{DynamicResource SurfaceBrush}" Padding="14,8" Margin="0,0,0,14" IsVisible="{Binding IsShown}">
             <Grid ColumnDefinitions="Auto,*,Auto">
               <Path Grid.Column="0" Data="{StaticResource WarningIcon}" Width="15" Height="15" Stretch="Uniform" StrokeThickness="1.5"
                     StrokeLineCap="Round" StrokeJoin="Round" Stroke="{DynamicResource WarningBrush}" VerticalAlignment="Center" Margin="0,0,10,0" />
@@ -151,9 +178,18 @@
           <TextBlock Classes="body-small" Text="{Binding Update.Text}" TextWrapping="Wrap" Classes.failed="{Binding Update.Failed}"
                      AutomationProperties.LiveSetting="Polite" />
           <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding Update.ShowProgress}" Margin="0,4,0,2">
-            <ProgressBar Grid.Column="0" Minimum="0" Maximum="100" Height="4" MinHeight="4" MinWidth="0" VerticalAlignment="Center"
-                         Value="{Binding Update.ProgressValue}" IsIndeterminate="{Binding Update.ProgressIndeterminate}"
-                         AutomationProperties.Name="{local:T update.progress.name}" AutomationProperties.HelpText="{Binding Update.ProgressText}" />
+            <ProgressBar x:Name="UpdateProgressBar" Grid.Column="0" Minimum="0" Maximum="100" Height="4" MinHeight="4" MinWidth="0" VerticalAlignment="Center"
+                         Value="{Binding Update.ProgressValue}"
+                         AutomationProperties.Name="{local:T update.progress.name}" AutomationProperties.HelpText="{Binding Update.ProgressText}">
+              <ProgressBar.IsIndeterminate>
+                <MultiBinding Converter="{x:Static BoolConverters.And}">
+                  <Binding Path="Update.IsVisible" />
+                  <Binding Path="Update.ShowProgress" />
+                  <Binding Path="Update.ProgressIndeterminate" />
+                  <Binding ElementName="MainPage" Path="IsVisible" />
+                </MultiBinding>
+              </ProgressBar.IsIndeterminate>
+            </ProgressBar>
             <TextBlock Grid.Column="1" Classes="caption" Text="{Binding Update.ProgressText}" IsVisible="{Binding Update.HasProgressText}"
                        Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="10,0,0,0" />
           </Grid>
@@ -295,8 +331,7 @@
       <TextBlock Grid.Column="3" Classes="colhead" Text="{local:T col.project}" />
       <TextBlock Grid.Column="4" Classes="colhead" Text="{local:T col.status}" />
       <TextBlock Grid.Column="5" Classes="colhead" Text="{local:T col.usage}" />
-      <TextBlock Grid.Column="6" Classes="colhead" Text="{local:T col.llm}" />
-      <TextBlock Grid.Column="7" Classes="colhead" Text="{local:T col.model}" />
+      <TextBlock Grid.Column="6" Grid.ColumnSpan="2" Classes="colhead" Text="{local:T agentPicker.field}" />
       <TextBlock Grid.Column="8" Classes="colhead" Text="{local:T col.orkester}" IsVisible="{Binding ShowOrchestraColumn}" />
     </Grid>
 
@@ -322,7 +357,7 @@
                    click opens the CLI window. A tooltip, so it opens after the usual delay, closes when the pointer leaves the row and
                    gives way to the row's controls' own tips and the status popup (only one tooltip is ever open); the opening is
                    cancelled for a tab without a terminal (OnRowPreviewOpening). -->
-              <Border Classes="row" Classes.show-terminal="{Binding CanShowTerminal}" Classes.opens-terminal="{Binding OpensTerminal}" Classes.active-tab="{Binding IsActiveTab}" DragDrop.AllowDrop="True" DragDrop.DragOver="OnTabDragOver"
+              <Border Classes="row" Focusable="True" Classes.show-terminal="{Binding CanShowTerminal}" Classes.opens-terminal="{Binding OpensTerminal}" Classes.active-tab="{Binding IsActiveTab}" DragDrop.AllowDrop="True" DragDrop.DragOver="OnTabDragOver"
                       DragDrop.DragLeave="OnTabDragLeave" DragDrop.Drop="OnTabDrop" KeyDown="OnRowKeyDown"
                       PointerPressed="OnRowPointerPressed" PointerReleased="OnRowPointerReleased"
                       ToolTip.ToolTipOpening="OnRowPreviewOpening" ToolTip.ShowDelay="500">
@@ -345,6 +380,8 @@
                     <MenuItem Header="{local:T row.menu.show}" Click="OnShowTerminal" IsEnabled="{Binding CanShowTerminal}" IsVisible="{x:Static local:TabViewModel.ShowTerminalOffered}" />
                     <MenuItem Header="{local:T row.menu.start}" Click="OnStartTab" IsEnabled="{Binding CanStart}" />
                     <MenuItem Header="{local:T row.menu.restart}" Click="OnRestart" IsEnabled="{Binding CanRestart}" />
+                    <MenuItem Header="{Binding BoostMenu}" Click="OnToggleBoost" IsEnabled="{Binding CanToggleBoost}" IsVisible="{Binding BoostOffered}"
+                              ToolTip.Tip="{Binding BoostStartTip}" ToolTip.ShowOnDisabled="True" />
                     <Separator />
                     <MenuItem Header="{x:Static local:TabViewModel.OpenFolderName}" Click="OnOpenFolder" />
                     <MenuItem Header="{Binding RemoveSubTabMenu}" Click="OnRemoveSubTab" IsEnabled="{Binding CanRemoveSubTab}" IsVisible="{Binding IsSubTab}"
@@ -394,6 +431,12 @@
                     <!-- "You're typing…" (#302): a key was typed in the tab in the last few seconds (TypingWatch); beside the
                          status, never in its place, so errors, approval and idle keep their own look. -->
                     <StackPanel Grid.Column="1" Orientation="Horizontal">
+                    <!-- #525: the pulsing BoosterAI icon while the tab has a boost; a click ends the boost. -->
+                    <Button Classes="icon" Click="OnStopBoost" IsVisible="{Binding IsBoosted}" Margin="6,-6,0,-6"
+                            ToolTip.Tip="{local:T boost.stop.tip}" AutomationProperties.Name="{Binding BoostStopName}">
+                      <local:BoostIcon Classes="boost-icon" Classes.pulse="{Binding BoostAnimates}" Source="avares://BoosterAI/Assets/boosterai-small.png"
+                                       Width="18" Height="18" />
+                    </Button>
                     <TextBlock Classes="caption typing" Text="{Binding TypingText}" IsVisible="{Binding IsTyping}" Margin="8,0,0,0"
                                ToolTip.Tip="{Binding TypingTip}" />
                     <Button Classes="question-badge approval-badge" Click="OnApprovalBadge"
@@ -405,6 +448,12 @@
                             IsVisible="{Binding HasQuestionBadge}" Margin="6,0,0,0" Cursor="Hand"
                             ToolTip.Tip="{Binding QuestionBadgeTip}" AutomationProperties.Name="{Binding QuestionBadgeName}">
                       <TextBlock Text="{Binding QuestionBadgeText}" />
+                    </Button>
+                    <!-- #666: AI monitoring flagged the tab (needs your answer or something seems wrong); a click goes to the tab. -->
+                    <Button Classes="question-badge monitor-badge" Click="OnMonitorBadge"
+                            IsVisible="{Binding HasMonitorFlag}" Margin="6,0,0,0" Cursor="Hand"
+                            ToolTip.Tip="{Binding MonitorFlagTip}" AutomationProperties.Name="{Binding MonitorFlagName}">
+                      <TextBlock Text="{local:T monitor.flag.text}" />
                     </Button>
                     </StackPanel>
                     <Button Grid.Column="2" Classes="icon" Click="OnOpenFolder" Margin="4,-6,0,-6" IsVisible="{Binding IsProject}"
@@ -423,9 +472,10 @@
                        the used share ("38 %") on a row without usage meters; ↻ / Continue and Start at its right edge. The full status, its
                        explanation and the plan limits are in the popup. -->
                   <Grid Grid.Column="4" Classes="status-cell" ColumnDefinitions="*,Auto" VerticalAlignment="Center"
-                        Margin="0,0,2,0" IsVisible="{Binding ShowStatusColumn}" ClipToBounds="True">
+                        Margin="-6,0,2,0" IsVisible="{Binding ShowStatusColumn}" ClipToBounds="True">
+                    <!-- The cell starts 6 px early, so its clip leaves room for a boost's sparks around the dot (#525). -->
                     <!-- Hover previews; pointer and keyboard activation open resource history. -->
-                    <local:StatusPeekButton Grid.Column="0" Classes="status-peek" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" IsVisible="{Binding HasStatus}"
+                    <local:StatusPeekButton Grid.Column="0" Classes="status-peek" Margin="6,0,0,0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" IsVisible="{Binding HasStatus}"
                           Click="OnStatusPeek" KeyDown="OnStatusPeekKeyDown"
                           AutomationProperties.Name="{Binding StatusActionName}"
                           AutomationProperties.HelpText="{local:T resource.history.status.help}"
@@ -472,117 +522,29 @@
                     <local:QuotaMetersView />
                   </local:StatusPeekButton>
 
-                  <!-- Agent and account in one choice (#194): an agent with accounts besides its default one lists one entry per
-                       account, each with the account as a small label after the agent; the others show only the agent. -->
-                  <!-- #221: hovering anywhere over the closed box previews the same status popup as the status column. Its usage meters moved to
-                       the status column (#309), now the usage column (#330), so the closed box holds only the agent, its account and the limit marker, centred. -->
-                  <Panel Grid.Column="6" Margin="0,0,12,0" VerticalAlignment="Center" Opacity="{Binding RowOpacity}"
-                         ToolTip.ToolTipOpening="OnStatusTipOpening">
-                    <ToolTip.Tip>
-                      <ToolTip Classes="output"><local:StatusPeekView Part="Usage" /></ToolTip>
-                    </ToolTip.Tip>
-                    <!-- #326: the open list is a roster: one wider entry per agent and account, grouped per agent, with each quota window, credits,
-                         login and tabs; #327: only installed agents, without a descriptive line, and a divider between agents. Its panel is a plain StackPanel: the default VirtualizingStackPanel measured the
-                         first entry, estimated the rest from it and corrected the estimate in the following layout passes, and each pass resized
-                         the open popup, so it visibly shrank to its final size. The closed box keeps its compact look (SelectionBoxItemTemplate). -->
-                    <ComboBox Classes="field quiet agent-choice" ItemsSource="{Binding AgentChoices}" SelectedItem="{Binding SelectedAgentChoice}"
-                              MaxDropDownHeight="600" AutomationProperties.Name="{Binding SelectedAgentChoice.Name}">
-                      <ComboBox.ItemsPanel>
-                        <ItemsPanelTemplate><StackPanel /></ItemsPanelTemplate>
-                      </ComboBox.ItemsPanel>
-                      <ComboBox.SelectionBoxItemTemplate>
-                        <DataTemplate x:DataType="local:AgentChoice">
-                          <!-- A CLI missing where the tabs run gets a warning marker after its name, not a text suffix (#152). -->
-                          <Grid ColumnDefinitions="Auto,Auto,Auto,*,Auto" AutomationProperties.Name="{Binding Name}">
-                            <local:AgentIcon Grid.Column="0" Cli="{Binding Llm}" Width="16" Height="16" />
-                            <TextBlock Grid.Column="1" Text="{Binding AgentName}" VerticalAlignment="Center" Margin="6,0,0,0" />
-                            <Border Grid.Column="2" Background="Transparent" VerticalAlignment="Center" Margin="6,0,0,0"
-                                    IsVisible="{Binding Llm, Converter={x:Static local:Converters.LlmMissing}}"
-                                    ToolTip.Tip="{Binding Llm, Converter={x:Static local:Converters.LlmMissingName}}"
-                                    AutomationProperties.Name="{Binding Llm, Converter={x:Static local:Converters.LlmMissingName}}">
-                              <Path Classes="missing" Data="{StaticResource WarningIcon}" />
-                            </Border>
-                            <!-- #300: the slot carries the compact-layout hiding (a style cannot override the pill's own IsVisible binding). -->
-                            <Panel Grid.Column="3" Classes="account-slot">
-                              <Border Classes="account-pill" Margin="4,0,0,0" IsVisible="{Binding ShowAccount}" ToolTip.Tip="{Binding Tip}">
-                                <TextBlock Classes="caption" Text="{Binding AccountName}" />
-                              </Border>
-                            </Panel>
-                            <!-- Plan limit (#200): the closed box shows only a small warning marker from 80 %, so the row stays calm. -->
-                            <Panel Grid.Column="4" Classes="limit-closed" Margin="4,0,0,0" VerticalAlignment="Center">
-                              <Border Background="Transparent" IsVisible="{Binding LimitWarn}" ToolTip.Tip="{Binding LimitTip}" AutomationProperties.Name="{Binding LimitName}">
-                                <Path Classes="missing" Width="11" Height="11" Data="{StaticResource WarningIcon}" />
-                              </Border>
-                            </Panel>
-                          </Grid>
-                        </DataTemplate>
-                      </ComboBox.SelectionBoxItemTemplate>
-                      <ComboBox.ItemTemplate>
-                        <DataTemplate x:DataType="local:AgentChoice">
-                          <StackPanel Classes="roster-entry" Classes.group="{Binding GroupStart}" Classes.divided="{Binding Divider}"
-                                      AutomationProperties.Name="{Binding RosterName}">
-                            <!-- #327: a line between agents, so a further account clearly belongs to the agent above it. -->
-                            <Border Classes="roster-divider" IsVisible="{Binding Divider}" />
-                            <!-- The agent's header on its first entry: icon and name (and the missing marker for the tab's own uninstalled agent). -->
-                            <StackPanel Orientation="Horizontal" IsVisible="{Binding GroupStart}">
-                              <local:AgentIcon Cli="{Binding Llm}" Width="18" Height="18" VerticalAlignment="Center" />
-                              <TextBlock Classes="roster-agent" Text="{Binding AgentName}" Margin="8,0,0,0" VerticalAlignment="Center" />
-                              <Border Background="Transparent" VerticalAlignment="Center" Margin="6,0,0,0"
-                                      IsVisible="{Binding Llm, Converter={x:Static local:Converters.LlmMissing}}"
-                                      ToolTip.Tip="{Binding Llm, Converter={x:Static local:Converters.LlmMissingName}}">
-                                <Path Classes="missing" Data="{StaticResource WarningIcon}" />
-                              </Border>
-                            </StackPanel>
-                            <!-- The account line: account, login status, tabs; the marker on the entry with the least quota used. -->
-                            <Grid ColumnDefinitions="Auto,Auto,*,Auto" Margin="26,4,0,0">
-                              <Border Grid.Column="0" Classes="account-pill" Margin="0,0,8,0" IsVisible="{Binding ShowAccount}" ToolTip.Tip="{Binding Tip}">
-                                <TextBlock Classes="caption" Text="{Binding AccountName}" />
-                              </Border>
-                              <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="5" VerticalAlignment="Center" IsVisible="{Binding HasLogin}"
-                                          Background="Transparent" ToolTip.Tip="{Binding LoginTip}" Margin="0,0,10,0">
-                                <Ellipse Classes="login-dot" Classes.in="{Binding LoggedIn}" Classes.out="{Binding LoggedOut}" />
-                                <TextBlock Classes="caption" Classes.muted="{Binding !LoggedIn}" Text="{Binding LoginText}" VerticalAlignment="Center" />
-                              </StackPanel>
-                              <TextBlock Grid.Column="2" Classes="caption muted" Text="{Binding TabsText}" VerticalAlignment="Center" />
-                              <Border Grid.Column="3" Classes="roster-best" IsVisible="{Binding Best}" Margin="8,0,0,0">
-                                <TextBlock Classes="caption" Text="{local:T roster.best}" />
-                              </Border>
-                            </Grid>
-                            <!-- Every quota window: label, meter, used share and reset time. -->
-                            <ItemsControl ItemsSource="{Binding RosterRows}" IsVisible="{Binding HasRosterRows}" Margin="26,4,0,0"
-                                          Background="Transparent" ToolTip.Tip="{Binding MeterTip}">
-                              <ItemsControl.ItemTemplate>
-                                <DataTemplate x:DataType="local:RosterRow">
-                                  <Grid ColumnDefinitions="92,96,Auto,*" Margin="0,1" AutomationProperties.Name="{Binding Name}">
-                                    <TextBlock Grid.Column="0" Classes="caption muted" Text="{Binding Label}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                                    <ProgressBar Grid.Column="1" Classes="limit-meter roster-meter" Classes.warn="{Binding Warn}" Classes.credits="{Binding Credits}" Classes.unknown="{Binding Unknown}"
-                                                 Value="{Binding Percent}" Minimum="0" Maximum="100" VerticalAlignment="Center" />
-                                    <TextBlock Grid.Column="2" Classes="caption roster-pct" Classes.warn="{Binding Warn}" Classes.muted="{Binding Unknown}" Text="{Binding Text}" VerticalAlignment="Center" />
-                                    <TextBlock Grid.Column="3" Classes="caption muted" Text="{Binding Reset}" IsVisible="{Binding HasReset}" Margin="8,0,0,0"
-                                               VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                                  </Grid>
-                                </DataTemplate>
-                              </ItemsControl.ItemTemplate>
-                            </ItemsControl>
-                            <!-- #214: a limit-capable entry without a known level says so; the tooltip says why. -->
-                            <TextBlock Classes="caption muted" Text="{Binding RosterNote}" IsVisible="{Binding HasRosterNote}" Margin="26,4,0,0"
-                                       Background="Transparent" ToolTip.Tip="{Binding LimitNoteTip}" />
-                            <!-- Credits, spend limit, monthly credits and an old reading's time, where known. -->
-                            <ItemsControl ItemsSource="{Binding RosterExtras}" IsVisible="{Binding HasRosterExtras}" Margin="26,2,0,0">
-                              <ItemsControl.ItemTemplate>
-                                <DataTemplate x:DataType="x:String">
-                                  <TextBlock Classes="caption muted" Text="{Binding}" TextWrapping="Wrap" />
-                                </DataTemplate>
-                              </ItemsControl.ItemTemplate>
-                            </ItemsControl>
-                          </StackPanel>
-                        </DataTemplate>
-                      </ComboBox.ItemTemplate>
-                    </ComboBox>
-                  </Panel>
-                  <ComboBox Grid.Column="7" Classes="field quiet" IsEditable="True" ItemsSource="{Binding Models}"
-                            Text="{Binding Model}" IsEnabled="{Binding IsAi}" Opacity="{Binding RowOpacity}"
-                            Margin="0,0,12,0" ToolTip.Tip="{local:T model.tip}" />
+                  <Button Grid.Column="6" Grid.ColumnSpan="2" Classes="agent-info quiet agent-model-choice" Height="34" Padding="10,5" Click="OnAgentModelPicker"
+                          HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Margin="0,0,12,0" Opacity="{Binding RowOpacity}"
+                          ToolTip.ToolTipOpening="OnStatusTipOpening" AutomationProperties.Name="{Binding AgentModelChoiceText}" AutomationProperties.HelpText="{local:T agentPicker.open}">
+                    <ToolTip.Tip><ToolTip Classes="output"><local:StatusPeekView Part="Usage" /></ToolTip></ToolTip.Tip>
+                    <!-- Icon, account pill, model (or the agent's name without one), warnings, chevron, as in the terminal pane's header (#570). The spacing
+                         is in margins, so a hidden pill or warning leaves no gap. -->
+                    <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto,Auto">
+                      <local:AgentIcon Cli="{Binding Llm}" Width="16" Height="16" VerticalAlignment="Center" />
+                      <Border Grid.Column="1" Classes="account-pill" Margin="8,0,0,0" IsVisible="{Binding PeekHasAccount}" ToolTip.Tip="{Binding PeekAccountTip}">
+                        <TextBlock Classes="caption" Text="{Binding PeekAccountText}" />
+                      </Border>
+                      <TextBlock Grid.Column="2" Margin="8,0,0,0" Text="{Binding PeekModelText}" IsVisible="{Binding PeekHasModel}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                      <TextBlock Grid.Column="2" Margin="8,0,0,0" Text="{Binding PeekAgentName}" IsVisible="{Binding !PeekHasModel}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                      <Border Grid.Column="3" Margin="8,0,0,0" VerticalAlignment="Center" IsVisible="{Binding Llm, Converter={x:Static local:Converters.LlmMissing}}"
+                              AutomationProperties.Name="{Binding Llm, Converter={x:Static local:Converters.LlmMissingName}}">
+                        <Path Classes="missing" Data="{StaticResource WarningIcon}" />
+                      </Border>
+                      <Border Grid.Column="4" Margin="8,0,0,0" VerticalAlignment="Center" IsVisible="{Binding SelectedAgentChoice.LimitWarn}" AutomationProperties.Name="{Binding SelectedAgentChoice.LimitName}">
+                        <Path Classes="missing" Width="11" Height="11" Data="{StaticResource WarningIcon}" />
+                      </Border>
+                      <Path Grid.Column="5" Margin="8,0,0,0" Classes="agent-chevron" Data="M3,6 L8,11 L13,6" Width="9" Height="9" Stretch="Uniform" StrokeThickness="1.5" Stroke="{DynamicResource MutedBrush}" VerticalAlignment="Center" />
+                    </Grid>
+                  </Button>
 
                   <!-- The start command (#255): no command, /orkester at the top, then the commands found for the agent and folder,
                        grouped by source. Without the orchestra the list offers its install and Read more (#267). -->
@@ -736,9 +698,14 @@
         </DataTemplate>
       </ItemsControl.ItemTemplate>
     </ItemsControl>
+    <!-- #533: one keyboard shortcut at a time under the tabs' names, in line with them (MainWindow.Hints.cs). Settings → Appearance turns it off. -->
+    <local:ShimmerText x:Name="ShortcutHint" Classes="caption muted" Margin="75,0,0,0" HorizontalAlignment="Left" IsHitTestVisible="False" TextTrimming="CharacterEllipsis" />
     </local:GaugeDock>
 
-    <Grid Grid.Row="4" ColumnDefinitions="*,Auto,Auto,Auto" Margin="0,16,0,0">
+    <!-- #666: AI monitoring's summary of the tabs, under the tab list (and its gauges); hidden while monitoring is off. -->
+    <local:MonitorSummaryView x:Name="MonitorLine" Grid.Row="4" Margin="0,12,0,0" />
+
+    <Grid Grid.Row="5" ColumnDefinitions="*,Auto,Auto,Auto" Margin="0,16,0,0">
       <!-- The running version sits under the status, bottom left, so a report always says which build it was.
            The status line is for neutral acknowledgements only; errors use the banner at the top (#153). -->
       <!-- #434: everything here is anchored to the bottom edge, so a status or progress line appearing above the zoom row grows the
@@ -746,15 +713,22 @@
       <StackPanel Grid.Column="0" VerticalAlignment="Bottom" Margin="0,0,20,0" Spacing="4">
         <!-- #383: while Start all waits for WSL (or the terminal), a progress line instead of a window that seems frozen. -->
         <StackPanel x:Name="StartingProgress" Orientation="Horizontal" Spacing="10" IsVisible="{Binding IsStarting}">
-          <ProgressBar IsIndeterminate="True" Width="96" MinWidth="0" Height="4" MinHeight="4" VerticalAlignment="Center" />
+          <ProgressBar x:Name="StartingProgressBar" Width="96" MinWidth="0" Height="4" MinHeight="4" VerticalAlignment="Center">
+            <ProgressBar.IsIndeterminate>
+              <MultiBinding Converter="{x:Static BoolConverters.And}">
+                <Binding Path="IsStarting" />
+                <Binding ElementName="MainPage" Path="IsVisible" />
+              </MultiBinding>
+            </ProgressBar.IsIndeterminate>
+          </ProgressBar>
           <TextBlock Classes="muted" Text="{Binding StartingText}" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite" />
         </StackPanel>
         <TextBlock Classes="muted" Text="{Binding Status}" TextWrapping="Wrap" IsVisible="{Binding Status, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-        <StackPanel Orientation="Horizontal" Spacing="14" Height="{Binding #LaunchButton.Bounds.Height}">
+        <DockPanel Height="{Binding #LaunchButton.Bounds.Height}">
           <!-- #298: the window zoom, bottom left: − / the percentage (a click resets to 100 %) / +, also Ctrl −, Ctrl 0 and Ctrl +.
                #301: the percentage is the level shown, the user's own times the screen's automatic factor; its tip says when that applies.
                The icon buttons' own padding is pulled out on the left, so the − lines up with the content above. -->
-          <StackPanel x:Name="ZoomControl" Orientation="Horizontal" VerticalAlignment="Center" Margin="-7,0,0,0"
+          <StackPanel x:Name="ZoomControl" DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center" Margin="-7,0,14,0"
                       AutomationProperties.Name="{local:T windowZoom.name}">
             <Button Classes="icon" Width="28" Height="28" Click="OnZoomOut" IsEnabled="{Binding CanZoomOut}"
                     ToolTip.Tip="{local:T windowZoom.out.tip}" ToolTip.ShowOnDisabled="True" AutomationProperties.Name="{local:T windowZoom.out}">
@@ -770,11 +744,14 @@
             </Button>
           </StackPanel>
           <!-- #226: the version opens the same view as the update banner's "Show more" (#252: What's new in BoosterAI, since the previous version or up to the offered one). -->
-          <Button Classes="link version" HorizontalAlignment="Left" VerticalAlignment="Center" Padding="0" Click="OnUpdateMore"
+          <Button Classes="link version" DockPanel.Dock="Left" HorizontalAlignment="Left" VerticalAlignment="Center" Padding="0" Click="OnUpdateMore"
                   ToolTip.Tip="{local:T version.tip}" AutomationProperties.Name="{Binding VersionName}">
             <TextBlock Classes="muted caption" Text="{Binding VersionText}" />
           </Button>
-        </StackPanel>
+          <!-- #533, #537: the hint about the zoom, beside its buttons, and the one about the consoles while the tab list leaves no room for it. -->
+          <local:ShimmerText x:Name="FooterHint" Classes="caption muted" Margin="24,0,0,0" HorizontalAlignment="Left" VerticalAlignment="Center"
+                             IsVisible="False" IsHitTestVisible="False" TextTrimming="CharacterEllipsis" />
+        </DockPanel>
       </StackPanel>
       <Button Grid.Column="1" Classes="main-action secondary" Height="{Binding #LaunchButton.Bounds.Height}" Content="{Binding RestartAllLabel}" Click="OnRestartAll" VerticalAlignment="Bottom"
               IsVisible="{Binding CanRestartAll}" ToolTip.Tip="{local:T restartAll.tip}" AutomationProperties.Name="{local:T restartAll.name}" Margin="0,0,12,0" Padding="16,8" />
@@ -794,6 +771,42 @@
   <local:AccountStatisticsView x:Name="AccountStatisticsPage" IsVisible="False" />
   <!-- #367: a click on a running tab's Project cell (or any show-terminal path while WSL is hidden, #368) shows its terminal here. -->
   <local:TerminalView x:Name="TerminalPage" IsVisible="False" />
+  <!-- #599, #604: share the top padding above the buttons and hints. Neither notice takes focus or terminal clicks. -->
+  <Panel Margin="0,-19,0,0" Height="21" VerticalAlignment="Top" IsHitTestVisible="False">
+    <Border x:Name="StatusNotice" Classes="callout" IsVisible="False" HorizontalAlignment="Center"
+            MaxWidth="680" Padding="12,1,12,2" VerticalAlignment="Center">
+      <Grid ColumnDefinitions="Auto,*">
+        <TextBlock x:Name="StatusSource" FontWeight="SemiBold" MaxWidth="150"
+                   TextTrimming="CharacterEllipsis" Margin="0,0,10,0" />
+        <local:ShimmerText x:Name="StatusMessage" Grid.Column="1" TextTrimming="CharacterEllipsis"
+                           AutomationProperties.LiveSetting="Polite" />
+      </Grid>
+    </Border>
+    <ItemsControl x:Name="Receipts" ItemsSource="{Binding AnswerReceipts}" IsHitTestVisible="False"
+                  HorizontalAlignment="Center" VerticalAlignment="Center">
+      <ItemsControl.ItemsPanel>
+        <ItemsPanelTemplate><UniformGrid Rows="1" /></ItemsPanelTemplate>
+      </ItemsControl.ItemsPanel>
+      <ItemsControl.ItemTemplate>
+        <DataTemplate x:DataType="local:AnswerReceipt">
+          <Border Classes="callout" Classes.success="{Binding Read}" Classes.warning="{Binding Unconfirmed}"
+                  Margin="4,0" Padding="10,1,10,2" HorizontalAlignment="Center">
+            <Grid ColumnDefinitions="Auto,*,Auto">
+              <Path Data="{StaticResource CheckIcon}" Width="14" Height="14" Stretch="Uniform" StrokeThickness="1.75"
+                    Stroke="{DynamicResource SuccessBrush}" IsVisible="{Binding Read}" Margin="0,0,8,0" VerticalAlignment="Center" />
+              <TextBlock Grid.Column="1" Text="{Binding Name}" FontWeight="SemiBold" MaxWidth="150"
+                         TextTrimming="CharacterEllipsis" Margin="0,0,8,0" />
+              <local:ShimmerText Grid.Column="2" Text="{Binding DisplayMessage}" AutomationProperties.Name="{Binding Message}" SweepOnChange="True"
+                                 TextTrimming="CharacterEllipsis" AutomationProperties.LiveSetting="Polite" />
+            </Grid>
+          </Border>
+        </DataTemplate>
+      </ItemsControl.ItemTemplate>
+    </ItemsControl>
+  </Panel>
+  <!-- #527: the boost question floats over every page, above the main page's buttons and a CLI's input line at the bottom. -->
+  <local:BoostOfferView x:Name="BoostCard" DataContext="{Binding BoostOffer}" IsVisible="{Binding $self.DataContext, Converter={x:Static ObjectConverters.IsNotNull}}"
+                        HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,-12,64" />
   <!-- #468: the update window over the whole main window (the negative margin covers the page padding). The dimmed pages behind it
        are disabled while it is open (MainWindow.SystemUpdate.cs); it asks for confirmation, shows the phases, live output and
        outcome, and closes only on Cancel before the run or Close after it, never while a part runs. -->

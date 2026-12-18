@@ -210,11 +210,13 @@ public class CloseAllTests
     public void CloseScriptChecksTheShellIdentityAndNeverTargetsTheTerminalServer()
     {
         var script = Launcher.CloseTabScript(4242, 12345);
-        Assert.Contains("/proc/4242/stat", script);
+        // The process reads go through bs_pstat / bs_kids (#635): /proc on Linux, ps and pgrep on macOS.
+        Assert.StartsWith(Launcher.ProcShell, script);
+        Assert.Contains("bs_start 4242)\" = 12345 ] || exit 0", script);
+        Assert.Contains("bs_pstat 4242)", script);
         Assert.DoesNotContain("cut -d", script);
-        Assert.Contains("= 12345 ] || exit 0", script);
         Assert.Contains("kill -TERM -- -$g", script);
-        Assert.Contains("/proc/4242/task/4242/children", script);
+        Assert.Contains("$(bs_kids 4242)", script);
         Assert.Contains("kill -HUP 4242", script);
         Assert.Contains("bs_signal KILL", script);
         Assert.DoesNotContain("pkill", script);
@@ -250,6 +252,52 @@ public class CloseAllTests
             Directory.Delete(root, true);
         }
     }
+    /// <summary>
+    /// A loaded machine makes the shell's clean-exit trap slow (#617): the close waits for it instead of killing the shell
+    /// after a fixed pause, yet a shell that ignores every close signal is still killed within the bound.
+    /// </summary>
+    [LinuxTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void RealCleanCloseWaitsForASlowExitTrapButStillKillsAStuckShell(bool stuck)
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        var root = Directory.CreateTempSubdirectory("booster-close-wait-").FullName;
+        // The trap busy-waits 0.8 s without child processes, as a starved shell would, then leaves a marker.
+        var body = stuck
+            ? "trap '' TERM HUP USR1; : > ready; while :; do sleep 0.05; done"
+            : "trap 'e=$((${EPOCHREALTIME/[.,]/} + 800000)); while ((${EPOCHREALTIME/[.,]/} < e)); do :; done; : > cleaned; exit 0' HUP USR1; "
+              + ": > ready; while :; do sleep 0.05; done";
+        var psi = new ProcessStartInfo("bash") { ArgumentList = { "-c", body }, WorkingDirectory = root };
+        TestShell.Configure(psi, root);
+        using var shell = Process.Start(psi)!;
+        try
+        {
+            Assert.True(SpinWait.SpinUntil(() => File.Exists(Path.Combine(root, "ready")), 10000));
+            var start = TabStatus.ParseProcStartTime(File.ReadAllText($"/proc/{shell.Id}/stat"))!.Value;
+            var clock = Stopwatch.StartNew();
+            Launcher.RunTabControl(Launcher.CloseTabScript(shell.Id, start, exitCleanly: true), "Ubuntu");
+            Assert.True(shell.WaitForExit(5000));
+            if (stuck)
+            {
+                Assert.Equal(137, shell.ExitCode);
+                Assert.InRange(clock.ElapsedMilliseconds, Launcher.CloseShellMilliseconds, 9000);
+            }
+            else
+            {
+                Assert.Equal(0, shell.ExitCode);
+                Assert.True(File.Exists(Path.Combine(root, "cleaned")));
+            }
+        }
+        finally
+        {
+            if (!shell.HasExited) shell.Kill(entireProcessTree: true);
+            shell.WaitForExit(5000);
+            TestShell.StopLeftovers(root);
+            Directory.Delete(root, true);
+        }
+    }
+
     [LinuxTheory]
     [InlineData(false)]
     [InlineData(true)]
@@ -271,10 +319,11 @@ public class CloseAllTests
     trap : TERM
   fi
 """;
-            const string beforeChild = "  bs_me=$BASHPID\n  bs_hup_watch";
+            const string me = "  bs_me=${BASHPID:-$(exec sh -c 'echo \"$PPID\"')}\n";
+            const string beforeChild = me + "  bs_hup_watch";
             var lib = File.ReadAllText(track.Lib);
             Assert.Contains(beforeChild, lib);
-            File.WriteAllText(track.Lib, lib.Replace(beforeChild, $"  bs_me=$BASHPID\n{gate}\n  bs_hup_watch"));
+            File.WriteAllText(track.Lib, lib.Replace(beforeChild, $"{me}{gate}\n  bs_hup_watch"));
         }
         // Keep the save alive long enough to catch a stop retry that wrongly targets the new foreground group.
         var body = "codex() { if [ \"$1\" = exec ]; then printf '%s\\n' \"$@\" > saved-args; sleep 0.5; else : > original-started; sleep 60; fi; }\nexport -f codex\n"
@@ -368,6 +417,83 @@ public class CloseAllTests
             TestShell.StopLeftovers(root);
             Directory.Delete(root, true);
         }
+    }
+
+    [Theory]
+    [InlineData("5 cli-exit rc=1\n")]
+    [InlineData("5 denied tool=Bash\n6 cli-exit rc=0\n")]
+    public async Task SaveFailureStaysFailedAndNeverForcesAutomatically(string outcomeLines)
+    {
+        var root = Directory.CreateTempSubdirectory("booster-close-savefail-").FullName;
+        CloseAllOperation? operation = null;
+        try
+        {
+            var vm = new MainViewModel(new AppConfig { Tabs = [new TabConfig { Llm = "claude", Directory = root }] });
+            var row = vm.Tabs[0];
+            row.Session = new TabSession(root, DateTime.UtcNow);
+            row.Track = row.Session.NewTrack()!;
+            row.LaunchedAs = new TabConfig { Llm = "claude", Directory = root };
+            row.LaunchedAt = DateTime.UtcNow;
+            var logPath = Path.Combine(row.Session.Directory, row.Track.Id + ".log");
+            operation = new CloseAllOperation([row], "Ubuntu", () => { }, liveness: () => pid => pid == 424242 ? 500L : null);
+            var item = operation.Tabs[0];
+            // Simulate a save turn that already started and finished with an error or denial.
+            item.Requested = true;
+            item.Phase = ClosePhase.Saving;
+            File.WriteAllText(logPath,
+                $"1 start pid=424242 starttime=500\n2 cli-start\n3 close-save token={item.Token}\n{outcomeLines}");
+
+            await operation.StartAsync();
+            Assert.Equal(ClosePhase.Failed, item.Phase);
+            Assert.Equal(Loc.Get("close.saveFailed"), item.Text);
+            Assert.False(operation.Forced);
+            Assert.True(operation.Active);
+            Assert.True(operation.CanForce);
+
+            // Subsequent polls never auto-force or close the failed tab.
+            await operation.TickAsync();
+            Assert.Equal(ClosePhase.Failed, item.Phase);
+            Assert.False(operation.Forced);
+            Assert.True(operation.Active);
+        }
+        finally { operation?.Cancel(); Directory.Delete(root, true); }
+    }
+
+    [Fact]
+    public async Task ForcedCloseSkipsSaveTurnAndNeverQueuesSaveScript()
+    {
+        var root = Directory.CreateTempSubdirectory("booster-close-forced-").FullName;
+        CloseAllOperation? operation = null;
+        try
+        {
+            var vm = new MainViewModel(new AppConfig { Tabs = [new TabConfig { Llm = "claude", Directory = root }] });
+            var row = vm.Tabs[0];
+            row.Session = new TabSession(root, DateTime.UtcNow);
+            row.Track = row.Session.NewTrack()!;
+            row.LaunchedAs = new TabConfig { Llm = "claude", Directory = root };
+            row.LaunchedAt = DateTime.UtcNow;
+            var logPath = Path.Combine(row.Session.Directory, row.Track.Id + ".log");
+            var nextPath = Path.Combine(row.Session.Directory, row.Track.Id + ".next");
+            // Use a non-existent PID (liveness reports alive only in mock, CloseTabScript exits 0 safely because /proc/<pid>/stat doesn't match).
+            File.WriteAllText(logPath, "1 start pid=99999999 starttime=500\n2 cli-start\n");
+
+            var scripts = new List<string>();
+            operation = new CloseAllOperation([row], "Ubuntu", () => { },
+                liveness: () => pid => pid == 99999999 ? 500L : null, force: true,
+                runControl: s => scripts.Add(s));
+            Assert.True(operation.Forced);
+            Assert.False(operation.CanForce);
+
+            await operation.StartAsync();
+            var item = operation.Tabs[0];
+            Assert.False(item.Requested);
+            Assert.False(File.Exists(nextPath));
+            Assert.Single(scripts);
+            Assert.Contains("99999999", scripts[0]);
+            Assert.Equal(ClosePhase.Closing, item.Phase);
+            Assert.Equal(Loc.Get("close.forcing"), operation.Message);
+        }
+        finally { operation?.Cancel(); Directory.Delete(root, true); }
     }
 
 }

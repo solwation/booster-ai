@@ -193,7 +193,7 @@ public static class Handoff
     /// claude and codex need a transcript; other agents get the status channel and git state alone.
     /// </summary>
     internal const string Script = """
-import datetime, json, os, re, subprocess, sys
+import datetime, json, os, re, subprocess, sys, time
 
 MAX = 24000
 SLACK = 60000  # ms: the wall clock of WSL steps by seconds (#278); a file a minute older than cli-start still counts
@@ -354,9 +354,17 @@ def channel(events, since):
         if e.get('kind') == 'status' and isinstance(e.get('state'), str):
             status = (e['state'], str(e.get('text') or '')[:2000])
         elif e.get('kind') == 'question' and isinstance(e.get('id'), str) and isinstance(e.get('text'), str):
-            questions[e['id']] = e['text'][:2000]
+            exp = e.get('expires_at')
+            exp = exp if isinstance(exp, (int, float)) and not isinstance(exp, bool) and exp > at else None
+            questions.pop(e['id'], None)
+            questions[e['id']] = (e['text'][:2000], at, exp)
+        elif e.get('kind') == 'question-cancelled' and isinstance(e.get('id'), str):
+            pending = questions.get(e['id'])
+            if pending and e.get('question_at') == pending[1]: del questions[e['id']]
     answers = events[:-len('.events')] + '.answers' if events.endswith('.events') else events + '.answers'
-    open_q = [t for i, t in questions.items() if '/' not in i and not os.path.exists(os.path.join(answers, i))]
+    now = time.time() * 1000
+    open_q = [t for i, (t, _, exp) in questions.items()
+              if '/' not in i and not os.path.exists(os.path.join(answers, i)) and (exp is None or now < exp)]
     return status, open_q[-3:]
 
 def git(cwd, *args):

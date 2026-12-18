@@ -19,7 +19,7 @@ internal static class Program
             TerminalPlacement.Watch(requestFile);
             return;
         }
-        // --play-sound <finished|error|quota-low|quota-back> plays one sound effect and exits (manual check, #240).
+        // --play-sound <finished|error|quota-low|quota-back|question> plays one sound effect and exits (manual check, #240).
         if (args is ["--play-sound", var soundName])
         {
             if (SoundCatalog.Parse(soundName) is not { } effect) { Console.Error.WriteLine("unknown sound: " + soundName); Environment.Exit(2); return; }
@@ -187,7 +187,14 @@ internal static class Program
             Console.WriteLine("terminal order: Windows only; reads the window's tab titles by UI Automation (hidden powershell.exe) when BoosterAI owns the window, "
                 + "else uses <session>/window-order; off when Windows Terminal's newTabPosition is afterCurrentTab; decisions in <session>/terminal-order.log; "
                 + "Linux terminals keep their own order");
-            if (!OperatingSystem.IsWindows())
+            // macOS preview (#618): one executable .command file per tab, opened in Terminal.
+            foreach (var mac in Launcher.MacCommands(tabs, null, tracks, "<tmp>/BoosterAI-tabs"))
+                Console.WriteLine($"macos: write {mac.File} (mode 700): {mac.Content.Replace("\n", " ⏎ ")}; then {mac.Open.Exe} {string.Join(' ', mac.Open.Args)}");
+            // #635: with the terminal hidden (ShowWsl off) macOS starts each tab in the same windowless PTY host as Linux (below).
+            Console.WriteLine("macos hidden terminal (ShowWsl " + (cfg.ShowWsl ? "on: not used, the Terminal windows above open" : "off: used for starts and restarts")
+                + "; needs python3 from the Command Line Tools or on PATH, else the Terminal windows above open"
+                + (OperatingSystem.IsMacOS() ? Launcher.CanRunHeadless() ? ", found" : ", missing here" : "") + "): the linux hidden calls below");
+            if (OperatingSystem.IsLinux())
                 Console.WriteLine($"linux terminal: {cfg.LinuxTerminal} -> " + (cfg.LinuxTerminal != "auto" ? cfg.LinuxTerminal
                     : Launcher.LinuxTerminals.Skip(1).FirstOrDefault(Launcher.OnPath) ?? "(none found)"));
             foreach (var term in new[] { "gnome-terminal", "ptyxis" })
@@ -196,6 +203,12 @@ internal static class Program
             foreach (var term in Launcher.LinuxTerminals.Skip(1))
                 foreach (var call in Launcher.LinuxRestartCommands(tabs, term, null, tracks, cfg.ZoomPercent))
                     Console.WriteLine($"linux restart {term} (safe new-window fallback): {call.Exe} " + string.Join(' ', call.Args.Select(a => a.Contains(' ') ? $"\"{a}\"" : a)));
+            // #566: with the terminal hidden (ShowWsl off) Linux starts each tab in a windowless PTY host instead of a terminal.
+            Console.WriteLine("linux hidden terminal (ShowWsl " + (cfg.ShowWsl ? "on: not used, the terminal above opens" : "off: used for starts and restarts")
+                + (Launcher.CanRunHeadless() ? "" : "; python3 missing, so the terminal above opens") + "):");
+            foreach (var call in Launcher.HeadlessCommands(tabs, null, tracks))
+                Console.WriteLine($"linux hidden: {call.Exe} {call.Args[0]} {call.Args[1]} <host {Launcher.HeadlessColumns}x{Launcher.HeadlessRows}> "
+                    + string.Join(' ', call.Args.Skip(3).Select(a => a.Contains(' ') ? $"\"{a}\"" : a)));
             if (tabs.Count > 0)
                 Console.WriteLine("linux ptyxis cold start (no instance yet): restore-session is off until the tabs are open; if it cannot be, the first call uses --tab instead of --tab-with-profile=default --new-window");
             PrintSetup(cfg, tabs);

@@ -515,6 +515,16 @@ public class InstallerTests : IDisposable
     }
 
     [Fact]
+    public void OneProjectIsCountedInTheSingular()
+    {
+        // #650: "1 project is added", not "1 projects are added".
+        var vm = Wizard();
+        vm.AddProjects([Found("alpha")]);
+        Assert.Contains(Loc.FormatCount("setup.install.projects", 1, vm.SelectedLlm.Label), vm.InstallLines.Select(l => l.Text));
+        Assert.Contains(vm.InstallLines, l => l.Text.StartsWith("1 project is added with ", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void ADeselectedProjectIsLeftOutOfTheInstall()
     {
         var vm = Wizard();
@@ -525,7 +535,7 @@ public class InstallerTests : IDisposable
         Assert.Equal(["alpha", "gamma"], vm.Projects.Select(p => p.Name));
         Assert.Null(vm.AllSelected);
         Assert.Equal(Loc.FormatCount("setup.projects", 2), vm.ProjectsText);
-        Assert.Contains(Loc.Format("setup.install.projects", 2, vm.SelectedLlm.Label), vm.InstallLines.Select(l => l.Text));
+        Assert.Contains(Loc.FormatCount("setup.install.projects", 2, vm.SelectedLlm.Label), vm.InstallLines.Select(l => l.Text));
         // The unticked project stays known, so the next search does not offer it again.
         Assert.Contains(Found("beta").Path, vm.KnownPaths);
         vm.AllSelected = false;

@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>BoosterAI — Kickstart Your Daily AI Agent Workspace</title>
-  <meta name="description" content="Launch project tabs with Claude Code, Codex, AGY, Aider, Open Interpreter or OpenHands. Work inside an embedded multi-pane terminal (1–6 panes), track live status and plan usage on Windows and Linux.">
+  <meta name="description" content="Launch project tabs with Claude Code, Codex, AGY, Aider, Open Interpreter or OpenHands. Work inside an embedded multi-pane terminal (1–6 panes), track live status and plan usage on Windows and Linux, with a macOS preview.">
   
   <!-- Open Graph -->
   <meta property="og:title" content="BoosterAI — Kickstart Your Daily AI Agent Workspace">
@@ -153,7 +153,7 @@
 
     /* Hero Section */
     .hero {
-      padding: 90px 0 60px;
+      padding: 48px 0 60px;
       text-align: center;
       position: relative;
     }
@@ -237,102 +237,251 @@
       gap: 6px;
     }
 
-    /* Showcase Screenshot */
-    .showcase {
-      margin-top: 20px;
-      position: relative;
-    }
-
-    .showcase-glow {
-      position: absolute;
-      inset: -20px;
-      background: linear-gradient(180deg, rgba(56, 189, 248, 0.25), rgba(168, 85, 247, 0.15));
-      filter: blur(50px);
-      z-index: 0;
-      border-radius: 28px;
-      opacity: 0.7;
-    }
-
-    .window-frame {
-      position: relative;
-      z-index: 1;
-      background: #111522;
-      border: 1px solid rgba(255, 255, 255, 0.12);
+    /* Intro video (#573): the first content of the hero; reduced motion shows only the poster. */
+    .intro {
+      width: min(1080px, 100%);
+      margin: 0 auto 56px;
+      aspect-ratio: 16 / 9;
       border-radius: 18px;
-      box-shadow: 0 25px 60px -15px rgba(0, 0, 0, 0.8), 0 0 0 1px rgba(255, 255, 255, 0.05);
       overflow: hidden;
+      background: #090c13;
+      border: 1px solid rgba(148, 163, 184, 0.19);
+      box-shadow: 0 25px 65px -20px rgba(0, 0, 0, 0.65), 0 0 0 1px rgba(56, 189, 248, 0.06);
     }
 
-    .window-header {
-      background: #0d101a;
-      padding: 14px 20px;
+    .intro video,
+    .intro img {
+      display: block;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+
+    .intro .intro-poster {
+      display: none;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .intro video {
+        display: none;
+      }
+
+      .intro .intro-poster {
+        display: block;
+      }
+    }
+
+    /* App previews */
+    .showcase {
+      --gallery-line: rgba(148, 163, 184, 0.19);
+      width: min(1240px, calc(100% - 48px));
+      margin: 40px auto 0;
+      scroll-margin-top: 88px;
+      text-align: left;
+      color: var(--text);
+      background: #101520;
+      border: 1px solid var(--gallery-line);
+      border-radius: 20px;
+      box-shadow: 0 25px 65px -20px rgba(0, 0, 0, 0.65);
+    }
+
+    .gallery-heading {
       display: flex;
+      flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
-      border-bottom: 1px solid var(--border);
+      gap: 14px 28px;
+      padding: 18px 22px;
+      border-bottom: 1px solid var(--gallery-line);
     }
 
-    .window-dots {
-      display: flex;
-      gap: 8px;
+    .gallery-heading h2 {
+      font-size: clamp(1.2rem, 2.4vw, 1.55rem);
+      line-height: 1.25;
+      letter-spacing: -0.035em;
     }
 
-    .window-dot {
-      width: 12px;
-      height: 12px;
-      border-radius: 50%;
-    }
-
-    .dot-red { background: #ef4444; }
-    .dot-yellow { background: #f59e0b; }
-    .dot-green { background: #10b981; }
-
-    .window-tabs {
-      display: flex;
+    .gallery-tabs {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, auto));
+      gap: 4px;
       min-width: 0;
-      gap: 6px;
-      background: rgba(255, 255, 255, 0.04);
       padding: 4px;
-      border-radius: 10px;
-      border: 1px solid var(--border);
-      overflow-x: auto;
-      max-width: 100%;
+      background: #090e18;
+      border: 1px solid var(--gallery-line);
+      border-radius: 12px;
     }
 
-    .tab-btn {
-      padding: 6px 14px;
-      font-size: 0.82rem;
-      font-weight: 500;
-      color: var(--text-muted);
-      border-radius: 7px;
-      border: none;
+    .gallery-tab {
+      min-height: 42px;
+      padding: 6px clamp(8px, 1.4vw, 16px);
+      border: 1px solid transparent;
+      border-radius: 8px;
       background: transparent;
+      color: #b7c4d6;
       cursor: pointer;
-      transition: all 0.15s ease;
-      white-space: nowrap;
+      font-family: inherit;
+      font-size: 0.88rem;
+      font-weight: 600;
+      line-height: 1.2;
     }
 
-    .tab-btn.active {
-      background: rgba(255, 255, 255, 0.12);
+    .gallery-tab:hover {
+      background: #151e2f;
       color: var(--text);
     }
 
-    .showcase-media-container {
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      background: #0b0e18;
-      min-height: 420px;
-      padding: 0;
+    .gallery-tab[aria-selected="true"] {
+      background: #153048;
+      border-color: #356382;
+      color: #e2f4ff;
     }
 
-    .showcase-media {
+    .gallery-body {
+      display: grid;
+      grid-template-columns: minmax(188px, 224px) minmax(0, 1fr);
+    }
+
+    .gallery-sidebar {
+      min-width: 0;
+      padding: 18px 14px;
+      background: #0d121d;
+      border-right: 1px solid var(--gallery-line);
+      border-bottom-left-radius: 20px;
+    }
+
+    .gallery-options {
+      display: grid;
+      gap: 6px;
+      border: 0;
+      min-inline-size: 0;
+    }
+
+    .gallery-option {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+      min-height: 44px;
+      padding: 8px 10px;
+      border: 1px solid transparent;
+      border-radius: 8px;
+      color: #b7c4d6;
+      cursor: pointer;
+      font-size: 0.91rem;
+      line-height: 1.25;
+      overflow-wrap: anywhere;
+    }
+
+    .gallery-option:hover {
+      background: #161f31;
+      color: var(--text);
+    }
+
+    .gallery-option:has(input:checked) {
+      background: #192a3e;
+      border-color: #3a566f;
+      color: #f0f8ff;
+      font-weight: 650;
+    }
+
+    .gallery-option input {
+      flex: 0 0 auto;
+      width: 14px;
+      height: 14px;
+      accent-color: var(--cyan);
+      color-scheme: dark;
+      cursor: inherit;
+    }
+
+    .gallery-tab:focus-visible,
+    .gallery-option:has(input:focus-visible),
+    .gallery-image-link:focus-visible {
+      outline: 2px solid #7dd3fc;
+      outline-offset: 3px;
+    }
+
+    .gallery-figure {
+      min-width: 0;
+      padding: 16px;
+    }
+
+    .gallery-image-link {
+      display: grid;
+      grid-template-rows: minmax(0, 1fr) auto;
+      place-items: center;
+      gap: 8px;
+      aspect-ratio: 16 / 11;
+      padding: clamp(8px, 2vw, 22px);
+      border: 1px solid var(--gallery-line);
+      border-radius: 12px;
+      background: #090e17 radial-gradient(circle, rgba(125, 172, 210, 0.17) 1px, transparent 1px) 0 0 / 18px 18px;
+    }
+
+    .gallery-image-link:hover {
+      border-color: #5da8cb;
+    }
+
+    .gallery-image-link img {
       display: block;
       width: 100%;
-      height: auto;
-      max-height: 640px;
+      height: 100%;
+      min-width: 0;
+      min-height: 0;
       object-fit: contain;
-      transition: opacity 0.15s ease-in-out;
+    }
+
+    .gallery-open {
+      justify-self: end;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 10px;
+      border: 1px solid #465b75;
+      border-radius: 7px;
+      background: #101b2c;
+      color: #eef8ff;
+      font-size: 0.8rem;
+      font-weight: 650;
+      line-height: 1.2;
+    }
+
+    .gallery-image-link:hover .gallery-open {
+      border-color: var(--cyan);
+    }
+
+    .gallery-caption {
+      min-height: 83px;
+      padding: 14px 4px 0;
+    }
+
+    .gallery-caption h3 {
+      font-size: 1.08rem;
+      line-height: 1.3;
+    }
+
+    .hero .gallery-caption p {
+      max-width: 68ch;
+      margin: 4px 0 0;
+      font-size: 0.91rem;
+      line-height: 1.5;
+    }
+
+    @media (max-width: 760px) {
+      .showcase { width: calc(100% - 32px); }
+      .gallery-heading { display: grid; padding: 14px; }
+      .gallery-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .gallery-body { grid-template-columns: minmax(0, 1fr); }
+      .gallery-sidebar {
+        padding: 10px 12px;
+        border-right: 0;
+        border-bottom: 1px solid var(--gallery-line);
+        border-radius: 0;
+      }
+      .gallery-options { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .gallery-figure { padding: 10px; }
+      .gallery-image-link { aspect-ratio: 5 / 4; }
+      .gallery-caption { padding: 12px 4px 4px; }
     }
 
     /* Stats Banner */
@@ -390,28 +539,6 @@
 
     .spotlight-row.reverse {
       grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
-    }
-
-    .spotlight-tag {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      padding: 4px 12px;
-      border-radius: 9999px;
-      background: rgba(56, 189, 248, 0.12);
-      border: 1px solid rgba(56, 189, 248, 0.28);
-      color: var(--cyan);
-      font-size: 0.78rem;
-      font-weight: 600;
-      letter-spacing: 0.03em;
-      text-transform: uppercase;
-      margin-bottom: 16px;
-    }
-
-    .spotlight-tag.purple {
-      background: rgba(168, 85, 247, 0.12);
-      border-color: rgba(168, 85, 247, 0.28);
-      color: #c084fc;
     }
 
     .spotlight-copy h3 {
@@ -486,24 +613,6 @@
       text-align: center;
     }
 
-    .layout-pills {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 8px;
-      margin-top: 14px;
-    }
-
-    .layout-pill {
-      padding: 5px 11px;
-      border-radius: 8px;
-      background: rgba(168, 85, 247, 0.1);
-      border: 1px solid rgba(168, 85, 247, 0.24);
-      color: #e9d5ff;
-      font-size: 0.8rem;
-      font-weight: 600;
-      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-    }
-
     /* Bento Grid */
     .features-section {
       padding: 100px 0;
@@ -554,38 +663,6 @@
       grid-column: span 2;
     }
 
-    .card-icon {
-      width: 48px;
-      height: 48px;
-      border-radius: 12px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      margin-bottom: 20px;
-      font-size: 1.5rem;
-      background: rgba(56, 189, 248, 0.1);
-      border: 1px solid rgba(56, 189, 248, 0.2);
-      color: var(--cyan);
-    }
-
-    .card-purple .card-icon {
-      background: rgba(168, 85, 247, 0.1);
-      border-color: rgba(168, 85, 247, 0.2);
-      color: var(--purple);
-    }
-
-    .card-emerald .card-icon {
-      background: rgba(16, 185, 129, 0.1);
-      border-color: rgba(16, 185, 129, 0.2);
-      color: var(--emerald);
-    }
-
-    .card-amber .card-icon {
-      background: rgba(245, 158, 11, 0.1);
-      border-color: rgba(245, 158, 11, 0.2);
-      color: var(--amber);
-    }
-
     .bento-card h3 {
       font-size: 1.35rem;
       font-weight: 700;
@@ -599,15 +676,14 @@
       line-height: 1.6;
     }
 
-    .card-highlight {
-      margin-top: 20px;
-      padding: 12px 16px;
-      background: rgba(0, 0, 0, 0.3);
-      border-radius: 10px;
-      border: 1px solid var(--border);
-      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-      font-size: 0.85rem;
+    .detail-link {
+      display: inline-block;
+      margin-top: 12px;
       color: var(--cyan);
+      font-size: 0.9rem;
+      font-weight: 600;
+      text-decoration: underline;
+      text-underline-offset: 3px;
     }
 
     /* Terminal Preview Section */
@@ -655,6 +731,7 @@
 
     .install-tabs {
       display: flex;
+      flex-wrap: wrap;
       background: #0b0e17;
       border-bottom: 1px solid var(--border);
       padding: 6px 12px;
@@ -721,6 +798,15 @@
       background: rgba(255, 255, 255, 0.16);
     }
 
+    .install-screenshot {
+      display: block;
+      width: 100%;
+      height: auto;
+      margin-top: 20px;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+    }
+
     .install-note {
       margin-top: 16px;
       font-size: 0.88rem;
@@ -782,7 +868,6 @@
     .install-alternative p { margin: 14px 0 12px; }
 
     @media (max-width: 640px) {
-      .showcase-media-container { min-height: 0; }
       .install-content { padding: 22px 18px; }
       .install-tabs { padding: 6px; }
       .install-tab-btn { padding: 10px 12px; font-size: 0.88rem; }
@@ -808,7 +893,8 @@
 
     .footer-links {
       display: flex;
-      gap: 24px;
+      flex-wrap: wrap;
+      gap: 8px 24px;
     }
 
     .footer-links a:hover {
@@ -849,7 +935,7 @@
           <span>BoosterAI</span>
         </a>
         <nav class="nav-links">
-          <a href="#cli-layouts">CLI &amp; Layouts</a>
+          <a href="#screenshots">Screenshots</a>
           <a href="#features">Features</a>
           <a href="releases.html">What's New</a>
           <a href="#install">Install</a>
@@ -868,16 +954,36 @@
   <!-- Hero Section -->
   <section class="hero">
     <div class="container">
+      <figure class="intro">
+        <video id="intro-video" autoplay muted loop playsinline preload="metadata" poster="intro-poster.png?v=602"
+          aria-label="A 37-second animated tour of BoosterAI: pick Agent, Model and Effort, start all tabs, follow live status and hover previews, switch to a 4-pane terminal, dictate a voice prompt with AI refinement, and inspect interactive usage charts">
+          <source src="intro.webm?v=602" type="video/webm">
+          <source src="intro.mp4?v=602" type="video/mp4">
+          <track kind="subtitles" src="intro.sv.vtt?v=602" srclang="sv" label="Svenska">
+          <img src="intro-poster.png?v=602" width="1280" height="720" alt="BoosterAI's main window with example projects, status, usage meters and account cards">
+        </video>
+        <img class="intro-poster" src="intro-poster.png?v=602" width="1280" height="720" loading="lazy" alt="BoosterAI's main window with example projects, status, usage meters and account cards">
+      </figure>
+      <script>
+        // Reduced motion: never start the video (the CSS shows the poster image instead).
+        if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+          const intro = document.getElementById('intro-video');
+          intro.removeAttribute('autoplay');
+          intro.autoplay = false;
+          intro.preload = 'none';
+          intro.pause();
+        }
+      </script>
       <div class="badge">
         <span class="badge-dot"></span>
-        <span>Embedded Multi-Pane Terminal &middot; Windows 11 &amp; Linux</span>
+        <span>Embedded Multi-Pane Terminal &middot; Windows 11 &amp; Linux, with a macOS preview</span>
       </div>
       <h1>
-        Start your whole work day<br>
-        <span class="gradient">with one single click.</span>
+        Start every project<br>
+        <span class="gradient">in one click.</span>
       </h1>
       <p>
-        Launch every project in its own tab with Claude Code, Codex, AGY, Aider, Open Interpreter or OpenHands, and work right inside BoosterAI's embedded terminal view &mdash; single pane or up to 6 panes side by side, with live status, plan usage charts and multiple accounts.
+        Run Claude Code, Codex and other agents side by side. See live status and usage in the same window.
       </p>
       
       <div class="hero-actions">
@@ -885,54 +991,192 @@
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
           Download BoosterAI
         </a>
-        <a href="https://github.com/solwation/booster-ai" class="btn btn-outline" style="padding: 14px 28px; font-size: 1.05rem;" target="_blank" rel="noopener">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M12 0c-6.626 0-12 5.373-12 12 0 5.302 3.438 9.8 8.207 11.387.599.111.793-.261.793-.577v-2.234c-3.338.726-4.033-1.416-4.033-1.416-.546-1.387-1.333-1.756-1.333-1.756-1.089-.745.083-.729.083-.729 1.205.084 1.839 1.237 1.839 1.237 1.07 1.834 2.807 1.304 3.492.997.107-.775.418-1.305.762-1.604-2.665-.305-5.467-1.334-5.467-5.931 0-1.311.469-2.381 1.236-3.221-.124-.303-.535-1.524.117-3.176 0 0 1.008-.322 3.301 1.23.957-.266 1.983-.399 3.003-.404 1.02.005 2.047.138 3.006.404 2.291-1.552 3.297-1.23 3.297-1.23.653 1.653.242 2.874.118 3.176.77.84 1.235 1.911 1.235 3.221 0 4.609-2.807 5.624-5.479 5.921.43.372.823 1.102.823 2.222v3.293c0 .319.192.694.801.576 4.765-1.589 8.199-6.086 8.199-11.386 0-6.627-5.373-12-12-12z"/></svg>
-          View on GitHub
+        <a href="#screenshots" class="btn btn-outline" style="padding: 14px 28px; font-size: 1.05rem;">
+          Explore screenshots <span aria-hidden="true">↓</span>
         </a>
       </div>
 
       <div class="hero-meta">
         <span><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12"></polyline></svg> Zero .NET runtime install required</span>
-        <span><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12"></polyline></svg> Windows 11 (WSL) & Linux Native</span>
+        <span><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12"></polyline></svg> Windows 11 (WSL) &amp; Linux Native, with a macOS preview</span>
         <span><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12"></polyline></svg> Open Source (MIT)</span>
       </div>
 
-      <!-- App Window Mockup -->
-      <div class="showcase">
-        <div class="showcase-glow"></div>
-        <div class="window-frame">
-          <div class="window-header">
-            <div class="window-dots">
-              <span class="window-dot dot-red"></span>
-              <span class="window-dot dot-yellow"></span>
-              <span class="window-dot dot-green"></span>
-            </div>
-            <div class="window-tabs">
-              <button class="tab-btn active" onclick="switchPreview('dark', this)">Start (Dark)</button>
-              <button class="tab-btn" onclick="switchPreview('cli', this)">Terminal (CLI)</button>
-              <button class="tab-btn" onclick="switchPreview('layouts', this)">Layouts (2&times;2)</button>
-              <button class="tab-btn" onclick="switchPreview('usage', this)">Usage &amp; Charts</button>
-              <button class="tab-btn" onclick="switchPreview('statistics', this)">Token Statistics</button>
-              <button class="tab-btn" onclick="switchPreview('resources', this)">Resource History</button>
-              <button class="tab-btn" onclick="switchPreview('shell', this)">Shells</button>
-              <button class="tab-btn" onclick="switchPreview('light', this)">Start (Light)</button>
-              <button class="tab-btn" onclick="switchPreview('settings', this)">Settings (General)</button>
-              <button class="tab-btn" onclick="switchPreview('appearance', this)">Appearance</button>
-              <button class="tab-btn" onclick="switchPreview('memory', this)">RAM usage</button>
-              <button class="tab-btn" onclick="switchPreview('wsl', this)">WSL</button>
-              <button class="tab-btn" onclick="switchPreview('updates', this)">WSL Maintenance</button>
-              <button class="tab-btn" onclick="switchPreview('restart', this)">WSL Restart</button>
-              <button class="tab-btn" onclick="switchPreview('compact', this)">Context</button>
-              <button class="tab-btn" onclick="switchPreview('accounts', this)">Accounts</button>
-            </div>
-            <div style="width: 20px;"></div>
-          </div>
-          <div class="showcase-media-container">
-            <img id="previewImg" class="showcase-media" src="screenshot-dark.png?v=20261210-444" alt="BoosterAI with six AI CLIs selected across example project tabs, usage meters per row and clickable agent and account usage cards under the list">
-          </div>
+    </div>
+
+    <section class="showcase" id="screenshots" aria-labelledby="gallery-heading">
+      <div class="gallery-heading">
+        <h2 id="gallery-heading">Explore BoosterAI</h2>
+        <div class="gallery-tabs" role="tablist" aria-label="Preview categories">
+          <button type="button" class="gallery-tab" role="tab" id="gallery-tab-workspace" aria-controls="gallery-workspace" aria-selected="true" tabindex="0">Workspace</button>
+          <button type="button" class="gallery-tab" role="tab" id="gallery-tab-activity" aria-controls="gallery-activity" aria-selected="false" tabindex="-1">Usage &amp; performance</button>
+          <button type="button" class="gallery-tab" role="tab" id="gallery-tab-settings" aria-controls="gallery-settings" aria-selected="false" tabindex="-1">Settings</button>
+          <button type="button" class="gallery-tab" role="tab" id="gallery-tab-wsl" aria-controls="gallery-wsl" aria-selected="false" tabindex="-1">WSL &amp; memory</button>
         </div>
       </div>
-    </div>
+      <div class="gallery-body">
+        <div class="gallery-sidebar">
+          <div id="gallery-workspace" role="tabpanel" aria-labelledby="gallery-tab-workspace">
+            <fieldset class="gallery-options" aria-label="Workspace previews">
+              <label class="gallery-option">
+                <input type="radio" name="preview-workspace" value="dashboard" checked
+                  data-src="screenshot-dark.png?v=606" data-alt="BoosterAI&#x27;s dark main window with example projects, account pills, effort level, status dots, usage meters and account cards"
+                  data-caption="Launch your projects together and check each agent&#x27;s activity, account, model, effort level and usage from the tab list.">
+                <span>Project dashboard</span>
+              </label>
+              <label class="gallery-option">
+                <input type="radio" name="preview-workspace" value="terminal"
+                  data-src="terminal-cli.png?v=606" data-alt="Claude Code in BoosterAI&#x27;s embedded terminal with the More actions menu open"
+                  data-caption="Work in the embedded terminal and use its menu to clear or summarize a conversation.">
+                <span>Embedded terminal</span>
+              </label>
+              <label class="gallery-option">
+                <input type="radio" name="preview-workspace" value="questions"
+                  data-src="releases/0.111.0/questions-en.png?v=0.111.0" data-alt="A centered agent question with a recommendation, a bulleted list and two choices"
+                  data-caption="Compare choices, write a reply with Shift+Enter for line breaks and see when the CLI tool reads your answer.">
+                <span>Agent questions</span>
+              </label>
+              <label class="gallery-option">
+                <input type="radio" name="preview-workspace" value="status"
+                  data-src="releases/0.112.0/status-en.png?v=0.112.0" data-alt="A brief agent update above the terminal controls, with the same status in its pane"
+                  data-caption="A short shimmer draws your eye to new agent updates and read receipts. Each pane keeps its own status.">
+                <span>Agent updates</span>
+              </label>
+              <label class="gallery-option">
+                <input type="radio" name="preview-workspace" value="monitor"
+                  data-src="showcase/monitor-en.png?v=672" data-alt="The dark main window with an AI marker on a waiting tab and an AI monitoring summary line under the tab list"
+                  data-caption="Turn on AI monitoring under Settings → AI assistance to get a short summary of how the tabs are going and an AI marker on a tab that needs you. It is off by default, as it may cause additional token usage.">
+                <span>AI monitoring</span>
+              </label>
+              <label class="gallery-option">
+                <input type="radio" name="preview-workspace" value="layouts"
+                  data-src="terminal-layouts.png?v=662" data-alt="A two-by-two terminal layout showing four separate agent sessions"
+                  data-caption="Arrange multiple live sessions in one window, drag pane handles to swap places, and switch layouts as you work.">
+                <span>Multi-pane layouts</span>
+              </label>
+              <label class="gallery-option">
+                <input type="radio" name="preview-workspace" value="shell"
+                  data-src="releases/0.87.0/shell-en.png?v=0.87.0" data-alt="A shell prompt next to a project agent terminal"
+                  data-caption="Open a shell alongside an agent. Windows supports WSL, Command Prompt and PowerShell, and Linux supports Bash.">
+                <span>Standalone shells</span>
+              </label>
+              <label class="gallery-option">
+                <input type="radio" name="preview-workspace" value="voice"
+                  data-src="showcase/voice-en.png?v=595" data-alt="Redesigned voice input window with a single voice area, microphone button, AI-refined text card with Original and AI toggle, key hints and Send countdown"
+                  data-caption="Hold the key on the microphone button (F8 by default) to dictate locally. The voice area shows recording time, level and every step, the text card switches between original and AI versions, and Send fills while counting down.">
+                <span>Voice prompts</span>
+              </label>
+              <label class="gallery-option">
+                <input type="radio" name="preview-workspace" value="agent-picker"
+                  data-src="showcase/agent-picker-en.png?v=595" data-alt="Shared Agent and Model picker with account quota cards, model choices and effort level"
+                  data-caption="Open the same picker from the dashboard or a terminal pane. Compare accounts and quota, choose a model and effort level, and switch live on idle Claude Code or Codex tabs or confirm a restart.">
+                <span>Agent and Model</span>
+              </label>
+              <label class="gallery-option">
+                <input type="radio" name="preview-workspace" value="light"
+                  data-src="screenshot.png?v=606" data-alt="BoosterAI&#x27;s project dashboard in the light theme"
+                  data-caption="Switch to the light theme for the same project list, status indicators and usage cards.">
+                <span>Light theme</span>
+              </label>
+            </fieldset>
+          </div>
+          <div id="gallery-activity" role="tabpanel" aria-labelledby="gallery-tab-activity" hidden>
+            <fieldset class="gallery-options" aria-label="Usage &amp; performance previews">
+              <label class="gallery-option">
+                <input type="radio" name="preview-activity" value="usage" checked
+                  data-src="releases/0.107.0/usage-today-en.png?v=0.107.0" data-alt="Usage details with measured token bars, full-width plan quotas, Used today bars and account usage history"
+                  data-caption="Open a tab&#x27;s usage view to compare measured model tokens, current quotas, today&#x27;s consumption bars and account history.">
+                <span>Usage details</span>
+              </label>
+              <label class="gallery-option">
+                <input type="radio" name="preview-activity" value="statistics"
+                  data-src="releases/0.107.0/statistics-today-en.png?v=0.107.0" data-alt="Account statistics showing Used today bars, the Today period, token lines and account quota history"
+                  data-caption="See today&#x27;s usage bars and the Today period, filter by model, token direction or tab, and compare with account quota history.">
+                <span>Token statistics</span>
+              </label>
+              <label class="gallery-option">
+                <input type="radio" name="preview-activity" value="resources"
+                  data-src="releases/0.106.0/boost-history-en.png?v=0.106.0" data-alt="CPU, memory and GPU gauges and resource history with marked boost periods on the same timeline"
+                  data-caption="See the latest readings at a glance, inspect the last 1, 5, 15 or 30 minutes or up to 3 hours (the chosen range is remembered for every tab), and compare load before, during and after the marked boost periods.">
+                <span>Resource history</span>
+              </label>
+            </fieldset>
+          </div>
+          <div id="gallery-settings" role="tabpanel" aria-labelledby="gallery-tab-settings" hidden>
+            <fieldset class="gallery-options" aria-label="Settings previews">
+              <label class="gallery-option">
+                <input type="radio" name="preview-settings" value="general" checked
+                  data-src="releases/0.107.0/sounds-en.png?v=0.107.0" data-alt="The General settings page in BoosterAI with sound effects, agent question sound and volume slider"
+                  data-caption="Set startup, what the close button does (minimize, hide in the tray or quit), notification, question sound and volume preferences.">
+                <span>General settings</span>
+              </label>
+              <label class="gallery-option">
+                <input type="radio" name="preview-settings" value="appearance"
+                  data-src="showcase/appearance-en.png?v=595" data-alt="BoosterAI&#x27;s Appearance settings page"
+                  data-caption="Choose a theme, tab colour palette and window zoom; menus and popups scale with the window.">
+                <span>Appearance</span>
+              </label>
+              <label class="gallery-option">
+                <input type="radio" name="preview-settings" value="context"
+                  data-src="showcase/context-en.png?v=520" data-alt="Context settings with Off, Clear when idle and Summarize options"
+                  data-caption="Choose how BoosterAI manages agent context and tune the budget for each supported agent.">
+                <span>Context controls</span>
+              </label>
+              <label class="gallery-option">
+                <input type="radio" name="preview-settings" value="accounts"
+                  data-src="showcase/accounts-en.png?v=520" data-alt="The Claude Code accounts page with two account entries and login information"
+                  data-caption="Keep separate agent accounts and check their sign-in state and plan limits.">
+                <span>Agent accounts</span>
+              </label>
+              <label class="gallery-option">
+                <input type="radio" name="preview-settings" value="voice"
+                  data-src="releases/0.113.0/voice-model-en.png?v=0.113.0" data-alt="Voice settings with microphone selection, talk key, local KB-Whisper Base, Small (default) and Medium model choices with download approval, warmup and AI refinement"
+                  data-caption="Choose a microphone, talk key and local KB-Whisper speech model (Base, Small as default or Medium) with local status and explicit download approval, keep the model warm and optionally refine text with AI.">
+                <span>Voice input</span>
+              </label>
+            </fieldset>
+          </div>
+          <div id="gallery-wsl" role="tabpanel" aria-labelledby="gallery-tab-wsl" hidden>
+            <fieldset class="gallery-options" aria-label="WSL &amp; memory previews">
+              <label class="gallery-option">
+                <input type="radio" name="preview-wsl" value="memory" checked
+                  data-src="showcase/memory-en.png?v=520" data-alt="WSL memory settings with a history chart and configured cap"
+                  data-caption="Review recent WSL memory usage and the configured memory limit.">
+                <span>RAM usage</span>
+              </label>
+              <label class="gallery-option">
+                <input type="radio" name="preview-wsl" value="environment"
+                  data-src="showcase/wsl-en.png?v=520" data-alt="WSL environment settings showing distribution choices"
+                  data-caption="Review detected distributions and choose where BoosterAI runs your agents.">
+                <span>WSL environment</span>
+              </label>
+              <label class="gallery-option">
+                <input type="radio" name="preview-wsl" value="maintenance"
+                  data-src="releases/0.91.0/update-window-en.png?v=0.91.0" data-alt="The WSL update window with maintenance steps and live read-only output"
+                  data-caption="Follow WSL and package updates in one window, from preparation through completion.">
+                <span>WSL maintenance</span>
+              </label>
+              <label class="gallery-option">
+                <input type="radio" name="preview-wsl" value="restart"
+                  data-src="releases/0.90.0/restart-en.png?v=0.90.0" data-alt="A WSL maintenance restart confirmation with an option to wait until the agents are idle"
+                  data-caption="Review the interruption before you restart, or wait until the agents are idle.">
+                <span>WSL restart</span>
+              </label>
+            </fieldset>
+          </div>
+        </div>
+        <figure class="gallery-figure">
+          <a class="gallery-image-link" id="gallery-full-size" href="screenshot-dark.png?v=606" target="_blank" rel="noopener" aria-labelledby="gallery-open-label gallery-title">
+            <img id="gallery-image" src="screenshot-dark.png?v=606" alt="BoosterAI&#x27;s dark main window with example projects, account pills, effort level, status dots, usage meters and account cards" decoding="async" fetchpriority="high">
+            <span class="gallery-open" id="gallery-open-label">Open full size <span aria-hidden="true">↗</span></span>
+          </a>
+          <figcaption class="gallery-caption" aria-live="polite" aria-atomic="true">
+            <h3 id="gallery-title">Project dashboard</h3>
+            <p id="gallery-description">Launch your projects together and check each agent&#x27;s activity, account, model, effort level and usage from the tab list.</p>
+          </figcaption>
+        </figure>
+      </div>
+    </section>
   </section>
 
   <!-- Stats Banner -->
@@ -961,63 +1205,45 @@
   <section id="cli-layouts" class="spotlight-section">
     <div class="container">
       <div class="section-head">
-        <h2>Work Right Inside BoosterAI</h2>
-        <p>No more window juggling. Read, type and coordinate multiple AI agents live in BoosterAI's embedded terminal view.</p>
+        <h2>Inside the terminal</h2>
       </div>
 
       <div class="spotlight-stack">
-        <!-- Spotlight 1: Embedded CLI View -->
         <div class="spotlight-row">
           <div class="spotlight-copy">
-            <span class="spotlight-tag">Embedded CLI View</span>
-            <h3>A Real Terminal Emulator Built for AI Agents</h3>
-            <p>
-              Click any running project row to jump straight into its live CLI session inside BoosterAI, styled in your light or dark theme. On Windows, the WSL window stays hidden as a ghost behind BoosterAI by default.
-            </p>
+            <h3>Embedded terminal</h3>
+            <p>Click a running project to open its live session.</p>
             <ul class="spotlight-list">
-              <li><strong>Full terminal fidelity:</strong> 24-bit colour, full-screen TUI apps, wide characters, scrollback, text copy/paste and <strong>image paste</strong> straight into agent prompts.</li>
-              <li><strong>In-header agent controls:</strong> Switch agent, account or model (<code>Ctrl+Shift+A</code>), restart a tab in place (<strong>↻</strong>), click <strong>Clear</strong> or <strong>Summarize</strong> with supported agents, including Codex, even while busy (wait until idle or interrupt now), and watch 5-hour &amp; weekly usage meters live.</li>
-              <li><strong>Agent status &amp; flyout questions:</strong> See live status lines right in the header; when Claude, Codex or AGY asks a question, a compact <strong>[?] There is a question</strong> badge opens the options in a flyout while the question is open.</li>
-              <li><strong>Smooth startup &amp; ergonomics:</strong> Calm BoosterAI logo loading splash during startup or restart, borderless full screen (<code>F11</code>), window zoom (<code>Ctrl+</code>/<code>−</code>/<code>0</code>), quiet hover-only dropdowns and a keyboard shortcuts flyout on <code>F1</code> or <code>?</code>.</li>
+              <li>Use full-screen terminal apps, scroll back and paste images into prompts.</li>
+              <li>Switch agents, models or effort levels from the pane header.</li>
+              <li>Compare answers above all panes. Spot new agent updates and read receipts at the top of the window.</li>
             </ul>
-            <a href="https://github.com/solwation/booster-ai/blob/main/docs/DETAILS.md#terminal-view-in-boosterai" style="color:var(--cyan);font-size:0.92rem;font-weight:600;text-decoration:underline;" target="_blank" rel="noopener">Read terminal view details &rarr;</a>
+            <a class="detail-link" href="https://github.com/solwation/booster-ai/blob/main/docs/DETAILS.md#terminal-view-in-boosterai">Terminal guide</a>
           </div>
           <figure class="spotlight-shot">
-            <a href="terminal-cli.png?v=0.87.0" target="_blank" rel="noopener" aria-label="View the embedded CLI terminal view at full size">
-              <img src="terminal-cli.png?v=0.87.0" loading="lazy" alt="BoosterAI embedded CLI terminal view showing the tab status dot with its working arc, Claude Code with syntax-highlighted diff, a ⋮ More actions menu with Clear and Summarize, usage meters, tab switcher, Layout button and fullscreen toggle">
+            <a href="terminal-cli.png?v=606" target="_blank" rel="noopener" aria-label="View the embedded CLI terminal view at full size">
+              <img src="terminal-cli.png?v=606" loading="lazy" alt="Claude Code shows a syntax-highlighted diff in the BoosterAI terminal">
             </a>
-            <figcaption>Single-pane embedded CLI view with agent/account header, Clear/Summarize and live usage meters. Click to enlarge.</figcaption>
+            <figcaption>A live Claude Code session. Click to enlarge.</figcaption>
           </figure>
         </div>
 
         <!-- Spotlight 2: Multi-Pane Layouts -->
         <div class="spotlight-row reverse">
           <figure class="spotlight-shot">
-            <a href="terminal-layout-menu.png?v=0.90.0" target="_blank" rel="noopener" aria-label="View the multi-pane layout grid and layout selector at full size">
-              <img src="terminal-layout-menu.png?v=0.90.0" loading="lazy" alt="BoosterAI 4-pane 2x2 multi-pane terminal layout with centred window zoom controls, quiet Layout dropdown open showing miniature thumbnails for 1, 2, 3, 4 and 6 panes plus a Portrait screen group (3 and 4 stacked, 2x3, 2x4), and a ⋮ More actions menu in each pane header">
+            <a href="terminal-layout-menu.png?v=662" target="_blank" rel="noopener" aria-label="View the multi-pane layout grid and layout selector at full size">
+              <img src="terminal-layout-menu.png?v=662" loading="lazy" alt="Four live sessions with the Layout menu open">
             </a>
-            <figcaption>4-pane (2&times;2) layout with centred header zoom controls, quiet Layout menu, per-pane agent headers and live status lines. Click to enlarge.</figcaption>
+            <figcaption>Four agents in a 2&times;2 layout. Click to enlarge.</figcaption>
           </figure>
           <div class="spotlight-copy">
-            <span class="spotlight-tag purple">Multi-Pane Layouts</span>
-            <h3>Watch Up to Six Agents Side by Side</h3>
-            <p>
-              Open the <strong>Layout</strong> menu to split the embedded terminal view into 2, 3, 4 or 6 live panes &mdash; ideal for supervising parallel subtabs, comparing agents or pairing coding and test runs.
-            </p>
+            <h3>Up to six live panes</h3>
+            <p>Open <strong>Layout</strong> to work on several projects side by side or open a standalone shell.</p>
             <ul class="spotlight-list">
-              <li><strong>Independent panes &amp; live tab launcher:</strong> Each pane has its own quiet tab picker (swap running tabs, clear to an <strong>Empty pane</strong>, pick an inactive tab below the divider to tick and start it straight into that pane, or choose <strong>Terminal</strong> for WSL, CMD or PowerShell on Windows and Bash on Linux, always starting at home), quiet agent/model menu, <strong>↻</strong> restart button, Clear/Summarize for supported agents, mini usage meters, live status line and clickable question flyout.</li>
-              <li><strong>Remembers your setup &amp; zoom:</strong> Pane-to-tab assignments are remembered across reopen and restart, window zoom controls sit centred at the top of the header, and layouts adapt automatically to smaller windows or higher zoom without overwriting your saved preference.</li>
-              <li><strong>Clear focus:</strong> Inactive terminal content is subtly dimmed; hover over a pane to smoothly read it at full clarity without moving keyboard focus. The active pane always stays clear.</li>
-              <li><strong>Fast keyboard flow:</strong> <code>Ctrl+Tab</code> / <code>Ctrl+PgUp</code> / <code>Ctrl+PgDn</code> moves focus between panes (or cycles tabs and the main page in 1-pane mode); every other key goes directly to the focused agent.</li>
+              <li>BoosterAI remembers which tab was in each pane, and you can drag a pane&#x27;s header handle onto another pane to swap them live.</li>
+              <li>Press <code>Ctrl+Tab</code> to move between panes. Use <code>Ctrl+Alt+PgUp/PgDn</code> (or <code>Ctrl+Alt+Left/Right</code>, which GNOME on Ubuntu keeps for workspaces) to change what a pane shows, skipping tabs already visible in another pane.</li>
+              <li>Press <code>Ctrl+Shift+Enter</code> to maximize a pane, and again to restore the layout.</li>
             </ul>
-            <div class="layout-pills">
-              <span class="layout-pill">1 pane</span>
-              <span class="layout-pill">2 side by side</span>
-              <span class="layout-pill">2 stacked</span>
-              <span class="layout-pill">3 (1 + 2)</span>
-              <span class="layout-pill">4 (2&times;2)</span>
-              <span class="layout-pill">6 (3&times;2)</span>
-            </div>
           </div>
         </div>
       </div>
@@ -1028,88 +1254,68 @@
   <section id="features" class="features-section">
     <div class="container">
       <div class="section-head">
-        <h2>Built for Engineers Who Live in AI CLIs</h2>
-        <p>Save your project setup once, supervise every running agent at a glance, and stay in flow all day.</p>
+        <h2>Features</h2>
       </div>
 
       <div class="bento-grid">
-        <!-- Feature 1 (Span 2) -->
         <div class="bento-card col-span-2">
-          <div class="card-icon">🚀</div>
-          <h3>Projects, Subtabs and Six AI CLIs</h3>
-          <p>
-            Start selected projects in their saved directories with individual tab titles and colours. Add subtabs sharing a project folder from a row's <strong>&ctdot;</strong> menu &mdash; grouped in one colour-tinted card, each with its own CLI, account and model. Start or close individual tabs live by ticking or unticking while running, filter out unticked rows with <strong>Hide unchecked</strong>, and keep terminal tab order synced with your row order on Windows.
-          </p>
-          <div class="cli-matrix">
-            <span class="cli-pill">⚡ Claude Code</span>
-            <span class="cli-pill">⚡ Codex CLI</span>
-            <span class="cli-pill">⚡ Antigravity (AGY)</span>
-            <span class="cli-pill">⚡ Aider</span>
-            <span class="cli-pill">⚡ Open Interpreter</span>
-            <span class="cli-pill">⚡ OpenHands</span>
-            <span class="cli-pill">💻 Plain Bash shell</span>
-          </div>
+          <h3>Speak your prompt</h3>
+          <p>Click the microphone or hold the key shown beside it (F8 by default) to dictate Swedish locally, choosing between KB-Whisper Base, Small (default) and Medium with explicit download approval. The voice window shows recording time, level and every step in one voice area, with a compact recipient picker and key hints in its footer. Review and edit the text, optionally refine it with your selected agent using trimmed context from the receiving tab, switch between the transcript and AI version with <strong>Original | AI</strong>, answer up to three clarifying questions or press the talk key again to record a spoken correction. Optional automatic sending fills the <strong>Send</strong> button while counting down and confirms with a sent receipt.</p>
+          <a class="detail-link" href="https://github.com/solwation/booster-ai/blob/main/docs/DETAILS.md#voice-prompts">Voice setup and controls</a>
         </div>
-
-        <!-- Feature 2 -->
-        <div class="bento-card card-purple">
-          <div class="card-icon">🧠</div>
-          <h3>Models, Handover &amp; Context Budgets</h3>
-          <p>
-            Pick a model per tab, add an optional Claude advisor model (<code>--advisor</code> Opus or Fable), and resume conversations when switching models. Switching agent, account or model can hand over a context digest automatically (Ask, Always or Never) &mdash; including old/new agent, model and estimated remaining quota &amp; context tokens so the new agent knows a switch happened. Under Memory and context &rarr; Context, choose Off, Clear when idle or Summarize (Auto or Manual budgets), or explore hardware-matched <strong>Local models</strong> via Ollama.
-          </p>
-        </div>
-
-        <!-- Feature 3 -->
-        <div class="bento-card card-emerald">
-          <div class="card-icon">👁️</div>
-          <h3>Status Peek, Charts &amp; Resource Rings</h3>
-          <p>
-            Every row shows a coloured status dot (with spinning arcs coloured by CPU, memory or GPU load), a fuchsia <strong>!</strong> badge and notification when waiting for approval, and a dedicated <strong>Usage</strong> column with 5-hour and weekly <em>used</em> meters. Hover the dot for status and load, or the meters for plan limits, usage history and burn-rate pace. Click the status dot for the last 1, 5 or 30 minutes of CPU, memory and GPU readings, or click the usage meters for measured tokens of the selected agent/model, reported account quotas and their interactive 14-day history. Enter/Space opens the same dedicated view for either column, and so does the status dot in a terminal pane's header. Hover any graph to mark a position and read its absolute values. Account cards under the tab list show every quota with a live <em>resets in</em> countdown and today's part in its own colour; open one for measured Claude or Codex tokens, filtered by period, model, input/output and working-folder tab, even without running tabs.
-          </p>
-          <div class="card-highlight">
-            Live Status &middot; Resource History &middot; Measured Tokens &middot; Quota Charts
-          </div>
-        </div>
-
-        <!-- Feature 4 -->
-        <div class="bento-card card-amber">
-          <div class="card-icon">🎼</div>
-          <h3>Start Commands &amp; Orchestra on Demand</h3>
-          <p>
-            Launch any tab with <code>/orkester</code> or discovered slash commands, skills and workflows from your project, user config or plugins &mdash; with optional arguments and <strong>Run once</strong>. Full native integration with <a href="https://solwation.github.io/dirigenten-och-orkestern/" style="color:var(--cyan);text-decoration:underline;" target="_blank" rel="noopener">Dirigenten och orkestern</a>, automatic status refresh, and one-click in-session reload for idle Claude orchestras.
-          </p>
-        </div>
-
-        <!-- Feature 5: Accounts -->
-        <div class="bento-card card-purple">
-          <div class="card-icon">🔑</div>
-          <h3>Several Accounts &amp; Quota Guard</h3>
-          <p>
-            Keep private and work logins for Claude Code (<code>CLAUDE_CONFIG_DIR</code>) and Codex (<code>CODEX_HOME</code>), rename the default account, and pick agent + account in one calm hover-only box. Track 5-hour, weekly and Fable quotas, Codex credits and free resets, and Claude spend limits in USD or your preferred currency (SEK, EUR &hellip;). Non-modal warnings and agent save notices fire when a window passes your chosen <em>used</em> threshold (default 95&nbsp;% / 99&nbsp;%).
-            <a href="https://github.com/solwation/booster-ai/blob/main/docs/DETAILS.md#accounts-per-agent" style="color:var(--cyan);text-decoration:underline;" target="_blank" rel="noopener">How accounts work</a>
-          </p>
-        </div>
-
-        <!-- Feature 6 (Span 2) -->
-        <div class="bento-card col-span-2">
-          <div class="card-icon">⚡</div>
-          <h3>WSL Health, Updates &amp; Memory Guard</h3>
-          <p>
-            Before launching on Windows, BoosterAI verifies that WSL responds &mdash; if not, it explains the cause and offers <strong>Restart WSL</strong>, <strong>Try again</strong> and copyable diagnostics instead of opening broken tabs. <em>Start all</em> runs off the UI thread with live startup progress, while Settings tracks current WSL RAM, a rolling 30-minute min/avg/max history, suggested <code>.wslconfig</code> memory caps and <code>autoMemoryReclaim</code>. Separate daily checks cover the WSL runtime and apt packages inside your selected Linux distribution. Old or unknown package indexes are clearly labelled. One prompt lists what needs updating with <strong>Now</strong> or <strong>Later</strong>. <strong>Now</strong> opens an update window that locks the rest of BoosterAI until it ends: it asks for confirmation once, updates WSL and then the packages (refreshing indexes first and preserving changed configuration files) with shared progress and live, read-only stdout/stderr, and shows the outcome, manual commands and help with <strong>Close</strong>. Actual phases stay visible without invented percentages. When maintenance requests a WSL restart, choose <strong>Restart now</strong> or <strong>Wait until idle</strong> after reviewing the interruption warning. Saved conversations resume per tab; interrupted one-shot commands stay stopped for manual handling. The app does not restart WSL or Windows automatically.
-          </p>
-          <div class="card-highlight">
-            WSL &amp; apt Updates &middot; 30-Min RAM History &middot; .wslconfig Cap &amp; Reclaim
-          </div>
-        </div>
-
-        <!-- Feature 7 -->
         <div class="bento-card">
-          <div class="card-icon">🛡️</div>
-          <h3>Graceful Close &amp; Next-Day Resume</h3>
-          <p>
-            <strong>Close all</strong> asks Claude, Codex, AGY and Aider to save, commit and push finished work, and stores a short context digest so your next <strong>Start all</strong> &mdash; even after restarting BoosterAI or your machine &mdash; lets each agent continue where it left off. Quitting while tabs run asks first, offering to minimize quietly to the system tray.
-          </p>
+          <h3>AI monitoring</h3>
+          <p>Turn on <strong>AI monitoring</strong> under Settings → AI assistance (off by default, as it may cause additional token usage) and your chosen Claude Code or Codex assistant summarizes how the open tabs are going from a trimmed context with secrets masked. The summary line appears under the tab list, in the terminal view and in the usage views. A tab that needs your answer or seems to have a problem gets an <strong>AI</strong> marker and a notification.</p>
+          <a class="detail-link" href="https://github.com/solwation/booster-ai/blob/main/docs/DETAILS.md#ai-monitoring">AI monitoring guide</a>
+        </div>
+        <div class="bento-card col-span-2">
+          <h3>Project tabs</h3>
+          <p>Start your selected projects together. Group subtabs in the same folder and give each its own agent, model and account.</p>
+          <div class="cli-matrix">
+            <span class="cli-pill">Claude Code</span>
+            <span class="cli-pill">Codex</span>
+            <span class="cli-pill">Antigravity (AGY)</span>
+            <span class="cli-pill">Aider</span>
+            <span class="cli-pill">Open Interpreter</span>
+            <span class="cli-pill">OpenHands</span>
+          </div>
+          <a class="detail-link" href="https://github.com/solwation/booster-ai/blob/main/docs/DETAILS.md#multiple-tabs-for-one-project">Project tab guide</a>
+        </div>
+
+        <div class="bento-card">
+          <h3>Models and context</h3>
+          <p>Open the same visual Agent and Model picker from the dashboard or a terminal pane. Compare accounts and quota, choose a model and effort level, and switch live on idle Claude Code or Codex tabs without restarting (or confirm a restart when needed). Carry context when switching agents. Menus and popups follow the window zoom.</p>
+          <a class="detail-link" href="https://github.com/solwation/booster-ai/blob/main/docs/DETAILS.md#the-agent-list">Agent and model picker</a>
+        </div>
+
+        <div class="bento-card">
+          <h3>Live status and charts</h3>
+          <p>See what each agent is doing and get notified when a tab finishes its work. Hover to preview usage or performance, or open tab and account charts to compare today&#x27;s usage bars, the Today period, input and output tokens and plan limits. On Windows with WSL, boost a hard-working tab under heavy load and compare marked boost periods on the same timeline.</p>
+          <a class="detail-link" href="https://github.com/solwation/booster-ai/blob/main/docs/DETAILS.md#account-usage-statistics">Usage statistics</a>
+        </div>
+
+        <div class="bento-card">
+          <h3>Start commands</h3>
+          <p>Run a saved command or skill when a tab starts. Use <code>/orkester</code> to work through a shared issue queue.</p>
+          <a class="detail-link" href="https://github.com/solwation/booster-ai/blob/main/docs/DETAILS.md#the-start-command">Start command guide</a>
+        </div>
+
+        <div class="bento-card">
+          <h3>Accounts and quotas</h3>
+          <p>Keep work and personal accounts separate in Claude Code and Codex. Refresh plan limits automatically in the background, even with no running tabs, and get a warning before a quota runs out. Status reads do not spend model tokens. Claude Code, Codex and Antigravity agents are told how much is left while they work.</p>
+          <a class="detail-link" href="https://github.com/solwation/booster-ai/blob/main/docs/DETAILS.md#accounts-per-agent">Account guide</a>
+        </div>
+
+        <div class="bento-card col-span-2">
+          <h3>WSL on Windows</h3>
+          <p>If WSL does not answer during startup, retry, inspect diagnostics or confirm a restart. See memory use in Settings and track WSL and Linux package updates in one window.</p>
+          <a class="detail-link" href="https://github.com/solwation/booster-ai/blob/main/docs/DETAILS.md#wsl-updates">WSL update guide</a>
+        </div>
+
+        <div class="bento-card">
+          <h3>Save and resume</h3>
+          <p><strong>Close all</strong> asks supported agents to save their work and context so you can pick up where you left off.</p>
+          <a class="detail-link" href="https://github.com/solwation/booster-ai/blob/main/docs/DETAILS.md#watching-the-tabs">Session guide</a>
         </div>
       </div>
     </div>
@@ -1120,47 +1326,48 @@
     <div class="container">
       <div class="section-head">
         <h2>Install BoosterAI</h2>
-        <p>Guided Windows setup or a small Linux install script. No .NET runtime to install.</p>
+        <p>Guided Windows setup, a Linux install script or an unsigned macOS preview. No separate .NET runtime needed.</p>
       </div>
 
-      <p class="platform-requirements">Windows uses WSL and Windows Terminal under the hood (kept hidden by default behind BoosterAI's embedded terminal view); Linux uses an installed supported terminal alongside the embedded view. Install the AI CLIs you want to run and complete any required sign-in or local-model setup. <a href="https://github.com/solwation/booster-ai/blob/main/docs/DETAILS.md#how-it-works-per-platform" style="color:var(--cyan);text-decoration:underline;">Platform details</a>.</p>
+      <p class="platform-requirements">Windows uses WSL and Windows Terminal. Linux needs a supported terminal. macOS has an unsigned preview (<code>BoosterAI-*-osx-arm64.zip</code> or <code>-osx-x64.zip</code>, install notes under the macOS tab below). Install your AI agents and sign in where required. <a href="https://github.com/solwation/booster-ai/blob/main/docs/DETAILS.md#how-it-works-per-platform" style="color:var(--cyan);text-decoration:underline;">Platform details</a>.</p>
 
       <div class="install-box">
         <div class="install-tabs">
           <button class="install-tab-btn active" onclick="switchInstall('win', this)">Windows 11 (Setup)</button>
           <button class="install-tab-btn" onclick="switchInstall('linux', this)">Linux (Bash)</button>
+          <button class="install-tab-btn" onclick="switchInstall('macos', this)">macOS (Preview)</button>
         </div>
         <div class="install-content">
           <!-- Windows Pane -->
           <div id="pane-win" class="install-pane active">
             <a href="https://github.com/solwation/booster-ai/releases/latest" class="btn btn-primary" target="_blank" rel="noopener">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
-              Get Windows setup from the latest release
+              Download Windows setup
             </a>
-            <p class="setup-intro">Choose <code>BoosterAI-Setup-*-win-x64.exe</code> under the release's assets. It installs for your Windows user, with no administrator rights needed.</p>
+            <p class="setup-intro">Choose <code>BoosterAI-Setup-*-win-x64.exe</code> under Assets. No administrator rights needed.</p>
             <div class="setup-overview">
               <ol class="setup-steps">
-                <li><strong>Run the setup file.</strong>Open the downloaded executable to begin the guide.</li>
-                <li><strong>Choose your settings.</strong>Pick the language, appearance and AI CLI for projects you add.</li>
-                <li><strong>Find your projects.</strong>Choose a base folder to search and select which projects to add.</li>
-                <li><strong>Install and open BoosterAI.</strong>The app starts in the background, ready on your Start menu and desktop.</li>
+                <li><strong>Run setup.</strong> Open the downloaded file.</li>
+                <li><strong>Choose settings.</strong> Set your language, theme and default agent.</li>
+                <li><strong>Add projects.</strong> Pick a folder to search and choose your projects.</li>
+                <li><strong>Install.</strong> Optionally prepare voice input now, then open BoosterAI from the setup guide or Start menu.</li>
               </ol>
               <figure class="setup-preview">
-                <a href="setup/setup-projects-en-dark.png" target="_blank" rel="noopener" aria-label="View the Find projects setup step at full size">
-                  <img src="setup/setup-projects-en-dark.png" width="700" height="670" loading="lazy" alt="English setup guide showing the Find projects base folder and three selected example projects">
+                <a href="releases/0.105.0/setup-voice-choice-en.png?v=0.105.0" target="_blank" rel="noopener" aria-label="View optional voice preparation during setup at full size">
+                  <img src="releases/0.105.0/setup-voice-choice-en.png?v=0.105.0" width="700" height="670" loading="lazy" alt="English setup guide offering optional local voice preparation and explaining its disk size">
                 </a>
-                <figcaption>Find projects during setup. Click the preview to view it at full size.</figcaption>
+                <figcaption>Optional voice preparation during setup. Click to enlarge.</figcaption>
               </figure>
             </div>
-            <p class="install-note">Every step before installation can be skipped. The app goes in <code>%LOCALAPPDATA%\Programs\BoosterAI</code>, with Start menu and desktop shortcuts.</p>
+            <p class="install-note">You can skip the setup choices. The app installs to <code>%LOCALAPPDATA%\Programs\BoosterAI</code>, with Start menu and desktop shortcuts.</p>
             <div class="install-lifecycle">
               <div>
-                <h3>Already using BoosterAI?</h3>
-                <p>Run a newer setup over your existing installation; no uninstall is needed. Your projects and settings are kept, and skipped choices change nothing. The app's built-in updates remain available.</p>
+                <h3>Update</h3>
+                <p>Use the built-in update or run a newer setup. Your projects and settings are kept.</p>
               </div>
               <div>
-                <h3>Need to uninstall?</h3>
-                <p>Choose BoosterAI in Windows Settings &rarr; Apps &rarr; Installed apps. Uninstalling removes the program and shortcuts while keeping your configuration and session data.</p>
+                <h3>Uninstall</h3>
+                <p>In Windows Settings, go to <strong>Apps &rarr; Installed apps</strong>. Uninstalling keeps your settings and session data.</p>
               </div>
             </div>
             <details class="install-alternative">
@@ -1168,9 +1375,9 @@
               <p>Alternatively, extract <code>BoosterAI-*-win-x64.zip</code> from the <a href="https://github.com/solwation/booster-ai/releases/latest" style="color:var(--cyan);text-decoration:underline;">latest release</a> and run the installer script in PowerShell:</p>
               <div class="code-block">
                 <code>powershell -ExecutionPolicy Bypass -File install-windows.ps1</code>
-                <button class="copy-btn" onclick="copyCode('powershell -ExecutionPolicy Bypass -File install-windows.ps1')">Copy</button>
+                <button class="copy-btn" onclick="copyCode('powershell -ExecutionPolicy Bypass -File install-windows.ps1', this)">Copy</button>
               </div>
-              <p>For scripted or IT deployment, add <code>--quiet</code> to the setup executable. It installs without a window and keeps the existing configuration. <a href="https://github.com/solwation/booster-ai/blob/main/docs/DEVELOPMENT.md#setup-mode-windows" style="color:var(--cyan);text-decoration:underline;">Setup command reference</a>.</p>
+              <p>Add <code>--quiet</code> to install without a window and keep the existing configuration. <a href="https://github.com/solwation/booster-ai/blob/main/docs/DEVELOPMENT.md#setup-mode-windows" style="color:var(--cyan);text-decoration:underline;">Setup command reference</a>.</p>
             </details>
             <div style="margin-top: 16px; padding: 12px 16px; background: rgba(56, 189, 248, 0.08); border: 1px solid rgba(56, 189, 248, 0.2); border-radius: 10px; font-size: 0.88rem; color: var(--text-muted);">
               <strong style="color: var(--cyan);">💡 Windows code signing:</strong> Releases are signed by <strong>Svep Design Center AB</strong>. SmartScreen can still warn about a new release while it builds reputation; check the publisher before choosing <em>More info</em> and then <em>Run anyway</em>. <a href="https://learn.microsoft.com/en-us/azure/artifact-signing/faq#what-can-i-expect-when-i-see-smartscreen-prompts-for-signed-files" style="color:var(--cyan);text-decoration:underline;" target="_blank" rel="noopener">About SmartScreen prompts</a>.
@@ -1188,11 +1395,33 @@
             <p style="margin-bottom:12px;color:var(--text-muted);font-size:0.95rem;">Extract the release tarball and run the install script:</p>
             <div class="code-block">
               <code>tar -xzf BoosterAI-*-linux-x64.tar.gz && ./BoosterAI-*-linux-x64/install-linux.sh</code>
-              <button class="copy-btn" onclick="copyCode('tar -xzf BoosterAI-*-linux-x64.tar.gz && ./BoosterAI-*-linux-x64/install-linux.sh')">Copy</button>
+              <button class="copy-btn" onclick="copyCode('tar -xzf BoosterAI-*-linux-x64.tar.gz && ./BoosterAI-*-linux-x64/install-linux.sh', this)">Copy</button>
             </div>
             <p class="install-note">
               Installs binary to <code>~/.local/bin</code> and adds desktop menu entries with native desktop icons.
             </p>
+          </div>
+
+          <!-- macOS Pane -->
+          <div id="pane-macos" class="install-pane">
+            <div style="margin-bottom: 20px; display: flex; flex-wrap: wrap; gap: 12px;">
+              <a href="https://github.com/solwation/booster-ai/releases/latest" class="btn btn-primary" target="_blank" rel="noopener">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+                Download for Apple Silicon (osx-arm64.zip)
+              </a>
+              <a href="https://github.com/solwation/booster-ai/releases/latest" class="btn btn-outline" target="_blank" rel="noopener">
+                Download for Intel (osx-x64.zip)
+              </a>
+            </div>
+            <p style="margin-bottom:12px;color:var(--text-muted);font-size:0.95rem;">On the latest release, pick <code>BoosterAI-*-osx-arm64.zip</code> (Apple Silicon) or <code>BoosterAI-*-osx-x64.zip</code> (Intel). Unzip it, move <code>BoosterAI.app</code> to <em>Applications</em>, then open it once:</p>
+            <ol class="install-note" style="padding-left:20px;">
+              <li>Control-click <code>BoosterAI.app</code> and choose <em>Open</em>, then confirm.</li>
+              <li>On macOS 15 or later: <em>System Settings &rarr; Privacy &amp; Security &rarr; Open Anyway</em>.</li>
+            </ol>
+            <p class="install-note">
+              The preview is unsigned, so macOS asks you to allow it the first time. Tabs run in the embedded terminal when python3 is available (Command Line Tools), otherwise in Terminal windows. Voice input works on Apple Silicon (not on Intel Macs). The update bar updates <code>BoosterAI.app</code> in place and restarts it. <a href="https://github.com/solwation/booster-ai/blob/main/docs/DEVELOPMENT.md#macos-preview-unsigned" style="color:var(--cyan);text-decoration:underline;">macOS preview details</a>.
+            </p>
+            <img class="install-screenshot" src="screenshot-macos.png?v=638" width="1100" height="560" loading="lazy" alt="BoosterAI's main window rendered on macOS, with example projects, status dots and the start button">
           </div>
         </div>
       </div>
@@ -1219,52 +1448,56 @@
   </footer>
 
   <script>
-    function switchPreview(mode, btn) {
-      document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
-      btn.classList.add('active');
-      const img = document.getElementById('previewImg');
-      img.style.opacity = '0.3';
-      const descriptions = {
-        dark: 'BoosterAI with six AI CLIs selected across example projects, dark theme',
-        cli: 'Embedded CLI terminal view inside BoosterAI showing Claude Code, a ⋮ menu with Clear and Summarize, usage meters, tab switcher, Layout menu and fullscreen toggle',
-        layouts: 'Multi-pane 4-pane (2x2) terminal layout inside BoosterAI showing four live agent sessions side by side with per-pane headers and status lines',
-        usage: 'Usage detail for the selected agent and model: measured tokens, reported account quotas and usage history',
-        statistics: 'Measured account tokens over time with model and tab filters and separate quota history',
-        resources: 'CPU, memory and GPU history with 1, 5 and 30 minute intervals and gaps for unavailable readings',
-        shell: 'Independent WSL, CMD and PowerShell terminal pane beside a project agent pane',
-        light: 'BoosterAI with six AI CLIs selected across example projects, light theme',
-        settings: 'General settings in BoosterAI',
-        appearance: 'Appearance settings in BoosterAI',
-        memory: 'WSL RAM usage with current memory, 30-minute history and the configured cap',
-        wsl: 'WSL environment settings and detected distributions',
-        updates: 'One update window for WSL and packages: steps, live read-only output and the outcome, with the rest of the app locked',
-        restart: 'Confirmed WSL maintenance restart with saved conversations, an interruption warning and an option to wait until idle',
-        compact: 'Context settings with Off, Clear when idle and Summarize choices in BoosterAI',
-        accounts: 'Claude Code accounts in BoosterAI settings with a renamed default account, a Work account and their login status'
-      };
-      img.alt = descriptions[mode] || 'BoosterAI app screenshot';
-      setTimeout(() => {
-        if (mode === 'dark') img.src = 'screenshot-dark.png?v=20261210-444';
-        else if (mode === 'cli') img.src = 'terminal-cli.png?v=0.87.0';
-        else if (mode === 'layouts') img.src = 'terminal-layouts.png?v=0.90.0';
-        else if (mode === 'usage') img.src = 'usage-detail.png?v=20261210-460';
-        else if (mode === 'statistics') img.src = 'releases/0.87.0/statistics-en.png?v=0.87.0';
-        else if (mode === 'resources') img.src = 'releases/0.90.0/resources-en.png?v=0.90.0';
-        else if (mode === 'shell') img.src = 'releases/0.87.0/shell-en.png?v=0.87.0';
-        else if (mode === 'light') img.src = 'screenshot.png?v=20261210-444';
-        else if (mode === 'settings') img.src = 'settings-general.png?v=20261204-375';
-        else if (mode === 'appearance') img.src = 'settings-appearance.png?v=20261209-431';
-        else if (mode === 'memory') img.src = 'settings-ram.png?v=20261124-195';
-        else if (mode === 'wsl') img.src = 'settings-wsl.png?v=20261207-393';
-        else if (mode === 'updates') img.src = 'releases/0.91.0/update-window-en.png?v=0.91.0';
-        else if (mode === 'restart') img.src = 'releases/0.90.0/restart-en.png?v=0.90.0';
-        else if (mode === 'compact') img.src = 'settings-compact.png?v=20261124-195';
-        else if (mode === 'accounts') img.src = 'settings-accounts.png?v=20261125-199';
-        img.onload = () => { img.style.opacity = '1'; };
-        // Fallback in case image is already cached
-        setTimeout(() => { img.style.opacity = '1'; }, 100);
-      }, 120);
-    }
+    (() => {
+      const gallery = document.getElementById('screenshots');
+      const tabs = Array.from(gallery.querySelectorAll('[role="tab"]'));
+      const image = document.getElementById('gallery-image');
+      const openImage = document.getElementById('gallery-full-size');
+      const title = document.getElementById('gallery-title');
+      const description = document.getElementById('gallery-description');
+
+      function showPreview(option) {
+        const { src, alt, caption } = option.dataset;
+        image.alt = alt;
+        if (image.getAttribute('src') !== src) image.src = src;
+        openImage.href = src;
+        title.textContent = option.labels[0].textContent.trim();
+        description.textContent = caption;
+      }
+
+      function selectCategory(selected) {
+        for (const tab of tabs) {
+          const active = tab === selected;
+          tab.setAttribute('aria-selected', String(active));
+          tab.tabIndex = active ? 0 : -1;
+          const panel = document.getElementById(tab.getAttribute('aria-controls'));
+          panel.hidden = !active;
+          if (active) showPreview(panel.querySelector('input:checked'));
+        }
+      }
+
+      for (const tab of tabs) {
+        tab.addEventListener('click', () => selectCategory(tab));
+        tab.addEventListener('keydown', event => {
+          const index = tabs.indexOf(tab);
+          let next;
+          switch (event.key) {
+            case 'ArrowLeft': next = (index + tabs.length - 1) % tabs.length; break;
+            case 'ArrowRight': next = (index + 1) % tabs.length; break;
+            case 'Home': next = 0; break;
+            case 'End': next = tabs.length - 1; break;
+            default: return;
+          }
+          event.preventDefault();
+          selectCategory(tabs[next]);
+          tabs[next].focus();
+        });
+      }
+
+      gallery.addEventListener('change', event => {
+        if (event.target.matches('.gallery-options input')) showPreview(event.target);
+      });
+    })();
 
     function switchInstall(os, btn) {
       document.querySelectorAll('.install-tab-btn').forEach(b => b.classList.remove('active'));
@@ -1273,10 +1506,11 @@
       document.getElementById('pane-' + os).classList.add('active');
     }
 
-    function copyCode(text) {
+    function copyCode(text, btn) {
       navigator.clipboard.writeText(text);
-      event.target.innerText = 'Copied!';
-      setTimeout(() => { event.target.innerText = 'Copy'; }, 2000);
+      if (!btn) return;
+      btn.innerText = 'Copied!';
+      setTimeout(() => { btn.innerText = 'Copy'; }, 2000);
     }
   </script>
 </body>

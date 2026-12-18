@@ -8,7 +8,7 @@ using Avalonia.Threading;
 namespace BoosterAI;
 
 /// <summary>
-/// <c>--screenshot file.png [--window main|local-model|local-models|close|settings|install|import|restart|remove-project|close-tab|exit|alias|wsl-shutdown|wsl-restart|maintenance-restart|limit-reset|switch|handoff|resume|switch-unknown|auto-switch|memory-reclaim|agent-yolo|wsl|unsaved|setup|releases|uninstall] [--theme light|dark] [--config file.json] [--fake-wsl-update offer|updating|failed|done] [--fake-system-update-window confirm|run] [--fake-update [manual:]0.3.0] [--fake-update-phase downloading|unknown-size|stalled|installing|restarting|failed|network|done|not-applied] [--fake-status [error:]text] [--fake-denied] [--fake-changed] [--fake-restartable N] [--fake-peek [N]] [--fake-peek-usage] [--fake-peek-pinned] [--fake-show-unknown] [--fake-setup [cli|wsl|alias]] [--fake-long-status] [--check-clipping] [--fake-agent-list [N]] [--fake-command-list [N]] [--fake-open-list N] [--fake-new-subtab] [--fake-row-menu [N]] [--fake-rename [N]] [--fake-memory-reclaim gradual|dropcache|disabled|other|old|unknown] [--fake-limits] [--read-limits] [--fake-limit-change [seconds]] [--fake-quota] [--fake-dots] [--fake-resources] [--fake-channel status|question|answered|cancelled|stale-status] [--fake-save-notice] [--fake-credits [reset]] [--fake-balance] [--fake-approval] [--fake-focus] [--fake-restarting] [--fake-wsl-down] [--fake-usage-history] [--fake-usage-today] [--fake-usage-view [N]] [--fake-resource-history [linux|wsl|unknown]] [--fake-account-statistics [claude|codex|agy|empty|quota]] [--fake-chart-hover F] [--fake-terminal-switch] [--fake-paste-notice] [--fake-agent-menu] [--fake-context waiting|question|confirm] [--fake-terminal-layout id] [--fake-auto-layout id] [--fake-layout-menu] [--fake-more-menu [N]] [--fake-turned-off [N]] [--fake-pane-usage [N|quota]] [--fake-shortcuts] [--fake-ctrl-links] [--fake-fullscreen] [--fake-titlebar] [--fake-thumbnail [N]] [--fake-thumbnail-state starting|empty|nomirror] [--anim-time ms]</c>:
+/// <c>--screenshot file.png [--window main|local-model|local-models|close|settings|install|import|restart|agent-starting|remove-project|close-tab|exit|alias|wsl-shutdown|wsl-restart|maintenance-restart|limit-reset|switch|handoff|resume|switch-unknown|auto-switch|memory-reclaim|agent-yolo|wsl|unsaved|setup|releases|voice|uninstall] [--theme light|dark] [--config file.json] [--fake-wsl-update offer|updating|failed|done] [--fake-system-update-window confirm|run] [--fake-update [manual:]0.3.0] [--fake-update-phase downloading|unknown-size|stalled|installing|restarting|failed|network|done|not-applied] [--fake-status [error:]text] [--fake-denied] [--fake-changed] [--fake-restartable N] [--fake-peek [N]] [--fake-peek-usage] [--fake-peek-pinned] [--fake-show-unknown] [--fake-setup [cli|wsl|alias]] [--fake-long-status] [--check-clipping] [--fake-agent-list [N]] [--fake-command-list [N]] [--fake-open-list N] [--fake-new-subtab] [--fake-row-menu [N]] [--fake-rename [N]] [--fake-memory-reclaim gradual|dropcache|disabled|other|old|unknown] [--fake-limits] [--read-limits] [--fake-limit-change [seconds]] [--fake-quota] [--fake-dots] [--fake-resources] [--fake-boost] [--fake-channel status|question|answered|cancelled|stale-status|new-status|receipt] [--fake-monitor] [--fake-save-notice] [--fake-credits [reset]] [--fake-balance] [--fake-approval] [--fake-focus] [--fake-restarting] [--fake-wsl-down] [--fake-usage-history] [--fake-usage-today] [--fake-usage-view [N]] [--fake-resource-history [linux|wsl|unknown]] [--fake-account-statistics [claude|codex|agy|empty|quota]] [--fake-period-today] [--fake-token-bars] [--fake-chart-hover F] [--fake-terminal-switch] [--fake-paste-notice] [--fake-agent-menu] [--fake-context waiting|question|confirm] [--fake-terminal-layout id] [--fake-auto-layout id] [--fake-layout-menu] [--fake-more-menu [N]] [--fake-pane-drag S:T] [--fake-turned-off [N]] [--fake-pane-usage [N|quota]] [--fake-shortcuts] [--fake-ctrl-links] [--fake-fullscreen] [--fake-titlebar] [--fake-thumbnail [N]] [--fake-thumbnail-state starting|empty|nomirror] [--anim-time ms]</c>:
 /// renders a window with Avalonia's headless Skia platform. Nothing is shown on the desktop and no
 /// focus changes. The window frame (title bar) is not drawn; only the client area.
 /// </summary>
@@ -56,7 +56,7 @@ internal static class Screenshot
             !args.Contains("--fake-row-menu") ? null : int.TryParse(Value(args, "--fake-row-menu"), out var menu) ? menu : -1,
             args.Contains("--fake-limits"), args.Contains("--fake-quota"), args.Contains("--fake-dots"), args.Contains("--fake-limit-change"),
             !args.Contains("--fake-channel") ? args.Contains("--fake-save-notice") ? "status" : null
-                : Value(args, "--fake-channel") is "question" or "answered" or "cancelled" or "stale-status" ? Value(args, "--fake-channel") : "status",
+                : Value(args, "--fake-channel") is "question" or "answered" or "cancelled" or "stale-status" or "new-status" or "receipt" ? Value(args, "--fake-channel") : "status",
             !args.Contains("--fake-rename") ? null : int.TryParse(Value(args, "--fake-rename"), out var rename) ? rename : 0,
             args.Contains("--fake-save-notice"),
             !args.Contains("--fake-credits") ? null : Value(args, "--fake-credits") == "reset" ? "reset" : "",
@@ -73,11 +73,21 @@ internal static class Screenshot
             args.Contains("--fake-resource-history") ? Value(args, "--fake-resource-history") ?? "linux" : null);
     }
 
-    /// <summary>--fake-peek [N]: the status popup of the Nth running or failed sample tab (0: the first).</summary>
+    /// <summary>Populates the resource detail and performance preview with invented readings.</summary>
     private static void ShowSampleResourceHistory(TabViewModel tab, string gpuMode)
     {
         var now = DateTime.UtcNow;
         const long gib = 1L << 30;
+        // #659: sparser earlier readings back to three hours, with a pause between runs, for the longer ranges.
+        for (var i = 0; i < 520; i++)
+        {
+            if (i is >= 190 and <= 250) continue;
+            var at = now.AddSeconds(-20 * (540 - i));
+            var cpu = 0.12 + 1.6 * Math.Pow(Math.Sin(i / 40.0), 4) + 0.3 * Math.Sin(i * 0.9);
+            var memory = (long)((1.4 + 0.9 * Math.Sin(i / 90.0) * Math.Sin(i / 90.0)) * gib);
+            var gpu = gpuMode == "unknown" || i < 60 ? null : new GpuReading(Math.Max(0, 0.4 * Math.Sin(i / 33.0)), gpuMode == "wsl");
+            tab.ApplyResourcePoll(new(Math.Max(0.02, cpu), "compiler", cpu * 0.3, memory, gpu), gpu is { WholeWsl: true } ? gpu : null, at, at);
+        }
         for (var i = 0; i <= 146; i++)
         {
             // Invented build bursts, rising RSS and a break between runs.
@@ -112,7 +122,10 @@ internal static class Screenshot
             }).ToArray();
         }
         model.SetReport(new(which == "agy" ? TokenReportState.Unsupported : TokenReportState.Available, readings), now);
-        model.ShowQuota = which is "quota" or "agy";
+        // --fake-period-today (#563): the period Today (since local midnight) selected for the chart and the breakdowns.
+        if (Environment.GetCommandLineArgs().Contains("--fake-period-today")) model.SelectedPeriod = model.Periods.First(p => p.IsToday);
+        if (Environment.GetCommandLineArgs().Contains("--fake-token-bars"))
+            window.AccountStatisticsPage.FindControl<RadioButton>("TokenBarsMode")!.IsChecked = true;
     }
 
     private static int? FakePeekIndex(string[] args) =>
@@ -237,6 +250,28 @@ internal static class Screenshot
         return new ReleaseNotesWindow(vm);
     }
 
+    /// <summary>
+    /// The voice popup (#568, #572, #573, #590) with a neutral sample text, one voice-area state per section (<see cref="VoicePromptViewModel.SampleSections"/>):
+    /// <c>review</c> (default: AI-refined, with the send countdown), <c>ready</c> (empty box), <c>text</c> (edited text), <c>done</c> (a fresh
+    /// transcript with the check), <c>listening</c> (0:12), <c>ending</c> (the last 15 s), <c>correction</c> (a spoken correction being recorded),
+    /// <c>transcribing</c>, <c>rewriting</c>, <c>applying</c> (a correction being applied), <c>question</c> with a fake clarifying question and a
+    /// typed answer, or <c>error</c> (a failed AI correction). The recipients are the config's first three AI tabs
+    /// with invented validity (a subtab as "Parent › Name"); no microphone, model, agent or tab is used, and Send does nothing.
+    /// </summary>
+    private static VoicePromptWindow SampleVoice(MainViewModel vm, string? section)
+    {
+        if (section is not null && !VoicePromptViewModel.SampleSections.Contains(section))
+            throw new ArgumentException($"Unknown --section '{section}' for --window voice ({string.Join(", ", VoicePromptViewModel.SampleSections)})");
+        var recipients = vm.Tabs.Where(t => t.Llm.Length > 0 && t.Llm != Catalog.ShellOnly).Take(3).Select(t => new VoiceRecipient(
+            $"{vm.Tabs.IndexOf(t) + 1}. {(t.Parent is { } parent ? $"{parent.Name} › {t.Name}" : t.Name)}", () => true,
+            (_, _) => Task.FromResult(false), t.Llm, t.Model, (t.Parent ?? t).Color)).ToList();
+        if (recipients.Count == 0) recipients.Add(new VoiceRecipient("Atlas", () => true, (_, _) => Task.FromResult(false), "claude", "", ""));
+        var options = new VoicePromptOptions("", "Ubuntu", true, true, recipients[0].Agent, "standard", "", AutoSubmitSeconds: 4) with { AllowQuestions = true, PushToTalkKey = vm.VoicePushToTalkKey };
+        var model = new VoicePromptViewModel(null, null, options, recipients, recipients[0]);
+        model.ShowSample(section ?? "review");
+        return new VoicePromptWindow(model) { Sample = true };
+    }
+
     /// <summary>The valid <c>--window</c> values and how to build each window. The error message, and the docs checked by a test, use these names.</summary>
     internal static readonly IReadOnlyDictionary<string, Func<ScreenshotOptions, MainViewModel, App, Window>> Windows =
         new Dictionary<string, Func<ScreenshotOptions, MainViewModel, App, Window>>
@@ -249,9 +284,16 @@ internal static class Screenshot
             ["install"] = (o, vm, app) => new ConfirmInstallWindow(vm.Tabs.First()),
             ["import"] = (o, vm, app) => new ImportProjectsWindow(SampleImport()),
             ["restart"] = (o, vm, app) => new ConfirmRestartWindow(vm.Tabs.First(t => t.IsChanged)),
+            // --window agent-starting (#614): the Agent and Model picker's restart question for a tab that still starts.
+            ["agent-starting"] = (o, vm, app) =>
+            {
+                var tab = vm.Tabs.First(t => t.IsAi); tab.SetState(TabState.Starting, null);
+                var next = tab.ToConfig(forLaunch: true); next.Model = "sonnet";
+                return new ConfirmRestartWindow(tab, next, askContext: false);
+            },
             ["remove-project"] = (o, vm, app) => new ConfirmRemoveProjectWindow(new(vm.Projects.First().Name, vm.Tabs.Count(t => t.Parent == vm.Projects.First()))),
             ["close-tab"] = (o, vm, app) => new ConfirmCloseTabWindow(CloseTabQuestion.For(vm.Tabs.First(t => t.IsActiveForClose), vm.Tabs)),
-            ["exit"] = (o, vm, app) => new ConfirmChoiceWindow(ChoiceQuestion.Exit()),
+            ["exit"] = (o, vm, app) => new ConfirmChoiceWindow(ChoiceQuestion.Exit(vm.ExitMinimizesToTray)),
             ["alias"] = (o, vm, app) => ConfirmSetupWindow.Aliases(["claude", "codex"]),
             ["wsl-shutdown"] = (o, vm, app) => ConfirmSetupWindow.ShutdownWsl(),
             ["wsl-restart"] = (o, vm, app) => ConfirmSetupWindow.ShutdownWsl(rescue: true),
@@ -268,6 +310,7 @@ internal static class Screenshot
             ["unsaved"] = (o, vm, app) => new UnsavedChangesWindow(SampleUnsaved(vm)),
             ["setup"] = (o, vm, app) => SampleWizard(app, o.Section),
             ["releases"] = (o, vm, app) => SampleReleaseNotes(o.Section),
+            ["voice"] = (o, vm, app) => SampleVoice(vm, o.Section),
             ["uninstall"] = (o, vm, app) => ConfirmSetupWindow.Uninstall(Installer.SamplePlan()),
         };
 
@@ -354,7 +397,7 @@ internal static class Screenshot
         // --fake-starting (#383): Start all waiting for WSL, with its progress line and the button turned off; nothing starts.
         if (Environment.GetCommandLineArgs().Contains("--fake-starting")) vm.ShowSampleStarting();
         // --fake-wsl-down (#389): a start blocked because WSL did not answer, with the banner, its actions and an invented diagnostic.
-        if (Environment.GetCommandLineArgs().Contains("--fake-wsl-down")) vm.ShowSampleWslDown();
+        if (Environment.GetCommandLineArgs().Contains("--fake-wsl-down")) vm.ShowSampleWslDown(Value(Environment.GetCommandLineArgs(), "--fake-wsl-down") == "setup");
         // --fake-denied shows the first tab with a denied agy command and the allow-rule offer.
         if (o.FakeDenied) vm.ShowSampleDenial();
         // --fake-changed: the first AI tab runs a turn with another model than the chosen one (--window restart implies it).
@@ -424,6 +467,8 @@ internal static class Screenshot
             }
             else if (o.Tab is "appearance" or "utseende") sw.SelectedTabIndex = 3;
             else if (o.Tab is "projects" or "projekt") sw.SelectedTabIndex = 0;
+            else if (o.Tab is "voice" or "rost") sw.SelectedTabIndex = 5;
+            else if (o.Tab is "assistant" or "ai-assistans") sw.SelectedTabIndex = SettingsWindow.AssistantTabIndex;
             else if (o.FakeSetup is not null && o.Tab is null) sw.SelectedTabIndex = 1;
         }
         // Room below the first rows for the status popup.
@@ -445,6 +490,12 @@ internal static class Screenshot
         if (o.FakeLongStatus) vm.ShowSampleLongStatus();
         // --fake-dots: one row per status dot shape (#222): working at low/medium/high CPU (#286), busy, waiting, watching, starting, failed, closed.
         if (o.FakeDots) vm.ShowSampleDots();
+        // --fake-hint [id] (#533, #537): the page's shortcut hint with that id (ShortcutHints; the first when left out), its colours
+        // --fake-hint-phase <0-1> across it. The first running sample tab counts as an open terminal.
+        if (Environment.GetCommandLineArgs().Contains("--fake-hint") && vm.Tabs.FirstOrDefault(t => t.IsRunning) is { } hintTab)
+            hintTab.Track ??= new TabTrack("/sample/tab-lib.sh", "/sample", "sample-hint");
+        // --fake-boost (#525): heavy working rows; the first asks about a boost, the next has it.
+        if (Environment.GetCommandLineArgs().Contains("--fake-boost")) vm.ShowSampleBoost();
         // --fake-resources (#322): working rows whose arc is coloured by the heavy resource: none, CPU, memory, both, both high, CPU high.
         if (o.FakeResources || o.FakeResourceHistory is not null) vm.ShowSampleResources();
         // --fake-approval (#295): the second AI row's claude waits for approval (the "!" badge); combine with --fake-peek 1 for its popup.
@@ -463,7 +514,13 @@ internal static class Screenshot
         // describe their tabs (stale-status, #288). A closed tab's question is removed as stale (#328), so it shows no badge.
         string? channelRoot = null;
         TabViewModel? questionRow = null;
-        if (o.FakeChannel is { } channel) (channelRoot, questionRow) = vm.ShowSampleChannel(channel);
+        if (o.FakeChannel is { } channel) (channelRoot, questionRow) = vm.ShowSampleChannel(channel switch
+        {
+            "new-status" => "status", "receipt" => "answered", _ => channel,
+        });
+        // --fake-monitor (#666): AI monitoring on with an invented summary line and its marker on the second AI sample tab; nothing
+        // is read, no assistant runs and no notification is shown.
+        if (Environment.GetCommandLineArgs().Contains("--fake-monitor")) vm.ShowSampleMonitor();
         // --fake-save-notice (#275, implies --fake-channel status): codex's 5 h window falls to 0.8 % left; the running codex tabs get
         // the save notice through the real path, and the first one's agent has read it.
         if (o.FakeSaveNotice) vm.ShowSampleSaveNotice();
@@ -486,7 +543,7 @@ internal static class Screenshot
         // in place of the main page, showing an invented agent screen through the real emulator; nomirror shows the first such tab's
         // message for a tab without a mirror. No tab is read or typed into. --fake-terminal-file <file> plays that recorded terminal output
         // (raw bytes, e.g. a tab's tabN.screen without its 128-byte header) at 100 x 30 instead of the invented screen. With
-        // --fake-channel status|question the tab's channel status and open question show under its terminal (#386).
+        // --fake-channel status|question the terminal shows the tab's channel status and open question (#386, #597).
         if (Environment.GetCommandLineArgs() is var termArgs && (termArgs.Contains("--fake-terminal-view") || termArgs.Contains("--fake-terminal-layout")) && window is MainWindow termWindow)
         {
             var which = Value(termArgs, "--fake-terminal-view");
@@ -511,7 +568,7 @@ internal static class Screenshot
                     runningCount++;
                 }
             }
-            if (vm.ShowSamplePeek(int.TryParse(which, out var termRow) ? termRow : 0) is { } termTab)
+            if ((questionRow ?? vm.ShowSamplePeek(int.TryParse(which, out var termRow) ? termRow : 0)) is { } termTab)
             {
                 // --fake-context waiting|question|confirm (#398): the tab busy with Rensa waiting for it to become idle, the question a click
                 // on Rensa asks on a busy tab, or an idle tab's Rensa confirmation (drawn below the group at the capture).
@@ -527,15 +584,28 @@ internal static class Screenshot
                 var variant = 0;
                 var sampleLoading = which is "loading" or "starting" ? "starting" : which is "restarting" or "updating" ? which : null;
                 termWindow.OpenTerminalView(termTab, t => TerminalViewModel.Sample(t, noMirror: which == "nomirror", recordedBytes, sampleVariant: variant++, cols: sampleCols, loading: sampleLoading));
+                if (o.FakeChannel == "new-status")
+                {
+                    var message = Loc.Language == "sv" ? "Kör integrationstesterna (steg 3 av 5)" : "Running integration tests (step 3 of 5)";
+                    var status = new AgentStatus(AgentState.Working, message, vm.Clock().ToUnixTimeMilliseconds());
+                    termTab.SetChannel(termTab.Channel with { Status = status });
+                }
                 if (which == "shell") termWindow.ShowPaneShell(0, PaneShellSession.Choices[0], sample: true);
                 if (Value(termArgs, "--fake-auto-layout") is { } autoLayout) termWindow.ShowSampleAutoLayout(autoLayout);
+                // --fake-maximized [N] (#532): pane N (default the focused one) of the multi-pane layout is maximized.
+                if (termArgs.Contains("--fake-maximized")) termWindow.TerminalViewControl.ToggleMaximizedPane(int.TryParse(Value(termArgs, "--fake-maximized"), out var maxPane) ? maxPane : null);
+                // --fake-pane-drag S:T (#616, with --fake-terminal-layout): pane S being dragged over pane T (0-based), as mid-drag.
+                if (Value(termArgs, "--fake-pane-drag")?.Split(':') is [var dragFrom, var dragTo] && int.TryParse(dragFrom, out var dragSource) && int.TryParse(dragTo, out var dragTarget))
+                    termWindow.TerminalViewControl.SetDragState(dragSource, dragTarget);
                 // --fake-turned-off [N] (#466, #476): pane N's tab (default the focused one) was just turned off with ⋮ Stäng av: the
                 // pane shows its empty state at once while the tab's save turn goes on.
                 if (termArgs.Contains("--fake-turned-off")) termWindow.ShowSampleTurnedOff(int.TryParse(Value(termArgs, "--fake-turned-off"), out var offPane) ? offPane : null);
             }
             // --fake-paste-notice (#396): the notice of a paste that sent nothing, as for an image pasted into an aider tab.
             if (termArgs.Contains("--fake-paste-notice")) termWindow.TerminalModel?.ShowSampleNotice(Loc.Format("terminal.paste.unsupported", Loc.Display("llm", "aider")));
-            // With --fake-channel (#386) the view shows the tab's status and its question in place: no question popup over it.
+            // Render the live question layer in place, including the dimmed panes around it.
+            if (o.FakeChannel == "question" && questionRow is not null)
+                termWindow.OpenQuestionInTerminalView(questionRow);
             questionRow = null;
             // --fake-pane-usage [N|quota] (#482): pane N's (0: the first) status dot clicked, so the usage detail page with the tab's
             // invented resource history shows over the terminal view, which waits behind it; quota: the first pane's usage meters instead.
@@ -568,6 +638,17 @@ internal static class Screenshot
         try
         {
         Dispatcher.UIThread.RunJobs();
+        if (Environment.GetCommandLineArgs() is var hintArgs && hintArgs.Contains("--fake-hint") && window is MainWindow hintWindow)
+            hintWindow.ShowSampleHint(Value(hintArgs, "--fake-hint"), double.TryParse(Value(hintArgs, "--fake-hint-phase"), System.Globalization.NumberStyles.Float,
+                System.Globalization.CultureInfo.InvariantCulture, out var hintPhase) ? hintPhase : 0.5);
+        // #604: freeze one pass of the attention effect without changing the existing channel samples.
+        if (o.FakeChannel is "new-status" or "receipt" && window is MainWindow notices)
+        {
+            notices.UpdateLayout();
+            notices.FindControl<ShimmerText>("StatusMessage")!.Phase = 0.5;
+            foreach (var line in notices.FindControl<ItemsControl>("Receipts")!.GetVisualDescendants().OfType<ShimmerText>())
+                line.Phase = 0.5;
+        }
         if (thumbTab is not null)
             foreach (var hotRow in window.GetVisualDescendants().OfType<Border>().Where(b => b.Classes.Contains("row") && b.DataContext == thumbTab))
                 hotRow.Classes.Add("hot");
@@ -577,11 +658,14 @@ internal static class Screenshot
         foreach (var (boxRow, cls) in new[] { (o.FakeBoxHover, "hot"), (o.FakeBoxFocus, "kbd") })
             if (boxRow is { } n0)
             {
-                if (window.GetVisualDescendants().OfType<ComboBox>().Where(c => c.Classes.Contains("agent-choice") && c.IsEffectivelyVisible).ElementAtOrDefault(n0) is { } agentBox
+                if (window.GetVisualDescendants().OfType<Button>().Where(c => c.Classes.Contains("agent-model-choice") && c.IsEffectivelyVisible).ElementAtOrDefault(n0) is { } agentBox
                     && agentBox.GetVisualAncestors().OfType<Grid>().FirstOrDefault(g => g.Classes.Contains("project-columns")) is { } rowGrid)
+                {
+                    agentBox.Classes.Add(cls);
                     foreach (var box in rowGrid.GetVisualDescendants().OfType<ComboBox>().Where(c => c.Classes.Contains("quiet")
                         && (cls == "hot" || (!c.Classes.Contains("agent-choice") && !c.Classes.Contains("start-command")))))
                         box.Classes.Add(cls);
+                }
                 else if (window.GetVisualDescendants().OfType<TerminalPaneView>().Where(p => p.IsEffectivelyVisible).ElementAtOrDefault(n0) is { } pane)
                 {
                     if (cls == "hot" && pane.FindControl<ComboBox>("TabSwitch") is { } paneTab && paneTab.Classes.Contains("quiet"))
@@ -607,8 +691,7 @@ internal static class Screenshot
             Dispatcher.UIThread.RunJobs();
             AvaloniaHeadlessPlatform.ForceRenderTimerTick();
         }
-        // --fake-chart-hover F (#354, #479): every visible graph's hover marker and value box at fraction F (0 to 1) of its range or
-        // points, as a pointer there would show it: the usage chart, token and resource histograms and the performance sparklines.
+        // --fake-chart-hover F: one source per view at fraction F (0 to 1), with linked markers on the other visible charts.
         if (o.FakeChartHover is { } hoverAt && HoverCharts(window, hoverAt) > 0)
         {
             Dispatcher.UIThread.RunJobs();
@@ -622,12 +705,15 @@ internal static class Screenshot
         // --fake-peek [N]: a tab's status popup open over the window.
         if (o.FakePeek is { } n && vm.ShowSamplePeek(n) is { } tab)
         {
+            if (o.FakeResources) ShowSampleResourceHistory(tab, "linux");
             // --fake-show-unknown (#341): the popup a Show in terminal opens when it could not find the tab for certain.
             if (o.FakeShowUnknown) tab.ShowTerminalProblem = Loc.Format("tab.show.unknown.peek", tab.Name.Trim());
             (o.FakePeekPinned && window is MainWindow pinnedOwner ? WithPinnedStatusPopup(pinnedOwner, frame, tab) : WithStatusPopup(window, frame, tab)).Save(o.File);
         }
         else if (questionRow is not null && window is MainWindow main) WithQuestionPanel(main, frame, questionRow).Save(o.File);
-        // --fake-agent-list [N]: the Nth row's Agent box open, with its agent and account entries (#194).
+        // --fake-agent-list [N]: the Nth row's Agent box open, with its agent and account entries (#194); in Settings (--tab assistant)
+        // the AI assistant's picker (#670).
+        else if (o.FakeAgentList is not null && window is SettingsWindow settingsWindow) WithAssistantPicker(settingsWindow).Save(o.File);
         else if (o.FakeAgentList is { } row) WithAgentList(window, frame, row).Save(o.File);
         // --fake-terminal-switch (#395, #416, with --fake-terminal-view or --fake-terminal-layout): the terminal view's tab switcher list open.
         else if (Environment.GetCommandLineArgs().Contains("--fake-terminal-switch") && window.GetVisualDescendants().OfType<ComboBox>().FirstOrDefault(c => c.Name == "TabSwitch" && c.IsEffectivelyVisible) is { } switchBox)
@@ -653,9 +739,6 @@ internal static class Screenshot
         // --fake-shortcuts (#405, with --fake-terminal-view or --fake-terminal-layout): the keyboard shortcuts flyout open.
         else if (Environment.GetCommandLineArgs().Contains("--fake-shortcuts") && window is MainWindow { TerminalViewControl: { IsEffectivelyVisible: true } shortcutsView })
             WithShortcuts(window, frame, shortcutsView).Save(o.File);
-        // --fake-channel question with --fake-terminal-view or --fake-terminal-layout (#417): open the question flyout below [?] Det finns en fråga.
-        else if (o.FakeChannel == "question" && window is MainWindow { TerminalViewControl: { IsEffectivelyVisible: true } qView })
-            WithTerminalQuestion(window, frame, qView).Save(o.File);
         // --fake-open-list N (#470, e.g. with --fake-account-statistics or --fake-usage-view): the Nth visible dropdown's list open.
         else if (Value(Environment.GetCommandLineArgs(), "--fake-open-list") is { } openList && int.TryParse(openList, out var openIndex))
             WithOpenList(window, frame, window.GetVisualDescendants().OfType<ComboBox>().Where(c => c.IsEffectivelyVisible).ElementAt(openIndex), "dropdown list").Save(o.File);
@@ -707,6 +790,7 @@ internal static class Screenshot
     private static void RunAnimationsUntil(MainViewModel vm, Window window, double ms)
     {
         AnimRunning = true;
+        AnimationPace.Restart();
         foreach (var tab in vm.Tabs) tab.RaiseStatusSpins();
         // Headless, a render pass that changes nothing else waits for the compositor forever and the animation clock stalls;
         // invalidating the window each frame keeps the passes coming, as a real render loop's steady frames do.
@@ -714,6 +798,7 @@ internal static class Screenshot
         {
             window.InvalidateVisual();
             Dispatcher.UIThread.RunJobs();
+            AnimationPace.Tick();
             AvaloniaHeadlessPlatform.ForceRenderTimerTick();
             Dispatcher.UIThread.RunJobs();
         }
@@ -745,10 +830,8 @@ internal static class Screenshot
         }
         var panel = window.QuestionPanel ?? throw new InvalidOperationException("The question panel did not open");
         panel.UpdateLayout();
-        var size = panel.Bounds.Size;
+        var (panelFrame, size) = PopupFrame(panel, frame);
         if (size.Width <= 0) throw new InvalidOperationException("The question panel did not open");
-        var panelFrame = new RenderTargetBitmap(new PixelSize((int)Math.Ceiling(size.Width), (int)Math.Ceiling(size.Height)), frame.Dpi);
-        panelFrame.Render(panel);
         var corner = badge.TranslatePoint(new Point(0, badge.Bounds.Height), window) ?? default;
         // The panel's surface has a 16 px margin for its shadow; line its edge up with the badge.
         var x = Math.Max(8, Math.Min(corner.X - 16, window.ClientSize.Width - size.Width - 8));
@@ -760,6 +843,20 @@ internal static class Screenshot
             ctx.DrawImage(panelFrame, new Rect(new Point(x, y), size));
         }
         return result;
+    }
+
+    /// <summary>
+    /// Renders an open popup as it shows (#588): headless, a popup opens in the window's overlay layer, in a host that scales it to
+    /// the window zoom (<see cref="PopupZoom"/>); the host is rendered, so the composited popup has the zoomed size.
+    /// </summary>
+    private static (Bitmap Image, Size Size) PopupFrame(Control content, Bitmap frame)
+    {
+        var host = content.GetVisualAncestors().OfType<Avalonia.Controls.Primitives.OverlayPopupHost>().FirstOrDefault() as Control ?? content;
+        host.UpdateLayout();
+        var size = host.Bounds.Size;
+        var image = new RenderTargetBitmap(new PixelSize(Math.Max(1, (int)Math.Ceiling(size.Width * frame.Dpi.X / 96)), Math.Max(1, (int)Math.Ceiling(size.Height * frame.Dpi.Y / 96))), frame.Dpi);
+        image.Render(host);
+        return (image, size);
     }
 
     /// <summary>Opens row <paramref name="row"/>'s menu as its ⋯ does and draws it onto the window frame below the button.</summary>
@@ -777,10 +874,8 @@ internal static class Screenshot
             AvaloniaHeadlessPlatform.ForceRenderTimerTick();
         }
         menu.UpdateLayout();
-        var size = menu.Bounds.Size;
+        var (menuFrame, size) = PopupFrame(menu, frame);
         if (size.Width <= 0) throw new InvalidOperationException("The row menu did not open");
-        var menuFrame = new RenderTargetBitmap(new PixelSize((int)Math.Ceiling(size.Width), (int)Math.Ceiling(size.Height)), frame.Dpi);
-        menuFrame.Render(menu);
         var corner = more.TranslatePoint(new Point(more.Bounds.Width, more.Bounds.Height), window) ?? default;
         var x = Math.Max(8, Math.Min(corner.X - size.Width, window.ClientSize.Width - size.Width - 8));
         var y = Math.Max(8, Math.Min(corner.Y + 2, window.ClientSize.Height - size.Height - 8));
@@ -794,42 +889,40 @@ internal static class Screenshot
         return result;
     }
 
-    /// <summary>Opens the Agent box of row <paramref name="row"/> and draws its list onto the window frame below the box.</summary>
-    private static Bitmap WithAgentList(Window window, Bitmap frame, int row) =>
-        WithOpenList(window, frame, window.GetVisualDescendants().OfType<ComboBox>().Where(c => c.ItemsSource is IReadOnlyList<AgentChoice>).ElementAt(row), "agent list");
+    /// <summary>Render the same detached chooser opened by the main row or terminal header.</summary>
+    private static Bitmap WithAgentList(Window window, Bitmap frame, int row)
+    {
+        var main = (MainWindow)window;
+        var button = window.GetVisualDescendants().OfType<Button>().Where(b => b.Classes.Contains("agent-model-choice") && b.IsEffectivelyVisible).ElementAt(row);
+        _ = main.OpenAgentModelPickerAsync((TabViewModel)button.DataContext!, button);
+        return CapturePicker(main);
+    }
 
-    /// <summary>Opens the terminal view's agent and model menu (#394) and draws it onto the window frame below the header's button.</summary>
     private static Bitmap WithAgentMenu(Window window, Bitmap frame, TerminalView view)
     {
-        // A click on the button, not OpenAgentMenu: the click path is what #394 got wrong.
-        var pane = view.FocusedPaneView ?? throw new InvalidOperationException("The terminal view shows no pane");
-        var clicked = pane.FindControl<Button>("AgentButton") ?? throw new InvalidOperationException("The agent button is missing");
-        var at = clicked.TranslatePoint(new Point(clicked.Bounds.Width / 2, clicked.Bounds.Height / 2), window) ?? default;
-        window.MouseDown(at, Avalonia.Input.MouseButton.Left);
-        window.MouseUp(at, Avalonia.Input.MouseButton.Left);
+        view.OpenAgentMenu();
+        return CapturePicker((MainWindow)window);
+    }
+
+    /// <summary>The picker Settings → AI assistance opens (#670), in its assistant mode.</summary>
+    private static Bitmap WithAssistantPicker(SettingsWindow window)
+    {
+        _ = window.OpenAssistantPickerAsync();
+        return CapturePicker(window);
+    }
+
+    private static Bitmap CapturePicker(Window window)
+    {
         for (var i = 0; i < 5; i++)
         {
             Thread.Sleep(30);
             Dispatcher.UIThread.RunJobs();
             AvaloniaHeadlessPlatform.ForceRenderTimerTick();
         }
-        var button = pane.FindControl<Button>("AgentButton") ?? throw new InvalidOperationException("The agent button is missing");
-        var list = pane.FindControl<ListBox>("AgentList") ?? throw new InvalidOperationException("The agent list is missing");
-        var menu = list.GetVisualAncestors().OfType<Avalonia.Controls.FlyoutPresenter>().FirstOrDefault()
-            ?? throw new InvalidOperationException("The agent menu did not open");
-        menu.UpdateLayout();
-        var size = menu.Bounds.Size;
-        var menuFrame = new RenderTargetBitmap(new PixelSize((int)Math.Ceiling(size.Width * frame.Dpi.X / 96), (int)Math.Ceiling(size.Height * frame.Dpi.Y / 96)), frame.Dpi);
-        menuFrame.Render(menu);
-        var cell = button.TranslatePoint(new Point(0, button.Bounds.Height), window) ?? default;
-        var x = Math.Max(8, Math.Min(cell.X, window.ClientSize.Width - size.Width - 8));
-        var y = Math.Max(8, Math.Min(cell.Y + 2, window.ClientSize.Height - size.Height - 8));
-        var result = new RenderTargetBitmap(frame.PixelSize, frame.Dpi);
-        using (var ctx = result.CreateDrawingContext())
-        {
-            ctx.DrawImage(frame, new Rect(frame.Size));
-            ctx.DrawImage(menuFrame, new Rect(0, 0, menuFrame.PixelSize.Width, menuFrame.PixelSize.Height), new Rect(new Point(x, y), size));
-        }
+        var picker = window.OwnedWindows.OfType<AgentModelPickerWindow>().Single();
+        picker.UpdateLayout();
+        var result = picker.CaptureRenderedFrame() ?? throw new InvalidOperationException("The Agent and Model picker did not render");
+        picker.Close(false);
         return result;
     }
 
@@ -850,9 +943,7 @@ internal static class Screenshot
         var menu = panel.GetVisualAncestors().OfType<Avalonia.Controls.FlyoutPresenter>().FirstOrDefault()
             ?? throw new InvalidOperationException("The layout menu did not open");
         menu.UpdateLayout();
-        var size = menu.Bounds.Size;
-        var menuFrame = new RenderTargetBitmap(new PixelSize((int)Math.Ceiling(size.Width * frame.Dpi.X / 96), (int)Math.Ceiling(size.Height * frame.Dpi.Y / 96)), frame.Dpi);
-        menuFrame.Render(menu);
+        var (menuFrame, size) = PopupFrame(menu, frame);
         var corner = button.TranslatePoint(new Point(button.Bounds.Width, button.Bounds.Height), window) ?? default;
         var x = Math.Max(8, Math.Min(corner.X - size.Width, window.ClientSize.Width - size.Width - 8));
         var y = Math.Max(8, Math.Min(corner.Y + 2, window.ClientSize.Height - size.Height - 8));
@@ -884,9 +975,7 @@ internal static class Screenshot
         var menu = item.GetVisualAncestors().OfType<MenuFlyoutPresenter>().FirstOrDefault()
             ?? throw new InvalidOperationException("The ⋮ menu did not open");
         menu.UpdateLayout();
-        var size = menu.Bounds.Size;
-        var menuFrame = new RenderTargetBitmap(new PixelSize((int)Math.Ceiling(size.Width * frame.Dpi.X / 96), (int)Math.Ceiling(size.Height * frame.Dpi.Y / 96)), frame.Dpi);
-        menuFrame.Render(menu);
+        var (menuFrame, size) = PopupFrame(menu, frame);
         var corner = button.TranslatePoint(new Point(button.Bounds.Width, button.Bounds.Height), window) ?? default;
         var x = Math.Max(8, Math.Min(corner.X - size.Width, window.ClientSize.Width - size.Width - 8));
         var y = Math.Max(8, Math.Min(corner.Y + 2, window.ClientSize.Height - size.Height - 8));
@@ -896,38 +985,6 @@ internal static class Screenshot
         {
             ctx.DrawImage(openFrame, new Rect(openFrame.Size));
             ctx.DrawImage(menuFrame, new Rect(0, 0, menuFrame.PixelSize.Width, menuFrame.PixelSize.Height), new Rect(new Point(x, y), size));
-        }
-        return result;
-    }
-
-    /// <summary>Opens the terminal view's compact question flyout (#417) below the first visible QuestionButton and draws it onto the frame.</summary>
-    private static Bitmap WithTerminalQuestion(Window window, Bitmap frame, TerminalView view)
-    {
-        var button = view.GetVisualDescendants().OfType<Button>().FirstOrDefault(b => b.Name == "QuestionButton" && b.IsEffectivelyVisible)
-            ?? throw new InvalidOperationException("No visible terminal question indicator button");
-        button.Flyout?.ShowAt(button);
-        for (var i = 0; i < 5; i++)
-        {
-            Thread.Sleep(30);
-            Dispatcher.UIThread.RunJobs();
-            AvaloniaHeadlessPlatform.ForceRenderTimerTick();
-        }
-        var presenter = (button.Flyout as Avalonia.Controls.Flyout)?.Content is Control content
-            ? content.GetVisualAncestors().OfType<Avalonia.Controls.FlyoutPresenter>().FirstOrDefault()
-            : null;
-        if (presenter is null) throw new InvalidOperationException("The terminal question flyout did not open");
-        presenter.UpdateLayout();
-        var size = presenter.Bounds.Size;
-        var flyoutFrame = new RenderTargetBitmap(new PixelSize((int)Math.Ceiling(size.Width * frame.Dpi.X / 96), (int)Math.Ceiling(size.Height * frame.Dpi.Y / 96)), frame.Dpi);
-        flyoutFrame.Render(presenter);
-        var corner = button.TranslatePoint(new Point(0, button.Bounds.Height), window) ?? default;
-        var x = Math.Max(8, Math.Min(corner.X, window.ClientSize.Width - size.Width - 8));
-        var y = Math.Max(8, Math.Min(corner.Y + 4, window.ClientSize.Height - size.Height - 8));
-        var result = new RenderTargetBitmap(frame.PixelSize, frame.Dpi);
-        using (var ctx = result.CreateDrawingContext())
-        {
-            ctx.DrawImage(frame, new Rect(frame.Size));
-            ctx.DrawImage(flyoutFrame, new Rect(0, 0, flyoutFrame.PixelSize.Width, flyoutFrame.PixelSize.Height), new Rect(new Point(x, y), size));
         }
         return result;
     }
@@ -949,9 +1006,7 @@ internal static class Screenshot
         var presenter = panel.GetVisualAncestors().OfType<Avalonia.Controls.FlyoutPresenter>().FirstOrDefault()
             ?? throw new InvalidOperationException("The shortcuts flyout did not open");
         presenter.UpdateLayout();
-        var size = presenter.Bounds.Size;
-        var flyoutFrame = new RenderTargetBitmap(new PixelSize((int)Math.Ceiling(size.Width * frame.Dpi.X / 96), (int)Math.Ceiling(size.Height * frame.Dpi.Y / 96)), frame.Dpi);
-        flyoutFrame.Render(presenter);
+        var (flyoutFrame, size) = PopupFrame(presenter, frame);
         var corner = button.TranslatePoint(new Point(button.Bounds.Width, button.Bounds.Height), window) ?? default;
         var x = Math.Max(8, Math.Min(corner.X - size.Width, window.ClientSize.Width - size.Width - 8));
         var y = Math.Max(8, Math.Min(corner.Y + 2, window.ClientSize.Height - size.Height - 8));
@@ -980,9 +1035,7 @@ internal static class Screenshot
         var presenter = question.GetVisualAncestors().OfType<Avalonia.Controls.FlyoutPresenter>().FirstOrDefault()
             ?? throw new InvalidOperationException("The context question did not open");
         presenter.UpdateLayout();
-        var size = presenter.Bounds.Size;
-        var bitmap = new RenderTargetBitmap(new PixelSize((int)Math.Ceiling(size.Width * frame.Dpi.X / 96), (int)Math.Ceiling(size.Height * frame.Dpi.Y / 96)), frame.Dpi);
-        bitmap.Render(presenter);
+        var (bitmap, size) = PopupFrame(presenter, frame);
         var corner = group.TranslatePoint(new Point(group.Bounds.Width, group.Bounds.Height), window) ?? default;
         var x = Math.Max(8, Math.Min(corner.X - size.Width, window.ClientSize.Width - size.Width - 8));
         var y = Math.Max(8, Math.Min(corner.Y + 2, window.ClientSize.Height - size.Height - 8));
@@ -1032,13 +1085,15 @@ internal static class Screenshot
         ? double.TryParse(Value(args, "--fake-chart-hover"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var f) ? f : 0.5
         : null;
 
-    /// <summary>--fake-chart-hover F (#479): shows the hover of every visible graph under <paramref name="root"/> at fraction F; returns how many.</summary>
+    /// <summary>Shows one hover source per linked view and one for each standalone chart under <paramref name="root"/>.</summary>
     private static int HoverCharts(Visual root, double fraction)
     {
         var count = 0;
-        foreach (var chart in root.GetVisualDescendants().OfType<Control>().Where(c => c.IsEffectivelyVisible))
+        var scopes = new HashSet<ChartTimeLink>();
+        foreach (var chart in root.GetVisualDescendants().OfType<TimeHoverChart>().Where(c => c.IsEffectivelyVisible))
         {
-            if (chart is UsageChart { ShowHover: true } usage) usage.SetHover(fraction);
+            if (chart is UsageChart { ShowHover: false } || chart.TimeLink is { } scope && !scopes.Add(scope)) continue;
+            if (chart is UsageChart usage) usage.SetHover(fraction);
             else if (chart is IndexedHoverChart indexed) indexed.SetHover(fraction);
             else continue;
             count++;
@@ -1089,9 +1144,7 @@ internal static class Screenshot
         tip.Transitions = null;
         tip.Opacity = 1;
         tip.UpdateLayout();
-        var size = tip.Bounds.Size;
-        var popupFrame = new RenderTargetBitmap(new PixelSize((int)Math.Ceiling(size.Width), (int)Math.Ceiling(size.Height)), frame.Dpi);
-        popupFrame.Render(tip);
+        var (popupFrame, size) = PopupFrame(tip, frame);
         // Where a pointer over the row's name would open it: just below the pointer.
         var at = row.TranslatePoint(new Point(140, row.Bounds.Height - 6), window) ?? default;
         var x = Math.Max(8, Math.Min(at.X, window.ClientSize.Width - size.Width - 8));
@@ -1107,7 +1160,7 @@ internal static class Screenshot
 
     private static Bitmap WithStatusPopup(Window window, Bitmap frame, TabViewModel tab)
     {
-        // --fake-peek-usage (#509): the usage meters' preview instead of the status dot's; the chart is only there.
+        // --fake-peek-usage (#509): the usage meters' preview instead of the status dot's.
         var part = Environment.GetCommandLineArgs().Contains("--fake-peek-usage") || FakeChartHoverArg() is not null ? PeekPart.Usage : PeekPart.Performance;
         var target = window.GetVisualDescendants().OfType<Control>()
             .First(c => c.DataContext == tab && c.IsEffectivelyVisible && ToolTip.GetTip(c) is ToolTip { Content: StatusPeekView peek } && peek.Part == part);
@@ -1129,10 +1182,7 @@ internal static class Screenshot
         tip.UpdateLayout();
         // --fake-chart-hover F (#479): the popup's usage chart with its hover, as a pointer moved onto the popup shows it.
         if (FakeChartHoverArg() is { } hover && HoverCharts(tip, hover) > 0) Dispatcher.UIThread.RunJobs();
-        // The headless popup surface is window-sized, so render the tip itself.
-        var size = tip.Bounds.Size;
-        var popupFrame = new RenderTargetBitmap(new PixelSize((int)Math.Ceiling(size.Width), (int)Math.Ceiling(size.Height)), frame.Dpi);
-        popupFrame.Render(tip);
+        var (popupFrame, size) = PopupFrame(tip, frame);
         var cell = target.TranslatePoint(new Point(0, target.Bounds.Height), window) ?? default;
         var x = Math.Max(8, Math.Min(cell.X, window.ClientSize.Width - size.Width - 8));
         var y = Math.Max(8, Math.Min(cell.Y + 6, window.ClientSize.Height - size.Height - 8));

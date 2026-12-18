@@ -228,12 +228,15 @@ public sealed partial class MainViewModel
     /// <summary>Stops polling and log watchers when the window closes.</summary>
     public void Dispose()
     {
+        CancelVoicePreparationForDisposal();
         MaintenanceRestart.Dispose();
         SystemUpdate.Dispose();
         // Flush and cancel their write timers (#496).
         UsageHistory.Dispose();
         LimitAnim.Dispose();
         _disposed = true;
+        // AI monitoring (#666): a run under way stops its agent.
+        _monitorCancel?.Cancel();
         _poll?.Stop();
         _typingTimer?.Stop();
         foreach (var watcher in _logWatchers.Values) watcher.Dispose();

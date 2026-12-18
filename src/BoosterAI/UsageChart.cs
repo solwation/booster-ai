@@ -15,7 +15,7 @@ namespace BoosterAI;
 /// one line per window, dashed vertical lines where a tab with the account started or restarted, the time axis below and a legend.
 /// Drawn from the theme's tokens, so it follows light and dark theme; it takes any range, for the popup and the full-screen view (#350).
 /// </summary>
-public sealed class UsageChart : Control
+public sealed class UsageChart : TimeHoverChart
 {
     public static readonly StyledProperty<UsageChartData?> DataProperty = AvaloniaProperty.Register<UsageChart, UsageChartData?>(nameof(Data));
 
@@ -34,6 +34,11 @@ public sealed class UsageChart : Control
         set => SetValue(ShowHoverProperty, value);
     }
 
+    public static readonly StyledProperty<bool> ShowSeriesLegendProperty =
+        AvaloniaProperty.Register<UsageChart, bool>(nameof(ShowSeriesLegend), true);
+
+    public bool ShowSeriesLegend { get => GetValue(ShowSeriesLegendProperty); set => SetValue(ShowSeriesLegendProperty, value); }
+
     public static readonly DirectProperty<UsageChart, string> HoverTextProperty =
         AvaloniaProperty.RegisterDirect<UsageChart, string>(nameof(HoverText), chart => chart.HoverText);
 
@@ -49,7 +54,7 @@ public sealed class UsageChart : Control
 
     static UsageChart()
     {
-        AffectsRender<UsageChart>(DataProperty, ShowHoverProperty);
+        AffectsRender<UsageChart>(DataProperty, ShowHoverProperty, ShowSeriesLegendProperty);
         FocusableProperty.OverrideDefaultValue<UsageChart>(false);
         AutomationProperties.LiveSettingProperty.OverrideDefaultValue<UsageChart>(AutomationLiveSetting.Polite);
     }
@@ -58,11 +63,17 @@ public sealed class UsageChart : Control
     public void SetHover(double? fraction) =>
         Hover(fraction is { } f && Data is { } d && ShowHover ? d.From + d.Span * Math.Clamp(f, 0, 1) : null);
 
+    internal override void ClearLocalHover()
+    {
+        if (_hover is not null) Hover(null);
+    }
+
     private void Hover(DateTimeOffset? at)
     {
         _hover = at;
         SetAndRaise(HoverTextProperty, ref _hoverText, at is { } t && Data is { } d ? Readout(d, t, Plot.Width) : "");
         _peer?.Announce();
+        PublishHoverTime(at);
         InvalidateVisual();
     }
 
@@ -133,7 +144,9 @@ public sealed class UsageChart : Control
         base.OnPropertyChanged(change);
         if (change.Property == ThemeVariantScope.ActualThemeVariantProperty) InvalidateVisual();
         if (change.Property == ShowHoverProperty) Focusable = ShowHover;
-        if ((change.Property == ShowHoverProperty && !ShowHover) || change.Property == DataProperty && _hover is not null) Hover(ShowHover ? _hover : null);
+        if (change.Property == ShowHoverProperty && !ShowHover) ClearLocalHover();
+        if (change.Property == DataProperty && _hover is { } at)
+            Hover(ShowHover && Data is { } data && data.From <= at && at <= data.To ? at : null);
     }
 
     protected override Size MeasureOverride(Size availableSize) =>
@@ -141,6 +154,7 @@ public sealed class UsageChart : Control
 
     public override void Render(DrawingContext context)
     {
+        if (ShowHover) base.Render(context);
         if (Data is not { } data || data.Span <= TimeSpan.Zero) return;
         var muted = ThemeBrushes.Get("MutedBrush");
         var grid = new Pen(ThemeBrushes.Get("BorderBrush"), 1);
@@ -196,7 +210,7 @@ public sealed class UsageChart : Control
         // Legend: a short line per window, then the start marker.
         var lx = plot.Left;
         var ly = Bounds.Height - LegendHeight / 2;
-        foreach (var line in data.Lines)
+        foreach (var line in ShowSeriesLegend ? data.Lines : [])
         {
             context.DrawLine(new Pen(ThemeBrushes.Get(BrushKey(line.Kind)), 2, lineCap: PenLineCap.Round), new Point(lx, ly), new Point(lx + 12, ly));
             var label = Text(line.Label, muted);
@@ -210,20 +224,27 @@ public sealed class UsageChart : Control
             context.DrawText(label, new Point(lx + 10, ly - label.Height / 2));
         }
 
-        if (ShowHover && _hover is { } at) DrawHover(context, data, plot, at, X, Y);
+        if (ShowHover && (_hover ?? LinkedHoverAt) is { } at) DrawHover(context, data, plot, at, X, Y, _hover.HasValue);
     }
+
+    internal DateTimeOffset? LinkedHoverAt => ShowHover && LinkedTime is { } at && Data is { } data
+        && data.From <= at && at <= data.To && data.Lines.Any(line => LinkedValueAt(line, at) is not null) ? at : null;
+
+    internal static double? LinkedValueAt(UsageLine line, DateTimeOffset at) =>
+        line.Points is { Count: > 0 } points && at <= points[^1].At ? UsageChartModel.ValueAt(points, at) : null;
 
     /// <summary>
     /// The hover line and its box (#354): the time, each curve's value in force then (a step, see <see cref="UsageChartModel.ValueAt"/>)
     /// in the curve's colour with a dot on the curve (#479), and a note for a window reset or a tab start within a few pixels. The box
     /// flips to the line's other side and moves so it stays inside the chart (<see cref="ChartHover.PlaceBox"/>).
     /// </summary>
-    private void DrawHover(DrawingContext context, UsageChartData data, Rect plot, DateTimeOffset at, Func<DateTimeOffset, double> X, Func<double, double> Y)
+    private void DrawHover(DrawingContext context, UsageChartData data, Rect plot, DateTimeOffset at, Func<DateTimeOffset, double> X, Func<double, double> Y, bool source)
     {
         var x = X(at);
         HoverBox.Line(context, x, plot.Top, plot.Bottom);
         foreach (var line in data.Lines.Reverse())
-            if (UsageChartModel.ValueAt(line.Points, at) is { } v) HoverBox.Dot(context, ThemeBrushes.Get(BrushKey(line.Kind)), new Point(Math.Round(x) + 0.5, Y(v)));
+            if ((source ? UsageChartModel.ValueAt(line.Points, at) : LinkedValueAt(line, at)) is { } v) HoverBox.Dot(context, ThemeBrushes.Get(BrushKey(line.Kind)), new Point(Math.Round(x) + 0.5, Y(v)));
+        if (!source) return;
         var box = new HoverBox(this, Stamp(at), HoverRows(data, at), HoverNotes(data, at, plot.Width), LabelSize);
         box.Draw(context, ChartHover.PlaceBox(box.Size, x, new Rect(0, plot.Top + 4, Bounds.Width, Math.Max(0, Bounds.Height - plot.Top - 4)), 10));
     }

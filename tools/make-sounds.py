@@ -42,6 +42,8 @@ SOUNDS = {
     "quota-low": [note(659.3, 0.18), note(659.3, 0.30, 0.20, 0.8)],
     # Quota back: a quick rising triad.
     "quota-back": [note(523.3, 0.18), note(659.3, 0.18, 0.09), note(784.0, 0.34, 0.18)],
+    # An agent asks a question: three notes, a rising pair then a held higher note, apart from the others.
+    "question": [note(587.3, 0.14), note(880.0, 0.14, 0.15), note(1174.7, 0.40, 0.30)],
 }
 
 out_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "assets", "sounds")

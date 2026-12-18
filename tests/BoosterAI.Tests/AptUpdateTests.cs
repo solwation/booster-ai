@@ -56,16 +56,60 @@ public sealed class AptUpdateTests
     }
     [Theory]
     [InlineData(42, false, true, "unsupported")]
-    [InlineData(100, false, true, "failed")]
-    [InlineData(0, true, true, "failed")]
-    [InlineData(0, false, false, "failed")]
-    [InlineData(0, false, true, "failed")]
+    [InlineData(100, false, true, "checkfailed")]
+    [InlineData(0, true, true, "checktimeout")]
+    [InlineData(0, false, false, "checkfailed")]
+    [InlineData(0, false, true, "checkfailed")]
     public async Task FailedUnsupportedTimeoutOrUnrecognizedChecksAreNeverCurrent(int exit, bool timeout, bool started, string expected)
     {
         var cfg = new AppConfig(); var steps = new Steps { Run = (_, _) => Task.FromResult(Result("Could not get lock / network / invalid distro", exit, timeout, started)) };
-        using var vm = new AptUpdateViewModel(cfg, () => { }, steps, () => Now);
+        using var vm = new AptUpdateViewModel(cfg, () => { }, steps, () => Now) { Delay = (_, _) => Task.CompletedTask };
         await vm.CheckAsync(); await vm.CheckAsync();
-        Assert.Equal(expected, cfg.AptStatus); Assert.Equal(expected != "unsupported", vm.ShowManual); Assert.True(vm.Failed); Assert.False(vm.CanUpdate); Assert.Single(steps.Calls);
+        Assert.Equal(expected, cfg.AptStatus); Assert.Equal(expected != "unsupported", vm.ShowManual); Assert.True(vm.Failed); Assert.False(vm.CanUpdate);
+        // Unsupported is final; any other failure is retried within the check, then not again until the short interval.
+        Assert.Equal(expected == "unsupported" ? 1 : 1 + AptUpdateViewModel.RetryDelays.Length, steps.Calls.Count);
+        Assert.Equal(Loc.Format("apt." + expected, cfg.WslDistro), vm.Text);
+    }
+    [Fact]
+    public async Task ColdWslStartIsRetriedSilentlyBeforeAnyFailureIsShown()
+    {
+        var cfg = new AppConfig(); var delays = new List<TimeSpan>(); var visibleDuringRetry = false; AptUpdateViewModel? model = null;
+        var results = new Queue<WslCommandResult>([Result("", timeout: true), Result("Wsl/Service/E_UNEXPECTED", 1), Result(Probe(0, Now))]);
+        var steps = new Steps { Run = (_, _) => Task.FromResult(results.Dequeue()) };
+        using var vm = model = new AptUpdateViewModel(cfg, () => { }, steps, () => Now)
+        { Delay = (d, _) => { delays.Add(d); visibleDuringRetry |= model!.IsVisible || model.Failed; return Task.CompletedTask; } };
+        await vm.CheckAsync();
+        Assert.Equal(3, steps.Calls.Count); Assert.Equal(AptUpdateViewModel.RetryDelays, delays); Assert.False(visibleDuringRetry);
+        Assert.Equal("current", cfg.AptStatus); Assert.False(vm.IsVisible); Assert.False(vm.Failed); Assert.Null(cfg.AptDetails);
+    }
+    [Fact]
+    public async Task PersistentCheckFailureKeepsDetailsAcrossRestartAndIsCheckedAgainSoon()
+    {
+        var cfg = new AppConfig(); var now = Now;
+        var steps = new Steps { Run = (_, _) => Task.FromResult(Result("", 1)) };
+        using (var vm = new AptUpdateViewModel(cfg, () => { }, steps, () => now) { Delay = (_, _) => Task.CompletedTask })
+        { await vm.CheckAsync(); Assert.True(vm.Failed); Assert.Equal(Loc.Format("apt.detail.exit", 1), vm.Details); }
+        Assert.DoesNotContain("network", cfg.AptDetails, StringComparison.OrdinalIgnoreCase);
+        cfg = ConfigStore.Copy(cfg); var calls = steps.Calls.Count;
+        now += TimeSpan.FromMinutes(10);
+        using (var restarted = new AptUpdateViewModel(cfg, () => { }, steps, () => now))
+        { await restarted.CheckAsync(); Assert.Equal(calls, steps.Calls.Count); Assert.True(restarted.Failed); Assert.Equal(Loc.Format("apt.detail.exit", 1), restarted.Details); }
+        now += AptUpdateLogic.FailedCheckInterval;
+        steps.Run = (_, _) => Task.FromResult(Result(Probe(0, now)));
+        using var later = new AptUpdateViewModel(cfg, () => { }, steps, () => now);
+        await later.CheckAsync();
+        Assert.Equal(calls + 1, steps.Calls.Count); Assert.Equal("current", cfg.AptStatus); Assert.False(later.IsVisible); Assert.Null(cfg.AptDetails);
+    }
+    [Fact]
+    public void FailedResultsAreCheckedAgainWithinTheHourlyTimerButTrustedOnesDaily()
+    {
+        foreach (var failed in new[] { "failed", "checkfailed", "checktimeout" })
+        {
+            Assert.False(AptUpdateLogic.CheckDue(failed, Now, Now.AddMinutes(29)));
+            Assert.True(AptUpdateLogic.CheckDue(failed, Now, Now.AddMinutes(30)));
+        }
+        Assert.False(AptUpdateLogic.CheckDue("current", Now, Now.AddHours(23)));
+        Assert.True(AptUpdateLogic.CheckDue("current", Now, Now.AddHours(24)));
     }
     [Fact]
     public async Task ExplicitApprovalUsesExactDistroAndRootWithoutPassword()
@@ -138,7 +182,7 @@ public sealed class AptUpdateTests
         using var vm = new AptUpdateViewModel(cfg, () => { }, steps, () => Now);
         var check = vm.CheckAsync(); await entered.Task; await vm.CheckAsync(); cfg.WslDistro = "other";
         complete.SetResult(Result(Probe(3, Now))); await check;
-        Assert.False(vm.IsVisible); Assert.Single(steps.Calls); Assert.Equal("failed", cfg.AptStatus);
+        Assert.False(vm.IsVisible); Assert.Single(steps.Calls); Assert.Equal("checkfailed", cfg.AptStatus);
     }
     [Fact]
     public async Task DisposalCancelsAndAwaitsFakeProcessAndOtherPlatformsDoNothing()
@@ -210,9 +254,9 @@ public sealed class AptUpdateTests
     {
         var cfg = new AppConfig { AptDistro = "Ubuntu", AptRefreshed = Now };
         var steps = new Steps { Run = (_, _) => Task.FromResult(Result(Probe(0, Now) + "\n" + warning)) };
-        using var vm = new AptUpdateViewModel(cfg, () => { }, steps, () => Now);
+        using var vm = new AptUpdateViewModel(cfg, () => { }, steps, () => Now) { Delay = (_, _) => Task.CompletedTask };
         await vm.CheckAsync();
-        Assert.Equal("failed", cfg.AptStatus); Assert.Null(cfg.AptRefreshed);
+        Assert.Equal("checkfailed", cfg.AptStatus); Assert.Null(cfg.AptRefreshed);
         Assert.True(vm.Failed); Assert.False(vm.CanUpdate); Assert.Contains(warning, vm.Details);
     }
     [Fact]

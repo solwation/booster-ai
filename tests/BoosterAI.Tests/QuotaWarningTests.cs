@@ -134,6 +134,13 @@ public class QuotaWarningTests : IDisposable
         Assert.Equal("Nu har din codex fått fler tokens: Vecka, 0 % använt", new QuotaRecovery("codex", null, "Vecka", 100).Text());
     }
 
+    /// <summary>The tab runs with the agent and account chosen now, as after a start (#541).</summary>
+    internal static void Run(TabViewModel tab)
+    {
+        tab.LaunchedAs = tab.ToConfig(forLaunch: true);
+        tab.SetState(TabState.Running, null, activity: Activity.Idle);
+    }
+
     private static (MainViewModel Vm, List<string> Sent) Watched(bool quotaWarn = true)
     {
         var sent = new List<string>();
@@ -142,6 +149,7 @@ public class QuotaWarningTests : IDisposable
             LimitsClock = () => Now,
             QuotaNotify = (_, body) => sent.Add(body),
         };
+        Run(vm.Tabs[0]);
         return (vm, sent);
     }
 
@@ -289,6 +297,7 @@ public class QuotaWarningTests : IDisposable
             Tabs = [new() { Name = "A", Directory = "/srv/a", Llm = "claude" }],
         };
         var vm = new MainViewModel(cfg);
+        Run(vm.Tabs[0]);
         vm.LimitsClock = () => Now;
         vm.AccountLimitsEnabled = true;
         var used = 97.0;
@@ -324,7 +333,7 @@ public class QuotaWarningTests : IDisposable
     }
 
     [Fact]
-    public async Task OnlyAgentsAndAccountsAChosenTabUsesWarn()
+    public async Task OnlyAgentsAndAccountsARunningTabUsesWarn()
     {
         // #238: an agent or account no tab has chosen is still read for the Agent list (#214) but never warns.
         var cfg = new AppConfig
@@ -341,12 +350,70 @@ public class QuotaWarningTests : IDisposable
         Dispatcher.UIThread.RunJobs();
         Assert.Empty(vm.Quota.Items);
 
-        // Choosing claude with the work account warns for that account only, at the next reading.
+        // Choosing claude with the work account is not enough (#541).
         vm.Tabs[0].Llm = "claude";
         vm.Tabs[0].Account = "c-work";
         await accounts.RefreshLimitsAsync();
         Dispatcher.UIThread.RunJobs();
+        Assert.Empty(vm.Quota.Items);
+
+        // Started, it warns for that account only, at the next reading.
+        Run(vm.Tabs[0]);
+        await accounts.RefreshLimitsAsync();
+        Dispatcher.UIThread.RunJobs();
         var notice = Assert.Single(vm.Quota.Items);
         Assert.Contains("(Jobb)", notice.Text);
+    }
+
+    /// <summary>#541: no bar, notification or sound for a tab that does not run; the warning waits for it and follows it.</summary>
+    [Fact]
+    public void TheWarningFollowsTheRunningTabs()
+    {
+        var (vm, sent) = Watched();
+        var tab = vm.Tabs[0];
+        tab.SetState(TabState.CliExited, 0);
+        vm.CheckQuota("claude", "", null, Limits(97, null));
+        Dispatcher.UIThread.RunJobs();
+        Assert.Empty(sent);
+        Assert.Empty(vm.Quota.Items);
+
+        Run(tab);
+        vm.CheckQuota("claude", "", null, Limits(97, null));
+        Dispatcher.UIThread.RunJobs();
+        Assert.Single(sent);
+        var notice = Assert.Single(vm.Quota.Items);
+        Assert.True(notice.IsShown);
+
+        // Stopped: the bar goes. Started again in the same window: it is back, without a second notification.
+        tab.SetState(TabState.Closed, null);
+        Assert.False(notice.IsShown);
+        Run(tab);
+        Assert.True(notice.IsShown);
+        vm.CheckQuota("claude", "", null, Limits(98, null));
+        Dispatcher.UIThread.RunJobs();
+        Assert.Single(sent);
+        Assert.Same(notice, Assert.Single(vm.Quota.Items));
+
+        // Another agent chosen but not restarted: what runs still counts, not what is chosen.
+        tab.Llm = "codex";
+        Assert.True(notice.IsShown);
+        vm.CheckQuota("codex", "", null, Limits(99, null));
+        Dispatcher.UIThread.RunJobs();
+        Assert.Single(sent);
+
+        // Closed by the user: it stays closed when the tab starts again.
+        vm.Quota.Close(notice);
+        tab.SetState(TabState.Closed, null);
+        tab.Llm = "claude";
+        Run(tab);
+        vm.CheckQuota("claude", "", null, Limits(98, null));
+        Dispatcher.UIThread.RunJobs();
+        Assert.Empty(vm.Quota.Items);
+
+        vm.Tabs.Clear();
+        vm.CheckQuota("claude", "", null, Limits(99, 99));
+        Dispatcher.UIThread.RunJobs();
+        Assert.Single(sent);
+        Assert.Empty(vm.Quota.Items);
     }
 }

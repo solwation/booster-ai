@@ -47,7 +47,7 @@ public class AccountLimitsTests
     [LinuxFact]
     public async Task CodexReadsTheLastTokenCountOfTheNewestRolloutAndProjectsOnlyLimits()
     {
-        if (OperatingSystem.IsWindows()) return;
+        if (!OperatingSystem.IsLinux()) return;
         var root = Temp("codex");
         try
         {
@@ -103,7 +103,7 @@ public class AccountLimitsTests
     {
         // #469: Codex 0.17x logs the plan's own bucket ("codex") on every turn, then often ends a session with another bucket
         // ("premium", both windows null, a reached type); reading that last event made every start show "Plangräns: Okänd".
-        if (OperatingSystem.IsWindows()) return;
+        if (!OperatingSystem.IsLinux()) return;
         var root = Temp("codex-bucket");
         try
         {
@@ -270,7 +270,7 @@ public class AccountLimitsTests
                 Assert.False(entry.HasLimit);
                 Assert.True(entry.HasLimitNote);
                 Assert.Equal("Okänd", entry.LimitNoteCaption);
-                Assert.Equal("Planens gränser: okända. " + Loc.Get("account.limit.tip." + entry.Llm), entry.LimitNoteTip);
+                Assert.StartsWith("Planens gränser: okända. " + Loc.Get("account.limit.tip." + entry.Llm), entry.LimitNoteTip);
             }
             Assert.All(choices.Where(c => c.Llm is not ("claude" or "codex" or "agy")), c => Assert.False(c.HasLimitNote));
 
@@ -305,7 +305,7 @@ public class AccountLimitsTests
     [LinuxFact]
     public async Task ClaudeReadsOnlyTheSnapshotFieldsFromTheAccountDirectory()
     {
-        if (OperatingSystem.IsWindows()) return;
+        if (!OperatingSystem.IsLinux()) return;
         var root = Temp("claude");
         try
         {
@@ -322,9 +322,9 @@ public class AccountLimitsTests
             Assert.Null(limits.Credits); // Claude reports no credits
             Assert.Equal(Now - 60, limits.At!.Value.ToUnixTimeSeconds());
 
-            // The default account: CLAUDE_CONFIG_DIR as the tab would have it, else ~/.claude.
+            // The default account ignores inherited CLAUDE_CONFIG_DIR and reads only ~/.claude.
             var viaEnv = AccountLimitsProbe.Parse("claude", (await Bash(root, AccountLimitsProbe.Script("claude", null), env: new() { ["CLAUDE_CONFIG_DIR"] = home })).Out);
-            Assert.Equal(37, viaEnv.Session!.UsedPercent);
+            Assert.Equal(AccountLimits.Unknown, viaEnv);
 
             File.WriteAllText(snapshot, "{not json");
             Assert.Equal(AccountLimits.Unknown, AccountLimitsProbe.Parse("claude", (await Bash(root, AccountLimitsProbe.Script("claude", home))).Out));
@@ -347,7 +347,7 @@ public class AccountLimitsTests
     [LinuxFact]
     public async Task TheStatusLineSavesTheLimitsAndChainsToTheUsersOwnStatusLine()
     {
-        if (OperatingSystem.IsWindows()) return;
+        if (!OperatingSystem.IsLinux()) return;
         var root = Temp("statusline");
         try
         {
@@ -421,7 +421,7 @@ public class AccountLimitsTests
     [LinuxFact]
     public async Task TheStatusLineSavesTheSpendLimitAndTheReaderReadsIt()
     {
-        if (OperatingSystem.IsWindows()) return;
+        if (!OperatingSystem.IsLinux()) return;
         var root = Temp("spend");
         try
         {
@@ -484,7 +484,7 @@ public class AccountLimitsTests
     [LinuxFact]
     public async Task WithoutPython3TheTabUsesTheSettingsWithoutTheStatusLine()
     {
-        if (OperatingSystem.IsWindows()) return;
+        if (!OperatingSystem.IsLinux()) return;
         foreach (var python in new[] { true, false })
         {
             var root = Temp("nopython");
@@ -577,11 +577,11 @@ public class AccountLimitsTests
             Assert.Equal("Ingen avläsning än", work.LimitsAge);
             Assert.Contains("Codex", work.LimitsTip);
 
-            // A failing read and an invalid directory are Unknown; the invalid one is never run.
+            // A failing refresh retains the last reading. An invalid directory is never run.
             vm.ReadAccountLimits = (_, _, dir) => { lock (calls) calls.Add(dir); throw new InvalidOperationException("boom"); };
             calls.Clear();
             await accounts.RefreshLimitsAsync();
-            Assert.Equal(AccountLimits.Unknown, accounts.Rows[0].Limits);
+            Assert.Equal(37, accounts.Rows[0].Limits.Session!.UsedPercent);
             Assert.Equal(AccountLimits.Unknown, await vm.ReadAccountLimitsAsync("codex", "relative; rm"));
             Assert.Equal(2, calls.Count);
 
@@ -934,12 +934,12 @@ public class AccountLimitsTests
                         var bar = Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(panel)
                             .OfType<Avalonia.Controls.ProgressBar>().ToList();
                         Assert.Equal(2, bar.Count); // 5 h on top, the week below (#219); this reading has only the week
-                        Assert.True(bar[0].Classes.Contains("unknown"));
+                        Assert.Contains("unknown", bar[0].Classes);
                         var week = bar[1];
                         var closed = Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(main)
-                            .OfType<Avalonia.Controls.Panel>().First(p => p.Classes.Contains("limit-closed"));
+                            .OfType<Avalonia.Controls.Button>().Single(b => b.Classes.Contains("agent-model-choice"));
                         var warnIcon = Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(closed)
-                            .OfType<Avalonia.Controls.Border>().First();
+                            .OfType<Avalonia.Controls.Border>().Single(b => Avalonia.Controls.Grid.GetColumn(b) == 4); // the limit warning (#570: the account pill took column 1)
                         return (panel.IsVisible, week.Value, week.Classes.Contains("warn"), warnIcon.IsVisible);
                     }
 
@@ -967,7 +967,7 @@ public class AccountLimitsTests
     [LinuxFact]
     public async Task AgyStatusLineSavesQuotaBucketsAndChainsOwnStatusLine()
     {
-        if (OperatingSystem.IsWindows()) return;
+        if (!OperatingSystem.IsLinux()) return;
         var root = Temp("agy-statusline");
         try
         {
@@ -1051,7 +1051,7 @@ public class AccountLimitsTests
             var once = Launcher.TabScript(new TabConfig { Name = "Cirrus", Directory = "~", Llm = "agy", Orkester = true, NonInteractive = true }, null, track);
             Assert.DoesNotContain("--settings", once);
 
-            if (OperatingSystem.IsWindows()) return;
+            if (!OperatingSystem.IsLinux()) return;
             // Without python3, tab-lib.sh replaces tabN.agy.json with empty plain settings.
             var bin = Path.Combine(root, "bin");
             Directory.CreateDirectory(bin);
@@ -1362,7 +1362,7 @@ public class AccountLimitsTests
     [LinuxFact]
     public async Task ReaderKeepsANullWindowNullAndAnUnreadableOneAnObject()
     {
-        if (OperatingSystem.IsWindows()) return; // the reader runs in WSL bash; Windows temp paths do not reach it
+        if (!OperatingSystem.IsLinux()) return; // the reader runs in WSL bash; Windows temp paths do not reach it
         var root = Path.Combine(Path.GetTempPath(), "bai-231-" + Guid.NewGuid().ToString("N"));
         var dir = Path.Combine(root, "sessions", "2026", "11", "25");
         Directory.CreateDirectory(dir);
@@ -1489,7 +1489,7 @@ public class AccountLimitsTests
     [LinuxFact]
     public async Task BatchedReaderReadsEveryAccountInOneProcessAndSkipsUnchangedCodexRollouts()
     {
-        if (OperatingSystem.IsWindows()) return;
+        if (!OperatingSystem.IsLinux()) return;
         var root = Temp("many");
         try
         {

@@ -80,7 +80,7 @@ public sealed class TerminalViewLoadingTests : IDisposable
 
         // CLI auto-update shows the updating message.
         tab.RefreshInputState(new TabLog(42, 100, false, null, false) { UpdatingSince = 1000 }, DateTime.UtcNow);
-        Assert.Equal("Uppdaterar agenten …", model.LoadingText);
+        Assert.Equal("Uppdaterar agenten … 0:00 – högst 7 min", model.LoadingText);
 
         // Once CLI starts and mirror appears, transition straight to live terminal.
         mirror = WriteMirror("start", "s1", "hello");
@@ -91,6 +91,57 @@ public sealed class TerminalViewLoadingTests : IDisposable
         Assert.True(model.ShowTerminal);
         Assert.False(model.IsLoading);
         Assert.False(model.NoMirror);
+    }
+
+    [Fact]
+    public void UpdatingSplashCountsItsTimeAndIsReleasedWhenTheUpdateEndsFailsOrOverruns()
+    {
+        // #586: a slow claude update (127 s on a slow network) looked like a hang; the splash shows how long it has taken.
+        Loc.Use("en");
+        var vm = CreateVm();
+        var tab = vm.Tabs[0];
+        tab.SetState(TabState.Running, null);
+        long now = 1000;
+        using var model = new TerminalViewModel(tab, () => null, () => now);
+        var updating = new TabLog(42, 100, false, null, false) { UpdatingSince = 5000 };
+        var seen = DateTime.UtcNow - TimeSpan.FromSeconds(127);
+        tab.RefreshInputState(updating, null, seen);
+        // Later polls of the same update keep the time it was first seen.
+        tab.RefreshInputState(updating, null, seen + TimeSpan.FromSeconds(60));
+        model.Poll();
+        Assert.True(model.IsLoading);
+        Assert.True(tab.IsUpdatingCli);
+        Assert.Matches(@"^Updating agent … 2:0\d – at most 7 min$", model.LoadingText);
+        var raised = new List<string?>();
+        model.PropertyChanged += (_, e) => raised.Add(e.PropertyName);
+        // Each poll shows the time it has reached (here: another update, seen earlier, so the text moves on at once).
+        tab.RefreshInputState(new TabLog(42, 100, false, null, false) { UpdatingSince = 5001 }, null, seen - TimeSpan.FromSeconds(10));
+        Assert.True(tab.IsUpdatingCli);
+        now += 1000;
+        model.Poll();
+        Assert.Contains(nameof(TerminalViewModel.LoadingText), raised);
+
+        // update-end (success or failure alike): the flag is released and the splash is back to the start it waits for.
+        tab.RefreshInputState(new TabLog(42, 100, false, null, false), null, seen + TimeSpan.FromSeconds(130));
+        Assert.False(tab.IsUpdatingCli);
+        Assert.Equal("Starting tab …", model.LoadingText);
+
+        // An update-start that never ends (its end lost, the shell hung) stops counting as an update at the deadline.
+        var hung = new TabLog(42, 100, false, null, false) { UpdatingSince = 9000 };
+        var start = DateTime.UtcNow;
+        tab.RefreshInputState(hung, null, start);
+        Assert.True(tab.UpdatingAt(start + TabStatus.UpdateDeadline - TimeSpan.FromSeconds(1)));
+        Assert.False(tab.UpdatingAt(start + TabStatus.UpdateDeadline));
+        Assert.Null(tab.UpdateElapsed(start + TabStatus.UpdateDeadline));
+        tab.RefreshInputState(new TabLog(42, 100, false, null, false) { UpdatingSince = 9001 }, null, DateTime.UtcNow - TabStatus.UpdateDeadline);
+        Assert.False(tab.IsUpdatingCli);
+        Assert.DoesNotContain("Updating", model.LoadingText);
+
+        // A shell that is gone (killed in the middle of the update, no update-end logged) releases it at once.
+        tab.RefreshInputState(new TabLog(42, 100, false, null, false) { UpdatingSince = 9500 }, null);
+        Assert.True(tab.IsUpdatingCli);
+        tab.SetState(TabState.Lost, null);
+        Assert.False(tab.IsUpdatingCli);
     }
 
     [Fact]

@@ -111,19 +111,21 @@ public sealed class TermRow(int cols, TermColor bg)
 /// into a grid of cells. UTF-8 with wide and combining characters; C0 controls; cursor movement and saving; erase, insert and delete
 /// of characters and lines; scroll regions and scrolling; SGR (bold, dim, italic, underline, inverse, hidden, strike, 16, 256 and
 /// 24-bit colours); the alternate screen (47, 1047, 1049); DEC special graphics; modes the view needs to know (application cursor
-/// keys, bracketed paste, mouse reporting, synchronized output 2026, cursor visibility); OSC titles; OSC 8 hyperlinks; and a
+/// keys, kitty's extended keys, bracketed paste, mouse reporting, synchronized output 2026, cursor visibility); OSC titles; OSC 8 hyperlinks; and a
 /// scrollback of the main screen. It never answers the CLI's queries (DA, DSR, ...): the tab's real terminal does, and two answers would confuse the CLI.
 /// Not thread-safe: the view feeds and draws it on the UI thread.
 /// </summary>
 public sealed class TerminalEmulator
 {
     public const int DefaultScrollback = 5000;
-    private const int MaxOsc = 4096, MaxParams = 256;
+    private const int MaxOsc = 4096, MaxParams = 256, MaxKeyboard = 32;
 
     private sealed class Buffer(int cols, int rows)
     {
         public List<TermRow> Rows = Enumerable.Range(0, rows).Select(_ => new TermRow(cols, TermColor.Default)).ToList();
         public Cursor Saved = new();
+        /// <summary>The kitty keyboard flags the CLI pushed on this screen; the last one is in use (none: 0).</summary>
+        public readonly List<int> Keyboard = [];
     }
 
     private struct Cursor
@@ -190,6 +192,12 @@ public sealed class TerminalEmulator
     public bool AppKeypad { get; private set; }
     /// <summary>Mode 2004: pasted text goes between ESC [200~ and ESC [201~.</summary>
     public bool BracketedPaste { get; private set; }
+    /// <summary>
+    /// The CLI asked for kitty's extended keys (#528; flag 1, tell ambiguous keys apart, or 8, every key as a code), so a key that
+    /// shares its control character with another is sent as CSI code ; modifiers u (<see cref="TerminalInput"/>).
+    /// </summary>
+    public bool ExtendedKeys => (KeyboardFlags & (1 | 8)) != 0;
+    private int KeyboardFlags => _screen.Keyboard is [.., var flags] ? flags : 0;
     /// <summary>Mode 2026: the CLI is drawing a frame; a view waits for its end (or a timeout) before it shows the screen.</summary>
     public bool SyncOutput { get; private set; }
     /// <summary>Mouse reporting the CLI turned on (1000, 1002 or 1003; 0: none) and whether it wants SGR reports (1006).</summary>
@@ -633,7 +641,10 @@ public sealed class TerminalEmulator
         row.Version++;
         var cells = row.Cells;
         n = Math.Min(n, Cols - x);
-        if (n > 0) row.WideWrapPadding = false;
+        if (n <= 0) return;
+        row.WideWrapPadding = false;
+        // Inserting between the halves of a wide character clears both (#524).
+        if (cells[x].Width == 0 && x > 0) cells[x - 1] = cells[x] = Erased;
         Array.Copy(cells, x, cells, x + n, Cols - x - n);
         for (var i = x; i < x + n; i++) cells[i] = Erased;
         if (cells[Cols - 1].Width == 2) cells[Cols - 1] = Erased;
@@ -734,13 +745,14 @@ public sealed class TerminalEmulator
     private void CsiDispatch(char c)
     {
         ParseParams();
+        if (c == 'u' && _private != '\0' && _intermediateCount == 0) { KeyboardMode(); return; }
         if (_private == '?')
         {
             // A mode that switches the screen reads no parameters itself, so the loop's own stay as they are.
             if (c is 'h' or 'l') for (var i = 0; i < _paramCount; i++) PrivateMode(Param(i), c == 'h');
             return;
         }
-        if (_private != '\0' || !(_intermediateCount == 0 || Inter(' ') || Inter('!'))) return; // kitty keyboard (CSI > u), XTVERSION queries ...
+        if (_private != '\0' || !(_intermediateCount == 0 || Inter(' ') || Inter('!'))) return; // modifyOtherKeys (CSI > m), XTVERSION queries ...
         if (Inter('!')) { if (c == 'p') SoftReset(); return; }
         if (Inter(' ')) return; // DECSCUSR (cursor shape)
         var n = Arg(0, 1);
@@ -783,6 +795,31 @@ public sealed class TerminalEmulator
                 }
             case 's': SaveCursor(); break;
             case 'u': RestoreCursor(); break;
+        }
+    }
+
+    /// <summary>
+    /// Kitty's keyboard protocol (#528): CSI > flags u pushes, CSI &lt; n u pops, CSI = flags ; mode u changes the flags in use (1 sets,
+    /// 2 adds, 3 removes). Each screen has its own stack. Only flag 1 is claimed in the answer to the query.
+    /// </summary>
+    private void KeyboardMode()
+    {
+        var stack = _screen.Keyboard;
+        switch (_private)
+        {
+            case '>':
+                if (stack.Count == MaxKeyboard) stack.RemoveAt(0);
+                stack.Add(Arg0(0));
+                break;
+            case '<':
+                var pop = Math.Min(Arg(0, 1), stack.Count);
+                stack.RemoveRange(stack.Count - pop, pop);
+                break;
+            case '=':
+                var flags = Arg(1, 1) switch { 1 => Arg0(0), 2 => KeyboardFlags | Arg0(0), 3 => KeyboardFlags & ~Arg0(0), _ => KeyboardFlags };
+                if (stack.Count == 0) stack.Add(flags); else stack[^1] = flags;
+                break;
+            case '?': Reply?.Invoke(ExtendedKeys ? "\x1b[?1u" : "\x1b[?0u"); break;
         }
     }
 

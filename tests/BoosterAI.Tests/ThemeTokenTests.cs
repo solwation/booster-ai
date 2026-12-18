@@ -64,8 +64,10 @@ public class ThemeTokenTests
         Assert.True(offenders.Count == 0, "Use a theme token from App.axaml instead of:\n" + string.Join('\n', offenders));
     }
 
-    // Circles (the numbered step circles) keep a radius of half their size; everything else is on the 4/6/8 scale.
-    private static readonly string[] Circles = ["Styles.axaml: 11"];
+    // Circles and capsules keep a radius of half their size: the numbered step circles (11) and, in the voice area (#590), the
+    // microphone button (26), its error badge (9), the recording-time pill (10) and the level meter's bars (1.5), and the text card's "AI" avatar (12, #591).
+    // Everything else is on the 4/6/8 scale.
+    private static readonly string[] Circles = ["Styles.axaml: 11", "Styles.axaml: 26", "Styles.axaml: 9", "Styles.axaml: 10", "Styles.axaml: 1.5", "Styles.axaml: 12"];
 
     [Fact]
     public void CornerRadiiAreFourSixOrEight()
@@ -220,6 +222,20 @@ public class ThemeTokenTests
         Assert.Equal(t["SurfaceBrush"], t["ComboBoxDropDownBackground"]);
         Assert.Equal(t["FieldBorderBrush"], t["ComboBoxBorderBrush"]);
         Assert.Equal(t["FieldBorderBrush"], t["TextControlBorderBrush"]);
+    }
+
+    // #631: hovering the active row makes it stronger, never weaker; the pane drop frame (#616) has its own token.
+    [Theory]
+    [InlineData("Light", "#245B5FF2", "#325B5FF2")]
+    [InlineData("Dark", "#337477F5", "#427477F5")]
+    public void ActiveRowHoverIsStrongerThanTheActiveRow(string variant, string active, string hover)
+    {
+        var t = Theme(variant);
+        Assert.Equal(active, t["ActiveRowBrush"]);
+        Assert.Equal(hover, t["ActiveRowHoverBrush"]);
+        static int Alpha(string c) => c.Length == 9 ? Convert.ToInt32(c[1..3], 16) : 255;
+        Assert.True(Alpha(t["ActiveRowBrush"]) < Alpha(t["ActiveRowHoverBrush"]), $"{variant}: {t["ActiveRowBrush"]} vs {t["ActiveRowHoverBrush"]}");
+        Assert.Equal(variant == "Dark" ? "#667477F5" : "#445B5FF2", t["PaneDropBrush"]);
     }
 
     [Fact]

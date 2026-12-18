@@ -65,4 +65,24 @@ foreach (var (size, png) in images)
     offset += png.Length;
 }
 foreach (var (_, png) in images) ico.Write(png);
-Console.WriteLine($"Wrote boosterai.png, boosterai-small.png and boosterai.ico ({string.Join(", ", sizes)}) in {assets}");
+ico.Close();
+
+// ICNS for the macOS .app bundle (#618): big-endian "icns" + length, then PNG entries by OSType. The ic11-ic14 entries
+// are the @2x (Retina) variants; ic10 is 512@2x. The bolt-only mark again below 24 px.
+(string Type, int Size)[] icnsEntries =
+    [("icp4", 16), ("icp5", 32), ("ic11", 32), ("icp6", 64), ("ic12", 64), ("ic07", 128), ("ic08", 256), ("ic13", 256),
+     ("ic09", 512), ("ic14", 512), ("ic10", 1024)];
+var icnsImages = icnsEntries.Select(e => (e.Type, Png: Render(e.Size <= SmallUpTo ? "boosterai-small.svg" : "boosterai.svg", e.Size))).ToList();
+using (var icns = new BinaryWriter(File.Create(Path.Combine(assets, "boosterai.icns"))))
+{
+    void BigEndian(int v) => icns.Write(new[] { (byte)(v >> 24), (byte)(v >> 16), (byte)(v >> 8), (byte)v });
+    icns.Write("icns"u8);
+    BigEndian(8 + icnsImages.Sum(i => 8 + i.Png.Length));
+    foreach (var (type, png) in icnsImages)
+    {
+        icns.Write(System.Text.Encoding.ASCII.GetBytes(type));
+        BigEndian(8 + png.Length);
+        icns.Write(png);
+    }
+}
+Console.WriteLine($"Wrote boosterai.png, boosterai-small.png, boosterai.ico ({string.Join(", ", sizes)}) and boosterai.icns in {assets}");

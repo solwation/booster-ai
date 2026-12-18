@@ -29,7 +29,8 @@ public static class TabChannelAgent
     /// <summary>
     /// The session's AGY customization folder (#408): holds <c>.agents/mcp_config.json</c> and <c>AGENTS.md</c>.
     /// Passed to interactive <c>agy</c> via <c>--add-dir</c> through a symlink in <c>/var/tmp</c> (<see cref="AgyChannelVariable"/>)
-    /// so <c>agy</c> keeps the project folder first when sorting workspace paths and never splits spaces in the session path.
+    /// so the unquoted expansion never splits spaces in the session path. It comes after the launch's own <c>--add-dir</c> with
+    /// the tab's folder: agy works in the first one it is given (#569).
     /// </summary>
     public const string AgyChannelDirectory = "agy-channel";
     /// <summary>The environment variable <c>tab-lib.sh</c> exports with the <c>/var/tmp</c> symlink to <see cref="AgyChannelDirectory"/>.</summary>
@@ -49,18 +50,24 @@ public static class TabChannelAgent
     /// The agent's instruction (at most about 60 words, it is sent with every request): Claude gets it with
     /// --append-system-prompt, Codex as developer_instructions. No ';' (Windows Terminal), no quote (TOML literal string).
     /// </summary>
-    public const string Instruction =
-        "First load boosterai_status with ToolSearch if deferred. Before each new step call it with state working and a short line "
-        + "in the language of the user. Finish with done, or blocked with the reason. "
-        // #323: project rules such as "ask on the issue, never in chat" made agents skip the question panel, so it says it is not the chat.
-        + "Ask every question only the user can answer with boosterai_ask, even if rules say issue or not in chat: it is not the chat.";
+    public const string Instruction = "Load boosterai_status via ToolSearch if deferred. " + ChannelRules;
 
-    /// <summary>The always-on <c>AGENTS.md</c> rule AGY loads from <see cref="AgyChannelDirectory"/> (#408); tools are eager, so no ToolSearch note.</summary>
+    // Share question and receipt guidance with AGY, where the tools are eager (#323, #598, #599).
+    private const string ChannelRules =
+        "Before each step call boosterai_status with state working and a short update in the language of the user. Call done with a short summary when nothing remains, blocked with reason when stuck, idle only to wait for the user. "
+        + "Use boosterai_ask for every user-only question despite issue-only or no-chat rules. Supports format=markdown. "
+        + "Immediately acknowledge each answer briefly in the CLI.";
+
+    /// <summary>
+    /// The always-on <c>AGENTS.md</c> rule AGY loads from <see cref="AgyChannelDirectory"/> (#408); tools are eager, so no ToolSearch
+    /// note. agy 1.5 starts MCP servers in the background and runs a <c>-i</c> prompt at once, so the tools can be missing for the
+    /// first seconds of the first turn (#569): until then the rule points to the same command on PATH (<see cref="CommandName"/>).
+    /// </summary>
     public const string AgyRulesMarkdown =
         "# BoosterAI tab status channel\n\n"
-        + "Before each new step call boosterai_status with state working and a short line "
-        + "in the language of the user. Finish with done, or blocked with the reason. "
-        + "Ask every question only the user can answer with boosterai_ask, even if rules say issue or not in chat: it is not the chat.\n";
+        + ChannelRules + "\n\n"
+        + "The boosterai tools can arrive a few seconds after the start. Until they are in your tool list, run the same thing as a "
+        + "shell command instead: " + CommandName + " status working 'short line' (or done, blocked) and " + CommandName + " ask --format markdown 'question'.\n";
 
     /// <summary>
     /// How old the agent's latest channel event may get while its tab works before the agent is reminded to report (#288),
@@ -149,7 +156,8 @@ public static class TabChannelAgent
     /// -c mcp_servers.boosterai.* overrides that pass it the channel's variables, its calls
     /// approved and allowed to wait for an answer, and developer_instructions. AGY: --add-dir pointing to <see cref="AgyChannelVariable"/>
     /// (the private /var/tmp symlink tab-lib.sh creates to <see cref="AgyChannelDirectory"/>, which holds .agents/mcp_config.json
-    /// and AGENTS.md; --settings tabN.agy.json merges <see cref="AgyMcpAllowRule"/> with the user's own permissions). Nothing in
+    /// and AGENTS.md; --settings tabN.agy.json merges <see cref="AgyMcpAllowRule"/> with the user's own permissions), after the
+    /// launch's own --add-dir with the tab's folder (#569). Nothing in
     /// the user's own config files changes.
     /// </summary>
     public static string Arguments(string llm, TabTrack? track)
@@ -285,7 +293,9 @@ def clean(text, limit, lines=False):
         text = "\n".join("".join(c for c in l if c >= " " or c == "\t").rstrip() for l in text.replace("\r\n", "\n").split("\n")).strip()
     else:
         text = " ".join(text.split())
-    return text[:limit]
+    # Match the UTF-16 limit in the desktop reader. A cut before a newline or within a pair
+    # must still produce an option that survives answer trimming and exact comparison.
+    return text[:limit].encode("utf-16-le")[:2 * limit].decode("utf-16-le", errors="ignore").rstrip()
 
 
 def status(state, text=""):
@@ -307,17 +317,19 @@ def read_answer(path, qid, at):
         return None
     if a.get("id") != qid or a.get("question_at") != at or not isinstance(a.get("text"), str):
         return None
-    return a["text"]
+    return a
 
 
-def ask(question, options=None, allow_free_text=None, timeout=None, cancelled=None):
+def ask(question, options=None, allow_free_text=None, timeout=None, cancelled=None, question_format="plain"):
+    if question_format not in ("plain", "markdown"):
+        raise ChannelError("format must be plain or markdown")
     _, answers = channel()
     question = clean(question, MAX_TEXT, lines=True)
     if not question:
         raise ChannelError("question must not be empty")
     opts = []
     for o in options or []:
-        o = clean(o, MAX_OPTION)
+        o = clean(o, MAX_OPTION, lines=True)
         if o and o not in opts and len(opts) < MAX_OPTIONS:
             opts.append(o)
     free = (not opts) if allow_free_text is None else bool(allow_free_text)
@@ -332,15 +344,23 @@ def ask(question, options=None, allow_free_text=None, timeout=None, cancelled=No
         return False, "The question was cancelled."
     # expires_at lets BoosterAI stop showing the question even if the agent process dies abruptly.
     at = now_ms()
-    append({"kind": "question", "id": qid, "text": question, "options": opts, "free": free, "expires_at": at + timeout * 1000}, at)
+    event = {"kind": "question", "id": qid, "text": question, "options": opts, "free": free, "receipt": True, "expires_at": at + timeout * 1000}
+    if question_format == "markdown":
+        event["format"] = question_format
+    append(event, at)
     path = os.path.join(answers, qid)
     # The wait is timed on the monotonic clock, which a step of the wall clock does not move (#280); expires_at above stays
     # wall-clock epoch-ms, since BoosterAI compares it with its own clock.
     until = time.monotonic() + timeout
     while True:
-        text = read_answer(path, qid, at)
-        if text is not None:
-            return True, text
+        answer = read_answer(path, qid, at)
+        if answer is not None:
+            if type(answer.get("at")) is int:
+                try:
+                    append({"kind": "answer-read", "id": qid, "question_at": at, "answer_at": answer["at"]})
+                except ChannelError:
+                    pass  # A failed receipt must never lose an answer.
+            return True, answer["text"]
         if cancelled is not None and cancelled.is_set():
             append({"kind": "question-cancelled", "id": qid, "question_at": at})
             return False, "The question was cancelled."
@@ -401,8 +421,8 @@ TOOLS = [
     {
         "name": "boosterai_status",
         "description": "Tell BoosterAI, which runs this terminal tab, what you are doing. Call it with working and a short line in the language of the user each time you start a new step "
-                       "(reading, planning, building, testing, waiting), not after every tool call. Also: done (finished, nothing left to do), "
-                       "blocked (cannot continue without help) or idle. Returns at once.",
+                       "(reading, planning, building, testing, waiting), not after every tool call. Also: done with a short summary (finished, nothing left to do), "
+                       "blocked (cannot continue without help) or idle (only when waiting for the user for other reasons). Returns at once.",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -419,13 +439,16 @@ TOOLS = [
         "description": "Ask the user a question in BoosterAI's window and wait for the answer (up to 15 minutes by default). "
                        "Only for questions that only the user can answer, and for every such question, also when project rules "
                        "route questions to an issue or forbid asking in chat: this window is not the chat. "
-                       "Returns the answer text, or says that no answer came.",
+                       "Briefly confirm the answer in the CLI as soon as it arrives. No confirmation on timeout.",
         "inputSchema": {
             "type": "object",
             "properties": {
-                "question": {"type": "string"},
-                "options": {"type": "array", "items": {"type": "string"}, "maxItems": MAX_OPTIONS,
-                            "description": "Answers the user can pick with one click."},
+                "question": {"type": "string", "maxLength": MAX_TEXT,
+                             "description": "Lead with the decision. Separate context and trade-offs with blank lines."},
+                "format": {"type": "string", "enum": ["plain", "markdown"], "default": "plain",
+                           "description": "Question only. Markdown supports **bold**, `code` and lines starting with - for bullets."},
+                "options": {"type": "array", "items": {"type": "string", "maxLength": MAX_OPTION}, "maxItems": MAX_OPTIONS,
+                            "description": "Distinct plain answers. Put a short explanation on a second line if useful. The full option is returned."},
                 "allow_free_text": {"type": "boolean", "description": "Allow a typed answer. Default: true without options, false with them."},
                 "timeout_seconds": {"type": "integer", "minimum": 1, "maximum": ASK_MAX, "description": "How long to wait (default %d)." % ASK_DEFAULT},
             },
@@ -470,7 +493,7 @@ class Server:
                 options = args.get("options")
                 if options is not None and not isinstance(options, list):
                     raise ChannelError("options must be a list of strings")
-                ok, text = ask(args.get("question"), options, args.get("allow_free_text"), args.get("timeout_seconds"), cancelled)
+                ok, text = ask(args.get("question"), options, args.get("allow_free_text"), args.get("timeout_seconds"), cancelled, args.get("format", "plain"))
                 if ok:
                     text = "The user answered: " + text
                 if cancelled.is_set():
@@ -563,6 +586,8 @@ def main(argv):
     s.add_argument("state", choices=STATES)
     s.add_argument("text", nargs="*")
     a = sub.add_parser("ask", help="ask the user and print the answer (exit 2 when none came)")
+    a.add_argument("--format", choices=("plain", "markdown"), default="plain",
+                   help="question format (markdown supports **bold**, `code` and - bullets)")
     a.add_argument("--option", action="append", default=[], help="an answer to pick (repeatable)")
     a.add_argument("--free", dest="free", action="store_true", default=None, help="allow a typed answer")
     a.add_argument("--no-free", dest="free", action="store_false", help="only the options")
@@ -575,7 +600,7 @@ def main(argv):
             print(status(args.state, " ".join(args.text)))
             return 0
         if args.command == "ask":
-            ok, text = ask(" ".join(args.question), args.option, args.free, args.timeout)
+            ok, text = ask(" ".join(args.question), args.option, args.free, args.timeout, question_format=args.format)
             if ok:
                 print(text)
                 return 0

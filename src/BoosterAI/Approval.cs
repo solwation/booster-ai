@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Globalization;
 
 namespace BoosterAI;
@@ -16,6 +17,8 @@ public sealed partial class TabViewModel
 
     /// <summary>When the open permission prompt was reported (epoch-ms); null: none, or the CLI does not run.</summary>
     internal long? ApprovalAt => _approvalAt;
+    /// <summary>Claude's own words about the open prompt, if it gave any (AI monitoring's context, #666).</summary>
+    internal string? ApprovalMessage => _approvalMessage;
 
     /// <summary>The tab's CLI runs and its permission prompt waits for the user.</summary>
     public bool AwaitingApproval => _state is TabState.Running && _approvalAt is not null && _closeProgress is null;
@@ -74,14 +77,101 @@ public sealed partial class MainViewModel
         row.SetApproval(at, log?.ApprovalMessage);
         if (at is not { } approvalAt || approvalAt < ChannelNotifyAfter) return;
         if (!_approvalNotified.Add((row.Session?.Directory ?? "") + "/" + id + "/" + approvalAt.ToString(CultureInfo.InvariantCulture))) return;
+        MonitorEvent();
         _latestApprovalTab = row;
         _latestAttentionIsApproval = true;
+        ClearDoneTarget();
         if (_cfg.Notifications && _cfg.ApprovalNotifications)
             ShowNotification(Loc.Format("notify.approval", row.Name.Trim()), log?.ApprovalMessage ?? Loc.Get("tabstate.approval.tip"), true);
     }
 
     /// <summary>A question was notified after the latest permission prompt: a notification's click opens it.</summary>
-    private void QuestionNotified() => _latestAttentionIsApproval = false;
+    private void QuestionNotified() { _latestAttentionIsApproval = false; ClearDoneTarget(); }
+
+    /// <summary>The tab of the latest "is done" notification (#620), while it is still done and the latest thing a click should open; null otherwise.</summary>
+    private TabViewModel? _latestDoneTab;
+    private DateTime _latestDoneLaunchedAt;
+    private TabSession? _latestDoneSession;
+    private string? _latestDoneTrackId;
+    private DateTimeOffset _latestDoneAt;
+    private bool _latestDoneSawIdle;
+
+    /// <summary>Records <paramref name="tab"/> as the click target of a done notification; it replaces an earlier approval or question target.</summary>
+    private void DoneNotified(TabViewModel tab, DateTimeOffset? now = null, bool? sawIdle = null)
+    {
+        ClearDoneTarget();
+        _latestDoneTab = tab;
+        _latestDoneLaunchedAt = tab.LaunchedAt;
+        _latestDoneSession = tab.Session;
+        _latestDoneTrackId = tab.TrackId;
+        _latestDoneAt = now ?? Clock();
+        _latestDoneSawIdle = sawIdle ?? (tab.Activity is not (Activity.Busy or Activity.Working));
+        _latestAttentionIsApproval = false;
+        tab.PropertyChanged += OnLatestDoneTabPropertyChanged;
+    }
+
+    private void ClearDoneTarget()
+    {
+        if (_latestDoneTab is { } prev) prev.PropertyChanged -= OnLatestDoneTabPropertyChanged;
+        _latestDoneTab = null;
+        _latestDoneSession = null;
+        _latestDoneTrackId = null;
+    }
+
+    private void OnLatestDoneTabPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (sender is not TabViewModel tab || !ReferenceEquals(tab, _latestDoneTab)) return;
+        if (e.PropertyName is nameof(TabViewModel.IsRunning) or nameof(TabViewModel.Activity) or nameof(TabViewModel.Restarting)
+            or nameof(TabViewModel.PendingRestart) or nameof(TabViewModel.AwaitingApproval) or nameof(TabViewModel.StatusText)
+            or nameof(TabViewModel.HasTerminalQuestions))
+            ObserveDoneTarget(tab, tab.IsRunning ? TabState.Running : TabState.Closed, tab.Activity, Clock());
+    }
+
+    private bool IsDoneTargetValid(TabViewModel tab, TabState state, Activity activity, DateTimeOffset now)
+    {
+        if (!Tabs.Contains(tab)) return false;
+        if (state != TabState.Running || tab.IsClosing || tab.Restarting || tab.PendingRestart || IsClosingAll) return false;
+        if (tab.LaunchedAt != _latestDoneLaunchedAt || !ReferenceEquals(tab.Session, _latestDoneSession) || tab.TrackId != _latestDoneTrackId) return false;
+        if (tab.AwaitingApproval || tab.OwnQuestions.Count > 0) return false;
+        if (_cfg.TabStatusChannel && tab.Channel.Status is { State: AgentState.Working or AgentState.Blocked }) return false;
+        if (activity is Activity.Busy or Activity.Working)
+            return !_latestDoneSawIdle && now - _latestDoneAt < TabViewModel.StatusMismatchGrace;
+        return true;
+    }
+
+    private void ObserveDoneTarget(TabViewModel row, TabState state, Activity activity, DateTimeOffset now)
+    {
+        if (!ReferenceEquals(row, _latestDoneTab)) return;
+        if (!IsDoneTargetValid(row, state, activity, now)) { ClearDoneTarget(); return; }
+        if (activity is not (Activity.Busy or Activity.Working)) _latestDoneSawIdle = true;
+    }
+
+    private void ObserveDoneTargetChannel(TabViewModel row, TabChannelState state)
+    {
+        if (!ReferenceEquals(row, _latestDoneTab)) return;
+        if (row.OwnQuestions.Count > 0 || _cfg.TabStatusChannel && state.Status is { State: AgentState.Working or AgentState.Blocked })
+            ClearDoneTarget();
+    }
+
+    /// <summary>The tab a click on the latest done notification opens; null when consumed, invalidated or superseded.</summary>
+    internal TabViewModel? DoneClickTarget()
+    {
+        if (_latestDoneTab is not { } tab) return null;
+        if (!IsDoneTargetValid(tab, tab.IsRunning ? TabState.Running : TabState.Closed, tab.Activity, Clock()))
+        {
+            ClearDoneTarget();
+            return null;
+        }
+        return tab;
+    }
+
+    /// <summary>Consumes and returns the click target of the latest done notification so a later click on an earlier question still opens it (#627).</summary>
+    internal TabViewModel? TakeDoneClickTarget()
+    {
+        var tab = DoneClickTarget();
+        ClearDoneTarget();
+        return tab;
+    }
 
     /// <summary>The tab a notification's click goes to: the latest notified permission prompt while it still waits; else null.</summary>
     internal TabViewModel? ApprovalClickTarget() =>

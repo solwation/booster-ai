@@ -8,6 +8,7 @@ using Avalonia.Threading;
 using Avalonia.VisualTree;
 using BoosterAI;
 using Xunit;
+using static BoosterAI.Tests.MirrorControl;
 
 namespace BoosterAI.Tests;
 
@@ -148,24 +149,7 @@ public sealed class TerminalViewTests : IDisposable
         Assert.Equal("Atlas", viewTab);
     }
 
-    /// <summary>Reads and deletes tabN.term as bs_pty does, until the expectation is met or the time limit expires.</summary>
-    private static List<string> Drain(TabSession session, int ms, Func<List<string>, bool>? complete = null)
-    {
-        var lines = new List<string>();
-        var path = Path.Combine(session.Directory, TabMirror.ControlFile("tab1"));
-        var end = Environment.TickCount64 + ms;
-        while (Environment.TickCount64 < end)
-        {
-            if (File.Exists(path))
-            {
-                lines.AddRange(File.ReadAllLines(path));
-                File.Delete(path);
-                if (complete?.Invoke(lines) == true) break;
-            }
-            Thread.Sleep(5);
-        }
-        return lines;
-    }
+    private static bool IsSize(string line) => line.StartsWith("size", StringComparison.Ordinal);
 
     private static string KeyBytes(IEnumerable<string> lines) =>
         string.Concat(lines.Where(l => l.StartsWith("keys ", StringComparison.Ordinal)).Select(l => Encoding.UTF8.GetString(Convert.FromBase64String(l[5..]))));
@@ -206,6 +190,7 @@ public sealed class TerminalViewTests : IDisposable
         var session = FakeMirror("hello from the agent");
         var (shown, minimized, restored, hidden) = Run((window, vm, _) =>
         {
+            vm.SelectedCloseButton = new CloseButtonChoice(CloseButtonPolicy.Exit); // the tray mode would hide the window on Windows
             window.OpenTerminalView(vm.Tabs[0]);
             Settle(window);
             var probe = window.TerminalViewControl.WindowVisible;
@@ -230,8 +215,9 @@ public sealed class TerminalViewTests : IDisposable
             window.OpenTerminalView(vm.Tabs[0]);
             Settle(window);
             var screen = window.TerminalModel!.Emulator.ScreenText();
-            // On opening: "alive" (bs_pty polls quickly from now on) and, since WSL is hidden, the size that fits the view.
-            var opening = Drain(session, 150);
+            // On opening: "alive" (bs_pty polls quickly from now on) and, since WSL is hidden, the size that fits the view. The size
+            // waits on the mirror's retry timer until "alive" has been taken; then the full 150 ms still shows a second size if one came.
+            var opening = Drain(session, "tab1", 150, lines => lines.Any(IsSize));
             window.TerminalViewControl.TerminalCanvas.Focus();
             var idlePace = window.TerminalViewControl.FastPace;
             window.KeyTextInput("hi");
@@ -243,15 +229,15 @@ public sealed class TerminalViewTests : IDisposable
             Dispatcher.UIThread.RunJobs();
             var still = window.TerminalViewTab is not null; // Esc went to the agent; it does not close the view
             // Later keys wait on the mirror's retry timer until the first control file has been consumed.
-            var typed = Drain(session, 2000, lines => KeyBytes(lines).Length >= expectedKeys.Length);
+            var typed = Drain(session, "tab1", 0, lines => KeyBytes(lines).Length >= expectedKeys.Length);
             window.KeyPress(Key.W, RawInputModifiers.Control | RawInputModifiers.Shift, PhysicalKey.W, null);
             Dispatcher.UIThread.RunJobs();
-            return (screen, opening, typed, still, window.TerminalViewTab is null, Drain(session, 150), pace);
+            return (screen, opening, typed, still, window.TerminalViewTab is null, Drain(session, "tab1", 150, Released), pace);
         }, hidden: true, session: session);
         Assert.Equal((false, true), pace);
         Assert.StartsWith("hello from the agent", screen);
         Assert.Equal("alive", opening[0]);
-        Assert.Matches("^size [0-9]+ [0-9]+$", Assert.Single(opening, l => l.StartsWith("size", StringComparison.Ordinal)));
+        Assert.Matches("^size [0-9]+ [0-9]+$", Assert.Single(opening, IsSize));
         Assert.Equal(expectedKeys, KeyBytes(typed));
         Assert.True(stillOpen);
         Assert.True(closedByKey);
@@ -365,7 +351,7 @@ public sealed class TerminalViewTests : IDisposable
                 foreach (var (key, physical) in new[] { (Key.Left, PhysicalKey.ArrowLeft), (Key.Right, PhysicalKey.ArrowRight), (Key.Up, PhysicalKey.ArrowUp) })
                     window.KeyPress(key, RawInputModifiers.Alt, physical, null);
                 Dispatcher.UIThread.RunJobs();
-                return (steps, focused, Drain(session, 2000, lines => KeyBytes(lines).Length >= expectedKeys.Length));
+                return (steps, focused, Drain(session, "tab1", 0, lines => KeyBytes(lines).Length >= expectedKeys.Length));
             }
             finally { window.Close(); }
         });
@@ -511,7 +497,7 @@ public sealed class TerminalViewTests : IDisposable
             Settle(window);
             var canvas = window.TerminalViewControl.TerminalCanvas;
             var grid = canvas.GridSize(canvas.Bounds.Size);
-            return (Drain(session, 150).Where(l => l.StartsWith("size", StringComparison.Ordinal)).ToList(), grid);
+            return (Drain(session, "tab1", 150, lines => lines.Any(IsSize)).Where(IsSize).ToList(), grid);
         }, hidden: true, session: session);
         Assert.Equal([$"size {grid.Cols} {grid.Rows}"], sizes);
     }
@@ -520,10 +506,7 @@ public sealed class TerminalViewTests : IDisposable
     private static List<string> Take(TabSession session)
     {
         var path = Path.Combine(session.Directory, TabMirror.ControlFile("tab1"));
-        if (!File.Exists(path)) return [];
-        var lines = File.ReadAllLines(path).ToList();
-        File.Delete(path);
-        return lines;
+        return ControlFileTaker.Take(path) ?? [];
     }
 
     /// <summary>

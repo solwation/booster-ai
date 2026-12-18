@@ -121,7 +121,7 @@ public class MainZoomAutoFactorTests
     [LinuxFact(LinuxOnly.Behaviour)]
     public void OffWindowsTheDensityIsUnknown()
     {
-        if (OperatingSystem.IsWindows()) return;
+        if (!OperatingSystem.IsLinux()) return;
         var screen = new Screen(1.0, new PixelRect(0, 0, 1920, 1080), new PixelRect(0, 0, 1920, 1080), true);
         Assert.Null(ScreenDensity.Of(screen));
     }

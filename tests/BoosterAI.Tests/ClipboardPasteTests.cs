@@ -94,21 +94,22 @@ public sealed class ClipboardPasteTests : IDisposable
     }
 
     /// <summary>Everything typed into tab1 so far (tabN.term taken as bs_pty does).</summary>
-    private static string Typed(TabSession session)
+    private static string Typed(TabSession session, TabMirror? mirror = null)
     {
         var path = Path.Combine(session.Directory, TabMirror.ControlFile("tab1"));
         var keys = new StringBuilder();
-        var end = Environment.TickCount64 + 150;
+        var end = Environment.TickCount64 + (mirror is null ? 150 : 5000);
         while (Environment.TickCount64 < end)
         {
-            if (File.Exists(path))
-            {
-                foreach (var l in File.ReadAllLines(path).Where(l => l.StartsWith("keys ", StringComparison.Ordinal)))
+            if (ControlFileTaker.Take(path) is { } taken)
+                foreach (var l in taken.Where(l => l.StartsWith("keys ", StringComparison.Ordinal)))
                     keys.Append(Encoding.UTF8.GetString(Convert.FromBase64String(l[5..])));
-                File.Delete(path);
-            }
+            // A model test owns its mirror: drain queued keys after taking the preceding control file,
+            // without relying on the retry timer getting a thread within 150 ms (#545).
+            if (mirror?.Flush() == true && !File.Exists(path)) return keys.ToString();
             Thread.Sleep(5);
         }
+        Assert.True(mirror is null, "The mirror's queued controls did not drain.");
         return keys.ToString();
     }
 
@@ -120,13 +121,14 @@ public sealed class ClipboardPasteTests : IDisposable
     public void ClaudeAndCodexGetTheirPasteKey(string llm)
     {
         var session = FakeMirror();
+        using var mirror = session.Mirror("tab1")!;
         var vm = new MainViewModel(new AppConfig { Tabs = [new TabConfig { Name = "Atlas", Llm = llm }] });
         var folder = Path.Combine(_root, "paste");
-        using var model = new TerminalViewModel(vm.Tabs[0], () => session.Mirror("tab1"), pasteFolder: () => folder);
+        using var model = new TerminalViewModel(vm.Tabs[0], () => mirror, pasteFolder: () => folder);
         model.Poll();
         var written = false;
         Assert.True(model.PasteImage(_ => written = true));
-        Assert.Equal("\u0016", Typed(session));
+        Assert.Equal("\u0016", Typed(session, mirror));
         Assert.False(written);
         Assert.False(Directory.Exists(folder));
         Assert.False(model.HasPasteNotice);
@@ -136,9 +138,10 @@ public sealed class ClipboardPasteTests : IDisposable
     public void AgyGetsThePathOfASavedPng()
     {
         var session = FakeMirror();
+        using var mirror = session.Mirror("tab1")!;
         var vm = new MainViewModel(new AppConfig { Tabs = [new TabConfig { Name = "Atlas", Llm = "agy" }] });
         var folder = Path.Combine(_root, "paste");
-        using var model = new TerminalViewModel(vm.Tabs[0], () => session.Mirror("tab1"), pasteFolder: () => folder);
+        using var model = new TerminalViewModel(vm.Tabs[0], () => mirror, pasteFolder: () => folder);
         model.Poll();
         Assert.True(model.Emulator.BracketedPaste);
         Assert.True(model.PasteImage(s => s.Write(Png)));
@@ -147,12 +150,12 @@ public sealed class ClipboardPasteTests : IDisposable
         Assert.EndsWith(".png", file);
         // The agent runs in WSL: on Windows the saved file's path is typed as WSL sees it (/mnt/c/...).
         var typedPath = OperatingSystem.IsWindows() ? PathMapping.ToWslPath(file) : file;
-        Assert.Equal(TerminalKeys.PasteStart + ClipboardPaste.PathText(typedPath) + TerminalKeys.PasteEnd, Typed(session));
+        Assert.Equal(TerminalKeys.PasteStart + ClipboardPaste.PathText(typedPath) + TerminalKeys.PasteEnd, Typed(session, mirror));
         Assert.False(model.HasPasteNotice);
 
         // An image that could not be read or saved: nothing typed, and the notice says so.
         Assert.False(model.PasteImage(null));
-        Assert.Equal("", Typed(session));
+        Assert.Equal("", Typed(session, mirror));
         Assert.Equal(Loc.Get("terminal.paste.failed"), model.PasteNotice);
         Assert.Single(Directory.GetFiles(folder));
     }
@@ -165,14 +168,15 @@ public sealed class ClipboardPasteTests : IDisposable
     public void AnAgentWithoutImagesGetsNothingAndTheViewSaysWhy(string llm)
     {
         var session = FakeMirror();
+        using var mirror = session.Mirror("tab1")!;
         var vm = new MainViewModel(new AppConfig { Tabs = [new TabConfig { Name = "Atlas", Llm = llm }] });
         var now = 10_000L;
         var folder = Path.Combine(_root, "paste");
-        using var model = new TerminalViewModel(vm.Tabs[0], () => session.Mirror("tab1"), () => now, () => folder);
+        using var model = new TerminalViewModel(vm.Tabs[0], () => mirror, () => now, () => folder);
         model.Poll();
         Assert.False(model.HasPasteNotice);
         Assert.False(model.PasteImage(s => s.Write(Png)));
-        Assert.Equal("", Typed(session));
+        Assert.Equal("", Typed(session, mirror));
         Assert.False(Directory.Exists(folder));
         Assert.Equal(Loc.Format("terminal.paste.unsupported", model.AgentName), model.PasteNotice);
         Assert.Contains(model.AgentName, model.PasteNotice);

@@ -140,10 +140,11 @@
       </Grid>
 
       <!-- 4. Install -->
+      <ScrollViewer IsVisible="{Binding IsInstall}" HorizontalScrollBarVisibility="Disabled" Padding="0,0,14,0">
       <StackPanel Spacing="12" IsVisible="{Binding IsInstall}">
-        <TextBlock Classes="subtitle" Text="{local:T setup.install.heading}" />
-        <TextBlock Classes="muted" Text="{local:T setup.install.body}" />
-        <ItemsControl ItemsSource="{Binding InstallLines}">
+        <TextBlock Classes="subtitle" Text="{Binding InstallHeading}" />
+        <TextBlock Classes="muted" Text="{local:T setup.install.body}" IsVisible="{Binding !IsWorking}" />
+        <ItemsControl ItemsSource="{Binding InstallLines}" IsVisible="{Binding !IsWorking}">
           <ItemsControl.ItemTemplate>
             <DataTemplate x:DataType="local:InstallLine">
               <Grid ColumnDefinitions="18,*" Margin="0,0,0,7">
@@ -156,12 +157,20 @@
             </DataTemplate>
           </ItemsControl.ItemTemplate>
         </ItemsControl>
+        <CheckBox Name="PrepareVoiceCheck" Content="{local:T setup.voice.choice}" IsChecked="{Binding PrepareVoiceInput}"
+                  IsEnabled="{Binding !IsWorking}" />
+        <TextBlock Classes="muted" Text="{local:T setup.voice.explain}" TextWrapping="Wrap" LineHeight="20" />
         <StackPanel Spacing="8" IsVisible="{Binding IsWorking}">
-          <ProgressBar IsIndeterminate="True" />
-          <TextBlock Classes="muted" Text="{Binding Status}" />
+          <ProgressBar Name="VoiceProgress" IsIndeterminate="{Binding IsVoiceIndeterminate}" Value="{Binding VoicePercent}" />
+          <TextBlock Classes="muted" Text="{Binding Status}" TextWrapping="Wrap" />
+          <TextBlock Classes="muted" Text="{Binding VoiceDetail}" TextWrapping="Wrap" IsVisible="{Binding IsPreparingVoice}" />
+          <Button Content="{local:T setup.voice.skip}" Click="OnSkipVoice" IsVisible="{Binding IsPreparingVoice}"
+                  IsEnabled="{Binding !IsVoiceCancelling}" />
         </StackPanel>
         <TextBlock TextWrapping="Wrap" LineHeight="20" Foreground="{DynamicResource DangerBrush}" Text="{Binding Error}" IsVisible="{Binding HasError}" />
       </StackPanel>
+
+      </ScrollViewer>
 
       <!-- 5. Done -->
       <StackPanel Spacing="14" IsVisible="{Binding IsDone}">

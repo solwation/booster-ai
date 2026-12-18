@@ -108,7 +108,8 @@ internal static class TerminalPlacement
     internal static ProcessStartInfo WatcherStart(string requestFile)
     {
         var exe = Environment.ProcessPath ?? throw new InvalidOperationException("No executable path");
-        var assembly = Assembly.GetExecutingAssembly().Location;
+        var candidate = Path.Combine(AppContext.BaseDirectory, (Assembly.GetExecutingAssembly().GetName().Name ?? "BoosterAI") + ".dll");
+        var assembly = File.Exists(candidate) ? candidate : "";
         // A unit/integration harness may call this through testhost. Never restart testhost as the watcher.
         var ownHost = Path.GetFileNameWithoutExtension(exe).Equals("BoosterAI", StringComparison.OrdinalIgnoreCase);
         // A packaged watcher must not lock the installed exe: updates replace that file while terminals stay open.

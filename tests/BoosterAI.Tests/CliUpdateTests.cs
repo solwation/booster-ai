@@ -102,6 +102,7 @@ public class CliUpdateTests
                     [ "$1" = --version ] && { echo "$(cat {{Root}}/{{cli}}) ({{cli}})"; exit 0; }
                     echo "{{cli}} $*" >> {{Calls}}
                     [ -f {{Root}}/{{cli}}-sleep ] && sleep 5
+                    [ -f {{Root}}/{{cli}}-hang ] && { trap '' TERM; sleep 30; }
                     [ -f {{Root}}/{{cli}}-fail ] && { echo "Error: permission denied" >&2; exit 1; }
                     [ ! -f {{Root}}/{{cli}}-latest ] || cp {{Root}}/{{cli}}-latest {{Root}}/{{cli}}
                     """);
@@ -113,7 +114,8 @@ public class CliUpdateTests
         private static void Write(string path, string body)
         {
             File.WriteAllText(path, "#!/bin/bash\n" + body.Replace("\r\n", "\n") + "\n");
-            File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            if (!OperatingSystem.IsWindows())
+                File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
         }
 
         public string[] ReadCalls() => File.Exists(Calls) ? File.ReadAllLines(Calls) : [];
@@ -245,6 +247,22 @@ public class CliUpdateTests
         Assert.True(File.Exists(Path.Combine(f.StateDir, cli + ".checked")));
     }
 
+    [Fact]
+    public void AnUpdateThatIgnoresTermIsKilledAndTheInstalledVersionStarts()
+    {
+        // #586: timeout's TERM alone left an updater that ignores it running, and the tab on "Updating agent", for good.
+        if (!CanRunBash) return;
+        using var f = new Fakes();
+        f.Set("claude-hang", "");
+        var watch = Stopwatch.StartNew();
+        var (output, code) = f.Run("bs_up_limit=1 && bs_up_kill=1 && bs_update claude && echo started");
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(15), $"took {watch.Elapsed}");
+        Assert.Equal(0, code);
+        Assert.Equal("BoosterAI: checking for a newer claude 2.1.312... skipped: claude update failed (timed out)\nstarted\n", output);
+        // The update's end is logged, so BoosterAI stops showing the tab as updating.
+        Assert.Equal(["update-start cli=claude", "update-end"], Events(f));
+    }
+
     /// <summary>The events the lib logged in tab1.log, without their times.</summary>
     private static string[] Events(Fakes f)
     {
@@ -331,7 +349,7 @@ public class CliUpdateTests
     }
 
     [Fact]
-    public void ConcurrentStartsInstallOnce()
+    public async Task ConcurrentStartsInstallOnce()
     {
         if (!CanRunBash) return;
         using var f = new Fakes();
@@ -342,10 +360,10 @@ public class CliUpdateTests
             .Select(_ => Task.Factory.StartNew(() => f.Run("FAKE_INSTALL_SECONDS=4 && export FAKE_INSTALL_SECONDS && bs_update codex && codex --version"),
                 TaskCreationOptions.LongRunning))
             .ToArray();
-        Task.WaitAll(runs);
+        var results = await Task.WhenAll(runs);
         Assert.Single(f.ReadCalls(), c => c.StartsWith("npm install"));
         // The tabs that waited start the updated CLI, not one being replaced.
-        Assert.All(runs, r => Assert.EndsWith("codex-cli 0.166.0\n", r.Result.Output));
-        Assert.Equal(2, runs.Count(r => r.Result.Output.Contains("waiting for another tab's codex update")));
+        Assert.All(results, r => Assert.EndsWith("codex-cli 0.166.0\n", r.Output));
+        Assert.Equal(2, results.Count(r => r.Output.Contains("waiting for another tab's codex update")));
     }
 }

@@ -326,7 +326,7 @@ public sealed class AdvisorTests : IDisposable
     [InlineData("opus", "sonnet", "unset")]
     public async Task OptOutReachesTheCliThroughAShellAliasAndDoesNotLeakToTheShell(string advisor, string model, string expected)
     {
-        if (OperatingSystem.IsWindows()) return; // The generated bash command runs in Linux/WSL.
+        if (!OperatingSystem.IsLinux()) return; // The generated bash command runs in Linux/WSL.
         var psi = new ProcessStartInfo("bash")
         {
             RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,

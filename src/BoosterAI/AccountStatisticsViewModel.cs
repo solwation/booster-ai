@@ -4,16 +4,21 @@ namespace BoosterAI;
 
 // The statistics dropdowns show these choices through ToString (the ComboBox's default item template), not a reflection
 // DisplayMemberBinding: published builds are trimmed (TrimMode=full) and a reflection binding can lose its property (#470).
-public sealed record StatisticsPeriod(int Days, string Label) { public override string ToString() => Label; }
+/// <summary>A period of the statistics: <see cref="Days"/> calendar days or 24 hours (1), or today since local midnight (0, #563).</summary>
+public sealed record StatisticsPeriod(int Days, string Label)
+{
+    public bool IsToday => Days == 0;
+    public override string ToString() => Label;
+}
 public sealed record StatisticsMetric(TokenMetric Metric, string Label) { public override string ToString() => Label; }
 public sealed record StatisticsFilter<T>(T Value, string Label) { public override string ToString() => Label; }
 public enum TokenMetric { Total, Input, Output }
 
-public sealed record TokenBar(string Label, string Range, long Tokens)
+public sealed record TokenBar(string Label, string Range, long? Input, long? Output,
+    DateTimeOffset? Start = null, DateTimeOffset? End = null)
 {
-    public string Summary => Tokens > 0
-        ? Loc.Format("stats.bin.value", Range, AccountStatisticsViewModel.FormatTokens(Tokens))
-        : Loc.Format("stats.bin.empty", Range);
+    public long Tokens => Input.GetValueOrDefault() + Output.GetValueOrDefault();
+    public bool HasReading => Input.HasValue || Output.HasValue;
 }
 
 public sealed record TokenBreakdown(string Label, long Tokens, double Share)
@@ -37,25 +42,34 @@ public sealed partial class AccountStatisticsViewModel : Observable
     private StatisticsMetric _metric;
     private DateTimeOffset _now;
     private TokenReport? _report;
-    private bool _showQuota;
+    private readonly bool _sample;
 
     internal AccountStatisticsViewModel(MainViewModel owner, ModelGaugeBox card, string accountName,
-        IReadOnlyList<TokenTab> tabs, Func<DateTimeOffset, Task<TokenReport>>? read)
+        IReadOnlyList<TokenTab> tabs, Func<DateTimeOffset, Task<TokenReport>>? read, bool sample = false)
     {
         _owner = owner;
+        _sample = sample;
         _card = card;
         _tabs = tabs;
         _read = read;
         _now = owner.LimitsClock();
         Account = accountName;
-        Periods = [new(1, Loc.Get("stats.period.hours")), new(7, Loc.FormatCount("usage.detail.span.days", 7)), new(14, Loc.FormatCount("usage.detail.span.days", 14))];
+        Periods = ChartSpans.StatisticsDays.Select(days => new StatisticsPeriod(days, days switch
+        {
+            0 => Loc.Get("stats.period.today"),
+            1 => Loc.Get("stats.period.hours"),
+            _ => Loc.FormatCount("usage.detail.span.days", days),
+        })).ToArray();
         Metrics = [new(TokenMetric.Total, Loc.Get("stats.tokens.total")), new(TokenMetric.Input, Loc.Get("stats.tokens.input")), new(TokenMetric.Output, Loc.Get("stats.tokens.output"))];
-        _period = Periods[1];
+        // #658: the period last chosen on any account's or tab's statistics.
+        var days = owner.StatisticsPeriodDays;
+        _period = Periods.First(period => period.Days == days);
         _metric = Metrics[0];
         _model = _allModels;
         _tab = _allTabs;
         Models = [_allModels];
         Tabs = [_allTabs];
+        RefreshToday();
     }
 
     public string Agent => _card.Agent;
@@ -72,6 +86,8 @@ public sealed partial class AccountStatisticsViewModel : Observable
     public bool HasTokens => ModelBreakdown.Count > 0;
     public bool IsLoading { get; private set; }
     public bool HasTokenSource => TokenStatistics.Supports(Agent);
+    /// <summary>#562: the latest report as read (already filtered to the model for a tab's page), for today's tokens; raised on each read.</summary>
+    internal TokenReport? Report => _report;
     public bool CanRefresh => HasTokenSource && !IsLoading;
     public string Total { get; private set; } = "";
     public string Insight { get; private set; } = "";
@@ -91,7 +107,13 @@ public sealed partial class AccountStatisticsViewModel : Observable
     public StatisticsPeriod SelectedPeriod
     {
         get => _period;
-        set { if (value is not null && Set(ref _period, value)) { Rebuild(); RaiseQuota(); } }
+        set
+        {
+            if (value is null || !Set(ref _period, value)) return;
+            Rebuild();
+            RaiseQuota();
+            if (!_sample) _owner.RememberStatisticsPeriodDays(value.Days);
+        }
     }
     public StatisticsMetric SelectedMetric
     {
@@ -108,15 +130,11 @@ public sealed partial class AccountStatisticsViewModel : Observable
         get => _tab;
         set { if (value is not null && Set(ref _tab, value)) Rebuild(); }
     }
-    public bool ShowQuota
-    {
-        get => _showQuota;
-        set { if (Set(ref _showQuota, value)) RaiseQuota(); }
-    }
+    public UsageChartData? Quota => _owner.UsageChartOf(Agent, _card.Key, includeFable: true, Span(_owner.LimitsClock()));
 
-    public UsageChartData? Quota => ShowQuota ? _owner.UsageChartOf(Agent, _card.Key, includeFable: true, TimeSpan.FromDays(_period.Days)) : null;
+    /// <summary>The selected period ending at <paramref name="now"/>: since local midnight for today (#563), else its days.</summary>
+    private TimeSpan Span(DateTimeOffset now) => _period.IsToday ? now - TodayUsage.Midnight(now, Zone) : TimeSpan.FromDays(_period.Days);
     public bool HasQuota => Quota is not null;
-    public bool QuotaPending => ShowQuota && !HasQuota;
 
     internal async Task RefreshAsync()
     {
@@ -153,9 +171,10 @@ public sealed partial class AccountStatisticsViewModel : Observable
             .Select(i => new StatisticsFilter<int>(i, TabLabel(i)))];
         _model = Models.Skip(1).FirstOrDefault(choice => _model != _allModels && choice.Value == _model.Value) ?? _allModels;
         _tab = Tabs.FirstOrDefault(choice => choice.Value == _tab.Value) ?? _allTabs;
-        foreach (var name in new[] { nameof(Models), nameof(Tabs), nameof(SelectedModel), nameof(SelectedTab), nameof(HasFilters), nameof(DataNote), nameof(HasDataNote) }) Raise(name);
+        foreach (var name in new[] { nameof(Models), nameof(Tabs), nameof(SelectedModel), nameof(SelectedTab), nameof(HasFilters), nameof(DataNote), nameof(HasDataNote), nameof(Report) }) Raise(name);
         Rebuild();
         RaiseQuota();
+        RefreshToday();
     }
 
     internal static string FormatTokens(long count) => Loc.Language == "sv" ? count.ToString("N0", CultureInfo.InvariantCulture).Replace(',', '\u00a0')
@@ -165,16 +184,21 @@ public sealed partial class AccountStatisticsViewModel : Observable
 
     private void Rebuild()
     {
-        var period = new TokenPeriod(_now, _period.Days);
+        var period = new TokenPeriod(_now, _period.Days, Zone);
         var recent = _report?.Readings ?? [];
         var readings = recent.Where(r => r.At <= _now && (_model == _allModels || r.Model == _model.Value)
             && (_tab == _allTabs || (r.Tab ?? -1) == _tab.Value))
             .Select(r => (Reading: r, Tokens: Tokens(r), Bucket: period.Index(r.At)))
-            .Where(r => r.Bucket >= 0 && r.Bucket < period.Count && r.Tokens > 0).ToArray();
+            .Where(r => r.Bucket >= 0 && r.Bucket < period.Count).ToArray();
+        var buckets = readings.ToLookup(r => r.Bucket, r => r.Reading);
+        Bars = Enumerable.Range(0, period.Count).Select(i =>
+        {
+            long? input = buckets.Contains(i) && _metric.Metric != TokenMetric.Output ? buckets[i].Sum(r => r.Input) : null;
+            long? output = buckets.Contains(i) && _metric.Metric != TokenMetric.Input ? buckets[i].Sum(r => r.Output) : null;
+            return period.Bar(i, input, output);
+        }).ToArray();
+        readings = readings.Where(r => r.Tokens > 0).ToArray();
         var total = readings.Sum(r => r.Tokens);
-        var sums = new long[period.Count];
-        foreach (var reading in readings) sums[reading.Bucket] += reading.Tokens;
-        Bars = Enumerable.Range(0, period.Count).Select(i => period.Bar(i, sums[i])).ToArray();
         ModelBreakdown = Breakdown(readings.GroupBy(r => r.Reading.Model), ModelLabel, total);
         TabBreakdown = Breakdown(readings.GroupBy(r => r.Reading.Tab ?? -1), TabLabel, total);
         Total = total > 0 ? FormatTokens(total) : "";
@@ -203,42 +227,55 @@ public sealed partial class AccountStatisticsViewModel : Observable
     {
         Raise(nameof(Quota));
         Raise(nameof(HasQuota));
-        Raise(nameof(QuotaPending));
     }
 
-    private readonly struct TokenPeriod
+    internal readonly struct TokenPeriod
     {
         private readonly DateTimeOffset _firstHour;
         private readonly DateOnly _firstDay;
         private readonly bool _hourly;
+        private readonly TimeZoneInfo _zone;
 
-        public TokenPeriod(DateTimeOffset now, int days)
+        public TokenPeriod(DateTimeOffset now, int days, TimeZoneInfo? zone = null)
         {
-            var local = now.ToLocalTime();
-            _hourly = days == 1;
-            Count = _hourly ? 24 : days;
-            _firstHour = now.AddHours(-24);
+            _zone = zone ?? TimeZoneInfo.Local;
+            var local = TimeZoneInfo.ConvertTime(now, _zone);
+            _hourly = days <= 1;
+            // #563: today counts hours from local midnight (TodayUsage's rule) up to the current one; 24 hours ends now.
+            _firstHour = days == 0 ? TodayUsage.Midnight(now, _zone) : now.AddHours(-24);
+            Count = days == 0 ? Math.Max(1, (int)Math.Floor((now - _firstHour).TotalHours) + 1) : _hourly ? 24 : days;
             _firstDay = DateOnly.FromDateTime(local.Date).AddDays(1 - days);
         }
 
         public int Count { get; }
 
-        public int Index(DateTimeOffset at) => _hourly ? Math.Min(23, (int)Math.Floor((at - _firstHour).TotalHours))
-            : DateOnly.FromDateTime(at.ToLocalTime().Date).DayNumber - _firstDay.DayNumber;
+        public int Index(DateTimeOffset at) => _hourly ? Math.Min(Count - 1, (int)Math.Floor((at - _firstHour).TotalHours))
+            : DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(at, _zone).Date).DayNumber - _firstDay.DayNumber;
 
-        public TokenBar Bar(int index, long tokens)
+        private DateTimeOffset Midnight(DateOnly date)
+        {
+            var time = date.ToDateTime(TimeOnly.MinValue);
+            // When midnight repeats, the new date begins at its first occurrence.
+            var offset = _zone.IsAmbiguousTime(time) ? _zone.GetAmbiguousTimeOffsets(time).Max() : _zone.GetUtcOffset(time);
+            return new DateTimeOffset(time, offset);
+        }
+
+        public TokenBar Bar(int index, long? input, long? output)
         {
             if (!_hourly)
             {
                 var date = _firstDay.AddDays(index);
                 var label = date.Day + " " + Loc.Get("time.month." + date.Month);
-                return new(label, Loc.Get("time.day." + (int)date.DayOfWeek) + " " + label, tokens);
+                return new(label, Loc.Get("time.day." + (int)date.DayOfWeek) + " " + label, input, output,
+                    Midnight(date), Midnight(date.AddDays(1)));
             }
-            var hour = _firstHour.AddHours(index).ToLocalTime();
+            var start = _firstHour.AddHours(index);
+            var end = start.AddHours(1);
+            var hour = TimeZoneInfo.ConvertTime(start, _zone);
             var clock = hour.ToString("HH:mm", CultureInfo.InvariantCulture);
-            var until = hour.AddHours(1).ToLocalTime().ToString("HH:mm", CultureInfo.InvariantCulture);
+            var until = TimeZoneInfo.ConvertTime(end, _zone).ToString("HH:mm", CultureInfo.InvariantCulture);
             var range = $"{hour.Day} {Loc.Get("time.month." + hour.Month)} {clock}–{until}";
-            return new(clock, range, tokens);
+            return new(clock, range, input, output, start, end);
         }
     }
 }
@@ -268,6 +305,6 @@ public sealed partial class MainViewModel
         var tabs = Tabs.Where(tab => tab.Llm == card.Agent && tab.QuotaAccountKey == card.Key)
             .Select(tab => new TokenTab(tab.Name.Trim(), PathMapping.ToWslPath(tab.Directory))).ToArray();
         var distro = _cfg.WslDistro;
-        return new(this, card, name, tabs, sample ? null : now => ReadTokenStatistics(distro, card.Agent, card.Key, others, tabs, now));
+        return new(this, card, name, tabs, sample ? null : now => ReadTokenStatistics(distro, card.Agent, card.Key, others, tabs, now), sample);
     }
 }

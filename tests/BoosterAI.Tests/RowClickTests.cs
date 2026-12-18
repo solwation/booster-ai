@@ -107,14 +107,15 @@ public sealed class RowClickTests : IDisposable
             var row = Row(window, vm.Tabs[0]);
             var clicked = new List<string>();
             foreach (var c in row.GetVisualDescendants().OfType<Control>()
-                .Where(c => c.IsEffectivelyVisible && c.Bounds.Width > 0 && c is CheckBox or StatusPeekButton or ComboBox
+                .Where(c => c.IsEffectivelyVisible && c.Bounds.Width > 0 && (c is CheckBox or StatusPeekButton or ComboBox || c.Classes.Contains("agent-model-choice"))
                     // Of the icon buttons only ⋯: folder, ↻ and Start would open a file manager or a terminal.
                     || c is Button b && b.IsEffectivelyVisible && b.Content is Avalonia.Controls.Shapes.Path p
                         && ReferenceEquals(p.Data, window.FindResource("MoreIcon"))).ToList())
             {
                 Click(window, Center(c, window));
-                clicked.Add(c.GetType().Name);
-                // Close what the click opened (a list's dropdown, the status popup, the row menu) before the next one.
+                clicked.Add(c.Classes.Contains("agent-model-choice") ? "AgentModelPicker" : c.GetType().Name);
+                // Close the picker, status popup or row menu before the next click.
+                foreach (var picker in window.OwnedWindows.OfType<AgentModelPickerWindow>().ToList()) picker.Close(false);
                 foreach (var box in row.GetVisualDescendants().OfType<ComboBox>()) box.IsDropDownOpen = false;
                 if (row.ContextMenu is { IsOpen: true } menu) menu.Close();
                 window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
@@ -124,7 +125,7 @@ public sealed class RowClickTests : IDisposable
         });
         Assert.Contains("CheckBox", clicked);
         Assert.Contains("StatusPeekButton", clicked);
-        Assert.Contains("ComboBox", clicked);
+        Assert.Contains("AgentModelPicker", clicked);
         Assert.Contains("Button", clicked); // ⋯
         Assert.Equal(0, shown);
     }

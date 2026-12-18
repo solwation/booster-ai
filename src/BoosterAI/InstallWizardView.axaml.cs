@@ -24,6 +24,7 @@ public partial class InstallWizardView : UserControl
     private void OnSkip(object? sender, RoutedEventArgs e) => Vm.Skip();
     private void OnClose(object? sender, RoutedEventArgs e) => Owner?.Close();
     private async void OnInstall(object? sender, RoutedEventArgs e) { if (Owner is { } w) await w.InstallAsync(); }
+    private void OnSkipVoice(object? sender, RoutedEventArgs e) => Vm.CancelVoicePreparation();
     private void OnOpen(object? sender, RoutedEventArgs e) => Owner?.OpenInstalled();
     private async void OnFindProjects(object? sender, RoutedEventArgs e) { if (Owner is { } w) await w.FindProjectsAsync(); }
     private async void OnBrowseSearchRoot(object? sender, RoutedEventArgs e) { if (Owner is { } w) await w.BrowseSearchRootAsync(); }
@@ -67,7 +68,7 @@ public sealed class InstallWizardWindow : Window
             _vm.Error = Loc.Get("setup.error.windowsOnly");
             return Task.CompletedTask;
         }
-        return _vm.InstallAsync(Installer.Install);
+        return _vm.InstallAsync(Installer.InstallFiles, () => OperatingSystem.IsWindows() ? Installer.StartInstalled(_vm.Plan) : null);
     }
 
     public void OpenInstalled()

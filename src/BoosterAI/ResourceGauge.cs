@@ -76,6 +76,23 @@ public static class ResourceGauges
     }
 }
 
+/// <summary>The lowest and highest reading of the last minutes (#534): shares for the gauge's marks, and the line under it; null marks without readings.</summary>
+public sealed record GaugeRange(double? Low, double? High, string Text)
+{
+    /// <summary>How far back the marks look.</summary>
+    public static readonly TimeSpan Span = TimeSpan.FromMinutes(5);
+
+    /// <summary>From <paramref name="readings"/> (known ones, oldest first at <paramref name="oldest"/>); says the time that was really measured.</summary>
+    public static GaugeRange Of(IReadOnlyList<GaugeReading> readings, DateTime oldest, DateTime now)
+    {
+        var known = readings.Where(r => r.Fraction is not null).ToList();
+        if (known.Count == 0) return new(null, null, Loc.Get("usage.detail.performance.range.none"));
+        var (low, high) = (known.MinBy(r => r.Fraction)!, known.MaxBy(r => r.Fraction)!);
+        var minutes = Math.Clamp((int)Math.Ceiling((now - oldest).TotalMinutes - 0.05), 1, (int)Span.TotalMinutes);
+        return new(low.Fraction, high.Fraction, Loc.Format("usage.detail.performance.range", minutes, low.Value, high.Value));
+    }
+}
+
 /// <summary>One reading of a gauge's history (#479): when it was taken and its text with the unit, for the sparkline's hover.</summary>
 public sealed record SparkReading(DateTime At, string Value);
 
@@ -89,6 +106,15 @@ public sealed class ResourceGauge(string key, string name, string brushKey) : Ob
     private IReadOnlyList<double?> _history = [];
     private IReadOnlyList<SparkReading> _readings = [];
     private string _processes = "";
+    private GaugeRange _range = new(null, null, "");
+    private DateTime _readAt;
+    private IReadOnlyList<BoostPeriod> _boostPeriods = [];
+
+    public double? Low => _range.Low;
+    public double? High => _range.High;
+    public string RangeText => _range.Text;
+    /// <summary>When the shown reading was taken (#534): the gauge marks every new one.</summary>
+    public DateTime ReadAt { get => _readAt; private set => Set(ref _readAt, value); }
 
     public string Key { get; } = key;
     public string Name { get; } = name;
@@ -101,19 +127,22 @@ public sealed class ResourceGauge(string key, string name, string brushKey) : Ob
 
     /// <summary>The time and value text of each <see cref="History"/> entry, in the same order (#479).</summary>
     public IReadOnlyList<SparkReading> HistoryReadings { get => _readings; private set => Set(ref _readings, value); }
+    public IReadOnlyList<BoostPeriod> BoostPeriods { get => _boostPeriods; internal set => Set(ref _boostPeriods, value); }
     public string Processes { get => _processes; private set { if (Set(ref _processes, value)) Raise(nameof(HasProcesses)); } }
     public bool HasProcesses => _processes.Length > 0;
-    public string AccessibleName => Loc.Format("usage.detail.performance.name", Name, Value + (Note.Length > 0 ? ", " + Note : ""));
+    public string AccessibleName => Loc.Format("usage.detail.performance.name", Name, Value + (Note.Length > 0 ? ", " + Note : "") + (RangeText.Length > 0 ? ". " + RangeText : ""));
 
     /// <summary>Takes a poll's reading (taken <paramref name="at"/>, now by default), appends it to the history and replaces the processes line.</summary>
-    public void Update(GaugeReading reading, string processes, DateTime? at = null)
+    public void Update(GaugeReading reading, string processes, DateTime? at = null, GaugeRange? range = null)
     {
         _reading = reading;
-        foreach (var n in new[] { nameof(Fraction), nameof(Value), nameof(Note), nameof(IsUnknown), nameof(AccessibleName) }) Raise(n);
+        if (range is not null) _range = range;
+        foreach (var n in new[] { nameof(Low), nameof(High), nameof(RangeText), nameof(Fraction), nameof(Value), nameof(Note), nameof(IsUnknown), nameof(AccessibleName) }) Raise(n);
         var skip = Math.Max(0, _history.Count + 1 - Sparkline.Capacity);
         // The readings first: the sparkline pairs them with the values when the values change.
         HistoryReadings = [.. _readings.Skip(skip), new SparkReading(at ?? DateTime.UtcNow, reading.Value)];
         History = [.. _history.Skip(skip), reading.Fraction];
+        ReadAt = at ?? DateTime.UtcNow;
         Processes = processes;
     }
 }

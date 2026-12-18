@@ -1,3 +1,4 @@
+using BoosterAI;
 using Xunit;
 
 /// <summary>
@@ -25,4 +26,34 @@ public sealed class LinuxFactAttribute : FactAttribute
 public sealed class LinuxTheoryAttribute : TheoryAttribute
 {
     public LinuxTheoryAttribute(string reason = LinuxOnly.Shell) => Skip = LinuxOnly.SkipReason(OperatingSystem.IsLinux(), reason);
+}
+
+/// <summary>
+/// Voice input is off on Intel Macs (PlatformSupport.Voice, #636): onnxruntime-node has no darwin-x64 binary, so there is
+/// no button, key, settings page or warmup. Tests of that UI and warmup are skipped there with this reason.
+/// </summary>
+internal static class VoicePlatform
+{
+    public const string Reason = "Not on an Intel Mac: voice input is off there because onnxruntime-node ships no darwin-x64 binary (#636). The other test runs cover it.";
+    public static string? SkipReason(bool supported) => supported ? null : Reason;
+}
+
+public sealed class VoiceFactAttribute : FactAttribute
+{
+    public VoiceFactAttribute() => Skip = VoicePlatform.SkipReason(PlatformSupport.Voice);
+}
+
+public sealed class VoiceTheoryAttribute : TheoryAttribute
+{
+    public VoiceTheoryAttribute() => Skip = VoicePlatform.SkipReason(PlatformSupport.Voice);
+}
+
+/// <summary>
+/// The embedded terminal sizes the CLI of hidden (headless) tabs, which macOS has since #635 when python3 can run the host.
+/// Without it macOS tabs run in visible Terminal windows, which own the size: tests of the CLI size it sends are skipped then.
+/// </summary>
+public sealed class EmbeddedTerminalFactAttribute : FactAttribute
+{
+    public const string Reason = "Not on this macOS: without a usable python3 tabs run in Terminal windows that own the CLI size (#618, #635). The Windows and Linux test runs cover it.";
+    public EmbeddedTerminalFactAttribute() => Skip = OperatingSystem.IsMacOS() && !BoosterAI.Launcher.CanRunHeadless() ? Reason : null;
 }

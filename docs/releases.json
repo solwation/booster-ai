@@ -1,6 +1,2207 @@
 {
   "releases": [
     {
+      "version": "0.118.1",
+      "date": "2026-12-18",
+      "previous": "0.118.0",
+      "summary": {
+        "sv": "AI-övervakningen följer sparat konto, intervall och flikar rätt, och fältnotisen förklarar Efter Starta.",
+        "en": "AI monitoring follows the saved account, interval and tabs right, and the tray notice explains After Start."
+      },
+      "features": [
+        {
+          "issue": 673,
+          "title": {
+            "sv": "AI-övervakning med borttaget konto",
+            "en": "AI monitoring with a removed account"
+          },
+          "howto": {
+            "sv": "Har du tagit bort kontot som assistenten använder stoppas övervakningen innan någon flik läses, och Inställningar → AI-assistans visar kontofelet. Välj ett annat konto där.",
+            "en": "If you removed the account the assistant uses, monitoring stops before any tab is read and Settings → AI assistance shows the account error. Pick another account there."
+          },
+          "docs": "DETAILS.md#ai-monitoring",
+          "topic": "ai-assistance"
+        },
+        {
+          "issue": 674,
+          "title": {
+            "sv": "Övervakningen följer det sparade intervallet",
+            "en": "Monitoring follows the saved interval"
+          },
+          "howto": {
+            "sv": "Övervakningen startar med intervallet du sparat i stället för tio minuter, och ändrar du övervakningen i en annan BoosterAI tar den här över av- eller påslag och intervall direkt.",
+            "en": "Monitoring starts at the interval you saved instead of ten minutes, and when another BoosterAI changes monitoring, this one takes over the switch and the interval at once."
+          },
+          "docs": "DETAILS.md#ai-monitoring",
+          "topic": "ai-assistance"
+        },
+        {
+          "issue": 675,
+          "title": {
+            "sv": "Markeringar bara på oförändrade flikar",
+            "en": "Flags only on unchanged tabs"
+          },
+          "howto": {
+            "sv": "En övervakningskörning tar några minuter. Har en flik startats om, avslutats eller stängts under tiden får den ingen markering eller notis från den körningen.",
+            "en": "A monitoring run takes a few minutes. A tab restarted, ended or closed meanwhile gets no flag or notification from that run."
+          },
+          "docs": "DETAILS.md#ai-monitoring",
+          "topic": "ai-assistance"
+        },
+        {
+          "issue": 677,
+          "title": {
+            "sv": "Fältnotisen och Stäng-knappen",
+            "en": "The tray notice and the close button"
+          },
+          "howto": {
+            "sv": "Döljer Efter Starta = Stäng fönstret i fältet förklarar notisen det i stället för att råda dig att ändra Stäng-knappen (X). Den gamla kryssrutan flyttas till Stäng-knappen utan att låsa plattformens standard.",
+            "en": "When After Start = Close hides the window in the tray, the notice explains that instead of advising the Close button (X). The old checkbox moves to Close button without locking in the platform default."
+          },
+          "docs": "DETAILS.md#watching-the-tabs"
+        }
+      ],
+      "changes": [
+        "Flag only tabs whose session and CLI are unchanged when a monitor run ends (#675)",
+        "Explain After Start in the tray notice when After Start's Close hid the window (#677)",
+        "Follow the saved monitoring interval at start and take over another instance's monitoring settings (#674)",
+        "Store no default when migrating MinimizeToTray to CloseButton (#676)",
+        "Stop AI monitoring when the saved assistant account was removed (#673)"
+      ]
+    },
+    {
+      "version": "0.118.0",
+      "date": "2026-12-18",
+      "previous": "0.117.0",
+      "summary": {
+        "sv": "AI-assistans och AI-övervakning, X-knappen kan minimera, 3 h resurshistorik och draghandtaget först.",
+        "en": "AI assistance and AI monitoring, X can minimize, 3 h resource history and the drag handle comes first."
+      },
+      "features": [
+        {
+          "issue": 666,
+          "title": {
+            "sv": "AI-övervakning av flikarna",
+            "en": "AI monitoring of the tabs"
+          },
+          "howto": {
+            "sv": "Slå på AI-övervakning under Inställningar → AI-assistans. En rad under fliklistan sammanfattar hur flikarna går, och en flik som behöver dig får en AI-markering och en avisering. Av som standard.",
+            "en": "Turn on AI monitoring under Settings → AI assistance. A line under the tab list sums up how the tabs are going, and a tab that needs you gets an AI marker and a notification. Off by default."
+          },
+          "docs": "DETAILS.md#ai-monitoring",
+          "topic": "ai-assistance",
+          "image": {
+            "sv": "releases/0.118.0/ai-monitoring-sv.png",
+            "en": "releases/0.118.0/ai-monitoring-en.png"
+          },
+          "topicTitle": {
+            "sv": "AI-assistans",
+            "en": "AI assistance"
+          }
+        },
+        {
+          "issue": 665,
+          "title": {
+            "sv": "AI-assistans med egen Agent, Modell och ansträngning",
+            "en": "AI assistance with its own Agent, Model and effort"
+          },
+          "howto": {
+            "sv": "Under Inställningar → AI-assistans väljer du en gång vilken Agent, vilket konto, vilken Modell och vilken ansträngning som hjälper BoosterAI, i samma popup som flikarna använder. Där slår du också på röstförbättring och AI-övervakning.",
+            "en": "Under Settings → AI assistance you choose once which Agent, account, Model and effort help BoosterAI, in the same picker the tabs use. Voice improvement and AI monitoring are switched on there."
+          },
+          "docs": "DETAILS.md#ai-assistance",
+          "topic": "ai-assistance",
+          "image": {
+            "sv": "releases/0.118.0/ai-assistance.png",
+            "en": "releases/0.118.0/ai-assistance.png"
+          }
+        },
+        {
+          "issue": 657,
+          "title": {
+            "sv": "X-knappen minimerar, gömmer eller avslutar",
+            "en": "The X button minimizes, hides or quits"
+          },
+          "howto": {
+            "sv": "Välj vad Stäng-knappen (X) gör under Inställningar → Allmänt: minimera till aktivitetsfältet (standard på Windows), göm i meddelandefältet eller avsluta.",
+            "en": "Choose what the close button (X) does under Settings → General: minimize to the taskbar (the default on Windows), hide in the system tray or quit."
+          },
+          "docs": "DETAILS.md#watching-the-tabs",
+          "image": {
+            "sv": "releases/0.118.0/close-button-sv.png",
+            "en": "releases/0.118.0/close-button-en.png"
+          }
+        },
+        {
+          "issue": 659,
+          "title": {
+            "sv": "Tre timmars resurshistorik som minns ditt val",
+            "en": "Three hours of resource history that remembers your choice"
+          },
+          "howto": {
+            "sv": "Resurshistoriken visar 1, 5, 15 eller 30 minuter, 1 timme eller 3 timmar. Det spann du väljer gäller alla flikar och finns kvar efter en omstart.",
+            "en": "The resource history shows 1, 5, 15 or 30 minutes, 1 hour or 3 hours. The span you choose applies to all tabs and stays after a restart."
+          },
+          "docs": "DETAILS.md#resource-history",
+          "image": {
+            "sv": "releases/0.118.0/resource-history-sv.png",
+            "en": "releases/0.118.0/resource-history-en.png"
+          }
+        },
+        {
+          "issue": 662,
+          "title": {
+            "sv": "Draghandtaget står först",
+            "en": "The drag handle comes first"
+          },
+          "howto": {
+            "sv": "I terminalvyn med flera rutor står draghandtaget längst till vänster i rutans huvud, före statusprickens prestandasnurra och fliknamnet.",
+            "en": "In the multi-pane terminal view, the drag handle sits at the far left of the pane header, before the status dot's performance arc and the tab name."
+          },
+          "docs": "DETAILS.md#terminal-view-in-boosterai",
+          "topic": "terminal-view",
+          "image": {
+            "sv": "releases/0.118.0/pane-handle.png",
+            "en": "releases/0.118.0/pane-handle.png"
+          }
+        },
+        {
+          "issue": 671,
+          "title": {
+            "sv": "Popupen behåller den markerade agenten",
+            "en": "The picker keeps the selected agent"
+          },
+          "howto": {
+            "sv": "När du väljer modell eller ansträngning i popupen för Agent och Modell ligger den markerade agenten och listans scrolläge kvar, även när en kvotavläsning kommer in.",
+            "en": "When you choose a model or effort in the Agent and Model picker, the selected agent and the list's scroll position stay put, even when a quota reading arrives."
+          },
+          "docs": "DETAILS.md#the-agent-list",
+          "topic": "agent-model-picker"
+        }
+      ],
+      "changes": [
+        "Name the effort level where the voice guide describes the assistant (#670)",
+        "Keep the picker's selected agent and scroll position when the list refreshes (#671)",
+        "Keep the orchestra check from overwriting HasOrkester in view-model tests (#669)",
+        "Add verification screenshots of the AI assistant's picker (#670)",
+        "Mention the effort level in the AI assistance intro (#670)",
+        "Describe the AI assistant's picker and effort level in the docs (#670)",
+        "Choose the AI assistant's Agent, Model and effort in the tabs' picker (#670)",
+        "Describe AI monitoring in the README and on the website (#672)",
+        "Report a download stall before giving up on it (#668)",
+        "Wait for expected mirror lines in the layout and fullscreen terminal tests (#667)",
+        "Switch monitoring off only after the assistant is asked in the cancel test (#666)",
+        "Verification screenshots of AI monitoring (#666)",
+        "Keep the AI marker's font size on the type scale (#666)",
+        "Describe AI monitoring in the docs (#666)",
+        "Test AI monitoring's schedule, context, answer parsing and off state (#666)",
+        "Summarize the open tabs with AI monitoring and flag what needs the user (#666)",
+        "Verification screenshots of the AI assistance settings tab (#665)",
+        "Keep the seven settings tab headers on one row in a narrow window (#665)",
+        "Describe AI assistance and the voice improvement switch in the docs (#665)",
+        "Style the voice tab's link to AI assistance as a link (#665)",
+        "Add the AI assistance settings tab and a shared assistant service (#665)",
+        "Cap KB-Whisper Base at four inference threads (#647)",
+        "Drive the pane dimming transitions on a test clock (#661)",
+        "Describe the longer resource history and the close button setting on the website (#663)",
+        "Put the pane drag handle left of the status dot (#662)",
+        "Offer 15 min, 1 h and 3 h in the resource history and keep three hours of readings (#659)",
+        "Keep the close button quitting by default on Linux and macOS (#657)",
+        "Give the close button picker a fixed width (#657)",
+        "Describe the close button modes and add their screenshots (#657)",
+        "Let the close button minimize to the taskbar, hide in the tray or exit (#657)",
+        "Remember the chosen chart spans for all tabs (#658)",
+        "Release only when no open work issue remains, whoever holds it (#660)",
+        "Speak of one agent when Restart all asks about one tab (#655)"
+      ]
+    },
+    {
+      "version": "0.117.0",
+      "date": "2026-12-18",
+      "previous": "0.116.0",
+      "summary": {
+        "sv": "Draghandtaget får flikens färg, Medium laddas inte om, rätt PATH på macOS och färdigljudet spelas en gång.",
+        "en": "Drag handle in the tab colour, Medium no longer reloads, right PATH on macOS, finished sound plays once."
+      },
+      "features": [
+        {
+          "issue": 649,
+          "title": {
+            "sv": "Draghandtaget får flikens färg",
+            "en": "The drag handle takes the tab colour"
+          },
+          "howto": {
+            "sv": "I terminalvyn med flera rutor har varje rutas draghandtag flikens färg som bakgrund i stället för ett separat färgstreck bredvid.",
+            "en": "In the multi-pane terminal view, each pane's drag handle has the tab colour as its background instead of a separate colour stripe beside it."
+          },
+          "docs": "DETAILS.md#terminal-view-in-boosterai",
+          "topic": "terminal-view",
+          "image": {
+            "sv": "releases/0.117.0/pane-grip.png",
+            "en": "releases/0.117.0/pane-grip.png"
+          }
+        },
+        {
+          "issue": 646,
+          "title": {
+            "sv": "Snabbare diktering med Medium",
+            "en": "Faster dictation with Medium"
+          },
+          "howto": {
+            "sv": "Släpper du inspelningstangenten medan KB-Whisper Medium förhandsvisar väntar appen in den i stället för att ladda om modellen, så texten kommer fortare.",
+            "en": "Release the recording key while KB-Whisper Medium shows a preview and the app waits for it instead of reloading the model, so the text arrives sooner."
+          },
+          "docs": "DETAILS.md#voice-prompts",
+          "topic": "voice-prompts"
+        },
+        {
+          "issue": 653,
+          "title": {
+            "sv": "Agenter hittas på macOS",
+            "en": "Agents are found on macOS"
+          },
+          "howto": {
+            "sv": "Startad från Dock eller Finder hämtar BoosterAI din inloggningsskals PATH, så agenter som bara finns där via ~/.zprofile eller ~/.zshrc hittas och startar i dolda flikar.",
+            "en": "Started from Dock or Finder, BoosterAI reads your login shell's PATH, so agents that only your ~/.zprofile or ~/.zshrc put on PATH are found and start in hidden tabs."
+          },
+          "docs": "DEVELOPMENT.md#macos-preview-unsigned"
+        }
+      ],
+      "changes": [
+        "Release summary for v0.117.0 and refreshed terminal layout screenshots",
+        "Note that the finished sound is not repeated within the duplicate window (#656)",
+        "Mark the idle notice time when only the finished sound plays (#654)",
+        "Count busy tabs and added projects with singular forms (#650)",
+        "Describe the macOS tests and preview packages in the project policy and AGENTS.md (#652)",
+        "Let KB-Whisper Medium wait for its cancelled preview instead of reloading (#646)",
+        "Describe macOS self-update and the macOS preview on the website (#651)",
+        "Verification screenshots of the coloured pane drag handle (#649)",
+        "Fill the pane drag handle with the tab colour instead of a stripe (#649)",
+        "Give hidden macOS tabs and shell checks the login shell's PATH (#653)",
+        "Wait for expected mirror sizes and releases in the zoom and terminal view tests (#648)"
+      ]
+    },
+    {
+      "version": "0.116.0",
+      "date": "2026-12-18",
+      "previous": "0.115.0",
+      "summary": {
+        "sv": "Inbäddad terminal, aviseringar och egen installationsflik för macOS, Ctrl+Alt+PgUp/PgDn i rutor och fäst fönster sparas.",
+        "en": "Embedded terminal, notifications and an install tab for macOS, Ctrl+Alt+PgUp/PgDn for panes and a remembered snapped window."
+      },
+      "features": [
+        {
+          "issue": 635,
+          "title": {
+            "sv": "Inbäddad terminal på macOS",
+            "en": "Embedded terminal on macOS"
+          },
+          "howto": {
+            "sv": "På macOS körs flikarna dolda i BoosterAI:s inbäddade terminal när python3 finns (Command Line Tools). Utan python3, eller med Öppna flikarna i Terminal-fönster, öppnas de i Terminal.",
+            "en": "On macOS, tabs run hidden in BoosterAI's embedded terminal when python3 is available (Command Line Tools). Without it, or with Open the tabs in Terminal windows, they open in Terminal."
+          },
+          "docs": "DEVELOPMENT.md#macos-preview-unsigned",
+          "image": {
+            "sv": "releases/0.116.0/macos.png",
+            "en": "releases/0.116.0/macos.png"
+          }
+        },
+        {
+          "issue": 637,
+          "title": {
+            "sv": "Aviseringar och ljud på macOS",
+            "en": "Notifications and sounds on macOS"
+          },
+          "howto": {
+            "sv": "Klar-aviseringar visas som macOS-banderoller utan att ta fokus, och ljudeffekterna spelas upp. Med terminal-notifier installerat tar ett klick fram BoosterAI.",
+            "en": "Done notifications show as macOS banners without taking focus, and sound effects play. With terminal-notifier installed, a click brings BoosterAI forward."
+          },
+          "docs": "DEVELOPMENT.md#macos-preview-unsigned",
+          "topic": "status-channel"
+        },
+        {
+          "issue": 638,
+          "title": {
+            "sv": "macOS-flik på webbplatsen",
+            "en": "macOS tab on the website"
+          },
+          "howto": {
+            "sv": "Webbplatsens installationsdel har en egen macOS-flik med nedladdning för Apple Silicon och Intel och en skärmbild från macOS.",
+            "en": "The website's install section has its own macOS tab with downloads for Apple Silicon and Intel and a screenshot from macOS."
+          },
+          "docs": "DETAILS.md#how-it-works-per-platform"
+        },
+        {
+          "issue": 644,
+          "title": {
+            "sv": "Ctrl+Alt+PgUp/PgDn byter vad rutan visar",
+            "en": "Ctrl+Alt+PgUp/PgDn changes what a pane shows"
+          },
+          "howto": {
+            "sv": "I terminalvyn byter Ctrl+Alt+PgDn och Ctrl+Alt+PgUp innehåll i den fokuserade rutan, även på Ubuntu där GNOME tar Ctrl+Alt+pilarna.",
+            "en": "In the terminal view, Ctrl+Alt+PgDn and Ctrl+Alt+PgUp change what the focused pane shows, also on Ubuntu where GNOME takes Ctrl+Alt+arrows."
+          },
+          "docs": "DETAILS.md#terminal-view-in-boosterai"
+        },
+        {
+          "issue": 643,
+          "title": {
+            "sv": "Fäst fönster sparas",
+            "en": "Snapped window is remembered"
+          },
+          "howto": {
+            "sv": "Fäster du BoosterAI mot en skärmkant eller ett hörn i Windows öppnas fönstret där igen efter omstart, och drar du loss det får det tillbaka sin tidigare storlek.",
+            "en": "Snap BoosterAI to a screen edge or corner on Windows and it opens there again after a restart; drag it loose and it returns to its earlier size."
+          },
+          "docs": "DETAILS.md#boosterai-window-size"
+        }
+      ],
+      "changes": [
+        "Add macOS to DETAILS.md's per-platform table (#645)",
+        "Restore the main window's Windows Snap state across restarts (#643)",
+        "Add Ctrl+Alt+PageUp/PageDown as a second key for changing what a pane shows (#644)",
+        "Make the cancelled-preview test wait for the worker to receive the job before cancelling (#642)",
+        "Read the live test host's start time in the libproc check (#635)",
+        "Load proc_pidinfo from libSystem on macOS (#635)",
+        "Describe the macOS embedded terminal in README, site and PlatformSupport (#635)",
+        "Check StopForegroundScript through bs_pstat (#635)",
+        "macOS: hidden tabs and the embedded terminal through the PTY host (#635)",
+        "macOS: notifications through osascript/terminal-notifier and sounds through afplay (#637)",
+        "Add a macOS install tab and a macOS CI screenshot to the site and README (#638)"
+      ]
+    },
+    {
+      "version": "0.115.0",
+      "date": "2026-12-18",
+      "previous": "0.114.2",
+      "summary": {
+        "sv": "Självuppdatering och röstinmatning på macOS, klart-ljud via statuskanalen och stopp för dolda animeringar.",
+        "en": "Self-update and voice input on macOS, finished sound on channel done and no hidden progress animations."
+      },
+      "features": [
+        {
+          "issue": 634,
+          "title": {
+            "sv": "Självuppdatering på macOS",
+            "en": "Self-update on macOS"
+          },
+          "howto": {
+            "sv": "På macOS laddar BoosterAI ner osx-zip-paketet från senaste releasen, rensar karantänflaggan, byter ut BoosterAI.app och startar om sig själv.",
+            "en": "On macOS, BoosterAI downloads the release osx zip, clears the quarantine flag, swaps BoosterAI.app and restarts itself."
+          },
+          "docs": "DETAILS.md#updates"
+        },
+        {
+          "issue": 636,
+          "title": {
+            "sv": "Röstinmatning på macOS (CoreAudio)",
+            "en": "Voice input on macOS (CoreAudio)"
+          },
+          "howto": {
+            "sv": "På Apple Silicon-Mac spelar röstinmatningen in mikrofonljud via CoreAudio och frågar om mikrofontillstånd direkt i appen.",
+            "en": "On Apple Silicon Macs, voice input records from the microphone through CoreAudio and requests microphone permission directly in the app."
+          },
+          "docs": "DETAILS.md#voice-prompts",
+          "topic": "voice-prompts"
+        },
+        {
+          "issue": 639,
+          "title": {
+            "sv": "Klart-ljud även via statuskanalen",
+            "en": "Finished sound on status-channel done"
+          },
+          "howto": {
+            "sv": "När en agent rapporterar klart via statuskanalen spelas nu samma klarsignal under Ljudeffekter som vid ledig-fallback, även om Aviseringar är avstängt.",
+            "en": "When an agent reports done through the status channel, the finished sound under Sound effects now plays just like the idle fallback, even with Notifications off."
+          },
+          "docs": "DETAILS.md#notification-when-a-tab-is-done-620",
+          "topic": "status-channel"
+        },
+        {
+          "issue": 640,
+          "title": {
+            "sv": "Stopp för dolda förloppsindikatorer och 60 fps-spinner",
+            "en": "Stop hidden progress bars and 60 fps spinner"
+          },
+          "howto": {
+            "sv": "Förloppsindikatorerna i systemuppdateringen och dolda vyer slutar animera när de inte syns, och röstfönstrets snurra följer samma lugna takt som övriga snurror.",
+            "en": "Progress bars in system updates and hidden views stop animating when out of sight, and the voice window spinner follows the same calm pace as other spinners."
+          },
+          "docs": "DETAILS.md#cpu-activity"
+        }
+      ],
+      "changes": [
+        "Record voice on Apple Silicon Macs through CoreAudio (#636)",
+        "Pass button element to copyCode on docs/index.html (#641)",
+        "Stop hidden progress bars and move voice spinner to AnimationPace (#640)",
+        "Self-update BoosterAI.app on macOS from the release's osx zip (#634)",
+        "Play finished sound on channel done and update idle notification tooltip (#639)"
+      ]
+    },
+    {
+      "version": "0.114.2",
+      "date": "2026-12-17",
+      "previous": "0.114.1",
+      "summary": {
+        "sv": "Stäng alla och statistiksidan ritar inte om i onödan, mörka temat markerar aktiv rad rätt och draghandtaget behåller fokus.",
+        "en": "Close all and statistics no longer redraw needlessly, the dark theme marks the active row right and the drag handle keeps focus."
+      },
+      "features": [
+        {
+          "issue": 630,
+          "title": {
+            "sv": "Ännu färre onödiga omritningar",
+            "en": "Even fewer needless redraws"
+          },
+          "howto": {
+            "sv": "Snurran i Stäng alla går i samma lugna takt som statusprickarna, bara för rader som sparar eller stänger och aldrig med reducerad rörelse. Statistikens laddningsindikator animerar bara medan sidan visas.",
+            "en": "The Close all spinner turns at the same calm pace as the status dots, only for rows that save or close and never with reduced motion. The statistics loading bar animates only while the page shows."
+          },
+          "docs": "DETAILS.md#cpu-activity"
+        },
+        {
+          "issue": 631,
+          "title": {
+            "sv": "Aktiv rad och draghandtag i mörkt tema",
+            "en": "Active row and drag handle in the dark theme"
+          },
+          "howto": {
+            "sv": "I mörkt tema blir den aktiva raden tydligare när du hovrar, inte svagare. Klickar du på en rutas draghandtag behåller det fokus, så Alt+Vänster och Alt+Höger flyttar rutan.",
+            "en": "In the dark theme the active row gets clearer when you hover, not fainter. Clicking a pane's drag handle keeps focus on it, so Alt+Left and Alt+Right move the pane."
+          },
+          "docs": "DETAILS.md#terminal-view-in-boosterai",
+          "topic": "terminal-view"
+        }
+      ],
+      "changes": [
+        "Arm the shell's exit before the flood and check CloseAll's kill directly (#633)",
+        "Wait for the idle shell and take the best render round in two load-sensitive tests (#626)",
+        "Restore the dark active-row tint and keep focus on the pane drag handle (#631)",
+        "Stop the Close all spinner and hidden statistics bar from animating unseen (#630)"
+      ]
+    },
+    {
+      "version": "0.114.1",
+      "date": "2026-12-17",
+      "previous": "0.114.0",
+      "summary": {
+        "sv": "Lägre CPU-last när fönstret är synligt, bättre långa dikteringar i pauser samt rättelser i notiser och livebyte.",
+        "en": "Lower idle CPU usage when visible, pause-split long dictations, and fixes for done notices and live switching."
+      },
+      "features": [
+        {
+          "issue": 623,
+          "title": {
+            "sv": "Lägre CPU-belastning när fönstret är synligt",
+            "en": "Lower CPU usage while the window is visible"
+          },
+          "howto": {
+            "sv": "Dolda förloppsindikatorer och animerade dekorationer ritar inte längre om fönstret i 60 fps i vila, och snurrande statusbågar delar en lugnare bildtakt. Även röstberedningens indikatorer står stilla när de är dolda (#625).",
+            "en": "Hidden progress bars and animated decorations no longer redraw the window at 60 fps while idle, and spinning status arcs share a calmer frame rate. Voice preparation bars also stay still while hidden (#625)."
+          },
+          "docs": "DETAILS.md#cpu-activity"
+        },
+        {
+          "issue": 621,
+          "title": {
+            "sv": "Bättre långa dikteringar delade i pauser",
+            "en": "Better long dictations split in pauses"
+          },
+          "howto": {
+            "sv": "Dikteringar över 28 sekunder delas nu i talpauser i stället för fasta block, med tystnads- och konfidensskydd per segment och högre tokenutrymme (#629) för färre ordfel i långa svenska inspelningar.",
+            "en": "Dictations over 28 seconds are now split in speech pauses instead of fixed-stride chunks, with per-segment silence and confidence guards and extra token headroom (#629) for fewer word errors in long Swedish recordings."
+          },
+          "docs": "DETAILS.md#voice-prompts",
+          "topic": "voice-prompts"
+        }
+      ],
+      "changes": [
+        "Fix release-page docs anchors, English #620 image and docs drift (#632)",
+        "Check terminal view target on Windows in done-click test (#627)",
+        "Notify UI on LaunchedAs update and guard live switch against open questions (#628)",
+        "Fix done notification setting, suppression window, and click target (#627)",
+        "Guard each voice segment for silence, confidence and token headroom (#629)",
+        "Keep the voice preparation bars still while hidden (#625)",
+        "Describe the shared animation pace of the working arc (#623)",
+        "Stop hidden progress bars and 60 fps decorations from redrawing the window (#623)",
+        "Freeze the voice sample's countdown progress (#624)",
+        "Document the long-dictation measurement (#621)",
+        "Split long dictations in pauses instead of fixed-stride chunks (#621)"
+      ]
+    },
+    {
+      "version": "0.114.0",
+      "date": "2026-12-17",
+      "previous": "0.113.2",
+      "summary": {
+        "sv": "Byt modell utan omstart, dra rutor mellan platser, notis när en flik är klar, snabbare Small och en första macOS-förhandsversion.",
+        "en": "Switch models without a restart, drag panes to new places, done notices, faster Small and a first macOS preview."
+      },
+      "features": [
+        {
+          "issue": 615,
+          "title": {
+            "sv": "Byt Modell och ansträngningsnivå utan omstart",
+            "en": "Switch Model and effort without a restart"
+          },
+          "howto": {
+            "sv": "Välj en annan Modell eller ansträngningsnivå för en ledig claude- eller codex-flik. BoosterAI skickar /model eller /effort och samtalet fortsätter. Standard gäller nu varje flik för sig, och valet sparas till nästa start.",
+            "en": "Pick another Model or effort for an idle claude or codex tab. BoosterAI sends /model or /effort and the conversation continues. Standard now belongs to each tab, and the choice is kept for the next start."
+          },
+          "docs": "DETAILS.md#the-agent-list",
+          "topic": "agent-model-picker"
+        },
+        {
+          "issue": 614,
+          "title": {
+            "sv": "Byt Agent medan fliken startar",
+            "en": "Change the Agent while the tab starts"
+          },
+          "howto": {
+            "sv": "Väljaren fungerar även under uppstart. Valet sparas och du väljer Senare eller Starta om nu; en omstart väntar tills uppstarten är klar. Starta om när den är ledig finns inte längre (#619).",
+            "en": "The picker works during startup too. The choice is saved and you pick Later or Restart now; a restart waits until startup is done. Restart when idle is gone (#619)."
+          },
+          "docs": "DETAILS.md#the-agent-list",
+          "topic": "agent-model-picker",
+          "image": {
+            "sv": "releases/0.114.0/agent-starting-sv.png",
+            "en": "releases/0.114.0/agent-starting-en.png"
+          }
+        },
+        {
+          "issue": 616,
+          "title": {
+            "sv": "Dra rutor till en ny plats",
+            "en": "Drag panes to a new place"
+          },
+          "howto": {
+            "sv": "Dra i handtaget i en rutas huvud och släpp på en annan ruta så byter de plats. Flikarna fortsätter köra. Med tangentbordet: ⋮ → Flytta till.",
+            "en": "Drag the handle in a pane's header onto another pane to swap them. The tabs keep running. With the keyboard: ⋮ → Move to."
+          },
+          "docs": "DETAILS.md#terminal-view-in-boosterai",
+          "topic": "terminal-view",
+          "image": {
+            "sv": "releases/0.114.0/pane-drag-sv.png",
+            "en": "releases/0.114.0/pane-drag-en.png"
+          }
+        },
+        {
+          "issue": 620,
+          "title": {
+            "sv": "Notis när en flik är klar",
+            "en": "A notice when a tab is done"
+          },
+          "howto": {
+            "sv": "När en flik har arbetat och blivit ledig visas \"Atlas är klar\". Klicka på notisen för att öppna fliken. Stäng av under Inställningar → Allmänt.",
+            "en": "When a tab has worked and gone idle, \"Atlas is done\" appears. Click the notice to open the tab. Turn it off in Settings → General."
+          },
+          "docs": "DETAILS.md#notification-when-a-tab-is-done-620",
+          "topic": "status-channel",
+          "image": {
+            "sv": "releases/0.114.0/settings-idle-notify-sv.png",
+            "en": "releases/0.114.0/settings-idle-notify-en.png"
+          }
+        },
+        {
+          "issue": 613,
+          "title": {
+            "sv": "Snabbare diktering med Small",
+            "en": "Faster dictation with Small"
+          },
+          "howto": {
+            "sv": "KB-Whisper Small använder fler processorkärnor och avbryter förhandsvisningen när du släpper tangenten, så texten är klar snabbare.",
+            "en": "KB-Whisper Small uses more processor cores and stops the preview when you release the key, so the text is ready sooner."
+          },
+          "docs": "DETAILS.md#voice-prompts",
+          "topic": "voice-prompts"
+        },
+        {
+          "issue": 618,
+          "title": {
+            "sv": "macOS-förhandsversion (osignerad)",
+            "en": "macOS preview (unsigned)"
+          },
+          "howto": {
+            "sv": "Ladda ned BoosterAI-…-osx-arm64.zip (Apple Silicon) eller -osx-x64.zip, packa upp och öppna med Ctrl-klick → Öppna. Flikar öppnas i Terminal; WSL och röst finns inte på macOS än.",
+            "en": "Download BoosterAI-…-osx-arm64.zip (Apple Silicon) or -osx-x64.zip, unzip and open with Control-click → Open. Tabs open in Terminal; WSL and voice are not on macOS yet."
+          },
+          "docs": "DEVELOPMENT.md#macos-preview-unsigned",
+          "image": {
+            "sv": "releases/0.114.0/main-macos.png",
+            "en": "releases/0.114.0/main-macos.png"
+          }
+        }
+      ],
+      "changes": [
+        "Add v0.114.0 release notes and screenshots",
+        "Record the Windows Terminal command check for #615",
+        "Bound the status-dot spin test by turning and ratio on slow runners (#618)",
+        "Update restart question screenshots after #619",
+        "Remove the Restart when idle option from the restart questions (#619)",
+        "Make the remaining macOS CI tests platform-correct (#618)",
+        "Pin claude's Standard Modell and effort per tab (#615)",
+        "Switch Modell or effort in a running tab without a restart (#615)",
+        "Add #620 screenshot for the next release",
+        "Open the tab on a click on the done notification (#620)",
+        "Notify when a tab is done: working to idle fallback beside the channel done (#620)",
+        "Fit the macOS single-instance socket and skip voice UI tests on macOS (#618)",
+        "Make KB-Whisper Small faster from key release to text (#613)",
+        "Package an unsigned macOS preview and keep the app safe on macOS (#618)",
+        "Add #616 screenshots for the next release",
+        "Drag and swap panes in multi-pane terminal layouts (#616)",
+        "Wait for the shell to exit before killing it on a clean tab close (#617)",
+        "Add #614 screenshots for the next release",
+        "Keep the Agent and Model picker usable while a tab starts (#614)"
+      ]
+    },
+    {
+      "version": "0.113.2",
+      "date": "2026-12-17",
+      "previous": "0.113.1",
+      "summary": {
+        "sv": "Färre frysningar: WSL-anrop flyttas bort från fönstrets tråd, och en ny logg visar var appen hänger sig.",
+        "en": "Fewer freezes: WSL reads move off the window's thread, and a new log shows where the app hangs."
+      },
+      "features": [
+        {
+          "issue": 612,
+          "title": {
+            "sv": "Färre frysningar och en logg över dem",
+            "en": "Fewer freezes, and a log of them"
+          },
+          "howto": {
+            "sv": "BoosterAI läser inte längre Linux-processlistan från fönstrets tråd när en köad Rensa eller Komprimera skickas. Fryser appen ändå skrivs det i ui-responsiveness.log bredvid config.json. Bifoga filen när du rapporterar en frysning.",
+            "en": "BoosterAI no longer reads the Linux process list on the window's thread when a queued Clear or Compact is sent. If the app still freezes, it is written to ui-responsiveness.log next to config.json. Attach the file when you report a freeze."
+          },
+          "docs": "DETAILS.md#responsiveness-log"
+        }
+      ],
+      "changes": [
+        "Add v0.113.2 release notes",
+        "Add a UI-thread watchdog and take WSL and file reads off the UI ticks (#612)"
+      ]
+    },
+    {
+      "version": "0.113.1",
+      "date": "2026-12-17",
+      "previous": "0.113.0",
+      "summary": {
+        "sv": "Automatisk sändning i röstfönstret stoppas inte längre tyst, och installerad Base fortsätter fungera efter uppdateringen.",
+        "en": "Voice auto-send no longer stops silently, and an installed Base speech model keeps working after the update."
+      },
+      "features": [
+        {
+          "issue": 610,
+          "title": {
+            "sv": "Automatisk sändning som inte tystnar",
+            "en": "Automatic sending that never stops silently"
+          },
+          "howto": {
+            "sv": "Röstfönstret skickar automatiskt även om du byter fönster medan AI förbättrar texten. Stoppas sändningen ändå, av en tangent, ett klick eller en ändring, står det i sidfoten varför.",
+            "en": "The voice window sends automatically even if you switch windows while AI refines the text. If sending stops anyway, after a key, a click or an edit, the footer says why."
+          },
+          "docs": "DETAILS.md#voice-prompts",
+          "topic": "voice-prompts",
+          "image": {
+            "sv": "releases/0.113.1/voice-stopped-sv.png",
+            "en": "releases/0.113.1/voice-stopped-en.png"
+          }
+        },
+        {
+          "issue": 611,
+          "title": {
+            "sv": "Installerad Base fortsätter fungera",
+            "en": "Installed Base keeps working"
+          },
+          "howto": {
+            "sv": "Har du bara Base installerad används den tills du själv väljer en annan talmodell under Inställningar → Röst. Saknas vald modell erbjuder röstfönstret att fortsätta med Base.",
+            "en": "If only Base is installed, it is used until you choose another speech model in Settings → Voice. If the chosen model is missing, the voice window offers to continue with Base."
+          },
+          "docs": "DETAILS.md#voice-prompts",
+          "topic": "voice-prompts",
+          "image": {
+            "sv": "releases/0.113.1/voice-model-base-sv.png",
+            "en": "releases/0.113.1/voice-model-base-en.png"
+          }
+        }
+      ],
+      "changes": [
+        "Add v0.113.1 release notes and screenshots",
+        "Store speech-model explicitness separately so v0.113.0's stored small is not a choice (#611)",
+        "Keep installed Base for legacy installs until a speech model is chosen (#611)",
+        "Keep automatic sending after focus loss and say why it stopped (#610)"
+      ]
+    },
+    {
+      "version": "0.113.0",
+      "date": "2026-12-17",
+      "previous": "0.112.1",
+      "summary": {
+        "sv": "Välj svensk talmodell (KB-Whisper Small standard), Tvångsstäng vid X, /orkester vid kontextbyte och jämn mikrofonknapp.",
+        "en": "Choose Swedish speech model (KB-Whisper Small default), Force close from X, /orkester on handover and aligned mic button."
+      },
+      "features": [
+        {
+          "issue": 605,
+          "title": {
+            "sv": "Välj svensk talmodell (KB-Whisper Small som standard)",
+            "en": "Choose Swedish speech model (KB-Whisper Small default)"
+          },
+          "howto": {
+            "sv": "Öppna Inställningar → Röst och välj mellan Base (~186 MB), Small (~411 MB, standard) och Medium (~990 MB). Se vilka modeller som redan finns lokalt, godkänn nya nedladdningar uttryckligen eller fortsätt med installerad Base.",
+            "en": "Open Settings → Voice to choose between Base (~186 MB), Small (~411 MB, default) and Medium (~990 MB). See which models are already cached locally, explicitly approve new downloads or continue with an installed Base model."
+          },
+          "docs": "DETAILS.md#voice-prompts",
+          "topic": "voice-preparation",
+          "image": {
+            "sv": "releases/0.113.0/voice-model-sv.png",
+            "en": "releases/0.113.0/voice-model-en.png"
+          }
+        },
+        {
+          "issue": 607,
+          "title": {
+            "sv": "Spara och avsluta med X, eller Tvångsstäng direkt",
+            "en": "Save and quit from X, or Force close directly"
+          },
+          "howto": {
+            "sv": "När du stänger huvudfönstret med X och har aktiva flikar visar dialogen tydligt att Spara och avsluta kör sparflödet från Stäng alla, med Tvångsstäng som tydligt avskilt och icke-förvalt snabbval när du inte vill vänta.",
+            "en": "When closing the main window with X while tabs are active, the dialog makes clear that Save and quit runs the Close all save flow, with Force close as a visibly separated, non-default quick option when you do not want to wait."
+          },
+          "docs": "DETAILS.md#watching-the-tabs",
+          "image": {
+            "sv": "releases/0.113.0/exit-force-sv.png",
+            "en": "releases/0.113.0/exit-force-en.png"
+          }
+        },
+        {
+          "issue": 609,
+          "title": {
+            "sv": "/orkester följer med även vid kontextöverlämning",
+            "en": "/orkester carries over with context handovers"
+          },
+          "howto": {
+            "sv": "När en flik har /orkester aktiverat skickas orkesterkommandot nu med även efter agentbyte med kontextöverlämning och efter återstart med sparad kontext, utan att du behöver skriva /orkester manuellt.",
+            "en": "When a tab has /orkester enabled, the orchestra start command is now included automatically after agent switches with context handover and after restarts with saved context, without manual input."
+          },
+          "docs": "DETAILS.md#quota-lifecycle"
+        }
+      ],
+      "changes": [
+        "Avoid spawning real WSL control in forced-close unit test (#607)",
+        "Refresh website and verification screenshots for #605–#607",
+        "Clarify save-and-exit flow and add explicit Force close quick option (#607)",
+        "Match microphone button height and padding to header neighbours (#606)",
+        "Let users choose Swedish KB-Whisper Base, Small or Medium with Small as default (#605)",
+        "Include /orkester in context handover and saved-context prompts (#609)"
+      ]
+    },
+    {
+      "version": "0.112.1",
+      "date": "2026-12-17",
+      "previous": "0.112.0",
+      "summary": {
+        "sv": "Kontrollen av Linux-paketen i WSL ger inte längre falsklarm vid uppstart; den försöker igen och visar orsaken.",
+        "en": "The WSL Linux package check no longer raises false alarms at startup; it retries and shows the reason."
+      },
+      "features": [
+        {
+          "issue": 608,
+          "title": {
+            "sv": "Färre falsklarm från kontrollen av Linux-paket",
+            "en": "Fewer false alarms from the Linux package check"
+          },
+          "howto": {
+            "sv": "Startar WSL samtidigt som BoosterAI försöker appen igen innan något fel visas. Kvarstår felet visas orsaken under meddelandet, även efter omstart, och kontrollen görs om efter en halvtimme.",
+            "en": "When WSL is still starting with BoosterAI, the app retries before showing an error. If the error remains, its reason appears below the message, also after a restart, and the check runs again after half an hour."
+          },
+          "docs": "DETAILS.md#linux-packages-in-the-selected-wsl-distribution",
+          "topic": "wsl-maintenance",
+          "image": {
+            "sv": "releases/0.112.1/apt-check-sv.png",
+            "en": "releases/0.112.1/apt-check-en.png"
+          }
+        }
+      ],
+      "changes": [
+        "Document the apt check retry (#608)",
+        "Retry the apt check across a cold WSL start and keep its details (#608)"
+      ]
+    },
+    {
+      "version": "0.112.0",
+      "date": "2026-12-16",
+      "previous": "0.111.0",
+      "summary": {
+        "sv": "Se nya statusrader och svarskvittenser högst upp i CLI-vyn samt inspelningstangenten på mikrofonknappen.",
+        "en": "See status updates and read receipts at the top of the CLI view and your recording key on the microphone."
+      },
+      "features": [
+        {
+          "issue": 602,
+          "title": {
+            "sv": "Se inspelningstangenten på mikrofonknappen",
+            "en": "See the recording key on the microphone button"
+          },
+          "howto": {
+            "sv": "Håll nere tangenten som visas bredvid mikrofonen uppe till höger på startsidan eller i CLI-vyn. Släpp för att avsluta inspelningen. F8 är förvalt. Du kan byta tangent under Inställningar → Röst.",
+            "en": "Hold the key shown next to the microphone at the top right of the main page or CLI view. Release it to finish recording. The default is F8. Change it in Settings → Voice."
+          },
+          "docs": "DETAILS.md#voice-prompts",
+          "topic": "voice-prompts",
+          "image": {
+            "sv": "releases/0.112.0/mic-sv.png",
+            "en": "releases/0.112.0/mic-en.png"
+          }
+        },
+        {
+          "issue": 604,
+          "title": {
+            "sv": "Följ agentens arbete högst upp i CLI-vyn",
+            "en": "Follow progress at the top of the CLI view"
+          },
+          "howto": {
+            "sv": "När en synlig flik får en ny status visas flikens namn och status kort högst upp med samma skimmer som genvägstipsen. Statusraden finns kvar i respektive ruta.",
+            "en": "When a visible tab reports a new status, its name and status appear briefly at the top with the same shimmer as a shortcut hint. Each pane keeps its own status."
+          },
+          "docs": "DETAILS.md#tab-status-channel",
+          "topic": "status-channel",
+          "image": {
+            "sv": "releases/0.112.0/status-sv.png",
+            "en": "releases/0.112.0/status-en.png"
+          }
+        },
+        {
+          "issue": 604,
+          "title": {
+            "sv": "Se när CLI-verktyget har läst ditt svar",
+            "en": "See when the CLI tool reads your answer"
+          },
+          "howto": {
+            "sv": "När du svarar på en fråga skimrar kvittensen högst upp. En grön bock visar att CLI-verktyget har läst svaret. Nya statusmeddelanden får vänta tills kvittensen försvinner.",
+            "en": "After you answer a question, a receipt shimmers at the top. A green check mark means the CLI tool has read your answer. New status messages wait until the receipt disappears."
+          },
+          "docs": "DETAILS.md#tab-status-channel",
+          "topic": "answer-receipts",
+          "image": {
+            "sv": "releases/0.112.0/receipt-sv.png",
+            "en": "releases/0.112.0/receipt-en.png"
+          }
+        }
+      ],
+      "changes": [
+        "Show agent updates and answer receipts in the CLI gallery (#604)",
+        "Show new pane statuses and shimmering answer receipts above the terminal controls (#604)",
+        "Show the configured recording key beside both microphone icons (#602)",
+        "Confirm a missing WSL distribution before offering installation (#601)"
+      ]
+    },
+    {
+      "version": "0.111.0",
+      "date": "2026-12-16",
+      "previous": "0.110.0",
+      "summary": {
+        "sv": "Läs långa frågor i ett större, centrerat fönster och se när CLI-verktyget har läst ditt svar.",
+        "en": "Read long questions in a larger, centered panel and see when the CLI tool has read your reply."
+      },
+      "features": [
+        {
+          "issue": 597,
+          "title": {
+            "sv": "Läs hela frågan och jämför alternativen",
+            "en": "Read the full question and compare options"
+          },
+          "howto": {
+            "sv": "Klicka på frågan i terminalrutans rubrik. Frågan öppnas mitt i CLI-vyn med plats för stycken, punktlistor och kod. Långa svarsalternativ radbryts. Skriv ett eget svar med Skift+Enter för ny rad och Enter för att skicka.",
+            "en": "Click the question in a pane header. The panel opens in the center of the terminal view with room for paragraphs, lists and code. Long choices wrap. When writing a reply, use Shift+Enter for a new line and Enter to send."
+          },
+          "docs": "DETAILS.md#tab-status-channel",
+          "topic": "status-channel",
+          "image": {
+            "sv": "releases/0.111.0/questions-sv.png",
+            "en": "releases/0.111.0/questions-en.png"
+          }
+        },
+        {
+          "issue": 599,
+          "title": {
+            "sv": "Se när CLI-verktyget har läst ditt svar",
+            "en": "See when the CLI tool has read your reply"
+          },
+          "howto": {
+            "sv": "Starta en ny session efter uppdateringen. När du svarar stängs frågan och en kvittens visas högst upp. Där ser du också om läskvittensen uteblir. Agenten uppmanas att direkt bekräfta ditt svar i terminalen.",
+            "en": "Start a new session after updating. When you reply, the panel closes and a notice at the top shows whether the CLI tool has read your answer or the receipt is missing. The agent is also asked to acknowledge your answer in the terminal right away."
+          },
+          "docs": "DETAILS.md#tab-status-channel",
+          "topic": "answer-receipts",
+          "image": {
+            "sv": "releases/0.111.0/receipts-sv.png",
+            "en": "releases/0.111.0/receipts-en.png"
+          }
+        }
+      ],
+      "changes": [
+        "Show formatted agent questions and read receipts in the preview gallery and release images (#597–599)",
+        "Document the centered question panel and scope of read receipts (#597, #599)",
+        "Center CLI questions across terminal panes and wrap long answers (#597)",
+        "Check the terminal byte cap per pane and the time budget across panes (#600)",
+        "Show a nonblocking receipt when the CLI tool reads an answer (#599)",
+        "Use the shared emphasis weight for question text (#598)",
+        "Support opt-in formatted questions, multiline choices and reply guidance (#598, #599)"
+      ]
+    },
+    {
+      "version": "0.110.0",
+      "date": "2026-12-16",
+      "previous": "0.109.0",
+      "summary": {
+        "sv": "Välj ansträngningsnivå (effort) i agent- och modellväljaren, plus UTF-8-fix och stabil skicka-nedräkning för röst.",
+        "en": "Pick reasoning effort in the agent and model picker, plus UTF-8 and countdown fixes for voice input."
+      },
+      "features": [
+        {
+          "issue": 594,
+          "title": {
+            "sv": "Välj ansträngningsnivå (effort) per flik",
+            "en": "Pick effort level per tab"
+          },
+          "howto": {
+            "sv": "Öppna agent- och modellväljaren för en flik och välj Standard, low, medium, high, xhigh eller max (samt none för agy). Valet sparas per agent och konto, visas bredvid modellen och skickas som CLI-flagga vid start.",
+            "en": "Open the agent and model picker for a tab and choose Standard, low, medium, high, xhigh or max (plus none for agy). The choice is remembered per agent and account, shown beside the model and passed as a CLI flag on launch."
+          },
+          "docs": "DETAILS.md#the-agent-list",
+          "topic": "agent-model-picker",
+          "image": {
+            "sv": "releases/0.110.0/effort-picker-sv.png",
+            "en": "releases/0.110.0/effort-picker-en.png"
+          }
+        }
+      ],
+      "changes": [
+        "Keep voice send countdown across repeated recordings (#596)",
+        "Update GitHub Pages, screenshots and intro video with latest features (#595)",
+        "Use UTF-8 pipes for voice transcription and prompt rewrite (#593)",
+        "Add effort level selection to agent and model picker (#594)"
+      ]
+    },
+    {
+      "version": "0.109.0",
+      "date": "2026-12-15",
+      "previous": "0.108.0",
+      "summary": {
+        "sv": "Nytt röstfönster med mikrofonknapp, tid, Original/AI-växel och kvitton – och menyer som följer zoomen.",
+        "en": "A redesigned voice window with a mic button, timer, Original/AI toggle and receipts – and menus that follow zoom."
+      },
+      "features": [
+        {
+          "issue": 589,
+          "title": {
+            "sv": "Omgjort röstfönster",
+            "en": "Redesigned voice window"
+          },
+          "howto": {
+            "sv": "Tryck på mikrofonen eller håll ned taltangenten. Röstytan visar läge, nivå och tid (högst 2:00), textkortet har växeln Original | AI och Förbättra-knappen, och Skicka fylls under nedräkningen. Efter skick visas \"Skickat till …\".",
+            "en": "Click the microphone or hold your push-to-talk key. The voice area shows the state, level and time (2:00 at most), the text card has the Original | AI toggle and Refine, and Send fills during the countdown. After sending you see \"Sent to …\"."
+          },
+          "docs": "DETAILS.md#voice-prompts",
+          "topic": "voice-prompts",
+          "image": {
+            "sv": "releases/0.109.0/voice-redesign-sv.png",
+            "en": "releases/0.109.0/voice-redesign-en.png"
+          }
+        },
+        {
+          "issue": 588,
+          "title": {
+            "sv": "Menyer och popupar följer zoomen",
+            "en": "Menus and popups follow the zoom"
+          },
+          "howto": {
+            "sv": "Zooma med Ctrl + / − eller zoomkontrollen: menyer som ⋮-menyn, flyouts, tooltips och statuspopupen får samma storlek som resten av fönstret. Ctrl + / − / 0 fungerar även när en meny är öppen.",
+            "en": "Zoom with Ctrl + / − or the zoom control: menus such as the ⋮ menu, flyouts, tooltips and the status popup now match the rest of the window. Ctrl + / − / 0 also works while a menu is open."
+          },
+          "docs": "DETAILS.md#window-zoom",
+          "topic": "window-zoom",
+          "image": {
+            "sv": "releases/0.109.0/menu-zoom.png",
+            "en": "releases/0.109.0/menu-zoom.png"
+          }
+        }
+      ],
+      "changes": [
+        "Give the voice window a calm footer with key hints, a filling send countdown and a sent receipt (#592)",
+        "Make the voice window's text a card with a toolbar, an Original | AI toggle and clear AI feedback (#591)",
+        "Give the voice window a voice area with a microphone button, status, time and compact recipient (#590)",
+        "Let menus and popups follow the window zoom (#588)"
+      ]
+    },
+    {
+      "version": "0.108.0",
+      "date": "2026-12-15",
+      "previous": "0.107.1",
+      "summary": {
+        "sv": "Agentuppdateringen visar hur länge den pågått och avbryts säkert om den hänger; fixar i röstfönstret.",
+        "en": "The agent update shows how long it has run and is safely stopped if it hangs; voice popup fixes."
+      },
+      "features": [
+        {
+          "issue": 586,
+          "title": {
+            "sv": "Agentuppdatering visar tid och tidsgräns",
+            "en": "Agent update shows its time and limit"
+          },
+          "howto": {
+            "sv": "När en flik uppdaterar sin agent innan den startar visar laddningsskärmen hur länge det pågått och den längsta väntan, till exempel \"Uppdaterar agenten … 1:07 – högst 7 min\". En uppdatering som hänger avbryts och den installerade versionen startar.",
+            "en": "When a tab updates its agent before starting, the loading screen shows how long it has taken and the longest wait, such as \"Updating agent … 1:07 – at most 7 min\". An update that hangs is stopped and the installed version starts."
+          },
+          "docs": "DETAILS.md#ai-cli-updates",
+          "topic": "tab-splash",
+          "image": {
+            "sv": "releases/0.108.0/agent-update-sv.png",
+            "en": "releases/0.108.0/agent-update-en.png"
+          }
+        }
+      ],
+      "changes": [
+        "Document the agent update's elapsed-time splash and kill grace (#586)",
+        "Take tabN.term in tests tolerating Windows sharing violations (#587)",
+        "Show how long a tab's agent update has run and bound a hung one (#586)",
+        "Clear the pending countdown resume at Restore and notify on early rewrite errors (#585)",
+        "Serialize VoicePromptViewModel.DisposeAsync with in-flight StartAsync/EndRunAsync (#583)",
+        "Drive Linux embedded terminal size ownership from per-tab headless state (#582)",
+        "Preserve spoken corrections on malformed dialogue replies (#581)",
+        "Apply TerminalHider when ShowWsl is taken over on save (#584)"
+      ]
+    },
+    {
+      "version": "0.107.1",
+      "date": "2026-12-15",
+      "previous": "0.107.0",
+      "summary": {
+        "sv": "Tydligt kvotfel vid röstkorrigering, animerad introduktionsfilm på webben och renare CI utan varningar.",
+        "en": "Clear quota errors in voice correction, an animated landing-page intro video and warning-free CI builds."
+      },
+      "features": [
+        {
+          "issue": 580,
+          "title": {
+            "sv": "Tydligt kvotfel vid röstkorrigering",
+            "en": "Clear quota errors during voice correction"
+          },
+          "howto": {
+            "sv": "När kontot som valts för AI-rättning av röstinmatning når sin kvot- eller rate-limit-gräns visar röstfönstret nu ett tydligt kvotfel med tips om att byta konto eller stänga av automatisk förbättring.",
+            "en": "When the account selected for voice AI refinement hits its quota or rate limit, the voice popup now shows a clear quota error suggesting another account or disabling automatic refinement."
+          },
+          "docs": "DETAILS.md#voice-prompts",
+          "topic": "voice-prompts"
+        },
+        {
+          "issue": 578,
+          "title": {
+            "sv": "Animerad introduktionsfilm med muspekare och interaktion",
+            "en": "Animated intro video with pointer motion and real interactions"
+          },
+          "howto": {
+            "sv": "Besök startsidan på GitHub Pages för att se den nya 37-sekundersfilmen (30 fps) som visar muspekare, klick, Agent- och modellval, 4-panelslayout, röstinmatning och interaktiva grafer.",
+            "en": "Visit the GitHub Pages landing page to watch the new 37-second, 30 fps tour showing cursor movement, clicks, Agent and Model selection, 4-pane layouts, voice input and interactive chart hover."
+          },
+          "docs": "DEVELOPMENT.md#website-and-readme",
+          "image": {
+            "sv": "intro-poster.png",
+            "en": "intro-poster.png"
+          }
+        }
+      ],
+      "changes": [
+        "Animate landing-page intro video with real UI interactions (#578)",
+        "Eliminate CI annotations: IL3000, Node 24 actions and test warnings (#579)",
+        "Show clear quota error when voice refinement account hits its limit (#580)"
+      ]
+    },
+    {
+      "version": "0.107.0",
+      "date": "2026-12-15",
+      "previous": "0.106.0",
+      "summary": {
+        "sv": "Dagens förbrukningsstaplar, röstkorrigering med motfrågor och rättelser, frågeljud och dolda Linux-flikar.",
+        "en": "Today's usage bars, voice correction with questions and spoken fixes, question sound and hidden Linux tabs."
+      },
+      "features": [
+        {
+          "issue": 562,
+          "title": {
+            "sv": "Dagens förbrukning som staplar i användningsvyn",
+            "en": "Today’s usage as bars in the usage view"
+          },
+          "howto": {
+            "sv": "Öppna en fliks användningssida för att se kortet Förbrukat i dag med en stapel per kvotfönster (även över återställningar) och dagens uppmätta tokens. Aktuella förbrukningsmätare använder nu hela radens bredd.",
+            "en": "Open a tab’s usage page to see the Used today card with one bar per quota window (counting across resets) and today’s measured tokens. Current usage meters now stretch across the row."
+          },
+          "docs": "DETAILS.md#usage-detail-view",
+          "topic": "usage-history",
+          "image": {
+            "sv": "releases/0.107.0/usage-today-sv.png",
+            "en": "releases/0.107.0/usage-today-en.png"
+          }
+        },
+        {
+          "issue": 563,
+          "title": {
+            "sv": "Perioden I dag och dagens staplar i kontostatistiken",
+            "en": "Today period and daily bars in account statistics"
+          },
+          "howto": {
+            "sv": "Öppna kontots statistiksida för att se kortet Förbrukat i dag högst upp (kvotfönster och totala tokens för kontot) och välj perioden I dag för timvis aktivitet sedan midnatt.",
+            "en": "Open the account statistics page to see the Used today card at the top (quota windows and total account tokens) and pick the Today period for hourly activity since midnight."
+          },
+          "docs": "DETAILS.md#account-usage-statistics",
+          "topic": "account-usage-statistics",
+          "image": {
+            "sv": "releases/0.107.0/statistics-today-sv.png",
+            "en": "releases/0.107.0/statistics-today-en.png"
+          }
+        },
+        {
+          "issue": 568,
+          "title": {
+            "sv": "Röstkorrigering med mottagarkontext och motfrågor",
+            "en": "Voice AI correction with recipient context and clarifying questions"
+          },
+          "howto": {
+            "sv": "Under Inställningar → Röst kan du skicka med en avkortad och maskerad bakgrund från mottagarfliken och låta korrigeringen ställa upp till tre korta motfrågor direkt i röstfönstret. Svara med rösten eller tangentbordet, eller skicka texten direkt.",
+            "en": "In Settings → Voice, include a trimmed, redacted background from the recipient tab and let the AI correction ask up to three short clarifying questions in the voice popup. Answer by voice or keyboard, or send the text as is."
+          },
+          "docs": "DETAILS.md#voice-prompts",
+          "topic": "voice-prompts",
+          "image": {
+            "sv": "releases/0.107.0/voice-question-sv.png",
+            "en": "releases/0.107.0/voice-question-en.png"
+          }
+        },
+        {
+          "issue": 572,
+          "title": {
+            "sv": "Talad rättelse med taltangenten och dämpad korrigerad text",
+            "en": "Spoken corrections with the talk key and muted corrected text"
+          },
+          "howto": {
+            "sv": "När röstfönstret redan har text startar ett nytt tryck på taltangenten (F8) en talad rättelse som tillämpas av AI:n utan att skriva över texten medan du talar. Korrigerad text visas dämpad tills du redigerar den eller trycker Ursprunglig.",
+            "en": "When the voice popup already contains text, pressing the talk key (F8) again records a spoken correction applied by AI without overwriting your text while speaking. AI-corrected text appears muted until you edit or restore it."
+          },
+          "docs": "DETAILS.md#voice-prompts",
+          "topic": "voice-prompts",
+          "image": {
+            "sv": "releases/0.107.0/voice-correction-sv.png",
+            "en": "releases/0.107.0/voice-correction-en.png"
+          }
+        },
+        {
+          "issue": 564,
+          "title": {
+            "sv": "Ljud för agentfrågor och ljudvolym",
+            "en": "Agent question sound and sound volume"
+          },
+          "howto": {
+            "sv": "Under Inställningar → Allmänt kan du nu slå på eller av ljud när en agent ställer en fråga och ställa in volymen (0–100 %) för alla ljudeffekter med förhandslyssning när reglaget släpps.",
+            "en": "In Settings → General, toggle the sound played when an agent asks a question and adjust the volume (0–100%) for all sound effects with a short preview on release."
+          },
+          "docs": "DETAILS.md#watching-the-tabs",
+          "image": {
+            "sv": "releases/0.107.0/sounds-sv.png",
+            "en": "releases/0.107.0/sounds-en.png"
+          }
+        },
+        {
+          "issue": 570,
+          "title": {
+            "sv": "Kontomärke i huvudfönstret och centrerade kortkommandotips",
+            "en": "Account pills in the main window and centred shortcut hints"
+          },
+          "howto": {
+            "sv": "Huvudfönstrets Agent- och modellfält visar nu kontot som ett eget märke (samma som i terminalhuvudet), och kortkommandotips som inte ryms intill sin knapp visas centrerat högst upp.",
+            "en": "The main window’s Agent and Model field now shows the account as its own pill (matching the terminal header), and keyboard shortcut hints that do not fit beside their button appear centred at the top."
+          },
+          "docs": "DETAILS.md#the-agent-list",
+          "topic": "agent-model-picker",
+          "image": {
+            "sv": "releases/0.107.0/account-pill-sv.png",
+            "en": "releases/0.107.0/account-pill-en.png"
+          }
+        },
+        {
+          "issue": 566,
+          "title": {
+            "sv": "Fönsterlösa flikar på Linux när terminalen är dold",
+            "en": "Windowless tabs on Linux when the terminal is hidden"
+          },
+          "howto": {
+            "sv": "Med Öppna flikarna i ett terminalfönster avstängd (standard) startar Linux nu varje flik utan separat terminalfönster så att den inbäddade terminalvyn äger storleken på CLI:n. Inställningen finns under Inställningar → Minne och kontext → Miljö.",
+            "en": "With Open the tabs in a terminal window off (default), Linux now starts each tab without a separate terminal emulator so the embedded terminal view owns the CLI size. The setting lives under Settings → Memory and context → Environment."
+          },
+          "docs": "DETAILS.md#the-ghost-wsl-window",
+          "topic": "terminal-view"
+        }
+      ],
+      "changes": [
+        "Keep voice popup rewrite buttons on one row at default width (#577)",
+        "Show the voice popup's text muted once the AI correction replaced it (#571)",
+        "Let a new recording correct the dictated text through the AI rewrite (#572)",
+        "Open the landing page with a generated intro video (#573)",
+        "Track per-tab Linux headless state for exit prompt (#576)",
+        "Notify UI and refresh visible tabs for taken-over settings (#575)",
+        "Mark update bar busy while preparing install and recheck MayInstall (#574)",
+        "Start interactive agy in the tab's folder from the first turn (#569)",
+        "Let the voice AI correction ask up to three clarifying questions (#568)",
+        "Show the account as a pill in the main window's Agent and Model field (#570)",
+        "Start Linux tabs without a terminal window while the terminal is hidden (#566)",
+        "Give the voice AI rewrite trimmed context from the recipient tab (#567)",
+        "Show today's usage as bars and add the period Today on the account statistics page (#563)",
+        "Read the clock once in the withdrawn-question sound test (#564)",
+        "Replace a shown update offer with a newer release and check once more before Install (#565)",
+        "Show a keyboard hint beside its button only within reach, else centred at the top (#560)",
+        "Show today's usage as bars and let the usage meters use the row width (#562)",
+        "Add question sound, sound volume and per-effect switch (#564)",
+        "Leave withdrawn and expired questions out of the handover digest (#561)"
+      ]
+    },
+    {
+      "version": "0.106.0",
+      "date": "2026-12-15",
+      "previous": "0.105.0",
+      "summary": {
+        "sv": "Aktuella kvoter utan agentflikar, snabbare första röstinspelning och boostperioder i prestandagraferna.",
+        "en": "Background quota refresh, prewarmed speech recognition and boost periods marked in performance charts."
+      },
+      "features": [
+        {
+          "issue": 556,
+          "title": {
+            "sv": "Se aktuell förbrukning utan att starta en agent",
+            "en": "See fresh quotas without starting an agent"
+          },
+          "howto": {
+            "sv": "BoosterAI läser kontostatus för Claude Code, Codex och AGY i bakgrunden vid start och ungefär var femte minut, även när huvudfönstret är dolt. Läsningen förbrukar inga modelltokens. Rutorna delar samma värden med Inställningar; håll musen över en ruta för avläsningstid och eventuell felorsak. Äldre CLI-versioner kan behöva uppdateras.",
+            "en": "BoosterAI reads account status for Claude Code, Codex and AGY at startup and about every five minutes, even with the main window hidden. Reads spend no model tokens. The cards share values with Settings; hover for the reading time and any refresh error. Older CLI versions may need updating."
+          },
+          "docs": "DETAILS.md#accounts-per-agent",
+          "topic": "account-quotas",
+          "image": {
+            "sv": "releases/0.106.0/quotas-sv.png",
+            "en": "releases/0.106.0/quotas-en.png"
+          }
+        },
+        {
+          "issue": 558,
+          "title": {
+            "sv": "Ha talmodellen redo före första inspelningen",
+            "en": "Keep the speech model ready for your first recording"
+          },
+          "howto": {
+            "sv": "Under Inställningar → Röst kan du låta den redan förberedda talmodellen värmas upp när BoosterAI startar. Modellen återanvänds mellan inspelningar och röstfönster. Uppvärmningen använder mer minne men startar ingen mikrofon och laddar inte ned något. Stäng av inställningen om du hellre vill frigöra minnet efter varje röstfönster.",
+            "en": "In Settings → Voice, keep the already prepared speech model warm when BoosterAI starts. It is reused between recordings and voice popups. Warmup uses more memory but opens no microphone and downloads nothing. Turn it off to release the model after each voice popup."
+          },
+          "docs": "DETAILS.md#voice-prompts",
+          "topic": "voice-prompts",
+          "image": {
+            "sv": "releases/0.106.0/voice-warm-sv.png",
+            "en": "releases/0.106.0/voice-warm-en.png"
+          }
+        },
+        {
+          "issue": 559,
+          "title": {
+            "sv": "Se när fliken hade boost i prestandagraferna",
+            "en": "See boost periods in the tab’s performance charts"
+          },
+          "howto": {
+            "sv": "Öppna flikens status och prestanda. Tidsmarkeringar i CPU-, minnes- och GPU-graferna visar när boost faktiskt var aktiv, även efter att den stängts av. Jämför belastningen före, under och efter perioden; textförklaring och hover gör markeringarna begripliga. Historiken sparas i minnet under appens körning.",
+            "en": "Open a tab’s status and performance view. Timeline markers in the CPU, memory and GPU charts show when boost was actually active, including after it ends. Compare load before, during and after each period; a legend and hover text explain the markers. History is kept in memory while the app runs."
+          },
+          "docs": "DETAILS.md#boost",
+          "topic": "boost",
+          "image": {
+            "sv": "releases/0.106.0/boost-history-sv.png",
+            "en": "releases/0.106.0/boost-history-en.png"
+          }
+        }
+      ],
+      "changes": [
+        "Cover the separate WSL GPU chart in boost history tests (#559)",
+        "Keep the actual boost stop after the latest reading (#559)",
+        "Record synthetic boost timeline verification (#559)",
+        "Show confirmed boost periods on resource timelines (#559)",
+        "Include speech warmup in the settings merge fixture (#558)",
+        "Warm prepared speech models at startup with a memory opt-out (#558)",
+        "Reuse an app-owned local speech model across voice dialogs (#558)",
+        "Clear account quotas when external settings change distribution (#556)",
+        "Complete quota refresh isolation, AGY scheduling and status evidence (#556)",
+        "Read AGY account quotas without a conversation (#556)",
+        "Refresh account quotas from safe status reads without agent tabs (#556)",
+        "Document automatic quota refresh and speech warmup (#556, #558)",
+        "Update Orchestra pin to v0.18.1 (#557)"
+      ]
+    },
+    {
+      "version": "0.105.0",
+      "date": "2026-12-14",
+      "previous": "0.104.0",
+      "summary": {
+        "sv": "Snabbare röstinmatning, rättad AI-bearbetning och tydlig valfri modellinstallation med förlopp.",
+        "en": "Faster voice input, working AI refinement and clearer optional model setup with download progress."
+      },
+      "features": [
+        {
+          "issue": 551,
+          "title": {
+            "sv": "Styr väntetiden och se vilken flik som får rösttexten",
+            "en": "Set the delay and recognize the recipient of your voice prompt"
+          },
+          "howto": {
+            "sv": "Välj 1–60 sekunder under Inställningar → Röst när automatisk sändning är på. Nedräkningen visas direkt på skicka-knappen. Mottagarlistan visar flikens färg, Agent-ikon och Modell. Talmodellen börjar laddas medan du spelar in och återanvänds vid Spela in igen. AI-rättning hittar nu också agenter installerade via NVM och visar begripligare fel.",
+            "en": "Choose 1–60 seconds in Settings → Voice when automatic sending is enabled. The countdown appears on the send button. The recipient list shows each tab’s colour, Agent icon and model. The speech model starts loading during recording and is reused for Record again. AI refinement also finds NVM-installed agents and shows clearer errors."
+          },
+          "docs": "DETAILS.md#voice-prompts",
+          "topic": "voice-prompts",
+          "image": {
+            "sv": "releases/0.105.0/voice-review-sv.png",
+            "en": "releases/0.105.0/voice-review-en.png"
+          }
+        },
+        {
+          "issue": 554,
+          "title": {
+            "sv": "Följ röstinstallationen och fortsätt arbeta",
+            "en": "Follow voice setup and keep working"
+          },
+          "howto": {
+            "sv": "Förbered röstmodellen under Inställningar → Röst. Där visas aktuellt steg, fil och procent när storleken är känd. Stäng inställningarna och arbetet fortsätter; öppna dem igen för samma förlopp. Avbryt med den separata knappen. Redan färdiga nedladdningar och beroenden återanvänds vid nytt försök.",
+            "en": "Prepare the speech model in Settings → Voice. See the current stage, file and percentage when its size is known. Close Settings while preparation continues, then reopen to see the same job. Cancel with the separate button. Completed downloads and dependencies are reused on retry."
+          },
+          "docs": "DETAILS.md#voice-prompts",
+          "topic": "voice-preparation",
+          "image": {
+            "sv": "releases/0.105.0/voice-prepare-sv.png",
+            "en": "releases/0.105.0/voice-prepare-en.png"
+          }
+        },
+        {
+          "issue": 555,
+          "title": {
+            "sv": "Förbered röstinmatning redan vid installation",
+            "en": "Prepare voice input during installation"
+          },
+          "howto": {
+            "sv": "Kryssa i Förbered röstinmatning nu på installationsguidens sista steg. Det är valfritt och använder cirka 670 MB på disk; WSL och Node.js behöver redan finnas. Du kan hoppa över röstförberedelsen utan att avbryta själva BoosterAI-installationen och fortsätta senare i Inställningar.",
+            "en": "Select Prepare voice input now on the setup guide’s Install step. It is optional and uses about 670 MB on disk; WSL and Node.js must already be available. Skip voice preparation without cancelling the BoosterAI installation, then continue later in Settings."
+          },
+          "docs": "DETAILS.md#voice-prompts",
+          "topic": "voice-setup",
+          "image": {
+            "sv": "releases/0.105.0/setup-voice-choice-sv.png",
+            "en": "releases/0.105.0/setup-voice-choice-en.png"
+          }
+        }
+      ],
+      "changes": [
+        "Capture final setup views from trimmed and isolated renders",
+        "Refresh English voice preparation evidence after isolated render",
+        "Let setup progress animation settle in evidence captures (#555)",
+        "Document optional voice setup and persistent download progress",
+        "Await voice preparation cleanup before application exit (#554)",
+        "Start the installed app after optional voice preparation (#555)",
+        "Keep voice preparation running with honest progress and reusable cache (#554)",
+        "Offer optional voice preparation during setup (#555)",
+        "Define shared typed voice preparation progress (#554)",
+        "Use shared voice stripe radius and repaint dropdown evidence (#552)",
+        "Verify voice send interaction and capture localized follow-up UI (#551, #552)",
+        "Record comparable voice latency measurements and limits (#550)",
+        "Show frozen recipient colors and agent icons in voice input (#552)",
+        "Localize actionable voice rewrite failures (#553)",
+        "Use exact clock ticks at the voice countdown boundary (#551)",
+        "Configure voice send delay and count down on the send button (#551)",
+        "Find NVM agents and report safe voice rewrite failures (#553)",
+        "Warm the speech model while recording and reuse it for another take (#550)"
+      ]
+    },
+    {
+      "version": "0.104.0",
+      "date": "2026-12-14",
+      "previous": "0.103.1",
+      "summary": {
+        "sv": "Röstinmatning, gemensam Agent-/Modellväljare och WSL-felsökning. Rutväxling behåller övriga rutor.",
+        "en": "Local voice prompts, a shared agent/model picker, WSL recovery and pane switching that keeps other panes."
+      },
+      "features": [
+        {
+          "issue": 546,
+          "title": {
+            "sv": "Tala in en prompt och granska innan du skickar",
+            "en": "Dictate a prompt and review before sending"
+          },
+          "howto": {
+            "sv": "Välj mikrofon och förbered talmodellen under Inställningar → Röst. Markera en flik eller ruta och håll F8, eller klicka på mikrofonen. Följ texten under inspelningen, redigera den och välj mottagare. Retur skickar, Escape slänger och Spela in igen börjar om. AI-rättning och automatisk sändning efter fem sekunder är separata tillval.",
+            "en": "Select a microphone and prepare the speech model in Settings → Voice. Select a tab or pane and hold F8, or click the microphone. Watch the live transcript, edit it and choose a recipient. Enter sends, Escape discards, and Record again starts over. AI refinement and sending after five seconds are separate opt-in settings."
+          },
+          "docs": "DETAILS.md#voice-prompts",
+          "topic": "voice-prompts",
+          "image": {
+            "sv": "releases/0.104.0/voice-review-sv.png",
+            "en": "releases/0.104.0/voice-review-en.png"
+          }
+        },
+        {
+          "issue": 547,
+          "title": {
+            "sv": "Byt innehåll utan att tömma en annan ruta",
+            "en": "Cycle content without clearing another pane"
+          },
+          "howto": {
+            "sv": "Använd Ctrl+Alt+vänster/höger i den aktiva rutan. Växlingen hoppar över flikar som redan visas i andra rutor och väljer bland övriga körande flikar, terminal och tom ruta.",
+            "en": "Use Ctrl+Alt+Left/Right in the focused pane. Cycling skips tabs already visible in another pane and visits the other running tabs, a terminal and an empty pane."
+          },
+          "docs": "DETAILS.md#terminal-view-in-boosterai",
+          "topic": "pane-content"
+        },
+        {
+          "issue": 548,
+          "title": {
+            "sv": "Välj Agent och Modell i samma fönster",
+            "en": "Choose Agent and Model in one window"
+          },
+          "howto": {
+            "sv": "Klicka på Agent och Modell i huvudfönstret eller terminalrutan. Jämför konton och kvot, välj Modell och bekräfta valet. För en körande flik får du direkt frågan om att använda valet och starta om, med samma val för kontextöverföring. Att bläddra eller avbryta ändrar inte den körande fliken.",
+            "en": "Click Agent and Model in the main window or a terminal pane. Compare accounts and quota, choose a model and confirm. A running tab immediately asks whether to apply the choice and restart, with the existing context handover options. Browsing or cancelling leaves the running tab unchanged."
+          },
+          "docs": "DETAILS.md#the-agent-list",
+          "topic": "agent-model-picker",
+          "image": {
+            "sv": "releases/0.104.0/agent-picker-sv.png",
+            "en": "releases/0.104.0/agent-picker-en.png"
+          }
+        },
+        {
+          "issue": 549,
+          "title": {
+            "sv": "Felsök WSL redan vid appstart",
+            "en": "Recover an unresponsive WSL at app startup"
+          },
+          "howto": {
+            "sv": "Om appens startkontroll inte får svar från WSL visas omstart, nytt försök och diagnostik. Försök igen kontrollerar miljön utan att starta projekt. WSL startas om först efter din bekräftelse.",
+            "en": "If the startup check cannot get a response from WSL, use restart, retry and diagnostic actions. Retry checks the environment without starting projects. WSL only restarts after your confirmation."
+          },
+          "docs": "DETAILS.md#wsl-check-before-a-start",
+          "topic": "wsl-health",
+          "image": {
+            "sv": "releases/0.104.0/wsl-startup-sv.png",
+            "en": "releases/0.104.0/wsl-startup-en.png"
+          }
+        }
+      ],
+      "changes": [
+        "Keep live quota-reset coverage on the combined Agent and Model button (#548)",
+        "Verify row clicks and discovered models through the shared picker (#548)",
+        "Keep main-window interaction and layout coverage for the shared picker (#548)",
+        "Show unstarted sample projects in startup WSL screenshot (#549)",
+        "Describe environment-only retry in the startup WSL tooltip (#549)",
+        "Expose WSL recovery during startup environment checks (#549)",
+        "Document and capture shared picker verification (#548)",
+        "Guard picker generations and retain quota in narrow panes (#548)",
+        "Add shared draft Agent and Model picker window (#548)",
+        "Checkpoint shared quota roster before selector-window redesign (#548)",
+        "Use an available NVM runtime when system Node is too old for speech (#546)",
+        "Keep an unavailable voice recipient selected until explicitly changed (#546)",
+        "Describe the optional voice runtime prerequisite (#546)",
+        "Keep the terminal keyboard hint beside its help button (#546)",
+        "Release the talk key when the voice popup loses focus (#546)",
+        "Show voice controls and review workflow in product previews (#546)",
+        "Show a microphone icon in both voice entry points (#546)",
+        "Guard voice lifetimes and delivery, verify settings and review UI (#546)",
+        "Add local voice prompt review flow and opt-in voice settings (#546)",
+        "Connect voice capture and rewrite services in the desktop app (#546)",
+        "Harden local voice lifecycle and add PulseAudio capture (#546)",
+        "Add native microphone capture and offline KB-Whisper runtime (#546)",
+        "Document local voice prompts and review controls (#546)",
+        "Rewrite dictated prompts in isolated cancellable agent calls (#546)",
+        "Define local voice capture and transcription contracts (#546)",
+        "Document pane cycling that leaves other panes unchanged (#547)",
+        "Skip tabs shown in other panes when cycling pane content (#547)"
+      ]
+    },
+    {
+      "version": "0.103.1",
+      "date": "2026-12-14",
+      "previous": "0.103.0",
+      "summary": {
+        "sv": "Boost fungerar efter byte av WSL-distribution även när den tidigare distributionen inte svarar.",
+        "en": "Boost works after switching WSL distributions even when the previous distribution no longer responds."
+      },
+      "features": [
+        {
+          "issue": 544,
+          "title": {
+            "sv": "Boost fungerar efter byte av WSL-distribution",
+            "en": "Boost works after switching WSL distributions"
+          },
+          "howto": {
+            "sv": "Byt WSL-distribution i inställningarna och ge en flik en boost. Om den tidigare distributionen inte svarar går det att fortsätta när återtagandet av den gamla boosten har prövats.",
+            "en": "Change the WSL distribution in Settings and give a tab a boost. If the previous distribution does not respond, you can continue once taking back its old boost has been attempted."
+          },
+          "docs": "DETAILS.md#boost",
+          "topic": "boost"
+        }
+      ],
+      "changes": [
+        "Drain queued paste controls before asserting their contents (#545)",
+        "Let a boost start in the chosen WSL distribution when the previous one never answers (#544)",
+        "Correct what Claude Code does with Ctrl+Alt and the arrows (#543)"
+      ]
+    },
+    {
+      "version": "0.103.0",
+      "date": "2026-12-14",
+      "previous": "0.102.1",
+      "summary": {
+        "sv": "Byt innehåll i en ruta med Ctrl+Alt+pil. Kvotvarningar visas bara för konton som en körande flik använder.",
+        "en": "Change what a pane shows with Ctrl+Alt+arrow. Quota warnings only show for accounts a running tab uses."
+      },
+      "features": [
+        {
+          "issue": 543,
+          "title": {
+            "sv": "Byt innehåll i en ruta med Ctrl+Alt+pil",
+            "en": "Change what a pane shows with Ctrl+Alt+arrow"
+          },
+          "howto": {
+            "sv": "Tryck Ctrl+Alt+högerpil i terminalvyn för nästa körande flik, terminalfönster eller tom ruta, och vänsterpil för föregående. Ett terminalfönster du har skrivit i fortsätter köra tills du stänger terminalvyn.",
+            "en": "Press Ctrl+Alt+Right in the terminal view for the next running tab, terminal or empty pane, and Ctrl+Alt+Left for the previous one. A terminal you have typed in keeps running until you close the terminal view."
+          },
+          "docs": "DETAILS.md#terminal-view-in-boosterai",
+          "topic": "terminal-view",
+          "image": {
+            "sv": "releases/0.103.0/pane-step-sv.png",
+            "en": "releases/0.103.0/pane-step-en.png"
+          }
+        },
+        {
+          "issue": 541,
+          "title": {
+            "sv": "Kvotvarningar bara för flikar som kör",
+            "en": "Quota warnings only for running tabs"
+          },
+          "howto": {
+            "sv": "Du får bara en varning när en körande flik använder kontot. Raden försvinner när den sista fliken på kontot stoppas. Välj gränsen under Inställningar, Allmänt.",
+            "en": "You only get a warning while a running tab uses the account. The bar goes away when the last tab on the account stops. Choose the limit under Settings, General."
+          },
+          "docs": "DETAILS.md#accounts-per-agent"
+        },
+        {
+          "issue": 542,
+          "title": {
+            "sv": "Mätarna centrerade i var sin ruta",
+            "en": "The gauges centred in boxes of their own"
+          },
+          "howto": {
+            "sv": "Klicka på en fliks statusprick för att se CPU, minne och GPU sida vid sida.",
+            "en": "Click a tab's status dot to see CPU, memory and GPU side by side."
+          },
+          "docs": "DETAILS.md#resource-history",
+          "image": {
+            "sv": "releases/0.103.0/gauges-sv.png",
+            "en": "releases/0.103.0/gauges-en.png"
+          }
+        }
+      ],
+      "changes": [
+        "Change what a pane shows with Ctrl+Alt+Right and Ctrl+Alt+Left (#543)",
+        "Centre each resource gauge in a box of its own (#542)",
+        "Show quota warnings only for accounts that a running tab uses (#541)"
+      ]
+    },
+    {
+      "version": "0.102.1",
+      "date": "2026-12-14",
+      "previous": "0.101.0",
+      "summary": {
+        "sv": "Maximera en ruta, tydligare mätare och tangentbordstips. Agenterna får veta hur mycket kvot de har kvar.",
+        "en": "Maximize a pane, clearer gauges and keyboard hints. The agents are told how much quota they have left."
+      },
+      "features": [
+        {
+          "issue": 532,
+          "title": {
+            "sv": "Maximera en ruta och gå tillbaka till alla",
+            "en": "Maximize one pane and go back to all"
+          },
+          "howto": {
+            "sv": "Välj Maximera i rutans meny med tre punkter, eller tryck Ctrl+Shift+Enter. Krysset längst upp till höger eller samma tangenter visar alla rutor igen, med samma flikar på samma platser.",
+            "en": "Choose Maximize in the pane's three-dot menu, or press Ctrl+Shift+Enter. The cross in the upper right corner or the same keys show all panes again, with the same tabs in the same places."
+          },
+          "docs": "DETAILS.md#terminal-view-in-boosterai",
+          "topic": "terminal-view",
+          "image": {
+            "sv": "releases/0.102.0/maximize-sv.png",
+            "en": "releases/0.102.0/maximize-en.png"
+          }
+        },
+        {
+          "issue": 534,
+          "title": {
+            "sv": "Mätare för CPU, minne och GPU som visar läget direkt",
+            "en": "CPU, memory and GPU gauges that show the load at once"
+          },
+          "howto": {
+            "sv": "Klicka på en fliks statusprick. Mätarna ligger nu överst och visar varje mätning som den är. Strecken utanför visar lägsta och högsta värdet de senaste 5 minuterna.",
+            "en": "Click a tab's status dot. The gauges are now at the top and show each reading as it is. The marks outside show the lowest and highest value of the last 5 minutes."
+          },
+          "docs": "DETAILS.md#resource-history",
+          "image": {
+            "sv": "releases/0.102.0/gauges-sv.png",
+            "en": "releases/0.102.0/gauges-en.png"
+          }
+        },
+        {
+          "issue": 535,
+          "title": {
+            "sv": "Agenterna vet hur mycket kvot och kontext de har",
+            "en": "The agents know how much quota and context they have"
+          },
+          "howto": {
+            "sv": "Claude, codex och agy får en kort rapport vid start och sedan var 15:e minut medan de arbetar. Ändra tiden eller stäng av den under Inställningar, Allmänt. Flikar som redan kör behöver inte startas om.",
+            "en": "Claude, codex and agy get a short report when they start and then every 15 minutes while they work. Change the time or turn it off under Settings, General. Tabs already running need no restart."
+          },
+          "docs": "DETAILS.md#accounts-per-agent"
+        },
+        {
+          "issue": 536,
+          "title": {
+            "sv": "Boost startar när processer får vänta på processorn",
+            "en": "A boost starts when processes wait for the processor"
+          },
+          "howto": {
+            "sv": "Välj Automatiskt för Boost under Inställningar, Allmänt. BoosterAI mäter nu om processer får vänta, i stället för hur upptagen hela datorn är. Håll pekaren över en tung fliks statusprick för att se varför den inte har boost. Bara en flik åt gången har boost, och blixten på statuspricken visar vilken. Kräver Windows med WSL.",
+            "en": "Choose Automatic for Boost under Settings, General. BoosterAI now measures whether processes have to wait, instead of how busy the whole computer is. Point at a hard-working tab's status dot to see why it has no boost. Only one tab at a time has the boost, and the bolt on its status dot shows which. Requires Windows with WSL."
+          },
+          "docs": "DETAILS.md#boost",
+          "topic": "boost",
+          "image": {
+            "sv": "releases/0.102.0/boost-sv.png",
+            "en": "releases/0.102.0/boost-en.png"
+          }
+        },
+        {
+          "issue": 537,
+          "title": {
+            "sv": "Tangentbordstips bredvid knapparna",
+            "en": "Keyboard hints beside the buttons"
+          },
+          "howto": {
+            "sv": "Varje sida visar ett kortkommando i taget nära knappen som gör samma sak, till exempel Ctrl+Tab för att se konsolerna. Stäng av tipsen under Inställningar, Utseende.",
+            "en": "Every page shows one keyboard shortcut at a time near the button that does the same, such as Ctrl+Tab to see the consoles. Turn the hints off under Settings, Appearance."
+          },
+          "docs": "DETAILS.md#the-agent-list",
+          "image": {
+            "sv": "releases/0.102.0/hint-sv.png",
+            "en": "releases/0.102.0/hint-en.png"
+          }
+        }
+      ],
+      "changes": [
+        "Let the gauge range test follow the real clock, which the history is trimmed by (#534)",
+        "Show keyboard shortcut hints on every page, beside the button that does the same (#537)",
+        "Show the icon's bolt on the status dot of a boosted tab (#539)",
+        "Let only one tab have a boost at a time and let the user move it (#538)",
+        "Detect the need for a boost from processes that wait for a processor, and say why a tab has none (#536)",
+        "Stop asynchronous work given to UiSession.Run at compile time (#540)",
+        "Keep the UI thread's queue running while a test waits for asynchronous work, so the Windows tests stop hanging (#540)",
+        "Tell the agents how much quota and context they have, at start and while they work (#535)",
+        "Move the CPU, memory and GPU gauges above the graphs and show raw readings with the last five minutes' range (#534)",
+        "Let the hint test decide whether the window is visible, so it runs on Windows (#533)",
+        "Show keyboard shortcut hints with a colour sweep on the start page (#533)",
+        "Maximize one pane of a multi-pane layout and restore it with a cross or Ctrl+Shift+Enter (#532)"
+      ]
+    },
+    {
+      "version": "0.101.0",
+      "date": "2026-12-13",
+      "previous": "0.100.1",
+      "summary": {
+        "sv": "Boost är på i minst 15 minuter och säger till när den startar själv. Ctrl+Enter fungerar i Claude Code.",
+        "en": "Boosts last at least 15 minutes and tell you when they start by themselves. Ctrl+Enter works in Claude Code."
+      },
+      "features": [
+        {
+          "issue": 529,
+          "title": {
+            "sv": "Boost i minst 15 minuter",
+            "en": "Boost for at least 15 minutes"
+          },
+          "howto": {
+            "sv": "En boost är på i minst 15 minuter och fortsätter sedan så länge fliken arbetar hårt. Ändra tiden under Inställningar, Allmänt, Boosta i minst. Frågan om boost förklarar nu vad den gör och vad den kostar de andra flikarna. Kräver Windows med WSL.",
+            "en": "A boost lasts at least 15 minutes and then goes on for as long as the tab works hard. Change the time under Settings, General, Boost for at least. The boost question now explains what it does and what it costs the other tabs. Requires Windows with WSL."
+          },
+          "docs": "DETAILS.md#boost",
+          "topic": "boost",
+          "image": {
+            "sv": "releases/0.101.0/boost-card-sv.png",
+            "en": "releases/0.101.0/boost-card-en.png"
+          }
+        },
+        {
+          "issue": 530,
+          "title": {
+            "sv": "Notis när en boost startar automatiskt",
+            "en": "A notification when a boost starts by itself"
+          },
+          "howto": {
+            "sv": "Välj Automatiskt för Boost under Inställningar, Allmänt. När en flik får en boost visas en Windows-notis och en rad längst ner i huvudfönstret. Notisen följer inställningen Aviseringar.",
+            "en": "Choose Automatic for Boost under Settings, General. When a tab gets a boost, a Windows notification and a line at the bottom of the main window tell you. The Notifications setting turns the notification off."
+          },
+          "docs": "DETAILS.md#boost",
+          "topic": "boost",
+          "image": {
+            "sv": "releases/0.101.0/boost-setting-sv.png",
+            "en": "releases/0.101.0/boost-setting-en.png"
+          }
+        },
+        {
+          "issue": 528,
+          "title": {
+            "sv": "Ctrl+Enter skickar direkt i Claude Code",
+            "en": "Ctrl+Enter sends at once in Claude Code"
+          },
+          "howto": {
+            "sv": "Skriv ett meddelande medan Claude arbetar och tryck Ctrl+Enter i terminalvyn, så avbryts arbetet och meddelandet skickas direkt. Flikar som startades i en äldre version kan behöva startas om.",
+            "en": "Type a message while Claude is working and press Ctrl+Enter in the terminal view. Claude stops and takes the message at once. Tabs started in an older version may need a restart."
+          },
+          "docs": "DETAILS.md"
+        }
+      ],
+      "changes": [
+        "Wait for both keys in the full-screen key test (#531)",
+        "Boost for at least 15 minutes, explain it and announce automatic boosts (#529, #530)",
+        "Send Ctrl+Enter as its own key when the CLI asks for extended keys (#528)"
+      ]
+    },
+    {
+      "version": "0.100.1",
+      "date": "2026-12-13",
+      "previous": "0.100.0",
+      "summary": {
+        "sv": "Frågan om boost visas som en popup i hörnet och flyttar inte längre raderna i listan.",
+        "en": "The boost question is a popup in the corner and no longer moves the rows in the list."
+      },
+      "features": [
+        {
+          "issue": 527,
+          "title": {
+            "sv": "Frågan om boost är en popup",
+            "en": "The boost question is a popup"
+          },
+          "howto": {
+            "sv": "När en flik är tung och datorn är hårt belastad visas ett kort nere till höger, både över fliklistan och terminalvyn. Klicka på Boosta eller Inte nu, eller kryssa i Slå alltid på boost automatiskt. Frågar flera flikar visas de en i taget. Kräver Windows med WSL.",
+            "en": "When a tab is heavy and the computer is under load, a card appears at the lower right, over both the tab list and the terminal view. Click Boost or Not now, or tick Always turn on boost automatically. When several tabs ask, they show one at a time. Requires Windows with WSL."
+          },
+          "docs": "DETAILS.md#boost",
+          "topic": "boost",
+          "image": {
+            "sv": "releases/0.100.1/boost-popup-sv.png",
+            "en": "releases/0.100.1/boost-popup-en.png"
+          }
+        }
+      ],
+      "changes": [
+        "Show the boost question as a floating card instead of a row at the tab (#527)"
+      ]
+    },
+    {
+      "version": "0.100.0",
+      "date": "2026-12-13",
+      "previous": "0.99.1",
+      "summary": {
+        "sv": "Ge en tungt arbetande flik en boost när datorn är hårt belastad. Fråga först, automatiskt eller av.",
+        "en": "Give a hard-working tab a boost when the computer is under heavy load. Ask first, automatic or off."
+      },
+      "features": [
+        {
+          "issue": 525,
+          "title": {
+            "sv": "Boost för flikar som arbetar hårt",
+            "en": "Boost for hard-working tabs"
+          },
+          "howto": {
+            "sv": "När en flik är tung och datorn är hårt belastad frågar BoosterAI om fliken ska gå före andra. Klicka på Boosta, eller kryssa i Slå alltid på boost automatiskt. Ikonen pulserar och statuspunkten kastar gnistor tills fliken har lugnat sig. Ändra valet under Inställningar → Allmänt → Boost. Kräver Windows med WSL.",
+            "en": "When a tab is heavy and the computer is under load, BoosterAI asks if the tab should go ahead of others. Click Boost, or tick Always turn on boost automatically. The icon pulses and the status dot throws sparks until the tab has calmed down. Change the choice in Settings → General → Boost. Requires Windows with WSL."
+          },
+          "docs": "DETAILS.md#boost",
+          "topic": "boost",
+          "image": {
+            "sv": "releases/0.100.0/boost-sv.png",
+            "en": "releases/0.100.0/boost-en.png"
+          }
+        },
+        {
+          "issue": 524,
+          "title": {
+            "sv": "Inga halva breda tecken i terminalen",
+            "en": "No half wide characters in the terminal"
+          },
+          "howto": {
+            "sv": "Emoji och östasiatiska tecken ritas rätt även när ett program skjuter in text mitt i dem. Du behöver inte göra något.",
+            "en": "Emoji and East Asian characters are drawn correctly also when a program inserts text inside them. You do not need to do anything."
+          },
+          "docs": "DETAILS.md#terminal-view-in-boosterai"
+        }
+      ],
+      "changes": [
+        "Document the boost (#525)",
+        "Register Avalonia properties before the tests start (#526)",
+        "Boost a heavy tab while the computer is under load (#525)",
+        "Clear both halves when inserting inside a wide character (#524)"
+      ]
+    },
+    {
+      "version": "0.99.1",
+      "date": "2026-12-12",
+      "previous": "0.99.0",
+      "summary": {
+        "sv": "BoosterAI återställer helskärm efter start och uppdatering. Webbplatsens texter är kortare.",
+        "en": "BoosterAI restores fullscreen after startup and updates. The website has shorter feature descriptions."
+      },
+      "features": [
+        {
+          "issue": 522,
+          "title": {
+            "sv": "Helskärm återställs efter uppdatering",
+            "en": "Fullscreen is restored after updates"
+          },
+          "howto": {
+            "sv": "Slå på helskärm med F11. BoosterAI öppnas i samma läge efter en omstart eller uppdatering. Tryck F11 igen för att återgå till fönsterläget du hade tidigare.",
+            "en": "Press F11 to go fullscreen. BoosterAI opens in that mode after you restart or update it. Press F11 again to return to your previous window mode."
+          },
+          "docs": "DETAILS.md#borderless-full-screen",
+          "topic": "main-window-placement",
+          "image": {
+            "sv": "releases/0.99.1/fullscreen-sv.png",
+            "en": "releases/0.99.1/fullscreen-en.png"
+          }
+        },
+        {
+          "issue": 521,
+          "title": {
+            "sv": "Kortare funktionsbeskrivningar på webbplatsen",
+            "en": "Shorter feature descriptions on the website"
+          },
+          "howto": {
+            "sv": "Öppna Features för korta beskrivningar och direktlänkar till guiderna. Projektets README har också en kortare översikt.",
+            "en": "Open Features for short summaries and direct links to the guides. The project README also has a shorter overview."
+          },
+          "docs": "index.html#features",
+          "image": {
+            "sv": "releases/0.99.1/features-en.png",
+            "en": "releases/0.99.1/features-en.png"
+          }
+        }
+      ],
+      "changes": [
+        "Drain outstanding notifications before queue tests (#523)",
+        "Restore the main window full-screen mode after updates (#522)",
+        "Shorten the website and README feature descriptions (#521)"
+      ]
+    },
+    {
+      "version": "0.99.0",
+      "date": "2026-12-12",
+      "previous": "0.98.0",
+      "summary": {
+        "sv": "Webbplatsen har ett omgjort bildgalleri med kategorier, mobilanpassning och engelska skärmbilder.",
+        "en": "The website has a redesigned gallery with categories, a mobile layout and English screenshots."
+      },
+      "features": [
+        {
+          "issue": 520,
+          "title": {
+            "sv": "Nytt bildgalleri på BoosterAI:s webbplats",
+            "en": "A redesigned gallery on the BoosterAI website"
+          },
+          "howto": {
+            "sv": "Öppna Skärmbilder via länken Screenshots. Välj mellan arbetsyta, användning och prestanda, inställningar samt WSL och minne. Öppna valfri bild i full storlek.",
+            "en": "Open Screenshots on the website. Browse the workspace, usage and performance, settings, and WSL and memory categories. Open any screenshot at full size."
+          },
+          "docs": "index.html#screenshots",
+          "image": {
+            "sv": "releases/0.99.0/website-gallery-en.png",
+            "en": "releases/0.99.0/website-gallery-en.png"
+          }
+        }
+      ],
+      "changes": [
+        "Use English screenshots throughout the website gallery (#520)",
+        "Redesign the website screenshot gallery (#520)"
+      ]
+    },
+    {
+      "version": "0.98.0",
+      "date": "2026-12-12",
+      "previous": "0.97.0",
+      "summary": {
+        "sv": "Se indata och utdata som linjer eller staplar, med synkad hovring och alltid synlig kvothistorik.",
+        "en": "View input and output as lines or bars, with linked hover markers and always-visible quota history."
+      },
+      "features": [
+        {
+          "issue": 519,
+          "title": {
+            "sv": "Linjer och staplar i användningsstatistiken",
+            "en": "Lines and bars in usage statistics"
+          },
+          "howto": {
+            "sv": "Öppna användningsstatistiken från agentens kontokort. Indata och utdata visas som separata linjer. Välj Staplar för att se båda i samma stapel. Kontots kvothistorik ligger under tokengrafen.",
+            "en": "Open Usage statistics from the agent’s account card. Input and output appear as separate lines. Choose Bars to see both in a stacked bar. Account quota history is below the token chart."
+          },
+          "docs": "DETAILS.md#account-usage-statistics",
+          "topic": "account-usage-statistics",
+          "image": {
+            "sv": "releases/0.98.0/statistics-sv.png",
+            "en": "releases/0.98.0/statistics-en.png"
+          }
+        },
+        {
+          "issue": 518,
+          "title": {
+            "sv": "Samma tidpunkt markeras i flera grafer",
+            "en": "The same timestamp is marked across charts"
+          },
+          "howto": {
+            "sv": "Peka i en graf så markeras samma tidpunkt i de andra synliga grafer som har mätvärden där. Läs av värdena i grafen du pekar på.",
+            "en": "Point at a chart to highlight the same timestamp in the other visible charts that have a reading there. Read values in the chart you are pointing at."
+          },
+          "docs": "DETAILS.md#usage-detail-view",
+          "image": {
+            "sv": "releases/0.98.0/linked-resources-en.png",
+            "en": "releases/0.98.0/linked-resources-en.png"
+          }
+        }
+      ],
+      "changes": [
+        "Default account token statistics to line charts (#519)",
+        "Record linked-chart verification images (#518)",
+        "Link hover markers across time charts in the same view (#518)",
+        "Show account quota history directly in usage statistics (#517)"
+      ]
+    },
+    {
+      "version": "0.97.0",
+      "date": "2026-12-12",
+      "previous": "0.96.0",
+      "summary": {
+        "sv": "Huvudfönstret minns maximeringen efter uppdatering och orkestern får verifierade kvotsignaler.",
+        "en": "The main window remembers its maximized state after updates, and the orchestra gets verified quota signals."
+      },
+      "features": [
+        {
+          "issue": 318,
+          "title": {
+            "sv": "Fönsterläget kommer tillbaka efter uppdatering",
+            "en": "Window placement returns after updates"
+          },
+          "howto": {
+            "sv": "BoosterAI öppnar huvudfönstret med den sparade placeringen och normalt eller maximerat läge. Det gäller även när ett fönster först har startats i bakgrunden.",
+            "en": "BoosterAI restores the main window’s saved placement and normal or maximized mode. This also applies when startup first puts the window in the background."
+          },
+          "docs": "DETAILS.md#boosterai-window-size"
+        },
+        {
+          "issue": 515,
+          "title": {
+            "sv": "Kvotsignaler för orkestern",
+            "en": "Quota signals for the orchestra"
+          },
+          "howto": {
+            "sv": "När kvoten närmar sig gränsen kan agenten få en sparuppmaning. Orkesterns värdadapter kan läsa bekräftade stopp och verifierad återhämtning i den lokala kvotjournalen.",
+            "en": "An agent can receive a checkpoint reminder as its quota runs low. The orchestra’s host adapter can read confirmed pauses and verified recovery from the local quota journal."
+          },
+          "docs": "DETAILS.md#quota-lifecycle",
+          "image": {
+            "sv": "releases/0.97.0/quota-checkpoint-sv.png",
+            "en": "releases/0.97.0/quota-checkpoint-en.png"
+          }
+        }
+      ],
+      "changes": [
+        "Restore the last BoosterAI window placement on startup (#318)",
+        "Assert monthly Codex limits independently of lifecycle evidence (#515)",
+        "Persist quota warnings, pauses and verified recovery per launch (#515)",
+        "Record Orchestra v0.18.0 as the shared workflow pin"
+      ]
+    },
+    {
+      "version": "0.96.0",
+      "date": "2026-12-12",
+      "previous": "0.95.0",
+      "summary": {
+        "sv": "Se prestandans tidsgraf vid hovring, jämför indata och utdata och filtrera resurs- och kvotgrafer.",
+        "en": "Preview performance history on hover, compare input and output, and filter resource and quota charts."
+      },
+      "features": [
+        {
+          "issue": 512,
+          "title": {
+            "sv": "Fem minuters prestandahistorik vid hovring",
+            "en": "Five minutes of performance history on hover"
+          },
+          "howto": {
+            "sv": "Håll pekaren över statuspricken på huvudsidan eller i en terminalruta. Där visas flikens senaste CPU-, minnes- och tillgängliga GPU-mätningar över tid.",
+            "en": "Hover over the status dot on the main page or in a terminal pane to see the tab’s recent CPU, memory and available GPU readings over time."
+          },
+          "docs": "DETAILS.md#resource-history",
+          "topic": "status-peek",
+          "image": {
+            "sv": "releases/0.96.0/performance-sv.png",
+            "en": "releases/0.96.0/performance-en.png"
+          }
+        },
+        {
+          "issue": 514,
+          "title": {
+            "sv": "Indata och utdata i samma tokenstapel",
+            "en": "Input and output in the same token bar"
+          },
+          "howto": {
+            "sv": "Öppna användningsstatistiken och välj Alla tokens. Varje stapel visar båda delarna. Peka på eller markera en stapel för att läsa av delvärdena och totalen.",
+            "en": "Open Usage statistics and select All tokens. Each bar shows both components. Point at or select a bar to read the two counts and their total."
+          },
+          "docs": "DETAILS.md#account-usage-statistics",
+          "topic": "account-usage-statistics",
+          "image": {
+            "sv": "releases/0.96.0/tokens-sv.png",
+            "en": "releases/0.96.0/tokens-en.png"
+          }
+        },
+        {
+          "issue": 513,
+          "title": {
+            "sv": "Filtrera kvot- och resursgrafer",
+            "en": "Filter quota and resource charts"
+          },
+          "howto": {
+            "sv": "Välj vilka kvotfönster som visas med kryssrutorna ovanför kvotgrafen. Välj CPU, minne, GPU eller alla resurser i resurshistorikens meny.",
+            "en": "Use the checkboxes above a quota chart to choose which windows appear. Choose CPU, memory, GPU or all resources in the resource history menu."
+          },
+          "docs": "DETAILS.md#usage-detail-view",
+          "image": {
+            "sv": "releases/0.96.0/quota-sv.png",
+            "en": "releases/0.96.0/quota-en.png"
+          }
+        }
+      ],
+      "changes": [
+        "Build the sample account gauges before asserting their contents (#516)",
+        "Filter quota series and resources in the graph details (#513)",
+        "Stack input and output in token statistics (#514)",
+        "Show five minutes of resource history in performance previews (#512)",
+        "Allow shell close accounting to finish after the exit wait (#511)"
+      ]
+    },
+    {
+      "version": "0.95.0",
+      "date": "2026-12-12",
+      "previous": "0.94.1",
+      "summary": {
+        "sv": "Knappar reagerar på första klicket, hovring visar prestanda och användning var för sig, och terminalen och appen i bakgrunden är lättare för datorn.",
+        "en": "Buttons react to the first click, hovering shows performance and usage separately, and the terminal and the app in the background are lighter on the computer."
+      },
+      "features": [
+        {
+          "issue": 509,
+          "title": {
+            "sv": "Hovring visar prestanda och användning var för sig",
+            "en": "Hovering shows performance and usage separately"
+          },
+          "howto": {
+            "sv": "Håll pekaren över statuspricken för att se flikens status och senaste CPU-, minnes- och GPU-värden. Håll den över användningsstaplarna eller agentrutan för plangränser, återställningstider och användningsgrafen.",
+            "en": "Hover over the status dot to see the tab's status and its latest CPU, memory and GPU readings. Hover over the usage meters or the agent box for plan limits, reset times and the usage chart."
+          },
+          "topic": "status-peek",
+          "image": {
+            "sv": "releases/0.95.0/hover-performance-sv.png",
+            "en": "releases/0.95.0/hover-performance-en.png"
+          }
+        },
+        {
+          "issue": 510,
+          "title": {
+            "sv": "Samma hovring i terminalrutorna",
+            "en": "The same hovering in the terminal panes"
+          },
+          "howto": {
+            "sv": "I en terminalrutas rubrik visar statuspricken prestanda och användningsstaplarna användning, precis som på startsidan.",
+            "en": "In a terminal pane's header the status dot shows performance and the usage meters show usage, just as on the main page."
+          },
+          "docs": "DETAILS.md#terminal-view-in-boosterai",
+          "image": {
+            "sv": "releases/0.95.0/hover-usage-sv.png",
+            "en": "releases/0.95.0/hover-usage-en.png"
+          }
+        },
+        {
+          "issue": 507,
+          "title": {
+            "sv": "Första klicket räknas",
+            "en": "The first click counts"
+          },
+          "howto": {
+            "sv": "Knappar reagerar direkt, även när en meny eller ruta är öppen eller när sidan flyttar sig medan du klickar. Du behöver inte göra något.",
+            "en": "Buttons react at once, also when a menu or popup is open or the page moves while you click. There is nothing to set up."
+          }
+        },
+        {
+          "issue": 502,
+          "title": {
+            "sv": "Flera terminalrutor utan hack",
+            "en": "Several terminal panes without stutter"
+          },
+          "howto": {
+            "sv": "När flera agenter skriver samtidigt delar rutorna på tiden, så att fönstret fortsätter svara. När fönstret är minimerat eller dolt arbetar appen i lägre takt.",
+            "en": "When several agents write at once the panes share the time, so the window keeps responding. While the window is minimized or hidden the app works at a slower pace."
+          },
+          "docs": "DETAILS.md#terminal-view-in-boosterai"
+        }
+      ],
+      "changes": [
+        "Describe the new poll, refresh and terminal tick intervals in DETAILS (#493, #495, #497, #502, #505)",
+        "Close shell panes without blocking the UI thread (#506)",
+        "Keep scrollback lines without their trailing blanks, in 24-byte cells (#504)",
+        "Skip the list-wide refresh after an idle status poll (#498)",
+        "Fail a test that leaves the UI language changed (#508)",
+        "Share each terminal tick's time for playing output between the panes (#502)",
+        "Post notifications from one background queue (#499)",
+        "Settings polish: dimmed spinner limit, chip row gap, steady tab headers, one Done style (#491)",
+        "Keep the window off the tray in the terminal visibility test (#505)",
+        "Slow the terminal only when the window is hidden or minimized, not when Windows says it is covered (#505)",
+        "Leave every terminal line's cells in place on a width change (#503)",
+        "Slow the terminal timer while the window is hidden and skip idle mirror header parses (#505)",
+        "Poll on activation only while the status poll is running (#497)",
+        "Revert \"Do not start a status poll by activating a window that has not begun polling (#497)\"",
+        "Show only performance when hovering the status dot and only usage when hovering the meters (#509, #510)",
+        "Do not start a status poll by activating a window that has not begun polling (#497)",
+        "Parse tab logs once and only their appended lines (#495)",
+        "Read terminal output without allocating per byte (#501)",
+        "Poll tab status every 8 s while the window is hidden (#497)",
+        "Write usage history and limit levels off the UI thread, delayed and at exit (#496)",
+        "Keep each terminal row's shaped text between frames (#500)",
+        "Check the prerequisites once at startup and at most every ten minutes on activation (#494)",
+        "Read all accounts' limits in one process (#493)",
+        "Give destructive confirmations the danger button and normal body text (#490)",
+        "Use \"agent\" consistently instead of CLI, AI and LLM in UI texts (#489)",
+        "Restore the language after the Settings Escape tests (#488)",
+        "Count the first click on a button when focus, an open popup or the layout gets in its way (#507)",
+        "Close Settings with Escape through the unsaved-changes guard (#488)",
+        "Restore tab titles only when needed (#492)",
+        "Wrap the versions line on What's new cards (#487)",
+        "Dim the launch button's bolt together with its label when disabled (#486)"
+      ]
+    },
+    {
       "version": "0.94.1",
       "date": "2026-12-12",
       "previous": "0.94.0",
