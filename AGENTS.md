@@ -1,7 +1,8 @@
 # Agent entry point
 
 BoosterAI is an Avalonia (.NET 10) desktop app that opens working tabs with an AI CLI
-in each, on Windows (Windows Terminal + WSL) and Linux. See [README.md](README.md).
+in each, on Windows (Windows Terminal + WSL) and Linux, with an unsigned macOS preview
+([macOS preview](docs/DEVELOPMENT.md#macos-preview-unsigned)). See [README.md](README.md).
 
 The icon's source is `assets/boosterai*.svg`; regenerate `assets/boosterai.png`,
 `.ico` and `.icns` with `dotnet run --project tools/IconRender`, never by editing them directly.
