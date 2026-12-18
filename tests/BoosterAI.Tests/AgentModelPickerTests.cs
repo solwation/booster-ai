@@ -238,6 +238,24 @@ public sealed class AgentModelPickerTests : IDisposable
         Assert.Equal("Restart 1 busy tab?", new ConfirmRestartWindow([vm.Tabs[0]]).Heading);
     });
 
+    // #655: the body speaks of one agent for one tab and of several for more, whether they are known busy or not.
+    [Theory]
+    [InlineData("sv", Activity.Busy, "Agenten arbetar just nu. Omstart nu avbryter det den gör. Övriga flikar startas om direkt oavsett.",
+        "Flera agenter arbetar just nu. Omstart nu avbryter det de gör. Övriga flikar startas om direkt oavsett.")]
+    [InlineData("sv", Activity.Unknown, "BoosterAI kan inte avgöra om den här agenten arbetar just nu. Omstart avbryter allt den kan göra. Övriga flikar startas om direkt oavsett.",
+        "BoosterAI kan inte avgöra om dessa agenter arbetar just nu. Omstart avbryter allt de kan göra. Övriga flikar startas om direkt oavsett.")]
+    [InlineData("en", Activity.Busy, "The agent is working right now. Restarting now interrupts what it is doing. The other tabs restart right away either way.",
+        "Several agents are working right now. Restarting now interrupts what they are doing. The other tabs restart right away either way.")]
+    [InlineData("en", Activity.Unknown, "BoosterAI cannot tell whether this agent is working right now. Restarting interrupts anything it may be doing. The other tabs restart right away either way.",
+        "BoosterAI cannot tell whether these agents are working right now. Restarting interrupts anything they may be doing. The other tabs restart right away either way.")]
+    public void RestartAllBodyCountsOneAndSeveralTabs(string language, Activity activity, string one, string two) => UiSession.Run(() =>
+    {
+        Loc.Use(language); using var vm = Create();
+        foreach (var tab in vm.Tabs.Take(2)) tab.SetState(TabState.Running, null, activity: activity);
+        Assert.Equal(one, new ConfirmRestartWindow([vm.Tabs[0]]).Body);
+        Assert.Equal(two, new ConfirmRestartWindow(vm.Tabs.Take(2).ToList()).Body);
+    });
+
     [Theory]
     [InlineData("sv")][InlineData("en")]
     public void ConfirmationAndNarrowPaneRemainReadable(string language) => UiSession.Run(() =>

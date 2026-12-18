@@ -43,7 +43,7 @@ public partial class ConfirmRestartWindow : ZoomableWindow
     {
         var known = tabs.All(t => t.Activity is Activity.Busy or Activity.Working && !StartCommands.RunsOnce(t.LaunchedAs));
         Heading = Loc.FormatCount("restartConfirm.headingMany", tabs.Count);
-        Body = Loc.Get(known ? "restartConfirm.busyMany" : "restartConfirm.unknownMany");
+        Body = Loc.FormatCount(known ? "restartConfirm.busyMany" : "restartConfirm.unknownMany", tabs.Count);
         Detail = string.Join(", ", tabs.Select(t => t.Name.Trim()));
         InitializeDialog();
     }
