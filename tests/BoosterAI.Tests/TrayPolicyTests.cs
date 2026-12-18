@@ -149,6 +149,41 @@ public class TrayPolicyTests
             TestFolder.Delete(root);
         }
     }
+
+    [Fact]
+    public void AfterStartHidingInTheTrayExplainsAfterStartNotTheCloseButton()
+    {
+        // #677: After Start's Close hides the window (WSL window hidden) whatever the close button says, so with the taskbar
+        // default the notice must not advise choosing the taskbar under Close button (X), a choice that is already made.
+        var root = Directory.CreateTempSubdirectory("bs-tray-notice-start").FullName;
+        var previous = ConfigStore.PathOnDisk;
+        ConfigStore.UseFile(Path.Combine(root, "config.json"));
+        try
+        {
+            var shown = new List<string>();
+            using var vm = new MainViewModel(new AppConfig { Tabs = [], CheckForUpdates = false, CloseButton = CloseButtonPolicy.Minimize })
+            {
+                ShowNotification = (_, body, _) => shown.Add(body),
+            };
+            vm.NoteHiddenInTray(afterStart: true);
+            var body = Assert.Single(shown);
+            Assert.Equal(Loc.Get("notify.tray.body.afterStart"), body);
+            Assert.True(ConfigStore.Load().TrayNoticeShown); // consumed only by the accurate After Start text
+            foreach (var language in Loc.Languages)
+            {
+                var table = Loc.Table(language);
+                var text = table["notify.tray.body.afterStart"];
+                Assert.DoesNotContain(table["settings.closeButton"], text);
+                Assert.Contains(table["afterLaunch.title"], text);
+                Assert.Contains(table["afterLaunch.close"], text);
+            }
+        }
+        finally
+        {
+            ConfigStore.UseFile(previous);
+            TestFolder.Delete(root);
+        }
+    }
 }
 
 [Collection(ConfigFileCollection.Name)]

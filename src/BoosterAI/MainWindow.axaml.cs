@@ -219,11 +219,14 @@ public partial class MainWindow : ZoomableWindow
     private bool TrayAvailable() => TrayAvailableOverride?.Invoke()
         ?? (OperatingSystem.IsWindows() && Application.Current is App app && app.ShowTray(this));
 
-    /// <summary>Hides the window in the tray icon; the first time ever a notification says where BoosterAI went (#657).</summary>
-    private void HideToTray()
+    /// <summary>
+    /// Hides the window in the tray icon; the first time ever a notification says where BoosterAI went (#657). After Start's
+    /// Close hides it whatever the close button setting, so that notice names After Start instead (#677).
+    /// </summary>
+    private void HideToTray(bool afterStart = false)
     {
         Hide();
-        _vm.NoteHiddenInTray();
+        _vm.NoteHiddenInTray(afterStart);
     }
 
     private void OnClosing(object? sender, WindowClosingEventArgs e)
@@ -661,7 +664,7 @@ public partial class MainWindow : ZoomableWindow
         if (!await _vm.LaunchAsync(withContext)) return;
         var (close, showTray, minimize) = AfterLaunchPolicy.Decide(_vm.AfterLaunch, OperatingSystem.IsWindows());
         // The ghost window (#393): closing would leave the tabs running where nobody can see them, so BoosterAI goes to the tray.
-        if (close && _vm.TerminalsHidden && TerminalHider.Supported) { if (TrayAvailable()) HideToTray(); else WindowState = WindowState.Minimized; return; }
+        if (close && _vm.TerminalsHidden && TerminalHider.Supported) { if (TrayAvailable()) HideToTray(afterStart: true); else WindowState = WindowState.Minimized; return; }
         if (close) { Close(); return; }
         // Windows gets the tray icon whether the window stays open or is minimized. With the tray setting on (and a
         // tray), minimizing hides the window to the tray icon; otherwise the taskbar button stays.

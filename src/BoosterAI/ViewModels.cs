@@ -1842,14 +1842,16 @@ public sealed partial class MainViewModel : Observable, IDisposable
 
     /// <summary>
     /// The window hid in the tray icon (#657): the first time ever, a notification says where BoosterAI went and how to get it
-    /// back or quit. Remembered in the config, so it is shown once, whatever the Notifications setting.
+    /// back or quit. Remembered in the config, so it is shown once, whatever the Notifications setting. After Start's Close hides
+    /// the window whatever the close button setting (#677), so that path explains After Start rather than advising a close
+    /// button choice that does not apply to it.
     /// </summary>
-    internal void NoteHiddenInTray()
+    internal void NoteHiddenInTray(bool afterStart = false)
     {
         if (_cfg.TrayNoticeShown) return;
         _cfg.TrayNoticeShown = true;
         Save();
-        ShowNotification(Loc.Get("notify.tray.title"), Loc.Get("notify.tray.body"), false);
+        ShowNotification(Loc.Get("notify.tray.title"), Loc.Get(afterStart ? "notify.tray.body.afterStart" : "notify.tray.body"), false);
     }
     public bool Notifications { get => _cfg.Notifications; set { _cfg.Notifications = value; Raise(); } }
     /// <summary>Notify when an agent's permission prompt waits for approval (#295); only with <see cref="Notifications"/> on.</summary>

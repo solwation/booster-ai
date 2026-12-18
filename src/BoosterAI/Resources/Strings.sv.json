@@ -454,6 +454,7 @@
   "closeButton.tray": "Dölj i meddelandefältet",
   "notify.tray.title": "BoosterAI körs i meddelandefältet",
   "notify.tray.body": "Klicka på ikonen i meddelandefältet (ofta under ^-pilen) för att visa BoosterAI igen. Avsluta via ikonens meny. Vill du hellre minimera till aktivitetsfältet väljer du det under Stäng-knappen (X) i Inställningar.",
+  "notify.tray.body.afterStart": "Klicka på ikonen i meddelandefältet (ofta under ^-pilen) för att visa BoosterAI igen. Avsluta via ikonens meny. Efter Starta är inställt på Stäng, men WSL-fönstret är dolt, så BoosterAI stannar kvar här och flikarna går att nå.",
   "settings.showWsl": "Visa WSL-fönstret bakom BoosterAI",
   "settings.showWsl.tip": "Visar BoosterAI:s Windows Terminal-fönster där flikarna körs. Av som standard: fönstret är dolt och du arbetar med flikarna i BoosterAI. Flikarna fortsätter köra i båda lägena.",
   "settings.showWsl.linux": "Öppna flikarna i ett terminalfönster",

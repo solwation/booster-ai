@@ -454,6 +454,7 @@
   "closeButton.tray": "Hide in the system tray",
   "notify.tray.title": "BoosterAI is running in the system tray",
   "notify.tray.body": "Click the icon in the system tray (often behind the ^ arrow) to show BoosterAI again. Quit from the icon's menu. To minimize to the taskbar instead, choose it under Close button (X) in Settings.",
+  "notify.tray.body.afterStart": "Click the icon in the system tray (often behind the ^ arrow) to show BoosterAI again. Quit from the icon's menu. After Start is set to Close, but the WSL window is hidden, so BoosterAI stays here to keep the tabs reachable.",
   "settings.showWsl": "Show the WSL window behind BoosterAI",
   "settings.showWsl.tip": "Shows BoosterAI's Windows Terminal windows, where the tabs run. Off by default: the window stays hidden and you work with the tabs inside BoosterAI. The tabs keep running either way.",
   "settings.showWsl.linux": "Open the tabs in a terminal window",
