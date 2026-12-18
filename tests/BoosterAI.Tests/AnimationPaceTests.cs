@@ -367,4 +367,184 @@ public sealed class AnimationPaceTests : IDisposable
         Assert.True(r.again);
         Assert.False(r.loaded);
     }
+
+    [Fact]
+    public void NoViewOrStyleHasAnInfiniteStyleAnimation()
+    {
+        // #640: every continuous decorative animation runs on BoosterAI's shared AnimationPace, never a 60 frames/s XAML loop.
+        var offenders = Views().SelectMany(f => Regex.Matches(File.ReadAllText(f), @"IterationCount=""INFINITE""", RegexOptions.IgnoreCase)
+            .Select(_ => System.IO.Path.GetFileName(f))).ToList();
+        Assert.Empty(offenders);
+    }
+
+    [Fact]
+    public void AHiddenMaintenanceProgressViewHasNoIndeterminateBar()
+    {
+        // #640: MaintenanceProgressView appears both in the prompt banner and in the modal update window; hiding its ancestor
+        // (such as ShowPrompt=false while IsWindowOpen=true, or MainPage.IsVisible=false) must stop the bar from animating.
+        var r = UiSession.Run(() =>
+        {
+            using var progress = new MaintenanceProgress();
+            progress.Start("Updating packages");
+            var view = new MaintenanceProgressView { DataContext = progress };
+            var ancestor = new Border { Child = view };
+            var window = new Window { Content = ancestor, Width = 600, Height = 300 };
+            window.Show();
+            try
+            {
+                Dispatcher.UIThread.RunJobs();
+                var bar = view.FindControl<ProgressBar>("BusyBar")!;
+                var shown = bar.IsIndeterminate;
+                ancestor.IsVisible = false;
+                Dispatcher.UIThread.RunJobs();
+                var ancestorHidden = bar.IsIndeterminate;
+                ancestor.IsVisible = true;
+                Dispatcher.UIThread.RunJobs();
+                var ancestorShown = bar.IsIndeterminate;
+                view.IsVisible = false;
+                Dispatcher.UIThread.RunJobs();
+                var viewHidden = bar.IsIndeterminate;
+                view.IsVisible = true;
+                progress.Complete();
+                Dispatcher.UIThread.RunJobs();
+                return (shown, ancestorHidden, ancestorShown, viewHidden, completed: bar.IsIndeterminate);
+            }
+            finally { window.Close(); }
+        });
+        Assert.True(r.shown);
+        Assert.False(r.ancestorHidden);
+        Assert.True(r.ancestorShown);
+        Assert.False(r.viewHidden);
+        Assert.False(r.completed);
+    }
+
+    [Fact]
+    public void HiddenMainPageProgressBarsDoNotAnimate()
+    {
+        // #640: the indeterminate progress bars inside MainPage (WSL restart, update, starting, system update prompt) must not
+        // animate when MainPage hides or when the system update modal hides the prompt banner.
+        var r = UiSession.Run(() =>
+        {
+            using var vm = new MainViewModel(new AppConfig { Tabs = [new TabConfig { Name = "Atlas", Directory = "/srv/atlas", Enabled = true }], CheckForUpdates = false });
+            var window = new MainWindow(vm) { Width = 1200, Height = 700 };
+            window.Show();
+            try
+            {
+                vm.ShowSampleWslDown();
+                vm.WslDown.BeginRestart();
+                vm.Update.ShowFakePhase("unknown-size", "9.9.9");
+                vm.ShowSampleStarting();
+                vm.SystemUpdate.ShowFake(null, "upgrading");
+                Dispatcher.UIThread.RunJobs();
+
+                var mainPage = window.FindControl<Grid>("MainPage")!;
+                var wslBar = window.FindControl<ProgressBar>("WslRestartProgressBar")!;
+                var updateBar = window.FindControl<ProgressBar>("UpdateProgressBar")!;
+                var startingBar = window.FindControl<ProgressBar>("StartingProgressBar")!;
+                var promptMaintBar = mainPage.GetLogicalDescendants().OfType<MaintenanceProgressView>().Single().FindControl<ProgressBar>("BusyBar")!;
+                var modalMaintBar = window.FindControl<Grid>("SystemUpdateWindow")!.GetLogicalDescendants().OfType<MaintenanceProgressView>().Single().FindControl<ProgressBar>("BusyBar")!;
+
+                var visibleState = (wslBar.IsIndeterminate, updateBar.IsIndeterminate, startingBar.IsIndeterminate, promptMaintBar.IsIndeterminate, modalMaintBar.IsIndeterminate);
+
+                // Opening the system update modal hides ShowPrompt while IsWindowOpen=true: only the modal's bar animates.
+                vm.SystemUpdate.ShowFakeWindow("run");
+                Dispatcher.UIThread.RunJobs();
+                window.UpdateLayout();
+                var modalOpenState = (promptMaintBar.IsIndeterminate, modalMaintBar.IsIndeterminate);
+
+                // Hiding MainPage stops all three MainPage bars.
+                mainPage.IsVisible = false;
+                Dispatcher.UIThread.RunJobs();
+                var mainHiddenState = (wslBar.IsIndeterminate, updateBar.IsIndeterminate, startingBar.IsIndeterminate, promptMaintBar.IsIndeterminate);
+
+                // Showing MainPage resumes the three MainPage bars (prompt stays hidden while modal is open).
+                mainPage.IsVisible = true;
+                Dispatcher.UIThread.RunJobs();
+                var mainShownState = (wslBar.IsIndeterminate, updateBar.IsIndeterminate, startingBar.IsIndeterminate, promptMaintBar.IsIndeterminate);
+
+                return (visibleState, modalOpenState, mainHiddenState, mainShownState);
+            }
+            finally { window.Close(); }
+        });
+        Assert.Equal((true, true, true, true, false), r.visibleState);
+        Assert.Equal((false, true), r.modalOpenState);
+        Assert.Equal((false, false, false, false), r.mainHiddenState);
+        Assert.Equal((true, true, true, false), r.mainShownState);
+    }
+
+    [Fact]
+    public void VoicePromptSpinnerUsesAnimationPaceAndPausesWhenHiddenOrMinimized()
+    {
+        // #640: the voice spinner runs on AnimationPace via SpinnerArc, pauses when hidden/minimized, and obeys reduced motion.
+        var now = TimeSpan.FromSeconds(20);
+        var r = UiSession.Run(() =>
+        {
+            TabViewModel.SpinAnimatesOverride = true;
+            AnimationPace.Now = () => now;
+            var model = new VoicePromptViewModel(null, null, new("sample-mic", "Ubuntu", false, true, "claude", "standard", ""),
+                [new VoiceRecipient("Atlas", () => true, (_, _) => Task.FromResult(true))]);
+            model.ShowSample("transcribing");
+            var window = new VoicePromptWindow(model) { Sample = true };
+            window.Show();
+            try
+            {
+                Dispatcher.UIThread.RunJobs();
+                var spinner = window.FindControl<SpinnerArc>("BusySpinner")!;
+                var angle = () => ((RotateTransform)spinner.RenderTransform!).Angle;
+
+                var running = AnimationPace.IsRunning(spinner);
+                now = TimeSpan.FromSeconds(20.25);
+                AnimationPace.Tick();
+                var quarter = angle();
+
+                // Minimized window must not step the spinner.
+                window.WindowState = WindowState.Minimized;
+                now = TimeSpan.FromSeconds(20.5);
+                AnimationPace.Tick();
+                var minimized = angle();
+
+                // Hidden window must not step the spinner.
+                window.WindowState = WindowState.Normal;
+                window.IsVisible = false;
+                now = TimeSpan.FromSeconds(20.75);
+                AnimationPace.Tick();
+                var hidden = angle();
+
+                // Visible again: resumes stepping on the shared pace.
+                window.IsVisible = true;
+                now = TimeSpan.FromSeconds(20.75);
+                AnimationPace.Tick();
+                var resumed = angle();
+
+                // Reduced motion: stops spinning and rests at 0.
+                TabViewModel.SpinAnimatesOverride = false;
+                model.ShowSample("rewriting");
+                Dispatcher.UIThread.RunJobs();
+                var reducedRunning = AnimationPace.IsRunning(spinner);
+                var reducedAngle = angle();
+
+                // Non-busy state with animations back on: still not spinning.
+                TabViewModel.SpinAnimatesOverride = true;
+                model.ShowSample("review");
+                Dispatcher.UIThread.RunJobs();
+                var idleRunning = AnimationPace.IsRunning(spinner);
+
+                return (running, quarter, minimized, hidden, resumed, reducedRunning, reducedAngle, idleRunning);
+            }
+            finally
+            {
+                window.Close();
+                AnimationPace.UseRealClock();
+                TabViewModel.SpinAnimatesOverride = null;
+            }
+        });
+        Assert.True(r.running);
+        Assert.Equal(90, r.quarter, 6);
+        Assert.Equal(90, r.minimized, 6);
+        Assert.Equal(90, r.hidden, 6);
+        Assert.Equal(270, r.resumed, 6);
+        Assert.False(r.reducedRunning);
+        Assert.Equal(0, r.reducedAngle, 6);
+        Assert.False(r.idleRunning);
+    }
 }

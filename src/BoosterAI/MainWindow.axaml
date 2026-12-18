@@ -88,8 +88,17 @@
           <SelectableTextBlock Classes="body-small" Text="{Binding WslDown.Text}" TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}"
                                AutomationProperties.LiveSetting="Assertive" />
           <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding WslDown.IsRestarting}" Margin="0,4,0,0">
-            <ProgressBar IsIndeterminate="{Binding WslDown.IsRestarting}" Width="80" Height="4" MinHeight="4" MinWidth="0" VerticalAlignment="Center"
-                         AutomationProperties.Name="{Binding WslDown.Progress}" />
+            <!-- #640: indeterminate only while the banner and MainPage are shown; a hidden page must not keep the window drawing. -->
+            <ProgressBar x:Name="WslRestartProgressBar" Width="80" Height="4" MinHeight="4" MinWidth="0" VerticalAlignment="Center"
+                         AutomationProperties.Name="{Binding WslDown.Progress}">
+              <ProgressBar.IsIndeterminate>
+                <MultiBinding Converter="{x:Static BoolConverters.And}">
+                  <Binding Path="WslDown.IsVisible" />
+                  <Binding Path="WslDown.IsRestarting" />
+                  <Binding ElementName="MainPage" Path="IsVisible" />
+                </MultiBinding>
+              </ProgressBar.IsIndeterminate>
+            </ProgressBar>
             <TextBlock Classes="caption" Text="{Binding WslDown.Progress}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"
                        AutomationProperties.LiveSetting="Polite" />
           </StackPanel>
@@ -169,13 +178,15 @@
           <TextBlock Classes="body-small" Text="{Binding Update.Text}" TextWrapping="Wrap" Classes.failed="{Binding Update.Failed}"
                      AutomationProperties.LiveSetting="Polite" />
           <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding Update.ShowProgress}" Margin="0,4,0,2">
-            <ProgressBar Grid.Column="0" Minimum="0" Maximum="100" Height="4" MinHeight="4" MinWidth="0" VerticalAlignment="Center"
+            <ProgressBar x:Name="UpdateProgressBar" Grid.Column="0" Minimum="0" Maximum="100" Height="4" MinHeight="4" MinWidth="0" VerticalAlignment="Center"
                          Value="{Binding Update.ProgressValue}"
                          AutomationProperties.Name="{local:T update.progress.name}" AutomationProperties.HelpText="{Binding Update.ProgressText}">
               <ProgressBar.IsIndeterminate>
                 <MultiBinding Converter="{x:Static BoolConverters.And}">
+                  <Binding Path="Update.IsVisible" />
                   <Binding Path="Update.ShowProgress" />
                   <Binding Path="Update.ProgressIndeterminate" />
+                  <Binding ElementName="MainPage" Path="IsVisible" />
                 </MultiBinding>
               </ProgressBar.IsIndeterminate>
             </ProgressBar>
@@ -693,7 +704,14 @@
       <StackPanel Grid.Column="0" VerticalAlignment="Bottom" Margin="0,0,20,0" Spacing="4">
         <!-- #383: while Start all waits for WSL (or the terminal), a progress line instead of a window that seems frozen. -->
         <StackPanel x:Name="StartingProgress" Orientation="Horizontal" Spacing="10" IsVisible="{Binding IsStarting}">
-          <ProgressBar IsIndeterminate="{Binding IsStarting}" Width="96" MinWidth="0" Height="4" MinHeight="4" VerticalAlignment="Center" />
+          <ProgressBar x:Name="StartingProgressBar" Width="96" MinWidth="0" Height="4" MinHeight="4" VerticalAlignment="Center">
+            <ProgressBar.IsIndeterminate>
+              <MultiBinding Converter="{x:Static BoolConverters.And}">
+                <Binding Path="IsStarting" />
+                <Binding ElementName="MainPage" Path="IsVisible" />
+              </MultiBinding>
+            </ProgressBar.IsIndeterminate>
+          </ProgressBar>
           <TextBlock Classes="muted" Text="{Binding StartingText}" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite" />
         </StackPanel>
         <TextBlock Classes="muted" Text="{Binding Status}" TextWrapping="Wrap" IsVisible="{Binding Status, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />

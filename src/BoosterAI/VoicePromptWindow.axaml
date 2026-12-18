@@ -46,7 +46,7 @@
                   <Path Classes="voice-icon" Classes.shown="{Binding ShowsMicrophone}" Data="{StaticResource MicrophoneIcon}" />
                   <Path Classes="voice-icon done" Classes.shown="{Binding ShowsDoneMark}" Data="{StaticResource CheckIcon}" />
                   <Rectangle Classes="voice-stop" Classes.shown="{Binding ShowsStop}" Width="9" Height="9" RadiusX="2" RadiusY="2" />
-                  <Path x:Name="BusySpinner" Classes="voice-icon voice-spinner" Classes.shown="{Binding ShowsSpinner}" Data="M8,2 A6,6 0 1 1 2,8" />
+                  <local:SpinnerArc x:Name="BusySpinner" Classes="voice-spinner" Classes.shown="{Binding ShowsSpinner}" />
                 </Panel>
               </Viewbox>
             </Button>

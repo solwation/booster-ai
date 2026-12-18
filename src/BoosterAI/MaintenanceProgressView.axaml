@@ -12,7 +12,8 @@
           <TextBlock Classes="caption" Text="{Binding Phase}" TextWrapping="Wrap" />
           <TextBlock Grid.Column="1" Classes="caption" Text="{local:T maintenance.output}" Margin="12,0,0,0" />
         </Grid>
-        <ProgressBar IsVisible="{Binding IsBusy}" IsIndeterminate="{Binding IsBusy}" Height="4" MinHeight="4"
+        <!-- #640: indeterminate only while the view and its ancestors are visible; a hidden banner or page must not keep the window drawing. -->
+        <ProgressBar x:Name="BusyBar" IsVisible="{Binding IsBusy}" Height="4" MinHeight="4"
                      AutomationProperties.Name="{Binding Phase}" />
       </StackPanel>
     </Button>
