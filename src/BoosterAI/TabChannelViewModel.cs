@@ -455,7 +455,7 @@ public sealed partial class MainViewModel
                     if (isDone) DoneNotified(row);
                     ShowNotification(title, body, isDone);
                 }
-                if (isDone) PlaySound(SoundEffect.Finished);
+                if (isDone && !IdleSoundJustPlayed(row, Clock())) PlaySound(SoundEffect.Finished);
             }
         }
     }

@@ -445,6 +445,26 @@ public sealed class IdleNoticeTests : IDisposable
         vm3.Clock = () => T0.AddSeconds(15);
         vm3.UpdateChannel(tab3, new TabChannelState(new AgentStatus(AgentState.Done, "Finished", T0.AddSeconds(14).ToUnixTimeMilliseconds()), [], []));
         Assert.Equal([SoundEffect.Finished], sound3.Played);
+
+        // Notifications off with sound on: the fallback's sound-only notice still marks the completion, so a channel done
+        // 5-30 s later does not play the Finished sound a second time (#654).
+        _notified.Clear();
+        var (vm4, tab4) = Setup(notifications: false, idleNotifications: true);
+        var sound4 = new CaptureSound();
+        var soundTime4 = new DateTime(2026, 12, 17, 10, 0, 0, DateTimeKind.Utc);
+        vm4.Sound = sound4;
+        vm4.SoundClock = () => soundTime4;
+        Poll(vm4, tab4, Activity.Busy, 0);
+        Poll(vm4, tab4, Activity.Idle, 1);
+        Poll(vm4, tab4, Activity.Idle, 7);
+        Assert.Equal([SoundEffect.Finished], sound4.Played);
+        Assert.Empty(_notified);
+
+        soundTime4 = soundTime4.Add(SoundCatalog.Throttle).AddSeconds(1);
+        vm4.Clock = () => T0.AddSeconds(20);
+        vm4.UpdateChannel(tab4, new TabChannelState(new AgentStatus(AgentState.Done, "Finished", T0.AddSeconds(19).ToUnixTimeMilliseconds()), [], []));
+        Assert.Equal([SoundEffect.Finished], sound4.Played);
+        Assert.Empty(_notified);
     }
 
     [Fact]

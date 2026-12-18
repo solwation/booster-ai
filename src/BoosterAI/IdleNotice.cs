@@ -21,6 +21,7 @@ public sealed partial class MainViewModel
         public DateTimeOffset? IdleSince;
         public DateTimeOffset WorkedAt;
         public DateTimeOffset? NoticedAt;
+        public DateTimeOffset? SoundedAt;
     }
 
     private readonly Dictionary<TabViewModel, IdleNoticeState> _idleNotice = [];
@@ -66,10 +67,16 @@ public sealed partial class MainViewModel
             DoneNotified(row, now, sawIdle: true);
             ShowNotification(Loc.Format("notify.agent.done", row.Name.Trim()), string.IsNullOrEmpty(text) ? Loc.Get("notify.agent.done.idle") : text, true);
         }
+        // Marked apart from NoticedAt: with Notifications off only the sound announces the completion (#654).
+        st.SoundedAt = now;
         PlaySound(SoundEffect.Finished);
     }
 
     /// <summary>True when the fallback just announced this tab's completion, so a channel done right after it is the same event.</summary>
     private bool IdleNoticeJustSent(TabViewModel row, DateTimeOffset now) =>
         _idleNotice.TryGetValue(row, out var st) && st.NoticedAt is { } at && now - at < IdleNoticeDuplicateWindow;
+
+    /// <summary>True when the fallback just played the Finished sound for this tab, so a channel done right after it does not play it again.</summary>
+    private bool IdleSoundJustPlayed(TabViewModel row, DateTimeOffset now) =>
+        _idleNotice.TryGetValue(row, out var st) && st.SoundedAt is { } at && now - at < IdleNoticeDuplicateWindow;
 }
