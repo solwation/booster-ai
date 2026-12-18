@@ -398,14 +398,34 @@ public sealed class TerminalPanePickerTests : IDisposable
     }
 
     [Fact]
-    public void ThePaneStepKeysAreCtrlAltWithTheArrowsOnly()
+    public void ThePaneStepKeysAreCtrlAltWithTheArrowsOrPageUpDownOnly()
     {
         const Avalonia.Input.KeyModifiers ctrl = Avalonia.Input.KeyModifiers.Control, alt = Avalonia.Input.KeyModifiers.Alt, shift = Avalonia.Input.KeyModifiers.Shift;
         Assert.Equal(1, TerminalInput.PaneStep(Avalonia.Input.Key.Right, ctrl | alt));
         Assert.Equal(-1, TerminalInput.PaneStep(Avalonia.Input.Key.Left, ctrl | alt));
-        foreach (var mods in new[] { ctrl, alt, shift, ctrl | shift, alt | shift, ctrl | alt | shift, default }) // the agents' own keys
-            Assert.Equal(0, TerminalInput.PaneStep(Avalonia.Input.Key.Right, mods));
+        // #644: GNOME takes Ctrl+Alt+Left/Right, so Ctrl+Alt+PageUp/PageDown does the same (PageUp = previous, PageDown = next).
+        Assert.Equal(1, TerminalInput.PaneStep(Avalonia.Input.Key.PageDown, ctrl | alt));
+        Assert.Equal(-1, TerminalInput.PaneStep(Avalonia.Input.Key.PageUp, ctrl | alt));
+        Assert.Equal(1, TerminalInput.PaneStep(Avalonia.Input.Key.PageDown, ctrl | alt | Avalonia.Input.KeyModifiers.Meta));
+        foreach (var key in new[] { Avalonia.Input.Key.Right, Avalonia.Input.Key.Left, Avalonia.Input.Key.PageDown, Avalonia.Input.Key.PageUp })
+            foreach (var mods in new[] { ctrl, alt, shift, ctrl | shift, alt | shift, ctrl | alt | shift, default }) // the agents' and the tab step's own keys
+                Assert.Equal(0, TerminalInput.PaneStep(key, mods));
         Assert.Equal(0, TerminalInput.PaneStep(Avalonia.Input.Key.Up, ctrl | alt));
+        Assert.Equal(0, TerminalInput.PaneStep(Avalonia.Input.Key.Home, ctrl | alt));
+    }
+
+    /// <summary>#644: Ctrl+Alt+PageUp/PageDown is the pane step; the tab step (plain Ctrl+PageUp/PageDown) must not take it, in either order of the two checks.</summary>
+    [Fact]
+    public void TheTabStepDoesNotTakeCtrlAltPageUpDown()
+    {
+        const Avalonia.Input.KeyModifiers ctrl = Avalonia.Input.KeyModifiers.Control, alt = Avalonia.Input.KeyModifiers.Alt;
+        foreach (var key in new[] { Avalonia.Input.Key.PageUp, Avalonia.Input.Key.PageDown })
+        {
+            Assert.Equal(0, TerminalInput.TabStep(key, ctrl | alt));
+            Assert.NotEqual(0, TerminalInput.PaneStep(key, ctrl | alt));
+            Assert.NotEqual(0, TerminalInput.TabStep(key, ctrl));
+            Assert.Equal(0, TerminalInput.PaneStep(key, ctrl));
+        }
     }
 
     /// <summary>#543: the keys take the focused pane round the running tabs, the terminal and the empty pane, and never start an inactive tab.</summary>
@@ -463,7 +483,7 @@ public sealed class TerminalPanePickerTests : IDisposable
 
             Assert.False(vm.Tabs[2].Enabled);
             Assert.Equal(starts, TestTerminal.For("Cirrus").Count);
-            Assert.Contains(window.TerminalViewControl.BuildShortcutRows(), r => r.AccessibleName.StartsWith("Ctrl+Alt+→ / Ctrl+Alt+←"));
+            Assert.Contains(window.TerminalViewControl.BuildShortcutRows(), r => r.AccessibleName.StartsWith("Ctrl+Alt+PgDn / Ctrl+Alt+PgUp / Ctrl+Alt+→ / Ctrl+Alt+←"));
 
             // One pane: no empty pane in the round, as in its picker.
             window.SetTerminalLayout(TerminalLayout.SingleId);

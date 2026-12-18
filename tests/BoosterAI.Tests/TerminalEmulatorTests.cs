@@ -302,6 +302,7 @@ public sealed class TerminalEmulatorTests
     [InlineData(Key.PageUp, KeyModifiers.Shift, 0)]
     [InlineData(Key.PageDown, KeyModifiers.Control | KeyModifiers.Shift, 0)]
     [InlineData(Key.PageDown, KeyModifiers.Control | KeyModifiers.Alt, 0)]
+    [InlineData(Key.PageUp, KeyModifiers.Control | KeyModifiers.Alt, 0)] // #644: the pane step's keys
     [InlineData(Key.Tab, KeyModifiers.None, 0)]
     [InlineData(Key.Tab, KeyModifiers.Shift, 0)]
     [InlineData(Key.F4, KeyModifiers.Alt, 0)]

@@ -30,7 +30,7 @@
   "hint.terminal.close": "Press Ctrl+Shift+W for the main page",
   "hint.terminal.tab": "Press Ctrl+Tab for the next tab",
   "hint.terminal.pane": "Press Ctrl+Tab for the next pane",
-  "hint.terminal.paneStep": "Press Ctrl+Alt+→ to change what the pane shows",
+  "hint.terminal.paneStep": "Press Ctrl+Alt+PgDn to change what the pane shows",
   "hint.terminal.maximize": "Press Ctrl+Shift+Enter to maximize the pane",
   "hint.terminal.restore": "Press Ctrl+Shift+Enter to show all panes",
   "hint.terminal.help": "Press F1 for all shortcuts",

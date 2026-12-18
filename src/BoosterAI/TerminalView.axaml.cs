@@ -597,7 +597,7 @@ public partial class TerminalView : UserControl
         List<TerminalShortcutRow> rows =
         [
             new(["Ctrl+Tab", "Ctrl+Shift+Tab"], Loc.Get(multi ? "terminal.shortcuts.switchPane" : "terminal.shortcuts.switchTab"), ["Ctrl+PgDn", "Ctrl+PgUp"]),
-            new(["Ctrl+Alt+→", "Ctrl+Alt+←"], Loc.Get(multi ? "terminal.shortcuts.paneStep.multi" : "terminal.shortcuts.paneStep")),
+            new(["Ctrl+Alt+PgDn", "Ctrl+Alt+PgUp"], Loc.Get(multi ? "terminal.shortcuts.paneStep.multi" : "terminal.shortcuts.paneStep"), ["Ctrl+Alt+→", "Ctrl+Alt+←"]),
             new(["Ctrl+Shift+C"], Loc.Get("terminal.shortcuts.copy")),
             new(SplitKeys("terminal.shortcuts.paste.keys"), Loc.Get("terminal.shortcuts.paste")),
             new(SplitKeys("terminal.shortcuts.scroll.keys"), Loc.Get("terminal.shortcuts.scroll")),

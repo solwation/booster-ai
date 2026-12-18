@@ -90,12 +90,16 @@ public static class TerminalInput
     };
 
     /// <summary>
-    /// The shortcut that changes what the focused pane shows (#543): -1 for Ctrl+Alt+Left, 1 for Ctrl+Alt+Right, else 0. Not Ctrl+Shift with
-    /// the arrows: AGY, Aider (prompt_toolkit) and OpenHands (Textual) select a word with them. Claude Code moves a word with
-    /// Ctrl+Alt and the arrows (measured in 2.1.346), as it also does with Ctrl alone, which still reaches it.
+    /// The shortcut that changes what the focused pane shows (#543, #644): -1 for Ctrl+Alt+Left or Ctrl+Alt+PageUp, 1 for Ctrl+Alt+Right or
+    /// Ctrl+Alt+PageDown, else 0. Not Ctrl+Shift with the arrows: AGY, Aider (prompt_toolkit) and OpenHands (Textual) select a word with them.
+    /// Claude Code moves a word with Ctrl+Alt and the arrows (measured in 2.1.346), as it also does with Ctrl alone, which still reaches it.
+    /// The arrows stay for where they work, but GNOME (Ubuntu's default) takes Ctrl+Alt+Left/Right to switch workspace, so they never reach
+    /// the window there. Ctrl+Alt+PageUp/PageDown is the sibling of <see cref="TabStep"/>'s Ctrl+PageUp/PageDown (the same direction for the
+    /// same key) and is bound by neither GNOME, KDE nor Windows by default, nor by any of the agents. <see cref="TabStep"/> matches plain Ctrl
+    /// only, so it never takes these.
     /// </summary>
     public static int PaneStep(Key key, KeyModifiers modifiers) => (modifiers & ~KeyModifiers.Meta) != (KeyModifiers.Control | KeyModifiers.Alt) ? 0
-        : key switch { Key.Left => -1, Key.Right => 1, _ => 0 };
+        : key switch { Key.Left or Key.PageUp => -1, Key.Right or Key.PageDown => 1, _ => 0 };
 
     /// <summary>
     /// The cycle the tab shortcut walks (#380, #387): the main page, then the tabs in <paramref name="tabs"/> (the main list's order)

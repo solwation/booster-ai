@@ -30,7 +30,7 @@
   "hint.terminal.close": "Tryck Ctrl+Shift+W för huvudsidan",
   "hint.terminal.tab": "Tryck Ctrl+Tab för nästa flik",
   "hint.terminal.pane": "Tryck Ctrl+Tab för nästa ruta",
-  "hint.terminal.paneStep": "Tryck Ctrl+Alt+→ för att byta innehåll i rutan",
+  "hint.terminal.paneStep": "Tryck Ctrl+Alt+PgDn för att byta innehåll i rutan",
   "hint.terminal.maximize": "Tryck Ctrl+Shift+Enter för att maximera rutan",
   "hint.terminal.restore": "Tryck Ctrl+Shift+Enter för att visa alla rutor",
   "hint.terminal.help": "Tryck F1 för alla kortkommandon",
