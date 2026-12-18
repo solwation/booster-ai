@@ -121,11 +121,43 @@ public static class UpdateLogic
     public static string? CurrentRuntimeId =>
         RuntimeId(OperatingSystem.IsWindows(), RuntimeInformation.OSArchitecture, OperatingSystem.IsMacOS());
 
+    /// <summary>Whether <paramref name="assetName"/> is a macOS release archive (a zipped BoosterAI.app, #634).</summary>
+    public static bool IsMacAsset(string assetName) =>
+        assetName.StartsWith("BoosterAI-", StringComparison.Ordinal) && assetName.Contains("-osx-", StringComparison.Ordinal)
+        && assetName.EndsWith(".zip", StringComparison.Ordinal);
+
+    private const string MacExeInBundle = "/Contents/MacOS/BoosterAI";
+
     /// <summary>
-    /// Whether this platform replaces itself from the release (#618): not macOS yet, where the asset is a zipped .app that
-    /// the user moves to Applications and allows once in Gatekeeper; the update bar links to the release instead.
+    /// The BoosterAI.app bundle that a macOS process at <paramref name="processPath"/> runs from (#634), wherever the user
+    /// put it (/Applications, ~/Applications, …); that bundle is what the update replaces. Null when the process is not
+    /// inside a .app bundle (dotnet run, tests) or runs from a read-only App Translocation copy, which Gatekeeper makes
+    /// for an app started from its download folder: that copy cannot replace itself, the update bar links to the release.
     /// </summary>
-    public static bool SelfUpdates(bool macOS) => !macOS;
+    public static string? MacAppBundle(string? processPath)
+    {
+        if (string.IsNullOrEmpty(processPath) || !processPath.StartsWith('/')
+            || !processPath.EndsWith(MacExeInBundle, StringComparison.Ordinal)) return null;
+        var bundle = processPath[..^MacExeInBundle.Length];
+        var name = bundle[(bundle.LastIndexOf('/') + 1)..];
+        if (name.Length <= ".app".Length || !name.EndsWith(".app", StringComparison.Ordinal)) return null;
+        if (bundle.Split('/').Any(part => part is "." or "..")) return null;
+        if (bundle.Contains("/AppTranslocation/", StringComparison.Ordinal)) return null;
+        return bundle;
+    }
+
+    /// <summary>The folder that holds the bundle (/Applications): the update writes the new app there before the swap.</summary>
+    public static string MacAppFolder(string bundle)
+    {
+        var slash = bundle.TrimEnd('/').LastIndexOf('/');
+        return slash <= 0 ? "/" : bundle[..slash];
+    }
+
+    /// <summary>
+    /// The paths an update stages next to <paramref name="target"/> (the installed executable, or BoosterAI.app on
+    /// macOS): the verified new copy, its half-written form and the old copy moved aside. The next start removes leftovers.
+    /// </summary>
+    public static string[] StagingPaths(string target) => [target + ".new", target + ".new.part", target + ".old"];
 
     /// <summary>
     /// The archive for <paramref name="rid"/> as tools/package.sh names it: BoosterAI-&lt;ver&gt;-&lt;rid&gt;.zip for Windows and
@@ -353,6 +385,42 @@ public static class UpdateLogic
         {{(relaunch ? "setsid \"$target\" </dev/null >/dev/null 2>&1 &" : "say 'no relaunch'")}}
 
         """;
+
+    /// <summary>
+    /// macOS helper (#634), run by /bin/bash (3.2, BSD tools): waits for BoosterAI (pid) to exit, clears the quarantine
+    /// flag on the verified new BoosterAI.app so Gatekeeper does not block it, moves the old bundle aside and the new
+    /// one in (restoring the old one if that fails; both renames stay in one folder), then opens the app again.
+    /// A failure (often permissions on /Applications) is logged and the old version restarts, so the restart
+    /// notice says the update did not go through and links to the release.
+    /// </summary>
+    public static string MacHelper(int pid, string target, string staged, string log, bool relaunch) => $$"""
+        #!/bin/bash
+        set -u
+        target={{ShQuote(target)}}
+        staged={{ShQuote(staged)}}
+        log={{ShQuote(log)}}
+        old="$target.old"
+        say() { printf '%s %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$1" >> "$log" 2>/dev/null || true; }
+        for _ in $(seq 1 1200); do kill -0 {{pid}} 2>/dev/null || break; sleep 0.1; done
+        if kill -0 {{pid}} 2>/dev/null; then
+          say 'failed: BoosterAI did not exit'; rm -rf -- "$staged"; exit 1
+        fi
+        xattr -dr com.apple.quarantine "$staged" 2>/dev/null || true
+        chmod 755 -- "$staged/Contents/MacOS/BoosterAI" 2>/dev/null || true
+        rm -rf -- "$old" 2>/dev/null
+        if [ ! -d "$staged/Contents/MacOS" ]; then
+          say 'failed: the new BoosterAI.app is missing'
+        elif ! err=$(mv -- "$target" "$old" 2>&1); then
+          say "failed: could not move $target aside: $err"; rm -rf -- "$staged"
+        elif ! err=$(mv -- "$staged" "$target" 2>&1); then
+          mv -- "$old" "$target"; say "failed: could not move the new BoosterAI.app in: $err"; rm -rf -- "$staged"
+        else
+          say 'updated'
+        fi
+        rm -rf -- "$old" 2>/dev/null
+        {{(relaunch ? "open \"$target\" >/dev/null 2>&1 || say 'failed: could not open BoosterAI again'" : "say 'no relaunch'")}}
+
+        """;
 }
 
 /// <summary>Talks to GitHub: the background check and the verified download.</summary>
@@ -477,7 +545,59 @@ public sealed class UpdateClient(HttpClient http)
         progress?.Report(new UpdateProgress(UpdatePhase.Installing, 0, null, false));
         if (!UpdateLogic.Verify(archive, expected))
             throw new UpdateException(Loc.Format("update.error.checksum", asset.Name));
-        ExtractExe(archive, windows, staged);
+        if (UpdateLogic.IsMacAsset(asset.Name)) ExtractApp(archive, staged);
+        else ExtractExe(archive, windows, staged);
+    }
+
+    /// <summary>
+    /// macOS (#634): unpacks the release zip's BoosterAI.app into <paramref name="staged"/> (a folder next to the installed
+    /// bundle, so the helper's swap is a rename). Only entries under BoosterAI.app/ are written, never outside it; the
+    /// executable gets mode 755. A folder the user may not write to (/Applications for a standard user) fails with a
+    /// message that names the manual way: download the zip and replace the app by hand.
+    /// </summary>
+    public static void ExtractApp(string archive, string staged)
+    {
+        const string Root = "BoosterAI.app/";
+        var part = Path.GetFullPath(staged + ".part");
+        var folder = Path.GetDirectoryName(part) ?? part;
+        try
+        {
+            DeleteTree(part);
+            try { Directory.CreateDirectory(part); }
+            catch (Exception e) when (e is UnauthorizedAccessException or IOException)
+            {
+                throw new UpdateException(Loc.Format("update.error.macPermission", folder, Path.GetFileName(archive)));
+            }
+            var exe = Path.Combine(part, "Contents", "MacOS", "BoosterAI");
+            using (var zip = ZipFile.OpenRead(archive))
+            {
+                foreach (var entry in zip.Entries)
+                {
+                    var name = entry.FullName.Replace('\\', '/');
+                    if (!name.StartsWith(Root, StringComparison.Ordinal) || name.Length == Root.Length) continue;
+                    var dest = Path.GetFullPath(Path.Combine(part, name[Root.Length..]));
+                    if (!dest.StartsWith(part + Path.DirectorySeparatorChar, StringComparison.Ordinal)) continue;
+                    if (name.EndsWith('/')) { Directory.CreateDirectory(dest); continue; }
+                    Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
+                    entry.ExtractToFile(dest, overwrite: true);
+                }
+            }
+            if (!File.Exists(exe)) throw new UpdateException(Loc.Format("update.error.noExe", "BoosterAI.app/Contents/MacOS/BoosterAI", Path.GetFileName(archive)));
+            if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(exe, (UnixFileMode)0b111_101_101);
+            DeleteTree(staged);
+            Directory.Move(part, staged);
+        }
+        finally
+        {
+            try { DeleteTree(part); } catch (Exception) { /* the next start removes it */ }
+        }
+    }
+
+    /// <summary>Removes a staged file or folder, if any.</summary>
+    public static void DeleteTree(string path)
+    {
+        if (Directory.Exists(path)) Directory.Delete(path, recursive: true);
+        else if (File.Exists(path)) File.Delete(path);
     }
 
     /// <summary>Copies the single executable entry out of the archive; other entries are never written.</summary>
@@ -531,12 +651,21 @@ public sealed class UpdateClient(HttpClient http)
         return parts.Length == 2 && parts[0].StartsWith("BoosterAI-", StringComparison.Ordinal) && parts[1] == exe;
     }
 
-    /// <summary>Writes the helper script and starts it without a window; it outlives this process.</summary>
-    public static void LaunchHelper(bool windows, int pid, string target, string staged, string workDir, string log, bool relaunch = true)
+    /// <summary>Writes the helper script and starts it without a window; it outlives this process. <paramref name="macOS"/>
+    /// swaps a BoosterAI.app bundle (<see cref="UpdateLogic.MacHelper"/>); macOS has no setsid, a GUI app no terminal.</summary>
+    public static void LaunchHelper(bool windows, int pid, string target, string staged, string workDir, string log, bool relaunch = true,
+        bool macOS = false)
     {
         Directory.CreateDirectory(workDir);
         ProcessStartInfo psi;
-        if (windows)
+        if (macOS)
+        {
+            var script = Path.Combine(workDir, "update-macos.sh");
+            File.WriteAllText(script, UpdateLogic.MacHelper(pid, target, staged, log, relaunch));
+            psi = new ProcessStartInfo("/bin/bash") { UseShellExecute = false };
+            psi.ArgumentList.Add(script);
+        }
+        else if (windows)
         {
             var script = Path.Combine(workDir, "update.ps1");
             // BOM: Windows PowerShell 5.1 reads a BOM-less script as ANSI and would garble non-ASCII paths.

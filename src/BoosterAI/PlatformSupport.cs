@@ -3,7 +3,7 @@ namespace BoosterAI;
 /// <summary>
 /// What the macOS preview (#618) supports, as pure decisions that tests check on any OS. macOS builds are unsigned
 /// previews: tabs open in Terminal (<see cref="Launcher.MacCommands"/>), WSL settings are hidden as on Linux, the update
-/// bar links to the release instead of installing (<see cref="UpdateLogic.SelfUpdates"/>), and voice input stays hidden
+/// bar replaces the BoosterAI.app bundle (<see cref="UpdateLogic.MacAppBundle"/>, #634), and voice input stays hidden
 /// until it has CoreAudio capture and the microphone permission.
 /// </summary>
 internal static class PlatformSupport

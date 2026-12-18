@@ -3861,8 +3861,9 @@ public interface IUpdateSteps
     void Launch(ReleaseInfo release);
 }
 
-/// <summary>The real steps: GitHub download into %TEMP%, staging next to the installed executable, the helper script.</summary>
-public sealed class AppUpdateSteps(bool windows) : IUpdateSteps
+/// <summary>The real steps: GitHub download into %TEMP%, staging next to the installed executable (on macOS next to the
+/// BoosterAI.app bundle the process runs from, #634), the helper script.</summary>
+public sealed class AppUpdateSteps(bool windows, bool macOS = false) : IUpdateSteps
 {
     private UpdateClient? _client;
 
@@ -3870,25 +3871,32 @@ public sealed class AppUpdateSteps(bool windows) : IUpdateSteps
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
 
-    public bool IsInstalledCopy => UpdateLogic.IsInstalledCopy(Environment.ProcessPath, windows,
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-        Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
+    /// <summary>What an update replaces: the installed executable, or on macOS the running BoosterAI.app (null outside one).</summary>
+    public static string? TargetPath(bool windows, bool macOS) =>
+        macOS ? UpdateLogic.MacAppBundle(Environment.ProcessPath) : InstalledPath(windows);
+
+    public bool IsInstalledCopy => macOS ? TargetPath(windows, macOS) is not null
+        : UpdateLogic.IsInstalledCopy(Environment.ProcessPath, windows,
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
 
     public string MarkerFile => ConfigStore.FileNextToConfig(UpdateMarker.FileName);
 
     private static string WorkDir(ReleaseInfo release) => Path.Combine(Path.GetTempPath(), "BoosterAI-update-" + release.Version);
 
+    private string Target => TargetPath(windows, macOS) ?? throw new UpdateException(Loc.Get("update.error.noBundle"));
+
     public Task StageAsync(ReleaseInfo release, ReleaseAsset asset, IProgress<UpdateProgress> progress)
     {
         _client ??= new UpdateClient(UpdateClient.CreateHttp());
-        return _client.StageAsync(release, asset, windows, WorkDir(release), InstalledPath(windows) + ".new", progress);
+        return _client.StageAsync(release, asset, windows, WorkDir(release), Target + ".new", progress);
     }
 
     public void Launch(ReleaseInfo release)
     {
-        var target = InstalledPath(windows);
+        var target = Target;
         UpdateClient.LaunchHelper(windows, Environment.ProcessId, target, target + ".new", WorkDir(release),
-            ConfigStore.FileNextToConfig("update.log"));
+            ConfigStore.FileNextToConfig("update.log"), macOS: macOS);
     }
 }
 
@@ -3908,7 +3916,8 @@ public sealed class UpdateViewModel : Observable
     /// update tests behave alike on every runner, including Apple Silicon (#618).
     /// </summary>
     internal static (bool MacOS, Architecture Arch) Platform { get; set; } = (OperatingSystem.IsMacOS(), RuntimeInformation.OSArchitecture);
-    /// <summary>macOS (#618) offers its own .app zip but never installs it itself; tests set it to check that on Linux.</summary>
+    /// <summary>macOS (#618) offers its own .app zip; a copy that cannot replace itself (outside a .app bundle, or
+    /// translocated by Gatekeeper) names that zip. Tests set it to check that on Linux.</summary>
     internal bool MacOS { get; set; } = Platform.MacOS;
     private ReleaseInfo? _release;
     private ReleaseAsset? _asset;
@@ -3924,7 +3933,7 @@ public sealed class UpdateViewModel : Observable
     {
         _cfg = cfg;
         _save = save;
-        _steps = steps ?? new AppUpdateSteps(_windows);
+        _steps = steps ?? new AppUpdateSteps(_windows, Platform.MacOS);
     }
 
     /// <summary>How progress reports reach the view model; by default posted to the UI thread that clicked Update. Tests apply them inline.</summary>
@@ -3992,16 +4001,16 @@ public sealed class UpdateViewModel : Observable
         RaiseButtons();
     }
 
-    private string InstalledPath => AppUpdateSteps.InstalledPath(_windows);
+    private string? InstalledPath => AppUpdateSteps.TargetPath(_windows, MacOS);
 
     /// <summary>Called once the main window exists: says how a previous update went, tidies it, checks now and then each minute while the window is active.</summary>
     public void Start()
     {
         if (UpdateLogic.NoteRun(_cfg, UpdateLogic.Current)) { _save(); Raise(nameof(MoreUrl)); }
         try { ShowRestartResult(UpdateLogic.Current, DateTime.UtcNow); } catch (Exception) { /* the notice is a courtesy */ }
-        if (_steps.IsInstalledCopy)
-            foreach (var leftover in new[] { InstalledPath + ".new", InstalledPath + ".new.part", InstalledPath + ".old" })
-                try { File.Delete(leftover); } catch (Exception) { /* still locked; the next start tries again */ }
+        if (_steps.IsInstalledCopy && InstalledPath is { } installed)
+            foreach (var leftover in UpdateLogic.StagingPaths(installed))
+                try { UpdateClient.DeleteTree(leftover); } catch (Exception) { /* still locked; the next start tries again */ }
         if (_cfg.CheckForUpdates) _ = CheckAsync();
         _timer = new DispatcherTimer(TimeSpan.FromMinutes(1), DispatcherPriority.Background, (_, _) =>
         {
@@ -4132,7 +4141,7 @@ public sealed class UpdateViewModel : Observable
     {
         _release = release;
         _asset = UpdateLogic.SelectAsset(release.Assets, release.Version, UpdateLogic.RuntimeId(_windows, Platform.Arch, MacOS));
-        CanInstall = installedCopy && _asset is not null && UpdateLogic.SelfUpdates(MacOS);
+        CanInstall = installedCopy && _asset is not null;
         Raise(nameof(PageUrl));
         Raise(nameof(InstallTip));
         Raise(nameof(Summary));

@@ -4,7 +4,8 @@ name: macOS tests
 # its ad-hoc signature, --dry-run (tabs open in Terminal) and a headless screenshot of the main and settings windows.
 # Runs on every push to main, by hand, and from release.yml before anything is published.
 # Tests that need Linux (/proc, script(1), tab-lib.sh) are reported as skipped (LinuxFact/LinuxTheory in
-# tests/BoosterAI.Tests/LinuxOnly.cs); the Linux test run covers them.
+# tests/BoosterAI.Tests/LinuxOnly.cs); the Linux test run covers them. MacFact tests run only here, e.g. the dry
+# self-update flow (#634: unzip a BoosterAI.app, clear quarantine and swap it in a temp folder).
 on:
   push:
     branches: [main]
