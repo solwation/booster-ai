@@ -454,7 +454,7 @@
   "settings.notifications.tip": "Avisera när en flik stängs, inte startar eller dess agent fallerar, och när kvoten tar slut eller kommer tillbaka",
   "settings.approvalNotifications": "Avisera när en agent väntar på godkännande",
   "settings.idleNotifications": "Avisera när en agent är klar",
-  "settings.idleNotifications.tip": "En avisering när en flik slutat arbeta och inget återstår, om agenten inte själv rapporterat klart. Visas först när fliken varit ledig några sekunder, aldrig för en fråga eller ett godkännande.",
+  "settings.idleNotifications.tip": "En avisering när en agent rapporterar att den är klar, eller när en flik slutat arbeta och varit ledig några sekunder utan att något återstår. Visas aldrig för en fråga eller ett godkännande.",
   "notify.agent.done.idle": "Väntar inte på något och är redo för nästa uppdrag",
   "settings.approvalNotifications.tip": "En avisering per behörighetsfråga i terminalen (Claude Code). Ett klick går till fliken.",
   "settings.soundEffects": "Ljudeffekter",

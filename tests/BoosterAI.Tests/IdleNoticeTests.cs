@@ -378,4 +378,92 @@ public sealed class IdleNoticeTests : IDisposable
         tab6.SetState(TabState.Running, null, activity: Activity.Busy);
         Assert.Null(vm6.DoneClickTarget());
     }
+
+    private sealed class CaptureSound : ISoundPlayer
+    {
+        public List<SoundEffect> Played { get; } = [];
+        public void Play(SoundEffect effect) => Played.Add(effect);
+    }
+
+    [Fact]
+    public void ChannelDoneWithoutOpenQuestionPlaysFinishedSoundIndependentOfNotifications()
+    {
+        // Notifications on: toast and Finished sound both fire (#639).
+        var (vm1, tab1) = Setup(notifications: true, idleNotifications: true);
+        var sound1 = new CaptureSound();
+        vm1.Sound = sound1;
+        vm1.Clock = () => T0.AddSeconds(5);
+        vm1.UpdateChannel(tab1, new TabChannelState(new AgentStatus(AgentState.Done, "Finished", T0.AddSeconds(4).ToUnixTimeMilliseconds()), [], []));
+        Assert.Single(_notified);
+        Assert.Equal([SoundEffect.Finished], sound1.Played);
+
+        // Notifications off: no toast and no click target, but Finished sound still plays (#639).
+        _notified.Clear();
+        var (vm2, tab2) = Setup(notifications: false, idleNotifications: true);
+        var sound2 = new CaptureSound();
+        vm2.Sound = sound2;
+        vm2.Clock = () => T0.AddSeconds(5);
+        vm2.UpdateChannel(tab2, new TabChannelState(new AgentStatus(AgentState.Done, "Finished", T0.AddSeconds(4).ToUnixTimeMilliseconds()), [], []));
+        Assert.Empty(_notified);
+        Assert.Null(vm2.DoneClickTarget());
+        Assert.Equal([SoundEffect.Finished], sound2.Played);
+    }
+
+    [Fact]
+    public void ChannelDoneFinishedSoundRespectsIdleNotificationsVisibilityAndDuplicateWindow()
+    {
+        // IdleNotifications off: no Finished sound.
+        var (vm1, tab1) = Setup(notifications: true, idleNotifications: false);
+        var sound1 = new CaptureSound();
+        vm1.Sound = sound1;
+        vm1.Clock = () => T0.AddSeconds(5);
+        vm1.UpdateChannel(tab1, new TabChannelState(new AgentStatus(AgentState.Done, "Finished", T0.AddSeconds(4).ToUnixTimeMilliseconds()), [], []));
+        Assert.Empty(sound1.Played);
+
+        // Window visible (!AllowInfoNotification): no Finished sound.
+        var (vm2, tab2) = Setup(notifications: true, idleNotifications: true);
+        var sound2 = new CaptureSound();
+        vm2.Sound = sound2;
+        vm2.WindowVisible = () => true;
+        vm2.Clock = () => T0.AddSeconds(5);
+        vm2.UpdateChannel(tab2, new TabChannelState(new AgentStatus(AgentState.Done, "Finished", T0.AddSeconds(4).ToUnixTimeMilliseconds()), [], []));
+        Assert.Empty(sound2.Played);
+
+        // IdleNoticeJustSent: fallback already played Finished; late channel done within the duplicate window does not play again
+        // even after the sound throttle has elapsed.
+        var (vm3, tab3) = Setup(notifications: true, idleNotifications: true);
+        var sound3 = new CaptureSound();
+        var soundTime = new DateTime(2026, 12, 17, 10, 0, 0, DateTimeKind.Utc);
+        vm3.Sound = sound3;
+        vm3.SoundClock = () => soundTime;
+        Poll(vm3, tab3, Activity.Busy, 0);
+        Poll(vm3, tab3, Activity.Idle, 1);
+        Poll(vm3, tab3, Activity.Idle, 7);
+        Assert.Equal([SoundEffect.Finished], sound3.Played);
+
+        soundTime = soundTime.Add(SoundCatalog.Throttle).AddSeconds(1);
+        vm3.Clock = () => T0.AddSeconds(15);
+        vm3.UpdateChannel(tab3, new TabChannelState(new AgentStatus(AgentState.Done, "Finished", T0.AddSeconds(14).ToUnixTimeMilliseconds()), [], []));
+        Assert.Equal([SoundEffect.Finished], sound3.Played);
+    }
+
+    [Fact]
+    public void ChannelDoneWithOpenQuestionAndBlockedDoNotPlayFinishedSound()
+    {
+        var (vm, tab) = Setup(notifications: true, idleNotifications: true);
+        var sound = new CaptureSound();
+        vm.Sound = sound;
+        vm.ShowQuestionNotification = (title, body) => { _notified.Add((title, body, true)); return null; };
+        vm.Clock = () => T0.AddSeconds(5);
+
+        // Blocked without open question: toast only, no Finished sound.
+        vm.UpdateChannel(tab, new TabChannelState(new AgentStatus(AgentState.Blocked, "Need input", T0.AddSeconds(2).ToUnixTimeMilliseconds()), [], []));
+        Assert.DoesNotContain(SoundEffect.Finished, sound.Played);
+
+        // Done with open question: Question sound for the question, no Finished sound.
+        var q = new TabQuestion("q1", "Ship it?", ["Yes"], false, T0.AddSeconds(3).ToUnixTimeMilliseconds());
+        vm.UpdateChannel(tab, new TabChannelState(new AgentStatus(AgentState.Done, "Ready to ship", T0.AddSeconds(4).ToUnixTimeMilliseconds()), [q], []));
+        Assert.DoesNotContain(SoundEffect.Finished, sound.Played);
+        Assert.Contains(SoundEffect.Question, sound.Played);
+    }
 }

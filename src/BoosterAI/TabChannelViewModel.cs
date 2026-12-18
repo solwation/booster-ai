@@ -439,16 +439,23 @@ public sealed partial class MainViewModel
         {
             var question = row.OwnQuestions.FirstOrDefault();
             if (question is not null) { _latestQuestionTab = row; QuestionNotified(); }
-            // Done/blocked with an open question opens it; without one it is plain information (#325, #627).
-            if (!_cfg.Notifications || s.State == AgentState.Done && question is null && (!_cfg.IdleNotifications || IdleNoticeJustSent(row, Clock()))) return;
-            var title = Loc.Format(s.State == AgentState.Done ? "notify.agent.done" : "notify.agent.blocked", row.Name.Trim());
+            var isDone = s.State == AgentState.Done;
+            // Done/blocked with an open question opens it; without one it is plain information (#325, #627, #639).
+            if (isDone && question is null && (!_cfg.IdleNotifications || IdleNoticeJustSent(row, Clock()))) return;
+            var title = Loc.Format(isDone ? "notify.agent.done" : "notify.agent.blocked", row.Name.Trim());
             var body = s.Text.Trim().Length > 0 ? s.Text.Trim() : Loc.Get("agent.state." + s.State.ToString().ToLowerInvariant());
-            if (question is not null) question.TrackNotification(ShowQuestionNotification(title, body));
+            if (question is not null)
+            {
+                if (_cfg.Notifications) question.TrackNotification(ShowQuestionNotification(title, body));
+            }
             else if (AllowInfoNotification())
             {
-                var isDone = s.State == AgentState.Done;
-                if (isDone) DoneNotified(row);
-                ShowNotification(title, body, isDone);
+                if (_cfg.Notifications)
+                {
+                    if (isDone) DoneNotified(row);
+                    ShowNotification(title, body, isDone);
+                }
+                if (isDone) PlaySound(SoundEffect.Finished);
             }
         }
     }
