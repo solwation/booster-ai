@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Reflection;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Animation;
@@ -17,7 +18,10 @@ public sealed class TerminalPaneDimmingTests
     private static Point Center(Visual control, Window window) =>
         control.TranslatePoint(new Point(control.Bounds.Width / 2, control.Bounds.Height / 2), window)!.Value;
 
-    private static void Animate(Window window, int milliseconds = 1250)
+    private static readonly TimeSpan ShadeFade = TimeSpan.FromMilliseconds(120);
+
+    // Renders and settles transitions on the global clock; then completes every shade transition on the test clock.
+    private static void Animate(Window window, ManualClock? clock = null)
     {
         var timer = Stopwatch.StartNew();
         do
@@ -27,7 +31,40 @@ public sealed class TerminalPaneDimmingTests
             AvaloniaHeadlessPlatform.ForceRenderTimerTick();
             Dispatcher.UIThread.RunJobs();
             Thread.Sleep(8);
-        } while (timer.ElapsedMilliseconds < milliseconds);
+        } while (timer.ElapsedMilliseconds < 1250);
+        clock?.Step(ShadeFade);
+    }
+
+    /// <summary>
+    /// #661: drives the shades' opacity transitions by explicit steps, so a mid-transition state never
+    /// depends on how much wall-clock time a loaded machine lets pass between two render passes.
+    /// Avalonia 11 keeps its clock types and <c>Animatable.Clock</c> internal (the headless render timer
+    /// runs on a Stopwatch), so this reaches them by reflection, like AvaloniaPropertyIdTests does.
+    /// A transition counts its time from the first pulse after it starts.
+    /// </summary>
+    private sealed class ManualClock
+    {
+        private static readonly Type ClockBase = typeof(Animatable).Assembly.GetType("Avalonia.Animation.ClockBase", throwOnError: true)!;
+        private static readonly MethodInfo PulseMethod = ClockBase.GetMethod("Pulse", BindingFlags.Instance | BindingFlags.NonPublic, [typeof(TimeSpan)])
+            ?? throw new MissingMethodException(ClockBase.FullName, "Pulse");
+        private static readonly AvaloniaProperty ClockProperty = (AvaloniaProperty?)typeof(Animatable)
+            .GetField("ClockProperty", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic)?.GetValue(null)
+            ?? throw new MissingFieldException(nameof(Animatable), "ClockProperty");
+
+        private readonly object _clock = Activator.CreateInstance(ClockBase, nonPublic: true)!;
+        private TimeSpan _now;
+
+        public void Drive(Animatable target) => target.SetValue(ClockProperty, _clock);
+
+        /// <summary>Anchors transitions started since the last step, then advances them by <paramref name="by"/>.</summary>
+        public void Step(TimeSpan by)
+        {
+            Dispatcher.UIThread.RunJobs();
+            PulseMethod.Invoke(_clock, [_now]);
+            _now += by;
+            PulseMethod.Invoke(_clock, [_now]);
+            Dispatcher.UIThread.RunJobs();
+        }
     }
 
     [Theory]
@@ -63,33 +100,37 @@ public sealed class TerminalPaneDimmingTests
                 Assert.Equal(0, activeShade.Opacity);
                 Assert.Equal(0.12, inactiveShade.Opacity, 3);
                 Assert.False(inactiveShade.IsHitTestVisible);
-                // Stretch only this test's transitions: loaded headless render passes can exceed 120 ms.
+                // Drive the real 120 ms transitions on a test clock: a loaded render pass can exceed 120 ms of wall time.
+                var clock = new ManualClock();
                 foreach (var shade in new[] { activeShade, inactiveShade })
                 {
                     var transition = Assert.IsType<DoubleTransition>(Assert.Single(shade.Transitions!));
-                    Assert.Equal(TimeSpan.FromMilliseconds(120), transition.Duration);
-                    shade.Transitions = new Transitions { new DoubleTransition
-                        { Property = Visual.OpacityProperty, Duration = TimeSpan.FromSeconds(1) } };
+                    Assert.Equal(ShadeFade, transition.Duration);
+                    clock.Drive(shade);
                 }
                 var keyboard = window.FocusManager!.GetFocusedElement();
                 Assert.Same(active.TerminalCanvas, keyboard);
 
                 // Enter through the header: the whole pane previews clearly, without activating it.
                 window.MouseMove(Center(inactive.FindControl<ComboBox>("TabSwitch")!, window));
-                Animate(window, 150);
+                clock.Step(ShadeFade / 2);
                 Assert.InRange(inactiveShade.Opacity, 0.001, 0.119);
-                Animate(window);
+                Assert.Equal(0.06, inactiveShade.Opacity, 3); // exactly halfway: the test clock, not the render timer, drives it
+                Animate(window, clock);
                 Assert.Equal(0, inactiveShade.Opacity);
                 Assert.Equal(0, view.FocusedPaneIndex);
                 Assert.Same(keyboard, window.FocusManager.GetFocusedElement());
 
                 window.MouseMove(new Point(-10, -10));
-                Animate(window, 150);
+                clock.Step(ShadeFade / 2);
                 Assert.InRange(inactiveShade.Opacity, 0.001, 0.119);
+                Assert.Equal(0.06, inactiveShade.Opacity, 3);
                 // Reverse mid-transition: never jump to a different endpoint.
                 window.MouseMove(Center(inactive.TerminalCanvas, window));
                 Assert.InRange(inactiveShade.Opacity, 0.001, 0.119);
-                Animate(window);
+                clock.Step(ShadeFade / 2);
+                Assert.Equal(0.03, inactiveShade.Opacity, 3); // fades on from where it was
+                Animate(window, clock);
                 Assert.Equal(0, inactiveShade.Opacity);
                 window.MouseDown(Center(inactive.TerminalCanvas, window), MouseButton.Left);
                 window.MouseUp(Center(inactive.TerminalCanvas, window), MouseButton.Left);
@@ -97,12 +138,12 @@ public sealed class TerminalPaneDimmingTests
                 Assert.Equal(1, view.FocusedPaneIndex);
                 Assert.Same(inactive.TerminalCanvas, window.FocusManager.GetFocusedElement());
                 window.MouseMove(new Point(-10, -10));
-                Animate(window);
+                Animate(window, clock);
                 Assert.Equal(0, inactiveShade.Opacity);
                 Assert.Equal(0.12, activeShade.Opacity, 3);
 
                 window.KeyPressQwerty(PhysicalKey.Tab, RawInputModifiers.Control);
-                Animate(window);
+                Animate(window, clock);
                 Assert.Equal(0, view.FocusedPaneIndex);
                 Assert.Same(active.TerminalCanvas, window.FocusManager.GetFocusedElement());
                 Assert.Equal(0, activeShade.Opacity);
