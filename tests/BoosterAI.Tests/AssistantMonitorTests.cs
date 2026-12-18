@@ -445,11 +445,20 @@ public sealed class AssistantMonitorTests : IDisposable
         vm.MonitorEvent();
         await TickAsync(vm);
         Assert.True(vm.Tabs[0].HasMonitorFlag);
+        var asked = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var cancelled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        assistant.Answer = async (_, token) => { using var _r = token.Register(() => cancelled.TrySetResult()); await Task.Delay(Timeout.Infinite, token); return ""; };
+        assistant.Answer = async (_, token) =>
+        {
+            using var _r = token.Register(() => cancelled.TrySetResult());
+            asked.TrySetResult();
+            await Task.Delay(Timeout.Infinite, token);
+            return "";
+        };
         vm.MonitorEvent();
         _now = _now.AddMinutes(2);
         vm.MonitorTick();
+        // The run builds its context off the UI thread first: switch off only once the assistant is really asked (#666, a race on Windows CI).
+        await asked.Task.WaitAsync(TimeSpan.FromSeconds(5));
         vm.AssistantMonitor = false;
         await cancelled.Task.WaitAsync(TimeSpan.FromSeconds(5));
         await vm.MonitorRun;
