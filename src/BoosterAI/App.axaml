@@ -92,6 +92,11 @@
         <SolidColorBrush x:Key="ApprovalFillHoverBrush" Color="#86198F" />
         <SolidColorBrush x:Key="ApprovalFillPressedBrush" Color="#701A75" />
         <SolidColorBrush x:Key="ApprovalDotBrush" Color="#D946EF" />
+        <!-- AI monitoring's identity (#679): the notice, its button and a flagged tab's badge. A violet between the logo's blue and purple,
+             apart from the accent (questions), the approval fuchsia and the warning/danger colours; the accent passes AA on its tinted surface. -->
+        <SolidColorBrush x:Key="AssistantBrush" Color="#B9A2FF" />
+        <SolidColorBrush x:Key="AssistantSurfaceBrush" Color="#251F3A" />
+        <SolidColorBrush x:Key="AssistantEdgeBrush" Color="#8B6CF0" />
         <!-- Inactive buttons of every variant: no fill, FieldBorderBrush at 50 % opacity, FaintBrush text. -->
         <SolidColorBrush x:Key="DisabledBorderBrush" Color="#8070758A" />
 
@@ -183,6 +188,11 @@
         <SolidColorBrush x:Key="ApprovalFillHoverBrush" Color="#86198F" />
         <SolidColorBrush x:Key="ApprovalFillPressedBrush" Color="#701A75" />
         <SolidColorBrush x:Key="ApprovalDotBrush" Color="#C026D3" />
+        <!-- AI monitoring's identity (#679): the notice, its button and a flagged tab's badge. A violet between the logo's blue and purple,
+             apart from the accent (questions), the approval fuchsia and the warning/danger colours; the accent passes AA on its tinted surface. -->
+        <SolidColorBrush x:Key="AssistantBrush" Color="#6D35D8" />
+        <SolidColorBrush x:Key="AssistantSurfaceBrush" Color="#F4EFFE" />
+        <SolidColorBrush x:Key="AssistantEdgeBrush" Color="#8B5CF6" />
         <!-- Inactive buttons of every variant: no fill, FieldBorderBrush at 50 % opacity, FaintBrush text. -->
         <SolidColorBrush x:Key="DisabledBorderBrush" Color="#8080859A" />
 

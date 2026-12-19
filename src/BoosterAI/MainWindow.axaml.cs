@@ -113,6 +113,9 @@ public partial class MainWindow : ZoomableWindow
         SetUpFullScreen();
         SetUpSystemUpdateWindow();
         SetUpBoostCard();
+        // #679: a row of the AI notice's flagged tabs goes to its tab, as the tab's AI badge does.
+        MonitorToast.TabChosen += GoToApproval;
+        Closed += (_, _) => MonitorToast.TabChosen -= GoToApproval;
         Closed += (_, _) => vm.TabCloseNeedsAttention -= ShowTabClose;
         ActualThemeVariantChanged += (_, _) => _vm.RaiseThemeBrushes();
         PropertyChanged += OnStatusWindowVisibilityChanged;

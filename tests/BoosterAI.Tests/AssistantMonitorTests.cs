@@ -4,6 +4,7 @@ using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Headless;
 using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Media;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
@@ -380,7 +381,7 @@ public sealed class AssistantMonitorTests : IDisposable
         Assert.False(vm.Tabs[0].HasMonitorFlag);
         Assert.True(boreal.HasMonitorFlag);
         Assert.Contains("Väntar på besked om grenen.", boreal.MonitorFlagTip);
-        Assert.Equal([("Boreal behöver ditt svar", "Väntar på besked om grenen.")], _notified);
+        Assert.Equal([("Boreal behöver ditt svar", "AI-övervakningen: Väntar på besked om grenen.")], _notified);
         // The same flag in the next run: the marker stays, no second notification.
         vm.MonitorEvent();
         await TickAsync(vm, 2);
@@ -451,8 +452,8 @@ public sealed class AssistantMonitorTests : IDisposable
         Assert.False(atlas.HasMonitorFlag);
         Assert.True(boreal.HasMonitorFlag);
         Assert.Equal(2, _notified.Count);
-        Assert.Equal(("Boreal behöver ditt svar", "Vilken gren?"), _notified[^1]);
-        Assert.DoesNotContain(_notified, n => n.Title.Contains("Atlas") && n.Body == "Väntar på svar.");
+        Assert.Equal(("Boreal behöver ditt svar", "AI-övervakningen: Vilken gren?"), _notified[^1]);
+        Assert.DoesNotContain(_notified, n => n.Title.Contains("Atlas") && n.Body == "AI-övervakningen: Väntar på svar.");
     }
 
     [Fact]
@@ -474,7 +475,7 @@ public sealed class AssistantMonitorTests : IDisposable
         gate.SetResult("{\"summary\": \"S\", \"flags\": [{\"tab\": 1, \"kind\": \"question\", \"reason\": \"Väntar på svar.\"}]}");
         await run;
         Assert.True(vm.Tabs[0].HasMonitorFlag);
-        Assert.Equal([("Atlas behöver ditt svar", "Väntar på svar.")], _notified);
+        Assert.Equal([("Atlas behöver ditt svar", "AI-övervakningen: Väntar på svar.")], _notified);
     }
 
     /// <summary>#675: the context describes at most MaxTabs tabs; a flag on a later tab number is ignored, not put on a tab never described.</summary>
@@ -890,6 +891,58 @@ public sealed class AssistantMonitorTests : IDisposable
     }
 
     [Fact]
+    public async Task TheNoticeListsTheFlaggedTabsInTabOrderWithTheWholeReasonAndNoneWithoutFlags()
+    {
+        var (vm, assistant) = Setup(tabs: 3);
+        vm.MonitorEvent();
+        await TickAsync(vm);
+        Assert.Empty(vm.MonitorFlagRows);
+        Assert.False(vm.HasMonitorFlagRows);
+
+        var reason = "Testerna faller med samma fel " + new string('x', 200) + ".";
+        // The answer names tab 3 before tab 1: the list follows the tabs' order.
+        assistant.Answer = (_, _) => Task.FromResult("{\"summary\": \"S\", \"flags\": [{\"tab\": 3, \"kind\": \"problem\", \"reason\": \"" + reason
+            + "\"}, {\"tab\": 1, \"kind\": \"question\", \"reason\": \"Vilken gren?\"}]}");
+        vm.MonitorEvent();
+        await TickAsync(vm, 2);
+        Assert.True(vm.HasMonitorFlagRows);
+        Assert.Collection(vm.MonitorFlagRows,
+            r => Assert.Equal((vm.Tabs[0], false, "behöver ditt svar", "Atlas", "Vilken gren?"), (r.Tab, r.IsProblem, r.KindText, r.TabName, r.Reason)),
+            r => Assert.Equal((vm.Tabs[2], true, "något verkar fel", "Tab3", reason), (r.Tab, r.IsProblem, r.KindText, r.TabName, r.Reason)));
+        Assert.Equal("Atlas, behöver ditt svar: Vilken gren?", vm.MonitorFlagRows[0].AccessibleName);
+
+        // Off: no list.
+        vm.AssistantMonitor = false;
+        Assert.Empty(vm.MonitorFlagRows);
+        Assert.False(vm.HasMonitorFlagRows);
+    }
+
+    [Fact]
+    public void ASubtabsRowNamesItsProjectAndTheBadgeInAPaneShowsTheSummary()
+    {
+        var (vm, _) = Setup();
+        var child = new TabViewModel(new TabConfig { Name = "Tester", Directory = "/srv/atlas" }, vm, 9) { Parent = vm.Tabs[0] };
+        var row = new MonitorFlagRow(child, new MonitorFlag(1, MonitorFlagKind.Question, "Vilken gren?"));
+        Assert.Equal("Atlas › Tester", row.TabName);
+        child.SetMonitorFlag(new MonitorFlag(1, MonitorFlagKind.Problem, "Fel."));
+        Assert.Equal(Loc.Format("monitor.flag.problem", "Fel.") + "\n" + Loc.Get("monitor.flag.show"), child.MonitorFlagPaneTip);
+    }
+
+    [Theory]
+    [InlineData("sv", false, "Boreal behöver ditt svar", "AI-övervakningen: Vilken gren?")]
+    [InlineData("sv", true, "Något verkar fel i Boreal", "AI-övervakningen: Vilken gren?")]
+    [InlineData("en", false, "Boreal needs your answer", "AI monitoring: Vilken gren?")]
+    [InlineData("en", true, "Something seems wrong in Boreal", "AI monitoring: Vilken gren?")]
+    public void AFlagsNotificationNamesTheTabInTheTitleAndAiMonitoringAsItsSource(string language, bool problem, string title, string body)
+    {
+        Loc.Use(language);
+        var (vm, _) = Setup();
+        var flag = new MonitorFlag(2, problem ? MonitorFlagKind.Problem : MonitorFlagKind.Question, "Vilken gren?");
+        Assert.Equal(title, MainViewModel.MonitorNotificationTitle(vm.Tabs[1], flag));
+        Assert.Equal(body, MainViewModel.MonitorNotificationBody(flag));
+    }
+
+    [Fact]
     public void TheNoticeFloatsOverTheWindowWholeAndNeverTakesTheKeyboard() => UiSession.Run(() =>
     {
         Loc.Use("sv");
@@ -901,6 +954,9 @@ public sealed class AssistantMonitorTests : IDisposable
         var atlas = vm.Tabs[0];
         atlas.Track = new TabTrack("/s/tab-lib.sh", "/s", "tab1");
         atlas.SetState(TabState.Running, null);
+        var boreal = vm.Tabs[1];
+        boreal.Track = new TabTrack("/s/tab-lib.sh", "/s", "tab2");
+        boreal.SetState(TabState.Running, null);
         var window = new MainWindow(vm) { Width = 900, Height = 700 };
         window.Show();
         Dispatcher.UIThread.RunJobs();
@@ -939,9 +995,21 @@ public sealed class AssistantMonitorTests : IDisposable
             Assert.Equal(vm.MonitorSummaryName, AutomationProperties.GetName(toast.Frame));
             var corner = toast.Frame.TranslatePoint(new Point(toast.Frame.Bounds.Width, toast.Frame.Bounds.Height), window)!.Value;
             Assert.True(corner.X > window.Bounds.Width - 60 && corner.Y < window.Bounds.Height - 80);
-            // Nothing in it takes the keyboard: showing it left the focus on the terminal.
+            // Nothing in it takes the keyboard: showing it left the focus on the terminal. #679: only the flagged tabs' rows are tab
+            // stops (for a keyboard already in the window), × never is.
             Assert.Same(focused, window.FocusManager.GetFocusedElement());
-            Assert.DoesNotContain(toast.GetVisualDescendants().OfType<InputElement>(), e => e.Focusable);
+            var rows = toast.GetVisualDescendants().OfType<Button>().Where(b => b.Classes.Contains("monitor-flag-row")).ToList();
+            var row = Assert.Single(rows);
+            Assert.Equal(rows, toast.GetVisualDescendants().OfType<InputElement>().Where(e => e.Focusable));
+            Assert.True(row.IsTabStop);
+            Assert.False(toast.Close.Focusable);
+            Assert.Equal(Loc.Format("monitor.row.name", "Boreal", Loc.Get("monitor.row.question"), "Väntar på besked om vilken gren rättelsen ska till."),
+                AutomationProperties.GetName(row));
+            Assert.Equal(Loc.Get("monitor.toast.source"), AutomationProperties.GetHelpText(toast.Frame));
+            // A new run's summary while it shows updates it in place: still no focus change.
+            vm.ShowSampleMonitor(longText: false);
+            Dispatcher.UIThread.RunJobs(); window.UpdateLayout();
+            Assert.Same(focused, window.FocusManager.GetFocusedElement());
 
             // The pointer over it holds it; × with the mouse closes it, and the terminal still has the keyboard.
             var close = toast.Close;
@@ -976,6 +1044,32 @@ public sealed class AssistantMonitorTests : IDisposable
             Assert.False(toast.IsVisible);
             // The marker stays.
             Assert.True(vm.Tabs[1].HasMonitorFlag);
+
+            // #679: Enter on a flagged tab's row (the keyboard already in the window) goes to that tab the way its badge does
+            // (MainWindow.GoToApproval: its terminal where it can be shown, else its status popup).
+            TabViewModel? chosen = null, shown = null;
+            toast.TabChosen += t => chosen = t;
+            window.TerminalShown += t => shown = t;
+            window.OpenTerminalView(atlas);
+            vm.ToggleMonitorSummary();
+            Dispatcher.UIThread.RunJobs(); window.UpdateLayout();
+            row = toast.GetVisualDescendants().OfType<Button>().Single(b => b.Classes.Contains("monitor-flag-row"));
+            row.Focus(NavigationMethod.Tab);
+            window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+            Dispatcher.UIThread.RunJobs(); window.UpdateLayout();
+            Assert.Same(boreal, chosen);
+            if (boreal.CanShowTerminal) Assert.Same(boreal, shown);
+            // Its pane header has the same AI badge with the same name.
+            window.OpenTerminalView(boreal);
+            Dispatcher.UIThread.RunJobs(); window.UpdateLayout();
+            var badge = window.TerminalViewControl.PaneViews[0].MonitorBadgeButton;
+            Assert.True(badge.IsEffectivelyVisible);
+            Assert.Equal(boreal.MonitorFlagName, AutomationProperties.GetName(badge));
+            Assert.Equal(boreal.MonitorFlagPaneTip, ToolTip.GetTip(badge));
+            // The badge shows the AI summary with its flagged tabs.
+            vm.CloseMonitorSummary();
+            badge.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert.True(vm.MonitorSummaryPinned);
         }
         finally { window.Close(); }
     });

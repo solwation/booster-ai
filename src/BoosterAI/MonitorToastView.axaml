@@ -3,23 +3,53 @@
              xmlns:local="using:BoosterAI"
              x:Class="BoosterAI.MonitorToastView" x:DataType="local:MainViewModel" Focusable="False">
   <!-- AI monitoring's summary as a notice (#678, MainViewModel.Monitor.cs): a card over the main window's lower right corner, on
-       every page, with the label, when the summary was made, × and the whole text, wrapped. It never takes the focus or keys: nothing
-       in it is focusable, and × closes this notice only. The window binds IsVisible to ShowMonitorSummary; the view tells the model
-       while the pointer is over it, so its countdown waits. -->
+       every page, with the whole text, wrapped, and (#679) the flagged tabs under it. #679: AI monitoring's own look (the sparkle, the
+       violet edge and tinted header, Assistant*Brush), apart from the neutral surfaces of the agents' own status reports, and a header
+       that names the source and scope. Showing, updating or closing it never moves focus: × is not focusable, and the rows are tab
+       stops only for a keyboard already in the window. The window binds IsVisible to ShowMonitorSummary; the view tells the model while
+       the pointer is over it, so its countdown waits, and raises TabChosen for a row. -->
   <!-- The side margins are room for the shadow (as the boost card's); the bottom one is the boost card's, so a notice alone sits where it would. -->
   <Border x:Name="Card" Classes="monitor-toast" MaxWidth="420" MinWidth="260" Margin="24,16,24,32"
-          AutomationProperties.Name="{Binding MonitorSummaryName}" AutomationProperties.LiveSetting="Polite">
-    <StackPanel x:Name="Body" Spacing="4">
-      <Grid ColumnDefinitions="Auto,*,Auto">
-        <TextBlock x:Name="Label" Classes="caption monitor-label" Text="{local:T monitor.toast.label}" VerticalAlignment="Center" />
-        <TextBlock x:Name="TimeText" Grid.Column="1" Classes="caption muted" Text="{Binding MonitorSummaryTime}" VerticalAlignment="Center" Margin="8,0,8,0" />
-        <Button x:Name="CloseButton" Grid.Column="2" Classes="icon monitor-close" Focusable="False" Click="OnClose" Margin="0,-6,-8,-6" VerticalAlignment="Center"
-                ToolTip.Tip="{local:T monitor.toast.close.tip}" AutomationProperties.Name="{local:T monitor.toast.close}">
-          <Path Data="{StaticResource CloseIcon}" />
-        </Button>
-      </Grid>
-      <TextBlock x:Name="SummaryText" Classes="body-small" Text="{Binding MonitorSummary}" TextWrapping="Wrap" />
-      <!-- #679 can add rows (the flagged tabs) here, under the text. -->
+          AutomationProperties.Name="{Binding MonitorSummaryName}" AutomationProperties.HelpText="{local:T monitor.toast.source}"
+          AutomationProperties.LiveSetting="Polite">
+    <StackPanel x:Name="Body">
+      <Border x:Name="Header" Classes="monitor-toast-header" ToolTip.Tip="{local:T monitor.toast.source}">
+        <Grid ColumnDefinitions="Auto,Auto,*,Auto">
+          <Path Grid.Column="0" Classes="monitor-sparkle" Data="{StaticResource SparkleIcon}" VerticalAlignment="Center" Margin="0,0,6,0" />
+          <TextBlock x:Name="Label" Grid.Column="1" Classes="caption monitor-label" Text="{local:T monitor.toast.label}" VerticalAlignment="Center" />
+          <TextBlock x:Name="ScopeAndTime" Grid.Column="2" Classes="caption muted" VerticalAlignment="Center" Margin="6,0,8,0" TextTrimming="CharacterEllipsis">
+            <Run Text="{local:T monitor.toast.scope}" /><Run Text="  " /><Run Text="{Binding MonitorSummaryTime}" />
+          </TextBlock>
+          <Button x:Name="CloseButton" Grid.Column="3" Classes="icon monitor-close" Focusable="False" Click="OnClose" Margin="0,-6,-6,-6" VerticalAlignment="Center"
+                  ToolTip.Tip="{local:T monitor.toast.close.tip}" AutomationProperties.Name="{local:T monitor.toast.close}">
+            <Path Data="{StaticResource CloseIcon}" />
+          </Button>
+        </Grid>
+      </Border>
+      <StackPanel Classes="monitor-toast-body" Spacing="8">
+        <TextBlock x:Name="SummaryText" Classes="body-small" Text="{Binding MonitorSummary}" TextWrapping="Wrap" />
+        <!-- #679: the flagged tabs, in tab order: kind, name and the whole reason; a click or Enter goes to the tab as its badge does. -->
+        <StackPanel x:Name="FlagList" Spacing="2" IsVisible="{Binding HasMonitorFlagRows}" AutomationProperties.Name="{local:T monitor.toast.flags}">
+          <Border Height="1" Background="{DynamicResource BorderBrush}" Margin="0,0,0,4" />
+          <ItemsControl x:Name="FlagRows" ItemsSource="{Binding MonitorFlagRows}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="local:MonitorFlagRow">
+                <Button Classes="monitor-flag-row" Click="OnRow" ToolTip.Tip="{Binding Tip}" AutomationProperties.Name="{Binding AccessibleName}">
+                  <StackPanel Spacing="1">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                      <Path Classes="monitor-kind" Data="{StaticResource WarningIcon}" IsVisible="{Binding IsProblem}" VerticalAlignment="Center" />
+                      <TextBlock Classes="monitor-kind-q" Text="?" IsVisible="{Binding !IsProblem}" VerticalAlignment="Center" />
+                      <TextBlock Classes="body-small" FontWeight="SemiBold" Text="{Binding TabName}" VerticalAlignment="Center" TextWrapping="Wrap" />
+                      <TextBlock Classes="caption muted" Text="{Binding KindText}" VerticalAlignment="Center" />
+                    </StackPanel>
+                    <TextBlock Classes="body-small" Text="{Binding Reason}" TextWrapping="Wrap" Margin="18,0,0,0" />
+                  </StackPanel>
+                </Button>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </StackPanel>
+      </StackPanel>
     </StackPanel>
   </Border>
 </UserControl>

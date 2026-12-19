@@ -336,6 +336,8 @@ public partial class TerminalView : UserControl
                 FocusQuestion();
             };
             pane.MaximizeRequested += p => ToggleMaximizedPane(p.PaneIndex);
+            // #679: the pane header's AI badge shows the AI summary (with the flagged tabs) as a notice that stays until closed.
+            pane.MonitorRequested += () => { if (MonitorButton.DataContext is MainViewModel vm) vm.ShowMonitorSummary = true; };
             pane.DragRequested += OnPaneDragRequested;
             pane.DragOver += OnPaneDragOver;
             pane.DragLeave += (_, _) => HoverPane(null);

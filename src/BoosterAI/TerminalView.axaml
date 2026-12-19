@@ -43,12 +43,12 @@
       <StackPanel x:Name="TopRightControls" Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" HorizontalAlignment="Right">
         <!-- #678: AI monitoring's summary button (MainWindow binds it to the MainViewModel): shows the latest summary as a notice that
              stays until closed, or hides the notice that shows; only while monitoring is on and has a summary. -->
-        <ToggleButton x:Name="MonitorButton" x:DataType="local:MainViewModel" Classes="hide-toggle" Padding="0" Width="32" Height="32" MinHeight="32"
+        <ToggleButton x:Name="MonitorButton" x:DataType="local:MainViewModel" Classes="hide-toggle monitor-button" Padding="0" Width="32" Height="32" MinHeight="32"
                       IsChecked="{Binding ShowMonitorSummary, Mode=TwoWay}" IsVisible="{Binding HasMonitorSummary, FallbackValue=False}" VerticalAlignment="Center"
                       HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
                       ToolTip.Tip="{Binding MonitorSummaryButtonTip}" AutomationProperties.Name="{Binding MonitorSummaryButtonTip}">
           <Path Data="{StaticResource SparkleIcon}" Width="16" Height="16" Stretch="None" StrokeThickness="1.5"
-                StrokeLineCap="Round" StrokeJoin="Round" Stroke="{DynamicResource TextBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                StrokeLineCap="Round" StrokeJoin="Round" HorizontalAlignment="Center" VerticalAlignment="Center" />
         </ToggleButton>
         <Button x:Name="LayoutButton" Classes="agent-info layout-btn quiet" Height="32" Padding="10,0" VerticalAlignment="Center"
                 ToolTip.Tip="{local:T terminal.layout.tip}" AutomationProperties.Name="{local:T terminal.layout}">

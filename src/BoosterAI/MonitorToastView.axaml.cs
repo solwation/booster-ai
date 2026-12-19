@@ -11,7 +11,7 @@ namespace BoosterAI;
 
 /// <summary>
 /// AI monitoring's summary as a notice in the main window's lower right corner (#678). It binds to the <see cref="MainViewModel"/>,
-/// which decides when it shows (<see cref="MainViewModel.ShowMonitorSummary"/>); the view reports the pointer over it and its ×.
+/// which decides when it shows (<see cref="MainViewModel.ShowMonitorSummary"/>); the view reports the pointer over it, its × and a click on a flagged tab's row (#679).
 /// </summary>
 public sealed partial class MonitorToastView : UserControl
 {
@@ -53,4 +53,14 @@ public sealed partial class MonitorToastView : UserControl
     }
 
     private void OnClose(object? sender, RoutedEventArgs e) => Model?.CloseMonitorSummary();
+
+    /// <summary>A row of the flagged tabs was clicked or pressed (#679); the window goes to that tab as the tab's AI badge does.</summary>
+    internal event Action<TabViewModel>? TabChosen;
+
+    private void OnRow(object? sender, RoutedEventArgs e)
+    {
+        if (sender is Button { DataContext: MonitorFlagRow row }) TabChosen?.Invoke(row.Tab);
+    }
+
+    internal ItemsControl Rows => FlagRows;
 }

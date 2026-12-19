@@ -42,12 +42,12 @@
       </ToggleButton>
       <!-- #678: AI monitoring's summary button, while monitoring is on and has a summary: shows the latest as a notice that stays
            until closed, or hides the notice that shows (checked while it shows). -->
-      <ToggleButton x:Name="MainMonitorButton" Grid.Column="3" Classes="hide-toggle" IsChecked="{Binding ShowMonitorSummary, Mode=TwoWay}"
+      <ToggleButton x:Name="MainMonitorButton" Grid.Column="3" Classes="hide-toggle monitor-button" IsChecked="{Binding ShowMonitorSummary, Mode=TwoWay}"
                     IsVisible="{Binding HasMonitorSummary}" Padding="0" Width="{Binding #SettingsButton.Bounds.Height}" Height="{Binding #SettingsButton.Bounds.Height}"
                     MinHeight="36" Margin="0,0,10,0" VerticalAlignment="Center" HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
                     ToolTip.Tip="{Binding MonitorSummaryButtonTip}" AutomationProperties.Name="{Binding MonitorSummaryButtonTip}">
         <Path Data="{StaticResource SparkleIcon}" Width="16" Height="16" Stretch="None" StrokeThickness="1.5"
-              StrokeLineCap="Round" StrokeJoin="Round" Stroke="{DynamicResource TextBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+              StrokeLineCap="Round" StrokeJoin="Round" HorizontalAlignment="Center" VerticalAlignment="Center" />
       </ToggleButton>
       <Button x:Name="MainVoiceButton" Grid.Column="5" Click="OnVoice" Margin="10,0,0,0" Padding="12,8" Classes="main-action secondary"
               IsVisible="{Binding VoiceSupported}"
@@ -458,11 +458,15 @@
                             ToolTip.Tip="{Binding QuestionBadgeTip}" AutomationProperties.Name="{Binding QuestionBadgeName}">
                       <TextBlock Text="{Binding QuestionBadgeText}" />
                     </Button>
-                    <!-- #666: AI monitoring flagged the tab (needs your answer or something seems wrong); a click goes to the tab. -->
+                    <!-- #666: AI monitoring flagged the tab (needs your answer or something seems wrong); a click goes to the tab.
+                         #679: AI monitoring's own look (sparkle, violet), apart from the agent's own status line under the name. -->
                     <Button Classes="question-badge monitor-badge" Click="OnMonitorBadge"
                             IsVisible="{Binding HasMonitorFlag}" Margin="6,0,0,0" Cursor="Hand"
                             ToolTip.Tip="{Binding MonitorFlagTip}" AutomationProperties.Name="{Binding MonitorFlagName}">
-                      <TextBlock Text="{local:T monitor.flag.text}" />
+                      <StackPanel Orientation="Horizontal" Spacing="2">
+                        <Path Data="{StaticResource SparkleIcon}" VerticalAlignment="Center" />
+                        <TextBlock Text="{local:T monitor.flag.text}" VerticalAlignment="Center" />
+                      </StackPanel>
                     </Button>
                     </StackPanel>
                     <Button Grid.Column="2" Classes="icon" Click="OnOpenFolder" Margin="4,-6,0,-6" IsVisible="{Binding IsProject}"

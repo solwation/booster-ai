@@ -38,6 +38,14 @@ public sealed partial class MainViewModel
     public bool HasMonitorSummary => _cfg.AssistantMonitor && _monitorSummary is not null;
     /// <summary>When the summary was made, as the notice shows it ("kl. 14:32").</summary>
     public string MonitorSummaryTime => _monitorSummaryAt is { } at ? Loc.Format("monitor.toast.at", MonitorClockText(at)) : "";
+    /// <summary>
+    /// The tabs the latest run flagged (#679), in tab order, as the notice lists them under the summary: the kind, the tab's name
+    /// (a subtab as Project › Subtab) and the whole reason. Empty without flags or while monitoring is off.
+    /// </summary>
+    public IReadOnlyList<MonitorFlagRow> MonitorFlagRows => !HasMonitorSummary ? []
+        : Tabs.Where(t => t.MonitorFlag is not null).Select(t => new MonitorFlagRow(t, t.MonitorFlag!)).ToList();
+    public bool HasMonitorFlagRows => HasMonitorSummary && Tabs.Any(t => t.MonitorFlag is not null);
+
     /// <summary>The notice's accessible name: its text and when it was made.</summary>
     public string MonitorSummaryName => _monitorSummary is null ? "" : Loc.Format("monitor.toast.name", _monitorSummary, MonitorClockText(_monitorSummaryAt!.Value));
     /// <summary>The summary button's tooltip and accessible name: what a click does now.</summary>
@@ -184,7 +192,8 @@ public sealed partial class MainViewModel
     private void RaiseMonitor()
     {
         foreach (var name in new[] { nameof(MonitorSummary), nameof(HasMonitorSummary), nameof(ShowMonitorSummary), nameof(MonitorSummaryPinned), nameof(MonitorSummaryButtonTip),
-            nameof(MonitorSummaryTime), nameof(MonitorSummaryName), nameof(MonitorStatusText), nameof(MonitorHasError) }) Raise(name);
+            nameof(MonitorSummaryTime), nameof(MonitorSummaryName), nameof(MonitorStatusText), nameof(MonitorHasError), nameof(MonitorFlagRows),
+            nameof(HasMonitorFlagRows) }) Raise(name);
     }
 
     /// <summary>An event the summary should cover (a question, an approval, idle detection, done or blocked); nothing while off.</summary>
@@ -306,13 +315,19 @@ public sealed partial class MainViewModel
             row.SetMonitorFlag(flag);
             if (flag is null || before?.Kind == flag.Kind) continue;
             if (_cfg.Notifications && AllowInfoNotification())
-                ShowNotification(Loc.Format(flag.Kind == MonitorFlagKind.Question ? "monitor.notify.question" : "monitor.notify.problem", row.Name.Trim()), flag.Reason, false);
+                ShowNotification(MonitorNotificationTitle(row, flag), MonitorNotificationBody(flag), false);
         }
     }
 
+    /// <summary>A flag's desktop notification (#666): the tab and what it needs in the title, kept short so the name shows whole.</summary>
+    internal static string MonitorNotificationTitle(TabViewModel row, MonitorFlag flag) =>
+        Loc.Format(flag.Kind == MonitorFlagKind.Question ? "monitor.notify.question" : "monitor.notify.problem", row.Name.Trim());
+    /// <summary>Its body leads with the source (#679), so it never reads as the agent's own done or blocked notification.</summary>
+    internal static string MonitorNotificationBody(MonitorFlag flag) => Loc.Format("monitor.notify.body", flag.Reason);
+
     /// <summary>
     /// For --screenshot --fake-monitor [long]: an invented summary (about 380 characters with long, to show the notice wraps it whole)
-    /// and one flagged sample tab; nothing runs, no notification.
+    /// and the second and third AI sample tabs flagged (a question and a problem); nothing runs, no notification.
     /// </summary>
     internal void ShowSampleMonitor(bool longText = false)
     {
@@ -321,9 +336,12 @@ public sealed partial class MainViewModel
         _cfg.AssistantMonitorLine = true;
         var sv = Loc.Language == "sv";
         var rows = Tabs.Where(t => t.Enabled && t.IsAi).ToList();
-        var flags = rows.Count > 1
-            ? new[] { new MonitorFlag(2, MonitorFlagKind.Question, sv ? "Väntar på besked om vilken gren rättelsen ska till." : "Waiting to hear which branch the fix goes into.") }
-            : [];
+        var flags = new[]
+        {
+            new MonitorFlag(2, MonitorFlagKind.Question, sv ? "Väntar på besked om vilken gren rättelsen ska till." : "Waiting to hear which branch the fix goes into."),
+            new MonitorFlag(3, MonitorFlagKind.Problem, sv ? "Samma inloggningstest har fallit tre gånger i rad med ett tidsfel."
+                : "The same sign-in test has failed three times in a row with a timeout."),
+        }.Where(f => f.Tab <= rows.Count).ToList();
         _monitorLastRun = Clock();
         var summary = (sv, longText) switch
         {
@@ -340,6 +358,17 @@ public sealed partial class MainViewModel
         Raise(nameof(AssistantMonitor));
         RaiseMonitor();
     }
+}
+
+/// <summary>A tab in the notice's list of flagged tabs (#679): what a row shows and reads out; a click goes to <see cref="Tab"/>.</summary>
+public sealed record MonitorFlagRow(TabViewModel Tab, bool IsProblem, string KindText, string TabName, string Reason)
+{
+    internal MonitorFlagRow(TabViewModel tab, MonitorFlag flag) : this(tab, flag.Kind == MonitorFlagKind.Problem,
+        Loc.Get(flag.Kind == MonitorFlagKind.Question ? "monitor.row.question" : "monitor.row.problem"),
+        tab.Parent is { } parent ? $"{parent.Name.Trim()} › {tab.Name.Trim()}" : tab.Name.Trim(), flag.Reason) { }
+
+    public string AccessibleName => Loc.Format("monitor.row.name", TabName, KindText, Reason);
+    public string Tip => Loc.Get(Tab.CanShowTerminal ? "monitor.flag.go" : "monitor.flag.peek");
 }
 
 /// <summary>One choice of how often AI monitoring runs while a tab works.</summary>
@@ -359,11 +388,15 @@ public sealed partial class TabViewModel
         ? Loc.Format(f.Kind == MonitorFlagKind.Question ? "monitor.flag.question" : "monitor.flag.problem", f.Reason) + "\n" + Loc.Get(CanShowTerminal ? "monitor.flag.go" : "monitor.flag.peek")
         : "";
     public string MonitorFlagName => _monitorFlag is { } f ? Loc.Format("monitor.flag.name", Name.Trim(), f.Reason) : "";
+    /// <summary>The same badge in the terminal view's pane header (#679), where the tab already shows: a click shows the AI summary.</summary>
+    public string MonitorFlagPaneTip => _monitorFlag is { } f
+        ? Loc.Format(f.Kind == MonitorFlagKind.Question ? "monitor.flag.question" : "monitor.flag.problem", f.Reason) + "\n" + Loc.Get("monitor.flag.show")
+        : "";
 
     internal void SetMonitorFlag(MonitorFlag? flag)
     {
         if (Equals(_monitorFlag, flag)) return;
         _monitorFlag = flag;
-        Raise(nameof(HasMonitorFlag)); Raise(nameof(MonitorFlagTip)); Raise(nameof(MonitorFlagName));
+        Raise(nameof(HasMonitorFlag)); Raise(nameof(MonitorFlagTip)); Raise(nameof(MonitorFlagName)); Raise(nameof(MonitorFlagPaneTip));
     }
 }

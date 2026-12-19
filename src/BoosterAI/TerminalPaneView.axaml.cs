@@ -269,6 +269,12 @@ public partial class TerminalPaneView : UserControl
     }
 
     internal event Action<TerminalPaneView>? QuestionRequested;
+    /// <summary>The header's AI badge (#679): show AI monitoring's summary.</summary>
+    internal event Action? MonitorRequested;
+
+    private void OnMonitorBadge(object? sender, RoutedEventArgs e) => MonitorRequested?.Invoke();
+
+    internal Button MonitorBadgeButton => MonitorBadge;
 
     private void OnQuestion(object? sender, RoutedEventArgs e) => QuestionRequested?.Invoke(this);
 
@@ -293,6 +299,7 @@ public partial class TerminalPaneView : UserControl
         || ReferenceEquals(v, StatusDotHost) || StatusDotHost.IsVisualAncestorOf(v)
         || ReferenceEquals(v, UsageCell) || UsageCell.IsVisualAncestorOf(v)
         || ReferenceEquals(v, QuestionButton) || QuestionButton.IsVisualAncestorOf(v)
+        || ReferenceEquals(v, MonitorBadge) || MonitorBadge.IsVisualAncestorOf(v)
         || ReferenceEquals(v, OpenInTerminal) || OpenInTerminal.IsVisualAncestorOf(v);
 
     private void OnTabSwitchOpened(object? sender, EventArgs e) => TabsRefreshRequested?.Invoke(this);
