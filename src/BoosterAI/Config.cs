@@ -115,7 +115,7 @@ public sealed class AppConfig
     public bool AssistantVoice { get; set; } = false;
     /// <summary>AI-övervakning (#666): the assistant summarizes the open tabs and flags what needs the user. Off by default.</summary>
     public bool AssistantMonitor { get; set; } = false;
-    /// <summary>AI monitoring's summary line shows (main page, terminal view, usage views); its × turns it off.</summary>
+    /// <summary>A new AI monitoring summary shows as a notice by itself (#678); off, only the summary button shows it. The key is the former summary line's.</summary>
     public bool AssistantMonitorLine { get; set; } = true;
     /// <summary>The interval choices of <see cref="AssistantMonitorMinutes"/>.</summary>
     public static readonly int[] MonitorMinuteChoices = [5, 10, 15, 30, 60];
