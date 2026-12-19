@@ -161,7 +161,9 @@ public sealed class PaneShellSessionTests
                 clock.Stop();
                 // CloseAll itself must have killed both trees: check that before the close fallback (CloseWait after each
                 // Dispose) could have. Only this synchronous call is timed; the closes' bookkeeping runs on the thread pool,
-                // which a loaded full run can starve for seconds (#633), so it gets the general bound below instead.
+                // which a loaded full run can starve for seconds (#633), so it gets the general bound below instead. The kill
+                // itself follows each process's own child list: Process.Kill(entireProcessTree) lists every process on the
+                // machine several times per tree, which took seconds per pane under load and failed this bound (#680).
                 Assert.True(clock.Elapsed < PaneShellSession.CloseWait, $"CloseAll took {clock.ElapsedMilliseconds} ms.");
                 foreach (var pid in new[] { closingOwner.Id, closingChild, openOwner.Id, openChild })
                     Assert.True(Killed(pid), $"Process {pid} was neither killed nor gone when CloseAll returned.");
