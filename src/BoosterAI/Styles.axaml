@@ -445,7 +445,7 @@
   <Style Selector="TextBlock.monitor-kind-q">
     <Setter Property="Width" Value="12" />
     <Setter Property="TextAlignment" Value="Center" />
-    <Setter Property="FontWeight" Value="Bold" />
+    <Setter Property="FontWeight" Value="SemiBold" />
     <Setter Property="FontSize" Value="12" />
     <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
   </Style>
