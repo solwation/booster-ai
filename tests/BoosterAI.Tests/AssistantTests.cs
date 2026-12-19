@@ -19,7 +19,7 @@ public sealed class AssistantServiceTests : IDisposable
     public void Dispose() => TestFolder.Delete(_root);
 
     /// <summary>A service whose agents (claude, codex) are <paramref name="script"/>, run through the real supervisor.</summary>
-    private AssistantService Service(string script, TimeSpan? timeout = null)
+    private AssistantService Service(string script, TimeSpan? timeout = null, TimeProvider? time = null)
     {
         var executable = Path.Combine(_root, "agent.py");
         File.WriteAllText(executable, "#!/usr/bin/python3\n" + script);
@@ -32,7 +32,7 @@ public sealed class AssistantServiceTests : IDisposable
             start.Environment["PATH"] = _root + Path.PathSeparator + Environment.GetEnvironmentVariable("PATH");
             start.Environment["ASSISTANT_TEST_PROBE"] = Probe;
             return start;
-        }, timeout);
+        }, timeout, time);
     }
 
     private static AssistantRequest Request(string agent = "claude", string instruction = "Summarize the input.", string input = "Fliken Atlas väntar på svar.") =>
@@ -158,11 +158,19 @@ time.sleep(30)
     [LinuxFact]
     public async Task TheWholeRunTimesOutAndStopsTheAgent()
     {
-        // 1 s for the whole run: BoosterAI's own deadline fires long before the supervisor's (at least 1 s, then the process exits).
-        var work = Service(Hang, TimeSpan.FromSeconds(1)).AskAsync(Request(), CancellationToken.None);
+        // BoosterAI's own deadline for the whole run fires once the agent runs, on a clock the test controls: with a real
+        // 1 s deadline a loaded machine sometimes had not started the agent yet, leaving nothing to stop (#681). The
+        // supervisor's limit for the agent's call is 30 s, longer than every wait below, so a "timeout" within them is
+        // BoosterAI's deadline, and an agent it fails to stop is still running when the waits end.
+        var time = new ManualDeadline();
+        var service = Service(Hang, TimeSpan.FromSeconds(60), time);
+        Assert.Equal(30, service.AgentSeconds);
+        var work = service.AskAsync(Request(), CancellationToken.None);
         var pids = await RunningPidsAsync(work);
         try
         {
+            Assert.False(work.IsCompleted, "The run ended before its deadline.");
+            time.Expire();
             Assert.Equal("timeout", (await Assert.ThrowsAsync<AssistantException>(() => work.WaitAsync(TimeSpan.FromSeconds(10)))).Code);
             AssertExited(pids);
         }

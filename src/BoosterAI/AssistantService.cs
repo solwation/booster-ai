@@ -54,12 +54,15 @@ internal sealed class AssistantService : IAssistant
     private static readonly TimeSpan SupervisorMargin = TimeSpan.FromSeconds(30);
 
     private readonly Func<AssistantRequest, ProcessStartInfo> _start;
+    private readonly TimeProvider _time;
     internal TimeSpan Timeout { get; }
 
-    internal AssistantService(Func<AssistantRequest, ProcessStartInfo>? start = null, TimeSpan? timeout = null)
+    /// <param name="time">Drives the whole run's deadline, so tests can expire it once the agent runs instead of racing its start (#681).</param>
+    internal AssistantService(Func<AssistantRequest, ProcessStartInfo>? start = null, TimeSpan? timeout = null, TimeProvider? time = null)
     {
         _start = start ?? StartInfo;
         Timeout = timeout ?? DefaultTimeout;
+        _time = time ?? TimeProvider.System;
     }
 
     /// <summary>The supervisor's limit for the agent's call in whole seconds: 150 s for the default three minutes.</summary>
@@ -74,8 +77,8 @@ internal sealed class AssistantService : IAssistant
             throw new AssistantException("invalid");
         if (request.AccountDirectory.Length > 0 && !Accounts.IsValidDirectory(request.AccountDirectory))
             throw new AssistantException("account");
-        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
-        deadline.CancelAfter(Timeout);
+        using var limit = new CancellationTokenSource(Timeout, _time);
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellation, limit.Token);
         var startInfo = _start(request);
         if (startInfo.RedirectStandardInput) startInfo.StandardInputEncoding ??= LocalVoiceRuntime.Utf8NoBom;
         if (startInfo.RedirectStandardOutput) startInfo.StandardOutputEncoding ??= Encoding.UTF8;
