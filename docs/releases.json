@@ -1,6 +1,71 @@
 {
   "releases": [
     {
+      "version": "0.119.0",
+      "date": "2026-12-19",
+      "previous": "0.118.0",
+      "summary": {
+        "sv": "AI-sammanfattningen visas som en notis med hela texten, har eget utseende och listar flikarna som behöver dig.",
+        "en": "The AI summary shows as a notice with its whole text, has its own look and lists the tabs that need you."
+      },
+      "features": [
+        {
+          "issue": 678,
+          "title": {
+            "sv": "AI-sammanfattningen som notis med hela texten",
+            "en": "The AI summary as a notice with its whole text"
+          },
+          "howto": {
+            "sv": "En ny sammanfattning från AI-övervakningen visas som en notis nere till höger, över alla sidor, och försvinner av sig själv utan att ta tangentbordet. Knappen med gnistan uppe till höger visar den senaste igen. Notiserna stängs av under Inställningar → AI-assistans.",
+            "en": "A new summary from AI monitoring shows as a notice in the lower right corner, over every page, and goes by itself without taking the keyboard. The sparkle button at the top right shows the latest again. Turn the notices off under Settings → AI assistance."
+          },
+          "docs": "DETAILS.md#ai-monitoring",
+          "topic": "ai-assistance",
+          "image": {
+            "sv": "releases/0.119.0/ai-notice-sv.png",
+            "en": "releases/0.119.0/ai-notice-en.png"
+          }
+        },
+        {
+          "issue": 679,
+          "title": {
+            "sv": "AI-övervakningen har eget utseende och listar flikarna som behöver dig",
+            "en": "AI monitoring has its own look and lists the tabs that need you"
+          },
+          "howto": {
+            "sv": "Allt från AI-övervakningen är violett med en gnista, så att det inte förväxlas med agenternas egna statusrapporter. Notisen listar de flaggade flikarna med skälet; klicka på en rad för att gå till fliken. AI-märket syns också i terminalvyns panelhuvud.",
+            "en": "Everything from AI monitoring is violet with a sparkle, so it is not mistaken for the agents' own status reports. The notice lists the flagged tabs with the reason; click a row to go to the tab. The AI badge also shows in the terminal view's pane header."
+          },
+          "docs": "DETAILS.md#ai-monitoring",
+          "topic": "ai-assistance",
+          "image": {
+            "sv": "releases/0.119.0/ai-flags-sv.png",
+            "en": "releases/0.119.0/ai-flags-en.png"
+          }
+        }
+      ],
+      "changes": [
+        "Describe AssistantMonitorLine as the notice's switch in the config comment (#678)",
+        "Expire the assistant's run deadline once the fake agent runs instead of racing its start (#681)",
+        "Kill a closing pane's Linux tree through its own child lists so app exit stays quick under load (#680)",
+        "Keep the notice's flagged-tab list in step with the tabs (#679)",
+        "Keep the flag list's question mark at the semibold weight the type scale allows (#679)",
+        "Verification screenshots of AI monitoring's look beside the agents' reports (#679)",
+        "Explain the agents' reports versus AI monitoring and renew its showcase image (#679)",
+        "Give AI monitoring one look and list the flagged tabs in its notice (#679)",
+        "Bind the terminal view's summary button with a compiled binding so trimming keeps it (#678)",
+        "Pick the hide toggle by name now that the summary button shares its style (#678)",
+        "Verification screenshots of AI monitoring's summary notice (#678)",
+        "Describe AI monitoring's summary notice and button in the docs (#678)",
+        "Show AI monitoring's summary as a notice in the window's corner (#678)",
+        "Flag only tabs whose session and CLI are unchanged when a monitor run ends (#675)",
+        "Explain After Start in the tray notice when After Start's Close hid the window (#677)",
+        "Follow the saved monitoring interval at start and take over another instance's monitoring settings (#674)",
+        "Store no default when migrating MinimizeToTray to CloseButton (#676)",
+        "Stop AI monitoring when the saved assistant account was removed (#673)"
+      ]
+    },
+    {
       "version": "0.118.0",
       "date": "2026-12-18",
       "previous": "0.117.0",
