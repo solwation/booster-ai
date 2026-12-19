@@ -3410,6 +3410,8 @@ public sealed partial class MainViewModel : Observable, IDisposable
     {
         using var uiActivity = UiActivity.Enter("status-poll");
         AdvanceAnswerReceipts(Environment.TickCount64);
+        // #678: AI monitoring's notice goes when its time is up, on every tick (also while the window is hidden).
+        MonitorToastTick();
         var now = PollClock();
         // A second of slack: a tick a little early must not push the next poll out to 10 s.
         if (!Visible() && now - _lastPollAt < HiddenPollInterval - TimeSpan.FromSeconds(1)) return;

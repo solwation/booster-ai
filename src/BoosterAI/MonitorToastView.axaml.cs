@@ -1,0 +1,56 @@
+using Avalonia;
+using Avalonia.Animation;
+using Avalonia.Animation.Easings;
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Interactivity;
+using Avalonia.Media.Transformation;
+using Avalonia.Threading;
+
+namespace BoosterAI;
+
+/// <summary>
+/// AI monitoring's summary as a notice in the main window's lower right corner (#678). It binds to the <see cref="MainViewModel"/>,
+/// which decides when it shows (<see cref="MainViewModel.ShowMonitorSummary"/>); the view reports the pointer over it and its ×.
+/// </summary>
+public sealed partial class MonitorToastView : UserControl
+{
+    /// <summary>A short fade and rise as it appears, when the system allows animation; none in screenshots and tests.</summary>
+    internal static bool Animate { get; set; } = Motion.Animate && !Screenshot.Active;
+
+    public MonitorToastView()
+    {
+        InitializeComponent();
+        Card.PointerEntered += (_, _) => Model?.MonitorSummaryHover(true);
+        Card.PointerExited += (_, _) => Model?.MonitorSummaryHover(false);
+    }
+
+    private MainViewModel? Model => DataContext as MainViewModel;
+
+    internal TextBlock Summary => SummaryText;
+    internal Button Close => CloseButton;
+    internal Border Frame => Card;
+
+    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
+    {
+        base.OnPropertyChanged(change);
+        if (change.Property != IsVisibleProperty) return;
+        if (!IsVisible) { Model?.MonitorSummaryHover(false); return; }
+        if (!Animate) return;
+        Card.Transitions = null;
+        Card.Opacity = 0;
+        Card.RenderTransform = TransformOperations.Parse("translateY(8px)");
+        Card.Transitions =
+        [
+            new DoubleTransition { Property = OpacityProperty, Duration = TimeSpan.FromMilliseconds(180), Easing = new CubicEaseOut() },
+            new TransformOperationsTransition { Property = RenderTransformProperty, Duration = TimeSpan.FromMilliseconds(180), Easing = new CubicEaseOut() },
+        ];
+        Dispatcher.UIThread.Post(() =>
+        {
+            Card.Opacity = 1;
+            Card.RenderTransform = TransformOperations.Parse("none");
+        }, DispatcherPriority.Background);
+    }
+
+    private void OnClose(object? sender, RoutedEventArgs e) => Model?.CloseMonitorSummary();
+}

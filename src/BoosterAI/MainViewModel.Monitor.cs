@@ -5,9 +5,9 @@ namespace BoosterAI;
 /// <summary>
 /// AI monitoring (#666): with Settings → AI assistance → AI-övervakning on, the shared assistant (<see cref="IAssistant"/>, #665)
 /// gets a trimmed context of the open tabs (<see cref="MonitorContext"/>) when <see cref="MonitorSchedule"/> says a run is due,
-/// and answers with a short summary and the tabs that need the user (<see cref="MonitorAnswer"/>). The summary shows as a line on
-/// the main page, in the terminal view's top row and in the usage views (<see cref="MonitorSummaryView"/>); a flagged tab gets a
-/// marker and, through the usual notification settings, a notification, but not again while the next run flags it the same way.
+/// and answers with a short summary and the tabs that need the user (<see cref="MonitorAnswer"/>). A new summary shows as a notice in
+/// the main window's lower right corner, over every page (<see cref="MonitorToastView"/>, #678), and a button among the top-right ones
+/// shows the latest again; a flagged tab gets a marker and, through the usual notification settings, a notification, but not again while the next run flags it the same way.
 /// Off means off: no event is recorded, no context is read and the assistant is never asked.
 /// </summary>
 public sealed partial class MainViewModel
@@ -34,12 +34,78 @@ public sealed partial class MainViewModel
 
     /// <summary>The latest summary; null before the first successful run and after switching off.</summary>
     public string? MonitorSummary => _monitorSummary;
-    /// <summary>The summary line shows: monitoring is on, its line is not hidden and there is a summary.</summary>
-    public bool ShowMonitorSummary => _cfg.AssistantMonitor && _cfg.AssistantMonitorLine && _monitorSummary is not null;
-    /// <summary>When the summary was made, as the line shows it ("kl. 14:32").</summary>
-    public string MonitorSummaryTime => _monitorSummaryAt is { } at ? Loc.Format("monitor.line.at", MonitorClockText(at)) : "";
-    public string MonitorSummaryTip => _monitorSummary is null ? "" : _monitorSummary + "\n" + Loc.Format("monitor.line.tip", MonitorClockText(_monitorSummaryAt!.Value));
-    public string MonitorSummaryName => _monitorSummary is null ? "" : Loc.Format("monitor.line.name", _monitorSummary, MonitorSummaryTime);
+    /// <summary>The summary button (top right on the main page and in the terminal view) shows: monitoring is on and there is a summary.</summary>
+    public bool HasMonitorSummary => _cfg.AssistantMonitor && _monitorSummary is not null;
+    /// <summary>When the summary was made, as the notice shows it ("kl. 14:32").</summary>
+    public string MonitorSummaryTime => _monitorSummaryAt is { } at ? Loc.Format("monitor.toast.at", MonitorClockText(at)) : "";
+    /// <summary>The notice's accessible name: its text and when it was made.</summary>
+    public string MonitorSummaryName => _monitorSummary is null ? "" : Loc.Format("monitor.toast.name", _monitorSummary, MonitorClockText(_monitorSummaryAt!.Value));
+    /// <summary>The summary button's tooltip and accessible name: what a click does now.</summary>
+    public string MonitorSummaryButtonTip => Loc.Get(ShowMonitorSummary ? "monitor.toast.button.hide" : "monitor.toast.button.show");
+
+    // The notice (#678): shown by a new summary (with AssistantMonitorLine on) until its time runs out, or pinned by the button until
+    // closed. Its countdown waits while the pointer is over it. It never takes focus; MonitorToastTick expires it on the status poll.
+    private bool _toastShown;
+    private bool _toastPinned;
+    private bool _toastHovered;
+    private DateTimeOffset _toastUntil;
+    private TimeSpan _toastLeft;
+
+    /// <summary>How long a notice that came by itself stays: 6 s plus 45 ms a character, at least 8 s and at most 25 s.</summary>
+    internal static TimeSpan MonitorToastDuration(string text) =>
+        TimeSpan.FromMilliseconds(Math.Clamp(6000 + 45.0 * text.Length, 8000, 25000));
+    /// <summary>What is left of a notice's time when the pointer leaves it, at the least.</summary>
+    internal static readonly TimeSpan MonitorToastGrace = TimeSpan.FromSeconds(3);
+
+    /// <summary>
+    /// The notice shows. Bound two ways to the summary button (checked while it shows): on shows the latest summary pinned, off hides it.
+    /// </summary>
+    public bool ShowMonitorSummary
+    {
+        get => HasMonitorSummary && _toastShown;
+        set
+        {
+            // Without a summary there is nothing to show (the button is hidden then); the binding reads the false back.
+            if (value && !HasMonitorSummary) { Raise(); return; }
+            if (_toastShown == value && _toastPinned == value) return;
+            _toastShown = _toastPinned = value;
+            RaiseToast();
+        }
+    }
+
+    /// <summary>The shown notice stays until closed: the button showed it.</summary>
+    public bool MonitorSummaryPinned => ShowMonitorSummary && _toastPinned;
+
+    /// <summary>The summary button: shows the latest summary pinned, or hides the notice that shows.</summary>
+    internal void ToggleMonitorSummary() => ShowMonitorSummary = !ShowMonitorSummary;
+
+    /// <summary>The notice's ×: hides the shown notice only; no setting changes, and the button shows it again.</summary>
+    internal void CloseMonitorSummary() => ShowMonitorSummary = false;
+
+    /// <summary>The pointer is over the notice (or left it): its countdown waits, and resumes with at least <see cref="MonitorToastGrace"/>.</summary>
+    internal void MonitorSummaryHover(bool over)
+    {
+        if (_toastHovered == over) return;
+        _toastHovered = over;
+        var now = Clock();
+        if (over) _toastLeft = _toastUntil - now;
+        else _toastUntil = now + (_toastLeft > MonitorToastGrace ? _toastLeft : MonitorToastGrace);
+    }
+
+    /// <summary>The status poll's tick: a notice that came by itself goes when its time is up, unless the pointer is over it.</summary>
+    internal void MonitorToastTick()
+    {
+        if (!_toastShown || _toastPinned || _toastHovered || Clock() < _toastUntil) return;
+        _toastShown = false;
+        RaiseToast();
+    }
+
+    private void RaiseToast()
+    {
+        // A hidden notice cannot be under the pointer any more; the next one counts down until the pointer enters it.
+        if (!_toastShown) _toastHovered = false;
+        Raise(nameof(ShowMonitorSummary)); Raise(nameof(MonitorSummaryPinned)); Raise(nameof(MonitorSummaryButtonTip));
+    }
 
     /// <summary>Settings → AI assistance: the last run and its error, or what monitoring waits for.</summary>
     public string MonitorStatusText =>
@@ -50,11 +116,14 @@ public sealed partial class MainViewModel
         : Loc.Format("monitor.status.last", MonitorClockText(last));
     public bool MonitorHasError => _cfg.AssistantMonitor && !_monitorSchedule.Running && _monitorLastRun is not null && _monitorError is not null;
 
-    /// <summary>The summary line's switch (Settings → AI assistance); its × turns it off. Flags and notifications go on regardless.</summary>
+    /// <summary>
+    /// Settings → AI assistance: a new summary shows as a notice by itself (#678; the key is the former summary line's). Off, only the
+    /// summary button shows it. Flags and notifications go on regardless.
+    /// </summary>
     public bool AssistantMonitorLine
     {
         get => _cfg.AssistantMonitorLine;
-        set { if (_cfg.AssistantMonitorLine == value) return; _cfg.AssistantMonitorLine = value; Raise(); Raise(nameof(ShowMonitorSummary)); }
+        set { if (_cfg.AssistantMonitorLine == value) return; _cfg.AssistantMonitorLine = value; Raise(); }
     }
 
     /// <summary>The interval choices while some tab works, in minutes; 10 by default.</summary>
@@ -74,13 +143,6 @@ public sealed partial class MainViewModel
     private static string MonitorMinutesText(int minutes) => Loc.FormatCount("monitor.minutes", minutes);
 
     private static string MonitorClockText(DateTimeOffset at) => at.ToLocalTime().ToString("HH:mm", CultureInfo.InvariantCulture);
-
-    /// <summary>The summary line's ×: hides the line everywhere until it is turned on again in Settings.</summary>
-    internal void HideMonitorSummary()
-    {
-        AssistantMonitorLine = false;
-        ShowStatus(Loc.Get("monitor.line.hidden"));
-    }
 
     /// <summary>Switched on: a first run soon. Switched off: the run under way stops and the summary and markers go.</summary>
     private void MonitorSwitched()
@@ -115,13 +177,14 @@ public sealed partial class MainViewModel
         _monitorSummary = null;
         _monitorSummaryAt = null;
         _monitorError = null;
+        _toastShown = _toastPinned = _toastHovered = false;
         foreach (var tab in Tabs) tab.SetMonitorFlag(null);
     }
 
     private void RaiseMonitor()
     {
-        foreach (var name in new[] { nameof(MonitorSummary), nameof(ShowMonitorSummary), nameof(MonitorSummaryTime), nameof(MonitorSummaryTip),
-            nameof(MonitorSummaryName), nameof(MonitorStatusText), nameof(MonitorHasError) }) Raise(name);
+        foreach (var name in new[] { nameof(MonitorSummary), nameof(HasMonitorSummary), nameof(ShowMonitorSummary), nameof(MonitorSummaryPinned), nameof(MonitorSummaryButtonTip),
+            nameof(MonitorSummaryTime), nameof(MonitorSummaryName), nameof(MonitorStatusText), nameof(MonitorHasError) }) Raise(name);
     }
 
     /// <summary>An event the summary should cover (a question, an approval, idle detection, done or blocked); nothing while off.</summary>
@@ -217,7 +280,8 @@ public sealed partial class MainViewModel
         };
 
     /// <summary>
-    /// Shows a run's answer: the summary, and a marker on each flagged tab of the run. A tab flagged as in the previous run (the same
+    /// Shows a run's answer: the summary, as a notice when Settings → AI assistance lets new summaries show by themselves (a pinned
+    /// notice stays pinned and shows the new text), and a marker on each flagged tab of the run. A tab flagged as in the previous run (the same
     /// kind) keeps its marker without a new notification; a new or changed flag notifies once, through the usual settings.
     /// A null row is a tab of the run that is no longer the one described (#675): it is skipped, and so loses any marker.
     /// </summary>
@@ -225,6 +289,13 @@ public sealed partial class MainViewModel
     {
         _monitorSummary = answer.Summary;
         _monitorSummaryAt = Clock();
+        if (!_toastPinned && _cfg.AssistantMonitorLine)
+        {
+            _toastShown = true;
+            var duration = MonitorToastDuration(answer.Summary);
+            _toastUntil = _monitorSummaryAt.Value + duration;
+            _toastLeft = duration;
+        }
         foreach (var tab in Tabs.Where(t => !rows.Contains(t))) tab.SetMonitorFlag(null);
         for (var i = 0; i < rows.Count; i++)
         {
@@ -239,8 +310,11 @@ public sealed partial class MainViewModel
         }
     }
 
-    /// <summary>For --screenshot --fake-monitor: an invented summary and one flagged sample tab; nothing runs, no notification.</summary>
-    internal void ShowSampleMonitor()
+    /// <summary>
+    /// For --screenshot --fake-monitor [long]: an invented summary (about 380 characters with long, to show the notice wraps it whole)
+    /// and one flagged sample tab; nothing runs, no notification.
+    /// </summary>
+    internal void ShowSampleMonitor(bool longText = false)
     {
         ShowNotification = (_, _, _) => { };
         _cfg.AssistantMonitor = true;
@@ -251,9 +325,18 @@ public sealed partial class MainViewModel
             ? new[] { new MonitorFlag(2, MonitorFlagKind.Question, sv ? "Väntar på besked om vilken gren rättelsen ska till." : "Waiting to hear which branch the fix goes into.") }
             : [];
         _monitorLastRun = Clock();
-        ApplyMonitorAnswer(new(sv
-            ? "Två flikar arbetar vidare med testerna och dokumentationen; en väntar på ditt besked om grenen."
-            : "Two tabs are moving on with the tests and the docs; one is waiting for your call on the branch.", flags), rows);
+        var summary = (sv, longText) switch
+        {
+            (true, false) => "Två flikar arbetar vidare med testerna och dokumentationen; en väntar på ditt besked om grenen.",
+            (false, false) => "Two tabs are moving on with the tests and the docs; one is waiting for your call on the branch.",
+            (true, true) => "Två flikar arbetar vidare: web-shop kör om testerna efter rättelsen av kassan och har hittills inga fel, "
+                + "och api-server skriver färdigt dokumentationen för de nya slutpunkterna. mobile-app väntar på ditt besked om vilken gren "
+                + "rättelsen ska till innan den kan fortsätta. Inget annat ser ut att behöva dig just nu; nästa sammanfattning kommer om tio minuter.",
+            _ => "Two tabs are moving on: web-shop is running the tests again after the checkout fix and has found no errors so far, "
+                + "and api-server is finishing the documentation for the new endpoints. mobile-app is waiting for your call on which branch "
+                + "the fix goes into before it can go on. Nothing else seems to need you right now; the next summary comes in ten minutes.",
+        };
+        ApplyMonitorAnswer(new(summary, flags), rows);
         Raise(nameof(AssistantMonitor));
         RaiseMonitor();
     }

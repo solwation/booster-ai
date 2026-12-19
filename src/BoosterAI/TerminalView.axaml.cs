@@ -789,11 +789,12 @@ public partial class TerminalView : UserControl
     {
         TerminalZoomControl.DataContext = vm;
         TerminalZoomControl.IsVisible = true;
-        // #666: the summary line shows the main view model's summary; its own binding decides whether it shows.
-        MonitorLine.Model = vm;
+        // #678: AI monitoring's summary button, shown while monitoring is on and has a summary.
+        MonitorButton.DataContext = vm;
+        MonitorButton.Bind(IsVisibleProperty, new Avalonia.Data.Binding(nameof(MainViewModel.HasMonitorSummary)));
     }
 
-    internal MonitorSummaryView Monitor => MonitorLine;
+    internal ToggleButton SummaryButton => MonitorButton;
 
     private void OnZoomOut(object? sender, RoutedEventArgs e)
     {

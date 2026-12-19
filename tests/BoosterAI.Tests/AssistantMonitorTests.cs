@@ -1,4 +1,10 @@
+using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
+using Avalonia.Headless;
+using Avalonia.Input;
+using Avalonia.Media;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using BoosterAI;
@@ -704,7 +710,8 @@ public sealed class AssistantMonitorTests : IDisposable
         var changed = new List<string?>();
         vm.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
 
-        // #674: another instance changes the interval and hides the line; monitoring stays on and keeps its summary.
+        // #674: another instance changes the interval and turns the notices off; monitoring stays on and keeps its summary,
+        // and the notice that shows stays until its time is up (#678: the setting only stops new ones).
         var disk = ConfigStore.Load();
         disk.AssistantMonitorMinutes = 60;
         disk.AssistantMonitorLine = false;
@@ -713,16 +720,177 @@ public sealed class AssistantMonitorTests : IDisposable
         Assert.Equal(TimeSpan.FromMinutes(60), vm.MonitorScheduleState.Interval);
         Assert.Equal(60, vm.MonitorInterval!.Minutes);
         Assert.False(vm.AssistantMonitorLine);
-        Assert.False(vm.ShowMonitorSummary);
+        Assert.True(vm.HasMonitorSummary);
         Assert.Equal("Allt går bra.", vm.MonitorSummary);
         Assert.False(vm.MonitorScheduleState.Pending);
-        foreach (var name in new[] { nameof(MainViewModel.MonitorInterval), nameof(MainViewModel.AssistantMonitorLine), nameof(MainViewModel.ShowMonitorSummary), nameof(MainViewModel.MonitorStatusText) })
+        foreach (var name in new[] { nameof(MainViewModel.MonitorInterval), nameof(MainViewModel.AssistantMonitorLine), nameof(MainViewModel.MonitorStatusText) })
             Assert.Contains(name, changed);
         Assert.Single(assistant.Requests);
     }
 
+    // #678: the notice, on a test clock. A run's summary shows by itself for 6 s + 45 ms a character, 8 s to 25 s.
+
+    private async Task<MainViewModel> SummaryAsync(string summary = "Allt går bra.", bool line = true)
+    {
+        var (vm, assistant) = Setup();
+        vm.AssistantMonitorLine = line;
+        assistant.Answer = (_, _) => Task.FromResult("{\"summary\": \"" + summary + "\", \"flags\": []}");
+        vm.MonitorEvent();
+        await TickAsync(vm);
+        return vm;
+    }
+
+    private void After(MainViewModel vm, double seconds)
+    {
+        _now = _now.AddSeconds(seconds);
+        vm.MonitorToastTick();
+    }
+
+    [Theory]
+    [InlineData(0, 8)]
+    [InlineData(40, 8)]
+    [InlineData(100, 10.5)]
+    [InlineData(300, 19.5)]
+    [InlineData(400, 24)]
+    [InlineData(1000, 25)]
+    public void TheNoticeStaysLongerForALongerText(int length, double seconds) =>
+        Assert.Equal(TimeSpan.FromSeconds(seconds), MainViewModel.MonitorToastDuration(new string('s', length)));
+
     [Fact]
-    public void TheLineShowsOnTheMainPageTheTerminalViewAndTheUsageViewsAndHidesEverywhere() => UiSession.Run(() =>
+    public async Task ANewSummaryShowsAsANoticeUntilItsTimeIsUp()
+    {
+        var vm = await SummaryAsync(new string('s', 300));
+        Assert.True(vm.ShowMonitorSummary);
+        Assert.False(vm.MonitorSummaryPinned);
+        Assert.True(vm.HasMonitorSummary);
+        After(vm, 19);
+        Assert.True(vm.ShowMonitorSummary);
+        After(vm, 0.5);
+        Assert.False(vm.ShowMonitorSummary);
+        // The summary and its button stay; only the notice went.
+        Assert.True(vm.HasMonitorSummary);
+        Assert.Equal(new string('s', 300), vm.MonitorSummary);
+    }
+
+    [Fact]
+    public async Task TheNoticeWaitsWhileThePointerIsOverItAndThenGetsWhatWasLeftOrThreeSeconds()
+    {
+        var vm = await SummaryAsync(); // 8 s
+        After(vm, 2);
+        vm.MonitorSummaryHover(true);
+        After(vm, 600);
+        Assert.True(vm.ShowMonitorSummary);
+        // 6 s were left when the pointer came.
+        vm.MonitorSummaryHover(false);
+        After(vm, 5.5);
+        Assert.True(vm.ShowMonitorSummary);
+        After(vm, 0.5);
+        Assert.False(vm.ShowMonitorSummary);
+
+        // Hovered with half a second left: three seconds more after it leaves.
+        vm.ShowMonitorSummary = false;
+        vm.MonitorEvent();
+        await TickAsync(vm, 2);
+        Assert.True(vm.ShowMonitorSummary);
+        After(vm, 7.5);
+        vm.MonitorSummaryHover(true);
+        After(vm, 30);
+        vm.MonitorSummaryHover(false);
+        After(vm, 2.5);
+        Assert.True(vm.ShowMonitorSummary);
+        After(vm, 0.5);
+        Assert.False(vm.ShowMonitorSummary);
+    }
+
+    [Fact]
+    public async Task CloseHidesOnlyTheNoticeAndTheButtonShowsItPinnedOrHidesIt()
+    {
+        var vm = await SummaryAsync();
+        var status = vm.Status;
+        vm.CloseMonitorSummary();
+        Assert.False(vm.ShowMonitorSummary);
+        // No setting changes and nothing is said about it.
+        Assert.True(vm.AssistantMonitorLine);
+        Assert.Equal(status, vm.Status);
+        Assert.True(vm.HasMonitorSummary);
+        Assert.Equal(Loc.Get("monitor.toast.button.show"), vm.MonitorSummaryButtonTip);
+
+        vm.ToggleMonitorSummary();
+        Assert.True(vm.ShowMonitorSummary);
+        Assert.True(vm.MonitorSummaryPinned);
+        Assert.Equal(Loc.Get("monitor.toast.button.hide"), vm.MonitorSummaryButtonTip);
+        After(vm, 3600);
+        Assert.True(vm.ShowMonitorSummary);
+        vm.ToggleMonitorSummary();
+        Assert.False(vm.ShowMonitorSummary);
+        Assert.False(vm.MonitorSummaryPinned);
+
+        // The button on a notice that came by itself hides it, and the next click shows it pinned.
+        vm.MonitorEvent();
+        await TickAsync(vm, 2);
+        Assert.True(vm.ShowMonitorSummary);
+        vm.ToggleMonitorSummary();
+        Assert.False(vm.ShowMonitorSummary);
+        vm.ToggleMonitorSummary();
+        Assert.True(vm.MonitorSummaryPinned);
+        Assert.Equal(Loc.Format("monitor.toast.name", "Allt går bra.", _now.ToLocalTime().ToString("HH:mm")), vm.MonitorSummaryName);
+    }
+
+    [Fact]
+    public async Task ANewSummaryWhilePinnedReplacesTheTextAndStaysPinned()
+    {
+        var (vm, assistant) = Setup();
+        vm.MonitorEvent();
+        await TickAsync(vm);
+        vm.CloseMonitorSummary();
+        vm.ToggleMonitorSummary();
+        assistant.Answer = (_, _) => Task.FromResult("{\"summary\": \"Nytt läge.\", \"flags\": []}");
+        vm.MonitorEvent();
+        await TickAsync(vm, 2);
+        Assert.Equal("Nytt läge.", vm.MonitorSummary);
+        Assert.True(vm.MonitorSummaryPinned);
+        After(vm, 60);
+        Assert.True(vm.ShowMonitorSummary);
+    }
+
+    [Fact]
+    public async Task WithTheSettingOffNoNoticeComesByItselfButTheButtonShowsTheLatest()
+    {
+        var vm = await SummaryAsync(line: false);
+        Assert.Equal("Allt går bra.", vm.MonitorSummary);
+        Assert.False(vm.ShowMonitorSummary);
+        Assert.True(vm.HasMonitorSummary);
+        vm.ToggleMonitorSummary();
+        Assert.True(vm.MonitorSummaryPinned);
+        After(vm, 60);
+        Assert.True(vm.ShowMonitorSummary);
+    }
+
+    [Fact]
+    public async Task SwitchingMonitoringOffTakesTheNoticeAndTheButtonAway()
+    {
+        var vm = await SummaryAsync();
+        vm.ToggleMonitorSummary();
+        vm.ToggleMonitorSummary();
+        Assert.True(vm.MonitorSummaryPinned);
+        var changed = new List<string?>();
+        vm.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+        vm.AssistantMonitor = false;
+        Assert.False(vm.ShowMonitorSummary);
+        Assert.False(vm.MonitorSummaryPinned);
+        Assert.False(vm.HasMonitorSummary);
+        Assert.Contains(nameof(MainViewModel.ShowMonitorSummary), changed);
+        Assert.Contains(nameof(MainViewModel.HasMonitorSummary), changed);
+        // Nothing to show: the button cannot bring it back.
+        vm.ToggleMonitorSummary();
+        Assert.False(vm.ShowMonitorSummary);
+        // Switched on again: no notice until a new summary.
+        vm.AssistantMonitor = true;
+        Assert.False(vm.ShowMonitorSummary);
+    }
+
+    [Fact]
+    public void TheNoticeFloatsOverTheWindowWholeAndNeverTakesTheKeyboard() => UiSession.Run(() =>
     {
         Loc.Use("sv");
         var vm = new MainViewModel(new AppConfig
@@ -733,41 +901,80 @@ public sealed class AssistantMonitorTests : IDisposable
         var atlas = vm.Tabs[0];
         atlas.Track = new TabTrack("/s/tab-lib.sh", "/s", "tab1");
         atlas.SetState(TabState.Running, null);
-        var window = new MainWindow(vm);
+        var window = new MainWindow(vm) { Width = 900, Height = 700 };
         window.Show();
         Dispatcher.UIThread.RunJobs();
         try
         {
-            var main = window.FindControl<MonitorSummaryView>("MonitorLine")!;
-            Assert.False(main.IsVisible);
-            vm.ShowSampleMonitor();
-            Dispatcher.UIThread.RunJobs(); window.UpdateLayout();
-            Assert.True(main.IsVisible);
-            Assert.Equal(vm.MonitorSummary, main.Summary.Text);
-            Assert.Equal(2, main.Summary.MaxLines);
-            var badge = window.GetVisualDescendants().OfType<Button>().Single(b => b.Classes.Contains("monitor-badge") && b.DataContext == vm.Tabs[1]);
-            Assert.True(badge.IsEffectivelyVisible);
-            Assert.False(window.GetVisualDescendants().OfType<Button>().Single(b => b.Classes.Contains("monitor-badge") && b.DataContext == atlas).IsVisible);
+            var toast = window.FindControl<MonitorToastView>("MonitorToast")!;
+            var mainButton = window.FindControl<ToggleButton>("MainMonitorButton")!;
+            // #678: the line is gone from every view.
+            Assert.DoesNotContain(window.GetVisualDescendants().OfType<Control>(), c => c.Name == "MonitorLine");
+            Assert.False(toast.IsVisible);
+            Assert.False(mainButton.IsVisible);
 
             window.OpenTerminalView(atlas);
             Dispatcher.UIThread.RunJobs(); window.UpdateLayout();
-            var terminal = window.TerminalViewControl.Monitor;
-            Assert.True(terminal.IsEffectivelyVisible);
-            Assert.Equal(1, terminal.Summary.MaxLines);
-            Assert.Equal(vm.MonitorSummary, terminal.Summary.Text);
-            var usage = window.FindControl<UsageDetailView>("UsageDetail")!.Monitor;
-            var statistics = window.FindControl<AccountStatisticsView>("AccountStatisticsPage")!.Monitor;
-            Assert.True(usage.IsVisible);
-            Assert.True(statistics.IsVisible);
-
-            vm.HideMonitorSummary();
+            window.TerminalViewControl.FocusTerminal();
             Dispatcher.UIThread.RunJobs();
-            Assert.False(vm.AssistantMonitorLine);
-            Assert.False(terminal.IsVisible);
-            Assert.False(main.IsVisible);
-            Assert.False(usage.IsVisible);
-            Assert.False(statistics.IsVisible);
-            // The marker stays: hiding the line does not stop the flags.
+            var focused = window.FocusManager!.GetFocusedElement();
+            Assert.NotNull(focused);
+            var terminalButton = window.TerminalViewControl.SummaryButton;
+            Assert.False(terminalButton.IsVisible);
+
+            vm.ShowSampleMonitor(longText: true);
+            Dispatcher.UIThread.RunJobs(); window.UpdateLayout();
+            Assert.True(toast.IsEffectivelyVisible);
+            Assert.True(terminalButton.IsEffectivelyVisible);
+            Assert.True(terminalButton.IsChecked);
+            Assert.True(terminalButton.Focusable);
+            Assert.Equal(vm.MonitorSummaryButtonTip, AutomationProperties.GetName(terminalButton));
+            // The whole text, wrapped in a card at most 420 wide, in the corner over the terminal view.
+            Assert.Equal(vm.MonitorSummary, toast.Summary.Text);
+            Assert.Equal(TextTrimming.None, toast.Summary.TextTrimming);
+            Assert.Equal(0, toast.Summary.MaxLines);
+            Assert.True(toast.Frame.Bounds.Width <= 420);
+            Assert.True(toast.Summary.Bounds.Height > 3 * toast.Summary.FontSize);
+            Assert.Equal(AutomationLiveSetting.Polite, AutomationProperties.GetLiveSetting(toast.Frame));
+            Assert.Equal(vm.MonitorSummaryName, AutomationProperties.GetName(toast.Frame));
+            var corner = toast.Frame.TranslatePoint(new Point(toast.Frame.Bounds.Width, toast.Frame.Bounds.Height), window)!.Value;
+            Assert.True(corner.X > window.Bounds.Width - 60 && corner.Y < window.Bounds.Height - 80);
+            // Nothing in it takes the keyboard: showing it left the focus on the terminal.
+            Assert.Same(focused, window.FocusManager.GetFocusedElement());
+            Assert.DoesNotContain(toast.GetVisualDescendants().OfType<InputElement>(), e => e.Focusable);
+
+            // The pointer over it holds it; × with the mouse closes it, and the terminal still has the keyboard.
+            var close = toast.Close;
+            var at = close.TranslatePoint(new Point(close.Bounds.Width / 2, close.Bounds.Height / 2), window)!.Value;
+            window.MouseMove(at);
+            Dispatcher.UIThread.RunJobs();
+            vm.Clock = () => DateTimeOffset.Now.AddHours(1);
+            vm.MonitorToastTick();
+            Assert.True(vm.ShowMonitorSummary);
+            window.MouseDown(at, MouseButton.Left);
+            window.MouseUp(at, MouseButton.Left);
+            Dispatcher.UIThread.RunJobs();
+            Assert.False(vm.ShowMonitorSummary);
+            Assert.False(toast.IsVisible);
+            Assert.True(vm.AssistantMonitorLine);
+            Assert.Same(focused, window.FocusManager.GetFocusedElement());
+            Assert.False(terminalButton.IsChecked);
+
+            // The button shows it again, pinned, and hides it; the main page has the same button.
+            vm.ToggleMonitorSummary();
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(toast.IsVisible);
+            Assert.True(terminalButton.IsChecked);
+            Assert.Same(focused, window.FocusManager.GetFocusedElement());
+            window.CloseTerminalView();
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(mainButton.IsEffectivelyVisible);
+            Assert.True(mainButton.IsChecked);
+            Assert.True(toast.IsEffectivelyVisible);
+            mainButton.IsChecked = false;
+            Assert.False(vm.ShowMonitorSummary);
+            Assert.False(toast.IsVisible);
+            // The marker stays.
             Assert.True(vm.Tabs[1].HasMonitorFlag);
         }
         finally { window.Close(); }

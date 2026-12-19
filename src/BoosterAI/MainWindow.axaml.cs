@@ -107,10 +107,6 @@ public partial class MainWindow : ZoomableWindow
         vm.TerminalNotFound += OpenStatusPeek;
         Closed += (_, _) => vm.TerminalNotFound -= OpenStatusPeek;
         SetUpTerminalView();
-        // #666: AI monitoring's summary line on the main page and the usage views (the terminal view's in SetUpTerminalView).
-        MonitorLine.Model = _vm;
-        UsageDetail.Monitor.Model = _vm;
-        AccountStatisticsPage.Monitor.Model = _vm;
         SetUpVoice();
         SetUpHints();
         SetUpChannelNotices();

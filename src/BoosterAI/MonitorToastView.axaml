@@ -1,0 +1,25 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="using:BoosterAI"
+             x:Class="BoosterAI.MonitorToastView" x:DataType="local:MainViewModel" Focusable="False">
+  <!-- AI monitoring's summary as a notice (#678, MainViewModel.Monitor.cs): a card over the main window's lower right corner, on
+       every page, with the label, when the summary was made, × and the whole text, wrapped. It never takes the focus or keys: nothing
+       in it is focusable, and × closes this notice only. The window binds IsVisible to ShowMonitorSummary; the view tells the model
+       while the pointer is over it, so its countdown waits. -->
+  <!-- The side margins are room for the shadow (as the boost card's); the bottom one is the boost card's, so a notice alone sits where it would. -->
+  <Border x:Name="Card" Classes="monitor-toast" MaxWidth="420" MinWidth="260" Margin="24,16,24,32"
+          AutomationProperties.Name="{Binding MonitorSummaryName}" AutomationProperties.LiveSetting="Polite">
+    <StackPanel x:Name="Body" Spacing="4">
+      <Grid ColumnDefinitions="Auto,*,Auto">
+        <TextBlock x:Name="Label" Classes="caption monitor-label" Text="{local:T monitor.toast.label}" VerticalAlignment="Center" />
+        <TextBlock x:Name="TimeText" Grid.Column="1" Classes="caption muted" Text="{Binding MonitorSummaryTime}" VerticalAlignment="Center" Margin="8,0,8,0" />
+        <Button x:Name="CloseButton" Grid.Column="2" Classes="icon monitor-close" Focusable="False" Click="OnClose" Margin="0,-6,-8,-6" VerticalAlignment="Center"
+                ToolTip.Tip="{local:T monitor.toast.close.tip}" AutomationProperties.Name="{local:T monitor.toast.close}">
+          <Path Data="{StaticResource CloseIcon}" />
+        </Button>
+      </Grid>
+      <TextBlock x:Name="SummaryText" Classes="body-small" Text="{Binding MonitorSummary}" TextWrapping="Wrap" />
+      <!-- #679 can add rows (the flagged tabs) here, under the text. -->
+    </StackPanel>
+  </Border>
+</UserControl>

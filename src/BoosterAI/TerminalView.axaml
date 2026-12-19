@@ -19,9 +19,6 @@
           <Path Data="{StaticResource BackIcon}" Width="16" Height="16" Stretch="None" StrokeThickness="1.5"
                 StrokeLineCap="Round" StrokeJoin="Round" Stroke="{DynamicResource TextBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
         </Button>
-        <!-- #666: AI monitoring's summary on one line after Back (MainWindow binds it to the MainViewModel); hidden while off. -->
-        <local:MonitorSummaryView x:Name="MonitorLine" Grid.Column="1" Compact="True" HorizontalAlignment="Left" VerticalAlignment="Center"
-                                  Margin="0,0,12,0" />
       </Grid>
 
       <!-- Top bar center (#413, #418, #438): window zoom control (− 100 % +) centred horizontally across TopRow. -->
@@ -44,6 +41,15 @@
 
       <!-- #399, #405, #404, #419: Quiet Layout dropdown (frame and centered chevron appear on hover, focus or while open), compact ? shortcuts button and borderless fullscreen toggle. -->
       <StackPanel x:Name="TopRightControls" Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" HorizontalAlignment="Right">
+        <!-- #678: AI monitoring's summary button (MainWindow binds it to the MainViewModel): shows the latest summary as a notice that
+             stays until closed, or hides the notice that shows; only while monitoring is on and has a summary. -->
+        <ToggleButton x:Name="MonitorButton" x:DataType="local:MainViewModel" Classes="hide-toggle" Padding="0" Width="32" Height="32" MinHeight="32"
+                      IsChecked="{Binding ShowMonitorSummary, Mode=TwoWay}" IsVisible="False" VerticalAlignment="Center"
+                      HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
+                      ToolTip.Tip="{Binding MonitorSummaryButtonTip}" AutomationProperties.Name="{Binding MonitorSummaryButtonTip}">
+          <Path Data="{StaticResource SparkleIcon}" Width="16" Height="16" Stretch="None" StrokeThickness="1.5"
+                StrokeLineCap="Round" StrokeJoin="Round" Stroke="{DynamicResource TextBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+        </ToggleButton>
         <Button x:Name="LayoutButton" Classes="agent-info layout-btn quiet" Height="32" Padding="10,0" VerticalAlignment="Center"
                 ToolTip.Tip="{local:T terminal.layout.tip}" AutomationProperties.Name="{local:T terminal.layout}">
           <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">

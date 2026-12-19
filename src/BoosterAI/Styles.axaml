@@ -385,21 +385,21 @@
   <Style Selector="Button.question-badge.approval-badge:pressed /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Background" Value="{DynamicResource ApprovalFillPressedBrush}" />
   </Style>
-  <!-- AI monitoring (#666): the summary line under the tabs, in the terminal view's top row and in the usage views, and the
-       "AI" marker of a tab it flagged (the question badge's size, in the warning colours, so it never reads as "?" or "!"). -->
-  <Style Selector="Border.monitor-line">
+  <!-- AI monitoring: its summary as a notice over the window's lower right corner (#678), an opaque card like the boost question's,
+       and the "AI" marker of a tab it flagged (#666; the question badge's size, in the warning colours, so it never reads as "?" or "!"). -->
+  <Style Selector="Border.monitor-toast">
     <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
     <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
     <Setter Property="BorderThickness" Value="1" />
     <Setter Property="CornerRadius" Value="{StaticResource RadiusLarge}" />
-    <Setter Property="Padding" Value="12,8,8,8" />
+    <Setter Property="BoxShadow" Value="{StaticResource PopupShadow}" />
+    <Setter Property="Padding" Value="16,10,16,14" />
   </Style>
-  <Style Selector="Border.monitor-line.compact"><Setter Property="Padding" Value="10,4,6,4" /><Setter Property="MinHeight" Value="32" /></Style>
   <Style Selector="TextBlock.monitor-label">
     <Setter Property="Foreground" Value="{DynamicResource LinkBrush}" />
     <Setter Property="FontWeight" Value="SemiBold" />
   </Style>
-  <Style Selector="Button.icon.monitor-hide"><Setter Property="Width" Value="28" /><Setter Property="Height" Value="28" /></Style>
+  <Style Selector="Button.icon.monitor-close"><Setter Property="Width" Value="28" /><Setter Property="Height" Value="28" /></Style>
   <Style Selector="TextBlock.monitor-error"><Setter Property="Foreground" Value="{DynamicResource DangerBrush}" /></Style>
   <Style Selector="Button.question-badge.monitor-badge">
     <Setter Property="Background" Value="{DynamicResource WarningSurfaceBrush}" />

@@ -4,7 +4,7 @@
              x:Class="BoosterAI.UsageDetailView" x:DataType="local:UsageDetailViewModel">
   <!-- The usage detail view (#350): replaces the main page's content in the main window for one tab's agent and account.
        Tillbaka, Backspace (outside a text field) and Esc return to the main page (UsageDetailView.axaml.cs, MainWindow.UsageDetail.cs). -->
-  <Grid RowDefinitions="Auto,Auto,*">
+  <Grid RowDefinitions="Auto,*">
     <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto" Margin="0,0,0,18">
       <Button x:Name="BackButton" Grid.Column="0" Classes="main-action secondary" Padding="12,8" VerticalAlignment="Center" Margin="0,0,18,0"
               Click="OnBack" ToolTip.Tip="{local:T usage.detail.back.tip}" AutomationProperties.Name="{local:T usage.detail.back}">
@@ -38,10 +38,7 @@
       </Canvas>
     </Grid>
 
-    <!-- #666: AI monitoring's summary of the tabs under the header (MainWindow binds it to the MainViewModel); hidden while off. -->
-    <local:MonitorSummaryView x:Name="MonitorLine" Grid.Row="1" Margin="0,-6,0,14" />
-
-    <ScrollViewer x:Name="Scroll" Grid.Row="2" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+    <ScrollViewer x:Name="Scroll" Grid.Row="1" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
       <StackPanel x:Name="Body" Spacing="16" Margin="0,0,0,4">
         <!-- The tab's status and what it means, as in the status popup, with its actions (↻ after an error, Använd reset #293). -->
         <StackPanel IsVisible="{Binding ShowResourceHistory}">

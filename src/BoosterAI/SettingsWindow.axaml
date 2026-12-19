@@ -1087,7 +1087,7 @@
                 <TextBlock Text="{local:T assistant.voice.hint}" TextWrapping="Wrap" Classes="muted" Margin="28,0,0,0" />
                 <TextBlock Text="{local:T assistant.tokens}" TextWrapping="Wrap" Classes="caption" Foreground="{DynamicResource WarningBrush}" Margin="28,2,0,0" />
               </StackPanel>
-              <!-- AI monitoring (#666, MainViewModel.Monitor.cs): its interval while a tab works, the summary line's switch and the last run. -->
+              <!-- AI monitoring (#666, MainViewModel.Monitor.cs): its interval while a tab works, whether new summaries show as a notice (#678) and the last run. -->
               <StackPanel Spacing="2">
                 <CheckBox x:Name="AssistantMonitorCheckBox" Content="{local:T assistant.monitor}" IsChecked="{Binding AssistantMonitor}" />
                 <TextBlock Text="{local:T assistant.monitor.hint}" TextWrapping="Wrap" Classes="muted" Margin="28,0,0,0" />
@@ -1100,7 +1100,7 @@
                       <ComboBox.ItemTemplate><DataTemplate x:DataType="local:MonitorIntervalChoice"><TextBlock Text="{Binding Name}" /></DataTemplate></ComboBox.ItemTemplate>
                     </ComboBox>
                   </StackPanel>
-                  <CheckBox x:Name="AssistantMonitorLineCheckBox" Content="{local:T monitor.line.show}" IsChecked="{Binding AssistantMonitorLine}" />
+                  <CheckBox x:Name="AssistantMonitorLineCheckBox" Content="{local:T monitor.toast.show}" IsChecked="{Binding AssistantMonitorLine}" />
                 </StackPanel>
                 <TextBlock x:Name="AssistantMonitorStatus" Text="{Binding MonitorStatusText}" TextWrapping="Wrap" Classes="caption muted" Classes.monitor-error="{Binding MonitorHasError}"
                            Margin="28,6,0,0" AutomationProperties.LiveSetting="Polite" />

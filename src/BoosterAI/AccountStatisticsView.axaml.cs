@@ -43,7 +43,4 @@ public partial class AccountStatisticsView : UserControl
         e.Handled = true;
         BackRequested?.Invoke();
     }
-
-    /// <summary>#666: AI monitoring's summary line; MainWindow gives it the MainViewModel.</summary>
-    internal MonitorSummaryView Monitor => MonitorLine;
 }

@@ -22,9 +22,9 @@
   <Border Padding="28,22,28,20">
   <!-- #350: a click on a row's status or usage meters shows the usage detail view in place of the main page (MainWindow.UsageDetail.cs). -->
   <Panel>
-  <Grid x:Name="MainPage" RowDefinitions="Auto,Auto,Auto,*,Auto,Auto">
+  <Grid x:Name="MainPage" RowDefinitions="Auto,Auto,Auto,*,Auto">
 
-    <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto,Auto,Auto,Auto" Margin="0,0,0,20">
+    <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto,Auto,Auto,Auto,Auto" Margin="0,0,0,20">
       <Image Grid.Column="0" Source="avares://BoosterAI/Assets/boosterai.png" Width="40" Height="40"
              VerticalAlignment="Center" Margin="0,0,14,0" />
       <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
@@ -40,7 +40,16 @@
           <TextBlock Text="{local:T hideUnchecked.button}" />
         </StackPanel>
       </ToggleButton>
-      <Button x:Name="MainVoiceButton" Grid.Column="4" Click="OnVoice" Margin="10,0,0,0" Padding="12,8" Classes="main-action secondary"
+      <!-- #678: AI monitoring's summary button, while monitoring is on and has a summary: shows the latest as a notice that stays
+           until closed, or hides the notice that shows (checked while it shows). -->
+      <ToggleButton x:Name="MainMonitorButton" Grid.Column="3" Classes="hide-toggle" IsChecked="{Binding ShowMonitorSummary, Mode=TwoWay}"
+                    IsVisible="{Binding HasMonitorSummary}" Padding="0" Width="{Binding #SettingsButton.Bounds.Height}" Height="{Binding #SettingsButton.Bounds.Height}"
+                    MinHeight="36" Margin="0,0,10,0" VerticalAlignment="Center" HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
+                    ToolTip.Tip="{Binding MonitorSummaryButtonTip}" AutomationProperties.Name="{Binding MonitorSummaryButtonTip}">
+        <Path Data="{StaticResource SparkleIcon}" Width="16" Height="16" Stretch="None" StrokeThickness="1.5"
+              StrokeLineCap="Round" StrokeJoin="Round" Stroke="{DynamicResource TextBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+      </ToggleButton>
+      <Button x:Name="MainVoiceButton" Grid.Column="5" Click="OnVoice" Margin="10,0,0,0" Padding="12,8" Classes="main-action secondary"
               IsVisible="{Binding VoiceSupported}"
               HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
               AutomationProperties.Name="{local:T voice.button}" ToolTip.Tip="{local:T voice.button}" VerticalAlignment="Center" Content="{Binding}">
@@ -54,7 +63,7 @@
           </DataTemplate>
         </Button.ContentTemplate>
       </Button>
-      <Button x:Name="SettingsButton" Grid.Column="3" Classes="main-action secondary" Click="OnSettings" Padding="12,8" AutomationProperties.Name="{local:T settings.button}" VerticalAlignment="Center"
+      <Button x:Name="SettingsButton" Grid.Column="4" Classes="main-action secondary" Click="OnSettings" Padding="12,8" AutomationProperties.Name="{local:T settings.button}" VerticalAlignment="Center"
               ToolTip.Tip="{local:T settings.tip}">
         <StackPanel Orientation="Horizontal" Spacing="8">
           <Path Data="{StaticResource GearIcon}" Width="16" Height="16" Stretch="None" StrokeThickness="1.5"
@@ -63,7 +72,7 @@
         </StackPanel>
       </Button>
       <!-- #404: borderless fullscreen toggle (shown in fullscreen and when the window has no custom title-bar button). -->
-      <Button x:Name="MainFullScreenButton" Grid.Column="5" Classes="main-action secondary" Click="OnToggleFullScreen"
+      <Button x:Name="MainFullScreenButton" Grid.Column="6" Classes="main-action secondary" Click="OnToggleFullScreen"
               Padding="0" Width="36" Height="{Binding #SettingsButton.Bounds.Height}" MinHeight="36"
               Margin="10,0,0,0" VerticalAlignment="Center" HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
               IsVisible="False">
@@ -71,7 +80,7 @@
               StrokeLineCap="Round" StrokeJoin="Round" Stroke="{DynamicResource TextBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
       </Button>
       <!-- #537, #560: a keyboard shortcut hint beside the button it is about, else centred at the top, in space nothing else uses (HintPlacer). -->
-      <Canvas x:Name="HeaderHintLayer" Grid.ColumnSpan="6" IsHitTestVisible="False">
+      <Canvas x:Name="HeaderHintLayer" Grid.ColumnSpan="7" IsHitTestVisible="False">
         <local:ShimmerText x:Name="HeaderHint" Classes="caption muted" IsVisible="False" />
       </Canvas>
     </Grid>
@@ -702,10 +711,7 @@
     <local:ShimmerText x:Name="ShortcutHint" Classes="caption muted" Margin="75,0,0,0" HorizontalAlignment="Left" IsHitTestVisible="False" TextTrimming="CharacterEllipsis" />
     </local:GaugeDock>
 
-    <!-- #666: AI monitoring's summary of the tabs, under the tab list (and its gauges); hidden while monitoring is off. -->
-    <local:MonitorSummaryView x:Name="MonitorLine" Grid.Row="4" Margin="0,12,0,0" />
-
-    <Grid Grid.Row="5" ColumnDefinitions="*,Auto,Auto,Auto" Margin="0,16,0,0">
+    <Grid Grid.Row="4" ColumnDefinitions="*,Auto,Auto,Auto" Margin="0,16,0,0">
       <!-- The running version sits under the status, bottom left, so a report always says which build it was.
            The status line is for neutral acknowledgements only; errors use the banner at the top (#153). -->
       <!-- #434: everything here is anchored to the bottom edge, so a status or progress line appearing above the zoom row grows the
@@ -804,9 +810,14 @@
       </ItemsControl.ItemTemplate>
     </ItemsControl>
   </Panel>
-  <!-- #527: the boost question floats over every page, above the main page's buttons and a CLI's input line at the bottom. -->
-  <local:BoostOfferView x:Name="BoostCard" DataContext="{Binding BoostOffer}" IsVisible="{Binding $self.DataContext, Converter={x:Static ObjectConverters.IsNotNull}}"
-                        HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,-12,64" />
+  <!-- #527: the boost question floats over every page, above the main page's buttons and a CLI's input line at the bottom.
+       #678: AI monitoring's notice sits above it in the same corner, never over it: one stack anchored to the bottom, so the boost card
+       keeps its place. The card's negative top margin takes back the notice's bottom margin, leaving 10 px between the two cards. -->
+  <StackPanel x:Name="CornerCards" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,-12,64">
+    <local:MonitorToastView x:Name="MonitorToast" IsVisible="{Binding ShowMonitorSummary}" HorizontalAlignment="Right" />
+    <local:BoostOfferView x:Name="BoostCard" DataContext="{Binding BoostOffer}" IsVisible="{Binding $self.DataContext, Converter={x:Static ObjectConverters.IsNotNull}}"
+                          HorizontalAlignment="Right" Margin="0,-38,0,0" />
+  </StackPanel>
   <!-- #468: the update window over the whole main window (the negative margin covers the page padding). The dimmed pages behind it
        are disabled while it is open (MainWindow.SystemUpdate.cs); it asks for confirmation, shows the phases, live output and
        outcome, and closes only on Cancel before the run or Close after it, never while a part runs. -->
