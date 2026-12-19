@@ -44,7 +44,7 @@
         <!-- #678: AI monitoring's summary button (MainWindow binds it to the MainViewModel): shows the latest summary as a notice that
              stays until closed, or hides the notice that shows; only while monitoring is on and has a summary. -->
         <ToggleButton x:Name="MonitorButton" x:DataType="local:MainViewModel" Classes="hide-toggle" Padding="0" Width="32" Height="32" MinHeight="32"
-                      IsChecked="{Binding ShowMonitorSummary, Mode=TwoWay}" IsVisible="False" VerticalAlignment="Center"
+                      IsChecked="{Binding ShowMonitorSummary, Mode=TwoWay}" IsVisible="{Binding HasMonitorSummary, FallbackValue=False}" VerticalAlignment="Center"
                       HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
                       ToolTip.Tip="{Binding MonitorSummaryButtonTip}" AutomationProperties.Name="{Binding MonitorSummaryButtonTip}">
           <Path Data="{StaticResource SparkleIcon}" Width="16" Height="16" Stretch="None" StrokeThickness="1.5"

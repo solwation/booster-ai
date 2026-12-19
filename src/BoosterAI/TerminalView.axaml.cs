@@ -789,9 +789,8 @@ public partial class TerminalView : UserControl
     {
         TerminalZoomControl.DataContext = vm;
         TerminalZoomControl.IsVisible = true;
-        // #678: AI monitoring's summary button, shown while monitoring is on and has a summary.
+        // #678: AI monitoring's summary button; its compiled bindings (also IsVisible, trim-safe, #470) are in the XAML.
         MonitorButton.DataContext = vm;
-        MonitorButton.Bind(IsVisibleProperty, new Avalonia.Data.Binding(nameof(MainViewModel.HasMonitorSummary)));
     }
 
     internal ToggleButton SummaryButton => MonitorButton;
