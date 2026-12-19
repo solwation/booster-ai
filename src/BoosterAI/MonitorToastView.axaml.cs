@@ -59,7 +59,8 @@ public sealed partial class MonitorToastView : UserControl
 
     private void OnRow(object? sender, RoutedEventArgs e)
     {
-        if (sender is Button { DataContext: MonitorFlagRow row }) TabChosen?.Invoke(row.Tab);
+        // A row left over from a tab that has gone since (#679) does nothing.
+        if (sender is Button { DataContext: MonitorFlagRow row } && DataContext is MainViewModel vm && vm.Tabs.Contains(row.Tab)) TabChosen?.Invoke(row.Tab);
     }
 
     internal ItemsControl Rows => FlagRows;

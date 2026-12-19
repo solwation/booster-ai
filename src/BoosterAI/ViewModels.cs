@@ -1056,8 +1056,10 @@ public sealed partial class TabViewModel : Observable
     internal CpuActivity Cpu { get; } = new();
     internal void SetCloseProgress(string? text)
     {
+        var closing = IsClosing;
         _closeProgress = text;
         RaiseRestart();
+        if (closing != IsClosing && _monitorFlag is not null) _owner.MonitorFlagsChanged();
         Raise(nameof(StatusText));
         Raise(nameof(StatusTip));
     }
@@ -1604,7 +1606,7 @@ public sealed partial class MainViewModel : Observable, IDisposable
         _projects = Tabs.Where(t => t.IsProject).ToArray();
         _visibleTabs = ShownTabs();
         OrchestraColumnChanged();
-        Tabs.CollectionChanged += (_, _) => { TabsChanged(); UpdateQuotaNotices(); };
+        Tabs.CollectionChanged += (_, _) => { TabsChanged(); UpdateQuotaNotices(); MonitorFlagsChanged(); };
         ApplyCurrency(); // #294: amounts follow the saved currency choice
         Update = new UpdateViewModel(cfg, Save, updateSteps);
         SystemUpdate = new SystemUpdateViewModel(cfg, Save);

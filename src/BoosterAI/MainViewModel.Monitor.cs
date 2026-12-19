@@ -43,8 +43,17 @@ public sealed partial class MainViewModel
     /// (a subtab as Project › Subtab) and the whole reason. Empty without flags or while monitoring is off.
     /// </summary>
     public IReadOnlyList<MonitorFlagRow> MonitorFlagRows => !HasMonitorSummary ? []
-        : Tabs.Where(t => t.MonitorFlag is not null).Select(t => new MonitorFlagRow(t, t.MonitorFlag!)).ToList();
-    public bool HasMonitorFlagRows => HasMonitorSummary && Tabs.Any(t => t.MonitorFlag is not null);
+        : Tabs.Where(ListsMonitorFlag).Select(t => new MonitorFlagRow(t, t.MonitorFlag!)).ToList();
+    public bool HasMonitorFlagRows => HasMonitorSummary && Tabs.Any(ListsMonitorFlag);
+    /// <summary>A closing tab has no row (#679): a click would go to a tab on its way out.</summary>
+    private static bool ListsMonitorFlag(TabViewModel t) => t.MonitorFlag is not null && !t.IsClosing;
+
+    /// <summary>The notice's list follows the tabs (#679): a flag set or cleared outside a run, a tab removed or closing.</summary>
+    internal void MonitorFlagsChanged()
+    {
+        Raise(nameof(MonitorFlagRows));
+        Raise(nameof(HasMonitorFlagRows));
+    }
 
     /// <summary>The notice's accessible name: its text and when it was made.</summary>
     public string MonitorSummaryName => _monitorSummary is null ? "" : Loc.Format("monitor.toast.name", _monitorSummary, MonitorClockText(_monitorSummaryAt!.Value));
@@ -398,5 +407,6 @@ public sealed partial class TabViewModel
         if (Equals(_monitorFlag, flag)) return;
         _monitorFlag = flag;
         Raise(nameof(HasMonitorFlag)); Raise(nameof(MonitorFlagTip)); Raise(nameof(MonitorFlagName)); Raise(nameof(MonitorFlagPaneTip));
+        _owner.MonitorFlagsChanged();
     }
 }

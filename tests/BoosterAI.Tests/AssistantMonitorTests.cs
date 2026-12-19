@@ -918,6 +918,44 @@ public sealed class AssistantMonitorTests : IDisposable
     }
 
     [Fact]
+    public async Task TheListFollowsTheTabsWhenAFlaggedTabGoesOrItsFlagIsCleared()
+    {
+        var (vm, assistant) = Setup(tabs: 3);
+        assistant.Answer = (_, _) => Task.FromResult("{\"summary\": \"S\", \"flags\": [{\"tab\": 2, \"kind\": \"question\", \"reason\": \"A?\"}, "
+            + "{\"tab\": 3, \"kind\": \"problem\", \"reason\": \"B.\"}]}");
+        vm.MonitorEvent();
+        await TickAsync(vm);
+        vm.ToggleMonitorSummary();
+        Assert.Equal(2, vm.MonitorFlagRows.Count);
+        var raised = new List<string?>();
+        vm.PropertyChanged += (_, e) => raised.Add(e.PropertyName);
+
+        // A flagged tab leaves Tabs: its row goes, and the list says so.
+        var boreal = vm.Tabs[1];
+        vm.Tabs.Remove(boreal);
+        Assert.DoesNotContain(vm.MonitorFlagRows, r => r.Tab == boreal);
+        Assert.Contains(nameof(MainViewModel.MonitorFlagRows), raised);
+        Assert.Contains(nameof(MainViewModel.HasMonitorFlagRows), raised);
+
+        // A flag cleared outside a run: the last row goes and with it the list.
+        raised.Clear();
+        var third = Assert.Single(vm.MonitorFlagRows).Tab;
+        third.SetMonitorFlag(null);
+        Assert.Empty(vm.MonitorFlagRows);
+        Assert.False(vm.HasMonitorFlagRows);
+        Assert.Contains(nameof(MainViewModel.MonitorFlagRows), raised);
+        Assert.Contains(nameof(MainViewModel.HasMonitorFlagRows), raised);
+
+        // A closing tab has no row either.
+        third.SetMonitorFlag(new MonitorFlag(2, MonitorFlagKind.Problem, "B."));
+        Assert.Single(vm.MonitorFlagRows);
+        raised.Clear();
+        third.SetCloseProgress("…");
+        Assert.Empty(vm.MonitorFlagRows);
+        Assert.Contains(nameof(MainViewModel.MonitorFlagRows), raised);
+    }
+
+    [Fact]
     public void ASubtabsRowNamesItsProjectAndTheBadgeInAPaneShowsTheSummary()
     {
         var (vm, _) = Setup();
