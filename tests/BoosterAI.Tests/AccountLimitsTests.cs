@@ -760,6 +760,46 @@ public class AccountLimitsTests
     }
 
     [Fact]
+    public async Task OnlyRunningTabsKeepTheirAgentOnTheFastLimitsRead()
+    {
+        var vm = new MainViewModel(new AppConfig { Tabs = [new() { Name = "A", Directory = "/srv/a", Llm = "agy" }] });
+        var clock = DateTimeOffset.Now;
+        var start = clock;
+        vm.LimitsClock = () => clock;
+        var agy = 0;
+        vm.ReadAccountLimits = (_, llm, _) =>
+        {
+            if (llm == "agy") Interlocked.Increment(ref agy);
+            return Task.FromResult(AccountLimits.Unknown);
+        };
+        vm.AccountLimitsEnabled = true;
+        await vm.RefreshAccountLimitsAsync(force: true); // first read covers every agent (idle group due)
+        Assert.Equal(1, agy);
+
+        // Configured but not running: the 30 s read leaves the agent alone until the idle interval (#682).
+        clock = start.AddSeconds(31);
+        await vm.RefreshAccountLimitsAsync();
+        Assert.Equal(1, agy);
+
+        // A running tab brings it back to the fast read.
+        vm.Tabs[0].SetState(TabState.Running, null, activity: BoosterAI.Activity.Idle);
+        await vm.RefreshAccountLimitsAsync(force: true);
+        Assert.Equal(2, agy);
+        clock = start.AddSeconds(62);
+        await vm.RefreshAccountLimitsAsync();
+        Assert.Equal(3, agy);
+
+        // Stopped again: only the idle interval reads it.
+        vm.Tabs[0].SetState(TabState.CliExited, 0);
+        clock = start.AddSeconds(100);
+        await vm.RefreshAccountLimitsAsync();
+        Assert.Equal(3, agy);
+        clock = start + MainViewModel.IdleLimitsInterval;
+        await vm.RefreshAccountLimitsAsync();
+        Assert.Equal(4, agy);
+    }
+
+    [Fact]
     public async Task AgentBoxesShareTheAccountsReadingAndReadOncePerAccount()
     {
         var previous = Loc.Language;
@@ -800,6 +840,7 @@ public class AccountLimitsTests
             Assert.False(agyChoice.LimitWarn);
             Assert.False(vm.Tabs[3].AgentChoices.Single(c => c.Llm == "aider").HasLimit);
 
+            foreach (var i in new[] { 0, 1, 2 }) vm.Tabs[i].SetState(TabState.Running, null, activity: BoosterAI.Activity.Idle); // #682: only running tabs read at the fast pace
             // Activation or tab activity within 30 seconds does not read again (#493); after 30 seconds or a forced (timer) refresh
             // does (#205). The tab-less codex waits for its slower interval (#214).
             await vm.RefreshAccountLimitsAsync();
@@ -949,7 +990,7 @@ public class AccountLimitsTests
 
                     // After a Codex reset + next turn, the rollout reports 0 % with a new reset time.
                     used = 0.0;
-                    now = now.AddSeconds(31); // past the activity refresh's 30-second wait (#493)
+                    now = now.Add(MainViewModel.IdleLimitsInterval); // a never-started tab's agent is read at the idle pace (#682)
                     Assert.True(vm.RefreshAccountLimitsAsync().IsCompletedSuccessfully);
                     Avalonia.Threading.Dispatcher.UIThread.RunJobs();
                     var second = ReadMeter();
@@ -1461,6 +1502,7 @@ public class AccountLimitsTests
         Assert.Equal(["agy:", "claude:", "claude:~/.claude-work", "codex:", "codex:/home/u/.codex-work"], only.OrderBy(r => r, StringComparer.Ordinal));
         Assert.Equal(44, vm.Tabs[2].AgentChoices.Single(c => c.Llm == "agy").LimitPercent); // answers reach their accounts
 
+        foreach (var t in vm.Tabs) t.SetState(TabState.Running, null, activity: BoosterAI.Activity.Idle); // #682: only running tabs read at the fast pace
         // Ten activity changes over 29 seconds: no further read.
         for (var i = 0; i < 10; i++)
         {

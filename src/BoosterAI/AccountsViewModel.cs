@@ -1216,13 +1216,13 @@ public sealed partial class MainViewModel
     internal static readonly TimeSpan LimitsRefreshInterval = TimeSpan.FromSeconds(30);
 
     /// <summary>
-    /// How often agents that no tab uses are read (#214). Their snapshot only changes when the agent runs elsewhere, so a slower pace
+    /// How often agents that no running tab uses are read (#214, #682). Their snapshot only changes when the agent runs elsewhere, so a slower pace
     /// keeps the extra shells few; the window's own reset is noticed on every refresh without a read.
     /// </summary>
     internal static readonly TimeSpan IdleLimitsInterval = TimeSpan.FromMinutes(5);
 
     /// <summary>
-    /// Reads the plan limits of every account/agent (#200, #205, #206), all in one process (#493): the agents the tab list uses on every refresh, and the
+    /// Reads the plan limits of every account/agent (#200, #205, #206), all in one process (#493): the agents a running tab uses on every refresh (#682: a configured tab that is not running does not count), and the
     /// other installed limit-capable agents with all their accounts every <see cref="IdleLimitsInterval"/> (#214), so the Agent list
     /// also knows accounts no tab uses. Before the first setup check every limit-capable agent counts as installed (a missing one
     /// reads as Unknown). The main window asks on activation and when monitored tab activity changes (at most every
@@ -1237,7 +1237,7 @@ public sealed partial class MainViewModel
         if (!force && now - _limitsRefreshed < LimitsRefreshInterval) return Task.CompletedTask;
         _limitsRefreshed = now;
         _ = RefreshRatesAsync(); // #294: a daily rate for the chosen currency; nothing to do with USD or a fresh cache
-        var used = Tabs.Select(t => t.Llm).Distinct().Where(AccountLimitsProbe.Supports).ToList();
+        var used = Tabs.Where(t => t.IsRunning).Select(t => t.Llm).Distinct().Where(AccountLimitsProbe.Supports).ToList();
         var status = Setup.Status;
         var idle = Catalog.Llms.Where(c => AccountLimitsProbe.Supports(c) && !used.Contains(c) && (!status.Checked || status.Cli(c)?.Installed == true)).ToList();
         if (idle.Count > 0 && now - _idleLimitsRefreshed >= IdleLimitsInterval) _idleLimitsRefreshed = now;
