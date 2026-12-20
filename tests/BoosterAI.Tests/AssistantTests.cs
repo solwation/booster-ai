@@ -403,7 +403,7 @@ public sealed class AssistantSettingsTests : IDisposable
 
     [Theory]
     [InlineData("sv")][InlineData("en")]
-    public void TheTabChoosesTheAgentOnceAndBothFunctionsStartOff(string language) => UiSession.Run(() =>
+    public void TheTabChoosesTheAgentOnceAndAllFunctionsStartOff(string language) => UiSession.Run(() =>
     {
         Loc.Use(language);
         using var vm = MainVm();
@@ -415,6 +415,17 @@ public sealed class AssistantSettingsTests : IDisposable
             Assert.True(window.FindControl<TabItem>("AssistantTab")!.IsSelected);
             var voice = window.FindControl<CheckBox>("AssistantVoiceCheckBox")!; var monitor = window.FindControl<CheckBox>("AssistantMonitorCheckBox")!;
             Assert.False(voice.IsChecked); Assert.False(monitor.IsChecked);
+            var speech = window.FindControl<CheckBox>("AssistantReadAloudCheckBox")!;
+            var languages = window.FindControl<ComboBox>("SpeechLanguageBox")!;
+            Assert.False(speech.IsChecked);
+            Assert.Equal(Loc.Get("assistant.speech"), speech.Content);
+            Assert.True(languages.IsEnabled);
+            languages.SelectedIndex = 1;
+            speech.IsChecked = true;
+            Settle(window);
+            Assert.Equal("en", vm.SpeechLanguage.Id);
+            Assert.True(vm.AssistantReadAloud);
+            Assert.Equal(language, Loc.Language);
             // AI monitoring (#666) can be switched on; its options show only while it is on, and off says that nothing runs.
             Assert.True(monitor.IsEnabled); Assert.False(window.FindControl<StackPanel>("AssistantMonitorOptions")!.IsVisible);
             Assert.Equal(Loc.Get("monitor.status.off"), window.FindControl<TextBlock>("AssistantMonitorStatus")!.Text);

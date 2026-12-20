@@ -228,6 +228,18 @@ With an empty project list, **Settings → Projects** shows an empty state and o
 
 The settings are `AssistantAgent`, `AssistantModel`, `AssistantAccount`, `AssistantEffort` (default `standard`; a config without it loads unchanged with standard, #670), `AssistantVoice`, `AssistantMonitor`, `AssistantMonitorMinutes` and `AssistantMonitorLine` in `config.json`. **Upgrade:** a config from before #665 (without `AssistantVoice`) moves the voice correction's `VoiceRewriteAgent`, `VoiceRewriteModel` and `VoiceRewriteAccount` to the assistant once and drops them at the next save. Röstförbättring is then on for whoever used the correction: automatic correction was on, or the correction's agent, model, account, context or questions setting had been changed from its default. Everyone else starts with it off, like a new install. `VoiceAutoRewrite`, `VoiceRewriteContext` and `VoiceRewriteQuestions` keep their values.
 
+#### Read messages aloud (experimental)
+
+Under **Settings → AI assistance**, choose **Speech language** (*Språk för uppläsning*) and use **Preview voice** (*Provlyssna*) to hear a sample without calling the assistant or enabling automatic speech. Turn on **Read messages aloud (experimental)** (*Läs upp meddelanden (experimentell)*) to hear each new AI monitoring summary and the reasons for newly flagged tabs. This requires AI monitoring. Speech works even if you hide summary notices or mute desktop notifications. Opening an old summary does not replay it. Terminal output, agents’ status reports and dictated prompts are excluded.
+
+The settings are saved separately as `AssistantReadAloud` (off by default, including after an upgrade) and `AssistantSpeechLanguage` (`sv` for Swedish by default, or `en` for English). If the languages differ, the same monitoring request asks for spoken translations as well as the usual on-screen text. This can use extra tokens. A missing translation is skipped. Switching the voice language, turning off read-aloud or monitoring, or closing the app stops playback.
+
+Speech synthesis runs locally. BoosterAI does not download voices or switch to another language when the requested voice is unavailable. The settings page explains a missing voice or playback failure. Try the sample again after installing a voice.
+
+- **Windows** uses installed Windows speech voices through WinRT or System.Speech.
+- **macOS** uses an installed voice through `say`, preferring Premium and Enhanced voices.
+- **Linux** requires `piper` (Piper TTS) and `paplay` or `aplay` on PATH. Put a matching `.onnx` voice and its adjacent `.onnx.json` metadata in `$XDG_DATA_HOME/piper-voices` (normally `~/.local/share/piper-voices`) or `/usr/share/piper-voices`.
+
 #### AI monitoring
 
 With **AI-övervakning** on (#666) the [AI assistant](#ai-assistance) gets a trimmed context of the open tabs and answers with a short summary and the tabs that need you. Off (the default) means off: no event is recorded, no tab is read and the assistant is never asked, so no tokens are used.

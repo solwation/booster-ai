@@ -234,6 +234,8 @@ public partial class SettingsWindow : ZoomableWindow
         if ((sender as Control)?.DataContext is TabViewModel tab) _vm.OpenFolder(tab);
     }
 
+    private void OnPreviewSpeech(object? sender, RoutedEventArgs e) => _vm.PreviewSpeech();
+
     private void OnDone(object? sender, RoutedEventArgs e) => Close();
 
     private void OnUseRecommendedMemory(object? sender, RoutedEventArgs e) => _vm.Optimization.ApplyRecommendation();

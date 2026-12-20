@@ -286,6 +286,172 @@ public sealed class AssistantMonitorTests : IDisposable
         new(new AgentStatus(AgentState.Blocked, "Väntar", at), [new TabQuestion("q" + at, "Vilken gren?", ["main"], true, at)], [], null, null);
 
     [Fact]
+    public async Task ReadAloudIsOffByDefaultAndOnlyReadsNewMessages()
+    {
+        var (vm, assistant) = Setup();
+        Assert.False(vm.AssistantReadAloud);
+        Assert.False(ConfigStore.Parse("""{"AssistantMonitor":true}""")!.AssistantReadAloud);
+        Assert.False(ConfigStore.Parse("""{"AssistantReadAloud":true,"AssistantSpeechLanguage":"invalid"}""")!.AssistantReadAloud);
+        List<(string, string)> heard = [];
+        vm.Speak = (text, id, _) => { heard.Add((text, id)); return Task.FromResult(SpeechResult.Spoken); };
+        vm.PreviewSpeech();
+        await vm.SpeechRun;
+        Assert.Equal([(Loc.Table("sv")["assistant.speech.sample"], "sv")], heard);
+        Assert.False(vm.AssistantReadAloud);
+        Assert.Empty(assistant.Requests);
+        heard.Clear();
+        vm.MonitorEvent();
+        await TickAsync(vm);
+        vm.AssistantReadAloud = true;
+        vm.ToggleMonitorSummary();
+        Assert.Empty(heard);
+        Assert.DoesNotContain("spokenSummary", Assert.Single(assistant.Requests).Instruction);
+
+        vm.MonitorEvent();
+        await TickAsync(vm, 2);
+        await vm.SpeechRun;
+        Assert.Equal([("Allt går bra.", "sv")], heard);
+        vm.AssistantReadAloud = false;
+        vm.MonitorEvent();
+        await TickAsync(vm, 2);
+        Assert.Single(heard);
+    }
+
+    [Theory]
+    [InlineData("sv", "en", "English", "Klart.", "Done.", "Välj gren.", "Choose a branch.")]
+    [InlineData("en", "sv", "Swedish", "Done.", "Klart.", "Choose a branch.", "Välj gren.")]
+    public async Task OneRequestKeepsTheUiLanguageAndReadsTheTranslatedSummaryAndNewAlerts(
+        string ui, string speech, string language, string summary, string spoken, string reason, string spokenReason)
+    {
+        Loc.Use(ui);
+        var (vm, assistant) = Setup(notifications: false);
+        vm.AssistantMonitorLine = false;
+        vm.AssistantReadAloud = true;
+        vm.SpeechLanguage = new(speech);
+        List<(string, string)> heard = [];
+        vm.Speak = (text, id, _) => { heard.Add((text, id)); return Task.FromResult(SpeechResult.Spoken); };
+        assistant.Answer = (_, _) => Task.FromResult(System.Text.Json.JsonSerializer.Serialize(new
+        {
+            summary, spokenSummary = spoken, flags = new[] { new { tab = 1, kind = "question", reason, spokenReason } }
+        }));
+        vm.MonitorEvent();
+        await TickAsync(vm);
+        await vm.SpeechRun;
+        var request = Assert.Single(assistant.Requests);
+        Assert.Contains("spokenSummary", request.Instruction);
+        Assert.Contains("spokenReason", request.Instruction);
+        Assert.Contains("natural spoken " + language, request.Instruction);
+        Assert.Equal(summary, vm.MonitorSummary);
+        Assert.Equal(reason, vm.Tabs[0].MonitorFlag!.Reason);
+        Assert.Equal([(spoken, speech), (spokenReason, speech)], heard);
+        vm.MonitorEvent();
+        await TickAsync(vm, 2);
+        await vm.SpeechRun;
+        Assert.Equal([(spoken, speech), (spokenReason, speech), (spoken, speech)], heard);
+        Assert.Equal(ui, Loc.Language);
+    }
+
+    [Theory]
+    [InlineData("""{"summary":"Klart."}""")]
+    [InlineData("""{"summary":"Klart.","spokenSummary":"Klart."}""")]
+    [InlineData("""{"summary":"Klart.","spokenSummary":42}""")]
+    public async Task ATranslationFailureNeverReadsUiTextWithAnotherVoice(string answer)
+    {
+        var (vm, assistant) = Setup();
+        vm.AssistantReadAloud = true;
+        vm.SpeechLanguage = new("en");
+        var calls = 0;
+        vm.Speak = (_, _, _) => { calls++; return Task.FromResult(SpeechResult.Spoken); };
+        assistant.Answer = (_, _) => Task.FromResult(answer);
+        vm.MonitorEvent();
+        await TickAsync(vm);
+        await vm.SpeechRun;
+        Assert.Equal("Klart.", vm.MonitorSummary);
+        Assert.Equal(0, calls);
+        Assert.Equal(Loc.Format("assistant.speech.translation", "English"), vm.SpeechError);
+    }
+
+    [Fact]
+    public async Task PreviewUsesTheSavedLanguageAndReportsAMissingVoiceWithoutAnAssistantCall()
+    {
+        var (vm, _) = Setup(monitor: false);
+        vm.AssistantReadAloud = true;
+        vm.SelectedLanguage = new("sv");
+        vm.SpeechLanguage = new("en");
+        vm.Save();
+        using var loaded = new MainViewModel(ConfigStore.Load());
+        Assert.True(loaded.AssistantReadAloud);
+        Assert.Equal("sv", loaded.SelectedLanguage.Id);
+        Assert.Equal("en", loaded.SpeechLanguage.Id);
+        List<(string, string)> heard = [];
+        loaded.Speak = (text, id, _) => { heard.Add((text, id)); return Task.FromResult(SpeechResult.MissingVoice); };
+        loaded.PreviewSpeech();
+        await loaded.SpeechRun;
+        Assert.Equal([(Loc.Table("en")["assistant.speech.sample"], "en")], heard);
+        Assert.Equal(Loc.Format("assistant.speech.missing", "English"), loaded.SpeechError);
+        loaded.SpeechLanguage = new("sv");
+        loaded.SelectedLanguage = new("en");
+        Assert.Null(loaded.SpeechError);
+        Assert.Equal("sv", loaded.SpeechLanguage.Id);
+        Assert.NotEqual(loaded.Status, Loc.Format("assistant.speech.missing", "English"));
+    }
+
+    [Fact]
+    public async Task LanguageSwitchWhileAnAnswerIsPendingSkipsTheOldAudio()
+    {
+        var (vm, assistant) = Setup();
+        vm.AssistantReadAloud = true;
+        var calls = 0;
+        vm.Speak = (_, _, _) => { calls++; return Task.FromResult(SpeechResult.Spoken); };
+        var gate = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        assistant.Answer = (_, _) => gate.Task;
+        vm.MonitorEvent();
+        vm.MonitorTick();
+        vm.SpeechLanguage = new("en");
+        gate.SetResult("""{"summary":"Klart."}""");
+        await vm.MonitorRun;
+        Assert.Equal("Klart.", vm.MonitorSummary);
+        Assert.Equal(0, calls);
+    }
+
+    [Theory]
+    [InlineData("off")]
+    [InlineData("language")]
+    [InlineData("monitor")]
+    [InlineData("dispose")]
+    [InlineData("merge")]
+    public async Task SettingsAndExitCancelPlaybackAndIgnoreItsLateResult(string change)
+    {
+        var (vm, _) = Setup();
+        vm.AssistantReadAloud = true;
+        vm.Save();
+        CancellationToken token = default;
+        var gate = new TaskCompletionSource<SpeechResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        vm.Speak = (_, _, ct) => { token = ct; return gate.Task; };
+        vm.MonitorEvent();
+        await TickAsync(vm);
+        Assert.False(vm.SpeechRun.IsCompleted);
+        switch (change)
+        {
+            case "off": vm.AssistantReadAloud = false; break;
+            case "language": vm.SpeechLanguage = new("en"); break;
+            case "monitor": vm.AssistantMonitor = false; break;
+            case "dispose": vm.Dispose(); break;
+            case "merge":
+                var disk = ConfigStore.Load();
+                disk.AssistantSpeechLanguage = "en";
+                ConfigStore.Save(disk);
+                vm.Save();
+                Assert.Equal("en", vm.SpeechLanguage.Id);
+                break;
+        }
+        gate.SetResult(SpeechResult.Failed);
+        await vm.SpeechRun;
+        Assert.True(token.IsCancellationRequested);
+        Assert.Null(vm.SpeechError);
+    }
+
+    [Fact]
     public async Task OffMeansNoRunNoContextAndNoAssistantCall()
     {
         var (vm, assistant) = Setup(monitor: false);

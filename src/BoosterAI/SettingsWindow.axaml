@@ -1105,6 +1105,20 @@
                 <TextBlock x:Name="AssistantMonitorStatus" Text="{Binding MonitorStatusText}" TextWrapping="Wrap" Classes="caption muted" Classes.monitor-error="{Binding MonitorHasError}"
                            Margin="28,6,0,0" AutomationProperties.LiveSetting="Polite" />
               </StackPanel>
+              <StackPanel Spacing="2">
+                <CheckBox x:Name="AssistantReadAloudCheckBox" Content="{local:T assistant.speech}" IsChecked="{Binding AssistantReadAloud}" />
+                <TextBlock Text="{local:T assistant.speech.hint}" TextWrapping="Wrap" Classes="muted" Margin="28,0,0,0" />
+                <StackPanel Orientation="Horizontal" Spacing="10" Margin="28,8,0,0">
+                  <TextBlock Text="{local:T assistant.speech.language}" VerticalAlignment="Center" />
+                  <ComboBox x:Name="SpeechLanguageBox" ItemsSource="{Binding SpeechLanguages}" SelectedItem="{Binding SpeechLanguage}"
+                            MinWidth="130" AutomationProperties.Name="{local:T assistant.speech.language}">
+                    <ComboBox.ItemTemplate><DataTemplate x:DataType="local:LanguageChoice"><TextBlock Text="{Binding Label}" /></DataTemplate></ComboBox.ItemTemplate>
+                  </ComboBox>
+                  <Button Content="{local:T assistant.speech.preview}" Click="OnPreviewSpeech" />
+                </StackPanel>
+                <TextBlock Text="{Binding SpeechError}" IsVisible="{Binding SpeechError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                           Margin="28,6,0,0" TextWrapping="Wrap" Foreground="{DynamicResource WarningBrush}" AutomationProperties.LiveSetting="Polite" />
+              </StackPanel>
             </StackPanel>
           </StackPanel>
         </ScrollViewer>

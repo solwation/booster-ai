@@ -117,6 +117,8 @@ public sealed class AppConfig
     public bool AssistantMonitor { get; set; } = false;
     /// <summary>A new AI monitoring summary shows as a notice by itself (#678); off, only the summary button shows it. The key is the former summary line's.</summary>
     public bool AssistantMonitorLine { get; set; } = true;
+    public bool AssistantReadAloud { get; set; }
+    public string AssistantSpeechLanguage { get; set; } = "sv";
     /// <summary>The interval choices of <see cref="AssistantMonitorMinutes"/>.</summary>
     public static readonly int[] MonitorMinuteChoices = [5, 10, 15, 30, 60];
     private int _assistantMonitorMinutes = 10;
@@ -424,6 +426,11 @@ public static class ConfigStore
             cfg.CloseButton = CloseButtonPolicy.Migrate(tray.ValueKind == JsonValueKind.True, CloseButtonPolicy.TrayPlatform);
         cfg.CloseButton = CloseButtonPolicy.Normalize(cfg.CloseButton);
         cfg.VoiceSpeechModel = VoiceSpeechModels.NormalizeChoice(cfg.VoiceSpeechModel);
+        if (cfg.AssistantSpeechLanguage is not ("sv" or "en"))
+        {
+            cfg.AssistantReadAloud = false;
+            cfg.AssistantSpeechLanguage = "sv";
+        }
         // v0.113.0 always wrote its default "small"; base or medium there can only come from the explicit UI (#611).
         if (!root.TryGetProperty(nameof(AppConfig.VoiceSpeechModelChosen), out _))
             cfg.VoiceSpeechModelChosen = cfg.VoiceSpeechModel is VoiceSpeechModels.BaseId or VoiceSpeechModels.MediumId;
@@ -540,6 +547,8 @@ public static class ConfigMerge
         S(c => c.AssistantVoice, (c, v) => c.AssistantVoice = v),
         S(c => c.AssistantMonitor, (c, v) => c.AssistantMonitor = v),
         S(c => c.AssistantMonitorLine, (c, v) => c.AssistantMonitorLine = v),
+        S(c => c.AssistantReadAloud, (c, v) => c.AssistantReadAloud = v),
+        S(c => c.AssistantSpeechLanguage, (c, v) => c.AssistantSpeechLanguage = v),
         S(c => c.AssistantMonitorMinutes, (c, v) => c.AssistantMonitorMinutes = v),
         S(c => c.AutoCompactMode, (c, v) => c.AutoCompactMode = v),
         S(c => JsonSerializer.Serialize(c.AutoCompactSettings, ConfigJsonContext.Default.ListAutoCompactSetting),

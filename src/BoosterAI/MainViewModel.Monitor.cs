@@ -188,6 +188,7 @@ public sealed partial class MainViewModel
 
     private void StopMonitor()
     {
+        StopSpeech();
         _monitorCancel?.Cancel();
         _monitorCancel = null;
         _monitorSchedule.Reset();
@@ -233,7 +234,10 @@ public sealed partial class MainViewModel
             Tab: new MonitorTab(i + 1, row.Parent is { } parent ? $"{parent.Name.Trim()} › {row.Name.Trim()}" : row.Name.Trim(), row.Directory,
             row.LaunchedAs?.Llm ?? row.Llm, row.LaunchedAs?.Model ?? row.Model, MonitorState(row),
             channelOn ? row.Channel : TabChannelState.Empty))).ToList();
-        var instruction = MonitorContext.Instruction(Loc.Language == "sv" ? "Swedish" : "English");
+        var speechLanguage = AssistantReadAloud ? SpeechLanguage.Id : null;
+        var translate = speechLanguage is not null && speechLanguage != Loc.Language;
+        var instruction = MonitorContext.Instruction(Loc.Language == "sv" ? "Swedish" : "English",
+            translate ? (speechLanguage == "sv" ? "Swedish" : "English") : null);
         var cancel = _monitorCancel = new CancellationTokenSource();
         var screen = MonitorScreen;
         var assistant = MonitorAssistant;
@@ -258,6 +262,7 @@ public sealed partial class MainViewModel
                     return (s.Tab, lines);
                 }).ToList(), VoiceContext.KnownSecrets()), cancel.Token);
                 var text = await assistant.AskAsync(request with { Input = input }, cancel.Token);
+                cancel.Token.ThrowIfCancellationRequested();
                 // Only the tabs the context described can be flagged: it holds at most MaxTabs of them (#675).
                 answer = MonitorAnswer.Parse(text, Math.Min(snapshot.Count, MonitorContext.MaxTabs));
                 if (answer is null) error = "answer";
@@ -279,7 +284,7 @@ public sealed partial class MainViewModel
                 // it gets no flag or notification, and a flag left from an earlier run goes.
                 var monitored = MonitoredTabs();
                 ApplyMonitorAnswer(answer, snapshot.Select(s => ReferenceEquals(s.Row.Session, s.Session) && s.Row.TrackId == s.Id
-                    && s.Row.CliStartAt == s.CliStart && s.Row.IsRunning == s.Running && monitored.Contains(s.Row) ? s.Row : null).ToList());
+                    && s.Row.CliStartAt == s.CliStart && s.Row.IsRunning == s.Running && monitored.Contains(s.Row) ? s.Row : null).ToList(), speechLanguage);
             }
             RaiseMonitor();
         }
@@ -303,8 +308,12 @@ public sealed partial class MainViewModel
     /// kind) keeps its marker without a new notification; a new or changed flag notifies once, through the usual settings.
     /// A null row is a tab of the run that is no longer the one described (#675): it is skipped, and so loses any marker.
     /// </summary>
-    internal void ApplyMonitorAnswer(MonitorAnswer answer, IReadOnlyList<TabViewModel?> rows)
+    internal void ApplyMonitorAnswer(MonitorAnswer answer, IReadOnlyList<TabViewModel?> rows, string? speechLanguage = null)
     {
+        // A language switch during the request invalidates its audio. Reopening the notice never replays it.
+        bool translate = speechLanguage != Loc.Language;
+        List<string?>? messages = AssistantReadAloud && speechLanguage == SpeechLanguage.Id
+            ? [translate ? answer.SpokenSummary : answer.Summary] : null;
         _monitorSummary = answer.Summary;
         _monitorSummaryAt = Clock();
         if (!_toastPinned && _cfg.AssistantMonitorLine)
@@ -323,9 +332,11 @@ public sealed partial class MainViewModel
             var before = row.MonitorFlag;
             row.SetMonitorFlag(flag);
             if (flag is null || before?.Kind == flag.Kind) continue;
+            messages?.Add(translate ? flag.SpokenReason : flag.Reason);
             if (_cfg.Notifications && AllowInfoNotification())
                 ShowNotification(MonitorNotificationTitle(row, flag), MonitorNotificationBody(flag), false);
         }
+        if (messages is not null) ReadMessages(messages);
     }
 
     /// <summary>A flag's desktop notification (#666): the tab and what it needs in the title, kept short so the name shows whole.</summary>
