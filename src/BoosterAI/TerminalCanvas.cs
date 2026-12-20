@@ -271,7 +271,7 @@ public sealed class TerminalCanvas : Control
             // Box drawing and block elements fill their whole cell, so lines join across rows (a font's glyph is shorter than the line height).
             if (item.Glyph != 0)
             {
-                TerminalGlyphs.Draw(context, item.Glyph, new Rect(start * _cellW, top, _cellW, _cellH), item.Color, size / BaseFontSize, _paint);
+                TerminalGlyphs.Draw(context, item.Glyph, new Rect(start * _cellW, top, (item.To - start) * _cellW, _cellH), item.Color, size / BaseFontSize, _paint);
                 continue;
             }
             if (item.Line is { } shaped) shaped.Draw(context, new Point(start * _cellW, top + (_cellH - shaped.Height) / 2));
@@ -284,6 +284,8 @@ public sealed class TerminalCanvas : Control
             if ((item.Look & CellFlags.Overline) != 0) context.DrawLine(pen, new Point(start * _cellW, top + 0.5), new Point(start * _cellW + width, top + 0.5));
         }
     }
+
+    internal int CachedItemCount(TermRow row) => _rows[row].Items.Count;
 
     /// <summary>
     /// What a row draws, in columns (where on the view is the frame's business): its background runs, then its text runs and
@@ -300,7 +302,7 @@ public sealed class TerminalCanvas : Control
     }
 
     /// <summary>
-    /// A box-drawing cell (<see cref="Glyph"/>) or a text run over columns [From, To) with its shaped line
+    /// A box-drawing run (<see cref="Glyph"/>) or a text run over columns [From, To) with its shaped line
     /// (<see cref="Text"/> instead for a text the formatter breaks into several lines).
     /// </summary>
     private readonly record struct RowItem(int From, int To, Color Color, char Glyph, CellFlags Look, TextLine? Line, FormattedText? Text);
@@ -339,8 +341,11 @@ public sealed class TerminalCanvas : Control
             var (fg, _) = _palette.Colors(cell);
             if (cell.Text.Length == 1 && TerminalGlyphs.Handles(cell.Text[0]))
             {
-                drawing.Items.Add(new RowItem(x, x + 1, fg, cell.Text[0], CellFlags.None, null, null));
-                x++;
+                var first = x++;
+                if (cell.Text[0] is '─' or '━' or '═')
+                    while (x < cols && cells[x].Text == cell.Text && cells[x].Width != 0 &&
+                        (cells[x].Flags & CellFlags.Hidden) == 0 && _palette.Colors(cells[x]).Fg == fg) x++;
+                drawing.Items.Add(new RowItem(first, x, fg, cell.Text[0], CellFlags.None, null, null));
                 continue;
             }
             var look = cell.Flags & Look;
@@ -881,6 +886,17 @@ internal sealed class TerminalPaint
         return _pens[(color, thickness, cap)] = new ImmutablePen(Brush(color), thickness, lineCap: cap);
     }
 
+    // A view can pass through many sizes and double-line lengths during a resize.
+    private readonly Dictionary<(char Glyph, Size Size, double Scale), StreamGeometry> _paths = [];
+
+    public StreamGeometry PathFor(char glyph, Size size, double scale)
+    {
+        var key = (glyph, size, scale);
+        if (_paths.TryGetValue(key, out var path)) return path;
+        if (_paths.Count >= 128) _paths.Clear();
+        return _paths[key] = TerminalGlyphs.CreatePath(glyph, size, scale);
+    }
+
     public void Clear()
     {
         _brushes.Clear();
@@ -908,11 +924,53 @@ internal static class TerminalGlyphs
 
     public static bool Handles(char c) => Lines.ContainsKey(c) || c is >= '╭' and <= '╰' || c is >= '\u2580' and <= '\u2593';
 
+    // Double lines start at the left edge. Rounded corners are relative to the pixel-aligned
+    // centre, so a fractional cell width does not move the vertical arm off its column.
+    internal static StreamGeometry CreatePath(char glyph, Size size, double scale)
+    {
+        var path = new StreamGeometry();
+        using var g = path.Open();
+        if (glyph == '═')
+        {
+            var offset = Math.Max(1, Math.Round(scale)) * 1.5;
+            foreach (var y in new[] { -offset, offset })
+            {
+                g.BeginFigure(new Point(0, y), false);
+                g.LineTo(new Point(size.Width, y));
+                g.EndFigure(false);
+            }
+        }
+        else
+        {
+            var radius = Math.Min(size.Width, size.Height) / 2;
+            var sy = glyph is '╭' or '╮' ? 1 : -1;
+            var sx = glyph is '╭' or '╰' ? 1 : -1;
+            g.BeginFigure(new Point(0, (sy > 0 ? size.Height : 0) - Math.Floor(size.Height / 2) - 0.5), false);
+            g.LineTo(new Point(0, sy * radius));
+            g.QuadraticBezierTo(default, new Point(sx * radius, 0));
+            g.LineTo(new Point(sx * size.Width / 2, 0));
+            g.EndFigure(false);
+        }
+        return path;
+    }
+
     public static bool Draw(DrawingContext context, char c, Rect cell, Color color, double scale, TerminalPaint paint)
     {
         var brush = paint.Brush(color);
         var light = Math.Max(1, Math.Round(scale));
         var (cx, cy) = (Math.Floor(cell.X + cell.Width / 2) + 0.5, Math.Floor(cell.Y + cell.Height / 2) + 0.5);
+        if (c is '─' or '━')
+        {
+            var pen = paint.Pen(color, c == '━' ? light * 2 : light, PenLineCap.Square);
+            context.DrawLine(pen, new Point(cell.Left, cy), new Point(cell.Right, cy));
+            return true;
+        }
+        if (c is '═' or >= '╭' and <= '╰')
+        {
+            using var move = context.PushTransform(Matrix.CreateTranslation(c == '═' ? cell.Left : cx, cy));
+            context.DrawGeometry(null, paint.Pen(color, light), paint.PathFor(c, cell.Size, scale));
+            return true;
+        }
         if (Lines.TryGetValue(c, out var w))
         {
             void Arm(byte weight, Point to, bool vertical)
@@ -934,25 +992,6 @@ internal static class TerminalGlyphs
             Arm(w.D, new Point(cx, cell.Bottom), true);
             Arm(w.L, new Point(cell.Left, cy), false);
             Arm(w.R, new Point(cell.Right, cy), false);
-            return true;
-        }
-        if (c is >= '╭' and <= '╰')
-        {
-            // Rounded corners: an arc from the vertical arm into the horizontal one.
-            var r = Math.Min(cell.Width, cell.Height) / 2;
-            var (vy, hx) = c switch { '╭' => (cell.Bottom, cell.Right), '╮' => (cell.Bottom, cell.Left), '╯' => (cell.Top, cell.Left), _ => (cell.Top, cell.Right) };
-            var sy = Math.Sign(vy - cy);
-            var sx = Math.Sign(hx - cx);
-            var geometry = new StreamGeometry();
-            using (var g = geometry.Open())
-            {
-                g.BeginFigure(new Point(cx, vy), false);
-                g.LineTo(new Point(cx, cy + sy * r));
-                g.QuadraticBezierTo(new Point(cx, cy), new Point(cx + sx * r, cy));
-                g.LineTo(new Point(hx, cy));
-                g.EndFigure(false);
-            }
-            context.DrawGeometry(null, paint.Pen(color, light), geometry);
             return true;
         }
         if (c is >= '\u2580' and <= '\u2593')
