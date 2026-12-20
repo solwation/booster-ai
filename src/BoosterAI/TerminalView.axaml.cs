@@ -12,7 +12,7 @@ namespace BoosterAI;
 /// <summary>
 /// The embedded terminal view (#367, #399) inside the main window: the view's own title row (Back, zoom, Layout, ?,
 /// fullscreen) over a grid of <see cref="TerminalPaneView"/>s, one for the 1-pane view (#438) or one per pane of a multi-pane layout,
-/// driven by one shared timer (33 ms normal, 10 ms while any pane is typing, #385).
+/// driven by one shared timer (33 ms normal, 10 ms while any pane is typing, #385, for that pane only, #687).
 /// Raises <see cref="BackRequested"/> for Back and Ctrl+Shift+W (Esc goes to the agent), <see cref="SwitchRequested"/> /
 /// <see cref="PaneSwitchRequested"/> when a tab switcher picks a tab, <see cref="StepRequested"/> in 1-pane mode (in multi-pane
 /// mode Ctrl+PgUp/PgDn and Ctrl+(Shift+)Tab move focus between panes without leaving the view), <see cref="LayoutChosen"/> when
@@ -496,6 +496,8 @@ public partial class TerminalView : UserControl
     /// One step of the view's single shared timer: the size while the view owns it, then each mirror (tests call it directly).
     /// The panes share the tick's time for playing output (#502, <see cref="PlayBudget"/>): each in turn an equal part of what is
     /// left, starting with another pane every tick, so a pane that writes much neither holds the window nor the other panes up.
+    /// #687: at the typing pace only the panes typed in are polled every tick; the others keep about the normal pace (every
+    /// <see cref="FastTurns"/>th tick), and the tick's time is shared by the panes it polls.
     /// </summary>
     internal void Tick()
     {
@@ -510,21 +512,33 @@ public partial class TerminalView : UserControl
         budget.Restart(visible ? PlayBudget.PerTick : PlayBudget.PerHiddenTick);
         _firstPane = count == 0 ? 0 : (_firstPane + 1) % count;
         var anyTyping = false;
+        if (draw)
+            foreach (var pane in _paneViews)
+                if (pane.IsVisible && pane.Model?.Typing == true) anyTyping = true;
+        var fast = draw && anyTyping && _timer.Interval == Fast;
+        var others = !fast || _fastTurn == 0;
+        _fastTurn = fast ? (_fastTurn + 1) % FastTurns : 0;
+        _polled.Clear();
         for (var i = 0; i < count; i++)
         {
             var pane = _paneViews[(_firstPane + i) % count];
-            budget.Next(count - i);
-            if (!draw || !pane.IsVisible) pane.Model?.Poll(budget);
-            else
-            {
-                pane.Tick(budget);
-                if (pane.Model?.Typing == true) anyTyping = true;
-            }
+            if (others || pane.Model?.Typing == true) _polled.Add(pane);
         }
+        for (var i = 0; i < _polled.Count; i++)
+        {
+            var pane = _polled[i];
+            budget.Next(_polled.Count - i);
+            if (!draw || !pane.IsVisible) pane.Model?.Poll(budget);
+            else pane.Tick(budget);
+        }
+        _polled.Clear();
         if (draw && _timer.Interval == Fast && !anyTyping) _timer.Interval = Normal;
     }
 
-    private int _firstPane;
+    /// <summary>At the typing pace, the panes not typed in are polled every this many ticks: about the <see cref="Normal"/> pace (#687).</summary>
+    internal const int FastTurns = 3;
+    private int _firstPane, _fastTurn;
+    private readonly List<TerminalPaneView> _polled = [];
     /// <summary>The ticks' time for playing output (tests give it a clock of their own).</summary>
     internal PlayBudget Budget { get; set; } = new();
 
@@ -544,7 +558,7 @@ public partial class TerminalView : UserControl
     /// <summary>The timer's current interval (tests).</summary>
     internal TimeSpan TimerInterval => _timer.Interval;
 
-    /// <summary>A key or paste went out in any pane: poll fast until its echo had time to come back (the interval restarts the timer).</summary>
+    /// <summary>A key or paste went out in any pane: poll that pane fast until its echo had time to come back (the interval restarts the timer).</summary>
     private void OnInput()
     {
         if (_timer.IsEnabled && _timer.Interval != Fast) _timer.Interval = Fast;
