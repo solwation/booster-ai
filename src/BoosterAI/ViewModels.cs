@@ -3182,6 +3182,29 @@ public sealed partial class MainViewModel : Observable, IDisposable
     private sealed record PolledLiveness(string Distro, bool ProcReadable, IReadOnlyDictionary<int, long?> Starts);
     private PolledLiveness? _polledLiveness;
 
+    /// <summary>The /proc the status poll reads (#683); null: the distribution's (<see cref="ProcSnapshot.Root"/>). Tests point it at a fake one.</summary>
+    internal string? PollProcRoot { get; set; }
+    /// <summary>How the status poll reads /proc (#683); tests count the reads.</summary>
+    internal ProcFiles PollProcFiles { get; set; } = ProcFiles.Real;
+
+    /// <summary>
+    /// The status poll's liveness (#683), which reads each shell at most once per poll: a shell the poll's tree scan
+    /// <paramref name="scan"/> read is answered from it; any other (all of them without a scan) is read once and remembered.
+    /// Null, as <see cref="TabSession.Liveness(string)"/>, when /proc cannot be read at all.
+    /// </summary>
+    private static Func<int, long?>? PollLiveness(ProcSnapshot? scan, string proc, ProcFiles files)
+    {
+        var read = new Lazy<Func<int, long?>?>(() => TabSession.Liveness(proc, files), LazyThreadSafetyMode.None);
+        if (scan is null && read.Value is null) return null;
+        var known = new Dictionary<int, long?>();
+        return pid =>
+        {
+            if (scan is not null && scan.Covers(pid)) return scan.Processes.TryGetValue(pid, out var p) ? p.StartTime : null;
+            if (!known.TryGetValue(pid, out var start)) known[pid] = start = read.Value?.Invoke(pid);
+            return start;
+        };
+    }
+
     /// <summary>
     /// Liveness for checks that run on the UI thread (#612): the context commands, also those the poll's own application sends when a tab
     /// turns idle, and the orchestra reload. <see cref="TabSession.Liveness"/> reads <c>\\wsl.localhost\&lt;distro&gt;\proc</c> on
@@ -3522,16 +3545,25 @@ public sealed partial class MainViewModel : Observable, IDisposable
         var previousProcs = _procs;
         var previousGpu = _gpu;
         var channelOn = _cfg.TabStatusChannel;
+        var procRoot = PollProcRoot ?? ProcSnapshot.Root(distro);
+        var procFiles = PollProcFiles;
         PollTask = Task.Run(() =>
         {
             foreach (var (session, id, name) in renamed) session.WriteTitle(id, name);
-            var live = TabSession.Liveness(distro);
             // A session window closed as a whole (#283): its tabs count as closed, however alive their shells still look.
             TerminalHider.Keep(watched.Select(w => w.Session.WindowName)); // a launch may have opened or shown a window (#368)
             var closedWindows = TerminalWindows.Closed(watched.Select(w => w.Session.WindowName)).ToHashSet(StringComparer.Ordinal);
-            var results = watched.Select(w =>
+            var logs = watched.Select(w => w.Session.ReadLog(w.Id)).ToList();
+            // CPU activity (#215): one /proc scan for all running tabs, compared with the previous poll's. It reads only the trees of the
+            // shells whose liveness the poll judges where that is cheaper (#683), and is taken when one of them can be running (its CLI
+            // has not exited); the liveness check answers from it.
+            var measuredAt = DateTime.UtcNow;
+            var shells = logs.Where(l => l is { Pid: not null, Exited: false }).Select(l => l!.Pid!.Value).Distinct().ToList();
+            var scan = logs.Any(l => l is { Pid: not null, Exited: false, CliExit: null }) ? ProcSnapshot.ReadTrees(procRoot, shells, previousProcs, procFiles) : null;
+            var live = PollLiveness(scan, procRoot, procFiles);
+            var results = watched.Zip(logs).Select(pair =>
             {
-                var log = w.Session.ReadLog(w.Id);
+                var (w, log) = pair;
                 var denied = log?.Denied?.SelectMany(AgyPermissions.Programs).Distinct().ToList();
                 var now = DateTime.UtcNow;
                 var state = TabStatus.Evaluate(log, now - w.LaunchedAt, live);
@@ -3548,11 +3580,9 @@ public sealed partial class MainViewModel : Observable, IDisposable
             if (titles.Count > 0) TabTitles.Restore(titles, distro);
             // agy's settings are only read while a tab has a denial to offer rules for.
             var settings = results.Any(r => r.State == TabState.Denied) ? ReadText(settingsPath) : null;
-            // CPU activity (#215): one /proc scan for all running tabs, compared with the previous poll's.
-            var measuredAt = DateTime.UtcNow;
-            var procs = results.Any(r => r.State == TabState.Running) ? ProcSnapshot.Read(ProcSnapshot.Root(distro)) : null;
+            var procs = results.Any(r => r.State == TabState.Running) ? scan : null;
             // GPU (#335): in the same poll, over the same running tabs' process trees; null where no GPU measure exists.
-            var gpu = procs is null ? null : TabGpu.ScanForPoll(ProcSnapshot.Root(distro), procs,
+            var gpu = procs is null ? null : TabGpu.ScanForPoll(procRoot, procs,
                 results.Where(r => r is { State: TabState.Running, Log.Pid: not null }).Select(r => r.Log!.Pid!.Value), previousGpu);
             var cpu = results.Select(r => procs is not null && r is { State: TabState.Running, Log.Pid: { } shell }
                 && TabCpu.Measure(previousProcs, procs, shell, r.Log.StartTime) is { } sample

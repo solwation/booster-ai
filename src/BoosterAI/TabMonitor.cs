@@ -2017,15 +2017,17 @@ for line in sys.stdin:
     /// null as a whole when /proc cannot be read at all (then liveness is not judged). On macOS (#635), which has no /proc,
     /// the start time comes from libproc (<see cref="MacProcess"/>) in epoch seconds, as the tab log's starttime there.
     /// </summary>
-    public static Func<int, long?>? Liveness(string wslDistro)
+    public static Func<int, long?>? Liveness(string wslDistro) => Liveness(ProcSnapshot.Root(wslDistro), ProcFiles.Real);
+
+    /// <summary>As <see cref="Liveness(string)"/>, reading <paramref name="proc"/> through <paramref name="files"/> (#683: tests count the reads).</summary>
+    internal static Func<int, long?>? Liveness(string proc, ProcFiles files)
     {
         if (OperatingSystem.IsMacOS()) return MacProcess.StartTime;
-        var proc = OperatingSystem.IsWindows() ? $@"\\wsl.localhost\{wslDistro}\proc" : "/proc";
-        try { if (!File.Exists(Path.Combine(proc, "1", "stat"))) return null; }
+        try { if (!files.Exists(Path.Combine(proc, "1", "stat"))) return null; }
         catch (Exception) { return null; }
         return pid =>
         {
-            try { return TabStatus.ParseProcStartTime(File.ReadAllText(Path.Combine(proc, pid.ToString(CultureInfo.InvariantCulture), "stat"))); }
+            try { return TabStatus.ParseProcStartTime(files.ReadAllText(Path.Combine(proc, pid.ToString(CultureInfo.InvariantCulture), "stat"))); }
             catch (Exception) { return null; }
         };
     }
