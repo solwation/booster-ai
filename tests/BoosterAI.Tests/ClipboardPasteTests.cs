@@ -47,6 +47,22 @@ public sealed class ClipboardPasteTests : IDisposable
         Assert.Equal(expected, ClipboardPaste.Decide(text, image));
 
     [Fact]
+    public async Task AFailingClipboardAccessIsReportedInsteadOfEscaping()
+    {
+        string? message = null;
+        var ok = await ClipboardPaste.TryAsync(() => throw new InvalidOperationException("locked"), m => message = m);
+        Assert.False(ok);
+        Assert.Equal(Loc.Format("clipboard.failed", "locked"), message);
+        Assert.Contains("locked", message);
+
+        message = null;
+        Assert.True(await ClipboardPaste.TryAsync(() => Task.CompletedTask, m => message = m));
+        Assert.Null(message);
+
+        await Assert.ThrowsAsync<OutOfMemoryException>(() => ClipboardPaste.TryAsync(() => throw new OutOfMemoryException(), _ => { }));
+    }
+
+    [Fact]
     public void EveryAgentHasAWayOrNone()
     {
         var ways = Catalog.Llms.ToDictionary(l => l, ClipboardPaste.For);

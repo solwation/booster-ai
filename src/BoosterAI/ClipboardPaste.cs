@@ -33,6 +33,21 @@ public enum ImagePaste
 /// </summary>
 public static partial class ClipboardPaste
 {
+    /// <summary>
+    /// Runs a clipboard access from an event handler that nobody awaits: a failure (the clipboard locked by another program, no
+    /// clipboard service) goes to <paramref name="onFailure"/> as a message instead of escaping as an unobserved or fatal exception.
+    /// True when it succeeded.
+    /// </summary>
+    public static async Task<bool> TryAsync(Func<Task> access, Action<string> onFailure)
+    {
+        try { await access(); return true; }
+        catch (Exception e) when (e is not OutOfMemoryException)
+        {
+            onFailure(Loc.Format("clipboard.failed", e.Message));
+            return false;
+        }
+    }
+
     /// <summary>Ctrl+V as a terminal sends it.</summary>
     public const string PasteKey = "\u0016";
 

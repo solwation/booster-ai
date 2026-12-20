@@ -206,6 +206,7 @@
   "status.saveFailed": "Could not save: {0}",
   "status.wslHomeMissing": "Cannot find the WSL home folder yet; try again in a moment.",
   "status.dirMissing": "The folder does not exist: {0}",
+  "clipboard.failed": "Could not use the clipboard: {0}",
   "status.openFailed": "Could not open the folder: {0}",
   "status.installRunning": "The installation is running in a new tab for {0}.",
   "status.pickerFailed": "Could not open the folder picker: {0}",
