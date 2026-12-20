@@ -21,10 +21,13 @@ public sealed record DrmClient(string Key, IReadOnlyDictionary<string, DrmEngine
 /// <summary>
 /// What one process of a tab holds of the GPU: whether it has a GPU device open (or, on Windows, mapped a GPU library) and its
 /// DRM clients. <paramref name="Unmeasured"/>: it holds a GPU device whose use cannot be read per process (WSL's /dev/dxg,
-/// NVIDIA's /dev/nvidia*, a DRM node without engine counters). <paramref name="CheckedAt"/>: when its maps were last read (Windows,
-/// the scan's clock).
+/// NVIDIA's /dev/nvidia*, a DRM node without engine counters). <paramref name="CheckedAt"/>: when its maps (Windows) or descriptor links
+/// (Linux) were last read, on the scan's clock.
 /// </summary>
-public sealed record GpuProc(long StartTime, long Ticks, bool HoldsDevice, bool Unmeasured, IReadOnlyList<DrmClient> Drm, long CheckedAt = 0);
+public sealed record GpuProc(long StartTime, long Ticks, bool HoldsDevice, bool Unmeasured, IReadOnlyList<DrmClient> Drm, long CheckedAt = 0)
+{
+    internal IReadOnlyList<string> DrmFds { get; init; } = [];
+}
 
 /// <summary>Which GPU measure a poll uses (#335): DRM fdinfo per process on Linux, the WSL estimate on Windows.</summary>
 public enum GpuMode { Drm, Wsl }
@@ -61,6 +64,7 @@ public static class TabGpu
     public const double Up = 0.40, Down = 0.25;
 
     /// <summary>
+    /// Linux: maximum age of an idle process's descriptor list.
     /// Windows: how long a process found without the GPU keeps that verdict while it uses the CPU, in clock ticks (10 s, five polls),
     /// so a busy build's dozens of processes do not have their maps read at every poll; a new process is always read at once.
     /// </summary>
@@ -135,8 +139,9 @@ public static class TabGpu
     /// Reads what the processes under <paramref name="roots"/> hold of the GPU. <see cref="GpuMode.Wsl"/> reads nothing while
     /// <paramref name="wslShare"/> is below <see cref="Down"/> (no tab can be heavy then); otherwise each process's
     /// <c>/proc/&lt;pid&gt;/maps</c>, since \\wsl.localhost cannot resolve the <c>fd</c> links, reusing the previous poll's verdict
-    /// for a process that held the GPU, used no CPU since, or was read less than <see cref="RecheckTicks"/> ago. <see cref="GpuMode.Drm"/> resolves each <c>fd</c> link and reads the
-    /// <c>fdinfo</c> of the DRM ones.
+    /// for a process that held the GPU, used no CPU since, or was read less than <see cref="RecheckTicks"/> ago.
+    /// <see cref="GpuMode.Drm"/> reuses recent descriptor links while CPU ticks stay unchanged, but always reads DRM
+    /// <c>fdinfo</c>: the GPU may still be busy while the process sleeps.
     /// </summary>
     public static GpuSnapshot Scan(string proc, ProcSnapshot procs, IEnumerable<int> roots, GpuSnapshot? previous, GpuMode mode, double? wslShare = null)
     {
@@ -149,15 +154,22 @@ public static class TabGpu
             var pid = pids[i];
             var entry = procs.Processes[pid];
             var dir = Path.Combine(proc, pid.ToString(CultureInfo.InvariantCulture));
+            var old = previous?.Mode == mode ? previous.Processes.GetValueOrDefault(pid) : null;
+            if (old?.StartTime != entry.StartTime) old = null;
             if (mode == GpuMode.Wsl)
             {
-                if (previous?.Processes.TryGetValue(pid, out var old) == true && old.StartTime == entry.StartTime
+                if (old is not null
                     && (old.HoldsDevice || old.Ticks == entry.Ticks || procs.Uptime - old.CheckedAt < RecheckTicks))
                     results[i] = old with { Ticks = entry.Ticks };
                 else if (ReadText(Path.Combine(dir, "maps")) is { } maps)
                     results[i] = new GpuProc(entry.StartTime, entry.Ticks, MapsHoldGpu(maps), false, [], procs.Uptime);
             }
-            else results[i] = ReadFds(dir, pid, entry);
+            else
+            {
+                var devices = old is not null && old.Ticks == entry.Ticks && procs.Uptime - old.CheckedAt is >= 0 and < RecheckTicks
+                    ? old : ReadFds(dir, entry, procs.Uptime);
+                results[i] = devices is { DrmFds.Count: > 0 } ? ReadCounters(dir, pid, devices) : devices;
+            }
         });
         for (var i = 0; i < pids.Count; i++) if (results[i] is { } r) found[pids[i]] = r;
         return new GpuSnapshot(mode, found, procs.Uptime, wslShare);
@@ -169,13 +181,13 @@ public static class TabGpu
         catch (Exception) { return null; } // ended during the scan, or not ours to read
     }
 
-    /// <summary>One process's GPU descriptors on Linux: a readlink per descriptor, an fdinfo read per DRM one.</summary>
-    private static GpuProc? ReadFds(string dir, int pid, ProcEntry entry)
+    /// <summary>One process's GPU descriptors on Linux: one readlink per descriptor.</summary>
+    private static GpuProc? ReadFds(string dir, ProcEntry entry, long uptime)
     {
         try
         {
-            bool holds = false, unmeasured = false;
-            var drm = new List<DrmClient>();
+            var holds = false;
+            List<string>? fds = null;
             foreach (var fd in Directory.EnumerateFileSystemEntries(Path.Combine(dir, "fd")))
             {
                 string? target;
@@ -183,14 +195,20 @@ public static class TabGpu
                 catch (Exception) { continue; }
                 if (target is null || DeviceOf(target) is not { } device) continue;
                 holds = true;
-                if (device == GpuDevice.Drm && ReadText(Path.Combine(dir, "fdinfo", Path.GetFileName(fd))) is { } info
-                    && ParseFdinfo(info, $"{pid}/{Path.GetFileName(fd)}") is { } client)
-                    drm.Add(client);
-                else unmeasured = true;
+                if (device == GpuDevice.Drm) (fds ??= []).Add(Path.GetFileName(fd));
             }
-            return new GpuProc(entry.StartTime, entry.Ticks, holds, unmeasured && drm.Count == 0, drm);
+            return new GpuProc(entry.StartTime, entry.Ticks, holds, holds, [], uptime) { DrmFds = fds ?? [] };
         }
         catch (Exception) { return null; }
+    }
+
+    private static GpuProc ReadCounters(string dir, int pid, GpuProc devices)
+    {
+        var drm = new List<DrmClient>(devices.DrmFds.Count);
+        foreach (var fd in devices.DrmFds)
+            if (ReadText(Path.Combine(dir, "fdinfo", fd)) is { } info && ParseFdinfo(info, $"{pid}/{fd}") is { } client)
+                drm.Add(client);
+        return devices with { Drm = drm, Unmeasured = drm.Count == 0 };
     }
 
     public enum GpuDevice { Drm, Unmeasured }

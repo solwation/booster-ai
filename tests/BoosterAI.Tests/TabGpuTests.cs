@@ -197,6 +197,41 @@ public sealed class TabGpuTests : IDisposable
         Assert.Null(TabGpu.Measure(before, after, Procs(1200), 20)); // /dev/dxg from Linux: not measurable
     }
 
+    [LinuxFact(LinuxOnly.FileSystem)]
+    public void IdleDrmProcessesSkipDescriptorEnumerationButRefreshCountersUntilTheOriginalDeadline()
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        Proc(10, null, ("0", "/dev/null", null));
+        Proc(11, null, ("5", "/dev/dri/renderD128", "drm-engine-gfx: 1 ns"));
+        var first = TabGpu.Scan(_proc, Procs(1000), [10], null, GpuMode.Drm);
+
+        // Any attempt to enumerate either fd directory would drop that process from the scan.
+        foreach (var pid in new[] { "10", "11" })
+            Directory.Delete(Path.Combine(_proc, pid, "fd"), recursive: true);
+        File.WriteAllText(Path.Combine(_proc, "11", "fdinfo", "5"), "drm-engine-gfx: 42 ns");
+        var next = TabGpu.Scan(_proc, Procs(1200), [10], first, GpuMode.Drm);
+        Assert.False(next.Processes[10].HoldsDevice);
+        Assert.Equal(42, Assert.Single(next.Processes[11].Drm).Engines["gfx"].Busy);
+        Assert.Equal(1, Assert.Single(first.Processes[11].Drm).Engines["gfx"].Busy);
+
+        var expired = TabGpu.Scan(_proc, Procs(1000 + TabGpu.RecheckTicks), [10], next, GpuMode.Drm);
+        Assert.Empty(expired.Processes);
+    }
+
+    [LinuxFact(LinuxOnly.FileSystem)]
+    public void DrmRescansOnCpuActivityOrPidReuse()
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        Proc(11);
+        var first = TabGpu.Scan(_proc, Procs(1000), [11], null, GpuMode.Drm);
+        Assert.False(first.Processes[11].HoldsDevice);
+        Proc(11, null, ("5", "/dev/dri/renderD128", "drm-engine-gfx: 42 ns"));
+        var active = TabGpu.Scan(_proc, Procs(1200, ticks: 1), [11], first, GpuMode.Drm);
+        Assert.Single(active.Processes[11].Drm);
+        var reused = new ProcSnapshot(new Dictionary<int, ProcEntry> { [11] = new(10, "new", 0, 1150) }, 1200);
+        Assert.Single(TabGpu.Scan(_proc, reused, [11], first, GpuMode.Drm).Processes[11].Drm);
+    }
+
     [Fact]
     public void WslScanReadsMapsOnlyWhileTheGpuIsBusyAndReusesVerdicts()
     {
