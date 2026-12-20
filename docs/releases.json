@@ -1,6 +1,72 @@
 {
   "releases": [
     {
+      "version": "0.120.0",
+      "date": "2026-12-20",
+      "previous": "0.119.0",
+      "summary": {
+        "sv": "AI-övervakningens meddelanden kan läsas upp på valfritt språk, och BoosterAI använder mindre CPU i bakgrunden.",
+        "en": "AI monitoring's messages can be read aloud in a language of your choice, and BoosterAI uses less CPU in the background."
+      },
+      "features": [
+        {
+          "issue": 700,
+          "title": {
+            "sv": "Läs upp AI-övervakningens meddelanden (experimentell)",
+            "en": "Read AI monitoring's messages aloud (experimental)"
+          },
+          "howto": {
+            "sv": "Slå på Läs upp meddelanden under Inställningar → AI-assistans. Nya sammanfattningar och varningar läses då upp med en lokal röst. Välj Språk för uppläsning oberoende av appens språk och prova med Provlyssna.",
+            "en": "Turn on Read messages aloud under Settings → AI assistance. New summaries and alerts are then read aloud with a local voice. Choose Speech language independently of the app language and try it with Preview voice."
+          },
+          "docs": "DETAILS.md#read-messages-aloud-experimental",
+          "topic": "ai-assistance",
+          "image": {
+            "sv": "releases/0.120.0/read-aloud-sv.png",
+            "en": "releases/0.120.0/read-aloud-en.png"
+          }
+        },
+        {
+          "issue": 683,
+          "title": {
+            "sv": "Mindre bakgrundsarbete och snabbare terminaler",
+            "en": "Less background work and faster terminals"
+          },
+          "howto": {
+            "sv": "Inget att göra. Statuspollen läser bara flikarnas egna processer, kvoter läses snabbt bara för agenter som kör, terminalerna ritar och läser mer sparsamt, och Kopiera kan inte längre krascha appen.",
+            "en": "Nothing to do. The status poll reads only the tabs' own processes, limits are read quickly only for running agents, terminals draw and read more sparingly, and Copy can no longer crash the app."
+          },
+          "docs": "DETAILS.md#cpu-activity"
+        }
+      ],
+      "changes": [
+        "Allow scheduler delays in successful single-instance tests (#701)",
+        "Describe the optional voice and independent speech language on the landing page (#700)",
+        "Read new AI monitoring messages aloud in a separately chosen language (#700)",
+        "Speak assistant messages with local language-matched voices and cancel playback safely (#700)",
+        "Report clipboard failures in the copy and paste handlers instead of letting them escape (#690)",
+        "Keep Run once queue watches in the foreground waiter across polls (#698)",
+        "Route both orchestra entry points through the shared read map (#699)",
+        "Pin Orchestra v0.19.0 and document foreground queue waits (#698)",
+        "Make the terminal scrollback a ring buffer so a full one costs O(1) per pushed line (#686)",
+        "Control both boost transition times when checking the recorded period (#697)",
+        "Allow scheduler delays in successful terminal readiness tests (#696)",
+        "Poll and draw only the typed-in pane at the fast pace; other panes keep about the normal pace (#687)",
+        "Pluralize the WSL memory sample count in Swedish and English (#694)",
+        "Reuse recent account checks when Settings regains focus (#693)",
+        "Save agent permission changes off the UI thread and serialize shared shell edits (#692)",
+        "Refresh only timed voice bindings and check the recipient twice a second (#691)",
+        "Keep a shared screen reader across terminal polls and follow file replacements (#689)",
+        "Stop and reap the nested CLI when a terminal hangs up before raw mode (#695)",
+        "Compare terminal border rendering at 70 and 100 percent (#688)",
+        "Draw terminal borders as horizontal runs and reuse rounded corner paths (#688)",
+        "Reuse unchanged tab channel reports while still expiring questions on each poll (#685)",
+        "Reuse idle Linux processes’ GPU descriptors while sampling DRM counters every poll (#684)",
+        "Read only the tab shells' process trees in the status poll and answer liveness from that scan (#683)",
+        "Read plan limits at the fast pace only for agents with a running tab (#682)"
+      ]
+    },
+    {
       "version": "0.119.0",
       "date": "2026-12-19",
       "previous": "0.118.0",

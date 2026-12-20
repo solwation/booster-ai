@@ -1,22 +1,19 @@
-version: 0.119.0
-previous: v0.118.0
-sv: AI-sammanfattningen visas som en notis med hela texten, har eget utseende och listar flikarna som behöver dig.
-en: The AI summary shows as a notice with its whole text, has its own look and lists the tabs that need you.
-feature: 678
-title.sv: AI-sammanfattningen som notis med hela texten
-title.en: The AI summary as a notice with its whole text
-howto.sv: En ny sammanfattning från AI-övervakningen visas som en notis nere till höger, över alla sidor, och försvinner av sig själv utan att ta tangentbordet. Knappen med gnistan uppe till höger visar den senaste igen. Notiserna stängs av under Inställningar → AI-assistans.
-howto.en: A new summary from AI monitoring shows as a notice in the lower right corner, over every page, and goes by itself without taking the keyboard. The sparkle button at the top right shows the latest again. Turn the notices off under Settings → AI assistance.
-image.sv: releases/0.119.0/ai-notice-sv.png
-image.en: releases/0.119.0/ai-notice-en.png
-docs: DETAILS.md#ai-monitoring
+version: 0.120.0
+previous: v0.119.0
+sv: AI-övervakningens meddelanden kan läsas upp på valfritt språk, och BoosterAI använder mindre CPU i bakgrunden.
+en: AI monitoring's messages can be read aloud in a language of your choice, and BoosterAI uses less CPU in the background.
+feature: 700
+title.sv: Läs upp AI-övervakningens meddelanden (experimentell)
+title.en: Read AI monitoring's messages aloud (experimental)
+howto.sv: Slå på Läs upp meddelanden under Inställningar → AI-assistans. Nya sammanfattningar och varningar läses då upp med en lokal röst. Välj Språk för uppläsning oberoende av appens språk och prova med Provlyssna.
+howto.en: Turn on Read messages aloud under Settings → AI assistance. New summaries and alerts are then read aloud with a local voice. Choose Speech language independently of the app language and try it with Preview voice.
+image.sv: releases/0.120.0/read-aloud-sv.png
+image.en: releases/0.120.0/read-aloud-en.png
+docs: DETAILS.md#read-messages-aloud-experimental
 topic: ai-assistance
-feature: 679
-title.sv: AI-övervakningen har eget utseende och listar flikarna som behöver dig
-title.en: AI monitoring has its own look and lists the tabs that need you
-howto.sv: Allt från AI-övervakningen är violett med en gnista, så att det inte förväxlas med agenternas egna statusrapporter. Notisen listar de flaggade flikarna med skälet; klicka på en rad för att gå till fliken. AI-märket syns också i terminalvyns panelhuvud.
-howto.en: Everything from AI monitoring is violet with a sparkle, so it is not mistaken for the agents' own status reports. The notice lists the flagged tabs with the reason; click a row to go to the tab. The AI badge also shows in the terminal view's pane header.
-image.sv: releases/0.119.0/ai-flags-sv.png
-image.en: releases/0.119.0/ai-flags-en.png
-docs: DETAILS.md#ai-monitoring
-topic: ai-assistance
+feature: 683
+title.sv: Mindre bakgrundsarbete och snabbare terminaler
+title.en: Less background work and faster terminals
+howto.sv: Inget att göra. Statuspollen läser bara flikarnas egna processer, kvoter läses snabbt bara för agenter som kör, terminalerna ritar och läser mer sparsamt, och Kopiera kan inte längre krascha appen.
+howto.en: Nothing to do. The status poll reads only the tabs' own processes, limits are read quickly only for running agents, terminals draw and read more sparingly, and Copy can no longer crash the app.
+docs: DETAILS.md#cpu-activity
