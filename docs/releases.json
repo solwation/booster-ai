@@ -1,7 +1,7 @@
 {
   "releases": [
     {
-      "version": "0.120.0",
+      "version": "0.120.1",
       "date": "2026-12-20",
       "previous": "0.119.0",
       "summary": {
@@ -22,8 +22,8 @@
           "docs": "DETAILS.md#read-messages-aloud-experimental",
           "topic": "ai-assistance",
           "image": {
-            "sv": "releases/0.120.0/read-aloud-sv.png",
-            "en": "releases/0.120.0/read-aloud-en.png"
+            "sv": "releases/0.120.1/read-aloud-sv.png",
+            "en": "releases/0.120.1/read-aloud-en.png"
           }
         },
         {
@@ -40,6 +40,8 @@
         }
       ],
       "changes": [
+        "Make the Exit window-close test independent of timing (#703)",
+        "Give the voice context tests a generous context wait so they do not depend on thread-pool timing (#702)",
         "Allow scheduler delays in successful single-instance tests (#701)",
         "Describe the optional voice and independent speech language on the landing page (#700)",
         "Read new AI monitoring messages aloud in a separately chosen language (#700)",

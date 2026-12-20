@@ -1,4 +1,4 @@
-version: 0.120.0
+version: 0.120.1
 previous: v0.119.0
 sv: AI-övervakningens meddelanden kan läsas upp på valfritt språk, och BoosterAI använder mindre CPU i bakgrunden.
 en: AI monitoring's messages can be read aloud in a language of your choice, and BoosterAI uses less CPU in the background.
@@ -7,8 +7,8 @@ title.sv: Läs upp AI-övervakningens meddelanden (experimentell)
 title.en: Read AI monitoring's messages aloud (experimental)
 howto.sv: Slå på Läs upp meddelanden under Inställningar → AI-assistans. Nya sammanfattningar och varningar läses då upp med en lokal röst. Välj Språk för uppläsning oberoende av appens språk och prova med Provlyssna.
 howto.en: Turn on Read messages aloud under Settings → AI assistance. New summaries and alerts are then read aloud with a local voice. Choose Speech language independently of the app language and try it with Preview voice.
-image.sv: releases/0.120.0/read-aloud-sv.png
-image.en: releases/0.120.0/read-aloud-en.png
+image.sv: releases/0.120.1/read-aloud-sv.png
+image.en: releases/0.120.1/read-aloud-en.png
 docs: DETAILS.md#read-messages-aloud-experimental
 topic: ai-assistance
 feature: 683
