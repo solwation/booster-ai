@@ -727,13 +727,15 @@ kill $PID 2>/dev/null || true
         Assert.Equal(Launcher.LinuxCommands(Tabs, "konsole", null, NoTracks, 0)[0].Args,
             Launcher.LinuxCommands(Tabs, "konsole", null, NoTracks, 0, ptyxisRestores: true)[0].Args);
 
-    private static readonly TimeSpan Short = TimeSpan.FromMilliseconds(200), Tick = TimeSpan.FromMilliseconds(1);
+    // Success depends on the poll count, not how quickly a loaded machine schedules the next poll (#696).
+    private static readonly TimeSpan SuccessTimeout = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan Tick = TimeSpan.FromMilliseconds(1);
 
     [Fact]
     public void ColdStartIsReadyOnceTheNewInstanceOwnsTheBusName()
     {
         var polls = 0;
-        Assert.True(Launcher.WaitForInstance(() => false, () => ++polls >= 3, ownedBefore: false, Short, Tick));
+        Assert.True(Launcher.WaitForInstance(() => false, () => ++polls >= 3, ownedBefore: false, SuccessTimeout, Tick));
         Assert.Equal(3, polls);
     }
 
@@ -742,7 +744,7 @@ kill $PID 2>/dev/null || true
     {
         var polls = 0;
         // The name is owned all along (the running instance), so only the remote process exiting counts.
-        Assert.True(Launcher.WaitForInstance(() => ++polls >= 4, () => true, ownedBefore: true, Short, Tick));
+        Assert.True(Launcher.WaitForInstance(() => ++polls >= 4, () => true, ownedBefore: true, SuccessTimeout, Tick));
         Assert.Equal(4, polls);
     }
 
