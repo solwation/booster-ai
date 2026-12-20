@@ -1,8 +1,7 @@
 # BoosterAI orchestra policy
 
-Read [AGENTS.md](../AGENTS.md), then [the shared core](shared/ORCHESTRA.md), the
-[Issueflow workflow](shared/ISSUE-WORKFLOW.md) and, for `/orkester`,
-[queue coordination](shared/COORDINATION.md). The slash command and Codex skill are
+Read [AGENTS.md](../AGENTS.md), then follow the shared [read map](shared/ORCHESTRA.md#read-map).
+The slash command and Codex skill are
 thin adapters. Reading or improving the instructions does not start an unattended queue.
 
 Apply the core's [chat intake](shared/ORCHESTRA.md#turn-chat-requests-into-work):
@@ -25,7 +24,7 @@ an explicit `/orkester` or `$orkester` starts the queue session configured below
 | Integration queue | #1 status comment and private checkpoint record integration owner, checkout (branch if applicable), exact revision, evidence and next action. Reconcile before dispatch/drain and at every poll; waiting handoffs are not new-worker work |
 | Mode | `/orkester`, with or without scope, starts a queue session; a single bounded pass only when explicitly asked |
 | Queue poll | Every 300 seconds during active work and idle; also before every new selection |
-| Wait mechanism | Interactive Claude Code: a background timer (Bash `run_in_background` running `sleep 300`, which re-invokes the conductor) or the Monitor tool with an until-loop; a finishing worker also wakes the conductor. Codex and others: their own interruptible wait. A runtime that cannot wait (`claude -p`, one-shot cloud runs) runs a bounded pass and says that no poll or idle watch ran |
+| Wait mechanism | Interactive Claude Code: a background timer (Bash `run_in_background` running `sleep 300`, which re-invokes the conductor) or the Monitor tool with an until-loop; a finishing worker also wakes the conductor. Codex and other runtimes without background wake-up use an interruptible foreground command such as `python3 .orchestra/shared/scripts/wait-queue.py --repo solwation/booster-ai --interval 300 --deadline <idle-deadline> --since <last-complete-fetch> --max-wait <seconds>`. Set the wait below the command timeout and repeat the same command unchanged on exit 5. A runtime that cannot wait (`claude -p`, one-shot cloud runs) runs a bounded pass and says that no poll or idle watch ran |
 | Idle watch | 60 minutes after the latest resolved issue (first idle entry if none) |
 | Heartbeat | Swedish issue comment every 30 minutes on long-running work |
 | Session review | Enabled: review all work delivered since the last review when the queue drains (core [session review](shared/COORDINATION.md#review-the-session)); also check the GitHub Pages site (`docs/index.html`), `README.md` and their screenshots remain representative, and record release/update delivery separately from the locally installed Windows version |
@@ -121,7 +120,7 @@ the repository; personal tabs live only in the user's local `config.json`.
 
 ## Shared version
 
-Shared release: **v0.18.1**, commit **7e0fcb6394c49dfd074a1f2fcecd0b8912c1cc9a**, imported as a
+Shared release: **v0.19.0**, commit **f66d7aaea59284cd6eb3d89c7a67abb9bd728b65**, imported as a
 squashed subtree at `.orchestra/shared`. Improve the core in
 `solwation/dirigenten-och-orkestern`, never in this subtree. At conductor startup and
 resume, check that repository's stable releases/tags against this pin (reuse a
