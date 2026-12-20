@@ -1,8 +1,15 @@
 using BoosterAI;
 using Xunit;
 
-public sealed class VoicePromptTests
+public sealed class VoicePromptTests : IDisposable
 {
+    // #702: the context is built on the thread pool and awaited at most ContextWait; under load the 2 s production default
+    // let success-path tests give up before the build ran. Raise it for every test here (only this class uses the setting,
+    // and tests within a class run sequentially); the slow-context test lowers it itself.
+    private readonly TimeSpan _contextWait = VoicePromptViewModel.ContextWait;
+    public VoicePromptTests() => VoicePromptViewModel.ContextWait = TimeSpan.FromSeconds(30);
+    public void Dispose() => VoicePromptViewModel.ContextWait = _contextWait;
+
     private sealed class Capture : IVoiceCapture
     {
         internal int Started, Stopped, Disposed;
