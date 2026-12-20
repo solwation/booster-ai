@@ -153,6 +153,70 @@ public sealed class VoicePromptTests
         model.Text = "more edits"; model.Tick(); Assert.False(model.HasCountdown);
     }
     [Fact]
+    public async Task ReadyTicksOnlyNotifyWhenRecipientValidityChanges()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var valid = true;
+        await using var model = new VoicePromptViewModel(null, null, Options(), [Recipient(() => valid)], clock: () => now);
+        Assert.Equal(VoicePromptState.Ready, model.State);
+        Assert.False(model.HasRecipientWarning);
+        var changes = new List<string?>();
+        model.PropertyChanged += (_, e) => changes.Add(e.PropertyName);
+        for (var i = 0; i < 10; i++)
+        {
+            now = now.AddMilliseconds(100);
+            model.Tick();
+            Assert.False(model.HasRecipientWarning);
+            Assert.Empty(changes);
+        }
+        Assert.Equal(3, model.ValidityReads); // Initial binding plus two 500 ms refreshes.
+        valid = false;
+        now = now.AddMilliseconds(500);
+        model.Tick();
+        Assert.True(model.HasRecipientWarning);
+        Assert.Equal(4, model.ValidityReads);
+        Assert.Equal(["RecipientWarning", "HasRecipientWarning", "CanSend", "KeyHints"], changes);
+    }
+
+    [Fact]
+    public async Task CountdownTicksUpdateTheFillAndOnlyChangeTheLabelOnWholeSeconds()
+    {
+        var now = DateTimeOffset.UtcNow;
+        await using var model = new VoicePromptViewModel(new Runtime(), null, Options(auto: true), [Recipient()], clock: () => now);
+        await model.StartAsync(); await model.StopAsync();
+        var changes = new List<string?>();
+        model.PropertyChanged += (_, e) => changes.Add(e.PropertyName);
+        now = now.AddMilliseconds(100);
+        model.Tick();
+        Assert.Equal(["CountdownProgress"], changes);
+        changes.Clear();
+        now = now.AddMilliseconds(900);
+        model.Tick();
+        Assert.Equal(["SendText", "SendAccessibleText", "CountdownProgress"], changes);
+        changes.Clear();
+        now = now.AddMilliseconds(700);
+        model.Tick();
+        Assert.Equal(["ShowsDoneMark", "ShowsMicrophone", "CountdownProgress"], changes);
+    }
+
+    [Fact]
+    public async Task SendChecksTheRecipientEvenBetweenValidityRefreshes()
+    {
+        var valid = true;
+        var sent = 0;
+        var now = DateTimeOffset.UtcNow;
+        await using var model = new VoicePromptViewModel(new Runtime(), null, Options(),
+            [Recipient(() => valid, (_, _) => { sent++; return Task.FromResult(true); })], clock: () => now);
+        await model.StartAsync(); await model.StopAsync();
+        Assert.True(model.CanSend);
+        valid = false;
+        now = now.AddMilliseconds(100);
+        model.Tick();
+        Assert.False(await model.SendAsync());
+        Assert.Equal(0, sent);
+    }
+
+    [Fact]
     public async Task InvalidRecipientStopsCountdownAndCannotReceiveOldMessage()
     {
         var valid = true; var sent = 0; var now = DateTimeOffset.UtcNow;

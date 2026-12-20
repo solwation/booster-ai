@@ -92,12 +92,9 @@ public sealed class UiResponsivenessTests : IDisposable
         Assert.EndsWith("ui-delay-ms=300 activity=-", lines[1], StringComparison.Ordinal);
     }
 
-    /// <summary>
-    /// The voice window's 100 ms tick (#612): Send's state, the recipient warning, its visibility and the tick's own check each read the
-    /// recipient's log and screen files. With the window's bindings live, one tick now reads them once.
-    /// </summary>
+    /// <summary>With live bindings, five 100 ms ticks share a single recipient check (#612, #691).</summary>
     [Fact]
-    public Task TheVoiceWindowReadsTheRecipientsFilesOncePerTick() => UiSession.RunAsync(async () =>
+    public Task TheVoiceWindowReadsTheRecipientsFilesTwicePerSecond() => UiSession.RunAsync(async () =>
     {
         using var vm = new MainViewModel(new AppConfig { Tabs = [new() { Name = "Atlas", Llm = "claude" }] });
         var row = vm.Tabs[0];
@@ -107,9 +104,10 @@ public sealed class UiResponsivenessTests : IDisposable
         File.WriteAllText(screen, new MirrorHeader("first", 0, 80, 24, false, null, 0).Format());
         row.SetState(TabState.Running, null); row.RefreshInputState(row.Session.ReadLog(row.Track.Id), DateTime.UtcNow);
         var real = vm.VoiceRecipientFor(row)!;
+        var now = DateTimeOffset.UtcNow;
         var reads = 0;
         var counted = real with { IsValid = () => { reads++; return real.IsValid(); } };
-        await using var model = new VoicePromptViewModel(null, null, new("", "Ubuntu", false, true, "claude", "standard", ""), [counted]);
+        await using var model = new VoicePromptViewModel(null, null, new("", "Ubuntu", false, true, "claude", "standard", ""), [counted], clock: () => now);
         model.ShowSample(false);
         var window = new VoicePromptWindow(model) { Sample = true };
         window.Show();
@@ -118,11 +116,11 @@ public sealed class UiResponsivenessTests : IDisposable
             Dispatcher.UIThread.RunJobs();
             Assert.True(model.CanSend);
             reads = 0;
-            for (var i = 0; i < 20; i++) { model.Tick(); Dispatcher.UIThread.RunJobs(); }
-            Assert.Equal(20, reads);
-            // Each tick still reads afresh: a restarted CLI is noticed at the next tick.
+            for (var i = 0; i < 20; i++) { now = now.AddMilliseconds(100); model.Tick(); Dispatcher.UIThread.RunJobs(); }
+            Assert.Equal(4, reads);
+            // A restarted CLI is noticed on the next refresh.
             File.WriteAllText(screen, new MirrorHeader("replacement", 0, 80, 24, false, null, 0).Format());
-            model.Tick(); Dispatcher.UIThread.RunJobs();
+            now = now.AddMilliseconds(500); model.Tick(); Dispatcher.UIThread.RunJobs();
             Assert.False(model.CanSend);
             Assert.True(model.HasRecipientWarning);
         }

@@ -1066,7 +1066,7 @@ A background thread asks the window's UI thread for a reply every half second. W
 
 The file holds no names, paths, prompts or other text from your projects. It is capped at 256 KB; the older part is kept once as `ui-responsiveness.log.1`. Nothing is written while the window answers in time, and the screenshot mode does not run the watchdog.
 
-What the UI thread no longer waits for (#612): the voice window's 100 ms tick reads the selected tab's log and screen once per tick, not once for each of the four places that show whether it can send; context commands (also the one sent when a tab turns idle) and the orchestra reload use the latest status poll's reading of the tab's shell instead of reading `\\wsl.localhost\<distro>\proc` on the UI thread, which can stall for seconds while WSL is busy or starting. A shell the poll has not seen yet is still checked directly.
+The voice window checks the selected tab's log and screen at most every 500 ms during its 100 ms timer ticks (#612, #691). Only changes to the meter, time indicators or recipient validity refresh their bindings. Sending still checks the recipient immediately. Context commands (also the one sent when a tab turns idle) and the orchestra reload use the latest status poll's reading of the tab's shell instead of reading `\\wsl.localhost\<distro>\proc` on the UI thread, which can stall for seconds while WSL is busy or starting. A shell the poll has not seen yet is still checked directly.
 
 ## Auto-compaction budgets
 

@@ -238,12 +238,9 @@ internal sealed class VoicePromptViewModel : Observable, IAsyncDisposable
     private bool _validity;
     /// <summary>How often the selected recipient's files were read for its validity (#612); tests count it.</summary>
     internal int ValidityReads { get; private set; }
-    /// <summary>
-    /// Whether the selected recipient can still be sent to (#612). A real recipient reads its tab's log and screen files, and the getters
-    /// bound to this (Send's state, the warning and its visibility) plus the tick's own check asked it four times every 100 ms tick on
-    /// the UI thread. Now it is read once per tick (or once after the recipient changes) and the getters share that reading; sending
-    /// itself still checks afresh.
-    /// </summary>
+    private DateTimeOffset _validityAt;
+    private static readonly TimeSpan ValidityInterval = TimeSpan.FromMilliseconds(500);
+    /// <summary>Bindings share a check of the recipient's log and screen files. Sending still checks afresh.</summary>
     private bool RecipientValid()
     {
         var recipient = Recipient;
@@ -252,6 +249,7 @@ internal sealed class VoicePromptViewModel : Observable, IAsyncDisposable
         {
             ValidityReads++;
             _validity = recipient.IsValid();
+            _validityAt = _clock();
             _validityFor = recipient;
         }
         return _validity;
@@ -377,8 +375,12 @@ internal sealed class VoicePromptViewModel : Observable, IAsyncDisposable
     /// <summary>Raised with every state notification, so the window can set the voice area's tone class.</summary>
     internal event Action? ToneChanged;
 
+    private int _reportedElapsed;
+    private bool _reportedDoneMark;
     private void Notify()
     {
+        _reportedElapsed = Elapsed;
+        _reportedDoneMark = ShowsDoneMark;
         foreach (var name in new[] { nameof(State), nameof(CanSelectRecipient), nameof(IsListening), nameof(IsBusy), nameof(CanEdit), nameof(CanRewrite), nameof(CanRestore), nameof(CanSend), nameof(Level), nameof(Error), nameof(HasError), nameof(RecipientWarning), nameof(Status), nameof(SendText), nameof(SendAccessibleText), nameof(HasCountdown), nameof(IsSent), nameof(CountdownProgress), nameof(KeyHints), nameof(Text), nameof(Original), nameof(Question), nameof(HasQuestion), nameof(QuestionLabel), nameof(Answer), nameof(CanAnswer), nameof(CanSkipQuestion), nameof(HasCorrection), nameof(CanClear), nameof(IsRefined), nameof(TextHelp),
             nameof(StatusDetail), nameof(HasStatusDetail), nameof(CanUseBase), nameof(Elapsed), nameof(ElapsedText), nameof(IsEndingSoon), nameof(IsDone), nameof(IsErrorTone), nameof(IsWarningTone),
             nameof(CanUseMic), nameof(ShowsStop), nameof(ShowsSpinner), nameof(ShowsDoneMark), nameof(ShowsErrorMark), nameof(ShowsMicrophone), nameof(IsMicProminent), nameof(MicName),
@@ -470,25 +472,58 @@ internal sealed class VoicePromptViewModel : Observable, IAsyncDisposable
     {
         if (_disposed) return;
         using var uiActivity = UiActivity.Enter("voice-tick");
-        ForgetValidity();
+        var now = _clock();
+        if (_validityFor is not null && (now < _validityAt || now - _validityAt >= ValidityInterval))
+        {
+            var previous = _validity;
+            ForgetValidity();
+            if (RecipientValid() != previous)
+            {
+                Raise(nameof(RecipientWarning)); Raise(nameof(HasRecipientWarning));
+                Raise(nameof(CanSend)); Raise(nameof(KeyHints));
+            }
+        }
         if (_run is { } run && State == VoicePromptState.Listening)
         {
             _level = Math.Clamp(run.Capture?.Level ?? 0, 0, 1); Raise(nameof(Level));
             PushLevel(_level);
-            if (_clock() - run.Started >= MaxRecording) { _ = StopAsync(); return; }
+            if (now - run.Started >= MaxRecording) { _ = StopAsync(); return; }
+            var elapsed = Elapsed;
+            if (elapsed != _reportedElapsed)
+            {
+                _reportedElapsed = elapsed;
+                Raise(nameof(Elapsed)); Raise(nameof(ElapsedText));
+                Raise(nameof(IsEndingSoon)); Raise(nameof(StatusDetail)); Raise(nameof(HasStatusDetail));
+            }
             var previewInterval = VoiceSpeechModels.Find(_options.SpeechModel).PreviewInterval;
             if (run.Preview.IsCompleted && _clock() - run.LastPreview >= previewInterval)
             {
                 run.LastPreview = _clock(); run.Preview = PreviewAsync(run, _generation);
             }
         }
-        if (_receipt.Length > 0 && _clock() >= _receiptUntil) _receipt = "";
+        if (_receipt.Length > 0 && now >= _receiptUntil)
+        {
+            _receipt = "";
+            Raise(nameof(Receipt)); Raise(nameof(HasReceipt));
+        }
+        var doneMark = ShowsDoneMark;
+        if (_reportedDoneMark != doneMark)
+        {
+            _reportedDoneMark = doneMark;
+            Raise(nameof(ShowsDoneMark)); Raise(nameof(ShowsMicrophone));
+        }
         if (_deadline is { } deadline)
         {
-            if (!CanSend || HasError) UserInteracted(HasError ? VoiceAutoStop.Other : VoiceAutoStop.Recipient);
-            else { _countdown = Math.Max(0, (int)Math.Ceiling((deadline - _clock()).TotalSeconds)); if (_countdown == 0) _ = SendAsync(); }
+            if (!CanSend || HasError) { UserInteracted(HasError ? VoiceAutoStop.Other : VoiceAutoStop.Recipient); return; }
+            var seconds = Math.Max(0, (int)Math.Ceiling((deadline - now).TotalSeconds));
+            if (seconds == 0) { _ = SendAsync(); return; }
+            if (_countdown != seconds)
+            {
+                _countdown = seconds;
+                Raise(nameof(SendText)); Raise(nameof(SendAccessibleText));
+            }
+            Raise(nameof(CountdownProgress));
         }
-        Notify();
     }
 
     private async Task PreviewAsync(Run run, int generation)

@@ -302,7 +302,7 @@ public sealed class VoiceCountdownTests : IDisposable
 
         // Simulate a brief screen cutback (file exists but header is momentarily empty) during a countdown tick.
         File.WriteAllText(screenPath, "");
-        now = now.AddMilliseconds(100);
+        now = now.AddMilliseconds(500);
         model.Tick();
         Assert.True(model.HasCountdown);
 
@@ -313,9 +313,9 @@ public sealed class VoiceCountdownTests : IDisposable
         Assert.True(model.HasCountdown);
         Assert.Equal(4, model.Countdown);
 
-        // A genuine restart (different stream) still cancels the countdown immediately.
+        // A genuine restart (different stream) cancels the countdown at the next validity check.
         File.WriteAllText(screenPath, new MirrorHeader("stream-2", 0, 80, 24, false, null, 0).Format());
-        now = now.AddMilliseconds(100);
+        now = now.AddMilliseconds(500);
         model.Tick();
         Assert.False(model.HasCountdown);
         Assert.False(model.CanSend);
