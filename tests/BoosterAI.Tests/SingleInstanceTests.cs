@@ -5,6 +5,10 @@ namespace BoosterAI.Tests;
 
 public sealed class SingleInstanceTests
 {
+    // Every wait here is for something that should happen; a loaded machine may schedule it late, so the bound
+    // only limits a real hang (#701).
+    private static readonly TimeSpan Generous = TimeSpan.FromSeconds(30);
+
     [Fact]
     public void SecondLaunchActivatesOwnerWithoutAnotherInstance()
     {
@@ -13,7 +17,7 @@ public sealed class SingleInstanceTests
         owner.Instance.RegisterActivation(activated.Set);
         using var second = SingleInstance.Enter(true, owner.Key);
         Assert.Null(second);
-        Assert.True(activated.Wait(TimeSpan.FromSeconds(3)));
+        Assert.True(activated.Wait(Generous));
     }
 
     [Fact]
@@ -48,8 +52,8 @@ public sealed class SingleInstanceTests
         owner.Instance.RegisterQuestion(question.Set);
         using var second = SingleInstance.Enter(true, owner.Key, question: true);
         Assert.Null(second);
-        Assert.True(activated.Wait(TimeSpan.FromSeconds(3)));
-        Assert.True(question.Wait(TimeSpan.FromSeconds(3)));
+        Assert.True(activated.Wait(Generous));
+        Assert.True(question.Wait(Generous));
 
         // A plain launch only activates; an early question waits for the window.
         using var plainOwner = new Owner();
@@ -84,7 +88,7 @@ public sealed class SingleInstanceTests
             // Simulate a crash: the owning thread exits without releasing the mutex.
         });
         thread.Start();
-        Assert.True(thread.Join(TimeSpan.FromSeconds(5)));
+        Assert.True(thread.Join(Generous));
         try
         {
             using var recovered = SingleInstance.Enter(false, key);
@@ -129,8 +133,8 @@ public sealed class SingleInstanceTests
             catch (Exception e) { errors.Enqueue(e); }
         }) { IsBackground = true }).ToList();
         launches.ForEach(t => t.Start());
-        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(20);
-        foreach (var t in launches) Assert.True(t.Join(Max(deadline - DateTime.UtcNow, TimeSpan.Zero)), "a launch did not finish within 20 s");
+        var deadline = DateTime.UtcNow + Generous;
+        foreach (var t in launches) Assert.True(t.Join(Max(deadline - DateTime.UtcNow, TimeSpan.Zero)), "a launch did not finish within 30 s");
         Assert.Empty(errors);
         Assert.Equal(8, count);
 
@@ -153,10 +157,10 @@ public sealed class SingleInstanceTests
         owner.Start();
         try
         {
-            Assert.True(ready.Wait(TimeSpan.FromSeconds(5)));
+            Assert.True(ready.Wait(Generous));
             Assert.Throws<IOException>(() => SingleInstance.Enter(true, key));
         }
-        finally { stop.Set(); Assert.True(owner.Join(TimeSpan.FromSeconds(5))); }
+        finally { stop.Set(); Assert.True(owner.Join(Generous)); }
     }
 
     [Fact]
@@ -193,14 +197,14 @@ public sealed class SingleInstanceTests
             });
             _thread.IsBackground = true;
             _thread.Start();
-            Assert.True(_ready.Wait(TimeSpan.FromSeconds(5)));
+            Assert.True(_ready.Wait(Generous));
             if (_error is not null) throw _error;
         }
 
         public void Dispose()
         {
             _exit.Set();
-            Assert.True(_thread.Join(TimeSpan.FromSeconds(5)), "Instance listener did not stop.");
+            Assert.True(_thread.Join(Generous), "Instance listener did not stop.");
             _exit.Dispose();
             _ready.Dispose();
             if (_error is not null) throw _error;
