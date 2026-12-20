@@ -434,6 +434,7 @@ internal static class Screenshot
                     vm.Optimization.SetMemorySnapshot(state switch
                     {
                         "empty" => new(WslMemoryState.NotRunning, null, null, null, null, TimeSpan.Zero, 0),
+                        "single" => new(WslMemoryState.Available, 12 * gb, 12 * gb, 12 * gb, 12 * gb, TimeSpan.Zero, 1),
                         "partial" => new(WslMemoryState.Available, 12 * gb, 10 * gb, 8 * gb, 12 * gb, TimeSpan.FromMinutes(2), 5),
                         "stale" => new(WslMemoryState.Stale, null, 10 * gb, 8 * gb, 12 * gb, TimeSpan.FromMinutes(2), 5),
                         "legacy" => new(WslMemoryState.LegacyProcess, null, null, null, null, TimeSpan.Zero, 0),
