@@ -145,6 +145,40 @@ public sealed class AccountStatusTests
     }
 
     [Fact]
+    public async Task OnlyWindowActivationReusesRecentLoginAndLimitChecks()
+    {
+        var now = DateTimeOffset.UtcNow;
+        int logins = 0, limits = 0;
+        var vm = new MainViewModel(new AppConfig())
+        {
+            AccountStatusEnabled = true,
+            AccountLimitsEnabled = true,
+            LimitsClock = () => now,
+            CheckAccountLogin = (_, _, _) => { logins++; return Task.FromResult(AccountLoginStatus.LoggedOut); },
+            ReadAccountLimits = (_, _, _) => { limits++; return Task.FromResult(AccountLimits.Unknown); },
+        };
+        var accounts = vm.AccountsEditor("claude")!;
+        await accounts.RefreshStatusAsync(onActivation: true);
+        now = now.AddSeconds(10);
+        await accounts.RefreshStatusAsync(onActivation: true);
+        Assert.Equal((1, 1), (logins, limits));
+
+        await accounts.RefreshStatusAsync(); // entering Accounts
+        await accounts.RecheckAsync(null); // login marker
+        Assert.Equal((3, 2), (logins, limits));
+        now = now.AddSeconds(20);
+        await accounts.RefreshStatusAsync(onActivation: true);
+        Assert.Equal((3, 2), (logins, limits));
+        now = now.AddSeconds(10);
+        await accounts.RefreshStatusAsync(onActivation: true);
+        Assert.Equal((4, 3), (logins, limits));
+
+        accounts.ResetQuotaForDistro();
+        await accounts.RefreshStatusAsync(onActivation: true);
+        Assert.Equal((5, 4), (logins, limits));
+    }
+
+    [Fact]
     public async Task AFailingCheckGivesUnknownAndAnInvalidDirectoryIsNotRun()
     {
         var vm = new MainViewModel(new AppConfig { Accounts = [new() { Id = "claude-bad", Agent = "claude", Name = "Bad", Directory = "relative; rm" }] })

@@ -32,7 +32,7 @@ public partial class SettingsWindow : ZoomableWindow
             if (!ReferenceEquals(TabsControl.SelectedItem, AgentsTab)) return;
             _vm.SetupAgentsOpened();
             // A login in the tab BoosterAI opened shows when the user comes back (#192).
-            if (_vm.Setup.SelectedAgent is { IsAccounts: true, Accounts: { } accounts }) _ = accounts.RefreshStatusAsync();
+            if (_vm.Setup.SelectedAgent is { IsAccounts: true, Accounts: { } accounts }) _ = accounts.RefreshStatusAsync(onActivation: true);
         };
         // #665: a narrow window tightens the seven tab headers so they stay on one row (the minimum 640 included, #157).
         TabsControl.PropertyChanged += (_, e) =>

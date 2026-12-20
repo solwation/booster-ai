@@ -171,13 +171,20 @@ public sealed class AgentAccountsViewModel : Observable
     internal bool HasStatus(string key) { lock (_statusLock) return _status.ContainsKey(key); }
     internal bool IsChecking(string key) { lock (_statusLock) return _checking.Contains(key); }
 
+    private DateTimeOffset? _lastStatusRefresh;
+
     /// <summary>
-    /// Checks every account's login in the background (#192): shown with the Accounts page and again when the window is activated.
+    /// Checks every account's login in the background (#192). Only window activation reuses a recent check (#693).
+    /// Entering Accounts always refreshes, and a completed login has its own immediate RecheckAsync (#306).
     /// An account that is already being checked is skipped, so a trigger during a check never starts a second one. The returned
     /// task completes when the started checks have answered; the UI never waits for it.
     /// </summary>
-    internal Task RefreshStatusAsync()
+    internal Task RefreshStatusAsync(bool onActivation = false)
     {
+        var now = Now;
+        if (onActivation && _lastStatusRefresh is { } last && now >= last && now - last < MainViewModel.LimitsRefreshInterval)
+            return Task.CompletedTask;
+        if (_owner.AccountStatusEnabled) _lastStatusRefresh = now;
         var limits = RefreshLimitsAsync();
         if (!_owner.AccountStatusEnabled) return limits;
         var started = new List<Task> { limits };
@@ -196,6 +203,7 @@ public sealed class AgentAccountsViewModel : Observable
 
     internal void ResetQuotaForDistro()
     {
+        _lastStatusRefresh = null;
         lock (_statusLock)
         {
             _quotaGeneration++;
@@ -525,6 +533,7 @@ public sealed class AgentAccountsViewModel : Observable
 
     internal void Reload()
     {
+        _lastStatusRefresh = null;
         Rows.Clear();
         Rows.Add(new AccountRow(this, null));
         foreach (var account in _owner.AccountsFor(Cli)) Rows.Add(new AccountRow(this, account));
@@ -538,6 +547,7 @@ public sealed class AgentAccountsViewModel : Observable
     {
         if (!CanAdd) return false;
         var account = _owner.AddAccount(Cli, _newName);
+        _lastStatusRefresh = null;
         Rows.Add(new AccountRow(this, account));
         NewName = "";
         Raise(nameof(Summary));
