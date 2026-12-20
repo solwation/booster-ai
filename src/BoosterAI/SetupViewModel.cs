@@ -81,8 +81,8 @@ public sealed class AgentInfo : Observable
     public bool DefinitionTruncated => Detected.Kind == "function" && System.Text.Encoding.UTF8.GetByteCount(CurrentAliasCommand) >= 8192;
     public string AliasInspectCommand => "type " + Cli + (Detected.Kind == "function" ? "; declare -f " + Cli : "; alias " + Cli);
     public string AliasRecommendation => Loc.Get(ModeChoices.Any(c => c.Mode == AgentMode.AutoApprove) ? "agents.alias.recommend" : "agents.alias.recommend.basic");
-    public bool CanSelectMode => IsInstalled;
-    public bool CanApply => CanSelectMode && SelectedMode.Mode != AgentMode.Custom && (SelectedMode.Mode != CurrentMode || CanRepairConfig);
+    public bool CanSelectMode => IsInstalled && !ModeChangePending;
+    public bool CanApply => IsInstalled && SelectedMode.Mode != AgentMode.Custom && (SelectedMode.Mode != CurrentMode || CanRepairConfig);
 
     private IReadOnlyList<CodexConfigState> _codexConfigs = [];
     /// <summary>
@@ -120,8 +120,12 @@ public sealed class AgentInfo : Observable
     public string ModePreviewEffect => Loc.Get(HasExternalDefinition || Detected.HasPermissionOverride
         ? SelectedMode.Mode == AgentMode.Standard ? "agents.alias.override.none" : "agents.alias.preview.external"
         : SelectedMode.Mode == AgentMode.Standard ? "agents.alias.remove" : "agents.alias.write");
-    /// <summary>True while the change confirmation is open (#187); selection changes made meanwhile or by the revert are ignored.</summary>
-    internal bool ModeChangePending { get; set; }
+    /// <summary>Keep the picker disabled through both confirmation and the background write.</summary>
+    internal bool ModeChangePending
+    {
+        get;
+        set { field = value; Raise(nameof(CanSelectMode)); }
+    }
     /// <summary>Puts the selection back on the mode that actually applies; used when a change was cancelled or failed.</summary>
     internal void RevertSelection() => SelectedMode = ModeChoices.FirstOrDefault(c => c.Mode == CurrentMode) ?? ModeChoices[0];
     private AgentModeChoice _selectedMode;
@@ -550,7 +554,12 @@ public sealed partial class MainViewModel
         if (agent.ModeChangePending || !agent.CanApply || (!repair && agent.SelectedMode.Mode == agent.CurrentMode)) return false;
         agent.ModeChangePending = true;
         var applied = false;
-        try { applied = await confirm(agent) && ApplyAgentMode(agent, yoloConfirmed: true, replaceCustomConfirmed: true); }
+        var choice = agent.SelectedMode;
+        try
+        {
+            applied = await confirm(agent) && agent.SelectedMode == choice &&
+                await ApplyAgentModeAsync(agent, yoloConfirmed: true, replaceCustomConfirmed: true);
+        }
         finally
         {
             if (!applied) agent.RevertSelection();
@@ -559,39 +568,44 @@ public sealed partial class MainViewModel
         return applied;
     }
 
+    // Different agents share one .bashrc. Serialize the entire read-modify-write on the worker.
+    private readonly Lock _modeWriteLock = new();
+    internal Func<string, string?> ReadModeFile { get; set; } = path => File.Exists(path) ? File.ReadAllText(path) : null;
+
     /// <summary>Called only after the mode confirmation; never changes a running CLI.</summary>
-    public bool ApplyAgentMode(AgentInfo agent, bool yoloConfirmed, bool replaceCustomConfirmed = false)
+    internal async Task<bool> ApplyAgentModeAsync(AgentInfo agent, bool yoloConfirmed, bool replaceCustomConfirmed = false)
     {
-        if (!agent.CanApply || (agent.SelectedMode.Mode == AgentMode.Yolo && !yoloConfirmed)
+        var choice = agent.SelectedMode;
+        if (!agent.CanApply || (choice.Mode == AgentMode.Yolo && !yoloConfirmed)
             || (agent.HasExternalDefinition && !replaceCustomConfirmed)) return false;
         if (BashrcFile is not { } path) { ShowError(ErrorKind.AgentConfig, Loc.Get("status.wslHomeMissing")); return false; }
+        // Capture the confirmed mode, distribution and accounts before yielding to the UI.
+        var detected = agent.Detected;
+        List<string>? homes = agent.Cli != "codex" ? null : CodexHome is null ? [] : CodexHomes();
+        var aliasSaved = false;
+        string? configChange;
         try
         {
-            var current = File.Exists(path) ? File.ReadAllText(path) : null;
-            var updated = AgentModes.Change(current, agent.Detected, agent.SelectedMode, replaceCustomConfirmed);
-            if (updated != (current ?? "")) File.WriteAllText(path, updated);
+            configChange = await Task.Run(() =>
+            {
+                lock (_modeWriteLock)
+                {
+                    var current = ReadModeFile(path);
+                    var updated = AgentModes.Change(current, detected, choice, replaceCustomConfirmed);
+                    if (updated != (current ?? "")) File.WriteAllText(path, updated);
+                    aliasSaved = true;
+                    return homes is null ? null : ApplyCodexConfig(homes, choice.Mode);
+                }
+            });
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException)
         {
-            ShowError(ErrorKind.AgentConfig, Loc.Format("agents.mode.failed", e.Message));
+            ShowError(ErrorKind.AgentConfig, Loc.Format(aliasSaved ? "agents.codexConfig.failed" : "agents.mode.failed", e.Message));
+            if (aliasSaved) CheckSetup();
             return false;
         }
-        var applied = Loc.Format("agents.mode.applied", agent.Name, agent.SelectedMode.Label);
-        if (agent.Cli == "codex")
-        {
-            try
-            {
-                if (ApplyCodexConfig(agent.SelectedMode.Mode) is { } key) applied += " " + Loc.Get(key);
-            }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-            {
-                ShowError(ErrorKind.AgentConfig, Loc.Format("agents.codexConfig.failed", e.Message));
-                Setup.SetCodexConfigs(ReadCodexConfigs());
-                CheckSetup();
-                return false;
-            }
-            Setup.SetCodexConfigs(ReadCodexConfigs());
-        }
+        var applied = Loc.Format("agents.mode.applied", agent.Name, choice.Label);
+        if (configChange is not null) applied += " " + Loc.Get(configChange);
         ShowStatus(applied);
         CheckSetup();
         return true;
@@ -602,19 +616,19 @@ public sealed partial class MainViewModel
     /// Auto Approve restore the backed-up values and remove the backup. Every account's CODEX_HOME follows (#186), since the alias
     /// applies to all of them. Returns the status key of what changed.
     /// </summary>
-    private string? ApplyCodexConfig(AgentMode mode)
+    private string? ApplyCodexConfig(List<string> homes, AgentMode mode)
     {
-        if (CodexHome is null) throw new IOException(Loc.Get("status.wslHomeMissing"));
+        if (homes.Count == 0) throw new IOException(Loc.Get("status.wslHomeMissing"));
         string? changed = null;
-        foreach (var home in CodexHomes()) changed = ApplyCodexConfig(home, mode) ?? changed;
+        foreach (var home in homes) changed = ApplyCodexConfig(home, mode) ?? changed;
         return changed;
     }
 
-    private static string? ApplyCodexConfig(string home, AgentMode mode)
+    private string? ApplyCodexConfig(string home, AgentMode mode)
     {
         var path = Path.Combine(home, CodexConfig.FileName);
         var backup = Path.Combine(home, CodexConfig.BackupName);
-        var current = File.Exists(path) ? File.ReadAllText(path) : null;
+        var current = ReadModeFile(path);
         if (mode == AgentMode.Yolo)
         {
             System.IO.Directory.CreateDirectory(home);

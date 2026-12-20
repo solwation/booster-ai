@@ -117,7 +117,7 @@ public class AgentModesTests
     }
 
     [Fact]
-    public void UnknownVersionAndCustomModeRemainVisibleAndYoloRequiresConfirmation()
+    public async Task UnknownVersionAndCustomModeRemainVisibleAndYoloRequiresConfirmation()
     {
         var unknown = new AgentInfo(new CliStatus("aider", "file", "/x"));
         Assert.Equal(Loc.Get("agents.version.unknown"), unknown.VersionText);
@@ -129,7 +129,7 @@ public class AgentModesTests
         Assert.True(agent.CanApply);
         var vm = new MainViewModel(new AppConfig());
         // The rejection happens before any user's file path is resolved or written.
-        Assert.False(vm.ApplyAgentMode(agent, yoloConfirmed: false));
+        Assert.False(await vm.ApplyAgentModeAsync(agent, yoloConfirmed: false));
     }
 
     [Fact]
@@ -151,7 +151,7 @@ public class AgentModesTests
     [Theory]
     [InlineData("alias", "alias codex='codex --my-options'")]
     [InlineData("function", "codex () { command codex --my-options \"$@\"; }")]
-    public void CustomDefinitionsOfferPresetsButRequireReplacementConfirmation(string kind, string definition)
+    public async Task CustomDefinitionsOfferPresetsButRequireReplacementConfirmation(string kind, string definition)
     {
         var agent = new AgentInfo(Codex with { Kind = kind,
             AliasDefinition = kind == "alias" ? definition : null,
@@ -164,7 +164,7 @@ public class AgentModesTests
             Assert.Equal(choice.Mode != AgentMode.Custom, agent.CanApply);
             Assert.Equal(definition, agent.CurrentAliasCommand);
             Assert.Equal(choice.Explanation, agent.ModeExplanation);
-            Assert.False(new MainViewModel(new AppConfig()).ApplyAgentMode(agent, yoloConfirmed: true));
+            Assert.False(await new MainViewModel(new AppConfig()).ApplyAgentModeAsync(agent, yoloConfirmed: true));
         }
         var missing = new AgentInfo(Codex with { Kind = "function" });
         Assert.True(missing.MissingDefinition);
