@@ -1069,7 +1069,9 @@ try:
                         due.append((now + 0.3, b"\r", expected, since, label))
                     else:
                         ev("input-sent" + label)
-except OSError:
+except (OSError, termios.error):
+    # The outer terminal can hang up after the fork but before tty.setraw (#695). Its termios.error is
+    # not an OSError: the inner script still needs TERM and must be reaped below.
     hangup()
 finally:
     if unlogged:
