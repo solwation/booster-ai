@@ -210,6 +210,18 @@ public class LauncherTests
             Assert.DoesNotContain(c, Launcher.ForegroundWatchNote);
     }
 
+    [Fact]
+    public void ForegroundWatchUsesTheQueueWaiterWithAShortSleepFallback()
+    {
+        const string note = Launcher.ForegroundWatchNote;
+        Assert.Contains("foreground of this turn", note);
+        Assert.Contains("python3 .orchestra/shared/scripts/wait-queue.py", note);
+        Assert.Contains("--max-wait just below the shortest command timeout", note);
+        Assert.Contains("same process", note);
+        Assert.Contains("exit 5 repeat the command unchanged", note);
+        Assert.Contains("If the waiter or option is missing, use blocking waits of at most 60 seconds each, for example sleep 60", note);
+    }
+
     [Theory]
     [InlineData("claude", true)]
     [InlineData("codex", false)]
