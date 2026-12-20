@@ -281,8 +281,11 @@ public sealed class HideWslTests : IDisposable
         var f = new Fake();
         var h = f.Attach(new TerminalHider { CloseEvery = TimeSpan.FromMilliseconds(5) });
         f.Open("w1", 1); f.Open("w2", 2); f.Visible[1] = f.Visible[2] = false;
-        _ = Task.Run(async () => { await Task.Delay(20); f.Gone("w1"); }); // its last tab ended: Windows Terminal closes it
-        Assert.Empty(await h.CloseWindowsAsync(["w1", "w2", "w3"], TimeSpan.FromMilliseconds(200)));
+        // The call polls w1 as still there synchronously before its first await; w1 then closes by itself with no clock involved,
+        // so a loaded runner cannot make the grace end before it (which would also ask w1 to close).
+        var closing = h.CloseWindowsAsync(["w1", "w2", "w3"], TimeSpan.FromSeconds(2));
+        f.Gone("w1"); // its last tab ended: Windows Terminal closes it
+        Assert.Empty(await closing);
         Assert.Equal(["close 2"], f.Seen()); // only the window still there is asked, and none is shown
 
         f.Open("w4", 4);
