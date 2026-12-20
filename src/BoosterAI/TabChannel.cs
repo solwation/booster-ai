@@ -41,6 +41,15 @@ public sealed record TabChannelState(AgentStatus? Status, IReadOnlyList<TabQuest
     string? NoticeRead = null, long? NoticeReadAt = null)
 {
     public static readonly TabChannelState Empty = new(null, [], []);
+
+    // Keep the cached questions intact even when the clock steps backwards (#685).
+    internal TabChannelState AtTime(long nowMs)
+    {
+        for (var i = 0; i < Open.Count; i++)
+            if (Open[i].ExpiresAt <= nowMs)
+                return this with { Open = Open.Where(q => q.ExpiresAt is null || nowMs < q.ExpiresAt).ToArray() };
+        return this;
+    }
 }
 
 /// <summary>
@@ -162,9 +171,10 @@ public static class TabChannel
         {
             if (answer?.Invoke(q.Id) is { } a && a.Id == q.Id && a.QuestionAt == q.At)
                 answered.Add(new AnsweredQuestion(q, a) { Read = receipts.TryGetValue(q.Id, out var ack) && ack == a.At });
-            else if (nowMs is null || q.ExpiresAt is null || nowMs < q.ExpiresAt) open.Add(q);
+            else open.Add(q);
         }
-        return new TabChannelState(status, open, answered, noticeRead, noticeReadAt);
+        var parsed = new TabChannelState(status, open, answered, noticeRead, noticeReadAt);
+        return nowMs is { } now ? parsed.AtTime(now) : parsed;
     }
 
     /// <summary>

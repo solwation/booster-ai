@@ -139,6 +139,55 @@ public class TabChannelTests
     }
 
     [Fact]
+    public void ReadChannelReusesTheParseUntilEventsAnswersOrTheCliBoundaryChange()
+    {
+        var root = Directory.CreateTempSubdirectory("bs-channel").FullName;
+        try
+        {
+            var session = TabSession.Open(Path.Combine(root, "s"));
+            var events = Path.Combine(session.Directory, "tab1.events");
+            var answers = Path.Combine(session.Directory, "tab1.answers");
+            File.WriteAllText(events, Question[..^1] + ",\"expires_at\":500}\n");
+            var question = Assert.Single(session.ReadChannel("tab1", 499).Open);
+            Assert.Empty(session.ReadChannel("tab1", 500).Open);
+            Assert.Single(session.ReadChannel("tab1", 490).Open);
+            Assert.Equal(1, session.ChannelReads);
+
+            File.AppendAllText(events, Status + "\n");
+            Assert.Equal(AgentState.Working, session.ReadChannel("tab1", 490).Status!.State);
+            Assert.Equal(2, session.ChannelReads);
+
+            Assert.Equal(AnswerResult.Answered, TabChannel.WriteAnswer(answers, question, "main", 491));
+            Assert.Equal("main", Assert.Single(session.ReadChannel("tab1", 600).Answered).Answer.Text);
+            Assert.Empty(session.ReadChannel("tab1", 600).Open);
+            Assert.Equal(3, session.ChannelReads);
+
+            File.WriteAllText(Path.Combine(session.Directory, "tab1.log"), $"700 cli-start events={new FileInfo(events).Length}\n");
+            Assert.Equal(TabChannelState.Empty, session.ReadChannel("tab1", 701));
+            Assert.Equal(4, session.ChannelReads);
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Fact]
+    public void ATemporarilyUnreadableAnswerDoesNotPoisonTheChannelCache()
+    {
+        var root = Directory.CreateTempSubdirectory("bs-channel").FullName;
+        try
+        {
+            var session = TabSession.Open(Path.Combine(root, "s"));
+            File.WriteAllText(Path.Combine(session.Directory, "tab1.events"), Question + "\n");
+            var answers = Directory.CreateDirectory(Path.Combine(session.Directory, "tab1.answers"));
+            var path = Path.Combine(answers.FullName, "q1");
+            File.WriteAllText(path, TabChannel.AnswerJson(new("q1", 300, "main", 400)));
+            using (File.Open(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+                Assert.Single(session.ReadChannel("tab1").Open);
+            Assert.Single(session.ReadChannel("tab1").Answered);
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Fact]
     public void AnswersOnceAtomically()
     {
         var root = Directory.CreateTempSubdirectory("bs-channel").FullName;
