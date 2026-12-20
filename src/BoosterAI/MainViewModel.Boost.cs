@@ -323,7 +323,7 @@ public sealed partial class TabViewModel
     public bool IsBoosted
     {
         get => _isBoosted;
-        internal set => SetBoosted(value, DateTime.UtcNow);
+        internal set => SetBoosted(value, _owner.PollClock());
     }
 
     /// <summary>Records the confirmed transition before notifying open performance views.</summary>

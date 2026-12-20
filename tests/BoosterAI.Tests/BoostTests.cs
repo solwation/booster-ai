@@ -298,6 +298,8 @@ public sealed class BoostTests : IDisposable
     public void ABoostIsRecordedFirstShownWhenSetAndTakenBack() => UiSession.Run(() =>
     {
         var (vm, priorities) = Session();
+        var now = T0;
+        vm.PollClock = () => now;
         var tab = vm.Tabs[0];
         tab.HasBoostOffer = true;
         Assert.Null(tab.ResourceHistory); // an offer records no active boost period
@@ -306,12 +308,14 @@ public sealed class BoostTests : IDisposable
         Assert.False(tab.IsBoosted); // not before the priorities are set
         Settle(vm);
         Assert.True(tab.IsBoosted);
-        Assert.Null(Assert.Single(tab.ResourceHistory!.Boosts(DateTime.UtcNow.AddMilliseconds(1), ResourceHistory.Retention)).End);
+        // The timeline excludes zero-duration periods. Advance the transition clock, not just the query time.
+        now = At(1);
+        Assert.Equal(new BoostPeriod(T0, null), Assert.Single(tab.ResourceHistory!.Boosts(now, ResourceHistory.Retention)));
         Assert.False(tab.HasBoostOffer);
         Assert.Contains("Boost är på", tab.StatusTip);
         tab.StopBoost();
         Assert.False(tab.IsBoosted);
-        Assert.NotNull(Assert.Single(tab.ResourceHistory.Boosts(DateTime.UtcNow.AddMilliseconds(1), ResourceHistory.Retention)).End);
+        Assert.Equal(new BoostPeriod(T0, now), Assert.Single(tab.ResourceHistory.Boosts(now, ResourceHistory.Retention)));
         Settle(vm);
         Assert.Equal(2, priorities.Calls.Count);
         Assert.True(priorities.Calls[0].Recorded);
@@ -470,13 +474,19 @@ public sealed class BoostTests : IDisposable
     public void AClosedTabLosesItsBoost() => UiSession.Run(() =>
     {
         var (vm, priorities) = Session();
+        var now = T0;
+        vm.PollClock = () => now;
         vm.Tabs[0].StartBoost();
         Settle(vm);
+        Assert.True(vm.Tabs[0].IsBoosted);
+        now = At(1);
+        var history = vm.Tabs[0].ResourceHistory!;
+        Assert.Equal(new BoostPeriod(T0, null), Assert.Single(history.Boosts(now, ResourceHistory.Retention)));
         vm.Tabs[0].Track = null;
         vm.Poll();
         Settle(vm);
         Assert.False(vm.Tabs[0].IsBoosted);
-        Assert.NotNull(Assert.Single(vm.Tabs[0].ResourceHistory!.Boosts(DateTime.UtcNow.AddMilliseconds(1), ResourceHistory.Retention)).End);
+        Assert.Equal(new BoostPeriod(T0, now), Assert.Single(vm.Tabs[0].ResourceHistory!.Boosts(now, ResourceHistory.Retention)));
         Assert.Equal([new(100, 7)], priorities.Calls[^1].Ended);
     });
 
