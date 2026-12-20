@@ -27,6 +27,11 @@ public sealed class TerminalCanvas : Control
     public const double BaseFontSize = 13, MinScale = 0.55;
     /// <summary>How long synchronized output (mode 2026) may hold the screen before it is drawn anyway.</summary>
     public static readonly TimeSpan SyncLimit = TimeSpan.FromMilliseconds(500);
+    /// <summary>
+    /// The shortest time between two frames of a pane nobody types in (#687): about the view's normal pace, a little under it so a
+    /// normal tick that comes early never skips a frame. A pane typed in (<see cref="TerminalViewModel.Typing"/>) draws every change.
+    /// </summary>
+    public static readonly TimeSpan MinFrame = TimeSpan.FromMilliseconds(25);
 
     private readonly TerminalPaint _paint = new();
     // What each row on screen draws, kept while the row, the font size and the palette stay the same (#500).
@@ -54,6 +59,13 @@ public sealed class TerminalCanvas : Control
     private DateTime? _syncSince;
     // What was drawn last: the screen does not change while synchronized output holds it.
     private long _drawnVersion = -1;
+    // When the last frame was asked for (MinFrame), and whether a change waits for the next one.
+    private long _invalidatedAt = long.MinValue / 2;
+    private bool _drawPending;
+    /// <summary>Milliseconds for <see cref="MinFrame"/> (tests give it a clock of their own).</summary>
+    internal Func<long> Clock { get; set; } = () => System.Diagnostics.Stopwatch.GetTimestamp() * 1000 / System.Diagnostics.Stopwatch.Frequency;
+    /// <summary>The frames <see cref="Tick"/> asked for (tests).</summary>
+    internal int Invalidations { get; private set; }
 
     public TerminalCanvas()
     {
@@ -183,7 +195,7 @@ public sealed class TerminalCanvas : Control
 
     /// <summary>
     /// The view's timer: plays new output, for as long as the tick's <paramref name="budget"/> gives this pane (#502), and draws
-    /// when the screen changed (held while synchronized output lasts).
+    /// when the screen changed (held while synchronized output lasts, and at most every <see cref="MinFrame"/> unless typed in, #687).
     /// </summary>
     internal void Tick(PlayBudget? budget = null)
     {
@@ -196,7 +208,16 @@ public sealed class TerminalCanvas : Control
             if (DateTime.UtcNow - _syncSince < SyncLimit) return;
         }
         else _syncSince = null;
-        if (!changed && emulator.Version == _drawnVersion) return;
+        if (!changed && !_drawPending && emulator.Version == _drawnVersion) return;
+        var now = Clock();
+        if (!_model.Typing && now - _invalidatedAt < MinFrame.TotalMilliseconds)
+        {
+            _drawPending = true;
+            return;
+        }
+        _drawPending = false;
+        _invalidatedAt = now;
+        Invalidations++;
         if (_preview) InvalidateMeasure();
         InvalidateVisual();
     }
