@@ -577,7 +577,7 @@ public sealed class TerminalViewModel : Observable, IDisposable
     /// <summary>Screenshots only (--fake-paste-notice): shows <paramref name="text"/> as a paste notice.</summary>
     internal void ShowSampleNotice(string text) => ShowNotice(text);
 
-    private void ShowNotice(string? text)
+    internal void ShowNotice(string? text)
     {
         _noticeSince = _now();
         if (PasteNotice == text) return;

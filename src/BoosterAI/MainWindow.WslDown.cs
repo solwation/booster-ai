@@ -18,8 +18,8 @@ public partial class MainWindow
     private async void OnWslDownCopy(object? sender, RoutedEventArgs e)
     {
         if (_vm.WslDown.Diagnostics is not { Length: > 0 } text || Clipboard is not { } clipboard) return;
-        await clipboard.SetTextAsync(text);
-        _vm.ShowStatus(Loc.Get("wslDown.copied"));
+        if (await ClipboardPaste.TryAsync(() => clipboard.SetTextAsync(text), m => _vm.ShowError(ErrorKind.Link, m, () => OnWslDownCopy(sender, e))))
+            _vm.ShowStatus(Loc.Get("wslDown.copied"));
     }
 
     private void OnWslDownDetails(object? sender, RoutedEventArgs e) => _vm.WslDown.ShowDiagnostics = !_vm.WslDown.ShowDiagnostics;

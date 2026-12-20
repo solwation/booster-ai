@@ -504,7 +504,7 @@ public sealed class TerminalCanvas : Control
     private async Task CopyAsync()
     {
         if (SelectedText() is { Length: > 0 } text && TopLevel.GetTopLevel(this)?.Clipboard is { } clipboard)
-            await clipboard.SetTextAsync(text);
+            await ClipboardPaste.TryAsync(() => clipboard.SetTextAsync(text), m => _model?.ShowNotice(m));
     }
 
     /// <summary>
@@ -512,6 +512,11 @@ public sealed class TerminalCanvas : Control
     /// <see cref="TerminalViewModel.PasteImage"/>): its paste key, or the path of a saved PNG.
     /// </summary>
     private async Task PasteAsync()
+    {
+        await ClipboardPaste.TryAsync(PasteCoreAsync, m => _model?.ShowNotice(m));
+    }
+
+    private async Task PasteCoreAsync()
     {
         if (_model is not { } model || TopLevel.GetTopLevel(this)?.Clipboard is not { } clipboard) return;
         var text = await Avalonia.Input.Platform.ClipboardExtensions.TryGetTextAsync(clipboard);

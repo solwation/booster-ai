@@ -206,6 +206,7 @@
   "status.saveFailed": "Kunde inte spara: {0}",
   "status.wslHomeMissing": "Hittar inte WSL-hemkatalogen än; försök igen om en stund.",
   "status.dirMissing": "Katalogen finns inte: {0}",
+  "clipboard.failed": "Kunde inte använda urklipp: {0}",
   "status.openFailed": "Kunde inte öppna katalogen: {0}",
   "status.installRunning": "Installationen körs i en ny flik för {0}.",
   "status.pickerFailed": "Kunde inte öppna mappväljaren: {0}",
