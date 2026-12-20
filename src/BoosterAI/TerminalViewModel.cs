@@ -834,6 +834,7 @@ public sealed class TerminalViewModel : Observable, IDisposable
         _shellSession?.Dispose();
         _shellSession = null;
         // Not disposed: a "size release" that could not be written yet stays with the mirror's retry timer, which stops by itself.
+        _mirror?.CloseReader();
         _mirror?.Flush();
         _disposed = true;
     }

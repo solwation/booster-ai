@@ -51,7 +51,7 @@ public readonly record struct MirrorRead(int Count, MirrorPosition Next, bool Ga
 /// returned; one that opens late calls <see cref="RequestRedraw"/> and starts at <see cref="RedrawStart"/>. Keys, sizes and redraws
 /// are queued in memory and written whenever tabN.term is free (bs_pty deletes it when it takes it): every send tries at once, and
 /// while something waits a timer retries every <see cref="RetryInterval"/>; what could not be written for <see cref="GiveUp"/> is
-/// dropped rather than typed late (a tab whose bs_pty stopped). Thread-safe; dispose it to stop the timer.
+/// dropped rather than typed late (a tab whose bs_pty stopped). Thread-safe; dispose it to release the screen reader and stop the timer.
 /// </summary>
 public sealed class TabMirror(string directory, string id) : IDisposable
 {
@@ -80,7 +80,7 @@ public sealed class TabMirror(string directory, string id) : IDisposable
     private readonly List<(string? Line, List<byte>? Keys, bool Size)> _pending = [];
     private long _waitingSince;
     private Timer? _retry;
-    private bool _disposed;
+    private volatile bool _disposed;
     private string? _inputStream;
 
     public string Id { get; } = id;
@@ -131,44 +131,106 @@ public sealed class TabMirror(string directory, string id) : IDisposable
         return Read(from, ref into, Math.Min(max, buffer.Length));
     }
 
+    // Only the polling reader holds a stream. Standalone header/end probes (including the input guard)
+    // still open by name and need no persistent handle. Serialize seeks without blocking control writes.
+    private readonly object _readGate = new();
+    private FileStream? _reader;
+    // Fetching FileStream.SafeFileHandle synchronizes the OS position. Do it only when opening.
+    private Microsoft.Win32.SafeHandles.SafeFileHandle? _handle;
+    private byte[]? _identity;
+    private MirrorHeader? _lastRead;
+    internal int ScreenOpens { get; private set; }
+
+    internal void CloseReader()
+    {
+        lock (_readGate)
+        {
+            _reader?.Dispose();
+            _reader = null;
+            _handle = null;
+            _identity = null;
+            _lastRead = null;
+            _idle = null;
+        }
+    }
+
+    private FileStream Reader()
+    {
+        Span<byte> buffer = stackalloc byte[OperatingSystem.IsWindows() ? 4096 : 256];
+        if (_reader is not null)
+        {
+            if (_identity is { Length: > 0 } && MirrorFileIdentity.Read(_handle!, _screen, buffer).SequenceEqual(_identity))
+                return _reader;
+            CloseReader();
+        }
+        _reader = Open();
+        ScreenOpens++;
+        _handle = _reader.SafeFileHandle;
+        _identity = MirrorFileIdentity.Read(_handle, null, buffer).ToArray();
+        return _reader;
+    }
+
     // Reads into data, or into a new array of just the size read when data is null.
     private MirrorRead? Read(MirrorPosition? from, ref byte[]? data, int max)
     {
-        try
+        lock (_readGate)
         {
-            // An idle poll (#505): the file is as the previous empty read left it, so no open and no header parse. Only trusted when the
-            // file had been quiet for a while before that read, so a header field rewritten in place within a coarse timestamp is not missed.
-            if (from is { } here && _idle is { } idle && here == idle.Next)
+            if (_disposed) return null;
+            try
             {
-                var info = new FileInfo(_screen);
-                if (info.Length == idle.Length && info.LastWriteTimeUtc == idle.Written)
-                {
-                    data ??= [];
-                    return new MirrorRead(0, here, false, idle.Header);
-                }
+                var result = ReadLocked(from, ref data, max);
+                if (result is null) CloseReader();
+                return result;
             }
-            using var file = Open();
-            if (Header(file) is not { } first) return null;
-            var end = first.Base + Math.Max(0, file.Length - MirrorHeader.Length);
-            long start;
-            var gap = false;
-            if (from is not { } at) start = first.Base;
-            else if (at.Stream != first.Stream || at.Offset < first.Base) (start, gap) = (first.Base, true);
-            else start = Math.Min(at.Offset, end);
-            var count = (int)Math.Min(Math.Max(0, max), end - start);
-            data ??= new byte[count];
-            file.Position = MirrorHeader.Length + start - first.Base;
-            var n = 0;
-            while (n < count && file.Read(data, n, count - n) is var got && got > 0) n += got;
-            // The header again (a seqlock): bs_pty changes stream or base only when it starts the file anew or cuts it back, and then
-            // the bytes just read may belong to the new content.
-            if (Header(file) is not { } second || second.Stream != first.Stream || second.Base != first.Base) return null;
-            var next = new MirrorPosition(first.Stream, start + n);
-            if (n == 0 && !gap && from is not null) RememberIdle(next, second);
-            else _idle = null;
-            return new MirrorRead(n, next, gap, second);
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                CloseReader();
+                return null;
+            }
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
+    }
+
+    private MirrorRead? ReadLocked(MirrorPosition? from, ref byte[]? data, int max)
+    {
+        var file = Reader();
+        // An idle poll (#505): the file is as the previous empty read left it, so no open and no header parse. Only trusted when the
+        // file had been quiet for a while before that read, so a header field rewritten in place within a coarse timestamp is not missed.
+        if (from is { } here && _idle is { } idle && here == idle.Next)
+        {
+            var info = new FileInfo(_screen);
+            if (info.Length == idle.Length && info.LastWriteTimeUtc == idle.Written)
+            {
+                data ??= [];
+                return new MirrorRead(0, here, false, idle.Header);
+            }
+        }
+        if (Header(file) is not { } first) return null;
+        if (_lastRead is { } last && (last.Stream != first.Stream || last.Base != first.Base))
+        {
+            CloseReader();
+            file = Reader();
+            if (Header(file) is not { } fresh) return null;
+            first = fresh;
+        }
+        var end = first.Base + Math.Max(0, file.Length - MirrorHeader.Length);
+        long start;
+        var gap = false;
+        if (from is not { } at) start = first.Base;
+        else if (at.Stream != first.Stream || at.Offset < first.Base) (start, gap) = (first.Base, true);
+        else start = Math.Min(at.Offset, end);
+        var count = (int)Math.Min(Math.Max(0, max), end - start);
+        data ??= new byte[count];
+        file.Position = MirrorHeader.Length + start - first.Base;
+        var n = 0;
+        while (n < count && file.Read(data, n, count - n) is var got && got > 0) n += got;
+        // The header again (a seqlock): bs_pty changes stream or base only when it starts the file anew or cuts it back, and then
+        // the bytes just read may belong to the new content.
+        if (Header(file) is not { } second || second.Stream != first.Stream || second.Base != first.Base) return null;
+        _lastRead = second;
+        var next = new MirrorPosition(first.Stream, start + n);
+        if (n == 0 && !gap && from is not null) RememberIdle(next, second);
+        else _idle = null;
+        return new MirrorRead(n, next, gap, second);
     }
 
     private sealed record IdleRead(MirrorPosition Next, long Length, DateTime Written, MirrorHeader Header);
@@ -228,6 +290,7 @@ public sealed class TabMirror(string directory, string id) : IDisposable
             _retry?.Dispose();
             _retry = null;
         }
+        CloseReader();
     }
 
     /// <summary>
@@ -289,6 +352,7 @@ public sealed class TabMirror(string directory, string id) : IDisposable
             _retry?.Dispose();
             _retry = null;
         }
+        CloseReader();
     }
 
     private void Queue(string line, bool size)
