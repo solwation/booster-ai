@@ -138,7 +138,9 @@ public sealed class TerminalEmulator
     private enum State { Ground, Escape, EscapeIntermediate, Csi, Osc, OscEscape, String, StringEscape }
 
     private readonly int _scrollbackLimit;
-    private readonly List<TermRow> _scrollback = [];
+    // A ring (#686): a full scrollback overwrites its oldest line in place instead of shifting the list. The array grows to the limit.
+    private TermRow?[] _ring = [];
+    private int _head, _count;
     // Lines a full scrollback dropped, by their length in steps of LengthStep cells (the lengths scrollback lines are made in,
     // up to the terminal's width; emptied when the width changes).
     private const int LengthStep = 8, DroppedPerLength = 8;
@@ -206,13 +208,13 @@ public sealed class TerminalEmulator
     public string Title { get; private set; } = "";
     /// <summary>Counts every change, so a view knows when to draw again.</summary>
     public long Version { get; private set; }
-    public int ScrollbackCount => _scrollback.Count;
+    public int ScrollbackCount => _count;
 
     /// <summary>
     /// A line: 0 to Rows-1 is the screen, negative numbers go back into the scrollback (-1 is the line just above the screen).
     /// After a width change a line may have fewer or more cells than <see cref="Cols"/> (<see cref="TermRow"/>).
     /// </summary>
-    public TermRow Line(int index) => index >= 0 ? _screen.Rows[index] : _scrollback[_scrollback.Count + index];
+    public TermRow Line(int index) => index >= 0 ? _screen.Rows[index] : _ring[(_head + _count + index) % _ring.Length]!;
 
     /// <summary>The screen as text, one line per row with trailing blanks removed (tests and debugging).</summary>
     public string ScreenText() => string.Join("\n", Enumerable.Range(0, Rows).Select(i => _screen.Rows[i].Text()));
@@ -246,7 +248,7 @@ public sealed class TerminalEmulator
     /// <summary>Everything back to a new terminal of the same size, scrollback included (a new stream, or a gap in the mirror).</summary>
     public void Reset()
     {
-        _scrollback.Clear();
+        ClearScrollback();
         _main = new Buffer(Cols, Rows);
         _alt = new Buffer(Cols, Rows);
         _screen = _main;
@@ -309,7 +311,7 @@ public sealed class TerminalEmulator
         {
             foreach (var row in _main.Rows) CutRow(row, cols, Cols);
             foreach (var row in _alt.Rows) CutRow(row, cols, Cols);
-            foreach (var row in _scrollback) CutRow(row, cols, Cols);
+            for (var i = -_count; i < 0; i++) CutRow(Line(i), cols, Cols);
             Array.Clear(_dropped);
         }
         Cols = cols;
@@ -377,16 +379,28 @@ public sealed class TerminalEmulator
         Array.Fill(kept.Cells, TermCell.Blank(TermColor.Default), length, kept.Cells.Length - length);
         kept.Wrapped = row.Wrapped;
         kept.WideWrapPadding = row.WideWrapPadding;
-        _scrollback.Add(kept);
-        if (_scrollback.Count <= _scrollbackLimit) return;
-        var oldest = _scrollback[0];
-        _scrollback.RemoveRange(0, _scrollback.Count - _scrollbackLimit);
+        if (_count < _scrollbackLimit)
+        {
+            if (_count == _ring.Length) Array.Resize(ref _ring, Math.Min(_scrollbackLimit, Math.Max(16, _ring.Length * 2)));
+            _ring[(_head + _count) % _ring.Length] = kept;
+            _count++;
+            return;
+        }
+        var oldest = _ring[_head]!;
+        _ring[_head] = kept;
+        _head = (_head + 1) % _ring.Length;
         // Kept for the next line of its length; a few per length are enough, since each new line drops one.
         size = (oldest.Cells.Length + LengthStep - 1) / LengthStep;
         if (oldest.Cells.Length != Math.Min(size * LengthStep, Cols)) return;
         if (size >= _dropped.Length) Array.Resize(ref _dropped, size + 1);
         var same = _dropped[size] ??= [];
         if (same.Count < DroppedPerLength) same.Add(oldest);
+    }
+
+    private void ClearScrollback()
+    {
+        Array.Clear(_ring);
+        _head = _count = 0;
     }
 
     // ---- The parser (after DEC's VT500 state machine, simplified) ----
@@ -859,7 +873,7 @@ public sealed class TerminalEmulator
                 for (var i = 0; i < Rows; i++) _screen.Rows[i] = BlankRow(_screen.Rows[i]);
                 break;
             case 3:
-                _scrollback.Clear();
+                ClearScrollback();
                 break;
         }
     }
