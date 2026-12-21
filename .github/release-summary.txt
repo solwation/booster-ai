@@ -1,31 +1,40 @@
-version: 0.122.0
-previous: v0.121.0
-sv: Höj röstvolymen separat och se vad som ändrats i en bred AI-sammanfattning ovanför arbetsytan.
-en: Adjust voice volume separately and see what changed in a wide AI summary above your workspace.
-feature: 712
-title.sv: Egen volym för uppläsning
-title.en: Separate voice volume
-howto.sv: Öppna Inställningar → AI-assistans och dra Röstvolym till 150 %. Klicka på Provlyssna för att höra nivån. 100 % ger den ursprungliga volymen. Den inbyggda rösten kan förstärkas upp till 200 % utan att ljudeffekterna ändras.
-howto.en: Open Settings → AI assistance, set Voice volume to 150% and click Preview voice. 100% is the original level. Boost the built-in voice up to 200% without changing sound effects.
-image.sv: releases/0.122.0/voice-volume-sv.png
-image.en: releases/0.122.0/voice-volume-en.png
+version: 0.123.0
+previous: v0.122.0
+sv: Visa Statistik i en ruta, läs en utfällbar AI-sammanfattning med projektnamn och välj uppläsningsröst.
+en: Open a Statistics pane, read expandable AI summaries with project names and choose a voice for both languages.
+feature: 715
+title.sv: Statistik i en egen terminalruta
+title.en: Statistics in a terminal pane
+howto.sv: Välj layouten 2×2 och öppna fliklistan i en ledig ruta. Välj Statistik under Tom ruta. Se hur många flikar som väntar på svar, följ CPU, minne och GPU och jämför dagens uppmätta tokens per modell. Streck betyder att mätvärde saknas.
+howto.en: Choose the 2×2 layout and open the tab picker in a spare pane. Choose Statistics below Empty pane. See how many tabs need a reply, follow CPU, memory and GPU and compare today’s measured tokens by model. A dash means no reading.
+image.sv: releases/0.123.0/statistics-sv.png
+image.en: releases/0.123.0/statistics-en.png
+docs: DETAILS.md#statistics-pane
+topic: pane-content
+feature: 716
+title.sv: AI-sammanfattningen tar över statusraden
+title.en: AI summaries share the status line
+howto.sv: Håll pekaren över raden högst upp för att läsa hela sammanfattningen. Vid en fråga fälls den ut automatiskt över arbetsytan. Terminalen behåller sin storlek. Stäng med × och öppna igen med stjärnknappen.
+howto.en: Hover over the top status line to read the entire summary. Questions expand it automatically over the page. The terminal keeps its size. Close with × and reopen with the sparkle button.
+image.sv: releases/0.123.0/summary-sv.png
+image.en: releases/0.123.0/summary-en.png
+docs: DETAILS.md#ai-monitoring
+topic: ai-assistance
+feature: 717
+title.sv: Projektnamn i sammanfattning och uppläsning
+title.en: Project names in summaries and speech
+howto.sv: Slå på AI-övervakning under Inställningar → AI-assistans. Nu ser och hör du vilket projekt som ändrats. Underflikens namn hjälper dig att skilja arbeten inom samma projekt åt.
+howto.en: Turn on AI monitoring in Settings → AI assistance to see and hear which project has changed. Subtab names help you tell work in the same project apart.
+image.sv: releases/0.123.0/names-sv.png
+image.en: releases/0.123.0/names-en.png
+docs: DETAILS.md#ai-monitoring
+topic: ai-assistance
+feature: 718
+title.sv: Samma röstval på svenska och engelska
+title.en: One voice preference for Swedish and English
+howto.sv: Välj Manlig eller Kvinnlig under Inställningar → AI-assistans → Röst. Ladda ner de inbyggda rösterna för båda språken och klicka på Provlyssna. Standard behåller tidigare röster.
+howto.en: In Settings → AI assistance, choose Male or Female under Voice. Download the built-in voices for both languages and click Preview voice. Default keeps your previous voices.
+image.sv: releases/0.123.0/voices-sv.png
+image.en: releases/0.123.0/voices-en.png
 docs: DETAILS.md#read-messages-aloud-experimental
-topic: ai-assistance
-feature: 713
-title.sv: AI-sammanfattningen beskriver vad som ändrats
-title.en: AI summaries highlight changes
-howto.sv: Slå på AI-övervakning under Inställningar → AI-assistans. Efter första överblicken jämför assistenten med förra sammanfattningen och flikarnas tidigare läge. Den ska hoppa över oförändrad inaktivitet och fortsätta flagga frågor och problem som behöver din uppmärksamhet.
-howto.en: Turn on AI monitoring in Settings → AI assistance. After the first overview, the assistant compares the current tabs with their previous states and its last summary. It is asked to skip unchanged inactivity and keep flagging questions and problems that still need you.
-image.sv: releases/0.122.0/monitor-sv.png
-image.en: releases/0.122.0/monitor-en.png
-docs: DETAILS.md#ai-monitoring
-topic: ai-assistance
-feature: 714
-title.sv: Egen plats för AI-sammanfattningen
-title.en: A dedicated space for the AI summary
-howto.sv: Sammanfattningen visas under flikarnas status högst upp i fönstret. Rulla i rutan för att läsa längre text. Stäng med × för att få tillbaka hela arbetsytan. Klicka på stjärnknappen för att visa sammanfattningen igen.
-howto.en: The summary opens below the tab status at the top of the window. Scroll inside the panel to read longer updates. Close it with × to get the full workspace back. Click the sparkle button to bring it back.
-image.sv: releases/0.122.0/terminal-summary-sv.png
-image.en: releases/0.122.0/terminal-summary-en.png
-docs: DETAILS.md#ai-monitoring
 topic: ai-assistance

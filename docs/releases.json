@@ -1,6 +1,93 @@
 {
   "releases": [
     {
+      "version": "0.123.0",
+      "date": "2026-12-21",
+      "previous": "0.122.0",
+      "summary": {
+        "sv": "Visa Statistik i en ruta, läs en utfällbar AI-sammanfattning med projektnamn och välj uppläsningsröst.",
+        "en": "Open a Statistics pane, read expandable AI summaries with project names and choose a voice for both languages."
+      },
+      "features": [
+        {
+          "issue": 715,
+          "title": {
+            "sv": "Statistik i en egen terminalruta",
+            "en": "Statistics in a terminal pane"
+          },
+          "howto": {
+            "sv": "Välj layouten 2×2 och öppna fliklistan i en ledig ruta. Välj Statistik under Tom ruta. Se hur många flikar som väntar på svar, följ CPU, minne och GPU och jämför dagens uppmätta tokens per modell. Streck betyder att mätvärde saknas.",
+            "en": "Choose the 2×2 layout and open the tab picker in a spare pane. Choose Statistics below Empty pane. See how many tabs need a reply, follow CPU, memory and GPU and compare today’s measured tokens by model. A dash means no reading."
+          },
+          "docs": "DETAILS.md#statistics-pane",
+          "topic": "pane-content",
+          "image": {
+            "sv": "releases/0.123.0/statistics-sv.png",
+            "en": "releases/0.123.0/statistics-en.png"
+          }
+        },
+        {
+          "issue": 716,
+          "title": {
+            "sv": "AI-sammanfattningen tar över statusraden",
+            "en": "AI summaries share the status line"
+          },
+          "howto": {
+            "sv": "Håll pekaren över raden högst upp för att läsa hela sammanfattningen. Vid en fråga fälls den ut automatiskt över arbetsytan. Terminalen behåller sin storlek. Stäng med × och öppna igen med stjärnknappen.",
+            "en": "Hover over the top status line to read the entire summary. Questions expand it automatically over the page. The terminal keeps its size. Close with × and reopen with the sparkle button."
+          },
+          "docs": "DETAILS.md#ai-monitoring",
+          "topic": "ai-assistance",
+          "image": {
+            "sv": "releases/0.123.0/summary-sv.png",
+            "en": "releases/0.123.0/summary-en.png"
+          }
+        },
+        {
+          "issue": 717,
+          "title": {
+            "sv": "Projektnamn i sammanfattning och uppläsning",
+            "en": "Project names in summaries and speech"
+          },
+          "howto": {
+            "sv": "Slå på AI-övervakning under Inställningar → AI-assistans. Nu ser och hör du vilket projekt som ändrats. Underflikens namn hjälper dig att skilja arbeten inom samma projekt åt.",
+            "en": "Turn on AI monitoring in Settings → AI assistance to see and hear which project has changed. Subtab names help you tell work in the same project apart."
+          },
+          "docs": "DETAILS.md#ai-monitoring",
+          "topic": "ai-assistance",
+          "image": {
+            "sv": "releases/0.123.0/names-sv.png",
+            "en": "releases/0.123.0/names-en.png"
+          }
+        },
+        {
+          "issue": 718,
+          "title": {
+            "sv": "Samma röstval på svenska och engelska",
+            "en": "One voice preference for Swedish and English"
+          },
+          "howto": {
+            "sv": "Välj Manlig eller Kvinnlig under Inställningar → AI-assistans → Röst. Ladda ner de inbyggda rösterna för båda språken och klicka på Provlyssna. Standard behåller tidigare röster.",
+            "en": "In Settings → AI assistance, choose Male or Female under Voice. Download the built-in voices for both languages and click Preview voice. Default keeps your previous voices."
+          },
+          "docs": "DETAILS.md#read-messages-aloud-experimental",
+          "topic": "ai-assistance",
+          "image": {
+            "sv": "releases/0.123.0/voices-sv.png",
+            "en": "releases/0.123.0/voices-en.png"
+          }
+        }
+      ],
+      "changes": [
+        "Exercise a non-default voice choice in cross-instance settings tests (#718)",
+        "Define the summary shadow alongside the shared theme resources (#716)",
+        "Choose male or female voices across Swedish and English read-aloud (#718)",
+        "Use project names in AI summaries, speech and flag reasons (#717)",
+        "Unfold AI summaries from the shared status strip without resizing terminals (#716)",
+        "Show account quotas, model usage and live resource graphs in a terminal pane (#715)"
+      ]
+    },
+    {
       "version": "0.122.0",
       "date": "2026-12-21",
       "previous": "0.121.0",
