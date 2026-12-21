@@ -7,6 +7,40 @@ namespace BoosterAI.Tests;
 
 public sealed class AssistantSpeechTests
 {
+    [Fact]
+    public void VolumeScalesQuietSpeechAndLimitsPeaksWithoutWrapping()
+    {
+        short[] original = [short.MinValue, -22000, -1000, 0, 1000, 22000, short.MaxValue];
+        short[] At(int percent)
+        {
+            var samples = original.ToArray();
+            AssistantSpeech.ApplyVolume(System.Runtime.InteropServices.MemoryMarshal.AsBytes(samples.AsSpan()), percent);
+            return samples;
+        }
+        Assert.Equal(original, At(100));
+        Assert.All(At(-1), sample => Assert.Equal(0, sample));
+        Assert.Equal((short)-500, At(50)[2]);
+        var loud = At(200);
+        Assert.Equal(loud, At(int.MaxValue));
+        Assert.Equal(new short[] { -2000, 0, 2000 }, loud[2..5]);
+        Assert.InRange(loud[5], (short)22001, (short)32766);
+        Assert.Equal(-loud[5], loud[1]);
+        Assert.Equal(short.MinValue, loud[0]);
+        Assert.Equal(short.MaxValue, loud[^1]);
+    }
+
+    [Fact]
+    public void WindowsWaveKeepsTheVoiceRateAndExtractsOnlyCompleteMonoSamples()
+    {
+        var wave = Convert.FromHexString("524946462A00000057415645666D74201200000001000100803E0000007D0000020010000000646174610400000001020304");
+        Assert.True(AssistantSpeech.TryReadWave(wave, out var pcm, out var rate));
+        Assert.Equal(16000, rate);
+        Assert.Equal(new byte[] { 1, 2, 3, 4 }, pcm);
+        Assert.False(AssistantSpeech.TryReadWave(wave[..^1], out _, out _));
+        wave[22] = 2;
+        Assert.False(AssistantSpeech.TryReadWave(wave, out _, out _));
+    }
+
     [Theory]
     // Swedish and English sentences, whatever the fallback.
     [InlineData("Allt går bra. Fliken Atlas väntar på ditt svar.", "en", "sv")]
@@ -76,9 +110,9 @@ public sealed class AssistantSpeechTests
     [Fact]
     public async Task UnsupportedLanguagesAndCancelledRequestsNeverStartPlayback()
     {
-        Assert.Equal(SpeechResult.MissingVoice, await AssistantSpeech.SpeakAsync("Hello", "", CancellationToken.None));
+        Assert.Equal(SpeechResult.MissingVoice, await AssistantSpeech.SpeakAsync("Hello", "", 100, CancellationToken.None));
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
-            AssistantSpeech.SpeakAsync("Hello", "en", new CancellationToken(canceled: true)));
+            AssistantSpeech.SpeakAsync("Hello", "en", 100, new CancellationToken(canceled: true)));
     }
 
     [Fact]

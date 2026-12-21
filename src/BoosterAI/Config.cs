@@ -118,6 +118,8 @@ public sealed class AppConfig
     /// <summary>A new AI monitoring summary shows as a notice by itself (#678); off, only the summary button shows it. The key is the former summary line's.</summary>
     public bool AssistantMonitorLine { get; set; } = true;
     public bool AssistantReadAloud { get; set; }
+    /// <summary>Read-aloud volume in percent, independent of sound effects. 100 preserves the original audio.</summary>
+    public int AssistantSpeechVolume { get; set; } = 100;
     /// <summary>The voice language of read-aloud (#700): "auto" (default, #704) follows each message's own language, or "sv"/"en".</summary>
     public string AssistantSpeechLanguage { get; set; } = AutoSpeechLanguage;
     /// <summary>The user changed the speech language in Settings. Written since #704, when auto became the default: a config without
@@ -434,6 +436,7 @@ public static class ConfigStore
             cfg.CloseButton = CloseButtonPolicy.Migrate(tray.ValueKind == JsonValueKind.True, CloseButtonPolicy.TrayPlatform);
         cfg.CloseButton = CloseButtonPolicy.Normalize(cfg.CloseButton);
         cfg.VoiceSpeechModel = VoiceSpeechModels.NormalizeChoice(cfg.VoiceSpeechModel);
+        cfg.AssistantSpeechVolume = AssistantSpeech.ClampVolume(cfg.AssistantSpeechVolume);
         cfg.AssistantSpeechSource = EmbeddedSpeechVoices.NormalizeSource(cfg.AssistantSpeechSource);
         // Auto is the default for configs from before it existed too (#704): the language setting was a day old and experimental.
         if (cfg.AssistantSpeechLanguage is not (AppConfig.AutoSpeechLanguage or "sv" or "en")
@@ -555,6 +558,7 @@ public static class ConfigMerge
         S(c => c.AssistantVoice, (c, v) => c.AssistantVoice = v),
         S(c => c.AssistantMonitor, (c, v) => c.AssistantMonitor = v),
         S(c => c.AssistantMonitorLine, (c, v) => c.AssistantMonitorLine = v),
+        S(c => c.AssistantSpeechVolume, (c, v) => c.AssistantSpeechVolume = v),
         S(c => c.AssistantReadAloud, (c, v) => c.AssistantReadAloud = v),
         S(c => c.AssistantSpeechLanguage, (c, v) => c.AssistantSpeechLanguage = v),
         S(c => c.AssistantSpeechLanguageChosen, (c, v) => c.AssistantSpeechLanguageChosen = v),

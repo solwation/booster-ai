@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
@@ -11,7 +12,32 @@ internal enum SpeechResult { Spoken, MissingVoice, Failed, NotPrepared }
 /// <summary>Local speech only. Never pass the assistant text on a command line, log it or save it to disk.</summary>
 internal static class AssistantSpeech
 {
-    internal static Task<SpeechResult> SpeakAsync(string text, string language, CancellationToken cancellation) =>
+    internal const int MaxVolume = 200;
+    internal static int ClampVolume(int volume) => Math.Clamp(volume, 0, MaxVolume);
+
+    /// <summary>Scale a voice's own 16-bit PCM buffer in place. Above 80% of full scale, ease boosted peaks
+    /// towards the limit instead of hard clipping. Never attenuate the original when boosting.</summary>
+    internal static void ApplyVolume(Span<byte> pcm, int volume)
+    {
+        volume = ClampVolume(volume);
+        if (volume == 100) return;
+        const double knee = 0.8 * short.MaxValue;
+        const double headroom = short.MaxValue - knee;
+        for (; pcm.Length >= 2; pcm = pcm[2..])
+        {
+            int sample = BinaryPrimitives.ReadInt16LittleEndian(pcm);
+            double scaled = sample * volume / 100.0;
+            if (volume > 100 && Math.Abs(scaled) > knee)
+            {
+                var excess = Math.Abs(scaled) - knee;
+                var limited = knee + headroom * excess / (headroom + excess);
+                scaled = Math.CopySign(Math.Max(Math.Abs(sample), limited), sample);
+            }
+            BinaryPrimitives.WriteInt16LittleEndian(pcm, (short)Math.Round(scaled));
+        }
+    }
+
+    internal static Task<SpeechResult> SpeakAsync(string text, string language, int volume, CancellationToken cancellation) =>
         Task.Run(async () =>
         {
             if (language is not ("sv" or "en")) return SpeechResult.MissingVoice;
@@ -20,7 +46,7 @@ internal static class AssistantSpeech
             timeout.CancelAfter(TimeSpan.FromMinutes(2));
             try
             {
-                return await SpeakCore(text, language, timeout.Token);
+                return await SpeakCore(text, language, volume, timeout.Token);
             }
             catch (Exception)
             {
@@ -29,7 +55,7 @@ internal static class AssistantSpeech
             }
         }, cancellation);
 
-    private static async Task<SpeechResult> SpeakCore(string text, string language, CancellationToken token)
+    private static async Task<SpeechResult> SpeakCore(string text, string language, int volume, CancellationToken token)
     {
         if (OperatingSystem.IsWindows())
         {
@@ -38,11 +64,13 @@ internal static class AssistantSpeech
             var script = WindowsScript.Replace("LANGUAGE", language);
             var args = new[] { "-NoProfile", "-NonInteractive", "-EncodedCommand", Convert.ToBase64String(Encoding.Unicode.GetBytes(script)) };
             var result = await Run(Prerequisites.Hidden(shell, args), Encoding.UTF8.GetBytes(text), token);
-            return result.Code switch { 0 => SpeechResult.Spoken, 3 => SpeechResult.MissingVoice, _ => SpeechResult.Failed };
+            if (result.Code == 3) return SpeechResult.MissingVoice;
+            if (result.Code != 0 || !TryReadWave(result.Output, out var pcm, out var rate)) return SpeechResult.Failed;
+            return await Play(pcm, rate, volume, token);
         }
 
         // Both say and Piper interpret double brackets as embedded speech commands or phonemes.
-        var input = Encoding.UTF8.GetBytes(text.Replace('[', ' ').Replace(']', ' '));
+        text = text.Replace('[', ' ').Replace(']', ' ');
         if (OperatingSystem.IsMacOS())
         {
             const string say = "/usr/bin/say";
@@ -50,27 +78,59 @@ internal static class AssistantSpeech
             if (list.Code != 0) return SpeechResult.Failed;
             var voice = MacVoice(Encoding.UTF8.GetString(list.Output), language);
             if (voice is null) return SpeechResult.MissingVoice;
-            var spoken = await Run(Prerequisites.Hidden(say, ["-v", voice]), input, token);
+            if (volume < 100) text = FormattableString.Invariant($"[[volm {volume / 100.0:0.00}]]") + text;
+            var spoken = await Run(Prerequisites.Hidden(say, ["-v", voice]), Encoding.UTF8.GetBytes(text), token);
             return spoken.Code == 0 ? SpeechResult.Spoken : SpeechResult.Failed;
         }
 
         var piper = Launcher.WhichOnPath("piper");
-        var pulse = Launcher.WhichOnPath("paplay");
-        var player = pulse ?? Launcher.WhichOnPath("aplay");
-        if (piper is null || player is null) return SpeechResult.MissingVoice;
+        if (piper is null) return SpeechResult.MissingVoice;
         var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolderOption.DoNotVerify);
         var model = PiperVoice(language, [Path.Combine(local, "piper-voices"), "/usr/share/piper-voices"]);
         if (model is null) return SpeechResult.MissingVoice;
-        var (path, rate) = model.Value;
+        var (path, sampleRate) = model.Value;
+        if (EmbeddedSpeechPlayer.LinuxPlayer(sampleRate, Launcher.WhichOnPath) is null) return SpeechResult.MissingVoice;
         var synth = Prerequisites.Hidden(piper, ["-m", path, "--output-raw"]);
         synth.Environment["PYTHONUTF8"] = "1";
-        var pcm = await Run(synth, input, token);
-        if (pcm.Code != 0 || pcm.Output.Length == 0) return SpeechResult.Failed;
-        var play = Prerequisites.Hidden(player, pulse is not null
-            ? ["--raw", "--format=s16le", "--channels=1", $"--rate={rate}"]
-            : ["-t", "raw", "-f", "S16_LE", "-c", "1", "-r", rate.ToString()]);
-        var playback = await Run(play, pcm.Output, token);
-        return playback.Code == 0 ? SpeechResult.Spoken : SpeechResult.Failed;
+        var audio = await Run(synth, Encoding.UTF8.GetBytes(text), token);
+        if (audio.Code != 0) return SpeechResult.Failed;
+        return await Play(audio.Output, sampleRate, volume, token);
+    }
+
+    private static async Task<SpeechResult> Play(byte[] pcm, int rate, int volume, CancellationToken token)
+    {
+        ApplyVolume(pcm, volume);
+        return await EmbeddedSpeechPlayer.PlayAsync(pcm, rate, token) ? SpeechResult.Spoken : SpeechResult.Failed;
+    }
+
+    // OneCore and SAPI return mono PCM WAV with different sample rates and optional chunks.
+    internal static bool TryReadWave(ReadOnlySpan<byte> wav, out byte[] pcm, out int rate)
+    {
+        pcm = [];
+        rate = 0;
+        if (wav.Length < 12 || !wav.StartsWith("RIFF"u8) || !wav[8..].StartsWith("WAVE"u8)) return false;
+        for (var chunks = wav[12..]; chunks.Length >= 8;)
+        {
+            var size = BinaryPrimitives.ReadInt32LittleEndian(chunks[4..]);
+            if (size < 0 || size > chunks.Length - 8) return false;
+            var data = chunks.Slice(8, size);
+            if (chunks.StartsWith("fmt "u8))
+            {
+                if (size < 16 || BinaryPrimitives.ReadInt16LittleEndian(data) != 1
+                    || BinaryPrimitives.ReadInt16LittleEndian(data[2..]) != 1
+                    || BinaryPrimitives.ReadInt16LittleEndian(data[14..]) != 16) return false;
+                rate = BinaryPrimitives.ReadInt32LittleEndian(data[4..]);
+            }
+            if (chunks.StartsWith("data"u8))
+            {
+                if (rate is < 8000 or > 96000 || size == 0 || size % 2 != 0) return false;
+                pcm = data.ToArray();
+                return true;
+            }
+            if (size == chunks.Length - 8) break;
+            chunks = chunks[(8 + size + (size & 1))..];
+        }
+        return false;
     }
 
     // Words that are common in one of the two languages and rare as a word of the other (#704). Words both languages use, or
@@ -196,7 +256,7 @@ internal static class AssistantSpeech
             $op = $synth.SynthesizeTextToStreamAsync($text)
             $stream = $async.MakeGenericMethod([Windows.Media.SpeechSynthesis.SpeechSynthesisStream]).Invoke($null,@($op)).Result
             $wav = [System.IO.WindowsRuntimeStreamExtensions]::AsStreamForRead($stream)
-            [System.Media.SoundPlayer]::new($wav).PlaySync()
+            $wav.CopyTo([Console]::OpenStandardOutput())
         } else {
             Add-Type -AssemblyName System.Speech
             $synth = [System.Speech.Synthesis.SpeechSynthesizer]::new()
@@ -205,7 +265,11 @@ internal static class AssistantSpeech
             } | Select-Object -First 1
             if (!$voice) { exit 3 }
             $synth.SelectVoice($voice.VoiceInfo.Name)
+            $wav = [System.IO.MemoryStream]::new()
+            $synth.SetOutputToWaveStream($wav)
             $synth.Speak($text)
+            $synth.SetOutputToNull()
+            $wav.WriteTo([Console]::OpenStandardOutput())
         }
         """;
 }

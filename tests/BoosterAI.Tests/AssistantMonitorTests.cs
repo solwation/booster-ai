@@ -326,6 +326,48 @@ public sealed class AssistantMonitorTests : IDisposable
         new(new AgentStatus(AgentState.Blocked, "Väntar", at), [new TabQuestion("q" + at, "Vilken gren?", ["main"], true, at)], [], null, null);
 
     [Fact]
+    public async Task VoiceVolumeIsSavedSeparatelyAndAppliesToPreviewsAndMonitoring()
+    {
+        Assert.Equal(100, ConfigStore.Parse("{}")!.AssistantSpeechVolume);
+        Assert.Equal(200, ConfigStore.Parse("""{"AssistantSpeechVolume":999}""")!.AssistantSpeechVolume);
+        if (!PlatformSupport.Voice) return;
+        var (vm, assistant) = Setup();
+        var previous = EmbeddedSpeechServices.Speech;
+        var fake = new EmbeddedSpeechTests.FakeSpeech();
+        EmbeddedSpeechServices.Speech = fake;
+        try
+        {
+            vm.SoundVolume = 25;
+            vm.SpeechVolume = 175;
+            vm.Save();
+            var saved = ConfigStore.Load();
+            Assert.Equal((25, 175), (saved.SoundVolume, saved.AssistantSpeechVolume));
+            vm.PreviewSpeech();
+            await vm.SpeechRun;
+            Assert.Equal(175, fake.Volume);
+            vm.AssistantReadAloud = true;
+            vm.SpeechVolume = 150;
+            vm.MonitorEvent();
+            await TickAsync(vm);
+            await vm.SpeechRun;
+            Assert.Equal(150, fake.Volume);
+            Assert.Equal(2, fake.Spoken.Count);
+
+            vm.SpeechLanguage = new("en");
+            vm.SpeechVolume = 0;
+            vm.PreviewSpeech();
+            vm.MonitorEvent();
+            await TickAsync(vm, 2);
+            await vm.SpeechRun;
+            Assert.Equal(2, fake.Spoken.Count);
+            Assert.DoesNotContain("spokenSummary", assistant.Requests.Last().Instruction);
+            Assert.Equal(25, vm.SoundVolume);
+            Assert.Null(vm.SpeechError);
+        }
+        finally { EmbeddedSpeechServices.Speech = previous; }
+    }
+
+    [Fact]
     public async Task ReadAloudIsOffByDefaultAndOnlyReadsNewMessages()
     {
         var (vm, assistant) = Setup();
@@ -540,6 +582,7 @@ public sealed class AssistantMonitorTests : IDisposable
 
     [Theory]
     [InlineData("off")]
+    [InlineData("volume")]
     [InlineData("language")]
     [InlineData("monitor")]
     [InlineData("dispose")]
@@ -558,6 +601,7 @@ public sealed class AssistantMonitorTests : IDisposable
         switch (change)
         {
             case "off": vm.AssistantReadAloud = false; break;
+            case "volume": vm.SpeechVolume = 0; break;
             case "language": vm.SpeechLanguage = new("en"); break;
             case "monitor": vm.AssistantMonitor = false; break;
             case "dispose": vm.Dispose(); break;

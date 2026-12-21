@@ -68,6 +68,7 @@ public sealed partial class MainViewModel
     private void SpeechSourceTakenOver()
     {
         StopSpeech();
+        Raise(nameof(MaxSpeechVolume)); Raise(nameof(SpeechVolume));
         Raise(nameof(SpeechSourceEmbedded)); Raise(nameof(SpeechSourceSystem));
         RefreshEmbeddedSpeech();
         // A notice about the other source's missing voice no longer applies (#705).
@@ -186,8 +187,8 @@ public sealed partial class MainViewModel
     /// <summary>Reads one message with the chosen source; tests replace <see cref="Speak"/>.</summary>
     private Task<SpeechResult> SpeakWithSource(string text, string language, CancellationToken cancellation) =>
         EffectiveSpeechSource == EmbeddedSpeechVoices.Embedded
-            ? EmbeddedSpeechServices.Speech.SpeakAsync(WslDistro, text, language, cancellation)
-            : AssistantSpeech.SpeakAsync(text, language, cancellation);
+            ? EmbeddedSpeechServices.Speech.SpeakAsync(WslDistro, text, language, (int)SpeechVolume, cancellation)
+            : AssistantSpeech.SpeakAsync(text, language, (int)SpeechVolume, cancellation);
 
     internal static string SpeechErrorKey(SpeechResult result) => result switch
     {

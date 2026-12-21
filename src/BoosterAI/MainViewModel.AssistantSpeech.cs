@@ -7,6 +7,27 @@ public sealed partial class MainViewModel
     internal Task SpeechRun { get; private set; } = Task.CompletedTask;
     private CancellationTokenSource? _speechCancel;
 
+    // macOS say controls the voice itself and cannot boost it beyond its native volume.
+    public double MaxSpeechVolume => OperatingSystem.IsMacOS() && SpeechSourceSystem ? 100 : AssistantSpeech.MaxVolume;
+
+    public double SpeechVolume
+    {
+        get => Math.Clamp(_cfg.AssistantSpeechVolume, 0, MaxSpeechVolume);
+        set
+        {
+            var volume = (int)Math.Clamp(Math.Round(value), 0, MaxSpeechVolume);
+            if (volume == SpeechVolume) return;
+            _cfg.AssistantSpeechVolume = volume;
+            SpeechVolumeChanged();
+        }
+    }
+
+    private void SpeechVolumeChanged()
+    {
+        StopSpeech();
+        Raise(nameof(SpeechVolume));
+    }
+
     public bool AssistantReadAloud
     {
         get => _cfg.AssistantReadAloud;
@@ -73,6 +94,7 @@ public sealed partial class MainViewModel
     {
         if (_disposed) return;
         StopSpeech();
+        if (SpeechVolume == 0) return;
         var cancel = _speechCancel = new CancellationTokenSource();
         SpeechRun = PlayAsync();
 

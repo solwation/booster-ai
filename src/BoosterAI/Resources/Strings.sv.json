@@ -1990,6 +1990,8 @@
   "assistant.speech": "Läs upp meddelanden (experimentell)",
   "assistant.speech.hint": "AI-övervakningens nya sammanfattningar och varningar läses upp med en lokal röst. Automatiskt väljer rösten efter varje meddelandes språk (svenska eller engelska). Du kan också välja ett fast språk.",
   "assistant.speech.language": "Språk för uppläsning",
+  "assistant.speech.volume": "Röstvolym",
+  "assistant.speech.volume.tip": "100 % är röstens ursprungliga nivå. Reglaget påverkar bara uppläsning och provlyssning.",
   "assistant.speech.preview": "Provlyssna",
   "assistant.speech.sample": "Testerna är klara. En flik väntar på ditt svar.",
   "assistant.speech.missing": "Ingen lokal röst är tillgänglig för {0}. Installera en röst för språket och prova igen.",

@@ -1990,6 +1990,8 @@
   "assistant.speech": "Read messages aloud (experimental)",
   "assistant.speech.hint": "A local voice reads new AI monitoring summaries and alerts. Automatic picks the voice from each message’s language (Swedish or English). You can also choose a fixed language.",
   "assistant.speech.language": "Speech language",
+  "assistant.speech.volume": "Voice volume",
+  "assistant.speech.volume.tip": "100 % is the original voice level. Only read-aloud and voice previews are affected.",
   "assistant.speech.preview": "Preview voice",
   "assistant.speech.sample": "The tests are complete. One tab is waiting for your reply.",
   "assistant.speech.missing": "No local voice is available for {0}. Install a voice for this language and try again.",

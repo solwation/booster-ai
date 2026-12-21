@@ -13,7 +13,7 @@ internal interface IEmbeddedSpeech
     bool IsPrepared(string language);
     EmbeddedSpeechStatus GetStatus(string language);
     Task PrepareAsync(string wslDistro, string language, IProgress<VoicePreparationProgress>? progress, CancellationToken cancellation);
-    Task<SpeechResult> SpeakAsync(string wslDistro, string text, string language, CancellationToken cancellation);
+    Task<SpeechResult> SpeakAsync(string wslDistro, string text, string language, int volume, CancellationToken cancellation);
     /// <summary>Ends the synthesis worker; the next message starts a new one.</summary>
     Task StopAsync();
 }
@@ -160,7 +160,7 @@ internal sealed class EmbeddedSpeech : IEmbeddedSpeech
         finally { _preparation.Release(); }
     }
 
-    public async Task<SpeechResult> SpeakAsync(string wslDistro, string text, string language, CancellationToken cancellation)
+    public async Task<SpeechResult> SpeakAsync(string wslDistro, string text, string language, int volume, CancellationToken cancellation)
     {
         cancellation.ThrowIfCancellationRequested();
         if (EmbeddedSpeechVoices.Find(language) is null) return SpeechResult.MissingVoice;
@@ -194,6 +194,7 @@ internal sealed class EmbeddedSpeech : IEmbeddedSpeech
             _idle = new Timer(_ => _ = StopAsync(), null, IdleTimeout, Timeout.InfiniteTimeSpan);
         }
         finally { _gate.Release(); }
+        AssistantSpeech.ApplyVolume(audio.Pcm, volume);
         var played = await _play(audio.Pcm, audio.Rate, cancellation).ConfigureAwait(false);
         cancellation.ThrowIfCancellationRequested();
         return played ? SpeechResult.Spoken : SpeechResult.Failed;

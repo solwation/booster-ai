@@ -328,7 +328,7 @@ public sealed partial class MainViewModel
             Tab: new MonitorTab(i + 1, row.Parent is { } parent ? $"{parent.Name.Trim()} › {row.Name.Trim()}" : row.Name.Trim(), row.Directory,
             row.LaunchedAs?.Llm ?? row.Llm, row.LaunchedAs?.Model ?? row.Model, MonitorState(row),
             channelOn ? row.Channel : TabChannelState.Empty))).ToList();
-        var speechLanguage = AssistantReadAloud ? SpeechLanguage.Id : null;
+        var speechLanguage = AssistantReadAloud && SpeechVolume > 0 ? SpeechLanguage.Id : null;
         // Auto speaks the on-screen text with the voice of its own language, so it never asks for a translation (#704).
         var translate = speechLanguage is not (null or AppConfig.AutoSpeechLanguage) && speechLanguage != Loc.Language;
         var instruction = MonitorContext.Instruction(Loc.Language == "sv" ? "Swedish" : "English",

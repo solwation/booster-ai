@@ -112,13 +112,15 @@ public sealed class EmbeddedSpeechTests
         internal TaskCompletionSource<SpeechResult>? Gate;
         internal CancellationToken Token;
         internal int Stops;
+        internal int Volume;
         public bool IsPrepared(string language) => Prepared.Contains(language);
         public EmbeddedSpeechStatus GetStatus(string language) =>
             new(language, Prepared.Contains(language), true, Prepared.Contains(language) ? 0 : 1000, 1000);
         public Task PrepareAsync(string wslDistro, string language, IProgress<VoicePreparationProgress>? progress, CancellationToken cancellation)
         { Prepared.Add(language); return Task.CompletedTask; }
-        public Task<SpeechResult> SpeakAsync(string wslDistro, string text, string language, CancellationToken cancellation)
+        public Task<SpeechResult> SpeakAsync(string wslDistro, string text, string language, int volume, CancellationToken cancellation)
         {
+            Volume = volume;
             Spoken.Add((wslDistro, text, language));
             Token = cancellation;
             return Gate?.Task ?? Task.FromResult(Prepared.Contains(language) ? SpeechResult.Spoken : SpeechResult.NotPrepared);
@@ -214,8 +216,8 @@ public sealed class EmbeddedSpeechTests
             var speech = new EmbeddedSpeech(directory, (_, _) => { started++; throw new InvalidOperationException(); },
                 (_, _, _) => throw new InvalidOperationException());
             Assert.False(speech.IsPrepared("sv"));
-            Assert.Equal(SpeechResult.NotPrepared, await speech.SpeakAsync("", "Hej", "sv", CancellationToken.None));
-            Assert.Equal(SpeechResult.MissingVoice, await speech.SpeakAsync("", "Bonjour", "fr", CancellationToken.None));
+            Assert.Equal(SpeechResult.NotPrepared, await speech.SpeakAsync("", "Hej", "sv", 100, CancellationToken.None));
+            Assert.Equal(SpeechResult.MissingVoice, await speech.SpeakAsync("", "Bonjour", "fr", 100, CancellationToken.None));
             var status = speech.GetStatus("sv");
             Assert.False(status.IsPrepared);
             Assert.False(status.EngineReady);
@@ -289,28 +291,34 @@ public sealed class EmbeddedSpeechTests
     {
         var directory = NewDirectory();
         var pidPath = Path.Combine(directory, "pid");
+        EmbeddedSpeech? speech = null;
         try
         {
             List<(byte[], int)> played = [];
-            var speech = new EmbeddedSpeech(directory, (prepare, language) => { Assert.False(prepare); return Bash(Worker, pidPath); },
+            speech = new EmbeddedSpeech(directory, (prepare, language) => { Assert.False(prepare); return Bash(Worker, pidPath); },
                 (pcm, rate, _) => { played.Add((pcm, rate)); return Task.FromResult(true); });
             FakePrepared(speech, EmbeddedSpeechVoices.Swedish);
             const string text = "Å, Ä och Ö: fliken $(Atlas) väntar \"nu\".";
-            Assert.Equal(SpeechResult.Spoken, await speech.SpeakAsync("Ubuntu", text, "sv", CancellationToken.None));
+            Assert.Equal(SpeechResult.Spoken, await speech.SpeakAsync("Ubuntu", text, "sv", 100, CancellationToken.None));
             var pid = int.Parse(File.ReadAllText(pidPath));
-            Assert.Equal(SpeechResult.Spoken, await speech.SpeakAsync("Ubuntu", "Två", "sv", CancellationToken.None));
+            Assert.Equal(SpeechResult.Spoken, await speech.SpeakAsync("Ubuntu", "Två", "sv", 200, CancellationToken.None));
             Assert.Equal(pid, int.Parse(File.ReadAllText(pidPath)));
             Assert.True(speech.HasWorker);
             Assert.Equal(2, played.Count);
             Assert.Equal(new byte[] { 0, 0, 1, 0, 2, 0 }, played[0].Item1);
             Assert.Equal(22050, played[0].Item2);
+            Assert.Equal(new byte[] { 0, 0, 2, 0, 4, 0 }, played[1].Item1);
             var lines = File.ReadAllLines(pidPath + ".lines");
             Assert.Equal(text, JsonDocument.Parse(lines[0]).RootElement.GetProperty("text").GetString());
             await speech.StopAsync();
             Assert.False(speech.HasWorker);
             await WaitGone(pid);
         }
-        finally { Directory.Delete(directory, true); }
+        finally
+        {
+            if (speech is not null) await speech.StopAsync();
+            Directory.Delete(directory, true);
+        }
     }
 
     [LinuxFact]
@@ -325,7 +333,7 @@ public sealed class EmbeddedSpeechTests
             var speech = new EmbeddedSpeech(directory, (_, _) => Bash(stuck, pidPath), (_, _, _) => Task.FromResult(true));
             FakePrepared(speech, EmbeddedSpeechVoices.English);
             using var cancel = new CancellationTokenSource();
-            var task = speech.SpeakAsync("", "Hello", "en", cancel.Token);
+            var task = speech.SpeakAsync("", "Hello", "en", 100, cancel.Token);
             while (!File.Exists(pidPath) || new FileInfo(pidPath).Length == 0) await Task.Delay(10);
             var pid = int.Parse(File.ReadAllText(pidPath));
             await Task.Delay(100);
@@ -353,7 +361,7 @@ public sealed class EmbeddedSpeechTests
             });
             FakePrepared(speech, EmbeddedSpeechVoices.Swedish);
             using var cancel = new CancellationTokenSource();
-            var task = speech.SpeakAsync("", "Hej", "sv", cancel.Token);
+            var task = speech.SpeakAsync("", "Hej", "sv", 100, cancel.Token);
             await playing.Task;
             cancel.Cancel();
             await Assert.ThrowsAnyAsync<OperationCanceledException>(() => task);
