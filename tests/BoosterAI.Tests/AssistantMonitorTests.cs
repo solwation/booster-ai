@@ -654,6 +654,163 @@ public sealed class AssistantMonitorTests : IDisposable
         Assert.Equal(3, _notified.Count);
     }
 
+    private static string Flags(params (int Tab, string Kind)[] flags) => "{\"summary\": \"S\", \"flags\": ["
+        + string.Join(", ", flags.Select(f => "{\"tab\": " + f.Tab + ", \"kind\": \"" + f.Kind + "\", \"reason\": \"Skäl " + f.Tab + ".\"}")) + "]}";
+
+    /// <summary>A run flags Atlas with a problem and Boreal with a question; both notify once.</summary>
+    private async Task<(MainViewModel Vm, FakeAssistant Assistant)> FlaggedAsync()
+    {
+        var (vm, assistant) = Setup();
+        assistant.Answer = (_, _) => Task.FromResult(Flags((1, "problem"), (2, "question")));
+        vm.MonitorEvent();
+        await TickAsync(vm);
+        Assert.Equal(MonitorFlagKind.Problem, vm.Tabs[0].MonitorFlag?.Kind);
+        Assert.Equal(MonitorFlagKind.Question, vm.Tabs[1].MonitorFlag?.Kind);
+        Assert.Equal(2, _notified.Count);
+        Assert.False(vm.MonitorScheduleState.Pending);
+        return (vm, assistant);
+    }
+
+    /// <summary>#707: the answered question is gone from the tab, its tooltip and the notice's list; the problem flag stays.</summary>
+    private static void AssertQuestionCleared(MainViewModel vm)
+    {
+        var boreal = vm.Tabs[1];
+        Assert.False(boreal.HasMonitorFlag);
+        Assert.Equal("", boreal.MonitorFlagTip);
+        Assert.Equal("", boreal.MonitorFlagPaneTip);
+        Assert.True(vm.Tabs[0].HasMonitorFlag);
+        Assert.Equal([vm.Tabs[0]], vm.MonitorFlagRows.Select(r => r.Tab));
+        Assert.True(vm.MonitorScheduleState.Pending);
+    }
+
+    /// <summary>
+    /// #707: after the answer the next run comes when the two minutes since the last one are up, not before. It flags the same question
+    /// again: the marker is back without a second notification. A run without it removes it, and a later flag notifies again.
+    /// </summary>
+    private async Task AssertRerunWithoutSecondNotificationAsync(MainViewModel vm, FakeAssistant assistant)
+    {
+        var requests = assistant.Requests.Count;
+        await TickAsync(vm, 1);
+        Assert.Equal(requests, assistant.Requests.Count);
+        Assert.False(vm.Tabs[1].HasMonitorFlag);
+        await TickAsync(vm, 1);
+        Assert.Equal(requests + 1, assistant.Requests.Count);
+        Assert.Equal(MonitorFlagKind.Question, vm.Tabs[1].MonitorFlag?.Kind);
+        Assert.Equal(2, _notified.Count);
+        assistant.Answer = (_, _) => Task.FromResult(Flags((1, "problem")));
+        vm.MonitorEvent();
+        await TickAsync(vm, 2);
+        Assert.False(vm.Tabs[1].HasMonitorFlag);
+        assistant.Answer = (_, _) => Task.FromResult(Flags((1, "problem"), (2, "question")));
+        vm.MonitorEvent();
+        await TickAsync(vm, 2);
+        Assert.Equal(3, _notified.Count);
+        Assert.Equal("Boreal behöver ditt svar", _notified[^1].Title);
+    }
+
+    private static void WriteMirror(TabViewModel tab)
+    {
+        var dir = tab.Session!.Directory;
+        File.WriteAllText(Path.Combine(dir, tab.TrackId + ".log"), "1 start pid=42 starttime=1\n2 cli-start\n3 mirror-ready protocol=1\n4 ready\n");
+        File.WriteAllText(Path.Combine(dir, TabMirror.ScreenFile(tab.TrackId!)), new MirrorHeader("s1", 0, 80, 24, false, null, 0).Format() + "\u001b[?2004hReady");
+        tab.RefreshInputState(tab.Session.ReadLog(tab.TrackId!), DateTime.UtcNow);
+    }
+
+    [Fact]
+    public async Task EnterInTheEmbeddedTerminalClearsTheQuestionAtOnceAndAsksForARun()
+    {
+        var (vm, assistant) = await FlaggedAsync();
+        var (atlas, boreal) = (vm.Tabs[0], vm.Tabs[1]);
+        WriteMirror(atlas);
+        WriteMirror(boreal);
+        using var problemView = new TerminalViewModel(atlas, () => atlas.Session!.Mirror(atlas.TrackId!));
+        using var view = new TerminalViewModel(boreal, () => boreal.Session!.Mirror(boreal.TrackId!));
+        Assert.True(SpinWait.SpinUntil(() => { view.Poll(); problemView.Poll(); return view.IsLive && problemView.IsLive; }, 5000));
+        // Enter on the problem tab changes nothing: a problem flag follows the next run only.
+        problemView.Send("ok");
+        problemView.Send(TerminalKeys.Enter);
+        Assert.Equal(MonitorFlagKind.Problem, atlas.MonitorFlag?.Kind);
+        Assert.False(vm.MonitorScheduleState.Pending);
+        // Typing is not an answer yet; Enter sends it.
+        view.Send("main");
+        view.Send(TerminalKeys.Escape + TerminalKeys.Enter);
+        Assert.True(boreal.HasMonitorFlag);
+        var raised = new List<string?>();
+        vm.PropertyChanged += (_, e) => raised.Add(e.PropertyName);
+        view.Send(TerminalKeys.Enter);
+        AssertQuestionCleared(vm);
+        Assert.Contains(nameof(MainViewModel.MonitorFlagRows), raised);
+        await AssertRerunWithoutSecondNotificationAsync(vm, assistant);
+    }
+
+    [Fact]
+    public Task ADictatedPromptSentToTheTabClearsTheQuestionAtOnceAndAsksForARun() => UiSession.RunAsync(async () =>
+    {
+        var (vm, assistant) = await FlaggedAsync();
+        var boreal = vm.Tabs[1];
+        WriteMirror(boreal);
+        var recipient = vm.VoiceRecipientFor(boreal)!;
+        Assert.True(recipient.IsValid());
+        var input = Path.Combine(boreal.Session!.Directory, boreal.TrackId + ".term");
+        var send = recipient.Send("Ta main.", CancellationToken.None);
+        // The mirror's control file is taken as the tab's script would.
+        for (var n = 0; n < 300 && !send.IsCompleted; n++) { ControlFileTaker.Take(input); await Task.Delay(10); }
+        Assert.True(await send.WaitAsync(TimeSpan.FromSeconds(5)));
+        AssertQuestionCleared(vm);
+        await AssertRerunWithoutSecondNotificationAsync(vm, assistant);
+    });
+
+    [Fact]
+    public async Task TheAgentWorkingAgainClearsTheQuestionAtOnceAndAsksForARun()
+    {
+        var (vm, assistant) = Setup();
+        foreach (var tab in vm.Tabs) tab.SetState(TabState.Running, null, activity: Activity.Idle);
+        assistant.Answer = (_, _) => Task.FromResult(Flags((1, "problem"), (2, "question")));
+        vm.MonitorEvent();
+        await TickAsync(vm);
+        var (atlas, boreal) = (vm.Tabs[0], vm.Tabs[1]);
+        Assert.True(boreal.HasMonitorFlag);
+        // Still waiting: the flag stays. The problem tab starting to work keeps its flag.
+        boreal.SetState(TabState.Running, null, activity: Activity.Watching);
+        atlas.SetState(TabState.Running, null, activity: Activity.Busy);
+        Assert.True(boreal.HasMonitorFlag);
+        Assert.True(atlas.HasMonitorFlag);
+        Assert.False(vm.MonitorScheduleState.Pending);
+        // An answer typed in Windows Terminal: the agent works again.
+        boreal.SetState(TabState.Running, null, activity: Activity.Working);
+        AssertQuestionCleared(vm);
+        await AssertRerunWithoutSecondNotificationAsync(vm, assistant);
+    }
+
+    [Fact]
+    public async Task AnAnswerDuringARunKeepsThatRunsStaleQuestionAwayAndTheNextRunDecides()
+    {
+        var (vm, assistant) = await FlaggedAsync();
+        var boreal = vm.Tabs[1];
+        var gate = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        assistant.Answer = (_, _) => gate.Task;
+        vm.MonitorEvent();
+        _now = _now.AddMinutes(2);
+        vm.MonitorTick();
+        var run = vm.MonitorRun;
+        Assert.Equal(Loc.Get("monitor.status.running"), vm.MonitorStatusText);
+        Assert.False(run.IsCompleted);
+        boreal.SetState(TabState.Running, null, activity: Activity.Idle);
+        boreal.SetState(TabState.Running, null, activity: Activity.Busy);
+        Assert.False(boreal.HasMonitorFlag);
+        // The run under way read Boreal's screen before the answer: its question flag is stale and stays away, without a notification.
+        gate.SetResult(Flags((1, "problem"), (2, "question")));
+        await run;
+        Assert.False(boreal.HasMonitorFlag);
+        Assert.Equal(2, _notified.Count);
+        Assert.True(vm.MonitorScheduleState.Pending);
+        // The requested run, two minutes after the last one, flags it again: the marker is back without a notification.
+        assistant.Answer = (_, _) => Task.FromResult(Flags((1, "problem"), (2, "question")));
+        await TickAsync(vm, 2);
+        Assert.Equal(MonitorFlagKind.Question, boreal.MonitorFlag?.Kind);
+        Assert.Equal(2, _notified.Count);
+    }
+
     /// <summary>
     /// #675: a run takes minutes. A tab restarted (a new session or track, or an in-place restart's new cli-start) or whose CLI ended
     /// while the assistant was asked is not the tab the answer describes: no marker and no notification, and its old marker goes.

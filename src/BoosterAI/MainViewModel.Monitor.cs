@@ -196,7 +196,7 @@ public sealed partial class MainViewModel
         _monitorSummaryAt = null;
         _monitorError = null;
         _toastShown = _toastPinned = _toastHovered = false;
-        foreach (var tab in Tabs) tab.SetMonitorFlag(null);
+        foreach (var tab in Tabs) { tab.SetMonitorFlag(null); tab.ForgetMonitorAnswer(); }
     }
 
     private void RaiseMonitor()
@@ -211,6 +211,43 @@ public sealed partial class MainViewModel
     {
         if (_cfg.AssistantMonitor) _monitorSchedule.Request();
     }
+
+    /// <summary>
+    /// A tab flagged as needing your answer got one (#707): Enter in the embedded terminal, a dictated prompt sent to it, or its agent
+    /// starting to work again (which covers answers typed in Windows Terminal). The question flag goes at once, from the tab, its tooltip
+    /// and the notice's list, and a new run is requested; <see cref="MonitorSchedule.MinGap"/> still applies, so one within the gap starts
+    /// when it ends. The tab remembers the answered question, so the next run flagging it again brings the marker back without a second
+    /// notification. A problem flag is left to the next run.
+    /// </summary>
+    internal void MonitorQuestionAnswered(TabViewModel row)
+    {
+        if (row.MonitorFlag is not { Kind: MonitorFlagKind.Question } || !Tabs.Contains(row)) return;
+        // A run under way read the screen before the answer: its question flag for this tab is stale (MonitorFlagAfterAnswer).
+        row.RememberMonitorAnswer(_monitorSchedule.Running ? _monitorSchedule.LastStart : null);
+        row.SetMonitorFlag(null);
+        MonitorEvent();
+    }
+
+    /// <summary>
+    /// A run's flag for a tab, after any answer to its question (#707): a question flag from the run that was under way when the answer
+    /// came is dropped (it describes the screen before the answer), and an answered question counts as still flagged when deciding whether
+    /// the flag is new. Notify: a new or changed flag (#666/#679).
+    /// </summary>
+    internal (MonitorFlag? Flag, bool Notify) MonitorFlagAfterAnswer(TabViewModel row, MonitorFlag? flag)
+    {
+        if (flag is { Kind: MonitorFlagKind.Question } && AnsweredDuringThisRun(row)) flag = null;
+        var before = row.MonitorFlag?.Kind ?? (row.MonitorQuestionAnswered ? MonitorFlagKind.Question : null);
+        return (flag, flag is not null && before != flag.Kind);
+    }
+
+    /// <summary>After a run's answer: an answer it already saw is forgotten; one given while it ran waits for the next run.</summary>
+    private void ForgetMonitorAnswers()
+    {
+        foreach (var tab in Tabs) if (!AnsweredDuringThisRun(tab)) tab.ForgetMonitorAnswer();
+    }
+
+    private bool AnsweredDuringThisRun(TabViewModel row) =>
+        row.MonitorQuestionAnswered && row.MonitorAnsweredDuringRun is { } run && run == _monitorSchedule.LastStart;
 
     /// <summary>The tabs monitoring describes: AI tabs whose CLI runs, or ended with an error, and are not closing.</summary>
     internal IReadOnlyList<TabViewModel> MonitoredTabs() =>
@@ -330,13 +367,14 @@ public sealed partial class MainViewModel
             var row = rows[i];
             if (row is null || !Tabs.Contains(row)) continue;
             var flag = answer.Flags.FirstOrDefault(f => f.Tab == i + 1);
-            var before = row.MonitorFlag;
+            (flag, var notify) = MonitorFlagAfterAnswer(row, flag);
             row.SetMonitorFlag(flag);
-            if (flag is null || before?.Kind == flag.Kind) continue;
+            if (!notify || flag is null) continue;
             messages?.Add(translate ? flag.SpokenReason : flag.Reason);
             if (_cfg.Notifications && AllowInfoNotification())
                 ShowNotification(MonitorNotificationTitle(row, flag), MonitorNotificationBody(flag), false);
         }
+        ForgetMonitorAnswers();
         if (messages is not null) ReadMessages(messages, speechLanguage!);
     }
 
@@ -421,4 +459,24 @@ public sealed partial class TabViewModel
         Raise(nameof(HasMonitorFlag)); Raise(nameof(MonitorFlagTip)); Raise(nameof(MonitorFlagName)); Raise(nameof(MonitorFlagPaneTip));
         _owner.MonitorFlagsChanged();
     }
+
+    /// <summary>The question this tab was flagged with got an answer since the last run saw it (#707).</summary>
+    internal bool MonitorQuestionAnswered { get; private set; }
+    /// <summary>When the run under way at the answer started; null: none was.</summary>
+    internal DateTimeOffset? MonitorAnsweredDuringRun { get; private set; }
+
+    internal void RememberMonitorAnswer(DateTimeOffset? runningSince)
+    {
+        MonitorQuestionAnswered = true;
+        MonitorAnsweredDuringRun = runningSince;
+    }
+
+    internal void ForgetMonitorAnswer()
+    {
+        MonitorQuestionAnswered = false;
+        MonitorAnsweredDuringRun = null;
+    }
+
+    /// <summary>The user answered this tab, or its agent started working again (#707): a question flag goes.</summary>
+    internal void AnsweredByUser() => _owner.MonitorQuestionAnswered(this);
 }

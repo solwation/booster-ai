@@ -409,6 +409,13 @@ public sealed partial class MainViewModel
             using var mirror = session.Mirror(id);
             return VoiceContext.Build(about, mirror, () => session.ReadChannel(id), cancellation);
         }, cancellation);
-        return new($"{index}. {name}", Valid, Send, agent, model, (row.Parent ?? row).Color, Context);
+        // A dictated prompt that reached the tab answers a question AI monitoring flagged (#707).
+        async Task<bool> SendAnswer(string text, CancellationToken cancellation)
+        {
+            var sent = await Send(text, cancellation);
+            if (sent) row.AnsweredByUser();
+            return sent;
+        }
+        return new($"{index}. {name}", Valid, SendAnswer, agent, model, (row.Parent ?? row).Color, Context);
     }
 }

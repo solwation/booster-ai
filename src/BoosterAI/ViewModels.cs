@@ -1476,6 +1476,7 @@ public sealed partial class TabViewModel : Observable
             return false;
         }
         var stateChanged = _state != state || _rc != rc || !_denied.SequenceEqual(denied);
+        var wasWorking = Activity is Activity.Busy or Activity.Working;
         _state = state;
         _rc = rc;
         _denied = denied;
@@ -1500,6 +1501,8 @@ public sealed partial class TabViewModel : Observable
         if (stateChanged) _owner.UpdateQuotaNotices();
         if (stateChanged) _owner.RecoveredTabChanged(this);
         if (stateChanged) _owner.SessionTipsChanged();
+        // Waiting or idle to working: the agent got its answer, also one typed in Windows Terminal (#707).
+        if (!wasWorking && Activity is Activity.Busy or Activity.Working) AnsweredByUser();
         return stateChanged;
     }
 

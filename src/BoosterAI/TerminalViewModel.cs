@@ -528,6 +528,8 @@ public sealed class TerminalViewModel : Observable, IDisposable
         // The keys are written to the tab's control file on this thread (#612: named in the responsiveness log if that is slow).
         using (UiActivity.Enter("terminal-input")) mirror.SendText(keys);
         Sent();
+        // Enter (or Ctrl+Enter told apart, #528) sends what was typed: a question AI monitoring flagged is answered (#707).
+        if (keys is TerminalKeys.Enter or "\u001b[13;5u") Tab?.AnsweredByUser();
     }
 
     /// <summary>Pasted text, bracketed when the CLI turned bracketed paste on (mode 2004).</summary>
