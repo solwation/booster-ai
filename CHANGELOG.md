@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+## 0.19.1 — 2026-12-20
+
+- The bundled Issueflow snapshot is refreshed to the guide's change commit `b6a6001`,
+  which adds a one-line mention of the optional `sp-N` label and a marker after *User
+  questions* where an agent using the canonical labels can stop reading (about 6.3 of
+  11.9 KB); no requirement changed. ISSUE-WORKFLOW.md says to read the guide up to that
+  marker. **Consumer hosts:** no action needed (#105).
+
+- `scripts/check-release.sh` is committed as executable, so the release checklist's
+  command runs as written (#104).
+
 ## 0.19.0 — 2026-12-20
 
 - Two defaults that hosts could point at but the core never stated. Heartbeat:
