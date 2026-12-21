@@ -1,21 +1,19 @@
 using Avalonia;
-using Avalonia.Animation;
-using Avalonia.Animation.Easings;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
-using Avalonia.Media.Transformation;
+using Avalonia.Media;
 using Avalonia.Threading;
 
 namespace BoosterAI;
 
 /// <summary>
-/// AI monitoring's summary in a reserved row at the top of the main window (#714). It binds to the <see cref="MainViewModel"/>,
+/// AI monitoring's summary in the main window's shared status strip (#716). It binds to the <see cref="MainViewModel"/>,
 /// which decides when it shows (<see cref="MainViewModel.ShowMonitorSummary"/>); the view reports the pointer over it, its × and a click on a flagged tab's row (#679).
 /// </summary>
 public sealed partial class MonitorToastView : UserControl
 {
-    /// <summary>A short fade and rise as it appears, when the system allows animation; none in screenshots and tests.</summary>
+    /// <summary>Pan overflowing text only when motion is enabled, never in screenshots.</summary>
     internal static bool Animate { get; set; } = Motion.Animate && !Screenshot.Active;
 
     public MonitorToastView()
@@ -25,9 +23,52 @@ public sealed partial class MonitorToastView : UserControl
         Card.PointerExited += (_, _) => Model?.MonitorSummaryHover(false);
         SummaryText.PropertyChanged += (_, e) =>
         {
-            if (e.Property == TextBlock.TextProperty) SummaryScroll.ScrollToHome();
+            if (e.Property == TextBlock.TextProperty)
+            {
+                SummaryScroll.ScrollToHome();
+                ResetPreview();
+            }
         };
+        PreviewText.RenderTransform = _offset;
+        PreviewText.SizeChanged += (_, _) => ResetPreview();
+        Preview.SizeChanged += (_, _) => ResetPreview();
+        Preview.PropertyChanged += (_, e) =>
+        {
+            if (e.Property == IsVisibleProperty) ResetPreview();
+        };
+        _pan.Tick += (_, _) => AdvancePreview(Environment.TickCount64 - _started);
         _countdown.Tick += (_, _) => Model?.MonitorCountdownTick();
+    }
+
+    // A one-second lead-in, then a single pass. Stop at the last word instead of looping.
+    private readonly TranslateTransform _offset = new();
+    private readonly DispatcherTimer _pan = new() { Interval = TimeSpan.FromMilliseconds(32) };
+    private long _started;
+    internal bool Panning => _pan.IsEnabled;
+
+    private void ResetPreview()
+    {
+        _pan.Stop();
+        _offset.X = 0;
+        if (!IsVisible || !Preview.IsVisible || Preview.Bounds.Width <= 0) return;
+        if (!Animate)
+        {
+            PreviewText.MaxWidth = Preview.Bounds.Width;
+            PreviewText.TextTrimming = TextTrimming.CharacterEllipsis;
+            return;
+        }
+        if (PreviewText.Bounds.Width <= Preview.Bounds.Width) return;
+        _started = Environment.TickCount64;
+        _pan.Start();
+    }
+
+    internal void AdvancePreview(long elapsed)
+    {
+        double overflow = Math.Max(0, PreviewText.Bounds.Width - Preview.Bounds.Width);
+        var duration = MainViewModel.MonitorToastDuration(PreviewText.Text ?? "").TotalMilliseconds;
+        double speed = Math.Max(0.06, overflow / (duration - 2500));
+        _offset.X = -Math.Min(overflow, Math.Max(0, elapsed - 1000) * speed);
+        if (-_offset.X >= overflow) _pan.Stop();
     }
 
     // #708: the countdown's second tick; it runs only while the notice shows.
@@ -48,35 +89,24 @@ public sealed partial class MonitorToastView : UserControl
     {
         base.OnPropertyChanged(change);
         if (change.Property != IsVisibleProperty) return;
+        ResetPreview();
         if (!IsVisible) { _countdown.Stop(); Model?.MonitorSummaryHover(false); return; }
         SummaryScroll.ScrollToHome();
         Model?.MonitorCountdownTick();
         _countdown.Start();
-        if (!Animate) return;
-        Card.Transitions = null;
-        Card.Opacity = 0;
-        Card.RenderTransform = TransformOperations.Parse("translateY(8px)");
-        Card.Transitions =
-        [
-            new DoubleTransition { Property = OpacityProperty, Duration = TimeSpan.FromMilliseconds(180), Easing = new CubicEaseOut() },
-            new TransformOperationsTransition { Property = RenderTransformProperty, Duration = TimeSpan.FromMilliseconds(180), Easing = new CubicEaseOut() },
-        ];
-        Dispatcher.UIThread.Post(() =>
-        {
-            Card.Opacity = 1;
-            Card.RenderTransform = TransformOperations.Parse("none");
-        }, DispatcherPriority.Background);
     }
 
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
     {
         _countdown.Stop();
+        _pan.Stop();
         base.OnDetachedFromVisualTree(e);
     }
 
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
     {
         base.OnAttachedToVisualTree(e);
+        ResetPreview();
         if (IsVisible) { Model?.MonitorCountdownTick(); _countdown.Start(); }
     }
 

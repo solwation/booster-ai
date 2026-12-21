@@ -2,31 +2,34 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:local="using:BoosterAI"
              x:Class="BoosterAI.MonitorToastView" x:DataType="local:MainViewModel" Focusable="False">
-  <!-- #714: one centered row above every page. The header stays put when a long update needs scrolling. -->
-  <Border x:Name="Card" Classes="monitor-toast"
+  <!-- The label and close button stay in place as the single status line unfolds over the page. -->
+  <Border x:Name="Card" Classes="callout" Classes.expanded="{Binding MonitorSummaryExpanded}" Padding="0"
           AutomationProperties.Name="{Binding MonitorSummaryName}" AutomationProperties.HelpText="{local:T monitor.toast.source}"
           AutomationProperties.LiveSetting="Polite">
     <Grid RowDefinitions="Auto,*">
-      <Border x:Name="Header" Classes="monitor-toast-header" ToolTip.Tip="{local:T monitor.toast.source}">
+      <Border x:Name="Header" Height="21" Padding="12,0,4,0">
         <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto,Auto">
           <Path Grid.Column="0" Classes="monitor-sparkle" Data="{StaticResource SparkleIcon}" VerticalAlignment="Center" Margin="0,0,6,0" />
-          <TextBlock x:Name="Label" Grid.Column="1" Classes="caption monitor-label" Text="{local:T monitor.toast.label}" VerticalAlignment="Center" />
-          <TextBlock x:Name="ScopeAndTime" Grid.Column="2" Classes="caption muted" VerticalAlignment="Center" Margin="6,0,8,0" TextTrimming="CharacterEllipsis">
+          <TextBlock x:Name="Label" Grid.Column="1" FontWeight="SemiBold" ToolTip.Tip="{local:T monitor.toast.source}" Text="{local:T monitor.toast.label}" VerticalAlignment="Center" />
+          <Canvas Grid.Column="2" x:Name="Preview" IsVisible="{Binding !MonitorSummaryExpanded}" Margin="10,0" ClipToBounds="True">
+            <TextBlock x:Name="PreviewText" Text="{Binding MonitorSummary}" Height="21" VerticalAlignment="Center" LineHeight="21" />
+          </Canvas>
+          <TextBlock IsVisible="{Binding MonitorSummaryExpanded}" x:Name="ScopeAndTime" Grid.Column="2" Classes="caption muted" VerticalAlignment="Center" Margin="6,0,8,0" TextTrimming="CharacterEllipsis">
             <Run Text="{local:T monitor.toast.scope}" /><Run Text="  " /><Run Text="{Binding MonitorSummaryTime}" />
           </TextBlock>
-          <TextBlock x:Name="NextText" Grid.Column="3" Classes="caption muted" Text="{Binding MonitorNextText}" VerticalAlignment="Center" Margin="8,0" />
+          <TextBlock IsVisible="{Binding MonitorSummaryExpanded}" x:Name="NextText" Grid.Column="3" Classes="caption muted" Text="{Binding MonitorNextText}" VerticalAlignment="Center" Margin="8,0" />
           <!-- #708: Uppdatera starts a run now (also within the 2-minute gap); it is disabled while one runs, and like × never takes focus. -->
-          <Button x:Name="RefreshButton" Grid.Column="4" Classes="icon monitor-close" Focusable="False" Click="OnRefresh" Margin="0,-6,0,-6" VerticalAlignment="Center"
+          <Button IsVisible="{Binding MonitorSummaryExpanded}" x:Name="RefreshButton" Grid.Column="4" Classes="icon monitor-close" Focusable="False" Click="OnRefresh" VerticalAlignment="Center"
                   IsEnabled="{Binding CanRefreshMonitor}" ToolTip.Tip="{Binding MonitorRefreshTip}" AutomationProperties.Name="{Binding MonitorRefreshTip}">
             <Path Data="{StaticResource RestartIcon}" />
           </Button>
-          <Button x:Name="CloseButton" Grid.Column="5" Classes="icon monitor-close" Focusable="False" Click="OnClose" Margin="0,-6,-6,-6" VerticalAlignment="Center"
+          <Button x:Name="CloseButton" Grid.Column="5" Classes="icon monitor-close" Focusable="False" Click="OnClose" VerticalAlignment="Center"
                   ToolTip.Tip="{local:T monitor.toast.close.tip}" AutomationProperties.Name="{local:T monitor.toast.close}">
             <Path Data="{StaticResource CloseIcon}" />
           </Button>
         </Grid>
       </Border>
-      <ScrollViewer Grid.Row="1" x:Name="SummaryScroll" Focusable="False" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+      <ScrollViewer Grid.Row="1" x:Name="SummaryScroll" IsVisible="{Binding MonitorSummaryExpanded}" Focusable="False" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
         <StackPanel Classes="monitor-toast-body" Spacing="6">
           <TextBlock x:Name="SummaryText" Classes="body-small" Text="{Binding MonitorSummary}" TextWrapping="Wrap" />
           <!-- #679: the flagged tabs, in tab order: kind, name and the whole reason; a click or Enter goes to the tab as its badge does. -->

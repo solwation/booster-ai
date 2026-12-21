@@ -6,7 +6,7 @@ namespace BoosterAI;
 /// AI monitoring (#666): with Settings → AI assistance → AI-övervakning on, the shared assistant (<see cref="IAssistant"/>, #665)
 /// gets a trimmed context of the open tabs (<see cref="MonitorContext"/>) when <see cref="MonitorSchedule"/> says a run is due,
 /// and answers with a short summary and the tabs that need the user (<see cref="MonitorAnswer"/>). A new summary shows as a notice in
-/// a dedicated row above every page (<see cref="MonitorToastView"/>, #678), and a button among the top-right ones
+/// the top status strip (<see cref="MonitorToastView"/>, #678), and a button among the top-right ones
 /// shows the latest again; a flagged tab gets a marker and, through the usual notification settings, a notification, but not again while the next run flags it the same way.
 /// Off means off: no event is recorded, no context is read and the assistant is never asked.
 /// </summary>
@@ -57,6 +57,7 @@ public sealed partial class MainViewModel
     {
         Raise(nameof(MonitorFlagRows));
         Raise(nameof(HasMonitorFlagRows));
+        Raise(nameof(MonitorSummaryExpanded));
     }
 
     /// <summary>The notice's accessible name: its text and when it was made.</summary>
@@ -97,6 +98,10 @@ public sealed partial class MainViewModel
     /// <summary>The shown notice stays until closed: the button showed it.</summary>
     public bool MonitorSummaryPinned => ShowMonitorSummary && _toastPinned;
 
+    /// <summary>Open the full text over the page for a question, a deliberate request or a hover (#716).</summary>
+    public bool MonitorSummaryExpanded => ShowMonitorSummary && (_toastPinned || _toastHovered
+        || Tabs.Any(t => !t.IsClosing && t.MonitorFlag?.Kind == MonitorFlagKind.Question));
+
     /// <summary>The summary button: shows the latest summary pinned, or hides the notice that shows.</summary>
     internal void ToggleMonitorSummary() => ShowMonitorSummary = !ShowMonitorSummary;
 
@@ -108,6 +113,7 @@ public sealed partial class MainViewModel
     {
         if (_toastHovered == over) return;
         _toastHovered = over;
+        Raise(nameof(MonitorSummaryExpanded));
         var now = Clock();
         if (over) _toastLeft = _toastUntil - now;
         else _toastUntil = now + (_toastLeft > MonitorToastGrace ? _toastLeft : MonitorToastGrace);
@@ -125,7 +131,7 @@ public sealed partial class MainViewModel
     {
         // A hidden notice cannot be under the pointer any more; the next one counts down until the pointer enters it.
         if (!_toastShown) _toastHovered = false;
-        Raise(nameof(ShowMonitorSummary)); Raise(nameof(MonitorSummaryPinned)); Raise(nameof(MonitorSummaryButtonTip));
+        Raise(nameof(ShowMonitorSummary)); Raise(nameof(MonitorSummaryPinned)); Raise(nameof(MonitorSummaryExpanded)); Raise(nameof(MonitorSummaryButtonTip));
     }
 
     /// <summary>Settings → AI assistance: the last run and its error, or what monitoring waits for.</summary>
@@ -207,7 +213,7 @@ public sealed partial class MainViewModel
 
     private void RaiseMonitor()
     {
-        foreach (var name in new[] { nameof(MonitorSummary), nameof(HasMonitorSummary), nameof(ShowMonitorSummary), nameof(MonitorSummaryPinned), nameof(MonitorSummaryButtonTip),
+        foreach (var name in new[] { nameof(MonitorSummary), nameof(HasMonitorSummary), nameof(ShowMonitorSummary), nameof(MonitorSummaryPinned), nameof(MonitorSummaryExpanded), nameof(MonitorSummaryButtonTip),
             nameof(MonitorSummaryTime), nameof(MonitorSummaryName), nameof(MonitorStatusText), nameof(MonitorHasError), nameof(MonitorFlagRows),
             nameof(HasMonitorFlagRows), nameof(MonitorNextText), nameof(CanRefreshMonitor), nameof(MonitorRunning), nameof(MonitorRefreshTip) }) Raise(name);
     }
@@ -455,10 +461,10 @@ public sealed partial class MainViewModel
     internal static string MonitorNotificationBody(MonitorFlag flag) => Loc.Format("monitor.notify.body", flag.Reason);
 
     /// <summary>
-    /// For --screenshot --fake-monitor [long]: an invented summary (about 380 characters with long, to show the notice wraps it whole)
+    /// For --screenshot --fake-monitor [long|compact]: an invented summary (about 380 characters with long, to show the notice wraps it whole)
     /// and the second and third AI sample tabs flagged (a question and a problem); nothing runs, no notification.
     /// </summary>
-    internal void ShowSampleMonitor(bool longText = false)
+    internal void ShowSampleMonitor(bool longText = false, bool compact = false)
     {
         ShowNotification = (_, _, _) => { };
         _cfg.AssistantMonitor = true;
@@ -484,6 +490,12 @@ public sealed partial class MainViewModel
                 + "has now timed out three times in a row. All the other tests in that stage have finished and passed. "
                 + "The date format fix is also ready. Choose which branch should get the fix so the agent can run the remaining tests with it in place.",
         };
+        if (compact)
+        {
+            flags.Clear();
+            summary = sv ? "Atlas är klar med testerna. Boreal bygger nu installationspaketet."
+                : "Atlas has finished testing. Boreal is now building the installer.";
+        }
         ApplyMonitorAnswer(new(summary, flags), rows);
         Raise(nameof(AssistantMonitor));
         RaiseMonitor();

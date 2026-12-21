@@ -275,6 +275,42 @@ public sealed class TabChannelUiTests : IDisposable
     });
 
     [Fact]
+    public void TheSummaryReplacesStatusInPlaceAndOnlyFreshReportsCanReturn() => UiSession.Run(() =>
+    {
+        var (vm, _, sub, session) = Setup(notifications: false);
+        var now = DateTimeOffset.UtcNow;
+        vm.Clock = () => now;
+        var window = new MainWindow(vm);
+        window.Show();
+        try
+        {
+            var notice = window.FindControl<Border>("StatusNotice")!;
+            var toast = window.FindControl<MonitorToastView>("MonitorToast")!;
+            void Layout() { Dispatcher.UIThread.RunJobs(); window.UpdateLayout(); }
+            window.OpenTerminalView(sub);
+            Write(session, sub, Status(now.ToUnixTimeMilliseconds(), "working", "Running tests"));
+            Poll(vm, session, sub);
+            Layout();
+            Assert.True(notice.IsEffectivelyVisible);
+            var position = notice.TranslatePoint(default, window)!.Value.Y;
+            vm.ShowSampleMonitor(compact: true);
+            Layout();
+            Assert.False(notice.IsEffectivelyVisible);
+            Assert.True(toast.IsEffectivelyVisible);
+            Assert.InRange(Math.Abs(toast.Frame.TranslatePoint(default, window)!.Value.Y - position), 0, 2);
+            vm.CloseMonitorSummary();
+            Layout();
+            Assert.True(notice.IsEffectivelyVisible);
+            vm.ToggleMonitorSummary();
+            vm.AdvanceAnswerReceipts(Environment.TickCount64 + 4000);
+            vm.CloseMonitorSummary();
+            Layout();
+            Assert.False(notice.IsEffectivelyVisible);
+        }
+        finally { window.Close(); }
+    });
+
+    [Fact]
     public void OnlyNewStatusInTheOpenTerminalSweepsAndTheHeaderRemainsAfterExpiry() => UiSession.Run(() =>
     {
         var (vm, _, sub, session) = Setup(notifications: false);

@@ -388,28 +388,13 @@
   <Style Selector="Button.question-badge.approval-badge:pressed /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Background" Value="{DynamicResource ApprovalFillPressedBrush}" />
   </Style>
-  <!-- AI monitoring has one look wherever it shows (#679): the sparkle and the Assistant violet with its tinted surface and edge, apart
-       from the neutral surfaces of the agents' own status reports, the blue question badge, the approval fuchsia and the warning colours.
-       The summary above the current page (#714): an opaque card with a violet edge and a tinted header; its text stays the
-       normal text colour on the normal surface. The summary button's sparkle and a flagged tab's "AI" badge (#666) use the same colours. -->
-  <Style Selector="Border.monitor-toast">
-    <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
-    <Setter Property="BorderBrush" Value="{DynamicResource AssistantEdgeBrush}" />
+  <!-- #716: the same neutral surface as a tab status, with a shadow only while open. -->
+  <Style Selector="Border.callout.expanded">
+    <Setter Property="BoxShadow" Value="0 4 14 0 #38000000" />
+    <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
     <Setter Property="BorderThickness" Value="1" />
-    <Setter Property="CornerRadius" Value="{StaticResource RadiusLarge}" />
-    <Setter Property="ClipToBounds" Value="True" />
   </Style>
-  <Style Selector="Border.monitor-toast-header">
-    <Setter Property="Background" Value="{DynamicResource AssistantSurfaceBrush}" />
-    <Setter Property="BorderBrush" Value="{DynamicResource AssistantEdgeBrush}" />
-    <Setter Property="BorderThickness" Value="0,0,0,1" />
-    <Setter Property="Padding" Value="14,7,10,7" />
-  </Style>
-  <Style Selector="StackPanel.monitor-toast-body"><Setter Property="Margin" Value="16,8,16,8" /></Style>
-  <Style Selector="TextBlock.monitor-label">
-    <Setter Property="Foreground" Value="{DynamicResource AssistantBrush}" />
-    <Setter Property="FontWeight" Value="SemiBold" />
-  </Style>
+  <Style Selector="StackPanel.monitor-toast-body"><Setter Property="Margin" Value="12,6,12,10" /></Style>
   <Style Selector="Path.monitor-sparkle">
     <Setter Property="Width" Value="14" />
     <Setter Property="Height" Value="14" />
@@ -453,7 +438,7 @@
   </Style>
   <!-- The summary button's sparkle in the AI colour (#679); its checked look stays the toggle's. -->
   <Style Selector="ToggleButton.monitor-button Path"><Setter Property="Stroke" Value="{DynamicResource AssistantBrush}" /></Style>
-  <Style Selector="Button.icon.monitor-close"><Setter Property="Width" Value="28" /><Setter Property="Height" Value="28" /></Style>
+  <Style Selector="Button.icon.monitor-close"><Setter Property="Width" Value="25" /><Setter Property="Height" Value="20" /><Setter Property="Padding" Value="2" /></Style>
   <Style Selector="TextBlock.monitor-error"><Setter Property="Foreground" Value="{DynamicResource DangerBrush}" /></Style>
   <!-- A flagged tab's badge (#666, #679): the sparkle and "AI" in the AI colours, on the main page's row and in a pane header. -->
   <Style Selector="Button.question-badge.monitor-badge">

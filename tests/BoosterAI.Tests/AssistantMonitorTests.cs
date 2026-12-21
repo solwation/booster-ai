@@ -1644,8 +1644,70 @@ public sealed class AssistantMonitorTests : IDisposable
         finally { window.Close(); }
     });
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ALongStatusPansOnlyWithMotionAndUnfoldsOnHover(bool motion) => UiSession.Run(() =>
+    {
+        var before = MonitorToastView.Animate;
+        MonitorToastView.Animate = motion;
+        var vm = new MainViewModel(new AppConfig
+        {
+            CheckForUpdates = false, Tabs = [new() { Name = "Atlas", Directory = "/srv/atlas", Enabled = true }],
+        });
+        var window = new MainWindow(vm) { Width = 900, Height = 380 };
+        try
+        {
+            window.Show();
+            void Layout() { Dispatcher.UIThread.RunJobs(); window.UpdateLayout(); }
+            Layout();
+            var toast = window.FindControl<MonitorToastView>("MonitorToast")!;
+            var preview = toast.FindControl<TextBlock>("PreviewText")!;
+            var page = window.FindControl<Grid>("MainPage")!;
+            var original = page.Bounds;
+            vm.ShowSampleMonitor(longText: true);
+            Layout();
+            Assert.True(preview.IsEffectivelyVisible);
+            Assert.Equal(21, toast.Frame.Bounds.Height);
+            Assert.Equal(vm.MonitorSummary, preview.Text);
+            Assert.Equal(motion, toast.Panning);
+            if (motion)
+            {
+                toast.AdvancePreview(3000);
+                Assert.True(Assert.IsType<TranslateTransform>(preview.RenderTransform).X < 0);
+            }
+            else Assert.Equal(TextTrimming.CharacterEllipsis, preview.TextTrimming);
+            window.MouseMove(toast.Frame.TranslatePoint(new Point(120, 10), window)!.Value);
+            Layout();
+            Assert.True(toast.Summary.IsEffectivelyVisible);
+            Assert.False(preview.IsEffectivelyVisible);
+            Assert.False(toast.Panning);
+            Assert.Equal(original, page.Bounds);
+            window.MouseMove(new Point(400, 300));
+            Layout();
+            Assert.True(preview.IsEffectivelyVisible);
+            Assert.False(toast.Summary.IsEffectivelyVisible);
+            Assert.Equal(motion, toast.Panning);
+            vm.ShowSampleMonitor(compact: true);
+            Layout();
+            Assert.False(toast.Panning);
+            vm.Tabs[0].SetMonitorFlag(new(1, MonitorFlagKind.Question, "Proceed?"));
+            Layout();
+            Assert.True(toast.Summary.IsEffectivelyVisible);
+            vm.Tabs[0].SetMonitorFlag(null);
+            Layout();
+            Assert.False(toast.Summary.IsEffectivelyVisible);
+            vm.CloseMonitorSummary();
+            vm.ToggleMonitorSummary();
+            Layout();
+            Assert.True(toast.Summary.IsEffectivelyVisible);
+            Assert.Equal(original, page.Bounds);
+        }
+        finally { window.Close(); MonitorToastView.Animate = before; }
+    });
+
     [Fact]
-    public void LongSummariesScrollBelowTheHeaderAndLeaveRoomForTheMainPage() => UiSession.Run(() =>
+    public void LongSummariesScrollBelowTheHeaderWithoutMovingTheMainPage() => UiSession.Run(() =>
     {
         var vm = new MainViewModel(new AppConfig
         {
@@ -1663,12 +1725,13 @@ public sealed class AssistantMonitorTests : IDisposable
             var original = page.Bounds.Height;
             vm.ShowSampleMonitor(longText: true);
             foreach (var tab in vm.Tabs) tab.SetMonitorFlag(new(1, MonitorFlagKind.Problem, new string('x', 300)));
+            vm.ShowMonitorSummary = true; // Pinned even without a question.
             Dispatcher.UIThread.RunJobs(); window.UpdateLayout();
             Assert.True(toast.IsEffectivelyVisible);
             Assert.True(scroll.Extent.Height > scroll.Viewport.Height, $"Extent {scroll.Extent}, viewport {scroll.Viewport}");
-            Assert.True(page.Bounds.Height > original / 2);
+            Assert.Equal(original, page.Bounds.Height);
             Assert.True(toast.Frame.TranslatePoint(new Point(0, toast.Frame.Bounds.Height), window)!.Value.Y
-                <= page.TranslatePoint(default, window)!.Value.Y);
+                > page.TranslatePoint(default, window)!.Value.Y);
             var top = toast.Close.TranslatePoint(default, window);
             scroll.ScrollToEnd();
             Dispatcher.UIThread.RunJobs(); window.UpdateLayout();
@@ -1685,7 +1748,7 @@ public sealed class AssistantMonitorTests : IDisposable
     });
 
     [Fact]
-    public void TheSummaryReservesSpaceAboveEveryPageAndNeverTakesTheKeyboard() => UiSession.Run(() =>
+    public void AQuestionUnfoldsOverEveryPageAndNeverTakesTheKeyboard() => UiSession.Run(() =>
     {
         Loc.Use("sv");
         var vm = new MainViewModel(new AppConfig
@@ -1728,7 +1791,8 @@ public sealed class AssistantMonitorTests : IDisposable
             Assert.True(terminalButton.IsChecked);
             Assert.True(terminalButton.Focusable);
             Assert.Equal(vm.MonitorSummaryButtonTip, AutomationProperties.GetName(terminalButton));
-            // The whole text wraps above the terminal. The notice owns its height and does not cover the terminal.
+            // A question opens the full summary without changing the terminal grid.
+            Assert.True(vm.MonitorSummaryExpanded);
             Assert.Equal(vm.MonitorSummary, toast.Summary.Text);
             Assert.Equal(TextTrimming.None, toast.Summary.TextTrimming);
             Assert.Equal(0, toast.Summary.MaxLines);
@@ -1738,8 +1802,8 @@ public sealed class AssistantMonitorTests : IDisposable
             Assert.Equal(vm.MonitorSummaryName, AutomationProperties.GetName(toast.Frame));
             var corner = toast.Frame.TranslatePoint(new Point(toast.Frame.Bounds.Width, toast.Frame.Bounds.Height), window)!.Value;
             var terminalTop = window.TerminalViewControl.TranslatePoint(default, window)!.Value.Y;
-            Assert.True(corner.Y <= terminalTop);
-            Assert.True(window.TerminalViewControl.Bounds.Height < terminalHeight);
+            Assert.True(corner.Y > terminalTop);
+            Assert.Equal(terminalHeight, window.TerminalViewControl.Bounds.Height);
             Assert.Equal(window.Bounds.Width / 2, corner.X - toast.Frame.Bounds.Width / 2, 1);
             // Nothing in it takes the keyboard: showing it left the focus on the terminal. #679: only the flagged tabs' rows are tab
             // stops (for a keyboard already in the window), × never is.

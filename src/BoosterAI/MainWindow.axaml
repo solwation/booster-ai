@@ -19,13 +19,10 @@
     the window has divided by the zoom (never below the 100 % minimum window size) and then scaled, and scrolls instead of
     being clipped when the scaled content is larger than the window. The list keeps its own ScrollViewer inside.
   -->
-  <Border Padding="28,22,28,20">
+  <Border Padding="28,3,28,20">
   <!-- #350: a click on a row's status or usage meters shows the usage detail view in place of the main page (MainWindow.UsageDetail.cs). -->
   <Panel>
-  <!-- Reserve space only while the summary is visible. The top padding remains free for agent status and receipts. -->
-  <Grid x:Name="Workspace" RowDefinitions="Auto,*">
-    <local:MonitorToastView x:Name="MonitorToast" IsVisible="{Binding ShowMonitorSummary}" MaxWidth="960" Margin="0,8,0,12" />
-    <Panel Grid.Row="1">
+  <Panel x:Name="Workspace" Margin="0,19,0,0">
   <Grid x:Name="MainPage" RowDefinitions="Auto,Auto,Auto,*,Auto">
 
     <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto,Auto,Auto,Auto,Auto" Margin="0,0,0,20">
@@ -806,10 +803,9 @@
   <local:AccountStatisticsView x:Name="AccountStatisticsPage" IsVisible="False" />
   <!-- #367: a click on a running tab's Project cell (or any show-terminal path while WSL is hidden, #368) shows its terminal here. -->
   <local:TerminalView x:Name="TerminalPage" IsVisible="False" />
-    </Panel>
-  </Grid>
-  <!-- #599, #604: share the top padding above the buttons and hints. Neither notice takes focus or terminal clicks. -->
-  <Panel Margin="0,-19,0,0" Height="21" VerticalAlignment="Top" IsHitTestVisible="False">
+  </Panel>
+  <!-- Share the same strip. Status and receipt timers continue while the summary covers them. -->
+  <Panel IsVisible="{Binding !ShowMonitorSummary}" Height="21" VerticalAlignment="Top" IsHitTestVisible="False">
     <Border x:Name="StatusNotice" Classes="callout" IsVisible="False" HorizontalAlignment="Center"
             MaxWidth="680" Padding="12,1,12,2" VerticalAlignment="Center">
       <Grid ColumnDefinitions="Auto,*">
@@ -844,10 +840,12 @@
   <!-- #527: the boost question floats above the bottom controls on every page. -->
   <local:BoostOfferView x:Name="BoostCard" DataContext="{Binding BoostOffer}" IsVisible="{Binding $self.DataContext, Converter={x:Static ObjectConverters.IsNotNull}}"
                         HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,-12,64" />
+  <!-- #716: expanding the status strip must never resize a terminal. -->
+  <local:MonitorToastView x:Name="MonitorToast" IsVisible="{Binding ShowMonitorSummary}" MaxWidth="960" VerticalAlignment="Top" />
   <!-- #468: the update window over the whole main window (the negative margin covers the page padding). The dimmed pages behind it
        are disabled while it is open (MainWindow.SystemUpdate.cs); it asks for confirmation, shows the phases, live output and
        outcome, and closes only on Cancel before the run or Close after it, never while a part runs. -->
-  <Grid x:Name="SystemUpdateWindow" Margin="-28,-22,-28,-20" Background="{DynamicResource ScrimBrush}"
+  <Grid x:Name="SystemUpdateWindow" Margin="-28,-3,-28,-20" Background="{DynamicResource ScrimBrush}"
         IsVisible="{Binding SystemUpdate.IsWindowOpen}">
     <Border x:Name="SystemUpdateCard" Classes="modal-card" Focusable="True" HorizontalAlignment="Center" VerticalAlignment="Center"
             Width="600" Margin="24" AutomationProperties.Name="{Binding SystemUpdate.WindowTitle}">
