@@ -993,7 +993,13 @@
                                        Classes.muted="{Binding !IsLocallyAvailable}" />
                           </Grid>
                           <TextBlock Text="{Binding Description}" TextWrapping="Wrap" Classes="muted" />
-                          <TextBlock Text="{Binding SizeDetail}" TextWrapping="Wrap" Classes="muted" FontSize="12" />
+                          <!-- #719: removing this model's downloaded files, after a confirmation naming it. -->
+                          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                            <TextBlock Text="{Binding SizeDetail}" TextWrapping="Wrap" Classes="muted" FontSize="12" VerticalAlignment="Center" />
+                            <Button Grid.Column="1" Classes="secondary" Content="{Binding RemoveText}" Click="OnRemoveVoiceModel"
+                                    IsVisible="{Binding HasLocalFiles}" IsEnabled="{Binding CanRemove}" Padding="10,3" FontSize="12"
+                                    AutomationProperties.Name="{Binding RemoveAccessibleName}" />
+                          </Grid>
                         </StackPanel>
                       </Grid>
                     </Border>

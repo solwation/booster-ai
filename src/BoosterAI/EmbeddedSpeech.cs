@@ -16,6 +16,8 @@ internal interface IEmbeddedSpeech
     Task<SpeechResult> SpeakAsync(string wslDistro, string text, string language, int volume, CancellationToken cancellation);
     /// <summary>Ends the synthesis worker; the next message starts a new one.</summary>
     Task StopAsync();
+    /// <summary>Removes one downloaded voice's own files (#719) and returns the bytes freed; refuses while a preparation runs.</summary>
+    Task<long> RemoveAsync(string voiceId, CancellationToken cancellation) => Task.FromException<long>(new NotSupportedException());
 }
 
 internal static class EmbeddedSpeechServices
@@ -29,7 +31,7 @@ internal static class EmbeddedSpeechServices
 /// and the audio comes back on stdout and is played from memory. A worker stays loaded for <see cref="IdleTimeout"/> so that
 /// several messages in a row do not each load the voice.
 /// </summary>
-internal sealed class EmbeddedSpeech : IEmbeddedSpeech
+internal sealed partial class EmbeddedSpeech : IEmbeddedSpeech
 {
     internal static readonly TimeSpan IdleTimeout = TimeSpan.FromMinutes(2);
     private static readonly TimeSpan SynthesisTimeout = TimeSpan.FromMinutes(2);

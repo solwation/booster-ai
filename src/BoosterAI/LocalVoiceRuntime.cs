@@ -4,7 +4,7 @@ using System.Text;
 namespace BoosterAI;
 
 /// <summary>Explicit installation and host-native capture with a local-only, reusable ASR worker.</summary>
-internal sealed class LocalVoiceRuntime : IVoiceRuntime
+internal sealed partial class LocalVoiceRuntime : IVoiceRuntime
 {
     internal const string LegacyBaseRevision = "1499d2d2f0c7ed545bd6f2eec85287cf8d8c8b38";
     internal static readonly Encoding Utf8NoBom = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);

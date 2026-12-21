@@ -3,7 +3,7 @@ namespace BoosterAI;
 public sealed record VoiceChoice(string Id, string Name);
 
 /// <summary>One selectable local Swedish KB-Whisper model option in Settings → Voice (#605).</summary>
-public sealed class VoiceSpeechModelOption : Observable
+public sealed partial class VoiceSpeechModelOption : Observable
 {
     private readonly Action<string> _select;
     private bool _isSelected, _canSelect, _isLocallyAvailable;
@@ -143,6 +143,7 @@ public sealed partial class MainViewModel
                 var status = option.Id == VoiceSpeechModels.BaseId ? baseStatus : GetVoiceModelStatus(option.Id);
                 if (option.Id == selected) selectedStatus = status;
                 option.Update(option.Id == selected, canSelect, status);
+                option.UpdateRemoval(status, VoiceModelRemovalIdle);
             }
         }
         selectedStatus ??= selected == VoiceSpeechModels.BaseId ? baseStatus : GetVoiceModelStatus(selected);
@@ -210,7 +211,7 @@ public sealed partial class MainViewModel
     private string? MissingDeviceId;
     private bool _voicePreparing;
     public bool VoicePreparing { get => _voicePreparing; private set { Set(ref _voicePreparing, value); Raise(nameof(CanPrepareVoice)); Raise(nameof(CanCancelVoicePreparation)); Raise(nameof(VoicePreparationIndeterminate)); RefreshVoiceModelStatuses(updateStatusText: false); } }
-    public bool CanPrepareVoice => !VoicePreparing && !_voicePreparationStopped;
+    public bool CanPrepareVoice => !VoicePreparing && !_voicePreparationStopped && !_voiceModelRemoving;
     private string _voicePreparation = "";
     public string VoicePreparation { get => _voicePreparation; private set => Set(ref _voicePreparation, value); }
     private VoicePreparationProgress? _voiceProgress;
@@ -251,7 +252,7 @@ public sealed partial class MainViewModel
     }
     public Task PrepareVoiceAsync(CancellationToken cancellation = default)
     {
-        if (VoicePreparing || _voicePreparationStopped) return _voicePreparationTask;
+        if (VoicePreparing || _voicePreparationStopped || _voiceModelRemoving) return _voicePreparationTask;
         if (VoiceServices.Runtime is not { } runtime) { VoicePreparation = Loc.Get("voice.error.prepare"); return Task.CompletedTask; }
         _voicePreparationCancel = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
         // Approving a download is an explicit choice of that model (#611).
@@ -310,6 +311,7 @@ public sealed partial class MainViewModel
     {
         CancelVoicePreparationForDisposal();
         await _voicePreparationTask;
+        await _voiceModelRemovalTask;
         await _voiceWarmupCleanup!;
         await StopEmbeddedSpeechAsync();
         Raise(nameof(CanPrepareVoice));

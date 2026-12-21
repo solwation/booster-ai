@@ -19,4 +19,12 @@ public partial class EmbeddedSpeechSettingsView : UserControl
     private void OnCheckSystemVoices(object? sender, RoutedEventArgs e) => _ = (DataContext as MainViewModel)?.RefreshSystemVoicesAsync();
 
     private void OnCancel(object? sender, RoutedEventArgs e) => (DataContext as MainViewModel)?.CancelEmbeddedSpeech();
+
+    /// <summary>Removes one downloaded voice after the confirmation naming it (#719).</summary>
+    private async void OnRemove(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is not MainViewModel vm || sender is not Control { DataContext: EmbeddedSpeechVoiceOption option }) return;
+        if (vm.EmbeddedSpeechRemovalQuestion(option.Voice.Id) is not { } question || !await ModelRemovalPrompt.ConfirmAsync(this, question)) return;
+        await vm.RemoveEmbeddedSpeechAsync(option.Voice.Id);
+    }
 }

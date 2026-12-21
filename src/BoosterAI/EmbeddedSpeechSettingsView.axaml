@@ -17,13 +17,17 @@
         <ItemsControl.ItemTemplate>
           <DataTemplate x:DataType="local:EmbeddedSpeechVoiceOption">
             <Border Classes="agent-group" BorderThickness="1" BorderBrush="{DynamicResource BorderBrush}" Padding="12,8">
-              <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="12" MinHeight="32">
+              <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="12" MinHeight="32">
                 <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap" VerticalAlignment="Center" />
                 <TextBlock Grid.Column="1" Text="{Binding Status}" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"
                            Classes.success="{Binding IsPrepared}" Classes.muted="{Binding !IsPrepared}" />
                 <Button Grid.Column="2" Content="{Binding DownloadText}" Classes="primary" Click="OnDownload"
                         IsVisible="{Binding !IsPrepared}" IsEnabled="{Binding CanDownload}"
                         AutomationProperties.Name="{Binding Title}" />
+                <!-- #719: removing this voice's downloaded files, after a confirmation naming it. -->
+                <Button Grid.Column="3" Classes="secondary" Content="{Binding RemoveText}" Click="OnRemove"
+                        IsVisible="{Binding HasLocalFiles}" IsEnabled="{Binding CanRemove}"
+                        AutomationProperties.Name="{Binding RemoveAccessibleName}" />
               </Grid>
             </Border>
           </DataTemplate>

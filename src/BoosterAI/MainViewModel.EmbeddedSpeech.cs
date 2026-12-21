@@ -1,7 +1,7 @@
 namespace BoosterAI;
 
 /// <summary>One embedded voice in Settings → AI assistance → Read aloud (#706): its status and download button.</summary>
-public sealed class EmbeddedSpeechVoiceOption : Observable
+public sealed partial class EmbeddedSpeechVoiceOption : Observable
 {
     private string _status = "";
     private bool _isPrepared, _canDownload;
@@ -111,13 +111,17 @@ public sealed partial class MainViewModel
     {
         if (_embeddedSpeechVoices is null) return;
         foreach (var option in _embeddedSpeechVoices)
-            option.Update(EmbeddedSpeechServices.Speech.GetStatus(option.Voice.Id), EmbeddedSpeechPreparing || _embeddedSpeechStopped, EmbeddedSpeechSupported);
+        {
+            var status = EmbeddedSpeechServices.Speech.GetStatus(option.Voice.Id);
+            option.Update(status, EmbeddedSpeechPreparing || _embeddedSpeechRemoving || _embeddedSpeechStopped, EmbeddedSpeechSupported);
+            option.UpdateRemoval(status, EmbeddedSpeechRemovalIdle);
+        }
     }
 
     /// <summary>Downloads one voice (and the engine the first time); only ever started by the user's click.</summary>
     public Task PrepareEmbeddedSpeechAsync(string language)
     {
-        if (EmbeddedSpeechPreparing || _embeddedSpeechStopped || !EmbeddedSpeechSupported || EmbeddedSpeechVoices.Find(language) is null)
+        if (EmbeddedSpeechPreparing || _embeddedSpeechRemoving || _embeddedSpeechStopped || !EmbeddedSpeechSupported || EmbeddedSpeechVoices.Find(language) is null)
             return _embeddedSpeechTask;
         var cancel = _embeddedSpeechCancel = new CancellationTokenSource();
         EmbeddedSpeechPreparing = true;
@@ -181,6 +185,7 @@ public sealed partial class MainViewModel
         StopSpeech();
         await StopSystemVoicesAsync();
         await _embeddedSpeechTask;
+        await _embeddedSpeechRemovalTask;
         await SpeechRun;
         await EmbeddedSpeechServices.Speech.StopAsync();
     }
