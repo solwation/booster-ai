@@ -76,9 +76,27 @@
             "sv": "releases/0.123.0/voices-sv.png",
             "en": "releases/0.123.0/voices-en.png"
           }
+        },
+        {
+          "issue": 720,
+          "title": {
+            "sv": "Aktiva ärenden per orkesterflik",
+            "en": "Active issues per Orchestra tab"
+          },
+          "howto": {
+            "sv": "Starta en ny orkestersession efter uppdateringen. När fliken rapporterar antal aktiva ärenden visas det i statusraden och i Statistik. AI-sammanfattningen kan följa hur antalet ändras per projekt.",
+            "en": "Start a new Orchestra session after updating. When the tab reports an active issue count, it appears in the status line and Statistics. AI summaries can track changes by project."
+          },
+          "docs": "DETAILS.md#tab-status-channel",
+          "topic": "status-channel",
+          "image": {
+            "sv": "releases/0.123.0/issues-sv.png",
+            "en": "releases/0.123.0/issues-en.png"
+          }
         }
       ],
       "changes": [
+        "Report active Orchestra issues in tab status, statistics and AI monitoring (#720)",
         "Exercise a non-default voice choice in cross-instance settings tests (#718)",
         "Define the summary shadow alongside the shared theme resources (#716)",
         "Choose male or female voices across Swedish and English read-aloud (#718)",

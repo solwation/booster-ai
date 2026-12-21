@@ -38,3 +38,12 @@ image.sv: releases/0.123.0/voices-sv.png
 image.en: releases/0.123.0/voices-en.png
 docs: DETAILS.md#read-messages-aloud-experimental
 topic: ai-assistance
+feature: 720
+title.sv: Aktiva ärenden per orkesterflik
+title.en: Active issues per Orchestra tab
+howto.sv: Starta en ny orkestersession efter uppdateringen. När fliken rapporterar antal aktiva ärenden visas det i statusraden och i Statistik. AI-sammanfattningen kan följa hur antalet ändras per projekt.
+howto.en: Start a new Orchestra session after updating. When the tab reports an active issue count, it appears in the status line and Statistics. AI summaries can track changes by project.
+image.sv: releases/0.123.0/issues-sv.png
+image.en: releases/0.123.0/issues-en.png
+docs: DETAILS.md#tab-status-channel
+topic: status-channel
