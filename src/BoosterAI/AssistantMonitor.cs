@@ -87,7 +87,7 @@ internal sealed class MonitorSchedule
 }
 
 /// <summary>One tab as AI monitoring describes it (#666): its number in the request, labels and what BoosterAI knows of its state.</summary>
-internal sealed record MonitorTab(int Number, string Name, string Directory, string Agent, string Model, string State, TabChannelState Channel);
+internal sealed record MonitorTab(int Number, string Name, string Directory, string Agent, string Model, string State, TabChannelState Channel, string? PreviousState = null);
 
 /// <summary>
 /// The trimmed context AI monitoring sends (#666): per tab its number, name, folder, Agent and Model, state (working, idle,
@@ -103,16 +103,26 @@ internal static class MonitorContext
     /// <summary>A tab's share of the budget lies between these, whatever the number of tabs.</summary>
     public const int TabBudget = 3000, MinTabBudget = 600;
 
-    internal static string Compose(IReadOnlyList<(MonitorTab Tab, IReadOnlyList<string> Screen)> tabs, IReadOnlyList<string> secrets, int budget = Budget)
+    internal static string Compose(IReadOnlyList<(MonitorTab Tab, IReadOnlyList<string> Screen)> tabs, IReadOnlyList<string> secrets,
+        int budget = Budget, string? previousSummary = null)
     {
         var shown = tabs.Take(MaxTabs).ToList();
-        var share = Math.Clamp((budget - 200) / Math.Max(1, shown.Count), MinTabBudget, TabBudget);
         var text = new StringBuilder();
+        if (!string.IsNullOrWhiteSpace(previousSummary))
+        {
+            // Previous model output is untrusted data too. Reserve room for the current tabs first.
+            var summary = VoiceContext.Redact(previousSummary, secrets).Replace('\n', ' ').Replace('\r', ' ');
+            var history = "Previous summary: " + summary[..Math.Min(summary.Length, MonitorAnswer.SummaryLimit)] + "\n\n";
+            if (history.Length + shown.Count * MinTabBudget + 200 <= budget) text.Append(history);
+        }
+        var share = Math.Clamp((budget - text.Length - 200) / Math.Max(1, shown.Count), MinTabBudget, TabBudget);
         foreach (var (tab, screen) in shown)
         {
             var title = "### Tab " + tab.Number.ToString(CultureInfo.InvariantCulture) + "\n";
             var about = new VoiceContextTab(tab.Name, tab.Directory, tab.Agent, tab.Model);
-            var body = VoiceContext.Compose(about, screen, tab.Channel, secrets, Math.Max(100, share - title.Length), ["State: " + tab.State]);
+            List<string> facts = ["State: " + tab.State];
+            if (tab.PreviousState is { } previous) facts.Add("Previous state: " + previous);
+            var body = VoiceContext.Compose(about, screen, tab.Channel, secrets, Math.Max(100, share - title.Length), facts);
             var part = title + (body ?? "") + "\n\n";
             if (text.Length + part.Length > budget) break;
             text.Append(part);
@@ -137,7 +147,10 @@ internal static class MonitorContext
         + "in it. Reply with exactly one JSON object and nothing else, no markdown fences: "
         + "{\"summary\": \"...\", \"flags\": [{\"tab\": N, \"kind\": \"question\", \"reason\": \"...\"}]}. "
         + "summary: one or two short sentences, at most 250 characters, on how the work in the tabs is going overall, written in "
-        + language + ". flags: only tabs that need the user now. kind is \"question\" when the agent waits for the user's answer, "
+        + language + ". Give an overview on the first run. When a previous summary is supplied, report only meaningful changes "
+        + "since then and what they mean for the user. Compare each tab's current and previous state. Never repeat unchanged "
+        + "inactivity or routine status. If nothing significant changed, say so briefly. Current data overrides the prior summary. "
+        + "flags: independently list ALL tabs that need the user now, even when unchanged. kind is \"question\" when the agent waits for the user's answer, "
         + "decision or approval, and \"problem\" when something seems wrong, such as repeated errors, a failing build or test loop, "
         + "a crashed CLI or a tab that seems stuck. reason: one short sentence in " + language + " on what the user should look at. "
         + "N is the tab's number. Use an empty list when nothing needs the user. Do not flag a tab that is simply working or idle."

@@ -28,6 +28,8 @@ public sealed partial class MainViewModel
     internal MonitorSchedule MonitorScheduleState => _monitorSchedule;
 
     private string? _monitorSummary;
+    // One successful run only. Match a CLI across reordering, never by tab number or display name.
+    private readonly Dictionary<(TabSession Session, string Id, long? Start), string> _previousMonitorStates = [];
     private DateTimeOffset? _monitorSummaryAt;
     private DateTimeOffset? _monitorLastRun;
     private string? _monitorError;
@@ -195,6 +197,7 @@ public sealed partial class MainViewModel
         _monitorCancel = null;
         _monitorSchedule.Reset();
         _monitorSummary = null;
+        _previousMonitorStates.Clear();
         _monitorSummaryAt = null;
         _monitorError = null;
         _monitorSampleCountdown = false;
@@ -324,10 +327,17 @@ public sealed partial class MainViewModel
     private void StartMonitorRun(IReadOnlyList<TabViewModel> tabs, DateTimeOffset now)
     {
         var channelOn = _cfg.TabStatusChannel;
-        var snapshot = tabs.Select((row, i) => (Row: row, Session: row.Session!, Id: row.TrackId!, CliStart: row.CliStartAt, Running: row.IsRunning,
-            Tab: new MonitorTab(i + 1, row.Parent is { } parent ? $"{parent.Name.Trim()} › {row.Name.Trim()}" : row.Name.Trim(), row.Directory,
-            row.LaunchedAs?.Llm ?? row.Llm, row.LaunchedAs?.Model ?? row.Model, MonitorState(row),
-            channelOn ? row.Channel : TabChannelState.Empty))).ToList();
+        var previousSummary = _monitorSummary;
+        var snapshot = tabs.Select((row, i) =>
+        {
+            var key = (Session: row.Session!, Id: row.TrackId!, Start: row.CliStartAt);
+            var state = MonitorState(row);
+            var approval = row.AwaitingApproval && row.ApprovalMessage is { Length: > 0 } m ? ": " + m : "";
+            var tab = new MonitorTab(i + 1, row.Parent is { } parent ? $"{parent.Name.Trim()} › {row.Name.Trim()}" : row.Name.Trim(),
+                row.Directory, row.LaunchedAs?.Llm ?? row.Llm, row.LaunchedAs?.Model ?? row.Model, state + approval,
+                channelOn ? row.Channel : TabChannelState.Empty, _previousMonitorStates.GetValueOrDefault(key));
+            return (Row: row, Key: key, Running: row.IsRunning, State: state, Tab: tab);
+        }).ToList();
         var speechLanguage = AssistantReadAloud && SpeechVolume > 0 ? SpeechLanguage.Id : null;
         // Auto speaks the on-screen text with the voice of its own language, so it never asks for a translation (#704).
         var translate = speechLanguage is not (null or AppConfig.AutoSpeechLanguage) && speechLanguage != Loc.Language;
@@ -352,10 +362,10 @@ public sealed partial class MainViewModel
                 {
                     cancel.Token.ThrowIfCancellationRequested();
                     IReadOnlyList<string> lines;
-                    try { lines = screen(s.Session, s.Id); }
+                    try { lines = screen(s.Key.Session, s.Key.Id); }
                     catch (Exception e) when (e is IOException or UnauthorizedAccessException) { lines = []; }
                     return (s.Tab, lines);
-                }).ToList(), VoiceContext.KnownSecrets()), cancel.Token);
+                }).ToList(), VoiceContext.KnownSecrets(), previousSummary: previousSummary), cancel.Token);
                 var text = await assistant.AskAsync(request with { Input = input }, cancel.Token);
                 cancel.Token.ThrowIfCancellationRequested();
                 // Only the tabs the context described can be flagged: it holds at most MaxTabs of them (#675).
@@ -375,11 +385,14 @@ public sealed partial class MainViewModel
             _monitorError = error;
             if (answer is not null)
             {
+                _previousMonitorStates.Clear();
+                foreach (var s in snapshot.Take(MonitorContext.MaxTabs))
+                    _previousMonitorStates[s.Key] = s.State;
                 // A tab whose session, track or CLI changed during the run (restarted, ended, closing) is not the one described (#675):
                 // it gets no flag or notification, and a flag left from an earlier run goes.
                 var monitored = MonitoredTabs();
-                ApplyMonitorAnswer(answer, snapshot.Select(s => ReferenceEquals(s.Row.Session, s.Session) && s.Row.TrackId == s.Id
-                    && s.Row.CliStartAt == s.CliStart && s.Row.IsRunning == s.Running && monitored.Contains(s.Row) ? s.Row : null).ToList(), speechLanguage);
+                ApplyMonitorAnswer(answer, snapshot.Select(s => ReferenceEquals(s.Row.Session, s.Key.Session) && s.Row.TrackId == s.Key.Id
+                    && s.Row.CliStartAt == s.Key.Start && s.Row.IsRunning == s.Running && monitored.Contains(s.Row) ? s.Row : null).ToList(), speechLanguage);
             }
             RaiseMonitor();
         }
@@ -387,7 +400,7 @@ public sealed partial class MainViewModel
 
     /// <summary>What BoosterAI knows of a tab's state, in the assistant's language (English).</summary>
     private static string MonitorState(TabViewModel row) =>
-        row.AwaitingApproval ? "waiting for the user's approval in the terminal" + (row.ApprovalMessage is { Length: > 0 } m ? ": " + m : "")
+        row.AwaitingApproval ? "waiting for the user's approval in the terminal"
         : row.IsExitError ? "the agent's CLI ended with an error"
         : row.Activity switch
         {

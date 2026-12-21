@@ -184,7 +184,12 @@ public sealed class MonitorContextTests
     {
         var screen = Enumerable.Range(1, MonitorContext.ScreenLines).Select(i => $"line {i:00} " + new string('x', 300)).ToList();
         var tabs = Enumerable.Range(1, 20).Select(i => (Tab(i, "Tab" + i), (IReadOnlyList<string>)screen)).ToList();
-        var text = MonitorContext.Compose(tabs, []);
+        const string secret = "private-value-1234";
+        var text = MonitorContext.Compose(tabs, [secret], previousSummary: secret + " sk-ABCDEFGHIJKLMNOPQRSTUV " + new string('s', 2000));
+        Assert.StartsWith("Previous summary: [redacted] [redacted]", text);
+        Assert.DoesNotContain(secret, text);
+        Assert.DoesNotContain("sk-ABC", text);
+        Assert.DoesNotContain(new string('s', MonitorAnswer.SummaryLimit + 1), text);
         Assert.True(text.Length <= MonitorContext.Budget, text.Length.ToString());
         Assert.Contains("### Tab " + MonitorContext.MaxTabs + "\n", text);
         Assert.DoesNotContain("### Tab " + (MonitorContext.MaxTabs + 1) + "\n", text);
@@ -365,6 +370,48 @@ public sealed class AssistantMonitorTests : IDisposable
             Assert.Null(vm.SpeechError);
         }
         finally { EmbeddedSpeechServices.Speech = previous; }
+    }
+
+    [Fact]
+    public async Task MonitoringComparesWithTheLastSuccessAcrossReorderingAndForgetsItWhenDisabled()
+    {
+        var (vm, assistant) = Setup();
+        var atlas = vm.Tabs[0];
+        atlas.SetState(TabState.Running, null, activity: Activity.Idle);
+        async Task<AssistantRequest> Run(string reply)
+        {
+            assistant.Answer = (_, _) => Task.FromResult(reply);
+            Assert.True(vm.RefreshMonitor());
+            await vm.MonitorRun;
+            return assistant.Requests.Last();
+        }
+
+        var first = await Run("""{"summary":"Atlas är inaktiv."}""");
+        Assert.DoesNotContain("Previous summary", first.Input);
+        Assert.DoesNotContain("Previous state", first.Input);
+        vm.Tabs.Move(0, 1);
+        var second = await Run("invalid");
+        Assert.Contains("Previous summary: Atlas är inaktiv.", second.Input);
+        Assert.DoesNotContain("Atlas är inaktiv.", second.Instruction);
+        Assert.Contains("Never repeat unchanged inactivity", second.Instruction);
+        Assert.Contains("State: idle, waiting for input\nPrevious state: idle, waiting for input", second.Input);
+        Assert.Contains("### Tab 2\nTab: Atlas", second.Input);
+
+        atlas.SetState(TabState.Running, null, activity: Activity.Working);
+        var third = await Run("""{"summary":"Atlas arbetar igen."}""");
+        Assert.Contains("Previous summary: Atlas är inaktiv.", third.Input);
+        Assert.Contains("State: working\nPrevious state: idle, waiting for input", third.Input);
+        atlas.Track = atlas.Session!.NewTrack(statusChannel: true);
+        var fourth = await Run("""{"summary":"Inget nytt."}""");
+        Assert.Contains("Previous summary: Atlas arbetar igen.", fourth.Input);
+        Assert.DoesNotContain("Atlas är inaktiv.", fourth.Input);
+        Assert.DoesNotContain("Previous state", fourth.Input.Split("### Tab 2")[1]);
+
+        vm.AssistantMonitor = false;
+        vm.AssistantMonitor = true;
+        var fresh = await Run("""{"summary":"Ny översikt."}""");
+        Assert.DoesNotContain("Previous summary", fresh.Input);
+        Assert.DoesNotContain("Previous state", fresh.Input);
     }
 
     [Fact]
