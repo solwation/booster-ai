@@ -483,11 +483,13 @@ public sealed class ModelRemovalTests : IDisposable
     private sealed class GatedSpeech : IEmbeddedSpeech
     {
         internal readonly HashSet<string> Prepared = ["sv", "en"];
+        /// <summary>Voices with half their files on disk.</summary>
+        internal readonly HashSet<string> Partial = [];
         internal readonly List<string> Removed = [];
         internal TaskCompletionSource? RemoveGate, PrepareGate;
         public bool IsPrepared(string language) => Prepared.Contains(language);
         public EmbeddedSpeechStatus GetStatus(string language) =>
-            new(language, Prepared.Contains(language), true, Prepared.Contains(language) ? 0 : 64_000_000, 64_000_000);
+            new(language, Prepared.Contains(language), true, Prepared.Contains(language) ? 0 : Partial.Contains(language) ? 32_000_000 : 64_000_000, 64_000_000);
         public async Task PrepareAsync(string wslDistro, string language, IProgress<VoicePreparationProgress>? progress, CancellationToken cancellation)
         {
             if (PrepareGate is { } gate) await gate.Task.WaitAsync(cancellation);
@@ -501,6 +503,7 @@ public sealed class ModelRemovalTests : IDisposable
             Removed.Add(language);
             if (RemoveGate is { } gate) await gate.Task;
             Prepared.Remove(language);
+            Partial.Remove(language);
             return 64_000_000;
         }
     }
@@ -517,10 +520,11 @@ public sealed class ModelRemovalTests : IDisposable
         Settle(window);
         try
         {
-            var buttons = window.GetVisualDescendants().OfType<Button>().Where(b => b.DataContext is EmbeddedSpeechVoiceOption && b.Content as string == Loc.Get("model.remove.button")).ToList();
-            Assert.Equal(2, buttons.Count);
-            Button For(string language) => buttons.Single(b => ((EmbeddedSpeechVoiceOption)b.DataContext!).Voice.Id == language);
-            Assert.All(buttons, b => Assert.True(b.IsVisible));
+            // The list is rebuilt after a download or removal (#719), so look the buttons up each time.
+            List<Button> Buttons() => RemoveButtons(window);
+            Assert.Equal(2, Buttons().Count);
+            Button For(string language) => Buttons().Single(b => ((EmbeddedSpeechVoiceOption)b.DataContext!).Voice.Id == language);
+            Assert.All(Buttons(), b => Assert.True(b.IsVisible));
 
             ChoiceQuestion? asked = null;
             ModelRemovalPrompt.Override = q => { asked = q; return Task.FromResult(false); };
@@ -558,6 +562,100 @@ public sealed class ModelRemovalTests : IDisposable
             speech.PrepareGate.SetResult();
             await preparing;
             Assert.True(vm.EmbeddedSpeechVoiceOptions.Single(o => o.Language == "sv").IsPrepared);
+        }
+        finally { window.Close(); await vm.StopVoicePreparationAsync(); }
+    });
+
+    private static List<Button> RemoveButtons(Window window) => window.GetVisualDescendants().OfType<Button>()
+        .Where(b => b.DataContext is EmbeddedSpeechVoiceOption && b.Content as string == Loc.Get("model.remove.button")).ToList();
+
+    private static List<Button> DownloadButtons(Window window) => window.GetVisualDescendants().OfType<Button>()
+        .Where(b => b.DataContext is EmbeddedSpeechVoiceOption && b.Content as string == Loc.Get("assistant.speech.embedded.download")).ToList();
+
+    private static string[] Ids(MainViewModel vm) => vm.EmbeddedSpeechVoiceOptions.Select(o => o.Voice.Id).ToArray();
+
+    /// <summary>
+    /// After a gender change (#718) the voice of the other gender is no longer chosen; while it has files on disk it stays listed with
+    /// Remove only, so its space can still be freed, and it goes from the list once removed. The chosen voices behave as before.
+    /// </summary>
+    [VoiceFact]
+    public Task DownloadedVoicesThatAreNotChosenAreListedForRemovalOnly() => UiSession.RunAsync(async () =>
+    {
+        Loc.Use("sv");
+        var speech = new GatedSpeech();
+        speech.Prepared.Add("sv-female");
+        speech.Partial.Add("en-male");
+        EmbeddedSpeechServices.Speech = speech;
+        using var vm = MainVm();
+        var window = new SettingsWindow(vm) { SelectedTabIndex = SettingsWindow.AssistantTabIndex, Width = 920, Height = 1300 };
+        window.Show();
+        Settle(window);
+        try
+        {
+            // Default gender: NST and LJ Speech are chosen, Alma (downloaded) and Joe (partly downloaded) follow their language.
+            Assert.Equal(["sv", "sv-female", "en", "en-male"], Ids(vm));
+            EmbeddedSpeechVoiceOption Option(string id) => vm.EmbeddedSpeechVoiceOptions.Single(o => o.Voice.Id == id);
+            foreach (var id in new[] { "sv", "en" })
+            {
+                Assert.True(Option(id).IsChosen);
+                Assert.Equal(Loc.Get("assistant.speech.embedded.ready"), Option(id).Status);
+                Assert.False(Option(id).ShowDownload);
+                Assert.True(Option(id).CanRemove);
+            }
+            Assert.False(Option("sv-female").IsChosen);
+            Assert.Contains("Alma (Piper)", Option("sv-female").Title);
+            Assert.Equal(Loc.Get("assistant.speech.embedded.unused"), Option("sv-female").Status);
+            Assert.Equal(Loc.Get("assistant.speech.embedded.unusedPartial"), Option("en-male").Status);
+            foreach (var id in new[] { "sv-female", "en-male" })
+            {
+                Assert.False(Option(id).ShowDownload);
+                Assert.False(Option(id).CanDownload);
+                Assert.True(Option(id).CanRemove);
+            }
+            Assert.Equal(4, RemoveButtons(window).Count(b => b.IsVisible));
+            Assert.DoesNotContain(DownloadButtons(window), b => b.IsVisible);
+            Assert.Equal(32_000_000, Option("en-male").LocalBytes);
+            SaveFrame(window, "settings-read-aloud-unused-sv.png");
+
+            // Removing Alma asks first, naming it, and then drops it from the list; the chosen voices are untouched.
+            ChoiceQuestion? asked = null;
+            ModelRemovalPrompt.Override = q => { asked = q; return Task.FromResult(true); };
+            RemoveButtons(window).Single(b => ((EmbeddedSpeechVoiceOption)b.DataContext!).Voice.Id == "sv-female").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            await vm.EmbeddedSpeechRemovalTask;
+            Settle(window);
+            Assert.Contains("Alma (Piper)", asked!.Heading);
+            Assert.Equal(["sv-female"], speech.Removed);
+            Assert.Equal(["sv", "en", "en-male"], Ids(vm));
+            Assert.True(Option("sv").IsPrepared);
+            Assert.True(Option("en").IsPrepared);
+            Assert.Equal(3, RemoveButtons(window).Count);
+
+            // A gender change chooses Alma (now missing: Download) and lists NST, still downloaded, for removal only.
+            vm.SpeechGender = new("female");
+            Settle(window);
+            Assert.Equal(["sv-female", "sv", "en", "en-male"], Ids(vm));
+            Assert.True(Option("sv-female").IsChosen);
+            Assert.True(Option("sv-female").ShowDownload);
+            Assert.True(Option("sv-female").CanDownload);
+            Assert.False(Option("sv").IsChosen);
+            Assert.False(Option("sv").ShowDownload);
+
+            // Under the system voices downloads are off, but downloaded voices can still be removed.
+            vm.SpeechSourceSystem = true;
+            Settle(window);
+            Assert.False(Option("sv-female").CanDownload);
+            Assert.All(RemoveButtons(window).Where(b => b.IsVisible), b => Assert.True(b.IsEffectivelyEnabled));
+            await vm.RemoveEmbeddedSpeechAsync("en-male");
+            Settle(window);
+            Assert.Equal(["sv-female", "sv", "en"], Ids(vm));
+
+            // A download rebuilds the list too: Alma is chosen and downloaded.
+            vm.SpeechSourceEmbedded = true;
+            await vm.PrepareEmbeddedSpeechAsync("sv-female");
+            Settle(window);
+            Assert.Equal(["sv-female", "sv", "en"], Ids(vm));
+            Assert.True(Option("sv-female").IsPrepared);
+            Assert.False(Option("sv-female").ShowDownload);
         }
         finally { window.Close(); await vm.StopVoicePreparationAsync(); }
     });

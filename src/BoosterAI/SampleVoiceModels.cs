@@ -2,7 +2,8 @@ namespace BoosterAI;
 
 /// <summary>
 /// --fake-voice-models (#719, screenshots only): invented download states so Settings shows the Remove buttons. KB-Whisper Base and
-/// Small and the Swedish embedded voice count as downloaded, Medium and the English voice as not; nothing is read, run or deleted.
+/// Small and the Swedish embedded voices NST and Alma count as downloaded (Alma, not chosen with the default gender, is listed for
+/// removal only), Medium and the English voices as not; nothing is read, run or deleted.
 /// </summary>
 internal static class SampleVoiceModels
 {
@@ -33,7 +34,7 @@ internal static class SampleVoiceModels
 
     private sealed class Speech : IEmbeddedSpeech
     {
-        public bool IsPrepared(string voiceId) => voiceId == "sv";
+        public bool IsPrepared(string voiceId) => voiceId is "sv" or "sv-female";
         public EmbeddedSpeechStatus GetStatus(string voiceId)
         {
             var voice = EmbeddedSpeechVoices.Find(voiceId) ?? EmbeddedSpeechVoices.Swedish;

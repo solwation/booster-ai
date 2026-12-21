@@ -42,23 +42,39 @@ public sealed partial class VoiceSpeechModelOption
     }
 }
 
-/// <summary>Removal state of one embedded read-aloud voice in Settings → AI assistance (#719).</summary>
+/// <summary>
+/// Removal state of one embedded read-aloud voice in Settings → AI assistance (#719). A voice that is not the one chosen for its
+/// language (another gender, #718) is listed only while some of its files are on disk, with Remove and no Download.
+/// </summary>
 public sealed partial class EmbeddedSpeechVoiceOption
 {
     private bool _hasLocalFiles, _canRemove;
 
+    internal EmbeddedSpeechVoiceOption(EmbeddedSpeechVoice voice, bool isChosen) : this(voice) => IsChosen = isChosen;
+
+    /// <summary>The voice read-aloud uses for its language with the current gender choice.</summary>
+    public bool IsChosen { get; } = true;
+    public bool ShowDownload => IsChosen && !IsPrepared;
     public bool HasLocalFiles => _hasLocalFiles;
     public bool CanRemove => _canRemove;
     public string RemoveText => Loc.Get("model.remove.button");
     public string RemoveAccessibleName => Loc.Format("model.remove.accessible", Title);
     internal long LocalBytes { get; private set; }
 
+    internal static bool HasFiles(EmbeddedSpeechStatus status) => status.IsPrepared || status.RemainingBytes < status.TotalBytes;
+
     internal void UpdateRemoval(EmbeddedSpeechStatus status, bool idle)
     {
         LocalBytes = status.IsPrepared ? status.TotalBytes : Math.Max(0, status.TotalBytes - status.RemainingBytes);
-        Set(ref _hasLocalFiles, status.IsPrepared || LocalBytes > 0, nameof(HasLocalFiles));
+        Set(ref _hasLocalFiles, HasFiles(status), nameof(HasLocalFiles));
         Set(ref _canRemove, idle && _hasLocalFiles, nameof(CanRemove));
-        Raise(nameof(RemoveText)); Raise(nameof(RemoveAccessibleName));
+        if (!IsChosen)
+        {
+            _status = Loc.Get(status.IsPrepared ? "assistant.speech.embedded.unused" : "assistant.speech.embedded.unusedPartial");
+            _canDownload = false;
+            Raise(nameof(Status)); Raise(nameof(CanDownload));
+        }
+        Raise(nameof(ShowDownload)); Raise(nameof(RemoveText)); Raise(nameof(RemoveAccessibleName));
     }
 }
 
@@ -162,8 +178,40 @@ public sealed partial class MainViewModel
             {
                 EmbeddedSpeechRemoving = false;
                 RaiseEmbeddedSpeechProgress();
+                RebuildEmbeddedSpeechVoiceOptions();
             }
         }
+    }
+
+    /// <summary>
+    /// The read-aloud voices in Settings: the chosen voice of each language, each followed by that language's other voices that
+    /// still have files on disk (downloaded before a gender change, #718), so they can be removed (#719).
+    /// </summary>
+    private List<EmbeddedSpeechVoiceOption> BuildEmbeddedSpeechVoiceOptions()
+    {
+        List<EmbeddedSpeechVoiceOption> options = [];
+        foreach (var language in new[] { "sv", "en" })
+        {
+            var chosen = EmbeddedSpeechVoices.Find(SelectedVoiceId(language))!;
+            options.Add(new(chosen, isChosen: true));
+            foreach (var voice in EmbeddedSpeechVoices.All.Where(v => v.Language == language && v.Id != chosen.Id))
+                if (EmbeddedSpeechOptionHasFiles(voice)) options.Add(new(voice, isChosen: false));
+        }
+        return options;
+    }
+
+    private static bool EmbeddedSpeechOptionHasFiles(EmbeddedSpeechVoice voice)
+    {
+        try { return EmbeddedSpeechVoiceOption.HasFiles(EmbeddedSpeechServices.Speech.GetStatus(voice.Id)); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
+    }
+
+    /// <summary>After a download or removal the set of listed voices may change: build it anew.</summary>
+    private void RebuildEmbeddedSpeechVoiceOptions()
+    {
+        if (_embeddedSpeechVoices is null) return;
+        _embeddedSpeechVoices = null;
+        Raise(nameof(EmbeddedSpeechVoiceOptions));
     }
 
     /// <summary>The runtimes' own messages are already UI text; anything else gets the generic failure naming the model.</summary>

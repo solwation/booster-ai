@@ -83,7 +83,7 @@ public sealed partial class MainViewModel
         {
             if (_embeddedSpeechVoices is null)
             {
-                _embeddedSpeechVoices = new[] { "sv", "en" }.Select(l => new EmbeddedSpeechVoiceOption(EmbeddedSpeechVoices.Find(SelectedVoiceId(l))!)).ToList();
+                _embeddedSpeechVoices = BuildEmbeddedSpeechVoiceOptions();
                 RefreshEmbeddedSpeech();
             }
             return _embeddedSpeechVoices;
@@ -113,7 +113,7 @@ public sealed partial class MainViewModel
         foreach (var option in _embeddedSpeechVoices)
         {
             var status = EmbeddedSpeechServices.Speech.GetStatus(option.Voice.Id);
-            option.Update(status, EmbeddedSpeechPreparing || _embeddedSpeechRemoving || _embeddedSpeechStopped, EmbeddedSpeechSupported);
+            option.Update(status, EmbeddedSpeechPreparing || _embeddedSpeechRemoving || _embeddedSpeechStopped || !SpeechSourceEmbedded, EmbeddedSpeechSupported);
             option.UpdateRemoval(status, EmbeddedSpeechRemovalIdle);
         }
     }
@@ -151,6 +151,7 @@ public sealed partial class MainViewModel
                 _embeddedSpeechCancel = null;
                 EmbeddedSpeechPreparing = false;
                 RaiseEmbeddedSpeechProgress();
+                RebuildEmbeddedSpeechVoiceOptions();
                 cancel.Dispose();
             }
         }

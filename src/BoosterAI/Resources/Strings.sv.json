@@ -1953,6 +1953,8 @@
   "voice.remove.failed": "{0} kunde inte tas bort. Filerna kan vara i bruk – avsluta dikteringen och försök igen.",
   "assistant.speech.embedded.remove.busy": "En röst hämtas just nu. Vänta tills det är klart eller avbryt, och försök sedan igen.",
   "assistant.speech.embedded.remove.failed": "Rösten kunde inte tas bort. Filerna kan vara i bruk – försök igen om en stund.",
+  "assistant.speech.embedded.unused": "Nedladdad, används inte",
+  "assistant.speech.embedded.unusedPartial": "Delvis nedladdad, används inte",
   "voice.error.prepareWithBase": "{0} behöver hämtas under Inställningar → Röst (eller välj redan installerad Base).",
   "voice.rewrite.unsupported": "Den valda Agenten kan inte förbättra texten. Välj Claude eller Codex.",
   "voice.rewrite.invalid": "Texten saknas eller är för lång för att förbättras.",

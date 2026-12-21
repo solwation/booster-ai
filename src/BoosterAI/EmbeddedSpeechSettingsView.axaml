@@ -10,7 +10,9 @@
                  IsChecked="{Binding SpeechSourceEmbedded}" IsVisible="{Binding EmbeddedSpeechSupported}" />
     <StackPanel Spacing="8" Margin="28,0,0,0" IsVisible="{Binding EmbeddedSpeechSupported}">
       <TextBlock Text="{local:T assistant.speech.source.embedded.hint}" TextWrapping="Wrap" Classes="muted" />
-      <ItemsControl x:Name="EmbeddedSpeechVoiceList" ItemsSource="{Binding EmbeddedSpeechVoiceOptions}" IsEnabled="{Binding SpeechSourceEmbedded}">
+      <!-- #719: the list stays enabled under system voices so downloaded voices can still be removed; downloads need the embedded source
+           (CanDownload). Downloaded voices that are not chosen for their language show only Remove. -->
+      <ItemsControl x:Name="EmbeddedSpeechVoiceList" ItemsSource="{Binding EmbeddedSpeechVoiceOptions}">
         <ItemsControl.ItemsPanel>
           <ItemsPanelTemplate><StackPanel Spacing="6" /></ItemsPanelTemplate>
         </ItemsControl.ItemsPanel>
@@ -22,7 +24,7 @@
                 <TextBlock Grid.Column="1" Text="{Binding Status}" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"
                            Classes.success="{Binding IsPrepared}" Classes.muted="{Binding !IsPrepared}" />
                 <Button Grid.Column="2" Content="{Binding DownloadText}" Classes="primary" Click="OnDownload"
-                        IsVisible="{Binding !IsPrepared}" IsEnabled="{Binding CanDownload}"
+                        IsVisible="{Binding ShowDownload}" IsEnabled="{Binding CanDownload}"
                         AutomationProperties.Name="{Binding Title}" />
                 <!-- #719: removing this voice's downloaded files, after a confirmation naming it. -->
                 <Button Grid.Column="3" Classes="secondary" Content="{Binding RemoveText}" Click="OnRemove"

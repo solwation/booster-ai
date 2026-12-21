@@ -1953,6 +1953,8 @@
   "voice.remove.failed": "{0} could not be removed. Its files may be in use – stop dictating and try again.",
   "assistant.speech.embedded.remove.busy": "A voice is being downloaded. Wait until it finishes or cancel it, then try again.",
   "assistant.speech.embedded.remove.failed": "The voice could not be removed. Its files may be in use – try again in a moment.",
+  "assistant.speech.embedded.unused": "Downloaded, not in use",
+  "assistant.speech.embedded.unusedPartial": "Partly downloaded, not in use",
   "voice.error.prepareWithBase": "{0} needs to be downloaded under Settings → Voice (or choose already installed Base).",
   "voice.rewrite.unsupported": "The selected Agent cannot refine text. Choose Claude or Codex.",
   "voice.rewrite.invalid": "The text is empty or too long to refine.",
