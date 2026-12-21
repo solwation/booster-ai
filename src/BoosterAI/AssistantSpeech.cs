@@ -72,6 +72,46 @@ internal static class AssistantSpeech
         return playback.Code == 0 ? SpeechResult.Spoken : SpeechResult.Failed;
     }
 
+    // Words that are common in one of the two languages and rare as a word of the other (#704). Words both languages use, or
+    // that are common terms in Swedish technical text ("bra", "men", "till", "vi", "by", "test", "build", "error"), are left out.
+    private static readonly HashSet<string> SwedishWords = new(StringComparer.Ordinal)
+    {
+        "och", "att", "det", "som", "en", "ett", "den", "de", "av", "med", "om", "inte", "har", "kan", "ska", "jag", "du", "hur",
+        "vad", "alla", "allt", "nu", "eller", "ingen", "inga", "inget", "ditt", "din", "dina", "sitt", "sina", "mitt",
+        "sedan", "redan", "fortfarande", "eftersom", "medan", "vill", "efter", "klar", "klart", "klara", "flik", "fliken", "flikar",
+        "flikarna", "svar", "fel", "arbetar", "verkar", "inom", "utan", "mot", "samt", "bara", "dem", "deras", "hos",
+    };
+
+    private static readonly HashSet<string> EnglishWords = new(StringComparer.Ordinal)
+    {
+        "the", "and", "is", "are", "was", "were", "to", "of", "for", "with", "on", "that", "this", "these", "those", "has", "have",
+        "had", "not", "your", "you", "from", "an", "at", "or", "will", "can", "should", "would", "could", "been", "its", "there",
+        "which", "still", "what", "how", "when", "where", "but", "if", "into", "about", "after", "before", "waiting", "needs",
+        "need", "done", "tab", "tabs", "one", "no", "yet", "they", "their", "it's", "isn't", "doesn't", "seems", "working", "while",
+    };
+
+    // Code, paths, URLs, identifiers and numbers say nothing about the language a sentence is written in.
+    private static readonly Regex Technical = new(@"`[^`]*`|\S+://\S+|\S*[/\\_=<>{}\[\]#@$|~]\S*|\S*\w\.\w\S*|\S*\d\S*|\S*\p{Ll}\p{Lu}\S*",
+        RegexOptions.CultureInvariant);
+
+    /// <summary>
+    /// Whether <paramref name="text"/> reads as Swedish ("sv") or English ("en"), locally and without the network (#704): common
+    /// function words of each language count, and so does each word with å, ä or ö for Swedish. Code, paths, URLs and identifiers
+    /// are ignored. A tie, including text with no such words at all, returns <paramref name="fallback"/>.
+    /// </summary>
+    internal static string DetectLanguage(string text, string fallback)
+    {
+        int swedish = 0, english = 0;
+        foreach (Match word in Regex.Matches(Technical.Replace(text, " "), @"\p{L}+(?:['’]\p{L}+)?"))
+        {
+            var w = word.Value.ToLowerInvariant().Replace('’', '\'');
+            if (SwedishWords.Contains(w)) swedish++;
+            if (w.AsSpan().IndexOfAny("åäö") >= 0) swedish++;
+            if (EnglishWords.Contains(w)) english++;
+        }
+        return swedish > english ? "sv" : english > swedish ? "en" : fallback;
+    }
+
     internal static string? MacVoice(string listing, string language) =>
         listing.Split('\n')
             .Select(line => Regex.Match(line, @"^(.+?)\s+([a-z]{2})[-_]\w+\s+#"))

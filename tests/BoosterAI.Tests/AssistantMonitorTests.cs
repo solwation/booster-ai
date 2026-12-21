@@ -291,7 +291,6 @@ public sealed class AssistantMonitorTests : IDisposable
         var (vm, assistant) = Setup();
         Assert.False(vm.AssistantReadAloud);
         Assert.False(ConfigStore.Parse("""{"AssistantMonitor":true}""")!.AssistantReadAloud);
-        Assert.False(ConfigStore.Parse("""{"AssistantReadAloud":true,"AssistantSpeechLanguage":"invalid"}""")!.AssistantReadAloud);
         List<(string, string)> heard = [];
         vm.Speak = (text, id, _) => { heard.Add((text, id)); return Task.FromResult(SpeechResult.Spoken); };
         vm.PreviewSpeech();
@@ -394,6 +393,91 @@ public sealed class AssistantMonitorTests : IDisposable
         Assert.Null(loaded.SpeechError);
         Assert.Equal("sv", loaded.SpeechLanguage.Id);
         Assert.NotEqual(loaded.Status, Loc.Format("assistant.speech.missing", "English"));
+    }
+
+    [Fact]
+    public void AutoIsTheDefaultAndReplacesTheLanguageOfOlderConfigsAndInvalidValues()
+    {
+        Assert.Equal("auto", new AppConfig().AssistantSpeechLanguage);
+        Assert.Equal("auto", ConfigStore.Parse("""{"AssistantMonitor":true}""")!.AssistantSpeechLanguage);
+        // Written before #704: the language was a day old, so even an explicit sv or en becomes auto, and read-aloud stays as it was.
+        var old = ConfigStore.Parse("""{"AssistantReadAloud":true,"AssistantSpeechLanguage":"en"}""")!;
+        Assert.Equal(("auto", true), (old.AssistantSpeechLanguage, old.AssistantReadAloud));
+        Assert.Equal("auto", ConfigStore.Parse("""{"AssistantSpeechLanguage":"sv"}""")!.AssistantSpeechLanguage);
+        var invalid = ConfigStore.Parse("""{"AssistantReadAloud":true,"AssistantSpeechLanguage":"invalid","AssistantSpeechLanguageChosen":true}""")!;
+        Assert.Equal(("auto", true), (invalid.AssistantSpeechLanguage, invalid.AssistantReadAloud));
+        // Written since #704: sv and en are kept.
+        Assert.Equal("sv", ConfigStore.Parse("""{"AssistantSpeechLanguage":"sv","AssistantSpeechLanguageChosen":false}""")!.AssistantSpeechLanguage);
+        Assert.Equal("en", ConfigStore.Parse("""{"AssistantSpeechLanguage":"en","AssistantSpeechLanguageChosen":true}""")!.AssistantSpeechLanguage);
+
+        var (vm, _) = Setup(monitor: false);
+        Assert.Equal(["auto", "sv", "en"], vm.SpeechLanguages.Select(c => c.Id));
+        Assert.Equal("auto", vm.SpeechLanguage.Id);
+        Assert.Equal(Loc.Get("language.auto"), vm.SpeechLanguage.Label);
+        vm.SpeechLanguage = new("sv");
+        vm.Save();
+        Assert.Equal("sv", ConfigStore.Load().AssistantSpeechLanguage);
+        vm.SpeechLanguage = new("auto");
+        vm.Save();
+        Assert.Equal("auto", ConfigStore.Load().AssistantSpeechLanguage);
+    }
+
+    [Theory]
+    [InlineData("sv")]
+    [InlineData("en")]
+    public async Task AutoReadsEachMessageWithTheVoiceOfItsOwnLanguageWithoutATranslation(string ui)
+    {
+        Loc.Use(ui);
+        var (vm, assistant) = Setup(notifications: false);
+        vm.AssistantMonitorLine = false;
+        vm.AssistantReadAloud = true;
+        List<(string, string)> heard = [];
+        vm.Speak = (text, id, _) => { heard.Add((text, id)); return Task.FromResult(SpeechResult.Spoken); };
+        assistant.Answer = (_, _) => Task.FromResult(System.Text.Json.JsonSerializer.Serialize(new
+        {
+            summary = "Testerna är klara och en flik väntar på ditt svar.",
+            flags = new[]
+            {
+                new { tab = 1, kind = "question", reason = "The agent asks which branch to push to." },
+                new { tab = 2, kind = "problem", reason = "Atlas: OK?" },
+            },
+        }));
+        vm.MonitorEvent();
+        await TickAsync(vm);
+        await vm.SpeechRun;
+        var instruction = Assert.Single(assistant.Requests).Instruction;
+        Assert.DoesNotContain("spoken", instruction);
+        Assert.DoesNotContain("Translate", instruction);
+        // Unclear text gets the app's language.
+        Assert.Equal([("Testerna är klara och en flik väntar på ditt svar.", "sv"), ("The agent asks which branch to push to.", "en"),
+            ("Atlas: OK?", ui)], heard);
+        Assert.Null(vm.SpeechError);
+    }
+
+    [Theory]
+    [InlineData("sv")]
+    [InlineData("en")]
+    public async Task AutoPreviewsInTheAppLanguageAndAMissingVoiceNamesTheLanguageAskedFor(string ui)
+    {
+        Loc.Use(ui);
+        var (vm, assistant) = Setup(notifications: false);
+        vm.AssistantMonitorLine = false;
+        List<(string, string)> heard = [];
+        vm.Speak = (text, id, _) => { heard.Add((text, id)); return Task.FromResult(id == "sv" ? SpeechResult.Spoken : SpeechResult.MissingVoice); };
+        vm.PreviewSpeech();
+        await vm.SpeechRun;
+        Assert.Equal([(Loc.Table(ui)["assistant.speech.sample"], ui)], heard);
+        Assert.Equal(ui == "en" ? Loc.Format("assistant.speech.missing", Loc.Get("language.en")) : null, vm.SpeechError);
+        Assert.Empty(assistant.Requests);
+
+        heard.Clear();
+        vm.AssistantReadAloud = true;
+        assistant.Answer = (_, _) => Task.FromResult("""{"summary":"Allt går bra och testerna är klara.","flags":[{"tab":1,"kind":"problem","reason":"The build keeps failing on the same test."}]}""");
+        vm.MonitorEvent();
+        await TickAsync(vm);
+        await vm.SpeechRun;
+        Assert.Equal([("Allt går bra och testerna är klara.", "sv"), ("The build keeps failing on the same test.", "en")], heard);
+        Assert.Equal(Loc.Format("assistant.speech.missing", Loc.Get("language.en")), vm.SpeechError);
     }
 
     [Fact]

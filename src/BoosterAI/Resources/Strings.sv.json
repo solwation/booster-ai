@@ -1988,7 +1988,7 @@
   "monitor.minutes.one": "{0} minut",
   "monitor.minutes.other": "{0} minuter",
   "assistant.speech": "Läs upp meddelanden (experimentell)",
-  "assistant.speech.hint": "AI-övervakningens nya sammanfattningar och varningar läses upp med en lokal röst. Du kan välja ett annat språk än appens.",
+  "assistant.speech.hint": "AI-övervakningens nya sammanfattningar och varningar läses upp med en lokal röst. Automatiskt väljer rösten efter varje meddelandes språk (svenska eller engelska). Du kan också välja ett fast språk.",
   "assistant.speech.language": "Språk för uppläsning",
   "assistant.speech.preview": "Provlyssna",
   "assistant.speech.sample": "Testerna är klara. En flik väntar på ditt svar.",

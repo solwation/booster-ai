@@ -118,7 +118,12 @@ public sealed class AppConfig
     /// <summary>A new AI monitoring summary shows as a notice by itself (#678); off, only the summary button shows it. The key is the former summary line's.</summary>
     public bool AssistantMonitorLine { get; set; } = true;
     public bool AssistantReadAloud { get; set; }
-    public string AssistantSpeechLanguage { get; set; } = "sv";
+    /// <summary>The voice language of read-aloud (#700): "auto" (default, #704) follows each message's own language, or "sv"/"en".</summary>
+    public string AssistantSpeechLanguage { get; set; } = AutoSpeechLanguage;
+    /// <summary>The user changed the speech language in Settings. Written since #704, when auto became the default: a config without
+    /// the key is older and gets auto once (<see cref="ConfigStore.Parse"/>).</summary>
+    public bool AssistantSpeechLanguageChosen { get; set; }
+    public const string AutoSpeechLanguage = "auto";
     /// <summary>The interval choices of <see cref="AssistantMonitorMinutes"/>.</summary>
     public static readonly int[] MonitorMinuteChoices = [5, 10, 15, 30, 60];
     private int _assistantMonitorMinutes = 10;
@@ -408,7 +413,8 @@ public static class ConfigStore
     /// The old "Hide WSL" toggle's <c>HideWsl</c> (#368) is ignored and dropped at the next save: <see cref="AppConfig.ShowWsl"/>
     /// (#393) starts off, so the windows are hidden for everyone after the upgrade, whatever the toggle was.
     /// A config without <see cref="AppConfig.AssistantVoice"/> takes the AI assistant's agent, model and account from the voice
-    /// rewrite's old keys (#665, <see cref="MigrateVoiceRewrite"/>).
+    /// rewrite's old keys (#665, <see cref="MigrateVoiceRewrite"/>). A config without <see cref="AppConfig.AssistantSpeechLanguageChosen"/>
+    /// reads its messages aloud in the automatic language (#704), as does one with an unknown speech language.
     /// </summary>
     public static AppConfig? Parse(string json)
     {
@@ -426,11 +432,10 @@ public static class ConfigStore
             cfg.CloseButton = CloseButtonPolicy.Migrate(tray.ValueKind == JsonValueKind.True, CloseButtonPolicy.TrayPlatform);
         cfg.CloseButton = CloseButtonPolicy.Normalize(cfg.CloseButton);
         cfg.VoiceSpeechModel = VoiceSpeechModels.NormalizeChoice(cfg.VoiceSpeechModel);
-        if (cfg.AssistantSpeechLanguage is not ("sv" or "en"))
-        {
-            cfg.AssistantReadAloud = false;
-            cfg.AssistantSpeechLanguage = "sv";
-        }
+        // Auto is the default for configs from before it existed too (#704): the language setting was a day old and experimental.
+        if (cfg.AssistantSpeechLanguage is not (AppConfig.AutoSpeechLanguage or "sv" or "en")
+            || root.ValueKind == JsonValueKind.Object && !root.TryGetProperty(nameof(AppConfig.AssistantSpeechLanguageChosen), out _))
+            cfg.AssistantSpeechLanguage = AppConfig.AutoSpeechLanguage;
         // v0.113.0 always wrote its default "small"; base or medium there can only come from the explicit UI (#611).
         if (!root.TryGetProperty(nameof(AppConfig.VoiceSpeechModelChosen), out _))
             cfg.VoiceSpeechModelChosen = cfg.VoiceSpeechModel is VoiceSpeechModels.BaseId or VoiceSpeechModels.MediumId;
@@ -549,6 +554,7 @@ public static class ConfigMerge
         S(c => c.AssistantMonitorLine, (c, v) => c.AssistantMonitorLine = v),
         S(c => c.AssistantReadAloud, (c, v) => c.AssistantReadAloud = v),
         S(c => c.AssistantSpeechLanguage, (c, v) => c.AssistantSpeechLanguage = v),
+        S(c => c.AssistantSpeechLanguageChosen, (c, v) => c.AssistantSpeechLanguageChosen = v),
         S(c => c.AssistantMonitorMinutes, (c, v) => c.AssistantMonitorMinutes = v),
         S(c => c.AutoCompactMode, (c, v) => c.AutoCompactMode = v),
         S(c => JsonSerializer.Serialize(c.AutoCompactSettings, ConfigJsonContext.Default.ListAutoCompactSetting),

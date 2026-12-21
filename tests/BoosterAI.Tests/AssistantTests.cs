@@ -420,7 +420,8 @@ public sealed class AssistantSettingsTests : IDisposable
             Assert.False(speech.IsChecked);
             Assert.Equal(Loc.Get("assistant.speech"), speech.Content);
             Assert.True(languages.IsEnabled);
-            languages.SelectedIndex = 1;
+            Assert.Equal("auto", Assert.IsType<LanguageChoice>(languages.SelectedItem).Id);
+            languages.SelectedIndex = 2;
             speech.IsChecked = true;
             Settle(window);
             Assert.Equal("en", vm.SpeechLanguage.Id);

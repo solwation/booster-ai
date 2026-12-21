@@ -1988,7 +1988,7 @@
   "monitor.minutes.one": "{0} minute",
   "monitor.minutes.other": "{0} minutes",
   "assistant.speech": "Read messages aloud (experimental)",
-  "assistant.speech.hint": "A local voice reads new AI monitoring summaries and alerts. You can choose a different language from the app.",
+  "assistant.speech.hint": "A local voice reads new AI monitoring summaries and alerts. Automatic picks the voice from each message’s language (Swedish or English). You can also choose a fixed language.",
   "assistant.speech.language": "Speech language",
   "assistant.speech.preview": "Preview voice",
   "assistant.speech.sample": "The tests are complete. One tab is waiting for your reply.",

@@ -235,7 +235,8 @@ public sealed partial class MainViewModel
             row.LaunchedAs?.Llm ?? row.Llm, row.LaunchedAs?.Model ?? row.Model, MonitorState(row),
             channelOn ? row.Channel : TabChannelState.Empty))).ToList();
         var speechLanguage = AssistantReadAloud ? SpeechLanguage.Id : null;
-        var translate = speechLanguage is not null && speechLanguage != Loc.Language;
+        // Auto speaks the on-screen text with the voice of its own language, so it never asks for a translation (#704).
+        var translate = speechLanguage is not (null or AppConfig.AutoSpeechLanguage) && speechLanguage != Loc.Language;
         var instruction = MonitorContext.Instruction(Loc.Language == "sv" ? "Swedish" : "English",
             translate ? (speechLanguage == "sv" ? "Swedish" : "English") : null);
         var cancel = _monitorCancel = new CancellationTokenSource();
@@ -311,7 +312,7 @@ public sealed partial class MainViewModel
     internal void ApplyMonitorAnswer(MonitorAnswer answer, IReadOnlyList<TabViewModel?> rows, string? speechLanguage = null)
     {
         // A language switch during the request invalidates its audio. Reopening the notice never replays it.
-        bool translate = speechLanguage != Loc.Language;
+        bool translate = speechLanguage != AppConfig.AutoSpeechLanguage && speechLanguage != Loc.Language;
         List<string?>? messages = AssistantReadAloud && speechLanguage == SpeechLanguage.Id
             ? [translate ? answer.SpokenSummary : answer.Summary] : null;
         _monitorSummary = answer.Summary;
@@ -336,7 +337,7 @@ public sealed partial class MainViewModel
             if (_cfg.Notifications && AllowInfoNotification())
                 ShowNotification(MonitorNotificationTitle(row, flag), MonitorNotificationBody(flag), false);
         }
-        if (messages is not null) ReadMessages(messages);
+        if (messages is not null) ReadMessages(messages, speechLanguage!);
     }
 
     /// <summary>A flag's desktop notification (#666): the tab and what it needs in the title, kept short so the name shows whole.</summary>

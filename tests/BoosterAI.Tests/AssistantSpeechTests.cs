@@ -7,6 +7,33 @@ namespace BoosterAI.Tests;
 
 public sealed class AssistantSpeechTests
 {
+    [Theory]
+    // Swedish and English sentences, whatever the fallback.
+    [InlineData("Allt går bra. Fliken Atlas väntar på ditt svar.", "en", "sv")]
+    [InlineData("Testerna är klara och bygget lyckades.", "en", "sv")]
+    [InlineData("All tests pass. The Atlas tab is waiting for your answer.", "sv", "en")]
+    [InlineData("Done. Nothing needs you right now.", "sv", "en")]
+    [InlineData("It’s still working on the migration and hasn’t failed yet.", "sv", "en")]
+    // Mixed text follows the language that carries the sentence, not quoted English terms or names.
+    [InlineData("Boreal väntar på godkännande av \"git push --force\" till origin/main.", "en", "sv")]
+    [InlineData("Fliken kör npm test och verkar fastna i en build loop.", "en", "sv")]
+    [InlineData("The agent asks: \"Ska jag fortsätta?\" and waits for the user.", "sv", "en")]
+    // Code, paths, URLs and identifiers count for nothing; the Swedish file name below must not make English text Swedish.
+    [InlineData("The build failed in src/Åtgärder/Översikt.cs at line 42 of the tests.", "sv", "en")]
+    [InlineData("Bygget misslyckades, se loggen på https://example.com/the/build/log and kör `dotnet test --filter AssistantMonitorTests`.", "en", "sv")]
+    // Too short, names only or only code: the app's language decides.
+    [InlineData("OK.", "sv", "sv")]
+    [InlineData("OK.", "en", "en")]
+    [InlineData("Atlas, Boreal", "en", "en")]
+    [InlineData("", "sv", "sv")]
+    [InlineData("src/BoosterAI/AssistantSpeech.cs:42 `var x = new Foo();`", "en", "en")]
+    [InlineData("src/BoosterAI/AssistantSpeech.cs:42 `var x = new Foo();`", "sv", "sv")]
+    // A tie also falls back.
+    [InlineData("Klart. Done.", "en", "en")]
+    [InlineData("Klart. Done.", "sv", "sv")]
+    public void DetectsSwedishOrEnglishLocallyAndFallsBackWhenUnclear(string text, string fallback, string expected) =>
+        Assert.Equal(expected, AssistantSpeech.DetectLanguage(text, fallback));
+
     [Fact]
     public void MacPrefersQualityWithinTheRequestedLanguageAndKeepsTheFullVoiceName()
     {
