@@ -1,7 +1,7 @@
 version: 0.123.0
 previous: v0.122.0
-sv: Visa Statistik i en ruta, läs en utfällbar AI-sammanfattning med projektnamn och välj uppläsningsröst.
-en: Open a Statistics pane, read expandable AI summaries with project names and choose a voice for both languages.
+sv: Visa Statistik i en ruta, läs utfällbara AI-sammanfattningar med projektnamn, välj röst och ta bort hämtade modeller.
+en: Open a Statistics pane, read expandable AI summaries with project names, choose a voice and remove downloaded models.
 feature: 715
 title.sv: Statistik i en egen terminalruta
 title.en: Statistics in a terminal pane
@@ -37,6 +37,15 @@ howto.en: In Settings → AI assistance, choose Male or Female under Voice. Down
 image.sv: releases/0.123.0/voices-sv.png
 image.en: releases/0.123.0/voices-en.png
 docs: DETAILS.md#read-messages-aloud-experimental
+topic: ai-assistance
+feature: 719
+title.sv: Ta bort hämtade röster och taligenkänningsmodeller
+title.en: Remove downloaded voices and speech models
+howto.sv: Klicka på Ta bort vid en hämtad röst under Inställningar → AI-assistans eller vid en KB-Whisper-modell under Röst. Bekräfta för att frigöra utrymmet. Röster som inte längre används visas också. Hämta igen med Ladda ner.
+howto.en: Click Remove next to a downloaded voice in Settings → AI assistance, or a KB-Whisper model under Voice. Confirm to free the space. Voices no longer in use are listed too. Download brings them back.
+image.sv: releases/0.123.0/remove-sv.png
+image.en: releases/0.123.0/remove-en.png
+docs: DETAILS.md#built-in-voice
 topic: ai-assistance
 feature: 720
 title.sv: Aktiva ärenden per orkesterflik

@@ -5,8 +5,8 @@
       "date": "2026-12-21",
       "previous": "0.122.0",
       "summary": {
-        "sv": "Visa Statistik i en ruta, läs en utfällbar AI-sammanfattning med projektnamn och välj uppläsningsröst.",
-        "en": "Open a Statistics pane, read expandable AI summaries with project names and choose a voice for both languages."
+        "sv": "Visa Statistik i en ruta, läs utfällbara AI-sammanfattningar med projektnamn, välj röst och ta bort hämtade modeller.",
+        "en": "Open a Statistics pane, read expandable AI summaries with project names, choose a voice and remove downloaded models."
       },
       "features": [
         {
@@ -78,6 +78,23 @@
           }
         },
         {
+          "issue": 719,
+          "title": {
+            "sv": "Ta bort hämtade röster och taligenkänningsmodeller",
+            "en": "Remove downloaded voices and speech models"
+          },
+          "howto": {
+            "sv": "Klicka på Ta bort vid en hämtad röst under Inställningar → AI-assistans eller vid en KB-Whisper-modell under Röst. Bekräfta för att frigöra utrymmet. Röster som inte längre används visas också. Hämta igen med Ladda ner.",
+            "en": "Click Remove next to a downloaded voice in Settings → AI assistance, or a KB-Whisper model under Voice. Confirm to free the space. Voices no longer in use are listed too. Download brings them back."
+          },
+          "docs": "DETAILS.md#built-in-voice",
+          "topic": "ai-assistance",
+          "image": {
+            "sv": "releases/0.123.0/remove-sv.png",
+            "en": "releases/0.123.0/remove-en.png"
+          }
+        },
+        {
           "issue": 720,
           "title": {
             "sv": "Aktiva ärenden per orkesterflik",
@@ -96,6 +113,9 @@
         }
       ],
       "changes": [
+        "Document removing speech models and read-aloud voices (#719)",
+        "List downloaded read-aloud voices that are not chosen, for removal (#719)",
+        "Remove single downloaded speech models and embedded voices from Settings (#719)",
         "Report active Orchestra issues in tab status, statistics and AI monitoring (#720)",
         "Exercise a non-default voice choice in cross-instance settings tests (#718)",
         "Define the summary shadow alongside the shared theme resources (#716)",
