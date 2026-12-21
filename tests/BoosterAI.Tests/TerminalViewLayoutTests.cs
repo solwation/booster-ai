@@ -1863,6 +1863,65 @@ public sealed class TerminalViewLayoutTests : IDisposable
         Assert.Equal(new string?[] { "Delta", "Cirrus", "Boreal", "Atlas" }, r.Item4);
     }
 
+    /// <summary>
+    /// #709: a layout change shows a hidden running tab instead of a stopped one. 2x2 shows Atlas, Boreal, Cirrus and Delta while Echo
+    /// runs hidden; Delta stops. 3x2 gives Echo an empty pane and keeps Delta; back in 2x2, Echo takes Delta's pane. The placement is
+    /// saved, and switching back and forth again gives the same panes.
+    /// </summary>
+    [Fact]
+    public void ALayoutChangeShowsAHiddenRunningTabInsteadOfAStoppedOneAndSavesIt()
+    {
+        var session = FakeMirrors(("tab1", "a"), ("tab2", "b"), ("tab3", "c"), ("tab4", "d"), ("tab5", "e"));
+        var r = UiSession.Run(() =>
+        {
+            Loc.Use("sv");
+            var cfg = new AppConfig
+            {
+                ShowWsl = true,
+                TerminalLayout = TerminalLayout.Grid2x2Id,
+                Notifications = false,
+                Tabs = new List<TabConfig>(new[] { "Atlas", "Boreal", "Cirrus", "Delta", "Echo" }.Select(n => new TabConfig { Id = "h-" + n.ToLowerInvariant(), Name = n, Directory = "/srv/" + n.ToLowerInvariant(), Llm = "claude", Enabled = true })),
+            };
+            ConfigStore.Save(cfg);
+            var vm = new MainViewModel(ConfigStore.Load());
+            vm.ShowNotification = (_, _, _) => { };
+            MarkRunning(vm, session, vm.Tabs.ToArray());
+            var window = new MainWindow(vm) { Width = 2600, Height = 1100 };
+            window.Show();
+            try
+            {
+                window.OpenTerminalView(vm.Tabs[0]);
+                Settle(window);
+                var opened = PaneNames(window);
+                vm.Tabs.Single(t => t.Name == "Delta").SetState(TabState.Closed, 0);
+                Settle(window);
+                window.SetTerminalLayout(TerminalLayout.Grid3x2Id);
+                Settle(window);
+                var six = (window.EffectiveTerminalLayout.Id, PaneNames(window));
+                window.SetTerminalLayout(TerminalLayout.Grid2x2Id);
+                Settle(window);
+                var four = PaneNames(window);
+                var saved = ConfigStore.Load().TerminalPaneTabs.ToArray();
+                window.SetTerminalLayout(TerminalLayout.Grid3x2Id);
+                Settle(window);
+                var sixAgain = PaneNames(window);
+                window.SetTerminalLayout(TerminalLayout.Grid2x2Id);
+                Settle(window);
+                return (opened, six, four, saved, sixAgain, fourAgain: PaneNames(window), focus: window.TerminalViewTab?.Name);
+            }
+            finally { window.Close(); }
+        });
+
+        Assert.Equal(new string?[] { "Atlas", "Boreal", "Cirrus", "Delta" }, r.opened);
+        Assert.Equal(TerminalLayout.Grid3x2Id, r.six.Id);
+        Assert.Equal(new string?[] { "Atlas", "Boreal", "Cirrus", "Delta", "Echo", null }, r.six.Item2);
+        Assert.Equal(new string?[] { "Atlas", "Boreal", "Cirrus", "Echo" }, r.four);
+        Assert.Equal(["h-atlas", "h-boreal", "h-cirrus", "h-echo"], r.saved);
+        Assert.Equal(new string?[] { "Atlas", "Boreal", "Cirrus", "Echo", null, null }, r.sixAgain);
+        Assert.Equal(r.four, r.fourAgain);
+        Assert.Equal("Atlas", r.focus);
+    }
+
     [Fact]
     public void FlyttaTillInThePaneMenuAndAltArrowsOnTheHandleSwapPanesFromTheKeyboard()
     {

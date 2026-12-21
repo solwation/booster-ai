@@ -414,6 +414,156 @@ public sealed class TerminalLayoutTests : IDisposable
         Assert.Equal([c, b], smaller.Tabs);
     }
 
+    /// <summary>#709: one layout change of <paramref name="current"/> to <paramref name="paneCount"/> panes, by tab name.</summary>
+    private static (string?[] Tabs, int[] Kept, int Focused) Change(int paneCount, FakeTab?[] current, int focused, string[] saved,
+        FakeTab[] all, FakeTab[] hidden, IReadOnlySet<string> running, params int[] pinned)
+    {
+        var plan = TerminalLayout.PlanLayoutChange(paneCount, current, new HashSet<int>(pinned), focused, saved, all,
+            hidden.Concat(all).ToList(), t => t.Id, t => running.Contains(t.Name));
+        return (plan.Tabs.Select(t => t?.Name).ToArray(), plan.KeptPanes.ToArray(), plan.FocusedPane);
+    }
+
+    [Fact]
+    public void ALayoutChangeFillsEmptyAndStoppedPanesWithHiddenRunningTabsFirst()
+    {
+        var a = new FakeTab("a", "A");
+        var b = new FakeTab("b", "B");
+        var c = new FakeTab("c", "C");
+        var d = new FakeTab("d", "D");
+        var e = new FakeTab("e", "E");
+        var f = new FakeTab("f", "F");
+        FakeTab[] all = [a, b, c, d, e, f];
+        var abce = new HashSet<string>(["A", "B", "C", "E"]);
+
+        // The issue's example: 2x2 with A, B, C and D; D stops while E runs hidden. Another 4-pane layout shows A, B, C and E.
+        var stopped = Change(4, [a, b, c, d], 0, ["a", "b", "c", "d"], all, [e], abce);
+        Assert.Equal(new string?[] { "A", "B", "C", "E" }, stopped.Tabs);
+        Assert.Equal(0, stopped.Focused);
+        // D shows only when a pane is left over: 3x2 gives E an empty pane and D keeps its own.
+        Assert.Equal(new string?[] { "A", "B", "C", "D", "E", null }, Change(6, [a, b, c, d], 0, ["a", "b", "c", "d"], all, [e], abce).Tabs);
+
+        // A remembered stopped tab without a pane (saved only) gives way the same way.
+        Assert.Equal(new string?[] { "A", "B", "C", "E" }, Change(4, [a, b, c, null], 1, ["a", "b", "c", "d"], all, [e], abce).Tabs);
+
+        // A cleared pane ("") gets the hidden running tab; running tabs keep their panes.
+        var running = new HashSet<string>(["A", "B", "C", "D", "E"]);
+        var cleared = Change(4, [a, null, c, d], 2, ["a", "", "c", "d"], all, [e], running);
+        Assert.Equal(new string?[] { "A", "E", "C", "D" }, cleared.Tabs);
+        Assert.Equal(2, cleared.Focused);
+
+        // No hidden running tab: the stopped tab keeps its pane, the cleared pane stays empty.
+        var ac = new HashSet<string>(["A", "C"]);
+        Assert.Equal(new string?[] { "A", null, "C", "D" }, Change(4, [a, null, c, d], 0, ["a", "", "c", "d"], all, [], ac).Tabs);
+    }
+
+    [Fact]
+    public void ALayoutChangeOrdersHiddenTabsByMostRecentlyHiddenAndNeverDisplacesARunningTab()
+    {
+        var a = new FakeTab("a", "A");
+        var b = new FakeTab("b", "B");
+        var c = new FakeTab("c", "C");
+        var d = new FakeTab("d", "D");
+        var e = new FakeTab("e", "E");
+        var f = new FakeTab("f", "F");
+        FakeTab[] all = [a, b, c, d, e, f];
+        var allRunning = new HashSet<string>(["A", "B", "C", "D", "E", "F"]);
+
+        // More hidden running tabs than free panes: the most recently hidden (F, then D) first, then the tab order; the rest stay hidden.
+        var more = Change(4, [a, b], 0, ["a", "b"], all, [f, d], allRunning);
+        Assert.Equal(new string?[] { "A", "B", "F", "D" }, more.Tabs);
+        Assert.Equal(new string?[] { "A", "B", "C", "D" }, Change(4, [a, b], 0, ["a", "b"], all, [], allRunning).Tabs);
+
+        // All panes show running tabs: a hidden tab does not come forward and nothing moves.
+        Assert.Equal(new string?[] { "A", "B", "C", "D" }, Change(4, [a, b, c, d], 3, ["a", "b", "c", "d"], all, [e, f], allRunning).Tabs);
+
+        // No tab twice, even with duplicate or unknown saved ids and a hidden list that repeats shown tabs.
+        var dupes = Change(4, [a, b], 0, ["a", "a", "gone", "b"], all, [a, b, e, e], allRunning).Tabs;
+        Assert.Equal(dupes.OfType<string>().Distinct().Count(), dupes.OfType<string>().Count());
+        Assert.Equal(new string?[] { "A", "E", "C", "B" }, dupes);
+    }
+
+    [Fact]
+    public void ALayoutChangeKeepsTheFocusedPaneVisibleAndPinnedShellsInPlace()
+    {
+        var a = new FakeTab("a", "A");
+        var b = new FakeTab("b", "B");
+        var c = new FakeTab("c", "C");
+        var d = new FakeTab("d", "D");
+        var e = new FakeTab("e", "E");
+        FakeTab[] all = [a, b, c, d, e];
+        var running = new HashSet<string>(["A", "B", "C", "D", "E"]);
+
+        // Shrinking with the focus beyond the new panes: into a free pane if there is one (here B's stopped pane) ...
+        var bStopped = new HashSet<string>(["A", "C", "D"]);
+        var free = Change(2, [a, b, c, d], 3, ["a", "b", "c", "d"], all, [], bStopped);
+        Assert.Equal(new string?[] { "A", "D" }, free.Tabs);
+        Assert.Equal(1, free.Focused);
+        // ... else into the last pane; the displaced tab is hidden.
+        var full = Change(2, [a, b, c, d], 2, ["a", "b", "c", "d"], all, [], running);
+        Assert.Equal(new string?[] { "A", "C" }, full.Tabs);
+        Assert.Equal(1, full.Focused);
+        // Growing from one pane puts the focused tab back in its saved slot and restores the others.
+        var grown = Change(4, [c], 0, ["a", "b", "c", "d"], all, [], running);
+        Assert.Equal(new string?[] { "A", "B", "C", "D" }, grown.Tabs);
+        Assert.Equal(2, grown.Focused);
+        // An unsaved focused tab keeps its pane when it can; the saved tab there is hidden instead of a running one moving.
+        Assert.Equal(new string?[] { "E", "B", "C", "D" }, Change(4, [e], 0, ["a", "b", "c", "d"], all, [], running).Tabs);
+
+        // A shell pane (pinned) keeps its place and is never filled; a focused shell stays visible when shrinking.
+        var shell = Change(4, [a, null, c], 0, ["a", "", "c"], all, [e], running, 1);
+        Assert.Equal(new string?[] { "A", null, "C", "E" }, shell.Tabs);
+        Assert.Equal(new[] { -1, 1, -1, -1 }, shell.Kept);
+        var focusedShell = Change(2, [a, b, null], 2, ["a", "b", ""], all, [], running, 2);
+        Assert.Equal(new string?[] { "A", null }, focusedShell.Tabs);
+        Assert.Equal(new[] { -1, 2 }, focusedShell.Kept);
+        Assert.Equal(1, focusedShell.Focused);
+    }
+
+    [Fact]
+    public void SwitchingLayoutsBackAndForthGivesTheSamePlacementAndSavesIt()
+    {
+        var a = new FakeTab("a", "A");
+        var b = new FakeTab("b", "B");
+        var c = new FakeTab("c", "C");
+        var d = new FakeTab("d", "D");
+        var e = new FakeTab("e", "E");
+        var f = new FakeTab("f", "F");
+        FakeTab[] all = [a, b, c, d, e, f];
+        var known = new HashSet<string>(all.Select(t => t.Id), StringComparer.Ordinal);
+        var running = new HashSet<string>(["A", "B", "C", "E", "F"]); // D stopped
+
+        // Starts as 2x2 showing A, B, C and stopped D, with E and F hidden (E most recently).
+        FakeTab?[] panes = [a, b, c, d];
+        List<string> saved = ["a", "b", "c", "d"];
+        var hidden = new List<FakeTab> { e, f };
+        var focused = 0;
+        var seen = new List<string>();
+        foreach (var count in new[] { 6, 4, 6, 4, 6, 4 })
+        {
+            var plan = TerminalLayout.PlanLayoutChange(count, panes, new HashSet<int>(), focused, saved, all,
+                hidden.Concat(all).ToList(), t => t.Id, t => running.Contains(t.Name));
+            var shown = plan.Tabs.OfType<FakeTab>().ToHashSet();
+            var displaced = panes.OfType<FakeTab>().Where(t => !shown.Contains(t)).ToList();
+            hidden.RemoveAll(t => shown.Contains(t) || displaced.Contains(t));
+            hidden.InsertRange(0, displaced);
+            panes = plan.Tabs.ToArray();
+            focused = plan.FocusedPane;
+            // The chosen layout saves its placement (#709).
+            saved = TerminalLayout.MergeSavedPaneTabs(panes.Select(t => t?.Id).ToList(), saved, known, count);
+            seen.Add(string.Join(",", panes.Select(t => t?.Name ?? "-")));
+        }
+
+        // The first change gives E the empty pane, so D stays shown; going back to 4 panes, E takes D's pane. From then on the
+        // placements repeat and match what is saved.
+        Assert.Equal("A,B,C,D,E,F", seen[0]);
+        Assert.Equal("A,B,C,E", seen[1]);
+        Assert.Equal(seen[2], seen[4]);
+        Assert.Equal(seen[1], seen[3]);
+        Assert.Equal(seen[1], seen[5]);
+        Assert.Equal("A,B,C,E,F,-", seen[2]);
+        Assert.Equal(["a", "b", "c", "e"], saved);
+    }
+
     [Fact]
     public void ConfigPersistsNormalizesAndMergesTerminalPaneTabs()
     {

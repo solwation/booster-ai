@@ -338,10 +338,126 @@ public static class TerminalLayout
 
         return new TerminalPanePlan<T>(slots, focusedPane);
     }
+
+    /// <summary>
+    /// Plans the panes of the open view when its layout changes to <paramref name="paneCount"/> panes (#709), by hand or after a
+    /// resize (#436). Each tab has a position: its saved slot in <paramref name="savedIds"/> (the chosen layout's arrangement, kept
+    /// while the view is shrunk), else its current pane in <paramref name="currentTabs"/>. The panes fill in this order:
+    /// <list type="number">
+    /// <item>the focused pane (<paramref name="focusedPane"/>): its tab at its position, else in the first free pane, else in the
+    /// pane nearest its old place;</item>
+    /// <item><paramref name="pinnedPanes"/> (current panes that are no tab, such as shells) keep their pane;</item>
+    /// <item>running tabs (<paramref name="isRunning"/>) keep the pane at their position;</item>
+    /// <item>hidden running tabs: first those shown now that lost their pane, then <paramref name="hiddenTabs"/> in order (the most
+    /// recently hidden first, then the tab order). They take empty panes first, then panes whose position holds a stopped tab;</item>
+    /// <item>stopped tabs keep the pane at their position if it is still free;</item>
+    /// <item>the rest stay empty.</item>
+    /// </list>
+    /// No tab is placed twice, and a hidden tab never replaces a running one.
+    /// </summary>
+    public static TerminalLayoutChangePlan<T> PlanLayoutChange<T>(
+        int paneCount,
+        IReadOnlyList<T?> currentTabs,
+        IReadOnlySet<int> pinnedPanes,
+        int focusedPane,
+        IReadOnlyList<string> savedIds,
+        IReadOnlyList<T> knownTabs,
+        IReadOnlyList<T> hiddenTabs,
+        Func<T, string> getId,
+        Func<T, bool> isRunning) where T : class
+    {
+        if (paneCount <= 0) return new TerminalLayoutChangePlan<T>([], [], 0);
+        bool Pinned(int i) => i >= 0 && i < currentTabs.Count && pinnedPanes.Contains(i);
+
+        var byId = new Dictionary<string, T>(StringComparer.Ordinal);
+        foreach (var tab in knownTabs.Concat(currentTabs.OfType<T>()))
+        {
+            var id = getId(tab)?.Trim() ?? "";
+            if (id.Length > 0) byId.TryAdd(id, tab);
+        }
+
+        // Positions: saved slots first, then the current panes in slots the saved list leaves empty.
+        var positions = new T?[Math.Max(paneCount, Math.Max(savedIds.Count, currentTabs.Count))];
+        var positioned = new HashSet<T>();
+        for (var i = 0; i < savedIds.Count; i++)
+        {
+            if (Pinned(i)) continue;
+            var id = savedIds[i]?.Trim() ?? "";
+            if (id.Length > 0 && byId.TryGetValue(id, out var tab) && positioned.Add(tab)) positions[i] = tab;
+        }
+        for (var i = 0; i < currentTabs.Count; i++)
+            if (positions[i] is null && !Pinned(i) && currentTabs[i] is { } tab && positioned.Add(tab)) positions[i] = tab;
+
+        var tabs = new T?[paneCount];
+        var kept = Enumerable.Repeat(-1, paneCount).ToArray();
+        var placed = new HashSet<T>();
+        bool Taken(int i) => tabs[i] is not null || kept[i] >= 0;
+        bool RunningAt(int i) => positions[i] is { } t && isRunning(t);
+        // Empty panes first, then panes whose position holds a stopped tab; never a running tab's or a pinned pane.
+        IEnumerable<int> FreePanes()
+        {
+            for (var i = 0; i < paneCount; i++)
+                if (!Taken(i) && !Pinned(i) && positions[i] is null) yield return i;
+            for (var i = 0; i < paneCount; i++)
+                if (!Taken(i) && !Pinned(i) && positions[i] is not null && !RunningAt(i)) yield return i;
+        }
+
+        // 1. The focused pane.
+        var focusPinned = Pinned(focusedPane);
+        var focusTab = !focusPinned && focusedPane >= 0 && focusedPane < currentTabs.Count ? currentTabs[focusedPane] : null;
+        var nearest = Math.Clamp(focusedPane, 0, paneCount - 1);
+        var home = focusPinned ? focusedPane : focusTab is null ? -1 : Array.IndexOf(positions, focusTab);
+        int target;
+        if (home >= 0 && home < paneCount) target = home;
+        else if (focusTab is null && !focusPinned) target = nearest;
+        else target = FreePanes().DefaultIfEmpty(nearest).First();
+        if (focusTab is not null)
+        {
+            tabs[target] = focusTab;
+            placed.Add(focusTab);
+        }
+        else if (focusPinned)
+        {
+            kept[target] = focusedPane;
+        }
+
+        // 2. Other pinned panes keep their pane.
+        foreach (var p in pinnedPanes.Order())
+            if (p != focusedPane && p < paneCount && Pinned(p) && !Taken(p)) kept[p] = p;
+
+        // 3. Running tabs keep the pane at their position.
+        for (var i = 0; i < paneCount; i++)
+            if (tabs[i] is null && kept[i] < 0 && positions[i] is { } t && isRunning(t) && placed.Add(t)) tabs[i] = t;
+
+        // 4. Hidden running tabs: those that just lost their pane, then the caller's order.
+        var queue = new Queue<T>();
+        var queued = new HashSet<T>(placed);
+        foreach (var t in currentTabs.Where((t, i) => t is not null && !Pinned(i)).OfType<T>().Concat(hiddenTabs))
+            if (isRunning(t) && queued.Add(t)) queue.Enqueue(t);
+        foreach (var i in FreePanes().ToList())
+        {
+            if (queue.Count == 0) break;
+            var t = queue.Dequeue();
+            tabs[i] = t;
+            placed.Add(t);
+        }
+
+        // 5. Stopped tabs keep the pane at their position while it is free.
+        for (var i = 0; i < paneCount; i++)
+            if (tabs[i] is null && kept[i] < 0 && !Pinned(i) && positions[i] is { } t && !isRunning(t) && placed.Add(t)) tabs[i] = t;
+
+        return new TerminalLayoutChangePlan<T>(tabs, kept, target);
+    }
 }
 
 /// <summary>Result of <see cref="TerminalLayout.PlanPanes{T}"/> (#409).</summary>
 public readonly record struct TerminalPanePlan<T>(IReadOnlyList<T?> Tabs, int FocusedPane) where T : class;
+
+/// <summary>
+/// Result of <see cref="TerminalLayout.PlanLayoutChange{T}"/> (#709): per new pane the tab to show (null: empty, or a kept pane),
+/// the current pane whose model it keeps as it is (-1: none) and the focused pane.
+/// </summary>
+public readonly record struct TerminalLayoutChangePlan<T>(IReadOnlyList<T?> Tabs, IReadOnlyList<int> KeptPanes, int FocusedPane) where T : class;
 
 /// <summary>One item in the terminal view's Layout dropdown (#399).</summary>
 public sealed class TerminalLayoutChoice(TerminalLayoutSpec spec, bool fits, bool isEffective, bool isPreferred, Size minWindowSize, string? groupHeader = null)
