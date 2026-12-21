@@ -56,6 +56,7 @@ public partial class MainWindow
         if (current is null || current == watch.Seen || current.At < watch.Since || current.At < watch.Seen?.At) return;
         _watchedStatuses[tab] = (watch.Since, current);
         if (!tab.ShowTerminalStatus || current.State == watch.Seen?.State && current.Text == watch.Seen.Text
+            && current.ActiveIssues == watch.Seen.ActiveIssues
             || current.At < _latestStatus?.Status.At) return;
         _latestStatus = (tab, current);
         if (_vm.AnswerReceipts.Count == 0) ShowStatusNotice();

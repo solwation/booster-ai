@@ -8,6 +8,21 @@ public class TabChannelTests
     private const string Status = """{"v":1,"at":200,"kind":"status","state":"working","text":"Running the tests"}""";
     private const string Question = """{"v":1,"at":300,"kind":"question","id":"q1","text":"Which branch?","options":["main","dev"],"free":false}""";
 
+    [Theory]
+    [InlineData("0", 0)]
+    [InlineData("1", 1)]
+    [InlineData("7", 7)]
+    [InlineData("true", null)]
+    [InlineData("1.2", null)]
+    [InlineData("2147483648", null)]
+    [InlineData("-1", null)]
+    public void InvalidCountsDoNotDiscardTheStatus(string json, int? expected)
+    {
+        var line = Status[..^1] + ",\"active_issues\":" + json + "}\n";
+        Assert.Equal(new AgentStatus(AgentState.Working, "Running the tests", 200, expected), TabChannel.Parse(line, null).Status);
+        Assert.Null(TabChannel.Parse(line + Status + "\n", null).Status!.ActiveIssues);
+    }
+
     [Fact]
     public void ParsesStatusAndQuestions()
     {

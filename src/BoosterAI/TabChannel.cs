@@ -8,7 +8,7 @@ namespace BoosterAI;
 public enum AgentState { Idle, Working, Blocked, Done }
 
 /// <summary>The latest "status" event since the CLI started; <paramref name="At"/> is its epoch-ms.</summary>
-public sealed record AgentStatus(AgentState State, string Text, long At);
+public sealed record AgentStatus(AgentState State, string Text, long At, int? ActiveIssues = null);
 
 /// <summary>
 /// A "question" event: <paramref name="Free"/> allows a free-text answer besides <paramref name="Options"/>;
@@ -128,7 +128,9 @@ public static class TabChannel
                 switch (Str(e, "kind"))
                 {
                     case "status" when ParseState(Str(e, "state")) is { } state:
-                        status = new AgentStatus(state, Cap(Str(e, "text") ?? "", MaxTextLength), at);
+                        int? count = Long(e, "active_issues") is >= 0 and <= int.MaxValue and var n ? (int)n : null;
+                        status = new AgentStatus(state, Cap(Str(e, "text") ?? "", MaxTextLength), at,
+                            state == AgentState.Done && count.HasValue ? 0 : count);
                         break;
                     case "question" when Str(e, "id") is { } id && IsValidId(id) && Str(e, "text") is { Length: > 0 } q:
                         var options = new List<string>();

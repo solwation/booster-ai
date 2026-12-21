@@ -410,6 +410,8 @@
   "agent.state.blocked": "Blocked",
   "agent.state.working": "Working",
   "agent.state.idle": "Idle",
+  "agent.status.issues.one": "{0} active issue",
+  "agent.status.issues.other": "{0} active issues",
   "agent.status.line": "{0}: {1}",
   "agent.status.tip": "{0} – the agent's latest status, {1}",
   "agent.status.name": "{0}: the agent reports {1}",

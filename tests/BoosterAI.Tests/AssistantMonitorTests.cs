@@ -411,6 +411,38 @@ public sealed class AssistantMonitorTests : IDisposable
     }
 
     [Fact]
+    public async Task OrchestraCountsFollowEachProjectInStatisticsAndAcrossMonitorRuns()
+    {
+        var (vm, assistant) = Setup();
+        assistant.Answer = (_, _) => Task.FromResult("""{"summary":"Översikt."}""");
+        void Report(TabViewModel tab, int? count) => tab.SetChannel(TabChannelState.Empty with
+        {
+            Status = new AgentStatus(AgentState.Working, "Testing", _now.ToUnixTimeMilliseconds(), count)
+        });
+        var stats = new PaneStatistics(vm, true);
+        Report(vm.Tabs[0], 3);
+        Report(vm.Tabs[1], 0);
+        stats.Update(_now.UtcDateTime);
+        Assert.Contains("Atlas  " + Loc.FormatCount("agent.status.issues", 3), stats.Orchestra);
+        Assert.Contains("Boreal  " + Loc.FormatCount("agent.status.issues", 0), stats.Orchestra);
+        Assert.True(vm.RefreshMonitor());
+        await vm.MonitorRun;
+        Assert.Contains("active orchestra issues: 0", assistant.Requests.Last().Input.Split("### Flag ID 2")[1]);
+        Report(vm.Tabs[0], 1);
+        Report(vm.Tabs[1], null);
+        stats.Update(_now.UtcDateTime);
+        Assert.DoesNotContain("Boreal", stats.Orchestra);
+        Assert.True(vm.RefreshMonitor());
+        await vm.MonitorRun;
+        var input = assistant.Requests.Last().Input;
+        Assert.Contains("State: working (active orchestra issues: 1)\nPrevious state: working (active orchestra issues: 3)", input);
+        Assert.DoesNotContain("State: working (active orchestra issues:", input.Split("### Flag ID 2")[1]);
+        _now += TabChannelAgent.StatusReminderAfter;
+        stats.Update(_now.UtcDateTime);
+        Assert.False(stats.HasOrchestra);
+    }
+
+    [Fact]
     public async Task MonitoringComparesWithTheLastSuccessAcrossReorderingAndForgetsItWhenDisabled()
     {
         var (vm, assistant) = Setup();

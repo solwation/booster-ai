@@ -85,18 +85,18 @@ public sealed partial class TabViewModel
 
     /// <summary>How long a seen status stays before the block hides (#271).</summary>
     internal static readonly TimeSpan StatusSeenHideAfter = TimeSpan.FromSeconds(60);
-    private (AgentState State, string Text)? _seenKey;
+    private (AgentState State, string Text, int? ActiveIssues)? _seenKey;
     private DateTimeOffset? _seenSince;
     private bool _statusExpired;
 
     /// <summary>
     /// Counts a status as seen from when the main window has focus; 60 s later it hides, unless it is blocked or the tab has an
-    /// open question. A new text or state shows it again and restarts; the same text re-read does not. Runs at every poll and on focus change.
+    /// open question. A new text, count or state shows it again and restarts; the same text re-read does not. Runs at every poll and on focus change.
     /// </summary>
     internal void UpdateStatusSeen()
     {
         var before = ShowAgentStatus;
-        var key = ShownAgentStatus is { } s ? (s.State, s.Text) : ((AgentState, string)?)null;
+        (AgentState, string, int?)? key = ShownAgentStatus is { } s ? (s.State, s.Text, s.ActiveIssues) : null;
         if (key != _seenKey) { _seenKey = key; _seenSince = null; _statusExpired = false; }
         var now = _owner.Clock();
         if (key is not null && _seenSince is null && _owner.MainWindowFocused) _seenSince = now;
@@ -147,7 +147,11 @@ public sealed partial class TabViewModel
     /// <summary>The agent's latest status while its CLI runs and the setting is on; null otherwise.</summary>
     private AgentStatus? ShownAgentStatus => _owner.TabStatusChannel && _state is TabState.Running && _channel.Status is { } s ? s : null;
     public bool HasAgentStatus => ShownAgentStatus is not null;
-    private string AgentStateLabel => ShownAgentStatus is { } s ? Loc.Get("agent.state." + s.State.ToString().ToLowerInvariant()) : "";
+    internal int? ActiveIssues => ShownAgentStatus?.ActiveIssues;
+    internal string IssueCountLabel => ActiveIssues is int n ? Loc.FormatCount("agent.status.issues", n) : "";
+    private string AgentStateLabel => ShownAgentStatus is { } s
+        ? Loc.Get("agent.state." + s.State.ToString().ToLowerInvariant()) + (s.ActiveIssues.HasValue ? " · " + IssueCountLabel : "")
+        : "";
     private static string OneLine(string text) => string.Join(' ', text.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
     /// <summary>"Klar: Finished the release notes" in one line; the row cuts it with "…" and the tooltip has it all.</summary>
     public string AgentStatusText => ShownAgentStatus is { } s

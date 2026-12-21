@@ -76,6 +76,8 @@ public sealed class PaneStatistics : Observable
     public PaneResource Memory { get; } = new("memory", "ResourceMemoryBrush");
     public PaneResource Gpu { get; private set; } = new("gpu", "ResourceGpuBrush");
     private bool _wholeWsl;
+    public string Orchestra { get; private set; } = "";
+    public bool HasOrchestra => Orchestra.Length > 0;
     public string Status { get; private set; } = "";
     public IReadOnlyList<ModelGaugeBox> Accounts { get; private set; } = [];
     public IReadOnlyList<PaneModelGroup> Groups { get; private set; } = [];
@@ -111,6 +113,15 @@ public sealed class PaneStatistics : Observable
         var working = tabs.Count(t => t.IsRunning && !Waiting(t) && t.Activity is Activity.Busy or Activity.Working);
         Status = Loc.FormatCount("pane.stats.working", working) + "  ·  " + Loc.FormatCount("pane.stats.waiting", tabs.Count(Waiting));
         Raise(nameof(Status));
+        // Two conductors may share a repository. A sum could count the same issue twice.
+        var orchestra = string.Join("    ·    ", tabs.Where(t => t.ActiveIssues.HasValue && !t.AgentStatusStale)
+            .Select(t => (t.Parent is { } parent ? parent.Name + " › " : "") + t.Name + "  " + t.IssueCountLabel));
+        if (orchestra != Orchestra)
+        {
+            Orchestra = orchestra;
+            Raise(nameof(Orchestra));
+            Raise(nameof(HasOrchestra));
+        }
         var samples = Aggregate(tabs.SelectMany(t => t.ResourceHistory?.Recent(now, TimeSpan.FromMinutes(3)) ?? []));
         var whole = samples.LastOrDefault(s => s.Gpu is not null).Gpu?.WholeWsl ?? OperatingSystem.IsWindows();
         if (whole != _wholeWsl)

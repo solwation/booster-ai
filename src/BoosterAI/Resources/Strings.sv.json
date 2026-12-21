@@ -410,6 +410,8 @@
   "agent.state.blocked": "Blockerad",
   "agent.state.working": "Arbetar",
   "agent.state.idle": "Ledig",
+  "agent.status.issues.one": "{0} aktivt ärende",
+  "agent.status.issues.other": "{0} aktiva ärenden",
   "agent.status.line": "{0}: {1}",
   "agent.status.tip": "{0} – agentens senaste status, {1}",
   "agent.status.name": "{0}: agenten rapporterar {1}",

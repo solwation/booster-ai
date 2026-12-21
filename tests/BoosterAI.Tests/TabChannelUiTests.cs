@@ -345,6 +345,11 @@ public sealed class TabChannelUiTests : IDisposable
             now += TabViewModel.StatusSeenHideAfter;
             Poll(vm, session, sub);
             Assert.False(sub.ShowTerminalStatus);
+            Write(session, sub, JsonSerializer.Serialize(new { v = 1, at = now.ToUnixTimeMilliseconds(),
+                kind = "status", state = "working", text = "Running tests", active_issues = 1 }) + "\n");
+            Poll(vm, session, sub);
+            Assert.True(notice.IsVisible);
+            Assert.Contains(Loc.FormatCount("agent.status.issues", 1), window.FindControl<ShimmerText>("StatusMessage")!.Text);
             Report(now.ToUnixTimeMilliseconds(), "Packaging");
             Assert.True(notice.IsVisible);
             window.CloseTerminalView();

@@ -610,7 +610,7 @@ internal static class Screenshot
                 if (o.FakeChannel == "new-status")
                 {
                     var message = Loc.Language == "sv" ? "Kör integrationstesterna (steg 3 av 5)" : "Running integration tests (step 3 of 5)";
-                    var status = new AgentStatus(AgentState.Working, message, vm.Clock().ToUnixTimeMilliseconds());
+                    var status = new AgentStatus(AgentState.Working, message, vm.Clock().ToUnixTimeMilliseconds(), ActiveIssues: 3);
                     termTab.SetChannel(termTab.Channel with { Status = status });
                 }
                 if (which == "shell") termWindow.ShowPaneShell(0, PaneShellSession.Choices[0], sample: true);

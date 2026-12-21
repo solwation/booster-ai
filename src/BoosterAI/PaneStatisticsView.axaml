@@ -24,7 +24,7 @@
       <Setter Property="Padding" Value="9,5" />
     </Style>
   </UserControl.Styles>
-  <Grid RowDefinitions="Auto,Auto,*" Margin="6,3,6,6" RowSpacing="6">
+  <Grid RowDefinitions="Auto,Auto,Auto,*" Margin="6,3,6,6" RowSpacing="6">
       <Grid ColumnDefinitions="*,Auto">
         <TextBlock Classes="body-small" FontWeight="SemiBold" Text="{Binding Status}" TextWrapping="Wrap" />
         <TextBlock Grid.Column="1" Classes="caption muted" VerticalAlignment="Center" Text="{local:T pane.stats.span}" ToolTip.Tip="{local:T pane.stats.resources}" />
@@ -34,7 +34,10 @@
         <ContentControl Grid.Column="1" Content="{Binding Memory}" ContentTemplate="{StaticResource ResourceCard}" HorizontalContentAlignment="Stretch" />
         <ContentControl Grid.Column="2" Content="{Binding Gpu}" ContentTemplate="{StaticResource ResourceCard}" HorizontalContentAlignment="Stretch" />
       </Grid>
-    <Grid Grid.Row="2" ColumnDefinitions="Auto,*" ColumnSpacing="9">
+    <ScrollViewer Grid.Row="2" IsVisible="{Binding HasOrchestra}" MaxHeight="56" HorizontalScrollBarVisibility="Disabled">
+      <TextBlock Classes="body-small" Text="{Binding Orchestra}" TextWrapping="Wrap" />
+    </ScrollViewer>
+    <Grid Grid.Row="3" ColumnDefinitions="Auto,*" ColumnSpacing="9">
       <Grid RowDefinitions="Auto,*" RowSpacing="5" Width="247" IsVisible="{Binding HasAccounts}">
         <TextBlock Classes="body-small" FontWeight="SemiBold" Text="{local:T pane.stats.quotas}" />
         <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="{local:T pane.stats.quotas}">

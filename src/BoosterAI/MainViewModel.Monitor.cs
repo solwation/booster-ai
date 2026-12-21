@@ -338,6 +338,8 @@ public sealed partial class MainViewModel
         {
             var key = (Session: row.Session!, Id: row.TrackId!, Start: row.CliStartAt);
             var state = MonitorState(row);
+            if (row.ActiveIssues is int count && !row.AgentStatusStale)
+                state += " (active orchestra issues: " + count.ToString(CultureInfo.InvariantCulture) + ")";
             var approval = row.AwaitingApproval && row.ApprovalMessage is { Length: > 0 } m ? ": " + m : "";
             var tab = new MonitorTab(i + 1, row.Parent is { } parent ? $"{parent.Name.Trim()} › {row.Name.Trim()}" : row.Name.Trim(),
                 row.Directory, row.LaunchedAs?.Llm ?? row.Llm, row.LaunchedAs?.Model ?? row.Model, state + approval,
