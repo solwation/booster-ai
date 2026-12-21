@@ -2574,6 +2574,7 @@ public sealed partial class MainViewModel : Observable, IDisposable
         MonitorSettingsTakenOver(monitorWasOn);
         if (_saved.AssistantReadAloud != _cfg.AssistantReadAloud || _saved.AssistantSpeechLanguage != _cfg.AssistantSpeechLanguage)
             SpeechSettingsChanged();
+        if (_saved.AssistantSpeechGender != _cfg.AssistantSpeechGender) SpeechGenderChanged();
         if (_saved.AssistantSpeechVolume != _cfg.AssistantSpeechVolume) SpeechVolumeChanged();
         if (_saved.AssistantSpeechSource != _cfg.AssistantSpeechSource) SpeechSourceTakenOver();
         RefreshVoiceModelStatuses(updateStatusText: false);

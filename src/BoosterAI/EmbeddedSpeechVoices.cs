@@ -1,11 +1,12 @@
 namespace BoosterAI;
 
 /// <summary>One pinned embedded voice (#706): a Piper voice converted for sherpa-onnx, plus the espeak-ng data it needs.</summary>
-internal sealed record EmbeddedSpeechVoice(string Language, string DisplayName, string Repo, string Revision, string Model,
+internal sealed record EmbeddedSpeechVoice(string Id, string DisplayName, string Repo, string Revision, string Model,
     IReadOnlyList<VoiceSpeechModelFile> Files)
 {
+    internal string Language => Id[..2];
     internal long TotalBytes { get; } = Files.Sum(f => f.Bytes);
-    internal string PreparedMarkerName => "prepared-" + Language;
+    internal string PreparedMarkerName => "prepared-" + Id;
     internal string PreparedVersion => Revision + ":" + EmbeddedSpeechVoices.RuntimeVersion;
 }
 
@@ -54,7 +55,32 @@ internal static class EmbeddedSpeechVoices
             .. EspeakFiles,
         ]);
 
-    internal static readonly IReadOnlyList<EmbeddedSpeechVoice> All = [Swedish, English];
+    internal static readonly EmbeddedSpeechVoice Alma = new("sv-female", "Alma (Piper)", "csukuangfj2/vits-piper-sv_SE-alma-medium",
+        "234f11acf206105e310f6067fef12773c4da4cfa", "sv_SE-alma-medium.onnx",
+        [
+            new("sv_SE-alma-medium.onnx", 63434768, "7308cc65b47570d31966eaa46c6477662d7457a3a10f5c603825e5a790e70912"),
+            new("tokens.txt", 763, "42d1a69ed2b91a51928a711aa228ed9f3dc021c6d359a3e9c4f37eb1d20f80bd"),
+            .. EspeakFiles,
+        ]);
 
-    internal static EmbeddedSpeechVoice? Find(string? language) => All.FirstOrDefault(v => v.Language == language);
+    internal static readonly EmbeddedSpeechVoice Joe = new("en-male", "Joe (Piper)", "csukuangfj/vits-piper-en_US-joe-medium",
+        "cda0697165d154bb152754dcdf4ea4ad13650e37", "en_US-joe-medium.onnx",
+        [
+            new("en_US-joe-medium.onnx", 63201425, "c9dc0dd883bd662937e8986af97efb25636c557469bde904dc4fcc9344cd2918"),
+            new("tokens.txt", 899, "da19d3f9a439574f66c072baafced1d1c79f42d8c5981619ea9274a7ab0dbba5"),
+            new("espeak-ng-data/lang/gmw/en-US", 257, "41534c2a22df5dd4f1052ff9e1a33a3ea7bff5a26b5c02bdad5ba8ddb7524704"),
+            .. EspeakFiles,
+        ]);
+
+    internal static readonly IReadOnlyList<EmbeddedSpeechVoice> All = [Swedish, English, Alma, Joe];
+
+    internal static EmbeddedSpeechVoice? Find(string? id) => All.FirstOrDefault(v => v.Id == id);
+
+    // Keep the original voice IDs and prepared markers for existing installations.
+    internal static string Select(string language, string gender) => (language, gender) switch
+    {
+        ("sv", "female") => Alma.Id,
+        ("en", "male") => Joe.Id,
+        _ => language,
+    };
 }

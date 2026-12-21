@@ -1,5 +1,5 @@
 // Embedded read-aloud voices (#706). Setup helpers import no native code, so npm can install the engine first.
-// Piper voices (rhasspy/piper-voices, MIT) as converted for sherpa-onnx (same weights plus model metadata), with the eight
+// Piper voices (see docs/DETAILS.md for individual credits and licenses) as converted for sherpa-onnx (same weights plus model metadata), with the
 // espeak-ng-data files the Swedish and English voices need (espeak-ng is GPL-3.0-or-later). Every revision, size and SHA-256 is pinned.
 import { createReadStream, createWriteStream } from 'node:fs';
 import fs from 'node:fs/promises';
@@ -39,6 +39,29 @@ export const SPEECH_VOICES = Object.freeze({
     files: Object.freeze({
       'en_US-ljspeech-medium.onnx': Object.freeze({ size: 63531507, sha256: '8ceba58a4b540d4e7e7e24ad079cf0d92762a4fd334e059f12940787c6c37b3d' }),
       'tokens.txt': Object.freeze({ size: 940, sha256: 'ef3a7e4a8d1af0c9d4dc45aaae1a6242ebe24a7ed6f3d025a49eb29682784c6d' }),
+      ...ESPEAK_FILES,
+    }),
+  }),
+  'sv-female': Object.freeze({
+    id: 'sv-female',
+    repo: 'csukuangfj2/vits-piper-sv_SE-alma-medium',
+    revision: '234f11acf206105e310f6067fef12773c4da4cfa',
+    model: 'sv_SE-alma-medium.onnx',
+    files: Object.freeze({
+      'sv_SE-alma-medium.onnx': Object.freeze({ size: 63434768, sha256: '7308cc65b47570d31966eaa46c6477662d7457a3a10f5c603825e5a790e70912' }),
+      'tokens.txt': Object.freeze({ size: 763, sha256: '42d1a69ed2b91a51928a711aa228ed9f3dc021c6d359a3e9c4f37eb1d20f80bd' }),
+      ...ESPEAK_FILES,
+    }),
+  }),
+  'en-male': Object.freeze({
+    id: 'en-male',
+    repo: 'csukuangfj/vits-piper-en_US-joe-medium',
+    revision: 'cda0697165d154bb152754dcdf4ea4ad13650e37',
+    model: 'en_US-joe-medium.onnx',
+    files: Object.freeze({
+      'en_US-joe-medium.onnx': Object.freeze({ size: 63201425, sha256: 'c9dc0dd883bd662937e8986af97efb25636c557469bde904dc4fcc9344cd2918' }),
+      'tokens.txt': Object.freeze({ size: 899, sha256: 'da19d3f9a439574f66c072baafced1d1c79f42d8c5981619ea9274a7ab0dbba5' }),
+      'espeak-ng-data/lang/gmw/en-US': Object.freeze({ size: 257, sha256: '41534c2a22df5dd4f1052ff9e1a33a3ea7bff5a26b5c02bdad5ba8ddb7524704' }),
       ...ESPEAK_FILES,
     }),
   }),

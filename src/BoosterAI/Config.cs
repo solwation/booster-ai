@@ -128,6 +128,7 @@ public sealed class AppConfig
     public const string AutoSpeechLanguage = "auto";
     /// <summary>Read-aloud voice source (#706): "embedded" (default) or "system".</summary>
     public string AssistantSpeechSource { get; set; } = EmbeddedSpeechVoices.Embedded;
+    public string AssistantSpeechGender { get; set; } = "default";
     /// <summary>The interval choices of <see cref="AssistantMonitorMinutes"/>.</summary>
     public static readonly int[] MonitorMinuteChoices = [5, 10, 15, 30, 60];
     private int _assistantMonitorMinutes = 10;
@@ -436,6 +437,7 @@ public static class ConfigStore
             cfg.CloseButton = CloseButtonPolicy.Migrate(tray.ValueKind == JsonValueKind.True, CloseButtonPolicy.TrayPlatform);
         cfg.CloseButton = CloseButtonPolicy.Normalize(cfg.CloseButton);
         cfg.VoiceSpeechModel = VoiceSpeechModels.NormalizeChoice(cfg.VoiceSpeechModel);
+        if (cfg.AssistantSpeechGender is not ("male" or "female")) cfg.AssistantSpeechGender = "default";
         cfg.AssistantSpeechVolume = AssistantSpeech.ClampVolume(cfg.AssistantSpeechVolume);
         cfg.AssistantSpeechSource = EmbeddedSpeechVoices.NormalizeSource(cfg.AssistantSpeechSource);
         // Auto is the default for configs from before it existed too (#704): the language setting was a day old and experimental.
@@ -558,6 +560,7 @@ public static class ConfigMerge
         S(c => c.AssistantVoice, (c, v) => c.AssistantVoice = v),
         S(c => c.AssistantMonitor, (c, v) => c.AssistantMonitor = v),
         S(c => c.AssistantMonitorLine, (c, v) => c.AssistantMonitorLine = v),
+        S(c => c.AssistantSpeechGender, (c, v) => c.AssistantSpeechGender = v),
         S(c => c.AssistantSpeechVolume, (c, v) => c.AssistantSpeechVolume = v),
         S(c => c.AssistantReadAloud, (c, v) => c.AssistantReadAloud = v),
         S(c => c.AssistantSpeechLanguage, (c, v) => c.AssistantSpeechLanguage = v),

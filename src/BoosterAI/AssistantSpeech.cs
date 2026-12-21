@@ -37,16 +37,16 @@ internal static class AssistantSpeech
         }
     }
 
-    internal static Task<SpeechResult> SpeakAsync(string text, string language, int volume, CancellationToken cancellation) =>
+    internal static Task<SpeechResult> SpeakAsync(string text, string language, int volume, CancellationToken cancellation, string gender = "default") =>
         Task.Run(async () =>
         {
-            if (language is not ("sv" or "en")) return SpeechResult.MissingVoice;
+            if (language is not ("sv" or "en") || gender is not ("default" or "male" or "female")) return SpeechResult.MissingVoice;
             if (string.IsNullOrWhiteSpace(text)) return SpeechResult.Failed;
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
             timeout.CancelAfter(TimeSpan.FromMinutes(2));
             try
             {
-                return await SpeakCore(text, language, volume, timeout.Token);
+                return await SpeakCore(text, language, gender, volume, timeout.Token);
             }
             catch (Exception)
             {
@@ -55,13 +55,13 @@ internal static class AssistantSpeech
             }
         }, cancellation);
 
-    private static async Task<SpeechResult> SpeakCore(string text, string language, int volume, CancellationToken token)
+    private static async Task<SpeechResult> SpeakCore(string text, string language, string gender, int volume, CancellationToken token)
     {
         if (OperatingSystem.IsWindows())
         {
             var shell = Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe");
             if (!File.Exists(shell)) return SpeechResult.MissingVoice;
-            var script = WindowsScript.Replace("LANGUAGE", language);
+            var script = WindowsScript.Replace("LANGUAGE", language).Replace("GENDER", gender);
             var args = new[] { "-NoProfile", "-NonInteractive", "-EncodedCommand", Convert.ToBase64String(Encoding.Unicode.GetBytes(script)) };
             var result = await Run(Prerequisites.Hidden(shell, args), Encoding.UTF8.GetBytes(text), token);
             if (result.Code == 3) return SpeechResult.MissingVoice;
@@ -76,7 +76,7 @@ internal static class AssistantSpeech
             const string say = "/usr/bin/say";
             var list = await Run(Prerequisites.Hidden(say, ["-v", "?"]), [], token);
             if (list.Code != 0) return SpeechResult.Failed;
-            var voice = MacVoice(Encoding.UTF8.GetString(list.Output), language);
+            var voice = MacVoice(Encoding.UTF8.GetString(list.Output), language, gender);
             if (voice is null) return SpeechResult.MissingVoice;
             if (volume < 100) text = FormattableString.Invariant($"[[volm {volume / 100.0:0.00}]]") + text;
             var spoken = await Run(Prerequisites.Hidden(say, ["-v", voice]), Encoding.UTF8.GetBytes(text), token);
@@ -86,7 +86,7 @@ internal static class AssistantSpeech
         var piper = Launcher.WhichOnPath("piper");
         if (piper is null) return SpeechResult.MissingVoice;
         var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolderOption.DoNotVerify);
-        var model = PiperVoice(language, [Path.Combine(local, "piper-voices"), "/usr/share/piper-voices"]);
+        var model = PiperVoice(language, [Path.Combine(local, "piper-voices"), "/usr/share/piper-voices"], gender);
         if (model is null) return SpeechResult.MissingVoice;
         var (path, sampleRate) = model.Value;
         if (EmbeddedSpeechPlayer.LinuxPlayer(sampleRate, Launcher.WhichOnPath) is null) return SpeechResult.MissingVoice;
@@ -173,17 +173,24 @@ internal static class AssistantSpeech
         return swedish > english ? "sv" : english > swedish ? "en" : fallback;
     }
 
-    internal static string? MacVoice(string listing, string language) =>
+    internal static string? MacVoice(string listing, string language, string gender = "default") =>
         listing.Split('\n')
             .Select(line => Regex.Match(line, @"^(.+?)\s+([a-z]{2})[-_]\w+\s+#"))
             .Where(m => m.Success && m.Groups[2].Value == language)
             .Select(m => m.Groups[1].Value.Trim())
+            // say reports names and locales only. Unknown names remain available under Default.
+            .Where(name => gender == "default" || gender == (name.Split(" (")[0] switch
+            {
+                "Alva" or "Klara" or "Samantha" or "Karen" or "Moira" or "Tessa" or "Victoria" or "Serena" => "female",
+                "Oskar" or "Daniel" or "Alex" or "Tom" or "Fred" or "Oliver" or "Lee" => "male",
+                _ => null,
+            }))
             .OrderByDescending(name => name.Contains("(Premium)") ? 3 : name.Contains("(Enhanced)") ? 2
                 : name is "Alva" or "Samantha" or "Daniel" ? 1 : 0)
             .FirstOrDefault();
 
     // Use the model metadata, never a guess based on a user-controlled filename.
-    internal static (string Path, int Rate)? PiperVoice(string language, IEnumerable<string> directories)
+    internal static (string Path, int Rate)? PiperVoice(string language, IEnumerable<string> directories, string gender = "default")
     {
         foreach (var dir in directories.Where(Path.IsPathFullyQualified).Where(Directory.Exists))
         {
@@ -195,6 +202,8 @@ internal static class AssistantSpeech
                     var root = config.RootElement;
                     var code = root.GetProperty("language").GetProperty("code").GetString();
                     var rate = root.GetProperty("audio").GetProperty("sample_rate").GetInt32();
+                    if (gender != "default" && (!root.TryGetProperty("gender", out var value)
+                        || !string.Equals(value.GetString(), gender, StringComparison.OrdinalIgnoreCase))) continue;
                     if (code?.Split('_', '-')[0] == language && rate is >= 8000 and <= 96000)
                         return (path, rate);
                 }
@@ -242,10 +251,11 @@ internal static class AssistantSpeech
     private const string WindowsScript = """
         $ErrorActionPreference = 'Stop'
         $lang = 'LANGUAGE'
+        $gender = 'GENDER'
         [Console]::InputEncoding = [Text.UTF8Encoding]::new($false)
         $text = [Console]::In.ReadToEnd()
         $tts = [Windows.Media.SpeechSynthesis.SpeechSynthesizer, Windows.Media.SpeechSynthesis, ContentType=WindowsRuntime]
-        $voice = $tts::AllVoices | Where-Object { $_.Language.Split('-')[0] -eq $lang } | Select-Object -First 1
+        $voice = $tts::AllVoices | Where-Object { $_.Language.Split('-')[0] -eq $lang -and ($gender -eq 'default' -or $_.Gender.ToString() -eq $gender) } | Select-Object -First 1
         if ($voice) {
             Add-Type -AssemblyName System.Runtime.WindowsRuntime
             $synth = $tts::new()
@@ -261,7 +271,8 @@ internal static class AssistantSpeech
             Add-Type -AssemblyName System.Speech
             $synth = [System.Speech.Synthesis.SpeechSynthesizer]::new()
             $voice = $synth.GetInstalledVoices() | Where-Object {
-                $_.Enabled -and $_.VoiceInfo.Culture.TwoLetterISOLanguageName -eq $lang
+                $_.Enabled -and $_.VoiceInfo.Culture.TwoLetterISOLanguageName -eq $lang -and
+                    ($gender -eq 'default' -or $_.VoiceInfo.Gender.ToString() -eq $gender)
             } | Select-Object -First 1
             if (!$voice) { exit 3 }
             $synth.SelectVoice($voice.VoiceInfo.Name)

@@ -39,8 +39,8 @@ public sealed class SystemVoiceTests
     public void MacAndLinuxReadTheSameVoicesTheSpeechWouldUse()
     {
         const string listing = "Samantha            en_US    # Hello! My name is Samantha.\nDaniel              en_GB    # Hello!\n";
-        Assert.Equal(Set("en"), SystemVoices.MacLanguages(listing));
-        Assert.Equal(Set("sv", "en"), SystemVoices.MacLanguages(listing + "Alva                sv_SE    # Hej!\n"));
+        Assert.Equal(Set("en", "en:male", "en:female"), SystemVoices.MacLanguages(listing));
+        Assert.Equal(Set("sv", "sv:female", "en", "en:male", "en:female"), SystemVoices.MacLanguages(listing + "Alva                sv_SE    # Hej!\n"));
 
         var dir = Directory.CreateTempSubdirectory("booster-piper-").FullName;
         try
@@ -53,6 +53,22 @@ public sealed class SystemVoiceTests
             Assert.Empty(SystemVoices.LinuxLanguages(piper: true, player: false, [dir]));
         }
         finally { Directory.Delete(dir, recursive: true); }
+    }
+
+    [Fact]
+    public async Task ExplicitVoiceChoicesReportMissingMatchesWithoutChangingLanguage()
+    {
+        var found = SystemVoices.ParseWindows("voice:en-US:Male\nvoice:en-GB:Female\nvoice:sv-SE:Male");
+        Assert.Equal(Set("sv", "sv:male", "en", "en:male", "en:female"), found);
+        var vm = new MainViewModel(new AppConfig { CheckForUpdates = false, AssistantSpeechSource = "system" });
+        vm.ListSystemVoices = _ => Task.FromResult<IReadOnlySet<string>?>(found);
+        await vm.RefreshSystemVoicesAsync();
+        vm.SpeechGender = new("female");
+        Assert.True(vm.SystemVoiceRows.Single(r => r.Language == "sv").IsMissing);
+        Assert.True(vm.SystemVoiceRows.Single(r => r.Language == "en").IsAvailable);
+        vm.SpeechGender = new("male");
+        Assert.All(vm.SystemVoiceRows, r => Assert.True(r.IsAvailable));
+        Assert.Null(AssistantSpeech.MacVoice("Alva sv_SE # Hej", "sv", "male"));
     }
 
     [Fact]

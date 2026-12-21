@@ -1114,6 +1114,11 @@
                             MinWidth="130" AutomationProperties.Name="{local:T assistant.speech.language}">
                     <ComboBox.ItemTemplate><DataTemplate x:DataType="local:LanguageChoice"><TextBlock Text="{Binding Label}" /></DataTemplate></ComboBox.ItemTemplate>
                   </ComboBox>
+                  <TextBlock Text="{local:T assistant.speech.gender}" VerticalAlignment="Center" />
+                  <ComboBox x:Name="SpeechGenderBox" ItemsSource="{Binding SpeechGenders}" SelectedItem="{Binding SpeechGender}"
+                            IsEnabled="{Binding !EmbeddedSpeechPreparing}" MinWidth="118" AutomationProperties.Name="{local:T assistant.speech.gender}">
+                    <ComboBox.ItemTemplate><DataTemplate x:DataType="local:SpeechGenderChoice"><TextBlock Text="{Binding Label}" /></DataTemplate></ComboBox.ItemTemplate>
+                  </ComboBox>
                   <Button Content="{local:T assistant.speech.preview}" Click="OnPreviewSpeech" />
                 </StackPanel>
                 <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10" Margin="28,4,0,0" MaxWidth="440" HorizontalAlignment="Left"

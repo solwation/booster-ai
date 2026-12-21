@@ -76,7 +76,7 @@ internal sealed class EmbeddedSpeech : IEmbeddedSpeech
     public EmbeddedSpeechStatus GetStatus(string language)
     {
         var voice = EmbeddedSpeechVoices.Find(language) ?? EmbeddedSpeechVoices.Swedish;
-        var prepared = IsPrepared(voice.Language);
+        var prepared = IsPrepared(voice.Id);
         var engine = false;
         long remaining = 0;
         try
@@ -91,7 +91,7 @@ internal sealed class EmbeddedSpeech : IEmbeddedSpeech
         }
         catch (IOException) { remaining = voice.TotalBytes; }
         catch (UnauthorizedAccessException) { remaining = voice.TotalBytes; }
-        return new(voice.Language, prepared, engine, remaining, voice.TotalBytes);
+        return new(voice.Id, prepared, engine, remaining, voice.TotalBytes);
     }
 
     internal void Extract()
@@ -118,7 +118,7 @@ internal sealed class EmbeddedSpeech : IEmbeddedSpeech
 
     internal static ProcessStartInfo BuildStartInfo(bool windows, string distro, string directory, bool prepare, string language) =>
         LocalVoiceRuntime.BuildNodeStartInfo(windows, distro, directory, "speech-host.mjs", prepare ? "prepare" : "run",
-            (EmbeddedSpeechVoices.Find(language) ?? throw new ArgumentException(language, nameof(language))).Language);
+            (EmbeddedSpeechVoices.Find(language) ?? throw new ArgumentException(language, nameof(language))).Id);
 
     public async Task PrepareAsync(string wslDistro, string language, IProgress<VoicePreparationProgress>? progress, CancellationToken cancellation)
     {
@@ -134,7 +134,7 @@ internal sealed class EmbeddedSpeech : IEmbeddedSpeech
             File.Delete(marker);
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
             timeout.CancelAfter(TimeSpan.FromMinutes(25));
-            await using var process = new VoiceTranscriberProcess(StartInfo(wslDistro, true, voice.Language));
+            await using var process = new VoiceTranscriberProcess(StartInfo(wslDistro, true, voice.Id));
             try
             {
                 await process.StartAsync(timeout.Token).ConfigureAwait(false);

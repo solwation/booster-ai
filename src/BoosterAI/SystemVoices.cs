@@ -53,25 +53,42 @@ internal static class SystemVoices
             [Path.Combine(local, "piper-voices"), "/usr/share/piper-voices"]);
     }
 
-    /// <summary>The Windows script's "voice:&lt;culture&gt;" lines (OneCore and enabled SAPI voices) as two-letter languages.</summary>
-    internal static IReadOnlySet<string> ParseWindows(string output) =>
-        output.Split('\n')
-            .Select(line => line.Trim())
-            .Where(line => line.StartsWith("voice:", StringComparison.Ordinal))
-            .Select(line => line["voice:".Length..].Split('-', '_')[0].Trim().ToLowerInvariant())
-            .Where(code => Regex.IsMatch(code, "^[a-z]{2,3}$"))
-            .ToHashSet(StringComparer.Ordinal);
+    // A plain language means at least one voice. Qualified entries require a known match.
+    internal static IReadOnlySet<string> ParseWindows(string output)
+    {
+        var found = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var line in output.Split('\n'))
+        {
+            var fields = line.Trim().Split(':');
+            if (fields.Length < 2 || fields[0] != "voice") continue;
+            var language = fields[1].Split('-', '_')[0].Trim().ToLowerInvariant();
+            if (!Regex.IsMatch(language, "^[a-z]{2,3}$")) continue;
+            found.Add(language);
+            if (fields.Length == 3 && fields[2].ToLowerInvariant() is "male" or "female")
+                found.Add(language + ":" + fields[2].ToLowerInvariant());
+        }
+        return found;
+    }
+
+    private static IReadOnlySet<string> Inventory(Func<string, string, bool> available)
+    {
+        var found = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var language in new[] { "sv", "en" })
+            foreach (var gender in new[] { "default", "male", "female" })
+                if (available(language, gender)) found.Add(gender == "default" ? language : language + ":" + gender);
+        return found;
+    }
 
     /// <summary>The languages of <c>say -v ?</c>, read the way <see cref="AssistantSpeech.MacVoice"/> picks a voice.</summary>
     internal static IReadOnlySet<string> MacLanguages(string listing) =>
-        new[] { "sv", "en" }.Where(language => AssistantSpeech.MacVoice(listing, language) is not null).ToHashSet(StringComparer.Ordinal);
+        Inventory((language, gender) => AssistantSpeech.MacVoice(listing, language, gender) is not null);
 
     /// <summary>Piper and a player on PATH, and a voice whose metadata names the language (<see cref="AssistantSpeech.PiperVoice"/>).</summary>
     internal static IReadOnlySet<string> LinuxLanguages(bool piper, bool player, IEnumerable<string> directories)
     {
         if (!piper || !player) return new HashSet<string>(StringComparer.Ordinal);
         var list = directories.ToList();
-        return new[] { "sv", "en" }.Where(language => AssistantSpeech.PiperVoice(language, list) is not null).ToHashSet(StringComparer.Ordinal);
+        return Inventory((language, gender) => AssistantSpeech.PiperVoice(language, list, gender) is not null);
     }
 
     /// <summary>The platform whose install path Settings and the notice show; screenshots set another (--fake-voice-os).</summary>
@@ -90,12 +107,12 @@ internal static class SystemVoices
         $languages = @()
         try {
             $tts = [Windows.Media.SpeechSynthesis.SpeechSynthesizer, Windows.Media.SpeechSynthesis, ContentType=WindowsRuntime]
-            $languages += @($tts::AllVoices | ForEach-Object { $_.Language })
+            $languages += @($tts::AllVoices | ForEach-Object { $_.Language + ':' + $_.Gender.ToString() })
         } catch { }
         try {
             Add-Type -AssemblyName System.Speech
             $synth = [System.Speech.Synthesis.SpeechSynthesizer]::new()
-            $languages += @($synth.GetInstalledVoices() | Where-Object { $_.Enabled } | ForEach-Object { $_.VoiceInfo.Culture.Name })
+            $languages += @($synth.GetInstalledVoices() | Where-Object { $_.Enabled } | ForEach-Object { $_.VoiceInfo.Culture.Name + ':' + $_.VoiceInfo.Gender.ToString() })
             $synth.Dispose()
         } catch { }
         $languages | ForEach-Object { 'voice:' + $_ }

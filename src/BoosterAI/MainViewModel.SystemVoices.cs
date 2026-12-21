@@ -62,12 +62,14 @@ public sealed partial class MainViewModel
 
     public IReadOnlyList<SystemVoiceRow> SystemVoiceRows => SpeechVoiceLanguages.Select(SystemVoiceRowFor).ToList();
 
+    private string SystemVoiceKey(string language) => SpeechGender.Id == "default" ? language : language + ":" + SpeechGender.Id;
+
     private SystemVoiceRow SystemVoiceRowFor(string language)
     {
         var title = Loc.Get("language." + language);
         if (_systemVoices is { } found)
         {
-            var available = found.Contains(language);
+            var available = found.Contains(SystemVoiceKey(language));
             return new(language, title, Loc.Get(available ? "assistant.speech.system.available" : "assistant.speech.system.missing"), available, !available);
         }
         return new(language, title, Loc.Get(_systemVoicesFailed && !_systemVoicesChecking ? "assistant.speech.system.unknown" : "assistant.speech.system.checking"),
@@ -132,8 +134,8 @@ public sealed partial class MainViewModel
     /// <summary>A read that found no voice corrects the shown status at once, without waiting for the next check.</summary>
     private void SystemVoiceMissing(string language)
     {
-        if (_systemVoices is not { } found || !found.Contains(language)) return;
-        _systemVoices = found.Where(l => l != language).ToHashSet(StringComparer.Ordinal);
+        if (_systemVoices is not { } found || !found.Contains(SystemVoiceKey(language))) return;
+        _systemVoices = found.Where(l => l != SystemVoiceKey(language)).ToHashSet(StringComparer.Ordinal);
         RaiseSystemVoices();
     }
 
@@ -150,7 +152,7 @@ public sealed partial class MainViewModel
     /// </summary>
     internal void ShowMissingVoiceNotice(string source, string language)
     {
-        if (_disposed || !_voiceNoticeShown.Add(source + ":" + language)) return;
+        if (_disposed || !_voiceNoticeShown.Add(source + ":" + SystemVoiceKey(language))) return;
         List<string> languages = VoiceNotice.IsVisible && VoiceNotice.Source == source ? [.. VoiceNotice.Languages, language] : [language];
         var labels = string.Join(", ", languages.Select(l => new LanguageChoice(l).Label));
         var text = source == EmbeddedSpeechVoices.Embedded
@@ -165,7 +167,7 @@ public sealed partial class MainViewModel
     /// </summary>
     internal Task DownloadNoticeVoiceAsync()
     {
-        var language = VoiceNotice.Languages.FirstOrDefault(l => !EmbeddedSpeechServices.Speech.GetStatus(l).IsPrepared);
+        var language = VoiceNotice.Languages.Select(SelectedVoiceId).FirstOrDefault(l => !EmbeddedSpeechServices.Speech.GetStatus(l).IsPrepared);
         VoiceNotice.Hide();
         return language is null ? Task.CompletedTask : PrepareEmbeddedSpeechAsync(language);
     }

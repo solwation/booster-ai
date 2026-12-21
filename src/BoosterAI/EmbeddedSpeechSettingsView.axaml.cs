@@ -11,7 +11,7 @@ public partial class EmbeddedSpeechSettingsView : UserControl
     private async void OnDownload(object? sender, RoutedEventArgs e)
     {
         if (DataContext is MainViewModel vm && sender is Control { DataContext: EmbeddedSpeechVoiceOption option })
-            await vm.PrepareEmbeddedSpeechAsync(option.Language);
+            await vm.PrepareEmbeddedSpeechAsync(option.Voice.Id);
     }
 
     private void OnOpenSpeechSettings(object? sender, RoutedEventArgs e) => (DataContext as MainViewModel)?.OpenSystemSpeechSettings();

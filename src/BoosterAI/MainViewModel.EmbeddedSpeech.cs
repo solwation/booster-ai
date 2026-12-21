@@ -6,10 +6,11 @@ public sealed class EmbeddedSpeechVoiceOption : Observable
     private string _status = "";
     private bool _isPrepared, _canDownload;
 
-    internal EmbeddedSpeechVoiceOption(string language) => Language = language;
+    internal EmbeddedSpeechVoiceOption(EmbeddedSpeechVoice voice) => Voice = voice;
+    internal EmbeddedSpeechVoice Voice { get; }
 
-    public string Language { get; }
-    public string Title => Loc.Format("assistant.speech.embedded.voice", Loc.Get("language." + Language), EmbeddedSpeechVoices.Find(Language)!.DisplayName);
+    public string Language => Voice.Language;
+    public string Title => Loc.Format("assistant.speech.embedded.voice", Loc.Get("language." + Language), Voice.DisplayName);
     public string Status => _status;
     public bool IsPrepared => _isPrepared;
     public bool CanDownload => _canDownload;
@@ -82,7 +83,7 @@ public sealed partial class MainViewModel
         {
             if (_embeddedSpeechVoices is null)
             {
-                _embeddedSpeechVoices = EmbeddedSpeechVoices.All.Select(v => new EmbeddedSpeechVoiceOption(v.Language)).ToList();
+                _embeddedSpeechVoices = new[] { "sv", "en" }.Select(l => new EmbeddedSpeechVoiceOption(EmbeddedSpeechVoices.Find(SelectedVoiceId(l))!)).ToList();
                 RefreshEmbeddedSpeech();
             }
             return _embeddedSpeechVoices;
@@ -110,7 +111,7 @@ public sealed partial class MainViewModel
     {
         if (_embeddedSpeechVoices is null) return;
         foreach (var option in _embeddedSpeechVoices)
-            option.Update(EmbeddedSpeechServices.Speech.GetStatus(option.Language), EmbeddedSpeechPreparing || _embeddedSpeechStopped, EmbeddedSpeechSupported);
+            option.Update(EmbeddedSpeechServices.Speech.GetStatus(option.Voice.Id), EmbeddedSpeechPreparing || _embeddedSpeechStopped, EmbeddedSpeechSupported);
     }
 
     /// <summary>Downloads one voice (and the engine the first time); only ever started by the user's click.</summary>
@@ -134,7 +135,7 @@ public sealed partial class MainViewModel
                 await EmbeddedSpeechServices.Speech.PrepareAsync(WslDistro, language, progress, cancel.Token);
                 cancel.Token.ThrowIfCancellationRequested();
                 _embeddedSpeechProgress = null;
-                EmbeddedSpeechPreparation = Loc.Format("assistant.speech.embedded.prepared", Loc.Get("language." + language));
+                EmbeddedSpeechPreparation = Loc.Format("assistant.speech.embedded.prepared", Loc.Get("language." + EmbeddedSpeechVoices.Find(language)!.Language));
             }
             catch (OperationCanceledException) when (cancel.IsCancellationRequested)
             {
@@ -187,8 +188,8 @@ public sealed partial class MainViewModel
     /// <summary>Reads one message with the chosen source; tests replace <see cref="Speak"/>.</summary>
     private Task<SpeechResult> SpeakWithSource(string text, string language, CancellationToken cancellation) =>
         EffectiveSpeechSource == EmbeddedSpeechVoices.Embedded
-            ? EmbeddedSpeechServices.Speech.SpeakAsync(WslDistro, text, language, (int)SpeechVolume, cancellation)
-            : AssistantSpeech.SpeakAsync(text, language, (int)SpeechVolume, cancellation);
+            ? EmbeddedSpeechServices.Speech.SpeakAsync(WslDistro, text, SelectedVoiceId(language), (int)SpeechVolume, cancellation)
+            : AssistantSpeech.SpeakAsync(text, language, (int)SpeechVolume, cancellation, SpeechGender.Id);
 
     internal static string SpeechErrorKey(SpeechResult result) => result switch
     {

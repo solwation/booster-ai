@@ -1,5 +1,10 @@
 namespace BoosterAI;
 
+public sealed record SpeechGenderChoice(string Id)
+{
+    public string Label => Loc.Get("assistant.speech.gender." + Id);
+}
+
 /// <summary>Local, opt-in playback of AI monitoring messages and the Settings voice sample (#700).</summary>
 public sealed partial class MainViewModel
 {
@@ -56,6 +61,31 @@ public sealed partial class MainViewModel
     /// <summary>The voice language for one message: the fixed choice, or in auto the language the text is written in (app language when unclear).</summary>
     internal static string VoiceLanguage(string setting, string text) =>
         setting == AppConfig.AutoSpeechLanguage ? AssistantSpeech.DetectLanguage(text, Loc.Language) : setting;
+
+    public IReadOnlyList<SpeechGenderChoice> SpeechGenders { get; } = [new("default"), new("male"), new("female")];
+    public SpeechGenderChoice SpeechGender
+    {
+        get => SpeechGenders.FirstOrDefault(c => c.Id == _cfg.AssistantSpeechGender) ?? SpeechGenders[0];
+        set
+        {
+            if (value is null || value == SpeechGender || !SpeechGenders.Contains(value)) return;
+            _cfg.AssistantSpeechGender = value.Id;
+            SpeechGenderChanged();
+        }
+    }
+
+    private string SelectedVoiceId(string language) => EmbeddedSpeechVoices.Select(language, SpeechGender.Id);
+
+    private void SpeechGenderChanged()
+    {
+        StopSpeech();
+        VoiceNotice.Hide();
+        _embeddedSpeechVoices = null;
+        if (!EmbeddedSpeechPreparing) { EmbeddedSpeechPreparation = ""; RaiseEmbeddedSpeechProgress(); }
+        Raise(nameof(SpeechGender));
+        Raise(nameof(EmbeddedSpeechVoiceOptions));
+        RaiseSystemVoices();
+    }
 
     public string? SpeechError { get; private set; }
 

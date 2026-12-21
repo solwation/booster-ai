@@ -51,7 +51,7 @@ public sealed class EmbeddedSpeechTests
             var speech = new EmbeddedSpeech(directory);
             speech.Extract();
             var prepare = File.ReadAllText(Path.Combine(directory, "speech-prepare.mjs"));
-            Assert.Equal(["sv", "en"], EmbeddedSpeechVoices.All.Select(v => v.Language));
+            Assert.Equal(["sv", "en", "sv-female", "en-male"], EmbeddedSpeechVoices.All.Select(v => v.Id));
             foreach (var voice in EmbeddedSpeechVoices.All)
             {
                 Assert.Matches("^[0-9a-f]{40}$", voice.Revision);
@@ -126,6 +126,48 @@ public sealed class EmbeddedSpeechTests
             return Gate?.Task ?? Task.FromResult(Prepared.Contains(language) ? SpeechResult.Spoken : SpeechResult.NotPrepared);
         }
         public Task StopAsync() { Stops++; return Task.CompletedTask; }
+    }
+
+    [Theory]
+    [InlineData("default", "sv", "en")]
+    [InlineData("female", "sv-female", "en")]
+    [InlineData("male", "sv", "en-male")]
+    public async Task SpeechGenderFollowsBothLanguagesAndUsesDistinctDownloads(string gender, string swedish, string english)
+    {
+        Assert.Equal("default", ConfigStore.Parse("""{"AssistantSpeechGender":"bad"}""")!.AssistantSpeechGender);
+        if (!PlatformSupport.Voice) return;
+        var previous = EmbeddedSpeechServices.Speech;
+        var fake = new FakeSpeech();
+        EmbeddedSpeechServices.Speech = fake;
+        try
+        {
+            var cfg = new AppConfig { CheckForUpdates = false, AssistantReadAloud = true, AssistantMonitor = true };
+            var vm = new MainViewModel(cfg) { SpeechGender = new(gender) };
+            Assert.Equal(gender, cfg.AssistantSpeechGender);
+            Assert.Equal(gender, ConfigStore.Parse(JsonSerializer.Serialize(cfg))!.AssistantSpeechGender);
+            Assert.Equal([swedish, english], vm.EmbeddedSpeechVoiceOptions.Select(o => o.Voice.Id));
+            vm.ShowMissingVoiceNotice("embedded", "sv");
+            await vm.DownloadNoticeVoiceAsync();
+            Assert.Equal(swedish, Assert.Single(fake.Prepared));
+            await vm.PrepareEmbeddedSpeechAsync(english);
+            foreach (var language in new[] { "sv", "en" })
+            {
+                vm.SpeechLanguage = new(language);
+                vm.PreviewSpeech();
+                await vm.SpeechRun;
+                Assert.Null(vm.SpeechError);
+            }
+            Assert.Equal([swedish, english], fake.Spoken.Select(s => s.Language));
+            vm.SpeechLanguage = new("auto");
+            foreach (var message in new[] { "Det är klart och alla tester är klara.", "The tests are done and the build is ready." })
+            {
+                vm.ApplyMonitorAnswer(new(message, []), [], "auto");
+                await vm.SpeechRun;
+            }
+            Assert.Equal([swedish, english, swedish, english], fake.Spoken.Select(s => s.Language));
+            await vm.StopEmbeddedSpeechAsync();
+        }
+        finally { EmbeddedSpeechServices.Speech = previous; }
     }
 
     [Fact]
