@@ -20,6 +20,7 @@ public sealed class EmbeddedSpeechVoiceOption : Observable
         var remaining = VoiceSpeechModels.FormatApproxSize(status.RemainingBytes + (status.EngineReady ? 0 : EmbeddedSpeechVoices.EngineApproxMb * 1_000_000L));
         _status = !supported ? Loc.Get("assistant.speech.embedded.unsupported")
             : status.IsPrepared ? Loc.Get("assistant.speech.embedded.ready")
+            : status.RemainingBytes == 0 && status.EngineReady ? Loc.Get("assistant.speech.embedded.needsVerify")
             : Loc.Format("assistant.speech.embedded.needsDownload", remaining);
         _isPrepared = status.IsPrepared;
         _canDownload = supported && !status.IsPrepared && !busy;

@@ -2004,6 +2004,7 @@
   "assistant.speech.embedded.download": "Ladda ner",
   "assistant.speech.embedded.ready": "Nedladdad",
   "assistant.speech.embedded.needsDownload": "Inte nedladdad ({0})",
+  "assistant.speech.embedded.needsVerify": "Behöver verifieras",
   "assistant.speech.embedded.unsupported": "Stöds inte på den här datorn",
   "assistant.speech.embedded.prepared": "Rösten för {0} är klar.",
   "assistant.speech.embedded.missing": "Den inbyggda rösten för {0} är inte nedladdad. Ladda ner den under Inställningar → AI-assistans eller välj Systemets röster.",

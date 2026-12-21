@@ -234,11 +234,26 @@ Under **Settings → AI assistance**, choose **Speech language** (*Språk för u
 
 The settings are saved separately as `AssistantReadAloud` (off by default, including after an upgrade) and `AssistantSpeechLanguage` (`auto` by default, `sv` for Swedish or `en` for English). **Upgrade:** a config from before #704 (without `AssistantSpeechLanguageChosen`) gets `auto` once, since the fixed language had only been out for a day; an invalid value also becomes `auto`. Automatic never asks for a translation. With a fixed language that differs from the app’s, the same monitoring request asks for spoken translations as well as the usual on-screen text. This can use extra tokens. A missing translation is skipped. If no local voice is installed for a language, the error names the language that was needed for that message. Switching the voice language, turning off read-aloud or monitoring, or closing the app stops playback.
 
-Speech synthesis runs locally. BoosterAI does not download voices or switch to another language when the requested voice is unavailable. The settings page explains a missing voice or playback failure. Try the sample again after installing a voice.
+Speech synthesis always runs locally, and the text is never sent over the network, logged or saved to disk. **Voice source** (*Röstkälla*, `AssistantSpeechSource`, #706) chooses where the voice comes from:
 
-- **Windows** uses installed Windows speech voices through WinRT or System.Speech.
-- **macOS** uses an installed voice through `say`, preferring Premium and Enhanced voices.
-- **Linux** requires `piper` (Piper TTS) and `paplay` or `aplay` on PATH. Put a matching `.onnx` voice and its adjacent `.onnx.json` metadata in `$XDG_DATA_HOME/piper-voices` (normally `~/.local/share/piper-voices`) or `/usr/share/piper-voices`.
+- **Built-in voice** (*Inbyggd röst*, `embedded`, the default) sounds the same on Windows, macOS and Linux and needs no voices in the operating system. See [Built-in voice](#built-in-voice).
+- **System voices** (*Systemets röster*, `system`) uses the voices installed in the operating system, as before #706. BoosterAI does not download system voices or switch to another language when the requested voice is unavailable; the settings page explains a missing voice or playback failure, so try the sample again after installing one.
+  - **Windows** uses installed Windows speech voices through WinRT or System.Speech.
+  - **macOS** uses an installed voice through `say`, preferring Premium and Enhanced voices.
+  - **Linux** requires `piper` (Piper TTS) and `paplay` or `aplay` on PATH. Put a matching `.onnx` voice and its adjacent `.onnx.json` metadata in `$XDG_DATA_HOME/piper-voices` (normally `~/.local/share/piper-voices`) or `/usr/share/piper-voices`.
+
+##### Built-in voice
+
+The built-in voice is a [Piper](https://github.com/rhasspy/piper) voice run on the CPU by [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx). Each language is downloaded separately, only after you click **Ladda ner** (*Download*) for it under Settings → AI assistance; until then the row shows *Inte nedladdad* and its size, and reading aloud in that language explains where to download it. The first download also installs the engine (about 36 MB from npm). Status, progress, cancelling and verification work as for the [speech models](#voice-prompts): every revision, size and SHA-256 is pinned in `speech-prepare.mjs` and `EmbeddedSpeechVoices.cs`, an interrupted file is never kept, and a voice counts as ready only after it has loaded offline.
+
+| Part | Source (pinned) | License |
+| --- | --- | --- |
+| Engine | npm `sherpa-onnx-node@1.13.8` and its platform package, locked with integrity hashes in `speech-package-lock.json` | Apache-2.0 for sherpa-onnx and MIT for the ONNX Runtime it bundles, but this version links espeak-ng and piper-phonemize (GPL-3.0-or-later) into its library, so the package as a whole is used under the GPL-3.0-or-later. Version 2 removed espeak-ng and has no pronunciation front end for Piper voices of its own. |
+| Pronunciation data | Eight `espeak-ng-data` files (about 0.9 MB) | GPL-3.0-or-later ([espeak-ng](https://github.com/espeak-ng/espeak-ng)) |
+| Swedish voice | `sv_SE-nst-medium` (63 MB) from [rhasspy/piper-voices](https://huggingface.co/rhasspy/piper-voices) (MIT), as converted for sherpa-onnx in `csukuangfj/vits-piper-sv_SE-nst-medium` (same weights plus model metadata) | Trained by KBLab on the NST Swedish dataset from Språkbanken, CC0 |
+| English voice | `en_US-ljspeech-medium` (64 MB), `csukuangfj/vits-piper-en_US-ljspeech-medium` | Trained on the public-domain LJ Speech dataset |
+
+None of these parts is part of the MIT-licensed BoosterAI release. The app contains only its own scripts and the pinned manifest; your computer downloads the engine from npm and the voices from Hugging Face after your approval, and their source is available from the projects above. The voice runs in its own Node.js 22+ process that BoosterAI talks to through standard input and output: on Windows in the chosen WSL distribution (like local dictation), natively on Linux and Apple Silicon Macs; Intel Macs use the system voices. The text goes to that process on standard input only, and the audio comes back as 16-bit PCM and is played from memory (waveOut on Windows, an AudioQueue on macOS, `paplay` or `aplay` on Linux). The files live in `%LOCALAPPDATA%\BoosterAI\speech\v1` (Windows) or `~/.local/share/BoosterAI/speech/v1`. A voice stays loaded for two minutes after the last message; changing a read-aloud setting, turning off read-aloud or monitoring, or closing the app stops playback and ends the process.
 
 #### AI monitoring
 

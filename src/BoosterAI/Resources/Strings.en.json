@@ -2004,6 +2004,7 @@
   "assistant.speech.embedded.download": "Download",
   "assistant.speech.embedded.ready": "Downloaded",
   "assistant.speech.embedded.needsDownload": "Not downloaded ({0})",
+  "assistant.speech.embedded.needsVerify": "Needs verification",
   "assistant.speech.embedded.unsupported": "Not supported on this computer",
   "assistant.speech.embedded.prepared": "The {0} voice is ready.",
   "assistant.speech.embedded.missing": "The built-in voice for {0} has not been downloaded. Download it under Settings → AI assistance or choose System voices.",
