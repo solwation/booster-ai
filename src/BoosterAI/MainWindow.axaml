@@ -154,6 +154,27 @@
       </Grid>
     </Border>
 
+    <!-- Read-aloud without a voice (#705): stays until closed, at most once per voice source and language in a session (SpeechVoiceNotice). -->
+    <Border x:Name="SpeechVoiceNoticeBar" CornerRadius="{StaticResource RadiusLarge}" BorderThickness="1" BorderBrush="{DynamicResource WarningBrush}"
+            Background="{DynamicResource SurfaceBrush}" Padding="14,8" Margin="0,0,0,14" IsVisible="{Binding VoiceNotice.IsVisible}">
+      <Grid ColumnDefinitions="Auto,*,Auto,Auto">
+        <Path Grid.Column="0" Data="{StaticResource WarningIcon}" Width="15" Height="15" Stretch="Uniform" StrokeThickness="1.5"
+              StrokeLineCap="Round" StrokeJoin="Round" Stroke="{DynamicResource WarningBrush}" VerticalAlignment="Center" Margin="0,0,10,0" />
+        <SelectableTextBlock Grid.Column="1" Classes="body-small" Text="{Binding VoiceNotice.Text}" TextWrapping="Wrap" VerticalAlignment="Center"
+                             Foreground="{DynamicResource TextBrush}" AutomationProperties.LiveSetting="Assertive" />
+        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" Margin="16,0,0,0" VerticalAlignment="Center">
+          <Button Content="{local:T assistant.speech.notice.download}" Click="OnSpeechNoticeDownload" IsVisible="{Binding VoiceNotice.IsEmbedded}" Padding="14,6" />
+          <Button Content="{local:T assistant.speech.system.open}" Click="OnSpeechNoticeWindows" IsVisible="{Binding VoiceNotice.CanOpenWindowsSettings}"
+                  ToolTip.Tip="ms-settings:speech" Padding="14,6" />
+          <Button Content="{Binding SpeechNoticeSettingsLabel}" Click="OnSpeechNoticeSettings" Padding="14,6" />
+        </StackPanel>
+        <Button Grid.Column="3" Classes="icon" Click="OnSpeechNoticeClose" Margin="10,0,-4,0" VerticalAlignment="Center"
+                ToolTip.Tip="{local:T assistant.speech.notice.close}" AutomationProperties.Name="{local:T assistant.speech.notice.close}">
+          <Path Data="{StaticResource CloseIcon}" />
+        </Button>
+      </Grid>
+    </Border>
+
     <!-- Low-quota warnings (#211): quiet, non-modal, one bar per agent/account/window, closed by the user. -->
     <ItemsControl ItemsSource="{Binding Quota.Items}">
       <ItemsControl.ItemTemplate>

@@ -8,7 +8,7 @@ using Avalonia.Threading;
 namespace BoosterAI;
 
 /// <summary>
-/// <c>--screenshot file.png [--window main|local-model|local-models|close|settings|install|import|restart|agent-starting|remove-project|close-tab|exit|alias|wsl-shutdown|wsl-restart|maintenance-restart|limit-reset|switch|handoff|resume|switch-unknown|auto-switch|memory-reclaim|agent-yolo|wsl|unsaved|setup|releases|voice|uninstall] [--theme light|dark] [--config file.json] [--fake-wsl-update offer|updating|failed|done] [--fake-system-update-window confirm|run] [--fake-update [manual:]0.3.0] [--fake-update-phase downloading|unknown-size|stalled|installing|restarting|failed|network|done|not-applied] [--fake-status [error:]text] [--fake-denied] [--fake-changed] [--fake-restartable N] [--fake-peek [N]] [--fake-peek-usage] [--fake-peek-pinned] [--fake-show-unknown] [--fake-setup [cli|wsl|alias]] [--fake-long-status] [--check-clipping] [--fake-agent-list [N]] [--fake-command-list [N]] [--fake-open-list N] [--fake-new-subtab] [--fake-row-menu [N]] [--fake-rename [N]] [--fake-memory-reclaim gradual|dropcache|disabled|other|old|unknown] [--fake-limits] [--read-limits] [--fake-limit-change [seconds]] [--fake-quota] [--fake-dots] [--fake-resources] [--fake-boost] [--fake-channel status|question|answered|cancelled|stale-status|new-status|receipt] [--fake-monitor [long]] [--fake-save-notice] [--fake-credits [reset]] [--fake-balance] [--fake-approval] [--fake-focus] [--fake-restarting] [--fake-wsl-down] [--fake-usage-history] [--fake-usage-today] [--fake-usage-view [N]] [--fake-resource-history [linux|wsl|unknown]] [--fake-account-statistics [claude|codex|agy|empty|quota]] [--fake-period-today] [--fake-token-bars] [--fake-chart-hover F] [--fake-terminal-switch] [--fake-paste-notice] [--fake-agent-menu] [--fake-context waiting|question|confirm] [--fake-terminal-layout id] [--fake-auto-layout id] [--fake-layout-menu] [--fake-more-menu [N]] [--fake-pane-drag S:T] [--fake-turned-off [N]] [--fake-pane-usage [N|quota]] [--fake-shortcuts] [--fake-ctrl-links] [--fake-fullscreen] [--fake-titlebar] [--fake-thumbnail [N]] [--fake-thumbnail-state starting|empty|nomirror] [--anim-time ms]</c>:
+/// <c>--screenshot file.png [--window main|local-model|local-models|close|settings|install|import|restart|agent-starting|remove-project|close-tab|exit|alias|wsl-shutdown|wsl-restart|maintenance-restart|limit-reset|switch|handoff|resume|switch-unknown|auto-switch|memory-reclaim|agent-yolo|wsl|unsaved|setup|releases|voice|uninstall] [--theme light|dark] [--config file.json] [--fake-wsl-update offer|updating|failed|done] [--fake-system-update-window confirm|run] [--fake-update [manual:]0.3.0] [--fake-update-phase downloading|unknown-size|stalled|installing|restarting|failed|network|done|not-applied] [--fake-status [error:]text] [--fake-denied] [--fake-changed] [--fake-restartable N] [--fake-peek [N]] [--fake-peek-usage] [--fake-peek-pinned] [--fake-show-unknown] [--fake-setup [cli|wsl|alias]] [--fake-long-status] [--check-clipping] [--fake-agent-list [N]] [--fake-command-list [N]] [--fake-open-list N] [--fake-new-subtab] [--fake-row-menu [N]] [--fake-rename [N]] [--fake-memory-reclaim gradual|dropcache|disabled|other|old|unknown] [--fake-limits] [--read-limits] [--fake-limit-change [seconds]] [--fake-quota] [--fake-dots] [--fake-resources] [--fake-boost] [--fake-channel status|question|answered|cancelled|stale-status|new-status|receipt] [--fake-monitor [long]] [--fake-system-voices none|en|sv,en] [--fake-voice-os windows|mac|linux] [--fake-speech-notice system|embedded] [--fake-save-notice] [--fake-credits [reset]] [--fake-balance] [--fake-approval] [--fake-focus] [--fake-restarting] [--fake-wsl-down] [--fake-usage-history] [--fake-usage-today] [--fake-usage-view [N]] [--fake-resource-history [linux|wsl|unknown]] [--fake-account-statistics [claude|codex|agy|empty|quota]] [--fake-period-today] [--fake-token-bars] [--fake-chart-hover F] [--fake-terminal-switch] [--fake-paste-notice] [--fake-agent-menu] [--fake-context waiting|question|confirm] [--fake-terminal-layout id] [--fake-auto-layout id] [--fake-layout-menu] [--fake-more-menu [N]] [--fake-pane-drag S:T] [--fake-turned-off [N]] [--fake-pane-usage [N|quota]] [--fake-shortcuts] [--fake-ctrl-links] [--fake-fullscreen] [--fake-titlebar] [--fake-thumbnail [N]] [--fake-thumbnail-state starting|empty|nomirror] [--anim-time ms]</c>:
 /// renders a window with Avalonia's headless Skia platform. Nothing is shown on the desktop and no
 /// focus changes. The window frame (title bar) is not drawn; only the client area.
 /// </summary>
@@ -416,6 +416,20 @@ internal static class Screenshot
             if (st.StartsWith("error:")) vm.ShowError(ErrorKind.Launch, st[6..], retry: () => { });
             else vm.ShowStatus(st);
         }
+        // --fake-system-voices none|en|sv,en (#705): the system voices' inventory in Settings → AI assistance; the real one is never
+        // checked in a screenshot, and without the option every system voice counts as installed.
+        var systemVoices = Value(Environment.GetCommandLineArgs(), "--fake-system-voices") is { } voiceList ? voiceList == "none" ? "" : voiceList : "sv,en";
+        IReadOnlySet<string> fakeSystemVoices = systemVoices.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToHashSet(StringComparer.Ordinal);
+        vm.ListSystemVoices = _ => Task.FromResult<IReadOnlySet<string>?>(fakeSystemVoices);
+        // --fake-voice-os windows|mac|linux (#705): that platform's install help and Windows' speech settings button.
+        if (Value(Environment.GetCommandLineArgs(), "--fake-voice-os") is { } voiceOs)
+        {
+            SystemVoices.ShowWindows = voiceOs == "windows";
+            SystemVoices.ShowMac = voiceOs == "mac";
+        }
+        // --fake-speech-notice system|embedded (#705): the main window's notice that read-aloud found no Swedish voice.
+        if (Value(Environment.GetCommandLineArgs(), "--fake-speech-notice") is { } speechNotice)
+            vm.ShowMissingVoiceNotice(speechNotice == "embedded" ? EmbeddedSpeechVoices.Embedded : EmbeddedSpeechVoices.System, "sv");
         if (!Windows.TryGetValue(o.Window, out var make))
             throw new ArgumentException($"Unknown --window '{o.Window}' ({WindowNames})");
         Window window = make(o, vm, app);
@@ -469,7 +483,12 @@ internal static class Screenshot
             else if (o.Tab is "appearance" or "utseende") sw.SelectedTabIndex = 3;
             else if (o.Tab is "projects" or "projekt") sw.SelectedTabIndex = 0;
             else if (o.Tab is "voice" or "rost") sw.SelectedTabIndex = 5;
-            else if (o.Tab is "assistant" or "ai-assistans") sw.SelectedTabIndex = SettingsWindow.AssistantTabIndex;
+            else if (o.Tab is "assistant" or "ai-assistans")
+            {
+                sw.SelectedTabIndex = SettingsWindow.AssistantTabIndex;
+                // --section read-aloud (#705): scrolled to the end of Read aloud, as the missing-voice notice opens it.
+                if (o.Section == "read-aloud") sw.Opened += (_, _) => { sw.UpdateLayout(); sw.ShowReadAloud(); sw.UpdateLayout(); };
+            }
             else if (o.FakeSetup is not null && o.Tab is null) sw.SelectedTabIndex = 1;
         }
         // Room below the first rows for the status popup.

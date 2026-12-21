@@ -1116,7 +1116,7 @@
                   </ComboBox>
                   <Button Content="{local:T assistant.speech.preview}" Click="OnPreviewSpeech" />
                 </StackPanel>
-                <local:EmbeddedSpeechSettingsView x:Name="EmbeddedSpeechSettings" Margin="28,12,0,0" IsVisible="{Binding EmbeddedSpeechSupported}" />
+                <local:EmbeddedSpeechSettingsView x:Name="EmbeddedSpeechSettings" Margin="28,12,0,0" />
                 <TextBlock Text="{Binding SpeechError}" IsVisible="{Binding SpeechError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
                            Margin="28,6,0,0" TextWrapping="Wrap" Foreground="{DynamicResource WarningBrush}" AutomationProperties.LiveSetting="Polite" />
               </StackPanel>

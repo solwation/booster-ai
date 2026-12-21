@@ -70,6 +70,9 @@ public sealed partial class MainViewModel
         StopSpeech();
         Raise(nameof(SpeechSourceEmbedded)); Raise(nameof(SpeechSourceSystem));
         RefreshEmbeddedSpeech();
+        // A notice about the other source's missing voice no longer applies (#705).
+        if (VoiceNotice.IsVisible && VoiceNotice.Source != EffectiveSpeechSource) VoiceNotice.Hide();
+        SystemVoiceSettingsChanged();
     }
 
     public IReadOnlyList<EmbeddedSpeechVoiceOption> EmbeddedSpeechVoiceOptions
@@ -174,6 +177,7 @@ public sealed partial class MainViewModel
         _embeddedSpeechStopped = true;
         CancelEmbeddedSpeech();
         StopSpeech();
+        await StopSystemVoicesAsync();
         await _embeddedSpeechTask;
         await SpeechRun;
         await EmbeddedSpeechServices.Speech.StopAsync();

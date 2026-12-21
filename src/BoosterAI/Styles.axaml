@@ -59,6 +59,9 @@
   <Style Selector="TextBlock.success">
     <Setter Property="Foreground" Value="{DynamicResource SuccessBrush}" />
   </Style>
+  <Style Selector="TextBlock.warning">
+    <Setter Property="Foreground" Value="{DynamicResource WarningBrush}" />
+  </Style>
   <Style Selector="TextBlock.sectionhead">
     <Setter Property="FontSize" Value="14" />
     <Setter Property="LineHeight" Value="20" />

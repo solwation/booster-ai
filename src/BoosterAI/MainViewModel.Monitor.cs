@@ -432,7 +432,7 @@ public sealed partial class MainViewModel
                 ShowNotification(MonitorNotificationTitle(row, flag), MonitorNotificationBody(flag), false);
         }
         ForgetMonitorAnswers();
-        if (messages is not null) ReadMessages(messages, speechLanguage!);
+        if (messages is not null) ReadMessages(messages, speechLanguage!, notice: true);
     }
 
     /// <summary>A flag's desktop notification (#666): the tab and what it needs in the title, kept short so the name shows whole.</summary>

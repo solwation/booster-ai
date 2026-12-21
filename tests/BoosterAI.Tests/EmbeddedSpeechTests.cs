@@ -105,7 +105,7 @@ public sealed class EmbeddedSpeechTests
         Assert.Equal("embedded", ConfigStore.Parse("""{"AssistantSpeechSource":"cloud"}""")!.AssistantSpeechSource);
     }
 
-    private sealed class FakeSpeech : IEmbeddedSpeech
+    internal sealed class FakeSpeech : IEmbeddedSpeech
     {
         internal readonly List<(string Distro, string Text, string Language)> Spoken = [];
         internal readonly HashSet<string> Prepared = [];

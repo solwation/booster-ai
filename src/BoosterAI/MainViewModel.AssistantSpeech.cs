@@ -43,6 +43,7 @@ public sealed partial class MainViewModel
         StopSpeech();
         Raise(nameof(AssistantReadAloud));
         Raise(nameof(SpeechLanguage));
+        SystemVoiceSettingsChanged();
     }
 
     private void StopSpeech()
@@ -65,8 +66,10 @@ public sealed partial class MainViewModel
     /// <summary>
     /// Speaks <paramref name="messages"/> in turn; a null message is a missing translation. Each message gets the voice of
     /// <paramref name="setting"/>, detected per message for auto, and an error names the language that was asked for.
+    /// With <paramref name="notice"/> (monitoring, not the Settings sample) a missing voice also shows the main window's
+    /// notice (#705); there is never a fallback to another language's voice.
     /// </summary>
-    private void ReadMessages(List<string?> messages, string setting)
+    private void ReadMessages(List<string?> messages, string setting, bool notice = false)
     {
         if (_disposed) return;
         StopSpeech();
@@ -86,6 +89,7 @@ public sealed partial class MainViewModel
                     var result = await Speak(message, language, cancel.Token);
                     if (result == SpeechResult.Spoken) continue;
                     Report(SpeechErrorKey(result), language);
+                    MissingVoice(result, language);
                     return;
                 }
                 if (messages.Contains(null)) Report("assistant.speech.translation", setting);
@@ -105,6 +109,21 @@ public sealed partial class MainViewModel
             SpeechError = Loc.Format(key, new LanguageChoice(language).Label);
             Raise(nameof(SpeechError));
             if (!Error.IsVisible) ShowStatus(SpeechError);
+        }
+
+        void MissingVoice(SpeechResult result, string language)
+        {
+            if (cancel.IsCancellationRequested || _disposed) return;
+            var source = result switch
+            {
+                SpeechResult.NotPrepared => EmbeddedSpeechVoices.Embedded,
+                SpeechResult.MissingVoice when EffectiveSpeechSource == EmbeddedSpeechVoices.System => EmbeddedSpeechVoices.System,
+                _ => null,
+            };
+            if (source is null) return;
+            if (source == EmbeddedSpeechVoices.System) SystemVoiceMissing(language);
+            else RefreshEmbeddedSpeech();
+            if (notice) ShowMissingVoiceNotice(source, language);
         }
     }
 }

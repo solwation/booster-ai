@@ -43,6 +43,7 @@ public partial class SettingsWindow : ZoomableWindow
         ShowOptimizationPage();
         ConfigureHardwareAdvice();
         ConfigureVoiceSettings();
+        ConfigureSystemVoices();
         // A short sample after the volume is set: on pointer release or when a key changes it (#564).
         SoundVolumeSlider.PointerCaptureLost += (_, _) => _vm.PlayVolumeSample();
         SoundVolumeSlider.KeyUp += (_, e) =>
