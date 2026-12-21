@@ -98,7 +98,7 @@ public sealed class SingleInstanceTests
     }
 
     [Fact]
-    public void SilentClientIsTimedOutAndNextLaunchCanActivate()
+    public void SilentClientDoesNotBlockTheNextLaunch()
     {
         using var owner = new Owner();
         using var silent = new NamedPipeClientStream(".", SingleInstance.PipeName("BoosterAI.GUI." + owner.Key), PipeDirection.InOut,
@@ -111,6 +111,30 @@ public sealed class SingleInstanceTests
         var activated = false;
         owner.Instance.RegisterActivation(() => activated = true);
         Assert.True(activated);
+    }
+
+    [Fact]
+    public void SlowClientIsStillServedAndDoesNotBlockTheNextLaunch()
+    {
+        // A launch counts a request it managed to write as delivered (#332), so the GUI must not drop a client that is slow
+        // to write, as a loaded machine can be; it once gave up after 2 s and the activation was lost (#710). Meanwhile
+        // another launch must get through.
+        using var owner = new Owner();
+        var count = 0;
+        owner.Instance.RegisterActivation(() => Interlocked.Increment(ref count));
+        using var slow = new NamedPipeClientStream(".", SingleInstance.PipeName("BoosterAI.GUI." + owner.Key), PipeDirection.InOut,
+            PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
+        slow.Connect((int)Generous.TotalMilliseconds);
+        var pid = new byte[4];
+        slow.ReadExactly(pid);
+        using (var second = SingleInstance.Enter(true, owner.Key)) Assert.Null(second);
+        Assert.Equal(1, Volatile.Read(ref count));
+        Thread.Sleep(TimeSpan.FromSeconds(3));
+        slow.Write([1]);
+        var ack = new byte[1];
+        slow.ReadExactly(ack);
+        Assert.Equal(1, ack[0]);
+        Assert.Equal(2, Volatile.Read(ref count));
     }
 
     [Fact]

@@ -135,17 +135,54 @@ internal sealed class SingleInstance : IDisposable
         open?.Invoke();
     }
 
+    /// <summary>
+    /// How long the GUI waits for one client's request. A client counts a request it managed to write as delivered even
+    /// when the acknowledgement is lost (#332), so the GUI must never give up on a client that may still write: this
+    /// exceeds the client's whole <see cref="NotifyTimeout"/>. Clients are served concurrently, so a silent or slow client
+    /// does not hold up the next launch for this long (#710).
+    /// </summary>
+    internal static readonly TimeSpan ClientTimeout = TimeSpan.FromSeconds(30);
+
+    /// <summary>A launch's whole deadline for reaching the GUI, from connecting to the acknowledgement.</summary>
+    internal static readonly TimeSpan NotifyTimeout = TimeSpan.FromSeconds(15);
+
     private async Task Listen()
     {
+        var exchanges = new List<Task>();
         while (!_stop.IsCancellationRequested)
+        {
+            NamedPipeServerStream? pipe = null;
+            try
+            {
+                pipe = new NamedPipeServerStream(_pipeName, PipeDirection.InOut, NamedPipeServerStream.MaxAllowedServerInstances,
+                    PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
+                await pipe.WaitForConnectionAsync(_stop.Token);
+                exchanges.RemoveAll(t => t.IsCompleted);
+                exchanges.Add(Serve(pipe));
+                pipe = null;
+            }
+            catch (OperationCanceledException) { }
+            // Creating or accepting can fail transiently (all instances busy, a client that left at once). Anything escaping
+            // here would end the listener for good, so a later launch could no longer reach this GUI; keep listening.
+            catch (Exception e) when (e is IOException or SocketException or ObjectDisposedException or InvalidOperationException)
+            {
+                try { await Task.Delay(50, _stop.Token); } catch (OperationCanceledException) { }
+            }
+            finally { pipe?.Dispose(); }
+        }
+        await Task.WhenAll(exchanges);
+    }
+
+    /// <summary>One client's exchange; it owns and disposes <paramref name="pipe"/>, and a failing client ends only it.</summary>
+    private async Task Serve(NamedPipeServerStream pipe)
+    {
+        await Task.Yield();
+        using (pipe)
         {
             try
             {
-                using var pipe = new NamedPipeServerStream(_pipeName, PipeDirection.InOut, 1,
-                    PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
-                await pipe.WaitForConnectionAsync(_stop.Token);
                 using var clientTimeout = CancellationTokenSource.CreateLinkedTokenSource(_stop.Token);
-                clientTimeout.CancelAfter(TimeSpan.FromSeconds(2));
+                clientTimeout.CancelAfter(ClientTimeout);
                 var pid = new byte[4];
                 BinaryPrimitives.WriteInt32LittleEndian(pid, Environment.ProcessId);
                 await pipe.WriteAsync(pid, clientTimeout.Token);
@@ -153,23 +190,19 @@ internal sealed class SingleInstance : IDisposable
                 await pipe.ReadExactlyAsync(request, clientTimeout.Token);
                 // 1 activates, 2 also opens the agent's open question (#249).
                 if (request[0] is 1 or 2) RequestActivation(question: request[0] == 2);
-                // Acknowledge accepted requests; incomplete or unknown clients cannot keep the server occupied.
+                // Acknowledge accepted requests; an unknown request gets no acknowledgement.
                 if (request[0] <= 2) await pipe.WriteAsync(new byte[] { 1 }, clientTimeout.Token);
             }
             catch (OperationCanceledException) { }
             // A client that vanishes mid-exchange surfaces as IOException, but on Unix a failed pipe Send can arrive as a
-            // SocketException or ObjectDisposedException. Anything escaping here would end the listener for good, so a
-            // later launch could no longer reach this GUI; keep serving.
-            catch (Exception e) when (e is IOException or SocketException or ObjectDisposedException or InvalidOperationException)
-            {
-                try { await Task.Delay(50, _stop.Token); } catch (OperationCanceledException) { }
-            }
+            // SocketException or ObjectDisposedException; it ends only this exchange, never the listener.
+            catch (Exception e) when (e is IOException or SocketException or ObjectDisposedException or InvalidOperationException) { }
         }
     }
 
     private static async Task Notify(string name, bool activate, bool question = false)
     {
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        using var timeout = new CancellationTokenSource(NotifyTimeout);
         while (true)
         {
             timeout.Token.ThrowIfCancellationRequested();
