@@ -1,19 +1,27 @@
-version: 0.120.1
-previous: v0.119.0
-sv: AI-övervakningens meddelanden kan läsas upp på valfritt språk, och BoosterAI använder mindre CPU i bakgrunden.
-en: AI monitoring's messages can be read aloud in a language of your choice, and BoosterAI uses less CPU in the background.
-feature: 700
-title.sv: Läs upp AI-övervakningens meddelanden (experimentell)
-title.en: Read AI monitoring's messages aloud (experimental)
-howto.sv: Slå på Läs upp meddelanden under Inställningar → AI-assistans. Nya sammanfattningar och varningar läses då upp med en lokal röst. Välj Språk för uppläsning oberoende av appens språk och prova med Provlyssna.
-howto.en: Turn on Read messages aloud under Settings → AI assistance. New summaries and alerts are then read aloud with a local voice. Choose Speech language independently of the app language and try it with Preview voice.
-image.sv: releases/0.120.1/read-aloud-sv.png
-image.en: releases/0.120.1/read-aloud-en.png
+version: 0.121.0
+previous: v0.120.1
+sv: Uppläsningen har en inbyggd röst som låter likadant överallt, och AI-notisen kan uppdateras direkt.
+en: Read-aloud has a built-in voice that sounds the same everywhere, and the AI notice can be updated at once.
+feature: 706
+title.sv: Inbyggd röst för uppläsning och automatiskt språk
+title.en: Built-in read-aloud voice and automatic language
+howto.sv: Under Inställningar → AI-assistans → Röstkälla är Inbyggd röst förvald. Klicka Ladda ner för svenska och engelska (efter ditt godkännande); rösten låter likadant på alla datorer. Språk för uppläsning är Automatiskt, så varje meddelande läses på sitt eget språk. Väljer du Systemets röster visar sidan om en röst saknas och hur du installerar den.
+howto.en: Under Settings → AI assistance → Voice source, Built-in voice is the default. Click Download for Swedish and English (after your approval); the voice sounds the same on every computer. Speech language is Automatic, so each message is read in its own language. With System voices, the page shows whether a voice is missing and how to install it.
+image.sv: releases/0.121.0/built-in-voice-sv.png
+image.en: releases/0.121.0/built-in-voice-en.png
 docs: DETAILS.md#read-messages-aloud-experimental
 topic: ai-assistance
-feature: 683
-title.sv: Mindre bakgrundsarbete och snabbare terminaler
-title.en: Less background work and faster terminals
-howto.sv: Inget att göra. Statuspollen läser bara flikarnas egna processer, kvoter läses snabbt bara för agenter som kör, terminalerna ritar och läser mer sparsamt, och Kopiera kan inte längre krascha appen.
-howto.en: Nothing to do. The status poll reads only the tabs' own processes, limits are read quickly only for running agents, terminals draw and read more sparingly, and Copy can no longer crash the app.
-docs: DETAILS.md#cpu-activity
+feature: 708
+title.sv: Uppdatera AI-notisen och se nästa uppdatering
+title.en: Update the AI notice and see the next update
+howto.sv: Klicka på den runda pilen i AI-övervakningens notis för att uppdatera direkt; raden längst ner räknar ner till nästa automatiska uppdatering. När du svarar på en fråga släcks markeringen Behöver ditt svar direkt och en ny sammanfattning begärs.
+howto.en: Click the circular arrow in the AI monitoring notice to update it now; the line at the bottom counts down to the next automatic update. When you answer a question, the Needs your answer marker goes at once and a new summary is requested.
+image: releases/0.121.0/monitor-refresh-sv.png
+docs: DETAILS.md#ai-monitoring
+topic: ai-assistance
+feature: 709
+title.sv: Layoutbyte visar aktiva flikar först
+title.en: Layout changes show running tabs first
+howto.sv: Byt layout i terminalvyn som vanligt. Rutor som är tomma eller visar en stoppad flik fylls nu först med flikar som kör men inte syns.
+howto.en: Change the layout in the terminal view as usual. Panes that are empty or show a stopped tab now get running tabs that were hidden first.
+docs: DETAILS.md#terminal-view-in-boosterai

@@ -1,6 +1,77 @@
 {
   "releases": [
     {
+      "version": "0.121.0",
+      "date": "2026-12-21",
+      "previous": "0.120.1",
+      "summary": {
+        "sv": "Uppläsningen har en inbyggd röst som låter likadant överallt, och AI-notisen kan uppdateras direkt.",
+        "en": "Read-aloud has a built-in voice that sounds the same everywhere, and the AI notice can be updated at once."
+      },
+      "features": [
+        {
+          "issue": 706,
+          "title": {
+            "sv": "Inbyggd röst för uppläsning och automatiskt språk",
+            "en": "Built-in read-aloud voice and automatic language"
+          },
+          "howto": {
+            "sv": "Under Inställningar → AI-assistans → Röstkälla är Inbyggd röst förvald. Klicka Ladda ner för svenska och engelska (efter ditt godkännande); rösten låter likadant på alla datorer. Språk för uppläsning är Automatiskt, så varje meddelande läses på sitt eget språk. Väljer du Systemets röster visar sidan om en röst saknas och hur du installerar den.",
+            "en": "Under Settings → AI assistance → Voice source, Built-in voice is the default. Click Download for Swedish and English (after your approval); the voice sounds the same on every computer. Speech language is Automatic, so each message is read in its own language. With System voices, the page shows whether a voice is missing and how to install it."
+          },
+          "docs": "DETAILS.md#read-messages-aloud-experimental",
+          "topic": "ai-assistance",
+          "image": {
+            "sv": "releases/0.121.0/built-in-voice-sv.png",
+            "en": "releases/0.121.0/built-in-voice-en.png"
+          }
+        },
+        {
+          "issue": 708,
+          "title": {
+            "sv": "Uppdatera AI-notisen och se nästa uppdatering",
+            "en": "Update the AI notice and see the next update"
+          },
+          "howto": {
+            "sv": "Klicka på den runda pilen i AI-övervakningens notis för att uppdatera direkt; raden längst ner räknar ner till nästa automatiska uppdatering. När du svarar på en fråga släcks markeringen Behöver ditt svar direkt och en ny sammanfattning begärs.",
+            "en": "Click the circular arrow in the AI monitoring notice to update it now; the line at the bottom counts down to the next automatic update. When you answer a question, the Needs your answer marker goes at once and a new summary is requested."
+          },
+          "docs": "DETAILS.md#ai-monitoring",
+          "topic": "ai-assistance",
+          "image": {
+            "sv": "releases/0.121.0/monitor-refresh-sv.png",
+            "en": "releases/0.121.0/monitor-refresh-sv.png"
+          }
+        },
+        {
+          "issue": 709,
+          "title": {
+            "sv": "Layoutbyte visar aktiva flikar först",
+            "en": "Layout changes show running tabs first"
+          },
+          "howto": {
+            "sv": "Byt layout i terminalvyn som vanligt. Rutor som är tomma eller visar en stoppad flik fylls nu först med flikar som kör men inte syns.",
+            "en": "Change the layout in the terminal view as usual. Panes that are empty or show a stopped tab now get running tabs that were hidden first."
+          },
+          "docs": "DETAILS.md#terminal-view-in-boosterai"
+        }
+      ],
+      "changes": [
+        "Wait for each context build and read its calls under the lock (#711)",
+        "Serve launches concurrently so a slow one's activation is never lost (#710)",
+        "Show missing system voices and a lasting notice for silent read-aloud (#705)",
+        "Take the read-aloud voice source over from another instance (#706)",
+        "Document the built-in voice and show unverified voices clearly (#706)",
+        "Add the embedded Piper read-aloud voice as the default source (#706)",
+        "Fill panes with hidden running tabs first on a layout change (#709)",
+        "Mention the notice's update button and countdown in the README (#708)",
+        "Add an update button and a countdown to the AI monitoring notice (#708)",
+        "Clear an answered AI monitoring question at once and ask for a new run (#707)",
+        "Read monitoring messages aloud in each message's own language by default (#704)",
+        "Pin Orchestra v0.19.1 in the project policy"
+      ]
+    },
+    {
       "version": "0.120.1",
       "date": "2026-12-20",
       "previous": "0.119.0",
