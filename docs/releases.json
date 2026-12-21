@@ -1,6 +1,73 @@
 {
   "releases": [
     {
+      "version": "0.122.0",
+      "date": "2026-12-21",
+      "previous": "0.121.0",
+      "summary": {
+        "sv": "Höj röstvolymen separat och se vad som ändrats i en bred AI-sammanfattning ovanför arbetsytan.",
+        "en": "Adjust voice volume separately and see what changed in a wide AI summary above your workspace."
+      },
+      "features": [
+        {
+          "issue": 712,
+          "title": {
+            "sv": "Egen volym för uppläsning",
+            "en": "Separate voice volume"
+          },
+          "howto": {
+            "sv": "Öppna Inställningar → AI-assistans och dra Röstvolym till 150 %. Klicka på Provlyssna för att höra nivån. 100 % ger den ursprungliga volymen. Den inbyggda rösten kan förstärkas upp till 200 % utan att ljudeffekterna ändras.",
+            "en": "Open Settings → AI assistance, set Voice volume to 150% and click Preview voice. 100% is the original level. Boost the built-in voice up to 200% without changing sound effects."
+          },
+          "docs": "DETAILS.md#read-messages-aloud-experimental",
+          "topic": "ai-assistance",
+          "image": {
+            "sv": "releases/0.122.0/voice-volume-sv.png",
+            "en": "releases/0.122.0/voice-volume-en.png"
+          }
+        },
+        {
+          "issue": 713,
+          "title": {
+            "sv": "AI-sammanfattningen beskriver vad som ändrats",
+            "en": "AI summaries highlight changes"
+          },
+          "howto": {
+            "sv": "Slå på AI-övervakning under Inställningar → AI-assistans. Efter första överblicken jämför assistenten med förra sammanfattningen och flikarnas tidigare läge. Den ska hoppa över oförändrad inaktivitet och fortsätta flagga frågor och problem som behöver din uppmärksamhet.",
+            "en": "Turn on AI monitoring in Settings → AI assistance. After the first overview, the assistant compares the current tabs with their previous states and its last summary. It is asked to skip unchanged inactivity and keep flagging questions and problems that still need you."
+          },
+          "docs": "DETAILS.md#ai-monitoring",
+          "topic": "ai-assistance",
+          "image": {
+            "sv": "releases/0.122.0/monitor-sv.png",
+            "en": "releases/0.122.0/monitor-en.png"
+          }
+        },
+        {
+          "issue": 714,
+          "title": {
+            "sv": "Egen plats för AI-sammanfattningen",
+            "en": "A dedicated space for the AI summary"
+          },
+          "howto": {
+            "sv": "Sammanfattningen visas under flikarnas status högst upp i fönstret. Rulla i rutan för att läsa längre text. Stäng med × för att få tillbaka hela arbetsytan. Klicka på stjärnknappen för att visa sammanfattningen igen.",
+            "en": "The summary opens below the tab status at the top of the window. Scroll inside the panel to read longer updates. Close it with × to get the full workspace back. Click the sparkle button to bring it back."
+          },
+          "docs": "DETAILS.md#ai-monitoring",
+          "topic": "ai-assistance",
+          "image": {
+            "sv": "releases/0.122.0/terminal-summary-sv.png",
+            "en": "releases/0.122.0/terminal-summary-en.png"
+          }
+        }
+      ],
+      "changes": [
+        "Reserve space above the workspace for a wider AI summary (#714)",
+        "Compare monitoring updates with the previous summary and each CLI’s last state (#713)",
+        "Give read-aloud its own volume and boost quiet voices up to 200% (#712)"
+      ]
+    },
+    {
       "version": "0.121.0",
       "date": "2026-12-21",
       "previous": "0.120.1",

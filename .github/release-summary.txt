@@ -1,27 +1,31 @@
-version: 0.121.0
-previous: v0.120.1
-sv: Uppläsningen har en inbyggd röst som låter likadant överallt, och AI-notisen kan uppdateras direkt.
-en: Read-aloud has a built-in voice that sounds the same everywhere, and the AI notice can be updated at once.
-feature: 706
-title.sv: Inbyggd röst för uppläsning och automatiskt språk
-title.en: Built-in read-aloud voice and automatic language
-howto.sv: Under Inställningar → AI-assistans → Röstkälla är Inbyggd röst förvald. Klicka Ladda ner för svenska och engelska (efter ditt godkännande); rösten låter likadant på alla datorer. Språk för uppläsning är Automatiskt, så varje meddelande läses på sitt eget språk. Väljer du Systemets röster visar sidan om en röst saknas och hur du installerar den.
-howto.en: Under Settings → AI assistance → Voice source, Built-in voice is the default. Click Download for Swedish and English (after your approval); the voice sounds the same on every computer. Speech language is Automatic, so each message is read in its own language. With System voices, the page shows whether a voice is missing and how to install it.
-image.sv: releases/0.121.0/built-in-voice-sv.png
-image.en: releases/0.121.0/built-in-voice-en.png
+version: 0.122.0
+previous: v0.121.0
+sv: Höj röstvolymen separat och se vad som ändrats i en bred AI-sammanfattning ovanför arbetsytan.
+en: Adjust voice volume separately and see what changed in a wide AI summary above your workspace.
+feature: 712
+title.sv: Egen volym för uppläsning
+title.en: Separate voice volume
+howto.sv: Öppna Inställningar → AI-assistans och dra Röstvolym till 150 %. Klicka på Provlyssna för att höra nivån. 100 % ger den ursprungliga volymen. Den inbyggda rösten kan förstärkas upp till 200 % utan att ljudeffekterna ändras.
+howto.en: Open Settings → AI assistance, set Voice volume to 150% and click Preview voice. 100% is the original level. Boost the built-in voice up to 200% without changing sound effects.
+image.sv: releases/0.122.0/voice-volume-sv.png
+image.en: releases/0.122.0/voice-volume-en.png
 docs: DETAILS.md#read-messages-aloud-experimental
 topic: ai-assistance
-feature: 708
-title.sv: Uppdatera AI-notisen och se nästa uppdatering
-title.en: Update the AI notice and see the next update
-howto.sv: Klicka på den runda pilen i AI-övervakningens notis för att uppdatera direkt; raden längst ner räknar ner till nästa automatiska uppdatering. När du svarar på en fråga släcks markeringen Behöver ditt svar direkt och en ny sammanfattning begärs.
-howto.en: Click the circular arrow in the AI monitoring notice to update it now; the line at the bottom counts down to the next automatic update. When you answer a question, the Needs your answer marker goes at once and a new summary is requested.
-image: releases/0.121.0/monitor-refresh-sv.png
+feature: 713
+title.sv: AI-sammanfattningen beskriver vad som ändrats
+title.en: AI summaries highlight changes
+howto.sv: Slå på AI-övervakning under Inställningar → AI-assistans. Efter första överblicken jämför assistenten med förra sammanfattningen och flikarnas tidigare läge. Den ska hoppa över oförändrad inaktivitet och fortsätta flagga frågor och problem som behöver din uppmärksamhet.
+howto.en: Turn on AI monitoring in Settings → AI assistance. After the first overview, the assistant compares the current tabs with their previous states and its last summary. It is asked to skip unchanged inactivity and keep flagging questions and problems that still need you.
+image.sv: releases/0.122.0/monitor-sv.png
+image.en: releases/0.122.0/monitor-en.png
 docs: DETAILS.md#ai-monitoring
 topic: ai-assistance
-feature: 709
-title.sv: Layoutbyte visar aktiva flikar först
-title.en: Layout changes show running tabs first
-howto.sv: Byt layout i terminalvyn som vanligt. Rutor som är tomma eller visar en stoppad flik fylls nu först med flikar som kör men inte syns.
-howto.en: Change the layout in the terminal view as usual. Panes that are empty or show a stopped tab now get running tabs that were hidden first.
-docs: DETAILS.md#terminal-view-in-boosterai
+feature: 714
+title.sv: Egen plats för AI-sammanfattningen
+title.en: A dedicated space for the AI summary
+howto.sv: Sammanfattningen visas under flikarnas status högst upp i fönstret. Rulla i rutan för att läsa längre text. Stäng med × för att få tillbaka hela arbetsytan. Klicka på stjärnknappen för att visa sammanfattningen igen.
+howto.en: The summary opens below the tab status at the top of the window. Scroll inside the panel to read longer updates. Close it with × to get the full workspace back. Click the sparkle button to bring it back.
+image.sv: releases/0.122.0/terminal-summary-sv.png
+image.en: releases/0.122.0/terminal-summary-en.png
+docs: DETAILS.md#ai-monitoring
+topic: ai-assistance
