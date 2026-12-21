@@ -14,13 +14,18 @@
           AutomationProperties.LiveSetting="Polite">
     <StackPanel x:Name="Body">
       <Border x:Name="Header" Classes="monitor-toast-header" ToolTip.Tip="{local:T monitor.toast.source}">
-        <Grid ColumnDefinitions="Auto,Auto,*,Auto">
+        <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto">
           <Path Grid.Column="0" Classes="monitor-sparkle" Data="{StaticResource SparkleIcon}" VerticalAlignment="Center" Margin="0,0,6,0" />
           <TextBlock x:Name="Label" Grid.Column="1" Classes="caption monitor-label" Text="{local:T monitor.toast.label}" VerticalAlignment="Center" />
           <TextBlock x:Name="ScopeAndTime" Grid.Column="2" Classes="caption muted" VerticalAlignment="Center" Margin="6,0,8,0" TextTrimming="CharacterEllipsis">
             <Run Text="{local:T monitor.toast.scope}" /><Run Text="  " /><Run Text="{Binding MonitorSummaryTime}" />
           </TextBlock>
-          <Button x:Name="CloseButton" Grid.Column="3" Classes="icon monitor-close" Focusable="False" Click="OnClose" Margin="0,-6,-6,-6" VerticalAlignment="Center"
+          <!-- #708: Uppdatera starts a run now (also within the 2-minute gap); it is disabled while one runs, and like × never takes focus. -->
+          <Button x:Name="RefreshButton" Grid.Column="3" Classes="icon monitor-close" Focusable="False" Click="OnRefresh" Margin="0,-6,0,-6" VerticalAlignment="Center"
+                  IsEnabled="{Binding CanRefreshMonitor}" ToolTip.Tip="{Binding MonitorRefreshTip}" AutomationProperties.Name="{Binding MonitorRefreshTip}">
+            <Path Data="{StaticResource RestartIcon}" />
+          </Button>
+          <Button x:Name="CloseButton" Grid.Column="4" Classes="icon monitor-close" Focusable="False" Click="OnClose" Margin="0,-6,-6,-6" VerticalAlignment="Center"
                   ToolTip.Tip="{local:T monitor.toast.close.tip}" AutomationProperties.Name="{local:T monitor.toast.close}">
             <Path Data="{StaticResource CloseIcon}" />
           </Button>
@@ -49,6 +54,8 @@
             </ItemsControl.ItemTemplate>
           </ItemsControl>
         </StackPanel>
+        <!-- #708: when the next automatic update comes; ticks once a second only while the notice shows. -->
+        <TextBlock x:Name="NextText" Classes="caption muted" Text="{Binding MonitorNextText}" TextWrapping="Wrap" />
       </StackPanel>
     </StackPanel>
   </Border>

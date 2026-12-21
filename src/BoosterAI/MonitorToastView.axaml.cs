@@ -23,7 +23,16 @@ public sealed partial class MonitorToastView : UserControl
         InitializeComponent();
         Card.PointerEntered += (_, _) => Model?.MonitorSummaryHover(true);
         Card.PointerExited += (_, _) => Model?.MonitorSummaryHover(false);
+        _countdown.Tick += (_, _) => Model?.MonitorCountdownTick();
     }
+
+    // #708: the countdown's second tick; it runs only while the notice shows.
+    private readonly DispatcherTimer _countdown = new() { Interval = TimeSpan.FromSeconds(1) };
+
+    /// <summary>The countdown's timer runs (only while the notice shows).</summary>
+    internal bool CountdownRunning => _countdown.IsEnabled;
+    internal Button Refresh => RefreshButton;
+    internal TextBlock Next => NextText;
 
     private MainViewModel? Model => DataContext as MainViewModel;
 
@@ -35,7 +44,9 @@ public sealed partial class MonitorToastView : UserControl
     {
         base.OnPropertyChanged(change);
         if (change.Property != IsVisibleProperty) return;
-        if (!IsVisible) { Model?.MonitorSummaryHover(false); return; }
+        if (!IsVisible) { _countdown.Stop(); Model?.MonitorSummaryHover(false); return; }
+        Model?.MonitorCountdownTick();
+        _countdown.Start();
         if (!Animate) return;
         Card.Transitions = null;
         Card.Opacity = 0;
@@ -51,6 +62,20 @@ public sealed partial class MonitorToastView : UserControl
             Card.RenderTransform = TransformOperations.Parse("none");
         }, DispatcherPriority.Background);
     }
+
+    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        _countdown.Stop();
+        base.OnDetachedFromVisualTree(e);
+    }
+
+    protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnAttachedToVisualTree(e);
+        if (IsVisible) { Model?.MonitorCountdownTick(); _countdown.Start(); }
+    }
+
+    private void OnRefresh(object? sender, RoutedEventArgs e) => Model?.RefreshMonitor();
 
     private void OnClose(object? sender, RoutedEventArgs e) => Model?.CloseMonitorSummary();
 

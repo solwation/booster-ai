@@ -97,6 +97,46 @@ public sealed class MonitorScheduleTests
         Assert.False(schedule.Running);
         Assert.False(schedule.Due(At(30), true, false));
     }
+
+    // #708: NextDue follows Due's rules without changing anything.
+
+    [Fact]
+    public void NextDueIsTheIntervalFromTheLaterOfWorkStartAndLastStartAndNeverBeforeTheGap()
+    {
+        var schedule = new MonitorSchedule { Interval = TimeSpan.FromMinutes(10) };
+        Assert.Null(schedule.NextDue(At(0), anyTabs: true, anyWorking: false));
+        Assert.Null(schedule.NextDue(At(0), anyTabs: false, anyWorking: true));
+        schedule.Due(At(1), true, true);
+        Assert.Equal(At(11), schedule.NextDue(At(3), true, true));
+        schedule.Started(At(11));
+        schedule.Finished();
+        Assert.Equal(At(21), schedule.NextDue(At(12), true, true));
+        // A work start before the last start does not count: the interval runs from the last start. Due agrees at the boundary.
+        Assert.False(schedule.Due(At(20.99), true, true));
+        Assert.True(schedule.Due(At(21), true, true));
+        // A short interval never gets inside the two-minute gap.
+        schedule.Started(At(21));
+        schedule.Finished();
+        schedule.Interval = TimeSpan.FromMinutes(1);
+        Assert.Equal(At(23), schedule.NextDue(At(21.5), true, true));
+        schedule.Reset();
+        Assert.Null(schedule.NextDue(At(22), true, false));
+    }
+
+    [Fact]
+    public void NextDueOfAPendingRunIsTheEndOfTheGapAndNothingWhileRunning()
+    {
+        var schedule = new MonitorSchedule();
+        schedule.Request();
+        Assert.Equal(At(0), schedule.NextDue(At(0), true, false));
+        schedule.Started(At(0));
+        Assert.Null(schedule.NextDue(At(0.5), true, true));
+        schedule.Finished();
+        schedule.Request();
+        Assert.Equal(At(2), schedule.NextDue(At(0.5), true, false));
+        Assert.False(schedule.Due(At(1.99), true, false));
+        Assert.True(schedule.Due(At(2), true, false));
+    }
 }
 
 /// <summary>The context AI monitoring sends (#666): every tab's facts, bounded, with secrets masked as for voice improvement.</summary>
@@ -1386,6 +1426,132 @@ public sealed class AssistantMonitorTests : IDisposable
         Assert.Equal(title, MainViewModel.MonitorNotificationTitle(vm.Tabs[1], flag));
         Assert.Equal(body, MainViewModel.MonitorNotificationBody(flag));
     }
+
+    // #708: the notice's Uppdatera button and the countdown.
+
+    [Fact]
+    public async Task TheRefreshButtonRunsAtOnceAlsoWithinTheGapAndNeverTwice()
+    {
+        var vm = await SummaryAsync();
+        var assistant = (FakeAssistant)vm.MonitorAssistant;
+        Assert.Single(assistant.Requests);
+        // Only a minute after the run: the automatic schedule would wait, the button does not.
+        _now = _now.AddMinutes(1);
+        vm.MonitorTick();
+        Assert.Single(assistant.Requests);
+        var gate = new TaskCompletionSource<string>();
+        assistant.Answer = (_, _) => gate.Task;
+        Assert.True(vm.CanRefreshMonitor);
+        Assert.True(vm.RefreshMonitor());
+        // The context is composed off the UI thread before the assistant is asked.
+        for (var i = 0; i < 500 && assistant.Requests.Count < 2; i++) await Task.Delay(10);
+        Assert.Equal(2, assistant.Requests.Count);
+        // While it runs the button is disabled and a second click, or a tick, starts nothing.
+        Assert.False(vm.CanRefreshMonitor);
+        Assert.True(vm.MonitorRunning);
+        Assert.False(vm.RefreshMonitor());
+        vm.MonitorTick();
+        Assert.Equal(Loc.Get("monitor.toast.next.running"), vm.MonitorNextText);
+        Assert.Equal(Loc.Get("monitor.toast.refresh.running"), vm.MonitorRefreshTip);
+        gate.SetResult("{\"summary\": \"Ny.\", \"flags\": []}");
+        await vm.MonitorRun;
+        Assert.Equal("Ny.", vm.MonitorSummary);
+        Assert.True(vm.CanRefreshMonitor);
+        Assert.False(vm.MonitorRunning);
+        Assert.Equal(2, assistant.Requests.Count);
+    }
+
+    [Fact]
+    public async Task ARefreshThatFailsShowsTheErrorAsAnAutomaticRunDoes()
+    {
+        var vm = await SummaryAsync();
+        var assistant = (FakeAssistant)vm.MonitorAssistant;
+        assistant.Answer = (_, _) => throw new AssistantException("quota");
+        Assert.True(vm.RefreshMonitor());
+        await vm.MonitorRun;
+        Assert.True(vm.MonitorHasError);
+        Assert.Contains(Loc.Get("monitor.error.quota"), vm.MonitorStatusText);
+    }
+
+    [Fact]
+    public void TheRefreshButtonDoesNothingWhileMonitoringIsOffOrNoTabCanBeDescribed()
+    {
+        var (off, assistantOff) = Setup(monitor: false);
+        Assert.False(off.CanRefreshMonitor);
+        Assert.False(off.RefreshMonitor());
+        Assert.Empty(assistantOff.Requests);
+        var (vm, assistant) = Setup();
+        foreach (var tab in vm.Tabs) tab.SetState(TabState.Closed, null);
+        Assert.False(vm.CanRefreshMonitor);
+        Assert.False(vm.RefreshMonitor());
+        Assert.Empty(assistant.Requests);
+    }
+
+    [Fact]
+    public async Task TheCountdownReadsMinutesAndSecondsToTheNextAutomaticRun()
+    {
+        var vm = await SummaryAsync();
+        // Run at 10:00:00, the tabs work: the next at 10:10:00.
+        Assert.Equal("Nästa uppdatering om 10:00", vm.MonitorNextText);
+        _now = _now.AddSeconds(5 * 60 - 48);
+        Assert.Equal("Nästa uppdatering om 5:48", vm.MonitorNextText);
+        _now = _now.AddSeconds(5 * 60 + 47.2);
+        Assert.Equal("Nästa uppdatering om 0:01", vm.MonitorNextText);
+        Loc.Use("en");
+        Assert.Equal("Next update in 0:01", vm.MonitorNextText);
+    }
+
+    [Fact]
+    public async Task TheCountdownSaysSoWhenNoTabWorks()
+    {
+        var vm = await SummaryAsync();
+        foreach (var tab in vm.Tabs) tab.SetState(TabState.Running, null, activity: Activity.Idle);
+        Assert.Equal("Ingen automatisk uppdatering – ingen flik arbetar", vm.MonitorNextText);
+        Loc.Use("en");
+        Assert.Equal("No automatic update – no tab is working", vm.MonitorNextText);
+    }
+
+    [Fact]
+    public async Task APendingRunShowsUpdatingSoonWithTheTimeToTheEndOfTheGap()
+    {
+        var vm = await SummaryAsync();
+        _now = _now.AddSeconds(30);
+        vm.MonitorEvent();
+        Assert.Equal("Uppdateras snart · om 1:30", vm.MonitorNextText);
+        _now = _now.AddSeconds(90);
+        Assert.Equal("Uppdateras snart", vm.MonitorNextText);
+    }
+
+    [Fact]
+    public void TheCountdownTimerRunsOnlyWhileTheNoticeShows() => UiSession.Run(() =>
+    {
+        Loc.Use("sv");
+        var vm = new MainViewModel(new AppConfig { CheckForUpdates = false, Tabs = [new() { Name = "Atlas", Directory = "/srv/atlas", Enabled = true }] });
+        var window = new MainWindow(vm) { Width = 900, Height = 700 };
+        window.Show();
+        Dispatcher.UIThread.RunJobs();
+        try
+        {
+            var toast = window.FindControl<MonitorToastView>("MonitorToast")!;
+            Assert.False(toast.IsVisible);
+            Assert.False(toast.CountdownRunning);
+            vm.ShowSampleMonitor();
+            Dispatcher.UIThread.RunJobs(); window.UpdateLayout();
+            Assert.True(toast.IsVisible);
+            Assert.True(toast.CountdownRunning);
+            Assert.Equal(vm.MonitorNextText, toast.Next.Text);
+            Assert.Equal(vm.MonitorRefreshTip, AutomationProperties.GetName(toast.Refresh));
+            Assert.False(toast.Refresh.Focusable);
+            vm.CloseMonitorSummary();
+            Dispatcher.UIThread.RunJobs();
+            Assert.False(toast.IsVisible);
+            Assert.False(toast.CountdownRunning);
+            vm.ToggleMonitorSummary();
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(toast.CountdownRunning);
+        }
+        finally { window.Close(); }
+    });
 
     [Fact]
     public void TheNoticeFloatsOverTheWindowWholeAndNeverTakesTheKeyboard() => UiSession.Run(() =>

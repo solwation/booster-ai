@@ -46,6 +46,28 @@ internal sealed class MonitorSchedule
         return now - from >= Interval;
     }
 
+    /// <summary>
+    /// When <see cref="Due"/> will turn true if nothing changes (#708), by the same rules and without changing any state: a pending run
+    /// at the end of <see cref="MinGap"/>, else the interval counted from the later of the last start and when work began, never
+    /// sooner than <see cref="MinGap"/> after the last start. Null: nothing is scheduled (a run is under way, no tab can be described, or
+    /// no tab works and nothing is pending). A time at or before <paramref name="now"/> means due at the next poll.
+    /// </summary>
+    internal DateTimeOffset? NextDue(DateTimeOffset now, bool anyTabs, bool anyWorking)
+    {
+        if (Running || !anyTabs) return null;
+        var gap = _lastStart is { } last ? last + MinGap : (DateTimeOffset?)null;
+        DateTimeOffset at;
+        if (Pending) at = now;
+        else if (!anyWorking) return null;
+        else
+        {
+            var since = _workingSince ?? now;
+            var from = _lastStart is { } l && l > since ? l : since;
+            at = from + Interval;
+        }
+        return gap is { } g && g > at ? g : at;
+    }
+
     internal void Started(DateTimeOffset now)
     {
         Running = true;

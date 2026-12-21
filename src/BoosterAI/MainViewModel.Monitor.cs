@@ -31,6 +31,8 @@ public sealed partial class MainViewModel
     private DateTimeOffset? _monitorSummaryAt;
     private DateTimeOffset? _monitorLastRun;
     private string? _monitorError;
+    /// <summary>--fake-monitor only (#708): a fixed countdown and an enabled Uppdatera button, as when a tab works.</summary>
+    private bool _monitorSampleCountdown;
 
     /// <summary>The latest summary; null before the first successful run and after switching off.</summary>
     public string? MonitorSummary => _monitorSummary;
@@ -195,6 +197,7 @@ public sealed partial class MainViewModel
         _monitorSummary = null;
         _monitorSummaryAt = null;
         _monitorError = null;
+        _monitorSampleCountdown = false;
         _toastShown = _toastPinned = _toastHovered = false;
         foreach (var tab in Tabs) { tab.SetMonitorFlag(null); tab.ForgetMonitorAnswer(); }
     }
@@ -203,7 +206,7 @@ public sealed partial class MainViewModel
     {
         foreach (var name in new[] { nameof(MonitorSummary), nameof(HasMonitorSummary), nameof(ShowMonitorSummary), nameof(MonitorSummaryPinned), nameof(MonitorSummaryButtonTip),
             nameof(MonitorSummaryTime), nameof(MonitorSummaryName), nameof(MonitorStatusText), nameof(MonitorHasError), nameof(MonitorFlagRows),
-            nameof(HasMonitorFlagRows) }) Raise(name);
+            nameof(HasMonitorFlagRows), nameof(MonitorNextText), nameof(CanRefreshMonitor), nameof(MonitorRunning), nameof(MonitorRefreshTip) }) Raise(name);
     }
 
     /// <summary>An event the summary should cover (a question, an approval, idle detection, done or blocked); nothing while off.</summary>
@@ -258,10 +261,64 @@ public sealed partial class MainViewModel
     {
         if (!_cfg.AssistantMonitor || _disposed || IsClosingAll) return;
         var tabs = MonitoredTabs();
-        var working = tabs.Any(t => t.IsRunning && t.Activity is Activity.Busy or Activity.Working);
+        var working = AnyMonitorWorking(tabs);
         var now = Clock();
         if (!_monitorSchedule.Due(now, tabs.Count > 0, working)) return;
         StartMonitorRun(tabs, now);
+    }
+
+    private static bool AnyMonitorWorking(IReadOnlyList<TabViewModel> tabs) =>
+        tabs.Any(t => t.IsRunning && t.Activity is Activity.Busy or Activity.Working);
+
+    /// <summary>
+    /// The notice's Uppdatera button (#708): a run now, with the tabs' current context, also within <see cref="MonitorSchedule.MinGap"/>.
+    /// Nothing while off, while a run is under way (no double run) or when no tab can be described. Returns whether a run started.
+    /// </summary>
+    internal bool RefreshMonitor()
+    {
+        if (!CanRefreshMonitor) return false;
+        StartMonitorRun(MonitoredTabs(), Clock());
+        return true;
+    }
+
+    /// <summary>The Uppdatera button is enabled: monitoring is on, no run is under way and some tab can be described.</summary>
+    public bool CanRefreshMonitor => _monitorSampleCountdown || _cfg.AssistantMonitor && !_disposed && !IsClosingAll && !_monitorSchedule.Running && MonitoredTabs().Count > 0;
+
+    /// <summary>A run is under way: the notice's button shows that it works.</summary>
+    public bool MonitorRunning => _cfg.AssistantMonitor && _monitorSchedule.Running;
+
+    /// <summary>The Uppdatera button's tooltip and accessible name.</summary>
+    public string MonitorRefreshTip => Loc.Get(_monitorSchedule.Running ? "monitor.toast.refresh.running" : "monitor.toast.refresh");
+
+    /// <summary>
+    /// The notice's line about the next automatic run (#708), from <see cref="MonitorSchedule.NextDue"/>: a countdown, that nothing is
+    /// scheduled, that a requested run waits for the gap, or that one is under way.
+    /// </summary>
+    public string MonitorNextText
+    {
+        get
+        {
+            if (_monitorSampleCountdown) return Loc.Format("monitor.toast.next.in", "4:12");
+            if (_monitorSchedule.Running) return Loc.Get("monitor.toast.next.running");
+            var tabs = MonitoredTabs();
+            var now = Clock();
+            if (_monitorSchedule.NextDue(now, tabs.Count > 0, AnyMonitorWorking(tabs)) is not { } at) return Loc.Get("monitor.toast.next.none");
+            var left = at - now;
+            var seconds = left > TimeSpan.Zero ? (int)Math.Ceiling(left.TotalSeconds) : 0;
+            if (seconds == 0 && _monitorSchedule.Pending) return Loc.Get("monitor.toast.next.soon");
+            var clock = $"{seconds / 60}:{(seconds % 60).ToString("00", CultureInfo.InvariantCulture)}";
+            return Loc.Format(_monitorSchedule.Pending ? "monitor.toast.next.pending" : "monitor.toast.next.in", clock);
+        }
+    }
+
+    /// <summary>
+    /// The countdown's once-a-second tick (#708), driven by the notice only while it shows; the notice that hides stops its timer,
+    /// so a hidden notice costs nothing.
+    /// </summary>
+    internal void MonitorCountdownTick()
+    {
+        Raise(nameof(MonitorNextText));
+        Raise(nameof(CanRefreshMonitor));
     }
 
     private void StartMonitorRun(IReadOnlyList<TabViewModel> tabs, DateTimeOffset now)
@@ -402,6 +459,7 @@ public sealed partial class MainViewModel
                 : "The same sign-in test has failed three times in a row with a timeout."),
         }.Where(f => f.Tab <= rows.Count).ToList();
         _monitorLastRun = Clock();
+        _monitorSampleCountdown = true;
         var summary = (sv, longText) switch
         {
             (true, false) => "Två flikar arbetar vidare med testerna och dokumentationen; en väntar på ditt besked om grenen.",
