@@ -390,7 +390,7 @@
   </Style>
   <!-- #716: the same neutral surface as a tab status, with a shadow only while open. -->
   <Style Selector="Border.callout.expanded">
-    <Setter Property="BoxShadow" Value="0 4 14 0 #38000000" />
+    <Setter Property="BoxShadow" Value="{StaticResource SummaryShadow}" />
     <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
     <Setter Property="BorderThickness" Value="1" />
   </Style>
