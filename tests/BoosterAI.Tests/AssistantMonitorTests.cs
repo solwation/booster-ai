@@ -155,11 +155,11 @@ public sealed class MonitorContextTests
             (Tab(1, state: "idle, waiting for input", channel: channel), ["$ dotnet test", "Passed: 12"]),
             (Tab(2, "Boreal", "waiting for the user's approval in the terminal: Allow rm?"), []),
         ], []);
-        Assert.Contains("### Tab 1\nTab: Atlas\nDirectory: /srv/atlas\nAgent: claude · opus\nState: idle, waiting for input", text);
+        Assert.Contains("### Flag ID 1\nTab: Atlas\nDirectory: /srv/atlas\nAgent: claude · opus\nState: idle, waiting for input", text);
         Assert.Contains("Status (blocked): Behöver veta vilken gren", text);
         Assert.Contains("Open question: Vilken gren? [main | release]", text);
         Assert.Contains("Last lines on the tab's screen:\n$ dotnet test\nPassed: 12", text);
-        Assert.Contains("### Tab 2\nTab: Boreal", text);
+        Assert.Contains("### Flag ID 2\nTab: Boreal", text);
         Assert.Contains("State: waiting for the user's approval in the terminal: Allow rm?", text);
     }
 
@@ -191,8 +191,8 @@ public sealed class MonitorContextTests
         Assert.DoesNotContain("sk-ABC", text);
         Assert.DoesNotContain(new string('s', MonitorAnswer.SummaryLimit + 1), text);
         Assert.True(text.Length <= MonitorContext.Budget, text.Length.ToString());
-        Assert.Contains("### Tab " + MonitorContext.MaxTabs + "\n", text);
-        Assert.DoesNotContain("### Tab " + (MonitorContext.MaxTabs + 1) + "\n", text);
+        Assert.Contains("### Flag ID " + MonitorContext.MaxTabs + "\n", text);
+        Assert.DoesNotContain("### Flag ID " + (MonitorContext.MaxTabs + 1) + "\n", text);
         Assert.Contains("(8 more tabs not included)", text);
         // Each tab keeps its newest lines; the oldest go first.
         Assert.Contains("line 30", text);
@@ -214,6 +214,19 @@ public sealed class MonitorContextTests
 /// <summary>Reading the assistant's answer (#666): the agreed JSON object, robustly; anything else is ignored.</summary>
 public sealed class MonitorAnswerTests
 {
+    [Fact]
+    public void OnlyStandaloneReferencesUseTheProjectAndSubtabLabels()
+    {
+        var answer = new MonitorAnswer("Tab1, flik 2, tabben #1. tab12, issue 1, tab2.cs, /tab1, vtab1, tab1-api.",
+            [new(2, MonitorFlagKind.Question, "Fliken 2 väntar.", "Tab 2 needs input.")], "Tab 1 and flag ID 2.")
+            .WithProjectNames(["Booster", "Atlas › API"]);
+        Assert.Equal("Booster, Atlas › API, Booster. tab12, issue 1, tab2.cs, /tab1, vtab1, tab1-api.", answer.Summary);
+        Assert.Equal("Booster and Atlas › API.", answer.SpokenSummary);
+        Assert.Equal(new MonitorFlag(2, MonitorFlagKind.Question, "Atlas › API väntar.", "Atlas › API needs input."), Assert.Single(answer.Flags));
+        var longName = new string('x', 500);
+        Assert.Equal(MonitorAnswer.SummaryLimit, new MonitorAnswer("tab1", []).WithProjectNames([longName]).Summary.Length);
+    }
+
     [Fact]
     public void AValidAnswerGivesTheSummaryAndTheFlags()
     {
@@ -331,6 +344,31 @@ public sealed class AssistantMonitorTests : IDisposable
         new(new AgentStatus(AgentState.Blocked, "Väntar", at), [new TabQuestion("q" + at, "Vilken gren?", ["main"], true, at)], [], null, null);
 
     [Fact]
+    public async Task ProjectNamesFollowTheRequestOrderEvenIfTheUserMovesTabsDuringTheRun()
+    {
+        var (vm, assistant) = Setup();
+        var original = vm.Tabs[0];
+        var pending = new TaskCompletionSource<string>();
+        var asked = new TaskCompletionSource<AssistantRequest>();
+        assistant.Answer = (request, _) => { asked.SetResult(request); return pending.Task; };
+        Assert.True(vm.RefreshMonitor());
+        var first = await asked.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.Contains("Use the project name", first.Instruction);
+        Assert.DoesNotContain("Atlas", first.Instruction);
+        vm.Tabs.Move(0, 1);
+        pending.SetResult("""{"summary":"tab1 inväntar tab2.","flags":[{"tab":1,"kind":"question","reason":"Flik 1 väntar."}]}""");
+        await vm.MonitorRun;
+        Assert.Equal("Atlas inväntar Boreal.", vm.MonitorSummary);
+        Assert.Equal("Atlas väntar.", original.MonitorFlag!.Reason);
+        Assert.Null(vm.Tabs[0].MonitorFlag);
+        assistant.Answer = (_, _) => Task.FromResult("""{"summary":"Tab 1 är klar."}""");
+        Assert.True(vm.RefreshMonitor());
+        await vm.MonitorRun;
+        Assert.Contains("Previous summary: Atlas inväntar Boreal.", assistant.Requests.Last().Input);
+        Assert.Equal("Boreal är klar.", vm.MonitorSummary);
+    }
+
+    [Fact]
     public async Task VoiceVolumeIsSavedSeparatelyAndAppliesToPreviewsAndMonitoring()
     {
         Assert.Equal(100, ConfigStore.Parse("{}")!.AssistantSpeechVolume);
@@ -395,7 +433,7 @@ public sealed class AssistantMonitorTests : IDisposable
         Assert.DoesNotContain("Atlas är inaktiv.", second.Instruction);
         Assert.Contains("Never repeat unchanged inactivity", second.Instruction);
         Assert.Contains("State: idle, waiting for input\nPrevious state: idle, waiting for input", second.Input);
-        Assert.Contains("### Tab 2\nTab: Atlas", second.Input);
+        Assert.Contains("### Flag ID 2\nTab: Atlas", second.Input);
 
         atlas.SetState(TabState.Running, null, activity: Activity.Working);
         var third = await Run("""{"summary":"Atlas arbetar igen."}""");
@@ -405,7 +443,7 @@ public sealed class AssistantMonitorTests : IDisposable
         var fourth = await Run("""{"summary":"Inget nytt."}""");
         Assert.Contains("Previous summary: Atlas arbetar igen.", fourth.Input);
         Assert.DoesNotContain("Atlas är inaktiv.", fourth.Input);
-        Assert.DoesNotContain("Previous state", fourth.Input.Split("### Tab 2")[1]);
+        Assert.DoesNotContain("Previous state", fourth.Input.Split("### Flag ID 2")[1]);
 
         vm.AssistantMonitor = false;
         vm.AssistantMonitor = true;
@@ -695,8 +733,8 @@ public sealed class AssistantMonitorTests : IDisposable
         await TickAsync(vm);
         var request = Assert.Single(assistant.Requests);
         Assert.Equal("codex", request.Agent);
-        Assert.Contains("### Tab 1\nTab: Atlas", request.Input);
-        Assert.Contains("### Tab 2\nTab: Boreal", request.Input);
+        Assert.Contains("### Flag ID 1\nTab: Atlas", request.Input);
+        Assert.Contains("### Flag ID 2\nTab: Boreal", request.Input);
         Assert.Contains("State: working", request.Input);
         Assert.DoesNotContain("sk-ABC", request.Input);
         Assert.DoesNotContain("Atlas", request.Instruction);
@@ -1026,8 +1064,8 @@ public sealed class AssistantMonitorTests : IDisposable
         vm.MonitorEvent();
         await TickAsync(vm);
         var input = Assert.Single(assistant.Requests).Input;
-        Assert.Contains("### Tab " + MonitorContext.MaxTabs + "\n", input);
-        Assert.DoesNotContain("### Tab " + (MonitorContext.MaxTabs + 1) + "\n", input);
+        Assert.Contains("### Flag ID " + MonitorContext.MaxTabs + "\n", input);
+        Assert.DoesNotContain("### Flag ID " + (MonitorContext.MaxTabs + 1) + "\n", input);
         Assert.True(vm.Tabs[MonitorContext.MaxTabs - 1].HasMonitorFlag);
         Assert.Equal([MonitorContext.MaxTabs - 1], vm.Tabs.Select((t, i) => (t, i)).Where(x => x.t.HasMonitorFlag).Select(x => x.i));
         Assert.Single(_notified);

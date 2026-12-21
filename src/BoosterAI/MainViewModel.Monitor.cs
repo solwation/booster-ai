@@ -364,18 +364,24 @@ public sealed partial class MainViewModel
             {
                 // Built before the first await, on the UI thread: a removed saved account fails here, before any tab is read (#673).
                 var request = AssistantRequestFor(instruction, "-");
-                var input = await Task.Run(() => MonitorContext.Compose(snapshot.Select(s =>
+                var (input, names) = await Task.Run(() =>
                 {
-                    cancel.Token.ThrowIfCancellationRequested();
-                    IReadOnlyList<string> lines;
-                    try { lines = screen(s.Key.Session, s.Key.Id); }
-                    catch (Exception e) when (e is IOException or UnauthorizedAccessException) { lines = []; }
-                    return (s.Tab, lines);
-                }).ToList(), VoiceContext.KnownSecrets(), previousSummary: previousSummary), cancel.Token);
+                    var secrets = VoiceContext.KnownSecrets();
+                    var labels = snapshot.Take(MonitorContext.MaxTabs).Select(s => VoiceContext.CleanLabel(s.Tab.Name, secrets)).ToList();
+                    var context = MonitorContext.Compose(snapshot.Select(s =>
+                    {
+                        cancel.Token.ThrowIfCancellationRequested();
+                        IReadOnlyList<string> lines;
+                        try { lines = screen(s.Key.Session, s.Key.Id); }
+                        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { lines = []; }
+                        return (s.Tab, lines);
+                    }).ToList(), secrets, previousSummary: previousSummary);
+                    return (context, labels);
+                }, cancel.Token);
                 var text = await assistant.AskAsync(request with { Input = input }, cancel.Token);
                 cancel.Token.ThrowIfCancellationRequested();
                 // Only the tabs the context described can be flagged: it holds at most MaxTabs of them (#675).
-                answer = MonitorAnswer.Parse(text, Math.Min(snapshot.Count, MonitorContext.MaxTabs));
+                answer = MonitorAnswer.Parse(text, names.Count)?.WithProjectNames(names);
                 if (answer is null) error = "answer";
             }
             catch (AssistantException e) { error = AssistantService.Codes.Contains(e.Code) ? e.Code : "failed"; }
