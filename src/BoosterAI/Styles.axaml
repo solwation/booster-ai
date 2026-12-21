@@ -390,14 +390,13 @@
   </Style>
   <!-- AI monitoring has one look wherever it shows (#679): the sparkle and the Assistant violet with its tinted surface and edge, apart
        from the neutral surfaces of the agents' own status reports, the blue question badge, the approval fuchsia and the warning colours.
-       The notice over the window's lower right corner (#678): an opaque card with a violet edge and a tinted header; its text stays the
+       The summary above the current page (#714): an opaque card with a violet edge and a tinted header; its text stays the
        normal text colour on the normal surface. The summary button's sparkle and a flagged tab's "AI" badge (#666) use the same colours. -->
   <Style Selector="Border.monitor-toast">
     <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
     <Setter Property="BorderBrush" Value="{DynamicResource AssistantEdgeBrush}" />
     <Setter Property="BorderThickness" Value="1" />
     <Setter Property="CornerRadius" Value="{StaticResource RadiusLarge}" />
-    <Setter Property="BoxShadow" Value="{StaticResource PopupShadow}" />
     <Setter Property="ClipToBounds" Value="True" />
   </Style>
   <Style Selector="Border.monitor-toast-header">
@@ -406,7 +405,7 @@
     <Setter Property="BorderThickness" Value="0,0,0,1" />
     <Setter Property="Padding" Value="14,7,10,7" />
   </Style>
-  <Style Selector="StackPanel.monitor-toast-body"><Setter Property="Margin" Value="16,10,16,14" /></Style>
+  <Style Selector="StackPanel.monitor-toast-body"><Setter Property="Margin" Value="16,8,16,8" /></Style>
   <Style Selector="TextBlock.monitor-label">
     <Setter Property="Foreground" Value="{DynamicResource AssistantBrush}" />
     <Setter Property="FontWeight" Value="SemiBold" />
@@ -426,7 +425,7 @@
     <Setter Property="Padding" Value="6,4" />
     <Setter Property="Margin" Value="-6,0" />
     <Setter Property="HorizontalAlignment" Value="Stretch" />
-    <Setter Property="HorizontalContentAlignment" Value="Left" />
+    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
     <Setter Property="CornerRadius" Value="{StaticResource RadiusMedium}" />
     <Setter Property="Cursor" Value="Hand" />
   </Style>

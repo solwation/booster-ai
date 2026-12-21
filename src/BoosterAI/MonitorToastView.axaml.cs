@@ -10,7 +10,7 @@ using Avalonia.Threading;
 namespace BoosterAI;
 
 /// <summary>
-/// AI monitoring's summary as a notice in the main window's lower right corner (#678). It binds to the <see cref="MainViewModel"/>,
+/// AI monitoring's summary in a reserved row at the top of the main window (#714). It binds to the <see cref="MainViewModel"/>,
 /// which decides when it shows (<see cref="MainViewModel.ShowMonitorSummary"/>); the view reports the pointer over it, its × and a click on a flagged tab's row (#679).
 /// </summary>
 public sealed partial class MonitorToastView : UserControl
@@ -23,6 +23,10 @@ public sealed partial class MonitorToastView : UserControl
         InitializeComponent();
         Card.PointerEntered += (_, _) => Model?.MonitorSummaryHover(true);
         Card.PointerExited += (_, _) => Model?.MonitorSummaryHover(false);
+        SummaryText.PropertyChanged += (_, e) =>
+        {
+            if (e.Property == TextBlock.TextProperty) SummaryScroll.ScrollToHome();
+        };
         _countdown.Tick += (_, _) => Model?.MonitorCountdownTick();
     }
 
@@ -45,6 +49,7 @@ public sealed partial class MonitorToastView : UserControl
         base.OnPropertyChanged(change);
         if (change.Property != IsVisibleProperty) return;
         if (!IsVisible) { _countdown.Stop(); Model?.MonitorSummaryHover(false); return; }
+        SummaryScroll.ScrollToHome();
         Model?.MonitorCountdownTick();
         _countdown.Start();
         if (!Animate) return;

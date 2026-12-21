@@ -114,6 +114,8 @@ public partial class MainWindow : ZoomableWindow
         SetUpSystemUpdateWindow();
         SetUpBoostCard();
         // #679: a row of the AI notice's flagged tabs goes to its tab, as the tab's AI badge does.
+        // Keep the terminal and list usable even with all twelve tabs flagged in a small window.
+        Workspace.SizeChanged += (_, e) => MonitorToast.MaxHeight = Math.Clamp(e.NewSize.Height / 3, 104, 240);
         MonitorToast.TabChosen += GoToApproval;
         Closed += (_, _) => MonitorToast.TabChosen -= GoToApproval;
         Closed += (_, _) => vm.TabCloseNeedsAttention -= ShowTabClose;

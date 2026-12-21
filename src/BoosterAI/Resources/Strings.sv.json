@@ -1978,7 +1978,7 @@
   "assistant.voice": "Röstförbättring",
   "assistant.voice.hint": "Dikterad text i röstfönstret kan förbättras av AI: knappen Förbättra och rättning med rösten. Automatisk förbättring, kontext från mottagarfliken och motfrågor väljer du under Röst.",
   "assistant.monitor": "AI-övervakning",
-  "assistant.monitor.hint": "En AI får en bantad kontext från alla öppna flikar (namn, mapp, Agent och Modell, status, öppna frågor och de sista skärmraderna, med hemligheter maskerade) och sammanfattar hur det går. En ny sammanfattning visas som en notis nere till höger, och knappen AI-sammanfattning uppe till höger visar den senaste igen. Den körs när en flik ställer en fråga, väntar på godkännande, blir klar eller blockerad, och med ett intervall medan någon flik arbetar. När något verkar fel eller behöver ditt svar får fliken en markering och du en avisering.",
+  "assistant.monitor.hint": "En AI får en bantad kontext från alla öppna flikar (namn, mapp, Agent och Modell, status, öppna frågor och de sista skärmraderna, med hemligheter maskerade) och sammanfattar hur det går. En ny sammanfattning visas i en egen rad högst upp i fönstret, och knappen AI-sammanfattning uppe till höger visar den senaste igen. Den körs när en flik ställer en fråga, väntar på godkännande, blir klar eller blockerad, och med ett intervall medan någon flik arbetar. När något verkar fel eller behöver ditt svar får fliken en markering och du en avisering.",
   "assistant.tokens": "Kan ge extra tokenförbrukning",
   "voice.rewrite.section": "AI-förbättring",
   "voice.rewrite.off": "Röstförbättring är av. Slå på den under AI-assistans för att förbättra dikterad text med AI.",

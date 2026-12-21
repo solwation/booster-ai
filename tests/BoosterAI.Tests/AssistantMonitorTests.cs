@@ -1645,7 +1645,47 @@ public sealed class AssistantMonitorTests : IDisposable
     });
 
     [Fact]
-    public void TheNoticeFloatsOverTheWindowWholeAndNeverTakesTheKeyboard() => UiSession.Run(() =>
+    public void LongSummariesScrollBelowTheHeaderAndLeaveRoomForTheMainPage() => UiSession.Run(() =>
+    {
+        var vm = new MainViewModel(new AppConfig
+        {
+            CheckForUpdates = false, AssistantMonitor = true,
+            Tabs = Enumerable.Range(1, 12).Select(i => new TabConfig { Name = $"Atlas {i}", Directory = $"/srv/atlas{i}", Enabled = true }).ToList(),
+        });
+        var window = new MainWindow(vm) { Width = 900, Height = 380 };
+        window.Show();
+        try
+        {
+            Dispatcher.UIThread.RunJobs();
+            var toast = window.FindControl<MonitorToastView>("MonitorToast")!;
+            var page = window.FindControl<Grid>("MainPage")!;
+            var scroll = toast.FindControl<ScrollViewer>("SummaryScroll")!;
+            var original = page.Bounds.Height;
+            vm.ShowSampleMonitor(longText: true);
+            foreach (var tab in vm.Tabs) tab.SetMonitorFlag(new(1, MonitorFlagKind.Problem, new string('x', 300)));
+            Dispatcher.UIThread.RunJobs(); window.UpdateLayout();
+            Assert.True(toast.IsEffectivelyVisible);
+            Assert.True(scroll.Extent.Height > scroll.Viewport.Height, $"Extent {scroll.Extent}, viewport {scroll.Viewport}");
+            Assert.True(page.Bounds.Height > original / 2);
+            Assert.True(toast.Frame.TranslatePoint(new Point(0, toast.Frame.Bounds.Height), window)!.Value.Y
+                <= page.TranslatePoint(default, window)!.Value.Y);
+            var top = toast.Close.TranslatePoint(default, window);
+            scroll.ScrollToEnd();
+            Dispatcher.UIThread.RunJobs(); window.UpdateLayout();
+            Assert.True(scroll.Offset.Y > 0);
+            Assert.Equal(top, toast.Close.TranslatePoint(default, window));
+            vm.ShowSampleMonitor(longText: false);
+            Dispatcher.UIThread.RunJobs(); window.UpdateLayout();
+            Assert.Equal(0, scroll.Offset.Y);
+            vm.CloseMonitorSummary();
+            Dispatcher.UIThread.RunJobs(); window.UpdateLayout();
+            Assert.Equal(original, page.Bounds.Height);
+        }
+        finally { window.Close(); }
+    });
+
+    [Fact]
+    public void TheSummaryReservesSpaceAboveEveryPageAndNeverTakesTheKeyboard() => UiSession.Run(() =>
     {
         Loc.Use("sv");
         var vm = new MainViewModel(new AppConfig
@@ -1677,6 +1717,7 @@ public sealed class AssistantMonitorTests : IDisposable
             Dispatcher.UIThread.RunJobs();
             var focused = window.FocusManager!.GetFocusedElement();
             Assert.NotNull(focused);
+            var terminalHeight = window.TerminalViewControl.Bounds.Height;
             var terminalButton = window.TerminalViewControl.SummaryButton;
             Assert.False(terminalButton.IsVisible);
 
@@ -1687,16 +1728,19 @@ public sealed class AssistantMonitorTests : IDisposable
             Assert.True(terminalButton.IsChecked);
             Assert.True(terminalButton.Focusable);
             Assert.Equal(vm.MonitorSummaryButtonTip, AutomationProperties.GetName(terminalButton));
-            // The whole text, wrapped in a card at most 420 wide, in the corner over the terminal view.
+            // The whole text wraps above the terminal. The notice owns its height and does not cover the terminal.
             Assert.Equal(vm.MonitorSummary, toast.Summary.Text);
             Assert.Equal(TextTrimming.None, toast.Summary.TextTrimming);
             Assert.Equal(0, toast.Summary.MaxLines);
-            Assert.True(toast.Frame.Bounds.Width <= 420);
-            Assert.True(toast.Summary.Bounds.Height > 3 * toast.Summary.FontSize);
+            Assert.InRange(toast.Frame.Bounds.Width, 800, 960);
+            Assert.True(toast.Summary.Bounds.Height > 2 * toast.Summary.FontSize);
             Assert.Equal(AutomationLiveSetting.Polite, AutomationProperties.GetLiveSetting(toast.Frame));
             Assert.Equal(vm.MonitorSummaryName, AutomationProperties.GetName(toast.Frame));
             var corner = toast.Frame.TranslatePoint(new Point(toast.Frame.Bounds.Width, toast.Frame.Bounds.Height), window)!.Value;
-            Assert.True(corner.X > window.Bounds.Width - 60 && corner.Y < window.Bounds.Height - 80);
+            var terminalTop = window.TerminalViewControl.TranslatePoint(default, window)!.Value.Y;
+            Assert.True(corner.Y <= terminalTop);
+            Assert.True(window.TerminalViewControl.Bounds.Height < terminalHeight);
+            Assert.Equal(window.Bounds.Width / 2, corner.X - toast.Frame.Bounds.Width / 2, 1);
             // Nothing in it takes the keyboard: showing it left the focus on the terminal. #679: only the flagged tabs' rows are tab
             // stops (for a keyboard already in the window), × never is.
             Assert.Same(focused, window.FocusManager.GetFocusedElement());
@@ -1729,6 +1773,8 @@ public sealed class AssistantMonitorTests : IDisposable
             Assert.True(vm.AssistantMonitorLine);
             Assert.Same(focused, window.FocusManager.GetFocusedElement());
             Assert.False(terminalButton.IsChecked);
+            window.UpdateLayout();
+            Assert.Equal(terminalHeight, window.TerminalViewControl.Bounds.Height);
 
             // The button shows it again, pinned, and hides it; the main page has the same button.
             vm.ToggleMonitorSummary();

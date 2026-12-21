@@ -6,7 +6,7 @@ namespace BoosterAI;
 /// AI monitoring (#666): with Settings → AI assistance → AI-övervakning on, the shared assistant (<see cref="IAssistant"/>, #665)
 /// gets a trimmed context of the open tabs (<see cref="MonitorContext"/>) when <see cref="MonitorSchedule"/> says a run is due,
 /// and answers with a short summary and the tabs that need the user (<see cref="MonitorAnswer"/>). A new summary shows as a notice in
-/// the main window's lower right corner, over every page (<see cref="MonitorToastView"/>, #678), and a button among the top-right ones
+/// a dedicated row above every page (<see cref="MonitorToastView"/>, #678), and a button among the top-right ones
 /// shows the latest again; a flagged tab gets a marker and, through the usual notification settings, a notification, but not again while the next run flags it the same way.
 /// Off means off: no event is recorded, no context is read and the assistant is never asked.
 /// </summary>
@@ -475,14 +475,14 @@ public sealed partial class MainViewModel
         _monitorSampleCountdown = true;
         var summary = (sv, longText) switch
         {
-            (true, false) => "Två flikar arbetar vidare med testerna och dokumentationen; en väntar på ditt besked om grenen.",
-            (false, false) => "Two tabs are moving on with the tests and the docs; one is waiting for your call on the branch.",
-            (true, true) => "Två flikar arbetar vidare: web-shop kör om testerna efter rättelsen av kassan och har hittills inga fel, "
-                + "och api-server skriver färdigt dokumentationen för de nya slutpunkterna. mobile-app väntar på ditt besked om vilken gren "
-                + "rättelsen ska till innan den kan fortsätta. Inget annat ser ut att behöva dig just nu; nästa sammanfattning kommer om tio minuter.",
-            _ => "Two tabs are moving on: web-shop is running the tests again after the checkout fix and has found no errors so far, "
-                + "and api-server is finishing the documentation for the new endpoints. mobile-app is waiting for your call on which branch "
-                + "the fix goes into before it can go on. Nothing else seems to need you right now; the next summary comes in ten minutes.",
+            (true, false) => "Versionsanteckningarna är klara. Inloggningstestet har nu nått tidsgränsen för tredje gången.",
+            (false, false) => "The release notes are ready. The sign-in test has now timed out for the third time.",
+            (true, true) => "Sedan sist har de två första stegen i integrationstesterna gått igenom. I det tredje steget har inloggningstestet "
+                + "nu nått tidsgränsen tre gånger i rad. De andra testerna i samma steg är klara och har gått igenom. "
+                + "Rättelsen för datumformatet är också klar. Välj vilken gren den ska till så att agenten kan köra återstående tester med rättelsen på plats.",
+            _ => "The first two stages of the integration tests have passed since the last update. In the third stage, the sign-in test "
+                + "has now timed out three times in a row. All the other tests in that stage have finished and passed. "
+                + "The date format fix is also ready. Choose which branch should get the fix so the agent can run the remaining tests with it in place.",
         };
         ApplyMonitorAnswer(new(summary, flags), rows);
         Raise(nameof(AssistantMonitor));
