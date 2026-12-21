@@ -181,10 +181,16 @@ internal sealed class LocalVoiceRuntime : IVoiceRuntime
         return BuildStartInfo(windows, distro, windows ? PathMapping.ToWslPath(DirectoryPath) : DirectoryPath, prepare, spec.Id);
     }
 
-    internal static ProcessStartInfo BuildStartInfo(bool windows, string distro, string directory, bool prepare, string modelId = VoiceSpeechModels.DefaultId)
+    internal static ProcessStartInfo BuildStartInfo(bool windows, string distro, string directory, bool prepare, string modelId = VoiceSpeechModels.DefaultId) =>
+        BuildNodeStartInfo(windows, distro, directory, "voice-supervisor.mjs", prepare ? "prepare" : "run", VoiceSpeechModels.Find(modelId).Id);
+
+    /// <summary>
+    /// Runs <paramref name="entry"/> in <paramref name="directory"/> with Node.js 22 or newer: in the chosen WSL distro on Windows,
+    /// natively elsewhere. Shared by voice input and the embedded read-aloud voice (#706).
+    /// </summary>
+    internal static ProcessStartInfo BuildNodeStartInfo(bool windows, string distro, string directory, string entry, string mode, string id)
     {
         if (windows && string.IsNullOrWhiteSpace(distro)) throw Error("voice.error.node");
-        var spec = VoiceSpeechModels.Find(modelId);
         var info = new ProcessStartInfo(windows ? "wsl.exe" : "bash")
         {
             UseShellExecute = false, CreateNoWindow = true,
@@ -201,9 +207,9 @@ voice_node_ready() {
 if ! voice_node_ready && [ -s "${NVM_DIR:-$HOME/.nvm}/nvm.sh" ]; then . "${NVM_DIR:-$HOME/.nvm}/nvm.sh" >/dev/null 2>&1; fi
 if ! voice_node_ready; then PATH="$PATH:{{string.Join(':', MacShellPath.HomebrewDirs)}}"; fi
 if ! voice_node_ready; then printf '%s\n' '{"type":"node"}'; exit 1; fi
-exec node --max-old-space-size=128 "$1/voice-supervisor.mjs" "$2" "$3"
+exec node --max-old-space-size=128 "$1/$2" "$3" "$4"
 """;
-        foreach (var arg in new[] { "-c", script, "booster-voice", directory, prepare ? "prepare" : "run", spec.Id }) info.ArgumentList.Add(arg);
+        foreach (var arg in new[] { "-c", script, "booster-voice", directory, entry, mode, id }) info.ArgumentList.Add(arg);
         return info;
     }
 

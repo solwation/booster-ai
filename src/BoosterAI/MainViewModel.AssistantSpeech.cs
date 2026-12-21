@@ -3,7 +3,7 @@ namespace BoosterAI;
 /// <summary>Local, opt-in playback of AI monitoring messages and the Settings voice sample (#700).</summary>
 public sealed partial class MainViewModel
 {
-    internal Func<string, string, CancellationToken, Task<SpeechResult>> Speak { get; set; } = AssistantSpeech.SpeakAsync;
+    internal Func<string, string, CancellationToken, Task<SpeechResult>> Speak { get => _speak ??= SpeakWithSource; set => _speak = value; }
     internal Task SpeechRun { get; private set; } = Task.CompletedTask;
     private CancellationTokenSource? _speechCancel;
 
@@ -85,7 +85,7 @@ public sealed partial class MainViewModel
                     language = VoiceLanguage(setting, message);
                     var result = await Speak(message, language, cancel.Token);
                     if (result == SpeechResult.Spoken) continue;
-                    Report(result == SpeechResult.MissingVoice ? "assistant.speech.missing" : "assistant.speech.failed", language);
+                    Report(SpeechErrorKey(result), language);
                     return;
                 }
                 if (messages.Contains(null)) Report("assistant.speech.translation", setting);

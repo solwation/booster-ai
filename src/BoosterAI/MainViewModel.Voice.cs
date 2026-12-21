@@ -311,6 +311,7 @@ public sealed partial class MainViewModel
         CancelVoicePreparationForDisposal();
         await _voicePreparationTask;
         await _voiceWarmupCleanup!;
+        await StopEmbeddedSpeechAsync();
         Raise(nameof(CanPrepareVoice));
     }
     /// <summary>The voice popup's options; without Röstförbättring (#665) it offers no AI improvement at all.</summary>

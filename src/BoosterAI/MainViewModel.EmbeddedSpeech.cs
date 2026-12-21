@@ -1,0 +1,193 @@
+namespace BoosterAI;
+
+/// <summary>One embedded voice in Settings → AI assistance → Read aloud (#706): its status and download button.</summary>
+public sealed class EmbeddedSpeechVoiceOption : Observable
+{
+    private string _status = "";
+    private bool _isPrepared, _canDownload;
+
+    internal EmbeddedSpeechVoiceOption(string language) => Language = language;
+
+    public string Language { get; }
+    public string Title => Loc.Format("assistant.speech.embedded.voice", Loc.Get("language." + Language), EmbeddedSpeechVoices.Find(Language)!.DisplayName);
+    public string Status => _status;
+    public bool IsPrepared => _isPrepared;
+    public bool CanDownload => _canDownload;
+    public string DownloadText => Loc.Get("assistant.speech.embedded.download");
+
+    internal void Update(EmbeddedSpeechStatus status, bool busy, bool supported)
+    {
+        var remaining = VoiceSpeechModels.FormatApproxSize(status.RemainingBytes + (status.EngineReady ? 0 : EmbeddedSpeechVoices.EngineApproxMb * 1_000_000L));
+        _status = !supported ? Loc.Get("assistant.speech.embedded.unsupported")
+            : status.IsPrepared ? Loc.Get("assistant.speech.embedded.ready")
+            : Loc.Format("assistant.speech.embedded.needsDownload", remaining);
+        _isPrepared = status.IsPrepared;
+        _canDownload = supported && !status.IsPrepared && !busy;
+        Raise(nameof(Status)); Raise(nameof(IsPrepared)); Raise(nameof(CanDownload)); Raise(nameof(Title)); Raise(nameof(DownloadText));
+    }
+}
+
+/// <summary>Voice source and downloads of the embedded read-aloud voice (#706).</summary>
+public sealed partial class MainViewModel
+{
+    private Func<string, string, CancellationToken, Task<SpeechResult>>? _speak;
+    private IReadOnlyList<EmbeddedSpeechVoiceOption>? _embeddedSpeechVoices;
+    private CancellationTokenSource? _embeddedSpeechCancel;
+    private Task _embeddedSpeechTask = Task.CompletedTask;
+    private VoicePreparationProgress? _embeddedSpeechProgress;
+    private bool _embeddedSpeechPreparing, _embeddedSpeechStopped;
+    private string _embeddedSpeechPreparation = "";
+
+    /// <summary>The embedded voice runs where the local Node.js voice runtime does (<see cref="PlatformSupport.Voice"/>).</summary>
+    public bool EmbeddedSpeechSupported => PlatformSupport.Voice;
+
+    /// <summary>The source that reads aloud now: the system's voices where the embedded voice cannot run.</summary>
+    internal string EffectiveSpeechSource => EmbeddedSpeechSupported ? EmbeddedSpeechVoices.NormalizeSource(_cfg.AssistantSpeechSource) : EmbeddedSpeechVoices.System;
+
+    public bool SpeechSourceEmbedded
+    {
+        get => EffectiveSpeechSource == EmbeddedSpeechVoices.Embedded;
+        set { if (value) SetSpeechSource(EmbeddedSpeechVoices.Embedded); }
+    }
+
+    public bool SpeechSourceSystem
+    {
+        get => EffectiveSpeechSource == EmbeddedSpeechVoices.System;
+        set { if (value) SetSpeechSource(EmbeddedSpeechVoices.System); }
+    }
+
+    private void SetSpeechSource(string source)
+    {
+        if (_cfg.AssistantSpeechSource == source) return;
+        _cfg.AssistantSpeechSource = source;
+        SpeechSourceTakenOver();
+    }
+
+    /// <summary>A changed source stops what is being read, like any other read-aloud setting.</summary>
+    private void SpeechSourceTakenOver()
+    {
+        StopSpeech();
+        Raise(nameof(SpeechSourceEmbedded)); Raise(nameof(SpeechSourceSystem));
+        RefreshEmbeddedSpeech();
+    }
+
+    public IReadOnlyList<EmbeddedSpeechVoiceOption> EmbeddedSpeechVoiceOptions
+    {
+        get
+        {
+            if (_embeddedSpeechVoices is null)
+            {
+                _embeddedSpeechVoices = EmbeddedSpeechVoices.All.Select(v => new EmbeddedSpeechVoiceOption(v.Language)).ToList();
+                RefreshEmbeddedSpeech();
+            }
+            return _embeddedSpeechVoices;
+        }
+    }
+
+    public bool EmbeddedSpeechPreparing
+    {
+        get => _embeddedSpeechPreparing;
+        private set
+        {
+            Set(ref _embeddedSpeechPreparing, value);
+            Raise(nameof(CanCancelEmbeddedSpeech)); Raise(nameof(EmbeddedSpeechIndeterminate));
+            RefreshEmbeddedSpeech();
+        }
+    }
+    public string EmbeddedSpeechPreparation { get => _embeddedSpeechPreparation; private set => Set(ref _embeddedSpeechPreparation, value); }
+    public bool HasEmbeddedSpeechPreparation => EmbeddedSpeechPreparation.Length > 0;
+    public double EmbeddedSpeechPercent => _embeddedSpeechProgress?.Percent ?? 0;
+    public bool EmbeddedSpeechIndeterminate => EmbeddedSpeechPreparing && (_embeddedSpeechProgress?.IsIndeterminate ?? true);
+    public bool CanCancelEmbeddedSpeech => EmbeddedSpeechPreparing && _embeddedSpeechCancel?.IsCancellationRequested == false;
+    internal Task EmbeddedSpeechTask => _embeddedSpeechTask;
+
+    internal void RefreshEmbeddedSpeech()
+    {
+        if (_embeddedSpeechVoices is null) return;
+        foreach (var option in _embeddedSpeechVoices)
+            option.Update(EmbeddedSpeechServices.Speech.GetStatus(option.Language), EmbeddedSpeechPreparing || _embeddedSpeechStopped, EmbeddedSpeechSupported);
+    }
+
+    /// <summary>Downloads one voice (and the engine the first time); only ever started by the user's click.</summary>
+    public Task PrepareEmbeddedSpeechAsync(string language)
+    {
+        if (EmbeddedSpeechPreparing || _embeddedSpeechStopped || !EmbeddedSpeechSupported || EmbeddedSpeechVoices.Find(language) is null)
+            return _embeddedSpeechTask;
+        var cancel = _embeddedSpeechCancel = new CancellationTokenSource();
+        EmbeddedSpeechPreparing = true;
+        ApplyEmbeddedSpeechProgress(new(VoicePreparationStage.Checking));
+        return _embeddedSpeechTask = RunAsync();
+
+        async Task RunAsync()
+        {
+            try
+            {
+                var progress = new Progress<VoicePreparationProgress>(value =>
+                {
+                    if (EmbeddedSpeechPreparing && !cancel.IsCancellationRequested) ApplyEmbeddedSpeechProgress(value);
+                });
+                await EmbeddedSpeechServices.Speech.PrepareAsync(WslDistro, language, progress, cancel.Token);
+                cancel.Token.ThrowIfCancellationRequested();
+                _embeddedSpeechProgress = null;
+                EmbeddedSpeechPreparation = Loc.Format("assistant.speech.embedded.prepared", Loc.Get("language." + language));
+            }
+            catch (OperationCanceledException) when (cancel.IsCancellationRequested)
+            {
+                _embeddedSpeechProgress = null; EmbeddedSpeechPreparation = Loc.Get("voice.prepare.cancelled");
+            }
+            catch (Exception ex) { _embeddedSpeechProgress = null; EmbeddedSpeechPreparation = ex.Message; }
+            finally
+            {
+                _embeddedSpeechCancel = null;
+                EmbeddedSpeechPreparing = false;
+                RaiseEmbeddedSpeechProgress();
+                cancel.Dispose();
+            }
+        }
+    }
+
+    private void ApplyEmbeddedSpeechProgress(VoicePreparationProgress value)
+    {
+        _embeddedSpeechProgress = value;
+        EmbeddedSpeechPreparation = value.StatusText;
+        RaiseEmbeddedSpeechProgress();
+    }
+
+    private void RaiseEmbeddedSpeechProgress()
+    {
+        Raise(nameof(EmbeddedSpeechPercent)); Raise(nameof(EmbeddedSpeechIndeterminate)); Raise(nameof(HasEmbeddedSpeechPreparation));
+        Raise(nameof(CanCancelEmbeddedSpeech));
+    }
+
+    public void CancelEmbeddedSpeech()
+    {
+        if (!CanCancelEmbeddedSpeech) return;
+        EmbeddedSpeechPreparation = Loc.Get("voice.prepare.cancelling");
+        _embeddedSpeechCancel!.Cancel();
+        Raise(nameof(CanCancelEmbeddedSpeech));
+    }
+
+    /// <summary>At exit: cancels a download and ends the synthesis worker, so no process is left behind.</summary>
+    internal async Task StopEmbeddedSpeechAsync()
+    {
+        _embeddedSpeechStopped = true;
+        CancelEmbeddedSpeech();
+        StopSpeech();
+        await _embeddedSpeechTask;
+        await SpeechRun;
+        await EmbeddedSpeechServices.Speech.StopAsync();
+    }
+
+    /// <summary>Reads one message with the chosen source; tests replace <see cref="Speak"/>.</summary>
+    private Task<SpeechResult> SpeakWithSource(string text, string language, CancellationToken cancellation) =>
+        EffectiveSpeechSource == EmbeddedSpeechVoices.Embedded
+            ? EmbeddedSpeechServices.Speech.SpeakAsync(WslDistro, text, language, cancellation)
+            : AssistantSpeech.SpeakAsync(text, language, cancellation);
+
+    internal static string SpeechErrorKey(SpeechResult result) => result switch
+    {
+        SpeechResult.MissingVoice => "assistant.speech.missing",
+        SpeechResult.NotPrepared => "assistant.speech.embedded.missing",
+        _ => "assistant.speech.failed",
+    };
+}

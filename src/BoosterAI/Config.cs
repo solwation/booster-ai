@@ -124,6 +124,8 @@ public sealed class AppConfig
     /// the key is older and gets auto once (<see cref="ConfigStore.Parse"/>).</summary>
     public bool AssistantSpeechLanguageChosen { get; set; }
     public const string AutoSpeechLanguage = "auto";
+    /// <summary>Read-aloud voice source (#706): "embedded" (default) or "system".</summary>
+    public string AssistantSpeechSource { get; set; } = EmbeddedSpeechVoices.Embedded;
     /// <summary>The interval choices of <see cref="AssistantMonitorMinutes"/>.</summary>
     public static readonly int[] MonitorMinuteChoices = [5, 10, 15, 30, 60];
     private int _assistantMonitorMinutes = 10;
@@ -432,6 +434,7 @@ public static class ConfigStore
             cfg.CloseButton = CloseButtonPolicy.Migrate(tray.ValueKind == JsonValueKind.True, CloseButtonPolicy.TrayPlatform);
         cfg.CloseButton = CloseButtonPolicy.Normalize(cfg.CloseButton);
         cfg.VoiceSpeechModel = VoiceSpeechModels.NormalizeChoice(cfg.VoiceSpeechModel);
+        cfg.AssistantSpeechSource = EmbeddedSpeechVoices.NormalizeSource(cfg.AssistantSpeechSource);
         // Auto is the default for configs from before it existed too (#704): the language setting was a day old and experimental.
         if (cfg.AssistantSpeechLanguage is not (AppConfig.AutoSpeechLanguage or "sv" or "en")
             || root.ValueKind == JsonValueKind.Object && !root.TryGetProperty(nameof(AppConfig.AssistantSpeechLanguageChosen), out _))
@@ -555,6 +558,7 @@ public static class ConfigMerge
         S(c => c.AssistantReadAloud, (c, v) => c.AssistantReadAloud = v),
         S(c => c.AssistantSpeechLanguage, (c, v) => c.AssistantSpeechLanguage = v),
         S(c => c.AssistantSpeechLanguageChosen, (c, v) => c.AssistantSpeechLanguageChosen = v),
+        S(c => c.AssistantSpeechSource, (c, v) => c.AssistantSpeechSource = v),
         S(c => c.AssistantMonitorMinutes, (c, v) => c.AssistantMonitorMinutes = v),
         S(c => c.AutoCompactMode, (c, v) => c.AutoCompactMode = v),
         S(c => JsonSerializer.Serialize(c.AutoCompactSettings, ConfigJsonContext.Default.ListAutoCompactSetting),

@@ -5,7 +5,8 @@ using System.Text.RegularExpressions;
 
 namespace BoosterAI;
 
-internal enum SpeechResult { Spoken, MissingVoice, Failed }
+/// <summary>NotPrepared: the embedded voice for the language has not been downloaded yet (#706).</summary>
+internal enum SpeechResult { Spoken, MissingVoice, Failed, NotPrepared }
 
 /// <summary>Local speech only. Never pass the assistant text on a command line, log it or save it to disk.</summary>
 internal static class AssistantSpeech
