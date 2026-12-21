@@ -364,13 +364,25 @@ public sealed class VoicePromptTests : IDisposable
     [Fact]
     public async Task ChangingRecipientRebuildsTheContextForTheNewTab()
     {
-        var refiner = new Refiner(); var calls = new List<string>();
-        VoiceRecipient Make(string name) => ContextRecipient(name, _ => { lock (calls) calls.Add(name); return Task.FromResult<string?>("Tab: " + name); });
+        // #711: builds run on the thread pool, so the test waits for each one's signal and reads the list under its lock.
+        // A build cancelled before it starts never runs, so the first must have run before the recipient changes.
+        var refiner = new Refiner(); var calls = new List<string>(); var now = DateTimeOffset.UnixEpoch;
+        var signals = new Dictionary<string, TaskCompletionSource>
+        {
+            ["First"] = new(TaskCreationOptions.RunContinuationsAsynchronously), ["Second"] = new(TaskCreationOptions.RunContinuationsAsynchronously),
+        };
+        VoiceRecipient Make(string name) => ContextRecipient(name, _ => { lock (calls) calls.Add(name); signals[name].TrySetResult(); return Task.FromResult<string?>("Tab: " + name); });
+        string[] Calls() { lock (calls) return calls.ToArray(); }
         var first = Make("First"); var second = Make("Second");
-        await using var model = new VoicePromptViewModel(new Runtime(), refiner, Options(rewrite: true) with { SendContext = true }, [first, second]);
-        await model.StartAsync(); model.Recipient = second;
+        await using var model = new VoicePromptViewModel(new Runtime(), refiner, Options(rewrite: true) with { SendContext = true }, [first, second], clock: () => now);
+        await model.StartAsync(); await signals["First"].Task.WaitAsync(TimeSpan.FromSeconds(30));
+        model.Recipient = second; await signals["Second"].Task.WaitAsync(TimeSpan.FromSeconds(30));
+        // The recipient check twice a second (#691) and a refreshed list keep the selection and never rebuild its context.
+        for (var i = 0; i < 4; i++) { now += TimeSpan.FromSeconds(1); model.Tick(); _ = model.RecipientWarning; }
+        model.UpdateRecipients([first, second]); Assert.Same(second, model.Recipient);
         var stopping = model.StopAsync(); refiner.Result.SetResult("corrected"); await stopping;
-        Assert.Equal(new[] { "First", "Second" }, calls); Assert.Equal("Tab: Second", refiner.Request!.Context);
+        for (var i = 0; i < 4; i++) { now += TimeSpan.FromSeconds(1); model.Tick(); _ = model.RecipientWarning; }
+        Assert.Equal(new[] { "First", "Second" }, Calls()); Assert.Equal("Tab: Second", refiner.Request!.Context);
     }
     [Fact]
     public async Task NoContextForAnInvalidRecipientOrWhenTheSettingIsOff()
