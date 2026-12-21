@@ -105,6 +105,7 @@ public partial class TerminalView : UserControl
     internal event Action<int>? PaneClearRequested;
     /// <summary>#543: the focused pane shows the next (1) or previous (-1) of the running tabs, the terminal and the empty pane.</summary>
     internal event Action<int>? PaneStepRequested;
+    internal event Action<int>? StatisticsRequested;
     internal event Action<int, PaneShell, bool>? ShellRequested;
     internal event Action<int, TabViewModel>? PaneStartInactiveRequested;
     internal event Action? PaneTabsRefreshRequested;
@@ -314,6 +315,7 @@ public partial class TerminalView : UserControl
                 if (_effectiveLayout.IsMulti) PaneSwitchRequested?.Invoke(p.PaneIndex, tab);
                 else SwitchRequested?.Invoke(tab);
             };
+            pane.StatisticsRequested += index => StatisticsRequested?.Invoke(index);
             pane.ShellRequested += (index, shell, restart) => ShellRequested?.Invoke(index, shell, restart);
             pane.ClearRequested += p => PaneClearRequested?.Invoke(p.PaneIndex);
             pane.StartInactiveRequested += (p, tab) => PaneStartInactiveRequested?.Invoke(p.PaneIndex, tab);
@@ -522,7 +524,7 @@ public partial class TerminalView : UserControl
         for (var i = 0; i < count; i++)
         {
             var pane = _paneViews[(_firstPane + i) % count];
-            if (others || pane.Model?.Typing == true) _polled.Add(pane);
+            if (pane.Model?.IsStatistics != true && (others || pane.Model?.Typing == true)) _polled.Add(pane);
         }
         for (var i = 0; i < _polled.Count; i++)
         {

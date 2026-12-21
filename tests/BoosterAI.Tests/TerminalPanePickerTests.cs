@@ -160,7 +160,7 @@ public sealed class TerminalPanePickerTests : IDisposable
     }
 
     [Fact]
-    public void PickerListsActiveTabsThenTerminalAndEmptyPaneThenInactiveTabs()
+    public void PickerListsStatisticsDirectlyAfterEmptyPaneBeforeInactiveTabs()
     {
         var choices = UiSession.Run(() =>
         {
@@ -178,7 +178,7 @@ public sealed class TerminalPanePickerTests : IDisposable
             finally { window.Close(); }
         });
 
-        Assert.Equal(6, choices.Count);
+        Assert.Equal(7, choices.Count);
         Assert.Equal(PaneTabChoice.Kind.Active, choices[0].ItemKind);
         Assert.Equal("Atlas", choices[0].Name);
         Assert.Equal(PaneTabChoice.Kind.Active, choices[1].ItemKind);
@@ -187,11 +187,153 @@ public sealed class TerminalPanePickerTests : IDisposable
         Assert.Equal("Terminal", choices[2].Name);
         Assert.Equal(PaneTabChoice.Kind.Empty, choices[3].ItemKind);
         Assert.Equal("Tom ruta", choices[3].Name);
-        Assert.Equal(PaneTabChoice.Kind.Divider, choices[4].ItemKind);
-        Assert.False(choices[4].IsSelectable);
-        Assert.Equal(PaneTabChoice.Kind.Inactive, choices[5].ItemKind);
-        Assert.Equal("Cirrus", choices[5].Name);
-        Assert.True(choices[5].ItemOpacity < 1.0);
+        Assert.Equal(PaneTabChoice.Kind.Statistics, choices[4].ItemKind);
+        Assert.Equal("Statistik", choices[4].Name);
+        Assert.Equal(PaneTabChoice.Kind.Divider, choices[5].ItemKind);
+        Assert.False(choices[5].IsSelectable);
+        Assert.Equal(PaneTabChoice.Kind.Inactive, choices[6].ItemKind);
+        Assert.Equal("Cirrus", choices[6].Name);
+        Assert.True(choices[6].ItemOpacity < 1.0);
+    }
+
+    [Fact]
+    public void StatisticsInTheFourthPaneLeavesThreeTerminalsAloneAndReleasesItsView() => UiSession.Run(() =>
+    {
+        Loc.Use("en");
+        var vm = CreateVm();
+        vm.ReadTokenStatistics = (_, _, _, _, _, now) => Task.FromResult(new TokenReport(TokenReportState.Available,
+            [new(now, "unused-model", null, 20, 7)]));
+        var third = vm.Tabs[2];
+        third.Enabled = true;
+        third.Track = new TabTrack("/s/tab-lib.sh", "/s", "tab3");
+        third.LaunchedAs = third.ToConfig(forLaunch: true);
+        third.SetState(TabState.Running, null, activity: Activity.Idle);
+        var window = new MainWindow(vm) { Width = 1600, Height = 960 };
+        window.OpenPaneShell = (_, _) => throw new InvalidOperationException("Statistics must not open a shell.");
+        window.Show();
+        try
+        {
+            window.SetTerminalLayout("grid-2x2");
+            window.OpenTerminalView(vm.Tabs[0]);
+            Dispatcher.UIThread.RunJobs();
+            var terminals = window.TerminalPaneModels.Take(3).ToArray();
+            Assert.All(terminals, m => Assert.NotNull(m?.Tab));
+            Assert.Null(window.TerminalPaneModels[3]);
+            var pane = window.TerminalViewControl.PaneViews[3];
+            var picker = pane.FindControl<ComboBox>("TabSwitch")!;
+            var choice = picker.ItemsSource!.Cast<PaneTabChoice>().Single(c => c.IsStatistics);
+            Assert.Equal("Statistics", choice.Name);
+            picker.SelectedItem = choice;
+            Dispatcher.UIThread.RunJobs();
+            var statistics = Assert.IsType<PaneStatistics>(window.TerminalPaneModels[3]!.Statistics);
+            Assert.Contains(statistics.Groups.SelectMany(g => g.Models), m => m.Name == "unused-model" && m.Tokens == 27);
+            Assert.Contains(statistics.Groups.SelectMany(g => g.Models), m => m.Name == "claude-haiku-5-5" && !m.Measured);
+            Assert.True(pane.FindControl<ContentControl>("StatisticsHost")!.IsEffectivelyVisible);
+            Assert.False(pane.FindControl<TerminalCanvas>("Canvas")!.IsEffectivelyVisible);
+            Assert.True(((PaneTabChoice)picker.SelectedItem!).IsStatistics);
+            Assert.Equal(terminals, window.TerminalPaneModels.Take(3));
+            window.TerminalViewControl.ToggleMaximizedPane(3);
+            window.TerminalViewControl.ToggleMaximizedPane(3);
+            Assert.Same(statistics, window.TerminalPaneModels[3]!.Statistics);
+            picker.SelectedItem = picker.ItemsSource!.Cast<PaneTabChoice>().Single(c => c.IsEmpty);
+            Dispatcher.UIThread.RunJobs();
+            Assert.Null(window.TerminalPaneModels[3]);
+            Assert.Null(pane.FindControl<ContentControl>("StatisticsHost")!.Content);
+            Assert.Equal(terminals, window.TerminalPaneModels.Take(3));
+        }
+        finally { window.Close(); }
+    });
+
+    [Fact]
+    public void FocusedStatisticsSurvivesResizeAndCanSwitchBackToATab() => UiSession.Run(() =>
+    {
+        var vm = CreateVm();
+        var window = new MainWindow(vm) { Width = 1600, Height = 960 };
+        window.Show();
+        try
+        {
+            window.OpenTerminalView(vm.Tabs[0]);
+            Dispatcher.UIThread.RunJobs();
+            window.ShowPaneStatistics(1);
+            var shown = window.TerminalPaneModels[1]!;
+            Assert.True(shown.IsStatistics);
+            Assert.True(vm.Tabs[1].IsRunning);
+            window.ReconcileTerminalLayout(new Avalonia.Size(620, 320));
+            Dispatcher.UIThread.RunJobs();
+            Assert.Same(shown, Assert.Single(window.TerminalPaneModels));
+            var picker = window.TerminalViewControl.PaneViews[0].FindControl<ComboBox>("TabSwitch")!;
+            Assert.True(((PaneTabChoice)picker.SelectedItem!).IsStatistics);
+            picker.SelectedItem = picker.ItemsSource!.Cast<PaneTabChoice>().Single(c => c.Tab == vm.Tabs[1]);
+            Dispatcher.UIThread.RunJobs();
+            Assert.Same(vm.Tabs[1], window.TerminalViewTab);
+            Assert.True(vm.Tabs[0].IsRunning);
+        }
+        finally { window.Close(); }
+    });
+
+    [Fact]
+    public void TwoStatisticsPanesShareOneReadPerAccountAndSkipTabPaths() => UiSession.Run(() =>
+    {
+        var vm = CreateVm();
+        var reads = new List<(string, string)>();
+        vm.ReadTokenStatistics = (_, agent, account, _, paths, _) =>
+        {
+            Assert.Empty(paths);
+            reads.Add((agent, account));
+            return Task.FromResult(TokenReport.Without(TokenReportState.Unavailable));
+        };
+        var first = vm.OpenPaneStatistics(false);
+        var second = vm.OpenPaneStatistics(false);
+        try
+        {
+            Assert.Same(first, second);
+            Assert.Contains(reads, r => r.Item1 == "codex");
+            Assert.Equal(reads.Distinct().Count(), reads.Count);
+            var count = reads.Count;
+            first.Update(DateTime.UtcNow.AddMinutes(1));
+            Assert.Equal(count, reads.Count);
+            Assert.Contains(first.Groups, group => group.HasNote);
+            first.Update(DateTime.UtcNow.AddMinutes(6));
+            Assert.Equal(2 * count, reads.Count);
+        }
+        finally { first.Release(); second.Release(); }
+    });
+
+    [Fact]
+    public void ModelBarsCompareTodaysRecordedTokensAndDistinguishUnknownFromZero()
+    {
+        var now = DateTimeOffset.Now;
+        var report = new TokenReport(TokenReportState.Available, [
+            new(now, "alpha", null, 10, 4), new(now, "alpha", null, 2, 4), new(now, "beta", null, 8, 2),
+            new(now, "zero", null, 0, 0), new(now.AddDays(-1), "gamma", null, 999, 999)]);
+        var rows = PaneStatistics.ModelRows(["alpha", "gamma", "zero", "unused"], PaneStatistics.Totals(report, now).Values);
+        Assert.Equal(["alpha", "beta", "zero", "gamma", "unused"], rows.Select(r => r.Name));
+        Assert.Equal(100, rows[0].Share);
+        Assert.Equal(50, rows[1].Share);
+        Assert.Equal(0L, rows[2].Tokens);
+        Assert.Null(rows[3].Tokens);
+        Assert.False(rows[4].Measured);
+    }
+
+    [Fact]
+    public void StatisticsCombinesOnlySimultaneousSamplesAndCountsTheWslGpuOnce()
+    {
+        var at = DateTime.UtcNow;
+        var readings = PaneStatistics.Aggregate([
+            new(at, 0.25, 100, new(0.7, true)), new(at, 0.5, 200, new(0.7, true)),
+            new(at.AddSeconds(2), 0.1, 150, null)]);
+        Assert.Equal(2, readings.Length);
+        Assert.Equal(0.75, readings[0].CpuShare);
+        Assert.Equal(300, readings[0].MemoryBytes);
+        Assert.Equal(new GpuReading(0.7, true), readings[0].Gpu);
+        Assert.Null(readings[1].Gpu);
+        var cpu = new PaneResource("cpu", "ResourceCpuBrush");
+        cpu.Update(at.AddSeconds(2), readings, r => r.CpuShare * 100, "%");
+        Assert.Equal(0.75, cpu.Values[^2]);
+        Assert.Equal(0.1, cpu.Values[^1]);
+        cpu.Update(at.AddSeconds(60), readings, r => r.CpuShare * 100, "%");
+        Assert.Null(cpu.Values[^1]);
+        Assert.Equal("—", cpu.Current);
     }
 
     [Fact]
@@ -443,7 +585,7 @@ public sealed class TerminalPanePickerTests : IDisposable
             window.OpenTerminalView(vm.Tabs[0]);
             Dispatcher.UIThread.RunJobs();
             var starts = TestTerminal.For("Cirrus").Count;
-            string Shown(int pane) => window.TerminalPaneModels[pane] is not { } m ? "empty" : m.IsShell ? "terminal" : m.Tab!.Name;
+            string Shown(int pane) => window.TerminalPaneModels[pane] is not { } m ? "empty" : m.IsShell ? "terminal" : m.IsStatistics ? "statistics" : m.Tab!.Name;
             void Press(Avalonia.Input.Key key, Avalonia.Input.PhysicalKey physical)
             {
                 window.KeyPress(key, Avalonia.Input.RawInputModifiers.Control | Avalonia.Input.RawInputModifiers.Alt, physical, null);
@@ -458,8 +600,12 @@ public sealed class TerminalPanePickerTests : IDisposable
             Assert.Equal(("terminal", "Boreal"), (Shown(0), Shown(1)));
             Next();
             Assert.Equal("empty", Shown(0));
+            Next();
+            Assert.Equal("statistics", Shown(0));
             Next(); // round, past the inactive Cirrus
             Assert.Equal(("Atlas", "Boreal"), (Shown(0), Shown(1)));
+            Previous();
+            Assert.Equal("statistics", Shown(0));
             Previous();
             Assert.Equal("empty", Shown(0));
             Previous();
@@ -526,8 +672,8 @@ public sealed class TerminalPanePickerTests : IDisposable
             var first = window.TerminalPaneModels[0];
             var third = window.TerminalPaneModels[2];
             window.TerminalViewControl.SetFocusedPane(1, focusKeyboard: true);
-            var expected = step > 0 ? new[] { "Delta", "Elara", "terminal", "empty", "Boreal" }
-                : new[] { "empty", "terminal", "Elara", "Delta", "Boreal" };
+            var expected = step > 0 ? new[] { "Delta", "Elara", "terminal", "empty", "statistics", "Boreal" }
+                : new[] { "statistics", "empty", "terminal", "Elara", "Delta", "Boreal" };
             foreach (var name in expected)
             {
                 window.KeyPress(step > 0 ? Avalonia.Input.Key.Right : Avalonia.Input.Key.Left,
@@ -535,7 +681,7 @@ public sealed class TerminalPanePickerTests : IDisposable
                     step > 0 ? Avalonia.Input.PhysicalKey.ArrowRight : Avalonia.Input.PhysicalKey.ArrowLeft, null);
                 Dispatcher.UIThread.RunJobs();
                 var shown = window.TerminalPaneModels[1];
-                Assert.Equal(name, shown is null ? "empty" : shown.IsShell ? "terminal" : shown.Tab!.Name);
+                Assert.Equal(name, shown is null ? "empty" : shown.IsShell ? "terminal" : shown.IsStatistics ? "statistics" : shown.Tab!.Name);
                 Assert.Same(shown, window.TerminalModel); // focus stays in the pane being changed
                 Assert.Same(first, window.TerminalPaneModels[0]);
                 Assert.Same(third, window.TerminalPaneModels[2]);

@@ -142,7 +142,12 @@ public sealed class TerminalViewModel : Observable, IDisposable
     public TabViewModel? Tab { get; }
     public TerminalEmulator Emulator { get; }
 
-    public string Title => IsShell ? Loc.Get("terminal.pane.shell") : Tab?.Name.Trim() ?? "";
+    public PaneStatistics? Statistics { get; private init; }
+    public bool IsStatistics => Statistics is not null;
+    internal static TerminalViewModel ForStatistics(MainViewModel owner, bool sample) =>
+        new(null, () => null, scrollback: 0) { Statistics = owner.OpenPaneStatistics(sample) };
+
+    public string Title => IsStatistics ? Loc.Get("terminal.pane.statistics") : IsShell ? Loc.Get("terminal.pane.shell") : Tab?.Name.Trim() ?? "";
     public string AgentText => Tab is null ? "" : Loc.Display("llm", Tab.Llm);
 
     /// <summary>The agent's name beside its icon in the header (#392); the same word as the main window's Agent list.</summary>
@@ -833,6 +838,7 @@ public sealed class TerminalViewModel : Observable, IDisposable
         if (_disposed) return;
         if (Tab is not null) Tab.PropertyChanged -= OnTabChanged;
         Release();
+        Statistics?.Release();
         _shellSession?.Dispose();
         _shellSession = null;
         // Not disposed: a "size release" that could not be written yet stays with the mirror's retry timer, which stops by itself.

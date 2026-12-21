@@ -1,0 +1,104 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="using:BoosterAI" x:Class="BoosterAI.PaneStatisticsView" x:DataType="local:PaneStatistics">
+  <UserControl.Resources>
+    <DataTemplate x:Key="ResourceCard" x:DataType="local:PaneResource">
+      <Border Classes="stats-card">
+        <StackPanel>
+          <Grid ColumnDefinitions="*,Auto">
+            <TextBlock Classes="caption muted" Text="{Binding Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+            <TextBlock Grid.Column="1" Classes="body-small" FontWeight="SemiBold" Text="{Binding Current}" />
+          </Grid>
+          <local:Sparkline Height="32" Values="{Binding Values}" Readings="{Binding Readings}" BrushKey="{Binding BrushKey}"
+                           AutomationProperties.Name="{Binding Name}" />
+        </StackPanel>
+      </Border>
+    </DataTemplate>
+  </UserControl.Resources>
+  <UserControl.Styles>
+    <Style Selector="Border.stats-card">
+      <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="{StaticResource RadiusSmall}" />
+      <Setter Property="Padding" Value="9,5" />
+    </Style>
+  </UserControl.Styles>
+  <Grid RowDefinitions="Auto,Auto,*" Margin="6,3,6,6" RowSpacing="6">
+      <Grid ColumnDefinitions="*,Auto">
+        <TextBlock Classes="body-small" FontWeight="SemiBold" Text="{Binding Status}" TextWrapping="Wrap" />
+        <TextBlock Grid.Column="1" Classes="caption muted" VerticalAlignment="Center" Text="{local:T pane.stats.span}" ToolTip.Tip="{local:T pane.stats.resources}" />
+      </Grid>
+      <Grid Grid.Row="1" ColumnDefinitions="*,*,*" ColumnSpacing="6" ToolTip.Tip="{local:T pane.stats.resources}">
+        <ContentControl Content="{Binding Cpu}" ContentTemplate="{StaticResource ResourceCard}" HorizontalContentAlignment="Stretch" />
+        <ContentControl Grid.Column="1" Content="{Binding Memory}" ContentTemplate="{StaticResource ResourceCard}" HorizontalContentAlignment="Stretch" />
+        <ContentControl Grid.Column="2" Content="{Binding Gpu}" ContentTemplate="{StaticResource ResourceCard}" HorizontalContentAlignment="Stretch" />
+      </Grid>
+    <Grid Grid.Row="2" ColumnDefinitions="Auto,*" ColumnSpacing="9">
+      <Grid RowDefinitions="Auto,*" RowSpacing="5" Width="247" IsVisible="{Binding HasAccounts}">
+        <TextBlock Classes="body-small" FontWeight="SemiBold" Text="{local:T pane.stats.quotas}" />
+        <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="{local:T pane.stats.quotas}">
+          <ItemsControl ItemsSource="{Binding Accounts}" IsVisible="{Binding HasAccounts}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="local:ModelGaugeBox">
+                <Border Classes="stats-card" Margin="0,0,5,4">
+                  <StackPanel Spacing="2">
+                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6">
+                      <TextBlock Classes="body-small" FontWeight="SemiBold" Text="{Binding AgentName}" />
+                      <TextBlock Grid.Column="1" Classes="caption muted" Text="{Binding Account}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Account}" />
+                    </Grid>
+                    <TextBlock Classes="caption muted" Text="{Binding Note}" ToolTip.Tip="{Binding NoteTip}" IsVisible="{Binding HasNote}" TextWrapping="Wrap" />
+                    <ItemsControl ItemsSource="{Binding Lines}">
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="local:ModelGaugeLine">
+                          <Grid ColumnDefinitions="70,*,54" Background="Transparent" ToolTip.Tip="{Binding Tip}" AutomationProperties.Name="{Binding Name}">
+                            <TextBlock Classes="caption muted" Text="{Binding Label}" TextTrimming="CharacterEllipsis" />
+                            <ProgressBar Grid.Column="1" Classes="limit-meter gauge-meter" Classes.warn="{Binding Warn}" Classes.credits="{Binding Credits}"
+                                         Value="{Binding Used}" Maximum="100" VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="2" Classes="caption" HorizontalAlignment="Right" Text="{Binding PercentText}" />
+                          </Grid>
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                  </StackPanel>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </ScrollViewer>
+      </Grid>
+      <Grid Grid.Column="1" RowDefinitions="Auto,*" RowSpacing="5">
+        <TextBlock Classes="body-small" FontWeight="SemiBold" Text="{local:T pane.stats.tokens}" ToolTip.Tip="{local:T pane.stats.scale}" />
+        <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="{local:T pane.stats.tokens}">
+          <StackPanel Margin="0,0,10,0" Spacing="4">
+            <TextBlock Classes="caption muted" Text="{local:T stats.loading}" IsVisible="{Binding Loading}" />
+            <TextBlock Classes="caption muted" Text="{local:T pane.stats.none}" IsVisible="{Binding !HasModels}" />
+            <ItemsControl ItemsSource="{Binding Groups}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="local:PaneModelGroup">
+                  <StackPanel Spacing="3" Margin="0,0,0,8">
+                    <TextBlock Classes="body-small" FontWeight="SemiBold" Text="{Binding Name}" TextWrapping="Wrap" />
+                    <TextBlock Classes="caption muted" Text="{Binding Note}" IsVisible="{Binding HasNote}" TextWrapping="Wrap" />
+                    <ItemsControl ItemsSource="{Binding Models}">
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="local:PaneModelUsage">
+                          <Grid ColumnDefinitions="5*,4*,Auto" ColumnSpacing="6" Margin="0,2">
+                            <TextBlock Classes="caption" Text="{Binding Name}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Name}" />
+                            <ProgressBar Grid.Column="1" Classes="limit-meter gauge-meter" IsVisible="{Binding Measured}" Value="{Binding Share}"
+                                         AutomationProperties.Name="{Binding Name}" Maximum="100" VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="2" MinWidth="58" TextAlignment="Right" Classes="caption" Text="{Binding Count}" />
+                          </Grid>
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                  </StackPanel>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <TextBlock Classes="caption muted" Text="{local:T pane.stats.scale}" TextWrapping="Wrap" />
+          </StackPanel>
+        </ScrollViewer>
+      </Grid>
+    </Grid>
+  </Grid>
+</UserControl>

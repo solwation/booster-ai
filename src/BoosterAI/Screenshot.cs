@@ -614,6 +614,13 @@ internal static class Screenshot
                 }
                 if (which == "shell") termWindow.ShowPaneShell(0, PaneShellSession.Choices[0], sample: true);
                 if (Value(termArgs, "--fake-auto-layout") is { } autoLayout) termWindow.ShowSampleAutoLayout(autoLayout);
+                if (termArgs.Contains("--fake-statistics") && termWindow.TerminalPaneModels.Count > 1)
+                {
+                    foreach (var other in vm.Tabs.Where(t => t.IsRunning).Skip(termWindow.TerminalPaneModels.Count - 1))
+                        other.SetState(TabState.Running, null, activity: Activity.Idle);
+                    ShowSampleResourceHistory(termTab, "wsl");
+                    termWindow.ShowPaneStatistics(termWindow.TerminalPaneModels.Count - 1, sample: true);
+                }
                 // --fake-maximized [N] (#532): pane N (default the focused one) of the multi-pane layout is maximized.
                 if (termArgs.Contains("--fake-maximized")) termWindow.TerminalViewControl.ToggleMaximizedPane(int.TryParse(Value(termArgs, "--fake-maximized"), out var maxPane) ? maxPane : null);
                 // --fake-pane-drag S:T (#616, with --fake-terminal-layout): pane S being dragged over pane T (0-based), as mid-drag.

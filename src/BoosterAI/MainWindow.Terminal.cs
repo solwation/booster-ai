@@ -108,6 +108,7 @@ public partial class MainWindow
         TerminalPage.BackRequested += CloseTerminalView;
         TerminalPage.SwitchRequested += tab => SwitchPaneTab(0, tab);
         TerminalPage.PaneSwitchRequested += (index, tab) => SwitchPaneTab(index, tab);
+        TerminalPage.StatisticsRequested += index => ShowPaneStatistics(index);
         TerminalPage.ShellRequested += (index, shell, restart) => ShowPaneShell(index, shell, restart);
         TerminalPage.PaneClearRequested += index => ClearPaneTab(index);
         TerminalPage.PaneMoveRequested += (from, to) => SwapPanes(from, to);
@@ -220,7 +221,7 @@ public partial class MainWindow
         {
             var changed = false;
             foreach (var m in _panes)
-                if (m is { IsShell: false })
+                if (m is { Tab: not null })
                 {
                     var owns = OwnsTerminalSize(m.Tab);
                     if (m.OwnsSize == owns) continue;
@@ -488,7 +489,7 @@ public partial class MainWindow
 
         // #709: every layout change plans all panes: the focused pane, running tabs in their places, then hidden running tabs
         // (the most recently hidden first) in empty panes and panes of stopped tabs, then stopped tabs, then empty panes.
-        var pinned = new HashSet<int>(Enumerable.Range(0, _panes.Count).Where(i => _panes[i]?.IsShell == true));
+        var pinned = new HashSet<int>(Enumerable.Range(0, _panes.Count).Where(i => _panes[i] is { IsShell: true } or { IsStatistics: true }));
         var current = _panes.Select(m => m is { IsShell: false } ? m.Tab : null).ToList();
         var hiddenOrder = _hiddenPaneTabs.Where(_vm.Tabs.Contains).Concat(_vm.Tabs).ToList();
         var plan = TerminalLayout.PlanLayoutChange(target.PaneCount, current, pinned, _focusedPane, _vm.TerminalPaneTabs, _vm.Tabs,
@@ -633,8 +634,9 @@ public partial class MainWindow
         var index = _effectiveLayout.IsMulti ? Math.Clamp(_focusedPane, 0, _panes.Count - 1) : 0;
         var shownElsewhere = _panes.Where((_, i) => i != index).Select(m => m?.Tab).OfType<TabViewModel>().ToHashSet();
         var choices = PaneTabChoice.BuildChoices(TerminalTabs().Where(tab => !shownElsewhere.Contains(tab)).ToList(), [], includeEmpty: _effectiveLayout.IsMulti);
-        if (PaneTabChoice.Step(choices, _panes[index]?.Tab, _panes[index]?.IsShell == true, step) is not { } choice) return;
+        if (PaneTabChoice.Step(choices, _panes[index]?.Tab, _panes[index]?.IsShell == true, step, _panes[index]?.IsStatistics == true) is not { } choice) return;
         if (choice.Tab is { } tab) SwitchPaneTab(index, tab, keepShell: true);
+        else if (choice.IsStatistics) ShowPaneStatistics(index, keepShell: true);
         else if (choice.IsEmpty) ClearPaneTab(index, keepShell: true);
         else ShowPaneShell(index, PaneShellSession.Choices[0]);
     }
@@ -660,20 +662,26 @@ public partial class MainWindow
         Dispatcher.UIThread.Post(TerminalPage.FocusTerminal, DispatcherPriority.Loaded);
     }
 
-    /// <summary>Clears pane <paramref name="paneIndex"/> to an empty pane without closing its tab (#416).</summary>
-    internal void ClearPaneTab(int paneIndex, bool keepShell = false)
+    /// <summary>Replaces the pane with statistics without closing its tab.</summary>
+    internal void ShowPaneStatistics(int index, bool keepShell = false, bool sample = false) =>
+        SetUtilityPane(index, statistics: true, keepShell, sample);
+
+    internal void ClearPaneTab(int paneIndex, bool keepShell = false) =>
+        SetUtilityPane(paneIndex, statistics: false, keepShell);
+
+    private void SetUtilityPane(int paneIndex, bool statistics, bool keepShell, bool sample = false)
     {
         if (!_terminalOpen || !_effectiveLayout.IsMulti || paneIndex < 0 || paneIndex >= _panes.Count) return;
-        if (_panes[paneIndex] is null) return;
+        if (statistics ? _panes[paneIndex]?.IsStatistics == true : _panes[paneIndex] is null) return;
         LeavePane(paneIndex, keepShell);
-        _panes[paneIndex] = null;
+        _panes[paneIndex] = statistics ? TerminalViewModel.ForStatistics(_vm, sample) : null;
         _focusedPane = paneIndex;
         var active = TerminalTabs();
         var inactive = InactiveTerminalTabs(active);
-        TerminalPage.UpdatePane(paneIndex, null, active, inactive);
+        TerminalPage.UpdatePane(paneIndex, _panes[paneIndex], active, inactive);
         TerminalPage.UpdateTabs(active, inactive);
         TerminalPage.SetFocusedPane(paneIndex, focusKeyboard: true);
-        PersistTerminalPaneTabs(clearedSlot: paneIndex);
+        if (!sample) PersistTerminalPaneTabs(clearedSlot: paneIndex);
     }
 
     /// <summary>Ticks an inactive tab, starts it up and shows it directly in pane <paramref name="paneIndex"/> (#416).</summary>

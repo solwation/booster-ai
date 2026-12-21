@@ -292,6 +292,15 @@ public sealed partial class MainViewModel
         var accounts = AccountsEditor(card.Agent)?.Rows;
         var name = accounts?.FirstOrDefault(r => r.Key == card.Key)?.Name;
         if (string.IsNullOrWhiteSpace(name)) name = card.ShowAccount ? card.Account : Loc.Get("account.default");
+        var tabs = Tabs.Where(tab => tab.Llm == card.Agent && tab.QuotaAccountKey == card.Key)
+            .Select(tab => new TokenTab(tab.Name.Trim(), PathMapping.ToWslPath(tab.Directory))).ToArray();
+        return new(this, card, name, tabs, sample ? null : AccountTokenReader(card, tabs), sample);
+    }
+
+    // Snapshot the account boundaries once. The pane needs model totals only, so it passes no tab directories.
+    internal Func<DateTimeOffset, Task<TokenReport>> AccountTokenReader(ModelGaugeBox card, IReadOnlyList<TokenTab> tabs)
+    {
+        var accounts = AccountsEditor(card.Agent)?.Rows;
         var others = new List<string>();
         var selected = false;
         if (accounts is not null)
@@ -302,9 +311,7 @@ public sealed partial class MainViewModel
                 else others.Add(account.Key);
             }
         }
-        var tabs = Tabs.Where(tab => tab.Llm == card.Agent && tab.QuotaAccountKey == card.Key)
-            .Select(tab => new TokenTab(tab.Name.Trim(), PathMapping.ToWslPath(tab.Directory))).ToArray();
         var distro = _cfg.WslDistro;
-        return new(this, card, name, tabs, sample ? null : now => ReadTokenStatistics(distro, card.Agent, card.Key, others, tabs, now), sample);
+        return now => ReadTokenStatistics(distro, card.Agent, card.Key, others, tabs, now);
     }
 }
