@@ -1,7 +1,7 @@
 name: Windows tests
 
 # The test suite on Windows (#377): local Windows runs can be blocked by Smart App Control, and the release
-# build tests on Linux only. Runs on every push to main, by hand, and from release.yml before anything is published.
+# build tests on Linux only. Run on main, manually or from release.yml.
 # The runner has no WSL distro: tests that need a Linux shell or file system are reported as skipped
 # (LinuxFact/LinuxTheory in tests/BoosterAI.Tests/LinuxOnly.cs) and run in the Linux test run instead.
 on:
@@ -9,6 +9,11 @@ on:
     branches: [main]
   workflow_dispatch:
   workflow_call:
+
+# Release calls inherit the tag push. Give them and manual runs independent groups.
+concurrency:
+  group: windows-tests-${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && 'main' || github.run_id }}
+  cancel-in-progress: true
 
 permissions:
   contents: read

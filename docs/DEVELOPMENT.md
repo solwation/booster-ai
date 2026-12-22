@@ -37,7 +37,9 @@ Run the tests with:
 dotnet test tests/BoosterAI.Tests
 ```
 
-The Windows tests run in CI: `.github/workflows/windows-tests.yml` runs `dotnet test tests/BoosterAI.Tests` on `windows-latest` on every push to `main` and by hand (*Run workflow*, `workflow_dispatch`), and `release.yml` calls it and publishes only after it passes. The link to that run is the evidence for Windows. When the local machine allows it (Smart App Control can block the freshly built test DLL), also run `dotnet test tests\BoosterAI.Tests` from the Windows mirror after it has synced the revision under test.
+On `main`, each new automatic test run replaces the previous run for the same platform. Windows and macOS run independently. Manual runs and tag builds have separate groups. For a cancelled run, verify the next successful revision includes the change before using its results.
+
+The Windows tests run in CI: `.github/workflows/windows-tests.yml` runs `dotnet test tests/BoosterAI.Tests` on `windows-latest` on pushes to `main` and by hand (*Run workflow*, `workflow_dispatch`), and `release.yml` calls it and publishes only after it passes. The link to that run is the evidence for Windows. When the local machine allows it (Smart App Control can block the freshly built test DLL), also run `dotnet test tests\BoosterAI.Tests` from the Windows mirror after it has synced the revision under test.
 
 Tests that need Linux use `[LinuxFact]`/`[LinuxTheory]` (`tests/BoosterAI.Tests/LinuxOnly.cs`) instead of `[Fact]`/`[Theory]`: real shell fixtures (bash, `script`, python3, `tab-lib.sh`), `/proc`, Unix file modes or symbolic links, and native Linux behaviour. On Windows they are reported as skipped with the reason; the Windows suite never starts them through WSL (a CI runner has no distro), so the Linux run covers them. Keep the body's own guard (`if (!OperatingSystem.IsLinux() ...) return;`) for extra tools such as `script` and for the platform analyzer.
 
