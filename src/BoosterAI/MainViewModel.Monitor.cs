@@ -417,7 +417,7 @@ public sealed partial class MainViewModel
                 channelOn ? row.Channel : TabChannelState.Empty, _previousMonitorStates.GetValueOrDefault(key));
             return (Row: row, Key: key, Running: row.IsRunning, State: state, Tab: tab);
         }).ToList();
-        var speechLanguage = AssistantReadAloud && SpeechVolume > 0 ? SpeechLanguage.Id : null;
+        var speechLanguage = ReadsAloud && SpeechVolume > 0 ? SpeechLanguage.Id : null;
         // Auto speaks the on-screen text with the voice of its own language, so it never asks for a translation (#704).
         var translate = speechLanguage is not (null or AppConfig.AutoSpeechLanguage) && speechLanguage != Loc.Language;
         var instruction = MonitorContext.Instruction(Loc.Language == "sv" ? "Swedish" : "English",
@@ -505,7 +505,7 @@ public sealed partial class MainViewModel
     {
         // A language switch during the request invalidates its audio. Reopening the notice never replays it.
         bool translate = speechLanguage != AppConfig.AutoSpeechLanguage && speechLanguage != Loc.Language;
-        List<string?>? messages = AssistantReadAloud && speechLanguage == SpeechLanguage.Id
+        List<string?>? messages = ReadsAloud && speechLanguage == SpeechLanguage.Id
             ? [translate ? answer.SpokenSummary : answer.Summary] : null;
         _questionCollapsed = false;
         _monitorSummary = answer.Summary;

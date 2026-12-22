@@ -773,6 +773,112 @@ public sealed class AssistantMonitorTests : IDisposable
     }
 
     [Fact]
+    public async Task MutingStopsTheVoiceAtOnceKeepsLaterSummariesSilentAndUnmutingRestoresTheChosenVoice()
+    {
+        // #732: muting from the status strip is its own saved flag; Settings' read-aloud, language, voice and volume stay as chosen.
+        var (vm, assistant) = Setup(notifications: false);
+        vm.AssistantReadAloud = true;
+        vm.SpeechLanguage = new("en");
+        vm.SpeechGender = vm.SpeechGenders.Single(g => g.Id == "female");
+        vm.SpeechVolume = 140;
+        vm.Save();
+        assistant.Answer = (_, _) => Task.FromResult("""{"summary":"Allt går bra.","spokenSummary":"All is well."}""");
+        CancellationToken token = default;
+        var gate = new TaskCompletionSource<SpeechResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        List<(string, string)> heard = [];
+        vm.Speak = (text, id, ct) => { heard.Add((text, id)); token = ct; return gate.Task; };
+        Assert.Equal("Tysta uppläsning", vm.SpeechMuteText);
+        vm.MonitorEvent();
+        await TickAsync(vm);
+        Assert.False(vm.SpeechRun.IsCompleted);
+
+        vm.ToggleSpeechMute();
+        Assert.True(token.IsCancellationRequested);
+        gate.SetResult(SpeechResult.Failed);
+        await vm.SpeechRun;
+        Assert.Null(vm.SpeechError);
+        Assert.True(vm.AssistantSpeechMuted);
+        Assert.Equal("Slå på uppläsning", vm.SpeechMuteText);
+        Assert.Contains("kommande sammanfattningar", vm.SpeechMuteTip);
+        // Saved at once, and the Settings choices are untouched.
+        Assert.True(ConfigStore.Load().AssistantSpeechMuted);
+        Assert.True(ConfigStore.Load().AssistantReadAloud);
+        Assert.Equal((true, "en", "female", 140.0), (vm.AssistantReadAloud, vm.SpeechLanguage.Id, vm.SpeechGender.Id, vm.SpeechVolume));
+
+        // The next summary shows as text but is not read, and asks for no spoken translation.
+        heard.Clear();
+        vm.Speak = (text, id, _) => { heard.Add((text, id)); return Task.FromResult(SpeechResult.Spoken); };
+        assistant.Answer = (_, _) => Task.FromResult("""{"summary":"Bygget är klart.","flags":[{"tab":1,"kind":"question","reason":"Väntar på svar."}]}""");
+        vm.MonitorEvent();
+        await TickAsync(vm, 2);
+        await vm.SpeechRun;
+        Assert.Equal("Bygget är klart.", vm.MonitorSummary);
+        Assert.NotNull(vm.Tabs[0].MonitorFlag);
+        Assert.True(vm.HasMonitorSummary);
+        Assert.DoesNotContain("spokenSummary", assistant.Requests[^1].Instruction);
+        Assert.Empty(heard);
+
+        // Unmuting replays nothing; the next summary speaks with the chosen language (the volume and voice were never changed).
+        vm.ToggleSpeechMute();
+        Assert.False(ConfigStore.Load().AssistantSpeechMuted);
+        await vm.SpeechRun;
+        Assert.Empty(heard);
+        assistant.Answer = (_, _) => Task.FromResult("""{"summary":"Testerna gick igenom.","spokenSummary":"The tests passed."}""");
+        vm.MonitorEvent();
+        await TickAsync(vm, 2);
+        await vm.SpeechRun;
+        Assert.Contains("spokenSummary", assistant.Requests[^1].Instruction);
+        Assert.Equal([("The tests passed.", "en")], heard);
+        Assert.Equal((true, "en", "female", 140.0), (vm.AssistantReadAloud, vm.SpeechLanguage.Id, vm.SpeechGender.Id, vm.SpeechVolume));
+    }
+
+    [Fact]
+    public async Task MutingRespectsTheSettingsReadAloudChoiceAndAnotherInstance()
+    {
+        // #732: read-aloud never turned on stays off; muting does not turn it on, and the Settings sample still plays when asked for.
+        var (vm, _) = Setup(notifications: false);
+        Assert.False(vm.AssistantReadAloud);
+        Assert.False(vm.AssistantSpeechMuted);
+        List<string> heard = [];
+        vm.Speak = (text, _, _) => { heard.Add(text); return Task.FromResult(SpeechResult.Spoken); };
+        vm.ToggleSpeechMute();
+        Assert.False(vm.AssistantReadAloud);
+        vm.MonitorEvent();
+        await TickAsync(vm);
+        await vm.SpeechRun;
+        Assert.Empty(heard);
+        vm.PreviewSpeech();
+        await vm.SpeechRun;
+        Assert.Single(heard);
+
+        // Turning read-aloud on in Settings means the user wants to hear it: the mute ends.
+        vm.AssistantReadAloud = true;
+        Assert.False(vm.AssistantSpeechMuted);
+        vm.MonitorEvent();
+        await TickAsync(vm, 2);
+        await vm.SpeechRun;
+        Assert.Equal(2, heard.Count);
+
+        // A mute saved by another instance is taken over at the next save and stops what is being read.
+        vm.Save();
+        CancellationToken token = default;
+        var gate = new TaskCompletionSource<SpeechResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        vm.Speak = (_, _, ct) => { token = ct; return gate.Task; };
+        vm.MonitorEvent();
+        await TickAsync(vm, 2);
+        Assert.False(vm.SpeechRun.IsCompleted);
+        var disk = ConfigStore.Load();
+        disk.AssistantSpeechMuted = true;
+        ConfigStore.Save(disk);
+        vm.Save();
+        Assert.True(vm.AssistantSpeechMuted);
+        Assert.True(token.IsCancellationRequested);
+        gate.SetResult(SpeechResult.Spoken);
+        await vm.SpeechRun;
+        Assert.True(vm.AssistantReadAloud);
+    }
+
+    [Fact]
     public async Task OffMeansNoRunNoContextAndNoAssistantCall()
     {
         var (vm, assistant) = Setup(monitor: false);
@@ -1916,7 +2022,9 @@ public sealed class AssistantMonitorTests : IDisposable
             Assert.Same(focused, window.FocusManager.GetFocusedElement());
             var rows = toast.GetVisualDescendants().OfType<Button>().Where(b => b.Classes.Contains("monitor-flag-row")).ToList();
             var row = Assert.Single(rows);
-            Assert.Equal(rows, toast.GetVisualDescendants().OfType<InputElement>().Where(e => e.Focusable));
+            // #732: the speaker button is a tab stop too, but shows only while read-aloud is on (off here).
+            Assert.Equal(rows, toast.GetVisualDescendants().OfType<InputElement>().Where(e => e.Focusable && e.IsEffectivelyVisible));
+            Assert.False(toast.Mute.IsEffectivelyVisible);
             Assert.True(row.IsTabStop);
             Assert.False(toast.Close.Focusable);
             Assert.Equal(Loc.Format("monitor.row.name", "Boreal", Loc.Get("monitor.row.question"), "Väntar på besked om vilken gren rättelsen ska till."),

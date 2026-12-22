@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Headless;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using BoosterAI;
@@ -339,6 +340,133 @@ public sealed class TabChannelUiTests : IDisposable
             window.Close();
             AnimationPace.UseRealClock();
             MonitorToastView.Animate = before;
+        }
+    });
+
+    [Fact]
+    public void HoveringTheTerminalStarRevealsTheSpeakerButtonWhichStaysOnTheWayAndHandsFocusBack() => UiSession.Run(() =>
+    {
+        // #732: the speaker button next to the star in the terminal's status line, for the pointer, the keyboard and the summary button.
+        var language = Loc.Language;
+        Loc.Use("sv");
+        var (vm, _, sub, _) = Setup(notifications: false);
+        var window = new MainWindow(vm) { Width = 1000, Height = 600 };
+        try
+        {
+            window.Show();
+            window.OpenTerminalView(sub);
+            var toast = window.FindControl<MonitorToastView>("MonitorToast")!;
+            var star = toast.FindControl<Panel>("SummarySparkle")!;
+            var mute = toast.Mute;
+            void Layout() { Dispatcher.UIThread.RunJobs(); window.UpdateLayout(); }
+            Point Center(Visual v) => v.TranslatePoint(new Point(v.Bounds.Width / 2, v.Bounds.Height / 2), window)!.Value;
+            vm.ShowSampleMonitor(compact: true);
+            Layout();
+            var starAt = Center(star);
+            var away = new Point(500, 500);
+
+            // Read-aloud off in Settings (never turned on): the details open, without a speaker button.
+            window.MouseMove(starAt);
+            Layout();
+            Assert.True(vm.MonitorSummaryExpanded);
+            Assert.False(mute.IsEffectivelyVisible);
+            window.MouseMove(away);
+            Layout();
+            Assert.True(star.IsEffectivelyVisible);
+
+            vm.AssistantReadAloud = true;
+            Layout();
+            Assert.False(mute.IsEffectivelyVisible);
+            var focused = window.FocusManager!.GetFocusedElement();
+            Assert.NotNull(focused);
+            window.MouseMove(starAt);
+            Layout();
+            Assert.True(mute.IsEffectivelyVisible);
+            Assert.Equal("Tysta uppläsning", toast.FindControl<TextBlock>("MuteText")!.Text);
+            Assert.Equal("Tysta uppläsning", Avalonia.Automation.AutomationProperties.GetName(mute));
+            Assert.Equal(vm.SpeechMuteTip, ToolTip.GetTip(mute));
+            Assert.True(toast.FindControl<Avalonia.Controls.Shapes.Path>("SpeakerOn")!.IsEffectivelyVisible);
+            // The details and the flagged-tab list stay as they were (the button only joins the header).
+            Assert.True(toast.Summary.IsEffectivelyVisible);
+            Assert.True(toast.Refresh.IsEffectivelyVisible);
+
+            // From the star to the button in small steps: it never disappears on the way.
+            var target = Center(mute);
+            for (var i = 1; i <= 10; i++)
+            {
+                window.MouseMove(starAt + (target - starAt) * (i / 10.0));
+                Layout();
+                Assert.True(mute.IsEffectivelyVisible, $"step {i}");
+            }
+            window.MouseDown(target, Avalonia.Input.MouseButton.Left);
+            window.MouseUp(target, Avalonia.Input.MouseButton.Left);
+            Layout();
+            Assert.True(vm.AssistantSpeechMuted);
+            Assert.True(mute.IsEffectivelyVisible);
+            Assert.Equal("Slå på uppläsning", toast.FindControl<TextBlock>("MuteText")!.Text);
+            Assert.True(toast.FindControl<Avalonia.Controls.Shapes.Path>("SpeakerOff")!.IsEffectivelyVisible);
+            Assert.False(toast.FindControl<Avalonia.Controls.Shapes.Path>("SpeakerOn")!.IsEffectivelyVisible);
+            // A pointer click gives the keyboard back (the terminal), so the next key never toggles the button again.
+            Assert.Same(focused, window.FocusManager.GetFocusedElement());
+            Assert.False(mute.IsFocused);
+
+            // Leaving collapses to the star; the setting stays.
+            window.MouseMove(away);
+            Layout();
+            Assert.False(mute.IsEffectivelyVisible);
+            Assert.True(vm.AssistantSpeechMuted);
+
+            // Touch has no hover: a tap on the star's line keeps the details open, with the button, until collapsed.
+            var touch = new Avalonia.Input.Pointer(Avalonia.Input.Pointer.GetNextFreeId(), Avalonia.Input.PointerType.Touch, true);
+            star.RaiseEvent(new Avalonia.Input.PointerPressedEventArgs(star, touch, window, new Point(5, 5), 0,
+                new Avalonia.Input.PointerPointProperties(Avalonia.Input.RawInputModifiers.None, Avalonia.Input.PointerUpdateKind.LeftButtonPressed),
+                Avalonia.Input.KeyModifiers.None));
+            Layout();
+            Assert.True(vm.MonitorSummaryPinned);
+            Assert.True(mute.IsEffectivelyVisible);
+            vm.ShowMonitorSummary = false;
+            Layout();
+            Assert.False(mute.IsEffectivelyVisible);
+
+            // Keyboard: the summary button, opened with Space, puts focus on the speaker button (the terminal keeps Tab for the agent).
+            var summaryButton = window.FindControl<TerminalView>("TerminalPage")!.SummaryButton;
+            Assert.True(summaryButton.Focus(Avalonia.Input.NavigationMethod.Tab));
+            window.KeyPress(Avalonia.Input.Key.Space, Avalonia.Input.RawInputModifiers.None, Avalonia.Input.PhysicalKey.Space, " ");
+            window.KeyRelease(Avalonia.Input.Key.Space, Avalonia.Input.RawInputModifiers.None, Avalonia.Input.PhysicalKey.Space, " ");
+            Layout();
+            Assert.True(vm.ShowMonitorSummary);
+            Assert.True(mute.IsEffectivelyVisible);
+            Assert.True(mute.IsTabStop);
+            Assert.True(mute.IsFocused);
+            Assert.Contains(":focus-visible", mute.Classes);
+            window.KeyPress(Avalonia.Input.Key.Space, Avalonia.Input.RawInputModifiers.None, Avalonia.Input.PhysicalKey.Space, " ");
+            window.KeyRelease(Avalonia.Input.Key.Space, Avalonia.Input.RawInputModifiers.None, Avalonia.Input.PhysicalKey.Space, " ");
+            Layout();
+            Assert.False(vm.AssistantSpeechMuted);
+            Assert.True(mute.IsFocused);
+            Assert.Equal("Tysta uppläsning", toast.FindControl<TextBlock>("MuteText")!.Text);
+
+            // Touch: a tap on the summary button (a click, not the keyboard) opens the details with the button and leaves focus alone.
+            vm.ShowMonitorSummary = false;
+            Layout();
+            Assert.False(mute.IsEffectivelyVisible);
+            var buttonAt = Center(summaryButton);
+            window.MouseDown(buttonAt, Avalonia.Input.MouseButton.Left);
+            window.MouseUp(buttonAt, Avalonia.Input.MouseButton.Left);
+            Layout();
+            Assert.True(vm.ShowMonitorSummary);
+            Assert.True(mute.IsEffectivelyVisible);
+            Assert.False(mute.IsFocused);
+
+            // Read-aloud switched off in Settings hides it again.
+            vm.AssistantReadAloud = false;
+            Layout();
+            Assert.False(mute.IsEffectivelyVisible);
+        }
+        finally
+        {
+            window.Close();
+            Loc.Use(language);
         }
     });
 

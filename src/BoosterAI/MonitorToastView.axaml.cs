@@ -4,6 +4,7 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Media;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 
 namespace BoosterAI;
 
@@ -19,7 +20,14 @@ public sealed partial class MonitorToastView : UserControl
     public MonitorToastView()
     {
         InitializeComponent();
-        Card.PointerEntered += (_, _) => Model?.MonitorSummaryHover(true);
+        Card.PointerEntered += (_, _) =>
+        {
+            // #732: where the keyboard was before the pointer came, so a click on the speaker button can hand it back.
+            _focusBeforePointer = TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement();
+            Model?.MonitorSummaryHover(true);
+        };
+        // #732: touch and pen have no hover; a tap on the star's line keeps its details (and the speaker button) open until collapsed.
+        Card.AddHandler(PointerPressedEvent, OnCardPressed, RoutingStrategies.Tunnel, handledEventsToo: true);
         Card.PointerExited += (_, _) => Model?.MonitorSummaryHover(false);
         SummaryText.PropertyChanged += (_, e) =>
         {
@@ -134,6 +142,34 @@ public sealed partial class MonitorToastView : UserControl
     }
 
     private void OnRefresh(object? sender, RoutedEventArgs e) => Model?.RefreshMonitor();
+
+    private IInputElement? _focusBeforePointer;
+
+    private void OnCardPressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (e.Pointer.Type == PointerType.Mouse || Model is not { TerminalSummaryMode: true, MonitorSummaryPinned: false } vm) return;
+        if (e.Source is Visual source && source.FindAncestorOfType<Button>(includeSelf: true) is not null) return;
+        vm.ShowMonitorSummary = true;
+    }
+
+    /// <summary>
+    /// The speaker button (#732): mute read-aloud or turn it back on. A pointer click gives the keyboard back to where it was (the
+    /// terminal), so the next Space goes to the agent and not to this button; keyboard focus stays for the next key.
+    /// </summary>
+    private void OnMute(object? sender, RoutedEventArgs e)
+    {
+        Model?.ToggleSpeechMute();
+        if (MuteButton.Classes.Contains(":focus-visible") || !MuteButton.IsFocused) return;
+        if (_focusBeforePointer is InputElement { IsEffectivelyVisible: true } before && !ReferenceEquals(before, MuteButton)) before.Focus();
+    }
+
+    internal Button Mute => MuteButton;
+
+    /// <summary>Keyboard focus to the speaker button (#732), when the details show it.</summary>
+    internal void FocusSpeakerButton()
+    {
+        if (MuteButton.IsEffectivelyVisible) MuteButton.Focus(NavigationMethod.Tab);
+    }
 
     private void OnClose(object? sender, RoutedEventArgs e) => Model?.CloseMonitorSummary();
 

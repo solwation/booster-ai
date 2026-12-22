@@ -118,6 +118,8 @@ public sealed class AppConfig
     /// <summary>A new AI monitoring summary shows as a notice by itself (#678); off, only the summary button shows it. The key is the former summary line's.</summary>
     public bool AssistantMonitorLine { get; set; } = true;
     public bool AssistantReadAloud { get; set; }
+    /// <summary>Read-aloud muted from the AI summary in the status strip (#732): Settings' read-aloud, voice and volume are kept, nothing is spoken until unmuted.</summary>
+    public bool AssistantSpeechMuted { get; set; }
     /// <summary>Read-aloud volume in percent, independent of sound effects. 100 preserves the original audio.</summary>
     public int AssistantSpeechVolume { get; set; } = 100;
     /// <summary>The voice language of read-aloud (#700): "auto" (default, #704) follows each message's own language, or "sv"/"en".</summary>
@@ -563,6 +565,7 @@ public static class ConfigMerge
         S(c => c.AssistantSpeechGender, (c, v) => c.AssistantSpeechGender = v),
         S(c => c.AssistantSpeechVolume, (c, v) => c.AssistantSpeechVolume = v),
         S(c => c.AssistantReadAloud, (c, v) => c.AssistantReadAloud = v),
+        S(c => c.AssistantSpeechMuted, (c, v) => c.AssistantSpeechMuted = v),
         S(c => c.AssistantSpeechLanguage, (c, v) => c.AssistantSpeechLanguage = v),
         S(c => c.AssistantSpeechLanguageChosen, (c, v) => c.AssistantSpeechLanguageChosen = v),
         S(c => c.AssistantSpeechSource, (c, v) => c.AssistantSpeechSource = v),

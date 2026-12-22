@@ -112,6 +112,14 @@ public partial class MainWindow : ZoomableWindow
         Workspace.SizeChanged += (_, e) => MonitorToast.MaxHeight = Math.Clamp(e.NewSize.Height / 2, 104, 240);
         MonitorToast.TabChosen += GoToApproval;
         Closed += (_, _) => MonitorToast.TabChosen -= GoToApproval;
+        // #732: the summary button opened with the keyboard moves focus to the speaker button in the details, which the terminal's
+        // Tab would never reach; a click leaves focus where it was.
+        foreach (var summaryButton in new[] { MainMonitorButton, TerminalPage.SummaryButton })
+            summaryButton.IsCheckedChanged += (_, _) =>
+            {
+                if (summaryButton is { IsChecked: true } && summaryButton.Classes.Contains(":focus-visible"))
+                    Dispatcher.UIThread.Post(MonitorToast.FocusSpeakerButton, DispatcherPriority.Loaded);
+            };
         Closed += (_, _) => vm.TabCloseNeedsAttention -= ShowTabClose;
         ActualThemeVariantChanged += (_, _) => _vm.RaiseThemeBrushes();
         PropertyChanged += OnStatusWindowVisibilityChanged;

@@ -245,6 +245,9 @@
     <StreamGeometry x:Key="CalendarIcon">M3.5,3 L12.5,3 C13.05,3 13.5,3.45 13.5,4 L13.5,12.5 C13.5,13.05 13.05,13.5 12.5,13.5 L3.5,13.5 C2.95,13.5 2.5,13.05 2.5,12.5 L2.5,4 C2.5,3.45 2.95,3 3.5,3 Z M2.5,6.5 L13.5,6.5 M5.5,1.5 L5.5,4 M10.5,1.5 L10.5,4</StreamGeometry>
     <StreamGeometry x:Key="CloseIcon">M4,4 L12,12 M12,4 L4,12</StreamGeometry>
     <StreamGeometry x:Key="MicrophoneIcon">M5,4 A3,3 0 0 1 11,4 V8 A3,3 0 0 1 5,8 Z M3,7 V8 A5,5 0 0 0 13,8 V7 M8,13 V15 M5,15 H11</StreamGeometry>
+    <!-- #732: read-aloud in the AI summary, 16 px box, 1.5 px stroke: a speaker with sound waves (on) or with a cross (muted). -->
+    <StreamGeometry x:Key="SpeakerIcon">M2.5,6 L5,6 L8.5,3 L8.5,13 L5,10 L2.5,10 Z M11,5.8 A3,3 0 0 1 11,10.2 M12.8,3.8 A5.8,5.8 0 0 1 12.8,12.2</StreamGeometry>
+    <StreamGeometry x:Key="SpeakerOffIcon">M2.5,6 L5,6 L8.5,3 L8.5,13 L5,10 L2.5,10 Z M10.75,6.25 L14.25,9.75 M14.25,6.25 L10.75,9.75</StreamGeometry>
     <StreamGeometry x:Key="PlusIcon">M8,3 L8,13 M3,8 L13,8</StreamGeometry>
     <StreamGeometry x:Key="MinusIcon">M3,8 L13,8</StreamGeometry>
     <!-- Lucide "settings" (ISC licence), scaled from its 24 px box to 16 px: a gear with teeth, not a sun. -->

@@ -439,6 +439,29 @@
   <!-- The summary button's sparkle in the AI colour (#679); its checked look stays the toggle's. -->
   <Style Selector="ToggleButton.monitor-button Path"><Setter Property="Stroke" Value="{DynamicResource AssistantBrush}" /></Style>
   <Style Selector="Button.icon.monitor-close"><Setter Property="Width" Value="25" /><Setter Property="Height" Value="20" /><Setter Property="Padding" Value="2" /></Style>
+  <!-- #732: the expanded AI summary's speaker button: a quiet icon and label in the header that says what a click does. -->
+  <Style Selector="Button.monitor-mute">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Height" Value="20" />
+    <Setter Property="MinHeight" Value="20" />
+    <Setter Property="Padding" Value="5,0,7,0" />
+    <Setter Property="CornerRadius" Value="{StaticResource RadiusMedium}" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+    <Setter Property="Cursor" Value="Hand" />
+  </Style>
+  <Style Selector="Button.monitor-mute:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource RowHoverBrush}" />
+  </Style>
+  <Style Selector="Button.monitor-mute Path">
+    <Setter Property="Width" Value="16" />
+    <Setter Property="Height" Value="16" />
+    <Setter Property="Stretch" Value="None" />
+    <Setter Property="Stroke" Value="{DynamicResource AssistantBrush}" />
+    <Setter Property="StrokeThickness" Value="1.5" />
+    <Setter Property="StrokeLineCap" Value="Round" />
+    <Setter Property="StrokeJoin" Value="Round" />
+  </Style>
   <Style Selector="TextBlock.monitor-error"><Setter Property="Foreground" Value="{DynamicResource DangerBrush}" /></Style>
   <!-- A flagged tab's badge (#666, #679): the sparkle and "AI" in the AI colours, on the main page's row and in a pane header. -->
   <Style Selector="Button.question-badge.monitor-badge">

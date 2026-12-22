@@ -40,6 +40,8 @@ public sealed partial class MainViewModel
         {
             if (_cfg.AssistantReadAloud == value) return;
             _cfg.AssistantReadAloud = value;
+            // Turned on in Settings: the user wants to hear it, so a mute from the status strip (#732) ends.
+            if (value && _cfg.AssistantSpeechMuted) { _cfg.AssistantSpeechMuted = false; SpeechMuteChanged(); }
             SpeechSettingsChanged();
         }
     }
