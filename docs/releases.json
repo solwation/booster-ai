@@ -1,6 +1,38 @@
 {
   "releases": [
     {
+      "version": "0.126.0",
+      "date": "2026-12-22",
+      "previous": "0.125.0",
+      "summary": {
+        "sv": "En pulserande BoosterAI-logotyp visar boost i fliklistan och terminalen. Klicka på den för att avsluta boosten.",
+        "en": "A gently pulsing BoosterAI logo marks a boosted tab in the list and terminal. Click it to stop the boost."
+      },
+      "features": [
+        {
+          "issue": 739,
+          "title": {
+            "sv": "Samma lugna boostmarkering i båda vyerna",
+            "en": "One boost indicator in both views"
+          },
+          "howto": {
+            "sv": "När en flik har boost i WSL pulserar logotypen i fliklistan och i terminalrutans rubrik. Klicka på den för att avsluta boosten. Statuspunkten och resursbågarna syns bredvid. Logotypen står stilla när animationer är avstängda.",
+            "en": "When a WSL tab has a boost, the logo pulses in the project list and terminal header. Click it to stop the boost. The status dot and resource arcs stay visible. The logo stays still with animations off."
+          },
+          "docs": "DETAILS.md#boost",
+          "topic": "boost",
+          "image": {
+            "sv": "releases/0.126.0/boost-sv.png",
+            "en": "releases/0.126.0/boost-en.png"
+          }
+        }
+      ],
+      "changes": [
+        "Use one pulsing BoosterAI logo for boosted tabs in the project list and terminal panes (#739)",
+        "Refresh the Pages tour, gallery and README for the current desktop UI (#738)"
+      ]
+    },
+    {
       "version": "0.125.0",
       "date": "2026-12-22",
       "previous": "0.124.1",
