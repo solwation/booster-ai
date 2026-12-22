@@ -201,10 +201,11 @@ public sealed partial class MainViewModel
             ? EmbeddedSpeechServices.Speech.SpeakAsync(WslDistro, text, SelectedVoiceId(language), (int)SpeechVolume, cancellation)
             : AssistantSpeech.SpeakAsync(text, language, (int)SpeechVolume, cancellation, SpeechGender.Id);
 
-    internal static string SpeechErrorKey(SpeechResult result) => result switch
+    internal static string SpeechErrorKey(SpeechResult result, bool embedded = false) => result switch
     {
         SpeechResult.MissingVoice => "assistant.speech.missing",
         SpeechResult.NotPrepared => "assistant.speech.embedded.missing",
+        _ when embedded => "assistant.speech.embedded.playFailed",
         _ => "assistant.speech.failed",
     };
 }

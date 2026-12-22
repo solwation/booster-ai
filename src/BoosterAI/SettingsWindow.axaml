@@ -1125,8 +1125,13 @@
                             IsEnabled="{Binding !EmbeddedSpeechPreparing}" MinWidth="118" AutomationProperties.Name="{local:T assistant.speech.gender}">
                     <ComboBox.ItemTemplate><DataTemplate x:DataType="local:SpeechGenderChoice"><TextBlock Text="{Binding Label}" /></DataTemplate></ComboBox.ItemTemplate>
                   </ComboBox>
-                  <Button Content="{local:T assistant.speech.preview}" Click="OnPreviewSpeech" />
+                  <Button x:Name="SpeechPreviewButton" Content="{Binding SpeechPreviewText}" Click="OnPreviewSpeech" MinWidth="96" />
                 </StackPanel>
+                <!-- #722: the embedded voice needs a few seconds to start; the caption and the error show right below the button. -->
+                <TextBlock x:Name="SpeechPreviewStatus" Text="{local:T assistant.speech.preview.playing}" IsVisible="{Binding SpeechPreviewing}"
+                           Margin="28,4,0,0" TextWrapping="Wrap" Classes="caption muted" AutomationProperties.LiveSetting="Polite" />
+                <TextBlock x:Name="SpeechErrorText" Text="{Binding SpeechError}" IsVisible="{Binding SpeechError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                           Margin="28,4,0,0" TextWrapping="Wrap" Foreground="{DynamicResource WarningBrush}" AutomationProperties.LiveSetting="Polite" />
                 <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10" Margin="28,4,0,0" MaxWidth="440" HorizontalAlignment="Left"
                       ToolTip.Tip="{local:T assistant.speech.volume.tip}">
                   <TextBlock Text="{local:T assistant.speech.volume}" VerticalAlignment="Center" />
@@ -1136,8 +1141,6 @@
                   <TextBlock Grid.Column="2" Text="{Binding SpeechVolume, StringFormat={}{0:0} %}" VerticalAlignment="Center" Width="54" />
                 </Grid>
                 <local:EmbeddedSpeechSettingsView x:Name="EmbeddedSpeechSettings" Margin="28,12,0,0" />
-                <TextBlock Text="{Binding SpeechError}" IsVisible="{Binding SpeechError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
-                           Margin="28,6,0,0" TextWrapping="Wrap" Foreground="{DynamicResource WarningBrush}" AutomationProperties.LiveSetting="Polite" />
               </StackPanel>
             </StackPanel>
           </StackPanel>

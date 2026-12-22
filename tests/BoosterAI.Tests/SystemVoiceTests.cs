@@ -253,7 +253,8 @@ public sealed class SystemVoiceTests
             vm.ListSystemVoices = _ => { checks++; return Task.FromResult<IReadOnlySet<string>?>(Set()); };
             vm.ApplyMonitorAnswer(new MonitorAnswer("Testerna är klara och fliken väntar.", []), [], "auto");
             await vm.SpeechRun;
-            Assert.Equal(Loc.Format("assistant.speech.embedded.missing", new LanguageChoice("sv").Label), vm.SpeechError);
+            Assert.Equal(Loc.Format("assistant.speech.embedded.missing",
+                Loc.Format("assistant.speech.embedded.voice", Loc.Get("language.sv"), EmbeddedSpeechVoices.Swedish.DisplayName)), vm.SpeechError);
             Assert.True(vm.VoiceNotice.IsVisible);
             Assert.True(vm.VoiceNotice.IsEmbedded);
             Assert.False(vm.VoiceNotice.CanOpenWindowsSettings);

@@ -185,7 +185,8 @@ public sealed class EmbeddedSpeechTests
             vm.PreviewSpeech();
             await vm.SpeechRun;
             Assert.Equal(("Ubuntu", Loc.Table("en")["assistant.speech.sample"], "en"), Assert.Single(fake.Spoken));
-            Assert.Equal(Loc.Format("assistant.speech.embedded.missing", new LanguageChoice("en").Label), vm.SpeechError);
+            Assert.Equal(Loc.Format("assistant.speech.embedded.missing",
+                Loc.Format("assistant.speech.embedded.voice", Loc.Get("language.en"), EmbeddedSpeechVoices.English.DisplayName)), vm.SpeechError);
 
             // An approved download per language; the options show which one is ready.
             Assert.All(vm.EmbeddedSpeechVoiceOptions, o => Assert.True(o.CanDownload));
@@ -246,6 +247,7 @@ public sealed class EmbeddedSpeechTests
         Assert.Equal("assistant.speech.embedded.missing", MainViewModel.SpeechErrorKey(SpeechResult.NotPrepared));
         Assert.Equal("assistant.speech.missing", MainViewModel.SpeechErrorKey(SpeechResult.MissingVoice));
         Assert.Equal("assistant.speech.failed", MainViewModel.SpeechErrorKey(SpeechResult.Failed));
+        Assert.Equal("assistant.speech.embedded.playFailed", MainViewModel.SpeechErrorKey(SpeechResult.Failed, embedded: true));
     }
 
     [Fact]

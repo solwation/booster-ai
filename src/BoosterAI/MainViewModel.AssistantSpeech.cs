@@ -101,31 +101,63 @@ public sealed partial class MainViewModel
     {
         _speechCancel?.Cancel();
         _speechCancel = null;
+        EndPreview();
         if (SpeechError is null) return;
         if (!_disposed && !Error.IsVisible && Status == SpeechError) ShowStatus("");
         SpeechError = null;
         Raise(nameof(SpeechError));
     }
 
-    /// <summary>Plays the sample in the chosen language; in auto, in the app's language.</summary>
+    // The Settings sample while it is being synthesized or played (#722); null otherwise.
+    private CancellationTokenSource? _previewCancel;
+
+    /// <summary>The sample is starting or playing: the button stops it, and a caption says that the voice may take a few seconds.</summary>
+    public bool SpeechPreviewing => _previewCancel is not null;
+    public string SpeechPreviewText => Loc.Get(SpeechPreviewing ? "assistant.speech.preview.stop" : "assistant.speech.preview");
+
+    private void EndPreview(CancellationTokenSource? run = null)
+    {
+        if (_previewCancel is null || (run is not null && !ReferenceEquals(_previewCancel, run))) return;
+        _previewCancel = null;
+        Raise(nameof(SpeechPreviewing));
+        Raise(nameof(SpeechPreviewText));
+    }
+
+    /// <summary>
+    /// Plays the sample in the chosen language; in auto, in the app's language. A click while the sample still starts or plays
+    /// stops it (#722): the embedded voice needs several seconds to start, and restarting it on every click never let it speak.
+    /// </summary>
     internal void PreviewSpeech()
     {
+        if (SpeechPreviewing) { StopSpeech(); return; }
         var language = SpeechLanguage.Id == AppConfig.AutoSpeechLanguage ? Loc.Language : SpeechLanguage.Id;
-        ReadMessages([Loc.Table(language)["assistant.speech.sample"]], language);
+        ReadMessages([Loc.Table(language)["assistant.speech.sample"]], language, preview: true);
     }
+
+    /// <summary>The embedded voice's name as Settings lists it, for example "English – Joe (Piper)", so an error points at its row.</summary>
+    private string EmbeddedVoiceTitle(string language) =>
+        EmbeddedSpeechVoices.Find(SelectedVoiceId(language)) is { } voice
+            ? Loc.Format("assistant.speech.embedded.voice", Loc.Get("language." + voice.Language), voice.DisplayName)
+            : new LanguageChoice(language).Label;
 
     /// <summary>
     /// Speaks <paramref name="messages"/> in turn; a null message is a missing translation. Each message gets the voice of
     /// <paramref name="setting"/>, detected per message for auto, and an error names the language that was asked for.
     /// With <paramref name="notice"/> (monitoring, not the Settings sample) a missing voice also shows the main window's
-    /// notice (#705); there is never a fallback to another language's voice.
+    /// notice (#705); there is never a fallback to another language's voice. <paramref name="preview"/> marks the Settings sample.
     /// </summary>
-    private void ReadMessages(List<string?> messages, string setting, bool notice = false)
+    private void ReadMessages(List<string?> messages, string setting, bool notice = false, bool preview = false)
     {
         if (_disposed) return;
         StopSpeech();
         if (SpeechVolume == 0) return;
         var cancel = _speechCancel = new CancellationTokenSource();
+        if (preview)
+        {
+            _previewCancel = cancel;
+            Raise(nameof(SpeechPreviewing));
+            Raise(nameof(SpeechPreviewText));
+        }
         SpeechRun = PlayAsync();
 
         async Task PlayAsync()
@@ -140,25 +172,33 @@ public sealed partial class MainViewModel
                     language = VoiceLanguage(setting, message);
                     var result = await Speak(message, language, cancel.Token);
                     if (result == SpeechResult.Spoken) continue;
-                    Report(SpeechErrorKey(result), language);
+                    Fail(result, language);
                     MissingVoice(result, language);
                     return;
                 }
-                if (messages.Contains(null)) Report("assistant.speech.translation", setting);
+                if (messages.Contains(null)) Report("assistant.speech.translation", new LanguageChoice(setting).Label);
             }
             catch (OperationCanceledException) when (cancel.IsCancellationRequested) { }
-            catch (Exception) { Report("assistant.speech.failed", language); }
+            catch (Exception) { Fail(SpeechResult.Failed, language); }
             finally
             {
                 if (ReferenceEquals(_speechCancel, cancel)) _speechCancel = null;
+                EndPreview(cancel);
                 cancel.Dispose();
             }
         }
 
-        void Report(string key, string language)
+        // An embedded voice's error names the voice the gender picked (#718, #722), not only its language.
+        void Fail(SpeechResult result, string language)
+        {
+            var embedded = result == SpeechResult.NotPrepared || (result == SpeechResult.Failed && EffectiveSpeechSource == EmbeddedSpeechVoices.Embedded);
+            Report(SpeechErrorKey(result, embedded), embedded ? EmbeddedVoiceTitle(language) : new LanguageChoice(language).Label);
+        }
+
+        void Report(string key, string label)
         {
             if (cancel.IsCancellationRequested || _disposed) return;
-            SpeechError = Loc.Format(key, new LanguageChoice(language).Label);
+            SpeechError = Loc.Format(key, label);
             Raise(nameof(SpeechError));
             if (!Error.IsVisible) ShowStatus(SpeechError);
         }
