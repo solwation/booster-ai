@@ -1,13 +1,22 @@
-version: 0.126.0
-previous: v0.125.0
-sv: En pulserande BoosterAI-logotyp visar boost i fliklistan och terminalen. Klicka på den för att avsluta boosten.
-en: A gently pulsing BoosterAI logo marks a boosted tab in the list and terminal. Click it to stop the boost.
-feature: 739
-title.sv: Samma lugna boostmarkering i båda vyerna
-title.en: One boost indicator in both views
-howto.sv: När en flik har boost i WSL pulserar logotypen i fliklistan och i terminalrutans rubrik. Klicka på den för att avsluta boosten. Statuspunkten och resursbågarna syns bredvid. Logotypen står stilla när animationer är avstängda.
-howto.en: When a WSL tab has a boost, the logo pulses in the project list and terminal header. Click it to stop the boost. The status dot and resource arcs stay visible. The logo stays still with animations off.
-image.sv: releases/0.126.0/boost-sv.png
-image.en: releases/0.126.0/boost-en.png
+version: 0.126.1
+previous: v0.126.0
+sv: En enda symbol under boost. AI-sammanfattningen förblir kompakt vid frågor och visar ingen fast räknarlista.
+en: A single boost indicator. AI summaries stay compact for questions and omit the list of issue counts.
+feature: 741
+title.sv: Logotypen ersätter prestandaindikatorn
+title.en: The boost logo replaces the performance indicator
+howto.sv: Under boost visas logotypen i stället för prestandaindikatorn i fliklistan och WSL-rutan. Klicka på logotypen för att avsluta boosten. Då visas den aktuella belastningen igen.
+howto.en: While a tab has a boost, its logo replaces the performance indicator in the project list and terminal. Click the logo to stop the boost and see the current load again.
+image.sv: releases/0.126.1/boost-sv.png
+image.en: releases/0.126.1/boost-en.png
 docs: DETAILS.md#boost
 topic: boost
+feature: 742
+title.sv: AI-sammanfattningen förblir kompakt
+title.en: AI summaries stay compact
+howto.sv: Frågor markeras i fliken. Håll pekaren över stjärnan för att läsa mer. AI:n kan använda antalet aktiva ärenden för att förklara vad som har ändrats. Antalen finns kvar i flikarnas egna statusmeddelanden och i Statistik.
+howto.en: Questions mark the relevant tab. Hover over the star to read more. The assistant can use active issue counts to explain changes. Find the counts in each tab’s own status and in Statistics.
+image.sv: releases/0.126.1/summary-sv.png
+image.en: releases/0.126.1/summary-en.png
+docs: DETAILS.md#ai-monitoring
+topic: ai-assistance

@@ -1,6 +1,56 @@
 {
   "releases": [
     {
+      "version": "0.126.1",
+      "date": "2026-12-22",
+      "previous": "0.126.0",
+      "summary": {
+        "sv": "En enda symbol under boost. AI-sammanfattningen förblir kompakt vid frågor och visar ingen fast räknarlista.",
+        "en": "A single boost indicator. AI summaries stay compact for questions and omit the list of issue counts."
+      },
+      "features": [
+        {
+          "issue": 741,
+          "title": {
+            "sv": "Logotypen ersätter prestandaindikatorn",
+            "en": "The boost logo replaces the performance indicator"
+          },
+          "howto": {
+            "sv": "Under boost visas logotypen i stället för prestandaindikatorn i fliklistan och WSL-rutan. Klicka på logotypen för att avsluta boosten. Då visas den aktuella belastningen igen.",
+            "en": "While a tab has a boost, its logo replaces the performance indicator in the project list and terminal. Click the logo to stop the boost and see the current load again."
+          },
+          "docs": "DETAILS.md#boost",
+          "topic": "boost",
+          "image": {
+            "sv": "releases/0.126.1/boost-sv.png",
+            "en": "releases/0.126.1/boost-en.png"
+          }
+        },
+        {
+          "issue": 742,
+          "title": {
+            "sv": "AI-sammanfattningen förblir kompakt",
+            "en": "AI summaries stay compact"
+          },
+          "howto": {
+            "sv": "Frågor markeras i fliken. Håll pekaren över stjärnan för att läsa mer. AI:n kan använda antalet aktiva ärenden för att förklara vad som har ändrats. Antalen finns kvar i flikarnas egna statusmeddelanden och i Statistik.",
+            "en": "Questions mark the relevant tab. Hover over the star to read more. The assistant can use active issue counts to explain changes. Find the counts in each tab’s own status and in Statistics."
+          },
+          "docs": "DETAILS.md#ai-monitoring",
+          "topic": "ai-assistance",
+          "image": {
+            "sv": "releases/0.126.1/summary-sv.png",
+            "en": "releases/0.126.1/summary-en.png"
+          }
+        }
+      ],
+      "changes": [
+        "Keep AI summaries compact and use issue counts only as context (#742)",
+        "Replace the performance indicator with the boost logo in both views (#741)",
+        "Exercise immediate watchdog replies without thread pool delays (#740)"
+      ]
+    },
+    {
       "version": "0.126.0",
       "date": "2026-12-22",
       "previous": "0.125.0",
