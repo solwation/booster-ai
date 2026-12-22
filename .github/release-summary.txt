@@ -1,4 +1,20 @@
-version: 0.124.1
-previous: v0.124.0
-sv: Sökningen efter lokala Ollama-modeller väntar nu högst sex sekunder när servern slutar svara.
-en: The search for local Ollama models now waits at most six seconds when the server stops answering.
+version: 0.125.0
+previous: v0.124.1
+sv: Statistik har fått en tydligare överblick. AI-sammanfattningen kontrollerar att frågor fortfarande väntar på svar.
+en: A clearer Statistics pane and AI summaries that check whether questions still need an answer.
+feature: 736
+title.sv: Statistik som anpassar sig till rutan
+title.en: Statistics that fit the pane
+howto.sv: Välj Statistik i en ledig ruta. Läs av CPU, minne och GPU bredvid kurvorna. Öppna Filter för att välja agent, modell, flik och vilka kurvor som visas. Rulla ned för att jämföra kontokvoter och dagens tokens per modell.
+howto.en: Choose Statistics in a spare pane. See CPU, memory and GPU next to their charts. Open Filters to choose an agent, model, tab and chart series. Scroll down to compare account quotas and today's tokens by model.
+image.sv: releases/0.125.0/statistics-sv.png
+image.en: releases/0.125.0/statistics-en.png
+docs: DETAILS.md#statistics-pane
+topic: pane-content
+feature: 737
+title.sv: Frågor som fortfarande väntar på svar
+title.en: Questions that still need an answer
+howto.sv: När AI-övervakning är aktiv kontrollerar BoosterAI om fliken har en öppen fråga eller ett väntande godkännande. En gammal fråga i terminalhistoriken räcker inte för att flagga fliken.
+howto.en: With AI monitoring on, BoosterAI checks the tab for an open question or pending approval. A question in the terminal history alone no longer triggers a flag.
+docs: DETAILS.md#ai-monitoring
+topic: ai-assistance

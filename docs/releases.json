@@ -1,6 +1,52 @@
 {
   "releases": [
     {
+      "version": "0.125.0",
+      "date": "2026-12-22",
+      "previous": "0.124.1",
+      "summary": {
+        "sv": "Statistik har fått en tydligare överblick. AI-sammanfattningen kontrollerar att frågor fortfarande väntar på svar.",
+        "en": "A clearer Statistics pane and AI summaries that check whether questions still need an answer."
+      },
+      "features": [
+        {
+          "issue": 736,
+          "title": {
+            "sv": "Statistik som anpassar sig till rutan",
+            "en": "Statistics that fit the pane"
+          },
+          "howto": {
+            "sv": "Välj Statistik i en ledig ruta. Läs av CPU, minne och GPU bredvid kurvorna. Öppna Filter för att välja agent, modell, flik och vilka kurvor som visas. Rulla ned för att jämföra kontokvoter och dagens tokens per modell.",
+            "en": "Choose Statistics in a spare pane. See CPU, memory and GPU next to their charts. Open Filters to choose an agent, model, tab and chart series. Scroll down to compare account quotas and today's tokens by model."
+          },
+          "docs": "DETAILS.md#statistics-pane",
+          "topic": "pane-content",
+          "image": {
+            "sv": "releases/0.125.0/statistics-sv.png",
+            "en": "releases/0.125.0/statistics-en.png"
+          }
+        },
+        {
+          "issue": 737,
+          "title": {
+            "sv": "Frågor som fortfarande väntar på svar",
+            "en": "Questions that still need an answer"
+          },
+          "howto": {
+            "sv": "När AI-övervakning är aktiv kontrollerar BoosterAI om fliken har en öppen fråga eller ett väntande godkännande. En gammal fråga i terminalhistoriken räcker inte för att flagga fliken.",
+            "en": "With AI monitoring on, BoosterAI checks the tab for an open question or pending approval. A question in the terminal history alone no longer triggers a flag."
+          },
+          "docs": "DETAILS.md#ai-monitoring",
+          "topic": "ai-assistance"
+        }
+      ],
+      "changes": [
+        "Explain when a question can expand the AI summary (#737)",
+        "Validate AI summary questions against live channel and approval prompts (#737)",
+        "Reflow the Statistics pane around live readings and a filterable chart (#736)"
+      ]
+    },
+    {
       "version": "0.124.1",
       "date": "2026-12-22",
       "previous": "0.124.0",
