@@ -223,6 +223,8 @@ public sealed class PaneQuotaTrend : Observable
 
     public QuotaTrendFilter Filter => new(_agent.Value, _model.Value, _tab.Value);
     public bool CanReset => !Filter.IsAll;
+    public string Selection => string.Join("  ·  ", new[] { _agent, _model, _tab }
+        .Where(choice => choice.Value is not null).Select(choice => choice.Label));
 
     public UsageChartData? Chart => _data.Chart;
     public bool HasChart => Chart is not null;
@@ -276,6 +278,6 @@ public sealed class PaneQuotaTrend : Observable
     private void Rebuild()
     {
         _data = QuotaTrend.Build(_tabs(), Filter, _history, _capacity, _clock(), _span.Span, _sessionLabel);
-        foreach (var n in new[] { nameof(Chart), nameof(HasChart), nameof(Notes), nameof(HasNotes), nameof(Empty), nameof(HasEmpty), nameof(SpanText), nameof(CanReset) }) Raise(n);
+        foreach (var n in new[] { nameof(Chart), nameof(HasChart), nameof(Notes), nameof(HasNotes), nameof(Empty), nameof(HasEmpty), nameof(SpanText), nameof(Selection), nameof(CanReset) }) Raise(n);
     }
 }

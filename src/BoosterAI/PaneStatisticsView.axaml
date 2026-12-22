@@ -4,83 +4,125 @@
   <UserControl.Resources>
     <DataTemplate x:Key="ResourceCard" x:DataType="local:PaneResource">
       <Border Classes="stats-card">
-        <StackPanel>
-          <Grid ColumnDefinitions="*,Auto">
-            <TextBlock Classes="caption muted" Text="{Binding Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-            <TextBlock Grid.Column="1" Classes="body-small" FontWeight="SemiBold" Text="{Binding Current}" />
-          </Grid>
-          <local:Sparkline Height="32" Values="{Binding Values}" Readings="{Binding Readings}" BrushKey="{Binding BrushKey}"
-                           AutomationProperties.Name="{Binding Name}" />
-        </StackPanel>
+        <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto" ColumnSpacing="8">
+          <StackPanel Classes="reading" VerticalAlignment="Center">
+            <TextBlock Classes="caption muted" Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+            <Viewbox StretchDirection="DownOnly" HorizontalAlignment="Left">
+              <TextBlock Classes="title" Text="{Binding Current}" />
+            </Viewbox>
+          </StackPanel>
+          <local:Sparkline Filled="True" Values="{Binding Values}" Readings="{Binding Readings}"
+                           BrushKey="{Binding BrushKey}" AutomationProperties.Name="{Binding Name}" />
+        </Grid>
       </Border>
     </DataTemplate>
   </UserControl.Resources>
   <UserControl.Styles>
     <Style Selector="Border.stats-card">
       <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
-      <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
-      <Setter Property="BorderThickness" Value="1" />
-      <Setter Property="CornerRadius" Value="{StaticResource RadiusSmall}" />
-      <Setter Property="Padding" Value="9,5" />
+      <Setter Property="CornerRadius" Value="{StaticResource RadiusLarge}" />
+      <Setter Property="Padding" Value="12,8" />
+    </Style>
+    <Style Selector="StackPanel.reading">
+      <Setter Property="Width" Value="94" />
+    </Style>
+    <Style Selector="Grid.compact Border.stats-card">
+      <Setter Property="Padding" Value="8,5" />
+    </Style>
+    <Style Selector="Grid.compact StackPanel.reading">
+      <Setter Property="Width" Value="NaN" />
+      <Setter Property="Grid.ColumnSpan" Value="2" />
+    </Style>
+    <Style Selector="Grid.compact TextBlock.title">
+      <Setter Property="FontSize" Value="16" />
+      <Setter Property="LineHeight" Value="22" />
+    </Style>
+    <Style Selector="local|Sparkline">
+      <Setter Property="Grid.Column" Value="1" />
+      <Setter Property="Height" Value="36" />
+    </Style>
+    <Style Selector="Grid.compact local|Sparkline">
+      <Setter Property="Grid.Column" Value="0" />
+      <Setter Property="Grid.ColumnSpan" Value="2" />
+      <Setter Property="Grid.Row" Value="1" />
+      <Setter Property="Height" Value="26" />
     </Style>
     <Style Selector="ComboBox.quota-filter">
       <Setter Property="FontSize" Value="12" />
-      <Setter Property="MinHeight" Value="24" />
+      <Setter Property="MinHeight" Value="26" />
+      <Setter Property="CornerRadius" Value="{StaticResource RadiusMedium}" />
       <Setter Property="Padding" Value="8,1,4,1" />
     </Style>
   </UserControl.Styles>
-  <!-- #725: a short pane (a 2×2 grid) scrolls, so the quota chart never squeezes the quotas and models out of reach. -->
   <ScrollViewer x:Name="Scroller" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
-  <Grid x:Name="Body" RowDefinitions="Auto,Auto,Auto,Auto,*" Margin="6,3,6,6" RowSpacing="6">
-      <Grid ColumnDefinitions="*,Auto">
-        <TextBlock Classes="body-small" FontWeight="SemiBold" Text="{Binding Status}" TextWrapping="Wrap" />
-        <TextBlock Grid.Column="1" Classes="caption muted" VerticalAlignment="Center" Text="{local:T pane.stats.span}" ToolTip.Tip="{local:T pane.stats.resources}" />
+    <StackPanel Margin="10,7,12,12" Spacing="8">
+      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+        <WrapPanel ItemSpacing="14" LineSpacing="3">
+          <Grid ColumnDefinitions="Auto,*" ColumnSpacing="7">
+            <Path Width="16" Height="16" StrokeThickness="1.6" Stroke="{DynamicResource LinkBrush}"
+                      Data="M0,8 L4,8 6,1 10,15 12,8 16,8" />
+            <TextBlock Grid.Column="1" Classes="body-small" FontWeight="SemiBold" Text="{Binding Status}" TextWrapping="Wrap" />
+          </Grid>
+          <TextBlock Classes="body-small" Foreground="{DynamicResource LinkBrush}" Text="{Binding Orchestra}"
+                     IsVisible="{Binding HasOrchestra}" TextWrapping="Wrap" />
+        </WrapPanel>
+        <TextBlock Grid.Column="1" Classes="caption muted" VerticalAlignment="Center"
+                   Text="{local:T pane.stats.span}" ToolTip.Tip="{local:T pane.stats.resources}" />
       </Grid>
-      <Grid Grid.Row="1" ColumnDefinitions="*,*,*" ColumnSpacing="6" ToolTip.Tip="{local:T pane.stats.resources}">
+      <Grid x:Name="ResourcesRow" ColumnDefinitions="*,*,*" ColumnSpacing="8" ToolTip.Tip="{local:T pane.stats.resources}">
         <ContentControl Content="{Binding Cpu}" ContentTemplate="{StaticResource ResourceCard}" HorizontalContentAlignment="Stretch" />
         <ContentControl Grid.Column="1" Content="{Binding Memory}" ContentTemplate="{StaticResource ResourceCard}" HorizontalContentAlignment="Stretch" />
         <ContentControl Grid.Column="2" Content="{Binding Gpu}" ContentTemplate="{StaticResource ResourceCard}" HorizontalContentAlignment="Stretch" />
       </Grid>
-    <ScrollViewer Grid.Row="2" IsVisible="{Binding HasOrchestra}" MaxHeight="56" HorizontalScrollBarVisibility="Disabled">
-      <TextBlock Classes="body-small" Text="{Binding Orchestra}" TextWrapping="Wrap" />
-    </ScrollViewer>
-    <!-- #725: quota used over time for all tabs together, or the chosen agent, model and tab, across the pane's whole width. -->
-    <Border Grid.Row="3" Classes="stats-card" DataContext="{Binding Quota}" x:DataType="local:PaneQuotaTrend">
-      <StackPanel Spacing="4">
-        <WrapPanel Orientation="Horizontal" ItemSpacing="6" LineSpacing="4" AutomationProperties.Name="{local:T pane.quota.filters}">
-          <TextBlock Classes="body-small" FontWeight="SemiBold" Text="{local:T usage.title}" VerticalAlignment="Center" Margin="0,0,4,0"
-                     ToolTip.Tip="{local:T pane.quota.hint}" />
-          <ComboBox Classes="quota-filter" ItemsSource="{Binding Agents}" SelectedItem="{Binding SelectedAgent}" MaxWidth="150"
-                    AutomationProperties.Name="{local:T col.llm}" ToolTip.Tip="{local:T col.llm}" />
-          <ComboBox Classes="quota-filter" ItemsSource="{Binding Models}" SelectedItem="{Binding SelectedModel}" MaxWidth="200"
-                    AutomationProperties.Name="{local:T col.model}" ToolTip.Tip="{local:T col.model}" />
-          <ComboBox Classes="quota-filter" ItemsSource="{Binding Tabs}" SelectedItem="{Binding SelectedTab}" MaxWidth="200"
-                    AutomationProperties.Name="{local:T stats.filter.tab}" ToolTip.Tip="{local:T stats.filter.tab}" />
-          <ComboBox Classes="quota-filter" ItemsSource="{Binding Spans}" SelectedItem="{Binding SelectedSpan}"
-                    AutomationProperties.Name="{local:T usage.detail.span}" ToolTip.Tip="{local:T usage.detail.span.tip}">
-            <ComboBox.ItemTemplate>
-              <DataTemplate x:DataType="local:UsageSpanChoice">
-                <TextBlock Text="{Binding Label}" AutomationProperties.Name="{Binding Name}" />
-              </DataTemplate>
-            </ComboBox.ItemTemplate>
-          </ComboBox>
-          <Button Classes="link" Content="{local:T pane.quota.reset}" ToolTip.Tip="{local:T pane.quota.reset.tip}" IsEnabled="{Binding CanReset}"
-                  VerticalAlignment="Center" Click="OnResetQuota" />
-        </WrapPanel>
-        <local:QuotaHistoryChart x:Name="QuotaChart" ChartHeight="110" Data="{Binding Chart}" IsVisible="{Binding HasChart}" />
-        <TextBlock Classes="caption muted" Text="{Binding Notes}" IsVisible="{Binding HasNotes}" TextWrapping="Wrap" />
-        <TextBlock Classes="caption muted" Text="{Binding Empty}" IsVisible="{Binding HasEmpty}" TextWrapping="Wrap" />
-      </StackPanel>
-    </Border>
-    <Grid Grid.Row="4" ColumnDefinitions="Auto,*" ColumnSpacing="9">
-      <Grid RowDefinitions="Auto,*" RowSpacing="5" Width="247" IsVisible="{Binding HasAccounts}">
-        <TextBlock Classes="body-small" FontWeight="SemiBold" Text="{local:T pane.stats.quotas}" />
-        <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="{local:T pane.stats.quotas}">
-          <ItemsControl ItemsSource="{Binding Accounts}" IsVisible="{Binding HasAccounts}">
-            <ItemsControl.ItemTemplate>
-              <DataTemplate x:DataType="local:ModelGaugeBox">
-                <Border Classes="stats-card" Margin="0,0,5,4">
-                  <StackPanel Spacing="2">
+      <Border Classes="stats-card" DataContext="{Binding Quota}" x:DataType="local:PaneQuotaTrend">
+        <StackPanel Spacing="5">
+          <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+            <TextBlock Classes="sectionhead" Text="{local:T usage.title}" VerticalAlignment="Center"
+                       TextWrapping="Wrap" ToolTip.Tip="{local:T pane.quota.hint}" />
+            <ComboBox Grid.Column="1" Classes="quota-filter" ItemsSource="{Binding Spans}" SelectedItem="{Binding SelectedSpan}"
+                      AutomationProperties.Name="{local:T usage.detail.span}" ToolTip.Tip="{local:T usage.detail.span.tip}">
+              <ComboBox.ItemTemplate>
+                <DataTemplate x:DataType="local:UsageSpanChoice">
+                  <TextBlock Text="{Binding Label}" AutomationProperties.Name="{Binding Name}" />
+                </DataTemplate>
+              </ComboBox.ItemTemplate>
+            </ComboBox>
+            <ToggleButton Grid.Column="2" x:Name="Filters" Classes="hide-toggle" MinHeight="26" Padding="9,3" IsChecked="False"
+                          AutomationProperties.Name="{local:T pane.quota.filters}" ToolTip.Tip="{local:T pane.quota.filters}">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <Path Width="14" Height="14" Stroke="{Binding $parent[ToggleButton].Foreground}" StrokeThickness="1.5" StrokeLineCap="Round"
+                      Data="M1,4 H4 M8,4 H13 M1,10 H7 M11,10 H13 M8,4 A2,2 0 1 1 4,4 A2,2 0 1 1 8,4 M11,10 A2,2 0 1 1 7,10 A2,2 0 1 1 11,10" />
+                <TextBlock Classes="caption" Text="{local:T pane.quota.filter}" />
+              </StackPanel>
+            </ToggleButton>
+          </Grid>
+          <TextBlock Classes="caption" Foreground="{DynamicResource LinkBrush}" Text="{Binding Selection}"
+                     IsVisible="{Binding CanReset}" TextWrapping="Wrap" />
+          <WrapPanel x:Name="FilterRow" IsVisible="{Binding #Filters.IsChecked}" ItemSpacing="6" LineSpacing="5"
+                     AutomationProperties.Name="{local:T pane.quota.filters}">
+            <ComboBox Classes="quota-filter" ItemsSource="{Binding Agents}" SelectedItem="{Binding SelectedAgent}" MaxWidth="150"
+                      AutomationProperties.Name="{local:T col.llm}" ToolTip.Tip="{local:T col.llm}" />
+            <ComboBox Classes="quota-filter" ItemsSource="{Binding Models}" SelectedItem="{Binding SelectedModel}" MaxWidth="200"
+                      AutomationProperties.Name="{local:T col.model}" ToolTip.Tip="{local:T col.model}" />
+            <ComboBox Classes="quota-filter" ItemsSource="{Binding Tabs}" SelectedItem="{Binding SelectedTab}" MaxWidth="200"
+                      AutomationProperties.Name="{local:T stats.filter.tab}" ToolTip.Tip="{local:T stats.filter.tab}" />
+            <Button Classes="link" Content="{local:T pane.quota.reset}" ToolTip.Tip="{local:T pane.quota.reset.tip}"
+                    IsEnabled="{Binding CanReset}" VerticalAlignment="Center" Click="OnResetQuota" />
+          </WrapPanel>
+          <local:QuotaHistoryChart x:Name="QuotaChart" ShowChoices="{Binding #Filters.IsChecked}" ChartHeight="130"
+                                   Data="{Binding Chart}" IsVisible="{Binding HasChart}" />
+          <TextBlock Classes="caption muted" Text="{Binding Notes}" IsVisible="{Binding HasNotes}" TextWrapping="Wrap" />
+          <TextBlock Classes="body-small muted" Text="{Binding Empty}" IsVisible="{Binding HasEmpty}" TextWrapping="Wrap" />
+        </StackPanel>
+      </Border>
+      <Grid x:Name="Details" ColumnDefinitions="*,1.2*" RowDefinitions="Auto,Auto" ColumnSpacing="10">
+        <Border x:Name="Quotas" Classes="stats-card" IsVisible="{Binding HasAccounts}" VerticalAlignment="Top">
+          <StackPanel Spacing="6">
+            <TextBlock Classes="sectionhead" Text="{local:T pane.stats.quotas}" TextWrapping="Wrap" />
+            <ItemsControl ItemsSource="{Binding Accounts}" AutomationProperties.Name="{local:T pane.stats.quotas}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="local:ModelGaugeBox">
+                  <StackPanel Spacing="3" Margin="0,3,0,9">
                     <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6">
                       <TextBlock Classes="body-small" FontWeight="SemiBold" Text="{Binding AgentName}" />
                       <TextBlock Grid.Column="1" Classes="caption muted" Text="{Binding Account}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Account}" />
@@ -99,33 +141,36 @@
                       </ItemsControl.ItemTemplate>
                     </ItemsControl>
                   </StackPanel>
-                </Border>
-              </DataTemplate>
-            </ItemsControl.ItemTemplate>
-          </ItemsControl>
-        </ScrollViewer>
-      </Grid>
-      <Grid Grid.Column="1" RowDefinitions="Auto,*" RowSpacing="5">
-        <TextBlock Classes="body-small" FontWeight="SemiBold" Text="{local:T pane.stats.tokens}" ToolTip.Tip="{local:T pane.stats.scale}" />
-        <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="{local:T pane.stats.tokens}">
-          <StackPanel Margin="0,0,10,0" Spacing="4">
-            <TextBlock Classes="caption muted" Text="{local:T stats.loading}" IsVisible="{Binding Loading}" />
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+        </Border>
+        <Border x:Name="Tokens" Classes="stats-card" VerticalAlignment="Top">
+          <StackPanel Spacing="6">
+            <TextBlock Classes="sectionhead" Text="{local:T pane.stats.tokens}" TextWrapping="Wrap" ToolTip.Tip="{local:T pane.stats.scale}" />
+            <TextBlock Classes="caption muted" Text="{local:T stats.loading}" IsVisible="{Binding ShowLoading}" />
             <TextBlock Classes="caption muted" Text="{Binding Empty}" IsVisible="{Binding HasEmpty}" TextWrapping="Wrap" />
             <TextBlock Classes="caption muted" Text="{Binding Missing}" IsVisible="{Binding HasMissing}" TextWrapping="Wrap" />
-            <ItemsControl ItemsSource="{Binding Groups}">
+            <ItemsControl ItemsSource="{Binding Groups}" AutomationProperties.Name="{local:T pane.stats.tokens}">
               <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="local:PaneModelGroup">
-                  <StackPanel Spacing="3" Margin="0,0,0,8">
+                  <StackPanel Spacing="3" Margin="0,3,0,9">
                     <TextBlock Classes="body-small" FontWeight="SemiBold" Text="{Binding Name}" TextWrapping="Wrap" />
                     <TextBlock Classes="caption muted" Text="{Binding Note}" IsVisible="{Binding HasNote}" TextWrapping="Wrap" />
                     <ItemsControl ItemsSource="{Binding Models}">
                       <ItemsControl.ItemTemplate>
                         <DataTemplate x:DataType="local:PaneModelUsage">
-                          <Grid ColumnDefinitions="5*,4*,Auto" ColumnSpacing="6" Margin="0,2">
-                            <TextBlock Classes="caption" Text="{Binding Name}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Name}" />
+                          <Grid ColumnSpacing="8">
+                            <Grid.ColumnDefinitions>
+                              <ColumnDefinition Width="*" MaxWidth="166" />
+                              <ColumnDefinition Width="1.1*" />
+                              <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Classes="caption muted" Text="{Binding Name}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Name}" />
                             <ProgressBar Grid.Column="1" Classes="limit-meter gauge-meter" Value="{Binding Share}"
-                                         AutomationProperties.Name="{Binding Name}" Maximum="100" VerticalAlignment="Center" />
-                            <TextBlock Grid.Column="2" MinWidth="58" TextAlignment="Right" Classes="caption" Text="{Binding Count}" />
+                                         Foreground="{DynamicResource UsageTodayBrush}" AutomationProperties.Name="{Binding Name}" Maximum="100" VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="2" MinWidth="52" TextAlignment="Right" Classes="caption" Text="{Binding Count}" />
                           </Grid>
                         </DataTemplate>
                       </ItemsControl.ItemTemplate>
@@ -136,9 +181,8 @@
             </ItemsControl>
             <TextBlock Classes="caption muted" Text="{local:T pane.stats.scale}" IsVisible="{Binding HasModels}" TextWrapping="Wrap" />
           </StackPanel>
-        </ScrollViewer>
+        </Border>
       </Grid>
-    </Grid>
-  </Grid>
+    </StackPanel>
   </ScrollViewer>
 </UserControl>

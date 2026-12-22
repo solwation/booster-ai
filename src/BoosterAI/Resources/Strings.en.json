@@ -401,6 +401,7 @@
   "pane.quota.agents.all": "All agents",
   "pane.quota.reset": "Reset",
   "pane.quota.reset.tip": "Show the total for all tabs again",
+  "pane.quota.filter": "Filters",
   "pane.quota.filters": "Quota chart filters",
   "pane.quota.hint": "Quota used in percent. Point at the chart for times and values.",
   "pane.quota.total": "total",

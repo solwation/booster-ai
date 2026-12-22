@@ -107,6 +107,7 @@ public sealed class PaneStatistics : Observable
     public bool HasEmpty => Empty.Length > 0;
     public bool HasMissing => Missing.Length > 0;
     public bool Loading => _reading;
+    public bool ShowLoading => Loading && !HasModels && !HasEmpty && !HasMissing;
 
     internal void Acquire()
     {
@@ -163,10 +164,19 @@ public sealed class PaneStatistics : Observable
             _nextTokens = default;
         }
         var sources = _owner.ModelGaugeSources();
-        Accounts = ModelGauges.Build(sources.Select(s => s.Note is null
+        var accounts = ModelGauges.Build(sources.Select(s => s.Note is null
             ? s with { Note = new LimitNote(Loc.Get("account.limit.unknown"), "", false) } : s));
-        Raise(nameof(Accounts));
-        Raise(nameof(HasAccounts));
+        // Preserve the actual meters and their open tooltips when the same accounts report new values.
+        if (Accounts.Count == accounts.Count && Accounts.Zip(accounts).All(p => p.First.Agent == p.Second.Agent && p.First.Key == p.Second.Key))
+        {
+            foreach (var (box, fresh) in Accounts.Zip(accounts)) box.Take(fresh);
+        }
+        else
+        {
+            Accounts = accounts;
+            Raise(nameof(Accounts));
+            Raise(nameof(HasAccounts));
+        }
         Quota.Refresh();
         BuildGroups();
         // Read again soon after midnight: yesterday's totals must not wait out the five minutes.
@@ -179,6 +189,7 @@ public sealed class PaneStatistics : Observable
     {
         _reading = true;
         Raise(nameof(Loading));
+        Raise(nameof(ShowLoading));
         try
         {
             var distro = _distro;
@@ -211,6 +222,7 @@ public sealed class PaneStatistics : Observable
         {
             _reading = false;
             Raise(nameof(Loading));
+            Raise(nameof(ShowLoading));
         }
     }
 
@@ -222,11 +234,15 @@ public sealed class PaneStatistics : Observable
             .Select(a => new PaneModelSource(Loc.Display("llm", a.Agent) + (a.ShowAccount ? " · " + a.Account : ""),
                 TokenStatistics.Supports(a.Agent), _reports.GetValueOrDefault((a.Agent, a.Key)))),
             TodayUsage.Midnight(_owner.LimitsClock()));
+        if (Groups.Count == list.Groups.Count && Empty == list.Empty && Missing == list.Missing &&
+            Groups.Zip(list.Groups).All(p => p.First.Name == p.Second.Name && p.First.Note == p.Second.Note && p.First.Models.SequenceEqual(p.Second.Models)))
+            return;
         Groups = list.Groups;
         Empty = list.Empty;
         Missing = list.Missing;
         Raise(nameof(Groups));
         Raise(nameof(HasModels));
+        Raise(nameof(ShowLoading));
         Raise(nameof(Empty));
         Raise(nameof(HasEmpty));
         Raise(nameof(Missing));

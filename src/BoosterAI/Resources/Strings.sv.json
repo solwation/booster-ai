@@ -401,6 +401,7 @@
   "pane.quota.agents.all": "Alla agenter",
   "pane.quota.reset": "Återställ",
   "pane.quota.reset.tip": "Visa totalen för alla flikar igen",
+  "pane.quota.filter": "Filter",
   "pane.quota.filters": "Filter för kvotgrafen",
   "pane.quota.hint": "Förbrukad kvot i procent. Peka på grafen för klockslag och värden.",
   "pane.quota.total": "totalt",

@@ -308,6 +308,69 @@ public sealed class TerminalPanePickerTests : IDisposable
     });
 
     [Fact]
+    public void StatisticsReflowsWithoutLosingTheFilterOrScrollPosition() => UiSession.Run(() =>
+    {
+        var vm = CreateVm();
+        var stats = vm.OpenPaneStatistics(sample: true);
+        var pane = new PaneStatisticsView { DataContext = stats };
+        var window = new Window { Width = 700, Height = 350, Content = pane };
+        window.Show();
+        try
+        {
+            Dispatcher.UIThread.RunJobs();
+            var scroll = pane.FindControl<ScrollViewer>("Scroller")!;
+            var quotas = pane.FindControl<Border>("Quotas")!;
+            var tokens = pane.FindControl<Border>("Tokens")!;
+            var row = pane.FindControl<WrapPanel>("FilterRow")!;
+            var button = pane.FindControl<Avalonia.Controls.Primitives.ToggleButton>("Filters")!;
+            Assert.True(quotas.IsVisible);
+            Assert.Equal(1, Grid.GetColumn(tokens));
+            Assert.False(row.IsVisible);
+            Assert.True(button.Focus());
+            window.KeyPress(Avalonia.Input.Key.Space, Avalonia.Input.RawInputModifiers.None, Avalonia.Input.PhysicalKey.Space, null);
+            window.KeyRelease(Avalonia.Input.Key.Space, Avalonia.Input.RawInputModifiers.None, Avalonia.Input.PhysicalKey.Space, null);
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(row.IsVisible);
+            Assert.True(pane.FindControl<QuotaHistoryChart>("QuotaChart")!.ShowChoices);
+            var choice = stats.Quota.Tabs[1];
+            stats.Quota.SelectedTab = choice;
+            button.IsChecked = false;
+            window.Width = 340;
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(button.IsFocused);
+            Assert.Equal(1, Grid.GetRow(tokens));
+            Assert.True(tokens.Bounds.Top >= quotas.Bounds.Bottom);
+            Assert.True(scroll.Extent.Width <= scroll.Viewport.Width + 1);
+            Assert.All(pane.GetVisualDescendants().OfType<Sparkline>(), graph => Assert.True(graph.Bounds.Width > 40));
+            scroll.Offset = new Vector(0, 60);
+            Dispatcher.UIThread.RunJobs();
+            var y = scroll.Offset.Y;
+            Assert.True(y > 0);
+            var accounts = stats.Accounts;
+            var groups = stats.Groups;
+            stats.Update(DateTime.UtcNow.AddMinutes(6));
+            Assert.Same(accounts, stats.Accounts);
+            Assert.Same(groups, stats.Groups);
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(y, scroll.Offset.Y);
+            Assert.Equal(choice.Label, stats.Quota.Selection);
+            Assert.False(row.IsVisible);
+            window.Width = 1000;
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(1, Grid.GetColumn(tokens));
+            Assert.Equal(0, Grid.GetRow(tokens));
+            Assert.Equal(choice, stats.Quota.SelectedTab);
+            stats.Quota.Reset();
+            Assert.Empty(stats.Quota.Selection);
+        }
+        finally
+        {
+            window.Close();
+            stats.Release();
+        }
+    });
+
+    [Fact]
     public void FocusedStatisticsSurvivesResizeAndCanSwitchBackToATab() => UiSession.Run(() =>
     {
         var vm = CreateVm();

@@ -161,6 +161,9 @@ public sealed class Sparkline : IndexedHoverChart
     public static readonly StyledProperty<IReadOnlyList<BoostPeriod>> BoostPeriodsProperty = AvaloniaProperty.Register<Sparkline, IReadOnlyList<BoostPeriod>>(nameof(BoostPeriods), []);
     public static readonly StyledProperty<string> BrushKeyProperty = AvaloniaProperty.Register<Sparkline, string>(nameof(BrushKey), "ResourceCpuBrush");
 
+    public static readonly StyledProperty<bool> FilledProperty = AvaloniaProperty.Register<Sparkline, bool>(nameof(Filled));
+    public bool Filled { get => GetValue(FilledProperty); set => SetValue(FilledProperty, value); }
+
     /// <summary>How many readings fit the line's width; the history keeps this many.</summary>
     public const int Capacity = 90;
 
@@ -173,7 +176,7 @@ public sealed class Sparkline : IndexedHoverChart
 
     public IReadOnlyList<BoostPeriod> BoostPeriods { get => GetValue(BoostPeriodsProperty); set => SetValue(BoostPeriodsProperty, value); }
 
-    static Sparkline() => AffectsRender<Sparkline>(ValuesProperty, ReadingsProperty, BrushKeyProperty, BoostPeriodsProperty);
+    static Sparkline() => AffectsRender<Sparkline>(FilledProperty, ValuesProperty, ReadingsProperty, BrushKeyProperty, BoostPeriodsProperty);
 
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
@@ -269,6 +272,19 @@ public sealed class Sparkline : IndexedHoverChart
                     c.BeginFigure(run[0], false);
                     foreach (var p in run.Skip(1)) c.LineTo(p);
                     c.EndFigure(false);
+                }
+                if (Filled)
+                {
+                    // Fill each run separately so missing readings stay visible as gaps.
+                    var fill = new StreamGeometry();
+                    using (var c = fill.Open())
+                    {
+                        c.BeginFigure(new Point(run[0].X, area.Bottom), true);
+                        foreach (var p in run) c.LineTo(p);
+                        c.LineTo(new Point(run[^1].X, area.Bottom));
+                        c.EndFigure(true);
+                    }
+                    using (context.PushOpacity(0.16)) context.DrawGeometry(pen.Brush, null, fill);
                 }
                 context.DrawGeometry(null, pen, g);
             }
