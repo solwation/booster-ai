@@ -515,6 +515,10 @@ public sealed class TabChannelUiTests : IDisposable
             Layout();
             Assert.NotEqual(first, vm.MonitorSummary);
             Assert.Equal(vm.MonitorSummary, toast.Summary.Text);
+            Assert.False(toast.Summary.IsEffectivelyVisible);
+            Assert.True(vm.HasMonitorFlagRows);
+            vm.MonitorSummaryHover(true);
+            Layout();
             Assert.True(toast.Summary.IsEffectivelyVisible);
             vm.CloseMonitorSummary();
             Layout();
@@ -603,7 +607,7 @@ public sealed class TabChannelUiTests : IDisposable
     });
 
     [Fact]
-    public void FreshIssueCountSurvivesTheSeenTimeoutAndAppearsInTheExpandedSummary() => UiSession.Run(() =>
+    public void FreshIssueCountSurvivesTheSeenTimeoutButIsNotAppendedToTheSummary() => UiSession.Run(() =>
     {
         var (vm, _, sub, session) = Setup(notifications: false);
         var now = DateTimeOffset.UtcNow;
@@ -626,18 +630,18 @@ public sealed class TabChannelUiTests : IDisposable
             Assert.True(sub.ShowTerminalStatus);
             Write(session, sub, Status(now.ToUnixTimeMilliseconds(), "working", "Packaging"));
             Read();
-            var counts = window.FindControl<MonitorToastView>("MonitorToast")!.FindControl<TextBlock>("IssueCounts")!;
-            Assert.False(counts.IsEffectivelyVisible);
+            var toast = window.FindControl<MonitorToastView>("MonitorToast")!;
             vm.MonitorSummaryHover(true);
             Dispatcher.UIThread.RunJobs();
-            Assert.True(counts.IsEffectivelyVisible);
-            Assert.Contains("Atlas › Atlas-api  " + Loc.FormatCount("agent.status.issues", 2), counts.Text);
+            window.UpdateLayout();
+            Assert.True(toast.Summary.IsEffectivelyVisible);
+            Assert.DoesNotContain(toast.GetVisualDescendants().OfType<TextBlock>(),
+                t => t.Text?.Contains(Loc.FormatCount("agent.status.issues", 2)) == true);
             Assert.Contains(Loc.FormatCount("agent.status.issues", 2), sub.AgentStatusText);
             now = start + TabChannelAgent.StatusReminderAfter;
             Read();
             vm.MonitorCountdownTick();
             Dispatcher.UIThread.RunJobs();
-            Assert.False(counts.IsEffectivelyVisible);
             Assert.Null(sub.ActiveIssues);
             Assert.Contains("Packaging", sub.AgentStatusText);
         }
