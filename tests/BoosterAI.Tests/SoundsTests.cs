@@ -20,6 +20,25 @@ public class SoundsTests
     }
 
     [Fact]
+    public void AllNotificationRecordingsAreDistinctShortPcmClipsThatCanBeMuted()
+    {
+        var clips = new HashSet<string>();
+        foreach (var effect in Enum.GetValues<SoundEffect>())
+        {
+            var wav = SoundCatalog.Bytes(effect);
+            Assert.True(clips.Add(Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(wav))));
+            Assert.Equal(1, BitConverter.ToInt16(wav, 20)); // PCM
+            Assert.Equal(1, BitConverter.ToInt16(wav, 22)); // mono
+            Assert.Equal(44100, BitConverter.ToInt32(wav, 24));
+            Assert.Equal(16, BitConverter.ToInt16(wav, 34));
+            var samples = Samples(wav);
+            Assert.InRange(samples.Length, 4410, 44100);
+            Assert.InRange(samples.Max(s => Math.Abs((int)s)), 1000, 30000);
+            Assert.All(Samples(SoundCatalog.Scale(wav, 0)), s => Assert.Equal(0, s));
+        }
+    }
+
+    [Fact]
     public void FullVolumeKeepsTheDataUnchanged()
     {
         var wav = SoundCatalog.Bytes(SoundEffect.Question);
