@@ -445,7 +445,10 @@ internal static class Screenshot
         Window window = make(o, vm, app);
         if (window is SettingsWindow sw)
         {
-            if (o.Tab is "general" or "allmant") sw.SelectedTabIndex = 1;
+            // --section behavior|notifications|quota|updates|currency|experimental|terminal (#731): General's left-hand page.
+            if (o.Tab is "general" or "allmant")
+                sw.ShowGeneral(o.Section is null ? SettingsWindow.GeneralBehavior
+                    : SettingsWindow.GeneralSectionFor(o.Section) ?? throw new ArgumentException($"Unknown --section '{o.Section}' for --tab general"));
             else if (o.Tab is "optimization" or "optimering")
             {
                 sw.SelectedTabIndex = 2;
@@ -499,7 +502,7 @@ internal static class Screenshot
                 // --section read-aloud (#705): scrolled to the end of Read aloud, as the missing-voice notice opens it.
                 if (o.Section == "read-aloud") sw.Opened += (_, _) => { sw.UpdateLayout(); sw.ShowReadAloud(); sw.UpdateLayout(); };
             }
-            else if (o.FakeSetup is not null && o.Tab is null) sw.SelectedTabIndex = 1;
+            else if (o.FakeSetup is not null && o.Tab is null) sw.SelectedTabIndex = SettingsWindow.GeneralTabIndex;
         }
         // Room below the first rows for the status popup.
         if (o.FakePeek is not null) window.Height = 820;

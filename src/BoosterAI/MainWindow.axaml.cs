@@ -875,7 +875,7 @@ public partial class MainWindow : ZoomableWindow
                         settings.SelectedTabIndex = 2;
                         settings.SelectedOptimizationSectionIndex = 2;
                         break;
-                    case ErrorAction.TerminalSettings: settings.SelectedTabIndex = 1; break;
+                    case ErrorAction.TerminalSettings: settings.ShowGeneral(SettingsWindow.GeneralTerminal); break;
                     case ErrorAction.AgentSettings: settings.SelectedTabIndex = 4; break;
                     default: settings.SelectedTabIndex = 0; break;
                 }

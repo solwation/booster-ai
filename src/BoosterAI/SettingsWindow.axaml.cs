@@ -47,6 +47,7 @@ public partial class SettingsWindow : ZoomableWindow
         };
         OptimizationSections.SelectionChanged += (_, _) => ShowOptimizationPage();
         ShowOptimizationPage();
+        ConfigureGeneral();
         ConfigureHardwareAdvice();
         ConfigureVoiceSettings();
         ConfigureSystemVoices();

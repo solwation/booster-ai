@@ -245,7 +245,7 @@ public sealed class MoneyTests : IDisposable
                     string? Spend() => w.GetVisualDescendants().OfType<TextBlock>()
                         .FirstOrDefault(t => t.IsEffectivelyVisible && t.Text is { } x && x.Contains("12,40"))?.Text;
 
-                    w.SelectedTabIndex = 1; Settle();
+                    w.ShowGeneral(SettingsWindow.GeneralCurrency); Settle();   // #731: General → Valuta
                     var onGeneral = Pickers();
 
                     w.SelectedTabIndex = 4;

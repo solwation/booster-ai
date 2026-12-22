@@ -92,202 +92,256 @@
         </ScrollViewer>
       </TabItem>
 
-      <!-- Flik 2: Allmänt -->
-      <TabItem Header="{local:T settings.tab.general}">
-        <ScrollViewer HorizontalScrollBarVisibility="Disabled">
-          <StackPanel Spacing="20" Margin="0,0,12,12">
-            <StackPanel Spacing="4">
-              <TextBlock Classes="title" Text="{local:T settings.tab.general}" />
-              <TextBlock Classes="body-small muted" Text="{local:T settings.general.intro}" TextWrapping="Wrap" />
-            </StackPanel>
-
-            <!-- Fönster och aviseringar -->
-            <StackPanel Spacing="8">
-              <TextBlock Classes="sectionhead" Text="{local:T settings.section.behavior}" />
-
-              <Grid ColumnDefinitions="140,170,*" Margin="0,4,0,0">
-                <TextBlock Grid.Column="0" Classes="label" Text="{local:T afterLaunch.title}" VerticalAlignment="Center" Margin="0,0,14,0" />
-                <ComboBox Grid.Column="1" ItemsSource="{Binding AfterLaunchChoices}" SelectedItem="{Binding SelectedAfterLaunch}" Width="170"
-                          AutomationProperties.Name="{local:T afterLaunch.title}">
-                  <ComboBox.ItemTemplate>
-                    <DataTemplate x:DataType="local:AfterLaunchChoice">
-                      <TextBlock Text="{Binding Label}" />
-                    </DataTemplate>
-                  </ComboBox.ItemTemplate>
-                </ComboBox>
-                <TextBlock Grid.Column="2" Classes="hint" Text="{local:T afterLaunch.hint}" VerticalAlignment="Center"
-                           TextWrapping="Wrap" Margin="14,0,0,0" />
-              </Grid>
-
-              <!-- The boost on a heavy tab: AppConfig.Boost (#525), offered by default; only where BoosterAI can raise priorities. -->
-              <Grid ColumnDefinitions="140,170,*" Margin="0,4,0,0" IsVisible="{Binding BoostAvailable}" ToolTip.Tip="{local:T boost.setting.tip}">
-                <TextBlock Grid.Column="0" Classes="label" Text="{local:T boost.setting}" VerticalAlignment="Center" Margin="0,0,14,0" TextWrapping="Wrap" />
-                <ComboBox Grid.Column="1" ItemsSource="{Binding BoostChoices}" SelectedItem="{Binding SelectedBoost}" Width="170"
-                          AutomationProperties.Name="{local:T boost.setting}">
-                  <ComboBox.ItemTemplate>
-                    <DataTemplate x:DataType="local:BoostChoice">
-                      <TextBlock Text="{Binding Label}" />
-                    </DataTemplate>
-                  </ComboBox.ItemTemplate>
-                </ComboBox>
-                <TextBlock Grid.Column="2" Classes="hint" Text="{local:T boost.setting.hint}" VerticalAlignment="Center"
-                           TextWrapping="Wrap" Margin="14,0,0,0" />
-              </Grid>
-              <!-- How long a boost lasts at least: AppConfig.BoostMinutes (#529). Also for boosts started by hand, so it stays with Boost off. -->
-              <Grid ColumnDefinitions="140,170,*" Margin="0,4,0,0" IsVisible="{Binding BoostAvailable}">
-                <TextBlock Grid.Column="0" Classes="label" Text="{local:T boost.minutes}" VerticalAlignment="Center" Margin="0,0,14,0" TextWrapping="Wrap" />
-                <NumericUpDown x:Name="BoostMinutesBox" Grid.Column="1" Value="{Binding BoostMinutes}" Minimum="1" Maximum="240" Increment="5" FormatString="0" Width="170"
-                               AutomationProperties.Name="{local:T boost.minutes.name}" />
-                <TextBlock Grid.Column="2" Classes="hint" Text="{local:T boost.minutes.hint}" VerticalAlignment="Center"
-                           TextWrapping="Wrap" Margin="14,0,0,0" />
-              </Grid>
-
-              <!-- Context handover when a running tab changes agent: AppConfig.ContextHandoff (#375), Ask by default. -->
-              <Grid ColumnDefinitions="140,170,*" Margin="0,4,0,0" ToolTip.Tip="{local:T handoff.setting.tip}">
-                <TextBlock Grid.Column="0" Classes="label" Text="{local:T handoff.setting}" VerticalAlignment="Center" Margin="0,0,14,0" TextWrapping="Wrap" />
-                <ComboBox Grid.Column="1" ItemsSource="{Binding HandoffChoices}" SelectedItem="{Binding SelectedHandoff}" Width="170"
-                          AutomationProperties.Name="{local:T handoff.setting}">
-                  <ComboBox.ItemTemplate>
-                    <DataTemplate x:DataType="local:HandoffChoice">
-                      <TextBlock Text="{Binding Label}" />
-                    </DataTemplate>
-                  </ComboBox.ItemTemplate>
-                </ComboBox>
-                <TextBlock Grid.Column="2" Classes="hint" Text="{local:T handoff.setting.hint}" VerticalAlignment="Center"
-                           TextWrapping="Wrap" Margin="14,0,0,0" />
-              </Grid>
-
-              <!-- The close button (X, Alt+F4): AppConfig.CloseButton (#657), minimize to the taskbar by default; the tray choice only on Windows. -->
-              <Grid ColumnDefinitions="140,230,*" Margin="0,4,0,0" ToolTip.Tip="{local:T settings.closeButton.tip}">
-                <TextBlock Grid.Column="0" Classes="label" Text="{local:T settings.closeButton}" VerticalAlignment="Center" Margin="0,0,14,0" TextWrapping="Wrap" />
-                <ComboBox Grid.Column="1" ItemsSource="{Binding CloseButtonChoices}" SelectedItem="{Binding SelectedCloseButton}" Width="230"
-                          AutomationProperties.Name="{local:T settings.closeButton}">
-                  <ComboBox.ItemTemplate>
-                    <DataTemplate x:DataType="local:CloseButtonChoice">
-                      <TextBlock Text="{Binding Label}" />
-                    </DataTemplate>
-                  </ComboBox.ItemTemplate>
-                </ComboBox>
-                <TextBlock Grid.Column="2" Classes="hint" Text="{local:T settings.closeButton.hint}" VerticalAlignment="Center"
-                           TextWrapping="Wrap" Margin="14,0,0,0" />
-              </Grid>
-
-              <StackPanel Spacing="6" Margin="0,4,0,0">
-                <CheckBox IsChecked="{Binding Notifications}" Content="{local:T settings.notifications}"
-                          ToolTip.Tip="{local:T settings.notifications.tip}" />
-                <!-- Approval notifications: AppConfig.ApprovalNotifications (#295), under Notifications and only with it on. -->
-                <CheckBox IsChecked="{Binding ApprovalNotifications}" Content="{local:T settings.approvalNotifications}" Margin="24,0,0,0"
-                          IsEnabled="{Binding Notifications}" ToolTip.Tip="{local:T settings.approvalNotifications.tip}" />
-                <!-- Idle notifications: AppConfig.IdleNotifications (#620), under Notifications and only with it on. -->
-                <CheckBox IsChecked="{Binding IdleNotifications}" Content="{local:T settings.idleNotifications}" Margin="24,0,0,0"
-                          IsEnabled="{Binding Notifications}" ToolTip.Tip="{local:T settings.idleNotifications.tip}" />
-                <CheckBox IsChecked="{Binding SoundEffects}" Content="{local:T settings.soundEffects}"
-                          ToolTip.Tip="{local:T settings.soundEffects.tip}" />
-                <!-- Question sound and volume (#564): only with Sound effects on; the sample plays when the slider is released. -->
-                <CheckBox IsChecked="{Binding QuestionSound}" Content="{local:T settings.questionSound}" Margin="24,0,0,0"
-                          IsEnabled="{Binding SoundEffects}" ToolTip.Tip="{local:T settings.questionSound.tip}" />
-                <StackPanel Orientation="Horizontal" Spacing="8" Margin="24,0,0,0" IsEnabled="{Binding SoundEffects}"
-                            ToolTip.Tip="{local:T settings.soundVolume.tip}">
-                  <TextBlock Text="{local:T settings.soundVolume}" VerticalAlignment="Center" />
-                  <Slider x:Name="SoundVolumeSlider" Value="{Binding SoundVolume}" Minimum="0" Maximum="100" SmallChange="5" LargeChange="10"
-                          TickFrequency="5" IsSnapToTickEnabled="True" Width="200" VerticalAlignment="Center"
-                          AutomationProperties.Name="{local:T settings.soundVolume.name}" />
-                  <TextBlock Text="{Binding SoundVolume, StringFormat={}{0:0} %}" VerticalAlignment="Center" Width="48" />
+      <!-- Allmänt (#731): a side navigation (same style and column as Minne och kontext and AI-agenter) over independently
+           scrollable pages grouped by purpose; only the chosen page is visible (GeneralPages, see SelectedGeneralSectionIndex).
+           Every page stays mounted, so edits survive switching pages and tabs and are saved on close as before. The Terminal
+           page is last and removed on Windows, where WSL lives under Minne och kontext → WSL och miljö. -->
+      <TabItem x:Name="GeneralTab" Header="{local:T settings.tab.general}">
+        <Grid ColumnDefinitions="168,*">
+          <ListBox x:Name="GeneralSections" Classes="sidenav" SelectionMode="AlwaysSelected" SelectedIndex="0"
+                   VerticalAlignment="Top" AutomationProperties.Name="{local:T settings.tab.general}">
+            <ListBoxItem Content="{local:T settings.general.nav.behavior}" />
+            <ListBoxItem Content="{local:T settings.general.nav.notifications}" />
+            <ListBoxItem Content="{local:T settings.general.nav.quota}" />
+            <ListBoxItem Content="{local:T settings.general.nav.updates}" />
+            <ListBoxItem Content="{local:T settings.general.nav.currency}" />
+            <ListBoxItem Content="{local:T settings.general.nav.experimental}" />
+            <ListBoxItem Content="{local:T settings.general.nav.terminal}" />
+          </ListBox>
+          <Panel x:Name="GeneralPages" Grid.Column="1" Margin="24,0,0,0">
+            <!-- Beteende: Efter Starta, Stäng-knappen, Överlämning vid byte and the boost; each help text sits under its choice. -->
+            <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+              <StackPanel Spacing="14" Margin="0,0,12,12">
+                <StackPanel Spacing="4">
+                  <TextBlock Classes="title" Text="{local:T settings.general.nav.behavior}" />
+                  <TextBlock Classes="body-small muted" Text="{local:T settings.general.behavior.intro}" TextWrapping="Wrap" />
                 </StackPanel>
-                <WrapPanel Orientation="Horizontal" ToolTip.Tip="{local:T settings.quotaWarn.tip}">
-                  <CheckBox IsChecked="{Binding QuotaWarn}" Content="{local:T settings.quotaWarn}" Margin="0,0,8,0" />
-                  <NumericUpDown Value="{Binding QuotaWarnUsedPercent}" Minimum="50" Maximum="99" Increment="1" FormatString="0"
-                                 Width="110" IsEnabled="{Binding QuotaWarn}" VerticalAlignment="Center"
-                                 AutomationProperties.Name="{local:T settings.quotaWarn.name}" Margin="0,0,8,0" />
-                  <TextBlock Text="{local:T settings.quotaWarn.percent}" VerticalAlignment="Center" />
-                </WrapPanel>
-                <!-- Save notice to running agents: AppConfig.QuotaSaveNotice (#275). -->
-                <WrapPanel Orientation="Horizontal" ToolTip.Tip="{local:T settings.quotaSaveNotice.tip}">
-                  <CheckBox IsChecked="{Binding QuotaSaveNotice}" Content="{local:T settings.quotaSaveNotice}" Margin="0,0,8,0" />
-                  <NumericUpDown Value="{Binding QuotaSaveNoticeUsedPercent}" Minimum="50" Maximum="99" Increment="1" FormatString="0"
-                                 Width="110" IsEnabled="{Binding QuotaSaveNotice}" VerticalAlignment="Center"
-                                 AutomationProperties.Name="{local:T settings.quotaSaveNotice.name}" Margin="0,0,8,0" />
-                  <TextBlock Text="{local:T settings.quotaWarn.percent}" VerticalAlignment="Center" />
-                </WrapPanel>
-                <!-- Usage report to the agents: AppConfig.AgentUsageReport (#535); it travels on the tab status channel. -->
-                <WrapPanel Orientation="Horizontal" ToolTip.Tip="{local:T settings.usageReport.tip}">
-                  <CheckBox IsChecked="{Binding AgentUsageReport}" Content="{local:T settings.usageReport}" Margin="0,0,8,0" />
-                  <NumericUpDown Value="{Binding AgentUsageReportMinutes}" Minimum="5" Maximum="240" Increment="5" FormatString="0"
-                                 Width="110" IsEnabled="{Binding AgentUsageReport}" VerticalAlignment="Center"
-                                 AutomationProperties.Name="{local:T settings.usageReport.name}" Margin="0,0,8,0" />
-                  <TextBlock Text="{local:T settings.usageReport.minutes}" VerticalAlignment="Center" />
-                </WrapPanel>
-                <!-- Tab status channel: AppConfig.TabStatusChannel (#247). -->
-                <StackPanel Spacing="2">
-                  <CheckBox IsChecked="{Binding TabStatusChannel}" Content="{local:T settings.tabStatusChannel}"
-                            ToolTip.Tip="{local:T settings.tabStatusChannel.tip}" />
-                  <!-- #324: the instruction and tools ride along with every model call; say so where the choice is made. -->
-                  <TextBlock Text="{local:T settings.tabStatusChannel.cost}" Classes="muted caption" TextWrapping="Wrap" Margin="28,0,0,0" />
+
+                <Grid ColumnDefinitions="140,*" RowDefinitions="Auto,Auto" Margin="0,4,0,0">
+                  <TextBlock Grid.Column="0" Classes="label" Text="{local:T afterLaunch.title}" VerticalAlignment="Center" Margin="0,0,14,0" TextWrapping="Wrap" />
+                  <ComboBox Grid.Column="1" ItemsSource="{Binding AfterLaunchChoices}" SelectedItem="{Binding SelectedAfterLaunch}" Width="170"
+                            AutomationProperties.Name="{local:T afterLaunch.title}">
+                    <ComboBox.ItemTemplate>
+                      <DataTemplate x:DataType="local:AfterLaunchChoice">
+                        <TextBlock Text="{Binding Label}" />
+                      </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                  </ComboBox>
+                  <TextBlock Grid.Row="1" Grid.Column="1" Classes="hint" Text="{local:T afterLaunch.hint}" TextWrapping="Wrap" Margin="0,6,0,0" />
+                </Grid>
+
+                <!-- The close button (X, Alt+F4): AppConfig.CloseButton (#657), minimize to the taskbar by default; the tray choice only on Windows. -->
+                <Grid ColumnDefinitions="140,*" RowDefinitions="Auto,Auto" ToolTip.Tip="{local:T settings.closeButton.tip}">
+                  <TextBlock Grid.Column="0" Classes="label" Text="{local:T settings.closeButton}" VerticalAlignment="Center" Margin="0,0,14,0" TextWrapping="Wrap" />
+                  <ComboBox Grid.Column="1" ItemsSource="{Binding CloseButtonChoices}" SelectedItem="{Binding SelectedCloseButton}" Width="230"
+                            AutomationProperties.Name="{local:T settings.closeButton}">
+                    <ComboBox.ItemTemplate>
+                      <DataTemplate x:DataType="local:CloseButtonChoice">
+                        <TextBlock Text="{Binding Label}" />
+                      </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                  </ComboBox>
+                  <TextBlock Grid.Row="1" Grid.Column="1" Classes="hint" Text="{local:T settings.closeButton.hint}" TextWrapping="Wrap" Margin="0,6,0,0" />
+                </Grid>
+
+                <!-- Context handover when a running tab changes agent: AppConfig.ContextHandoff (#375), Ask by default. -->
+                <Grid ColumnDefinitions="140,*" RowDefinitions="Auto,Auto" ToolTip.Tip="{local:T handoff.setting.tip}">
+                  <TextBlock Grid.Column="0" Classes="label" Text="{local:T handoff.setting}" VerticalAlignment="Center" Margin="0,0,14,0" TextWrapping="Wrap" />
+                  <ComboBox Grid.Column="1" ItemsSource="{Binding HandoffChoices}" SelectedItem="{Binding SelectedHandoff}" Width="170"
+                            AutomationProperties.Name="{local:T handoff.setting}">
+                    <ComboBox.ItemTemplate>
+                      <DataTemplate x:DataType="local:HandoffChoice">
+                        <TextBlock Text="{Binding Label}" />
+                      </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                  </ComboBox>
+                  <TextBlock Grid.Row="1" Grid.Column="1" Classes="hint" Text="{local:T handoff.setting.hint}" TextWrapping="Wrap" Margin="0,6,0,0" />
+                </Grid>
+
+                <!-- The boost on a heavy tab: AppConfig.Boost (#525), offered by default; only where BoosterAI can raise priorities. -->
+                <Grid ColumnDefinitions="140,*" RowDefinitions="Auto,Auto" IsVisible="{Binding BoostAvailable}" ToolTip.Tip="{local:T boost.setting.tip}">
+                  <TextBlock Grid.Column="0" Classes="label" Text="{local:T boost.setting}" VerticalAlignment="Center" Margin="0,0,14,0" TextWrapping="Wrap" />
+                  <ComboBox Grid.Column="1" ItemsSource="{Binding BoostChoices}" SelectedItem="{Binding SelectedBoost}" Width="170"
+                            AutomationProperties.Name="{local:T boost.setting}">
+                    <ComboBox.ItemTemplate>
+                      <DataTemplate x:DataType="local:BoostChoice">
+                        <TextBlock Text="{Binding Label}" />
+                      </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                  </ComboBox>
+                  <TextBlock Grid.Row="1" Grid.Column="1" Classes="hint" Text="{local:T boost.setting.hint}" TextWrapping="Wrap" Margin="0,6,0,0" />
+                </Grid>
+                <!-- How long a boost lasts at least: AppConfig.BoostMinutes (#529). Also for boosts started by hand, so it stays with Boost off. -->
+                <!-- Its help text continues the value ("15 minuter. Sedan …"), so it stays beside the box. -->
+                <Grid ColumnDefinitions="140,Auto,*" IsVisible="{Binding BoostAvailable}">
+                  <TextBlock Grid.Column="0" Classes="label" Text="{local:T boost.minutes}" VerticalAlignment="Center" Margin="0,0,14,0" TextWrapping="Wrap" />
+                  <NumericUpDown x:Name="BoostMinutesBox" Grid.Column="1" Value="{Binding BoostMinutes}" Minimum="1" Maximum="240" Increment="5" FormatString="0" Width="120"
+                                 VerticalAlignment="Center" AutomationProperties.Name="{local:T boost.minutes.name}" />
+                  <TextBlock Grid.Column="2" Classes="hint" Text="{local:T boost.minutes.hint}" TextWrapping="Wrap" VerticalAlignment="Center" Margin="10,0,0,0" />
+                </Grid>
+              </StackPanel>
+            </ScrollViewer>
+
+            <!-- Aviseringar och ljud -->
+            <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+              <StackPanel Spacing="14" Margin="0,0,12,12">
+                <StackPanel Spacing="4">
+                  <TextBlock Classes="title" Text="{local:T settings.general.notifications.title}" />
+                  <TextBlock Classes="body-small muted" Text="{local:T settings.general.notifications.intro}" TextWrapping="Wrap" />
+                </StackPanel>
+                <StackPanel Spacing="6">
+                  <CheckBox IsChecked="{Binding Notifications}" Content="{local:T settings.notifications}"
+                            ToolTip.Tip="{local:T settings.notifications.tip}" />
+                  <!-- Approval notifications: AppConfig.ApprovalNotifications (#295), under Notifications and only with it on. -->
+                  <CheckBox IsChecked="{Binding ApprovalNotifications}" Content="{local:T settings.approvalNotifications}" Margin="24,0,0,0"
+                            IsEnabled="{Binding Notifications}" ToolTip.Tip="{local:T settings.approvalNotifications.tip}" />
+                  <!-- Idle notifications: AppConfig.IdleNotifications (#620), under Notifications and only with it on. -->
+                  <CheckBox IsChecked="{Binding IdleNotifications}" Content="{local:T settings.idleNotifications}" Margin="24,0,0,0"
+                            IsEnabled="{Binding Notifications}" ToolTip.Tip="{local:T settings.idleNotifications.tip}" />
+                </StackPanel>
+                <StackPanel Spacing="6">
+                  <CheckBox IsChecked="{Binding SoundEffects}" Content="{local:T settings.soundEffects}"
+                            ToolTip.Tip="{local:T settings.soundEffects.tip}" />
+                  <!-- Question sound and volume (#564): only with Sound effects on; the sample plays when the slider is released. -->
+                  <CheckBox IsChecked="{Binding QuestionSound}" Content="{local:T settings.questionSound}" Margin="24,0,0,0"
+                            IsEnabled="{Binding SoundEffects}" ToolTip.Tip="{local:T settings.questionSound.tip}" />
+                  <WrapPanel Orientation="Horizontal" Margin="24,0,0,0" IsEnabled="{Binding SoundEffects}"
+                             ToolTip.Tip="{local:T settings.soundVolume.tip}">
+                    <TextBlock Text="{local:T settings.soundVolume}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                      <Slider x:Name="SoundVolumeSlider" Value="{Binding SoundVolume}" Minimum="0" Maximum="100" SmallChange="5" LargeChange="10"
+                              TickFrequency="5" IsSnapToTickEnabled="True" Width="200" VerticalAlignment="Center"
+                              AutomationProperties.Name="{local:T settings.soundVolume.name}" />
+                      <TextBlock Text="{Binding SoundVolume, StringFormat={}{0:0} %}" VerticalAlignment="Center" Width="48" />
+                    </StackPanel>
+                  </WrapPanel>
                 </StackPanel>
               </StackPanel>
-            </StackPanel>
+            </ScrollViewer>
 
-            <!-- Experimentella funktioner: AppConfig.AutoModelSwitch (#279), off by default; turning it on asks first (OnAutoModelSwitchClick). -->
-            <StackPanel Spacing="8">
-              <TextBlock Classes="sectionhead" Text="{local:T settings.section.experimental}" />
-              <StackPanel Spacing="6">
-                <CheckBox x:Name="AutoModelSwitchBox" IsChecked="{Binding AutoModelSwitch, Mode=OneWay}" Content="{local:T settings.autoSwitch}"
-                          ToolTip.Tip="{local:T settings.autoSwitch.tip}" Click="OnAutoModelSwitchClick" />
+            <!-- Kvot och agenter: the low-quota warning, the save notice and usage report to running agents, and the status channel. -->
+            <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+              <StackPanel Spacing="14" Margin="0,0,12,12">
+                <StackPanel Spacing="4">
+                  <TextBlock Classes="title" Text="{local:T settings.general.nav.quota}" />
+                  <TextBlock Classes="body-small muted" Text="{local:T settings.general.quota.intro}" TextWrapping="Wrap" />
+                </StackPanel>
+                <StackPanel Spacing="10">
+                  <WrapPanel Orientation="Horizontal" ToolTip.Tip="{local:T settings.quotaWarn.tip}">
+                    <CheckBox IsChecked="{Binding QuotaWarn}" Content="{local:T settings.quotaWarn}" Margin="0,0,8,0" />
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                      <NumericUpDown Value="{Binding QuotaWarnUsedPercent}" Minimum="50" Maximum="99" Increment="1" FormatString="0"
+                                     Width="110" IsEnabled="{Binding QuotaWarn}" VerticalAlignment="Center"
+                                     AutomationProperties.Name="{local:T settings.quotaWarn.name}" />
+                      <TextBlock Text="{local:T settings.quotaWarn.percent}" VerticalAlignment="Center" />
+                    </StackPanel>
+                  </WrapPanel>
+                  <!-- Save notice to running agents: AppConfig.QuotaSaveNotice (#275). -->
+                  <WrapPanel Orientation="Horizontal" ToolTip.Tip="{local:T settings.quotaSaveNotice.tip}">
+                    <CheckBox IsChecked="{Binding QuotaSaveNotice}" Content="{local:T settings.quotaSaveNotice}" Margin="0,0,8,0" />
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                      <NumericUpDown Value="{Binding QuotaSaveNoticeUsedPercent}" Minimum="50" Maximum="99" Increment="1" FormatString="0"
+                                     Width="110" IsEnabled="{Binding QuotaSaveNotice}" VerticalAlignment="Center"
+                                     AutomationProperties.Name="{local:T settings.quotaSaveNotice.name}" />
+                      <TextBlock Text="{local:T settings.quotaWarn.percent}" VerticalAlignment="Center" />
+                    </StackPanel>
+                  </WrapPanel>
+                  <!-- Usage report to the agents: AppConfig.AgentUsageReport (#535); it travels on the tab status channel. -->
+                  <WrapPanel Orientation="Horizontal" ToolTip.Tip="{local:T settings.usageReport.tip}">
+                    <CheckBox IsChecked="{Binding AgentUsageReport}" Content="{local:T settings.usageReport}" Margin="0,0,8,0" />
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                      <NumericUpDown Value="{Binding AgentUsageReportMinutes}" Minimum="5" Maximum="240" Increment="5" FormatString="0"
+                                     Width="110" IsEnabled="{Binding AgentUsageReport}" VerticalAlignment="Center"
+                                     AutomationProperties.Name="{local:T settings.usageReport.name}" />
+                      <TextBlock Text="{local:T settings.usageReport.minutes}" VerticalAlignment="Center" />
+                    </StackPanel>
+                  </WrapPanel>
+                  <!-- Tab status channel: AppConfig.TabStatusChannel (#247). -->
+                  <StackPanel Spacing="2">
+                    <CheckBox IsChecked="{Binding TabStatusChannel}" Content="{local:T settings.tabStatusChannel}"
+                              ToolTip.Tip="{local:T settings.tabStatusChannel.tip}" />
+                    <!-- #324: the instruction and tools ride along with every model call; say so where the choice is made. -->
+                    <TextBlock Text="{local:T settings.tabStatusChannel.cost}" Classes="muted caption" TextWrapping="Wrap" Margin="28,0,0,0" />
+                  </StackPanel>
+                </StackPanel>
               </StackPanel>
-            </StackPanel>
+            </ScrollViewer>
 
             <!-- Uppdateringar -->
-            <StackPanel Spacing="8">
-              <TextBlock Classes="sectionhead" Text="{local:T settings.section.updates}" />
-              <StackPanel Spacing="6">
-                <CheckBox IsChecked="{Binding CheckForUpdates}" Content="{local:T settings.updates}"
-                          ToolTip.Tip="{Binding CheckForUpdatesTip}" />
-                <CheckBox IsChecked="{Binding AutoUpdateClis}" Content="{local:T settings.cliUpdates}"
-                          ToolTip.Tip="{local:T settings.cliUpdates.tip}" />
+            <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+              <StackPanel Spacing="14" Margin="0,0,12,12">
+                <StackPanel Spacing="4">
+                  <TextBlock Classes="title" Text="{local:T settings.section.updates}" />
+                  <TextBlock Classes="body-small muted" Text="{local:T settings.general.updates.intro}" TextWrapping="Wrap" />
+                </StackPanel>
+                <StackPanel Spacing="6">
+                  <CheckBox IsChecked="{Binding CheckForUpdates}" Content="{local:T settings.updates}"
+                            ToolTip.Tip="{Binding CheckForUpdatesTip}" />
+                  <CheckBox IsChecked="{Binding AutoUpdateClis}" Content="{local:T settings.cliUpdates}"
+                            ToolTip.Tip="{local:T settings.cliUpdates.tip}" />
+                </StackPanel>
               </StackPanel>
-            </StackPanel>
+            </ScrollViewer>
 
-            <!-- Valuta -->
-            <StackPanel Spacing="8">
-              <TextBlock Classes="sectionhead" Text="{local:T settings.section.currency}" />
-              <!-- #294/#305: the currency amounts are also shown in (AppConfig.Currency); one global setting, used on every agent's Accounts page. -->
-              <StackPanel Spacing="4">
-                <WrapPanel>
-                  <TextBlock Text="{local:T account.currency}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,12,0" />
-                  <ComboBox ItemsSource="{Binding CurrencyChoices}"
-                            SelectedItem="{Binding SelectedCurrency}" MinWidth="220"
-                            AutomationProperties.Name="{local:T account.currency}">
-                    <ComboBox.ItemTemplate><DataTemplate x:DataType="local:CurrencyChoice"><TextBlock Text="{Binding Label}" /></DataTemplate></ComboBox.ItemTemplate>
-                  </ComboBox>
-                </WrapPanel>
-                <TextBlock Text="{Binding CurrencyRateText}" Classes="muted caption" TextWrapping="Wrap"
-                           IsVisible="{Binding HasCurrencyRateText}" />
-                <TextBlock Text="{local:T account.currency.norate}" Classes="muted caption" TextWrapping="Wrap"
-                           IsVisible="{Binding CurrencyNoRate}" />
-                <TextBlock Text="{local:T account.currency.tip}" Classes="muted caption" TextWrapping="Wrap" />
+            <!-- Valuta: #294/#305: the currency amounts are also shown in (AppConfig.Currency); one global setting, used on every agent's Accounts page. -->
+            <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+              <StackPanel Spacing="14" Margin="0,0,12,12">
+                <StackPanel Spacing="4">
+                  <TextBlock Classes="title" Text="{local:T settings.section.currency}" />
+                  <TextBlock Classes="body-small muted" Text="{local:T settings.general.currency.intro}" TextWrapping="Wrap" />
+                </StackPanel>
+                <StackPanel Spacing="4">
+                  <WrapPanel>
+                    <TextBlock Text="{local:T account.currency}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,12,0" />
+                    <ComboBox ItemsSource="{Binding CurrencyChoices}"
+                              SelectedItem="{Binding SelectedCurrency}" MinWidth="220"
+                              AutomationProperties.Name="{local:T account.currency}">
+                      <ComboBox.ItemTemplate><DataTemplate x:DataType="local:CurrencyChoice"><TextBlock Text="{Binding Label}" /></DataTemplate></ComboBox.ItemTemplate>
+                    </ComboBox>
+                  </WrapPanel>
+                  <TextBlock Text="{Binding CurrencyRateText}" Classes="muted caption" TextWrapping="Wrap"
+                             IsVisible="{Binding HasCurrencyRateText}" />
+                  <TextBlock Text="{local:T account.currency.norate}" Classes="muted caption" TextWrapping="Wrap"
+                             IsVisible="{Binding CurrencyNoRate}" />
+                  <TextBlock Text="{local:T account.currency.tip}" Classes="muted caption" TextWrapping="Wrap" />
+                </StackPanel>
               </StackPanel>
-            </StackPanel>
+            </ScrollViewer>
 
-            <!-- Miljö och terminal (macOS preview, #618): tabs open in Terminal; nothing to choose yet. -->
-            <StackPanel Spacing="8" IsVisible="{Binding IsMacOS}">
-              <TextBlock Classes="sectionhead" Text="{local:T settings.section.environment}" />
-              <TextBlock Classes="muted" Text="{local:T settings.macTerminal}" TextWrapping="Wrap" />
-              <TextBlock Classes="muted" Text="{local:T settings.macVoice}" TextWrapping="Wrap" />
-            </StackPanel>
+            <!-- Experimentella funktioner: AppConfig.AutoModelSwitch (#279), off by default; turning it on asks first (OnAutoModelSwitchClick). -->
+            <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+              <StackPanel Spacing="14" Margin="0,0,12,12">
+                <StackPanel Spacing="4">
+                  <TextBlock Classes="title" Text="{local:T settings.section.experimental}" />
+                  <TextBlock Classes="body-small muted" Text="{local:T settings.general.experimental.intro}" TextWrapping="Wrap" />
+                </StackPanel>
+                <StackPanel Spacing="6">
+                  <CheckBox x:Name="AutoModelSwitchBox" IsChecked="{Binding AutoModelSwitch, Mode=OneWay}" Content="{local:T settings.autoSwitch}"
+                            ToolTip.Tip="{local:T settings.autoSwitch.tip}" Click="OnAutoModelSwitchClick" />
+                </StackPanel>
+              </StackPanel>
+            </ScrollViewer>
 
-            <!-- Miljö och terminal (Linux) -->
-            <StackPanel Spacing="8" IsVisible="{Binding IsLinux}">
-              <TextBlock Classes="sectionhead" Text="{local:T settings.section.environment}" />
-
-              <Grid ColumnDefinitions="140,170,*" Margin="0,4,0,0">
-                <TextBlock Grid.Column="0" Classes="label" Text="{local:T terminal}" VerticalAlignment="Center" Margin="0,0,14,0" />
-                <ComboBox Grid.Column="1" ItemsSource="{Binding LinuxTerminals}" SelectedItem="{Binding LinuxTerminal}" Width="170"
-                          FontFamily="{StaticResource MonoFont}" FontSize="13" />
-              </Grid>
-            </StackPanel>
-
-          </StackPanel>
-        </ScrollViewer>
+            <!-- Miljö och terminal (Linux, and the macOS preview #618 where tabs open in Terminal and nothing is chosen yet). -->
+            <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+              <StackPanel Spacing="14" Margin="0,0,12,12">
+                <StackPanel Spacing="4">
+                  <TextBlock Classes="title" Text="{local:T settings.section.environment}" />
+                  <TextBlock Classes="body-small muted" Text="{local:T settings.general.terminal.intro}" TextWrapping="Wrap" IsVisible="{Binding IsLinux}" />
+                </StackPanel>
+                <Grid ColumnDefinitions="140,*" IsVisible="{Binding IsLinux}">
+                  <TextBlock Grid.Column="0" Classes="label" Text="{local:T terminal}" VerticalAlignment="Center" Margin="0,0,14,0" />
+                  <ComboBox Grid.Column="1" ItemsSource="{Binding LinuxTerminals}" SelectedItem="{Binding LinuxTerminal}" Width="170"
+                            FontFamily="{StaticResource MonoFont}" FontSize="13" AutomationProperties.Name="{local:T terminal}" />
+                </Grid>
+                <StackPanel Spacing="8" IsVisible="{Binding IsMacOS}">
+                  <TextBlock Classes="muted" Text="{local:T settings.macTerminal}" TextWrapping="Wrap" />
+                  <TextBlock Classes="muted" Text="{local:T settings.macVoice}" TextWrapping="Wrap" />
+                </StackPanel>
+              </StackPanel>
+            </ScrollViewer>
+          </Panel>
+        </Grid>
       </TabItem>
 
       <!-- Minne och kontext: a side navigation (same style and column as AI-agenter) over independently scrollable
@@ -942,8 +996,11 @@
                                 </DataTemplate>
                               </ItemsControl.ItemTemplate>
                             </ItemsControl>
-                            <!-- #305: the currency is one global setting (General), only pointed to from here. -->
-                            <TextBlock Text="{local:T account.currency.pointer}" Classes="muted caption" TextWrapping="Wrap" />
+                            <!-- #305: the currency is one global setting (General), only pointed to from here; #731: the pointer opens that page. -->
+                            <Button Classes="link" Click="OnShowCurrency" HorizontalAlignment="Left" Padding="0"
+                                    AutomationProperties.Name="{local:T account.currency.pointer}">
+                              <TextBlock Text="{local:T account.currency.pointer}" Classes="caption" TextWrapping="Wrap" />
+                            </Button>
                             <StackPanel Spacing="6">
                               <TextBlock Text="{local:T account.add.label}" FontWeight="SemiBold" />
                               <StackPanel Orientation="Horizontal" Spacing="8">

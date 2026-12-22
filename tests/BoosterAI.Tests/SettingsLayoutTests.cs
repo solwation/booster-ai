@@ -84,14 +84,14 @@ public class SettingsLayoutTests : IDisposable
             }
             return found;
         });
-        Assert.Equal(["Projekt", "Allmänt", "RAM i WSL", "Utseende", "Dina AI-agenter"], titles.Select(t => t.Text));
+        Assert.Equal(["Projekt", "Beteende", "RAM i WSL", "Utseende", "Dina AI-agenter"], titles.Select(t => t.Text));
         Assert.All(titles, t => Assert.Equal(titles[0].Y, t.Y, 0.5));
     }
 
     [Fact]
     public void MemoryAndAgentsShareOneSideNavigationAndTheirContentStartsAtTheSameX()
     {
-        var (memory, agents) = WithWindow(Build(), w =>
+        var (memory, agents, general) = WithWindow(Build(), w =>
         {
             (double ColumnX, double ColumnWidth, double ItemHeight, double TitleX, FontWeight Chosen, FontWeight Other) Measure(int tab)
             {
@@ -105,7 +105,7 @@ public class SettingsLayoutTests : IDisposable
                 return (At(nav, w).X, nav.ColumnDefinitions[0].ActualWidth, items[0].Bounds.Height, At(Title(w), w).X,
                     chosen.FontWeight, items.First(i => i != chosen).FontWeight);
             }
-            return (Measure(2), Measure(4));
+            return (Measure(2), Measure(4), Measure(1));
         });
         Assert.Equal(168, memory.ColumnWidth, 0.5);
         Assert.Equal(memory.ColumnWidth, agents.ColumnWidth, 0.5);
@@ -115,6 +115,12 @@ public class SettingsLayoutTests : IDisposable
         Assert.Equal(FontWeight.SemiBold, agents.Chosen);
         Assert.Equal(FontWeight.Medium, memory.Other);
         Assert.Equal(FontWeight.Medium, agents.Other);
+        // #731: Allmänt uses the same side navigation, column and content x.
+        Assert.Equal(memory.ColumnWidth, general.ColumnWidth, 0.5);
+        Assert.Equal(memory.ColumnX, general.ColumnX, 0.5);
+        Assert.Equal(memory.TitleX, general.TitleX, 0.5);
+        Assert.Equal(FontWeight.SemiBold, general.Chosen);
+        Assert.Equal(FontWeight.Medium, general.Other);
     }
 
     [Fact]
@@ -122,7 +128,7 @@ public class SettingsLayoutTests : IDisposable
     {
         WithWindow(Build(), w =>
         {
-            foreach (var tab in new[] { 2, 4 })
+            foreach (var tab in new[] { 1, 2, 4 })
             {
                 w.SelectedTabIndex = tab;
                 Settle(w);
