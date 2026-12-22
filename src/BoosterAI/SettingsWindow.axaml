@@ -94,8 +94,8 @@
 
       <!-- Allmänt (#731): a side navigation (same style and column as Minne och kontext and AI-agenter) over independently
            scrollable pages grouped by purpose; only the chosen page is visible (GeneralPages, see SelectedGeneralSectionIndex).
-           Every page stays mounted, so edits survive switching pages and tabs and are saved on close as before. The Terminal
-           page is last and removed on Windows, where WSL lives under Minne och kontext → WSL och miljö. -->
+           Every page stays mounted, so edits survive switching pages and tabs and are saved on close as before. The last page
+           is Issueflow on Windows and Terminal on other platforms. -->
       <TabItem x:Name="GeneralTab" Header="{local:T settings.tab.general}">
         <Grid ColumnDefinitions="168,*">
           <ListBox x:Name="GeneralSections" Classes="sidenav" SelectionMode="AlwaysSelected" SelectedIndex="0"
@@ -107,6 +107,7 @@
             <ListBoxItem Content="{local:T settings.general.nav.currency}" />
             <ListBoxItem Content="{local:T settings.general.nav.experimental}" />
             <ListBoxItem Content="{local:T settings.general.nav.terminal}" />
+            <ListBoxItem Content="Issueflow" />
           </ListBox>
           <Panel x:Name="GeneralPages" Grid.Column="1" Margin="24,0,0,0">
             <!-- Beteende: Efter Starta, Stäng-knappen, Överlämning vid byte and the boost; each help text sits under its choice. -->
@@ -337,6 +338,33 @@
                 <StackPanel Spacing="8" IsVisible="{Binding IsMacOS}">
                   <TextBlock Classes="muted" Text="{local:T settings.macTerminal}" TextWrapping="Wrap" />
                   <TextBlock Classes="muted" Text="{local:T settings.macVoice}" TextWrapping="Wrap" />
+                </StackPanel>
+              </StackPanel>
+            </ScrollViewer>
+
+            <!-- Issueflow (#744). An unbound password field keeps the PAT out of settings, exports and undo history. -->
+            <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+              <StackPanel Spacing="16" Margin="0,0,12,12">
+                <StackPanel Spacing="4">
+                  <TextBlock Classes="title" Text="Issueflow" />
+                  <TextBlock Classes="body-small muted" Text="{local:T issueflow.settings.intro}" TextWrapping="Wrap" />
+                </StackPanel>
+                <StackPanel Spacing="6">
+                  <TextBlock FontWeight="SemiBold" Text="{local:T issueflow.settings.pat}" TextWrapping="Wrap" />
+                  <TextBox x:Name="IssueflowToken" PasswordChar="●" IsUndoEnabled="False"
+                           AutomationProperties.Name="{local:T issueflow.settings.pat}" />
+                  <TextBlock Classes="body-small muted" Text="{local:T issueflow.settings.permissions}" TextWrapping="Wrap" />
+                  <Button Classes="link" HorizontalAlignment="Left" Click="OnCreateIssueflowToken" Content="{local:T issueflow.settings.create}" />
+                </StackPanel>
+                <StackPanel Spacing="8">
+                  <TextBlock Classes="body-small muted" Text="{local:T issueflow.settings.storage}" TextWrapping="Wrap" />
+                  <WrapPanel>
+                    <Button x:Name="IssueflowSave" Classes="primary" Click="OnSaveIssueflowToken" Margin="0,0,8,4"
+                            Content="{local:T issueflow.settings.save}" />
+                    <Button x:Name="IssueflowRemove" Classes="secondary" Click="OnRemoveIssueflowToken" Margin="0,0,0,4"
+                            Content="{local:T issueflow.settings.remove}" />
+                  </WrapPanel>
+                  <TextBlock x:Name="IssueflowState" Classes="body-small" TextWrapping="Wrap" />
                 </StackPanel>
               </StackPanel>
             </ScrollViewer>

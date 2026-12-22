@@ -21,7 +21,10 @@ public partial class SettingsWindow : ZoomableWindow
     // Required by the XAML previewer.
     public SettingsWindow() : this(new MainViewModel(new AppConfig())) { }
 
-    public SettingsWindow(MainViewModel vm)
+    public SettingsWindow(MainViewModel vm) : this(vm, OperatingSystem.IsWindows() || Screenshot.Active &&
+        Environment.GetCommandLineArgs().Contains("issueflow", StringComparer.OrdinalIgnoreCase) ? IssueflowCredentials.Current : null) { }
+
+    internal SettingsWindow(MainViewModel vm, IssueflowCredentials? issueflow)
     {
         _vm = vm;
         DataContext = vm;
@@ -47,7 +50,7 @@ public partial class SettingsWindow : ZoomableWindow
         };
         OptimizationSections.SelectionChanged += (_, _) => ShowOptimizationPage();
         ShowOptimizationPage();
-        ConfigureGeneral();
+        ConfigureGeneral(issueflow);
         ConfigureHardwareAdvice();
         ConfigureVoiceSettings();
         ConfigureSystemVoices();

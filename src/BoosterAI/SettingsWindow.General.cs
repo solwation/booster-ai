@@ -11,7 +11,7 @@ public partial class SettingsWindow
 {
     internal const int GeneralTabIndex = 1;
 
-    // The General pages in side-navigation order; Terminal is last so removing it (Windows) moves no other page.
+    // The General pages in side-navigation order; the last slot shows either Terminal or Issueflow.
     internal const int GeneralBehavior = 0;
     internal const int GeneralNotifications = 1;
     internal const int GeneralQuota = 2;
@@ -29,7 +29,7 @@ public partial class SettingsWindow
         ["updates", "uppdateringar"],
         ["currency", "valuta"],
         ["experimental", "experimentellt"],
-        ["terminal", "environment", "miljo"],
+        ["terminal", "environment", "miljo", "issueflow"],
     ];
 
     /// <summary>The page index for a <c>--section</c> id, or null for an unknown one.</summary>
@@ -42,15 +42,14 @@ public partial class SettingsWindow
 
     /// <summary>Terminal and environment choices exist on Linux (the terminal) and in the macOS preview (its notes); on Windows
     /// the runtime is WSL, under Minne och kontext → WSL och miljö.</summary>
-    internal bool HasGeneralTerminalPage => GeneralSections.ItemCount > GeneralTerminal;
+    internal bool HasGeneralTerminalPage => _issueflow is null;
 
-    private void ConfigureGeneral()
+    private void ConfigureGeneral(IssueflowCredentials? issueflow)
     {
-        if (!OperatingSystem.IsLinux() && !OperatingSystem.IsMacOS())
-        {
-            GeneralSections.Items.RemoveAt(GeneralTerminal);
-            GeneralPages.Children.RemoveAt(GeneralTerminal);
-        }
+        var remove = issueflow is null ? GeneralTerminal + 1 : GeneralTerminal;
+        GeneralSections.Items.RemoveAt(remove);
+        GeneralPages.Children.RemoveAt(remove);
+        if (issueflow is not null) ConfigureIssueflow(issueflow);
         GeneralSections.SelectionChanged += (_, _) => ShowGeneralPage();
         ShowGeneralPage();
     }
