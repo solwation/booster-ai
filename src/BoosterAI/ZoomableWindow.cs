@@ -379,12 +379,12 @@ public class ZoomableWindow : Window
 
     internal bool ZoomBadgeTimerRunning => _hideZoom.IsEnabled;
 
-    internal void ShowZoomBadge()
+    internal void ShowZoomBadge(bool forScreenshot = false)
     {
         _zoomText.Text = Loc.Format("zoom.percent", (int)Math.Round(ZoomScale * 100));
         _zoomBadge.IsVisible = true;
         _hideZoom.Stop();
-        if (!Screenshot.Active) _hideZoom.Start();
+        if (!forScreenshot) _hideZoom.Start();
     }
 
     internal void HideZoomBadge()

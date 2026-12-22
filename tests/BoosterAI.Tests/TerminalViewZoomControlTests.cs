@@ -128,6 +128,9 @@ public sealed class TerminalViewZoomControlTests : IDisposable
         window.Show();
         try
         {
+            window.ShowZoomBadge(forScreenshot: true);
+            Assert.False(window.ZoomBadgeTimerRunning);
+            // Real input always replaces the still preview with a timed indicator.
             window.KeyPress(Key.Add, RawInputModifiers.Control, PhysicalKey.NumPadAdd, null);
             var badge = window.GetVisualDescendants().OfType<Border>().Single(x => x.Name == "ZoomBadge");
             Assert.True(badge.IsVisible);

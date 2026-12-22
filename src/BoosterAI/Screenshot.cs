@@ -507,7 +507,7 @@ internal static class Screenshot
         if (o.Width is { } shotWidth) window.Width = Math.Max(window.MinWidth, shotWidth);
         if (o.Height is { } shotHeight) window.Height = Math.Max(window.MinHeight, shotHeight);
         window.Show();
-        if (window is ZoomableWindow zoomed && Environment.GetCommandLineArgs().Contains("--fake-zoom")) zoomed.ShowZoomBadge();
+        if (window is ZoomableWindow zoomed && Environment.GetCommandLineArgs().Contains("--fake-zoom")) zoomed.ShowZoomBadge(forScreenshot: true);
         // The orchestra check runs in the background; give it a moment so the toggles show their real state.
         for (var i = 0; i < 40 && vm.Tabs.Any(t => t.HasOrkester is null && t.Directory.Trim() != ""); i++)
         {
