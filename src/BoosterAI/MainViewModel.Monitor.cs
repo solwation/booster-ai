@@ -47,7 +47,7 @@ public sealed partial class MainViewModel
     /// (a subtab as Project › Subtab) and the whole reason. Empty without flags or while monitoring is off.
     /// </summary>
     public IReadOnlyList<MonitorFlagRow> MonitorFlagRows => !HasMonitorSummary ? []
-        : Tabs.Where(ListsMonitorFlag).Select(t => new MonitorFlagRow(t, t.MonitorFlag!)).ToList();
+        : Tabs.Where(ListsMonitorFlag).SelectMany(t => t.MonitorFlags.Select(f => new MonitorFlagRow(t, f))).ToList();
     public bool HasMonitorFlagRows => HasMonitorSummary && Tabs.Any(ListsMonitorFlag);
     /// <summary>A closing tab has no row (#679): a click would go to a tab on its way out.</summary>
     private static bool ListsMonitorFlag(TabViewModel t) => t.MonitorFlag is not null && !t.IsClosing;
@@ -277,7 +277,7 @@ public sealed partial class MainViewModel
         _monitorError = null;
         _monitorSampleCountdown = false;
         _toastShown = _toastPinned = _toastHovered = false;
-        foreach (var tab in Tabs) { tab.SetMonitorFlag(null); tab.ForgetMonitorAnswer(); }
+        foreach (var tab in Tabs) tab.SetMonitorFlag(null);
     }
 
     private void RaiseMonitor()
@@ -294,42 +294,13 @@ public sealed partial class MainViewModel
         if (_cfg.AssistantMonitor) _monitorSchedule.Request();
     }
 
-    /// <summary>
-    /// A tab flagged as needing your answer got one (#707): Enter in the embedded terminal, a dictated prompt sent to it, or its agent
-    /// starting to work again (which covers answers typed in Windows Terminal). The question flag goes at once, from the tab, its tooltip
-    /// and the notice's list, and a new run is requested; <see cref="MonitorSchedule.MinGap"/> still applies, so one within the gap starts
-    /// when it ends. The tab remembers the answered question, so the next run flagging it again brings the marker back without a second
-    /// notification. A problem flag is left to the next run.
-    /// </summary>
-    internal void MonitorQuestionAnswered(TabViewModel row)
+    internal void RetireMonitorQuestion(TabViewModel row)
     {
-        if (row.MonitorFlag is not { Kind: MonitorFlagKind.Question } || !Tabs.Contains(row)) return;
-        // A run under way read the screen before the answer: its question flag for this tab is stale (MonitorFlagAfterAnswer).
-        row.RememberMonitorAnswer(_monitorSchedule.Running ? _monitorSchedule.LastStart : null);
-        row.SetMonitorFlag(null);
+        if (row.MonitorFlag?.Kind != MonitorFlagKind.Question) return;
+        row.SetMonitorFlag(row.MonitorFlags.FirstOrDefault(f => f.Kind == MonitorFlagKind.Problem));
+        if (!SpeechPreviewing && _speechCancel is not null) StopSpeech();
         MonitorEvent();
     }
-
-    /// <summary>
-    /// A run's flag for a tab, after any answer to its question (#707): a question flag from the run that was under way when the answer
-    /// came is dropped (it describes the screen before the answer), and an answered question counts as still flagged when deciding whether
-    /// the flag is new. Notify: a new or changed flag (#666/#679).
-    /// </summary>
-    internal (MonitorFlag? Flag, bool Notify) MonitorFlagAfterAnswer(TabViewModel row, MonitorFlag? flag)
-    {
-        if (flag is { Kind: MonitorFlagKind.Question } && AnsweredDuringThisRun(row)) flag = null;
-        var before = row.MonitorFlag?.Kind ?? (row.MonitorQuestionAnswered ? MonitorFlagKind.Question : null);
-        return (flag, flag is not null && before != flag.Kind);
-    }
-
-    /// <summary>After a run's answer: an answer it already saw is forgotten; one given while it ran waits for the next run.</summary>
-    private void ForgetMonitorAnswers()
-    {
-        foreach (var tab in Tabs) if (!AnsweredDuringThisRun(tab)) tab.ForgetMonitorAnswer();
-    }
-
-    private bool AnsweredDuringThisRun(TabViewModel row) =>
-        row.MonitorQuestionAnswered && row.MonitorAnsweredDuringRun is { } run && run == _monitorSchedule.LastStart;
 
     /// <summary>The tabs monitoring describes: AI tabs whose CLI runs, or ended with an error, and are not closing.</summary>
     internal IReadOnlyList<TabViewModel> MonitoredTabs() =>
@@ -404,7 +375,7 @@ public sealed partial class MainViewModel
     private void StartMonitorRun(IReadOnlyList<TabViewModel> tabs, DateTimeOffset now)
     {
         var channelOn = _cfg.TabStatusChannel;
-        var previousSummary = _monitorSummary;
+        var previousSummary = _previousMonitorStates.Count == 0 ? null : _monitorSummary;
         var snapshot = tabs.Select((row, i) =>
         {
             var key = (Session: row.Session!, Id: row.TrackId!, Start: row.CliStartAt);
@@ -414,8 +385,8 @@ public sealed partial class MainViewModel
             var approval = row.AwaitingApproval && row.ApprovalMessage is { Length: > 0 } m ? ": " + m : "";
             var tab = new MonitorTab(i + 1, row.Parent is { } parent ? $"{parent.Name.Trim()} › {row.Name.Trim()}" : row.Name.Trim(),
                 row.Directory, row.LaunchedAs?.Llm ?? row.Llm, row.LaunchedAs?.Model ?? row.Model, state + approval,
-                channelOn ? row.Channel : TabChannelState.Empty, _previousMonitorStates.GetValueOrDefault(key));
-            return (Row: row, Key: key, Running: row.IsRunning, State: state, Tab: tab);
+                channelOn ? row.MonitorChannel() : TabChannelState.Empty, _previousMonitorStates.GetValueOrDefault(key));
+            return (Row: row, Key: key, Running: row.IsRunning, State: state, Tab: tab, Prompt: row.CurrentMonitorPrompt());
         }).ToList();
         var speechLanguage = ReadsAloud && SpeechVolume > 0 ? SpeechLanguage.Id : null;
         // Auto speaks the on-screen text with the voice of its own language, so it never asks for a translation (#704).
@@ -437,7 +408,7 @@ public sealed partial class MainViewModel
             {
                 // Built before the first await, on the UI thread: a removed saved account fails here, before any tab is read (#673).
                 var request = AssistantRequestFor(instruction, "-");
-                var (input, names) = await Task.Run(() =>
+                var (input, names, reasons) = await Task.Run(() =>
                 {
                     var secrets = VoiceContext.KnownSecrets();
                     var labels = snapshot.Take(MonitorContext.MaxTabs).Select(s => VoiceContext.CleanLabel(s.Tab.Name, secrets)).ToList();
@@ -449,13 +420,31 @@ public sealed partial class MainViewModel
                         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { lines = []; }
                         return (s.Tab, lines);
                     }).ToList(), secrets, previousSummary: previousSummary);
-                    return (context, labels);
+                    var questions = snapshot.Take(labels.Count).Select(s => s.Prompt is { } prompt
+                        ? VoiceContext.CleanLabel(prompt.Text, secrets) : null).ToList();
+                    return (context, labels, questions);
                 }, cancel.Token);
                 var text = await assistant.AskAsync(request with { Input = input }, cancel.Token);
                 cancel.Token.ThrowIfCancellationRequested();
                 // Only the tabs the context described can be flagged: it holds at most MaxTabs of them (#675).
-                answer = MonitorAnswer.Parse(text, names.Count)?.WithProjectNames(names);
+                answer = MonitorAnswer.Parse(text, names.Count)?.WithProjectNames(names).ProgressOnly();
                 if (answer is null) error = "answer";
+                else
+                {
+                    var flags = answer.Flags.ToList();
+                    // The run can take minutes. A different question on the same tab is a new event, never
+                    // evidence for this answer. Never use model prose for the question or its translation.
+                    for (int i = 0; i < reasons.Count; i++)
+                    {
+                        var entry = snapshot[i];
+                        if (entry.Prompt is not { } prompt || prompt != entry.Row.CurrentMonitorPrompt()) continue;
+                        var reason = reasons[i]!;
+                        if (reason.Length > MonitorAnswer.ReasonLimit) reason = reason[..(MonitorAnswer.ReasonLimit - 1)] + "…";
+                        var spoken = translate ? string.Format(Loc.Table(speechLanguage!)["monitor.notify.question"], names[i]) : null;
+                        flags.Add(new MonitorFlag(i + 1, MonitorFlagKind.Question, reason, spoken, prompt.Key));
+                    }
+                    answer = answer with { Flags = flags };
+                }
             }
             catch (AssistantException e) { error = AssistantService.Codes.Contains(e.Code) ? e.Code : "failed"; }
             catch (OperationCanceledException) when (cancel.IsCancellationRequested) { return; }
@@ -470,9 +459,12 @@ public sealed partial class MainViewModel
             _monitorError = error;
             if (answer is not null)
             {
-                _previousMonitorStates.Clear();
-                foreach (var s in snapshot.Take(MonitorContext.MaxTabs))
-                    _previousMonitorStates[s.Key] = s.State;
+                if (answer.Summary.Length > 0)
+                {
+                    _previousMonitorStates.Clear();
+                    foreach (var s in snapshot.Take(MonitorContext.MaxTabs))
+                        _previousMonitorStates[s.Key] = s.State;
+                }
                 // A tab whose session, track or CLI changed during the run (restarted, ended, closing) is not the one described (#675):
                 // it gets no flag or notification, and a flag left from an earlier run goes.
                 var monitored = MonitoredTabs();
@@ -505,33 +497,46 @@ public sealed partial class MainViewModel
     {
         // A language switch during the request invalidates its audio. Reopening the notice never replays it.
         bool translate = speechLanguage != AppConfig.AutoSpeechLanguage && speechLanguage != Loc.Language;
-        List<string?>? messages = ReadsAloud && speechLanguage == SpeechLanguage.Id
-            ? [translate ? answer.SpokenSummary : answer.Summary] : null;
-        _questionCollapsed = false;
-        _monitorSummary = answer.Summary;
-        _monitorSummaryAt = Clock();
-        if (!_toastPinned && _cfg.AssistantMonitorLine)
+        List<string?>? messages = ReadsAloud && speechLanguage == SpeechLanguage.Id ? [] : null;
+        if (answer.Summary.Length > 0)
         {
-            _toastShown = true;
-            var duration = MonitorToastDuration(answer.Summary);
-            _toastUntil = _monitorSummaryAt.Value + duration;
-            _toastLeft = duration;
+            messages?.Add(translate ? answer.SpokenSummary : answer.Summary);
+            _monitorSummary = answer.Summary;
+            _monitorSummaryAt = Clock();
+            if (!_toastPinned && _cfg.AssistantMonitorLine)
+            {
+                _toastShown = true;
+                var duration = MonitorToastDuration(answer.Summary);
+                _toastUntil = _monitorSummaryAt.Value + duration;
+                _toastLeft = duration;
+            }
         }
+        else if (_monitorSummary is null && answer.Flags.Count > 0)
+        {
+            _monitorSummary = Loc.Get("monitor.summary.unavailable");
+            _monitorSummaryAt = Clock();
+        }
+        _questionCollapsed = false;
         foreach (var tab in Tabs.Where(t => !rows.Contains(t))) tab.SetMonitorFlag(null);
         for (var i = 0; i < rows.Count; i++)
         {
             var row = rows[i];
             if (row is null || !Tabs.Contains(row)) continue;
-            var flag = answer.Flags.FirstOrDefault(f => f.Tab == i + 1);
-            (flag, var notify) = MonitorFlagAfterAnswer(row, flag);
-            row.SetMonitorFlag(flag);
-            if (!notify || flag is null) continue;
-            messages?.Add(translate ? flag.SpokenReason : flag.Reason);
-            if (_cfg.Notifications && AllowInfoNotification())
-                ShowNotification(MonitorNotificationTitle(row, flag), MonitorNotificationBody(flag), false);
+            // Show both rows, with the live question on the tab badge until it is answered.
+            var flags = answer.Flags.Where(f => f.Tab == i + 1).OrderByDescending(f => f.Kind == MonitorFlagKind.Question).ToList();
+            var previous = row.MonitorFlags;
+            row.SetMonitorFlags(flags);
+            foreach (var flag in flags)
+            {
+                if (previous.Any(f => f.Kind == flag.Kind && f.Prompt == flag.Prompt)) continue;
+                messages?.Add(translate ? flag.SpokenReason : flag.Reason);
+                if (_cfg.Notifications && AllowInfoNotification())
+                    ShowNotification(MonitorNotificationTitle(row, flag), MonitorNotificationBody(flag), false);
+            }
         }
-        ForgetMonitorAnswers();
-        if (messages is not null) ReadMessages(messages, speechLanguage!, notice: true);
+        // Empty means a rejected translation. Null still reports a missing translation.
+        messages?.RemoveAll(m => m == "");
+        if (messages is { Count: > 0 }) ReadMessages(messages, speechLanguage!, notice: true);
     }
 
     /// <summary>A flag's desktop notification (#666): the tab and what it needs in the title, kept short so the name shows whole.</summary>
@@ -601,45 +606,75 @@ public sealed record MonitorIntervalChoice(int Minutes, string Name)
 
 public sealed partial class TabViewModel
 {
-    private MonitorFlag? _monitorFlag;
+    internal IReadOnlyList<MonitorFlag> MonitorFlags { get; private set; } = [];
 
     /// <summary>What AI monitoring flagged on this tab in its latest run (#666); null: nothing.</summary>
-    internal MonitorFlag? MonitorFlag => _monitorFlag;
-    public bool HasMonitorFlag => _monitorFlag is not null;
-    public string MonitorFlagTip => _monitorFlag is { } f
+    internal MonitorFlag? MonitorFlag => MonitorFlags.FirstOrDefault();
+    public bool HasMonitorFlag => MonitorFlag is not null;
+    public string MonitorFlagTip => MonitorFlag is { } f
         ? Loc.Format(f.Kind == MonitorFlagKind.Question ? "monitor.flag.question" : "monitor.flag.problem", f.Reason) + "\n" + Loc.Get(CanShowTerminal ? "monitor.flag.go" : "monitor.flag.peek")
         : "";
-    public string MonitorFlagName => _monitorFlag is { } f ? Loc.Format("monitor.flag.name", Name.Trim(), f.Reason) : "";
+    public string MonitorFlagName => MonitorFlag is { } f ? Loc.Format("monitor.flag.name", Name.Trim(), f.Reason) : "";
     /// <summary>The same badge in the terminal view's pane header (#679), where the tab already shows: a click shows the AI summary.</summary>
-    public string MonitorFlagPaneTip => _monitorFlag is { } f
+    public string MonitorFlagPaneTip => MonitorFlag is { } f
         ? Loc.Format(f.Kind == MonitorFlagKind.Question ? "monitor.flag.question" : "monitor.flag.problem", f.Reason) + "\n" + Loc.Get("monitor.flag.show")
         : "";
 
-    internal void SetMonitorFlag(MonitorFlag? flag)
+    internal void SetMonitorFlag(MonitorFlag? flag) => SetMonitorFlags(flag is null ? [] : [flag]);
+
+    internal void SetMonitorFlags(IReadOnlyList<MonitorFlag> flags)
     {
-        if (Equals(_monitorFlag, flag)) return;
-        _monitorFlag = flag;
+        if (MonitorFlags.SequenceEqual(flags)) return;
+        MonitorFlags = flags;
         Raise(nameof(HasMonitorFlag)); Raise(nameof(MonitorFlagTip)); Raise(nameof(MonitorFlagName)); Raise(nameof(MonitorFlagPaneTip));
         _owner.MonitorFlagsChanged();
     }
 
-    /// <summary>The question this tab was flagged with got an answer since the last run saw it (#707).</summary>
-    internal bool MonitorQuestionAnswered { get; private set; }
-    /// <summary>When the run under way at the answer started; null: none was.</summary>
-    internal DateTimeOffset? MonitorAnsweredDuringRun { get; private set; }
+    private readonly HashSet<MonitorPrompt> _answeredPrompts = [];
 
-    internal void RememberMonitorAnswer(DateTimeOffset? runningSince)
+    // A replacement session may reuse a track id. Its first poll can arrive after the next run starts.
+    internal void RetireMonitorSource()
     {
-        MonitorQuestionAnswered = true;
-        MonitorAnsweredDuringRun = runningSince;
+        foreach (var question in OwnQuestions)
+            _answeredPrompts.Add(new(question.Question.Id, question.Question.At));
+        if (ApprovalAt is { } at) _answeredPrompts.Add(new(null, at));
+        _owner.RetireMonitorQuestion(this);
     }
 
-    internal void ForgetMonitorAnswer()
+    // Channel.Open is the raw poll. OwnQuestions has removed dismissed and retired questions (#328).
+    internal TabChannelState MonitorChannel() => Channel with
     {
-        MonitorQuestionAnswered = false;
-        MonitorAnsweredDuringRun = null;
+        Status = AgentStatusStale ? null : Channel.Status,
+        Open = [.. OwnQuestions.Where(q => q.CanAnswer && IsCurrentPrompt(q.Question)).Select(q => q.Question)]
+    };
+
+    private bool IsCurrentPrompt(TabQuestion q) => (CliStartAt is null || q.At >= CliStartAt)
+        && !_answeredPrompts.Contains(new(q.Id, q.At));
+
+    internal (MonitorPrompt Key, string Text)? CurrentMonitorPrompt()
+    {
+        if (!IsRunning || IsClosing || Restarting) return null;
+        if (OwnQuestions.LastOrDefault(q => q.CanAnswer && IsCurrentPrompt(q.Question))?.Question is { } open)
+            return (new(open.Id, open.At), open.Text);
+        if (AwaitingApproval && ApprovalAt is { } at && (CliStartAt is null || at >= CliStartAt)
+            && !_answeredPrompts.Contains(new(null, at))) return (new(null, at), ApprovalDetail);
+        return null;
     }
 
-    /// <summary>The user answered this tab, or its agent started working again (#707): a question flag goes.</summary>
-    internal void AnsweredByUser() => _owner.MonitorQuestionAnswered(this);
+    internal void CheckMonitorPrompt()
+    {
+        // Keep only prompt identities that the source can still report until its next poll.
+        if (_answeredPrompts.Count > 0)
+            _answeredPrompts.RemoveWhere(p => p.Id is null ? ApprovalAt != p.At : !Channel.Open.Any(q => q.Id == p.Id && q.At == p.At));
+        if (MonitorFlag?.Prompt is { } previous && previous != CurrentMonitorPrompt()?.Key)
+            _owner.RetireMonitorQuestion(this);
+    }
+
+    // Enter, a dictated answer or work resuming may arrive before the first summary does.
+    internal void AnsweredByUser()
+    {
+        if (!_owner.AssistantMonitor || CurrentMonitorPrompt() is not { } prompt) return;
+        _answeredPrompts.Add(prompt.Key);
+        _owner.RetireMonitorQuestion(this);
+    }
 }

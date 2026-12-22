@@ -2117,6 +2117,7 @@
   "monitor.error.timeout": "Agenten svarade inte i tid.",
   "monitor.error.failed": "Agenten kunde inte sammanfatta flikarna.",
   "monitor.error.answer": "Agentens svar kunde inte tolkas och ignorerades.",
+  "monitor.summary.unavailable": "Ingen ny lägesrapport.",
   "monitor.toast.label": "AI-sammanfattning",
   "monitor.toast.at": "kl. {0}",
   "monitor.toast.name": "AI-sammanfattning kl. {1}: {0}",

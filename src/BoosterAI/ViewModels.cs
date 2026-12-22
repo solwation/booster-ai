@@ -141,6 +141,8 @@ public sealed partial class TabViewModel : Observable
             if (e.PropertyName is nameof(StatusText)) { Raise(nameof(StatusDisplay)); Raise(nameof(HasStatusText)); Raise(nameof(ShowPeekLoad)); RaiseStatusIndicator(); }
             if (e.PropertyName is nameof(StatusText) or nameof(StatusTip)) { Raise(nameof(PeekDetail)); Raise(nameof(HasPeekDetail)); Raise(nameof(PeekExplanation)); Raise(nameof(HasPeekExplanation)); Raise(nameof(ShowPeekLoad)); }
             if (e.PropertyName is nameof(PeekLoad) or nameof(HasPeekLoad) or nameof(Restarting) or nameof(AwaitingApproval)) Raise(nameof(ShowPeekLoad));
+            if (e.PropertyName is nameof(HasTerminalQuestions) or nameof(AwaitingApproval) or nameof(Restarting) or nameof(IsRunning))
+                CheckMonitorPrompt();
             // The active tab and typing only show while the CLI runs (#302); StatusText follows the state and closing.
             if (e.PropertyName is nameof(StatusText) or nameof(Directory)) RaiseFocus();
         };
@@ -652,7 +654,16 @@ public sealed partial class TabViewModel : Observable
     }
     private TabConfig? _launchedAs;
     /// <summary>The session the tab's log is in; an earlier BoosterAI run's for a tab found running at start.</summary>
-    internal TabSession? Session { get; set; }
+    internal TabSession? Session
+    {
+        get;
+        set
+        {
+            if (ReferenceEquals(field, value)) return;
+            field = value;
+            RetireMonitorSource();
+        }
+    }
     private TabTrack? _track;
     internal TabTrack? Track
     {
@@ -660,6 +671,7 @@ public sealed partial class TabViewModel : Observable
         set
         {
             if (!Set(ref _track, value)) return;
+            RetireMonitorSource();
             TitleWritten = null;
             WindowClosed = false;
             _restartQueued = false;
@@ -960,6 +972,7 @@ public sealed partial class TabViewModel : Observable
         var wasUpdating = UpdatingAt(now);
         var wasQueued = _restartQueued;
         _inputLog = log;
+        CheckMonitorPrompt();
         if (log?.UpdatingSince != _updateSeenFor)
         {
             _updateSeenFor = log?.UpdatingSince;
@@ -1058,8 +1071,9 @@ public sealed partial class TabViewModel : Observable
     {
         var closing = IsClosing;
         _closeProgress = text;
+        CheckMonitorPrompt();
         RaiseRestart();
-        if (closing != IsClosing && _monitorFlag is not null) _owner.MonitorFlagsChanged();
+        if (closing != IsClosing && MonitorFlag is not null) _owner.MonitorFlagsChanged();
         Raise(nameof(StatusText));
         Raise(nameof(StatusTip));
     }
