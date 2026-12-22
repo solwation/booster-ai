@@ -1,12 +1,19 @@
 name: Windows tests
 
 # The test suite on Windows (#377): local Windows runs can be blocked by Smart App Control, and the release
-# build tests on Linux only. Run on main, manually or from release.yml.
+# build tests on Linux only. Run on main (except release presentation files), manually or from release.yml.
 # The runner has no WSL distro: tests that need a Linux shell or file system are reported as skipped
 # (LinuxFact/LinuxTheory in tests/BoosterAI.Tests/LinuxOnly.cs) and run in the Linux test run instead.
 on:
   push:
     branches: [main]
+    # The tag runs both suites for a release announcement. Mixed pushes still run here.
+    paths-ignore:
+      - '.github/release-summary.txt'
+      - 'docs/releases.json'
+      - 'docs/releases/**'
+      - 'docs/index.html'
+      - 'README.md'
   workflow_dispatch:
   workflow_call:
 

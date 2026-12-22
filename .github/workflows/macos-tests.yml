@@ -2,7 +2,7 @@ name: macOS tests
 
 # The test suite on macOS (#618), and a smoke test of the osx-arm64 build that the release cross-publishes from Linux:
 # its ad-hoc signature, --dry-run (tabs open in Terminal) and a headless screenshot of the main and settings windows.
-# Run on main, manually or from release.yml.
+# Run on main (except release presentation files), manually or from release.yml.
 # Tests that need Linux (/proc, util-linux script(1)) are reported as skipped (LinuxFact/LinuxTheory in
 # tests/BoosterAI.Tests/LinuxOnly.cs); the Linux test run covers them. MacFact tests run only here, e.g. the dry
 # self-update flow (#634: unzip a BoosterAI.app, clear quarantine and swap it in a temp folder). The pseudo-terminal tests
@@ -12,6 +12,13 @@ name: macOS tests
 on:
   push:
     branches: [main]
+    # The tag runs both suites for a release announcement. Mixed pushes still run here.
+    paths-ignore:
+      - '.github/release-summary.txt'
+      - 'docs/releases.json'
+      - 'docs/releases/**'
+      - 'docs/index.html'
+      - 'README.md'
   workflow_dispatch:
   workflow_call:
 
