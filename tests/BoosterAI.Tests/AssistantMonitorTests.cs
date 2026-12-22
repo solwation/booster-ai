@@ -451,6 +451,10 @@ public sealed class AssistantMonitorTests : IDisposable
     {
         var (vm, assistant) = Setup();
         assistant.Answer = (_, _) => Task.FromResult("""{"summary":"Översikt."}""");
+        vm.AssistantReadAloud = true;
+        vm.SpeechLanguage = new("sv");
+        var heard = new List<string>();
+        vm.Speak = (text, _, _) => { heard.Add(text); return Task.FromResult(SpeechResult.Spoken); };
         void Report(TabViewModel tab, int? count) => tab.SetChannel(TabChannelState.Empty with
         {
             Status = new AgentStatus(AgentState.Working, "Testing", _now.ToUnixTimeMilliseconds(), count)
@@ -470,6 +474,12 @@ public sealed class AssistantMonitorTests : IDisposable
         Assert.DoesNotContain("Boreal", stats.Orchestra);
         Assert.True(vm.RefreshMonitor());
         await vm.MonitorRun;
+        await vm.SpeechRun;
+        Assert.Equal(["Översikt.", "Översikt."], heard);
+        Assert.Equal("Översikt.", vm.MonitorSummary);
+        Assert.Contains("Mention a count only when it explains a meaningful change", assistant.Requests.Last().Instruction);
+        Assert.Contains("Never list counts by project or repeat unchanged counts", assistant.Requests.Last().Instruction);
+        Assert.Contains("Never infer completion from a lower count alone", assistant.Requests.Last().Instruction);
         var input = assistant.Requests.Last().Input;
         Assert.Contains("State: working (active orchestra issues: 1)\nPrevious state: working (active orchestra issues: 3)", input);
         Assert.DoesNotContain("State: working (active orchestra issues:", input.Split("### Flag ID 2")[1]);
@@ -1052,7 +1062,7 @@ public sealed class AssistantMonitorTests : IDisposable
             """);
         Assert.True(vm.RefreshMonitor());
         await vm.MonitorRun;
-        Assert.True(vm.MonitorSummaryExpanded);
+        Assert.False(vm.MonitorSummaryExpanded);
         Assert.Equal(2, vm.MonitorFlagRows.Count);
         Assert.Contains("[redacted]", atlas.MonitorFlag!.Reason);
         Assert.DoesNotContain("ABCDEFGHIJKLMNOP", heard.Last());
@@ -1086,23 +1096,30 @@ public sealed class AssistantMonitorTests : IDisposable
         Assert.True(tab.HasMonitorFlag);
     }
 
-    [Fact]
-    public async Task QuestionsFollowOnlyTheLiveChannelOrApprovalAndDisappearIndependently()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task QuestionsFollowOnlyTheLiveChannelOrApprovalAndDisappearIndependently(bool terminal)
     {
         var (vm, assistant) = Setup();
-        vm.SetMonitorTerminal(true);
+        vm.SetMonitorTerminal(terminal);
         var (atlas, boreal) = (vm.Tabs[0], vm.Tabs[1]);
         atlas.SetChannel(Question(10));
         boreal.SetApproval(12, "Allow Bash");
         assistant.Answer = (_, _) => Task.FromResult("""{"summary":"Ny status.","flags":[{"tab":1,"kind":"question","reason":"Invented?"}]}""");
         Assert.True(vm.RefreshMonitor());
         await vm.MonitorRun;
-        Assert.True(vm.MonitorSummaryExpanded);
+        Assert.False(vm.MonitorSummaryExpanded);
         Assert.Equal("Vilken gren?", atlas.MonitorFlag!.Reason);
         Assert.Contains("Allow Bash", boreal.MonitorFlag!.Reason);
+        Assert.True(vm.ShowMonitorStrip);
+        vm.MonitorSummaryHover(true);
+        Assert.True(vm.MonitorSummaryExpanded);
+        vm.MonitorSummaryHover(false);
+        Assert.False(vm.MonitorSummaryExpanded);
         atlas.SetChannel(TabChannelState.Empty);
         Assert.Same(boreal, Assert.Single(vm.MonitorFlagRows).Tab);
-        Assert.True(vm.MonitorSummaryExpanded);
+        Assert.False(vm.MonitorSummaryExpanded);
         boreal.SetApproval(null, null);
         Assert.Empty(vm.MonitorFlagRows);
         Assert.False(vm.MonitorSummaryExpanded);
@@ -1112,6 +1129,7 @@ public sealed class AssistantMonitorTests : IDisposable
         Assert.True(vm.RefreshMonitor());
         await vm.MonitorRun;
         Assert.Same(boreal, Assert.Single(vm.MonitorFlagRows).Tab);
+        Assert.False(vm.MonitorSummaryExpanded);
         boreal.SetCloseProgress("Closing");
         Assert.Empty(vm.MonitorFlagRows);
         Assert.False(boreal.HasMonitorFlag);
@@ -2092,7 +2110,9 @@ public sealed class AssistantMonitorTests : IDisposable
             Assert.False(toast.Panning);
             vm.Tabs[0].SetMonitorFlag(new(1, MonitorFlagKind.Question, "Proceed?"));
             Layout();
-            Assert.True(toast.Summary.IsEffectivelyVisible);
+            Assert.False(toast.Summary.IsEffectivelyVisible);
+            Assert.True(preview.IsEffectivelyVisible);
+            Assert.True(vm.HasMonitorFlagRows);
             vm.Tabs[0].SetMonitorFlag(null);
             Layout();
             Assert.False(toast.Summary.IsEffectivelyVisible);
@@ -2147,7 +2167,7 @@ public sealed class AssistantMonitorTests : IDisposable
     });
 
     [Fact]
-    public void AQuestionUnfoldsOverEveryPageAndNeverTakesTheKeyboard() => UiSession.Run(() =>
+    public void AQuestionStaysCompactUntilOpenedAndNeverTakesTheKeyboard() => UiSession.Run(() =>
     {
         Loc.Use("sv");
         var vm = new MainViewModel(new AppConfig
@@ -2187,10 +2207,26 @@ public sealed class AssistantMonitorTests : IDisposable
             Dispatcher.UIThread.RunJobs(); window.UpdateLayout();
             Assert.True(toast.IsEffectivelyVisible);
             Assert.True(terminalButton.IsEffectivelyVisible);
-            Assert.True(terminalButton.IsChecked);
+            Assert.False(terminalButton.IsChecked);
             Assert.True(terminalButton.Focusable);
             Assert.Equal(vm.MonitorSummaryButtonTip, AutomationProperties.GetName(terminalButton));
-            // A question opens the full summary without changing the terminal grid.
+            Assert.True(vm.CompactTerminalSummary);
+            // The scroll content is only attached to the visual tree on first expansion.
+            var details = toast.FindControl<ScrollViewer>("SummaryScroll")!;
+            Assert.False(details.IsVisible);
+            Assert.Equal(21, toast.Frame.Bounds.Height);
+            Assert.True(boreal.HasMonitorFlag);
+            Assert.Same(focused, window.FocusManager.GetFocusedElement());
+            // Hovering reveals the question only while the pointer stays on the summary.
+            window.MouseMove(toast.Frame.TranslatePoint(new Point(120, 10), window)!.Value);
+            Dispatcher.UIThread.RunJobs(); window.UpdateLayout();
+            Assert.True(toast.Summary.IsEffectivelyVisible);
+            window.MouseMove(new Point(400, 500));
+            Dispatcher.UIThread.RunJobs(); window.UpdateLayout();
+            Assert.True(vm.CompactTerminalSummary);
+            // The button pins the summary without changing the terminal grid.
+            terminalButton.IsChecked = true;
+            Dispatcher.UIThread.RunJobs(); window.UpdateLayout();
             Assert.True(vm.MonitorSummaryExpanded);
             Assert.Equal(vm.MonitorSummary, toast.Summary.Text);
             Assert.Equal(TextTrimming.None, toast.Summary.TextTrimming);

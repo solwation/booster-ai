@@ -71,7 +71,6 @@ public sealed partial class MainViewModel
     // In the terminal, the setting owns the central strip even before the first result (#727).
     // Only the details can close. The main page still has its timed notice.
     private bool _inTerminal;
-    private bool _questionCollapsed;
     internal bool TerminalSummaryMode => _inTerminal && AssistantMonitor && AssistantMonitorLine;
     public bool ShowChannelStrip => TerminalSummaryMode ? AnswerReceipts.Count > 0 : !ShowMonitorSummary;
     public bool ShowMonitorStrip => TerminalSummaryMode ? HasMonitorSummary && AnswerReceipts.Count == 0 : ShowMonitorSummary;
@@ -80,20 +79,6 @@ public sealed partial class MainViewModel
     internal string OrchestraCounts() => string.Join("    ·    ", Tabs
         .Where(t => !t.IsClosing && !t.Restarting && t.ActiveIssues.HasValue && !t.AgentStatusStale)
         .Select(t => (t.Parent is { } parent ? parent.Name + " › " : "") + t.Name + "  " + t.IssueCountLabel));
-
-    public string MonitorIssueCounts { get; private set; } = "";
-    public bool HasMonitorIssueCounts => MonitorIssueCounts.Length > 0;
-
-    private void UpdateMonitorIssueCounts()
-    {
-        var current = MonitorSummaryExpanded ? OrchestraCounts() : "";
-        if (current == MonitorIssueCounts) return;
-        MonitorIssueCounts = current;
-        Raise(nameof(MonitorIssueCounts));
-        Raise(nameof(HasMonitorIssueCounts));
-    }
-
-    private bool HasMonitorQuestion => Tabs.Any(t => !t.IsClosing && t.MonitorFlag?.Kind == MonitorFlagKind.Question);
 
     internal void SetMonitorTerminal(bool visible)
     {
@@ -111,7 +96,6 @@ public sealed partial class MainViewModel
         Raise(nameof(MonitorSummaryPinned));
         Raise(nameof(MonitorSummaryExpanded));
         Raise(nameof(CompactTerminalSummary));
-        UpdateMonitorIssueCounts();
         Raise(nameof(MonitorSummaryButtonTip));
         Raise(nameof(MonitorCloseTip));
         Raise(nameof(MonitorCloseName));
@@ -136,18 +120,12 @@ public sealed partial class MainViewModel
     /// </summary>
     public bool ShowMonitorSummary
     {
-        get => HasMonitorSummary && (TerminalSummaryMode
-            ? _toastPinned || (!_questionCollapsed && HasMonitorQuestion)
-            : _toastShown);
+        get => HasMonitorSummary && (TerminalSummaryMode ? _toastPinned : _toastShown);
         set
         {
             // Without a summary there is nothing to show (the button is hidden then); the binding reads the false back.
             if (value && !HasMonitorSummary) { Raise(); return; }
-            if (TerminalSummaryMode && !value)
-            {
-                _questionCollapsed = true;
-                _toastHovered = false;
-            }
+            if (TerminalSummaryMode && !value) _toastHovered = false;
             else if (_toastShown == value && _toastPinned == value) return;
             _toastShown = _toastPinned = value;
             RaiseToast();
@@ -157,9 +135,8 @@ public sealed partial class MainViewModel
     /// <summary>The shown notice stays until closed: the button showed it.</summary>
     public bool MonitorSummaryPinned => ShowMonitorSummary && _toastPinned;
 
-    /// <summary>Open the full text over the page for a question, a deliberate request or a hover (#716).</summary>
-    public bool MonitorSummaryExpanded => ShowMonitorStrip && (_toastPinned || _toastHovered
-        || ((!TerminalSummaryMode || !_questionCollapsed) && HasMonitorQuestion));
+    /// <summary>Only hover or an explicit action opens the details. Flags never cover the user's work (#742).</summary>
+    public bool MonitorSummaryExpanded => ShowMonitorStrip && (_toastPinned || _toastHovered);
 
     /// <summary>The summary button: shows the latest summary pinned, or hides the notice that shows.</summary>
     internal void ToggleMonitorSummary() => ShowMonitorSummary = !ShowMonitorSummary;
@@ -174,7 +151,6 @@ public sealed partial class MainViewModel
         _toastHovered = over;
         Raise(nameof(MonitorSummaryExpanded));
         Raise(nameof(CompactTerminalSummary));
-        UpdateMonitorIssueCounts();
         var now = Clock();
         if (over) _toastLeft = _toastUntil - now;
         else _toastUntil = now + (_toastLeft > MonitorToastGrace ? _toastLeft : MonitorToastGrace);
@@ -367,7 +343,6 @@ public sealed partial class MainViewModel
     /// </summary>
     internal void MonitorCountdownTick()
     {
-        UpdateMonitorIssueCounts();
         Raise(nameof(MonitorNextText));
         Raise(nameof(CanRefreshMonitor));
     }
@@ -516,7 +491,6 @@ public sealed partial class MainViewModel
             _monitorSummary = Loc.Get("monitor.summary.unavailable");
             _monitorSummaryAt = Clock();
         }
-        _questionCollapsed = false;
         foreach (var tab in Tabs.Where(t => !rows.Contains(t))) tab.SetMonitorFlag(null);
         for (var i = 0; i < rows.Count; i++)
         {

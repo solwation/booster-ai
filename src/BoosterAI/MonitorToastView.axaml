@@ -66,8 +66,6 @@
       <ScrollViewer Grid.Row="1" x:Name="SummaryScroll" IsVisible="{Binding MonitorSummaryExpanded}" Focusable="False" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
         <StackPanel Classes="monitor-toast-body" Spacing="6">
           <TextBlock x:Name="SummaryText" Classes="body-small" Text="{Binding MonitorSummary}" TextWrapping="Wrap" />
-          <TextBlock x:Name="IssueCounts" Classes="body-small" IsVisible="{Binding HasMonitorIssueCounts}"
-                     Text="{Binding MonitorIssueCounts}" TextWrapping="Wrap" />
           <!-- #679: the flagged tabs, in tab order: kind, name and the whole reason; a click or Enter goes to the tab as its badge does. -->
           <StackPanel x:Name="FlagList" Spacing="2" IsVisible="{Binding HasMonitorFlagRows}" AutomationProperties.Name="{local:T monitor.toast.flags}">
             <Border Height="1" Background="{DynamicResource BorderBrush}" Margin="0,0,0,4" />
