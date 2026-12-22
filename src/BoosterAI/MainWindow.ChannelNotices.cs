@@ -15,7 +15,12 @@ public partial class MainWindow
     private void SetUpChannelNotices()
     {
         TerminalPage.VisiblePanesChanged += WatchVisibleStatuses;
-        TerminalPage.PropertyChanged += (_, e) => { if (e.Property == IsVisibleProperty) WatchVisibleStatuses(); };
+        TerminalPage.PropertyChanged += (_, e) =>
+        {
+            if (e.Property != IsVisibleProperty) return;
+            _vm.SetMonitorTerminal(TerminalPage.IsVisible);
+            WatchVisibleStatuses();
+        };
         PropertyChanged += (_, e) =>
         {
             if (e.Property == WindowStateProperty || e.Property == IsVisibleProperty) WatchVisibleStatuses();
@@ -65,6 +70,7 @@ public partial class MainWindow
     private void OnReceiptsChanged(object? sender, NotifyCollectionChangedEventArgs e)
     {
         // Never replay an interrupted status. Only a new one arriving during the receipts can follow them.
+        if (_vm.TerminalSummaryMode) _vm.RaiseStrip();
         if (StatusNotice.IsVisible) ClearStatusNotice();
         if (_vm.AnswerReceipts.Count == 0) ShowStatusNotice();
     }
@@ -74,7 +80,7 @@ public partial class MainWindow
         if (_latestStatus is not { } latest) return;
         var (tab, status) = latest;
         // Allow a status to wait for the full acknowledgement cycle, but drop old reports even for blocked tabs.
-        if (!tab.ShowTerminalStatus || _vm.Clock().ToUnixTimeMilliseconds() - status.At > 12000)
+        if (_vm.TerminalSummaryMode || !tab.ShowTerminalStatus || _vm.Clock().ToUnixTimeMilliseconds() - status.At > 12000)
         {
             ClearStatusNotice();
             return;

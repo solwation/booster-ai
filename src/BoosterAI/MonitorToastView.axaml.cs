@@ -9,7 +9,7 @@ namespace BoosterAI;
 
 /// <summary>
 /// AI monitoring's summary in the main window's shared status strip (#716). It binds to the <see cref="MainViewModel"/>,
-/// which decides when it shows (<see cref="MainViewModel.ShowMonitorSummary"/>); the view reports the pointer over it, its × and a click on a flagged tab's row (#679).
+/// which decides when it shows (<see cref="MainViewModel.ShowMonitorStrip"/>); the view reports the pointer over it, its × and a click on a flagged tab's row (#679).
 /// </summary>
 public sealed partial class MonitorToastView : UserControl
 {

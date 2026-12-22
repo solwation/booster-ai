@@ -804,8 +804,8 @@
   <!-- #367: a click on a running tab's Project cell (or any show-terminal path while WSL is hidden, #368) shows its terminal here. -->
   <local:TerminalView x:Name="TerminalPage" IsVisible="False" />
   </Panel>
-  <!-- Share the same strip. Status and receipt timers continue while the summary covers them. -->
-  <Panel IsVisible="{Binding !ShowMonitorSummary}" Height="21" VerticalAlignment="Top" IsHitTestVisible="False">
+  <!-- A terminal summary owns the strip between updates. Answer receipts can temporarily take its place. -->
+  <Panel IsVisible="{Binding ShowChannelStrip}" Height="21" VerticalAlignment="Top" IsHitTestVisible="False">
     <Border x:Name="StatusNotice" Classes="callout" IsVisible="False" HorizontalAlignment="Center"
             MaxWidth="680" Padding="12,1,12,2" VerticalAlignment="Center">
       <Grid ColumnDefinitions="Auto,*">
@@ -841,7 +841,7 @@
   <local:BoostOfferView x:Name="BoostCard" DataContext="{Binding BoostOffer}" IsVisible="{Binding $self.DataContext, Converter={x:Static ObjectConverters.IsNotNull}}"
                         HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,-12,64" />
   <!-- #716: expanding the status strip must never resize a terminal. -->
-  <local:MonitorToastView x:Name="MonitorToast" IsVisible="{Binding ShowMonitorSummary}" MaxWidth="960" VerticalAlignment="Top" />
+  <local:MonitorToastView x:Name="MonitorToast" IsVisible="{Binding ShowMonitorStrip}" MaxWidth="960" VerticalAlignment="Top" />
   <!-- #468: the update window over the whole main window (the negative margin covers the page padding). The dimmed pages behind it
        are disabled while it is open (MainWindow.SystemUpdate.cs); it asks for confirmation, shows the phases, live output and
        outcome, and closes only on Cancel before the run or Close after it, never while a part runs. -->

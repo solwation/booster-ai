@@ -57,13 +57,47 @@ public sealed partial class MainViewModel
     {
         Raise(nameof(MonitorFlagRows));
         Raise(nameof(HasMonitorFlagRows));
-        Raise(nameof(MonitorSummaryExpanded));
+        RaiseStrip();
     }
 
     /// <summary>The notice's accessible name: its text and when it was made.</summary>
     public string MonitorSummaryName => _monitorSummary is null ? "" : Loc.Format("monitor.toast.name", _monitorSummary, MonitorClockText(_monitorSummaryAt!.Value));
     /// <summary>The summary button's tooltip and accessible name: what a click does now.</summary>
-    public string MonitorSummaryButtonTip => Loc.Get(ShowMonitorSummary ? "monitor.toast.button.hide" : "monitor.toast.button.show");
+    public string MonitorSummaryButtonTip => Loc.Get(ShowMonitorSummary
+        ? (TerminalSummaryMode ? "monitor.toast.collapse" : "monitor.toast.button.hide") : "monitor.toast.button.show");
+    public string MonitorCloseTip => Loc.Get(TerminalSummaryMode ? "monitor.toast.collapse" : "monitor.toast.close.tip");
+    public string MonitorCloseName => Loc.Get(TerminalSummaryMode ? "monitor.toast.collapse" : "monitor.toast.close");
+
+    // In the terminal, the setting owns the central strip even before the first result (#727).
+    // Only the details can close. The main page still has its timed notice.
+    private bool _inTerminal;
+    private bool _questionCollapsed;
+    internal bool TerminalSummaryMode => _inTerminal && AssistantMonitor && AssistantMonitorLine;
+    public bool ShowChannelStrip => TerminalSummaryMode ? AnswerReceipts.Count > 0 : !ShowMonitorSummary;
+    public bool ShowMonitorStrip => TerminalSummaryMode ? HasMonitorSummary && AnswerReceipts.Count == 0 : ShowMonitorSummary;
+    public bool CompactTerminalSummary => TerminalSummaryMode && !MonitorSummaryExpanded;
+    private bool HasMonitorQuestion => Tabs.Any(t => !t.IsClosing && t.MonitorFlag?.Kind == MonitorFlagKind.Question);
+
+    internal void SetMonitorTerminal(bool visible)
+    {
+        if (_inTerminal == visible) return;
+        _inTerminal = visible;
+        _toastHovered = false;
+        RaiseStrip();
+    }
+
+    internal void RaiseStrip()
+    {
+        Raise(nameof(ShowChannelStrip));
+        Raise(nameof(ShowMonitorStrip));
+        Raise(nameof(ShowMonitorSummary));
+        Raise(nameof(MonitorSummaryPinned));
+        Raise(nameof(MonitorSummaryExpanded));
+        Raise(nameof(CompactTerminalSummary));
+        Raise(nameof(MonitorSummaryButtonTip));
+        Raise(nameof(MonitorCloseTip));
+        Raise(nameof(MonitorCloseName));
+    }
 
     // The notice (#678): shown by a new summary (with AssistantMonitorLine on) until its time runs out, or pinned by the button until
     // closed. Its countdown waits while the pointer is over it. It never takes focus; MonitorToastTick expires it on the status poll.
@@ -80,16 +114,23 @@ public sealed partial class MainViewModel
     internal static readonly TimeSpan MonitorToastGrace = TimeSpan.FromSeconds(3);
 
     /// <summary>
-    /// The notice shows. Bound two ways to the summary button (checked while it shows): on shows the latest summary pinned, off hides it.
+    /// The button controls the timed notice or, in terminal summary mode, its expanded details.
     /// </summary>
     public bool ShowMonitorSummary
     {
-        get => HasMonitorSummary && _toastShown;
+        get => HasMonitorSummary && (TerminalSummaryMode
+            ? _toastPinned || (!_questionCollapsed && HasMonitorQuestion)
+            : _toastShown);
         set
         {
             // Without a summary there is nothing to show (the button is hidden then); the binding reads the false back.
             if (value && !HasMonitorSummary) { Raise(); return; }
-            if (_toastShown == value && _toastPinned == value) return;
+            if (TerminalSummaryMode && !value)
+            {
+                _questionCollapsed = true;
+                _toastHovered = false;
+            }
+            else if (_toastShown == value && _toastPinned == value) return;
             _toastShown = _toastPinned = value;
             RaiseToast();
         }
@@ -99,8 +140,8 @@ public sealed partial class MainViewModel
     public bool MonitorSummaryPinned => ShowMonitorSummary && _toastPinned;
 
     /// <summary>Open the full text over the page for a question, a deliberate request or a hover (#716).</summary>
-    public bool MonitorSummaryExpanded => ShowMonitorSummary && (_toastPinned || _toastHovered
-        || Tabs.Any(t => !t.IsClosing && t.MonitorFlag?.Kind == MonitorFlagKind.Question));
+    public bool MonitorSummaryExpanded => ShowMonitorStrip && (_toastPinned || _toastHovered
+        || ((!TerminalSummaryMode || !_questionCollapsed) && HasMonitorQuestion));
 
     /// <summary>The summary button: shows the latest summary pinned, or hides the notice that shows.</summary>
     internal void ToggleMonitorSummary() => ShowMonitorSummary = !ShowMonitorSummary;
@@ -111,9 +152,10 @@ public sealed partial class MainViewModel
     /// <summary>The pointer is over the notice (or left it): its countdown waits, and resumes with at least <see cref="MonitorToastGrace"/>.</summary>
     internal void MonitorSummaryHover(bool over)
     {
-        if (_toastHovered == over) return;
+        if (_toastHovered == over || (over && !ShowMonitorStrip)) return;
         _toastHovered = over;
         Raise(nameof(MonitorSummaryExpanded));
+        Raise(nameof(CompactTerminalSummary));
         var now = Clock();
         if (over) _toastLeft = _toastUntil - now;
         else _toastUntil = now + (_toastLeft > MonitorToastGrace ? _toastLeft : MonitorToastGrace);
@@ -130,8 +172,8 @@ public sealed partial class MainViewModel
     private void RaiseToast()
     {
         // A hidden notice cannot be under the pointer any more; the next one counts down until the pointer enters it.
-        if (!_toastShown) _toastHovered = false;
-        Raise(nameof(ShowMonitorSummary)); Raise(nameof(MonitorSummaryPinned)); Raise(nameof(MonitorSummaryExpanded)); Raise(nameof(MonitorSummaryButtonTip));
+        if (!ShowMonitorStrip) _toastHovered = false;
+        RaiseStrip();
     }
 
     /// <summary>Settings → AI assistance: the last run and its error, or what monitoring waits for.</summary>
@@ -144,13 +186,20 @@ public sealed partial class MainViewModel
     public bool MonitorHasError => _cfg.AssistantMonitor && !_monitorSchedule.Running && _monitorLastRun is not null && _monitorError is not null;
 
     /// <summary>
-    /// Settings → AI assistance: a new summary shows as a notice by itself (#678; the key is the former summary line's). Off, only the
+    /// Settings → AI assistance: show summaries automatically, persistently in terminals and briefly elsewhere. Off, only the
     /// summary button shows it. Flags and notifications go on regardless.
     /// </summary>
     public bool AssistantMonitorLine
     {
         get => _cfg.AssistantMonitorLine;
-        set { if (_cfg.AssistantMonitorLine == value) return; _cfg.AssistantMonitorLine = value; Raise(); }
+        set
+        {
+            if (_cfg.AssistantMonitorLine == value) return;
+            _cfg.AssistantMonitorLine = value;
+            Raise();
+            if (_inTerminal && !value) _toastShown = _toastPinned = _toastHovered = false;
+            RaiseStrip();
+        }
     }
 
     /// <summary>The interval choices while some tab works, in minutes; 10 by default.</summary>
@@ -190,6 +239,7 @@ public sealed partial class MainViewModel
     /// </summary>
     private void MonitorSettingsTakenOver(bool wasOn)
     {
+        if (_inTerminal && !AssistantMonitorLine && !_toastPinned) _toastShown = false;
         if (_cfg.AssistantMonitor != wasOn) MonitorSwitched();
         else { ApplyMonitorInterval(); RaiseMonitor(); }
         Raise(nameof(MonitorInterval));
@@ -213,7 +263,8 @@ public sealed partial class MainViewModel
 
     private void RaiseMonitor()
     {
-        foreach (var name in new[] { nameof(MonitorSummary), nameof(HasMonitorSummary), nameof(ShowMonitorSummary), nameof(MonitorSummaryPinned), nameof(MonitorSummaryExpanded), nameof(MonitorSummaryButtonTip),
+        RaiseStrip();
+        foreach (var name in new[] { nameof(MonitorSummary), nameof(HasMonitorSummary),
             nameof(MonitorSummaryTime), nameof(MonitorSummaryName), nameof(MonitorStatusText), nameof(MonitorHasError), nameof(MonitorFlagRows),
             nameof(HasMonitorFlagRows), nameof(MonitorNextText), nameof(CanRefreshMonitor), nameof(MonitorRunning), nameof(MonitorRefreshTip) }) Raise(name);
     }
@@ -436,6 +487,7 @@ public sealed partial class MainViewModel
         bool translate = speechLanguage != AppConfig.AutoSpeechLanguage && speechLanguage != Loc.Language;
         List<string?>? messages = AssistantReadAloud && speechLanguage == SpeechLanguage.Id
             ? [translate ? answer.SpokenSummary : answer.Summary] : null;
+        _questionCollapsed = false;
         _monitorSummary = answer.Summary;
         _monitorSummaryAt = Clock();
         if (!_toastPinned && _cfg.AssistantMonitorLine)

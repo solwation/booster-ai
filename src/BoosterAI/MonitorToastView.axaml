@@ -2,18 +2,24 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:local="using:BoosterAI"
              x:Class="BoosterAI.MonitorToastView" x:DataType="local:MainViewModel" Focusable="False">
-  <!-- The label and close button stay in place as the single status line unfolds over the page. -->
-  <Border x:Name="Card" Classes="callout" Classes.expanded="{Binding MonitorSummaryExpanded}" Padding="0"
+  <UserControl.Styles>
+    <Style Selector="Border#Card.compact">
+      <Setter Property="HorizontalAlignment" Value="Center" />
+      <Setter Property="MaxWidth" Value="680" />
+    </Style>
+  </UserControl.Styles>
+  <Border x:Name="Card" Classes="callout" Classes.compact="{Binding CompactTerminalSummary}" Classes.expanded="{Binding MonitorSummaryExpanded}" Padding="0"
           AutomationProperties.Name="{Binding MonitorSummaryName}" AutomationProperties.HelpText="{local:T monitor.toast.source}"
           AutomationProperties.LiveSetting="Polite">
     <Grid RowDefinitions="Auto,*">
       <Border x:Name="Header" Height="21" Padding="12,0,4,0">
         <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto,Auto">
-          <Path Grid.Column="0" Classes="monitor-sparkle" Data="{StaticResource SparkleIcon}" VerticalAlignment="Center" Margin="0,0,6,0" />
-          <TextBlock x:Name="Label" Grid.Column="1" FontWeight="SemiBold" ToolTip.Tip="{local:T monitor.toast.source}" Text="{local:T monitor.toast.label}" VerticalAlignment="Center" />
-          <Canvas Grid.Column="2" x:Name="Preview" IsVisible="{Binding !MonitorSummaryExpanded}" Margin="10,0" ClipToBounds="True">
-            <TextBlock x:Name="PreviewText" Text="{Binding MonitorSummary}" Height="21" VerticalAlignment="Center" LineHeight="21" />
-          </Canvas>
+          <Path Grid.Column="0" IsVisible="{Binding !CompactTerminalSummary}" Classes="monitor-sparkle" Data="{StaticResource SparkleIcon}" VerticalAlignment="Center" Margin="0,0,6,0" />
+          <TextBlock x:Name="Label" IsVisible="{Binding !CompactTerminalSummary}" Grid.Column="1" FontWeight="SemiBold" ToolTip.Tip="{local:T monitor.toast.source}" Text="{local:T monitor.toast.label}" VerticalAlignment="Center" />
+          <TextBlock Grid.Column="1" Text="{local:T monitor.flag.text}" FontWeight="SemiBold" VerticalAlignment="Center" IsVisible="{Binding CompactTerminalSummary}" />
+          <StackPanel Orientation="Horizontal" Grid.Column="2" x:Name="Preview" IsVisible="{Binding !MonitorSummaryExpanded}" Margin="10,0" ClipToBounds="True">
+            <local:ShimmerText x:Name="PreviewText" SweepOnChange="True" Text="{Binding MonitorSummary}" Height="21" VerticalAlignment="Center" LineHeight="21" />
+          </StackPanel>
           <TextBlock IsVisible="{Binding MonitorSummaryExpanded}" x:Name="ScopeAndTime" Grid.Column="2" Classes="caption muted" VerticalAlignment="Center" Margin="6,0,8,0" TextTrimming="CharacterEllipsis">
             <Run Text="{local:T monitor.toast.scope}" /><Run Text="  " /><Run Text="{Binding MonitorSummaryTime}" />
           </TextBlock>
@@ -23,8 +29,8 @@
                   IsEnabled="{Binding CanRefreshMonitor}" ToolTip.Tip="{Binding MonitorRefreshTip}" AutomationProperties.Name="{Binding MonitorRefreshTip}">
             <Path Data="{StaticResource RestartIcon}" />
           </Button>
-          <Button x:Name="CloseButton" Grid.Column="5" Classes="icon monitor-close" Focusable="False" Click="OnClose" VerticalAlignment="Center"
-                  ToolTip.Tip="{local:T monitor.toast.close.tip}" AutomationProperties.Name="{local:T monitor.toast.close}">
+          <Button IsVisible="{Binding !CompactTerminalSummary}" x:Name="CloseButton" Grid.Column="5" Classes="icon monitor-close" Focusable="False" Click="OnClose" VerticalAlignment="Center"
+                  ToolTip.Tip="{Binding MonitorCloseTip}" AutomationProperties.Name="{Binding MonitorCloseName}">
             <Path Data="{StaticResource CloseIcon}" />
           </Button>
         </Grid>

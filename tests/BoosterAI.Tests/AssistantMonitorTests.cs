@@ -1903,7 +1903,9 @@ public sealed class AssistantMonitorTests : IDisposable
             window.MouseUp(at, MouseButton.Left);
             Dispatcher.UIThread.RunJobs();
             Assert.False(vm.ShowMonitorSummary);
-            Assert.False(toast.IsVisible);
+            Assert.True(toast.IsVisible);
+            Assert.True(vm.CompactTerminalSummary);
+            Assert.False(toast.Summary.IsEffectivelyVisible);
             Assert.True(vm.AssistantMonitorLine);
             Assert.Same(focused, window.FocusManager.GetFocusedElement());
             Assert.False(terminalButton.IsChecked);
