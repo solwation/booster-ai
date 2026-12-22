@@ -56,10 +56,19 @@ public sealed class UiResponsivenessTests : IDisposable
     [Fact]
     public void FastAnswersWriteNothing()
     {
-        using var watchdog = new UiWatchdog(work => ThreadPool.QueueUserWorkItem(_ => work()), LogFile, interval: TimeSpan.FromMilliseconds(5));
-        watchdog.Start();
-        Thread.Sleep(300);
-        watchdog.Dispose();
+        // A busy thread pool can turn a queued reply into a real stall. Answer inline and
+        // wait for the next ping so the watchdog has finished processing the first reply.
+        using var secondReply = new ManualResetEventSlim();
+        var replies = 0;
+        using (var watchdog = new UiWatchdog(reply =>
+        {
+            reply();
+            if (++replies == 2) secondReply.Set();
+        }, LogFile, interval: TimeSpan.FromMilliseconds(5)))
+        {
+            watchdog.Start();
+            Assert.True(secondReply.Wait(TimeSpan.FromSeconds(10)));
+        }
         Assert.False(File.Exists(LogFile));
     }
 
