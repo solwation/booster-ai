@@ -10,6 +10,21 @@ public sealed partial class MainViewModel
         statistics.Acquire();
         return statistics;
     }
+
+    /// <summary>The tabs with a quota account for the statistics pane's chart (#725), named with their project for a subtab.</summary>
+    internal IReadOnlyList<QuotaTrendTab> QuotaTrendTabs() => Tabs.Where(t => AccountLimitsProbe.Supports(t.Llm) && t.QuotaAccountKey is not null)
+        .Select(t => new QuotaTrendTab(t.Id, (t.Parent is { } parent ? parent.Name + " › " : "") + t.Name, t.Llm, t.QuotaAccountKey!, t.AccountLabel, t.Model)).ToList();
+
+    /// <summary>
+    /// A quota's known size (#725): only a spend limit reports one, its cap in USD (#294). Plan windows report shares only, so several
+    /// accounts' plan windows never combine into one share.
+    /// </summary>
+    internal QuotaCapacity? QuotaCapacityOf(string cli, string key, UsageKind kind)
+    {
+        if (kind != UsageKind.Spend) return null;
+        var limits = Accounts.Supports(cli) && AccountsEditor(cli) is { } editor ? editor.LimitsOf(key) : AgentLimitsOf(cli);
+        return limits.Spend?.LimitUsd is { } cap && cap > 0 ? new QuotaCapacity((double)cap, "USD") : null;
+    }
 }
 
 public sealed record PaneModelUsage(string Name, long Tokens, double Share)
@@ -69,7 +84,12 @@ public sealed class PaneStatistics : Observable
     {
         _owner = owner;
         _sample = sample;
+        Quota = new PaneQuotaTrend(owner.QuotaTrendTabs, (cli, key) => owner.UsageHistory.Series(cli, key), owner.QuotaCapacityOf,
+            () => owner.LimitsClock(), owner.SessionLabelOf);
     }
+
+    /// <summary>Quota usage over time (#725), below the resources: all tabs together until a filter is chosen.</summary>
+    public PaneQuotaTrend Quota { get; }
 
     public PaneResource Cpu { get; } = new("cpu", "ResourceCpuBrush");
     public PaneResource Memory { get; } = new("memory", "ResourceMemoryBrush");
@@ -147,6 +167,7 @@ public sealed class PaneStatistics : Observable
             ? s with { Note = new LimitNote(Loc.Get("account.limit.unknown"), "", false) } : s));
         Raise(nameof(Accounts));
         Raise(nameof(HasAccounts));
+        Quota.Refresh();
         BuildGroups();
         // Read again soon after midnight: yesterday's totals must not wait out the five minutes.
         var midnight = TodayUsage.Midnight(_owner.LimitsClock());

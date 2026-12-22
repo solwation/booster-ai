@@ -631,6 +631,8 @@ internal static class Screenshot
                     foreach (var other in vm.Tabs.Where(t => t.IsRunning).Skip(termWindow.TerminalPaneModels.Count - 1))
                         other.SetState(TabState.Running, null, activity: Activity.Idle);
                     ShowSampleResourceHistory(termTab, "wsl");
+                    // #725: with --fake-limits, invented quota history for every tab's account, so the pane's quota chart shows.
+                    if (o.FakeLimits && !o.FakeUsageHistory) vm.ShowSampleUsageHistory();
                     termWindow.ShowPaneStatistics(termWindow.TerminalPaneModels.Count - 1, sample: true);
                 }
                 // --fake-maximized [N] (#532): pane N (default the focused one) of the multi-pane layout is maximized.

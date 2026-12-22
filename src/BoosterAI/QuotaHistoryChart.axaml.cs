@@ -40,14 +40,15 @@ public partial class QuotaHistoryChart : UserControl
 
     private void UpdateSeries()
     {
-        var choices = (Data?.Lines ?? []).Select(line =>
+        // #725: several accounts' lines of one window share its choice.
+        var choices = (Data?.Lines ?? []).DistinctBy(line => line.Kind).Select(line =>
         {
             if (!_choices.TryGetValue(line.Kind, out var choice))
             {
                 choice = new QuotaSeriesChoice(line.Kind, ApplyFilter);
                 _choices.Add(line.Kind, choice);
             }
-            choice.Label = line.Label;
+            choice.Label = line.Window ?? line.Label;
             return choice;
         }).ToArray();
         if (!_available.SequenceEqual(choices))
@@ -56,7 +57,8 @@ public partial class QuotaHistoryChart : UserControl
             SeriesChoices.ItemsSource = choices;
         }
         SeriesChoices.IsVisible = choices.Length > 1 || choices.Any(choice => !choice.Included);
-        FilteredChart.ShowSeriesLegend = !SeriesChoices.IsVisible;
+        // The legend repeats the choices, except where it tells accounts apart (#725).
+        FilteredChart.ShowSeriesLegend = !SeriesChoices.IsVisible || Data?.Lines.Any(line => line.Window is { } window && window != line.Label) == true;
         ApplyFilter();
     }
 

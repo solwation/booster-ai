@@ -23,8 +23,15 @@
       <Setter Property="CornerRadius" Value="{StaticResource RadiusSmall}" />
       <Setter Property="Padding" Value="9,5" />
     </Style>
+    <Style Selector="ComboBox.quota-filter">
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="MinHeight" Value="24" />
+      <Setter Property="Padding" Value="8,1,4,1" />
+    </Style>
   </UserControl.Styles>
-  <Grid RowDefinitions="Auto,Auto,Auto,*" Margin="6,3,6,6" RowSpacing="6">
+  <!-- #725: a short pane (a 2×2 grid) scrolls, so the quota chart never squeezes the quotas and models out of reach. -->
+  <ScrollViewer x:Name="Scroller" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+  <Grid x:Name="Body" RowDefinitions="Auto,Auto,Auto,Auto,*" Margin="6,3,6,6" RowSpacing="6">
       <Grid ColumnDefinitions="*,Auto">
         <TextBlock Classes="body-small" FontWeight="SemiBold" Text="{Binding Status}" TextWrapping="Wrap" />
         <TextBlock Grid.Column="1" Classes="caption muted" VerticalAlignment="Center" Text="{local:T pane.stats.span}" ToolTip.Tip="{local:T pane.stats.resources}" />
@@ -37,7 +44,35 @@
     <ScrollViewer Grid.Row="2" IsVisible="{Binding HasOrchestra}" MaxHeight="56" HorizontalScrollBarVisibility="Disabled">
       <TextBlock Classes="body-small" Text="{Binding Orchestra}" TextWrapping="Wrap" />
     </ScrollViewer>
-    <Grid Grid.Row="3" ColumnDefinitions="Auto,*" ColumnSpacing="9">
+    <!-- #725: quota used over time for all tabs together, or the chosen agent, model and tab, across the pane's whole width. -->
+    <Border Grid.Row="3" Classes="stats-card" DataContext="{Binding Quota}" x:DataType="local:PaneQuotaTrend">
+      <StackPanel Spacing="4">
+        <WrapPanel Orientation="Horizontal" ItemSpacing="6" LineSpacing="4" AutomationProperties.Name="{local:T pane.quota.filters}">
+          <TextBlock Classes="body-small" FontWeight="SemiBold" Text="{local:T usage.title}" VerticalAlignment="Center" Margin="0,0,4,0"
+                     ToolTip.Tip="{local:T pane.quota.hint}" />
+          <ComboBox Classes="quota-filter" ItemsSource="{Binding Agents}" SelectedItem="{Binding SelectedAgent}" MaxWidth="150"
+                    AutomationProperties.Name="{local:T col.llm}" ToolTip.Tip="{local:T col.llm}" />
+          <ComboBox Classes="quota-filter" ItemsSource="{Binding Models}" SelectedItem="{Binding SelectedModel}" MaxWidth="200"
+                    AutomationProperties.Name="{local:T col.model}" ToolTip.Tip="{local:T col.model}" />
+          <ComboBox Classes="quota-filter" ItemsSource="{Binding Tabs}" SelectedItem="{Binding SelectedTab}" MaxWidth="200"
+                    AutomationProperties.Name="{local:T stats.filter.tab}" ToolTip.Tip="{local:T stats.filter.tab}" />
+          <ComboBox Classes="quota-filter" ItemsSource="{Binding Spans}" SelectedItem="{Binding SelectedSpan}"
+                    AutomationProperties.Name="{local:T usage.detail.span}" ToolTip.Tip="{local:T usage.detail.span.tip}">
+            <ComboBox.ItemTemplate>
+              <DataTemplate x:DataType="local:UsageSpanChoice">
+                <TextBlock Text="{Binding Label}" AutomationProperties.Name="{Binding Name}" />
+              </DataTemplate>
+            </ComboBox.ItemTemplate>
+          </ComboBox>
+          <Button Classes="link" Content="{local:T pane.quota.reset}" ToolTip.Tip="{local:T pane.quota.reset.tip}" IsEnabled="{Binding CanReset}"
+                  VerticalAlignment="Center" Click="OnResetQuota" />
+        </WrapPanel>
+        <local:QuotaHistoryChart x:Name="QuotaChart" ChartHeight="110" Data="{Binding Chart}" IsVisible="{Binding HasChart}" />
+        <TextBlock Classes="caption muted" Text="{Binding Notes}" IsVisible="{Binding HasNotes}" TextWrapping="Wrap" />
+        <TextBlock Classes="caption muted" Text="{Binding Empty}" IsVisible="{Binding HasEmpty}" TextWrapping="Wrap" />
+      </StackPanel>
+    </Border>
+    <Grid Grid.Row="4" ColumnDefinitions="Auto,*" ColumnSpacing="9">
       <Grid RowDefinitions="Auto,*" RowSpacing="5" Width="247" IsVisible="{Binding HasAccounts}">
         <TextBlock Classes="body-small" FontWeight="SemiBold" Text="{local:T pane.stats.quotas}" />
         <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="{local:T pane.stats.quotas}">
@@ -105,4 +140,5 @@
       </Grid>
     </Grid>
   </Grid>
+  </ScrollViewer>
 </UserControl>
