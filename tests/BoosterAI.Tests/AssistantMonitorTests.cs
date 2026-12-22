@@ -217,20 +217,20 @@ public sealed class MonitorContextTests
         Assert.True(MonitorAnswer.SummaryCap < MonitorAnswer.SummaryLimit);
         Assert.Contains("Lead with the most important thing", instruction);
         Assert.Contains("No greetings, filler, preamble or tab-by-tab walkthrough", instruction);
-        Assert.Contains("second short sentence only when a specific event, problem or question needs explaining", instruction);
+        Assert.Contains("second short sentence only when a specific event or problem needs explaining", instruction);
         // Changes since last time (#713) and project names (#717) stay.
         Assert.Contains("report only meaningful changes since then", instruction);
         Assert.Contains("Never repeat unchanged inactivity", instruction);
         Assert.Contains("Use the project name from the Tab: line in all prose, including reasons and translations", instruction);
-        // Questions and problems are still flagged on their own, however short the summary.
-        Assert.Contains("list ALL tabs that need the user now, even when unchanged and even when the summary is very short", instruction);
-        Assert.Contains("\"question\"", instruction);
+        // Live questions come from BoosterAI. The model still reports every problem.
+        Assert.Contains("list ALL tabs with a current problem, even when unchanged and even when the summary is very short", instruction);
+        Assert.Contains("adds live questions and approval requests separately", instruction);
         Assert.Contains("\"problem\"", instruction);
-        // The issue's examples: unchanged, routine change, concrete result and a decision, in both languages.
+        // The issue's examples: unchanged, routine change, concrete result and a problem, in both languages.
         Assert.Contains("nothing significant changed: \"Inget nytt.\" / \"Nothing new.\"", instruction);
         Assert.Contains("routine change: \"Booster kör testerna.\" / \"Booster is running the tests.\"", instruction);
         Assert.Contains("concrete result: \"Alla tester i Booster är godkända.\"", instruction);
-        Assert.Contains("decision needed: \"Booster väntar på ditt godkännande. Ska versionen publiceras?\"", instruction);
+        Assert.DoesNotContain("Ska versionen publiceras?", instruction);
         Assert.Contains("Booster stands for the real project name", instruction);
         // Translated speech gets the same short style; without it nothing about translation is asked.
         if (spokenLanguage is null)
@@ -392,7 +392,7 @@ public sealed class AssistantMonitorTests : IDisposable
         Assert.Contains("Use the project name", first.Instruction);
         Assert.DoesNotContain("Atlas", first.Instruction);
         vm.Tabs.Move(0, 1);
-        pending.SetResult("""{"summary":"tab1 inväntar tab2.","flags":[{"tab":1,"kind":"question","reason":"Flik 1 väntar."}]}""");
+        pending.SetResult("""{"summary":"tab1 inväntar tab2.","flags":[{"tab":1,"kind":"problem","reason":"Flik 1 väntar."}]}""");
         await vm.MonitorRun;
         Assert.Equal("Atlas inväntar Boreal.", vm.MonitorSummary);
         Assert.Equal("Atlas väntar.", original.MonitorFlag!.Reason);
@@ -552,8 +552,8 @@ public sealed class AssistantMonitorTests : IDisposable
     }
 
     [Theory]
-    [InlineData("sv", "en", "English", "Klart.", "Done.", "Välj gren.", "Choose a branch.")]
-    [InlineData("en", "sv", "Swedish", "Done.", "Klart.", "Choose a branch.", "Välj gren.")]
+    [InlineData("sv", "en", "English", "Klart.", "Done.", "Byggfel.", "Build error.")]
+    [InlineData("en", "sv", "Swedish", "Done.", "Klart.", "Build error.", "Byggfel.")]
     public async Task OneRequestKeepsTheUiLanguageAndReadsTheTranslatedSummaryAndNewAlerts(
         string ui, string speech, string language, string summary, string spoken, string reason, string spokenReason)
     {
@@ -566,7 +566,7 @@ public sealed class AssistantMonitorTests : IDisposable
         vm.Speak = (text, id, _) => { heard.Add((text, id)); return Task.FromResult(SpeechResult.Spoken); };
         assistant.Answer = (_, _) => Task.FromResult(System.Text.Json.JsonSerializer.Serialize(new
         {
-            summary, spokenSummary = spoken, flags = new[] { new { tab = 1, kind = "question", reason, spokenReason } }
+            summary, spokenSummary = spoken, flags = new[] { new { tab = 1, kind = "problem", reason, spokenReason } }
         }));
         vm.MonitorEvent();
         await TickAsync(vm);
@@ -670,11 +670,11 @@ public sealed class AssistantMonitorTests : IDisposable
         vm.Speak = (text, id, _) => { heard.Add((text, id)); return Task.FromResult(SpeechResult.Spoken); };
         assistant.Answer = (_, _) => Task.FromResult(System.Text.Json.JsonSerializer.Serialize(new
         {
-            summary = "Testerna är klara och en flik väntar på ditt svar.",
+            summary = "Testerna är klara och en flik har ett problem.",
             flags = new[]
             {
-                new { tab = 1, kind = "question", reason = "The agent asks which branch to push to." },
-                new { tab = 2, kind = "problem", reason = "Atlas: OK?" },
+                new { tab = 1, kind = "problem", reason = "The agent failed to push the branch to the server." },
+                new { tab = 2, kind = "problem", reason = "Atlas: OK" },
             },
         }));
         vm.MonitorEvent();
@@ -684,8 +684,8 @@ public sealed class AssistantMonitorTests : IDisposable
         Assert.DoesNotContain("spoken", instruction);
         Assert.DoesNotContain("Translate", instruction);
         // Unclear text gets the app's language.
-        Assert.Equal([("Testerna är klara och en flik väntar på ditt svar.", "sv"), ("The agent asks which branch to push to.", "en"),
-            ("Atlas: OK?", ui)], heard);
+        Assert.Equal([("Testerna är klara och en flik har ett problem.", "sv"), ("The agent failed to push the branch to the server.", "en"),
+            ("Atlas: OK", ui)], heard);
         Assert.Null(vm.SpeechError);
     }
 
@@ -808,7 +808,8 @@ public sealed class AssistantMonitorTests : IDisposable
         // The next summary shows as text but is not read, and asks for no spoken translation.
         heard.Clear();
         vm.Speak = (text, id, _) => { heard.Add((text, id)); return Task.FromResult(SpeechResult.Spoken); };
-        assistant.Answer = (_, _) => Task.FromResult("""{"summary":"Bygget är klart.","flags":[{"tab":1,"kind":"question","reason":"Väntar på svar."}]}""");
+        vm.Tabs[0].SetChannel(Question(42));
+        assistant.Answer = (_, _) => Task.FromResult("""{"summary":"Bygget är klart."}""");
         vm.MonitorEvent();
         await TickAsync(vm, 2);
         await vm.SpeechRun;
@@ -962,25 +963,203 @@ public sealed class AssistantMonitorTests : IDisposable
         Assert.Equal("Igen.", vm.MonitorSummary);
     }
 
+    [Theory]
+    [InlineData("""{"summary":"Ska vi publicera?","spokenSummary":"Shall we release?"}""")]
+    [InlineData("""{"summary":"Atlas väntar på ditt svar.","spokenSummary":"Atlas needs your input."}""")]
+    [InlineData("""{"summary":"Atlas har en fråga."}""")]
+    [InlineData("""{"summary":"Atlas vill veta vilken gren som ska användas."}""")]
+    [InlineData("""{"summary":"Atlas is asking for your decision."}""")]
+    [InlineData("""{"summary":"Atlas is awaiting approval."}""")]
+    [InlineData("""{"summary":"Atlas väntar på ditt godkännande."}""")]
+    public async Task ScreenHistoryAndModelProseCannotInventQuestionsOrSpokenRequests(string response)
+    {
+        var (vm, assistant) = Setup();
+        vm.SetMonitorTerminal(true);
+        var atlas = vm.Tabs[0];
+        atlas.SetState(TabState.Running, null, activity: Activity.Idle);
+        atlas.SetChannel(Question(1) with { Open = [new("expired", "Publicera?", [], true, 1, 2)] });
+        vm.MonitorScreen = (_, _) => ["Example: Should we publish?", "No", "Ready"];
+        vm.AssistantReadAloud = true;
+        vm.SpeechLanguage = new("en");
+        var heard = new List<string>();
+        vm.Speak = (text, _, _) => { heard.Add(text); return Task.FromResult(SpeechResult.Spoken); };
+        assistant.Answer = (_, _) => Task.FromResult(response);
+        Assert.True(vm.RefreshMonitor());
+        await vm.MonitorRun;
+        await vm.SpeechRun;
+        Assert.DoesNotContain("Open question:", assistant.Requests.Single().Input);
+        Assert.False(vm.MonitorSummaryExpanded);
+        Assert.Empty(vm.MonitorFlagRows);
+        Assert.Empty(_notified);
+        Assert.Empty(heard);
+        Assert.Null(vm.MonitorSummary);
+        Assert.True(vm.RefreshMonitor());
+        await vm.MonitorRun;
+        Assert.DoesNotContain("Previous summary: Atlas väntar", assistant.Requests.Last().Input);
+    }
+
+    [Fact]
+    public async Task CleanUpdatesProblemsAndHistorySurviveSpuriousQuestionClaims()
+    {
+        var (vm, assistant) = Setup();
+        vm.AssistantReadAloud = true;
+        vm.SpeechLanguage = new("en");
+        var heard = new List<string>();
+        vm.Speak = (text, _, _) => { heard.Add(text); return Task.FromResult(SpeechResult.Spoken); };
+        assistant.Answer = (_, _) => Task.FromResult("""
+            {"summary":"Booster har rättat felaktiga frågor. Vill du publicera?", "spokenSummary":"Atlas is awaiting approval.",
+              "flags":[{"tab":1,"kind":"question","reason":"Publicera?"},
+                       {"tab":2,"kind":"problem","reason":"Approval tests failed.","spokenReason":"The approval tests failed."}]}
+            """);
+        Assert.True(vm.RefreshMonitor());
+        await vm.MonitorRun;
+        await vm.SpeechRun;
+        Assert.Equal("Booster har rättat felaktiga frågor.", vm.MonitorSummary);
+        Assert.Equal(["The approval tests failed."], heard);
+        Assert.Equal("Approval tests failed.", Assert.Single(vm.MonitorFlagRows).Reason);
+        assistant.Answer = (_, _) => Task.FromResult("""
+            {"summary":"Atlas väntar på svar.","flags":[{"tab":1,"kind":"problem","reason":"Atlas behöver ett besked."}]}
+            """);
+        Assert.True(vm.RefreshMonitor());
+        await vm.MonitorRun;
+        Assert.Empty(vm.MonitorFlagRows);
+        Assert.True(vm.RefreshMonitor());
+        await vm.MonitorRun;
+        Assert.Contains("Booster har rättat felaktiga frågor.", assistant.Requests.Last().Input);
+        Assert.DoesNotContain("Atlas väntar på svar.", assistant.Requests.Last().Input);
+        Assert.Single(heard);
+    }
+
+    [Fact]
+    public async Task AnsweringARealQuestionStopsItsSpeechAndKeepsTheSameTabsProblem()
+    {
+        var (vm, assistant) = Setup();
+        vm.SetMonitorTerminal(true);
+        var atlas = vm.Tabs[0];
+        atlas.SetChannel(Question(42) with { Open = [new("real", "Använd sk-ABCDEFGHIJKLMNOPQRSTUV?", [], true, 42)] });
+        vm.AssistantReadAloud = true;
+        vm.SpeechLanguage = new("sv");
+        var heard = new List<string>();
+        vm.Speak = async (text, _, cancel) =>
+        {
+            heard.Add(text);
+            if (text.Contains("Använd")) await Task.Delay(Timeout.Infinite, cancel);
+            return SpeechResult.Spoken;
+        };
+        assistant.Answer = (_, _) => Task.FromResult("""
+            {"summary":"Klart.","flags":[{"tab":1,"kind":"question","reason":"Påhittad?"},
+                {"tab":1,"kind":"problem","reason":"Bygget misslyckades."}]}
+            """);
+        Assert.True(vm.RefreshMonitor());
+        await vm.MonitorRun;
+        Assert.True(vm.MonitorSummaryExpanded);
+        Assert.Equal(2, vm.MonitorFlagRows.Count);
+        Assert.Contains("[redacted]", atlas.MonitorFlag!.Reason);
+        Assert.DoesNotContain("ABCDEFGHIJKLMNOP", heard.Last());
+        Assert.False(vm.SpeechRun.IsCompleted);
+        atlas.AnsweredByUser();
+        await vm.SpeechRun.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.False(vm.MonitorSummaryExpanded);
+        Assert.Equal("Bygget misslyckades.", Assert.Single(vm.MonitorFlagRows).Reason);
+        Assert.Equal(MonitorFlagKind.Problem, atlas.MonitorFlag!.Kind);
+    }
+
+    [Fact]
+    public async Task ANewSessionCannotReuseAQuestionStillInTheLastPoll()
+    {
+        var (vm, assistant) = Setup();
+        var tab = vm.Tabs[0];
+        tab.SetChannel(Question(42));
+        assistant.Answer = (_, _) => Task.FromResult("""{"summary":"Klart."}""");
+        Assert.True(vm.RefreshMonitor());
+        await vm.MonitorRun;
+        Assert.True(tab.HasMonitorFlag);
+        tab.Session = new TabSession(Path.Combine(_root, "replacement"), DateTime.Now);
+        Assert.False(tab.HasMonitorFlag);
+        Assert.True(vm.RefreshMonitor());
+        await vm.MonitorRun;
+        Assert.DoesNotContain("Open question:", assistant.Requests.Last().Input);
+        Assert.False(tab.HasMonitorFlag);
+        tab.SetChannel(Question(44));
+        Assert.True(vm.RefreshMonitor());
+        await vm.MonitorRun;
+        Assert.True(tab.HasMonitorFlag);
+    }
+
+    [Fact]
+    public async Task QuestionsFollowOnlyTheLiveChannelOrApprovalAndDisappearIndependently()
+    {
+        var (vm, assistant) = Setup();
+        vm.SetMonitorTerminal(true);
+        var (atlas, boreal) = (vm.Tabs[0], vm.Tabs[1]);
+        atlas.SetChannel(Question(10));
+        boreal.SetApproval(12, "Allow Bash");
+        assistant.Answer = (_, _) => Task.FromResult("""{"summary":"Ny status.","flags":[{"tab":1,"kind":"question","reason":"Invented?"}]}""");
+        Assert.True(vm.RefreshMonitor());
+        await vm.MonitorRun;
+        Assert.True(vm.MonitorSummaryExpanded);
+        Assert.Equal("Vilken gren?", atlas.MonitorFlag!.Reason);
+        Assert.Contains("Allow Bash", boreal.MonitorFlag!.Reason);
+        atlas.SetChannel(TabChannelState.Empty);
+        Assert.Same(boreal, Assert.Single(vm.MonitorFlagRows).Tab);
+        Assert.True(vm.MonitorSummaryExpanded);
+        boreal.SetApproval(null, null);
+        Assert.Empty(vm.MonitorFlagRows);
+        Assert.False(vm.MonitorSummaryExpanded);
+        vm.TabStatusChannel = false;
+        atlas.SetChannel(Question(20));
+        boreal.SetApproval(22, "Allow Read");
+        Assert.True(vm.RefreshMonitor());
+        await vm.MonitorRun;
+        Assert.Same(boreal, Assert.Single(vm.MonitorFlagRows).Tab);
+        boreal.SetCloseProgress("Closing");
+        Assert.Empty(vm.MonitorFlagRows);
+        Assert.False(boreal.HasMonitorFlag);
+    }
+
+    [Theory]
+    [InlineData("answer")]
+    [InlineData("cancel")]
+    [InlineData("replace")]
+    public async Task LateFirstSummaryCannotResurrectAnOldPrompt(string action)
+    {
+        var (vm, assistant) = Setup();
+        var tab = vm.Tabs[0];
+        tab.SetChannel(Question(42));
+        var gate = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        assistant.Answer = (_, _) => gate.Task;
+        Assert.True(vm.RefreshMonitor());
+        if (action == "answer") tab.AnsweredByUser();
+        else tab.SetChannel(action == "cancel" ? TabChannelState.Empty : Question(43));
+        gate.SetResult("""{"summary":"Vilken gren?","flags":[{"tab":1,"kind":"question","reason":"Vilken gren?"},{"tab":2,"kind":"problem","reason":"Build failed."}]}""");
+        await vm.MonitorRun;
+        Assert.Null(tab.MonitorFlag);
+        Assert.DoesNotContain("gren", vm.MonitorSummary);
+        Assert.Equal("Build failed.", Assert.Single(vm.MonitorFlagRows).Reason);
+        Assert.Equal("Något verkar fel i Boreal", Assert.Single(_notified).Title);
+    }
+
     [Fact]
     public async Task AFlagMarksTheTabAndNotifiesOnceNotTwiceInARow()
     {
         var (vm, assistant) = Setup();
-        string Flag(string kind) => "{\"summary\": \"S\", \"flags\": [{\"tab\": 2, \"kind\": \"" + kind + "\", \"reason\": \"Väntar på besked om grenen.\"}]}";
-        assistant.Answer = (_, _) => Task.FromResult(Flag("question"));
+        string Flag(string kind) => "{\"summary\": \"S\", \"flags\": [{\"tab\": 2, \"kind\": \"" + kind + "\", \"reason\": \"Bygget misslyckades.\"}]}";
+        vm.Tabs[1].SetChannel(Question(42));
+        assistant.Answer = (_, _) => Task.FromResult("""{"summary":"S"}""");
         vm.MonitorEvent();
         await TickAsync(vm);
         var boreal = vm.Tabs[1];
         Assert.False(vm.Tabs[0].HasMonitorFlag);
         Assert.True(boreal.HasMonitorFlag);
-        Assert.Contains("Väntar på besked om grenen.", boreal.MonitorFlagTip);
-        Assert.Equal([("Boreal behöver ditt svar", "AI-övervakningen: Väntar på besked om grenen.")], _notified);
+        Assert.Contains("Vilken gren?", boreal.MonitorFlagTip);
+        Assert.Equal([("Boreal behöver ditt svar", "AI-övervakningen: Vilken gren?")], _notified);
         // The same flag in the next run: the marker stays, no second notification.
         vm.MonitorEvent();
         await TickAsync(vm, 2);
         Assert.True(boreal.HasMonitorFlag);
         Assert.Single(_notified);
         // A different kind is a new thing to flag.
+        boreal.SetChannel(TabChannelState.Empty);
         assistant.Answer = (_, _) => Task.FromResult(Flag("problem"));
         vm.MonitorEvent();
         await TickAsync(vm, 2);
@@ -1004,7 +1183,8 @@ public sealed class AssistantMonitorTests : IDisposable
     private async Task<(MainViewModel Vm, FakeAssistant Assistant)> FlaggedAsync()
     {
         var (vm, assistant) = Setup();
-        assistant.Answer = (_, _) => Task.FromResult(Flags((1, "problem"), (2, "question")));
+        vm.Tabs[1].SetChannel(Question(5000));
+        assistant.Answer = (_, _) => Task.FromResult(Flags((1, "problem")));
         vm.MonitorEvent();
         await TickAsync(vm);
         Assert.Equal(MonitorFlagKind.Problem, vm.Tabs[0].MonitorFlag?.Kind);
@@ -1027,24 +1207,25 @@ public sealed class AssistantMonitorTests : IDisposable
     }
 
     /// <summary>
-    /// #707: after the answer the next run comes when the two minutes since the last one are up, not before. It flags the same question
-    /// again: the marker is back without a second notification. A run without it removes it, and a later flag notifies again.
+    /// A model repeating a question cannot revive a dismissed prompt. A genuinely new question notifies again.
     /// </summary>
     private async Task AssertRerunWithoutSecondNotificationAsync(MainViewModel vm, FakeAssistant assistant)
     {
+        assistant.Answer = (_, _) => Task.FromResult(Flags((1, "problem"), (2, "question")));
         var requests = assistant.Requests.Count;
         await TickAsync(vm, 1);
         Assert.Equal(requests, assistant.Requests.Count);
         Assert.False(vm.Tabs[1].HasMonitorFlag);
         await TickAsync(vm, 1);
         Assert.Equal(requests + 1, assistant.Requests.Count);
-        Assert.Equal(MonitorFlagKind.Question, vm.Tabs[1].MonitorFlag?.Kind);
+        Assert.Null(vm.Tabs[1].MonitorFlag);
+        Assert.DoesNotContain("Open question:", assistant.Requests.Last().Input);
         Assert.Equal(2, _notified.Count);
         assistant.Answer = (_, _) => Task.FromResult(Flags((1, "problem")));
         vm.MonitorEvent();
         await TickAsync(vm, 2);
         Assert.False(vm.Tabs[1].HasMonitorFlag);
-        assistant.Answer = (_, _) => Task.FromResult(Flags((1, "problem"), (2, "question")));
+        vm.Tabs[1].SetChannel(Question(6000));
         vm.MonitorEvent();
         await TickAsync(vm, 2);
         Assert.Equal(3, _notified.Count);
@@ -1108,7 +1289,8 @@ public sealed class AssistantMonitorTests : IDisposable
     {
         var (vm, assistant) = Setup();
         foreach (var tab in vm.Tabs) tab.SetState(TabState.Running, null, activity: Activity.Idle);
-        assistant.Answer = (_, _) => Task.FromResult(Flags((1, "problem"), (2, "question")));
+        vm.Tabs[1].SetChannel(Question(5000));
+        assistant.Answer = (_, _) => Task.FromResult(Flags((1, "problem")));
         vm.MonitorEvent();
         await TickAsync(vm);
         var (atlas, boreal) = (vm.Tabs[0], vm.Tabs[1]);
@@ -1147,10 +1329,10 @@ public sealed class AssistantMonitorTests : IDisposable
         Assert.False(boreal.HasMonitorFlag);
         Assert.Equal(2, _notified.Count);
         Assert.True(vm.MonitorScheduleState.Pending);
-        // The requested run, two minutes after the last one, flags it again: the marker is back without a notification.
+        // The next run still cannot bring back the same question.
         assistant.Answer = (_, _) => Task.FromResult(Flags((1, "problem"), (2, "question")));
         await TickAsync(vm, 2);
-        Assert.Equal(MonitorFlagKind.Question, boreal.MonitorFlag?.Kind);
+        Assert.Null(boreal.MonitorFlag);
         Assert.Equal(2, _notified.Count);
     }
 
@@ -1174,6 +1356,8 @@ public sealed class AssistantMonitorTests : IDisposable
         await TickAsync(vm);
         Assert.True(atlas.HasMonitorFlag);
         Assert.Single(_notified);
+        atlas.SetChannel(Question(1500));
+        boreal.SetChannel(Question(1500));
 
         var asked = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var gate = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -1198,12 +1382,12 @@ public sealed class AssistantMonitorTests : IDisposable
         }
         gate.SetResult("{\"summary\": \"Två frågor.\", \"flags\": [{\"tab\": 1, \"kind\": \"question\", \"reason\": \"Väntar på svar.\"}, {\"tab\": 2, \"kind\": \"question\", \"reason\": \"Vilken gren?\"}]}");
         await run;
-        Assert.Equal("Två frågor.", vm.MonitorSummary);
+        Assert.Equal("S", vm.MonitorSummary);
         Assert.False(atlas.HasMonitorFlag);
         Assert.True(boreal.HasMonitorFlag);
         Assert.Equal(2, _notified.Count);
         Assert.Equal(("Boreal behöver ditt svar", "AI-övervakningen: Vilken gren?"), _notified[^1]);
-        Assert.DoesNotContain(_notified, n => n.Title.Contains("Atlas") && n.Body == "AI-övervakningen: Väntar på svar.");
+        Assert.DoesNotContain(_notified, n => n.Title.Contains("Atlas") && n.Body == "AI-övervakningen: Vilken gren?");
     }
 
     [Fact]
@@ -1211,6 +1395,7 @@ public sealed class AssistantMonitorTests : IDisposable
     {
         var (vm, assistant) = Setup();
         foreach (var tab in vm.Tabs) tab.RefreshInputState(TabLog.Parse("100 start pid=100 starttime=2\n1000 cli-start\n"), null);
+        vm.Tabs[0].SetChannel(Question(1400));
         var asked = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var gate = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
         assistant.Answer = (_, _) => { asked.TrySetResult(); return gate.Task; };
@@ -1225,7 +1410,7 @@ public sealed class AssistantMonitorTests : IDisposable
         gate.SetResult("{\"summary\": \"S\", \"flags\": [{\"tab\": 1, \"kind\": \"question\", \"reason\": \"Väntar på svar.\"}]}");
         await run;
         Assert.True(vm.Tabs[0].HasMonitorFlag);
-        Assert.Equal([("Atlas behöver ditt svar", "AI-övervakningen: Väntar på svar.")], _notified);
+        Assert.Equal([("Atlas behöver ditt svar", "AI-övervakningen: Vilken gren?")], _notified);
     }
 
     /// <summary>#675: the context describes at most MaxTabs tabs; a flag on a later tab number is ignored, not put on a tab never described.</summary>
@@ -1650,6 +1835,7 @@ public sealed class AssistantMonitorTests : IDisposable
         Assert.False(vm.HasMonitorFlagRows);
 
         var reason = "Testerna faller med samma fel " + new string('x', 200) + ".";
+        vm.Tabs[0].SetChannel(Question(42));
         // The answer names tab 3 before tab 1: the list follows the tabs' order.
         assistant.Answer = (_, _) => Task.FromResult("{\"summary\": \"S\", \"flags\": [{\"tab\": 3, \"kind\": \"problem\", \"reason\": \"" + reason
             + "\"}, {\"tab\": 1, \"kind\": \"question\", \"reason\": \"Vilken gren?\"}]}");
@@ -1671,6 +1857,7 @@ public sealed class AssistantMonitorTests : IDisposable
     public async Task TheListFollowsTheTabsWhenAFlaggedTabGoesOrItsFlagIsCleared()
     {
         var (vm, assistant) = Setup(tabs: 3);
+        vm.Tabs[1].SetChannel(Question(42));
         assistant.Answer = (_, _) => Task.FromResult("{\"summary\": \"S\", \"flags\": [{\"tab\": 2, \"kind\": \"question\", \"reason\": \"A?\"}, "
             + "{\"tab\": 3, \"kind\": \"problem\", \"reason\": \"B.\"}]}");
         vm.MonitorEvent();

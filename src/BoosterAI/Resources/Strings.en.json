@@ -2116,6 +2116,7 @@
   "monitor.error.timeout": "The Agent did not answer in time.",
   "monitor.error.failed": "The Agent could not summarize the tabs.",
   "monitor.error.answer": "The Agent's answer could not be read and was ignored.",
+  "monitor.summary.unavailable": "No new progress report.",
   "monitor.toast.label": "AI summary",
   "monitor.toast.at": "at {0}",
   "monitor.toast.name": "AI summary at {1}: {0}",
