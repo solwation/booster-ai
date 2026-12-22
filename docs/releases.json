@@ -1,6 +1,21 @@
 {
   "releases": [
     {
+      "version": "0.124.1",
+      "date": "2026-12-22",
+      "previous": "0.124.0",
+      "summary": {
+        "sv": "Sökningen efter lokala Ollama-modeller väntar nu högst sex sekunder när servern slutar svara.",
+        "en": "The search for local Ollama models now waits at most six seconds when the server stops answering."
+      },
+      "features": [],
+      "changes": [
+        "Give the Ollama probe a real total deadline and stabilise its test (#735)",
+        "Leave presentation-only release pushes to the tagged builds (#734)",
+        "Cancel superseded main test runs independently on Windows and macOS (#734)"
+      ]
+    },
+    {
       "version": "0.124.0",
       "date": "2026-12-22",
       "previous": "0.123.0",
