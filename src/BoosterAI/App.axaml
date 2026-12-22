@@ -13,6 +13,13 @@
     <BoxShadows x:Key="PopupShadow">0 8 24 0 #2E000000</BoxShadows>
     <BoxShadows x:Key="SummaryShadow">0 4 14 0 #38000000</BoxShadows>
 
+    <!-- Original 40-unit favicon tile from Issueflow, independent of the app theme. -->
+    <DrawingBrush x:Key="IssueflowTile" Stretch="Fill">
+      <DrawingBrush.Drawing>
+        <GeometryDrawing Brush="#147D69" Geometry="M11 0 H29 A11 11 0 0 1 40 11 V29 A11 11 0 0 1 29 40 H11 A11 11 0 0 1 0 29 V11 A11 11 0 0 1 11 0 Z" />
+      </DrawingBrush.Drawing>
+    </DrawingBrush>
+
     <!-- Accent from the icon's bolt gradient (#1E66F5 → #8839EF), midpoint. -->
     <Color x:Key="SystemAccentColor">#5B5FF2</Color>
     <Color x:Key="SystemAccentColorDark1">#4C4FDB</Color>

@@ -40,6 +40,12 @@ internal sealed class IssueflowBrowser(Action<IssueflowBrowser> failed) : Native
     private int _generation;
     private TopLevel? _root;
 
+    protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        try { base.OnAttachedToVisualTree(e); }
+        catch (InvalidOperationException) { Fail(_generation); }
+    }
+
     protected override IPlatformHandle CreateNativeControlCore(IPlatformHandle parent)
     {
         var child = base.CreateNativeControlCore(parent);

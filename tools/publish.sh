@@ -15,7 +15,8 @@ for rid in "${@:-win-x64 linux-x64}"; do
       -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true \
       -p:PublishTrimmed=true -p:TrimMode=full \
       -p:EnableCompressionInSingleFile=true -p:DebugType=none ${VERSION:+-p:Version=$VERSION} -o "dist/$r" 2>&1 | tee "$log"
-    if own=$(grep -E 'warning IL2026' "$log" | grep -E 'IL2026: BoosterAI\.|src[/\\]BoosterAI[/\\]' | sed 's/ \[[^]]*\]$//' | sort -u) && [ -n "$own" ]; then
+    # Strip the trailing [project.csproj] first. MSBuild also appends it to runtime COM warnings.
+    if own=$(grep -E 'warning IL2026' "$log" | sed 's/ \[[^]]*\]$//' | grep -E 'IL2026: BoosterAI\.|src[/\\]BoosterAI[/\\]' | sort -u) && [ -n "$own" ]; then
       echo "error: trimming warned IL2026 for BoosterAI's own code ($r); use compiled bindings or trim-safe code (#470):" >&2
       echo "$own" >&2
       exit 1

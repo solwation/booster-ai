@@ -83,7 +83,7 @@
                             StrokeThickness="1.5" StrokeLineCap="Round" StrokeJoin="Round" IsHitTestVisible="False" />
                       <!-- Issueflow favicon, solwation/github-dashboard/public/favicon.svg (MIT). -->
                       <Viewbox Width="16" Height="16" IsVisible="{Binding IsIssueflow}" IsHitTestVisible="False">
-                        <Border Classes="issueflow-icon" Width="40" Height="40" CornerRadius="11" Background="#147d69">
+                        <Border Classes="issueflow-icon" Width="40" Height="40" Background="{StaticResource IssueflowTile}">
                           <Path Fill="White" Data="M11 11h5v18h-5zm8 0h5v12h-5zm8 0h5v7h-5z" />
                         </Border>
                       </Viewbox>
