@@ -77,7 +77,7 @@ SHOTS = {
     "terminal": TERM_FULL + ["--fake-terminal-view", "--fake-limits", "--fake-resources", "--anim-time", "400"],
     "terminal-layout-menu": TERM_FULL + ["--fake-terminal-view", "--fake-limits", "--fake-resources", "--fake-layout-menu", "--anim-time", "400"],
     **{f"layout-a{i}": TERM_FULL + ["--fake-terminal-layout", "grid-2x2", "--fake-limits", "--fake-channel", "status",
-                                    "--fake-resources", "--anim-time", str(ms)]
+                                    "--fake-statistics", "--fake-monitor", "compact", "--fake-resources", "--anim-time", str(ms)]
        for i, ms in enumerate(LAYOUT_ANIM_MS)},
     "voice-listening": ["--window", "voice", "--section", "listening"],
     "voice-review": ["--window", "voice"],
@@ -95,8 +95,8 @@ CHAPTERS = [
      "Start every tab together and follow live status",
      "Starta alla flikar tillsammans och följ status i realtid"),
     (14.8, 21.8,
-     "Switch from one terminal to four agents side by side",
-     "Växla från en terminal till fyra agenter sida vid sida"),
+     "Follow three agents and live statistics side by side",
+     "Följ tre agenter och aktuell statistik sida vid sida"),
     (21.8, 29.6,
      "Dictate a prompt locally, refine with AI and send",
      "Tala in en prompt lokalt, förbättra med AI och skicka"),
@@ -253,7 +253,7 @@ class Composer:
         self.pt_layout_btn = to_canvas(TERM_SIZE, 1211, 41)
         self.pt_layout_opt_2 = to_canvas(TERM_SIZE, 1020, 138)
         self.pt_layout_opt_4 = to_canvas(TERM_SIZE, 1020, 228)
-        self.pt_mic_btn = to_canvas(TERM_SIZE, 1343, 41)
+        self.pt_mic_btn = to_canvas(TERM_SIZE, 1306, 38)
         self.pt_pane0_usage = to_canvas(TERM_SIZE, 625, 86)
         # Voice popup targets
         # The voice area's round microphone/stop button and the footer's Send button (#590, #592).
@@ -728,7 +728,7 @@ class Composer:
                 if t >= 17.75:
                     ripples.append((self.pt_layout_opt_4, t - 17.75))
             else:
-                # Real 4-pane 2x2 grid with spinning working status arcs; cursor glides to Microphone
+                # Real 2x2 grid with three terminals, Statistics and an AI summary; cursor glides to Microphone
                 grid = self._layout_anim_frame(t)
                 if t < 18.42:
                     frame = Image.blend(self.card_cache["terminal-layout-menu"], grid, ease_in_out((t - 18.00) / 0.42))
@@ -737,7 +737,7 @@ class Composer:
                 if t - 17.75 < 0.44:
                     ripples.append((self.pt_layout_opt_4, t - 17.75))
                 if t < 19.60:
-                    # Subtle settle toward center-top while viewer admires all 4 live panes
+                    # Subtle settle toward center-top while viewer admires the agents and statistics
                     cursor = quad_bezier(self.pt_layout_opt_4, to_canvas(TERM_SIZE, 980, 340),
                                          clamp((t - 18.20) / 1.10), arc=0.10)
                 elif t < 21.15:
