@@ -80,7 +80,7 @@ public sealed partial class TabViewModel
         var shown = (AgentStatusStale, AgentStatusAge);
         if (shown == _staleShown) return;
         _staleShown = shown;
-        foreach (var n in new[] { nameof(AgentStatusStale), nameof(AgentStatusAge), nameof(AgentStatusTip), nameof(AgentStatusName), nameof(ShowTerminalStatus) }) Raise(n);
+        foreach (var n in new[] { nameof(AgentStatusStale), nameof(AgentStatusAge), nameof(AgentStatusTip), nameof(AgentStatusName), nameof(ShowTerminalStatus), nameof(ShowTerminalStatusRow) }) Raise(n);
     }
 
     /// <summary>How long a seen status stays before the block hides (#271).</summary>
@@ -101,17 +101,17 @@ public sealed partial class TabViewModel
         var now = _owner.Clock();
         if (key is not null && _seenSince is null && _owner.MainWindowFocused) _seenSince = now;
         if (_seenSince is { } since && now - since >= StatusSeenHideAfter) _statusExpired = true;
-        if (before != ShowAgentStatus) { Raise(nameof(ShowAgentStatus)); Raise(nameof(ShowTerminalStatus)); }
+        if (before != ShowAgentStatus) { Raise(nameof(ShowAgentStatus)); Raise(nameof(ShowTerminalStatus)); Raise(nameof(ShowTerminalStatusRow)); }
     }
 
     /// <summary>The status block is shown: there is a status and it is not seen-and-expired; blocked status and open questions always show.</summary>
     public bool ShowAgentStatus => HasAgentStatus && (!_statusExpired || AgentBlocked || _questions.Count > 0);
 
     /// <summary>
-    /// The status line in the embedded terminal view (#386): as <see cref="ShowAgentStatus"/>, but a stale status (#288) is hidden
+    /// The status line in the embedded terminal view (#386): a fresh Orchestra count remains after the seen timeout. A stale status (#288) is hidden
     /// there instead of dimmed, since the view shows only what still describes the tab.
     /// </summary>
-    public bool ShowTerminalStatus => ShowAgentStatus && !AgentStatusStale;
+    public bool ShowTerminalStatus => (ShowAgentStatus || ActiveIssues.HasValue) && !AgentStatusStale;
 
     /// <summary>The tab's state, name or the setting changed: status visibility, staleness and texts follow.</summary>
     internal void RaiseChannel()

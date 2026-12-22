@@ -20,7 +20,24 @@ public class TabChannelTests
     {
         var line = Status[..^1] + ",\"active_issues\":" + json + "}\n";
         Assert.Equal(new AgentStatus(AgentState.Working, "Running the tests", 200, expected), TabChannel.Parse(line, null).Status);
-        Assert.Null(TabChannel.Parse(line + Status + "\n", null).Status!.ActiveIssues);
+        Assert.Equal(expected, TabChannel.Parse(line + Status + "\n", null).Status!.ActiveIssues);
+    }
+
+    [Fact]
+    public void PlainProgressKeepsTheOriginalIssueCountDeadlineButNeverCrossesRuns()
+    {
+        var counted = Status[..^1] + ",\"active_issues\":3}\n";
+        var plain = Status.Replace("200", "300") + "\n";
+        var end = 200 + (long)TabChannelAgent.StatusReminderAfter.TotalMilliseconds;
+        var cached = TabChannel.Parse(counted + plain + plain, null);
+        Assert.Equal(3, cached.AtTime(end - 1).Status!.ActiveIssues);
+        Assert.Null(cached.AtTime(end).Status!.ActiveIssues);
+        Assert.Equal(3, cached.AtTime(end - 1).Status!.ActiveIssues);
+        Assert.Null(TabChannel.Parse(counted + plain, 250).Status!.ActiveIssues);
+        foreach (var state in new[] { "done", "blocked", "idle" })
+            Assert.Null(TabChannel.Parse(counted + plain.Replace("working", state) + plain, null).Status!.ActiveIssues);
+        Assert.Null(TabChannel.Parse(counted + counted.Replace(":3}", ":-1}") + plain, null).Status!.ActiveIssues);
+        Assert.Equal(0, TabChannel.Parse(counted + counted.Replace(":3}", ":0}") + plain, null).Status!.ActiveIssues);
     }
 
     [Fact]

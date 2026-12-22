@@ -34,6 +34,12 @@ an explicit `/orkester` or `$orkester` starts the queue session configured below
 | Delivery mode | Direct to `main` (see Publishing) |
 | Release | Only when the backlog is empty (see [When to release](#releasing)): no open issue in the repository except #1, pull requests and issues open only for a user action after delivery, whoever owns it. Then it is mandatory: tag a new version without asking. A session whose own queue drains while other issues are still open does not release; it enters the idle watch |
 
+In a BoosterAI tab the conductor reports the number of unique active issues in this
+session with each status, including delegated work. Exclude queued and completed
+issues. Send `active_issues` with `boosterai_status` (zero when none). If an older
+tool lacks the field and the command supports it, use
+`boosterai-tab status --active-issues N working "short update"` for the same report.
+
 New issues carry acceptance criteria and a one-line priority rationale. Unrelated defects found on the way become their own issues.
 
 ## Session loop

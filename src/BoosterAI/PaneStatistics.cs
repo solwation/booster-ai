@@ -116,9 +116,7 @@ public sealed class PaneStatistics : Observable
         var working = tabs.Count(t => t.IsRunning && !Waiting(t) && t.Activity is Activity.Busy or Activity.Working);
         Status = Loc.FormatCount("pane.stats.working", working) + "  ·  " + Loc.FormatCount("pane.stats.waiting", tabs.Count(Waiting));
         Raise(nameof(Status));
-        // Two conductors may share a repository. A sum could count the same issue twice.
-        var orchestra = string.Join("    ·    ", tabs.Where(t => t.ActiveIssues.HasValue && !t.AgentStatusStale)
-            .Select(t => (t.Parent is { } parent ? parent.Name + " › " : "") + t.Name + "  " + t.IssueCountLabel));
+        var orchestra = _owner.OrchestraCounts();
         if (orchestra != Orchestra)
         {
             Orchestra = orchestra;

@@ -151,7 +151,7 @@ internal static class MonitorContext
         + language + ". Give an overview on the first run. When a previous summary is supplied, report only meaningful changes "
         + "since then and what they mean for the user. Compare each tab's current and previous state. Never repeat unchanged "
         + "inactivity or routine status. If nothing significant changed, say so briefly. Current data overrides the prior summary. "
-        + "Mention meaningful changes in active orchestra issues by project. Never infer completion from a lower count alone. "
+        + "Mention active orchestra issue counts by project when first known or changed. Skip unchanged counts. Never infer completion from a lower count alone. "
         + "Use the project name from the Tab: line in all prose, including reasons and translations. Preserve names across languages. "
         + "Include the subtab after › when needed to distinguish work in the same project. Never call projects tab1, Tab 2 or by ID. "
         + "Use the current flag ID only in the numeric tab field. "

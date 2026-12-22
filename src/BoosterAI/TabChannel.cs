@@ -8,7 +8,11 @@ namespace BoosterAI;
 public enum AgentState { Idle, Working, Blocked, Done }
 
 /// <summary>The latest "status" event since the CLI started; <paramref name="At"/> is its epoch-ms.</summary>
-public sealed record AgentStatus(AgentState State, string Text, long At, int? ActiveIssues = null);
+public sealed record AgentStatus(AgentState State, string Text, long At, int? ActiveIssues = null)
+{
+    // A plain progress report can carry a recent count, but cannot renew it (#729).
+    internal long? CarriedFrom { get; init; }
+}
 
 /// <summary>
 /// A "question" event: <paramref name="Free"/> allows a free-text answer besides <paramref name="Options"/>;
@@ -45,10 +49,14 @@ public sealed record TabChannelState(AgentStatus? Status, IReadOnlyList<TabQuest
     // Keep the cached questions intact even when the clock steps backwards (#685).
     internal TabChannelState AtTime(long nowMs)
     {
+        var current = this;
+        if (Status is { ActiveIssues: not null } s &&
+            (s.CarriedFrom ?? s.At) <= nowMs - (long)TabChannelAgent.StatusReminderAfter.TotalMilliseconds)
+            current = this with { Status = s with { ActiveIssues = null, CarriedFrom = null } };
         for (var i = 0; i < Open.Count; i++)
             if (Open[i].ExpiresAt <= nowMs)
-                return this with { Open = Open.Where(q => q.ExpiresAt is null || nowMs < q.ExpiresAt).ToArray() };
-        return this;
+                return current with { Open = Open.Where(q => q.ExpiresAt is null || nowMs < q.ExpiresAt).ToArray() };
+        return current;
     }
 }
 
@@ -129,8 +137,13 @@ public static class TabChannel
                 {
                     case "status" when ParseState(Str(e, "state")) is { } state:
                         int? count = Long(e, "active_issues") is >= 0 and <= int.MaxValue and var n ? (int)n : null;
-                        status = new AgentStatus(state, Cap(Str(e, "text") ?? "", MaxTextLength), at,
+                        var next = new AgentStatus(state, Cap(Str(e, "text") ?? "", MaxTextLength), at,
                             state == AgentState.Done && count.HasValue ? 0 : count);
+                        // Only contiguous work in the same CLI run can inherit. Invalid explicit values clear the count.
+                        if (state == AgentState.Working && !e.TryGetProperty("active_issues", out _)
+                            && status is { State: AgentState.Working, ActiveIssues: int previous } && at >= status.At)
+                            next = next with { ActiveIssues = previous, CarriedFrom = status.CarriedFrom ?? status.At };
+                        status = next;
                         break;
                     case "question" when Str(e, "id") is { } id && IsValidId(id) && Str(e, "text") is { Length: > 0 } q:
                         var options = new List<string>();

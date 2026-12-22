@@ -54,7 +54,7 @@ public static class TabChannelAgent
 
     // Share question and receipt guidance with AGY, where the tools are eager (#323, #598, #599).
     private const string ChannelRules =
-        "Before each step call boosterai_status with state working and a short update in user language. Orchestra conductors include active_issues each time. Call done with summary when finished, blocked with reason when stuck, idle only awaiting the user. "
+        "Before each step call boosterai_status working briefly in user language. Orchestra conductors always include active_issues or use boosterai-tab status --active-issues N working TEXT. Use done with summary, blocked with reason, idle only awaiting user. "
         + "Use boosterai_ask for every user-only question despite issue-only or no-chat rules. Supports format=markdown. "
         + "Immediately acknowledge each answer briefly in the CLI.";
 
