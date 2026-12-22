@@ -303,9 +303,7 @@
     <Setter Property="StrokeThickness" Value="2" />
     <Setter Property="StrokeLineCap" Value="Round" />
   </Style>
-  <!-- #623: the arc's turn (Path.status-spin.spin with low/medium/high), the boost's sparks and bolt (.spark) and the pulsing icon
-       (BoostIcon.pulse) are no style animations: those step every frame of Avalonia's render loop, 60 a second, and each step makes
-       the window present a whole new frame. They run on BoosterAI's shared, slower pace instead (AnimationPace), only while seen. -->
+  <!-- #623: the arc and the pulsing boost icon use the shared AnimationPace clock, only while visible. -->
   <Style Selector="Button.status-peek">
     <Setter Property="ClipToBounds" Value="False" />
     <Setter Property="Background" Value="Transparent" />

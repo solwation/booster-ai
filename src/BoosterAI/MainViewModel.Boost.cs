@@ -135,8 +135,8 @@ public sealed partial class MainViewModel
         tab.RaiseBoostChoices();
     }
 
-    /// <summary>For --screenshot --fake-boost: the first working AI tab asks, the next has the boost.</summary>
-    internal void ShowSampleBoost()
+    /// <summary>For --screenshot --fake-boost: an offer and a boost, or just a boost on the first tab with active.</summary>
+    internal void ShowSampleBoost(bool activeOnly = false)
     {
         BoostAvailable = true;
         Raise(nameof(BoostAvailable));
@@ -147,8 +147,8 @@ public sealed partial class MainViewModel
             tab.SetCpuLevel(loads[i].Level, loads[i].Share, loads[i].Memory, memoryHigh: loads[i].Memory >= TabCpu.MemoryUp);
             tab.SetState(TabState.Running, null, activity: Activity.Working);
             tab.BoostShell = new(100 + i, 1);
-            tab.HasBoostOffer = i == 0;
-            tab.IsBoosted = i == 1;
+            tab.HasBoostOffer = !activeOnly && i == 0;
+            tab.IsBoosted = i == (activeOnly ? 0 : 1);
             tab.RaiseBoostChoices();
         }
     }
@@ -319,7 +319,7 @@ public sealed partial class TabViewModel
     /// <summary>The boost started by itself and has not been announced yet (#530).</summary>
     internal bool AnnounceBoost { get; set; }
 
-    /// <summary>The tab's processes run ahead of the others' (#525); shown by its dot's sparks and the pulsing icon at its name.</summary>
+    /// <summary>The tab's processes run ahead of the others' (#525); shown by the BoosterAI icon beside the tab name.</summary>
     public bool IsBoosted
     {
         get => _isBoosted;
@@ -346,7 +346,7 @@ public sealed partial class TabViewModel
     public string BoostOfferText => BoostOfferTitle + " " + Loc.Get("boost.offer.detail") + " " + BoostExplanation;
     public string BoostExplanation => _owner.BoostExplanation;
     public string BoostStartTip => BoostExplanation + " " + Loc.Get("boost.one");
-    /// <summary>The sparks and the icon move; they stand still with the system's animations off.</summary>
+    /// <summary>The boost icon pulses when the system allows animations.</summary>
     public bool BoostAnimates => IsBoosted && SpinAnimates;
     private string BoostLine => IsBoosted ? "\n" + Loc.Get("boost.status") : _noBoost switch
     {
