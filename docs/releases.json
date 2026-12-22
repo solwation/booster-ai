@@ -1,6 +1,58 @@
 {
   "releases": [
     {
+      "version": "0.127.0",
+      "date": "2026-12-22",
+      "previous": "0.126.1",
+      "summary": {
+        "sv": "Öppna Issueflow bredvid agenten i Windows och se antalet aktiva ärenden direkt efter fliknamnet.",
+        "en": "Open Issueflow beside your agent on Windows and see active issue counts next to tab names."
+      },
+      "features": [
+        {
+          "issue": 743,
+          "title": {
+            "sv": "Öppna Issueflow bredvid din agent",
+            "en": "Open Issueflow beside your agent"
+          },
+          "howto": {
+            "sv": "Välj Inställningar → Allmänt → Issueflow i Windows. Validera och spara din personliga GitHub-token. Öppna en layout med flera rutor och välj ”Issueflow.” under Statistik för att logga in automatiskt.",
+            "en": "On Windows, validate and save a personal GitHub token in Settings → General → Issueflow. Open a multi-pane layout and choose “Issueflow.” below Statistics to sign in automatically."
+          },
+          "docs": "DETAILS.md#issueflow-pane",
+          "topic": "issueflow",
+          "image": {
+            "sv": "releases/0.127.0/menu-sv.png",
+            "en": "releases/0.127.0/menu-en.png"
+          }
+        },
+        {
+          "issue": 745,
+          "title": {
+            "sv": "Se aktiva ärenden vid fliknamnet",
+            "en": "See active issues next to the tab name"
+          },
+          "howto": {
+            "sv": "Öppna terminalvyn. När agenten rapporterar ett antal visas det direkt efter fliknamnet. Läs agentens status på raden under.",
+            "en": "Open the terminal view. When an agent reports an issue count, it appears beside the tab name. Read the agent’s status on the line below."
+          },
+          "docs": "DETAILS.md#tab-status-channel",
+          "topic": "active-issues",
+          "image": {
+            "sv": "releases/0.127.0/badge-sv.png",
+            "en": "releases/0.127.0/badge-en.png"
+          }
+        }
+      ],
+      "changes": [
+        "Show the active issue count beside the terminal tab name (#745)",
+        "Enable Windows native child hosting, preserve the Issueflow favicon and document setup (#743, #744)",
+        "Validate the Issueflow PAT in Windows settings and keep it in Credential Manager (#744)",
+        "Host the Issueflow dashboard in WebView2 with a document-scoped sign-in message (#743)",
+        "Offer Issueflow below Statistics in enabled pane pickers and withdraw its views when disabled (#743)"
+      ]
+    },
+    {
       "version": "0.126.1",
       "date": "2026-12-22",
       "previous": "0.126.0",

@@ -1,22 +1,22 @@
-version: 0.126.1
-previous: v0.126.0
-sv: En enda symbol under boost. AI-sammanfattningen förblir kompakt vid frågor och visar ingen fast räknarlista.
-en: A single boost indicator. AI summaries stay compact for questions and omit the list of issue counts.
-feature: 741
-title.sv: Logotypen ersätter prestandaindikatorn
-title.en: The boost logo replaces the performance indicator
-howto.sv: Under boost visas logotypen i stället för prestandaindikatorn i fliklistan och WSL-rutan. Klicka på logotypen för att avsluta boosten. Då visas den aktuella belastningen igen.
-howto.en: While a tab has a boost, its logo replaces the performance indicator in the project list and terminal. Click the logo to stop the boost and see the current load again.
-image.sv: releases/0.126.1/boost-sv.png
-image.en: releases/0.126.1/boost-en.png
-docs: DETAILS.md#boost
-topic: boost
-feature: 742
-title.sv: AI-sammanfattningen förblir kompakt
-title.en: AI summaries stay compact
-howto.sv: Frågor markeras i fliken. Håll pekaren över stjärnan för att läsa mer. AI:n kan använda antalet aktiva ärenden för att förklara vad som har ändrats. Antalen finns kvar i flikarnas egna statusmeddelanden och i Statistik.
-howto.en: Questions mark the relevant tab. Hover over the star to read more. The assistant can use active issue counts to explain changes. Find the counts in each tab’s own status and in Statistics.
-image.sv: releases/0.126.1/summary-sv.png
-image.en: releases/0.126.1/summary-en.png
-docs: DETAILS.md#ai-monitoring
-topic: ai-assistance
+version: 0.127.0
+previous: v0.126.1
+sv: Öppna Issueflow bredvid agenten i Windows och se antalet aktiva ärenden direkt efter fliknamnet.
+en: Open Issueflow beside your agent on Windows and see active issue counts next to tab names.
+feature: 743
+title.sv: Öppna Issueflow bredvid din agent
+title.en: Open Issueflow beside your agent
+howto.sv: Välj Inställningar → Allmänt → Issueflow i Windows. Validera och spara din personliga GitHub-token. Öppna en layout med flera rutor och välj ”Issueflow.” under Statistik för att logga in automatiskt.
+howto.en: On Windows, validate and save a personal GitHub token in Settings → General → Issueflow. Open a multi-pane layout and choose “Issueflow.” below Statistics to sign in automatically.
+image.sv: releases/0.127.0/menu-sv.png
+image.en: releases/0.127.0/menu-en.png
+docs: DETAILS.md#issueflow-pane
+topic: issueflow
+feature: 745
+title.sv: Se aktiva ärenden vid fliknamnet
+title.en: See active issues next to the tab name
+howto.sv: Öppna terminalvyn. När agenten rapporterar ett antal visas det direkt efter fliknamnet. Läs agentens status på raden under.
+howto.en: Open the terminal view. When an agent reports an issue count, it appears beside the tab name. Read the agent’s status on the line below.
+image.sv: releases/0.127.0/badge-sv.png
+image.en: releases/0.127.0/badge-en.png
+docs: DETAILS.md#tab-status-channel
+topic: active-issues
