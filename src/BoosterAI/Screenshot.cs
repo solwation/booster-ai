@@ -634,6 +634,10 @@ internal static class Screenshot
                     // #725: with --fake-limits, invented quota history for every tab's account, so the pane's quota chart shows.
                     if (o.FakeLimits && !o.FakeUsageHistory) vm.ShowSampleUsageHistory();
                     termWindow.ShowPaneStatistics(termWindow.TerminalPaneModels.Count - 1, sample: true);
+                    // --fake-quota-tab N (#725): the quota chart filtered to the Nth tab of its Tab list (1: the first tab).
+                    if (int.TryParse(Value(termArgs, "--fake-quota-tab"), out var quotaTab) && termWindow.TerminalPaneModels[^1]?.Statistics?.Quota is { } quota
+                        && quotaTab > 0 && quotaTab < quota.Tabs.Count)
+                        quota.SelectedTab = quota.Tabs[quotaTab];
                 }
                 // --fake-maximized [N] (#532): pane N (default the focused one) of the multi-pane layout is maximized.
                 if (termArgs.Contains("--fake-maximized")) termWindow.TerminalViewControl.ToggleMaximizedPane(int.TryParse(Value(termArgs, "--fake-maximized"), out var maxPane) ? maxPane : null);
