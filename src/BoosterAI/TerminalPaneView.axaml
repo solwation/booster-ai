@@ -70,7 +70,12 @@
                 <DataTemplate x:DataType="local:PaneTabChoice">
                   <Panel>
                     <Border Height="1" Background="{DynamicResource BorderBrush}" Margin="0,2" IsVisible="{Binding IsDivider}" />
-                    <TextBlock Text="{Binding Name}" Classes="muted" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" IsVisible="{Binding IsSpecial}" />
+                    <Grid ColumnDefinitions="16,*" ColumnSpacing="7" IsVisible="{Binding IsSpecial}">
+                      <Path Classes="pane-choice" Classes.shell="{Binding IsShell}" Classes.empty="{Binding IsEmpty}" Classes.statistics="{Binding IsStatistics}"
+                            Width="16" Height="16" VerticalAlignment="Center" Stroke="{DynamicResource MutedBrush}"
+                            StrokeThickness="1.5" StrokeLineCap="Round" StrokeJoin="Round" IsHitTestVisible="False" />
+                      <TextBlock Grid.Column="1" Text="{Binding Name}" Classes="muted" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                    </Grid>
                     <Grid ColumnDefinitions="4,*" IsVisible="{Binding IsTab}" Opacity="{Binding ItemOpacity}">
                       <Border Grid.Column="0" Width="4" Height="16" Background="{Binding ColorBrush}" Opacity="{Binding StripeOpacity}"
                               CornerRadius="{StaticResource RadiusSmall}" VerticalAlignment="Center" />

@@ -1,7 +1,10 @@
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using BoosterAI;
+using IconPath = Avalonia.Controls.Shapes.Path;
 using Xunit;
 
 namespace BoosterAI.Tests;
@@ -49,6 +52,66 @@ public sealed class TerminalPanePickerTests : IDisposable
         }
         return vm;
     }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void OpenPickerShowsDistinctIconsOnlyForSpecialChoices(bool single) => UiSession.Run(() =>
+    {
+        var vm = CreateVm();
+        vm.TerminalLayout = single ? TerminalLayout.SingleId : TerminalLayout.Grid2x2Id;
+        var window = new MainWindow(vm) { Width = 1600, Height = 960 };
+        window.Show();
+        try
+        {
+            window.OpenTerminalView(vm.Tabs[0]);
+            Dispatcher.UIThread.RunJobs();
+            var picker = window.TerminalViewControl.PaneViews[0].FindControl<ComboBox>("TabSwitch")!;
+            picker.IsDropDownOpen = true;
+            Dispatcher.UIThread.RunJobs();
+
+            static IEnumerable<IconPath> Icons(Control parent) => parent.GetVisualDescendants()
+                .OfType<IconPath>().Where(p => p.Classes.Contains("pane-choice") && p.IsEffectivelyVisible);
+
+            var items = picker.GetRealizedContainers().OfType<ComboBoxItem>().ToList();
+            Assert.Equal(picker.ItemCount, items.Count);
+            var symbols = new HashSet<Rect>();
+            IconPath? statistics = null;
+            foreach (var item in items)
+            {
+                var choice = Assert.IsType<PaneTabChoice>(item.Content);
+                if (!choice.IsSpecial)
+                {
+                    Assert.Empty(Icons(item));
+                    continue;
+                }
+
+                var icon = Assert.Single(Icons(item));
+                Assert.Equal(new Size(16, 16), icon.Bounds.Size);
+                Assert.NotNull(icon.Stroke);
+                Assert.NotNull(icon.Data);
+                Assert.True(symbols.Add(icon.Data.Bounds));
+                Assert.Contains(item.GetVisualDescendants().OfType<TextBlock>(),
+                    t => t.IsEffectivelyVisible && t.Text == choice.Name);
+                if (choice.IsStatistics) statistics = icon;
+            }
+            Assert.Equal(single ? 1 : 3, symbols.Count);
+            if (single) return;
+
+            // Clicking the symbol must select the row and leave the compact header text-only.
+            Assert.NotNull(statistics);
+            var root = TopLevel.GetTopLevel(statistics)!;
+            var point = statistics.TranslatePoint(new Point(8, 8), root)!.Value;
+            root.MouseMove(point);
+            root.MouseDown(point, Avalonia.Input.MouseButton.Left);
+            root.MouseUp(point, Avalonia.Input.MouseButton.Left);
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(window.TerminalPaneModels[0]?.IsStatistics);
+            Assert.False(picker.IsDropDownOpen);
+            Assert.Empty(Icons(picker));
+        }
+        finally { window.Close(); }
+    });
 
     [Fact]
     public void MaintenanceShellRetryKeepsCapturedDistributionAfterSettingsChange()

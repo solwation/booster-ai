@@ -1599,6 +1599,16 @@
   <Style Selector="Border.terminal-pane.focused Border.pane-header">
     <Setter Property="Background" Value="{DynamicResource ActiveRowBrush}" />
   </Style>
+  <!-- #723: the open pane picker uses a common 16 px icon box. The collapsed title stays text-only. -->
+  <Style Selector="Path.pane-choice.shell">
+    <Setter Property="Data" Value="M2.5,3.5 L7,8 L2.5,12.5 M8.5,12.5 H14" />
+  </Style>
+  <Style Selector="Path.pane-choice.empty">
+    <Setter Property="Data" Value="M3.5,2.5 H12.5 Q14.5,2.5 14.5,4.5 V11.5 Q14.5,13.5 12.5,13.5 H3.5 Q1.5,13.5 1.5,11.5 V4.5 Q1.5,2.5 3.5,2.5 Z" />
+  </Style>
+  <Style Selector="Path.pane-choice.statistics">
+    <Setter Property="Data" Value="M1.5,14 H14.5 M3.5,11 V7.5 M8,11 V2 M12.5,11 V5" />
+  </Style>
   <Style Selector="ComboBox.pane-tab-switch">
     <Setter Property="MinHeight" Value="26" />
     <Setter Property="Height" Value="26" />
