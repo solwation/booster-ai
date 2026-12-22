@@ -158,7 +158,7 @@ internal static class MonitorContext
         + "\"Inget nytt.\" / \"Nothing new.\"; routine change: \"Booster kör testerna.\" / \"Booster is running the tests.\"; "
         + "concrete result: \"Alla tester i Booster är godkända.\" / \"All tests in Booster passed.\"; decision needed: "
         + "\"Booster väntar på ditt godkännande. Ska versionen publiceras?\" / \"Booster is waiting for your approval. Should the version be published?\" "
-        + "Mention meaningful changes in active orchestra issues by project. Never infer completion from a lower count alone. "
+        + "Mention active orchestra issue counts by project when first known or changed. Skip unchanged counts. Never infer completion from a lower count alone. "
         + "Use the project name from the Tab: line in all prose, including reasons and translations. Preserve names across languages. "
         + "Include the subtab after › when needed to distinguish work in the same project. Never call projects tab1, Tab 2 or by ID. "
         + "Use the current flag ID only in the numeric tab field. "

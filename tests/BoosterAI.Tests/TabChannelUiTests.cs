@@ -475,6 +475,48 @@ public sealed class TabChannelUiTests : IDisposable
     });
 
     [Fact]
+    public void FreshIssueCountSurvivesTheSeenTimeoutAndAppearsInTheExpandedSummary() => UiSession.Run(() =>
+    {
+        var (vm, _, sub, session) = Setup(notifications: false);
+        var now = DateTimeOffset.UtcNow;
+        vm.Clock = () => now;
+        sub.SetState(TabState.Running, null, activity: Activity.Working);
+        var window = new MainWindow(vm);
+        window.Show();
+        try
+        {
+            window.OpenTerminalView(sub);
+            vm.ShowSampleMonitor(compact: true);
+            vm.SetMainWindowFocused(true);
+            void Read() => vm.UpdateChannel(sub, session.ReadChannel(sub.TrackId!, now.ToUnixTimeMilliseconds()));
+            var start = now;
+            Write(session, sub, JsonSerializer.Serialize(new { v = 1, at = now.ToUnixTimeMilliseconds(),
+                kind = "status", state = "working", text = "Testing", active_issues = 2 }) + "\n");
+            Read();
+            now += TabViewModel.StatusSeenHideAfter;
+            Read();
+            Assert.True(sub.ShowTerminalStatus);
+            Write(session, sub, Status(now.ToUnixTimeMilliseconds(), "working", "Packaging"));
+            Read();
+            var counts = window.FindControl<MonitorToastView>("MonitorToast")!.FindControl<TextBlock>("IssueCounts")!;
+            Assert.False(counts.IsEffectivelyVisible);
+            vm.MonitorSummaryHover(true);
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(counts.IsEffectivelyVisible);
+            Assert.Contains("Atlas › Atlas-api  " + Loc.FormatCount("agent.status.issues", 2), counts.Text);
+            Assert.Contains(Loc.FormatCount("agent.status.issues", 2), sub.AgentStatusText);
+            now = start + TabChannelAgent.StatusReminderAfter;
+            Read();
+            vm.MonitorCountdownTick();
+            Dispatcher.UIThread.RunJobs();
+            Assert.False(counts.IsEffectivelyVisible);
+            Assert.Null(sub.ActiveIssues);
+            Assert.Contains("Packaging", sub.AgentStatusText);
+        }
+        finally { window.Close(); }
+    });
+
+    [Fact]
     public void OnlyNewStatusInTheOpenTerminalSweepsAndTheHeaderRemainsAfterExpiry() => UiSession.Run(() =>
     {
         var (vm, _, sub, session) = Setup(notifications: false);

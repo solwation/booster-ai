@@ -76,6 +76,23 @@ public sealed partial class MainViewModel
     public bool ShowChannelStrip => TerminalSummaryMode ? AnswerReceipts.Count > 0 : !ShowMonitorSummary;
     public bool ShowMonitorStrip => TerminalSummaryMode ? HasMonitorSummary && AnswerReceipts.Count == 0 : ShowMonitorSummary;
     public bool CompactTerminalSummary => TerminalSummaryMode && !MonitorSummaryExpanded;
+    // Two conductors may share a repository, so show the individual numbers without adding them.
+    internal string OrchestraCounts() => string.Join("    ·    ", Tabs
+        .Where(t => !t.IsClosing && !t.Restarting && t.ActiveIssues.HasValue && !t.AgentStatusStale)
+        .Select(t => (t.Parent is { } parent ? parent.Name + " › " : "") + t.Name + "  " + t.IssueCountLabel));
+
+    public string MonitorIssueCounts { get; private set; } = "";
+    public bool HasMonitorIssueCounts => MonitorIssueCounts.Length > 0;
+
+    private void UpdateMonitorIssueCounts()
+    {
+        var current = MonitorSummaryExpanded ? OrchestraCounts() : "";
+        if (current == MonitorIssueCounts) return;
+        MonitorIssueCounts = current;
+        Raise(nameof(MonitorIssueCounts));
+        Raise(nameof(HasMonitorIssueCounts));
+    }
+
     private bool HasMonitorQuestion => Tabs.Any(t => !t.IsClosing && t.MonitorFlag?.Kind == MonitorFlagKind.Question);
 
     internal void SetMonitorTerminal(bool visible)
@@ -94,6 +111,7 @@ public sealed partial class MainViewModel
         Raise(nameof(MonitorSummaryPinned));
         Raise(nameof(MonitorSummaryExpanded));
         Raise(nameof(CompactTerminalSummary));
+        UpdateMonitorIssueCounts();
         Raise(nameof(MonitorSummaryButtonTip));
         Raise(nameof(MonitorCloseTip));
         Raise(nameof(MonitorCloseName));
@@ -156,6 +174,7 @@ public sealed partial class MainViewModel
         _toastHovered = over;
         Raise(nameof(MonitorSummaryExpanded));
         Raise(nameof(CompactTerminalSummary));
+        UpdateMonitorIssueCounts();
         var now = Clock();
         if (over) _toastLeft = _toastUntil - now;
         else _toastUntil = now + (_toastLeft > MonitorToastGrace ? _toastLeft : MonitorToastGrace);
@@ -377,6 +396,7 @@ public sealed partial class MainViewModel
     /// </summary>
     internal void MonitorCountdownTick()
     {
+        UpdateMonitorIssueCounts();
         Raise(nameof(MonitorNextText));
         Raise(nameof(CanRefreshMonitor));
     }
