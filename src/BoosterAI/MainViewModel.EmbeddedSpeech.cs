@@ -10,7 +10,10 @@ public sealed partial class EmbeddedSpeechVoiceOption : Observable
     internal EmbeddedSpeechVoice Voice { get; }
 
     public string Language => Voice.Language;
-    public string Title => Loc.Format("assistant.speech.embedded.voice", Loc.Get("language." + Language), Voice.DisplayName);
+    public string Title => TitleOf(Voice);
+    /// <summary>"Svenska – NST (Piper)": the row's title, also named by the download's status line (#721).</summary>
+    internal static string TitleOf(EmbeddedSpeechVoice voice) =>
+        Loc.Format("assistant.speech.embedded.voice", Loc.Get("language." + voice.Language), voice.DisplayName);
     public string Status => _status;
     public bool IsPrepared => _isPrepared;
     public bool CanDownload => _canDownload;
@@ -121,11 +124,11 @@ public sealed partial class MainViewModel
     /// <summary>Downloads one voice (and the engine the first time); only ever started by the user's click.</summary>
     public Task PrepareEmbeddedSpeechAsync(string language)
     {
-        if (EmbeddedSpeechPreparing || _embeddedSpeechRemoving || _embeddedSpeechStopped || !EmbeddedSpeechSupported || EmbeddedSpeechVoices.Find(language) is null)
+        if (EmbeddedSpeechPreparing || _embeddedSpeechRemoving || _embeddedSpeechStopped || !EmbeddedSpeechSupported || EmbeddedSpeechVoices.Find(language) is not { } voice)
             return _embeddedSpeechTask;
         var cancel = _embeddedSpeechCancel = new CancellationTokenSource();
         EmbeddedSpeechPreparing = true;
-        ApplyEmbeddedSpeechProgress(new(VoicePreparationStage.Checking));
+        ApplyEmbeddedSpeechProgress(new(VoicePreparationStage.Checking), voice);
         return _embeddedSpeechTask = RunAsync();
 
         async Task RunAsync()
@@ -134,7 +137,7 @@ public sealed partial class MainViewModel
             {
                 var progress = new Progress<VoicePreparationProgress>(value =>
                 {
-                    if (EmbeddedSpeechPreparing && !cancel.IsCancellationRequested) ApplyEmbeddedSpeechProgress(value);
+                    if (EmbeddedSpeechPreparing && !cancel.IsCancellationRequested) ApplyEmbeddedSpeechProgress(value, voice);
                 });
                 await EmbeddedSpeechServices.Speech.PrepareAsync(WslDistro, language, progress, cancel.Token);
                 cancel.Token.ThrowIfCancellationRequested();
@@ -157,10 +160,11 @@ public sealed partial class MainViewModel
         }
     }
 
-    private void ApplyEmbeddedSpeechProgress(VoicePreparationProgress value)
+    private void ApplyEmbeddedSpeechProgress(VoicePreparationProgress value, EmbeddedSpeechVoice voice)
     {
         _embeddedSpeechProgress = value;
-        EmbeddedSpeechPreparation = value.StatusText;
+        // The voice's own texts: the shared stage texts speak of the dictation model KB-Whisper (#721).
+        EmbeddedSpeechPreparation = value.SpeechStatusText(EmbeddedSpeechVoiceOption.TitleOf(voice));
         RaiseEmbeddedSpeechProgress();
     }
 

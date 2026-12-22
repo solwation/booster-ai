@@ -191,6 +191,80 @@ public sealed class VoicePreparationTests : IDisposable
         }
     }
 
+    /// <summary>An embedded voice download that reports what the test sends and runs until it is cancelled.</summary>
+    private sealed class Speech : IEmbeddedSpeech
+    {
+        internal IProgress<VoicePreparationProgress>? Progress;
+        public bool IsPrepared(string language) => false;
+        public EmbeddedSpeechStatus GetStatus(string language) => new(language, false, false, 1000, 1000);
+        public async Task PrepareAsync(string wslDistro, string language, IProgress<VoicePreparationProgress>? progress, CancellationToken cancellation)
+        {
+            Progress = progress;
+            await Task.Delay(Timeout.Infinite, cancellation);
+        }
+        public Task<SpeechResult> SpeakAsync(string wslDistro, string text, string language, int volume, CancellationToken cancellation) =>
+            Task.FromResult(SpeechResult.Failed);
+        public Task StopAsync() => Task.CompletedTask;
+    }
+
+    // #721: the embedded read-aloud voice's download names the voice and its engine; KB-Whisper keeps its own texts.
+    [Theory]
+    [InlineData("sv", "Hämtar talmodellen KB-Whisper…", "Hämtar rösten Svenska – NST (Piper)…")]
+    [InlineData("en", "Downloading the KB-Whisper speech model…", "Downloading the voice Svenska – NST (Piper)…")]
+    public Task BothDownloadsNameWhatTheyFetch(string language, string whisper, string voice) => UiSession.RunAsync(async () =>
+    {
+        Loc.Use(language);
+        var title = EmbeddedSpeechVoiceOption.TitleOf(EmbeddedSpeechVoices.Swedish);
+        Assert.Equal(whisper, new VoicePreparationProgress(VoicePreparationStage.Model).StatusText);
+        Assert.Equal(voice, new VoicePreparationProgress(VoicePreparationStage.Model).SpeechStatusText(title));
+        string[] whisperKeys = ["voice.prepare.dependencies", "voice.prepare.model", "voice.prepare.verifying", "voice.prepare.ready"];
+        foreach (var stage in Enum.GetValues<VoicePreparationStage>())
+        {
+            var text = new VoicePreparationProgress(stage, "sv_SE-nst-medium.onnx", 1, 2).SpeechStatusText(title);
+            Assert.DoesNotContain("KB-Whisper", text);
+            Assert.DoesNotContain(text, whisperKeys.Select(Loc.Get));
+            Assert.Equal(stage is VoicePreparationStage.Model or VoicePreparationStage.Verifying or VoicePreparationStage.Ready, text.Contains(title));
+        }
+
+        // KB-Whisper under Voice.
+        var runtime = new Runtime(); VoiceServices.Runtime = runtime;
+        using var vm = MainVm();
+        var whisperTask = vm.PrepareVoiceAsync();
+        try
+        {
+            runtime.Progress!.Report(new(VoicePreparationStage.Model, "encoder_model_quantized.onnx", 40L << 20, 100L << 20));
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(whisper, vm.VoicePreparation);
+        }
+        finally { vm.CancelVoicePreparation(); await whisperTask; }
+
+        // The embedded voice under AI assistance → Read aloud, through the view model's own progress path.
+        if (!PlatformSupport.Voice) return;
+        var previous = EmbeddedSpeechServices.Speech;
+        var speech = new Speech();
+        EmbeddedSpeechServices.Speech = speech;
+        try
+        {
+            var voiceTask = vm.PrepareEmbeddedSpeechAsync("sv");
+            Assert.Equal(Loc.Get("voice.prepare.checking"), vm.EmbeddedSpeechPreparation);
+            speech.Progress!.Report(new(VoicePreparationStage.Dependencies));
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(Loc.Get("assistant.speech.embedded.prepare.dependencies"), vm.EmbeddedSpeechPreparation);
+            speech.Progress.Report(new(VoicePreparationStage.Model, "sv_SE-nst-medium.onnx", 24L << 20, 60L << 20));
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(voice, vm.EmbeddedSpeechPreparation);
+            Assert.Equal(40, vm.EmbeddedSpeechPercent);
+            speech.Progress.Report(new(VoicePreparationStage.Verifying));
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(Loc.Format("assistant.speech.embedded.prepare.verifying", title), vm.EmbeddedSpeechPreparation);
+            vm.CancelEmbeddedSpeech();
+            await voiceTask;
+            Assert.Equal(Loc.Get("voice.prepare.cancelled"), vm.EmbeddedSpeechPreparation);
+            await vm.StopEmbeddedSpeechAsync();
+        }
+        finally { EmbeddedSpeechServices.Speech = previous; }
+    });
+
     [Theory]
     [InlineData("{\"type\":\"progress\",\"stage\":\"unknown\"}")]
     [InlineData("{\"type\":\"progress\",\"stage\":\"model\",\"loaded\":\"private diagnostic\"}")]

@@ -13,6 +13,35 @@ internal static class SampleVoiceModels
         EmbeddedSpeechServices.Speech = new Speech();
     }
 
+    /// <summary>
+    /// --fake-speech-download (#721, screenshots only): the Swedish embedded voice NST mid-download (40% of its model file), so Settings →
+    /// AI assistance shows the download's status line and progress bar; nothing is fetched and the download never finishes.
+    /// </summary>
+    internal static Task StartSpeechDownload(MainViewModel vm)
+    {
+        EmbeddedSpeechServices.Speech = new DownloadingSpeech();
+        return vm.PrepareEmbeddedSpeechAsync(EmbeddedSpeechVoices.Swedish.Id);
+    }
+
+    private sealed class DownloadingSpeech : IEmbeddedSpeech
+    {
+        public bool IsPrepared(string voiceId) => false;
+        public EmbeddedSpeechStatus GetStatus(string voiceId)
+        {
+            var voice = EmbeddedSpeechVoices.Find(voiceId) ?? EmbeddedSpeechVoices.Swedish;
+            return new(voice.Id, false, true, voice.TotalBytes, voice.TotalBytes);
+        }
+        public async Task PrepareAsync(string wslDistro, string language, IProgress<VoicePreparationProgress>? progress, CancellationToken cancellation)
+        {
+            var model = (EmbeddedSpeechVoices.Find(language) ?? EmbeddedSpeechVoices.Swedish).Files[0];
+            progress?.Report(new(VoicePreparationStage.Model, model.RelativePath, model.Bytes * 2 / 5, model.Bytes));
+            await Task.Delay(Timeout.Infinite, cancellation).ConfigureAwait(false);
+        }
+        public Task<SpeechResult> SpeakAsync(string wslDistro, string text, string language, int volume, CancellationToken cancellation) =>
+            Task.FromResult(SpeechResult.Failed);
+        public Task StopAsync() => Task.CompletedTask;
+    }
+
     private sealed class Runtime : IVoiceRuntime
     {
         private readonly HashSet<string> _prepared = [VoiceSpeechModels.BaseId, VoiceSpeechModels.SmallId];
