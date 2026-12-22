@@ -146,11 +146,33 @@ public class LocalModelTests
         await Assert.ThrowsAsync<IOException>(() => LocalOllamaProbe.ReadAsync(client, CancellationToken.None));
     }
 
+    // The probe's own deadlines decide when it gives up; the WaitAsync bounds only guard against a hang and are
+    // generous so a loaded CI runner cannot turn a slow cancellation into a TimeoutException (#735).
+    private static readonly TimeSpan HangGuard = TimeSpan.FromSeconds(60);
+    private static readonly TimeSpan ShortTotal = TimeSpan.FromMilliseconds(100);
+
+    [Fact]
+    public void TotalDeadlineIsShorterThanTwoCalls() =>
+        Assert.InRange(LocalOllamaProbe.TotalLimit, LocalOllamaProbe.CallLimit, LocalOllamaProbe.CallLimit * 2 - TimeSpan.FromSeconds(1));
+
     [Fact]
     public async Task StalledBodyHonorsTotalDeadline()
     {
         using var client = Client(_ => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(new StalledStream()) }));
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => LocalOllamaProbe.ReadAsync(client, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(8)));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => LocalOllamaProbe.ReadAsync(client, CancellationToken.None, ShortTotal).WaitAsync(HangGuard));
+    }
+
+    [Fact]
+    public async Task StalledRuntimeWithinTotalDeadlineKeepsModels()
+    {
+        using var client = Client(request => Task.FromResult(request.RequestUri!.AbsolutePath == "/api/tags"
+            ? new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("""{"models":[{"name":"coder:latest","digest":"a","size":500}]}""") }
+            : new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(new StalledStream()) }));
+        // Long enough that the in-memory api/tags answer fits even on a loaded runner; api/ps then hits the total limit.
+        var result = await LocalOllamaProbe.ReadAsync(client, CancellationToken.None, TimeSpan.FromSeconds(1)).WaitAsync(HangGuard);
+        Assert.Single(result.Models);
+        Assert.False(result.RuntimeKnown);
+        Assert.Empty(result.Running);
     }
 
     [Fact]

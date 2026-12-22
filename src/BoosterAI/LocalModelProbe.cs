@@ -143,10 +143,17 @@ internal static class LocalOllamaProbe
         return await ReadAsync(client, cancellation);
     }
 
-    internal static async Task<OllamaSnapshot> ReadAsync(HttpClient client, CancellationToken cancellation)
+    /// <summary>Limit for one metadata request, headers and body.</summary>
+    internal static readonly TimeSpan CallLimit = TimeSpan.FromSeconds(4);
+    /// <summary>Limit for the whole probe (api/tags then api/ps), so a stalled server cannot hold a waiting dialog for two call limits.</summary>
+    internal static readonly TimeSpan TotalLimit = TimeSpan.FromSeconds(6);
+
+    internal static async Task<OllamaSnapshot> ReadAsync(HttpClient client, CancellationToken cancellation, TimeSpan? totalLimit = null)
     {
-        var models = LocalModelAdvice.ParseTags(await Metadata(client, "api/tags", cancellation));
-        try { return new(models, LocalModelAdvice.ParseRunning(await Metadata(client, "api/ps", cancellation)), true); }
+        using var total = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
+        total.CancelAfter(totalLimit ?? TotalLimit);
+        var models = LocalModelAdvice.ParseTags(await Metadata(client, "api/tags", total.Token));
+        try { return new(models, LocalModelAdvice.ParseRunning(await Metadata(client, "api/ps", total.Token)), true); }
         catch (Exception ex) when (ex is HttpRequestException or IOException or System.Text.Json.JsonException or KeyNotFoundException or InvalidOperationException or OperationCanceledException)
         { cancellation.ThrowIfCancellationRequested(); return new(models, [], false); }
     }
@@ -154,7 +161,7 @@ internal static class LocalOllamaProbe
     private static async Task<string> Metadata(HttpClient client, string path, CancellationToken cancellation)
     {
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
-        deadline.CancelAfter(TimeSpan.FromSeconds(4));
+        deadline.CancelAfter(CallLimit);
         cancellation = deadline.Token;
         using var response = await client.GetAsync(path, HttpCompletionOption.ResponseHeadersRead, cancellation);
         response.EnsureSuccessStatusCode();
