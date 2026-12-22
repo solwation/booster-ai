@@ -70,7 +70,23 @@
               </ComboBox.ItemContainerTheme>
               <ComboBox.SelectionBoxItemTemplate>
                 <DataTemplate x:DataType="local:PaneTabChoice">
-                  <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                  <!-- Reserve the count before trimming the name. The dropdown list keeps its normal labels. -->
+                  <DockPanel HorizontalAlignment="Left">
+                    <Border x:Name="IssueBadge" DockPanel.Dock="Right" Margin="6,0,0,0" Padding="5,1"
+                            CornerRadius="{StaticResource RadiusMedium}" Background="{DynamicResource SurfaceStrongBrush}"
+                            VerticalAlignment="Center" IsVisible="{Binding Tab.ShowIssueBadge, FallbackValue=False}"
+                            AutomationProperties.Name="{Binding Tab.IssueCountLabel, FallbackValue=''}"
+                            ToolTip.Tip="{Binding Tab.IssueCountLabel, FallbackValue=''}">
+                      <StackPanel Orientation="Horizontal" Spacing="4">
+                        <Panel Width="11" Height="11" VerticalAlignment="Center">
+                          <Ellipse Stroke="{DynamicResource InfoBrush}" StrokeThickness="1.5" />
+                          <Ellipse Width="3" Height="3" Fill="{DynamicResource InfoBrush}" />
+                        </Panel>
+                        <TextBlock Classes="caption" Text="{Binding Tab.ActiveIssues}" VerticalAlignment="Center" />
+                      </StackPanel>
+                    </Border>
+                    <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                  </DockPanel>
                 </DataTemplate>
               </ComboBox.SelectionBoxItemTemplate>
               <ComboBox.ItemTemplate>
@@ -230,7 +246,7 @@
                 <Ellipse Classes="agent-idle" IsVisible="{Binding AgentIdle}" />
               </Panel>
               <TextBlock Grid.Column="1" Classes="caption agent-status-text" Classes.blocked="{Binding AgentBlocked}"
-                         Text="{Binding AgentStatusText}" MaxLines="1" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                         Text="{Binding TerminalStatusText}" MaxLines="1" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
             </Grid>
           </Grid>
         </StackPanel>

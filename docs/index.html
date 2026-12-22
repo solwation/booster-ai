@@ -1073,6 +1073,12 @@
                 <span>Issueflow</span>
               </label>
               <label class="gallery-option">
+                <input type="radio" name="preview-workspace" value="issue-badge"
+                  data-src="releases/0.127.0/badge-en.png?v=745" data-alt="An issue badge showing three beside Atlas, with the integration test status on the next line"
+                  data-caption="When an agent reports its active issues, the count appears beside the tab name. Read the agent’s status on the line below.">
+                <span>Active issues</span>
+              </label>
+              <label class="gallery-option">
                 <input type="radio" name="preview-workspace" value="shell"
                   data-src="showcase/shell-en.png?v=738" data-alt="A shell prompt next to a project agent terminal"
                   data-caption="Open a shell alongside an agent. Windows supports WSL, Command Prompt and PowerShell, and Linux supports Bash.">
@@ -1296,7 +1302,7 @@
         <div class="bento-card col-span-2">
           <h3>AI monitoring</h3>
           <p>Turn on <strong>AI monitoring</strong> in Settings → AI assistance for short updates from Claude Code or Codex. After the first overview, summaries focus on what changed by project. Monitoring is off by default and may use extra tokens.</p>
-          <p>Hover over the star to read more, refresh the summary or mute speech. Questions and approvals leave the summary compact. The assistant can use active issue counts to explain changes. Each pane keeps its own status and count.</p>
+          <p>Hover over the star to read more, refresh the summary or mute speech. Questions and approvals leave the summary compact. The assistant can use active issue counts to explain changes. Each pane shows the active issue count beside the tab name and the agent’s status below it.</p>
           <a class="detail-link" href="https://github.com/solwation/booster-ai/blob/main/docs/DETAILS.md#ai-monitoring">AI monitoring guide</a>
         </div>
         <div class="bento-card">

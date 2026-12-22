@@ -625,9 +625,20 @@ public sealed class TabChannelUiTests : IDisposable
             Write(session, sub, JsonSerializer.Serialize(new { v = 1, at = now.ToUnixTimeMilliseconds(),
                 kind = "status", state = "working", text = "Testing", active_issues = 2 }) + "\n");
             Read();
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+            var pane = Assert.Single(window.TerminalViewControl.PaneViews, p => p.Model?.Tab == sub);
+            var picker = pane.FindControl<ComboBox>("TabSwitch")!;
+            var badge = Assert.Single(picker.GetVisualDescendants().OfType<Border>(), b => b.Name == "IssueBadge");
+            Assert.True(badge.IsEffectivelyVisible);
+            Assert.Equal(Loc.FormatCount("agent.status.issues", 2), ToolTip.GetTip(badge));
+            Assert.Contains(badge.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == "2");
+            var status = pane.FindControl<Grid>("StatusLine")!;
+            Assert.Contains(status.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == "Working: Testing");
             now += TabViewModel.StatusSeenHideAfter;
             Read();
-            Assert.True(sub.ShowTerminalStatus);
+            Assert.False(sub.ShowTerminalStatus);
+            Assert.True(badge.IsEffectivelyVisible);
             Write(session, sub, Status(now.ToUnixTimeMilliseconds(), "working", "Packaging"));
             Read();
             var toast = window.FindControl<MonitorToastView>("MonitorToast")!;
@@ -643,7 +654,19 @@ public sealed class TabChannelUiTests : IDisposable
             vm.MonitorCountdownTick();
             Dispatcher.UIThread.RunJobs();
             Assert.Null(sub.ActiveIssues);
+            Assert.False(badge.IsEffectivelyVisible);
             Assert.Contains("Packaging", sub.AgentStatusText);
+            foreach (var count in new[] { 1, 0 })
+            {
+                sub.SetChannel(sub.Channel with { Status = new AgentStatus(AgentState.Working, "Testing", now.ToUnixTimeMilliseconds(), count) });
+                Dispatcher.UIThread.RunJobs();
+                Assert.True(badge.IsEffectivelyVisible);
+                Assert.Equal(Loc.FormatCount("agent.status.issues", count), ToolTip.GetTip(badge));
+                Assert.Contains(badge.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == count.ToString());
+            }
+            now += TabChannelAgent.StatusReminderAfter;
+            sub.SetChannel(sub.Channel);
+            Assert.False(badge.IsEffectivelyVisible);
         }
         finally { window.Close(); }
     });
@@ -686,10 +709,11 @@ public sealed class TabChannelUiTests : IDisposable
             Write(session, sub, JsonSerializer.Serialize(new { v = 1, at = now.ToUnixTimeMilliseconds(),
                 kind = "status", state = "working", text = "Running tests", active_issues = 1 }) + "\n");
             Poll(vm, session, sub);
-            Assert.True(notice.IsVisible);
-            Assert.Contains(Loc.FormatCount("agent.status.issues", 1), window.FindControl<ShimmerText>("StatusMessage")!.Text);
+            Assert.False(notice.IsVisible); // Updating only the badge never replays the status.
+            Assert.True(sub.ShowIssueBadge);
             Report(now.ToUnixTimeMilliseconds(), "Packaging");
             Assert.True(notice.IsVisible);
+            Assert.Equal("Working: Packaging", window.FindControl<ShimmerText>("StatusMessage")!.Text);
             window.CloseTerminalView();
             Assert.False(notice.IsVisible);
             window.OpenTerminalView(sub);
