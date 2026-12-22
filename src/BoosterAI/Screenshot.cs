@@ -625,6 +625,7 @@ internal static class Screenshot
                     : termArgs.Contains("--fake-ctrl-links") ? System.Text.Encoding.UTF8.GetBytes(TerminalSample.LinkScreen(sampleCols)) : null;
                 var variant = 0;
                 var sampleLoading = which is "loading" or "starting" ? "starting" : which is "restarting" or "updating" ? which : null;
+                if (termArgs.Contains("--fake-issueflow")) termWindow.SetIssueflowEnabled(true);
                 termWindow.OpenTerminalView(termTab, t => TerminalViewModel.Sample(t, noMirror: which == "nomirror", recordedBytes, sampleVariant: variant++, cols: sampleCols, loading: sampleLoading));
                 if (o.FakeChannel == "new-status")
                 {

@@ -391,6 +391,8 @@
   "terminal.shell.relayFailure": "{0} ended with code {1}. Check that the Linux environment has Python 3 and a login shell, then restart.",
   "terminal.shell.failure": "Could not start {0}. {1}",
   "terminal.pane.empty.pick": "Empty pane",
+  "issueflow.loading": "Opening Issueflow…",
+  "issueflow.failed": "Could not open Issueflow. Check your connection and make sure Microsoft Edge WebView2 is installed.",
   "terminal.pane.statistics": "Statistics",
   "pane.stats.span": "Tabs · 3 min",
   "pane.stats.resources": "Combined CPU as a percentage of one core and resident memory for all tabs. GPU shows the busiest engine in WSL or among tabs. Each point shows the peak over two seconds.",

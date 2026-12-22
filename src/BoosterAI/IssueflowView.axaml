@@ -1,0 +1,14 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="using:BoosterAI" x:Class="BoosterAI.IssueflowView">
+  <Grid>
+    <StackPanel x:Name="StatusPanel" Spacing="12" Margin="12" MaxWidth="360"
+                HorizontalAlignment="Center" VerticalAlignment="Center">
+      <TextBlock x:Name="Status" Classes="body-small muted" TextWrapping="Wrap" TextAlignment="Center"
+                 Text="{local:T issueflow.loading}" />
+      <Button x:Name="Retry" Classes="secondary" Content="{local:T error.retry}" HorizontalAlignment="Center"
+              Click="OnRetry" IsVisible="False" />
+    </StackPanel>
+    <Decorator x:Name="Browser" />
+  </Grid>
+</UserControl>

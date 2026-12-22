@@ -10,6 +10,8 @@
     <AssemblyName>BoosterAI</AssemblyName>
     <Version>0.126.1</Version>
     <Product>BoosterAI</Product>
+    <!-- WebView2 uses COM, which trimming otherwise disables in the Windows single-file build. -->
+    <BuiltInComInteropSupport Condition="$(RuntimeIdentifier.StartsWith('win-'))">true</BuiltInComInteropSupport>
     <InvariantGlobalization>true</InvariantGlobalization>
   </PropertyGroup>
   <ItemGroup>
@@ -28,6 +30,8 @@
     <EmbeddedResource Include="Resources/speech-*" LogicalName="%(Filename)%(Extension)" />
     <EmbeddedResource Include="Resources/pane-shell.py" LogicalName="pane-shell.py" />
     <EmbeddedResource Include="Resources/boost.py" LogicalName="boost.py" />
+    <EmbeddedResource Include="../../assets/licenses/Issueflow.txt" LogicalName="Licenses.Issueflow.txt" />
+    <EmbeddedResource Include="../../assets/licenses/WebView2.txt" LogicalName="Licenses.WebView2.txt" />
     <EmbeddedResource Include="../../assets/licenses/MiniPty.txt" LogicalName="Licenses.MiniPty.txt" />
     <EmbeddedResource Include="Resources/usage-statistics.py" LogicalName="usage-statistics.py" />
     <EmbeddedResource Include="../../assets/sounds/*.wav" LogicalName="Sounds.%(Filename)%(Extension)" />
@@ -36,6 +40,10 @@
   </ItemGroup>
   <ItemGroup>
     <!-- Windows uses the in-box ConPTY. Linux/WSL use our supervised PTY, so MiniPty's Unix shim is unused. -->
+    <!-- Use only the Core API and RID-specific native loader, without WPF or WinForms targets. -->
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4402.50" GeneratePathProperty="true" ExcludeAssets="build;buildTransitive;compile" />
+    <Reference Include="Microsoft.Web.WebView2.Core" HintPath="$(PkgMicrosoft_Web_WebView2)/lib_manual/netcoreapp3.0/Microsoft.Web.WebView2.Core.dll" />
+    <TrimmerRootAssembly Include="Microsoft.Web.WebView2.Core" Condition="$(RuntimeIdentifier.StartsWith('win-'))" />
     <PackageReference Include="MiniPty" Version="1.7.1" ExcludeAssets="native" />
     <PackageReference Include="Avalonia" Version="11.3.22" />
     <PackageReference Include="Avalonia.Desktop" Version="11.3.22" />

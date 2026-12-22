@@ -391,6 +391,8 @@
   "terminal.shell.relayFailure": "{0} avslutades med kod {1}. Kontrollera att Linuxmiljön har Python 3 och ett inloggningsskal och starta sedan om.",
   "terminal.shell.failure": "Kunde inte starta {0}. {1}",
   "terminal.pane.empty.pick": "Tom ruta",
+  "issueflow.loading": "Öppnar Issueflow…",
+  "issueflow.failed": "Det gick inte att öppna Issueflow. Kontrollera nätverksanslutningen och att Microsoft Edge WebView2 är installerat.",
   "terminal.pane.statistics": "Statistik",
   "pane.stats.span": "Flikar · 3 min",
   "pane.stats.resources": "CPU i procent av en kärna och resident minne för flikarna tillsammans. GPU visar den mest belastade motorn i WSL eller bland flikarna. Varje punkt visar toppvärdet under två sekunder.",
