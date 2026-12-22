@@ -278,6 +278,70 @@ public sealed class TabChannelUiTests : IDisposable
         finally { window.Close(); }
     });
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void TerminalStarGlimmersOnlyOnTheCompactSummaryWithMotionEnabled(bool motion) => UiSession.Run(() =>
+    {
+        var before = MonitorToastView.Animate;
+        var (vm, _, sub, _) = Setup(notifications: false);
+        MonitorToastView.Animate = motion;
+        var window = new MainWindow(vm);
+        try
+        {
+            window.Show();
+            window.OpenTerminalView(sub);
+            var toast = window.FindControl<MonitorToastView>("MonitorToast")!;
+            var star = toast.FindControl<Panel>("SummarySparkle")!;
+            var preview = toast.FindControl<TextBlock>("PreviewText")!;
+            void Layout() { Dispatcher.UIThread.RunJobs(); window.UpdateLayout(); }
+            Layout();
+            Assert.False(star.IsEffectivelyVisible);
+            Assert.False(AnimationPace.IsRunning(star));
+            vm.ShowSampleMonitor(compact: true);
+            Layout();
+            Assert.True(star.IsEffectivelyVisible);
+            Assert.Equal(motion, AnimationPace.IsRunning(star));
+            Assert.Equal(vm.MonitorSummaryName, Avalonia.Automation.AutomationProperties.GetName(toast.Frame));
+            Assert.DoesNotContain(toast.GetVisualDescendants().OfType<TextBlock>(),
+                t => t.IsEffectivelyVisible && t.Text == Loc.Get("monitor.flag.text"));
+
+            var position = preview.TranslatePoint(default, window);
+            double At(double seconds, string part)
+            {
+                AnimationPace.Now = () => TimeSpan.FromSeconds(seconds);
+                AnimationPace.Tick();
+                Layout();
+                Assert.Equal(position, preview.TranslatePoint(default, window));
+                return toast.FindControl<Avalonia.Controls.Shapes.Path>(part)!.Opacity;
+            }
+            foreach (var (part, peak) in new[] { ("BottomGlint", 0.35), ("StarLight", 0.7), ("TopGlint", 1.05) })
+            {
+                var rest = At(0, part);
+                Assert.Equal(motion, At(peak, part) > rest);
+                Assert.Equal(rest, At(2, part));
+                Assert.Equal(motion, At(4 + peak, part) > rest);
+            }
+            vm.MonitorSummaryHover(true);
+            Layout();
+            Assert.False(star.IsEffectivelyVisible);
+            Assert.False(AnimationPace.IsRunning(star));
+            vm.MonitorSummaryHover(false);
+            Layout();
+            Assert.Equal(motion, AnimationPace.IsRunning(star));
+            vm.AssistantMonitor = false;
+            Layout();
+            Assert.False(star.IsEffectivelyVisible);
+            Assert.False(AnimationPace.IsRunning(star));
+        }
+        finally
+        {
+            window.Close();
+            AnimationPace.UseRealClock();
+            MonitorToastView.Animate = before;
+        }
+    });
+
     [Fact]
     public void TerminalSummarySurvivesTwoIndependentPaneReportsAndUpdatesInPlace() => UiSession.Run(() =>
     {

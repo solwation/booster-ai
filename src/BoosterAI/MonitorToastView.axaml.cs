@@ -13,7 +13,7 @@ namespace BoosterAI;
 /// </summary>
 public sealed partial class MonitorToastView : UserControl
 {
-    /// <summary>Pan overflowing text only when motion is enabled, never in screenshots.</summary>
+    /// <summary>Pan overflowing text and sparkle only with motion enabled, never in still screenshots.</summary>
     internal static bool Animate { get; set; } = Motion.Animate && !Screenshot.Active;
 
     public MonitorToastView()
@@ -38,6 +38,29 @@ public sealed partial class MonitorToastView : UserControl
         };
         _pan.Tick += (_, _) => AdvancePreview(Environment.TickCount64 - _started);
         _countdown.Tick += (_, _) => Model?.MonitorCountdownTick();
+
+        if (Animate || (Motion.Animate && Screenshot.AnimTime.HasValue))
+        {
+            AnimationPace.Loop(SummarySparkle, "glimmer", Glimmer, () => Glimmer(0));
+            void UpdateGlimmer(object? sender, AvaloniaPropertyChangedEventArgs e)
+            {
+                if (e.Property == IsVisibleProperty)
+                    SummarySparkle.Classes.Set("glimmer", IsVisible && SummarySparkle.IsVisible);
+            }
+            PropertyChanged += UpdateGlimmer;
+            SummarySparkle.PropertyChanged += UpdateGlimmer;
+        }
+    }
+
+    // A soft flash travels diagonally across the star, followed by a quiet interval. Only opacity changes.
+    private void Glimmer(double seconds)
+    {
+        double phase = seconds % 4;
+        double Pulse(double peak, double radius) =>
+            Math.Pow(Math.Cos(Math.Clamp((phase - peak) / radius, -1, 1) * Math.PI / 2), 2);
+        BottomGlint.Opacity = 0.35 + 0.65 * Pulse(0.35, 0.35);
+        StarLight.Opacity = 0.8 * Pulse(0.7, 0.6);
+        TopGlint.Opacity = 0.55 + 0.45 * Pulse(1.05, 0.4);
     }
 
     // A one-second lead-in, then a single pass. Stop at the last word instead of looping.

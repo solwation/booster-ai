@@ -16,7 +16,17 @@
         <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto,Auto">
           <Path Grid.Column="0" IsVisible="{Binding !CompactTerminalSummary}" Classes="monitor-sparkle" Data="{StaticResource SparkleIcon}" VerticalAlignment="Center" Margin="0,0,6,0" />
           <TextBlock x:Name="Label" IsVisible="{Binding !CompactTerminalSummary}" Grid.Column="1" FontWeight="SemiBold" ToolTip.Tip="{local:T monitor.toast.source}" Text="{local:T monitor.toast.label}" VerticalAlignment="Center" />
-          <TextBlock Grid.Column="1" Text="{local:T monitor.flag.text}" FontWeight="SemiBold" VerticalAlignment="Center" IsVisible="{Binding CompactTerminalSummary}" />
+          <!-- #728: the terminal status has the same star as the summary button. Its outline stays visible throughout. -->
+          <Panel x:Name="SummarySparkle" Grid.Column="1" Width="20" Height="20" VerticalAlignment="Center"
+                 IsVisible="{Binding CompactTerminalSummary}" IsHitTestVisible="False">
+            <Path Classes="monitor-sparkle" Data="{StaticResource SparkleIcon}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+            <Path x:Name="StarLight" Data="{StaticResource SparkleIcon}" Stretch="Uniform" Width="12" Height="12"
+                  Fill="{DynamicResource AssistantBrush}" Opacity="0" HorizontalAlignment="Center" VerticalAlignment="Center" />
+            <Path x:Name="TopGlint" Data="{StaticResource SparkleIcon}" Stretch="Uniform" Width="6" Height="6"
+                  Fill="{DynamicResource AssistantBrush}" Opacity="0.55" HorizontalAlignment="Right" VerticalAlignment="Top" />
+            <Path x:Name="BottomGlint" Data="{StaticResource SparkleIcon}" Stretch="Uniform" Width="5" Height="5"
+                  Fill="{DynamicResource AssistantBrush}" Opacity="0.35" HorizontalAlignment="Left" VerticalAlignment="Bottom" />
+          </Panel>
           <StackPanel Orientation="Horizontal" Grid.Column="2" x:Name="Preview" IsVisible="{Binding !MonitorSummaryExpanded}" Margin="10,0" ClipToBounds="True">
             <local:ShimmerText x:Name="PreviewText" SweepOnChange="True" Text="{Binding MonitorSummary}" Height="21" VerticalAlignment="Center" LineHeight="21" />
           </StackPanel>
