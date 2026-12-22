@@ -1,17 +1,15 @@
 using Avalonia;
 using Avalonia.Controls;
-using Avalonia.Interactivity;
+using Avalonia.Headless;
+using Avalonia.Input;
+using Avalonia.VisualTree;
 using Avalonia.Threading;
 using BoosterAI;
 using Xunit;
 
 namespace BoosterAI.Tests;
 
-/// <summary>
-/// The window zoom control (− 100 % +) in the terminal view's title row (#413, #418; also in 1-pane mode since #438):
-/// sits horizontally centred in the top bar (between the Back button on the left and the layout/help controls on the right)
-/// and drives the same <see cref="MainViewModel"/> zoom level as the main page.
-/// </summary>
+/// <summary>#730: the terminal shares the window's zoom gestures and transient indicator.</summary>
 [Collection(ConfigFileCollection.Name)]
 public sealed class TerminalViewZoomControlTests : IDisposable
 {
@@ -30,96 +28,114 @@ public sealed class TerminalViewZoomControlTests : IDisposable
         TestFolder.Delete(_root);
     }
 
-    private static void Click(Button button)
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void TerminalZoomKeepsFocusAndUpdatesOneBadge(bool single) => UiSession.Run(() =>
     {
-        button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-        Dispatcher.UIThread.RunJobs();
-    }
-
-    private static Rect BoundsIn(Control control, Visual ancestor)
-    {
-        var origin = control.TranslatePoint(new Point(0, 0), ancestor) ?? default;
-        return new Rect(origin, control.Bounds.Size);
-    }
+        var vm = new MainViewModel(new AppConfig
+        {
+            TerminalLayout = single ? TerminalLayout.SingleId : TerminalLayout.Grid2x2Id,
+            Tabs = [new() { Name = "Atlas", Directory = "/srv/atlas", Llm = "claude", Enabled = true }],
+        });
+        var tab = vm.Tabs[0];
+        tab.Track = new TabTrack("/s/tab-lib.sh", "/s", "tab1");
+        tab.LaunchedAs = tab.ToConfig(forLaunch: true);
+        tab.SetState(TabState.Running, null, activity: Activity.Idle);
+        var window = new MainWindow(vm) { Width = 1800, Height = 1000 };
+        window.Show();
+        try
+        {
+            window.OpenTerminalView(tab);
+            if (!single) vm.ShowSampleMonitor(compact: true);
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+            var view = window.TerminalViewControl;
+            Assert.Null(view.FindControl<StackPanel>("TerminalZoomControl"));
+            Assert.Equal(single ? 1 : 4, view.PaneViews.Count);
+            var focus = window.FocusManager!.GetFocusedElement();
+            Assert.NotNull(focus);
+            var badge = window.GetVisualDescendants().OfType<Border>().Single(x => x.Name == "ZoomBadge");
+            Assert.False(badge.IsVisible);
+            var at = new Point(200, 200);
+            window.MouseWheel(at, new Vector(0, -1));
+            Assert.False(badge.IsVisible);
+            window.MouseWheel(at, new Vector(0, 1), RawInputModifiers.Control);
+            Assert.True(badge.IsEffectivelyVisible);
+            var label = Assert.IsType<TextBlock>(badge.Child);
+            Assert.Equal("110 %", label.Text);
+            window.MouseWheel(at, new Vector(0, -0.5), RawInputModifiers.Control);
+            Assert.Equal("110 %", label.Text);
+            window.MouseWheel(at, new Vector(0, -0.5), RawInputModifiers.Control);
+            Assert.Equal("100 %", label.Text);
+            window.KeyPress(Key.Subtract, RawInputModifiers.Control, PhysicalKey.NumPadSubtract, null);
+            Assert.Equal("90 %", label.Text);
+            window.KeyPress(Key.D0, RawInputModifiers.Control, PhysicalKey.Digit0, null);
+            Assert.Equal("100 %", label.Text);
+            Assert.Same(focus, window.FocusManager.GetFocusedElement());
+            Assert.Equal(!single, vm.ShowMonitorStrip);
+        }
+        finally { window.Close(); }
+    });
 
     [Fact]
-    public void MultiPaneHeaderCentersZoomControlInTopRowAndControlsWindowZoom()
+    public void TwoTouchPointsCanZoomOverTheTerminal() => UiSession.Run(() =>
     {
-        var (visible, centered, noOverlap, singleShown, initialText, afterIn, afterInText, afterReset, afterOut) = UiSession.Run(() =>
+        var vm = new MainViewModel(new AppConfig { Tabs = [new() { Name = "Atlas" }] });
+        var tab = vm.Tabs[0];
+        tab.Track = new TabTrack("/s/tab-lib.sh", "/s", "tab1");
+        tab.SetState(TabState.Running, null);
+        var window = new MainWindow(vm);
+        window.Show();
+        try
         {
-            var vm = new MainViewModel(new AppConfig
+            window.OpenTerminalView(tab);
+            Dispatcher.UIThread.RunJobs();
+            var canvas = window.TerminalViewControl.TerminalCanvas;
+            void Pinch(int initial, int moved, int expected)
             {
-                TerminalLayout = "split-h",
-                Tabs =
-                [
-                    new() { Name = "Atlas", Directory = "/srv/atlas", Llm = "claude", Enabled = true },
-                    new() { Name = "Boreal", Directory = "/srv/boreal", Llm = "codex", Enabled = true },
-                ],
-            });
-            foreach (var tab in vm.Tabs)
-            {
-                tab.Track = new TabTrack("/s/tab-lib.sh", "/s", "tab" + tab.Name);
-                tab.LaunchedAs = tab.ToConfig(forLaunch: true);
-                tab.SetState(TabState.Running, null, activity: Activity.Idle);
+                using var first = new Pointer(Pointer.GetNextFreeId(), PointerType.Touch, true);
+                using var second = new Pointer(Pointer.GetNextFreeId(), PointerType.Touch, false);
+                var down = new PointerPointProperties(RawInputModifiers.LeftMouseButton, PointerUpdateKind.LeftButtonPressed);
+                canvas.RaiseEvent(new PointerPressedEventArgs(canvas, first, window, new Point(100, 200), 1, down, KeyModifiers.None));
+                canvas.RaiseEvent(new PointerPressedEventArgs(canvas, second, window, new Point(100 + initial, 200), 2, down, KeyModifiers.None));
+                Assert.Same(window, second.Captured);
+                var move = new PointerPointProperties(RawInputModifiers.LeftMouseButton, PointerUpdateKind.Other);
+                for (var i = 0; i < 2; i++)
+                {
+                    window.RaiseEvent(new PointerEventArgs(InputElement.PointerMovedEvent, window, second, window,
+                        new Point(100 + moved, 200), 3, move, KeyModifiers.None));
+                    Assert.Equal(expected, vm.MainZoomPercent);
+                }
+                var up = new PointerPointProperties(RawInputModifiers.None, PointerUpdateKind.LeftButtonReleased);
+                window.RaiseEvent(new PointerReleasedEventArgs(window, second, window, new Point(100 + moved, 200),
+                    4, up, KeyModifiers.None, MouseButton.Left));
+                Assert.Null(first.Captured);
+                Assert.Null(second.Captured);
             }
+            Pinch(100, 150, 150);
+            Pinch(200, 100, 75);
+            Pinch(200, 10, 50);
+        }
+        finally { window.Close(); }
+    });
 
-            var window = new MainWindow(vm) { Width = 1600, Height = 960 };
-            window.Show();
-            try
-            {
-                window.OpenTerminalView(vm.Tabs[0]);
-                Dispatcher.UIThread.RunJobs();
-                window.UpdateLayout();
-                var view = window.TerminalViewControl;
-                var topRow = view.FindControl<Grid>("TopRow")!;
-                var back = view.FindControl<Button>("BackButton")!;
-                Assert.Null(view.FindControl<TextBlock>("LayoutTitle"));
-                Assert.Null(view.FindControl<TextBlock>("AdaptedNote"));
-                var zoom = view.FindControl<StackPanel>("TerminalZoomControl")!;
-                var rightControls = view.FindControl<StackPanel>("TopRightControls")!;
-                var text = view.FindControl<TextBlock>("TerminalZoomText")!;
-                var zoomIn = view.FindControl<Button>("TerminalZoomInButton")!;
-                var zoomReset = view.FindControl<Button>("TerminalZoomResetButton")!;
-                var zoomOut = view.FindControl<Button>("TerminalZoomOutButton")!;
-
-                var vis = back.IsVisible && zoom.IsVisible;
-                var titleRect = BoundsIn(back, topRow);
-                var zoomRect = BoundsIn(zoom, topRow);
-                var rightRect = BoundsIn(rightControls, topRow);
-                var isCentered = zoomRect.Width > 0 && Math.Abs(zoomRect.Center.X - topRow.Bounds.Width / 2.0) <= 1.0;
-                var clearOfNeighbours = titleRect.Right < zoomRect.Left && zoomRect.Right < rightRect.Left;
-                var init = text.Text;
-
-                Click(zoomIn);
-                var pIn = vm.MainZoomPercent;
-                var tIn = text.Text;
-
-                Click(zoomReset);
-                var pReset = vm.MainZoomPercent;
-
-                Click(zoomOut);
-                var pOut = vm.MainZoomPercent;
-
-                // #438: 1-pane mode keeps the same title row: Back button and centred zoom control.
-                window.SetTerminalLayout(TerminalLayout.SingleId);
-                Dispatcher.UIThread.RunJobs();
-                window.UpdateLayout();
-                var shownInSingle = zoom.IsVisible && back.IsVisible
-                    && Math.Abs(BoundsIn(zoom, topRow).Center.X - topRow.Bounds.Width / 2.0) <= 1.0;
-
-                return (vis, isCentered, clearOfNeighbours, shownInSingle, init, pIn, tIn, pReset, pOut);
-            }
-            finally { window.Close(); }
-        });
-
-        Assert.True(visible);
-        Assert.True(centered);
-        Assert.True(noOverlap);
-        Assert.True(singleShown);
-        Assert.Equal("100 %", initialText);
-        Assert.True(afterIn > 100);
-        Assert.Equal($"{afterIn} %", afterInText);
-        Assert.Equal(100, afterReset);
-        Assert.True(afterOut < 100);
-    }
+    [Fact]
+    public void ZoomBadgeTimerHidesTheBadgeAndStops() => UiSession.Run(() =>
+    {
+        var vm = new MainViewModel(new AppConfig());
+        var window = new MainWindow(vm);
+        window.Show();
+        try
+        {
+            window.KeyPress(Key.Add, RawInputModifiers.Control, PhysicalKey.NumPadAdd, null);
+            var badge = window.GetVisualDescendants().OfType<Border>().Single(x => x.Name == "ZoomBadge");
+            Assert.True(badge.IsVisible);
+            Assert.True(window.ZoomBadgeTimerRunning);
+            window.HideZoomBadge();  // Invoke the timer tick directly on the headless dispatcher.
+            Assert.False(window.ZoomBadgeTimerRunning);
+            Assert.False(badge.IsVisible);
+        }
+        finally { window.Close(); }
+    });
 }

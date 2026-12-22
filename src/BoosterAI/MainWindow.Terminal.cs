@@ -104,7 +104,7 @@ public partial class MainWindow
         _vm.EmbeddedTerminalRequested += OnEmbeddedTerminalRequested;
         _vm.PropertyChanged += OnTerminalVmPropertyChanged;
         _vm.Tabs.CollectionChanged += OnTerminalTabsChanged;
-        TerminalPage.BindZoom(_vm);
+        TerminalPage.SummaryButton.DataContext = _vm;
         TerminalPage.BackRequested += CloseTerminalView;
         TerminalPage.SwitchRequested += tab => SwitchPaneTab(0, tab);
         TerminalPage.PaneSwitchRequested += (index, tab) => SwitchPaneTab(index, tab);

@@ -646,7 +646,7 @@ public sealed class TabChannelUiTests : IDisposable
             var messages = receipts.GetVisualDescendants().OfType<ShimmerText>().ToList();
             Assert.Equal(3, messages.Count);
             Rect Bounds(Control c) => new(c.TranslatePoint(default, window)!.Value, c.Bounds.Size);
-            var zoom = Bounds(window.TerminalViewControl.FindControl<StackPanel>("TerminalZoomControl")!);
+            var header = Bounds(window.TerminalViewControl.FindControl<Grid>("TopRow")!);
             var hint = Bounds(Assert.IsType<ShimmerText>(window.HintText));
             foreach (var message in messages)
             {
@@ -654,7 +654,7 @@ public sealed class TabChannelUiTests : IDisposable
                 Assert.Equal(Loc.Get("question.receipt.waiting.short"), message.Text);
                 Assert.DoesNotContain(message.TextLayout.TextLines, l => l.HasCollapsed);
                 Assert.True(bounds.Width > 100 && bounds.Left >= 0 && bounds.Right <= window.Bounds.Width);
-                Assert.True(bounds.Top >= 0 && bounds.Bottom <= zoom.Top && bounds.Bottom <= hint.Top, $"Receipt {bounds}, zoom {zoom}, hint {hint}");
+                Assert.True(bounds.Top >= 0 && bounds.Bottom <= header.Top && bounds.Bottom <= hint.Top, $"Receipt {bounds}, header {header}, hint {hint}");
             }
         }
         finally { window.Close(); }

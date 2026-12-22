@@ -12,6 +12,12 @@ public partial class SettingsWindow : ZoomableWindow
 {
     private readonly MainViewModel _vm;
 
+    private void OnZoomIn(object? sender, RoutedEventArgs e) => _vm.ZoomIn();
+
+    private void OnZoomOut(object? sender, RoutedEventArgs e) => _vm.ZoomOut();
+
+    private void OnZoomReset(object? sender, RoutedEventArgs e) => _vm.ResetZoom();
+
     // Required by the XAML previewer.
     public SettingsWindow() : this(new MainViewModel(new AppConfig())) { }
 

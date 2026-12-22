@@ -68,7 +68,7 @@ public partial class MainWindow : ZoomableWindow
 
     /// <summary>
     /// The window zoom (#298) through <see cref="ZoomableWindow"/>, which every BoosterAI window shares (#304). The main window
-    /// keeps its own (remembered) size, draws at its view model's level, which the zoom control shows, and hands its screen
+    /// keeps its own (remembered) size, draws at its view model's level and hands its screen
     /// factor (#301) to the view model. The project columns follow the zoomed width, so a zoomed-in window gets the compact
     /// columns as a narrow one does.
     /// </summary>
@@ -79,12 +79,6 @@ public partial class MainWindow : ZoomableWindow
     protected override void OnScreenZoomFactorChanged() => _vm.ScreenZoomFactor = ScreenZoomFactor;
 
     protected override void OnZoomLayout() => ApplyAllProjectColumns();
-
-    private void OnZoomIn(object? sender, RoutedEventArgs e) => _vm.ZoomIn();
-
-    private void OnZoomOut(object? sender, RoutedEventArgs e) => _vm.ZoomOut();
-
-    private void OnZoomReset(object? sender, RoutedEventArgs e) => _vm.ResetZoom();
 
     private static readonly DataFormat<string> TabDragFormat = DataFormat.CreateStringApplicationFormat("boosterai-tab-index");
     private readonly MainViewModel _vm;

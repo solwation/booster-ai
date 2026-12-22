@@ -75,6 +75,14 @@ public class ZoomableWindow : Window
     private readonly ScrollViewer _scroll;
     private readonly LayoutTransformControl _host;
     private readonly Border _root;
+    private readonly TextBlock _zoomText = new() { Classes = { "title" } };
+    private readonly Border _zoomBadge;
+    private readonly DispatcherTimer _hideZoom = new() { Interval = TimeSpan.FromMilliseconds(1100) };
+    private IPointer? _firstTouch, _secondTouch;
+    private Point _firstPosition, _secondPosition;
+    private double _initialDistance;
+    private int _pinchStart;
+    private double _wheelDelta;
     private Control? _topChrome;
     private bool _wrapping;
     private bool _opening;
@@ -98,12 +106,26 @@ public class ZoomableWindow : Window
             VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto, Content = _host,
         };
         _shell = new DockPanel { Name = "ZoomShell", LastChildFill = true };
-        _shell.Children.Add(_scroll);
+        // #730: float over the visible viewport, independent of the content's scale and scroll position.
+        _zoomBadge = new Border
+        {
+            Name = "ZoomBadge", Classes = { "callout", "zoom-badge" }, Child = _zoomText,
+            HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+            IsVisible = false, IsHitTestVisible = false,
+        };
+        _shell.Children.Add(new Panel { Children = { _scroll, _zoomBadge } });
+        _hideZoom.Tick += (_, _) => HideZoomBadge();
         _scroll.SizeChanged += (_, e) => ApplyZoomLayout(e.NewSize);
         // Tunnel so Ctrl+Plus/Minus/0 zoom (and F11 fullscreen in MainWindow, #404) run before focused controls (such as TerminalCanvas) see them (#403).
         AddHandler(KeyDownEvent, OnZoomKeyDown, RoutingStrategies.Tunnel);
         AddHandler(WindowOpenedEvent, (_, _) => OnOpening());
-        Closed += (_, _) => Follow(null);
+        AddHandler(PointerWheelChangedEvent, OnZoomWheel, RoutingStrategies.Tunnel);
+        // The terminal captures the first touch for selection. Observe both touches in the tunnel
+        // before a child handles them, and take over only once a second finger goes down.
+        AddHandler(PointerPressedEvent, OnTouchDown, RoutingStrategies.Tunnel);
+        AddHandler(PointerMovedEvent, OnTouchMove, RoutingStrategies.Tunnel);
+        AddHandler(PointerReleasedEvent, OnTouchUp, RoutingStrategies.Tunnel);
+        Closed += (_, _) => { EndPinch(); HideZoomBadge(); Follow(null); };
         ComboBoxWheel.Install(this);
         TrackScreenFactor();
     }
@@ -142,7 +164,7 @@ public class ZoomableWindow : Window
         double.IsNaN(_root.Width) ? Bounds.Width : _root.Width,
         double.IsNaN(_root.Height) ? Bounds.Height : _root.Height);
 
-    /// <summary>The scale to draw at; the main window takes its view model's, which its zoom control shows.</summary>
+    /// <summary>The scale to draw at; the main window takes its view model's.</summary>
     protected virtual double ComputeZoomScale() => Zoom.EffectivePercent(ScreenZoomFactor) / 100.0;
 
     /// <summary>Called when this window's screen factor changes.</summary>
@@ -277,8 +299,99 @@ public class ZoomableWindow : Window
     internal bool TryHandleZoomKey(KeyEventArgs e)
     {
         if (e.Handled || !Zoom.Apply(MainZoom.Command(e.Key, e.KeyModifiers, e.KeySymbol))) return false;
+        ShowZoomBadge();
         e.Handled = true;
         return true;
+    }
+
+    private void OnZoomWheel(object? sender, PointerWheelEventArgs e)
+    {
+        if (e.Handled || e.KeyModifiers != KeyModifiers.Control || e.Delta.Y == 0) return;
+        // A precision wheel may send a notch in fractions. Reversing direction starts a new notch.
+        if (Math.Sign(_wheelDelta) != Math.Sign(e.Delta.Y)) _wheelDelta = 0;
+        _wheelDelta += e.Delta.Y;
+        if (Math.Abs(_wheelDelta) >= 1)
+        {
+            if (!Zoom.Apply(_wheelDelta > 0 ? ZoomKey.In : ZoomKey.Out)) return;
+            _wheelDelta %= 1;
+        }
+        ShowZoomBadge();
+        e.Handled = true;
+    }
+
+    private void OnTouchDown(object? sender, PointerPressedEventArgs e)
+    {
+        if (e.Pointer.Type != PointerType.Touch || _secondTouch is not null) return;
+        if (_firstTouch is null || e.Pointer.IsPrimary)
+        {
+            _firstTouch = e.Pointer;
+            _firstPosition = e.GetPosition(this);
+            return;
+        }
+        _secondTouch = e.Pointer;
+        _secondPosition = e.GetPosition(this);
+        _initialDistance = Math.Max(1, ((Vector)(_firstPosition - _secondPosition)).Length);
+        _pinchStart = Zoom.Percent;
+        _firstTouch.Capture(this);
+        _secondTouch.Capture(this);
+        e.Handled = true;
+    }
+
+    private void OnTouchMove(object? sender, PointerEventArgs e)
+    {
+        if (e.Pointer == _firstTouch) _firstPosition = e.GetPosition(this);
+        else if (e.Pointer == _secondTouch) _secondPosition = e.GetPosition(this);
+        else return;
+        if (_secondTouch is null) return;
+        // Use the unscaled window coordinates throughout the gesture so resizing the content
+        // cannot feed back into the distance. Repeated moves are relative to the same start.
+        var ratio = ((Vector)(_firstPosition - _secondPosition)).Length / _initialDistance;
+        var target = MainZoom.Normalize((int)Math.Clamp(Math.Round(_pinchStart * ratio), MainZoom.Min, MainZoom.Max));
+        while (Zoom.Percent != target)
+        {
+            var before = Zoom.Percent;
+            if (!Zoom.Apply(target > before ? ZoomKey.In : ZoomKey.Out) || Zoom.Percent == before) break;
+        }
+        ShowZoomBadge();
+        e.Handled = true;
+    }
+
+    private void OnTouchUp(object? sender, PointerReleasedEventArgs e)
+    {
+        if (e.Pointer != _firstTouch && e.Pointer != _secondTouch) return;
+        if (_secondTouch is not null) e.Handled = true;
+        EndPinch();
+    }
+
+    protected override void OnPointerCaptureLost(PointerCaptureLostEventArgs e)
+    {
+        base.OnPointerCaptureLost(e);
+        if (e.Source == this && (e.Pointer == _firstTouch || e.Pointer == _secondTouch)) EndPinch();
+    }
+
+    private void EndPinch()
+    {
+        var (first, second) = (_firstTouch, _secondTouch);
+        _firstTouch = _secondTouch = null;
+        if (first?.Captured == this) first.Capture(null);
+        if (second?.Captured == this) second.Capture(null);
+    }
+
+    internal bool ZoomBadgeTimerRunning => _hideZoom.IsEnabled;
+
+    internal void ShowZoomBadge()
+    {
+        _zoomText.Text = Loc.Format("zoom.percent", (int)Math.Round(ZoomScale * 100));
+        _zoomBadge.IsVisible = true;
+        _hideZoom.Stop();
+        if (!Screenshot.Active) _hideZoom.Start();
+    }
+
+    internal void HideZoomBadge()
+    {
+        _hideZoom.Stop();
+        _zoomBadge.IsVisible = false;
+        _wheelDelta = 0;
     }
 
     /// <summary>
