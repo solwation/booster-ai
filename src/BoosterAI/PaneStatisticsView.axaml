@@ -75,7 +75,8 @@
         <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="{local:T pane.stats.tokens}">
           <StackPanel Margin="0,0,10,0" Spacing="4">
             <TextBlock Classes="caption muted" Text="{local:T stats.loading}" IsVisible="{Binding Loading}" />
-            <TextBlock Classes="caption muted" Text="{local:T pane.stats.none}" IsVisible="{Binding !HasModels}" />
+            <TextBlock Classes="caption muted" Text="{Binding Empty}" IsVisible="{Binding HasEmpty}" TextWrapping="Wrap" />
+            <TextBlock Classes="caption muted" Text="{Binding Missing}" IsVisible="{Binding HasMissing}" TextWrapping="Wrap" />
             <ItemsControl ItemsSource="{Binding Groups}">
               <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="local:PaneModelGroup">
@@ -87,7 +88,7 @@
                         <DataTemplate x:DataType="local:PaneModelUsage">
                           <Grid ColumnDefinitions="5*,4*,Auto" ColumnSpacing="6" Margin="0,2">
                             <TextBlock Classes="caption" Text="{Binding Name}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Name}" />
-                            <ProgressBar Grid.Column="1" Classes="limit-meter gauge-meter" IsVisible="{Binding Measured}" Value="{Binding Share}"
+                            <ProgressBar Grid.Column="1" Classes="limit-meter gauge-meter" Value="{Binding Share}"
                                          AutomationProperties.Name="{Binding Name}" Maximum="100" VerticalAlignment="Center" />
                             <TextBlock Grid.Column="2" MinWidth="58" TextAlignment="Right" Classes="caption" Text="{Binding Count}" />
                           </Grid>
@@ -98,7 +99,7 @@
                 </DataTemplate>
               </ItemsControl.ItemTemplate>
             </ItemsControl>
-            <TextBlock Classes="caption muted" Text="{local:T pane.stats.scale}" TextWrapping="Wrap" />
+            <TextBlock Classes="caption muted" Text="{local:T pane.stats.scale}" IsVisible="{Binding HasModels}" TextWrapping="Wrap" />
           </StackPanel>
         </ScrollViewer>
       </Grid>

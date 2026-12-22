@@ -12,10 +12,9 @@ public sealed partial class MainViewModel
     }
 }
 
-public sealed record PaneModelUsage(string Name, long? Tokens, double Share)
+public sealed record PaneModelUsage(string Name, long Tokens, double Share)
 {
-    public bool Measured => Tokens.HasValue;
-    public string Count => Tokens is { } count ? AccountStatisticsViewModel.FormatTokens(count) : "—";
+    public string Count => AccountStatisticsViewModel.FormatTokens(Tokens);
 }
 
 public sealed record PaneModelGroup(string Name, IReadOnlyList<PaneModelUsage> Models, string Note)
@@ -81,8 +80,12 @@ public sealed class PaneStatistics : Observable
     public string Status { get; private set; } = "";
     public IReadOnlyList<ModelGaugeBox> Accounts { get; private set; } = [];
     public IReadOnlyList<PaneModelGroup> Groups { get; private set; } = [];
+    public string Empty { get; private set; } = "";
+    public string Missing { get; private set; } = "";
     public bool HasAccounts => Accounts.Count > 0;
     public bool HasModels => Groups.Count > 0;
+    public bool HasEmpty => Empty.Length > 0;
+    public bool HasMissing => Missing.Length > 0;
     public bool Loading => _reading;
 
     internal void Acquire()
@@ -147,6 +150,9 @@ public sealed class PaneStatistics : Observable
         Raise(nameof(Accounts));
         Raise(nameof(HasAccounts));
         BuildGroups();
+        // Read again soon after midnight: yesterday's totals must not wait out the five minutes.
+        var midnight = TodayUsage.Midnight(_owner.LimitsClock());
+        if (_reports.Values.Any(r => r.Midnight != midnight)) _nextTokens = default;
         if (!_reading && now >= _nextTokens) _ = ReadTokens(now);
     }
 
@@ -191,33 +197,46 @@ public sealed class PaneStatistics : Observable
 
     private void BuildGroups()
     {
-        var groups = new List<PaneModelGroup>();
         var status = _owner.Setup.Status;
-        foreach (var agent in Catalog.Llms.Where(a => a != Catalog.ShellOnly && (!status.Checked || status.Cli(a)?.Installed == true)))
-        {
-            var catalog = Catalog.ModelsFor(agent).Where(m => m != Catalog.StandardModel)
-                .Concat(_owner.Tabs.Where(t => t.Llm == agent && t.Model != Catalog.StandardModel).Select(t => t.Model))
-                .Where(m => !string.IsNullOrWhiteSpace(m)).Distinct().ToList();
-            if (catalog.Count == 0) catalog.Add(Catalog.StandardModel);
-            var distro = _distro;
-            foreach (var account in Accounts.Where(a => a.Agent == agent).DefaultIfEmpty())
-            {
-                var name = Loc.Display("llm", agent) + (account is { ShowAccount: true } ? " · " + account.Account : "");
-                _reports.TryGetValue((agent, account?.Key ?? ""), out var report);
-                var note = report?.State switch
-                {
-                    TokenReportState.Partial => Loc.Get("stats.source.partial"),
-                    TokenReportState.Shared => Loc.Get("stats.source.shared"),
-                    TokenReportState.Unavailable => Loc.Get("pane.stats.unavailable"),
-                    _ => "",
-                };
-                var today = report?.Midnight == TodayUsage.Midnight(_owner.LimitsClock()) ? report.Values : [];
-                groups.Add(new(name, ModelRows(catalog, today), note));
-            }
-        }
-        Groups = groups;
+        var list = ModelList(Catalog.Llms.Where(a => a != Catalog.ShellOnly && (!status.Checked || status.Cli(a)?.Installed == true))
+            .SelectMany(agent => Accounts.Where(a => a.Agent == agent))
+            .Select(a => new PaneModelSource(Loc.Display("llm", a.Agent) + (a.ShowAccount ? " · " + a.Account : ""),
+                TokenStatistics.Supports(a.Agent), _reports.GetValueOrDefault((a.Agent, a.Key)))),
+            TodayUsage.Midnight(_owner.LimitsClock()));
+        Groups = list.Groups;
+        Empty = list.Empty;
+        Missing = list.Missing;
         Raise(nameof(Groups));
         Raise(nameof(HasModels));
+        Raise(nameof(Empty));
+        Raise(nameof(HasEmpty));
+        Raise(nameof(Missing));
+        Raise(nameof(HasMissing));
+    }
+
+    internal sealed record PaneModelSource(string Name, bool Measurable, DailyTotals? Report);
+    internal sealed record PaneModelList(IReadOnlyList<PaneModelGroup> Groups, string Empty, string Missing);
+
+    /// <summary>Only accounts with models used today get a group. The empty state tells no usage apart from missing data.</summary>
+    internal static PaneModelList ModelList(IEnumerable<PaneModelSource> sources, DateTimeOffset midnight)
+    {
+        var groups = new List<PaneModelGroup>();
+        var missing = new List<string>();
+        bool read = false, pending = false;
+        foreach (var source in sources.Where(s => s.Measurable))
+        {
+            // Totals from before midnight belong to yesterday. The next read replaces them.
+            if (source.Report is not { } report || report.Midnight != midnight) pending = true;
+            else if (report.State is not (TokenReportState.Available or TokenReportState.Partial)) missing.Add(source.Name);
+            else
+            {
+                read = true;
+                var rows = ModelRows(report.Values);
+                if (rows.Count > 0) groups.Add(new(source.Name, rows, report.State == TokenReportState.Partial ? Loc.Get("stats.source.partial") : ""));
+            }
+        }
+        var empty = groups.Count > 0 ? "" : read ? Loc.Get("pane.stats.idle") : missing.Count > 0 || pending ? "" : Loc.Get("pane.stats.none");
+        return new(groups, empty, missing.Count > 0 ? Loc.Format("pane.stats.missing", string.Join(", ", missing)) : "");
     }
 
     internal static DailyTotals Totals(TokenReport report, DateTimeOffset now)
@@ -228,11 +247,11 @@ public sealed class PaneStatistics : Observable
         return new(midnight, report.State, totals);
     }
 
-    internal static IReadOnlyList<PaneModelUsage> ModelRows(IEnumerable<string> catalog, Dictionary<string, long> totals)
+    /// <summary>Models with measured tokens today, largest first. Zero totals and models without readings are left out.</summary>
+    internal static IReadOnlyList<PaneModelUsage> ModelRows(IReadOnlyDictionary<string, long> totals)
     {
         var peak = Math.Max(1L, totals.Values.DefaultIfEmpty().Max());
-        return catalog.Union(totals.Keys).Select(m => totals.TryGetValue(m, out var tokens)
-            ? new PaneModelUsage(m, tokens, 100d * tokens / peak) : new PaneModelUsage(m, null, 0))
-            .OrderByDescending(row => row.Tokens).ToList();
+        return totals.Where(t => t.Value > 0).Select(t => new PaneModelUsage(t.Key, t.Value, 100d * t.Value / peak))
+            .OrderByDescending(row => row.Tokens).ThenBy(row => row.Name, StringComparer.Ordinal).ToList();
     }
 }

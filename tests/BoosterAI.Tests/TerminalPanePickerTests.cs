@@ -290,7 +290,7 @@ public sealed class TerminalPanePickerTests : IDisposable
             Dispatcher.UIThread.RunJobs();
             var statistics = Assert.IsType<PaneStatistics>(window.TerminalPaneModels[3]!.Statistics);
             Assert.Contains(statistics.Groups.SelectMany(g => g.Models), m => m.Name == "unused-model" && m.Tokens == 27);
-            Assert.Contains(statistics.Groups.SelectMany(g => g.Models), m => m.Name == "claude-haiku-5-5" && !m.Measured);
+            Assert.DoesNotContain(statistics.Groups.SelectMany(g => g.Models), m => m.Name == "claude-haiku-5-5");
             Assert.True(pane.FindControl<ContentControl>("StatisticsHost")!.IsEffectivelyVisible);
             Assert.False(pane.FindControl<TerminalCanvas>("Canvas")!.IsEffectivelyVisible);
             Assert.True(((PaneTabChoice)picker.SelectedItem!).IsStatistics);
@@ -355,7 +355,9 @@ public sealed class TerminalPanePickerTests : IDisposable
             var count = reads.Count;
             first.Update(DateTime.UtcNow.AddMinutes(1));
             Assert.Equal(count, reads.Count);
-            Assert.Contains(first.Groups, group => group.HasNote);
+            Assert.Empty(first.Groups);
+            Assert.True(first.HasMissing);
+            Assert.False(first.HasEmpty);
             first.Update(DateTime.UtcNow.AddMinutes(6));
             Assert.Equal(2 * count, reads.Count);
         }
@@ -363,20 +365,89 @@ public sealed class TerminalPanePickerTests : IDisposable
     });
 
     [Fact]
-    public void ModelBarsCompareTodaysRecordedTokensAndDistinguishUnknownFromZero()
+    public void ModelBarsShowOnlyModelsWithTokensMeasuredToday()
     {
         var now = DateTimeOffset.Now;
         var report = new TokenReport(TokenReportState.Available, [
             new(now, "alpha", null, 10, 4), new(now, "alpha", null, 2, 4), new(now, "beta", null, 8, 2),
             new(now, "zero", null, 0, 0), new(now.AddDays(-1), "gamma", null, 999, 999)]);
-        var rows = PaneStatistics.ModelRows(["alpha", "gamma", "zero", "unused"], PaneStatistics.Totals(report, now).Values);
-        Assert.Equal(["alpha", "beta", "zero", "gamma", "unused"], rows.Select(r => r.Name));
-        Assert.Equal(100, rows[0].Share);
-        Assert.Equal(50, rows[1].Share);
-        Assert.Equal(0L, rows[2].Tokens);
-        Assert.Null(rows[3].Tokens);
-        Assert.False(rows[4].Measured);
+        var rows = PaneStatistics.ModelRows(PaneStatistics.Totals(report, now).Values);
+        Assert.Equal(["alpha", "beta"], rows.Select(r => r.Name));
+        Assert.Equal([20L, 10L], rows.Select(r => r.Tokens));
+        Assert.Equal([100d, 50d], rows.Select(r => r.Share));
     }
+
+    [Fact]
+    public void ModelListOmitsAccountsWithoutUsageTodayAndTellsNoUsageFromMissingData()
+    {
+        Loc.Use("en");
+        var now = DateTimeOffset.Now;
+        var midnight = TodayUsage.Midnight(now);
+        var yesterday = midnight.AddHours(-2);
+        PaneStatistics.DailyTotals Day(TokenReportState state, params TokenReading[] readings) => PaneStatistics.Totals(new(state, readings), now);
+        PaneStatistics.PaneModelSource Source(string name, PaneStatistics.DailyTotals? report, bool measurable = true) => new(name, measurable, report);
+        // Mixed values, a model outside every catalog, a zero total and a model used only yesterday.
+        var work = Day(TokenReportState.Available, [new(now, "custom-model", null, 30, 0), new(now, "beta", null, 90, 30),
+            new(yesterday, "gamma", null, 500, 0), new(now, "zero", null, 0, 0)]);
+        var home = Day(TokenReportState.Partial, [new(now, "beta", null, 6, 0)]);
+        var idle = Day(TokenReportState.Available, [new(yesterday, "gamma", null, 7, 0)]);
+        // Read before midnight and not yet read again: yesterday's totals.
+        var stale = PaneStatistics.Totals(new(TokenReportState.Available, [new(yesterday, "gamma", null, 7, 0)]), yesterday);
+        var list = PaneStatistics.ModelList([Source("Codex · work", work), Source("Codex · home", home), Source("Claude", idle),
+            Source("Gemini", null, measurable: false), Source("Codex · old", stale)], midnight);
+        Assert.Equal(["Codex · work", "Codex · home"], list.Groups.Select(g => g.Name));
+        Assert.Equal(["beta", "custom-model"], list.Groups[0].Models.Select(m => m.Name));
+        Assert.Equal([120L, 30L], list.Groups[0].Models.Select(m => m.Tokens));
+        Assert.Equal([100d, 25d], list.Groups[0].Models.Select(m => m.Share));
+        Assert.False(list.Groups[0].HasNote);
+        Assert.Equal(Loc.Get("stats.source.partial"), list.Groups[1].Note);
+        Assert.Equal(("", ""), (list.Empty, list.Missing));
+
+        // A day without usage, with one account that could not be read.
+        var none = PaneStatistics.ModelList([Source("Claude", idle), Source("Codex", Day(TokenReportState.Unavailable))], midnight);
+        Assert.Empty(none.Groups);
+        Assert.Equal("No measured usage today.", none.Empty);
+        Assert.Equal("No token data for Codex.", none.Missing);
+
+        // Only missing data: no claim that nothing was used.
+        var missing = PaneStatistics.ModelList([Source("Codex", Day(TokenReportState.Unavailable)), Source("Claude", Day(TokenReportState.Shared))], midnight);
+        Assert.Equal(("", "No token data for Codex, Claude."), (missing.Empty, missing.Missing));
+
+        // After midnight, before the next read, and with no measurable account at all.
+        var waiting = PaneStatistics.ModelList([Source("Codex", stale)], midnight);
+        Assert.Equal((0, "", ""), (waiting.Groups.Count, waiting.Empty, waiting.Missing));
+        Assert.Equal(Loc.Get("pane.stats.none"), PaneStatistics.ModelList([Source("Gemini", null, measurable: false)], midnight).Empty);
+    }
+
+    [Fact]
+    public void StatisticsReadsTokensAgainAfterMidnightAndDropsYesterdaysModels() => UiSession.Run(() =>
+    {
+        var vm = CreateVm();
+        var next = TodayUsage.Midnight(TodayUsage.Midnight(DateTimeOffset.Now).AddHours(30));
+        var clock = next.AddMinutes(-2);
+        vm.LimitsClock = () => clock;
+        var reads = 0;
+        vm.ReadTokenStatistics = (_, agent, _, _, _, now) =>
+        {
+            reads++;
+            TokenReading[] readings = agent != "codex" ? [] : now < next ? [new(next.AddMinutes(-3), "late-model", null, 40, 2)]
+                : [new(next.AddMinutes(-3), "late-model", null, 40, 2), new(next.AddSeconds(30), "early-model", null, 5, 1)];
+            return Task.FromResult(new TokenReport(TokenReportState.Available, readings));
+        };
+        var statistics = vm.OpenPaneStatistics(false);
+        try
+        {
+            Assert.Equal(["late-model"], statistics.Groups.SelectMany(g => g.Models).Select(m => m.Name));
+            var count = reads;
+            clock = next.AddMinutes(1);
+            statistics.Update(DateTime.UtcNow.AddMinutes(1));
+            Assert.Equal(2 * count, reads);
+            Assert.Equal(["early-model"], statistics.Groups.SelectMany(g => g.Models).Select(m => m.Name));
+            // The Claude account read nothing today, so only the Codex group remains.
+            Assert.Single(statistics.Groups);
+        }
+        finally { statistics.Release(); }
+    });
 
     [Fact]
     public void StatisticsCombinesOnlySimultaneousSamplesAndCountsTheWslGpuOnce()
