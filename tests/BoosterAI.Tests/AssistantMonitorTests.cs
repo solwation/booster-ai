@@ -201,13 +201,49 @@ public sealed class MonitorContextTests
         Assert.True(MonitorContext.Compose([(Tab(1), screen)], []).Length <= MonitorContext.TabBudget + 20);
     }
 
-    [Fact]
-    public void TheInstructionHoldsNoTabTextAndNamesTheLanguage()
+    [Theory]
+    [InlineData(null)]
+    [InlineData("English")]
+    public void TheInstructionAsksForAShortAnnouncementWithAndWithoutTranslatedSpeech(string? spokenLanguage)
     {
-        var instruction = MonitorContext.Instruction("Swedish");
-        Assert.Contains("written in Swedish", instruction);
+        var instruction = MonitorContext.Instruction("Swedish", spokenLanguage);
         Assert.Contains("\"flags\"", instruction);
         Assert.True(instruction.Length < AssistantService.InstructionLimit);
+        // #726: one short sentence is the norm, the cap is a ceiling, the most important thing first, no filler.
+        Assert.Contains("short announcement in Swedish", instruction);
+        Assert.Contains("Normally write exactly one short sentence", instruction);
+        Assert.DoesNotContain("one or two short sentences", instruction);
+        Assert.Contains(MonitorAnswer.SummaryCap + " characters is a hard ceiling", instruction);
+        Assert.True(MonitorAnswer.SummaryCap < MonitorAnswer.SummaryLimit);
+        Assert.Contains("Lead with the most important thing", instruction);
+        Assert.Contains("No greetings, filler, preamble or tab-by-tab walkthrough", instruction);
+        Assert.Contains("second short sentence only when a specific event, problem or question needs explaining", instruction);
+        // Changes since last time (#713) and project names (#717) stay.
+        Assert.Contains("report only meaningful changes since then", instruction);
+        Assert.Contains("Never repeat unchanged inactivity", instruction);
+        Assert.Contains("Use the project name from the Tab: line in all prose, including reasons and translations", instruction);
+        // Questions and problems are still flagged on their own, however short the summary.
+        Assert.Contains("list ALL tabs that need the user now, even when unchanged and even when the summary is very short", instruction);
+        Assert.Contains("\"question\"", instruction);
+        Assert.Contains("\"problem\"", instruction);
+        // The issue's examples: unchanged, routine change, concrete result and a decision, in both languages.
+        Assert.Contains("nothing significant changed: \"Inget nytt.\" / \"Nothing new.\"", instruction);
+        Assert.Contains("routine change: \"Booster kör testerna.\" / \"Booster is running the tests.\"", instruction);
+        Assert.Contains("concrete result: \"Alla tester i Booster är godkända.\"", instruction);
+        Assert.Contains("decision needed: \"Booster väntar på ditt godkännande. Ska versionen publiceras?\"", instruction);
+        Assert.Contains("Booster stands for the real project name", instruction);
+        // Translated speech gets the same short style; without it nothing about translation is asked.
+        if (spokenLanguage is null)
+        {
+            Assert.DoesNotContain("spokenSummary", instruction);
+            Assert.DoesNotContain("when translating", instruction);
+        }
+        else
+        {
+            Assert.Contains("natural spoken English", instruction);
+            Assert.Contains("Keep the same short announcement style when translating: do not expand, greet or add detail", instruction);
+        }
+        Assert.Contains("short announcement in English", MonitorContext.Instruction("English", "Swedish"));
     }
 }
 
