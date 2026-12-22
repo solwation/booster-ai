@@ -1,58 +1,96 @@
-version: 0.123.0
-previous: v0.122.0
-sv: Visa Statistik i en ruta, läs utfällbara AI-sammanfattningar med projektnamn, välj röst och ta bort hämtade modeller.
-en: Open a Statistics pane, read expandable AI summaries with project names, choose a voice and remove downloaded models.
-feature: 715
-title.sv: Statistik i en egen terminalruta
-title.en: Statistics in a terminal pane
-howto.sv: Välj layouten 2×2 och öppna fliklistan i en ledig ruta. Välj Statistik under Tom ruta. Se hur många flikar som väntar på svar, följ CPU, minne och GPU och jämför dagens uppmätta tokens per modell. Streck betyder att mätvärde saknas.
-howto.en: Choose the 2×2 layout and open the tab picker in a spare pane. Choose Statistics below Empty pane. See how many tabs need a reply, follow CPU, memory and GPU and compare today’s measured tokens by model. A dash means no reading.
-image.sv: releases/0.123.0/statistics-sv.png
-image.en: releases/0.123.0/statistics-en.png
+version: 0.124.0
+previous: v0.123.0
+sv: Kvotgraf över tid i Statistik, tysta uppläsningen från stjärnan, tydligare Inställningar och korta AI-besked.
+en: Quota chart over time in Statistics, mute read-aloud from the star, clearer Settings and short AI announcements.
+feature: 725
+title.sv: Kvotförbrukning över tid i Statistik
+title.en: Quota usage over time in Statistics
+howto.sv: Öppna Statistik i en ruta. Under CPU, minne och GPU visas förbrukad kvot över tid. Filtrera på agent, modell eller flik, välj period och håll pekaren över kurvan för exakta värden. Återställ visar totalen igen.
+howto.en: Open Statistics in a pane. Below CPU, memory and GPU you see quota used over time. Filter by agent, model or tab, pick a period and hover the curve for exact values. Reset shows the total again.
+image.sv: releases/0.124.0/quota-chart-sv.png
+image.en: releases/0.124.0/quota-chart-en.png
 docs: DETAILS.md#statistics-pane
 topic: pane-content
-feature: 716
-title.sv: AI-sammanfattningen tar över statusraden
-title.en: AI summaries share the status line
-howto.sv: Håll pekaren över raden högst upp för att läsa hela sammanfattningen. Vid en fråga fälls den ut automatiskt över arbetsytan. Terminalen behåller sin storlek. Stäng med × och öppna igen med stjärnknappen.
-howto.en: Hover over the top status line to read the entire summary. Questions expand it automatically over the page. The terminal keeps its size. Close with × and reopen with the sparkle button.
-image.sv: releases/0.123.0/summary-sv.png
-image.en: releases/0.123.0/summary-en.png
+feature: 724
+title.sv: Bara dagens modeller i Statistik
+title.en: Only today's models in Statistics
+howto.sv: Tokens per modell i dag visar nu bara modeller som har använts sedan midnatt. En kort rad säger om inget använts eller om mätdata saknas för ett konto.
+howto.en: Tokens by model today now lists only models used since midnight. A short line tells you when nothing was used or an account has no data.
+image.sv: verification/724/statistics-sv.png
+image.en: showcase/statistics-en.png
+docs: DETAILS.md#statistics-pane
+topic: pane-content
+feature: 723
+title.sv: Ikoner i rutväljaren
+title.en: Icons in the pane picker
+howto.sv: Öppna väljaren i en ruta. Terminal, Tom ruta och Statistik har nu var sin ikon.
+howto.en: Open the picker in a pane. Terminal, Empty pane and Statistics now each have an icon.
+image.sv: verification/723/picker-sv.png
+image.en: verification/723/picker-en.png
+docs: DETAILS.md#statistics-pane
+topic: pane-content
+feature: 732
+title.sv: Tysta uppläsningen från stjärnan
+title.en: Mute read-aloud from the star
+howto.sv: Håll pekaren över AI-stjärnan i statusraden och klicka på Tysta uppläsning. Kommande sammanfattningar är tysta tills du klickar på Slå på uppläsning. Röst och volym behålls.
+howto.en: Hover the AI star in the status line and click Mute read-aloud. Later summaries stay silent until you click Turn on read-aloud. Voice and volume are kept.
+image.sv: releases/0.124.0/mute-sv.png
+image.en: releases/0.124.0/mute-en.png
 docs: DETAILS.md#ai-monitoring
 topic: ai-assistance
-feature: 717
-title.sv: Projektnamn i sammanfattning och uppläsning
-title.en: Project names in summaries and speech
-howto.sv: Slå på AI-övervakning under Inställningar → AI-assistans. Nu ser och hör du vilket projekt som ändrats. Underflikens namn hjälper dig att skilja arbeten inom samma projekt åt.
-howto.en: Turn on AI monitoring in Settings → AI assistance to see and hear which project has changed. Subtab names help you tell work in the same project apart.
-image.sv: releases/0.123.0/names-sv.png
-image.en: releases/0.123.0/names-en.png
+feature: 726
+title.sv: Korta AI-besked
+title.en: Short AI announcements
+howto.sv: AI-sammanfattningen ger nu normalt en enda kort mening med det viktigaste först, till exempel ”Booster kör testerna.” Frågor och problem flaggas som förut.
+howto.en: The AI summary now normally gives one short sentence with the key point first, such as “Booster is running the tests.” Questions and problems are flagged as before.
 docs: DETAILS.md#ai-monitoring
 topic: ai-assistance
-feature: 718
-title.sv: Samma röstval på svenska och engelska
-title.en: One voice preference for Swedish and English
-howto.sv: Välj Manlig eller Kvinnlig under Inställningar → AI-assistans → Röst. Ladda ner de inbyggda rösterna för båda språken och klicka på Provlyssna. Standard behåller tidigare röster.
-howto.en: In Settings → AI assistance, choose Male or Female under Voice. Download the built-in voices for both languages and click Preview voice. Default keeps your previous voices.
-image.sv: releases/0.123.0/voices-sv.png
-image.en: releases/0.123.0/voices-en.png
-docs: DETAILS.md#read-messages-aloud-experimental
+feature: 728
+title.sv: Glittrande stjärna i statusraden
+title.en: Twinkling star in the status line
+howto.sv: Den kompakta AI-sammanfattningen i WSL-vyn markeras med en stjärna i stället för texten AI. Den senaste sammanfattningen står kvar mellan uppdateringarna.
+howto.en: The compact AI summary in the WSL view is marked with a star instead of the text AI. The latest summary stays between updates.
+image.sv: verification/728/new-sv.png
+image.en: verification/728/grid-en.png
+docs: DETAILS.md#ai-monitoring
 topic: ai-assistance
-feature: 719
-title.sv: Ta bort hämtade röster och taligenkänningsmodeller
-title.en: Remove downloaded voices and speech models
-howto.sv: Klicka på Ta bort vid en hämtad röst under Inställningar → AI-assistans eller vid en KB-Whisper-modell under Röst. Bekräfta för att frigöra utrymmet. Röster som inte längre används visas också. Hämta igen med Ladda ner.
-howto.en: Click Remove next to a downloaded voice in Settings → AI assistance, or a KB-Whisper model under Voice. Confirm to free the space. Voices no longer in use are listed too. Download brings them back.
-image.sv: releases/0.123.0/remove-sv.png
-image.en: releases/0.123.0/remove-en.png
-docs: DETAILS.md#built-in-voice
-topic: ai-assistance
-feature: 720
-title.sv: Aktiva ärenden per orkesterflik
-title.en: Active issues per Orchestra tab
-howto.sv: Starta en ny orkestersession efter uppdateringen. När fliken rapporterar antal aktiva ärenden visas det i statusraden och i Statistik. AI-sammanfattningen kan följa hur antalet ändras per projekt.
-howto.en: Start a new Orchestra session after updating. When the tab reports an active issue count, it appears in the status line and Statistics. AI summaries can track changes by project.
-image.sv: releases/0.123.0/issues-sv.png
-image.en: releases/0.123.0/issues-en.png
+feature: 729
+title.sv: Färska ärendeantal per projekt
+title.en: Fresh issue counts per project
+howto.sv: Orkesterflikarnas antal aktiva ärenden står kvar mellan rapporterna och visas per projekt i terminalrutorna och i AI-sammanfattningens detaljer.
+howto.en: Orchestra tabs' active issue counts stay between reports and show per project in terminal panes and in the AI summary details.
+image.sv: verification/729/counts-sv.png
+image.en: verification/729/counts-en.png
 docs: DETAILS.md#tab-status-channel
 topic: status-channel
+feature: 731
+title.sv: Allmänt uppdelat i sidor
+title.en: General split into pages
+howto.sv: Inställningar → Allmänt har nu sidor till vänster: Beteende, Aviseringar, Kvot och agenter, Uppdateringar, Valuta, Experimentellt och Terminal. Alla val finns kvar.
+howto.en: Settings → General now has pages on the left: Behaviour, Notifications, Quota and agents, Updates, Currency, Experimental and Terminal. Every option is kept.
+image.sv: releases/0.124.0/settings-sv.png
+image.en: releases/0.124.0/settings-en.png
+docs: DETAILS.md#settings
+feature: 730
+title.sv: Zoom under Utseende
+title.en: Zoom under Appearance
+howto.sv: Fönsterzoomen finns nu under Inställningar → Utseende. Procenten visas när du zoomar med tangenter, Ctrl och mushjulet eller nypning.
+howto.en: Window zoom now lives in Settings → Appearance. The percentage shows when you zoom with keys, Ctrl and the mouse wheel or a pinch.
+image.sv: verification/730/appearance-sv.png
+image.en: verification/730/grid-en.png
+docs: DETAILS.md#window-zoom
+feature: 722
+title.sv: Provlyssna kan stoppas
+title.en: Preview voice can be stopped
+howto.sv: Klicka på Provlyssna under AI-assistans. Medan rösten startar heter knappen Stoppa och en rad säger att det kan ta några sekunder. Fel visas direkt under knappen med rösten namngiven.
+howto.en: Click Preview voice under AI assistance. While the voice starts the button reads Stop and a line says it can take a few seconds. Errors show right below the button, naming the voice.
+image.sv: releases/0.124.0/preview-sv.png
+image.en: releases/0.124.0/preview-en.png
+docs: DETAILS.md#read-messages-aloud-experimental
+topic: ai-assistance
+feature: 733
+title.sv: Inspelade aviseringsljud
+title.en: Recorded notification sounds
+howto.sv: Ljudeffekterna under Inställningar → Allmänt → Aviseringar är nu fem korta inspelade signaler i stället för syntetiska toner.
+howto.en: The sound effects under Settings → General → Notifications are now five short recorded cues instead of synthesized tones.
+docs: DETAILS.md#settings

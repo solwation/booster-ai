@@ -1,6 +1,214 @@
 {
   "releases": [
     {
+      "version": "0.124.0",
+      "date": "2026-12-22",
+      "previous": "0.123.0",
+      "summary": {
+        "sv": "Kvotgraf över tid i Statistik, tysta uppläsningen från stjärnan, tydligare Inställningar och korta AI-besked.",
+        "en": "Quota chart over time in Statistics, mute read-aloud from the star, clearer Settings and short AI announcements."
+      },
+      "features": [
+        {
+          "issue": 725,
+          "title": {
+            "sv": "Kvotförbrukning över tid i Statistik",
+            "en": "Quota usage over time in Statistics"
+          },
+          "howto": {
+            "sv": "Öppna Statistik i en ruta. Under CPU, minne och GPU visas förbrukad kvot över tid. Filtrera på agent, modell eller flik, välj period och håll pekaren över kurvan för exakta värden. Återställ visar totalen igen.",
+            "en": "Open Statistics in a pane. Below CPU, memory and GPU you see quota used over time. Filter by agent, model or tab, pick a period and hover the curve for exact values. Reset shows the total again."
+          },
+          "docs": "DETAILS.md#statistics-pane",
+          "topic": "pane-content",
+          "image": {
+            "sv": "releases/0.124.0/quota-chart-sv.png",
+            "en": "releases/0.124.0/quota-chart-en.png"
+          }
+        },
+        {
+          "issue": 724,
+          "title": {
+            "sv": "Bara dagens modeller i Statistik",
+            "en": "Only today's models in Statistics"
+          },
+          "howto": {
+            "sv": "Tokens per modell i dag visar nu bara modeller som har använts sedan midnatt. En kort rad säger om inget använts eller om mätdata saknas för ett konto.",
+            "en": "Tokens by model today now lists only models used since midnight. A short line tells you when nothing was used or an account has no data."
+          },
+          "docs": "DETAILS.md#statistics-pane",
+          "topic": "pane-content",
+          "image": {
+            "sv": "verification/724/statistics-sv.png",
+            "en": "showcase/statistics-en.png"
+          }
+        },
+        {
+          "issue": 723,
+          "title": {
+            "sv": "Ikoner i rutväljaren",
+            "en": "Icons in the pane picker"
+          },
+          "howto": {
+            "sv": "Öppna väljaren i en ruta. Terminal, Tom ruta och Statistik har nu var sin ikon.",
+            "en": "Open the picker in a pane. Terminal, Empty pane and Statistics now each have an icon."
+          },
+          "docs": "DETAILS.md#statistics-pane",
+          "topic": "pane-content",
+          "image": {
+            "sv": "verification/723/picker-sv.png",
+            "en": "verification/723/picker-en.png"
+          }
+        },
+        {
+          "issue": 732,
+          "title": {
+            "sv": "Tysta uppläsningen från stjärnan",
+            "en": "Mute read-aloud from the star"
+          },
+          "howto": {
+            "sv": "Håll pekaren över AI-stjärnan i statusraden och klicka på Tysta uppläsning. Kommande sammanfattningar är tysta tills du klickar på Slå på uppläsning. Röst och volym behålls.",
+            "en": "Hover the AI star in the status line and click Mute read-aloud. Later summaries stay silent until you click Turn on read-aloud. Voice and volume are kept."
+          },
+          "docs": "DETAILS.md#ai-monitoring",
+          "topic": "ai-assistance",
+          "image": {
+            "sv": "releases/0.124.0/mute-sv.png",
+            "en": "releases/0.124.0/mute-en.png"
+          }
+        },
+        {
+          "issue": 726,
+          "title": {
+            "sv": "Korta AI-besked",
+            "en": "Short AI announcements"
+          },
+          "howto": {
+            "sv": "AI-sammanfattningen ger nu normalt en enda kort mening med det viktigaste först, till exempel ”Booster kör testerna.” Frågor och problem flaggas som förut.",
+            "en": "The AI summary now normally gives one short sentence with the key point first, such as “Booster is running the tests.” Questions and problems are flagged as before."
+          },
+          "docs": "DETAILS.md#ai-monitoring",
+          "topic": "ai-assistance"
+        },
+        {
+          "issue": 728,
+          "title": {
+            "sv": "Glittrande stjärna i statusraden",
+            "en": "Twinkling star in the status line"
+          },
+          "howto": {
+            "sv": "Den kompakta AI-sammanfattningen i WSL-vyn markeras med en stjärna i stället för texten AI. Den senaste sammanfattningen står kvar mellan uppdateringarna.",
+            "en": "The compact AI summary in the WSL view is marked with a star instead of the text AI. The latest summary stays between updates."
+          },
+          "docs": "DETAILS.md#ai-monitoring",
+          "topic": "ai-assistance",
+          "image": {
+            "sv": "verification/728/new-sv.png",
+            "en": "verification/728/grid-en.png"
+          }
+        },
+        {
+          "issue": 729,
+          "title": {
+            "sv": "Färska ärendeantal per projekt",
+            "en": "Fresh issue counts per project"
+          },
+          "howto": {
+            "sv": "Orkesterflikarnas antal aktiva ärenden står kvar mellan rapporterna och visas per projekt i terminalrutorna och i AI-sammanfattningens detaljer.",
+            "en": "Orchestra tabs' active issue counts stay between reports and show per project in terminal panes and in the AI summary details."
+          },
+          "docs": "DETAILS.md#tab-status-channel",
+          "topic": "status-channel",
+          "image": {
+            "sv": "verification/729/counts-sv.png",
+            "en": "verification/729/counts-en.png"
+          }
+        },
+        {
+          "issue": 731,
+          "title": {
+            "sv": "Allmänt uppdelat i sidor",
+            "en": "General split into pages"
+          },
+          "howto": {
+            "sv": "Inställningar → Allmänt har nu sidor till vänster: Beteende, Aviseringar, Kvot och agenter, Uppdateringar, Valuta, Experimentellt och Terminal. Alla val finns kvar.",
+            "en": "Settings → General now has pages on the left: Behaviour, Notifications, Quota and agents, Updates, Currency, Experimental and Terminal. Every option is kept."
+          },
+          "docs": "DETAILS.md#settings",
+          "image": {
+            "sv": "releases/0.124.0/settings-sv.png",
+            "en": "releases/0.124.0/settings-en.png"
+          }
+        },
+        {
+          "issue": 730,
+          "title": {
+            "sv": "Zoom under Utseende",
+            "en": "Zoom under Appearance"
+          },
+          "howto": {
+            "sv": "Fönsterzoomen finns nu under Inställningar → Utseende. Procenten visas när du zoomar med tangenter, Ctrl och mushjulet eller nypning.",
+            "en": "Window zoom now lives in Settings → Appearance. The percentage shows when you zoom with keys, Ctrl and the mouse wheel or a pinch."
+          },
+          "docs": "DETAILS.md#window-zoom",
+          "image": {
+            "sv": "verification/730/appearance-sv.png",
+            "en": "verification/730/grid-en.png"
+          }
+        },
+        {
+          "issue": 722,
+          "title": {
+            "sv": "Provlyssna kan stoppas",
+            "en": "Preview voice can be stopped"
+          },
+          "howto": {
+            "sv": "Klicka på Provlyssna under AI-assistans. Medan rösten startar heter knappen Stoppa och en rad säger att det kan ta några sekunder. Fel visas direkt under knappen med rösten namngiven.",
+            "en": "Click Preview voice under AI assistance. While the voice starts the button reads Stop and a line says it can take a few seconds. Errors show right below the button, naming the voice."
+          },
+          "docs": "DETAILS.md#read-messages-aloud-experimental",
+          "topic": "ai-assistance",
+          "image": {
+            "sv": "releases/0.124.0/preview-sv.png",
+            "en": "releases/0.124.0/preview-en.png"
+          }
+        },
+        {
+          "issue": 733,
+          "title": {
+            "sv": "Inspelade aviseringsljud",
+            "en": "Recorded notification sounds"
+          },
+          "howto": {
+            "sv": "Ljudeffekterna under Inställningar → Allmänt → Aviseringar är nu fem korta inspelade signaler i stället för syntetiska toner.",
+            "en": "The sound effects under Settings → General → Notifications are now five short recorded cues instead of synthesized tones."
+          },
+          "docs": "DETAILS.md#settings"
+        }
+      ],
+      "changes": [
+        "Split Settings → General into pages by purpose (#731)",
+        "Mute read-aloud from the AI star's details in the status strip (#732)",
+        "Keep the quota chart's screenshot flags in DETAILS.md only (#725)",
+        "Add --fake-quota-tab for filtered quota chart screenshots (#725)",
+        "Test quota trend aggregation and document the Statistics chart (#725)",
+        "Show quota usage over time with filters in the Statistics pane (#725)",
+        "Replace synthesized notification tones with five cues from CC0 recordings (#733)",
+        "Keep only the explicit screenshot zoom badge frozen and time real input independently (#730)",
+        "Move window zoom to Appearance and show the percentage for keys, Ctrl+wheel and pinch (#730)",
+        "Keep fresh Orchestra issue counts visible per project in terminal panes and AI summary details (#729)",
+        "Ask AI monitoring for one short announcer-style sentence (#726)",
+        "Mark the compact terminal summary with a gently twinkling star (#728)",
+        "Show only models used today in the Statistics pane's token list (#724)",
+        "Show distinct icons for Terminal, Empty pane and Statistics in the open pane picker (#723)",
+        "Document the --fake-speech-preview screenshot flag (#722)",
+        "Document the Stop button and errors of Preview voice (#722)",
+        "Let Provlyssna stop a starting built-in voice and show its errors below the button (#722)",
+        "Name the embedded voice while it downloads instead of KB-Whisper (#721)",
+        "Keep the latest AI summary in the central terminal status line between updates (#727)"
+      ]
+    },
+    {
       "version": "0.123.0",
       "date": "2026-12-21",
       "previous": "0.122.0",
