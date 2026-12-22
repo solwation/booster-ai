@@ -626,7 +626,7 @@
             <StackPanel Spacing="10">
               <TextBlock Classes="sectionhead" Text="{local:T settings.section.appearanceLanguage}" />
 
-              <Grid ColumnDefinitions="140,170,*" RowDefinitions="Auto,Auto,Auto" Margin="0,4,0,0">
+              <Grid ColumnDefinitions="140,170,*" RowDefinitions="Auto,Auto,Auto,Auto" Margin="0,4,0,0">
                 <TextBlock Grid.Row="0" Grid.Column="0" Classes="label" Text="{local:T theme.title}" VerticalAlignment="Center" Margin="0,0,14,0" />
                 <ComboBox Grid.Row="0" Grid.Column="1" ItemsSource="{Binding AppearanceChoices}" SelectedItem="{Binding SelectedAppearance}" Width="170"
                           AutomationProperties.Name="{local:T theme.name}">
@@ -662,6 +662,25 @@
                 </ComboBox>
                 <TextBlock Grid.Row="2" Grid.Column="2" Classes="muted" Text="{local:T zoom.hint}" VerticalAlignment="Center"
                            TextWrapping="Wrap" Margin="14,12,0,0" />
+
+                <TextBlock Grid.Row="3" Classes="label" Text="{local:T windowZoom.name}" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,12,14,0" />
+                <StackPanel x:Name="ZoomControl" Grid.Row="3" Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,12,0,0"
+                            AutomationProperties.Name="{local:T windowZoom.name}">
+                  <Button Classes="icon" Width="28" Height="28" Click="OnZoomOut" IsEnabled="{Binding CanZoomOut}"
+                          ToolTip.Tip="{local:T windowZoom.out.tip}" ToolTip.ShowOnDisabled="True" AutomationProperties.Name="{local:T windowZoom.out}">
+                    <Path Data="{StaticResource MinusIcon}" />
+                  </Button>
+                  <Button Classes="link zoom-level" MinWidth="60" Padding="2,4" HorizontalContentAlignment="Center" Click="OnZoomReset"
+                          ToolTip.Tip="{Binding MainZoomResetTip}" AutomationProperties.Name="{Binding MainZoomResetName}">
+                    <TextBlock Classes="label" Text="{Binding MainZoomText}" />
+                  </Button>
+                  <Button Classes="icon" Width="28" Height="28" Click="OnZoomIn" IsEnabled="{Binding CanZoomIn}"
+                          ToolTip.Tip="{local:T windowZoom.in.tip}" ToolTip.ShowOnDisabled="True" AutomationProperties.Name="{local:T windowZoom.in}">
+                    <Path Data="{StaticResource PlusIcon}" />
+                  </Button>
+                </StackPanel>
+                <TextBlock Grid.Row="3" Grid.Column="2" Classes="hint" Text="{local:T windowZoom.hint}" VerticalAlignment="Center"
+                           TextWrapping="Wrap" Margin="14,12,0,0" />
               </Grid>
               <CheckBox IsChecked="{Binding ShowTabLogo}" Content="{local:T settings.tabLogo}"
                         ToolTip.Tip="{local:T settings.tabLogo.tip}" />
@@ -680,7 +699,7 @@
             <StackPanel Spacing="10">
               <TextBlock Classes="sectionhead" Text="{local:T colors.title}" />
               <TextBlock Classes="muted" Text="{local:T colors.hint}" Margin="0,0,0,4" />
-              <ListBox ItemsSource="{Binding Themes}" SelectedItem="{Binding SelectedTheme}" Classes="themes"
+              <ListBox ItemsSource="{Binding Themes}" SelectedItem="{Binding SelectedTheme}" Classes="themes" AutoScrollToSelectedItem="False"
                        Background="Transparent" AutomationProperties.Name="{local:T colors.name}">
                 <ListBox.ItemsPanel>
                   <ItemsPanelTemplate>

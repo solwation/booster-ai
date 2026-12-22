@@ -10,7 +10,7 @@ using Avalonia.VisualTree;
 namespace BoosterAI;
 
 /// <summary>
-/// The embedded terminal view (#367, #399) inside the main window: the view's own title row (Back, zoom, Layout, ?,
+/// The embedded terminal view (#367, #399) inside the main window: the view's own title row (Back, Layout, ?,
 /// fullscreen) over a grid of <see cref="TerminalPaneView"/>s, one for the 1-pane view (#438) or one per pane of a multi-pane layout,
 /// driven by one shared timer (33 ms normal, 10 ms while any pane is typing, #385, for that pane only, #687).
 /// Raises <see cref="BackRequested"/> for Back and Ctrl+Shift+W (Esc goes to the agent), <see cref="SwitchRequested"/> /
@@ -92,7 +92,6 @@ public partial class TerminalView : UserControl
     internal (Canvas Layer, ShimmerText Line, Func<ShortcutHint?, Control> Near) Hint => (HintLayer, HintLine, hint => hint?.Id switch
     {
         "terminal-close" => BackButton,
-        "zoom" => TerminalZoomControl,
         "terminal-help" => ShortcutsButton,
         "fullscreen" or "fullscreen-exit" when FullScreenButton.IsVisible => FullScreenButton,
         _ => LayoutButton,
@@ -803,33 +802,7 @@ public partial class TerminalView : UserControl
     /// <summary>Shows the focused pane's agent and model menu (#394) as a click on its button does.</summary>
     internal void OpenAgentMenu() => FocusedPaneView?.OpenAgentMenu();
 
-    internal void BindZoom(MainViewModel vm)
-    {
-        TerminalZoomControl.DataContext = vm;
-        TerminalZoomControl.IsVisible = true;
-        // #678: AI monitoring's summary button; its compiled bindings (also IsVisible, trim-safe, #470) are in the XAML.
-        MonitorButton.DataContext = vm;
-    }
-
     internal ToggleButton SummaryButton => MonitorButton;
-
-    private void OnZoomOut(object? sender, RoutedEventArgs e)
-    {
-        (TerminalZoomControl.DataContext as MainViewModel)?.ZoomOut();
-        Dispatcher.UIThread.Post(FocusTerminal);
-    }
-
-    private void OnZoomReset(object? sender, RoutedEventArgs e)
-    {
-        (TerminalZoomControl.DataContext as MainViewModel)?.ResetZoom();
-        Dispatcher.UIThread.Post(FocusTerminal);
-    }
-
-    private void OnZoomIn(object? sender, RoutedEventArgs e)
-    {
-        (TerminalZoomControl.DataContext as MainViewModel)?.ZoomIn();
-        Dispatcher.UIThread.Post(FocusTerminal);
-    }
 
     /// <summary>
     /// The keyboard goes to the active terminal when the view opens, switches tab or moves focus between panes.

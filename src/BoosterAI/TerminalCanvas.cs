@@ -691,6 +691,13 @@ public sealed class TerminalCanvas : Control
     protected override void OnPointerCaptureLost(PointerCaptureLostEventArgs e)
     {
         base.OnPointerCaptureLost(e);
+        // A second finger can transfer the gesture to the window for a pinch (#730).
+        if (e.Pointer.Type == PointerType.Touch && _selecting)
+        {
+            _selecting = false;
+            _anchor = _extent = null;
+            InvalidateVisual();
+        }
         // A reported press whose release never comes here (the window lost the pointer): release it at the last cell, so the CLI
         // does not keep a button held and the next click is reported again.
         if (_reportButton is not { } button) return;

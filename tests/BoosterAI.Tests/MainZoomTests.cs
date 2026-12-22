@@ -239,8 +239,18 @@ public sealed class MainZoomWindowTests : IDisposable
     private static ScrollViewer Outer(MainWindow window) =>
         window.GetVisualDescendants().OfType<ScrollViewer>().First(s => s.Name == "ZoomScroll");
 
-    private static Button[] ZoomButtons(MainWindow window) =>
-        window.GetVisualDescendants().OfType<StackPanel>().Single(p => p.Name == "ZoomControl").Children.OfType<Button>().ToArray();
+    private static T InAppearance<T>(int zoom, Func<SettingsWindow, MainViewModel, T> work) => UiSession.Run(() =>
+    {
+        Loc.Use("sv");
+        var vm = new MainViewModel(new AppConfig { MainZoomPercent = zoom });
+        var settings = new SettingsWindow(vm) { SelectedTabIndex = 3 };
+        settings.Show();
+        try { Settle(settings); return work(settings, vm); }
+        finally { settings.Close(); }
+    });
+
+    private static Button[] ZoomButtons(SettingsWindow window) =>
+        window.FindControl<StackPanel>("ZoomControl")!.Children.OfType<Button>().ToArray();
 
     [Fact]
     public void TheSavedZoomScalesTheWholeWindowContent() =>
@@ -273,7 +283,7 @@ public sealed class MainZoomWindowTests : IDisposable
     [Fact]
     public void TheControlIsNamedTippedReachableByKeyboardAndItsPercentageResets()
     {
-        var (names, tips, focusable, text, afterPlus, afterReset, afterMinus) = Run(100, (window, vm) =>
+        var (names, tips, focusable, text, afterPlus, afterReset, afterMinus) = InAppearance(100, (window, vm) =>
         {
             var buttons = ZoomButtons(window);
             var names = buttons.Select(b => AutomationProperties.GetName(b) ?? "").ToArray();
@@ -301,17 +311,26 @@ public sealed class MainZoomWindowTests : IDisposable
     }
 
     [Fact]
-    public void TheControlSitsBottomLeftInTheWindow()
-    {
-        var (left, bottomGap) = Run(100, (window, _) =>
+    public void TheMainPageHasNoFixedZoomControlAndTheIndicatorFollowsTheViewport() =>
+        Run(175, (window, _) =>
         {
-            var minus = ZoomButtons(window)[0];
-            var corner = minus.TranslatePoint(new Point(0, minus.Bounds.Height), window) ?? default;
-            return (corner.X, window.ClientSize.Height - corner.Y);
+            Assert.Null(window.FindControl<StackPanel>("ZoomControl"));
+            var badge = window.GetVisualDescendants().OfType<Border>().Single(x => x.Name == "ZoomBadge");
+            Assert.False(badge.IsVisible);
+            window.KeyPress(Key.Add, RawInputModifiers.Control, PhysicalKey.NumPadAdd, null);
+            Settle(window);
+            var outer = Outer(window);
+            outer.Offset = new Vector(50, 50);
+            Settle(window);
+            Assert.True(outer.Offset.Y > 0);
+            Assert.True(badge.IsEffectivelyVisible);
+            Assert.False(badge.IsHitTestVisible);
+            Assert.Equal("200 %", Assert.IsType<TextBlock>(badge.Child).Text);
+            var centre = badge.TranslatePoint(new Point(badge.Bounds.Width / 2, badge.Bounds.Height / 2), outer)!.Value;
+            Assert.InRange(Math.Abs(centre.X - outer.Bounds.Width / 2), 0, 1);
+            Assert.InRange(Math.Abs(centre.Y - outer.Bounds.Height / 2), 0, 1);
+            return true;
         });
-        Assert.InRange(left, 0, 40);
-        Assert.InRange(bottomGap, 0, 40);
-    }
 
     [Fact]
     public void AtAHighZoomTheContentScrollsInsteadOfBeingClipped()
@@ -333,23 +352,17 @@ public sealed class MainZoomWindowTests : IDisposable
     }
 
     [Fact]
-    public void KeyboardFocusOnTheZoomControlScrollsItIntoViewAtAHighZoom()
-    {
-        var (before, after, visible) = Run(200, (window, _) =>
+    public void SettingsCanZoomOutByKeyboardAtTheUpperLimit() =>
+        InAppearance(200, (window, _) =>
         {
-            var outer = Outer(window);
-            var before = outer.Offset;
-            // At 200 % the + is inactive (the limit); the − takes focus.
-            var minus = ZoomButtons(window)[0];
-            minus.Focus(NavigationMethod.Tab);
+            var buttons = ZoomButtons(window);
+            Assert.False(buttons[2].IsEnabled);
+            Assert.True(buttons[0].Focus(NavigationMethod.Tab));
             Settle(window);
-            var corner = minus.TranslatePoint(new Point(minus.Bounds.Width, minus.Bounds.Height), window) ?? default;
-            return (before, outer.Offset, corner.Y <= window.ClientSize.Height + 0.5 && corner.Y > 0);
+            var corner = buttons[0].TranslatePoint(new Point(buttons[0].Bounds.Width, buttons[0].Bounds.Height), window)!.Value;
+            Assert.InRange(corner.Y, 0, window.ClientSize.Height + 0.5);
+            return true;
         });
-        Assert.Equal(0, before.Y);
-        Assert.True(after.Y > 0, $"offset {after}");
-        Assert.True(visible);
-    }
 
     [Theory]
     [InlineData(100, 1100, 560)]

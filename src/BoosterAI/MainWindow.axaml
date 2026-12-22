@@ -15,7 +15,7 @@
     inside the same padding, so labels sit exactly over their fields.
   -->
   <!--
-    The window zoom (#298, #304): ZoomableWindow wraps this content, the zoom control included, so it is laid out at the size
+    The window zoom (#298, #304): ZoomableWindow wraps this content so it is laid out at the size
     the window has divided by the zoom (never below the 100 % minimum window size) and then scaled, and scrolls instead of
     being clipped when the scaled content is larger than the window. The list keeps its own ScrollViewer inside.
   -->
@@ -740,7 +740,7 @@
     <Grid Grid.Row="4" ColumnDefinitions="*,Auto,Auto,Auto" Margin="0,16,0,0">
       <!-- The running version sits under the status, bottom left, so a report always says which build it was.
            The status line is for neutral acknowledgements only; errors use the banner at the top (#153). -->
-      <!-- #434: everything here is anchored to the bottom edge, so a status or progress line appearing above the zoom row grows the
+      <!-- #434: everything here is anchored to the bottom edge, so a status or progress line appearing above the footer grows the
            row upwards and never moves the buttons; a moving button lost a click whose press and release straddled the change. -->
       <StackPanel Grid.Column="0" VerticalAlignment="Bottom" Margin="0,0,20,0" Spacing="4">
         <!-- #383: while Start all waits for WSL (or the terminal), a progress line instead of a window that seems frozen. -->
@@ -757,30 +757,12 @@
         </StackPanel>
         <TextBlock Classes="muted" Text="{Binding Status}" TextWrapping="Wrap" IsVisible="{Binding Status, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
         <DockPanel Height="{Binding #LaunchButton.Bounds.Height}">
-          <!-- #298: the window zoom, bottom left: − / the percentage (a click resets to 100 %) / +, also Ctrl −, Ctrl 0 and Ctrl +.
-               #301: the percentage is the level shown, the user's own times the screen's automatic factor; its tip says when that applies.
-               The icon buttons' own padding is pulled out on the left, so the − lines up with the content above. -->
-          <StackPanel x:Name="ZoomControl" DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center" Margin="-7,0,14,0"
-                      AutomationProperties.Name="{local:T windowZoom.name}">
-            <Button Classes="icon" Width="28" Height="28" Click="OnZoomOut" IsEnabled="{Binding CanZoomOut}"
-                    ToolTip.Tip="{local:T windowZoom.out.tip}" ToolTip.ShowOnDisabled="True" AutomationProperties.Name="{local:T windowZoom.out}">
-              <Path Data="{StaticResource MinusIcon}" />
-            </Button>
-            <Button Classes="link zoom-level" MinWidth="40" Padding="2,4" HorizontalContentAlignment="Center" Click="OnZoomReset"
-                    ToolTip.Tip="{Binding MainZoomResetTip}" AutomationProperties.Name="{Binding MainZoomResetName}">
-              <TextBlock Classes="muted caption" Text="{Binding MainZoomText}" />
-            </Button>
-            <Button Classes="icon" Width="28" Height="28" Click="OnZoomIn" IsEnabled="{Binding CanZoomIn}"
-                    ToolTip.Tip="{local:T windowZoom.in.tip}" ToolTip.ShowOnDisabled="True" AutomationProperties.Name="{local:T windowZoom.in}">
-              <Path Data="{StaticResource PlusIcon}" />
-            </Button>
-          </StackPanel>
           <!-- #226: the version opens the same view as the update banner's "Show more" (#252: What's new in BoosterAI, since the previous version or up to the offered one). -->
           <Button Classes="link version" DockPanel.Dock="Left" HorizontalAlignment="Left" VerticalAlignment="Center" Padding="0" Click="OnUpdateMore"
                   ToolTip.Tip="{local:T version.tip}" AutomationProperties.Name="{Binding VersionName}">
             <TextBlock Classes="muted caption" Text="{Binding VersionText}" />
           </Button>
-          <!-- #533, #537: the hint about the zoom, beside its buttons, and the one about the consoles while the tab list leaves no room for it. -->
+          <!-- #533, #537: the hint about zoom and the one about the consoles while the tab list leaves no room for it. -->
           <local:ShimmerText x:Name="FooterHint" Classes="caption muted" Margin="24,0,0,0" HorizontalAlignment="Left" VerticalAlignment="Center"
                              IsVisible="False" IsHitTestVisible="False" TextTrimming="CharacterEllipsis" />
         </DockPanel>
