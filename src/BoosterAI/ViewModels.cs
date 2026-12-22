@@ -138,6 +138,9 @@ public sealed partial class TabViewModel : Observable
                 Raise(nameof(PeekModelText));
                 Raise(nameof(PeekHasModel));
             }
+            if (e.PropertyName is nameof(HasStatus) or nameof(IsBoosted)) Raise(nameof(ShowPerformanceIndicator));
+            if (e.PropertyName is nameof(ShowPerformanceIndicator) or nameof(HasStatusIndicatorText) or nameof(HasStatusDiff))
+                Raise(nameof(ShowStatusPeek));
             if (e.PropertyName is nameof(StatusText)) { Raise(nameof(StatusDisplay)); Raise(nameof(HasStatusText)); Raise(nameof(ShowPeekLoad)); RaiseStatusIndicator(); }
             if (e.PropertyName is nameof(StatusText) or nameof(StatusTip)) { Raise(nameof(PeekDetail)); Raise(nameof(HasPeekDetail)); Raise(nameof(PeekExplanation)); Raise(nameof(HasPeekExplanation)); Raise(nameof(ShowPeekLoad)); }
             if (e.PropertyName is nameof(PeekLoad) or nameof(HasPeekLoad) or nameof(Restarting) or nameof(AwaitingApproval)) Raise(nameof(ShowPeekLoad));
@@ -716,6 +719,9 @@ public sealed partial class TabViewModel : Observable
     }
 
     public bool HasStatus => _state is not null;
+    // Boost takes the dot's place in the row and terminal header. Keep any adjacent status text actionable.
+    public bool ShowPerformanceIndicator => HasStatus && !IsBoosted;
+    public bool ShowStatusPeek => HasStatus && (ShowPerformanceIndicator || HasStatusIndicatorText || HasStatusDiff);
     /// <summary>The polled state as is (null: never opened); <see cref="MainViewModel.TabsChanged"/> compares it between polls (#498).</summary>
     internal TabState? CurrentState => _state;
     internal bool HasOpenTerminal => Track is not null && _state is not null and not (TabState.Closed or TabState.Lost);

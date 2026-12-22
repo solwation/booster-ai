@@ -30,7 +30,7 @@
                    #482: a click, Enter or Space opens the same usage detail page with resource history as the main page's status does. -->
               <local:StatusPeekButton x:Name="StatusDotHost" Classes="status-peek pane-status-dot" x:DataType="local:TabViewModel" DataContext="{Binding Tab}"
                       Margin="-3,0,3,0" VerticalAlignment="Center" Cursor="Hand" Click="OnUsagePeek"
-                      IsVisible="{Binding HasStatus, FallbackValue=False}" AutomationProperties.Name="{Binding StatusActionName, FallbackValue=''}"
+                      IsVisible="{Binding ShowPerformanceIndicator, FallbackValue=False}" AutomationProperties.Name="{Binding StatusActionName, FallbackValue=''}"
                       AutomationProperties.HelpText="{local:T resource.history.status.help}"
                       ToolTip.ToolTipOpening="OnStatusTipOpening">
                 <ToolTip.Tip>
@@ -38,8 +38,8 @@
                 </ToolTip.Tip>
                 <local:StatusDotView x:Name="StatusDot" />
               </local:StatusPeekButton>
-              <!-- #739: one boost marker, separate from the status and its resource arcs. -->
-              <Button x:Name="StopBoostButton" Classes="icon" Click="OnStopBoost" Width="26" Height="26" Padding="3" Margin="0,0,3,0"
+              <!-- #741: use the same header space for the boost logo and the normal status dot. -->
+              <Button x:Name="StopBoostButton" Classes="icon" Click="OnStopBoost" Width="22" Height="24" Padding="0" Margin="-3,0,3,0"
                       IsVisible="{Binding Tab.IsBoosted, FallbackValue=False}" ToolTip.Tip="{local:T boost.stop.tip}"
                       AutomationProperties.Name="{Binding Tab.BoostStopName, FallbackValue=''}">
                 <local:BoostIcon Classes="boost-icon" Classes.pulse="{Binding Tab.BoostAnimates, FallbackValue=False}"

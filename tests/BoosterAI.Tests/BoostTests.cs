@@ -548,7 +548,7 @@ public sealed class BoostTests : IDisposable
     [Theory]
     [InlineData(TerminalLayout.SingleId, true)]
     [InlineData(TerminalLayout.Grid2x2Id, false)]
-    public void OneBoostLogoFollowsTheTabAndLeavesItsStatusArcVisible(string layout, bool motion) => UiSession.Run(() =>
+    public void BoostReplacesOnlyItsOwnPerformanceIndicatorUntilStopped(string layout, bool motion) => UiSession.Run(() =>
     {
         var (vm, _) = Session();
         vm.TerminalLayout = layout;
@@ -567,6 +567,25 @@ public sealed class BoostTests : IDisposable
         {
             void Layout() { Dispatcher.UIThread.RunJobs(); window.UpdateLayout(); }
             IEnumerable<BoostIcon> Logos() => window.GetVisualDescendants().OfType<BoostIcon>().Where(i => i.IsEffectivelyVisible);
+            IEnumerable<StatusDotView> Dots() => window.GetVisualDescendants().OfType<StatusDotView>().Where(d => d.IsEffectivelyVisible);
+            void CheckNormal(string brush)
+            {
+                Layout();
+                Assert.Empty(Logos());
+                var dot = Assert.Single(Dots(), d => d.DataContext == tab);
+                var arc = Assert.Single(dot.GetVisualDescendants().OfType<Avalonia.Controls.Shapes.Path>(),
+                    p => p.IsEffectivelyVisible && p.Classes.Contains("status-spin"));
+                Assert.Equal(ThemeBrushes.Get(brush), arc.Stroke);
+            }
+            void Stop(Button button, string brush)
+            {
+                var point = button.TranslatePoint(new Point(button.Bounds.Width / 2, button.Bounds.Height / 2), window)!.Value;
+                window.MouseMove(point);
+                window.MouseDown(point, MouseButton.Left);
+                window.MouseUp(point, MouseButton.Left);
+                Assert.False(tab.IsBoosted);
+                CheckNormal(brush);
+            }
             Button CheckLogo()
             {
                 Layout();
@@ -576,29 +595,29 @@ public sealed class BoostTests : IDisposable
                 var button = icon.FindAncestorOfType<Button>()!;
                 Assert.Equal(tab.BoostStopName, Avalonia.Automation.AutomationProperties.GetName(button));
                 Assert.Equal(Loc.Get("boost.stop.tip"), ToolTip.GetTip(button));
-                var dot = Assert.Single(window.GetVisualDescendants().OfType<StatusDotView>(),
-                    d => d.IsEffectivelyVisible && d.DataContext == tab);
-                var arc = Assert.Single(dot.GetVisualDescendants().OfType<Avalonia.Controls.Shapes.Path>(),
-                    p => p.IsEffectivelyVisible && p.Classes.Contains("status-spin"));
-                Assert.Equal(ThemeBrushes.Get("ResourceCpuBrush"), arc.Stroke);
+                Assert.DoesNotContain(Dots(), d => d.DataContext == tab);
+                Assert.True(tab.StatusSpinner); // Measurements still describe a working tab.
                 Assert.Contains(Loc.Get("boost.status"), tab.StatusTip);
                 return button;
             }
-            Layout();
-            Assert.Empty(Logos());
+            CheckNormal("ResourceCpuBrush");
             tab.IsBoosted = true;
+            var listStop = CheckLogo();
+            Assert.Contains(listStop.GetVisualAncestors().OfType<Grid>(), g => g.Classes.Contains("status-cell"));
+            Assert.Contains(Dots(), d => d.DataContext == vm.Tabs[1]);
+            // The latest measurement should be visible immediately after the logo is clicked.
+            tab.SetCpuLevel(CpuLevel.Low, 0.1, gpuShare: 0.7, gpuHigh: true);
             CheckLogo();
+            Stop(listStop, "ResourceGpuBrush");
+
+            tab.IsBoosted = true;
             window.OpenTerminalView(tab);
             var stop = CheckLogo();
-            var pane = stop.FindAncestorOfType<TerminalPaneView>()!;
-            Assert.Same(tab, pane.Model!.Tab);
-            var point = stop.TranslatePoint(new Point(stop.Bounds.Width / 2, stop.Bounds.Height / 2), window)!.Value;
-            window.MouseMove(point);
-            window.MouseDown(point, MouseButton.Left);
-            window.MouseUp(point, MouseButton.Left);
-            Layout();
-            Assert.False(tab.IsBoosted);
-            Assert.Empty(Logos());
+            Assert.Same(tab, stop.FindAncestorOfType<TerminalPaneView>()!.Model!.Tab);
+            if (layout == TerminalLayout.Grid2x2Id) Assert.Contains(Dots(), d => d.DataContext != tab);
+            tab.SetCpuLevel(CpuLevel.High, 3.1);
+            CheckLogo();
+            Stop(stop, "ResourceCpuBrush");
         }
         finally { window.Close(); TabViewModel.SpinAnimatesOverride = previous; }
     });

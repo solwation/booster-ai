@@ -319,7 +319,7 @@ public sealed partial class TabViewModel
     /// <summary>The boost started by itself and has not been announced yet (#530).</summary>
     internal bool AnnounceBoost { get; set; }
 
-    /// <summary>The tab's processes run ahead of the others' (#525); shown by the BoosterAI icon beside the tab name.</summary>
+    /// <summary>The tab's processes run ahead of the others' (#525); shown by the BoosterAI icon in place of the performance indicator.</summary>
     public bool IsBoosted
     {
         get => _isBoosted;
