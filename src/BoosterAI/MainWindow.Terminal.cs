@@ -109,6 +109,7 @@ public partial class MainWindow
         TerminalPage.SwitchRequested += tab => SwitchPaneTab(0, tab);
         TerminalPage.PaneSwitchRequested += (index, tab) => SwitchPaneTab(index, tab);
         TerminalPage.StatisticsRequested += index => ShowPaneStatistics(index);
+        TerminalPage.IssueflowRequested += index => ShowPaneIssueflow(index);
         TerminalPage.ShellRequested += (index, shell, restart) => ShowPaneShell(index, shell, restart);
         TerminalPage.PaneClearRequested += index => ClearPaneTab(index);
         TerminalPage.PaneMoveRequested += (from, to) => SwapPanes(from, to);
@@ -252,6 +253,28 @@ public partial class MainWindow
         return _vm.Tabs.Where(t => !set.Contains(t)).ToList();
     }
 
+    /// <summary>Withdraw all live Issueflow views, including hidden ones, as soon as access is removed.</summary>
+    internal void SetIssueflowEnabled(bool enabled)
+    {
+        if (TerminalPage.IssueflowEnabled == enabled) return;
+        TerminalPage.IssueflowEnabled = enabled;
+        if (!_terminalOpen) return;
+
+        if (!enabled && _panes.Any(m => m?.IsIssueflow == true))
+        {
+            for (var i = 0; i < _panes.Count; i++)
+            {
+                if (_panes[i] is not { IsIssueflow: true } issueflow) continue;
+                issueflow.Dispose();
+                _panes[i] = null;
+            }
+            // Keep the focus and maximized slot, even in a layout that shrank to one pane.
+            var active = TerminalTabs();
+            TerminalPage.ShowLayout(_effectiveLayout, _vm.TerminalLayout, _panes, _focusedPane, active, InactiveTerminalTabs(active));
+        }
+        else RefreshTerminalTabPickers();
+    }
+
     private void RefreshTerminalTabPickers()
     {
         if (!_terminalOpen) return;
@@ -269,7 +292,7 @@ public partial class MainWindow
 
     private void SyncPaneOwnsSize(TerminalViewModel model)
     {
-        if (!_terminalOpen || model.IsShell) return;
+        if (!_terminalOpen || model.IsShell || model.IsUtility) return;
         var owns = OwnsTerminalSize(model.Tab);
         if (model.OwnsSize == owns) return;
         model.OwnsSize = owns;
@@ -489,7 +512,7 @@ public partial class MainWindow
 
         // #709: every layout change plans all panes: the focused pane, running tabs in their places, then hidden running tabs
         // (the most recently hidden first) in empty panes and panes of stopped tabs, then stopped tabs, then empty panes.
-        var pinned = new HashSet<int>(Enumerable.Range(0, _panes.Count).Where(i => _panes[i] is { IsShell: true } or { IsStatistics: true }));
+        var pinned = new HashSet<int>(Enumerable.Range(0, _panes.Count).Where(i => _panes[i] is { IsShell: true } or { IsUtility: true }));
         var current = _panes.Select(m => m is { IsShell: false } ? m.Tab : null).ToList();
         var hiddenOrder = _hiddenPaneTabs.Where(_vm.Tabs.Contains).Concat(_vm.Tabs).ToList();
         var plan = TerminalLayout.PlanLayoutChange(target.PaneCount, current, pinned, _focusedPane, _vm.TerminalPaneTabs, _vm.Tabs,
@@ -625,7 +648,7 @@ public partial class MainWindow
     }
 
     /// <summary>
-    /// #543, #547: the focused pane shows the next or previous running tab not shown in another pane, the terminal or the empty pane
+    /// #543, #547: the focused pane shows the next or previous running tab not shown in another pane, the terminal or a special pane
     /// (with several panes), in the picker's order. Other panes stay untouched; inactive tabs are passed over and never started.
     /// </summary>
     internal void StepPane(int step)
@@ -633,10 +656,12 @@ public partial class MainWindow
         if (!_terminalOpen || step == 0 || _panes.Count == 0) return;
         var index = _effectiveLayout.IsMulti ? Math.Clamp(_focusedPane, 0, _panes.Count - 1) : 0;
         var shownElsewhere = _panes.Where((_, i) => i != index).Select(m => m?.Tab).OfType<TabViewModel>().ToHashSet();
-        var choices = PaneTabChoice.BuildChoices(TerminalTabs().Where(tab => !shownElsewhere.Contains(tab)).ToList(), [], includeEmpty: _effectiveLayout.IsMulti);
-        if (PaneTabChoice.Step(choices, _panes[index]?.Tab, _panes[index]?.IsShell == true, step, _panes[index]?.IsStatistics == true) is not { } choice) return;
+        var choices = PaneTabChoice.BuildChoices(TerminalTabs().Where(tab => !shownElsewhere.Contains(tab)).ToList(), [],
+            includeEmpty: _effectiveLayout.IsMulti, issueflowEnabled: TerminalPage.IssueflowEnabled);
+        if (PaneTabChoice.Step(choices, _panes[index], step) is not { } choice) return;
         if (choice.Tab is { } tab) SwitchPaneTab(index, tab, keepShell: true);
         else if (choice.IsStatistics) ShowPaneStatistics(index, keepShell: true);
+        else if (choice.IsIssueflow) ShowPaneIssueflow(index, keepShell: true);
         else if (choice.IsEmpty) ClearPaneTab(index, keepShell: true);
         else ShowPaneShell(index, PaneShellSession.Choices[0]);
     }
@@ -664,17 +689,26 @@ public partial class MainWindow
 
     /// <summary>Replaces the pane with statistics without closing its tab.</summary>
     internal void ShowPaneStatistics(int index, bool keepShell = false, bool sample = false) =>
-        SetUtilityPane(index, statistics: true, keepShell, sample);
+        SetUtilityPane(index, PaneTabChoice.Kind.Statistics, keepShell, sample);
+
+    internal void ShowPaneIssueflow(int index, bool keepShell = false, bool sample = false) =>
+        SetUtilityPane(index, PaneTabChoice.Kind.Issueflow, keepShell, sample);
 
     internal void ClearPaneTab(int paneIndex, bool keepShell = false) =>
-        SetUtilityPane(paneIndex, statistics: false, keepShell);
+        SetUtilityPane(paneIndex, PaneTabChoice.Kind.Empty, keepShell);
 
-    private void SetUtilityPane(int paneIndex, bool statistics, bool keepShell, bool sample = false)
+    private void SetUtilityPane(int paneIndex, PaneTabChoice.Kind kind, bool keepShell, bool sample = false)
     {
         if (!_terminalOpen || !_effectiveLayout.IsMulti || paneIndex < 0 || paneIndex >= _panes.Count) return;
-        if (statistics ? _panes[paneIndex]?.IsStatistics == true : _panes[paneIndex] is null) return;
+        if (kind == PaneTabChoice.KindOf(_panes[paneIndex])) return;
+        if (kind == PaneTabChoice.Kind.Issueflow && !TerminalPage.IssueflowEnabled) return;
         LeavePane(paneIndex, keepShell);
-        _panes[paneIndex] = statistics ? TerminalViewModel.ForStatistics(_vm, sample) : null;
+        _panes[paneIndex] = kind switch
+        {
+            PaneTabChoice.Kind.Statistics => TerminalViewModel.ForStatistics(_vm, sample),
+            PaneTabChoice.Kind.Issueflow => TerminalViewModel.ForIssueflow(),
+            _ => null,
+        };
         _focusedPane = paneIndex;
         var active = TerminalTabs();
         var inactive = InactiveTerminalTabs(active);

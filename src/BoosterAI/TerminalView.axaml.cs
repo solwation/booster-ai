@@ -105,6 +105,8 @@ public partial class TerminalView : UserControl
     /// <summary>#543: the focused pane shows the next (1) or previous (-1) of the running tabs, the terminal and the empty pane.</summary>
     internal event Action<int>? PaneStepRequested;
     internal event Action<int>? StatisticsRequested;
+    internal event Action<int>? IssueflowRequested;
+    internal bool IssueflowEnabled { get; set; }
     internal event Action<int, PaneShell, bool>? ShellRequested;
     internal event Action<int, TabViewModel>? PaneStartInactiveRequested;
     internal event Action? PaneTabsRefreshRequested;
@@ -192,6 +194,7 @@ public partial class TerminalView : UserControl
             var m = i < models.Count ? models[i] : null;
             TrackInput(m);
             _paneViews[i].IsSingle = single;
+            _paneViews[i].IssueflowEnabled = IssueflowEnabled;
             _paneViews[i].CanMove = !single;
             _paneViews[i].Show(m, tabs, single ? null : inactiveTabs);
             _paneViews[i].IsPaneFocused = i == _focusedPaneIndex;
@@ -207,7 +210,11 @@ public partial class TerminalView : UserControl
     /// <summary>Updates the switcher lists across the view without disrupting active panes.</summary>
     internal void UpdateTabs(IReadOnlyList<TabViewModel> tabs, IReadOnlyList<TabViewModel>? inactiveTabs = null)
     {
-        foreach (var pane in _paneViews) pane.UpdateTabs(tabs, inactiveTabs);
+        foreach (var pane in _paneViews)
+        {
+            pane.IssueflowEnabled = IssueflowEnabled;
+            pane.UpdateTabs(tabs, inactiveTabs);
+        }
     }
 
     /// <summary>Updates one pane's model in place (e.g. after a tab switch or swap) and keeps the shared timer's input hooks in sync.</summary>
@@ -315,6 +322,7 @@ public partial class TerminalView : UserControl
                 else SwitchRequested?.Invoke(tab);
             };
             pane.StatisticsRequested += index => StatisticsRequested?.Invoke(index);
+            pane.IssueflowRequested += index => IssueflowRequested?.Invoke(index);
             pane.ShellRequested += (index, shell, restart) => ShellRequested?.Invoke(index, shell, restart);
             pane.ClearRequested += p => PaneClearRequested?.Invoke(p.PaneIndex);
             pane.StartInactiveRequested += (p, tab) => PaneStartInactiveRequested?.Invoke(p.PaneIndex, tab);
@@ -523,7 +531,7 @@ public partial class TerminalView : UserControl
         for (var i = 0; i < count; i++)
         {
             var pane = _paneViews[(_firstPane + i) % count];
-            if (pane.Model?.IsStatistics != true && (others || pane.Model?.Typing == true)) _polled.Add(pane);
+            if (pane.Model?.IsUtility != true && (others || pane.Model?.Typing == true)) _polled.Add(pane);
         }
         for (var i = 0; i < _polled.Count; i++)
         {

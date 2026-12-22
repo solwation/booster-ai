@@ -78,9 +78,15 @@
                   <Panel>
                     <Border Height="1" Background="{DynamicResource BorderBrush}" Margin="0,2" IsVisible="{Binding IsDivider}" />
                     <Grid ColumnDefinitions="16,*" ColumnSpacing="7" IsVisible="{Binding IsSpecial}">
-                      <Path Classes="pane-choice" Classes.shell="{Binding IsShell}" Classes.empty="{Binding IsEmpty}" Classes.statistics="{Binding IsStatistics}"
+                      <Path IsVisible="{Binding !IsIssueflow}" Classes="pane-choice" Classes.shell="{Binding IsShell}" Classes.empty="{Binding IsEmpty}" Classes.statistics="{Binding IsStatistics}"
                             Width="16" Height="16" VerticalAlignment="Center" Stroke="{DynamicResource MutedBrush}"
                             StrokeThickness="1.5" StrokeLineCap="Round" StrokeJoin="Round" IsHitTestVisible="False" />
+                      <!-- Issueflow favicon, solwation/github-dashboard/public/favicon.svg (MIT). -->
+                      <Viewbox Width="16" Height="16" IsVisible="{Binding IsIssueflow}" IsHitTestVisible="False">
+                        <Border Classes="issueflow-icon" Width="40" Height="40" CornerRadius="11" Background="#147d69">
+                          <Path Fill="White" Data="M11 11h5v18h-5zm8 0h5v12h-5zm8 0h5v7h-5z" />
+                        </Border>
+                      </Viewbox>
                       <TextBlock Grid.Column="1" Text="{Binding Name}" Classes="muted" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
                     </Grid>
                     <Grid ColumnDefinitions="4,*" IsVisible="{Binding IsTab}" Opacity="{Binding ItemOpacity}">
@@ -256,6 +262,7 @@
               <DataTemplate x:DataType="local:PaneStatistics"><local:PaneStatisticsView /></DataTemplate>
             </ContentControl.ContentTemplate>
           </ContentControl>
+          <Decorator x:Name="IssueflowHost" IsVisible="{Binding IsIssueflow, FallbackValue=False}" />
           <!-- Blend inactive content toward the terminal background in either theme. Never intercept selection or clicks. -->
           <Border x:Name="InactiveShade" Classes="pane-inactive-shade" IsHitTestVisible="False"
                   AutomationProperties.AccessibilityView="Raw" />

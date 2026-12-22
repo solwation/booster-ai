@@ -147,7 +147,13 @@ public sealed class TerminalViewModel : Observable, IDisposable
     internal static TerminalViewModel ForStatistics(MainViewModel owner, bool sample) =>
         new(null, () => null, scrollback: 0) { Statistics = owner.OpenPaneStatistics(sample) };
 
-    public string Title => IsStatistics ? Loc.Get("terminal.pane.statistics") : IsShell ? Loc.Get("terminal.pane.shell") : Tab?.Name.Trim() ?? "";
+    internal const string IssueflowTitle = "Issueflow.";
+    public bool IsIssueflow { get; private init; }
+    internal bool IsUtility => IsStatistics || IsIssueflow;
+    internal static TerminalViewModel ForIssueflow() =>
+        new(null, () => null, scrollback: 0) { IsIssueflow = true };
+
+    public string Title => IsIssueflow ? IssueflowTitle : IsStatistics ? Loc.Get("terminal.pane.statistics") : IsShell ? Loc.Get("terminal.pane.shell") : Tab?.Name.Trim() ?? "";
     public string AgentText => Tab is null ? "" : Loc.Display("llm", Tab.Llm);
 
     /// <summary>The agent's name beside its icon in the header (#392); the same word as the main window's Agent list.</summary>

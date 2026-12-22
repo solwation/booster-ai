@@ -50,6 +50,7 @@ public partial class TerminalPaneView : UserControl
     }
 
     internal int PaneIndex { get; set; }
+    internal bool IssueflowEnabled { get; set; }
 
     /// <summary>
     /// #438: the only pane of the 1-pane view. Its tab picker lists the running tabs only (no *Empty pane* entry or inactive tabs, since a
@@ -97,6 +98,7 @@ public partial class TerminalPaneView : UserControl
     internal event Action<TerminalPaneView, TabViewModel>? SwitchRequested;
     internal event Action<TerminalPaneView>? ClearRequested;
     internal event Action<int>? StatisticsRequested;
+    internal event Action<int>? IssueflowRequested;
     internal event Action<int, PaneShell, bool>? ShellRequested;
     internal event Action<TerminalPaneView, TabViewModel>? StartInactiveRequested;
     internal event Action<TerminalPaneView>? TabsRefreshRequested;
@@ -202,9 +204,11 @@ public partial class TerminalPaneView : UserControl
     {
         _model = model;
         DataContext = model;
-        Canvas.Model = model?.IsStatistics == true ? null : model;
+        Canvas.Model = model?.IsUtility == true ? null : model;
         StatisticsHost.Content = model?.Statistics;
         StatisticsHost.IsVisible = model?.IsStatistics == true;
+        if (model?.IsIssueflow == true) IssueflowHost.Child ??= new IssueflowView();
+        else IssueflowHost.Child = null;
         _sized = default;
         var hasModel = model is not null;
         UpdateTitleColor();
@@ -240,11 +244,10 @@ public partial class TerminalPaneView : UserControl
         _switching = true;
         try
         {
-            var choices = _single ? PaneTabChoice.BuildChoices(tabs, [], includeEmpty: false, keepStatistics: _model?.IsStatistics == true) : PaneTabChoice.BuildChoices(tabs, inactiveTabs ?? []);
+            var choices = PaneTabChoice.BuildChoices(tabs, _single ? [] : inactiveTabs ?? [],
+                includeEmpty: !_single, issueflowEnabled: IssueflowEnabled, retained: _single ? _model : null);
             TabSwitch.ItemsSource = choices;
-            TabSwitch.SelectedItem = _model?.Tab is { } current ? choices.FirstOrDefault(c => c.Tab == current)
-                : _model?.IsShell == true ? choices.First(c => c.IsShell)
-                : _model?.IsStatistics == true ? choices.FirstOrDefault(c => c.IsStatistics) : null;
+            TabSwitch.SelectedItem = _model is null ? null : choices.FirstOrDefault(c => c.Matches(_model));
         }
         finally { _switching = false; }
     }
@@ -252,7 +255,7 @@ public partial class TerminalPaneView : UserControl
     /// <summary>Driven by <see cref="TerminalView"/>'s single shared timer.</summary>
     internal void Tick(PlayBudget? budget = null)
     {
-        if (_model is not { IsStatistics: false } model) return;
+        if (_model is not { IsUtility: false } model) return;
         if (model.OwnsSize && Canvas.Bounds.Size is { Width: > 0, Height: > 0 } size && size != _sized)
         {
             _sized = size;
@@ -292,6 +295,7 @@ public partial class TerminalPaneView : UserControl
 
     private bool IsInteractiveSubtree(Visual v) =>
         ReferenceEquals(v, Canvas) || Canvas.IsVisualAncestorOf(v)
+        || ReferenceEquals(v, IssueflowHost) || IssueflowHost.IsVisualAncestorOf(v)
         || ReferenceEquals(v, StatisticsHost) || StatisticsHost.IsVisualAncestorOf(v)
         || ReferenceEquals(v, PaneGrip) || PaneGrip.IsVisualAncestorOf(v)
         || ReferenceEquals(v, TabSwitch) || TabSwitch.IsVisualAncestorOf(v)
@@ -316,6 +320,11 @@ public partial class TerminalPaneView : UserControl
         if (choice.IsStatistics)
         {
             if (_model?.IsStatistics != true) StatisticsRequested?.Invoke(PaneIndex);
+            return;
+        }
+        if (choice.IsIssueflow)
+        {
+            if (_model?.IsIssueflow != true) IssueflowRequested?.Invoke(PaneIndex);
             return;
         }
         if (choice.IsShell)
@@ -471,12 +480,12 @@ public partial class TerminalPaneView : UserControl
 }
 
 /// <summary>
-/// One entry in a multi-pane terminal's tab picker (#416): an active tab, a terminal, empty pane, statistics,
+/// One entry in a multi-pane terminal's tab picker (#416): an active tab, a terminal, empty pane, statistics, Issueflow,
 /// a non-selectable visual divider, or an inactive tab that ticks and starts when picked.
 /// </summary>
 public sealed class PaneTabChoice
 {
-    public enum Kind { Active, Shell, Empty, Statistics, Divider, Inactive }
+    public enum Kind { Active, Shell, Empty, Statistics, Issueflow, Divider, Inactive }
 
     public Kind ItemKind { get; init; }
     public TabViewModel? Tab { get; init; }
@@ -486,7 +495,8 @@ public sealed class PaneTabChoice
     public bool IsActive => ItemKind == Kind.Active;
     public bool IsShell => ItemKind == Kind.Shell;
     public bool IsStatistics => ItemKind == Kind.Statistics;
-    public bool IsSpecial => IsShell || IsEmpty || IsStatistics;
+    public bool IsIssueflow => ItemKind == Kind.Issueflow;
+    public bool IsSpecial => IsShell || IsEmpty || IsStatistics || IsIssueflow;
     public bool IsEmpty => ItemKind == Kind.Empty;
     public bool IsDivider => ItemKind == Kind.Divider;
     public bool IsInactive => ItemKind == Kind.Inactive;
@@ -494,30 +504,44 @@ public sealed class PaneTabChoice
     public double ItemOpacity => IsInactive ? 0.55 : 1.0;
     public double StripeOpacity => IsInactive ? 0.45 : 1.0;
 
+    internal static Kind KindOf(TerminalViewModel? model) => model switch
+    {
+        null => Kind.Empty,
+        { IsShell: true } => Kind.Shell,
+        { IsStatistics: true } => Kind.Statistics,
+        { IsIssueflow: true } => Kind.Issueflow,
+        _ => Kind.Active,
+    };
+
+    internal bool Matches(TerminalViewModel? model) => IsTab ? Tab == model?.Tab : ItemKind == KindOf(model);
+
     /// <summary>
-    /// The entry <paramref name="step"/> places from what the pane shows (#543), round and round: the running tabs, the terminal, empty pane and statistics
+    /// The entry <paramref name="step"/> places from what the pane shows (#543), round and round: the running tabs, the terminal and special panes
     /// in the picker's order, never an inactive tab.
     /// </summary>
-    public static PaneTabChoice? Step(IReadOnlyList<PaneTabChoice> choices, TabViewModel? tab, bool shell, int step, bool statistics = false)
+    public static PaneTabChoice? Step(IReadOnlyList<PaneTabChoice> choices, TerminalViewModel? current, int step)
     {
         var round = choices.Where(c => c.IsActive || c.IsSpecial).ToList();
         if (round.Count == 0) return null;
-        var at = round.FindIndex(c => tab is not null ? c.Tab == tab : shell ? c.IsShell : statistics ? c.IsStatistics : c.IsEmpty);
+        var at = round.FindIndex(c => c.Matches(current));
         if (at < 0) return step > 0 ? round[0] : round[^1];
         return round[((at + step) % round.Count + round.Count) % round.Count];
     }
 
     /// <summary>The picker's entries; <paramref name="includeEmpty"/> false (the 1-pane view, #438) leaves out *Empty pane*.</summary>
-    public static IReadOnlyList<PaneTabChoice> BuildChoices(IReadOnlyList<TabViewModel> activeTabs, IReadOnlyList<TabViewModel> inactiveTabs, bool includeEmpty = true, bool keepStatistics = false)
+    public static IReadOnlyList<PaneTabChoice> BuildChoices(IReadOnlyList<TabViewModel> activeTabs, IReadOnlyList<TabViewModel> inactiveTabs, bool includeEmpty = true,
+        bool issueflowEnabled = false, TerminalViewModel? retained = null)
     {
         var list = new List<PaneTabChoice>(activeTabs.Count + inactiveTabs.Count + 2);
         foreach (var tab in activeTabs)
             list.Add(new PaneTabChoice { ItemKind = Kind.Active, Tab = tab, Name = tab.Name, ColorBrush = tab.GroupColorBrush });
         list.Add(new PaneTabChoice { ItemKind = Kind.Shell, Name = Loc.Get("terminal.pane.shell") });
         if (includeEmpty) list.Add(new PaneTabChoice { ItemKind = Kind.Empty, Name = Loc.Get("terminal.pane.empty.pick") });
-        // A focused statistics pane can become the only pane when the window shrinks.
-        if (includeEmpty || keepStatistics)
+        // A focused utility pane can become the only pane when the window shrinks.
+        if (includeEmpty || retained?.IsStatistics == true)
             list.Add(new PaneTabChoice { ItemKind = Kind.Statistics, Name = Loc.Get("terminal.pane.statistics") });
+        if (issueflowEnabled && (includeEmpty || retained?.IsIssueflow == true))
+            list.Add(new PaneTabChoice { ItemKind = Kind.Issueflow, Name = TerminalViewModel.IssueflowTitle });
         if (inactiveTabs.Count > 0)
         {
             list.Add(new PaneTabChoice { ItemKind = Kind.Divider });
