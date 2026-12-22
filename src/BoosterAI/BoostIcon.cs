@@ -4,8 +4,8 @@ using Avalonia.Media;
 namespace BoosterAI;
 
 /// <summary>
-/// The BoosterAI icon beside a boosted tab's name (#525): with the "pulse" class it swells and fades softly, in step with the status
-/// dot's sparks, on BoosterAI's shared animation pace (#623); without it, it stands at full size.
+/// The boost marker in the project list and terminal pane headers (#739). Its pulse uses the shared animation pace (#623).
+/// With animations off the icon stays at full size.
 /// </summary>
 public sealed class BoostIcon : Image
 {
@@ -17,8 +17,10 @@ public sealed class BoostIcon : Image
         AnimationPace.Loop(this, "pulse", s => Pulse(PulseAt(s)), () => { Pulse(null); ClearValue(OpacityProperty); });
     }
 
+    private const double PeriodSeconds = 1.5;
+
     /// <summary>How far into its swell the icon is <paramref name="seconds"/> into the shared time: 0 small and faint, 1 full.</summary>
-    internal static double PulseAt(double seconds) => 0.5 - 0.5 * Math.Cos(BoostSparks.PhaseAt(seconds) * 2 * Math.PI);
+    internal static double PulseAt(double seconds) => 0.5 - 0.5 * Math.Cos(seconds / PeriodSeconds % 1 * 2 * Math.PI);
 
     /// <summary>The icon's scale at swell <paramref name="k"/>: from 0.86 to 1.1, as the round's quiet and full moments.</summary>
     internal static double ScaleAt(double k) => 0.86 + (1.1 - 0.86) * k;

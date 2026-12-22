@@ -508,7 +508,6 @@
                        explanation and the plan limits are in the popup. -->
                   <Grid Grid.Column="4" Classes="status-cell" ColumnDefinitions="*,Auto" VerticalAlignment="Center"
                         Margin="-6,0,2,0" IsVisible="{Binding ShowStatusColumn}" ClipToBounds="True">
-                    <!-- The cell starts 6 px early, so its clip leaves room for a boost's sparks around the dot (#525). -->
                     <!-- Hover previews; pointer and keyboard activation open resource history. -->
                     <local:StatusPeekButton Grid.Column="0" Classes="status-peek" Margin="6,0,0,0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" IsVisible="{Binding HasStatus}"
                           Click="OnStatusPeek" KeyDown="OnStatusPeekKeyDown"

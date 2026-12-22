@@ -8,8 +8,8 @@ using Avalonia.VisualTree;
 namespace BoosterAI;
 
 /// <summary>
-/// One shared, slow pace for BoosterAI's decorative animations (#623): the working dot's turning arc, the boost's sparks, bolt and
-/// pulsing icon, and the shimmer of hints and receipts. Avalonia's own animations step every frame of its render loop (60 per
+/// One shared, slow pace for BoosterAI's decorative animations (#623): the working dot's turning arc, the pulsing boost icon,
+/// and the shimmer of hints and receipts. Avalonia's own animations step every frame of its render loop (60 per
 /// second), and every step makes the whole window present a new frame: on Linux about a quarter of a core for one turning 16 px arc,
 /// plus the display server's work. Here all of them step together on one timer, <see cref="FramesPerSecond"/> times a second, so
 /// any number of turning arcs costs as many frames as one. Nothing steps while it cannot be seen: an animation on a hidden page, in a

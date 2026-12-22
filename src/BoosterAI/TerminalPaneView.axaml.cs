@@ -301,6 +301,7 @@ public partial class TerminalPaneView : UserControl
         || ReferenceEquals(v, RestartButton) || RestartButton.IsVisualAncestorOf(v)
         || ReferenceEquals(v, MoreButton) || MoreButton.IsVisualAncestorOf(v)
         || ReferenceEquals(v, RestoreLayoutButton) || RestoreLayoutButton.IsVisualAncestorOf(v)
+        || ReferenceEquals(v, StopBoostButton) || StopBoostButton.IsVisualAncestorOf(v)
         || ReferenceEquals(v, StatusDotHost) || StatusDotHost.IsVisualAncestorOf(v)
         || ReferenceEquals(v, UsageCell) || UsageCell.IsVisualAncestorOf(v)
         || ReferenceEquals(v, QuestionButton) || QuestionButton.IsVisualAncestorOf(v)
@@ -400,6 +401,7 @@ public partial class TerminalPaneView : UserControl
 
     private void OnMaximize(object? sender, RoutedEventArgs e) => MaximizeRequested?.Invoke(this);
 
+    private void OnStopBoost(object? sender, RoutedEventArgs e) => _model?.Tab?.StopBoost();
     private void OnToggleBoost(object? sender, RoutedEventArgs e) => _model?.Tab?.ToggleBoost();
     private void OnClear(object? sender, RoutedEventArgs e) => ClickContext(ContextCommand.ClearKind);
     private void OnCompact(object? sender, RoutedEventArgs e) => ClickContext(ContextCommand.CompactKind);
