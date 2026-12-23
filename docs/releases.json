@@ -1,6 +1,33 @@
 {
   "releases": [
     {
+      "version": "0.127.1",
+      "date": "2026-12-23",
+      "previous": "0.127.0",
+      "summary": {
+        "sv": "Issueflow-rutan ligger kvar på sin plats med samma zoom, vy och maximering när du går till huvudmenyn och tillbaka.",
+        "en": "The Issueflow pane keeps its place, zoom, view and maximized state when you go to the main page and back."
+      },
+      "features": [
+        {
+          "issue": 746,
+          "title": {
+            "sv": "Issueflow minns sin ruta och sitt läge",
+            "en": "Issueflow remembers its pane and view"
+          },
+          "howto": {
+            "sv": "Välj Issueflow i en ruta, zooma med Ctrl+hjul och maximera rutan om du vill. Gå till huvudmenyn och öppna terminalvyn igen: Issueflow och Statistik ligger kvar på samma plats, även efter omstart.",
+            "en": "Choose Issueflow in a pane, zoom with Ctrl+wheel and maximize the pane if you like. Go to the main page and open the terminal view again: Issueflow and Statistics stay in place, even after a restart."
+          },
+          "docs": "DETAILS.md#issueflow-pane",
+          "topic": "issueflow"
+        }
+      ],
+      "changes": [
+        "Remember the Issueflow pane's slot, zoom, page and maximized state across the main page (#746)"
+      ]
+    },
+    {
       "version": "0.127.0",
       "date": "2026-12-22",
       "previous": "0.126.1",

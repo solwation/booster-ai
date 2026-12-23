@@ -1,22 +1,11 @@
-version: 0.127.0
-previous: v0.126.1
-sv: Öppna Issueflow bredvid agenten i Windows och se antalet aktiva ärenden direkt efter fliknamnet.
-en: Open Issueflow beside your agent on Windows and see active issue counts next to tab names.
-feature: 743
-title.sv: Öppna Issueflow bredvid din agent
-title.en: Open Issueflow beside your agent
-howto.sv: Välj Inställningar → Allmänt → Issueflow i Windows. Validera och spara din personliga GitHub-token. Öppna en layout med flera rutor och välj ”Issueflow.” under Statistik för att logga in automatiskt.
-howto.en: On Windows, validate and save a personal GitHub token in Settings → General → Issueflow. Open a multi-pane layout and choose “Issueflow.” below Statistics to sign in automatically.
-image.sv: releases/0.127.0/menu-sv.png
-image.en: releases/0.127.0/menu-en.png
+version: 0.127.1
+previous: v0.127.0
+sv: Issueflow-rutan ligger kvar på sin plats med samma zoom, vy och maximering när du går till huvudmenyn och tillbaka.
+en: The Issueflow pane keeps its place, zoom, view and maximized state when you go to the main page and back.
+feature: 746
+title.sv: Issueflow minns sin ruta och sitt läge
+title.en: Issueflow remembers its pane and view
+howto.sv: Välj Issueflow i en ruta, zooma med Ctrl+hjul och maximera rutan om du vill. Gå till huvudmenyn och öppna terminalvyn igen: Issueflow och Statistik ligger kvar på samma plats, även efter omstart.
+howto.en: Choose Issueflow in a pane, zoom with Ctrl+wheel and maximize the pane if you like. Go to the main page and open the terminal view again: Issueflow and Statistics stay in place, even after a restart.
 docs: DETAILS.md#issueflow-pane
 topic: issueflow
-feature: 745
-title.sv: Se aktiva ärenden vid fliknamnet
-title.en: See active issues next to the tab name
-howto.sv: Öppna terminalvyn. När agenten rapporterar ett antal visas det direkt efter fliknamnet. Läs agentens status på raden under.
-howto.en: Open the terminal view. When an agent reports an issue count, it appears beside the tab name. Read the agent’s status on the line below.
-image.sv: releases/0.127.0/badge-sv.png
-image.en: releases/0.127.0/badge-en.png
-docs: DETAILS.md#tab-status-channel
-topic: active-issues
