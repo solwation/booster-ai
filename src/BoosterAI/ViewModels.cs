@@ -2174,6 +2174,10 @@ public sealed partial class MainViewModel : Observable, IDisposable
     /// <summary>Remembered tab IDs per pane slot in multi-pane terminal layouts (#409).</summary>
     public IReadOnlyList<string> TerminalPaneTabs => _cfg.TerminalPaneTabs;
 
+    /// <summary>#746: the Issueflow view's remembered zoom, page and maximized pane, saved in config.json.</summary>
+    internal IssueflowViewState IssueflowView => _issueflowView ??= new IssueflowViewState(_cfg, Save);
+    private IssueflowViewState? _issueflowView;
+
     /// <summary>Updates the remembered pane tab IDs and saves config.json immediately when they changed (#409).</summary>
     internal void SetTerminalPaneTabs(IReadOnlyList<string> ids)
     {

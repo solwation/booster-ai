@@ -192,6 +192,23 @@ public static class TerminalLayout
         return ShownTabs(pick, runningCount) > ShownTabs(viaChosen, runningCount) ? pick : null;
     }
 
+    /// <summary>#746: the saved slot of a pane showing Issueflow, in <see cref="AppConfig.TerminalPaneTabs"/> (never a tab ID, which is a GUID).</summary>
+    public const string IssueflowSlotId = "::issueflow";
+    /// <summary>#746: the saved slot of a pane showing Statistik.</summary>
+    public const string StatisticsSlotId = "::statistics";
+
+    /// <summary>#746: whether a saved slot entry is a utility pane (Issueflow, Statistik) rather than a tab.</summary>
+    public static bool IsUtilitySlotId(string? id) => id is IssueflowSlotId or StatisticsSlotId;
+
+    /// <summary>#746: the slots below <paramref name="paneCount"/> that <paramref name="savedIds"/> keeps for a utility pane.</summary>
+    public static HashSet<int> UtilitySlots(IReadOnlyList<string> savedIds, int paneCount)
+    {
+        var slots = new HashSet<int>();
+        for (var i = 0; i < paneCount && i < savedIds.Count; i++)
+            if (IsUtilitySlotId(savedIds[i]?.Trim())) slots.Add(i);
+        return slots;
+    }
+
     /// <summary>
     /// Normalizes a saved per-pane tab ID list (#409): trims entries, removes duplicate non-empty IDs (keeping the first
     /// occurrence and leaving an empty placeholder so later slots keep their index), and trims trailing empty entries.
@@ -254,14 +271,18 @@ public static class TerminalLayout
     /// saved eligible tabs are restored to their remembered positions. Otherwise <paramref name="focusTab"/> goes in slot 0
     /// (focused) and remaining slots restore saved eligible tabs in their positions, then any unplaced saved tabs (e.g. from slot 0
     /// or beyond <paramref name="paneCount"/>), then remaining tabs from <paramref name="fallbackTabs"/>. Never produces duplicates.
+    /// #746: <paramref name="reservedSlots"/> (saved utility panes) are left empty for the caller, unless the focus tab has no other
+    /// slot to go to.
     /// </summary>
     public static TerminalPanePlan<T> PlanPanes<T>(
         int paneCount,
         T focusTab,
         IReadOnlyList<string> savedIds,
         IReadOnlyList<T> fallbackTabs,
-        Func<T, string> getId) where T : class
+        Func<T, string> getId,
+        IReadOnlySet<int>? reservedSlots = null) where T : class
     {
+        bool Reserved(int i) => reservedSlots?.Contains(i) == true;
         if (paneCount <= 0) return new TerminalPanePlan<T>([], 0);
         if (paneCount == 1) return new TerminalPanePlan<T>([focusTab], 0);
 
@@ -306,11 +327,17 @@ public static class TerminalLayout
         }
         else
         {
-            slots[0] = focusTab;
+            // #746: with utility panes kept, the first slot that neither keeps one nor a saved tab, else the first without a utility
+            // pane, else slot 0. Without them slot 0, as before.
+            bool SavedTab(int i) => i < savedIds.Count && eligibleById.ContainsKey(savedIds[i]?.Trim() ?? "");
+            focusedPane = reservedSlots is not { Count: > 0 } ? 0
+                : Enumerable.Range(0, paneCount).Where(i => !Reserved(i) && !SavedTab(i))
+                    .Concat(Enumerable.Range(0, paneCount).Where(i => !Reserved(i))).DefaultIfEmpty(0).First();
+            slots[focusedPane] = focusTab;
             placed.Add(focusTab);
-            focusedPane = 0;
-            for (var i = 1; i < paneCount && i < savedIds.Count; i++)
+            for (var i = 0; i < paneCount && i < savedIds.Count; i++)
             {
+                if (i == focusedPane) continue;
                 var id = savedIds[i]?.Trim() ?? "";
                 if (id.Length > 0 && eligibleById.TryGetValue(id, out var tab) && placed.Add(tab))
                     slots[i] = tab;
@@ -333,7 +360,7 @@ public static class TerminalLayout
 
         for (var i = 0; i < paneCount && extras.Count > 0; i++)
         {
-            if (slots[i] is null) slots[i] = extras.Dequeue();
+            if (slots[i] is null && !Reserved(i)) slots[i] = extras.Dequeue();
         }
 
         return new TerminalPanePlan<T>(slots, focusedPane);
