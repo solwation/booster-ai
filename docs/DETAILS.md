@@ -984,6 +984,13 @@ The pane uses its own profile for preferences, independent of Chrome and other b
 Changing or removing the saved token closes all Issueflow panes. Removing it also hides the menu
 entry. To revoke the token on GitHub, use GitHub's personal access token settings.
 
+The pane remembers its place and its view (#746). When the terminal view goes back to the main page
+and opens again, or after a restart, Issueflow shows in the same pane, as **Statistics** does, at
+the zoom you left it (Ctrl+wheel, Ctrl+plus/minus) and on the same dashboard view; the dashboard
+keeps its own **Helskärm** mode. If the Issueflow pane was maximized when the view closed, it is
+maximized again. Choosing something else for the pane forgets its place. While Issueflow is
+switched off, the pane stays empty and keeps its place until Issueflow is enabled again.
+
 The [embedded sign-in protocol](https://github.com/solwation/github-dashboard/blob/main/docs/features.md#embedded-in-boosterai)
 identifies the host with `window.BoosterAI.version` set to 1. This grants no general access to
 the app. BoosterAI accepts a single request per top-level dashboard document. The token stays out

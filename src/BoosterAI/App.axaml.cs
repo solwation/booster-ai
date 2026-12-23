@@ -61,6 +61,8 @@ public partial class App : Application
             var vm = new MainViewModel(_config) { Sound = new SystemSoundPlayer() };
             // Every dialog follows the main window's zoom level and its keys (#304).
             WindowZoomState.App = vm.WindowZoom;
+            // #746: every Issueflow pane opens with the zoom and page the last one was left with.
+            IssueflowViewState.Current = vm.IssueflowView;
             // Model lists from the agent CLIs (#265): cached, refreshed at most daily, never blocks the UI.
             void RefreshModels() => _ = ModelDiscovery.RefreshAsync(_config.WslDistro, () => Avalonia.Threading.Dispatcher.UIThread.Post(() => { foreach (var t in vm.Tabs) t.RaiseModels(); }));
             RefreshModels();

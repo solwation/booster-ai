@@ -272,7 +272,28 @@ public partial class MainWindow
             var active = TerminalTabs();
             TerminalPage.ShowLayout(_effectiveLayout, _vm.TerminalLayout, _panes, _focusedPane, active, InactiveTerminalTabs(active));
         }
+        else if (enabled && _effectiveLayout.IsMulti && _modelFactory is null && RefillIssueflowSlots() is { Count: > 0 } refilled)
+        {
+            // #746: empty panes whose saved slot is Issueflow show it again, e.g. once the account is validated after the view opened.
+            var active = TerminalTabs();
+            var inactive = InactiveTerminalTabs(active);
+            foreach (var i in refilled) TerminalPage.UpdatePane(i, _panes[i], active, inactive);
+            TerminalPage.UpdateTabs(active, inactive);
+        }
         else RefreshTerminalTabPickers();
+    }
+
+    private List<int> RefillIssueflowSlots()
+    {
+        var refilled = new List<int>();
+        var saved = _vm.TerminalPaneTabs;
+        for (var i = 0; i < _panes.Count && i < saved.Count; i++)
+        {
+            if (_panes[i] is not null || saved[i].Trim() != TerminalLayout.IssueflowSlotId) continue;
+            _panes[i] = TerminalViewModel.ForIssueflow();
+            refilled.Add(i);
+        }
+        return refilled;
     }
 
     private void RefreshTerminalTabPickers()
@@ -396,9 +417,12 @@ public partial class MainWindow
         if (_effectiveLayout.IsMulti)
         {
             var running = _vm.Tabs.Where(t => t.HasOpenTerminal).ToList();
-            var plan = TerminalLayout.PlanPanes(_effectiveLayout.PaneCount, tab, _vm.TerminalPaneTabs, running, t => t.Id);
-            foreach (var slotTab in plan.Tabs)
-                _panes.Add(slotTab is not null ? CreateTerminalModel(slotTab) : null);
+            // #746: panes that showed Issueflow or Statistik keep their place and show it again.
+            var utility = _modelFactory is null ? TerminalLayout.UtilitySlots(_vm.TerminalPaneTabs, _effectiveLayout.PaneCount) : [];
+            var plan = TerminalLayout.PlanPanes(_effectiveLayout.PaneCount, tab, _vm.TerminalPaneTabs, running, t => t.Id, utility);
+            for (var i = 0; i < plan.Tabs.Count; i++)
+                _panes.Add(plan.Tabs[i] is { } slotTab ? CreateTerminalModel(slotTab)
+                    : utility.Contains(i) ? CreateUtilityModel(_vm.TerminalPaneTabs[i].Trim()) : null);
             _focusedPane = plan.FocusedPane;
         }
         else
@@ -411,6 +435,13 @@ public partial class MainWindow
             PersistTerminalPaneTabs();
         var initialActive = TerminalTabs(tab);
         TerminalPage.ShowLayout(_effectiveLayout, _vm.TerminalLayout, _panes, _focusedPane, initialActive, InactiveTerminalTabs(initialActive));
+        // #746: an Issueflow pane that was maximized when the view closed is maximized again.
+        if (_effectiveLayout.IsMulti && _modelFactory is null && _vm.IssueflowView.Maximized
+            && _panes.FindIndex(m => m?.IsIssueflow == true) is >= 0 and var issueflowPane)
+        {
+            _focusedPane = issueflowPane;
+            TerminalPage.ToggleMaximizedPane(issueflowPane);
+        }
         MainPage.IsVisible = false;
         TerminalPage.IsVisible = true;
         // Enter goes to the agent, never to the main page's default button.
@@ -438,8 +469,10 @@ public partial class MainWindow
     private void PersistTerminalPaneTabs(int? clearedSlot = null, (int, int)? swappedSlots = null)
     {
         if (!_effectiveLayout.IsMulti) return;
-        var current = _panes.Select(m => m?.Tab?.Id).ToList();
-        var known = new HashSet<string>(_vm.Tabs.Select(t => t.Id), StringComparer.Ordinal);
+        var current = _panes.Select(SlotId).ToList();
+        // #746: a saved utility slot is kept like a stopped tab's, e.g. while Issueflow is off or the layout has shrunk.
+        var known = new HashSet<string>(_vm.Tabs.Select(t => t.Id), StringComparer.Ordinal)
+            { TerminalLayout.IssueflowSlotId, TerminalLayout.StatisticsSlotId };
         var preferredCount = TerminalLayout.Get(_vm.TerminalLayout).PaneCount;
         var previous = _vm.TerminalPaneTabs.ToList();
         if (clearedSlot is { } idx && idx >= 0 && idx < previous.Count) previous[idx] = "";
@@ -448,6 +481,23 @@ public partial class MainWindow
         var merged = TerminalLayout.MergeSavedPaneTabs(current, previous, known, preferredCount);
         _vm.SetTerminalPaneTabs(merged);
     }
+
+    /// <summary>#746: the saved slot entry of a pane: its tab's ID, or the utility pane it shows; null for an empty pane or a shell.</summary>
+    private static string? SlotId(TerminalViewModel? model) => model switch
+    {
+        { Tab: { } tab } => tab.Id,
+        { IsIssueflow: true } => TerminalLayout.IssueflowSlotId,
+        { IsStatistics: true } => TerminalLayout.StatisticsSlotId,
+        _ => null,
+    };
+
+    /// <summary>#746: the utility pane a saved slot keeps; null (an empty pane) for Issueflow while it is off.</summary>
+    private TerminalViewModel? CreateUtilityModel(string slotId) => slotId switch
+    {
+        TerminalLayout.IssueflowSlotId when TerminalPage.IssueflowEnabled => TerminalViewModel.ForIssueflow(),
+        TerminalLayout.StatisticsSlotId => TerminalViewModel.ForStatistics(_vm, sample: false),
+        _ => null,
+    };
 
     private void OnTerminalViewSizeChanged(Size size)
     {
@@ -731,6 +781,9 @@ public partial class MainWindow
     internal void CloseTerminalView()
     {
         if (!_terminalOpen) return;
+        // #746: remembered before the panes go; a sample view (screenshots, tests) leaves it as it was.
+        if (_modelFactory is null && _effectiveLayout.IsMulti)
+            _vm.IssueflowView.Maximized = TerminalPage.IsPaneMaximized && _panes.ElementAtOrDefault(TerminalPage.FocusedPaneIndex)?.IsIssueflow == true;
         _terminalOpen = false;
         _autoLayoutTimer?.Stop();
         _modelFactory = null;

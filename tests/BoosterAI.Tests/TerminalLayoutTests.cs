@@ -369,6 +369,33 @@ public sealed class TerminalLayoutTests : IDisposable
     private sealed record FakeTab(string Id, string Name);
 
     [Fact]
+    public void PlanPanesLeavesSavedUtilitySlotsToTheCaller()
+    {
+        // #746: Issueflow and Statistik keep their saved panes; the clicked tab without a slot takes the first free one.
+        var a = new FakeTab("id-a", "Atlas");
+        var b = new FakeTab("id-b", "Boreal");
+        var c = new FakeTab("id-c", "Cirrus");
+        string[] saved = [TerminalLayout.IssueflowSlotId, "id-b", TerminalLayout.StatisticsSlotId];
+        var reserved = TerminalLayout.UtilitySlots(saved, 4);
+        Assert.Equal([0, 2], reserved.Order());
+        var plan = TerminalLayout.PlanPanes(4, a, saved, [a, b, c], t => t.Id, reserved);
+        Assert.Equal([null, b, null, a], plan.Tabs);
+        Assert.Equal(3, plan.FocusedPane);
+        var clickedSaved = TerminalLayout.PlanPanes(4, b, saved, [a, b, c], t => t.Id, reserved);
+        Assert.Equal([null, b, null, a], clickedSaved.Tabs);
+        Assert.Equal(1, clickedSaved.FocusedPane);
+        // Every pane kept: the clicked tab still shows, in the first pane.
+        var full = TerminalLayout.PlanPanes(2, c, [TerminalLayout.IssueflowSlotId, TerminalLayout.StatisticsSlotId], [c], t => t.Id,
+            TerminalLayout.UtilitySlots([TerminalLayout.IssueflowSlotId, TerminalLayout.StatisticsSlotId], 2));
+        Assert.Equal([c, null], full.Tabs);
+        Assert.Equal(0, full.FocusedPane);
+        // Saved slots keep a utility entry while it is still wanted and survive normalization.
+        Assert.Equal(saved, TerminalLayout.NormalizePaneTabs(saved));
+        Assert.Equal(saved, TerminalLayout.MergeSavedPaneTabs([null, "id-b", null], saved,
+            new HashSet<string> { "id-b", TerminalLayout.IssueflowSlotId, TerminalLayout.StatisticsSlotId }, 3));
+    }
+
+    [Fact]
     public void PlanPanesRestoresSavedPositionsFocusesClickedSavedTabAndHandlesUnsavedOrMissing()
     {
         var a = new FakeTab("id-a", "Atlas");

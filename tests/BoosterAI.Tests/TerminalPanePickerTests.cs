@@ -390,6 +390,66 @@ public sealed class TerminalPanePickerTests : IDisposable
     });
 
     [Fact]
+    public void UtilityPanesKeepTheirSlotAndIssueflowItsMaximizedStateAfterTheMainPage() => UiSession.Run(() =>
+    {
+        // #746: Issueflow and Statistik stay in their panes when the view closes and opens again; a maximized Issueflow too.
+        var vm = CreateVm();
+        vm.ReadTokenStatistics = (_, _, _, _, _, _) => Task.FromResult(new TokenReport(TokenReportState.Available, []));
+        vm.TerminalLayout = TerminalLayout.Grid2x2Id;
+        var window = new MainWindow(vm) { Width = 1600, Height = 960 };
+        var view = window.TerminalViewControl;
+        window.Show();
+        try
+        {
+            window.SetIssueflowEnabled(true);
+            window.OpenTerminalView(vm.Tabs[0]);
+            Dispatcher.UIThread.RunJobs();
+            window.ShowPaneIssueflow(2);
+            window.ShowPaneStatistics(3);
+            view.ToggleMaximizedPane(2);
+            Assert.Equal(["t-atlas", "t-boreal", TerminalLayout.IssueflowSlotId, TerminalLayout.StatisticsSlotId], vm.TerminalPaneTabs);
+
+            window.CloseTerminalView();
+            Assert.True(vm.IssueflowView.Maximized);
+            window.OpenTerminalView(vm.Tabs[1]);
+            Dispatcher.UIThread.RunJobs();
+            Assert.Same(vm.Tabs[0], window.TerminalPaneModels[0]!.Tab);
+            Assert.Same(vm.Tabs[1], window.TerminalPaneModels[1]!.Tab);
+            Assert.True(window.TerminalPaneModels[2]!.IsIssueflow);
+            Assert.True(window.TerminalPaneModels[3]!.IsStatistics);
+            Assert.True(view.IsPaneMaximized);
+            Assert.Equal(2, view.FocusedPaneIndex);
+            Assert.IsType<IssueflowView>(view.PaneViews[2].FindControl<Decorator>("IssueflowHost")!.Child);
+
+            // Restored and closed: not maximized next time. While Issueflow is off its pane stays empty and keeps the slot.
+            view.ToggleMaximizedPane();
+            window.CloseTerminalView();
+            Assert.False(vm.IssueflowView.Maximized);
+            window.SetIssueflowEnabled(false);
+            window.OpenTerminalView(vm.Tabs[0]);
+            Dispatcher.UIThread.RunJobs();
+            Assert.Null(window.TerminalPaneModels[2]);
+            Assert.False(view.IsPaneMaximized);
+            Assert.Equal(TerminalLayout.IssueflowSlotId, vm.TerminalPaneTabs[2]);
+            window.SetIssueflowEnabled(true);
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(window.TerminalPaneModels[2]!.IsIssueflow);
+            Assert.IsType<IssueflowView>(view.PaneViews[2].FindControl<Decorator>("IssueflowHost")!.Child);
+
+            // Another choice for the pane forgets the slot.
+            window.ClearPaneTab(2);
+            window.ShowPaneIssueflow(3);
+            Assert.Equal(["t-atlas", "t-boreal", "", TerminalLayout.IssueflowSlotId], vm.TerminalPaneTabs);
+            window.CloseTerminalView();
+            window.OpenTerminalView(vm.Tabs[0]);
+            Dispatcher.UIThread.RunJobs();
+            Assert.Null(window.TerminalPaneModels[2]);
+            Assert.True(window.TerminalPaneModels[3]!.IsIssueflow);
+        }
+        finally { window.Close(); }
+    });
+
+    [Fact]
     public void StatisticsInTheFourthPaneLeavesThreeTerminalsAloneAndReleasesItsView() => UiSession.Run(() =>
     {
         Loc.Use("en");

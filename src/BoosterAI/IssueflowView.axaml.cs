@@ -74,6 +74,17 @@ internal sealed class IssueflowBrowser(Action<IssueflowBrowser> failed) : Native
             web.Settings.IsPasswordAutosaveEnabled = false;
             web.Settings.IsGeneralAutofillEnabled = false;
             var session = new IssueflowSession();
+            // #746: open as the last view was left; remember what the user changes.
+            var state = IssueflowViewState.Current;
+            controller.ZoomFactor = state.Zoom;
+            controller.ZoomFactorChanged += (_, _) =>
+            {
+                if (generation == _generation) state.RememberZoom(controller.ZoomFactor);
+            };
+            web.SourceChanged += (_, _) =>
+            {
+                if (generation == _generation) state.RememberPage(web.Source);
+            };
             web.NavigationStarting += (_, e) =>
             {
                 e.Cancel = !IssueflowSession.IsDashboard(e.Uri);
@@ -112,7 +123,7 @@ internal sealed class IssueflowBrowser(Action<IssueflowBrowser> failed) : Native
             if (_root is not null) _root.ScalingChanged += Resize;
             LayoutUpdated += Resize;
             Resize(null, EventArgs.Empty);
-            web.Navigate(IssueflowSession.Dashboard);
+            web.Navigate(state.StartUrl);
         }
         catch (Exception) { Fail(generation); } // Missing runtime, closed window or unavailable profile.
     }

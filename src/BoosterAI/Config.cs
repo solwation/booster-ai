@@ -270,6 +270,12 @@ public sealed class AppConfig
     /// never overwritten by automatic window-shrink fallback (<see cref="MainWindow.ReconcileTerminalLayout"/>).
     /// </summary>
     public List<string> TerminalPaneTabs { get; set; } = [];
+    /// <summary>#746: the Issueflow view's zoom (WebView2 ZoomFactor, 1 = 100 %), restored when its pane shows again.</summary>
+    public double IssueflowZoom { get; set; } = 1;
+    /// <summary>#746: the Issueflow dashboard address last shown (with its in-page anchor); empty or anything else opens the dashboard's start.</summary>
+    public string IssueflowPage { get; set; } = "";
+    /// <summary>#746: the Issueflow pane was maximized (#532) when the terminal view last closed, so it is maximized again when the view opens.</summary>
+    public bool IssueflowMaximized { get; set; }
     /// <summary>Folder "Find projects" searches; empty means <see cref="ProjectScanner.DefaultRoot"/> (Documents, else home).</summary>
     public string ProjectSearchRoot { get; set; } = "";
     /// <summary>Ask GitHub at start and then at most once a day whether a newer release exists.</summary>
@@ -615,6 +621,9 @@ public static class ConfigMerge
         S(c => JsonSerializer.Serialize(c.TerminalPaneTabs, ConfigJsonContext.Default.ListString),
             (c, v) => c.TerminalPaneTabs = BoosterAI.TerminalLayout.NormalizePaneTabs(
                 JsonSerializer.Deserialize(v, ConfigJsonContext.Default.ListString))),
+        S(c => c.IssueflowZoom, (c, v) => c.IssueflowZoom = v),
+        S(c => c.IssueflowPage, (c, v) => c.IssueflowPage = v),
+        S(c => c.IssueflowMaximized, (c, v) => c.IssueflowMaximized = v),
         S(c => c.ProjectSearchRoot, (c, v) => c.ProjectSearchRoot = v),
         S(c => c.AutoUpdateClis, (c, v) => c.AutoUpdateClis = v),
         S(c => c.ShowTabLogo, (c, v) => c.ShowTabLogo = v),
