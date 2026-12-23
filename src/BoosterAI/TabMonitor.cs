@@ -1069,7 +1069,9 @@ try:
                         due.append((now + 0.3, b"\r", expected, since, label))
                     else:
                         ev("input-sent" + label)
-except OSError:
+except (OSError, termios.error):
+    # The outer terminal can hang up after the fork but before tty.setraw (#695). Its termios.error is
+    # not an OSError: the inner script still needs TERM and must be reaped below.
     hangup()
 finally:
     if unlogged:
@@ -1906,27 +1908,56 @@ for line in sys.stdin:
         return now.AsSpan().SequenceEqual(head);
     }
 
+    private readonly record struct ChannelStamp(long Length, DateTime WriteTime, DateTime AnswersTime, long? Start, long? Offset);
+    private sealed record ChannelCache(ChannelStamp Stamp, TabChannelState State);
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, ChannelCache> _channels = new(StringComparer.Ordinal);
+    private int _channelReads;
+    internal int ChannelReads => Volatile.Read(ref _channelReads);
+
     /// <summary>
     /// What tab <paramref name="id"/>'s agent reported in tabN.events since the latest cli-start in its log (#247), with
     /// the answers in tabN.answers/. Empty when there is no events file (the channel is off or unused) or it cannot be read.
     /// </summary>
-    public TabChannelState ReadChannel(string id)
+    public TabChannelState ReadChannel(string id) => ReadChannel(id, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+
+    internal TabChannelState ReadChannel(string id, long nowMs)
     {
         try
         {
-            var path = Path.Combine(Directory, TabChannel.EventsFile(id));
-            if (!File.Exists(path)) return TabChannelState.Empty;
-            // The parsed log the status poll read too (#495), not a second read and parse of the whole file.
+            var events = new FileInfo(Path.Combine(Directory, TabChannel.EventsFile(id)));
+            if (!events.Exists)
+            {
+                _channels.TryRemove(id, out _);
+                return TabChannelState.Empty;
+            }
             var log = ReadLogState(id);
             var answers = Path.Combine(Directory, TabChannel.AnswersDirectory(id));
-            TabAnswer? Answer(string q) => TabChannel.ReadAnswer(Path.Combine(answers, q));
-            var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-            // The current CLI's events are those after the file's size at its cli-start (#288): clock-free, since a step of the
-            // wall clock can stamp them before the cli-start. A log from an older tab-lib.sh, or a file that is shorter now
-            // than then (replaced), falls back to comparing the times.
-            if (log?.LastCliStartEvents is { } offset && new FileInfo(path).Length >= offset)
-                return TabChannel.Parse(TabChannel.ReadTail(path, from: offset), null, Answer, now);
-            return TabChannel.Parse(TabChannel.ReadTail(path), log?.LastCliStart, Answer, now);
+            // Answers are published by rename. An in-place restart can move the CLI boundary without changing either file.
+            var stamp = new ChannelStamp(events.Length, events.LastWriteTimeUtc, System.IO.Directory.GetLastWriteTimeUtc(answers),
+                log?.LastCliStart, log?.LastCliStartEvents);
+            if (_channels.TryGetValue(id, out var cached) && cached.Stamp == stamp)
+                return cached.State.AtTime(nowMs);
+
+            // Prefer the byte offset (#288) over the wall clock. Older logs and replaced, shorter files need the time fallback.
+            Interlocked.Increment(ref _channelReads);
+            var useOffset = stamp.Offset is { } offset && stamp.Length >= offset;
+            var text = TabChannel.ReadTail(events.FullName, from: useOffset ? stamp.Offset.GetValueOrDefault() : 0);
+            var retry = false;
+            TabAnswer? Answer(string question)
+            {
+                var path = Path.Combine(answers, question);
+                var answer = TabChannel.ReadAnswer(path);
+                // A temporarily locked file can become readable without changing the directory timestamp.
+                if (answer is null && File.Exists(path)) retry = true;
+                return answer;
+            }
+            var state = TabChannel.Parse(text, useOffset ? null : stamp.Start, Answer);
+            if (!retry)
+            {
+                if (cached is null && _channels.Count >= MaxCachedLogs) _channels.Clear();
+                _channels[id] = new(stamp, state);
+            }
+            return state.AtTime(nowMs);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return TabChannelState.Empty; }
     }
@@ -1946,7 +1977,10 @@ for line in sys.stdin:
         if (state.Open.FirstOrDefault(q => q.Id == questionId) is not { } question
             || questionAt is { } expected && question.At != expected) return AnswerResult.UnknownQuestion;
         answerAt = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-        return TabChannel.WriteAnswer(Path.Combine(Directory, TabChannel.AnswersDirectory(id)), question, text, answerAt);
+        var result = TabChannel.WriteAnswer(Path.Combine(Directory, TabChannel.AnswersDirectory(id)), question, text, answerAt);
+        // Two local answers can share the same directory timestamp on a coarse filesystem.
+        if (result == AnswerResult.Answered) _channels.TryRemove(id, out _);
+        return result;
     }
 
     /// <summary>
@@ -2017,15 +2051,17 @@ for line in sys.stdin:
     /// null as a whole when /proc cannot be read at all (then liveness is not judged). On macOS (#635), which has no /proc,
     /// the start time comes from libproc (<see cref="MacProcess"/>) in epoch seconds, as the tab log's starttime there.
     /// </summary>
-    public static Func<int, long?>? Liveness(string wslDistro)
+    public static Func<int, long?>? Liveness(string wslDistro) => Liveness(ProcSnapshot.Root(wslDistro), ProcFiles.Real);
+
+    /// <summary>As <see cref="Liveness(string)"/>, reading <paramref name="proc"/> through <paramref name="files"/> (#683: tests count the reads).</summary>
+    internal static Func<int, long?>? Liveness(string proc, ProcFiles files)
     {
         if (OperatingSystem.IsMacOS()) return MacProcess.StartTime;
-        var proc = OperatingSystem.IsWindows() ? $@"\\wsl.localhost\{wslDistro}\proc" : "/proc";
-        try { if (!File.Exists(Path.Combine(proc, "1", "stat"))) return null; }
+        try { if (!files.Exists(Path.Combine(proc, "1", "stat"))) return null; }
         catch (Exception) { return null; }
         return pid =>
         {
-            try { return TabStatus.ParseProcStartTime(File.ReadAllText(Path.Combine(proc, pid.ToString(CultureInfo.InvariantCulture), "stat"))); }
+            try { return TabStatus.ParseProcStartTime(files.ReadAllText(Path.Combine(proc, pid.ToString(CultureInfo.InvariantCulture), "stat"))); }
             catch (Exception) { return null; }
         };
     }

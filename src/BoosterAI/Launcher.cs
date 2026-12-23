@@ -173,17 +173,20 @@ public static class Launcher
     private const string CodexOrkester = "$(test -d .agents/skills/orkester && echo '$orkester' || echo /orkester)";
 
     /// <summary>
-    /// Appended to the orchestra command of a Run once tab with codex or agy (#49). Those CLIs end when the
-    /// model ends its turn (codex exec at once, agy -p after at most 30 minutes of background tasks), so an
-    /// idle watch left in a background poll loop would be dropped silently. The note asks the session to keep
-    /// polling and idle waiting in the foreground of its turn, with the core's waits of at most 60 seconds.
+    /// Keep a Run once orchestra session alive on CLIs that may drop background work when the turn ends.
+    /// The foreground waiter handles multiple polls per command (#698). Leave room for its final fetch and
+    /// distinguish a tool yielding control with the command still running from a command timeout.
     /// claude -p waits for background tasks and is re-invoked when they finish, so it gets no note.
     /// No ';' (see TabScript), no quote or '$' (it is quoted for bash and read by the model).
     /// </summary>
     public const string ForegroundWatchNote =
         "(BoosterAI Run once host note: this CLI exits as soon as your turn ends and does not keep background tasks or wake you when they finish. "
-        + "Run every queue poll and the whole idle watch in the foreground of this turn, as blocking commands that wait at most 60 seconds each, for example sleep 60, "
-        + "never as a background loop or job. End your turn only when the session is finished.)";
+        + "Keep queue polling and idle watch in the foreground of this turn, never in a background job. "
+        + "When available, run python3 .orchestra/shared/scripts/wait-queue.py with the project watch arguments and --max-wait just below the shortest command timeout. "
+        + "For example, set a 1200 second tool timeout and use --max-wait 1080 if limits allow. "
+        + "If the tool yields, keep waiting on the same process for the longest supported intervals. On exit 5 repeat the command unchanged. "
+        + "If the waiter or option is missing, use blocking waits of at most 60 seconds each, for example sleep 60. "
+        + "Keep any uninterruptible wait within 60 seconds. End your turn only when the session is finished.)";
 
     /// <summary>Seconds within which a resumed CLI's failing exit counts as "the continuation did not get going" (#235).</summary>
     internal const int ResumeGraceSeconds = 15;

@@ -179,14 +179,14 @@ public sealed class ShortcutHintTests : IDisposable
                 AssertClear(window, window.HintText);
             }
             // #560: Layout lies between ? and the free stretch, so F1's hint has no room beside its button: it goes to the free top
-            // area's middle, clear of Back and the zoom, never by Layout, which it is not about.
+            // area's middle, clear of Back and the controls on the right.
             window.ShowSampleHint("terminal-help");
             Settle(window);
-            var zoom = view.FindControl<Control>("TerminalZoomControl")!;
+            var right = view.FindControl<Control>("TopRightControls")!;
             var line = window.HintText!;
             Assert.Equal(0, Canvas.GetTop(line));
-            Assert.True(X(line) >= X(back) + back.Bounds.Width + HintPlacer.Space && X(line) + line.Bounds.Width <= X(zoom) - HintPlacer.Space);
-            Assert.InRange(X(line) + line.Bounds.Width / 2 - (X(back) + back.Bounds.Width + X(zoom)) / 2, -2, 2);
+            Assert.True(X(line) >= X(back) + back.Bounds.Width + HintPlacer.Space && X(line) + line.Bounds.Width <= X(right) - HintPlacer.Space);
+            Assert.InRange(X(line) + line.Bounds.Width / 2 - (X(view) + view.Bounds.Width / 2), -2, 2);
             Assert.Equal(places, (back.Bounds, help.TranslatePoint(default, window), view.PaneViews[0].Bounds));
 
             vm.ShowShortcutHints = false;

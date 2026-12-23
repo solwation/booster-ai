@@ -15,16 +15,17 @@
     inside the same padding, so labels sit exactly over their fields.
   -->
   <!--
-    The window zoom (#298, #304): ZoomableWindow wraps this content, the zoom control included, so it is laid out at the size
+    The window zoom (#298, #304): ZoomableWindow wraps this content so it is laid out at the size
     the window has divided by the zoom (never below the 100 % minimum window size) and then scaled, and scrolls instead of
     being clipped when the scaled content is larger than the window. The list keeps its own ScrollViewer inside.
   -->
-  <Border Padding="28,22,28,20">
+  <Border Padding="28,3,28,20">
   <!-- #350: a click on a row's status or usage meters shows the usage detail view in place of the main page (MainWindow.UsageDetail.cs). -->
   <Panel>
-  <Grid x:Name="MainPage" RowDefinitions="Auto,Auto,Auto,*,Auto,Auto">
+  <Panel x:Name="Workspace" Margin="0,19,0,0">
+  <Grid x:Name="MainPage" RowDefinitions="Auto,Auto,Auto,*,Auto">
 
-    <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto,Auto,Auto,Auto" Margin="0,0,0,20">
+    <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto,Auto,Auto,Auto,Auto" Margin="0,0,0,20">
       <Image Grid.Column="0" Source="avares://BoosterAI/Assets/boosterai.png" Width="40" Height="40"
              VerticalAlignment="Center" Margin="0,0,14,0" />
       <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
@@ -40,7 +41,16 @@
           <TextBlock Text="{local:T hideUnchecked.button}" />
         </StackPanel>
       </ToggleButton>
-      <Button x:Name="MainVoiceButton" Grid.Column="4" Click="OnVoice" Margin="10,0,0,0" Padding="12,8" Classes="main-action secondary"
+      <!-- #678: AI monitoring's summary button, while monitoring is on and has a summary: shows the latest as a notice that stays
+           until closed, or hides the notice that shows (checked while it shows). -->
+      <ToggleButton x:Name="MainMonitorButton" Grid.Column="3" Classes="hide-toggle monitor-button" IsChecked="{Binding ShowMonitorSummary, Mode=TwoWay}"
+                    IsVisible="{Binding HasMonitorSummary}" Padding="0" Width="{Binding #SettingsButton.Bounds.Height}" Height="{Binding #SettingsButton.Bounds.Height}"
+                    MinHeight="36" Margin="0,0,10,0" VerticalAlignment="Center" HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
+                    ToolTip.Tip="{Binding MonitorSummaryButtonTip}" AutomationProperties.Name="{Binding MonitorSummaryButtonTip}">
+        <Path Data="{StaticResource SparkleIcon}" Width="16" Height="16" Stretch="None" StrokeThickness="1.5"
+              StrokeLineCap="Round" StrokeJoin="Round" HorizontalAlignment="Center" VerticalAlignment="Center" />
+      </ToggleButton>
+      <Button x:Name="MainVoiceButton" Grid.Column="5" Click="OnVoice" Margin="10,0,0,0" Padding="12,8" Classes="main-action secondary"
               IsVisible="{Binding VoiceSupported}"
               HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
               AutomationProperties.Name="{local:T voice.button}" ToolTip.Tip="{local:T voice.button}" VerticalAlignment="Center" Content="{Binding}">
@@ -54,7 +64,7 @@
           </DataTemplate>
         </Button.ContentTemplate>
       </Button>
-      <Button x:Name="SettingsButton" Grid.Column="3" Classes="main-action secondary" Click="OnSettings" Padding="12,8" AutomationProperties.Name="{local:T settings.button}" VerticalAlignment="Center"
+      <Button x:Name="SettingsButton" Grid.Column="4" Classes="main-action secondary" Click="OnSettings" Padding="12,8" AutomationProperties.Name="{local:T settings.button}" VerticalAlignment="Center"
               ToolTip.Tip="{local:T settings.tip}">
         <StackPanel Orientation="Horizontal" Spacing="8">
           <Path Data="{StaticResource GearIcon}" Width="16" Height="16" Stretch="None" StrokeThickness="1.5"
@@ -63,7 +73,7 @@
         </StackPanel>
       </Button>
       <!-- #404: borderless fullscreen toggle (shown in fullscreen and when the window has no custom title-bar button). -->
-      <Button x:Name="MainFullScreenButton" Grid.Column="5" Classes="main-action secondary" Click="OnToggleFullScreen"
+      <Button x:Name="MainFullScreenButton" Grid.Column="6" Classes="main-action secondary" Click="OnToggleFullScreen"
               Padding="0" Width="36" Height="{Binding #SettingsButton.Bounds.Height}" MinHeight="36"
               Margin="10,0,0,0" VerticalAlignment="Center" HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
               IsVisible="False">
@@ -71,7 +81,7 @@
               StrokeLineCap="Round" StrokeJoin="Round" Stroke="{DynamicResource TextBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
       </Button>
       <!-- #537, #560: a keyboard shortcut hint beside the button it is about, else centred at the top, in space nothing else uses (HintPlacer). -->
-      <Canvas x:Name="HeaderHintLayer" Grid.ColumnSpan="6" IsHitTestVisible="False">
+      <Canvas x:Name="HeaderHintLayer" Grid.ColumnSpan="7" IsHitTestVisible="False">
         <local:ShimmerText x:Name="HeaderHint" Classes="caption muted" IsVisible="False" />
       </Canvas>
     </Grid>
@@ -140,6 +150,27 @@
         </StackPanel>
         <Button Grid.Column="3" Classes="icon" Click="OnErrorClose" Margin="10,0,-4,0" VerticalAlignment="Center"
                 ToolTip.Tip="{local:T error.close}" AutomationProperties.Name="{local:T error.close}">
+          <Path Data="{StaticResource CloseIcon}" />
+        </Button>
+      </Grid>
+    </Border>
+
+    <!-- Read-aloud without a voice (#705): stays until closed, at most once per voice source and language in a session (SpeechVoiceNotice). -->
+    <Border x:Name="SpeechVoiceNoticeBar" CornerRadius="{StaticResource RadiusLarge}" BorderThickness="1" BorderBrush="{DynamicResource WarningBrush}"
+            Background="{DynamicResource SurfaceBrush}" Padding="14,8" Margin="0,0,0,14" IsVisible="{Binding VoiceNotice.IsVisible}">
+      <Grid ColumnDefinitions="Auto,*,Auto,Auto">
+        <Path Grid.Column="0" Data="{StaticResource WarningIcon}" Width="15" Height="15" Stretch="Uniform" StrokeThickness="1.5"
+              StrokeLineCap="Round" StrokeJoin="Round" Stroke="{DynamicResource WarningBrush}" VerticalAlignment="Center" Margin="0,0,10,0" />
+        <SelectableTextBlock Grid.Column="1" Classes="body-small" Text="{Binding VoiceNotice.Text}" TextWrapping="Wrap" VerticalAlignment="Center"
+                             Foreground="{DynamicResource TextBrush}" AutomationProperties.LiveSetting="Assertive" />
+        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" Margin="16,0,0,0" VerticalAlignment="Center">
+          <Button Content="{local:T assistant.speech.notice.download}" Click="OnSpeechNoticeDownload" IsVisible="{Binding VoiceNotice.IsEmbedded}" Padding="14,6" />
+          <Button Content="{local:T assistant.speech.system.open}" Click="OnSpeechNoticeWindows" IsVisible="{Binding VoiceNotice.CanOpenWindowsSettings}"
+                  ToolTip.Tip="ms-settings:speech" Padding="14,6" />
+          <Button Content="{Binding SpeechNoticeSettingsLabel}" Click="OnSpeechNoticeSettings" Padding="14,6" />
+        </StackPanel>
+        <Button Grid.Column="3" Classes="icon" Click="OnSpeechNoticeClose" Margin="10,0,-4,0" VerticalAlignment="Center"
+                ToolTip.Tip="{local:T assistant.speech.notice.close}" AutomationProperties.Name="{local:T assistant.speech.notice.close}">
           <Path Data="{StaticResource CloseIcon}" />
         </Button>
       </Grid>
@@ -431,12 +462,6 @@
                     <!-- "You're typing…" (#302): a key was typed in the tab in the last few seconds (TypingWatch); beside the
                          status, never in its place, so errors, approval and idle keep their own look. -->
                     <StackPanel Grid.Column="1" Orientation="Horizontal">
-                    <!-- #525: the pulsing BoosterAI icon while the tab has a boost; a click ends the boost. -->
-                    <Button Classes="icon" Click="OnStopBoost" IsVisible="{Binding IsBoosted}" Margin="6,-6,0,-6"
-                            ToolTip.Tip="{local:T boost.stop.tip}" AutomationProperties.Name="{Binding BoostStopName}">
-                      <local:BoostIcon Classes="boost-icon" Classes.pulse="{Binding BoostAnimates}" Source="avares://BoosterAI/Assets/boosterai-small.png"
-                                       Width="18" Height="18" />
-                    </Button>
                     <TextBlock Classes="caption typing" Text="{Binding TypingText}" IsVisible="{Binding IsTyping}" Margin="8,0,0,0"
                                ToolTip.Tip="{Binding TypingTip}" />
                     <Button Classes="question-badge approval-badge" Click="OnApprovalBadge"
@@ -449,11 +474,15 @@
                             ToolTip.Tip="{Binding QuestionBadgeTip}" AutomationProperties.Name="{Binding QuestionBadgeName}">
                       <TextBlock Text="{Binding QuestionBadgeText}" />
                     </Button>
-                    <!-- #666: AI monitoring flagged the tab (needs your answer or something seems wrong); a click goes to the tab. -->
+                    <!-- #666: AI monitoring flagged the tab (needs your answer or something seems wrong); a click goes to the tab.
+                         #679: AI monitoring's own look (sparkle, violet), apart from the agent's own status line under the name. -->
                     <Button Classes="question-badge monitor-badge" Click="OnMonitorBadge"
                             IsVisible="{Binding HasMonitorFlag}" Margin="6,0,0,0" Cursor="Hand"
                             ToolTip.Tip="{Binding MonitorFlagTip}" AutomationProperties.Name="{Binding MonitorFlagName}">
-                      <TextBlock Text="{local:T monitor.flag.text}" />
+                      <StackPanel Orientation="Horizontal" Spacing="2">
+                        <Path Data="{StaticResource SparkleIcon}" VerticalAlignment="Center" />
+                        <TextBlock Text="{local:T monitor.flag.text}" VerticalAlignment="Center" />
+                      </StackPanel>
                     </Button>
                     </StackPanel>
                     <Button Grid.Column="2" Classes="icon" Click="OnOpenFolder" Margin="4,-6,0,-6" IsVisible="{Binding IsProject}"
@@ -471,11 +500,17 @@
                   <!-- The compact status column (#209, #330): the status dot with "!" on an error row, "…" while closing or waiting to restart, or
                        the used share ("38 %") on a row without usage meters; ↻ / Continue and Start at its right edge. The full status, its
                        explanation and the plan limits are in the popup. -->
-                  <Grid Grid.Column="4" Classes="status-cell" ColumnDefinitions="*,Auto" VerticalAlignment="Center"
+                  <Grid Grid.Column="4" Classes="status-cell" ColumnDefinitions="Auto,*,Auto" VerticalAlignment="Center"
                         Margin="-6,0,2,0" IsVisible="{Binding ShowStatusColumn}" ClipToBounds="True">
-                    <!-- The cell starts 6 px early, so its clip leaves room for a boost's sparks around the dot (#525). -->
+                    <!-- #741: the logo replaces the performance indicator while this tab has a boost. -->
+                    <Button Grid.Column="0" Classes="icon" Click="OnStopBoost" IsVisible="{Binding IsBoosted}"
+                            Width="26" Height="26" Padding="3" Margin="6,0,0,0"
+                            ToolTip.Tip="{local:T boost.stop.tip}" AutomationProperties.Name="{Binding BoostStopName}">
+                      <local:BoostIcon Classes="boost-icon" Classes.pulse="{Binding BoostAnimates}" Source="avares://BoosterAI/Assets/boosterai-small.png"
+                                       Width="18" Height="18" />
+                    </Button>
                     <!-- Hover previews; pointer and keyboard activation open resource history. -->
-                    <local:StatusPeekButton Grid.Column="0" Classes="status-peek" Margin="6,0,0,0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" IsVisible="{Binding HasStatus}"
+                    <local:StatusPeekButton Grid.Column="1" Classes="status-peek" Margin="6,0,0,0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" IsVisible="{Binding ShowStatusPeek}"
                           Click="OnStatusPeek" KeyDown="OnStatusPeekKeyDown"
                           AutomationProperties.Name="{Binding StatusActionName}"
                           AutomationProperties.HelpText="{local:T resource.history.status.help}"
@@ -484,7 +519,7 @@
                         <ToolTip Classes="output"><local:StatusPeekView Part="Performance" /></ToolTip>
                       </ToolTip.Tip>
                       <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Center">
-                        <local:StatusDotView />
+                        <local:StatusDotView IsVisible="{Binding ShowPerformanceIndicator}" />
                         <TextBlock Classes="caption status-indicator" Classes.warn="{Binding StatusIndicatorWarn}" Classes.credits="{Binding StatusIndicatorCredits}" Classes.danger="{Binding IsStatusError}"
                                    Text="{Binding StatusIndicatorText}" IsVisible="{Binding HasStatusIndicatorText}"
                                    VerticalAlignment="Center" Margin="4,0,0,0" TextTrimming="CharacterEllipsis" />
@@ -495,7 +530,7 @@
                     <!-- #319: ↻ restarts; on an ended AI tab it continues the conversation and sends the start command into it (the tooltip says which).
                          A tab never opened has the Start icon here instead (#198): it starts only that tab, in the open terminal window if any.
                          Since #330 they have their own room in the status column and no longer cover the usage meters' percentages. -->
-                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                    <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
                       <Button Classes="icon row-action reload" Click="OnRestart" IsVisible="{Binding ShowReload}" Margin="0,-6,0,-6"
                               ToolTip.Tip="{Binding RestartTip}" AutomationProperties.Name="{Binding ReloadName}">
                         <Path Data="{StaticResource RestartIcon}" />
@@ -702,13 +737,10 @@
     <local:ShimmerText x:Name="ShortcutHint" Classes="caption muted" Margin="75,0,0,0" HorizontalAlignment="Left" IsHitTestVisible="False" TextTrimming="CharacterEllipsis" />
     </local:GaugeDock>
 
-    <!-- #666: AI monitoring's summary of the tabs, under the tab list (and its gauges); hidden while monitoring is off. -->
-    <local:MonitorSummaryView x:Name="MonitorLine" Grid.Row="4" Margin="0,12,0,0" />
-
-    <Grid Grid.Row="5" ColumnDefinitions="*,Auto,Auto,Auto" Margin="0,16,0,0">
+    <Grid Grid.Row="4" ColumnDefinitions="*,Auto,Auto,Auto" Margin="0,16,0,0">
       <!-- The running version sits under the status, bottom left, so a report always says which build it was.
            The status line is for neutral acknowledgements only; errors use the banner at the top (#153). -->
-      <!-- #434: everything here is anchored to the bottom edge, so a status or progress line appearing above the zoom row grows the
+      <!-- #434: everything here is anchored to the bottom edge, so a status or progress line appearing above the footer grows the
            row upwards and never moves the buttons; a moving button lost a click whose press and release straddled the change. -->
       <StackPanel Grid.Column="0" VerticalAlignment="Bottom" Margin="0,0,20,0" Spacing="4">
         <!-- #383: while Start all waits for WSL (or the terminal), a progress line instead of a window that seems frozen. -->
@@ -725,30 +757,12 @@
         </StackPanel>
         <TextBlock Classes="muted" Text="{Binding Status}" TextWrapping="Wrap" IsVisible="{Binding Status, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
         <DockPanel Height="{Binding #LaunchButton.Bounds.Height}">
-          <!-- #298: the window zoom, bottom left: − / the percentage (a click resets to 100 %) / +, also Ctrl −, Ctrl 0 and Ctrl +.
-               #301: the percentage is the level shown, the user's own times the screen's automatic factor; its tip says when that applies.
-               The icon buttons' own padding is pulled out on the left, so the − lines up with the content above. -->
-          <StackPanel x:Name="ZoomControl" DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center" Margin="-7,0,14,0"
-                      AutomationProperties.Name="{local:T windowZoom.name}">
-            <Button Classes="icon" Width="28" Height="28" Click="OnZoomOut" IsEnabled="{Binding CanZoomOut}"
-                    ToolTip.Tip="{local:T windowZoom.out.tip}" ToolTip.ShowOnDisabled="True" AutomationProperties.Name="{local:T windowZoom.out}">
-              <Path Data="{StaticResource MinusIcon}" />
-            </Button>
-            <Button Classes="link zoom-level" MinWidth="40" Padding="2,4" HorizontalContentAlignment="Center" Click="OnZoomReset"
-                    ToolTip.Tip="{Binding MainZoomResetTip}" AutomationProperties.Name="{Binding MainZoomResetName}">
-              <TextBlock Classes="muted caption" Text="{Binding MainZoomText}" />
-            </Button>
-            <Button Classes="icon" Width="28" Height="28" Click="OnZoomIn" IsEnabled="{Binding CanZoomIn}"
-                    ToolTip.Tip="{local:T windowZoom.in.tip}" ToolTip.ShowOnDisabled="True" AutomationProperties.Name="{local:T windowZoom.in}">
-              <Path Data="{StaticResource PlusIcon}" />
-            </Button>
-          </StackPanel>
           <!-- #226: the version opens the same view as the update banner's "Show more" (#252: What's new in BoosterAI, since the previous version or up to the offered one). -->
           <Button Classes="link version" DockPanel.Dock="Left" HorizontalAlignment="Left" VerticalAlignment="Center" Padding="0" Click="OnUpdateMore"
                   ToolTip.Tip="{local:T version.tip}" AutomationProperties.Name="{Binding VersionName}">
             <TextBlock Classes="muted caption" Text="{Binding VersionText}" />
           </Button>
-          <!-- #533, #537: the hint about the zoom, beside its buttons, and the one about the consoles while the tab list leaves no room for it. -->
+          <!-- #533, #537: the hint about zoom and the one about the consoles while the tab list leaves no room for it. -->
           <local:ShimmerText x:Name="FooterHint" Classes="caption muted" Margin="24,0,0,0" HorizontalAlignment="Left" VerticalAlignment="Center"
                              IsVisible="False" IsHitTestVisible="False" TextTrimming="CharacterEllipsis" />
         </DockPanel>
@@ -771,8 +785,9 @@
   <local:AccountStatisticsView x:Name="AccountStatisticsPage" IsVisible="False" />
   <!-- #367: a click on a running tab's Project cell (or any show-terminal path while WSL is hidden, #368) shows its terminal here. -->
   <local:TerminalView x:Name="TerminalPage" IsVisible="False" />
-  <!-- #599, #604: share the top padding above the buttons and hints. Neither notice takes focus or terminal clicks. -->
-  <Panel Margin="0,-19,0,0" Height="21" VerticalAlignment="Top" IsHitTestVisible="False">
+  </Panel>
+  <!-- A terminal summary owns the strip between updates. Answer receipts can temporarily take its place. -->
+  <Panel IsVisible="{Binding ShowChannelStrip}" Height="21" VerticalAlignment="Top" IsHitTestVisible="False">
     <Border x:Name="StatusNotice" Classes="callout" IsVisible="False" HorizontalAlignment="Center"
             MaxWidth="680" Padding="12,1,12,2" VerticalAlignment="Center">
       <Grid ColumnDefinitions="Auto,*">
@@ -804,13 +819,15 @@
       </ItemsControl.ItemTemplate>
     </ItemsControl>
   </Panel>
-  <!-- #527: the boost question floats over every page, above the main page's buttons and a CLI's input line at the bottom. -->
+  <!-- #527: the boost question floats above the bottom controls on every page. -->
   <local:BoostOfferView x:Name="BoostCard" DataContext="{Binding BoostOffer}" IsVisible="{Binding $self.DataContext, Converter={x:Static ObjectConverters.IsNotNull}}"
                         HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,-12,64" />
+  <!-- #716: expanding the status strip must never resize a terminal. -->
+  <local:MonitorToastView x:Name="MonitorToast" IsVisible="{Binding ShowMonitorStrip}" MaxWidth="960" VerticalAlignment="Top" />
   <!-- #468: the update window over the whole main window (the negative margin covers the page padding). The dimmed pages behind it
        are disabled while it is open (MainWindow.SystemUpdate.cs); it asks for confirmation, shows the phases, live output and
        outcome, and closes only on Cancel before the run or Close after it, never while a part runs. -->
-  <Grid x:Name="SystemUpdateWindow" Margin="-28,-22,-28,-20" Background="{DynamicResource ScrimBrush}"
+  <Grid x:Name="SystemUpdateWindow" Margin="-28,-3,-28,-20" Background="{DynamicResource ScrimBrush}"
         IsVisible="{Binding SystemUpdate.IsWindowOpen}">
     <Border x:Name="SystemUpdateCard" Classes="modal-card" Focusable="True" HorizontalAlignment="Center" VerticalAlignment="Center"
             Width="600" Margin="24" AutomationProperties.Name="{Binding SystemUpdate.WindowTitle}">

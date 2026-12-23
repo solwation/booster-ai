@@ -18,6 +18,42 @@ public sealed class TerminalRenderCacheTests
 {
     private const string E = "\u001b";
 
+    [Fact]
+    public void HorizontalFramesUseOneItemPerVisibleRunOfTheSameColourAndWeight()
+    {
+        UiSession.Run(() =>
+        {
+            const int cols = 200, rows = 5;
+            using var model = new TerminalViewModel(null, () => null);
+            var t = model.Emulator;
+            t.Resize(cols, rows);
+            t.Feed($"{new string('─', cols)}\r\n{new string('━', cols)}\r\n{new string('═', cols)}\r\n"
+                + $"──{E}[31m──━━══{E}[8m═{E}[28m══\r\n╭────╮");
+            var (canvas, bitmap) = View(model, GridSize(cols, rows));
+            using var _ = bitmap;
+            bitmap.Render(canvas);
+            for (var i = 0; i < 3; i++) Assert.Equal(1, canvas.CachedItemCount(t.Line(i)));
+            Assert.Equal(5, canvas.CachedItemCount(t.Line(3)));
+            Assert.Equal(3, canvas.CachedItemCount(t.Line(4)));
+        });
+    }
+
+    [Fact]
+    public void RoundedCornersReuseTheirPathsAtTheSameSizeAndScale()
+    {
+        UiSession.Run(() =>
+        {
+            var paint = new TerminalPaint();
+            var size = new Size(7.8, 17);
+            foreach (var corner in "╭╮╰╯")
+            {
+                var path = paint.PathFor(corner, size, 1);
+                Assert.Same(path, paint.PathFor(corner, size, 1));
+                Assert.NotSame(path, paint.PathFor(corner, size * 0.7, 0.7));
+            }
+        });
+    }
+
     /// <summary>A framed screen full of short words, each in its own colour: what an agent CLI's busy screen costs to draw.</summary>
     private static string ColouredScreen(int cols, int rows)
     {

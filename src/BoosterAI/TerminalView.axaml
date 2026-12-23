@@ -7,10 +7,10 @@
        Every key goes to the focused terminal except the view's own shortcuts: in 1-pane mode Ctrl+PgUp/PgDn and Ctrl+(Shift+)Tab switch
        tab (main page included, #380/#387), in multi-pane mode they move focus between panes (#399); Ctrl+Shift+A opens the agent/model
        menu, Ctrl+Shift+Enter maximizes the active pane of a multi-pane layout or restores the layout (#532), Back and Ctrl+Shift+W return to the main page (TerminalView.axaml.cs, MainWindow.Terminal.cs). -->
-  <!-- #438: 1 pane and multi-pane share one structure: the view's own title row (Back, zoom, Layout, ?, fullscreen),
+  <!-- #438: 1 pane and multi-pane share one structure: the view's own title row (Back, Layout, ?, fullscreen),
        then the pane grid, where every pane (also the only one in 1-pane mode) is a TerminalPaneView with its own header. -->
   <Grid RowDefinitions="Auto,*">
-    <Grid x:Name="TopRow" Grid.Row="0" ColumnDefinitions="*,Auto,*" Margin="0,0,0,10">
+    <Grid x:Name="TopRow" Grid.Row="0" ColumnDefinitions="*,Auto" Margin="0,0,0,10">
       <!-- #442: keep the space after Back free; layout details live in the Layout picker and its tooltip. Only a shortcut hint may show there (#537). -->
       <Grid x:Name="TopLeft" Grid.Column="0" ColumnDefinitions="Auto,*" VerticalAlignment="Top">
         <Button x:Name="BackButton" Grid.Column="0" Classes="main-action secondary" Padding="0" Width="32" Height="32" VerticalAlignment="Top" Margin="0,0,10,0"
@@ -19,31 +19,19 @@
           <Path Data="{StaticResource BackIcon}" Width="16" Height="16" Stretch="None" StrokeThickness="1.5"
                 StrokeLineCap="Round" StrokeJoin="Round" Stroke="{DynamicResource TextBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
         </Button>
-        <!-- #666: AI monitoring's summary on one line after Back (MainWindow binds it to the MainViewModel); hidden while off. -->
-        <local:MonitorSummaryView x:Name="MonitorLine" Grid.Column="1" Compact="True" HorizontalAlignment="Left" VerticalAlignment="Center"
-                                  Margin="0,0,12,0" />
       </Grid>
 
-      <!-- Top bar center (#413, #418, #438): window zoom control (− 100 % +) centred horizontally across TopRow. -->
-      <StackPanel x:Name="TerminalZoomControl" Grid.Column="1" x:DataType="local:MainViewModel" Orientation="Horizontal"
-                  HorizontalAlignment="Center" VerticalAlignment="Center" Margin="12,0"
-                  AutomationProperties.Name="{local:T windowZoom.name}" IsVisible="False">
-        <Button x:Name="TerminalZoomOutButton" Classes="icon" Width="28" Height="28" Click="OnZoomOut" IsEnabled="{Binding CanZoomOut}"
-                ToolTip.Tip="{local:T windowZoom.out.tip}" ToolTip.ShowOnDisabled="True" AutomationProperties.Name="{local:T windowZoom.out}">
-          <Path Data="{StaticResource MinusIcon}" />
-        </Button>
-        <Button x:Name="TerminalZoomResetButton" Classes="link zoom-level" MinWidth="40" Padding="2,4" HorizontalContentAlignment="Center" Click="OnZoomReset"
-                ToolTip.Tip="{Binding MainZoomResetTip}" AutomationProperties.Name="{Binding MainZoomResetName}">
-          <TextBlock x:Name="TerminalZoomText" Classes="muted caption" Text="{Binding MainZoomText}" />
-        </Button>
-        <Button x:Name="TerminalZoomInButton" Classes="icon" Width="28" Height="28" Click="OnZoomIn" IsEnabled="{Binding CanZoomIn}"
-                ToolTip.Tip="{local:T windowZoom.in.tip}" ToolTip.ShowOnDisabled="True" AutomationProperties.Name="{local:T windowZoom.in}">
-          <Path Data="{StaticResource PlusIcon}" />
-        </Button>
-      </StackPanel>
-
       <!-- #399, #405, #404, #419: Quiet Layout dropdown (frame and centered chevron appear on hover, focus or while open), compact ? shortcuts button and borderless fullscreen toggle. -->
-      <StackPanel x:Name="TopRightControls" Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" HorizontalAlignment="Right">
+      <StackPanel x:Name="TopRightControls" Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" HorizontalAlignment="Right">
+        <!-- #678: AI monitoring's summary button (MainWindow binds it to the MainViewModel): shows the latest summary as a notice that
+             stays until closed, or hides the notice that shows; only while monitoring is on and has a summary. -->
+        <ToggleButton x:Name="MonitorButton" x:DataType="local:MainViewModel" Classes="hide-toggle monitor-button" Padding="0" Width="32" Height="32" MinHeight="32"
+                      IsChecked="{Binding ShowMonitorSummary, Mode=TwoWay}" IsVisible="{Binding HasMonitorSummary, FallbackValue=False}" VerticalAlignment="Center"
+                      HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
+                      ToolTip.Tip="{Binding MonitorSummaryButtonTip}" AutomationProperties.Name="{Binding MonitorSummaryButtonTip}">
+          <Path Data="{StaticResource SparkleIcon}" Width="16" Height="16" Stretch="None" StrokeThickness="1.5"
+                StrokeLineCap="Round" StrokeJoin="Round" HorizontalAlignment="Center" VerticalAlignment="Center" />
+        </ToggleButton>
         <Button x:Name="LayoutButton" Classes="agent-info layout-btn quiet" Height="32" Padding="10,0" VerticalAlignment="Center"
                 ToolTip.Tip="{local:T terminal.layout.tip}" AutomationProperties.Name="{local:T terminal.layout}">
           <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
@@ -159,7 +147,7 @@
         </Button>
       </StackPanel>
       <!-- #537, #560: a keyboard shortcut hint beside the button it is about, else centred at the top, in space nothing else uses (HintPlacer). -->
-      <Canvas x:Name="HintLayer" Grid.ColumnSpan="3" IsHitTestVisible="False">
+      <Canvas x:Name="HintLayer" Grid.ColumnSpan="2" IsHitTestVisible="False">
         <local:ShimmerText x:Name="HintLine" Classes="caption muted" IsVisible="False" />
       </Canvas>
     </Grid>

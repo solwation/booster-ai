@@ -245,7 +245,7 @@ public sealed class VoiceUiTests : IDisposable
             var mainMic = main.FindControl<Button>("MainVoiceButton")!;
             var settings = main.FindControl<Button>("SettingsButton")!;
             var hideToggle = main.GetVisualDescendants().OfType<Avalonia.Controls.Primitives.ToggleButton>()
-                .Single(b => b.Classes.Contains("hide-toggle"));
+                .Single(b => b.Classes.Contains("hide-toggle") && b.Name != "MainMonitorButton");
             var mainFs = main.MainFullScreenToggle;
             mainFs.IsVisible = true;
 

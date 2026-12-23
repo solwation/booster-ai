@@ -57,7 +57,7 @@ public sealed class TabMirrorTests(Xunit.Abstractions.ITestOutputHelper output) 
         var screen = Path.Combine(session.Directory, TabMirror.ScreenFile("tab1"));
         File.WriteAllText(screen, new MirrorHeader("s1", 0, 80, 24, false, null, 0).Format() + "hello");
         File.SetLastWriteTimeUtc(screen, DateTime.UtcNow.AddMinutes(-5)); // quiet for a while, as an idle tab's file is
-        var mirror = session.Mirror("tab1")!;
+        using var mirror = session.Mirror("tab1")!;
         var first = mirror.Read(null)!;
         Assert.Equal("hello", Encoding.ASCII.GetString(first.Data));
         var idle = mirror.Read(first.Next)!; // empty: remembers the file's state
@@ -86,7 +86,7 @@ public sealed class TabMirrorTests(Xunit.Abstractions.ITestOutputHelper output) 
         var output = new byte[1 << 20];
         new Random(502).NextBytes(output);
         File.WriteAllBytes(screen, [.. Encoding.ASCII.GetBytes(new MirrorHeader("s1", 0, 80, 24, false, null, 0).Format()), .. output]);
-        var mirror = session.Mirror("tab1")!;
+        using var mirror = session.Mirror("tab1")!;
         var buffer = new byte[32 * 1024];
         var played = new MemoryStream(output.Length);
         MirrorPosition? at = new MirrorPosition("s1", 0);
@@ -104,7 +104,7 @@ public sealed class TabMirrorTests(Xunit.Abstractions.ITestOutputHelper output) 
         var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
         Assert.Equal(new MirrorPosition("s1", output.Length), at);
         Assert.True(played.ToArray().AsSpan().SequenceEqual(output));
-        // 33 reads of the megabyte: a file handle each, no megabyte of arrays and no header parsed again (1 MiB and more before, #502).
+        // 33 reads of the megabyte: one shared file handle, no megabyte of arrays and no header parsed again (1 MiB and more before, #502).
         Assert.True(allocated < 64 * 1024, $"{allocated / 1024} KiB allocated");
 
         // A header rewritten in place (a new size) is read as it is now, and a read into an array of its own still fits its bytes.
@@ -137,9 +137,56 @@ public sealed class TabMirrorTests(Xunit.Abstractions.ITestOutputHelper output) 
         File.WriteAllBytes(path, Encoding.ASCII.GetBytes(header.Format() + data));
 
     [Fact]
+    public void GrowingScreenReusesOneHandleUntilTheReaderIsReleased()
+    {
+        using var mirror = new TabMirror(_root, "tab1");
+        var path = Path.Combine(_root, TabMirror.ScreenFile("tab1"));
+        Screen(path, new MirrorHeader("s1", 0, 80, 24, false, null, 0), "");
+        var at = new MirrorPosition("s1", 0);
+        var buffer = new byte[8];
+        for (var i = 0; i < 30; i++)
+        {
+            File.AppendAllText(path, "x");
+            var read = mirror.Read(at, buffer)!.Value;
+            Assert.Equal(1, read.Count);
+            at = read.Next;
+        }
+        Assert.Equal(1, mirror.ScreenOpens);
+        mirror.Dispose();
+        Assert.Null(mirror.Read(at));
+        using var exclusive = File.Open(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+    }
+
+    [Fact]
+    public void AReplacedScreenWithTheSameSizeAndTimestampIsNotTheCachedFile()
+    {
+        using var mirror = new TabMirror(_root, "tab1");
+        var path = Path.Combine(_root, TabMirror.ScreenFile("tab1"));
+        var header = new MirrorHeader("s1", 0, 80, 24, false, null, 0);
+        var written = DateTime.UtcNow.AddMinutes(-5);
+        Screen(path, header, "old");
+        File.SetLastWriteTimeUtc(path, written);
+        var first = mirror.Read(null)!;
+        Assert.Empty(mirror.Read(first.Next)!.Data);
+        Screen(path + ".tmp", header with { Stream = "s2" }, "new");
+        File.SetLastWriteTimeUtc(path + ".tmp", written);
+        // Win32 can rename an open file shared for delete but may reject overwriting it in place.
+        if (OperatingSystem.IsWindows()) File.Move(path, path + ".old");
+        File.Move(path + ".tmp", path, overwrite: true);
+        var next = mirror.Read(first.Next)!;
+        Assert.True(next.Gap);
+        Assert.Equal("new", Encoding.ASCII.GetString(next.Data));
+        Assert.Equal(2, mirror.ScreenOpens);
+        File.Delete(path);
+        Assert.Null(mirror.Read(next.Next));
+        Screen(path, header, "back");
+        Assert.Equal("back", Encoding.ASCII.GetString(mirror.Read(next.Next)!.Data));
+    }
+
+    [Fact]
     public void AReaderFollowsTheOutputAndSeesWhereItWasCutBack()
     {
-        var mirror = new TabMirror(_root, "tab1");
+        using var mirror = new TabMirror(_root, "tab1");
         var path = Path.Combine(_root, TabMirror.ScreenFile("tab1"));
         var h = new MirrorHeader("s1", 0, 80, 24, false, null, 0);
         Screen(path, h, "hello");

@@ -142,7 +142,18 @@ public sealed class TerminalViewModel : Observable, IDisposable
     public TabViewModel? Tab { get; }
     public TerminalEmulator Emulator { get; }
 
-    public string Title => IsShell ? Loc.Get("terminal.pane.shell") : Tab?.Name.Trim() ?? "";
+    public PaneStatistics? Statistics { get; private init; }
+    public bool IsStatistics => Statistics is not null;
+    internal static TerminalViewModel ForStatistics(MainViewModel owner, bool sample) =>
+        new(null, () => null, scrollback: 0) { Statistics = owner.OpenPaneStatistics(sample) };
+
+    internal const string IssueflowTitle = "Issueflow.";
+    public bool IsIssueflow { get; private init; }
+    internal bool IsUtility => IsStatistics || IsIssueflow;
+    internal static TerminalViewModel ForIssueflow() =>
+        new(null, () => null, scrollback: 0) { IsIssueflow = true };
+
+    public string Title => IsIssueflow ? IssueflowTitle : IsStatistics ? Loc.Get("terminal.pane.statistics") : IsShell ? Loc.Get("terminal.pane.shell") : Tab?.Name.Trim() ?? "";
     public string AgentText => Tab is null ? "" : Loc.Display("llm", Tab.Llm);
 
     /// <summary>The agent's name beside its icon in the header (#392); the same word as the main window's Agent list.</summary>
@@ -528,6 +539,8 @@ public sealed class TerminalViewModel : Observable, IDisposable
         // The keys are written to the tab's control file on this thread (#612: named in the responsiveness log if that is slow).
         using (UiActivity.Enter("terminal-input")) mirror.SendText(keys);
         Sent();
+        // Enter (or Ctrl+Enter told apart, #528) sends what was typed: a question AI monitoring flagged is answered (#707).
+        if (keys is TerminalKeys.Enter or "\u001b[13;5u") Tab?.AnsweredByUser();
     }
 
     /// <summary>Pasted text, bracketed when the CLI turned bracketed paste on (mode 2004).</summary>
@@ -577,7 +590,7 @@ public sealed class TerminalViewModel : Observable, IDisposable
     /// <summary>Screenshots only (--fake-paste-notice): shows <paramref name="text"/> as a paste notice.</summary>
     internal void ShowSampleNotice(string text) => ShowNotice(text);
 
-    private void ShowNotice(string? text)
+    internal void ShowNotice(string? text)
     {
         _noticeSince = _now();
         if (PasteNotice == text) return;
@@ -831,9 +844,11 @@ public sealed class TerminalViewModel : Observable, IDisposable
         if (_disposed) return;
         if (Tab is not null) Tab.PropertyChanged -= OnTabChanged;
         Release();
+        Statistics?.Release();
         _shellSession?.Dispose();
         _shellSession = null;
         // Not disposed: a "size release" that could not be written yet stays with the mirror's retry timer, which stops by itself.
+        _mirror?.CloseReader();
         _mirror?.Flush();
         _disposed = true;
     }

@@ -115,8 +115,22 @@ public sealed class AppConfig
     public bool AssistantVoice { get; set; } = false;
     /// <summary>AI-övervakning (#666): the assistant summarizes the open tabs and flags what needs the user. Off by default.</summary>
     public bool AssistantMonitor { get; set; } = false;
-    /// <summary>AI monitoring's summary line shows (main page, terminal view, usage views); its × turns it off.</summary>
+    /// <summary>A new AI monitoring summary shows as a notice by itself (#678); off, only the summary button shows it. The key is the former summary line's.</summary>
     public bool AssistantMonitorLine { get; set; } = true;
+    public bool AssistantReadAloud { get; set; }
+    /// <summary>Read-aloud muted from the AI summary in the status strip (#732): Settings' read-aloud, voice and volume are kept, nothing is spoken until unmuted.</summary>
+    public bool AssistantSpeechMuted { get; set; }
+    /// <summary>Read-aloud volume in percent, independent of sound effects. 100 preserves the original audio.</summary>
+    public int AssistantSpeechVolume { get; set; } = 100;
+    /// <summary>The voice language of read-aloud (#700): "auto" (default, #704) follows each message's own language, or "sv"/"en".</summary>
+    public string AssistantSpeechLanguage { get; set; } = AutoSpeechLanguage;
+    /// <summary>The user changed the speech language in Settings. Written since #704, when auto became the default: a config without
+    /// the key is older and gets auto once (<see cref="ConfigStore.Parse"/>).</summary>
+    public bool AssistantSpeechLanguageChosen { get; set; }
+    public const string AutoSpeechLanguage = "auto";
+    /// <summary>Read-aloud voice source (#706): "embedded" (default) or "system".</summary>
+    public string AssistantSpeechSource { get; set; } = EmbeddedSpeechVoices.Embedded;
+    public string AssistantSpeechGender { get; set; } = "default";
     /// <summary>The interval choices of <see cref="AssistantMonitorMinutes"/>.</summary>
     public static readonly int[] MonitorMinuteChoices = [5, 10, 15, 30, 60];
     private int _assistantMonitorMinutes = 10;
@@ -406,7 +420,8 @@ public static class ConfigStore
     /// The old "Hide WSL" toggle's <c>HideWsl</c> (#368) is ignored and dropped at the next save: <see cref="AppConfig.ShowWsl"/>
     /// (#393) starts off, so the windows are hidden for everyone after the upgrade, whatever the toggle was.
     /// A config without <see cref="AppConfig.AssistantVoice"/> takes the AI assistant's agent, model and account from the voice
-    /// rewrite's old keys (#665, <see cref="MigrateVoiceRewrite"/>).
+    /// rewrite's old keys (#665, <see cref="MigrateVoiceRewrite"/>). A config without <see cref="AppConfig.AssistantSpeechLanguageChosen"/>
+    /// reads its messages aloud in the automatic language (#704), as does one with an unknown speech language.
     /// </summary>
     public static AppConfig? Parse(string json)
     {
@@ -424,6 +439,13 @@ public static class ConfigStore
             cfg.CloseButton = CloseButtonPolicy.Migrate(tray.ValueKind == JsonValueKind.True, CloseButtonPolicy.TrayPlatform);
         cfg.CloseButton = CloseButtonPolicy.Normalize(cfg.CloseButton);
         cfg.VoiceSpeechModel = VoiceSpeechModels.NormalizeChoice(cfg.VoiceSpeechModel);
+        if (cfg.AssistantSpeechGender is not ("male" or "female")) cfg.AssistantSpeechGender = "default";
+        cfg.AssistantSpeechVolume = AssistantSpeech.ClampVolume(cfg.AssistantSpeechVolume);
+        cfg.AssistantSpeechSource = EmbeddedSpeechVoices.NormalizeSource(cfg.AssistantSpeechSource);
+        // Auto is the default for configs from before it existed too (#704): the language setting was a day old and experimental.
+        if (cfg.AssistantSpeechLanguage is not (AppConfig.AutoSpeechLanguage or "sv" or "en")
+            || root.ValueKind == JsonValueKind.Object && !root.TryGetProperty(nameof(AppConfig.AssistantSpeechLanguageChosen), out _))
+            cfg.AssistantSpeechLanguage = AppConfig.AutoSpeechLanguage;
         // v0.113.0 always wrote its default "small"; base or medium there can only come from the explicit UI (#611).
         if (!root.TryGetProperty(nameof(AppConfig.VoiceSpeechModelChosen), out _))
             cfg.VoiceSpeechModelChosen = cfg.VoiceSpeechModel is VoiceSpeechModels.BaseId or VoiceSpeechModels.MediumId;
@@ -540,6 +562,13 @@ public static class ConfigMerge
         S(c => c.AssistantVoice, (c, v) => c.AssistantVoice = v),
         S(c => c.AssistantMonitor, (c, v) => c.AssistantMonitor = v),
         S(c => c.AssistantMonitorLine, (c, v) => c.AssistantMonitorLine = v),
+        S(c => c.AssistantSpeechGender, (c, v) => c.AssistantSpeechGender = v),
+        S(c => c.AssistantSpeechVolume, (c, v) => c.AssistantSpeechVolume = v),
+        S(c => c.AssistantReadAloud, (c, v) => c.AssistantReadAloud = v),
+        S(c => c.AssistantSpeechMuted, (c, v) => c.AssistantSpeechMuted = v),
+        S(c => c.AssistantSpeechLanguage, (c, v) => c.AssistantSpeechLanguage = v),
+        S(c => c.AssistantSpeechLanguageChosen, (c, v) => c.AssistantSpeechLanguageChosen = v),
+        S(c => c.AssistantSpeechSource, (c, v) => c.AssistantSpeechSource = v),
         S(c => c.AssistantMonitorMinutes, (c, v) => c.AssistantMonitorMinutes = v),
         S(c => c.AutoCompactMode, (c, v) => c.AutoCompactMode = v),
         S(c => JsonSerializer.Serialize(c.AutoCompactSettings, ConfigJsonContext.Default.ListAutoCompactSetting),

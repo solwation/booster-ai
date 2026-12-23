@@ -1,67 +1,797 @@
 {
   "releases": [
     {
-      "version": "0.118.1",
-      "date": "2026-12-18",
-      "previous": "0.118.0",
+      "version": "0.127.0",
+      "date": "2026-12-22",
+      "previous": "0.126.1",
       "summary": {
-        "sv": "AI-övervakningen följer sparat konto, intervall och flikar rätt, och fältnotisen förklarar Efter Starta.",
-        "en": "AI monitoring follows the saved account, interval and tabs right, and the tray notice explains After Start."
+        "sv": "Öppna Issueflow bredvid agenten i Windows och se antalet aktiva ärenden direkt efter fliknamnet.",
+        "en": "Open Issueflow beside your agent on Windows and see active issue counts next to tab names."
       },
       "features": [
         {
-          "issue": 673,
+          "issue": 743,
           "title": {
-            "sv": "AI-övervakning med borttaget konto",
-            "en": "AI monitoring with a removed account"
+            "sv": "Öppna Issueflow bredvid din agent",
+            "en": "Open Issueflow beside your agent"
           },
           "howto": {
-            "sv": "Har du tagit bort kontot som assistenten använder stoppas övervakningen innan någon flik läses, och Inställningar → AI-assistans visar kontofelet. Välj ett annat konto där.",
-            "en": "If you removed the account the assistant uses, monitoring stops before any tab is read and Settings → AI assistance shows the account error. Pick another account there."
+            "sv": "Välj Inställningar → Allmänt → Issueflow i Windows. Validera och spara din personliga GitHub-token. Öppna en layout med flera rutor och välj ”Issueflow.” under Statistik för att logga in automatiskt.",
+            "en": "On Windows, validate and save a personal GitHub token in Settings → General → Issueflow. Open a multi-pane layout and choose “Issueflow.” below Statistics to sign in automatically."
           },
-          "docs": "DETAILS.md#ai-monitoring",
-          "topic": "ai-assistance"
+          "docs": "DETAILS.md#issueflow-pane",
+          "topic": "issueflow",
+          "image": {
+            "sv": "releases/0.127.0/menu-sv.png",
+            "en": "releases/0.127.0/menu-en.png"
+          }
         },
         {
-          "issue": 674,
+          "issue": 745,
           "title": {
-            "sv": "Övervakningen följer det sparade intervallet",
-            "en": "Monitoring follows the saved interval"
+            "sv": "Se aktiva ärenden vid fliknamnet",
+            "en": "See active issues next to the tab name"
           },
           "howto": {
-            "sv": "Övervakningen startar med intervallet du sparat i stället för tio minuter, och ändrar du övervakningen i en annan BoosterAI tar den här över av- eller påslag och intervall direkt.",
-            "en": "Monitoring starts at the interval you saved instead of ten minutes, and when another BoosterAI changes monitoring, this one takes over the switch and the interval at once."
+            "sv": "Öppna terminalvyn. När agenten rapporterar ett antal visas det direkt efter fliknamnet. Läs agentens status på raden under.",
+            "en": "Open the terminal view. When an agent reports an issue count, it appears beside the tab name. Read the agent’s status on the line below."
           },
-          "docs": "DETAILS.md#ai-monitoring",
-          "topic": "ai-assistance"
-        },
-        {
-          "issue": 675,
-          "title": {
-            "sv": "Markeringar bara på oförändrade flikar",
-            "en": "Flags only on unchanged tabs"
-          },
-          "howto": {
-            "sv": "En övervakningskörning tar några minuter. Har en flik startats om, avslutats eller stängts under tiden får den ingen markering eller notis från den körningen.",
-            "en": "A monitoring run takes a few minutes. A tab restarted, ended or closed meanwhile gets no flag or notification from that run."
-          },
-          "docs": "DETAILS.md#ai-monitoring",
-          "topic": "ai-assistance"
-        },
-        {
-          "issue": 677,
-          "title": {
-            "sv": "Fältnotisen och Stäng-knappen",
-            "en": "The tray notice and the close button"
-          },
-          "howto": {
-            "sv": "Döljer Efter Starta = Stäng fönstret i fältet förklarar notisen det i stället för att råda dig att ändra Stäng-knappen (X). Den gamla kryssrutan flyttas till Stäng-knappen utan att låsa plattformens standard.",
-            "en": "When After Start = Close hides the window in the tray, the notice explains that instead of advising the Close button (X). The old checkbox moves to Close button without locking in the platform default."
-          },
-          "docs": "DETAILS.md#watching-the-tabs"
+          "docs": "DETAILS.md#tab-status-channel",
+          "topic": "active-issues",
+          "image": {
+            "sv": "releases/0.127.0/badge-sv.png",
+            "en": "releases/0.127.0/badge-en.png"
+          }
         }
       ],
       "changes": [
+        "Show the active issue count beside the terminal tab name (#745)",
+        "Enable Windows native child hosting, preserve the Issueflow favicon and document setup (#743, #744)",
+        "Validate the Issueflow PAT in Windows settings and keep it in Credential Manager (#744)",
+        "Host the Issueflow dashboard in WebView2 with a document-scoped sign-in message (#743)",
+        "Offer Issueflow below Statistics in enabled pane pickers and withdraw its views when disabled (#743)"
+      ]
+    },
+    {
+      "version": "0.126.1",
+      "date": "2026-12-22",
+      "previous": "0.126.0",
+      "summary": {
+        "sv": "En enda symbol under boost. AI-sammanfattningen förblir kompakt vid frågor och visar ingen fast räknarlista.",
+        "en": "A single boost indicator. AI summaries stay compact for questions and omit the list of issue counts."
+      },
+      "features": [
+        {
+          "issue": 741,
+          "title": {
+            "sv": "Logotypen ersätter prestandaindikatorn",
+            "en": "The boost logo replaces the performance indicator"
+          },
+          "howto": {
+            "sv": "Under boost visas logotypen i stället för prestandaindikatorn i fliklistan och WSL-rutan. Klicka på logotypen för att avsluta boosten. Då visas den aktuella belastningen igen.",
+            "en": "While a tab has a boost, its logo replaces the performance indicator in the project list and terminal. Click the logo to stop the boost and see the current load again."
+          },
+          "docs": "DETAILS.md#boost",
+          "topic": "boost",
+          "image": {
+            "sv": "releases/0.126.1/boost-sv.png",
+            "en": "releases/0.126.1/boost-en.png"
+          }
+        },
+        {
+          "issue": 742,
+          "title": {
+            "sv": "AI-sammanfattningen förblir kompakt",
+            "en": "AI summaries stay compact"
+          },
+          "howto": {
+            "sv": "Frågor markeras i fliken. Håll pekaren över stjärnan för att läsa mer. AI:n kan använda antalet aktiva ärenden för att förklara vad som har ändrats. Antalen finns kvar i flikarnas egna statusmeddelanden och i Statistik.",
+            "en": "Questions mark the relevant tab. Hover over the star to read more. The assistant can use active issue counts to explain changes. Find the counts in each tab’s own status and in Statistics."
+          },
+          "docs": "DETAILS.md#ai-monitoring",
+          "topic": "ai-assistance",
+          "image": {
+            "sv": "releases/0.126.1/summary-sv.png",
+            "en": "releases/0.126.1/summary-en.png"
+          }
+        }
+      ],
+      "changes": [
+        "Keep AI summaries compact and use issue counts only as context (#742)",
+        "Replace the performance indicator with the boost logo in both views (#741)",
+        "Exercise immediate watchdog replies without thread pool delays (#740)"
+      ]
+    },
+    {
+      "version": "0.126.0",
+      "date": "2026-12-22",
+      "previous": "0.125.0",
+      "summary": {
+        "sv": "En pulserande BoosterAI-logotyp visar boost i fliklistan och terminalen. Klicka på den för att avsluta boosten.",
+        "en": "A gently pulsing BoosterAI logo marks a boosted tab in the list and terminal. Click it to stop the boost."
+      },
+      "features": [
+        {
+          "issue": 739,
+          "title": {
+            "sv": "Samma lugna boostmarkering i båda vyerna",
+            "en": "One boost indicator in both views"
+          },
+          "howto": {
+            "sv": "När en flik har boost i WSL pulserar logotypen i fliklistan och i terminalrutans rubrik. Klicka på den för att avsluta boosten. Statuspunkten och resursbågarna syns bredvid. Logotypen står stilla när animationer är avstängda.",
+            "en": "When a WSL tab has a boost, the logo pulses in the project list and terminal header. Click it to stop the boost. The status dot and resource arcs stay visible. The logo stays still with animations off."
+          },
+          "docs": "DETAILS.md#boost",
+          "topic": "boost",
+          "image": {
+            "sv": "releases/0.126.0/boost-sv.png",
+            "en": "releases/0.126.0/boost-en.png"
+          }
+        }
+      ],
+      "changes": [
+        "Use one pulsing BoosterAI logo for boosted tabs in the project list and terminal panes (#739)",
+        "Refresh the Pages tour, gallery and README for the current desktop UI (#738)"
+      ]
+    },
+    {
+      "version": "0.125.0",
+      "date": "2026-12-22",
+      "previous": "0.124.1",
+      "summary": {
+        "sv": "Statistik har fått en tydligare överblick. AI-sammanfattningen kontrollerar att frågor fortfarande väntar på svar.",
+        "en": "A clearer Statistics pane and AI summaries that check whether questions still need an answer."
+      },
+      "features": [
+        {
+          "issue": 736,
+          "title": {
+            "sv": "Statistik som anpassar sig till rutan",
+            "en": "Statistics that fit the pane"
+          },
+          "howto": {
+            "sv": "Välj Statistik i en ledig ruta. Läs av CPU, minne och GPU bredvid kurvorna. Öppna Filter för att välja agent, modell, flik och vilka kurvor som visas. Rulla ned för att jämföra kontokvoter och dagens tokens per modell.",
+            "en": "Choose Statistics in a spare pane. See CPU, memory and GPU next to their charts. Open Filters to choose an agent, model, tab and chart series. Scroll down to compare account quotas and today's tokens by model."
+          },
+          "docs": "DETAILS.md#statistics-pane",
+          "topic": "pane-content",
+          "image": {
+            "sv": "releases/0.125.0/statistics-sv.png",
+            "en": "releases/0.125.0/statistics-en.png"
+          }
+        },
+        {
+          "issue": 737,
+          "title": {
+            "sv": "Frågor som fortfarande väntar på svar",
+            "en": "Questions that still need an answer"
+          },
+          "howto": {
+            "sv": "När AI-övervakning är aktiv kontrollerar BoosterAI om fliken har en öppen fråga eller ett väntande godkännande. En gammal fråga i terminalhistoriken räcker inte för att flagga fliken.",
+            "en": "With AI monitoring on, BoosterAI checks the tab for an open question or pending approval. A question in the terminal history alone no longer triggers a flag."
+          },
+          "docs": "DETAILS.md#ai-monitoring",
+          "topic": "ai-assistance"
+        }
+      ],
+      "changes": [
+        "Explain when a question can expand the AI summary (#737)",
+        "Validate AI summary questions against live channel and approval prompts (#737)",
+        "Reflow the Statistics pane around live readings and a filterable chart (#736)"
+      ]
+    },
+    {
+      "version": "0.124.1",
+      "date": "2026-12-22",
+      "previous": "0.124.0",
+      "summary": {
+        "sv": "Sökningen efter lokala Ollama-modeller väntar nu högst sex sekunder när servern slutar svara.",
+        "en": "The search for local Ollama models now waits at most six seconds when the server stops answering."
+      },
+      "features": [],
+      "changes": [
+        "Give the Ollama probe a real total deadline and stabilise its test (#735)",
+        "Leave presentation-only release pushes to the tagged builds (#734)",
+        "Cancel superseded main test runs independently on Windows and macOS (#734)"
+      ]
+    },
+    {
+      "version": "0.124.0",
+      "date": "2026-12-22",
+      "previous": "0.123.0",
+      "summary": {
+        "sv": "Kvotgraf över tid i Statistik, tysta uppläsningen från stjärnan, tydligare Inställningar och korta AI-besked.",
+        "en": "Quota chart over time in Statistics, mute read-aloud from the star, clearer Settings and short AI announcements."
+      },
+      "features": [
+        {
+          "issue": 725,
+          "title": {
+            "sv": "Kvotförbrukning över tid i Statistik",
+            "en": "Quota usage over time in Statistics"
+          },
+          "howto": {
+            "sv": "Öppna Statistik i en ruta. Under CPU, minne och GPU visas förbrukad kvot över tid. Filtrera på agent, modell eller flik, välj period och håll pekaren över kurvan för exakta värden. Återställ visar totalen igen.",
+            "en": "Open Statistics in a pane. Below CPU, memory and GPU you see quota used over time. Filter by agent, model or tab, pick a period and hover the curve for exact values. Reset shows the total again."
+          },
+          "docs": "DETAILS.md#statistics-pane",
+          "topic": "pane-content",
+          "image": {
+            "sv": "releases/0.124.0/quota-chart-sv.png",
+            "en": "releases/0.124.0/quota-chart-en.png"
+          }
+        },
+        {
+          "issue": 724,
+          "title": {
+            "sv": "Bara dagens modeller i Statistik",
+            "en": "Only today's models in Statistics"
+          },
+          "howto": {
+            "sv": "Tokens per modell i dag visar nu bara modeller som har använts sedan midnatt. En kort rad säger om inget använts eller om mätdata saknas för ett konto.",
+            "en": "Tokens by model today now lists only models used since midnight. A short line tells you when nothing was used or an account has no data."
+          },
+          "docs": "DETAILS.md#statistics-pane",
+          "topic": "pane-content",
+          "image": {
+            "sv": "verification/724/statistics-sv.png",
+            "en": "showcase/statistics-en.png"
+          }
+        },
+        {
+          "issue": 723,
+          "title": {
+            "sv": "Ikoner i rutväljaren",
+            "en": "Icons in the pane picker"
+          },
+          "howto": {
+            "sv": "Öppna väljaren i en ruta. Terminal, Tom ruta och Statistik har nu var sin ikon.",
+            "en": "Open the picker in a pane. Terminal, Empty pane and Statistics now each have an icon."
+          },
+          "docs": "DETAILS.md#statistics-pane",
+          "topic": "pane-content",
+          "image": {
+            "sv": "verification/723/picker-sv.png",
+            "en": "verification/723/picker-en.png"
+          }
+        },
+        {
+          "issue": 732,
+          "title": {
+            "sv": "Tysta uppläsningen från stjärnan",
+            "en": "Mute read-aloud from the star"
+          },
+          "howto": {
+            "sv": "Håll pekaren över AI-stjärnan i statusraden och klicka på Tysta uppläsning. Kommande sammanfattningar är tysta tills du klickar på Slå på uppläsning. Röst och volym behålls.",
+            "en": "Hover the AI star in the status line and click Mute read-aloud. Later summaries stay silent until you click Turn on read-aloud. Voice and volume are kept."
+          },
+          "docs": "DETAILS.md#ai-monitoring",
+          "topic": "ai-assistance",
+          "image": {
+            "sv": "releases/0.124.0/mute-sv.png",
+            "en": "releases/0.124.0/mute-en.png"
+          }
+        },
+        {
+          "issue": 726,
+          "title": {
+            "sv": "Korta AI-besked",
+            "en": "Short AI announcements"
+          },
+          "howto": {
+            "sv": "AI-sammanfattningen ger nu normalt en enda kort mening med det viktigaste först, till exempel ”Booster kör testerna.” Frågor och problem flaggas som förut.",
+            "en": "The AI summary now normally gives one short sentence with the key point first, such as “Booster is running the tests.” Questions and problems are flagged as before."
+          },
+          "docs": "DETAILS.md#ai-monitoring",
+          "topic": "ai-assistance"
+        },
+        {
+          "issue": 728,
+          "title": {
+            "sv": "Glittrande stjärna i statusraden",
+            "en": "Twinkling star in the status line"
+          },
+          "howto": {
+            "sv": "Den kompakta AI-sammanfattningen i WSL-vyn markeras med en stjärna i stället för texten AI. Den senaste sammanfattningen står kvar mellan uppdateringarna.",
+            "en": "The compact AI summary in the WSL view is marked with a star instead of the text AI. The latest summary stays between updates."
+          },
+          "docs": "DETAILS.md#ai-monitoring",
+          "topic": "ai-assistance",
+          "image": {
+            "sv": "verification/728/new-sv.png",
+            "en": "verification/728/grid-en.png"
+          }
+        },
+        {
+          "issue": 729,
+          "title": {
+            "sv": "Färska ärendeantal per projekt",
+            "en": "Fresh issue counts per project"
+          },
+          "howto": {
+            "sv": "Orkesterflikarnas antal aktiva ärenden står kvar mellan rapporterna och visas per projekt i terminalrutorna och i AI-sammanfattningens detaljer.",
+            "en": "Orchestra tabs' active issue counts stay between reports and show per project in terminal panes and in the AI summary details."
+          },
+          "docs": "DETAILS.md#tab-status-channel",
+          "topic": "status-channel",
+          "image": {
+            "sv": "verification/729/counts-sv.png",
+            "en": "verification/729/counts-en.png"
+          }
+        },
+        {
+          "issue": 731,
+          "title": {
+            "sv": "Allmänt uppdelat i sidor",
+            "en": "General split into pages"
+          },
+          "howto": {
+            "sv": "Inställningar → Allmänt har nu sidor till vänster: Beteende, Aviseringar, Kvot och agenter, Uppdateringar, Valuta, Experimentellt och Terminal. Alla val finns kvar.",
+            "en": "Settings → General now has pages on the left: Behaviour, Notifications, Quota and agents, Updates, Currency, Experimental and Terminal. Every option is kept."
+          },
+          "docs": "DETAILS.md#settings",
+          "image": {
+            "sv": "releases/0.124.0/settings-sv.png",
+            "en": "releases/0.124.0/settings-en.png"
+          }
+        },
+        {
+          "issue": 730,
+          "title": {
+            "sv": "Zoom under Utseende",
+            "en": "Zoom under Appearance"
+          },
+          "howto": {
+            "sv": "Fönsterzoomen finns nu under Inställningar → Utseende. Procenten visas när du zoomar med tangenter, Ctrl och mushjulet eller nypning.",
+            "en": "Window zoom now lives in Settings → Appearance. The percentage shows when you zoom with keys, Ctrl and the mouse wheel or a pinch."
+          },
+          "docs": "DETAILS.md#window-zoom",
+          "image": {
+            "sv": "verification/730/appearance-sv.png",
+            "en": "verification/730/grid-en.png"
+          }
+        },
+        {
+          "issue": 722,
+          "title": {
+            "sv": "Provlyssna kan stoppas",
+            "en": "Preview voice can be stopped"
+          },
+          "howto": {
+            "sv": "Klicka på Provlyssna under AI-assistans. Medan rösten startar heter knappen Stoppa och en rad säger att det kan ta några sekunder. Fel visas direkt under knappen med rösten namngiven.",
+            "en": "Click Preview voice under AI assistance. While the voice starts the button reads Stop and a line says it can take a few seconds. Errors show right below the button, naming the voice."
+          },
+          "docs": "DETAILS.md#read-messages-aloud-experimental",
+          "topic": "ai-assistance",
+          "image": {
+            "sv": "releases/0.124.0/preview-sv.png",
+            "en": "releases/0.124.0/preview-en.png"
+          }
+        },
+        {
+          "issue": 733,
+          "title": {
+            "sv": "Inspelade aviseringsljud",
+            "en": "Recorded notification sounds"
+          },
+          "howto": {
+            "sv": "Ljudeffekterna under Inställningar → Allmänt → Aviseringar är nu fem korta inspelade signaler i stället för syntetiska toner.",
+            "en": "The sound effects under Settings → General → Notifications are now five short recorded cues instead of synthesized tones."
+          },
+          "docs": "DETAILS.md#settings"
+        }
+      ],
+      "changes": [
+        "Split Settings → General into pages by purpose (#731)",
+        "Mute read-aloud from the AI star's details in the status strip (#732)",
+        "Keep the quota chart's screenshot flags in DETAILS.md only (#725)",
+        "Add --fake-quota-tab for filtered quota chart screenshots (#725)",
+        "Test quota trend aggregation and document the Statistics chart (#725)",
+        "Show quota usage over time with filters in the Statistics pane (#725)",
+        "Replace synthesized notification tones with five cues from CC0 recordings (#733)",
+        "Keep only the explicit screenshot zoom badge frozen and time real input independently (#730)",
+        "Move window zoom to Appearance and show the percentage for keys, Ctrl+wheel and pinch (#730)",
+        "Keep fresh Orchestra issue counts visible per project in terminal panes and AI summary details (#729)",
+        "Ask AI monitoring for one short announcer-style sentence (#726)",
+        "Mark the compact terminal summary with a gently twinkling star (#728)",
+        "Show only models used today in the Statistics pane's token list (#724)",
+        "Show distinct icons for Terminal, Empty pane and Statistics in the open pane picker (#723)",
+        "Document the --fake-speech-preview screenshot flag (#722)",
+        "Document the Stop button and errors of Preview voice (#722)",
+        "Let Provlyssna stop a starting built-in voice and show its errors below the button (#722)",
+        "Name the embedded voice while it downloads instead of KB-Whisper (#721)",
+        "Keep the latest AI summary in the central terminal status line between updates (#727)"
+      ]
+    },
+    {
+      "version": "0.123.0",
+      "date": "2026-12-21",
+      "previous": "0.122.0",
+      "summary": {
+        "sv": "Visa Statistik i en ruta, läs utfällbara AI-sammanfattningar med projektnamn, välj röst och ta bort hämtade modeller.",
+        "en": "Open a Statistics pane, read expandable AI summaries with project names, choose a voice and remove downloaded models."
+      },
+      "features": [
+        {
+          "issue": 715,
+          "title": {
+            "sv": "Statistik i en egen terminalruta",
+            "en": "Statistics in a terminal pane"
+          },
+          "howto": {
+            "sv": "Välj layouten 2×2 och öppna fliklistan i en ledig ruta. Välj Statistik under Tom ruta. Se hur många flikar som väntar på svar, följ CPU, minne och GPU och jämför dagens uppmätta tokens per modell. Streck betyder att mätvärde saknas.",
+            "en": "Choose the 2×2 layout and open the tab picker in a spare pane. Choose Statistics below Empty pane. See how many tabs need a reply, follow CPU, memory and GPU and compare today’s measured tokens by model. A dash means no reading."
+          },
+          "docs": "DETAILS.md#statistics-pane",
+          "topic": "pane-content",
+          "image": {
+            "sv": "releases/0.123.0/statistics-sv.png",
+            "en": "releases/0.123.0/statistics-en.png"
+          }
+        },
+        {
+          "issue": 716,
+          "title": {
+            "sv": "AI-sammanfattningen tar över statusraden",
+            "en": "AI summaries share the status line"
+          },
+          "howto": {
+            "sv": "Håll pekaren över raden högst upp för att läsa hela sammanfattningen. Vid en fråga fälls den ut automatiskt över arbetsytan. Terminalen behåller sin storlek. Stäng med × och öppna igen med stjärnknappen.",
+            "en": "Hover over the top status line to read the entire summary. Questions expand it automatically over the page. The terminal keeps its size. Close with × and reopen with the sparkle button."
+          },
+          "docs": "DETAILS.md#ai-monitoring",
+          "topic": "ai-assistance",
+          "image": {
+            "sv": "releases/0.123.0/summary-sv.png",
+            "en": "releases/0.123.0/summary-en.png"
+          }
+        },
+        {
+          "issue": 717,
+          "title": {
+            "sv": "Projektnamn i sammanfattning och uppläsning",
+            "en": "Project names in summaries and speech"
+          },
+          "howto": {
+            "sv": "Slå på AI-övervakning under Inställningar → AI-assistans. Nu ser och hör du vilket projekt som ändrats. Underflikens namn hjälper dig att skilja arbeten inom samma projekt åt.",
+            "en": "Turn on AI monitoring in Settings → AI assistance to see and hear which project has changed. Subtab names help you tell work in the same project apart."
+          },
+          "docs": "DETAILS.md#ai-monitoring",
+          "topic": "ai-assistance",
+          "image": {
+            "sv": "releases/0.123.0/names-sv.png",
+            "en": "releases/0.123.0/names-en.png"
+          }
+        },
+        {
+          "issue": 718,
+          "title": {
+            "sv": "Samma röstval på svenska och engelska",
+            "en": "One voice preference for Swedish and English"
+          },
+          "howto": {
+            "sv": "Välj Manlig eller Kvinnlig under Inställningar → AI-assistans → Röst. Ladda ner de inbyggda rösterna för båda språken och klicka på Provlyssna. Standard behåller tidigare röster.",
+            "en": "In Settings → AI assistance, choose Male or Female under Voice. Download the built-in voices for both languages and click Preview voice. Default keeps your previous voices."
+          },
+          "docs": "DETAILS.md#read-messages-aloud-experimental",
+          "topic": "ai-assistance",
+          "image": {
+            "sv": "releases/0.123.0/voices-sv.png",
+            "en": "releases/0.123.0/voices-en.png"
+          }
+        },
+        {
+          "issue": 719,
+          "title": {
+            "sv": "Ta bort hämtade röster och taligenkänningsmodeller",
+            "en": "Remove downloaded voices and speech models"
+          },
+          "howto": {
+            "sv": "Klicka på Ta bort vid en hämtad röst under Inställningar → AI-assistans eller vid en KB-Whisper-modell under Röst. Bekräfta för att frigöra utrymmet. Röster som inte längre används visas också. Hämta igen med Ladda ner.",
+            "en": "Click Remove next to a downloaded voice in Settings → AI assistance, or a KB-Whisper model under Voice. Confirm to free the space. Voices no longer in use are listed too. Download brings them back."
+          },
+          "docs": "DETAILS.md#built-in-voice",
+          "topic": "ai-assistance",
+          "image": {
+            "sv": "releases/0.123.0/remove-sv.png",
+            "en": "releases/0.123.0/remove-en.png"
+          }
+        },
+        {
+          "issue": 720,
+          "title": {
+            "sv": "Aktiva ärenden per orkesterflik",
+            "en": "Active issues per Orchestra tab"
+          },
+          "howto": {
+            "sv": "Starta en ny orkestersession efter uppdateringen. När fliken rapporterar antal aktiva ärenden visas det i statusraden och i Statistik. AI-sammanfattningen kan följa hur antalet ändras per projekt.",
+            "en": "Start a new Orchestra session after updating. When the tab reports an active issue count, it appears in the status line and Statistics. AI summaries can track changes by project."
+          },
+          "docs": "DETAILS.md#tab-status-channel",
+          "topic": "status-channel",
+          "image": {
+            "sv": "releases/0.123.0/issues-sv.png",
+            "en": "releases/0.123.0/issues-en.png"
+          }
+        }
+      ],
+      "changes": [
+        "Document removing speech models and read-aloud voices (#719)",
+        "List downloaded read-aloud voices that are not chosen, for removal (#719)",
+        "Remove single downloaded speech models and embedded voices from Settings (#719)",
+        "Report active Orchestra issues in tab status, statistics and AI monitoring (#720)",
+        "Exercise a non-default voice choice in cross-instance settings tests (#718)",
+        "Define the summary shadow alongside the shared theme resources (#716)",
+        "Choose male or female voices across Swedish and English read-aloud (#718)",
+        "Use project names in AI summaries, speech and flag reasons (#717)",
+        "Unfold AI summaries from the shared status strip without resizing terminals (#716)",
+        "Show account quotas, model usage and live resource graphs in a terminal pane (#715)"
+      ]
+    },
+    {
+      "version": "0.122.0",
+      "date": "2026-12-21",
+      "previous": "0.121.0",
+      "summary": {
+        "sv": "Höj röstvolymen separat och se vad som ändrats i en bred AI-sammanfattning ovanför arbetsytan.",
+        "en": "Adjust voice volume separately and see what changed in a wide AI summary above your workspace."
+      },
+      "features": [
+        {
+          "issue": 712,
+          "title": {
+            "sv": "Egen volym för uppläsning",
+            "en": "Separate voice volume"
+          },
+          "howto": {
+            "sv": "Öppna Inställningar → AI-assistans och dra Röstvolym till 150 %. Klicka på Provlyssna för att höra nivån. 100 % ger den ursprungliga volymen. Den inbyggda rösten kan förstärkas upp till 200 % utan att ljudeffekterna ändras.",
+            "en": "Open Settings → AI assistance, set Voice volume to 150% and click Preview voice. 100% is the original level. Boost the built-in voice up to 200% without changing sound effects."
+          },
+          "docs": "DETAILS.md#read-messages-aloud-experimental",
+          "topic": "ai-assistance",
+          "image": {
+            "sv": "releases/0.122.0/voice-volume-sv.png",
+            "en": "releases/0.122.0/voice-volume-en.png"
+          }
+        },
+        {
+          "issue": 713,
+          "title": {
+            "sv": "AI-sammanfattningen beskriver vad som ändrats",
+            "en": "AI summaries highlight changes"
+          },
+          "howto": {
+            "sv": "Slå på AI-övervakning under Inställningar → AI-assistans. Efter första överblicken jämför assistenten med förra sammanfattningen och flikarnas tidigare läge. Den ska hoppa över oförändrad inaktivitet och fortsätta flagga frågor och problem som behöver din uppmärksamhet.",
+            "en": "Turn on AI monitoring in Settings → AI assistance. After the first overview, the assistant compares the current tabs with their previous states and its last summary. It is asked to skip unchanged inactivity and keep flagging questions and problems that still need you."
+          },
+          "docs": "DETAILS.md#ai-monitoring",
+          "topic": "ai-assistance",
+          "image": {
+            "sv": "releases/0.122.0/monitor-sv.png",
+            "en": "releases/0.122.0/monitor-en.png"
+          }
+        },
+        {
+          "issue": 714,
+          "title": {
+            "sv": "Egen plats för AI-sammanfattningen",
+            "en": "A dedicated space for the AI summary"
+          },
+          "howto": {
+            "sv": "Sammanfattningen visas under flikarnas status högst upp i fönstret. Rulla i rutan för att läsa längre text. Stäng med × för att få tillbaka hela arbetsytan. Klicka på stjärnknappen för att visa sammanfattningen igen.",
+            "en": "The summary opens below the tab status at the top of the window. Scroll inside the panel to read longer updates. Close it with × to get the full workspace back. Click the sparkle button to bring it back."
+          },
+          "docs": "DETAILS.md#ai-monitoring",
+          "topic": "ai-assistance",
+          "image": {
+            "sv": "releases/0.122.0/terminal-summary-sv.png",
+            "en": "releases/0.122.0/terminal-summary-en.png"
+          }
+        }
+      ],
+      "changes": [
+        "Reserve space above the workspace for a wider AI summary (#714)",
+        "Compare monitoring updates with the previous summary and each CLI’s last state (#713)",
+        "Give read-aloud its own volume and boost quiet voices up to 200% (#712)"
+      ]
+    },
+    {
+      "version": "0.121.0",
+      "date": "2026-12-21",
+      "previous": "0.120.1",
+      "summary": {
+        "sv": "Uppläsningen har en inbyggd röst som låter likadant överallt, och AI-notisen kan uppdateras direkt.",
+        "en": "Read-aloud has a built-in voice that sounds the same everywhere, and the AI notice can be updated at once."
+      },
+      "features": [
+        {
+          "issue": 706,
+          "title": {
+            "sv": "Inbyggd röst för uppläsning och automatiskt språk",
+            "en": "Built-in read-aloud voice and automatic language"
+          },
+          "howto": {
+            "sv": "Under Inställningar → AI-assistans → Röstkälla är Inbyggd röst förvald. Klicka Ladda ner för svenska och engelska (efter ditt godkännande); rösten låter likadant på alla datorer. Språk för uppläsning är Automatiskt, så varje meddelande läses på sitt eget språk. Väljer du Systemets röster visar sidan om en röst saknas och hur du installerar den.",
+            "en": "Under Settings → AI assistance → Voice source, Built-in voice is the default. Click Download for Swedish and English (after your approval); the voice sounds the same on every computer. Speech language is Automatic, so each message is read in its own language. With System voices, the page shows whether a voice is missing and how to install it."
+          },
+          "docs": "DETAILS.md#read-messages-aloud-experimental",
+          "topic": "ai-assistance",
+          "image": {
+            "sv": "releases/0.121.0/built-in-voice-sv.png",
+            "en": "releases/0.121.0/built-in-voice-en.png"
+          }
+        },
+        {
+          "issue": 708,
+          "title": {
+            "sv": "Uppdatera AI-notisen och se nästa uppdatering",
+            "en": "Update the AI notice and see the next update"
+          },
+          "howto": {
+            "sv": "Klicka på den runda pilen i AI-övervakningens notis för att uppdatera direkt; raden längst ner räknar ner till nästa automatiska uppdatering. När du svarar på en fråga släcks markeringen Behöver ditt svar direkt och en ny sammanfattning begärs.",
+            "en": "Click the circular arrow in the AI monitoring notice to update it now; the line at the bottom counts down to the next automatic update. When you answer a question, the Needs your answer marker goes at once and a new summary is requested."
+          },
+          "docs": "DETAILS.md#ai-monitoring",
+          "topic": "ai-assistance",
+          "image": {
+            "sv": "releases/0.121.0/monitor-refresh-sv.png",
+            "en": "releases/0.121.0/monitor-refresh-sv.png"
+          }
+        },
+        {
+          "issue": 709,
+          "title": {
+            "sv": "Layoutbyte visar aktiva flikar först",
+            "en": "Layout changes show running tabs first"
+          },
+          "howto": {
+            "sv": "Byt layout i terminalvyn som vanligt. Rutor som är tomma eller visar en stoppad flik fylls nu först med flikar som kör men inte syns.",
+            "en": "Change the layout in the terminal view as usual. Panes that are empty or show a stopped tab now get running tabs that were hidden first."
+          },
+          "docs": "DETAILS.md#terminal-view-in-boosterai"
+        }
+      ],
+      "changes": [
+        "Wait for each context build and read its calls under the lock (#711)",
+        "Serve launches concurrently so a slow one's activation is never lost (#710)",
+        "Show missing system voices and a lasting notice for silent read-aloud (#705)",
+        "Take the read-aloud voice source over from another instance (#706)",
+        "Document the built-in voice and show unverified voices clearly (#706)",
+        "Add the embedded Piper read-aloud voice as the default source (#706)",
+        "Fill panes with hidden running tabs first on a layout change (#709)",
+        "Mention the notice's update button and countdown in the README (#708)",
+        "Add an update button and a countdown to the AI monitoring notice (#708)",
+        "Clear an answered AI monitoring question at once and ask for a new run (#707)",
+        "Read monitoring messages aloud in each message's own language by default (#704)",
+        "Pin Orchestra v0.19.1 in the project policy"
+      ]
+    },
+    {
+      "version": "0.120.1",
+      "date": "2026-12-20",
+      "previous": "0.119.0",
+      "summary": {
+        "sv": "AI-övervakningens meddelanden kan läsas upp på valfritt språk, och BoosterAI använder mindre CPU i bakgrunden.",
+        "en": "AI monitoring's messages can be read aloud in a language of your choice, and BoosterAI uses less CPU in the background."
+      },
+      "features": [
+        {
+          "issue": 700,
+          "title": {
+            "sv": "Läs upp AI-övervakningens meddelanden (experimentell)",
+            "en": "Read AI monitoring's messages aloud (experimental)"
+          },
+          "howto": {
+            "sv": "Slå på Läs upp meddelanden under Inställningar → AI-assistans. Nya sammanfattningar och varningar läses då upp med en lokal röst. Välj Språk för uppläsning oberoende av appens språk och prova med Provlyssna.",
+            "en": "Turn on Read messages aloud under Settings → AI assistance. New summaries and alerts are then read aloud with a local voice. Choose Speech language independently of the app language and try it with Preview voice."
+          },
+          "docs": "DETAILS.md#read-messages-aloud-experimental",
+          "topic": "ai-assistance",
+          "image": {
+            "sv": "releases/0.120.1/read-aloud-sv.png",
+            "en": "releases/0.120.1/read-aloud-en.png"
+          }
+        },
+        {
+          "issue": 683,
+          "title": {
+            "sv": "Mindre bakgrundsarbete och snabbare terminaler",
+            "en": "Less background work and faster terminals"
+          },
+          "howto": {
+            "sv": "Inget att göra. Statuspollen läser bara flikarnas egna processer, kvoter läses snabbt bara för agenter som kör, terminalerna ritar och läser mer sparsamt, och Kopiera kan inte längre krascha appen.",
+            "en": "Nothing to do. The status poll reads only the tabs' own processes, limits are read quickly only for running agents, terminals draw and read more sparingly, and Copy can no longer crash the app."
+          },
+          "docs": "DETAILS.md#cpu-activity"
+        }
+      ],
+      "changes": [
+        "Make the Exit window-close test independent of timing (#703)",
+        "Give the voice context tests a generous context wait so they do not depend on thread-pool timing (#702)",
+        "Allow scheduler delays in successful single-instance tests (#701)",
+        "Describe the optional voice and independent speech language on the landing page (#700)",
+        "Read new AI monitoring messages aloud in a separately chosen language (#700)",
+        "Speak assistant messages with local language-matched voices and cancel playback safely (#700)",
+        "Report clipboard failures in the copy and paste handlers instead of letting them escape (#690)",
+        "Keep Run once queue watches in the foreground waiter across polls (#698)",
+        "Route both orchestra entry points through the shared read map (#699)",
+        "Pin Orchestra v0.19.0 and document foreground queue waits (#698)",
+        "Make the terminal scrollback a ring buffer so a full one costs O(1) per pushed line (#686)",
+        "Control both boost transition times when checking the recorded period (#697)",
+        "Allow scheduler delays in successful terminal readiness tests (#696)",
+        "Poll and draw only the typed-in pane at the fast pace; other panes keep about the normal pace (#687)",
+        "Pluralize the WSL memory sample count in Swedish and English (#694)",
+        "Reuse recent account checks when Settings regains focus (#693)",
+        "Save agent permission changes off the UI thread and serialize shared shell edits (#692)",
+        "Refresh only timed voice bindings and check the recipient twice a second (#691)",
+        "Keep a shared screen reader across terminal polls and follow file replacements (#689)",
+        "Stop and reap the nested CLI when a terminal hangs up before raw mode (#695)",
+        "Compare terminal border rendering at 70 and 100 percent (#688)",
+        "Draw terminal borders as horizontal runs and reuse rounded corner paths (#688)",
+        "Reuse unchanged tab channel reports while still expiring questions on each poll (#685)",
+        "Reuse idle Linux processes’ GPU descriptors while sampling DRM counters every poll (#684)",
+        "Read only the tab shells' process trees in the status poll and answer liveness from that scan (#683)",
+        "Read plan limits at the fast pace only for agents with a running tab (#682)"
+      ]
+    },
+    {
+      "version": "0.119.0",
+      "date": "2026-12-19",
+      "previous": "0.118.0",
+      "summary": {
+        "sv": "AI-sammanfattningen visas som en notis med hela texten, har eget utseende och listar flikarna som behöver dig.",
+        "en": "The AI summary shows as a notice with its whole text, has its own look and lists the tabs that need you."
+      },
+      "features": [
+        {
+          "issue": 678,
+          "title": {
+            "sv": "AI-sammanfattningen som notis med hela texten",
+            "en": "The AI summary as a notice with its whole text"
+          },
+          "howto": {
+            "sv": "En ny sammanfattning från AI-övervakningen visas som en notis nere till höger, över alla sidor, och försvinner av sig själv utan att ta tangentbordet. Knappen med gnistan uppe till höger visar den senaste igen. Notiserna stängs av under Inställningar → AI-assistans.",
+            "en": "A new summary from AI monitoring shows as a notice in the lower right corner, over every page, and goes by itself without taking the keyboard. The sparkle button at the top right shows the latest again. Turn the notices off under Settings → AI assistance."
+          },
+          "docs": "DETAILS.md#ai-monitoring",
+          "topic": "ai-assistance",
+          "image": {
+            "sv": "releases/0.119.0/ai-notice-sv.png",
+            "en": "releases/0.119.0/ai-notice-en.png"
+          }
+        },
+        {
+          "issue": 679,
+          "title": {
+            "sv": "AI-övervakningen har eget utseende och listar flikarna som behöver dig",
+            "en": "AI monitoring has its own look and lists the tabs that need you"
+          },
+          "howto": {
+            "sv": "Allt från AI-övervakningen är violett med en gnista, så att det inte förväxlas med agenternas egna statusrapporter. Notisen listar de flaggade flikarna med skälet; klicka på en rad för att gå till fliken. AI-märket syns också i terminalvyns panelhuvud.",
+            "en": "Everything from AI monitoring is violet with a sparkle, so it is not mistaken for the agents' own status reports. The notice lists the flagged tabs with the reason; click a row to go to the tab. The AI badge also shows in the terminal view's pane header."
+          },
+          "docs": "DETAILS.md#ai-monitoring",
+          "topic": "ai-assistance",
+          "image": {
+            "sv": "releases/0.119.0/ai-flags-sv.png",
+            "en": "releases/0.119.0/ai-flags-en.png"
+          }
+        }
+      ],
+      "changes": [
+        "Describe AssistantMonitorLine as the notice's switch in the config comment (#678)",
+        "Expire the assistant's run deadline once the fake agent runs instead of racing its start (#681)",
+        "Kill a closing pane's Linux tree through its own child lists so app exit stays quick under load (#680)",
+        "Keep the notice's flagged-tab list in step with the tabs (#679)",
+        "Keep the flag list's question mark at the semibold weight the type scale allows (#679)",
+        "Verification screenshots of AI monitoring's look beside the agents' reports (#679)",
+        "Explain the agents' reports versus AI monitoring and renew its showcase image (#679)",
+        "Give AI monitoring one look and list the flagged tabs in its notice (#679)",
+        "Bind the terminal view's summary button with a compiled binding so trimming keeps it (#678)",
+        "Pick the hide toggle by name now that the summary button shares its style (#678)",
+        "Verification screenshots of AI monitoring's summary notice (#678)",
+        "Describe AI monitoring's summary notice and button in the docs (#678)",
+        "Show AI monitoring's summary as a notice in the window's corner (#678)",
         "Flag only tabs whose session and CLI are unchanged when a monitor run ends (#675)",
         "Explain After Start in the tray notice when After Start's Close hid the window (#677)",
         "Follow the saved monitoring interval at start and take over another instance's monitoring settings (#674)",

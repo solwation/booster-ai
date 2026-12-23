@@ -1,0 +1,98 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="using:BoosterAI"
+             x:Class="BoosterAI.MonitorToastView" x:DataType="local:MainViewModel" Focusable="False">
+  <UserControl.Styles>
+    <Style Selector="Border#Card.compact">
+      <Setter Property="HorizontalAlignment" Value="Center" />
+      <Setter Property="MaxWidth" Value="680" />
+    </Style>
+  </UserControl.Styles>
+  <Border x:Name="Card" Classes="callout" Classes.compact="{Binding CompactTerminalSummary}" Classes.expanded="{Binding MonitorSummaryExpanded}" Padding="0"
+          AutomationProperties.Name="{Binding MonitorSummaryName}" AutomationProperties.HelpText="{local:T monitor.toast.source}"
+          AutomationProperties.LiveSetting="Polite">
+    <Grid RowDefinitions="Auto,*">
+      <Border x:Name="Header" Height="21" Padding="12,0,4,0">
+        <Grid ColumnDefinitions="Auto,Auto,Auto,*,Auto,Auto,Auto">
+          <Path Grid.Column="0" IsVisible="{Binding !CompactTerminalSummary}" Classes="monitor-sparkle" Data="{StaticResource SparkleIcon}" VerticalAlignment="Center" Margin="0,0,6,0" />
+          <TextBlock x:Name="Label" IsVisible="{Binding !CompactTerminalSummary}" Grid.Column="1" FontWeight="SemiBold" ToolTip.Tip="{local:T monitor.toast.source}" Text="{local:T monitor.toast.label}" VerticalAlignment="Center" />
+          <!-- #728: the terminal status has the same star as the summary button. Its outline stays visible throughout. -->
+          <Panel x:Name="SummarySparkle" Grid.Column="1" Width="20" Height="20" VerticalAlignment="Center"
+                 IsVisible="{Binding CompactTerminalSummary}" IsHitTestVisible="False">
+            <Path Classes="monitor-sparkle" Data="{StaticResource SparkleIcon}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+            <Path x:Name="StarLight" Data="{StaticResource SparkleIcon}" Stretch="Uniform" Width="12" Height="12"
+                  Fill="{DynamicResource AssistantBrush}" Opacity="0" HorizontalAlignment="Center" VerticalAlignment="Center" />
+            <Path x:Name="TopGlint" Data="{StaticResource SparkleIcon}" Stretch="Uniform" Width="6" Height="6"
+                  Fill="{DynamicResource AssistantBrush}" Opacity="0.55" HorizontalAlignment="Right" VerticalAlignment="Top" />
+            <Path x:Name="BottomGlint" Data="{StaticResource SparkleIcon}" Stretch="Uniform" Width="5" Height="5"
+                  Fill="{DynamicResource AssistantBrush}" Opacity="0.35" HorizontalAlignment="Left" VerticalAlignment="Bottom" />
+          </Panel>
+          <!-- #732: the star's details offer muting read-aloud right next to it, while read-aloud is on in Settings. The pointer stays on the
+               card on its way from the star, so the details stay open. Keyboard users reach it with Tab; a pointer click hands focus back. -->
+          <Button x:Name="MuteButton" Grid.Column="2" Classes="monitor-mute" Margin="8,0,0,0" VerticalAlignment="Center" Click="OnMute"
+                  ToolTip.Tip="{Binding SpeechMuteTip}" AutomationProperties.Name="{Binding SpeechMuteText}" AutomationProperties.HelpText="{Binding SpeechMuteTip}">
+            <Button.IsVisible>
+              <MultiBinding Converter="{x:Static BoolConverters.And}">
+                <Binding Path="AssistantReadAloud" />
+                <Binding Path="MonitorSummaryExpanded" />
+              </MultiBinding>
+            </Button.IsVisible>
+            <StackPanel Orientation="Horizontal" Spacing="5">
+              <Panel Width="16" Height="16" VerticalAlignment="Center">
+                <Path x:Name="SpeakerOn" Data="{StaticResource SpeakerIcon}" IsVisible="{Binding !AssistantSpeechMuted}" />
+                <Path x:Name="SpeakerOff" Data="{StaticResource SpeakerOffIcon}" IsVisible="{Binding AssistantSpeechMuted}" />
+              </Panel>
+              <TextBlock x:Name="MuteText" Classes="caption" Text="{Binding SpeechMuteText}" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+          <StackPanel Orientation="Horizontal" Grid.Column="3" x:Name="Preview" IsVisible="{Binding !MonitorSummaryExpanded}" Margin="10,0" ClipToBounds="True">
+            <local:ShimmerText x:Name="PreviewText" SweepOnChange="True" Text="{Binding MonitorSummary}" Height="21" VerticalAlignment="Center" LineHeight="21" />
+          </StackPanel>
+          <TextBlock IsVisible="{Binding MonitorSummaryExpanded}" x:Name="ScopeAndTime" Grid.Column="3" Classes="caption muted" VerticalAlignment="Center" Margin="6,0,8,0" TextTrimming="CharacterEllipsis">
+            <Run Text="{local:T monitor.toast.scope}" /><Run Text="  " /><Run Text="{Binding MonitorSummaryTime}" />
+          </TextBlock>
+          <TextBlock IsVisible="{Binding MonitorSummaryExpanded}" x:Name="NextText" Grid.Column="4" Classes="caption muted" Text="{Binding MonitorNextText}" VerticalAlignment="Center" Margin="8,0" />
+          <!-- #708: Uppdatera starts a run now (also within the 2-minute gap); it is disabled while one runs, and like × never takes focus. -->
+          <Button IsVisible="{Binding MonitorSummaryExpanded}" x:Name="RefreshButton" Grid.Column="5" Classes="icon monitor-close" Focusable="False" Click="OnRefresh" VerticalAlignment="Center"
+                  IsEnabled="{Binding CanRefreshMonitor}" ToolTip.Tip="{Binding MonitorRefreshTip}" AutomationProperties.Name="{Binding MonitorRefreshTip}">
+            <Path Data="{StaticResource RestartIcon}" />
+          </Button>
+          <Button IsVisible="{Binding !CompactTerminalSummary}" x:Name="CloseButton" Grid.Column="6" Classes="icon monitor-close" Focusable="False" Click="OnClose" VerticalAlignment="Center"
+                  ToolTip.Tip="{Binding MonitorCloseTip}" AutomationProperties.Name="{Binding MonitorCloseName}">
+            <Path Data="{StaticResource CloseIcon}" />
+          </Button>
+        </Grid>
+      </Border>
+      <ScrollViewer Grid.Row="1" x:Name="SummaryScroll" IsVisible="{Binding MonitorSummaryExpanded}" Focusable="False" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+        <StackPanel Classes="monitor-toast-body" Spacing="6">
+          <TextBlock x:Name="SummaryText" Classes="body-small" Text="{Binding MonitorSummary}" TextWrapping="Wrap" />
+          <!-- #679: the flagged tabs, in tab order: kind, name and the whole reason; a click or Enter goes to the tab as its badge does. -->
+          <StackPanel x:Name="FlagList" Spacing="2" IsVisible="{Binding HasMonitorFlagRows}" AutomationProperties.Name="{local:T monitor.toast.flags}">
+            <Border Height="1" Background="{DynamicResource BorderBrush}" Margin="0,0,0,4" />
+            <ItemsControl x:Name="FlagRows" Grid.IsSharedSizeScope="True" ItemsSource="{Binding MonitorFlagRows}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="local:MonitorFlagRow">
+                  <Button Classes="monitor-flag-row" Click="OnRow" ToolTip.Tip="{Binding Tip}" AutomationProperties.Name="{Binding AccessibleName}">
+                    <Grid ColumnSpacing="7">
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="14" />
+                        <ColumnDefinition Width="Auto" SharedSizeGroup="FlagTab" />
+                        <ColumnDefinition Width="Auto" SharedSizeGroup="FlagKind" />
+                        <ColumnDefinition Width="*" />
+                      </Grid.ColumnDefinitions>
+                      <Path Classes="monitor-kind" Data="{StaticResource WarningIcon}" IsVisible="{Binding IsProblem}" VerticalAlignment="Top" Margin="0,3,0,0" />
+                      <TextBlock Classes="monitor-kind-q" Text="?" IsVisible="{Binding !IsProblem}" VerticalAlignment="Top" />
+                      <TextBlock Grid.Column="1" Classes="body-small" FontWeight="SemiBold" MaxWidth="200" Text="{Binding TabName}" TextWrapping="Wrap" />
+                      <TextBlock Grid.Column="2" Classes="caption muted" Text="{Binding KindText}" Margin="0,1,6,0" />
+                      <TextBlock Grid.Column="3" Classes="body-small" Text="{Binding Reason}" TextWrapping="Wrap" />
+                    </Grid>
+                  </Button>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+        </StackPanel>
+      </ScrollViewer>
+    </Grid>
+  </Border>
+</UserControl>

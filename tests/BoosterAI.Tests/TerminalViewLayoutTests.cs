@@ -194,6 +194,138 @@ public sealed class TerminalViewLayoutTests : IDisposable
         }
     }
 
+    /// <summary>
+    /// The panes of a 2-pane view whose models and canvases run on one fake clock, so the typing window (1 s) and the frame limit
+    /// (#687) do not depend on how fast the machine runs the test. <paramref name="test"/> gets the view, its pane models and
+    /// canvases, a call that appends a line to every pane's mirror, and the clock to advance.
+    /// </summary>
+    private T WithTwoPanesOnFakeClock<T>(Func<TerminalView, TerminalViewModel[], TerminalCanvas[], Action, Action<long>, T> test)
+    {
+        var session = FakeMirrors(("tab1", ""), ("tab2", ""));
+        return UiSession.Run(() =>
+        {
+            Loc.Use("sv");
+            var vm = MakeSession(session, runningCount: 2, layout: TerminalLayout.SplitHId, hidden: false);
+            var window = new MainWindow(vm) { Width = 1500, Height = 960 };
+            window.Show();
+            try
+            {
+                // Past any frame the real clock marked while the view opened.
+                var now = Stopwatch.GetTimestamp() * 1000 / Stopwatch.Frequency + 600_000;
+                window.OpenTerminalView(vm.Tabs[0], t => TerminalViewModel.For(t, () => now));
+                Settle(window);
+                var view = window.TerminalViewControl;
+                var models = view.PaneViews.Select(p => p.Model!).ToArray();
+                var canvases = view.PaneViews.Select(p => p.FindControl<TerminalCanvas>("Canvas")!).ToArray();
+                Assert.Equal(2, models.Length);
+                Assert.All(models, m => Assert.True(m.IsLive));
+                foreach (var canvas in canvases) canvas.Clock = () => now;
+                now += 1000;
+                var line = 0;
+                void Write()
+                {
+                    line++;
+                    foreach (var id in new[] { "tab1", "tab2" })
+                        File.AppendAllText(Path.Combine(session.Directory, TabMirror.ScreenFile(id)), $"{id} line {line}\r\n");
+                }
+                return test(view, models, canvases, Write, ms => now += ms);
+            }
+            finally { window.Close(); }
+        });
+    }
+
+    /// <summary>
+    /// #687: a key in one pane sets the shared timer to the 10 ms pace for a second. Only that pane is polled and drawn at every
+    /// tick; the other pane, writing just as much, is polled every third tick (about the normal 33 ms pace) and drawn as often.
+    /// </summary>
+    [Fact]
+    public void TypingInOnePanePollsTheOtherPanesAtAboutTheNormalPace()
+    {
+        var r = WithTwoPanesOnFakeClock((view, models, canvases, write, advance) =>
+        {
+            models[0].Send("x");
+            Assert.True(view.FastPace);
+            var played = new int[2];
+            var drawn = new int[2];
+            var ticks = 0;
+            for (; models[0].Typing; ticks++, advance(10))
+            {
+                write();
+                var versions = models.Select(m => m.Emulator.Version).ToArray();
+                var frames = canvases.Select(c => c.Invalidations).ToArray();
+                view.Tick();
+                Assert.True(view.FastPace);
+                for (var i = 0; i < 2; i++)
+                {
+                    if (models[i].Emulator.Version != versions[i]) played[i]++;
+                    if (canvases[i].Invalidations != frames[i]) drawn[i]++;
+                }
+            }
+            // A second after the key the pace is normal again, and every pane is polled at every tick.
+            write();
+            var after = models.Select(m => m.Emulator.Version).ToArray();
+            view.Tick();
+            var bothPolled = models.Select((m, i) => m.Emulator.Version != after[i]).ToArray();
+            return (ticks, played, drawn, fastAfter: view.FastPace, bothPolled);
+        });
+        Assert.Equal(100, r.ticks);
+        Assert.Equal(r.ticks, r.played[0]);
+        Assert.Equal(r.ticks, r.drawn[0]);
+        Assert.InRange(r.played[1], r.ticks / TerminalView.FastTurns, r.ticks / TerminalView.FastTurns + 1);
+        Assert.Equal(r.played[1], r.drawn[1]);
+        Assert.False(r.fastAfter);
+        Assert.All(r.bothPolled, Assert.True);
+    }
+
+    /// <summary>
+    /// #687: a pane nobody types in draws at most every <see cref="TerminalCanvas.MinFrame"/>, however often it is ticked (here
+    /// every 10 ms, with new output each time), and still plays every tick's output; a pane typed in draws every change.
+    /// </summary>
+    [Fact]
+    public void APaneNotTypedInDrawsAtMostAtTheNormalPace()
+    {
+        var r = WithTwoPanesOnFakeClock((view, models, canvases, write, advance) =>
+        {
+            var now = 0L;
+            var frames = new List<long>[] { [], [] };
+            var played = new int[2];
+            void Ticks(int count)
+            {
+                for (var tick = 0; tick < count; tick++, now += 10, advance(10))
+                {
+                    write();
+                    var versions = models.Select(m => m.Emulator.Version).ToArray();
+                    var drawn = canvases.Select(c => c.Invalidations).ToArray();
+                    view.Tick();
+                    for (var i = 0; i < 2; i++)
+                    {
+                        if (models[i].Emulator.Version != versions[i]) played[i]++;
+                        if (canvases[i].Invalidations != drawn[i]) frames[i].Add(now);
+                    }
+                }
+            }
+            // Nobody types: both panes are polled at every tick, and drawn at most every 25 ms.
+            Ticks(100);
+            var quiet = (played: played.ToArray(), frames: frames.Select(f => f.ToArray()).ToArray());
+            // Typing in the second pane: it draws at every tick (and is polled at every one).
+            Array.Clear(played);
+            foreach (var f in frames) f.Clear();
+            models[1].Send("x");
+            Ticks(50);
+            return (quiet, typing: (played: played.ToArray(), frames: frames.Select(f => f.ToArray()).ToArray()));
+        });
+        static long Shortest(long[] times) => times.Zip(times.Skip(1), (a, b) => b - a).Min();
+        Assert.Equal(new[] { 100, 100 }, r.quiet.played);
+        Assert.All(r.quiet.frames, f =>
+        {
+            Assert.InRange(f.Length, 30, 34); // 100 ticks 10 ms apart: a frame every 30 ms
+            Assert.True(Shortest(f) >= TerminalCanvas.MinFrame.TotalMilliseconds, $"frames {Shortest(f)} ms apart");
+        });
+        Assert.Equal(50, r.typing.played[1]);
+        Assert.Equal(50, r.typing.frames[1].Length);
+        Assert.True(Shortest(r.typing.frames[0]) >= TerminalCanvas.MinFrame.TotalMilliseconds);
+    }
+
     [Fact]
     public void LayoutDropdownDisablesLayoutsThatDoNotFitAndPersistsChoice()
     {
@@ -1729,6 +1861,65 @@ public sealed class TerminalViewLayoutTests : IDisposable
         Assert.Equal(new string?[] { "Delta", "Cirrus", "Boreal", "Atlas" }, r.backAgain);
         Assert.Equal(["q-delta", "q-cirrus", "q-boreal", "q-atlas"], r.saved);
         Assert.Equal(new string?[] { "Delta", "Cirrus", "Boreal", "Atlas" }, r.Item4);
+    }
+
+    /// <summary>
+    /// #709: a layout change shows a hidden running tab instead of a stopped one. 2x2 shows Atlas, Boreal, Cirrus and Delta while Echo
+    /// runs hidden; Delta stops. 3x2 gives Echo an empty pane and keeps Delta; back in 2x2, Echo takes Delta's pane. The placement is
+    /// saved, and switching back and forth again gives the same panes.
+    /// </summary>
+    [Fact]
+    public void ALayoutChangeShowsAHiddenRunningTabInsteadOfAStoppedOneAndSavesIt()
+    {
+        var session = FakeMirrors(("tab1", "a"), ("tab2", "b"), ("tab3", "c"), ("tab4", "d"), ("tab5", "e"));
+        var r = UiSession.Run(() =>
+        {
+            Loc.Use("sv");
+            var cfg = new AppConfig
+            {
+                ShowWsl = true,
+                TerminalLayout = TerminalLayout.Grid2x2Id,
+                Notifications = false,
+                Tabs = new List<TabConfig>(new[] { "Atlas", "Boreal", "Cirrus", "Delta", "Echo" }.Select(n => new TabConfig { Id = "h-" + n.ToLowerInvariant(), Name = n, Directory = "/srv/" + n.ToLowerInvariant(), Llm = "claude", Enabled = true })),
+            };
+            ConfigStore.Save(cfg);
+            var vm = new MainViewModel(ConfigStore.Load());
+            vm.ShowNotification = (_, _, _) => { };
+            MarkRunning(vm, session, vm.Tabs.ToArray());
+            var window = new MainWindow(vm) { Width = 2600, Height = 1100 };
+            window.Show();
+            try
+            {
+                window.OpenTerminalView(vm.Tabs[0]);
+                Settle(window);
+                var opened = PaneNames(window);
+                vm.Tabs.Single(t => t.Name == "Delta").SetState(TabState.Closed, 0);
+                Settle(window);
+                window.SetTerminalLayout(TerminalLayout.Grid3x2Id);
+                Settle(window);
+                var six = (window.EffectiveTerminalLayout.Id, PaneNames(window));
+                window.SetTerminalLayout(TerminalLayout.Grid2x2Id);
+                Settle(window);
+                var four = PaneNames(window);
+                var saved = ConfigStore.Load().TerminalPaneTabs.ToArray();
+                window.SetTerminalLayout(TerminalLayout.Grid3x2Id);
+                Settle(window);
+                var sixAgain = PaneNames(window);
+                window.SetTerminalLayout(TerminalLayout.Grid2x2Id);
+                Settle(window);
+                return (opened, six, four, saved, sixAgain, fourAgain: PaneNames(window), focus: window.TerminalViewTab?.Name);
+            }
+            finally { window.Close(); }
+        });
+
+        Assert.Equal(new string?[] { "Atlas", "Boreal", "Cirrus", "Delta" }, r.opened);
+        Assert.Equal(TerminalLayout.Grid3x2Id, r.six.Id);
+        Assert.Equal(new string?[] { "Atlas", "Boreal", "Cirrus", "Delta", "Echo", null }, r.six.Item2);
+        Assert.Equal(new string?[] { "Atlas", "Boreal", "Cirrus", "Echo" }, r.four);
+        Assert.Equal(["h-atlas", "h-boreal", "h-cirrus", "h-echo"], r.saved);
+        Assert.Equal(new string?[] { "Atlas", "Boreal", "Cirrus", "Echo", null, null }, r.sixAgain);
+        Assert.Equal(r.four, r.fourAgain);
+        Assert.Equal("Atlas", r.focus);
     }
 
     [Fact]

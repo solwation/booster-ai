@@ -138,9 +138,14 @@ public sealed partial class TabViewModel : Observable
                 Raise(nameof(PeekModelText));
                 Raise(nameof(PeekHasModel));
             }
+            if (e.PropertyName is nameof(HasStatus) or nameof(IsBoosted)) Raise(nameof(ShowPerformanceIndicator));
+            if (e.PropertyName is nameof(ShowPerformanceIndicator) or nameof(HasStatusIndicatorText) or nameof(HasStatusDiff))
+                Raise(nameof(ShowStatusPeek));
             if (e.PropertyName is nameof(StatusText)) { Raise(nameof(StatusDisplay)); Raise(nameof(HasStatusText)); Raise(nameof(ShowPeekLoad)); RaiseStatusIndicator(); }
             if (e.PropertyName is nameof(StatusText) or nameof(StatusTip)) { Raise(nameof(PeekDetail)); Raise(nameof(HasPeekDetail)); Raise(nameof(PeekExplanation)); Raise(nameof(HasPeekExplanation)); Raise(nameof(ShowPeekLoad)); }
             if (e.PropertyName is nameof(PeekLoad) or nameof(HasPeekLoad) or nameof(Restarting) or nameof(AwaitingApproval)) Raise(nameof(ShowPeekLoad));
+            if (e.PropertyName is nameof(HasTerminalQuestions) or nameof(AwaitingApproval) or nameof(Restarting) or nameof(IsRunning))
+                CheckMonitorPrompt();
             // The active tab and typing only show while the CLI runs (#302); StatusText follows the state and closing.
             if (e.PropertyName is nameof(StatusText) or nameof(Directory)) RaiseFocus();
         };
@@ -652,7 +657,16 @@ public sealed partial class TabViewModel : Observable
     }
     private TabConfig? _launchedAs;
     /// <summary>The session the tab's log is in; an earlier BoosterAI run's for a tab found running at start.</summary>
-    internal TabSession? Session { get; set; }
+    internal TabSession? Session
+    {
+        get;
+        set
+        {
+            if (ReferenceEquals(field, value)) return;
+            field = value;
+            RetireMonitorSource();
+        }
+    }
     private TabTrack? _track;
     internal TabTrack? Track
     {
@@ -660,6 +674,7 @@ public sealed partial class TabViewModel : Observable
         set
         {
             if (!Set(ref _track, value)) return;
+            RetireMonitorSource();
             TitleWritten = null;
             WindowClosed = false;
             _restartQueued = false;
@@ -704,6 +719,9 @@ public sealed partial class TabViewModel : Observable
     }
 
     public bool HasStatus => _state is not null;
+    // Boost takes the dot's place in the row and terminal header. Keep any adjacent status text actionable.
+    public bool ShowPerformanceIndicator => HasStatus && !IsBoosted;
+    public bool ShowStatusPeek => HasStatus && (ShowPerformanceIndicator || HasStatusIndicatorText || HasStatusDiff);
     /// <summary>The polled state as is (null: never opened); <see cref="MainViewModel.TabsChanged"/> compares it between polls (#498).</summary>
     internal TabState? CurrentState => _state;
     internal bool HasOpenTerminal => Track is not null && _state is not null and not (TabState.Closed or TabState.Lost);
@@ -960,6 +978,7 @@ public sealed partial class TabViewModel : Observable
         var wasUpdating = UpdatingAt(now);
         var wasQueued = _restartQueued;
         _inputLog = log;
+        CheckMonitorPrompt();
         if (log?.UpdatingSince != _updateSeenFor)
         {
             _updateSeenFor = log?.UpdatingSince;
@@ -1056,8 +1075,11 @@ public sealed partial class TabViewModel : Observable
     internal CpuActivity Cpu { get; } = new();
     internal void SetCloseProgress(string? text)
     {
+        var closing = IsClosing;
         _closeProgress = text;
+        CheckMonitorPrompt();
         RaiseRestart();
+        if (closing != IsClosing && MonitorFlag is not null) _owner.MonitorFlagsChanged();
         Raise(nameof(StatusText));
         Raise(nameof(StatusTip));
     }
@@ -1474,6 +1496,7 @@ public sealed partial class TabViewModel : Observable
             return false;
         }
         var stateChanged = _state != state || _rc != rc || !_denied.SequenceEqual(denied);
+        var wasWorking = Activity is Activity.Busy or Activity.Working;
         _state = state;
         _rc = rc;
         _denied = denied;
@@ -1498,6 +1521,8 @@ public sealed partial class TabViewModel : Observable
         if (stateChanged) _owner.UpdateQuotaNotices();
         if (stateChanged) _owner.RecoveredTabChanged(this);
         if (stateChanged) _owner.SessionTipsChanged();
+        // Waiting or idle to working: the agent got its answer, also one typed in Windows Terminal (#707).
+        if (!wasWorking && Activity is Activity.Busy or Activity.Working) AnsweredByUser();
         return stateChanged;
     }
 
@@ -1604,7 +1629,7 @@ public sealed partial class MainViewModel : Observable, IDisposable
         _projects = Tabs.Where(t => t.IsProject).ToArray();
         _visibleTabs = ShownTabs();
         OrchestraColumnChanged();
-        Tabs.CollectionChanged += (_, _) => { TabsChanged(); UpdateQuotaNotices(); };
+        Tabs.CollectionChanged += (_, _) => { TabsChanged(); UpdateQuotaNotices(); MonitorFlagsChanged(); };
         ApplyCurrency(); // #294: amounts follow the saved currency choice
         Update = new UpdateViewModel(cfg, Save, updateSteps);
         SystemUpdate = new SystemUpdateViewModel(cfg, Save);
@@ -2567,6 +2592,12 @@ public sealed partial class MainViewModel : Observable, IDisposable
         foreach (var voiceName in new[] { nameof(VoicePushToTalkKey), nameof(VoiceSpeechModel), nameof(VoiceKeepModelWarm), nameof(VoiceAutoRewrite), nameof(VoiceAutoRewriteActive), nameof(VoiceRewriteContext), nameof(VoiceRewriteQuestions), nameof(VoiceAutoSubmit), nameof(VoiceAutoSubmitSeconds), nameof(AssistantVoice), nameof(AssistantMonitor), nameof(VoiceDevice), nameof(VoiceDeviceError) }) Raise(voiceName);
         AssistantChoiceChanged();
         MonitorSettingsTakenOver(monitorWasOn);
+        if (_saved.AssistantReadAloud != _cfg.AssistantReadAloud || _saved.AssistantSpeechLanguage != _cfg.AssistantSpeechLanguage)
+            SpeechSettingsChanged();
+        if (_saved.AssistantSpeechMuted != _cfg.AssistantSpeechMuted) SpeechMuteChanged();
+        if (_saved.AssistantSpeechGender != _cfg.AssistantSpeechGender) SpeechGenderChanged();
+        if (_saved.AssistantSpeechVolume != _cfg.AssistantSpeechVolume) SpeechVolumeChanged();
+        if (_saved.AssistantSpeechSource != _cfg.AssistantSpeechSource) SpeechSourceTakenOver();
         RefreshVoiceModelStatuses(updateStatusText: false);
         foreach (var name in new[] { nameof(WslDistro), nameof(LinuxTerminal), nameof(ProjectSearchRoot), nameof(CanResetProjectSearchRoot), nameof(Theme), nameof(SelectedTheme), nameof(SelectedLanguage),
             nameof(SelectedAppearance), nameof(SelectedAfterLaunch), nameof(SelectedHandoff), nameof(SelectedBoost), nameof(BoostMinutes), nameof(SelectedCloseButton), nameof(Notifications), nameof(ApprovalNotifications), nameof(IdleNotifications), nameof(SoundEffects), nameof(QuestionSound), nameof(SoundVolume), nameof(QuotaWarn), nameof(QuotaWarnUsedPercent), nameof(QuotaSaveNotice), nameof(QuotaSaveNoticeUsedPercent), nameof(AgentUsageReport), nameof(AgentUsageReportMinutes), nameof(AutoModelSwitch), nameof(SelectedCurrency), nameof(CurrencyRateText), nameof(HasCurrencyRateText), nameof(CurrencyNoRate), nameof(SelectedZoom), nameof(AutoUpdateClis), nameof(ShowTabLogo), nameof(ShowModelGauges), nameof(HasModelGauges), nameof(ShowShortcutHints), nameof(MainZoomAuto), nameof(TabStatusChannel), nameof(AutoClearIdle), nameof(AutoClearMinutes), nameof(CheckForUpdates), nameof(HideUnchecked), nameof(ShowWsl), nameof(TerminalsHidden), nameof(TerminalLayout), nameof(TerminalPaneTabs) })
@@ -3180,6 +3211,29 @@ public sealed partial class MainViewModel : Observable, IDisposable
     private sealed record PolledLiveness(string Distro, bool ProcReadable, IReadOnlyDictionary<int, long?> Starts);
     private PolledLiveness? _polledLiveness;
 
+    /// <summary>The /proc the status poll reads (#683); null: the distribution's (<see cref="ProcSnapshot.Root"/>). Tests point it at a fake one.</summary>
+    internal string? PollProcRoot { get; set; }
+    /// <summary>How the status poll reads /proc (#683); tests count the reads.</summary>
+    internal ProcFiles PollProcFiles { get; set; } = ProcFiles.Real;
+
+    /// <summary>
+    /// The status poll's liveness (#683), which reads each shell at most once per poll: a shell the poll's tree scan
+    /// <paramref name="scan"/> read is answered from it; any other (all of them without a scan) is read once and remembered.
+    /// Null, as <see cref="TabSession.Liveness(string)"/>, when /proc cannot be read at all.
+    /// </summary>
+    private static Func<int, long?>? PollLiveness(ProcSnapshot? scan, string proc, ProcFiles files)
+    {
+        var read = new Lazy<Func<int, long?>?>(() => TabSession.Liveness(proc, files), LazyThreadSafetyMode.None);
+        if (scan is null && read.Value is null) return null;
+        var known = new Dictionary<int, long?>();
+        return pid =>
+        {
+            if (scan is not null && scan.Covers(pid)) return scan.Processes.TryGetValue(pid, out var p) ? p.StartTime : null;
+            if (!known.TryGetValue(pid, out var start)) known[pid] = start = read.Value?.Invoke(pid);
+            return start;
+        };
+    }
+
     /// <summary>
     /// Liveness for checks that run on the UI thread (#612): the context commands, also those the poll's own application sends when a tab
     /// turns idle, and the orchestra reload. <see cref="TabSession.Liveness"/> reads <c>\\wsl.localhost\&lt;distro&gt;\proc</c> on
@@ -3410,6 +3464,8 @@ public sealed partial class MainViewModel : Observable, IDisposable
     {
         using var uiActivity = UiActivity.Enter("status-poll");
         AdvanceAnswerReceipts(Environment.TickCount64);
+        // #678: AI monitoring's notice goes when its time is up, on every tick (also while the window is hidden).
+        MonitorToastTick();
         var now = PollClock();
         // A second of slack: a tick a little early must not push the next poll out to 10 s.
         if (!Visible() && now - _lastPollAt < HiddenPollInterval - TimeSpan.FromSeconds(1)) return;
@@ -3518,16 +3574,25 @@ public sealed partial class MainViewModel : Observable, IDisposable
         var previousProcs = _procs;
         var previousGpu = _gpu;
         var channelOn = _cfg.TabStatusChannel;
+        var procRoot = PollProcRoot ?? ProcSnapshot.Root(distro);
+        var procFiles = PollProcFiles;
         PollTask = Task.Run(() =>
         {
             foreach (var (session, id, name) in renamed) session.WriteTitle(id, name);
-            var live = TabSession.Liveness(distro);
             // A session window closed as a whole (#283): its tabs count as closed, however alive their shells still look.
             TerminalHider.Keep(watched.Select(w => w.Session.WindowName)); // a launch may have opened or shown a window (#368)
             var closedWindows = TerminalWindows.Closed(watched.Select(w => w.Session.WindowName)).ToHashSet(StringComparer.Ordinal);
-            var results = watched.Select(w =>
+            var logs = watched.Select(w => w.Session.ReadLog(w.Id)).ToList();
+            // CPU activity (#215): one /proc scan for all running tabs, compared with the previous poll's. It reads only the trees of the
+            // shells whose liveness the poll judges where that is cheaper (#683), and is taken when one of them can be running (its CLI
+            // has not exited); the liveness check answers from it.
+            var measuredAt = DateTime.UtcNow;
+            var shells = logs.Where(l => l is { Pid: not null, Exited: false }).Select(l => l!.Pid!.Value).Distinct().ToList();
+            var scan = logs.Any(l => l is { Pid: not null, Exited: false, CliExit: null }) ? ProcSnapshot.ReadTrees(procRoot, shells, previousProcs, procFiles) : null;
+            var live = PollLiveness(scan, procRoot, procFiles);
+            var results = watched.Zip(logs).Select(pair =>
             {
-                var log = w.Session.ReadLog(w.Id);
+                var (w, log) = pair;
                 var denied = log?.Denied?.SelectMany(AgyPermissions.Programs).Distinct().ToList();
                 var now = DateTime.UtcNow;
                 var state = TabStatus.Evaluate(log, now - w.LaunchedAt, live);
@@ -3544,11 +3609,9 @@ public sealed partial class MainViewModel : Observable, IDisposable
             if (titles.Count > 0) TabTitles.Restore(titles, distro);
             // agy's settings are only read while a tab has a denial to offer rules for.
             var settings = results.Any(r => r.State == TabState.Denied) ? ReadText(settingsPath) : null;
-            // CPU activity (#215): one /proc scan for all running tabs, compared with the previous poll's.
-            var measuredAt = DateTime.UtcNow;
-            var procs = results.Any(r => r.State == TabState.Running) ? ProcSnapshot.Read(ProcSnapshot.Root(distro)) : null;
+            var procs = results.Any(r => r.State == TabState.Running) ? scan : null;
             // GPU (#335): in the same poll, over the same running tabs' process trees; null where no GPU measure exists.
-            var gpu = procs is null ? null : TabGpu.ScanForPoll(ProcSnapshot.Root(distro), procs,
+            var gpu = procs is null ? null : TabGpu.ScanForPoll(procRoot, procs,
                 results.Where(r => r is { State: TabState.Running, Log.Pid: not null }).Select(r => r.Log!.Pid!.Value), previousGpu);
             var cpu = results.Select(r => procs is not null && r is { State: TabState.Running, Log.Pid: { } shell }
                 && TabCpu.Measure(previousProcs, procs, shell, r.Log.StartTime) is { } sample

@@ -4,7 +4,17 @@ namespace BoosterAI;
 public readonly record struct UsagePoint(DateTimeOffset At, double Used);
 
 /// <summary>One window's curve in the chart (#349): its kind, legend label and points in time order.</summary>
-public sealed record UsageLine(UsageKind Kind, string Label, IReadOnlyList<UsagePoint> Points);
+public sealed record UsageLine(UsageKind Kind, string Label, IReadOnlyList<UsagePoint> Points)
+{
+    /// <summary>
+    /// #725: the window's own label ("5 h") when <see cref="Label"/> also names an account, so the series choices offer each window once;
+    /// null when the label is the window's.
+    /// </summary>
+    public string? Window { get; init; }
+
+    /// <summary>#725: the line's dash pattern (0 solid, 1 dashed, 2 dotted, then again), which tells several accounts' lines of one window apart.</summary>
+    public int Dash { get; init; }
+}
 
 /// <summary>
 /// The 5 h window's consumption per hour (#349) during the last hour (<see cref="Recent"/>) and the account's normal pace

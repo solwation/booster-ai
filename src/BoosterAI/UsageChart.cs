@@ -54,6 +54,7 @@ public sealed class UsageChart : TimeHoverChart
 
     static UsageChart()
     {
+        AffectsMeasure<UsageChart>(DataProperty, ShowSeriesLegendProperty);
         AffectsRender<UsageChart>(DataProperty, ShowHoverProperty, ShowSeriesLegendProperty);
         FocusableProperty.OverrideDefaultValue<UsageChart>(false);
         AutomationProperties.LiveSettingProperty.OverrideDefaultValue<UsageChart>(AutomationLiveSetting.Polite);
@@ -79,7 +80,30 @@ public sealed class UsageChart : TimeHoverChart
 
     protected override AutomationPeer OnCreateAutomationPeer() => _peer = new ChartAutomationPeer(this, () => _hoverText);
 
-    private Rect Plot => new(AxisWidth, 7, Math.Max(10, Bounds.Width - AxisWidth - 4), Math.Max(10, Bounds.Height - TimeHeight - LegendHeight - 7));
+    private Rect Plot => new(AxisWidth, 7, Math.Max(10, Bounds.Width - AxisWidth - 4),
+        Math.Max(10, Bounds.Height - TimeHeight - LegendHeight * (Data is { } data ? LegendRows(data, Bounds.Width) : 1) - 7));
+
+    private static double LegendLine(UsageLine line) => line.Dash % 3 == 0 ? 12 : 18;
+
+    /// <summary>Where each legend entry goes (a null line is the tab start marker): left to right, on a new row when it would not fit.</summary>
+    private List<(UsageLine? Line, double X, int Row)> LegendLayout(UsageChartData data, double availableWidth)
+    {
+        var result = new List<(UsageLine?, double, int)>();
+        double x = AxisWidth, right = Math.Max(AxisWidth + 40, availableWidth - 4);
+        var row = 0;
+        void Place(UsageLine? line, double width)
+        {
+            if (x > AxisWidth && x + width > right) { row++; x = AxisWidth; }
+            result.Add((line, x, row));
+            x += width + 12;
+        }
+        foreach (var line in ShowSeriesLegend ? data.Lines : [])
+            Place(line, LegendLine(line) + 4 + Text(line.Label, Brushes.Black).Width);
+        if (data.Starts.Count > 0) Place(null, 10 + Text(Loc.Get("usage.legend.start"), Brushes.Black).Width);
+        return result;
+    }
+
+    private int LegendRows(UsageChartData data, double width) => Math.Max(1, LegendLayout(data, width).Select(e => e.Row + 1).DefaultIfEmpty(1).Max());
 
     protected override void OnPointerMoved(PointerEventArgs e)
     {
@@ -139,6 +163,14 @@ public sealed class UsageChart : TimeHoverChart
         _ => "ResourceCpuBrush",
     };
 
+    /// <summary>#725: the dash pattern of a line (<see cref="UsageLine.Dash"/>); null draws it solid.</summary>
+    private static DashStyle? DashOf(UsageLine line) => (line.Dash % 3) switch
+    {
+        1 => new DashStyle([3, 2], 0),
+        2 => new DashStyle([0.1, 2.5], 0),
+        _ => null,
+    };
+
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
         base.OnPropertyChanged(change);
@@ -149,8 +181,12 @@ public sealed class UsageChart : TimeHoverChart
             Hover(ShowHover && Data is { } data && data.From <= at && at <= data.To ? at : null);
     }
 
-    protected override Size MeasureOverride(Size availableSize) =>
-        new(double.IsInfinity(availableSize.Width) ? 400 : availableSize.Width, 96 + TimeHeight + LegendHeight);
+    protected override Size MeasureOverride(Size availableSize)
+    {
+        var width = double.IsInfinity(availableSize.Width) ? 400 : availableSize.Width;
+        var rows = Data is { } data ? LegendRows(data, width) : 1;
+        return new Size(width, 96 + TimeHeight + LegendHeight * rows);
+    }
 
     public override void Render(DrawingContext context)
     {
@@ -196,7 +232,7 @@ public sealed class UsageChart : TimeHoverChart
         foreach (var line in data.Lines.Reverse())
         {
             if (line.Points.Count == 0) continue;
-            var pen = new Pen(ThemeBrushes.Get(BrushKey(line.Kind)), line.Kind == UsageKind.Session ? 2 : 1.5, lineJoin: PenLineJoin.Round, lineCap: PenLineCap.Round);
+            var pen = new Pen(ThemeBrushes.Get(BrushKey(line.Kind)), line.Kind == UsageKind.Session ? 2 : 1.5, DashOf(line), lineJoin: PenLineJoin.Round, lineCap: PenLineCap.Round);
             var geometry = new StreamGeometry();
             using (var g = geometry.Open())
             {
@@ -207,21 +243,25 @@ public sealed class UsageChart : TimeHoverChart
             context.DrawGeometry(null, pen, geometry);
         }
 
-        // Legend: a short line per window, then the start marker.
-        var lx = plot.Left;
-        var ly = Bounds.Height - LegendHeight / 2;
-        foreach (var line in ShowSeriesLegend ? data.Lines : [])
+        // Legend: a short line per window, then the start marker; it wraps onto more rows when the chart is narrow (#725).
+        var top = Bounds.Height - LegendHeight * LegendRows(data, Bounds.Width);
+        foreach (var (line, lx, row) in LegendLayout(data, Bounds.Width))
         {
-            context.DrawLine(new Pen(ThemeBrushes.Get(BrushKey(line.Kind)), 2, lineCap: PenLineCap.Round), new Point(lx, ly), new Point(lx + 12, ly));
+            var ly = top + LegendHeight * row + LegendHeight / 2;
+            if (line is null)
+            {
+                context.DrawLine(startPen, new Point(lx + 4.5, ly - 6), new Point(lx + 4.5, ly + 6));
+                var start = Text(Loc.Get("usage.legend.start"), muted);
+                context.DrawText(start, new Point(lx + 10, ly - start.Height / 2));
+                continue;
+            }
+            var length = LegendLine(line);
+            context.DrawLine(new Pen(ThemeBrushes.Get(BrushKey(line.Kind)), 2, DashOf(line), lineCap: PenLineCap.Round), new Point(lx, ly), new Point(lx + length, ly));
             var label = Text(line.Label, muted);
-            context.DrawText(label, new Point(lx + 16, ly - label.Height / 2));
-            lx += 16 + label.Width + 12;
-        }
-        if (data.Starts.Count > 0)
-        {
-            context.DrawLine(startPen, new Point(lx + 4.5, ly - 6), new Point(lx + 4.5, ly + 6));
-            var label = Text(Loc.Get("usage.legend.start"), muted);
-            context.DrawText(label, new Point(lx + 10, ly - label.Height / 2));
+            label.MaxTextWidth = Math.Max(1, Bounds.Width - lx - length - 8);
+            label.MaxLineCount = 1;
+            label.Trimming = TextTrimming.CharacterEllipsis;
+            context.DrawText(label, new Point(lx + length + 4, ly - label.Height / 2));
         }
 
         if (ShowHover && (_hover ?? LinkedHoverAt) is { } at) DrawHover(context, data, plot, at, X, Y, _hover.HasValue);

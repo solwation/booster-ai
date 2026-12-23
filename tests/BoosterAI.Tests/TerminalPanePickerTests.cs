@@ -1,7 +1,10 @@
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using BoosterAI;
+using IconPath = Avalonia.Controls.Shapes.Path;
 using Xunit;
 
 namespace BoosterAI.Tests;
@@ -49,6 +52,78 @@ public sealed class TerminalPanePickerTests : IDisposable
         }
         return vm;
     }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void OpenPickerShowsDistinctIconsOnlyForSpecialChoices(bool single) => UiSession.Run(() =>
+    {
+        var vm = CreateVm();
+        vm.TerminalLayout = single ? TerminalLayout.SingleId : TerminalLayout.Grid2x2Id;
+        var window = new MainWindow(vm) { Width = 1600, Height = 960 };
+        window.TerminalViewControl.IssueflowEnabled = true;
+        window.Show();
+        try
+        {
+            window.OpenTerminalView(vm.Tabs[0]);
+            Dispatcher.UIThread.RunJobs();
+            var picker = window.TerminalViewControl.PaneViews[0].FindControl<ComboBox>("TabSwitch")!;
+            picker.IsDropDownOpen = true;
+            Dispatcher.UIThread.RunJobs();
+
+            static IEnumerable<IconPath> Icons(Control parent) => parent.GetVisualDescendants()
+                .OfType<IconPath>().Where(p => p.Classes.Contains("pane-choice") && p.IsEffectivelyVisible);
+
+            var items = picker.GetRealizedContainers().OfType<ComboBoxItem>().ToList();
+            Assert.Equal(picker.ItemCount, items.Count);
+            var symbols = new HashSet<Rect>();
+            IconPath? statistics = null;
+            foreach (var item in items)
+            {
+                var choice = Assert.IsType<PaneTabChoice>(item.Content);
+                if (!choice.IsSpecial)
+                {
+                    Assert.Empty(Icons(item));
+                    continue;
+                }
+
+                if (choice.IsIssueflow)
+                {
+                    Assert.False(single);
+                    Assert.Empty(Icons(item));
+                    var logo = Assert.Single(item.GetVisualDescendants().OfType<Border>(),
+                        b => b.Classes.Contains("issueflow-icon") && b.IsEffectivelyVisible);
+                    Assert.NotNull(logo.Background);
+                    Assert.NotNull(Assert.IsType<IconPath>(logo.Child).Data);
+                    continue;
+                }
+
+                var icon = Assert.Single(Icons(item));
+                Assert.Equal(new Size(16, 16), icon.Bounds.Size);
+                Assert.NotNull(icon.Stroke);
+                Assert.NotNull(icon.Data);
+                Assert.True(symbols.Add(icon.Data.Bounds));
+                Assert.Contains(item.GetVisualDescendants().OfType<TextBlock>(),
+                    t => t.IsEffectivelyVisible && t.Text == choice.Name);
+                if (choice.IsStatistics) statistics = icon;
+            }
+            Assert.Equal(single ? 1 : 3, symbols.Count);
+            if (single) return;
+
+            // Clicking the symbol must select the row and leave the compact header text-only.
+            Assert.NotNull(statistics);
+            var root = TopLevel.GetTopLevel(statistics)!;
+            var point = statistics.TranslatePoint(new Point(8, 8), root)!.Value;
+            root.MouseMove(point);
+            root.MouseDown(point, Avalonia.Input.MouseButton.Left);
+            root.MouseUp(point, Avalonia.Input.MouseButton.Left);
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(window.TerminalPaneModels[0]?.IsStatistics);
+            Assert.False(picker.IsDropDownOpen);
+            Assert.Empty(Icons(picker));
+        }
+        finally { window.Close(); }
+    });
 
     [Fact]
     public void MaintenanceShellRetryKeepsCapturedDistributionAfterSettingsChange()
@@ -159,14 +234,17 @@ public sealed class TerminalPanePickerTests : IDisposable
         });
     }
 
-    [Fact]
-    public void PickerListsActiveTabsThenTerminalAndEmptyPaneThenInactiveTabs()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void PickerListsStatisticsThenSupportedUtilitiesBeforeInactiveTabs(bool issueflow)
     {
         var choices = UiSession.Run(() =>
         {
             Loc.Use("sv");
             var vm = CreateVm();
             var window = new MainWindow(vm) { Width = 1600, Height = 960 };
+            window.TerminalViewControl.IssueflowEnabled = issueflow;
             window.Show();
             try
             {
@@ -178,7 +256,13 @@ public sealed class TerminalPanePickerTests : IDisposable
             finally { window.Close(); }
         });
 
-        Assert.Equal(6, choices.Count);
+        if (issueflow)
+        {
+            Assert.Equal(PaneTabChoice.Kind.Issueflow, choices[5].ItemKind);
+            Assert.Equal("Issueflow.", choices[5].Name);
+            choices.RemoveAt(5);
+        }
+        Assert.Equal(7, choices.Count);
         Assert.Equal(PaneTabChoice.Kind.Active, choices[0].ItemKind);
         Assert.Equal("Atlas", choices[0].Name);
         Assert.Equal(PaneTabChoice.Kind.Active, choices[1].ItemKind);
@@ -187,11 +271,396 @@ public sealed class TerminalPanePickerTests : IDisposable
         Assert.Equal("Terminal", choices[2].Name);
         Assert.Equal(PaneTabChoice.Kind.Empty, choices[3].ItemKind);
         Assert.Equal("Tom ruta", choices[3].Name);
-        Assert.Equal(PaneTabChoice.Kind.Divider, choices[4].ItemKind);
-        Assert.False(choices[4].IsSelectable);
-        Assert.Equal(PaneTabChoice.Kind.Inactive, choices[5].ItemKind);
-        Assert.Equal("Cirrus", choices[5].Name);
-        Assert.True(choices[5].ItemOpacity < 1.0);
+        Assert.Equal(PaneTabChoice.Kind.Statistics, choices[4].ItemKind);
+        Assert.Equal("Statistik", choices[4].Name);
+        Assert.Equal(PaneTabChoice.Kind.Divider, choices[5].ItemKind);
+        Assert.False(choices[5].IsSelectable);
+        Assert.Equal(PaneTabChoice.Kind.Inactive, choices[6].ItemKind);
+        Assert.Equal("Cirrus", choices[6].Name);
+        Assert.True(choices[6].ItemOpacity < 1.0);
+    }
+
+    [Fact]
+    public void ClickingIssueflowKeepsTheOtherPaneAndSwitchingBackRemovesTheWebView() => UiSession.Run(() =>
+    {
+        Loc.Use("en");
+        var vm = CreateVm();
+        var window = new MainWindow(vm) { Width = 1600, Height = 960 };
+        window.OpenPaneShell = (_, _) => throw new InvalidOperationException("Issueflow must not open a shell.");
+        var view = window.TerminalViewControl;
+        view.IssueflowEnabled = true;
+        window.Show();
+        try
+        {
+            window.OpenTerminalView(vm.Tabs[0]);
+            Dispatcher.UIThread.RunJobs();
+            var other = window.TerminalPaneModels[0];
+            var pane = view.PaneViews[1];
+            var picker = pane.FindControl<ComboBox>("TabSwitch")!;
+            var host = pane.FindControl<Decorator>("IssueflowHost")!;
+            Assert.Null(host.Child);
+            picker.IsDropDownOpen = true;
+            Dispatcher.UIThread.RunJobs();
+            var items = picker.GetRealizedContainers().OfType<ComboBoxItem>().ToList();
+            var issueflow = items.FindIndex(row => row.Content is PaneTabChoice { IsIssueflow: true, Name: "Issueflow." });
+            Assert.Equal("Statistics", Assert.IsType<PaneTabChoice>(items[issueflow - 1].Content).Name);
+            var logo = Assert.Single(items[issueflow].GetVisualDescendants().OfType<Border>(),
+                b => b.Classes.Contains("issueflow-icon") && b.IsEffectivelyVisible);
+            var root = TopLevel.GetTopLevel(logo)!;
+            var point = logo.TranslatePoint(new Point(20, 20), root)!.Value;
+            root.MouseMove(point);
+            root.MouseDown(point, Avalonia.Input.MouseButton.Left);
+            root.MouseUp(point, Avalonia.Input.MouseButton.Left);
+            Dispatcher.UIThread.RunJobs();
+            Assert.False(picker.IsDropDownOpen);
+            Assert.Same(other, window.TerminalPaneModels[0]);
+            Assert.True(vm.Tabs[1].IsRunning);
+            var model = window.TerminalPaneModels[1]!;
+            Assert.True(model.IsIssueflow);
+            Assert.Equal("Issueflow.", model.Title);
+            Assert.False(pane.TerminalCanvas.IsEffectivelyVisible);
+            Assert.False(pane.FindControl<Button>("AgentButton")!.IsEffectivelyVisible);
+            var web = Assert.IsType<IssueflowView>(host.Child);
+            Assert.True(web.IsEffectivelyVisible);
+            view.ToggleMaximizedPane(1);
+            view.ToggleMaximizedPane(1);
+            Assert.Same(web, host.Child);
+
+            window.ReconcileTerminalLayout(new Size(620, 320));
+            Dispatcher.UIThread.RunJobs();
+            Assert.Same(model, Assert.Single(window.TerminalPaneModels));
+            Assert.Null(host.Child);
+            var single = view.PaneViews[0];
+            picker = single.FindControl<ComboBox>("TabSwitch")!;
+            Assert.True(Assert.IsType<PaneTabChoice>(picker.SelectedItem).IsIssueflow);
+            picker.SelectedItem = picker.ItemsSource!.Cast<PaneTabChoice>().Single(c => c.Tab == vm.Tabs[1]);
+            Dispatcher.UIThread.RunJobs();
+            Assert.Same(vm.Tabs[1], window.TerminalViewTab);
+            Assert.Null(single.FindControl<Decorator>("IssueflowHost")!.Child);
+            Assert.DoesNotContain(picker.ItemsSource!.Cast<PaneTabChoice>(), c => c.IsIssueflow);
+        }
+        finally { window.Close(); }
+    });
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void IssueflowIsOptInAndDisablingItDetachesEveryWebView(bool shrink) => UiSession.Run(() =>
+    {
+        var vm = CreateVm();
+        vm.TerminalLayout = TerminalLayout.Grid2x2Id;
+        var window = new MainWindow(vm) { Width = 1600, Height = 960 };
+        var view = window.TerminalViewControl;
+        window.Show();
+        try
+        {
+            window.OpenTerminalView(vm.Tabs[0]);
+            Dispatcher.UIThread.RunJobs();
+            static bool OffersIssueflow(TerminalPaneView pane) =>
+                pane.FindControl<ComboBox>("TabSwitch")!.ItemsSource!.Cast<PaneTabChoice>().Any(c => c.IsIssueflow);
+            Assert.False(view.IssueflowEnabled);
+            Assert.DoesNotContain(view.PaneViews, OffersIssueflow);
+            var first = window.TerminalPaneModels[0];
+            window.ShowPaneIssueflow(0);
+            Assert.Same(first, window.TerminalPaneModels[0]);
+
+            window.SetIssueflowEnabled(true);
+            Assert.All(view.PaneViews, pane => Assert.True(OffersIssueflow(pane)));
+            window.ShowPaneIssueflow(2);
+            window.ShowPaneIssueflow(3);
+            if (shrink) window.ReconcileTerminalLayout(new Size(620, 320));
+            else view.ToggleMaximizedPane(3);
+            Dispatcher.UIThread.RunJobs();
+            var hosts = view.PaneViews.Select(p => p.FindControl<Decorator>("IssueflowHost")!).ToList();
+            Assert.Equal(shrink ? 1 : 2, hosts.Count(h => h.Child is IssueflowView));
+
+            window.SetIssueflowEnabled(false);
+            Dispatcher.UIThread.RunJobs();
+            Assert.All(hosts, h => Assert.Null(h.Child));
+            Assert.DoesNotContain(view.PaneViews, OffersIssueflow);
+            Assert.Null(window.TerminalModel);
+            if (!shrink)
+            {
+                Assert.True(view.IsPaneMaximized);
+                Assert.Equal(3, view.FocusedPaneIndex);
+                Assert.Same(first, window.TerminalPaneModels[0]);
+            }
+        }
+        finally { window.Close(); }
+    });
+
+    [Fact]
+    public void StatisticsInTheFourthPaneLeavesThreeTerminalsAloneAndReleasesItsView() => UiSession.Run(() =>
+    {
+        Loc.Use("en");
+        var vm = CreateVm();
+        vm.ReadTokenStatistics = (_, _, _, _, _, now) => Task.FromResult(new TokenReport(TokenReportState.Available,
+            [new(now, "unused-model", null, 20, 7)]));
+        var third = vm.Tabs[2];
+        third.Enabled = true;
+        third.Track = new TabTrack("/s/tab-lib.sh", "/s", "tab3");
+        third.LaunchedAs = third.ToConfig(forLaunch: true);
+        third.SetState(TabState.Running, null, activity: Activity.Idle);
+        var window = new MainWindow(vm) { Width = 1600, Height = 960 };
+        window.OpenPaneShell = (_, _) => throw new InvalidOperationException("Statistics must not open a shell.");
+        window.Show();
+        try
+        {
+            window.SetTerminalLayout("grid-2x2");
+            window.OpenTerminalView(vm.Tabs[0]);
+            Dispatcher.UIThread.RunJobs();
+            var terminals = window.TerminalPaneModels.Take(3).ToArray();
+            Assert.All(terminals, m => Assert.NotNull(m?.Tab));
+            Assert.Null(window.TerminalPaneModels[3]);
+            var pane = window.TerminalViewControl.PaneViews[3];
+            var picker = pane.FindControl<ComboBox>("TabSwitch")!;
+            var choice = picker.ItemsSource!.Cast<PaneTabChoice>().Single(c => c.IsStatistics);
+            Assert.Equal("Statistics", choice.Name);
+            picker.SelectedItem = choice;
+            Dispatcher.UIThread.RunJobs();
+            var statistics = Assert.IsType<PaneStatistics>(window.TerminalPaneModels[3]!.Statistics);
+            Assert.Contains(statistics.Groups.SelectMany(g => g.Models), m => m.Name == "unused-model" && m.Tokens == 27);
+            Assert.DoesNotContain(statistics.Groups.SelectMany(g => g.Models), m => m.Name == "claude-haiku-5-5");
+            Assert.True(pane.FindControl<ContentControl>("StatisticsHost")!.IsEffectivelyVisible);
+            Assert.False(pane.FindControl<TerminalCanvas>("Canvas")!.IsEffectivelyVisible);
+            Assert.True(((PaneTabChoice)picker.SelectedItem!).IsStatistics);
+            Assert.Equal(terminals, window.TerminalPaneModels.Take(3));
+            window.TerminalViewControl.ToggleMaximizedPane(3);
+            window.TerminalViewControl.ToggleMaximizedPane(3);
+            Assert.Same(statistics, window.TerminalPaneModels[3]!.Statistics);
+            picker.SelectedItem = picker.ItemsSource!.Cast<PaneTabChoice>().Single(c => c.IsEmpty);
+            Dispatcher.UIThread.RunJobs();
+            Assert.Null(window.TerminalPaneModels[3]);
+            Assert.Null(pane.FindControl<ContentControl>("StatisticsHost")!.Content);
+            Assert.Equal(terminals, window.TerminalPaneModels.Take(3));
+        }
+        finally { window.Close(); }
+    });
+
+    [Fact]
+    public void StatisticsReflowsWithoutLosingTheFilterOrScrollPosition() => UiSession.Run(() =>
+    {
+        var vm = CreateVm();
+        var stats = vm.OpenPaneStatistics(sample: true);
+        var pane = new PaneStatisticsView { DataContext = stats };
+        var window = new Window { Width = 700, Height = 350, Content = pane };
+        window.Show();
+        try
+        {
+            Dispatcher.UIThread.RunJobs();
+            var scroll = pane.FindControl<ScrollViewer>("Scroller")!;
+            var quotas = pane.FindControl<Border>("Quotas")!;
+            var tokens = pane.FindControl<Border>("Tokens")!;
+            var row = pane.FindControl<WrapPanel>("FilterRow")!;
+            var button = pane.FindControl<Avalonia.Controls.Primitives.ToggleButton>("Filters")!;
+            Assert.True(quotas.IsVisible);
+            Assert.Equal(1, Grid.GetColumn(tokens));
+            Assert.False(row.IsVisible);
+            Assert.True(button.Focus());
+            window.KeyPress(Avalonia.Input.Key.Space, Avalonia.Input.RawInputModifiers.None, Avalonia.Input.PhysicalKey.Space, null);
+            window.KeyRelease(Avalonia.Input.Key.Space, Avalonia.Input.RawInputModifiers.None, Avalonia.Input.PhysicalKey.Space, null);
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(row.IsVisible);
+            Assert.True(pane.FindControl<QuotaHistoryChart>("QuotaChart")!.ShowChoices);
+            var choice = stats.Quota.Tabs[1];
+            stats.Quota.SelectedTab = choice;
+            button.IsChecked = false;
+            window.Width = 340;
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(button.IsFocused);
+            Assert.Equal(1, Grid.GetRow(tokens));
+            Assert.True(tokens.Bounds.Top >= quotas.Bounds.Bottom);
+            Assert.True(scroll.Extent.Width <= scroll.Viewport.Width + 1);
+            Assert.All(pane.GetVisualDescendants().OfType<Sparkline>(), graph => Assert.True(graph.Bounds.Width > 40));
+            scroll.Offset = new Vector(0, 60);
+            Dispatcher.UIThread.RunJobs();
+            var y = scroll.Offset.Y;
+            Assert.True(y > 0);
+            var accounts = stats.Accounts;
+            var groups = stats.Groups;
+            stats.Update(DateTime.UtcNow.AddMinutes(6));
+            Assert.Same(accounts, stats.Accounts);
+            Assert.Same(groups, stats.Groups);
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(y, scroll.Offset.Y);
+            Assert.Equal(choice.Label, stats.Quota.Selection);
+            Assert.False(row.IsVisible);
+            window.Width = 1000;
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(1, Grid.GetColumn(tokens));
+            Assert.Equal(0, Grid.GetRow(tokens));
+            Assert.Equal(choice, stats.Quota.SelectedTab);
+            stats.Quota.Reset();
+            Assert.Empty(stats.Quota.Selection);
+        }
+        finally
+        {
+            window.Close();
+            stats.Release();
+        }
+    });
+
+    [Fact]
+    public void FocusedStatisticsSurvivesResizeAndCanSwitchBackToATab() => UiSession.Run(() =>
+    {
+        var vm = CreateVm();
+        var window = new MainWindow(vm) { Width = 1600, Height = 960 };
+        window.Show();
+        try
+        {
+            window.OpenTerminalView(vm.Tabs[0]);
+            Dispatcher.UIThread.RunJobs();
+            window.ShowPaneStatistics(1);
+            var shown = window.TerminalPaneModels[1]!;
+            Assert.True(shown.IsStatistics);
+            Assert.True(vm.Tabs[1].IsRunning);
+            window.ReconcileTerminalLayout(new Avalonia.Size(620, 320));
+            Dispatcher.UIThread.RunJobs();
+            Assert.Same(shown, Assert.Single(window.TerminalPaneModels));
+            var picker = window.TerminalViewControl.PaneViews[0].FindControl<ComboBox>("TabSwitch")!;
+            Assert.True(((PaneTabChoice)picker.SelectedItem!).IsStatistics);
+            picker.SelectedItem = picker.ItemsSource!.Cast<PaneTabChoice>().Single(c => c.Tab == vm.Tabs[1]);
+            Dispatcher.UIThread.RunJobs();
+            Assert.Same(vm.Tabs[1], window.TerminalViewTab);
+            Assert.True(vm.Tabs[0].IsRunning);
+        }
+        finally { window.Close(); }
+    });
+
+    [Fact]
+    public void TwoStatisticsPanesShareOneReadPerAccountAndSkipTabPaths() => UiSession.Run(() =>
+    {
+        var vm = CreateVm();
+        var reads = new List<(string, string)>();
+        vm.ReadTokenStatistics = (_, agent, account, _, paths, _) =>
+        {
+            Assert.Empty(paths);
+            reads.Add((agent, account));
+            return Task.FromResult(TokenReport.Without(TokenReportState.Unavailable));
+        };
+        var first = vm.OpenPaneStatistics(false);
+        var second = vm.OpenPaneStatistics(false);
+        try
+        {
+            Assert.Same(first, second);
+            Assert.Contains(reads, r => r.Item1 == "codex");
+            Assert.Equal(reads.Distinct().Count(), reads.Count);
+            var count = reads.Count;
+            first.Update(DateTime.UtcNow.AddMinutes(1));
+            Assert.Equal(count, reads.Count);
+            Assert.Empty(first.Groups);
+            Assert.True(first.HasMissing);
+            Assert.False(first.HasEmpty);
+            first.Update(DateTime.UtcNow.AddMinutes(6));
+            Assert.Equal(2 * count, reads.Count);
+        }
+        finally { first.Release(); second.Release(); }
+    });
+
+    [Fact]
+    public void ModelBarsShowOnlyModelsWithTokensMeasuredToday()
+    {
+        var now = DateTimeOffset.Now;
+        var report = new TokenReport(TokenReportState.Available, [
+            new(now, "alpha", null, 10, 4), new(now, "alpha", null, 2, 4), new(now, "beta", null, 8, 2),
+            new(now, "zero", null, 0, 0), new(now.AddDays(-1), "gamma", null, 999, 999)]);
+        var rows = PaneStatistics.ModelRows(PaneStatistics.Totals(report, now).Values);
+        Assert.Equal(["alpha", "beta"], rows.Select(r => r.Name));
+        Assert.Equal([20L, 10L], rows.Select(r => r.Tokens));
+        Assert.Equal([100d, 50d], rows.Select(r => r.Share));
+    }
+
+    [Fact]
+    public void ModelListOmitsAccountsWithoutUsageTodayAndTellsNoUsageFromMissingData()
+    {
+        Loc.Use("en");
+        var now = DateTimeOffset.Now;
+        var midnight = TodayUsage.Midnight(now);
+        var yesterday = midnight.AddHours(-2);
+        PaneStatistics.DailyTotals Day(TokenReportState state, params TokenReading[] readings) => PaneStatistics.Totals(new(state, readings), now);
+        PaneStatistics.PaneModelSource Source(string name, PaneStatistics.DailyTotals? report, bool measurable = true) => new(name, measurable, report);
+        // Mixed values, a model outside every catalog, a zero total and a model used only yesterday.
+        var work = Day(TokenReportState.Available, [new(now, "custom-model", null, 30, 0), new(now, "beta", null, 90, 30),
+            new(yesterday, "gamma", null, 500, 0), new(now, "zero", null, 0, 0)]);
+        var home = Day(TokenReportState.Partial, [new(now, "beta", null, 6, 0)]);
+        var idle = Day(TokenReportState.Available, [new(yesterday, "gamma", null, 7, 0)]);
+        // Read before midnight and not yet read again: yesterday's totals.
+        var stale = PaneStatistics.Totals(new(TokenReportState.Available, [new(yesterday, "gamma", null, 7, 0)]), yesterday);
+        var list = PaneStatistics.ModelList([Source("Codex · work", work), Source("Codex · home", home), Source("Claude", idle),
+            Source("Gemini", null, measurable: false), Source("Codex · old", stale)], midnight);
+        Assert.Equal(["Codex · work", "Codex · home"], list.Groups.Select(g => g.Name));
+        Assert.Equal(["beta", "custom-model"], list.Groups[0].Models.Select(m => m.Name));
+        Assert.Equal([120L, 30L], list.Groups[0].Models.Select(m => m.Tokens));
+        Assert.Equal([100d, 25d], list.Groups[0].Models.Select(m => m.Share));
+        Assert.False(list.Groups[0].HasNote);
+        Assert.Equal(Loc.Get("stats.source.partial"), list.Groups[1].Note);
+        Assert.Equal(("", ""), (list.Empty, list.Missing));
+
+        // A day without usage, with one account that could not be read.
+        var none = PaneStatistics.ModelList([Source("Claude", idle), Source("Codex", Day(TokenReportState.Unavailable))], midnight);
+        Assert.Empty(none.Groups);
+        Assert.Equal("No measured usage today.", none.Empty);
+        Assert.Equal("No token data for Codex.", none.Missing);
+
+        // Only missing data: no claim that nothing was used.
+        var missing = PaneStatistics.ModelList([Source("Codex", Day(TokenReportState.Unavailable)), Source("Claude", Day(TokenReportState.Shared))], midnight);
+        Assert.Equal(("", "No token data for Codex, Claude."), (missing.Empty, missing.Missing));
+
+        // After midnight, before the next read, and with no measurable account at all.
+        var waiting = PaneStatistics.ModelList([Source("Codex", stale)], midnight);
+        Assert.Equal((0, "", ""), (waiting.Groups.Count, waiting.Empty, waiting.Missing));
+        Assert.Equal(Loc.Get("pane.stats.none"), PaneStatistics.ModelList([Source("Gemini", null, measurable: false)], midnight).Empty);
+    }
+
+    [Fact]
+    public void StatisticsReadsTokensAgainAfterMidnightAndDropsYesterdaysModels() => UiSession.Run(() =>
+    {
+        var vm = CreateVm();
+        var next = TodayUsage.Midnight(TodayUsage.Midnight(DateTimeOffset.Now).AddHours(30));
+        var clock = next.AddMinutes(-2);
+        vm.LimitsClock = () => clock;
+        var reads = 0;
+        vm.ReadTokenStatistics = (_, agent, _, _, _, now) =>
+        {
+            reads++;
+            TokenReading[] readings = agent != "codex" ? [] : now < next ? [new(next.AddMinutes(-3), "late-model", null, 40, 2)]
+                : [new(next.AddMinutes(-3), "late-model", null, 40, 2), new(next.AddSeconds(30), "early-model", null, 5, 1)];
+            return Task.FromResult(new TokenReport(TokenReportState.Available, readings));
+        };
+        var statistics = vm.OpenPaneStatistics(false);
+        try
+        {
+            Assert.Equal(["late-model"], statistics.Groups.SelectMany(g => g.Models).Select(m => m.Name));
+            var count = reads;
+            clock = next.AddMinutes(1);
+            statistics.Update(DateTime.UtcNow.AddMinutes(1));
+            Assert.Equal(2 * count, reads);
+            Assert.Equal(["early-model"], statistics.Groups.SelectMany(g => g.Models).Select(m => m.Name));
+            // The Claude account read nothing today, so only the Codex group remains.
+            Assert.Single(statistics.Groups);
+        }
+        finally { statistics.Release(); }
+    });
+
+    [Fact]
+    public void StatisticsCombinesOnlySimultaneousSamplesAndCountsTheWslGpuOnce()
+    {
+        var at = DateTime.UtcNow;
+        var readings = PaneStatistics.Aggregate([
+            new(at, 0.25, 100, new(0.7, true)), new(at, 0.5, 200, new(0.7, true)),
+            new(at.AddSeconds(2), 0.1, 150, null)]);
+        Assert.Equal(2, readings.Length);
+        Assert.Equal(0.75, readings[0].CpuShare);
+        Assert.Equal(300, readings[0].MemoryBytes);
+        Assert.Equal(new GpuReading(0.7, true), readings[0].Gpu);
+        Assert.Null(readings[1].Gpu);
+        var cpu = new PaneResource("cpu", "ResourceCpuBrush");
+        cpu.Update(at.AddSeconds(2), readings, r => r.CpuShare * 100, "%");
+        Assert.Equal(0.75, cpu.Values[^2]);
+        Assert.Equal(0.1, cpu.Values[^1]);
+        cpu.Update(at.AddSeconds(60), readings, r => r.CpuShare * 100, "%");
+        Assert.Null(cpu.Values[^1]);
+        Assert.Equal("—", cpu.Current);
     }
 
     [Fact]
@@ -437,13 +906,14 @@ public sealed class TerminalPanePickerTests : IDisposable
         var window = new MainWindow(vm) { Width = 1600, Height = 960 };
         var opened = new List<TerminalViewModel>();
         window.OpenPaneShell = (shell, distro) => { var m = TerminalViewModel.ForShell(shell, distro, sample: true); opened.Add(m); return m; };
+        window.TerminalViewControl.IssueflowEnabled = true;
         window.Show();
         try
         {
             window.OpenTerminalView(vm.Tabs[0]);
             Dispatcher.UIThread.RunJobs();
             var starts = TestTerminal.For("Cirrus").Count;
-            string Shown(int pane) => window.TerminalPaneModels[pane] is not { } m ? "empty" : m.IsShell ? "terminal" : m.Tab!.Name;
+            string Shown(int pane) => window.TerminalPaneModels[pane] is not { } m ? "empty" : m.IsShell ? "terminal" : m.IsStatistics ? "statistics" : m.IsIssueflow ? "issueflow" : m.Tab!.Name;
             void Press(Avalonia.Input.Key key, Avalonia.Input.PhysicalKey physical)
             {
                 window.KeyPress(key, Avalonia.Input.RawInputModifiers.Control | Avalonia.Input.RawInputModifiers.Alt, physical, null);
@@ -458,8 +928,16 @@ public sealed class TerminalPanePickerTests : IDisposable
             Assert.Equal(("terminal", "Boreal"), (Shown(0), Shown(1)));
             Next();
             Assert.Equal("empty", Shown(0));
+            Next();
+            Assert.Equal("statistics", Shown(0));
+            Next();
+            Assert.Equal("issueflow", Shown(0));
             Next(); // round, past the inactive Cirrus
             Assert.Equal(("Atlas", "Boreal"), (Shown(0), Shown(1)));
+            Previous();
+            Assert.Equal("issueflow", Shown(0));
+            Previous();
+            Assert.Equal("statistics", Shown(0));
             Previous();
             Assert.Equal("empty", Shown(0));
             Previous();
@@ -526,8 +1004,8 @@ public sealed class TerminalPanePickerTests : IDisposable
             var first = window.TerminalPaneModels[0];
             var third = window.TerminalPaneModels[2];
             window.TerminalViewControl.SetFocusedPane(1, focusKeyboard: true);
-            var expected = step > 0 ? new[] { "Delta", "Elara", "terminal", "empty", "Boreal" }
-                : new[] { "empty", "terminal", "Elara", "Delta", "Boreal" };
+            var expected = step > 0 ? new[] { "Delta", "Elara", "terminal", "empty", "statistics", "Boreal" }
+                : new[] { "statistics", "empty", "terminal", "Elara", "Delta", "Boreal" };
             foreach (var name in expected)
             {
                 window.KeyPress(step > 0 ? Avalonia.Input.Key.Right : Avalonia.Input.Key.Left,
@@ -535,7 +1013,7 @@ public sealed class TerminalPanePickerTests : IDisposable
                     step > 0 ? Avalonia.Input.PhysicalKey.ArrowRight : Avalonia.Input.PhysicalKey.ArrowLeft, null);
                 Dispatcher.UIThread.RunJobs();
                 var shown = window.TerminalPaneModels[1];
-                Assert.Equal(name, shown is null ? "empty" : shown.IsShell ? "terminal" : shown.Tab!.Name);
+                Assert.Equal(name, shown is null ? "empty" : shown.IsShell ? "terminal" : shown.IsStatistics ? "statistics" : shown.Tab!.Name);
                 Assert.Same(shown, window.TerminalModel); // focus stays in the pane being changed
                 Assert.Same(first, window.TerminalPaneModels[0]);
                 Assert.Same(third, window.TerminalPaneModels[2]);

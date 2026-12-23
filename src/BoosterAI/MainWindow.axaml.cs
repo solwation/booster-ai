@@ -68,7 +68,7 @@ public partial class MainWindow : ZoomableWindow
 
     /// <summary>
     /// The window zoom (#298) through <see cref="ZoomableWindow"/>, which every BoosterAI window shares (#304). The main window
-    /// keeps its own (remembered) size, draws at its view model's level, which the zoom control shows, and hands its screen
+    /// keeps its own (remembered) size, draws at its view model's level and hands its screen
     /// factor (#301) to the view model. The project columns follow the zoomed width, so a zoomed-in window gets the compact
     /// columns as a narrow one does.
     /// </summary>
@@ -79,12 +79,6 @@ public partial class MainWindow : ZoomableWindow
     protected override void OnScreenZoomFactorChanged() => _vm.ScreenZoomFactor = ScreenZoomFactor;
 
     protected override void OnZoomLayout() => ApplyAllProjectColumns();
-
-    private void OnZoomIn(object? sender, RoutedEventArgs e) => _vm.ZoomIn();
-
-    private void OnZoomOut(object? sender, RoutedEventArgs e) => _vm.ZoomOut();
-
-    private void OnZoomReset(object? sender, RoutedEventArgs e) => _vm.ResetZoom();
 
     private static readonly DataFormat<string> TabDragFormat = DataFormat.CreateStringApplicationFormat("boosterai-tab-index");
     private readonly MainViewModel _vm;
@@ -107,16 +101,25 @@ public partial class MainWindow : ZoomableWindow
         vm.TerminalNotFound += OpenStatusPeek;
         Closed += (_, _) => vm.TerminalNotFound -= OpenStatusPeek;
         SetUpTerminalView();
-        // #666: AI monitoring's summary line on the main page and the usage views (the terminal view's in SetUpTerminalView).
-        MonitorLine.Model = _vm;
-        UsageDetail.Monitor.Model = _vm;
-        AccountStatisticsPage.Monitor.Model = _vm;
         SetUpVoice();
         SetUpHints();
         SetUpChannelNotices();
         SetUpFullScreen();
         SetUpSystemUpdateWindow();
         SetUpBoostCard();
+        // #679: a row of the AI notice's flagged tabs goes to its tab, as the tab's AI badge does.
+        // Keep the terminal and list usable even with all twelve tabs flagged in a small window.
+        Workspace.SizeChanged += (_, e) => MonitorToast.MaxHeight = Math.Clamp(e.NewSize.Height / 2, 104, 240);
+        MonitorToast.TabChosen += GoToApproval;
+        Closed += (_, _) => MonitorToast.TabChosen -= GoToApproval;
+        // #732: the summary button opened with the keyboard moves focus to the speaker button in the details, which the terminal's
+        // Tab would never reach; a click leaves focus where it was.
+        foreach (var summaryButton in new[] { MainMonitorButton, TerminalPage.SummaryButton })
+            summaryButton.IsCheckedChanged += (_, _) =>
+            {
+                if (summaryButton is { IsChecked: true } && summaryButton.Classes.Contains(":focus-visible"))
+                    Dispatcher.UIThread.Post(MonitorToast.FocusSpeakerButton, DispatcherPriority.Loaded);
+            };
         Closed += (_, _) => vm.TabCloseNeedsAttention -= ShowTabClose;
         ActualThemeVariantChanged += (_, _) => _vm.RaiseThemeBrushes();
         PropertyChanged += OnStatusWindowVisibilityChanged;
@@ -872,7 +875,7 @@ public partial class MainWindow : ZoomableWindow
                         settings.SelectedTabIndex = 2;
                         settings.SelectedOptimizationSectionIndex = 2;
                         break;
-                    case ErrorAction.TerminalSettings: settings.SelectedTabIndex = 1; break;
+                    case ErrorAction.TerminalSettings: settings.ShowGeneral(SettingsWindow.GeneralTerminal); break;
                     case ErrorAction.AgentSettings: settings.SelectedTabIndex = 4; break;
                     default: settings.SelectedTabIndex = 0; break;
                 }

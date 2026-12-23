@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Headless;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using BoosterAI;
@@ -264,12 +265,408 @@ public sealed class TabChannelUiTests : IDisposable
             Assert.Equal(AnswerResult.Answered, Assert.Single(sub.GroupQuestions).Answer("yes"));
             Check("question.receipt.waiting");
             window.OpenTerminalView(sub);
+            vm.ShowSampleMonitor(compact: true);
             Check("question.receipt.waiting");
             var focus = window.FocusManager!.GetFocusedElement();
             Write(session, sub, Receipt(TabChannel.ReadAnswer(AnswerFile(session, sub, "q"))!));
             Poll(vm, session, sub);
             Check("question.receipt.read");
             Assert.Same(focus, window.FocusManager.GetFocusedElement());
+            vm.AdvanceAnswerReceipts(Environment.TickCount64 + 4000);
+            window.UpdateLayout();
+            Assert.True(window.FindControl<MonitorToastView>("MonitorToast")!.IsEffectivelyVisible);
+        }
+        finally { window.Close(); }
+    });
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void TerminalStarGlimmersOnlyOnTheCompactSummaryWithMotionEnabled(bool motion) => UiSession.Run(() =>
+    {
+        var before = MonitorToastView.Animate;
+        var (vm, _, sub, _) = Setup(notifications: false);
+        MonitorToastView.Animate = motion;
+        var window = new MainWindow(vm);
+        try
+        {
+            window.Show();
+            window.OpenTerminalView(sub);
+            var toast = window.FindControl<MonitorToastView>("MonitorToast")!;
+            var star = toast.FindControl<Panel>("SummarySparkle")!;
+            var preview = toast.FindControl<TextBlock>("PreviewText")!;
+            void Layout() { Dispatcher.UIThread.RunJobs(); window.UpdateLayout(); }
+            Layout();
+            Assert.False(star.IsEffectivelyVisible);
+            Assert.False(AnimationPace.IsRunning(star));
+            vm.ShowSampleMonitor(compact: true);
+            Layout();
+            Assert.True(star.IsEffectivelyVisible);
+            Assert.Equal(motion, AnimationPace.IsRunning(star));
+            Assert.Equal(vm.MonitorSummaryName, Avalonia.Automation.AutomationProperties.GetName(toast.Frame));
+            Assert.DoesNotContain(toast.GetVisualDescendants().OfType<TextBlock>(),
+                t => t.IsEffectivelyVisible && t.Text == Loc.Get("monitor.flag.text"));
+
+            var position = preview.TranslatePoint(default, window);
+            double At(double seconds, string part)
+            {
+                AnimationPace.Now = () => TimeSpan.FromSeconds(seconds);
+                AnimationPace.Tick();
+                Layout();
+                Assert.Equal(position, preview.TranslatePoint(default, window));
+                return toast.FindControl<Avalonia.Controls.Shapes.Path>(part)!.Opacity;
+            }
+            foreach (var (part, peak) in new[] { ("BottomGlint", 0.35), ("StarLight", 0.7), ("TopGlint", 1.05) })
+            {
+                var rest = At(0, part);
+                Assert.Equal(motion, At(peak, part) > rest);
+                Assert.Equal(rest, At(2, part));
+                Assert.Equal(motion, At(4 + peak, part) > rest);
+            }
+            vm.MonitorSummaryHover(true);
+            Layout();
+            Assert.False(star.IsEffectivelyVisible);
+            Assert.False(AnimationPace.IsRunning(star));
+            vm.MonitorSummaryHover(false);
+            Layout();
+            Assert.Equal(motion, AnimationPace.IsRunning(star));
+            vm.AssistantMonitor = false;
+            Layout();
+            Assert.False(star.IsEffectivelyVisible);
+            Assert.False(AnimationPace.IsRunning(star));
+        }
+        finally
+        {
+            window.Close();
+            AnimationPace.UseRealClock();
+            MonitorToastView.Animate = before;
+        }
+    });
+
+    [Fact]
+    public void HoveringTheTerminalStarRevealsTheSpeakerButtonWhichStaysOnTheWayAndHandsFocusBack() => UiSession.Run(() =>
+    {
+        // #732: the speaker button next to the star in the terminal's status line, for the pointer, the keyboard and the summary button.
+        var language = Loc.Language;
+        Loc.Use("sv");
+        var (vm, _, sub, _) = Setup(notifications: false);
+        var window = new MainWindow(vm) { Width = 1000, Height = 600 };
+        try
+        {
+            window.Show();
+            window.OpenTerminalView(sub);
+            var toast = window.FindControl<MonitorToastView>("MonitorToast")!;
+            var star = toast.FindControl<Panel>("SummarySparkle")!;
+            var mute = toast.Mute;
+            void Layout() { Dispatcher.UIThread.RunJobs(); window.UpdateLayout(); }
+            Point Center(Visual v) => v.TranslatePoint(new Point(v.Bounds.Width / 2, v.Bounds.Height / 2), window)!.Value;
+            vm.ShowSampleMonitor(compact: true);
+            Layout();
+            var starAt = Center(star);
+            var away = new Point(500, 500);
+
+            // Read-aloud off in Settings (never turned on): the details open, without a speaker button.
+            window.MouseMove(starAt);
+            Layout();
+            Assert.True(vm.MonitorSummaryExpanded);
+            Assert.False(mute.IsEffectivelyVisible);
+            window.MouseMove(away);
+            Layout();
+            Assert.True(star.IsEffectivelyVisible);
+
+            vm.AssistantReadAloud = true;
+            Layout();
+            Assert.False(mute.IsEffectivelyVisible);
+            var focused = window.FocusManager!.GetFocusedElement();
+            Assert.NotNull(focused);
+            window.MouseMove(starAt);
+            Layout();
+            Assert.True(mute.IsEffectivelyVisible);
+            Assert.Equal("Tysta uppläsning", toast.FindControl<TextBlock>("MuteText")!.Text);
+            Assert.Equal("Tysta uppläsning", Avalonia.Automation.AutomationProperties.GetName(mute));
+            Assert.Equal(vm.SpeechMuteTip, ToolTip.GetTip(mute));
+            Assert.True(toast.FindControl<Avalonia.Controls.Shapes.Path>("SpeakerOn")!.IsEffectivelyVisible);
+            // The details and the flagged-tab list stay as they were (the button only joins the header).
+            Assert.True(toast.Summary.IsEffectivelyVisible);
+            Assert.True(toast.Refresh.IsEffectivelyVisible);
+
+            // From the star to the button in small steps: it never disappears on the way.
+            var target = Center(mute);
+            for (var i = 1; i <= 10; i++)
+            {
+                window.MouseMove(starAt + (target - starAt) * (i / 10.0));
+                Layout();
+                Assert.True(mute.IsEffectivelyVisible, $"step {i}");
+            }
+            window.MouseDown(target, Avalonia.Input.MouseButton.Left);
+            window.MouseUp(target, Avalonia.Input.MouseButton.Left);
+            Layout();
+            Assert.True(vm.AssistantSpeechMuted);
+            Assert.True(mute.IsEffectivelyVisible);
+            Assert.Equal("Slå på uppläsning", toast.FindControl<TextBlock>("MuteText")!.Text);
+            Assert.True(toast.FindControl<Avalonia.Controls.Shapes.Path>("SpeakerOff")!.IsEffectivelyVisible);
+            Assert.False(toast.FindControl<Avalonia.Controls.Shapes.Path>("SpeakerOn")!.IsEffectivelyVisible);
+            // A pointer click gives the keyboard back (the terminal), so the next key never toggles the button again.
+            Assert.Same(focused, window.FocusManager.GetFocusedElement());
+            Assert.False(mute.IsFocused);
+
+            // Leaving collapses to the star; the setting stays.
+            window.MouseMove(away);
+            Layout();
+            Assert.False(mute.IsEffectivelyVisible);
+            Assert.True(vm.AssistantSpeechMuted);
+
+            // Touch has no hover: a tap on the star's line keeps the details open, with the button, until collapsed.
+            var touch = new Avalonia.Input.Pointer(Avalonia.Input.Pointer.GetNextFreeId(), Avalonia.Input.PointerType.Touch, true);
+            star.RaiseEvent(new Avalonia.Input.PointerPressedEventArgs(star, touch, window, new Point(5, 5), 0,
+                new Avalonia.Input.PointerPointProperties(Avalonia.Input.RawInputModifiers.None, Avalonia.Input.PointerUpdateKind.LeftButtonPressed),
+                Avalonia.Input.KeyModifiers.None));
+            Layout();
+            Assert.True(vm.MonitorSummaryPinned);
+            Assert.True(mute.IsEffectivelyVisible);
+            vm.ShowMonitorSummary = false;
+            Layout();
+            Assert.False(mute.IsEffectivelyVisible);
+
+            // Keyboard: the summary button, opened with Space, puts focus on the speaker button (the terminal keeps Tab for the agent).
+            var summaryButton = window.FindControl<TerminalView>("TerminalPage")!.SummaryButton;
+            Assert.True(summaryButton.Focus(Avalonia.Input.NavigationMethod.Tab));
+            window.KeyPress(Avalonia.Input.Key.Space, Avalonia.Input.RawInputModifiers.None, Avalonia.Input.PhysicalKey.Space, " ");
+            window.KeyRelease(Avalonia.Input.Key.Space, Avalonia.Input.RawInputModifiers.None, Avalonia.Input.PhysicalKey.Space, " ");
+            Layout();
+            Assert.True(vm.ShowMonitorSummary);
+            Assert.True(mute.IsEffectivelyVisible);
+            Assert.True(mute.IsTabStop);
+            Assert.True(mute.IsFocused);
+            Assert.Contains(":focus-visible", mute.Classes);
+            window.KeyPress(Avalonia.Input.Key.Space, Avalonia.Input.RawInputModifiers.None, Avalonia.Input.PhysicalKey.Space, " ");
+            window.KeyRelease(Avalonia.Input.Key.Space, Avalonia.Input.RawInputModifiers.None, Avalonia.Input.PhysicalKey.Space, " ");
+            Layout();
+            Assert.False(vm.AssistantSpeechMuted);
+            Assert.True(mute.IsFocused);
+            Assert.Equal("Tysta uppläsning", toast.FindControl<TextBlock>("MuteText")!.Text);
+
+            // Touch: a tap on the summary button (a click, not the keyboard) opens the details with the button and leaves focus alone.
+            vm.ShowMonitorSummary = false;
+            Layout();
+            Assert.False(mute.IsEffectivelyVisible);
+            var buttonAt = Center(summaryButton);
+            window.MouseDown(buttonAt, Avalonia.Input.MouseButton.Left);
+            window.MouseUp(buttonAt, Avalonia.Input.MouseButton.Left);
+            Layout();
+            Assert.True(vm.ShowMonitorSummary);
+            Assert.True(mute.IsEffectivelyVisible);
+            Assert.False(mute.IsFocused);
+
+            // Read-aloud switched off in Settings hides it again.
+            vm.AssistantReadAloud = false;
+            Layout();
+            Assert.False(mute.IsEffectivelyVisible);
+        }
+        finally
+        {
+            window.Close();
+            Loc.Use(language);
+        }
+    });
+
+    [Fact]
+    public void TerminalSummarySurvivesTwoIndependentPaneReportsAndUpdatesInPlace() => UiSession.Run(() =>
+    {
+        var (vm, project, sub, session) = Setup(notifications: false);
+        project.LaunchedAs = project.ToConfig(forLaunch: true);
+        project.Session = session;
+        project.Track = session.NewTrack(statusChannel: true);
+        project.SetState(TabState.Running, null, activity: Activity.Working);
+        var now = DateTimeOffset.UtcNow;
+        vm.Clock = () => now;
+        var window = new MainWindow(vm) { Width = 1600, Height = 960 };
+        window.Show();
+        try
+        {
+            void Layout() { Dispatcher.UIThread.RunJobs(); window.UpdateLayout(); }
+            window.OpenTerminalView(project);
+            window.SetTerminalLayout(TerminalLayout.Grid2x2Id);
+            Layout();
+            vm.ShowSampleMonitor(compact: true);
+            var first = vm.MonitorSummary;
+            now = now.AddMinutes(1);
+            vm.MonitorToastTick();
+            foreach (var row in new[] { project, sub })
+            {
+                Write(session, row, Status(now.ToUnixTimeMilliseconds(), "working", "Testing " + row.Name));
+                Poll(vm, session, row);
+                Layout();
+                var pane = Assert.Single(window.TerminalViewControl.PaneViews, p => p.Model?.Tab == row);
+                var local = pane.FindControl<Grid>("StatusLine")!;
+                Assert.True(local.IsEffectivelyVisible);
+                Assert.Contains(local.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == row.AgentStatusText);
+            }
+            var toast = window.FindControl<MonitorToastView>("MonitorToast")!;
+            var preview = toast.FindControl<TextBlock>("PreviewText")!;
+            Assert.True(preview.IsEffectivelyVisible);
+            Assert.Equal(first, preview.Text);
+            Assert.False(window.FindControl<Border>("StatusNotice")!.IsEffectivelyVisible);
+            vm.MonitorSummaryHover(true);
+            Layout();
+            Assert.True(toast.Summary.IsEffectivelyVisible);
+            vm.MonitorSummaryHover(false);
+            vm.ShowSampleMonitor(longText: true);
+            Layout();
+            Assert.NotEqual(first, vm.MonitorSummary);
+            Assert.Equal(vm.MonitorSummary, toast.Summary.Text);
+            Assert.False(toast.Summary.IsEffectivelyVisible);
+            Assert.True(vm.HasMonitorFlagRows);
+            vm.MonitorSummaryHover(true);
+            Layout();
+            Assert.True(toast.Summary.IsEffectivelyVisible);
+            vm.CloseMonitorSummary();
+            Layout();
+            Assert.True(preview.IsEffectivelyVisible);
+            Assert.Equal(vm.MonitorSummary, preview.Text);
+            Assert.InRange(toast.Frame.Bounds.Width, 100, 680);
+        }
+        finally { window.Close(); }
+    });
+
+    [Fact]
+    public void TerminalSummaryOwnsTheStripUntilTheSettingIsSwitchedOff() => UiSession.Run(() =>
+    {
+        var (vm, _, sub, session) = Setup(notifications: false);
+        var now = DateTimeOffset.UtcNow;
+        vm.Clock = () => now;
+        var window = new MainWindow(vm);
+        window.Show();
+        try
+        {
+            var notice = window.FindControl<Border>("StatusNotice")!;
+            var toast = window.FindControl<MonitorToastView>("MonitorToast")!;
+            void Layout() { Dispatcher.UIThread.RunJobs(); window.UpdateLayout(); }
+            window.OpenTerminalView(sub);
+            Write(session, sub, Status(now.ToUnixTimeMilliseconds(), "working", "Running tests"));
+            Poll(vm, session, sub);
+            Layout();
+            Assert.True(notice.IsEffectivelyVisible);
+            var position = notice.TranslatePoint(default, window)!.Value.Y;
+            vm.AssistantMonitor = true;
+            Layout();
+            Assert.False(notice.IsEffectivelyVisible);
+            Assert.False(toast.IsEffectivelyVisible);
+            Assert.Contains("Running tests", sub.AgentStatusText);
+            vm.ShowSampleMonitor(compact: true);
+            Layout();
+            Assert.False(notice.IsEffectivelyVisible);
+            Assert.True(toast.IsEffectivelyVisible);
+            Assert.InRange(Math.Abs(toast.Frame.TranslatePoint(default, window)!.Value.Y - position), 0, 2);
+            var preview = toast.FindControl<TextBlock>("PreviewText")!;
+            Assert.True(preview.IsEffectivelyVisible);
+            Assert.Equal(vm.MonitorSummary, preview.Text);
+            Assert.InRange(toast.Frame.Bounds.Width, 100, 680);
+            Assert.False(toast.Close.IsEffectivelyVisible);
+            Assert.False(toast.FindControl<TextBlock>("Label")!.IsEffectivelyVisible);
+            now = now.AddSeconds(35);
+            vm.MonitorToastTick();
+            Write(session, sub, Status(now.ToUnixTimeMilliseconds(), "working", "Packaging"));
+            Poll(vm, session, sub);
+            Layout();
+            Assert.False(notice.IsEffectivelyVisible);
+            Assert.True(preview.IsEffectivelyVisible);
+            Assert.True(sub.ShowTerminalStatus);
+            Assert.Contains("Packaging", sub.AgentStatusText);
+            vm.ToggleMonitorSummary();
+            Layout();
+            Assert.True(toast.Summary.IsEffectivelyVisible);
+            vm.CloseMonitorSummary();
+            Layout();
+            Assert.True(preview.IsEffectivelyVisible);
+            Assert.False(notice.IsEffectivelyVisible);
+            window.CloseTerminalView();
+            Layout();
+            Assert.False(toast.IsEffectivelyVisible);
+            window.OpenTerminalView(sub);
+            Layout();
+            Assert.True(preview.IsEffectivelyVisible);
+            vm.AssistantMonitorLine = false;
+            Write(session, sub, Status(now.ToUnixTimeMilliseconds(), "working", "Publishing"));
+            Poll(vm, session, sub);
+            Layout();
+            Assert.False(toast.IsEffectivelyVisible);
+            Assert.True(notice.IsEffectivelyVisible);
+            vm.AssistantMonitorLine = true;
+            Layout();
+            Assert.True(preview.IsEffectivelyVisible);
+            Assert.False(notice.IsEffectivelyVisible);
+            vm.AssistantMonitor = false;
+            Write(session, sub, Status(now.ToUnixTimeMilliseconds(), "done", "Finished"));
+            Poll(vm, session, sub);
+            Layout();
+            Assert.True(notice.IsEffectivelyVisible);
+            Assert.False(toast.IsEffectivelyVisible);
+        }
+        finally { window.Close(); }
+    });
+
+    [Fact]
+    public void FreshIssueCountSurvivesTheSeenTimeoutButIsNotAppendedToTheSummary() => UiSession.Run(() =>
+    {
+        var (vm, _, sub, session) = Setup(notifications: false);
+        var now = DateTimeOffset.UtcNow;
+        vm.Clock = () => now;
+        sub.SetState(TabState.Running, null, activity: Activity.Working);
+        var window = new MainWindow(vm);
+        window.Show();
+        try
+        {
+            window.OpenTerminalView(sub);
+            vm.ShowSampleMonitor(compact: true);
+            vm.SetMainWindowFocused(true);
+            void Read() => vm.UpdateChannel(sub, session.ReadChannel(sub.TrackId!, now.ToUnixTimeMilliseconds()));
+            var start = now;
+            Write(session, sub, JsonSerializer.Serialize(new { v = 1, at = now.ToUnixTimeMilliseconds(),
+                kind = "status", state = "working", text = "Testing", active_issues = 2 }) + "\n");
+            Read();
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+            var pane = Assert.Single(window.TerminalViewControl.PaneViews, p => p.Model?.Tab == sub);
+            var picker = pane.FindControl<ComboBox>("TabSwitch")!;
+            var badge = Assert.Single(picker.GetVisualDescendants().OfType<Border>(), b => b.Name == "IssueBadge");
+            Assert.True(badge.IsEffectivelyVisible);
+            Assert.Equal(Loc.FormatCount("agent.status.issues", 2), ToolTip.GetTip(badge));
+            Assert.Contains(badge.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == "2");
+            var status = pane.FindControl<Grid>("StatusLine")!;
+            Assert.Contains(status.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == "Working: Testing");
+            now += TabViewModel.StatusSeenHideAfter;
+            Read();
+            Assert.False(sub.ShowTerminalStatus);
+            Assert.True(badge.IsEffectivelyVisible);
+            Write(session, sub, Status(now.ToUnixTimeMilliseconds(), "working", "Packaging"));
+            Read();
+            var toast = window.FindControl<MonitorToastView>("MonitorToast")!;
+            vm.MonitorSummaryHover(true);
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+            Assert.True(toast.Summary.IsEffectivelyVisible);
+            Assert.DoesNotContain(toast.GetVisualDescendants().OfType<TextBlock>(),
+                t => t.Text?.Contains(Loc.FormatCount("agent.status.issues", 2)) == true);
+            Assert.Contains(Loc.FormatCount("agent.status.issues", 2), sub.AgentStatusText);
+            now = start + TabChannelAgent.StatusReminderAfter;
+            Read();
+            vm.MonitorCountdownTick();
+            Dispatcher.UIThread.RunJobs();
+            Assert.Null(sub.ActiveIssues);
+            Assert.False(badge.IsEffectivelyVisible);
+            Assert.Contains("Packaging", sub.AgentStatusText);
+            foreach (var count in new[] { 1, 0 })
+            {
+                sub.SetChannel(sub.Channel with { Status = new AgentStatus(AgentState.Working, "Testing", now.ToUnixTimeMilliseconds(), count) });
+                Dispatcher.UIThread.RunJobs();
+                Assert.True(badge.IsEffectivelyVisible);
+                Assert.Equal(Loc.FormatCount("agent.status.issues", count), ToolTip.GetTip(badge));
+                Assert.Contains(badge.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == count.ToString());
+            }
+            now += TabChannelAgent.StatusReminderAfter;
+            sub.SetChannel(sub.Channel);
+            Assert.False(badge.IsEffectivelyVisible);
         }
         finally { window.Close(); }
     });
@@ -309,8 +706,14 @@ public sealed class TabChannelUiTests : IDisposable
             now += TabViewModel.StatusSeenHideAfter;
             Poll(vm, session, sub);
             Assert.False(sub.ShowTerminalStatus);
+            Write(session, sub, JsonSerializer.Serialize(new { v = 1, at = now.ToUnixTimeMilliseconds(),
+                kind = "status", state = "working", text = "Running tests", active_issues = 1 }) + "\n");
+            Poll(vm, session, sub);
+            Assert.False(notice.IsVisible); // Updating only the badge never replays the status.
+            Assert.True(sub.ShowIssueBadge);
             Report(now.ToUnixTimeMilliseconds(), "Packaging");
             Assert.True(notice.IsVisible);
+            Assert.Equal("Working: Packaging", window.FindControl<ShimmerText>("StatusMessage")!.Text);
             window.CloseTerminalView();
             Assert.False(notice.IsVisible);
             window.OpenTerminalView(sub);
@@ -399,7 +802,7 @@ public sealed class TabChannelUiTests : IDisposable
             var messages = receipts.GetVisualDescendants().OfType<ShimmerText>().ToList();
             Assert.Equal(3, messages.Count);
             Rect Bounds(Control c) => new(c.TranslatePoint(default, window)!.Value, c.Bounds.Size);
-            var zoom = Bounds(window.TerminalViewControl.FindControl<StackPanel>("TerminalZoomControl")!);
+            var header = Bounds(window.TerminalViewControl.FindControl<Grid>("TopRow")!);
             var hint = Bounds(Assert.IsType<ShimmerText>(window.HintText));
             foreach (var message in messages)
             {
@@ -407,7 +810,7 @@ public sealed class TabChannelUiTests : IDisposable
                 Assert.Equal(Loc.Get("question.receipt.waiting.short"), message.Text);
                 Assert.DoesNotContain(message.TextLayout.TextLines, l => l.HasCollapsed);
                 Assert.True(bounds.Width > 100 && bounds.Left >= 0 && bounds.Right <= window.Bounds.Width);
-                Assert.True(bounds.Top >= 0 && bounds.Bottom <= zoom.Top && bounds.Bottom <= hint.Top, $"Receipt {bounds}, zoom {zoom}, hint {hint}");
+                Assert.True(bounds.Top >= 0 && bounds.Bottom <= header.Top && bounds.Bottom <= hint.Top, $"Receipt {bounds}, header {header}, hint {hint}");
             }
         }
         finally { window.Close(); }

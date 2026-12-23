@@ -54,6 +54,11 @@ internal interface IVoiceRuntime
             progress.Report(new(VoicePreparationStage.Checking, Message: text))), cancellation);
     Task PrepareDetailedAsync(string wslDistro, string modelId, IProgress<VoicePreparationProgress>? progress, CancellationToken cancellation) =>
         PrepareDetailedAsync(wslDistro, progress, cancellation);
+    /// <summary>
+    /// Removes one downloaded model's own files (#719) and returns the bytes freed; refuses while a preparation runs. Runtimes that
+    /// download nothing have nothing to remove.
+    /// </summary>
+    Task<long> RemoveModelAsync(string modelId, CancellationToken cancellation) => Task.FromException<long>(new NotSupportedException());
 }
 
 /// <summary>

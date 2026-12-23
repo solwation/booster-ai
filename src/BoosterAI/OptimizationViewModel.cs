@@ -114,7 +114,7 @@ public sealed class OptimizationViewModel : Observable
         ? Loc.Format("settings.optimization.usageStatistics", Gb(_memory.AverageBytes!.Value),
             Gb(_memory.MinimumBytes!.Value), Gb(_memory.MaximumBytes!.Value)) : "";
     public string MemoryPeriodText => HasMemoryHistory
-        ? Loc.Format("settings.optimization.usagePeriod", Loc.Number(_memory.CollectedTime.TotalMinutes, "0.#"), _memory.SampleCount)
+        ? Loc.FormatCount("settings.optimization.usagePeriod", _memory.SampleCount, Loc.Number(_memory.CollectedTime.TotalMinutes, "0.#"))
         : Loc.Get("settings.optimization.usageWaiting");
     public double MemoryLowerFraction => MemoryFraction(_memory.MinimumBytes ?? 0);
     public double MemoryUpperFraction => MemoryFraction(_memory.MaximumBytes ?? 0);

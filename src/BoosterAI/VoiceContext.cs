@@ -50,6 +50,9 @@ internal static class VoiceContext
         return text;
     }
 
+    /// <summary>Use the exact same label when resolving a numbered reference in an answer (#717).</summary>
+    internal static string CleanLabel(string label, IReadOnlyList<string> secrets) => Cut(Redact(OneLine(label), secrets));
+
     /// <summary>
     /// Reads the tab's mirror and status channel and composes the context. Null when neither has anything to tell, or
     /// neither can be read; the rewrite then runs as without context.
@@ -76,7 +79,7 @@ internal static class VoiceContext
     internal static string? Compose(VoiceContextTab tab, IReadOnlyList<string> screen, TabChannelState channel,
         IReadOnlyList<string> secrets, int budget = Budget, IReadOnlyList<string>? facts = null)
     {
-        string Clean(string text) => Cut(Redact(OneLine(text), secrets));
+        string Clean(string text) => CleanLabel(text, secrets);
         var head = new List<string>();
         if (tab.Name.Length > 0) head.Add("Tab: " + Clean(tab.Name));
         if (tab.Directory.Length > 0) head.Add("Directory: " + Clean(tab.Directory));

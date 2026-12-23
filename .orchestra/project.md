@@ -1,8 +1,7 @@
 # BoosterAI orchestra policy
 
-Read [AGENTS.md](../AGENTS.md), then [the shared core](shared/ORCHESTRA.md), the
-[Issueflow workflow](shared/ISSUE-WORKFLOW.md) and, for `/orkester`,
-[queue coordination](shared/COORDINATION.md). The slash command and Codex skill are
+Read [AGENTS.md](../AGENTS.md), then follow the shared [read map](shared/ORCHESTRA.md#read-map).
+The slash command and Codex skill are
 thin adapters. Reading or improving the instructions does not start an unattended queue.
 
 Apply the core's [chat intake](shared/ORCHESTRA.md#turn-chat-requests-into-work):
@@ -25,7 +24,7 @@ an explicit `/orkester` or `$orkester` starts the queue session configured below
 | Integration queue | #1 status comment and private checkpoint record integration owner, checkout (branch if applicable), exact revision, evidence and next action. Reconcile before dispatch/drain and at every poll; waiting handoffs are not new-worker work |
 | Mode | `/orkester`, with or without scope, starts a queue session; a single bounded pass only when explicitly asked |
 | Queue poll | Every 300 seconds during active work and idle; also before every new selection |
-| Wait mechanism | Interactive Claude Code: a background timer (Bash `run_in_background` running `sleep 300`, which re-invokes the conductor) or the Monitor tool with an until-loop; a finishing worker also wakes the conductor. Codex and others: their own interruptible wait. A runtime that cannot wait (`claude -p`, one-shot cloud runs) runs a bounded pass and says that no poll or idle watch ran |
+| Wait mechanism | Interactive Claude Code: a background timer (Bash `run_in_background` running `sleep 300`, which re-invokes the conductor) or the Monitor tool with an until-loop; a finishing worker also wakes the conductor. Codex and other runtimes without background wake-up use an interruptible foreground command such as `python3 .orchestra/shared/scripts/wait-queue.py --repo solwation/booster-ai --interval 300 --deadline <idle-deadline> --since <last-complete-fetch> --max-wait <seconds>`. Set the wait below the command timeout and repeat the same command unchanged on exit 5. A runtime that cannot wait (`claude -p`, one-shot cloud runs) runs a bounded pass and says that no poll or idle watch ran |
 | Idle watch | 60 minutes after the latest resolved issue (first idle entry if none) |
 | Heartbeat | Swedish issue comment every 30 minutes on long-running work |
 | Session review | Enabled: review all work delivered since the last review when the queue drains (core [session review](shared/COORDINATION.md#review-the-session)); also check the GitHub Pages site (`docs/index.html`), `README.md` and their screenshots remain representative, and record release/update delivery separately from the locally installed Windows version |
@@ -34,6 +33,12 @@ an explicit `/orkester` or `$orkester` starts the queue session configured below
 | Publishing | Commit and push directly to `main`; no branches, PRs or force push |
 | Delivery mode | Direct to `main` (see Publishing) |
 | Release | Only when the backlog is empty (see [When to release](#releasing)): no open issue in the repository except #1, pull requests and issues open only for a user action after delivery, whoever owns it. Then it is mandatory: tag a new version without asking. A session whose own queue drains while other issues are still open does not release; it enters the idle watch |
+
+In a BoosterAI tab the conductor reports the number of unique active issues in this
+session with each status, including delegated work. Exclude queued and completed
+issues. Send `active_issues` with `boosterai_status` (zero when none). If an older
+tool lacks the field and the command supports it, use
+`boosterai-tab status --active-issues N working "short update"` for the same report.
 
 New issues carry acceptance criteria and a one-line priority rationale. Unrelated defects found on the way become their own issues.
 
@@ -102,7 +107,7 @@ plan names a worker.
 | Hook | Phase and trigger | Procedure | Completion evidence |
 | --- | --- | --- | --- |
 | Read code | `planning`: every change | Read the affected files in `src/BoosterAI` and the README section they touch | Plan names files, the 2–3 checks and whether the UI changes |
-| Build and test | `verification`: code changes | `dotnet build src/BoosterAI -c Release` and `dotnet test tests/BoosterAI.Tests`; add a test for new launcher/path logic. Windows and macOS tests run in CI: `.github/workflows/windows-tests.yml` (`windows-latest`) and `.github/workflows/macos-tests.yml` (`macos-latest`), both on push to `main` and `workflow_dispatch`; `release.yml` requires both before publishing. Also run `dotnet test tests\BoosterAI.Tests` from the Windows mirror after the commit syncs when the machine allows it (Smart App Control may block it) | Green build and test counts on each affected platform; links to the green `windows-tests.yml` and `macos-tests.yml` runs (passed/skipped counts) |
+| Build and test | `verification`: code changes | `dotnet build src/BoosterAI -c Release` and `dotnet test tests/BoosterAI.Tests`; add a test for new launcher/path logic. Windows and macOS tests run in CI: `.github/workflows/windows-tests.yml` (`windows-latest`) and `.github/workflows/macos-tests.yml` (`macos-latest`), both on push to `main` (except release presentation files) and `workflow_dispatch`. Superseded push runs use the next green revision containing the change as evidence. `release.yml` requires both before publishing. Also run `dotnet test tests\BoosterAI.Tests` from the Windows mirror after the commit syncs when the machine allows it (Smart App Control may block it) | Green build and test counts on each affected platform; links to the green `windows-tests.yml` and `macos-tests.yml` runs (passed/skipped counts) |
 | Command check | `verification`: changes to `Launcher`, `TabScript` or terminal arguments | `BoosterAI --dry-run`; for Windows Terminal quoting, open one real `wt.exe` tab, in a dedicated named window closed right after, whose script writes a marker file in WSL and exits | Printed commands and the marker content |
 | UI screenshot | `verification`: visible UI changes | Build, then run `BoosterAI --screenshot <file.png> [--window main\|settings\|install] [--theme light\|dark] --config <neutral.json>` (headless Skia: nothing is shown, no focus change; neutral example config with invented project names, never personal ones; `Language` in the config picks sv/en); the title bar is not rendered. PrintWindow is no longer needed for the app's own windows; keep it only for other windows such as Windows Terminal | Inspected image; update `docs/screenshot*.png` when the main window changes |
 | Windows delivery | `delivery`: every change to `src/` | Publish and verify the release under [Releasing](#releasing); normal delivery uses the app's automatic update. Manually publish/install only when explicitly requested or needed to verify installation/update changes | Verified release, package checksums and latest-release endpoint; report local installation separately. When manual installation applies, use `tools/publish.sh win-x64` and `tools/install-windows.ps1`, leave one new installed background process running with saved zoom restored and no focus change; never use `-NoStart` for that delivery |
@@ -121,7 +126,7 @@ the repository; personal tabs live only in the user's local `config.json`.
 
 ## Shared version
 
-Shared release: **v0.18.1**, commit **7e0fcb6394c49dfd074a1f2fcecd0b8912c1cc9a**, imported as a
+Shared release: **v0.19.1**, commit **6ad5922639953a8630373bf80a0f911c2f7c3784**, imported as a
 squashed subtree at `.orchestra/shared`. Improve the core in
 `solwation/dirigenten-och-orkestern`, never in this subtree. At conductor startup and
 resume, check that repository's stable releases/tags against this pin (reuse a

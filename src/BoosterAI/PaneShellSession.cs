@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading.Channels;
 using MiniPty;
@@ -205,7 +206,12 @@ internal sealed class PaneShellSession : IDisposable
             if (_released) return;
             try
             {
-                if (_relay is not null) _relay.Kill(entireProcessTree: true);
+                if (_relay is not null)
+                {
+                    if (OperatingSystem.IsLinux() && !_relay.HasExited && File.Exists($"/proc/{_processId}/task/{_processId}/children"))
+                        KillTreeOnLinux(_processId);
+                    else _relay.Kill(entireProcessTree: true);
+                }
                 else
                 {
                     using var process = Process.GetProcessById(_processId);
@@ -214,6 +220,31 @@ internal sealed class PaneShellSession : IDisposable
             }
             catch (Exception e) when (e is InvalidOperationException or ArgumentException or System.ComponentModel.Win32Exception) { }
         }
+    }
+
+    [DllImport("libc", EntryPoint = "kill", SetLastError = true)]
+    private static extern int SendSignal(int pid, int signal);
+
+    /// <summary>
+    /// Kills a Linux process tree by following each process's own child list, a few /proc reads per process.
+    /// <see cref="Process.Kill(bool)"/> lists every process on the machine several times per process in the tree; on a
+    /// loaded machine that took seconds per pane, and app exit kills its panes one after the other (#680).
+    /// </summary>
+    private static void KillTreeOnLinux(int pid)
+    {
+        const int sigkill = 9, sigstop = 19;
+        // Stopped first, like Process.Kill(true): it can neither start a child nor exit and orphan one before the kill.
+        if (SendSignal(pid, sigstop) != 0) return;
+        var children = new List<int>();
+        try
+        {
+            foreach (var task in Directory.EnumerateDirectories($"/proc/{pid}/task"))
+                foreach (var child in File.ReadAllText(Path.Combine(task, "children")).Split(' ', StringSplitOptions.RemoveEmptyEntries))
+                    if (int.TryParse(child, out var id)) children.Add(id);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        SendSignal(pid, sigkill);
+        foreach (var child in children) KillTreeOnLinux(child);
     }
 
     /// <summary>

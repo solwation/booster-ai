@@ -10,9 +10,9 @@ using Avalonia.VisualTree;
 namespace BoosterAI;
 
 /// <summary>
-/// The embedded terminal view (#367, #399) inside the main window: the view's own title row (Back, zoom, Layout, ?,
+/// The embedded terminal view (#367, #399) inside the main window: the view's own title row (Back, Layout, ?,
 /// fullscreen) over a grid of <see cref="TerminalPaneView"/>s, one for the 1-pane view (#438) or one per pane of a multi-pane layout,
-/// driven by one shared timer (33 ms normal, 10 ms while any pane is typing, #385).
+/// driven by one shared timer (33 ms normal, 10 ms while any pane is typing, #385, for that pane only, #687).
 /// Raises <see cref="BackRequested"/> for Back and Ctrl+Shift+W (Esc goes to the agent), <see cref="SwitchRequested"/> /
 /// <see cref="PaneSwitchRequested"/> when a tab switcher picks a tab, <see cref="StepRequested"/> in 1-pane mode (in multi-pane
 /// mode Ctrl+PgUp/PgDn and Ctrl+(Shift+)Tab move focus between panes without leaving the view), <see cref="LayoutChosen"/> when
@@ -92,7 +92,6 @@ public partial class TerminalView : UserControl
     internal (Canvas Layer, ShimmerText Line, Func<ShortcutHint?, Control> Near) Hint => (HintLayer, HintLine, hint => hint?.Id switch
     {
         "terminal-close" => BackButton,
-        "zoom" => TerminalZoomControl,
         "terminal-help" => ShortcutsButton,
         "fullscreen" or "fullscreen-exit" when FullScreenButton.IsVisible => FullScreenButton,
         _ => LayoutButton,
@@ -105,6 +104,9 @@ public partial class TerminalView : UserControl
     internal event Action<int>? PaneClearRequested;
     /// <summary>#543: the focused pane shows the next (1) or previous (-1) of the running tabs, the terminal and the empty pane.</summary>
     internal event Action<int>? PaneStepRequested;
+    internal event Action<int>? StatisticsRequested;
+    internal event Action<int>? IssueflowRequested;
+    internal bool IssueflowEnabled { get; set; }
     internal event Action<int, PaneShell, bool>? ShellRequested;
     internal event Action<int, TabViewModel>? PaneStartInactiveRequested;
     internal event Action? PaneTabsRefreshRequested;
@@ -192,6 +194,7 @@ public partial class TerminalView : UserControl
             var m = i < models.Count ? models[i] : null;
             TrackInput(m);
             _paneViews[i].IsSingle = single;
+            _paneViews[i].IssueflowEnabled = IssueflowEnabled;
             _paneViews[i].CanMove = !single;
             _paneViews[i].Show(m, tabs, single ? null : inactiveTabs);
             _paneViews[i].IsPaneFocused = i == _focusedPaneIndex;
@@ -207,7 +210,11 @@ public partial class TerminalView : UserControl
     /// <summary>Updates the switcher lists across the view without disrupting active panes.</summary>
     internal void UpdateTabs(IReadOnlyList<TabViewModel> tabs, IReadOnlyList<TabViewModel>? inactiveTabs = null)
     {
-        foreach (var pane in _paneViews) pane.UpdateTabs(tabs, inactiveTabs);
+        foreach (var pane in _paneViews)
+        {
+            pane.IssueflowEnabled = IssueflowEnabled;
+            pane.UpdateTabs(tabs, inactiveTabs);
+        }
     }
 
     /// <summary>Updates one pane's model in place (e.g. after a tab switch or swap) and keeps the shared timer's input hooks in sync.</summary>
@@ -314,6 +321,8 @@ public partial class TerminalView : UserControl
                 if (_effectiveLayout.IsMulti) PaneSwitchRequested?.Invoke(p.PaneIndex, tab);
                 else SwitchRequested?.Invoke(tab);
             };
+            pane.StatisticsRequested += index => StatisticsRequested?.Invoke(index);
+            pane.IssueflowRequested += index => IssueflowRequested?.Invoke(index);
             pane.ShellRequested += (index, shell, restart) => ShellRequested?.Invoke(index, shell, restart);
             pane.ClearRequested += p => PaneClearRequested?.Invoke(p.PaneIndex);
             pane.StartInactiveRequested += (p, tab) => PaneStartInactiveRequested?.Invoke(p.PaneIndex, tab);
@@ -336,6 +345,8 @@ public partial class TerminalView : UserControl
                 FocusQuestion();
             };
             pane.MaximizeRequested += p => ToggleMaximizedPane(p.PaneIndex);
+            // #679: the pane header's AI badge shows the AI summary (with the flagged tabs) as a notice that stays until closed.
+            pane.MonitorRequested += () => { if (MonitorButton.DataContext is MainViewModel vm) vm.ShowMonitorSummary = true; };
             pane.DragRequested += OnPaneDragRequested;
             pane.DragOver += OnPaneDragOver;
             pane.DragLeave += (_, _) => HoverPane(null);
@@ -494,6 +505,8 @@ public partial class TerminalView : UserControl
     /// One step of the view's single shared timer: the size while the view owns it, then each mirror (tests call it directly).
     /// The panes share the tick's time for playing output (#502, <see cref="PlayBudget"/>): each in turn an equal part of what is
     /// left, starting with another pane every tick, so a pane that writes much neither holds the window nor the other panes up.
+    /// #687: at the typing pace only the panes typed in are polled every tick; the others keep about the normal pace (every
+    /// <see cref="FastTurns"/>th tick), and the tick's time is shared by the panes it polls.
     /// </summary>
     internal void Tick()
     {
@@ -508,21 +521,33 @@ public partial class TerminalView : UserControl
         budget.Restart(visible ? PlayBudget.PerTick : PlayBudget.PerHiddenTick);
         _firstPane = count == 0 ? 0 : (_firstPane + 1) % count;
         var anyTyping = false;
+        if (draw)
+            foreach (var pane in _paneViews)
+                if (pane.IsVisible && pane.Model?.Typing == true) anyTyping = true;
+        var fast = draw && anyTyping && _timer.Interval == Fast;
+        var others = !fast || _fastTurn == 0;
+        _fastTurn = fast ? (_fastTurn + 1) % FastTurns : 0;
+        _polled.Clear();
         for (var i = 0; i < count; i++)
         {
             var pane = _paneViews[(_firstPane + i) % count];
-            budget.Next(count - i);
-            if (!draw || !pane.IsVisible) pane.Model?.Poll(budget);
-            else
-            {
-                pane.Tick(budget);
-                if (pane.Model?.Typing == true) anyTyping = true;
-            }
+            if (pane.Model?.IsUtility != true && (others || pane.Model?.Typing == true)) _polled.Add(pane);
         }
+        for (var i = 0; i < _polled.Count; i++)
+        {
+            var pane = _polled[i];
+            budget.Next(_polled.Count - i);
+            if (!draw || !pane.IsVisible) pane.Model?.Poll(budget);
+            else pane.Tick(budget);
+        }
+        _polled.Clear();
         if (draw && _timer.Interval == Fast && !anyTyping) _timer.Interval = Normal;
     }
 
-    private int _firstPane;
+    /// <summary>At the typing pace, the panes not typed in are polled every this many ticks: about the <see cref="Normal"/> pace (#687).</summary>
+    internal const int FastTurns = 3;
+    private int _firstPane, _fastTurn;
+    private readonly List<TerminalPaneView> _polled = [];
     /// <summary>The ticks' time for playing output (tests give it a clock of their own).</summary>
     internal PlayBudget Budget { get; set; } = new();
 
@@ -542,7 +567,7 @@ public partial class TerminalView : UserControl
     /// <summary>The timer's current interval (tests).</summary>
     internal TimeSpan TimerInterval => _timer.Interval;
 
-    /// <summary>A key or paste went out in any pane: poll fast until its echo had time to come back (the interval restarts the timer).</summary>
+    /// <summary>A key or paste went out in any pane: poll that pane fast until its echo had time to come back (the interval restarts the timer).</summary>
     private void OnInput()
     {
         if (_timer.IsEnabled && _timer.Interval != Fast) _timer.Interval = Fast;
@@ -785,33 +810,7 @@ public partial class TerminalView : UserControl
     /// <summary>Shows the focused pane's agent and model menu (#394) as a click on its button does.</summary>
     internal void OpenAgentMenu() => FocusedPaneView?.OpenAgentMenu();
 
-    internal void BindZoom(MainViewModel vm)
-    {
-        TerminalZoomControl.DataContext = vm;
-        TerminalZoomControl.IsVisible = true;
-        // #666: the summary line shows the main view model's summary; its own binding decides whether it shows.
-        MonitorLine.Model = vm;
-    }
-
-    internal MonitorSummaryView Monitor => MonitorLine;
-
-    private void OnZoomOut(object? sender, RoutedEventArgs e)
-    {
-        (TerminalZoomControl.DataContext as MainViewModel)?.ZoomOut();
-        Dispatcher.UIThread.Post(FocusTerminal);
-    }
-
-    private void OnZoomReset(object? sender, RoutedEventArgs e)
-    {
-        (TerminalZoomControl.DataContext as MainViewModel)?.ResetZoom();
-        Dispatcher.UIThread.Post(FocusTerminal);
-    }
-
-    private void OnZoomIn(object? sender, RoutedEventArgs e)
-    {
-        (TerminalZoomControl.DataContext as MainViewModel)?.ZoomIn();
-        Dispatcher.UIThread.Post(FocusTerminal);
-    }
+    internal ToggleButton SummaryButton => MonitorButton;
 
     /// <summary>
     /// The keyboard goes to the active terminal when the view opens, switches tab or moves focus between panes.

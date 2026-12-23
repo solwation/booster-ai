@@ -298,6 +298,8 @@ public sealed class BoostTests : IDisposable
     public void ABoostIsRecordedFirstShownWhenSetAndTakenBack() => UiSession.Run(() =>
     {
         var (vm, priorities) = Session();
+        var now = T0;
+        vm.PollClock = () => now;
         var tab = vm.Tabs[0];
         tab.HasBoostOffer = true;
         Assert.Null(tab.ResourceHistory); // an offer records no active boost period
@@ -306,12 +308,14 @@ public sealed class BoostTests : IDisposable
         Assert.False(tab.IsBoosted); // not before the priorities are set
         Settle(vm);
         Assert.True(tab.IsBoosted);
-        Assert.Null(Assert.Single(tab.ResourceHistory!.Boosts(DateTime.UtcNow.AddMilliseconds(1), ResourceHistory.Retention)).End);
+        // The timeline excludes zero-duration periods. Advance the transition clock, not just the query time.
+        now = At(1);
+        Assert.Equal(new BoostPeriod(T0, null), Assert.Single(tab.ResourceHistory!.Boosts(now, ResourceHistory.Retention)));
         Assert.False(tab.HasBoostOffer);
         Assert.Contains("Boost är på", tab.StatusTip);
         tab.StopBoost();
         Assert.False(tab.IsBoosted);
-        Assert.NotNull(Assert.Single(tab.ResourceHistory.Boosts(DateTime.UtcNow.AddMilliseconds(1), ResourceHistory.Retention)).End);
+        Assert.Equal(new BoostPeriod(T0, now), Assert.Single(tab.ResourceHistory.Boosts(now, ResourceHistory.Retention)));
         Settle(vm);
         Assert.Equal(2, priorities.Calls.Count);
         Assert.True(priorities.Calls[0].Recorded);
@@ -470,13 +474,19 @@ public sealed class BoostTests : IDisposable
     public void AClosedTabLosesItsBoost() => UiSession.Run(() =>
     {
         var (vm, priorities) = Session();
+        var now = T0;
+        vm.PollClock = () => now;
         vm.Tabs[0].StartBoost();
         Settle(vm);
+        Assert.True(vm.Tabs[0].IsBoosted);
+        now = At(1);
+        var history = vm.Tabs[0].ResourceHistory!;
+        Assert.Equal(new BoostPeriod(T0, null), Assert.Single(history.Boosts(now, ResourceHistory.Retention)));
         vm.Tabs[0].Track = null;
         vm.Poll();
         Settle(vm);
         Assert.False(vm.Tabs[0].IsBoosted);
-        Assert.NotNull(Assert.Single(vm.Tabs[0].ResourceHistory!.Boosts(DateTime.UtcNow.AddMilliseconds(1), ResourceHistory.Retention)).End);
+        Assert.Equal(new BoostPeriod(T0, now), Assert.Single(vm.Tabs[0].ResourceHistory!.Boosts(now, ResourceHistory.Retention)));
         Assert.Equal([new(100, 7)], priorities.Calls[^1].Ended);
     });
 
@@ -535,50 +545,80 @@ public sealed class BoostTests : IDisposable
         Assert.Equal(chosen, BoostRecord.Read(priorities.File)!.Value.Distro);
     });
 
-    [Fact]
-    public void TheBoltIsTheIconsOwn()
-    {
-        var root = AppContext.BaseDirectory;
-        while (!File.Exists(Path.Combine(root, "assets", "boosterai-small.svg"))) root = Path.GetDirectoryName(root) ?? throw new FileNotFoundException("assets");
-        Assert.Contains($"points=\"{BoostBolt.IconPoints}\"", File.ReadAllText(Path.Combine(root, "assets", "boosterai-small.svg")));
-    }
-
-    [Fact]
-    public void TheDotThrowsSparksOnlyDuringABoost() => UiSession.Run(() =>
+    [Theory]
+    [InlineData(TerminalLayout.SingleId, true)]
+    [InlineData(TerminalLayout.Grid2x2Id, false)]
+    public void BoostReplacesOnlyItsOwnPerformanceIndicatorUntilStopped(string layout, bool motion) => UiSession.Run(() =>
     {
         var (vm, _) = Session();
-        var view = new StatusDotView { DataContext = vm.Tabs[0] };
-        var window = new Window { Content = view };
+        vm.TerminalLayout = layout;
+        foreach (var row in vm.Tabs)
+        {
+            row.LaunchedAs = row.ToConfig(forLaunch: true);
+            row.SetCpuLevel(CpuLevel.High, 3.1);
+            row.SetState(TabState.Running, null, activity: Activity.Working);
+        }
+        var tab = vm.Tabs[0];
+        var previous = TabViewModel.SpinAnimatesOverride;
+        TabViewModel.SpinAnimatesOverride = motion;
+        var window = new MainWindow(vm) { Width = 1600, Height = 960 };
         window.Show();
-        Dispatcher.UIThread.RunJobs();
-        var sparks = view.GetVisualDescendants().OfType<BoostSparks>().Single();
-        Assert.False(sparks.IsVisible);
-        var bolt = view.GetVisualDescendants().OfType<BoostBolt>().Single();
-        Assert.False(bolt.IsVisible);
-        var size = view.Bounds.Size;
-        TabViewModel.SpinAnimatesOverride = false;
         try
         {
-            vm.Tabs[0].IsBoosted = true;
-            Dispatcher.UIThread.RunJobs();
-            Assert.True(sparks.IsVisible);
-            Assert.NotNull(sparks.Brush);
-            Assert.True(bolt.IsVisible); // #539
-            Assert.NotNull(bolt.Brush);
-            Assert.NotNull(bolt.EdgeBrush);
-            Assert.DoesNotContain("spark", bolt.Classes);
-            Assert.Equal(size, view.Bounds.Size);
-            Assert.DoesNotContain("spark", sparks.Classes); // animations off: the sparks stand still
-            Assert.Equal(BoostSparks.Rest, sparks.Phase);
-            TabViewModel.SpinAnimatesOverride = true;
-            vm.Tabs[0].RaiseStatusSpins();
-            Assert.Contains("spark", sparks.Classes);
-            Assert.Contains("spark", bolt.Classes);
-            vm.Tabs[0].IsBoosted = false;
-            Dispatcher.UIThread.RunJobs();
-            Assert.False(bolt.IsVisible);
+            void Layout() { Dispatcher.UIThread.RunJobs(); window.UpdateLayout(); }
+            IEnumerable<BoostIcon> Logos() => window.GetVisualDescendants().OfType<BoostIcon>().Where(i => i.IsEffectivelyVisible);
+            IEnumerable<StatusDotView> Dots() => window.GetVisualDescendants().OfType<StatusDotView>().Where(d => d.IsEffectivelyVisible);
+            void CheckNormal(string brush)
+            {
+                Layout();
+                Assert.Empty(Logos());
+                var dot = Assert.Single(Dots(), d => d.DataContext == tab);
+                var arc = Assert.Single(dot.GetVisualDescendants().OfType<Avalonia.Controls.Shapes.Path>(),
+                    p => p.IsEffectivelyVisible && p.Classes.Contains("status-spin"));
+                Assert.Equal(ThemeBrushes.Get(brush), arc.Stroke);
+            }
+            void Stop(Button button, string brush)
+            {
+                var point = button.TranslatePoint(new Point(button.Bounds.Width / 2, button.Bounds.Height / 2), window)!.Value;
+                window.MouseMove(point);
+                window.MouseDown(point, MouseButton.Left);
+                window.MouseUp(point, MouseButton.Left);
+                Assert.False(tab.IsBoosted);
+                CheckNormal(brush);
+            }
+            Button CheckLogo()
+            {
+                Layout();
+                var icon = Assert.Single(Logos());
+                Assert.NotNull(icon.Source);
+                Assert.Equal(motion, AnimationPace.IsRunning(icon));
+                var button = icon.FindAncestorOfType<Button>()!;
+                Assert.Equal(tab.BoostStopName, Avalonia.Automation.AutomationProperties.GetName(button));
+                Assert.Equal(Loc.Get("boost.stop.tip"), ToolTip.GetTip(button));
+                Assert.DoesNotContain(Dots(), d => d.DataContext == tab);
+                Assert.True(tab.StatusSpinner); // Measurements still describe a working tab.
+                Assert.Contains(Loc.Get("boost.status"), tab.StatusTip);
+                return button;
+            }
+            CheckNormal("ResourceCpuBrush");
+            tab.IsBoosted = true;
+            var listStop = CheckLogo();
+            Assert.Contains(listStop.GetVisualAncestors().OfType<Grid>(), g => g.Classes.Contains("status-cell"));
+            Assert.Contains(Dots(), d => d.DataContext == vm.Tabs[1]);
+            // The latest measurement should be visible immediately after the logo is clicked.
+            tab.SetCpuLevel(CpuLevel.Low, 0.1, gpuShare: 0.7, gpuHigh: true);
+            CheckLogo();
+            Stop(listStop, "ResourceGpuBrush");
+
+            tab.IsBoosted = true;
+            window.OpenTerminalView(tab);
+            var stop = CheckLogo();
+            Assert.Same(tab, stop.FindAncestorOfType<TerminalPaneView>()!.Model!.Tab);
+            if (layout == TerminalLayout.Grid2x2Id) Assert.Contains(Dots(), d => d.DataContext != tab);
+            tab.SetCpuLevel(CpuLevel.High, 3.1);
+            CheckLogo();
+            Stop(stop, "ResourceCpuBrush");
         }
-        finally { TabViewModel.SpinAnimatesOverride = null; }
-        window.Close();
+        finally { window.Close(); TabViewModel.SpinAnimatesOverride = previous; }
     });
 }

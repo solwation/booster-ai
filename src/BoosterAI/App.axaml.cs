@@ -69,6 +69,19 @@ public partial class App : Application
             modelTimer.Tick += (_, _) => RefreshModels();
             modelTimer.Start();
             var main = new MainWindow(vm, background: desktop.Args?.Contains("--background") == true);
+            if (OperatingSystem.IsWindows())
+            {
+                var credentials = IssueflowCredentials.Current;
+                void RefreshIssueflow()
+                {
+                    // Invalidate every open pane before a replacement account can sign in.
+                    main.SetIssueflowEnabled(false);
+                    if (credentials.IsValidated) main.SetIssueflowEnabled(true);
+                }
+                credentials.Changed += RefreshIssueflow;
+                main.Closed += (_, _) => credentials.Changed -= RefreshIssueflow;
+                _ = credentials.InitializeAsync();
+            }
             AttachVoicePreparationShutdown(main, vm);
             _ = vm.StartVoiceWarmupAsync();
             main.RememberSize();

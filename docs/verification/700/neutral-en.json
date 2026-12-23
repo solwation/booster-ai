@@ -1,0 +1,1 @@
+{"Language":"en","CheckForUpdates":false,"MainZoomAuto":false,"Tabs":[{"Name":"web-shop","Directory":"~","Llm":"claude"},{"Name":"api-server","Directory":"~","Llm":"codex"},{"Name":"mobile-app","Directory":"~","Llm":"claude"}],"AssistantMonitor":true,"AssistantReadAloud":false,"AssistantSpeechLanguage":"sv"}

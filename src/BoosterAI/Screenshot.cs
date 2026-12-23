@@ -8,7 +8,7 @@ using Avalonia.Threading;
 namespace BoosterAI;
 
 /// <summary>
-/// <c>--screenshot file.png [--window main|local-model|local-models|close|settings|install|import|restart|agent-starting|remove-project|close-tab|exit|alias|wsl-shutdown|wsl-restart|maintenance-restart|limit-reset|switch|handoff|resume|switch-unknown|auto-switch|memory-reclaim|agent-yolo|wsl|unsaved|setup|releases|voice|uninstall] [--theme light|dark] [--config file.json] [--fake-wsl-update offer|updating|failed|done] [--fake-system-update-window confirm|run] [--fake-update [manual:]0.3.0] [--fake-update-phase downloading|unknown-size|stalled|installing|restarting|failed|network|done|not-applied] [--fake-status [error:]text] [--fake-denied] [--fake-changed] [--fake-restartable N] [--fake-peek [N]] [--fake-peek-usage] [--fake-peek-pinned] [--fake-show-unknown] [--fake-setup [cli|wsl|alias]] [--fake-long-status] [--check-clipping] [--fake-agent-list [N]] [--fake-command-list [N]] [--fake-open-list N] [--fake-new-subtab] [--fake-row-menu [N]] [--fake-rename [N]] [--fake-memory-reclaim gradual|dropcache|disabled|other|old|unknown] [--fake-limits] [--read-limits] [--fake-limit-change [seconds]] [--fake-quota] [--fake-dots] [--fake-resources] [--fake-boost] [--fake-channel status|question|answered|cancelled|stale-status|new-status|receipt] [--fake-monitor] [--fake-save-notice] [--fake-credits [reset]] [--fake-balance] [--fake-approval] [--fake-focus] [--fake-restarting] [--fake-wsl-down] [--fake-usage-history] [--fake-usage-today] [--fake-usage-view [N]] [--fake-resource-history [linux|wsl|unknown]] [--fake-account-statistics [claude|codex|agy|empty|quota]] [--fake-period-today] [--fake-token-bars] [--fake-chart-hover F] [--fake-terminal-switch] [--fake-paste-notice] [--fake-agent-menu] [--fake-context waiting|question|confirm] [--fake-terminal-layout id] [--fake-auto-layout id] [--fake-layout-menu] [--fake-more-menu [N]] [--fake-pane-drag S:T] [--fake-turned-off [N]] [--fake-pane-usage [N|quota]] [--fake-shortcuts] [--fake-ctrl-links] [--fake-fullscreen] [--fake-titlebar] [--fake-thumbnail [N]] [--fake-thumbnail-state starting|empty|nomirror] [--anim-time ms]</c>:
+/// <c>--screenshot file.png [--window main|local-model|local-models|close|settings|install|import|restart|agent-starting|remove-project|close-tab|exit|alias|wsl-shutdown|wsl-restart|maintenance-restart|limit-reset|switch|handoff|resume|switch-unknown|auto-switch|memory-reclaim|agent-yolo|wsl|unsaved|setup|releases|voice|uninstall] [--theme light|dark] [--config file.json] [--fake-wsl-update offer|updating|failed|done] [--fake-system-update-window confirm|run] [--fake-update [manual:]0.3.0] [--fake-update-phase downloading|unknown-size|stalled|installing|restarting|failed|network|done|not-applied] [--fake-status [error:]text] [--fake-denied] [--fake-changed] [--fake-restartable N] [--fake-peek [N]] [--fake-peek-usage] [--fake-peek-pinned] [--fake-show-unknown] [--fake-setup [cli|wsl|alias]] [--fake-long-status] [--check-clipping] [--fake-agent-list [N]] [--fake-command-list [N]] [--fake-open-list N] [--fake-new-subtab] [--fake-row-menu [N]] [--fake-rename [N]] [--fake-memory-reclaim gradual|dropcache|disabled|other|old|unknown] [--fake-limits] [--read-limits] [--fake-limit-change [seconds]] [--fake-quota] [--fake-dots] [--fake-resources] [--fake-boost [active]] [--fake-channel status|question|answered|cancelled|stale-status|new-status|receipt] [--fake-monitor [long|compact]] [--fake-monitor-hover [muted|focus]] [--fake-system-voices none|en|sv,en] [--fake-voice-os windows|mac|linux] [--fake-speech-notice system|embedded] [--fake-speech-preview playing|missing] [--fake-voice-models] [--fake-speech-download] [--fake-save-notice] [--fake-credits [reset]] [--fake-balance] [--fake-approval] [--fake-focus] [--fake-restarting] [--fake-wsl-down] [--fake-usage-history] [--fake-usage-today] [--fake-usage-view [N]] [--fake-resource-history [linux|wsl|unknown]] [--fake-account-statistics [claude|codex|agy|empty|quota]] [--fake-period-today] [--fake-token-bars] [--fake-chart-hover F] [--fake-terminal-switch] [--fake-zoom] [--fake-paste-notice] [--fake-agent-menu] [--fake-context waiting|question|confirm] [--fake-terminal-layout id] [--fake-auto-layout id] [--fake-layout-menu] [--fake-more-menu [N]] [--fake-pane-drag S:T] [--fake-turned-off [N]] [--fake-pane-usage [N|quota]] [--fake-shortcuts] [--fake-ctrl-links] [--fake-fullscreen] [--fake-titlebar] [--fake-thumbnail [N]] [--fake-thumbnail-state starting|empty|nomirror] [--anim-time ms]</c>:
 /// renders a window with Avalonia's headless Skia platform. Nothing is shown on the desktop and no
 /// focus changes. The window frame (title bar) is not drawn; only the client area.
 /// </summary>
@@ -416,12 +416,39 @@ internal static class Screenshot
             if (st.StartsWith("error:")) vm.ShowError(ErrorKind.Launch, st[6..], retry: () => { });
             else vm.ShowStatus(st);
         }
+        // --fake-system-voices none|en|sv,en (#705): the system voices' inventory in Settings → AI assistance; the real one is never
+        // checked in a screenshot, and without the option every system voice counts as installed.
+        var systemVoices = Value(Environment.GetCommandLineArgs(), "--fake-system-voices") is { } voiceList ? voiceList == "none" ? "" : voiceList : "sv,en";
+        IReadOnlySet<string> fakeSystemVoices = systemVoices.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToHashSet(StringComparer.Ordinal);
+        vm.ListSystemVoices = _ => Task.FromResult<IReadOnlySet<string>?>(fakeSystemVoices);
+        // --fake-voice-os windows|mac|linux (#705): that platform's install help and Windows' speech settings button.
+        if (Value(Environment.GetCommandLineArgs(), "--fake-voice-os") is { } voiceOs)
+        {
+            SystemVoices.ShowWindows = voiceOs == "windows";
+            SystemVoices.ShowMac = voiceOs == "mac";
+        }
+        // --fake-speech-notice system|embedded (#705): the main window's notice that read-aloud found no Swedish voice.
+        if (Value(Environment.GetCommandLineArgs(), "--fake-speech-notice") is { } speechNotice)
+            vm.ShowMissingVoiceNotice(speechNotice == "embedded" ? EmbeddedSpeechVoices.Embedded : EmbeddedSpeechVoices.System, "sv");
+        // --fake-speech-preview playing|missing (#722): Provlyssna while the voice starts, or its error when the voice is not downloaded.
+        if (Value(Environment.GetCommandLineArgs(), "--fake-speech-preview") is { } preview)
+        {
+            vm.Speak = (_, _, _) => preview == "playing" ? new TaskCompletionSource<SpeechResult>().Task : Task.FromResult(SpeechResult.NotPrepared);
+            vm.PreviewSpeech();
+        }
+        // --fake-voice-models (#719): invented download states, so Settings → Voice and AI assistance show the Remove buttons.
+        if (Environment.GetCommandLineArgs().Contains("--fake-voice-models")) SampleVoiceModels.Install();
+        // --fake-speech-download (#721): the Swedish embedded voice mid-download, as Settings → AI assistance shows it.
+        if (Environment.GetCommandLineArgs().Contains("--fake-speech-download")) _ = SampleVoiceModels.StartSpeechDownload(vm);
         if (!Windows.TryGetValue(o.Window, out var make))
             throw new ArgumentException($"Unknown --window '{o.Window}' ({WindowNames})");
         Window window = make(o, vm, app);
         if (window is SettingsWindow sw)
         {
-            if (o.Tab is "general" or "allmant") sw.SelectedTabIndex = 1;
+            // --section behavior|notifications|quota|updates|currency|experimental|terminal (#731): General's left-hand page.
+            if (o.Tab is "general" or "allmant")
+                sw.ShowGeneral(o.Section is null ? SettingsWindow.GeneralBehavior
+                    : SettingsWindow.GeneralSectionFor(o.Section) ?? throw new ArgumentException($"Unknown --section '{o.Section}' for --tab general"));
             else if (o.Tab is "optimization" or "optimering")
             {
                 sw.SelectedTabIndex = 2;
@@ -434,6 +461,7 @@ internal static class Screenshot
                     vm.Optimization.SetMemorySnapshot(state switch
                     {
                         "empty" => new(WslMemoryState.NotRunning, null, null, null, null, TimeSpan.Zero, 0),
+                        "single" => new(WslMemoryState.Available, 12 * gb, 12 * gb, 12 * gb, 12 * gb, TimeSpan.Zero, 1),
                         "partial" => new(WslMemoryState.Available, 12 * gb, 10 * gb, 8 * gb, 12 * gb, TimeSpan.FromMinutes(2), 5),
                         "stale" => new(WslMemoryState.Stale, null, 10 * gb, 8 * gb, 12 * gb, TimeSpan.FromMinutes(2), 5),
                         "legacy" => new(WslMemoryState.LegacyProcess, null, null, null, null, TimeSpan.Zero, 0),
@@ -468,8 +496,13 @@ internal static class Screenshot
             else if (o.Tab is "appearance" or "utseende") sw.SelectedTabIndex = 3;
             else if (o.Tab is "projects" or "projekt") sw.SelectedTabIndex = 0;
             else if (o.Tab is "voice" or "rost") sw.SelectedTabIndex = 5;
-            else if (o.Tab is "assistant" or "ai-assistans") sw.SelectedTabIndex = SettingsWindow.AssistantTabIndex;
-            else if (o.FakeSetup is not null && o.Tab is null) sw.SelectedTabIndex = 1;
+            else if (o.Tab is "assistant" or "ai-assistans")
+            {
+                sw.SelectedTabIndex = SettingsWindow.AssistantTabIndex;
+                // --section read-aloud (#705): scrolled to the end of Read aloud, as the missing-voice notice opens it.
+                if (o.Section == "read-aloud") sw.Opened += (_, _) => { sw.UpdateLayout(); sw.ShowReadAloud(); sw.UpdateLayout(); };
+            }
+            else if (o.FakeSetup is not null && o.Tab is null) sw.SelectedTabIndex = SettingsWindow.GeneralTabIndex;
         }
         // Room below the first rows for the status popup.
         if (o.FakePeek is not null) window.Height = 820;
@@ -477,6 +510,7 @@ internal static class Screenshot
         if (o.Width is { } shotWidth) window.Width = Math.Max(window.MinWidth, shotWidth);
         if (o.Height is { } shotHeight) window.Height = Math.Max(window.MinHeight, shotHeight);
         window.Show();
+        if (window is ZoomableWindow zoomed && Environment.GetCommandLineArgs().Contains("--fake-zoom")) zoomed.ShowZoomBadge(forScreenshot: true);
         // The orchestra check runs in the background; give it a moment so the toggles show their real state.
         for (var i = 0; i < 40 && vm.Tabs.Any(t => t.HasOrkester is null && t.Directory.Trim() != ""); i++)
         {
@@ -494,8 +528,9 @@ internal static class Screenshot
         // --fake-hint-phase <0-1> across it. The first running sample tab counts as an open terminal.
         if (Environment.GetCommandLineArgs().Contains("--fake-hint") && vm.Tabs.FirstOrDefault(t => t.IsRunning) is { } hintTab)
             hintTab.Track ??= new TabTrack("/sample/tab-lib.sh", "/sample", "sample-hint");
-        // --fake-boost (#525): heavy working rows; the first asks about a boost, the next has it.
-        if (Environment.GetCommandLineArgs().Contains("--fake-boost")) vm.ShowSampleBoost();
+        // --fake-boost active (#739) shows the boost marker without the offer card over the terminal.
+        if (Environment.GetCommandLineArgs() is var boostArgs && boostArgs.Contains("--fake-boost"))
+            vm.ShowSampleBoost(activeOnly: Value(boostArgs, "--fake-boost") == "active");
         // --fake-resources (#322): working rows whose arc is coloured by the heavy resource: none, CPU, memory, both, both high, CPU high.
         if (o.FakeResources || o.FakeResourceHistory is not null) vm.ShowSampleResources();
         // --fake-approval (#295): the second AI row's claude waits for approval (the "!" badge); combine with --fake-peek 1 for its popup.
@@ -518,9 +553,16 @@ internal static class Screenshot
         {
             "new-status" => "status", "receipt" => "answered", _ => channel,
         });
-        // --fake-monitor (#666): AI monitoring on with an invented summary line and its marker on the second AI sample tab; nothing
-        // is read, no assistant runs and no notification is shown.
-        if (Environment.GetCommandLineArgs().Contains("--fake-monitor")) vm.ShowSampleMonitor();
+        // --fake-monitor [long|compact] (#666, #678): AI monitoring on with an invented summary as its notice (about 380 characters with long, to
+        // show it wraps whole), the summary button and the marker on the second AI sample tab; nothing is read, no assistant runs and no
+        // notification is shown.
+        if (Environment.GetCommandLineArgs() is var monitorArgs && monitorArgs.Contains("--fake-monitor"))
+            vm.ShowSampleMonitor(longText: Value(monitorArgs, "--fake-monitor") == "long",
+                compact: Value(monitorArgs, "--fake-monitor") == "compact");
+        // --fake-monitor-hover [muted|focus] (#732, with --fake-monitor): read-aloud on in Settings and the summary opened as under the
+        // pointer, with the speaker button next to the star; muted shows it after muting, focus with keyboard focus. Nothing is spoken.
+        var monitorHover = Environment.GetCommandLineArgs() is var hoverArgs && hoverArgs.Contains("--fake-monitor-hover") ? Value(hoverArgs, "--fake-monitor-hover") ?? "" : null;
+        if (monitorHover is not null) vm.ShowSampleSpeechMute(muted: monitorHover == "muted");
         // --fake-save-notice (#275, implies --fake-channel status): codex's 5 h window falls to 0.8 % left; the running codex tabs get
         // the save notice through the real path, and the first one's agent has read it.
         if (o.FakeSaveNotice) vm.ShowSampleSaveNotice();
@@ -583,15 +625,29 @@ internal static class Screenshot
                     : termArgs.Contains("--fake-ctrl-links") ? System.Text.Encoding.UTF8.GetBytes(TerminalSample.LinkScreen(sampleCols)) : null;
                 var variant = 0;
                 var sampleLoading = which is "loading" or "starting" ? "starting" : which is "restarting" or "updating" ? which : null;
+                if (termArgs.Contains("--fake-issueflow")) termWindow.SetIssueflowEnabled(true);
                 termWindow.OpenTerminalView(termTab, t => TerminalViewModel.Sample(t, noMirror: which == "nomirror", recordedBytes, sampleVariant: variant++, cols: sampleCols, loading: sampleLoading));
                 if (o.FakeChannel == "new-status")
                 {
                     var message = Loc.Language == "sv" ? "Kör integrationstesterna (steg 3 av 5)" : "Running integration tests (step 3 of 5)";
-                    var status = new AgentStatus(AgentState.Working, message, vm.Clock().ToUnixTimeMilliseconds());
+                    var status = new AgentStatus(AgentState.Working, message, vm.Clock().ToUnixTimeMilliseconds(), ActiveIssues: 3);
                     termTab.SetChannel(termTab.Channel with { Status = status });
                 }
                 if (which == "shell") termWindow.ShowPaneShell(0, PaneShellSession.Choices[0], sample: true);
                 if (Value(termArgs, "--fake-auto-layout") is { } autoLayout) termWindow.ShowSampleAutoLayout(autoLayout);
+                if (termArgs.Contains("--fake-statistics") && termWindow.TerminalPaneModels.Count > 1)
+                {
+                    foreach (var other in vm.Tabs.Where(t => t.IsRunning).Skip(termWindow.TerminalPaneModels.Count - 1))
+                        other.SetState(TabState.Running, null, activity: Activity.Idle);
+                    ShowSampleResourceHistory(termTab, "wsl");
+                    // #725: with --fake-limits, invented quota history for every tab's account, so the pane's quota chart shows.
+                    if (o.FakeLimits && !o.FakeUsageHistory) vm.ShowSampleUsageHistory();
+                    termWindow.ShowPaneStatistics(termWindow.TerminalPaneModels.Count - 1, sample: true);
+                    // --fake-quota-tab N (#725): the quota chart filtered to the Nth tab of its Tab list (1: the first tab).
+                    if (int.TryParse(Value(termArgs, "--fake-quota-tab"), out var quotaTab) && termWindow.TerminalPaneModels[^1]?.Statistics?.Quota is { } quota
+                        && quotaTab > 0 && quotaTab < quota.Tabs.Count)
+                        quota.SelectedTab = quota.Tabs[quotaTab];
+                }
                 // --fake-maximized [N] (#532): pane N (default the focused one) of the multi-pane layout is maximized.
                 if (termArgs.Contains("--fake-maximized")) termWindow.TerminalViewControl.ToggleMaximizedPane(int.TryParse(Value(termArgs, "--fake-maximized"), out var maxPane) ? maxPane : null);
                 // --fake-pane-drag S:T (#616, with --fake-terminal-layout): pane S being dragged over pane T (0-based), as mid-drag.
@@ -638,6 +694,13 @@ internal static class Screenshot
         try
         {
         Dispatcher.UIThread.RunJobs();
+        if (monitorHover is not null && window is MainWindow hoverWindow)
+        {
+            vm.MonitorSummaryHover(true);
+            Dispatcher.UIThread.RunJobs();
+            hoverWindow.UpdateLayout();
+            if (monitorHover == "focus") hoverWindow.MonitorToast.Mute.Focus(Avalonia.Input.NavigationMethod.Tab);
+        }
         if (Environment.GetCommandLineArgs() is var hintArgs && hintArgs.Contains("--fake-hint") && window is MainWindow hintWindow)
             hintWindow.ShowSampleHint(Value(hintArgs, "--fake-hint"), double.TryParse(Value(hintArgs, "--fake-hint-phase"), System.Globalization.NumberStyles.Float,
                 System.Globalization.CultureInfo.InvariantCulture, out var hintPhase) ? hintPhase : 0.5);

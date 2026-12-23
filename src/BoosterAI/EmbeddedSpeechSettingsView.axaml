@@ -1,0 +1,79 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="using:BoosterAI"
+             x:Class="BoosterAI.EmbeddedSpeechSettingsView" x:DataType="local:MainViewModel">
+  <!-- Voice source of read-aloud (#706): the embedded voice (default) or the operating system's voices (#700). Where the embedded
+       voice cannot run, only the system voices' status shows (#705). -->
+  <StackPanel Spacing="6">
+    <TextBlock Text="{local:T assistant.speech.source}" FontWeight="SemiBold" IsVisible="{Binding EmbeddedSpeechSupported}" />
+    <RadioButton x:Name="SpeechSourceEmbeddedRadio" GroupName="SpeechSource" Content="{local:T assistant.speech.source.embedded}"
+                 IsChecked="{Binding SpeechSourceEmbedded}" IsVisible="{Binding EmbeddedSpeechSupported}" />
+    <StackPanel Spacing="8" Margin="28,0,0,0" IsVisible="{Binding EmbeddedSpeechSupported}">
+      <TextBlock Text="{local:T assistant.speech.source.embedded.hint}" TextWrapping="Wrap" Classes="muted" />
+      <!-- #719: the list stays enabled under system voices so downloaded voices can still be removed; downloads need the embedded source
+           (CanDownload). Downloaded voices that are not chosen for their language show only Remove. -->
+      <ItemsControl x:Name="EmbeddedSpeechVoiceList" ItemsSource="{Binding EmbeddedSpeechVoiceOptions}">
+        <ItemsControl.ItemsPanel>
+          <ItemsPanelTemplate><StackPanel Spacing="6" /></ItemsPanelTemplate>
+        </ItemsControl.ItemsPanel>
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="local:EmbeddedSpeechVoiceOption">
+            <Border Classes="agent-group" BorderThickness="1" BorderBrush="{DynamicResource BorderBrush}" Padding="12,8">
+              <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="12" MinHeight="32">
+                <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="1" Text="{Binding Status}" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"
+                           Classes.success="{Binding IsPrepared}" Classes.muted="{Binding !IsPrepared}" />
+                <Button Grid.Column="2" Content="{Binding DownloadText}" Classes="primary" Click="OnDownload"
+                        IsVisible="{Binding ShowDownload}" IsEnabled="{Binding CanDownload}"
+                        AutomationProperties.Name="{Binding Title}" />
+                <!-- #719: removing this voice's downloaded files, after a confirmation naming it. -->
+                <Button Grid.Column="3" Classes="secondary" Content="{Binding RemoveText}" Click="OnRemove"
+                        IsVisible="{Binding HasLocalFiles}" IsEnabled="{Binding CanRemove}"
+                        AutomationProperties.Name="{Binding RemoveAccessibleName}" />
+              </Grid>
+            </Border>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+      <TextBlock Text="{Binding EmbeddedSpeechPreparation}" IsVisible="{Binding HasEmbeddedSpeechPreparation}" TextWrapping="Wrap"
+                 AutomationProperties.LiveSetting="Polite" />
+      <ProgressBar IsIndeterminate="{Binding EmbeddedSpeechIndeterminate}" Value="{Binding EmbeddedSpeechPercent}" Maximum="100"
+                   IsVisible="{Binding EmbeddedSpeechPreparing}" Height="6" />
+      <Button Content="{local:T voice.prepare.cancel}" Click="OnCancel" IsVisible="{Binding EmbeddedSpeechPreparing}"
+              IsEnabled="{Binding CanCancelEmbeddedSpeech}" HorizontalAlignment="Left" />
+      <TextBlock Text="{local:T assistant.speech.embedded.license}" TextWrapping="Wrap" Classes="muted" FontSize="12" />
+    </StackPanel>
+    <RadioButton x:Name="SpeechSourceSystemRadio" GroupName="SpeechSource" Content="{local:T assistant.speech.source.system}"
+                 IsChecked="{Binding SpeechSourceSystem}" IsVisible="{Binding EmbeddedSpeechSupported}" />
+    <StackPanel Spacing="8" Margin="28,0,0,0">
+      <TextBlock Text="{local:T assistant.speech.source.system.hint}" TextWrapping="Wrap" Classes="muted" />
+      <!-- #705: whether each language read-aloud may need has a system voice, checked without Preview; how to install a missing one. -->
+      <StackPanel x:Name="SystemVoicePanel" Spacing="8" IsVisible="{Binding SpeechSourceSystem}">
+        <ItemsControl x:Name="SystemVoiceList" ItemsSource="{Binding SystemVoiceRows}">
+          <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate><StackPanel Spacing="6" /></ItemsPanelTemplate>
+          </ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="local:SystemVoiceRow">
+              <Border Classes="agent-group" BorderThickness="1" BorderBrush="{DynamicResource BorderBrush}" Padding="12,8">
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" MinHeight="32">
+                  <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap" VerticalAlignment="Center" />
+                  <TextBlock Grid.Column="1" Text="{Binding Status}" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"
+                             Classes.success="{Binding IsAvailable}" Classes.warning="{Binding IsMissing}" Classes.muted="{Binding IsPending}"
+                             AutomationProperties.LiveSetting="Polite" />
+                </Grid>
+              </Border>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <TextBlock x:Name="SystemVoiceHelpText" Text="{Binding SystemVoiceHelp}" IsVisible="{Binding SystemVoiceNeedsHelp}" TextWrapping="Wrap" />
+        <WrapPanel Orientation="Horizontal">
+          <Button x:Name="OpenSpeechSettingsButton" Content="{local:T assistant.speech.system.open}" Classes="primary" Click="OnOpenSpeechSettings"
+                  IsVisible="{Binding CanOpenSystemSpeechSettings}" Margin="0,0,8,0" ToolTip.Tip="ms-settings:speech" />
+          <Button x:Name="CheckSystemVoicesButton" Content="{local:T assistant.speech.system.check}" Click="OnCheckSystemVoices"
+                  IsEnabled="{Binding CanCheckSystemVoices}" />
+        </WrapPanel>
+      </StackPanel>
+    </StackPanel>
+  </StackPanel>
+</UserControl>

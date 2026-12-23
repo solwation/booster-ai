@@ -19,7 +19,7 @@ public sealed class AssistantServiceTests : IDisposable
     public void Dispose() => TestFolder.Delete(_root);
 
     /// <summary>A service whose agents (claude, codex) are <paramref name="script"/>, run through the real supervisor.</summary>
-    private AssistantService Service(string script, TimeSpan? timeout = null)
+    private AssistantService Service(string script, TimeSpan? timeout = null, TimeProvider? time = null)
     {
         var executable = Path.Combine(_root, "agent.py");
         File.WriteAllText(executable, "#!/usr/bin/python3\n" + script);
@@ -32,7 +32,7 @@ public sealed class AssistantServiceTests : IDisposable
             start.Environment["PATH"] = _root + Path.PathSeparator + Environment.GetEnvironmentVariable("PATH");
             start.Environment["ASSISTANT_TEST_PROBE"] = Probe;
             return start;
-        }, timeout);
+        }, timeout, time);
     }
 
     private static AssistantRequest Request(string agent = "claude", string instruction = "Summarize the input.", string input = "Fliken Atlas väntar på svar.") =>
@@ -158,11 +158,19 @@ time.sleep(30)
     [LinuxFact]
     public async Task TheWholeRunTimesOutAndStopsTheAgent()
     {
-        // 1 s for the whole run: BoosterAI's own deadline fires long before the supervisor's (at least 1 s, then the process exits).
-        var work = Service(Hang, TimeSpan.FromSeconds(1)).AskAsync(Request(), CancellationToken.None);
+        // BoosterAI's own deadline for the whole run fires once the agent runs, on a clock the test controls: with a real
+        // 1 s deadline a loaded machine sometimes had not started the agent yet, leaving nothing to stop (#681). The
+        // supervisor's limit for the agent's call is 30 s, longer than every wait below, so a "timeout" within them is
+        // BoosterAI's deadline, and an agent it fails to stop is still running when the waits end.
+        var time = new ManualDeadline();
+        var service = Service(Hang, TimeSpan.FromSeconds(60), time);
+        Assert.Equal(30, service.AgentSeconds);
+        var work = service.AskAsync(Request(), CancellationToken.None);
         var pids = await RunningPidsAsync(work);
         try
         {
+            Assert.False(work.IsCompleted, "The run ended before its deadline.");
+            time.Expire();
             Assert.Equal("timeout", (await Assert.ThrowsAsync<AssistantException>(() => work.WaitAsync(TimeSpan.FromSeconds(10)))).Code);
             AssertExited(pids);
         }
@@ -395,7 +403,7 @@ public sealed class AssistantSettingsTests : IDisposable
 
     [Theory]
     [InlineData("sv")][InlineData("en")]
-    public void TheTabChoosesTheAgentOnceAndBothFunctionsStartOff(string language) => UiSession.Run(() =>
+    public void TheTabChoosesTheAgentOnceAndAllFunctionsStartOff(string language) => UiSession.Run(() =>
     {
         Loc.Use(language);
         using var vm = MainVm();
@@ -407,6 +415,18 @@ public sealed class AssistantSettingsTests : IDisposable
             Assert.True(window.FindControl<TabItem>("AssistantTab")!.IsSelected);
             var voice = window.FindControl<CheckBox>("AssistantVoiceCheckBox")!; var monitor = window.FindControl<CheckBox>("AssistantMonitorCheckBox")!;
             Assert.False(voice.IsChecked); Assert.False(monitor.IsChecked);
+            var speech = window.FindControl<CheckBox>("AssistantReadAloudCheckBox")!;
+            var languages = window.FindControl<ComboBox>("SpeechLanguageBox")!;
+            Assert.False(speech.IsChecked);
+            Assert.Equal(Loc.Get("assistant.speech"), speech.Content);
+            Assert.True(languages.IsEnabled);
+            Assert.Equal("auto", Assert.IsType<LanguageChoice>(languages.SelectedItem).Id);
+            languages.SelectedIndex = 2;
+            speech.IsChecked = true;
+            Settle(window);
+            Assert.Equal("en", vm.SpeechLanguage.Id);
+            Assert.True(vm.AssistantReadAloud);
+            Assert.Equal(language, Loc.Language);
             // AI monitoring (#666) can be switched on; its options show only while it is on, and off says that nothing runs.
             Assert.True(monitor.IsEnabled); Assert.False(window.FindControl<StackPanel>("AssistantMonitorOptions")!.IsVisible);
             Assert.Equal(Loc.Get("monitor.status.off"), window.FindControl<TextBlock>("AssistantMonitorStatus")!.Text);

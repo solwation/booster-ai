@@ -552,7 +552,7 @@ public sealed class AccountTests : IDisposable
     }
 
     [Fact]
-    public void CodexYoloFollowsEveryAccountsConfig()
+    public async Task CodexYoloFollowsEveryAccountsConfig()
     {
         var home = Path.Combine(_root, "home");
         var bashrc = Path.Combine(home, ".bashrc");
@@ -566,7 +566,7 @@ public sealed class AccountTests : IDisposable
         var codex = new CliStatus("codex", "file", "/sample/bin/codex") { Version = "0.170.0", Help = "--dangerously-bypass-approvals-and-sandbox --ask-for-approval --sandbox" };
         var agent = new AgentInfo(codex);
         agent.SelectedMode = agent.ModeChoices.Single(c => c.Mode == AgentMode.Yolo);
-        Assert.True(vm.ApplyAgentMode(agent, yoloConfirmed: true));
+        Assert.True(await vm.ApplyAgentModeAsync(agent, yoloConfirmed: true));
         var work = Path.Combine(home, ".codex-work", CodexConfig.FileName);
         Assert.True(CodexConfig.IsYolo(File.ReadAllText(work)));
         Assert.True(CodexConfig.IsYolo(File.ReadAllText(Path.Combine(home, ".codex", CodexConfig.FileName))));

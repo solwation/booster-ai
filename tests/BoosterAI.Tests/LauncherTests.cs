@@ -210,6 +210,18 @@ public class LauncherTests
             Assert.DoesNotContain(c, Launcher.ForegroundWatchNote);
     }
 
+    [Fact]
+    public void ForegroundWatchUsesTheQueueWaiterWithAShortSleepFallback()
+    {
+        const string note = Launcher.ForegroundWatchNote;
+        Assert.Contains("foreground of this turn", note);
+        Assert.Contains("python3 .orchestra/shared/scripts/wait-queue.py", note);
+        Assert.Contains("--max-wait just below the shortest command timeout", note);
+        Assert.Contains("same process", note);
+        Assert.Contains("exit 5 repeat the command unchanged", note);
+        Assert.Contains("If the waiter or option is missing, use blocking waits of at most 60 seconds each, for example sleep 60", note);
+    }
+
     [Theory]
     [InlineData("claude", true)]
     [InlineData("codex", false)]
@@ -727,13 +739,15 @@ kill $PID 2>/dev/null || true
         Assert.Equal(Launcher.LinuxCommands(Tabs, "konsole", null, NoTracks, 0)[0].Args,
             Launcher.LinuxCommands(Tabs, "konsole", null, NoTracks, 0, ptyxisRestores: true)[0].Args);
 
-    private static readonly TimeSpan Short = TimeSpan.FromMilliseconds(200), Tick = TimeSpan.FromMilliseconds(1);
+    // Success depends on the poll count, not how quickly a loaded machine schedules the next poll (#696).
+    private static readonly TimeSpan SuccessTimeout = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan Tick = TimeSpan.FromMilliseconds(1);
 
     [Fact]
     public void ColdStartIsReadyOnceTheNewInstanceOwnsTheBusName()
     {
         var polls = 0;
-        Assert.True(Launcher.WaitForInstance(() => false, () => ++polls >= 3, ownedBefore: false, Short, Tick));
+        Assert.True(Launcher.WaitForInstance(() => false, () => ++polls >= 3, ownedBefore: false, SuccessTimeout, Tick));
         Assert.Equal(3, polls);
     }
 
@@ -742,7 +756,7 @@ kill $PID 2>/dev/null || true
     {
         var polls = 0;
         // The name is owned all along (the running instance), so only the remote process exiting counts.
-        Assert.True(Launcher.WaitForInstance(() => ++polls >= 4, () => true, ownedBefore: true, Short, Tick));
+        Assert.True(Launcher.WaitForInstance(() => ++polls >= 4, () => true, ownedBefore: true, SuccessTimeout, Tick));
         Assert.Equal(4, polls);
     }
 

@@ -237,6 +237,7 @@ public sealed partial class MainViewModel
         _disposed = true;
         // AI monitoring (#666): a run under way stops its agent.
         _monitorCancel?.Cancel();
+        StopSpeech();
         _poll?.Stop();
         _typingTimer?.Stop();
         foreach (var watcher in _logWatchers.Values) watcher.Dispose();

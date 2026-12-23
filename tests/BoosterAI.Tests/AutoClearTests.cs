@@ -408,17 +408,29 @@ public class AutoClearPtyTests
 
     /// <summary>
     /// A hangup of the tab's terminal (the window or tab is closed, #70) ends script and the CLI under it, with and
-    /// without bs_pty, and nothing of the tab is left: killing the outer script closes the pty master, like a terminal that exits.
+    /// without input requests, and nothing of the tab is left: killing the outer script closes the pty master, like a terminal that exits.
     /// </summary>
     [LinuxTheory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public void HangingUpTheTabLeavesNoProcesses(bool autoClear)
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    [InlineData(false, true)]
+    public void HangingUpTheTabLeavesNoProcesses(bool autoClear, bool beforeRaw)
     {
         if (!OperatingSystem.IsLinux() || !File.Exists("/usr/bin/script") || !OnPath("python3")) return;
         var root = Directory.CreateTempSubdirectory("booster-hangup").FullName;
         var session = new TabSession(root, DateTime.UtcNow);
         var track = session.NewTrack(autoClear: autoClear)!;
+        var logPath = Path.Combine(session.Directory, track.Id + ".log");
+        if (beforeRaw)
+        {
+            // Hold the real relay after forking the CLI until its outer terminal hangs up (#695). Nothing
+            // writes to the terminal input in this fixture, so select wakes on EOF. Keep a bound on failure.
+            const string raw = "    tty.setraw(0)";
+            var lib = File.ReadAllText(track.Lib);
+            Assert.Contains(raw, lib);
+            File.WriteAllText(track.Lib, lib.Replace(raw, "    ev(\"before-raw\")\n    select.select([0], [], [], 30)\n" + raw));
+        }
         // With requests: claude with auto-clear; without: a focus-only agent.
         var llm = autoClear ? "claude" : "codex";
         var tab = new TabConfig { Llm = llm, Directory = session.Directory };
@@ -432,19 +444,19 @@ public class AutoClearPtyTests
         try
         {
             Assert.True(SpinWait.SpinUntil(() => session.ReadLog(track.Id) is { CliStarted: true, Pid: not null } log && log.InputReady == autoClear
+                && (!beforeRaw || File.ReadAllText(logPath).Contains(" before-raw\n"))
                 && Sleeping(session.Directory) && Running(session.Directory, "script"), 30000));
             process.Kill();
             Assert.True(process.WaitForExit(10000));
             Assert.True(SpinWait.SpinUntil(() => InDirectory(session.Directory).Length == 0, 15000),
                 string.Join("\n", InDirectory(session.Directory).Select(pid => { try { return pid + " " + File.ReadAllText($"/proc/{pid}/cmdline").Replace('\0', ' '); } catch (IOException) { return pid + " gone"; } })));
-            Assert.Contains(" exit\n", File.ReadAllText(Path.Combine(session.Directory, track.Id + ".log")));
+            Assert.Contains(" exit\n", File.ReadAllText(logPath));
         }
         finally
         {
             if (!process.HasExited) process.Kill(entireProcessTree: true);
             process.WaitForExit(5000);
-            foreach (var pid in InDirectory(session.Directory))
-                try { System.Diagnostics.Process.GetProcessById(pid).Kill(entireProcessTree: true); } catch (ArgumentException) { }
+            // Recheck each process identity before killing the tree and wait for it to exit.
             TestShell.StopLeftovers(root);
             Directory.Delete(root, true);
         }

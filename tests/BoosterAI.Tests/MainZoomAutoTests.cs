@@ -330,7 +330,10 @@ public sealed class MainZoomAutoWindowTests : IDisposable
                 var headless = (vm.ScreenZoomFactor, Scale(window));
                 vm.ScreenZoomFactor = 0.67;
                 Settle(window);
-                var level = window.GetVisualDescendants().OfType<StackPanel>().Single(p => p.Name == "ZoomControl").Children.OfType<Button>().ToArray()[1];
+                var settings = new SettingsWindow(vm) { SelectedTabIndex = 3 };
+                settings.Show(window);
+                Settle(settings);
+                var level = settings.FindControl<StackPanel>("ZoomControl")!.Children.OfType<Button>().ToArray()[1];
                 var scaled = Scale(window);
                 var text = (level.Content as TextBlock)?.Text;
                 var tip = ToolTip.GetTip(level) as string;

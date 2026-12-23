@@ -51,7 +51,7 @@ public sealed class AnimationPaceTests : IDisposable
     public void TheDotsAndTheBoostHaveNoStyleAnimation()
     {
         var styles = File.ReadAllText(System.IO.Path.Combine(Src(), "Styles.axaml"));
-        foreach (var selector in new[] { "Path.status-spin.spin", "local|BoostSparks.boost-sparks.spark", "local|BoostBolt.boost-bolt.spark", "Image.boost-icon.pulse" })
+        foreach (var selector in new[] { "Path.status-spin.spin", "Image.boost-icon.pulse" })
             Assert.DoesNotContain($"Selector=\"{selector}", styles);
     }
 
@@ -261,10 +261,9 @@ public sealed class AnimationPaceTests : IDisposable
     [Fact]
     public void TheBoostRoundRunsOnThePace()
     {
-        Assert.Equal(0, BoostSparks.PhaseAt(0), 6);
-        Assert.Equal(0.5, BoostSparks.PhaseAt(BoostSparks.Round / 2), 6);
         Assert.Equal(0, BoostIcon.PulseAt(0), 6);
-        Assert.Equal(1, BoostIcon.PulseAt(BoostSparks.Round / 2), 6);
+        Assert.Equal(1, BoostIcon.PulseAt(0.75), 6);
+        Assert.Equal(0, BoostIcon.PulseAt(1.5), 6);
         Assert.Equal(0.86, BoostIcon.ScaleAt(0), 6);
         Assert.Equal(1.1, BoostIcon.ScaleAt(1), 6);
     }

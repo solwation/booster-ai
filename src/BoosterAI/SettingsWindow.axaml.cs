@@ -12,10 +12,19 @@ public partial class SettingsWindow : ZoomableWindow
 {
     private readonly MainViewModel _vm;
 
+    private void OnZoomIn(object? sender, RoutedEventArgs e) => _vm.ZoomIn();
+
+    private void OnZoomOut(object? sender, RoutedEventArgs e) => _vm.ZoomOut();
+
+    private void OnZoomReset(object? sender, RoutedEventArgs e) => _vm.ResetZoom();
+
     // Required by the XAML previewer.
     public SettingsWindow() : this(new MainViewModel(new AppConfig())) { }
 
-    public SettingsWindow(MainViewModel vm)
+    public SettingsWindow(MainViewModel vm) : this(vm, OperatingSystem.IsWindows() || Screenshot.Active &&
+        Environment.GetCommandLineArgs().Contains("issueflow", StringComparer.OrdinalIgnoreCase) ? IssueflowCredentials.Current : null) { }
+
+    internal SettingsWindow(MainViewModel vm, IssueflowCredentials? issueflow)
     {
         _vm = vm;
         DataContext = vm;
@@ -32,7 +41,7 @@ public partial class SettingsWindow : ZoomableWindow
             if (!ReferenceEquals(TabsControl.SelectedItem, AgentsTab)) return;
             _vm.SetupAgentsOpened();
             // A login in the tab BoosterAI opened shows when the user comes back (#192).
-            if (_vm.Setup.SelectedAgent is { IsAccounts: true, Accounts: { } accounts }) _ = accounts.RefreshStatusAsync();
+            if (_vm.Setup.SelectedAgent is { IsAccounts: true, Accounts: { } accounts }) _ = accounts.RefreshStatusAsync(onActivation: true);
         };
         // #665: a narrow window tightens the seven tab headers so they stay on one row (the minimum 640 included, #157).
         TabsControl.PropertyChanged += (_, e) =>
@@ -41,8 +50,10 @@ public partial class SettingsWindow : ZoomableWindow
         };
         OptimizationSections.SelectionChanged += (_, _) => ShowOptimizationPage();
         ShowOptimizationPage();
+        ConfigureGeneral(issueflow);
         ConfigureHardwareAdvice();
         ConfigureVoiceSettings();
+        ConfigureSystemVoices();
         // A short sample after the volume is set: on pointer release or when a key changes it (#564).
         SoundVolumeSlider.PointerCaptureLost += (_, _) => _vm.PlayVolumeSample();
         SoundVolumeSlider.KeyUp += (_, e) =>
@@ -233,6 +244,8 @@ public partial class SettingsWindow : ZoomableWindow
     {
         if ((sender as Control)?.DataContext is TabViewModel tab) _vm.OpenFolder(tab);
     }
+
+    private void OnPreviewSpeech(object? sender, RoutedEventArgs e) => _vm.PreviewSpeech();
 
     private void OnDone(object? sender, RoutedEventArgs e) => Close();
 

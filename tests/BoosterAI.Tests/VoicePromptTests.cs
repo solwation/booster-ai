@@ -1,8 +1,15 @@
 using BoosterAI;
 using Xunit;
 
-public sealed class VoicePromptTests
+public sealed class VoicePromptTests : IDisposable
 {
+    // #702: the context is built on the thread pool and awaited at most ContextWait; under load the 2 s production default
+    // let success-path tests give up before the build ran. Raise it for every test here (only this class uses the setting,
+    // and tests within a class run sequentially); the slow-context test lowers it itself.
+    private readonly TimeSpan _contextWait = VoicePromptViewModel.ContextWait;
+    public VoicePromptTests() => VoicePromptViewModel.ContextWait = TimeSpan.FromSeconds(30);
+    public void Dispose() => VoicePromptViewModel.ContextWait = _contextWait;
+
     private sealed class Capture : IVoiceCapture
     {
         internal int Started, Stopped, Disposed;
@@ -153,6 +160,70 @@ public sealed class VoicePromptTests
         model.Text = "more edits"; model.Tick(); Assert.False(model.HasCountdown);
     }
     [Fact]
+    public async Task ReadyTicksOnlyNotifyWhenRecipientValidityChanges()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var valid = true;
+        await using var model = new VoicePromptViewModel(null, null, Options(), [Recipient(() => valid)], clock: () => now);
+        Assert.Equal(VoicePromptState.Ready, model.State);
+        Assert.False(model.HasRecipientWarning);
+        var changes = new List<string?>();
+        model.PropertyChanged += (_, e) => changes.Add(e.PropertyName);
+        for (var i = 0; i < 10; i++)
+        {
+            now = now.AddMilliseconds(100);
+            model.Tick();
+            Assert.False(model.HasRecipientWarning);
+            Assert.Empty(changes);
+        }
+        Assert.Equal(3, model.ValidityReads); // Initial binding plus two 500 ms refreshes.
+        valid = false;
+        now = now.AddMilliseconds(500);
+        model.Tick();
+        Assert.True(model.HasRecipientWarning);
+        Assert.Equal(4, model.ValidityReads);
+        Assert.Equal(["RecipientWarning", "HasRecipientWarning", "CanSend", "KeyHints"], changes);
+    }
+
+    [Fact]
+    public async Task CountdownTicksUpdateTheFillAndOnlyChangeTheLabelOnWholeSeconds()
+    {
+        var now = DateTimeOffset.UtcNow;
+        await using var model = new VoicePromptViewModel(new Runtime(), null, Options(auto: true), [Recipient()], clock: () => now);
+        await model.StartAsync(); await model.StopAsync();
+        var changes = new List<string?>();
+        model.PropertyChanged += (_, e) => changes.Add(e.PropertyName);
+        now = now.AddMilliseconds(100);
+        model.Tick();
+        Assert.Equal(["CountdownProgress"], changes);
+        changes.Clear();
+        now = now.AddMilliseconds(900);
+        model.Tick();
+        Assert.Equal(["SendText", "SendAccessibleText", "CountdownProgress"], changes);
+        changes.Clear();
+        now = now.AddMilliseconds(700);
+        model.Tick();
+        Assert.Equal(["ShowsDoneMark", "ShowsMicrophone", "CountdownProgress"], changes);
+    }
+
+    [Fact]
+    public async Task SendChecksTheRecipientEvenBetweenValidityRefreshes()
+    {
+        var valid = true;
+        var sent = 0;
+        var now = DateTimeOffset.UtcNow;
+        await using var model = new VoicePromptViewModel(new Runtime(), null, Options(),
+            [Recipient(() => valid, (_, _) => { sent++; return Task.FromResult(true); })], clock: () => now);
+        await model.StartAsync(); await model.StopAsync();
+        Assert.True(model.CanSend);
+        valid = false;
+        now = now.AddMilliseconds(100);
+        model.Tick();
+        Assert.False(await model.SendAsync());
+        Assert.Equal(0, sent);
+    }
+
+    [Fact]
     public async Task InvalidRecipientStopsCountdownAndCannotReceiveOldMessage()
     {
         var valid = true; var sent = 0; var now = DateTimeOffset.UtcNow;
@@ -293,13 +364,25 @@ public sealed class VoicePromptTests
     [Fact]
     public async Task ChangingRecipientRebuildsTheContextForTheNewTab()
     {
-        var refiner = new Refiner(); var calls = new List<string>();
-        VoiceRecipient Make(string name) => ContextRecipient(name, _ => { lock (calls) calls.Add(name); return Task.FromResult<string?>("Tab: " + name); });
+        // #711: builds run on the thread pool, so the test waits for each one's signal and reads the list under its lock.
+        // A build cancelled before it starts never runs, so the first must have run before the recipient changes.
+        var refiner = new Refiner(); var calls = new List<string>(); var now = DateTimeOffset.UnixEpoch;
+        var signals = new Dictionary<string, TaskCompletionSource>
+        {
+            ["First"] = new(TaskCreationOptions.RunContinuationsAsynchronously), ["Second"] = new(TaskCreationOptions.RunContinuationsAsynchronously),
+        };
+        VoiceRecipient Make(string name) => ContextRecipient(name, _ => { lock (calls) calls.Add(name); signals[name].TrySetResult(); return Task.FromResult<string?>("Tab: " + name); });
+        string[] Calls() { lock (calls) return calls.ToArray(); }
         var first = Make("First"); var second = Make("Second");
-        await using var model = new VoicePromptViewModel(new Runtime(), refiner, Options(rewrite: true) with { SendContext = true }, [first, second]);
-        await model.StartAsync(); model.Recipient = second;
+        await using var model = new VoicePromptViewModel(new Runtime(), refiner, Options(rewrite: true) with { SendContext = true }, [first, second], clock: () => now);
+        await model.StartAsync(); await signals["First"].Task.WaitAsync(TimeSpan.FromSeconds(30));
+        model.Recipient = second; await signals["Second"].Task.WaitAsync(TimeSpan.FromSeconds(30));
+        // The recipient check twice a second (#691) and a refreshed list keep the selection and never rebuild its context.
+        for (var i = 0; i < 4; i++) { now += TimeSpan.FromSeconds(1); model.Tick(); _ = model.RecipientWarning; }
+        model.UpdateRecipients([first, second]); Assert.Same(second, model.Recipient);
         var stopping = model.StopAsync(); refiner.Result.SetResult("corrected"); await stopping;
-        Assert.Equal(new[] { "First", "Second" }, calls); Assert.Equal("Tab: Second", refiner.Request!.Context);
+        for (var i = 0; i < 4; i++) { now += TimeSpan.FromSeconds(1); model.Tick(); _ = model.RecipientWarning; }
+        Assert.Equal(new[] { "First", "Second" }, Calls()); Assert.Equal("Tab: Second", refiner.Request!.Context);
     }
     [Fact]
     public async Task NoContextForAnInvalidRecipientOrWhenTheSettingIsOff()

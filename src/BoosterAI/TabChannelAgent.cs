@@ -54,7 +54,7 @@ public static class TabChannelAgent
 
     // Share question and receipt guidance with AGY, where the tools are eager (#323, #598, #599).
     private const string ChannelRules =
-        "Before each step call boosterai_status with state working and a short update in the language of the user. Call done with a short summary when nothing remains, blocked with reason when stuck, idle only to wait for the user. "
+        "Before each step call boosterai_status working briefly in user language. Orchestra conductors always include active_issues or use boosterai-tab status --active-issues N working TEXT. Use done with summary, blocked with reason, idle only awaiting user. "
         + "Use boosterai_ask for every user-only question despite issue-only or no-chat rules. Supports format=markdown. "
         + "Immediately acknowledge each answer briefly in the CLI.";
 
@@ -67,7 +67,7 @@ public static class TabChannelAgent
         "# BoosterAI tab status channel\n\n"
         + ChannelRules + "\n\n"
         + "The boosterai tools can arrive a few seconds after the start. Until they are in your tool list, run the same thing as a "
-        + "shell command instead: " + CommandName + " status working 'short line' (or done, blocked) and " + CommandName + " ask --format markdown 'question'.\n";
+        + "shell command instead: " + CommandName + " status working 'short line' (or done, blocked), adding --active-issues N before the state for Orchestra, and " + CommandName + " ask --format markdown 'question'.\n";
 
     /// <summary>
     /// How old the agent's latest channel event may get while its tab works before the agent is reminded to report (#288),
@@ -298,12 +298,17 @@ def clean(text, limit, lines=False):
     return text[:limit].encode("utf-16-le")[:2 * limit].decode("utf-16-le", errors="ignore").rstrip()
 
 
-def status(state, text=""):
+def status(state, text="", active_issues=None):
     state = str(state or "").strip().lower()
     if state not in STATES:
         raise ChannelError("state must be one of: " + ", ".join(STATES))
     text = clean(text, MAX_TEXT)
-    append({"kind": "status", "state": state, "text": text})
+    event = {"kind": "status", "state": state, "text": text}
+    if active_issues is not None:
+        if type(active_issues) is not int or not 0 <= active_issues <= 2147483647:
+            raise ChannelError("active_issues must be a non-negative 32-bit integer")
+        event["active_issues"] = 0 if state == "done" else active_issues
+    append(event)
     return "BoosterAI shows the status " + state + (": " + text if text else "")
 
 
@@ -427,6 +432,8 @@ TOOLS = [
             "type": "object",
             "properties": {
                 "state": {"type": "string", "enum": list(STATES)},
+                "active_issues": {"type": "integer", "minimum": 0, "maximum": 2147483647,
+                                  "description": "Orchestra conductors: report unique issues actively worked on by this session on every status, including delegated work. Exclude backlog and completed issues. Use 0 when none. Other tabs omit."},
                 "text": {"type": "string", "description": "One short line for the user: what you are doing now, what is done or why you are blocked."},
             },
             "required": ["state"],
@@ -488,7 +495,7 @@ class Server:
             if not isinstance(args, dict):
                 raise ChannelError("arguments must be an object")
             if name == "boosterai_status":
-                ok, text = True, status(args.get("state"), args.get("text") or "")
+                ok, text = True, status(args.get("state"), args.get("text") or "", args.get("active_issues"))
             elif name == "boosterai_ask":
                 options = args.get("options")
                 if options is not None and not isinstance(options, list):
@@ -583,6 +590,7 @@ def main(argv):
     parser = argparse.ArgumentParser(prog="boosterai-tab", description="Report status to BoosterAI or ask the user a question in BoosterAI.")
     sub = parser.add_subparsers(dest="command")
     s = sub.add_parser("status", help="report idle, working, blocked or done")
+    s.add_argument("--active-issues", type=int, help="unique issues actively worked on by this Orchestra session")
     s.add_argument("state", choices=STATES)
     s.add_argument("text", nargs="*")
     a = sub.add_parser("ask", help="ask the user and print the answer (exit 2 when none came)")
@@ -597,7 +605,7 @@ def main(argv):
     args = parser.parse_args(argv)
     try:
         if args.command == "status":
-            print(status(args.state, " ".join(args.text)))
+            print(status(args.state, " ".join(args.text), args.active_issues))
             return 0
         if args.command == "ask":
             ok, text = ask(" ".join(args.question), args.option, args.free, args.timeout, question_format=args.format)

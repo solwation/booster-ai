@@ -206,6 +206,38 @@ public class ChartHoverTests
     }
 
     [Fact]
+    public void CompactQuotaChartReservesSpaceForTheLegendAndKeepsHiddenSeriesReachable() => UiSession.Run(() =>
+    {
+        var start = DateTimeOffset.UtcNow.AddDays(-1);
+        var data = new UsageChartData(start, start.AddDays(1),
+            [new(UsageKind.Session, "5 h · " + new string('A', 100), [new(start, 10)]),
+             new(UsageKind.Week, "7 d · Work", [new(start, 50)])], [], null);
+        var panel = new QuotaHistoryChart { Data = data, ChartHeight = 130, ShowChoices = false };
+        var window = new Window { Width = 340, Height = 400, Content = panel };
+        window.Show();
+        try
+        {
+            Dispatcher.UIThread.RunJobs();
+            var series = panel.FindControl<ItemsControl>("SeriesChoices")!;
+            var chart = panel.FindControl<UsageChart>("FilteredChart")!;
+            Assert.False(series.IsVisible);
+            Assert.True(chart.ShowSeriesLegend);
+            Assert.True(chart.Bounds.Height > 130);
+            panel.ShowChoices = true;
+            Dispatcher.UIThread.RunJobs();
+            var choice = series.GetVisualDescendants().OfType<CheckBox>().First();
+            choice.IsChecked = false;
+            panel.ShowChoices = false;
+            Assert.True(series.IsVisible);
+            Assert.Equal(UsageKind.Week, Assert.Single(chart.Data!.Lines).Kind);
+            choice.IsChecked = true;
+            Assert.False(series.IsVisible);
+            Assert.Equal(2, chart.Data.Lines.Count);
+        }
+        finally { window.Close(); }
+    });
+
+    [Fact]
     public void Quota_filters_apply_to_the_readout_and_survive_a_period_change() => UiSession.Run(() =>
     {
         var start = DateTimeOffset.UtcNow.AddDays(-1);

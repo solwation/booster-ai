@@ -11,6 +11,14 @@
          print, plus U+23BF, U+23FA and U+23F5, which no common monospace font has; the system fonts come last. -->
     <FontFamily x:Key="MonoFont">avares://BoosterAI/Assets/Fonts#IBM Plex Mono, avares://BoosterAI/Assets/Fonts#BoosterAI Symbols, Cascadia Mono, Consolas, DejaVu Sans Mono</FontFamily>
     <BoxShadows x:Key="PopupShadow">0 8 24 0 #2E000000</BoxShadows>
+    <BoxShadows x:Key="SummaryShadow">0 4 14 0 #38000000</BoxShadows>
+
+    <!-- Original 40-unit favicon tile from Issueflow, independent of the app theme. -->
+    <DrawingBrush x:Key="IssueflowTile" Stretch="Fill">
+      <DrawingBrush.Drawing>
+        <GeometryDrawing Brush="#147D69" Geometry="M11 0 H29 A11 11 0 0 1 40 11 V29 A11 11 0 0 1 29 40 H11 A11 11 0 0 1 0 29 V11 A11 11 0 0 1 11 0 Z" />
+      </DrawingBrush.Drawing>
+    </DrawingBrush>
 
     <!-- Accent from the icon's bolt gradient (#1E66F5 → #8839EF), midpoint. -->
     <Color x:Key="SystemAccentColor">#5B5FF2</Color>
@@ -74,8 +82,6 @@
         <SolidColorBrush x:Key="InfoDotBrush" Color="#3B7DD8" />
         <!-- Working arc by resource (#322), Okabe-Ito colours that stay apart for the common colour blindness types and from the green working dot: CPU blue, memory orange, GPU reddish purple (#335). -->
         <SolidColorBrush x:Key="ResourceCpuBrush" Color="#56B4E9" />
-        <SolidColorBrush x:Key="BoostSparkBrush" Color="#FFC857" />
-        <SolidColorBrush x:Key="BoostBoltBrush" Color="#B79BFF" />
         <SolidColorBrush x:Key="ResourceMemoryBrush" Color="#E69F00" />
         <SolidColorBrush x:Key="ResourceGpuBrush" Color="#CC79A7" />
         <SolidColorBrush x:Key="NeutralStatusBrush" Color="#8A8FA0" />
@@ -92,6 +98,11 @@
         <SolidColorBrush x:Key="ApprovalFillHoverBrush" Color="#86198F" />
         <SolidColorBrush x:Key="ApprovalFillPressedBrush" Color="#701A75" />
         <SolidColorBrush x:Key="ApprovalDotBrush" Color="#D946EF" />
+        <!-- AI monitoring's identity (#679): the notice, its button and a flagged tab's badge. A violet between the logo's blue and purple,
+             apart from the accent (questions), the approval fuchsia and the warning/danger colours; the accent passes AA on its tinted surface. -->
+        <SolidColorBrush x:Key="AssistantBrush" Color="#B9A2FF" />
+        <SolidColorBrush x:Key="AssistantSurfaceBrush" Color="#251F3A" />
+        <SolidColorBrush x:Key="AssistantEdgeBrush" Color="#8B6CF0" />
         <!-- Inactive buttons of every variant: no fill, FieldBorderBrush at 50 % opacity, FaintBrush text. -->
         <SolidColorBrush x:Key="DisabledBorderBrush" Color="#8070758A" />
 
@@ -164,8 +175,6 @@
         <SolidColorBrush x:Key="UsageTodayWarnBrush" Color="#D9541E" />
         <SolidColorBrush x:Key="InfoDotBrush" Color="#3B7DD8" />
         <SolidColorBrush x:Key="ResourceCpuBrush" Color="#0072B2" />
-        <SolidColorBrush x:Key="BoostSparkBrush" Color="#C77700" />
-        <SolidColorBrush x:Key="BoostBoltBrush" Color="#6A2BE0" />
         <SolidColorBrush x:Key="ResourceMemoryBrush" Color="#D55E00" />
         <!-- Okabe-Ito reddish purple, a little darker so it keeps 3:1 against the light surfaces. -->
         <SolidColorBrush x:Key="ResourceGpuBrush" Color="#C0619A" />
@@ -183,6 +192,11 @@
         <SolidColorBrush x:Key="ApprovalFillHoverBrush" Color="#86198F" />
         <SolidColorBrush x:Key="ApprovalFillPressedBrush" Color="#701A75" />
         <SolidColorBrush x:Key="ApprovalDotBrush" Color="#C026D3" />
+        <!-- AI monitoring's identity (#679): the notice, its button and a flagged tab's badge. A violet between the logo's blue and purple,
+             apart from the accent (questions), the approval fuchsia and the warning/danger colours; the accent passes AA on its tinted surface. -->
+        <SolidColorBrush x:Key="AssistantBrush" Color="#6D35D8" />
+        <SolidColorBrush x:Key="AssistantSurfaceBrush" Color="#F4EFFE" />
+        <SolidColorBrush x:Key="AssistantEdgeBrush" Color="#8B5CF6" />
         <!-- Inactive buttons of every variant: no fill, FieldBorderBrush at 50 % opacity, FaintBrush text. -->
         <SolidColorBrush x:Key="DisabledBorderBrush" Color="#8080859A" />
 
@@ -234,6 +248,9 @@
     <StreamGeometry x:Key="CalendarIcon">M3.5,3 L12.5,3 C13.05,3 13.5,3.45 13.5,4 L13.5,12.5 C13.5,13.05 13.05,13.5 12.5,13.5 L3.5,13.5 C2.95,13.5 2.5,13.05 2.5,12.5 L2.5,4 C2.5,3.45 2.95,3 3.5,3 Z M2.5,6.5 L13.5,6.5 M5.5,1.5 L5.5,4 M10.5,1.5 L10.5,4</StreamGeometry>
     <StreamGeometry x:Key="CloseIcon">M4,4 L12,12 M12,4 L4,12</StreamGeometry>
     <StreamGeometry x:Key="MicrophoneIcon">M5,4 A3,3 0 0 1 11,4 V8 A3,3 0 0 1 5,8 Z M3,7 V8 A5,5 0 0 0 13,8 V7 M8,13 V15 M5,15 H11</StreamGeometry>
+    <!-- #732: read-aloud in the AI summary, 16 px box, 1.5 px stroke: a speaker with sound waves (on) or with a cross (muted). -->
+    <StreamGeometry x:Key="SpeakerIcon">M2.5,6 L5,6 L8.5,3 L8.5,13 L5,10 L2.5,10 Z M11,5.8 A3,3 0 0 1 11,10.2 M12.8,3.8 A5.8,5.8 0 0 1 12.8,12.2</StreamGeometry>
+    <StreamGeometry x:Key="SpeakerOffIcon">M2.5,6 L5,6 L8.5,3 L8.5,13 L5,10 L2.5,10 Z M10.75,6.25 L14.25,9.75 M14.25,6.25 L10.75,9.75</StreamGeometry>
     <StreamGeometry x:Key="PlusIcon">M8,3 L8,13 M3,8 L13,8</StreamGeometry>
     <StreamGeometry x:Key="MinusIcon">M3,8 L13,8</StreamGeometry>
     <!-- Lucide "settings" (ISC licence), scaled from its 24 px box to 16 px: a gear with teeth, not a sun. -->

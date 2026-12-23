@@ -104,12 +104,12 @@ public class CodexConfigTests
     }
 
     [Fact]
-    public void ApplyingYoloThenStandardRoundTripsConfigAndBackup()
+    public async Task ApplyingYoloThenStandardRoundTripsConfigAndBackup()
     {
         using var home = new TempHome();
         File.WriteAllText(home.Config, Original);
         var vm = home.ViewModel();
-        Assert.True(vm.ApplyAgentMode(new AgentInfo(Codex) { SelectedMode = Choice(AgentMode.Yolo) }, yoloConfirmed: true));
+        Assert.True(await vm.ApplyAgentModeAsync(new AgentInfo(Codex) { SelectedMode = Choice(AgentMode.Yolo) }, yoloConfirmed: true));
         Assert.Contains("--dangerously-bypass-approvals-and-sandbox", File.ReadAllText(home.Bashrc));
         var yolo = File.ReadAllText(home.Config);
         // What `bash -c 'codex exec …'` (no alias) reads: no sandbox, no approval prompts.
@@ -123,12 +123,12 @@ public class CodexConfigTests
         yoloAgent.SetCodexConfig(new CodexConfigState("workspace-write", "on-request", true));
         Assert.True(yoloAgent.CanApply);
         File.WriteAllText(home.Config, Original.Replace("on-request", "untrusted"));
-        Assert.True(vm.ApplyAgentMode(yoloAgent, yoloConfirmed: true));
+        Assert.True(await vm.ApplyAgentModeAsync(yoloAgent, yoloConfirmed: true));
         Assert.Equal(Original, File.ReadAllText(home.Backup));
         Assert.True(CodexConfig.IsYolo(File.ReadAllText(home.Config)));
 
         var standard = new AgentInfo(Managed(AgentMode.Yolo)) { SelectedMode = Choice(AgentMode.Standard) };
-        Assert.True(vm.ApplyAgentMode(standard, yoloConfirmed: false));
+        Assert.True(await vm.ApplyAgentModeAsync(standard, yoloConfirmed: false));
         Assert.Equal(Original, File.ReadAllText(home.Config));
         Assert.False(File.Exists(home.Backup));
         Assert.DoesNotContain("alias codex", File.ReadAllText(home.Bashrc));
@@ -136,44 +136,44 @@ public class CodexConfigTests
     }
 
     [Fact]
-    public void YoloWithoutConfigCreatesItAndAutoRemovesItAgain()
+    public async Task YoloWithoutConfigCreatesItAndAutoRemovesItAgain()
     {
         using var home = new TempHome();
         var vm = home.ViewModel();
-        Assert.True(vm.ApplyAgentMode(new AgentInfo(Codex) { SelectedMode = Choice(AgentMode.Yolo) }, yoloConfirmed: true));
+        Assert.True(await vm.ApplyAgentModeAsync(new AgentInfo(Codex) { SelectedMode = Choice(AgentMode.Yolo) }, yoloConfirmed: true));
         Assert.True(CodexConfig.IsYolo(File.ReadAllText(home.Config)));
         Assert.Equal("", File.ReadAllText(home.Backup));
         var auto = new AgentInfo(Managed(AgentMode.Yolo)) { SelectedMode = Choice(AgentMode.AutoApprove) };
-        Assert.True(vm.ApplyAgentMode(auto, yoloConfirmed: false));
+        Assert.True(await vm.ApplyAgentModeAsync(auto, yoloConfirmed: false));
         Assert.False(File.Exists(home.Config));
         Assert.False(File.Exists(home.Backup));
     }
 
     [Fact]
-    public void StandardWithoutBackupLeavesTheUsersConfigAlone()
+    public async Task StandardWithoutBackupLeavesTheUsersConfigAlone()
     {
         using var home = new TempHome();
         const string own = "sandbox_mode = \"danger-full-access\"\napproval_policy = \"never\"\n";
         File.WriteAllText(home.Config, own);
         var auto = new AgentInfo(Codex) { SelectedMode = Choice(AgentMode.AutoApprove) };
-        Assert.True(home.ViewModel().ApplyAgentMode(auto, yoloConfirmed: false));
+        Assert.True(await home.ViewModel().ApplyAgentModeAsync(auto, yoloConfirmed: false));
         Assert.Equal(own, File.ReadAllText(home.Config));
         // Other agents never touch Codex's file.
         var claude = new CliStatus("claude", "file", "/sample/claude") { Help = "--permission-mode acceptEdits --dangerously-skip-permissions" };
         var claudeYolo = new AgentInfo(claude) { SelectedMode = AgentModes.Choices(claude).Single(c => c.Mode == AgentMode.Yolo) };
         File.Delete(home.Config);
-        Assert.True(home.ViewModel().ApplyAgentMode(claudeYolo, yoloConfirmed: true));
+        Assert.True(await home.ViewModel().ApplyAgentModeAsync(claudeYolo, yoloConfirmed: true));
         Assert.False(Directory.Exists(home.CodexHome) && Directory.EnumerateFiles(home.CodexHome).Any());
     }
 
     [Fact]
-    public void ConfigWriteFailureIsReportedAsAnError()
+    public async Task ConfigWriteFailureIsReportedAsAnError()
     {
         using var home = new TempHome();
         // A directory where config.toml should be: reading it as a file fails.
         Directory.CreateDirectory(home.Config);
         var vm = home.ViewModel();
-        Assert.False(vm.ApplyAgentMode(new AgentInfo(Codex) { SelectedMode = Choice(AgentMode.Yolo) }, yoloConfirmed: true));
+        Assert.False(await vm.ApplyAgentModeAsync(new AgentInfo(Codex) { SelectedMode = Choice(AgentMode.Yolo) }, yoloConfirmed: true));
         Assert.True(vm.Error.IsVisible);
         Assert.Contains("config.toml", vm.Error.Text);
     }

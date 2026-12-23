@@ -193,6 +193,7 @@ public class TabChannelAgentTests
         Assert.Contains("boosterai_ask", TabChannelAgent.Instruction);
         foreach (var instruction in new[] { TabChannelAgent.Instruction, TabChannelAgent.AgyRulesMarkdown })
         {
+            Assert.Contains("active_issues", instruction);
             Assert.Contains("format=markdown", instruction);
             Assert.Contains("acknowledge each answer", instruction);
         }
@@ -345,9 +346,20 @@ public class TabChannelAgentTests
                 tools[0].GetProperty("inputSchema").GetProperty("properties").GetProperty("state").GetProperty("enum").EnumerateArray().Select(e => e.GetString()));
             Assert.Equal(["question"], tools[1].GetProperty("inputSchema").GetProperty("required").EnumerateArray().Select(e => e.GetString()));
 
+            var count = tools[0].GetProperty("inputSchema").GetProperty("properties").GetProperty("active_issues");
+            Assert.Equal("integer", count.GetProperty("type").GetString());
+            client.Request("tools/call", """{"name":"boosterai_status","arguments":{"state":"working","active_issues":3}}""");
+            Assert.Contains("working", ToolText(client.Read()));
+            foreach (var invalid in new[] { "true", "-1", "1.5", "2147483648", "\"3\"" })
+            {
+                client.Request("tools/call", $$$"""{"name":"boosterai_status","arguments":{"state":"working","active_issues":{{{invalid}}}}}""");
+                Assert.True(client.Read().GetProperty("result").GetProperty("isError").GetBoolean());
+                Assert.Equal(3, session.ReadChannel(track.Id).Status!.ActiveIssues);
+            }
             client.Request("tools/call", """{"name":"boosterai_status","arguments":{"state":"blocked","text":"Waiting for the API key"}}""");
             Assert.Contains("blocked", ToolText(client.Read()));
             var status = session.ReadChannel(track.Id).Status!;
+            Assert.Null(status.ActiveIssues);
             Assert.Equal(AgentState.Blocked, status.State);
             Assert.Equal("Waiting for the API key", status.Text);
 
@@ -550,6 +562,10 @@ public class TabChannelAgentTests
             var r = RunCommand(session, track, root, "status", "done", "All", "tests", "pass");
             Assert.Equal(0, r.Code);
             Assert.Equal((AgentState.Done, "All tests pass"), (session.ReadChannel(track.Id).Status!.State, session.ReadChannel(track.Id).Status!.Text));
+            Assert.Equal(0, RunCommand(session, track, root, "status", "--active-issues", "1", "working", "Building").Code);
+            Assert.Equal(1, session.ReadChannel(track.Id).Status!.ActiveIssues);
+            Assert.Equal(0, RunCommand(session, track, root, "status", "--active-issues", "2", "done").Code);
+            Assert.Equal(0, session.ReadChannel(track.Id).Status!.ActiveIssues);
             r = RunCommand(session, track, root, "ask", "--format", "markdown", "--option", "yes\nnow", "--option", new string('a', 199) + "\n🌳", "--timeout", "1", "Deploy now?");
             Assert.Equal(2, r.Code);
             Assert.StartsWith("No answer from the user within 1 s.", r.Err);

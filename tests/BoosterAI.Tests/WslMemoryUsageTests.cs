@@ -147,6 +147,23 @@ public class WslMemoryUsageTests
 [Collection(ConfigFileCollection.Name)]
 public class WslMemoryPresentationTests
 {
+    [Theory]
+    [InlineData("sv", 1, "1 prov")]
+    [InlineData("sv", 2, "2 prover")]
+    [InlineData("en", 1, "1 sample")]
+    [InlineData("en", 2, "2 samples")]
+    public void MemoryPeriodUsesTheSampleCountForPluralization(string language, int count, string expected)
+    {
+        try
+        {
+            Loc.Use(language);
+            var vm = new OptimizationViewModel(new AppConfig());
+            vm.SetMemorySnapshot(new(WslMemoryState.Available, 1024, 1024, 1024, 1024, TimeSpan.FromMinutes(3), count));
+            Assert.Contains($"3/30 min ({expected})", vm.MemoryPeriodText);
+        }
+        finally { Loc.Use("en"); }
+    }
+
     [Fact]
     public void ObservationsDoNotChangeSelectedCapAndOutsideValuesStayReadable()
     {

@@ -80,37 +80,37 @@ public sealed partial class TabViewModel
         var shown = (AgentStatusStale, AgentStatusAge);
         if (shown == _staleShown) return;
         _staleShown = shown;
-        foreach (var n in new[] { nameof(AgentStatusStale), nameof(AgentStatusAge), nameof(AgentStatusTip), nameof(AgentStatusName), nameof(ShowTerminalStatus) }) Raise(n);
+        foreach (var n in new[] { nameof(AgentStatusStale), nameof(AgentStatusAge), nameof(AgentStatusTip), nameof(AgentStatusName), nameof(ShowIssueBadge), nameof(ShowTerminalStatus), nameof(ShowTerminalStatusRow) }) Raise(n);
     }
 
     /// <summary>How long a seen status stays before the block hides (#271).</summary>
     internal static readonly TimeSpan StatusSeenHideAfter = TimeSpan.FromSeconds(60);
-    private (AgentState State, string Text)? _seenKey;
+    private (AgentState State, string Text, int? ActiveIssues)? _seenKey;
     private DateTimeOffset? _seenSince;
     private bool _statusExpired;
 
     /// <summary>
     /// Counts a status as seen from when the main window has focus; 60 s later it hides, unless it is blocked or the tab has an
-    /// open question. A new text or state shows it again and restarts; the same text re-read does not. Runs at every poll and on focus change.
+    /// open question. A new text, count or state shows it again and restarts; the same text re-read does not. Runs at every poll and on focus change.
     /// </summary>
     internal void UpdateStatusSeen()
     {
         var before = ShowAgentStatus;
-        var key = ShownAgentStatus is { } s ? (s.State, s.Text) : ((AgentState, string)?)null;
+        (AgentState, string, int?)? key = ShownAgentStatus is { } s ? (s.State, s.Text, s.ActiveIssues) : null;
         if (key != _seenKey) { _seenKey = key; _seenSince = null; _statusExpired = false; }
         var now = _owner.Clock();
         if (key is not null && _seenSince is null && _owner.MainWindowFocused) _seenSince = now;
         if (_seenSince is { } since && now - since >= StatusSeenHideAfter) _statusExpired = true;
-        if (before != ShowAgentStatus) { Raise(nameof(ShowAgentStatus)); Raise(nameof(ShowTerminalStatus)); }
+        if (before != ShowAgentStatus) { Raise(nameof(ShowAgentStatus)); Raise(nameof(ShowTerminalStatus)); Raise(nameof(ShowTerminalStatusRow)); }
     }
 
     /// <summary>The status block is shown: there is a status and it is not seen-and-expired; blocked status and open questions always show.</summary>
     public bool ShowAgentStatus => HasAgentStatus && (!_statusExpired || AgentBlocked || _questions.Count > 0);
 
     /// <summary>
-    /// The status line in the embedded terminal view (#386): as <see cref="ShowAgentStatus"/>, but a stale status (#288) is hidden
-    /// there instead of dimmed, since the view shows only what still describes the tab.
+    /// A fresh Orchestra count remains in the pane title after the status line expires (#745).
     /// </summary>
+    public bool ShowIssueBadge => ActiveIssues.HasValue && !AgentStatusStale;
     public bool ShowTerminalStatus => ShowAgentStatus && !AgentStatusStale;
 
     /// <summary>The tab's state, name or the setting changed: status visibility, staleness and texts follow.</summary>
@@ -147,17 +147,21 @@ public sealed partial class TabViewModel
     /// <summary>The agent's latest status while its CLI runs and the setting is on; null otherwise.</summary>
     private AgentStatus? ShownAgentStatus => _owner.TabStatusChannel && _state is TabState.Running && _channel.Status is { } s ? s : null;
     public bool HasAgentStatus => ShownAgentStatus is not null;
-    private string AgentStateLabel => ShownAgentStatus is { } s ? Loc.Get("agent.state." + s.State.ToString().ToLowerInvariant()) : "";
+    public int? ActiveIssues => ShownAgentStatus?.ActiveIssues;
+    public string IssueCountLabel => ActiveIssues is int n ? Loc.FormatCount("agent.status.issues", n) : "";
+    private string AgentStateLabel => ShownAgentStatus is { } s
+        ? Loc.Get("agent.state." + s.State.ToString().ToLowerInvariant()) : "";
+    private string StateWithCount => ActiveIssues.HasValue ? AgentStateLabel + " · " + IssueCountLabel : AgentStateLabel;
     private static string OneLine(string text) => string.Join(' ', text.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
-    /// <summary>"Klar: Finished the release notes" in one line; the row cuts it with "…" and the tooltip has it all.</summary>
-    public string AgentStatusText => ShownAgentStatus is { } s
-        ? s.Text.Trim().Length == 0 ? AgentStateLabel : Loc.Format("agent.status.line", AgentStateLabel, OneLine(s.Text))
-        : "";
+    private string StatusLine(string label) => ShownAgentStatus is { } s && !string.IsNullOrWhiteSpace(s.Text)
+        ? Loc.Format("agent.status.line", label, OneLine(s.Text)) : label;
+    public string AgentStatusText => StatusLine(StateWithCount);
+    public string TerminalStatusText => StatusLine(AgentStateLabel);
     /// <summary>A stale status's age beside the line (#288), "för 12 min sedan", never cut with it; "" while it is current.</summary>
     public string AgentStatusAge => ShownAgentStatus is { } s && AgentStatusStale
         ? HumanTime.Since(DateTimeOffset.FromUnixTimeMilliseconds(s.At), _owner.Clock()) : "";
     public string AgentStatusTip => ShownAgentStatus is { } s
-        ? Loc.Format("agent.status.tip", AgentStateLabel, DayTime(s.At))
+        ? Loc.Format("agent.status.tip", StateWithCount, DayTime(s.At))
             + (CurrentStaleness switch
             {
                 StatusStaleness.Old => "\n" + Loc.Format("agent.status.stale.old", TabChannelAgent.StatusReminderMinutes),
@@ -179,6 +183,7 @@ public sealed partial class TabViewModel
     {
         foreach (var n in new[] { nameof(HasAgentStatus), nameof(ShowAgentStatus), nameof(AgentStatusText), nameof(AgentStatusTip), nameof(AgentStatusName),
             nameof(AgentDone), nameof(AgentBlocked), nameof(AgentWorking), nameof(AgentIdle), nameof(AgentStatusStale), nameof(AgentStatusAge),
+            nameof(ActiveIssues), nameof(IssueCountLabel), nameof(ShowIssueBadge), nameof(TerminalStatusText),
             nameof(ShowTerminalStatus), nameof(ShowTerminalStatusRow) }) Raise(n);
     }
 

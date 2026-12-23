@@ -30,7 +30,7 @@
                    #482: a click, Enter or Space opens the same usage detail page with resource history as the main page's status does. -->
               <local:StatusPeekButton x:Name="StatusDotHost" Classes="status-peek pane-status-dot" x:DataType="local:TabViewModel" DataContext="{Binding Tab}"
                       Margin="-3,0,3,0" VerticalAlignment="Center" Cursor="Hand" Click="OnUsagePeek"
-                      IsVisible="{Binding HasStatus, FallbackValue=False}" AutomationProperties.Name="{Binding StatusActionName, FallbackValue=''}"
+                      IsVisible="{Binding ShowPerformanceIndicator, FallbackValue=False}" AutomationProperties.Name="{Binding StatusActionName, FallbackValue=''}"
                       AutomationProperties.HelpText="{local:T resource.history.status.help}"
                       ToolTip.ToolTipOpening="OnStatusTipOpening">
                 <ToolTip.Tip>
@@ -38,10 +38,29 @@
                 </ToolTip.Tip>
                 <local:StatusDotView x:Name="StatusDot" />
               </local:StatusPeekButton>
+              <!-- #741: use the same header space for the boost logo and the normal status dot. -->
+              <Button x:Name="StopBoostButton" Classes="icon" Click="OnStopBoost" Width="22" Height="24" Padding="0" Margin="-3,0,3,0"
+                      IsVisible="{Binding Tab.IsBoosted, FallbackValue=False}" ToolTip.Tip="{local:T boost.stop.tip}"
+                      AutomationProperties.Name="{Binding Tab.BoostStopName, FallbackValue=''}">
+                <local:BoostIcon Classes="boost-icon" Classes.pulse="{Binding Tab.BoostAnimates, FallbackValue=False}"
+                                 Source="avares://BoosterAI/Assets/boosterai-small.png" Width="18" Height="18" />
+              </Button>
               <Border x:Name="TitleColor" Width="4" Height="20" Margin="0,0,6,0" VerticalAlignment="Center"
                       CornerRadius="{StaticResource RadiusSmall}" Background="{Binding Tab.GroupColorBrush, FallbackValue=Transparent}" />
             </StackPanel>
-            <ComboBox x:Name="TabSwitch" Grid.Column="2" Classes="pane-tab-switch quiet" Margin="0,0,6,0"
+            <!-- #679: AI monitoring's badge for a flagged tab, after the name and apart from the agent's own status line below; the name
+                 trims before it goes. A click shows the AI summary with the flagged tabs. -->
+            <DockPanel Grid.Column="2" Margin="0,0,6,0">
+            <Button x:Name="MonitorBadge" DockPanel.Dock="Right" x:DataType="local:TabViewModel" DataContext="{Binding Tab}"
+                    Classes="question-badge monitor-badge" Click="OnMonitorBadge" Margin="6,0,0,0" Cursor="Hand"
+                    IsVisible="{Binding HasMonitorFlag, FallbackValue=False}"
+                    ToolTip.Tip="{Binding MonitorFlagPaneTip, FallbackValue=''}" AutomationProperties.Name="{Binding MonitorFlagName, FallbackValue=''}">
+              <StackPanel Orientation="Horizontal" Spacing="2">
+                <Path Data="{StaticResource SparkleIcon}" VerticalAlignment="Center" />
+                <TextBlock Text="{local:T monitor.flag.text}" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+            <ComboBox x:Name="TabSwitch" Classes="pane-tab-switch quiet"
                       PlaceholderText="{local:T terminal.pane.pick}" SelectionChanged="OnSwitch" DropDownOpened="OnTabSwitchOpened"
                       ToolTip.Tip="{local:T terminal.pane.switch.tip}" AutomationProperties.Name="{local:T terminal.switch}">
               <ComboBox.ItemContainerTheme>
@@ -51,14 +70,41 @@
               </ComboBox.ItemContainerTheme>
               <ComboBox.SelectionBoxItemTemplate>
                 <DataTemplate x:DataType="local:PaneTabChoice">
-                  <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                  <!-- Reserve the count before trimming the name. The dropdown list keeps its normal labels. -->
+                  <DockPanel HorizontalAlignment="Left">
+                    <Border x:Name="IssueBadge" DockPanel.Dock="Right" Margin="6,0,0,0" Padding="5,1"
+                            CornerRadius="{StaticResource RadiusMedium}" Background="{DynamicResource SurfaceStrongBrush}"
+                            VerticalAlignment="Center" IsVisible="{Binding Tab.ShowIssueBadge, FallbackValue=False}"
+                            AutomationProperties.Name="{Binding Tab.IssueCountLabel, FallbackValue=''}"
+                            ToolTip.Tip="{Binding Tab.IssueCountLabel, FallbackValue=''}">
+                      <StackPanel Orientation="Horizontal" Spacing="4">
+                        <Panel Width="11" Height="11" VerticalAlignment="Center">
+                          <Ellipse Stroke="{DynamicResource InfoBrush}" StrokeThickness="1.5" />
+                          <Ellipse Width="3" Height="3" Fill="{DynamicResource InfoBrush}" />
+                        </Panel>
+                        <TextBlock Classes="caption" Text="{Binding Tab.ActiveIssues}" VerticalAlignment="Center" />
+                      </StackPanel>
+                    </Border>
+                    <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                  </DockPanel>
                 </DataTemplate>
               </ComboBox.SelectionBoxItemTemplate>
               <ComboBox.ItemTemplate>
                 <DataTemplate x:DataType="local:PaneTabChoice">
                   <Panel>
                     <Border Height="1" Background="{DynamicResource BorderBrush}" Margin="0,2" IsVisible="{Binding IsDivider}" />
-                    <TextBlock Text="{Binding Name}" Classes="muted" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" IsVisible="{Binding IsSpecial}" />
+                    <Grid ColumnDefinitions="16,*" ColumnSpacing="7" IsVisible="{Binding IsSpecial}">
+                      <Path IsVisible="{Binding !IsIssueflow}" Classes="pane-choice" Classes.shell="{Binding IsShell}" Classes.empty="{Binding IsEmpty}" Classes.statistics="{Binding IsStatistics}"
+                            Width="16" Height="16" VerticalAlignment="Center" Stroke="{DynamicResource MutedBrush}"
+                            StrokeThickness="1.5" StrokeLineCap="Round" StrokeJoin="Round" IsHitTestVisible="False" />
+                      <!-- Issueflow favicon, solwation/github-dashboard/public/favicon.svg (MIT). -->
+                      <Viewbox Width="16" Height="16" IsVisible="{Binding IsIssueflow}" IsHitTestVisible="False">
+                        <Border Classes="issueflow-icon" Width="40" Height="40" Background="{StaticResource IssueflowTile}">
+                          <Path Fill="White" Data="M11 11h5v18h-5zm8 0h5v12h-5zm8 0h5v7h-5z" />
+                        </Border>
+                      </Viewbox>
+                      <TextBlock Grid.Column="1" Text="{Binding Name}" Classes="muted" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                    </Grid>
                     <Grid ColumnDefinitions="4,*" IsVisible="{Binding IsTab}" Opacity="{Binding ItemOpacity}">
                       <Border Grid.Column="0" Width="4" Height="16" Background="{Binding ColorBrush}" Opacity="{Binding StripeOpacity}"
                               CornerRadius="{StaticResource RadiusSmall}" VerticalAlignment="Center" />
@@ -69,6 +115,7 @@
                 </DataTemplate>
               </ComboBox.ItemTemplate>
             </ComboBox>
+            </DockPanel>
 
             <!-- Compact quiet agent / account / model dropdown button (#407: frame and chevron appear on hover, focus or while open). -->
             <Button x:Name="AgentButton" Click="OnAgentPicker" Grid.Column="3" Classes="agent-info pane-agent quiet" Margin="0,0,6,0"
@@ -199,7 +246,7 @@
                 <Ellipse Classes="agent-idle" IsVisible="{Binding AgentIdle}" />
               </Panel>
               <TextBlock Grid.Column="1" Classes="caption agent-status-text" Classes.blocked="{Binding AgentBlocked}"
-                         Text="{Binding AgentStatusText}" MaxLines="1" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                         Text="{Binding TerminalStatusText}" MaxLines="1" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
             </Grid>
           </Grid>
         </StackPanel>
@@ -226,6 +273,12 @@
             <TextBlock Classes="body-small muted" Text="{local:T terminal.pane.empty.title}" HorizontalAlignment="Center" />
             <TextBlock Classes="caption muted" Text="{local:T terminal.pane.empty.body}" TextWrapping="Wrap" TextAlignment="Center" />
           </StackPanel>
+          <ContentControl x:Name="StatisticsHost" IsVisible="False" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch">
+            <ContentControl.ContentTemplate>
+              <DataTemplate x:DataType="local:PaneStatistics"><local:PaneStatisticsView /></DataTemplate>
+            </ContentControl.ContentTemplate>
+          </ContentControl>
+          <Decorator x:Name="IssueflowHost" IsVisible="{Binding IsIssueflow, FallbackValue=False}" />
           <!-- Blend inactive content toward the terminal background in either theme. Never intercept selection or clicks. -->
           <Border x:Name="InactiveShade" Classes="pane-inactive-shade" IsHitTestVisible="False"
                   AutomationProperties.AccessibilityView="Raw" />
