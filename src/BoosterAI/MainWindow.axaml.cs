@@ -697,7 +697,7 @@ public partial class MainWindow : ZoomableWindow
     private async void OnUpdatePage(object? sender, RoutedEventArgs e)
     {
         try { if (TopLevel.GetTopLevel(this)?.Launcher is { } l) await l.LaunchUriAsync(new Uri(_vm.Update.PageUrl)); }
-        catch (Exception ex) { _vm.ShowError(ErrorKind.Link, Loc.Format("status.openFailed", ex.Message), () => OnUpdatePage(sender, e)); }
+        catch (Exception ex) { _vm.ShowError(ErrorKind.Link, Loc.Format("status.linkOpenFailed", ex.Message), () => OnUpdatePage(sender, e)); }
     }
 
     private ReleaseNotesWindow? _news;

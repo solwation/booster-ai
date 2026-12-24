@@ -237,6 +237,7 @@
   "status.dirMissing": "Katalogen finns inte: {0}",
   "clipboard.failed": "Kunde inte använda urklipp: {0}",
   "status.openFailed": "Kunde inte öppna katalogen: {0}",
+  "status.linkOpenFailed": "Kunde inte öppna länken: {0}",
   "status.installRunning": "Installationen körs i en ny flik för {0}.",
   "status.pickerFailed": "Kunde inte öppna mappväljaren: {0}",
   "error.retry": "Försök igen",

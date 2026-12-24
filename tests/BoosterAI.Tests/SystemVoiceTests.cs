@@ -173,6 +173,8 @@ public sealed class SystemVoiceTests
         Assert.True(vm.Error.IsVisible);
         Assert.Equal(ErrorKind.Link, vm.Error.Kind);
         Assert.Contains("ms-settings:speech", vm.Error.Text);
+        // #757: a link that fails is a link, not a folder.
+        Assert.Equal(Loc.Format("status.linkOpenFailed", "ms-settings:speech"), vm.Error.Text);
     }
 
     [Fact]

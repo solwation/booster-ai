@@ -230,7 +230,7 @@ public sealed partial class MainViewModel
 
     internal void OpenOrchestraInfo()
     {
-        if (!OpenLink(OrchestraInfoUrl)) ShowError(ErrorKind.Link, Loc.Format("status.openFailed", OrchestraInfoUrl), OpenOrchestraInfo);
+        if (!OpenLink(OrchestraInfoUrl)) ShowError(ErrorKind.Link, Loc.Format("status.linkOpenFailed", OrchestraInfoUrl), OpenOrchestraInfo);
     }
 
     /// <summary>What to discover for the row; null for an agent without command files.</summary>
