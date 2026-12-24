@@ -38,6 +38,7 @@ public partial class TerminalView : UserControl
 
     public TerminalView()
     {
+        VisiblePanesChanged += RefreshStatistics;
         InitializeComponent();
         // At high zoom the window can scroll over a layout wider than the screen. Centre
         // the card in the visible area, including when that area moves within the layout.
@@ -551,6 +552,16 @@ public partial class TerminalView : UserControl
     /// <summary>The ticks' time for playing output (tests give it a clock of their own).</summary>
     internal PlayBudget Budget { get; set; } = new();
 
+    /// <summary>A pane of this view shows <paramref name="statistics"/> in a window the user can see (#754); a maximized pane hides the others.</summary>
+    internal bool ShowsStatistics(PaneStatistics statistics) =>
+        _active && WindowIsVisible() && _paneViews.Any(p => p.IsVisible && ReferenceEquals(p.Model?.Statistics, statistics));
+
+    private void RefreshStatistics()
+    {
+        foreach (var statistics in _paneViews.Select(p => p.Model?.Statistics).OfType<PaneStatistics>().Distinct().ToList())
+            statistics.Refresh();
+    }
+
     private bool WindowIsVisible()
     {
         try { return WindowVisible(); }
@@ -560,6 +571,7 @@ public partial class TerminalView : UserControl
     /// <summary>The main window was shown, restored or activated: leave the slow pace at once and refresh (#505).</summary>
     internal void WindowVisibilityChanged()
     {
+        RefreshStatistics();
         if (!_active || _timer.Interval != Hidden) return;
         Tick();
     }

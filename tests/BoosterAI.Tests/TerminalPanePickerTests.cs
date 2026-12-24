@@ -449,6 +449,59 @@ public sealed class TerminalPanePickerTests : IDisposable
         finally { window.Close(); }
     });
 
+    [Theory]
+    [InlineData("minimized")]
+    [InlineData("hidden")]
+    [InlineData("covered-by-maximized-pane")]
+    public void UnseenStatisticsReadNoTokensAndRefreshAtOnceWhenShownAgain(string unseen) => UiSession.Run(() =>
+    {
+        // #754: thirty minutes of ticks while nobody can see the pane read nothing; showing it again does not wait five minutes.
+        var vm = CreateVm();
+        var clock = DateTimeOffset.UtcNow;
+        vm.LimitsClock = () => clock;
+        vm.PollClock = () => clock.UtcDateTime;
+        var reads = 0;
+        vm.ReadTokenStatistics = (_, _, _, _, _, _, _) =>
+        {
+            reads++;
+            return Task.FromResult(new TokenReport(TokenReportState.Available, []));
+        };
+        vm.TerminalLayout = TerminalLayout.Grid2x2Id;
+        var window = new MainWindow(vm) { Width = 1600, Height = 960 };
+        var view = window.TerminalViewControl;
+        window.Show();
+        try
+        {
+            window.OpenTerminalView(vm.Tabs[0]);
+            Dispatcher.UIThread.RunJobs();
+            window.ShowPaneStatistics(3);
+            Dispatcher.UIThread.RunJobs();
+            var statistics = window.TerminalPaneModels[3]!.Statistics!;
+            var first = reads;
+            Assert.True(first > 0);
+
+            void Change(bool hide)
+            {
+                if (unseen == "minimized") window.WindowState = hide ? WindowState.Minimized : WindowState.Normal;
+                else if (unseen == "hidden") { if (hide) window.Hide(); else window.Show(); }
+                else view.ToggleMaximizedPane(hide ? 0 : null);
+                Dispatcher.UIThread.RunJobs();
+            }
+
+            Change(true);
+            for (var minute = 0; minute < 30; minute++)
+            {
+                clock = clock.AddMinutes(1);
+                statistics.Update(clock.UtcDateTime);
+            }
+            Assert.Equal(first, reads);
+
+            Change(false);
+            Assert.Equal(2 * first, reads);
+        }
+        finally { window.Close(); }
+    });
+
     [Fact]
     public void StatisticsInTheFourthPaneLeavesThreeTerminalsAloneAndReleasesItsView() => UiSession.Run(() =>
     {
