@@ -1010,6 +1010,8 @@ Issue details open in their own window (#756). Clicking an issue card or list ro
 opens its details in a separate BoosterAI window over the main window instead of a popup drawn
 inside the pane, so you can move it, resize it and keep several open. Clicking the same issue
 again brings its window forward. Parent and sub-issue links in the window open further windows.
+Clicking an issue's comment count opens its comments, with the image viewer, in their own window
+the same way (`#popup/comments/…`, Issueflow #532); the board marks the new comments read as before.
 **Escape** or the window's close button closes it, and changing or removing the token closes
 them all. Confirmation and settings dialogs stay inside the pane. BoosterAI announces this with
 `popups: 1` in `window.BoosterAI`; with an older BoosterAI, Issueflow keeps its popups in the pane.
