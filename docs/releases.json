@@ -1,6 +1,36 @@
 {
   "releases": [
     {
+      "version": "0.129.0",
+      "date": "2026-12-24",
+      "previous": "0.128.0",
+      "summary": {
+        "sv": "Issueflow-rutan laddas inte längre om när du flyttar den eller går till huvudmenyn och tillbaka; kommentarerna öppnas i eget fönster.",
+        "en": "The Issueflow pane no longer reloads when you move it or go to the main page and back; comments open in their own window."
+      },
+      "features": [
+        {
+          "issue": 759,
+          "title": {
+            "sv": "Issueflow laddas inte om",
+            "en": "Issueflow no longer reloads"
+          },
+          "howto": {
+            "sv": "Flytta Issueflow-rutan, byt layout eller gå till huvudmenyn och tillbaka: sidan visas direkt med samma vy och scrollposition. Klicka på kommentarsräknaren för att läsa kommentarerna i ett eget fönster.",
+            "en": "Move the Issueflow pane, change the layout or go to the main page and back: the page shows at once with the same view and scroll position. Click the comment count to read the comments in their own window."
+          },
+          "docs": "DETAILS.md#issueflow-pane",
+          "topic": "issueflow"
+        }
+      ],
+      "changes": [
+        "Document that Issueflow comments open in their own window too (#760)",
+        "Park the Issueflow page in a hidden window, not a message-only one (#759)",
+        "Keep the Issueflow pane's page alive while no pane shows it (#759)",
+        "Stop the embedded speech tests from racing over the shared service (#758)"
+      ]
+    },
+    {
       "version": "0.128.0",
       "date": "2026-12-24",
       "previous": "0.127.1",

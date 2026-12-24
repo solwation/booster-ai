@@ -1,24 +1,11 @@
-version: 0.128.0
-previous: v0.127.1
-sv: Issueflow öppnar ärenden i egna fönster och maximeras med Ctrl+Shift+Enter; Enter startar inte längre flikar av misstag.
-en: Issueflow opens issues in their own windows and maximizes with Ctrl+Shift+Enter; Enter no longer starts tabs by mistake.
-feature: 756
-title.sv: Issueflow-ärenden i egna fönster
-title.en: Issueflow issues in their own windows
-howto.sv: Klicka på ett ärende i Issueflow-rutan: detaljerna öppnas i ett eget fönster som du kan flytta och ändra storlek på. Klicka på samma ärende igen för att ta fram fönstret, Escape stänger det.
-howto.en: Click an issue in the Issueflow pane: its details open in a window of their own that you can move and resize. Click the same issue again to bring it forward; Escape closes it.
+version: 0.129.0
+previous: v0.128.0
+sv: Issueflow-rutan laddas inte längre om när du flyttar den eller går till huvudmenyn och tillbaka; kommentarerna öppnas i eget fönster.
+en: The Issueflow pane no longer reloads when you move it or go to the main page and back; comments open in their own window.
+feature: 759
+title.sv: Issueflow laddas inte om
+title.en: Issueflow no longer reloads
+howto.sv: Flytta Issueflow-rutan, byt layout eller gå till huvudmenyn och tillbaka: sidan visas direkt med samma vy och scrollposition. Klicka på kommentarsräknaren för att läsa kommentarerna i ett eget fönster.
+howto.en: Move the Issueflow pane, change the layout or go to the main page and back: the page shows at once with the same view and scroll position. Click the comment count to read the comments in their own window.
 docs: DETAILS.md#issueflow-pane
 topic: issueflow
-feature: 755
-title.sv: Ctrl+Shift+Enter maximerar Issueflow
-title.en: Ctrl+Shift+Enter maximizes Issueflow
-howto.sv: Med fokus i Issueflow-sidan maximerar Ctrl+Shift+Enter rutan, och ett nytt tryck visar alla rutor igen, precis som i terminalrutorna.
-howto.en: With the focus in the Issueflow page, Ctrl+Shift+Enter maximizes its pane and pressing it again shows all panes, just as in terminal panes.
-docs: DETAILS.md#terminal-view-in-boosterai
-topic: issueflow
-feature: 748
-title.sv: Enter startar inget av misstag
-title.en: Enter no longer starts anything by mistake
-howto.sv: Enter i en underfliks namnruta sparar bara namnet, Enter i en textruta i Inställningar stänger inte fönstret och i Installera orkester är Avbryt förvald.
-howto.en: Enter in a subtab's name box only saves the name, Enter in a Settings text box no longer closes the window, and Cancel is the default in Install orchestra.
-docs: DETAILS.md#show-the-tab-in-the-terminal
