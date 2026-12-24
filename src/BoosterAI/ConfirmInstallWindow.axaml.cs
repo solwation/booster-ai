@@ -15,6 +15,7 @@ public partial class ConfirmInstallWindow : ZoomableWindow
     {
         DataContext = tab;
         InitializeComponent();
+        Opened += (_, _) => CancelInstall.Focus(); // a stray Enter must not install (#749)
     }
 
     private void OnConfirm(object? sender, RoutedEventArgs e) => Close(true);

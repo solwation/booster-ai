@@ -32,7 +32,7 @@ public sealed class EnterKeyTests : IDisposable
     private static void Press(Window window, Key key = Key.Enter, PhysicalKey physical = PhysicalKey.Enter)
     {
         window.KeyPress(key, RawInputModifiers.None, physical, null);
-        window.KeyRelease(key, RawInputModifiers.None, physical, null);
+        if (window.IsVisible) window.KeyRelease(key, RawInputModifiers.None, physical, null); // the press may close it
         Dispatcher.UIThread.RunJobs();
     }
 
@@ -121,5 +121,31 @@ public sealed class EnterKeyTests : IDisposable
             Assert.Equal(1, starts);
         }
         finally { window.Close(); }
+    });
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void EnterInTheInstallQuestionCancelsUnlessInstallWasTabbedTo(bool tabToInstall) => UiSession.Run(() =>
+    {
+        Loc.Use("sv");
+        var vm = new MainViewModel(new AppConfig { CheckForUpdates = false, Tabs = [new() { Name = "Atlas", Directory = "/srv/atlas" }] });
+        var owner = new Window();
+        owner.Show();
+        try
+        {
+            var dialog = new ConfirmInstallWindow(vm.Tabs[0]);
+            var answer = dialog.ShowDialog<bool>(owner);
+            Dispatcher.UIThread.RunJobs();
+            var cancel = dialog.FindControl<Button>("CancelInstall")!;
+            Assert.True(cancel.IsFocused);
+            Assert.True(cancel.IsDefault);
+            if (tabToInstall) Press(dialog, Key.Tab, PhysicalKey.Tab);
+            Press(dialog);
+            Assert.False(dialog.IsVisible);
+            Assert.True(answer.IsCompleted);
+            Assert.Equal(tabToInstall, answer.Result);
+        }
+        finally { owner.Close(); }
     });
 }
