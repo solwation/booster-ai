@@ -408,7 +408,10 @@ public partial class TerminalPaneView : UserControl
         if (_model?.Tab is { } tab) TurnOffRequested?.Invoke(this, tab);
     }
 
-    private void OnMaximize(object? sender, RoutedEventArgs e) => MaximizeRequested?.Invoke(this);
+    private void OnMaximize(object? sender, RoutedEventArgs e) => RequestMaximize();
+
+    /// <summary>Maximize this pane or restore the layout, as the ⋮ menu's item does (#532); also Ctrl+Shift+Enter in Issueflow (#755).</summary>
+    internal void RequestMaximize() => MaximizeRequested?.Invoke(this);
 
     private void OnStopBoost(object? sender, RoutedEventArgs e) => _model?.Tab?.StopBoost();
     private void OnToggleBoost(object? sender, RoutedEventArgs e) => _model?.Tab?.ToggleBoost();

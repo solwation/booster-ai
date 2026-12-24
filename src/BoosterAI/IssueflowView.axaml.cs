@@ -5,6 +5,7 @@ using Avalonia.Platform;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Microsoft.Web.WebView2.Core;
+using System.Runtime.InteropServices;
 
 namespace BoosterAI;
 
@@ -90,6 +91,14 @@ internal sealed class IssueflowBrowser(Action<IssueflowBrowser> failed) : Native
                 e.Cancel = !IssueflowSession.IsDashboard(e.Uri);
                 if (!e.Cancel) session.BeginNavigation();
             };
+            // #755: the page owns the keyboard, so the terminal view never sees Ctrl+Shift+Enter; take it here instead.
+            controller.AcceleratorKeyPressed += (_, e) =>
+            {
+                if (generation != _generation || !IsMaximizeShortcut(e.KeyEventKind == CoreWebView2KeyEventKind.KeyDown, e.VirtualKey, e.PhysicalKeyStatus.WasKeyDown != 0,
+                        IsKeyDown(VkControl), IsKeyDown(VkShift), IsKeyDown(VkMenu))) return;
+                e.Handled = true;
+                Dispatcher.UIThread.Post(() => ToggleMaximized(generation));
+            };
             web.NewWindowRequested += (_, e) =>
             {
                 e.Handled = true;
@@ -126,6 +135,30 @@ internal sealed class IssueflowBrowser(Action<IssueflowBrowser> failed) : Native
             web.Navigate(state.StartUrl);
         }
         catch (Exception) { Fail(generation); } // Missing runtime, closed window or unavailable profile.
+    }
+
+    private const int VkReturn = 0x0D, VkShift = 0x10, VkControl = 0x11, VkMenu = 0x12;
+
+    /// <summary>#755: Ctrl+Shift+Enter, first press only (no Alt, no auto-repeat), as the terminal view's pane shortcut (#532).</summary>
+    internal static bool IsMaximizeShortcut(bool keyDown, uint virtualKey, bool repeat, bool ctrl, bool shift, bool alt) =>
+        keyDown && virtualKey == VkReturn && !repeat && ctrl && shift && !alt;
+
+    [DllImport("user32.dll")] private static extern short GetKeyState(int virtualKey);
+
+    private static bool IsKeyDown(int virtualKey) => OperatingSystem.IsWindows() && GetKeyState(virtualKey) < 0;
+
+    /// <summary>Maximize this pane, or restore the layout, as its menu item does; then give the page its keyboard back.</summary>
+    private void ToggleMaximized(int generation)
+    {
+        if (generation != _generation || this.FindAncestorOfType<TerminalPaneView>() is not { } pane) return;
+        pane.RequestMaximize();
+        // The terminal view focuses the pane once laid out (Loaded); return the focus to the page after that.
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (generation != _generation || _controller is null) return;
+            try { _controller.MoveFocus(CoreWebView2MoveFocusReason.Programmatic); }
+            catch (Exception) { /* The browser process may already have exited. */ }
+        }, DispatcherPriority.Background);
     }
 
     private void Fail(int generation) => Dispatcher.UIThread.Post(() =>
