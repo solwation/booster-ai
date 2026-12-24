@@ -991,6 +991,16 @@ keeps its own **Helskärm** mode. If the Issueflow pane was maximized when the v
 maximized again. Choosing something else for the pane forgets its place. While Issueflow is
 switched off, the pane stays empty and keeps its place until Issueflow is enabled again.
 
+The page stays loaded while it is not shown (#759). Moving or swapping the Issueflow pane, changing
+the layout, maximizing, or going back to the main page and opening the terminal view again shows
+the same page at once, with its scroll position and view, instead of loading it again. Only one
+pane shows Issueflow at a time. When no pane shows it, BoosterAI moves the page's WebView2
+controller to a hidden message-only window (`IssueflowParking`) instead of closing it; the next pane
+that shows Issueflow moves it into its own window (`CoreWebView2Controller.ParentWindow`) and sizes
+it. `IssueflowKeeper` owns that one page: it closes it when the token is changed or removed, when
+the page fails (the pane then offers **Försök igen**), and when BoosterAI exits, so no WebView2
+processes are left behind. Issue detail windows keep their own page, which closes with the window.
+
 The [embedded sign-in protocol](https://github.com/solwation/github-dashboard/blob/main/docs/features.md#embedded-in-boosterai)
 identifies the host with `window.BoosterAI.version` set to 1. This grants no general access to
 the app. BoosterAI accepts a single request per top-level dashboard document. The token stays out

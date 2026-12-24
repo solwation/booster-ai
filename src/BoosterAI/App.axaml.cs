@@ -78,6 +78,8 @@ public partial class App : Application
                 {
                     // Invalidate every open pane before a replacement account can sign in.
                     main.SetIssueflowEnabled(false);
+                    // #759: the kept pane page belongs to the old account; the next pane starts a new one.
+                    IssueflowBrowser.Pane.Close();
                     if (credentials.IsValidated) main.SetIssueflowEnabled(true);
                 }
                 credentials.Changed += RefreshIssueflow;
@@ -116,7 +118,7 @@ public partial class App : Application
             // The ghost window (#393): exiting never shows a terminal window. An update restart leaves the running tabs' windows hidden
             // for the next instance, which takes them over; Exit closed the tabs and their windows before getting here.
             // Closed panes end their shells in the background (#506); exit joins them and kills what is left.
-            desktop.Exit += (_, _) => { watchdog?.Dispose(); vm.ReleaseBoosts(); vm.Optimization.StopMemoryMonitoring(); vm.TerminalHider.Release(); vm.UsageHistory.Flush(); vm.LimitAnim.Flush(); PaneShellSession.CloseAll(); };
+            desktop.Exit += (_, _) => { watchdog?.Dispose(); vm.ReleaseBoosts(); vm.Optimization.StopMemoryMonitoring(); vm.TerminalHider.Release(); vm.UsageHistory.Flush(); vm.LimitAnim.Flush(); PaneShellSession.CloseAll(); if (OperatingSystem.IsWindows()) IssueflowBrowser.Pane.Close(); };
         }
         base.OnFrameworkInitializationCompleted();
     }

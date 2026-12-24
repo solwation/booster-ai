@@ -44,42 +44,138 @@ public partial class IssueflowView : UserControl
 }
 
 /// <summary>
-/// Own the WebView2 controller for exactly the lifetime of Avalonia's child HWND: the pane's dashboard, or with
-/// <paramref name="popupUrl"/> a dashboard popup page in its own window (#756). Both use the same profile, navigation limits,
-/// sign-in and zoom; only the pane remembers its page and zoom and takes the maximize shortcut.
+/// The native child window for an Issueflow page: the pane's dashboard, or with <paramref name="popupUrl"/> a dashboard popup page
+/// in its own window (#756). The pane's page is kept by <see cref="Pane"/> and survives this window (#759): it moves to the next
+/// pane that shows Issueflow instead of reloading. A popup's page lives exactly as long as this window.
 /// </summary>
 internal sealed class IssueflowBrowser(Action<IssueflowBrowser> failed, string? popupUrl = null, Action? close = null) : NativeControlHost
 {
-    private CoreWebView2Controller? _controller;
-    private int _generation;
-    private TopLevel? _root;
+    /// <summary>#759: the app's one pane page. Closed when the token changes or is removed and when the app exits.</summary>
+    internal static IssueflowKeeper<IssueflowBrowser> Pane { get; } = new(keeper => new IssueflowPage(keeper, null, null));
+
+    private readonly IssueflowKeeper<IssueflowBrowser> _keeper = popupUrl is null
+        ? Pane
+        : new IssueflowKeeper<IssueflowBrowser>(keeper => new IssueflowPage(keeper, popupUrl, close));
+    private nint _hwnd;
 
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
     {
         try { base.OnAttachedToVisualTree(e); }
-        catch (InvalidOperationException) { Fail(_generation); }
+        catch (InvalidOperationException) { Dispatcher.UIThread.Post(() => failed(this)); }
     }
 
     protected override IPlatformHandle CreateNativeControlCore(IPlatformHandle parent)
     {
         var child = base.CreateNativeControlCore(parent);
-        var generation = ++_generation;
-        // Let Avalonia finish attaching the native child before WebView2 creates its controller.
-        Dispatcher.UIThread.Post(() => _ = InitializeAsync(child.Handle, generation));
+        var hwnd = _hwnd = child.Handle;
+        // Let Avalonia finish attaching the native child before WebView2 shows the page in it.
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (hwnd == _hwnd && IssueflowCredentials.Current.IsValidated) _keeper.Attach(this, hwnd, () => failed(this));
+        });
         return child;
     }
 
-    private async Task InitializeAsync(nint hwnd, int generation)
+    protected override void DestroyNativeControlCore(IPlatformHandle control)
     {
-        if (generation != _generation || !IssueflowCredentials.Current.IsValidated) return;
+        _hwnd = 0;
+        // Before the child window goes: the pane's page moves to the parking window, a popup's page ends with its window.
+        if (ReferenceEquals(_keeper, Pane)) _keeper.Detach(this);
+        else _keeper.Close();
+        base.DestroyNativeControlCore(control);
+    }
+
+    private const int VkReturn = 0x0D;
+
+    /// <summary>#755: Ctrl+Shift+Enter, first press only (no Alt, no auto-repeat), as the terminal view's pane shortcut (#532).</summary>
+    internal static bool IsMaximizeShortcut(bool keyDown, uint virtualKey, bool repeat, bool ctrl, bool shift, bool alt) =>
+        keyDown && virtualKey == VkReturn && !repeat && ctrl && shift && !alt;
+}
+
+/// <summary>
+/// One WebView2 controller with the Issueflow profile, navigation limits, sign-in and zoom, shown in a host's child window or parked
+/// hidden in <see cref="IssueflowParking"/> (#759). It is created under the parking window and only then moved to its host, so a
+/// host that goes away during the slow first start never breaks it. Only the pane's page remembers its page and zoom and takes the
+/// maximize shortcut.
+/// </summary>
+internal sealed class IssueflowPage(IssueflowKeeper<IssueflowBrowser> keeper, string? popupUrl, Action? close)
+    : IIssueflowPage<IssueflowBrowser>
+{
+    private CoreWebView2Controller? _controller;
+    private IssueflowBrowser? _host;
+    private TopLevel? _root;
+    private nint _parent;
+    private bool _started, _loaded, _closed;
+
+    public void Show(IssueflowBrowser host, nint parent)
+    {
+        Unhook();
+        _host = host;
+        _parent = parent;
+        _root = TopLevel.GetTopLevel(host);
+        if (_root is not null) _root.ScalingChanged += Resize;
+        host.LayoutUpdated += Resize;
+        if (!_started)
+        {
+            _started = true;
+            _ = InitializeAsync();
+        }
+        else Place();
+    }
+
+    public void Park()
+    {
+        Unhook();
+        Place();
+    }
+
+    public void Close()
+    {
+        _closed = true;
+        Unhook();
+        try { _controller?.Close(); }
+        catch (Exception) { /* The browser process may already have exited. */ }
+        _controller = null;
+    }
+
+    private void Unhook()
+    {
+        if (_host is not null) _host.LayoutUpdated -= Resize;
+        if (_root is not null) _root.ScalingChanged -= Resize;
+        _host = null;
+        _root = null;
+        _parent = 0;
+    }
+
+    /// <summary>Moves the controller to the host's window, sized and shown once loaded, or hides it in the parking window.</summary>
+    private void Place()
+    {
+        if (_controller is not { } controller || _closed) return;
+        try
+        {
+            if (_parent == 0)
+            {
+                controller.IsVisible = false;
+                controller.ParentWindow = IssueflowParking.Handle;
+                return;
+            }
+            if (controller.ParentWindow != _parent) controller.ParentWindow = _parent;
+            Resize(null, EventArgs.Empty);
+            controller.IsVisible = _loaded;
+        }
+        catch (Exception) { Fail(); }
+    }
+
+    private async Task InitializeAsync()
+    {
         try
         {
             var profile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData,
                 Environment.SpecialFolderOption.Create), "BoosterAI", "Issueflow");
             var environment = await CoreWebView2Environment.CreateAsync(userDataFolder: profile);
-            if (generation != _generation) return;
-            var controller = await environment.CreateCoreWebView2ControllerAsync(hwnd);
-            if (generation != _generation) { controller.Close(); return; }
+            if (_closed) return;
+            var controller = await environment.CreateCoreWebView2ControllerAsync(IssueflowParking.Handle);
+            if (_closed) { controller.Close(); return; }
             _controller = controller;
             controller.IsVisible = false;
             var web = controller.CoreWebView2;
@@ -95,11 +191,11 @@ internal sealed class IssueflowBrowser(Action<IssueflowBrowser> failed, string? 
             {
                 controller.ZoomFactorChanged += (_, _) =>
                 {
-                    if (generation == _generation) state.RememberZoom(controller.ZoomFactor);
+                    if (!_closed) state.RememberZoom(controller.ZoomFactor);
                 };
                 web.SourceChanged += (_, _) =>
                 {
-                    if (generation == _generation) state.RememberPage(web.Source);
+                    if (!_closed) state.RememberPage(web.Source);
                 };
             }
             web.NavigationStarting += (_, e) =>
@@ -110,10 +206,11 @@ internal sealed class IssueflowBrowser(Action<IssueflowBrowser> failed, string? 
             // #755: the page owns the keyboard, so the terminal view never sees Ctrl+Shift+Enter; take it here instead.
             controller.AcceleratorKeyPressed += (_, e) =>
             {
-                if (generation != _generation || popupUrl is not null || !IsMaximizeShortcut(e.KeyEventKind == CoreWebView2KeyEventKind.KeyDown, e.VirtualKey, e.PhysicalKeyStatus.WasKeyDown != 0,
+                if (_closed || _host is null || popupUrl is not null || !IssueflowBrowser.IsMaximizeShortcut(
+                        e.KeyEventKind == CoreWebView2KeyEventKind.KeyDown, e.VirtualKey, e.PhysicalKeyStatus.WasKeyDown != 0,
                         IsKeyDown(VkControl), IsKeyDown(VkShift), IsKeyDown(VkMenu))) return;
                 e.Handled = true;
-                Dispatcher.UIThread.Post(() => ToggleMaximized(generation));
+                Dispatcher.UIThread.Post(ToggleMaximized);
             };
             web.NewWindowRequested += (_, e) =>
             {
@@ -122,95 +219,114 @@ internal sealed class IssueflowBrowser(Action<IssueflowBrowser> failed, string? 
             };
             web.WebMessageReceived += (_, e) =>
             {
-                if (generation != _generation || !this.IsAttachedToVisualTree()) return;
+                if (_closed) return;
                 try
                 {
                     var json = e.WebMessageAsJson;
-                    // #756: open popups (also from a popup page) in their own window; close this one when its page asks.
-                    // Posted, so no window or controller is created or closed inside WebView2's own callback.
+                    // #756: open popups (also from a popup page) in their own window; close this one when its page asks. Only
+                    // while shown: a parked pane page still signs in, but opens nothing. Posted, so no window or controller is
+                    // created or closed inside WebView2's own callback.
                     if (IssueflowSession.Popup(e.Source, web.Source, json) is { } popup)
-                        Dispatcher.UIThread.Post(() => IssueflowPopupWindow.Show(popup));
+                    {
+                        if (_host is not null) Dispatcher.UIThread.Post(() => IssueflowPopupWindow.Show(popup));
+                    }
                     else if (popupUrl is not null && close is not null && IssueflowSession.IsClose(e.Source, web.Source, json))
-                        Dispatcher.UIThread.Post(close);
+                    {
+                        if (_host is not null) Dispatcher.UIThread.Post(close);
+                    }
                     else if (session.Reply(e.Source, web.Source, json,
                             IssueflowCredentials.Current.ValidatedToken) is { } reply)
                         web.PostWebMessageAsJson(reply);
                 }
-                catch (Exception) { Fail(generation); }
+                catch (Exception) { Fail(); }
             };
             web.NavigationCompleted += (_, e) =>
             {
-                if (generation != _generation) return;
-                if (e.IsSuccess) controller.IsVisible = true;
-                else if (e.WebErrorStatus != CoreWebView2WebErrorStatus.OperationCanceled) Fail(generation);
+                if (_closed) return;
+                if (e.IsSuccess)
+                {
+                    _loaded = true;
+                    if (_parent != 0) controller.IsVisible = true;
+                }
+                else if (e.WebErrorStatus != CoreWebView2WebErrorStatus.OperationCanceled) Fail();
             };
             web.ProcessFailed += (_, e) =>
             {
                 if (e.ProcessFailedKind is CoreWebView2ProcessFailedKind.BrowserProcessExited
-                    or CoreWebView2ProcessFailedKind.RenderProcessExited) Fail(generation);
+                    or CoreWebView2ProcessFailedKind.RenderProcessExited) Fail();
             };
             await web.AddScriptToExecuteOnDocumentCreatedAsync(IssueflowSession.IdentifyHost);
-            if (generation != _generation) return;
-            _root = TopLevel.GetTopLevel(this);
-            if (_root is not null) _root.ScalingChanged += Resize;
-            LayoutUpdated += Resize;
-            Resize(null, EventArgs.Empty);
+            if (_closed) return;
+            Place();
             web.Navigate(popupUrl ?? state.StartUrl);
         }
-        catch (Exception) { Fail(generation); } // Missing runtime, closed window or unavailable profile.
+        catch (Exception) { Fail(); } // Missing runtime, closed window or unavailable profile.
     }
 
-    private const int VkReturn = 0x0D, VkShift = 0x10, VkControl = 0x11, VkMenu = 0x12;
-
-    /// <summary>#755: Ctrl+Shift+Enter, first press only (no Alt, no auto-repeat), as the terminal view's pane shortcut (#532).</summary>
-    internal static bool IsMaximizeShortcut(bool keyDown, uint virtualKey, bool repeat, bool ctrl, bool shift, bool alt) =>
-        keyDown && virtualKey == VkReturn && !repeat && ctrl && shift && !alt;
+    private const int VkShift = 0x10, VkControl = 0x11, VkMenu = 0x12;
 
     [DllImport("user32.dll")] private static extern short GetKeyState(int virtualKey);
 
     private static bool IsKeyDown(int virtualKey) => OperatingSystem.IsWindows() && GetKeyState(virtualKey) < 0;
 
-    /// <summary>Maximize this pane, or restore the layout, as its menu item does; then give the page its keyboard back.</summary>
-    private void ToggleMaximized(int generation)
+    /// <summary>Maximize the pane showing the page, or restore the layout, as its menu item does; then give the page its keyboard back.</summary>
+    private void ToggleMaximized()
     {
-        if (generation != _generation || this.FindAncestorOfType<TerminalPaneView>() is not { } pane) return;
+        // The pane that shows the page now (#759: the page moves between panes).
+        if (_closed || _host?.FindAncestorOfType<TerminalPaneView>() is not { } pane) return;
         pane.RequestMaximize();
         // The terminal view focuses the pane once laid out (Loaded); return the focus to the page after that.
         Dispatcher.UIThread.Post(() =>
         {
-            if (generation != _generation || _controller is null) return;
+            if (_closed || _parent == 0 || _controller is null) return;
             try { _controller.MoveFocus(CoreWebView2MoveFocusReason.Programmatic); }
             catch (Exception) { /* The browser process may already have exited. */ }
         }, DispatcherPriority.Background);
     }
 
-    private void Fail(int generation) => Dispatcher.UIThread.Post(() =>
+    private void Fail() => Dispatcher.UIThread.Post(() =>
     {
-        if (generation == _generation) failed(this);
+        if (!_closed) keeper.Fail(this);
     });
 
     private void Resize(object? sender, EventArgs e)
     {
-        if (_controller is null || _root is null || this.TransformToVisual(_root) is not { } transform) return;
-        var bounds = new Rect(Bounds.Size).TransformToAABB(transform);
+        if (_controller is null || _host is null || _root is null || _host.TransformToVisual(_root) is not { } transform) return;
+        var bounds = new Rect(_host.Bounds.Size).TransformToAABB(transform);
         var size = PixelSize.FromSize(bounds.Size, _root.RenderScaling);
         var rect = new System.Drawing.Rectangle(0, 0, size.Width, size.Height);
         try
         {
             if (_controller.Bounds != rect) _controller.Bounds = rect;
         }
-        catch (Exception) { Fail(_generation); }
+        catch (Exception) { Fail(); }
+    }
+}
+
+/// <summary>
+/// #759: a hidden message-only window that holds the pane's WebView2 page while no pane shows it, and where every page is created.
+/// It lives as long as the app; WebView2 keeps the page's document and processes while it is parented here.
+/// </summary>
+internal static class IssueflowParking
+{
+    private static nint _handle;
+
+    internal static nint Handle
+    {
+        get
+        {
+            if (_handle == 0)
+            {
+                _handle = CreateWindowExW(0, "STATIC", "BoosterAI Issueflow", 0, 0, 0, 0, 0, HwndMessage, 0, 0, 0);
+                if (_handle == 0) throw new InvalidOperationException("The Issueflow parking window could not be created.");
+            }
+            return _handle;
+        }
     }
 
-    protected override void DestroyNativeControlCore(IPlatformHandle control)
-    {
-        ++_generation;
-        LayoutUpdated -= Resize;
-        if (_root is not null) _root.ScalingChanged -= Resize;
-        _root = null;
-        try { _controller?.Close(); }
-        catch (Exception) { /* The browser process may already have exited. */ }
-        _controller = null;
-        base.DestroyNativeControlCore(control);
-    }
+    private static readonly nint HwndMessage = -3;
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern nint CreateWindowExW(int exStyle, string className, string windowName, int style, int x, int y,
+        int width, int height, nint parent, nint menu, nint instance, nint param);
 }
