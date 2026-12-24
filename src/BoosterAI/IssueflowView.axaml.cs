@@ -11,8 +11,17 @@ namespace BoosterAI;
 
 public partial class IssueflowView : UserControl
 {
-    public IssueflowView()
+    private readonly string? _popupUrl;
+    private readonly Action? _close;
+
+    public IssueflowView() : this(null, null) { }
+
+    /// <param name="popupUrl">#756: the dashboard popup page this view shows in its own window; null for the pane's dashboard.</param>
+    /// <param name="close">Closes that window when the page asks (<c>issueflow:close:1</c>).</param>
+    internal IssueflowView(string? popupUrl, Action? close)
     {
+        _popupUrl = popupUrl;
+        _close = close;
         InitializeComponent();
         if (OperatingSystem.IsWindows() && !Screenshot.Active && IssueflowCredentials.Current.IsValidated)
             Start();
@@ -30,12 +39,16 @@ public partial class IssueflowView : UserControl
             Browser.Child = null;
             Status.Text = Loc.Get("issueflow.failed");
             Retry.IsVisible = true;
-        });
+        }, _popupUrl, _close);
     }
 }
 
-/// <summary>Own the WebView2 controller for exactly the lifetime of Avalonia's child HWND.</summary>
-internal sealed class IssueflowBrowser(Action<IssueflowBrowser> failed) : NativeControlHost
+/// <summary>
+/// Own the WebView2 controller for exactly the lifetime of Avalonia's child HWND: the pane's dashboard, or with
+/// <paramref name="popupUrl"/> a dashboard popup page in its own window (#756). Both use the same profile, navigation limits,
+/// sign-in and zoom; only the pane remembers its page and zoom and takes the maximize shortcut.
+/// </summary>
+internal sealed class IssueflowBrowser(Action<IssueflowBrowser> failed, string? popupUrl = null, Action? close = null) : NativeControlHost
 {
     private CoreWebView2Controller? _controller;
     private int _generation;
@@ -78,14 +91,17 @@ internal sealed class IssueflowBrowser(Action<IssueflowBrowser> failed) : Native
             // #746: open as the last view was left; remember what the user changes.
             var state = IssueflowViewState.Current;
             controller.ZoomFactor = state.Zoom;
-            controller.ZoomFactorChanged += (_, _) =>
+            if (popupUrl is null)
             {
-                if (generation == _generation) state.RememberZoom(controller.ZoomFactor);
-            };
-            web.SourceChanged += (_, _) =>
-            {
-                if (generation == _generation) state.RememberPage(web.Source);
-            };
+                controller.ZoomFactorChanged += (_, _) =>
+                {
+                    if (generation == _generation) state.RememberZoom(controller.ZoomFactor);
+                };
+                web.SourceChanged += (_, _) =>
+                {
+                    if (generation == _generation) state.RememberPage(web.Source);
+                };
+            }
             web.NavigationStarting += (_, e) =>
             {
                 e.Cancel = !IssueflowSession.IsDashboard(e.Uri);
@@ -94,7 +110,7 @@ internal sealed class IssueflowBrowser(Action<IssueflowBrowser> failed) : Native
             // #755: the page owns the keyboard, so the terminal view never sees Ctrl+Shift+Enter; take it here instead.
             controller.AcceleratorKeyPressed += (_, e) =>
             {
-                if (generation != _generation || !IsMaximizeShortcut(e.KeyEventKind == CoreWebView2KeyEventKind.KeyDown, e.VirtualKey, e.PhysicalKeyStatus.WasKeyDown != 0,
+                if (generation != _generation || popupUrl is not null || !IsMaximizeShortcut(e.KeyEventKind == CoreWebView2KeyEventKind.KeyDown, e.VirtualKey, e.PhysicalKeyStatus.WasKeyDown != 0,
                         IsKeyDown(VkControl), IsKeyDown(VkShift), IsKeyDown(VkMenu))) return;
                 e.Handled = true;
                 Dispatcher.UIThread.Post(() => ToggleMaximized(generation));
@@ -109,7 +125,14 @@ internal sealed class IssueflowBrowser(Action<IssueflowBrowser> failed) : Native
                 if (generation != _generation || !this.IsAttachedToVisualTree()) return;
                 try
                 {
-                    if (session.Reply(e.Source, web.Source, e.WebMessageAsJson,
+                    var json = e.WebMessageAsJson;
+                    // #756: open popups (also from a popup page) in their own window; close this one when its page asks.
+                    // Posted, so no window or controller is created or closed inside WebView2's own callback.
+                    if (IssueflowSession.Popup(e.Source, web.Source, json) is { } popup)
+                        Dispatcher.UIThread.Post(() => IssueflowPopupWindow.Show(popup));
+                    else if (popupUrl is not null && close is not null && IssueflowSession.IsClose(e.Source, web.Source, json))
+                        Dispatcher.UIThread.Post(close);
+                    else if (session.Reply(e.Source, web.Source, json,
                             IssueflowCredentials.Current.ValidatedToken) is { } reply)
                         web.PostWebMessageAsJson(reply);
                 }
@@ -132,7 +155,7 @@ internal sealed class IssueflowBrowser(Action<IssueflowBrowser> failed) : Native
             if (_root is not null) _root.ScalingChanged += Resize;
             LayoutUpdated += Resize;
             Resize(null, EventArgs.Empty);
-            web.Navigate(state.StartUrl);
+            web.Navigate(popupUrl ?? state.StartUrl);
         }
         catch (Exception) { Fail(generation); } // Missing runtime, closed window or unavailable profile.
     }

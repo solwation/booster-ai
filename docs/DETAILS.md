@@ -996,6 +996,19 @@ identifies the host with `window.BoosterAI.version` set to 1. This grants no gen
 the app. BoosterAI accepts a single request per top-level dashboard document. The token stays out
 of URLs, configuration exports and scripts.
 
+Issue details open in their own window (#756). Clicking an issue card or list row in the pane
+opens its details in a separate BoosterAI window over the main window instead of a popup drawn
+inside the pane, so you can move it, resize it and keep several open. Clicking the same issue
+again brings its window forward. Parent and sub-issue links in the window open further windows.
+**Escape** or the window's close button closes it, and changing or removing the token closes
+them all. Confirmation and settings dialogs stay inside the pane. Issueflow asks for the window
+with a versioned message, `{"type":"issueflow:popup:1","route":"#popup/…","title":…,"width":…,"height":…}`,
+and BoosterAI accepts it only from a dashboard document. The route must be a `#popup/` hash on the
+dashboard address. BoosterAI keeps the title as plain text and clamps the size, which it scales
+by the pane's zoom and fits on the screen. The window uses the pane's profile, navigation limits,
+sign-in and zoom, but remembers neither its page nor zoom changes. A page in such a window may ask
+to close it with `"issueflow:close:1"`. In a regular browser, Issueflow shows its popups as before.
+
 #### Statistics pane
 
 In a multi-pane layout, open the tab picker in a pane and choose **Statistics** (*Statistik*) just below **Empty pane**. For example, use the fourth pane of a 2×2 grid while three agents work. The pane also shows [active issue counts](#tab-status-channel) from Orchestra sessions that report them. Switching the pane leaves the project tabs running. The choice lasts for the current view and can be moved or maximized like a terminal. Choose a tab to switch back.
