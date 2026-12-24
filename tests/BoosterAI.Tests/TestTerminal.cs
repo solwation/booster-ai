@@ -27,6 +27,9 @@ internal static class TestTerminal
     internal static void Install()
     {
         TestConfig.Install();
+        // #758: no test reads the developer's prepared voices or starts the real speech worker.
+        EmbeddedSpeechServices.Speech = new EmbeddedSpeech(SessionRoot + "-speech",
+            (_, _) => throw new InvalidOperationException("a test started the real speech worker"));
         // #618: the update bar's tests expect the win-x64/linux-x64 asset, also on an Apple Silicon macOS runner.
         UpdateViewModel.Platform = (false, System.Runtime.InteropServices.Architecture.X64);
         // #389: no test reaches the real WSL check or wsl --shutdown (which would end every WSL session on the host).

@@ -7,6 +7,7 @@ using Xunit;
 namespace BoosterAI.Tests;
 
 /// <summary>The embedded read-aloud voice (#706): pinned manifest, source and language choice, cancellation and process cleanup.</summary>
+[Collection(ConfigFileCollection.Name)] // EmbeddedSpeechServices.Speech is process-wide; tests here replace it (#758).
 public sealed class EmbeddedSpeechTests
 {
     private static string NewDirectory() => Directory.CreateTempSubdirectory("booster-speech-").FullName;
