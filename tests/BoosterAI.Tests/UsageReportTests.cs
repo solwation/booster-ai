@@ -44,6 +44,8 @@ public sealed class UsageReportTests : IDisposable
         Assert.Contains("read 20 min ago", week);
     }
 
+    private readonly List<DateTimeOffset> _sinces = [];
+
     private (MainViewModel Vm, TabSession Session) Setup(bool on = true)
     {
         var vm = new MainViewModel(new AppConfig
@@ -58,8 +60,12 @@ public sealed class UsageReportTests : IDisposable
             ],
         }) { LimitsClock = () => _now, SaveNoticeClock = () => _now };
         vm.ShowNotification = (_, _, _) => { };
-        vm.ReadTokenStatistics = (_, _, _, _, tabs, now) => Task.FromResult(new TokenReport(TokenReportState.Available,
-            [.. tabs.SelectMany((t, i) => new TokenReading[] { new(now.AddMinutes(-60), null, i, 9_000_000, 0), new(now.AddMinutes(-5), null, i, 100_000 * (i + 1), 500) })]));
+        vm.ReadTokenStatistics = (_, _, _, _, tabs, now, since) =>
+        {
+            _sinces.Add(since);
+            return Task.FromResult(new TokenReport(TokenReportState.Available,
+                [.. tabs.SelectMany((t, i) => new TokenReading[] { new(now.AddMinutes(-60), null, i, 9_000_000, 0), new(now.AddMinutes(-5), null, i, 100_000 * (i + 1), 500) })]));
+        };
         var session = new TabSession(Path.Combine(_root, "sessions"), DateTime.Now);
         foreach (var tab in vm.Tabs)
         {
@@ -107,17 +113,21 @@ public sealed class UsageReportTests : IDisposable
         Assert.Null(Take(session, vm, 2)); // started with the channel off
         Assert.Null(Take(session, vm, 3)); // aider has no channel
 
+        var sent = _now;
         _now = _now.AddMinutes(14);
         Poll(vm);
         Assert.Null(Take(session, vm, 0));
+        Assert.Empty(_sinces);
         _now = _now.AddMinutes(1);
         vm.Tabs[1].SetState(TabState.Running, null, activity: Activity.Idle);
         Poll(vm);
         Assert.Contains("since the last report 15 min ago: 100,500 tokens, cached input included.", Take(session, vm, 0));
         Assert.Null(Take(session, vm, 1)); // idle: waits until it works again
+        Assert.Equal(sent, Assert.Single(_sinces)); // #753: only what was written since the oldest report is read
         vm.Tabs[1].SetState(TabState.Running, null, activity: Activity.Busy);
         Poll(vm);
         Assert.Contains("100,500 tokens", Take(session, vm, 1));
+        Assert.Equal(sent, _sinces[^1]); // Beta still counts from its start report, older than Atlas's last one
 
         // The CLI was restarted in the same terminal: a new start report.
         Poll(vm, Log with { CliStartAt = 9 });

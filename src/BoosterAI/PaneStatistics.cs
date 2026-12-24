@@ -207,7 +207,7 @@ public sealed class PaneStatistics : Observable
                 }
                 var through = _owner.LimitsClock();
                 TokenReport report;
-                try { report = await _owner.AccountTokenReader(account, [])(through); }
+                try { report = await _owner.AccountTokenReader(account, [], TodayUsage.Midnight)(through); }
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException)
                 {
                     report = TokenReport.Without(TokenReportState.Unavailable);

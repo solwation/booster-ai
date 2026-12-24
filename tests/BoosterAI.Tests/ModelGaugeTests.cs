@@ -283,7 +283,7 @@ public sealed class ModelGaugeTests : IDisposable
         {
             var now = Now;
             using var vm = new MainViewModel(new AppConfig { Tabs = [], ShowModelGauges = true }) { LimitsClock = () => now };
-            vm.ReadTokenStatistics = (_, _, _, _, _, _) => Task.FromResult(TokenReport.Without(TokenReportState.Available));
+            vm.ReadTokenStatistics = (_, _, _, _, _, _, _) => Task.FromResult(TokenReport.Without(TokenReportState.Available));
             vm.ShowSampleLimitsForAll();
             vm.RefreshModelGauges();
             var window = new MainWindow(vm) { Width = 1200, Height = 820 };

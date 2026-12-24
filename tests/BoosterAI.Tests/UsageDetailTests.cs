@@ -53,7 +53,7 @@ public sealed class UsageDetailTests : IDisposable
             new() { Name = "Boreal", Directory = "/srv/boreal", Llm = "codex", Enabled = true } };
         for (var i = 0; i < extra; i++) tabs.Add(new() { Name = "Row" + i, Directory = "/srv/row" + i, Llm = "claude", Enabled = true });
         var vm = new MainViewModel(new AppConfig { Tabs = tabs });
-        vm.ReadTokenStatistics = (_, _, _, _, _, _) => Task.FromResult(TokenReport.Without(TokenReportState.Available));
+        vm.ReadTokenStatistics = (_, _, _, _, _, _, _) => Task.FromResult(TokenReport.Without(TokenReportState.Available));
         vm.ShowSampleLimitsForAll();
         vm.Tabs[0].SetState(TabState.Running, null);
         vm.Tabs[1].SetState(TabState.Running, null);
@@ -304,7 +304,7 @@ public sealed class UsageDetailTests : IDisposable
             tab.Model = "claude-sonnet-5-5";
             var now = vm.LimitsClock();
             var requested = new List<string>();
-            vm.ReadTokenStatistics = (_, agent, account, _, _, _) =>
+            vm.ReadTokenStatistics = (_, agent, account, _, _, _, _) =>
             {
                 requested.Add(agent + "|" + account);
                 return Task.FromResult(new TokenReport(TokenReportState.Available,
@@ -353,7 +353,7 @@ public sealed class UsageDetailTests : IDisposable
             });
             var now = vm.LimitsClock();
             var requests = new List<string>();
-            vm.ReadTokenStatistics = (_, _, account, _, _, _) =>
+            vm.ReadTokenStatistics = (_, _, account, _, _, _, _) =>
             {
                 requests.Add(account);
                 return Task.FromResult(new TokenReport(TokenReportState.Available,

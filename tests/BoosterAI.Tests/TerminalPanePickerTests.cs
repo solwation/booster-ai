@@ -394,7 +394,7 @@ public sealed class TerminalPanePickerTests : IDisposable
     {
         // #746: Issueflow and Statistik stay in their panes when the view closes and opens again; a maximized Issueflow too.
         var vm = CreateVm();
-        vm.ReadTokenStatistics = (_, _, _, _, _, _) => Task.FromResult(new TokenReport(TokenReportState.Available, []));
+        vm.ReadTokenStatistics = (_, _, _, _, _, _, _) => Task.FromResult(new TokenReport(TokenReportState.Available, []));
         vm.TerminalLayout = TerminalLayout.Grid2x2Id;
         var window = new MainWindow(vm) { Width = 1600, Height = 960 };
         var view = window.TerminalViewControl;
@@ -454,7 +454,7 @@ public sealed class TerminalPanePickerTests : IDisposable
     {
         Loc.Use("en");
         var vm = CreateVm();
-        vm.ReadTokenStatistics = (_, _, _, _, _, now) => Task.FromResult(new TokenReport(TokenReportState.Available,
+        vm.ReadTokenStatistics = (_, _, _, _, _, now, _) => Task.FromResult(new TokenReport(TokenReportState.Available,
             [new(now, "unused-model", null, 20, 7)]));
         var third = vm.Tabs[2];
         third.Enabled = true;
@@ -592,7 +592,7 @@ public sealed class TerminalPanePickerTests : IDisposable
     {
         var vm = CreateVm();
         var reads = new List<(string, string)>();
-        vm.ReadTokenStatistics = (_, agent, account, _, paths, _) =>
+        vm.ReadTokenStatistics = (_, agent, account, _, paths, _, _) =>
         {
             Assert.Empty(paths);
             reads.Add((agent, account));
@@ -680,9 +680,10 @@ public sealed class TerminalPanePickerTests : IDisposable
         var clock = next.AddMinutes(-2);
         vm.LimitsClock = () => clock;
         var reads = 0;
-        vm.ReadTokenStatistics = (_, agent, _, _, _, now) =>
+        vm.ReadTokenStatistics = (_, agent, _, _, _, now, since) =>
         {
             reads++;
+            Assert.Equal(TodayUsage.Midnight(now), since); // #753: the pane asks for today only
             TokenReading[] readings = agent != "codex" ? [] : now < next ? [new(next.AddMinutes(-3), "late-model", null, 40, 2)]
                 : [new(next.AddMinutes(-3), "late-model", null, 40, 2), new(next.AddSeconds(30), "early-model", null, 5, 1)];
             return Task.FromResult(new TokenReport(TokenReportState.Available, readings));

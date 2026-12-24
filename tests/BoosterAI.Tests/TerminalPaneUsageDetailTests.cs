@@ -45,7 +45,7 @@ public sealed class TerminalPaneUsageDetailTests : IDisposable
                 new() { Name = "Boreal", Directory = "/srv/boreal", Llm = "codex", Model = "standard", Enabled = true },
             ],
         });
-        vm.ReadTokenStatistics = (_, _, _, _, _, _) => Task.FromResult(TokenReport.Without(TokenReportState.Available));
+        vm.ReadTokenStatistics = (_, _, _, _, _, _, _) => Task.FromResult(TokenReport.Without(TokenReportState.Available));
         vm.ShowSampleLimitsForAll();
         foreach (var tab in vm.Tabs)
         {

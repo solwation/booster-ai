@@ -83,6 +83,7 @@ class Report:
         self.direct = {}
         self.legacy = {}
         self.first_modern = {}
+        self.older = set()
         self.tab_dirs = {}
         # A current path match is useful context. Shared directories have no single tab owner.
         for index, path in enumerate(request['tabPaths']):
@@ -213,6 +214,12 @@ class Report:
             at = timestamp(record.get('timestamp'))
             message = obj(record.get('message'))
             usage = obj(message.get('usage'))
+            if at is not None and at < self.since:
+                # A response that began before `since` belongs to the earlier period, whatever its later blocks say.
+                key = ident(message.get('id')) or ident(record.get('requestId'))
+                if key is not None and len(self.older) < MAX_ROWS:
+                    self.older.add(key)
+                continue
             if not self.in_range(at) or not usage:
                 continue
             try:
@@ -319,7 +326,7 @@ class Report:
             except OSError:
                 self.partial = self.io_errors = True
         # New Codex logs may have both formats. Use legacy events only before the thread's first response record.
-        rows = list(self.direct.values())
+        rows = [row for key, row in self.direct.items() if key not in self.older]
         rows.extend(row for (session, _, _), row in self.legacy.items() if row[0] < self.first_modern.get(session, float('inf')))
         self.partial |= len(rows) > MAX_ROWS
         rows.sort(key=lambda row: row[0], reverse=True)
