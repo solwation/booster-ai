@@ -11,6 +11,13 @@ public partial class SettingsWindow
         _issueflow = credentials;
         credentials.StatusChanged += RefreshIssueflow;
         IssueflowToken.TextChanged += (_, _) => RefreshIssueflow();
+        // Enter runs Save's check (#747); an empty box does nothing, also while Save reads "try again".
+        IssueflowToken.KeyDown += (_, e) =>
+        {
+            if (e.Key != Avalonia.Input.Key.Enter) return;
+            e.Handled = true;
+            if (IssueflowSave.IsEnabled && !string.IsNullOrWhiteSpace(IssueflowToken.Text)) OnSaveIssueflowToken(IssueflowSave, e);
+        };
         Closed += (_, _) =>
         {
             credentials.StatusChanged -= RefreshIssueflow;

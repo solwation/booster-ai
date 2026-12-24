@@ -63,6 +63,9 @@ public partial class SettingsWindow : ZoomableWindow
         Closing += OnClosing;
         // Bubbling: an open ComboBox list or popup that consumes Escape marks it handled first (#488).
         KeyDown += (_, e) => HandleEscape(e);
+        // #747: Enter in a text box must not reach the window's default button (Klar), which would close Settings.
+        // Handled below the window, so a box's own Enter handler and Enter on Klar itself work as before.
+        TabsControl.KeyDown += (_, e) => { if (e.Key == Key.Enter && e.Source is TextBox) e.Handled = true; };
             }
 
     /// <summary>The experimental automatic switch (#279): turning it on asks first; Avbryt leaves it off.</summary>
