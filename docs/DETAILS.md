@@ -1001,8 +1001,9 @@ opens its details in a separate BoosterAI window over the main window instead of
 inside the pane, so you can move it, resize it and keep several open. Clicking the same issue
 again brings its window forward. Parent and sub-issue links in the window open further windows.
 **Escape** or the window's close button closes it, and changing or removing the token closes
-them all. Confirmation and settings dialogs stay inside the pane. Issueflow asks for the window
-with a versioned message, `{"type":"issueflow:popup:1","route":"#popup/…","title":…,"width":…,"height":…}`,
+them all. Confirmation and settings dialogs stay inside the pane. BoosterAI announces this with
+`popups: 1` in `window.BoosterAI`; with an older BoosterAI, Issueflow keeps its popups in the pane.
+Issueflow asks for the window with a versioned message, `{"type":"issueflow:popup:1","route":"#popup/…","title":…,"width":…,"height":…}`,
 and BoosterAI accepts it only from a dashboard document. The route must be a `#popup/` hash on the
 dashboard address. BoosterAI keeps the title as plain text and clamps the size, which it scales
 by the pane's zoom and fits on the screen. The window uses the pane's profile, navigation limits,

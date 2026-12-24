@@ -12,10 +12,11 @@ internal sealed record IssueflowPopup(string Url, string Title, double Width, do
 internal sealed partial class IssueflowSession
 {
     internal const string Dashboard = "https://solwation.github.io/github-dashboard/";
+    // #756: `popups: 1` tells the dashboard this host opens issueflow:popup:1 windows; older hosts lack it and keep in-page popups.
     internal const string IdentifyHost = """
         if (window === window.top && location.origin === 'https://solwation.github.io' &&
             location.pathname === '/github-dashboard/' && !location.search) {
-          Object.defineProperty(window, 'BoosterAI', { value: Object.freeze({ version: 1 }) });
+          Object.defineProperty(window, 'BoosterAI', { value: Object.freeze({ version: 1, popups: 1 }) });
         }
         """;
 

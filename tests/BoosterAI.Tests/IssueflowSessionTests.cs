@@ -118,6 +118,10 @@ public class IssueflowSessionTests
     }
 
     [Fact]
+    public void TheHostSaysItOpensPopupWindows() =>
+        Assert.Contains("Object.freeze({ version: 1, popups: 1 })", IssueflowSession.IdentifyHost);
+
+    [Fact]
     public void ThePopupWindowFollowsThePageZoomWithinTheScreen()
     {
         Assert.Equal(new Avalonia.Size(900, 1025), IssueflowPopupWindow.FitSize(720, 820, 1.25, null));
