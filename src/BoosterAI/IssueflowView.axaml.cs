@@ -304,8 +304,9 @@ internal sealed class IssueflowPage(IssueflowKeeper<IssueflowBrowser> keeper, st
 }
 
 /// <summary>
-/// #759: a hidden message-only window that holds the pane's WebView2 page while no pane shows it, and where every page is created.
-/// It lives as long as the app; WebView2 keeps the page's document and processes while it is parented here.
+/// #759: a hidden, never shown top-level window that holds the pane's WebView2 page while no pane shows it, and where every page is
+/// created. It lives as long as the app; WebView2 keeps the page's document and processes while it is parented here. Not a
+/// message-only window: WebView2 documents that a WebView under HWND_MESSAGE cannot be reparented, and this one must move.
 /// </summary>
 internal static class IssueflowParking
 {
@@ -317,14 +318,15 @@ internal static class IssueflowParking
         {
             if (_handle == 0)
             {
-                _handle = CreateWindowExW(0, "STATIC", "BoosterAI Issueflow", 0, 0, 0, 0, 0, HwndMessage, 0, 0, 0);
+                _handle = CreateWindowExW(WsExToolWindow | WsExNoActivate, "STATIC", "BoosterAI Issueflow", WsPopup, 0, 0, 0, 0, 0, 0, 0, 0);
                 if (_handle == 0) throw new InvalidOperationException("The Issueflow parking window could not be created.");
             }
             return _handle;
         }
     }
 
-    private static readonly nint HwndMessage = -3;
+    // A popup that is never shown (no WS_VISIBLE), kept out of the taskbar and Alt+Tab and never activated.
+    private const int WsPopup = unchecked((int)0x80000000), WsExToolWindow = 0x00000080, WsExNoActivate = 0x08000000;
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     private static extern nint CreateWindowExW(int exStyle, string className, string windowName, int style, int x, int y,

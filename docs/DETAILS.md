@@ -995,7 +995,7 @@ The page stays loaded while it is not shown (#759). Moving or swapping the Issue
 the layout, maximizing, or going back to the main page and opening the terminal view again shows
 the same page at once, with its scroll position and view, instead of loading it again. Only one
 pane shows Issueflow at a time. When no pane shows it, BoosterAI moves the page's WebView2
-controller to a hidden message-only window (`IssueflowParking`) instead of closing it; the next pane
+controller to a hidden, never shown window (`IssueflowParking`) instead of closing it; the next pane
 that shows Issueflow moves it into its own window (`CoreWebView2Controller.ParentWindow`) and sizes
 it. `IssueflowKeeper` owns that one page: it closes it when the token is changed or removed, when
 the page fails (the pane then offers **Försök igen**), and when BoosterAI exits, so no WebView2
