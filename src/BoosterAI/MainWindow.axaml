@@ -448,7 +448,7 @@
                     <TextBlock Grid.Column="0" Classes="name" Text="{Binding Name}" IsVisible="{Binding ShowProjectName}" Opacity="{Binding RowOpacity}"
                                VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding RowNameTip}" />
                     <TextBox Grid.Column="0" Classes="inline name" Text="{Binding Name}" IsVisible="{Binding ShowSubTabName}" Opacity="{Binding RowOpacity}"
-                             Watermark="{local:T col.tabname}" ToolTip.Tip="{Binding NameTip}" MinWidth="30"
+                             Watermark="{local:T col.tabname}" ToolTip.Tip="{Binding NameTip}" MinWidth="30" KeyDown="OnSubTabNameKeyDown"
                              AutomationProperties.HelpText="{Binding SubTabOfName}" />
                     <!-- Rename from the row menu or F2 (#258): replaces the name until Enter or focus loss saves, Esc cancels. -->
                     <TextBox Grid.Column="0" Classes="inline name rename" Classes.invalid="{Binding HasRenameError}" Text="{Binding RenameText}"

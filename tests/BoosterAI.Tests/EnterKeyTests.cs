@@ -89,4 +89,37 @@ public sealed class EnterKeyTests : IDisposable
         }
         finally { if (window.IsVisible) window.Close(); }
     });
+
+    [Fact]
+    public void EnterInASubtabNameBoxSavesWithoutStartingButStartStillTakesEnter() => UiSession.Run(() =>
+    {
+        Loc.Use("sv");
+        var vm = new MainViewModel(new AppConfig
+        {
+            CheckForUpdates = false,
+            Tabs = [new() { Name = "Atlas", Directory = "/srv/atlas", Enabled = true, SubTabs = [new() { Name = "Atlas-api", Enabled = true }] }],
+        });
+        // Counts starts and never finishes one: no shell or terminal is run.
+        var starts = 0;
+        vm.RunStartWork = _ => { starts++; return new TaskCompletionSource<MainViewModel.StartOutcome>().Task; };
+        var window = new MainWindow(vm) { Width = 1100, Height = 720 };
+        try
+        {
+            window.Show();
+            Dispatcher.UIThread.RunJobs();
+            var box = window.GetVisualDescendants().OfType<TextBox>().Single(b => b.IsEffectivelyVisible && b.Text == "Atlas-api");
+            box.Focus();
+            box.Text = "Atlas-web";
+            Press(window);
+            Assert.False(box.IsFocused);
+            Assert.Equal(0, starts);
+            Assert.Equal("Atlas-web", ConfigStore.TryRead()!.Tabs[0].SubTabs[0].Name);
+
+            var start = window.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "LaunchButton");
+            start.Focus();
+            Press(window);
+            Assert.Equal(1, starts);
+        }
+        finally { window.Close(); }
+    });
 }

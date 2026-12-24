@@ -369,6 +369,16 @@ public partial class MainWindow : ZoomableWindow
     private TextBox? RenameBox(TabViewModel tab) =>
         this.GetVisualDescendants().OfType<TextBox>().FirstOrDefault(b => b.Classes.Contains("rename") && b.DataContext == tab);
 
+    /// <summary>Enter in a subtab's name box confirms the name (#748): it is saved and the focus moves to the row's grip.
+    /// Handled here, so the key never reaches the default button (Start).</summary>
+    private void OnSubTabNameKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Enter || sender is not TextBox box) return;
+        e.Handled = true;
+        _vm.Save();
+        FocusRowGrip(box);
+    }
+
     /// <summary>Enter saves (an invalid name keeps the box open with the reason), Esc cancels; focus then returns to the row.</summary>
     private void OnRenameKeyDown(object? sender, KeyEventArgs e)
     {
@@ -436,8 +446,8 @@ public partial class MainWindow : ZoomableWindow
 
     /// <summary>Alt+Up/Down moves the row holding the focus one step and saves the order (#156). A ComboBox keeps its own
     /// Alt+Down (open the list): it handles the key first, so a handled event is left alone. Enter on a live row (its grip
-    /// or status line has the focus) shows its terminal tab (#253); buttons and lists handle their own Enter first, and a
-    /// subtab's name box keeps Enter as before.</summary>
+    /// or status line has the focus) shows its terminal tab (#253); buttons and lists handle their own Enter first, as
+    /// does a subtab's name box, which only confirms the name (#748).</summary>
     private void OnRowKeyDown(object? sender, KeyEventArgs e)
     {
         if (e.Handled || (sender as Control)?.DataContext is not TabViewModel tab) return;
