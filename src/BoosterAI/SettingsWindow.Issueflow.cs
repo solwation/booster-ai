@@ -66,5 +66,5 @@ public partial class SettingsWindow
     }
 
     private void OnCreateIssueflowToken(object? sender, RoutedEventArgs e) =>
-        ExternalLink.Open("https://github.com/settings/personal-access-tokens/new");
+        LinkFailedWindow.OpenLink(this, "https://github.com/settings/personal-access-tokens/new");
 }

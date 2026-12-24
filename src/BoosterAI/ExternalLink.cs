@@ -5,7 +5,7 @@ namespace BoosterAI;
 
 /// <summary>
 /// Opens a web page in the system's default handler. A missing browser or URL handler must never end the app
-/// (#175): the failure is swallowed and reported as false, so a button simply does nothing.
+/// (#175): the failure is swallowed and reported as false; a button then says so (<see cref="LinkFailedWindow"/>, #750).
 /// </summary>
 public static class ExternalLink
 {

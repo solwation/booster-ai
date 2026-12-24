@@ -21,6 +21,6 @@ public partial class SettingsModelAdviceView : UserControl
     private void OnProfileSource(object? sender, RoutedEventArgs e)
     {
         if (DataContext is not SettingsModelAdviceViewModel { HasProfile: true } vm) return;
-        ExternalLink.Open(vm.Source);
+        LinkFailedWindow.OpenLink(this, vm.Source);
     }
 }

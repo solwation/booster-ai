@@ -23,7 +23,6 @@ public partial class ConfirmInstallWindow : ZoomableWindow
 
     private void OnReadMore(object? sender, RoutedEventArgs e)
     {
-        // No browser: the URL is in the README.
-        ExternalLink.Open(OrchestraUrl);
+        LinkFailedWindow.OpenLink(this, OrchestraUrl);
     }
 }
