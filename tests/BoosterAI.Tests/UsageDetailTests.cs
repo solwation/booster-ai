@@ -33,6 +33,19 @@ public sealed class UsageDetailTests : IDisposable
         TestFolder.Delete(_root);
     }
 
+    [Theory]
+    [InlineData("sv", 1, "W: 1 procentenhet använd i dag")]
+    [InlineData("sv", 2, "W: 2 procentenheter använda i dag")]
+    [InlineData("en", 1, "W: 1 percentage point used today")]
+    [InlineData("en", 2, "W: 2 percentage points used today")]
+    public void TheSpokenNameOfTodaysBarAgreesInNumber(string language, double points, string spoken)
+    {
+        Loc.Use(language);
+        var now = DateTimeOffset.UnixEpoch;
+        var row = Assert.Single(UsageTodayRow.Build([new(UsageKind.Week, points, now, FromMidnight: true)], _ => "W", null, now, TimeZoneInfo.Utc));
+        Assert.Equal(spoken, row.Name);
+    }
+
     /// <summary>Atlas (claude) and Boreal (codex) run, then <paramref name="extra"/> idle claude rows to make the list scroll.</summary>
     private static MainViewModel Build(int extra = 0)
     {

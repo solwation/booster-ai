@@ -29,7 +29,7 @@ public sealed record UsageTodayRow(string Label, double Value, double Maximum, s
             var name = label(w.Kind);
             var number = LimitPercent.Text(w.Points);
             var note = w.FromMidnight ? "" : Loc.Format("usage.today.from", Clock(w.Since));
-            var spoken = Loc.Format("usage.today.points.name", name, number) + (note.Length > 0 ? ", " + note : "");
+            var spoken = Loc.FormatCount("usage.today.points.name", number == "1" ? 1 : 2, name, number) + (note.Length > 0 ? ", " + note : "");
             rows.Add(new(name, w.Points, max, Loc.Format("usage.today.points", number), note, spoken));
         }
         if (report is { State: TokenReportState.Available or TokenReportState.Partial } && TodayUsage.Tokens(report.Readings, now, zone) is { } tokens)
