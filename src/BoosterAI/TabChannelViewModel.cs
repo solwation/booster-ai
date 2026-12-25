@@ -294,6 +294,9 @@ public sealed class QuestionViewModel : Observable
     public string SendName => Loc.Format("question.send.name", Tab.Name.Trim());
     public string PanelName => Loc.Format("question.name", Tab.Name.Trim(), Text);
 
+    /// <summary>The user closed the terminal view's popup without answering (#777): it does not open by itself for this question again, in any window.</summary>
+    internal bool PutAside { get; set; }
+
     internal void TrackNotification(Action? dismiss)
     {
         if (dismiss is not null) (_dismissNotifications ??= []).Add(dismiss);

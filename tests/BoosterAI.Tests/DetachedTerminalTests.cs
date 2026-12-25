@@ -373,6 +373,27 @@ public sealed class DetachedTerminalTests : IDisposable
         Assert.Equal(width, detached.Width);
     });
 
+    /// <summary>#777: a question opens in the window that shows its tab, when that window is the active one.</summary>
+    [Fact]
+    public void AQuestionOpensInTheWindowThatShowsItsTab() => Run(TerminalLayout.Grid2x2Id, (window, vm) =>
+    {
+        var detached = Detach(window, 1);
+        var tab = detached.FocusedTab!;
+        var active = false;
+        detached.View.WindowActive = () => active;
+        window.TerminalViewControl.WindowActive = () => true;
+        tab.SetChannel(new TabChannelState(null, [new TabQuestion("q1", "Which branch?", ["main"], false, 1)], []));
+        bool Open(TerminalView view) => view.FindControl<QuestionPanelView>("Questions")!.IsEffectivelyVisible;
+        Settle(window);
+        Assert.False(Open(detached.View));
+        active = true;
+        Settle(window);
+        Assert.True(Open(detached.View));
+        Assert.False(Open(window.TerminalViewControl));
+        detached.Close();
+        Settle(window);
+    });
+
     [Fact]
     public void KeysWorkInTheDetachedWindow() => Run(TerminalLayout.Grid2x2Id, (window, vm) =>
     {

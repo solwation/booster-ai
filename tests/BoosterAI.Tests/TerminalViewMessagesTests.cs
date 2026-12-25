@@ -12,8 +12,8 @@ namespace BoosterAI.Tests;
 
 /// <summary>
 /// The agent's channel status and open questions in the embedded terminal view (#386): opened above the terminal, answered in place
-/// through the same answer file as the question panel, following a tab switch, stale ones hidden, and the keyboard staying with
-/// the terminal until a question is clicked and going back after the answer.
+/// through the same answer file as the question panel, following a tab switch, stale ones hidden, and the question of a visible
+/// tab opening by itself (#777), and the keyboard going back to the terminal after the answer.
 /// </summary>
 [Collection(ConfigFileCollection.Name)]
 public sealed class TerminalViewMessagesTests : IDisposable
@@ -70,6 +70,7 @@ public sealed class TerminalViewMessagesTests : IDisposable
         {
             Dispatcher.UIThread.RunJobs();
             window.UpdateLayout();
+            window.TerminalViewControl.Tick();
             AvaloniaHeadlessPlatform.ForceRenderTimerTick();
         }
     }
@@ -161,15 +162,15 @@ public sealed class TerminalViewMessagesTests : IDisposable
         Assert.Empty(empty.Questions);
         Assert.Equal("Blockerad: Need the branch for the fix", atlas.Status);
         Assert.Equal("Det finns en fråga", atlas.Indicator);
-        Assert.Empty(atlas.Questions); // collapsed until clicked (#417)
+        Assert.Equal(["Which branch?"], atlas.Questions); // opens by itself (#777)
         Assert.Equal(["Which branch?"], atlasOpen.Questions);
-        // Showing the indicator takes nothing from the terminal.
-        Assert.True(keyboard);
+        Assert.False(keyboard);
         Assert.Equal("Arbetar: Running the tests", boreal.Status);
         Assert.Null(boreal.Indicator);
         Assert.Empty(boreal.Questions);
         Assert.Equal(atlas.Status, back.Status);
         Assert.Equal("Det finns en fråga", back.Indicator);
+        Assert.Equal(["Which branch?"], back.Questions); // the step hid it, the user did not close it
     }
 
     [Fact]
@@ -239,14 +240,12 @@ public sealed class TerminalViewMessagesTests : IDisposable
     [Fact]
     public void FreeTextIsTypedAfterOpeningQuestionPanelAndEnterSendsItAndGivesTheKeyboardBack()
     {
-        var (onTerminalFirst, inQuestion, answer, keyboard) = Run((window, vm, session) =>
+        var (inQuestion, answer, keyboard) = Run((window, vm, session) =>
         {
             var a = vm.Tabs[0];
             Write(session, a, Question(Now - 1000, "q1", "Which branch?", [], true));
             Poll(vm, session, a);
             window.OpenTerminalView(a);
-            Settle(window);
-            var first = KeyboardOnTerminal(window);
             OpenQuestionPanel(window);
             var box = window.TerminalViewControl.FindControl<QuestionPanelView>("Questions")!.GetVisualDescendants().OfType<TextBox>().Single();
             var inQuestion = ReferenceEquals(window.FocusManager?.GetFocusedElement(), box);
@@ -258,9 +257,8 @@ public sealed class TerminalViewMessagesTests : IDisposable
             window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
             Settle(window);
             var file = AnswerFile(session, a, "q1");
-            return (first, inQuestion, File.Exists(file) ? TabChannel.ParseAnswer(File.ReadAllText(file))?.Text : null, KeyboardOnTerminal(window));
+            return (inQuestion, File.Exists(file) ? TabChannel.ParseAnswer(File.ReadAllText(file))?.Text : null, KeyboardOnTerminal(window));
         });
-        Assert.True(onTerminalFirst);
         Assert.True(inQuestion);
         Assert.Equal("release/2.4\nafter checks", answer?.ReplaceLineEndings("\n"));
         Assert.True(keyboard);
@@ -295,6 +293,157 @@ public sealed class TerminalViewMessagesTests : IDisposable
         Assert.True(panelClosed);
         Assert.True(indicatorStillVisible);
     }
+
+    private static string[] Popup(TerminalView view)
+    {
+        var panel = view.FindControl<QuestionPanelView>("Questions")!;
+        return !panel.IsEffectivelyVisible ? [] : panel.GetVisualDescendants().OfType<SelectableTextBlock>()
+            .Where(t => t.IsEffectivelyVisible).Select(t => t.Text ?? "").ToArray();
+    }
+
+    private static void Choose(MainWindow window, string option)
+    {
+        window.TerminalViewControl.FindControl<QuestionPanelView>("Questions")!.GetVisualDescendants().OfType<Button>()
+            .Single(b => b.IsEffectivelyVisible && b.Classes.Contains("question-option") && Equals(b.Content, option))
+            .RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        Settle(window);
+    }
+
+    [Fact]
+    public void QuestionsOfVisiblePanesOpenByThemselvesOneTabAtATimeOldestFirst() => Run((window, vm, session) =>
+    {
+        window.Width = 1600;
+        window.Height = 960;
+        var (a, b) = (vm.Tabs[0], vm.Tabs[1]);
+        var view = window.TerminalViewControl;
+        long time = 1000;
+        view.Clock = () => time;
+        window.OpenTerminalView(a);
+        window.SetTerminalLayout(TerminalLayout.SplitHId);
+        Settle(window);
+        Assert.Equal([a, b], view.PaneViews.Select(p => p.Model?.Tab));
+        Assert.Empty(Popup(view));
+
+        var at = Now - 5000;
+        Write(session, b, Question(at, "b1", "Boreal first?", ["Ja"], false));
+        Write(session, a, Question(at + 1, "a1", "Atlas one?", ["Ja"], false) + Question(at + 2, "a2", "Atlas two?", ["Nej"], false));
+        Poll(vm, session, a);
+        Poll(vm, session, b);
+        Settle(window);
+        Assert.Equal(["Boreal first?"], Popup(view));
+        Assert.Equal(0, view.FocusedPaneIndex); // the pane worked in keeps its place
+        var layer = view.FindControl<Grid>("QuestionLayer")!;
+        Assert.True(window.FocusManager?.GetFocusedElement() is Visual focused && layer.IsVisualAncestorOf(focused));
+        var centre = Center(view.FindControl<Border>("QuestionCard")!, window);
+        Assert.InRange(centre.X, window.ClientSize.Width / 2 - 2, window.ClientSize.Width / 2 + 2);
+        Assert.InRange(centre.Y, window.ClientSize.Height / 2 - 30, window.ClientSize.Height / 2 + 30); // the title bar is above the view
+
+        Choose(window, "Ja");
+        Assert.True(File.Exists(AnswerFile(session, b, "b1")));
+        Assert.Equal(["Atlas one?", "Atlas two?"], Popup(view));
+        Choose(window, "Ja");
+        Assert.Equal(["Atlas two?"], Popup(view)); // answered one of two: the other is still asked
+
+        // Closed without an answer: it stays on the status line, and only a new question opens.
+        time += TerminalView.QuietTime;
+        window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
+        Settle(window);
+        Assert.Empty(Popup(view));
+        Assert.True(KeyboardOnTerminal(window));
+        Assert.True(view.PaneViews[0].FindControl<Button>("QuestionButton")!.IsEffectivelyVisible);
+        Poll(vm, session, a);
+        Settle(window);
+        Assert.Empty(Popup(view));
+        Write(session, b, Question(at + 3, "b2", "Boreal again?", ["Ja"], false));
+        Poll(vm, session, b);
+        Settle(window);
+        Assert.Equal(["Boreal again?"], Popup(view));
+
+        // A click outside closes it too.
+        time += TerminalView.QuietTime;
+        window.MouseDown(new Point(20, window.ClientSize.Height - 20), MouseButton.Left);
+        window.MouseUp(new Point(20, window.ClientSize.Height - 20), MouseButton.Left);
+        Settle(window);
+        Assert.Empty(Popup(view));
+        Assert.False(File.Exists(AnswerFile(session, b, "b2")));
+        return true;
+    });
+
+    [Fact]
+    public void AQuestionWaitsForTheActiveWindowAndForItsTabToBeVisible() => Run((window, vm, session) =>
+    {
+        window.Width = 1600;
+        window.Height = 960;
+        var (a, b) = (vm.Tabs[0], vm.Tabs[1]);
+        var view = window.TerminalViewControl;
+        var active = false;
+        view.WindowActive = () => active;
+        Write(session, b, Question(Now - 2000, "b1", "Boreal?", ["Ja"], false));
+        Poll(vm, session, b);
+        Settle(window);
+        window.OpenTerminalView(a);
+        active = true;
+        Settle(window);
+        Assert.Empty(Popup(view)); // Boreal has no pane
+
+        active = false;
+        window.SetTerminalLayout(TerminalLayout.SplitHId);
+        Settle(window);
+        Assert.Empty(Popup(view));
+        Assert.True(KeyboardOnTerminal(window));
+
+        view.ToggleMaximizedPane(0); // Atlas covers Boreal's pane
+        active = true;
+        Settle(window);
+        Assert.Empty(Popup(view));
+        view.ToggleMaximizedPane(0);
+        Settle(window);
+        Assert.Equal(["Boreal?"], Popup(view));
+
+        // The pane goes to the background with its question, which is not put aside.
+        view.SetFocusedPane(0);
+        view.ToggleMaximizedPane(0);
+        Settle(window);
+        Assert.Empty(Popup(view));
+        return true;
+    });
+
+    [Fact]
+    public void KeysAndClicksMeantForTheTerminalNeverAnswerAQuestionThatJustOpened() => Run((window, vm, session) =>
+    {
+        var a = vm.Tabs[0];
+        var view = window.TerminalViewControl;
+        long time = 1000;
+        view.Clock = () => time;
+        window.OpenTerminalView(a);
+        Write(session, a, Question(Now - 1000, "q1", "Deploy?", ["Ja"], true));
+        Poll(vm, session, a);
+        Settle(window);
+        Assert.Equal(["Deploy?"], Popup(view));
+        var option = view.FindControl<QuestionPanelView>("Questions")!.GetVisualDescendants().OfType<Button>().First(b => b.Classes.Contains("question-option"));
+        Assert.Same(option, window.FocusManager?.GetFocusedElement());
+
+        // Typing goes on past the quiet time: every key starts it again.
+        for (var i = 0; i < 4; i++)
+        {
+            time += TerminalView.QuietTime - 100;
+            window.KeyPress(Key.Space, RawInputModifiers.None, PhysicalKey.Space, " ");
+            window.KeyRelease(Key.Space, RawInputModifiers.None, PhysicalKey.Space, " ");
+            window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+            window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
+        }
+        Click(window, option);
+        Settle(window);
+        Assert.Equal(["Deploy?"], Popup(view));
+        Assert.False(File.Exists(AnswerFile(session, a, "q1")));
+
+        time += TerminalView.QuietTime;
+        window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+        Settle(window);
+        Assert.True(File.Exists(AnswerFile(session, a, "q1")));
+        Assert.Empty(Popup(view));
+        return true;
+    });
 
     [Fact]
     public void StaleStatusAndExpiredQuestionsAreHidden()
@@ -413,8 +562,7 @@ public sealed class TerminalViewMessagesTests : IDisposable
             Settle(window);
             var view = window.TerminalViewControl;
             Assert.Equal(2, view.PaneViews.Count);
-            Click(window, view.PaneViews[0].FindControl<Button>("QuestionButton")!);
-            Settle(window);
+            view.FocusQuestion(); // it opened by itself (#777); this ends the quiet time
 
             var panel = view.FindControl<QuestionPanelView>("Questions")!;
             var scroll = panel.FindControl<ScrollViewer>("QuestionScroll")!;
@@ -492,6 +640,7 @@ public sealed class TerminalViewMessagesTests : IDisposable
             window.Width = 1600;
             window.Height = 960;
             var (atlas, boreal) = (vm.Tabs[0], vm.Tabs[1]);
+            window.TerminalViewControl.WindowActive = () => false; // opened from the status line only (#777 opens it otherwise)
             var at = Now - 2000;
             Write(session, atlas, Question(at, "initial", "Deploy Atlas?", ["Deploy", "Wait"], false));
             Write(session, boreal, Status(at, "blocked", "Waiting for a branch")
