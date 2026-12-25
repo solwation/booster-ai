@@ -9,7 +9,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { dependencyFingerprint, dependenciesRecorded, downloadVoice, recordDependencies, resolveSpeechVoice, toPcm16,
-  verifyVoiceFiles, voiceDirectory } from './speech-prepare.mjs';
+  voiceDirectory, voiceFileProblems } from './speech-prepare.mjs';
 
 const directory = path.dirname(fileURLToPath(import.meta.url));
 const CACHE_DIR = path.join(directory, 'models');
@@ -99,7 +99,8 @@ try {
     }
   } else {
     globalThis.fetch = () => { throw new Error('Offline synthesis forbids network requests.'); };
-    await verifyVoiceFiles(CACHE_DIR, spec);
+    // A missing or damaged file is reported, never deleted (#774): BoosterAI then shows the voice as incomplete.
+    if ((await voiceFileProblems(CACHE_DIR, spec)).length) { send({ type: 'incomplete' }); process.exit(1); }
     const tts = await loadVoice(loadEngine(), spec);
     input.on('line', line => {
       if (line.length > MAX_TEXT * 6 + 100) { send({ type: 'error' }); return stop(); }

@@ -87,22 +87,37 @@ function hashFile(filePath) {
   });
 }
 
+/** 'ok', 'missing' or 'damaged' (wrong size or SHA-256). A read error is thrown, never taken for a damaged file. */
+async function fileState(filePath, expected) {
+  let stat;
+  try { stat = await fs.stat(filePath); }
+  catch (error) { if (error?.code === 'ENOENT' || error?.code === 'ENOTDIR') return 'missing'; throw error; }
+  if (!stat.isFile() || stat.size !== expected.size) return 'damaged';
+  return await hashFile(filePath) === expected.sha256 ? 'ok' : 'damaged';
+}
+
 async function fileMatches(filePath, expected) {
-  try {
-    const stat = await fs.stat(filePath);
-    return stat.size === expected.size && await hashFile(filePath) === expected.sha256;
-  } catch { return false; }
+  try { return await fileState(filePath, expected) === 'ok'; } catch { return false; }
+}
+
+/**
+ * The voice's files that are missing or damaged. Nothing is deleted (#774): a check at worker start that hit a passing read
+ * error (a file held by a virus scanner on the Windows side, say) used to delete a downloaded 63 MB model while its prepared
+ * marker stayed. A preparation replaces a damaged file anyway, by renaming a verified download over it.
+ */
+export async function voiceFileProblems(cacheDir, spec) {
+  const root = voiceDirectory(cacheDir, spec);
+  const problems = [];
+  for (const [relativePath, expected] of Object.entries(spec.files)) {
+    const state = await fileState(path.join(root, ...relativePath.split('/')), expected);
+    if (state !== 'ok') problems.push({ file: relativePath, state });
+  }
+  return problems;
 }
 
 export async function verifyVoiceFiles(cacheDir, spec) {
-  const root = voiceDirectory(cacheDir, spec);
-  for (const [relativePath, expected] of Object.entries(spec.files)) {
-    const filePath = path.join(root, ...relativePath.split('/'));
-    if (!await fileMatches(filePath, expected)) {
-      await fs.rm(filePath, { force: true });
-      throw new Error(`Checksum mismatch for ${relativePath}`);
-    }
-  }
+  const problems = await voiceFileProblems(cacheDir, spec);
+  if (problems.length) throw Object.assign(new Error(`Voice files ${problems[0].state}: ${problems[0].file}`), { code: 'VOICE_INCOMPLETE' });
 }
 
 /**

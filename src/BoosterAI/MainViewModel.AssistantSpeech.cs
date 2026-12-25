@@ -194,7 +194,8 @@ public sealed partial class MainViewModel
         void Fail(SpeechResult result, string language)
         {
             var embedded = result == SpeechResult.NotPrepared || (result == SpeechResult.Failed && EffectiveSpeechSource == EmbeddedSpeechVoices.Embedded);
-            Report(SpeechErrorKey(result, embedded), embedded ? EmbeddedVoiceTitle(language) : new LanguageChoice(language).Label);
+            var incomplete = result == SpeechResult.NotPrepared && EmbeddedVoiceIncomplete(language);
+            Report(SpeechErrorKey(result, embedded, incomplete), embedded ? EmbeddedVoiceTitle(language) : new LanguageChoice(language).Label);
         }
 
         void Report(string key, string label)

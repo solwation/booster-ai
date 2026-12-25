@@ -20,6 +20,7 @@ internal sealed partial class EmbeddedSpeech
                 _idle?.Dispose();
                 _idle = null;
                 await StopWorkerAsync().ConfigureAwait(false);
+                _incomplete.TryRemove(voice.Id, out _);
                 var others = EmbeddedSpeechVoices.All.Where(v => v != voice).Select(v => (v.Repo, v.Revision)).ToList();
                 return await Task.Run(() => LocalModelRemoval.Remove(DirectoryPath, [voice.PreparedMarkerName], voice.Repo, voice.Revision, others),
                     CancellationToken.None).ConfigureAwait(false);
