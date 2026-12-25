@@ -1,11 +1,50 @@
-version: 0.129.0
-previous: v0.128.0
-sv: Issueflow-rutan laddas inte längre om när du flyttar den eller går till huvudmenyn och tillbaka; kommentarerna öppnas i eget fönster.
-en: The Issueflow pane no longer reloads when you move it or go to the main page and back; comments open in their own window.
-feature: 759
-title.sv: Issueflow laddas inte om
-title.en: Issueflow no longer reloads
-howto.sv: Flytta Issueflow-rutan, byt layout eller gå till huvudmenyn och tillbaka: sidan visas direkt med samma vy och scrollposition. Klicka på kommentarsräknaren för att läsa kommentarerna i ett eget fönster.
-howto.en: Move the Issueflow pane, change the layout or go to the main page and back: the page shows at once with the same view and scroll position. Click the comment count to read the comments in their own window.
-docs: DETAILS.md#issueflow-pane
+version: 0.130.0
+previous: v0.129.0
+sv: Dra ut en ruta till ett eget fönster på en annan skärm, och se agenternas ärenden och notiser från Issueflow.
+en: Drag a pane out to its own window on another monitor, and see the agents' issues and notifications from Issueflow.
+feature: 761
+title.sv: Rutor i egna fönster för flera skärmar
+title.en: Panes in windows of their own for several monitors
+howto.sv: Välj ⋮ > Öppna i eget fönster i en ruta. Agenten fortsätter utan omstart, och fönstret har en egen Layout-knapp för fler rutor. Stäng fönstret för att flytta tillbaka agenten.
+howto.en: Choose ⋮ > Open in its own window in a pane. The agent goes on without a restart, and the window has its own Layout button for more panes. Close the window to move the agent back.
+image: releases/0.130.0/window.png
+docs: DETAILS.md#terminal-view-in-boosterai
+topic: own-windows
+topictitle.sv: Rutor i egna fönster
+topictitle.en: Panes in windows of their own
+feature: 771
+title.sv: Dra ut en ruta ur fönstret
+title.en: Drag a pane out of the window
+howto.sv: Dra rutan i draghandtaget och släpp den utanför fönstret, även på en annan skärm. Den öppnas i ett eget fönster där du släpper den. Escape avbryter.
+howto.en: Drag the pane by its handle and release it outside the window, also on another monitor. It opens in its own window where you release it. Escape cancels.
+image.sv: releases/0.130.0/drag-sv.png
+image.en: releases/0.130.0/drag-en.png
+docs: DETAILS.md#terminal-view-in-boosterai
+topic: own-windows
+feature: 769
+title.sv: Se agentens ärenden med ett klick
+title.en: See the agent's issues with one click
+howto.sv: Klicka på antalet ärenden i en ruta på Windows. Du ser vad agenten arbetar med, andra pågående ärenden och backloggen, med de senaste kommentarerna. Kräver en sparad token för Issueflow.
+howto.en: Click the issue count in a pane on Windows. You see what the agent works on, other issues in progress and the backlog, with the latest comments. Needs a saved token for Issueflow.
+image.sv: releases/0.130.0/issues-sv.png
+image.en: releases/0.130.0/issues-en.png
+docs: DETAILS.md#issues-from-issueflow-in-boosterai
+topic: active-issues
+feature: 766
+title.sv: Issueflows notiser i Windows
+title.en: Issueflow's notifications in Windows
+howto.sv: Slå på klockan för ett projekt i Issueflow. Notiserna visas av BoosterAI, även när ingen ruta visar Issueflow. Stäng av dem i Inställningar → Allmänt → Issueflow.
+howto.en: Turn on the bell for a project in Issueflow. BoosterAI shows its notifications, also when no pane shows Issueflow. Turn them off in Settings → General → Issueflow.
+image.sv: releases/0.130.0/notices-sv.png
+image.en: releases/0.130.0/notices-en.png
+docs: DETAILS.md#issues-from-issueflow-in-boosterai
 topic: issueflow
+feature: 768
+title.sv: AI-sammanfattningen känner till ärendena
+title.en: The AI summary knows the issues
+howto.sv: Med AI-övervakning på och en sparad token för Issueflow skickas även flikarnas ärenden, kommentarer och Issueflows notiser till den valda assistenten, med hemligheter maskerade. Stäng av det i Inställningar → AI-assistans.
+howto.en: With AI monitoring on and a saved token for Issueflow, the tabs' issues, their comments and Issueflow's notifications are also sent to the chosen assistant, with secrets masked. Turn it off in Settings → AI assistance.
+image.sv: releases/0.130.0/assistant-sv.png
+image.en: releases/0.130.0/assistant-en.png
+docs: DETAILS.md#issues-from-issueflow-in-boosterai
+topic: ai-assistance

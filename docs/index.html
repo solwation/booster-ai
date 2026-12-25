@@ -1061,6 +1061,12 @@
                 <span>Multi-pane layouts</span>
               </label>
               <label class="gallery-option">
+                <input type="radio" name="preview-workspace" value="own-window"
+                  data-src="releases/0.130.0/drag-en.png?v=771" data-alt="The Boreal pane framed with the label Release to open in its own window while it is dragged out of a two-by-two layout"
+                  data-caption="Drag a pane by its handle and release it outside the window to move the agent to another monitor. Nothing restarts, and the new window has its own layout.">
+                <span>Panes on other monitors</span>
+              </label>
+              <label class="gallery-option">
                 <input type="radio" name="preview-workspace" value="statistics-pane"
                   data-src="showcase/statistics-en.png?v=736" data-alt="Three terminals and a statistics pane with active issues, CPU, memory, GPU and a chart of quota usage over time"
                   data-caption="Choose Statistics below Empty pane to follow activity and resource use. Open Filters to focus the chart on an agent, model or tab. Scroll for shared quotas and today’s tokens.">
@@ -1077,6 +1083,12 @@
                   data-src="releases/0.127.0/badge-en.png?v=745" data-alt="An issue badge showing three beside Atlas, with the integration test status on the next line"
                   data-caption="When an agent reports its active issues, the count appears beside the tab name. Read the agent’s status on the line below.">
                 <span>Active issues</span>
+              </label>
+              <label class="gallery-option">
+                <input type="radio" name="preview-workspace" value="issue-list"
+                  data-src="releases/0.130.0/issues-en.png?v=769" data-alt="Issues of the example project Atlas: two the agent works on, one of them expanded with its latest comments, one more in progress and the backlog"
+                  data-caption="On Windows with an Issueflow token, click the issue count to see what the agent works on, the backlog and the latest comments.">
+                <span>Issue list</span>
               </label>
               <label class="gallery-option">
                 <input type="radio" name="preview-workspace" value="shell"
@@ -1279,6 +1291,7 @@
               <li>BoosterAI remembers which tab was in each pane, and you can drag a pane&#x27;s header handle onto another pane to swap them live.</li>
               <li>Press <code>Ctrl+Tab</code> to move between panes. Use <code>Ctrl+Alt+PgUp/PgDn</code> (or <code>Ctrl+Alt+Left/Right</code>, which GNOME on Ubuntu keeps for workspaces) to change what a pane shows, skipping tabs already visible in another pane.</li>
               <li>Press <code>Ctrl+Shift+Enter</code> to maximize a pane, and again to restore the layout.</li>
+              <li>Drag a pane out of the window to open it in its own, for example on another monitor. Close that window to bring the agent back.</li>
             </ul>
           </div>
         </div>
@@ -1301,7 +1314,7 @@
         </div>
         <div class="bento-card col-span-2">
           <h3>AI monitoring</h3>
-          <p>Turn on <strong>AI monitoring</strong> in Settings → AI assistance for short updates from Claude Code or Codex. After the first overview, summaries focus on what changed by project. Monitoring is off by default and may use extra tokens.</p>
+          <p>Turn on <strong>AI monitoring</strong> in Settings → AI assistance for short updates from Claude Code or Codex. After the first overview, summaries focus on what changed by project. With a saved Issueflow token, they also use the projects’ issues and comments. Monitoring is off by default and may use extra tokens.</p>
           <p>Hover over the star to read more, refresh the summary or mute speech. Questions and approvals leave the summary compact. The assistant can use active issue counts to explain changes. Each pane shows the active issue count beside the tab name and the agent’s status below it.</p>
           <a class="detail-link" href="https://github.com/solwation/booster-ai/blob/main/docs/DETAILS.md#ai-monitoring">AI monitoring guide</a>
         </div>
@@ -1338,7 +1351,7 @@
 
         <div class="bento-card">
           <h3>Start commands</h3>
-          <p>Run a saved command or skill when a tab starts. Use <code>/orkester</code> to work through a shared issue queue. On Windows, <a href="https://github.com/solwation/booster-ai/blob/main/docs/DETAILS.md#issueflow-pane">follow the queue in an Issueflow pane</a>.</p>
+          <p>Run a saved command or skill when a tab starts. Use <code>/orkester</code> to work through a shared issue queue. On Windows, <a href="https://github.com/solwation/booster-ai/blob/main/docs/DETAILS.md#issueflow-pane">follow the queue in an Issueflow pane</a> and get its notifications from BoosterAI.</p>
           <a class="detail-link" href="https://github.com/solwation/booster-ai/blob/main/docs/DETAILS.md#the-start-command">Start command guide</a>
         </div>
 
