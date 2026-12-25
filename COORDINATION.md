@@ -144,8 +144,16 @@ orkester: booster-olw-win10-opus-5.5-20261028
   `gpt-5` or `gemini-3-pro`, at most 12 characters. Read it from the runtime or host
   adapter (`claude-opus-5-5` becomes `opus-5.5`); use the CLI name (`codex`, `agy`) when
   the model is not reported. Never guess a model.
-- `YYYYMMDD`: the session's UTC start date. `suffix`: `b`, `c`, … only when an existing
-  label already uses the ID for another session.
+- `YYYYMMDD`: the session's UTC start date. `suffix`: `b`, `c`, … only when another
+  session already uses the ID, shown by an existing label or an issue comment (labels are
+  deleted when a session ends). Check at session start and again right before the first
+  claim, since cloud containers often share a hostname such as `vm`. With GitHub CLI,
+  this lists the IDs taken today:
+
+  ```sh
+  gh api --paginate 'repos/<owner>/<repo>/issues/comments?since=<YYYY-MM-DD>T00:00:00Z&per_page=100' \
+    --jq '.[].body' | grep -o '<host>-<model>-<YYYYMMDD>[a-z]*' | sort -u
+  ```
 - `project`: optional short project name, by default the repository name.
 
 Lowercase every part and replace characters other than `a-z`, `0-9` and `.` with `-`.
@@ -161,8 +169,18 @@ coordination, priority or work label; labels in older formats stay valid.
 The label marks ownership of open work, and the claim and completion comments keep the
 record of who did it. It leaves an issue when the claim is released or the issue
 closes. When the session ends, its conductor deletes its own label from the repository
-unless an open issue, such as a waiting handoff, still carries it; never another
-session's label. A host may keep session labels on closed issues instead.
+unless an open issue, such as a waiting handoff, still carries it.
+
+A session that ends without a last turn (a closed terminal, an interrupted or one-shot
+run, an exhausted quota) leaves its label behind. At startup and at session end a
+conductor therefore also deletes another session's label on proof that it holds
+nothing: the complete fetch shows it on no open issue or pull request, and the date in
+its ID is at least two days before today (UTC), so that a session still running between
+two claims keeps its label. A label on an open issue, a more recent one, or one in an
+older format without a readable date is never another session's to delete. A conductor
+whose own label is gone when it claims creates it again. A host may keep session labels
+on closed issues instead; deleting a label also takes it off every closed issue, so
+such a host deletes none.
 
 ## Coordinate and recover
 
