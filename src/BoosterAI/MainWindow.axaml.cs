@@ -543,6 +543,7 @@ public partial class MainWindow : ZoomableWindow
     {
         if (_vm.IsClosingAll) return;
         TerminalShown?.Invoke(tab);
+        if (ActivateDetached(tab)) return;
         _vm.ShowTerminal(tab);
     }
 
@@ -765,6 +766,7 @@ public partial class MainWindow : ZoomableWindow
         if (sender is not CheckBox box || box.DataContext is not TabViewModel tab) return;
         if (box.IsChecked == true) { tab.RequestTick(); return; }
         await UntickAsync(tab);
+        if (!tab.Enabled) EmptyDetachedOf(tab);
         // The click unticked the box itself; a cancelled question keeps the tab ticked, and re-raising an unchanged Enabled does not
         // reach a one-way binding the click overrode, so the box is set back to the tab's state here (found with #433's test).
         box.SetCurrentValue(Avalonia.Controls.Primitives.ToggleButton.IsCheckedProperty, tab.Enabled);
@@ -778,7 +780,7 @@ public partial class MainWindow : ZoomableWindow
     {
         if (!tab.Enabled) return;
         if (tab.RequestUntick() != UntickOutcome.Confirm) return;
-        switch (await new ConfirmCloseTabWindow(CloseTabQuestion.For(tab, _vm.Tabs)).ShowDialog<CloseTabChoice>(this))
+        switch (await new ConfirmCloseTabWindow(CloseTabQuestion.For(tab, _vm.Tabs)).ShowDialog<CloseTabChoice>(DialogOwner))
         {
             case CloseTabChoice.Save: tab.ConfirmUntick(force: false); break;
             case CloseTabChoice.Force: tab.ConfirmUntick(force: true); break;
@@ -822,12 +824,12 @@ public partial class MainWindow : ZoomableWindow
         // A fresh start of another agent, account or model with the handover setting on Ask (#375): send the context along?
         if (_vm.AsksHandoff(tab))
         {
-            var answer = await new ConfirmChoiceWindow(ChoiceQuestion.SendContext(tab)).ShowDialog<ChoiceAnswer>(this);
+            var answer = await new ConfirmChoiceWindow(ChoiceQuestion.SendContext(tab)).ShowDialog<ChoiceAnswer>(DialogOwner);
             if (answer == ChoiceAnswer.Cancel) return;
             tab.SendContext = answer == ChoiceAnswer.Confirm;
         }
         if (tab.Activity == Activity.Idle) { _vm.RestartChanged(tab); return; }
-        switch (await new ConfirmRestartWindow(tab).ShowDialog<RestartChoice>(this))
+        switch (await new ConfirmRestartWindow(tab).ShowDialog<RestartChoice>(DialogOwner))
         {
             case RestartChoice.Now: _vm.RestartChanged(tab); break;
             default: tab.SendContext = null; break;

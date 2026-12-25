@@ -30,6 +30,7 @@ public partial class MainWindow
         // A done notification (#620): its click shows the tab's terminal, once (#627).
         if (_vm.TakeDoneClickTarget() is { } done) { Dispatcher.UIThread.Post(() => GoToApproval(done), DispatcherPriority.Loaded); return; }
         if (_vm.QuestionTarget() is not { } tab) return;
+        if (_detached.FirstOrDefault(w => w.Shows(tab)) is { } detached) { detached.ShowQuestion(tab); return; }
         // The terminal view hides the main page and its badges (#386): it shows the asking tab (focusing its pane or switching the active pane)
         // with the keyboard in its question, which the view shows in place.
         if (_terminalOpen)

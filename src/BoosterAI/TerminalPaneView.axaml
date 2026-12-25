@@ -192,6 +192,9 @@
                   <!-- #616: Flytta till: swaps this pane with the chosen one (the keyboard path of the drag handle); the entries are built when the menu opens. -->
                   <MenuItem x:Name="MoveItem" Header="{local:T terminal.pane.move}" ToolTip.Tip="{local:T terminal.pane.move.tip}" ToolTip.Placement="Left"
                             AutomationProperties.HelpText="{local:T terminal.pane.move.tip}" />
+                  <!-- #761: moves the pane to a window of its own, for another monitor. -->
+                  <MenuItem x:Name="DetachItem" Header="{local:T terminal.pane.detach}" Click="OnDetach" ToolTip.Tip="{local:T terminal.pane.detach.tip}" ToolTip.Placement="Left"
+                            AutomationProperties.HelpText="{local:T terminal.pane.detach.tip}" />
                   <Separator x:Name="MaximizeSeparator" />
                   <!-- #433: Stäng av unticks the tab exactly as its checkbox on the main page does (MainWindow.UntickAsync): same question, same close. -->
                   <MenuItem x:Name="TurnOffItem" Header="{local:T terminal.turnoff}" IsEnabled="{Binding Tab.Enabled, FallbackValue=False}" Click="OnTurnOff"

@@ -98,7 +98,26 @@ public partial class TerminalView : UserControl
         _ => LayoutButton,
     });
 
+    /// <summary>
+    /// #761: the view is in a <see cref="DetachedTerminalWindow"/>: no Back button (Ctrl+Shift+W closes the window) and no summary
+    /// button, and a pane can be detached further only from a layout with several.
+    /// </summary>
+    internal bool Detached
+    {
+        get => _detached;
+        init
+        {
+            _detached = value;
+            BackButton.IsVisible = MonitorButton.IsVisible = !value;
+        }
+    }
+    private readonly bool _detached;
+
     internal event Action? BackRequested;
+    /// <summary>#761: the ⋮ menu's Öppna i eget fönster, for the pane at the index.</summary>
+    internal event Action<int>? PaneDetachRequested;
+    /// <summary>#679: a pane's AI badge asked for AI monitoring's summary, which the main window shows.</summary>
+    internal event Action? MonitorSummaryRequested;
     internal event Action? FullScreenRequested;
     internal event Action<TabViewModel>? SwitchRequested;
     internal event Action<int, TabViewModel>? PaneSwitchRequested;
@@ -142,6 +161,9 @@ public partial class TerminalView : UserControl
         _focusedPaneIndex >= 0 && _focusedPaneIndex < _paneViews.Count ? _paneViews[_focusedPaneIndex] : null;
 
     internal TerminalCanvas TerminalCanvas => FocusedPaneView?.TerminalCanvas ?? throw new InvalidOperationException("The terminal view shows no pane");
+
+    /// <summary>The area this view can get when its window grows for a layout (#764); null when the window keeps its size.</summary>
+    internal Func<Size>? GrowsTo { get; init; }
 
     /// <summary>Available area (DIPs) inside this view (falls back to parent/window zoomed layout size when hidden or before first layout pass).</summary>
     internal Size AvailableSize()
@@ -197,6 +219,7 @@ public partial class TerminalView : UserControl
             _paneViews[i].IsSingle = single;
             _paneViews[i].IssueflowEnabled = IssueflowEnabled;
             _paneViews[i].CanMove = !single;
+            _paneViews[i].CanDetach = !_detached || !single;
             _paneViews[i].Show(m, tabs, single ? null : inactiveTabs);
             _paneViews[i].IsPaneFocused = i == _focusedPaneIndex;
         }
@@ -347,7 +370,8 @@ public partial class TerminalView : UserControl
             };
             pane.MaximizeRequested += p => ToggleMaximizedPane(p.PaneIndex);
             // #679: the pane header's AI badge shows the AI summary (with the flagged tabs) as a notice that stays until closed.
-            pane.MonitorRequested += () => { if (MonitorButton.DataContext is MainViewModel vm) vm.ShowMonitorSummary = true; };
+            pane.MonitorRequested += () => { if (MonitorButton.DataContext is MainViewModel vm) vm.ShowMonitorSummary = true; MonitorSummaryRequested?.Invoke(); };
+            pane.DetachRequested += p => PaneDetachRequested?.Invoke(p.PaneIndex);
             pane.DragRequested += OnPaneDragRequested;
             pane.DragOver += OnPaneDragOver;
             pane.DragLeave += (_, _) => HoverPane(null);
@@ -603,6 +627,7 @@ public partial class TerminalView : UserControl
     internal IReadOnlyList<TerminalLayoutChoice> BuildLayoutChoices()
     {
         var size = AvailableSize();
+        if (GrowsTo?.Invoke() is { } room) size = new Size(Math.Max(size.Width, room.Width), Math.Max(size.Height, room.Height));
         var (cellW, cellH) = TerminalCanvas.BaseCellMetrics();
         var firstPortrait = TerminalLayout.All.FirstOrDefault(l => l.Portrait);
         return TerminalLayout.All.Select(spec =>
@@ -633,7 +658,7 @@ public partial class TerminalView : UserControl
             Loc.Get(key).Split(" / ", StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         List<TerminalShortcutRow> rows =
         [
-            new(["Ctrl+Tab", "Ctrl+Shift+Tab"], Loc.Get(multi ? "terminal.shortcuts.switchPane" : "terminal.shortcuts.switchTab"), ["Ctrl+PgDn", "Ctrl+PgUp"]),
+            new(["Ctrl+Tab", "Ctrl+Shift+Tab"], Loc.Get(multi ? "terminal.shortcuts.switchPane" : _detached ? "terminal.shortcuts.switchTab.detached" : "terminal.shortcuts.switchTab"), ["Ctrl+PgDn", "Ctrl+PgUp"]),
             new(["Ctrl+Alt+PgDn", "Ctrl+Alt+PgUp"], Loc.Get(multi ? "terminal.shortcuts.paneStep.multi" : "terminal.shortcuts.paneStep"), ["Ctrl+Alt+→", "Ctrl+Alt+←"]),
             new(["Ctrl+Shift+C"], Loc.Get("terminal.shortcuts.copy")),
             new(SplitKeys("terminal.shortcuts.paste.keys"), Loc.Get("terminal.shortcuts.paste")),
@@ -641,7 +666,7 @@ public partial class TerminalView : UserControl
             new(["Ctrl+Shift+A"], Loc.Get(FocusedPaneView?.Model?.IsShell == true ? "terminal.shell.pick" : multi ? "terminal.shortcuts.agent.multi" : "terminal.shortcuts.agent")),
             new(["Ctrl +", "−", "0"], Loc.Get("terminal.shortcuts.zoom")),
             new(["F11"], Loc.Get("terminal.shortcuts.fullscreen")),
-            new(["Ctrl+Shift+W"], Loc.Get("terminal.shortcuts.close")),
+            new(["Ctrl+Shift+W"], Loc.Get(_detached ? "terminal.shortcuts.close.detached" : "terminal.shortcuts.close")),
             new(["F1"], Loc.Get("terminal.shortcuts.help")),
             new(SplitKeys("terminal.shortcuts.link.keys"), Loc.Get("terminal.shortcuts.link")),
         ];

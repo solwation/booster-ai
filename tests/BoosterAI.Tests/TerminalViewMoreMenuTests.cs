@@ -123,7 +123,7 @@ public sealed class TerminalViewMoreMenuTests : IDisposable
         Assert.True(r.single.Item1);
         Assert.Equal("Fler åtgärder", r.single.Item2);
         Assert.Equal("Fler åtgärder", r.single.Item3);
-        Assert.Equal(new[] { "ClearItem", "CompactItem", "BoostItem", "MaximizeItem", "MoveItem", "TurnOffItem" }, r.single.Item4);
+        Assert.Equal(new[] { "ClearItem", "CompactItem", "BoostItem", "MaximizeItem", "MoveItem", "DetachItem", "TurnOffItem" }, r.single.Item4);
         Assert.True(r.single.Item5);
         Assert.False(r.single.Item6);
         // Two running tabs in a 3-pane layout: two panes with the ⋮ button at their far right, the empty third pane without one.
