@@ -87,7 +87,7 @@
                 </DataTemplate>
               </ComboBox.ItemTemplate>
             </ComboBox>
-            <ToggleButton Grid.Column="2" x:Name="Filters" Classes="hide-toggle" MinHeight="26" Padding="9,3" IsChecked="False"
+            <ToggleButton Grid.Column="2" x:Name="Filters" Classes="hide-toggle" MinHeight="26" Padding="9,3" IsChecked="{Binding FiltersOpen}"
                           AutomationProperties.Name="{local:T pane.quota.filters}" ToolTip.Tip="{local:T pane.quota.filters}">
               <StackPanel Orientation="Horizontal" Spacing="6">
                 <Path Width="14" Height="14" Stroke="{Binding $parent[ToggleButton].Foreground}" StrokeThickness="1.5" StrokeLineCap="Round"
@@ -109,7 +109,7 @@
             <Button Classes="link" Content="{local:T pane.quota.reset}" ToolTip.Tip="{local:T pane.quota.reset.tip}"
                     IsEnabled="{Binding CanReset}" VerticalAlignment="Center" Click="OnResetQuota" />
           </WrapPanel>
-          <local:QuotaHistoryChart x:Name="QuotaChart" ShowChoices="{Binding #Filters.IsChecked}" ChartHeight="130"
+          <local:QuotaHistoryChart x:Name="QuotaChart" ShowChoices="{Binding #Filters.IsChecked}" Selection="{Binding Series}" ChartHeight="130"
                                    Data="{Binding Chart}" IsVisible="{Binding HasChart}" />
           <TextBlock Classes="caption muted" Text="{Binding Notes}" IsVisible="{Binding HasNotes}" TextWrapping="Wrap" />
           <TextBlock Classes="body-small muted" Text="{Binding Empty}" IsVisible="{Binding HasEmpty}" TextWrapping="Wrap" />

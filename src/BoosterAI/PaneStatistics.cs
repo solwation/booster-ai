@@ -14,6 +14,23 @@ public sealed partial class MainViewModel
         return statistics;
     }
 
+    /// <summary>The statistics pane's remembered chart choices (#775); a missing or unknown value reads as the default.</summary>
+    internal PaneQuotaChoices PaneQuotaChoices => new(ChartSpans.Usage(_cfg.PaneQuotaHours), _cfg.PaneQuotaAgent, _cfg.PaneQuotaModel, _cfg.PaneQuotaTab,
+        _cfg.PaneQuotaFilters, (_cfg.PaneQuotaHiddenSeries ?? []).Select(name => Enum.TryParse<UsageKind>(name, out var kind) && Enum.IsDefined(kind) ? kind : (UsageKind?)null)
+            .OfType<UsageKind>().Distinct().ToList());
+
+    /// <summary>Remembers the statistics pane's choices for every pane (#775); saves config.json only when they changed.</summary>
+    internal void RememberPaneQuotaChoices(PaneQuotaChoices choices)
+    {
+        var hidden = choices.Hidden?.Select(kind => kind.ToString()).ToList() ?? [];
+        if (_cfg.PaneQuotaHours == choices.Hours && _cfg.PaneQuotaAgent == choices.Agent && _cfg.PaneQuotaModel == choices.Model &&
+            _cfg.PaneQuotaTab == choices.Tab && _cfg.PaneQuotaFilters == choices.FiltersOpen && (_cfg.PaneQuotaHiddenSeries ?? []).SequenceEqual(hidden))
+            return;
+        (_cfg.PaneQuotaHours, _cfg.PaneQuotaAgent, _cfg.PaneQuotaModel, _cfg.PaneQuotaTab, _cfg.PaneQuotaFilters, _cfg.PaneQuotaHiddenSeries) =
+            (choices.Hours, choices.Agent, choices.Model, choices.Tab, choices.FiltersOpen, hidden);
+        Save();
+    }
+
     /// <summary>The tabs with a quota account for the statistics pane's chart (#725), named with their project for a subtab.</summary>
     internal IReadOnlyList<QuotaTrendTab> QuotaTrendTabs() => Tabs.Where(t => AccountLimitsProbe.Supports(t.Llm) && t.QuotaAccountKey is not null)
         .Select(t => new QuotaTrendTab(t.Id, (t.Parent is { } parent ? parent.Name + " › " : "") + t.Name, t.Llm, t.QuotaAccountKey!, t.AccountLabel, t.Model)).ToList();
@@ -88,7 +105,7 @@ public sealed class PaneStatistics : Observable
         _owner = owner;
         _sample = sample;
         Quota = new PaneQuotaTrend(owner.QuotaTrendTabs, (cli, key) => owner.UsageHistory.Series(cli, key), owner.QuotaCapacityOf,
-            () => owner.LimitsClock(), owner.SessionLabelOf);
+            () => owner.LimitsClock(), owner.SessionLabelOf, owner.PaneQuotaChoices, sample ? null : owner.RememberPaneQuotaChoices);
     }
 
     /// <summary>Quota usage over time (#725), below the resources: all tabs together until a filter is chosen.</summary>

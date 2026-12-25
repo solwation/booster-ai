@@ -301,6 +301,18 @@ public sealed class AppConfig
     public int? ResourceHistoryMinutes { get; set; }
     public int? UsageChartHours { get; set; }
     public int? StatisticsPeriodDays { get; set; }
+    /// <summary>
+    /// The terminal view's statistics pane (#775), shared by every such pane: the quota chart's period in hours (0 or null fitted, a
+    /// value the pane does not offer reads as fitted), its Agent, Model (<see cref="QuotaTrendTab.ModelKey"/>) and Tab
+    /// (<see cref="TabConfig.Id"/>) filters (null for all; one that no longer exists shows all), whether the filters are expanded, and
+    /// the quota windows hidden in the chart (<see cref="UsageKind"/> names; unknown names are ignored).
+    /// </summary>
+    public int? PaneQuotaHours { get; set; }
+    public string? PaneQuotaAgent { get; set; }
+    public string? PaneQuotaModel { get; set; }
+    public string? PaneQuotaTab { get; set; }
+    public bool PaneQuotaFilters { get; set; }
+    public List<string> PaneQuotaHiddenSeries { get; set; } = [];
     /// <summary>The keyboard shortcut hints on every page (#533, #537). On by default.</summary>
     public bool ShowShortcutHints { get; set; } = true;
     /// <summary>
@@ -637,6 +649,13 @@ public static class ConfigMerge
         S(c => c.ResourceHistoryMinutes, (c, v) => c.ResourceHistoryMinutes = v),
         S(c => c.UsageChartHours, (c, v) => c.UsageChartHours = v),
         S(c => c.StatisticsPeriodDays, (c, v) => c.StatisticsPeriodDays = v),
+        S(c => c.PaneQuotaHours, (c, v) => c.PaneQuotaHours = v),
+        S(c => c.PaneQuotaAgent, (c, v) => c.PaneQuotaAgent = v),
+        S(c => c.PaneQuotaModel, (c, v) => c.PaneQuotaModel = v),
+        S(c => c.PaneQuotaTab, (c, v) => c.PaneQuotaTab = v),
+        S(c => c.PaneQuotaFilters, (c, v) => c.PaneQuotaFilters = v),
+        S(c => JsonSerializer.Serialize(c.PaneQuotaHiddenSeries, ConfigJsonContext.Default.ListString),
+            (c, v) => c.PaneQuotaHiddenSeries = JsonSerializer.Deserialize(v, ConfigJsonContext.Default.ListString) ?? []),
         S(c => c.ShowShortcutHints, (c, v) => c.ShowShortcutHints = v),
         S(c => c.TabStatusChannel, (c, v) => c.TabStatusChannel = v),
         S(c => c.AutoClearIdle, (c, v) => c.AutoClearIdle = v),
