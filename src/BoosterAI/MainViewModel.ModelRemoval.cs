@@ -61,7 +61,8 @@ public sealed partial class EmbeddedSpeechVoiceOption
     public string RemoveAccessibleName => Loc.Format("model.remove.accessible", Title);
     internal long LocalBytes { get; private set; }
 
-    internal static bool HasFiles(EmbeddedSpeechStatus status) => status.IsPrepared || status.RemainingBytes < status.TotalBytes;
+    internal static bool HasFiles(EmbeddedSpeechStatus status) =>
+        status.IsPrepared || status.IsIncomplete || status.RemainingBytes < status.TotalBytes;
 
     internal void UpdateRemoval(EmbeddedSpeechStatus status, bool idle)
     {

@@ -22,7 +22,8 @@
               <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="12" MinHeight="32">
                 <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap" VerticalAlignment="Center" />
                 <TextBlock Grid.Column="1" Text="{Binding Status}" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"
-                           Classes.success="{Binding IsPrepared}" Classes.muted="{Binding !IsPrepared}" />
+                           Classes.success="{Binding IsPrepared}" Classes.warning="{Binding IsIncomplete}"
+                           Classes.muted="{Binding IsStatusMuted}" />
                 <Button Grid.Column="2" Content="{Binding DownloadText}" Classes="primary" Click="OnDownload"
                         IsVisible="{Binding ShowDownload}" IsEnabled="{Binding CanDownload}"
                         AutomationProperties.Name="{Binding Title}" />

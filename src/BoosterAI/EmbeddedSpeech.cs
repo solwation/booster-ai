@@ -1,11 +1,16 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
 
 namespace BoosterAI;
 
-/// <summary>Download state of one embedded voice: prepared, or how much is still missing.</summary>
-internal sealed record EmbeddedSpeechStatus(string Language, bool IsPrepared, bool EngineReady, long RemainingBytes, long TotalBytes);
+/// <summary>
+/// Download state of one embedded voice: prepared, or how much is still missing. Incomplete (#774): the voice was prepared (its
+/// marker is current) but a file has since gone missing or turned out damaged, so it needs downloading again.
+/// </summary>
+internal sealed record EmbeddedSpeechStatus(string Language, bool IsPrepared, bool EngineReady, long RemainingBytes, long TotalBytes,
+    bool IsIncomplete = false);
 
 /// <summary>The embedded read-aloud voice (#706); tests replace it so nothing is downloaded or played.</summary>
 internal interface IEmbeddedSpeech
@@ -48,6 +53,8 @@ internal sealed partial class EmbeddedSpeech : IEmbeddedSpeech
     private readonly SemaphoreSlim _preparation = new(1, 1);
     private Worker? _worker;
     private Timer? _idle;
+    /// <summary>Voices whose worker found a file missing or damaged at start (#774); a successful preparation clears the entry.</summary>
+    private readonly ConcurrentDictionary<string, bool> _incomplete = new();
 
     internal EmbeddedSpeech(string? directory = null, Func<bool, string, ProcessStartInfo>? start = null,
         Func<byte[], int, CancellationToken, Task<bool>>? play = null)
@@ -67,33 +74,43 @@ internal sealed partial class EmbeddedSpeech : IEmbeddedSpeech
         if (EmbeddedSpeechVoices.Find(language) is not { } voice) return false;
         try
         {
-            var marker = Path.Combine(DirectoryPath, voice.PreparedMarkerName);
-            return File.Exists(marker) && File.ReadAllText(marker) == voice.PreparedVersion && EngineReady()
+            return MarkerIsCurrent(voice) && EngineReady() && !_incomplete.ContainsKey(voice.Id)
                 && voice.Files.All(file => File.Exists(ModelFilePath(voice, file.RelativePath)));
         }
         catch (IOException) { return false; }
         catch (UnauthorizedAccessException) { return false; }
     }
 
+    /// <summary>The voice's prepared marker names the current revision and runtime: it was prepared by this version.</summary>
+    private bool MarkerIsCurrent(EmbeddedSpeechVoice voice)
+    {
+        var marker = Path.Combine(DirectoryPath, voice.PreparedMarkerName);
+        return File.Exists(marker) && File.ReadAllText(marker) == voice.PreparedVersion;
+    }
+
     public EmbeddedSpeechStatus GetStatus(string language)
     {
         var voice = EmbeddedSpeechVoices.Find(language) ?? EmbeddedSpeechVoices.Swedish;
         var prepared = IsPrepared(voice.Id);
-        var engine = false;
+        bool engine = false, incomplete = false;
         long remaining = 0;
         try
         {
             engine = EngineReady();
             if (!prepared)
+            {
                 foreach (var file in voice.Files)
                 {
                     var info = new FileInfo(ModelFilePath(voice, file.RelativePath));
                     if (!info.Exists || info.Length != file.Bytes) remaining += file.Bytes;
                 }
+                // Prepared once, and a file has gone or was found damaged since (#774): not the same as never downloaded.
+                incomplete = MarkerIsCurrent(voice) && (remaining > 0 || _incomplete.ContainsKey(voice.Id));
+            }
         }
         catch (IOException) { remaining = voice.TotalBytes; }
         catch (UnauthorizedAccessException) { remaining = voice.TotalBytes; }
-        return new(voice.Id, prepared, engine, remaining, voice.TotalBytes);
+        return new(voice.Id, prepared, engine, remaining, voice.TotalBytes, incomplete);
     }
 
     internal void Extract()
@@ -152,6 +169,7 @@ internal sealed partial class EmbeddedSpeech : IEmbeddedSpeech
                 cancellation.ThrowIfCancellationRequested();
                 await File.WriteAllTextAsync(marker + ".tmp", voice.PreparedVersion, cancellation).ConfigureAwait(false);
                 File.Move(marker + ".tmp", marker, true);
+                _incomplete.TryRemove(voice.Id, out _);
                 progress?.Report(new(VoicePreparationStage.Ready));
             }
             catch (OperationCanceledException) when (!cancellation.IsCancellationRequested) { throw Error("assistant.speech.embedded.failed"); }
@@ -177,6 +195,13 @@ internal sealed partial class EmbeddedSpeech : IEmbeddedSpeech
             _idle?.Dispose();
             _idle = null;
             try { audio = await SynthesizeAsync(wslDistro, text, language, cancellation).ConfigureAwait(false); }
+            catch (IncompleteVoiceException)
+            {
+                // The worker found a file missing or damaged (#774): the voice needs downloading again, which Settings now shows.
+                await StopWorkerAsync().ConfigureAwait(false);
+                _incomplete[language] = true;
+                return SpeechResult.NotPrepared;
+            }
             catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
             {
                 // A cancelled synthesis may still be running: end the worker instead of reading a stale reply later.
@@ -214,6 +239,7 @@ internal sealed partial class EmbeddedSpeech : IEmbeddedSpeech
             _worker = worker;
             await worker.StartAsync().ConfigureAwait(false);
             var ready = Parse(await worker.ReadLineAsync(request.Token).ConfigureAwait(false));
+            if (ready.Type == "incomplete") throw new IncompleteVoiceException();
             if (ready.Type != "ready") throw new InvalidOperationException(ready.Type);
         }
         await _worker.WriteSpeakAsync(text, request.Token).ConfigureAwait(false);
@@ -222,7 +248,7 @@ internal sealed partial class EmbeddedSpeech : IEmbeddedSpeech
         return (reply.Pcm, reply.Rate);
     }
 
-    /// <summary>One worker reply: ready, audio (16-bit mono PCM and its sample rate), error or node.</summary>
+    /// <summary>One worker reply: ready, audio (16-bit mono PCM and its sample rate), error, node or incomplete (#774).</summary>
     internal static (string Type, byte[]? Pcm, int Rate) Parse(string? line)
     {
         if (line is null || line.Length > MaxReplyChars) throw new InvalidOperationException("reply");
@@ -231,7 +257,7 @@ internal sealed partial class EmbeddedSpeech : IEmbeddedSpeech
             using var document = JsonDocument.Parse(line);
             var root = document.RootElement;
             var type = root.GetProperty("type").GetString() ?? "";
-            if (type != "audio") return type is "ready" or "error" or "node" or "cancelled" ? (type, null, 0) : throw new InvalidOperationException(type);
+            if (type != "audio") return type is "ready" or "error" or "node" or "cancelled" or "incomplete" ? (type, null, 0) : throw new InvalidOperationException(type);
             var rate = root.GetProperty("rate").GetInt32();
             var pcm = root.GetProperty("pcm").GetBytesFromBase64();
             if (rate is < 8000 or > 96000 || pcm.Length == 0 || pcm.Length % 2 != 0) throw new InvalidOperationException("audio");
@@ -323,6 +349,9 @@ internal sealed partial class EmbeddedSpeech : IEmbeddedSpeech
         }
     }
 }
+
+/// <summary>The synthesis worker found one of the voice's files missing or damaged and deleted nothing (#774).</summary>
+internal sealed class IncompleteVoiceException() : InvalidOperationException("incomplete");
 
 /// <summary>A read-aloud preparation error whose message is already shown as it is.</summary>
 internal sealed class EmbeddedSpeechException(string message) : InvalidOperationException(message);

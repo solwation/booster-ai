@@ -155,8 +155,9 @@ public sealed partial class MainViewModel
         if (_disposed || !_voiceNoticeShown.Add(source + ":" + SystemVoiceKey(language))) return;
         List<string> languages = VoiceNotice.IsVisible && VoiceNotice.Source == source ? [.. VoiceNotice.Languages, language] : [language];
         var labels = string.Join(", ", languages.Select(l => new LanguageChoice(l).Label));
+        // #774: a voice that was downloaded but lost a file is incomplete, not "not downloaded".
         var text = source == EmbeddedSpeechVoices.Embedded
-            ? Loc.Format("assistant.speech.notice.embedded", labels)
+            ? Loc.Format(languages.All(EmbeddedVoiceIncomplete) ? "assistant.speech.notice.embeddedIncomplete" : "assistant.speech.notice.embedded", labels)
             : Loc.Format("assistant.speech.notice.system", labels, Loc.Get(SystemVoices.HelpKey()));
         VoiceNotice.Show(source, languages, text);
     }

@@ -4,7 +4,7 @@ namespace BoosterAI;
 public sealed partial class EmbeddedSpeechVoiceOption : Observable
 {
     private string _status = "";
-    private bool _isPrepared, _canDownload;
+    private bool _isPrepared, _isIncomplete, _canDownload;
 
     internal EmbeddedSpeechVoiceOption(EmbeddedSpeechVoice voice) => Voice = voice;
     internal EmbeddedSpeechVoice Voice { get; }
@@ -16,19 +16,26 @@ public sealed partial class EmbeddedSpeechVoiceOption : Observable
         Loc.Format("assistant.speech.embedded.voice", Loc.Get("language." + voice.Language), voice.DisplayName);
     public string Status => _status;
     public bool IsPrepared => _isPrepared;
+    /// <summary>Prepared once, but a file has gone missing or is damaged (#774): a warning, and Download fetches what is missing.</summary>
+    public bool IsIncomplete => _isIncomplete;
+    public bool IsStatusMuted => !_isPrepared && !_isIncomplete;
     public bool CanDownload => _canDownload;
-    public string DownloadText => Loc.Get("assistant.speech.embedded.download");
+    public string DownloadText => Loc.Get(_isIncomplete ? "assistant.speech.embedded.downloadMissing" : "assistant.speech.embedded.download");
 
     internal void Update(EmbeddedSpeechStatus status, bool busy, bool supported)
     {
         var remaining = VoiceSpeechModels.FormatApproxSize(status.RemainingBytes + (status.EngineReady ? 0 : EmbeddedSpeechVoices.EngineApproxMb * 1_000_000L));
         _status = !supported ? Loc.Get("assistant.speech.embedded.unsupported")
             : status.IsPrepared ? Loc.Get("assistant.speech.embedded.ready")
+            : status.IsIncomplete ? status.RemainingBytes > 0
+                ? Loc.Format("assistant.speech.embedded.incomplete", VoiceSpeechModels.FormatApproxSize(status.RemainingBytes))
+                : Loc.Get("assistant.speech.embedded.damaged")
             : status.RemainingBytes == 0 && status.EngineReady ? Loc.Get("assistant.speech.embedded.needsVerify")
             : Loc.Format("assistant.speech.embedded.needsDownload", remaining);
         _isPrepared = status.IsPrepared;
+        _isIncomplete = supported && status.IsIncomplete;
         _canDownload = supported && !status.IsPrepared && !busy;
-        Raise(nameof(Status)); Raise(nameof(IsPrepared)); Raise(nameof(CanDownload)); Raise(nameof(Title)); Raise(nameof(DownloadText));
+        Raise(nameof(Status)); Raise(nameof(IsPrepared)); Raise(nameof(IsIncomplete)); Raise(nameof(IsStatusMuted)); Raise(nameof(CanDownload)); Raise(nameof(Title)); Raise(nameof(DownloadText));
     }
 }
 
@@ -195,15 +202,23 @@ public sealed partial class MainViewModel
         await EmbeddedSpeechServices.Speech.StopAsync();
     }
 
+    /// <summary>The chosen embedded voice for the language was prepared once but now misses or has a damaged file (#774).</summary>
+    internal bool EmbeddedVoiceIncomplete(string language)
+    {
+        try { return EmbeddedSpeechServices.Speech.GetStatus(SelectedVoiceId(language)).IsIncomplete; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
+    }
+
     /// <summary>Reads one message with the chosen source; tests replace <see cref="Speak"/>.</summary>
     private Task<SpeechResult> SpeakWithSource(string text, string language, CancellationToken cancellation) =>
         EffectiveSpeechSource == EmbeddedSpeechVoices.Embedded
             ? EmbeddedSpeechServices.Speech.SpeakAsync(WslDistro, text, SelectedVoiceId(language), (int)SpeechVolume, cancellation)
             : AssistantSpeech.SpeakAsync(text, language, (int)SpeechVolume, cancellation, SpeechGender.Id);
 
-    internal static string SpeechErrorKey(SpeechResult result, bool embedded = false) => result switch
+    internal static string SpeechErrorKey(SpeechResult result, bool embedded = false, bool incomplete = false) => result switch
     {
         SpeechResult.MissingVoice => "assistant.speech.missing",
+        SpeechResult.NotPrepared when incomplete => "assistant.speech.embedded.incompleteMissing",
         SpeechResult.NotPrepared => "assistant.speech.embedded.missing",
         _ when embedded => "assistant.speech.embedded.playFailed",
         _ => "assistant.speech.failed",

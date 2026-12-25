@@ -152,6 +152,84 @@ public sealed class SpeechPreviewTests : IDisposable
         finally { await vm.StopEmbeddedSpeechAsync(); }
     }
 
+    /// <summary>
+    /// #774: Joe was prepared (its marker is current) but its model file has gone. Settings shows it as incomplete with a button that
+    /// downloads what is missing, not as never downloaded, and reading aloud says it is incomplete instead of staying silent.
+    /// </summary>
+    [LinuxFact]
+    public async Task AVoiceWhoseModelFileWentMissingIsShownAndReportedAsIncomplete()
+    {
+        Loc.Use("en");
+        List<string> started = [];
+        var speech = new EmbeddedSpeech(_directory, (_, voice) => { started.Add(voice); return Worker(Path.Combine(_directory, "lines"), Audio); },
+            (_, _, _) => Task.FromResult(true));
+        FakePrepared(speech, EmbeddedSpeechVoices.Joe);
+        File.Delete(speech.ModelFilePath(EmbeddedSpeechVoices.Joe, EmbeddedSpeechVoices.Joe.Model));
+        EmbeddedSpeechServices.Speech = speech;
+        using var vm = Vm("en", "male");
+        try
+        {
+            var joe = vm.EmbeddedSpeechVoiceOptions.Single(o => o.Voice == EmbeddedSpeechVoices.Joe);
+            Assert.True(joe.IsIncomplete);
+            Assert.False(joe.IsPrepared);
+            Assert.False(joe.IsStatusMuted);
+            Assert.StartsWith("Incomplete – ", joe.Status);
+            Assert.DoesNotContain("Not downloaded", joe.Status);
+            Assert.Equal(Loc.Get("assistant.speech.embedded.downloadMissing"), joe.DownloadText);
+            Assert.True(joe.ShowDownload);
+            Assert.True(joe.CanDownload);
+            Assert.True(joe.HasLocalFiles);
+            // A voice never downloaded is still "Not downloaded" with the plain Download button.
+            var swedish = vm.EmbeddedSpeechVoiceOptions.Single(o => o.Voice == EmbeddedSpeechVoices.Swedish);
+            Assert.False(swedish.IsIncomplete);
+            Assert.True(swedish.IsStatusMuted);
+            Assert.Equal(Loc.Get("assistant.speech.embedded.download"), swedish.DownloadText);
+
+            vm.PreviewSpeech();
+            await vm.SpeechRun;
+            Assert.Equal(Loc.Format("assistant.speech.embedded.incompleteMissing", Title(EmbeddedSpeechVoices.Joe)), vm.SpeechError);
+            Assert.Empty(started);
+            // The main window's notice after a silent monitoring message says the same.
+            vm.ShowMissingVoiceNotice(EmbeddedSpeechVoices.Embedded, "en");
+            Assert.Equal(Loc.Format("assistant.speech.notice.embeddedIncomplete", new LanguageChoice("en").Label), vm.VoiceNotice.Text);
+        }
+        finally { await vm.StopEmbeddedSpeechAsync(); }
+    }
+
+    /// <summary>#774: the worker found a file damaged at start; the voice turns incomplete until a download, and nothing is deleted.</summary>
+    [LinuxFact]
+    public async Task AWorkerThatFindsADamagedFileMakesTheVoiceIncomplete()
+    {
+        Loc.Use("en");
+        var incomplete = new ProcessStartInfo("bash") { UseShellExecute = false, RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true };
+        foreach (var arg in new[] { "-c", """printf '%s\n' '{"type":"incomplete"}'; exit 1""" }) incomplete.ArgumentList.Add(arg);
+        var prepared = new ProcessStartInfo("bash") { UseShellExecute = false, RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true };
+        foreach (var arg in new[] { "-c", """printf '%s\n' '{"type":"prepared"}'""" }) prepared.ArgumentList.Add(arg);
+        var speech = new EmbeddedSpeech(_directory, (prepare, _) => prepare ? prepared : incomplete, (_, _, _) => Task.FromResult(true));
+        FakePrepared(speech, EmbeddedSpeechVoices.English);
+        EmbeddedSpeechServices.Speech = speech;
+        Assert.True(speech.IsPrepared("en"));
+        Assert.Equal(SpeechResult.NotPrepared, await speech.SpeakAsync("", "Hello", "en", 100, CancellationToken.None));
+        Assert.False(speech.HasWorker);
+        Assert.False(speech.IsPrepared("en"));
+        var status = speech.GetStatus("en");
+        Assert.True(status.IsIncomplete);
+        Assert.True(File.Exists(speech.ModelFilePath(EmbeddedSpeechVoices.English, EmbeddedSpeechVoices.English.Model)));
+        using var vm = Vm("en", "default");
+        try
+        {
+            var english = vm.EmbeddedSpeechVoiceOptions.Single(o => o.Voice == EmbeddedSpeechVoices.English);
+            Assert.True(english.IsIncomplete);
+            Assert.StartsWith("Incomplete", english.Status);
+            // Downloading what is missing makes it ready again.
+            await vm.PrepareEmbeddedSpeechAsync("en");
+            Assert.True(speech.IsPrepared("en"));
+            Assert.False(speech.GetStatus("en").IsIncomplete);
+            Assert.True(vm.EmbeddedSpeechVoiceOptions.Single(o => o.Voice == EmbeddedSpeechVoices.English).IsPrepared);
+        }
+        finally { await vm.StopEmbeddedSpeechAsync(); }
+    }
+
     [Fact]
     public async Task ASecondClickStopsAStartingPreviewInsteadOfRestartingIt()
     {

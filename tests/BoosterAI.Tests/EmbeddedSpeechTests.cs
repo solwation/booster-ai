@@ -85,7 +85,7 @@ public sealed class EmbeddedSpeechTests
             // Offline synthesis: the host forbids network access and only reads the pinned voice.
             var host = File.ReadAllText(Path.Combine(directory, "speech-host.mjs"));
             Assert.Contains("globalThis.fetch = () =>", host);
-            Assert.Contains("verifyVoiceFiles(CACHE_DIR, spec)", host);
+            Assert.Contains("voiceFileProblems(CACHE_DIR, spec)", host);
             Assert.DoesNotContain("console.", host);
         }
         finally { Directory.Delete(directory, true); }
@@ -249,6 +249,58 @@ public sealed class EmbeddedSpeechTests
         Assert.Equal("assistant.speech.missing", MainViewModel.SpeechErrorKey(SpeechResult.MissingVoice));
         Assert.Equal("assistant.speech.failed", MainViewModel.SpeechErrorKey(SpeechResult.Failed));
         Assert.Equal("assistant.speech.embedded.playFailed", MainViewModel.SpeechErrorKey(SpeechResult.Failed, embedded: true));
+        Assert.Equal("assistant.speech.embedded.incompleteMissing", MainViewModel.SpeechErrorKey(SpeechResult.NotPrepared, true, incomplete: true));
+    }
+
+    /// <summary>#774: a current marker with a missing or damaged file is incomplete; no marker, or an old one, is not.</summary>
+    [Fact]
+    public void AMarkerWithAMissingModelFileIsIncompleteNotNeverDownloaded()
+    {
+        var directory = NewDirectory();
+        try
+        {
+            var speech = new EmbeddedSpeech(directory, (_, _) => throw new InvalidOperationException());
+            var joe = EmbeddedSpeechVoices.Joe;
+            Assert.False(speech.GetStatus(joe.Id).IsIncomplete);
+            FakePrepared(speech, joe);
+            Assert.True(speech.IsPrepared(joe.Id));
+            Assert.False(speech.GetStatus(joe.Id).IsIncomplete);
+            File.Delete(speech.ModelFilePath(joe, joe.Model));
+            Assert.False(speech.IsPrepared(joe.Id));
+            var status = speech.GetStatus(joe.Id);
+            Assert.False(status.IsPrepared);
+            Assert.True(status.IsIncomplete);
+            Assert.True(status.RemainingBytes >= joe.Files[0].Bytes);
+            // Another voice is unaffected.
+            Assert.False(speech.GetStatus(EmbeddedSpeechVoices.English.Id).IsIncomplete);
+            // An old marker (another runtime) asks for a new download, as before.
+            File.WriteAllText(Path.Combine(directory, joe.PreparedMarkerName), "old");
+            Assert.False(speech.GetStatus(joe.Id).IsIncomplete);
+            File.Delete(Path.Combine(directory, joe.PreparedMarkerName));
+            Assert.False(speech.GetStatus(joe.Id).IsIncomplete);
+        }
+        finally { Directory.Delete(directory, true); }
+    }
+
+    /// <summary>#774: the incomplete status reads as such, with a button that downloads what is missing.</summary>
+    [Fact]
+    public void AnIncompleteVoiceShowsItsStateAndADownloadForWhatIsMissing()
+    {
+        var option = new EmbeddedSpeechVoiceOption(EmbeddedSpeechVoices.Joe);
+        var joe = EmbeddedSpeechVoices.Joe;
+        option.Update(new(joe.Id, false, true, joe.Files[0].Bytes, joe.TotalBytes, IsIncomplete: true), busy: false, supported: true);
+        Assert.Equal(Loc.Format("assistant.speech.embedded.incomplete", VoiceSpeechModels.FormatApproxSize(joe.Files[0].Bytes)), option.Status);
+        Assert.Equal(Loc.Get("assistant.speech.embedded.downloadMissing"), option.DownloadText);
+        Assert.True(option.IsIncomplete);
+        Assert.False(option.IsStatusMuted);
+        Assert.True(option.CanDownload);
+        option.Update(new(joe.Id, false, true, 0, joe.TotalBytes, IsIncomplete: true), busy: true, supported: true);
+        Assert.Equal(Loc.Get("assistant.speech.embedded.damaged"), option.Status);
+        Assert.False(option.CanDownload);
+        option.Update(new(joe.Id, false, true, joe.TotalBytes, joe.TotalBytes), busy: false, supported: true);
+        Assert.False(option.IsIncomplete);
+        Assert.Equal(Loc.Get("assistant.speech.embedded.download"), option.DownloadText);
+        Assert.Equal(Loc.Format("assistant.speech.embedded.needsDownload", VoiceSpeechModels.FormatApproxSize(joe.TotalBytes)), option.Status);
     }
 
     [Fact]
@@ -484,7 +536,7 @@ public sealed class EmbeddedSpeechTests
                 import fs from 'node:fs/promises';
                 import path from 'node:path';
                 import { createHash } from 'node:crypto';
-                import { downloadVoice, toPcm16 } from './speech-prepare.mjs';
+                import { downloadVoice, toPcm16, verifyVoiceFiles, voiceFileProblems } from './speech-prepare.mjs';
                 const good = Buffer.from('voice');
                 const sha = createHash('sha256').update(good).digest('hex');
                 const spec = { repo: 'a/b', revision: 'r1', files: { 'x/model.onnx': { size: good.length, sha256: sha } } };
@@ -497,8 +549,25 @@ public sealed class EmbeddedSpeechTests
                 const leftovers = await fs.readdir(path.dirname(target));
                 await downloadVoice(cache, spec, e => events.push(e), undefined, fetchOf(good));
                 const pcm = toPcm16(new Float32Array([0, 1, -1, 2, NaN]));
-                console.log(JSON.stringify({ failed, leftovers, saved: (await fs.readFile(target)).toString(),
-                  verifying: events.some(e => e.stage === 'verifying'), pcm: [...pcm] }));
+                const saved = (await fs.readFile(target)).toString();
+                // #774: checking reports a damaged or missing file and deletes nothing; a read error is not a damaged file.
+                const healthy = await voiceFileProblems(cache, spec);
+                await fs.writeFile(target, 'VOICE');
+                const damaged = await voiceFileProblems(cache, spec);
+                let verifyFailed = false;
+                try { await verifyVoiceFiles(cache, spec); } catch { verifyFailed = true; }
+                const kept = (await fs.readFile(target)).toString();
+                await fs.chmod(target, 0);
+                let readError = false;
+                try { await voiceFileProblems(cache, spec); } catch { readError = true; }
+                await fs.chmod(target, 0o644);
+                const stillThere = (await fs.readFile(target)).toString();
+                await fs.rm(target);
+                const missing = await voiceFileProblems(cache, spec);
+                await downloadVoice(cache, spec, undefined, undefined, fetchOf(good));
+                console.log(JSON.stringify({ failed, leftovers, saved, verifying: events.some(e => e.stage === 'verifying'), pcm: [...pcm],
+                  healthy, damaged, verifyFailed, kept, readError: readError || process.getuid?.() === 0, stillThere, missing,
+                  repaired: (await fs.readFile(target)).toString() }));
                 """);
             var start = new ProcessStartInfo("node") { RedirectStandardOutput = true, RedirectStandardError = true, WorkingDirectory = directory };
             start.ArgumentList.Add(script);
@@ -515,6 +584,14 @@ public sealed class EmbeddedSpeechTests
             Assert.Equal("voice", root.GetProperty("saved").GetString());
             Assert.True(root.GetProperty("verifying").GetBoolean());
             Assert.Equal([0, 0, 255, 127, 1, 128, 255, 127, 0, 0], root.GetProperty("pcm").EnumerateArray().Select(e => e.GetInt32()));
+            Assert.Equal(0, root.GetProperty("healthy").GetArrayLength());
+            Assert.Equal("damaged", root.GetProperty("damaged")[0].GetProperty("state").GetString());
+            Assert.True(root.GetProperty("verifyFailed").GetBoolean());
+            Assert.Equal("VOICE", root.GetProperty("kept").GetString());
+            Assert.True(root.GetProperty("readError").GetBoolean());
+            Assert.Equal("VOICE", root.GetProperty("stillThere").GetString());
+            Assert.Equal("missing", root.GetProperty("missing")[0].GetProperty("state").GetString());
+            Assert.Equal("voice", root.GetProperty("repaired").GetString());
         }
         finally { Directory.Delete(directory, true); }
     }
