@@ -20,6 +20,7 @@ public sealed class IssueflowKeeperTests
 
         public void Park() => Calls.Add("park");
         public void Close() => Calls.Add("close");
+        public void Cover(bool covered) => Calls.Add(covered ? "cover" : "uncover");
     }
 
     private readonly List<FakePage> _pages = [];
@@ -48,6 +49,21 @@ public sealed class IssueflowKeeperTests
         Assert.Equal(1, page.Loads);
         Assert.Equal(["show pane 1 10", "park", "show pane 1 11", "park", "show pane 3 12"], page.Calls);
         Assert.Equal("pane 3", _keeper.Host);
+    }
+
+    /// <summary>#773: a pane drag hides the page in the host that shows it; an old host's drag changes nothing.</summary>
+    [Fact]
+    public void OnlyTheShowingHostCoversThePage()
+    {
+        Attach("pane 1", 10);
+        _keeper.Cover("pane 1", true);
+        Attach("pane 2", 11);
+        _keeper.Cover("pane 1", false);
+        _keeper.Cover("pane 2", true);
+        _keeper.Cover("pane 2", false);
+        _keeper.Detach("pane 2");
+        _keeper.Cover("pane 2", true);
+        Assert.Equal(["show pane 1 10", "cover", "show pane 2 11", "cover", "uncover", "park"], Assert.Single(_pages).Calls);
     }
 
     [Fact]

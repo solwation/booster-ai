@@ -372,7 +372,8 @@ public sealed class TerminalPanePickerTests : IDisposable
             else view.ToggleMaximizedPane(3);
             Dispatcher.UIThread.RunJobs();
             var hosts = view.PaneViews.Select(p => p.FindControl<Decorator>("IssueflowHost")!).ToList();
-            Assert.Equal(shrink ? 1 : 2, hosts.Count(h => h.Child is IssueflowView));
+            // #773: picking Issueflow again moves it (the panes swap), so one pane shows it.
+            Assert.Equal(1, hosts.Count(h => h.Child is IssueflowView));
 
             window.SetIssueflowEnabled(false);
             Dispatcher.UIThread.RunJobs();

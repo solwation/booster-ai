@@ -281,6 +281,8 @@ public partial class MainWindow
     {
         if (TerminalPage.IssueflowEnabled == enabled) return;
         TerminalPage.IssueflowEnabled = enabled;
+        // #773: also in windows of their own, which can show Issueflow too.
+        foreach (var window in _detached.ToList()) window.SetIssueflowEnabled(enabled);
         if (!_terminalOpen) return;
 
         if (!enabled && _panes.Any(m => m?.IsIssueflow == true))
@@ -312,7 +314,7 @@ public partial class MainWindow
         var saved = _vm.TerminalPaneTabs;
         for (var i = 0; i < _panes.Count && i < saved.Count; i++)
         {
-            if (_panes[i] is not null || saved[i].Trim() != TerminalLayout.IssueflowSlotId) continue;
+            if (_panes[i] is not null || saved[i].Trim() != TerminalLayout.IssueflowSlotId || IssueflowDetached) continue;
             _panes[i] = TerminalViewModel.ForIssueflow();
             refilled.Add(i);
         }
@@ -522,7 +524,8 @@ public partial class MainWindow
     /// <summary>#746: the utility pane a saved slot keeps; null (an empty pane) for Issueflow while it is off.</summary>
     private TerminalViewModel? CreateUtilityModel(string slotId) => slotId switch
     {
-        TerminalLayout.IssueflowSlotId when TerminalPage.IssueflowEnabled => TerminalViewModel.ForIssueflow(),
+        // #773: not while a window of its own shows Issueflow, which is in one pane at a time.
+        TerminalLayout.IssueflowSlotId when TerminalPage.IssueflowEnabled && !IssueflowDetached => TerminalViewModel.ForIssueflow(),
         TerminalLayout.StatisticsSlotId => TerminalViewModel.ForStatistics(_vm, sample: false),
         _ => null,
     };
@@ -739,7 +742,8 @@ public partial class MainWindow
         var index = _effectiveLayout.IsMulti ? Math.Clamp(_focusedPane, 0, _panes.Count - 1) : 0;
         var shownElsewhere = _panes.Where((_, i) => i != index).Select(m => m?.Tab).OfType<TabViewModel>().ToHashSet();
         var choices = PaneTabChoice.BuildChoices(TerminalTabs().Where(tab => !shownElsewhere.Contains(tab) && !IsDetached(tab)).ToList(), [],
-            includeEmpty: _effectiveLayout.IsMulti, issueflowEnabled: TerminalPage.IssueflowEnabled);
+            includeEmpty: _effectiveLayout.IsMulti, issueflowEnabled: TerminalPage.IssueflowEnabled && !IssueflowDetached
+                && !_panes.Where((_, i) => i != index).Any(m => m?.IsIssueflow == true)); // #773: as a tab shown elsewhere, it is passed over
         if (PaneTabChoice.Step(choices, _panes[index], step) is not { } choice) return;
         if (choice.Tab is { } tab) SwitchPaneTab(index, tab, keepShell: true);
         else if (choice.IsStatistics) ShowPaneStatistics(index, keepShell: true);
@@ -784,11 +788,18 @@ public partial class MainWindow
         if (!_terminalOpen || !_effectiveLayout.IsMulti || paneIndex < 0 || paneIndex >= _panes.Count) return;
         if (kind == PaneTabChoice.KindOf(_panes[paneIndex])) return;
         if (kind == PaneTabChoice.Kind.Issueflow && !TerminalPage.IssueflowEnabled) return;
+        // #773: Issueflow is in one pane at a time: shown in another pane here, the two swap, as a tab's panes do; shown in a window of
+        // its own, it moves here from there.
+        if (kind == PaneTabChoice.Kind.Issueflow && _panes.FindIndex(m => m?.IsIssueflow == true) is >= 0 and var shown)
+        {
+            SwapPanes(shown, paneIndex);
+            return;
+        }
         LeavePane(paneIndex, keepShell);
         _panes[paneIndex] = kind switch
         {
             PaneTabChoice.Kind.Statistics => TerminalViewModel.ForStatistics(_vm, sample),
-            PaneTabChoice.Kind.Issueflow => TerminalViewModel.ForIssueflow(),
+            PaneTabChoice.Kind.Issueflow => TakeDetachedIssueflow() ?? TerminalViewModel.ForIssueflow(),
             _ => null,
         };
         _focusedPane = paneIndex;

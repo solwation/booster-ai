@@ -40,17 +40,36 @@ public partial class IssueflowView : UserControl
 
     private void OnRetry(object? sender, RoutedEventArgs e) => Start();
 
+    /// <summary>
+    /// #773: a pane drag draws over this pane (dimmed as the dragged one, or framed as where it drops): the page hides meanwhile, since its
+    /// native window would cover the frame, and shows again as it was once the drag is over. Nothing reloads.
+    /// </summary>
+    internal bool Covered
+    {
+        get => _covered;
+        set
+        {
+            if (_covered == value) return;
+            _covered = value;
+            StatusPanel.IsVisible = !value;
+            (Browser.Child as IssueflowBrowser)?.Cover(value);
+        }
+    }
+    private bool _covered;
+
     private void Start()
     {
         Retry.IsVisible = false;
         Status.Text = Loc.Get("issueflow.loading");
-        Browser.Child = new IssueflowBrowser(failed =>
+        var browser = new IssueflowBrowser(failed =>
         {
             if (Browser.Child != failed) return;
             Browser.Child = null;
             Status.Text = Loc.Get("issueflow.failed");
             Retry.IsVisible = true;
         }, _popupUrl, _close);
+        if (_covered) browser.Cover(true);
+        Browser.Child = browser;
     }
 }
 
@@ -74,6 +93,14 @@ internal sealed class IssueflowBrowser(Action<IssueflowBrowser> failed, string? 
         ? Pane
         : new IssueflowKeeper<IssueflowBrowser>(keeper => new IssueflowPage(keeper, popupUrl, close));
     private nint _hwnd;
+    private bool _covered;
+
+    /// <summary>#773: hides or shows the page shown here while a pane drag draws over it.</summary>
+    internal void Cover(bool covered)
+    {
+        _covered = covered;
+        _keeper.Cover(this, covered);
+    }
 
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
     {
@@ -88,7 +115,9 @@ internal sealed class IssueflowBrowser(Action<IssueflowBrowser> failed, string? 
         // Let Avalonia finish attaching the native child before WebView2 shows the page in it.
         Dispatcher.UIThread.Post(() =>
         {
-            if (hwnd == _hwnd && IssueflowCredentials.Current.IsValidated) _keeper.Attach(this, hwnd, () => failed(this));
+            if (hwnd != _hwnd || !IssueflowCredentials.Current.IsValidated) return;
+            _keeper.Attach(this, hwnd, () => failed(this));
+            if (_covered) _keeper.Cover(this, true);
         });
         return child;
     }
@@ -122,11 +151,12 @@ internal sealed class IssueflowPage(IssueflowKeeper<IssueflowBrowser> keeper, st
     private IssueflowBrowser? _host;
     private TopLevel? _root;
     private nint _parent;
-    private bool _started, _loaded, _closed;
+    private bool _started, _loaded, _closed, _covered;
 
     public void Show(IssueflowBrowser host, nint parent)
     {
         Unhook();
+        _covered = false;
         _host = host;
         _parent = parent;
         _root = TopLevel.GetTopLevel(host);
@@ -138,7 +168,15 @@ internal sealed class IssueflowPage(IssueflowKeeper<IssueflowBrowser> keeper, st
     public void Park()
     {
         Unhook();
+        _covered = false;
         StartOrPlace();
+    }
+
+    public void Cover(bool covered)
+    {
+        if (_covered == covered) return;
+        _covered = covered;
+        if (_parent != 0) Place();
     }
 
     private void StartOrPlace()
@@ -183,7 +221,7 @@ internal sealed class IssueflowPage(IssueflowKeeper<IssueflowBrowser> keeper, st
             }
             if (controller.ParentWindow != _parent) controller.ParentWindow = _parent;
             Resize(null, EventArgs.Empty);
-            controller.IsVisible = _loaded;
+            controller.IsVisible = _loaded && !_covered;
         }
         catch (Exception) { Fail(); }
     }
@@ -290,7 +328,7 @@ internal sealed class IssueflowPage(IssueflowKeeper<IssueflowBrowser> keeper, st
                 if (e.IsSuccess)
                 {
                     _loaded = true;
-                    if (_parent != 0) controller.IsVisible = true;
+                    if (_parent != 0 && !_covered) controller.IsVisible = true;
                 }
                 else if (e.WebErrorStatus != CoreWebView2WebErrorStatus.OperationCanceled) Fail();
             };

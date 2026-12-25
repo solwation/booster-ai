@@ -23,7 +23,7 @@ public partial class MainWindow : IPaneWindow
     {
         TerminalPage.PaneDetachRequested += index => DetachPane(index);
         TerminalPage.PaneDroppedOutside += (index, at) => DetachPane(index, at);
-        TerminalPage.OtherWindowAt = at => PaneDropSpotAt(at, this);
+        TerminalPage.OtherWindowAt = at => PaneDropSpotAt(at, this, TerminalPage.DraggedPaneIndex is { } dragged ? _panes.ElementAtOrDefault(dragged) : null);
         TerminalPage.PaneDroppedInOtherWindow += (index, spot) => MovePaneAcross(TerminalPage, index, spot);
         Activated += (_, _) => BringToFront(this);
         Closed += (_, _) =>
@@ -46,10 +46,13 @@ public partial class MainWindow : IPaneWindow
 
     internal bool IsShownInAnyWindow(TabViewModel tab) => _panes.Any(m => m?.Tab == tab) || IsDetached(tab);
 
-    /// <summary>Moves pane <paramref name="index"/> to a new window, at <paramref name="at"/> when it was dropped there (#771). The 1-pane view closes with it; a pane of a layout becomes empty.</summary>
+    /// <summary>
+    /// Moves pane <paramref name="index"/> to a new window, at <paramref name="at"/> when it was dropped there (#771); Issueflow and Statistics
+    /// too (#773). The 1-pane view closes with it; a pane of a layout becomes empty.
+    /// </summary>
     internal DetachedTerminalWindow? DetachPane(int index, PixelPoint? at = null)
     {
-        if (!_terminalOpen || _panes.ElementAtOrDefault(index) is not { IsUtility: false }) return null;
+        if (!_terminalOpen || _panes.ElementAtOrDefault(index) is null) return null;
         return OpenDetached(TakePane(index), this, at);
     }
 
@@ -77,8 +80,11 @@ public partial class MainWindow : IPaneWindow
     /// <summary>#772: a 1-pane view shows the drag handle while another window is open to drop its pane on.</summary>
     private void UpdateCrossWindowDrag() => TerminalPage.CrossWindowDrag = _detached.Count > 0;
 
-    /// <summary>#772: what lies under the screen point <paramref name="at"/> in a BoosterAI window other than <paramref name="except"/>; null on none.</summary>
-    internal PaneDropSpot? PaneDropSpotAt(PixelPoint at, Window except)
+    /// <summary>
+    /// #772: what lies under the screen point <paramref name="at"/> in a BoosterAI window other than <paramref name="except"/>; null on none.
+    /// The pane counts only if <paramref name="moving"/>, the dragged pane's model, can swap with what it shows (#773).
+    /// </summary>
+    internal PaneDropSpot? PaneDropSpotAt(PixelPoint at, Window except, TerminalViewModel? moving = null)
     {
         var windows = _windowOrder.Concat(_detached).Append(this).Distinct()
             .Where(w => w != except && w.IsVisible && w.WindowState != WindowState.Minimized && (w == this || _detached.Contains(w)));
@@ -86,14 +92,21 @@ public partial class MainWindow : IPaneWindow
         var view = window == this ? _terminalOpen ? TerminalPage : null : ((DetachedTerminalWindow)window).View;
         if (view is null || PaneWindowOf(view) is not { } host) return new PaneDropSpot(null, -1);
         var pane = view.PaneAt(window.PointToClient(at));
-        return new PaneDropSpot(view, pane >= 0 && pane < host.PaneCount && CanTakeDrop(host.PaneModel(pane)) ? pane : -1);
+        var source = except as IPaneWindow;
+        return new PaneDropSpot(view, pane >= 0 && pane < host.PaneCount
+            && (source is null || CanExchange(source, moving, host, host.PaneModel(pane))) ? pane : -1);
     }
 
-    /// <summary>#772: an agent or a terminal moves between windows; Issueflow and Statistics keep their place for now (#773).</summary>
-    internal static bool CanChangeWindow(TerminalViewModel? model) => model is { IsUtility: false };
+    /// <summary>#772: what a pane shows moves between windows; #773: Issueflow and Statistics too.</summary>
+    internal static bool CanChangeWindow(TerminalViewModel? model) => model is not null;
 
-    // An empty pane takes the dropped pane; one that shows an agent or a terminal swaps with it.
-    private static bool CanTakeDrop(TerminalViewModel? model) => model is null || CanChangeWindow(model);
+    /// <summary>
+    /// #773: <paramref name="moving"/> from <paramref name="source"/> can go to a pane of <paramref name="target"/> that shows
+    /// <paramref name="other"/>, which goes back the other way (null: an empty pane takes it). Issueflow and Statistics go only where a window
+    /// can show them: any pane of a window of its own, a pane of the main window's multi-pane layout, never its 1-pane view.
+    /// </summary>
+    private static bool CanExchange(IPaneWindow source, TerminalViewModel? moving, IPaneWindow target, TerminalViewModel? other) =>
+        (moving is not { IsUtility: true } || target.HoldsUtility) && (other is not { IsUtility: true } || source.HoldsUtility);
 
     private IPaneWindow? PaneWindowOf(TerminalView view) =>
         view == TerminalPage ? _terminalOpen ? this : null : _detached.FirstOrDefault(w => w.View == view);
@@ -107,7 +120,7 @@ public partial class MainWindow : IPaneWindow
     {
         if (spot is not { View: { } toView, Pane: var to } || PaneWindowOf(fromView) is not { } source || PaneWindowOf(toView) is not { } target
             || source == target || from < 0 || from >= source.PaneCount || to < 0 || to >= target.PaneCount) return false;
-        if (source.PaneModel(from) is not { } moving || !CanChangeWindow(moving) || !CanTakeDrop(target.PaneModel(to))) return false;
+        if (source.PaneModel(from) is not { } moving || !CanExchange(source, moving, target, target.PaneModel(to))) return false;
         var other = target.ExchangePane(to, moving);
         source.ExchangePane(from, other);
         RefreshTerminalTabPickers();
@@ -117,6 +130,7 @@ public partial class MainWindow : IPaneWindow
     }
 
     TerminalView? IPaneWindow.PaneView => _terminalOpen ? TerminalPage : null;
+    bool IPaneWindow.HoldsUtility => _terminalOpen && _effectiveLayout.IsMulti;
     int IPaneWindow.PaneCount => _terminalOpen ? _panes.Count : 0;
     TerminalViewModel? IPaneWindow.PaneModel(int index) => _terminalOpen ? _panes.ElementAtOrDefault(index) : null;
 
@@ -174,6 +188,18 @@ public partial class MainWindow : IPaneWindow
     private TerminalViewModel? TakeDetached(TabViewModel tab) =>
         _detached.FirstOrDefault(w => w.Shows(tab))?.Take(tab);
 
+    /// <summary>
+    /// #773: the Issueflow pane's model for a pane that is to show it: the one another pane shows (in this window or one of its own), which
+    /// becomes empty, or a new one. So Issueflow is in at most one pane over all windows, and its page moves along without reloading (#759).
+    /// </summary>
+    internal TerminalViewModel TakeIssueflow() =>
+        _terminalOpen && _panes.FindIndex(m => m?.IsIssueflow == true) is >= 0 and var index ? TakePane(index)
+            : TakeDetachedIssueflow() ?? TerminalViewModel.ForIssueflow();
+
+    private TerminalViewModel? TakeDetachedIssueflow() => _detached.FirstOrDefault(w => w.ShowsIssueflow)?.TakeIssueflow();
+
+    private bool IssueflowDetached => _detached.Any(w => w.ShowsIssueflow);
+
     /// <summary>The model for <paramref name="tab"/> in a detached window: the one another pane shows, which becomes empty, or a new one.</summary>
     internal TerminalViewModel TakeForDetached(TabViewModel tab) =>
         _panes.FindIndex(m => m?.Tab == tab) is >= 0 and var index ? TakePane(index) : TakeDetached(tab) ?? CreateTerminalModel(tab);
@@ -203,7 +229,8 @@ public partial class MainWindow : IPaneWindow
     {
         foreach (var model in models)
         {
-            var free = _terminalOpen && !model.IsUtility ? _panes.IndexOf(null) : -1;
+            // #773: Issueflow and Statistics go back only to a pane of a multi-pane layout; else Issueflow's page waits parked.
+            var free = _terminalOpen && (!model.IsUtility || _effectiveLayout.IsMulti) ? _panes.IndexOf(null) : -1;
             if (free < 0)
             {
                 if (model is { IsShell: true, ShellUsed: true }) KeepShell(model);
@@ -276,6 +303,8 @@ internal interface IPaneWindow
 {
     /// <summary>The window's terminal view; null while it shows none.</summary>
     TerminalView? PaneView { get; }
+    /// <summary>#773: whether its panes can show Issueflow and Statistics: not the main window's 1-pane view.</summary>
+    bool HoldsUtility { get; }
     int PaneCount { get; }
     TerminalViewModel? PaneModel(int index);
 

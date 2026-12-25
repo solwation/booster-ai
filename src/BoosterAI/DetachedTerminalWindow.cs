@@ -49,7 +49,7 @@ internal sealed class DetachedTerminalWindow : ZoomableWindow, IPaneWindow
         MinWidth = 420;
         MinHeight = 280;
         // #772: the main window is always there to drop a pane on, so a 1-pane window has the drag handle too.
-        View = new TerminalView { Detached = true, GrowsTo = RoomForPanes, CrossWindowDrag = true };
+        View = new TerminalView { Detached = true, GrowsTo = RoomForPanes, CrossWindowDrag = true, IssueflowEnabled = main.TerminalViewControl.IssueflowEnabled };
         Content = new Border { Padding = new Thickness(28, 22, 28, 20), Child = View };
         SetUpView();
         Track(model);
@@ -97,6 +97,7 @@ internal sealed class DetachedTerminalWindow : ZoomableWindow, IPaneWindow
         };
         View.PaneClearRequested += index => SetPane(index, null);
         View.StatisticsRequested += index => SetPane(index, TerminalViewModel.ForStatistics(_vm, sample: false));
+        View.IssueflowRequested += ShowIssueflow;
         View.ShellRequested += ShowShell;
         View.PaneMoveRequested += SwapPanes;
         View.PaneStepRequested += step => StepPane(step, tabsOnly: false);
@@ -104,7 +105,7 @@ internal sealed class DetachedTerminalWindow : ZoomableWindow, IPaneWindow
         View.PaneTabsRefreshRequested += RefreshPickers;
         View.PaneDetachRequested += index => DetachPane(index);
         View.PaneDroppedOutside += (index, at) => DetachPane(index, at);
-        View.OtherWindowAt = at => _main.PaneDropSpotAt(at, this);
+        View.OtherWindowAt = at => _main.PaneDropSpotAt(at, this, View.DraggedPaneIndex is { } dragged ? _panes.ElementAtOrDefault(dragged) : null);
         View.PaneDroppedInOtherWindow += (index, spot) => _main.MovePaneAcross(View, index, spot);
         View.LayoutChosen += SetLayout;
         View.FocusedPaneChanged += index => { _focusedPane = Math.Clamp(index, 0, Math.Max(0, _panes.Count - 1)); UpdateTitle(); };
@@ -298,6 +299,27 @@ internal sealed class DetachedTerminalWindow : ZoomableWindow, IPaneWindow
         else SetPane(index, _main.TakeForDetached(tab), keepShell);
     }
 
+    /// <summary>#773: pane <paramref name="index"/> shows Issueflow: swapped from another pane here, or moved from the window that shows it.</summary>
+    internal void ShowIssueflow(int index)
+    {
+        if (index < 0 || index >= _panes.Count || _panes[index]?.IsIssueflow == true || !View.IssueflowEnabled) return;
+        if (_panes.FindIndex(m => m?.IsIssueflow == true) is >= 0 and var other) SwapPanes(other, index);
+        else SetPane(index, _main.TakeIssueflow());
+    }
+
+    internal bool ShowsIssueflow => _panes.Any(m => m?.IsIssueflow == true);
+
+    /// <summary>#773: hands over the pane that shows Issueflow; the window closes when nothing is left in it.</summary>
+    internal TerminalViewModel? TakeIssueflow() => Take(_panes.FindIndex(m => m?.IsIssueflow == true));
+
+    /// <summary>#773: Issueflow is switched on or off (the token validated, changed or removed): off, its pane here becomes empty.</summary>
+    internal void SetIssueflowEnabled(bool enabled)
+    {
+        View.IssueflowEnabled = enabled;
+        if (!enabled && TakeIssueflow() is { } issueflow) issueflow.Dispose();
+        RefreshPickers();
+    }
+
     internal void ShowShell(int index, PaneShell shell, bool restart)
     {
         if (index < 0 || index >= _panes.Count || !restart && _panes[index]?.Shell == shell) return;
@@ -375,6 +397,7 @@ internal sealed class DetachedTerminalWindow : ZoomableWindow, IPaneWindow
     }
 
     TerminalView? IPaneWindow.PaneView => View;
+    bool IPaneWindow.HoldsUtility => true;
     int IPaneWindow.PaneCount => _panes.Count;
     TerminalViewModel? IPaneWindow.PaneModel(int index) => _panes.ElementAtOrDefault(index);
 
@@ -402,7 +425,7 @@ internal sealed class DetachedTerminalWindow : ZoomableWindow, IPaneWindow
 
     private void DetachPane(int index, PixelPoint? at = null)
     {
-        if (!_layout.IsMulti || _panes.ElementAtOrDefault(index) is not { IsUtility: false }) return;
+        if (!_layout.IsMulti || _panes.ElementAtOrDefault(index) is null) return;
         // This window closes with its last pane.
         if (Take(index) is { } model) _main.OpenDetached(model, IsVisible ? this : _main, at);
     }

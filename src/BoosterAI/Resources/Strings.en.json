@@ -448,7 +448,7 @@
   "pane.stats.none": "No token data. Tokens are measured for Claude and Codex.",
   "pane.stats.idle": "No measured usage today.",
   "pane.stats.missing": "No token data for {0}.",
-  "terminal.pane.switch.tip": "Choose a tab, terminal, empty pane or statistics. Picking a tab already shown in another pane swaps them.",
+  "terminal.pane.switch.tip": "Choose a tab, terminal, empty pane or statistics. Picking a tab or Issueflow already shown in another pane swaps them.",
   "terminal.pane.empty.title": "No tab selected",
   "terminal.pane.empty.body": "Pick a tab from the list above to show or start it here.",
   "terminal.pane.nomirror.body": "This tab runs without BoosterAI's terminal mirror. Restart the tab or open it in Windows Terminal.",

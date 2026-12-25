@@ -11,7 +11,8 @@ namespace BoosterAI;
 
 /// <summary>
 /// #772: what a dragged pane is over in another BoosterAI window: that window's terminal view (null while it shows none) and the pane under the
-/// pointer that takes a drop, or -1 for none (outside the panes, or Issueflow and Statistics, which keep their place).
+/// pointer that takes a drop, or -1 for none (outside the panes, or a swap that would put Issueflow or Statistics in the main window's 1-pane
+/// view, #773).
 /// </summary>
 internal readonly record struct PaneDropSpot(TerminalView? View, int Pane)
 {

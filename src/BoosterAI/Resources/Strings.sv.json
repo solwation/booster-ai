@@ -448,7 +448,7 @@
   "pane.stats.none": "Inga mätdata. Tokens mäts för Claude och Codex.",
   "pane.stats.idle": "Ingen uppmätt användning i dag.",
   "pane.stats.missing": "Mätdata saknas för {0}.",
-  "terminal.pane.switch.tip": "Välj en flik, terminal, tom ruta eller statistik. Väljer du en flik som redan visas i en annan ruta byter rutorna plats.",
+  "terminal.pane.switch.tip": "Välj en flik, terminal, tom ruta eller statistik. Väljer du en flik eller Issueflow som redan visas i en annan ruta byter rutorna plats.",
   "terminal.pane.empty.title": "Ingen flik vald",
   "terminal.pane.empty.body": "Välj en flik i listan ovan för att visa eller starta den här.",
   "terminal.pane.nomirror.body": "Fliken körs utan BoosterAI:s terminalspegel. Starta om fliken eller öppna den i Windows Terminal.",

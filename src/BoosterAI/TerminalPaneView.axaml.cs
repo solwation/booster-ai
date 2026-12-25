@@ -149,13 +149,13 @@ public partial class TerminalPaneView : UserControl
         UpdateTitleColor();
     }
 
-    /// <summary>#761: the ⋮ menu offers Öppna i eget fönster for an agent or a terminal; set before <see cref="Show"/>.</summary>
+    /// <summary>#761: the ⋮ menu offers Öppna i eget fönster for what the pane shows (also Issueflow and Statistics, #773); set before <see cref="Show"/>.</summary>
     internal bool CanDetach { get; set; }
     internal event Action<TerminalPaneView>? DetachRequested;
     internal MenuItem DetachMenuItem => DetachItem;
     /// <summary>#771: what the menu can open in its own window can also be dragged out of this one.</summary>
     internal bool CanLeaveWindow => DetachItem.IsVisible;
-    /// <summary>#772: an agent or a terminal can be dropped on a pane of another BoosterAI window; Issueflow and Statistics stay (#773).</summary>
+    /// <summary>#772: what the pane shows can be dropped on a pane of another BoosterAI window (also Issueflow and Statistics, #773).</summary>
     internal bool CanChangeWindow => MainWindow.CanChangeWindow(_model);
 
     private void OnDetach(object? sender, RoutedEventArgs e) => DetachRequested?.Invoke(this);
@@ -173,6 +173,7 @@ public partial class TerminalPaneView : UserControl
         {
             PaneFrame.Classes.Set("drag-source", value);
             DragShade.IsVisible = value;
+            UpdateIssueflowCover();
         }
     }
 
@@ -181,7 +182,17 @@ public partial class TerminalPaneView : UserControl
     {
         DropOverlay.IsVisible = text is not null;
         DropText.Text = text;
+        UpdateIssueflowCover();
     }
+
+    /// <summary>#773: the Issueflow page's native window would cover the drag's shade and frame: it hides while either shows.</summary>
+    private void UpdateIssueflowCover()
+    {
+        if (IssueflowHost.Child is IssueflowView view) view.Covered = DragShade.IsVisible || DropOverlay.IsVisible;
+    }
+
+    /// <summary>#773: the Issueflow page is hidden for a drag over this pane.</summary>
+    internal bool IsIssueflowCovered => IssueflowHost.Child is IssueflowView { Covered: true };
 
     internal bool IsDropTargetShown => DropOverlay.IsVisible;
     internal string? DropTargetText => DropOverlay.IsVisible ? DropText.Text : null;
@@ -229,7 +240,11 @@ public partial class TerminalPaneView : UserControl
         Canvas.Model = model?.IsUtility == true ? null : model;
         StatisticsHost.Content = model?.Statistics;
         StatisticsHost.IsVisible = model?.IsStatistics == true;
-        if (model?.IsIssueflow == true) IssueflowHost.Child ??= new IssueflowView();
+        if (model?.IsIssueflow == true)
+        {
+            IssueflowHost.Child ??= new IssueflowView();
+            UpdateIssueflowCover();
+        }
         else IssueflowHost.Child = null;
         _sized = default;
         var hasModel = model is not null;
@@ -237,8 +252,8 @@ public partial class TerminalPaneView : UserControl
         AgentButton.IsVisible = model?.Tab is not null;
         // #532: a shell pane in a multi-pane layout has the ⋮ menu too, with Maximera only.
         var hasTab = model?.Tab is not null;
-        // #761: and Öppna i eget fönster, also with one pane.
-        var detach = CanDetach && (hasTab || model?.IsShell == true);
+        // #761: and Öppna i eget fönster, also with one pane; #773: for Issueflow and Statistics too.
+        var detach = CanDetach && hasModel;
         MoreButton.IsVisible = hasTab || hasModel && !_single || detach;
         DetachItem.IsVisible = detach;
         ClearItem.IsVisible = CompactItem.IsVisible = TurnOffItem.IsVisible = hasTab;

@@ -423,15 +423,8 @@ public sealed class DetachedTerminalTests : IDisposable
     });
 
     [Fact]
-    public void TheWindowStaysWhenTheMainWindowHidesAndStatisticsAndIssueflowCannotBeDetached() => Run(TerminalLayout.Grid2x2Id, (window, _) =>
+    public void TheWindowStaysWhenTheMainWindowHides() => Run(TerminalLayout.Grid2x2Id, (window, _) =>
     {
-        window.ShowPaneStatistics(2, sample: true);
-        window.SetIssueflowEnabled(true);
-        window.ShowPaneIssueflow(3);
-        Settle(window);
-        Assert.False(window.TerminalViewControl.PaneViews[2].DetachMenuItem.IsVisible);
-        Assert.False(window.TerminalViewControl.PaneViews[3].DetachMenuItem.IsVisible);
-        Assert.Null(window.DetachPane(2));
         var detached = Detach(window, 1);
         window.Hide();
         Settle(window);
@@ -583,7 +576,7 @@ public sealed class DetachedTerminalTests : IDisposable
     });
 
     [Fact]
-    public void APaneMovesBetweenTwoDetachedWindowsAndIssueflowAndStatisticsStay() => Run(TerminalLayout.Grid2x2Id, (window, vm) =>
+    public void APaneMovesBetweenTwoDetachedWindows() => Run(TerminalLayout.Grid2x2Id, (window, vm) =>
     {
         var first = Detach(window, 0);
         var second = Detach(window, 1);
@@ -605,31 +598,230 @@ public sealed class DetachedTerminalTests : IDisposable
         Assert.Equal(["Boreal", "Atlas"], Names(second.Panes));
         Assert.Same(atlas, second.Panes[1]);
         Assert.DoesNotContain(second.View.PaneViews, p => p.IsDropTargetShown);
+    });
 
-        // The main window's Statistics and Issueflow panes keep their place: no frame, and a drop does nothing.
+    /// <summary>
+    /// #773: the Issueflow pane swaps with another pane of the main window by its handle; its saved slot goes along to the next opening. The
+    /// page hides while the drag draws over its pane (the dragged pane, or the one it would drop on), and the model stays the same.
+    /// </summary>
+    [Fact]
+    public void TheIssueflowPaneSwapsWithinTheMainWindowAndItsSlotIsSaved() => Run(TerminalLayout.Grid2x2Id, (window, vm) =>
+    {
+        window.SetIssueflowEnabled(true);
+        window.ShowPaneIssueflow(3);
+        Settle(window);
+        var view = window.TerminalViewControl;
+        var issueflow = window.TerminalPaneModels[3]!;
+        Assert.True(issueflow.IsIssueflow);
+        Assert.Equal(TerminalLayout.IssueflowSlotId, ConfigStore.Load().TerminalPaneTabs[3]);
+        Assert.True(view.PaneViews[3].GripControl.IsVisible);
+        Assert.False(view.PaneViews[3].IsIssueflowCovered);
+
+        // Another pane dragged over Issueflow: the page hides, so the frame shows; Esc brings it back.
+        window.MouseDown(Center(view.PaneViews[1].GripControl, window), MouseButton.Left);
+        window.MouseMove(Center(view.PaneViews[3], window));
+        Assert.Equal("Byt plats med Boreal", view.PaneViews[3].DropTargetText);
+        Assert.True(view.PaneViews[3].IsIssueflowCovered);
+        window.MouseMove(Center(view.PaneViews[2], window));
+        Assert.False(view.PaneViews[3].IsIssueflowCovered);
+        window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
+        window.MouseUp(Center(view.PaneViews[2], window), MouseButton.Left);
+        Settle(window);
+        Assert.Same(issueflow, window.TerminalPaneModels[3]);
+
+        // Issueflow dragged onto pane 0: hidden while it is the dragged pane, shown again in its new place.
+        window.MouseDown(Center(view.PaneViews[3].GripControl, window), MouseButton.Left);
+        Assert.True(view.PaneViews[3].IsIssueflowCovered);
+        window.MouseMove(Center(view.PaneViews[0], window));
+        Assert.Equal("Byt plats med Issueflow.", view.PaneViews[0].DropTargetText);
+        window.MouseUp(Center(view.PaneViews[0], window), MouseButton.Left);
+        Settle(window);
+        Assert.Same(issueflow, window.TerminalPaneModels[0]);
+        Assert.Equal(["Issueflow.", "Boreal", "Cirrus", "Atlas"], Names(window.TerminalPaneModels));
+        Assert.IsType<IssueflowView>(view.PaneViews[0].FindControl<Decorator>("IssueflowHost")!.Child);
+        Assert.Null(view.PaneViews[3].FindControl<Decorator>("IssueflowHost")!.Child);
+        Assert.DoesNotContain(view.PaneViews, p => p.IsIssueflowCovered || p.IsDropTargetShown);
+        var saved = ConfigStore.Load().TerminalPaneTabs;
+        Assert.Equal(TerminalLayout.IssueflowSlotId, saved[0]);
+        Assert.Equal("t-Atlas", saved[3]);
+
+        // The next opening (as after a restart) shows Issueflow in its new place.
+        window.CloseTerminalView();
+        window.OpenTerminalView(vm.Tabs[0]);
+        Settle(window);
+        Assert.Equal(["Issueflow.", "Boreal", "Cirrus", "Atlas"], Names(window.TerminalPaneModels));
+
+        // Picking Issueflow in another pane swaps the two: never a second Issueflow pane.
+        window.ShowPaneIssueflow(2);
+        Settle(window);
+        Assert.Equal(["Cirrus", "Boreal", "Issueflow.", "Atlas"], Names(window.TerminalPaneModels));
+        Assert.Single(window.TerminalPaneModels, m => m?.IsIssueflow == true);
+    });
+
+    /// <summary>
+    /// #773: Issueflow and Statistics move to a pane of another window as agents do (#772): an empty pane takes them and a shown one swaps.
+    /// The model goes as it is, so the page moves along without loading again (#759), and Issueflow stays in one pane over all windows.
+    /// </summary>
+    [Fact]
+    public void IssueflowAndStatisticsMoveToAndSwapWithAPaneOfAnotherWindow() => Run(TerminalLayout.Grid2x2Id, (window, vm) =>
+    {
         window.ShowPaneStatistics(2, sample: true);
         window.SetIssueflowEnabled(true);
         window.ShowPaneIssueflow(3);
-        second.Width = 800;
-        second.Height = 400;
+        var detached = Detach(window, 0);
+        detached.SetLayout(TerminalLayout.SplitHId);
+        detached.Width = 2400;
         Settle(window);
         var view = window.TerminalViewControl;
-        foreach (var locked in new[] { 2, 3 })
-        {
-            var over = SpotOver(window, second, view.PaneViews[locked]);
-            Assert.Same(view, over.View);
-            Assert.Equal(-1, over.Pane);
-            Assert.True(second.View.BeginPaneDrag(1));
-            Assert.False(second.View.HoverOutside(over));
-            Assert.DoesNotContain(view.PaneViews, p => p.IsDropTargetShown);
-            Assert.DoesNotContain(second.View.PaneViews, p => p.IsDropTargetShown); // not "opens in its own window" either
-            Assert.False(second.View.DropOutside(default, over));
-            second.View.EndPaneDrag();
-            Assert.False(window.MovePaneAcross(second.View, 1, new PaneDropSpot(view, locked)));
-        }
-        Assert.False(window.MovePaneAcross(view, 2, new PaneDropSpot(second.View, 0))); // nor do they leave
-        Assert.True(window.TerminalPaneModels[2]!.IsStatistics);
-        Assert.True(window.TerminalPaneModels[3]!.IsIssueflow);
-        Assert.Equal(["Boreal", "Atlas"], Names(second.Panes));
+        var issueflow = window.TerminalPaneModels[3]!;
+        var statistics = window.TerminalPaneModels[2]!;
+        Assert.True(detached.View.IssueflowEnabled);
+
+        // Issueflow onto the detached window's empty pane: it moves, and its main window pane becomes empty.
+        var spot = SpotOver(window, window, detached.View.PaneViews[1]);
+        Assert.Equal(1, spot.Pane);
+        Assert.True(view.BeginPaneDrag(3));
+        Assert.True(view.HoverOutside(spot));
+        Assert.Equal("Flytta Issueflow. hit", detached.View.PaneViews[1].DropTargetText);
+        Assert.True(view.PaneViews[3].IsIssueflowCovered);
+        Assert.True(view.DropOutside(default, spot));
+        Settle(window);
+        Assert.Same(issueflow, detached.Panes[1]);
+        Assert.Null(window.TerminalPaneModels[3]);
+        Assert.Equal("", ConfigStore.Load().TerminalPaneTabs.ElementAtOrDefault(3) ?? ""); // trailing empty slots are not saved
+        Assert.IsType<IssueflowView>(detached.View.PaneViews[1].FindControl<Decorator>("IssueflowHost")!.Child);
+        Assert.False(detached.View.PaneViews[1].IsIssueflowCovered);
+        Assert.Equal("Issueflow., Atlas – BoosterAI", detached.Title); // the pane it went to has the focus
+        Assert.True(Assert.IsType<PaneTabChoice>(detached.View.PaneViews[1].FindControl<ComboBox>("TabSwitch")!.SelectedItem).IsIssueflow);
+
+        // A pane of the main window dragged over it: its page hides for the frame there too.
+        Assert.True(view.BeginPaneDrag(1));
+        Assert.True(view.HoverOutside(SpotOver(window, window, detached.View.PaneViews[1])));
+        Assert.Equal("Byt plats med Boreal", detached.View.PaneViews[1].DropTargetText);
+        Assert.True(detached.View.PaneViews[1].IsIssueflowCovered);
+        view.EndPaneDrag();
+        Assert.False(detached.View.PaneViews[1].IsIssueflowCovered);
+
+        // Statistics onto Atlas there: the two swap.
+        Assert.True(window.MovePaneAcross(view, 2, new PaneDropSpot(detached.View, 0)));
+        Settle(window);
+        Assert.Same(statistics, detached.Panes[0]);
+        Assert.Equal("Atlas", window.TerminalPaneModels[2]!.Title);
+
+        // Issueflow back onto Boreal in the main window: they swap, and the slot is saved.
+        Assert.True(window.MovePaneAcross(detached.View, 1, new PaneDropSpot(view, 1)));
+        Settle(window);
+        Assert.Same(issueflow, window.TerminalPaneModels[1]);
+        Assert.Equal("Boreal", detached.Panes[1]!.Title);
+        Assert.Equal(TerminalLayout.IssueflowSlotId, ConfigStore.Load().TerminalPaneTabs[1]);
+
+        // Picking Issueflow in the detached window takes it from the main window, whose pane becomes empty.
+        detached.ShowIssueflow(1);
+        Settle(window);
+        Assert.Same(issueflow, detached.Panes[1]);
+        Assert.Null(window.TerminalPaneModels[1]);
+        // And picking it in the main window takes it back.
+        window.ShowPaneIssueflow(3);
+        Settle(window);
+        Assert.Same(issueflow, window.TerminalPaneModels[3]);
+        Assert.Equal(["Statistik", null], Names(detached.Panes));
+        Assert.Single(window.TerminalPaneModels.Concat(detached.Panes), m => m?.IsIssueflow == true);
+    });
+
+    /// <summary>
+    /// #773: the main window's 1-pane view never shows Issueflow or Statistics: a drop that would put one there does nothing, either way.
+    /// </summary>
+    [Fact]
+    public void TheMainWindowsOnePaneViewTakesNoIssueflowOrStatistics() => Run(TerminalLayout.Grid2x2Id, (window, vm) =>
+    {
+        window.SetIssueflowEnabled(true);
+        window.ShowPaneIssueflow(3);
+        Settle(window);
+        var issueflow = window.TerminalPaneModels[3]!;
+        var detached = Detach(window, 3);
+        Assert.Same(issueflow, Assert.Single(detached.Panes));
+        window.CloseTerminalView();
+        window.SetTerminalLayout(TerminalLayout.SingleId);
+        window.OpenTerminalView(vm.Tabs[1]);
+        detached.Width = 420;
+        detached.Height = 280;
+        Settle(window);
+        var view = window.TerminalViewControl;
+        var boreal = window.TerminalPaneModels[0]!;
+
+        // As the drag asks: with the dragged pane's model.
+        var onto = window.PaneDropSpotAt(detached.PointToScreen(Over(detached, view.PaneViews[0])), detached, issueflow)!.Value;
+        Assert.Equal(0, SpotOver(window, detached, view.PaneViews[0]).Pane); // an agent would go there
+        Assert.Same(view, onto.View);
+        Assert.Equal(-1, onto.Pane);
+        Assert.True(detached.View.BeginPaneDrag(0));
+        Assert.False(detached.View.HoverOutside(onto));
+        Assert.False(view.PaneViews[0].IsDropTargetShown);
+        detached.View.EndPaneDrag();
+        Assert.False(window.MovePaneAcross(detached.View, 0, new PaneDropSpot(view, 0)));
+
+        // Nor does the 1-pane view's agent swap with it.
+        detached.Width = 3400;
+        detached.Height = 960;
+        Settle(window);
+        Assert.Equal(-1, window.PaneDropSpotAt(window.PointToScreen(Over(window, detached.View.PaneViews[0])), window, boreal)!.Value.Pane);
+        Assert.False(window.MovePaneAcross(view, 0, new PaneDropSpot(detached.View, 0)));
+        Assert.Same(boreal, window.TerminalPaneModels[0]);
+        Assert.Same(issueflow, detached.Panes[0]);
+    });
+
+    /// <summary>
+    /// #773: ⋮ Öppna i eget fönster opens Issueflow in a window of its own; closing that window brings it back to an empty pane of the main
+    /// window, else it ends there (its page waits parked, #759). Turning Issueflow off empties its pane there too.
+    /// </summary>
+    [Fact]
+    public void IssueflowOpensInItsOwnWindowAndComesBackWhenItCloses() => Run(TerminalLayout.Grid2x2Id, (window, vm) =>
+    {
+        window.ShowPaneStatistics(2, sample: true);
+        window.SetIssueflowEnabled(true);
+        window.ShowPaneIssueflow(3);
+        Settle(window);
+        var issueflow = window.TerminalPaneModels[3]!;
+        Assert.True(window.TerminalViewControl.PaneViews[2].DetachMenuItem.IsVisible);
+        var detached = Detach(window, 3);
+        Assert.Same(issueflow, Assert.Single(detached.Panes));
+        Assert.Equal("Issueflow. – BoosterAI", detached.Title);
+        Assert.Null(window.TerminalPaneModels[3]);
+        Assert.IsType<IssueflowView>(detached.View.PaneViews[0].FindControl<Decorator>("IssueflowHost")!.Child);
+        // While it is there, the main window makes no second Issueflow pane from the saved slot or by stepping.
+        Assert.Equal("", ConfigStore.Load().TerminalPaneTabs.ElementAtOrDefault(3) ?? ""); // trailing empty slots are not saved
+
+        detached.Close();
+        Settle(window);
+        Assert.Empty(window.DetachedWindows);
+        Assert.Same(issueflow, window.TerminalPaneModels[3]);
+        Assert.Equal(TerminalLayout.IssueflowSlotId, ConfigStore.Load().TerminalPaneTabs[3]);
+
+        // Statistics by dragging it out; with the main window's view closed, a closing window's Issueflow has no pane to go to.
+        var statistics = window.TerminalPaneModels[2]!;
+        var outside = new Point(window.ClientSize.Width + 150, 300);
+        Drag(window, window.TerminalViewControl.PaneViews[2].GripControl, outside);
+        Settle(window);
+        var own = Assert.Single(window.DetachedWindows);
+        Assert.Same(statistics, Assert.Single(own.Panes));
+        own.SetLayout(TerminalLayout.SplitHId);
+        own.ShowIssueflow(1);
+        Settle(window);
+        Assert.Same(issueflow, own.Panes[1]);
+        Assert.Null(window.TerminalPaneModels[3]);
+
+        window.SetIssueflowEnabled(false);
+        Settle(window);
+        Assert.False(own.View.IssueflowEnabled);
+        Assert.Equal(["Statistik", null], Names(own.Panes));
+        window.SetIssueflowEnabled(true);
+        own.ShowIssueflow(1);
+        window.CloseTerminalView();
+        own.Close();
+        Settle(window);
+        Assert.Empty(window.DetachedWindows);
+        window.OpenTerminalView(vm.Tabs[0]);
+        Settle(window);
+        Assert.DoesNotContain(window.TerminalPaneModels, m => m?.IsIssueflow == true);
     });
 }
