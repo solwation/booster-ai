@@ -110,7 +110,7 @@ public sealed class ModelSwitchTests : IDisposable
         Assert.Equal("gpt-6.2-sol", ModelSwitch.ModelFor("codex", ModelTier.Top));
         Assert.Equal("gpt-6.1-terra", ModelSwitch.ModelFor("codex", ModelTier.Mid));
         Assert.Equal("gpt-6-luna", ModelSwitch.ModelFor("codex", ModelTier.Small));
-        Assert.Equal("claude-sonnet-5-5", ModelSwitch.ModelFor("claude", ModelTier.Mid));
+        Assert.Equal("claude-sonnet-5-6", ModelSwitch.ModelFor("claude", ModelTier.Mid));
         Assert.Equal("gemini-4-neon-high", ModelSwitch.ModelFor("agy", ModelTier.Top));
         Assert.Equal("gemini-4-carbon-medium", ModelSwitch.ModelFor("agy", ModelTier.Mid));
         Assert.Equal("gemini-3.8-flash-high", ModelSwitch.ModelFor("agy", ModelTier.Small));
@@ -139,7 +139,7 @@ public sealed class ModelSwitchTests : IDisposable
         // Logged out, not installed, exhausted and the account itself are never targets; Work is what is left.
         var others = c.Select(a => a.Cli == "codex" ? a with { LoggedIn = false } : a).ToList();
         plan = ModelSwitch.Plan("claude", "", "Privat", "claude-sonnet-5-5", WeekReset, true, others, Now)!;
-        Assert.Equal(("claude", "claude-work", "claude-sonnet-5-5"), (plan.Target.Cli, plan.Target.AccountId, plan.Model));
+        Assert.Equal(("claude", "claude-work", "claude-sonnet-5-6"), (plan.Target.Cli, plan.Target.AccountId, plan.Model));
         Assert.Null(ModelSwitch.Plan("claude", "", "Privat", "claude-opus-5-5", WeekReset, true, others, Now, new HashSet<string> { "claude\0~/.claude-work" }));
         Assert.Null(ModelSwitch.Plan("claude", "", "Privat", "claude-fable-5-2", WeekReset, true, c, Now));
     }
@@ -432,7 +432,7 @@ public sealed class ModelSwitchTests : IDisposable
         candidates.ClaudeWork = Used(40, 40);
         candidates.Codex = Used(100, 100);
         Read(vm, "codex", "", Used(100, 100));
-        Assert.Equal(("claude", "claude-work", "claude-opus-5-5"), (atlas.LaunchedAs.Llm, atlas.Account, atlas.LaunchedAs.Model));
+        Assert.Equal(("claude", "claude-work", "claude-opus-5-6"), (atlas.LaunchedAs.Llm, atlas.Account, atlas.LaunchedAs.Model));
         File.Delete(Path.Combine(session.Directory, atlas.TrackId! + ".next"));
         atlas.EndRestart(); // The new CLI has logged its cli-start (#310): until then a second restart is not queued.
 

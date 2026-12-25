@@ -1017,6 +1017,7 @@ internal static class Screenshot
     /// <summary>Render the same detached chooser opened by the main row or terminal header.</summary>
     private static Bitmap WithAgentList(Window window, Bitmap frame, int row)
     {
+        ModelDiscovery.UseSaved(); // a models-cache.json beside the example config shows discovered models (#776)
         var main = (MainWindow)window;
         var button = window.GetVisualDescendants().OfType<Button>().Where(b => b.Classes.Contains("agent-model-choice") && b.IsEffectivelyVisible).ElementAt(row);
         _ = main.OpenAgentModelPickerAsync((TabViewModel)button.DataContext!, button);

@@ -21,7 +21,13 @@ internal sealed class PickerAgent(AgentChoice choice, bool isCurrent) : Observab
     internal bool Is(string agent, string account) => Choice.Llm == agent && Choice.AccountId == account;
     public override string ToString() => Name;
 }
-internal sealed record PickerModel(string Id, bool IsCurrent);
+internal sealed record PickerModel(string Id, bool IsCurrent)
+{
+    /// <summary>The agent's own name for the model when it gives one (#776), else the id.</summary>
+    public string Title { get; } = Catalog.ModelName(Id) ?? Id;
+    /// <summary>The id is shown below a name, since it is what the custom field and the CLI take.</summary>
+    public bool HasName => Title != Id;
+}
 internal sealed record PickerEffort(string Id, string Label, bool IsCurrent);
 internal sealed record PickerRestartAnswer(RestartChoice Choice, bool? SendContext);
 

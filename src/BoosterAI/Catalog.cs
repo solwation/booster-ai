@@ -13,10 +13,15 @@ public static class Catalog
 
     public static readonly IReadOnlyList<string> Llms = ["claude", "codex", "agy", "aider", "interpreter", "openhands", ShellOnly];
 
-    // Built-in fallback lists (from `agy models` and the Codex model cache, 2026-11-27); ModelDiscovery adds what the CLIs report.
+    // Built-in fallback lists (from `agy models` and the Codex model cache, 2026-11-27, and Claude Code's model catalog,
+    // 2026-12-25); ModelDiscovery adds what the CLIs report.
     private static readonly Dictionary<string, string[]> Models = new()
     {
-        ["claude"] = [StandardModel, "claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5", "claude-fable-5-2", "claude-fable-5-1"],
+        ["claude"] =
+        [
+            StandardModel, "claude-opus-5-6", "claude-sonnet-5-6", "claude-haiku-5-5", "claude-fable-5-2",
+            "claude-opus-5-5", "claude-sonnet-5-5", "claude-fable-5-1",
+        ],
         ["codex"] = [StandardModel, "gpt-6.2-sol", "gpt-6.2-astra", "gpt-6.1-sol", "gpt-6.1-terra", "gpt-6-astra", "gpt-6-sol", "gpt-6-luna", "gpt-5.6-sol", "gpt-5.6-terra", "gpt-5.6-luna"],
         ["agy"] =
         [
@@ -42,16 +47,25 @@ public static class Catalog
 
     private static readonly object DiscoveredLock = new();
     private static Dictionary<string, string[]> _discovered = [];
+    private static Dictionary<string, string> _names = [];
     private static readonly Dictionary<string, IReadOnlyList<string>> Merged = [];
 
-    /// <summary>Models the agent CLIs reported (#265); replaces the earlier discovery. Ids that are not safe are dropped.</summary>
-    public static void SetDiscovered(IReadOnlyDictionary<string, string[]> found)
+    /// <summary>Models the agent CLIs reported (#265); replaces the earlier discovery. Ids that are not safe are dropped.
+    /// <paramref name="names"/> are the display names by model id, where the CLI gives any (#776).</summary>
+    public static void SetDiscovered(IReadOnlyDictionary<string, string[]> found, IReadOnlyDictionary<string, string>? names = null)
     {
         lock (DiscoveredLock)
         {
             _discovered = found.ToDictionary(p => p.Key, p => p.Value.Where(IsSafeModel).ToArray());
+            _names = names is null ? [] : new(names);
             Merged.Clear();
         }
+    }
+
+    /// <summary>The CLI's own display name of a model, such as "Opus 5.6"; null when it gave none.</summary>
+    public static string? ModelName(string id)
+    {
+        lock (DiscoveredLock) return _names.GetValueOrDefault(id);
     }
 
     /// <summary>Standard first, then the discovered ids in the CLI's order, then built-in ones the CLI did not list; no duplicates.</summary>

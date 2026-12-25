@@ -64,7 +64,8 @@ public partial class App : Application
             // #746: every Issueflow pane opens with the zoom and page the last one was left with.
             IssueflowViewState.Current = vm.IssueflowView;
             // Model lists from the agent CLIs (#265): cached, refreshed at most daily, never blocks the UI.
-            void RefreshModels() => _ = ModelDiscovery.RefreshAsync(_config.WslDistro, () => Avalonia.Threading.Dispatcher.UIThread.Post(() => { foreach (var t in vm.Tabs) t.RaiseModels(); }));
+            void RefreshModels() => _ = ModelDiscovery.RefreshAsync(_config.WslDistro, [.. Accounts.For(_config, "claude").Select(a => a.Directory)],
+                () => Avalonia.Threading.Dispatcher.UIThread.Post(() => { foreach (var t in vm.Tabs) t.RaiseModels(); }));
             RefreshModels();
             // The app may run for days (tray): check again every 6 h; RefreshAsync itself keeps to 24 h.
             var modelTimer = new Avalonia.Threading.DispatcherTimer { Interval = TimeSpan.FromHours(6) };
