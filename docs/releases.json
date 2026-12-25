@@ -1,6 +1,123 @@
 {
   "releases": [
     {
+      "version": "0.131.0",
+      "date": "2026-12-25",
+      "previous": "0.130.0",
+      "summary": {
+        "sv": "Dra rutor mellan fönster, även Issueflow. Frågor öppnas direkt, Claudes nya modeller syns och Statistik minns dina val.",
+        "en": "Drag panes between windows, Issueflow too. Questions open at once, new Claude models appear and Statistics keeps your choices."
+      },
+      "features": [
+        {
+          "issue": 772,
+          "title": {
+            "sv": "Dra en ruta till ett annat fönster",
+            "en": "Drag a pane to another window"
+          },
+          "howto": {
+            "sv": "Dra rutan i draghandtaget till en ruta i ett annat BoosterAI-fönster. En tom ruta tar emot den, och en ruta med innehåll byter plats med den. Agenten fortsätter utan omstart.",
+            "en": "Drag the pane by its handle onto a pane in another BoosterAI window. An empty pane takes it, and a pane that shows something swaps with it. The agent goes on without a restart."
+          },
+          "docs": "DETAILS.md#panes-between-windows-772",
+          "topic": "own-windows",
+          "image": {
+            "sv": "releases/0.131.0/swap-sv.png",
+            "en": "releases/0.131.0/move-en.png"
+          }
+        },
+        {
+          "issue": 773,
+          "title": {
+            "sv": "Flytta Issueflow och Statistik som andra rutor",
+            "en": "Move Issueflow and Statistics like other panes"
+          },
+          "howto": {
+            "sv": "Dra Issueflow- eller Statistik-rutan till en annan ruta, till ett annat fönster eller ut ur fönstret, eller välj ⋮ > Öppna i eget fönster. Issueflow-sidan laddas inte om.",
+            "en": "Drag the Issueflow or Statistics pane to another pane, to another window or out of the window, or choose ⋮ > Open in its own window. The Issueflow page does not reload."
+          },
+          "docs": "DETAILS.md#terminal-view-in-boosterai",
+          "topic": "own-windows",
+          "image": {
+            "sv": "releases/0.131.0/pane-menu-sv.png",
+            "en": "releases/0.131.0/pane-menu-sv.png"
+          }
+        },
+        {
+          "issue": 777,
+          "title": {
+            "sv": "Frågor öppnas direkt mitt i fönstret",
+            "en": "Questions open at once in the middle of the window"
+          },
+          "howto": {
+            "sv": "När en agent som syns i en ruta ställer en fråga öppnas den direkt mitt i fönstret, så att du kan svara med en gång. Stäng den med Esc så ligger den kvar i rutans statusrad.",
+            "en": "When an agent shown in a pane asks a question, it opens at once in the middle of the window so you can answer right away. Close it with Esc and it stays in the pane's status line."
+          },
+          "docs": "DETAILS.md#terminal-view-in-boosterai",
+          "topic": "status-channel",
+          "image": {
+            "sv": "releases/0.131.0/question.png",
+            "en": "releases/0.131.0/question.png"
+          }
+        },
+        {
+          "issue": 776,
+          "title": {
+            "sv": "Claudes nya modeller syns direkt",
+            "en": "Claude's new models appear at once"
+          },
+          "howto": {
+            "sv": "Öppna Agent och Modell för en Claude-flik. Listan kommer från Claude Codes egen katalog, så nya modeller som Opus 5.6 och Sonnet 5.6 syns utan att BoosterAI behöver uppdateras.",
+            "en": "Open Agent and Model for a Claude tab. The list comes from Claude Code's own catalog, so new models such as Opus 5.6 and Sonnet 5.6 appear without a BoosterAI update."
+          },
+          "docs": "DETAILS.md#multiple-tabs-for-one-project",
+          "topic": "agent-model-picker",
+          "image": {
+            "sv": "releases/0.131.0/models.png",
+            "en": "releases/0.131.0/models.png"
+          }
+        },
+        {
+          "issue": 775,
+          "title": {
+            "sv": "Statistik-rutan minns dina val",
+            "en": "The Statistics pane keeps your choices"
+          },
+          "howto": {
+            "sv": "Välj tidsfönster, filter och serier i Statistik-rutan en gång. Valen gäller alla Statistik-rutor och finns kvar efter en omstart.",
+            "en": "Choose the period, filters and series in the Statistics pane once. The choices apply to every Statistics pane and stay after a restart."
+          },
+          "docs": "DETAILS.md#statistics-pane",
+          "topic": "pane-content"
+        },
+        {
+          "issue": 774,
+          "title": {
+            "sv": "En ofullständig röst går att laga",
+            "en": "An incomplete voice can be repaired"
+          },
+          "howto": {
+            "sv": "Saknas en fil för en inbyggd uppläsningsröst visar Inställningar → AI-assistans rösten som ofullständig. Klicka på Ladda ner det som saknas för att hämta bara det som fattas.",
+            "en": "When a built-in read-aloud voice misses a file, Settings → AI assistance shows it as incomplete. Click Download missing files to fetch only what is gone."
+          },
+          "docs": "DETAILS.md#built-in-voice",
+          "image": {
+            "sv": "releases/0.131.0/voice-sv.png",
+            "en": "releases/0.131.0/voice-en.png"
+          }
+        }
+      ],
+      "changes": [
+        "Drag the Issueflow pane to other panes and windows (#773)",
+        "Open a visible tab's question by itself in the middle of the window (#777)",
+        "Read Claude's model list from Claude Code's own catalog (#776)",
+        "Remember the statistics pane's period, filters and chart series (#775)",
+        "Drag a pane onto a pane of another BoosterAI window (#772)",
+        "Show a read-aloud voice that lost a file as incomplete, and never delete one (#774)",
+        "Pin the orchestra core to v0.19.4"
+      ]
+    },
+    {
       "version": "0.130.0",
       "date": "2026-12-25",
       "previous": "0.129.0",

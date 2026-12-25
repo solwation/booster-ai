@@ -1,50 +1,52 @@
-version: 0.130.0
-previous: v0.129.0
-sv: Dra ut en ruta till ett eget fönster på en annan skärm, och se agenternas ärenden och notiser från Issueflow.
-en: Drag a pane out to its own window on another monitor, and see the agents' issues and notifications from Issueflow.
-feature: 761
-title.sv: Rutor i egna fönster för flera skärmar
-title.en: Panes in windows of their own for several monitors
-howto.sv: Välj ⋮ > Öppna i eget fönster i en ruta. Agenten fortsätter utan omstart, och fönstret har en egen Layout-knapp för fler rutor. Stäng fönstret för att flytta tillbaka agenten.
-howto.en: Choose ⋮ > Open in its own window in a pane. The agent goes on without a restart, and the window has its own Layout button for more panes. Close the window to move the agent back.
-image: releases/0.130.0/window.png
+version: 0.131.0
+previous: v0.130.0
+sv: Dra rutor mellan fönster, även Issueflow. Frågor öppnas direkt, Claudes nya modeller syns och Statistik minns dina val.
+en: Drag panes between windows, Issueflow too. Questions open at once, new Claude models appear and Statistics keeps your choices.
+feature: 772
+title.sv: Dra en ruta till ett annat fönster
+title.en: Drag a pane to another window
+howto.sv: Dra rutan i draghandtaget till en ruta i ett annat BoosterAI-fönster. En tom ruta tar emot den, och en ruta med innehåll byter plats med den. Agenten fortsätter utan omstart.
+howto.en: Drag the pane by its handle onto a pane in another BoosterAI window. An empty pane takes it, and a pane that shows something swaps with it. The agent goes on without a restart.
+image.sv: releases/0.131.0/swap-sv.png
+image.en: releases/0.131.0/move-en.png
+docs: DETAILS.md#panes-between-windows-772
+topic: own-windows
+feature: 773
+title.sv: Flytta Issueflow och Statistik som andra rutor
+title.en: Move Issueflow and Statistics like other panes
+howto.sv: Dra Issueflow- eller Statistik-rutan till en annan ruta, till ett annat fönster eller ut ur fönstret, eller välj ⋮ > Öppna i eget fönster. Issueflow-sidan laddas inte om.
+howto.en: Drag the Issueflow or Statistics pane to another pane, to another window or out of the window, or choose ⋮ > Open in its own window. The Issueflow page does not reload.
+image: releases/0.131.0/pane-menu-sv.png
 docs: DETAILS.md#terminal-view-in-boosterai
 topic: own-windows
-topictitle.sv: Rutor i egna fönster
-topictitle.en: Panes in windows of their own
-feature: 771
-title.sv: Dra ut en ruta ur fönstret
-title.en: Drag a pane out of the window
-howto.sv: Dra rutan i draghandtaget och släpp den utanför fönstret, även på en annan skärm. Den öppnas i ett eget fönster där du släpper den. Escape avbryter.
-howto.en: Drag the pane by its handle and release it outside the window, also on another monitor. It opens in its own window where you release it. Escape cancels.
-image.sv: releases/0.130.0/drag-sv.png
-image.en: releases/0.130.0/drag-en.png
+feature: 777
+title.sv: Frågor öppnas direkt mitt i fönstret
+title.en: Questions open at once in the middle of the window
+howto.sv: När en agent som syns i en ruta ställer en fråga öppnas den direkt mitt i fönstret, så att du kan svara med en gång. Stäng den med Esc så ligger den kvar i rutans statusrad.
+howto.en: When an agent shown in a pane asks a question, it opens at once in the middle of the window so you can answer right away. Close it with Esc and it stays in the pane's status line.
+image: releases/0.131.0/question.png
 docs: DETAILS.md#terminal-view-in-boosterai
-topic: own-windows
-feature: 769
-title.sv: Se agentens ärenden med ett klick
-title.en: See the agent's issues with one click
-howto.sv: Klicka på antalet ärenden i en ruta på Windows. Du ser vad agenten arbetar med, andra pågående ärenden och backloggen, med de senaste kommentarerna. Kräver en sparad token för Issueflow.
-howto.en: Click the issue count in a pane on Windows. You see what the agent works on, other issues in progress and the backlog, with the latest comments. Needs a saved token for Issueflow.
-image.sv: releases/0.130.0/issues-sv.png
-image.en: releases/0.130.0/issues-en.png
-docs: DETAILS.md#issues-from-issueflow-in-boosterai
-topic: active-issues
-feature: 766
-title.sv: Issueflows notiser i Windows
-title.en: Issueflow's notifications in Windows
-howto.sv: Slå på klockan för ett projekt i Issueflow. Notiserna visas av BoosterAI, även när ingen ruta visar Issueflow. Stäng av dem i Inställningar → Allmänt → Issueflow.
-howto.en: Turn on the bell for a project in Issueflow. BoosterAI shows its notifications, also when no pane shows Issueflow. Turn them off in Settings → General → Issueflow.
-image.sv: releases/0.130.0/notices-sv.png
-image.en: releases/0.130.0/notices-en.png
-docs: DETAILS.md#issues-from-issueflow-in-boosterai
-topic: issueflow
-feature: 768
-title.sv: AI-sammanfattningen känner till ärendena
-title.en: The AI summary knows the issues
-howto.sv: Med AI-övervakning på och en sparad token för Issueflow skickas även flikarnas ärenden, kommentarer och Issueflows notiser till den valda assistenten, med hemligheter maskerade. Stäng av det i Inställningar → AI-assistans.
-howto.en: With AI monitoring on and a saved token for Issueflow, the tabs' issues, their comments and Issueflow's notifications are also sent to the chosen assistant, with secrets masked. Turn it off in Settings → AI assistance.
-image.sv: releases/0.130.0/assistant-sv.png
-image.en: releases/0.130.0/assistant-en.png
-docs: DETAILS.md#issues-from-issueflow-in-boosterai
-topic: ai-assistance
+topic: status-channel
+feature: 776
+title.sv: Claudes nya modeller syns direkt
+title.en: Claude's new models appear at once
+howto.sv: Öppna Agent och Modell för en Claude-flik. Listan kommer från Claude Codes egen katalog, så nya modeller som Opus 5.6 och Sonnet 5.6 syns utan att BoosterAI behöver uppdateras.
+howto.en: Open Agent and Model for a Claude tab. The list comes from Claude Code's own catalog, so new models such as Opus 5.6 and Sonnet 5.6 appear without a BoosterAI update.
+image: releases/0.131.0/models.png
+docs: DETAILS.md#multiple-tabs-for-one-project
+topic: agent-model-picker
+feature: 775
+title.sv: Statistik-rutan minns dina val
+title.en: The Statistics pane keeps your choices
+howto.sv: Välj tidsfönster, filter och serier i Statistik-rutan en gång. Valen gäller alla Statistik-rutor och finns kvar efter en omstart.
+howto.en: Choose the period, filters and series in the Statistics pane once. The choices apply to every Statistics pane and stay after a restart.
+docs: DETAILS.md#statistics-pane
+topic: pane-content
+feature: 774
+title.sv: En ofullständig röst går att laga
+title.en: An incomplete voice can be repaired
+howto.sv: Saknas en fil för en inbyggd uppläsningsröst visar Inställningar → AI-assistans rösten som ofullständig. Klicka på Ladda ner det som saknas för att hämta bara det som fattas.
+howto.en: When a built-in read-aloud voice misses a file, Settings → AI assistance shows it as incomplete. Click Download missing files to fetch only what is gone.
+image.sv: releases/0.131.0/voice-sv.png
+image.en: releases/0.131.0/voice-en.png
+docs: DETAILS.md#built-in-voice
