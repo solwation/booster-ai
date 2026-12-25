@@ -72,11 +72,12 @@
                 <DataTemplate x:DataType="local:PaneTabChoice">
                   <!-- Reserve the count before trimming the name. The dropdown list keeps its normal labels. -->
                   <DockPanel HorizontalAlignment="Left">
-                    <Border x:Name="IssueBadge" DockPanel.Dock="Right" Margin="6,0,0,0" Padding="5,1"
-                            CornerRadius="{StaticResource RadiusMedium}" Background="{DynamicResource SurfaceStrongBrush}"
-                            VerticalAlignment="Center" IsVisible="{Binding Tab.ShowIssueBadge, FallbackValue=False}"
-                            AutomationProperties.Name="{Binding Tab.IssueCountLabel, FallbackValue=''}"
-                            ToolTip.Tip="{Binding Tab.IssueCountLabel, FallbackValue=''}">
+                    <!-- #769: a click opens the issues. -->
+                    <Button x:Name="IssueButton" DockPanel.Dock="Right" Classes="issue-count" Margin="6,0,0,0" VerticalAlignment="Center" Cursor="Hand"
+                            Click="OnIssues" IsVisible="{Binding Tab.ShowIssueBadge, FallbackValue=False}"
+                            AutomationProperties.Name="{Binding Tab.IssueCountLabel, FallbackValue=''}" AutomationProperties.HelpText="{local:T issues.show}">
+                    <Border x:Name="IssueBadge" Padding="5,1" CornerRadius="{StaticResource RadiusMedium}" Background="{DynamicResource SurfaceStrongBrush}"
+                            ToolTip.Tip="{Binding Tab.IssueCountTip, FallbackValue=''}">
                       <StackPanel Orientation="Horizontal" Spacing="4">
                         <Panel Width="11" Height="11" VerticalAlignment="Center">
                           <Ellipse Stroke="{DynamicResource InfoBrush}" StrokeThickness="1.5" />
@@ -85,6 +86,7 @@
                         <TextBlock Classes="caption" Text="{Binding Tab.ActiveIssues}" VerticalAlignment="Center" />
                       </StackPanel>
                     </Border>
+                    </Button>
                     <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
                   </DockPanel>
                 </DataTemplate>

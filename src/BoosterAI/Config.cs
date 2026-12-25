@@ -117,6 +117,8 @@ public sealed class AppConfig
     public bool AssistantMonitor { get; set; } = false;
     /// <summary>A new AI monitoring summary shows as a notice by itself (#678); off, only the summary button shows it. The key is the former summary line's.</summary>
     public bool AssistantMonitorLine { get; set; } = true;
+    /// <summary>The AI summary also gets the tabs' issues, comments and Issueflow's notifications (#768), with Issueflow's token only.</summary>
+    public bool AssistantMonitorIssues { get; set; } = true;
     public bool AssistantReadAloud { get; set; }
     /// <summary>Read-aloud muted from the AI summary in the status strip (#732): Settings' read-aloud, voice and volume are kept, nothing is spoken until unmuted.</summary>
     public bool AssistantSpeechMuted { get; set; }
@@ -276,6 +278,8 @@ public sealed class AppConfig
     public string IssueflowPage { get; set; } = "";
     /// <summary>#746: the Issueflow pane was maximized (#532) when the terminal view last closed, so it is maximized again when the view opens.</summary>
     public bool IssueflowMaximized { get; set; }
+    /// <summary>#766: with a validated token the dashboard loads in the background and BoosterAI shows its notifications.</summary>
+    public bool IssueflowNotices { get; set; } = true;
     /// <summary>Folder "Find projects" searches; empty means <see cref="ProjectScanner.DefaultRoot"/> (Documents, else home).</summary>
     public string ProjectSearchRoot { get; set; } = "";
     /// <summary>Ask GitHub at start and then at most once a day whether a newer release exists.</summary>
@@ -568,6 +572,7 @@ public static class ConfigMerge
         S(c => c.AssistantVoice, (c, v) => c.AssistantVoice = v),
         S(c => c.AssistantMonitor, (c, v) => c.AssistantMonitor = v),
         S(c => c.AssistantMonitorLine, (c, v) => c.AssistantMonitorLine = v),
+        S(c => c.AssistantMonitorIssues, (c, v) => c.AssistantMonitorIssues = v),
         S(c => c.AssistantSpeechGender, (c, v) => c.AssistantSpeechGender = v),
         S(c => c.AssistantSpeechVolume, (c, v) => c.AssistantSpeechVolume = v),
         S(c => c.AssistantReadAloud, (c, v) => c.AssistantReadAloud = v),
@@ -624,6 +629,7 @@ public static class ConfigMerge
         S(c => c.IssueflowZoom, (c, v) => c.IssueflowZoom = v),
         S(c => c.IssueflowPage, (c, v) => c.IssueflowPage = v),
         S(c => c.IssueflowMaximized, (c, v) => c.IssueflowMaximized = v),
+        S(c => c.IssueflowNotices, (c, v) => c.IssueflowNotices = v),
         S(c => c.ProjectSearchRoot, (c, v) => c.ProjectSearchRoot = v),
         S(c => c.AutoUpdateClis, (c, v) => c.AutoUpdateClis = v),
         S(c => c.ShowTabLogo, (c, v) => c.ShowTabLogo = v),

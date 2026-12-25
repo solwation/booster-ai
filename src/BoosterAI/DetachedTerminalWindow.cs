@@ -107,6 +107,7 @@ internal sealed class DetachedTerminalWindow : ZoomableWindow
             if (IsActive && FocusedTab == tab) FocusTerminal();
         };
         View.TurnOffRequested += _main.TurnOffFromPane;
+        View.IssuesRequested += tab => IssueListWindow.Show(this, _vm, tab);
         View.OpenInTerminalRequested += _main.OpenDetachedInWindowsTerminal;
         View.UsageRequested += (tab, _, _, resources) => _main.OpenUsageFromDetached(tab, resources);
         View.MonitorSummaryRequested += () => App.Restore(_main);

@@ -366,6 +366,11 @@
                   </WrapPanel>
                   <TextBlock x:Name="IssueflowState" Classes="body-small" TextWrapping="Wrap" />
                 </StackPanel>
+                <!-- #766: the dashboard loads hidden and BoosterAI shows its notifications. -->
+                <StackPanel Spacing="2">
+                  <CheckBox x:Name="IssueflowNoticesCheckBox" Content="{local:T issueflow.notices}" IsChecked="{Binding IssueflowNotices}" />
+                  <TextBlock Classes="body-small muted" Text="{local:T issueflow.notices.hint}" TextWrapping="Wrap" Margin="28,0,0,0" />
+                </StackPanel>
               </StackPanel>
             </ScrollViewer>
           </Panel>
@@ -1211,6 +1216,10 @@
                     </ComboBox>
                   </StackPanel>
                   <CheckBox x:Name="AssistantMonitorLineCheckBox" Content="{local:T monitor.toast.show}" IsChecked="{Binding AssistantMonitorLine}" />
+                  <StackPanel Spacing="2" IsVisible="{x:Static local:MainViewModel.IssueflowAvailable}">
+                    <CheckBox x:Name="AssistantMonitorIssuesCheckBox" Content="{local:T monitor.issues}" IsChecked="{Binding AssistantMonitorIssues}" />
+                    <TextBlock Text="{local:T monitor.issues.hint}" TextWrapping="Wrap" Classes="muted" Margin="28,0,0,0" />
+                  </StackPanel>
                 </StackPanel>
                 <TextBlock x:Name="AssistantMonitorStatus" Text="{Binding MonitorStatusText}" TextWrapping="Wrap" Classes="caption muted" Classes.monitor-error="{Binding MonitorHasError}"
                            Margin="28,6,0,0" AutomationProperties.LiveSetting="Polite" />

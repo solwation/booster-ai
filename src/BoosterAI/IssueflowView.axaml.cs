@@ -27,6 +27,17 @@ public partial class IssueflowView : UserControl
             Start();
     }
 
+    /// <summary>#769: an Issueflow page can show here: Windows with the WebView2 runtime and a validated token.</summary>
+    internal static bool CanShow
+    {
+        get
+        {
+            if (!OperatingSystem.IsWindows() || Screenshot.Active || !IssueflowCredentials.Current.IsValidated) return false;
+            try { return !string.IsNullOrEmpty(CoreWebView2Environment.GetAvailableBrowserVersionString()); }
+            catch (Exception) { return false; } // No WebView2 runtime.
+        }
+    }
+
     private void OnRetry(object? sender, RoutedEventArgs e) => Start();
 
     private void Start()
@@ -52,6 +63,12 @@ internal sealed class IssueflowBrowser(Action<IssueflowBrowser> failed, string? 
 {
     /// <summary>#759: the app's one pane page. Closed when the token changes or is removed and when the app exits.</summary>
     internal static IssueflowKeeper<IssueflowBrowser> Pane { get; } = new(keeper => new IssueflowPage(keeper, null, null));
+
+    /// <summary>#766: the dashboard notified; raised on the UI thread.</summary>
+    internal static event Action<IssueflowNotice>? Notified;
+    /// <summary>The setting that lets BoosterAI show the notifications; off, the page is not given the permission.</summary>
+    internal static Func<bool> CatchesNotices { get; set; } = () => false;
+    internal static void RaiseNotice(IssueflowNotice notice) => Notified?.Invoke(notice);
 
     private readonly IssueflowKeeper<IssueflowBrowser> _keeper = popupUrl is null
         ? Pane
@@ -115,18 +132,23 @@ internal sealed class IssueflowPage(IssueflowKeeper<IssueflowBrowser> keeper, st
         _root = TopLevel.GetTopLevel(host);
         if (_root is not null) _root.ScalingChanged += Resize;
         host.LayoutUpdated += Resize;
+        StartOrPlace();
+    }
+
+    public void Park()
+    {
+        Unhook();
+        StartOrPlace();
+    }
+
+    private void StartOrPlace()
+    {
         if (!_started)
         {
             _started = true;
             _ = InitializeAsync();
         }
         else Place();
-    }
-
-    public void Park()
-    {
-        Unhook();
-        Place();
     }
 
     public void Close()
@@ -212,6 +234,28 @@ internal sealed class IssueflowPage(IssueflowKeeper<IssueflowBrowser> keeper, st
                 e.Handled = true;
                 Dispatcher.UIThread.Post(ToggleMaximized);
             };
+            if (popupUrl is null)
+            {
+                // #766: BoosterAI shows the dashboard's notifications itself, so the page may ask for them. The grant is saved in the
+                // Issueflow profile, or the page would read it as not given. The popup pages never notify.
+                web.PermissionRequested += (_, e) =>
+                {
+                    if (e.PermissionKind != CoreWebView2PermissionKind.Notifications || !IssueflowBrowser.CatchesNotices()) return;
+                    e.State = IssueflowSession.MayNotify(e.Uri, web.Source) ? CoreWebView2PermissionState.Allow : CoreWebView2PermissionState.Deny;
+                };
+                void OnNotification(object? _, CoreWebView2NotificationReceivedEventArgs e)
+                {
+                    // Never WebView2's own notification: with the setting off, none shows.
+                    e.Handled = true;
+                    e.Notification.ReportShown();
+                    if (_closed || IssueflowSession.Notice(e.SenderOrigin, web.Source, e.Notification.Title, e.Notification.Body,
+                            e.Notification.Tag, DateTimeOffset.UtcNow) is not { } notice) return;
+                    Dispatcher.UIThread.Post(() => IssueflowBrowser.RaiseNotice(notice));
+                }
+                // An older WebView2 runtime does not have the event: the dashboard still works, without notifications from BoosterAI.
+                try { web.NotificationReceived += OnNotification; }
+                catch (Exception e) when (e is NotImplementedException or InvalidCastException or System.Runtime.InteropServices.COMException) { }
+            }
             web.NewWindowRequested += (_, e) =>
             {
                 e.Handled = true;

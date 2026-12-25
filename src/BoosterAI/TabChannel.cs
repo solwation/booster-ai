@@ -12,6 +12,8 @@ public sealed record AgentStatus(AgentState State, string Text, long At, int? Ac
 {
     // A plain progress report can carry a recent count, but cannot renew it (#729).
     internal long? CarriedFrom { get; init; }
+    /// <summary>The issues the agent says it works on (#769): the numbers it reported, then those written as #123 in its text.</summary>
+    public IssueNumbers Issues { get; init; } = IssueNumbers.None;
 }
 
 /// <summary>
@@ -52,7 +54,7 @@ public sealed record TabChannelState(AgentStatus? Status, IReadOnlyList<TabQuest
         var current = this;
         if (Status is { ActiveIssues: not null } s &&
             (s.CarriedFrom ?? s.At) <= nowMs - (long)TabChannelAgent.StatusReminderAfter.TotalMilliseconds)
-            current = this with { Status = s with { ActiveIssues = null, CarriedFrom = null } };
+            current = this with { Status = s with { ActiveIssues = null, CarriedFrom = null, Issues = IssueNumbers.None } };
         for (var i = 0; i < Open.Count; i++)
             if (Open[i].ExpiresAt <= nowMs)
                 return current with { Open = Open.Where(q => q.ExpiresAt is null || nowMs < q.ExpiresAt).ToArray() };
@@ -139,10 +141,13 @@ public static class TabChannel
                         int? count = Long(e, "active_issues") is >= 0 and <= int.MaxValue and var n ? (int)n : null;
                         var next = new AgentStatus(state, Cap(Str(e, "text") ?? "", MaxTextLength), at,
                             state == AgentState.Done && count.HasValue ? 0 : count);
+                        // A finished agent works on none; its text names what it finished.
+                        if (state != AgentState.Done) next = next with { Issues = ReportedIssues(e).With(next.Text) };
                         // Only contiguous work in the same CLI run can inherit. Invalid explicit values clear the count.
                         if (state == AgentState.Working && !e.TryGetProperty("active_issues", out _)
                             && status is { State: AgentState.Working, ActiveIssues: int previous } && at >= status.At)
-                            next = next with { ActiveIssues = previous, CarriedFrom = status.CarriedFrom ?? status.At };
+                            next = next with { ActiveIssues = previous, CarriedFrom = status.CarriedFrom ?? status.At,
+                                Issues = e.TryGetProperty("issues", out _) ? next.Issues : new(status.Issues.Concat(next.Issues)) };
                         status = next;
                         break;
                     case "question" when Str(e, "id") is { } id && IsValidId(id) && Str(e, "text") is { Length: > 0 } q:
@@ -191,6 +196,11 @@ public static class TabChannel
         var parsed = new TabChannelState(status, open, answered, noticeRead, noticeReadAt);
         return nowMs is { } now ? parsed.AtTime(now) : parsed;
     }
+
+    private static IssueNumbers ReportedIssues(JsonElement e) =>
+        e.TryGetProperty("issues", out var list) && list.ValueKind == JsonValueKind.Array
+            ? new(list.EnumerateArray().Take(IssueNumbers.Max).Select(i => i.ValueKind == JsonValueKind.Number && i.TryGetInt32(out var n) ? n : 0))
+            : IssueNumbers.None;
 
     /// <summary>
     /// Reads at most the last <see cref="MaxReadBytes"/> of a file being appended to, from the first whole line, and nothing

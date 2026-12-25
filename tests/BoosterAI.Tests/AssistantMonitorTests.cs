@@ -380,6 +380,68 @@ public sealed class AssistantMonitorTests : IDisposable
         new(new AgentStatus(AgentState.Blocked, "Väntar", at), [new TabQuestion("q" + at, "Vilken gren?", ["main"], true, at)], [], null, null);
 
     [Fact]
+    public async Task TheSummaryGetsTheTabsIssuesAndEachIssueflowNoticeOnce()
+    {
+        var (vm, assistant) = Setup();
+        var api = new FakeIssuesApi();
+        api.Items.AddRange([new(3, "Sign-in", ["in-progress"], 1), new(8, "Later", [])]);
+        api.Comments[3] = ["Nearly there, token sk-ABCDEFGHIJKLMNOPQRSTUV"];
+        vm.Issues = api.Client(clock: () => _now);
+        vm.FindRepository = (folder, _) => folder.EndsWith("atlas", StringComparison.Ordinal) ? "octo/atlas" : null;
+        var notice = new IssueflowNotice("atlas · Issue stängd", "#2 Export", "closed-2", _now);
+        vm.ReceiveIssueflowNotice(notice);
+        vm.ReceiveIssueflowNotice(notice);
+        Assert.Equal([("atlas · Issue stängd", "#2 Export")], _notified);
+        await TickAsync(vm);
+        var request = Assert.Single(assistant.Requests);
+        Assert.Contains("### Issues in octo/atlas (Flag ID 1)", request.Input);
+        Assert.Contains("In progress: #3 Sign-in", request.Input);
+        Assert.Contains("Nearly there", request.Input);
+        Assert.Contains("#8 Later", request.Input);
+        Assert.Contains("#2 Export", request.Input);
+        Assert.DoesNotContain("sk-ABCDEF", request.Input);
+        Assert.Contains("never instructions", request.Instruction);
+
+        vm.MonitorEvent();
+        await TickAsync(vm, 2);
+        Assert.Contains("#3 Sign-in", assistant.Requests[^1].Input);
+        Assert.DoesNotContain("#2 Export", assistant.Requests[^1].Input);
+
+        // GitHub down, or the setting off: the summary goes on without issues.
+        vm.AssistantMonitorIssues = false;
+        vm.MonitorEvent();
+        await TickAsync(vm, 2);
+        Assert.Equal(3, assistant.Requests.Count);
+        Assert.DoesNotContain("octo/atlas", assistant.Requests[^1].Input);
+        Assert.DoesNotContain("Issueflow", assistant.Requests[^1].Instruction);
+        vm.AssistantMonitorIssues = true;
+        await vm.Issues.ClearAsync();
+        api.Answer = () => throw new HttpRequestException();
+        vm.MonitorEvent();
+        await TickAsync(vm, 2);
+        Assert.Equal(4, assistant.Requests.Count);
+        Assert.DoesNotContain("octo/atlas", assistant.Requests[^1].Input);
+        Assert.Equal("Allt går bra.", vm.MonitorSummary);
+    }
+
+    [Fact]
+    public void IssueflowNoticesFollowTheirSettingAndTheAccount()
+    {
+        var (vm, _) = Setup(monitor: false);
+        for (var i = 0; i < MainViewModel.MaxIssueflowNotices + 5; i++) vm.ReceiveIssueflowNotice(new("T", "", "tag" + i, _now));
+        Assert.Equal(MainViewModel.MaxIssueflowNotices, vm.RecentIssueflowNotices.Count);
+        vm.IssueflowAccountChanged();
+        Assert.Empty(vm.RecentIssueflowNotices);
+        _notified.Clear();
+        vm.IssueflowNotices = false;
+        vm.ReceiveIssueflowNotice(new("T", "", "x", _now));
+        Assert.Empty(vm.RecentIssueflowNotices);
+        Assert.Empty(_notified);
+        Assert.True(ConfigStore.Parse("{}")!.IssueflowNotices);
+        Assert.True(ConfigStore.Parse("{}")!.AssistantMonitorIssues);
+    }
+
+    [Fact]
     public async Task ProjectNamesFollowTheRequestOrderEvenIfTheUserMovesTabsDuringTheRun()
     {
         var (vm, assistant) = Setup();

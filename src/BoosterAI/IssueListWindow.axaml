@@ -1,0 +1,91 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="using:BoosterAI"
+        x:Class="BoosterAI.IssueListWindow" x:DataType="local:IssueListViewModel"
+        Title="{Binding WindowTitle}" Icon="avares://BoosterAI/Assets/boosterai.ico"
+        Width="720" Height="760" MinWidth="420" MinHeight="320" CanResize="True" WindowStartupLocation="CenterOwner">
+  <!-- The issues of a tab's repository (#769), from the issue count in its pane. -->
+  <Window.Styles>
+    <Style Selector="Border.issue-label">
+      <Setter Property="Background" Value="{DynamicResource SurfaceStrongBrush}" />
+      <Setter Property="CornerRadius" Value="{StaticResource RadiusSmall}" />
+      <Setter Property="Padding" Value="6,1" />
+      <Setter Property="Margin" Value="0,4,6,0" />
+    </Style>
+    <Style Selector="Border.issue-comment">
+      <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="{StaticResource RadiusMedium}" />
+      <Setter Property="Padding" Value="12,8" />
+    </Style>
+  </Window.Styles>
+  <Grid RowDefinitions="Auto,Auto,*" Margin="24,20,24,16" RowSpacing="12">
+    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+      <StackPanel Spacing="2">
+        <TextBlock Classes="title" Text="{Binding TabName}" TextTrimming="CharacterEllipsis" AutomationProperties.HeadingLevel="1" />
+        <TextBlock Classes="body-small muted" Text="{Binding Repository}" IsVisible="{Binding HasRepository}" TextTrimming="CharacterEllipsis" />
+      </StackPanel>
+      <Button x:Name="Refresh" Grid.Column="1" Classes="secondary" Content="{local:T issues.refresh}" Click="OnRefresh" IsEnabled="{Binding CanRefresh}" VerticalAlignment="Top" />
+    </Grid>
+    <TextBlock x:Name="Message" Grid.Row="1" Text="{Binding Message}" IsVisible="{Binding HasMessage}" TextWrapping="Wrap" Classes="muted"
+               AutomationProperties.LiveSetting="Polite" />
+    <ScrollViewer Grid.Row="2" HorizontalScrollBarVisibility="Disabled">
+      <ItemsControl ItemsSource="{Binding Groups}" Margin="0,0,12,8">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="local:IssueGroupViewModel">
+            <StackPanel Spacing="6" Margin="0,0,0,18">
+              <TextBlock Classes="sectionhead" Text="{Binding Heading}" AutomationProperties.HeadingLevel="2" />
+              <ItemsControl ItemsSource="{Binding Rows}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="local:IssueRowViewModel">
+                    <Expander IsExpanded="{Binding IsExpanded}" HorizontalAlignment="Stretch" Margin="0,0,0,6" AutomationProperties.Name="{Binding AccessibleName}">
+                      <Expander.Header>
+                        <StackPanel Margin="0,8">
+                          <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                            <TextBlock Text="{Binding Number}" Classes="muted" />
+                            <TextBlock Grid.Column="1" Text="{Binding Title}" TextWrapping="Wrap" FontWeight="SemiBold" />
+                          </Grid>
+                          <TextBlock Classes="caption muted" Text="{Binding Details}" TextWrapping="Wrap" Margin="0,2,0,0" />
+                          <ItemsControl ItemsSource="{Binding Labels}">
+                            <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                              <DataTemplate x:DataType="x:String"><Border Classes="issue-label"><TextBlock Classes="caption" Text="{Binding}" /></Border></DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                          </ItemsControl>
+                        </StackPanel>
+                      </Expander.Header>
+                      <StackPanel Spacing="8">
+                        <WrapPanel>
+                          <Button x:Name="OpenIssue" Classes="secondary" Content="{local:T issues.open}" Click="OnOpenIssue" Margin="0,0,8,0" ToolTip.Tip="{local:T issues.open.tip}" />
+                          <Button x:Name="OpenComments" Classes="secondary" Content="{local:T issues.openComments}" Click="OnOpenComments" ToolTip.Tip="{local:T issues.open.tip}" />
+                        </WrapPanel>
+                        <TextBlock Classes="caption muted" Text="{Binding CommentsMessage}" IsVisible="{Binding HasCommentsMessage}" TextWrapping="Wrap" />
+                        <ItemsControl ItemsSource="{Binding Comments}">
+                          <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Spacing="8" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                          <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="local:IssueCommentViewModel">
+                              <Border Classes="issue-comment">
+                                <StackPanel Spacing="4">
+                                  <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <TextBlock Classes="body-small" FontWeight="SemiBold" Text="{Binding Author}" />
+                                    <TextBlock Classes="caption muted" Text="{Binding When}" VerticalAlignment="Center" />
+                                  </StackPanel>
+                                  <SelectableTextBlock Text="{Binding Text}" TextWrapping="Wrap" />
+                                </StackPanel>
+                              </Border>
+                            </DataTemplate>
+                          </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                      </StackPanel>
+                    </Expander>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+    </ScrollViewer>
+  </Grid>
+</Window>

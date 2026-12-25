@@ -114,6 +114,8 @@ public partial class TerminalView : UserControl
     private readonly bool _detached;
 
     internal event Action? BackRequested;
+    /// <summary>#769: a pane's issue count was clicked.</summary>
+    internal event Action<TabViewModel>? IssuesRequested;
     /// <summary>#761: the ⋮ menu's Öppna i eget fönster, for the pane at the index.</summary>
     internal event Action<int>? PaneDetachRequested;
     /// <summary>#679: a pane's AI badge asked for AI monitoring's summary, which the main window shows.</summary>
@@ -371,6 +373,7 @@ public partial class TerminalView : UserControl
             pane.MaximizeRequested += p => ToggleMaximizedPane(p.PaneIndex);
             // #679: the pane header's AI badge shows the AI summary (with the flagged tabs) as a notice that stays until closed.
             pane.MonitorRequested += () => { if (MonitorButton.DataContext is MainViewModel vm) vm.ShowMonitorSummary = true; MonitorSummaryRequested?.Invoke(); };
+            pane.IssuesRequested += tab => IssuesRequested?.Invoke(tab);
             pane.DetachRequested += p => PaneDetachRequested?.Invoke(p.PaneIndex);
             pane.DragRequested += OnPaneDragRequested;
             pane.DragOver += OnPaneDragOver;

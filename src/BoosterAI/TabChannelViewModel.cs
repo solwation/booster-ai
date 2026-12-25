@@ -148,7 +148,13 @@ public sealed partial class TabViewModel
     private AgentStatus? ShownAgentStatus => _owner.TabStatusChannel && _state is TabState.Running && _channel.Status is { } s ? s : null;
     public bool HasAgentStatus => ShownAgentStatus is not null;
     public int? ActiveIssues => ShownAgentStatus?.ActiveIssues;
+    /// <summary>The issues the agent reported with its count (#769).</summary>
+    internal IReadOnlyList<int> ReportedIssues => ShownAgentStatus?.Issues ?? IssueNumbers.None;
     public string IssueCountLabel => ActiveIssues is int n ? Loc.FormatCount("agent.status.issues", n) : "";
+    /// <summary>The count, the reported issues' numbers and what a click does (#769).</summary>
+    public string IssueCountTip => ActiveIssues is null ? "" : IssueCountLabel
+        + (ReportedIssues.Count > 0 ? ": " + string.Join(", ", ReportedIssues.Take(10).Select(n => "#" + n.ToString(CultureInfo.InvariantCulture))) : "")
+        + "\n" + Loc.Get("issues.show");
     private string AgentStateLabel => ShownAgentStatus is { } s
         ? Loc.Get("agent.state." + s.State.ToString().ToLowerInvariant()) : "";
     private string StateWithCount => ActiveIssues.HasValue ? AgentStateLabel + " · " + IssueCountLabel : AgentStateLabel;
@@ -183,7 +189,7 @@ public sealed partial class TabViewModel
     {
         foreach (var n in new[] { nameof(HasAgentStatus), nameof(ShowAgentStatus), nameof(AgentStatusText), nameof(AgentStatusTip), nameof(AgentStatusName),
             nameof(AgentDone), nameof(AgentBlocked), nameof(AgentWorking), nameof(AgentIdle), nameof(AgentStatusStale), nameof(AgentStatusAge),
-            nameof(ActiveIssues), nameof(IssueCountLabel), nameof(ShowIssueBadge), nameof(TerminalStatusText),
+            nameof(ActiveIssues), nameof(IssueCountLabel), nameof(IssueCountTip), nameof(ShowIssueBadge), nameof(TerminalStatusText),
             nameof(ShowTerminalStatus), nameof(ShowTerminalStatusRow) }) Raise(n);
     }
 

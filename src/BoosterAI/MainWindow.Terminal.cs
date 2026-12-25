@@ -136,6 +136,7 @@ public partial class MainWindow
         TerminalPage.PickerRequested += tab => _ = OpenAgentModelPickerAsync(tab, TerminalPage.FocusedPaneView?.FindControl<Button>("AgentButton"));
         TerminalPage.RestartRequested += OnTerminalRestartRequested;
         TerminalPage.TurnOffRequested += TurnOffFromPane;
+        TerminalPage.IssuesRequested += tab => IssueListWindow.Show(this, _vm, tab);
         TerminalPage.OpenInTerminalRequested += OpenInWindowsTerminal;
         TerminalPage.LayoutChosen += SetTerminalLayout;
         TerminalPage.FocusedPaneChanged += idx => _focusedPane = Math.Clamp(idx, 0, Math.Max(0, _panes.Count - 1));

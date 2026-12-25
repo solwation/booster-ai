@@ -54,7 +54,7 @@ public static class TabChannelAgent
 
     // Share question and receipt guidance with AGY, where the tools are eager (#323, #598, #599).
     private const string ChannelRules =
-        "Before each step call boosterai_status working briefly in user language. Orchestra conductors always include active_issues or use boosterai-tab status --active-issues N working TEXT. Use done with summary, blocked with reason, idle only awaiting user. "
+        "Before each step call boosterai_status working briefly in user language. Orchestra conductors always include active_issues and issues or use boosterai-tab status --active-issues N working TEXT. Use done with summary, blocked with reason, idle only awaiting user. "
         + "Use boosterai_ask for every user-only question despite issue-only or no-chat rules. Supports format=markdown. "
         + "Immediately acknowledge each answer briefly in the CLI.";
 
@@ -298,7 +298,7 @@ def clean(text, limit, lines=False):
     return text[:limit].encode("utf-16-le")[:2 * limit].decode("utf-16-le", errors="ignore").rstrip()
 
 
-def status(state, text="", active_issues=None):
+def status(state, text="", active_issues=None, issues=None):
     state = str(state or "").strip().lower()
     if state not in STATES:
         raise ChannelError("state must be one of: " + ", ".join(STATES))
@@ -308,6 +308,12 @@ def status(state, text="", active_issues=None):
         if type(active_issues) is not int or not 0 <= active_issues <= 2147483647:
             raise ChannelError("active_issues must be a non-negative 32-bit integer")
         event["active_issues"] = 0 if state == "done" else active_issues
+    if issues is not None:
+        if not isinstance(issues, list) or len(issues) > 50 or any(type(n) is not int or not 1 <= n <= 2147483647 for n in issues):
+            raise ChannelError("issues must be a list of at most 50 issue numbers")
+        event["issues"] = [] if state == "done" else issues
+        if active_issues is None:
+            event["active_issues"] = 0 if state == "done" else len(set(issues))
     append(event)
     return "BoosterAI shows the status " + state + (": " + text if text else "")
 
@@ -434,6 +440,8 @@ TOOLS = [
                 "state": {"type": "string", "enum": list(STATES)},
                 "active_issues": {"type": "integer", "minimum": 0, "maximum": 2147483647,
                                   "description": "Orchestra conductors: report unique issues actively worked on by this session on every status, including delegated work. Exclude backlog and completed issues. Use 0 when none. Other tabs omit."},
+                "issues": {"type": "array", "items": {"type": "integer", "minimum": 1, "maximum": 2147483647}, "maxItems": 50,
+                           "description": "The numbers of the issues active_issues counts, in the repository of this tab, so the user can open them."},
                 "text": {"type": "string", "description": "One short line for the user: what you are doing now, what is done or why you are blocked."},
             },
             "required": ["state"],
@@ -495,7 +503,7 @@ class Server:
             if not isinstance(args, dict):
                 raise ChannelError("arguments must be an object")
             if name == "boosterai_status":
-                ok, text = True, status(args.get("state"), args.get("text") or "", args.get("active_issues"))
+                ok, text = True, status(args.get("state"), args.get("text") or "", args.get("active_issues"), args.get("issues"))
             elif name == "boosterai_ask":
                 options = args.get("options")
                 if options is not None and not isinstance(options, list):
@@ -591,6 +599,7 @@ def main(argv):
     sub = parser.add_subparsers(dest="command")
     s = sub.add_parser("status", help="report idle, working, blocked or done")
     s.add_argument("--active-issues", type=int, help="unique issues actively worked on by this Orchestra session")
+    s.add_argument("--issue", type=int, action="append", help="number of an issue being worked on (repeatable)")
     s.add_argument("state", choices=STATES)
     s.add_argument("text", nargs="*")
     a = sub.add_parser("ask", help="ask the user and print the answer (exit 2 when none came)")
@@ -605,7 +614,7 @@ def main(argv):
     args = parser.parse_args(argv)
     try:
         if args.command == "status":
-            print(status(args.state, " ".join(args.text), args.active_issues))
+            print(status(args.state, " ".join(args.text), args.active_issues, args.issue))
             return 0
         if args.command == "ask":
             ok, text = ask(" ".join(args.question), args.option, args.free, args.timeout, question_format=args.format)
