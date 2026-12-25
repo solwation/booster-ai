@@ -139,6 +139,13 @@ public partial class TerminalPaneView : UserControl
         }
     }
 
+    /// <summary>#761: the ⋮ menu offers Öppna i eget fönster for an agent or a terminal; set before <see cref="Show"/>.</summary>
+    internal bool CanDetach { get; set; }
+    internal event Action<TerminalPaneView>? DetachRequested;
+    internal MenuItem DetachMenuItem => DetachItem;
+
+    private void OnDetach(object? sender, RoutedEventArgs e) => DetachRequested?.Invoke(this);
+
     /// <summary>#649: the colour stripe shows for a tab only without the drag handle, which then carries the tab's colour itself.</summary>
     internal static bool ShowsColorStripe(bool hasTab, bool gripShown) => hasTab && !gripShown;
 
@@ -215,11 +222,14 @@ public partial class TerminalPaneView : UserControl
         AgentButton.IsVisible = model?.Tab is not null;
         // #532: a shell pane in a multi-pane layout has the ⋮ menu too, with Maximera only.
         var hasTab = model?.Tab is not null;
-        MoreButton.IsVisible = hasTab || hasModel && !_single;
+        // #761: and Öppna i eget fönster, also with one pane.
+        var detach = CanDetach && (hasTab || model?.IsShell == true);
+        MoreButton.IsVisible = hasTab || hasModel && !_single || detach;
+        DetachItem.IsVisible = detach;
         ClearItem.IsVisible = CompactItem.IsVisible = TurnOffItem.IsVisible = hasTab;
         MaximizeItem.IsVisible = !_single;
         AgentSeparator.IsVisible = hasTab;
-        MaximizeSeparator.IsVisible = hasTab && !_single;
+        MaximizeSeparator.IsVisible = hasTab && (!_single || detach);
         UsageSlot.IsVisible = model?.Tab is not null;
         EmptyState.IsVisible = !hasModel;
         // #406: quiet at rest when a tab is shown (only its name appears beside the colour stripe); empty panes keep the frame visible so the picker stands out.

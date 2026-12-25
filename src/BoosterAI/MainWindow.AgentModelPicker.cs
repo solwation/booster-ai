@@ -18,7 +18,7 @@ public partial class MainWindow
         if (!_vm.Tabs.Contains(tab) || _vm.IsClosingAll || tab.IsClosing) return;
         var picker = _agentModelPicker = new AgentModelPickerWindow(new(tab)) { ZoomState = _vm.WindowZoom };
         origin?.Classes.Add("open");
-        try { await picker.ShowDialog<bool>(this); }
+        try { await picker.ShowDialog<bool>(DialogOwner); }
         finally
         {
             _agentModelPicker = null;

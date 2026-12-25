@@ -48,7 +48,7 @@ public partial class MainWindow
         void Apply()
         {
             var locked = _vm.SystemUpdate.IsWindowOpen;
-            foreach (var page in new Control[] { MainPage, UsageDetail, AccountStatisticsPage, TerminalPage, MonitorToast, BoostCard }) page.IsEnabled = !locked;
+            foreach (var page in new Control[] { MainPage, UsageDetail, AccountStatisticsPage, TerminalPage, MonitorToast, BoostCard }.Concat(_detached.Select(w => w.View))) page.IsEnabled = !locked;
             if (locked) Dispatcher.UIThread.Post(FocusSystemUpdateWindow);
             else if (_vm.SwitchOffers.Count > 0) Dispatcher.UIThread.Post(ShowSwitchOffers); // questions that waited for the update
         }

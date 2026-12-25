@@ -446,7 +446,7 @@ public class ZoomableWindow : Window
     }
 
     /// <summary>The working area of <paramref name="window"/>'s screen in logical pixels, null when unknown.</summary>
-    private static Size? WorkingArea(Window window)
+    protected static Size? WorkingArea(Window window)
     {
         try
         {
