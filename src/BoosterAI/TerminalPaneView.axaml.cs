@@ -123,13 +123,30 @@ public partial class TerminalPaneView : UserControl
     /// <summary>#616: the drag handle shown (multi-pane layouts), also deciding whether the Flytta till entry exists.</summary>
     internal bool CanMove
     {
-        get => PaneGrip.IsVisible;
+        get => MoveItem.IsVisible;
         set
         {
-            PaneGrip.IsVisible = value;
             MoveItem.IsVisible = value;
-            UpdateTitleColor();
+            UpdateGrip();
         }
+    }
+
+    /// <summary>#772: another BoosterAI window is open, so the handle shows also with one pane, to drag the pane there.</summary>
+    internal bool CanDragToOtherWindow
+    {
+        get => _canDragToOtherWindow;
+        set
+        {
+            _canDragToOtherWindow = value;
+            UpdateGrip();
+        }
+    }
+    private bool _canDragToOtherWindow;
+
+    private void UpdateGrip()
+    {
+        PaneGrip.IsVisible = MoveItem.IsVisible || _canDragToOtherWindow;
+        UpdateTitleColor();
     }
 
     /// <summary>#761: the ⋮ menu offers Öppna i eget fönster for an agent or a terminal; set before <see cref="Show"/>.</summary>
@@ -138,6 +155,8 @@ public partial class TerminalPaneView : UserControl
     internal MenuItem DetachMenuItem => DetachItem;
     /// <summary>#771: what the menu can open in its own window can also be dragged out of this one.</summary>
     internal bool CanLeaveWindow => DetachItem.IsVisible;
+    /// <summary>#772: an agent or a terminal can be dropped on a pane of another BoosterAI window; Issueflow and Statistics stay (#773).</summary>
+    internal bool CanChangeWindow => MainWindow.CanChangeWindow(_model);
 
     private void OnDetach(object? sender, RoutedEventArgs e) => DetachRequested?.Invoke(this);
 
@@ -165,6 +184,7 @@ public partial class TerminalPaneView : UserControl
     }
 
     internal bool IsDropTargetShown => DropOverlay.IsVisible;
+    internal string? DropTargetText => DropOverlay.IsVisible ? DropText.Text : null;
     internal Border GripControl => PaneGrip;
     internal Border GripFillControl => GripFill;
     internal Border TitleColorControl => TitleColor;

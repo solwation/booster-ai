@@ -10,6 +10,15 @@ using Avalonia.VisualTree;
 namespace BoosterAI;
 
 /// <summary>
+/// #772: what a dragged pane is over in another BoosterAI window: that window's terminal view (null while it shows none) and the pane under the
+/// pointer that takes a drop, or -1 for none (outside the panes, or Issueflow and Statistics, which keep their place).
+/// </summary>
+internal readonly record struct PaneDropSpot(TerminalView? View, int Pane)
+{
+    internal bool IsPane => View is not null && Pane >= 0;
+}
+
+/// <summary>
 /// The embedded terminal view (#367, #399) inside the main window: the view's own title row (Back, Layout, ?,
 /// fullscreen) over a grid of <see cref="TerminalPaneView"/>s, one for the 1-pane view (#438) or one per pane of a multi-pane layout,
 /// driven by one shared timer (33 ms normal, 10 ms while any pane is typing, #385, for that pane only, #687).
@@ -225,6 +234,7 @@ public partial class TerminalView : UserControl
             _paneViews[i].IsSingle = single;
             _paneViews[i].IssueflowEnabled = IssueflowEnabled;
             _paneViews[i].CanMove = !single;
+            _paneViews[i].CanDragToOtherWindow = single && _crossWindowDrag;
             _paneViews[i].CanDetach = !_detached || !single;
             _paneViews[i].Show(m, tabs, single ? null : inactiveTabs);
             _paneViews[i].IsPaneFocused = i == _focusedPaneIndex;
@@ -393,6 +403,31 @@ public partial class TerminalView : UserControl
     // that Esc ended it (#771).
     private TerminalPaneView? _dragSource;
     private IPointer? _dragPointer;
+    // #772: the pane of another window the dragged pane is over, framed there.
+    private PaneDropSpot? _otherWindowTarget;
+
+    /// <summary>
+    /// #772: another BoosterAI window is open, so a pane can be dragged to it also from a 1-pane view, which then shows the handle. The
+    /// owner sets it when windows open and close.
+    /// </summary>
+    internal bool CrossWindowDrag
+    {
+        get => _crossWindowDrag;
+        set
+        {
+            if (_crossWindowDrag == value) return;
+            _crossWindowDrag = value;
+            if (_effectiveLayout.IsMulti) return;
+            foreach (var pane in _paneViews) pane.CanDragToOtherWindow = value;
+        }
+    }
+    private bool _crossWindowDrag;
+
+    /// <summary>#772: what lies under a screen point outside this window: another BoosterAI window (and its pane), or null for none.</summary>
+    internal Func<PixelPoint, PaneDropSpot?>? OtherWindowAt { get; set; }
+
+    /// <summary>#772: pane <c>index</c> was dropped on a pane of another BoosterAI window: the owner hands the models over.</summary>
+    internal event Action<int, PaneDropSpot>? PaneDroppedInOtherWindow;
 
     /// <summary>#616: pane <c>from</c> and pane <c>to</c> swap places (a drop on a pane, the Flytta till menu or Alt+Left/Right on the handle).</summary>
     internal event Action<int, int>? PaneMoveRequested;
@@ -417,7 +452,7 @@ public partial class TerminalView : UserControl
     private void OnDragMoved(object? sender, PointerEventArgs e)
     {
         if (e.Pointer != _dragPointer) return;
-        if (OutsideWindow(e) is not null) HoverOutside();
+        if (OutsideWindow(e) is { } at) HoverOutside(OtherWindowAt?.Invoke(at));
         else HoverPane(PaneUnder(e));
     }
 
@@ -426,7 +461,7 @@ public partial class TerminalView : UserControl
     {
         if (e.Pointer != _dragPointer || e.InitialPressMouseButton is not MouseButton.Left) return;
         e.Handled = true;
-        if (OutsideWindow(e) is { } at) DropOutside(at);
+        if (OutsideWindow(e) is { } at) DropOutside(at, OtherWindowAt?.Invoke(at));
         else if (PaneUnder(e) is { } index) DropOnPane(index);
         EndPaneDrag();
     }
@@ -436,6 +471,14 @@ public partial class TerminalView : UserControl
     private int? PaneUnder(PointerEventArgs e) =>
         _paneViews.FirstOrDefault(p => p.IsEffectivelyVisible && new Rect(p.Bounds.Size).Contains(e.GetPosition(p)))?.PaneIndex;
 
+    /// <summary>#772: the visible pane at <paramref name="point"/> in this view's window (client DIPs); -1 for none.</summary>
+    internal int PaneAt(Point point)
+    {
+        if (!_active || !IsEffectivelyVisible || TopLevel.GetTopLevel(this) is not { } root) return -1;
+        return _paneViews.FirstOrDefault(p => p.IsEffectivelyVisible && root.TranslatePoint(point, p) is { } inPane && new Rect(p.Bounds.Size).Contains(inPane))
+            ?.PaneIndex ?? -1;
+    }
+
     /// <summary>The pointer's screen position when it is outside the window, its title bar and borders included; null inside.</summary>
     private PixelPoint? OutsideWindow(PointerEventArgs e)
     {
@@ -443,14 +486,24 @@ public partial class TerminalView : UserControl
         var point = e.GetPosition(root);
         if (new Rect(root.ClientSize).Contains(point)) return null;
         var at = root.PointToScreen(point);
-        return root is Window { FrameSize: { } frame } window
-            && new PixelRect(window.Position, PixelSize.FromSize(frame, window.DesktopScaling)).Contains(at) ? null : at;
+        return root is Window window && FrameContains(window, at) ? null : at;
     }
 
-    /// <summary>Starts dragging pane <paramref name="index"/> (dimmed); false in 1-pane mode or while a drag is already going.</summary>
+    /// <summary>Whether the screen point <paramref name="at"/> lies on <paramref name="window"/>'s title bar or borders, as far as the platform tells.</summary>
+    private static bool FrameContains(Window window, PixelPoint at) =>
+        window.FrameSize is { } frame && new PixelRect(window.Position, PixelSize.FromSize(frame, window.DesktopScaling)).Contains(at);
+
+    /// <summary>#772: whether the screen point <paramref name="at"/> lies on <paramref name="window"/>, its title bar and borders included.</summary>
+    internal static bool WindowContains(Window window, PixelPoint at) =>
+        new Rect(window.ClientSize).Contains(window.PointToClient(at)) || FrameContains(window, at);
+
+    /// <summary>
+    /// Starts dragging pane <paramref name="index"/> (dimmed); false while a drag is already going, and in 1-pane mode unless another window
+    /// is open to drop it on (#772).
+    /// </summary>
     internal bool BeginPaneDrag(int index)
     {
-        if (!_effectiveLayout.IsMulti || _dragSource is not null || index < 0 || index >= _paneViews.Count) return false;
+        if (!_effectiveLayout.IsMulti && !_crossWindowDrag || _dragSource is not null || index < 0 || index >= _paneViews.Count) return false;
         _dragSource = _paneViews[index];
         SetDragState(index, null);
         return true;
@@ -469,12 +522,14 @@ public partial class TerminalView : UserControl
             pointer.Capture(null);
         }
         _dragSource = null;
+        FrameOtherWindow(null);
         SetDragState(null, null);
     }
 
     /// <summary>The dragged pane is over pane <paramref name="index"/> (null: over none or itself): frames it; true if a drop there would swap.</summary>
     internal bool HoverPane(int? index)
     {
+        FrameOtherWindow(null);
         if (_dragSource is not { } source || index is not { } i || i == source.PaneIndex || i < 0 || i >= _paneViews.Count)
         {
             SetDragState(_dragSource?.PaneIndex, null);
@@ -484,21 +539,64 @@ public partial class TerminalView : UserControl
         return true;
     }
 
-    /// <summary>#771: the dragged pane is outside the window: it says that a drop opens it in its own; false when it stays where it is.</summary>
-    internal bool HoverOutside()
+    /// <summary>
+    /// #771: the dragged pane is outside the window, over <paramref name="spot"/>. Over no BoosterAI window it says that a drop opens it in its
+    /// own; over a pane of another (#772) that pane is framed there with what a drop does. False when a drop leaves it where it is.
+    /// </summary>
+    internal bool HoverOutside(PaneDropSpot? spot = null)
     {
         if (_dragSource is not { } source) return false;
-        SetDragState(source.PaneIndex, null, outside: true);
-        return source.CanLeaveWindow;
+        if (spot is null)
+        {
+            FrameOtherWindow(null);
+            SetDragState(source.PaneIndex, null, outside: true);
+            return source.CanLeaveWindow;
+        }
+        SetDragState(source.PaneIndex, null);
+        var target = source.CanChangeWindow && spot.Value.IsPane ? spot : null;
+        FrameOtherWindow(target, PaneLabel(source.PaneIndex));
+        return target is not null;
     }
 
-    internal bool DropOutside(PixelPoint at)
+    /// <summary>
+    /// The dragged pane is dropped outside the window at <paramref name="at"/>, over <paramref name="spot"/>: on no BoosterAI window it opens
+    /// in its own (#771), on a pane of another the owner moves it there (#772); elsewhere on a window nothing happens.
+    /// </summary>
+    internal bool DropOutside(PixelPoint at, PaneDropSpot? spot = null)
     {
-        if (_dragSource is not { CanLeaveWindow: true } source) return false;
+        if (_dragSource is not { } source) return false;
         var from = source.PaneIndex;
+        if (spot is { } over)
+        {
+            if (!over.IsPane || !source.CanChangeWindow) return false;
+            EndPaneDrag();
+            PaneDroppedInOtherWindow?.Invoke(from, over);
+            return true;
+        }
+        if (!source.CanLeaveWindow) return false;
         EndPaneDrag();
         PaneDroppedOutside?.Invoke(from, at);
         return true;
+    }
+
+    /// <summary>#772: frames the pane of another window the drag is over (null: none), and unframes the one it left.</summary>
+    private void FrameOtherWindow(PaneDropSpot? spot, string label = "")
+    {
+        if (_otherWindowTarget is { View: { } old } && (spot is not { } next || next.View != old || next.Pane != _otherWindowTarget.Value.Pane))
+            old.ShowIncomingDrop(null, "");
+        _otherWindowTarget = spot;
+        if (spot is { View: { } view, Pane: var pane }) view.ShowIncomingDrop(pane, label);
+    }
+
+    /// <summary>
+    /// #772: a pane of another window is dragged over pane <paramref name="index"/> of this view: it is framed with what a drop does, moving
+    /// <paramref name="label"/> into an empty pane or swapping it with what the pane shows. Null unframes every pane.
+    /// </summary>
+    internal void ShowIncomingDrop(int? index, string label)
+    {
+        for (var i = 0; i < _paneViews.Count; i++)
+            _paneViews[i].ShowDropTarget(i != index ? null
+                : _paneViews[i].Model is null ? Loc.Format("terminal.pane.dropMove", label) : Loc.Format("terminal.pane.dropHere", label));
     }
 
     /// <summary>The dragged pane is dropped on pane <paramref name="index"/>: the two swap; dropping on itself does nothing.</summary>

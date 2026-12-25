@@ -161,8 +161,42 @@ public static class QuotaTrend
 }
 
 /// <summary>
+/// The statistics pane's remembered choices (#775): the period in hours (0 fitted), the Agent, Model and Tab filters (null for all),
+/// whether the filters are expanded and the hidden quota windows. Saved in config.json and shared by every statistics pane.
+/// </summary>
+public sealed record PaneQuotaChoices(int Hours = 0, string? Agent = null, string? Model = null, string? Tab = null, bool FiltersOpen = false,
+    IReadOnlyList<UsageKind>? Hidden = null)
+{
+    public static readonly PaneQuotaChoices Default = new();
+}
+
+/// <summary>
+/// Which quota windows a chart hides (#775), shared by the charts that show it (every statistics pane). A window is shown until hidden,
+/// so a window that appears later is shown.
+/// </summary>
+public sealed class QuotaSeriesSelection(IEnumerable<UsageKind>? hidden = null)
+{
+    private readonly HashSet<UsageKind> _hidden = [.. hidden ?? []];
+
+    /// <summary>A window was shown or hidden, in any chart that shows this selection.</summary>
+    public event Action? Changed;
+
+    public IReadOnlyList<UsageKind> Hidden => _hidden.Order().ToList();
+
+    public bool Includes(UsageKind kind) => !_hidden.Contains(kind);
+
+    public void Include(UsageKind kind, bool included)
+    {
+        if (included ? _hidden.Remove(kind) : _hidden.Add(kind)) Changed?.Invoke();
+    }
+}
+
+/// <summary>
 /// The statistics pane's chart state (#725): the filter choices, the period and the chart. It opens on all tabs together; changing a
 /// filter or the period rebuilds the chart at once, and new readings rebuild it with the filters kept. Shared by the window's panes.
+/// The choices start as remembered (#775) and every choice the user makes is passed to <c>remember</c>; a remembered filter value
+/// that is not among the tabs shows as all without being forgotten, so it applies once its tab is known (accounts resolve after
+/// start), until the user chooses again.
 /// </summary>
 public sealed class PaneQuotaTrend : Observable
 {
@@ -175,12 +209,17 @@ public sealed class PaneQuotaTrend : Observable
     private readonly StatisticsFilter<string?> _allModels = new(null, Loc.Get("stats.models.all"));
     private readonly StatisticsFilter<string?> _allTabs = new(null, Loc.Get("stats.tabs.all"));
     private StatisticsFilter<string?> _agent, _model, _tab;
+    private string? _wantedAgent, _wantedModel, _wantedTab;
     private UsageSpanChoice _span;
+    private bool _filtersOpen;
+    private readonly Action<PaneQuotaChoices>? _remember;
     private QuotaTrendData _data = new(null, [], "");
 
     public PaneQuotaTrend(Func<IReadOnlyList<QuotaTrendTab>> tabs, Func<string, string, UsageSeries?> history,
-        Func<string, string, UsageKind, QuotaCapacity?> capacity, Func<DateTimeOffset> clock, Func<string, string, string>? sessionLabel = null)
+        Func<string, string, UsageKind, QuotaCapacity?> capacity, Func<DateTimeOffset> clock, Func<string, string, string>? sessionLabel = null,
+        PaneQuotaChoices? choices = null, Action<PaneQuotaChoices>? remember = null)
     {
+        choices ??= PaneQuotaChoices.Default;
         _tabs = tabs;
         _history = history;
         _capacity = capacity;
@@ -198,9 +237,33 @@ public sealed class PaneQuotaTrend : Observable
                 return new UsageSpanChoice(span, h < 24 ? Loc.Format("usage.detail.span.hours", h) : Loc.FormatCount("usage.detail.span.days", h / 24), UsageChartModel.SpanText(span));
             }),
         ];
-        _span = Spans[0];
+        var hours = ChartSpans.Usage(choices.Hours);
+        _span = Spans.FirstOrDefault(s => (int)(s.Span?.TotalHours ?? 0) == hours) ?? Spans[0];
+        (_wantedAgent, _wantedModel, _wantedTab) = (choices.Agent, choices.Model, choices.Tab);
+        _filtersOpen = choices.FiltersOpen;
+        Series = new QuotaSeriesSelection(choices.Hidden);
+        Series.Changed += Remember;
         Refresh();
+        _remember = remember;
     }
+
+    /// <summary>The quota windows shown in the chart (#775), shared by every pane's chart.</summary>
+    public QuotaSeriesSelection Series { get; }
+
+    /// <summary>The filter row is expanded (#775), in every pane at once.</summary>
+    public bool FiltersOpen
+    {
+        get => _filtersOpen;
+        set
+        {
+            if (Set(ref _filtersOpen, value)) Remember();
+        }
+    }
+
+    /// <summary>The choices as they are remembered: the filters as wanted, also one whose tab is not known yet.</summary>
+    public PaneQuotaChoices Choices => new((int)(_span.Span?.TotalHours ?? 0), _wantedAgent, _wantedModel, _wantedTab, _filtersOpen, Series.Hidden);
+
+    private void Remember() => _remember?.Invoke(Choices);
 
     public IReadOnlyList<StatisticsFilter<string?>> Agents { get; private set; } = [];
     public IReadOnlyList<StatisticsFilter<string?>> Models { get; private set; } = [];
@@ -218,6 +281,7 @@ public sealed class PaneQuotaTrend : Observable
         {
             if (value is null || !Set(ref _span, value)) return;
             Rebuild();
+            Remember();
         }
     }
 
@@ -240,8 +304,10 @@ public sealed class PaneQuotaTrend : Observable
         _agent = _allAgents;
         _model = _allModels;
         _tab = _allTabs;
+        (_wantedAgent, _wantedModel, _wantedTab) = (null, null, null);
         foreach (var n in new[] { nameof(SelectedAgent), nameof(SelectedModel), nameof(SelectedTab) }) Raise(n);
         Rebuild();
+        Remember();
     }
 
     /// <summary>New readings or changed tabs: the choices follow the tabs and the chart the history, with the chosen filters kept.</summary>
@@ -253,10 +319,11 @@ public sealed class PaneQuotaTrend : Observable
         Replace(nameof(Models), Models, [_allModels, .. tabs.DistinctBy(t => t.ModelKey).Select(t => new StatisticsFilter<string?>(t.ModelKey,
             (agents.Count > 1 ? Loc.Display("llm", t.Agent) + " · " : "") + (t.ModelKey.EndsWith('|') ? Loc.Get("restart.standardModel") : t.Model)))], list => Models = list);
         Replace(nameof(Tabs), Tabs, [_allTabs, .. tabs.Select(t => new StatisticsFilter<string?>(t.Id, t.Name))], list => Tabs = list);
-        // A chosen value keeps its place while it exists; one that no longer exists (a removed tab) shows as all again.
-        _agent = Agents.FirstOrDefault(f => f.Value == _agent.Value) ?? _allAgents;
-        _model = Models.FirstOrDefault(f => f.Value == _model.Value) ?? _allModels;
-        _tab = Tabs.FirstOrDefault(f => f.Value == _tab.Value) ?? _allTabs;
+        // A chosen value keeps its place while it exists; one that does not exist (a removed tab, or a remembered one whose account is
+        // not known yet) shows as all and comes back if it appears before the user chooses again.
+        _agent = Agents.FirstOrDefault(f => f.Value == _wantedAgent) ?? _allAgents;
+        _model = Models.FirstOrDefault(f => f.Value == _wantedModel) ?? _allModels;
+        _tab = Tabs.FirstOrDefault(f => f.Value == _wantedTab) ?? _allTabs;
         foreach (var n in new[] { nameof(SelectedAgent), nameof(SelectedModel), nameof(SelectedTab) }) Raise(n);
         Rebuild();
     }
@@ -272,7 +339,10 @@ public sealed class PaneQuotaTrend : Observable
     {
         // A list being replaced briefly reports no selection; keep the choice.
         if (value is null || !Set(ref field, value, name)) return;
+        // What is shown is now the choice, so a remembered filter not shown is forgotten.
+        (_wantedAgent, _wantedModel, _wantedTab) = (_agent.Value, _model.Value, _tab.Value);
         Rebuild();
+        Remember();
     }
 
     private void Rebuild()

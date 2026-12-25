@@ -16,7 +16,7 @@ namespace BoosterAI;
 /// panes back to the main window; it closes by itself once another window or a turned-off tab took its last pane.
 /// The window has no owner, so it stays when the main window is minimized or hidden in the tray.
 /// </summary>
-internal sealed class DetachedTerminalWindow : ZoomableWindow
+internal sealed class DetachedTerminalWindow : ZoomableWindow, IPaneWindow
 {
     private readonly MainWindow _main;
     private readonly MainViewModel _vm;
@@ -48,7 +48,8 @@ internal sealed class DetachedTerminalWindow : ZoomableWindow
         Icon = new WindowIcon(AssetLoader.Open(new Uri("avares://BoosterAI/Assets/boosterai.ico")));
         MinWidth = 420;
         MinHeight = 280;
-        View = new TerminalView { Detached = true, GrowsTo = RoomForPanes };
+        // #772: the main window is always there to drop a pane on, so a 1-pane window has the drag handle too.
+        View = new TerminalView { Detached = true, GrowsTo = RoomForPanes, CrossWindowDrag = true };
         Content = new Border { Padding = new Thickness(28, 22, 28, 20), Child = View };
         SetUpView();
         Track(model);
@@ -56,7 +57,11 @@ internal sealed class DetachedTerminalWindow : ZoomableWindow
         View.SetFullScreenState(false, showButton: true);
         AddHandler(KeyDownEvent, (_, e) => { if (View.IsEffectivelyEnabled) View.HandleViewKey(e); }, RoutingStrategies.Tunnel);
         PropertyChanged += OnWindowPropertyChanged;
-        Activated += (_, _) => View.WindowVisibilityChanged();
+        Activated += (_, _) =>
+        {
+            View.WindowVisibilityChanged();
+            _main.BringToFront(this);
+        };
         Opened += (_, _) => FocusTerminal();
         Closed += (_, _) =>
         {
@@ -99,6 +104,8 @@ internal sealed class DetachedTerminalWindow : ZoomableWindow
         View.PaneTabsRefreshRequested += RefreshPickers;
         View.PaneDetachRequested += index => DetachPane(index);
         View.PaneDroppedOutside += (index, at) => DetachPane(index, at);
+        View.OtherWindowAt = at => _main.PaneDropSpotAt(at, this);
+        View.PaneDroppedInOtherWindow += (index, spot) => _main.MovePaneAcross(View, index, spot);
         View.LayoutChosen += SetLayout;
         View.FocusedPaneChanged += index => { _focusedPane = Math.Clamp(index, 0, Math.Max(0, _panes.Count - 1)); UpdateTitle(); };
         View.PickerRequested += tab => _ = _main.OpenAgentModelPickerAsync(tab, View.FocusedPaneView?.FindControl<Button>("AgentButton"));
@@ -365,6 +372,29 @@ internal sealed class DetachedTerminalWindow : ZoomableWindow
         UpdatePanes(index);
         if (_panes.All(m => m is null)) Close();
         return model;
+    }
+
+    TerminalView? IPaneWindow.PaneView => View;
+    int IPaneWindow.PaneCount => _panes.Count;
+    TerminalViewModel? IPaneWindow.PaneModel(int index) => _panes.ElementAtOrDefault(index);
+
+    TerminalViewModel? IPaneWindow.ExchangePane(int index, TerminalViewModel? model)
+    {
+        var old = _panes[index];
+        Untrack(old);
+        _panes[index] = model;
+        Track(model);
+        if (_panes.All(m => m is null)) Close();
+        else UpdatePanes(index);
+        return old;
+    }
+
+    void IPaneWindow.FocusPane(int index)
+    {
+        if (!IsVisible) return;
+        Focus(index);
+        Activate();
+        FocusTerminal();
     }
 
     /// <summary>Hands over the pane that shows <paramref name="tab"/>, if one does.</summary>
