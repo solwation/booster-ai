@@ -60,8 +60,13 @@ public partial class TerminalView : UserControl
             QuestionCard.Margin = new Thickness(area.Left + gap, area.Top + gap,
                 bounds.Right - area.Right + gap, bounds.Bottom - area.Bottom + gap);
         };
-        Questions.Answered += DismissQuestion;
-        Questions.Emptied += DismissQuestion;
+        // #777: the next waiting question, if any, takes over at once.
+        Questions.Answered += () => { HideQuestion(); ShowNextQuestion(); };
+        Questions.Emptied += () => { HideQuestion(); ShowNextQuestion(); };
+        QuestionLayer.AddHandler(TextInputEvent, (_, e) => e.Handled |= StillTyping(), RoutingStrategies.Tunnel);
+        // A button answers when Space is released, also for a press that went to the terminal.
+        QuestionLayer.AddHandler(KeyUpEvent, (_, e) => e.Handled |= JustOpened, RoutingStrategies.Tunnel);
+        QuestionLayer.AddHandler(PointerPressedEvent, (_, e) => e.Handled |= JustOpened, RoutingStrategies.Tunnel);
         _timer.Tick += (_, _) => Tick();
         ActualThemeVariantChanged += (_, _) =>
         {
@@ -195,8 +200,6 @@ public partial class TerminalView : UserControl
     /// <summary>Shows <paramref name="models"/> arranged in <paramref name="effective"/> layout; empty stops the view.</summary>
     internal void ShowLayout(TerminalLayoutSpec effective, string preferredId, IReadOnlyList<TerminalViewModel?> models, int focusedIndex, IReadOnlyList<TabViewModel> tabs, IReadOnlyList<TabViewModel>? inactiveTabs = null)
     {
-        if (Questions.DataContext is TabViewModel asking && models.ElementAtOrDefault(focusedIndex)?.Tab != asking)
-            DismissQuestion();
         ClearInputSubscriptions();
         _preferredLayoutId = TerminalLayout.Normalize(preferredId);
         _effectiveLayout = effective;
@@ -211,6 +214,7 @@ public partial class TerminalView : UserControl
             CloseShortcuts();
             DataContext = null;
             ClearPaneViews();
+            HideQuestionOfHiddenTab();
             VisiblePanesChanged?.Invoke();
             UpdateLayoutHeader();
             return;
@@ -258,8 +262,8 @@ public partial class TerminalView : UserControl
     {
         if (!_effectiveLayout.IsMulti || index < 0 || index >= _paneViews.Count) return;
         var old = _paneViews[index].Model;
-        if (index == _focusedPaneIndex && old?.Tab != model?.Tab) DismissQuestion();
         _paneViews[index].Show(model, tabs, inactiveTabs);
+        HideQuestionOfHiddenTab();
         if (old is not null && !_paneViews.Any(p => ReferenceEquals(p.Model, old))) UntrackInput(old);
         TrackInput(model);
         if (index == _focusedPaneIndex) DataContext = model;
@@ -272,12 +276,12 @@ public partial class TerminalView : UserControl
         if (!_effectiveLayout.IsMulti || _paneViews.Count == 0) return;
         index = Math.Clamp(index, 0, _paneViews.Count - 1);
         var changed = index != _focusedPaneIndex;
-        if (changed) DismissQuestion();
         _focusedPaneIndex = index;
         for (var i = 0; i < _paneViews.Count; i++)
             _paneViews[i].IsPaneFocused = i == index;
         // #532: a maximized view follows the focus, so the keyboard never goes to a hidden pane.
         if (changed && _maximized) ApplyMaximized();
+        if (changed) HideQuestionOfHiddenTab();
         DataContext = _paneViews[index].Model;
         if (changed) FocusedPaneChanged?.Invoke(index);
         if (focusKeyboard) FocusTerminal();
@@ -323,6 +327,7 @@ public partial class TerminalView : UserControl
             pane.IsMaximized = maximized;
             pane.IsVisible = maximized || !_maximized;
         }
+        HideQuestionOfHiddenTab();
         VisiblePanesChanged?.Invoke();
     }
 
@@ -718,6 +723,7 @@ public partial class TerminalView : UserControl
         }
         _polled.Clear();
         if (draw && _timer.Interval == Fast && !anyTyping) _timer.Interval = Normal;
+        if (draw) ShowNextQuestion();
     }
 
     /// <summary>At the typing pace, the panes not typed in are polled every this many ticks: about the <see cref="Normal"/> pace (#687).</summary>
@@ -901,6 +907,7 @@ public partial class TerminalView : UserControl
         }
         if (QuestionLayer.IsVisible)
         {
+            if (StillTyping()) { e.Handled = true; return; }
             if (mods == KeyModifiers.None && e.Key is Key.Escape or Key.F1)
             {
                 e.Handled = true;
@@ -963,6 +970,56 @@ public partial class TerminalView : UserControl
     internal void FocusQuestion()
     {
         if (FocusedPaneView?.Model?.Tab is not { HasTerminalQuestions: true } tab) return;
+        _quietUntil = 0;
+        OpenQuestion(tab);
+    }
+
+    /// <summary>
+    /// #777: a question from a tab shown in a pane opens by itself, over all panes, as soon as this window is the active one: one tab
+    /// at a time, the oldest question first. A question the user closed stays behind the pane's status line. The timer calls it, so it
+    /// also catches a window that becomes active, a page that closes over the view and a tab that is switched to.
+    /// </summary>
+    internal void ShowNextQuestion()
+    {
+        if (!_active || _suspended || QuestionLayer.IsVisible || _dragSource is not null) return;
+        QuestionViewModel? next = null;
+        foreach (var pane in _paneViews)
+        {
+            if (!pane.IsVisible || pane.Model?.Tab is not { HasTerminalQuestions: true } tab) continue;
+            foreach (var q in tab.OwnQuestions)
+                if (q.CanAnswer && !q.PutAside && (next is null || q.Question.At < next.Question.At)) next = q;
+        }
+        if (next is null || !IsEffectivelyVisible || !IsEffectivelyEnabled || !WindowActive() || MenuOpen()) return;
+        _quietUntil = Clock() + QuietTime;
+        OpenQuestion(next.Tab);
+    }
+
+    /// <summary>Whether this view's window has the keyboard; a popup never takes it from another window or program (tests set a fake).</summary>
+    internal Func<bool> WindowActive { get => _windowActive ?? (() => TopLevel.GetTopLevel(this) is Window { IsActive: true }); set => _windowActive = value; }
+    private Func<bool>? _windowActive;
+
+    /// <summary>The keyboard is in a menu or flyout above the view: the question waits until it closes.</summary>
+    private bool MenuOpen() => IsShortcutsOpen || LayoutButton.Flyout?.IsOpen == true
+        || TopLevel.GetTopLevel(this) is { } top && top.FocusManager?.GetFocusedElement() is Visual focused && TopLevel.GetTopLevel(focused) != top;
+
+    /// <summary>
+    /// How long a popup that opened by itself ignores keys and clicks meant for the terminal (#777), so nobody answers a question they
+    /// have not seen. Every ignored key starts the time again: a sentence being typed never ends up as an answer.
+    /// </summary>
+    internal const int QuietTime = 600;
+    /// <summary>Milliseconds that only move forward (tests set a fake).</summary>
+    internal Func<long> Clock { get; set; } = () => Environment.TickCount64;
+    private long _quietUntil;
+    private bool JustOpened => Clock() < _quietUntil;
+    private bool StillTyping()
+    {
+        if (!JustOpened) return false;
+        _quietUntil = Clock() + QuietTime;
+        return true;
+    }
+
+    private void OpenQuestion(TabViewModel tab)
+    {
         Questions.DataContext = tab;
         QuestionLayer.IsVisible = true;
         Dispatcher.UIThread.Post(() =>
@@ -977,7 +1034,21 @@ public partial class TerminalView : UserControl
         DismissQuestion();
     }
 
+    /// <summary>The user closed the popup without answering: what it showed does not open by itself again (#777).</summary>
     private void DismissQuestion()
+    {
+        if (QuestionLayer.IsVisible && Questions.DataContext is TabViewModel tab)
+            foreach (var q in tab.OwnQuestions) q.PutAside = true;
+        HideQuestion();
+    }
+
+    /// <summary>The asking tab left the visible panes: its question goes with it, but is not put aside.</summary>
+    private void HideQuestionOfHiddenTab()
+    {
+        if (Questions.DataContext is TabViewModel asking && !_paneViews.Any(p => p.IsVisible && p.Model?.Tab == asking)) HideQuestion();
+    }
+
+    private void HideQuestion()
     {
         if (!QuestionLayer.IsVisible) return;
         QuestionLayer.IsVisible = false;
