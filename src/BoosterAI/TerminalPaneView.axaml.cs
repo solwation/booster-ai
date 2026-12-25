@@ -34,10 +34,6 @@ public partial class TerminalPaneView : UserControl
         AddHandler(PointerPressedEvent, OnPanePointerPressed, RoutingStrategies.Tunnel);
         GotFocus += (_, _) => FocusRequested?.Invoke(this);
         if (MoreButton.Flyout is MenuFlyout moreMenu) moreMenu.Opening += (_, _) => FillMoveItem();
-        DragDrop.SetAllowDrop(this, true);
-        AddHandler(DragDrop.DragOverEvent, (_, e) => DragOver?.Invoke(this, e));
-        AddHandler(DragDrop.DragLeaveEvent, (_, e) => DragLeave?.Invoke(this, e));
-        AddHandler(DragDrop.DropEvent, (_, e) => Dropped?.Invoke(this, e));
         ZoomableWindow? OwnerWindow() => TopLevel.GetTopLevel(this) as ZoomableWindow;
         ZoomableWindow.ForwardZoomKeys(ContextQuestion, OwnerWindow);
         ContextQuestion.AddHandler(KeyDownEvent, (_, e) =>
@@ -119,9 +115,6 @@ public partial class TerminalPaneView : UserControl
 
     /// <summary>#616: the drag handle was pressed with the left button: the view starts the drag with the pointer event.</summary>
     internal event Action<TerminalPaneView, PointerPressedEventArgs>? DragRequested;
-    internal event Action<TerminalPaneView, DragEventArgs>? DragOver;
-    internal event Action<TerminalPaneView, DragEventArgs>? DragLeave;
-    internal event Action<TerminalPaneView, DragEventArgs>? Dropped;
     /// <summary>#616: the pane asks to swap places with pane <c>target</c> (the Flytta till menu, or Alt+Left/Right on the handle).</summary>
     internal event Action<TerminalPaneView, int>? MoveRequested;
     /// <summary>#616: the other panes a move can go to, as (pane index, label); set by the view, read when the ⋮ menu opens.</summary>
@@ -143,6 +136,8 @@ public partial class TerminalPaneView : UserControl
     internal bool CanDetach { get; set; }
     internal event Action<TerminalPaneView>? DetachRequested;
     internal MenuItem DetachMenuItem => DetachItem;
+    /// <summary>#771: what the menu can open in its own window can also be dragged out of this one.</summary>
+    internal bool CanLeaveWindow => DetachItem.IsVisible;
 
     private void OnDetach(object? sender, RoutedEventArgs e) => DetachRequested?.Invoke(this);
 

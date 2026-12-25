@@ -1,3 +1,4 @@
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 
@@ -20,6 +21,7 @@ public partial class MainWindow
     private void SetUpDetachedPanes()
     {
         TerminalPage.PaneDetachRequested += index => DetachPane(index);
+        TerminalPage.PaneDroppedOutside += (index, at) => DetachPane(index, at);
         Closed += (_, _) =>
         {
             // BoosterAI exits: nothing goes back to a pane.
@@ -40,18 +42,18 @@ public partial class MainWindow
 
     internal bool IsShownInAnyWindow(TabViewModel tab) => _panes.Any(m => m?.Tab == tab) || IsDetached(tab);
 
-    /// <summary>Moves pane <paramref name="index"/> to a new window. The 1-pane view closes with it; a pane of a layout becomes empty.</summary>
-    internal DetachedTerminalWindow? DetachPane(int index)
+    /// <summary>Moves pane <paramref name="index"/> to a new window, at <paramref name="at"/> when it was dropped there (#771). The 1-pane view closes with it; a pane of a layout becomes empty.</summary>
+    internal DetachedTerminalWindow? DetachPane(int index, PixelPoint? at = null)
     {
         if (!_terminalOpen || _panes.ElementAtOrDefault(index) is not { IsUtility: false }) return null;
-        return OpenDetached(TakePane(index), this);
+        return OpenDetached(TakePane(index), this, at);
     }
 
-    internal DetachedTerminalWindow OpenDetached(TerminalViewModel model, Window from)
+    internal DetachedTerminalWindow OpenDetached(TerminalViewModel model, Window from, PixelPoint? at = null)
     {
         var window = new DetachedTerminalWindow(this, _vm, model);
         _detached.Add(window);
-        window.PlaceNear(from);
+        window.PlaceNear(from, at);
         window.Show();
         RefreshTerminalTabPickers();
         return window;

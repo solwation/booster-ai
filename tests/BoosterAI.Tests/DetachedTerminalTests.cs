@@ -118,6 +118,78 @@ public sealed class DetachedTerminalTests : IDisposable
         Assert.Equal("Borealis – BoosterAI", detached.Title);
     });
 
+    private static Point Center(Visual control, Visual root) =>
+        control.TranslatePoint(new(control.Bounds.Width / 2, control.Bounds.Height / 2), root)!.Value;
+
+    /// <summary>#771: real pointer events, so the capture and the release outside the window are exercised.</summary>
+    [Fact]
+    public void DraggingAPaneOutOfTheWindowOpensItThereInItsOwn() => Run(TerminalLayout.Grid2x2Id, (window, vm) =>
+    {
+        var view = window.TerminalViewControl;
+        var model = window.TerminalPaneModels[1]!;
+        var outside = new Point(window.ClientSize.Width + 150, 300);
+        window.MouseDown(Center(view.PaneViews[1].GripControl, window), MouseButton.Left);
+        window.MouseMove(Center(view.PaneViews[2], window));
+        Assert.True(view.PaneViews[2].IsDropTargetShown);
+        window.MouseMove(outside);
+        Assert.False(view.PaneViews[2].IsDropTargetShown);
+        Assert.True(view.PaneViews[1].IsDropTargetShown);
+        var screen = window.PointToScreen(outside);
+        window.MouseUp(outside, MouseButton.Left);
+        Settle(window);
+        var detached = Assert.Single(window.DetachedWindows);
+        Assert.Same(model, Assert.Single(detached.Panes));
+        Assert.Null(window.TerminalPaneModels[1]);
+        Assert.Null(view.DraggedPaneIndex);
+        Assert.DoesNotContain(view.PaneViews, p => p.IsDragSource || p.IsDropTargetShown);
+        var area = (window.Screens.ScreenFromPoint(screen) ?? window.Screens.Primary)!.WorkingArea;
+        Assert.InRange(detached.Position.X, area.X, Math.Max(area.X, screen.X));
+        Assert.InRange(detached.Position.Y, area.Y, Math.Max(area.Y, screen.Y));
+
+        // The same from a detached window with two panes.
+        detached.SetLayout(TerminalLayout.SplitHId);
+        detached.SwitchPane(1, vm.Tabs[0]);
+        Settle(window);
+        outside = new Point(detached.ClientSize.Width + 100, 200);
+        detached.MouseDown(Center(detached.View.PaneViews[1].GripControl, detached), MouseButton.Left);
+        detached.MouseMove(outside);
+        detached.MouseUp(outside, MouseButton.Left);
+        Settle(window);
+        Assert.Equal(2, window.DetachedWindows.Count);
+        Assert.Equal([vm.Tabs[0]], window.DetachedWindows[1].Panes.Select(m => m?.Tab));
+    });
+
+    [Fact]
+    public void EscapeAnEmptyPaneAndADropInsideTheWindowOpenNoWindow() => Run(TerminalLayout.Grid2x2Id, (window, _) =>
+    {
+        var view = window.TerminalViewControl;
+        var outside = new Point(window.ClientSize.Width + 150, 300);
+        var before = window.TerminalPaneModels.ToList();
+        window.MouseDown(Center(view.PaneViews[0].GripControl, window), MouseButton.Left);
+        window.MouseMove(outside);
+        window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
+        Assert.Null(view.DraggedPaneIndex);
+        window.MouseUp(outside, MouseButton.Left);
+        Settle(window);
+        Assert.Empty(window.DetachedWindows);
+        Assert.Equal(before, window.TerminalPaneModels);
+
+        // The fourth pane is empty: it stays, and says nothing.
+        window.MouseDown(Center(view.PaneViews[3].GripControl, window), MouseButton.Left);
+        window.MouseMove(outside);
+        Assert.False(view.PaneViews[3].IsDropTargetShown);
+        window.MouseUp(outside, MouseButton.Left);
+        Settle(window);
+        Assert.Empty(window.DetachedWindows);
+
+        window.MouseDown(Center(view.PaneViews[0].GripControl, window), MouseButton.Left);
+        window.MouseMove(Center(view.PaneViews[3], window));
+        window.MouseUp(Center(view.PaneViews[3], window), MouseButton.Left);
+        Settle(window);
+        Assert.Empty(window.DetachedWindows);
+        Assert.Equal([null, before[1], before[2], before[0]], window.TerminalPaneModels);
+    }, running: 3);
+
     [Fact]
     public void DetachingTheOnlyPaneGoesBackToTheMainPageAndTheRowBringsTheWindowForward() => Run(TerminalLayout.SingleId, (window, vm) =>
     {
