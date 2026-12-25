@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
@@ -254,27 +255,32 @@ internal static class Screenshot
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
-            object Issue(int number, string title, int hours, int comments, params string[] labels) => new
+            // JSON nodes, not a serialized object: the release is trimmed (#470).
+            JsonObject Issue(int number, string title, int hours, int comments, params string[] labels) => new()
             {
-                number, title, state = "open", comments, updated_at = now.AddHours(-hours).ToString("o"),
-                labels = labels.Select(name => new { name }), assignees = Array.Empty<object>(),
+                ["number"] = number, ["title"] = title, ["state"] = "open", ["comments"] = comments, ["updated_at"] = now.AddHours(-hours).ToString("o"),
+                ["labels"] = new JsonArray([.. labels.Select(name => new JsonObject { ["name"] = name })]),
+            };
+            JsonObject Comment(string login, DateTimeOffset at, string text) => new()
+            {
+                ["user"] = new JsonObject { ["login"] = login }, ["created_at"] = at.ToString("o"), ["body"] = text,
             };
             var sv = Loc.Language == "sv";
-            object body = request.RequestUri!.AbsolutePath.EndsWith("/comments", StringComparison.Ordinal)
-                ? new[]
-                {
-                    new { user = new { login = "example-reviewer" }, created_at = now.AddHours(-5).ToString("o"), body = sv ? "Gäller även när sidan laddas om i en annan webbläsarflik." : "Also happens when the page is reloaded in another browser tab." },
-                    new { user = new { login = "example-dev" }, created_at = now.AddMinutes(-25).ToString("o"), body = sv ? "Felet är återskapat i ett test.\nRättningen körs mot hela testsviten nu." : "The fault is reproduced in a test.\nThe fix runs against the whole test suite now." },
-                }
-                : new[]
-                {
+            JsonNode[] body = request.RequestUri!.AbsolutePath.EndsWith("/comments", StringComparison.Ordinal)
+                ?
+                [
+                    Comment("example-reviewer", now.AddHours(-5), sv ? "Gäller även när sidan laddas om i en annan webbläsarflik." : "Also happens when the page is reloaded in another browser tab."),
+                    Comment("example-dev", now.AddMinutes(-25), sv ? "Felet är återskapat i ett test.\nRättningen körs mot hela testsviten nu." : "The fault is reproduced in a test.\nThe fix runs against the whole test suite now."),
+                ]
+                :
+                [
                     Issue(214, sv ? "Inloggningen glömmer vald organisation efter omladdning" : "Sign-in forgets the chosen organization after a reload", 1, 2, "bug", "priority: high", "in-progress"),
                     Issue(209, sv ? "Visa senaste synkning i sidhuvudet" : "Show the latest sync in the header", 3, 1, "enhancement", "in-progress"),
                     Issue(201, sv ? "Snabbare sökning i stora projekt" : "Faster search in large projects", 20, 4, "performance", "integration-ready"),
                     Issue(198, sv ? "Exportera rapporten som CSV" : "Export the report as CSV", 30, 0, "enhancement", "priority: medium"),
                     Issue(187, sv ? "Tydligare felmeddelande när filen är för stor" : "Clearer message when the file is too large", 90, 3, "bug", "priority: low"),
-                };
-            return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK) { Content = new StringContent(System.Text.Json.JsonSerializer.Serialize(body)) });
+                ];
+            return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK) { Content = new StringContent(new JsonArray(body).ToJsonString()) });
         }
     }
 
