@@ -150,7 +150,8 @@ public sealed class DetachedTerminalTests : IDisposable
         detached.SetLayout(TerminalLayout.SplitHId);
         detached.SwitchPane(1, vm.Tabs[0]);
         Settle(window);
-        outside = new Point(detached.ClientSize.Width + 100, 200);
+        // Past the main window too: the headless platform puts every window at the same screen origin (#772).
+        outside = new Point(Math.Max(detached.ClientSize.Width, window.ClientSize.Width) + 100, 200);
         detached.MouseDown(Center(detached.View.PaneViews[1].GripControl, detached), MouseButton.Left);
         detached.MouseMove(outside);
         detached.MouseUp(outside, MouseButton.Left);
@@ -415,5 +416,199 @@ public sealed class DetachedTerminalTests : IDisposable
         Settle(window);
         Assert.True(detached.IsVisible);
         window.Show();
+    });
+
+    /// <summary>
+    /// #772: the point in <paramref name="from"/>'s client area that lies over the middle of <paramref name="control"/> in another window.
+    /// The headless platform puts every window's client area at the same screen origin, so a control of another window is reachable from
+    /// <paramref name="from"/> only where it lies outside <paramref name="from"/>'s client area: the tests make that window wide enough.
+    /// </summary>
+    private static Point Over(Window from, Visual control)
+    {
+        var root = TopLevel.GetTopLevel(control)!;
+        var point = from.PointToClient(root.PointToScreen(Center(control, root)));
+        Assert.False(new Rect(from.ClientSize).Contains(point));
+        return point;
+    }
+
+    private static PaneDropSpot SpotOver(MainWindow window, Window from, Visual control) =>
+        Assert.IsType<PaneDropSpot>(window.PaneDropSpotAt(from.PointToScreen(Over(from, control)), from));
+
+    private static void Drag(Window from, Visual grip, Point to)
+    {
+        from.MouseDown(Center(grip, from), MouseButton.Left);
+        from.MouseMove(to);
+        from.MouseUp(to, MouseButton.Left);
+    }
+
+    /// <summary>#772: real pointer events from the main window to a pane of a detached window: an empty pane takes it, a shown one swaps.</summary>
+    [Fact]
+    public void DroppingAPaneOnAnotherWindowsPaneMovesItThereOrSwapsWithoutARestart() => Run(TerminalLayout.Grid2x2Id, (window, vm) =>
+    {
+        var view = window.TerminalViewControl;
+        var detached = Detach(window, 0);
+        detached.SetLayout(TerminalLayout.Grid2x2Id);
+        detached.Width = 3400;
+        detached.Height = 1000;
+        Settle(window);
+        var boreal = window.TerminalPaneModels[1]!;
+        var target = detached.View.PaneViews[1];
+
+        window.MouseDown(Center(view.PaneViews[1].GripControl, window), MouseButton.Left);
+        window.MouseMove(Over(window, target));
+        Assert.Equal("Flytta Boreal hit", target.DropTargetText);
+        Assert.True(view.PaneViews[1].IsDragSource);
+        Assert.False(view.PaneViews[1].IsDropTargetShown); // not "opens in its own window"
+        window.MouseMove(Over(window, detached.View.PaneViews[3]));
+        Assert.False(target.IsDropTargetShown);
+        Assert.True(detached.View.PaneViews[3].IsDropTargetShown);
+        window.MouseMove(Over(window, target));
+        window.MouseUp(Over(window, target), MouseButton.Left);
+        Settle(window);
+
+        Assert.Same(detached, Assert.Single(window.DetachedWindows));
+        Assert.Equal(["Atlas", "Boreal", null, null], Names(detached.Panes));
+        Assert.Same(boreal, detached.Panes[1]);
+        Assert.True(boreal.HasMirror);
+        Assert.Equal([null, null, "Cirrus", "Delta"], Names(window.TerminalPaneModels));
+        Assert.Equal("", ConfigStore.Load().TerminalPaneTabs[1]);
+        Assert.DoesNotContain(detached.View.PaneViews, p => p.IsDropTargetShown);
+        Assert.DoesNotContain(view.PaneViews, p => p.IsDragSource || p.IsDropTargetShown);
+
+        // On a pane that shows something the two swap places between the windows.
+        var cirrus = window.TerminalPaneModels[2]!;
+        window.MouseDown(Center(view.PaneViews[2].GripControl, window), MouseButton.Left);
+        window.MouseMove(Over(window, target));
+        Assert.Equal("Byt plats med Cirrus", target.DropTargetText);
+        window.MouseUp(Over(window, target), MouseButton.Left);
+        Settle(window);
+        Assert.Same(cirrus, detached.Panes[1]);
+        Assert.Same(boreal, window.TerminalPaneModels[2]);
+        Assert.True(boreal.HasMirror && cirrus.HasMirror);
+        Assert.Equal("Cirrus, Atlas – BoosterAI", detached.Title);
+        Assert.Equal("t-Boreal", ConfigStore.Load().TerminalPaneTabs[2]);
+    });
+
+    /// <summary>#772: a 1-pane window has the handle while another window is open; dropping its pane closes it. Escape cancels.</summary>
+    [Fact]
+    public void ADetachedWindowsOnlyPaneGoesBackByDragAndTheWindowCloses() => Run(TerminalLayout.Grid2x2Id, (window, vm) =>
+    {
+        var view = window.TerminalViewControl;
+        var detached = Detach(window, 1);
+        var boreal = detached.Panes[0]!;
+        var grip = detached.View.PaneViews[0].GripControl;
+        Assert.True(grip.IsVisible);
+        Assert.False(detached.View.PaneViews[0].MoveMenuItem.IsVisible);
+        Assert.False(detached.View.PaneViews[0].TitleColorControl.IsVisible); // the handle carries the colour (#649)
+
+        detached.MouseDown(Center(grip, detached), MouseButton.Left);
+        detached.MouseMove(Over(detached, view.PaneViews[1]));
+        Assert.Equal("Flytta Boreal hit", view.PaneViews[1].DropTargetText);
+        detached.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
+        Assert.Null(detached.View.DraggedPaneIndex);
+        Assert.False(view.PaneViews[1].IsDropTargetShown);
+        detached.MouseUp(Over(detached, view.PaneViews[1]), MouseButton.Left);
+        Settle(window);
+        Assert.Same(boreal, detached.Panes[0]);
+
+        Drag(detached, grip, Over(detached, view.PaneViews[1]));
+        Settle(window);
+        Assert.False(detached.IsVisible);
+        Assert.Empty(window.DetachedWindows);
+        Assert.Same(boreal, window.TerminalPaneModels[1]);
+        Assert.True(boreal.HasMirror);
+        Assert.Equal(["Atlas", "Boreal", "Cirrus", "Delta"], Names(window.TerminalPaneModels));
+        Assert.Equal("t-Boreal", ConfigStore.Load().TerminalPaneTabs[1]);
+    });
+
+    [Fact]
+    public void TheMainWindowsOnlyPaneSwapsOrMovesToAnotherWindowAndItsViewCloses() => Run(TerminalLayout.SingleId, (window, vm) =>
+    {
+        var view = window.TerminalViewControl;
+        Assert.False(view.PaneViews[0].GripControl.IsVisible); // no other window yet
+        var detached = Detach(window, 0);
+        window.OpenTerminalView(vm.Tabs[1]);
+        detached.Width = 3400;
+        Settle(window);
+        Assert.True(view.PaneViews[0].GripControl.IsVisible);
+        var boreal = window.TerminalPaneModels[0]!;
+        var atlas = detached.Panes[0]!;
+
+        window.MouseDown(Center(view.PaneViews[0].GripControl, window), MouseButton.Left);
+        window.MouseMove(Over(window, detached.View.PaneViews[0]));
+        Assert.Equal("Byt plats med Boreal", detached.View.PaneViews[0].DropTargetText);
+        window.MouseUp(Over(window, detached.View.PaneViews[0]), MouseButton.Left);
+        Settle(window);
+        Assert.Same(atlas, window.TerminalPaneModels[0]);
+        Assert.Same(boreal, detached.Panes[0]);
+        Assert.Equal(vm.Tabs[0], window.TerminalViewTab);
+
+        detached.SetLayout(TerminalLayout.SplitHId);
+        Settle(window);
+        Drag(window, view.PaneViews[0].GripControl, Over(window, detached.View.PaneViews[1]));
+        Settle(window);
+        Assert.False(view.IsVisible);
+        Assert.Null(window.TerminalViewTab);
+        Assert.Equal(["Boreal", "Atlas"], Names(detached.Panes));
+        Assert.True(atlas.HasMirror);
+
+        // With the last other window gone, a 1-pane view has no handle again.
+        detached.Close();
+        Settle(window);
+        window.OpenTerminalView(vm.Tabs[2]);
+        Settle(window);
+        Assert.False(view.PaneViews[0].GripControl.IsVisible);
+        Assert.True(view.PaneViews[0].TitleColorControl.IsVisible);
+    });
+
+    [Fact]
+    public void APaneMovesBetweenTwoDetachedWindowsAndIssueflowAndStatisticsStay() => Run(TerminalLayout.Grid2x2Id, (window, vm) =>
+    {
+        var first = Detach(window, 0);
+        var second = Detach(window, 1);
+        second.SetLayout(TerminalLayout.SplitHId);
+        second.Width = 2400;
+        Settle(window);
+        var atlas = first.Panes[0]!;
+        var spot = SpotOver(window, first, second.View.PaneViews[1]);
+        Assert.Same(second.View, spot.View);
+        Assert.Equal(1, spot.Pane);
+
+        Assert.True(first.View.BeginPaneDrag(0));
+        Assert.True(first.View.HoverOutside(spot));
+        Assert.Equal("Flytta Atlas hit", second.View.PaneViews[1].DropTargetText);
+        Assert.True(first.View.DropOutside(default, spot));
+        Settle(window);
+        Assert.False(first.IsVisible);
+        Assert.Same(second, Assert.Single(window.DetachedWindows));
+        Assert.Equal(["Boreal", "Atlas"], Names(second.Panes));
+        Assert.Same(atlas, second.Panes[1]);
+        Assert.DoesNotContain(second.View.PaneViews, p => p.IsDropTargetShown);
+
+        // The main window's Statistics and Issueflow panes keep their place: no frame, and a drop does nothing.
+        window.ShowPaneStatistics(2, sample: true);
+        window.SetIssueflowEnabled(true);
+        window.ShowPaneIssueflow(3);
+        second.Width = 800;
+        second.Height = 400;
+        Settle(window);
+        var view = window.TerminalViewControl;
+        foreach (var locked in new[] { 2, 3 })
+        {
+            var over = SpotOver(window, second, view.PaneViews[locked]);
+            Assert.Same(view, over.View);
+            Assert.Equal(-1, over.Pane);
+            Assert.True(second.View.BeginPaneDrag(1));
+            Assert.False(second.View.HoverOutside(over));
+            Assert.DoesNotContain(view.PaneViews, p => p.IsDropTargetShown);
+            Assert.DoesNotContain(second.View.PaneViews, p => p.IsDropTargetShown); // not "opens in its own window" either
+            Assert.False(second.View.DropOutside(default, over));
+            second.View.EndPaneDrag();
+            Assert.False(window.MovePaneAcross(second.View, 1, new PaneDropSpot(view, locked)));
+        }
+        Assert.False(window.MovePaneAcross(view, 2, new PaneDropSpot(second.View, 0))); // nor do they leave
+        Assert.True(window.TerminalPaneModels[2]!.IsStatistics);
+        Assert.True(window.TerminalPaneModels[3]!.IsIssueflow);
+        Assert.Equal(["Boreal", "Atlas"], Names(second.Panes));
     });
 }

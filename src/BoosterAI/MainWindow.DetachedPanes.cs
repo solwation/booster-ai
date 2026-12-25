@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
+using Avalonia.Threading;
 
 namespace BoosterAI;
 
@@ -8,7 +9,7 @@ namespace BoosterAI;
 /// Panes in windows of their own (#761): the main window keeps the list of <see cref="DetachedTerminalWindow"/>s and hands pane models
 /// over between them and its own terminal view, so a tab is shown in at most one pane over all windows and no session restarts.
 /// </summary>
-public partial class MainWindow
+public partial class MainWindow : IPaneWindow
 {
     private readonly List<DetachedTerminalWindow> _detached = [];
     /// <summary>Shells whose window closed (or that were stepped past there) without a free pane: they run until <b>Terminal</b> is picked.</summary>
@@ -22,6 +23,9 @@ public partial class MainWindow
     {
         TerminalPage.PaneDetachRequested += index => DetachPane(index);
         TerminalPage.PaneDroppedOutside += (index, at) => DetachPane(index, at);
+        TerminalPage.OtherWindowAt = at => PaneDropSpotAt(at, this);
+        TerminalPage.PaneDroppedInOtherWindow += (index, spot) => MovePaneAcross(TerminalPage, index, spot);
+        Activated += (_, _) => BringToFront(this);
         Closed += (_, _) =>
         {
             // BoosterAI exits: nothing goes back to a pane.
@@ -55,8 +59,99 @@ public partial class MainWindow
         _detached.Add(window);
         window.PlaceNear(from, at);
         window.Show();
+        BringToFront(window);
         RefreshTerminalTabPickers();
+        UpdateCrossWindowDrag();
         return window;
+    }
+
+    /// <summary>#772: BoosterAI's windows, the one last brought forward first, so a point where windows overlap finds the one on top.</summary>
+    private readonly List<Window> _windowOrder = [];
+
+    internal void BringToFront(Window window)
+    {
+        _windowOrder.Remove(window);
+        _windowOrder.Insert(0, window);
+    }
+
+    /// <summary>#772: a 1-pane view shows the drag handle while another window is open to drop its pane on.</summary>
+    private void UpdateCrossWindowDrag() => TerminalPage.CrossWindowDrag = _detached.Count > 0;
+
+    /// <summary>#772: what lies under the screen point <paramref name="at"/> in a BoosterAI window other than <paramref name="except"/>; null on none.</summary>
+    internal PaneDropSpot? PaneDropSpotAt(PixelPoint at, Window except)
+    {
+        var windows = _windowOrder.Concat(_detached).Append(this).Distinct()
+            .Where(w => w != except && w.IsVisible && w.WindowState != WindowState.Minimized && (w == this || _detached.Contains(w)));
+        if (windows.FirstOrDefault(w => TerminalView.WindowContains(w, at)) is not { } window) return null;
+        var view = window == this ? _terminalOpen ? TerminalPage : null : ((DetachedTerminalWindow)window).View;
+        if (view is null || PaneWindowOf(view) is not { } host) return new PaneDropSpot(null, -1);
+        var pane = view.PaneAt(window.PointToClient(at));
+        return new PaneDropSpot(view, pane >= 0 && pane < host.PaneCount && CanTakeDrop(host.PaneModel(pane)) ? pane : -1);
+    }
+
+    /// <summary>#772: an agent or a terminal moves between windows; Issueflow and Statistics keep their place for now (#773).</summary>
+    internal static bool CanChangeWindow(TerminalViewModel? model) => model is { IsUtility: false };
+
+    // An empty pane takes the dropped pane; one that shows an agent or a terminal swaps with it.
+    private static bool CanTakeDrop(TerminalViewModel? model) => model is null || CanChangeWindow(model);
+
+    private IPaneWindow? PaneWindowOf(TerminalView view) =>
+        view == TerminalPage ? _terminalOpen ? this : null : _detached.FirstOrDefault(w => w.View == view);
+
+    /// <summary>
+    /// #772: pane <paramref name="from"/> of <paramref name="fromView"/> was dropped on <paramref name="spot"/>, a pane of another window: an
+    /// empty pane takes it, and one that shows something swaps with it, as two panes of one window do (#616). The models move as they
+    /// are, so no session restarts; a detached window left without panes closes, and so does the main window's 1-pane view.
+    /// </summary>
+    internal bool MovePaneAcross(TerminalView fromView, int from, PaneDropSpot spot)
+    {
+        if (spot is not { View: { } toView, Pane: var to } || PaneWindowOf(fromView) is not { } source || PaneWindowOf(toView) is not { } target
+            || source == target || from < 0 || from >= source.PaneCount || to < 0 || to >= target.PaneCount) return false;
+        if (source.PaneModel(from) is not { } moving || !CanChangeWindow(moving) || !CanTakeDrop(target.PaneModel(to))) return false;
+        var other = target.ExchangePane(to, moving);
+        source.ExchangePane(from, other);
+        RefreshTerminalTabPickers();
+        foreach (var window in _detached) window.RefreshPickers();
+        target.FocusPane(to);
+        return true;
+    }
+
+    TerminalView? IPaneWindow.PaneView => _terminalOpen ? TerminalPage : null;
+    int IPaneWindow.PaneCount => _terminalOpen ? _panes.Count : 0;
+    TerminalViewModel? IPaneWindow.PaneModel(int index) => _terminalOpen ? _panes.ElementAtOrDefault(index) : null;
+
+    TerminalViewModel? IPaneWindow.ExchangePane(int index, TerminalViewModel? model)
+    {
+        var old = _panes[index];
+        _panes[index] = model;
+        if (model?.Tab is { } tab) _hiddenPaneTabs.Remove(tab);
+        var active = TerminalTabs();
+        var inactive = InactiveTerminalTabs(active);
+        if (!_effectiveLayout.IsMulti)
+        {
+            // The 1-pane view closes when its pane leaves, as when it is detached.
+            if (model is null) CloseTerminalView();
+            else
+            {
+                TerminalPage.ShowLayout(TerminalLayout.Single, _vm.TerminalLayout, _panes, 0, active);
+                TerminalPage.ResendSize();
+            }
+            return old;
+        }
+        TerminalPage.UpdatePane(index, model, active, inactive);
+        TerminalPage.UpdateTabs(active, inactive);
+        TerminalPage.ResendPaneSize(index);
+        if (_modelFactory is null) PersistTerminalPaneTabs(clearedSlot: model is null ? index : null);
+        return old;
+    }
+
+    void IPaneWindow.FocusPane(int index)
+    {
+        if (!_terminalOpen) return;
+        Activate();
+        if (!_effectiveLayout.IsMulti) { Dispatcher.UIThread.Post(TerminalPage.FocusTerminal, DispatcherPriority.Loaded); return; }
+        _focusedPane = index;
+        TerminalPage.SetFocusedPane(index, focusKeyboard: true);
     }
 
     private TerminalViewModel TakePane(int index)
@@ -94,6 +189,8 @@ public partial class MainWindow
     internal void OnDetachedClosed(DetachedTerminalWindow window, IReadOnlyList<TerminalViewModel> left)
     {
         _detached.Remove(window);
+        _windowOrder.Remove(window);
+        UpdateCrossWindowDrag();
         if (_discardDetached) foreach (var model in left) model.Dispose();
         else ReturnPanes(left);
     }
@@ -169,4 +266,25 @@ public partial class MainWindow
         App.Restore(this);
         OpenUsageDetail(tab, method: NavigationMethod.Pointer, showResourceHistory: resources);
     }
+}
+
+/// <summary>
+/// #772: a BoosterAI window whose panes a drag from another window can drop on: the main window or a <see cref="DetachedTerminalWindow"/>.
+/// A model of any kind passes through it as it is, so the pane's session goes on.
+/// </summary>
+internal interface IPaneWindow
+{
+    /// <summary>The window's terminal view; null while it shows none.</summary>
+    TerminalView? PaneView { get; }
+    int PaneCount { get; }
+    TerminalViewModel? PaneModel(int index);
+
+    /// <summary>
+    /// Shows <paramref name="model"/> (null: nothing) in pane <paramref name="index"/> without starting or ending a session and returns what
+    /// the pane showed, for the caller to place. A window left without panes closes; the main window's 1-pane view closes.
+    /// </summary>
+    TerminalViewModel? ExchangePane(int index, TerminalViewModel? model);
+
+    /// <summary>Brings the window forward with the keyboard in pane <paramref name="index"/>.</summary>
+    void FocusPane(int index);
 }

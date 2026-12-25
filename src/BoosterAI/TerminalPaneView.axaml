@@ -11,7 +11,7 @@
       <Border Grid.Row="0" Classes="pane-header">
         <StackPanel Spacing="3">
           <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto,Auto,Auto,Auto" RowDefinitions="Auto,Auto">
-            <!-- #616: the pane's drag handle (multi-pane layouts only): drop it on another pane to swap the two. Alt+Left/Right moves it one pane too.
+            <!-- #616: the pane's drag handle (multi-pane layouts, and with one pane while another window is open, #772): drop it on another pane to swap the two. Alt+Left/Right moves it one pane too.
                  #649: it carries the tab's colour as its fill (GripFill, inside the focus ring with a 1 px gap), with dots light or dark for contrast;
                  the separate colour stripe (TitleColor) then hides and shows only without the handle (1 pane).
                  #662: it comes first, left of the status dot (handle, dot, tab name; also the Tab order); hidden (1 pane), its column collapses. -->
