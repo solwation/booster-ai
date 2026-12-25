@@ -9,7 +9,7 @@
     <ApplicationIcon>../../assets/boosterai.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <AssemblyName>BoosterAI</AssemblyName>
-    <Version>0.129.0</Version>
+    <Version>0.130.0</Version>
     <Product>BoosterAI</Product>
     <!-- WebView2 uses COM, which trimming otherwise disables in the Windows single-file build. -->
     <BuiltInComInteropSupport Condition="$(RuntimeIdentifier.StartsWith('win-'))">true</BuiltInComInteropSupport>
