@@ -702,7 +702,9 @@ internal static class Screenshot
                 }
                 // --fake-maximized [N] (#532): pane N (default the focused one) of the multi-pane layout is maximized.
                 if (termArgs.Contains("--fake-maximized")) termWindow.TerminalViewControl.ToggleMaximizedPane(int.TryParse(Value(termArgs, "--fake-maximized"), out var maxPane) ? maxPane : null);
-                // --fake-pane-drag S:T (#616, with --fake-terminal-layout): pane S being dragged over pane T (0-based), as mid-drag.
+                // --fake-pane-drag S:T (#616, with --fake-terminal-layout): pane S being dragged over pane T (0-based), as mid-drag; S:out (#771) outside the window.
+                if (Value(termArgs, "--fake-pane-drag")?.Split(':') is [var outFrom, "out"] && int.TryParse(outFrom, out var outSource))
+                    termWindow.TerminalViewControl.SetDragState(outSource, null, outside: true);
                 if (Value(termArgs, "--fake-pane-drag")?.Split(':') is [var dragFrom, var dragTo] && int.TryParse(dragFrom, out var dragSource) && int.TryParse(dragTo, out var dragTarget))
                     termWindow.TerminalViewControl.SetDragState(dragSource, dragTarget);
                 // --fake-turned-off [N] (#466, #476): pane N's tab (default the focused one) was just turned off with ⋮ Stäng av: the

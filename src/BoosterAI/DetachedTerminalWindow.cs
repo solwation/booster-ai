@@ -9,7 +9,7 @@ using Avalonia.Threading;
 namespace BoosterAI;
 
 /// <summary>
-/// Terminal panes in a window of their own (#761), for another monitor: opened with a pane's ⋮ <b>Öppna i eget fönster</b>. It shows the
+/// Terminal panes in a window of their own (#761), for another monitor: opened with a pane's ⋮ <b>Öppna i eget fönster</b> or by dragging it out (#771). It shows the
 /// same <see cref="TerminalView"/> as the main window with its own Layout (never saved) and its own pane list. A pane's model moves
 /// between the windows as it is, as two panes swap (#616), so the session, the screen and the scrollback go on. A tab is shown in at most
 /// one pane over all windows: <see cref="MainWindow"/> hands models over (MainWindow.DetachedPanes.cs). Closing the window gives its
@@ -98,6 +98,7 @@ internal sealed class DetachedTerminalWindow : ZoomableWindow
         View.StepRequested += step => StepPane(step, tabsOnly: true);
         View.PaneTabsRefreshRequested += RefreshPickers;
         View.PaneDetachRequested += index => DetachPane(index);
+        View.PaneDroppedOutside += (index, at) => DetachPane(index, at);
         View.LayoutChosen += SetLayout;
         View.FocusedPaneChanged += index => { _focusedPane = Math.Clamp(index, 0, Math.Max(0, _panes.Count - 1)); UpdateTitle(); };
         View.PickerRequested += tab => _ = _main.OpenAgentModelPickerAsync(tab, View.FocusedPaneView?.FindControl<Button>("AgentButton"));
@@ -140,17 +141,21 @@ internal sealed class DetachedTerminalWindow : ZoomableWindow
         FocusTerminal();
     }
 
-    /// <summary>Opens over <paramref name="from"/>, a little down and to the right, within its screen: from there the user drags it away.</summary>
-    internal void PlaceNear(Window from)
+    /// <summary>
+    /// Opens over <paramref name="from"/>, a little down and to the right, within its screen: from there the user drags it away. A pane
+    /// dropped at <paramref name="drop"/> (#771) opens there, on that screen, with its title bar under the pointer.
+    /// </summary>
+    internal void PlaceNear(Window from, PixelPoint? drop = null)
     {
-        var screen = from.Screens.ScreenFromWindow(from) ?? from.Screens.Primary;
+        var screen = (drop is { } on ? from.Screens.ScreenFromPoint(on) : null) ?? from.Screens.ScreenFromWindow(from) ?? from.Screens.Primary;
         var scaling = screen?.Scaling ?? 1;
         var area = screen?.WorkingArea;
         Width = Math.Max(MinWidth, Math.Min(1080, area is { } w ? w.Width / scaling * 0.8 : 1080));
         Height = Math.Max(MinHeight, Math.Min(720, area is { } h ? h.Height / scaling * 0.8 : 720));
         WindowStartupLocation = WindowStartupLocation.Manual;
         var offset = (int)(48 * scaling);
-        var at = new PixelPoint(from.Position.X + offset, from.Position.Y + offset);
+        var at = drop is { } dropped ? new PixelPoint(dropped.X - offset, dropped.Y - (int)(16 * scaling))
+            : new PixelPoint(from.Position.X + offset, from.Position.Y + offset);
         Position = area is { } work ? Within(work, at, Width * scaling, Height * scaling) : at;
     }
 
@@ -365,10 +370,11 @@ internal sealed class DetachedTerminalWindow : ZoomableWindow
     /// <summary>Hands over the pane that shows <paramref name="tab"/>, if one does.</summary>
     internal TerminalViewModel? Take(TabViewModel tab) => Take(_panes.FindIndex(m => m?.Tab == tab));
 
-    private void DetachPane(int index)
+    private void DetachPane(int index, PixelPoint? at = null)
     {
         if (!_layout.IsMulti || _panes.ElementAtOrDefault(index) is not { IsUtility: false }) return;
-        if (Take(index) is { } model) _main.OpenDetached(model, this);
+        // This window closes with its last pane.
+        if (Take(index) is { } model) _main.OpenDetached(model, IsVisible ? this : _main, at);
     }
 
     /// <summary>A WSL restart ended the shell of <paramref name="old"/>: the pane shows <paramref name="model"/> instead.</summary>

@@ -376,9 +376,6 @@ public partial class TerminalView : UserControl
             pane.IssuesRequested += tab => IssuesRequested?.Invoke(tab);
             pane.DetachRequested += p => PaneDetachRequested?.Invoke(p.PaneIndex);
             pane.DragRequested += OnPaneDragRequested;
-            pane.DragOver += OnPaneDragOver;
-            pane.DragLeave += (_, _) => HoverPane(null);
-            pane.Dropped += OnPaneDropped;
             pane.MoveRequested += (p, target) => PaneMoveRequested?.Invoke(p.PaneIndex, target);
             pane.MoveTargets = MoveTargetsFor;
             PaneGrid.Children.Add(pane);
@@ -386,9 +383,11 @@ public partial class TerminalView : UserControl
         }
     }
 
-    // #616: dragging a pane by its handle onto another swaps the two (the owner moves the models; the panes only follow).
-    private static readonly DataFormat<string> PaneDragFormat = DataFormat.CreateStringApplicationFormat("boosterai-pane-index");
+    // #616: dragging a pane by its handle onto another swaps the two (the owner moves the models; the panes only follow). The view follows
+    // the captured pointer itself instead of the system's drag and drop, which tells neither where a drop outside the window was nor
+    // that Esc ended it (#771).
     private TerminalPaneView? _dragSource;
+    private IPointer? _dragPointer;
 
     /// <summary>#616: pane <c>from</c> and pane <c>to</c> swap places (a drop on a pane, the Flytta till menu or Alt+Left/Right on the handle).</summary>
     internal event Action<int, int>? PaneMoveRequested;
@@ -396,14 +395,51 @@ public partial class TerminalView : UserControl
     /// <summary>The pane being dragged, null when none is.</summary>
     internal int? DraggedPaneIndex => _dragSource?.PaneIndex;
 
-    private async void OnPaneDragRequested(TerminalPaneView pane, PointerPressedEventArgs e)
+    /// <summary>#771: pane <c>index</c> was dropped outside the window, at a screen position: the owner opens it in its own window there.</summary>
+    internal event Action<int, PixelPoint>? PaneDroppedOutside;
+
+    private void OnPaneDragRequested(TerminalPaneView pane, PointerPressedEventArgs e)
     {
         if (!BeginPaneDrag(pane.PaneIndex)) return;
-        var data = new DataTransfer();
-        data.Add(DataTransferItem.Create(PaneDragFormat, pane.PaneIndex.ToString(System.Globalization.CultureInfo.InvariantCulture)));
-        // Esc, or a drop outside any pane, ends the drag with no effect: only a drop on another pane raises PaneMoveRequested.
-        try { await DragDrop.DoDragDropAsync(e, data, DragDropEffects.Move); }
-        finally { EndPaneDrag(); }
+        _dragPointer = e.Pointer;
+        var grip = pane.GripControl;
+        e.Pointer.Capture(grip);
+        grip.PointerMoved += OnDragMoved;
+        grip.PointerReleased += OnDragReleased;
+        grip.PointerCaptureLost += OnDragCaptureLost;
+    }
+
+    private void OnDragMoved(object? sender, PointerEventArgs e)
+    {
+        if (e.Pointer != _dragPointer) return;
+        if (OutsideWindow(e) is not null) HoverOutside();
+        else HoverPane(PaneUnder(e));
+    }
+
+    // Only a drop on another pane, or outside the window for a pane that can have its own, does anything.
+    private void OnDragReleased(object? sender, PointerReleasedEventArgs e)
+    {
+        if (e.Pointer != _dragPointer || e.InitialPressMouseButton is not MouseButton.Left) return;
+        e.Handled = true;
+        if (OutsideWindow(e) is { } at) DropOutside(at);
+        else if (PaneUnder(e) is { } index) DropOnPane(index);
+        EndPaneDrag();
+    }
+
+    private void OnDragCaptureLost(object? sender, PointerCaptureLostEventArgs e) => EndPaneDrag();
+
+    private int? PaneUnder(PointerEventArgs e) =>
+        _paneViews.FirstOrDefault(p => p.IsEffectivelyVisible && new Rect(p.Bounds.Size).Contains(e.GetPosition(p)))?.PaneIndex;
+
+    /// <summary>The pointer's screen position when it is outside the window, its title bar and borders included; null inside.</summary>
+    private PixelPoint? OutsideWindow(PointerEventArgs e)
+    {
+        if (TopLevel.GetTopLevel(this) is not { } root) return null;
+        var point = e.GetPosition(root);
+        if (new Rect(root.ClientSize).Contains(point)) return null;
+        var at = root.PointToScreen(point);
+        return root is Window { FrameSize: { } frame } window
+            && new PixelRect(window.Position, PixelSize.FromSize(frame, window.DesktopScaling)).Contains(at) ? null : at;
     }
 
     /// <summary>Starts dragging pane <paramref name="index"/> (dimmed); false in 1-pane mode or while a drag is already going.</summary>
@@ -418,6 +454,15 @@ public partial class TerminalView : UserControl
     /// <summary>The drag is over (dropped, cancelled with Esc or released outside): every pane looks as before.</summary>
     internal void EndPaneDrag()
     {
+        var pointer = _dragPointer;
+        _dragPointer = null;
+        if (pointer is not null && _dragSource?.GripControl is { } grip)
+        {
+            grip.PointerMoved -= OnDragMoved;
+            grip.PointerReleased -= OnDragReleased;
+            grip.PointerCaptureLost -= OnDragCaptureLost;
+            pointer.Capture(null);
+        }
         _dragSource = null;
         SetDragState(null, null);
     }
@@ -434,6 +479,23 @@ public partial class TerminalView : UserControl
         return true;
     }
 
+    /// <summary>#771: the dragged pane is outside the window: it says that a drop opens it in its own; false when it stays where it is.</summary>
+    internal bool HoverOutside()
+    {
+        if (_dragSource is not { } source) return false;
+        SetDragState(source.PaneIndex, null, outside: true);
+        return source.CanLeaveWindow;
+    }
+
+    internal bool DropOutside(PixelPoint at)
+    {
+        if (_dragSource is not { CanLeaveWindow: true } source) return false;
+        var from = source.PaneIndex;
+        EndPaneDrag();
+        PaneDroppedOutside?.Invoke(from, at);
+        return true;
+    }
+
     /// <summary>The dragged pane is dropped on pane <paramref name="index"/>: the two swap; dropping on itself does nothing.</summary>
     internal bool DropOnPane(int index)
     {
@@ -444,27 +506,15 @@ public partial class TerminalView : UserControl
         return true;
     }
 
-    private void OnPaneDragOver(TerminalPaneView pane, DragEventArgs e)
-    {
-        var ok = e.DataTransfer.Contains(PaneDragFormat) && HoverPane(pane.PaneIndex);
-        e.DragEffects = ok ? DragDropEffects.Move : DragDropEffects.None;
-        e.Handled = ok;
-    }
-
-    private void OnPaneDropped(TerminalPaneView pane, DragEventArgs e)
-    {
-        if (!e.DataTransfer.Contains(PaneDragFormat)) return;
-        e.Handled = DropOnPane(pane.PaneIndex);
-    }
-
-    /// <summary>The drag's look: <paramref name="source"/> dimmed, <paramref name="target"/> framed with what the drop does. Both null clears it.</summary>
-    internal void SetDragState(int? source, int? target)
+    /// <summary>The drag's look: <paramref name="source"/> dimmed, <paramref name="target"/> framed with what the drop does. Both null clears it. <paramref name="outside"/>: the drop opens the source in its own window.</summary>
+    internal void SetDragState(int? source, int? target, bool outside = false)
     {
         for (var i = 0; i < _paneViews.Count; i++)
         {
             _paneViews[i].IsDragSource = i == source;
             _paneViews[i].ShowDropTarget(i == target && source is { } from && from >= 0 && from < _paneViews.Count
-                ? Loc.Format("terminal.pane.dropHere", PaneLabel(from)) : null);
+                ? Loc.Format("terminal.pane.dropHere", PaneLabel(from))
+                : outside && i == source && _paneViews[i].CanLeaveWindow ? Loc.Get("terminal.pane.dropOutside") : null);
         }
     }
 
@@ -476,7 +526,7 @@ public partial class TerminalView : UserControl
 
     private void ClearPaneViews()
     {
-        _dragSource = null;
+        EndPaneDrag();
         _maximized = false;
         foreach (var pane in _paneViews) pane.Show(null, []);
         _paneViews.Clear();
@@ -745,6 +795,12 @@ public partial class TerminalView : UserControl
     {
         if (!_active || e.Handled) return;
         var mods = e.KeyModifiers & ~KeyModifiers.Meta;
+        if (e.Key == Key.Escape && _dragSource is not null)
+        {
+            e.Handled = true;
+            EndPaneDrag();
+            return;
+        }
         if (QuestionLayer.IsVisible)
         {
             if (mods == KeyModifiers.None && e.Key is Key.Escape or Key.F1)
