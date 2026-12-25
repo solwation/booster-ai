@@ -41,6 +41,99 @@ public sealed class ModelDiscoveryTests : IDisposable
     [InlineData("{}")]
     public void BrokenCodexCacheGivesNothing(string json) => Assert.Empty(ModelDiscovery.ParseCodex(json));
 
+    private const string Mark = "\nBOOSTER_CLAUDE_CATALOG\n";
+
+    private static string ClaudeCatalog(string models) =>
+        """{"version":2,"catalog":{"surface":"cc","config":{"id":"cc","models":[MODELS]}}}""".Replace("MODELS", models);
+
+    [Fact]
+    public void ClaudeCatalogGivesMainModelsFirstWithTheirNames()
+    {
+        var json = ClaudeCatalog("""
+            {"id":"claude-old-1","name":"Old 1","section":"overflow"},
+            {"id":"claude-new-9","name":" New 9 ","section":"main"},
+            {"id":"claude-plain-9","section":"main"},
+            {"id":"bad;id","name":"Bad","section":"main"},
+            {"id":"claude-hidden-1","name":"Hidden","section":"secret"},
+            {"id":"claude-nosection-1"},{"name":"No id","section":"main"},{"id":5,"section":"main"},"x",
+            {"id":"claude-new-9","name":"Again","section":"main"}
+            """);
+        var (ids, names) = ModelDiscovery.ParseClaude("banner from .bashrc" + Mark + json + Mark + "logout noise");
+        Assert.Equal(["claude-new-9", "claude-plain-9", "claude-old-1"], ids);
+        Assert.Equal(new Dictionary<string, string> { ["claude-new-9"] = "New 9", ["claude-old-1"] = "Old 1" }, names);
+        Assert.Equal(ids, ModelDiscovery.ParseClaude((Mark + json + Mark).Replace("\n", "\r\n")).Ids);
+    }
+
+    [Fact]
+    public void ClaudeCatalogsOfSeveralAccountsAreMergedAndABrokenOneIsSkipped()
+    {
+        var first = ClaudeCatalog("""{"id":"claude-a","section":"main"},{"id":"claude-b","section":"overflow"}""");
+        var second = ClaudeCatalog("""{"id":"claude-b","section":"main"},{"id":"claude-c","section":"overflow"}""");
+        Assert.Equal(["claude-a", "claude-b", "claude-c"], ModelDiscovery.ParseClaude(Mark + first + Mark + "{broken" + Mark + second + Mark).Ids);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("not json")]
+    [InlineData("[]")]
+    [InlineData("{}")]
+    [InlineData("{\"catalog\":[]}")]
+    [InlineData("{\"catalog\":{\"config\":{\"models\":5}}}")]
+    [InlineData("{\"catalog\":{\"config\":{\"models\":[]}}}")]
+    [InlineData("{\"models\":[{\"id\":\"claude-x\",\"section\":\"main\"}]}")]
+    public void EmptyBrokenOrUnknownClaudeCatalogGivesNothing(string json)
+    {
+        Assert.Empty(ModelDiscovery.ParseClaude(Mark + json + Mark).Ids);
+        Assert.Empty(ModelDiscovery.ParseClaude(json).Ids);
+        Assert.Empty(ModelDiscovery.ParseClaude(null).Ids);
+    }
+
+    [Fact]
+    public void ClaudeFallbackListHasTheCurrentModelsFirst()
+    {
+        Assert.Equal([Catalog.StandardModel, "claude-opus-5-6", "claude-sonnet-5-6", "claude-haiku-5-5", "claude-fable-5-2"], Catalog.ModelsFor("claude").Take(5));
+        Assert.Equal([Catalog.StandardEffort, "low", "medium", "high", "xhigh", "max"], Catalog.EffortsFor("claude"));
+        Catalog.SetDiscovered(new Dictionary<string, string[]> { ["claude"] = [] });
+        Assert.Equal("claude-opus-5-6", Catalog.ModelsFor("claude")[1]);
+        Assert.Null(Catalog.ModelName("claude-opus-5-6"));
+    }
+
+    [Fact]
+    public void PickerTitleIsTheCatalogsNameWithTheIdBelow()
+    {
+        Catalog.SetDiscovered(new Dictionary<string, string[]> { ["claude"] = ["claude-new-9"] }, new Dictionary<string, string> { ["claude-new-9"] = "New 9" });
+        Assert.Equal(("New 9", true), (new PickerModel("claude-new-9", false).Title, new PickerModel("claude-new-9", false).HasName));
+        Assert.Equal(("claude-opus-5-6", false), (new PickerModel("claude-opus-5-6", false).Title, new PickerModel("claude-opus-5-6", false).HasName));
+    }
+
+    [LinuxFact]
+    public void ClaudeScriptReadsTheNewestCatalogOfEveryAccount()
+    {
+        var home = Path.Combine(Path.GetTempPath(), "bs-claude-catalog-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            void Write(string dir, string file, string id, int minutesOld)
+            {
+                var path = Path.Combine(home, dir, "cache", "model-catalog", file);
+                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+                File.WriteAllText(path, ClaudeCatalog($$"""{"id":"{{id}}","section":"main"}"""));
+                File.SetLastWriteTimeUtc(path, DateTime.UtcNow.AddMinutes(-minutesOld));
+            }
+            Write(".claude", "one-cc.json", "claude-stale", 60);
+            Write(".claude", "two-cc.json", "claude-default", 5);
+            Write(".claude", "two-other.json", "claude-other-surface", 0);
+            Write(".claude-it's work", "x-cc.json", "claude-work", 5);
+            var psi = Prerequisites.Hidden("bash", ["-c", ModelDiscovery.ClaudeScript(["~/.claude-it's work", "~/.claude-missing", "bad;dir"])]);
+            psi.Environment["HOME"] = home;
+            psi.Environment.Remove("CLAUDE_CONFIG_DIR");
+            var (started, code, output) = Prerequisites.Run(psi, TimeSpan.FromSeconds(20));
+            Assert.True(started);
+            Assert.Equal(0, code);
+            Assert.Equal(["claude-default", "claude-work"], ModelDiscovery.ParseClaude(output).Ids);
+        }
+        finally { TestFolder.Delete(home); }
+    }
+
     [Fact]
     public void ModelsForMergesWithoutDuplicatesAndKeepsStandardFirst()
     {
@@ -66,10 +159,15 @@ public sealed class ModelDiscoveryTests : IDisposable
             var path = Path.Combine(dir, "models-cache.json");
             Assert.Null(ModelDiscovery.LoadCache(path));
             var at = new DateTime(2026, 11, 27, 10, 0, 0, DateTimeKind.Utc);
-            ModelDiscovery.SaveCache(path, at, new Dictionary<string, string[]> { ["agy"] = ["a-1", "b-2"] });
+            ModelDiscovery.SaveCache(path, at, new Dictionary<string, string[]> { ["agy"] = ["a-1", "b-2"] },
+                new Dictionary<string, string> { ["a-1"] = "A 1" });
             var c = ModelDiscovery.LoadCache(path)!.Value;
             Assert.Equal(at, c.Fetched);
             Assert.Equal(["a-1", "b-2"], c.Models["agy"]);
+            Assert.Equal("A 1", Assert.Single(c.Names).Value);
+            // A cache from before #776 has no names.
+            File.WriteAllText(path, """{"fetched":"2026-11-27T10:00:00.0000000Z","models":{"agy":["a-1"]}}""");
+            Assert.Empty(ModelDiscovery.LoadCache(path)!.Value.Names);
             File.WriteAllText(path, "{broken");
             Assert.Null(ModelDiscovery.LoadCache(path));
         }

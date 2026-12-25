@@ -129,6 +129,7 @@ public class AutoCompactTests
         Assert.Empty(AutoCompactModels.ParseCodex(new string(' ', 2_000_001)));
         Assert.Empty(AutoCompactModels.ParseCodex("[]"));
         Assert.Empty(AutoCompactModels.ParseCodex("{\"models\":[1,null]}"));
+        Assert.All(Catalog.ModelsFor("claude").Where(m => m != Catalog.StandardModel), m => Assert.Equal(1_000_000, AutoCompactModels.ClaudeContext(m)));
         Assert.Null(AutoCompactModels.ClaudeContext("gateway-alias"));
         Assert.Null(AutoCompactModels.ClaudeContext(Catalog.StandardModel));
     }

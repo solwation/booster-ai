@@ -100,8 +100,9 @@ public static class AutoCompactPolicy
 /// <summary>Only public context metadata is read; never credentials, conversation contents or full cache copies.</summary>
 public static class AutoCompactModels
 {
-    // Exact native-window model IDs documented at code.claude.com/docs/en/model-config (2026-11-05).
-    public static int? ClaudeContext(string model) => model is "claude-opus-5-5" or "claude-sonnet-5-5"
+    // Exact native-window model IDs documented at code.claude.com/docs/en/model-config (2026-11-05); the 5.6 models from
+    // max_input_tokens in Claude Code's own model catalog (2026-12-25).
+    public static int? ClaudeContext(string model) => model is "claude-opus-5-6" or "claude-sonnet-5-6" or "claude-opus-5-5" or "claude-sonnet-5-5"
         or "claude-haiku-5-5" or "claude-fable-5-1" or "claude-fable-5-2" ? 1_000_000 : null;
 
     public static IReadOnlyDictionary<string, int> ParseCodex(string json)

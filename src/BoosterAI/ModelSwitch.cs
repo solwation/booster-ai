@@ -59,7 +59,7 @@ public enum SwitchResult { Switched, Waiting, ConfirmUnknown, Gone }
 /// <item><term>Small</term><description>claude-haiku-*; codex *-luna; agy gemini-*-flash-*</description></item>
 /// </list>
 /// claude-fable-* (its own Fable window) and every other id have no tier: no switch is offered from or to them. The target model is
-/// the first id of the same tier in the target agent's catalog order (the CLI's own priority first), e.g. claude-opus-5-5,
+/// the first id of the same tier in the target agent's catalog order (the CLI's own priority first), e.g. claude-opus-5-6,
 /// gpt-6.2-sol, gemini-4-neon-high for Top. Only claude, codex and agy can be targets: BoosterAI reads quota for those alone.
 /// </para>
 /// <para>
