@@ -1,6 +1,113 @@
 {
   "releases": [
     {
+      "version": "0.130.0",
+      "date": "2026-12-25",
+      "previous": "0.129.0",
+      "summary": {
+        "sv": "Dra ut en ruta till ett eget fönster på en annan skärm, och se agenternas ärenden och notiser från Issueflow.",
+        "en": "Drag a pane out to its own window on another monitor, and see the agents' issues and notifications from Issueflow."
+      },
+      "features": [
+        {
+          "issue": 761,
+          "title": {
+            "sv": "Rutor i egna fönster för flera skärmar",
+            "en": "Panes in windows of their own for several monitors"
+          },
+          "howto": {
+            "sv": "Välj ⋮ > Öppna i eget fönster i en ruta. Agenten fortsätter utan omstart, och fönstret har en egen Layout-knapp för fler rutor. Stäng fönstret för att flytta tillbaka agenten.",
+            "en": "Choose ⋮ > Open in its own window in a pane. The agent goes on without a restart, and the window has its own Layout button for more panes. Close the window to move the agent back."
+          },
+          "docs": "DETAILS.md#terminal-view-in-boosterai",
+          "topic": "own-windows",
+          "image": {
+            "sv": "releases/0.130.0/window.png",
+            "en": "releases/0.130.0/window.png"
+          },
+          "topicTitle": {
+            "sv": "Rutor i egna fönster",
+            "en": "Panes in windows of their own"
+          }
+        },
+        {
+          "issue": 771,
+          "title": {
+            "sv": "Dra ut en ruta ur fönstret",
+            "en": "Drag a pane out of the window"
+          },
+          "howto": {
+            "sv": "Dra rutan i draghandtaget och släpp den utanför fönstret, även på en annan skärm. Den öppnas i ett eget fönster där du släpper den. Escape avbryter.",
+            "en": "Drag the pane by its handle and release it outside the window, also on another monitor. It opens in its own window where you release it. Escape cancels."
+          },
+          "docs": "DETAILS.md#terminal-view-in-boosterai",
+          "topic": "own-windows",
+          "image": {
+            "sv": "releases/0.130.0/drag-sv.png",
+            "en": "releases/0.130.0/drag-en.png"
+          }
+        },
+        {
+          "issue": 769,
+          "title": {
+            "sv": "Se agentens ärenden med ett klick",
+            "en": "See the agent's issues with one click"
+          },
+          "howto": {
+            "sv": "Klicka på antalet ärenden i en ruta på Windows. Du ser vad agenten arbetar med, andra pågående ärenden och backloggen, med de senaste kommentarerna. Kräver en sparad token för Issueflow.",
+            "en": "Click the issue count in a pane on Windows. You see what the agent works on, other issues in progress and the backlog, with the latest comments. Needs a saved token for Issueflow."
+          },
+          "docs": "DETAILS.md#issues-from-issueflow-in-boosterai",
+          "topic": "active-issues",
+          "image": {
+            "sv": "releases/0.130.0/issues-sv.png",
+            "en": "releases/0.130.0/issues-en.png"
+          }
+        },
+        {
+          "issue": 766,
+          "title": {
+            "sv": "Issueflows notiser i Windows",
+            "en": "Issueflow's notifications in Windows"
+          },
+          "howto": {
+            "sv": "Slå på klockan för ett projekt i Issueflow. Notiserna visas av BoosterAI, även när ingen ruta visar Issueflow. Stäng av dem i Inställningar → Allmänt → Issueflow.",
+            "en": "Turn on the bell for a project in Issueflow. BoosterAI shows its notifications, also when no pane shows Issueflow. Turn them off in Settings → General → Issueflow."
+          },
+          "docs": "DETAILS.md#issues-from-issueflow-in-boosterai",
+          "topic": "issueflow",
+          "image": {
+            "sv": "releases/0.130.0/notices-sv.png",
+            "en": "releases/0.130.0/notices-en.png"
+          }
+        },
+        {
+          "issue": 768,
+          "title": {
+            "sv": "AI-sammanfattningen känner till ärendena",
+            "en": "The AI summary knows the issues"
+          },
+          "howto": {
+            "sv": "Med AI-övervakning på och en sparad token för Issueflow skickas även flikarnas ärenden, kommentarer och Issueflows notiser till den valda assistenten, med hemligheter maskerade. Stäng av det i Inställningar → AI-assistans.",
+            "en": "With AI monitoring on and a saved token for Issueflow, the tabs' issues, their comments and Issueflow's notifications are also sent to the chosen assistant, with secrets masked. Turn it off in Settings → AI assistance."
+          },
+          "docs": "DETAILS.md#issues-from-issueflow-in-boosterai",
+          "topic": "ai-assistance",
+          "image": {
+            "sv": "releases/0.130.0/assistant-sv.png",
+            "en": "releases/0.130.0/assistant-en.png"
+          }
+        }
+      ],
+      "changes": [
+        "Show own windows and the issue list on the website for v0.130.0 (#761, #769, #771)",
+        "Open a pane in its own window by dragging it out of the window (#771)",
+        "Build the issue list's sample data without reflection (#769)",
+        "Bring Issueflow's notifications, issues and comments into BoosterAI (#765, #766, #767, #768, #769)",
+        "Open terminal panes in windows of their own (#761, #762, #763, #764)"
+      ]
+    },
+    {
       "version": "0.129.0",
       "date": "2026-12-24",
       "previous": "0.128.0",
