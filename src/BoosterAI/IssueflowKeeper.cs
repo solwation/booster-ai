@@ -6,7 +6,7 @@ internal interface IIssueflowPage<in THost>
     /// <summary>Shows the page in <paramref name="parent"/>, the native child window of <paramref name="host"/>.</summary>
     void Show(THost host, nint parent);
 
-    /// <summary>Hides the page in the hidden parking window; it keeps its document, scroll position and sign-in.</summary>
+    /// <summary>Hides the page in the hidden parking window; it keeps its document, scroll position and sign-in. A page not started yet loads there.</summary>
     void Park();
 
     /// <summary>Ends the page and its browser.</summary>
@@ -36,6 +36,14 @@ internal sealed class IssueflowKeeper<THost>(Func<IssueflowKeeper<THost>, IIssue
         _failed = failed;
         _page ??= create(this);
         _page.Show(host, parent);
+    }
+
+    /// <summary>#766: loads the page parked, before any host shows it, so its notifications come from the start. Nothing when a page is kept.</summary>
+    internal void Preload()
+    {
+        if (_page is not null) return;
+        _page = create(this);
+        _page.Park();
     }
 
     /// <summary>Parks the page when <paramref name="host"/> still shows it; a host that another one replaced changes nothing.</summary>

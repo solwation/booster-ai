@@ -31,6 +31,8 @@ public sealed partial class MainViewModel
     // One successful run only. Match a CLI across reordering, never by tab number or display name.
     private readonly Dictionary<(TabSession Session, string Id, long? Start), string> _previousMonitorStates = [];
     private DateTimeOffset? _monitorSummaryAt;
+    // The latest Issueflow notification the last successful summary was given (#768).
+    private DateTimeOffset _monitorNoticesUpTo;
     private DateTimeOffset? _monitorLastRun;
     private string? _monitorError;
     /// <summary>--fake-monitor only (#708): a fixed countdown and an enabled Uppdatera button, as when a tab works.</summary>
@@ -239,6 +241,8 @@ public sealed partial class MainViewModel
         else { ApplyMonitorInterval(); RaiseMonitor(); }
         Raise(nameof(MonitorInterval));
         Raise(nameof(AssistantMonitorLine));
+        Raise(nameof(AssistantMonitorIssues));
+        Raise(nameof(IssueflowNotices));
     }
 
     private void StopMonitor()
@@ -366,8 +370,15 @@ public sealed partial class MainViewModel
         var speechLanguage = ReadsAloud && SpeechVolume > 0 ? SpeechLanguage.Id : null;
         // Auto speaks the on-screen text with the voice of its own language, so it never asks for a translation (#704).
         var translate = speechLanguage is not (null or AppConfig.AutoSpeechLanguage) && speechLanguage != Loc.Language;
+        // #768: which issues the agents work on. Tabs past the described ones are left out as their screens are.
+        var withIssues = _cfg.AssistantMonitorIssues && Issues.HasToken;
+        var github = Issues;
+        var issueTabs = withIssues ? snapshot.Take(MonitorContext.MaxTabs)
+            .Select((s, i) => (Tab: i + 1, Repository: RepositoryLookup(s.Row), Reported: s.Row.ReportedIssues, s.Running)).Where(t => t.Running)
+            .Select(t => (t.Tab, t.Repository, t.Reported)).ToList() : [];
+        List<IssueflowNotice> notices = withIssues ? [.. _issueflowNotices.Where(n => n.At > _monitorNoticesUpTo)] : [];
         var instruction = MonitorContext.Instruction(Loc.Language == "sv" ? "Swedish" : "English",
-            translate ? (speechLanguage == "sv" ? "Swedish" : "English") : null);
+            translate ? (speechLanguage == "sv" ? "Swedish" : "English") : null) + (withIssues ? MonitorIssues.Instruction : "");
         var cancel = _monitorCancel = new CancellationTokenSource();
         var screen = MonitorScreen;
         var assistant = MonitorAssistant;
@@ -383,6 +394,7 @@ public sealed partial class MainViewModel
             {
                 // Built before the first await, on the UI thread: a removed saved account fails here, before any tab is read (#673).
                 var request = AssistantRequestFor(instruction, "-");
+                var repositories = withIssues ? await Task.Run(() => MonitorIssues.ReadAsync(github, issueTabs, cancel.Token), cancel.Token) : [];
                 var (input, names, reasons) = await Task.Run(() =>
                 {
                     var secrets = VoiceContext.KnownSecrets();
@@ -397,7 +409,8 @@ public sealed partial class MainViewModel
                     }).ToList(), secrets, previousSummary: previousSummary);
                     var questions = snapshot.Take(labels.Count).Select(s => s.Prompt is { } prompt
                         ? VoiceContext.CleanLabel(prompt.Text, secrets) : null).ToList();
-                    return (context, labels, questions);
+                    var issues = MonitorIssues.Compose(repositories, notices, secrets);
+                    return (issues.Length == 0 ? context : context + "\n\n" + issues, labels, questions);
                 }, cancel.Token);
                 var text = await assistant.AskAsync(request with { Input = input }, cancel.Token);
                 cancel.Token.ThrowIfCancellationRequested();
@@ -436,6 +449,7 @@ public sealed partial class MainViewModel
             {
                 if (answer.Summary.Length > 0)
                 {
+                    if (notices.Count > 0) _monitorNoticesUpTo = notices[^1].At;
                     _previousMonitorStates.Clear();
                     foreach (var s in snapshot.Take(MonitorContext.MaxTabs))
                         _previousMonitorStates[s.Key] = s.State;

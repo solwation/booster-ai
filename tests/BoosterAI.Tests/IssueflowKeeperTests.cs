@@ -51,6 +51,17 @@ public sealed class IssueflowKeeperTests
     }
 
     [Fact]
+    public void PreloadStartsOnePageParkedAndThePaneTakesItOver()
+    {
+        _keeper.Preload();
+        _keeper.Preload();
+        Attach("pane", 10);
+        _keeper.Preload();
+        Assert.Equal(["park", "show pane 10"], Assert.Single(_pages).Calls);
+        Assert.Equal("pane", _keeper.Host);
+    }
+
+    [Fact]
     public void AMoveThatAttachesTheNewPaneFirstKeepsItShown()
     {
         Attach("old", 10);

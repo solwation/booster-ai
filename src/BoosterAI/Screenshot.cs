@@ -8,7 +8,7 @@ using Avalonia.Threading;
 namespace BoosterAI;
 
 /// <summary>
-/// <c>--screenshot file.png [--window main|local-model|local-models|close|settings|install|import|restart|agent-starting|remove-project|close-tab|exit|alias|wsl-shutdown|wsl-restart|maintenance-restart|limit-reset|switch|handoff|resume|switch-unknown|auto-switch|memory-reclaim|agent-yolo|wsl|unsaved|setup|releases|voice|uninstall] [--theme light|dark] [--config file.json] [--fake-wsl-update offer|updating|failed|done] [--fake-system-update-window confirm|run] [--fake-update [manual:]0.3.0] [--fake-update-phase downloading|unknown-size|stalled|installing|restarting|failed|network|done|not-applied] [--fake-status [error:]text] [--fake-denied] [--fake-changed] [--fake-restartable N] [--fake-peek [N]] [--fake-peek-usage] [--fake-peek-pinned] [--fake-show-unknown] [--fake-setup [cli|wsl|alias]] [--fake-long-status] [--check-clipping] [--fake-agent-list [N]] [--fake-command-list [N]] [--fake-open-list N] [--fake-new-subtab] [--fake-row-menu [N]] [--fake-rename [N]] [--fake-memory-reclaim gradual|dropcache|disabled|other|old|unknown] [--fake-limits] [--read-limits] [--fake-limit-change [seconds]] [--fake-quota] [--fake-dots] [--fake-resources] [--fake-boost [active]] [--fake-channel status|question|answered|cancelled|stale-status|new-status|receipt] [--fake-monitor [long|compact]] [--fake-monitor-hover [muted|focus]] [--fake-system-voices none|en|sv,en] [--fake-voice-os windows|mac|linux] [--fake-speech-notice system|embedded] [--fake-speech-preview playing|missing] [--fake-voice-models] [--fake-speech-download] [--fake-save-notice] [--fake-credits [reset]] [--fake-balance] [--fake-approval] [--fake-focus] [--fake-restarting] [--fake-wsl-down] [--fake-usage-history] [--fake-usage-today] [--fake-usage-view [N]] [--fake-resource-history [linux|wsl|unknown]] [--fake-account-statistics [claude|codex|agy|empty|quota]] [--fake-period-today] [--fake-token-bars] [--fake-chart-hover F] [--fake-terminal-switch] [--fake-zoom] [--fake-paste-notice] [--fake-agent-menu] [--fake-context waiting|question|confirm] [--fake-terminal-layout id] [--fake-auto-layout id] [--fake-layout-menu] [--fake-more-menu [N]] [--fake-detached [id]] [--fake-pane-drag S:T] [--fake-turned-off [N]] [--fake-pane-usage [N|quota]] [--fake-shortcuts] [--fake-ctrl-links] [--fake-fullscreen] [--fake-titlebar] [--fake-thumbnail [N]] [--fake-thumbnail-state starting|empty|nomirror] [--anim-time ms]</c>:
+/// <c>--screenshot file.png [--window main|local-model|local-models|close|settings|install|import|restart|agent-starting|remove-project|close-tab|exit|alias|wsl-shutdown|wsl-restart|maintenance-restart|limit-reset|switch|handoff|resume|switch-unknown|auto-switch|memory-reclaim|agent-yolo|wsl|unsaved|setup|releases|voice|issues|uninstall] [--theme light|dark] [--config file.json] [--fake-wsl-update offer|updating|failed|done] [--fake-system-update-window confirm|run] [--fake-update [manual:]0.3.0] [--fake-update-phase downloading|unknown-size|stalled|installing|restarting|failed|network|done|not-applied] [--fake-status [error:]text] [--fake-denied] [--fake-changed] [--fake-restartable N] [--fake-peek [N]] [--fake-peek-usage] [--fake-peek-pinned] [--fake-show-unknown] [--fake-setup [cli|wsl|alias]] [--fake-long-status] [--check-clipping] [--fake-agent-list [N]] [--fake-command-list [N]] [--fake-open-list N] [--fake-new-subtab] [--fake-row-menu [N]] [--fake-rename [N]] [--fake-memory-reclaim gradual|dropcache|disabled|other|old|unknown] [--fake-limits] [--read-limits] [--fake-limit-change [seconds]] [--fake-quota] [--fake-dots] [--fake-resources] [--fake-boost [active]] [--fake-channel status|question|answered|cancelled|stale-status|new-status|receipt] [--fake-monitor [long|compact]] [--fake-monitor-hover [muted|focus]] [--fake-system-voices none|en|sv,en] [--fake-voice-os windows|mac|linux] [--fake-speech-notice system|embedded] [--fake-speech-preview playing|missing] [--fake-voice-models] [--fake-speech-download] [--fake-save-notice] [--fake-credits [reset]] [--fake-balance] [--fake-approval] [--fake-focus] [--fake-restarting] [--fake-wsl-down] [--fake-usage-history] [--fake-usage-today] [--fake-usage-view [N]] [--fake-resource-history [linux|wsl|unknown]] [--fake-account-statistics [claude|codex|agy|empty|quota]] [--fake-period-today] [--fake-token-bars] [--fake-chart-hover F] [--fake-terminal-switch] [--fake-zoom] [--fake-paste-notice] [--fake-agent-menu] [--fake-context waiting|question|confirm] [--fake-terminal-layout id] [--fake-auto-layout id] [--fake-layout-menu] [--fake-more-menu [N]] [--fake-detached [id]] [--fake-pane-drag S:T] [--fake-turned-off [N]] [--fake-pane-usage [N|quota]] [--fake-shortcuts] [--fake-ctrl-links] [--fake-fullscreen] [--fake-titlebar] [--fake-thumbnail [N]] [--fake-thumbnail-state starting|empty|nomirror] [--anim-time ms]</c>:
 /// renders a window with Avalonia's headless Skia platform. Nothing is shown on the desktop and no
 /// focus changes. The window frame (title bar) is not drawn; only the client area.
 /// </summary>
@@ -233,6 +233,51 @@ internal static class Screenshot
     /// with the screenshots read from the repository's docs/ folder; no network. FROM..TO (either side may be empty) as the
     /// update bar passes it, VERSION alone as the range from the release before it; default all releases. latest or latest:FROM..TO shows only the newest release of the range, as the version link does (#266).
     /// </summary>
+    /// <summary>A tab's issue list (#769) with invented issues and no network; <c>--section token</c> shows it without a saved token.</summary>
+    private static IssueListWindow SampleIssues(string? section)
+    {
+        var now = DateTimeOffset.UtcNow;
+        var github = new GitHubIssues(new HttpClient(new SampleIssuesApi(now)), () => section == "token" ? null : "sample");
+        var vm = new IssueListViewModel(github, "Atlas", () => "example/atlas", () => [214, 209], () => now);
+        // Off this thread, which no loop serves yet.
+        Task.Run(async () =>
+        {
+            await vm.LoadAsync();
+            if (vm.Groups.FirstOrDefault()?.Rows[0] is not { } first) return;
+            first.IsExpanded = true;
+            await first.CommentsTask;
+        }).GetAwaiter().GetResult();
+        return new IssueListWindow(vm);
+    }
+
+    private sealed class SampleIssuesApi(DateTimeOffset now) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            object Issue(int number, string title, int hours, int comments, params string[] labels) => new
+            {
+                number, title, state = "open", comments, updated_at = now.AddHours(-hours).ToString("o"),
+                labels = labels.Select(name => new { name }), assignees = Array.Empty<object>(),
+            };
+            var sv = Loc.Language == "sv";
+            object body = request.RequestUri!.AbsolutePath.EndsWith("/comments", StringComparison.Ordinal)
+                ? new[]
+                {
+                    new { user = new { login = "example-reviewer" }, created_at = now.AddHours(-5).ToString("o"), body = sv ? "Gäller även när sidan laddas om i en annan webbläsarflik." : "Also happens when the page is reloaded in another browser tab." },
+                    new { user = new { login = "example-dev" }, created_at = now.AddMinutes(-25).ToString("o"), body = sv ? "Felet är återskapat i ett test.\nRättningen körs mot hela testsviten nu." : "The fault is reproduced in a test.\nThe fix runs against the whole test suite now." },
+                }
+                : new[]
+                {
+                    Issue(214, sv ? "Inloggningen glömmer vald organisation efter omladdning" : "Sign-in forgets the chosen organization after a reload", 1, 2, "bug", "priority: high", "in-progress"),
+                    Issue(209, sv ? "Visa senaste synkning i sidhuvudet" : "Show the latest sync in the header", 3, 1, "enhancement", "in-progress"),
+                    Issue(201, sv ? "Snabbare sökning i stora projekt" : "Faster search in large projects", 20, 4, "performance", "integration-ready"),
+                    Issue(198, sv ? "Exportera rapporten som CSV" : "Export the report as CSV", 30, 0, "enhancement", "priority: medium"),
+                    Issue(187, sv ? "Tydligare felmeddelande när filen är för stor" : "Clearer message when the file is too large", 90, 3, "bug", "priority: low"),
+                };
+            return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK) { Content = new StringContent(System.Text.Json.JsonSerializer.Serialize(body)) });
+        }
+    }
+
     private static ReleaseNotesWindow SampleReleaseNotes(string? section)
     {
         var range = ReleaseRange.All;
@@ -311,6 +356,7 @@ internal static class Screenshot
             ["setup"] = (o, vm, app) => SampleWizard(app, o.Section),
             ["releases"] = (o, vm, app) => SampleReleaseNotes(o.Section),
             ["voice"] = (o, vm, app) => SampleVoice(vm, o.Section),
+            ["issues"] = (o, vm, app) => SampleIssues(o.Section),
             ["uninstall"] = (o, vm, app) => ConfirmSetupWindow.Uninstall(Installer.SamplePlan()),
         };
 

@@ -289,6 +289,15 @@ public partial class TerminalPaneView : UserControl
     /// <summary>The header's AI badge (#679): show AI monitoring's summary.</summary>
     internal event Action? MonitorRequested;
 
+    /// <summary>#769: the issue count was clicked: show the tab's issues.</summary>
+    internal event Action<TabViewModel>? IssuesRequested;
+
+    private void OnIssues(object? sender, RoutedEventArgs e)
+    {
+        e.Handled = true; // the count sits in the tab switcher, which stays closed
+        if (Model?.Tab is { } tab) IssuesRequested?.Invoke(tab);
+    }
+
     private void OnMonitorBadge(object? sender, RoutedEventArgs e) => MonitorRequested?.Invoke();
 
     internal Button MonitorBadgeButton => MonitorBadge;

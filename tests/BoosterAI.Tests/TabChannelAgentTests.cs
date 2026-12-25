@@ -356,6 +356,15 @@ public class TabChannelAgentTests
                 Assert.True(client.Read().GetProperty("result").GetProperty("isError").GetBoolean());
                 Assert.Equal(3, session.ReadChannel(track.Id).Status!.ActiveIssues);
             }
+            // #769: the numbers alone also give the count.
+            client.Request("tools/call", """{"name":"boosterai_status","arguments":{"state":"working","issues":[12,7]}}""");
+            Assert.Contains("working", ToolText(client.Read()));
+            Assert.Equal((2, "12,7"), (session.ReadChannel(track.Id).Status!.ActiveIssues, string.Join(",", session.ReadChannel(track.Id).Status!.Issues)));
+            foreach (var invalid in new[] { "3", "[0]", "[true]", "[\"7\"]" })
+            {
+                client.Request("tools/call", $$$"""{"name":"boosterai_status","arguments":{"state":"working","issues":{{{invalid}}}}}""");
+                Assert.True(client.Read().GetProperty("result").GetProperty("isError").GetBoolean());
+            }
             client.Request("tools/call", """{"name":"boosterai_status","arguments":{"state":"blocked","text":"Waiting for the API key"}}""");
             Assert.Contains("blocked", ToolText(client.Read()));
             var status = session.ReadChannel(track.Id).Status!;
@@ -564,6 +573,8 @@ public class TabChannelAgentTests
             Assert.Equal((AgentState.Done, "All tests pass"), (session.ReadChannel(track.Id).Status!.State, session.ReadChannel(track.Id).Status!.Text));
             Assert.Equal(0, RunCommand(session, track, root, "status", "--active-issues", "1", "working", "Building").Code);
             Assert.Equal(1, session.ReadChannel(track.Id).Status!.ActiveIssues);
+            Assert.Equal(0, RunCommand(session, track, root, "status", "--issue", "12", "--issue", "7", "working", "Building").Code);
+            Assert.Equal([12, 7], session.ReadChannel(track.Id).Status!.Issues);
             Assert.Equal(0, RunCommand(session, track, root, "status", "--active-issues", "2", "done").Code);
             Assert.Equal(0, session.ReadChannel(track.Id).Status!.ActiveIssues);
             r = RunCommand(session, track, root, "ask", "--format", "markdown", "--option", "yes\nnow", "--option", new string('a', 199) + "\n🌳", "--timeout", "1", "Deploy now?");

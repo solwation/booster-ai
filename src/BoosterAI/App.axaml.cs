@@ -80,10 +80,29 @@ public partial class App : Application
                     main.SetIssueflowEnabled(false);
                     // #759: the kept pane page belongs to the old account; the next pane starts a new one.
                     IssueflowBrowser.Pane.Close();
+                    vm.IssueflowAccountChanged();
+                    IssueListWindow.ReloadOpen();
                     if (credentials.IsValidated) main.SetIssueflowEnabled(true);
+                    PreloadIssueflow();
                 }
+                // #766: the dashboard loads hidden, so its notifications come without a pane; a page that failed is tried again later.
+                void PreloadIssueflow()
+                {
+                    if (vm.IssueflowNotices && credentials.IsValidated) IssueflowBrowser.Pane.Preload();
+                }
+                IssueflowBrowser.CatchesNotices = () => vm.IssueflowNotices;
+                IssueflowBrowser.Notified += vm.ReceiveIssueflowNotice;
+                vm.IssueflowNoticesChanged += PreloadIssueflow;
+                var preload = new Avalonia.Threading.DispatcherTimer { Interval = TimeSpan.FromMinutes(10) };
+                preload.Tick += (_, _) => PreloadIssueflow();
+                preload.Start();
                 credentials.Changed += RefreshIssueflow;
-                main.Closed += (_, _) => credentials.Changed -= RefreshIssueflow;
+                main.Closed += (_, _) =>
+                {
+                    credentials.Changed -= RefreshIssueflow;
+                    IssueflowBrowser.Notified -= vm.ReceiveIssueflowNotice;
+                    preload.Stop();
+                };
                 _ = credentials.InitializeAsync();
             }
             AttachVoicePreparationShutdown(main, vm);

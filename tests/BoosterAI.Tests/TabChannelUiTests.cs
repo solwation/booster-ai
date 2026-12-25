@@ -631,8 +631,17 @@ public sealed class TabChannelUiTests : IDisposable
             var picker = pane.FindControl<ComboBox>("TabSwitch")!;
             var badge = Assert.Single(picker.GetVisualDescendants().OfType<Border>(), b => b.Name == "IssueBadge");
             Assert.True(badge.IsEffectivelyVisible);
-            Assert.Equal(Loc.FormatCount("agent.status.issues", 2), ToolTip.GetTip(badge));
+            Assert.StartsWith(Loc.FormatCount("agent.status.issues", 2), (string)ToolTip.GetTip(badge)!);
             Assert.Contains(badge.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == "2");
+            // #769: a real click on the count asks for the issues and leaves the tab switcher closed.
+            var asked = new List<TabViewModel>();
+            pane.IssuesRequested += asked.Add;
+            window.MouseDown(badge.TranslatePoint(new(badge.Bounds.Width / 2, badge.Bounds.Height / 2), window)!.Value, Avalonia.Input.MouseButton.Left);
+            window.MouseUp(badge.TranslatePoint(new(badge.Bounds.Width / 2, badge.Bounds.Height / 2), window)!.Value, Avalonia.Input.MouseButton.Left);
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal([sub], asked);
+            Assert.False(picker.IsDropDownOpen);
+            foreach (var list in window.OwnedWindows.OfType<IssueListWindow>().ToList()) list.Close();
             var status = pane.FindControl<Grid>("StatusLine")!;
             Assert.Contains(status.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == "Working: Testing");
             now += TabViewModel.StatusSeenHideAfter;
@@ -661,7 +670,7 @@ public sealed class TabChannelUiTests : IDisposable
                 sub.SetChannel(sub.Channel with { Status = new AgentStatus(AgentState.Working, "Testing", now.ToUnixTimeMilliseconds(), count) });
                 Dispatcher.UIThread.RunJobs();
                 Assert.True(badge.IsEffectivelyVisible);
-                Assert.Equal(Loc.FormatCount("agent.status.issues", count), ToolTip.GetTip(badge));
+                Assert.StartsWith(Loc.FormatCount("agent.status.issues", count), (string)ToolTip.GetTip(badge)!);
                 Assert.Contains(badge.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == count.ToString());
             }
             now += TabChannelAgent.StatusReminderAfter;

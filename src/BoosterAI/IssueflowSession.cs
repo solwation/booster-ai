@@ -6,6 +6,9 @@ namespace BoosterAI;
 /// <summary>#756: a dashboard page to show in its own window: the dashboard address with a <c>#popup/</c> hash, its title and wanted size.</summary>
 internal sealed record IssueflowPopup(string Url, string Title, double Width, double Height);
 
+/// <summary>#766: a notification the dashboard showed, as plain text; <paramref name="Tag"/> names its event.</summary>
+internal sealed record IssueflowNotice(string Title, string Body, string Tag, DateTimeOffset At);
+
 /// <summary>
 /// One credential delivery per top-level Issueflow document, and the dashboard's two popup requests (#756). No generic host API.
 /// </summary>
@@ -68,6 +71,23 @@ internal sealed partial class IssueflowSession
     /// <summary>#756: <c>"issueflow:close:1"</c> from a dashboard document asks to close the popup window that shows it.</summary>
     internal static bool IsClose(string source, string current, string json) =>
         json == "\"issueflow:close:1\"" && IsDashboard(source) && IsDashboard(current);
+
+    /// <summary>#766: only the dashboard's own origin may show notifications; the page shown must be the dashboard.</summary>
+    internal static bool MayNotify(string origin, string current) =>
+        origin.TrimEnd('/') == "https://solwation.github.io" && IsDashboard(current);
+
+    /// <summary>A web notification from the dashboard as plain text, or null when it comes from elsewhere or has no title.</summary>
+    internal static IssueflowNotice? Notice(string origin, string current, string? title, string? body, string? tag, DateTimeOffset at)
+    {
+        if (!MayNotify(origin, current)) return null;
+        static string Clean(string? text, int limit)
+        {
+            var clean = new string((text ?? "").Replace("\r\n", "\n").Where(c => c == '\n' || !char.IsControl(c)).ToArray()).Trim();
+            return clean.Length <= limit ? clean : clean[..limit].TrimEnd() + "…";
+        }
+        var heading = Clean(title, 200).Replace('\n', ' ');
+        return heading.Length == 0 ? null : new(heading, Clean(body, 600), Clean(tag, 300), at);
+    }
 
     private static string? Text(JsonElement root, string name) =>
         root.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;

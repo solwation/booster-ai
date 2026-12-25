@@ -97,6 +97,7 @@ public class ConfigMergeTests
             LastAptCheck = new DateTime(2026, 12, 10, 9, 0, 0, DateTimeKind.Utc),
             AptRefreshed = new DateTime(2026, 12, 10, 8, 0, 0, DateTimeKind.Utc),
             AptLater = new DateTime(2026, 12, 10, 9, 15, 0, DateTimeKind.Utc),
+            IssueflowNotices = false, AssistantMonitorIssues = false,
             DismissedWslOptimization = true, ProjectSearchRoot = "/work/projects",
             AutoCompactSettings = [new AutoCompactSetting { Cli = "codex", Model = "example", Mode = "custom", CustomTokens = 64000 }],
             Accounts = [new AgentAccount { Id = "claude-work", Agent = "claude", Name = "Work", Directory = "~/.claude-work" }],
