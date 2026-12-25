@@ -20,6 +20,6 @@ public partial class LocalModelWindow : ZoomableWindow
         if (!Screenshot.Active) await _vm.CheckAsync(_lifetime.Token);
     }
     private void OnSources(object? sender, RoutedEventArgs e) =>
-        ExternalLink.Open("https://github.com/solwation/booster-ai/blob/main/docs/DETAILS.md#local-model-hardware-advice");
+        LinkFailedWindow.OpenLink(this, "https://github.com/solwation/booster-ai/blob/main/docs/DETAILS.md#local-model-hardware-advice");
     private void OnDone(object? sender, RoutedEventArgs e) => Close();
 }

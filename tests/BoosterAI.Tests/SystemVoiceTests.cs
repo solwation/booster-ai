@@ -10,6 +10,7 @@ namespace BoosterAI.Tests;
 /// #705: the system voices' status per language (with a fake inventory), the install path, and the notice when read-aloud found no
 /// voice, shown once per source and language in a session and never replaced by another language's voice.
 /// </summary>
+[Collection(ConfigFileCollection.Name)] // EmbeddedSpeechServices.Speech is process-wide; tests here replace it (#758).
 public sealed class SystemVoiceTests
 {
     private static IReadOnlySet<string> Set(params string[] languages) => languages.ToHashSet(StringComparer.Ordinal);
@@ -173,6 +174,8 @@ public sealed class SystemVoiceTests
         Assert.True(vm.Error.IsVisible);
         Assert.Equal(ErrorKind.Link, vm.Error.Kind);
         Assert.Contains("ms-settings:speech", vm.Error.Text);
+        // #757: a link that fails is a link, not a folder.
+        Assert.Equal(Loc.Format("status.linkOpenFailed", "ms-settings:speech"), vm.Error.Text);
     }
 
     [Fact]

@@ -282,10 +282,10 @@ public sealed partial class AccountStatisticsViewModel : Observable
 
 public sealed partial class MainViewModel
 {
-    internal static Func<string, string, string, IReadOnlyList<string>, IReadOnlyList<TokenTab>, DateTimeOffset, Task<TokenReport>> DefaultReadTokenStatistics { get; set; } =
-        (distro, agent, directory, others, tabs, now) => Task.Run(() => TokenStatistics.Read(distro, agent, directory, others, tabs, now));
+    internal static Func<string, string, string, IReadOnlyList<string>, IReadOnlyList<TokenTab>, DateTimeOffset, DateTimeOffset, Task<TokenReport>> DefaultReadTokenStatistics { get; set; } =
+        (distro, agent, directory, others, tabs, now, since) => Task.Run(() => TokenStatistics.Read(distro, agent, directory, others, tabs, now, since));
 
-    internal Func<string, string, string, IReadOnlyList<string>, IReadOnlyList<TokenTab>, DateTimeOffset, Task<TokenReport>> ReadTokenStatistics { get; set; } = DefaultReadTokenStatistics;
+    internal Func<string, string, string, IReadOnlyList<string>, IReadOnlyList<TokenTab>, DateTimeOffset, DateTimeOffset, Task<TokenReport>> ReadTokenStatistics { get; set; } = DefaultReadTokenStatistics;
 
     internal AccountStatisticsViewModel AccountStatistics(ModelGaugeBox card, bool sample = false)
     {
@@ -298,7 +298,9 @@ public sealed partial class MainViewModel
     }
 
     // Snapshot the account boundaries once. The pane needs model totals only, so it passes no tab directories.
-    internal Func<DateTimeOffset, Task<TokenReport>> AccountTokenReader(ModelGaugeBox card, IReadOnlyList<TokenTab> tabs)
+    // `since` gives the oldest time the caller needs from `now`; the default is the whole kept history.
+    internal Func<DateTimeOffset, Task<TokenReport>> AccountTokenReader(ModelGaugeBox card, IReadOnlyList<TokenTab> tabs,
+        Func<DateTimeOffset, DateTimeOffset>? since = null)
     {
         var accounts = AccountsEditor(card.Agent)?.Rows;
         var others = new List<string>();
@@ -312,6 +314,6 @@ public sealed partial class MainViewModel
             }
         }
         var distro = _cfg.WslDistro;
-        return now => ReadTokenStatistics(distro, card.Agent, card.Key, others, tabs, now);
+        return now => ReadTokenStatistics(distro, card.Agent, card.Key, others, tabs, now, since?.Invoke(now) ?? now - TokenStatistics.Keep);
     }
 }

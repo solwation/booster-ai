@@ -36,13 +36,13 @@ internal static class TokenStatistics
     });
 
     internal static TokenReport Read(string distro, string agent, string directory,
-        IReadOnlyList<string> otherDirectories, IReadOnlyList<TokenTab> tabs, DateTimeOffset now)
+        IReadOnlyList<string> otherDirectories, IReadOnlyList<TokenTab> tabs, DateTimeOffset now, DateTimeOffset? since = null)
     {
         if (!Supports(agent)) return TokenReport.Without(TokenReportState.Unsupported);
         if (directory.Length > 0 && !Accounts.IsValidDirectory(directory)) return TokenReport.Without(TokenReportState.Unavailable);
         var paths = tabs.Select(t => t.Directory).ToArray();
         if (paths.Sum(path => (long)path.Length) > 12_000) paths = []; // Unmatched is safer than dropping possibly ambiguous candidates.
-        var request = SerializeRequest(agent, directory, otherDirectories, paths, now);
+        var request = SerializeRequest(agent, directory, otherDirectories, paths, now, since);
         if (request.Length > 48_000) return TokenReport.Without(TokenReportState.Unavailable);
         var script = $"timeout -k 1 11 python3 - {Launcher.Quote(Convert.ToBase64String(request))} <<'PY'\n{Reader.Value}\nPY";
         if (OperatingSystem.IsWindows() && script.Length > 24_000) return TokenReport.Without(TokenReportState.Unavailable);
@@ -55,7 +55,7 @@ internal static class TokenStatistics
 
     // Published builds disable reflection-based JSON serialization when trimming.
     internal static byte[] SerializeRequest(string agent, string directory, IReadOnlyList<string> otherDirectories,
-        IReadOnlyList<string> paths, DateTimeOffset now)
+        IReadOnlyList<string> paths, DateTimeOffset now, DateTimeOffset? since = null)
     {
         using var buffer = new MemoryStream();
         using (var writer = new Utf8JsonWriter(buffer))
@@ -70,7 +70,7 @@ internal static class TokenStatistics
             writer.WriteStartArray("tabPaths");
             foreach (var path in paths) writer.WriteStringValue(path);
             writer.WriteEndArray();
-            writer.WriteNumber("since", (now - Keep).ToUnixTimeMilliseconds());
+            writer.WriteNumber("since", (since ?? now - Keep).ToUnixTimeMilliseconds());
             writer.WriteNumber("until", now.ToUnixTimeMilliseconds());
             writer.WriteEndObject();
         }

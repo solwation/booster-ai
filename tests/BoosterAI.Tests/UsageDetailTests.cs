@@ -33,6 +33,19 @@ public sealed class UsageDetailTests : IDisposable
         TestFolder.Delete(_root);
     }
 
+    [Theory]
+    [InlineData("sv", 1, "W: 1 procentenhet använd i dag")]
+    [InlineData("sv", 2, "W: 2 procentenheter använda i dag")]
+    [InlineData("en", 1, "W: 1 percentage point used today")]
+    [InlineData("en", 2, "W: 2 percentage points used today")]
+    public void TheSpokenNameOfTodaysBarAgreesInNumber(string language, double points, string spoken)
+    {
+        Loc.Use(language);
+        var now = DateTimeOffset.UnixEpoch;
+        var row = Assert.Single(UsageTodayRow.Build([new(UsageKind.Week, points, now, FromMidnight: true)], _ => "W", null, now, TimeZoneInfo.Utc));
+        Assert.Equal(spoken, row.Name);
+    }
+
     /// <summary>Atlas (claude) and Boreal (codex) run, then <paramref name="extra"/> idle claude rows to make the list scroll.</summary>
     private static MainViewModel Build(int extra = 0)
     {
@@ -40,7 +53,7 @@ public sealed class UsageDetailTests : IDisposable
             new() { Name = "Boreal", Directory = "/srv/boreal", Llm = "codex", Enabled = true } };
         for (var i = 0; i < extra; i++) tabs.Add(new() { Name = "Row" + i, Directory = "/srv/row" + i, Llm = "claude", Enabled = true });
         var vm = new MainViewModel(new AppConfig { Tabs = tabs });
-        vm.ReadTokenStatistics = (_, _, _, _, _, _) => Task.FromResult(TokenReport.Without(TokenReportState.Available));
+        vm.ReadTokenStatistics = (_, _, _, _, _, _, _) => Task.FromResult(TokenReport.Without(TokenReportState.Available));
         vm.ShowSampleLimitsForAll();
         vm.Tabs[0].SetState(TabState.Running, null);
         vm.Tabs[1].SetState(TabState.Running, null);
@@ -291,7 +304,7 @@ public sealed class UsageDetailTests : IDisposable
             tab.Model = "claude-sonnet-5-5";
             var now = vm.LimitsClock();
             var requested = new List<string>();
-            vm.ReadTokenStatistics = (_, agent, account, _, _, _) =>
+            vm.ReadTokenStatistics = (_, agent, account, _, _, _, _) =>
             {
                 requested.Add(agent + "|" + account);
                 return Task.FromResult(new TokenReport(TokenReportState.Available,
@@ -340,7 +353,7 @@ public sealed class UsageDetailTests : IDisposable
             });
             var now = vm.LimitsClock();
             var requests = new List<string>();
-            vm.ReadTokenStatistics = (_, _, account, _, _, _) =>
+            vm.ReadTokenStatistics = (_, _, account, _, _, _, _) =>
             {
                 requests.Add(account);
                 return Task.FromResult(new TokenReport(TokenReportState.Available,

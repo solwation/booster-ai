@@ -38,5 +38,5 @@ public partial class LocalModelsWindow : ZoomableWindow
             _ => "https://docs.openhands.dev/openhands/usage/llms/local-llms",
         });
     }
-    private static void Open(string url) => ExternalLink.Open(url);
+    private void Open(string url) => LinkFailedWindow.OpenLink(this, url);
 }

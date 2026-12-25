@@ -15,6 +15,7 @@ public partial class ConfirmInstallWindow : ZoomableWindow
     {
         DataContext = tab;
         InitializeComponent();
+        Opened += (_, _) => CancelInstall.Focus(); // a stray Enter must not install (#749)
     }
 
     private void OnConfirm(object? sender, RoutedEventArgs e) => Close(true);
@@ -22,7 +23,6 @@ public partial class ConfirmInstallWindow : ZoomableWindow
 
     private void OnReadMore(object? sender, RoutedEventArgs e)
     {
-        // No browser: the URL is in the README.
-        ExternalLink.Open(OrchestraUrl);
+        LinkFailedWindow.OpenLink(this, OrchestraUrl);
     }
 }

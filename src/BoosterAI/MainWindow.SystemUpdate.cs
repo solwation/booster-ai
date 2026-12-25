@@ -118,7 +118,7 @@ public partial class MainWindow
     private async void OnSystemUpdateHelp(object? sender, RoutedEventArgs e)
     {
         try { if (Avalonia.Controls.TopLevel.GetTopLevel(this)?.Launcher is { } launcher) await launcher.LaunchUriAsync(new Uri(WslUpdateLogic.HelpUrl)); }
-        catch (Exception ex) { _vm.ShowError(ErrorKind.Link, Loc.Format("status.openFailed", ex.Message), () => OnSystemUpdateHelp(sender, e)); }
+        catch (Exception ex) { _vm.ShowError(ErrorKind.Link, Loc.Format("status.linkOpenFailed", ex.Message), () => OnSystemUpdateHelp(sender, e)); }
     }
 }
 

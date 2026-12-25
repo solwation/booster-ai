@@ -143,7 +143,7 @@ public sealed partial class MainViewModel
     internal void OpenSystemSpeechSettings()
     {
         if (!OpenLink(SystemVoices.WindowsSpeechSettings))
-            ShowError(ErrorKind.Link, Loc.Format("status.openFailed", SystemVoices.WindowsSpeechSettings), OpenSystemSpeechSettings);
+            ShowError(ErrorKind.Link, Loc.Format("status.linkOpenFailed", SystemVoices.WindowsSpeechSettings), OpenSystemSpeechSettings);
     }
 
     /// <summary>

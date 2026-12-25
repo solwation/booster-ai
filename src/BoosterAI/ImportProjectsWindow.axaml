@@ -14,6 +14,8 @@
     <StackPanel Grid.Row="0" Spacing="2" Margin="0,0,0,16">
       <TextBlock Classes="title" Text="{local:T import.heading}" />
       <TextBlock Classes="muted" Text="{Binding Hint}" TextWrapping="Wrap" />
+      <!-- Outside the list, so it shows both with and without results (#751). -->
+      <SelectableTextBlock x:Name="PickerFailed" Classes="error" TextWrapping="Wrap" IsVisible="False" />
     </StackPanel>
 
     <Panel Grid.Row="1">

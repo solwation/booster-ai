@@ -115,7 +115,9 @@ public sealed partial class MainViewModel
             {
                 var others = AccountsEditor(agent)?.Rows.Select(r => r.Key).Where(k => k != key).ToList() ?? [];
                 var folders = due.Select(t => new TokenTab(t.Name.Trim(), PathMapping.ToWslPath(t.LaunchedAs!.Directory))).ToArray();
-                try { report = await ReadTokenStatistics(_cfg.WslDistro, agent, key, others, folders, LimitsClock()); }
+                // Only what was written after the oldest report sent to these tabs counts.
+                var since = marks.Min(m => m!.Sent!.Value);
+                try { report = await ReadTokenStatistics(_cfg.WslDistro, agent, key, others, folders, LimitsClock(), since); }
                 catch (Exception e) when (e is not OutOfMemoryException) { report = TokenReport.Without(TokenReportState.Unavailable); }
             }
             if (_disposed || !_cfg.AgentUsageReport) return;

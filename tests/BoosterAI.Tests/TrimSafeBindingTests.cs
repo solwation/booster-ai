@@ -65,7 +65,7 @@ public sealed class TrimSafeBindingTests : IDisposable
         {
             Loc.Use(language);
             using var vm = new MainViewModel(new AppConfig { ShowModelGauges = true });
-            vm.ReadTokenStatistics = (_, _, _, _, _, _) => Task.FromResult(TokenReport.Without(TokenReportState.Available));
+            vm.ReadTokenStatistics = (_, _, _, _, _, _, _) => Task.FromResult(TokenReport.Without(TokenReportState.Available));
             vm.ShowSampleLimitsForAll();
             vm.RefreshModelGauges();
             var window = new MainWindow(vm) { Width = 1200, Height = 820 };
@@ -100,7 +100,7 @@ public sealed class TrimSafeBindingTests : IDisposable
         {
             Loc.Use(language);
             using var vm = new MainViewModel(new AppConfig { Tabs = [new() { Name = "Atlas", Directory = "/srv/atlas", Llm = "claude", Enabled = true }] });
-            vm.ReadTokenStatistics = (_, _, _, _, _, _) => Task.FromResult(TokenReport.Without(TokenReportState.Available));
+            vm.ReadTokenStatistics = (_, _, _, _, _, _, _) => Task.FromResult(TokenReport.Without(TokenReportState.Available));
             vm.ShowSampleLimitsForAll();
             vm.Tabs[0].SetState(TabState.Running, null);
             var window = new MainWindow(vm) { Width = 1200, Height = 900 };

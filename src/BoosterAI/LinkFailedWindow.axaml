@@ -1,0 +1,16 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="using:BoosterAI"
+        x:Class="BoosterAI.LinkFailedWindow"
+        Title="{local:T linkFailed.title}"
+        Icon="avares://BoosterAI/Assets/boosterai.ico"
+        Width="520" SizeToContent="Height" CanResize="False"
+        WindowStartupLocation="CenterOwner">
+  <StackPanel Margin="28,24,28,22" Spacing="14">
+    <TextBlock Text="{local:T linkFailed.text}" TextWrapping="Wrap" LineHeight="21" />
+    <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="{StaticResource RadiusMedium}" Padding="10,7">
+      <SelectableTextBlock x:Name="UrlText" Classes="path" TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}" />
+    </Border>
+    <Button Content="{local:T linkFailed.close}" Click="OnClose" IsDefault="True" IsCancel="True" HorizontalAlignment="Right" Padding="18,8" />
+  </StackPanel>
+</Window>

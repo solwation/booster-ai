@@ -16,7 +16,7 @@ public sealed class ChartSpanTests : IDisposable
     private static MainViewModel Main(AppConfig? cfg = null)
     {
         var vm = new MainViewModel(cfg ?? new AppConfig { Tabs = [new() { Id = "a", Name = "Atlas" }, new() { Id = "b", Name = "Boreal" }] });
-        vm.ReadTokenStatistics = (_, _, _, _, _, _) => Task.FromResult(TokenReport.Without(TokenReportState.Unsupported));
+        vm.ReadTokenStatistics = (_, _, _, _, _, _, _) => Task.FromResult(TokenReport.Without(TokenReportState.Unsupported));
         return vm;
     }
 

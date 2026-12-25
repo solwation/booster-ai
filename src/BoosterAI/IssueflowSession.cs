@@ -1,15 +1,22 @@
 using System.Text.Json;
+using System.Text.RegularExpressions;
 
 namespace BoosterAI;
 
-/// <summary>One credential delivery per top-level Issueflow document. No generic host API.</summary>
-internal sealed class IssueflowSession
+/// <summary>#756: a dashboard page to show in its own window: the dashboard address with a <c>#popup/</c> hash, its title and wanted size.</summary>
+internal sealed record IssueflowPopup(string Url, string Title, double Width, double Height);
+
+/// <summary>
+/// One credential delivery per top-level Issueflow document, and the dashboard's two popup requests (#756). No generic host API.
+/// </summary>
+internal sealed partial class IssueflowSession
 {
     internal const string Dashboard = "https://solwation.github.io/github-dashboard/";
+    // #756: `popups: 1` tells the dashboard this host opens issueflow:popup:1 windows; older hosts lack it and keep in-page popups.
     internal const string IdentifyHost = """
         if (window === window.top && location.origin === 'https://solwation.github.io' &&
             location.pathname === '/github-dashboard/' && !location.search) {
-          Object.defineProperty(window, 'BoosterAI', { value: Object.freeze({ version: 1 }) });
+          Object.defineProperty(window, 'BoosterAI', { value: Object.freeze({ version: 1, popups: 1 }) });
         }
         """;
 
@@ -27,4 +34,45 @@ internal sealed class IssueflowSession
         _ready = false;
         return $$"""{"type":"boosterai:session:1","token":"{{JsonEncodedText.Encode(token)}}"}""";
     }
+
+    /// <summary>The size the dashboard's popup gets when it asks for none, and the limits of what it may ask for (CSS pixels).</summary>
+    internal const double PopupWidth = 720, PopupHeight = 820, PopupMinWidth = 320, PopupMinHeight = 240, PopupMaxWidth = 2400, PopupMaxHeight = 1600;
+    internal const int PopupTitleLength = 200;
+
+    [GeneratedRegex("^#popup(?:/[A-Za-z0-9._~-]{1,100}){1,8}$")]
+    private static partial Regex PopupRoute();
+
+    /// <summary>
+    /// #756: <c>{"type":"issueflow:popup:1","route":"#popup/…","title":…,"width":…,"height":…}</c> from a dashboard document asks
+    /// for that route of the dashboard in its own window. Anything else, or from another document, is null. The title is plain
+    /// text (no control characters, at most <see cref="PopupTitleLength"/>); a missing or invalid size takes the default, and a
+    /// size out of range is clamped.
+    /// </summary>
+    internal static IssueflowPopup? Popup(string source, string current, string json)
+    {
+        if (!IsDashboard(source) || !IsDashboard(current) || json.Length > 4096) return null;
+        try
+        {
+            using var message = JsonDocument.Parse(json);
+            var root = message.RootElement;
+            if (root.ValueKind != JsonValueKind.Object || Text(root, "type") != "issueflow:popup:1"
+                || Text(root, "route") is not { } route || !PopupRoute().IsMatch(route)) return null;
+            var title = new string((Text(root, "title") ?? "").Where(c => !char.IsControl(c)).ToArray()).Trim();
+            if (title.Length > PopupTitleLength) title = title[..PopupTitleLength].TrimEnd();
+            return new(Dashboard + route, title.Length > 0 ? title : "Issueflow",
+                Size(root, "width", PopupWidth, PopupMinWidth, PopupMaxWidth), Size(root, "height", PopupHeight, PopupMinHeight, PopupMaxHeight));
+        }
+        catch (JsonException) { return null; }
+    }
+
+    /// <summary>#756: <c>"issueflow:close:1"</c> from a dashboard document asks to close the popup window that shows it.</summary>
+    internal static bool IsClose(string source, string current, string json) =>
+        json == "\"issueflow:close:1\"" && IsDashboard(source) && IsDashboard(current);
+
+    private static string? Text(JsonElement root, string name) =>
+        root.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
+
+    private static double Size(JsonElement root, string name, double fallback, double min, double max) =>
+        root.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.Number && value.TryGetDouble(out var size)
+            && double.IsFinite(size) && size > 0 ? Math.Clamp(size, min, max) : fallback;
 }

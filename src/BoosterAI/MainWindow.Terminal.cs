@@ -109,6 +109,7 @@ public partial class MainWindow
         TerminalPage.SwitchRequested += tab => SwitchPaneTab(0, tab);
         TerminalPage.PaneSwitchRequested += (index, tab) => SwitchPaneTab(index, tab);
         TerminalPage.StatisticsRequested += index => ShowPaneStatistics(index);
+        _vm.PaneStatisticsShown = TerminalPage.ShowsStatistics;
         TerminalPage.IssueflowRequested += index => ShowPaneIssueflow(index);
         TerminalPage.ShellRequested += (index, shell, restart) => ShowPaneShell(index, shell, restart);
         TerminalPage.PaneClearRequested += index => ClearPaneTab(index);

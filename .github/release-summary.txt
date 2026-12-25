@@ -1,22 +1,11 @@
-version: 0.127.0
-previous: v0.126.1
-sv: Öppna Issueflow bredvid agenten i Windows och se antalet aktiva ärenden direkt efter fliknamnet.
-en: Open Issueflow beside your agent on Windows and see active issue counts next to tab names.
-feature: 743
-title.sv: Öppna Issueflow bredvid din agent
-title.en: Open Issueflow beside your agent
-howto.sv: Välj Inställningar → Allmänt → Issueflow i Windows. Validera och spara din personliga GitHub-token. Öppna en layout med flera rutor och välj ”Issueflow.” under Statistik för att logga in automatiskt.
-howto.en: On Windows, validate and save a personal GitHub token in Settings → General → Issueflow. Open a multi-pane layout and choose “Issueflow.” below Statistics to sign in automatically.
-image.sv: releases/0.127.0/menu-sv.png
-image.en: releases/0.127.0/menu-en.png
+version: 0.129.0
+previous: v0.128.0
+sv: Issueflow-rutan laddas inte längre om när du flyttar den eller går till huvudmenyn och tillbaka; kommentarerna öppnas i eget fönster.
+en: The Issueflow pane no longer reloads when you move it or go to the main page and back; comments open in their own window.
+feature: 759
+title.sv: Issueflow laddas inte om
+title.en: Issueflow no longer reloads
+howto.sv: Flytta Issueflow-rutan, byt layout eller gå till huvudmenyn och tillbaka: sidan visas direkt med samma vy och scrollposition. Klicka på kommentarsräknaren för att läsa kommentarerna i ett eget fönster.
+howto.en: Move the Issueflow pane, change the layout or go to the main page and back: the page shows at once with the same view and scroll position. Click the comment count to read the comments in their own window.
 docs: DETAILS.md#issueflow-pane
 topic: issueflow
-feature: 745
-title.sv: Se aktiva ärenden vid fliknamnet
-title.en: See active issues next to the tab name
-howto.sv: Öppna terminalvyn. När agenten rapporterar ett antal visas det direkt efter fliknamnet. Läs agentens status på raden under.
-howto.en: Open the terminal view. When an agent reports an issue count, it appears beside the tab name. Read the agent’s status on the line below.
-image.sv: releases/0.127.0/badge-sv.png
-image.en: releases/0.127.0/badge-en.png
-docs: DETAILS.md#tab-status-channel
-topic: active-issues

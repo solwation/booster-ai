@@ -34,17 +34,30 @@ public partial class ImportProjectsWindow : ZoomableWindow
 
     private void OnCancel(object? sender, RoutedEventArgs e) => Close(null);
 
-    private async void OnPickRoot(object? sender, RoutedEventArgs e)
+    private async void OnPickRoot(object? sender, RoutedEventArgs e) => await PickRootAsync(PickFolderAsync);
+
+    private async Task<string?> PickFolderAsync()
     {
-        try
+        var picked = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
         {
-            var picked = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
-            {
-                Title = Loc.Get("import.root.tip"),
-                SuggestedStartLocation = await StorageProvider.TryGetFolderFromPathAsync(_vm.Root),
-            });
-            if (picked.Count > 0 && picked[0].TryGetLocalPath() is { } path) await _vm.ScanAsync(path);
+            Title = Loc.Get("import.root.tip"),
+            SuggestedStartLocation = await StorageProvider.TryGetFolderFromPathAsync(_vm.Root),
+        });
+        return picked.Count > 0 ? picked[0].TryGetLocalPath() : null;
+    }
+
+    /// <summary>Scans the folder <paramref name="pick"/> returns; a picker that fails says so and keeps the current list.</summary>
+    internal async Task PickRootAsync(Func<Task<string?>> pick)
+    {
+        PickerFailed.IsVisible = false;
+        string? path;
+        try { path = await pick(); }
+        catch (Exception ex)
+        {
+            PickerFailed.Text = Loc.Format("status.pickerFailed", ex.Message);
+            PickerFailed.IsVisible = true;
+            return;
         }
-        catch (Exception) { /* No dialog available: keep the current list. */ }
+        if (path is not null) await _vm.ScanAsync(path);
     }
 }

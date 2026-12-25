@@ -25,11 +25,12 @@ public sealed class TokenStatisticsTests : IDisposable
         TestFolder.Delete(_root);
     }
 
-    private void Write(string relative, params string[] lines)
+    private string Write(string relative, params string[] lines)
     {
         var file = Path.Combine(_root, relative);
         Directory.CreateDirectory(Path.GetDirectoryName(file)!);
         File.WriteAllLines(file, lines);
+        return file;
     }
 
     private string Dir(string name) => Path.Combine(_root, name);
@@ -74,6 +75,43 @@ public sealed class TokenStatisticsTests : IDisposable
         Assert.Equal(paths, request.GetProperty("tabPaths").EnumerateArray().Select(p => p.GetString()));
         Assert.Equal((Now - TokenStatistics.Keep).ToUnixTimeMilliseconds(), request.GetProperty("since").GetInt64());
         Assert.Equal(Now.ToUnixTimeMilliseconds(), request.GetProperty("until").GetInt64());
+        using var recent = JsonDocument.Parse(TokenStatistics.SerializeRequest("codex", "", [], [], Now, Now.AddHours(-2)));
+        Assert.Equal(Now.AddHours(-2).ToUnixTimeMilliseconds(), recent.RootElement.GetProperty("since").GetInt64());
+    }
+
+    /// <summary>#753: a log last written before `since` is not opened, so old history cannot make a recent report partial.</summary>
+    [LinuxFact]
+    public void LogsOlderThanSinceAreNotOpenedAndDoNotMakeTheReportPartial()
+    {
+        // 17 sparse 12 MiB logs: more than the reader's 192 MiB budget, last written before the requested time.
+        for (var i = 0; i < 17; i++)
+        {
+            var path = Write($"claude/projects/atlas/old-{i:D2}.jsonl");
+            using (var stream = new FileStream(path, FileMode.Open)) stream.SetLength(12 * 1024 * 1024);
+            File.SetLastWriteTimeUtc(path, Now.AddHours(-3).UtcDateTime);
+        }
+        var recent = Write("claude/projects/atlas/recent.jsonl", Message("msg_a", Dir("atlas"), -30, 5));
+        File.SetLastWriteTimeUtc(recent, Now.AddMinutes(-30).UtcDateTime);
+        var report = TokenStatistics.Read("", "claude", Dir("claude"), [], [], Now, Now.AddHours(-2));
+        Assert.Equal(TokenReportState.Available, report.State);
+        Assert.Equal(505, Assert.Single(report.Readings).Total);
+        Assert.Equal(TokenReportState.Partial, TokenStatistics.Read("", "claude", Dir("claude"), [], [], Now).State);
+    }
+
+    [LinuxFact]
+    public void ARecentSinceKeepsTheCodexBaselineAndLeavesOutAResponseThatBeganEarlier()
+    {
+        var cwd = Dir("boreal");
+        Write("codex/sessions/rollout-legacy.jsonl", Meta("legacy", cwd), Context("gpt-older", cwd, -110),
+            Legacy(-100, 100, 25, 100, 25), Legacy(-30, 200, 50, 100, 25));
+        var codex = TokenStatistics.Read("", "codex", Dir("codex"), [], [], Now, Now.AddHours(-1));
+        Assert.Equal(TokenReportState.Available, codex.State);
+        Assert.Equal(125, Assert.Single(codex.Readings).Total);
+
+        Write("claude/projects/atlas/thread.jsonl", Message("msg_a", Dir("atlas"), -90, 5), Message("msg_a", Dir("atlas"), -30, 10),
+            Message("msg_b", Dir("atlas"), -20, 30));
+        var claude = TokenStatistics.Read("", "claude", Dir("claude"), [], [], Now, Now.AddHours(-1));
+        Assert.Equal(530, Assert.Single(claude.Readings).Total);
     }
 
     [LinuxFact]
@@ -262,7 +300,7 @@ public sealed class TokenStatisticsTests : IDisposable
             vm.ShowSampleLimitsForAll();
             vm.RefreshModelGauges();
             var requests = 0;
-            vm.ReadTokenStatistics = (distro, agent, directory, others, tabs, now) =>
+            vm.ReadTokenStatistics = (distro, agent, directory, others, tabs, now, _) =>
             {
                 requests++;
                 Assert.Equal("codex", agent);
@@ -469,7 +507,7 @@ public sealed class TokenStatisticsTests : IDisposable
             vm.ShowSampleLimitsForAll();
             vm.RefreshModelGauges();
             var requests = new List<(string Agent, string Directory, int Tabs)>();
-            vm.ReadTokenStatistics = (_, agent, directory, _, tabs, _) =>
+            vm.ReadTokenStatistics = (_, agent, directory, _, tabs, _, _) =>
             {
                 requests.Add((agent, directory, tabs.Count));
                 return Task.FromResult(TokenReport.Without(TokenReportState.Available));

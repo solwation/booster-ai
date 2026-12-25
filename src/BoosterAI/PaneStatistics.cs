@@ -4,6 +4,9 @@ public sealed partial class MainViewModel
 {
     private PaneStatistics? _statistics;
 
+    /// <summary>Whether a statistics overview is on screen (#754); the main window sets it. Unset, it counts as shown.</summary>
+    internal Func<PaneStatistics, bool>? PaneStatisticsShown { get; set; }
+
     internal PaneStatistics OpenPaneStatistics(bool sample)
     {
         var statistics = sample ? new PaneStatistics(this, true) : _statistics ??= new PaneStatistics(this, false);
@@ -109,6 +112,15 @@ public sealed class PaneStatistics : Observable
     public bool Loading => _reading;
     public bool ShowLoading => Loading && !HasModels && !HasEmpty && !HasMissing;
 
+    /// <summary>False while nobody can see this overview (#754): the window hidden or minimised, or no pane showing it.</summary>
+    private bool Shown => _owner.PaneStatisticsShown?.Invoke(this) != false;
+
+    /// <summary>A pane or the window changed what is visible: catch up at once with whatever went stale while unseen.</summary>
+    internal void Refresh()
+    {
+        if (_users > 0) Update(_owner.PollClock());
+    }
+
     internal void Acquire()
     {
         if (++_users != 1) return;
@@ -132,6 +144,7 @@ public sealed class PaneStatistics : Observable
 
     internal void Update(DateTime now)
     {
+        if (!Shown) return;
         var tabs = _owner.Tabs;
         static bool Waiting(TabViewModel t) => t.AwaitingApproval || t.HasTerminalQuestions;
         var working = tabs.Count(t => t.IsRunning && !Waiting(t) && t.Activity is Activity.Busy or Activity.Working);
@@ -195,7 +208,7 @@ public sealed class PaneStatistics : Observable
             var distro = _distro;
             foreach (var account in Accounts.Where(a => TokenStatistics.Supports(a.Agent)))
             {
-                if (_users == 0) return;
+                if (_users == 0 || !Shown) return; // unseen: the next shown update reads again
                 if (_sample)
                 {
                     var at = _owner.LimitsClock();
@@ -207,7 +220,7 @@ public sealed class PaneStatistics : Observable
                 }
                 var through = _owner.LimitsClock();
                 TokenReport report;
-                try { report = await _owner.AccountTokenReader(account, [])(through); }
+                try { report = await _owner.AccountTokenReader(account, [], TodayUsage.Midnight)(through); }
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException)
                 {
                     report = TokenReport.Without(TokenReportState.Unavailable);

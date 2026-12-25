@@ -1,6 +1,126 @@
 {
   "releases": [
     {
+      "version": "0.129.0",
+      "date": "2026-12-24",
+      "previous": "0.128.0",
+      "summary": {
+        "sv": "Issueflow-rutan laddas inte längre om när du flyttar den eller går till huvudmenyn och tillbaka; kommentarerna öppnas i eget fönster.",
+        "en": "The Issueflow pane no longer reloads when you move it or go to the main page and back; comments open in their own window."
+      },
+      "features": [
+        {
+          "issue": 759,
+          "title": {
+            "sv": "Issueflow laddas inte om",
+            "en": "Issueflow no longer reloads"
+          },
+          "howto": {
+            "sv": "Flytta Issueflow-rutan, byt layout eller gå till huvudmenyn och tillbaka: sidan visas direkt med samma vy och scrollposition. Klicka på kommentarsräknaren för att läsa kommentarerna i ett eget fönster.",
+            "en": "Move the Issueflow pane, change the layout or go to the main page and back: the page shows at once with the same view and scroll position. Click the comment count to read the comments in their own window."
+          },
+          "docs": "DETAILS.md#issueflow-pane",
+          "topic": "issueflow"
+        }
+      ],
+      "changes": [
+        "Document that Issueflow comments open in their own window too (#760)",
+        "Park the Issueflow page in a hidden window, not a message-only one (#759)",
+        "Keep the Issueflow pane's page alive while no pane shows it (#759)",
+        "Stop the embedded speech tests from racing over the shared service (#758)"
+      ]
+    },
+    {
+      "version": "0.128.0",
+      "date": "2026-12-24",
+      "previous": "0.127.1",
+      "summary": {
+        "sv": "Issueflow öppnar ärenden i egna fönster och maximeras med Ctrl+Shift+Enter; Enter startar inte längre flikar av misstag.",
+        "en": "Issueflow opens issues in their own windows and maximizes with Ctrl+Shift+Enter; Enter no longer starts tabs by mistake."
+      },
+      "features": [
+        {
+          "issue": 756,
+          "title": {
+            "sv": "Issueflow-ärenden i egna fönster",
+            "en": "Issueflow issues in their own windows"
+          },
+          "howto": {
+            "sv": "Klicka på ett ärende i Issueflow-rutan: detaljerna öppnas i ett eget fönster som du kan flytta och ändra storlek på. Klicka på samma ärende igen för att ta fram fönstret, Escape stänger det.",
+            "en": "Click an issue in the Issueflow pane: its details open in a window of their own that you can move and resize. Click the same issue again to bring it forward; Escape closes it."
+          },
+          "docs": "DETAILS.md#issueflow-pane",
+          "topic": "issueflow"
+        },
+        {
+          "issue": 755,
+          "title": {
+            "sv": "Ctrl+Shift+Enter maximerar Issueflow",
+            "en": "Ctrl+Shift+Enter maximizes Issueflow"
+          },
+          "howto": {
+            "sv": "Med fokus i Issueflow-sidan maximerar Ctrl+Shift+Enter rutan, och ett nytt tryck visar alla rutor igen, precis som i terminalrutorna.",
+            "en": "With the focus in the Issueflow page, Ctrl+Shift+Enter maximizes its pane and pressing it again shows all panes, just as in terminal panes."
+          },
+          "docs": "DETAILS.md#terminal-view-in-boosterai",
+          "topic": "issueflow"
+        },
+        {
+          "issue": 748,
+          "title": {
+            "sv": "Enter startar inget av misstag",
+            "en": "Enter no longer starts anything by mistake"
+          },
+          "howto": {
+            "sv": "Enter i en underfliks namnruta sparar bara namnet, Enter i en textruta i Inställningar stänger inte fönstret och i Installera orkester är Avbryt förvald.",
+            "en": "Enter in a subtab's name box only saves the name, Enter in a Settings text box no longer closes the window, and Cancel is the default in Install orchestra."
+          },
+          "docs": "DETAILS.md#show-the-tab-in-the-terminal"
+        }
+      ],
+      "changes": [
+        "Announce popup windows to Issueflow with popups: 1 (#756)",
+        "Open Issueflow issue details in their own window (#756)",
+        "Say the link, not the folder, could not be opened for web and settings links (#757)",
+        "Update the statistics pane only while it can be seen (#754)",
+        "Read only the token logs each caller needs (#753)",
+        "Use the singular for one percentage point in today's screen reader name (#752)",
+        "Say so when the folder picker fails in Find projects (#751)",
+        "Show the address when a link cannot be opened (#750)",
+        "Maximize the Issueflow pane with Ctrl+Shift+Enter while the page has the keyboard (#755)",
+        "Give Cancel focus and default in the install orchestra question (#749)",
+        "Confirm a subtab's name on Enter without starting the ticked tabs (#748)",
+        "Keep Settings open on Enter in a text box and check an entered Issueflow token (#747)"
+      ]
+    },
+    {
+      "version": "0.127.1",
+      "date": "2026-12-23",
+      "previous": "0.127.0",
+      "summary": {
+        "sv": "Issueflow-rutan ligger kvar på sin plats med samma zoom, vy och maximering när du går till huvudmenyn och tillbaka.",
+        "en": "The Issueflow pane keeps its place, zoom, view and maximized state when you go to the main page and back."
+      },
+      "features": [
+        {
+          "issue": 746,
+          "title": {
+            "sv": "Issueflow minns sin ruta och sitt läge",
+            "en": "Issueflow remembers its pane and view"
+          },
+          "howto": {
+            "sv": "Välj Issueflow i en ruta, zooma med Ctrl+hjul och maximera rutan om du vill. Gå till huvudmenyn och öppna terminalvyn igen: Issueflow och Statistik ligger kvar på samma plats, även efter omstart.",
+            "en": "Choose Issueflow in a pane, zoom with Ctrl+wheel and maximize the pane if you like. Go to the main page and open the terminal view again: Issueflow and Statistics stay in place, even after a restart."
+          },
+          "docs": "DETAILS.md#issueflow-pane",
+          "topic": "issueflow"
+        }
+      ],
+      "changes": [
+        "Remember the Issueflow pane's slot, zoom, page and maximized state across the main page (#746)"
+      ]
+    },
+    {
       "version": "0.127.0",
       "date": "2026-12-22",
       "previous": "0.126.1",
