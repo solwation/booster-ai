@@ -8,7 +8,7 @@ using Avalonia.Threading;
 namespace BoosterAI;
 
 /// <summary>
-/// #756: a dashboard popup (chiefly an issue's details) in its own movable, resizable window over the main window, instead of
+/// #756: a dashboard popup (chiefly an issue's details) in its own movable, resizable window over the pane that asked for it (#778), instead of
 /// drawn inside the Issueflow pane. It hosts an <see cref="IssueflowView"/> on the popup's route, so the page gets the same
 /// profile, navigation limits, sign-in and zoom as the pane. One window per route: asking again brings it forward. Escape (the
 /// page's own, or here while the page has no focus) and the window's close button close it; so does a change of the token.
@@ -45,8 +45,12 @@ internal sealed class IssueflowPopupWindow : ZoomableWindow
         };
     }
 
-    /// <summary>Shows <paramref name="popup"/> over the main window, or brings forward the window that already shows its route.</summary>
-    internal static void Show(IssueflowPopup popup)
+    /// <summary>
+    /// Shows <paramref name="popup"/> centred over <paramref name="anchor"/>, the Issueflow page that asked for it (#778): a pane in the
+    /// main window or a detached one, or another popup; the window it is in owns the popup. Without a visible anchor it opens over the
+    /// main window. A window that already shows the route is brought forward instead.
+    /// </summary>
+    internal static void Show(IssueflowPopup popup, Visual? anchor = null)
     {
         if (Windows.TryGetValue(popup.Url, out var open))
         {
@@ -54,13 +58,36 @@ internal sealed class IssueflowPopupWindow : ZoomableWindow
             open.Activate();
             return;
         }
-        var owner = (Application.Current?.ApplicationLifetime as IClassicDesktopStyleApplicationLifetime)?.MainWindow;
-        var screen = owner?.Screens.ScreenFromWindow(owner);
+        var main = (Application.Current?.ApplicationLifetime as IClassicDesktopStyleApplicationLifetime)?.MainWindow;
+        var from = anchor is { IsEffectivelyVisible: true } && TopLevel.GetTopLevel(anchor) is Window { IsVisible: true } shown
+            && shown.WindowState != WindowState.Minimized ? shown : null;
+        var owner = from ?? main;
+        var pane = from is not null && anchor is { Bounds: { Width: > 0, Height: > 0 } bounds }
+            ? new PixelRect(anchor.PointToScreen(default), anchor.PointToScreen(new Point(bounds.Width, bounds.Height)))
+            : (PixelRect?)null;
+        var screen = pane is { } over ? owner?.Screens.ScreenFromPoint(over.Center) : owner?.Screens.ScreenFromWindow(owner);
         var window = new IssueflowPopupWindow(popup, FitSize(popup.Width, popup.Height, IssueflowViewState.Current.Zoom,
             screen?.WorkingArea.ToRect(screen.Scaling).Size));
+        if (pane is { } target && screen is not null)
+        {
+            window.WindowStartupLocation = WindowStartupLocation.Manual;
+            window.Position = CenterOver(target, PixelSize.FromSize(new Size(window.Width, window.Height), screen.Scaling),
+                screen.WorkingArea);
+        }
         Windows[popup.Url] = window;
         if (owner is { IsVisible: true }) window.Show(owner);
         else window.Show();
+    }
+
+    /// <summary>
+    /// #778: the corner that centres a window of <paramref name="size"/> over <paramref name="pane"/>, moved as little as needed to
+    /// keep it within the screen's working <paramref name="area"/> (its top-left corner wins when the window is larger).
+    /// </summary>
+    internal static PixelPoint CenterOver(PixelRect pane, PixelSize size, PixelRect area)
+    {
+        var x = pane.X + (pane.Width - size.Width) / 2;
+        var y = pane.Y + (pane.Height - size.Height) / 2;
+        return new PixelPoint(Math.Max(area.X, Math.Min(x, area.Right - size.Width)), Math.Max(area.Y, Math.Min(y, area.Bottom - size.Height)));
     }
 
     /// <summary>

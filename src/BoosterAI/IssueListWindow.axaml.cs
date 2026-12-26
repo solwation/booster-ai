@@ -18,6 +18,7 @@ public partial class IssueListWindow : ZoomableWindow
     internal IssueListWindow(IssueListViewModel vm)
     {
         ViewModel = vm;
+        ShowPopup = popup => IssueflowPopupWindow.Show(popup, this);
         DataContext = vm;
         InitializeComponent();
         Closed += (_, _) => _closing.Cancel();
@@ -33,8 +34,8 @@ public partial class IssueListWindow : ZoomableWindow
     /// <summary>The reading under way, or the last one; tests await it.</summary>
     internal Task Loading { get; private set; } = Task.CompletedTask;
 
-    /// <summary>Opens a page: the dashboard address and title. Tests replace it.</summary>
-    internal Action<IssueflowPopup> ShowPopup { get; set; } = IssueflowPopupWindow.Show;
+    /// <summary>Opens a page over this list (#778): the dashboard address and title. Tests replace it.</summary>
+    internal Action<IssueflowPopup> ShowPopup { get; set; }
     internal Func<string, bool>? OpenLink { get; set; }
     internal Func<bool> CanShowIssueflow { get; set; } = () => IssueflowView.CanShow;
 

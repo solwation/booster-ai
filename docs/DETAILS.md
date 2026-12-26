@@ -1030,8 +1030,11 @@ the app. BoosterAI accepts a single request per top-level dashboard document. Th
 of URLs, configuration exports and scripts.
 
 Issue details open in their own window (#756). Clicking an issue card or list row in the pane
-opens its details in a separate BoosterAI window over the main window instead of a popup drawn
-inside the pane, so you can move it, resize it and keep several open. Clicking the same issue
+opens its details in a separate BoosterAI window centred over that pane instead of a popup drawn
+inside the pane, so you can move it, resize it and keep several open. In a pane of a detached
+window the details open over that window and belong to it (#778); a window opened from another
+one opens over it, and the issue list's **Open** and **Comments** open over the list. The window
+stays on the pane's screen. Clicking the same issue
 again brings its window forward. Parent and sub-issue links in the window open further windows.
 Clicking an issue's comment count opens its comments, with the image viewer, in their own window
 the same way (`#popup/comments/…`, Issueflow #532); the board marks the new comments read as before.

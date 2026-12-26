@@ -310,7 +310,8 @@ internal sealed class IssueflowPage(IssueflowKeeper<IssueflowBrowser> keeper, st
                     // created or closed inside WebView2's own callback.
                     if (IssueflowSession.Popup(e.Source, web.Source, json) is { } popup)
                     {
-                        if (_host is not null) Dispatcher.UIThread.Post(() => IssueflowPopupWindow.Show(popup));
+                        // #778: over the pane (or popup) that shows this page, in whichever window it is.
+                        if (_host is { } host) Dispatcher.UIThread.Post(() => IssueflowPopupWindow.Show(popup, host));
                     }
                     else if (popupUrl is not null && close is not null && IssueflowSession.IsClose(e.Source, web.Source, json))
                     {

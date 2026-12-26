@@ -128,4 +128,23 @@ public class IssueflowSessionTests
         Assert.Equal(new Avalonia.Size(900, 720), IssueflowPopupWindow.FitSize(720, 820, 1.25, new Avalonia.Size(1920, 800)));
         Assert.Equal(new Avalonia.Size(720, 820), IssueflowPopupWindow.FitSize(720, 820, double.NaN, new Avalonia.Size(0, 0)));
     }
+
+    [Fact]
+    public void ThePopupWindowOpensCentredOverThePaneWithinTheScreen()
+    {
+        var area = new Avalonia.PixelRect(0, 0, 1920, 1040);
+        // A pane in the right half (or in a detached window there): centred over it.
+        Assert.Equal(new Avalonia.PixelPoint(1080, 210),
+            IssueflowPopupWindow.CenterOver(new Avalonia.PixelRect(960, 0, 960, 1040), new Avalonia.PixelSize(720, 620), area));
+        // A small pane near the right edge: the popup stays on the screen.
+        Assert.Equal(new Avalonia.PixelPoint(1200, 0),
+            IssueflowPopupWindow.CenterOver(new Avalonia.PixelRect(1700, -50, 200, 100), new Avalonia.PixelSize(720, 620), area));
+        // A second screen to the left: its own working area.
+        Assert.Equal(new Avalonia.PixelPoint(-1500, 100),
+            IssueflowPopupWindow.CenterOver(new Avalonia.PixelRect(-1600, 0, 900, 900), new Avalonia.PixelSize(700, 700),
+                new Avalonia.PixelRect(-1920, 0, 1920, 1080)));
+        // Larger than the screen: the top-left corner stays visible.
+        Assert.Equal(new Avalonia.PixelPoint(0, 0),
+            IssueflowPopupWindow.CenterOver(new Avalonia.PixelRect(0, 0, 400, 400), new Avalonia.PixelSize(2500, 1200), area));
+    }
 }
