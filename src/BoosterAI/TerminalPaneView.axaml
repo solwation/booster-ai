@@ -17,12 +17,24 @@
                  #662: it comes first, left of the status dot (handle, dot, tab name; also the Tab order); hidden (1 pane), its column collapses. -->
             <Border x:Name="PaneGrip" Grid.Column="0" Classes="grip pane-grip" IsVisible="False" Margin="0,0,6,0" PointerPressed="OnGripPressed" KeyDown="OnGripKeyDown"
                     Classes.colored="{Binding Tab, Converter={x:Static ObjectConverters.IsNotNull}, FallbackValue=False}"
+                    Classes.issueflow="{Binding IsIssueflow, FallbackValue=False}"
                     Classes.light-dots="{Binding Tab.GroupColorBrush, Converter={x:Static local:Converters.LightGripDots}, FallbackValue=False}"
                     ToolTip.Tip="{local:T terminal.pane.grip.tip}" AutomationProperties.Name="{local:T terminal.pane.grip}"
                     AutomationProperties.HelpText="{local:T terminal.pane.grip.tip}">
-              <Border x:Name="GripFill" Classes="grip-fill" Background="{Binding Tab.GroupColorBrush, FallbackValue=Transparent}">
-                <Path Data="{StaticResource GripIcon}" />
-              </Border>
+              <Panel>
+                <Border x:Name="GripFill" Classes="grip-fill" Background="{Binding Tab.GroupColorBrush, FallbackValue=Transparent}"
+                        IsVisible="{Binding !IsIssueflow, FallbackValue=True}">
+                  <Path Data="{StaticResource GripIcon}" />
+                </Border>
+                <!-- #780: the Issueflow pane has no tab colour; its handle shows the Issueflow favicon instead (as in the pane menu). The
+                     path's own size and stroke override the grip's dot style. -->
+                <Viewbox x:Name="GripIssueflowIcon" Margin="1" IsVisible="{Binding IsIssueflow, FallbackValue=False}" IsHitTestVisible="False">
+                  <Border Classes="issueflow-icon" Width="40" Height="40" Background="{StaticResource IssueflowTile}">
+                    <Path Width="40" Height="40" Stretch="None" StrokeThickness="0" Opacity="1" Fill="White"
+                          Data="M11 11h5v18h-5zm8 0h5v12h-5zm8 0h5v7h-5z" />
+                  </Border>
+                </Viewbox>
+              </Panel>
             </Border>
             <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
               <!-- #432: the shown tab's status dot with its working arc (CPU blue, memory orange, GPU purple, #322, #335), far left (after the handle, #662), as at the

@@ -689,6 +689,10 @@ internal static class Screenshot
                 }
                 if (which == "shell") termWindow.ShowPaneShell(0, PaneShellSession.Choices[0], sample: true);
                 if (Value(termArgs, "--fake-auto-layout") is { } autoLayout) termWindow.ShowSampleAutoLayout(autoLayout);
+                // --fake-issueflow-pane N (#780): pane N (0-based) shows Issueflow, for its header and drag handle.
+                if (int.TryParse(Value(termArgs, "--fake-issueflow-pane"), out var issueflowPane) && issueflowPane >= 0
+                    && issueflowPane < termWindow.TerminalPaneModels.Count)
+                    termWindow.ShowPaneIssueflow(issueflowPane, sample: true);
                 if (termArgs.Contains("--fake-statistics") && termWindow.TerminalPaneModels.Count > 1)
                 {
                     foreach (var other in vm.Tabs.Where(t => t.IsRunning).Skip(termWindow.TerminalPaneModels.Count - 1))

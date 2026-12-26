@@ -1134,10 +1134,10 @@
   <Style Selector="Border.grip.pane-grip.colored:pointerover Path, Border.grip.pane-grip.colored:focus-visible Path">
     <Setter Property="Opacity" Value="1" />
   </Style>
-  <Style Selector="Border.grip.pane-grip.colored:pointerover">
+  <Style Selector="Border.grip.pane-grip.colored:pointerover, Border.grip.pane-grip.issueflow:pointerover">
     <Setter Property="BorderBrush" Value="{DynamicResource FaintBrush}" />
   </Style>
-  <Style Selector="Border.grip.pane-grip.colored:focus-visible">
+  <Style Selector="Border.grip.pane-grip.colored:focus-visible, Border.grip.pane-grip.issueflow:focus-visible">
     <Setter Property="BorderBrush" Value="{DynamicResource LinkBrush}" />
   </Style>
   <Style Selector="Border.pane-drag-shade">
