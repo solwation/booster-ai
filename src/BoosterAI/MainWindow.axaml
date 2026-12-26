@@ -353,6 +353,36 @@
         </StackPanel>
       </Grid>
     </Border>
+
+    <!-- Newer model (#779): one row per agent, old model and successor; Switch saves it for all those tabs, Not now asks again next start. -->
+    <Border Classes="update" IsVisible="{Binding ModelUpgrade.IsVisible}" Margin="0,0,0,14">
+      <ItemsControl ItemsSource="{Binding ModelUpgrade.Items}">
+        <ItemsControl.ItemsPanel>
+          <ItemsPanelTemplate>
+            <StackPanel Spacing="10" />
+          </ItemsPanelTemplate>
+        </ItemsControl.ItemsPanel>
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="local:ModelUpgradeRow">
+            <Grid ColumnDefinitions="Auto,*,Auto">
+              <Path Grid.Column="0" Data="{StaticResource BoltIcon}" Width="14" Height="14" Stretch="Uniform"
+                    Fill="{DynamicResource LinkBrush}" VerticalAlignment="Center" Margin="0,0,10,0" />
+              <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+                <TextBlock Classes="body-small" Text="{Binding Text}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+                <TextBlock Classes="caption" Text="{Binding TabNames}" TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}" />
+                <TextBlock Classes="caption" Text="{Binding RunningText}" TextWrapping="Wrap" IsVisible="{Binding HasRunning}"
+                           Foreground="{DynamicResource MutedBrush}" />
+              </StackPanel>
+              <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" Margin="16,0,0,0" VerticalAlignment="Center">
+                <Button Classes.primary="{Binding $parent[ItemsControl].((local:MainViewModel)DataContext).ModelUpgradePrimary}"
+                        Content="{Binding SwitchLabel}" Click="OnModelUpgradeSwitch" ToolTip.Tip="{Binding SwitchTip}" Padding="14,6" />
+                <Button Content="{local:T modelUpgrade.later}" Click="OnModelUpgradeLater" ToolTip.Tip="{local:T modelUpgrade.later.tip}" Padding="14,6" />
+              </StackPanel>
+            </Grid>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+    </Border>
     </StackPanel>
 
     <!-- Column widths are set in MainWindow.axaml.cs (ProjectColumns): compact or wide, orchestra shown or 0 (#152), and

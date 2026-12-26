@@ -452,6 +452,12 @@ internal static class Screenshot
         if (Environment.GetCommandLineArgs().Contains("--fake-wsl-down")) vm.ShowSampleWslDown(Value(Environment.GetCommandLineArgs(), "--fake-wsl-down") == "setup");
         // --fake-denied shows the first tab with a denied agy command and the allow-rule offer.
         if (o.FakeDenied) vm.ShowSampleDenial();
+        // --model-upgrades (#779): the real newer-model check on the config's tabs (and a models-cache.json beside it, #776).
+        if (Environment.GetCommandLineArgs().Contains("--model-upgrades"))
+        {
+            ModelDiscovery.UseSaved();
+            vm.CheckModelUpgrades();
+        }
         // --fake-changed: the first AI tab runs a turn with another model than the chosen one (--window restart implies it).
         if (o.FakeChanged) vm.ShowSampleChange();
         // --fake-restartable N: the first N AI tabs have ended, so "Restart all" shows beside Start.

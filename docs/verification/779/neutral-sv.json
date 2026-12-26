@@ -1,0 +1,53 @@
+{
+ "Language": "sv",
+ "ProjectSearchRoot": "/home/me/Projects",
+ "Tabs": [
+  {
+   "Name": "Atlas",
+   "Directory": "/srv/atlas",
+   "Llm": "claude",
+   "Model": "claude-opus-5-5",
+   "Enabled": true,
+   "SubTabs": [
+    {
+     "Name": "Atlas-api",
+     "Llm": "claude",
+     "Model": "claude-opus-5-5"
+    },
+    {
+     "Name": "Atlas-tests",
+     "Llm": "agy",
+     "Model": "claude-opus-5-5-high"
+    }
+   ]
+  },
+  {
+   "Name": "Boreal",
+   "Directory": "/srv/boreal",
+   "Llm": "codex",
+   "Model": "gpt-6.1-sol",
+   "Enabled": true
+  },
+  {
+   "Name": "Cirrus",
+   "Directory": "/srv/cirrus",
+   "Llm": "claude",
+   "Model": "claude-sonnet-5-5",
+   "Enabled": true
+  },
+  {
+   "Name": "Delta",
+   "Directory": "/srv/delta",
+   "Llm": "claude",
+   "Model": "claude-opus-5-5",
+   "Enabled": true
+  },
+  {
+   "Name": "Eko",
+   "Directory": "/srv/eko",
+   "Llm": "claude",
+   "Model": "standard",
+   "Enabled": true
+  }
+ ]
+}

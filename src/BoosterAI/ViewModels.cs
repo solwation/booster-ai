@@ -2291,6 +2291,8 @@ public sealed partial class MainViewModel : Observable, IDisposable
     public void TabsChanged()
     {
         _tabsChangedFrom = TabsChangedInputs();
+        // #779: an open newer-model offer follows tabs that start, stop or got another model meanwhile.
+        if (ModelUpgrade.IsVisible) CheckModelUpgrades();
         // Status polling must not replace ItemsSource and destroy an open row editor or popup.
         var projects = Tabs.Where(t => t.IsProject).ToArray();
         if (!_projects.SequenceEqual(projects))

@@ -161,7 +161,7 @@ public sealed class ErrorBannerViewModel : Observable
 }
 
 /// <summary>The banners at the top of the main window that can carry its one primary button.</summary>
-public enum PrimaryBanner { None, Error, Update, Denial, Wsl, Missing, Optimization, WslDown }
+public enum PrimaryBanner { None, Error, Update, Denial, Wsl, Missing, Optimization, WslDown, ModelUpgrade }
 
 public sealed partial class MainViewModel
 {
@@ -171,7 +171,7 @@ public sealed partial class MainViewModel
     /// At most one primary button in the main window (#148, #153): Start is the boost button, the empty state's
     /// "Hitta projekt" is primary when there are no tabs, and otherwise the first visible banner with an action
     /// gets it, in this order: error, update, denied commands, WSL, a single missing agent (several offers stay
-    /// secondary rather than pick one), memory. Every other banner action is secondary.
+    /// secondary rather than pick one), memory, a single newer-model offer (#779). Every other banner action is secondary.
     /// </summary>
     public PrimaryBanner PrimaryBanner
     {
@@ -180,7 +180,7 @@ public sealed partial class MainViewModel
         {
             if (!Set(ref _primaryBanner, value)) return;
             Error.FirstIsPrimary = value == PrimaryBanner.Error;
-            foreach (var n in new[] { nameof(WslDownPrimary), nameof(UpdatePrimary), nameof(UpdatePagePrimary), nameof(DenialPrimary), nameof(WslPrimary), nameof(MissingPrimary), nameof(OptimizationPrimary) })
+            foreach (var n in new[] { nameof(WslDownPrimary), nameof(UpdatePrimary), nameof(UpdatePagePrimary), nameof(DenialPrimary), nameof(WslPrimary), nameof(MissingPrimary), nameof(OptimizationPrimary), nameof(ModelUpgradePrimary) })
                 Raise(n);
         }
     }
@@ -193,7 +193,7 @@ public sealed partial class MainViewModel
     public bool MissingPrimary => PrimaryBanner == PrimaryBanner.Missing;
     public bool OptimizationPrimary => PrimaryBanner == PrimaryBanner.Optimization;
 
-    internal static PrimaryBanner ChoosePrimary(bool emptyState, bool error, bool update, bool denial, bool wsl, int missing, bool optimization) =>
+    internal static PrimaryBanner ChoosePrimary(bool emptyState, bool error, bool update, bool denial, bool wsl, int missing, bool optimization, int upgrades = 0) =>
         emptyState ? PrimaryBanner.None
         : error ? PrimaryBanner.Error
         : update ? PrimaryBanner.Update
@@ -201,12 +201,13 @@ public sealed partial class MainViewModel
         : wsl ? PrimaryBanner.Wsl
         : missing == 1 ? PrimaryBanner.Missing
         : optimization ? PrimaryBanner.Optimization
+        : upgrades == 1 ? PrimaryBanner.ModelUpgrade
         : PrimaryBanner.None;
 
     // WSL not answering before a start (#389) blocks every start, so its Restart WSL comes first.
     private void RefreshPrimary() => PrimaryBanner = WslDown.IsVisible && WslDown.CanAct ? PrimaryBanner.WslDown : ChoosePrimary(!HasTabs, Error.IsVisible,
         Update.IsVisible && (Update.ShowInstall || Update.ShowRetry || Update.ShowPage), Denial.IsVisible, Setup.WslVisible && Setup.CanInstallWsl,
-        Setup.MissingVisible ? Setup.Missing.Count : 0, Optimization.BannerVisible);
+        Setup.MissingVisible ? Setup.Missing.Count : 0, Optimization.BannerVisible, ModelUpgrade.Items.Count);
 
     private void WatchBanners()
     {
@@ -216,6 +217,7 @@ public sealed partial class MainViewModel
         Denial.PropertyChanged += (_, _) => RefreshPrimary();
         Setup.PropertyChanged += (_, _) => RefreshPrimary();
         Optimization.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(OptimizationViewModel.BannerVisible)) RefreshPrimary(); };
+        ModelUpgrade.PropertyChanged += (_, _) => RefreshPrimary();
         PropertyChanged += (_, e) => { if (e.PropertyName == nameof(HasTabs)) RefreshPrimary(); };
         RefreshPrimary();
     }

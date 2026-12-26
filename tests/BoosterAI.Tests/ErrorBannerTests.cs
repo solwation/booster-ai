@@ -119,6 +119,10 @@ public sealed class ErrorBannerTests : IDisposable
         Assert.Equal(PrimaryBanner.Optimization, MainViewModel.ChoosePrimary(false, false, false, false, false, 2, true));
         Assert.Equal(PrimaryBanner.Missing, MainViewModel.ChoosePrimary(false, false, false, false, false, 1, true));
         Assert.Equal(PrimaryBanner.None, MainViewModel.ChoosePrimary(false, false, false, false, false, 0, false));
+        // #779: a single newer-model offer comes last; several stay secondary.
+        Assert.Equal(PrimaryBanner.ModelUpgrade, MainViewModel.ChoosePrimary(false, false, false, false, false, 0, false, 1));
+        Assert.Equal(PrimaryBanner.Optimization, MainViewModel.ChoosePrimary(false, false, false, false, false, 0, true, 1));
+        Assert.Equal(PrimaryBanner.None, MainViewModel.ChoosePrimary(false, false, false, false, false, 0, false, 2));
 
         var vm = new MainViewModel(new AppConfig { Tabs = [new() { Name = "Atlas" }] });
         vm.Update.ShowFake("0.37.0");

@@ -865,6 +865,16 @@ public partial class MainWindow : ZoomableWindow
         if ((sender as Control)?.DataContext is QuotaNotice notice) _vm.Quota.Close(notice);
     }
 
+    private void OnModelUpgradeSwitch(object? sender, RoutedEventArgs e)
+    {
+        if ((sender as Control)?.DataContext is ModelUpgradeRow row) _vm.ApplyModelUpgrade(row);
+    }
+
+    private void OnModelUpgradeLater(object? sender, RoutedEventArgs e)
+    {
+        if ((sender as Control)?.DataContext is ModelUpgradeRow row) _vm.PostponeModelUpgrade(row);
+    }
+
     private async void RunErrorAction(int index)
     {
         var error = _vm.Error;
