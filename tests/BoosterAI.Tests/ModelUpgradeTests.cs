@@ -155,7 +155,9 @@ public sealed class ModelUpgradeTests : IDisposable
         Assert.False(vm.ModelUpgradePrimary); // two offers: neither is the primary action
 
         vm.PostponeModelUpgrade(vm.ModelUpgrade.Items[1]);
-        Assert.True(vm.ModelUpgradePrimary);
+        // One offer left: it takes the primary button unless a banner ranked above it has it, as on a CI
+        // machine without WSL or agent CLIs (the order itself is ErrorBannerTests' ChoosePrimary check).
+        Assert.True(vm.ModelUpgradePrimary || vm.PrimaryBanner is not (PrimaryBanner.None or PrimaryBanner.ModelUpgrade));
         vm.CheckModelUpgrades(); // a later check in the same run does not ask again
         Assert.Single(vm.ModelUpgrade.Items);
 
