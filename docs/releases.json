@@ -57,6 +57,7 @@
         }
       ],
       "changes": [
+        "Let the model upgrade test allow a higher banner's primary button on CI (#779)",
         "Offer a newer model when tabs use an older one of the same family (#779)",
         "Show the Issueflow icon in the Issueflow pane's drag handle (#780)",
         "Open Issueflow popups over the pane that asked for them, also in a detached window (#778)"
