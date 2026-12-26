@@ -1,6 +1,68 @@
 {
   "releases": [
     {
+      "version": "0.132.0",
+      "date": "2026-12-26",
+      "previous": "0.131.0",
+      "summary": {
+        "sv": "BoosterAI föreslår nyare modeller för dina flikar, och Issueflow-fönster öppnas över rätt ruta.",
+        "en": "BoosterAI offers newer models for your tabs, and Issueflow windows open over the right pane."
+      },
+      "features": [
+        {
+          "issue": 778,
+          "title": {
+            "sv": "Issueflow-fönster öppnas över rätt ruta",
+            "en": "Issueflow windows open over the right pane"
+          },
+          "howto": {
+            "sv": "Klicka på ett ärende eller dess kommentarer i Issueflow-rutan. Fönstret öppnas mitt över rutan, och ligger rutan i ett utdraget fönster öppnas det där.",
+            "en": "Click an issue or its comments in the Issueflow pane. The window opens centred over the pane, and when the pane is in a detached window it opens there."
+          },
+          "docs": "DETAILS.md#issueflow-pane",
+          "topic": "own-windows"
+        },
+        {
+          "issue": 779,
+          "title": {
+            "sv": "Byt till en nyare modell med ett klick",
+            "en": "Switch to a newer model in one click"
+          },
+          "howto": {
+            "sv": "När en nyare modell i samma familj finns, till exempel Opus 5.6 för flikar på Opus 5.5, visar huvudfönstret en rad med flikarna. Klicka på Byt till för att spara den för alla, eller Inte nu för att få frågan igen vid nästa start.",
+            "en": "When a newer model of the same family exists, such as Opus 5.6 for tabs on Opus 5.5, the main window shows a row with those tabs. Click Switch to save it for all of them, or Not now to be asked again at the next start."
+          },
+          "docs": "DETAILS.md#multiple-tabs-for-one-project",
+          "topic": "agent-model-picker",
+          "image": {
+            "sv": "releases/0.132.0/model-upgrade-sv.png",
+            "en": "releases/0.132.0/model-upgrade-en.png"
+          }
+        },
+        {
+          "issue": 780,
+          "title": {
+            "sv": "Issueflow-rutan känns igen på sitt handtag",
+            "en": "The Issueflow pane is recognised by its handle"
+          },
+          "howto": {
+            "sv": "I en flerrutelayout visar Issueflow-rutans draghandtag Issueflow-ikonen i stället för en grå färg.",
+            "en": "In a multi-pane layout the Issueflow pane's drag handle shows the Issueflow icon instead of a grey colour."
+          },
+          "docs": "DETAILS.md#issueflow-pane",
+          "image": {
+            "sv": "releases/0.132.0/issueflow-grip-sv.png",
+            "en": "releases/0.132.0/issueflow-grip-sv.png"
+          }
+        }
+      ],
+      "changes": [
+        "Offer a newer model when tabs use an older one of the same family (#779)",
+        "Show the Issueflow icon in the Issueflow pane's drag handle (#780)",
+        "Open Issueflow popups over the pane that asked for them, also in a detached window (#778)"
+      ]
+    },
+    {
       "version": "0.131.0",
       "date": "2026-12-25",
       "previous": "0.130.0",

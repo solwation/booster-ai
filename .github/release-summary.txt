@@ -1,52 +1,27 @@
-version: 0.131.0
-previous: v0.130.0
-sv: Dra rutor mellan fönster, även Issueflow. Frågor öppnas direkt, Claudes nya modeller syns och Statistik minns dina val.
-en: Drag panes between windows, Issueflow too. Questions open at once, new Claude models appear and Statistics keeps your choices.
-feature: 772
-title.sv: Dra en ruta till ett annat fönster
-title.en: Drag a pane to another window
-howto.sv: Dra rutan i draghandtaget till en ruta i ett annat BoosterAI-fönster. En tom ruta tar emot den, och en ruta med innehåll byter plats med den. Agenten fortsätter utan omstart.
-howto.en: Drag the pane by its handle onto a pane in another BoosterAI window. An empty pane takes it, and a pane that shows something swaps with it. The agent goes on without a restart.
-image.sv: releases/0.131.0/swap-sv.png
-image.en: releases/0.131.0/move-en.png
-docs: DETAILS.md#panes-between-windows-772
+version: 0.132.0
+previous: v0.131.0
+sv: BoosterAI föreslår nyare modeller för dina flikar, och Issueflow-fönster öppnas över rätt ruta.
+en: BoosterAI offers newer models for your tabs, and Issueflow windows open over the right pane.
+feature: 778
+title.sv: Issueflow-fönster öppnas över rätt ruta
+title.en: Issueflow windows open over the right pane
+howto.sv: Klicka på ett ärende eller dess kommentarer i Issueflow-rutan. Fönstret öppnas mitt över rutan, och ligger rutan i ett utdraget fönster öppnas det där.
+howto.en: Click an issue or its comments in the Issueflow pane. The window opens centred over the pane, and when the pane is in a detached window it opens there.
+docs: DETAILS.md#issueflow-pane
 topic: own-windows
-feature: 773
-title.sv: Flytta Issueflow och Statistik som andra rutor
-title.en: Move Issueflow and Statistics like other panes
-howto.sv: Dra Issueflow- eller Statistik-rutan till en annan ruta, till ett annat fönster eller ut ur fönstret, eller välj ⋮ > Öppna i eget fönster. Issueflow-sidan laddas inte om.
-howto.en: Drag the Issueflow or Statistics pane to another pane, to another window or out of the window, or choose ⋮ > Open in its own window. The Issueflow page does not reload.
-image: releases/0.131.0/pane-menu-sv.png
-docs: DETAILS.md#terminal-view-in-boosterai
-topic: own-windows
-feature: 777
-title.sv: Frågor öppnas direkt mitt i fönstret
-title.en: Questions open at once in the middle of the window
-howto.sv: När en agent som syns i en ruta ställer en fråga öppnas den direkt mitt i fönstret, så att du kan svara med en gång. Stäng den med Esc så ligger den kvar i rutans statusrad.
-howto.en: When an agent shown in a pane asks a question, it opens at once in the middle of the window so you can answer right away. Close it with Esc and it stays in the pane's status line.
-image: releases/0.131.0/question.png
-docs: DETAILS.md#terminal-view-in-boosterai
-topic: status-channel
-feature: 776
-title.sv: Claudes nya modeller syns direkt
-title.en: Claude's new models appear at once
-howto.sv: Öppna Agent och Modell för en Claude-flik. Listan kommer från Claude Codes egen katalog, så nya modeller som Opus 5.6 och Sonnet 5.6 syns utan att BoosterAI behöver uppdateras.
-howto.en: Open Agent and Model for a Claude tab. The list comes from Claude Code's own catalog, so new models such as Opus 5.6 and Sonnet 5.6 appear without a BoosterAI update.
-image: releases/0.131.0/models.png
+feature: 779
+title.sv: Byt till en nyare modell med ett klick
+title.en: Switch to a newer model in one click
+howto.sv: När en nyare modell i samma familj finns, till exempel Opus 5.6 för flikar på Opus 5.5, visar huvudfönstret en rad med flikarna. Klicka på Byt till för att spara den för alla, eller Inte nu för att få frågan igen vid nästa start.
+howto.en: When a newer model of the same family exists, such as Opus 5.6 for tabs on Opus 5.5, the main window shows a row with those tabs. Click Switch to save it for all of them, or Not now to be asked again at the next start.
+image.sv: releases/0.132.0/model-upgrade-sv.png
+image.en: releases/0.132.0/model-upgrade-en.png
 docs: DETAILS.md#multiple-tabs-for-one-project
 topic: agent-model-picker
-feature: 775
-title.sv: Statistik-rutan minns dina val
-title.en: The Statistics pane keeps your choices
-howto.sv: Välj tidsfönster, filter och serier i Statistik-rutan en gång. Valen gäller alla Statistik-rutor och finns kvar efter en omstart.
-howto.en: Choose the period, filters and series in the Statistics pane once. The choices apply to every Statistics pane and stay after a restart.
-docs: DETAILS.md#statistics-pane
-topic: pane-content
-feature: 774
-title.sv: En ofullständig röst går att laga
-title.en: An incomplete voice can be repaired
-howto.sv: Saknas en fil för en inbyggd uppläsningsröst visar Inställningar → AI-assistans rösten som ofullständig. Klicka på Ladda ner det som saknas för att hämta bara det som fattas.
-howto.en: When a built-in read-aloud voice misses a file, Settings → AI assistance shows it as incomplete. Click Download missing files to fetch only what is gone.
-image.sv: releases/0.131.0/voice-sv.png
-image.en: releases/0.131.0/voice-en.png
-docs: DETAILS.md#built-in-voice
+feature: 780
+title.sv: Issueflow-rutan känns igen på sitt handtag
+title.en: The Issueflow pane is recognised by its handle
+howto.sv: I en flerrutelayout visar Issueflow-rutans draghandtag Issueflow-ikonen i stället för en grå färg.
+howto.en: In a multi-pane layout the Issueflow pane's drag handle shows the Issueflow icon instead of a grey colour.
+image: releases/0.132.0/issueflow-grip-sv.png
+docs: DETAILS.md#issueflow-pane
