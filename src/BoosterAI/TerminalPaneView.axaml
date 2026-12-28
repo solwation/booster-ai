@@ -72,6 +72,7 @@
                 <TextBlock Text="{local:T monitor.flag.text}" VerticalAlignment="Center" />
               </StackPanel>
             </Button>
+            <local:PaneTitlePanel>
             <ComboBox x:Name="TabSwitch" Classes="pane-tab-switch quiet"
                       PlaceholderText="{local:T terminal.pane.pick}" SelectionChanged="OnSwitch" DropDownOpened="OnTabSwitchOpened"
                       ToolTip.Tip="{local:T terminal.pane.switch.tip}" AutomationProperties.Name="{local:T terminal.switch}">
@@ -129,6 +130,18 @@
                 </DataTemplate>
               </ComboBox.ItemTemplate>
             </ComboBox>
+            <!-- #790: the issue the tab works on, in the room the name leaves; a click opens the tab's issues, as the count does. -->
+            <Button x:Name="IssueTitle" Classes="tab-issue" x:DataType="local:TabViewModel" DataContext="{Binding Tab}" Click="OnIssues" Cursor="Hand" VerticalAlignment="Center"
+                    HorizontalContentAlignment="Stretch" IsVisible="{Binding HasIssueRows, FallbackValue=False}" ToolTip.Tip="{Binding IssuesTip, FallbackValue=''}"
+                    AutomationProperties.Name="{Binding IssuesName, FallbackValue=''}" AutomationProperties.HelpText="{local:T issues.show}">
+              <DockPanel>
+                <TextBlock DockPanel.Dock="Right" Classes="caption muted" Text="{Binding OtherIssues, FallbackValue=''}" IsVisible="{Binding HasOtherIssues, FallbackValue=False}" Margin="6,0,0,0" VerticalAlignment="Center" />
+                <ProgressBar DockPanel.Dock="Right" Classes="limit-meter issue-progress" Width="44" Minimum="0" Maximum="100" Value="{Binding FirstIssue.Level, FallbackValue=0}"
+                             IsVisible="{Binding FirstIssue.HasProgress, FallbackValue=False}" Margin="8,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False" />
+                <TextBlock Classes="caption" Text="{Binding FirstIssue.Text, FallbackValue=''}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+              </DockPanel>
+            </Button>
+            </local:PaneTitlePanel>
             </DockPanel>
 
             <!-- Compact quiet agent / account / model dropdown button (#407: frame and chevron appear on hover, focus or while open). -->

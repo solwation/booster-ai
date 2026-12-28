@@ -102,6 +102,25 @@ internal static class Screenshot
         }
     }
 
+    private static void ShowSampleTabIssues(MainViewModel vm)
+    {
+        var (sv, at) = (Loc.Language == "sv", vm.Clock());
+        RepositoryIssue Issue(int number, string swedish, string english, int done = 0, int tasks = 0) =>
+            new(number, sv ? swedish : english, ["in-progress"], [], at, 0, TasksDone: done, Tasks: tasks);
+        RepositoryIssue[] issues =
+        [
+            Issue(214, "Inloggningen glömmer vald organisation efter omladdning", "Sign-in forgets the chosen organization after a reload"),
+            Issue(209, "Visa senaste synkning i sidhuvudet", "Show the latest sync in the header", 2, 5),
+            Issue(201, "Snabbare sökning i stora projekt", "Faster search in large projects"),
+        ];
+        foreach (var (tab, numbers) in vm.Tabs.Where(t => t.IsAlive).Zip(new int[][] { [214, 209, 201], [209] }))
+        {
+            tab.SetSampleIssues("example/atlas", issues);
+            tab.SetChannel(tab.Channel with { Status = new AgentStatus(AgentState.Working, sv ? "Kör testerna" : "Running the tests", at.ToUnixTimeMilliseconds(), numbers.Length)
+                { Issues = new(numbers, [new(214, 65)]) } });
+        }
+    }
+
     private static void ShowSampleAccountStatistics(MainViewModel vm, MainWindow window, string which)
     {
         var agent = which is "agy" or "claude" ? which : "codex";
@@ -644,6 +663,8 @@ internal static class Screenshot
             resourceWindow.OpenUsageDetail(resourceTab, showResourceHistory: true, sample: true);
             if (o.FakeResources) resourceWindow.UsageDetailModel?.ShowSampleHistory();
         }
+        // --fake-tab-issues (#790): the first tabs work on invented issues, with and without a known progress.
+        if (Environment.GetCommandLineArgs().Contains("--fake-tab-issues")) ShowSampleTabIssues(vm);
         if (o.FakeAccountStatistics is { } stats && window is MainWindow statsWindow)
             ShowSampleAccountStatistics(vm, statsWindow, stats);
         // --fake-terminal-view [N|nomirror] (#367): the embedded terminal view of the Nth running or failed sample tab (as for --fake-peek)

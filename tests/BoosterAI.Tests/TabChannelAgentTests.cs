@@ -365,6 +365,16 @@ public class TabChannelAgentTests
                 client.Request("tools/call", $$$"""{"name":"boosterai_status","arguments":{"state":"working","issues":{{{invalid}}}}}""");
                 Assert.True(client.Read().GetProperty("result").GetProperty("isError").GetBoolean());
             }
+            // #790: a rough percentage per issue, null for one the agent cannot judge.
+            client.Request("tools/call", """{"name":"boosterai_status","arguments":{"state":"working","issues":[12,7],"progress":[40,null]}}""");
+            Assert.Contains("working", ToolText(client.Read()));
+            var estimated = session.ReadChannel(track.Id).Status!.Issues;
+            Assert.Equal((40, (int?)null), (estimated.ProgressOf(12)!.Value, estimated.ProgressOf(7)));
+            foreach (var invalid in new[] { "40", "[101]", "[-1]", "[true]", "[1,2,3]" })
+            {
+                client.Request("tools/call", $$$"""{"name":"boosterai_status","arguments":{"state":"working","issues":[12,7],"progress":{{{invalid}}}}}""");
+                Assert.True(client.Read().GetProperty("result").GetProperty("isError").GetBoolean());
+            }
             client.Request("tools/call", """{"name":"boosterai_status","arguments":{"state":"blocked","text":"Waiting for the API key"}}""");
             Assert.Contains("blocked", ToolText(client.Read()));
             var status = session.ReadChannel(track.Id).Status!;

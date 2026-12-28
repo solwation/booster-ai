@@ -160,6 +160,7 @@ public partial class MainWindow : ZoomableWindow
         {
             using var uiActivity = UiActivity.Enter("limits-refresh");
             _ = _vm.RefreshAccountLimitsAsync();
+            _ = _vm.RefreshTabIssuesAsync();
             if (!IsVisible || WindowState == WindowState.Minimized) _ = _vm.RefreshPendingQuotaRecoveryAsync();
         };
         limitsTimer.Start();

@@ -13,7 +13,7 @@ namespace BoosterAI.Tests;
 /// <summary>GitHub's issue endpoints from memory: no network, and every request is checked to be a read with the token.</summary>
 internal sealed class FakeIssuesApi : HttpMessageHandler
 {
-    internal sealed record Item(int Number, string Title, string[] Labels, int Comments = 0, bool Pull = false, bool Closed = false);
+    internal sealed record Item(int Number, string Title, string[] Labels, int Comments = 0, bool Pull = false, bool Closed = false, string Body = "");
     internal List<Item> Items { get; } = [];
     internal Dictionary<int, string[]> Comments { get; } = [];
     internal List<string> Seen { get; } = [];
@@ -23,7 +23,7 @@ internal sealed class FakeIssuesApi : HttpMessageHandler
 
     internal static string Json(Item i) => JsonSerializer.Serialize(new Dictionary<string, object?>
     {
-        ["number"] = i.Number, ["title"] = i.Title, ["state"] = i.Closed ? "closed" : "open", ["comments"] = i.Comments,
+        ["number"] = i.Number, ["title"] = i.Title, ["state"] = i.Closed ? "closed" : "open", ["comments"] = i.Comments, ["body"] = i.Body,
         ["updated_at"] = Updated.ToString("o"), ["labels"] = i.Labels.Select(l => new { name = l }), ["assignees"] = Array.Empty<object>(),
     }.Concat(i.Pull ? [new("pull_request", new { })] : []).ToDictionary(p => p.Key, p => p.Value));
 

@@ -72,10 +72,14 @@ public partial class IssueListWindow : ZoomableWindow
     private void Open(object? sender, string view)
     {
         if ((sender as Control)?.DataContext is not IssueRowViewModel row) return;
-        var number = row.Issue.Number.ToString(System.Globalization.CultureInfo.InvariantCulture);
-        if (CanShowIssueflow())
-            ShowPopup(new(IssueflowSession.Dashboard + $"#popup/{view}/{row.Repository}/{number}", row.Number + " " + row.Title,
-                IssueflowSession.PopupWidth, IssueflowSession.PopupHeight));
-        else LinkFailedWindow.OpenLink(this, $"https://github.com/{row.Repository}/issues/{number}", OpenLink);
+        OpenIssue(this, row.Repository, row.Issue.Number, row.Title, view, CanShowIssueflow(), ShowPopup, OpenLink);
+    }
+
+    /// <summary>An issue's page ("issue" or "comments") in Issueflow's own window over <paramref name="owner"/>, or on GitHub.</summary>
+    internal static void OpenIssue(Window owner, string repository, int number, string title, string view, bool issueflow, Action<IssueflowPopup> popup, Func<string, bool>? link)
+    {
+        var id = number.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        if (issueflow) popup(new(IssueflowSession.Dashboard + $"#popup/{view}/{repository}/{id}", "#" + id + " " + title, IssueflowSession.PopupWidth, IssueflowSession.PopupHeight));
+        else LinkFailedWindow.OpenLink(owner, $"https://github.com/{repository}/issues/{id}", link);
     }
 }

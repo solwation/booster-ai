@@ -147,7 +147,7 @@ public static class TabChannel
                         if (state == AgentState.Working && !e.TryGetProperty("active_issues", out _)
                             && status is { State: AgentState.Working, ActiveIssues: int previous } && at >= status.At)
                             next = next with { ActiveIssues = previous, CarriedFrom = status.CarriedFrom ?? status.At,
-                                Issues = e.TryGetProperty("issues", out _) ? next.Issues : new(status.Issues.Concat(next.Issues)) };
+                                Issues = e.TryGetProperty("issues", out _) ? next.Issues : new(status.Issues.Concat(next.Issues), status.Issues.Progress) };
                         status = next;
                         break;
                     case "question" when Str(e, "id") is { } id && IsValidId(id) && Str(e, "text") is { Length: > 0 } q:
@@ -197,10 +197,16 @@ public static class TabChannel
         return nowMs is { } now ? parsed.AtTime(now) : parsed;
     }
 
-    private static IssueNumbers ReportedIssues(JsonElement e) =>
-        e.TryGetProperty("issues", out var list) && list.ValueKind == JsonValueKind.Array
-            ? new(list.EnumerateArray().Take(IssueNumbers.Max).Select(i => i.ValueKind == JsonValueKind.Number && i.TryGetInt32(out var n) ? n : 0))
-            : IssueNumbers.None;
+    private static IssueNumbers ReportedIssues(JsonElement e)
+    {
+        if (!e.TryGetProperty("issues", out var list) || list.ValueKind != JsonValueKind.Array) return IssueNumbers.None;
+        static int? Int(JsonElement i) => i.ValueKind == JsonValueKind.Number && i.TryGetInt32(out var n) ? n : null;
+        var numbers = list.EnumerateArray().Take(IssueNumbers.Max).Select(i => Int(i) ?? 0).ToList();
+        // "progress" (#790): one rough percentage per issue, in the same order; null for one the agent cannot judge.
+        var progress = e.TryGetProperty("progress", out var levels) && levels.ValueKind == JsonValueKind.Array
+            ? levels.EnumerateArray().Take(numbers.Count).Select(Int).ToList() : [];
+        return new(numbers, numbers.Zip(progress).Where(p => p.Second is not null).Select(p => KeyValuePair.Create(p.First, p.Second!.Value)));
+    }
 
     /// <summary>
     /// Reads at most the last <see cref="MaxReadBytes"/> of a file being appended to, from the first whole line, and nothing

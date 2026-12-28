@@ -60,6 +60,7 @@ public sealed partial class MainViewModel
     internal void IssueflowAccountChanged()
     {
         _issueflowNotices.Clear();
+        foreach (var tab in Tabs) tab.ForgetIssues();
         _ = Issues.ClearAsync();
     }
 

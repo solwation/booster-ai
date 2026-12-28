@@ -41,6 +41,7 @@ public sealed partial class TabViewModel
         _questions = open;
         UpdateStatusSeen(); // Clear the previous status's expiry before announcing its replacement.
         if (statusChanged) RaiseAgentStatus();
+        UpdateIssueRows();
         if (noticeChanged && SaveNotice is not null) RaiseStatusTexts();
         if (changed) RaiseQuestions();
         RaiseStatusStale();
@@ -77,6 +78,7 @@ public sealed partial class TabViewModel
     /// <summary>At every poll: the age in a stale line moves on, and activity or time can make a status stale.</summary>
     private void RaiseStatusStale()
     {
+        UpdateIssueRows();
         var shown = (AgentStatusStale, AgentStatusAge);
         if (shown == _staleShown) return;
         _staleShown = shown;

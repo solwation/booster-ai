@@ -8,10 +8,12 @@ namespace BoosterAI;
 
 /// <summary>One issue of a repository, as text from GitHub: shown as plain text and never treated as instructions (#767).</summary>
 internal sealed record RepositoryIssue(int Number, string Title, IReadOnlyList<string> Labels, IReadOnlyList<string> Assignees,
-    DateTimeOffset UpdatedAt, int Comments, bool Closed = false)
+    DateTimeOffset UpdatedAt, int Comments, bool Closed = false, int TasksDone = 0, int Tasks = 0)
 {
     /// <summary>Someone works on it, or it waits for integration: the labels that put an issue in Issueflow's In progress column.</summary>
     internal bool InProgress => !Closed && Labels.Any(IsWorkLabel);
+    /// <summary>Finished work that waits to be integrated.</summary>
+    internal bool AwaitsIntegration => !Closed && Labels.Any(l => Normalize(l) == "integration ready");
     /// <summary>An orchestra's coordination thread, not work; Issueflow can hide it too.</summary>
     internal bool IsCoordination => Labels.Any(l => Normalize(l) is "orkester" or "agent coordination");
 
@@ -215,9 +217,11 @@ internal sealed class GitHubIssues(HttpClient http, Func<string?> token, Func<Da
     {
         // The issues endpoint lists pull requests too.
         if (e.TryGetProperty("pull_request", out _)) return null;
+        // The task list in the description (#790): only how many points it has and how many are ticked are kept.
+        var tasks = Regex.Matches(Text(e, "body"), @"^[ \t>]*(?:[-*+]|[0-9]{1,3}[.)])[ \t]+\[([ xX])\][ \t]", RegexOptions.Multiline | RegexOptions.CultureInvariant);
         return new(e.GetProperty("number").GetInt32(), OneLine(Text(e, "title"), 300), Names(e, "labels", "name"), Names(e, "assignees", "login"),
             Time(e, "updated_at"), e.TryGetProperty("comments", out var c) && c.TryGetInt32(out var count) ? Math.Max(0, count) : 0,
-            Text(e, "state") == "closed");
+            Text(e, "state") == "closed", tasks.Count(t => t.Groups[1].Value != " "), tasks.Count);
     }
 
     private static IReadOnlyList<IssueComment> Comments(JsonElement root) => root.EnumerateArray().Select(e => new IssueComment(
