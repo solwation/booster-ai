@@ -13,7 +13,7 @@ internal interface IIssueflowPage<in THost>
     void Close();
 
     /// <summary>
-    /// #773: hides the shown page in its host while BoosterAI draws over the pane (a pane drag's frame), or shows it again. The page keeps
+    /// #773: hides the shown page in its host while BoosterAI draws over the pane (a pane drag's frame, or a popup, #781), or shows it again. The page keeps
     /// its document; a native window would otherwise cover what is drawn there. The next <see cref="Show"/> or <see cref="Park"/> uncovers it.
     /// </summary>
     void Cover(bool covered);
@@ -61,7 +61,7 @@ internal sealed class IssueflowKeeper<THost>(Func<IssueflowKeeper<THost>, IIssue
         _page?.Park();
     }
 
-    /// <summary>#773: covers or uncovers the page while <paramref name="host"/> shows it; a host that another one replaced changes nothing.</summary>
+    /// <summary>#773, #781: covers or uncovers the page while <paramref name="host"/> shows it; a host that another one replaced changes nothing.</summary>
     internal void Cover(THost host, bool covered)
     {
         if (ReferenceEquals(Host, host)) _page?.Cover(covered);

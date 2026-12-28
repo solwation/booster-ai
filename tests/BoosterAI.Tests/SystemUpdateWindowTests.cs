@@ -43,6 +43,7 @@ public sealed class SystemUpdateWindowTests : IDisposable
     private static void AssertLocked(Window window, bool locked)
     {
         Assert.Equal(locked, Named(window, "SystemUpdateWindow").IsVisible);
+        Assert.Equal(locked, ((MainWindow)window).TerminalViewControl.IsUnderWindowPopup); // #781
         foreach (var page in Pages) Assert.Equal(!locked, Named(window, page).IsEnabled);
         if (locked) Assert.False(Named(window, "LaunchButton").IsEffectivelyEnabled); // nor does Enter start the agents
     }

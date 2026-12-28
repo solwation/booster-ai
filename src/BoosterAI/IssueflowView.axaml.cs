@@ -41,8 +41,8 @@ public partial class IssueflowView : UserControl
     private void OnRetry(object? sender, RoutedEventArgs e) => Start();
 
     /// <summary>
-    /// #773: a pane drag draws over this pane (dimmed as the dragged one, or framed as where it drops): the page hides meanwhile, since its
-    /// native window would cover the frame, and shows again as it was once the drag is over. Nothing reloads.
+    /// Something is drawn over this pane: a pane drag (dimmed as the dragged one, or framed as where it drops, #773) or a popup over all
+    /// panes (#781). The page hides meanwhile, since its native window would cover it, and then shows again as it was. Nothing reloads.
     /// </summary>
     internal bool Covered
     {
@@ -95,11 +95,15 @@ internal sealed class IssueflowBrowser(Action<IssueflowBrowser> failed, string? 
     private nint _hwnd;
     private bool _covered;
 
-    /// <summary>#773: hides or shows the page shown here while a pane drag draws over it.</summary>
+    /// <summary>
+    /// Hides or shows the page shown here while a pane drag (#773) or a popup (#781) draws over it. This control hides too: Avalonia
+    /// keeps the page in native windows of its own, which would still lie over the drawing with only the page hidden.
+    /// </summary>
     internal void Cover(bool covered)
     {
         _covered = covered;
         _keeper.Cover(this, covered);
+        IsVisible = !covered;
     }
 
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
@@ -151,7 +155,7 @@ internal sealed class IssueflowPage(IssueflowKeeper<IssueflowBrowser> keeper, st
     private IssueflowBrowser? _host;
     private TopLevel? _root;
     private nint _parent;
-    private bool _started, _loaded, _closed, _covered;
+    private bool _started, _loaded, _closed, _covered, _focused;
 
     public void Show(IssueflowBrowser host, nint parent)
     {
@@ -176,6 +180,9 @@ internal sealed class IssueflowPage(IssueflowKeeper<IssueflowBrowser> keeper, st
     {
         if (_covered == covered) return;
         _covered = covered;
+        // #781: the keyboard goes from the page to the window, so what is drawn over it (a question) gets the keys.
+        if (covered && _focused && _root is WindowBase { IsActive: true } && _root.TryGetPlatformHandle() is { HandleDescriptor: "HWND" } window)
+            SetFocus(window.Handle);
         if (_parent != 0) Place();
     }
 
@@ -238,6 +245,8 @@ internal sealed class IssueflowPage(IssueflowKeeper<IssueflowBrowser> keeper, st
             if (_closed) { controller.Close(); return; }
             _controller = controller;
             controller.IsVisible = false;
+            controller.GotFocus += (_, _) => _focused = true;
+            controller.LostFocus += (_, _) => _focused = false;
             var web = controller.CoreWebView2;
             web.Settings.AreHostObjectsAllowed = false;
             web.Settings.AreDevToolsEnabled = false;
@@ -349,6 +358,7 @@ internal sealed class IssueflowPage(IssueflowKeeper<IssueflowBrowser> keeper, st
     private const int VkShift = 0x10, VkControl = 0x11, VkMenu = 0x12;
 
     [DllImport("user32.dll")] private static extern short GetKeyState(int virtualKey);
+    [DllImport("user32.dll")] private static extern nint SetFocus(nint window);
 
     private static bool IsKeyDown(int virtualKey) => OperatingSystem.IsWindows() && GetKeyState(virtualKey) < 0;
 

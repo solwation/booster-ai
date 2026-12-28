@@ -185,13 +185,28 @@ public partial class TerminalPaneView : UserControl
         UpdateIssueflowCover();
     }
 
-    /// <summary>#773: the Issueflow page's native window would cover the drag's shade and frame: it hides while either shows.</summary>
+    /// <summary>#781: a question or the update window is drawn over all panes.</summary>
+    internal bool IsUnderPopup
+    {
+        get => _isUnderPopup;
+        set
+        {
+            _isUnderPopup = value;
+            UpdateIssueflowCover();
+        }
+    }
+    private bool _isUnderPopup;
+
+    /// <summary>
+    /// The Issueflow page's native window would cover the drag's shade and frame (#773) and a popup over the panes (#781): it hides
+    /// while any of them shows.
+    /// </summary>
     private void UpdateIssueflowCover()
     {
-        if (IssueflowHost.Child is IssueflowView view) view.Covered = DragShade.IsVisible || DropOverlay.IsVisible;
+        if (IssueflowHost.Child is IssueflowView view) view.Covered = DragShade.IsVisible || DropOverlay.IsVisible || _isUnderPopup;
     }
 
-    /// <summary>#773: the Issueflow page is hidden for a drag over this pane.</summary>
+    /// <summary>The Issueflow page is hidden for a drag over this pane (#773) or a popup over the panes (#781).</summary>
     internal bool IsIssueflowCovered => IssueflowHost.Child is IssueflowView { Covered: true };
 
     internal bool IsDropTargetShown => DropOverlay.IsVisible;

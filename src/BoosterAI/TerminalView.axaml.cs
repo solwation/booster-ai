@@ -61,6 +61,7 @@ public partial class TerminalView : UserControl
             QuestionCard.Margin = new Thickness(area.Left + gap, area.Top + gap,
                 bounds.Right - area.Right + gap, bounds.Bottom - area.Bottom + gap);
         };
+        QuestionLayer.PropertyChanged += (_, e) => { if (e.Property == IsVisibleProperty) UpdatePopupCover(); };
         // #777: the next waiting question, if any, takes over at once.
         Questions.Answered += () => { HideQuestion(); ShowNextQuestion(); };
         Questions.Emptied += () => { HideQuestion(); ShowNextQuestion(); };
@@ -394,6 +395,7 @@ public partial class TerminalView : UserControl
             pane.DragRequested += OnPaneDragRequested;
             pane.MoveRequested += (p, target) => PaneMoveRequested?.Invoke(p.PaneIndex, target);
             pane.MoveTargets = MoveTargetsFor;
+            pane.IsUnderPopup = PopupOverPanes;
             PaneGrid.Children.Add(pane);
             _paneViews.Add(pane);
         }
@@ -1017,6 +1019,25 @@ public partial class TerminalView : UserControl
         if (!JustOpened) return false;
         _quietUntil = Clock() + QuietTime;
         return true;
+    }
+
+    /// <summary>#781: the window draws something of its own over this view (the main window's update window, #468).</summary>
+    internal bool IsUnderWindowPopup
+    {
+        get => _isUnderWindowPopup;
+        set
+        {
+            _isUnderWindowPopup = value;
+            UpdatePopupCover();
+        }
+    }
+    private bool _isUnderWindowPopup;
+
+    private bool PopupOverPanes => QuestionLayer.IsVisible || _isUnderWindowPopup;
+
+    private void UpdatePopupCover()
+    {
+        foreach (var pane in _paneViews) pane.IsUnderPopup = PopupOverPanes;
     }
 
     private void OpenQuestion(TabViewModel tab)

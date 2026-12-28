@@ -49,6 +49,7 @@ public partial class MainWindow
         {
             var locked = _vm.SystemUpdate.IsWindowOpen;
             foreach (var page in new Control[] { MainPage, UsageDetail, AccountStatisticsPage, TerminalPage, MonitorToast, BoostCard }.Concat(_detached.Select(w => w.View))) page.IsEnabled = !locked;
+            TerminalPage.IsUnderWindowPopup = locked; // #781: the Issueflow page's native window would cover this one
             if (locked) Dispatcher.UIThread.Post(FocusSystemUpdateWindow);
             else if (_vm.SwitchOffers.Count > 0) Dispatcher.UIThread.Post(ShowSwitchOffers); // questions that waited for the update
         }

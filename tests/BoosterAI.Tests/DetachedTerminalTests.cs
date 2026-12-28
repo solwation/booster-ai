@@ -395,6 +395,70 @@ public sealed class DetachedTerminalTests : IDisposable
         Settle(window);
     });
 
+    /// <summary>
+    /// #781: the Issueflow page's native window would lie over a question or the update window: the page hides while one shows, in the
+    /// main window and in a window of its own, also when a drag ends or the pane changes meanwhile, and then comes back.
+    /// </summary>
+    [Fact]
+    public void TheIssueflowPageHidesUnderAPopupOverThePanes() => Run(TerminalLayout.Grid2x2Id, (window, vm) =>
+    {
+        window.SetIssueflowEnabled(true);
+        window.ShowPaneIssueflow(3);
+        var view = window.TerminalViewControl;
+        view.WindowActive = () => true;
+        Settle(window);
+        Assert.False(view.PaneViews[3].IsIssueflowCovered);
+
+        static bool Open(TerminalView v) => v.FindControl<Grid>("QuestionLayer")!.IsVisible;
+        static void Ask(TabViewModel tab, string? id) =>
+            tab.SetChannel(new TabChannelState(null, id is null ? [] : [new TabQuestion(id, "Which branch?", ["main"], false, 1)], []));
+        var tab = window.TerminalPaneModels[1]!.Tab!;
+        Ask(tab, "q1");
+        Settle(window);
+        Assert.True(Open(view));
+        Assert.True(view.PaneViews[3].IsIssueflowCovered);
+        // A drag over the pane that ends does not bring the page back over the question.
+        view.PaneViews[3].ShowDropTarget("x");
+        view.PaneViews[3].ShowDropTarget(null);
+        Assert.True(view.PaneViews[3].IsIssueflowCovered);
+        // Nor does Issueflow moving to another pane.
+        window.ShowPaneIssueflow(2);
+        Settle(window);
+        Assert.True(view.PaneViews[2].IsIssueflowCovered);
+        // The question is gone: the page is back, unless a drag still draws over it.
+        view.PaneViews[2].ShowDropTarget("x");
+        Ask(tab, null);
+        Settle(window);
+        Assert.False(Open(view));
+        Assert.True(view.PaneViews[2].IsIssueflowCovered);
+        view.PaneViews[2].ShowDropTarget(null);
+        Assert.False(view.PaneViews[2].IsIssueflowCovered);
+
+        // The update window over the main window (SystemUpdateWindowTests checks that it says so).
+        view.IsUnderWindowPopup = true;
+        Assert.True(view.PaneViews[2].IsIssueflowCovered);
+        view.IsUnderWindowPopup = false;
+        Assert.False(view.PaneViews[2].IsIssueflowCovered);
+
+        // A window of its own.
+        var detached = Detach(window, 1);
+        detached.SetLayout(TerminalLayout.SplitHId);
+        detached.Width = 2400;
+        detached.ShowIssueflow(1);
+        detached.View.WindowActive = () => true;
+        Settle(window);
+        Assert.False(detached.View.PaneViews[1].IsIssueflowCovered);
+        Ask(detached.Panes[0]!.Tab!, "q2");
+        Settle(window);
+        Assert.True(Open(detached.View));
+        Assert.True(detached.View.PaneViews[1].IsIssueflowCovered);
+        Ask(detached.Panes[0]!.Tab!, null);
+        Settle(window);
+        Assert.False(detached.View.PaneViews[1].IsIssueflowCovered);
+        detached.Close();
+        Settle(window);
+    });
+
     [Fact]
     public void KeysWorkInTheDetachedWindow() => Run(TerminalLayout.Grid2x2Id, (window, vm) =>
     {
