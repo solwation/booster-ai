@@ -758,6 +758,8 @@
               </ItemsControl>
               <TextBlock Classes="body-small muted" Text="{Binding Note}" IsVisible="{Binding HasNote}" Background="Transparent"
                          ToolTip.Tip="{Binding NoteTip}" TextWrapping="Wrap" />
+              <!-- #782: levels that are not current say since when and why, on the box itself. -->
+              <TextBlock x:Name="GaugeOld" Classes="caption muted gauge-old" Classes.warn="{Binding OldWarns}" Text="{Binding Old}" IsVisible="{Binding IsOld}" TextWrapping="Wrap" />
             </StackPanel>
           </Button>
         </DataTemplate>

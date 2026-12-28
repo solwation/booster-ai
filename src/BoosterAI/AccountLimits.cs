@@ -358,6 +358,27 @@ public static class LimitText
 
     /// <summary>When the agent reported the values (#208): "avläst nyss", "avläst för 8 min sedan", "avläst i går 18:10".</summary>
     public static string Age(DateTimeOffset at, DateTimeOffset now) => Loc.Format("account.limit.as", HumanTime.Since(at, now));
+
+    /// <summary>A reading older than this is not current: BoosterAI reads every five minutes, so at least one read is missing.</summary>
+    internal static readonly TimeSpan CurrentFor = TimeSpan.FromMinutes(10);
+
+    /// <summary>
+    /// #782: why the levels are not current, and when they were read: a read is under way (at start, from the last run's saved values),
+    /// or it failed and why. Empty for current levels, whichever source they came from.
+    /// </summary>
+    internal static string NotCurrent(AccountLimits limits, DateTimeOffset now)
+    {
+        if (limits.At is { } at && now - at < CurrentFor) return "";
+        var why = limits.RefreshStatus switch
+        {
+            QuotaReadStatus.Authentication => Loc.Get("account.limit.old.authentication"),
+            QuotaReadStatus.Unavailable => Loc.Get("account.limit.old.unavailable"),
+            QuotaReadStatus.Failed => Loc.Get("account.limit.old.failed"),
+            QuotaReadStatus.Unchecked => Loc.Get("account.limit.old.reading"),
+            _ => "",
+        };
+        return limits.At is { } read ? (Loc.Format("account.limit.old.at", HumanTime.Since(read, now)) + " " + why).TrimEnd() : why;
+    }
 }
 
 /// <summary>

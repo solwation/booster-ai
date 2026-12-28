@@ -179,6 +179,92 @@ public class QuotaRefreshTests
         Assert.Contains(LimitText.Age(start, now), box.Lines[0].Tip);
     }
 
+    /// <summary>
+    /// #782: at start, without tabs, each agent's box first shows the last run's saved values as such while they are read again, then the
+    /// current ones; a read that failed says why on the box, also after the saved values were read from disk again.
+    /// </summary>
+    [Theory]
+    [InlineData("claude")]
+    [InlineData("codex")]
+    [InlineData("agy")]
+    public async Task SavedLevelsFromTheLastRunAreMarkedUntilTheyAreReadAgain(string agent)
+    {
+        var now = DateTimeOffset.UtcNow;
+        var saved = now.AddDays(-1);
+        var pending = new TaskCompletionSource();
+        var answer = QuotaReadStatus.Authentication;
+        var vm = new MainViewModel(new AppConfig { Tabs = [] })
+        { AccountLimitsEnabled = true, AgyQuotaEnabled = true, CodexResetsEnabled = true, LimitsClock = () => now };
+        AccountLimits Levels(double used, DateTimeOffset? at) => new(null, new(used, now.AddDays(3), 10080), null, at);
+        vm.ReadAccountLimits = (_, _, _) => Task.FromResult(Levels(12, saved));
+        vm.ReadAgyQuota = async _ =>
+        {
+            await pending.Task;
+            return answer == QuotaReadStatus.Current ? Levels(48, now) with { RefreshStatus = answer } : AccountLimits.Unknown with { RefreshStatus = answer };
+        };
+        vm.ReadCodexResets = async (_, _) =>
+        {
+            await pending.Task;
+            return new CodexAppRead(null) { Status = answer, QuotaLimits = answer == QuotaReadStatus.Current ? Levels(48, null) : null };
+        };
+        vm.FableUsage = new ClaudeFableUsage((_, _) =>
+        {
+            pending.Task.Wait();
+            return answer == QuotaReadStatus.Current ? new ClaudeUsageReport(null, null) { Week = new(48, now.AddDays(3)) } : throw new QuotaReadException(answer);
+        });
+        ModelGaugeBox Box() => ModelGauges.Build(vm.ModelGaugeSources()).Single(b => b.Agent == agent);
+        async Task Until(Func<ModelGaugeBox, bool> done)
+        {
+            for (var i = 0; i < 200 && !done(Box()); i++) await Task.Delay(25);
+            Assert.True(done(Box()), Box().Name);
+        }
+
+        var refresh = vm.RefreshAccountLimitsAsync(force: true);
+        await Until(b => b.Known);
+        Assert.Equal(12, Box().Lines[0].Used);
+        Assert.EndsWith(Loc.Get("account.limit.old.reading"), Box().Old);
+        Assert.Contains(HumanTime.Since(saved, now), Box().Old);
+        Assert.False(Box().OldWarns);
+        Assert.Null(Box().Tightest); // never the least used
+
+        pending.SetResult();
+        await refresh;
+        await Until(b => b.OldWarns);
+        Assert.EndsWith(Loc.Get("account.limit.old.authentication"), Box().Old);
+        // The saved values are read from disk again: the reason stays.
+        now += TimeSpan.FromMinutes(1);
+        if (agent != "agy") await vm.AccountsEditor(agent)!.RefreshLimitsAsync();
+        Assert.EndsWith(Loc.Get("account.limit.old.authentication"), Box().Old);
+
+        // The user logged in: no longer backoff than the usual five minutes.
+        answer = QuotaReadStatus.Current;
+        now += TimeSpan.FromMinutes(5);
+        await vm.RefreshAccountLimitsAsync(force: true);
+        await Until(b => b is { IsOld: false, Lines: [{ Used: 48 }] });
+        Assert.Equal(48, Box().Tightest);
+    }
+
+    [Fact]
+    public async Task ALoginReadsTheAccountsLimitsAtOnce()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var (codex, claude) = (new List<string?>(), new List<string?>());
+        var vm = new MainViewModel(new AppConfig
+        {
+            Tabs = [], Accounts = [new() { Id = "a", Agent = "codex", Name = "A", Directory = "~/.codex-a" }, new() { Id = "b", Agent = "claude", Name = "B", Directory = "~/.claude-b" }]
+        }) { AccountLimitsEnabled = true, CodexResetsEnabled = true, LimitsClock = () => now };
+        vm.ReadAccountLimits = (_, _, _) => Task.FromResult(AccountLimits.Unknown);
+        vm.ReadCodexResets = (_, d) => { codex.Add(d); return Task.FromResult(CodexAppRead.None); };
+        vm.FableUsage = new ClaudeFableUsage((_, d) => { lock (claude) claude.Add(d); return (ClaudeUsageReport?)null; });
+        await vm.RefreshLimitsAfterLoginAsync("codex", "~/.codex-a");
+        await vm.RefreshLimitsAfterLoginAsync("codex", "~/.codex-a");
+        await vm.RefreshLimitsAfterLoginAsync("claude", "~/.claude-b");
+        await vm.RefreshLimitsAfterLoginAsync("claude", "~/.claude-b");
+        await vm.RefreshLimitsAfterLoginAsync("agy", null);
+        Assert.Equal(["~/.codex-a", "~/.codex-a"], codex);
+        Assert.Equal(["~/.claude-b", "~/.claude-b"], claude);
+    }
+
     [Fact]
     public async Task ExternallySavedDistributionClearsQuotasAndRejectsTheOldPendingRead()
     {

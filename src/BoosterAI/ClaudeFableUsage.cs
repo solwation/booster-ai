@@ -73,7 +73,7 @@ internal sealed class ClaudeFableUsage(Func<string, string?, ClaudeUsageReport?>
                     }
                     else
                     {
-                        cached.Failures++;
+                        cached.Failures = QuotaRefresh.CountFailure(cached.Failures, failure);
                         cached.Status = failure;
                     }
                     return cached.Previous;
@@ -81,6 +81,12 @@ internal sealed class ClaudeFableUsage(Func<string, string?, ClaudeUsageReport?>
             });
             return cached.Read;
         }
+    }
+
+    /// <summary>The next read starts at once: the account has just logged in (#782). The last known values stay.</summary>
+    internal void Expire(string distro, string? directory)
+    {
+        lock (_lock) if (_cache.TryGetValue((distro, directory), out var cached)) (cached.At, cached.Failures) = (default, 0);
     }
 
     internal QuotaReadStatus Status(string distro, string? directory)

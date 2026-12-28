@@ -299,7 +299,7 @@ public sealed class AgentAccountsViewModel : Observable
             {
                 _resets[key] = result.Resets; _monthly[key] = result.Monthly;
                 _resetReadFailures[key] = result.QuotaLimits is not null || result.Resets is not null || result.Monthly is not null
-                    ? 0 : _resetReadFailures.GetValueOrDefault(key) + 1;
+                    ? 0 : QuotaRefresh.CountFailure(_resetReadFailures.GetValueOrDefault(key), result.Status);
                 var fresh = result.QuotaLimits;
                 var hasQuota = fresh is not null && (fresh.Session is not null || fresh.Week is not null || fresh.Credits is not null);
                 StoreLimits(key, hasQuota ? fresh! with { At = started, RefreshStatus = QuotaReadStatus.Current }
@@ -396,8 +396,15 @@ public sealed class AgentAccountsViewModel : Observable
                 : previous with { RefreshStatus = incoming.RefreshStatus };
             return;
         }
-        _limits[key] = incoming;
+        _limits[key] = AfterSnapshot(previous, incoming);
     }
+
+    /// <summary>
+    /// #782: the same saved snapshot read again from disk says nothing about the last status read, so why that failed stays known.
+    /// </summary>
+    internal static AccountLimits AfterSnapshot(AccountLimits previous, AccountLimits incoming) =>
+        incoming.RefreshStatus == QuotaReadStatus.Unchecked && previous.At == incoming.At
+            ? incoming with { RefreshStatus = previous.RefreshStatus } : incoming;
 
     internal void ApplyUsageReport(string key, ClaudeUsageReport? report, QuotaReadStatus status)
     {
@@ -817,6 +824,19 @@ public sealed partial class MainViewModel
             _ = ReadFableQuotaAsync(key);
     }
 
+    /// <summary>#782: the account has just logged in, so its plan limits are read now instead of at the next interval.</summary>
+    internal Task RefreshLimitsAfterLoginAsync(string cli, string? directory)
+    {
+        if (!AccountLimitsEnabled || cli is not ("claude" or "codex")) return Task.CompletedTask;
+        if (cli == "codex") return AccountsEditor("codex")!.RefreshResetsAsync(force: true, new HashSet<string> { directory ?? "" });
+        FableUsage.Expire(_cfg.WslDistro, directory);
+        return ReadFableQuotaAsync(directory ?? "");
+    }
+
+    /// <summary>Whether BoosterAI itself asks the agent for its plan limits, beside the values the agent saved.</summary>
+    private bool AsksForLimits(string cli) => _sampleOldLimits || AccountLimitsEnabled
+        && cli switch { "codex" => CodexResetsEnabled, "agy" => AgyQuotaEnabled, _ => true };
+
     private async Task ReadFableQuotaAsync(string key)
     {
         if (key != "" && !Accounts.IsValidDirectory(key)) return;
@@ -890,7 +910,7 @@ public sealed partial class MainViewModel
         lock (_agentLimitsLock)
         {
             _agyReading = false;
-            _agyReadFailures = result.RefreshStatus == QuotaReadStatus.Current ? 0 : _agyReadFailures + 1;
+            _agyReadFailures = result.RefreshStatus == QuotaReadStatus.Current ? 0 : QuotaRefresh.CountFailure(_agyReadFailures, result.RefreshStatus);
             StoreAgentLimits("agy", result.RefreshStatus == QuotaReadStatus.Current ? result with { At = now } : result);
         }
         AccountLimitsChanged("agy");
@@ -902,7 +922,7 @@ public sealed partial class MainViewModel
         var previous = _agentLimits.GetValueOrDefault(cli) ?? AccountLimits.Unknown;
         _agentLimits[cli] = incoming.At is null || previous.At > incoming.At
             ? incoming.RefreshStatus == QuotaReadStatus.Unchecked ? previous : previous with { RefreshStatus = incoming.RefreshStatus }
-            : incoming;
+            : AgentAccountsViewModel.AfterSnapshot(previous, incoming);
     }
 
     private readonly Dictionary<string, AccountLimits> _agentLimits = [];
@@ -914,7 +934,7 @@ public sealed partial class MainViewModel
         lock (_agentLimitsLock) return _agentLimits.GetValueOrDefault(cli) ?? AccountLimits.Unknown;
     }
 
-    private bool _sampleLimits;
+    private bool _sampleLimits, _sampleOldLimits;
 
     private async Task RefreshSingleAgentLimitsAsync(string cli)
     {
@@ -1070,6 +1090,22 @@ public sealed partial class MainViewModel
             _agentLimits["agy"] = new(new LimitWindow(28, hour.AddHours(2).AddMinutes(45), 300),
                 new LimitWindow(44, hour.AddDays(4).AddHours(1), 10080), null, hour.AddMinutes(-8));
         AccountLimitsChanged("agy");
+    }
+
+    /// <summary>Screenshots (--fake-old-limits, #782): current levels for claude, a codex login that expired and agy's values from the last run.</summary>
+    internal void ShowSampleOldLimits()
+    {
+        ShowSampleLimitsForAll();
+        _sampleOldLimits = true;
+        var now = LimitsClock();
+        foreach (var cli in new[] { "claude", "codex" })
+        {
+            var editor = AccountsEditor(cli)!;
+            editor.SetSampleLimits(cli, editor.LimitsOf(editor.Rows[0].Key) with
+                { At = cli == "claude" ? now : now.AddDays(-2), RefreshStatus = cli == "claude" ? QuotaReadStatus.Current : QuotaReadStatus.Authentication });
+        }
+        lock (_agentLimitsLock) _agentLimits["agy"] = _agentLimits["agy"] with { At = now.AddHours(-9) };
+        RefreshModelGauges();
     }
 
     /// <summary>
@@ -1380,6 +1416,7 @@ public sealed partial class MainViewModel
             try { File.Delete(marker); } catch (IOException) { }
             var code = int.TryParse(text, out var rc) ? rc : 1;
             var status = await AccountsEditor(agent)!.RecheckAsync(account);
+            if (code == 0) _ = RefreshLimitsAfterLoginAsync(agent, account?.Directory);
             var display = Loc.Display("llm", agent);
             ShowStatus(code == 0 ? Loc.Format("account.login.result", name, display, status.Text)
                 : Loc.Format("account.login.result.failed", name, display, code));

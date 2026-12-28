@@ -88,6 +88,7 @@ public class CodexResetsTests
 import json, os, sys, time, subprocess
 root = os.environ['FAKE_ROOT']
 behavior = os.environ.get('FAKE_BEHAVIOR', '')
+renewed = False
 if sys.argv[1:] == ['--help']:
     print('Commands:\n  app-server  Run the app server' if behavior != 'unsupported' else 'Commands:\n  login  Sign in')
     sys.exit(0)
@@ -108,6 +109,11 @@ for line in sys.stdin:
             print(json.dumps({'id': msg['id'], 'error': {'code': -32601, 'message': 'unsupported'}}), flush=True)
             continue
         print(json.dumps({'id': msg['id'], 'result': {'userAgent': 'fake'}}), flush=True)
+    elif msg.get('method') == 'account/read':
+        renewed = True
+        print(json.dumps({'id': msg['id'], 'result': {'account': None, 'requiresOpenaiAuth': True}}), flush=True)
+    elif msg.get('method') == 'account/rateLimits/read' and behavior in ('expired', 'dead') and not (renewed and behavior == 'expired'):
+        print(json.dumps({'id': msg['id'], 'error': {'code': -32603, 'message': 'GET usage failed: 401 Unauthorized; token is expired'}}), flush=True)
     elif msg.get('method') == 'account/rateLimits/read':
         print(json.dumps({'method': 'account/rateLimits/updated', 'params': {}}), flush=True)
         print(json.dumps({'id': msg['id'], 'result': {'ordinaryUsageAllowed': False, 'rateLimitResetCredits': {'availableCount': 3, 'credits': None}}}), flush=True)
@@ -116,7 +122,7 @@ for line in sys.stdin:
 time.sleep(600)
 """;
 
-    private static async Task<(string Output, string Log, int? Pid)> RunDriver(string mode, string? directory, string? key = null, string behavior = "")
+    private static async Task<(string Output, string Log, int? Pid)> RunDriver(string mode, string? directory, string? key = null, string behavior = "", DateTime? lastRefresh = null)
     {
         var root = Directory.CreateTempSubdirectory("booster-resets-").FullName;
         using var process = new Process { StartInfo = new ProcessStartInfo("bash") { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false } };
@@ -126,6 +132,12 @@ time.sleep(600)
         File.WriteAllText(codex, FakeCodex.ReplaceLineEndings("\n"));
         if (OperatingSystem.IsLinux()) File.SetUnixFileMode(codex, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
         TestShell.Configure(process.StartInfo, root, bin);
+        if (lastRefresh is { } at)
+        {
+            var home = Path.Combine(process.StartInfo.Environment["HOME"]!, directory is null ? ".codex" : directory[2..]);
+            Directory.CreateDirectory(home);
+            File.WriteAllText(Path.Combine(home, "auth.json"), "{\"last_refresh\":\"" + at.ToString("yyyy-MM-ddTHH:mm:ss.fffffffZ") + "\"}");
+        }
         process.StartInfo.Environment["FAKE_ROOT"] = root;
         process.StartInfo.Environment["FAKE_BEHAVIOR"] = behavior;
         process.StartInfo.Environment["CODEX_HOME"] = "/wrong/account";
@@ -171,6 +183,27 @@ time.sleep(600)
         Assert.Contains("\"excludeResetCreditDetails\": true", log);
         Assert.DoesNotContain("consume", log);
         AssertGone(pid);
+    }
+
+    /// <summary>#782: an unused account's login expires; the driver has Codex renew it and reads again, once, and before it is that old.</summary>
+    [LinuxTheory]
+    [InlineData("expired", null, 1, 2, false, true)]
+    [InlineData("dead", null, 1, 2, true, false)]
+    [InlineData("dead", 9, 1, 1, true, false)]
+    [InlineData("", 9, 1, 1, false, true)]
+    [InlineData("", 2, 0, 1, false, true)]
+    public async Task TheDriverRenewsAnOldLoginBeforeItStopsTheServer(string behavior, int? days, int renewals, int reads, bool loginNeeded, bool count)
+    {
+        foreach (var directory in new[] { null, "~/.codex-work" })
+        {
+            var (output, log, pid) = await RunDriver("read", directory, behavior: behavior, lastRefresh: days is { } d ? DateTime.UtcNow.AddDays(-d) : null);
+            var lines = log.Split('\n');
+            Assert.Equal(renewals, lines.Count(l => l.Contains("\"account/read\"") && l.Contains("\"refreshToken\": true")));
+            Assert.Equal(reads, lines.Count(l => l.Contains("account/rateLimits/read")));
+            Assert.Equal(loginNeeded, CodexResets.ParseApp(output).Status == QuotaReadStatus.Authentication);
+            Assert.Equal(count ? new ResetCredits(3, true) : null, CodexResets.ParseRead(output));
+            AssertGone(pid);
+        }
     }
 
     [LinuxFact]

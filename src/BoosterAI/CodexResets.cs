@@ -50,7 +50,7 @@ public static class CodexResets
     /// Prints the marker with {"result": ...} or {"error": "..."}; never the server's other output.
     /// </summary>
     internal const string Driver = """
-import json, os, re, select, signal, subprocess, sys, time
+import calendar, json, os, re, select, signal, subprocess, sys, time
 mode, home = sys.argv[1], sys.argv[2]
 key = sys.argv[3] if len(sys.argv) > 3 else ''
 env = dict(os.environ)
@@ -67,6 +67,19 @@ signal.signal(signal.SIGTERM, interrupted)
 def send(msg):
     proc.stdin.write((json.dumps(msg) + '\n').encode())
     proc.stdin.flush()
+def stale_login():
+    # Codex renews a login on its own after 8 days, in the background. This server is stopped as soon as it has answered, which
+    # could lose the renewed login: the old refresh token works only once (#782). So renew it before that, and wait for the answer.
+    try:
+        with open(os.path.join(env.get('CODEX_HOME') or os.path.expanduser('~/.codex'), 'auth.json')) as f: at = json.load(f).get('last_refresh')
+        return time.time() - calendar.timegm(time.strptime(at[:19], '%Y-%m-%dT%H:%M:%S')) > 7 * 86400
+    except Exception: return False
+def renew():
+    send({'id': 3, 'method': 'account/read', 'params': {'refreshToken': True}})
+    return answer(3) is not None
+def limits(id):
+    send({'id': id, 'method': 'account/rateLimits/read', 'params': {'excludeResetCreditDetails': True}})
+    return answer(id)
 def answer(want):
     buf = b''
     while time.monotonic() < deadline:
@@ -102,9 +115,17 @@ try:
     initialized = answer(1)
     if initialized is not None and 'result' in initialized:
         send({'method': 'initialized'})
-        if mode == 'consume': send({'id': 2, 'method': 'account/rateLimitResetCredit/consume', 'params': {'idempotencyKey': key}})
-        else: send({'id': 2, 'method': 'account/rateLimits/read', 'params': {'excludeResetCreditDetails': True}})
-        msg = answer(2)
+        if mode == 'consume':
+            send({'id': 2, 'method': 'account/rateLimitResetCredit/consume', 'params': {'idempotencyKey': key}})
+            msg = answer(2)
+        else:
+            renewed = stale_login()
+            if renewed: renew()
+            msg = limits(2)
+            error = msg.get('error') if msg is not None else None
+            # The limits read does not renew an expired login by itself: do it once, then read again.
+            if not renewed and isinstance(error, dict) and re.search(r'\b401\b|unauthorized', str(error.get('message')), re.IGNORECASE) and renew():
+                msg = limits(4) or msg
         if msg is None: out = {'error': 'no answer'}
         elif 'result' in msg: out = {'result': msg['result']}
         else:

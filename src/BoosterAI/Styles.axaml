@@ -927,6 +927,7 @@
     <Setter Property="Margin" Value="10,0,0,0" />
   </Style>
   <Style Selector="TextBlock.gauge-pct.warn"><Setter Property="Foreground" Value="{DynamicResource WarningBrush}" /></Style>
+  <Style Selector="TextBlock.gauge-old.warn"><Setter Property="Foreground" Value="{DynamicResource WarningBrush}" /></Style>
   <Style Selector="TextBlock.gauge-pct.credits"><Setter Property="Foreground" Value="{DynamicResource InfoBrush}" /></Style>
   <!-- #309: the closed box holds only the agent, its account label and the limit marker (the meters are in the usage column, #330), so
        its content is centred: an even padding instead of Fluent's 12,5,0,7, which favours a line of text over an icon and a pill. -->

@@ -12,8 +12,8 @@ namespace BoosterAI;
 /// <para>#473: a box keeps its identity across the 30-second refresh; <see cref="Take"/> updates it in place, so the card's button and
 /// its lines' tooltips stay in the window, and keyboard focus and hover stay on the card while the reset text counts down.</para>
 /// </summary>
-public sealed record ModelGaugeBox(string Agent, string Key, string Account, IReadOnlyList<ModelGaugeLine> Lines, string Note = "", string NoteTip = "")
-    : INotifyPropertyChanged
+public sealed record ModelGaugeBox(string Agent, string Key, string Account, IReadOnlyList<ModelGaugeLine> Lines, string Note = "", string NoteTip = "",
+    string Old = "") : INotifyPropertyChanged
 {
     public event PropertyChangedEventHandler? PropertyChanged;
 
@@ -21,6 +21,11 @@ public sealed record ModelGaugeBox(string Agent, string Key, string Account, IRe
     public IReadOnlyList<ModelGaugeLine> Lines { get; private set; } = Lines;
     public string Note { get; private set; } = Note;
     public string NoteTip { get; private set; } = NoteTip;
+    /// <summary>#782: that the levels are not current, since when and why (<see cref="LimitText.NotCurrent"/>); empty when they are.</summary>
+    public string Old { get; private set; } = Old;
+    public bool IsOld => Old.Length > 0;
+    /// <summary>The levels could not be read, in the warning colour; not while they are merely being read.</summary>
+    public bool OldWarns => IsOld && !Old.EndsWith(Loc.Get("account.limit.old.reading"), StringComparison.Ordinal);
     public bool Highlight { get; internal set; }
 
     public string AgentName => Loc.Display("llm", Agent);
@@ -45,13 +50,14 @@ public sealed record ModelGaugeBox(string Agent, string Key, string Account, IRe
             if (Highlight) parts.Add(Loc.Get("roster.best"));
             if (Lines.Count > 0) parts.AddRange(Lines.Select(l => l.Name));
             else if (Note.Length > 0) parts.Add(Note);
+            if (IsOld) parts.Add(Old);
             return string.Join("; ", parts);
         }
     }
 
     // The lines are a list: compare them by content, so an unchanged reading does not rebuild the boxes.
     public bool Equals(ModelGaugeBox? other) => other is not null && Agent == other.Agent && Key == other.Key && Account == other.Account
-        && Note == other.Note && NoteTip == other.NoteTip && Highlight == other.Highlight && Lines.SequenceEqual(other.Lines);
+        && Note == other.Note && NoteTip == other.NoteTip && Old == other.Old && Highlight == other.Highlight && Lines.SequenceEqual(other.Lines);
     public override int GetHashCode() => HashCode.Combine(Agent, Key);
 
     /// <summary>
@@ -65,12 +71,13 @@ public sealed record ModelGaugeBox(string Agent, string Key, string Account, IRe
         Account = fresh.Account;
         Note = fresh.Note;
         NoteTip = fresh.NoteTip;
+        Old = fresh.Old;
         Highlight = fresh.Highlight;
         if (Lines.Count == fresh.Lines.Count && Lines.Zip(fresh.Lines).All(p => p.First.Label == p.Second.Label))
             foreach (var (line, update) in Lines.Zip(fresh.Lines)) line.Take(update);
         else
             Lines = fresh.Lines;
-        foreach (var name in (string[])[nameof(Account), nameof(ShowAccount), nameof(AccountTip), nameof(Note), nameof(NoteTip), nameof(HasNote),
+        foreach (var name in (string[])[nameof(Account), nameof(ShowAccount), nameof(AccountTip), nameof(Note), nameof(NoteTip), nameof(HasNote), nameof(Old), nameof(IsOld), nameof(OldWarns),
                      nameof(Highlight), nameof(Lines), nameof(Known), nameof(Tightest), nameof(Name), nameof(StatisticsName)])
             PropertyChanged?.Invoke(this, new(name));
     }
@@ -158,7 +165,7 @@ public sealed record ModelGaugeLine(LimitRow Row, bool Candidate, double? Today 
 /// </summary>
 /// <remarks><paramref name="Today"/> (#474): each quota's today share by its row's label; a quota without one has no today segment.</remarks>
 public sealed record ModelGaugeSource(string Agent, string Key, string Account, IReadOnlyList<LimitRow> Windows, IReadOnlyList<LimitRow> CreditLimits, LimitNote? Note = null,
-    IReadOnlyDictionary<string, double>? Today = null, string ReadingTip = "");
+    IReadOnlyDictionary<string, double>? Today = null, string ReadingTip = "", string Old = "");
 
 /// <summary>The start page's model gauges (#431, #439): which boxes show, in what order, and which one is highlighted.</summary>
 public static class ModelGauges
@@ -168,7 +175,7 @@ public static class ModelGauges
     /// together, each with its known windows in
     /// the popup's order (5 h, week, Fable, spend) and then its credit limits. An unknown, reset or absent window has no line: unknown
     /// is never shown as 0 %. An account without any known level gets the note instead, or no box when there is no note (nothing read).
-    /// The account is named only when the agent has more than one account.
+    /// The account is named only when the agent has more than one account. Old levels (#782) say so and are never the least used.
     /// </summary>
     public static IReadOnlyList<ModelGaugeBox> Build(IEnumerable<ModelGaugeSource> sources)
     {
@@ -179,11 +186,11 @@ public static class ModelGauges
         {
             var named = list.Count(s => s.Agent == source.Agent) > 1;
             double? Today(LimitRow r) => source.Today is { } shares && shares.TryGetValue(r.Label, out var share) ? share : null;
-            var lines = source.Windows.Where(r => r.Known && !r.Absent).Select(r => new ModelGaugeLine(r, Candidate: !r.Credits, Today(r), source.ReadingTip))
+            var lines = source.Windows.Where(r => r.Known && !r.Absent).Select(r => new ModelGaugeLine(r, Candidate: !r.Credits && source.Old.Length == 0, Today(r), source.ReadingTip))
                 .Concat(source.CreditLimits.Where(r => r.Known && !r.Absent).Select(r => new ModelGaugeLine(r, Candidate: false, Today(r), source.ReadingTip))).ToList();
             if (lines.Count == 0 && source.Note is null) continue;
             var note = source.Note is { } n ? Loc.Format("roster.limit.note", n.Caption) : "";
-            boxes.Add(new(source.Agent, source.Key, named ? source.Account : "", lines, note, source.Note?.Tip ?? ""));
+            boxes.Add(new(source.Agent, source.Key, named ? source.Account : "", lines, note, source.Note?.Tip ?? "", source.Old));
         }
         var best = Highlighted(boxes);
         if (best >= 0) boxes[best].Highlight = true;
@@ -273,7 +280,8 @@ public sealed partial class MainViewModel
                 if (UsageSample.CreditsShare(limits.Credits) is { } share)
                     credits.Add(LimitRow.For(Loc.Get("account.limit.credits.short"), new LimitWindow(share, null), now));
                 var readingTip = (limits.At is { } at ? LimitText.Age(at, now) : "") + limits.RefreshNote;
-                sources.Add(new(cli, key, account, windows, credits, LimitNoteOf(cli, key), TodayShares(cli, key, now), readingTip.Trim()));
+                sources.Add(new(cli, key, account, windows, credits, LimitNoteOf(cli, key), TodayShares(cli, key, now), readingTip.Trim(),
+                    AsksForLimits(cli) ? LimitText.NotCurrent(limits, now) : ""));
             }
         }
         return sources;
