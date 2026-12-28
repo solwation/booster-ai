@@ -509,6 +509,22 @@ public sealed class AssistantMonitorTests : IDisposable
     }
 
     [Fact]
+    public async Task AnIssueNumberIsReadDigitByDigitAndShownAsWritten()
+    {
+        var (vm, assistant) = Setup();
+        assistant.Answer = (_, _) => Task.FromResult("""{"summary":"Atlas arbetar med inloggningen (#4119)."}""");
+        vm.AssistantReadAloud = true;
+        vm.SpeechLanguage = new("sv");
+        var heard = new List<string>();
+        vm.Speak = (text, _, _) => { heard.Add(text); return Task.FromResult(SpeechResult.Spoken); };
+        Assert.True(vm.RefreshMonitor());
+        await vm.MonitorRun;
+        await vm.SpeechRun;
+        Assert.Equal(["Atlas arbetar med inloggningen (fyra ett ett nio)."], heard);
+        Assert.Equal("Atlas arbetar med inloggningen (#4119).", vm.MonitorSummary);
+    }
+
+    [Fact]
     public async Task OrchestraCountsFollowEachProjectInStatisticsAndAcrossMonitorRuns()
     {
         var (vm, assistant) = Setup();

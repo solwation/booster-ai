@@ -172,7 +172,7 @@ public sealed partial class MainViewModel
                     if (cancel.IsCancellationRequested) return;
                     if (message is null) continue;
                     language = VoiceLanguage(setting, message);
-                    var result = await Speak(message, language, cancel.Token);
+                    var result = await Speak(SpokenIssueNumbers.Say(message, language), language, cancel.Token);
                     if (result == SpeechResult.Spoken) continue;
                     Fail(result, language);
                     MissingVoice(result, language);
