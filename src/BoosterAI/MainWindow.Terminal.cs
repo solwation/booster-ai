@@ -331,6 +331,7 @@ public partial class MainWindow
     private TerminalViewModel CreateTerminalModel(TabViewModel tab)
     {
         var model = _modelFactory?.Invoke(tab) ?? TerminalViewModel.For(tab);
+        model.Paths ??= _vm.TerminalPathsFor(tab);
         model.OwnsSize = OwnsTerminalSize(tab);
         model.TrackChanged += () => SyncPaneOwnsSize(model);
         return model;

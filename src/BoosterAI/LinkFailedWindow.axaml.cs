@@ -29,5 +29,15 @@ public partial class LinkFailedWindow : ZoomableWindow
         return window;
     }
 
+    /// <summary>A local path from a terminal could not be opened (#792): shows it to copy.</summary>
+    internal static LinkFailedWindow ShowPath(Control source, string path)
+    {
+        var window = new LinkFailedWindow(path) { Title = Loc.Get("linkFailed.path.title") };
+        window.Explanation.Text = Loc.Get("linkFailed.path.text");
+        if (TopLevel.GetTopLevel(source) is Window owner) _ = window.ShowDialog(owner);
+        else window.Show();
+        return window;
+    }
+
     private void OnClose(object? sender, RoutedEventArgs e) => Close();
 }

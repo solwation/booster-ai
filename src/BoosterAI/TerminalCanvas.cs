@@ -53,9 +53,16 @@ public sealed class TerminalCanvas : Control
     // Ctrl held (#475) and where the pointer is over the view (null: elsewhere); the visible links, kept until the screen or scroll changes.
     private KeyModifiers _mods;
     private Point? _pointer;
-    private (long Version, int Top, int Rows, int Cols, IReadOnlyList<LinkSpan> Spans)? _links;
+    private (long Version, int Paths, int Top, int Rows, int Cols, IReadOnlyList<LinkSpan> Spans)? _links;
     private TopLevel? _topLevel;
     internal Func<string, bool> OpenLink { get; set; } = ExternalLink.OpenHttp;
+    /// <summary>Opens a local path the user Ctrl+clicked (#792). Away from the UI thread, since a WSL file can be slow to reach.</summary>
+    internal Action<string> OpenPath { get; set; }
+
+    private async Task OpenPathAsync(string path)
+    {
+        if (!await Task.Run(() => TerminalPaths.Open(path))) LinkFailedWindow.ShowPath(this, path);
+    }
     private DateTime? _syncSince;
     // What was drawn last: the screen does not change while synchronized output holds it.
     private long _drawnVersion = -1;
@@ -69,6 +76,7 @@ public sealed class TerminalCanvas : Control
 
     public TerminalCanvas()
     {
+        OpenPath = path => _ = OpenPathAsync(path);
         Focusable = true;
         ClipToBounds = true;
         Cursor = IbeamCursor;
@@ -86,7 +94,9 @@ public sealed class TerminalCanvas : Control
         get => _model;
         set
         {
+            if (_model?.Paths is { } old) old.Changed -= RefreshLinks;
             _model = value;
+            if (_model?.Paths is { } paths) paths.Changed += RefreshLinks;
             _scroll = 0;
             _linkPress = null;
             _links = null;
@@ -603,7 +613,7 @@ public sealed class TerminalCanvas : Control
         if (button < 0) return;
         // With mouse reporting on, a left or middle click goes to the CLI (#484); Ctrl+click on a link still opens it, Shift still selects.
         if (_reportButton is null && !_selecting && ReportCell(point.Position, e.KeyModifiers) is { } at
-            && !(button == TerminalMouse.Left && e.KeyModifiers == KeyModifiers.Control && TerminalLink.At(_model.Emulator, at.Row, at.Col) is not null))
+            && !(button == TerminalMouse.Left && e.KeyModifiers == KeyModifiers.Control && TerminalLink.At(_model.Emulator, at.Row, at.Col, _model.Paths) is not null))
         {
             Report(TerminalMouse.Report(_model.Emulator, button, at.Row, at.Col, e.KeyModifiers));
             _reportButton = button;
@@ -617,7 +627,7 @@ public sealed class TerminalCanvas : Control
         _anchor = _extent = CellAt(point.Position);
         var cell = _anchor.Value;
         _linkPress = e.KeyModifiers == KeyModifiers.Control && IsInsideGrid(point.Position)
-            && TerminalLink.At(_model.Emulator, cell.Line, cell.Col) is { } url ? (url, point.Position) : null;
+            && TerminalLink.At(_model.Emulator, cell.Line, cell.Col, _model.Paths) is { } url ? (url, point.Position) : null;
         _selecting = true;
         e.Pointer.Capture(this);
         e.Handled = true;
@@ -675,10 +685,11 @@ public sealed class TerminalCanvas : Control
             && ((Vector)(e.GetPosition(this) - link.Position)).Length <= 4 && IsInsideGrid(e.GetPosition(this)))
         {
             var cell = CellAt(e.GetPosition(this));
-            if (TerminalLink.At(_model!.Emulator, cell.Line, cell.Col) == link.Url)
+            if (TerminalLink.At(_model!.Emulator, cell.Line, cell.Col, _model.Paths) == link.Url)
             {
                 _anchor = _extent = null;
-                OpenLink(link.Url);
+                if (link.Url.StartsWith(TerminalPaths.Prefix, StringComparison.Ordinal)) OpenPath(link.Url[TerminalPaths.Prefix.Length..]);
+                else OpenLink(link.Url);
                 e.Handled = true;
                 InvalidateVisual();
                 return;
@@ -784,11 +795,15 @@ public sealed class TerminalCanvas : Control
     /// </summary>
     internal (IReadOnlyList<LinkSpan> Links, string? Hovered) LinkMarks()
     {
-        if (_preview || _model is not { } model || !CtrlHeld || !IsFocused && _pointer is null) return ([], null);
+        if (_preview || _model is not { } model || !CtrlHeld || !IsFocused && _pointer is null)
+        {
+            _links = null; // the next press of Ctrl looks again, also for files made since
+            return ([], null);
+        }
         var t = model.Emulator;
         var top = -Math.Min(_scroll, t.ScrollbackCount);
-        if (_links is not { } cached || cached.Version != t.Version || cached.Top != top || cached.Rows != t.Rows || cached.Cols != t.Cols)
-            _links = cached = (t.Version, top, t.Rows, t.Cols, TerminalLink.Visible(t, top, t.Rows));
+        if (_links is not { } cached || cached.Version != t.Version || cached.Paths != (model.Paths?.Version ?? 0) || cached.Top != top || cached.Rows != t.Rows || cached.Cols != t.Cols)
+            _links = cached = (t.Version, model.Paths?.Version ?? 0, top, t.Rows, t.Cols, TerminalLink.Visible(t, top, t.Rows, model.Paths));
         string? hovered = null;
         if (_pointer is { } p && IsInsideGrid(p))
         {

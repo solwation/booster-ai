@@ -1631,6 +1631,8 @@
   "news.linkFailed": "Det gick inte att öppna länken i webbläsaren.",
   "linkFailed.title": "Länken kunde inte öppnas",
   "linkFailed.text": "Det gick inte att öppna länken i webbläsaren. Kopiera adressen och öppna den själv:",
+  "linkFailed.path.title": "Sökvägen kunde inte öppnas",
+  "linkFailed.path.text": "Filen eller katalogen kan ha flyttats eller tagits bort. Kopiera sökvägen om du vill leta själv:",
   "linkFailed.close": "Stäng",
   "update.more.tip": "Visar nyheterna i BoosterAI",
   "money.usd": "{0} $",

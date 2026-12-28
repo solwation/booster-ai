@@ -1631,6 +1631,8 @@
   "news.linkFailed": "The link could not be opened in the browser.",
   "linkFailed.title": "The link could not be opened",
   "linkFailed.text": "The link could not be opened in the browser. Copy the address and open it yourself:",
+  "linkFailed.path.title": "The path could not be opened",
+  "linkFailed.path.text": "The file or folder may have been moved or removed. Copy the path to look for it yourself:",
   "linkFailed.close": "Close",
   "update.more.tip": "Shows what is new in BoosterAI",
   "money.usd": "${0}",

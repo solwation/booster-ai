@@ -20,6 +20,9 @@ namespace BoosterAI;
 /// </summary>
 public sealed class TerminalViewModel : Observable, IDisposable
 {
+    /// <summary>The local paths Ctrl+click opens (#792); null: only web links.</summary>
+    internal TerminalPaths? Paths { get; set; }
+
     public static readonly TimeSpan RedrawWait = TimeSpan.FromSeconds(3);
     /// <summary>How often the view writes an "alive" line, so bs_pty keeps looking for keys every 0.02 s (it slows down after 30 s).</summary>
     public static readonly TimeSpan KeepAliveEvery = TimeSpan.FromSeconds(20);

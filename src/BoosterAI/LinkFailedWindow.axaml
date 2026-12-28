@@ -7,7 +7,7 @@
         Width="520" SizeToContent="Height" CanResize="False"
         WindowStartupLocation="CenterOwner">
   <StackPanel Margin="28,24,28,22" Spacing="14">
-    <TextBlock Text="{local:T linkFailed.text}" TextWrapping="Wrap" LineHeight="21" />
+    <TextBlock x:Name="Explanation" Text="{local:T linkFailed.text}" TextWrapping="Wrap" LineHeight="21" />
     <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="{StaticResource RadiusMedium}" Padding="10,7">
       <SelectableTextBlock x:Name="UrlText" Classes="path" TextWrapping="Wrap" Foreground="{DynamicResource TextBrush}" />
     </Border>
