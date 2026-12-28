@@ -1,6 +1,52 @@
 {
   "releases": [
     {
+      "version": "0.132.1",
+      "date": "2026-12-28",
+      "previous": "0.132.0",
+      "summary": {
+        "sv": "Frågor, notiser och kort hamnar inte längre under Issueflow, och gammal användning på startsidan märks ut.",
+        "en": "Questions, notices and cards no longer end up under Issueflow, and old usage on the start page is marked."
+      },
+      "features": [
+        {
+          "issue": 781,
+          "title": {
+            "sv": "Frågor syns ovanpå Issueflow",
+            "en": "Questions show over Issueflow"
+          },
+          "howto": {
+            "sv": "När en agent frågar något medan Issueflow syns i en ruta döljs sidan tills du har svarat eller stängt frågan, och kommer sedan tillbaka som den var. AI-notisen och boost-kortet syns också ovanpå sidan.",
+            "en": "When an agent asks something while a pane shows Issueflow, the page hides until you have answered or closed the question, and then comes back as it was. The AI notice and the boost card also show over the page."
+          },
+          "docs": "DETAILS.md#issueflow-pane",
+          "topic": "pane-content"
+        },
+        {
+          "issue": 782,
+          "title": {
+            "sv": "Se om användningen på startsidan är aktuell",
+            "en": "See whether usage on the start page is current"
+          },
+          "howto": {
+            "sv": "Rutorna under fliklistan visar när ett gammalt värde lästes och varför det inte är aktuellt, till exempel att inloggningen har gått ut. Logga in igen under Inställningar så läses värdet direkt.",
+            "en": "The boxes under the tab list say when an old value was read and why it is not current, for example that the login has expired. Log in again in Settings and the value is read at once."
+          },
+          "docs": "DETAILS.md#accounts-per-agent",
+          "topic": "usage-meters",
+          "image": {
+            "sv": "releases/0.132.1/usage-sv.png",
+            "en": "releases/0.132.1/usage-en.png"
+          }
+        }
+      ],
+      "changes": [
+        "Show the AI notice and the boost card over the Issueflow page (#783)",
+        "Show on the start page when usage is not current, and keep unused Codex logins alive (#782)",
+        "Hide the Issueflow page under a question and the update window (#781)"
+      ]
+    },
+    {
       "version": "0.132.0",
       "date": "2026-12-26",
       "previous": "0.131.0",
