@@ -84,9 +84,28 @@ public partial class MainWindow
         AccountStatisticsPage.DataContext = model;
         AccountStatisticsPage.BackRequested -= CloseAccountStatistics;
         AccountStatisticsPage.BackRequested += CloseAccountStatistics;
+        AccountStatisticsPage.SettingsCard.ModeRequested -= OnPageModeRequested;
+        AccountStatisticsPage.SettingsCard.ModeRequested += OnPageModeRequested;
+        AccountStatisticsPage.SettingsCard.SettingsRequested -= OnPageSettingsRequested;
+        AccountStatisticsPage.SettingsCard.SettingsRequested += OnPageSettingsRequested;
+        if (!sample) _vm.SetupAgentsOpened();
         ShowUsagePage(AccountStatisticsPage, from, method, () => AccountStatisticsPage.FocusBack(method));
         if (!sample) _ = model.RefreshAsync();
         return model;
+    }
+
+    /// <summary>#787: a permission mode picked on the page. While Settings is open over it, the same choice is made and asked about there.</summary>
+    private async void OnPageModeRequested(AgentInfo agent, bool repair)
+    {
+        if (AccountStatisticsPage.DataContext is not AccountStatisticsViewModel model || OwnedWindows.OfType<SettingsWindow>().Any()) return;
+        await model.ChangeModeAsync(agent, a => ConfirmSetupWindow.AgentMode(a).ShowDialog<bool>(this), repair);
+    }
+
+    private async void OnPageSettingsRequested(AgentInfo agent, int section)
+    {
+        var settings = new SettingsWindow(_vm);
+        settings.ShowAgent(agent, section);
+        await settings.ShowDialog(this);
     }
 
     internal void CloseAccountStatistics()

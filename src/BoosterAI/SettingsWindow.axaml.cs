@@ -173,6 +173,14 @@ public partial class SettingsWindow : ZoomableWindow
     {
         if ((sender as Control)?.DataContext is AgentInfo agent) { _vm.Setup.SelectedAgent = agent; agent.Section = 0; }
     }
+    /// <summary>Opens on the agent's page at a section (#787): 0 overview, 1 permissions, 2 context, 3 accounts.</summary>
+    internal void ShowAgent(AgentInfo agent, int section)
+    {
+        SelectedTabIndex = 4;
+        _vm.Setup.SelectedAgent = agent;
+        agent.Section = section;
+    }
+
     private void OnAgentSection(object? sender, RoutedEventArgs e)
     {
         if (sender is Button { DataContext: AgentInfo agent, Tag: string section } && int.TryParse(section, out var index)) agent.Section = Math.Clamp(index, 0, 3);

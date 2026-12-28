@@ -30,15 +30,15 @@
           <TextBlock Text="{local:T usage.detail.back}" />
         </StackPanel>
       </Button>
-      <StackPanel Grid.Column="1" Spacing="4" Margin="6,0,0,0" VerticalAlignment="Center">
-        <TextBlock Classes="title" Text="{local:T stats.title}" TextTrimming="CharacterEllipsis" />
-        <StackPanel Orientation="Horizontal" Spacing="8">
-          <local:AgentIcon Cli="{Binding Agent}" Width="18" Height="18" />
-          <TextBlock Classes="body-small detail-value" Text="{Binding AgentName}" VerticalAlignment="Center" />
-          <Border Classes="account-pill" VerticalAlignment="Center">
+      <StackPanel Grid.Column="1" Spacing="3" Margin="6,0,0,0" VerticalAlignment="Center">
+        <Grid ColumnDefinitions="Auto,Auto,*" ColumnSpacing="10">
+          <local:AgentIcon Cli="{Binding Agent}" Width="24" Height="24" VerticalAlignment="Center" />
+          <TextBlock x:Name="PageTitle" Grid.Column="1" Classes="title" Text="{Binding Title}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+          <Border Grid.Column="2" Classes="account-pill" HorizontalAlignment="Left" VerticalAlignment="Center">
             <TextBlock Classes="caption" Text="{Binding Account}" TextTrimming="CharacterEllipsis" />
           </Border>
-        </StackPanel>
+        </Grid>
+        <TextBlock Classes="muted caption" Text="{local:T stats.title}" TextTrimming="CharacterEllipsis" />
       </StackPanel>
       <!-- #785: logs in to the shown account; the primary look when the account's login is why its levels are not current. -->
       <Button x:Name="LoginButton" Grid.Column="2" Classes="main-action" Classes.primary="{Binding NeedsLogin}" Classes.secondary="{Binding !NeedsLogin}"
@@ -62,6 +62,21 @@
         <Border x:Name="LoginSection" Classes="callout" Classes.warning="{Binding LoginWarns}" IsVisible="{Binding HasLoginMessage}">
           <TextBlock Classes="body-small" Text="{Binding LoginMessage}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
         </Border>
+        <!-- #786, #787: the levels the start page's box shows, beside the agent's settings. -->
+        <local:SideBySidePanel>
+          <Border x:Name="LevelsSection" Classes="callout detail-card">
+            <StackPanel Spacing="10" Grid.IsSharedSizeScope="True">
+              <StackPanel Spacing="3">
+                <TextBlock Classes="sectionhead" Text="{local:T usage.detail.current}" />
+                <TextBlock Classes="muted caption" Text="{Binding LevelsNote}" IsVisible="{Binding HasLevelsNote}" TextWrapping="Wrap" />
+              </StackPanel>
+              <local:ModelGaugeLinesView DataContext="{Binding Levels}" IsVisible="{Binding Known}" x:DataType="local:ModelGaugeBox" />
+              <TextBlock Classes="body-small muted" Text="{Binding LevelsMissing}" IsVisible="{Binding !Levels.Known}" TextWrapping="Wrap" />
+            </StackPanel>
+          </Border>
+          <local:AgentSettingsCard x:Name="SettingsCard" />
+        </local:SideBySidePanel>
+
         <!-- #563: what the account used today, before the filters (they do not apply): a bar per quota window with a reading today
              (percentage points since local midnight, TodayUsage as on the usage detail view, #562) and the tokens measured today. -->
         <Border x:Name="TodaySection" Classes="callout detail-card" IsVisible="{Binding ShowToday}">

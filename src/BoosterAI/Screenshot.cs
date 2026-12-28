@@ -396,6 +396,7 @@ internal static class Screenshot
             var sampleNow = new DateTimeOffset(2026, 12, 10, 14, 0, 0, TimeSpan.Zero);
             vm.LimitsClock = () => sampleNow;
             vm.ShowSampleLimitsForAll();
+            vm.ShowSampleAgents(codexConfigMismatch: o.Section == "codex-config");
             // With --fake-old-limits (#785): codex's page says that its login has expired.
             if (Environment.GetCommandLineArgs().Contains("--fake-old-limits")) vm.ShowSampleOldLimits();
             if (o.FakeAccountStatistics == "quota") vm.ShowSampleUsageHistory();

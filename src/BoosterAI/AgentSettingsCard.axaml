@@ -1,0 +1,52 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="using:BoosterAI"
+             x:Class="BoosterAI.AgentSettingsCard" x:DataType="local:AccountStatisticsViewModel">
+  <!-- #787: the agent's most used settings on its account page; the rest opens in Settings at the right place. -->
+  <Border Classes="callout detail-card">
+    <StackPanel Spacing="10">
+      <StackPanel Spacing="3">
+        <TextBlock Classes="sectionhead" Text="{Binding SettingsTitle}" TextWrapping="Wrap" />
+        <TextBlock Classes="muted caption" Text="{Binding SettingsScope}" TextWrapping="Wrap" />
+      </StackPanel>
+      <TextBlock x:Name="SettingsUnavailable" Classes="body-small" Text="{Binding SettingsMissing}" IsVisible="{Binding !Settings.IsInstalled}" TextWrapping="Wrap" />
+      <StackPanel Spacing="10" IsVisible="{Binding Settings.IsInstalled}">
+        <StackPanel Spacing="5" DataContext="{Binding Settings}" x:DataType="local:AgentInfo">
+          <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+            <TextBlock Classes="body-small" Text="{local:T stats.settings.permissions}" VerticalAlignment="Center" />
+            <ComboBox x:Name="ModeBox" Grid.Column="1" ItemsSource="{Binding ModeChoices}" SelectedItem="{Binding SelectedMode}" SelectionChanged="OnMode"
+                      IsEnabled="{Binding CanSelectMode}" HorizontalAlignment="Stretch" AutomationProperties.Name="{local:T stats.settings.permissions}"
+                      AutomationProperties.HelpText="{Binding ModeExplanation}">
+              <ComboBox.ItemTemplate><DataTemplate x:DataType="local:AgentModeChoice"><TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis" /></DataTemplate></ComboBox.ItemTemplate>
+            </ComboBox>
+          </Grid>
+          <TextBlock Classes="muted caption" Text="{Binding ModeExplanation}" TextWrapping="Wrap" />
+          <Border Background="{DynamicResource WarningSurfaceBrush}" CornerRadius="{StaticResource RadiusMedium}" Padding="10" IsVisible="{Binding HasConfigWarning}">
+            <StackPanel Spacing="8">
+              <TextBlock Classes="caption" Text="{Binding ConfigWarningText}" TextWrapping="Wrap" />
+              <Button x:Name="RepairButton" Classes="secondary" Content="{local:T agents.codexConfig.repair}" Click="OnRepair" IsVisible="{Binding CanRepairConfig}" HorizontalAlignment="Left" />
+            </StackPanel>
+          </Border>
+        </StackPanel>
+        <!-- Claude's advisor (#303), as on its page in Settings. -->
+        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12" IsVisible="{Binding Settings.IsClaude}">
+          <CheckBox x:Name="AdvisorBox" Content="{local:T advisor.label}" IsChecked="{Binding Main.ClaudeAdvisorOn}" ToolTip.Tip="{local:T advisor.setting.rule}" />
+          <ComboBox Grid.Column="1" ItemsSource="{Binding Main.ClaudeAdvisorModels}" SelectedItem="{Binding Main.SelectedClaudeAdvisorModel}"
+                    IsEnabled="{Binding Main.ClaudeAdvisorOn}" HorizontalAlignment="Stretch" AutomationProperties.Name="{local:T advisor.setting.model}">
+            <ComboBox.ItemTemplate><DataTemplate x:DataType="local:ClaudeAdvisorChoice"><TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis" /></DataTemplate></ComboBox.ItemTemplate>
+          </ComboBox>
+        </Grid>
+      </StackPanel>
+      <TextBlock x:Name="SettingsResult" Classes="body-small" Classes.warning="{Binding SettingsFailed}" Text="{Binding SettingsResult}" IsVisible="{Binding HasSettingsResult}"
+                 TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+      <WrapPanel Margin="0,0,0,-6">
+        <Button x:Name="ContextButton" Classes="secondary" Tag="2" Click="OnOpenSettings" IsVisible="{Binding Settings.IsInstalled}" Margin="0,0,8,6"
+                Content="{local:T agents.section.context}" ToolTip.Tip="{local:T stats.settings.context.tip}" />
+        <Button x:Name="AccountsButton" Classes="secondary" Tag="3" Click="OnOpenSettings" IsVisible="{Binding CanOpenAccounts}" Margin="0,0,8,6"
+                Content="{local:T account.section}" ToolTip.Tip="{local:T stats.settings.accounts.tip}" />
+        <Button x:Name="AllSettingsButton" Classes="secondary" Tag="0" Click="OnOpenSettings" Margin="0,0,0,6"
+                Content="{local:T stats.settings.all}" ToolTip.Tip="{local:T stats.settings.all.tip}" />
+      </WrapPanel>
+    </StackPanel>
+  </Border>
+</UserControl>

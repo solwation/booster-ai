@@ -43,6 +43,7 @@ public sealed partial class AccountStatisticsViewModel
 
     private void OnLoginChanged()
     {
+        RaiseLevels();
         foreach (var name in new[] { nameof(NeedsLogin), nameof(LoginText), nameof(LoginName), nameof(LoginMessage), nameof(HasLoginMessage), nameof(LoginWarns) }) Raise(name);
         var needed = Trouble is not null;
         // The account can be read again: its quota history and today's bars follow without reopening the page.
@@ -80,10 +81,16 @@ public sealed partial class MainViewModel
     {
         if (!AsksForLimits(agent)) return null;
         var now = LimitsClock();
-        var limits = (AccountsEditor(agent) is { } editor ? SelectedLimits(editor, agent, key, includeFable: agent == "claude") : AgentLimitsOf(agent)).AsOf(now);
+        var limits = LevelsOf(agent, key).AsOf(now);
         return LimitText.NotCurrent(limits, now).Length > 0 && limits.RefreshStatus is QuotaReadStatus.Authentication or QuotaReadStatus.Unavailable
             ? limits.RefreshStatus : null;
     }
+
+    private AccountLimits LevelsOf(string agent, string key) =>
+        AccountsEditor(agent) is { } editor ? SelectedLimits(editor, agent, key, includeFable: agent == "claude") : AgentLimitsOf(agent);
+
+    /// <summary>When the account's levels were read (#786); null before any reading.</summary>
+    internal DateTimeOffset? LevelsReadAt(string agent, string key) => LevelsOf(agent, key).At;
 
     /// <summary>Opens the login tab for an account by its key (its directory, empty for the default account).</summary>
     internal void LoginTo(string agent, string key, string name)

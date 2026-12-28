@@ -1,0 +1,38 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="using:BoosterAI"
+             x:Class="BoosterAI.ModelGaugeLinesView" x:DataType="local:ModelGaugeBox">
+  <!-- A box's quota lines, on the start page and at the top of the account's page (#786). The labels share one column width in the
+       nearest Grid.IsSharedSizeScope. -->
+  <ItemsControl ItemsSource="{Binding Lines}">
+    <ItemsControl.ItemsPanel>
+      <ItemsPanelTemplate><StackPanel Spacing="6" /></ItemsPanelTemplate>
+    </ItemsControl.ItemsPanel>
+    <ItemsControl.ItemTemplate>
+      <DataTemplate x:DataType="local:ModelGaugeLine">
+        <Grid Background="Transparent" ToolTip.Tip="{Binding Tip}" AutomationProperties.Name="{Binding Name}" RowDefinitions="Auto,Auto">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="Auto" MinWidth="56" SharedSizeGroup="label" />
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="Auto" />
+          </Grid.ColumnDefinitions>
+          <TextBlock Grid.Column="0" Classes="body-small muted" Text="{Binding Label}" VerticalAlignment="Center" Margin="0,0,12,0" />
+          <!-- #474: with a today share the meter is the whole level in the today colour, and the share already used at
+               midnight is drawn over it in the usual colour, so the last segment is today's. #485: the segment alone
+               shows it; the tooltip and accessible name give the share, the line under the meter only the reset time. -->
+          <Grid Grid.Column="1" VerticalAlignment="Center">
+            <ProgressBar Classes="limit-meter gauge-meter" Classes.warn="{Binding Warn}" Classes.credits="{Binding Credits}"
+                         Classes.today="{Binding HasToday}" Value="{Binding Used}" Minimum="0" Maximum="100" />
+            <ProgressBar Classes="limit-meter gauge-before" Classes.warn="{Binding Warn}" Classes.credits="{Binding Credits}"
+                         IsVisible="{Binding HasToday}" IsHitTestVisible="False" Background="Transparent"
+                         Value="{Binding Before}" Minimum="0" Maximum="100" />
+          </Grid>
+          <TextBlock Grid.Column="2" Classes="body-small gauge-pct" Classes.warn="{Binding Warn}" Classes.credits="{Binding Credits}"
+                     Text="{Binding PercentText}" VerticalAlignment="Center" />
+          <TextBlock Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Classes="caption muted gauge-reset" IsVisible="{Binding HasReset}"
+                     TextWrapping="Wrap" Margin="0,2,0,0" Text="{Binding ResetText}" />
+        </Grid>
+      </DataTemplate>
+    </ItemsControl.ItemTemplate>
+  </ItemsControl>
+</UserControl>
