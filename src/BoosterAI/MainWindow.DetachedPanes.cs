@@ -9,8 +9,10 @@ namespace BoosterAI;
 /// Panes in windows of their own (#761): the main window keeps the list of <see cref="DetachedTerminalWindow"/>s and hands pane models
 /// over between them and its own terminal view, so a tab is shown in at most one pane over all windows and no session restarts.
 /// </summary>
-public partial class MainWindow : IPaneWindow
+public partial class MainWindow : IPaneWindow, IOverNativePages
 {
+    IEnumerable<Visual> IOverNativePages.OverNativePages => [MonitorToast.Card, BoostCard.Card];
+
     private readonly List<DetachedTerminalWindow> _detached = [];
     /// <summary>Shells whose window closed (or that were stepped past there) without a free pane: they run until <b>Terminal</b> is picked.</summary>
     private readonly List<TerminalViewModel> _backgroundShells = [];

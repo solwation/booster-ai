@@ -106,8 +106,36 @@ internal sealed class IssueflowBrowser(Action<IssueflowBrowser> failed, string? 
         IsVisible = !covered;
     }
 
+    private IReadOnlyList<PixelRect> _holes = [];
+    /// <summary>#783: what the window's own notice and card cover of this page now, left out of its native window.</summary>
+    internal IReadOnlyList<PixelRect> Holes => _holes;
+
+    // Every layout pass: the notice or card showed, moved, grew or went away, or this page did.
+    private void UpdateHoles(object? sender, EventArgs e)
+    {
+        if (TopLevel.GetTopLevel(this) is not { } root) return;
+        var over = root is IOverNativePages window && NativeCutouts.In(this, root) is { } page
+            ? NativeCutouts.Holes(page, window.OverNativePages.Select(v => NativeCutouts.In(v, root)).OfType<Rect>(), root.RenderScaling) : [];
+        if (over.SequenceEqual(_holes)) return;
+        _holes = over;
+        ApplyHoles();
+    }
+
+    // Avalonia's holder window around the page's own: the page, its browser windows and the holder are all cut.
+    private void ApplyHoles()
+    {
+        if (_hwnd != 0 && OperatingSystem.IsWindows()) NativeCutouts.Apply(NativeCutouts.GetParent(_hwnd), _holes);
+    }
+
+    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        LayoutUpdated -= UpdateHoles;
+        base.OnDetachedFromVisualTree(e);
+    }
+
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
     {
+        LayoutUpdated += UpdateHoles;
         try { base.OnAttachedToVisualTree(e); }
         catch (InvalidOperationException) { Dispatcher.UIThread.Post(() => failed(this)); }
     }
@@ -119,6 +147,7 @@ internal sealed class IssueflowBrowser(Action<IssueflowBrowser> failed, string? 
         // Let Avalonia finish attaching the native child before WebView2 shows the page in it.
         Dispatcher.UIThread.Post(() =>
         {
+            if (hwnd == _hwnd) ApplyHoles(); // now in its holder window
             if (hwnd != _hwnd || !IssueflowCredentials.Current.IsValidated) return;
             _keeper.Attach(this, hwnd, () => failed(this));
             if (_covered) _keeper.Cover(this, true);

@@ -5,7 +5,7 @@
   <!-- The boost question (#525), a card floating over the main window's lower right corner (#527): it moves nothing under it and does
        not take the focus. The check box makes boosts start by themselves from now on (AppConfig.Boost = auto). -->
   <!-- The margin is room for the shadow, which the view's bounds would clip. -->
-  <Border Classes="boost-card" Width="380" Margin="24,16,24,32" AutomationProperties.Name="{Binding BoostOfferText}" AutomationProperties.LiveSetting="Polite">
+  <Border x:Name="Card" Classes="boost-card" Width="380" Margin="24,16,24,32" AutomationProperties.Name="{Binding BoostOfferText}" AutomationProperties.LiveSetting="Polite">
     <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto">
       <Image Source="avares://BoosterAI/Assets/boosterai-small.png" Width="24" Height="24" VerticalAlignment="Top" Margin="0,0,12,0"
              AutomationProperties.AccessibilityView="Raw" />

@@ -459,6 +459,37 @@ public sealed class DetachedTerminalTests : IDisposable
         Settle(window);
     });
 
+    /// <summary>#783: the boost card over the Issueflow pane gets a hole in the page's native window, also zoomed, and the hole goes with the card.</summary>
+    [Fact]
+    public void TheIssueflowPageLeavesTheBoostCardFree() => Run(TerminalLayout.Grid2x2Id, (window, vm) =>
+    {
+        window.SetIssueflowEnabled(true);
+        window.ShowPaneIssueflow(3);
+        Settle(window);
+        var view = Assert.IsType<IssueflowView>(window.TerminalViewControl.PaneViews[3].FindControl<Decorator>("IssueflowHost")!.Child);
+        var page = new IssueflowBrowser(_ => { });
+        view.FindControl<Decorator>("Browser")!.Child = page;
+        Settle(window);
+        Assert.Empty(page.Holes);
+
+        void AssertHole()
+        {
+            var card = NativeCutouts.In(window.BoostCard.Card, window)!.Value;
+            var bounds = NativeCutouts.In(page, window)!.Value;
+            Assert.True(bounds.Intersects(card), $"{bounds} {card}");
+            Assert.Equal(NativeCutouts.Holes(bounds, [card], window.RenderScaling), page.Holes);
+        }
+        vm.Tabs[0].HasBoostOffer = true;
+        Settle(window);
+        AssertHole();
+        vm.ZoomIn();
+        Settle(window);
+        AssertHole();
+        vm.Tabs[0].HasBoostOffer = false;
+        Settle(window);
+        Assert.Empty(page.Holes);
+    });
+
     [Fact]
     public void KeysWorkInTheDetachedWindow() => Run(TerminalLayout.Grid2x2Id, (window, vm) =>
     {

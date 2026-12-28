@@ -1021,7 +1021,8 @@ saves its new place for the next start. While a drag draws over the Issueflow pa
 dragged pane, or the pane it would drop on), the page hides so the frame shows, and comes back as it
 was: the WebView2 window would otherwise cover it, and the window holding the pointer keeps the
 mouse while the button is down. It hides in the same way under a question or the update window drawn over
-the panes (#781), and the keyboard goes from the page to what is drawn. When a window of its own that shows Issueflow closes, Issueflow goes
+the panes (#781), and the keyboard goes from the page to what is drawn. The AI summary's notice and the boost card
+cover only a part of it: there the page's window gets a hole (`NativeCutouts`, #783), and the rest of the page stays. When a window of its own that shows Issueflow closes, Issueflow goes
 back to an empty pane of the main window's multi-pane layout; with none, its page waits parked. When no pane shows it, BoosterAI moves the page's WebView2
 controller to a hidden, never shown window (`IssueflowParking`) instead of closing it; the next pane
 that shows Issueflow moves it into its own window (`CoreWebView2Controller.ParentWindow`) and sizes
