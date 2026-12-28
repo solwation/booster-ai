@@ -137,6 +137,34 @@ public sealed class AgentPageSettingsTests : IDisposable
         finally { window.Close(); }
     });
 
+    /// <summary>#788: no empty token or today card and no filters without effect for an agent without a token history.</summary>
+    [Fact]
+    public void AnAgentWithoutTokenHistoryHasNoEmptyCards() => UiSession.Run(() =>
+    {
+        using var vm = Sample();
+        var window = new MainWindow(vm) { Width = 1100, Height = 900 };
+        window.Show();
+        try
+        {
+            void Shows(string agent, bool tokens)
+            {
+                var model = window.OpenAccountStatistics(vm.ModelGaugeItems.First(b => b.Agent == agent), sample: true);
+                model.SetReport(tokens ? new(TokenReportState.Available, [new(Now.AddHours(-1), "m", null, 10, 5)]) : TokenReport.Without(TokenReportState.Unsupported), Now);
+                Dispatcher.UIThread.RunJobs();
+                var page = window.GetVisualDescendants().OfType<AccountStatisticsView>().Single();
+                Assert.Equal(tokens, page.FindControl<Border>("TokenSection")!.IsEffectivelyVisible);
+                Assert.Equal(tokens, page.FindControl<Border>("TodaySection")!.IsEffectivelyVisible);
+                Assert.Equal(tokens, page.FindControl<WrapPanel>("TokenFilters")!.IsEffectivelyVisible);
+                Assert.Equal(tokens, page.FindControl<Button>("RefreshButton")!.IsEffectivelyVisible);
+                Assert.Equal(!tokens, page.FindControl<TextBlock>("NoTokenHistory")!.IsEffectivelyVisible);
+                Assert.True(page.FindControl<ComboBox>("PeriodBox")!.IsEffectivelyVisible);
+            }
+            Shows("agy", false);
+            Shows("claude", true);
+        }
+        finally { window.Close(); }
+    });
+
     [Theory]
     [InlineData(1000, 2, true)]
     [InlineData(694, 2, true)]

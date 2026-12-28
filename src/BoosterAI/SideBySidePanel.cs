@@ -7,14 +7,15 @@ namespace BoosterAI;
 public sealed class SideBySidePanel : Panel
 {
     public const double MinItemWidth = 340;
-    public const double Gap = 14;
+    /// <summary>The room between the two.</summary>
+    public double Gap { get; set; } = 14;
 
-    internal static bool Beside(int count, double width) => count == 2 && width >= 2 * MinItemWidth + Gap;
+    internal static bool Beside(int count, double width, double gap = 14) => count == 2 && width >= 2 * MinItemWidth + gap;
 
     protected override Size MeasureOverride(Size availableSize)
     {
         var cards = Children.Where(c => c.IsVisible).ToList();
-        var beside = Beside(cards.Count, availableSize.Width);
+        var beside = Beside(cards.Count, availableSize.Width, Gap);
         var width = beside ? (availableSize.Width - Gap) / 2 : availableSize.Width;
         foreach (var card in cards) card.Measure(new Size(width, double.PositiveInfinity));
         if (cards.Count == 0) return default;
@@ -25,7 +26,7 @@ public sealed class SideBySidePanel : Panel
     protected override Size ArrangeOverride(Size finalSize)
     {
         var cards = Children.Where(c => c.IsVisible).ToList();
-        if (Beside(cards.Count, finalSize.Width))
+        if (Beside(cards.Count, finalSize.Width, Gap))
         {
             var width = (finalSize.Width - Gap) / 2;
             cards[0].Arrange(new Rect(0, 0, width, finalSize.Height));
