@@ -249,11 +249,13 @@ public sealed partial class MainViewModel
         if (gauges.Count == _modelGauges.Count && gauges.Zip(_modelGauges).All(p => p.First.Agent == p.Second.Agent && p.First.Key == p.Second.Key))
         {
             foreach (var (box, fresh) in _modelGauges.Zip(gauges)) box.Take(fresh);
+            AccountLoginChanged?.Invoke();
             return;
         }
         _modelGauges = gauges;
         Raise(nameof(ModelGaugeItems));
         Raise(nameof(HasModelGauges));
+        AccountLoginChanged?.Invoke();
     }
 
     /// <summary>

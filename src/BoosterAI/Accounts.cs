@@ -43,11 +43,15 @@ public static class Accounts
         _ => "",
     };
 
+    /// <summary>Whether BoosterAI can open a login tab for the agent (#785): also agy, which only has its default account.</summary>
+    public static bool HasLogin(string llm) => llm is "claude" or "codex" or "agy";
+
     /// <summary>The agent's command that logs in to the account the variable points at.</summary>
     public static string LoginCommand(string llm) => llm switch
     {
         "claude" => "claude auth login",
         "codex" => "codex login",
+        "agy" => "agy login",
         _ => throw new ArgumentException("The agent has no separate accounts.", nameof(llm)),
     };
 
@@ -138,13 +142,13 @@ public static class Accounts
 
     /// <summary>
     /// The one-off login tab for the default account (#193): the agent's own directory, so an inherited variable is taken
-    /// away first; otherwise as <see cref="LoginScript(AgentAccount, string?)"/>.
+    /// away first (agy has none, #785); otherwise as <see cref="LoginScript(AgentAccount, string?)"/>.
     /// </summary>
     public static string DefaultLoginScript(string agent, string name, string? marker = null)
     {
-        var variable = EnvVar(agent) ?? throw new ArgumentException("The agent has no separate accounts.", nameof(agent));
-        var note = $"BoosterAI: {name} ({DefaultDirectory(agent)})".Replace(';', ',');
-        return $"unset {variable} && cd ~ && printf '%s\\n' {Launcher.Quote(note)} && {LoginTail(agent, marker)}";
+        var clear = EnvVar(agent) is { } variable ? $"unset {variable} && " : "";
+        var note = $"BoosterAI: {name} ({(DefaultDirectory(agent) is { Length: > 0 } directory ? directory : agent)})".Replace(';', ',');
+        return $"{clear}cd ~ && printf '%s\\n' {Launcher.Quote(note)} && {LoginTail(agent, marker)}";
     }
 
     /// <summary>

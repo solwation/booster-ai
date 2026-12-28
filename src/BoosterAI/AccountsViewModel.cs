@@ -827,7 +827,12 @@ public sealed partial class MainViewModel
     /// <summary>#782: the account has just logged in, so its plan limits are read now instead of at the next interval.</summary>
     internal Task RefreshLimitsAfterLoginAsync(string cli, string? directory)
     {
-        if (!AccountLimitsEnabled || cli is not ("claude" or "codex")) return Task.CompletedTask;
+        if (!AccountLimitsEnabled || !Accounts.HasLogin(cli)) return Task.CompletedTask;
+        if (cli == "agy")
+        {
+            lock (_agentLimitsLock) { _agyAttemptedAt = DateTimeOffset.MinValue; _agyReadFailures = 0; }
+            return RefreshAgyQuotaAsync();
+        }
         if (cli == "codex") return AccountsEditor("codex")!.RefreshResetsAsync(force: true, new HashSet<string> { directory ?? "" });
         FableUsage.Expire(_cfg.WslDistro, directory);
         return ReadFableQuotaAsync(directory ?? "");
@@ -1388,8 +1393,11 @@ public sealed partial class MainViewModel
             Tabs = [new TabConfig { Name = Loc.Format("account.login.tab", name).Replace(';', ','), Directory = "~", Llm = Catalog.ShellOnly, Script = script(wslMarker) }],
         };
         var error = invalid ?? Launcher.Launch(cfg);
-        ShowLaunchOutcome(error, cfg.Tabs, retry, Loc.Format("account.login.started", name, Accounts.LoginCommand(agent)));
-        if (error == "" && winMarker is not null) _ = WatchLoginAsync(agent, name, account, winMarker);
+        var started = Loc.Format("account.login.started", name, Accounts.LoginCommand(agent));
+        ShowLaunchOutcome(error, cfg.Tabs, retry, started);
+        var notice = new LoginNotice(error == "" ? started : error, Failed: error != "", Running: error == "" && winMarker is not null);
+        SetLoginNotice(agent, account?.Directory, notice);
+        if (notice.Running) _ = WatchLoginAsync(agent, name, account, winMarker!, notice);
     }
 
     internal TimeSpan LoginPoll { get; set; } = TimeSpan.FromSeconds(1);
@@ -1399,10 +1407,11 @@ public sealed partial class MainViewModel
     /// Waits for the login tab's marker file (its exit code), then re-checks the account's login at once and tells the result in
     /// the status line (#306): calm and non-modal, no window is raised. Gives up quietly after <see cref="LoginWatchLimit"/>.
     /// </summary>
-    internal async Task WatchLoginAsync(string agent, string name, AgentAccount? account, string marker)
+    internal async Task WatchLoginAsync(string agent, string name, AgentAccount? account, string marker, LoginNotice? notice = null)
     {
         try
         {
+            var key = account?.Directory;
             var deadline = DateTime.UtcNow + LoginWatchLimit;
             string? text = null;
             while (DateTime.UtcNow < deadline)
@@ -1412,14 +1421,24 @@ public sealed partial class MainViewModel
                 if (!string.IsNullOrEmpty(text)) break;
                 await Task.Delay(LoginPoll);
             }
-            if (string.IsNullOrEmpty(text)) return;
+            if (string.IsNullOrEmpty(text))
+            {
+                if (notice is not null && ReferenceEquals(LoginNoticeOf(agent, key), notice)) SetLoginNotice(agent, key, null);
+                return;
+            }
             try { File.Delete(marker); } catch (IOException) { }
             var code = int.TryParse(text, out var rc) ? rc : 1;
-            var status = await AccountsEditor(agent)!.RecheckAsync(account);
-            if (code == 0) _ = RefreshLimitsAfterLoginAsync(agent, account?.Directory);
+            // agy has no login status to ask for (#785): its command's exit code is the answer.
+            var status = AccountsEditor(agent) is { } editor ? await editor.RecheckAsync(account) : new AccountLoginStatus(LoginState.LoggedIn);
             var display = Loc.Display("llm", agent);
-            ShowStatus(code == 0 ? Loc.Format("account.login.result", name, display, status.Text)
-                : Loc.Format("account.login.result.failed", name, display, code));
+            var result = code == 0 ? Loc.Format("account.login.result", name, display, status.Text)
+                : Loc.Format("account.login.result.failed", name, display, code);
+            ShowStatus(result);
+            var done = new LoginNotice(result, Failed: code != 0, Running: code == 0);
+            SetLoginNotice(agent, key, done);
+            if (code != 0) return;
+            try { await RefreshLimitsAfterLoginAsync(agent, key); }
+            finally { if (ReferenceEquals(LoginNoticeOf(agent, key), done)) SetLoginNotice(agent, key, done with { Running = false }); }
         }
         catch (Exception e) when (e is not OutOfMemoryException) { /* a missed notice is harmless: the page re-checks when shown */ }
     }

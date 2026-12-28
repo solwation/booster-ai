@@ -32,6 +32,8 @@ public partial class AccountStatisticsView : UserControl
     private void OnBack(object? sender, RoutedEventArgs e) => BackRequested?.Invoke();
     private void OnFullScreen(object? sender, RoutedEventArgs e) => FullScreenRequested?.Invoke();
 
+    private void OnLogin(object? sender, RoutedEventArgs e) => (DataContext as AccountStatisticsViewModel)?.Login();
+
     private async void OnRefresh(object? sender, RoutedEventArgs e)
     {
         if (DataContext is AccountStatisticsViewModel model) await model.RefreshAsync();

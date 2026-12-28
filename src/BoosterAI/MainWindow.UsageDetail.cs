@@ -78,7 +78,9 @@ public partial class MainWindow
     {
         CloseUsageDetail();
         _statisticsCard = card;
+        (AccountStatisticsPage.DataContext as AccountStatisticsViewModel)?.StopFollowingLogin();
         var model = _vm.AccountStatistics(card, sample);
+        model.FollowLogin();
         AccountStatisticsPage.DataContext = model;
         AccountStatisticsPage.BackRequested -= CloseAccountStatistics;
         AccountStatisticsPage.BackRequested += CloseAccountStatistics;
@@ -91,6 +93,7 @@ public partial class MainWindow
     {
         if (_statisticsCard is not { } card) return;
         _statisticsCard = null;
+        (AccountStatisticsPage.DataContext as AccountStatisticsViewModel)?.StopFollowingLogin();
         // A new quota reading can replace the original button while the page is open.
         ReturnFromUsagePage(AccountStatisticsPage, () => ModelGaugeRow.GetVisualDescendants().OfType<Button>()
             .FirstOrDefault(b => b.IsEffectivelyEnabled && b.DataContext is ModelGaugeBox current && current.Agent == card.Agent && current.Key == card.Key));
