@@ -1,6 +1,69 @@
 {
   "releases": [
     {
+      "version": "0.134.0",
+      "date": "2026-12-28",
+      "previous": "0.133.0",
+      "summary": {
+        "sv": "Se varje fliks ärenden med titel och förlopp, och ställ in agenten direkt på dess användningssida.",
+        "en": "See each tab's issues with title and progress, and set up the agent right on its usage page."
+      },
+      "features": [
+        {
+          "issue": 790,
+          "title": {
+            "sv": "Varje fliks ärenden med titel och förlopp",
+            "en": "Each tab's issues with title and progress"
+          },
+          "howto": {
+            "sv": "När Issueflow har en token listas ärendena som agenten arbetar med under fliken och i rutans titelrad, med ett ungefärligt förlopp. Klicka på ett ärende för att öppna det. Starta om öppna flikar för att agenten ska kunna uppskatta förloppet.",
+            "en": "Once Issueflow has a token, the issues the agent works on are listed under the tab and in the pane's title, with a rough progress. Click an issue to open it. Restart open tabs so that the agent can estimate the progress."
+          },
+          "docs": "DETAILS.md#issues-from-issueflow-in-boosterai",
+          "topic": "active-issues",
+          "image": {
+            "sv": "releases/0.134.0/issues-sv.png",
+            "en": "releases/0.134.0/issues-en.png"
+          }
+        },
+        {
+          "issue": 787,
+          "title": {
+            "sv": "Agentens inställningar på användningssidan",
+            "en": "The agent's settings on its usage page"
+          },
+          "howto": {
+            "sv": "Klicka på en ruta under fliklistan. Sidan visar nivåerna som i rutan och bredvid dem agentens behörigheter, till exempel Auto Approve och YOLO, Claudes rådgivare och genvägar till resten av inställningarna. Statistiken nedanför är kortare och tydligare.",
+            "en": "Click a box under the tab list. The page shows the box's levels and, beside them, the agent's permissions, such as Auto Approve and YOLO, Claude's advisor and shortcuts to the other settings. The statistics below are shorter and clearer."
+          },
+          "docs": "DETAILS.md#account-usage-statistics",
+          "topic": "usage-meters",
+          "image": {
+            "sv": "releases/0.134.0/page-sv.png",
+            "en": "releases/0.134.0/page-en.png"
+          }
+        },
+        {
+          "issue": 789,
+          "title": {
+            "sv": "Ärendenummer läses siffra för siffra",
+            "en": "Issue numbers are read digit by digit"
+          },
+          "howto": {
+            "sv": "När AI-sammanfattningen läses upp sägs #4119 som fyra ett ett nio.",
+            "en": "When the AI summary is read aloud, #4119 is said as four one one nine."
+          },
+          "docs": "DETAILS.md#ai-monitoring"
+        }
+      ],
+      "changes": [
+        "Show each tab's issues with title and rough progress (#790)",
+        "Tidy the account page's statistics (#788)",
+        "Show the levels and the agent's settings on the account page (#786, #787)",
+        "Read issue numbers aloud digit by digit (#789)"
+      ]
+    },
+    {
       "version": "0.133.0",
       "date": "2026-12-28",
       "previous": "0.132.1",

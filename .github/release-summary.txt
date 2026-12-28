@@ -1,13 +1,28 @@
-version: 0.133.0
-previous: v0.132.1
-sv: Logga in igen på ett konto direkt från användningssidan, som du öppnar från rutan på startsidan.
-en: Log in to an account again right from its usage page, which you open from the box on the start page.
-feature: 785
-title.sv: Logga in igen från användningssidan
-title.en: Log in again from the usage page
-howto.sv: Klicka på en ruta under fliklistan och välj Logga in igen uppe till höger. Inloggningen gäller agenten och kontot som sidan visar, även AGY. Sidan visar hur det gick och läser sedan användningen på nytt.
-howto.en: Click a box under the tab list and choose Log in again at the top right. The login is for the agent and account the page shows, AGY included. The page says how it went and then reads the usage again.
-image.sv: releases/0.133.0/login-sv.png
-image.en: releases/0.133.0/login-en.png
+version: 0.134.0
+previous: v0.133.0
+sv: Se varje fliks ärenden med titel och förlopp, och ställ in agenten direkt på dess användningssida.
+en: See each tab's issues with title and progress, and set up the agent right on its usage page.
+feature: 790
+title.sv: Varje fliks ärenden med titel och förlopp
+title.en: Each tab's issues with title and progress
+howto.sv: När Issueflow har en token listas ärendena som agenten arbetar med under fliken och i rutans titelrad, med ett ungefärligt förlopp. Klicka på ett ärende för att öppna det. Starta om öppna flikar för att agenten ska kunna uppskatta förloppet.
+howto.en: Once Issueflow has a token, the issues the agent works on are listed under the tab and in the pane's title, with a rough progress. Click an issue to open it. Restart open tabs so that the agent can estimate the progress.
+image.sv: releases/0.134.0/issues-sv.png
+image.en: releases/0.134.0/issues-en.png
+docs: DETAILS.md#issues-from-issueflow-in-boosterai
+topic: active-issues
+feature: 787
+title.sv: Agentens inställningar på användningssidan
+title.en: The agent's settings on its usage page
+howto.sv: Klicka på en ruta under fliklistan. Sidan visar nivåerna som i rutan och bredvid dem agentens behörigheter, till exempel Auto Approve och YOLO, Claudes rådgivare och genvägar till resten av inställningarna. Statistiken nedanför är kortare och tydligare.
+howto.en: Click a box under the tab list. The page shows the box's levels and, beside them, the agent's permissions, such as Auto Approve and YOLO, Claude's advisor and shortcuts to the other settings. The statistics below are shorter and clearer.
+image.sv: releases/0.134.0/page-sv.png
+image.en: releases/0.134.0/page-en.png
 docs: DETAILS.md#account-usage-statistics
 topic: usage-meters
+feature: 789
+title.sv: Ärendenummer läses siffra för siffra
+title.en: Issue numbers are read digit by digit
+howto.sv: När AI-sammanfattningen läses upp sägs #4119 som fyra ett ett nio.
+howto.en: When the AI summary is read aloud, #4119 is said as four one one nine.
+docs: DETAILS.md#ai-monitoring
