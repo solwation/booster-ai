@@ -26,19 +26,23 @@ public sealed class TerminalScrollbackRingTests(ITestOutputHelper output)
         return watch.Elapsed.TotalMilliseconds * 1000 / lines;
     }
 
+    /// <summary>
+    /// The long scrollback is far longer than any real one (#784): shifting it would then cost tens of times more per line than the ring
+    /// does, while noise and a colder cache stay well below the limit. The fastest of several short runs counts.
+    /// </summary>
     [Fact]
     public void AFullScrollbackCostsAboutTheSamePerLineAsASmallOne()
     {
         PerLineMicroseconds(50, 2000); // warm up
         var small = double.MaxValue;
         var large = double.MaxValue;
-        for (var run = 0; run < 3; run++)
+        for (var run = 0; run < 5; run++)
         {
-            small = Math.Min(small, PerLineMicroseconds(50, 20000));
-            large = Math.Min(large, PerLineMicroseconds(5000, 20000));
+            small = Math.Min(small, PerLineMicroseconds(50, 3000));
+            large = Math.Min(large, PerLineMicroseconds(100_000, 3000));
         }
-        output.WriteLine($"per line: limit 50 = {small:F2} us, limit 5000 = {large:F2} us");
-        Assert.True(large < small * 3, $"limit 5000 {large:F2} us per line vs limit 50 {small:F2} us");
+        output.WriteLine($"per line: limit 50 = {small:F2} us, limit 100000 = {large:F2} us");
+        Assert.True(large < small * 10, $"limit 100000 {large:F2} us per line vs limit 50 {small:F2} us");
     }
 
     [Theory]
