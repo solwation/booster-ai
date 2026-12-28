@@ -1,6 +1,38 @@
 {
   "releases": [
     {
+      "version": "0.133.0",
+      "date": "2026-12-28",
+      "previous": "0.132.1",
+      "summary": {
+        "sv": "Logga in igen på ett konto direkt från användningssidan, som du öppnar från rutan på startsidan.",
+        "en": "Log in to an account again right from its usage page, which you open from the box on the start page."
+      },
+      "features": [
+        {
+          "issue": 785,
+          "title": {
+            "sv": "Logga in igen från användningssidan",
+            "en": "Log in again from the usage page"
+          },
+          "howto": {
+            "sv": "Klicka på en ruta under fliklistan och välj Logga in igen uppe till höger. Inloggningen gäller agenten och kontot som sidan visar, även AGY. Sidan visar hur det gick och läser sedan användningen på nytt.",
+            "en": "Click a box under the tab list and choose Log in again at the top right. The login is for the agent and account the page shows, AGY included. The page says how it went and then reads the usage again."
+          },
+          "docs": "DETAILS.md#account-usage-statistics",
+          "topic": "usage-meters",
+          "image": {
+            "sv": "releases/0.133.0/login-sv.png",
+            "en": "releases/0.133.0/login-en.png"
+          }
+        }
+      ],
+      "changes": [
+        "Log in to an account from its usage page (#785)",
+        "Make the scrollback cost test tell a shift from noise (#784)"
+      ]
+    },
+    {
       "version": "0.132.1",
       "date": "2026-12-28",
       "previous": "0.132.0",
