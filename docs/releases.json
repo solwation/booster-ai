@@ -1,7 +1,7 @@
 {
   "releases": [
     {
-      "version": "0.134.0",
+      "version": "0.134.1",
       "date": "2026-12-28",
       "previous": "0.133.0",
       "summary": {
@@ -22,8 +22,8 @@
           "docs": "DETAILS.md#issues-from-issueflow-in-boosterai",
           "topic": "active-issues",
           "image": {
-            "sv": "releases/0.134.0/issues-sv.png",
-            "en": "releases/0.134.0/issues-en.png"
+            "sv": "releases/0.134.1/issues-sv.png",
+            "en": "releases/0.134.1/issues-en.png"
           }
         },
         {
@@ -38,8 +38,8 @@
           },
           "docs": "DETAILS.md#tab-status-channel",
           "image": {
-            "sv": "releases/0.134.0/messages-sv.png",
-            "en": "releases/0.134.0/messages-en.png"
+            "sv": "releases/0.134.1/messages-sv.png",
+            "en": "releases/0.134.1/messages-en.png"
           }
         },
         {
@@ -55,8 +55,8 @@
           "docs": "DETAILS.md#account-usage-statistics",
           "topic": "usage-meters",
           "image": {
-            "sv": "releases/0.134.0/page-sv.png",
-            "en": "releases/0.134.0/page-en.png"
+            "sv": "releases/0.134.1/page-sv.png",
+            "en": "releases/0.134.1/page-en.png"
           }
         },
         {
@@ -73,6 +73,7 @@
         }
       ],
       "changes": [
+        "Add messages between tabs to the v0.134.0 summary",
         "Let a project's tabs send messages to each other (#791)",
         "Show each tab's issues with title and rough progress (#790)",
         "Tidy the account page's statistics (#788)",
