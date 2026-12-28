@@ -1,6 +1,32 @@
 {
   "releases": [
     {
+      "version": "0.135.0",
+      "date": "2026-12-28",
+      "previous": "0.134.1",
+      "summary": {
+        "sv": "Ctrl+klicka på en lokal sökväg i terminalen för att öppna bilden, filen eller katalogen.",
+        "en": "Ctrl+click a local path in the terminal to open the image, file or folder."
+      },
+      "features": [
+        {
+          "issue": 792,
+          "title": {
+            "sv": "Öppna lokala sökvägar med Ctrl+klick",
+            "en": "Open local paths with Ctrl+click"
+          },
+          "howto": {
+            "sv": "Håll Ctrl och klicka på en sökväg som agenten har skrivit ut. Kataloger öppnas i filhanteraren och bilder, dokument och text i sitt program. Skript och program körs aldrig, utan visas i sin katalog.",
+            "en": "Hold Ctrl and click a path the agent printed. Folders open in the file manager, and images, documents and text in their program. Scripts and programs are never started, only shown in their folder."
+          },
+          "docs": "DETAILS.md#terminal-view-in-boosterai"
+        }
+      ],
+      "changes": [
+        "Open local paths in the terminal with Ctrl+click (#792)"
+      ]
+    },
+    {
       "version": "0.134.1",
       "date": "2026-12-28",
       "previous": "0.133.0",
