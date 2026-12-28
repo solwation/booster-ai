@@ -5,8 +5,8 @@
       "date": "2026-12-28",
       "previous": "0.133.0",
       "summary": {
-        "sv": "Se varje fliks ärenden med titel och förlopp, och ställ in agenten direkt på dess användningssida.",
-        "en": "See each tab's issues with title and progress, and set up the agent right on its usage page."
+        "sv": "Se varje fliks ärenden med förlopp, låt flikar i samma projekt skriva till varandra och ställ in agenten på användningssidan.",
+        "en": "See each tab's issues with progress, let tabs of one project write to each other, and set up the agent on its usage page."
       },
       "features": [
         {
@@ -24,6 +24,22 @@
           "image": {
             "sv": "releases/0.134.0/issues-sv.png",
             "en": "releases/0.134.0/issues-en.png"
+          }
+        },
+        {
+          "issue": 791,
+          "title": {
+            "sv": "Flikar i samma projekt kan skriva till varandra",
+            "en": "Tabs of one project can write to each other"
+          },
+          "howto": {
+            "sv": "Be agenten i en huvudflik eller underflik att skicka ett meddelande till en annan flik i projektet. Bara flikar i samma projekt når varandra. Klicka på raden under huvudfliken för att läsa vad de har skrivit. En agent som inte arbetar väcks inte. Starta om öppna flikar först.",
+            "en": "Ask the agent in a main tab or subtab to send a message to another tab of the project. Only tabs of the same project reach each other. Click the line under the main tab to read what they wrote. An agent that is not working is not woken. Restart open tabs first."
+          },
+          "docs": "DETAILS.md#tab-status-channel",
+          "image": {
+            "sv": "releases/0.134.0/messages-sv.png",
+            "en": "releases/0.134.0/messages-en.png"
           }
         },
         {
@@ -57,6 +73,7 @@
         }
       ],
       "changes": [
+        "Let a project's tabs send messages to each other (#791)",
         "Show each tab's issues with title and rough progress (#790)",
         "Tidy the account page's statistics (#788)",
         "Show the levels and the agent's settings on the account page (#786, #787)",
