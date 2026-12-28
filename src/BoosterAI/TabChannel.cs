@@ -48,6 +48,10 @@ public sealed record TabChannelState(AgentStatus? Status, IReadOnlyList<TabQuest
 {
     public static readonly TabChannelState Empty = new(null, [], []);
 
+    /// <summary>What the agent sent to other tabs of its project, and the ids of the messages it has taken (#791).</summary>
+    internal IReadOnlyList<TabMessage> Messages { get; init; } = [];
+    internal IReadOnlyList<string> MessagesRead { get; init; } = [];
+
     // Keep the cached questions intact even when the clock steps backwards (#685).
     internal TabChannelState AtTime(long nowMs)
     {
@@ -122,6 +126,8 @@ public static class TabChannel
         long? noticeReadAt = null;
         var questions = new Dictionary<string, TabQuestion>(StringComparer.Ordinal);
         var receipts = new Dictionary<string, long>(StringComparer.Ordinal);
+        var messages = new List<TabMessage>();
+        var messagesRead = new List<string>();
         var end = text.LastIndexOf('\n');
         if (end < 0) return TabChannelState.Empty;
         foreach (var raw in text[..end].Split('\n'))
@@ -178,6 +184,15 @@ public static class TabChannel
                         && Long(e, "question_at") == pending.At:
                         questions.Remove(cancelledId);
                         break;
+                    // #791: to another tab of the group; BoosterAI delivers it (DeliverMessages).
+                    case "message" when Str(e, "id") is { } mid && IsValidId(mid) && Str(e, "to") is { Length: > 0 and <= 200 } to
+                        && Str(e, "text") is { Length: > 0 } body && Long(e, "expires_at") is { } until && until > at:
+                        var reply = Str(e, "reply_to");
+                        messages.Add(new(mid, to.Trim(), Cap(body, TabMailbox.MaxText), at, until, IsValidId(reply) ? reply : null));
+                        break;
+                    case "message-read" when Str(e, "id") is { } taken && IsValidId(taken):
+                        messagesRead.Add(taken);
+                        break;
                     case "notice-read" when Str(e, "id") is { } nid && IsValidId(nid):
                         (noticeRead, noticeReadAt) = (nid, at);
                         break;
@@ -193,7 +208,7 @@ public static class TabChannel
                 answered.Add(new AnsweredQuestion(q, a) { Read = receipts.TryGetValue(q.Id, out var ack) && ack == a.At });
             else open.Add(q);
         }
-        var parsed = new TabChannelState(status, open, answered, noticeRead, noticeReadAt);
+        var parsed = new TabChannelState(status, open, answered, noticeRead, noticeReadAt) { Messages = messages, MessagesRead = messagesRead };
         return nowMs is { } now ? parsed.AtTime(now) : parsed;
     }
 

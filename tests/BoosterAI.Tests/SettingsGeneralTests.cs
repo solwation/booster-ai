@@ -82,7 +82,7 @@ public class SettingsGeneralTests : IDisposable
              Loc.Get("settings.soundEffects"), Loc.Get("settings.questionSound"), Loc.Get("settings.soundVolume.name")],
         [SettingsWindow.GeneralQuota] =
             [Loc.Get("settings.quotaWarn"), Loc.Get("settings.quotaWarn.name"), Loc.Get("settings.quotaSaveNotice"), Loc.Get("settings.quotaSaveNotice.name"),
-             Loc.Get("settings.usageReport"), Loc.Get("settings.usageReport.name"), Loc.Get("settings.tabStatusChannel")],
+             Loc.Get("settings.usageReport"), Loc.Get("settings.usageReport.name"), Loc.Get("settings.tabStatusChannel"), Loc.Get("settings.tabMessages")],
         [SettingsWindow.GeneralUpdates] = [Loc.Get("settings.updates"), Loc.Get("settings.cliUpdates")],
         [SettingsWindow.GeneralCurrency] = [Loc.Get("account.currency")],
         [SettingsWindow.GeneralExperimental] = [Loc.Get("settings.autoSwitch")],

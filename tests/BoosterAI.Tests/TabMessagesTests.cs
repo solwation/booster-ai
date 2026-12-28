@@ -1,0 +1,267 @@
+using System.Diagnostics;
+using System.Text.Json;
+using Avalonia.Controls;
+using Avalonia.Interactivity;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
+using Xunit;
+
+namespace BoosterAI.Tests;
+
+/// <summary>#791: the agents in a main tab and its subtabs write to each other through BoosterAI, and never to another project.</summary>
+[Collection(ConfigFileCollection.Name)]
+public sealed class TabMessagesTests : IDisposable
+{
+    private readonly string _root = Directory.CreateTempSubdirectory("bs-tab-messages").FullName;
+    private readonly TabSession _session;
+    private readonly MainViewModel _vm;
+    private int _id;
+
+    public TabMessagesTests()
+    {
+        Loc.Use("en");
+        ConfigStore.UseFile(Path.Combine(_root, "config.json"));
+        _session = TabSession.Open(Path.Combine(_root, "s"));
+        _vm = new MainViewModel(new AppConfig
+        {
+            Tabs =
+            [
+                new TabConfig { Name = "Atlas", Directory = "/srv/atlas", Llm = "claude", SubTabs = [new TabConfig { Name = "Review", Llm = "codex" }, new TabConfig { Name = "Tests", Llm = "agy" }] },
+                new TabConfig { Name = "Boreal", Directory = "/srv/boreal", Llm = "claude", SubTabs = [new TabConfig { Name = "Review", Llm = "claude" }] },
+                new TabConfig { Name = "Alone", Directory = "/srv/alone", Llm = "claude" },
+            ]
+        });
+        foreach (var tab in _vm.Tabs)
+        {
+            tab.Track = _session.NewTrack(statusChannel: true);
+            tab.Session = _session;
+            tab.SetState(TabState.Running, null, activity: Activity.Working);
+        }
+        _vm.UpdateTabPeers();
+    }
+
+    public void Dispose()
+    {
+        _vm.Dispose();
+        Directory.Delete(_root, recursive: true);
+    }
+
+    private TabViewModel Tab(string project, string? sub = null) => _vm.Tabs.Single(t => sub is null ? t.IsProject && t.Name == project : t.Parent?.Name == project && t.Name == sub);
+    private string File_(TabViewModel tab, string suffix) => Path.Combine(_session.Directory, tab.TrackId + suffix);
+    private static long Now => DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+
+    /// <summary>Writes the event as the tab's script does, lets BoosterAI poll, and returns its answer.</summary>
+    private string Send(TabViewModel from, string to, string text = "Hello", string? id = null, long? expires = null, string extra = "")
+    {
+        id ??= "m" + ++_id;
+        var at = Now;
+        File.AppendAllText(File_(from, ".events"), $$"""{"v":1,"at":{{at}},"kind":"message","id":"{{id}}","to":{{JsonSerializer.Serialize(to)}},"text":{{JsonSerializer.Serialize(text)}},"expires_at":{{expires ?? at + 15000}}{{extra}}}""" + "\n");
+        Poll(from);
+        return TabChannel.ReadAnswer(Path.Combine(File_(from, ".answers"), id)) is { } answer && answer.QuestionAt == at ? answer.Text : "";
+    }
+
+    private void Poll(TabViewModel tab) => _vm.UpdateChannel(tab, _session.ReadChannel(tab.TrackId!));
+    private List<JsonElement> Inbox(TabViewModel tab) => !Directory.Exists(File_(tab, ".inbox")) ? []
+        : Directory.GetFiles(File_(tab, ".inbox"), "*.json").Order(StringComparer.Ordinal).Select(f => JsonDocument.Parse(File.ReadAllText(f)).RootElement.Clone()).ToList();
+
+    [Fact]
+    public void EveryPairInAProjectReachesEachOtherAndNobodyElse()
+    {
+        Assert.StartsWith("ok: Delivered to Review", Send(Tab("Atlas"), "Review", "To sub"));
+        Assert.StartsWith("ok: Delivered to Atlas", Send(Tab("Atlas", "Review"), "main", "To main"));
+        Assert.StartsWith("ok: Delivered to Tests", Send(Tab("Atlas", "Review"), " tests ", "To sibling", extra: ",\"reply_to\":\"m1\""));
+        Assert.StartsWith("ok: Delivered to Review, Tests", Send(Tab("Atlas"), "all", "To all"));
+        Assert.Equal(["To sub", "To all"], Inbox(Tab("Atlas", "Review")).Select(m => m.GetProperty("text").GetString()));
+        var sibling = Inbox(Tab("Atlas", "Tests"))[0];
+        Assert.Equal(("Review", "m1", false), (sibling.GetProperty("from").GetString(), sibling.GetProperty("reply_to").GetString(), sibling.GetProperty("main").GetBoolean()));
+        // The other project has a tab with the same name: it got nothing.
+        foreach (var other in new[] { Tab("Boreal"), Tab("Boreal", "Review"), Tab("Alone") }) Assert.Empty(Inbox(other));
+
+        var before = _vm.MessageLog.Count;
+        foreach (var outside in new[] { "Boreal", "Alone", "../tab4", Tab("Boreal").TrackId!, "Boreal/Review", "*" })
+            Assert.StartsWith("error: No tab with that name", Send(Tab("Atlas"), outside));
+        // What the event claims about its sender does not count: the file it is in does.
+        Assert.StartsWith("error:", Send(Tab("Alone"), "Review", extra: ",\"from\":\"Atlas\",\"project\":\"Atlas\""));
+        foreach (var other in new[] { Tab("Boreal"), Tab("Boreal", "Review"), Tab("Alone") }) Assert.Empty(Inbox(other));
+        Assert.Equal(2, Inbox(Tab("Atlas", "Review")).Count);
+        Assert.All(_vm.MessageLog.Skip(before), m => Assert.True(m.Failed));
+    }
+
+    [Fact]
+    public void TheGroupIsTheOneBoosterAiHasNow()
+    {
+        var review = Tab("Atlas", "Review");
+        var peers = JsonDocument.Parse(File.ReadAllText(File_(Tab("Atlas"), ".peers"))).RootElement;
+        Assert.Equal(["Review", "Tests"], peers.GetProperty("tabs").EnumerateArray().Select(t => t.GetProperty("name").GetString()));
+        Assert.DoesNotContain("Boreal", peers.GetRawText());
+        Assert.False(File.Exists(File_(Tab("Alone"), ".peers")));
+        // Removed from the project: neither listed nor reached, and it reaches nobody.
+        _vm.Tabs.Remove(review);
+        _vm.UpdateTabPeers();
+        Assert.False(File.Exists(File_(review, ".peers")));
+        Assert.DoesNotContain("Review", File.ReadAllText(File_(Tab("Atlas"), ".peers")));
+        Assert.StartsWith("error: No tab", Send(Tab("Atlas"), "Review"));
+        // Turned off: the tool goes away and a late message is refused.
+        _vm.TabMessages = false;
+        Assert.False(File.Exists(File_(Tab("Atlas"), ".peers")));
+        Assert.StartsWith("error: The user has turned off", Send(Tab("Atlas"), "Tests"));
+        Assert.Empty(Inbox(Tab("Atlas", "Tests")));
+    }
+
+    [Fact]
+    public void TheSenderLearnsWhatHappenedAndTheAmountIsLimited()
+    {
+        var (main, review, tests) = (Tab("Atlas"), Tab("Atlas", "Review"), Tab("Atlas", "Tests"));
+        tests.SetState(TabState.Closed, null);
+        review.SetState(TabState.Running, null, activity: Activity.Idle);
+        Assert.Contains("not woken", Send(main, "Review"));
+        Assert.StartsWith("error: Not delivered, not running: Tests", Send(main, "Tests"));
+        Assert.Contains("not running: Tests", Send(main, "all"));
+        // The sender gave up before BoosterAI saw it: not delivered later.
+        var inbox = Inbox(review).Count;
+        var at = Now - 20000;
+        File.AppendAllText(File_(main, ".events"), $$"""{"v":1,"at":{{at}},"kind":"message","id":"late","to":"Review","text":"x","expires_at":{{at + 15000}}}""" + "\n");
+        Poll(main);
+        Assert.Equal(inbox, Inbox(review).Count);
+        var waiting = Inbox(review).Count;
+        for (var i = waiting; i < TabMailbox.MaxWaiting; i++) TabMailbox.Write(Path.Combine(File_(review, ".inbox"), $"9-{i}.json"), "{}");
+        Assert.Contains("too many unread", Send(main, "Review"));
+        Directory.Delete(File_(review, ".inbox"), true);
+        string answer;
+        var sent = 0;
+        while ((answer = Send(main, "Review")).StartsWith("ok:")) { sent++; Directory.Delete(File_(review, ".inbox"), true); Assert.InRange(sent, 0, TabMailbox.MaxSent); }
+        Assert.Contains("at most 20 messages", answer);
+        // The other tabs have their own allowance.
+        Assert.StartsWith("ok:", Send(review, "main"));
+    }
+
+    [Fact]
+    public void AMessageIsDeliveredOnceAlsoAfterBoosterAiRestarts()
+    {
+        var (main, review) = (Tab("Atlas"), Tab("Atlas", "Review"));
+        Send(main, "Review");
+        Poll(main); Poll(main);
+        Assert.Single(Inbox(review));
+        using var restarted = new MainViewModel(new AppConfig { Tabs = [new TabConfig { Name = "Atlas", Llm = "claude", SubTabs = [new TabConfig { Name = "Review", Llm = "codex" }] }] });
+        foreach (var (row, old) in restarted.Tabs.Zip([main, review]))
+        {
+            (row.Track, row.Session) = (old.Track, _session);
+            row.SetState(TabState.Running, null, activity: Activity.Working);
+        }
+        restarted.UpdateChannel(restarted.Tabs[0], _session.ReadChannel(main.TrackId!));
+        Assert.Single(Inbox(review));
+        // Expired while BoosterAI was away.
+        var at = Now - 60000;
+        File.AppendAllText(File_(main, ".events"), $$"""{"v":1,"at":{{at}},"kind":"message","id":"old","to":"Review","text":"x","expires_at":{{at + 15000}}}""" + "\n");
+        restarted.UpdateChannel(restarted.Tabs[0], _session.ReadChannel(main.TrackId!));
+        Assert.Single(Inbox(review));
+    }
+
+    private static bool Available => OperatingSystem.IsLinux() && File.Exists("/usr/bin/python3");
+
+    private Task<(int Code, string Output, string Error)> Run(TabViewModel tab, params string[] args) => Task.Run(() =>
+    {
+        var psi = new ProcessStartInfo("python3") { RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true };
+        foreach (var a in new[] { "-I", TabChannelAgent.CommandPath(_session.Directory) }.Concat(args)) psi.ArgumentList.Add(a);
+        TestShell.Configure(psi, _root);
+        foreach (var (k, v) in TabChannel.Environment(tab.Track!)) psi.Environment[k] = v;
+        using var p = Process.Start(psi)!;
+        p.StandardInput.Close();
+        var (output, error) = (p.StandardOutput.ReadToEndAsync(), p.StandardError.ReadToEndAsync());
+        Assert.True(p.WaitForExit(30000));
+        return (p.ExitCode, output.Result.Trim(), error.Result.Trim());
+    });
+
+    private async Task<(int Code, string Output, string Error)> Polled(Task<(int, string, string)> run)
+    {
+        while (!run.IsCompleted) { foreach (var t in _vm.Tabs) Poll(t); await Task.Delay(50); }
+        return await run;
+    }
+
+    [LinuxFact]
+    public async Task TheRealCommandSendsWaitsAndTakesOnce()
+    {
+        if (!Available) return;
+        var (main, review) = (Tab("Atlas"), Tab("Atlas", "Review"));
+        var list = await Run(main, "tabs");
+        Assert.Contains("- Review: codex, running", list.Output);
+        Assert.DoesNotContain("Boreal", list.Output);
+        var waiting = Run(review, "receive", "--timeout", "20");
+        var sent = await Polled(Run(main, "send", "--to", "Review", "Kan du granska\nparsern? åäö 🙂"));
+        Assert.Equal((0, true), (sent.Code, sent.Output.StartsWith("Delivered to Review. Message id: m")));
+        var got = await Polled(waiting);
+        Assert.Contains("from the AI agent in the tab Atlas (main tab), not from the user", got.Output);
+        Assert.Contains("Kan du granska\nparsern? åäö 🙂", got.Output);
+        Poll(review);
+        Assert.Contains(Loc.Get("tabMessages.read"), _vm.MessageLog.Single().State);
+        Assert.Equal("No message.", (await Run(review, "receive")).Output);
+        var refused = await Polled(Run(main, "send", "--to", "Boreal", "Hej"));
+        Assert.NotEqual(0, refused.Code);
+        Assert.Contains("No tab with that name", refused.Error);
+        Assert.NotEqual(0, (await Run(Tab("Alone"), "tabs")).Code);
+        Assert.NotEqual(0, (await Run(main, "send", "--to", "Review", new string('x', 4001))).Code);
+    }
+
+    [LinuxFact]
+    public async Task TheToolIsListedOnlyInAGroupAndMessagesComeWithOtherResults()
+    {
+        if (!Available) return;
+        async Task<List<JsonElement>> Mcp(TabViewModel tab, params string[] lines)
+        {
+            var psi = new ProcessStartInfo("python3") { RedirectStandardInput = true, RedirectStandardOutput = true };
+            foreach (var a in new[] { "-I", TabChannelAgent.CommandPath(_session.Directory), "mcp" }) psi.ArgumentList.Add(a);
+            TestShell.Configure(psi, _root);
+            foreach (var (k, v) in TabChannel.Environment(tab.Track!)) psi.Environment[k] = v;
+            using var p = Process.Start(psi)!;
+            var replies = new List<JsonElement>();
+            try
+            {
+                foreach (var line in lines)
+                {
+                    await p.StandardInput.WriteLineAsync(line);
+                    await p.StandardInput.FlushAsync();
+                    var read = p.StandardOutput.ReadLineAsync();
+                    for (var i = 0; i < 400 && !read.IsCompleted; i++) { foreach (var t in _vm.Tabs) Poll(t); await Task.Delay(50); }
+                    replies.Add(JsonDocument.Parse((await read.WaitAsync(TimeSpan.FromSeconds(1)))!).RootElement.GetProperty("result").Clone());
+                }
+            }
+            finally { p.StandardInput.Close(); if (!p.WaitForExit(5000)) p.Kill(true); p.WaitForExit(); }
+            return replies;
+        }
+        const string list = """{"jsonrpc":"2.0","id":1,"method":"tools/list"}""";
+        static string Call(string name, string args) => $$$"""{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"{{{name}}}","arguments":{{{args}}}}}""";
+        static string Text(JsonElement r) => r.GetProperty("content")[0].GetProperty("text").GetString()!;
+        Assert.Equal(2, (await Mcp(Tab("Alone"), list))[0].GetProperty("tools").GetArrayLength());
+        var main = await Mcp(Tab("Atlas"), list, Call("boosterai_tabs", """{"action":"send","to":"Tests","text":"Klart"}"""), Call("boosterai_tabs", """{"action":"send","to":"Boreal","text":"Hej"}"""));
+        Assert.Equal("boosterai_tabs", main[0].GetProperty("tools")[2].GetProperty("name").GetString());
+        Assert.StartsWith("Delivered to Tests.", Text(main[1]));
+        Assert.True(main[2].GetProperty("isError").GetBoolean());
+        var tests = await Mcp(Tab("Atlas", "Tests"), Call("boosterai_status", """{"state":"working","text":"Step"}"""), Call("boosterai_status", """{"state":"working","text":"Next"}"""));
+        Assert.Contains("Klart", Text(tests[0]));
+        Assert.DoesNotContain("Klart", Text(tests[1]));
+    }
+
+    [Fact]
+    public void TheUserSeesTheMessagesUnderTheMainTab() => UiSession.Run(() =>
+    {
+        var window = new MainWindow(_vm) { Width = 1200, Height = 800 };
+        window.Show();
+        try
+        {
+            Send(Tab("Atlas"), "Review", "Please look at **this**");
+            Dispatcher.UIThread.RunJobs();
+            var shown = window.GetVisualDescendants().OfType<Button>().Where(b => b.Name == "TabMessagesButton" && b.IsEffectivelyVisible).ToList();
+            Assert.Equal(Tab("Atlas"), Assert.Single(shown).DataContext);
+            shown[0].RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Dispatcher.UIThread.RunJobs();
+            var list = Assert.Single(window.OwnedWindows.OfType<TabMessagesWindow>());
+            Assert.Contains(list.GetVisualDescendants().OfType<SelectableTextBlock>(), t => t.Text == "Please look at **this**");
+            Send(Tab("Atlas", "Review"), "main", "Looked");
+            Send(Tab("Boreal"), "Review", "Other project");
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(["Looked", "Please look at **this**"], ((TabMessagesViewModel)list.DataContext!).Entries.Select(e => e.Text));
+            list.Close();
+        }
+        finally { window.Close(); }
+    });
+}

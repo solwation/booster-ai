@@ -1,0 +1,31 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="using:BoosterAI"
+        x:Class="BoosterAI.TabMessagesWindow" x:DataType="local:TabMessagesViewModel"
+        Title="{Binding Title}" Icon="avares://BoosterAI/Assets/boosterai.ico"
+        Width="620" Height="600" MinWidth="380" MinHeight="280" CanResize="True" WindowStartupLocation="CenterOwner">
+  <!-- What the agents in a project's tabs have written to each other (#791), newest first, as plain text. -->
+  <Grid RowDefinitions="Auto,*" Margin="24,20,12,16" RowSpacing="14">
+    <StackPanel Spacing="4" Margin="0,0,12,0">
+      <TextBlock Classes="title" Text="{Binding Title}" TextWrapping="Wrap" AutomationProperties.HeadingLevel="1" />
+      <TextBlock Classes="muted caption" Text="{local:T tabMessages.about}" TextWrapping="Wrap" />
+    </StackPanel>
+    <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled">
+      <ItemsControl ItemsSource="{Binding Entries}" Margin="0,0,12,0">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="local:TabMessageEntry">
+            <Border Classes="callout detail-card" Classes.warning="{Binding Failed}" Margin="0,0,0,10">
+              <StackPanel Spacing="4">
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                  <TextBlock Classes="body-small detail-value" Text="{Binding Heading}" TextTrimming="CharacterEllipsis" />
+                  <TextBlock Grid.Column="1" Classes="muted caption" Text="{Binding State}" VerticalAlignment="Center" />
+                </Grid>
+                <SelectableTextBlock Classes="body-small" Text="{Binding Text}" TextWrapping="Wrap" />
+              </StackPanel>
+            </Border>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+    </ScrollViewer>
+  </Grid>
+</Window>

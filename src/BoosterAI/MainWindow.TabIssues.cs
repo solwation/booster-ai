@@ -17,6 +17,11 @@ public partial class MainWindow
             IssueListWindow.OpenIssue(this, row.Repository, row.Number, row.Title, "issue", CanShowIssueflow(), ShowIssuePopup ?? (popup => IssueflowPopupWindow.Show(popup, this)), OpenIssueLink);
     }
 
+    private void OnTabMessages(object? sender, RoutedEventArgs e)
+    {
+        if ((sender as Control)?.DataContext is TabViewModel tab) new TabMessagesWindow(new(_vm, tab)) { ZoomState = _vm.WindowZoom }.Show(this);
+    }
+
     private void OnMoreTabIssues(object? sender, RoutedEventArgs e)
     {
         if ((sender as Control)?.DataContext is TabViewModel tab) IssueListWindow.Show(this, _vm, tab);

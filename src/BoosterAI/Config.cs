@@ -320,6 +320,8 @@ public sealed class AppConfig
     /// On by default; read when a tab starts or restarts. Off: nothing of the channel is created and tabs start as without it.
     /// </summary>
     public bool TabStatusChannel { get; set; } = true;
+    /// <summary>The agents in a main tab and its subtabs may send messages to each other through BoosterAI (#791). Needs <see cref="TabStatusChannel"/>.</summary>
+    public bool TabMessages { get; set; } = true;
     /// <summary>
     /// Type /clear into an interactive claude tab once it has been idle for <see cref="AutoClearMinutes"/> (#69), once per idle
     /// period. Off by default; read when a tab starts or restarts (its CLI must run under tab-lib.sh's bs_pty).
@@ -658,6 +660,7 @@ public static class ConfigMerge
             (c, v) => c.PaneQuotaHiddenSeries = JsonSerializer.Deserialize(v, ConfigJsonContext.Default.ListString) ?? []),
         S(c => c.ShowShortcutHints, (c, v) => c.ShowShortcutHints = v),
         S(c => c.TabStatusChannel, (c, v) => c.TabStatusChannel = v),
+        S(c => c.TabMessages, (c, v) => c.TabMessages = v),
         S(c => c.AutoClearIdle, (c, v) => c.AutoClearIdle = v),
         S(c => c.AutoClearMinutes, (c, v) => c.AutoClearMinutes = v),
         S(c => c.CheckForUpdates, (c, v) => c.CheckForUpdates = v),

@@ -69,7 +69,7 @@ public sealed partial class TabViewModel
         if (!rows.SequenceEqual(IssueRows))
         {
             IssueRows = rows;
-            foreach (var n in new[] { nameof(IssueRows), nameof(ShownIssueRows), nameof(HasIssueRows), nameof(FirstIssue), nameof(HasMoreIssueRows), nameof(MoreIssueRows),
+            foreach (var n in new[] { nameof(IssueRows), nameof(ShownIssueRows), nameof(HasIssueRows), nameof(HasRowDetails), nameof(FirstIssue), nameof(HasMoreIssueRows), nameof(MoreIssueRows),
                 nameof(OtherIssues), nameof(HasOtherIssues), nameof(IssuesTip), nameof(IssuesName) }) Raise(n);
         }
         if (numbers.Count == 0 || numbers.SequenceEqual(_issuesAsked)) return;

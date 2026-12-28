@@ -263,6 +263,9 @@
                               ToolTip.Tip="{local:T settings.tabStatusChannel.tip}" />
                     <!-- #324: the instruction and tools ride along with every model call; say so where the choice is made. -->
                     <TextBlock Text="{local:T settings.tabStatusChannel.cost}" Classes="muted caption" TextWrapping="Wrap" Margin="28,0,0,0" />
+                    <!-- #791: messages between a main tab and its subtabs. -->
+                    <CheckBox IsChecked="{Binding TabMessages}" IsEnabled="{Binding TabStatusChannel}" Content="{local:T settings.tabMessages}"
+                              ToolTip.Tip="{local:T settings.tabMessages.tip}" Margin="28,4,0,0" />
                   </StackPanel>
                 </StackPanel>
               </StackPanel>

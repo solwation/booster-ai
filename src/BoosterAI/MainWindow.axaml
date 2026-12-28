@@ -674,7 +674,7 @@
                 </local:ExpandPanel>
                 <!-- #790: the issues the tab works on, with their titles and roughly how far they have come; a click opens the issue. -->
                 <Grid Grid.Row="2" Classes="project-columns" Loaded="OnProjectGridLoaded" ColumnDefinitions="4,20,46,*,68,108,200,187,168,32" Margin="0,0,0,4"
-                      IsVisible="{Binding HasIssueRows}">
+                      IsVisible="{Binding HasRowDetails}">
                   <StackPanel Grid.Column="3" Grid.ColumnSpan="6" Margin="-6,0,12,0" Spacing="1">
                     <ItemsControl x:Name="TabIssueList" ItemsSource="{Binding ShownIssueRows}">
                       <ItemsControl.ItemTemplate>
@@ -694,6 +694,10 @@
                     </ItemsControl>
                     <Button Classes="tab-issue" Click="OnMoreTabIssues" IsVisible="{Binding HasMoreIssueRows}" Cursor="Hand" ToolTip.Tip="{local:T issues.show}">
                       <TextBlock Classes="caption muted" Text="{Binding MoreIssueRows}" />
+                    </Button>
+                    <!-- #791: the agents of the project's tabs have written to each other; a click shows what. -->
+                    <Button x:Name="TabMessagesButton" Classes="tab-issue" Click="OnTabMessages" IsVisible="{Binding HasTabMessages}" Cursor="Hand" ToolTip.Tip="{local:T tabMessages.show}">
+                      <TextBlock Classes="caption muted" Text="{Binding TabMessagesText}" TextTrimming="CharacterEllipsis" />
                     </Button>
                   </StackPanel>
                 </Grid>

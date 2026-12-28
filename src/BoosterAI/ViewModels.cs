@@ -2606,7 +2606,7 @@ public sealed partial class MainViewModel : Observable, IDisposable
         if (_saved.AssistantSpeechSource != _cfg.AssistantSpeechSource) SpeechSourceTakenOver();
         RefreshVoiceModelStatuses(updateStatusText: false);
         foreach (var name in new[] { nameof(WslDistro), nameof(LinuxTerminal), nameof(ProjectSearchRoot), nameof(CanResetProjectSearchRoot), nameof(Theme), nameof(SelectedTheme), nameof(SelectedLanguage),
-            nameof(SelectedAppearance), nameof(SelectedAfterLaunch), nameof(SelectedHandoff), nameof(SelectedBoost), nameof(BoostMinutes), nameof(SelectedCloseButton), nameof(Notifications), nameof(ApprovalNotifications), nameof(IdleNotifications), nameof(SoundEffects), nameof(QuestionSound), nameof(SoundVolume), nameof(QuotaWarn), nameof(QuotaWarnUsedPercent), nameof(QuotaSaveNotice), nameof(QuotaSaveNoticeUsedPercent), nameof(AgentUsageReport), nameof(AgentUsageReportMinutes), nameof(AutoModelSwitch), nameof(SelectedCurrency), nameof(CurrencyRateText), nameof(HasCurrencyRateText), nameof(CurrencyNoRate), nameof(SelectedZoom), nameof(AutoUpdateClis), nameof(ShowTabLogo), nameof(ShowModelGauges), nameof(HasModelGauges), nameof(ShowShortcutHints), nameof(MainZoomAuto), nameof(TabStatusChannel), nameof(AutoClearIdle), nameof(AutoClearMinutes), nameof(CheckForUpdates), nameof(HideUnchecked), nameof(ShowWsl), nameof(TerminalsHidden), nameof(TerminalLayout), nameof(TerminalPaneTabs) })
+            nameof(SelectedAppearance), nameof(SelectedAfterLaunch), nameof(SelectedHandoff), nameof(SelectedBoost), nameof(BoostMinutes), nameof(SelectedCloseButton), nameof(Notifications), nameof(ApprovalNotifications), nameof(IdleNotifications), nameof(SoundEffects), nameof(QuestionSound), nameof(SoundVolume), nameof(QuotaWarn), nameof(QuotaWarnUsedPercent), nameof(QuotaSaveNotice), nameof(QuotaSaveNoticeUsedPercent), nameof(AgentUsageReport), nameof(AgentUsageReportMinutes), nameof(AutoModelSwitch), nameof(SelectedCurrency), nameof(CurrencyRateText), nameof(HasCurrencyRateText), nameof(CurrencyNoRate), nameof(SelectedZoom), nameof(AutoUpdateClis), nameof(ShowTabLogo), nameof(ShowModelGauges), nameof(HasModelGauges), nameof(ShowShortcutHints), nameof(MainZoomAuto), nameof(TabStatusChannel), nameof(TabMessages), nameof(AutoClearIdle), nameof(AutoClearMinutes), nameof(CheckForUpdates), nameof(HideUnchecked), nameof(ShowWsl), nameof(TerminalsHidden), nameof(TerminalLayout), nameof(TerminalPaneTabs) })
             Raise(name);
         if (_saved.HideUnchecked != _cfg.HideUnchecked) TabsChanged();
         if (_saved.ShowWsl != _cfg.ShowWsl) ApplyTerminalHide();
@@ -3438,6 +3438,7 @@ public sealed partial class MainViewModel : Observable, IDisposable
             row.RaiseRestartTip();
             row.SetState(TabState.Starting, null);
         }
+        UpdateTabPeers(); // before the agents ask for their tools
         // Windows Terminal shows a hidden window for a new tab, and a new window appears visible (#384).
         KeepTerminalsHidden();
         if (before is not null && TerminalOrder.Supported)
@@ -3647,6 +3648,7 @@ public sealed partial class MainViewModel : Observable, IDisposable
             // The archive uses the counter's whole-WSL value. The status indicator still uses its tab-device heuristic.
             var wholeWsl = gpu?.WslShare is { } share ? new GpuReading(share, true) : null;
             var anyActivityChanged = false;
+            UpdateTabPeers();
             var focus = new List<(TabViewModel, TabState, TabLog?)>();
             for (var i = 0; i < results.Count; i++)
             {

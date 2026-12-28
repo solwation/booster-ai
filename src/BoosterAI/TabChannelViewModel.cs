@@ -438,6 +438,7 @@ public sealed partial class MainViewModel
         ObserveDoneTargetChannel(row, state);
         if (!_cfg.TabStatusChannel || row.TrackId is not { } id) return;
         foreach (var receipt in AnswerReceipts) receipt.Observe(row, Environment.TickCount64);
+        DeliverMessages(row, state);
         var key = (row.Session?.Directory ?? "") + "/" + id;
         NotifyStatusText(row, key, state.Status);
         foreach (var question in row.OwnQuestions)
