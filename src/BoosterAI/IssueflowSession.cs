@@ -35,7 +35,7 @@ internal sealed partial class IssueflowSession
         return $$"""
             (() => {
               if (location.href.split('#')[0] !== '{{Dashboard}}') return null;
-              const url = {{JsonSerializer.Serialize(url)}}.toLowerCase();
+              const url = "{{JsonEncodedText.Encode(url)}}".toLowerCase();
               for (const link of document.querySelectorAll('a.card-issue-link[href], a.row-number[href]')) {
                 if (link.href.toLowerCase() !== url) continue;
                 const item = link.closest('.issue-card.progress, .issue-row.progress');
@@ -54,7 +54,9 @@ internal sealed partial class IssueflowSession
         if (json.Length > 2048) return null;
         try
         {
-            var text = JsonSerializer.Deserialize<string>(json)?.Trim();
+            using var result = JsonDocument.Parse(json);
+            if (result.RootElement.ValueKind != JsonValueKind.String) return null;
+            var text = result.RootElement.GetString()?.Trim();
             return text is { Length: > 0 and <= 300 } && !text.Any(char.IsControl) ? text : null;
         }
         catch (JsonException) { return null; }
