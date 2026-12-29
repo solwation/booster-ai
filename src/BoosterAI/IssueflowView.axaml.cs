@@ -85,6 +85,9 @@ internal sealed class IssueflowBrowser(Action<IssueflowBrowser> failed, string? 
 
     /// <summary>#766: the dashboard notified; raised on the UI thread.</summary>
     internal static event Action<IssueflowNotice>? Notified;
+
+    internal static Task<string?> RemainingAsync(string repository, int number) =>
+        Pane.Page is IssueflowPage page ? page.RemainingAsync(repository, number) : Task.FromResult<string?>(null);
     /// <summary>The setting that lets BoosterAI show the notifications; off, the page is not given the permission.</summary>
     internal static Func<bool> CatchesNotices { get; set; } = () => false;
     internal static void RaiseNotice(IssueflowNotice notice) => Notified?.Invoke(notice);
@@ -260,6 +263,18 @@ internal sealed class IssueflowPage(IssueflowKeeper<IssueflowBrowser> keeper, st
             controller.IsVisible = _loaded && !_covered;
         }
         catch (Exception) { Fail(); }
+    }
+
+    /// <summary>Read the already loaded board only. A parked board may still be available after switching panes.</summary>
+    internal async Task<string?> RemainingAsync(string repository, int number)
+    {
+        try
+        {
+            if (_closed || !_loaded || _controller?.CoreWebView2 is not { } web || !IssueflowSession.IsDashboard(web.Source)) return null;
+            var result = await web.ExecuteScriptAsync(IssueflowSession.TimeScript(repository, number));
+            return !_closed && IssueflowSession.IsDashboard(web.Source) ? IssueflowSession.TimeLabel(result) : null;
+        }
+        catch (Exception) { return null; } // Navigation, shutdown or a failed WebView must not take down a tooltip.
     }
 
     private async Task InitializeAsync()

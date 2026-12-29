@@ -629,15 +629,14 @@ public sealed class TabChannelUiTests : IDisposable
             window.UpdateLayout();
             var pane = Assert.Single(window.TerminalViewControl.PaneViews, p => p.Model?.Tab == sub);
             var picker = pane.FindControl<ComboBox>("TabSwitch")!;
-            var badge = Assert.Single(picker.GetVisualDescendants().OfType<Border>(), b => b.Name == "IssueBadge");
-            Assert.True(badge.IsEffectivelyVisible);
-            Assert.StartsWith(Loc.FormatCount("agent.status.issues", 2), (string)ToolTip.GetTip(badge)!);
-            Assert.Contains(badge.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == "2");
-            // #769: a real click on the count asks for the issues and leaves the tab switcher closed.
+            var title = pane.FindControl<PaneTitlePanel>("PaneTitle")!;
+            var link = Assert.IsType<Button>(title.Children[1]);
+            Assert.Equal(Loc.FormatCount("agent.status.issues", 2), link.Content);
+            // A count without numbers still opens the list and leaves the picker closed.
             var asked = new List<TabViewModel>();
             pane.IssuesRequested += asked.Add;
-            window.MouseDown(badge.TranslatePoint(new(badge.Bounds.Width / 2, badge.Bounds.Height / 2), window)!.Value, Avalonia.Input.MouseButton.Left);
-            window.MouseUp(badge.TranslatePoint(new(badge.Bounds.Width / 2, badge.Bounds.Height / 2), window)!.Value, Avalonia.Input.MouseButton.Left);
+            window.MouseDown(link.TranslatePoint(new(link.Bounds.Width / 2, link.Bounds.Height / 2), window)!.Value, Avalonia.Input.MouseButton.Left);
+            window.MouseUp(link.TranslatePoint(new(link.Bounds.Width / 2, link.Bounds.Height / 2), window)!.Value, Avalonia.Input.MouseButton.Left);
             Dispatcher.UIThread.RunJobs();
             Assert.Equal([sub], asked);
             Assert.False(picker.IsDropDownOpen);
@@ -647,7 +646,7 @@ public sealed class TabChannelUiTests : IDisposable
             now += TabViewModel.StatusSeenHideAfter;
             Read();
             Assert.False(sub.ShowTerminalStatus);
-            Assert.True(badge.IsEffectivelyVisible);
+            Assert.True(link.IsEffectivelyVisible);
             Write(session, sub, Status(now.ToUnixTimeMilliseconds(), "working", "Packaging"));
             Read();
             var toast = window.FindControl<MonitorToastView>("MonitorToast")!;
@@ -663,19 +662,17 @@ public sealed class TabChannelUiTests : IDisposable
             vm.MonitorCountdownTick();
             Dispatcher.UIThread.RunJobs();
             Assert.Null(sub.ActiveIssues);
-            Assert.False(badge.IsEffectivelyVisible);
+            Assert.Single(title.Children);
             Assert.Contains("Packaging", sub.AgentStatusText);
-            foreach (var count in new[] { 1, 0 })
-            {
-                sub.SetChannel(sub.Channel with { Status = new AgentStatus(AgentState.Working, "Testing", now.ToUnixTimeMilliseconds(), count) });
-                Dispatcher.UIThread.RunJobs();
-                Assert.True(badge.IsEffectivelyVisible);
-                Assert.StartsWith(Loc.FormatCount("agent.status.issues", count), (string)ToolTip.GetTip(badge)!);
-                Assert.Contains(badge.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == count.ToString());
-            }
+            sub.SetChannel(sub.Channel with { Status = new AgentStatus(AgentState.Working, "Testing", now.ToUnixTimeMilliseconds(), 2)
+                { Issues = new([5036, 5037]) } });
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(["#5036,", "#5037"], title.Children.OfType<Button>().Where(b => b.Focusable).Select(b => b.Content));
             now += TabChannelAgent.StatusReminderAfter;
             sub.SetChannel(sub.Channel);
-            Assert.False(badge.IsEffectivelyVisible);
+            Assert.Single(title.Children);
+            sub.SetChannel(sub.Channel with { Status = new AgentStatus(AgentState.Working, "Testing", now.ToUnixTimeMilliseconds(), 0) });
+            Assert.Single(title.Children);
         }
         finally { window.Close(); }
     });
@@ -719,7 +716,7 @@ public sealed class TabChannelUiTests : IDisposable
                 kind = "status", state = "working", text = "Running tests", active_issues = 1 }) + "\n");
             Poll(vm, session, sub);
             Assert.False(notice.IsVisible); // Updating only the badge never replays the status.
-            Assert.True(sub.ShowIssueBadge);
+            Assert.Single(sub.PaneIssues);
             Report(now.ToUnixTimeMilliseconds(), "Packaging");
             Assert.True(notice.IsVisible);
             Assert.Equal("Working: Packaging", window.FindControl<ShimmerText>("StatusMessage")!.Text);

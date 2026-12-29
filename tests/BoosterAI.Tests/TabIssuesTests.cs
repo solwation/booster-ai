@@ -47,8 +47,7 @@ public sealed class TabIssuesTests
         Report(tab, [3, 4, 5, 6, 7, 8, 9], [(6, 80)]);
         await Until(() => tab.HasIssueRows);
         Assert.Equal([(3, 50), (4, 90), (5, null), (6, 80)], tab.IssueRows.Select(r => (r.Number, r.Percent)));
-        Assert.Equal("#3 Sign-in", tab.FirstIssue!.Text);
-        Assert.Equal("+3", tab.OtherIssues);
+        Assert.Equal(["#3", "#4", "#5", "#6"], tab.PaneIssues.Select(i => i.Label));
         Assert.False(tab.IssueRows[2].HasProgress);
         Assert.Equal("", tab.IssueRows[2].ProgressText);
 
@@ -71,7 +70,7 @@ public sealed class TabIssuesTests
     }
 
     [Fact]
-    public async Task WithoutATokenNothingIsAskedOrShown()
+    public async Task WithoutATokenNumbersRemainButNoTitlesAreRequested()
     {
         var api = new FakeIssuesApi();
         api.Items.Add(new(3, "Sign-in", []));
@@ -82,11 +81,13 @@ public sealed class TabIssuesTests
         await vm.RefreshTabIssuesAsync();
         Assert.Empty(api.Seen);
         Assert.False(tab.HasIssueRows);
+        Assert.Equal("#3", Assert.Single(tab.PaneIssues).Description);
         token = "example-token";
         await vm.RefreshTabIssuesAsync();
         Assert.True(tab.HasIssueRows);
         token = null;
         vm.IssueflowAccountChanged();
+        Assert.Equal("#3", Assert.Single(tab.PaneIssues).Description);
         Assert.False(tab.HasIssueRows);
     }
 
@@ -115,10 +116,13 @@ public sealed class TabIssuesTests
     }
 
     [Theory]
-    [InlineData(400, 100, 292)]
-    [InlineData(238, 100, 130)]
-    [InlineData(237, 100, 0)]
-    public void TheIssueGivesWayToTheName(double width, double name, double room) => Assert.Equal(room, PaneTitlePanel.IssueRoom(width, name));
+    [InlineData("\"≈ 20 min kvar\"", "≈ 20 min kvar")]
+    [InlineData("null", null)]
+    [InlineData("42", null)]
+    [InlineData("\"first\\nsecond\"", null)]
+    [InlineData("bad json", null)]
+    public void TheTimeFromTheBoardIsPlainText(string json, string? time) =>
+        Assert.Equal(time, IssueflowSession.TimeLabel(json));
 
     [Fact]
     public void TheListAndThePaneTitleShowAndOpenTheIssues() => UiSession.Run(() =>
@@ -150,15 +154,31 @@ public sealed class TabIssuesTests
             Dispatcher.UIThread.RunJobs();
             window.UpdateLayout();
             var pane = Assert.Single(window.TerminalViewControl.PaneViews, p => p.Model?.Tab == tab);
-            var title = pane.FindControl<Button>("IssueTitle")!;
-            Assert.True(title.IsEffectivelyVisible);
-            Assert.True(title.Bounds.Width >= 60 && title.Focusable);
-            Assert.Contains(title.GetVisualDescendants().OfType<TextBlock>(), t => t.Text == "#1 Title 1");
-            Assert.Contains("#2 Title 2", (string)ToolTip.GetTip(title)!);
+            var title = pane.FindControl<PaneTitlePanel>("PaneTitle")!;
+            var buttons = title.Children.OfType<Button>().Where(b => b.Focusable).ToList();
+            Assert.Equal(["#1,", "#2,", "#3,", "#4,", "#5,", "#6"], buttons.Select(b => b.Content));
+            title.ReadTime = (repo, number) => Task.FromResult<string?>(repo == "octo/app" && number == 2 ? "≈ 20 min left" : null);
+            string Hover(Button link)
+            {
+                link.RaiseEvent(new CancelRoutedEventArgs { RoutedEvent = ToolTip.ToolTipOpeningEvent });
+                return Assert.IsType<TextBlock>(Assert.IsType<ToolTip>(ToolTip.GetTip(link)).Content).Text!;
+            }
+            Assert.Contains("#2 Title 2", Hover(buttons[1]));
+            Assert.Contains("Issueflow · ≈ 20 min left", Hover(buttons[1]));
+            Assert.Contains(Loc.Get("tabIssues.noTime"), Hover(buttons[0]));
+            Assert.DoesNotContain("Title 2", Hover(buttons[0]));
+
+            title.Arrange(new Avalonia.Rect(0, 0, 140, 32));
+            var shown = title.Children.OfType<Button>().Where(b => b.Focusable).ToList();
+            Assert.Equal("#1,", shown[0].Content);
+            Assert.Equal("…", shown[^1].Content);
+            Assert.Contains("#6 Title 6", Hover(shown[^1]));
+            Assert.False(buttons[^1].IsHitTestVisible);
+            Assert.True(shown[^1].Bounds.Right <= 140);
             // The agent is done: the title is the tab's name alone again.
             Report(tab, [], state: AgentState.Done);
             Dispatcher.UIThread.RunJobs();
-            Assert.False(title.IsVisible);
+            Assert.Single(title.Children);
         }
         finally { window.Close(); }
     });

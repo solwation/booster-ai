@@ -876,6 +876,15 @@ internal static class Screenshot
             if (o.FakeShowUnknown) tab.ShowTerminalProblem = Loc.Format("tab.show.unknown.peek", tab.Name.Trim());
             (o.FakePeekPinned && window is MainWindow pinnedOwner ? WithPinnedStatusPopup(pinnedOwner, frame, tab) : WithStatusPopup(window, frame, tab)).Save(o.File);
         }
+        // --fake-issue-tip with --fake-terminal-view and --fake-tab-issues: a sample board time, no WebView or GitHub.
+        else if (Environment.GetCommandLineArgs().Contains("--fake-issue-tip"))
+        {
+            var title = window.GetVisualDescendants().OfType<PaneTitlePanel>().First(t => t.IsEffectivelyVisible && t.Issues?.Count > 0);
+            title.ReadTime = (_, _) => Task.FromResult<string?>(Loc.Language == "sv" ? "≈ 12 min kvar" : "≈ 12 min left");
+            var link = title.Children.OfType<Button>().First(b => b.Focusable);
+            link.RaiseEvent(new Avalonia.Interactivity.CancelRoutedEventArgs(ToolTip.ToolTipOpeningEvent));
+            WithToolTip(window, frame, link, (ToolTip)ToolTip.GetTip(link)!).Save(o.File);
+        }
         else if (questionRow is not null && window is MainWindow main) WithQuestionPanel(main, frame, questionRow).Save(o.File);
         // --fake-agent-list [N]: the Nth row's Agent box open, with its agent and account entries (#194); in Settings (--tab assistant)
         // the AI assistant's picker (#670).
@@ -1366,6 +1375,11 @@ internal static class Screenshot
         // An exit with an error is shown as the click opens it, with ↻ as the primary action (#153).
         // So is a tab on credits with a reset left (#293), with its "Använd reset".
         if ((tab.IsExitError || tab.CanPeekUseReset) && part == PeekPart.Performance && tip.Content is StatusPeekView view) (view.ShowsActions, view.Part) = (true, PeekPart.All);
+        return WithToolTip(window, frame, target, tip);
+    }
+
+    private static Bitmap WithToolTip(Window window, Bitmap frame, Control target, ToolTip tip)
+    {
         ToolTip.SetIsOpen(target, true);
         for (var i = 0; i < 3; i++)
         {

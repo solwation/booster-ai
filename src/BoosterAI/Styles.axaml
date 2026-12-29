@@ -802,19 +802,7 @@
   </Style>
 
   <!-- The account after the agent in the Agent box (#194): a small muted label, cut with "…" when long (the tooltip names it). -->
-  <!-- #769: the pane header's issue count; the badge inside keeps its look, with a frame on hover and focus. -->
-  <Style Selector="Button.issue-count">
-    <Setter Property="Padding" Value="0" />
-    <Setter Property="MinHeight" Value="0" />
-    <Setter Property="Background" Value="Transparent" />
-    <Setter Property="BorderThickness" Value="1" />
-    <Setter Property="BorderBrush" Value="Transparent" />
-    <Setter Property="CornerRadius" Value="{StaticResource RadiusMedium}" />
-  </Style>
-  <Style Selector="Button.issue-count:pointerover, Button.issue-count:focus-visible">
-    <Setter Property="BorderBrush" Value="{DynamicResource InfoBrush}" />
-  </Style>
-  <!-- #790: an issue under its tab and in the pane's title. -->
+  <!-- #790: an issue under its tab or in the pane header. -->
   <Style Selector="Button.tab-issue">
     <Setter Property="Padding" Value="6,1" />
     <Setter Property="MinHeight" Value="0" />
@@ -825,6 +813,13 @@
   </Style>
   <Style Selector="Button.tab-issue:pointerover, Button.tab-issue:focus-visible">
     <Setter Property="BorderBrush" Value="{DynamicResource InfoBrush}" />
+  </Style>
+  <Style Selector="Button.tab-issue.pane-issue">
+    <Setter Property="Padding" Value="1,2" />
+    <Setter Property="MinWidth" Value="0" />
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="Foreground" Value="{DynamicResource InfoBrush}" />
+    <Setter Property="Cursor" Value="Hand" />
   </Style>
   <Style Selector="ProgressBar.issue-progress">
     <Setter Property="Height" Value="5" />

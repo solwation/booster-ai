@@ -467,6 +467,7 @@
   "agent.state.idle": "Idle",
   "agent.status.issues.one": "{0} active issue",
   "agent.status.issues.other": "{0} active issues",
+  "tabIssues.noTime": "No time estimate from Issueflow",
   "tabIssues.progress": "about {0}%",
   "tabIssues.more": "+{0} more",
   "tabIssues.open": "Open the issue",

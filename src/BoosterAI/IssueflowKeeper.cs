@@ -33,6 +33,7 @@ internal sealed class IssueflowKeeper<THost>(Func<IssueflowKeeper<THost>, IIssue
     /// <summary>The host showing the page, or null while it is parked or closed.</summary>
     internal THost? Host { get; private set; }
 
+    internal IIssueflowPage<THost>? Page => _page;
     internal bool HasPage => _page is not null;
 
     /// <summary>Shows the page in <paramref name="parent"/>, creating it first if none is kept. <paramref name="failed"/> runs if it fails while shown there.</summary>

@@ -72,7 +72,7 @@
                 <TextBlock Text="{local:T monitor.flag.text}" VerticalAlignment="Center" />
               </StackPanel>
             </Button>
-            <local:PaneTitlePanel>
+            <local:PaneTitlePanel x:Name="PaneTitle" Issues="{Binding Tab.PaneIssues}" IssuesRequested="OnIssues">
             <ComboBox x:Name="TabSwitch" Classes="pane-tab-switch quiet"
                       PlaceholderText="{local:T terminal.pane.pick}" SelectionChanged="OnSwitch" DropDownOpened="OnTabSwitchOpened"
                       ToolTip.Tip="{local:T terminal.pane.switch.tip}" AutomationProperties.Name="{local:T terminal.switch}">
@@ -83,25 +83,7 @@
               </ComboBox.ItemContainerTheme>
               <ComboBox.SelectionBoxItemTemplate>
                 <DataTemplate x:DataType="local:PaneTabChoice">
-                  <!-- Reserve the count before trimming the name. The dropdown list keeps its normal labels. -->
-                  <DockPanel HorizontalAlignment="Left">
-                    <!-- #769: a click opens the issues. -->
-                    <Button x:Name="IssueButton" DockPanel.Dock="Right" Classes="issue-count" Margin="6,0,0,0" VerticalAlignment="Center" Cursor="Hand"
-                            Click="OnIssues" IsVisible="{Binding Tab.ShowIssueBadge, FallbackValue=False}"
-                            AutomationProperties.Name="{Binding Tab.IssueCountLabel, FallbackValue=''}" AutomationProperties.HelpText="{local:T issues.show}">
-                    <Border x:Name="IssueBadge" Padding="5,1" CornerRadius="{StaticResource RadiusMedium}" Background="{DynamicResource SurfaceStrongBrush}"
-                            ToolTip.Tip="{Binding Tab.IssueCountTip, FallbackValue=''}">
-                      <StackPanel Orientation="Horizontal" Spacing="4">
-                        <Panel Width="11" Height="11" VerticalAlignment="Center">
-                          <Ellipse Stroke="{DynamicResource InfoBrush}" StrokeThickness="1.5" />
-                          <Ellipse Width="3" Height="3" Fill="{DynamicResource InfoBrush}" />
-                        </Panel>
-                        <TextBlock Classes="caption" Text="{Binding Tab.ActiveIssues}" VerticalAlignment="Center" />
-                      </StackPanel>
-                    </Border>
-                    </Button>
-                    <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-                  </DockPanel>
+                  <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
                 </DataTemplate>
               </ComboBox.SelectionBoxItemTemplate>
               <ComboBox.ItemTemplate>
@@ -130,17 +112,6 @@
                 </DataTemplate>
               </ComboBox.ItemTemplate>
             </ComboBox>
-            <!-- #790: the issue the tab works on, in the room the name leaves; a click opens the tab's issues, as the count does. -->
-            <Button x:Name="IssueTitle" Classes="tab-issue" x:DataType="local:TabViewModel" DataContext="{Binding Tab}" Click="OnIssues" Cursor="Hand" VerticalAlignment="Center"
-                    HorizontalContentAlignment="Stretch" IsVisible="{Binding HasIssueRows, FallbackValue=False}" ToolTip.Tip="{Binding IssuesTip, FallbackValue=''}"
-                    AutomationProperties.Name="{Binding IssuesName, FallbackValue=''}" AutomationProperties.HelpText="{local:T issues.show}">
-              <DockPanel>
-                <TextBlock DockPanel.Dock="Right" Classes="caption muted" Text="{Binding OtherIssues, FallbackValue=''}" IsVisible="{Binding HasOtherIssues, FallbackValue=False}" Margin="6,0,0,0" VerticalAlignment="Center" />
-                <ProgressBar DockPanel.Dock="Right" Classes="limit-meter issue-progress" Width="44" Minimum="0" Maximum="100" Value="{Binding FirstIssue.Level, FallbackValue=0}"
-                             IsVisible="{Binding FirstIssue.HasProgress, FallbackValue=False}" Margin="8,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False" />
-                <TextBlock Classes="caption" Text="{Binding FirstIssue.Text, FallbackValue=''}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-              </DockPanel>
-            </Button>
             </local:PaneTitlePanel>
             </DockPanel>
 

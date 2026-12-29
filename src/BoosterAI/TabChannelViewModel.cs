@@ -82,7 +82,7 @@ public sealed partial class TabViewModel
         var shown = (AgentStatusStale, AgentStatusAge);
         if (shown == _staleShown) return;
         _staleShown = shown;
-        foreach (var n in new[] { nameof(AgentStatusStale), nameof(AgentStatusAge), nameof(AgentStatusTip), nameof(AgentStatusName), nameof(ShowIssueBadge), nameof(ShowTerminalStatus), nameof(ShowTerminalStatusRow) }) Raise(n);
+        foreach (var n in new[] { nameof(AgentStatusStale), nameof(AgentStatusAge), nameof(AgentStatusTip), nameof(AgentStatusName), nameof(ShowTerminalStatus), nameof(ShowTerminalStatusRow) }) Raise(n);
     }
 
     /// <summary>How long a seen status stays before the block hides (#271).</summary>
@@ -109,10 +109,6 @@ public sealed partial class TabViewModel
     /// <summary>The status block is shown: there is a status and it is not seen-and-expired; blocked status and open questions always show.</summary>
     public bool ShowAgentStatus => HasAgentStatus && (!_statusExpired || AgentBlocked || _questions.Count > 0);
 
-    /// <summary>
-    /// A fresh Orchestra count remains in the pane title after the status line expires (#745).
-    /// </summary>
-    public bool ShowIssueBadge => ActiveIssues.HasValue && !AgentStatusStale;
     public bool ShowTerminalStatus => ShowAgentStatus && !AgentStatusStale;
 
     /// <summary>The tab's state, name or the setting changed: status visibility, staleness and texts follow.</summary>
@@ -153,10 +149,6 @@ public sealed partial class TabViewModel
     /// <summary>The issues the agent reported with its count (#769).</summary>
     internal IReadOnlyList<int> ReportedIssues => ShownAgentStatus?.Issues ?? IssueNumbers.None;
     public string IssueCountLabel => ActiveIssues is int n ? Loc.FormatCount("agent.status.issues", n) : "";
-    /// <summary>The count, the reported issues' numbers and what a click does (#769).</summary>
-    public string IssueCountTip => ActiveIssues is null ? "" : IssueCountLabel
-        + (ReportedIssues.Count > 0 ? ": " + string.Join(", ", ReportedIssues.Take(10).Select(n => "#" + n.ToString(CultureInfo.InvariantCulture))) : "")
-        + "\n" + Loc.Get("issues.show");
     private string AgentStateLabel => ShownAgentStatus is { } s
         ? Loc.Get("agent.state." + s.State.ToString().ToLowerInvariant()) : "";
     private string StateWithCount => ActiveIssues.HasValue ? AgentStateLabel + " · " + IssueCountLabel : AgentStateLabel;
@@ -191,7 +183,7 @@ public sealed partial class TabViewModel
     {
         foreach (var n in new[] { nameof(HasAgentStatus), nameof(ShowAgentStatus), nameof(AgentStatusText), nameof(AgentStatusTip), nameof(AgentStatusName),
             nameof(AgentDone), nameof(AgentBlocked), nameof(AgentWorking), nameof(AgentIdle), nameof(AgentStatusStale), nameof(AgentStatusAge),
-            nameof(ActiveIssues), nameof(IssueCountLabel), nameof(IssueCountTip), nameof(ShowIssueBadge), nameof(TerminalStatusText),
+            nameof(ActiveIssues), nameof(IssueCountLabel), nameof(TerminalStatusText),
             nameof(ShowTerminalStatus), nameof(ShowTerminalStatusRow) }) Raise(n);
     }
 

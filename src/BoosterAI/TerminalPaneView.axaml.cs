@@ -334,12 +334,12 @@ public partial class TerminalPaneView : UserControl
     /// <summary>The header's AI badge (#679): show AI monitoring's summary.</summary>
     internal event Action? MonitorRequested;
 
-    /// <summary>#769: the issue count was clicked: show the tab's issues.</summary>
+    /// <summary>#769: an issue number was clicked: show the tab's issues.</summary>
     internal event Action<TabViewModel>? IssuesRequested;
 
     private void OnIssues(object? sender, RoutedEventArgs e)
     {
-        e.Handled = true; // the count sits in the tab switcher, which stays closed
+        e.Handled = true;
         if (Model?.Tab is { } tab) IssuesRequested?.Invoke(tab);
     }
 
@@ -362,7 +362,7 @@ public partial class TerminalPaneView : UserControl
         || ReferenceEquals(v, IssueflowHost) || IssueflowHost.IsVisualAncestorOf(v)
         || ReferenceEquals(v, StatisticsHost) || StatisticsHost.IsVisualAncestorOf(v)
         || ReferenceEquals(v, PaneGrip) || PaneGrip.IsVisualAncestorOf(v)
-        || ReferenceEquals(v, TabSwitch) || TabSwitch.IsVisualAncestorOf(v)
+        || ReferenceEquals(v, PaneTitle) || PaneTitle.IsVisualAncestorOf(v)
         || ReferenceEquals(v, AgentButton) || AgentButton.IsVisualAncestorOf(v)
         || ReferenceEquals(v, ShellSwitch) || ShellSwitch.IsVisualAncestorOf(v)
         || ReferenceEquals(v, ShellRestart) || ShellRestart.IsVisualAncestorOf(v)

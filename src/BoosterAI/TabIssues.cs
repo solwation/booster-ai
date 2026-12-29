@@ -9,7 +9,7 @@ namespace BoosterAI;
 public sealed record TabIssueRow(int Number, string Title, string Repository, int? Percent, string Basis)
 {
     public string NumberText => "#" + Number.ToString(CultureInfo.InvariantCulture);
-    public string Text => NumberText + " " + Title;
+    public string Text => Title.Length == 0 ? NumberText : NumberText + " " + Title;
     public bool HasProgress => Percent is not null;
     public double Level => Percent ?? 0;
     public string ProgressText => Percent is { } p ? Loc.Format("tabIssues.progress", p) : "";
@@ -30,6 +30,9 @@ public sealed record TabIssueRow(int Number, string Title, string Repository, in
     }
 }
 
+/// <summary>One clickable label in the pane header, including the fallback for a count without numbers.</summary>
+public sealed record PaneIssue(string Label, string Description, TabIssueRow? Row);
+
 public sealed partial class TabViewModel
 {
     /// <summary>Rows under the tab on the main page; the rest are in the issue list.</summary>
@@ -47,14 +50,10 @@ public sealed partial class TabViewModel
     public IReadOnlyList<TabIssueRow> IssueRows { get; private set; } = [];
     public IReadOnlyList<TabIssueRow> ShownIssueRows => IssueRows.Take(MaxIssueRows).ToList();
     public bool HasIssueRows => IssueRows.Count > 0;
-    public TabIssueRow? FirstIssue => IssueRows.Count > 0 ? IssueRows[0] : null;
     public bool HasMoreIssueRows => IssueRows.Count > MaxIssueRows;
     public string MoreIssueRows => HasMoreIssueRows ? Loc.Format("tabIssues.more", IssueRows.Count - MaxIssueRows) : "";
-    /// <summary>"+2" after the first issue in the pane's title.</summary>
-    public string OtherIssues => IssueRows.Count > 1 ? "+" + (IssueRows.Count - 1).ToString(CultureInfo.InvariantCulture) : "";
-    public bool HasOtherIssues => IssueRows.Count > 1;
-    public string IssuesTip => string.Join("\n", IssueRows.Take(10).Select(r => r.AccessibleName)) + "\n" + Loc.Get("issues.show");
-    public string IssuesName => string.Join("; ", IssueRows.Take(10).Select(r => r.AccessibleName));
+    public IReadOnlyList<PaneIssue> PaneIssues { get; private set; } = [];
+    private HashSet<int> _pullRequests = [];
 
     /// <summary>What the agent says it works on now. Its count leaves out numbers that its text only mentions.</summary>
     internal IReadOnlyList<int> WorkedIssues => ShownAgentStatus is { State: not AgentState.Done } s && !AgentStatusStale
@@ -64,13 +63,31 @@ public sealed partial class TabViewModel
     internal void UpdateIssueRows()
     {
         var numbers = WorkedIssues;
-        var rows = numbers.Select(n => _issueInfo.GetValueOrDefault(n)).OfType<RepositoryIssue>().Where(i => !i.Closed && !i.IsCoordination)
-            .Select(i => TabIssueRow.From(_issueRepository, i, ShownAgentStatus?.Issues.ProgressOf(i.Number))).ToList();
+        var rows = new List<TabIssueRow>();
+        var header = new List<PaneIssue>();
+        foreach (var number in numbers)
+        {
+            var issue = _issueInfo.GetValueOrDefault(number);
+            if (issue is { Closed: true } or { IsCoordination: true } || _pullRequests.Contains(number)) continue;
+            var estimate = ShownAgentStatus?.Issues.ProgressOf(number);
+            // Show reported numbers immediately, even when titles are still loading or there is no token.
+            var row = issue is null ? new TabIssueRow(number, "", "", estimate, Loc.Get("tabIssues.basis.agent"))
+                : TabIssueRow.From(_issueRepository, issue, estimate);
+            if (issue is not null) rows.Add(row);
+            header.Add(new(row.NumberText, row.AccessibleName, row));
+        }
+        if (ShownAgentStatus is { State: not AgentState.Done, ActiveIssues: int count } && !AgentStatusStale && count > numbers.Count)
+            header.Add(new(header.Count == 0 ? IssueCountLabel : "…", IssueCountLabel, null));
+        if (!header.SequenceEqual(PaneIssues))
+        {
+            PaneIssues = header;
+            Raise(nameof(PaneIssues));
+        }
         if (!rows.SequenceEqual(IssueRows))
         {
             IssueRows = rows;
-            foreach (var n in new[] { nameof(IssueRows), nameof(ShownIssueRows), nameof(HasIssueRows), nameof(HasRowDetails), nameof(FirstIssue), nameof(HasMoreIssueRows), nameof(MoreIssueRows),
-                nameof(OtherIssues), nameof(HasOtherIssues), nameof(IssuesTip), nameof(IssuesName) }) Raise(n);
+            foreach (var n in new[] { nameof(IssueRows), nameof(ShownIssueRows), nameof(HasIssueRows), nameof(HasRowDetails),
+                nameof(HasMoreIssueRows), nameof(MoreIssueRows) }) Raise(n);
         }
         if (numbers.Count == 0 || numbers.SequenceEqual(_issuesAsked)) return;
         _issuesAsked = numbers;
@@ -91,6 +108,7 @@ public sealed partial class TabViewModel
                 var generation = _issuesGeneration;
                 var numbers = WorkedIssues;
                 var found = new Dictionary<int, RepositoryIssue>();
+                var pulls = new HashSet<int>();
                 var repository = await Task.Run(_owner.RepositoryLookup(this));
                 if (repository is not null && (await _owner.Issues.OpenAsync(repository)).Issues is { } open)
                 {
@@ -101,13 +119,14 @@ public sealed partial class TabViewModel
                         else if (lookups++ < MaxIssueLookups)
                         {
                             var (other, problem) = await _owner.Issues.IssueAsync(repository, number);
+                            if (other is null && problem == IssuesProblem.None) pulls.Add(number);
                             // Without an answer the last known title stays; one GitHub refuses, or a pull request, does not show.
                             if ((other ?? (problem is IssuesProblem.Offline or IssuesProblem.Quota ? _issueInfo.GetValueOrDefault(number) : null)) is { } known) found[number] = known;
                         }
                     }
                 }
                 if (generation != _issuesGeneration) { _issuesAgain = true; continue; }
-                (_issueInfo, _issueRepository) = (found, repository ?? "");
+                (_issueInfo, _issueRepository, _pullRequests) = (found, repository ?? "", pulls);
                 UpdateIssueRows();
             }
             while (_issuesAgain && _owner.Issues.HasToken && WorkedIssues.Count > 0);
@@ -120,7 +139,7 @@ public sealed partial class TabViewModel
     internal void ForgetIssues()
     {
         _issuesGeneration++;
-        (_issueInfo, _issuesAsked) = ([], []);
+        (_issueInfo, _issuesAsked, _pullRequests) = ([], [], []);
         UpdateIssueRows();
     }
 

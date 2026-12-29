@@ -27,6 +27,39 @@ internal sealed partial class IssueflowSession
     internal static bool IsDashboard(string url) =>
         url == Dashboard || url.StartsWith(Dashboard + "#", StringComparison.Ordinal);
 
+    // Issueflow renders the calibrated forecast on both cards and compact rows. Match the exact GitHub URL:
+    // issue numbers alone are ambiguous on a board with multiple repositories. Never read arbitrary issue content.
+    internal static string TimeScript(string repository, int number)
+    {
+        var url = FormattableString.Invariant($"https://github.com/{repository}/issues/{number}");
+        return $$"""
+            (() => {
+              if (location.href.split('#')[0] !== '{{Dashboard}}') return null;
+              const url = {{JsonSerializer.Serialize(url)}}.toLowerCase();
+              for (const link of document.querySelectorAll('a.card-issue-link[href], a.row-number[href]')) {
+                if (link.href.toLowerCase() !== url) continue;
+                const item = link.closest('.issue-card.progress, .issue-row.progress');
+                const time = item?.querySelector('.issue-time-remaining');
+                if (!time) continue;
+                const text = time.classList.contains('overdue') ? time.title : time.querySelector('.issue-time-remaining-label')?.textContent;
+                if (text) return text.trim().slice(0, 300);
+              }
+              return null;
+            })()
+            """;
+    }
+
+    internal static string? TimeLabel(string json)
+    {
+        if (json.Length > 2048) return null;
+        try
+        {
+            var text = JsonSerializer.Deserialize<string>(json)?.Trim();
+            return text is { Length: > 0 and <= 300 } && !text.Any(char.IsControl) ? text : null;
+        }
+        catch (JsonException) { return null; }
+    }
+
     private bool _ready;
     internal void BeginNavigation() => _ready = true;
 
