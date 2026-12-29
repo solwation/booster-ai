@@ -1,10 +1,13 @@
-version: 0.135.0
-previous: v0.134.1
-sv: Ctrl+klicka på en lokal sökväg i terminalen för att öppna bilden, filen eller katalogen.
-en: Ctrl+click a local path in the terminal to open the image, file or folder.
-feature: 792
-title.sv: Öppna lokala sökvägar med Ctrl+klick
-title.en: Open local paths with Ctrl+click
-howto.sv: Håll Ctrl och klicka på en sökväg som agenten har skrivit ut. Kataloger öppnas i filhanteraren och bilder, dokument och text i sitt program. Skript och program körs aldrig, utan visas i sin katalog.
-howto.en: Hold Ctrl and click a path the agent printed. Folders open in the file manager, and images, documents and text in their program. Scripts and programs are never started, only shown in their folder.
-docs: DETAILS.md#terminal-view-in-boosterai
+version: 0.136.0
+previous: v0.135.0
+sv: Se ärendenummer i terminalrutans rubrik. Håll pekaren över ett nummer för titel och tid kvar från Issueflow.
+en: Hover over an issue number in a terminal header to see its title and remaining time from Issueflow.
+feature: 793
+title.sv: Följ ärenden direkt i rutans rubrik
+title.en: Follow issues in the pane header
+howto.sv: Håll pekaren över ett ärendenummer för att se titel och förlopp. Om den inlästa Issueflow-tavlan visar en tidsprognos ser du även tid kvar eller övertid. Klicka på ett nummer eller på … för att öppna ärendelistan.
+howto.en: Hover over an issue number to see its title and progress. When the loaded Issueflow board shows a forecast, the tooltip includes time remaining or overtime. Click a number or the ellipsis to open the issue list.
+image.sv: releases/0.136.0/tip-sv.png
+image.en: releases/0.136.0/tip-en.png
+docs: DETAILS.md#issues-from-issueflow-in-boosterai
+topic: active-issues
