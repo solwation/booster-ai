@@ -1081,13 +1081,19 @@
               <label class="gallery-option">
                 <input type="radio" name="preview-workspace" value="issue-badge"
                   data-src="releases/0.134.1/issues-en.png?v=790" data-alt="Two tabs on the main page, each with the issues its agent works on, their titles and a rough progress bar"
-                  data-caption="With Issueflow set up, the issues each agent works on appear under its tab and in its pane’s title, with a rough progress. Click one to open it.">
+                  data-caption="With Issueflow set up, the issues each agent works on appear under its tab with a progress bar when available. Click one to open it.">
                 <span>Active issues</span>
+              </label>
+              <label class="gallery-option">
+                <input type="radio" name="preview-workspace" value="issue-numbers"
+                  data-src="releases/0.136.0/tip-en.png?v=793" data-alt="Three issue numbers beside the tab name and a tooltip with the first issue’s title, progress and estimated time remaining"
+                  data-caption="Hover over an issue number in the terminal header to see its title and progress. When the loaded Issueflow board has an estimate, the tooltip also shows the time remaining.">
+                <span>Issue numbers</span>
               </label>
               <label class="gallery-option">
                 <input type="radio" name="preview-workspace" value="issue-list"
                   data-src="releases/0.130.0/issues-en.png?v=769" data-alt="Issues of the example project Atlas: two the agent works on, one of them expanded with its latest comments, one more in progress and the backlog"
-                  data-caption="On Windows with an Issueflow token, click the issue count to see what the agent works on, the backlog and the latest comments.">
+                  data-caption="On Windows with an Issueflow token, click an issue number in the terminal header to see what the agent works on, the backlog and the latest comments.">
                 <span>Issue list</span>
               </label>
               <label class="gallery-option">
@@ -1315,7 +1321,7 @@
         <div class="bento-card col-span-2">
           <h3>AI monitoring</h3>
           <p>Turn on <strong>AI monitoring</strong> in Settings → AI assistance for short updates from Claude Code or Codex. After the first overview, summaries focus on what changed by project. With a saved Issueflow token, they also use the projects’ issues and comments. Monitoring is off by default and may use extra tokens.</p>
-          <p>Hover over the star to read more, refresh the summary or mute speech. Questions and approvals leave the summary compact. The assistant can use active issue counts to explain changes. Each pane shows the active issue count beside the tab name and the agent’s status below it.</p>
+          <p>Hover over the star to read more, refresh the summary or mute speech. Questions and approvals leave the summary compact. The assistant can use active issue counts to explain changes. Each pane shows active issue numbers beside the tab name and the agent’s status below it. Hover over a number for details.</p>
           <a class="detail-link" href="https://github.com/solwation/booster-ai/blob/main/docs/DETAILS.md#ai-monitoring">AI monitoring guide</a>
         </div>
         <div class="bento-card">
