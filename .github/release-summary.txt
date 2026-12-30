@@ -1,19 +1,15 @@
-version: 0.137.0
-previous: v0.136.0
-sv: Du kan tillåta kontakt mellan två projektflikar. En agent som missar första meddelandet får en påminnelse.
-en: Allow two tabs in different projects to talk. An agent that misses the first message gets a reminder.
-feature: 795
-title.sv: Låt två flikar prata över projektgränsen
-title.en: Connect two tabs across projects
-howto.sv: Be agenten att lista körande flikar och begära kontakt med en flik i ett annat projekt. Kontrollera flikarna och välj Tillåt eller Neka. Tillståndet gäller åt båda håll för just det paret tills BoosterAI startas om.
-howto.en: Ask your agent to list running tabs and request contact with one in another project. Check the two tabs and allow or deny the request. Approval applies in both directions to that pair until BoosterAI restarts.
-image.sv: releases/0.137.0/contact-sv.png
-image.en: releases/0.137.0/contact-en.png
+version: 0.138.0
+previous: v0.137.0
+sv: Agenten ser om en avisering är planerad och kan påminna en annan flik om olästa meddelanden.
+en: Agents can see if a notification is pending and remind another tab about unread messages.
+feature: 796
+title.sv: Påminn en flik om ett oläst meddelande
+title.en: Remind a tab about an unread message
+howto.sv: Be agenten att påminna mottagaren om en oläst uppföljning. Till huvudfliken använder agenten boosterai-tab bump --to main. Inget nytt meddelande läggs i inkorgen. Starta om redan öppna flikar för att få den nya funktionen.
+howto.en: Ask your agent to remind another tab about an unread follow-up. For the main tab, the agent uses boosterai-tab bump --to main. This adds nothing to the inbox. Restart existing tabs to enable the new command.
+image.sv: releases/0.138.0/bump-sv.png
+image.en: releases/0.138.0/bump-en.png
 docs: DETAILS.md#tab-status-channel
 topic: tab-messages
-feature: 794
-title.sv: En påminnelse om missad kontakt
-title.en: A reminder for missed messages
-howto.sv: Be agenten att skicka ett meddelande till en annan flik. Om mottagaren hämtar det direkt förblir det tyst. Annars kan BoosterAI påminna agenten en gång när den väntar på inmatning. Klicka på raden under huvudfliken för att läsa meddelandena.
-howto.en: Ask your agent to message another tab. If the recipient picks it up promptly, no reminder appears. Otherwise BoosterAI can remind the agent once when it is waiting for input. Click the line under the main tab to read the messages.
-docs: DETAILS.md#tab-status-channel
+topictitle.sv: Meddelanden och påminnelser mellan flikar
+topictitle.en: Messages and reminders between tabs

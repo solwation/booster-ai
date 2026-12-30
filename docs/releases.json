@@ -1,6 +1,43 @@
 {
   "releases": [
     {
+      "version": "0.138.0",
+      "date": "2026-12-30",
+      "previous": "0.137.0",
+      "summary": {
+        "sv": "Agenten ser om en avisering är planerad och kan påminna en annan flik om olästa meddelanden.",
+        "en": "Agents can see if a notification is pending and remind another tab about unread messages."
+      },
+      "features": [
+        {
+          "issue": 796,
+          "title": {
+            "sv": "Påminn en flik om ett oläst meddelande",
+            "en": "Remind a tab about an unread message"
+          },
+          "howto": {
+            "sv": "Be agenten att påminna mottagaren om en oläst uppföljning. Till huvudfliken använder agenten boosterai-tab bump --to main. Inget nytt meddelande läggs i inkorgen. Starta om redan öppna flikar för att få den nya funktionen.",
+            "en": "Ask your agent to remind another tab about an unread follow-up. For the main tab, the agent uses boosterai-tab bump --to main. This adds nothing to the inbox. Restart existing tabs to enable the new command."
+          },
+          "docs": "DETAILS.md#tab-status-channel",
+          "topic": "tab-messages",
+          "image": {
+            "sv": "releases/0.138.0/bump-sv.png",
+            "en": "releases/0.138.0/bump-en.png"
+          },
+          "topicTitle": {
+            "sv": "Meddelanden och påminnelser mellan flikar",
+            "en": "Messages and reminders between tabs"
+          }
+        }
+      ],
+      "changes": [
+        "Select local tests by impact and use CI for full platform suites (#797)",
+        "Show how to request a reminder without resending a message (#796)",
+        "Report tab notification outcomes and allow reminders for unread messages (#796)"
+      ]
+    },
+    {
       "version": "0.137.0",
       "date": "2026-12-30",
       "previous": "0.136.0",
