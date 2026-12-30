@@ -8,7 +8,7 @@ using Xunit;
 
 namespace BoosterAI.Tests;
 
-/// <summary>#791: the agents in a main tab and its subtabs write to each other through BoosterAI, and never to another project.</summary>
+/// <summary>#791: the agents in a main tab and its subtabs write to each other through BoosterAI, and need explicit pairwise consent for other projects (#795).</summary>
 [Collection(ConfigFileCollection.Name)]
 public sealed class TabMessagesTests : IDisposable
 {
@@ -93,13 +93,14 @@ public sealed class TabMessagesTests : IDisposable
         var review = Tab("Atlas", "Review");
         var peers = JsonDocument.Parse(File.ReadAllText(File_(Tab("Atlas"), ".peers"))).RootElement;
         Assert.Equal(["Review", "Tests"], peers.GetProperty("tabs").EnumerateArray().Select(t => t.GetProperty("name").GetString()));
-        Assert.DoesNotContain("Boreal", peers.GetRawText());
-        Assert.False(File.Exists(File_(Tab("Alone"), ".peers")));
+        Assert.DoesNotContain("/srv/", peers.GetRawText());
+        Assert.Equal(["Boreal", "Boreal / Review", "Alone"], peers.GetProperty("outside").EnumerateArray().Select(t => t.GetProperty("name").GetString()));
+        Assert.True(File.Exists(File_(Tab("Alone"), ".peers")));
         // Removed from the project: neither listed nor reached, and it reaches nobody.
         _vm.Tabs.Remove(review);
         _vm.UpdateTabPeers();
         Assert.False(File.Exists(File_(review, ".peers")));
-        Assert.DoesNotContain("Review", File.ReadAllText(File_(Tab("Atlas"), ".peers")));
+        Assert.DoesNotContain(review.MessageAddress, File.ReadAllText(File_(Tab("Atlas"), ".peers")));
         Assert.StartsWith("error: No tab", Send(Tab("Atlas"), "Review"));
         // Turned off: the tool goes away and a late message is refused.
         _vm.TabMessages = false;
@@ -157,6 +158,119 @@ public sealed class TabMessagesTests : IDisposable
         Assert.Single(Inbox(review));
     }
 
+    private string Contact(TabViewModel from, TabViewModel to)
+    {
+        var id = "c" + ++_id;
+        File.AppendAllText(File_(from, ".events"), $$"""{"v":1,"at":{{Now}},"kind":"contact","id":"{{id}}","to":"{{to.MessageAddress}}","approved":true,"expires_at":{{Now + 15000}}}""" + "\n");
+        Poll(from);
+        return TabChannel.ReadAnswer(Path.Combine(File_(from, ".answers"), id))?.Text ?? "";
+    }
+
+    [Fact]
+    public void OnlyTheApprovedPairCanExchangeMessages()
+    {
+        var (a, b) = (Tab("Atlas", "Review"), Tab("Boreal", "Review"));
+        Assert.NotEqual(a.MessageAddress, b.MessageAddress);
+        Assert.StartsWith("error:", Send(a, b.MessageAddress, extra: ",\"approved\":true"));
+        Assert.Empty(Inbox(b));
+        var questions = 0;
+        _vm.ConfirmContact = (q, _) =>
+        {
+            questions++;
+            Assert.Contains("Atlas / Review", q.Heading);
+            Assert.Contains("Boreal / Review", q.Heading);
+            Assert.True(q.CancelIsDefault);
+            return Task.FromResult(questions == 2);
+        };
+        Assert.StartsWith("error: Contact denied", Contact(a, b));
+        Assert.StartsWith("error:", Send(a, b.MessageAddress));
+        Assert.StartsWith("ok:", Contact(a, b));
+        Assert.Empty(Inbox(b));
+        Assert.StartsWith("ok:", Contact(b, a));
+        Assert.Equal(2, questions);
+        Assert.StartsWith("ok:", Send(a, b.MessageAddress));
+        Assert.Equal(a.MessageAddress, Assert.Single(Inbox(b)).GetProperty("from_address").GetString());
+        Assert.StartsWith("ok:", Send(b, a.MessageAddress));
+        Assert.StartsWith("error:", Send(Tab("Atlas"), b.MessageAddress));
+        Assert.StartsWith("error:", Send(a, Tab("Boreal").MessageAddress));
+        Assert.StartsWith("ok:", Send(a, "all"));
+        Assert.Single(Inbox(b));
+        _vm.TabMessages = false;
+        Assert.False(_vm.CanExchangeMessages(a, b));
+        Assert.StartsWith("error:", Send(b, a.MessageAddress));
+        _vm.TabMessages = true;
+        var replacement = new TabViewModel(new TabConfig { Name = b.Name, Llm = b.Llm }, _vm, 0)
+            { Parent = b.Parent, Track = b.Track, Session = _session };
+        replacement.SetState(TabState.Running, null);
+        _vm.Tabs.Remove(b);
+        _vm.Tabs.Add(replacement);
+        Assert.False(_vm.CanExchangeMessages(a, replacement));
+        Assert.StartsWith("error:", Send(a, replacement.MessageAddress));
+        Assert.StartsWith("error:", Send(a, b.MessageAddress));
+    }
+
+    [Theory]
+    [InlineData(true)] // App restart with the same live terminal tracks.
+    [InlineData(false)] // Machine restart with restored tabs and new terminal tracks.
+    public void RestartRequiresFreshConsent(bool reuseTracks)
+    {
+        var (a, b) = (Tab("Atlas"), Tab("Boreal"));
+        _vm.ConfirmContact = (_, _) => Task.FromResult(true);
+        Assert.StartsWith("ok:", Contact(a, b));
+        Assert.True(_vm.CanExchangeMessages(a, b));
+        using var restarted = new MainViewModel(new AppConfig { Tabs = [a.ToConfig(false), b.ToConfig(false)] });
+        var session = reuseTracks ? _session : TabSession.Open(Path.Combine(_root, "boot"));
+        var (from, to) = (restarted.Projects.First(), restarted.Projects.Last());
+        foreach (var (row, old) in new[] { (from, a), (to, b) })
+        {
+            row.Session = session;
+            row.Track = reuseTracks ? old.Track : session.NewTrack(statusChannel: true);
+            row.SetState(TabState.Running, null);
+            Assert.NotEqual(old.MessageAddress, row.MessageAddress);
+        }
+        restarted.UpdateTabPeers();
+        Assert.False(restarted.CanExchangeMessages(from, to));
+        var at = Now;
+        var request = new TabMessage("fresh", to.MessageAddress, "", at, at + 15000, Contact: true);
+        var asked = false;
+        restarted.ConfirmContact = (_, _) => Task.FromResult(asked = true);
+        restarted.DeliverMessages(from, TabChannelState.Empty with { Messages = [request] });
+        Assert.True(asked);
+        Assert.True(restarted.CanExchangeMessages(to, from));
+    }
+
+    [Fact]
+    public void ClosingTheContactDialogLeavesThePairBlocked() => UiSession.Run(() =>
+    {
+        var window = new MainWindow(_vm);
+        window.Show();
+        try
+        {
+            var (a, b) = (Tab("Atlas"), Tab("Boreal"));
+            Assert.Empty(Contact(a, b));
+            Assert.StartsWith("error:", Send(a, b.MessageAddress));
+            Assert.Empty(Inbox(b));
+            var dialog = Assert.Single(window.OwnedWindows.OfType<ConfirmChoiceWindow>());
+            dialog.Close();
+            Dispatcher.UIThread.RunJobs();
+            Assert.False(_vm.CanExchangeMessages(a, b));
+            Assert.StartsWith("error:", Send(a, b.MessageAddress));
+        }
+        finally { window.Close(); }
+    });
+
+    [LinuxFact]
+    public async Task TheRealCommandAsksForContactAndPrintsTheReturnAddress()
+    {
+        if (!Available) return;
+        var (a, b) = (Tab("Alone"), Tab("Atlas", "Review"));
+        _vm.ConfirmContact = (_, _) => Task.FromResult(true);
+        Assert.Contains(b.MessageAddress, (await Run(a, "tabs")).Output);
+        Assert.Contains("Contact allowed", (await Polled(Run(a, "contact", "--to", b.MessageAddress))).Output);
+        Assert.Equal(0, (await Polled(Run(a, "send", "--to", b.MessageAddress, "Ready"))).Code);
+        Assert.Contains(a.MessageAddress, (await Run(b, "receive")).Output);
+    }
+
     private static bool Available => OperatingSystem.IsLinux() && File.Exists("/usr/bin/python3");
 
     private Task<(int Code, string Output, string Error)> Run(TabViewModel tab, params string[] args) => Task.Run(() =>
@@ -168,8 +282,12 @@ public sealed class TabMessagesTests : IDisposable
         using var p = Process.Start(psi)!;
         p.StandardInput.Close();
         var (output, error) = (p.StandardOutput.ReadToEndAsync(), p.StandardError.ReadToEndAsync());
-        Assert.True(p.WaitForExit(30000));
-        return (p.ExitCode, output.Result.Trim(), error.Result.Trim());
+        try
+        {
+            Assert.True(p.WaitForExit(30000));
+            return (p.ExitCode, output.Result.Trim(), error.Result.Trim());
+        }
+        finally { if (!p.HasExited) p.Kill(entireProcessTree: true); p.WaitForExit(); }
     });
 
     private async Task<(int Code, string Output, string Error)> Polled(Task<(int, string, string)> run)
@@ -185,7 +303,7 @@ public sealed class TabMessagesTests : IDisposable
         var (main, review) = (Tab("Atlas"), Tab("Atlas", "Review"));
         var list = await Run(main, "tabs");
         Assert.Contains("- Review: codex, running", list.Output);
-        Assert.DoesNotContain("Boreal", list.Output);
+        Assert.Contains("Boreal / Review", list.Output);
         var waiting = Run(review, "receive", "--timeout", "20");
         var sent = await Polled(Run(main, "send", "--to", "Review", "Kan du granska\nparsern? åäö 🙂"));
         Assert.Equal((0, true), (sent.Code, sent.Output.StartsWith("Delivered to Review. Message id: m")));
@@ -198,12 +316,12 @@ public sealed class TabMessagesTests : IDisposable
         var refused = await Polled(Run(main, "send", "--to", "Boreal", "Hej"));
         Assert.NotEqual(0, refused.Code);
         Assert.Contains("No tab with that name", refused.Error);
-        Assert.NotEqual(0, (await Run(Tab("Alone"), "tabs")).Code);
+        Assert.Equal(0, (await Run(Tab("Alone"), "tabs")).Code);
         Assert.NotEqual(0, (await Run(main, "send", "--to", "Review", new string('x', 4001))).Code);
     }
 
     [LinuxFact]
-    public async Task TheToolIsListedOnlyInAGroupAndMessagesComeWithOtherResults()
+    public async Task TheToolListsOtherProjectsAndMessagesComeWithOtherResults()
     {
         if (!Available) return;
         async Task<List<JsonElement>> Mcp(TabViewModel tab, params string[] lines)
@@ -231,7 +349,17 @@ public sealed class TabMessagesTests : IDisposable
         const string list = """{"jsonrpc":"2.0","id":1,"method":"tools/list"}""";
         static string Call(string name, string args) => $$$"""{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"{{{name}}}","arguments":{{{args}}}}}""";
         static string Text(JsonElement r) => r.GetProperty("content")[0].GetProperty("text").GetString()!;
+        var others = _vm.Tabs.Where(t => t != Tab("Alone")).ToArray();
+        foreach (var t in others) t.SetState(TabState.Closed, null);
+        _vm.UpdateTabPeers();
         Assert.Equal(2, (await Mcp(Tab("Alone"), list))[0].GetProperty("tools").GetArrayLength());
+        foreach (var t in others) t.SetState(TabState.Running, null, activity: Activity.Working);
+        _vm.UpdateTabPeers();
+        var alone = await Mcp(Tab("Alone"), list, Call("boosterai_tabs", """{"action":"list"}"""),
+            Call("boosterai_tabs", $$"""{"action":"contact","to":"{{Tab("Atlas").MessageAddress}}"}"""));
+        Assert.Equal(3, alone[0].GetProperty("tools").GetArrayLength());
+        Assert.Contains(Tab("Atlas").MessageAddress, Text(alone[1]));
+        Assert.True(alone[2].GetProperty("isError").GetBoolean());
         var main = await Mcp(Tab("Atlas"), list, Call("boosterai_tabs", """{"action":"send","to":"Tests","text":"Klart"}"""), Call("boosterai_tabs", """{"action":"send","to":"Boreal","text":"Hej"}"""));
         Assert.Equal("boosterai_tabs", main[0].GetProperty("tools")[2].GetProperty("name").GetString());
         Assert.StartsWith("Delivered to Tests.", Text(main[1]));
