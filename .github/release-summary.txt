@@ -1,13 +1,19 @@
-version: 0.136.0
-previous: v0.135.0
-sv: Se ärendenummer i terminalrutans rubrik. Håll pekaren över ett nummer för titel och tid kvar från Issueflow.
-en: Hover over an issue number in a terminal header to see its title and remaining time from Issueflow.
-feature: 793
-title.sv: Följ ärenden direkt i rutans rubrik
-title.en: Follow issues in the pane header
-howto.sv: Håll pekaren över ett ärendenummer för att se titel och förlopp. Om den inlästa Issueflow-tavlan visar en tidsprognos ser du även tid kvar eller övertid. Klicka på ett nummer eller på … för att öppna ärendelistan.
-howto.en: Hover over an issue number to see its title and progress. When the loaded Issueflow board shows a forecast, the tooltip includes time remaining or overtime. Click a number or the ellipsis to open the issue list.
-image.sv: releases/0.136.0/tip-sv.png
-image.en: releases/0.136.0/tip-en.png
-docs: DETAILS.md#issues-from-issueflow-in-boosterai
-topic: active-issues
+version: 0.137.0
+previous: v0.136.0
+sv: Du kan tillåta kontakt mellan två projektflikar. En agent som missar första meddelandet får en påminnelse.
+en: Allow two tabs in different projects to talk. An agent that misses the first message gets a reminder.
+feature: 795
+title.sv: Låt två flikar prata över projektgränsen
+title.en: Connect two tabs across projects
+howto.sv: Be agenten att lista körande flikar och begära kontakt med en flik i ett annat projekt. Kontrollera flikarna och välj Tillåt eller Neka. Tillståndet gäller åt båda håll för just det paret tills BoosterAI startas om.
+howto.en: Ask your agent to list running tabs and request contact with one in another project. Check the two tabs and allow or deny the request. Approval applies in both directions to that pair until BoosterAI restarts.
+image.sv: releases/0.137.0/contact-sv.png
+image.en: releases/0.137.0/contact-en.png
+docs: DETAILS.md#tab-status-channel
+topic: tab-messages
+feature: 794
+title.sv: En påminnelse om missad kontakt
+title.en: A reminder for missed messages
+howto.sv: Be agenten att skicka ett meddelande till en annan flik. Om mottagaren hämtar det direkt förblir det tyst. Annars kan BoosterAI påminna agenten en gång när den väntar på inmatning. Klicka på raden under huvudfliken för att läsa meddelandena.
+howto.en: Ask your agent to message another tab. If the recipient picks it up promptly, no reminder appears. Otherwise BoosterAI can remind the agent once when it is waiting for input. Click the line under the main tab to read the messages.
+docs: DETAILS.md#tab-status-channel
