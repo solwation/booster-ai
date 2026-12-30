@@ -126,7 +126,7 @@ the repository; personal tabs live only in the user's local `config.json`.
 
 ## Shared version
 
-Shared release: **v0.19.4**, commit **df27909d826ba9539fe2e1fd37647c35cc19179a**, imported as a
+Shared release: **v0.19.5**, commit **d39c0f52e361dabb4db769eb0e1d221cd339281b**, imported as a
 squashed subtree at `.orchestra/shared`. Improve the core in
 `solwation/dirigenten-och-orkestern`, never in this subtree. At conductor startup and
 resume, check that repository's stable releases/tags against this pin (reuse a
