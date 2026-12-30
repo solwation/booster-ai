@@ -338,6 +338,19 @@ public sealed class TabMirror(string directory, string id) : IDisposable
     /// </summary>
     public void KeepAlive() => Queue("alive", size: false);
 
+    // One attempt on a dedicated, short-lived mirror. Never queue a retry behind human input.
+    internal bool TryNotify(MirrorPosition at, long since, string file, string prompt)
+    {
+        var data = Convert.ToBase64String(Encoding.UTF8.GetBytes(prompt));
+        lock (_gate)
+        {
+            if (_pending.Count != 0 || _disposed) return false;
+            _pending.Add((FormattableString.Invariant($"notify {at.Stream} {at.Offset} {since} {file} {data}"), null, false));
+            try { return TryWrite(); }
+            finally { _pending.Clear(); }
+        }
+    }
+
     /// <summary>Whether something waits to be written to tabN.term.</summary>
     public bool Pending { get { lock (_gate) return _pending.Count > 0; } }
 

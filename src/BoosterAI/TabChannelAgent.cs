@@ -614,7 +614,7 @@ TABS_TOOL = {
     "name": "boosterai_tabs",
     "description": "Talk to the AI agents in the other tabs of this project (the main tab and its subtabs) through BoosterAI. list: their names. "
                    "send: a message to one tab, main or all. receive: messages to this tab, optionally waiting; they also arrive with the results of the other boosterai tools. "
-                   "A tab that is not working is not woken. Questions only the user can answer go to boosterai_ask.",
+                   "An idle agent may be notified of an unread first contact. Use reply_to for replies. Questions only the user can answer go to boosterai_ask.",
     "inputSchema": {
         "type": "object",
         "properties": {

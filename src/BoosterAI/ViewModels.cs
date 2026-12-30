@@ -3688,6 +3688,7 @@ public sealed partial class MainViewModel : Observable, IDisposable
             }
             foreach (var (watch, channel) in watched.Zip(channels))
                 if (watch.Row.TrackId == watch.Id && watch.Row.Session == watch.Session) UpdateChannel(watch.Row, channel);
+            CheckContactNotices();
             UpdateUsageReports(results.Zip(watched).Where(p => p.First.Row.TrackId == p.First.Id && p.First.Row.Session == p.Second.Session).Select(p => (p.First.Row, p.First.Log)));
             // The active tab and the typing indicator (#302, TabFocus).
             UpdateFocus(focus, newerFastReading: focusRevision != FocusRevision);

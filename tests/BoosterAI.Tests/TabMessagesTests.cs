@@ -64,6 +64,56 @@ public sealed class TabMessagesTests : IDisposable
     private List<JsonElement> Inbox(TabViewModel tab) => !Directory.Exists(File_(tab, ".inbox")) ? []
         : Directory.GetFiles(File_(tab, ".inbox"), "*.json").Order(StringComparer.Ordinal).Select(f => JsonDocument.Parse(File.ReadAllText(f)).RootElement.Clone()).ToList();
 
+    [Theory]
+    [InlineData("unread")]
+    [InlineData("read")]
+    [InlineData("off")]
+    [InlineData("removed")]
+    [InlineData("reply")]
+    [InlineData("draft")]
+    [InlineData("approval")]
+    [InlineData("restarted")]
+    [InlineData("busy")]
+    public void OnlyAnUnreadFirstContactGetsOneDelayedNotice(string mode)
+    {
+        var (from, to) = (Tab("Atlas"), Tab("Atlas", "Review"));
+        var now = DateTimeOffset.UtcNow;
+        _vm.Clock = () => now;
+        var log = "1 cli-start\n2 mirror-ready protocol=1\n" + (mode == "approval" ? "3 approval\n" : "");
+        File.WriteAllText(File_(to, ".log"), log);
+        to.RefreshInputState(_session.ReadLog(to.TrackId!), null);
+        var header = new MirrorHeader("abc", 0, 80, 24, false, null, 0);
+        File.WriteAllText(File_(to, ".screen"), header.Format() + "\x1b[?2004h› " + (mode == "draft" ? "draft\r\x1b[2C" : ""));
+        var control = File_(to, ".term");
+        to.SetState(TabState.Running, null, activity: mode == "busy" ? Activity.Working : Activity.Idle);
+        Assert.StartsWith("ok:", Send(from, "Review", "Not in the prompt!", extra: mode == "reply" ? ",\"reply_to\":\"other\"" : ""));
+        if (mode == "unread") Assert.StartsWith("ok:", Send(from, "Review", "Again"));
+        now = now.AddSeconds(4);
+        _vm.CheckContactNotices();
+        Assert.False(File.Exists(control));
+        if (mode == "read") File.Delete(Directory.GetFiles(File_(to, ".inbox")).Single());
+        if (mode == "off") _vm.TabMessages = false;
+        if (mode == "removed") _vm.Tabs.Remove(from);
+        if (mode == "restarted") to.RefreshInputState(TabLog.Parse("5 cli-start\n6 mirror-ready protocol=1\n"), null);
+        now = now.AddSeconds(2);
+        _vm.CheckContactNotices();
+        if (mode != "unread") { Assert.False(File.Exists(control)); return; }
+        var packet = File.ReadAllText(control).Trim().Split(' ');
+        Assert.Equal("notify", packet[0]);
+        Assert.Equal("abc", packet[1]);
+        var prompt = System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(packet[^1]));
+        Assert.Contains("BoosterAI notification", prompt);
+        Assert.Contains("Atlas", prompt);
+        Assert.Contains("docs/DETAILS.md#tab-status-channel", prompt);
+        Assert.DoesNotContain("Not in the prompt", prompt);
+        File.Delete(control);
+        Assert.StartsWith("ok:", Send(from, "Review", "More"));
+        now = now.AddMinutes(1);
+        _vm.CheckContactNotices();
+        Assert.False(File.Exists(control));
+        Assert.DoesNotContain('\r', MainViewModel.ContactPrompt("x\r\n\x1b[200~"));
+    }
+
     [Fact]
     public void EveryPairInAProjectReachesEachOtherAndNobodyElse()
     {
@@ -114,7 +164,7 @@ public sealed class TabMessagesTests : IDisposable
         var (main, review, tests) = (Tab("Atlas"), Tab("Atlas", "Review"), Tab("Atlas", "Tests"));
         tests.SetState(TabState.Closed, null);
         review.SetState(TabState.Running, null, activity: Activity.Idle);
-        Assert.Contains("not woken", Send(main, "Review"));
+        Assert.Contains("not yet read", Send(main, "Review"));
         Assert.StartsWith("error: Not delivered, not running: Tests", Send(main, "Tests"));
         Assert.Contains("not running: Tests", Send(main, "all"));
         // The sender gave up before BoosterAI saw it: not delivered later.

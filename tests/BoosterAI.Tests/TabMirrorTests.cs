@@ -390,6 +390,23 @@ while True:
             // A view announces itself as it opens ("alive"): bs_pty then looks for keys every 0.02 s instead of every 0.5 s (#385).
             mirror.KeepAlive();
             Assert.True(SpinWait.SpinUntil(() => !File.Exists(In(TabMirror.ControlFile(track.Id))), 5000));
+            // #794: check at the PTY itself, after BoosterAI has already decided to notify.
+            var peers = In(TabMailbox.PeersFile(track.Id));
+            var inbox = Directory.CreateDirectory(In(TabMailbox.InboxDirectory(track.Id))).FullName;
+            var contact = Path.Combine(inbox, "123-test.json");
+            File.WriteAllText(peers, "{}");
+            Thread.Sleep(1100); // bs_pty requires quiet output.
+            void Notify(long since)
+            {
+                Assert.True(mirror.TryNotify(mirror.End()!.Value, since, "123-test.json", "BoosterAI"));
+                Assert.True(SpinWait.SpinUntil(() => !File.Exists(In(TabMirror.ControlFile(track.Id))), 5000));
+            }
+            Notify(1); // The receiver took the file just before the notification.
+            File.WriteAllText(contact, "{}");
+            Notify(1);
+            var expectedNotice = Convert.ToHexStringLower(Encoding.ASCII.GetBytes("\x1b[200~BoosterAI\x1b[201~\r"));
+            Assert.True(SpinWait.SpinUntil(() => Got() == expectedNotice, 5000), Got());
+            File.Delete(In("got"));
             // Keys: Enter, Ctrl+C, an arrow and a bracketed paste, written to the CLI at once (no idle wait).
             var keys = "ab" + TerminalKeys.Enter + TerminalKeys.Ctrl('C') + TerminalKeys.Arrow('A');
             var started = Stopwatch.GetTimestamp();
@@ -425,6 +442,11 @@ while True:
 
             // Keys from BoosterAI's view count as typed in the tab (an auto-clear must not type over them).
             Assert.True(SpinWait.SpinUntil(() => session.ReadLog(track.Id) is { InputTypedAt: not null }, 5000));
+
+            Thread.Sleep(1100);
+            Notify(1); // A key since the idle boundary prevents even a stale request from submitting a draft.
+            Thread.Sleep(100);
+            Assert.Equal(typed, Got()[gotBefore..]);
 
             // A held size reaches the CLI; the tab's own resize waits until it is released.
             at = mirror.End()!.Value;

@@ -898,12 +898,27 @@ def control():
             os.unlink(ctl)
         except OSError:
             pass
+# Only an unchanged, quiet agent prompt with the original contact still waiting (#794).
+# Paste and submit together: user keystrokes can never be interleaved by this loop.
+def notify(w):
+    if (w[1] != stream.encode() or int(w[2]) != pos or mbuf or b"2004" not in on
+            or held or due or typed * 1000 >= int(w[3]) or time.monotonic() - out_at < 1
+            or os.path.exists(req) or not re.fullmatch(rb"[0-9]+-[A-Za-z0-9._-]+[.]json", w[4])):
+        return
+    text = base64.b64decode(w[5], validate=True)
+    prefix = os.path.splitext(ctl)[0]
+    if (not text.decode().isprintable() or not os.path.isfile(prefix + ".peers")
+            or select.select(fds, [], [], 0)[0] or not os.path.isfile(os.path.join(prefix + ".inbox", w[4].decode()))):
+        return
+    put(b"\x1b[200~" + text + b"\x1b[201~\r")
 def apply(data):
     global target, hold, dirty, redraw, bump
     for line in data.split(b"\n"):
         w = line.split()
         try:
-            if len(w) == 2 and w[0] == b"keys":
+            if len(w) == 6 and w[0] == b"notify":
+                notify(w)
+            elif len(w) == 2 and w[0] == b"keys":
                 b = base64.b64decode(w[1], validate=True)
                 if b:
                     put(b)

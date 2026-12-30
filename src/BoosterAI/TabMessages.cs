@@ -74,7 +74,7 @@ public sealed partial class MainViewModel
     public bool TabMessages
     {
         get => _cfg.TabMessages;
-        set { if (_cfg.TabMessages == value) return; _cfg.TabMessages = value; Raise(); UpdateTabPeers(); }
+        set { if (_cfg.TabMessages == value) return; _cfg.TabMessages = value; if (!value) _contacts.Clear(); Raise(); UpdateTabPeers(); }
     }
 
     internal const int MaxMessageLog = 200;
@@ -190,15 +190,16 @@ public sealed partial class MainViewModel
             try
             {
                 if (TabMailbox.Waiting(inbox) >= TabMailbox.MaxWaiting) { full.Add(name); continue; }
-                TabMailbox.Write(Path.Combine(inbox, message.At.ToString("D14", System.Globalization.CultureInfo.InvariantCulture) + "-" + message.Id + ".json"),
-                    TabMailbox.MessageJson(message, row.Name.Trim(), row.IsProject));
+                var path = Path.Combine(inbox, message.At.ToString("D14", System.Globalization.CultureInfo.InvariantCulture) + "-" + message.Id + ".json");
+                TabMailbox.Write(path, TabMailbox.MessageJson(message, row.Name.Trim(), row.IsProject));
+                TrackContact(row, target, message, path, now);
                 (target.Activity == Activity.Working ? delivered : idle).Add(name);
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { stopped.Add(name); }
         }
         var parts = new List<string>();
         if (delivered.Count > 0) parts.Add("Delivered to " + string.Join(", ", delivered) + ".");
-        if (idle.Count > 0) parts.Add("Delivered to " + string.Join(", ", idle) + ", not working now: it is not woken and sees the message at its next step.");
+        if (idle.Count > 0) parts.Add("Delivered to " + string.Join(", ", idle) + " (inbox only, not yet read). BoosterAI will try to notify an idle agent about a missed first contact.");
         if (stopped.Count > 0) parts.Add("Not delivered, not running: " + string.Join(", ", stopped) + ".");
         if (full.Count > 0) parts.Add("Not delivered, has too many unread messages: " + string.Join(", ", full) + ".");
         var reached = delivered.Concat(idle).ToList();
