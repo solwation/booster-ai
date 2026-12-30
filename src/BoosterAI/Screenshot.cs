@@ -383,8 +383,8 @@ internal static class Screenshot
             ["voice"] = (o, vm, app) => SampleVoice(vm, o.Section),
             ["issues"] = (o, vm, app) => SampleIssues(o.Section),
             // --window messages (#791): what the agents in a project's tabs have written to each other.
-            ["contact"] = (o, vm, app) => new ConfirmChoiceWindow(MainViewModel.ContactQuestion("Server", Loc.Language == "sv" ? "Klient" : "Client")),
             ["messages"] = (o, vm, app) => { vm.ShowSampleTabMessages(); return new TabMessagesWindow(new(vm, vm.Projects.First())); },
+            ["contact"] = (o, vm, app) => new ConfirmChoiceWindow(MainViewModel.ContactQuestion("Server", Loc.Language == "sv" ? "Klient" : "Client")),
             ["uninstall"] = (o, vm, app) => ConfirmSetupWindow.Uninstall(Installer.SamplePlan()),
         };
 
