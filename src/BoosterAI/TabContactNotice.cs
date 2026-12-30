@@ -20,10 +20,6 @@ public sealed partial class MainViewModel
 
     private readonly List<Contact> _contacts = [];
 
-    internal bool CanExchangeMessages(TabViewModel sender, TabViewModel receiver) =>
-        _cfg is { TabStatusChannel: true, TabMessages: true } && Tabs.Contains(sender) && CanReceive(sender)
-        && CanReceive(receiver) && MessageGroup(sender).Contains(receiver);
-
     private void TrackContact(TabViewModel from, TabViewModel to, TabMessage message, string path, DateTimeOffset now)
     {
         var existing = _contacts.Find(c => c.Current && ((from == c.From && to == c.To) || (from == c.To && to == c.From)));

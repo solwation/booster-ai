@@ -94,6 +94,8 @@ public partial class MainWindow : ZoomableWindow
         InitializeComponent();
         Closed += (_, _) => StopStatusPeek();
         Closed += (_, _) => CloseUsageDetail();
+        vm.ConfirmContact = ConfirmContact;
+        Closed += (_, _) => vm.ConfirmContact = null;
         vm.InstallOrkesterRequested += ConfirmInstallOrkester;
         Closed += (_, _) => vm.InstallOrkesterRequested -= ConfirmInstallOrkester;
         Closed += (_, _) => vm.Dispose();

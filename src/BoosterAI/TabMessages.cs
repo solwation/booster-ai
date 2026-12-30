@@ -3,8 +3,8 @@ using System.Text.Json.Nodes;
 
 namespace BoosterAI;
 
-/// <summary>A "message" event (#791): what a tab's agent wants delivered to another tab of its group, or to all of them.</summary>
-public sealed record TabMessage(string Id, string To, string Text, long At, long ExpiresAt, string? ReplyTo = null);
+/// <summary>A "message" event (#791): what a tab's agent wants delivered to another tab, or to all of its group.</summary>
+public sealed record TabMessage(string Id, string To, string Text, long At, long ExpiresAt, string? ReplyTo = null, bool Contact = false);
 
 /// <summary>A message as the user sees it: who wrote to whom, whether it was delivered and whether the agent has taken it.</summary>
 public sealed class TabMessageEntry(TabViewModel project, string from, string to, TabMessage message, string? problem) : Observable
@@ -26,7 +26,7 @@ public sealed class TabMessageEntry(TabViewModel project, string from, string to
 }
 
 /// <summary>
-/// The files of messages between tabs (#791), beside the status channel's: tabN.peers lists the tab's group for its agent, and
+/// The files of messages between tabs (#791), beside the status channel's: tabN.peers lists peers for its agent, and
 /// tabN.inbox/ holds one file per message that waits for it. The agent's side takes a message by renaming it away, so once.
 /// </summary>
 internal static class TabMailbox
@@ -39,15 +39,21 @@ internal static class TabMailbox
     public static string PeersFile(string id) => id + ".peers";
     public static string InboxDirectory(string id) => id + ".inbox";
 
-    public static string PeersJson(string self, bool main, IEnumerable<(string Name, bool Main, string Agent, bool Running)> tabs) => new JsonObject
+    public static string PeersJson(string self, bool main, IEnumerable<(string Name, bool Main, string Agent, bool Running, string Address)> tabs,
+        IEnumerable<(string Name, string Address, bool Available, bool Allowed)> outside) => new JsonObject
     {
         ["v"] = TabChannel.Version, ["name"] = self, ["main"] = main,
-        ["tabs"] = new JsonArray([.. tabs.Select(t => (JsonNode)new JsonObject { ["name"] = t.Name, ["main"] = t.Main, ["agent"] = t.Agent, ["running"] = t.Running })]),
+        ["tabs"] = new JsonArray([.. tabs.Select(t => (JsonNode)new JsonObject { ["name"] = t.Name, ["address"] = t.Address, ["main"] = t.Main, ["agent"] = t.Agent, ["running"] = t.Running })]),
+        ["outside"] = new JsonArray([.. outside.Select(t => (JsonNode)new JsonObject
+        {
+            ["name"] = t.Name, ["address"] = t.Address, ["available"] = t.Available, ["allowed"] = t.Allowed,
+        })]),
     }.ToJsonString();
 
-    public static string MessageJson(TabMessage message, string from, bool main)
+    public static string MessageJson(TabMessage message, string from, bool main, string? address = null)
     {
         var json = new JsonObject { ["v"] = TabChannel.Version, ["id"] = message.Id, ["from"] = from, ["main"] = main, ["text"] = message.Text, ["at"] = message.At };
+        if (address != null) json["from_address"] = address;
         if (message.ReplyTo is { } reply) json["reply_to"] = reply;
         return json.ToJsonString();
     }
@@ -70,7 +76,7 @@ internal static class TabMailbox
 
 public sealed partial class MainViewModel
 {
-    /// <summary>Settings: tabs of one project may send messages to each other (#791). Needs the status channel.</summary>
+    /// <summary>Settings: enable messaging and discovery (#791, #795). Needs the status channel.</summary>
     public bool TabMessages
     {
         get => _cfg.TabMessages;
@@ -85,16 +91,13 @@ public sealed partial class MainViewModel
     private readonly Dictionary<TabViewModel, List<DateTimeOffset>> _messagesSent = [];
     private readonly Dictionary<string, string> _peersWritten = [];
 
-    /// <summary>The project's main tab and its subtabs, as BoosterAI's own list has them now: the only tabs that reach each other.</summary>
+    /// <summary>The project's main tab and its subtabs, as BoosterAI's own list has them now.</summary>
     private IEnumerable<TabViewModel> MessageGroup(TabViewModel row) => Tabs.Where(t => (t.Parent ?? t) == (row.Parent ?? row));
 
     private static bool CanReceive(TabViewModel row) =>
         row is { CurrentState: TabState.Running, Session: not null, Track.StatusChannel: true } && TabChannelAgent.Registers(row.LaunchedAs?.Llm ?? row.Llm);
 
-    /// <summary>
-    /// Tells each started tab's agent which tabs its group has: the file makes the tool appear, and is gone when the tab is alone or
-    /// messages are off. Written only when it changes.
-    /// </summary>
+    /// <summary>Publish the group and a minimal directory of other running tabs. Never use these files for authorization.</summary>
     internal void UpdateTabPeers()
     {
         var current = new HashSet<string>();
@@ -103,10 +106,13 @@ public sealed partial class MainViewModel
             {
                 if (row is not { Session: { } session, TrackId: { } id }) continue;
                 var others = MessageGroup(row).Where(t => t != row && (t.Enabled || t.IsAlive)).ToList();
-                if (others.Count == 0) continue;
+                var outside = Tabs.Where(t => t.IsRunning && (t.Parent ?? t) != (row.Parent ?? row)).ToList();
+                if (others.Count == 0 && outside.Count == 0) continue;
                 var path = Path.Combine(session.Directory, TabMailbox.PeersFile(id));
                 current.Add(path);
-                var json = TabMailbox.PeersJson(row.Name.Trim(), row.IsProject, others.Select(t => (t.Name.Trim(), t.IsProject, t.Llm, CanReceive(t))));
+                var json = TabMailbox.PeersJson(row.Name.Trim(), row.IsProject,
+                    others.Select(t => (t.Name.Trim(), t.IsProject, t.Llm, CanReceive(t), t.MessageAddress)),
+                    outside.Select(t => (t.ContactName, t.MessageAddress, CanReceive(t), HasConsent(row, t))));
                 if (_peersWritten.GetValueOrDefault(path) == json) continue;
                 try { TabMailbox.Write(path, json); _peersWritten[path] = json; }
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException) { /* the next poll tries again */ }
@@ -120,7 +126,7 @@ public sealed partial class MainViewModel
 
     /// <summary>
     /// Delivers what <paramref name="row"/>'s agent sent. The sender is the tab whose file the event is in, and the receiver is looked up
-    /// in that tab's group in BoosterAI's list, so what the event says cannot reach another project. Every message gets an answer.
+    /// in BoosterAI's live list. Only an explicit user decision can allow a pair outside its group.
     /// </summary>
     internal void DeliverMessages(TabViewModel row, TabChannelState state)
     {
@@ -134,13 +140,23 @@ public sealed partial class MainViewModel
             // Handled before BoosterAI restarted, or the sender no longer waits and was told so.
             if (TabChannel.ReadAnswer(answer) is { } old && old.QuestionAt == message.At) continue;
             if (Clock().ToUnixTimeMilliseconds() >= message.ExpiresAt) continue;
+            if (message.Contact)
+            {
+                _ = RequestContact(row, message, answer);
+                continue;
+            }
             var (text, log) = Deliver(row, message);
-            try { TabMailbox.Write(answer, TabChannel.AnswerJson(new(message.Id, message.At, text, Clock().ToUnixTimeMilliseconds())).Trim()); }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { /* the sender is told that nothing confirmed it */ }
+            WriteMessageAnswer(message, answer, text);
             MessageLog.Add(log);
             if (MessageLog.Count > MaxMessageLog) MessageLog.RemoveAt(0);
             (row.Parent ?? row).RaiseMessages();
         }
+    }
+
+    private void WriteMessageAnswer(TabMessage message, string answer, string text)
+    {
+        try { TabMailbox.Write(answer, TabChannel.AnswerJson(new(message.Id, message.At, text, Clock().ToUnixTimeMilliseconds())).Trim()); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { /* the sender times out */ }
     }
 
     /// <summary>Screenshots: invented messages in the first project; nothing is delivered.</summary>
@@ -167,10 +183,13 @@ public sealed partial class MainViewModel
         var project = row.Parent ?? row;
         (string, TabMessageEntry) Refuse(string answer, string key) =>
             ("error: " + answer, new(project, row.Name.Trim(), message.To, message, Loc.Get(key)));
-        if (!_cfg.TabMessages) return Refuse("The user has turned off messages between tabs.", "tabMessages.problem.off");
+        if (!_cfg.TabMessages || !_cfg.TabStatusChannel) return Refuse("The user has turned off messages between tabs.", "tabMessages.problem.off");
+        var addressed = Tabs.FirstOrDefault(t => t.MessageAddress == message.To);
+        if (addressed != null && !CanExchangeMessages(row, addressed))
+            return Refuse("Contact not allowed. Use list and request contact before sending.", "tabMessages.problem.denied");
         var others = MessageGroup(row).Where(t => t != row).ToList();
         var everyone = message.To.Equals(TabMailbox.Everyone, StringComparison.OrdinalIgnoreCase);
-        var named = others.Where(t => t.Name.Trim().Equals(message.To, StringComparison.OrdinalIgnoreCase)).ToList();
+        List<TabViewModel> named = addressed != null ? [addressed] : others.Where(t => t.Name.Trim().Equals(message.To, StringComparison.OrdinalIgnoreCase)).ToList();
         if (named.Count == 0 && message.To.Equals(TabMailbox.MainName, StringComparison.OrdinalIgnoreCase)) named = others.Where(t => t.IsProject).ToList();
         var targets = named.Count > 0 ? named : everyone ? others : [];
         if (targets.Count == 0) return Refuse("No tab with that name in this group. Use action list for the names.", "tabMessages.problem.unknown");
@@ -184,14 +203,15 @@ public sealed partial class MainViewModel
         var (delivered, idle, stopped, full) = (new List<string>(), new List<string>(), new List<string>(), new List<string>());
         foreach (var target in targets)
         {
-            var name = target.Name.Trim();
+            var outside = (target.Parent ?? target) != project;
+            var name = outside ? target.ContactName : target.Name.Trim();
             if (!CanReceive(target)) { stopped.Add(name); continue; }
             var inbox = Path.Combine(target.Session!.Directory, TabMailbox.InboxDirectory(target.TrackId!));
             try
             {
                 if (TabMailbox.Waiting(inbox) >= TabMailbox.MaxWaiting) { full.Add(name); continue; }
                 var path = Path.Combine(inbox, message.At.ToString("D14", System.Globalization.CultureInfo.InvariantCulture) + "-" + message.Id + ".json");
-                TabMailbox.Write(path, TabMailbox.MessageJson(message, row.Name.Trim(), row.IsProject));
+                TabMailbox.Write(path, TabMailbox.MessageJson(message, row.Name.Trim(), row.IsProject, outside ? row.MessageAddress : null));
                 TrackContact(row, target, message, path, now);
                 (target.Activity == Activity.Working ? delivered : idle).Add(name);
             }

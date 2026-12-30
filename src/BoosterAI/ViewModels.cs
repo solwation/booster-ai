@@ -1937,7 +1937,7 @@ public sealed partial class MainViewModel : Observable, IDisposable
     /// <summary>The keyboard shortcut hints (AppConfig.ShowShortcutHints, #533, #537).</summary>
     public bool ShowShortcutHints { get => _cfg.ShowShortcutHints; set { _cfg.ShowShortcutHints = value; Raise(); } }
     public bool ShowModelGauges { get => _cfg.ShowModelGauges; set { _cfg.ShowModelGauges = value; Raise(); Raise(nameof(HasModelGauges)); } }
-    public bool TabStatusChannel { get => _cfg.TabStatusChannel; set { _cfg.TabStatusChannel = value; Raise(); RaiseChannels(); } }
+    public bool TabStatusChannel { get => _cfg.TabStatusChannel; set { _cfg.TabStatusChannel = value; Raise(); RaiseChannels(); UpdateTabPeers(); } }
     public bool AutoClearIdle { get => _cfg.AutoClearIdle; set { _cfg.AutoClearIdle = value; Raise(); RefreshContextMode(); } }
     /// <summary>The auto-clear minutes for the number box (decimal? is what it binds); an empty box keeps the last value.</summary>
     public decimal? AutoClearMinutes

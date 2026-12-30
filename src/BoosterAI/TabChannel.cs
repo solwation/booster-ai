@@ -48,7 +48,7 @@ public sealed record TabChannelState(AgentStatus? Status, IReadOnlyList<TabQuest
 {
     public static readonly TabChannelState Empty = new(null, [], []);
 
-    /// <summary>What the agent sent to other tabs of its project, and the ids of the messages it has taken (#791).</summary>
+    /// <summary>What the agent sent to other tabs, and the ids of the messages it has taken (#791).</summary>
     internal IReadOnlyList<TabMessage> Messages { get; init; } = [];
     internal IReadOnlyList<string> MessagesRead { get; init; } = [];
 
@@ -184,7 +184,11 @@ public static class TabChannel
                         && Long(e, "question_at") == pending.At:
                         questions.Remove(cancelledId);
                         break;
-                    // #791: to another tab of the group; BoosterAI delivers it (DeliverMessages).
+                    // A request can only open a local confirmation. It carries no message or permission.
+                    case "contact" when Str(e, "id") is { } cid && IsValidId(cid) && Str(e, "to") is { Length: > 0 and <= 200 } address
+                        && Long(e, "expires_at") is { } deadline && deadline > at:
+                        messages.Add(new(cid, address, "", at, deadline, Contact: true));
+                        break;
                     case "message" when Str(e, "id") is { } mid && IsValidId(mid) && Str(e, "to") is { Length: > 0 and <= 200 } to
                         && Str(e, "text") is { Length: > 0 } body && Long(e, "expires_at") is { } until && until > at:
                         var reply = Str(e, "reply_to");
