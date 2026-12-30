@@ -185,6 +185,10 @@ public static class TabChannel
                         questions.Remove(cancelledId);
                         break;
                     // A request can only open a local confirmation. It carries no message or permission.
+                    case "bump" when Str(e, "id") is { } bid && IsValidId(bid) && Str(e, "to") is { Length: > 0 and <= 200 } destination
+                        && Long(e, "expires_at") is { } expiration && expiration > at:
+                        messages.Add(new(bid, destination, "", at, expiration, Bump: true));
+                        break;
                     case "contact" when Str(e, "id") is { } cid && IsValidId(cid) && Str(e, "to") is { Length: > 0 and <= 200 } address
                         && Long(e, "expires_at") is { } deadline && deadline > at:
                         messages.Add(new(cid, address, "", at, deadline, Contact: true));

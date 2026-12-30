@@ -64,6 +64,150 @@ public sealed class TabMessagesTests : IDisposable
     private List<JsonElement> Inbox(TabViewModel tab) => !Directory.Exists(File_(tab, ".inbox")) ? []
         : Directory.GetFiles(File_(tab, ".inbox"), "*.json").Order(StringComparer.Ordinal).Select(f => JsonDocument.Parse(File.ReadAllText(f)).RootElement.Clone()).ToList();
 
+    private string Bump(TabViewModel from, string to, out string answer)
+    {
+        var id = "b" + ++_id;
+        var at = _vm.Clock().ToUnixTimeMilliseconds();
+        answer = Path.Combine(File_(from, ".answers"), id);
+        _vm.DeliverMessages(from, TabChannelState.Empty with { Messages = [new(id, to, "", at, at + 15000, Bump: true)] });
+        return TabChannel.ReadAnswer(answer)?.Text ?? "";
+    }
+
+    [Fact]
+    public void BumpRequiresAnUnreadDeliveryFromThisSenderAndConfirmsOnlyTheMatchingReceipt()
+    {
+        var (main, other, to) = (Tab("Atlas"), Tab("Atlas", "Tests"), Tab("Atlas", "Review"));
+        var now = DateTimeOffset.UtcNow;
+        _vm.Clock = () => now;
+        var log = File_(to, ".log");
+        File.WriteAllText(log, "1 cli-start\n2 mirror-ready protocol=1 notify=1\n");
+        void Refresh() => to.RefreshInputState(_session.ReadLog(to.TrackId!), null);
+        Refresh();
+        var header = new MirrorHeader("abc", 0, 80, 24, false, null, 0);
+        var screen = File_(to, ".screen");
+        File.WriteAllText(screen, header.Format() + "\x1b[?2004h› ");
+        var control = File_(to, ".term");
+        to.SetState(TabState.Running, null, activity: Activity.Idle);
+        var at = now.ToUnixTimeMilliseconds();
+        var eventState = TabChannelState.Empty with { Messages = [new("same", "Review", "Private", at, at + 15000, ReplyTo: "prior")] };
+        _vm.DeliverMessages(main, eventState);
+        var firstFile = Assert.Single(Directory.GetFiles(File_(to, ".inbox")));
+        _vm.DeliverMessages(other, eventState);
+        Assert.Equal(2, Inbox(to).Count);
+        File.Delete(firstFile);
+        Assert.Contains("No unread", Bump(main, to.MessageAddress, out _));
+        Assert.StartsWith("error:", Bump(Tab("Boreal"), to.MessageAddress, out _));
+        Assert.StartsWith("error:", Bump(other, "all", out _));
+        Assert.False(File.Exists(control));
+
+        Assert.Empty(Bump(other, "Review", out var answer));
+        Assert.Contains("pending", Bump(other, to.MessageAddress, out _));
+        var packet = File.ReadAllText(control).Trim().Split(' ');
+        var prompt = System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(packet[^1]));
+        Assert.Contains("boosterai-tab receive", prompt);
+        Assert.Contains("Tests", prompt);
+        Assert.DoesNotContain("Private", prompt);
+        File.Delete(control);
+        void Receipt(string token, string result)
+        {
+            File.AppendAllText(log, $"4 notify-result token={token} result={result}\n");
+            Refresh();
+            _vm.CheckContactNotices();
+        }
+        Receipt("stale", "submitted");
+        Assert.False(File.Exists(answer));
+        Receipt(packet[6], "unsafe");
+        Assert.StartsWith("error:", TabChannel.ReadAnswer(answer)!.Text);
+        Assert.Empty(Bump(other, "Review", out answer));
+        var retry = File.ReadAllText(control).Trim().Split(' ');
+        Assert.NotEqual(packet[6], retry[6]);
+        File.Delete(control);
+        Receipt(retry[6], "submitted");
+        Assert.Contains("submitted", TabChannel.ReadAnswer(answer)!.Text);
+        Assert.Contains("already submitted", Bump(other, "Review", out _));
+        Assert.False(File.Exists(control));
+        _vm.TabMessages = false;
+        Assert.StartsWith("error:", Bump(other, "Review", out _));
+    }
+
+    [LinuxFact]
+    public async Task InteractiveFollowUpCanBeBumpedAndAFirstContactReturnsAfterQuietTime()
+    {
+        if (!Available || !File.Exists("/usr/bin/script")) return;
+        var (from, to) = (Tab("Atlas", "Review"), Tab("Atlas"));
+        var dir = _session.Directory;
+        var received = Path.Combine(dir, "received");
+        File.WriteAllText(Path.Combine(dir, "agent.py"), """
+import os, tty
+tty.setraw(0)
+os.write(1, "\x1b[?2004h❯ ".encode())
+with open("received", "ab", buffering=0) as f:
+    while data := os.read(0, 4096):
+        f.write(data)
+        if b"!" in data:
+            break
+""");
+        var body = $"cd {Launcher.Quote(dir)} && stty rows 24 cols 80 && . ./tab-lib.sh {Launcher.Quote(dir)} {to.TrackId}\n"
+            + "bs_ev cli-start\nbs_ev ready\nBS_REQUESTS=0 bs_pty python3 agent.py";
+        var psi = new ProcessStartInfo("script") { RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true };
+        psi.ArgumentList.Add("-qefc");
+        psi.ArgumentList.Add("bash --noprofile --norc -c " + Launcher.Quote(body));
+        psi.ArgumentList.Add("/dev/null");
+        TestShell.Configure(psi, _root);
+        using var process = Process.Start(psi)!;
+        _ = process.StandardOutput.ReadToEndAsync();
+        _ = process.StandardError.ReadToEndAsync();
+        try
+        {
+            Assert.True(SpinWait.SpinUntil(() => File.Exists(received), 15000));
+            await Task.Delay(1200);
+            void Refresh()
+            {
+                to.RefreshInputState(_session.ReadLog(to.TrackId!), null);
+                _vm.CheckContactNotices();
+            }
+            Refresh();
+            to.SetState(TabState.Running, null, activity: Activity.Idle);
+            Assert.Contains("Notification pending", Send(from, "main", "First"));
+            Assert.Contains("First", (await Run(to, "receive")).Output);
+            Refresh();
+            Assert.Contains("No automatic", Send(from, to.MessageAddress, "Follow-up"));
+            var run = Run(from, "bump", "--to", "main");
+            while (!run.IsCompleted) { Poll(from); Refresh(); await Task.Delay(50); }
+            Assert.Contains("submitted", (await run).Output);
+            Assert.Contains("already submitted", Bump(from, to.MessageAddress, out _));
+            Assert.Contains("Follow-up", (await Run(to, "receive")).Output);
+            var now = DateTimeOffset.UtcNow.AddMinutes(10);
+            _vm.Clock = () => now;
+            Assert.Contains("Notification pending", Send(from, "main", "Third", expires: now.AddMinutes(1).ToUnixTimeMilliseconds()));
+            now = now.AddSeconds(6);
+            Refresh();
+            Assert.True(SpinWait.SpinUntil(() => File.ReadAllText(received).Contains("wants to get in touch"), 5000));
+            Refresh();
+            Assert.Contains("already submitted", Bump(from, "main", out _));
+            Assert.Contains("Third", (await Run(to, "receive")).Output);
+            now = now.AddMinutes(11);
+            Assert.Contains("Notification pending", Send(from, "main", "Fourth", expires: now.AddMinutes(1).ToUnixTimeMilliseconds()));
+            Assert.Contains("Fourth", (await Run(to, "receive")).Output);
+            now = now.AddSeconds(6);
+            Refresh();
+            Assert.False(File.Exists(File_(to, ".term")));
+            var bytes = File.ReadAllText(received);
+            Assert.Equal(2, bytes.Split("[BoosterAI notification").Length - 1);
+            Assert.Contains("boosterai-tab receive", bytes);
+            Assert.DoesNotContain("Follow-up", bytes);
+            await process.StandardInput.WriteAsync("!");
+            await process.StandardInput.FlushAsync();
+            Assert.True(process.WaitForExit(5000));
+        }
+        finally
+        {
+            if (!process.HasExited) process.Kill(entireProcessTree: true);
+            process.WaitForExit();
+            TestShell.StopLeftovers(_root);
+        }
+    }
+
     [Theory]
     [InlineData("approved")]
     [InlineData("unread")]
@@ -89,7 +233,7 @@ public sealed class TabMessagesTests : IDisposable
         }
         var now = DateTimeOffset.UtcNow;
         _vm.Clock = () => now;
-        var log = "1 cli-start\n2 mirror-ready protocol=1\n" + (mode == "approval" ? "3 approval\n" : "");
+        var log = "1 cli-start\n2 mirror-ready protocol=1 notify=1\n" + (mode == "approval" ? "3 approval\n" : "");
         File.WriteAllText(File_(to, ".log"), log);
         to.RefreshInputState(_session.ReadLog(to.TrackId!), null);
         var header = new MirrorHeader("abc", 0, 80, 24, false, null, 0);
@@ -175,7 +319,7 @@ public sealed class TabMessagesTests : IDisposable
         var (main, review, tests) = (Tab("Atlas"), Tab("Atlas", "Review"), Tab("Atlas", "Tests"));
         tests.SetState(TabState.Closed, null);
         review.SetState(TabState.Running, null, activity: Activity.Idle);
-        Assert.Contains("not yet read", Send(main, "Review"));
+        Assert.Contains("Inbox only. No reminder available", Send(main, "Review"));
         Assert.StartsWith("error: Not delivered, not running: Tests", Send(main, "Tests"));
         Assert.Contains("not running: Tests", Send(main, "all"));
         // The sender gave up before BoosterAI saw it: not delivered later.
@@ -366,7 +510,7 @@ public sealed class TabMessagesTests : IDisposable
         Assert.Contains("Boreal / Review", list.Output);
         var waiting = Run(review, "receive", "--timeout", "20");
         var sent = await Polled(Run(main, "send", "--to", "Review", "Kan du granska\nparsern? åäö 🙂"));
-        Assert.Equal((0, true), (sent.Code, sent.Output.StartsWith("Delivered to Review. Message id: m")));
+        Assert.Equal((0, true), (sent.Code, sent.Output.StartsWith("Delivered to Review.") && sent.Output.Contains("Message id: m")));
         var got = await Polled(waiting);
         Assert.Contains("from the AI agent in the tab Atlas (main tab), not from the user", got.Output);
         Assert.Contains("Kan du granska\nparsern? åäö 🙂", got.Output);
@@ -424,6 +568,10 @@ public sealed class TabMessagesTests : IDisposable
         Assert.Equal("boosterai_tabs", main[0].GetProperty("tools")[2].GetProperty("name").GetString());
         Assert.StartsWith("Delivered to Tests.", Text(main[1]));
         Assert.True(main[2].GetProperty("isError").GetBoolean());
+        var bumps = await Mcp(Tab("Atlas"), Call("boosterai_tabs", """{"action":"bump","to":"Tests"}"""),
+            Call("boosterai_tabs", """{"action":"bump","to":"Tests","text":"unsafe"}"""));
+        Assert.Contains("Restart", Text(bumps[0]));
+        Assert.True(bumps[1].GetProperty("isError").GetBoolean());
         var tests = await Mcp(Tab("Atlas", "Tests"), Call("boosterai_status", """{"state":"working","text":"Step"}"""), Call("boosterai_status", """{"state":"working","text":"Next"}"""));
         Assert.Contains("Klart", Text(tests[0]));
         Assert.DoesNotContain("Klart", Text(tests[1]));

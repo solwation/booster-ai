@@ -4,7 +4,7 @@ using System.Text.Json.Nodes;
 namespace BoosterAI;
 
 /// <summary>A "message" event (#791): what a tab's agent wants delivered to another tab, or to all of its group.</summary>
-public sealed record TabMessage(string Id, string To, string Text, long At, long ExpiresAt, string? ReplyTo = null, bool Contact = false);
+public sealed record TabMessage(string Id, string To, string Text, long At, long ExpiresAt, string? ReplyTo = null, bool Contact = false, bool Bump = false);
 
 /// <summary>A message as the user sees it: who wrote to whom, whether it was delivered and whether the agent has taken it.</summary>
 public sealed class TabMessageEntry(TabViewModel project, string from, string to, TabMessage message, string? problem) : Observable
@@ -80,7 +80,7 @@ public sealed partial class MainViewModel
     public bool TabMessages
     {
         get => _cfg.TabMessages;
-        set { if (_cfg.TabMessages == value) return; _cfg.TabMessages = value; if (!value) _contacts.Clear(); Raise(); UpdateTabPeers(); }
+        set { if (_cfg.TabMessages == value) return; _cfg.TabMessages = value; if (!value) CheckContactNotices(); Raise(); UpdateTabPeers(); }
     }
 
     internal const int MaxMessageLog = 200;
@@ -140,6 +140,11 @@ public sealed partial class MainViewModel
             // Handled before BoosterAI restarted, or the sender no longer waits and was told so.
             if (TabChannel.ReadAnswer(answer) is { } old && old.QuestionAt == message.At) continue;
             if (Clock().ToUnixTimeMilliseconds() >= message.ExpiresAt) continue;
+            if (message.Bump)
+            {
+                RequestBump(row, message, answer);
+                continue;
+            }
             if (message.Contact)
             {
                 _ = RequestContact(row, message, answer);
@@ -177,6 +182,16 @@ public sealed partial class MainViewModel
         project.RaiseMessages();
     }
 
+    private List<TabViewModel> MessageTargets(TabViewModel row, string to)
+    {
+        if (Tabs.FirstOrDefault(t => t.MessageAddress == to) is { } addressed) return [addressed];
+        var others = MessageGroup(row).Where(t => t != row).ToList();
+        var named = others.Where(t => t.Name.Trim().Equals(to, StringComparison.OrdinalIgnoreCase)).ToList();
+        if (named.Count != 0) return named;
+        if (to.Equals(TabMailbox.MainName, StringComparison.OrdinalIgnoreCase)) return others.Where(t => t.IsProject).ToList();
+        return to.Equals(TabMailbox.Everyone, StringComparison.OrdinalIgnoreCase) ? others : [];
+    }
+
     // The answers are for the agent, so in English as the tools are.
     private (string Answer, TabMessageEntry Log) Deliver(TabViewModel row, TabMessage message)
     {
@@ -184,23 +199,19 @@ public sealed partial class MainViewModel
         (string, TabMessageEntry) Refuse(string answer, string key) =>
             ("error: " + answer, new(project, row.Name.Trim(), message.To, message, Loc.Get(key)));
         if (!_cfg.TabMessages || !_cfg.TabStatusChannel) return Refuse("The user has turned off messages between tabs.", "tabMessages.problem.off");
-        var addressed = Tabs.FirstOrDefault(t => t.MessageAddress == message.To);
-        if (addressed != null && !CanExchangeMessages(row, addressed))
-            return Refuse("Contact not allowed. Use list and request contact before sending.", "tabMessages.problem.denied");
-        var others = MessageGroup(row).Where(t => t != row).ToList();
-        var everyone = message.To.Equals(TabMailbox.Everyone, StringComparison.OrdinalIgnoreCase);
-        List<TabViewModel> named = addressed != null ? [addressed] : others.Where(t => t.Name.Trim().Equals(message.To, StringComparison.OrdinalIgnoreCase)).ToList();
-        if (named.Count == 0 && message.To.Equals(TabMailbox.MainName, StringComparison.OrdinalIgnoreCase)) named = others.Where(t => t.IsProject).ToList();
-        var targets = named.Count > 0 ? named : everyone ? others : [];
+        var targets = MessageTargets(row, message.To);
         if (targets.Count == 0) return Refuse("No tab with that name in this group. Use action list for the names.", "tabMessages.problem.unknown");
-        if (named.Count > 1) return Refuse("Several tabs in this group have that name. Use main for the main tab, or ask the user to rename one.", "tabMessages.problem.unknown");
+        if (targets.Count > 1 && targets.Any(t => t.Name.Trim().Equals(message.To, StringComparison.OrdinalIgnoreCase)))
+            return Refuse("Several tabs in this group have that name. Use an @address from list.", "tabMessages.problem.unknown");
+        if (targets is [var addressed] && addressed.MessageAddress == message.To && !CanExchangeMessages(row, addressed))
+            return Refuse("Contact not allowed. Use list and request contact before sending.", "tabMessages.problem.denied");
         var now = Clock();
         if (!_messagesSent.TryGetValue(row, out var sent)) _messagesSent[row] = sent = [];
         sent.RemoveAll(t => now - t >= TabMailbox.SentWindow);
         if (sent.Count >= TabMailbox.MaxSent)
             return Refuse($"Not sent: at most {TabMailbox.MaxSent} messages in {TabMailbox.SentWindow.TotalMinutes:0} minutes. Go on with your own work.", "tabMessages.problem.limit");
 
-        var (delivered, idle, stopped, full) = (new List<string>(), new List<string>(), new List<string>(), new List<string>());
+        var (delivered, notices, stopped, full) = (new List<string>(), new List<string>(), new List<string>(), new List<string>());
         foreach (var target in targets)
         {
             var outside = (target.Parent ?? target) != project;
@@ -210,24 +221,23 @@ public sealed partial class MainViewModel
             try
             {
                 if (TabMailbox.Waiting(inbox) >= TabMailbox.MaxWaiting) { full.Add(name); continue; }
-                var path = Path.Combine(inbox, message.At.ToString("D14", System.Globalization.CultureInfo.InvariantCulture) + "-" + message.Id + ".json");
+                var path = Path.Combine(inbox, message.At.ToString("D14", System.Globalization.CultureInfo.InvariantCulture) + "-" + message.Id + "-" + Guid.NewGuid().ToString("N") + ".json");
                 TabMailbox.Write(path, TabMailbox.MessageJson(message, row.Name.Trim(), row.IsProject, outside ? row.MessageAddress : null));
-                TrackContact(row, target, message, path, now);
-                (target.Activity == Activity.Working ? delivered : idle).Add(name);
+                delivered.Add(name);
+                notices.Add(name + ": " + TrackContact(row, target, message, path, now));
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { stopped.Add(name); }
         }
         var parts = new List<string>();
         if (delivered.Count > 0) parts.Add("Delivered to " + string.Join(", ", delivered) + ".");
-        if (idle.Count > 0) parts.Add("Delivered to " + string.Join(", ", idle) + " (inbox only, not yet read). BoosterAI will try to notify an idle agent about a missed first contact.");
+        parts.AddRange(notices);
         if (stopped.Count > 0) parts.Add("Not delivered, not running: " + string.Join(", ", stopped) + ".");
         if (full.Count > 0) parts.Add("Not delivered, has too many unread messages: " + string.Join(", ", full) + ".");
-        var reached = delivered.Concat(idle).ToList();
-        if (reached.Count > 0) sent.Add(now);
+        if (delivered.Count > 0) sent.Add(now);
         var answer = string.Join(' ', parts);
-        return reached.Count == 0
+        return delivered.Count == 0
             ? Refuse(answer, stopped.Count > 0 ? "tabMessages.problem.stopped" : "tabMessages.problem.full")
-            : ("ok: " + answer, new(project, row.Name.Trim(), string.Join(", ", reached), message, null) { Receivers = reached.Count });
+            : ("ok: " + answer, new(project, row.Name.Trim(), string.Join(", ", delivered), message, null) { Receivers = delivered.Count });
     }
 }
 

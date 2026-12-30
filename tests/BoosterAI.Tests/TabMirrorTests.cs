@@ -394,16 +394,20 @@ while True:
             var peers = In(TabMailbox.PeersFile(track.Id));
             var inbox = Directory.CreateDirectory(In(TabMailbox.InboxDirectory(track.Id))).FullName;
             var contact = Path.Combine(inbox, "123-test.json");
-            File.WriteAllText(peers, "{}");
+            File.WriteAllText(peers, """{"tabs":[{"address":"@a","running":true}],"outside":[{"address":"@other","available":true,"allowed":false},{"address":"@allowed","available":true,"allowed":true}]}""");
             Thread.Sleep(1100); // bs_pty requires quiet output.
-            void Notify(long since)
+            void Notify(long since, string expected, string address = "@a")
             {
-                Assert.True(mirror.TryNotify(mirror.End()!.Value, since, "123-test.json", "BoosterAI"));
+                var token = Guid.NewGuid().ToString("N");
+                Assert.True(mirror.TryNotify(mirror.End()!.Value, since, "123-test.json", address, token, "BoosterAI"));
                 Assert.True(SpinWait.SpinUntil(() => !File.Exists(In(TabMirror.ControlFile(track.Id))), 5000));
+                Assert.Equal(token, session.ReadLog(track.Id)!.NoticeToken);
+                Assert.Equal(expected, session.ReadLog(track.Id)!.NoticeResult);
             }
-            Notify(1); // The receiver took the file just before the notification.
+            Notify(1, "read"); // The receiver took the file just before the notification.
             File.WriteAllText(contact, "{}");
-            Notify(1);
+            Notify(1, "denied", "@other");
+            Notify(1, "submitted", "@allowed");
             var expectedNotice = Convert.ToHexStringLower(Encoding.ASCII.GetBytes("\x1b[200~BoosterAI\x1b[201~\r"));
             Assert.True(SpinWait.SpinUntil(() => Got() == expectedNotice, 5000), Got());
             File.Delete(In("got"));
@@ -444,7 +448,7 @@ while True:
             Assert.True(SpinWait.SpinUntil(() => session.ReadLog(track.Id) is { InputTypedAt: not null }, 5000));
 
             Thread.Sleep(1100);
-            Notify(1); // A key since the idle boundary prevents even a stale request from submitting a draft.
+            Notify(1, "unsafe"); // A key since the idle boundary prevents even a stale request from submitting a draft.
             Thread.Sleep(100);
             Assert.Equal(typed, Got()[gotBefore..]);
 

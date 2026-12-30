@@ -238,7 +238,7 @@ printf '%s\n' '{"hookSpecificOutput":{"hookEventName":"PostToolUse","additionalC
 # BoosterAI tab status channel, the agent's side (#248). Written by BoosterAI into the session folder.
 #   boosterai-tab status idle|working|blocked|done [text]
 #   boosterai-tab ask [--option TEXT]... [--free | --no-free] [--timeout SECONDS] QUESTION
-#   boosterai-tab tabs | contact --to ADDRESS | send --to NAME [--reply-to ID] TEXT | receive [--timeout SECONDS]    (other tabs, #791 and #795)
+#   boosterai-tab tabs | contact --to ADDRESS | bump --to NAME | send --to NAME [--reply-to ID] TEXT | receive [--timeout SECONDS]    (other tabs, #791 and #795)
 #   boosterai-tab mcp    (a stdio MCP server with the tools boosterai_status, boosterai_ask and, when peers are available, boosterai_tabs)
 # It appends JSON lines to $BOOSTERAI_TAB_EVENTS and waits for $BOOSTERAI_TAB_ANSWERS/<id> (docs/DETAILS.md,
 # "Tab status channel", format version 1). Plain files only: no network, nothing leaves the computer.
@@ -470,7 +470,7 @@ def list_tabs():
     return "\n".join(lines)
 
 
-def send(to, text, reply_to=None, cancelled=None, contact=False):
+def send(to, text, reply_to=None, cancelled=None, contact=False, bump=False):
     if group() is None:
         raise ChannelError("No other tabs are available, or messages between tabs are off.")
     _, answers = channel()
@@ -479,15 +479,17 @@ def send(to, text, reply_to=None, cancelled=None, contact=False):
     text = clean(raw, MAX_MESSAGE, lines=True)
     if contact and not to.startswith("@"):
         raise ChannelError("give the @address from list")
-    if not contact and (not to or not text):
+    if bump and (not to or to.lower() == "all" or raw or reply_to):
+        raise ChannelError("bump needs just one recipient: name, main or @address, without text or reply_to")
+    if not contact and not bump and (not to or not text):
         raise ChannelError("give to (a tab name, main or all) and text")
     if len(raw.strip().encode("utf-16-le")) // 2 > MAX_MESSAGE:
         raise ChannelError("text is longer than %d characters: shorten it, or write a file and send its path" % MAX_MESSAGE)
     mid = "m%x%s" % (now_ms(), "".join(random.choice(string.ascii_lowercase + string.digits) for _ in range(4)))
     at = now_ms()
     wait = ASK_DEFAULT if contact else SEND_WAIT
-    event = {"kind": "contact" if contact else "message", "id": mid, "to": to, "expires_at": at + wait * 1000}
-    if not contact:
+    event = {"kind": "contact" if contact else "bump" if bump else "message", "id": mid, "to": to, "expires_at": at + wait * 1000}
+    if not contact and not bump:
         event["text"] = text
     if reply_to:
         event["reply_to"] = clean(reply_to, 64)
@@ -499,10 +501,12 @@ def send(to, text, reply_to=None, cancelled=None, contact=False):
         if answer is not None:
             if answer["text"].startswith("error: "):
                 raise ChannelError(answer["text"][len("error: "):])
-            if contact:
+            if contact or bump:
                 return answer["text"][len("ok: "):]
             return "%s Message id: %s" % (answer["text"][len("ok: "):], mid)
         if (cancelled is not None and cancelled.is_set()) or time.monotonic() >= until:
+            if bump:
+                raise ChannelError("No confirmation of a reminder. Do not assume it was submitted.")
             if contact:
                 raise ChannelError("Contact was not confirmed before the request ended.")
             raise ChannelError("BoosterAI did not confirm the message within %d s, so it is probably not delivered. Is BoosterAI running?" % SEND_WAIT)
@@ -630,12 +634,12 @@ TABS_TOOL = {
     "name": "boosterai_tabs",
     "description": "list: tabs in this group and other running tabs. contact: ask the user to allow messages with one other tab by @address for this session. "
                    "send: by @address, or within the group by name, main or all. receive: messages to this tab, optionally waiting; they also arrive with the results of the other boosterai tools. "
-                   "An idle agent may be notified of an unread first contact. Use reply_to for replies. Questions only the user can answer go to boosterai_ask.",
+                   "bump: remind one idle tab to check unread mail from you, without sending new text. Use reply_to for replies. Questions only the user can answer go to boosterai_ask.",
     "inputSchema": {
         "type": "object",
         "properties": {
-            "action": {"type": "string", "enum": ["list", "contact", "send", "receive"]},
-            "to": {"type": "string", "description": "contact or send: @address from list. For send within the group also name, main or all."},
+            "action": {"type": "string", "enum": ["list", "contact", "send", "bump", "receive"]},
+            "to": {"type": "string", "description": "contact, send or bump: @address from list. In the group send or bump also accept name or main. Only send accepts all."},
             "text": {"type": "string", "maxLength": MAX_MESSAGE, "description": "send: say what you need or found, short and complete."},
             "reply_to": {"type": "string", "description": "send: the id of the message you answer."},
             "timeout_seconds": {"type": "integer", "minimum": 0, "maximum": ASK_MAX, "description": "receive: how long to wait (default 0)."},
@@ -692,12 +696,14 @@ class Server:
                     ok, text = True, list_tabs()
                 elif action == "contact":
                     ok, text = True, send(args.get("to"), "", cancelled=cancelled, contact=True)
+                elif action == "bump":
+                    ok, text = True, send(args.get("to"), args.get("text"), args.get("reply_to"), cancelled, bump=True)
                 elif action == "send":
                     ok, text = True, send(args.get("to"), args.get("text"), args.get("reply_to"), cancelled)
                 elif action == "receive":
                     ok, text = True, receive(args.get("timeout_seconds"), cancelled)
                 else:
-                    raise ChannelError("action must be list, contact, send or receive")
+                    raise ChannelError("action must be list, contact, send, bump or receive")
                 if cancelled.is_set():
                     return
             else:
@@ -811,6 +817,8 @@ def main(argv):
     sub.add_parser("tabs", help="list tabs in this group and other running tabs")
     c = sub.add_parser("contact", help="ask the user to allow messages with another tab for this session")
     c.add_argument("--to", required=True, help="the @address from tabs")
+    b = sub.add_parser("bump", help="remind one idle tab to check unread messages from you")
+    b.add_argument("--to", required=True, help="tab name, main or @address")
     m = sub.add_parser("send", help="send a message to the agent in another tab")
     m.add_argument("--to", required=True, help="the @address, or a name, main or all within this group")
     m.add_argument("--reply-to", help="the id of the message this answers")
@@ -828,6 +836,9 @@ def main(argv):
             return 0
         if args.command == "contact":
             print(send(args.to, "", contact=True))
+            return 0
+        if args.command == "bump":
+            print(send(args.to, "", bump=True))
             return 0
         if args.command == "send":
             print(send(args.to, " ".join(args.text), args.reply_to))

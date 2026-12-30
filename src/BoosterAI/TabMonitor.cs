@@ -97,6 +97,9 @@ public sealed record TabLog(int? Pid, long? StartTime, bool CliStarted, int? Cli
     /// "mirror-off" after a write error, or the CLI or tab exited).
     /// </summary>
     public int MirrorProtocol { get; init; }
+    internal bool NoticeReceipts { get; init; }
+    internal string? NoticeToken { get; init; }
+    internal string? NoticeResult { get; init; }
 
     public static TabLog Parse(string text)
     {
@@ -276,6 +279,8 @@ internal sealed class TabLogFold
     private string? approvalMessage, interpreterGeneration;
     private long? focusInAt, focusOutAt, cliStartAt, updatingSince, nextAt;
     private int inputProtocol, mirrorProtocol, cliGeneration;
+    private bool noticeReceipts;
+    private string? noticeToken, noticeResult;
 
     /// <summary>Epoch-ms of the latest cli-start (<see cref="TabLog.LastCliStart"/>).</summary>
     public long? LastCliStart => cliStartAt;
@@ -310,6 +315,8 @@ internal sealed class TabLogFold
                 busyAt = idleAt = inputAt = inputReadyAt = orchestraIdleAt = inputTypedAt = null; inputProtocol = 0; inputReady = inputSent = isWaiting = false; inputKind = null;
                 approvalAt = null; approvalMessage = null; focusInAt = focusOutAt = null; updatingSince = nextAt = null;
                 mirrorProtocol = 0;
+                noticeReceipts = false;
+                noticeToken = noticeResult = null;
                 interpreterGeneration = null;
                 break;
             case "interpreter-cli": interpreterGeneration = values.GetValueOrDefault("generation"); break;
@@ -356,7 +363,14 @@ internal sealed class TabLogFold
             // The terminal's focus reports (#302), logged by bs_pty only when the focus changed.
             case "focus-in": focusInAt = at; break;
             case "focus-out": focusInAt = null; focusOutAt = at; break;
-            case "mirror-ready": mirrorProtocol = TabLog.Int(values, "protocol") ?? 0; break;
+            case "mirror-ready":
+                mirrorProtocol = TabLog.Int(values, "protocol") ?? 0;
+                noticeReceipts = values.GetValueOrDefault("notify") == "1";
+                break;
+            case "notify-result":
+                noticeToken = values.GetValueOrDefault("token");
+                noticeResult = values.GetValueOrDefault("result");
+                break;
             case "mirror-off": mirrorProtocol = 0; break;
             case "cli-exit": rc = TabLog.Int(values, "rc") ?? -1; inputReady = false; approvalAt = null; focusInAt = null; updatingSince = nextAt = null; mirrorProtocol = 0; break;
             case "exit": exited = true; focusInAt = null; updatingSince = nextAt = null; mirrorProtocol = 0; break;
@@ -372,6 +386,7 @@ internal sealed class TabLogFold
             InputProtocol = inputProtocol, InputTypedAt = inputTypedAt,
             ApprovalAt = approvalAt, ApprovalMessage = approvalAt is null ? null : approvalMessage,
             FocusInAt = focusInAt, FocusOutAt = focusOutAt, CliStartAt = cliStartAt, UpdatingSince = updatingSince, NextAt = nextAt,
+            NoticeReceipts = noticeReceipts, NoticeToken = noticeToken, NoticeResult = noticeResult,
             MirrorProtocol = mirrorProtocol, CliGeneration = cliGeneration, InterpreterGeneration = interpreterGeneration,
         };
 }
@@ -904,20 +919,32 @@ def notify(w):
     if (w[1] != stream.encode() or int(w[2]) != pos or mbuf or b"2004" not in on
             or held or due or typed * 1000 >= int(w[3]) or time.monotonic() - out_at < 1
             or os.path.exists(req) or not re.fullmatch(rb"[0-9]+-[A-Za-z0-9._-]+[.]json", w[4])):
-        return
-    text = base64.b64decode(w[5], validate=True)
+        return "unsafe"
+    text = base64.b64decode(w[7], validate=True)
     prefix = os.path.splitext(ctl)[0]
-    if (not text.decode().isprintable() or not os.path.isfile(prefix + ".peers")
-            or select.select(fds, [], [], 0)[0] or not os.path.isfile(os.path.join(prefix + ".inbox", w[4].decode()))):
-        return
+    with open(prefix + ".peers", encoding="utf-8") as f:
+        peers = json.load(f)
+    sender = w[5].decode()
+    if not (any(t["address"] == sender and t["running"] for t in peers["tabs"])
+            or any(t["address"] == sender and t["available"] and t["allowed"] for t in peers["outside"])):
+        return "denied"
+    if not text.decode().isprintable() or select.select(fds, [], [], 0)[0]:
+        return "unsafe"
+    if not os.path.isfile(os.path.join(prefix + ".inbox", w[4].decode())):
+        return "read"
     put(b"\x1b[200~" + text + b"\x1b[201~\r")
+    return "submitted"
 def apply(data):
     global target, hold, dirty, redraw, bump
     for line in data.split(b"\n"):
         w = line.split()
         try:
-            if len(w) == 6 and w[0] == b"notify":
-                notify(w)
+            if len(w) == 8 and w[0] == b"notify" and re.fullmatch(rb"[0-9a-f]{32}", w[6]):
+                try:
+                    result = notify(w)
+                except (OSError, ValueError, KeyError, TypeError):
+                    result = "unavailable"
+                ev("notify-result token=" + w[6].decode() + " result=" + result)
             elif len(w) == 2 and w[0] == b"keys":
                 b = base64.b64decode(w[1], validate=True)
                 if b:
@@ -953,7 +980,7 @@ if scr and ctl:
     try:
         mfd = os.open(scr, os.O_RDWR | os.O_CREAT | os.O_TRUNC, 0o600)
         os.pwrite(mfd, head(), 0)
-        ev("mirror-ready protocol=1")
+        ev("mirror-ready protocol=1 notify=1")
     except OSError:
         mfd = None
 mirror = mfd is not None
