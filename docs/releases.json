@@ -28,6 +28,7 @@
         }
       ],
       "changes": [
+        "Guard real WSL operations in screenshot mode while allowing simulated checks (#806)",
         "Reduce idle terminal polling allocations while rechecking screen identity and metadata (#807)",
         "Clean up verified WSL tab clients after a reboot and ask about uncertain ones (#806)"
       ]
