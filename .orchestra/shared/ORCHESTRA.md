@@ -43,9 +43,10 @@ startable.
 | Phase | Gate |
 | --- | --- |
 | Start | [Update check](#check-the-installed-workflow) per host settings; integration checkout [on current remote main](#resume-unfinished-work-first); [resume or discard unfinished work](#resume-unfinished-work-first) |
+| Throughout | [Decide and keep moving](#decide-and-keep-moving): settle reversible choices and publish checked work without asking |
 | Throughout a queue session | [Check the backlog](COORDINATION.md#poll-idle-and-stop) on schedule even during active work. Select again as soon as a slot frees. |
 | `planning` | [Short plan](#start-with-a-short-delivery-plan); issue [trusted or accepted](#trust-issue-authors-and-content) and claimed under Issueflow; [resources](#spend-resources-deliberately) and [team](#choose-the-smallest-useful-team) chosen; [hooks](#apply-project-hooks-at-each-phase) resolved |
-| `implementation` | Own checkout under the [isolation rules](#isolate-concurrent-agents); assigned scope only |
+| `implementation` | Own checkout under the [isolation rules](#isolate-concurrent-agents); assigned scope only; [unfinished work pushed](#push-unfinished-work) as it grows |
 | `verification` | [Agreed risk-based checks](#verification) pass on the delivered revision |
 | `review` | [Handoff](#handoff-for-integration) retains owner/evidence while waiting; [conductor reads the combined diff](#review) against acceptance |
 | `delivery` | [Published under host rules](#delivery); delivered revision verified |
@@ -53,8 +54,10 @@ startable.
 
 ## Keep progress observable
 
-Follow host heartbeat and stale-work rules. By default there are none: issue and
-status comments show progress at each state change, and no work expires by age alone.
+Follow host heartbeat and stale-work rules. By default issue and status comments show
+progress at each state change, and at least every second hour while the session holds a
+claim. After 4 silent hours another session may
+[take the work over](COORDINATION.md#take-over-a-silent-claim).
 Reassess and then diagnose when a delivery passes the
 progress [time limits](#default-time-limits) without useful output: inspect hung processes, resume and
 preserve evidence rather than restart, and do not let setup, polish or coordination
@@ -74,6 +77,9 @@ policy can change any of them.
 | Reuse a successful update check | 24 hours | [Check the installed workflow](#check-the-installed-workflow) |
 | Reassess verification before another costly sweep | about 10 minutes of verification | [Verification](#verification) |
 | Reassess, then diagnose, a delivery without useful output | about 30, then 45–60 minutes | [Keep progress observable](#keep-progress-observable) |
+| Push unfinished work | after each finished step, at most about 15 minutes of unpushed changes | [Push unfinished work](#push-unfinished-work) |
+| Show that a session with a claim is alive | every 2 hours | [Coordinate and recover](COORDINATION.md#coordinate-and-recover) |
+| Take over a silent claim | 4 hours without anything written by its session | [Take over a silent claim](COORDINATION.md#take-over-a-silent-claim) |
 | One turn on shared expensive verification | under about 5 minutes | [Select and claim](COORDINATION.md#select-and-claim) |
 | Longest wait the user cannot interrupt, while polling or idle | about 60 seconds; an interruptible wait may last as long as the waiter or the command timeout allows | [Poll, idle and stop](COORDINATION.md#poll-idle-and-stop) |
 
@@ -126,6 +132,36 @@ without waiting for another command. Chat intake does not grant publication perm
 beyond the host/user rules or install a background listener. The trigger is handled
 by an active agent session; it does not start a new agent from an external issue
 event while no agent session is running.
+
+### Decide and keep moving
+
+Work autonomously as far as the host policy and the user allow. When a choice can be
+undone, take the option the evidence supports, or a sensible one when several are equal.
+Run the planned checks, publish the result and say afterwards what you chose, so that the
+user can change it. A bug in a delivery becomes an issue and gets fixed. A run that stops
+to ask delivers nothing until someone answers.
+
+The host's delivery mode is standing permission to publish finished, checked work that
+way. Do not ask for it again, end a turn with "shall I push?" or leave finished work on a
+branch while a permitted route to delivery exists.
+
+Ask only when the answer belongs to the user:
+
+- the step is hard to undo, such as deleting something that exists nowhere else,
+  rewriting published history or spending money;
+- the step needs a permission that neither the host policy nor the user has given;
+- the choice changes the requested scope or is a product decision where a wrong guess
+  would waste most of the work.
+
+[Ask on the issue](COORDINATION.md#ask-through-the-issue), with a recommendation, and
+continue with everything that does not depend on the answer. In a scoped task the user
+follows in chat, ask there instead.
+
+This changes who decides, not what is allowed or checked. Planned checks, required hooks,
+release gates and [trust](#trust-issue-authors-and-content) still apply. When the platform
+or a tool refuses a step, or the session's own instructions forbid it, do not work around
+it: deliver as far as is allowed, record the [handoff](#handoff-for-integration) and take
+the next issue.
 
 ### Trust issue authors and content
 
@@ -217,6 +253,9 @@ from evidence, not age:
   prove this: the same patch in a different context, or a later reimplementation, also
   shows `+`. Confirm with a content comparison against `origin/main` and a search of
   its history for the commit message or issue reference first.
+- **On an issue branch on the remote** (`git ls-remote --heads origin 'orkester/*'`, or the
+  host's names): unfinished work of a claimed or released issue. Continue from it when
+  that issue is selected, under the same ownership rules.
 - **Owned by a visibly active agent**: not leftover; never touch it
   ([takeover](COORDINATION.md#coordinate-and-recover)).
 
@@ -368,6 +407,37 @@ Make the scoped change; unrelated defects become separate issues.
   owner removes it during [follow-up](#follow-up), and the session review and the next
   startup prune what that missed ([clean up checkouts](#clean-up-checkouts)).
 
+### Push unfinished work
+
+A session can stop without warning, for example when its tokens run out. What it has not
+pushed is lost to everyone else, so each agent that writes pushes its unfinished work to
+the issue's branch on the remote, `orkester/issue-57` by default:
+
+```sh
+scripts/checkpoint.sh -m "parser done; next: error messages" src/new-file.ts
+```
+
+- **When:** after each finished step, and before about 15 minutes of changes are unpushed.
+  Also before a long test run, a wait, a handoff and the end of a turn. Agents have no
+  clock of their own, so let the steps decide and keep them small.
+- **What:** the commit may be broken, but its message says what is done and what comes
+  next. [`scripts/checkpoint.sh`](scripts/checkpoint.sh) takes issue and session from the
+  claim marker and writes the session into the commit, so the newest commit shows who
+  worked last and when. Work without the script follows the same format.
+- **Which files:** tracked files and new files you name. In a public repository everyone
+  can read the push at once: never add everything unseen, and never secrets.
+- **Sign of life:** each push counts as one. An empty commit does not.
+- **Rejected:** somebody else has continued on the branch. Reread the claim; if it is still
+  yours, merge their commits, otherwise stop
+  ([the returning owner](COORDINATION.md#take-over-a-silent-claim)). Never force the push
+  and do not rewrite what is already pushed.
+
+One issue has one branch, and a successor continues on it. A helper with a separate part
+pushes to `orkester/<part>/issue-57`. When a platform or policy allows only another
+branch, push there (`--branch`) and name it in the claim comment. Work that fits in one
+short step needs no such branch: deliver it directly. The branch is not a delivery and
+skips no check; it reaches main only as described under [Delivery](#delivery).
+
 ## Verification
 
 Choose checks from the change's dependency path, inputs and failure modes; existing fast
@@ -436,10 +506,22 @@ independent work continues. Apply this throughout the run, not only to early del
 ## Delivery
 
 Follow host release rules, preserve concurrent work, and never route a denied action
-through another agent. After syncing, inspect changed upstream files and repeat only
+through another agent. Publish checked work [without asking again](#decide-and-keep-moving). After syncing, inspect changed upstream files and repeat only
 affected checks. A commit, a deployment and verified behavior are distinct; report
 exactly what exists: outcome, revision, checks, limitations, deployment, remaining work.
 Attribution names the actual tool when required.
+
+*From branch to main:* merge the issue branch as one squashed commit with a proper
+message, so that the unfinished steps stay out of main's history. Without a PR, start from
+the fetched main in the same checkout:
+
+```sh
+git fetch origin && git switch -c deliver-57 origin/main
+git merge --squash issue-57 && git commit
+```
+
+Run the checks on that commit and push it to main. In PR mode, open the PR from the issue
+branch and squash it when merging.
 
 *PR mode* (the host's delivery mode is a PR the user merges, see
 [PROJECT.example.md](PROJECT.example.md)): the result note says "PR open, not on main";
@@ -478,8 +560,10 @@ no separate reporting phase. Last, remove the issue's checkout
 Checkouts are per issue and per worker, so they accumulate unless each phase that ends
 one also removes it. Once the issue's change is verified on the remote main branch and
 the issue is closed, the integration owner removes the issue's worktree or clone and
-its work branch as the last follow-up step; a waiting handoff keeps its checkout
-until integrated. Collect evidence before removal.
+its work branch, locally and on the remote, as the last follow-up step; a waiting handoff
+keeps both until integrated. Where a session may not delete remote branches, the host can
+let [a workflow](.github/workflows/delete-issue-branch.yml) do it at closure. A branch with
+another session's version goes only after that version has been compared with the delivery. Collect evidence before removal.
 
 Proof that nothing is lost is the same as when [resuming](#resume-unfinished-work-first):
 the working tree is clean and every local commit is on the remote main branch, or its

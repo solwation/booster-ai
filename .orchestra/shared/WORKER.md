@@ -23,7 +23,7 @@ Assignment block, at most about eight lines per worker:
 Session block: <path/link>; batch brief: <path> (if any)
 Issue/repository and acceptance:
 Scope, likely files, boundaries, applicable context-map entries, short plan/helper output (if any):
-Checkout/base revision, isolated ports/server config, evidence directory:
+Checkout/base revision, branch for unfinished work, isolated ports/server config, evidence directory:
 Other workers' file responsibilities and insertion anchors:
 Capability/effort choice, reason, stop/reassessment condition:
 2–3 risk-based checks, mandatory release gates, shared expensive verification (queue/turn) if any:
@@ -52,6 +52,8 @@ Rules for the worker:
   helpers/harnesses; verify the agreed risks, then stop expanding. When you start the
   first active sub-issue of a parent, also add the parent's missing work label; its
   removal and closure belong to the conductor.
+- Decisions: settle [reversible choices](ORCHESTRA.md#decide-and-keep-moving) inside the
+  assignment yourself and state them in the result; do not wait for an answer.
 - Escalation: tell the conductor promptly when evidence changes the plan, a check fails
   or access is denied. To escalate, send a concise diagnosis and the preserved
   patch/evidence rather than retrying blindly or raising effort for an ordinary command
@@ -59,8 +61,10 @@ Rules for the worker:
 - Handoff: follow the conductor's [handoff procedure](ORCHESTRA.md#handoff-for-integration)
   and session's resolved Issueflow guide for evidence, ownership and label transitions,
   including helper results, corrections and pause. Do not close the issue.
-- Reporting: commit (and push when the host allows) at each meaningful milestone, so
-  progress survives the loss of the worker. A helper returns revision/patch, checks and
+- Unfinished work: [push it](ORCHESTRA.md#push-unfinished-work) to the issue's branch after
+  each finished step and before about 15 minutes of changes are unpushed, with what is
+  done and what comes next, so that it survives the loss of the worker.
+- Reporting: a helper returns revision/patch, checks and
   limitations to the integration owner; it does not publish. Before returning, apply
   the handoff's process/lock cleanup; the conductor stops a reported worker that still
   has background work instead of waiting. Return outcome, commit, checks/evidence,
