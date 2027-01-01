@@ -124,6 +124,7 @@ public partial class TerminalView : UserControl
         init
         {
             _detached = value;
+            if (value) QuestionLayer.Margin = new Thickness(-TerminalLayout.WindowEdge);
             BackButton.IsVisible = MonitorButton.IsVisible = !value;
         }
     }
