@@ -1,12 +1,12 @@
-version: 0.140.1
-previous: v0.140.0
-sv: Flikar delar inte längre skrivlås. Om flikstatus fastnar kontrollerar BoosterAI om WSL svarar.
-en: Tabs now write independently. BoosterAI checks whether WSL responds if tab status stops updating.
-feature: 805
-title.sv: Kontrollera WSL när flikarna slutar svara
-title.en: Check WSL when tabs stop responding
-howto.sv: Gå till huvudsidan om inmatningen stannar. Om WSL-kontrollen misslyckas väljer du Försök igen eller Kopiera diagnostik. Starta om WSL avslutar alla WSL-sessioner och kräver bekräftelse.
-howto.en: If typing stops, return to the main page. If the WSL check fails, choose Try again or Copy diagnostics. Restart WSL ends all WSL sessions and requires confirmation.
-image: releases/0.140.1/recovery-en.png
-docs: DETAILS.md#wsl-check-before-a-start
-topic: wsl-recovery
+version: 0.141.0
+previous: v0.140.1
+sv: BoosterAI städar gamla WSL-flikar, frågar vid osäkerhet och skapar färre tillfälliga objekt i vilande terminaler.
+en: BoosterAI cleans up old WSL tabs, asks when unsure and allocates less memory while polling idle terminals.
+feature: 806
+title.sv: Automatisk städning av gamla WSL-flikar
+title.en: Automatic cleanup of old WSL tabs
+howto.sv: Vid återanslutning stänger BoosterAI verifierade rester från en tidigare WSL-start. Om skalet saknas men läget är oklart får du ett råd på huvudsidan. Välj Behåll fliken eller Stäng fliken.
+howto.en: When reconnecting, BoosterAI closes verified leftovers from a previous WSL boot. If the shell is gone but the evidence is inconclusive, the main page recommends whether to keep or close the tab.
+image: releases/0.141.0/old-wsl-en.png
+docs: DETAILS.md#old-wsl-tabs
+topic: wsl-cleanup

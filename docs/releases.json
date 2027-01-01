@@ -1,6 +1,38 @@
 {
   "releases": [
     {
+      "version": "0.141.0",
+      "date": "2027-01-01",
+      "previous": "0.140.1",
+      "summary": {
+        "sv": "BoosterAI städar gamla WSL-flikar, frågar vid osäkerhet och skapar färre tillfälliga objekt i vilande terminaler.",
+        "en": "BoosterAI cleans up old WSL tabs, asks when unsure and allocates less memory while polling idle terminals."
+      },
+      "features": [
+        {
+          "issue": 806,
+          "title": {
+            "sv": "Automatisk städning av gamla WSL-flikar",
+            "en": "Automatic cleanup of old WSL tabs"
+          },
+          "howto": {
+            "sv": "Vid återanslutning stänger BoosterAI verifierade rester från en tidigare WSL-start. Om skalet saknas men läget är oklart får du ett råd på huvudsidan. Välj Behåll fliken eller Stäng fliken.",
+            "en": "When reconnecting, BoosterAI closes verified leftovers from a previous WSL boot. If the shell is gone but the evidence is inconclusive, the main page recommends whether to keep or close the tab."
+          },
+          "docs": "DETAILS.md#old-wsl-tabs",
+          "topic": "wsl-cleanup",
+          "image": {
+            "sv": "releases/0.141.0/old-wsl-en.png",
+            "en": "releases/0.141.0/old-wsl-en.png"
+          }
+        }
+      ],
+      "changes": [
+        "Reduce idle terminal polling allocations while rechecking screen identity and metadata (#807)",
+        "Clean up verified WSL tab clients after a reboot and ask about uncertain ones (#806)"
+      ]
+    },
+    {
       "version": "0.140.1",
       "date": "2027-01-01",
       "previous": "0.140.0",
