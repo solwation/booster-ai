@@ -2159,6 +2159,7 @@ public sealed partial class MainViewModel : Observable, IDisposable
             var normalized = BoosterAI.TerminalLayout.Normalize(value);
             if (normalized == _cfg.TerminalLayout) return;
             _cfg.TerminalLayout = normalized;
+            _cfg.TerminalPaneSizes = null;
             Raise();
             Save();
         }
@@ -2173,6 +2174,16 @@ public sealed partial class MainViewModel : Observable, IDisposable
 
     /// <summary>Remembered tab IDs per pane slot in multi-pane terminal layouts (#409).</summary>
     public IReadOnlyList<string> TerminalPaneTabs => _cfg.TerminalPaneTabs;
+
+    internal TerminalPaneSizes? PaneSizes => _cfg.TerminalPaneSizes;
+
+    internal void SavePaneSizes(TerminalPaneSizes sizes)
+    {
+        // A temporary layout after a resize must never overwrite the chosen layout's proportions.
+        if (sizes.LayoutId != TerminalLayout) return;
+        _cfg.TerminalPaneSizes = sizes;
+        Save();
+    }
 
     /// <summary>#746: the Issueflow view's remembered zoom, page and maximized pane, saved in config.json.</summary>
     internal IssueflowViewState IssueflowView => _issueflowView ??= new IssueflowViewState(_cfg, Save);

@@ -58,6 +58,9 @@ public static class TerminalLayout
     public const double WindowEdge = 6, WindowHorizontalPadding = 2 * WindowEdge, WindowVerticalPadding = 2 * WindowEdge;
     public const double StatusInset = 16;
 
+    internal static (double Width, double Height) MinPaneSize(double cellWidth, double cellHeight) =>
+        (Math.Ceiling(MinCols * cellWidth + PaneChromeWidth), Math.Ceiling(MinRows * cellHeight + PaneChromeHeight));
+
     public static readonly TerminalLayoutSpec Single = new(SingleId, "terminal.layout.single", 1, 1, [new(0, 0)]);
     public static readonly TerminalLayoutSpec SplitH = new(SplitHId, "terminal.layout.splitH", 2, 1, [new(0, 0), new(1, 0)]);
     public static readonly TerminalLayoutSpec SplitV = new(SplitVId, "terminal.layout.splitV", 1, 2, [new(0, 0), new(0, 1)]);
@@ -89,8 +92,7 @@ public static class TerminalLayout
     public static Size MinViewSize(TerminalLayoutSpec layout, double cellWidth, double cellHeight)
     {
         if (!layout.IsMulti) return default;
-        var paneW = Math.Ceiling(MinCols * cellWidth + PaneChromeWidth);
-        var paneH = Math.Ceiling(MinRows * cellHeight + PaneChromeHeight);
+        var (paneW, paneH) = MinPaneSize(cellWidth, cellHeight);
         var w = layout.Columns * paneW + (layout.Columns - 1) * PaneGap;
         var h = OuterVerticalChrome + layout.Rows * paneH + (layout.Rows - 1) * PaneGap;
         return new Size(w, h);

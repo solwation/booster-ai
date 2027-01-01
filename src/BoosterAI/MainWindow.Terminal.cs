@@ -139,6 +139,8 @@ public partial class MainWindow
         TerminalPage.IssuesRequested += tab => IssueListWindow.Show(this, _vm, tab);
         TerminalPage.OpenInTerminalRequested += OpenInWindowsTerminal;
         TerminalPage.LayoutChosen += SetTerminalLayout;
+        TerminalPage.SavedPaneSizes = () => _vm.PaneSizes;
+        TerminalPage.PanesResized += _vm.SavePaneSizes;
         TerminalPage.FocusedPaneChanged += idx => _focusedPane = Math.Clamp(idx, 0, Math.Max(0, _panes.Count - 1));
         TerminalPage.ViewSizeChanged += OnTerminalViewSizeChanged;
         TerminalPage.PaneRestored += () => OnTerminalViewSizeChanged(TerminalPage.AvailableSize());

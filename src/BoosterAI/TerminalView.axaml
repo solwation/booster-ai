@@ -9,6 +9,15 @@
        menu, Ctrl+Shift+Enter maximizes the active pane of a multi-pane layout or restores the layout (#532), Back and Ctrl+Shift+W return to the main page (TerminalView.axaml.cs, MainWindow.Terminal.cs). -->
   <!-- #438: 1 pane and multi-pane share one structure: the view's own title row (Back, Layout, ?, fullscreen),
        then the pane grid, where every pane (also the only one in 1-pane mode) is a TerminalPaneView with its own header. -->
+  <UserControl.Styles>
+    <Style Selector="Border.pane-divider">
+      <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="Border.pane-divider:pointerover">
+      <Setter Property="Background" Value="{DynamicResource MutedBrush}" />
+      <Setter Property="Opacity" Value="0.35" />
+    </Style>
+  </UserControl.Styles>
   <Grid RowDefinitions="Auto,*">
     <Grid x:Name="TopRow" Grid.Row="0" ColumnDefinitions="*,Auto" Margin="0,0,0,10">
       <!-- #442: keep the space after Back free; layout details live in the Layout picker and its tooltip. Only a shortcut hint may show there (#537). -->
@@ -153,7 +162,7 @@
     </Grid>
 
     <!-- Terminal panes (#399, #438): 8 px spacing between panes; 1-pane mode is a 1×1 grid with one TerminalPaneView. -->
-    <Grid x:Name="PaneGrid" Grid.Row="1" ColumnSpacing="8" RowSpacing="8" />
+    <Grid x:Name="PaneGrid" Grid.Row="1" />
 
     <!-- #801: the detached window's summary floats above the panes, behind questions. -->
     <Panel x:Name="DetachedOverlay" Grid.RowSpan="2" />

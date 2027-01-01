@@ -321,15 +321,17 @@ public partial class TerminalView : UserControl
 
     private void ApplyMaximized()
     {
+        UpdatePaneDividers();
         for (var i = 0; i < _paneViews.Count && i < _effectiveLayout.Slots.Count; i++)
         {
             var pane = _paneViews[i];
             var maximized = _maximized && i == _focusedPaneIndex;
             var slot = maximized ? new TerminalPaneSlot(0, 0, _effectiveLayout.Columns, _effectiveLayout.Rows) : _effectiveLayout.Slots[i];
-            Grid.SetColumn(pane, slot.Column);
-            Grid.SetRow(pane, slot.Row);
-            Grid.SetColumnSpan(pane, slot.ColumnSpan);
-            Grid.SetRowSpan(pane, slot.RowSpan);
+            // Odd tracks are resize handles. A spanning pane covers the intervening gaps too.
+            Grid.SetColumn(pane, 2 * slot.Column);
+            Grid.SetRow(pane, 2 * slot.Row);
+            Grid.SetColumnSpan(pane, 2 * slot.ColumnSpan - 1);
+            Grid.SetRowSpan(pane, 2 * slot.RowSpan - 1);
             pane.IsMaximized = maximized;
             pane.IsVisible = maximized || !_maximized;
         }
@@ -355,10 +357,7 @@ public partial class TerminalView : UserControl
             return;
         ClearPaneViews();
         PaneGrid.Tag = layout;
-        PaneGrid.ColumnDefinitions.Clear();
-        PaneGrid.RowDefinitions.Clear();
-        for (var c = 0; c < layout.Columns; c++) PaneGrid.ColumnDefinitions.Add(new ColumnDefinition(1, GridUnitType.Star));
-        for (var r = 0; r < layout.Rows; r++) PaneGrid.RowDefinitions.Add(new RowDefinition(1, GridUnitType.Star));
+        BuildPaneTracks(layout);
         for (var i = 0; i < layout.Slots.Count; i++)
         {
             var pane = new TerminalPaneView { PaneIndex = i };

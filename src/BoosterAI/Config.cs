@@ -266,6 +266,9 @@ public sealed class AppConfig
     /// Normalized with <see cref="BoosterAI.TerminalLayout.Normalize"/>; auto-adaptation to smaller windows does not overwrite it.
     /// </summary>
     public string TerminalLayout { get; set; } = BoosterAI.TerminalLayout.SingleId;
+    /// <summary>Relative column widths and row heights for the chosen layout (#802). Null means equal panes.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public TerminalPaneSizes? TerminalPaneSizes { get; set; }
     /// <summary>
     /// Remembered tab IDs (<see cref="TabConfig.Id"/>) per pane slot in multi-pane terminal layouts (#409).
     /// Saved when opening multi-pane, switching or swapping panes, or changing to a multi-pane layout;
@@ -489,6 +492,7 @@ public static class ConfigStore
             cfg.ClaudeAdvisor = AdvisorPolicy.Migrate(cfg.Tabs);
         cfg.ClaudeAdvisor = AdvisorPolicy.NormalizeSetting(cfg.ClaudeAdvisor);
         cfg.TerminalLayout = BoosterAI.TerminalLayout.Normalize(cfg.TerminalLayout);
+        if (cfg.TerminalPaneSizes?.Matches(BoosterAI.TerminalLayout.Get(cfg.TerminalLayout)) != true) cfg.TerminalPaneSizes = null;
         cfg.TerminalPaneTabs = BoosterAI.TerminalLayout.NormalizePaneTabs(cfg.TerminalPaneTabs);
         foreach (var tab in TabGroups.All(cfg.Tabs))
         {
@@ -637,6 +641,8 @@ public static class ConfigMerge
         S(c => c.HideUnchecked, (c, v) => c.HideUnchecked = v),
         S(c => c.ShowWsl, (c, v) => c.ShowWsl = v),
         S(c => c.TerminalLayout, (c, v) => c.TerminalLayout = v),
+        new(c => c.TerminalPaneSizes is { } sizes ? JsonSerializer.Serialize(sizes, ConfigJsonContext.Default.TerminalPaneSizes) : null,
+            (to, from) => to.TerminalPaneSizes = from.TerminalPaneSizes?.LayoutId == to.TerminalLayout ? from.TerminalPaneSizes : null),
         S(c => JsonSerializer.Serialize(c.TerminalPaneTabs, ConfigJsonContext.Default.ListString),
             (c, v) => c.TerminalPaneTabs = BoosterAI.TerminalLayout.NormalizePaneTabs(
                 JsonSerializer.Deserialize(v, ConfigJsonContext.Default.ListString))),

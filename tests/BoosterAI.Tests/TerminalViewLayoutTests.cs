@@ -99,6 +99,143 @@ public sealed class TerminalViewLayoutTests : IDisposable
         return vm;
     }
 
+    // #802: exercise the actual gaps and pointer capture, not just the arithmetic.
+    private static void DragDivider(Window window, TerminalPaneView pane, bool horizontal, bool vertical, Vector move)
+    {
+        var at = pane.TranslatePoint(new Point(horizontal ? pane.Bounds.Width + TerminalLayout.PaneGap / 2 : 30,
+            vertical ? pane.Bounds.Height + TerminalLayout.PaneGap / 2 : 30), window)!.Value;
+        window.MouseMove(at);
+        window.MouseDown(at, MouseButton.Left);
+        window.MouseMove(at + move);
+        window.MouseUp(at + move, MouseButton.Left);
+    }
+
+    [Fact]
+    public void CrossingResizesBothAxesAndSurvivesResizeAndRestartUntilLayoutChanges()
+    {
+        var session = FakeMirrors(("tab1", "A"), ("tab2", "B"), ("tab3", "C"), ("tab4", "D"));
+        UiSession.Run(() =>
+        {
+            var vm = MakeSession(session, layout: TerminalLayout.Grid2x2Id);
+            var window = new MainWindow(vm) { Width = 1600, Height = 1050 };
+            window.Show();
+            Size resized;
+            try
+            {
+                window.OpenTerminalView(vm.Tabs[0]);
+                Settle(window);
+                var models = window.TerminalPaneModels.ToArray();
+                var panes = window.TerminalViewControl.PaneViews;
+                var before = panes[0].Bounds.Size;
+                DragDivider(window, panes[0], true, true, new Vector(25, 0));
+                Settle(window);
+                Assert.Equal(new double[] { 1, 1 }, ConfigStore.Load().TerminalPaneSizes!.Rows);
+                DragDivider(window, panes[0], true, true, new Vector(25, -30));
+                Settle(window);
+                resized = panes[0].Bounds.Size;
+                Assert.InRange(resized.Width - before.Width, 49, 51);
+                Assert.InRange(resized.Height - before.Height, -31, -29);
+                Assert.Equal(resized.Width, panes[2].Bounds.Width);
+                Assert.Equal(resized.Height, panes[1].Bounds.Height);
+                Assert.Equal(models, window.TerminalPaneModels);
+                Assert.NotNull(ConfigStore.Load().TerminalPaneSizes);
+                var ratio = resized.Width / panes[1].Bounds.Width;
+                window.Width = 1780;
+                Settle(window);
+                Assert.InRange(panes[0].Bounds.Width / panes[1].Bounds.Width, ratio - .005, ratio + .005);
+                window.Width = 950;
+                Settle(window);
+                Assert.NotEqual(TerminalLayout.Grid2x2, window.EffectiveTerminalLayout);
+                window.Width = 1600;
+                Settle(window);
+                Assert.Equal(resized, panes[0].Bounds.Size);
+            }
+            finally { window.Close(); }
+
+            var fresh = new MainViewModel(ConfigStore.Load());
+            MarkRunning(fresh, session, fresh.Tabs.ToArray());
+            var reopened = new MainWindow(fresh) { Width = 1600, Height = 1050 };
+            reopened.Show();
+            try
+            {
+                reopened.OpenTerminalView(fresh.Tabs[0]);
+                Settle(reopened);
+                var panes = reopened.TerminalViewControl.PaneViews;
+                Assert.Equal(resized, panes[0].Bounds.Size);
+                reopened.SetTerminalLayout(TerminalLayout.ThreeId);
+                reopened.SetTerminalLayout(TerminalLayout.Grid2x2Id);
+                Settle(reopened);
+                Assert.Null(ConfigStore.Load().TerminalPaneSizes);
+                Assert.InRange(Math.Abs(panes[0].Bounds.Width - panes[1].Bounds.Width), 0, 1);
+                Assert.InRange(Math.Abs(panes[0].Bounds.Height - panes[2].Bounds.Height), 0, 1);
+            }
+            finally { reopened.Close(); }
+            return 0;
+        });
+    }
+
+    [Fact]
+    public void ResizingASplitOrASpanningLayoutRespectsZoomMinimumAndWindowOwnership()
+    {
+        var session = FakeMirrors(("tab1", "A"), ("tab2", "B"), ("tab3", "C"));
+        UiSession.Run(() =>
+        {
+            var vm = MakeSession(session, runningCount: 3, layout: TerminalLayout.ThreeId);
+            var window = new MainWindow(vm) { Width = 1600, Height = 1050 };
+            window.Show();
+            try
+            {
+                window.OpenTerminalView(vm.Tabs[0]);
+                vm.ZoomOut();
+                Settle(window);
+                var panes = window.TerminalViewControl.PaneViews;
+                var left = panes[0].Bounds;
+                var height = panes[1].Bounds.Height;
+                DragDivider(window, panes[1], false, true, new Vector(60, 45));
+                Settle(window);
+                Assert.Equal(left, panes[0].Bounds);
+                Assert.InRange((panes[1].Bounds.Height - height) * window.ZoomScale, 43, 47);
+
+                var extra = window.DetachPane(1)!;
+                extra.SetLayout(TerminalLayout.SplitHId);
+                extra.Width = 1600;
+                Settle(window);
+                extra.UpdateLayout();
+                var pair = extra.View.PaneViews;
+                var model = pair[0].Model;
+                var first = pair[0].Bounds;
+                DragDivider(extra, pair[0], true, false, new Vector(-2000, 80));
+                extra.UpdateLayout();
+                var (cw, ch) = TerminalCanvas.BaseCellMetrics();
+                Assert.InRange(Math.Abs(pair[0].Bounds.Width - TerminalLayout.MinPaneSize(cw, ch).Width), 0, 1);
+                Assert.True(pair[0].Bounds.Width < first.Width);
+                Assert.Equal(first.Height, pair[0].Bounds.Height);
+                Assert.Same(model, pair[0].Model);
+                Assert.Equal(TerminalLayout.ThreeId, ConfigStore.Load().TerminalPaneSizes!.LayoutId);
+                var resized = pair[0].Bounds;
+                extra.SwitchPane(1, model!.Tab!);
+                extra.UpdateLayout();
+                Assert.Same(model, pair[1].Model);
+                Assert.Equal(resized, pair[0].Bounds);
+                extra.View.ToggleMaximizedPane(1);
+                extra.UpdateLayout();
+                var grid = extra.View.FindControl<Grid>("PaneGrid")!;
+                Assert.All(grid.Children.OfType<Border>(), b => Assert.False(b.IsVisible));
+                Assert.Equal(grid.Bounds.Size, pair[1].Bounds.Size);
+                extra.View.RestoreMaximizedPane();
+                extra.UpdateLayout();
+                Assert.Equal(resized, pair[0].Bounds);
+                extra.SetLayout(TerminalLayout.SingleId);
+                extra.SetLayout(TerminalLayout.SplitHId);
+                extra.UpdateLayout();
+                Assert.InRange(Math.Abs(pair[0].Bounds.Width - pair[1].Bounds.Width), 0, 1);
+            }
+            finally { window.Close(); }
+            return 0;
+        });
+    }
+
+
     /// <summary>
     /// #502: four panes whose tabs each write 2 MiB at once. A tick plays only as much as its time allows, shared between the panes
     /// (before, 512 KiB per pane: 11 to 21 ms each), every pane gets its turn in every tick, and each pane's lines arrive in order.
