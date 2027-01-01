@@ -16,7 +16,7 @@ namespace BoosterAI;
 /// panes back to the main window; it closes by itself once another window or a turned-off tab took its last pane.
 /// The window has no owner, so it stays when the main window is minimized or hidden in the tray.
 /// </summary>
-internal sealed class DetachedTerminalWindow : ZoomableWindow, IPaneWindow
+internal sealed class DetachedTerminalWindow : ZoomableWindow, IPaneWindow, IOverNativePages
 {
     private readonly MainWindow _main;
     private readonly MainViewModel _vm;
@@ -52,6 +52,7 @@ internal sealed class DetachedTerminalWindow : ZoomableWindow, IPaneWindow
         View = new TerminalView { Detached = true, GrowsTo = RoomForPanes, CrossWindowDrag = true, IssueflowEnabled = main.TerminalViewControl.IssueflowEnabled };
         Content = new Border { Padding = new Thickness(TerminalLayout.WindowEdge), Child = View };
         SetUpView();
+        SetUpSummary();
         Track(model);
         ShowPanes();
         View.SetFullScreenState(false, showButton: true);
@@ -80,10 +81,65 @@ internal sealed class DetachedTerminalWindow : ZoomableWindow, IPaneWindow
 
     internal bool Shows(TabViewModel tab) => _panes.Any(m => m?.Tab == tab);
 
+    internal MonitorToastView Summary { get; } = new()
+    {
+        Compact = true, IsVisible = false, MaxWidth = 960,
+        VerticalAlignment = Avalonia.Layout.VerticalAlignment.Top,
+    };
+    IEnumerable<Visual> IOverNativePages.OverNativePages => [Summary.Frame];
+
+    private void SetUpSummary()
+    {
+        // The detached star pins only this window. Do not bind it to the main page's timed notice.
+        var button = View.SummaryButton;
+        button.DataContext = null;
+        button.IsChecked = false;
+        Summary.DetachedButton = button;
+        Summary.DataContext = _vm;
+        Summary.TabChosen += _main.GoToApproval;
+        View.DetachedOverlay.Children.Add(Summary);
+        // Share the existing toolbar row. The line and its expanded details never resize the panes.
+        View.TopRightControls.SizeChanged += (_, e) => Summary.Margin = new Thickness(0, 4, e.NewSize.Width + 8, 0);
+        View.SizeChanged += (_, e) => Summary.MaxHeight = Math.Clamp(e.NewSize.Height / 2, 104, 240);
+
+        void Update()
+        {
+            button.IsVisible = _vm.HasMonitorSummary;
+            var pinned = button.IsChecked == true;
+            Summary.IsVisible = _vm.HasMonitorSummary && (_vm.AssistantMonitorLine || pinned);
+            var tip = Loc.Get(pinned ? "monitor.toast.collapse" : "monitor.toast.button.show");
+            ToolTip.SetTip(button, tip);
+            Avalonia.Automation.AutomationProperties.SetName(button, tip);
+        }
+        button.IsCheckedChanged += (_, _) =>
+        {
+            Update();
+            Summary.Hover(false);
+            if (button.IsChecked == true && button.Classes.Contains(":focus-visible"))
+                Dispatcher.UIThread.Post(Summary.FocusSpeakerButton, DispatcherPriority.Loaded);
+        };
+        View.MonitorSummaryRequested += () => button.IsChecked = true;
+        void Changed(object? sender, PropertyChangedEventArgs e)
+        {
+            if (e.PropertyName is not (nameof(MainViewModel.AssistantMonitorLine) or nameof(MainViewModel.HasMonitorSummary))) return;
+            if (!_vm.HasMonitorSummary || e.PropertyName == nameof(MainViewModel.AssistantMonitorLine) && !_vm.AssistantMonitorLine)
+                button.IsChecked = false;
+            Update();
+        }
+        _vm.PropertyChanged += Changed;
+        Update();
+        Closed += (_, _) =>
+        {
+            _vm.PropertyChanged -= Changed;
+            Summary.TabChosen -= _main.GoToApproval;
+            Summary.IsVisible = false;
+            Summary.DataContext = null;
+        };
+    }
+
     private void SetUpView()
     {
         View.WindowVisible = () => WindowVisibility.IsVisibleSimple(IsVisible, WindowState == WindowState.Minimized);
-        View.SummaryButton.DataContext = _vm;
         View.BackRequested += Close;
         View.FullScreenRequested += ToggleFullScreen;
         View.SwitchRequested += tab => SwitchPane(0, tab);
@@ -119,7 +175,6 @@ internal sealed class DetachedTerminalWindow : ZoomableWindow, IPaneWindow
         View.IssuesRequested += tab => IssueListWindow.Show(this, _vm, tab);
         View.OpenInTerminalRequested += _main.OpenDetachedInWindowsTerminal;
         View.UsageRequested += (tab, _, _, resources) => _main.OpenUsageFromDetached(tab, resources);
-        View.MonitorSummaryRequested += () => App.Restore(_main);
         _main.SetUpDetachedVoice(this);
     }
 

@@ -374,6 +374,77 @@ public sealed class DetachedTerminalTests : IDisposable
     });
 
     [Fact]
+    public void DetachedSummariesShareTextButExpandIndependentlyOfTheMainPage() => Run(TerminalLayout.Grid2x2Id, (window, vm) =>
+    {
+        window.SetIssueflowEnabled(true);
+        window.ShowPaneIssueflow(3);
+        Settle(window);
+        var first = Detach(window, 3);
+        var second = Detach(window, 0);
+        window.CloseTerminalView();
+        var view = Assert.IsType<IssueflowView>(first.View.PaneViews[0].FindControl<Decorator>("IssueflowHost")!.Child);
+        var page = new IssueflowBrowser(_ => { });
+        view.FindControl<Decorator>("Browser")!.Child = page;
+        second.Width = second.MinWidth;
+        Settle(window);
+        var pane = first.View.PaneViews[0];
+        var before = pane.Bounds;
+        Assert.False(first.Summary.IsVisible);
+
+        vm.ShowSampleMonitor(compact: true);
+        vm.CloseMonitorSummary();
+        Settle(window);
+        Assert.False(vm.ShowMonitorStrip);
+        foreach (var host in new[] { first, second })
+        {
+            Assert.True(host.Summary.IsEffectivelyVisible);
+            Assert.Equal(vm.MonitorSummary, host.Summary.Summary.Text);
+            var card = NativeCutouts.In(host.Summary.Frame, host)!.Value;
+            Assert.True(card.Width > 0);
+            Assert.True(card.Right <= NativeCutouts.In(host.View.TopRightControls, host)!.Value.Left);
+        }
+        Assert.Equal(before, pane.Bounds);
+        Assert.Empty(page.Holes);
+        vm.ShowSampleMonitor(longText: true);
+        vm.CloseMonitorSummary();
+        Settle(window);
+        Assert.Equal(vm.MonitorSummary, first.Summary.Summary.Text);
+        Assert.Equal(vm.MonitorSummary, second.Summary.Summary.Text);
+
+        first.MouseMove(NativeCutouts.In(first.Summary.Frame, first)!.Value.Center);
+        Settle(window);
+        Assert.True(first.Summary.SummaryScroll.IsVisible);
+        Assert.False(second.Summary.SummaryScroll.IsVisible);
+        Assert.False(vm.ShowMonitorStrip);
+        Assert.NotEmpty(page.Holes);
+        Assert.Equal(before, pane.Bounds);
+        first.MouseMove(new Point(200, 400));
+        Settle(window);
+        Assert.Empty(page.Holes);
+        second.View.SummaryButton.IsChecked = true;
+        Settle(window);
+        Assert.True(second.Summary.SummaryScroll.IsVisible);
+        Assert.False(first.Summary.SummaryScroll.IsVisible);
+        Assert.False(vm.ShowMonitorStrip);
+        Assert.True(NativeCutouts.In(second.Summary.Close, second)!.Value.Right <=
+            NativeCutouts.In(second.View.TopRightControls, second)!.Value.Left);
+        vm.AssistantMonitorLine = false;
+        Settle(window);
+        Assert.False(first.Summary.IsVisible);
+        Assert.False(second.Summary.IsVisible);
+        Assert.Equal(before, pane.Bounds);
+        vm.AssistantMonitorLine = true;
+        Settle(window);
+        Assert.True(first.Summary.IsVisible);
+        second.Close();
+        vm.AssistantMonitor = false;
+        Settle(window);
+        Assert.False(first.Summary.IsVisible);
+        Assert.False(second.Summary.CountdownRunning);
+        Assert.Null(second.Summary.DataContext);
+    });
+
+    [Fact]
     public void TheWindowGrowsForALayoutThatNeedsMoreRoomAndNeverShrinks() => Run(TerminalLayout.Grid2x2Id, (window, _) =>
     {
         var detached = Detach(window, 0);

@@ -3,22 +3,27 @@
              xmlns:local="using:BoosterAI"
              x:Class="BoosterAI.MonitorToastView" x:DataType="local:MainViewModel" Focusable="False">
   <UserControl.Styles>
+    <!-- Leave room for Refresh and Collapse even in the smallest detached window. -->
+    <Style Selector="Border#Card.narrow TextBlock#Label, Border#Card.narrow TextBlock#NextText, Border#Card.narrow TextBlock#MuteText">
+      <Setter Property="MaxWidth" Value="0" />
+      <Setter Property="ClipToBounds" Value="True" />
+    </Style>
     <Style Selector="Border#Card.compact">
       <Setter Property="HorizontalAlignment" Value="Center" />
       <Setter Property="MaxWidth" Value="680" />
     </Style>
   </UserControl.Styles>
-  <Border x:Name="Card" Classes="callout" Classes.compact="{Binding CompactTerminalSummary}" Classes.expanded="{Binding MonitorSummaryExpanded}" Padding="0"
+  <Border x:Name="Card" Classes="callout" Classes.compact="{Binding $parent[local:MonitorToastView].Compact}" Classes.expanded="{Binding $parent[local:MonitorToastView].Expanded}" Padding="0"
           AutomationProperties.Name="{Binding MonitorSummaryName}" AutomationProperties.HelpText="{local:T monitor.toast.source}"
           AutomationProperties.LiveSetting="Polite">
     <Grid RowDefinitions="Auto,*">
       <Border x:Name="Header" Height="21" Padding="12,0,4,0">
         <Grid ColumnDefinitions="Auto,Auto,Auto,*,Auto,Auto,Auto">
-          <Path Grid.Column="0" IsVisible="{Binding !CompactTerminalSummary}" Classes="monitor-sparkle" Data="{StaticResource SparkleIcon}" VerticalAlignment="Center" Margin="0,0,6,0" />
-          <TextBlock x:Name="Label" IsVisible="{Binding !CompactTerminalSummary}" Grid.Column="1" FontWeight="SemiBold" ToolTip.Tip="{local:T monitor.toast.source}" Text="{local:T monitor.toast.label}" VerticalAlignment="Center" />
+          <Path Grid.Column="0" IsVisible="{Binding !$parent[local:MonitorToastView].Compact}" Classes="monitor-sparkle" Data="{StaticResource SparkleIcon}" VerticalAlignment="Center" Margin="0,0,6,0" />
+          <TextBlock x:Name="Label" IsVisible="{Binding !$parent[local:MonitorToastView].Compact}" Grid.Column="1" FontWeight="SemiBold" ToolTip.Tip="{local:T monitor.toast.source}" Text="{local:T monitor.toast.label}" VerticalAlignment="Center" />
           <!-- #728: the terminal status has the same star as the summary button. Its outline stays visible throughout. -->
           <Panel x:Name="SummarySparkle" Grid.Column="1" Width="20" Height="20" VerticalAlignment="Center"
-                 IsVisible="{Binding CompactTerminalSummary}" IsHitTestVisible="False">
+                 IsVisible="{Binding $parent[local:MonitorToastView].Compact}" IsHitTestVisible="False">
             <Path Classes="monitor-sparkle" Data="{StaticResource SparkleIcon}" HorizontalAlignment="Center" VerticalAlignment="Center" />
             <Path x:Name="StarLight" Data="{StaticResource SparkleIcon}" Stretch="Uniform" Width="12" Height="12"
                   Fill="{DynamicResource AssistantBrush}" Opacity="0" HorizontalAlignment="Center" VerticalAlignment="Center" />
@@ -34,7 +39,7 @@
             <Button.IsVisible>
               <MultiBinding Converter="{x:Static BoolConverters.And}">
                 <Binding Path="AssistantReadAloud" />
-                <Binding Path="MonitorSummaryExpanded" />
+                <Binding Path="$parent[local:MonitorToastView].Expanded" />
               </MultiBinding>
             </Button.IsVisible>
             <StackPanel Orientation="Horizontal" Spacing="5">
@@ -45,25 +50,25 @@
               <TextBlock x:Name="MuteText" Classes="caption" Text="{Binding SpeechMuteText}" VerticalAlignment="Center" />
             </StackPanel>
           </Button>
-          <StackPanel Orientation="Horizontal" Grid.Column="3" x:Name="Preview" IsVisible="{Binding !MonitorSummaryExpanded}" Margin="10,0" ClipToBounds="True">
+          <StackPanel Orientation="Horizontal" Grid.Column="3" x:Name="Preview" IsVisible="{Binding !$parent[local:MonitorToastView].Expanded}" Margin="10,0" ClipToBounds="True">
             <local:ShimmerText x:Name="PreviewText" SweepOnChange="True" Text="{Binding MonitorSummary}" Height="21" VerticalAlignment="Center" LineHeight="21" />
           </StackPanel>
-          <TextBlock IsVisible="{Binding MonitorSummaryExpanded}" x:Name="ScopeAndTime" Grid.Column="3" Classes="caption muted" VerticalAlignment="Center" Margin="6,0,8,0" TextTrimming="CharacterEllipsis">
+          <TextBlock IsVisible="{Binding $parent[local:MonitorToastView].Expanded}" x:Name="ScopeAndTime" Grid.Column="3" Classes="caption muted" VerticalAlignment="Center" Margin="6,0,8,0" TextTrimming="CharacterEllipsis">
             <Run Text="{local:T monitor.toast.scope}" /><Run Text="  " /><Run Text="{Binding MonitorSummaryTime}" />
           </TextBlock>
-          <TextBlock IsVisible="{Binding MonitorSummaryExpanded}" x:Name="NextText" Grid.Column="4" Classes="caption muted" Text="{Binding MonitorNextText}" VerticalAlignment="Center" Margin="8,0" />
+          <TextBlock IsVisible="{Binding $parent[local:MonitorToastView].Expanded}" x:Name="NextText" Grid.Column="4" Classes="caption muted" Text="{Binding MonitorNextText}" VerticalAlignment="Center" Margin="8,0" />
           <!-- #708: Uppdatera starts a run now (also within the 2-minute gap); it is disabled while one runs, and like × never takes focus. -->
-          <Button IsVisible="{Binding MonitorSummaryExpanded}" x:Name="RefreshButton" Grid.Column="5" Classes="icon monitor-close" Focusable="False" Click="OnRefresh" VerticalAlignment="Center"
+          <Button IsVisible="{Binding $parent[local:MonitorToastView].Expanded}" x:Name="RefreshButton" Grid.Column="5" Classes="icon monitor-close" Focusable="False" Click="OnRefresh" VerticalAlignment="Center"
                   IsEnabled="{Binding CanRefreshMonitor}" ToolTip.Tip="{Binding MonitorRefreshTip}" AutomationProperties.Name="{Binding MonitorRefreshTip}">
             <Path Data="{StaticResource RestartIcon}" />
           </Button>
-          <Button IsVisible="{Binding !CompactTerminalSummary}" x:Name="CloseButton" Grid.Column="6" Classes="icon monitor-close" Focusable="False" Click="OnClose" VerticalAlignment="Center"
+          <Button IsVisible="{Binding !$parent[local:MonitorToastView].Compact}" x:Name="CloseButton" Grid.Column="6" Classes="icon monitor-close" Focusable="False" Click="OnClose" VerticalAlignment="Center"
                   ToolTip.Tip="{Binding MonitorCloseTip}" AutomationProperties.Name="{Binding MonitorCloseName}">
             <Path Data="{StaticResource CloseIcon}" />
           </Button>
         </Grid>
       </Border>
-      <ScrollViewer Grid.Row="1" x:Name="SummaryScroll" IsVisible="{Binding MonitorSummaryExpanded}" Focusable="False" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+      <ScrollViewer Grid.Row="1" x:Name="SummaryScroll" IsVisible="{Binding $parent[local:MonitorToastView].Expanded}" Focusable="False" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
         <StackPanel Classes="monitor-toast-body" Spacing="6">
           <TextBlock x:Name="SummaryText" Classes="body-small" Text="{Binding MonitorSummary}" TextWrapping="Wrap" />
           <!-- #679: the flagged tabs, in tab order: kind, name and the whole reason; a click or Enter goes to the tab as its badge does. -->

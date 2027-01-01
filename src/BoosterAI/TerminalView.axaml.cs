@@ -115,8 +115,8 @@ public partial class TerminalView : UserControl
     });
 
     /// <summary>
-    /// #761: the view is in a <see cref="DetachedTerminalWindow"/>: no Back button (Ctrl+Shift+W closes the window) and no summary
-    /// button, and a pane can be detached further only from a layout with several.
+    /// #761: the view is in a <see cref="DetachedTerminalWindow"/>: no Back button (Ctrl+Shift+W closes the window) and a local summary
+    /// button (#801). A pane can be detached further only from a layout with several.
     /// </summary>
     internal bool Detached
     {
@@ -134,7 +134,7 @@ public partial class TerminalView : UserControl
     internal event Action<TabViewModel>? IssuesRequested;
     /// <summary>#761: the ⋮ menu's Öppna i eget fönster, for the pane at the index.</summary>
     internal event Action<int>? PaneDetachRequested;
-    /// <summary>#679: a pane's AI badge asked for AI monitoring's summary, which the main window shows.</summary>
+    /// <summary>#679: a pane's AI badge asked for AI monitoring's summary in its own window.</summary>
     internal event Action? MonitorSummaryRequested;
     internal event Action? FullScreenRequested;
     internal event Action<TabViewModel>? SwitchRequested;

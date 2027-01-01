@@ -9,13 +9,28 @@ using Avalonia.VisualTree;
 namespace BoosterAI;
 
 /// <summary>
-/// AI monitoring's summary in the main window's shared status strip (#716). It binds to the <see cref="MainViewModel"/>,
+/// AI monitoring's summary in the main status strip (#716) and in detached windows (#801). It binds to the <see cref="MainViewModel"/>,
 /// which decides when it shows (<see cref="MainViewModel.ShowMonitorStrip"/>); the view reports the pointer over it, its × and a click on a flagged tab's row (#679).
 /// </summary>
 public sealed partial class MonitorToastView : UserControl
 {
     /// <summary>Pan overflowing text and sparkle only with motion enabled, never in still screenshots.</summary>
     internal static bool Animate { get; set; } = Motion.Animate && !Screenshot.Active;
+
+    // A detached window has its own pointer and no timed notice. Its details expand independently
+    // of the main page and other windows, while the text, flags and actions share the same model.
+    public static readonly StyledProperty<bool> ExpandedProperty = AvaloniaProperty.Register<MonitorToastView, bool>(nameof(Expanded));
+    public static readonly StyledProperty<bool> CompactProperty = AvaloniaProperty.Register<MonitorToastView, bool>(nameof(Compact));
+    public bool Expanded { get => GetValue(ExpandedProperty); set => SetValue(ExpandedProperty, value); }
+    public bool Compact { get => GetValue(CompactProperty); set => SetValue(CompactProperty, value); }
+    internal Avalonia.Controls.Primitives.ToggleButton? DetachedButton { get; set; }
+
+    internal void Hover(bool over)
+    {
+        if (DetachedButton is null) { Model?.MonitorSummaryHover(over); return; }
+        Expanded = IsVisible && (over || DetachedButton.IsChecked == true);
+        Compact = !Expanded;
+    }
 
     public MonitorToastView()
     {
@@ -24,11 +39,12 @@ public sealed partial class MonitorToastView : UserControl
         {
             // #732: where the keyboard was before the pointer came, so a click on the speaker button can hand it back.
             _focusBeforePointer = TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement();
-            Model?.MonitorSummaryHover(true);
+            Hover(true);
         };
         // #732: touch and pen have no hover; a tap on the star's line keeps its details (and the speaker button) open until collapsed.
         Card.AddHandler(PointerPressedEvent, OnCardPressed, RoutingStrategies.Tunnel, handledEventsToo: true);
-        Card.PointerExited += (_, _) => Model?.MonitorSummaryHover(false);
+        Card.PointerExited += (_, _) => Hover(false);
+        Card.SizeChanged += (_, e) => Card.Classes.Set("narrow", DetachedButton is not null && e.NewSize.Width < 460);
         SummaryText.PropertyChanged += (_, e) =>
         {
             if (e.Property == TextBlock.TextProperty)
@@ -121,7 +137,7 @@ public sealed partial class MonitorToastView : UserControl
         base.OnPropertyChanged(change);
         if (change.Property != IsVisibleProperty) return;
         ResetPreview();
-        if (!IsVisible) { _countdown.Stop(); Model?.MonitorSummaryHover(false); return; }
+        if (!IsVisible) { _countdown.Stop(); Hover(false); return; }
         SummaryScroll.ScrollToHome();
         Model?.MonitorCountdownTick();
         _countdown.Start();
@@ -147,9 +163,10 @@ public sealed partial class MonitorToastView : UserControl
 
     private void OnCardPressed(object? sender, PointerPressedEventArgs e)
     {
-        if (e.Pointer.Type == PointerType.Mouse || Model is not { TerminalSummaryMode: true, MonitorSummaryPinned: false } vm) return;
+        if (e.Pointer.Type == PointerType.Mouse) return;
         if (e.Source is Visual source && source.FindAncestorOfType<Button>(includeSelf: true) is not null) return;
-        vm.ShowMonitorSummary = true;
+        if (DetachedButton is { } button) button.IsChecked = true;
+        else if (Model is { TerminalSummaryMode: true, MonitorSummaryPinned: false } vm) vm.ShowMonitorSummary = true;
     }
 
     /// <summary>
@@ -171,7 +188,11 @@ public sealed partial class MonitorToastView : UserControl
         if (MuteButton.IsEffectivelyVisible) MuteButton.Focus(NavigationMethod.Tab);
     }
 
-    private void OnClose(object? sender, RoutedEventArgs e) => Model?.CloseMonitorSummary();
+    private void OnClose(object? sender, RoutedEventArgs e)
+    {
+        if (DetachedButton is { } button) { button.IsChecked = false; Hover(false); }
+        else Model?.CloseMonitorSummary();
+    }
 
     /// <summary>A row of the flagged tabs was clicked or pressed (#679); the window goes to that tab as the tab's AI badge does.</summary>
     internal event Action<TabViewModel>? TabChosen;

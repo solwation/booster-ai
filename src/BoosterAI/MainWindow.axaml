@@ -863,7 +863,8 @@
   <local:BoostOfferView x:Name="BoostCard" DataContext="{Binding BoostOffer}" IsVisible="{Binding $self.DataContext, Converter={x:Static ObjectConverters.IsNotNull}}"
                         HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,0,64" />
   <!-- #716: expanding the status strip must never resize a terminal. -->
-  <local:MonitorToastView x:Name="MonitorToast" IsVisible="{Binding ShowMonitorStrip}" MaxWidth="960" VerticalAlignment="Top" />
+  <local:MonitorToastView x:Name="MonitorToast" Expanded="{Binding MonitorSummaryExpanded}" Compact="{Binding CompactTerminalSummary}"
+                          IsVisible="{Binding ShowMonitorStrip}" MaxWidth="960" VerticalAlignment="Top" />
   <!-- #468: the update window over the whole main window (the negative margin covers the page padding). The dimmed pages behind it
        are disabled while it is open (MainWindow.SystemUpdate.cs); it asks for confirmation, shows the phases, live output and
        outcome, and closes only on Cancel before the run or Close after it, never while a part runs. -->
