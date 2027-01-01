@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+## 0.22.1 — 2027-01-01
+
+- `scripts/checkpoint.sh` pushes to the issue's branch also when another remote branch, such
+  as a cloud session's own, already holds the commits. It used to say "Nothing new to push",
+  so the successor found no branch (#131).
+- `scripts/check-links.py` accepts an explicit anchor, `<a id="x"></a>` or `<a name="x"></a>`,
+  as a link target. GitHub resolves such links, but the checker reported them as missing
+  (#132).
+
 ## 0.22.0 — 2027-01-01
 
 - ORCHESTRA.md *Push unfinished work*: agents push to `orkester/issue-<N>` after each

@@ -9,8 +9,9 @@
 # orkester/issue-57 unless --branch names another, such as the one a platform assigned.
 #
 # All changes to tracked files are committed. A new file is added only when it is named:
-# a push can make it public, so the others are listed instead. Without changes and
-# without unpushed commits nothing happens; an empty commit is no sign of progress.
+# a push can make it public, so the others are listed instead. Without changes, and when
+# the branch on origin already has every commit, nothing happens; an empty commit is no
+# sign of progress. A commit that is only on another branch is pushed to this one too.
 # Never forces a push.
 #
 #   exit 0  pushed, or nothing new to push
@@ -55,7 +56,16 @@ fi
 git ls-files --others --exclude-standard --full-name "$(git rev-parse --show-toplevel)" |
   sed 's/^/not included, name it to add it: /'
 
-if [ "$(git rev-list --count HEAD --not --remotes=origin)" -eq 0 ]; then
+# Nothing to save: HEAD is already in the default branch, or in the issue's branch as it is
+# on origin now. Another remote branch that holds HEAD does not count: nobody looks there.
+saved() {
+  for base in HEAD main master; do
+    git merge-base --is-ancestor HEAD "refs/remotes/origin/$base" 2>/dev/null && return 0
+  done
+  git fetch -q origin "refs/heads/$branch" 2>/dev/null &&
+    git merge-base --is-ancestor HEAD FETCH_HEAD
+}
+if saved; then
   echo "Nothing new to push"; exit 0
 fi
 if output=$(git push origin "HEAD:refs/heads/$branch" 2>&1); then
