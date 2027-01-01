@@ -50,7 +50,7 @@ internal sealed class DetachedTerminalWindow : ZoomableWindow, IPaneWindow
         MinHeight = 280;
         // #772: the main window is always there to drop a pane on, so a 1-pane window has the drag handle too.
         View = new TerminalView { Detached = true, GrowsTo = RoomForPanes, CrossWindowDrag = true, IssueflowEnabled = main.TerminalViewControl.IssueflowEnabled };
-        Content = new Border { Padding = new Thickness(28, 22, 28, 20), Child = View };
+        Content = new Border { Padding = new Thickness(TerminalLayout.WindowEdge), Child = View };
         SetUpView();
         Track(model);
         ShowPanes();

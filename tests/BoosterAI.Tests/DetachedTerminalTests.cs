@@ -356,6 +356,24 @@ public sealed class DetachedTerminalTests : IDisposable
     });
 
     [Fact]
+    public void DetachedIssueflowUsesAllButTheSharedWindowEdgesAfterResize() => Run(TerminalLayout.Grid2x2Id, (window, _) =>
+    {
+        window.SetIssueflowEnabled(true);
+        window.ShowPaneIssueflow(3);
+        Settle(window);
+        var detached = Detach(window, 3);
+        detached.Width = 920;
+        detached.Height = 600;
+        Settle(window);
+
+        Assert.True(detached.ShowsIssueflow);
+        var size = detached.ZoomContent!.Bounds.Size;
+        Assert.Equal(new Rect(TerminalLayout.WindowEdge, TerminalLayout.WindowEdge,
+            size.Width - TerminalLayout.WindowHorizontalPadding, size.Height - TerminalLayout.WindowVerticalPadding),
+            detached.View.Bounds);
+    });
+
+    [Fact]
     public void TheWindowGrowsForALayoutThatNeedsMoreRoomAndNeverShrinks() => Run(TerminalLayout.Grid2x2Id, (window, _) =>
     {
         var detached = Detach(window, 0);
